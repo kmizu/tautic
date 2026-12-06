@@ -1,14 +1,14 @@
-# AI Agent & Automated Prover Guide
+# AI Agent & Automated Verifier Guide
 
-Proof Samurai is engineered from day one to be an **AI-native theorem prover** — compact token usage, zero-cost immutable branching/backtracking, structured diagnostics, and a small Trusted Kernel that guarantees no hallucinated proof can ever be accepted.
+Tautic is engineered from day one to be an **AI-native program verifier** — compact token usage, zero-cost immutable branching/backtracking, structured diagnostics, and a small Trusted Kernel that guarantees no hallucinated proof can ever be accepted.
 
-## Why AI Agents Excel with Proof Samurai
+## Why AI Agents Excel with Tautic
 
 1. **Low-Token Folded Goals**: Stuck recursive functions (`add`, `append`, `insertionSort`) render cleanly as `a + b`, `xs ++ ys`, and `[0, 1, 2]` — never dumping raw 2,000-character `fix` ASTs into an LLM context window.
 2. **Zero-Cost Branching & Backtracking**: Every `step(stateId, tactic)` returns a new immutable `stateId` without mutating the parent, ideal for MCTS, beam search, and LLM tree-of-thought.
 3. **One-Shot Refinement (`proveGoal`)**: Test a complete candidate tactic script in one round-trip and receive either `kernelVerified: true` OR the exact `failedAtStep`, `goalShape`, folded `remainingGoals`, and ranked `suggestions`.
-4. **Whole-File Hole Inspection (`inspectHoles` / `samurai goals --json`)**: Write proof skeletons with `?hole1`, `?hole2` and inspect every hole in the entire file in one pass.
-5. **Symbol Grounding (`listSymbols`)**: Query exact inductive constructors, function types, and `@simp` lemmas before generating tactics.
+4. **Whole-File Hole Inspection (`inspectHoles` / `tautic goals --json`)**: Write proof skeletons with `?hole1`, `?hole2` and inspect every hole in the entire file in one pass.
+5. **Symbol Grounding (`listSymbols`)**: Query exact inductive constructors, function types, and `@simp` rules before generating tactics.
 
 ## Recommended LLM Agent Workflow
 
@@ -20,7 +20,7 @@ Send one JSON object per line on `stdin`; read one JSON object per line from `st
 
 ### Step 2: Load Context & Ground Symbols
 ```json
-{"id": 1, "method": "loadFile", "params": {"path": "stdlib/List.samurai"}}
+{"id": 1, "method": "loadFile", "params": {"path": "stdlib/List.taut"}}
 {"id": 2, "method": "listSymbols"}
 ```
 
@@ -30,7 +30,7 @@ Send one JSON object per line on `stdin`; read one JSON object per line from `st
   "id": 3,
   "method": "proveGoal",
   "params": {
-    "name": "aiLemma",
+    "name": "aiHelper property",
     "statement": "forall (a: Nat, b: Nat) => (a + b) + 0 === b + a",
     "tactics": ["intros(a, b)", "arith"]
   }
@@ -44,7 +44,7 @@ Response:
   "result": {
     "verified": true,
     "kernelVerified": true,
-    "theoremName": "aiLemma",
+    "propertyName": "aiHelper property",
     "axiomsUsed": [],
     "isAxiomFree": true
   }
@@ -69,8 +69,8 @@ Response:
 
 ## CLI `--json` Commands for Shell-Based Agents
 ```bash
-sbt "run check examples/Showcase.samurai --strict --json"
-sbt "run goals draft.samurai --json"
-sbt "run search stdlib/Sorting.samurai sort --json"
+sbt "run check examples/Showcase.taut --strict --json"
+sbt "run goals draft.taut --json"
+sbt "run search stdlib/Sorting.taut sort --json"
 sbt "run verify-project . --strict --json"
 ```

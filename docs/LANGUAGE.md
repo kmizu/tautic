@@ -1,6 +1,6 @@
-# Proof Samurai Language Guide
+# Tautic Language Guide
 
-Proof Samurai uses a **programmer-friendly Scala 3 brace-delimited syntax** with **zero indentation sensitivity**. Every block, `enum`, `module`, `match`, `if`/`else`, and `by` tactic script uses explicit `{ ... }` braces.
+Tautic uses a **programmer-friendly Scala 3 brace-delimited syntax** with **zero indentation sensitivity**. Every block, `enum`, `module`, `match`, `if`/`else`, and `by` tactic script uses explicit `{ ... }` braces.
 
 ## Declarations
 
@@ -33,14 +33,14 @@ def swap[A, B](pair: Pair[A, B]): Pair[B, A] = {
 }
 ```
 
-### Recursive Functions (`def`) & Theorems (`theorem` / `lemma`)
+### Recursive Functions (`def`) & Properties (`property` / `spec`)
 - Implicit type parameters `[A, B]` are inferred automatically at call sites.
 - Decreasing inductive parameters are detected automatically (or specified with `@decreasing(paramName)`).
-- Theorems can be proved either as direct functional proof terms or with `by { ... }` tactic blocks.
+- Properties can be proved either as direct functional proof terms or with `by { ... }` tactic blocks.
 
 ```scala
 @simp
-theorem addZeroRight(value: Nat): value + 0 === value = by {
+property addZeroRight(value: Nat): value + 0 === value = by {
   induction(value) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -93,12 +93,12 @@ def quickSort(items: List[Nat]): List[Nat] = {
 }
 ```
 
-If an algorithm uses a custom measure decrease, supply an explicit `decreasing_by { ... }` tactic block or annotate a helper lemma with `@wf`.
+If an algorithm uses a custom measure decrease, supply an explicit `decreasing_by { ... }` tactic block or annotate a helper helper property with `@wf`.
 
 ### Sound Isolated General Recursion (`partial def`)
 For computations whose termination is unknown or unbounded (such as Collatz sequences or event loops), mark a function `partial def`. To preserve logical soundness:
-- A `partial def` cannot return `Prop` (`K030`), and theorems cannot be marked `partial`.
-- Total definitions and theorems cannot reference any `partial def` (`K031`).
+- A `partial def` cannot return `Prop` (`K030`), and properties cannot be marked `partial`.
+- Total definitions and properties cannot reference any `partial def` (`K031`).
 - `NbE` never unfolds `partial def` during type checking; `#eval` evaluates it with a bounded step limit, and code extraction emits native recursion while recording it under `partialFunctions` in the extraction manifest (rejected when `--total` is passed).
 
 ```scala
@@ -125,7 +125,7 @@ partial def collatzSteps(value: Nat): Nat = {
 | `h :: t`, `xs ++ ys`, `[1, 2, 3]`, `[]` | `List.Cons`, `append`, and list literals / list patterns |
 | `xs.length`, `pair.first` | UFCS method calls and `case class` field projections |
 | `0, 1, 2`, `true, false` | `Nat` and `Bool` literals |
-| `do { val x <- act; ... }` | Monadic `do`-notation desugared to `bind` (for `stdlib/IO.samurai` or any in-scope `bind`) |
+| `do { val x <- act; ... }` | Monadic `do`-notation desugared to `bind` (for `stdlib/IO.taut` or any in-scope `bind`) |
 
 ## Monadic `do { ... }` Notation
 
@@ -136,7 +136,7 @@ Inside `do { ... }`, `val x <- action` desugars to `bind(action, x => rest)`, `v
 Inside `calc { ... }`, each step accepts `by { ... }`, `using proofExpr`, `= proofExpr`, or no justification at all when the step holds by computation (`refl`):
 
 ```scala
-theorem calcExample[Element](first: List[Element], second: List[Element], third: List[Element]):
+property calcExample[Element](first: List[Element], second: List[Element], third: List[Element]):
   length((first ++ second) ++ third) === length(third) + (length(first) + length(second)) = {
   calc {
     length((first ++ second) ++ third)
@@ -146,18 +146,18 @@ theorem calcExample[Element](first: List[Element], second: List[Element], third:
 }
 ```
 
-For short tactic-free proofs (see `examples/TacticFreeProofs.samurai`), Proof Samurai also provides contextual expression-level helpers (never shadowing user variables of the same name):
+For short tactic-free proofs (see `examples/TacticFreeProofs.taut`), Tautic also provides contextual expression-level helpers (never shadowing user variables of the same name):
 - `refl` — type-inferred `Eq.Refl`
 - `prove` — one-word 0-axiom automatic proof expression (`refl` / `arith` / `omega` / `cc` / `tauto` / `simp(*)` / `decide` / `auto`)
 - `sym(eq)`, `trans(eq1, eq2)`, `cong(fn, eq)` — type-inferred equality combinators
 - Flow-sensitive `if (cond) { ... } else { ... }` in `Prop` positions — automatically supplies `cond === true` / `cond === false` to each branch
-- Direct structural recursion in `theorem` definitions (checked by the kernel's `Termination` checker)
+- Direct structural recursion in `property` definitions (checked by the kernel's `Termination` checker)
 
 ## Built-In Tactics (`by { ... }`)
 - **Structure**: `intro(x)`, `intros(x, y)`, `revert(x)`, `rename(old, new)`, `exact(term)`, `apply(term)`, `assumption`, `have(name: Type) { ... }`, `specialize(hyp, arg1, ...)`, `obtain(x, h) = expr`
 - **Equality**: `refl`, `symmetry`, `trans(mid)`, `rewrite(h1, ...) [in h | in *]`, `rewriteRev(h1, ...) [in h | in *]`, `subst(eq)`, `congr`
 - **Inductives**: `induction(x) { case ... => { ... } }`, `cases(expr[, eqHyp]) { case ... => { ... } }`, `by_cases(cond[, h])`, `discriminate`, `injection(h, name)`
 - **Logic**: `split`, `left`, `right`, `exists(witness)`, `contradiction`, `exfalso`, `tauto` (complete intuitionistic propositional solver, 0 axioms)
-- **Automation**: `unfold(defName)`, `simp[(lem, *)] [in h | in *]`, `arith` / `ring` (Nat commutative semiring solver), `omega` / `lia` (linear Nat arithmetic & inequality solver), `cc` (congruence closure + injectivity/disjointness), `trivial`, `decide`, `auto` (or `samurai`)
+- **Automation**: `unfold(defName)`, `simp[(lem, *)] [in h | in *]`, `arith` / `ring` (Nat commutative semiring solver), `omega` / `lia` (linear Nat arithmetic & inequality solver), `cc` (congruence closure + injectivity/disjointness), `trivial`, `decide`, `auto` (or `tautic`)
 - **Combinators**: `t1 <;> t2`, `all { ... }`, `try { ... }`, `repeat { ... }`, `first { t1 | t2 | ... }`
 - **Development**: `?holeName`, `sorry` (explicitly tracked in kernel trust reports!)

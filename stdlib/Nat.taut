@@ -1,0 +1,674 @@
+module Nat {
+  import Prelude.*
+
+  enum Nat: Type {
+    case Zero
+    case Succ(pred: Nat)
+  }
+
+  def add(left: Nat, right: Nat): Nat = {
+    left match {
+      case Nat.Zero => right
+      case Nat.Succ(predLeft) => Nat.Succ(add(predLeft, right))
+    }
+  }
+
+  def mul(left: Nat, right: Nat): Nat = {
+    left match {
+      case Nat.Zero => Nat.Zero
+      case Nat.Succ(predLeft) => add(right, mul(predLeft, right))
+    }
+  }
+
+  def sub(left: Nat, right: Nat): Nat = {
+    left match {
+      case Nat.Zero => Nat.Zero
+      case Nat.Succ(predLeft) =>
+        right match {
+          case Nat.Zero => left
+          case Nat.Succ(predRight) => sub(predLeft, predRight)
+        }
+    }
+  }
+
+  def beq(left: Nat, right: Nat): Bool = {
+    left match {
+      case Nat.Zero =>
+        right match {
+          case Nat.Zero => Bool.True
+          case Nat.Succ(_) => Bool.False
+        }
+      case Nat.Succ(predLeft) =>
+        right match {
+          case Nat.Zero => Bool.False
+          case Nat.Succ(predRight) => beq(predLeft, predRight)
+        }
+    }
+  }
+
+  def ble(left: Nat, right: Nat): Bool = {
+    left match {
+      case Nat.Zero => Bool.True
+      case Nat.Succ(predLeft) =>
+        right match {
+          case Nat.Zero => Bool.False
+          case Nat.Succ(predRight) => ble(predLeft, predRight)
+        }
+    }
+  }
+
+  def blt(left: Nat, right: Nat): Bool = {
+    ble(Nat.Succ(left), right)
+  }
+
+  // Inductive less-than-or-equal proposition (erased at code extraction!)
+  enum Le(lower: Nat, upper: Nat): Prop {
+    case Refl(value: Nat): Le(value, value)
+    case Step(lower: Nat, upper: Nat, prev: Le(lower, upper)): Le(lower, Nat.Succ(upper))
+  }
+
+  // =========================================================================
+  // Addition Properties (100% Axiom-Free, Kernel-Verified!)
+  // =========================================================================
+
+  @simp
+  property addZeroLeft(value: Nat): 0 + value === value = by {
+    refl
+  }
+
+  @simp
+  property addZeroRight(value: Nat): value + 0 === value = by {
+    induction(value) {
+      case Zero => { refl }
+      case Succ(pred, ih) => {
+        simp
+        rewrite(ih)
+        refl
+      }
+    }
+  }
+
+  @simp
+  property addSuccRight(left: Nat, right: Nat): left + Nat.Succ(right) === Nat.Succ(left + right) = by {
+    induction(left) {
+      case Zero => { refl }
+      case Succ(predLeft, ih) => {
+        simp
+        rewrite(ih)
+        refl
+      }
+    }
+  }
+
+  property addComm(left: Nat, right: Nat): left + right === right + left = by {
+    induction(left) {
+      case Zero => {
+        simp
+      }
+      case Succ(predLeft, ih) => {
+        simp
+        rewrite(ih)
+        refl
+      }
+    }
+  }
+
+  property addAssoc(first: Nat, second: Nat, third: Nat): (first + second) + third === first + (second + third) = by {
+    induction(first) {
+      case Zero => { refl }
+      case Succ(predFirst, ih) => {
+        simp
+        rewrite(ih)
+        refl
+      }
+    }
+  }
+
+  // =========================================================================
+  // Multiplication Properties (100% Axiom-Free, Kernel-Verified!)
+  // =========================================================================
+
+  @simp
+  property mulZeroLeft(value: Nat): 0 * value === 0 = by {
+    refl
+  }
+
+  @simp
+  property mulZeroRight(value: Nat): value * 0 === 0 = by {
+    induction(value) {
+      case Zero => { refl }
+      case Succ(pred, ih) => {
+        simp
+        exact(ih)
+      }
+    }
+  }
+
+  @simp
+  property mulOneLeft(value: Nat): 1 * value === value = by {
+    simp
+  }
+
+  @simp
+  property mulOneRight(value: Nat): value * 1 === value = by {
+    induction(value) {
+      case Zero => { refl }
+      case Succ(pred, ih) => {
+        simp
+        rewrite(ih)
+        refl
+      }
+    }
+  }
+
+  property mulSuccRight(left: Nat, right: Nat): left * Nat.Succ(right) === left + (left * right) = by {
+    induction(left) {
+      case Zero => { refl }
+      case Succ(predLeft, ih) => {
+        simp
+        rewrite(ih)
+        rewriteRev(addAssoc(right, predLeft, predLeft * right))
+        rewrite(addComm(right, predLeft))
+        rewrite(addAssoc(predLeft, right, predLeft * right))
+        refl
+      }
+    }
+  }
+
+  property mulComm(left: Nat, right: Nat): left * right === right * left = by {
+    induction(left) {
+      case Zero => {
+        simp
+      }
+      case Succ(predLeft, ih) => {
+        simp
+        rewrite(ih)
+        rewriteRev(mulSuccRight(right, predLeft))
+        refl
+      }
+    }
+  }
+
+  property mulDistribRight(first: Nat, second: Nat, factor: Nat): (first + second) * factor === (first * factor) + (second * factor) = by {
+    induction(first) {
+      case Zero => { refl }
+      case Succ(predFirst, ih) => {
+        simp
+        rewrite(ih)
+        rewriteRev(addAssoc(factor, predFirst * factor, second * factor))
+        refl
+      }
+    }
+  }
+
+  property mulAssoc(first: Nat, second: Nat, third: Nat): (first * second) * third === first * (second * third) = by {
+    induction(first) {
+      case Zero => { refl }
+      case Succ(predFirst, ih) => {
+        simp
+        rewrite(mulDistribRight(second, predFirst * second, third))
+        rewrite(ih)
+        refl
+      }
+    }
+  }
+
+  // =========================================================================
+  // Equality, Injectivity, Discrimination, and Ordering Properties
+  // =========================================================================
+
+  @simp
+  property beqRefl(value: Nat): beq(value, value) === true = by {
+    induction(value) {
+      case Zero => { refl }
+      case Succ(pred, ih) => {
+        simp
+        exact(ih)
+      }
+    }
+  }
+
+  @simp
+  property bleRefl(value: Nat): ble(value, value) === true = by {
+    induction(value) {
+      case Zero => { refl }
+      case Succ(pred, ih) => {
+        simp
+        exact(ih)
+      }
+    }
+  }
+
+  property zeroNotSucc(value: Nat): Nat.Zero !== Nat.Succ(value) = by {
+    intro(eqProof)
+    discriminate(eqProof)
+  }
+
+  property succInjective(left: Nat, right: Nat, eqProof: Nat.Succ(left) === Nat.Succ(right)): left === right = by {
+    injection(eqProof, innerEq)
+    exact(innerEq)
+  }
+
+  property bleTotal(left: Nat): forall (right: Nat) => (ble(left, right) === true) \/ (ble(right, left) === true) = by {
+    induction(left) {
+      case Zero => {
+        intro(right)
+        left
+        refl
+      }
+      case Succ(predLeft, ih) => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            right
+            refl
+          }
+          case Succ(predRight) => {
+            simp
+            exact(ih(predRight))
+          }
+        }
+      }
+    }
+  }
+
+  property bleFalseToTrue(left: Nat): forall (right: Nat) => (ble(left, right) === false) => (ble(right, left) === true) = by {
+    induction(left) {
+      case Zero => {
+        intro(right)
+        intro(eqFalse)
+        discriminate(eqFalse)
+      }
+      case Succ(predLeft, ih) => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            intro(_)
+            refl
+          }
+          case Succ(predRight) => {
+            intro(eqFalse)
+            simp
+            exact(ih(predRight, eqFalse))
+          }
+        }
+      }
+    }
+  }
+
+  property zeroLe(upper: Nat): Le(0, upper) = by {
+    induction(upper) {
+      case Zero => {
+        exact(Le.Refl(0))
+      }
+      case Succ(predUpper, ih) => {
+        exact(Le.Step(0, predUpper, ih))
+      }
+    }
+  }
+
+  // =========================================================================
+  // Cancellation, Boolean/Propositional Bridges, and Linear Ordering Laws
+  // (100% Axiom-Free — Foundation for `omega` and Practical Proofs)
+  // =========================================================================
+
+  property addCancelLeft(offset: Nat): forall (left: Nat, right: Nat) => (offset + left === offset + right) => (left === right) = by {
+    induction(offset) {
+      case Zero => {
+        intros(left, right, eqProof)
+        exact(eqProof)
+      }
+      case Succ(predOffset, ih) => {
+        intros(left, right, eqProof)
+        injection(eqProof, innerEq)
+        exact(ih(left, right, innerEq))
+      }
+    }
+  }
+
+  property addCancelRight(left: Nat, right: Nat, offset: Nat, eqProof: left + offset === right + offset): left === right = by {
+    have(swapped: offset + left === offset + right) {
+      rewrite(addComm(offset, left))
+      rewrite(addComm(offset, right))
+      exact(eqProof)
+    }
+    exact(addCancelLeft(offset, left, right, swapped))
+  }
+
+  property beqToEq(left: Nat): forall (right: Nat) => (beq(left, right) === true) => (left === right) = by {
+    induction(left) {
+      case Zero => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            intro(_)
+            refl
+          }
+          case Succ(predRight) => {
+            intro(h)
+            discriminate(h)
+          }
+        }
+      }
+      case Succ(predLeft, ih) => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            intro(h)
+            discriminate(h)
+          }
+          case Succ(predRight) => {
+            intro(h)
+            congr
+            exact(ih(predRight, h))
+          }
+        }
+      }
+    }
+  }
+
+  property eqToBeq(left: Nat, right: Nat, eqProof: left === right): beq(left, right) === true = by {
+    rewrite(eqProof)
+    exact(beqRefl(right))
+  }
+
+  property bleStepRightNat(lower: Nat): forall (upper: Nat) => (ble(lower, upper) === true) => (ble(lower, Nat.Succ(upper)) === true) = by {
+    induction(lower) {
+      case Zero => {
+        intros(upper, _)
+        refl
+      }
+      case Succ(predLower, ih) => {
+        intro(upper)
+        cases(upper) {
+          case Zero => {
+            intro(h)
+            discriminate(h)
+          }
+          case Succ(predUpper) => {
+            intro(h)
+            exact(ih(predUpper, h))
+          }
+        }
+      }
+    }
+  }
+
+  property bleTransNat(first: Nat):
+    forall (second: Nat, third: Nat) =>
+      (ble(first, second) === true) => (ble(second, third) === true) => (ble(first, third) === true) = by {
+    induction(first) {
+      case Zero => {
+        intros(second, third, h1, h2)
+        refl
+      }
+      case Succ(predFirst, ih) => {
+        intros(second, third)
+        cases(second) {
+          case Zero => {
+            intros(h1, h2)
+            discriminate(h1)
+          }
+          case Succ(predSecond) => {
+            cases(third) {
+              case Zero => {
+                intros(h1, h2)
+                discriminate(h2)
+              }
+              case Succ(predThird) => {
+                intros(h1, h2)
+                exact(ih(predSecond, predThird, h1, h2))
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  property bleAntisymNat(left: Nat):
+    forall (right: Nat) => (ble(left, right) === true) => (ble(right, left) === true) => (left === right) = by {
+    induction(left) {
+      case Zero => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            intros(_, _)
+            refl
+          }
+          case Succ(predRight) => {
+            intros(_, h2)
+            discriminate(h2)
+          }
+        }
+      }
+      case Succ(predLeft, ih) => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            intros(h1, _)
+            discriminate(h1)
+          }
+          case Succ(predRight) => {
+            intros(h1, h2)
+            congr
+            exact(ih(predRight, h1, h2))
+          }
+        }
+      }
+    }
+  }
+
+  property leRefl(value: Nat): Le(value, value) = by {
+    exact(Le.Refl(value))
+  }
+
+  property leStepRight(lower: Nat, upper: Nat, leProof: Le(lower, upper)): Le(lower, Nat.Succ(upper)) = by {
+    exact(Le.Step(lower, upper, leProof))
+  }
+
+  def leSuccMono(lower: Nat, upper: Nat, leProof: Le(lower, upper)): Le(Nat.Succ(lower), Nat.Succ(upper)) = {
+    leProof match returning (a: Nat, b: Nat, _: Le(a, b)) => Le(Nat.Succ(a), Nat.Succ(b)) {
+      case Le.Refl(v) => Le.Refl(Nat.Succ(v))
+      case Le.Step(a, b, prev) => Le.Step(Nat.Succ(a), Nat.Succ(b), leSuccMono(a, b, prev))
+    }
+  }
+
+  def leToBle(lower: Nat, upper: Nat, leProof: Le(lower, upper)): ble(lower, upper) === true = {
+    leProof match returning (a: Nat, b: Nat, _: Le(a, b)) => ble(a, b) === true {
+      case Le.Refl(v) => bleRefl(v)
+      case Le.Step(a, b, prev) => bleStepRightNat(a, b, leToBle(a, b, prev))
+    }
+  }
+
+  property bleToLe(left: Nat): forall (right: Nat) => (ble(left, right) === true) => Le(left, right) = by {
+    induction(left) {
+      case Zero => {
+        intros(right, _)
+        exact(zeroLe(right))
+      }
+      case Succ(predLeft, ih) => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            intro(h)
+            discriminate(h)
+          }
+          case Succ(predRight) => {
+            intro(h)
+            exact(leSuccMono(predLeft, predRight, ih(predRight, h)))
+          }
+        }
+      }
+    }
+  }
+
+  property leSuccInv(lower: Nat, upper: Nat, leProof: Le(Nat.Succ(lower), Nat.Succ(upper))): Le(lower, upper) = by {
+    exact(bleToLe(lower, upper, leToBle(Nat.Succ(lower), Nat.Succ(upper), leProof)))
+  }
+
+  property leSuccDown(lower: Nat, upper: Nat, leProof: Le(Nat.Succ(lower), upper)): Le(lower, upper) = by {
+    have(b1: ble(lower, Nat.Succ(lower)) === true) {
+      exact(bleStepRightNat(lower, lower, bleRefl(lower)))
+    }
+    have(b2: ble(Nat.Succ(lower), upper) === true) {
+      exact(leToBle(Nat.Succ(lower), upper, leProof))
+    }
+    exact(bleToLe(lower, upper, bleTransNat(lower, Nat.Succ(lower), upper, b1, b2)))
+  }
+
+  property leTrans(first: Nat, second: Nat, third: Nat, h1: Le(first, second), h2: Le(second, third)): Le(first, third) = by {
+    exact(bleToLe(first, third, bleTransNat(first, second, third, leToBle(first, second, h1), leToBle(second, third, h2))))
+  }
+
+  property leAntisym(left: Nat, right: Nat, h1: Le(left, right), h2: Le(right, left)): left === right = by {
+    exact(bleAntisymNat(left, right, leToBle(left, right, h1), leToBle(right, left, h2)))
+  }
+
+  property leZeroEq(value: Nat, leProof: Le(value, 0)): value === 0 = by {
+    exact(leAntisym(value, 0, leProof, zeroLe(value)))
+  }
+
+  property leSuccZeroFalse(value: Nat, leProof: Le(Nat.Succ(value), 0)): False = by {
+    have(b: ble(Nat.Succ(value), 0) === true) {
+      exact(leToBle(Nat.Succ(value), 0, leProof))
+    }
+    discriminate(b)
+  }
+
+  property leSuccSelfFalse(value: Nat): Le(Nat.Succ(value), value) => False = by {
+    induction(value) {
+      case Zero => {
+        intro(h)
+        exact(leSuccZeroFalse(0, h))
+      }
+      case Succ(pred, ih) => {
+        intro(h)
+        exact(ih(leSuccInv(Nat.Succ(pred), pred, h)))
+      }
+    }
+  }
+
+  property leAddLeft(offset: Nat): forall (lower: Nat, upper: Nat) => Le(lower, upper) => Le(offset + lower, offset + upper) = by {
+    induction(offset) {
+      case Zero => {
+        intros(lower, upper, h)
+        exact(h)
+      }
+      case Succ(predOffset, ih) => {
+        intros(lower, upper, h)
+        exact(leSuccMono(predOffset + lower, predOffset + upper, ih(lower, upper, h)))
+      }
+    }
+  }
+
+  property leAddRight(lower: Nat, upper: Nat, offset: Nat, h: Le(lower, upper)): Le(lower + offset, upper + offset) = by {
+    rewrite(addComm(lower, offset))
+    rewrite(addComm(upper, offset))
+    exact(leAddLeft(offset, lower, upper, h))
+  }
+
+  property leAddBoth(a: Nat, b: Nat, c: Nat, d: Nat, h1: Le(a, b), h2: Le(c, d)): Le(a + c, b + d) = by {
+    exact(leTrans(a + c, b + c, b + d, leAddRight(a, b, c, h1), leAddLeft(b, c, d, h2)))
+  }
+
+  property leAddCancelLeft(offset: Nat): forall (lower: Nat, upper: Nat) => Le(offset + lower, offset + upper) => Le(lower, upper) = by {
+    induction(offset) {
+      case Zero => {
+        intros(lower, upper, h)
+        exact(h)
+      }
+      case Succ(predOffset, ih) => {
+        intros(lower, upper, h)
+        exact(ih(lower, upper, leSuccInv(predOffset + lower, predOffset + upper, h)))
+      }
+    }
+  }
+
+  property leAddCancelRight(lower: Nat, upper: Nat, offset: Nat, h: Le(lower + offset, upper + offset)): Le(lower, upper) = by {
+    have(swapped: Le(offset + lower, offset + upper)) {
+      rewrite(addComm(offset, lower))
+      rewrite(addComm(offset, upper))
+      exact(h)
+    }
+    exact(leAddCancelLeft(offset, lower, upper, swapped))
+  }
+
+  property leAddIntroRight(base: Nat, extra: Nat): Le(base, base + extra) = by {
+    induction(base) {
+      case Zero => {
+        exact(zeroLe(extra))
+      }
+      case Succ(predBase, ih) => {
+        exact(leSuccMono(predBase, predBase + extra, ih))
+      }
+    }
+  }
+
+  property leAddIntroLeft(extra: Nat, base: Nat): Le(base, extra + base) = by {
+    rewrite(addComm(extra, base))
+    exact(leAddIntroRight(base, extra))
+  }
+
+  property leTransport(
+    a1: Nat,
+    a2: Nat,
+    b1: Nat,
+    b2: Nat,
+    eqA: a1 === a2,
+    eqB: b1 === b2,
+    leProof: Le(a1, b1)
+  ): Le(a2, b2) = by {
+    rewriteRev(eqA)
+    rewriteRev(eqB)
+    exact(leProof)
+  }
+
+  property bleFalseToLeSucc(left: Nat): forall (right: Nat) => (ble(left, right) === false) => Le(Nat.Succ(right), left) = by {
+    induction(left) {
+      case Zero => {
+        intros(right, h)
+        discriminate(h)
+      }
+      case Succ(predLeft, ih) => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            intro(_)
+            exact(leSuccMono(0, predLeft, zeroLe(predLeft)))
+          }
+          case Succ(predRight) => {
+            intro(h)
+            exact(leSuccMono(Nat.Succ(predRight), predLeft, ih(predRight, h)))
+          }
+        }
+      }
+    }
+  }
+
+  property leSuccToBleFalse(lower: Nat, upper: Nat, h: Le(Nat.Succ(upper), lower)): ble(lower, upper) === false = by {
+    cases(ble(lower, upper), cmpEq) {
+      case True => {
+        have(le1: Le(lower, upper)) {
+          exact(bleToLe(lower, upper, cmpEq))
+        }
+        have(cycle: Le(Nat.Succ(upper), upper)) {
+          exact(leTrans(Nat.Succ(upper), lower, upper, h, le1))
+        }
+        exfalso
+        exact(leSuccSelfFalse(upper, cycle))
+      }
+      case False => {
+        refl
+      }
+    }
+  }
+
+  property bltFalseToLe(left: Nat, right: Nat, h: blt(left, right) === false): Le(right, left) = by {
+    exact(leSuccInv(right, left, bleFalseToLeSucc(Nat.Succ(left), right, h)))
+  }
+
+  property leToBltFalse(lower: Nat, upper: Nat, h: Le(upper, lower)): blt(lower, upper) === false = by {
+    exact(leSuccToBleFalse(Nat.Succ(lower), upper, leSuccMono(upper, lower, h)))
+  }
+}

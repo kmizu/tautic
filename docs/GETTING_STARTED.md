@@ -1,18 +1,18 @@
 # Getting Started
 
-**Proof Samurai** is a dependently-typed proof assistant using whitespace-insensitive **Scala 3 brace syntax**. You write functional programs, prove properties checked by a small **Trusted Kernel**, and extract proof-erased **Scala 3**, **TypeScript**, **JavaScript**, **Haskell**, or **OCaml** code with zero proof overhead at runtime.
+**Tautic** is a dependently-typed program verifier using whitespace-insensitive **Scala 3 brace syntax**. You write functional programs, prove properties checked by a small **Trusted Kernel**, and extract proof-erased **Scala 3**, **TypeScript**, **JavaScript**, **Haskell**, or **OCaml** code with zero proof overhead at runtime.
 
 Basic familiarity with Scala, TypeScript, Rust, or Haskell is enough to get started.
 
-## 1. Setup and Proof Samurai Studio
+## 1. Setup and Tautic Studio
 
-Proof Samurai requires a JDK (Java 17 or newer recommended) and `sbt`. Verify your setup with:
+Tautic requires a JDK (Java 17 or newer recommended) and `sbt`. Verify your setup with:
 
 ```bash
 sbt test
 ```
 
-To explore interactively, start the built-in local Web IDE (Proof Samurai Studio):
+To explore interactively, start the built-in local Web IDE (Tautic Studio):
 
 ```bash
 sbt "run studio"
@@ -45,9 +45,9 @@ def doubleValue(number: Nat): Nat = {
 
 ## 3. Proof Styles
 
-In Proof Samurai, a `theorem` is not a separate mathematical language: it is an ordinary pure function whose return type is a specification (`Prop`), and a `by { ... }` tactic block is a helper that builds that function body step by step before the kernel type-checks the result. For side-by-side comparisons of the exact same proof written directly as a `def` vs. with tactics, see **How Proofs & Tactics Relate to Ordinary Programs** (Chapter 02).
+In Tautic, a `property` is not a separate mathematical language: it is an ordinary pure function whose return type is a specification (`Prop`), and a `by { ... }` tactic block is a helper that builds that function body step by step before the kernel type-checks the result. For side-by-side comparisons of the exact same proof written directly as a `def` vs. with tactics, see **How Proofs & Tactics Relate to Ordinary Programs** (Chapter 02).
 
-Proof Samurai supports several proof styles depending on the theorem.
+Tautic supports several proof styles depending on the property.
 
 ### Computation and Automation (`refl`, `decide`, `arith`, `auto`)
 
@@ -55,11 +55,11 @@ Proof Samurai supports several proof styles depending on the theorem.
 import Prelude.*
 import Nat.*
 
-theorem twoPlusTwo: 2 + 2 === 4 = by {
+property twoPlusTwo: 2 + 2 === 4 = by {
   refl
 }
 
-theorem rearrange(first: Nat, second: Nat, third: Nat):
+property rearrange(first: Nat, second: Nat, third: Nat):
   (first + second) + (third + 0) === third + (second + first) = by {
   arith
 }
@@ -74,7 +74,7 @@ import Prelude.*
 import Nat.*
 import List.*
 
-theorem lengthThreeWay[Element](first: List[Element], second: List[Element], third: List[Element]):
+property lengthThreeWay[Element](first: List[Element], second: List[Element], third: List[Element]):
   length((first ++ second) ++ third) === length(third) + (length(first) + length(second)) = {
   calc {
     length((first ++ second) ++ third)
@@ -90,7 +90,7 @@ theorem lengthThreeWay[Element](first: List[Element], second: List[Element], thi
 import Prelude.*
 import Nat.*
 
-theorem addZeroRightDemo(value: Nat): value + 0 === value = by {
+property addZeroRightDemo(value: Nat): value + 0 === value = by {
   induction(value) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -109,19 +109,19 @@ Place a named hole such as `?todo` wherever a proof is incomplete:
 import Prelude.*
 import Nat.*
 
-theorem helpMe(left: Nat, right: Nat): left + right === right + left = by {
+property helpMe(left: Nat, right: Nat): left + right === right + left = by {
   ?todo
 }
 ```
 
-Run `sbt "run goals yourfile.samurai"` (or press `Ctrl+Enter` in Studio) to inspect the local hypotheses, normalized goal `⊢ ...`, and candidate tactics.
+Run `sbt "run goals yourfile.taut"` (or press `Ctrl+Enter` in Studio) to inspect the local hypotheses, normalized goal `⊢ ...`, and candidate tactics.
 
 ## 5. Extracting Verified Code
 
-Everything in `Prop` (theorems, `===`, `Sorted`, `Le`, `And`, `Or`) is compile-time evidence and is erased completely during extraction:
+Everything in `Prop` (properties, `===`, `Sorted`, `Le`, `And`, `Or`) is compile-time evidence and is erased completely during extraction:
 
 ```bash
-sbt "run extract stdlib/Sorting.samurai --target scala3 --module VerifiedSorting --strict"
+sbt "run extract stdlib/Sorting.taut --target scala3 --module VerifiedSorting --strict"
 ```
 
 The `--strict` flag ensures that zero axioms and zero `sorry` placeholders appear anywhere in the dependency chain.

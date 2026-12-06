@@ -1,8 +1,8 @@
-# Proof Samurai Trusted Kernel Architecture
+# Tautic Trusted Kernel Architecture
 
-*New to dependent type theory? Start with [CoC & CIC: Inside the Theorem Prover](COC_CIC.md) for a self-contained explanation of Curry-Howard, `Pi` types, inductive motives, NbE conversion, and why each soundness guard blocks a concrete paradox.*
+*New to dependent type theory? Start with [CoC & CIC: Inside the Program Verifier](COC_CIC.md) for a self-contained explanation of Curry-Howard, `Pi` types, inductive motives, NbE conversion, and why each soundness guard blocks a concrete paradox.*
 
-Proof Samurai follows the **de Bruijn criterion**: all surface elaboration, metavariable unification, pattern compilation, tactic scripts, automated proof search (`auto`), and AI agent sessions are **untrusted**. Every declaration and proof term must pass through the small, independent Trusted Kernel (`samurai.kernel`) before entering `KernelEnv`.
+Tautic follows the **de Bruijn criterion**: all surface elaboration, metavariable unification, pattern compilation, tactic scripts, automated proof search (`auto`), and AI agent sessions are **untrusted**. Every declaration and proof term must pass through the small, independent Trusted Kernel (`tautic.kernel`) before entering `KernelEnv`.
 
 ## Soundness Guarantees
 
@@ -27,7 +27,7 @@ Proof Samurai follows the **de Bruijn criterion**: all surface elaboration, meta
    - During NbE (`NbE.scala`), `Fix` and `MutualFix` only unfold when their decreasing argument is a constructor value (`VCtor`), guaranteeing termination of normalization.
 
 5. **Total / Partial Isolation (`TypeChecker.scala`, `Env.scala`)**
-   - `partial def` declarations may use unrestricted recursion, but cannot return a `Prop` type or universe sort (`K030`), are stored opaque in `KernelEnv` (never unfolded during type checking), and cannot be referenced by any total `def`, `theorem`, `enum`, or `axiom` (`K031`).
+   - `partial def` declarations may use unrestricted recursion, but cannot return a `Prop` type or universe sort (`K030`), are stored opaque in `KernelEnv` (never unfolded during type checking), and cannot be referenced by any total `def`, `property`, `enum`, or `axiom` (`K031`).
    - `#eval` evaluates `partial def` under both step and recursion-depth guards (`E033`), and code extraction transparently reports `partialFunctions` in `ExtractionManifest` (`--total` forbids any partial function).
 
 6. **Exhaustiveness Checking (`TypeChecker.scala`)**
@@ -35,5 +35,5 @@ Proof Samurai follows the **de Bruijn criterion**: all surface elaboration, meta
    - Surface matches on indexed families that omit provably unreachable constructors (such as `Vec[A](Nat.Succ(n))` omitting `Vec.Nil`) are compiled by the elaborator into discriminating motives and still verified in full by the kernel.
 
 7. **Explicit Axiom & `sorry` Tracking (`Env.scala`)**
-   - `KernelEnv` transitively tracks `axiomsUsed` for every checked definition and theorem.
+   - `KernelEnv` transitively tracks `axiomsUsed` for every checked definition and property.
    - `--strict` checking and strict code extraction fail if any axiom or `sorry` is used anywhere in the dependency cone.

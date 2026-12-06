@@ -1,21 +1,21 @@
 # Verifying Effectful & IO Programs
 
-Pure functions are easy to prove, but real applications read user input, print output streams, update mutable state, and talk to external services. Proof Samurai supports formal verification of practical IO programs **without adding a single axiom to the kernel** by using the **Free Monad (Effect Tree) + Trace Semantics + Compositional Hoare Logic** architecture.
+Pure functions are easy to prove, but real applications read user input, print output streams, update mutable state, and talk to external services. Tautic supports formal verification of practical IO programs **without adding a single axiom to the kernel** by using the **Free Monad (Effect Tree) + Trace Semantics + Compositional Hoare Logic** architecture.
 
 ## Why Free Monad / Effect Trees Instead of an Opaque `RealWorld` Axiom?
 
 Many systems model `IO` as an opaque primitive `axiom IO : Type => Type`. While simple, an opaque `IO` type cannot be inspected inside proofs, forcing you to add unchecked axioms about `bind`, `read`, or `write` — any one of which can quietly introduce unsoundness.
 
-Proof Samurai takes the opposite approach (`stdlib/IO.samurai`):
+Tautic takes the opposite approach (`stdlib/IO.taut`):
 
 1. **Programs are data (`IO[Result]` / `Eff[Req, Resp, Result]`):** An effectful program is an inductive syntax tree of effect commands and continuations (`Pure`, `PrintNat`, `ReadNat`, `GetState`, `PutState`, or custom `Eff.Call`).
-2. **Higher-order structural induction proves laws with 0 axioms:** Because `IO` is a strictly positive higher-order inductive (`ReadNat(cont: Nat => IO[Result])`), Proof Samurai's `induction` tactic automatically generates universal induction hypotheses (`ih : forall (n: Nat) => P(cont(n))`), allowing `runIOBind`, all three monad laws (`ioLeftId`, `ioRightId`, `ioAssoc`), and Hoare rules to be verified 100% axiom-free.
-3. **Deterministic trace semantics (`runIO`) for proofs:** Inside Proof Samurai, you prove trace specifications and Hoare invariants (`HoareIO`) about `runIO(prog, inputs, initState)` over *all possible* input streams and initial states.
-4. **Extract once, interpret against a real runtime:** When extracted to Scala 3, TypeScript, JavaScript, Haskell, or OCaml, every `Prop`, `HoareIO`, and theorem is completely erased (0 bytes), leaving a clean algebraic `IO` tree that a ~15-line host interpreter connects to real stdin, stdout, sockets, or databases.
+2. **Higher-order structural induction proves laws with 0 axioms:** Because `IO` is a strictly positive higher-order inductive (`ReadNat(cont: Nat => IO[Result])`), Tautic's `induction` tactic automatically generates universal induction hypotheses (`ih : forall (n: Nat) => P(cont(n))`), allowing `runIOBind`, all three monad laws (`ioLeftId`, `ioRightId`, `ioAssoc`), and Hoare rules to be verified 100% axiom-free.
+3. **Deterministic trace semantics (`runIO`) for proofs:** Inside Tautic, you prove trace specifications and Hoare invariants (`HoareIO`) about `runIO(prog, inputs, initState)` over *all possible* input streams and initial states.
+4. **Extract once, interpret against a real runtime:** When extracted to Scala 3, TypeScript, JavaScript, Haskell, or OCaml, every `Prop`, `HoareIO`, and property is completely erased (0 bytes), leaving a clean algebraic `IO` tree that a ~15-line host interpreter connects to real stdin, stdout, sockets, or databases.
 
 ---
 
-## Standard Library: `stdlib/IO.samurai`
+## Standard Library: `stdlib/IO.taut`
 
 ### Core Types
 
@@ -36,7 +36,7 @@ case class IOResult[Result](
 )
 ```
 
-For domain-specific side effects beyond console/state (e.g., key-value stores, HTTP requests, file descriptors, database queries), `stdlib/IO.samurai` also provides the generic algebraic effect tree `Eff`:
+For domain-specific side effects beyond console/state (e.g., key-value stores, HTTP requests, file descriptors, database queries), `stdlib/IO.taut` also provides the generic algebraic effect tree `Eff`:
 
 ```scala
 enum Eff[Req: Type, Resp: Type, Result: Type]: Type {
@@ -47,7 +47,7 @@ enum Eff[Req: Type, Resp: Type, Result: Type]: Type {
 
 ### Monadic `do { ... }` Syntax
 
-Proof Samurai provides lightweight `do { ... }` notation that desugars directly to `bind` calls with zero kernel changes (`do` is contextual, so identifiers named `do` remain valid outside `do { ... }`):
+Tautic provides lightweight `do { ... }` notation that desugars directly to `bind` calls with zero kernel changes (`do` is contextual, so identifiers named `do` remain valid outside `do { ... }`):
 
 ```scala
 def readAndPrintSum: IO[Nat] = {
@@ -69,9 +69,9 @@ Supported statements inside `do { ... }`:
 
 Note: When writing multi-step branches inside `if (...) { ... } else { ... }`, wrap each multi-step branch in `do { ... }` so every effect step is chained via `bind` rather than discarded as a pure block expression.
 
-### Built-In Verified Laws (`stdlib/IO.samurai`, 0 Axioms)
+### Built-In Verified Laws (`stdlib/IO.taut`, 0 Axioms)
 
-| Theorem / Definition | Meaning |
+| Property / Definition | Meaning |
 |---|---|
 | `runIOBind` | `runIO(bind(act, cont), inputs, st)` equals running `act` first and feeding its `value`, `remainingInputs`, and `finalState` into `cont`, concatenating `outputs` (`r1.outputs ++ r2.outputs`). |
 | `IOEquiv(p, q)` | Observational equivalence: `forall inputs, initState => runIO(p, inputs, initState) === runIO(q, inputs, initState)`. |
@@ -83,7 +83,7 @@ Note: When writing multi-step branches inside `if (...) { ... } else { ... }`, w
 
 ---
 
-## Practical Examples (`examples/VerifiedIO.samurai`)
+## Practical Examples (`examples/VerifiedIO.taut`)
 
 ### 1. Exact Conservation & Safety Invariants in Stateful IO
 
@@ -112,7 +112,7 @@ def withdrawSafe(amount: Nat): IO[Bool] = {
 We prove both exact conservation on success (`finalState + amount === initBalance`) and non-mutation on rejection:
 
 ```scala
-theorem withdrawSafeSuccessSpec(
+property withdrawSafeSuccessSpec(
   amount: Nat,
   inputs: List[Nat],
   initBalance: Nat,
@@ -128,7 +128,7 @@ theorem withdrawSafeSuccessSpec(
 For `depositWithCap(cap)`, we prove a **Hoare safety invariant** using `HoareIO`, `by_cases`, and `omega`: if `initBalance <= cap`, then for *every* possible user input stream (even empty stdin), `finalBalance <= cap` is preserved:
 
 ```scala
-theorem depositWithCapPreservesInvariant(cap: Nat):
+property depositWithCapPreservesInvariant(cap: Nat):
   HoareIO[Bool](
     (inputs: List[Nat], bal: Nat) => Le(bal, cap),
     depositWithCap(cap),
@@ -151,7 +151,7 @@ theorem depositWithCapPreservesInvariant(cap: Nat):
 
 ### 2. End-to-End IO Sorting Pipeline
 
-Combining `stdlib/IO.samurai` with `stdlib/Sorting.samurai`, `readSortAndPrint(count)` reads `count` numbers from the input stream, sorts them with `insertionSort`, and writes the sorted sequence to the output stream:
+Combining `stdlib/IO.taut` with `stdlib/Sorting.taut`, `readSortAndPrint(count)` reads `count` numbers from the input stream, sorts them with `insertionSort`, and writes the sorted sequence to the output stream:
 
 ```scala
 def readSortAndPrint(count: Nat): IO[List[Nat]] = {
@@ -170,16 +170,16 @@ def readSortAndPrint(count: Nat): IO[List[Nat]] = {
 
 ## Connecting Extracted Code to a Real Runtime
 
-Extract `examples/VerifiedIO.samurai` to any of the 5 supported targets:
+Extract `examples/VerifiedIO.taut` to any of the 5 supported targets:
 
 ```bash
-sbt "run extract examples/VerifiedIO.samurai --target scala3 --module ExtractedVerifiedIO --strict --total"
-sbt "run extract examples/VerifiedIO.samurai --target ts --module ExtractedVerifiedIO --strict --total"
-sbt "run extract examples/VerifiedIO.samurai --target haskell --module VerifiedIO --strict --total"
-sbt "run extract examples/VerifiedIO.samurai --target ocaml --module verified_io --strict --total"
+sbt "run extract examples/VerifiedIO.taut --target scala3 --module ExtractedVerifiedIO --strict --total"
+sbt "run extract examples/VerifiedIO.taut --target ts --module ExtractedVerifiedIO --strict --total"
+sbt "run extract examples/VerifiedIO.taut --target haskell --module VerifiedIO --strict --total"
+sbt "run extract examples/VerifiedIO.taut --target ocaml --module verified_io --strict --total"
 ```
 
-All `HoareIO`, `IOEquiv`, `Sorted`, `Le`, and theorem definitions are completely erased. Below are thin real-world runtime interpreters for each target language.
+All `HoareIO`, `IOEquiv`, `Sorted`, `Le`, and property definitions are completely erased. Below are thin real-world runtime interpreters for each target language.
 
 ### Scala 3 Runtime Interpreter
 
@@ -278,6 +278,6 @@ let rec run_real_io (state_ref : int ref) (prog : 'a Verified_io.iO) : 'a =
 ## Verification Command
 
 ```bash
-sbt "run check stdlib/IO.samurai --strict"
-sbt "run check examples/VerifiedIO.samurai --strict"
+sbt "run check stdlib/IO.taut --strict"
+sbt "run check examples/VerifiedIO.taut --strict"
 ```

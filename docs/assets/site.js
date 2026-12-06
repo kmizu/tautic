@@ -1,29 +1,29 @@
 (() => {
   const CHAPTERS = [
-    { num: "01", file: "GETTING_STARTED.md", group: "manual", title: { en: "Getting Started", ja: "はじめに" }, desc: { en: "Setup, Proof Samurai Studio, first definitions, proofs, and extraction.", ja: "環境構築、Studio の起動、最初の定義・証明・コード抽出。" } },
+    { num: "01", file: "GETTING_STARTED.md", group: "manual", title: { en: "Getting Started", ja: "はじめに" }, desc: { en: "Setup, Tautic Studio, first definitions, proofs, and extraction.", ja: "環境構築、Studio の起動、最初の定義・証明・コード抽出。" } },
     { num: "02", file: "PROOFS_FOR_PROGRAMMERS.md", group: "manual", title: { en: "Proofs, Tactics & Ordinary Code", ja: "証明・タクティクと通常コードの関係" }, desc: { en: "Side-by-side function vs. tactic proofs, tactic-to-code map, and how proofs connect to runnable programs.", ja: "通常の関数とタクティクの見比べ、タクティク構文対応表、本番コードへの具体的な効き方。" } },
     { num: "03", file: "LANGUAGE.md", group: "manual", title: { en: "Language Reference", ja: "言語リファレンス" }, desc: { en: "Scala 3 brace syntax, enum, case class, mutual, termination_by, partial def, calc, and tactics.", ja: "Scala 3 ブレース構文、enum、case class、mutual、termination_by、partial def、calc、タクティク一覧。" } },
     { num: "04", file: "TACTICS_COOKBOOK.md", group: "manual", title: { en: "Tactic Cookbook", ja: "タクティク・クックブック" }, desc: { en: "Tactic recipes organized by goal shape, programming equivalents, rewriting, cases, and induction.", ja: "ゴールの形・通常コード対応から引くタクティク集、書き換え、ケース分割、帰納法。" } },
     { num: "05", file: "EXTRACTION.md", group: "manual", title: { en: "Verified Code Extraction", ja: "検証済みコード抽出" }, desc: { en: "Prop erasure rules, Scala 3 / TypeScript / JavaScript / Haskell / OCaml output, and --strict / --total gates.", ja: "Prop 消去規則、Scala 3 / TypeScript / JavaScript / Haskell / OCaml 出力、--strict / --total 検証ゲート。" } },
     { num: "06", file: "IO_VERIFICATION.md", group: "manual", title: { en: "Verifying Effectful & IO Programs", ja: "IO・副作用プログラムの形式検証" }, desc: { en: "Zero-axiom Free Monad IO/Eff trees, do-notation, trace semantics, HoareIO invariants, and native runtime runners.", ja: "公理 0 の Free モナド IO/Eff 木、do 構文、トレース意味論、HoareIO 不変条件、各言語の実ランタイム接続。" } },
     { num: "07", file: "TROUBLESHOOTING.md", group: "manual", title: { en: "Kernel & Type Error Guide", ja: "カーネル・型エラー解決ガイド" }, desc: { en: "Causes and fixes for K005, K006, K020, K025, K026, K030, K031, T010, and T015.", ja: "K005 / K006 / K020 / K025 / K026 / K030 / K031 / T010 / T015 の原因と修正例。" } },
-    { num: "08", file: "COC_CIC.md", group: "internals", title: { en: "CoC & CIC: Inside the Theorem Prover", ja: "CoC / CIC 入門：定理証明器の正体" }, desc: { en: "Curry-Howard, Lambda Cube, Pi types, inductive motives, NbE conversion, the 12 core Term nodes, and why each soundness guard blocks a paradox.", ja: "カリー＝ハワード対応、ラムダキューブ、依存積 Pi、帰納型と motive、NbE 変換規則、たった 12 種のコア Term、各健全性検査とパラドックスの関係。" } },
+    { num: "08", file: "COC_CIC.md", group: "internals", title: { en: "CoC & CIC: Inside the Program Verifier", ja: "CoC / CIC 入門：プログラム検証器の正体" }, desc: { en: "Curry-Howard, Lambda Cube, Pi types, inductive motives, NbE conversion, the 12 core Term nodes, and why each soundness guard blocks a paradox.", ja: "カリー＝ハワード対応、ラムダキューブ、依存積 Pi、帰納型と motive、NbE 変換規則、たった 12 種のコア Term、各健全性検査とパラドックスの関係。" } },
     { num: "09", file: "KERNEL.md", group: "internals", title: { en: "Trusted Kernel Architecture", ja: "信頼カーネルのアーキテクチャ" }, desc: { en: "Universe stratification, strict positivity, termination, and subsingleton elimination.", ja: "宇宙階層、厳密正性、停止性検査、subsingleton 除去、公理追跡。" } },
     { num: "10", file: "AI_AGENT_GUIDE.md", group: "internals", title: { en: "AI Agent Guide", ja: "AI エージェント連携ガイド" }, desc: { en: "Using the NDJSON server for LLM proof synthesis, MCTS, and CLI verification.", ja: "NDJSON サーバによる LLM 証明合成、木探索、CLI 自動検証ワークフロー。" } },
     { num: "11", file: "AI_PROTOCOL.md", group: "internals", title: { en: "JSON-RPC Protocol Reference", ja: "JSON-RPC プロトコル仕様" }, desc: { en: "Method reference for proveGoal, step, batchStep, inspectHoles, and extract.", ja: "proveGoal / step / batchStep / inspectHoles / extract の仕様一覧。" } }
   ];
 
   const STDLIB_MODULES = [
-    { mod: "stdlib/Prelude.samurai", en: "Core logic (Prop, Eq, And, Or, Not, Exists, Subset, Pair, Bool, Either)", ja: "基本論理（Prop, Eq, And, Or, Not, Exists, Subset, Pair, Bool, Either）" },
-    { mod: "stdlib/Nat.samurai", en: "Natural numbers, +, *, -, comparison, commutative semiring & order laws", ja: "自然数、加算・乗算・減算、比較演算、可換半環と順序の諸定理" },
-    { mod: "stdlib/List.samurai", en: "Polymorphic lists, append, reverse, map, length, reverseReverse, mapFusion", ja: "多相リスト、append / reverse / map / length、reverseReverse、mapFusion" },
-    { mod: "stdlib/Vec.samurai", en: "Length-indexed dependent vectors and total vecHead without Option", ja: "長さ添字付き依存ベクタ、Option 不要の全関数 vecHead" },
-    { mod: "stdlib/Tree.samurai", en: "Binary trees, mirror, size, and dual-IH structural induction proofs", ja: "二分木、mirror / size、複数の帰納法仮定を用いる構造的帰納法証明" },
-    { mod: "stdlib/Option.samurai", en: "Verified Option functor and monad laws", ja: "Option 型のファンクタ則・モナド則の証明" },
-    { mod: "stdlib/Queue.samurai", en: "Amortized two-stack functional queue with FIFO specification proofs", ja: "2 スタック関数型キューと FIFO 仕様の正当性証明" },
-    { mod: "stdlib/Sorting.samurai", en: "Insertion sort with Sorted, element-count permutation, and length proofs", ja: "挿入ソートの整列性（Sorted）・多重集合置換・長さ保存の完全証明" },
-    { mod: "stdlib/WellFounded.samurai", en: "0-axiom Acc, natWf, strong induction, divNat, modNat, gcd, and quickSort", ja: "公理 0 の Acc・natWf・完全帰納法、整礎再帰の divNat / modNat / gcd / quickSort" },
-    { mod: "stdlib/IO.samurai", en: "0-axiom Free Monad IO & Eff trees, runIO trace semantics, monad laws, and HoareIO", ja: "公理 0 の Free モナド IO / Eff 木、runIO トレース意味論、モナド則、HoareIO" }
+    { mod: "stdlib/Prelude.taut", en: "Core logic (Prop, Eq, And, Or, Not, Exists, Subset, Pair, Bool, Either)", ja: "基本論理（Prop, Eq, And, Or, Not, Exists, Subset, Pair, Bool, Either）" },
+    { mod: "stdlib/Nat.taut", en: "Natural numbers, +, *, -, comparison, commutative semiring & order laws", ja: "自然数、加算・乗算・減算、比較演算、可換半環と順序の諸性質" },
+    { mod: "stdlib/List.taut", en: "Polymorphic lists, append, reverse, map, length, reverseReverse, mapFusion", ja: "多相リスト、append / reverse / map / length、reverseReverse、mapFusion" },
+    { mod: "stdlib/Vec.taut", en: "Length-indexed dependent vectors and total vecHead without Option", ja: "長さ添字付き依存ベクタ、Option 不要の全関数 vecHead" },
+    { mod: "stdlib/Tree.taut", en: "Binary trees, mirror, size, and dual-IH structural induction proofs", ja: "二分木、mirror / size、複数の帰納法仮定を用いる構造的帰納法証明" },
+    { mod: "stdlib/Option.taut", en: "Verified Option functor and monad laws", ja: "Option 型のファンクタ則・モナド則の証明" },
+    { mod: "stdlib/Queue.taut", en: "Amortized two-stack functional queue with FIFO specification proofs", ja: "2 スタック関数型キューと FIFO 仕様の正当性証明" },
+    { mod: "stdlib/Sorting.taut", en: "Insertion sort with Sorted, element-count permutation, and length proofs", ja: "挿入ソートの整列性（Sorted）・多重集合置換・長さ保存の完全証明" },
+    { mod: "stdlib/WellFounded.taut", en: "0-axiom Acc, natWf, strong induction, divNat, modNat, gcd, and quickSort", ja: "公理 0 の Acc・natWf・完全帰納法、整礎再帰の divNat / modNat / gcd / quickSort" },
+    { mod: "stdlib/IO.taut", en: "0-axiom Free Monad IO & Eff trees, runIO trace semantics, monad laws, and HoareIO", ja: "公理 0 の Free モナド IO / Eff 木、runIO トレース意味論、モナド則、HoareIO" }
   ];
 
   const INDEX_ITEMS = [
@@ -34,12 +34,12 @@
     { kind: "tactic", name: "rewrite(...) in h / *", trigger: { en: "Rewriting & simp inside hypotheses", ja: "仮定内の書き換え・簡約（in h / in *）" }, desc: { en: "Rewrites or simplifies a specific hypothesis `h` or all hypotheses + goal (`*`) via Eq transport.", ja: "特定の仮定 `h` または全仮定とゴール（`*`）の中身を直接書き換え・簡約します。" } },
     { kind: "tactic", name: "obtain(x, h) = expr", trigger: { en: "Destructuring Exists, And, Pair, Subset, Iff", ja: "Exists / And / Pair / Subset / Iff のフラット分解" }, desc: { en: "Unpacks single-constructor types (including nested pairs/existentials) in one line.", ja: "単一コンストラクタ型（ネスト含む）を 1 行で変数・仮定へ分解します。" } },
     { kind: "tactic", name: "arith / ring", trigger: { en: "Nat equality (+, *, 0, Succ)", ja: "Nat の等式（+, *, 0, Succ）" }, desc: { en: "Proves commutative semiring Nat identities via kernel-checked terms (0 axioms).", ja: "可換半環の恒等式を公理 0 の証明項として一括証明します。" } },
-    { kind: "tactic", name: "simp / simp(*)", trigger: { en: "Definitions & @simp rules", ja: "関数定義・@simp 補題" }, desc: { en: "Normalizes with NbE and rewrites with @simp lemmas (and local equalities with *).", ja: "NbE 正規化と @simp 規則（* 指定時は局所等式仮定も含む）で簡約します。" } },
+    { kind: "tactic", name: "simp / simp(*)", trigger: { en: "Definitions & @simp rules", ja: "関数定義・@simp 補助性質" }, desc: { en: "Normalizes with NbE and rewrites with @simp rules (and local equalities with *).", ja: "NbE 正規化と @simp 規則（* 指定時は局所等式仮定も含む）で簡約します。" } },
     { kind: "tactic", name: "calc { ... }", trigger: { en: "Multi-step equational chains", ja: "複数段階の等式変形" }, desc: { en: "Readable chain of `=== rhs by { ... }` steps compiled to Eq transitivity.", ja: "`=== rhs by { ... }` の連鎖を推移律のカーネル証明項へ変換します。" } },
     { kind: "tactic", name: "cases(expr, eqHyp)", trigger: { en: "if (cond) / Bool / enum branching", ja: "if (cond) / Bool / enum 分岐" }, desc: { en: "Splits on `expr` while binding `eqHyp : expr === Ctor(...)` in each branch.", ja: "`expr` で分岐し、各分岐に `eqHyp : expr === Ctor(...)` を束縛します。" } },
     { kind: "tactic", name: "induction(x)", trigger: { en: "Recursive proofs on Nat, List, Tree", ja: "Nat / List / Tree に対する帰納法" }, desc: { en: "Performs structural induction with one IH per recursive constructor field.", ja: "構造的帰納法を実行し、再帰フィールドごとに帰納法の仮定を生成します。" } },
     { kind: "tactic", name: "revert(x)", trigger: { en: "Generalizing before induction / cases", ja: "帰納法・cases 前の一般化" }, desc: { en: "Moves a local variable or hypothesis back into the goal as `forall`.", ja: "局所変数や仮定をゴールの `forall` に戻します。" } },
-    { kind: "tactic", name: "auto / samurai", trigger: { en: "Propositional logic & equality", ja: "命題論理・基本等式" }, desc: { en: "Bounded proof search producing a kernel-verified proof term.", ja: "有界探索を行い、カーネル検証済みの証明項を合成します。" } },
+    { kind: "tactic", name: "auto / tautic", trigger: { en: "Propositional logic & equality", ja: "命題論理・基本等式" }, desc: { en: "Bounded proof search producing a kernel-verified proof term.", ja: "有界探索を行い、カーネル検証済みの証明項を合成します。" } },
     { kind: "tactic", name: "decide", trigger: { en: "Concrete arithmetic, lists, Le(m, n)", ja: "具体的な数値・リスト・Le(m, n)" }, desc: { en: "Closes decidable concrete propositions by normalization.", ja: "決定可能な具体的命題を正規化によって閉じます。" } },
     { kind: "tactic", name: "discriminate(h)", trigger: { en: "Conflicting constructors (0 === Succ(n))", ja: "矛盾するコンストラクタ等式" }, desc: { en: "Closes any goal from an impossible constructor equality.", ja: "異なるコンストラクタ同士の等式仮定から任意のゴールを閉じます。" } },
     { kind: "tactic", name: "injection(h, eq)", trigger: { en: "Equal constructors (Succ(a) === Succ(b))", ja: "同一コンストラクタの等式" }, desc: { en: "Extracts argument equality `eq : a === b` into hypotheses.", ja: "引数同士の等式 `eq : a === b` を仮定として取り出します。" } },
@@ -48,13 +48,13 @@
     { kind: "error", name: "K025", trigger: { en: "Prop -> Type elimination", ja: "Prop から Type への除去" }, desc: { en: "Cannot eliminate Or or Exists into Type; use Either or Subset for runtime data.", ja: "Or や Exists は Type へ除去できません。実行時値には Either または Subset を使用してください。" } },
     { kind: "error", name: "K005", trigger: { en: "Universe level exceeded", ja: "宇宙レベル超過" }, desc: { en: "A Type0 inductive cannot store Type0 fields; declare the enum as `: Type1`.", ja: "Type0 の帰納型に Type0 の型は格納できません。`: Type1` を明示してください。" } },
     { kind: "error", name: "K026 / E071", trigger: { en: "Non-exhaustive match", ja: "非網羅的な match" }, desc: { en: "Cover every constructor of the enum or add a `case _ => ...` fallback.", ja: "すべてのコンストラクタを網羅するか、`case _ => ...` を追加してください。" } },
-    { kind: "error", name: "K030 / K031", trigger: { en: "partial def in Prop / total caller", ja: "partial def の Prop 返却・全関数からの参照" }, desc: { en: "Keep partial def in Type and isolated from total defs/theorems, or use termination_by.", ja: "partial def は Type 返却かつ全関数・定理から隔離するか、termination_by を使用してください。" } },
+    { kind: "error", name: "K030 / K031", trigger: { en: "partial def in Prop / total caller", ja: "partial def の Prop 返却・全関数からの参照" }, desc: { en: "Keep partial def in Type and isolated from total defs/properties, or use termination_by.", ja: "partial def は Type 返却かつ全関数・性質から隔離するか、termination_by を使用してください。" } },
     { kind: "error", name: "T010 / T015", trigger: { en: "refl / rewrite failed", ja: "refl / rewrite の失敗" }, desc: { en: "Try `simp`, `arith`, `rewriteRev(...)`, or place `?help` to inspect the goal.", ja: "`simp`、`arith`、`rewriteRev(...)` を試すか、`?help` を置いてゴールを確認してください。" } }
   ];
 
   const UI_TEXT = {
     en: {
-      pageTitle: "Proof Samurai — Documentation",
+      pageTitle: "Tautic — Documentation",
       searchPlaceholder: "Search documentation, tactics, error codes...",
       sidebarOverviewGroup: "Introduction",
       sidebarOverview: "Overview",
@@ -87,16 +87,16 @@
       colItem: "Item",
       colTrigger: "Goal Shape / Condition",
       colDesc: "Description",
-      footerLeft: "Proof Samurai — Scala 3 brace syntax proof assistant",
+      footerLeft: "Tautic — Scala 3 brace syntax program verifier",
       footerRight: "Source & issue tracker on GitHub",
-      homeSubtitle: "A dependently-typed proof assistant in whitespace-insensitive Scala 3 brace syntax, with a small trusted kernel and proof-erasing extraction to Scala 3, TypeScript, JavaScript, Haskell, and OCaml.",
+      homeSubtitle: "A dependently-typed program verifier in whitespace-insensitive Scala 3 brace syntax, with a small trusted kernel and proof-erasing extraction to Scala 3, TypeScript, JavaScript, Haskell, and OCaml.",
       homeMeta: "Martin-Löf / CIC kernel · Zero-axiom standard library · Scala 3.8.4 · Zero runtime dependencies",
       homeSwitchLang: "日本語版ドキュメントを表示",
       homeQuickStartTitle: "Quick Start",
       homeQuickStartDesc: "Requires JDK (17+) and sbt. All standard library modules and examples are checked axiom-free.",
       cmdTest: "Run test suite",
-      cmdVerify: "Verify all .samurai files (strict)",
-      cmdStudio: "Launch Proof Samurai Studio (localhost:8080)",
+      cmdVerify: "Verify all .taut files (strict)",
+      cmdStudio: "Launch Tautic Studio (localhost:8080)",
       homeExampleTitle: "Source and Proof-Erased Extraction",
       homeExampleDesc: "Programs and proofs share Scala 3 brace syntax. Everything in Prop is verified by the kernel and removed completely during extraction.",
       homeDocsTitle: "Documentation",
@@ -109,7 +109,7 @@
       colSummary: "Contents"
     },
     ja: {
-      pageTitle: "Proof Samurai — ドキュメント",
+      pageTitle: "Tautic — ドキュメント",
       searchPlaceholder: "ドキュメント・タクティク・エラーコードを検索...",
       sidebarOverviewGroup: "はじめに",
       sidebarOverview: "概要",
@@ -142,16 +142,16 @@
       colItem: "項目",
       colTrigger: "対象ゴール / 発生条件",
       colDesc: "説明",
-      footerLeft: "Proof Samurai — Scala 3 ブレース構文による依存型証明支援系",
+      footerLeft: "Tautic — Scala 3 ブレース構文による依存型プログラム検証器",
       footerRight: "ソースコード・Issue は GitHub にて公開",
-      homeSubtitle: "インデント非依存の Scala 3 ブレース構文を採用した依存型証明支援系です。小規模な信頼カーネルによる検証と、証明項を完全に消去した Scala 3 / TypeScript / JavaScript / Haskell / OCaml へのコード抽出を提供します。",
+      homeSubtitle: "インデント非依存の Scala 3 ブレース構文を採用した依存型プログラム検証器です。小規模な信頼カーネルによる検証と、証明項を完全に消去した Scala 3 / TypeScript / JavaScript / Haskell / OCaml へのコード抽出を提供します。",
       homeMeta: "Martin-Löf / CIC カーネル · 公理 0 の標準ライブラリ · Scala 3.8.4 · 実行時外部依存ゼロ",
       homeSwitchLang: "Switch to English documentation",
       homeQuickStartTitle: "クイックスタート",
       homeQuickStartDesc: "JDK（17 以上推奨）と sbt が必要です。標準ライブラリおよびサンプルはすべて公理 0 で検証されます。",
       cmdTest: "テストスイートの実行",
-      cmdVerify: "全 .samurai ファイルの厳密検証（公理 0）",
-      cmdStudio: "Proof Samurai Studio の起動 (localhost:8080)",
+      cmdVerify: "全 .taut ファイルの厳密検証（公理 0）",
+      cmdStudio: "Tautic Studio の起動 (localhost:8080)",
       homeExampleTitle: "ソースコードと証明消去後の抽出コード",
       homeExampleDesc: "プログラムと証明を同じ Scala 3 ブレース構文で記述します。Prop に属する証明項はカーネル検証後に完全に消去されます。",
       homeDocsTitle: "ドキュメント一覧",
@@ -169,13 +169,13 @@
 import Nat.*
 import List.*
 
-theorem expandBinomial(left: Nat, right: Nat, factor: Nat):
+property expandBinomial(left: Nat, right: Nat, factor: Nat):
   (left + right) * (factor + 1) ===
     (left * factor + right * factor) + (right + left) = by {
   arith
 }
 
-theorem calcLength[Element](a: List[Element], b: List[Element], c: List[Element]):
+property calcLength[Element](a: List[Element], b: List[Element], c: List[Element]):
   length((a ++ b) ++ c) === length(c) + (length(a) + length(b)) = {
   calc {
     length((a ++ b) ++ c)
@@ -184,7 +184,7 @@ theorem calcLength[Element](a: List[Element], b: List[Element], c: List[Element]
   }
 }`;
 
-  const SAMPLE_EXTRACTED = `// Generated by Proof Samurai (0 axioms used)
+  const SAMPLE_EXTRACTED = `// Generated by Tautic (0 axioms used)
 object VerifiedSorting {
   enum Subset[Domain] {
     case Mk(value: Domain) // Prop field erased
@@ -225,10 +225,10 @@ object VerifiedSorting {
     return lang === "ja" ? `ja/${file}` : file;
   }
 
-  function highlightSamurai(code) {
+  function highlightTautic(code) {
     const escaped = escapeHtml(code);
     const tokenRe =
-      /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\?[A-Za-z_][A-Za-z0-9_']*|\?)|\b(module|import|enum|case|class|def|partial|mutual|termination_by|decreasing_by|val|theorem|lemma|axiom|match|if|else|by|calc|using|do|forall|exists|returning|sorry|true|false|object|final)\b|\b(intro|intros|exact|apply|refl|prove|sym|cong|symmetry|trans|rewrite|rewriteRev|congr|induction|cases|by_cases|obtain|rename|revert|exfalso|subst|specialize|split|left|right|contradiction|discriminate|injection|have|unfold|simp|arith|ring|omega|lia|cc|tauto|trivial|decide|auto|samurai|assumption)\b|\b(Prop|Type[0-9]*|Nat|Bool|List|Vec|Tree|Option|Queue|Pair|Subset|Eq|Le|Lt|Acc|And|Or|Not|False|True|Unit|Either|IO|Eff|IOResult|HoareIO|Term|Sort)\b|\b([0-9]+)\b|(===|!==|=&gt;|&lt;-|->|\/\\|\\\/|::|\+\+)/g;
+      /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\?[A-Za-z_][A-Za-z0-9_']*|\?)|\b(module|import|enum|case|class|def|partial|mutual|termination_by|decreasing_by|val|property|spec|axiom|match|if|else|by|calc|using|do|forall|exists|returning|sorry|true|false|object|final)\b|\b(intro|intros|exact|apply|refl|prove|sym|cong|symmetry|trans|rewrite|rewriteRev|congr|induction|cases|by_cases|obtain|rename|revert|exfalso|subst|specialize|split|left|right|contradiction|discriminate|injection|have|unfold|simp|arith|ring|omega|lia|cc|tauto|trivial|decide|auto|tautic|assumption)\b|\b(Prop|Type[0-9]*|Nat|Bool|List|Vec|Tree|Option|Queue|Pair|Subset|Eq|Le|Lt|Acc|And|Or|Not|False|True|Unit|Either|IO|Eff|IOResult|HoareIO|Term|Sort)\b|\b([0-9]+)\b|(===|!==|=&gt;|&lt;-|->|\/\\|\\\/|::|\+\+)/g;
 
     return escaped.replace(tokenRe, (m, comment, hole, kw, tactic, ty, num, op) => {
       if (comment) return `<span class="tok-comment">${comment}</span>`;
@@ -298,8 +298,8 @@ object VerifiedSorting {
         flushList();
         flushTable();
         const block = codeBlocks[Number(cbMatch[1])];
-        const isSamurai = block.lang === "scala" || block.lang === "samurai" || block.lang === "";
-        const body = isSamurai ? highlightSamurai(block.code) : escapeHtml(block.code);
+        const isTautic = block.lang === "scala" || block.lang === "tautic" || block.lang === "";
+        const body = isTautic ? highlightTautic(block.code) : escapeHtml(block.code);
         html += `<div class="code-block-wrap"><button class="copy-code-btn" data-copy-code="${encodeURIComponent(block.code)}">${escapeHtml(t().copy)}</button><pre><code>${body}</code></pre></div>`;
         continue;
       }
@@ -441,7 +441,7 @@ object VerifiedSorting {
 
     $("home-container").innerHTML = `
       <div class="doc-intro">
-        <h1>Proof Samurai</h1>
+        <h1>Tautic</h1>
         <p class="doc-subtitle">${escapeHtml(ui.homeSubtitle)}</p>
         <div class="doc-meta-line">
           <span>${escapeHtml(ui.homeMeta)}</span>
@@ -484,17 +484,17 @@ object VerifiedSorting {
         <div class="code-pair">
           <div class="code-panel">
             <div class="code-panel-bar">
-              <span>examples/Showcase.samurai</span>
+              <span>examples/Showcase.taut</span>
               <button class="copy-btn" data-copy-code="${encodeURIComponent(SAMPLE_SOURCE)}">${escapeHtml(ui.copy)}</button>
             </div>
-            <pre><code>${highlightSamurai(SAMPLE_SOURCE)}</code></pre>
+            <pre><code>${highlightTautic(SAMPLE_SOURCE)}</code></pre>
           </div>
           <div class="code-panel">
             <div class="code-panel-bar">
               <span>VerifiedSorting.scala</span>
               <button class="copy-btn" data-copy-code="${encodeURIComponent(SAMPLE_EXTRACTED)}">${escapeHtml(ui.copy)}</button>
             </div>
-            <pre><code>${highlightSamurai(SAMPLE_EXTRACTED)}</code></pre>
+            <pre><code>${highlightTautic(SAMPLE_EXTRACTED)}</code></pre>
           </div>
         </div>
       </section>
@@ -789,14 +789,14 @@ object VerifiedSorting {
 
     $("site-footer").innerHTML = `
       <span>${escapeHtml(ui.footerLeft)}</span>
-      <a href="https://github.com/kmizu/proof-samurai" target="_blank" rel="noopener">${escapeHtml(ui.footerRight)}</a>
+      <a href="https://github.com/kmizu/tautic" target="_blank" rel="noopener">${escapeHtml(ui.footerRight)}</a>
     `;
   }
 
   function setLanguage(lang) {
     currentLang = lang === "ja" ? "ja" : "en";
     try {
-      localStorage.setItem("proof-samurai-lang", currentLang);
+      localStorage.setItem("tautic-lang", currentLang);
     } catch (_) {}
     applyChromeText();
     navigate(currentPage);
@@ -806,7 +806,7 @@ object VerifiedSorting {
     const next = theme === "dark" ? "dark" : "light";
     document.documentElement.dataset.theme = next;
     try {
-      localStorage.setItem("proof-samurai-theme", next);
+      localStorage.setItem("tautic-theme", next);
     } catch (_) {}
     applyChromeText();
   }
@@ -815,7 +815,7 @@ object VerifiedSorting {
     const raw = window.location.hash.replace(/^#/, "");
     let savedLang = null;
     try {
-      savedLang = localStorage.getItem("proof-samurai-lang");
+      savedLang = localStorage.getItem("tautic-lang");
     } catch (_) {}
 
     if (raw.startsWith("ja/")) {
@@ -839,7 +839,7 @@ object VerifiedSorting {
   function init() {
     let savedTheme = "light";
     try {
-      savedTheme = localStorage.getItem("proof-samurai-theme") || "light";
+      savedTheme = localStorage.getItem("tautic-theme") || "light";
     } catch (_) {}
     document.documentElement.dataset.theme = savedTheme === "dark" ? "dark" : "light";
 

@@ -1,10 +1,10 @@
 ThisBuild / scalaVersion := "3.8.4"
-ThisBuild / organization := "io.proofsamurai"
+ThisBuild / organization := "io.tautic"
 ThisBuild / version := "0.1.0"
 
 lazy val root = (project in file("."))
   .settings(
-    name := "proof-samurai",
+    name := "tautic",
     scalacOptions ++= Seq(
       "-deprecation",
       "-feature",
@@ -15,6 +15,6 @@ lazy val root = (project in file("."))
       "org.scalameta" %% "munit" % "1.1.1" % Test,
       "org.scala-lang" %% "scala3-compiler" % scalaVersion.value % Test
     ),
-    Compile / mainClass := Some("samurai.Main"),
+    Compile / mainClass := Some("tautic.Main"),
     fork := true
   )

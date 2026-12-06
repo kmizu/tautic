@@ -1,6 +1,6 @@
 # 証明とタクティクは通常のプログラムと何の関係があるのか
 
-証明支援系を初めて触るプログラマが最も疑問に思いやすいのは、次の 2 点です。
+プログラム検証器を初めて触るプログラマが最も疑問に思いやすいのは、次の 2 点です。
 
 1. `intro`、`cases`、`induction`、`rewrite`、`split` といった**タクティクは一体何をしているのか**（通常のプログラミングと別世界の儀式なのか）。
 2. 証明を書くことが、**実際に動く本番プログラムにどう効いてくるのか**。
@@ -11,7 +11,7 @@
 
 ## 1. 証明の実体は「ただの関数」であり、タクティクはその関数を書く補助ツール
 
-Proof Samurai では、`theorem` と `def` に**本質的な違いはありません**。
+Tautic では、`property` と `def` に**本質的な違いはありません**。
 
 - **型（命題）** = 「入力に対して満たすべき仕様」
 - **証明** = 「その仕様（型）の値を返す、普通の純粋関数」
@@ -34,7 +34,7 @@ def andCommAsFunction(left: Prop, right: Prop, both: left /\ right): right /\ le
 }
 
 // まったく同じ関数を by { ... } タクティクで組み立てた版
-theorem andCommWithTactics(left: Prop, right: Prop, both: left /\ right): right /\ left = by {
+property andCommWithTactics(left: Prop, right: Prop, both: left /\ right): right /\ left = by {
   cases(both) {
     case Intro(leftProof, rightProof) => {
       split
@@ -74,7 +74,7 @@ def addZeroRightAsFunction(value: Nat): value + 0 === value = {
 }
 
 // 同じ再帰関数を by { ... } タクティクで書いた版
-theorem addZeroRightWithTactics(value: Nat): value + 0 === value = by {
+property addZeroRightWithTactics(value: Nat): value + 0 === value = by {
   induction(value) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -87,7 +87,7 @@ theorem addZeroRightWithTactics(value: Nat): value + 0 === value = by {
 
 直接 `def` で書くと、依存パターンマッチの戻り値型注釈（`returning (n: Nat) => n + 0 === n`）や `congrArg` による等式変換を毎回手で書く必要があり煩雑です。`by { induction(value) { ... } }` は、まさにその再帰関数と `match` と等式変換コードを裏側で自動組み立てしてくれます。
 
-なお、タクティクが生成した関数本体は**無条件に信用されず**、最後に信頼カーネル（`samurai.kernel`）が通常の関数とまったく同じ型検査・停止性検査・網羅性検査を最初からやり直します。
+なお、タクティクが生成した関数本体は**無条件に信用されず**、最後に信頼カーネル（`tautic.kernel`）が通常の関数とまったく同じ型検査・停止性検査・網羅性検査を最初からやり直します。
 
 ---
 
@@ -123,7 +123,7 @@ theorem addZeroRightWithTactics(value: Nat): value + 0 === value = by {
 
 たとえば挿入ソート `insertionSort(items: List[Nat])` をテストする場合、通常のテストコードでは `[3, 1, 2]` や `[]` といった有限個のサンプルしか確認できません。
 
-`stdlib/Sorting.samurai` では、以下の 2 つを**すべてのリスト `items`** に対して証明しています。
+`stdlib/Sorting.taut` では、以下の 2 つを**すべてのリスト `items`** に対して証明しています。
 
 - `insertionSortIsSorted(items)`: 出力が昇順に並んでいる（`Sorted(insertionSort(items))`）
 - `countInsertionSort(target, items)`: 任意の要素 `target` の出現回数が入力と一致する（要素が消えたり増えたりしない）
@@ -132,27 +132,27 @@ theorem addZeroRightWithTactics(value: Nat): value + 0 === value = by {
 
 構造的再帰だけでは書けないアルゴリズム（クイックソート、ユークリッドの互除法 `gcd`、除算 `divNat` 等）を全関数として書くとき、コンパイラは「再帰呼び出しごとに測度が真に小さくなっていること」の証拠を求めます。
 
-たとえば `stdlib/WellFounded.samurai` の `quickSort` では、
+たとえば `stdlib/WellFounded.taut` の `quickSort` では、
 
-- 「`filter(pred, rest)` の長さは `rest` の長さ以下である」という定理 `lengthFilterLe`（タクティクで証明）
+- 「`filter(pred, rest)` の長さは `rest` の長さ以下である」という性質 `lengthFilterLe`（タクティクで証明）
 
-を用意しておくことで、`quickSort` 本体に `fuel: Nat` を一切書かずに停止性をコンパイラへ証明できます。つまり**タクティクで書いた補題が、そのまま普通の関数定義の型検査を通す部品になる**という関係にあります。
+を用意しておくことで、`quickSort` 本体に `fuel: Nat` を一切書かずに停止性をコンパイラへ証明できます。つまり**タクティクで書いた補助性質が、そのまま普通の関数定義の型検査を通す部品になる**という関係にあります。
 
 ### 3.3 `Option` や実行時例外を型で排除する
 
-`stdlib/Vec.samurai` の `vecHead` は、長さが `Nat.Succ(n)`（1 以上）であることを型に持つため、空ベクタ `Vec.Nil` の分岐が到達不能であることがコンパイル時に証明されます。呼び出し側で `Option` を剥がしたり、実行時例外を想定したりする必要がなくなります。
+`stdlib/Vec.taut` の `vecHead` は、長さが `Nat.Succ(n)`（1 以上）であることを型に持つため、空ベクタ `Vec.Nil` の分岐が到達不能であることがコンパイル時に証明されます。呼び出し側で `Option` を剥がしたり、実行時例外を想定したりする必要がなくなります。
 
 ### 3.4 実行時オーバーヘッド 0 の本番コード抽出（`Subset` と `Prop` 消去）
 
-`stdlib/Sorting.samurai` の `sortVerified` は、結果リストと「整列済みかつ元の要素の並び替えであることの証明」を `Subset` に入れて返します。
+`stdlib/Sorting.taut` の `sortVerified` は、結果リストと「整列済みかつ元の要素の並び替えであることの証明」を `Subset` に入れて返します。
 
 ```scala
-// Proof Samurai 側（仕様の証明を型に含める）
+// Tautic 側（仕様の証明を型に含める）
 def sortVerified(items: List[Nat]):
   Subset[List[Nat], (output: List[Nat]) => IsSortedPermutation(items, output)]
 ```
 
-しかし Scala 3 / TypeScript / JavaScript / Haskell / OCaml へ抽出すると、`Prop` に属する証明項と定理は**すべて 0 バイトに消去**され、実行時コードには純粋なアルゴリズムだけが残ります。
+しかし Scala 3 / TypeScript / JavaScript / Haskell / OCaml へ抽出すると、`Prop` に属する証明項と性質は**すべて 0 バイトに消去**され、実行時コードには純粋なアルゴリズムだけが残ります。
 
 ```scala
 // 抽出後の Scala 3 コード（証明フィールドは完全に消去される）
@@ -165,7 +165,7 @@ def sortVerified(items: List[Nat]): Subset[List[Nat]] = {
 }
 ```
 
-つまり、Proof Samurai における証明は**「コンパイル時に仕様を完全に検証し、出荷バイナリには 1 バイトも残さないための仕組み」**です。
+つまり、Tautic における証明は**「コンパイル時に仕様を完全に検証し、出荷バイナリには 1 バイトも残さないための仕組み」**です。
 
 ---
 
@@ -173,7 +173,7 @@ def sortVerified(items: List[Nat]): Subset[List[Nat]] = {
 
 実務的な開発では、関数の役割に応じて 3 段階の書き方を使い分けられます。
 
-| 書き方 | 向いているコード | 停止性保証 | 定理からの参照 | 抽出 |
+| 書き方 | 向いているコード | 停止性保証 | 性質からの参照 | 抽出 |
 |---|---|---|---|---|
 | 通常の `def`（構造的再帰 / `mutual`） | データ構造操作・ビジネスロジックの中核 | あり（自動検査） | 可能 | 通常の関数 |
 | `def ... termination_by { ... }` | `divNat`・`gcd`・`quickSort` 等のアルゴリズム | あり（`Acc` で検証・抽出時消去） | 可能 | 通常の関数（`Acc` 消去） |
@@ -183,9 +183,9 @@ def sortVerified(items: List[Nat]): Subset[List[Nat]] = {
 
 ---
 
-## 5. タクティクを使わず短く証明する書き方（`TacticFreeProofs.samurai`）
+## 5. タクティクを使わず短く証明する書き方（`TacticFreeProofs.taut`）
 
-`by { ... }` タクティクスクリプトを使わず、通常の関数型プログラムの式だけで簡潔に証明を書くこともできます。Proof Samurai には公理 0・カーネル変更 0 の 5 つの支援機能があります（以下はすべて `examples/TacticFreeProofs.samurai` で検証済みの実コードです）。
+`by { ... }` タクティクスクリプトを使わず、通常の関数型プログラムの式だけで簡潔に証明を書くこともできます。Tautic には公理 0・カーネル変更 0 の 5 つの支援機能があります（以下はすべて `examples/TacticFreeProofs.taut` で検証済みの実コードです）。
 
 - **`refl` 式**: 期待される等式型 `a === b` から自動で `Eq.Refl[A, a]` を推論します。
 - **`sym(eq)` / `trans(eq1, eq2)` / `cong(fn, eq)`**: 型引数をすべて省略できる等式コンビネータ（`cong` は `Nat.Succ` のようなコンストラクタや、型注釈なしラムダ `k => h + k` もそのまま渡せます）。
@@ -195,7 +195,7 @@ def sortVerified(items: List[Nat]): Subset[List[Nat]] = {
 
 ```scala
 // 帰納法を 4 行で書く — タクティク 0 個！
-theorem addZeroRightDirect(n: Nat): n + 0 === n = {
+property addZeroRightDirect(n: Nat): n + 0 === n = {
   n match {
     case Nat.Zero       => refl
     case Nat.Succ(pred) => cong(Nat.Succ, addZeroRightDirect(pred))
@@ -203,7 +203,7 @@ theorem addZeroRightDirect(n: Nat): n + 0 === n = {
 }
 
 // 式ベースの `calc` を使ったリスト帰納法
-theorem totalOfAppend(xs: List[Nat], ys: List[Nat]):
+property totalOfAppend(xs: List[Nat], ys: List[Nat]):
   total(xs ++ ys) === total(xs) + total(ys) = {
   xs match {
     case []     => refl
@@ -216,11 +216,11 @@ theorem totalOfAppend(xs: List[Nat], ys: List[Nat]):
 }
 
 // 条件を覚える `if` + `prove` — 1 行で完了！
-theorem clampStaysBelowCap(x: Nat, cap: Nat): Le(clamp(x, cap), cap) = {
+property clampStaysBelowCap(x: Nat, cap: Nat): Le(clamp(x, cap), cap) = {
   if (x <= cap) { prove } else { prove }
 }
 
 // 算術・不等式・命題論理は `= prove` の 1 語だけ
-theorem squareSum(a: Nat, b: Nat): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = prove
-theorem linearWindow(x: Nat, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = prove
+property squareSum(a: Nat, b: Nat): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = prove
+property linearWindow(x: Nat, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = prove
 ```

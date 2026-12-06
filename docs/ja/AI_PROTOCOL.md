@@ -1,11 +1,11 @@
-# JSON-RPC プロトコル仕様（`samurai serve`）
+# JSON-RPC プロトコル仕様（`tautic serve`）
 
 `sbt "run serve"` は、`stdin` / `stdout` 上で動作する状態付き・分岐対応の NDJSON JSON-RPC サーバを起動します。LLM プローバ、木探索・MCTS エージェント、および自律型コーディングエージェントからの利用を想定しています。
 
 ## 基本特性
 
 1. **不変状態による分岐・バックトラック**: すべての `step(stateId, tactic)` は元の `stateId` を変更せず新しい `stateId` を発行します。同じ親状態から複数の候補タクティクを並列に試行できます。
-2. **カーネルによる健全性保証**: すべてのサブゴールが閉じた時点で、サーバは明示的な De Bruijn 証明項を再構成し、`samurai.kernel.TypeChecker` で最初から検証したうえで `kernelVerified: true`、`axiomsUsed`、`isAxiomFree` を返します。
+2. **カーネルによる健全性保証**: すべてのサブゴールが閉じた時点で、サーバは明示的な De Bruijn 証明項を再構成し、`tautic.kernel.TypeChecker` で最初から検証したうえで `kernelVerified: true`、`axiomsUsed`、`isAxiomFree` を返します。
 3. **構造化されたゴール情報**: 各応答には型付き仮定一覧、生ゴール型、NbE 正規化済みゴール型、および信頼度付き `suggestions` が含まれます。
 
 ## メソッド一覧
@@ -13,17 +13,17 @@
 ### `loadFile` / `loadSource`
 
 ```json
-{"id": 1, "method": "loadFile", "params": {"path": "stdlib/Nat.samurai"}}
+{"id": 1, "method": "loadFile", "params": {"path": "stdlib/Nat.taut"}}
 ```
 
 ```json
-{"id": 2, "method": "loadSource", "params": {"file": "demo.samurai", "source": "def id[A](x: A): A = x"}}
+{"id": 2, "method": "loadSource", "params": {"file": "demo.taut", "source": "def id[A](x: A): A = x"}}
 ```
 
 ### `startProof`
 
 ```json
-{"id": 3, "method": "startProof", "params": {"name": "myTheorem", "statement": "forall (n: Nat) => n + 0 === n"}}
+{"id": 3, "method": "startProof", "params": {"name": "myProperty", "statement": "forall (n: Nat) => n + 0 === n"}}
 ```
 
 ### `proveGoal`（一括検証・修正用）
@@ -46,7 +46,7 @@
 
 ### `listSymbols`
 
-ロード済みの帰納型、コンストラクタ、関数、定理、`@simp` 補題の一覧をコンパクトな JSON で返します。
+ロード済みの帰納型、コンストラクタ、関数、性質、`@simp` 補助性質の一覧をコンパクトな JSON で返します。
 
 ### `step` / `batchStep` / `autoSolve` / `getProofTrace`
 
@@ -77,7 +77,7 @@
 ### `inspectHoles`
 
 ```json
-{"id": 8, "method": "inspectHoles", "params": {"file": "draft.samurai", "source": "..."}}
+{"id": 8, "method": "inspectHoles", "params": {"file": "draft.taut", "source": "..."}}
 ```
 
 ### `suggest`
@@ -86,15 +86,15 @@
 {"id": 9, "method": "suggest", "params": {"stateId": 2}}
 ```
 
-### `searchLemmas`
+### `searchRules`
 
 - キーワード検索:
   ```json
-  {"id": 10, "method": "searchLemmas", "params": {"query": "addComm", "limit": 10}}
+  {"id": 10, "method": "searchRules", "params": {"query": "addComm", "limit": 10}}
   ```
-- 現在のゴールとの型単一化による関連補題検索:
+- 現在のゴールとの型単一化による関連補助性質検索:
   ```json
-  {"id": 11, "method": "searchLemmas", "params": {"stateId": 2, "limit": 10}}
+  {"id": 11, "method": "searchRules", "params": {"stateId": 2, "limit": 10}}
   ```
 
 ### `extract`
@@ -103,4 +103,4 @@
 {"id": 12, "method": "extract", "params": {"target": "scala3", "moduleName": "VerifiedApp", "requireAxiomFree": true}}
 ```
 
-`"scala3"`、`"ts"`、`"js"` をサポートし、生成コードおよび `manifest`（`extractedTypes`, `extractedFunctions`, `erasedPropositions`, `verifiedTheorems`, `axiomsUsed`, `isAxiomFree`）を返します。
+`"scala3"`、`"ts"`、`"js"` をサポートし、生成コードおよび `manifest`（`extractedTypes`, `extractedFunctions`, `erasedPropositions`, `verifiedProperties`, `axiomsUsed`, `isAxiomFree`）を返します。

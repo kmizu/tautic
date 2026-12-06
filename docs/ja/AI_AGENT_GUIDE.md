@@ -1,14 +1,14 @@
 # AI エージェント連携ガイド
 
-Proof Samurai は、人間のエンジニアだけでなく LLM プローバや探索型エージェントが扱いやすいように設計されています。トークン消費を抑えたゴール表現、コピーコストのない不変状態分岐、構造化された診断出力、そして誤った証明を一切通さない信頼カーネルを備えています。
+Tautic は、人間のエンジニアだけでなく LLM プローバや探索型エージェントが扱いやすいように設計されています。トークン消費を抑えたゴール表現、コピーコストのない不変状態分岐、構造化された診断出力、そして誤った証明を一切通さない信頼カーネルを備えています。
 
 ## エージェント設計における主な特徴
 
 1. **低トークンな畳み込みゴール表示**: 停止した再帰関数（`add`、`append`、`insertionSort` など）は生の `fix` AST を展開せず、`a + b`、`xs ++ ys`、`[0, 1, 2]` といった簡潔な表記で返します。
 2. **不変状態による分岐・バックトラック**: `step(stateId, tactic)` は親状態を変更せずに新しい `stateId` を返すため、MCTS、ビーム探索、Tree-of-Thought にそのまま組み込めます。
 3. **ワンショット検証・修正ループ（`proveGoal`）**: 候補のタクティク列全体を 1 往復で実行し、`kernelVerified: true` か、あるいは失敗箇所（`failedAtStep`、`goalShape`、残余ゴール、タクティク候補）を受け取れます。
-4. **ファイル単位のホール一括検査（`inspectHoles` / `samurai goals --json`）**: `?hole1`, `?hole2` を含む証明スケルトンを 1 回の呼び出しで解析できます。
-5. **シンボル一覧の取得（`listSymbols`）**: タクティク生成前に、利用可能なコンストラクタ・関数・定理・`@simp` 補題の正確な名前と型を確認できます。
+4. **ファイル単位のホール一括検査（`inspectHoles` / `tautic goals --json`）**: `?hole1`, `?hole2` を含む証明スケルトンを 1 回の呼び出しで解析できます。
+5. **シンボル一覧の取得（`listSymbols`）**: タクティク生成前に、利用可能なコンストラクタ・関数・性質・`@simp` 補助性質の正確な名前と型を確認できます。
 
 ## 推奨ワークフロー
 
@@ -23,7 +23,7 @@ sbt "run serve"
 ### ステップ 2: コンテキスト読み込みとシンボル確認
 
 ```json
-{"id": 1, "method": "loadFile", "params": {"path": "stdlib/List.samurai"}}
+{"id": 1, "method": "loadFile", "params": {"path": "stdlib/List.taut"}}
 {"id": 2, "method": "listSymbols"}
 ```
 
@@ -34,7 +34,7 @@ sbt "run serve"
   "id": 3,
   "method": "proveGoal",
   "params": {
-    "name": "aiLemma",
+    "name": "aiHelper property",
     "statement": "forall (a: Nat, b: Nat) => (a + b) + 0 === b + a",
     "tactics": ["intros(a, b)", "arith"]
   }
@@ -50,7 +50,7 @@ sbt "run serve"
   "result": {
     "verified": true,
     "kernelVerified": true,
-    "theoremName": "aiLemma",
+    "propertyName": "aiHelper property",
     "axiomsUsed": [],
     "isAxiomFree": true
   }
@@ -78,8 +78,8 @@ sbt "run serve"
 ## シェル型エージェント向け CLI（`--json`）
 
 ```bash
-sbt "run check examples/Showcase.samurai --strict --json"
-sbt "run goals draft.samurai --json"
-sbt "run search stdlib/Sorting.samurai sort --json"
+sbt "run check examples/Showcase.taut --strict --json"
+sbt "run goals draft.taut --json"
+sbt "run search stdlib/Sorting.taut sort --json"
 sbt "run verify-project . --strict --json"
 ```

@@ -10,7 +10,7 @@
     proverSessionId: null,
     proverNodes: [],
     activeProverStateId: null,
-    activeFile: "Showcase.samurai"
+    activeFile: "Showcase.taut"
   };
 
   const I18N = {
@@ -28,8 +28,8 @@
       btnCopy: "Copy",
       btnDownload: "Download",
       proverSessionTitle: "Interactive Proof Session",
-      presetLabel: "Preset Theorem",
-      statementLabel: "Theorem Statement",
+      presetLabel: "Preset Property",
+      statementLabel: "Property Statement",
       btnStartProof: "Start Proof",
       btnAutoSolve: "Auto Solve",
       btnCopyTrace: "Copy by { ... } Script",
@@ -55,8 +55,8 @@
       btnCopy: "コピー",
       btnDownload: "ダウンロード",
       proverSessionTitle: "対話的証明セッション",
-      presetLabel: "プリセット定理",
-      statementLabel: "定理の主張",
+      presetLabel: "プリセット性質",
+      statementLabel: "性質の主張",
       btnStartProof: "証明を開始",
       btnAutoSolve: "自動証明",
       btnCopyTrace: "by { ... } をコピー",
@@ -71,8 +71,8 @@
   };
 
   const SNIPPETS = {
-    theorem: `\ntheorem myTheorem(value: Nat): value + 0 === value = by {\n  arith\n}\n`,
-    calc: `\ntheorem calcDemo(left: Nat, right: Nat): (left + right) + 0 === right + left = {\n  calc {\n    (left + right) + 0\n    === left + right by { simp }\n    === right + left by { arith }\n  }\n}\n`,
+    property: `\nproperty myProperty(value: Nat): value + 0 === value = by {\n  arith\n}\n`,
+    calc: `\nproperty calcDemo(left: Nat, right: Nat): (left + right) + 0 === right + left = {\n  calc {\n    (left + right) + 0\n    === left + right by { simp }\n    === right + left by { arith }\n  }\n}\n`,
     induction: `\ninduction(value) {\n  case Zero => { refl }\n  case Succ(pred, ih) => {\n    simp\n    rewrite(ih)\n    refl\n  }\n}\n`,
     enum: `\nenum Color: Type {\n  case Red\n  case Green\n  case Blue\n}\n`,
     hole: `\n?nextStep\n`
@@ -88,10 +88,10 @@
       .replace(/>/g, "&gt;");
   }
 
-  function highlightSamurai(code) {
+  function highlightTautic(code) {
     const escaped = escapeHtml(code);
     const tokenRe =
-      /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\?[A-Za-z_][A-Za-z0-9_']*|\?)|\b(module|import|enum|case|class|def|partial|mutual|termination_by|decreasing_by|val|theorem|lemma|axiom|match|if|else|by|calc|forall|exists|returning|sorry|true|false)\b|\b(intro|intros|exact|apply|refl|symmetry|trans|rewrite|rewriteRev|congr|induction|cases|revert|exfalso|subst|specialize|split|left|right|contradiction|discriminate|injection|have|unfold|simp|arith|ring|trivial|decide|auto|samurai|assumption)\b|\b(Prop|Type[0-9]*|Nat|Bool|List|Vec|Tree|Option|Queue|Pair|Subset|Eq|Le|Lt|Acc|And|Or|Not|False|True|Unit|Either)\b|\b([0-9]+)\b|(===|!==|=&gt;|->|\/\\|\\\/|::|\+\+)/g;
+      /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\?[A-Za-z_][A-Za-z0-9_']*|\?)|\b(module|import|enum|case|class|def|partial|mutual|termination_by|decreasing_by|val|property|spec|axiom|match|if|else|by|calc|forall|exists|returning|sorry|true|false)\b|\b(intro|intros|exact|apply|refl|symmetry|trans|rewrite|rewriteRev|congr|induction|cases|revert|exfalso|subst|specialize|split|left|right|contradiction|discriminate|injection|have|unfold|simp|arith|ring|trivial|decide|auto|tautic|assumption)\b|\b(Prop|Type[0-9]*|Nat|Bool|List|Vec|Tree|Option|Queue|Pair|Subset|Eq|Le|Lt|Acc|And|Or|Not|False|True|Unit|Either)\b|\b([0-9]+)\b|(===|!==|=&gt;|->|\/\\|\\\/|::|\+\+)/g;
 
     return escaped.replace(tokenRe, (m, comment, hole, kw, tactic, ty, num, op) => {
       if (comment) return `<span class="tok-comment">${comment}</span>`;
@@ -122,7 +122,7 @@
   function syncEditorVisuals() {
     const editor = $("code-editor");
     const code = editor.value;
-    $("highlight-code").innerHTML = highlightSamurai(code) + "\n";
+    $("highlight-code").innerHTML = highlightTautic(code) + "\n";
     const lineCount = Math.max(1, code.split("\n").length);
     let nums = "";
     for (let i = 1; i <= lineCount; i++) nums += i + "\n";
@@ -221,8 +221,8 @@
       return;
     }
 
-    const stats = data.stats || { inductives: 0, functions: 0, theorems: 0 };
-    $("stats-line").textContent = `${stats.inductives} types · ${stats.functions} functions · ${stats.theorems} theorems · ${data.elapsedMs}ms`;
+    const stats = data.stats || { inductives: 0, functions: 0, properties: 0 };
+    $("stats-line").textContent = `${stats.inductives} types · ${stats.functions} functions · ${stats.properties} properties · ${data.elapsedMs}ms`;
 
     if (data.hasHoles) {
       badge.className = "badge badge-amber";
@@ -233,7 +233,7 @@
       badge.className = "badge badge-jade";
       badge.textContent = "Verified (0 axioms)";
       banner.className = "card banner banner-jade";
-      banner.innerHTML = `<strong>Verified (0 axioms).</strong> ${stats.theorems} theorem(s) and ${stats.functions} function(s) passed the Trusted Kernel in ${data.elapsedMs}ms.`;
+      banner.innerHTML = `<strong>Verified (0 axioms).</strong> ${stats.properties} property(s) and ${stats.functions} function(s) passed the Trusted Kernel in ${data.elapsedMs}ms.`;
     } else {
       badge.className = "badge badge-amber";
       badge.textContent = "Uses axioms";
@@ -302,7 +302,7 @@
             <span class="symbol-name"><span class="tok-kw">${escapeHtml(s.kind)}</span> ${escapeHtml(s.name)}</span>
             <div>
               ${s.isSimp ? `<span class="chip">@simp</span>` : ""}
-              ${s.kind === "theorem" ? (s.isAxiomFree ? `<span class="badge badge-jade">0 axioms</span>` : `<span class="badge badge-amber">axiom</span>`) : ""}
+              ${s.kind === "property" ? (s.isAxiomFree ? `<span class="badge badge-jade">0 axioms</span>` : `<span class="badge badge-amber">axiom</span>`) : ""}
             </div>
           </div>
           <div class="symbol-type">${escapeHtml(s.type)}</div>
@@ -322,7 +322,7 @@
     const data = await apiPost("/api/extract", {
       source,
       target: state.extractTarget,
-      moduleName: "VerifiedSamuraiApp",
+      moduleName: "VerifiedTauticApp",
       strict
     });
     if (!data.ok) {
@@ -333,7 +333,7 @@
     const m = data.manifest;
     state.lastExtractedCode = data.code;
     $("extract-manifest").innerHTML = `
-      <div class="manifest-stat"><div class="manifest-stat-value" style="color:var(--jade)">${m.verifiedTheorems.length}</div><div class="manifest-stat-label">Theorems Verified &amp; Erased</div></div>
+      <div class="manifest-stat"><div class="manifest-stat-value" style="color:var(--jade)">${m.verifiedProperties.length}</div><div class="manifest-stat-label">Properties Verified &amp; Erased</div></div>
       <div class="manifest-stat"><div class="manifest-stat-value">${m.erasedPropositions.length}</div><div class="manifest-stat-label">Prop Types Erased</div></div>
       <div class="manifest-stat"><div class="manifest-stat-value">${m.extractedFunctions.length}</div><div class="manifest-stat-label">Extracted Functions</div></div>
       <div class="manifest-stat"><div class="manifest-stat-value" style="color:${m.isAxiomFree ? "var(--jade)" : "var(--amber)"}">${m.isAxiomFree ? "0" : m.axiomsUsed.length}</div><div class="manifest-stat-label">Axioms Used</div></div>
@@ -357,8 +357,8 @@
 
   async function startInteractiveProof() {
     const statement = $("prover-statement").value.trim();
-    const theoremName = "interactive_" + Math.floor(Math.random() * 10000);
-    const rpc = await proverRpc("startProof", { name: theoremName, statement });
+    const propertyName = "interactive_" + Math.floor(Math.random() * 10000);
+    const rpc = await proverRpc("startProof", { name: propertyName, statement });
     if (!rpc.ok) {
       $("prover-feedback").className = "card banner banner-crimson";
       $("prover-feedback").textContent = rpc.error.message;
@@ -521,8 +521,8 @@
         flushList();
         flushTable();
         const block = codeBlocks[Number(cbMatch[1])];
-        const canTry = block.lang === "scala" || block.lang === "samurai" || block.lang === "";
-        const highlighted = canTry ? highlightSamurai(block.code) : escapeHtml(block.code);
+        const canTry = block.lang === "scala" || block.lang === "tautic" || block.lang === "";
+        const highlighted = canTry ? highlightTautic(block.code) : escapeHtml(block.code);
         html += `<pre>${canTry ? `<button class="try-btn" data-try-code="${encodeURIComponent(block.code)}">${escapeHtml(tr().loadInEditor)}</button>` : ""}<code>${highlighted}</code></pre>`;
         continue;
       }
@@ -577,7 +577,7 @@
         $("code-editor").value = needsImports
           ? `import Prelude.*\nimport Nat.*\nimport List.*\n\n${snippet}`
           : snippet;
-        state.activeFile = "Tutorial.samurai";
+        state.activeFile = "Tutorial.taut";
         $("current-filename").textContent = state.activeFile;
         syncEditorVisuals();
         switchMode("editor");
@@ -680,7 +680,7 @@
       const blob = new Blob([state.lastExtractedCode], { type: "text/plain" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `VerifiedSamuraiApp.${ext}`;
+      a.download = `VerifiedTauticApp.${ext}`;
       a.click();
     });
 

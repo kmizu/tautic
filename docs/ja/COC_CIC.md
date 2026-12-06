@@ -1,14 +1,14 @@
 # CoC / CIC 完全ガイド：カリー＝ハワード同型から信頼カーネルまで
 
-定理証明支援系（Coq / Rocq、Lean、Agda、Proof Samurai など）は、外から見ると「不思議な推論エンジンが数学を解いているブラックボックス」に見えがちです。しかし、その土台にある **カリー＝ハワード同型**・**CoC（Calculus of Constructions：構成の計算）**・**CIC（Calculus of Inductive Constructions：帰納的構成の計算）** を順番にたどると、**魔法は一切なく、極めて小さな静的型検査器そのもの**であることがすっきりと腑に落ちます。
+プログラム検証器（Coq / Rocq、Lean、Agda、Tautic など）は、外から見ると「不思議な推論エンジンが数学を解いているブラックボックス」に見えがちです。しかし、その土台にある **カリー＝ハワード同型**・**CoC（Calculus of Constructions：構成の計算）**・**CIC（Calculus of Inductive Constructions：帰納的構成の計算）** を順番にたどると、**魔法は一切なく、極めて小さな静的型検査器そのもの**であることがすっきりと腑に落ちます。
 
-この章は、型理論の予備知識がないプログラマでも最初から最後まで独力で読み切り、**「なぜ型検査だけで数学の証明を保証できるのか」「なぜ帰納型・宇宙階層・厳密正性・停止性検査が必要なのか」「タクティクの裏で実際に何が起きているのか」**を完全に理解できるよう設計しています。登場するコードはすべて Proof Samurai の実コード（およびカーネル実装 `src/main/scala/samurai/kernel/`）と 1 対 1 で対応しています。
+この章は、型理論の予備知識がないプログラマでも最初から最後まで独力で読み切り、**「なぜ型検査だけで数学の証明を保証できるのか」「なぜ帰納型・宇宙階層・厳密正性・停止性検査が必要なのか」「タクティクの裏で実際に何が起きているのか」**を完全に理解できるよう設計しています。登場するコードはすべて Tautic の実コード（およびカーネル実装 `src/main/scala/tautic/kernel/`）と 1 対 1 で対応しています。
 
 ---
 
-## 第 0 部：全体像 — 定理証明器はなぜ「ブラックボックス」ではないのか
+## 第 0 部：全体像 — プログラム検証器はなぜ「ブラックボックス」ではないのか
 
-定理証明器の設計は **de Bruijn 基準（de Bruijn criterion）** と呼ばれるたった 1 つの原則で貫かれています。
+プログラム検証器の設計は **de Bruijn 基準（de Bruijn criterion）** と呼ばれるたった 1 つの原則で貫かれています。
 
 ```text
   [人間 / タクティク / AI が書く世界（信頼しない = Untrusted）]
@@ -17,7 +17,7 @@
                           |  探索・自動化・展開の結果として
                           |  「具体的な 1 本の証明項 (Core Term)」を生成
                           v
-  [信頼カーネル（Trusted Computing Base = samurai.kernel）]
+  [信頼カーネル（Trusted Computing Base = tautic.kernel）]
     Term (たった 12 種類の AST) + TypeChecker + NbE + Positivity + Termination
                           |
                           |  「この項 t は本当に型 T を持つか？」だけを厳密検証
@@ -26,9 +26,9 @@
 ```
 
 - **タクティク（`omega`、`simp`、`induction`、`auto`）や AI エージェントは一切信頼しません。** これらは「証明項（ただの純粋関数プログラム）」を組み立てるための補助ツールにすぎません。
-- **正しさを保証するのは小規模なカーネルだけ。** たとえタクティクやエラボレータにバグがあっても、生成された項がカーネルの型検査を通らなければ定理として登録されません。
+- **正しさを保証するのは小規模なカーネルだけ。** たとえタクティクやエラボレータにバグがあっても、生成された項がカーネルの型検査を通らなければ性質として登録されません。
 
-つまり定理証明器の正体を完全に理解するとは、次の 4 段階を順に理解することに他なりません。
+つまりプログラム検証器の正体を完全に理解するとは、次の 4 段階を順に理解することに他なりません。
 
 1. **カリー＝ハワード同型**：論理の命題＝型、証明＝プログラムという土台
 2. **CoC（構成の計算）**：通常関数・ジェネリクス・型コンストラクタ・依存型を 1 つの `Pi` に統合する仕組み
@@ -82,7 +82,7 @@ def weaken[P: Prop, Q: Prop](p: P): Q => P = {
 「`P` かつ `Q`（`P /\ Q`）」を証明するには、`P` の証明と `Q` の証明の**両方**を揃えて渡す必要があります。これはプログラミングにおける **ペア型（2 要素のタプル）** と完全に同じです。
 
 ```scala
-// stdlib/Prelude.samurai における実際の定義
+// stdlib/Prelude.taut における実際の定義
 enum And[Left: Prop, Right: Prop]: Prop {
   case Intro(leftProof: Left, rightProof: Right)
 }
@@ -103,7 +103,7 @@ def andCommTerm[P: Prop, Q: Prop](h: P /\ Q): Q /\ P = {
 「`P` または `Q`（`P \/ Q`）」を証明するには、「左の `P` の証明」か「右の `Q` の証明」の**どちらか一方**と、どちらを選んだかのタグを渡します。逆に `P \/ Q` の仮定を使って何かを示すときは、**左だった場合と右だった場合の両方**を場合分けで処理しなければなりません。これは Scala の `Either`（タグ付きユニオン）とまったく同じです。
 
 ```scala
-// stdlib/Prelude.samurai における実際の定義
+// stdlib/Prelude.taut における実際の定義
 enum Or[Left: Prop, Right: Prop]: Prop {
   case Inl(leftProof: Left)
   case Inr(rightProof: Right)
@@ -123,7 +123,7 @@ def orCommTerm[P: Prop, Q: Prop](h: P \/ Q): Q \/ P = {
 ここがカリー＝ハワード同型の中で最も美しいポイントです。
 
 ```scala
-// stdlib/Prelude.samurai における実際の定義
+// stdlib/Prelude.taut における実際の定義
 enum True: Prop {
   case Intro      // 引数なしのコンストラクタが 1 つだけ → 誰でもいつでも作れる（常に真）
 }
@@ -149,7 +149,7 @@ def exFalsoTerm[P: Prop](absurd: False): P = {
 否定 `~P` に特別な組み込み機能は不要です。「`P` は偽である」とは、**「もし誰かが `P` の証明を持ってきたら、そこから必ず矛盾 `False` を作ってみせる関数」**として定義できます。
 
 ```scala
-// stdlib/Prelude.samurai
+// stdlib/Prelude.taut
 def Not(P: Prop): Prop = { P => False }
 
 // 対偶: (P => Q) ならば (~Q => ~P) = ただの関数合成！
@@ -187,7 +187,7 @@ def doubleNegIntroTerm[P: Prop](p: P): ~(~P) = {
 }
 ```
 
-これは計算（`ι` 簡約）すると直接 `hp` になります。同様に、補題（関数）を定義してすぐ適用する証明 `((p: P) => body)(hp)` は、`β` 簡約によって `body[p := hp]` へ正規化されます。**プログラムを実行すること自体が、証明から無駄な回り道を取り除く操作そのもの**なのです。
+これは計算（`ι` 簡約）すると直接 `hp` になります。同様に、補助性質（関数）を定義してすぐ適用する証明 `((p: P) => body)(hp)` は、`β` 簡約によって `body[p := hp]` へ正規化されます。**プログラムを実行すること自体が、証明から無駄な回り道を取り除く操作そのもの**なのです。
 
 ### 第 1 部の対応まとめ表
 
@@ -253,7 +253,7 @@ def doubleNegIntroTerm[P: Prop](p: P): ~(~P) = {
   - `addZeroRight(3)` の型は `3 + 0 === 3`
   - `addZeroRight(5)` の型は `5 + 0 === 5`
 
-この「引数 `x: A` の値によって返り値の型 `B(x)` が変わる関数型」を **依存積型（Dependent Product Type）** と呼び、記号では `Π(x: A). B(x)`、Proof Samurai の構文では **`forall (x: A) => B(x)`** と書きます。
+この「引数 `x: A` の値によって返り値の型 `B(x)` が変わる関数型」を **依存積型（Dependent Product Type）** と呼び、記号では `Π(x: A). B(x)`、Tautic の構文では **`forall (x: A) => B(x)`** と書きます。
 
 ### 2.3 CoC の大統一：4 種類の関数がすべて同じ `Pi` になる
 
@@ -274,7 +274,7 @@ CoC が驚くほど簡潔なのは、値と型の構文上の区別をなくし�
 
 全称量化 `∀` が「依存関数型 `Π`」に対応するのに対し、存在量化 `∃x:A. P(x)` は **依存ペア型（Dependent Pair / Sigma Type `Σ`）** に対応します。依存ペアとは、「第 1 要素の値 `w: A`」と「その `w` についての証明 `proof: P(w)`」の組です。
 
-Proof Samurai では用途に応じて 2 種類を使い分けます（どちらも `stdlib/Prelude.samurai` に定義）。
+Tautic では用途に応じて 2 種類を使い分けます（どちらも `stdlib/Prelude.taut` に定義）。
 
 ```scala
 // 1. 論理用の存在命題 (Prop): 証明の中だけで使い、コード抽出時は 0 バイトに消去される
@@ -288,11 +288,11 @@ enum Subset[Domain: Type, Predicate: Domain => Prop]: Type {
 }
 ```
 
-例えば `stdlib/Sorting.samurai` の `sortVerified` は `Subset` を返すことで、「整列済みリストという実行時データ」と「本当に整列されていて要素数も保存されているという証明」を 1 つの返り値に束ねています。抽出時には `proof` が消えて純粋なソート済みリストだけが残ります。
+例えば `stdlib/Sorting.taut` の `sortVerified` は `Subset` を返すことで、「整列済みリストという実行時データ」と「本当に整列されていて要素数も保存されているという証明」を 1 つの返り値に束ねています。抽出時には `proof` が消えて純粋なソート済みリストだけが残ります。
 
 ### 2.5 純粋型システム（PTS）と宇宙の規則 `piSort`
 
-`Pi(x: A, B)` 自身の型（どの宇宙に属するか）は、`A : s1` と `B : s2` の 2 つのソート（`Prop` または `Type(i)`）から一意に決まります。Proof Samurai の [Term.scala](https://github.com/kmizu/proof-samurai/blob/main/src/main/scala/samurai/kernel/Term.scala) では、この規則は文字通り次の **3 行** だけです。
+`Pi(x: A, B)` 自身の型（どの宇宙に属するか）は、`A : s1` と `B : s2` の 2 つのソート（`Prop` または `Type(i)`）から一意に決まります。Tautic の [Term.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/kernel/Term.scala) では、この規則は文字通り次の **3 行** だけです。
 
 ```scala
 def piSort(codSort: Sort): Sort = (this, codSort) match {
@@ -392,7 +392,7 @@ def zeroNeqOneFromScratch(h: 0 === 1): False = {
 
 ### 3.4 等式 `Eq`（Paulin-Mohring 同一性型）と `rewrite` の正体
 
-`stdlib/Prelude.samurai` にある `Eq` の定義を再確認します。
+`stdlib/Prelude.taut` にある `Eq` の定義を再確認します。
 
 ```scala
 enum Eq[A: Type, left: A](right: A): Prop {
@@ -449,22 +449,22 @@ def addZeroRightDirect(n: Nat): n + 0 === n = {
 }
 ```
 
-さらに Proof Samurai の CIC は、コンストラクタのフィールドに関数を含む **高階帰納型**（`stdlib/WellFounded.samurai` の `Acc.Intro` や、`stdlib/IO.samurai` の `IO.ReadNat(cont: Nat => IO[Result])`）の構造的再帰・帰納法もそのまま検証できます。
+さらに Tautic の CIC は、コンストラクタのフィールドに関数を含む **高階帰納型**（`stdlib/WellFounded.taut` の `Acc.Intro` や、`stdlib/IO.taut` の `IO.ReadNat(cont: Nat => IO[Result])`）の構造的再帰・帰納法もそのまま検証できます。
 
 ---
 
 ## 第 4 部：型の中の計算 — 定義的等価 vs 命題的等価、そして NbE
 
-定理証明を始めた人が**必ず最初に疑問に思う現象**があります。
+仕様検証を始めた人が**必ず最初に疑問に思う現象**があります。
 
-- `theorem leftZero(n: Nat): 0 + n === n = by { refl }` は **`refl` 一発** で通る。
-- なのに `theorem rightZero(n: Nat): n + 0 === n = by { refl }` は **失敗し、`induction(n)` が必要** になる！
+- `property leftZero(n: Nat): 0 + n === n = by { refl }` は **`refl` 一発** で通る。
+- なのに `property rightZero(n: Nat): n + 0 === n = by { refl }` は **失敗し、`induction(n)` が必要** になる！
 
 この違いを 100% 理解できると、証明が劇的に楽になります。鍵は **2 種類の「等しい」** の違いと **変換規則（Conversion Rule）** にあります。
 
 ### 4.1 定義的等価 (`≡`) と命題的等価 (`===`)
 
-`stdlib/Nat.samurai` の `add` の定義を見てみましょう。
+`stdlib/Nat.taut` の `add` の定義を見てみましょう。
 
 ```scala
 def add(left: Nat, right: Nat): Nat = {
@@ -501,9 +501,9 @@ def add(left: Nat, right: Nat): Nat = {
 
 ### 4.3 NbE（Normalization by Evaluation）の仕組み（`NbE.scala`）
 
-「どうやってカーネルは `A ≡ B` を高速かつ確実に判定しているのか？」その実装が [NbE.scala](https://github.com/kmizu/proof-samurai/blob/main/src/main/scala/samurai/kernel/NbE.scala) の **NbE（評価による正規化）** です。
+「どうやってカーネルは `A ≡ B` を高速かつ確実に判定しているのか？」その実装が [NbE.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/kernel/NbE.scala) の **NbE（評価による正規化）** です。
 
-単純な構文木書き換え（代入を繰り返す方法）は遅くバグを生みやすいため、現代のカーネル（Lean / Agda / Proof Samurai）では 2 段階で正規化を行います。
+単純な構文木書き換え（代入を繰り返す方法）は遅くバグを生みやすいため、現代のカーネル（Lean / Agda / Tautic）では 2 段階で正規化を行います。
 
 1. **評価（`evaluate`: `Term -> Value`）**: de Bruijn の `Term` を、Scala のクロージャと環境（`EvalEnv`）を使ってセマンティック値 `Value` へ高速に評価する。変数で止まった式は `VNeutral(head, spine)` として保持する。
 2. **読み戻し / 比較（`quote` / `isDefEq`）**: 2 つの `Value` を構造的に比較する（関数同士は新しい自由変数 `NVar(level)` を適用して本体を比較する `η` / 外延的比較）。
@@ -525,14 +525,14 @@ def add(left: Nat, right: Nat): Nat = {
 
 ## 第 5 部：カーネルの全貌 — たった 12 種類の `Term` と型検査規則
 
-Proof Samurai のカーネルが扱うコア言語の AST は [Term.scala](https://github.com/kmizu/proof-samurai/blob/main/src/main/scala/samurai/kernel/Term.scala) にすべて収まっています。複雑な表面構文（`do { ... }`、`calc { ... }`、`case class`、`if`、ネストしたパターンマッチ、`termination_by`、全タクティク）は、すべて最終的にこの **12 種類の `Term`** へコンパイルされます。
+Tautic のカーネルが扱うコア言語の AST は [Term.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/kernel/Term.scala) にすべて収まっています。複雑な表面構文（`do { ... }`、`calc { ... }`、`case class`、`if`、ネストしたパターンマッチ、`termination_by`、全タクティク）は、すべて最終的にこの **12 種類の `Term`** へコンパイルされます。
 
 ```scala
 enum Term {
   // --- CoC コア（7 種類）---
   case USort(sort: Sort)                                   // Prop, Type0, Type1, ...
   case Var(idx: Int)                                       // de Bruijn インデックス変数
-  case Const(name: String)                                 // 検証済み def / theorem / axiom
+  case Const(name: String)                                 // 検証済み def / property / axiom
   case Pi(name: String, domain: Term, codomain: Term)      // 依存積型 forall (x: A) => B
   case Lam(name: String, domain: Term, body: Term)         // ラムダ抽象 (x: A) => body
   case App(fn: Term, arg: Term)                            // 関数適用 fn(arg)
@@ -567,7 +567,7 @@ enum Term {
 
 ### 5.3 コア型検査規則一覧（`TypeChecker.scala`）
 
-[TypeChecker.scala](https://github.com/kmizu/proof-samurai/blob/main/src/main/scala/samurai/kernel/TypeChecker.scala) が実装している核となる規則は次の通りです。
+[TypeChecker.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/kernel/TypeChecker.scala) が実装している核となる規則は次の通りです。
 
 ```text
   [Sort]   ----------------------           ----------------------------
@@ -607,13 +607,13 @@ enum Term {
   を検証し、全体に型 `motive(indices, scrutinee)` を与えます。
 - **`[Fix]` / `[MutualFix]`**: 再帰関数の型 `ty` が well-typed であり、本体が自身を型 `ty` で仮定したもとで型 `ty` を持ち、かつ `Termination.scala` の構造的減少検査（`K020`）を通過することを検証します。
 
-たったこれだけです。定理証明器のカーネルに「秘密のヒューリスティック」は 1 行もありません。
+たったこれだけです。プログラム検証器のカーネルに「秘密のヒューリスティック」は 1 行もありません。
 
 ---
 
 ## 第 6 部：なぜ 4 つの健全性ガードが不可欠なのか（外すと起きるパラドックス）
 
-CIC には通常のプログラミング言語にはない厳しいエラー（`K005`, `K006`, `K020`, `K025`, `K030`, `K031`）があります。これらは不便にするための規則ではなく、**1 つでも緩めると `False`（あり得ない矛盾）の証明項が作れてしまい、証明器全体が無意味になる**ために存在します。
+CIC には通常のプログラミング言語にはない厳しいエラー（`K005`, `K006`, `K020`, `K025`, `K030`, `K031`）があります。これらは不便にするための規則ではなく、**1 つでも緩めると `False`（あり得ない矛盾）の証明項が作れてしまい、検証器全体が無意味になる**ために存在します。
 
 ### ガード 1：宇宙階層と可述性（`K005` — ジラールのパラドックスを防ぐ）
 
@@ -635,7 +635,7 @@ CIC には通常のプログラミング言語にはない厳しいエラー（`
 実際に壊れる様子を見てみましょう。
 
 ```scala
-// 危険な負の帰納型（Proof Samurai の Positivity.scala は K006 で即座に拒否）
+// 危険な負の帰納型（Tautic の Positivity.scala は K006 で即座に拒否）
 enum Bad: Prop {
   case Mk(selfApply: Bad => False)
 }
@@ -668,14 +668,14 @@ def loop(n: Nat): False = { loop(n) }
 
 なぜなら、`loop(0)` は型 `False` を持つものの永遠に値を返さないからです。「値が存在する＝真」というカリー＝ハワード同型は、**すべての証明項が必ず有限ステップで停止する（強正規化性）**という前提の上で初めて成立します。
 
-Proof Samurai では、停止性と表現力を両立させる 3 つの階層を用意しています。
+Tautic では、停止性と表現力を両立させる 3 つの階層を用意しています。
 
 1. **構造的再帰・相互構造的再帰（`Fix` / `MutualFix`）**: パターンマッチで取り出した真に小さい部分項に対して再帰する（例：`Nat.Succ(pred)` の `pred`、`List.Cons(_, tail)` の `tail`、`IO.ReadNat(k)` の `k(n)`）。
-2. **整礎再帰（`termination_by` + `Acc`、`stdlib/WellFounded.samurai`）**: クイックソートやユークリッドの互除法 `gcd` のように単純な構造的減少では書けない関数は、到達可能性述語 `Acc` に対する構造的再帰へ自動変換されます。
+2. **整礎再帰（`termination_by` + `Acc`、`stdlib/WellFounded.taut`）**: クイックソートやユークリッドの互除法 `gcd` のように単純な構造的減少では書けない関数は、到達可能性述語 `Acc` に対する構造的再帰へ自動変換されます。
    - `Acc[A, R](x)` は「`x` から関係 `R` で小さくしていく操作は必ず有限回で止まる」という帰納的命題（公理 0！）。
    - `Acc.Intro(x, step)` をパターンマッチして取り出した `step(y, hSmaller)` は `Acc` として**構造的に真に小さい部分項**になるため、カーネルの構造的再帰検査だけで任意の整礎再帰を検証できます。
    - しかも `Acc` は `Prop` の Subsingleton なので、コード抽出時には跡形もなく 0 バイトに消去されます。
-3. **隔離された一般再帰（`partial def`）**: コラッツ数列など停止性が未解決の計算関数には `partial def` を書けますが、`Prop` を返せず（`K030`）、NbE で展開されず、全関数や定理からは一切参照できません（`K031`）。
+3. **隔離された一般再帰（`partial def`）**: コラッツ数列など停止性が未解決の計算関数には `partial def` を書けますが、`Prop` を返せず（`K030`）、NbE で展開されず、全関数や性質からは一切参照できません（`K031`）。
 
 ### ガード 4：`Prop` と `Type` の分離、および Subsingleton 除去（`K025`）
 
@@ -688,7 +688,7 @@ Proof Samurai では、停止性と表現力を両立させる 3 つの階層を
 もし「コンストラクタが 2 つある `Prop`（例：`Or[True, True]`）」から `Bool : Type` を取り出す `match` を許すと、何が起きるでしょうか。
 
 ```scala
-// もし Or[True, True] から Bool への match が許されたら（Proof Samurai は K025 で拒否）
+// もし Or[True, True] から Bool への match が許されたら（Tautic は K025 で拒否）
 def leak(h: True \/ True): Bool = {
   h match {
     case Or.Inl(_) => true
@@ -719,10 +719,10 @@ def leak(h: True \/ True): Bool = {
 
 ### 7.1 タクティクエンジンは「AST の穴埋め機」（LCF スタイル）
 
-Proof Samurai の [Tactics.scala](https://github.com/kmizu/proof-samurai/blob/main/src/main/scala/samurai/tactic/Tactics.scala) が管理している証明状態 `ProofState` は、実質的に次の 2 つだけです。
+Tautic の [Tactics.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/tactic/Tactics.scala) が管理している証明状態 `ProofState` は、実質的に次の 2 つだけです。
 
 1. `openGoals: List[ProofGoal]` — まだ埋まっていない穴（ゴール）の一覧。各ゴールは `(コンテキスト Γ, 目標の型 T)` を持つ。
-2. `extractProof: Map[GoalId, Term] => Term` — 各穴を埋める項が揃ったら、それらを組み立てて元の定理全体の 1 本の `Term` を返す関数。
+2. `extractProof: Map[GoalId, Term] => Term` — 各穴を埋める項が揃ったら、それらを組み立てて元の性質全体の 1 本の `Term` を返す関数。
 
 各タクティクはゴールを書き換えているだけに見えますが、裏側では **「穴を埋めるコア `Term` の断片（`Lam`, `App`, `Match`, `Fix`, `Ctor`）」を繋ぎ合わせている** だけです。
 
@@ -734,12 +734,12 @@ Proof Samurai の [Tactics.scala](https://github.com/kmizu/proof-samurai/blob/ma
 
 ### 7.2 エンドツーエンド完全追跡：`addZeroRight`
 
-次の定理が入力されてから本番コードへ抽出されるまでの全行程を追ってみましょう。
+次の性質が入力されてから本番コードへ抽出されるまでの全行程を追ってみましょう。
 
 #### ステップ 1：表面のタクティク証明
 
 ```scala
-theorem addZeroRight(n: Nat): n + 0 === n = by {
+property addZeroRight(n: Nat): n + 0 === n = by {
   induction(n) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -809,12 +809,12 @@ Fix(
 
 | 用語 | 1 行での説明 |
 |---|---|
-| **TCB（Trusted Computing Base）** | 正しさを信頼する最小限の核コード。Proof Samurai では `samurai.kernel` のみ。 |
+| **TCB（Trusted Computing Base）** | 正しさを信頼する最小限の核コード。Tautic では `tautic.kernel` のみ。 |
 | **de Bruijn 基準** | 証明を探索する層と検証するカーネルを分離し、小さなカーネルだけを通過した項を真とみなす設計原則。 |
 | **カリー＝ハワード同型** | 「命題＝型」「証明＝停止するプログラム」「証明の簡約＝プログラムの評価」という 1 対 1 の同型。 |
 | **判断（Judgment）`Γ ⊢ t : A`** | コンテキスト（仮定の集合）`Γ` のもとで項 `t` が型 `A` を持つという主張。 |
 | **依存積型 `Pi` (`Π(x: A). B`)** | 引数 `x` の値によって返り値の型 `B` が変わり得る関数型。通常の `=>`、ジェネリクス、`forall` をすべて統合する。 |
-| **依存ペア型 `Sigma` (`Σ(x: A). B`)** | 値 `x` と、その値に関する性質 `B(x)` の組。Proof Samurai では `Exists`（`Prop`）と `Subset`（`Type`）。 |
+| **依存ペア型 `Sigma` (`Σ(x: A). B`)** | 値 `x` と、その値に関する性質 `B(x)` の組。Tautic では `Exists`（`Prop`）と `Subset`（`Type`）。 |
 | **宇宙 / ソート (`Sort`)** | 型の型。`Prop : Type0 : Type1 : ...` の階層によりパラドックスを防ぐ。 |
 | **非可述性（Impredicativity）** | `forall (P: Prop) => ...` のように `Prop` 全体にわたる量化の結果が再び `Prop` に収まる性質。 |
 | **パラメータ vs 添字（Index）** | 帰納型の引数のうち、全コンストラクタ共通のものがパラメータ、コンストラクタごとに変わるものが添字。 |

@@ -1,14 +1,14 @@
 # Complete Guide to CoC & CIC: From Curry-Howard to the Trusted Kernel
 
-From the outside, a proof assistant (Coq / Rocq, Lean, Agda, Proof Samurai) can feel like a black box — some mysterious engine that "knows math." Once you trace its foundation step by step through the **Curry-Howard Isomorphism**, the **Calculus of Constructions (CoC)**, and the **Calculus of Inductive Constructions (CIC)**, the mystery disappears completely: **there is no magic — the heart of a theorem prover is simply a tiny static type checker.**
+From the outside, a program verifier (Coq / Rocq, Lean, Agda, Tautic) can feel like a black box — some mysterious engine that "knows math." Once you trace its foundation step by step through the **Curry-Howard Isomorphism**, the **Calculus of Constructions (CoC)**, and the **Calculus of Inductive Constructions (CIC)**, the mystery disappears completely: **there is no magic — the heart of a program verifier is simply a tiny static type checker.**
 
-This guide is written so that any programmer with **zero background in type theory** can read it from start to finish and walk away with a complete understanding of how proof checking works, why every soundness rule exists, and what actually happens behind a tactic script. Every single example corresponds directly to runnable Proof Samurai code and the real kernel in `src/main/scala/samurai/kernel/`.
+This guide is written so that any programmer with **zero background in type theory** can read it from start to finish and walk away with a complete understanding of how proof checking works, why every soundness rule exists, and what actually happens behind a tactic script. Every single example corresponds directly to runnable Tautic code and the real kernel in `src/main/scala/tautic/kernel/`.
 
 ---
 
-## Part 0: The Big Picture — Why a Theorem Prover Is Not a Black Box
+## Part 0: The Big Picture — Why a Program Verifier Is Not a Black Box
 
-Modern proof assistants follow a single architectural principle called the **de Bruijn criterion**:
+Modern program verifiers follow a single architectural principle called the **de Bruijn criterion**:
 
 ```text
   [Untrusted Frontend (Human / Tactics / AI)]
@@ -17,7 +17,7 @@ Modern proof assistants follow a single architectural principle called the **de 
                           |  Searches, normalizes, and synthesizes
                           |  one concrete proof term (Core CIC Term)
                           v
-  [Trusted Kernel (Trusted Computing Base = samurai.kernel)]
+  [Trusted Kernel (Trusted Computing Base = tautic.kernel)]
     Term (only 12 AST nodes) + TypeChecker + NbE + Positivity + Termination
                           |
                           |  Checks one question: "Does term t really have type T?"
@@ -28,7 +28,7 @@ Modern proof assistants follow a single architectural principle called the **de 
 - **Tactics (`omega`, `simp`, `induction`, `auto`) and AI agents are never trusted.** They are just helper programs that assemble a candidate proof term.
 - **Only the small kernel certifies truth.** Even if a tactic or elaborator contained a bug, any invalid proof term it produced would be rejected by the kernel's type checker before entering `KernelEnv`.
 
-Understanding a theorem prover completely therefore comes down to four clear steps:
+Understanding a program verifier completely therefore comes down to four clear steps:
 
 1. **The Curry-Howard Isomorphism**: propositions are types, proofs are terminating programs.
 2. **CoC (Calculus of Constructions)**: unifying functions, generics, type constructors, and dependent types into one `Pi` construct.
@@ -82,7 +82,7 @@ Notice the exact correspondence:
 To prove "`P` and `Q`" (`P /\ Q`), you must supply **both** a proof of `P` and a proof of `Q`. That is simply a **2-element pair (tuple)**.
 
 ```scala
-// Actual definition in stdlib/Prelude.samurai
+// Actual definition in stdlib/Prelude.taut
 enum And[Left: Prop, Right: Prop]: Prop {
   case Intro(leftProof: Left, rightProof: Right)
 }
@@ -103,7 +103,7 @@ def andCommTerm[P: Prop, Q: Prop](h: P /\ Q): Q /\ P = {
 To prove "`P` or `Q`" (`P \/ Q`), you provide **either** a proof of `P` tagged `Inl`, **or** a proof of `Q` tagged `Inr`. Conversely, to *use* an assumption `h : P \/ Q`, your `match` must handle **both** cases. That is identical to `Either` in Scala/Haskell/Rust.
 
 ```scala
-// Actual definition in stdlib/Prelude.samurai
+// Actual definition in stdlib/Prelude.taut
 enum Or[Left: Prop, Right: Prop]: Prop {
   case Inl(leftProof: Left)
   case Inr(rightProof: Right)
@@ -123,7 +123,7 @@ def orCommTerm[P: Prop, Q: Prop](h: P \/ Q): Q \/ P = {
 This is one of the cleanest ideas in all of computer science:
 
 ```scala
-// Actual definitions in stdlib/Prelude.samurai
+// Actual definitions in stdlib/Prelude.taut
 enum True: Prop {
   case Intro      // 1 constructor with no arguments: always constructible (always true)
 }
@@ -147,7 +147,7 @@ def exFalsoTerm[P: Prop](absurd: False): P = {
 Negation needs no special primitive at all. Saying "`P` is false" means: **"give me any proof of `P`, and I will hand you back the impossible (`False`)."**
 
 ```scala
-// stdlib/Prelude.samurai
+// stdlib/Prelude.taut
 def Not(P: Prop): Prop = { P => False }
 
 // Contrapositive: (P => Q) => (~Q => ~P) is just function composition!
@@ -184,7 +184,7 @@ Constructing a pair and immediately unpacking its left component:
 }
 ```
 
-reduces directly to `hp`. Applying a helper lemma `((p: P) => body)(hp)` reduces to `body[p := hp]`. **Running a program literally simplifies the corresponding proof.**
+reduces directly to `hp`. Applying a helper helper property `((p: P) => body)(hp)` reduces to `body[p := hp]`. **Running a program literally simplifies the corresponding proof.**
 
 ### Part 1 Summary Table
 
@@ -248,7 +248,7 @@ In a **dependent function**, **the return type can mention the argument value `n
   - `addZeroRight(3)` has type `3 + 0 === 3`
   - `addZeroRight(5)` has type `5 + 0 === 5`
 
-This type — a function whose return type `B(x)` may depend on the input value `x: A` — is called the **Dependent Product Type**, written `Π(x: A). B(x)` in math and **`forall (x: A) => B(x)`** in Proof Samurai.
+This type — a function whose return type `B(x)` may depend on the input value `x: A` — is called the **Dependent Product Type**, written `Π(x: A). B(x)` in math and **`forall (x: A) => B(x)`** in Tautic.
 
 ### 2.3 CoC's Grand Unification: One `Term.Pi` Replaces Six Features
 
@@ -269,7 +269,7 @@ Six seemingly separate language features are literally the **same single constru
 
 While universal quantification `∀` is a dependent function (`Π`), existential quantification `∃x:A. P(x)` is a **dependent pair (`Σ`)**: a value `w: A` paired with a proof `proof: P(w)` about that specific `w`.
 
-Proof Samurai provides both a logical (`Prop`) and a computational (`Type`) version in `stdlib/Prelude.samurai`:
+Tautic provides both a logical (`Prop`) and a computational (`Type`) version in `stdlib/Prelude.taut`:
 
 ```scala
 // 1. Logical existential (Prop): used inside proofs; completely erased (0 bytes) on extraction
@@ -285,7 +285,7 @@ enum Subset[Domain: Type, Predicate: Domain => Prop]: Type {
 
 ### 2.5 Pure Type Systems & the Three-Line `piSort` Rule
 
-Which universe (`Prop`, `Type0`, `Type1`, ...) does `Pi(x: A, B)` itself live in? Given `A : s1` and `B : s2`, [Term.scala](https://github.com/kmizu/proof-samurai/blob/main/src/main/scala/samurai/kernel/Term.scala) decides it in literally **three lines**:
+Which universe (`Prop`, `Type0`, `Type1`, ...) does `Pi(x: A, B)` itself live in? Given `A : s1` and `B : s2`, [Term.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/kernel/Term.scala) decides it in literally **three lines**:
 
 ```scala
 def piSort(codSort: Sort): Sort = (this, codSort) match {
@@ -429,7 +429,7 @@ def addZeroRightDirect(n: Nat): n + 0 === n = {
 }
 ```
 
-Proof Samurai's CIC also supports **higher-order inductives** — constructors with function-valued recursive fields such as `Acc.Intro` (for 0-axiom well-founded recursion) and `IO.ReadNat(cont: Nat => IO[Result])` (for 0-axiom verified IO).
+Tautic's CIC also supports **higher-order inductives** — constructors with function-valued recursive fields such as `Acc.Intro` (for 0-axiom well-founded recursion) and `IO.ReadNat(cont: Nat => IO[Result])` (for 0-axiom verified IO).
 
 ---
 
@@ -437,14 +437,14 @@ Proof Samurai's CIC also supports **higher-order inductives** — constructors w
 
 Every newcomer encounters this puzzle on Day 1:
 
-- `theorem leftZero(n: Nat): 0 + n === n = by { refl }` succeeds with **`refl` alone**.
-- `theorem rightZero(n: Nat): n + 0 === n = by { refl }` **fails** and requires `induction(n)`!
+- `property leftZero(n: Nat): 0 + n === n = by { refl }` succeeds with **`refl` alone**.
+- `property rightZero(n: Nat): n + 0 === n = by { refl }` **fails** and requires `induction(n)`!
 
-Understanding *why* makes theorem proving effortless.
+Understanding *why* makes property proving effortless.
 
 ### 4.1 Definitional Equality (`≡`) vs. Propositional Equality (`===`)
 
-Look at how `add` is defined in `stdlib/Nat.samurai`:
+Look at how `add` is defined in `stdlib/Nat.taut`:
 
 ```scala
 def add(left: Nat, right: Nat): Nat = {
@@ -477,7 +477,7 @@ Because of `[Conv]`, a term of type `Vec[Nat](2 + 2)` seamlessly type-checks whe
 
 ### 4.3 How NbE (`NbE.scala`) Computes `A ≡ B`
 
-Rather than slow, error-prone syntactic substitution, [NbE.scala](https://github.com/kmizu/proof-samurai/blob/main/src/main/scala/samurai/kernel/NbE.scala) uses **Normalization by Evaluation**:
+Rather than slow, error-prone syntactic substitution, [NbE.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/kernel/NbE.scala) uses **Normalization by Evaluation**:
 
 1. **Evaluate (`Term -> Value`)**: evaluate de Bruijn terms into semantic values using Scala closures and an environment (`EvalEnv`), keeping stuck expressions as `VNeutral(head, spine)`.
 2. **Read back / Compare (`quote` / `isDefEq`)**: compare values structurally (comparing functions by applying both to a fresh variable `NVar(level)`).
@@ -499,14 +499,14 @@ Guarding `fix` unfolding on `VCtor` guarantees that normalization during type ch
 
 ## Part 5: The Entire Kernel — All 12 `Term` Nodes & Typing Rules
 
-Every surface feature (`do { ... }`, `calc { ... }`, `case class`, `if`, nested matches, `termination_by`, and all tactics) compiles down to just **12 AST constructors** in [Term.scala](https://github.com/kmizu/proof-samurai/blob/main/src/main/scala/samurai/kernel/Term.scala):
+Every surface feature (`do { ... }`, `calc { ... }`, `case class`, `if`, nested matches, `termination_by`, and all tactics) compiles down to just **12 AST constructors** in [Term.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/kernel/Term.scala):
 
 ```scala
 enum Term {
   // --- CoC core (7 nodes) ---
   case USort(sort: Sort)                                   // Prop, Type0, Type1, ...
   case Var(idx: Int)                                       // De Bruijn index variable
-  case Const(name: String)                                 // Checked def / theorem / axiom
+  case Const(name: String)                                 // Checked def / property / axiom
   case Pi(name: String, domain: Term, codomain: Term)      // Dependent product forall (x: A) => B
   case Lam(name: String, domain: Term, body: Term)         // Lambda abstraction (x: A) => body
   case App(fn: Term, arg: Term)                            // Function application fn(arg)
@@ -624,11 +624,11 @@ Unrestricted recursion immediately proves every false statement:
 def loop(n: Nat): False = { loop(n) }
 ```
 
-Curry-Howard requires every proof to terminate in finitely many steps. Proof Samurai supports three cleanly separated layers:
+Curry-Howard requires every proof to terminate in finitely many steps. Tautic supports three cleanly separated layers:
 
 1. **Structural & mutual structural recursion (`Fix` / `MutualFix`)**: recursive calls must pass a strictly smaller pattern-matched subterm (`pred`, `tail`, `k(n)`).
-2. **Well-founded recursion (`termination_by` + `Acc`, `stdlib/WellFounded.samurai`)**: algorithms like `quickSort`, `gcd`, and `divNat` desugar to structural recursion on the 0-axiom accessibility predicate `Acc[A, R](x)`. Unpacking `Acc.Intro(x, step)` yields `step(y, hSmaller)`, which is structurally smaller than the input `Acc`, so the kernel checks general well-founded recursion with 0 axioms — and erases `Acc` completely on extraction.
-3. **Isolated `partial def`**: computational functions without a termination proof (like `collatzSteps`) can be marked `partial def`, but cannot return `Prop` (`K030`), are never unfolded by NbE, and cannot be referenced by any total `def` or `theorem` (`K031`).
+2. **Well-founded recursion (`termination_by` + `Acc`, `stdlib/WellFounded.taut`)**: algorithms like `quickSort`, `gcd`, and `divNat` desugar to structural recursion on the 0-axiom accessibility predicate `Acc[A, R](x)`. Unpacking `Acc.Intro(x, step)` yields `step(y, hSmaller)`, which is structurally smaller than the input `Acc`, so the kernel checks general well-founded recursion with 0 axioms — and erases `Acc` completely on extraction.
+3. **Isolated `partial def`**: computational functions without a termination proof (like `collatzSteps`) can be marked `partial def`, but cannot return `Prop` (`K030`), are never unfolded by NbE, and cannot be referenced by any total `def` or `property` (`K031`).
 
 ### Guard 4: `Prop` vs. `Type` and Subsingleton Elimination (`K025`)
 
@@ -637,7 +637,7 @@ Separating `Prop` from `Type` gives us three properties simultaneously: **0-byte
 If matching on a 2-constructor `Prop` (like `Or[True, True]`) could produce a `Bool : Type`:
 
 ```scala
-// Rejected by Proof Samurai with K025
+// Rejected by Tautic with K025
 def leak(h: True \/ True): Bool = {
   h match {
     case Or.Inl(_) => true
@@ -664,7 +664,7 @@ Therefore `Prop -> Type` elimination is allowed **only for subsingletons**:
 
 ### 7.1 Tactics Are an LCF-Style Hole Filler
 
-In [Tactics.scala](https://github.com/kmizu/proof-samurai/blob/main/src/main/scala/samurai/tactic/Tactics.scala), `ProofState` holds just two things:
+In [Tactics.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/tactic/Tactics.scala), `ProofState` holds just two things:
 
 1. `openGoals: List[ProofGoal]` — remaining holes, each with `(localCtx Γ, targetType T)`.
 2. `extractProof: Map[GoalId, Term] => Term` — a closure that assembles the complete core CIC `Term` once every hole is solved.
@@ -681,7 +681,7 @@ Every tactic simply wraps a piece of core AST around the remaining holes:
 #### Step 1: Surface Script
 
 ```scala
-theorem addZeroRight(n: Nat): n + 0 === n = by {
+property addZeroRight(n: Nat): n + 0 === n = by {
   induction(n) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -750,7 +750,7 @@ Because `addZeroRight` returns a `Prop`, `Erasure.scala` erases it completely �
 
 | Term | One-Line Definition |
 |---|---|
-| **TCB (Trusted Computing Base)** | The minimal core whose correctness is trusted — in Proof Samurai, only `samurai.kernel`. |
+| **TCB (Trusted Computing Base)** | The minimal core whose correctness is trusted — in Tautic, only `tautic.kernel`. |
 | **de Bruijn Criterion** | Separating untrusted proof search from a small trusted kernel that checks the final proof term. |
 | **Curry-Howard Isomorphism** | Propositions = types, proofs = terminating programs, proof simplification = evaluation. |
 | **Judgment `Γ ⊢ t : A`** | Under context (hypotheses) `Γ`, term `t` has type `A`. |

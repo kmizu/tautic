@@ -1,6 +1,6 @@
 # Kernel & Type Error Guide
 
-When Proof Samurai rejects a definition or proof, the check is enforcing logical soundness (preventing proofs of `False` and ensuring safe extraction). Below are common error codes, their causes, and fixes.
+When Tautic rejects a definition or proof, the check is enforcing logical soundness (preventing proofs of `False` and ensuring safe extraction). Below are common error codes, their causes, and fixes.
 
 ## `K020` — Termination Error (Structural Recursion Guard)
 
@@ -56,7 +56,7 @@ case List.Cons(head, tail) =>
 
 **Cause:**
 - `K030`: A `partial def` attempted to return a `Prop` type (which would let a diverging loop inhabit `False`).
-- `K031`: A total `def` or `theorem` referenced a `partial def` (which could leak non-termination into the logical fragment).
+- `K031`: A total `def` or `property` referenced a `partial def` (which could leak non-termination into the logical fragment).
 
 **Fix:**
 - If the function actually terminates by a `Nat` measure (such as division, GCD, or Quicksort), use `import WellFounded.*` with a `termination_by { ... }` clause instead of `partial def`.
@@ -68,7 +68,7 @@ case List.Cons(head, tail) =>
 
 **Fix:**
 - For `Nat` semiring equalities (`+`, `*`, `0`, `Succ`), use `arith`.
-- To unfold definitions and apply `@simp` lemmas, use `simp` or `simp(*)`.
+- To unfold definitions and apply `@simp` rules, use `simp` or `simp(*)`.
 - To inspect the remaining difference between both sides, replace `refl` with `?check`.
 
 ## `T015` — Rewrite Target Not Found
@@ -76,6 +76,6 @@ case List.Cons(head, tail) =>
 **Cause:** The goal either has not unfolded the relevant definition yet, or the equality points in the opposite direction.
 
 **Fix:**
-1. Run `simp` before `rewrite(lemma)`.
-2. Try `rewriteRev(lemma)` (right-to-left) or `subst(lemma)`.
+1. Run `simp` before `rewrite(helper property)`.
+2. Try `rewriteRev(helper property)` (right-to-left) or `subst(helper property)`.
 3. If the variable to rewrite appears in a hypothesis introduced before `cases(x)`, call `revert(hypName)` before `cases(x)`.

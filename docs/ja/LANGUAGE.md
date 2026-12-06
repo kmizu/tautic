@@ -1,6 +1,6 @@
 # 言語リファレンス
 
-Proof Samurai はインデント非依存の **Scala 3 ブレース構文** を採用しています。`module`、`enum`、`def`、`theorem`、`match`、`if` / `else`、`calc`、`by` の各ブロックはすべて `{ ... }` で区切られます。
+Tautic はインデント非依存の **Scala 3 ブレース構文** を採用しています。`module`、`enum`、`def`、`property`、`match`、`if` / `else`、`calc`、`by` の各ブロックはすべて `{ ... }` で区切られます。
 
 ## 宣言構文
 
@@ -35,16 +35,16 @@ def swap[A, B](pair: Pair[A, B]): Pair[B, A] = {
 }
 ```
 
-### 再帰関数（`def`）と定理（`theorem` / `lemma`）
+### 再帰関数（`def`）と性質（`property` / `spec`）
 
 - 角括弧の型パラメータ `[A, B]` は呼び出し側で暗黙引数として推論されます。
 - 構造的再帰における減少引数は自動的に検出されます（必要に応じて `@decreasing(paramName)` で明示可能）。
-- 定理の本体は直接の証明項として記述することも、`by { ... }` タクティクブロックで記述することもできます。
-- `@simp` アノテーションを付けた等式定理は、`simp` タクティクの書き換え規則に登録されます。
+- 性質の本体は直接の証明項として記述することも、`by { ... }` タクティクブロックで記述することもできます。
+- `@simp` アノテーションを付けた等式性質は、`simp` タクティクの書き換え規則に登録されます。
 
 ```scala
 @simp
-theorem addZeroRight(value: Nat): value + 0 === value = by {
+property addZeroRight(value: Nat): value + 0 === value = by {
   induction(value) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -99,14 +99,14 @@ def quickSort(items: List[Nat]): List[Nat] = {
 }
 ```
 
-独自の測度を用いる場合は、末尾に `decreasing_by { ... }` タクティクブロックを記述するか、補助補題に `@wf` アノテーションを付けて自動減少証明へ登録できます。
+独自の測度を用いる場合は、末尾に `decreasing_by { ... }` タクティクブロックを記述するか、補助補助性質に `@wf` アノテーションを付けて自動減少証明へ登録できます。
 
 ### 健全に隔離された一般再帰（`partial def`）
 
 停止性が未知あるいは無界な計算（コラッツ列やイベントループ等）には `partial def` を使用できます。論理的健全性を守るため、カーネルは以下の規則を強制します。
 
-- `partial def` は `Prop` 型を返せません（`K030`）。`theorem` / `lemma` も `partial` にできません。
-- 全関数（通常の `def`）および定理（`theorem`）から `partial def` を参照できません（`K031`）。
+- `partial def` は `Prop` 型を返せません（`K030`）。`property` / `spec` も `partial` にできません。
+- 全関数（通常の `def`）および性質（`property`）から `partial def` を参照できません（`K031`）。
 - 型検査中の NbE は `partial def` を展開しません。`#eval` ではステップ上限付きで評価され、コード抽出では通常の再帰関数として出力しつつ `ExtractionManifest` の `partialFunctions` に明記されます（`--total` 指定時は拒否）。
 
 ```scala
@@ -134,7 +134,7 @@ partial def collatzSteps(value: Nat): Nat = {
 | `h :: t`, `xs ++ ys`, `[1, 2, 3]`, `[]` | `List.Cons`、`append`、リストリテラルおよびリストパターン |
 | `xs.length`, `pair.first` | UFCS 呼び出しおよび `case class` フィールド参照 |
 | `0, 1, 2`, `true, false` | `Nat` リテラルおよび `Bool` リテラル |
-| `do { val x <- act; ... }` | `bind` へ脱糖されるモナディック `do` 構文（`stdlib/IO.samurai` 等） |
+| `do { val x <- act; ... }` | `bind` へ脱糖されるモナディック `do` 構文（`stdlib/IO.taut` 等） |
 
 ## モナディックな `do { ... }` 構文
 
@@ -145,7 +145,7 @@ partial def collatzSteps(value: Nat): Nat = {
 `calc { ... }` の各ステップでは、`by { ... }` のほかに `using 証明式`・`= 証明式` を指定でき、計算だけで一致するステップは理由を省略して自動 `refl` にできます。各ステップは内部で推移律（`Eq.trans`）のカーネル証明項に変換されます。
 
 ```scala
-theorem calcExample[Element](first: List[Element], second: List[Element], third: List[Element]):
+property calcExample[Element](first: List[Element], second: List[Element], third: List[Element]):
   length((first ++ second) ++ third) === length(third) + (length(first) + length(second)) = {
   calc {
     length((first ++ second) ++ third)
@@ -155,12 +155,12 @@ theorem calcExample[Element](first: List[Element], second: List[Element], third:
 }
 ```
 
-タクティクを使わず短く証明するための式レベル支援（同名のユーザー変数があればそちらが優先される文脈依存機能、`examples/TacticFreeProofs.samurai` 参照）：
+タクティクを使わず短く証明するための式レベル支援（同名のユーザー変数があればそちらが優先される文脈依存機能、`examples/TacticFreeProofs.taut` 参照）：
 - `refl` — 期待型から `Eq.Refl` を自動推論
 - `prove` — 1 語の公理 0 自動証明式（`refl` / `arith` / `omega` / `cc` / `tauto` / `simp(*)` / `decide` / `auto`）
 - `sym(eq)` / `trans(eq1, eq2)` / `cong(fn, eq)` — 型引数を省略できる等式コンビネータ
 - `Prop` 位置での条件を覚える `if (cond) { ... } else { ... }` — 各分岐に `cond === true` / `cond === false` を自動注入
-- `theorem` 本体での直接構造的再帰（カーネルの停止性検査 `Termination` により検証）
+- `property` 本体での直接構造的再帰（カーネルの停止性検査 `Termination` により検証）
 
 ## 組み込みタクティク一覧（`by { ... }`）
 
@@ -168,6 +168,6 @@ theorem calcExample[Element](first: List[Element], second: List[Element], third:
 - **等式操作**: `refl`, `symmetry`, `trans(mid)`, `rewrite(h1, ...) [in h | in *]`, `rewriteRev(h1, ...) [in h | in *]`, `subst(eq)`, `congr`
 - **帰納型**: `induction(x) { case ... => { ... } }`, `cases(expr[, eqHyp]) { case ... => { ... } }`, `by_cases(cond[, h])`, `discriminate`, `injection(h, name)`
 - **命題論理**: `split`, `left`, `right`, `exists(witness)`, `contradiction`, `exfalso`, `tauto`（公理 0 の直観主義命題論理ソルバ）
-- **自動化**: `unfold(defName)`, `simp[(lem, *)] [in h | in *]`, `arith` / `ring`（公理 0 の `Nat` 可換半環ソルバ）, `omega` / `lia`（公理 0 の線形 `Nat` 算術・不等式ソルバ）, `cc`（公理 0 の合同閉包ソルバ）, `trivial`, `decide`, `auto`（別名 `samurai`）
+- **自動化**: `unfold(defName)`, `simp[(lem, *)] [in h | in *]`, `arith` / `ring`（公理 0 の `Nat` 可換半環ソルバ）, `omega` / `lia`（公理 0 の線形 `Nat` 算術・不等式ソルバ）, `cc`（公理 0 の合同閉包ソルバ）, `trivial`, `decide`, `auto`（別名 `tautic`）
 - **コンビネータ**: `t1 <;> t2`, `all { ... }`, `try { ... }`, `repeat { ... }`, `first { t1 | t2 | ... }`
 - **開発支援**: `?holeName`（未完ゴール検査）, `sorry`（カーネルの信頼レポートで明示的に追跡される）

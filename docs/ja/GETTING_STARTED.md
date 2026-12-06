@@ -1,6 +1,6 @@
 # はじめに
 
-**Proof Samurai** は、Scala 3 のブレース構文（インデント非依存）で関数型プログラムを記述し、小規模な信頼カーネル（Trusted Kernel）によって性質を形式検証したうえで、すべての証明項を消去した **Scala 3 / TypeScript / JavaScript / Haskell / OCaml** コードを抽出できる依存型証明支援系です。
+**Tautic** は、Scala 3 のブレース構文（インデント非依存）で関数型プログラムを記述し、小規模な信頼カーネル（Trusted Kernel）によって性質を形式検証したうえで、すべての証明項を消去した **Scala 3 / TypeScript / JavaScript / Haskell / OCaml** コードを抽出できる依存型プログラム検証器です。
 
 Scala、TypeScript、Rust、Haskell などの静的型付き関数型言語の基本的な知識があれば、型理論の専門知識がなくても使い始められます。
 
@@ -12,7 +12,7 @@ Scala、TypeScript、Rust、Haskell などの静的型付き関数型言語の�
 sbt test
 ```
 
-対話的に試すには、組み込みのローカル Web IDE（Proof Samurai Studio）を起動します。
+対話的に試すには、組み込みのローカル Web IDE（Tautic Studio）を起動します。
 
 ```bash
 sbt "run studio"
@@ -43,11 +43,11 @@ def doubleValue(number: Nat): Nat = {
 
 `#eval doubleValue(3)` はカーネル内蔵の正規化器（NbE: Normalization by Evaluation）で評価され、`6` を出力します。
 
-## 3. 定理と証明の記述スタイル
+## 3. 性質と証明の記述スタイル
 
-Proof Samurai における `theorem` は、通常のプログラミングと別世界の記法ではありません。**仕様（`Prop`）を戻り値型とする純粋関数**そのものであり、`by { ... }` タクティクブロックはその関数本体（`match`・再帰・型変換）を組み立てて最終的にカーネルへ渡すための補助構文です。同じ定理を通常の `def` で直接書いたコードとタクティク版の見比べは、第 02 章「証明とタクティクは通常のプログラムと何の関係があるのか」を参照してください。
+Tautic における `property` は、通常のプログラミングと別世界の記法ではありません。**仕様（`Prop`）を戻り値型とする純粋関数**そのものであり、`by { ... }` タクティクブロックはその関数本体（`match`・再帰・型変換）を組み立てて最終的にカーネルへ渡すための補助構文です。同じ性質を通常の `def` で直接書いたコードとタクティク版の見比べは、第 02 章「証明とタクティクは通常のプログラムと何の関係があるのか」を参照してください。
 
-Proof Samurai では、定理の性質に応じて複数の証明スタイルを使い分けられます。
+Tautic では、性質の性質に応じて複数の証明スタイルを使い分けられます。
 
 ### 計算と自動証明（`refl`, `decide`, `arith`, `auto`）
 
@@ -55,11 +55,11 @@ Proof Samurai では、定理の性質に応じて複数の証明スタイルを
 import Prelude.*
 import Nat.*
 
-theorem twoPlusTwo: 2 + 2 === 4 = by {
+property twoPlusTwo: 2 + 2 === 4 = by {
   refl
 }
 
-theorem rearrange(first: Nat, second: Nat, third: Nat):
+property rearrange(first: Nat, second: Nat, third: Nat):
   (first + second) + (third + 0) === third + (second + first) = by {
   arith
 }
@@ -74,7 +74,7 @@ import Prelude.*
 import Nat.*
 import List.*
 
-theorem lengthThreeWay[Element](first: List[Element], second: List[Element], third: List[Element]):
+property lengthThreeWay[Element](first: List[Element], second: List[Element], third: List[Element]):
   length((first ++ second) ++ third) === length(third) + (length(first) + length(second)) = {
   calc {
     length((first ++ second) ++ third)
@@ -90,7 +90,7 @@ theorem lengthThreeWay[Element](first: List[Element], second: List[Element], thi
 import Prelude.*
 import Nat.*
 
-theorem addZeroRightDemo(value: Nat): value + 0 === value = by {
+property addZeroRightDemo(value: Nat): value + 0 === value = by {
   induction(value) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -109,22 +109,22 @@ theorem addZeroRightDemo(value: Nat): value + 0 === value = by {
 import Prelude.*
 import Nat.*
 
-theorem helpMe(left: Nat, right: Nat): left + right === right + left = by {
+property helpMe(left: Nat, right: Nat): left + right === right + left = by {
   ?todo
 }
 ```
 
-CLI で `sbt "run goals yourfile.samurai"` を実行するか、Studio で `Ctrl+Enter` を押すと、その地点の仮定一覧、正規化されたゴール `⊢ ...`、およびタクティク候補が表示されます。
+CLI で `sbt "run goals yourfile.taut"` を実行するか、Studio で `Ctrl+Enter` を押すと、その地点の仮定一覧、正規化されたゴール `⊢ ...`、およびタクティク候補が表示されます。
 
 ## 5. 検証済みコードの抽出
 
-`Prop` に属する定義（定理、`===`、`Sorted`、`Le`、`And`、`Or` など）は検証専用の証拠であり、実行時コードには残りません。
+`Prop` に属する定義（性質、`===`、`Sorted`、`Le`、`And`、`Or` など）は検証専用の証拠であり、実行時コードには残りません。
 
 ```bash
-sbt "run extract stdlib/Sorting.samurai --target scala3 --module VerifiedSorting --strict"
+sbt "run extract stdlib/Sorting.taut --target scala3 --module VerifiedSorting --strict"
 ```
 
-`--strict` オプションを指定すると、依存するすべての定義・定理において `axiom` および `sorry` が一切使われていないことを保証したうえでコードを出力します。
+`--strict` オプションを指定すると、依存するすべての定義・性質において `axiom` および `sorry` が一切使われていないことを保証したうえでコードを出力します。
 
 ## 次のステップ
 
@@ -132,4 +132,4 @@ sbt "run extract stdlib/Sorting.samurai --target scala3 --module VerifiedSorting
 - 言語構文の詳細（`mutual`・`termination_by`・`partial def` を含む）については「言語リファレンス」を参照してください。
 - ゴールの形からタクティクを引くには「タクティク・クックブック」が便利です。
 - カーネルエラーの意味と修正例については「エラー解決ガイド」を参照してください。
-- リポジトリ内の全 `.samurai` ファイルを一括検証するには `sbt "run verify-project . --strict"` を実行します。
+- リポジトリ内の全 `.taut` ファイルを一括検証するには `sbt "run verify-project . --strict"` を実行します。

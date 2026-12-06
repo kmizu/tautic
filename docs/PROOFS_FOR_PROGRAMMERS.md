@@ -1,6 +1,6 @@
 # How Proofs & Tactics Relate to Ordinary Programs
 
-Programmers approaching a proof assistant for the first time usually run into two reasonable questions:
+Programmers approaching a program verifier for the first time usually run into two reasonable questions:
 
 1. **What are tactics (`intro`, `cases`, `induction`, `rewrite`, `split`) actually doing?** Are they a separate mathematical ritual unrelated to normal code?
 2. **How do proofs connect to real, runnable programs?**
@@ -11,13 +11,13 @@ This guide explains both directly in terms of everyday typed functional programm
 
 ## 1. A Proof *Is* a Function; a Tactic Builds That Function
 
-In Proof Samurai, there is **no fundamental difference** between a `theorem` and a `def`:
+In Tautic, there is **no fundamental difference** between a `property` and a `def`:
 
 - **Type (proposition)** = a specification that outputs must satisfy
 - **Proof** = an ordinary pure function that returns a value of that specification type
 - **Tactic block (`by { ... }`)** = an interactive code-builder that constructs that function body (`match`, lambdas, recursive calls, type casts) step by step while the type checker tracks what remains
 
-Seeing the same theorem written both as an ordinary function and as a tactic block makes the relationship concrete.
+Seeing the same property written both as an ordinary function and as a tactic block makes the relationship concrete.
 
 ### Example 1: Swapping a Conjunction (`And` is a 2-field tuple)
 
@@ -34,7 +34,7 @@ def andCommAsFunction(left: Prop, right: Prop, both: left /\ right): right /\ le
 }
 
 // The exact same function built with `by { ... }` tactics
-theorem andCommWithTactics(left: Prop, right: Prop, both: left /\ right): right /\ left = by {
+property andCommWithTactics(left: Prop, right: Prop, both: left /\ right): right /\ left = by {
   cases(both) {
     case Intro(leftProof, rightProof) => {
       split
@@ -74,7 +74,7 @@ def addZeroRightAsFunction(value: Nat): value + 0 === value = {
 }
 
 // The same recursive function built with `by { ... }` tactics
-theorem addZeroRightWithTactics(value: Nat): value + 0 === value = by {
+property addZeroRightWithTactics(value: Nat): value + 0 === value = by {
   induction(value) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -87,7 +87,7 @@ theorem addZeroRightWithTactics(value: Nat): value + 0 === value = by {
 
 Writing dependent proofs directly as `def` requires spelling out dependent return motives (`returning (n: Nat) => ...`) and equality wrappers (`congrArg`) by hand. `by { induction(value) { ... } }` synthesizes the same recursive function and `match` automatically.
 
-Crucially, tactics are **never trusted**: once a `by { ... }` block finishes, the resulting function term is checked from scratch by the Trusted Kernel (`samurai.kernel`) using the exact same type, termination, and exhaustiveness rules as any regular `def`.
+Crucially, tactics are **never trusted**: once a `by { ... }` block finishes, the resulting function term is checked from scratch by the Trusted Kernel (`tautic.kernel`) using the exact same type, termination, and exhaustiveness rules as any regular `def`.
 
 ---
 
@@ -121,24 +121,24 @@ Proofs are not detached math exercises. They serve four concrete engineering pur
 
 ### 3.1 All-Input Guarantees Beyond Unit Tests
 
-Unit tests check a finite list of inputs (e.g. `[3, 1, 2]`). In `stdlib/Sorting.samurai`, `insertionSortIsSorted` and `countInsertionSort` prove for **every possible `List[Nat]`** that `insertionSort` outputs a sorted list with the exact same element multiplicities as the input.
+Unit tests check a finite list of inputs (e.g. `[3, 1, 2]`). In `stdlib/Sorting.taut`, `insertionSortIsSorted` and `countInsertionSort` prove for **every possible `List[Nat]`** that `insertionSort` outputs a sorted list with the exact same element multiplicities as the input.
 
 ### 3.2 Unlocking Real Algorithms Under Termination Checking (`termination_by`)
 
 Algorithms that do not decrease on a single constructor—such as `quickSort`, Euclidean `gcd`, and integer division `divNat`—need a proof that a `Nat` measure decreases on every recursive call.
 
-In `stdlib/WellFounded.samurai`, proving the lemma `lengthFilterLe` (`length(filter(pred, rest)) <= length(rest)`) with tactics is what lets `quickSort` type-check cleanly with `termination_by { length(items) }` and **no `fuel` parameter**. Tactic lemmas act directly as building blocks that make real `def`s compile.
+In `stdlib/WellFounded.taut`, proving the helper property `lengthFilterLe` (`length(filter(pred, rest)) <= length(rest)`) with tactics is what lets `quickSort` type-check cleanly with `termination_by { length(items) }` and **no `fuel` parameter**. Tactic rules act directly as building blocks that make real `def`s compile.
 
 ### 3.3 Eliminating Runtime Checks and Exceptions
 
-In `stdlib/Vec.samurai`, `vecHead` requires a vector of length `Nat.Succ(n)`. Because the empty `Vec.Nil` branch is provably unreachable, callers never unwrap an `Option` or risk an out-of-bounds exception at runtime.
+In `stdlib/Vec.taut`, `vecHead` requires a vector of length `Nat.Succ(n)`. Because the empty `Vec.Nil` branch is provably unreachable, callers never unwrap an `Option` or risk an out-of-bounds exception at runtime.
 
 ### 3.4 Zero-Overhead Verified Code Extraction (`Subset` and `Prop` Erasure)
 
-In `stdlib/Sorting.samurai`, `sortVerified` bundles the sorted list with a proof of both sortedness and element-count preservation inside `Subset`:
+In `stdlib/Sorting.taut`, `sortVerified` bundles the sorted list with a proof of both sortedness and element-count preservation inside `Subset`:
 
 ```scala
-// Proof Samurai source (carries specification proof in the type)
+// Tautic source (carries specification proof in the type)
 def sortVerified(items: List[Nat]):
   Subset[List[Nat], (output: List[Nat]) => IsSortedPermutation(items, output)]
 ```
@@ -162,9 +162,9 @@ Proofs act as **compile-time verification artifacts that leave zero runtime over
 
 ## 4. Choosing the Right Level of Verification
 
-Not every function in an application needs a proof. Proof Samurai separates three levels cleanly:
+Not every function in an application needs a proof. Tautic separates three levels cleanly:
 
-| Construct | Typical Use | Termination Checked | Callable from Theorems | Extracted Output |
+| Construct | Typical Use | Termination Checked | Callable from Properties | Extracted Output |
 |---|---|---|---|---|
 | Total `def` / `mutual` | Core data structures and pure logic | Yes (structural) | Yes | Normal functions |
 | `def ... termination_by { ... }` | `divNat`, `gcd`, `quickSort`, custom measures | Yes (`Acc`, erased) | Yes | Normal functions (no `Acc`) |
@@ -174,9 +174,9 @@ A pragmatic architecture verifies core invariants and algorithms with total `def
 
 ---
 
-## 5. Writing Short Proofs Without Tactics (`TacticFreeProofs.samurai`)
+## 5. Writing Short Proofs Without Tactics (`TacticFreeProofs.taut`)
 
-You do not have to write `by { ... }` tactic scripts at all. Proof Samurai supports a concise **tactic-free term mode** built on five zero-axiom conveniences (every example below comes verbatim from `examples/TacticFreeProofs.samurai`):
+You do not have to write `by { ... }` tactic scripts at all. Tautic supports a concise **tactic-free term mode** built on five zero-axiom conveniences (every example below comes verbatim from `examples/TacticFreeProofs.taut`):
 
 - **`refl`**: infers `Eq.Refl[A, lhs]` from the expected equality type.
 - **`sym(eq)` / `trans(eq1, eq2)` / `cong(fn, eq)`**: type-inferred equality combinators (`cong` even accepts bare constructors like `Nat.Succ` and unannotated lambdas like `k => h + k`).
@@ -186,7 +186,7 @@ You do not have to write `by { ... }` tactic scripts at all. Proof Samurai suppo
 
 ```scala
 // Structural induction in 4 lines — zero tactics!
-theorem addZeroRightDirect(n: Nat): n + 0 === n = {
+property addZeroRightDirect(n: Nat): n + 0 === n = {
   n match {
     case Nat.Zero       => refl
     case Nat.Succ(pred) => cong(Nat.Succ, addZeroRightDirect(pred))
@@ -194,7 +194,7 @@ theorem addZeroRightDirect(n: Nat): n + 0 === n = {
 }
 
 // List induction with expression-based `calc`
-theorem totalOfAppend(xs: List[Nat], ys: List[Nat]):
+property totalOfAppend(xs: List[Nat], ys: List[Nat]):
   total(xs ++ ys) === total(xs) + total(ys) = {
   xs match {
     case []     => refl
@@ -207,11 +207,11 @@ theorem totalOfAppend(xs: List[Nat], ys: List[Nat]):
 }
 
 // Flow-sensitive `if` + `prove` — 1 line!
-theorem clampStaysBelowCap(x: Nat, cap: Nat): Le(clamp(x, cap), cap) = {
+property clampStaysBelowCap(x: Nat, cap: Nat): Le(clamp(x, cap), cap) = {
   if (x <= cap) { prove } else { prove }
 }
 
 // One-word `prove` for arithmetic, inequalities, and propositional logic
-theorem squareSum(a: Nat, b: Nat): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = prove
-theorem linearWindow(x: Nat, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = prove
+property squareSum(a: Nat, b: Nat): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = prove
+property linearWindow(x: Nat, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = prove
 ```

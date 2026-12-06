@@ -1,21 +1,21 @@
 # IO・副作用を含むプログラムの形式検証
 
-純粋関数に対する証明は書きやすい一方、実務のアプリケーションはユーザー入力の読み取り、出力ストリームへの書き出し、状態更新、外部サービスとの通信といった副作用を伴います。Proof Samurai は、**カーネルに公理を 1 つも追加せず**に実用的な IO プログラムを検証できるよう、**Free モナド（エフェクト木）＋決定論的トレース意味論＋合成可能なホーア論理**の構成を採用しています。
+純粋関数に対する証明は書きやすい一方、実務のアプリケーションはユーザー入力の読み取り、出力ストリームへの書き出し、状態更新、外部サービスとの通信といった副作用を伴います。Tautic は、**カーネルに公理を 1 つも追加せず**に実用的な IO プログラムを検証できるよう、**Free モナド（エフェクト木）＋決定論的トレース意味論＋合成可能なホーア論理**の構成を採用しています。
 
 ## なぜ不透明な `RealWorld` 公理ではなく Free モナド（エフェクト木）なのか
 
 多くの処理系では `axiom IO : Type => Type` のように IO を不透明なプリミティブとして定義します。しかし不透明な型は証明の中から構造を分解できないため、`bind`・入力・出力の挙動について未検証の公理を追加せざるを得ず、公理のわずかな記述ミスが体系全体の不健全性につながります。
 
-Proof Samurai の `stdlib/IO.samurai` はこれとは逆のアプローチを取ります。
+Tautic の `stdlib/IO.taut` はこれとは逆のアプローチを取ります。
 
 1. **プログラムをデータとして表現する（`IO[Result]` / `Eff[Req, Resp, Result]`）**: 副作用付きプログラムを、エフェクト命令と継続（continuation）からなる帰納的構文木（`Pure`, `PrintNat`, `ReadNat`, `GetState`, `PutState`、および汎用 `Eff.Call`）として定義します。
 2. **高階構造帰納法により公理 0 個で法則を証明する**: `IO` は厳格に正な高階帰納型（`ReadNat(cont: Nat => IO[Result])` 等）であり、`induction` タクティクが継続に対して全称量化された帰納法の仮定（`ih : forall (n: Nat) => P(cont(n))`）を自動生成します。これにより `runIOBind`、モナド則 3 種（`ioLeftId`, `ioRightId`, `ioAssoc`）、ホーア論理の合成則をすべて公理 0 個でカーネル検証できます。
-3. **決定論的トレース意味論（`runIO`）の上で仕様を証明する**: Proof Samurai 内部では、任意の入力列と初期状態に対する `runIO(prog, inputs, initState)` の入出力トレース仕様やホーア不変条件（`HoareIO`）を証明します。
-4. **抽出コードに薄い実ランタイム解釈器を接続して動かす**: Scala 3 / TypeScript / JavaScript / Haskell / OCaml へコード抽出すると、`Prop`・`HoareIO`・定理はすべて 0 バイトに消去され、純粋な `IO` 木だけが残ります。あとはターゲット言語側で 15 行程度の解釈器を 1 つ書けば、実際の標準入出力・可変ストア・ネットワーク・DB と接続して実行できます。
+3. **決定論的トレース意味論（`runIO`）の上で仕様を証明する**: Tautic 内部では、任意の入力列と初期状態に対する `runIO(prog, inputs, initState)` の入出力トレース仕様やホーア不変条件（`HoareIO`）を証明します。
+4. **抽出コードに薄い実ランタイム解釈器を接続して動かす**: Scala 3 / TypeScript / JavaScript / Haskell / OCaml へコード抽出すると、`Prop`・`HoareIO`・性質はすべて 0 バイトに消去され、純粋な `IO` 木だけが残ります。あとはターゲット言語側で 15 行程度の解釈器を 1 つ書けば、実際の標準入出力・可変ストア・ネットワーク・DB と接続して実行できます。
 
 ---
 
-## 標準ライブラリ: `stdlib/IO.samurai`
+## 標準ライブラリ: `stdlib/IO.taut`
 
 ### 基本データ型
 
@@ -69,9 +69,9 @@ def readAndPrintSum: IO[Nat] = {
 
 注意: `if (...) { ... } else { ... }` の分岐内で複数ステップの IO アクションを並べる場合は、通常の純粋ブロックとして途中アクションが捨てられないよう、各分岐の中も `do { ... }` で囲んでください。
 
-### 組み込みの検証済み定理（`stdlib/IO.samurai`、公理 0 個）
+### 組み込みの検証済み性質（`stdlib/IO.taut`、公理 0 個）
 
-| 定理・定義 | 内容 |
+| 性質・定義 | 内容 |
 |---|---|
 | `runIOBind` | `runIO(bind(act, cont), inputs, st)` が、`act` を先に実行して得られた `value`・`remainingInputs`・`finalState` を `cont` に渡し、出力ログを連結（`r1.outputs ++ r2.outputs`）した結果と一致すること。 |
 | `IOEquiv(p, q)` | 観測同値性: `forall inputs, initState => runIO(p, inputs, initState) === runIO(q, inputs, initState)`。 |
@@ -83,7 +83,7 @@ def readAndPrintSum: IO[Nat] = {
 
 ---
 
-## 実践例（`examples/VerifiedIO.samurai`）
+## 実践例（`examples/VerifiedIO.taut`）
 
 ### 1. 状態付き IO における残高保存則と上限不変条件
 
@@ -112,7 +112,7 @@ def withdrawSafe(amount: Nat): IO[Bool] = {
 これに対して、成功時の厳密な残高保存（`finalState + amount === initBalance`）と出力 `1`、および残高不足時の状態非変更と出力 `0` を証明しています。
 
 ```scala
-theorem withdrawSafeSuccessSpec(
+property withdrawSafeSuccessSpec(
   amount: Nat,
   inputs: List[Nat],
   initBalance: Nat,
@@ -128,7 +128,7 @@ theorem withdrawSafeSuccessSpec(
 また、入力ストリームから入金額を読み取る `depositWithCap(cap)` では、`HoareIO`・`by_cases`・`omega` を使い、「初期残高が `cap` 以下ならば、**どんな入力ストリームが来ても**（空入力を含む）終了時残高が `cap` 以下に保たれる」安全性不変条件を証明しています。
 
 ```scala
-theorem depositWithCapPreservesInvariant(cap: Nat):
+property depositWithCapPreservesInvariant(cap: Nat):
   HoareIO[Bool](
     (inputs: List[Nat], bal: Nat) => Le(bal, cap),
     depositWithCap(cap),
@@ -151,7 +151,7 @@ theorem depositWithCapPreservesInvariant(cap: Nat):
 
 ### 2. IO パイプライン全体のエンドツーエンド検証（入力 -> ソート -> 出力）
 
-`stdlib/IO.samurai` と `stdlib/Sorting.samurai` を組み合わせ、`readSortAndPrint(count)` は入力ストリームから `count` 個の数値を読み取り、`insertionSort` で整列した結果を出力ストリームに書き出します。
+`stdlib/IO.taut` と `stdlib/Sorting.taut` を組み合わせ、`readSortAndPrint(count)` は入力ストリームから `count` 個の数値を読み取り、`insertionSort` で整列した結果を出力ストリームに書き出します。
 
 ```scala
 def readSortAndPrint(count: Nat): IO[List[Nat]] = {
@@ -164,22 +164,22 @@ def readSortAndPrint(count: Nat): IO[List[Nat]] = {
 }
 ```
 
-定理 `readSortAndPrintOutputIsVerified` は、任意の入力リスト `items`・後続入力 `rest`・初期状態 `initState` に対して、**実際に出力ストリームへ書き出された列 `outputs`** が `IsSortedPermutation(items, outputs)`（昇順かつ要素多重集合の保存）を満たすことを公理 0 個で証明しています。
+性質 `readSortAndPrintOutputIsVerified` は、任意の入力リスト `items`・後続入力 `rest`・初期状態 `initState` に対して、**実際に出力ストリームへ書き出された列 `outputs`** が `IsSortedPermutation(items, outputs)`（昇順かつ要素多重集合の保存）を満たすことを公理 0 個で証明しています。
 
 ---
 
 ## 抽出したコードを実ランタイムへ接続する
 
-`examples/VerifiedIO.samurai` は 5 つのターゲットすべてへ抽出できます。
+`examples/VerifiedIO.taut` は 5 つのターゲットすべてへ抽出できます。
 
 ```bash
-sbt "run extract examples/VerifiedIO.samurai --target scala3 --module ExtractedVerifiedIO --strict --total"
-sbt "run extract examples/VerifiedIO.samurai --target ts --module ExtractedVerifiedIO --strict --total"
-sbt "run extract examples/VerifiedIO.samurai --target haskell --module VerifiedIO --strict --total"
-sbt "run extract examples/VerifiedIO.samurai --target ocaml --module verified_io --strict --total"
+sbt "run extract examples/VerifiedIO.taut --target scala3 --module ExtractedVerifiedIO --strict --total"
+sbt "run extract examples/VerifiedIO.taut --target ts --module ExtractedVerifiedIO --strict --total"
+sbt "run extract examples/VerifiedIO.taut --target haskell --module VerifiedIO --strict --total"
+sbt "run extract examples/VerifiedIO.taut --target ocaml --module verified_io --strict --total"
 ```
 
-`HoareIO`・`IOEquiv`・`Sorted`・`Le` および全定理は完全に消去されます。各ターゲット言語での実ランタイム解釈器は次の通りです。
+`HoareIO`・`IOEquiv`・`Sorted`・`Le` および全性質は完全に消去されます。各ターゲット言語での実ランタイム解釈器は次の通りです。
 
 ### Scala 3 ランタイム解釈器
 
@@ -278,6 +278,6 @@ let rec run_real_io (state_ref : int ref) (prog : 'a Verified_io.iO) : 'a =
 ## 検証コマンド
 
 ```bash
-sbt "run check stdlib/IO.samurai --strict"
-sbt "run check examples/VerifiedIO.samurai --strict"
+sbt "run check stdlib/IO.taut --strict"
+sbt "run check examples/VerifiedIO.taut --strict"
 ```

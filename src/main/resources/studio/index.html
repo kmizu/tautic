@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Proof Samurai Studio</title>
+  <title>Tautic Studio</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -11,7 +11,7 @@
   <header class="topbar">
     <div class="brand">
       <img class="brand-icon" src="/favicon.svg" alt="" width="22" height="22" />
-      <span class="brand-title">Proof Samurai Studio</span>
+      <span class="brand-title">Tautic Studio</span>
       <span class="brand-version">v0.1.0</span>
     </div>
 
@@ -40,12 +40,12 @@
     <section class="pane editor-pane">
       <div class="pane-header">
         <div class="pane-title">
-          <span id="current-filename">Showcase.samurai</span>
+          <span id="current-filename">Showcase.taut</span>
           <span id="cursor-pos" class="muted">Ln 1, Col 1</span>
         </div>
         <div class="snippet-bar">
           <span class="muted" data-i18n="insertLabel">Insert:</span>
-          <button class="chip" data-snippet="theorem">theorem</button>
+          <button class="chip" data-snippet="property">property</button>
           <button class="chip" data-snippet="calc">calc</button>
           <button class="chip" data-snippet="induction">induction</button>
           <button class="chip" data-snippet="enum">enum</button>
@@ -63,7 +63,7 @@
             autocapitalize="off"
             autocomplete="off"
             autocorrect="off"
-            aria-label="Proof Samurai source code editor"
+            aria-label="Tautic source code editor"
           ></textarea>
         </div>
       </div>
@@ -127,7 +127,7 @@
 
       <!-- Symbols Panel -->
       <div id="panel-symbols" class="panel-body">
-        <input id="symbol-filter" class="text-input full-width" type="search" placeholder="Filter enums, functions, theorems, @simp lemmas..." />
+        <input id="symbol-filter" class="text-input full-width" type="search" placeholder="Filter enums, functions, properties, @simp rules..." />
         <div id="symbols-list" class="stack" style="margin-top: 12px;"></div>
       </div>
     </section>
@@ -141,7 +141,7 @@
       </div>
       <div class="panel-body active">
         <div class="field-group">
-          <label for="prover-preset" data-i18n="presetLabel">Preset Theorem</label>
+          <label for="prover-preset" data-i18n="presetLabel">Preset Property</label>
           <select id="prover-preset" class="select-control full-width">
             <option value="forall (a: Nat, b: Nat) => a + b === b + a">Addition Commutativity: a + b === b + a</option>
             <option value="forall (a: Nat, b: Nat, c: Nat) => (a + b) * (c + 1) === (a * c + b * c) + (b + a)">Binomial Expansion: (a + b) * (c + 1) === ...</option>
@@ -151,7 +151,7 @@
           </select>
         </div>
         <div class="field-group">
-          <label for="prover-statement" data-i18n="statementLabel">Theorem Statement</label>
+          <label for="prover-statement" data-i18n="statementLabel">Property Statement</label>
           <input id="prover-statement" class="text-input mono full-width" type="text" value="forall (a: Nat, b: Nat) => a + b === b + a" />
         </div>
         <div class="btn-row">
