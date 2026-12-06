@@ -681,4 +681,56 @@ class ElaboratorTacticsSuite extends FunSuite {
     assert(err.isLeft, "`prove` must reject false statements")
     assertEquals(err.left.toOption.get.code, "E057")
   }
+
+  test("program contracts: requires, ensures, assert, and refinement types verify and reject violations cleanly") {
+    // 1. Precondition violation rejected with E066
+    val badPre =
+      """
+        |import Prelude.*
+        |import Nat.*
+        |def incPositive(x: Nat): Nat requires (Le(1, x)) = x + 1
+        |def caller: Nat = incPositive(0)
+      """.stripMargin
+    val preErr = Elaborator.checkSource("badPre.taut", badPre, baseEnv)
+    assert(preErr.isLeft, "Unprovable precondition must be rejected")
+    assertEquals(preErr.left.toOption.get.code, "E066")
+
+    // 2. Postcondition violation rejected with E069
+    val badPost =
+      """
+        |import Prelude.*
+        |import Nat.*
+        |import WellFounded.*
+        |def badInc(x: Nat): Nat ensures (res => Lt(x, res)) = x
+      """.stripMargin
+    val postErr = Elaborator.checkSource("badPost.taut", badPost, baseEnv)
+    assert(postErr.isLeft, "False postcondition must be rejected")
+    assertEquals(postErr.left.toOption.get.code, "E069")
+
+    // 3. Inline assert failure rejected with E067
+    val badAssert =
+      """
+        |import Prelude.*
+        |import Nat.*
+        |def badAssertFn(x: Nat): Nat = {
+        |  assert(2 === 3)
+        |  x
+        |}
+      """.stripMargin
+    val assertErr = Elaborator.checkSource("badAssert.taut", badAssert, baseEnv)
+    assert(assertErr.isLeft, "False inline assert must be rejected")
+    assertEquals(assertErr.left.toOption.get.code, "E067")
+
+    // 4. Refinement check failure rejected with E068
+    val badRefine =
+      """
+        |import Prelude.*
+        |import Nat.*
+        |import WellFounded.*
+        |def badPos: { x: Nat | Lt(0, x) } = refine(0)
+      """.stripMargin
+    val refineErr = Elaborator.checkSource("badRefine.taut", badRefine, baseEnv)
+    assert(refineErr.isLeft, "Unsatisfied refinement predicate must be rejected")
+    assertEquals(refineErr.left.toOption.get.code, "E068")
+  }
 }

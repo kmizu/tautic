@@ -75,7 +75,8 @@ final case class ElabEnv(
   directives: List[DirectiveResult] = Nil,
   holeCollectionMode: Boolean = false,
   localRecursiveNames: Set[String] = Set.empty,
-  wfContext: Option[WfContext] = None
+  wfContext: Option[WfContext] = None,
+  contractPreconditions: Map[String, Int] = Map.empty
 ) {
   def withSearchPaths(paths: List[Path]): ElabEnv = copy(searchPaths = paths)
 
@@ -408,8 +409,12 @@ object Elaborator {
         localCtx = localCtx.push(tp.name, paramType)
       }
 
-      // 2. Value parameters
-      for (vp <- decl.valueParams) {
+      // 2. Value parameters (+ trailing `requires` contract preconditions in Prop, erased at extraction!)
+      val reqBinders = decl.requiresClauses.zipWithIndex.map { case (reqExpr, idx) =>
+        ParamBinder(s"_req_$idx", Some(reqExpr), reqExpr.span)
+      }
+      val effectiveValueParams = decl.valueParams ++ reqBinders
+      for (vp <- effectiveValueParams) {
         val paramType = vp.typeAnnotation match {
           case Some(ann) =>
             elaborateType(env, metaCtx, localCtx, ann) match {
@@ -580,7 +585,14 @@ object Elaborator {
           if (decl.annotations.exists(_.name == "noextract")) {
             updated = updated.copy(noExtractNames = updated.noExtractNames + decl.name)
           }
-          Right(updated)
+          if (decl.requiresClauses.nonEmpty) {
+            updated = updated.copy(contractPreconditions = updated.contractPreconditions + (decl.name -> decl.requiresClauses.length))
+          }
+          if (decl.ensuresClauses.nonEmpty) {
+            verifyEnsuresClauses(updated, decl, effectiveValueParams)
+          } else {
+            Right(updated)
+          }
       }
     }
   }
@@ -1460,6 +1472,13 @@ object Elaborator {
     case SurfaceExpr.ExistsExpr(params, body, span) =>
       elaborateExists(env, metaCtx, localCtx, params, body, span)
 
+    case SurfaceExpr.RefinementExpr(binderName, baseType, pred, span) =>
+      for {
+        _ <- requireSymbol(env, "Subset", span)
+        dom <- elaborateType(env, metaCtx, localCtx, baseType)
+        predBody <- elaborateType(env, metaCtx, localCtx.push(binderName, dom), pred)
+      } yield Term.apps(Term.Ind("Subset"), List(dom, Term.Lam(binderName, dom, predBody)))
+
     case SurfaceExpr.BinaryOpExpr("/\\", left, right, span) =>
       for {
         l <- elaborateType(env, metaCtx, localCtx, left)
@@ -1651,12 +1670,75 @@ object Elaborator {
       case SurfaceExpr.VarExpr("prove", span) if isUnboundTermBuiltin(env, localCtx, "prove") =>
         Tactics.tryAutoProve(env, localCtx, zonkedExpected, span)
 
+      case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("refine", _), List(valExpr), span)
+          if isUnboundTermBuiltin(env, localCtx, "refine") =>
+        expectedVal match {
+          case Value.VInd("Subset", List(domVal, predVal)) =>
+            val fuel = new NbE.Fuel()
+            val domTerm = NbE.quote(env.kernelEnv, localCtx.depth, domVal, fuel)
+            val predTerm = NbE.quote(env.kernelEnv, localCtx.depth, predVal, fuel)
+            for {
+              valRes <- checkExpr(env, metaCtx, localCtx, valExpr, domTerm)
+              (valTermRaw, env1) = valRes
+              valTerm = metaCtx.zonk(valTermRaw, localCtx.depth)
+              propGoal = NbE.normalize(env1.kernelEnv, localCtx, Term.App(predTerm, valTerm))
+              proofRes <- Tactics.tryAutoProve(env1, zonkLocalCtx(metaCtx, localCtx), propGoal, span).left.map(d =>
+                Diagnostic(
+                  Diagnostic.Severity.Error,
+                  "E068",
+                  s"Refinement check failed for 'refine(...)': could not prove '${Pretty.show(propGoal, localCtx.names)}'",
+                  span
+                )
+              )
+              (proofTerm, env2) = proofRes
+            } yield (Term.apps(Term.Ctor("Subset", "Mk"), List(domTerm, predTerm, valTerm, proofTerm)), env2)
+          case _ =>
+            Left(
+              Diagnostic(
+                Diagnostic.Severity.Error,
+                "E068",
+                s"'refine(...)' expects a refinement type '{ x: T | P(x) }' / 'Subset[T, P]', found '${Pretty.show(zonkedExpected, localCtx.names)}'",
+                span
+              )
+            )
+        }
+
+      case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("refine", _), List(valExpr, proofExpr), span)
+          if isUnboundTermBuiltin(env, localCtx, "refine") =>
+        expectedVal match {
+          case Value.VInd("Subset", List(domVal, predVal)) =>
+            val fuel = new NbE.Fuel()
+            val domTerm = NbE.quote(env.kernelEnv, localCtx.depth, domVal, fuel)
+            val predTerm = NbE.quote(env.kernelEnv, localCtx.depth, predVal, fuel)
+            for {
+              valRes <- checkExpr(env, metaCtx, localCtx, valExpr, domTerm)
+              (valTermRaw, env1) = valRes
+              valTerm = metaCtx.zonk(valTermRaw, localCtx.depth)
+              propGoal = NbE.normalize(env1.kernelEnv, localCtx, Term.App(predTerm, valTerm))
+              proofRes <- checkExpr(env1, metaCtx, localCtx, proofExpr, propGoal)
+              (proofTerm, env2) = proofRes
+            } yield (Term.apps(Term.Ctor("Subset", "Mk"), List(domTerm, predTerm, valTerm, proofTerm)), env2)
+          case _ =>
+            Left(
+              Diagnostic(
+                Diagnostic.Severity.Error,
+                "E068",
+                s"'refine(val, proof)' expects a refinement type '{ x: T | P(x) }' / 'Subset[T, P]', found '${Pretty.show(zonkedExpected, localCtx.names)}'",
+                span
+              )
+            )
+        }
+
       case SurfaceExpr.IfExpr(cond, thenBranch, elseBranch, span) =>
-        val isPropTarget =
+        val isSubsetTarget = expectedVal match {
+          case Value.VInd("Subset", _) => true
+          case _                       => false
+        }
+        val isFlowTarget =
           env.kernelEnv.inductives.contains("Eq") &&
             env.kernelEnv.inductives.contains("Bool") &&
-            TypeChecker.inferSort(env.kernelEnv, localCtx, zonkedExpected).contains(Sort.Prop)
-        if (isPropTarget) {
+            (isSubsetTarget || TypeChecker.inferSort(env.kernelEnv, localCtx, zonkedExpected).contains(Sort.Prop))
+        if (isFlowTarget) {
           elaborateFlowSensitiveIf(env, metaCtx, localCtx, cond, thenBranch, elseBranch, zonkedExpected, span)
         } else {
           val desugared = SurfaceExpr.MatchExpr(
@@ -1936,6 +2018,13 @@ object Elaborator {
     case SurfaceExpr.ExistsExpr(params, body, span) =>
       elaborateExists(env, metaCtx, localCtx, params, body, span).map(t => (t, Term.USort(Sort.Prop), env))
 
+    case SurfaceExpr.RefinementExpr(binderName, baseType, pred, span) =>
+      for {
+        _ <- requireSymbol(env, "Subset", span)
+        dom <- elaborateType(env, metaCtx, localCtx, baseType)
+        predBody <- elaborateType(env, metaCtx, localCtx.push(binderName, dom), pred)
+      } yield (Term.apps(Term.Ind("Subset"), List(dom, Term.Lam(binderName, dom, predBody))), Term.USort(Sort.Type(0)), env)
+
     case SurfaceExpr.BlockExpr(stmts, result, _) =>
       elaborateBlock(env, metaCtx, localCtx, stmts, result, None)
 
@@ -2014,6 +2103,34 @@ object Elaborator {
       } yield (
         Term.Let(name, zValType, zValTerm, bodyTerm),
         Term.subst(bodyType, 0, zValTerm),
+        env2
+      )
+
+    case BlockStatement.AssertStmt(propExpr, proofOpt, span) :: rest =>
+      for {
+        propRaw <- elaborateType(env, metaCtx, localCtx, propExpr)
+        propTerm = metaCtx.zonk(propRaw, localCtx.depth)
+        proofRes <- proofOpt match {
+          case Some(pfExpr) => checkExpr(env, metaCtx, localCtx, pfExpr, propTerm)
+          case None =>
+            Tactics.tryAutoProve(env, zonkLocalCtx(metaCtx, localCtx), propTerm, span).left.map(_ =>
+              Diagnostic(
+                Diagnostic.Severity.Error,
+                "E067",
+                s"Assertion failed: could not prove '${Pretty.show(propTerm, localCtx.names)}'",
+                span
+              )
+            )
+        }
+        (proofTermRaw, env1) = proofRes
+        proofTerm = metaCtx.zonk(proofTermRaw, localCtx.depth)
+        assertName = s"_assert_${localCtx.depth}"
+        nextCtx = localCtx.push(assertName, propTerm, Some(proofTerm))
+        shiftedExp = expectedType.map(Term.shift(_, 1))
+        (bodyTerm, bodyType, env2) <- elaborateBlock(env1, metaCtx, nextCtx, rest, result, shiftedExp)
+      } yield (
+        Term.Let(assertName, propTerm, proofTerm, bodyTerm),
+        Term.subst(bodyType, 0, proofTerm),
         env2
       )
 
@@ -2337,7 +2454,20 @@ object Elaborator {
     }
 
     inferExpr(env, metaCtx, localCtx, callee).flatMap { case (fnTerm, fnType, env1) =>
-      applyArgsList(env1, metaCtx, localCtx, fnTerm, fnType, args, span)
+      applyArgsList(env1, metaCtx, localCtx, fnTerm, fnType, args, span).flatMap {
+        case (appliedFn, appliedTy, env2) =>
+          val calleeNameOpt: Option[String] = callee match {
+            case SurfaceExpr.VarExpr(n, _) => Some(n)
+            case SurfaceExpr.TypeAppExpr(SurfaceExpr.VarExpr(n, _), _, _) => Some(n)
+            case _ => None
+          }
+          calleeNameOpt.flatMap(n => env2.contractPreconditions.get(n).map(c => (n, c))) match {
+            case Some((fnName, reqCount)) =>
+              dischargeContractPreconditions(env2, metaCtx, localCtx, fnName, appliedFn, appliedTy, reqCount, span)
+            case None =>
+              Right((appliedFn, appliedTy, env2))
+          }
+      }
     }
   }
 
@@ -3006,10 +3136,12 @@ object Elaborator {
     case SurfaceExpr.BinaryOpExpr(_, l, r, _)      => mentionsIdent(l, targetName) || mentionsIdent(r, targetName)
     case SurfaceExpr.ArrowExpr(ps, b, _, _)        => !ps.exists(_.name == targetName) && mentionsIdent(b, targetName)
     case SurfaceExpr.ExistsExpr(ps, b, _)          => !ps.exists(_.name == targetName) && mentionsIdent(b, targetName)
+    case SurfaceExpr.RefinementExpr(n, bt, p, _)   => mentionsIdent(bt, targetName) || (n != targetName && mentionsIdent(p, targetName))
     case SurfaceExpr.BlockExpr(stmts, res, _) =>
       stmts.exists {
-        case BlockStatement.LocalVal(_, _, v, _) => mentionsIdent(v, targetName)
-        case BlockStatement.ExprStmt(e)          => mentionsIdent(e, targetName)
+        case BlockStatement.LocalVal(_, _, v, _)     => mentionsIdent(v, targetName)
+        case BlockStatement.AssertStmt(p, pf, _)     => mentionsIdent(p, targetName) || pf.exists(mentionsIdent(_, targetName))
+        case BlockStatement.ExprStmt(e)              => mentionsIdent(e, targetName)
       } || mentionsIdent(res, targetName)
     case SurfaceExpr.IfExpr(c, t, e, _)            => mentionsIdent(c, targetName) || mentionsIdent(t, targetName) || mentionsIdent(e, targetName)
     case SurfaceExpr.MatchExpr(s, m, cs, _) =>
@@ -3312,5 +3444,187 @@ object Elaborator {
       val resultTy = Term.apps(Term.Ind("Eq"), List(bTerm, Term.App(fnTerm, lhsTerm), Term.App(fnTerm, rhsTerm)))
       (congProof, resultTy, env2)
     }
+  }
+
+  /**
+   * Automatically discharges trailing `requires` contract preconditions at call sites
+   * using 0-axiom `Tactics.tryAutoProve`!
+   */
+  private def dischargeContractPreconditions(
+    env: ElabEnv,
+    metaCtx: MetaContext,
+    localCtx: LocalCtx,
+    fnName: String,
+    initialFn: Term,
+    initialType: Term,
+    reqCount: Int,
+    callSpan: Span
+  ): Either[Diagnostic, (Term, Term, ElabEnv)] = boundary {
+    // Only auto-discharge if there are at least `reqCount` leading Prop Pi binders remaining
+    var curFn = initialFn
+    var curType = initialType
+    var curEnv = env
+    var remaining = reqCount
+    while (remaining > 0) {
+      val fuel = new NbE.Fuel()
+      val evalEnv = NbE.buildEvalEnv(curEnv.kernelEnv, localCtx, fuel)
+      val tyVal = NbE.evaluate(curEnv.kernelEnv, evalEnv, metaCtx.zonk(curType, localCtx.depth), fuel)
+      tyVal match {
+        case Value.VPi(pName, domVal, codClosure) if pName.startsWith("_req_") =>
+          val domTerm = metaCtx.zonk(NbE.quote(curEnv.kernelEnv, localCtx.depth, domVal, fuel), localCtx.depth)
+          val zonkedCtx = zonkLocalCtx(metaCtx, localCtx)
+          Tactics.tryAutoProve(curEnv, zonkedCtx, domTerm, callSpan) match {
+            case Right((proofTerm, nextEnv)) =>
+              curEnv = nextEnv
+              curFn = Term.App(curFn, proofTerm)
+              val proofVal = NbE.evaluate(curEnv.kernelEnv, evalEnv, proofTerm, fuel)
+              val nextTyVal = NbE.applyClosure(curEnv.kernelEnv, codClosure, proofVal, fuel)
+              curType = NbE.quote(curEnv.kernelEnv, localCtx.depth, nextTyVal, fuel)
+              remaining -= 1
+            case Left(_) =>
+              val prettyReq = Pretty.show(NbE.normalize(curEnv.kernelEnv, zonkedCtx, domTerm), localCtx.names)
+              break(
+                Left(
+                  Diagnostic(
+                    Diagnostic.Severity.Error,
+                    "E066",
+                    s"Precondition violation calling '$fnName': could not prove '$prettyReq'",
+                    callSpan
+                  )
+                )
+              )
+          }
+        case _ =>
+          // Caller already supplied explicit precondition proof(s), or function is partially applied
+          remaining = 0
+      }
+    }
+    Right((curFn, curType, curEnv))
+  }
+
+  /**
+   * Verifies every `ensures (res => Q(res))` postcondition clause on a `def`, registering
+   * a 0-axiom kernel-verified `<fn>_ensures` property (erased to 0 bytes at extraction!).
+   */
+  private def verifyEnsuresClauses(
+    env: ElabEnv,
+    decl: TopDecl.DefDecl,
+    effectiveValueParams: List[ParamBinder]
+  ): Either[Diagnostic, ElabEnv] = boundary {
+    var curEnv = env
+    val defEntry = env.kernelEnv.defs(decl.name)
+    for ((ens, idx) <- decl.ensuresClauses.zipWithIndex) {
+      val postName =
+        if (decl.ensuresClauses.length == 1) s"${decl.name}_ensures"
+        else s"${decl.name}_ensures_$idx"
+      val metaCtx = new MetaContext()
+      var localCtx = LocalCtx.empty
+      val binders = List.newBuilder[Binder]
+
+      // Peel all binders of `decl.name` directly from its kernel-verified type!
+      var curTy = defEntry.ty
+      val totalParams = decl.typeParams.length + effectiveValueParams.length
+      var i = 0
+      while (i < totalParams) {
+        curTy match {
+          case Term.Pi(bName, dom, cod) =>
+            binders += Binder(bName, dom)
+            localCtx = localCtx.push(bName, dom)
+            curTy = cod
+            i += 1
+          case _ =>
+            break(Left(Diagnostic(Diagnostic.Severity.Error, "E069", s"Internal error peeling signature of '${decl.name}' for ensures", ens.span)))
+        }
+      }
+      val retTy = curTy
+      val paramVars = (0 until totalParams).toList.map(k => Term.Var(totalParams - 1 - k))
+      val fnCall = Term.apps(Term.Const(decl.name), paramVars)
+
+      // Elaborate `ens.predicate` with `ens.resultName` bound to `fnCall : retTy`
+      val predCtx = localCtx.push(ens.resultName, retTy, Some(fnCall))
+      val predRaw = elaborateType(curEnv, metaCtx, predCtx, ens.predicate) match {
+        case Left(err) => break(Left(err))
+        case Right(t)  => metaCtx.zonk(t, predCtx.depth)
+      }
+      val postGoal = Term.subst(predRaw, 0, fnCall)
+
+      // Prove `postGoal` (explicit proof, auto `prove`, or automatic flow-sensitive `if` split + `prove`!)
+      val (proofTerm, envAfterProof) = ens.proof match {
+        case Some(pfExpr) =>
+          checkExpr(curEnv, metaCtx, localCtx, pfExpr, postGoal) match {
+            case Left(err) => break(Left(err))
+            case Right(r)  => r
+          }
+        case None =>
+          Tactics.tryAutoProve(curEnv, localCtx, postGoal, ens.span) match {
+            case Right(r) => r
+            case Left(_) =>
+              // If function body is (or ends in) an `if (cond) { ... } else { ... }`, split on `cond` automatically!
+              val topIfCondOpt: Option[SurfaceExpr] = decl.body match {
+                case SurfaceExpr.IfExpr(cond, _, _, _) => Some(cond)
+                case SurfaceExpr.BlockExpr(_, SurfaceExpr.IfExpr(cond, _, _, _), _) => Some(cond)
+                case _ => None
+              }
+              topIfCondOpt match {
+                case Some(condExpr) =>
+                  val proveExpr = SurfaceExpr.VarExpr("prove", ens.span)
+                  elaborateFlowSensitiveIf(curEnv, metaCtx, localCtx, condExpr, proveExpr, proveExpr, postGoal, ens.span) match {
+                    case Right(r) => r
+                    case Left(_) =>
+                      val prettyGoal = Pretty.show(NbE.normalize(curEnv.kernelEnv, localCtx, postGoal), localCtx.names)
+                      break(
+                        Left(
+                          Diagnostic(
+                            Diagnostic.Severity.Error,
+                            "E069",
+                            s"Postcondition violation in '${decl.name}': could not prove '$prettyGoal'",
+                            ens.span
+                          )
+                        )
+                      )
+                  }
+                case None =>
+                  val prettyGoal = Pretty.show(NbE.normalize(curEnv.kernelEnv, localCtx, postGoal), localCtx.names)
+                  break(
+                    Left(
+                      Diagnostic(
+                        Diagnostic.Severity.Error,
+                        "E069",
+                        s"Postcondition violation in '${decl.name}': could not prove '$prettyGoal'",
+                        ens.span
+                      )
+                    )
+                  )
+              }
+          }
+      }
+
+      val allBinders = binders.result()
+      val postFullType = Term.pis(allBinders, postGoal)
+      val postFullProof = Term.lams(allBinders, metaCtx.zonk(proofTerm, localCtx.depth))
+
+      TypeChecker.checkDef(
+        envAfterProof.kernelEnv,
+        postName,
+        postFullType,
+        postFullProof,
+        transparent = false,
+        isProperty = true,
+        isPartial = false
+      ) match {
+        case Left(kErr) =>
+          break(Left(Diagnostic(Diagnostic.Severity.Error, kErr.code, kErr.message, ens.span)))
+        case Right(checkedKernel) =>
+          curEnv = envAfterProof.copy(
+            kernelEnv = checkedKernel,
+            implicitParamCounts = envAfterProof.implicitParamCounts + (postName -> decl.typeParams.length),
+            contractPreconditions =
+              if (decl.requiresClauses.nonEmpty)
+                envAfterProof.contractPreconditions + (postName -> decl.requiresClauses.length)
+              else envAfterProof.contractPreconditions
+          )
+      }
+    }
+    Right(curEnv)
   }
 }

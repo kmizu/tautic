@@ -1,0 +1,144 @@
+module Map {
+  import Prelude.*
+  import Nat.*
+
+  // =========================================================================
+  // Verified Key-Value Map (Nat -> Value) — 0-Axiom McCarthy Select-Update Laws
+  // =========================================================================
+
+  enum Map[Value: Type]: Type {
+    case Empty
+    case Bind(key: Nat, value: Value, rest: Map[Value])
+  }
+
+  def mapEmpty[Value]: Map[Value] = Map.Empty[Value]
+
+  def mapPut[Value](m: Map[Value], key: Nat, value: Value): Map[Value] = {
+    Map.Bind[Value](key, value, m)
+  }
+
+  def mapGet[Value](m: Map[Value], key: Nat): Option[Value] = {
+    m match {
+      case Map.Empty => Option.None[Value]
+      case Map.Bind(k, v, rest) =>
+        if (beq(k, key)) {
+          Option.Some[Value](v)
+        } else {
+          mapGet[Value](rest, key)
+        }
+    }
+  }
+
+  def mapContains[Value](m: Map[Value], key: Nat): Bool = {
+    mapGet[Value](m, key) match {
+      case Option.None    => false
+      case Option.Some(_) => true
+    }
+  }
+
+  def mapRemove[Value](m: Map[Value], key: Nat): Map[Value] = {
+    m match {
+      case Map.Empty => Map.Empty[Value]
+      case Map.Bind(k, v, rest) =>
+        if (beq(k, key)) {
+          mapRemove[Value](rest, key)
+        } else {
+          Map.Bind[Value](k, v, mapRemove[Value](rest, key))
+        }
+    }
+  }
+
+  def mapGetOrElse[Value](m: Map[Value], key: Nat, fallback: Value): Value = {
+    mapGet[Value](m, key) match {
+      case Option.None    => fallback
+      case Option.Some(v) => v
+    }
+  }
+
+  // =========================================================================
+  // Verified Select-Update Properties (100% Axiom-Free)
+  // =========================================================================
+
+  @simp
+  property mapGetEmpty[Value](key: Nat):
+    mapGet[Value](mapEmpty[Value], key) === Option.None[Value] = refl
+
+  @simp
+  property mapGetPutSame[Value](m: Map[Value], key: Nat, value: Value):
+    mapGet[Value](mapPut[Value](m, key, value), key) === Option.Some[Value](value) = by {
+    unfold(mapPut)
+    unfold(mapGet)
+    rewrite(beqRefl(key))
+    refl
+  }
+
+  property mapGetPutOther[Value](
+    m: Map[Value],
+    k1: Nat,
+    k2: Nat,
+    value: Value,
+    hDiff: beq(k1, k2) === false
+  ): mapGet[Value](mapPut[Value](m, k1, value), k2) === mapGet[Value](m, k2) = by {
+    unfold(mapPut)
+    unfold(mapGet)
+    rewrite(hDiff)
+    refl
+  }
+
+  @simp
+  property mapContainsPutSame[Value](m: Map[Value], key: Nat, value: Value):
+    mapContains[Value](mapPut[Value](m, key, value), key) === true = by {
+    unfold(mapContains)
+    rewrite(mapGetPutSame[Value](m, key, value))
+    refl
+  }
+
+  @simp
+  property mapGetRemoveSame[Value](m: Map[Value], key: Nat):
+    mapGet[Value](mapRemove[Value](m, key), key) === Option.None[Value] = by {
+    induction(m) {
+      case Empty => { refl }
+      case Bind(k, v, rest, ih) => {
+        unfold(mapRemove)
+        cases(beq(k, key), cmp) {
+          case True => { exact(ih) }
+          case False => {
+            unfold(mapGet)
+            rewrite(cmp)
+            exact(ih)
+          }
+        }
+      }
+    }
+  }
+
+  property mapGetRemoveOther[Value](
+    m: Map[Value],
+    k1: Nat,
+    k2: Nat,
+    hDiff: beq(k1, k2) === false
+  ): mapGet[Value](mapRemove[Value](m, k1), k2) === mapGet[Value](m, k2) = by {
+    induction(m) {
+      case Empty => { refl }
+      case Bind(k, v, rest, ih) => {
+        unfold(mapRemove)
+        cases(beq(k, k1), cmp1) {
+          case True => {
+            have(kEqK1: k === k1) { exact(beqToEq(k, k1, cmp1)) }
+            unfold(mapGet)
+            rewrite(kEqK1)
+            rewrite(hDiff)
+            exact(ih)
+          }
+          case False => {
+            unfold(mapGet)
+            cases(beq(k, k2), cmp2) {
+              case True => { refl }
+              case False => { exact(ih) }
+            }
+          }
+        }
+      }
+    }
+  }
+}

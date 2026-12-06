@@ -299,6 +299,47 @@ object Parser {
           advance()
           Some(expr())
         } else None
+
+      val requiresBuilder = List.newBuilder[SurfaceExpr]
+      val ensuresBuilder = List.newBuilder[EnsuresClause]
+      while (current.kind == TokenKind.Ident("requires") || current.kind == TokenKind.Ident("ensures")) {
+        current.kind match {
+          case TokenKind.Ident("requires") =>
+            advance()
+            for (reqExpr <- parseParenExprList()) {
+              requiresBuilder += reqExpr
+            }
+          case TokenKind.Ident("ensures") =>
+            val ensStart = advance()
+            expect(TokenKind.LParen, "'(' after 'ensures'")
+            val (resName, predExpr) =
+              current.kind match {
+                case TokenKind.Ident(name) if peek(1).kind == TokenKind.FatArrow =>
+                  advance()
+                  advance()
+                  (name, expr())
+                case TokenKind.LParen if looksLikeArrowParamList() =>
+                  val binders = parseParenBinders()
+                  expect(TokenKind.FatArrow, "'=>' in ensures clause")
+                  val name = binders.headOption.map(_.name).getOrElse("result")
+                  (name, expr())
+                case _ =>
+                  ("result", expr())
+              }
+            val closeParen = expect(TokenKind.RParen, "')' after ensures clause")
+            val proofOpt = current.kind match {
+              case TokenKind.KwBy => Some(parseTacticBlock())
+              case TokenKind.Ident("using") =>
+                advance()
+                Some(parseComparison())
+              case _ => None
+            }
+            val ensEnd = proofOpt.map(_.span).getOrElse(closeParen.span)
+            ensuresBuilder += EnsuresClause(resName, predExpr, proofOpt, ensStart.span.merge(ensEnd))
+          case _ => ()
+        }
+      }
+
       expect(TokenKind.Eq, "'='")
       val body = expr()
       var endSpan = body.span
@@ -334,7 +375,9 @@ object Parser {
         span = declStart.merge(endSpan),
         isPartial = isPartial,
         terminationBy = terminationBy,
-        decreasingBy = decreasingBy
+        decreasingBy = decreasingBy,
+        requiresClauses = requiresBuilder.result(),
+        ensuresClauses = ensuresBuilder.result()
       )
     }
 
@@ -989,8 +1032,43 @@ object Parser {
       desugar(stepList, 0)
     }
 
+    private def looksLikeRefinementType(): Boolean = {
+      val saved = position
+      try {
+        if (!current.kind.isInstanceOf[TokenKind.Ident] || peek(1).kind != TokenKind.Colon) return false
+        advance(); advance() // ident :
+        var depth = 0
+        while (current.kind != TokenKind.Eof) {
+          current.kind match {
+            case TokenKind.LParen | TokenKind.LBracket | TokenKind.LBrace => depth += 1
+            case TokenKind.RParen | TokenKind.RBracket => depth -= 1
+            case TokenKind.RBrace =>
+              if (depth == 0) return false
+              depth -= 1
+            case TokenKind.Pipe if depth == 0 => return true
+            case _ => ()
+          }
+          advance()
+        }
+        false
+      } finally {
+        position = saved
+      }
+    }
+
     private def parseBlockExpr(): SurfaceExpr = {
       val start = expect(TokenKind.LBrace, "'{'")
+      // Refinement type `{ x: T | P(x) }` (desugars to `Subset[T, (x: T) => P(x)]`)
+      if (looksLikeRefinementType()) {
+        val (binderName, _) = expectIdent("refinement binder name")
+        expect(TokenKind.Colon, "':' in refinement type")
+        val baseType = expr()
+        expect(TokenKind.Pipe, "'|' in refinement type")
+        val predExpr = expr()
+        val end = expect(TokenKind.RBrace, "'}' to close refinement type")
+        return SurfaceExpr.RefinementExpr(binderName, baseType, predExpr, start.span.merge(end.span))
+      }
+
       val statements = List.newBuilder[BlockStatement]
       skipSemis()
       while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
@@ -1005,6 +1083,20 @@ object Parser {
           expect(TokenKind.Eq, "'=' in local val")
           val value = expr()
           statements += BlockStatement.LocalVal(name, typeAnn, value, valStart.span.merge(value.span))
+        } else if (current.kind == TokenKind.Ident("assert") && peek(1).kind == TokenKind.LParen) {
+          val assertStart = advance()
+          expect(TokenKind.LParen, "'(' after 'assert'")
+          val propExpr = expr()
+          val closeParen = expect(TokenKind.RParen, "')' after assert condition")
+          val proofOpt = current.kind match {
+            case TokenKind.KwBy => Some(parseTacticBlock())
+            case TokenKind.Ident("using") =>
+              advance()
+              Some(parseComparison())
+            case _ => None
+          }
+          val endSp = proofOpt.map(_.span).getOrElse(closeParen.span)
+          statements += BlockStatement.AssertStmt(propExpr, proofOpt, assertStart.span.merge(endSp))
         } else {
           val e = expr()
           statements += BlockStatement.ExprStmt(e)
@@ -1024,6 +1116,8 @@ object Parser {
               else SurfaceExpr.BlockExpr(prefix, finalExpr, start.span.merge(end.span))
             case BlockStatement.LocalVal(_, _, _, valSpan) =>
               fail("P014", "Block must end with a result expression, not a 'val' binding", valSpan)
+            case BlockStatement.AssertStmt(_, _, assertSpan) =>
+              fail("P014", "Block must end with a result expression, not an 'assert' statement", assertSpan)
           }
       }
     }

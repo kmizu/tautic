@@ -55,7 +55,9 @@ enum TopDecl {
     span: Span,
     isPartial: Boolean = false,
     terminationBy: Option[SurfaceExpr] = None,
-    decreasingBy: Option[List[TacticStmt]] = None
+    decreasingBy: Option[List[TacticStmt]] = None,
+    requiresClauses: List[SurfaceExpr] = Nil,
+    ensuresClauses: List[EnsuresClause] = Nil
   )
   case MutualDecl(
     declarations: List[DefDecl],
@@ -94,8 +96,16 @@ final case class MatchCase(pattern: Pattern, body: SurfaceExpr, span: Span)
 
 final case class CalcStep(rhs: SurfaceExpr, proof: SurfaceExpr, span: Span)
 
+final case class EnsuresClause(
+  resultName: String,
+  predicate: SurfaceExpr,
+  proof: Option[SurfaceExpr],
+  span: Span
+)
+
 enum BlockStatement {
   case LocalVal(name: String, typeAnnotation: Option[SurfaceExpr], value: SurfaceExpr, span: Span)
+  case AssertStmt(prop: SurfaceExpr, proof: Option[SurfaceExpr], span: Span)
   case ExprStmt(expr: SurfaceExpr)
 }
 
@@ -129,6 +139,7 @@ enum SurfaceExpr {
   )
 
   case ExistsExpr(params: List[ParamBinder], body: SurfaceExpr, span: Span)
+  case RefinementExpr(binderName: String, baseType: SurfaceExpr, predicate: SurfaceExpr, span: Span)
   case BlockExpr(statements: List[BlockStatement], result: SurfaceExpr, span: Span)
   case IfExpr(condition: SurfaceExpr, thenBranch: SurfaceExpr, elseBranch: SurfaceExpr, span: Span)
   case MatchExpr(

@@ -1,0 +1,247 @@
+module Int {
+  import Prelude.*
+  import Nat.*
+
+  // =========================================================================
+  // Canonical Signed Integers (0 Axioms, Unique Representation — No `-0`!)
+  //   Int.Pos(n)     represents  +n        (Pos(0) = 0, Pos(1) = +1, ...)
+  //   Int.NegSucc(n) represents  -(n + 1)  (NegSucc(0) = -1, NegSucc(1) = -2, ...)
+  // =========================================================================
+
+  enum Int: Type {
+    case Pos(magnitude: Nat)
+    case NegSucc(predMagnitude: Nat)
+  }
+
+  def intZero: Int = Int.Pos(0)
+  def intOne: Int = Int.Pos(1)
+  def intNegOne: Int = Int.NegSucc(0)
+
+  def intFromNat(n: Nat): Int = Int.Pos(n)
+
+  // Subtract two Nats into a canonical signed Int: `left - right`
+  def subNatToInt(left: Nat, right: Nat): Int = {
+    left match {
+      case Nat.Zero =>
+        right match {
+          case Nat.Zero    => Int.Pos(0)
+          case Nat.Succ(r) => Int.NegSucc(r)
+        }
+      case Nat.Succ(l) =>
+        right match {
+          case Nat.Zero    => Int.Pos(Nat.Succ(l))
+          case Nat.Succ(r) => subNatToInt(l, r)
+        }
+    }
+  }
+
+  def intNeg(value: Int): Int = {
+    value match {
+      case Int.Pos(n) =>
+        n match {
+          case Nat.Zero    => Int.Pos(0)
+          case Nat.Succ(p) => Int.NegSucc(p)
+        }
+      case Int.NegSucc(p) =>
+        Int.Pos(Nat.Succ(p))
+    }
+  }
+
+  def intAbs(value: Int): Nat = {
+    value match {
+      case Int.Pos(n)     => n
+      case Int.NegSucc(p) => Nat.Succ(p)
+    }
+  }
+
+  def intAdd(left: Int, right: Int): Int = {
+    left match {
+      case Int.Pos(a) =>
+        right match {
+          case Int.Pos(b)     => Int.Pos(a + b)
+          case Int.NegSucc(b) => subNatToInt(a, Nat.Succ(b))
+        }
+      case Int.NegSucc(a) =>
+        right match {
+          case Int.Pos(b)     => subNatToInt(b, Nat.Succ(a))
+          case Int.NegSucc(b) => Int.NegSucc(Nat.Succ(a + b))
+        }
+    }
+  }
+
+  def intSub(left: Int, right: Int): Int = {
+    intAdd(left, intNeg(right))
+  }
+
+  def intMul(left: Int, right: Int): Int = {
+    left match {
+      case Int.Pos(a) =>
+        right match {
+          case Int.Pos(b)     => Int.Pos(a * b)
+          case Int.NegSucc(b) => intNeg(Int.Pos(a * Nat.Succ(b)))
+        }
+      case Int.NegSucc(a) =>
+        right match {
+          case Int.Pos(b)     => intNeg(Int.Pos(Nat.Succ(a) * b))
+          case Int.NegSucc(b) => Int.Pos(Nat.Succ(a) * Nat.Succ(b))
+        }
+    }
+  }
+
+  def intEq(left: Int, right: Int): Bool = {
+    left match {
+      case Int.Pos(a) =>
+        right match {
+          case Int.Pos(b)     => beq(a, b)
+          case Int.NegSucc(_) => false
+        }
+      case Int.NegSucc(a) =>
+        right match {
+          case Int.Pos(_)     => false
+          case Int.NegSucc(b) => beq(a, b)
+        }
+    }
+  }
+
+  def intLe(left: Int, right: Int): Bool = {
+    left match {
+      case Int.Pos(a) =>
+        right match {
+          case Int.Pos(b)     => ble(a, b)
+          case Int.NegSucc(_) => false
+        }
+      case Int.NegSucc(a) =>
+        right match {
+          case Int.Pos(_)     => true
+          case Int.NegSucc(b) => ble(b, a)
+        }
+    }
+  }
+
+  // =========================================================================
+  // Verified Algebraic Properties (100% Axiom-Free)
+  // =========================================================================
+
+  @simp
+  property subNatToIntSelf(n: Nat): subNatToInt(n, n) === Int.Pos(0) = {
+    n match {
+      case Nat.Zero    => refl
+      case Nat.Succ(p) => subNatToIntSelf(p)
+    }
+  }
+
+  @simp
+  property subNatToIntZeroRight(n: Nat): subNatToInt(n, 0) === Int.Pos(n) = {
+    n match {
+      case Nat.Zero    => refl
+      case Nat.Succ(_) => refl
+    }
+  }
+
+  @simp
+  property intNegNeg(x: Int): intNeg(intNeg(x)) === x = {
+    x match {
+      case Int.Pos(n) =>
+        n match {
+          case Nat.Zero    => refl
+          case Nat.Succ(_) => refl
+        }
+      case Int.NegSucc(_) => refl
+    }
+  }
+
+  @simp
+  property intAddZeroLeft(x: Int): intAdd(intZero, x) === x = {
+    x match {
+      case Int.Pos(_)     => refl
+      case Int.NegSucc(_) => refl
+    }
+  }
+
+  @simp
+  property intAddZeroRight(x: Int): intAdd(x, intZero) === x = by {
+    cases(x) {
+      case Pos(n) => { simp }
+      case NegSucc(p) => { refl }
+    }
+  }
+
+  @simp
+  property intAddNegSelf(x: Int): intAdd(x, intNeg(x)) === intZero = by {
+    cases(x) {
+      case Pos(n) => {
+        cases(n) {
+          case Zero => { refl }
+          case Succ(p) => {
+            unfold(intNeg)
+            unfold(intAdd)
+            exact(subNatToIntSelf(Nat.Succ(p)))
+          }
+        }
+      }
+      case NegSucc(p) => {
+        unfold(intNeg)
+        unfold(intAdd)
+        exact(subNatToIntSelf(Nat.Succ(p)))
+      }
+    }
+  }
+
+  @simp
+  property intSubSelf(x: Int): intSub(x, x) === intZero = {
+    intAddNegSelf(x)
+  }
+
+  @simp
+  property intAbsNeg(x: Int): intAbs(intNeg(x)) === intAbs(x) = {
+    x match {
+      case Int.Pos(n) =>
+        n match {
+          case Nat.Zero    => refl
+          case Nat.Succ(_) => refl
+        }
+      case Int.NegSucc(_) => refl
+    }
+  }
+
+  @simp
+  property intEqRefl(x: Int): intEq(x, x) === true = by {
+    cases(x) {
+      case Pos(n) => { exact(beqRefl(n)) }
+      case NegSucc(p) => { exact(beqRefl(p)) }
+    }
+  }
+
+  @simp
+  property intLeRefl(x: Int): intLe(x, x) === true = by {
+    cases(x) {
+      case Pos(n) => { exact(bleRefl(n)) }
+      case NegSucc(p) => { exact(bleRefl(p)) }
+    }
+  }
+
+  property intAddComm(left: Int, right: Int): intAdd(left, right) === intAdd(right, left) = by {
+    cases(left) {
+      case Pos(a) => {
+        cases(right) {
+          case Pos(b) => {
+            unfold(intAdd)
+            congr
+            arith
+          }
+          case NegSucc(b) => { refl }
+        }
+      }
+      case NegSucc(a) => {
+        cases(right) {
+          case Pos(b) => { refl }
+          case NegSucc(b) => {
+            unfold(intAdd)
+            congr
+            arith
+          }
+        }
+      }
+    }
+  }
+}

@@ -73,6 +73,7 @@ Web 版（日本語 / English）: https://kmizu.github.io/tautic/#ja/home
 - [証明・タクティクと通常コードの関係](docs/ja/PROOFS_FOR_PROGRAMMERS.md)
 - [言語リファレンス](docs/ja/LANGUAGE.md)
 - [タクティク・クックブック](docs/ja/TACTICS_COOKBOOK.md)
+- [契約・篩型・検証済み標準ライブラリ](docs/ja/CONTRACTS.md)
 - [検証済みコード抽出](docs/ja/EXTRACTION.md)
 - [IO・副作用プログラムの形式検証](docs/ja/IO_VERIFICATION.md)
 - [カーネル・型エラー解決ガイド](docs/ja/TROUBLESHOOTING.md)
@@ -92,6 +93,6 @@ Web 版（日本語 / English）: https://kmizu.github.io/tautic/#ja/home
 - `src/main/scala/tautic/extract/` — `Prop`・型消去 IR およびコード生成器（`Scala3Emitter`, `TsEmitter`, `JsEmitter`, `HaskellEmitter`, `OCamlEmitter`）
 - `src/main/scala/tautic/ui/` & `src/main/resources/studio/` — 組み込み HTTP サーバと Tautic Studio Web IDE
 - `src/main/scala/tautic/ai/` — 分岐対応 NDJSON 証明サーバ（`ProofSessionServer`）と複数行 REPL
-- `stdlib/` — 公理 0 で検証済みの標準ライブラリ（`Prelude`, `Nat`, `List`, `Vec`, `Tree`, `Option`, `Queue`, `Sorting`, `WellFounded`, `IO`）
-- `examples/` — 実行可能なサンプル（`HelloProof`, `VerifiedSort`, `SafeVec`, `Showcase`, `AdvancedRecursion`, `PracticalProving`, `TacticGallery`, `TacticFreeProofs`, `VerifiedIO`）
+- `stdlib/` — 公理 0 で検証済みの標準ライブラリ（`Prelude`, `Nat`, `Int`, `Map`, `List`, `Vec`, `Tree`, `Option`, `Queue`, `Sorting`, `WellFounded`, `IO`）
+- `examples/` — 実行可能なサンプル（`HelloProof`, `VerifiedSort`, `SafeVec`, `Showcase`, `AdvancedRecursion`, `PracticalProving`, `TacticGallery`, `TacticFreeProofs`, `VerifiedContracts`, `VerifiedIO`）
 - `docs/` — 英語・日本語（`docs/ja/`）ドキュメントおよび GitHub Pages サイト

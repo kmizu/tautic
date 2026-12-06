@@ -100,8 +100,26 @@ class StdlibSuite extends FunSuite {
     }
   }
 
+  test("Int.taut verifies 0-axiom canonical signed integers and algebraic properties") {
+    val env = checkStdlibFile("Int.taut")
+    assertEquals(env.kernelEnv.allPartialDefs, Set.empty[String], "Int.taut must be 100% total")
+    for (sym <- List("intNegNeg", "intAddZeroLeft", "intAddZeroRight", "intAddNegSelf", "intSubSelf", "intAddComm")) {
+      assert(env.kernelEnv.defs.contains(sym), s"Missing Int property $sym")
+      assertEquals(env.kernelEnv.defs(sym).axiomsUsed, Set.empty[String])
+    }
+  }
+
+  test("Map.taut verifies 0-axiom key-value Map select-update properties") {
+    val env = checkStdlibFile("Map.taut")
+    assertEquals(env.kernelEnv.allPartialDefs, Set.empty[String], "Map.taut must be 100% total")
+    for (sym <- List("mapGetEmpty", "mapGetPutSame", "mapGetPutOther", "mapContainsPutSame", "mapGetRemoveSame", "mapGetRemoveOther")) {
+      assert(env.kernelEnv.defs.contains(sym), s"Missing Map property $sym")
+      assertEquals(env.kernelEnv.defs(sym).axiomsUsed, Set.empty[String])
+    }
+  }
+
   test("all examples/*.taut verify 100% axiom-free") {
-    for (example <- List("HelloProof.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedIO.taut")) {
+    for (example <- List("HelloProof.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedContracts.taut", "VerifiedIO.taut")) {
       val path = Paths.get("examples", example)
       val source = java.nio.file.Files.readString(path)
       Elaborator.checkFile(path, ElabEnv(searchPaths = searchPaths)) match {

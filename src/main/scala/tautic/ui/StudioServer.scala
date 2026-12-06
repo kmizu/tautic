@@ -306,13 +306,14 @@ object StudioServer {
               ("proofs-for-programmers", "02 証明・タクティクと通常コードの関係", "docs/ja/PROOFS_FOR_PROGRAMMERS.md"),
               ("language", "03 言語リファレンス", "docs/ja/LANGUAGE.md"),
               ("tactics", "04 タクティク・クックブック", "docs/ja/TACTICS_COOKBOOK.md"),
-              ("extraction", "05 検証済みコード抽出", "docs/ja/EXTRACTION.md"),
-              ("io-verification", "06 IO・副作用プログラムの形式検証", "docs/ja/IO_VERIFICATION.md"),
-              ("troubleshooting", "07 カーネル・型エラー解決ガイド", "docs/ja/TROUBLESHOOTING.md"),
-              ("coc-cic", "08 CoC / CIC 入門：プログラム検証器の正体", "docs/ja/COC_CIC.md"),
-              ("kernel", "09 信頼カーネルのアーキテクチャ", "docs/ja/KERNEL.md"),
-              ("ai-guide", "10 AI エージェント連携ガイド", "docs/ja/AI_AGENT_GUIDE.md"),
-              ("ai-protocol", "11 JSON-RPC プロトコル仕様", "docs/ja/AI_PROTOCOL.md")
+              ("contracts", "05 契約・篩型・検証済み標準ライブラリ", "docs/ja/CONTRACTS.md"),
+              ("extraction", "06 検証済みコード抽出", "docs/ja/EXTRACTION.md"),
+              ("io-verification", "07 IO・副作用プログラムの形式検証", "docs/ja/IO_VERIFICATION.md"),
+              ("troubleshooting", "08 カーネル・型エラー解決ガイド", "docs/ja/TROUBLESHOOTING.md"),
+              ("coc-cic", "09 CoC / CIC 入門：プログラム検証器の正体", "docs/ja/COC_CIC.md"),
+              ("kernel", "10 信頼カーネルのアーキテクチャ", "docs/ja/KERNEL.md"),
+              ("ai-guide", "11 AI エージェント連携ガイド", "docs/ja/AI_AGENT_GUIDE.md"),
+              ("ai-protocol", "12 JSON-RPC プロトコル仕様", "docs/ja/AI_PROTOCOL.md")
             )
           } else {
             List(
@@ -320,13 +321,14 @@ object StudioServer {
               ("proofs-for-programmers", "02 Proofs, Tactics & Ordinary Code", "docs/PROOFS_FOR_PROGRAMMERS.md"),
               ("language", "03 Language Reference", "docs/LANGUAGE.md"),
               ("tactics", "04 Tactic Cookbook", "docs/TACTICS_COOKBOOK.md"),
-              ("extraction", "05 Verified Code Extraction", "docs/EXTRACTION.md"),
-              ("io-verification", "06 Verifying Effectful & IO Programs", "docs/IO_VERIFICATION.md"),
-              ("troubleshooting", "07 Kernel & Type Error Guide", "docs/TROUBLESHOOTING.md"),
-              ("coc-cic", "08 CoC & CIC: Inside the Property Verifier", "docs/COC_CIC.md"),
-              ("kernel", "09 Trusted Kernel Architecture", "docs/KERNEL.md"),
-              ("ai-guide", "10 AI Agent Guide", "docs/AI_AGENT_GUIDE.md"),
-              ("ai-protocol", "11 JSON-RPC Protocol Reference", "docs/AI_PROTOCOL.md")
+              ("contracts", "05 Contracts, Refinements & Stdlib", "docs/CONTRACTS.md"),
+              ("extraction", "06 Verified Code Extraction", "docs/EXTRACTION.md"),
+              ("io-verification", "07 Verifying Effectful & IO Programs", "docs/IO_VERIFICATION.md"),
+              ("troubleshooting", "08 Kernel & Type Error Guide", "docs/TROUBLESHOOTING.md"),
+              ("coc-cic", "09 CoC & CIC: Inside the Program Verifier", "docs/COC_CIC.md"),
+              ("kernel", "10 Trusted Kernel Architecture", "docs/KERNEL.md"),
+              ("ai-guide", "11 AI Agent Guide", "docs/AI_AGENT_GUIDE.md"),
+              ("ai-protocol", "12 JSON-RPC Protocol Reference", "docs/AI_PROTOCOL.md")
             )
           }
         val loaded = docFiles.flatMap { case (id, title, relPath) =>
@@ -363,6 +365,7 @@ object StudioServer {
     val candidates = List(
       CuratedItem("showcase", "Showcase: calc, arith, Queue & Sort", "Examples", "Tour of list literals, calc blocks, one-word arith, and verified Queue.", Paths.get("examples/Showcase.taut")),
       CuratedItem("practical-proving", "Practical Proving: omega, cc, tauto & <;>", "Examples", "Linear arithmetic (omega), congruence closure (cc), intuitionistic tauto, and combinators.", Paths.get("examples/PracticalProving.taut")),
+      CuratedItem("verified-contracts", "Verified Contracts: requires/ensures, assert, Refinements, Int & Map", "Examples", "Design-by-Contract with automatic precondition/postcondition verification, inline assert, { x: T | P(x) }, Int, and Map.", Paths.get("examples/VerifiedContracts.taut")),
       CuratedItem("tactic-free-proofs", "Tactic-Free Short Proofs (Zero by { ... })", "Examples", "Short proofs written as plain functions: refl, prove, sym/trans/cong, expression calc, and flow-sensitive if.", Paths.get("examples/TacticFreeProofs.taut")),
       CuratedItem("tactic-gallery", "Tactic Gallery: one proof per tactic", "Examples", "Seventeen small proofs covering intros, obtain, exists, discriminate, calc, arith, omega, cc, tauto, and induction on your own functions.", Paths.get("examples/TacticGallery.taut")),
       CuratedItem("verified-io", "Verified IO: do-notation, HoareIO & Sorting Pipeline", "Examples", "Zero-axiom Free Monad IO, balance conservation, Hoare cap invariant, and verified IO sorting pipeline.", Paths.get("examples/VerifiedIO.taut")),

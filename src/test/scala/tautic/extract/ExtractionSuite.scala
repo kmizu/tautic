@@ -497,4 +497,105 @@ class ExtractionSuite extends FunSuite {
       s"Unexpected real-IO runtime output: $runOut"
     )
   }
+
+  test("extracts VerifiedContracts (requires/ensures/assert/refinement/Int/Map) to all 5 targets with 0-byte contract erasure and runs on JVM") {
+    val env = Elaborator
+      .checkFile(Paths.get("examples/VerifiedContracts.taut"), ElabEnv(searchPaths = searchPaths))
+      .fold(d => fail(d.formatHuman()), identity)
+
+    val extracted = Erasure
+      .extract(
+        env,
+        Erasure.ExtractionOptions(moduleName = "ExtractedContracts", requireAxiomFree = true, requireTotal = true)
+      )
+      .fold(err => fail(err), identity)
+
+    assert(extracted.manifest.isAxiomFree)
+    assert(extracted.manifest.isTotal)
+    assert(extracted.manifest.verifiedProperties.contains("clamp_ensures"))
+    assert(extracted.manifest.verifiedProperties.contains("applyDoubleBonus_ensures"))
+    assert(extracted.manifest.verifiedProperties.contains("setAccount_ensures"))
+
+    val scalaCode = Scala3Emitter.emit(extracted)
+    val tsCode = TsEmitter.emit(extracted)
+    val jsCode = JsEmitter.emit(extracted)
+    val hsCode = HaskellEmitter.emit(extracted)
+    val mlCode = OCamlEmitter.emit(extracted)
+
+    // Complete 0-byte erasure of all requires params, asserts, and ensures properties across all 5 targets!
+    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "TS" -> tsCode, "JS" -> jsCode, "Haskell" -> hsCode, "OCaml" -> mlCode)) {
+      assert(!code.contains("_req_"), s"$lang must erase requires preconditions")
+      assert(!code.contains("_assert_"), s"$lang must erase inline assertions")
+      assert(!code.contains("clamp_ensures"), s"$lang must erase ensures properties")
+      assert(!code.contains("applyDoubleBonus_ensures"), s"$lang must erase ensures properties")
+      assert(!code.contains("setAccount_ensures"), s"$lang must erase ensures properties")
+    }
+
+    assert(scalaCode.contains("def addBonus(score: Nat, bonus: Nat): Nat"), s"addBonus must have clean 2-arg erased signature:\n$scalaCode")
+    assert(hasBalancedParens(hsCode), s"Unbalanced parens in Haskell Contracts output:\n$hsCode")
+    assert(hasBalancedParens(mlCode), s"Unbalanced parens in OCaml Contracts output:\n$mlCode")
+
+    val driverCode =
+      s"""$scalaCode
+         |
+         |object ContractsRunner {
+         |  import ExtractedContracts.*
+         |
+         |  def toNat(n: scala.Int): Nat = if (n <= 0) Nat.Zero else Nat.Succ(toNat(n - 1))
+         |  def fromNat(n: Nat): scala.Int = n match {
+         |    case Nat.Zero => 0
+         |    case Nat.Succ(p) => 1 + fromNat(p)
+         |  }
+         |  def fromInt(i: Int): scala.Int = i match {
+         |    case Int.Pos(m) => fromNat(m)
+         |    case Int.NegSucc(p) => -(fromNat(p) + 1)
+         |  }
+         |  def fromOptNat(o: Option[Nat]): String = o match {
+         |    case Option.None() => "None"
+         |    case Option.Some(v) => s"Some($${fromNat(v)})"
+         |  }
+         |
+         |  def main(args: Array[String]): scala.Unit = {
+         |    val c = fromNat(clamp(toNat(25), toNat(10)))
+         |    val b = fromNat(applyDoubleBonus(toNat(100), toNat(5)))
+         |    val bv = fromNat(boundedValue(toNat(25), toNat(10)) match { case Subset.Mk(v) => v })
+         |    val nd = fromInt(netDelta(toNat(10), toNat(15)))
+         |    val led1 = setAccount(mapEmpty[Nat], toNat(7), toNat(500))
+         |    val g1 = fromOptNat(mapGet[Nat](led1, toNat(7)))
+         |    val led2 = closeAccount(led1, toNat(7))
+         |    val g2 = fromOptNat(mapGet[Nat](led2, toNat(7)))
+         |    println(s"c=$$c;b=$$b;bv=$$bv;nd=$$nd;g1=$$g1;g2=$$g2")
+         |  }
+         |}
+         |""".stripMargin
+
+    val tempDir = Files.createTempDirectory("tautic-verified-contracts")
+    val srcFile = tempDir.resolve("ExtractedContracts.scala")
+    val outClasses = tempDir.resolve("classes")
+    Files.createDirectories(outClasses)
+    Files.writeString(srcFile, driverCode)
+
+    val testClasspath = System.getProperty("java.class.path")
+    val compileProc = new ProcessBuilder(
+      "java", "-cp", testClasspath, "dotty.tools.dotc.Main",
+      "-classpath", testClasspath,
+      "-d", outClasses.toString,
+      srcFile.toString
+    ).redirectErrorStream(true).start()
+    val compileOut = new String(compileProc.getInputStream.readAllBytes())
+    val compileCode = compileProc.waitFor()
+    assertEquals(compileCode, 0, s"Extracted Contracts Scala 3 failed to compile!\nCode:\n$driverCode\nOutput:\n$compileOut")
+
+    val runCp = s"${outClasses.toString}${java.io.File.pathSeparator}$testClasspath"
+    val runProc = new ProcessBuilder("java", "-cp", runCp, "ContractsRunner")
+      .redirectErrorStream(true)
+      .start()
+    val runOut = new String(runProc.getInputStream.readAllBytes()).trim
+    val runCode = runProc.waitFor()
+    assertEquals(runCode, 0, s"Extracted Contracts JVM execution failed:\n$runOut")
+    assert(
+      runOut.contains("c=10;b=106;bv=10;nd=-5;g1=Some(500);g2=None"),
+      s"Unexpected contracts runtime output: $runOut"
+    )
+  }
 }
