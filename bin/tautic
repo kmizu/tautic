@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+CP_CACHE="$ROOT_DIR/target/.tautic.classpath"
+CLASSES_DIR="$ROOT_DIR/target/scala-3.8.4/classes"
+
+if [ ! -d "$CLASSES_DIR" ] || [ ! -f "$CP_CACHE" ]; then
+  (cd "$ROOT_DIR" && sbt -batch -error "compile" "export Compile / fullClasspath" | tail -n 1 > "$CP_CACHE")
+fi
+
+CP="$(cat "$CP_CACHE")"
+export TAUTIC_STDLIB="${TAUTIC_STDLIB:-$ROOT_DIR/stdlib}"
+exec java -cp "$CP" tautic.Main "$@"

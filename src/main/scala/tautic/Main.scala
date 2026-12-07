@@ -5,22 +5,18 @@ import tautic.ai.{ProofSessionServer, Repl}
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
 import tautic.kernel.Pretty
+import tautic.lsp.LspServer
 import tautic.tactic.{ProofGoal, ProofSearch}
+import tautic.tooling.{CiReporters, DocGenerator, ProjectTooling}
 import tautic.ui.StudioServer
 import tautic.util.Json
 
 /**
  * CLI entrypoint for Tautic (`tautic`).
- *
- * Usage:
- *   tautic check <file> [--strict] [--json]
- *   tautic extract <file> [--target scala3|ts] [--module Name] [--out <path>] [--strict] [--json]
- *   tautic serve
- *   tautic repl
  */
 object Main {
 
-  private val DefaultSearchPaths: List[Path] = List(Paths.get("."), Paths.get("stdlib"))
+  val Version: String = "0.1.0"
 
   def main(args: Array[String]): Unit = {
     if (args.isEmpty) {
@@ -28,16 +24,30 @@ object Main {
       return
     }
 
-    args(0) match {
-      case "check"          => runCheck(args.drop(1))
-      case "goals"          => runGoals(args.drop(1))
-      case "verify-project" => runVerifyProject(args.drop(1))
-      case "extract"        => runExtract(args.drop(1))
-      case "search"         => runSearch(args.drop(1))
-      case "studio" | "ui"  => runStudio(args.drop(1))
-      case "serve"          => ProofSessionServer.runStdio(DefaultSearchPaths)
-      case "repl"           => Repl.run(DefaultSearchPaths)
-      case "--help" | "-h" | "help" => printUsage()
+    val (stdlibOpt, cleanArgs) = extractGlobalStdlib(args)
+    if (cleanArgs.isEmpty) {
+      printUsage()
+      return
+    }
+
+    val searchPaths = ProjectTooling.resolveSearchPaths(Paths.get("."), stdlibOpt)
+
+    cleanArgs(0) match {
+      case "init"                 => runInit(cleanArgs.drop(1))
+      case "build"                => runBuild(cleanArgs.drop(1), stdlibOpt)
+      case "watch"                => runWatch(cleanArgs.drop(1), searchPaths)
+      case "check"                => runCheck(cleanArgs.drop(1), searchPaths)
+      case "goals"                => runGoals(cleanArgs.drop(1), searchPaths)
+      case "verify-project"       => runVerifyProject(cleanArgs.drop(1), searchPaths)
+      case "extract"              => runExtract(cleanArgs.drop(1), searchPaths)
+      case "doc"                  => runDoc(cleanArgs.drop(1), searchPaths)
+      case "search"               => runSearch(cleanArgs.drop(1), searchPaths)
+      case "lsp"                  => new LspServer(searchPaths).runStdio()
+      case "studio" | "ui"        => runStudio(cleanArgs.drop(1), searchPaths)
+      case "serve"                => ProofSessionServer.runStdio(searchPaths)
+      case "repl"                 => Repl.run(searchPaths)
+      case "version" | "--version" | "-v" => println(s"tautic $Version")
+      case "--help" | "-h" | "help"       => printUsage()
       case other =>
         System.err.println(s"Unknown command '$other'")
         printUsage()
@@ -45,30 +55,139 @@ object Main {
     }
   }
 
+  private def extractGlobalStdlib(args: Array[String]): (Option[Path], Array[String]) = {
+    val idx = args.indexOf("--stdlib")
+    if (idx >= 0 && idx + 1 < args.length) {
+      val path = Paths.get(args(idx + 1))
+      val rest = args.zipWithIndex.collect { case (a, i) if i != idx && i != idx + 1 => a }
+      (Some(path), rest)
+    } else {
+      (None, args)
+    }
+  }
+
+  private def flagValue(args: Array[String], flag: String): Option[String] = {
+    val idx = args.indexOf(flag)
+    if (idx >= 0 && idx + 1 < args.length) Some(args(idx + 1)) else None
+  }
+
+  private def positionalArgs(args: Array[String], valueFlags: Set[String]): List[String] = {
+    val skipIndices = valueFlags.flatMap { fl =>
+      val idx = args.indexOf(fl)
+      if (idx >= 0) Set(idx, idx + 1) else Set.empty[Int]
+    }
+    args.zipWithIndex.collect {
+      case (arg, i) if !arg.startsWith("--") && !skipIndices.contains(i) => arg
+    }.toList
+  }
+
   private def printUsage(): Unit = {
     println(
-      """Tautic v0.1.0 — Pragmatic, Readable, AI-Friendly Dependently-Typed Program Verifier
-        |
-        |Usage:
-        |  tautic studio [--port 8080]   Launch Tautic Studio (Interactive Web IDE & Docs Hub)
-        |  tautic check <file.taut> [--strict] [--json]
-        |  tautic goals <file.taut> [--json]
-        |  tautic verify-project [dir] [--strict] [--json]
-        |  tautic extract <file.taut> [--target scala3|ts|js|haskell|ocaml] [--module Name] [--out <path>] [--strict] [--total] [--json]
-        |  tautic search <file.taut> <query> [--json]
-        |  tautic serve                  Start AI-native NDJSON interactive proof server (stdin/stdout)
-        |  tautic repl                   Start interactive multi-line human REPL
-        |""".stripMargin
+      s"""Tautic v$Version — Pragmatic, Readable, AI-Friendly Dependently-Typed Program Verifier
+         |
+         |Usage:
+         |  tautic init [dir] [--name Name]     Scaffold a new Tautic project (tautic.toml, src/Main.taut, CI workflow)
+         |  tautic build [dir] [--json]         Verify and extract all targets configured in tautic.toml
+         |  tautic watch [path] [--strict]      Watch .taut files and re-verify live on save
+         |  tautic check <file.taut> [--strict] [--total] [--json] [--format text|json|sarif|junit]
+         |  tautic verify-project [dir] [--strict] [--total] [--json] [--format text|json|sarif|junit]
+         |  tautic extract <file.taut> [--target scala3|ts|js|haskell|ocaml] [--module Name] [--out <path>] [--strict] [--total] [--json]
+         |  tautic doc <file.taut> [--out <path>]  Generate Markdown API & specification documentation
+         |  tautic goals <file.taut> [--json]      Inspect open ?holes with goal states and tactic suggestions
+         |  tautic search <file.taut> <query> [--json]
+         |  tautic lsp                          Start Language Server Protocol (LSP) server over stdio
+         |  tautic studio [--port 8080]         Launch Tautic Studio (Interactive Web IDE & Docs Hub)
+         |  tautic serve                        Start AI-native NDJSON interactive proof server (stdin/stdout)
+         |  tautic repl                         Start interactive multi-line human REPL
+         |  tautic version                      Print Tautic version
+         |
+         |Global options:
+         |  --stdlib <dir>                      Override standard library path (or set TAUTIC_STDLIB)
+         |""".stripMargin
     )
   }
 
-  private def runStudio(args: Array[String]): Unit = {
-    val port = {
-      val idx = args.indexOf("--port")
-      if (idx >= 0 && idx + 1 < args.length) args(idx + 1).toIntOption.getOrElse(8080)
-      else 8080
+  private def runInit(args: Array[String]): Unit = {
+    val nameOpt = flagValue(args, "--name")
+    val pos = positionalArgs(args, Set("--name"))
+    val targetDir = pos.headOption.map(Paths.get(_)).getOrElse(Paths.get("."))
+    ProjectTooling.initProject(targetDir, nameOpt) match {
+      case Left(err) =>
+        System.err.println(s"Error: $err")
+        sys.exit(1)
+      case Right(created) =>
+        println(s"Initialized Tautic project in '${targetDir.toAbsolutePath.normalize()}':")
+        created.foreach(p => println(s"  + $p"))
+        println("\nNext steps:")
+        println("  tautic build")
+        println("  tautic watch src --strict")
     }
-    val server = StudioServer.start(port, DefaultSearchPaths)
+  }
+
+  private def runBuild(args: Array[String], stdlibOpt: Option[Path]): Unit = {
+    val jsonMode = args.contains("--json")
+    val pos = positionalArgs(args, Set.empty)
+    val projectDir = pos.headOption.map(Paths.get(_)).getOrElse(Paths.get("."))
+    val report = ProjectTooling.buildProject(projectDir, stdlibOpt)
+
+    if (jsonMode) {
+      println(report.toJson.pretty)
+    } else {
+      println(s"Building Tautic project '${report.config.name}' (strict=${report.config.strict}, total=${report.config.total})...")
+      for (f <- report.checkedFiles) {
+        if (f.ok) {
+          println(f"  [PASS] ${f.file.toString}%-35s  properties=${f.properties}%2d  axiomFree=${f.isAxiomFree}%-5s  (${f.elapsedMs}ms)")
+        } else {
+          val msg = f.diagnostic.map(d => s"${d.code}: ${d.message}").getOrElse("failed")
+          println(f"  [FAIL] ${f.file.toString}%-35s  $msg")
+        }
+      }
+      if (report.artifacts.nonEmpty) {
+        println("\nExtracted artifacts:")
+        for (a <- report.artifacts) {
+          println(s"  -> [${a.target}] ${a.outputPath}")
+        }
+      }
+      println(s"\nBuild status: ${if (report.ok) "SUCCEEDED" else "FAILED"}")
+    }
+    if (!report.ok) sys.exit(1)
+  }
+
+  private def runWatch(args: Array[String], searchPaths: List[Path]): Unit = {
+    val strict = args.contains("--strict")
+    val pos = positionalArgs(args, Set.empty)
+    val targetPath = pos.headOption.map(Paths.get(_)).getOrElse(Paths.get("."))
+    ProjectTooling.watchLoop(targetPath, searchPaths, strict)
+  }
+
+  private def runDoc(args: Array[String], searchPaths: List[Path]): Unit = {
+    val outPathOpt = flagValue(args, "--out").map(Paths.get(_))
+    val pos = positionalArgs(args, Set("--out"))
+    val filePath = pos.headOption.map(Paths.get(_)).getOrElse {
+      System.err.println("Error: 'doc' requires a source file path")
+      sys.exit(1)
+    }
+    val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
+    Elaborator.checkFile(filePath, ElabEnv(searchPaths = searchPaths)) match {
+      case Left(diag) =>
+        System.err.print(diag.formatHuman(sourceOpt))
+        sys.exit(1)
+      case Right(env) =>
+        val md = DocGenerator.generateMarkdown(filePath, env)
+        outPathOpt match {
+          case Some(outPath) =>
+            Option(outPath.toAbsolutePath.getParent).foreach(Files.createDirectories(_))
+            Files.writeString(outPath, md)
+            println(s"Generated specification docs at '$outPath'")
+          case None =>
+            print(md)
+        }
+    }
+  }
+
+  private def runStudio(args: Array[String], searchPaths: List[Path]): Unit = {
+    val port = flagValue(args, "--port").flatMap(_.toIntOption).getOrElse(8080)
+    val server = StudioServer.start(port, searchPaths)
     println("==================================================================")
     println(s"  Tautic Studio is running at: ${server.url}")
     println("  Features: Live Kernel Infoview | Interactive Proof Tree | Code Extractor | Kindful Docs")
@@ -78,20 +197,28 @@ object Main {
     Thread.currentThread().join()
   }
 
-  private def runCheck(args: Array[String]): Unit = {
-    val jsonMode = args.contains("--json")
+  private def runCheck(args: Array[String], searchPaths: List[Path]): Unit = {
+    val format = flagValue(args, "--format").map(_.toLowerCase).getOrElse(if (args.contains("--json")) "json" else "text")
     val strictMode = args.contains("--strict")
-    val fileOpt = args.find(a => !a.startsWith("--"))
+    val totalMode = args.contains("--total")
+    val pos = positionalArgs(args, Set("--format"))
 
-    val filePath = fileOpt match {
-      case Some(f) => Paths.get(f)
-      case None =>
-        System.err.println("Error: 'check' requires a source file path")
-        sys.exit(1)
+    val filePath = pos.headOption.map(Paths.get(_)).getOrElse {
+      System.err.println("Error: 'check' requires a source file path")
+      sys.exit(1)
     }
 
+    if (format == "sarif" || format == "junit") {
+      val outcome = ProjectTooling.checkOne(filePath, searchPaths, strictMode, totalMode)
+      if (format == "sarif") println(CiReporters.toSarif(List(outcome)).pretty)
+      else print(CiReporters.toJunitXml(filePath.toString, List(outcome)))
+      if (!outcome.ok) sys.exit(1)
+      return
+    }
+
+    val jsonMode = format == "json"
     val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
-    val initialEnv = ElabEnv(searchPaths = DefaultSearchPaths)
+    val initialEnv = ElabEnv(searchPaths = searchPaths)
 
     Elaborator.checkFile(filePath, initialEnv) match {
       case Left(diag) =>
@@ -106,13 +233,15 @@ object Main {
         val axioms = env.kernelEnv.allAxiomsUsed
         val partials = env.kernelEnv.allPartialDefs
         val strictFailed = strictMode && axioms.nonEmpty
+        val totalFailed = totalMode && partials.nonEmpty
+        val failed = strictFailed || totalFailed
         val propertiesCount = env.kernelEnv.defs.values.count(_.isProperty)
         val defsCount = env.kernelEnv.defs.values.count(!_.isProperty)
         val indsCount = env.kernelEnv.inductives.size
 
         if (jsonMode) {
           val out = Json.obj(
-            "ok" -> Json.Bool(!strictFailed),
+            "ok" -> Json.Bool(!failed),
             "file" -> Json.Str(filePath.toString),
             "inductives" -> Json.Num(indsCount),
             "functions" -> Json.Num(defsCount),
@@ -131,6 +260,10 @@ object Main {
             System.err.println(
               s"STRICT CHECK FAILED: '${filePath}' uses axiom(s): ${axioms.toList.sorted.mkString(", ")}"
             )
+          } else if (totalFailed) {
+            System.err.println(
+              s"TOTAL CHECK FAILED: '${filePath}' contains partial function(s): ${partials.toList.sorted.mkString(", ")}"
+            )
           } else {
             val trustMsg =
               if (axioms.isEmpty && partials.isEmpty) "100% axiom-free, total"
@@ -141,42 +274,27 @@ object Main {
             )
           }
         }
-        if (strictFailed) sys.exit(1)
+        if (failed) sys.exit(1)
     }
   }
 
-  private def runExtract(args: Array[String]): Unit = {
+  private def runExtract(args: Array[String], searchPaths: List[Path]): Unit = {
     val jsonMode = args.contains("--json")
     val strictMode = args.contains("--strict")
     val totalMode = args.contains("--total")
 
-    def flagValue(flag: String): Option[String] = {
-      val idx = args.indexOf(flag)
-      if (idx >= 0 && idx + 1 < args.length) Some(args(idx + 1)) else None
-    }
+    val target = flagValue(args, "--target").getOrElse("scala3").toLowerCase
+    val moduleName = flagValue(args, "--module").getOrElse("ExtractedTautic")
+    val outPathOpt = flagValue(args, "--out").map(Paths.get(_))
+    val pos = positionalArgs(args, Set("--target", "--module", "--out"))
 
-    val target = flagValue("--target").getOrElse("scala3").toLowerCase
-    val moduleName = flagValue("--module").getOrElse("ExtractedTautic")
-    val outPathOpt = flagValue("--out").map(Paths.get(_))
-
-    // Positional file argument (skip flag values)
-    val flagValIndices = Set("--target", "--module", "--out").flatMap { fl =>
-      val idx = args.indexOf(fl)
-      if (idx >= 0) Set(idx, idx + 1) else Set.empty[Int]
-    }
-    val fileOpt = args.zipWithIndex.collectFirst {
-      case (arg, i) if !arg.startsWith("--") && !flagValIndices.contains(i) => arg
-    }
-
-    val filePath = fileOpt match {
-      case Some(f) => Paths.get(f)
-      case None =>
-        System.err.println("Error: 'extract' requires a source file path")
-        sys.exit(1)
+    val filePath = pos.headOption.map(Paths.get(_)).getOrElse {
+      System.err.println("Error: 'extract' requires a source file path")
+      sys.exit(1)
     }
 
     val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
-    val initialEnv = ElabEnv(searchPaths = DefaultSearchPaths)
+    val initialEnv = ElabEnv(searchPaths = searchPaths)
 
     Elaborator.checkFile(filePath, initialEnv) match {
       case Left(diag) =>
@@ -225,16 +343,16 @@ object Main {
     }
   }
 
-  private def runSearch(args: Array[String]): Unit = {
+  private def runSearch(args: Array[String], searchPaths: List[Path]): Unit = {
     val jsonMode = args.contains("--json")
-    val positional = args.filterNot(_.startsWith("--"))
+    val positional = positionalArgs(args, Set.empty)
     if (positional.length < 2) {
       System.err.println("Error: 'search' requires <file.taut> and <query>")
       sys.exit(1)
     }
     val filePath = Paths.get(positional(0))
     val query = positional(1).toLowerCase
-    val initialEnv = ElabEnv(searchPaths = DefaultSearchPaths)
+    val initialEnv = ElabEnv(searchPaths = searchPaths)
 
     Elaborator.checkFile(filePath, initialEnv) match {
       case Left(diag) =>
@@ -260,17 +378,15 @@ object Main {
     }
   }
 
-  private def runGoals(args: Array[String]): Unit = {
+  private def runGoals(args: Array[String], searchPaths: List[Path]): Unit = {
     val jsonMode = args.contains("--json")
-    val fileOpt = args.find(a => !a.startsWith("--"))
-    val filePath = fileOpt match {
-      case Some(f) => Paths.get(f)
-      case None =>
-        System.err.println("Error: 'goals' requires a source file path")
-        sys.exit(1)
+    val pos = positionalArgs(args, Set.empty)
+    val filePath = pos.headOption.map(Paths.get(_)).getOrElse {
+      System.err.println("Error: 'goals' requires a source file path")
+      sys.exit(1)
     }
     val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
-    val initialEnv = ElabEnv(searchPaths = DefaultSearchPaths, holeCollectionMode = true)
+    val initialEnv = ElabEnv(searchPaths = searchPaths, holeCollectionMode = true)
 
     Elaborator.checkFile(filePath, initialEnv) match {
       case Left(diag) =>
@@ -311,72 +427,58 @@ object Main {
     }
   }
 
-  private def runVerifyProject(args: Array[String]): Unit = {
-    val jsonMode = args.contains("--json")
+  private def runVerifyProject(args: Array[String], searchPaths: List[Path]): Unit = {
+    val format = flagValue(args, "--format").map(_.toLowerCase).getOrElse(if (args.contains("--json")) "json" else "text")
     val strictMode = args.contains("--strict")
-    val dirPath = args.find(a => !a.startsWith("--")).map(Paths.get(_)).getOrElse(Paths.get("."))
+    val totalMode = args.contains("--total")
+    val pos = positionalArgs(args, Set("--format"))
+    val dirPath = pos.headOption.map(Paths.get(_)).getOrElse(Paths.get("."))
 
-    val files =
-      if (Files.exists(dirPath)) {
-        Files
-          .walk(dirPath)
-          .toArray
-          .map(_.asInstanceOf[Path])
-          .filter(p => Files.isRegularFile(p) && p.toString.endsWith(".taut") && !p.toString.contains("target"))
-          .sortBy(_.toString)
-          .toList
-      } else Nil
+    val files = ProjectTooling.discoverTautFiles(dirPath)
+    val outcomes = files.map(f => ProjectTooling.checkOne(f, searchPaths, strictMode, totalMode))
+    val allPassed = outcomes.forall(_.ok)
 
-    val reports = List.newBuilder[Json]
-    var allPassed = true
-    var totalProperties = 0
-
-    for (file <- files) {
-      val started = System.nanoTime()
-      val res = Elaborator.checkFile(file, ElabEnv(searchPaths = DefaultSearchPaths))
-      val elapsedMs = (System.nanoTime() - started) / 1_000_000L
-      res match {
-        case Right(env) =>
-          val axioms = env.kernelEnv.allAxiomsUsed
-          val ok = !(strictMode && axioms.nonEmpty)
-          if (!ok) allPassed = false
-          val propCount = env.kernelEnv.defs.values.count(_.isProperty)
-          totalProperties += propCount
-          reports += Json.obj(
-            "file" -> Json.Str(file.toString),
-            "ok" -> Json.Bool(ok),
-            "properties" -> Json.Num(propCount),
-            "isAxiomFree" -> Json.Bool(axioms.isEmpty),
-            "elapsedMs" -> Json.Num(elapsedMs.toDouble)
-          )
-          if (!jsonMode) {
-            val tag = if (ok) "PASS" else "FAIL(axioms)"
-            println(f"  [$tag%-12s] ${file.toString}%-35s  properties=$propCount%2d  axiomFree=${axioms.isEmpty}%-5s  (${elapsedMs}ms)")
+    format match {
+      case "sarif" =>
+        println(CiReporters.toSarif(outcomes).pretty)
+      case "junit" =>
+        print(CiReporters.toJunitXml(dirPath.toString, outcomes))
+      case "json" =>
+        val reports = outcomes.map { o =>
+          if (o.ok)
+            Json.obj(
+              "file" -> Json.Str(o.file.toString),
+              "ok" -> Json.Bool(true),
+              "properties" -> Json.Num(o.properties),
+              "isAxiomFree" -> Json.Bool(o.isAxiomFree),
+              "isTotal" -> Json.Bool(o.isTotal),
+              "elapsedMs" -> Json.Num(o.elapsedMs.toDouble)
+            )
+          else
+            Json.obj(
+              "file" -> Json.Str(o.file.toString),
+              "ok" -> Json.Bool(false),
+              "error" -> Json.Str(o.diagnostic.map(d => s"${d.code}: ${d.message}").getOrElse("failed")),
+              "elapsedMs" -> Json.Num(o.elapsedMs.toDouble)
+            )
+        }
+        println(
+          Json.obj(
+            "ok" -> Json.Bool(allPassed),
+            "fileCount" -> Json.Num(files.length),
+            "files" -> Json.Arr(reports)
+          ).pretty
+        )
+      case _ =>
+        for (o <- outcomes) {
+          if (o.ok) {
+            println(f"  [PASS        ] ${o.file.toString}%-35s  properties=${o.properties}%2d  axiomFree=${o.isAxiomFree}%-5s  (${o.elapsedMs}ms)")
+          } else {
+            val msg = o.diagnostic.map(d => s"${d.code}: ${d.message}").getOrElse("failed")
+            println(f"  [FAIL        ] ${o.file.toString}%-35s  $msg")
           }
-        case Left(diag) =>
-          allPassed = false
-          reports += Json.obj(
-            "file" -> Json.Str(file.toString),
-            "ok" -> Json.Bool(false),
-            "error" -> Json.Str(diag.message),
-            "elapsedMs" -> Json.Num(elapsedMs.toDouble)
-          )
-          if (!jsonMode) {
-            println(f"  [FAIL        ] ${file.toString}%-35s  ${diag.code}: ${diag.message}")
-          }
-      }
-    }
-
-    if (jsonMode) {
-      println(
-        Json.obj(
-          "ok" -> Json.Bool(allPassed),
-          "fileCount" -> Json.Num(files.length),
-          "files" -> Json.Arr(reports.result())
-        ).pretty
-      )
-    } else {
-      println(s"\nVerified ${files.length} file(s); status: ${if (allPassed) "ALL PASSED" else "FAILED"}")
+        }
+        println(s"\nVerified ${files.length} file(s); status: ${if (allPassed) "ALL PASSED" else "FAILED"}")
     }
     if (!allPassed) sys.exit(1)
   }

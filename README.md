@@ -74,6 +74,7 @@ Browse online (English / 日本語) at https://kmizu.github.io/tautic/ or read d
 - [Language Reference](docs/LANGUAGE.md) / [言語リファレンス](docs/ja/LANGUAGE.md)
 - [Tactic Cookbook](docs/TACTICS_COOKBOOK.md) / [タクティク・クックブック](docs/ja/TACTICS_COOKBOOK.md)
 - [Contracts, Refinements & Machine Ints](docs/CONTRACTS.md) / [契約・篩型・マシン整数](docs/ja/CONTRACTS.md)
+- [CLI, Project Workflow, LSP & CI/CD](docs/TOOLING.md) / [実用 CLI・プロジェクト管理・LSP・CI/CD](docs/ja/TOOLING.md)
 - [Verified Code Extraction](docs/EXTRACTION.md) / [検証済みコード抽出](docs/ja/EXTRACTION.md)
 - [Verifying Effectful & IO Programs](docs/IO_VERIFICATION.md) / [IO・副作用プログラムの形式検証](docs/ja/IO_VERIFICATION.md)
 - [Kernel & Type Error Guide](docs/TROUBLESHOOTING.md) / [カーネル・型エラー解決ガイド](docs/ja/TROUBLESHOOTING.md)
