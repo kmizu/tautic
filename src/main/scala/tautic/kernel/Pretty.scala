@@ -100,6 +100,35 @@ object Pretty {
       case Term.Ctor("Bool", "False") if !expandFix => "false"
       case Term.Ctor(ind, ctor)                     => s"$ind.$ctor"
 
+      case Term.ZType        => "Z"
+      case Term.ZLit(v)      => s"${v}z"
+      case Term.ZFarkas(_, _, _) => "<z-farkas>"
+      case Term.ZOp(op, args) =>
+        (op, args) match {
+          case (ZPrimOp.Neg, List(a)) =>
+            parensIf(prec > 7, s"-${showPrec(a, names, 8, expandFix)}")
+          case (ZPrimOp.Add, List(a, b)) =>
+            parensIf(prec > 6, s"${showPrec(a, names, 6, expandFix)} + ${showPrec(b, names, 7, expandFix)}")
+          case (ZPrimOp.Sub, List(a, b)) =>
+            parensIf(prec > 6, s"${showPrec(a, names, 6, expandFix)} - ${showPrec(b, names, 7, expandFix)}")
+          case (ZPrimOp.Mul, List(a, b)) =>
+            parensIf(prec > 7, s"${showPrec(a, names, 7, expandFix)} * ${showPrec(b, names, 8, expandFix)}")
+          case (ZPrimOp.Div, List(a, b)) =>
+            parensIf(prec > 7, s"${showPrec(a, names, 7, expandFix)} / ${showPrec(b, names, 8, expandFix)}")
+          case (ZPrimOp.Rem, List(a, b)) =>
+            parensIf(prec > 7, s"${showPrec(a, names, 7, expandFix)} % ${showPrec(b, names, 8, expandFix)}")
+          case (ZPrimOp.Mod, List(a, b)) =>
+            s"zMod(${showPrec(a, names, 0, expandFix)}, ${showPrec(b, names, 0, expandFix)})"
+          case (ZPrimOp.Eq, List(a, b)) =>
+            parensIf(prec > 4, s"${showPrec(a, names, 5, expandFix)} == ${showPrec(b, names, 5, expandFix)}")
+          case (ZPrimOp.Le, List(a, b)) =>
+            parensIf(prec > 4, s"${showPrec(a, names, 5, expandFix)} <= ${showPrec(b, names, 5, expandFix)}")
+          case (ZPrimOp.Lt, List(a, b)) =>
+            parensIf(prec > 4, s"${showPrec(a, names, 5, expandFix)} < ${showPrec(b, names, 5, expandFix)}")
+          case _ =>
+            s"zOp($op, ${args.map(showPrec(_, names, 0, expandFix)).mkString(", ")})"
+        }
+
       case Term.Pi(binderName, domain, codomain) =>
         val usedInCod = Term.freeVarOccurs(codomain, 0)
         val rendered =

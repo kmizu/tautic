@@ -66,6 +66,7 @@ object TsEmitter {
 
   private def emitType(ty: ExtractedType): String = ty match {
     case ExtractedType.TUnit          => "void"
+    case ExtractedType.TZ             => "bigint"
     case ExtractedType.TVar(name)     => safeIdent(name)
     case ExtractedType.TAny           => "unknown"
     case ExtractedType.TInd(name, Nil) => safeIdent(name)
@@ -85,6 +86,25 @@ object TsEmitter {
     val pad = " " * indent
     expr match {
       case ExtractedExpr.EUnit => "undefined"
+      case ExtractedExpr.EZLit(v) => s"(${v}n)"
+      case ExtractedExpr.EZOp(op, args) =>
+        val es = args.map(emitExpr(_, defArities, indent))
+        (op, es) match {
+          case (tautic.kernel.ZPrimOp.Neg, List(a)) => s"(-($a))"
+          case (tautic.kernel.ZPrimOp.Add, List(a, b)) => s"(($a) + ($b))"
+          case (tautic.kernel.ZPrimOp.Sub, List(a, b)) => s"(($a) - ($b))"
+          case (tautic.kernel.ZPrimOp.Mul, List(a, b)) => s"(($a) * ($b))"
+          case (tautic.kernel.ZPrimOp.Div, List(a, b)) =>
+            s"((_a: bigint, _b: bigint) => _b === 0n ? 0n : _a / _b)($a, $b)"
+          case (tautic.kernel.ZPrimOp.Rem, List(a, b)) =>
+            s"((_a: bigint, _b: bigint) => _b === 0n ? 0n : _a % _b)($a, $b)"
+          case (tautic.kernel.ZPrimOp.Mod, List(a, b)) =>
+            s"((_a: bigint, _b: bigint) => { if (_b === 0n) return 0n; const _m = _b < 0n ? -_b : _b; const _r = _a % _m; return _r < 0n ? _r + _m : _r; })($a, $b)"
+          case (tautic.kernel.ZPrimOp.Eq, List(a, b)) => s"(($a) === ($b) ? Bool.True() : Bool.False())"
+          case (tautic.kernel.ZPrimOp.Le, List(a, b)) => s"(($a) <= ($b) ? Bool.True() : Bool.False())"
+          case (tautic.kernel.ZPrimOp.Lt, List(a, b)) => s"(($a) < ($b) ? Bool.True() : Bool.False())"
+          case _ => """(() => { throw new Error("Tautic invalid ZOp arity"); })()"""
+        }
       case ExtractedExpr.EUnreachable(reason) =>
         s"""(() => { throw new Error("Tautic unreachable: ${reason.replace("\"", "'")}"); })()"""
       case ExtractedExpr.EVar(name) => safeIdent(name)

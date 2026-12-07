@@ -707,10 +707,14 @@ object Parser {
 
     private def parseMultiplicative(): SurfaceExpr = {
       var left = parseUnary()
-      while (current.kind == TokenKind.Star) {
-        advance()
+      while (current.kind == TokenKind.Star || current.kind == TokenKind.Slash || current.kind == TokenKind.Percent) {
+        val op = advance().kind match {
+          case TokenKind.Star  => "*"
+          case TokenKind.Slash => "/"
+          case _               => "%"
+        }
         val right = parseUnary()
-        left = SurfaceExpr.BinaryOpExpr("*", left, right, left.span.merge(right.span))
+        left = SurfaceExpr.BinaryOpExpr(op, left, right, left.span.merge(right.span))
       }
       left
     }
@@ -724,6 +728,13 @@ object Parser {
         val tok = advance()
         val operand = parseUnary()
         SurfaceExpr.UnaryOpExpr("~", operand, tok.span.merge(operand.span))
+      case TokenKind.Minus =>
+        val tok = advance()
+        val operand = parseUnary()
+        operand match {
+          case SurfaceExpr.ZLitExpr(v, sp) => SurfaceExpr.ZLitExpr(-v, tok.span.merge(sp))
+          case _                           => SurfaceExpr.UnaryOpExpr("-", operand, tok.span.merge(operand.span))
+        }
       case _ =>
         parsePostfix()
     }
@@ -885,6 +896,10 @@ object Parser {
       case TokenKind.IntLit(v) =>
         val tok = advance()
         SurfaceExpr.IntLitExpr(v, tok.span)
+
+      case TokenKind.ZLit(v) =>
+        val tok = advance()
+        SurfaceExpr.ZLitExpr(v, tok.span)
 
       case TokenKind.KwTrue =>
         val tok = advance()

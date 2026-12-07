@@ -115,6 +115,7 @@ enum SurfaceExpr {
   case SortExpr(isProp: Boolean, level: Int, span: Span)
   case VarExpr(name: String, span: Span)
   case IntLitExpr(value: Int, span: Span)
+  case ZLitExpr(value: BigInt, span: Span)
   case BoolLitExpr(value: Boolean, span: Span)
   case ListLitExpr(elements: List[SurfaceExpr], span: Span)
   case CalcExpr(start: SurfaceExpr, steps: List[CalcStep], span: Span)

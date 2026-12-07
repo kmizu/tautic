@@ -6,6 +6,7 @@ import tautic.util.Json
 
 enum ExtractedType {
   case TUnit
+  case TZ
   case TVar(name: String)
   case TInd(name: String, typeArgs: List[ExtractedType])
   case TFun(domain: ExtractedType, codomain: ExtractedType)
@@ -26,6 +27,8 @@ final case class ExtractedDataDecl(
 
 enum ExtractedExpr {
   case EUnit
+  case EZLit(value: BigInt)
+  case EZOp(op: ZPrimOp, args: List[ExtractedExpr])
   case EUnreachable(reason: String)
   case EVar(name: String)
   case EConst(name: String, typeArgs: List[ExtractedType])
@@ -363,6 +366,7 @@ object Erasure {
 
     norm match {
       case Term.USort(_) => ExtractedType.TUnit
+      case Term.ZType    => ExtractedType.TZ
       case Term.Var(idx) =>
         if (idx >= 0 && idx < localCtx.entries.length) ExtractedType.TVar(localCtx.entries(idx).name)
         else ExtractedType.TAny
@@ -408,6 +412,11 @@ object Erasure {
   ): ExtractedExpr = {
     term match {
       case Term.USort(_) => ExtractedExpr.EUnit
+      case Term.ZType    => ExtractedExpr.EUnit
+      case Term.ZLit(v)  => ExtractedExpr.EZLit(v)
+      case Term.ZFarkas(_, _, _) => ExtractedExpr.EUnit
+      case Term.ZOp(op, args) =>
+        ExtractedExpr.EZOp(op, args.map(eraseTerm(kernelEnv, localCtx, _, nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)))
 
       case Term.Var(idx) =>
         if (idx >= 0 && idx < nameEnv.length) {
@@ -625,7 +634,8 @@ object Erasure {
   }
 
   private def exprMentionsVar(expr: ExtractedExpr, target: String): Boolean = expr match {
-    case ExtractedExpr.EUnit | ExtractedExpr.EUnreachable(_) | ExtractedExpr.EConst(_, _) => false
+    case ExtractedExpr.EUnit | ExtractedExpr.EZLit(_) | ExtractedExpr.EUnreachable(_) | ExtractedExpr.EConst(_, _) => false
+    case ExtractedExpr.EZOp(_, args) => args.exists(exprMentionsVar(_, target))
     case ExtractedExpr.EVar(name) => name == target
     case ExtractedExpr.ECtor(_, _, _, args) => args.exists(exprMentionsVar(_, target))
     case ExtractedExpr.ELam(p, _, body) => p != target && exprMentionsVar(body, target)

@@ -598,4 +598,97 @@ class ExtractionSuite extends FunSuite {
       s"Unexpected contracts runtime output: $runOut"
     )
   }
+
+  test("extracts VerifiedMachineInt to all 5 targets, erases all range proofs, and executes on JVM") {
+    val env = Elaborator
+      .checkFile(Paths.get("examples/VerifiedMachineInt.taut"), ElabEnv(searchPaths = searchPaths))
+      .fold(d => fail(d.formatHuman()), identity)
+
+    val extracted = Erasure
+      .extract(
+        env,
+        Erasure.ExtractionOptions(moduleName = "ExtractedMachineInt", requireAxiomFree = true, requireTotal = true)
+      )
+      .fold(err => fail(err), identity)
+
+    assert(extracted.manifest.isAxiomFree)
+    assert(extracted.manifest.isTotal)
+
+    val scalaCode = Scala3Emitter.emit(extracted)
+    val tsCode = TsEmitter.emit(extracted)
+    val jsCode = JsEmitter.emit(extracted)
+    val hsCode = HaskellEmitter.emit(extracted)
+    val mlCode = OCamlEmitter.emit(extracted)
+
+    // Complete 0-byte erasure of range invariants, contract proofs, and Farkas certificates across all 5 targets
+    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "TS" -> tsCode, "JS" -> jsCode, "Haskell" -> hsCode, "OCaml" -> mlCode)) {
+      assert(!code.contains("InInt32"), s"$lang must erase InInt32 Prop")
+      assert(!code.contains("InInt64"), s"$lang must erase InInt64 Prop")
+      assert(!code.contains("InUInt32"), s"$lang must erase InUInt32 Prop")
+      assert(!code.contains("_req_"), s"$lang must erase requires precondition proofs")
+      assert(!code.contains("ZFarkas"), s"$lang must erase ZFarkas certificates")
+      assert(!code.contains("signedLinearInequality"), s"$lang must erase verified properties")
+    }
+
+    assert(scalaCode.contains("final case class Int32(value: scala.BigInt)"), s"Int32 should erase inRange proof field:\n$scalaCode")
+    assert(tsCode.contains("bigint"), s"TS must use bigint for Z")
+    assert(jsCode.contains("2147483647n"), s"JS must emit BigInt literals")
+    assert(hasBalancedParens(hsCode), s"Unbalanced parens in Haskell MachineInt output:\n$hsCode")
+    assert(hsCode.contains("P.Integer"), s"Haskell must use P.Integer for Z")
+    assert(hasBalancedParens(mlCode), s"Unbalanced parens in OCaml MachineInt output:\n$mlCode")
+    assert(mlCode.contains("Stdlib.Int64.t"), s"OCaml must use Stdlib.Int64.t for Z")
+
+    // Compile extracted Scala 3 code and execute on JVM to verify real runtime results!
+    val driverCode =
+      s"""$scalaCode
+         |
+         |object MachineIntRunner {
+         |  import ExtractedMachineInt.*
+         |
+         |  def main(args: Array[String]): scala.Unit = {
+         |    val w = demoWrapMaxPlusOne.value
+         |    val s = demoSaturateMaxPlusTen.value
+         |    val c = demoCheckedOverflow match {
+         |      case Option.None() => "None"
+         |      case Option.Some(v) => s"Some($${v.value})"
+         |    }
+         |    val p = demoAddPrices.value
+         |    val wd = demoWithdraw.value
+         |    val sm = demoSumI32MaxAsI64.value
+         |    val u = demoU32Wrap.value
+         |    val n = demoSafeNarrow.value
+         |    println(s"w=$$w;s=$$s;c=$$c;p=$$p;wd=$$wd;sm=$$sm;u=$$u;n=$$n")
+         |  }
+         |}
+         |""".stripMargin
+
+    val tempDir = Files.createTempDirectory("tautic-verified-machine-int")
+    val srcFile = tempDir.resolve("ExtractedMachineInt.scala")
+    val outClasses = tempDir.resolve("classes")
+    Files.createDirectories(outClasses)
+    Files.writeString(srcFile, driverCode)
+
+    val testClasspath = System.getProperty("java.class.path")
+    val compileProc = new ProcessBuilder(
+      "java", "-cp", testClasspath, "dotty.tools.dotc.Main",
+      "-classpath", testClasspath,
+      "-d", outClasses.toString,
+      srcFile.toString
+    ).redirectErrorStream(true).start()
+    val compileOut = new String(compileProc.getInputStream.readAllBytes())
+    val compileCode = compileProc.waitFor()
+    assertEquals(compileCode, 0, s"Extracted MachineInt Scala 3 failed to compile!\nCode:\n$driverCode\nOutput:\n$compileOut")
+
+    val runCp = s"${outClasses.toString}${java.io.File.pathSeparator}$testClasspath"
+    val runProc = new ProcessBuilder("java", "-cp", runCp, "MachineIntRunner")
+      .redirectErrorStream(true)
+      .start()
+    val runOut = new String(runProc.getInputStream.readAllBytes()).trim
+    val runCode = runProc.waitFor()
+    assertEquals(runCode, 0, s"Extracted MachineInt JVM execution failed:\n$runOut")
+    assert(
+      runOut.contains("w=-2147483648;s=2147483647;c=None;p=1000000;wd=7500000000;sm=4294967294;u=0;n=42"),
+      s"Unexpected MachineInt runtime output: $runOut"
+    )
+  }
 }

@@ -61,7 +61,15 @@ final class MetaContext {
           }
         case None => term
       }
-    case Term.USort(_) | Term.Var(_) | Term.Ind(_) | Term.Ctor(_, _) => term
+    case Term.USort(_) | Term.Var(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) => term
+    case Term.ZOp(op, args) =>
+      Term.ZOp(op, args.map(zonk(_, currentDepth)))
+    case Term.ZFarkas(target, w1, w2) =>
+      Term.ZFarkas(
+        zonk(target, currentDepth),
+        w1.map(w => w.copy(hypProof = zonk(w.hypProof, currentDepth))),
+        w2.map(w => w.copy(hypProof = zonk(w.hypProof, currentDepth)))
+      )
     case Term.Pi(n, dom, cod) =>
       Term.Pi(n, zonk(dom, currentDepth), zonk(cod, currentDepth + 1))
     case Term.Lam(n, dom, body) =>
@@ -195,6 +203,11 @@ final class MetaContext {
       case (Value.VSort(s1), Value.VSort(s2)) =>
         if (s1 == s2 || (allowSubtyping && s1.leq(s2))) Right(())
         else Left(s"Sort mismatch: $s1 vs $s2")
+
+      case (Value.VZType, Value.VZType) => Right(())
+
+      case (Value.VZLit(v1), Value.VZLit(v2)) =>
+        if (v1 == v2) Right(()) else Left(s"Integer literal mismatch: ${v1}z vs ${v2}z")
 
       case (Value.VPi(_, dom1, cod1), Value.VPi(_, dom2, cod2)) =>
         for {

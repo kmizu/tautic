@@ -44,6 +44,12 @@ object OmegaTactic {
 
   def solve(env: ElabEnv, state: ProofState, span: Span): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head
+    // Try primitive signed `Z` (Int32/Int64/UInt32/UInt64) Farkas solver first!
+    ZOmegaTactic.solveGoal(env.kernelEnv, goal.localCtx, goal.targetType) match {
+      case Some(zProof) =>
+        return Right((env, state.replaceHead(Nil, _ => zProof, state.nextGoalId)))
+      case None => ()
+    }
     if (!ArithTactic.hasRequiredProperties(env.kernelEnv)) {
       return Left(Diagnostic(Diagnostic.Severity.Error, "T070", "'omega' requires Nat algebra rules (import Nat.*)", span))
     }
@@ -76,8 +82,10 @@ object OmegaTactic {
 
   /** Direct kernel-level entry point reusable from ProofSearch and well-founded decrease proving. */
   def solveGoal(kernelEnv: KernelEnv, localCtx: LocalCtx, targetType: Term): Option[Term] = {
-    if (!ArithTactic.hasRequiredProperties(kernelEnv) || !RequiredProperties.forall(kernelEnv.contains)) return None
-    solveWithDepth(kernelEnv, localCtx, targetType, allowDecidableSplit = true)
+    ZOmegaTactic.solveGoal(kernelEnv, localCtx, targetType).orElse {
+      if (!ArithTactic.hasRequiredProperties(kernelEnv) || !RequiredProperties.forall(kernelEnv.contains)) None
+      else solveWithDepth(kernelEnv, localCtx, targetType, allowDecidableSplit = true)
+    }
   }
 
   /**

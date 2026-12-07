@@ -1,0 +1,303 @@
+module MachineInt {
+  import Prelude.*
+
+  // =========================================================================
+  // Machine Integer Bounds (0 Axioms, O(1) Kernel Z + Farkas Verification)
+  // =========================================================================
+
+  def Int32Min: Z = -2_147_483_648z
+  def Int32Max: Z = 2_147_483_647z
+  def Int32Mod: Z = 4_294_967_296z
+
+  def Int64Min: Z = -9_223_372_036_854_775_808z
+  def Int64Max: Z = 9_223_372_036_854_775_807z
+  def Int64Mod: Z = 18_446_744_073_709_551_616z
+
+  def UInt32Max: Z = 4_294_967_295z
+  def UInt32Mod: Z = 4_294_967_296z
+
+  def UInt64Max: Z = 18_446_744_073_709_551_615z
+  def UInt64Mod: Z = 18_446_744_073_709_551_616z
+
+  // Range invariants (Prop — completely erased to 0 bytes at code extraction!)
+  def InInt32(x: Z): Prop = (Int32Min <= x) /\ (x <= Int32Max)
+  def InInt64(x: Z): Prop = (Int64Min <= x) /\ (x <= Int64Max)
+  def InUInt32(x: Z): Prop = (0z <= x) /\ (x <= UInt32Max)
+  def InUInt64(x: Z): Prop = (0z <= x) /\ (x <= UInt64Max)
+
+  // =========================================================================
+  // Bounded Machine Integer Types (Proof fields erase to 0 bytes!)
+  // =========================================================================
+
+  case class Int32(value: Z, inRange: InInt32(value))
+  case class Int64(value: Z, inRange: InInt64(value))
+  case class UInt32(value: Z, inRange: InUInt32(value))
+  case class UInt64(value: Z, inRange: InUInt64(value))
+
+  // =========================================================================
+  // Int32: Constructors & Overflow-Free Arithmetic
+  // =========================================================================
+
+  def i32(x: Z): Int32
+    requires (InInt32(x))
+    ensures  (r => r.value === x) = {
+    Int32(x, prove)
+  }
+
+  def i32Zero: Int32 = i32(0z)
+  def i32One: Int32 = i32(1z)
+  def i32Min: Int32 = i32(Int32Min)
+  def i32Max: Int32 = i32(Int32Max)
+
+  def i32Add(a: Int32, b: Int32): Int32
+    requires (InInt32(a.value + b.value))
+    ensures  (r => r.value === a.value + b.value) = {
+    Int32(a.value + b.value, prove)
+  }
+
+  def i32Sub(a: Int32, b: Int32): Int32
+    requires (InInt32(a.value - b.value))
+    ensures  (r => r.value === a.value - b.value) = {
+    Int32(a.value - b.value, prove)
+  }
+
+  def i32Mul(a: Int32, b: Int32): Int32
+    requires (InInt32(a.value * b.value))
+    ensures  (r => r.value === a.value * b.value) = {
+    Int32(a.value * b.value, prove)
+  }
+
+  def i32Neg(a: Int32): Int32
+    requires (Int32Min < a.value)
+    ensures  (r => r.value === -a.value) = {
+    Int32(-a.value, prove)
+  }
+
+  def i32Div(a: Int32, b: Int32): Int32
+    requires (b.value != 0z)
+    requires (InInt32(a.value / b.value))
+    ensures  (r => r.value === a.value / b.value) = {
+    Int32(a.value / b.value, prove)
+  }
+
+  // Checked Int32 addition (returns Option.None on overflow, Option.Some on in-range)
+  def i32CheckedAdd(a: Int32, b: Int32): Option[Int32] = {
+    val s: Z = a.value + b.value
+    if (s < Int32Min) {
+      Option.None[Int32]
+    } else {
+      if (Int32Max < s) {
+        Option.None[Int32]
+      } else {
+        Option.Some[Int32](Int32(s, prove))
+      }
+    }
+  }
+
+  // Saturating Int32 addition (clamps at Int32Min / Int32Max)
+  def i32SaturatingAdd(a: Int32, b: Int32): Int32 = {
+    val s: Z = a.value + b.value
+    if (s < Int32Min) {
+      Int32(Int32Min, prove)
+    } else {
+      if (Int32Max < s) {
+        Int32(Int32Max, prove)
+      } else {
+        Int32(s, prove)
+      }
+    }
+  }
+
+  // Wrapping Int32 addition (exact two's-complement wrap-around mod 2^32, 0 axioms!)
+  def i32WrappingAdd(a: Int32, b: Int32): Int32 = {
+    val s: Z = a.value + b.value
+    if (Int32Max < s) {
+      Int32(s - Int32Mod, prove)
+    } else {
+      if (s < Int32Min) {
+        Int32(s + Int32Mod, prove)
+      } else {
+        Int32(s, prove)
+      }
+    }
+  }
+
+  // Wrapping Int32 subtraction (exact two's-complement wrap-around mod 2^32, 0 axioms!)
+  def i32WrappingSub(a: Int32, b: Int32): Int32 = {
+    val d: Z = a.value - b.value
+    if (Int32Max < d) {
+      Int32(d - Int32Mod, prove)
+    } else {
+      if (d < Int32Min) {
+        Int32(d + Int32Mod, prove)
+      } else {
+        Int32(d, prove)
+      }
+    }
+  }
+
+  // =========================================================================
+  // Int64: Constructors & Overflow-Free Arithmetic
+  // =========================================================================
+
+  def i64(x: Z): Int64
+    requires (InInt64(x))
+    ensures  (r => r.value === x) = {
+    Int64(x, prove)
+  }
+
+  def i64Zero: Int64 = i64(0z)
+  def i64One: Int64 = i64(1z)
+  def i64Min: Int64 = i64(Int64Min)
+  def i64Max: Int64 = i64(Int64Max)
+
+  def i64Add(a: Int64, b: Int64): Int64
+    requires (InInt64(a.value + b.value))
+    ensures  (r => r.value === a.value + b.value) = {
+    Int64(a.value + b.value, prove)
+  }
+
+  def i64Sub(a: Int64, b: Int64): Int64
+    requires (InInt64(a.value - b.value))
+    ensures  (r => r.value === a.value - b.value) = {
+    Int64(a.value - b.value, prove)
+  }
+
+  def i64Mul(a: Int64, b: Int64): Int64
+    requires (InInt64(a.value * b.value))
+    ensures  (r => r.value === a.value * b.value) = {
+    Int64(a.value * b.value, prove)
+  }
+
+  def i64Div(a: Int64, b: Int64): Int64
+    requires (b.value != 0z)
+    requires (InInt64(a.value / b.value))
+    ensures  (r => r.value === a.value / b.value) = {
+    Int64(a.value / b.value, prove)
+  }
+
+  def i64CheckedAdd(a: Int64, b: Int64): Option[Int64] = {
+    val s: Z = a.value + b.value
+    if (s < Int64Min) {
+      Option.None[Int64]
+    } else {
+      if (Int64Max < s) {
+        Option.None[Int64]
+      } else {
+        Option.Some[Int64](Int64(s, prove))
+      }
+    }
+  }
+
+  def i64SaturatingAdd(a: Int64, b: Int64): Int64 = {
+    val s: Z = a.value + b.value
+    if (s < Int64Min) {
+      Int64(Int64Min, prove)
+    } else {
+      if (Int64Max < s) {
+        Int64(Int64Max, prove)
+      } else {
+        Int64(s, prove)
+      }
+    }
+  }
+
+  def i64WrappingAdd(a: Int64, b: Int64): Int64 = {
+    val s: Z = a.value + b.value
+    if (Int64Max < s) {
+      Int64(s - Int64Mod, prove)
+    } else {
+      if (s < Int64Min) {
+        Int64(s + Int64Mod, prove)
+      } else {
+        Int64(s, prove)
+      }
+    }
+  }
+
+  // =========================================================================
+  // UInt32 & UInt64: Unsigned Machine Integers
+  // =========================================================================
+
+  def u32(x: Z): UInt32
+    requires (InUInt32(x))
+    ensures  (r => r.value === x) = {
+    UInt32(x, prove)
+  }
+
+  def u32Add(a: UInt32, b: UInt32): UInt32
+    requires (InUInt32(a.value + b.value))
+    ensures  (r => r.value === a.value + b.value) = {
+    UInt32(a.value + b.value, prove)
+  }
+
+  def u32Sub(a: UInt32, b: UInt32): UInt32
+    requires (b.value <= a.value)
+    ensures  (r => r.value === a.value - b.value) = {
+    UInt32(a.value - b.value, prove)
+  }
+
+  def u32WrappingAdd(a: UInt32, b: UInt32): UInt32 = {
+    val s: Z = a.value + b.value
+    if (UInt32Max < s) {
+      UInt32(s - UInt32Mod, prove)
+    } else {
+      UInt32(s, prove)
+    }
+  }
+
+  def u64(x: Z): UInt64
+    requires (InUInt64(x))
+    ensures  (r => r.value === x) = {
+    UInt64(x, prove)
+  }
+
+  def u64Add(a: UInt64, b: UInt64): UInt64
+    requires (InUInt64(a.value + b.value))
+    ensures  (r => r.value === a.value + b.value) = {
+    UInt64(a.value + b.value, prove)
+  }
+
+  def u64Sub(a: UInt64, b: UInt64): UInt64
+    requires (b.value <= a.value)
+    ensures  (r => r.value === a.value - b.value) = {
+    UInt64(a.value - b.value, prove)
+  }
+
+  // =========================================================================
+  // Safe Width Conversions (Widening is always free; Narrowing is checked!)
+  // =========================================================================
+
+  def i32ToI64(x: Int32): Int64
+    ensures (r => r.value === x.value) = {
+    Int64(x.value, prove)
+  }
+
+  def u32ToI64(x: UInt32): Int64
+    ensures (r => r.value === x.value) = {
+    Int64(x.value, prove)
+  }
+
+  def u32ToU64(x: UInt32): UInt64
+    ensures (r => r.value === x.value) = {
+    UInt64(x.value, prove)
+  }
+
+  def i64ToI32(x: Int64): Int32
+    requires (InInt32(x.value))
+    ensures  (r => r.value === x.value) = {
+    Int32(x.value, prove)
+  }
+
+  def i64TryToI32(x: Int64): Option[Int32] = {
+    if (x.value < Int32Min) {
+      Option.None[Int32]
+    } else {
+      if (Int32Max < x.value) {
+        Option.None[Int32]
+      } else {
+        Option.Some[Int32](Int32(x.value, prove))
+      }
+    }
+  }
+}

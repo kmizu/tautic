@@ -149,6 +149,8 @@ object Lexer {
           else if (ch == '+') { advance(); Right(TokenKind.Plus) }
           else if (ch == '-') { advance(); Right(TokenKind.Minus) }
           else if (ch == '*') { advance(); Right(TokenKind.Star) }
+          else if (ch == '/') { advance(); Right(TokenKind.Slash) }
+          else if (ch == '%') { advance(); Right(TokenKind.Percent) }
           else if (ch == '!') { advance(); Right(TokenKind.Bang) }
           else if (ch == '~') { advance(); Right(TokenKind.Tilde) }
           else if (ch == '?') {
@@ -180,11 +182,21 @@ object Lexer {
             }
           } else if (ch.isDigit) {
             val sb = new StringBuilder
-            while (offset < length && peek().isDigit) sb.append(advance())
-            sb.toString.toIntOption match {
-              case Some(num) => Right(TokenKind.IntLit(num))
-              case None =>
-                Left(Diagnostic(Diagnostic.Severity.Error, "L004", s"Integer literal out of range: '$sb'", Span(file, startPos, currentPos)))
+            while (offset < length && (peek().isDigit || peek() == '_')) {
+              val c = advance()
+              if (c != '_') sb.append(c)
+            }
+            val isZSuffix =
+              offset < length && (peek() == 'z' || peek() == 'Z') &&
+                (offset + 1 >= length || !isIdentPart(source.charAt(offset + 1)))
+            if (isZSuffix) {
+              advance()
+              Right(TokenKind.ZLit(BigInt(sb.toString)))
+            } else {
+              sb.toString.toIntOption match {
+                case Some(num) => Right(TokenKind.IntLit(num))
+                case None      => Right(TokenKind.ZLit(BigInt(sb.toString)))
+              }
             }
           } else if (isIdentStart(ch)) {
             val sb = new StringBuilder

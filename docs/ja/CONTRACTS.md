@@ -101,3 +101,49 @@ def setAccount(ledger: Map[Nat], accountId: Nat, balance: Nat): Map[Nat]
 sbt "run check examples/VerifiedContracts.taut --strict"
 sbt "run extract examples/VerifiedContracts.taut --target scala3 --module ExtractedContracts --strict --total"
 ```
+
+---
+
+## 5. 実世界のマシン整数（`Z`, `Int32`, `Int64`, `UInt32`, `UInt64`）
+
+実務のプログラムでは、`Int32` / `Int64` / `UInt32` / `UInt64` といった固定幅整数におけるオーバーフロー、アンダーフロー、ゼロ除算、安全でない縮小キャストが重大なバグの原因になります。
+
+Tautic は **最小カーネルプリミティブ `Z` + 公理 0 の `stdlib/MachineInt.taut`** でこれを実用的に検証します。
+
+1. **任意精度整数プリミティブ `Z`**: カーネル内で O(1) 評価（`BigInt`）。アンダースコア区切り付きリテラル（`2_147_483_647z`, `-2_147_483_648z`）、単項 `-`、`+`, `-`, `*`, `/`, `%`, `zMod`、比較（`<=`, `<`, `>=`, `>`, `==`, `!=`）をサポートします。
+2. **健全な Farkas 証明書検証器（`ZFarkasVerifier`）**: `omega` が符号付き線形不等式の Farkas 証明書を自動合成し、信頼カーネルが厳密な `BigInt` 結合として **公理 0** で検証します（偽造証明書は `K035` で拒否）。
+3. **マシン整数標準ライブラリ（`stdlib/MachineInt.taut`）**:
+   - `Int32`（`[-2^31, 2^31 - 1]`）、`Int64`（`[-2^63, 2^63 - 1]`）、`UInt32`（`[0, 2^32 - 1]`）、`UInt64`（`[0, 2^64 - 1]`）
+   - オーバーフロー禁止の契約付き演算: `i32Add`, `i32Sub`, `i32Mul`, `i32Div`, `i64Add`, `i64Sub`, `i64Div`, `u32Add`, `u32Sub`, `u64Add`, `u64Sub`（オーバーフローやゼロ除算はコンパイル時に `E066` で拒否）
+   - 明示的なオーバーフロー戦略: `i32CheckedAdd`（`Option[Int32]`）、`i32SaturatingAdd`（飽和加算）、`i32WrappingAdd`（2 の補数による厳密なラップアラウンド、公理 0）
+   - 安全なビット幅変換: 常に安全な拡幅（`i32ToI64`, `u32ToI64`, `u32ToU64`）と契約/Option 付きの縮小（`i64ToI32`, `i64TryToI32`）
+
+```scala
+import Prelude.*
+import MachineInt.*
+
+// オーバーフローしないことをコンパイル時に自動証明（公理 0・実行時証明コスト 0 バイト）
+def addPrices(priceA: Int32, priceB: Int32): Int32
+  requires (0z <= priceA.value)
+  requires (priceA.value <= 1_000_000z)
+  requires (0z <= priceB.value)
+  requires (priceB.value <= 1_000_000z)
+  ensures  (total => total.value === priceA.value + priceB.value) = {
+  i32Add(priceA, priceB)
+}
+
+// 任意の 2 つの Int32 は Int64 に拡幅すれば絶対にオーバーフローせずに加算できる
+def sumI32AsI64(a: Int32, b: Int32): Int64
+  ensures (total => total.value === a.value + b.value) = {
+  i64Add(i32ToI64(a), i32ToI64(b))
+}
+```
+
+コード抽出時には、`InInt32` / `InInt64` / `InUInt32` / `InUInt64` などの範囲不変条件や `requires` 証明引数、Farkas 証明書はすべて **0 バイトに消去**され、`Z` は Scala 3 の `scala.BigInt`、TypeScript/JavaScript の `bigint`、Haskell の `P.Integer`、OCaml の `Stdlib.Int64.t` へそのまま出力されます。
+
+実行可能なショーケースは [examples/VerifiedMachineInt.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedMachineInt.taut) で確認できます。
+
+```bash
+sbt "run check examples/VerifiedMachineInt.taut --strict"
+sbt "run extract examples/VerifiedMachineInt.taut --target scala3 --module ExtractedMachineInt --strict --total"
+```

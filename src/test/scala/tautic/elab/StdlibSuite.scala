@@ -118,8 +118,17 @@ class StdlibSuite extends FunSuite {
     }
   }
 
+  test("MachineInt.taut verifies 0-axiom Int32, Int64, UInt32, UInt64 and overflow-safe ops") {
+    val env = checkStdlibFile("MachineInt.taut")
+    assertEquals(env.kernelEnv.allPartialDefs, Set.empty[String], "MachineInt.taut must be 100% total")
+    for (sym <- List("i32Add", "i32CheckedAdd", "i32SaturatingAdd", "i32WrappingAdd", "i64Add", "i64WrappingAdd", "u32Add", "u32WrappingAdd", "u64Add", "i32ToI64", "i64ToI32")) {
+      assert(env.kernelEnv.defs.contains(sym), s"Missing MachineInt symbol $sym")
+      assertEquals(env.kernelEnv.defs(sym).axiomsUsed, Set.empty[String])
+    }
+  }
+
   test("all examples/*.taut verify 100% axiom-free") {
-    for (example <- List("HelloProof.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedContracts.taut", "VerifiedIO.taut")) {
+    for (example <- List("HelloProof.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedContracts.taut", "VerifiedMachineInt.taut", "VerifiedIO.taut")) {
       val path = Paths.get("examples", example)
       val source = java.nio.file.Files.readString(path)
       Elaborator.checkFile(path, ElabEnv(searchPaths = searchPaths)) match {

@@ -101,3 +101,49 @@ def setAccount(ledger: Map[Nat], accountId: Nat, balance: Nat): Map[Nat]
 sbt "run check examples/VerifiedContracts.taut --strict"
 sbt "run extract examples/VerifiedContracts.taut --target scala3 --module ExtractedContracts --strict --total"
 ```
+
+---
+
+## 5. Real-World Machine Integers (`Z`, `Int32`, `Int64`, `UInt32`, `UInt64`)
+
+Real production programs use fixed-width machine integers (`Int32`, `Int64`, `UInt32`, `UInt64`) where silent overflow, underflow, division by zero, and unsafe narrowing casts are major sources of bugs.
+
+Tautic supports them with **Approach B (Minimal Kernel `Z` + Zero-Axiom `stdlib/MachineInt.taut`)**:
+
+1. **Primitive arbitrary-precision integer `Z`**: O(1) kernel evaluation (`BigInt`), signed literals with `_` separators (`2_147_483_647z`, `-2_147_483_648z`), unary `-`, `+`, `-`, `*`, `/`, `%`, `zMod`, and comparisons (`<=`, `<`, `>=`, `>`, `==`, `!=`).
+2. **Sound Farkas Certificate Verifier (`ZFarkasVerifier`)**: `omega` synthesizes linear arithmetic Farkas certificates over `Z` and the trusted kernel verifies the exact `BigInt` combination with **0 axioms** (forged certificates are rejected with `K035`).
+3. **Bounded Machine Integer Library (`stdlib/MachineInt.taut`)**:
+   - `Int32` (`[-2^31, 2^31 - 1]`), `Int64` (`[-2^63, 2^63 - 1]`), `UInt32` (`[0, 2^32 - 1]`), `UInt64` (`[0, 2^64 - 1]`)
+   - Overflow-free contract ops: `i32Add`, `i32Sub`, `i32Mul`, `i32Div`, `i64Add`, `i64Sub`, `i64Div`, `u32Add`, `u32Sub`, `u64Add`, `u64Sub` (overflow or division by zero is rejected at compile time with `E066`)
+   - Explicit overflow policies: `i32CheckedAdd` (`Option[Int32]`), `i32SaturatingAdd`, `i32WrappingAdd` (exact two's-complement wrap-around mod `2^32`, 0 axioms)
+   - Safe conversions: free widening (`i32ToI64`, `u32ToI64`, `u32ToU64`) and checked narrowing (`i64ToI32`, `i64TryToI32`)
+
+```scala
+import Prelude.*
+import MachineInt.*
+
+// Compile-time overflow-free Int32 business logic (0 axioms, 0-byte proof erasure!)
+def addPrices(priceA: Int32, priceB: Int32): Int32
+  requires (0z <= priceA.value)
+  requires (priceA.value <= 1_000_000z)
+  requires (0z <= priceB.value)
+  requires (priceB.value <= 1_000_000z)
+  ensures  (total => total.value === priceA.value + priceB.value) = {
+  i32Add(priceA, priceB)
+}
+
+// ANY two Int32 values widen to Int64 and add without ever overflowing!
+def sumI32AsI64(a: Int32, b: Int32): Int64
+  ensures (total => total.value === a.value + b.value) = {
+  i64Add(i32ToI64(a), i32ToI64(b))
+}
+```
+
+During code extraction, every `InInt32`/`InInt64`/`InUInt32`/`InUInt64` invariant, `requires` argument, and Farkas certificate is erased to **0 bytes**, and `Z` extracts cleanly to `scala.BigInt` (Scala 3), `bigint` (TypeScript/JavaScript), `P.Integer` (Haskell), and `Stdlib.Int64.t` (OCaml).
+
+Run the runnable showcase in [examples/VerifiedMachineInt.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedMachineInt.taut):
+
+```bash
+sbt "run check examples/VerifiedMachineInt.taut --strict"
+sbt "run extract examples/VerifiedMachineInt.taut --target scala3 --module ExtractedMachineInt --strict --total"
+```

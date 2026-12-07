@@ -36,6 +36,7 @@ enum TokenKind {
   case Ident(name: String)
   case TypeLevel(level: Int) // Type0, Type1, Type2, ...
   case IntLit(value: Int)
+  case ZLit(value: BigInt)
   case Hole(name: Option[String]) // ? or ?goalName
   case Directive(name: String) // #check, #eval, #print, #axioms
   case Annotation(name: String) // @simp, @hint, @decreasing, ...
@@ -77,6 +78,8 @@ enum TokenKind {
   case Plus       // +
   case Minus      // -
   case Star       // *
+  case Slash      // /
+  case Percent    // %
   case Bang       // !
   case Tilde      // ~
 

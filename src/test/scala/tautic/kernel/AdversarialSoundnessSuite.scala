@@ -512,4 +512,57 @@ class AdversarialSoundnessSuite extends FunSuite {
     assert(mlCode.contains("and mod3Two (n : nat) : bool ="))
     assert(mlCode.contains("let trickyKeywords (typeArg : nat) (data : nat) (where : nat) (mod_ : nat) (fun_ : nat) (rec_ : nat) (end_ : nat) : nat ="))
   }
+
+  // =========================================================================
+  // 5. Kernel `ZFarkasVerifier` Adversarial Soundness (Forged Certificates -> K035)
+  // =========================================================================
+
+  test("kernel ZFarkasVerifier rejects forged certificates (negative weight, bogus False, wrong slack)") {
+    val env = checkOkAxiomFree("import Prelude.*").kernelEnv
+    val falseTy = Term.Ind("False")
+
+    // 1. Empty witness list claiming False
+    val forgedFalse = Term.ZFarkas(falseTy, Nil, Nil)
+    val res1 = TypeChecker.check(env, LocalCtx.empty, forgedFalse, falseTy)
+    assert(res1.isLeft, "Forged empty ZFarkas for False must be rejected")
+    assertEquals(res1.left.toOption.get.code, "K035")
+
+    // 2. Negative weight on an inequality hypothesis: `x <= 10` with weight `-1` trying to prove `10 <= x`
+    val xVar = Term.Var(1)
+    val leX10 = Term.apps(
+      Term.Ind("Eq"),
+      List(Term.Ind("Bool"), Term.ZOp(ZPrimOp.Le, List(xVar, Term.ZLit(10))), Term.Ctor("Bool", "True"))
+    )
+    val le10X = Term.apps(
+      Term.Ind("Eq"),
+      List(Term.Ind("Bool"), Term.ZOp(ZPrimOp.Le, List(Term.ZLit(10), xVar)), Term.Ctor("Bool", "True"))
+    )
+    val ctx = LocalCtx.empty.push("x", Term.ZType).push("h", Term.apps(
+      Term.Ind("Eq"),
+      List(Term.Ind("Bool"), Term.ZOp(ZPrimOp.Le, List(Term.Var(0), Term.ZLit(10))), Term.Ctor("Bool", "True"))
+    ))
+    val forgedNegWeight = Term.ZFarkas(le10X, List(ZFarkasTerm(Term.Var(0), BigInt(-1))), Nil)
+    val res2 = TypeChecker.check(env, ctx, forgedNegWeight, le10X)
+    assert(res2.isLeft, "Negative weight on inequality in ZFarkas must be rejected")
+    assertEquals(res2.left.toOption.get.code, "K035")
+
+    // 3. Wrong constant slack: `x <= 10` trying to prove `x <= 9` with weight `+1`
+    val leX9 = Term.apps(
+      Term.Ind("Eq"),
+      List(Term.Ind("Bool"), Term.ZOp(ZPrimOp.Le, List(xVar, Term.ZLit(9))), Term.Ctor("Bool", "True"))
+    )
+    val forgedSlack = Term.ZFarkas(leX9, List(ZFarkasTerm(Term.Var(0), BigInt(1))), Nil)
+    val res3 = TypeChecker.check(env, ctx, forgedSlack, leX9)
+    assert(res3.isLeft, "Tightening inequality slack in ZFarkas must be rejected")
+    assertEquals(res3.left.toOption.get.code, "K035")
+
+    // 4. Valid Farkas certificate: `x <= 10` proves `x <= 11` with weight `+1` (sanity check)
+    val leX11 = Term.apps(
+      Term.Ind("Eq"),
+      List(Term.Ind("Bool"), Term.ZOp(ZPrimOp.Le, List(xVar, Term.ZLit(11))), Term.Ctor("Bool", "True"))
+    )
+    val validCert = Term.ZFarkas(leX11, List(ZFarkasTerm(Term.Var(0), BigInt(1))), Nil)
+    assert(TypeChecker.check(env, ctx, validCert, leX11).isRight, "Valid Farkas certificate must be accepted")
+    val _ = leX10
+  }
 }

@@ -106,6 +106,7 @@ object HaskellEmitter {
 
     def typeIsDerivable(ty: ExtractedType): Boolean = ty match {
       case ExtractedType.TUnit          => true
+      case ExtractedType.TZ             => true
       case ExtractedType.TVar(_)        => true
       case ExtractedType.TFun(_, _)     => false
       case ExtractedType.TAny           => false
@@ -128,6 +129,7 @@ object HaskellEmitter {
   private def containsAny(ty: ExtractedType): Boolean = ty match {
     case ExtractedType.TAny          => true
     case ExtractedType.TUnit         => false
+    case ExtractedType.TZ            => false
     case ExtractedType.TVar(_)       => false
     case ExtractedType.TInd(_, args) => args.exists(containsAny)
     case ExtractedType.TFun(d, c)    => containsAny(d) || containsAny(c)
@@ -177,6 +179,7 @@ object HaskellEmitter {
 
   private def emitType(ty: ExtractedType): String = ty match {
     case ExtractedType.TUnit          => "()"
+    case ExtractedType.TZ             => "P.Integer"
     case ExtractedType.TVar(name)     => hsTypeVar(name)
     case ExtractedType.TAny           => "()"
     case ExtractedType.TInd(name, Nil) => hsTypeName(name)
@@ -192,6 +195,7 @@ object HaskellEmitter {
 
   private def emitTypeAtom(ty: ExtractedType): String = ty match {
     case ExtractedType.TUnit          => "()"
+    case ExtractedType.TZ             => "P.Integer"
     case ExtractedType.TVar(name)     => hsTypeVar(name)
     case ExtractedType.TAny           => "()"
     case ExtractedType.TInd(name, Nil) => hsTypeName(name)
@@ -200,6 +204,7 @@ object HaskellEmitter {
 
   private def isAtomicExpr(expr: ExtractedExpr): Boolean = expr match {
     case ExtractedExpr.EUnit               => true
+    case ExtractedExpr.EZLit(v)            => v >= 0
     case ExtractedExpr.EVar(_)             => true
     case ExtractedExpr.EConst(_, _)        => true
     case ExtractedExpr.ECtor(_, _, _, Nil) => true
@@ -225,6 +230,28 @@ object HaskellEmitter {
     expr match {
       case ExtractedExpr.EUnit =>
         "()"
+
+      case ExtractedExpr.EZLit(v) =>
+        if (v < 0) s"($v :: P.Integer)" else s"($v :: P.Integer)"
+
+      case ExtractedExpr.EZOp(op, args) =>
+        val es = args.map(emitAtom(_, indent))
+        val trueCtor = hsCtorName("Bool", "True")
+        val falseCtor = hsCtorName("Bool", "False")
+        (op, es) match {
+          case (tautic.kernel.ZPrimOp.Neg, List(a)) => s"(P.negate $a)"
+          case (tautic.kernel.ZPrimOp.Add, List(a, b)) => s"($a P.+ $b)"
+          case (tautic.kernel.ZPrimOp.Sub, List(a, b)) => s"($a P.- $b)"
+          case (tautic.kernel.ZPrimOp.Mul, List(a, b)) => s"($a P.* $b)"
+          case (tautic.kernel.ZPrimOp.Div, List(a, b)) => s"(if $b P.== 0 then 0 else P.quot $a $b)"
+          case (tautic.kernel.ZPrimOp.Rem, List(a, b)) => s"(if $b P.== 0 then 0 else P.rem $a $b)"
+          case (tautic.kernel.ZPrimOp.Mod, List(a, b)) =>
+            s"(if $b P.== 0 then 0 else P.mod $a (P.abs $b))"
+          case (tautic.kernel.ZPrimOp.Eq, List(a, b)) => s"(if $a P.== $b then $trueCtor else $falseCtor)"
+          case (tautic.kernel.ZPrimOp.Le, List(a, b)) => s"(if $a P.<= $b then $trueCtor else $falseCtor)"
+          case (tautic.kernel.ZPrimOp.Lt, List(a, b)) => s"(if $a P.< $b then $trueCtor else $falseCtor)"
+          case _ => """P.error "Tautic invalid ZOp arity""""
+        }
 
       case ExtractedExpr.EUnreachable(reason) =>
         s"""P.error "Tautic unreachable: ${escapeString(reason)}""""

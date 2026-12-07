@@ -1514,6 +1514,22 @@ object Elaborator {
         normTy match {
           case Value.VSort(_) => Right(term)
           case Value.VNeutral(NeutralHead.NConst(m), Nil) if MetaContext.isMeta(m) => Right(term)
+          case Value.VInd("Bool", Nil) if env.kernelEnv.inductives.contains("Eq") =>
+            term match {
+              case Term.ZOp(op, _) if op.returnsBool =>
+                Right(Term.apps(Term.Ind("Eq"), List(Term.Ind("Bool"), term, Term.Ctor("Bool", "True"))))
+              case Term.App(Term.Const("notBool"), inner @ Term.ZOp(op, _)) if op.returnsBool =>
+                Right(Term.apps(Term.Ind("Eq"), List(Term.Ind("Bool"), inner, Term.Ctor("Bool", "False"))))
+              case _ =>
+                Left(
+                  Diagnostic(
+                    Diagnostic.Severity.Error,
+                    "E040",
+                    s"Expected a type expression, found term of type '${Pretty.show(metaCtx.zonk(inferredTy, localCtx.depth), localCtx.names)}'",
+                    other.span
+                  )
+                )
+            }
           case _ =>
             Left(
               Diagnostic(
@@ -1632,6 +1648,12 @@ object Elaborator {
           (t, nextEnv)
         }
 
+      case SurfaceExpr.IntLitExpr(value, _) if expectedVal == Value.VZType =>
+        Right((Term.ZLit(BigInt(value)), env))
+
+      case SurfaceExpr.UnaryOpExpr("-", SurfaceExpr.IntLitExpr(value, _), _) if expectedVal == Value.VZType =>
+        Right((Term.ZLit(BigInt(-value)), env))
+
       case SurfaceExpr.VarExpr("refl", span) if isUnboundTermBuiltin(env, localCtx, "refl") =>
         expectedVal match {
           case Value.VInd("Eq", List(eqTyVal, lhsVal, rhsVal)) =>
@@ -1730,14 +1752,16 @@ object Elaborator {
         }
 
       case SurfaceExpr.IfExpr(cond, thenBranch, elseBranch, span) =>
-        val isSubsetTarget = expectedVal match {
-          case Value.VInd("Subset", _) => true
-          case _                       => false
+        val isRefinedOrBoundedTarget = expectedVal match {
+          case Value.VInd("Subset" | "Option" | "Int32" | "Int64" | "UInt32" | "UInt64", _) => true
+          case Value.VInd(indName, _) =>
+            env.kernelEnv.inductives.get(indName).exists(_.constructors.exists(_.fieldIsProp.contains(true)))
+          case _ => false
         }
         val isFlowTarget =
           env.kernelEnv.inductives.contains("Eq") &&
             env.kernelEnv.inductives.contains("Bool") &&
-            (isSubsetTarget || TypeChecker.inferSort(env.kernelEnv, localCtx, zonkedExpected).contains(Sort.Prop))
+            (isRefinedOrBoundedTarget || TypeChecker.inferSort(env.kernelEnv, localCtx, zonkedExpected).contains(Sort.Prop))
         if (isFlowTarget) {
           elaborateFlowSensitiveIf(env, metaCtx, localCtx, cond, thenBranch, elseBranch, zonkedExpected, span)
         } else {
@@ -1884,6 +1908,9 @@ object Elaborator {
         Right((buildNat(value), Term.Ind("Nat"), env))
       }
 
+    case SurfaceExpr.ZLitExpr(value, _) =>
+      Right((Term.ZLit(value), Term.ZType, env))
+
     case SurfaceExpr.BoolLitExpr(value, span) =>
       if (!env.kernelEnv.inductives.contains("Bool")) {
         Left(Diagnostic(Diagnostic.Severity.Error, "E051", s"Boolean literal '$value' requires 'Bool' to be in scope", span))
@@ -1945,12 +1972,30 @@ object Elaborator {
         if isUnboundTermBuiltin(env, localCtx, "cong") =>
       elaborateTermCong(env, metaCtx, localCtx, fnExpr, eqExpr, span)
 
+    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("zMod", _), List(aExpr, bExpr), _)
+        if isUnboundTermBuiltin(env, localCtx, "zMod") =>
+      for {
+        r1 <- checkExpr(env, metaCtx, localCtx, aExpr, Term.ZType)
+        (aTerm, env1) = r1
+        r2 <- checkExpr(env1, metaCtx, localCtx, bExpr, Term.ZType)
+        (bTerm, env2) = r2
+      } yield (Term.ZOp(ZPrimOp.Mod, List(aTerm, bTerm)), Term.ZType, env2)
+
     case SurfaceExpr.CallExpr(callee, args, span) =>
       elaborateCall(env, metaCtx, localCtx, callee, args, span)
 
     case SurfaceExpr.UnaryOpExpr(op, operand, span) =>
       op match {
         case "!" => elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("notBool", span), List(operand), span)
+        case "-" =>
+          operand match {
+            case SurfaceExpr.IntLitExpr(n, _) => Right((Term.ZLit(BigInt(-n)), Term.ZType, env))
+            case SurfaceExpr.ZLitExpr(n, _)   => Right((Term.ZLit(-n), Term.ZType, env))
+            case _ =>
+              checkExpr(env, metaCtx, localCtx, operand, Term.ZType).map { case (t, env1) =>
+                (Term.ZOp(ZPrimOp.Neg, List(t)), Term.ZType, env1)
+              }
+          }
         case "~" =>
           for {
             p <- elaborateType(env, metaCtx, localCtx, operand)
@@ -1981,19 +2026,31 @@ object Elaborator {
             r <- elaborateType(env, metaCtx, localCtx, right)
             _ <- requireSymbol(env, "Or", span)
           } yield (Term.apps(Term.Ind("Or"), List(l, r)), Term.USort(Sort.Prop), env)
-        case "+"  => elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("add", span), List(left, right), span)
-        case "-"  => elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("sub", span), List(left, right), span)
-        case "*"  => elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("mul", span), List(left, right), span)
+        case "+"  => elaborateNumOp(env, metaCtx, localCtx, left, right, "add", ZPrimOp.Add, flip = false, invert = false, span)
+        case "-"  => elaborateNumOp(env, metaCtx, localCtx, left, right, "sub", ZPrimOp.Sub, flip = false, invert = false, span)
+        case "*"  => elaborateNumOp(env, metaCtx, localCtx, left, right, "mul", ZPrimOp.Mul, flip = false, invert = false, span)
+        case "/"  =>
+          for {
+            r1 <- checkExpr(env, metaCtx, localCtx, left, Term.ZType)
+            (lTerm, env1) = r1
+            r2 <- checkExpr(env1, metaCtx, localCtx, right, Term.ZType)
+            (rTerm, env2) = r2
+          } yield (Term.ZOp(ZPrimOp.Div, List(lTerm, rTerm)), Term.ZType, env2)
+        case "%"  =>
+          for {
+            r1 <- checkExpr(env, metaCtx, localCtx, left, Term.ZType)
+            (lTerm, env1) = r1
+            r2 <- checkExpr(env1, metaCtx, localCtx, right, Term.ZType)
+            (rTerm, env2) = r2
+          } yield (Term.ZOp(ZPrimOp.Rem, List(lTerm, rTerm)), Term.ZType, env2)
         case "&&" => elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("andBool", span), List(left, right), span)
         case "||" => elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("orBool", span), List(left, right), span)
-        case "==" => elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("beq", span), List(left, right), span)
-        case "!=" =>
-          val eqCall = SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("beq", span), List(left, right), span)
-          elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("notBool", span), List(eqCall), span)
-        case "<=" => elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("ble", span), List(left, right), span)
-        case "<"  => elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("blt", span), List(left, right), span)
-        case ">=" => elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("ble", span), List(right, left), span)
-        case ">"  => elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("blt", span), List(right, left), span)
+        case "==" => elaborateNumOp(env, metaCtx, localCtx, left, right, "beq", ZPrimOp.Eq, flip = false, invert = false, span)
+        case "!=" => elaborateNumOp(env, metaCtx, localCtx, left, right, "beq", ZPrimOp.Eq, flip = false, invert = true, span)
+        case "<=" => elaborateNumOp(env, metaCtx, localCtx, left, right, "ble", ZPrimOp.Le, flip = false, invert = false, span)
+        case "<"  => elaborateNumOp(env, metaCtx, localCtx, left, right, "blt", ZPrimOp.Lt, flip = false, invert = false, span)
+        case ">=" => elaborateNumOp(env, metaCtx, localCtx, left, right, "ble", ZPrimOp.Le, flip = true, invert = false, span)
+        case ">"  => elaborateNumOp(env, metaCtx, localCtx, left, right, "blt", ZPrimOp.Lt, flip = true, invert = false, span)
         case "::" =>
           val consRef = SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr("List", span), "Cons", span)
           elaborateCall(env, metaCtx, localCtx, consRef, List(left, right), span)
@@ -2195,7 +2252,12 @@ object Elaborator {
       case None => ()
     }
 
-    // 4. Unqualified constructor name (if unambiguous!)
+    // 4. Built-in primitive arbitrary-precision integer type `Z : Type0`
+    if (name == "Z" && !localCtx.entries.exists(_.name == "Z") && !env.kernelEnv.contains("Z")) {
+      return Right((Term.ZType, Term.USort(Sort.Type(0)), env))
+    }
+
+    // 5. Unqualified constructor name (if unambiguous!)
     env.shortConstructors.get(name) match {
       case Some(List((indName, ctorName))) =>
         val ind = env.kernelEnv.inductives(indName)
@@ -2757,7 +2819,14 @@ object Elaborator {
 
   private def replaceVar(term: Term, targetIdx: Int, replacement: Term): Term = term match {
     case Term.Var(i) if i == targetIdx => replacement
-    case Term.USort(_) | Term.Var(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) => term
+    case Term.USort(_) | Term.Var(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) => term
+    case Term.ZOp(op, args) => Term.ZOp(op, args.map(replaceVar(_, targetIdx, replacement)))
+    case Term.ZFarkas(t, w1, w2) =>
+      Term.ZFarkas(
+        replaceVar(t, targetIdx, replacement),
+        w1.map(w => w.copy(hypProof = replaceVar(w.hypProof, targetIdx, replacement))),
+        w2.map(w => w.copy(hypProof = replaceVar(w.hypProof, targetIdx, replacement)))
+      )
     case Term.Pi(n, d, c) => Term.Pi(n, replaceVar(d, targetIdx, replacement), replaceVar(c, targetIdx + 1, Term.shift(replacement, 1)))
     case Term.Lam(n, d, b) => Term.Lam(n, replaceVar(d, targetIdx, replacement), replaceVar(b, targetIdx + 1, Term.shift(replacement, 1)))
     case Term.App(f, a) => Term.App(replaceVar(f, targetIdx, replacement), replaceVar(a, targetIdx, replacement))
@@ -3218,6 +3287,61 @@ object Elaborator {
 
   private def isUnboundTermBuiltin(env: ElabEnv, localCtx: LocalCtx, name: String): Boolean =
     !localCtx.entries.exists(_.name == name) && !env.kernelEnv.contains(name)
+
+  private def isZOperandHint(env: ElabEnv, metaCtx: MetaContext, localCtx: LocalCtx, e: SurfaceExpr): Boolean = e match {
+    case SurfaceExpr.ZLitExpr(_, _)        => true
+    case SurfaceExpr.UnaryOpExpr("-", _, _) => true
+    case _ =>
+      val probeMeta = new MetaContext()
+      inferExpr(env, probeMeta, localCtx, e) match {
+        case Right((_, ty, _)) =>
+          evalToValue(env.kernelEnv, localCtx, probeMeta.zonk(ty, localCtx.depth)) == Value.VZType
+        case Left(_) => false
+      }
+  }
+
+  /**
+   * Dispatches `+`, `-`, `*`, `<=`, `<`, `>=`, `>`, `==`, `!=` cleanly to primitive `Z`
+   * when either operand is `Z`, otherwise to `Nat` stdlib functions (100% backwards-compatible).
+   */
+  private def elaborateNumOp(
+    env: ElabEnv,
+    metaCtx: MetaContext,
+    localCtx: LocalCtx,
+    left: SurfaceExpr,
+    right: SurfaceExpr,
+    natFnName: String,
+    zOp: ZPrimOp,
+    flip: Boolean,
+    invert: Boolean,
+    span: Span
+  ): Either[Diagnostic, (Term, Term, ElabEnv)] = {
+    if (isZOperandHint(env, metaCtx, localCtx, left) || isZOperandHint(env, metaCtx, localCtx, right)) {
+      val (lhsExpr, rhsExpr) = if (flip) (right, left) else (left, right)
+      for {
+        r1 <- checkExpr(env, metaCtx, localCtx, lhsExpr, Term.ZType)
+        (lTerm, env1) = r1
+        r2 <- checkExpr(env1, metaCtx, localCtx, rhsExpr, Term.ZType)
+        (rTerm, env2) = r2
+        opTerm = Term.ZOp(zOp, List(lTerm, rTerm))
+        res <-
+          if (invert) {
+            requireSymbol(env2, "notBool", span).map(_ => (Term.App(Term.Const("notBool"), opTerm), Term.Ind("Bool"), env2))
+          } else {
+            val resTy = if (zOp.returnsBool) Term.Ind("Bool") else Term.ZType
+            Right((opTerm, resTy, env2))
+          }
+      } yield res
+    } else {
+      val (a1, a2) = if (flip) (right, left) else (left, right)
+      if (invert) {
+        val eqCall = SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(natFnName, span), List(a1, a2), span)
+        elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("notBool", span), List(eqCall), span)
+      } else {
+        elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr(natFnName, span), List(a1, a2), span)
+      }
+    }
+  }
 
   /**
    * Flow-sensitive `if (cond) { thenBranch } else { elseBranch }` in Prop positions:

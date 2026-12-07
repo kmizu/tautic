@@ -1,0 +1,78 @@
+module VerifiedMachineInt {
+  import Prelude.*
+  import MachineInt.*
+
+  // =========================================================================
+  // 1. Overflow-Free Int32 Business Logic (Verified Automatically, 0 Axioms!)
+  // =========================================================================
+
+  // Adding two small prices (0..1_000_000) can NEVER overflow Int32!
+  def addPrices(priceA: Int32, priceB: Int32): Int32
+    requires (0z <= priceA.value)
+    requires (priceA.value <= 1_000_000z)
+    requires (0z <= priceB.value)
+    requires (priceB.value <= 1_000_000z)
+    ensures  (total => total.value === priceA.value + priceB.value) = {
+    i32Add(priceA, priceB)
+  }
+
+  // Safe bank transfer: debiting a balance that covers the amount cannot underflow!
+  def withdraw(balance: Int64, amount: Int64): Int64
+    requires (0z <= amount.value)
+    requires (amount.value <= balance.value)
+    ensures  (next => 0z <= next.value) = {
+    i64Sub(balance, amount)
+  }
+
+  // Safe Int32 -> Int64 widening sum: ANY two Int32 values ALWAYS fit in Int64!
+  def sumI32AsI64(a: Int32, b: Int32): Int64
+    ensures (total => total.value === a.value + b.value) = {
+    val a64: Int64 = i32ToI64(a)
+    val b64: Int64 = i32ToI64(b)
+    i64Add(a64, b64)
+  }
+
+  // =========================================================================
+  // 2. Checked, Saturating, and Two's-Complement Wrapping Operations
+  // =========================================================================
+
+  def demoWrapMaxPlusOne: Int32 = i32WrappingAdd(i32Max, i32One)
+
+  def demoSaturateMaxPlusTen: Int32 = i32SaturatingAdd(i32Max, i32(10z))
+
+  def demoCheckedOverflow: Option[Int32] = i32CheckedAdd(i32Max, i32One)
+
+  def demoAddPrices: Int32 = addPrices(i32(450_000z), i32(550_000z))
+
+  def demoWithdraw: Int64 = withdraw(i64(10_000_000_000z), i64(2_500_000_000z))
+
+  def demoSumI32MaxAsI64: Int64 = sumI32AsI64(i32Max, i32Max)
+
+  def demoU32Wrap: UInt32 = u32WrappingAdd(u32(UInt32Max), u32(1z))
+
+  def demoSafeNarrow: Int32 = i64ToI32(i64(42z))
+
+  // =========================================================================
+  // 3. Verified Properties (Checked by Kernel Farkas Verifier, 0 Axioms!)
+  // =========================================================================
+
+  property wrapMaxEqualsMin: demoWrapMaxPlusOne.value === Int32Min = by {
+    reflexivity
+  }
+
+  property saturateMaxStaysMax: demoSaturateMaxPlusTen.value === Int32Max = by {
+    reflexivity
+  }
+
+  property u32WrapEqualsZero: demoU32Wrap.value === 0z = by {
+    reflexivity
+  }
+
+  property sumTwoI32MaxFitsInI64: demoSumI32MaxAsI64.value === 4_294_967_294z = by {
+    reflexivity
+  }
+
+  property signedLinearInequality(x: Z, y: Z, hx: -100z <= x, hy: y <= 50z): y - x <= 150z = by {
+    omega
+  }
+}

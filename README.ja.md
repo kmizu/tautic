@@ -73,7 +73,7 @@ Web 版（日本語 / English）: https://kmizu.github.io/tautic/#ja/home
 - [証明・タクティクと通常コードの関係](docs/ja/PROOFS_FOR_PROGRAMMERS.md)
 - [言語リファレンス](docs/ja/LANGUAGE.md)
 - [タクティク・クックブック](docs/ja/TACTICS_COOKBOOK.md)
-- [契約・篩型・検証済み標準ライブラリ](docs/ja/CONTRACTS.md)
+- [契約・篩型・マシン整数](docs/ja/CONTRACTS.md)
 - [検証済みコード抽出](docs/ja/EXTRACTION.md)
 - [IO・副作用プログラムの形式検証](docs/ja/IO_VERIFICATION.md)
 - [カーネル・型エラー解決ガイド](docs/ja/TROUBLESHOOTING.md)

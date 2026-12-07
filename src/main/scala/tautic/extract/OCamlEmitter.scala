@@ -128,6 +128,7 @@ object OCamlEmitter {
 
   private def isSyntacticValue(expr: ExtractedExpr): Boolean = expr match {
     case ExtractedExpr.EUnit              => true
+    case ExtractedExpr.EZLit(_)           => true
     case ExtractedExpr.EVar(_)            => true
     case ExtractedExpr.ELam(_, _, _)      => true
     case ExtractedExpr.ECtor(_, _, _, as) => as.forall(isSyntacticValue)
@@ -135,7 +136,7 @@ object OCamlEmitter {
   }
 
   private def collectTypeRefs(ty: ExtractedType, known: Set[String]): Set[String] = ty match {
-    case ExtractedType.TUnit | ExtractedType.TVar(_) | ExtractedType.TAny => Set.empty
+    case ExtractedType.TUnit | ExtractedType.TZ | ExtractedType.TVar(_) | ExtractedType.TAny => Set.empty
     case ExtractedType.TFun(d, c) => collectTypeRefs(d, known) ++ collectTypeRefs(c, known)
     case ExtractedType.TInd(name, args) =>
       val base = if (known.contains(name)) Set(name) else Set.empty[String]
@@ -143,7 +144,9 @@ object OCamlEmitter {
   }
 
   private def collectDefRefs(expr: ExtractedExpr, known: Set[String], shadowed: Set[String]): Set[String] = expr match {
-    case ExtractedExpr.EUnit | ExtractedExpr.EUnreachable(_) => Set.empty
+    case ExtractedExpr.EUnit | ExtractedExpr.EZLit(_) | ExtractedExpr.EUnreachable(_) => Set.empty
+    case ExtractedExpr.EZOp(_, args) =>
+      args.foldLeft(Set.empty[String])((acc, a) => acc ++ collectDefRefs(a, known, shadowed))
     case ExtractedExpr.EVar(name) =>
       if (!shadowed.contains(name) && known.contains(name)) Set(name) else Set.empty
     case ExtractedExpr.EConst(name, _) =>
@@ -232,6 +235,7 @@ object OCamlEmitter {
   private def containsAny(ty: ExtractedType): Boolean = ty match {
     case ExtractedType.TAny          => true
     case ExtractedType.TUnit         => false
+    case ExtractedType.TZ            => false
     case ExtractedType.TVar(_)       => false
     case ExtractedType.TInd(_, args) => args.exists(containsAny)
     case ExtractedType.TFun(d, c)    => containsAny(d) || containsAny(c)
@@ -298,6 +302,7 @@ object OCamlEmitter {
 
   private def emitType(ty: ExtractedType): String = ty match {
     case ExtractedType.TUnit          => "Stdlib.unit"
+    case ExtractedType.TZ             => "Stdlib.Int64.t"
     case ExtractedType.TVar(name)     => mlTypeVar(name)
     case ExtractedType.TAny           => "Obj.t"
     case ExtractedType.TInd(name, Nil) => mlTypeName(name)
@@ -315,6 +320,7 @@ object OCamlEmitter {
 
   private def emitTypeArg(ty: ExtractedType): String = ty match {
     case ExtractedType.TUnit          => "Stdlib.unit"
+    case ExtractedType.TZ             => "Stdlib.Int64.t"
     case ExtractedType.TVar(name)     => mlTypeVar(name)
     case ExtractedType.TAny           => "Obj.t"
     case ExtractedType.TInd(name, Nil) => mlTypeName(name)
@@ -328,6 +334,7 @@ object OCamlEmitter {
 
   private def isAtomicExpr(expr: ExtractedExpr, thunkedDefs: Set[String]): Boolean = expr match {
     case ExtractedExpr.EUnit               => true
+    case ExtractedExpr.EZLit(_)            => true
     case ExtractedExpr.EVar(_)             => true
     case ExtractedExpr.EConst(_, _)        => true
     case ExtractedExpr.ECtor(_, _, _, Nil) => true
@@ -354,6 +361,31 @@ object OCamlEmitter {
     expr match {
       case ExtractedExpr.EUnit =>
         "()"
+
+      case ExtractedExpr.EZLit(v) =>
+        if (v >= BigInt(Long.MinValue) && v <= BigInt(Long.MaxValue)) s"(${v}L)"
+        else s"""(Stdlib.Int64.of_string "$v")"""
+
+      case ExtractedExpr.EZOp(op, args) =>
+        val es = args.map(emitAtom(_, thunkedDefs, indent))
+        val trueCtor = mlCtorName("Bool", "True")
+        val falseCtor = mlCtorName("Bool", "False")
+        (op, es) match {
+          case (tautic.kernel.ZPrimOp.Neg, List(a)) => s"(Stdlib.Int64.neg $a)"
+          case (tautic.kernel.ZPrimOp.Add, List(a, b)) => s"(Stdlib.Int64.add $a $b)"
+          case (tautic.kernel.ZPrimOp.Sub, List(a, b)) => s"(Stdlib.Int64.sub $a $b)"
+          case (tautic.kernel.ZPrimOp.Mul, List(a, b)) => s"(Stdlib.Int64.mul $a $b)"
+          case (tautic.kernel.ZPrimOp.Div, List(a, b)) =>
+            s"(let _a = $a and _b = $b in if _b = 0L then 0L else Stdlib.Int64.div _a _b)"
+          case (tautic.kernel.ZPrimOp.Rem, List(a, b)) =>
+            s"(let _a = $a and _b = $b in if _b = 0L then 0L else Stdlib.Int64.rem _a _b)"
+          case (tautic.kernel.ZPrimOp.Mod, List(a, b)) =>
+            s"(let _a = $a and _b = $b in if _b = 0L then 0L else let _m = Stdlib.Int64.abs _b in let _r = Stdlib.Int64.rem _a _m in if _r < 0L then Stdlib.Int64.add _r _m else _r)"
+          case (tautic.kernel.ZPrimOp.Eq, List(a, b)) => s"(if Stdlib.Int64.equal $a $b then $trueCtor else $falseCtor)"
+          case (tautic.kernel.ZPrimOp.Le, List(a, b)) => s"(if Stdlib.Int64.compare $a $b <= 0 then $trueCtor else $falseCtor)"
+          case (tautic.kernel.ZPrimOp.Lt, List(a, b)) => s"(if Stdlib.Int64.compare $a $b < 0 then $trueCtor else $falseCtor)"
+          case _ => """failwith "Tautic invalid ZOp arity""""
+        }
 
       case ExtractedExpr.EUnreachable(reason) =>
         s"""failwith "Tautic unreachable: ${escapeString(reason)}""""

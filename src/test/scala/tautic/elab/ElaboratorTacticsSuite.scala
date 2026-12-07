@@ -733,4 +733,61 @@ class ElaboratorTacticsSuite extends FunSuite {
     assert(refineErr.isLeft, "Unsatisfied refinement predicate must be rejected")
     assertEquals(refineErr.left.toOption.get.code, "E068")
   }
+
+  test("machine integers: overflow, division-by-zero, and unsafe narrowing rejected at compile time (E066)") {
+    // 1. Int32 overflow rejected at compile time
+    val overflowSrc =
+      """
+        |import Prelude.*
+        |import MachineInt.*
+        |def badOverflow: Int32 = i32Add(i32Max, i32One)
+      """.stripMargin
+    val overflowErr = Elaborator.checkSource("badOverflow.taut", overflowSrc, baseEnv)
+    assert(overflowErr.isLeft, "Int32Max + 1 must be rejected at compile time")
+    assertEquals(overflowErr.left.toOption.get.code, "E066")
+
+    // 2. Out-of-range Int32 literal rejected at compile time
+    val outOfRangeSrc =
+      """
+        |import Prelude.*
+        |import MachineInt.*
+        |def tooBig: Int32 = i32(3_000_000_000z)
+      """.stripMargin
+    val rangeErr = Elaborator.checkSource("tooBig.taut", outOfRangeSrc, baseEnv)
+    assert(rangeErr.isLeft, "i32(3_000_000_000z) must be rejected at compile time")
+    assertEquals(rangeErr.left.toOption.get.code, "E066")
+
+    // 3. Division by zero rejected at compile time
+    val divZeroSrc =
+      """
+        |import Prelude.*
+        |import MachineInt.*
+        |def badDiv(a: Int32): Int32 = i32Div(a, i32Zero)
+      """.stripMargin
+    val divErr = Elaborator.checkSource("badDiv.taut", divZeroSrc, baseEnv)
+    assert(divErr.isLeft, "Division by zero must be rejected at compile time")
+    assertEquals(divErr.left.toOption.get.code, "E066")
+
+    // 4. Unchecked Int64 -> Int32 narrowing rejected at compile time
+    val narrowSrc =
+      """
+        |import Prelude.*
+        |import MachineInt.*
+        |def badNarrow(x: Int64): Int32 = i64ToI32(x)
+      """.stripMargin
+    val narrowErr = Elaborator.checkSource("badNarrow.taut", narrowSrc, baseEnv)
+    assert(narrowErr.isLeft, "Unchecked Int64 -> Int32 narrowing must be rejected at compile time")
+    assertEquals(narrowErr.left.toOption.get.code, "E066")
+
+    // 5. UInt32 underflow rejected at compile time
+    val u32UnderflowSrc =
+      """
+        |import Prelude.*
+        |import MachineInt.*
+        |def badSub: UInt32 = u32Sub(u32(5z), u32(10z))
+      """.stripMargin
+    val underflowErr = Elaborator.checkSource("badSub.taut", u32UnderflowSrc, baseEnv)
+    assert(underflowErr.isLeft, "UInt32 5 - 10 underflow must be rejected at compile time")
+    assertEquals(underflowErr.left.toOption.get.code, "E066")
+  }
 }

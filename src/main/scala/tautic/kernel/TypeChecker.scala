@@ -401,6 +401,36 @@ object TypeChecker {
           Right(Term.USort(sort.succ))
       }
 
+    case Term.ZType =>
+      Right(Term.USort(Sort.Type(0)))
+
+    case Term.ZLit(_) =>
+      Right(Term.ZType)
+
+    case Term.ZOp(op, args) =>
+      if (args.length != op.arity) {
+        Left(KernelError("K034", s"Primitive ZOp '$op' expects ${op.arity} argument(s), got ${args.length}"))
+      } else {
+        boundary {
+          for (arg <- args) {
+            check(kernelEnv, localCtx, arg, Term.ZType) match {
+              case Left(err) => break(Left(err))
+              case Right(()) => ()
+            }
+          }
+          if (op.returnsBool) {
+            if (!kernelEnv.inductives.contains("Bool")) {
+              Left(KernelError("K034", s"Primitive ZOp '$op' requires 'Bool' to be defined in KernelEnv"))
+            } else Right(Term.Ind("Bool"))
+          } else {
+            Right(Term.ZType)
+          }
+        }
+      }
+
+    case Term.ZFarkas(targetProp, witnesses, auxWitnesses) =>
+      ZFarkasVerifier.verify(kernelEnv, localCtx, targetProp, witnesses, auxWitnesses).map(_ => targetProp)
+
     case Term.Var(index) =>
       localCtx.lookupType(index) match {
         case Some(varType) => Right(varType)

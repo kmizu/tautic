@@ -160,8 +160,34 @@ object Termination {
     term: Term,
     state: GuardState
   ): Either[String, Unit] = term match {
-    case Term.USort(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) =>
+    case Term.USort(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) =>
       Right(())
+
+    case Term.ZOp(_, args) =>
+      boundary {
+        for (a <- args) {
+          checkGuarded(kernelEnv, fixName, a, state) match {
+            case Left(err) => break(Left(err))
+            case Right(()) => ()
+          }
+        }
+        Right(())
+      }
+
+    case Term.ZFarkas(targetProp, w1, w2) =>
+      boundary {
+        checkGuarded(kernelEnv, fixName, targetProp, state) match {
+          case Left(err) => break(Left(err))
+          case Right(()) => ()
+        }
+        for (w <- w1 ++ w2) {
+          checkGuarded(kernelEnv, fixName, w.hypProof, state) match {
+            case Left(err) => break(Left(err))
+            case Right(()) => ()
+          }
+        }
+        Right(())
+      }
 
     case Term.Var(index) =>
       val lvl = state.levelOf(index)
