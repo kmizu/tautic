@@ -57,3 +57,19 @@ curl -X POST http://localhost:8080/api/tasks -d "Unauthorized"   # -> 401
 curl -X POST http://localhost:8080/api/login                      # -> 200
 curl -X POST http://localhost:8080/api/tasks -d "Ship Tautic Web" # -> 201
 ```
+
+---
+
+## 4. 実務業務ロジック保証済み Web アプリ集（すべてブラウザでそのまま起動可能！）
+
+以下の 3 つの業務 Web アプリはすべて HTML ボタン付き UI・JSON API・全セッションに対する公理 0 の業務ロジック証明を備えています。
+
+1. **EC 注文・在庫・決済・返金（[examples/VerifiedEcommerceApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedEcommerceApp.taut)）**
+   - 売り越し禁止（`stock + reserved + shipped === 10`）、お金の保存則（`customerWallet + storeRevenue === 10_000`）、未決済出荷禁止・二重返金禁止・5xx 不在を全セッションに対して公理 0 で証明。
+   - 起動: `./bin/tautic serve-web examples/VerifiedEcommerceApp.taut --port 8080 --strict`
+2. **複式簿記・送金エスクロー（[examples/VerifiedEscrowApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedEscrowApp.taut)）**
+   - 貸借一致（`balA + balB + escrow === 100_000`）、1 日送金上限（`<= 50_000`）、二重確定禁止・5xx 不在を全セッションに対して公理 0 で証明。
+   - 起動: `./bin/tautic serve-web examples/VerifiedEscrowApp.taut --port 8081 --strict`
+3. **チケット・座席予約＆キャンセル返金（[examples/VerifiedBookingApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedBookingApp.taut)）**
+   - ダブルブッキング完全禁止（`available + held + confirmed === 50`）、20% キャンセル手数料差し引き後の返金・売上一致（`customerBalance + venueRevenue === 100_000`）、完売時拒否を公理 0 で証明。
+   - 起動: `./bin/tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict`

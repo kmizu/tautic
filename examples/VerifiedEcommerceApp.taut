@@ -1,0 +1,339 @@
+module VerifiedEcommerceApp {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Web.*
+  import Temporal.*
+
+  // =========================================================================
+  // 1. Verified E-Commerce Order, Inventory, Payment & Refund Web App
+  //    Run live: `./bin/tautic serve-web examples/VerifiedEcommerceApp.taut --port 8080 --strict`
+  // =========================================================================
+
+  def InitialStock: Z = 10z
+  def InitialMoney: Z = 10_000z
+  def ItemPrice: Z    = 1_500z
+
+  enum OrderStatus: Type {
+    case Draft
+    case Reserved
+    case Paid
+    case Shipped
+    case Cancelled
+    case Refunded
+  }
+
+  def statusName(st: OrderStatus): String = {
+    st match {
+      case OrderStatus.Draft     => "Draft"
+      case OrderStatus.Reserved  => "Reserved"
+      case OrderStatus.Paid      => "Paid"
+      case OrderStatus.Shipped   => "Shipped"
+      case OrderStatus.Cancelled => "Cancelled"
+      case OrderStatus.Refunded  => "Refunded"
+    }
+  }
+
+  case class ShopState(
+    status: OrderStatus,
+    stock: Z,
+    reserved: Z,
+    shipped: Z,
+    customerWallet: Z,
+    storeRevenue: Z
+  )
+
+  def initShop: ShopState =
+    ShopState(OrderStatus.Draft, InitialStock, 0z, 0z, InitialMoney, 0z)
+
+  def shopJson(s: ShopState): String = {
+    "{\"status\":\"" ++ statusName(s.status) ++
+      "\",\"stock\":" ++ zToString(s.stock) ++
+      ",\"reserved\":" ++ zToString(s.reserved) ++
+      ",\"shipped\":" ++ zToString(s.shipped) ++
+      ",\"customerWallet\":" ++ zToString(s.customerWallet) ++
+      ",\"storeRevenue\":" ++ zToString(s.storeRevenue) ++ "}"
+  }
+
+  def renderShopPage(s: ShopState): String = {
+    htmlPage(
+      "Tautic Verified E-Commerce",
+      [
+        h1("Tautic Verified E-Commerce Ledger"),
+        p("Order Status: " ++ statusName(s.status)),
+        p("Inventory: stock=" ++ zToString(s.stock) ++ ", reserved=" ++ zToString(s.reserved) ++ ", shipped=" ++ zToString(s.shipped)),
+        p("Accounting: wallet=" ++ zToString(s.customerWallet) ++ ", revenue=" ++ zToString(s.storeRevenue)),
+        postButton("/api/reserve", "1. Reserve Item"),
+        postButton("/api/pay", "2. Pay (1500)"),
+        postButton("/api/ship", "3. Ship Order"),
+        postButton("/api/cancel", "Cancel Reservation"),
+        postButton("/api/refund", "Refund Paid Order"),
+        postButton("/api/new", "Start New Order")
+      ]
+    )
+  }
+
+  // Modular business actions (each verified independently -> instant verification!)
+  def doReserve(s: ShopState): StepOut[ShopState] = {
+    s.status match {
+      case OrderStatus.Draft =>
+        if (1z <= s.stock) {
+          val next = ShopState(OrderStatus.Reserved, s.stock - 1z, s.reserved + 1z, s.shipped, s.customerWallet, s.storeRevenue)
+          StepOut[ShopState](next, okJson(shopJson(next)))
+        } else {
+          StepOut[ShopState](s, badRequest("Out of stock"))
+        }
+      case _ => StepOut[ShopState](s, badRequest("Order must be Draft to reserve"))
+    }
+  }
+
+  def doPay(s: ShopState): StepOut[ShopState] = {
+    s.status match {
+      case OrderStatus.Reserved =>
+        if (ItemPrice <= s.customerWallet) {
+          val next = ShopState(OrderStatus.Paid, s.stock, s.reserved, s.shipped, s.customerWallet - ItemPrice, s.storeRevenue + ItemPrice)
+          StepOut[ShopState](next, okJson(shopJson(next)))
+        } else {
+          StepOut[ShopState](s, badRequest("Insufficient wallet balance"))
+        }
+      case _ => StepOut[ShopState](s, badRequest("Order must be Reserved to pay"))
+    }
+  }
+
+  def doShip(s: ShopState): StepOut[ShopState] = {
+    s.status match {
+      case OrderStatus.Paid =>
+        if (1z <= s.reserved) {
+          val next = ShopState(OrderStatus.Shipped, s.stock, s.reserved - 1z, s.shipped + 1z, s.customerWallet, s.storeRevenue)
+          StepOut[ShopState](next, okJson(shopJson(next)))
+        } else {
+          StepOut[ShopState](s, badRequest("No reserved item to ship"))
+        }
+      case _ => StepOut[ShopState](s, badRequest("Cannot ship unpaid order"))
+    }
+  }
+
+  def doCancel(s: ShopState): StepOut[ShopState] = {
+    s.status match {
+      case OrderStatus.Reserved =>
+        if (1z <= s.reserved) {
+          val next = ShopState(OrderStatus.Cancelled, s.stock + 1z, s.reserved - 1z, s.shipped, s.customerWallet, s.storeRevenue)
+          StepOut[ShopState](next, okJson(shopJson(next)))
+        } else {
+          StepOut[ShopState](s, badRequest("No reservation to cancel"))
+        }
+      case _ => StepOut[ShopState](s, badRequest("Only Reserved order can be cancelled"))
+    }
+  }
+
+  def doRefund(s: ShopState): StepOut[ShopState] = {
+    s.status match {
+      case OrderStatus.Paid =>
+        if (1z <= s.reserved) {
+          if (ItemPrice <= s.storeRevenue) {
+            val next = ShopState(OrderStatus.Refunded, s.stock + 1z, s.reserved - 1z, s.shipped, s.customerWallet + ItemPrice, s.storeRevenue - ItemPrice)
+            StepOut[ShopState](next, okJson(shopJson(next)))
+          } else {
+            StepOut[ShopState](s, badRequest("Insufficient store revenue"))
+          }
+        } else {
+          StepOut[ShopState](s, badRequest("No reserved item to return"))
+        }
+      case _ => StepOut[ShopState](s, badRequest("Only Paid order can be refunded"))
+    }
+  }
+
+  def doNewOrder(s: ShopState): StepOut[ShopState] = {
+    s.status match {
+      case OrderStatus.Shipped => {
+        val next = ShopState(OrderStatus.Draft, s.stock, s.reserved, s.shipped, s.customerWallet, s.storeRevenue)
+        StepOut[ShopState](next, okJson(shopJson(next)))
+      }
+      case OrderStatus.Cancelled => {
+        val next = ShopState(OrderStatus.Draft, s.stock, s.reserved, s.shipped, s.customerWallet, s.storeRevenue)
+        StepOut[ShopState](next, okJson(shopJson(next)))
+      }
+      case OrderStatus.Refunded => {
+        val next = ShopState(OrderStatus.Draft, s.stock, s.reserved, s.shipped, s.customerWallet, s.storeRevenue)
+        StepOut[ShopState](next, okJson(shopJson(next)))
+      }
+      case _ => StepOut[ShopState](s, badRequest("Finish or cancel active order first"))
+    }
+  }
+
+  def handleShop(s: ShopState, req: HttpRequest): StepOut[ShopState] = {
+    req.method match {
+      case HttpMethod.Get =>
+        if (req.path == "/") { StepOut[ShopState](s, okHtml(renderShopPage(s))) }
+        else {
+          if (req.path == "/api/state") { StepOut[ShopState](s, okJson(shopJson(s))) }
+          else { StepOut[ShopState](s, notFound("Route not found")) }
+        }
+      case HttpMethod.Post =>
+        if (req.path == "/api/reserve") { doReserve(s) }
+        else {
+          if (req.path == "/api/pay") { doPay(s) }
+          else {
+            if (req.path == "/api/ship") { doShip(s) }
+            else {
+              if (req.path == "/api/cancel") { doCancel(s) }
+              else {
+                if (req.path == "/api/refund") { doRefund(s) }
+                else {
+                  if (req.path == "/api/new") { doNewOrder(s) }
+                  else { StepOut[ShopState](s, notFound("Route not found")) }
+                }
+              }
+            }
+          }
+        }
+      case HttpMethod.Put    => StepOut[ShopState](s, notFound("Method not allowed"))
+      case HttpMethod.Delete => StepOut[ShopState](s, notFound("Method not allowed"))
+    }
+  }
+
+  def app: WebApp[ShopState] =
+    WebApp[ShopState](initShop, (s: ShopState) => (req: HttpRequest) => handleShop(s, req))
+
+  // =========================================================================
+  // 2. Universal Business-Logic Guarantees (0 Axioms, ALL HTTP Sessions!)
+  // =========================================================================
+
+  def ShopInv(s: ShopState): Prop =
+    (0z <= s.stock) /\
+    (0z <= s.reserved) /\
+    (0z <= s.shipped) /\
+    (s.stock + s.reserved + s.shipped === InitialStock) /\
+    (0z <= s.customerWallet) /\
+    (0z <= s.storeRevenue) /\
+    (s.customerWallet + s.storeRevenue === InitialMoney)
+
+  def NoServerError(r: HttpResponse): Prop = (200z <= r.status) /\ (r.status <= 499z)
+
+  property initShopValid: ShopInv(initShop) = by { omega }
+
+  property reservePreserves(s: ShopState, h: ShopInv(s)): ShopInv(doReserve(s).state) = by {
+    cases(s.status) <;> try { omega } <;> cases(1z <= s.stock, hS) <;> omega
+  }
+  property payPreserves(s: ShopState, h: ShopInv(s)): ShopInv(doPay(s).state) = by {
+    cases(s.status) <;> try { omega } <;> cases(ItemPrice <= s.customerWallet, hW) <;> omega
+  }
+  property shipPreserves(s: ShopState, h: ShopInv(s)): ShopInv(doShip(s).state) = by {
+    cases(s.status) <;> try { omega } <;> cases(1z <= s.reserved, hR) <;> omega
+  }
+  property cancelPreserves(s: ShopState, h: ShopInv(s)): ShopInv(doCancel(s).state) = by {
+    cases(s.status) <;> try { omega } <;> cases(1z <= s.reserved, hR) <;> omega
+  }
+  property refundPreserves(s: ShopState, h: ShopInv(s)): ShopInv(doRefund(s).state) = by {
+    cases(s.status) <;> try { omega } <;> cases(1z <= s.reserved, hR) <;> try { omega } <;> cases(ItemPrice <= s.storeRevenue, hRev) <;> omega
+  }
+  property newOrderPreserves(s: ShopState, h: ShopInv(s)): ShopInv(doNewOrder(s).state) = by {
+    cases(s.status) <;> omega
+  }
+
+  property handleShopPreservesInv(s: ShopState, req: HttpRequest, h: ShopInv(s)):
+    ShopInv(handleShop(s, req).state) = by {
+    cases(req)
+    cases(method) <;> try { exact(h) }
+    all { try { cases(path == "/") <;> try { exact(h) } } }
+    all { try { cases(path == "/api/state") <;> try { exact(h) } } }
+    all { try { cases(path == "/api/reserve") <;> try { exact(reservePreserves(s, h)) } } }
+    all { try { cases(path == "/api/pay") <;> try { exact(payPreserves(s, h)) } } }
+    all { try { cases(path == "/api/ship") <;> try { exact(shipPreserves(s, h)) } } }
+    all { try { cases(path == "/api/cancel") <;> try { exact(cancelPreserves(s, h)) } } }
+    all { try { cases(path == "/api/refund") <;> try { exact(refundPreserves(s, h)) } } }
+    all { try { cases(path == "/api/new") <;> try { exact(newOrderPreserves(s, h)) } } }
+    all { exact(h) }
+  }
+
+  // UNIVERSAL SAFETY (`[] ShopInv`): holds across EVERY possible HTTP session of ANY length!
+  property alwaysConservesInventoryAndMoney(reqs: List[HttpRequest]):
+    Always[ShopState](ShopInv, runTrace[ShopState](app, app.init, reqs)) = {
+    safetyAlways[ShopState](
+      app,
+      ShopInv,
+      initShopValid,
+      (s: ShopState) => (req: HttpRequest) => (h: ShopInv(s)) => handleShopPreservesInv(s, req, h),
+      reqs
+    )
+  }
+
+  property reserveNo5xx(s: ShopState): NoServerError(doReserve(s).response) = by {
+    cases(s.status) <;> try { omega } <;> cases(1z <= s.stock) <;> omega
+  }
+  property payNo5xx(s: ShopState): NoServerError(doPay(s).response) = by {
+    cases(s.status) <;> try { omega } <;> cases(ItemPrice <= s.customerWallet) <;> omega
+  }
+  property shipNo5xx(s: ShopState): NoServerError(doShip(s).response) = by {
+    cases(s.status) <;> try { omega } <;> cases(1z <= s.reserved) <;> omega
+  }
+  property cancelNo5xx(s: ShopState): NoServerError(doCancel(s).response) = by {
+    cases(s.status) <;> try { omega } <;> cases(1z <= s.reserved) <;> omega
+  }
+  property refundNo5xx(s: ShopState): NoServerError(doRefund(s).response) = by {
+    cases(s.status) <;> try { omega } <;> cases(1z <= s.reserved) <;> try { omega } <;> cases(ItemPrice <= s.storeRevenue) <;> omega
+  }
+  property newOrderNo5xx(s: ShopState): NoServerError(doNewOrder(s).response) = by {
+    cases(s.status) <;> omega
+  }
+
+  property handleShopNo5xx(s: ShopState, req: HttpRequest, h: ShopInv(s)):
+    NoServerError(handleShop(s, req).response) = by {
+    cases(req)
+    cases(method) <;> try { omega }
+    all { try { cases(path == "/") <;> try { omega } } }
+    all { try { cases(path == "/api/state") <;> try { omega } } }
+    all { try { cases(path == "/api/reserve") <;> try { exact(reserveNo5xx(s)) } } }
+    all { try { cases(path == "/api/pay") <;> try { exact(payNo5xx(s)) } } }
+    all { try { cases(path == "/api/ship") <;> try { exact(shipNo5xx(s)) } } }
+    all { try { cases(path == "/api/cancel") <;> try { exact(cancelNo5xx(s)) } } }
+    all { try { cases(path == "/api/refund") <;> try { exact(refundNo5xx(s)) } } }
+    all { try { cases(path == "/api/new") <;> try { exact(newOrderNo5xx(s)) } } }
+    all { omega }
+  }
+
+  property neverReturns5xx(reqs: List[HttpRequest]):
+    Always[HttpResponse](NoServerError, runResponses[ShopState](app, app.init, reqs)) = {
+    responseSafety[ShopState](
+      app,
+      ShopInv,
+      NoServerError,
+      initShopValid,
+      (s: ShopState) => (req: HttpRequest) => (h: ShopInv(s)) => handleShopPreservesInv(s, req, h),
+      (s: ShopState) => (req: HttpRequest) => (h: ShopInv(s)) => handleShopNo5xx(s, req, h),
+      reqs
+    )
+  }
+
+  // Illegal transition blocked: shipping a Reserved (unpaid) order ALWAYS returns 400!
+  property cannotShipBeforePayment(st: Z, res: Z, sh: Z, wal: Z, rev: Z):
+    handleShop(ShopState(OrderStatus.Reserved, st, res, sh, wal, rev), HttpRequest(HttpMethod.Post, "/api/ship", "")).response.status === 400z = by {
+    reflexivity
+  }
+
+  // Double-refund blocked: refunding an already Refunded order ALWAYS returns 400!
+  property cannotDoubleRefund(st: Z, res: Z, sh: Z, wal: Z, rev: Z):
+    handleShop(ShopState(OrderStatus.Refunded, st, res, sh, wal, rev), HttpRequest(HttpMethod.Post, "/api/refund", "")).response.status === 400z = by {
+    reflexivity
+  }
+
+  // LTL Liveness (`Eventually Shipped`)
+  def orderWorkflow: List[HttpRequest] = [
+    HttpRequest(HttpMethod.Post, "/api/reserve", ""),
+    HttpRequest(HttpMethod.Post, "/api/ship", ""),
+    HttpRequest(HttpMethod.Post, "/api/pay", ""),
+    HttpRequest(HttpMethod.Post, "/api/ship", "")
+  ]
+
+  def IsShipped(s: ShopState): Prop = s.status === OrderStatus.Shipped
+
+  property orderEventuallyShips:
+    Eventually[ShopState](IsShipped, runTrace[ShopState](app, app.init, orderWorkflow)) = by {
+    right
+    right
+    right
+    right
+    left
+    refl
+  }
+}

@@ -1,0 +1,292 @@
+module VerifiedEscrowApp {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Web.*
+  import Temporal.*
+
+  // =========================================================================
+  // 2. Verified Double-Entry Bank & Escrow Ledger Web App
+  //    Run live: `./bin/tautic serve-web examples/VerifiedEscrowApp.taut --port 8081 --strict`
+  // =========================================================================
+
+  def TotalSupply: Z    = 100_000z
+  def TransferAmount: Z = 10_000z
+  def DailyLimit: Z     = 50_000z
+
+  enum EscrowStatus: Type {
+    case Idle
+    case Held
+    case Released
+    case Cancelled
+  }
+
+  def escrowStatusName(st: EscrowStatus): String = {
+    st match {
+      case EscrowStatus.Idle      => "Idle"
+      case EscrowStatus.Held      => "Held"
+      case EscrowStatus.Released  => "Released"
+      case EscrowStatus.Cancelled => "Cancelled"
+    }
+  }
+
+  case class LedgerState(
+    balA: Z,
+    balB: Z,
+    escrow: Z,
+    status: EscrowStatus,
+    dailyTransferred: Z
+  )
+
+  def initLedger: LedgerState =
+    LedgerState(TotalSupply, 0z, 0z, EscrowStatus.Idle, 0z)
+
+  def ledgerJson(s: LedgerState): String = {
+    "{\"balA\":" ++ zToString(s.balA) ++
+      ",\"balB\":" ++ zToString(s.balB) ++
+      ",\"escrow\":" ++ zToString(s.escrow) ++
+      ",\"status\":\"" ++ escrowStatusName(s.status) ++
+      "\",\"dailyTransferred\":" ++ zToString(s.dailyTransferred) ++ "}"
+  }
+
+  def renderLedgerPage(s: LedgerState): String = {
+    htmlPage(
+      "Tautic Verified Double-Entry Escrow",
+      [
+        h1("Tautic Verified Double-Entry Bank & Escrow"),
+        p("Account A: " ++ zToString(s.balA) ++ " | Account B: " ++ zToString(s.balB) ++ " | Escrow: " ++ zToString(s.escrow)),
+        p("Escrow Status: " ++ escrowStatusName(s.status) ++ " | Daily Transferred: " ++ zToString(s.dailyTransferred) ++ " / " ++ zToString(DailyLimit)),
+        postButton("/api/transfer", "Direct Transfer A -> B (10,000)"),
+        postButton("/api/escrow/hold", "Hold in Escrow (10,000)"),
+        postButton("/api/escrow/release", "Release Escrow -> B"),
+        postButton("/api/escrow/cancel", "Cancel Escrow -> A"),
+        postButton("/api/escrow/reset", "New Escrow Deal")
+      ]
+    )
+  }
+
+  // Modular double-entry actions
+  def doTransfer(s: LedgerState): StepOut[LedgerState] = {
+    if (TransferAmount <= s.balA) {
+      if (s.dailyTransferred + TransferAmount <= DailyLimit) {
+        val next = LedgerState(s.balA - TransferAmount, s.balB + TransferAmount, s.escrow, s.status, s.dailyTransferred + TransferAmount)
+        StepOut[LedgerState](next, okJson(ledgerJson(next)))
+      } else {
+        StepOut[LedgerState](s, badRequest("Daily transfer limit exceeded"))
+      }
+    } else {
+      StepOut[LedgerState](s, badRequest("Insufficient balance in Account A"))
+    }
+  }
+
+  def doHold(s: LedgerState): StepOut[LedgerState] = {
+    s.status match {
+      case EscrowStatus.Idle =>
+        if (TransferAmount <= s.balA) {
+          val next = LedgerState(s.balA - TransferAmount, s.balB, s.escrow + TransferAmount, EscrowStatus.Held, s.dailyTransferred)
+          StepOut[LedgerState](next, okJson(ledgerJson(next)))
+        } else {
+          StepOut[LedgerState](s, badRequest("Insufficient balance in Account A"))
+        }
+      case _ => StepOut[LedgerState](s, badRequest("Escrow must be Idle to hold"))
+    }
+  }
+
+  def doRelease(s: LedgerState): StepOut[LedgerState] = {
+    s.status match {
+      case EscrowStatus.Held =>
+        if (TransferAmount <= s.escrow) {
+          if (s.dailyTransferred + TransferAmount <= DailyLimit) {
+            val next = LedgerState(s.balA, s.balB + TransferAmount, s.escrow - TransferAmount, EscrowStatus.Released, s.dailyTransferred + TransferAmount)
+            StepOut[LedgerState](next, okJson(ledgerJson(next)))
+          } else {
+            StepOut[LedgerState](s, badRequest("Daily transfer limit exceeded"))
+          }
+        } else {
+          StepOut[LedgerState](s, badRequest("Escrow balance too low"))
+        }
+      case _ => StepOut[LedgerState](s, badRequest("Escrow must be Held to release"))
+    }
+  }
+
+  def doCancelEscrow(s: LedgerState): StepOut[LedgerState] = {
+    s.status match {
+      case EscrowStatus.Held =>
+        if (TransferAmount <= s.escrow) {
+          val next = LedgerState(s.balA + TransferAmount, s.balB, s.escrow - TransferAmount, EscrowStatus.Cancelled, s.dailyTransferred)
+          StepOut[LedgerState](next, okJson(ledgerJson(next)))
+        } else {
+          StepOut[LedgerState](s, badRequest("Escrow balance too low"))
+        }
+      case _ => StepOut[LedgerState](s, badRequest("Escrow must be Held to cancel"))
+    }
+  }
+
+  def doResetEscrow(s: LedgerState): StepOut[LedgerState] = {
+    s.status match {
+      case EscrowStatus.Released => {
+        val next = LedgerState(s.balA, s.balB, s.escrow, EscrowStatus.Idle, s.dailyTransferred)
+        StepOut[LedgerState](next, okJson(ledgerJson(next)))
+      }
+      case EscrowStatus.Cancelled => {
+        val next = LedgerState(s.balA, s.balB, s.escrow, EscrowStatus.Idle, s.dailyTransferred)
+        StepOut[LedgerState](next, okJson(ledgerJson(next)))
+      }
+      case _ => StepOut[LedgerState](s, badRequest("Finish or cancel active escrow first"))
+    }
+  }
+
+  def handleLedger(s: LedgerState, req: HttpRequest): StepOut[LedgerState] = {
+    req.method match {
+      case HttpMethod.Get =>
+        if (req.path == "/") { StepOut[LedgerState](s, okHtml(renderLedgerPage(s))) }
+        else {
+          if (req.path == "/api/state") { StepOut[LedgerState](s, okJson(ledgerJson(s))) }
+          else { StepOut[LedgerState](s, notFound("Route not found")) }
+        }
+      case HttpMethod.Post =>
+        if (req.path == "/api/transfer") { doTransfer(s) }
+        else {
+          if (req.path == "/api/escrow/hold") { doHold(s) }
+          else {
+            if (req.path == "/api/escrow/release") { doRelease(s) }
+            else {
+              if (req.path == "/api/escrow/cancel") { doCancelEscrow(s) }
+              else {
+                if (req.path == "/api/escrow/reset") { doResetEscrow(s) }
+                else { StepOut[LedgerState](s, notFound("Route not found")) }
+              }
+            }
+          }
+        }
+      case HttpMethod.Put    => StepOut[LedgerState](s, notFound("Method not allowed"))
+      case HttpMethod.Delete => StepOut[LedgerState](s, notFound("Method not allowed"))
+    }
+  }
+
+  def app: WebApp[LedgerState] =
+    WebApp[LedgerState](initLedger, (s: LedgerState) => (req: HttpRequest) => handleLedger(s, req))
+
+  // =========================================================================
+  // 2. Universal Double-Entry & Limit Guarantees (0 Axioms, ALL Sessions!)
+  // =========================================================================
+
+  def LedgerInv(s: LedgerState): Prop =
+    (0z <= s.balA) /\
+    (0z <= s.balB) /\
+    (0z <= s.escrow) /\
+    (s.balA + s.balB + s.escrow === TotalSupply) /\
+    (0z <= s.dailyTransferred) /\
+    (s.dailyTransferred <= DailyLimit)
+
+  def NoServerError(r: HttpResponse): Prop = (200z <= r.status) /\ (r.status <= 499z)
+
+  property initLedgerValid: LedgerInv(initLedger) = by { omega }
+
+  property transferPreserves(s: LedgerState, h: LedgerInv(s)): LedgerInv(doTransfer(s).state) = by {
+    cases(TransferAmount <= s.balA, hA) <;> try { omega } <;> cases(s.dailyTransferred + TransferAmount <= DailyLimit, hL) <;> omega
+  }
+  property holdPreserves(s: LedgerState, h: LedgerInv(s)): LedgerInv(doHold(s).state) = by {
+    cases(s.status) <;> try { omega } <;> cases(TransferAmount <= s.balA, hA) <;> omega
+  }
+  property releasePreserves(s: LedgerState, h: LedgerInv(s)): LedgerInv(doRelease(s).state) = by {
+    cases(s.status) <;> try { omega } <;> cases(TransferAmount <= s.escrow, hE) <;> try { omega } <;> cases(s.dailyTransferred + TransferAmount <= DailyLimit, hL) <;> omega
+  }
+  property cancelEscrowPreserves(s: LedgerState, h: LedgerInv(s)): LedgerInv(doCancelEscrow(s).state) = by {
+    cases(s.status) <;> try { omega } <;> cases(TransferAmount <= s.escrow, hE) <;> omega
+  }
+  property resetEscrowPreserves(s: LedgerState, h: LedgerInv(s)): LedgerInv(doResetEscrow(s).state) = by {
+    cases(s.status) <;> omega
+  }
+
+  property handleLedgerPreservesInv(s: LedgerState, req: HttpRequest, h: LedgerInv(s)):
+    LedgerInv(handleLedger(s, req).state) = by {
+    cases(req)
+    cases(method) <;> try { exact(h) }
+    all { try { cases(path == "/") <;> try { exact(h) } } }
+    all { try { cases(path == "/api/state") <;> try { exact(h) } } }
+    all { try { cases(path == "/api/transfer") <;> try { exact(transferPreserves(s, h)) } } }
+    all { try { cases(path == "/api/escrow/hold") <;> try { exact(holdPreserves(s, h)) } } }
+    all { try { cases(path == "/api/escrow/release") <;> try { exact(releasePreserves(s, h)) } } }
+    all { try { cases(path == "/api/escrow/cancel") <;> try { exact(cancelEscrowPreserves(s, h)) } } }
+    all { try { cases(path == "/api/escrow/reset") <;> try { exact(resetEscrowPreserves(s, h)) } } }
+    all { exact(h) }
+  }
+
+  // UNIVERSAL SAFETY (`[] LedgerInv`): double-entry conservation holds for ALL sessions!
+  property alwaysConservesDoubleEntry(reqs: List[HttpRequest]):
+    Always[LedgerState](LedgerInv, runTrace[LedgerState](app, app.init, reqs)) = {
+    safetyAlways[LedgerState](
+      app,
+      LedgerInv,
+      initLedgerValid,
+      (s: LedgerState) => (req: HttpRequest) => (h: LedgerInv(s)) => handleLedgerPreservesInv(s, req, h),
+      reqs
+    )
+  }
+
+  property transferNo5xx(s: LedgerState): NoServerError(doTransfer(s).response) = by {
+    cases(TransferAmount <= s.balA) <;> try { omega } <;> cases(s.dailyTransferred + TransferAmount <= DailyLimit) <;> omega
+  }
+  property holdNo5xx(s: LedgerState): NoServerError(doHold(s).response) = by {
+    cases(s.status) <;> try { omega } <;> cases(TransferAmount <= s.balA) <;> omega
+  }
+  property releaseNo5xx(s: LedgerState): NoServerError(doRelease(s).response) = by {
+    cases(s.status) <;> try { omega } <;> cases(TransferAmount <= s.escrow) <;> try { omega } <;> cases(s.dailyTransferred + TransferAmount <= DailyLimit) <;> omega
+  }
+  property cancelEscrowNo5xx(s: LedgerState): NoServerError(doCancelEscrow(s).response) = by {
+    cases(s.status) <;> try { omega } <;> cases(TransferAmount <= s.escrow) <;> omega
+  }
+  property resetEscrowNo5xx(s: LedgerState): NoServerError(doResetEscrow(s).response) = by {
+    cases(s.status) <;> omega
+  }
+
+  property handleLedgerNo5xx(s: LedgerState, req: HttpRequest, h: LedgerInv(s)):
+    NoServerError(handleLedger(s, req).response) = by {
+    cases(req)
+    cases(method) <;> try { omega }
+    all { try { cases(path == "/") <;> try { omega } } }
+    all { try { cases(path == "/api/state") <;> try { omega } } }
+    all { try { cases(path == "/api/transfer") <;> try { exact(transferNo5xx(s)) } } }
+    all { try { cases(path == "/api/escrow/hold") <;> try { exact(holdNo5xx(s)) } } }
+    all { try { cases(path == "/api/escrow/release") <;> try { exact(releaseNo5xx(s)) } } }
+    all { try { cases(path == "/api/escrow/cancel") <;> try { exact(cancelEscrowNo5xx(s)) } } }
+    all { try { cases(path == "/api/escrow/reset") <;> try { exact(resetEscrowNo5xx(s)) } } }
+    all { omega }
+  }
+
+  property neverReturns5xx(reqs: List[HttpRequest]):
+    Always[HttpResponse](NoServerError, runResponses[LedgerState](app, app.init, reqs)) = {
+    responseSafety[LedgerState](
+      app,
+      LedgerInv,
+      NoServerError,
+      initLedgerValid,
+      (s: LedgerState) => (req: HttpRequest) => (h: LedgerInv(s)) => handleLedgerPreservesInv(s, req, h),
+      (s: LedgerState) => (req: HttpRequest) => (h: LedgerInv(s)) => handleLedgerNo5xx(s, req, h),
+      reqs
+    )
+  }
+
+  // Double-release prevention: once Released, releasing again ALWAYS returns 400!
+  property cannotDoubleRelease(a: Z, b: Z, e: Z, d: Z):
+    handleLedger(LedgerState(a, b, e, EscrowStatus.Released, d), HttpRequest(HttpMethod.Post, "/api/escrow/release", "")).response.status === 400z = by {
+    reflexivity
+  }
+
+  // LTL Liveness (`Eventually Released`)
+  def escrowSession: List[HttpRequest] = [
+    HttpRequest(HttpMethod.Post, "/api/escrow/hold", ""),
+    HttpRequest(HttpMethod.Post, "/api/escrow/release", "")
+  ]
+
+  def IsReleased(s: LedgerState): Prop = s.status === EscrowStatus.Released
+
+  property escrowEventuallyReleases:
+    Eventually[LedgerState](IsReleased, runTrace[LedgerState](app, app.init, escrowSession)) = by {
+    right
+    right
+    left
+    refl
+  }
+}

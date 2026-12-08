@@ -122,6 +122,13 @@ module Web {
   def ul(items: List[Html]): Html =
     Html.Elem("ul", List.Nil[HtmlAttr], htmlAll(items))
 
+  def postButton(action: String, label: String): Html =
+    Html.Elem(
+      "form",
+      [HtmlAttr("method", "post"), HtmlAttr("action", action), HtmlAttr("style", "display:inline;margin-right:8px")],
+      Html.Elem("button", [HtmlAttr("type", "submit")], Html.Text(label))
+    )
+
   // =========================================================================
   // Stateful Web Application Transition System (`WebApp[S]`)
   //   Runnable live via `tautic serve-web` AND verifiable via `Temporal.taut`!

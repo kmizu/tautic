@@ -2697,7 +2697,7 @@ object Tactics {
         }
       }
       val fullTerm = state.reconstruct(solvedTerms.toMap)
-      break(Some((curEnv, ProofState(Nil, state.nextGoalId, _ => fullTerm, state.usedSorry))))
+      break(Some((curEnv, ProofState(Nil, state.nextGoalId, List(state.rootGoalId -> (_ => fullTerm)), state.rootGoalId, state.usedSorry))))
     }
 
     // 1. Immediate closers (`True`, `refl`, `assumption`, `contradiction`, `discriminate`)

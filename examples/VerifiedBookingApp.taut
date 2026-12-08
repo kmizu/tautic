@@ -1,0 +1,229 @@
+module VerifiedBookingApp {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Web.*
+  import Temporal.*
+
+  // =========================================================================
+  // 3. Verified Seat Reservation & Cancellation-Fee Refund Web App
+  //    Run live: `./bin/tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict`
+  // =========================================================================
+
+  def Capacity: Z     = 50z
+  def InitialFunds: Z = 100_000z
+  def TicketPrice: Z  = 5_000z
+  def CancelFee: Z    = 1_000z
+  def RefundAmount: Z = 4_000z
+
+  case class BookingState(
+    available: Z,
+    held: Z,
+    confirmed: Z,
+    customerBalance: Z,
+    venueRevenue: Z
+  )
+
+  def initBooking: BookingState =
+    BookingState(Capacity, 0z, 0z, InitialFunds, 0z)
+
+  def bookingJson(s: BookingState): String = {
+    "{\"available\":" ++ zToString(s.available) ++
+      ",\"held\":" ++ zToString(s.held) ++
+      ",\"confirmed\":" ++ zToString(s.confirmed) ++
+      ",\"customerBalance\":" ++ zToString(s.customerBalance) ++
+      ",\"venueRevenue\":" ++ zToString(s.venueRevenue) ++ "}"
+  }
+
+  def renderBookingPage(s: BookingState): String = {
+    htmlPage(
+      "Tautic Verified Seat Booking",
+      [
+        h1("Tautic Verified Concert Seat Booking"),
+        p("Seats: available=" ++ zToString(s.available) ++ ", held=" ++ zToString(s.held) ++ ", confirmed=" ++ zToString(s.confirmed) ++ " (capacity " ++ zToString(Capacity) ++ ")"),
+        p("Accounting: customer=" ++ zToString(s.customerBalance) ++ ", venueRevenue=" ++ zToString(s.venueRevenue)),
+        postButton("/api/hold", "1. Hold Seat"),
+        postButton("/api/confirm", "2. Confirm & Pay (5,000)"),
+        postButton("/api/release", "Release Hold"),
+        postButton("/api/cancel", "Cancel Confirmed (Refund 4,000 / Fee 1,000)")
+      ]
+    )
+  }
+
+  def handleBooking(s: BookingState, req: HttpRequest): StepOut[BookingState] = {
+    req.method match {
+      case HttpMethod.Get =>
+        if (req.path == "/") {
+          StepOut[BookingState](s, okHtml(renderBookingPage(s)))
+        } else {
+          if (req.path == "/api/state") {
+            StepOut[BookingState](s, okJson(bookingJson(s)))
+          } else {
+            StepOut[BookingState](s, notFound("Route not found"))
+          }
+        }
+
+      case HttpMethod.Post =>
+        if (req.path == "/api/hold") {
+          if (1z <= s.available) {
+            val next = BookingState(s.available - 1z, s.held + 1z, s.confirmed, s.customerBalance, s.venueRevenue)
+            StepOut[BookingState](next, okJson(bookingJson(next)))
+          } else {
+            StepOut[BookingState](s, badRequest("Sold out: no available seats"))
+          }
+        } else {
+          if (req.path == "/api/confirm") {
+            if (1z <= s.held) {
+              if (TicketPrice <= s.customerBalance) {
+                val next = BookingState(s.available, s.held - 1z, s.confirmed + 1z, s.customerBalance - TicketPrice, s.venueRevenue + TicketPrice)
+                StepOut[BookingState](next, createdJson(bookingJson(next)))
+              } else {
+                StepOut[BookingState](s, badRequest("Insufficient customer funds"))
+              }
+            } else {
+              StepOut[BookingState](s, badRequest("No held seat to confirm"))
+            }
+          } else {
+            if (req.path == "/api/release") {
+              if (1z <= s.held) {
+                val next = BookingState(s.available + 1z, s.held - 1z, s.confirmed, s.customerBalance, s.venueRevenue)
+                StepOut[BookingState](next, okJson(bookingJson(next)))
+              } else {
+                StepOut[BookingState](s, badRequest("No held seat to release"))
+              }
+            } else {
+              if (req.path == "/api/cancel") {
+                if (1z <= s.confirmed) {
+                  if (RefundAmount <= s.venueRevenue) {
+                    // Refund 4,000 to customer; venue retains 1,000 cancellation fee!
+                    val next = BookingState(s.available + 1z, s.held, s.confirmed - 1z, s.customerBalance + RefundAmount, s.venueRevenue - RefundAmount)
+                    StepOut[BookingState](next, okJson(bookingJson(next)))
+                  } else {
+                    StepOut[BookingState](s, badRequest("Insufficient venue revenue for refund"))
+                  }
+                } else {
+                  StepOut[BookingState](s, badRequest("No confirmed booking to cancel"))
+                }
+              } else {
+                StepOut[BookingState](s, notFound("Route not found"))
+              }
+            }
+          }
+        }
+
+      case HttpMethod.Put =>
+        StepOut[BookingState](s, notFound("Method not allowed"))
+
+      case HttpMethod.Delete =>
+        StepOut[BookingState](s, notFound("Method not allowed"))
+    }
+  }
+
+  def app: WebApp[BookingState] =
+    WebApp[BookingState](initBooking, (s: BookingState) => (req: HttpRequest) => handleBooking(s, req))
+
+  // =========================================================================
+  // 2. Universal No-Double-Booking & Fee-Refund Guarantees (0 Axioms!)
+  // =========================================================================
+
+  // Seat conservation (NO double-booking!) + Exact money conservation (even with cancellation fees!)
+  def BookingInv(s: BookingState): Prop =
+    (0z <= s.available) /\
+    (0z <= s.held) /\
+    (0z <= s.confirmed) /\
+    (s.available + s.held + s.confirmed === Capacity) /\
+    (0z <= s.customerBalance) /\
+    (0z <= s.venueRevenue) /\
+    (s.customerBalance + s.venueRevenue === InitialFunds)
+
+  def NoServerError(r: HttpResponse): Prop = (200z <= r.status) /\ (r.status <= 499z)
+
+  property initBookingValid: BookingInv(initBooking) = by {
+    omega
+  }
+
+  property handleBookingPreservesInv(s: BookingState, req: HttpRequest, h: BookingInv(s)):
+    BookingInv(handleBooking(s, req).state) = by {
+    cases(req)
+    cases(method) <;>
+      try { omega } <;>
+      cases(path == "/") <;> try { omega } <;>
+      cases(path == "/api/state") <;> try { omega } <;>
+      cases(path == "/api/hold") <;> try { omega } <;>
+      cases(path == "/api/confirm") <;> try { omega } <;>
+      cases(path == "/api/release") <;> try { omega } <;>
+      cases(path == "/api/cancel") <;> try { omega } <;>
+      cases(1z <= s.available, hAvail) <;> try { omega } <;>
+      cases(1z <= s.held, hHeld) <;> try { omega } <;>
+      cases(1z <= s.confirmed, hConf) <;> try { omega } <;>
+      cases(TicketPrice <= s.customerBalance, hFunds) <;> try { omega } <;>
+      cases(RefundAmount <= s.venueRevenue, hRev) <;>
+      omega
+  }
+
+  // UNIVERSAL SAFETY (`[] BookingInv`): zero double-booking across EVERY session of ANY length!
+  property alwaysNoDoubleBooking(reqs: List[HttpRequest]):
+    Always[BookingState](BookingInv, runTrace[BookingState](app, app.init, reqs)) = {
+    safetyAlways[BookingState](
+      app,
+      BookingInv,
+      initBookingValid,
+      (s: BookingState) => (req: HttpRequest) => (h: BookingInv(s)) => handleBookingPreservesInv(s, req, h),
+      reqs
+    )
+  }
+
+  property handleBookingNo5xx(s: BookingState, req: HttpRequest, h: BookingInv(s)):
+    NoServerError(handleBooking(s, req).response) = by {
+    cases(req)
+    cases(method) <;>
+      try { omega } <;>
+      cases(path == "/") <;> try { omega } <;>
+      cases(path == "/api/state") <;> try { omega } <;>
+      cases(path == "/api/hold") <;> try { omega } <;>
+      cases(path == "/api/confirm") <;> try { omega } <;>
+      cases(path == "/api/release") <;> try { omega } <;>
+      cases(path == "/api/cancel") <;> try { omega } <;>
+      cases(1z <= s.available) <;> try { omega } <;>
+      cases(1z <= s.held) <;> try { omega } <;>
+      cases(1z <= s.confirmed) <;> try { omega } <;>
+      cases(TicketPrice <= s.customerBalance) <;> try { omega } <;>
+      cases(RefundAmount <= s.venueRevenue) <;>
+      omega
+  }
+
+  property neverReturns5xx(reqs: List[HttpRequest]):
+    Always[HttpResponse](NoServerError, runResponses[BookingState](app, app.init, reqs)) = {
+    responseSafety[BookingState](
+      app,
+      BookingInv,
+      NoServerError,
+      initBookingValid,
+      (s: BookingState) => (req: HttpRequest) => (h: BookingInv(s)) => handleBookingPreservesInv(s, req, h),
+      (s: BookingState) => (req: HttpRequest) => (h: BookingInv(s)) => handleBookingNo5xx(s, req, h),
+      reqs
+    )
+  }
+
+  // Sold-out protection: when available === 0, holding a seat ALWAYS returns 400!
+  property soldOutRejectsHold(h: Z, c: Z, bal: Z, rev: Z):
+    handleBooking(BookingState(0z, h, c, bal, rev), HttpRequest(HttpMethod.Post, "/api/hold", "")).response.status === 400z = by {
+    reflexivity
+  }
+
+  // LTL Liveness (`Eventually Confirmed`)
+  def bookingSession: List[HttpRequest] = [
+    HttpRequest(HttpMethod.Post, "/api/hold", ""),
+    HttpRequest(HttpMethod.Post, "/api/confirm", "")
+  ]
+
+  def HasConfirmedSeat(s: BookingState): Prop = (1z <= s.confirmed) === true
+
+  property bookingEventuallyConfirms:
+    Eventually[BookingState](HasConfirmedSeat, runTrace[BookingState](app, app.init, bookingSession)) = by {
+    right
+    right
+    left
+    omega
+  }
+}

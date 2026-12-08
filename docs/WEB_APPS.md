@@ -57,3 +57,19 @@ curl -X POST http://localhost:8080/api/tasks -d "Unauthorized"   # -> 401
 curl -X POST http://localhost:8080/api/login                      # -> 200
 curl -X POST http://localhost:8080/api/tasks -d "Ship Tautic Web" # -> 201
 ```
+
+---
+
+## 4. Real-World Verified Business-Logic Web Apps (All Runnable Live!)
+
+Tautic ships with three complete, interactive business-logic Web applications (each with clickable HTML buttons, JSON APIs, and 0-axiom universal safety proofs across **all** HTTP sessions):
+
+1. **E-Commerce Order, Inventory, Payment & Refund ([examples/VerifiedEcommerceApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedEcommerceApp.taut))**:
+   - Proves `stock + reserved + shipped === 10` (no overselling), `customerWallet + storeRevenue === 10_000` (no double-charge / no double-refund), unpaid orders can never ship, and zero 5xx errors.
+   - Run: `./bin/tautic serve-web examples/VerifiedEcommerceApp.taut --port 8080 --strict`
+2. **Double-Entry Bank & Escrow Ledger ([examples/VerifiedEscrowApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedEscrowApp.taut))**:
+   - Proves `balA + balB + escrow === 100_000` (exact double-entry conservation), `dailyTransferred <= 50_000`, no double-release, and zero 5xx errors.
+   - Run: `./bin/tautic serve-web examples/VerifiedEscrowApp.taut --port 8081 --strict`
+3. **Seat Reservation & Cancellation-Fee Refund ([examples/VerifiedBookingApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedBookingApp.taut))**:
+   - Proves `available + held + confirmed === 50` (zero double-booking), exact 20% cancellation fee + refund conservation (`customerBalance + venueRevenue === 100_000`), and sold-out rejection.
+   - Run: `./bin/tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict`

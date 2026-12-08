@@ -97,12 +97,20 @@ final case class ProofGoal(
 final case class ProofState(
   openGoals: List[ProofGoal],
   nextGoalId: Int,
-  reconstruct: Map[Int, Term] => Term,
+  steps: List[(Int, Map[Int, Term] => Term)],
+  rootGoalId: Int = 0,
   usedSorry: Boolean = false
 ) {
   def isSolved: Boolean = openGoals.isEmpty
 
   def currentGoal: Option[ProofGoal] = openGoals.headOption
+
+  def reconstruct(initialSolutions: Map[Int, Term]): Term = {
+    val finalSolutions = steps.foldLeft(initialSolutions) { case (sols, (gid, combiner)) =>
+      sols + (gid -> combiner(sols))
+    }
+    finalSolutions(rootGoalId)
+  }
 
   def buildProofTerm: Either[String, Term] =
     if (openGoals.nonEmpty) {
@@ -122,14 +130,11 @@ final case class ProofState(
   ): ProofState = {
     val headGoal = openGoals.head
     val remainingGoals = openGoals.tail
-    val nextReconstruct: Map[Int, Term] => Term = { solutions =>
-      val headTerm = combineHead(solutions)
-      reconstruct(solutions + (headGoal.goalId -> headTerm))
-    }
     ProofState(
       openGoals = newSubgoals ++ remainingGoals,
       nextGoalId = newNextGoalId,
-      reconstruct = nextReconstruct,
+      steps = (headGoal.goalId -> combineHead) :: steps,
+      rootGoalId = rootGoalId,
       usedSorry = usedSorry || markSorry
     )
   }
@@ -152,7 +157,8 @@ object ProofState {
     ProofState(
       openGoals = List(rootGoal),
       nextGoalId = 1,
-      reconstruct = solutions => solutions(0)
+      steps = Nil,
+      rootGoalId = 0
     )
   }
 }

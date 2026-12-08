@@ -153,7 +153,7 @@ class StdlibSuite extends FunSuite {
   }
 
   test("all examples/*.taut verify 100% axiom-free") {
-    for (example <- List("HelloProof.taut", "HelloApp.taut", "VerifiedEffects.taut", "VerifiedWebApp.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedContracts.taut", "VerifiedMachineInt.taut", "VerifiedIO.taut")) {
+    for (example <- List("HelloProof.taut", "HelloApp.taut", "VerifiedEffects.taut", "VerifiedWebApp.taut", "VerifiedEcommerceApp.taut", "VerifiedEscrowApp.taut", "VerifiedBookingApp.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedContracts.taut", "VerifiedMachineInt.taut", "VerifiedIO.taut")) {
       val path = Paths.get("examples", example)
       val source = java.nio.file.Files.readString(path)
       Elaborator.checkFile(path, ElabEnv(searchPaths = searchPaths)) match {
