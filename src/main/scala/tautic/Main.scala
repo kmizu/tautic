@@ -6,7 +6,7 @@ import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
 import tautic.kernel.Pretty
 import tautic.lsp.LspServer
-import tautic.runtime.{Runner, RuntimeHost}
+import tautic.runtime.{Runner, RuntimeHost, WebServer}
 import tautic.tactic.{ProofGoal, ProofSearch}
 import tautic.tooling.{CiReporters, DocGenerator, ProjectTooling}
 import tautic.ui.StudioServer
@@ -35,6 +35,7 @@ object Main {
 
     cleanArgs(0) match {
       case "run"                  => runProgram(cleanArgs.drop(1), searchPaths)
+      case "serve-web"            => runServeWeb(cleanArgs.drop(1), searchPaths)
       case "init"                 => runInit(cleanArgs.drop(1))
       case "build"                => runBuild(cleanArgs.drop(1), stdlibOpt)
       case "watch"                => runWatch(cleanArgs.drop(1), searchPaths)
@@ -89,6 +90,7 @@ object Main {
          |
          |Usage:
          |  tautic run <file.taut> [--strict] [-- args...]  Verify and execute a Tautic program (`main`) directly
+         |  tautic serve-web <file.taut> [--port 8080] [--strict]  Verify and serve a `WebApp[S]` over live HTTP
          |  tautic init [dir] [--name Name]     Scaffold a new Tautic project (tautic.toml, src/Main.taut, CI workflow)
          |  tautic build [dir] [--json]         Verify and extract all targets configured in tautic.toml
          |  tautic watch [path] [--strict]      Watch .taut files and re-verify live on save
@@ -126,6 +128,29 @@ object Main {
         System.err.println(err)
         sys.exit(1)
       case Right(_) => ()
+    }
+  }
+
+  private def runServeWeb(args: Array[String], searchPaths: List[Path]): Unit = {
+    val strict = args.contains("--strict")
+    val port = flagValue(args, "--port").flatMap(_.toIntOption).getOrElse(8080)
+    val pos = positionalArgs(args, Set("--port"))
+    val filePath = pos.headOption.map(Paths.get(_)).getOrElse {
+      System.err.println("Error: 'serve-web' requires a source file path")
+      sys.exit(1)
+    }
+    WebServer.start(filePath, searchPaths, port, strict) match {
+      case Left(err) =>
+        System.err.println(err)
+        sys.exit(1)
+      case Right(running) =>
+        println("==================================================================")
+        println(s"  Tautic Verified WebApp running at: ${running.url}")
+        println(s"  Source: $filePath (strict=$strict)")
+        println("  Press Ctrl+C to stop.")
+        println("==================================================================")
+        Runtime.getRuntime.addShutdownHook(new Thread(() => running.stop()))
+        Thread.currentThread().join()
     }
   }
 

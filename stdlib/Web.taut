@@ -1,0 +1,164 @@
+module Web {
+  import Prelude.*
+  import List.*
+  import String.*
+
+  // =========================================================================
+  // Core HTTP Types & Response Helpers (0 Axioms, 5-Language Extractable)
+  // =========================================================================
+
+  enum HttpMethod: Type {
+    case Get
+    case Post
+    case Put
+    case Delete
+  }
+
+  def methodToString(m: HttpMethod): String = {
+    m match {
+      case HttpMethod.Get    => "GET"
+      case HttpMethod.Post   => "POST"
+      case HttpMethod.Put    => "PUT"
+      case HttpMethod.Delete => "DELETE"
+    }
+  }
+
+  case class HttpRequest(
+    method: HttpMethod,
+    path: String,
+    body: String
+  )
+
+  case class HttpResponse(
+    status: Z,
+    contentType: String,
+    body: String
+  )
+
+  def okHtml(html: String): HttpResponse =
+    HttpResponse(200z, "text/html; charset=utf-8", html)
+
+  def okText(text: String): HttpResponse =
+    HttpResponse(200z, "text/plain; charset=utf-8", text)
+
+  def okJson(json: String): HttpResponse =
+    HttpResponse(200z, "application/json; charset=utf-8", json)
+
+  def createdJson(json: String): HttpResponse =
+    HttpResponse(201z, "application/json; charset=utf-8", json)
+
+  def badRequest(msg: String): HttpResponse =
+    HttpResponse(400z, "application/json; charset=utf-8", "{\"error\":\"" ++ msg ++ "\"}")
+
+  def unauthorized(msg: String): HttpResponse =
+    HttpResponse(401z, "application/json; charset=utf-8", "{\"error\":\"" ++ msg ++ "\"}")
+
+  def notFound(msg: String): HttpResponse =
+    HttpResponse(404z, "application/json; charset=utf-8", "{\"error\":\"" ++ msg ++ "\"}")
+
+  // =========================================================================
+  // Composable HTML Builder (Pure AST -> HTML String)
+  // =========================================================================
+
+  case class HtmlAttr(name: String, value: String)
+
+  enum Html: Type {
+    case Empty
+    case Text(content: String)
+    case Elem(tag: String, attrs: List[HtmlAttr], child: Html)
+    case Seq(first: Html, second: Html)
+  }
+
+  def renderAttrs(attrs: List[HtmlAttr]): String = {
+    attrs match {
+      case List.Nil => ""
+      case List.Cons(a, rest) =>
+        " " ++ a.name ++ "=\"" ++ a.value ++ "\"" ++ renderAttrs(rest)
+    }
+  }
+
+  def renderHtml(node: Html): String = {
+    node match {
+      case Html.Empty => ""
+      case Html.Text(s) => s
+      case Html.Elem(tag, attrs, child) =>
+        "<" ++ tag ++ renderAttrs(attrs) ++ ">" ++ renderHtml(child) ++ "</" ++ tag ++ ">"
+      case Html.Seq(first, second) =>
+        renderHtml(first) ++ renderHtml(second)
+    }
+  }
+
+  def htmlAll(nodes: List[Html]): Html = {
+    nodes match {
+      case List.Nil           => Html.Empty
+      case List.Cons(h, rest) => Html.Seq(h, htmlAll(rest))
+    }
+  }
+
+  def htmlPage(title: String, bodyNodes: List[Html]): String = {
+    val doc = Html.Elem(
+      "html",
+      List.Nil[HtmlAttr],
+      htmlAll([
+        Html.Elem("head", List.Nil[HtmlAttr], htmlAll([
+          Html.Elem("meta", [HtmlAttr("charset", "utf-8")], Html.Empty),
+          Html.Elem("title", List.Nil[HtmlAttr], Html.Text(title))
+        ])),
+        Html.Elem("body", List.Nil[HtmlAttr], htmlAll(bodyNodes))
+      ])
+    )
+    "<!DOCTYPE html>" ++ renderHtml(doc)
+  }
+
+  def h1(text: String): Html =
+    Html.Elem("h1", List.Nil[HtmlAttr], Html.Text(text))
+
+  def p(text: String): Html =
+    Html.Elem("p", List.Nil[HtmlAttr], Html.Text(text))
+
+  def li(text: String): Html =
+    Html.Elem("li", List.Nil[HtmlAttr], Html.Text(text))
+
+  def ul(items: List[Html]): Html =
+    Html.Elem("ul", List.Nil[HtmlAttr], htmlAll(items))
+
+  // =========================================================================
+  // Stateful Web Application Transition System (`WebApp[S]`)
+  //   Runnable live via `tautic serve-web` AND verifiable via `Temporal.taut`!
+  // =========================================================================
+
+  case class StepOut[State](state: State, response: HttpResponse)
+
+  case class WebApp[State](
+    init: State,
+    handle: State => HttpRequest => StepOut[State]
+  )
+
+  // Execute a sequence of HTTP requests, returning every visited state [s0, s1, ..., sn]
+  def runTrace[State](app: WebApp[State], current: State, reqs: List[HttpRequest]): List[State] = {
+    reqs match {
+      case List.Nil =>
+        List.Cons[State](current, List.Nil[State])
+      case List.Cons(req, rest) => {
+        val out = app.handle(current)(req)
+        List.Cons[State](current, runTrace[State](app, out.state, rest))
+      }
+    }
+  }
+
+  // Execute a sequence of HTTP requests, returning all HTTP responses
+  def runResponses[State](app: WebApp[State], current: State, reqs: List[HttpRequest]): List[HttpResponse] = {
+    reqs match {
+      case List.Nil =>
+        List.Nil[HttpResponse]
+      case List.Cons(req, rest) => {
+        val out = app.handle(current)(req)
+        List.Cons[HttpResponse](out.response, runResponses[State](app, out.state, rest))
+      }
+    }
+  }
+
+  property renderH1Spec: renderHtml(h1("Tautic")) === "<h1>Tautic</h1>" = by {
+    reflexivity
+  }
+}

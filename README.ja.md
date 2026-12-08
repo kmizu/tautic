@@ -75,6 +75,7 @@ Web 版（日本語 / English）: https://kmizu.github.io/tautic/#ja/home
 - [タクティク・クックブック](docs/ja/TACTICS_COOKBOOK.md)
 - [契約・篩型・マシン整数](docs/ja/CONTRACTS.md)
 - [加算的代数的エフェクト（`T + E!`）](docs/ja/EFFECTS.md)
+- [検証済み Web アプリと時相論理](docs/ja/WEB_APPS.md)
 - [実用 CLI・プロジェクト管理・LSP・CI/CD](docs/ja/TOOLING.md)
 - [検証済みコード抽出](docs/ja/EXTRACTION.md)
 - [IO・副作用プログラムの形式検証](docs/ja/IO_VERIFICATION.md)

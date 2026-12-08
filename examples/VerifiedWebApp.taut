@@ -1,0 +1,207 @@
+module VerifiedWebApp {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Web.*
+  import Temporal.*
+
+  // =========================================================================
+  // 1. Verified Stateful Web Application: Authenticated Task Board
+  //    - Interactive HTML UI at `GET /`
+  //    - JSON API at `GET /api/state`, `POST /api/login`, `POST /api/tasks`, `POST /api/logout`
+  // =========================================================================
+
+  def MaxTasks: Z = 100z
+
+  case class AppState(
+    loggedIn: Bool,
+    taskCount: Z,
+    lastTask: String
+  )
+
+  def initState: AppState = AppState(false, 0z, "")
+
+  def stateJson(s: AppState): String = {
+    val authStr = if (s.loggedIn) { "true" } else { "false" }
+    "{\"loggedIn\":" ++ authStr ++ ",\"taskCount\":" ++ zToString(s.taskCount) ++ ",\"lastTask\":\"" ++ s.lastTask ++ "\"}"
+  }
+
+  def renderHomePage(s: AppState): String = {
+    val statusMsg = if (s.loggedIn) { "Status: Logged In" } else { "Status: Guest (Login Required)" }
+    htmlPage(
+      "Tautic Verified Task Board",
+      [
+        h1("Tautic Verified Task Board"),
+        p(statusMsg),
+        p("Tasks: " ++ zToString(s.taskCount) ++ " / " ++ zToString(MaxTasks)),
+        p("Last task: " ++ s.lastTask)
+      ]
+    )
+  }
+
+  def handleRequest(s: AppState, req: HttpRequest): StepOut[AppState] = {
+    req.method match {
+      case HttpMethod.Get =>
+        if (req.path == "/") {
+          StepOut[AppState](s, okHtml(renderHomePage(s)))
+        } else {
+          if (req.path == "/api/state") {
+            StepOut[AppState](s, okJson(stateJson(s)))
+          } else {
+            StepOut[AppState](s, notFound("Route not found"))
+          }
+        }
+
+      case HttpMethod.Post =>
+        if (req.path == "/api/login") {
+          val next = AppState(true, s.taskCount, s.lastTask)
+          StepOut[AppState](next, okJson(stateJson(next)))
+        } else {
+          if (req.path == "/api/logout") {
+            val next = AppState(false, s.taskCount, s.lastTask)
+            StepOut[AppState](next, okJson(stateJson(next)))
+          } else {
+            if (req.path == "/api/tasks") {
+              if (s.loggedIn) {
+                if (s.taskCount < MaxTasks) {
+                  val next = AppState(true, s.taskCount + 1z, req.body)
+                  StepOut[AppState](next, createdJson(stateJson(next)))
+                } else {
+                  StepOut[AppState](s, badRequest("Task limit reached"))
+                }
+              } else {
+                StepOut[AppState](s, unauthorized("Login required"))
+              }
+            } else {
+              StepOut[AppState](s, notFound("Route not found"))
+            }
+          }
+        }
+
+      case HttpMethod.Put =>
+        StepOut[AppState](s, notFound("Method not allowed"))
+
+      case HttpMethod.Delete =>
+        StepOut[AppState](s, notFound("Method not allowed"))
+    }
+  }
+
+  // Live entrypoint for `tautic serve-web examples/VerifiedWebApp.taut --port 8080 --strict`
+  def app: WebApp[AppState] =
+    WebApp[AppState](initState, (s: AppState) => (req: HttpRequest) => handleRequest(s, req))
+
+  // =========================================================================
+  // 2. Formal State-Machine & Temporal Logic Verification (0 Axioms!)
+  // =========================================================================
+
+  // Capacity invariant: task count is ALWAYS within [0, 100]
+  def ValidState(s: AppState): Prop = (0z <= s.taskCount) /\ (s.taskCount <= MaxTasks)
+
+  // HTTP response safety: server NEVER returns 5xx (status always in [200, 499])
+  def NoServerError(r: HttpResponse): Prop = (200z <= r.status) /\ (r.status <= 499z)
+
+  property initIsValid: ValidState(initState) = by {
+    omega
+  }
+
+  // Step preservation: EVERY possible HTTP request preserves `ValidState`!
+  property handlePreservesValid(s: AppState, req: HttpRequest, h: ValidState(s)):
+    ValidState(handleRequest(s, req).state) = by {
+    cases(req)
+    cases(method) <;>
+      try { cases(path == "/") } <;>
+      try { cases(path == "/api/state") } <;>
+      try { cases(path == "/api/login") } <;>
+      try { cases(path == "/api/logout") } <;>
+      try { cases(path == "/api/tasks") } <;>
+      try { cases(s.loggedIn) } <;>
+      try { cases(s.taskCount < MaxTasks, hLt) } <;>
+      omega
+  }
+
+  // UNIVERSAL TEMPORAL SAFETY (`[] ValidState`):
+  // For EVERY arbitrary sequence of HTTP requests `reqs` of ANY length, `ValidState` ALWAYS holds!
+  property alwaysValidForAllSessions(reqs: List[HttpRequest]):
+    Always[AppState](ValidState, runTrace[AppState](app, app.init, reqs)) = {
+    safetyAlways[AppState](
+      app,
+      ValidState,
+      initIsValid,
+      (s: AppState) => (req: HttpRequest) => (h: ValidState(s)) => handlePreservesValid(s, req, h),
+      reqs
+    )
+  }
+
+  // Every single HTTP response from `handleRequest` is guaranteed never to be 5xx!
+  property handleNeverReturns5xx(s: AppState, req: HttpRequest, h: ValidState(s)):
+    NoServerError(handleRequest(s, req).response) = by {
+    cases(req)
+    cases(method) <;>
+      try { cases(path == "/") } <;>
+      try { cases(path == "/api/state") } <;>
+      try { cases(path == "/api/login") } <;>
+      try { cases(path == "/api/logout") } <;>
+      try { cases(path == "/api/tasks") } <;>
+      try { cases(s.loggedIn) } <;>
+      try { cases(s.taskCount < MaxTasks) } <;>
+      omega
+  }
+
+  // UNIVERSAL HTTP RESPONSE SAFETY (`[] NoServerError`):
+  // Across EVERY possible user session of ANY length, the server NEVER returns 500!
+  property neverReturns5xxInAnySession(reqs: List[HttpRequest]):
+    Always[HttpResponse](NoServerError, runResponses[AppState](app, app.init, reqs)) = {
+    responseSafety[AppState](
+      app,
+      ValidState,
+      NoServerError,
+      initIsValid,
+      (s: AppState) => (req: HttpRequest) => (h: ValidState(s)) => handlePreservesValid(s, req, h),
+      (s: AppState) => (req: HttpRequest) => (h: ValidState(s)) => handleNeverReturns5xx(s, req, h),
+      reqs
+    )
+  }
+
+  // Access-control safety: unauthenticated POST /api/tasks ALWAYS returns 401!
+  property unauthPostTaskReturns401(count: Z, last: String, payload: String):
+    handleRequest(AppState(false, count, last), HttpRequest(HttpMethod.Post, "/api/tasks", payload)).response.status === 401z = by {
+    reflexivity
+  }
+
+  // Temporal Protocol (`NotLoggedIn U LoggedIn`) and Liveness (`<> (1z <= taskCount)`):
+  def demoSession: List[HttpRequest] = [
+    HttpRequest(HttpMethod.Post, "/api/tasks", "unauthorized-attempt"),
+    HttpRequest(HttpMethod.Post, "/api/login", ""),
+    HttpRequest(HttpMethod.Post, "/api/tasks", "Ship Tautic Web")
+  ]
+
+  property authProtocolUntilVerified:
+    Until[AppState](
+      (s: AppState) => s.loggedIn === false,
+      (s: AppState) => s.loggedIn === true,
+      runTrace[AppState](app, app.init, demoSession)
+    ) = by {
+    right
+    split
+    refl
+    right
+    split
+    refl
+    left
+    refl
+  }
+
+  def HasTasks(s: AppState): Prop = (1z <= s.taskCount) === true
+
+  property taskCreationLivenessEventuallyVerified:
+    Eventually[AppState](
+      HasTasks,
+      runTrace[AppState](app, app.init, demoSession)
+    ) = by {
+    right
+    right
+    right
+    left
+    omega
+  }
+}

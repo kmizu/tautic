@@ -75,6 +75,7 @@ Browse online (English / 日本語) at https://kmizu.github.io/tautic/ or read d
 - [Tactic Cookbook](docs/TACTICS_COOKBOOK.md) / [タクティク・クックブック](docs/ja/TACTICS_COOKBOOK.md)
 - [Contracts, Refinements & Machine Ints](docs/CONTRACTS.md) / [契約・篩型・マシン整数](docs/ja/CONTRACTS.md)
 - [Additive Algebraic Effects (`T + E!`)](docs/EFFECTS.md) / [加算的代数的エフェクト（`T + E!`）](docs/ja/EFFECTS.md)
+- [Verified Web Apps & Temporal Logic](docs/WEB_APPS.md) / [検証済み Web アプリと時相論理](docs/ja/WEB_APPS.md)
 - [CLI, Project Workflow, LSP & CI/CD](docs/TOOLING.md) / [実用 CLI・プロジェクト管理・LSP・CI/CD](docs/ja/TOOLING.md)
 - [Verified Code Extraction](docs/EXTRACTION.md) / [検証済みコード抽出](docs/ja/EXTRACTION.md)
 - [Verifying Effectful & IO Programs](docs/IO_VERIFICATION.md) / [IO・副作用プログラムの形式検証](docs/ja/IO_VERIFICATION.md)

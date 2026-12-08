@@ -1,0 +1,116 @@
+module Temporal {
+  import Prelude.*
+  import List.*
+  import Web.*
+
+  // =========================================================================
+  // Linear Temporal Logic (LTL) over Execution Traces (0 Axioms, Prop-Erased!)
+  //   - Always(P, trace)       : [] P       (Safety: P holds in EVERY state)
+  //   - Eventually(P, trace)   : <> P       (Liveness: P holds in SOME state)
+  //   - Until(P, Q, trace)     : P U Q      (Protocol: P holds UNTIL Q holds)
+  //   - Next(P, trace)         : O P        (Step: P holds in the next state)
+  // =========================================================================
+
+  def Always[State](P: State => Prop, trace: List[State]): Prop = {
+    trace match {
+      case List.Nil            => True
+      case List.Cons(s, rest)  => And(P(s), Always[State](P, rest))
+    }
+  }
+
+  def Eventually[State](P: State => Prop, trace: List[State]): Prop = {
+    trace match {
+      case List.Nil           => False
+      case List.Cons(s, rest) => Or(P(s), Eventually[State](P, rest))
+    }
+  }
+
+  def Until[State](P: State => Prop, Q: State => Prop, trace: List[State]): Prop = {
+    trace match {
+      case List.Nil           => False
+      case List.Cons(s, rest) => Or(Q(s), And(P(s), Until[State](P, Q, rest)))
+    }
+  }
+
+  def Next[State](P: State => Prop, trace: List[State]): Prop = {
+    trace match {
+      case List.Nil => True
+      case List.Cons(_, rest) =>
+        rest match {
+          case List.Nil         => True
+          case List.Cons(s2, _) => P(s2)
+        }
+    }
+  }
+
+  // =========================================================================
+  // Universal Inductive Safety Theorem (`[] Inv` for ALL Request Sequences!)
+  //   Prove ONE step preservation -> automatically holds for EVERY trace!
+  // =========================================================================
+
+  property safetyAlwaysFrom[State](
+    app: WebApp[State],
+    Inv: State => Prop,
+    preserves: (s: State) => (req: HttpRequest) => Inv(s) => Inv(app.handle(s)(req).state),
+    reqs: List[HttpRequest],
+    current: State,
+    hCur: Inv(current)
+  ): Always[State](Inv, runTrace[State](app, current, reqs)) = {
+    reqs match {
+      case List.Nil =>
+        And.Intro[Inv(current), True](hCur, True.Intro)
+      case List.Cons(req, rest) => {
+        val out = app.handle(current)(req)
+        val hNext: Inv(out.state) = preserves(current)(req)(hCur)
+        val ih = safetyAlwaysFrom[State](app, Inv, preserves, rest, out.state, hNext)
+        And.Intro[Inv(current), Always[State](Inv, runTrace[State](app, out.state, rest))](hCur, ih)
+      }
+    }
+  }
+
+  property safetyAlways[State](
+    app: WebApp[State],
+    Inv: State => Prop,
+    hInit: Inv(app.init),
+    preserves: (s: State) => (req: HttpRequest) => Inv(s) => Inv(app.handle(s)(req).state),
+    reqs: List[HttpRequest]
+  ): Always[State](Inv, runTrace[State](app, app.init, reqs)) = {
+    safetyAlwaysFrom[State](app, Inv, preserves, reqs, app.init, hInit)
+  }
+
+  // Universal HTTP Response Safety Theorem (`[] RespOk` for ALL Responses in ALL Sessions!)
+  property responseSafetyFrom[State](
+    app: WebApp[State],
+    Inv: State => Prop,
+    RespOk: HttpResponse => Prop,
+    preserves: (s: State) => (req: HttpRequest) => Inv(s) => Inv(app.handle(s)(req).state),
+    respSafe: (s: State) => (req: HttpRequest) => Inv(s) => RespOk(app.handle(s)(req).response),
+    reqs: List[HttpRequest],
+    current: State,
+    hCur: Inv(current)
+  ): Always[HttpResponse](RespOk, runResponses[State](app, current, reqs)) = {
+    reqs match {
+      case List.Nil =>
+        True.Intro
+      case List.Cons(req, rest) => {
+        val out = app.handle(current)(req)
+        val hResp: RespOk(out.response) = respSafe(current)(req)(hCur)
+        val hNext: Inv(out.state) = preserves(current)(req)(hCur)
+        val ih = responseSafetyFrom[State](app, Inv, RespOk, preserves, respSafe, rest, out.state, hNext)
+        And.Intro[RespOk(out.response), Always[HttpResponse](RespOk, runResponses[State](app, out.state, rest))](hResp, ih)
+      }
+    }
+  }
+
+  property responseSafety[State](
+    app: WebApp[State],
+    Inv: State => Prop,
+    RespOk: HttpResponse => Prop,
+    hInit: Inv(app.init),
+    preserves: (s: State) => (req: HttpRequest) => Inv(s) => Inv(app.handle(s)(req).state),
+    respSafe: (s: State) => (req: HttpRequest) => Inv(s) => RespOk(app.handle(s)(req).response),
+    reqs: List[HttpRequest]
+  ): Always[HttpResponse](RespOk, runResponses[State](app, app.init, reqs)) = {
+    responseSafetyFrom[State](app, Inv, RespOk, preserves, respSafe, reqs, app.init, hInit)
+  }
+}
