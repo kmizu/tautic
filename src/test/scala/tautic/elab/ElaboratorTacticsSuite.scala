@@ -790,4 +790,53 @@ class ElaboratorTacticsSuite extends FunSuite {
     assert(underflowErr.isLeft, "UInt32 5 - 10 underflow must be rejected at compile time")
     assertEquals(underflowErr.left.toOption.get.code, "E066")
   }
+
+  test("String and Z literal pattern matching + else-if chaining work and enforce exhaustiveness (E071)") {
+    val okSrc =
+      """import Prelude.*
+        |
+        |def route(path: String): Z = {
+        |  path match {
+        |    case "/"      => 200z
+        |    case "/login" => 201z
+        |    case _        => 404z
+        |  }
+        |}
+        |
+        |def signLabel(n: Z): String = {
+        |  n match {
+        |    case -1z => "minus-one"
+        |    case 0z  => "zero"
+        |    case 1z  => "one"
+        |    case _   => "other"
+        |  }
+        |}
+        |
+        |def grade(score: Z): String = {
+        |  if (90z <= score) { "A" }
+        |  else if (80z <= score) { "B" }
+        |  else { "C" }
+        |}
+        |
+        |property routeSpec: route("/login") === 201z = by { refl }
+        |property signSpec: signLabel(-1z) === "minus-one" = by { refl }
+        |property gradeSpec: grade(85z) === "B" = by { refl }
+        |""".stripMargin
+    val okRes = Elaborator.checkSource("CleanMatch.taut", okSrc, baseEnv)
+    assert(okRes.isRight, s"Expected valid String/Z match & else-if, got: $okRes")
+    assertEquals(okRes.toOption.get.kernelEnv.allAxiomsUsed, Set.empty[String])
+
+    // Non-exhaustive String match (missing `case _`) must be rejected with E071
+    val nonExhaustive =
+      """import Prelude.*
+        |def badRoute(p: String): Z = {
+        |  p match {
+        |    case "/" => 200z
+        |  }
+        |}
+        |""".stripMargin
+    val err = Elaborator.checkSource("BadStrMatch.taut", nonExhaustive, baseEnv)
+    assert(err.isLeft, "Non-exhaustive String match must be rejected")
+    assertEquals(err.left.toOption.get.code, "E071")
+  }
 }

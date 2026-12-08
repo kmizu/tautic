@@ -87,6 +87,8 @@ enum Pattern {
   case Var(name: String, span: Span)
   case Ctor(qualifier: Option[String], name: String, args: List[Pattern], span: Span)
   case NatLit(value: Int, span: Span)
+  case ZLit(value: BigInt, span: Span)
+  case StrLit(value: String, span: Span)
   case BoolLit(value: Boolean, span: Span)
   case Cons(head: Pattern, tail: Pattern, span: Span)
   case ListLit(elements: List[Pattern], span: Span)

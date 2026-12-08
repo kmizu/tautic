@@ -2724,6 +2724,83 @@ object Elaborator {
   // Pattern Matching Elaboration (Dependent Motives + Unreachable Case Synthesis!)
   // ===========================================================================
 
+  private def elaboratePrimitiveMatch(
+    env: ElabEnv,
+    metaCtx: MetaContext,
+    localCtx: LocalCtx,
+    matchExpr: SurfaceExpr.MatchExpr,
+    isString: Boolean,
+    expectedTypeOpt: Option[Term]
+  ): Either[Diagnostic, (Term, Term, ElabEnv)] = {
+    val typeName = if (isString) "String" else "Z"
+
+    // Find the first catch-all (`case _` or `case x`) — required for exhaustiveness on infinite primitive types!
+    val catchAllIdx = matchExpr.cases.indexWhere { c =>
+      c.pattern match {
+        case Pattern.Wildcard(_) | Pattern.Var(_, _) => true
+        case _                                       => false
+      }
+    }
+    if (catchAllIdx < 0) {
+      return Left(
+        Diagnostic(
+          Diagnostic.Severity.Error,
+          "E071",
+          s"Non-exhaustive match on '$typeName': add a fallback 'case _ => ...' branch",
+          matchExpr.span
+        )
+      )
+    }
+
+    val prefixCases = matchExpr.cases.take(catchAllIdx)
+    val fallbackCase = matchExpr.cases(catchAllIdx)
+    val scrutExpr = matchExpr.scrutinee
+
+    val fallbackExpr: SurfaceExpr = fallbackCase.pattern match {
+      case Pattern.Var(name, sp) =>
+        SurfaceExpr.BlockExpr(
+          List(BlockStatement.LocalVal(name, None, scrutExpr, sp)),
+          fallbackCase.body,
+          fallbackCase.span
+        )
+      case _ =>
+        fallbackCase.body
+    }
+
+    val desugaredEither: Either[Diagnostic, SurfaceExpr] =
+      prefixCases.foldRight[Either[Diagnostic, SurfaceExpr]](Right(fallbackExpr)) { (mc, accEither) =>
+        accEither.flatMap { elseExpr =>
+          val litExprEither: Either[Diagnostic, SurfaceExpr] = (isString, mc.pattern) match {
+            case (true, Pattern.StrLit(s, sp))  => Right(SurfaceExpr.StrLitExpr(s, sp))
+            case (false, Pattern.ZLit(v, sp))   => Right(SurfaceExpr.ZLitExpr(v, sp))
+            case (false, Pattern.NatLit(v, sp)) => Right(SurfaceExpr.ZLitExpr(BigInt(v), sp))
+            case (_, other) =>
+              Left(
+                Diagnostic(
+                  Diagnostic.Severity.Error,
+                  "E072",
+                  s"Invalid pattern in match on '$typeName' (expected ${if (isString) "string" else "integer"} literal or '_')",
+                  other.span
+                )
+              )
+          }
+          litExprEither.map { litExpr =>
+            val cond = SurfaceExpr.BinaryOpExpr("==", scrutExpr, litExpr, mc.pattern.span)
+            SurfaceExpr.IfExpr(cond, mc.body, elseExpr, mc.span.merge(elseExpr.span))
+          }
+        }
+      }
+
+    desugaredEither.flatMap { desugared =>
+      expectedTypeOpt match {
+        case Some(expTy) =>
+          checkExpr(env, metaCtx, localCtx, desugared, expTy).map { case (t, env2) => (t, expTy, env2) }
+        case None =>
+          inferExpr(env, metaCtx, localCtx, desugared)
+      }
+    }
+  }
+
   private def elaborateMatch(
     env: ElabEnv,
     metaCtx: MetaContext,
@@ -2739,6 +2816,14 @@ object Elaborator {
       val fuel = new NbE.Fuel()
       val evalEnv = NbE.buildEvalEnv(env1.kernelEnv, localCtx, fuel)
       val scrutTypeVal = NbE.evaluate(env1.kernelEnv, evalEnv, metaCtx.zonk(scrutTypeRaw, localCtx.depth), fuel)
+
+      scrutTypeVal match {
+        case Value.VStrType =>
+          break(elaboratePrimitiveMatch(env1, metaCtx, localCtx, matchExpr, isString = true, expectedTypeOpt))
+        case Value.VZType =>
+          break(elaboratePrimitiveMatch(env1, metaCtx, localCtx, matchExpr, isString = false, expectedTypeOpt))
+        case _ => ()
+      }
 
       val (indName, paramTerms, indexTerms) = scrutTypeVal match {
         case Value.VInd(name, allArgs) =>

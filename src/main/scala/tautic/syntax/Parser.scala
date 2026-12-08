@@ -858,6 +858,24 @@ object Parser {
       case TokenKind.IntLit(v) =>
         val tok = advance()
         Pattern.NatLit(v, tok.span)
+      case TokenKind.ZLit(v) =>
+        val tok = advance()
+        Pattern.ZLit(v, tok.span)
+      case TokenKind.Minus =>
+        val minusTok = advance()
+        current.kind match {
+          case TokenKind.ZLit(v) =>
+            val litTok = advance()
+            Pattern.ZLit(-v, minusTok.span.merge(litTok.span))
+          case TokenKind.IntLit(v) =>
+            val litTok = advance()
+            Pattern.ZLit(BigInt(-v), minusTok.span.merge(litTok.span))
+          case other =>
+            fail("P011", s"Expected integer literal after '-' in pattern, found $other")
+        }
+      case TokenKind.StrLit(s) =>
+        val tok = advance()
+        Pattern.StrLit(s, tok.span)
       case TokenKind.KwTrue =>
         val tok = advance()
         Pattern.BoolLit(true, tok.span)

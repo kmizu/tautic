@@ -42,40 +42,35 @@ module VerifiedWebApp {
   def handleRequest(s: AppState, req: HttpRequest): StepOut[AppState] = {
     req.method match {
       case HttpMethod.Get =>
-        if (req.path == "/") {
-          StepOut[AppState](s, okHtml(renderHomePage(s)))
-        } else {
-          if (req.path == "/api/state") {
-            StepOut[AppState](s, okJson(stateJson(s)))
-          } else {
-            StepOut[AppState](s, notFound("Route not found"))
-          }
+        req.path match {
+          case "/"          => StepOut[AppState](s, okHtml(renderHomePage(s)))
+          case "/api/state" => StepOut[AppState](s, okJson(stateJson(s)))
+          case _            => StepOut[AppState](s, notFound("Route not found"))
         }
 
       case HttpMethod.Post =>
-        if (req.path == "/api/login") {
-          val next = AppState(true, s.taskCount, s.lastTask)
-          StepOut[AppState](next, okJson(stateJson(next)))
-        } else {
-          if (req.path == "/api/logout") {
+        req.path match {
+          case "/api/login" => {
+            val next = AppState(true, s.taskCount, s.lastTask)
+            StepOut[AppState](next, okJson(stateJson(next)))
+          }
+          case "/api/logout" => {
             val next = AppState(false, s.taskCount, s.lastTask)
             StepOut[AppState](next, okJson(stateJson(next)))
-          } else {
-            if (req.path == "/api/tasks") {
-              if (s.loggedIn) {
-                if (s.taskCount < MaxTasks) {
-                  val next = AppState(true, s.taskCount + 1z, req.body)
-                  StepOut[AppState](next, createdJson(stateJson(next)))
-                } else {
-                  StepOut[AppState](s, badRequest("Task limit reached"))
-                }
+          }
+          case "/api/tasks" =>
+            if (s.loggedIn) {
+              if (s.taskCount < MaxTasks) {
+                val next = AppState(true, s.taskCount + 1z, req.body)
+                StepOut[AppState](next, createdJson(stateJson(next)))
               } else {
-                StepOut[AppState](s, unauthorized("Login required"))
+                StepOut[AppState](s, badRequest("Task limit reached"))
               }
             } else {
-              StepOut[AppState](s, notFound("Route not found"))
+              StepOut[AppState](s, unauthorized("Login required"))
             }
-          }
+          case _ =>
+            StepOut[AppState](s, notFound("Route not found"))
         }
 
       case HttpMethod.Put =>

@@ -53,26 +53,22 @@ module VerifiedBookingApp {
   def handleBooking(s: BookingState, req: HttpRequest): StepOut[BookingState] = {
     req.method match {
       case HttpMethod.Get =>
-        if (req.path == "/") {
-          StepOut[BookingState](s, okHtml(renderBookingPage(s)))
-        } else {
-          if (req.path == "/api/state") {
-            StepOut[BookingState](s, okJson(bookingJson(s)))
-          } else {
-            StepOut[BookingState](s, notFound("Route not found"))
-          }
+        req.path match {
+          case "/"          => StepOut[BookingState](s, okHtml(renderBookingPage(s)))
+          case "/api/state" => StepOut[BookingState](s, okJson(bookingJson(s)))
+          case _            => StepOut[BookingState](s, notFound("Route not found"))
         }
 
       case HttpMethod.Post =>
-        if (req.path == "/api/hold") {
-          if (1z <= s.available) {
-            val next = BookingState(s.available - 1z, s.held + 1z, s.confirmed, s.customerBalance, s.venueRevenue)
-            StepOut[BookingState](next, okJson(bookingJson(next)))
-          } else {
-            StepOut[BookingState](s, badRequest("Sold out: no available seats"))
-          }
-        } else {
-          if (req.path == "/api/confirm") {
+        req.path match {
+          case "/api/hold" =>
+            if (1z <= s.available) {
+              val next = BookingState(s.available - 1z, s.held + 1z, s.confirmed, s.customerBalance, s.venueRevenue)
+              StepOut[BookingState](next, okJson(bookingJson(next)))
+            } else {
+              StepOut[BookingState](s, badRequest("Sold out: no available seats"))
+            }
+          case "/api/confirm" =>
             if (1z <= s.held) {
               if (TicketPrice <= s.customerBalance) {
                 val next = BookingState(s.available, s.held - 1z, s.confirmed + 1z, s.customerBalance - TicketPrice, s.venueRevenue + TicketPrice)
@@ -83,32 +79,27 @@ module VerifiedBookingApp {
             } else {
               StepOut[BookingState](s, badRequest("No held seat to confirm"))
             }
-          } else {
-            if (req.path == "/api/release") {
-              if (1z <= s.held) {
-                val next = BookingState(s.available + 1z, s.held - 1z, s.confirmed, s.customerBalance, s.venueRevenue)
+          case "/api/release" =>
+            if (1z <= s.held) {
+              val next = BookingState(s.available + 1z, s.held - 1z, s.confirmed, s.customerBalance, s.venueRevenue)
+              StepOut[BookingState](next, okJson(bookingJson(next)))
+            } else {
+              StepOut[BookingState](s, badRequest("No held seat to release"))
+            }
+          case "/api/cancel" =>
+            if (1z <= s.confirmed) {
+              if (RefundAmount <= s.venueRevenue) {
+                // Refund 4,000 to customer; venue retains 1,000 cancellation fee!
+                val next = BookingState(s.available + 1z, s.held, s.confirmed - 1z, s.customerBalance + RefundAmount, s.venueRevenue - RefundAmount)
                 StepOut[BookingState](next, okJson(bookingJson(next)))
               } else {
-                StepOut[BookingState](s, badRequest("No held seat to release"))
+                StepOut[BookingState](s, badRequest("Insufficient venue revenue for refund"))
               }
             } else {
-              if (req.path == "/api/cancel") {
-                if (1z <= s.confirmed) {
-                  if (RefundAmount <= s.venueRevenue) {
-                    // Refund 4,000 to customer; venue retains 1,000 cancellation fee!
-                    val next = BookingState(s.available + 1z, s.held, s.confirmed - 1z, s.customerBalance + RefundAmount, s.venueRevenue - RefundAmount)
-                    StepOut[BookingState](next, okJson(bookingJson(next)))
-                  } else {
-                    StepOut[BookingState](s, badRequest("Insufficient venue revenue for refund"))
-                  }
-                } else {
-                  StepOut[BookingState](s, badRequest("No confirmed booking to cancel"))
-                }
-              } else {
-                StepOut[BookingState](s, notFound("Route not found"))
-              }
+              StepOut[BookingState](s, badRequest("No confirmed booking to cancel"))
             }
-          }
+          case _ =>
+            StepOut[BookingState](s, notFound("Route not found"))
         }
 
       case HttpMethod.Put =>

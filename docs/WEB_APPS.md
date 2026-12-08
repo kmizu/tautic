@@ -17,6 +17,19 @@ case class WebApp[State](
 )
 ```
 
+Routes are written cleanly with **`String` literal pattern matching** (exhaustiveness-checked via `case _`):
+
+```scala
+req.path match {
+  case "/api/reserve" => doReserve(s)
+  case "/api/pay"     => doPay(s)
+  case "/api/ship"    => doShip(s)
+  case "/api/cancel"  => doCancel(s)
+  case "/api/refund"  => doRefund(s)
+  case _              => StepOut[ShopState](s, notFound("Route not found"))
+}
+```
+
 Because `handle` is pure and total:
 1. **`tautic serve-web`** runs it directly as a live HTTP server (`GET`/`POST`/`PUT`/`DELETE`, HTML & JSON responses, synchronized state updates).
 2. **`stdlib/Temporal.taut`** reasons about every possible execution trace `runTrace(app, app.init, reqs)` and every response sequence `runResponses(app, app.init, reqs)`.

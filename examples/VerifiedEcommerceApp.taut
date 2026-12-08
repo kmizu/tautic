@@ -164,28 +164,20 @@ module VerifiedEcommerceApp {
   def handleShop(s: ShopState, req: HttpRequest): StepOut[ShopState] = {
     req.method match {
       case HttpMethod.Get =>
-        if (req.path == "/") { StepOut[ShopState](s, okHtml(renderShopPage(s))) }
-        else {
-          if (req.path == "/api/state") { StepOut[ShopState](s, okJson(shopJson(s))) }
-          else { StepOut[ShopState](s, notFound("Route not found")) }
+        req.path match {
+          case "/"          => StepOut[ShopState](s, okHtml(renderShopPage(s)))
+          case "/api/state" => StepOut[ShopState](s, okJson(shopJson(s)))
+          case _            => StepOut[ShopState](s, notFound("Route not found"))
         }
       case HttpMethod.Post =>
-        if (req.path == "/api/reserve") { doReserve(s) }
-        else {
-          if (req.path == "/api/pay") { doPay(s) }
-          else {
-            if (req.path == "/api/ship") { doShip(s) }
-            else {
-              if (req.path == "/api/cancel") { doCancel(s) }
-              else {
-                if (req.path == "/api/refund") { doRefund(s) }
-                else {
-                  if (req.path == "/api/new") { doNewOrder(s) }
-                  else { StepOut[ShopState](s, notFound("Route not found")) }
-                }
-              }
-            }
-          }
+        req.path match {
+          case "/api/reserve" => doReserve(s)
+          case "/api/pay"     => doPay(s)
+          case "/api/ship"    => doShip(s)
+          case "/api/cancel"  => doCancel(s)
+          case "/api/refund"  => doRefund(s)
+          case "/api/new"     => doNewOrder(s)
+          case _              => StepOut[ShopState](s, notFound("Route not found"))
         }
       case HttpMethod.Put    => StepOut[ShopState](s, notFound("Method not allowed"))
       case HttpMethod.Delete => StepOut[ShopState](s, notFound("Method not allowed"))

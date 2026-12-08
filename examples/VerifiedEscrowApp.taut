@@ -139,25 +139,19 @@ module VerifiedEscrowApp {
   def handleLedger(s: LedgerState, req: HttpRequest): StepOut[LedgerState] = {
     req.method match {
       case HttpMethod.Get =>
-        if (req.path == "/") { StepOut[LedgerState](s, okHtml(renderLedgerPage(s))) }
-        else {
-          if (req.path == "/api/state") { StepOut[LedgerState](s, okJson(ledgerJson(s))) }
-          else { StepOut[LedgerState](s, notFound("Route not found")) }
+        req.path match {
+          case "/"          => StepOut[LedgerState](s, okHtml(renderLedgerPage(s)))
+          case "/api/state" => StepOut[LedgerState](s, okJson(ledgerJson(s)))
+          case _            => StepOut[LedgerState](s, notFound("Route not found"))
         }
       case HttpMethod.Post =>
-        if (req.path == "/api/transfer") { doTransfer(s) }
-        else {
-          if (req.path == "/api/escrow/hold") { doHold(s) }
-          else {
-            if (req.path == "/api/escrow/release") { doRelease(s) }
-            else {
-              if (req.path == "/api/escrow/cancel") { doCancelEscrow(s) }
-              else {
-                if (req.path == "/api/escrow/reset") { doResetEscrow(s) }
-                else { StepOut[LedgerState](s, notFound("Route not found")) }
-              }
-            }
-          }
+        req.path match {
+          case "/api/transfer"       => doTransfer(s)
+          case "/api/escrow/hold"    => doHold(s)
+          case "/api/escrow/release" => doRelease(s)
+          case "/api/escrow/cancel"  => doCancelEscrow(s)
+          case "/api/escrow/reset"   => doResetEscrow(s)
+          case _                     => StepOut[LedgerState](s, notFound("Route not found"))
         }
       case HttpMethod.Put    => StepOut[LedgerState](s, notFound("Method not allowed"))
       case HttpMethod.Delete => StepOut[LedgerState](s, notFound("Method not allowed"))
