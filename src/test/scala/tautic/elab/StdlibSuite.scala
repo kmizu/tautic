@@ -138,10 +138,15 @@ class StdlibSuite extends FunSuite {
     for (sym <- List("printLine", "readLine", "readFile", "writeFile", "getArgs", "bind", "runAppIO", "appIOLeftId")) {
       assert(appEnv.kernelEnv.defs.contains(sym), s"Missing AppIO symbol $sym")
     }
+    val effEnv = checkStdlibFile("Effect.taut")
+    assertEquals(effEnv.kernelEnv.allPartialDefs, Set.empty[String], "Effect.taut must be 100% total")
+    for (sym <- List("printLine", "readFile", "writeFile", "raise", "liftEff", "handleFail", "runEffect", "fsWriteThenRead")) {
+      assert(effEnv.kernelEnv.defs.contains(sym), s"Missing Effect symbol $sym")
+    }
   }
 
   test("all examples/*.taut verify 100% axiom-free") {
-    for (example <- List("HelloProof.taut", "HelloApp.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedContracts.taut", "VerifiedMachineInt.taut", "VerifiedIO.taut")) {
+    for (example <- List("HelloProof.taut", "HelloApp.taut", "VerifiedEffects.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedContracts.taut", "VerifiedMachineInt.taut", "VerifiedIO.taut")) {
       val path = Paths.get("examples", example)
       val source = java.nio.file.Files.readString(path)
       Elaborator.checkFile(path, ElabEnv(searchPaths = searchPaths)) match {

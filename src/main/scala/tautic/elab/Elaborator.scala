@@ -2165,6 +2165,28 @@ object Elaborator {
         predBody <- elaborateType(env, metaCtx, localCtx.push(binderName, dom), pred)
       } yield (Term.apps(Term.Ind("Subset"), List(dom, Term.Lam(binderName, dom, predBody))), Term.USort(Sort.Type(0)), env)
 
+    case SurfaceExpr.EffectTypeExpr(resultType, effects, span) =>
+      for {
+        _ <- requireSymbol(env, "Eff", span)
+        resTy <- elaborateType(env, metaCtx, localCtx, resultType)
+        rowTy <- effects match {
+          case Nil =>
+            requireSymbol(env, "Pure", span).map(_ => Term.Ind("Pure"))
+          case List(single) =>
+            elaborateType(env, metaCtx, localCtx, single)
+          case many =>
+            for {
+              _ <- requireSymbol(env, "EffAdd", span)
+              effTerms <- many.foldRight[Either[Diagnostic, List[Term]]](Right(Nil)) { (e, accEither) =>
+                for {
+                  acc <- accEither
+                  et  <- elaborateType(env, metaCtx, localCtx, e)
+                } yield et :: acc
+              }
+            } yield effTerms.reduceRight((l, r) => Term.apps(Term.Ind("EffAdd"), List(l, r)))
+        }
+      } yield (Term.apps(Term.Ind("Eff"), List(rowTy, resTy)), Term.USort(Sort.Type(0)), env)
+
     case SurfaceExpr.BlockExpr(stmts, result, _) =>
       elaborateBlock(env, metaCtx, localCtx, stmts, result, None)
 

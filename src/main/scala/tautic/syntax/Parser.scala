@@ -698,9 +698,58 @@ object Parser {
     private def parseAdditive(): SurfaceExpr = {
       var left = parseMultiplicative()
       while (current.kind == TokenKind.Plus || current.kind == TokenKind.Minus) {
-        val op = if (advance().kind == TokenKind.Plus) "+" else "-"
-        val right = parseMultiplicative()
-        left = SurfaceExpr.BinaryOpExpr(op, left, right, left.span.merge(right.span))
+        if (current.kind == TokenKind.Plus) {
+          val savedPos = position
+          advance() // consume '+'
+          // Check for `T + (E1, E2, ...)!` or `T + ()!` effect-type syntax
+          if (current.kind == TokenKind.LParen) {
+            val tryEffs: Option[(List[SurfaceExpr], Span)] = {
+              try {
+                advance() // consume '('
+                val items = List.newBuilder[SurfaceExpr]
+                if (current.kind != TokenKind.RParen) {
+                  var more = true
+                  while (more) {
+                    items += expr()
+                    if (current.kind == TokenKind.Comma) advance()
+                    else more = false
+                  }
+                }
+                if (current.kind == TokenKind.RParen) {
+                  advance() // consume ')'
+                  if (current.kind == TokenKind.Bang) {
+                    val bangTok = advance()
+                    Some((items.result(), bangTok.span))
+                  } else None
+                } else None
+              } catch {
+                case _: ParseAbort => None
+              }
+            }
+            tryEffs match {
+              case Some((effs, endSpan)) =>
+                left = SurfaceExpr.EffectTypeExpr(left, effs, left.span.merge(endSpan))
+              case None =>
+                // Backtrack and parse as normal arithmetic `left + (...)`
+                position = savedPos
+                advance() // consume '+'
+                val right = parseMultiplicative()
+                left = SurfaceExpr.BinaryOpExpr("+", left, right, left.span.merge(right.span))
+            }
+          } else {
+            val right = parseMultiplicative()
+            if (current.kind == TokenKind.Bang) {
+              val bangTok = advance()
+              left = SurfaceExpr.EffectTypeExpr(left, List(right), left.span.merge(bangTok.span))
+            } else {
+              left = SurfaceExpr.BinaryOpExpr("+", left, right, left.span.merge(right.span))
+            }
+          }
+        } else {
+          advance() // consume '-'
+          val right = parseMultiplicative()
+          left = SurfaceExpr.BinaryOpExpr("-", left, right, left.span.merge(right.span))
+        }
       }
       left
     }

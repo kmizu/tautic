@@ -79,6 +79,8 @@ object Runner {
       val fuel = new NbE.Fuel(10_000_000)
       val mainVal = NbE.evaluate(kernelEnv, Nil, Term.Const("main"), fuel)
       mainVal match {
+        case Value.VCtor("Eff", _, _) =>
+          execEffect(kernelEnv, mainVal, host, fuel).map(v => formatValue(kernelEnv, v, fuel))
         case Value.VCtor("AppIO", _, _) =>
           val resultVal = execAppIO(kernelEnv, mainVal, host, fuel)
           Right(formatValue(kernelEnv, resultVal, fuel))
@@ -94,6 +96,74 @@ object Runner {
       case e: Throwable =>
         Left(s"Runtime execution error: ${e.getMessage}")
     }
+  }
+
+  private def execEffect(
+    kernelEnv: KernelEnv,
+    initial: Value,
+    host: RuntimeHost,
+    fuel: NbE.Fuel
+  ): Either[String, Value] = {
+    var cur = initial
+    var running = true
+    var result: Either[String, Value] = Right(Value.VCtor("Unit", "Mk", Nil))
+
+    while (running) {
+      cur match {
+        case Value.VCtor("Eff", "Pure", args) =>
+          result = Right(args.lastOption.getOrElse(Value.VCtor("Unit", "Mk", Nil)))
+          running = false
+
+        case Value.VCtor("Eff", "Raise", args) if args.nonEmpty =>
+          val msg = extractString(args.last)
+          result = Left(s"Unhandled Fail effect: $msg")
+          running = false
+
+        case Value.VCtor("Eff", "PrintLine", args) if args.length >= 2 =>
+          val text = extractString(args(args.length - 2))
+          val nextFn = args.last
+          host.printLine(text)
+          cur = NbE.applyValue(kernelEnv, nextFn, Value.VCtor("Unit", "Mk", Nil), fuel)
+
+        case Value.VCtor("Eff", "Print", args) if args.length >= 2 =>
+          val text = extractString(args(args.length - 2))
+          val nextFn = args.last
+          host.print(text)
+          cur = NbE.applyValue(kernelEnv, nextFn, Value.VCtor("Unit", "Mk", Nil), fuel)
+
+        case Value.VCtor("Eff", "ReadLine", args) if args.nonEmpty =>
+          val nextFn = args.last
+          val line = host.readLine()
+          cur = NbE.applyValue(kernelEnv, nextFn, Value.VStrLit(line), fuel)
+
+        case Value.VCtor("Eff", "ReadFile", args) if args.length >= 2 =>
+          val path = extractString(args(args.length - 2))
+          val nextFn = args.last
+          val optVal = host.readFile(path) match {
+            case Some(content) => Value.VCtor("Option", "Some", List(Value.VStrType, Value.VStrLit(content)))
+            case None          => Value.VCtor("Option", "None", List(Value.VStrType))
+          }
+          cur = NbE.applyValue(kernelEnv, nextFn, optVal, fuel)
+
+        case Value.VCtor("Eff", "WriteFile", args) if args.length >= 3 =>
+          val path = extractString(args(args.length - 3))
+          val content = extractString(args(args.length - 2))
+          val nextFn = args.last
+          val ok = host.writeFile(path, content)
+          val boolVal = Value.VCtor("Bool", if (ok) "True" else "False", Nil)
+          cur = NbE.applyValue(kernelEnv, nextFn, boolVal, fuel)
+
+        case Value.VCtor("Eff", "GetArgs", args) if args.nonEmpty =>
+          val nextFn = args.last
+          val listVal = encodeStringList(host.args)
+          cur = NbE.applyValue(kernelEnv, nextFn, listVal, fuel)
+
+        case other =>
+          result = Left(s"Unexpected Eff runtime node: ${formatValue(kernelEnv, other, fuel)}")
+          running = false
+      }
+    }
+    result
   }
 
   private def execAppIO(

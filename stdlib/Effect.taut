@@ -1,0 +1,220 @@
+module Effect {
+  import Prelude.*
+  import List.*
+
+  // =========================================================================
+  // Algebraic Effect Capabilities & Additive Effect Rows (`T + (E1, E2)!`)
+  //   `Unit + Console!`            == `Eff[Console, Unit]`
+  //   `Unit + (Console, FileSys)!` == `Eff[EffAdd[Console, FileSys], Unit]`
+  //   `Unit + ()!`                 == `Eff[Pure, Unit]`
+  // =========================================================================
+
+  enum Pure: Type { case Mk }
+  enum Console: Type { case Mk }
+  enum FileSys: Type { case Mk }
+  enum Args: Type { case Mk }
+  enum Fail: Type { case Mk }
+
+  enum EffAdd[Left, Right]: Type { case Mk }
+
+  // Proof-erased capability membership evidence (Prop -> 0 bytes at extraction!)
+  enum HasEff[Sub](Row: Type): Prop {
+    case Here: HasEff[Sub](Sub)
+    case InLeft(L: Type, R: Type, ev: HasEff[Sub](L)): HasEff[Sub](EffAdd[L, R])
+    case InRight(L: Type, R: Type, ev: HasEff[Sub](R)): HasEff[Sub](EffAdd[L, R])
+  }
+
+  // Proof-erased sub-row lifting evidence (Prop -> 0 bytes at extraction!)
+  enum SubRow[Sub](Row: Type): Prop {
+    case Refl: SubRow[Sub](Sub)
+    case InLeft(L: Type, R: Type, sub: SubRow[Sub](L)): SubRow[Sub](EffAdd[L, R])
+    case InRight(L: Type, R: Type, sub: SubRow[Sub](R)): SubRow[Sub](EffAdd[L, R])
+  }
+
+  // Lifts any `HasEff[Cap](Sub)` to `HasEff[Cap](Row)` (0 axioms, 3 lines!)
+  def subRowApply[Cap, Sub, Row](sub: SubRow[Sub](Row), ev: HasEff[Cap](Sub)): HasEff[Cap](Row) = {
+    sub match {
+      case SubRow.Refl             => ev
+      case SubRow.InLeft(l, r, s)  => HasEff.InLeft[Cap](l, r, subRowApply[Cap, Sub, l](s, ev))
+      case SubRow.InRight(l, r, s) => HasEff.InRight[Cap](l, r, subRowApply[Cap, Sub, r](s, ev))
+    }
+  }
+
+  // =========================================================================
+  // Capability-Indexed Algebraic Effect Tree (Type0, 0-byte Proof Erasure!)
+  // =========================================================================
+
+  enum Eff[E, Result]: Type {
+    case Pure(value: Result)
+    case PrintLine(ev: HasEff[Console](E), text: String, next: Unit => Eff[E, Result])
+    case Print(ev: HasEff[Console](E), text: String, next: Unit => Eff[E, Result])
+    case ReadLine(ev: HasEff[Console](E), next: String => Eff[E, Result])
+    case ReadFile(ev: HasEff[FileSys](E), path: String, next: Option[String] => Eff[E, Result])
+    case WriteFile(ev: HasEff[FileSys](E), path: String, content: String, next: Bool => Eff[E, Result])
+    case GetArgs(ev: HasEff[Args](E), next: List[String] => Eff[E, Result])
+    case Raise(ev: HasEff[Fail](E), message: String)
+  }
+
+  // Smart constructors — `HasEff` evidence is synthesized automatically!
+  def pure[E, A](value: A): Eff[E, A] = Eff.Pure[E, A](value)
+
+  def printLine[E](text: String): Eff[E, Unit]
+    requires (HasEff[Console](E)) = {
+    Eff.PrintLine[E, Unit](prove, text, (u: Unit) => Eff.Pure[E, Unit](u))
+  }
+
+  def print[E](text: String): Eff[E, Unit]
+    requires (HasEff[Console](E)) = {
+    Eff.Print[E, Unit](prove, text, (u: Unit) => Eff.Pure[E, Unit](u))
+  }
+
+  def readLine[E]: Eff[E, String]
+    requires (HasEff[Console](E)) = {
+    Eff.ReadLine[E, String](prove, (line: String) => Eff.Pure[E, String](line))
+  }
+
+  def readFile[E](path: String): Eff[E, Option[String]]
+    requires (HasEff[FileSys](E)) = {
+    Eff.ReadFile[E, Option[String]](prove, path, (opt: Option[String]) => Eff.Pure[E, Option[String]](opt))
+  }
+
+  def writeFile[E](path: String, content: String): Eff[E, Bool]
+    requires (HasEff[FileSys](E)) = {
+    Eff.WriteFile[E, Bool](prove, path, content, (ok: Bool) => Eff.Pure[E, Bool](ok))
+  }
+
+  def getArgs[E]: Eff[E, List[String]]
+    requires (HasEff[Args](E)) = {
+    Eff.GetArgs[E, List[String]](prove, (args: List[String]) => Eff.Pure[E, List[String]](args))
+  }
+
+  def raise[E, A](message: String): Eff[E, A]
+    requires (HasEff[Fail](E)) = {
+    Eff.Raise[E, A](prove, message)
+  }
+
+  // Monadic bind — works directly with Tautic's `do { val x <- ... }` notation!
+  def bind[E, A, B](program: Eff[E, A], cont: A => Eff[E, B]): Eff[E, B] = {
+    program match {
+      case Eff.Pure(v)                   => cont(v)
+      case Eff.PrintLine(ev, s, next)    => Eff.PrintLine[E, B](ev, s, (u: Unit) => bind[E, A, B](next(u), cont))
+      case Eff.Print(ev, s, next)        => Eff.Print[E, B](ev, s, (u: Unit) => bind[E, A, B](next(u), cont))
+      case Eff.ReadLine(ev, next)        => Eff.ReadLine[E, B](ev, (line: String) => bind[E, A, B](next(line), cont))
+      case Eff.ReadFile(ev, p, next)     => Eff.ReadFile[E, B](ev, p, (opt: Option[String]) => bind[E, A, B](next(opt), cont))
+      case Eff.WriteFile(ev, p, c, next) => Eff.WriteFile[E, B](ev, p, c, (ok: Bool) => bind[E, A, B](next(ok), cont))
+      case Eff.GetArgs(ev, next)         => Eff.GetArgs[E, B](ev, (args: List[String]) => bind[E, A, B](next(args), cont))
+      case Eff.Raise(ev, msg)            => Eff.Raise[E, B](ev, msg)
+    }
+  }
+
+  // Lift a computation with smaller effect set `Sub` into a larger effect row `Row`!
+  def liftEffWith[Sub, Row, A](program: Eff[Sub, A], sub: SubRow[Sub](Row)): Eff[Row, A] = {
+    program match {
+      case Eff.Pure(v) =>
+        Eff.Pure[Row, A](v)
+      case Eff.PrintLine(ev, s, next) =>
+        Eff.PrintLine[Row, A](subRowApply[Console, Sub, Row](sub, ev), s, (u: Unit) => liftEffWith[Sub, Row, A](next(u), sub))
+      case Eff.Print(ev, s, next) =>
+        Eff.Print[Row, A](subRowApply[Console, Sub, Row](sub, ev), s, (u: Unit) => liftEffWith[Sub, Row, A](next(u), sub))
+      case Eff.ReadLine(ev, next) =>
+        Eff.ReadLine[Row, A](subRowApply[Console, Sub, Row](sub, ev), (line: String) => liftEffWith[Sub, Row, A](next(line), sub))
+      case Eff.ReadFile(ev, p, next) =>
+        Eff.ReadFile[Row, A](subRowApply[FileSys, Sub, Row](sub, ev), p, (opt: Option[String]) => liftEffWith[Sub, Row, A](next(opt), sub))
+      case Eff.WriteFile(ev, p, c, next) =>
+        Eff.WriteFile[Row, A](subRowApply[FileSys, Sub, Row](sub, ev), p, c, (ok: Bool) => liftEffWith[Sub, Row, A](next(ok), sub))
+      case Eff.GetArgs(ev, next) =>
+        Eff.GetArgs[Row, A](subRowApply[Args, Sub, Row](sub, ev), (args: List[String]) => liftEffWith[Sub, Row, A](next(args), sub))
+      case Eff.Raise(ev, msg) =>
+        Eff.Raise[Row, A](subRowApply[Fail, Sub, Row](sub, ev), msg)
+    }
+  }
+
+  def liftEff[Sub, Row, A](program: Eff[Sub, A]): Eff[Row, A]
+    requires (SubRow[Sub](Row)) = {
+    liftEffWith[Sub, Row, A](program, prove)
+  }
+
+  // Effect handler for `Fail`: catches `Raise(msg)` and recovers with `onError(msg)`
+  def handleFail[E, A](program: Eff[E, A], onError: String => Eff[E, A]): Eff[E, A] = {
+    program match {
+      case Eff.Pure(v)                   => Eff.Pure[E, A](v)
+      case Eff.Raise(_, msg)             => onError(msg)
+      case Eff.PrintLine(ev, s, next)    => Eff.PrintLine[E, A](ev, s, (u: Unit) => handleFail[E, A](next(u), onError))
+      case Eff.Print(ev, s, next)        => Eff.Print[E, A](ev, s, (u: Unit) => handleFail[E, A](next(u), onError))
+      case Eff.ReadLine(ev, next)        => Eff.ReadLine[E, A](ev, (line: String) => handleFail[E, A](next(line), onError))
+      case Eff.ReadFile(ev, p, next)     => Eff.ReadFile[E, A](ev, p, (opt: Option[String]) => handleFail[E, A](next(opt), onError))
+      case Eff.WriteFile(ev, p, c, next) => Eff.WriteFile[E, A](ev, p, c, (ok: Bool) => handleFail[E, A](next(ok), onError))
+      case Eff.GetArgs(ev, next)         => Eff.GetArgs[E, A](ev, (args: List[String]) => handleFail[E, A](next(args), onError))
+    }
+  }
+
+  // =========================================================================
+  // In-Memory Virtual Filesystem (MemFS) & Pure Effect Handler for Verification
+  // =========================================================================
+
+  case class FileEntry(path: String, content: String)
+
+  def fsRead(files: List[FileEntry], path: String): Option[String] = {
+    files match {
+      case List.Nil => Option.None[String]
+      case List.Cons(entry, rest) =>
+        if (entry.path == path) {
+          Option.Some[String](entry.content)
+        } else {
+          fsRead(rest, path)
+        }
+    }
+  }
+
+  def fsWrite(files: List[FileEntry], path: String, content: String): List[FileEntry] = {
+    List.Cons[FileEntry](FileEntry(path, content), files)
+  }
+
+  case class EffWorld(
+    args: List[String],
+    stdin: List[String],
+    stdout: List[String],
+    files: List[FileEntry]
+  )
+
+  case class EffResult[A](outcome: Either[String, A], world: EffWorld)
+
+  def emptyWorld: EffWorld =
+    EffWorld(List.Nil[String], List.Nil[String], List.Nil[String], List.Nil[FileEntry])
+
+  def runEffect[E, A](program: Eff[E, A], world: EffWorld): EffResult[A] = {
+    program match {
+      case Eff.Pure(v) =>
+        EffResult[A](Either.Right[String, A](v), world)
+      case Eff.Raise(_, msg) =>
+        EffResult[A](Either.Left[String, A](msg), world)
+      case Eff.PrintLine(_, s, next) =>
+        runEffect[E, A](next(Unit.Mk), EffWorld(world.args, world.stdin, append[String](world.stdout, [s]), world.files))
+      case Eff.Print(_, s, next) =>
+        runEffect[E, A](next(Unit.Mk), EffWorld(world.args, world.stdin, append[String](world.stdout, [s]), world.files))
+      case Eff.ReadLine(_, next) =>
+        world.stdin match {
+          case List.Nil =>
+            runEffect[E, A](next(""), world)
+          case List.Cons(line, rest) =>
+            runEffect[E, A](next(line), EffWorld(world.args, rest, world.stdout, world.files))
+        }
+      case Eff.ReadFile(_, p, next) =>
+        runEffect[E, A](next(fsRead(world.files, p)), world)
+      case Eff.WriteFile(_, p, c, next) =>
+        runEffect[E, A](next(true), EffWorld(world.args, world.stdin, world.stdout, fsWrite(world.files, p, c)))
+      case Eff.GetArgs(_, next) =>
+        runEffect[E, A](next(world.args), world)
+    }
+  }
+
+  // Verified properties of MemFS and Effect monad (0 axioms!)
+  property effLeftId[E, A, B](x: A, f: A => Eff[E, B]): bind[E, A, B](pure[E, A](x), f) === f(x) = by {
+    reflexivity
+  }
+
+  property fsWriteThenRead(files: List[FileEntry], content: String):
+    fsRead(fsWrite(files, "config.txt", content), "config.txt") === Option.Some[String](content) = by {
+    reflexivity
+  }
+}

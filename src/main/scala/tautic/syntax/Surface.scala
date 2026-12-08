@@ -142,6 +142,7 @@ enum SurfaceExpr {
 
   case ExistsExpr(params: List[ParamBinder], body: SurfaceExpr, span: Span)
   case RefinementExpr(binderName: String, baseType: SurfaceExpr, predicate: SurfaceExpr, span: Span)
+  case EffectTypeExpr(resultType: SurfaceExpr, effects: List[SurfaceExpr], span: Span)
   case BlockExpr(statements: List[BlockStatement], result: SurfaceExpr, span: Span)
   case IfExpr(condition: SurfaceExpr, thenBranch: SurfaceExpr, elseBranch: SurfaceExpr, span: Span)
   case MatchExpr(

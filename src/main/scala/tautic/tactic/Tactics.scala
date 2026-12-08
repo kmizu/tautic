@@ -57,6 +57,11 @@ object Tactics {
       }
     }
 
+    // Fast-path: automatic algebraic effect membership (`HasEff`) and sub-row (`SubRow`) evidence
+    tryProveEffectEvidence(env.kernelEnv, localCtx, targetType).foreach { proof =>
+      break(Right((proof, env)))
+    }
+
     val directSolvers: List[TacticStmt] = List(
       TacticStmt.Refl(span),
       TacticStmt.Assumption(span),
@@ -104,6 +109,74 @@ object Tactics {
         span
       )
     )
+  }
+
+  /**
+   * Automatically synthesizes kernel-checked `HasEff[Sub, Row]` and `SubRow[Sub, Row]` proofs
+   * for algebraic effect rows (`T + E!` / `T + (E1, E2, ...)!`).
+   */
+  private def tryProveEffectEvidence(kernelEnv: KernelEnv, localCtx: LocalCtx, targetType: Term): Option[Term] = {
+    def proveHasEff(sub: Term, row: Term): Option[Term] = {
+      val sNorm = NbE.normalize(kernelEnv, localCtx, sub)
+      val rNorm = NbE.normalize(kernelEnv, localCtx, row)
+      // 1. Check local hypotheses first
+      val hypIdx = localCtx.entries.indices.find { i =>
+        localCtx.lookupType(i).exists { hTy =>
+          NbE.areConvertible(
+            kernelEnv,
+            localCtx.depth,
+            NbE.evaluate(kernelEnv, NbE.buildEvalEnv(kernelEnv, localCtx), hTy),
+            NbE.evaluate(kernelEnv, NbE.buildEvalEnv(kernelEnv, localCtx), Term.apps(Term.Ind("HasEff"), List(sNorm, rNorm)))
+          )
+        }
+      }
+      if (hypIdx.isDefined) return Some(Term.Var(hypIdx.get))
+
+      // 2. Exact match: HasEff.Here[sub]
+      if (Term.alphaEq(sNorm, rNorm)) {
+        return Some(Term.apps(Term.Ctor("HasEff", "Here"), List(sNorm)))
+      }
+
+      // 3. Structural search through EffAdd[L, R]
+      Term.splitApps(rNorm) match {
+        case (Term.Ind("EffAdd"), List(l, r)) =>
+          proveHasEff(sNorm, l)
+            .map(evL => Term.apps(Term.Ctor("HasEff", "InLeft"), List(sNorm, l, r, evL)))
+            .orElse(
+              proveHasEff(sNorm, r)
+                .map(evR => Term.apps(Term.Ctor("HasEff", "InRight"), List(sNorm, l, r, evR)))
+            )
+        case _ => None
+      }
+    }
+
+    def proveSubRow(sub: Term, row: Term): Option[Term] = {
+      val sNorm = NbE.normalize(kernelEnv, localCtx, sub)
+      val rNorm = NbE.normalize(kernelEnv, localCtx, row)
+      if (Term.alphaEq(sNorm, rNorm)) {
+        return Some(Term.apps(Term.Ctor("SubRow", "Refl"), List(sNorm)))
+      }
+      Term.splitApps(rNorm) match {
+        case (Term.Ind("EffAdd"), List(l, r)) =>
+          proveSubRow(sNorm, l)
+            .map(evL => Term.apps(Term.Ctor("SubRow", "InLeft"), List(sNorm, l, r, evL)))
+            .orElse(
+              proveSubRow(sNorm, r)
+                .map(evR => Term.apps(Term.Ctor("SubRow", "InRight"), List(sNorm, l, r, evR)))
+            )
+        case _ => None
+      }
+    }
+
+    val norm = NbE.normalize(kernelEnv, localCtx, targetType)
+    val candidateOpt = Term.splitApps(norm) match {
+      case (Term.Ind("HasEff"), List(sub, row)) if kernelEnv.inductives.contains("HasEff") =>
+        proveHasEff(sub, row)
+      case (Term.Ind("SubRow"), List(sub, row)) if kernelEnv.inductives.contains("SubRow") =>
+        proveSubRow(sub, row)
+      case _ => None
+    }
+    candidateOpt.filter(pf => TypeChecker.check(kernelEnv, localCtx, pf, targetType).isRight)
   }
 
   def step(

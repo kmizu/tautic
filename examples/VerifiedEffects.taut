@@ -1,0 +1,84 @@
+module VerifiedEffects {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Effect.*
+
+  // =========================================================================
+  // 1. Additive Effect Types (`T + Console!`, `T + (Console, FileSys, Fail)!`)
+  //    Least-privilege capabilities enforced at compile time, 0-byte erasure!
+  // =========================================================================
+
+  // Console-only helper: guaranteed by its type NEVER to touch FileSys or Fail!
+  def logBanner(title: String): Unit + Console! = {
+    printLine[Console]("=== " ++ title ++ " ===")
+  }
+
+  // FileSys + Fail helper: guaranteed by its type NEVER to touch Console!
+  def readRequired(path: String): String + (FileSys, Fail)! = do {
+    val opt <- readFile[EffAdd[FileSys, Fail]](path)
+    opt match {
+      case Option.Some(content) => pure[EffAdd[FileSys, Fail], String](content)
+      case Option.None          => raise[EffAdd[FileSys, Fail], String]("Missing file: " ++ path)
+    }
+  }
+
+  // Composing Console + FileSys + Fail with automatic `liftEff` sub-row proofs!
+  def saveAndLoadReport(path: String, report: String): String + (Console, FileSys, Fail)! = do {
+    liftEff[Console, EffAdd[Console, EffAdd[FileSys, Fail]], Unit](logBanner("Report"))
+    val _ <- writeFile[EffAdd[Console, EffAdd[FileSys, Fail]]](path, report)
+    val loaded <- liftEff[EffAdd[FileSys, Fail], EffAdd[Console, EffAdd[FileSys, Fail]], String](readRequired(path))
+    printLine[EffAdd[Console, EffAdd[FileSys, Fail]]]("Saved: " ++ loaded)
+    pure[EffAdd[Console, EffAdd[FileSys, Fail]], String](loaded)
+  }
+
+  // Recovering from `Fail` with `handleFail`!
+  def loadWithDefault(path: String, fallback: String): String + (FileSys, Fail)! = {
+    handleFail[EffAdd[FileSys, Fail], String](
+      readRequired(path),
+      (_: String) => pure[EffAdd[FileSys, Fail], String](fallback)
+    )
+  }
+
+  // =========================================================================
+  // 2. Runnable Entrypoint (`tautic run examples/VerifiedEffects.taut --strict -- Alice`)
+  // =========================================================================
+
+  def main: Unit + (Console, Args)! = do {
+    val args <- getArgs[EffAdd[Console, Args]]()
+    val who: String = args match {
+      case List.Nil        => "World"
+      case List.Cons(h, _) => h
+    }
+    liftEff[Console, EffAdd[Console, Args], Unit](logBanner("Tautic Effects"))
+    printLine[EffAdd[Console, Args]]("Hello, " ++ who ++ "!")
+  }
+
+  // =========================================================================
+  // 3. Formal Verification via MemFS Virtual Filesystem (0 Axioms!)
+  // =========================================================================
+
+  property saveAndLoadRoundTripVerified:
+    runEffect[EffAdd[Console, EffAdd[FileSys, Fail]], String](
+      saveAndLoadReport("out.txt", "OK-200"),
+      emptyWorld
+    ).outcome === Either.Right[String, String]("OK-200") = by {
+    reflexivity
+  }
+
+  property saveAndLoadLogsExpectedStdout:
+    runEffect[EffAdd[Console, EffAdd[FileSys, Fail]], String](
+      saveAndLoadReport("out.txt", "OK-200"),
+      emptyWorld
+    ).world.stdout === ["=== Report ===", "Saved: OK-200"] = by {
+    reflexivity
+  }
+
+  property missingFileRecoveredByHandler:
+    runEffect[EffAdd[FileSys, Fail], String](
+      loadWithDefault("missing.txt", "default-value"),
+      emptyWorld
+    ).outcome === Either.Right[String, String]("default-value") = by {
+    reflexivity
+  }
+}
