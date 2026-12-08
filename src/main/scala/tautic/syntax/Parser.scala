@@ -901,6 +901,10 @@ object Parser {
         val tok = advance()
         SurfaceExpr.ZLitExpr(v, tok.span)
 
+      case TokenKind.StrLit(s) =>
+        val tok = advance()
+        SurfaceExpr.StrLitExpr(s, tok.span)
+
       case TokenKind.KwTrue =>
         val tok = advance()
         SurfaceExpr.BoolLitExpr(true, tok.span)

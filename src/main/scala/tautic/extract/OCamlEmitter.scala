@@ -129,6 +129,7 @@ object OCamlEmitter {
   private def isSyntacticValue(expr: ExtractedExpr): Boolean = expr match {
     case ExtractedExpr.EUnit              => true
     case ExtractedExpr.EZLit(_)           => true
+    case ExtractedExpr.EStrLit(_)         => true
     case ExtractedExpr.EVar(_)            => true
     case ExtractedExpr.ELam(_, _, _)      => true
     case ExtractedExpr.ECtor(_, _, _, as) => as.forall(isSyntacticValue)
@@ -136,7 +137,7 @@ object OCamlEmitter {
   }
 
   private def collectTypeRefs(ty: ExtractedType, known: Set[String]): Set[String] = ty match {
-    case ExtractedType.TUnit | ExtractedType.TZ | ExtractedType.TVar(_) | ExtractedType.TAny => Set.empty
+    case ExtractedType.TUnit | ExtractedType.TZ | ExtractedType.TString | ExtractedType.TVar(_) | ExtractedType.TAny => Set.empty
     case ExtractedType.TFun(d, c) => collectTypeRefs(d, known) ++ collectTypeRefs(c, known)
     case ExtractedType.TInd(name, args) =>
       val base = if (known.contains(name)) Set(name) else Set.empty[String]
@@ -144,8 +145,10 @@ object OCamlEmitter {
   }
 
   private def collectDefRefs(expr: ExtractedExpr, known: Set[String], shadowed: Set[String]): Set[String] = expr match {
-    case ExtractedExpr.EUnit | ExtractedExpr.EZLit(_) | ExtractedExpr.EUnreachable(_) => Set.empty
+    case ExtractedExpr.EUnit | ExtractedExpr.EZLit(_) | ExtractedExpr.EStrLit(_) | ExtractedExpr.EUnreachable(_) => Set.empty
     case ExtractedExpr.EZOp(_, args) =>
+      args.foldLeft(Set.empty[String])((acc, a) => acc ++ collectDefRefs(a, known, shadowed))
+    case ExtractedExpr.EStrOp(_, args) =>
       args.foldLeft(Set.empty[String])((acc, a) => acc ++ collectDefRefs(a, known, shadowed))
     case ExtractedExpr.EVar(name) =>
       if (!shadowed.contains(name) && known.contains(name)) Set(name) else Set.empty
@@ -236,6 +239,7 @@ object OCamlEmitter {
     case ExtractedType.TAny          => true
     case ExtractedType.TUnit         => false
     case ExtractedType.TZ            => false
+    case ExtractedType.TString       => false
     case ExtractedType.TVar(_)       => false
     case ExtractedType.TInd(_, args) => args.exists(containsAny)
     case ExtractedType.TFun(d, c)    => containsAny(d) || containsAny(c)
@@ -303,6 +307,7 @@ object OCamlEmitter {
   private def emitType(ty: ExtractedType): String = ty match {
     case ExtractedType.TUnit          => "Stdlib.unit"
     case ExtractedType.TZ             => "Stdlib.Int64.t"
+    case ExtractedType.TString        => "Stdlib.string"
     case ExtractedType.TVar(name)     => mlTypeVar(name)
     case ExtractedType.TAny           => "Obj.t"
     case ExtractedType.TInd(name, Nil) => mlTypeName(name)
@@ -321,6 +326,7 @@ object OCamlEmitter {
   private def emitTypeArg(ty: ExtractedType): String = ty match {
     case ExtractedType.TUnit          => "Stdlib.unit"
     case ExtractedType.TZ             => "Stdlib.Int64.t"
+    case ExtractedType.TString        => "Stdlib.string"
     case ExtractedType.TVar(name)     => mlTypeVar(name)
     case ExtractedType.TAny           => "Obj.t"
     case ExtractedType.TInd(name, Nil) => mlTypeName(name)
@@ -335,6 +341,7 @@ object OCamlEmitter {
   private def isAtomicExpr(expr: ExtractedExpr, thunkedDefs: Set[String]): Boolean = expr match {
     case ExtractedExpr.EUnit               => true
     case ExtractedExpr.EZLit(_)            => true
+    case ExtractedExpr.EStrLit(_)          => true
     case ExtractedExpr.EVar(_)             => true
     case ExtractedExpr.EConst(_, _)        => true
     case ExtractedExpr.ECtor(_, _, _, Nil) => true
@@ -365,6 +372,29 @@ object OCamlEmitter {
       case ExtractedExpr.EZLit(v) =>
         if (v >= BigInt(Long.MinValue) && v <= BigInt(Long.MaxValue)) s"(${v}L)"
         else s"""(Stdlib.Int64.of_string "$v")"""
+
+      case ExtractedExpr.EStrLit(s) =>
+        s""""${escapeString(s)}""""
+
+      case ExtractedExpr.EStrOp(op, args) =>
+        val es = args.map(emitAtom(_, thunkedDefs, indent))
+        val trueCtor = mlCtorName("Bool", "True")
+        val falseCtor = mlCtorName("Bool", "False")
+        (op, es) match {
+          case (tautic.kernel.StrPrimOp.Concat, List(a, b)) => s"($a ^ $b)"
+          case (tautic.kernel.StrPrimOp.Len, List(a))       => s"(Stdlib.Int64.of_int (Stdlib.String.length $a))"
+          case (tautic.kernel.StrPrimOp.Eq, List(a, b))     => s"(if Stdlib.String.equal $a $b then $trueCtor else $falseCtor)"
+          case (tautic.kernel.StrPrimOp.Contains, List(s, sub)) =>
+            s"(let _s = $s and _sub = $sub in let _ls = Stdlib.String.length _s and _ln = Stdlib.String.length _sub in let rec _go i = if i + _ln > _ls then $falseCtor else if Stdlib.String.sub _s i _ln = _sub then $trueCtor else _go (i + 1) in _go 0)"
+          case (tautic.kernel.StrPrimOp.Slice, List(s, st, en)) =>
+            s"(let _s = $s in let _l = Stdlib.String.length _s in let _i = Stdlib.max 0 (Stdlib.min _l (Stdlib.Int64.to_int $st)) in let _j = Stdlib.max _i (Stdlib.min _l (Stdlib.Int64.to_int $en)) in Stdlib.String.sub _s _i (_j - _i))"
+          case (tautic.kernel.StrPrimOp.FromZ, List(n)) => s"(Stdlib.Int64.to_string $n)"
+          case (tautic.kernel.StrPrimOp.IsZ, List(s)) =>
+            s"(match Stdlib.Int64.of_string_opt (Stdlib.String.trim $s) with | Some _ -> $trueCtor | None -> $falseCtor)"
+          case (tautic.kernel.StrPrimOp.ToZ, List(s)) =>
+            s"(match Stdlib.Int64.of_string_opt (Stdlib.String.trim $s) with | Some n -> n | None -> 0L)"
+          case _ => """failwith "Tautic invalid StrOp arity""""
+        }
 
       case ExtractedExpr.EZOp(op, args) =>
         val es = args.map(emitAtom(_, thunkedDefs, indent))

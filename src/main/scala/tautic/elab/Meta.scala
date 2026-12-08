@@ -61,9 +61,11 @@ final class MetaContext {
           }
         case None => term
       }
-    case Term.USort(_) | Term.Var(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) => term
+    case Term.USort(_) | Term.Var(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) | Term.StrType | Term.StrLit(_) => term
     case Term.ZOp(op, args) =>
       Term.ZOp(op, args.map(zonk(_, currentDepth)))
+    case Term.StrOp(op, args) =>
+      Term.StrOp(op, args.map(zonk(_, currentDepth)))
     case Term.ZFarkas(target, w1, w2) =>
       Term.ZFarkas(
         zonk(target, currentDepth),
@@ -208,6 +210,11 @@ final class MetaContext {
 
       case (Value.VZLit(v1), Value.VZLit(v2)) =>
         if (v1 == v2) Right(()) else Left(s"Integer literal mismatch: ${v1}z vs ${v2}z")
+
+      case (Value.VStrType, Value.VStrType) => Right(())
+
+      case (Value.VStrLit(s1), Value.VStrLit(s2)) =>
+        if (s1 == s2) Right(()) else Left(s"""String literal mismatch: "$s1" vs "$s2"""")
 
       case (Value.VPi(_, dom1, cod1), Value.VPi(_, dom2, cod2)) =>
         for {

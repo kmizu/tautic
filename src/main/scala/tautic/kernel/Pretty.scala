@@ -102,6 +102,22 @@ object Pretty {
 
       case Term.ZType        => "Z"
       case Term.ZLit(v)      => s"${v}z"
+      case Term.StrType      => "String"
+      case Term.StrLit(s)    => s"\"${escapeStr(s)}\""
+      case Term.StrOp(op, args) =>
+        (op, args) match {
+          case (StrPrimOp.Concat, List(a, b)) =>
+            parensIf(prec > 6, s"${showPrec(a, names, 6, expandFix)} ++ ${showPrec(b, names, 7, expandFix)}")
+          case (StrPrimOp.Eq, List(a, b)) =>
+            parensIf(prec > 4, s"${showPrec(a, names, 5, expandFix)} == ${showPrec(b, names, 5, expandFix)}")
+          case (StrPrimOp.Len, List(a)) => s"strLen(${showPrec(a, names, 0, expandFix)})"
+          case (StrPrimOp.Contains, List(a, b)) => s"strContains(${showPrec(a, names, 0, expandFix)}, ${showPrec(b, names, 0, expandFix)})"
+          case (StrPrimOp.Slice, List(a, b, c)) => s"strSlice(${showPrec(a, names, 0, expandFix)}, ${showPrec(b, names, 0, expandFix)}, ${showPrec(c, names, 0, expandFix)})"
+          case (StrPrimOp.FromZ, List(a)) => s"zToString(${showPrec(a, names, 0, expandFix)})"
+          case (StrPrimOp.IsZ, List(a)) => s"strIsZ(${showPrec(a, names, 0, expandFix)})"
+          case (StrPrimOp.ToZ, List(a)) => s"strToZ(${showPrec(a, names, 0, expandFix)})"
+          case _ => s"strOp($op, ${args.map(showPrec(_, names, 0, expandFix)).mkString(", ")})"
+        }
       case Term.ZFarkas(_, _, _) => "<z-farkas>"
       case Term.ZOp(op, args) =>
         (op, args) match {
@@ -266,4 +282,11 @@ object Pretty {
     val argsStr = args.map(showPrec(_, names, 0, expandFix)).mkString(", ")
     parensIf(prec > 8, s"$headStr($argsStr)")
   }
+
+  private def escapeStr(s: String): String =
+    s.replace("\\", "\\\\")
+      .replace("\"", "\\\"")
+      .replace("\n", "\\n")
+      .replace("\r", "\\r")
+      .replace("\t", "\\t")
 }

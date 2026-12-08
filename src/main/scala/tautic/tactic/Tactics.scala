@@ -392,9 +392,11 @@ object Tactics {
         case Some(goalId) => Term.shift(solutions(goalId), depthOffset)
         case None         => term
       }
-    case Term.USort(_) | Term.Var(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) => term
+    case Term.USort(_) | Term.Var(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) | Term.StrType | Term.StrLit(_) => term
     case Term.ZOp(op, args) =>
       Term.ZOp(op, args.map(substituteGoalMetas(_, metaToGoal, solutions, depthOffset)))
+    case Term.StrOp(op, args) =>
+      Term.StrOp(op, args.map(substituteGoalMetas(_, metaToGoal, solutions, depthOffset)))
     case Term.ZFarkas(t, w1, w2) =>
       Term.ZFarkas(
         substituteGoalMetas(t, metaToGoal, solutions, depthOffset),
@@ -1007,12 +1009,16 @@ object Tactics {
         return (Term.Var(replacementVarIdx + bindDepth), 1)
       }
       cur match {
-        case Term.USort(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) =>
+        case Term.USort(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) | Term.StrType | Term.StrLit(_) =>
           (cur, 0)
         case Term.ZOp(op, args) =>
           var total = 0
           val args2 = args.map { a => val (r, c) = go(a, bindDepth); total += c; r }
           (Term.ZOp(op, args2), total)
+        case Term.StrOp(op, args) =>
+          var total = 0
+          val args2 = args.map { a => val (r, c) = go(a, bindDepth); total += c; r }
+          (Term.StrOp(op, args2), total)
         case Term.ZFarkas(t, w1, w2) =>
           val (t2, ct) = go(t, bindDepth)
           var total = ct
@@ -1619,8 +1625,9 @@ object Tactics {
 
   private def replaceVarInTerm(term: Term, targetIdx: Int, replacement: Term): Term = term match {
     case Term.Var(i) if i == targetIdx => replacement
-    case Term.USort(_) | Term.Var(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) => term
+    case Term.USort(_) | Term.Var(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) | Term.StrType | Term.StrLit(_) => term
     case Term.ZOp(op, args) => Term.ZOp(op, args.map(replaceVarInTerm(_, targetIdx, replacement)))
+    case Term.StrOp(op, args) => Term.StrOp(op, args.map(replaceVarInTerm(_, targetIdx, replacement)))
     case Term.ZFarkas(t, w1, w2) =>
       Term.ZFarkas(
         replaceVarInTerm(t, targetIdx, replacement),

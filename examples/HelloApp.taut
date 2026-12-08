@@ -1,0 +1,65 @@
+module HelloApp {
+  import Prelude.*
+  import List.*
+  import String.*
+  import MachineInt.*
+  import AppIO.*
+
+  // =========================================================================
+  // Verified Business Logic (0 Axioms, Overflow-Free Int32 + String!)
+  // =========================================================================
+
+  def greet(name: String): String = {
+    if (isEmpty(name)) {
+      "Hello, World!"
+    } else {
+      "Hello, " ++ name ++ "!"
+    }
+  }
+
+  def computeOrderTotal(subtotal: Int32, tax: Int32): Int32
+    requires (0z <= subtotal.value)
+    requires (subtotal.value <= 1_000_000z)
+    requires (0z <= tax.value)
+    requires (tax.value <= 100_000z)
+    ensures  (total => total.value === subtotal.value + tax.value) = {
+    i32Add(subtotal, tax)
+  }
+
+  def formatReceipt(customer: String, subtotal: Int32, tax: Int32): String
+    requires (0z <= subtotal.value)
+    requires (subtotal.value <= 1_000_000z)
+    requires (0z <= tax.value)
+    requires (tax.value <= 100_000z) = {
+    val total: Int32 = computeOrderTotal(subtotal, tax)
+    greet(customer) ++ " Total = $" ++ zToString(total.value)
+  }
+
+  // =========================================================================
+  // Runnable Entrypoint (`tautic run examples/HelloApp.taut -- Alice`)
+  // =========================================================================
+
+  def main: AppIO[Unit] = do {
+    val args <- getArgs
+    val name: String = args match {
+      case List.Nil        => "World"
+      case List.Cons(h, _) => h
+    }
+    val receipt: String = formatReceipt(name, i32(1200z), i32(120z))
+    printLine(receipt)
+  }
+
+  // =========================================================================
+  // Formally Verified End-to-End Application Properties (0 Axioms!)
+  // =========================================================================
+
+  property greetAliceSpec: greet("Alice") === "Hello, Alice!" = by {
+    reflexivity
+  }
+
+  property mainPrintsExpectedReceiptForAlice:
+    runAppIO[Unit](main, AppWorld(["Alice"], List.Nil[String], List.Nil[String])).world.stdout ===
+      ["Hello, Alice! Total = $1320"] = by {
+    reflexivity
+  }
+}

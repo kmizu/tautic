@@ -127,8 +127,21 @@ class StdlibSuite extends FunSuite {
     }
   }
 
+  test("String.taut and AppIO.taut verify 0-axiom string utilities and real-world runnable AppIO") {
+    val strEnv = checkStdlibFile("String.taut")
+    assertEquals(strEnv.kernelEnv.allPartialDefs, Set.empty[String], "String.taut must be 100% total")
+    for (sym <- List("parseZ", "strJoin", "strRepeat", "helloLenIs5", "parseValidInt")) {
+      assert(strEnv.kernelEnv.defs.contains(sym), s"Missing String symbol $sym")
+    }
+    val appEnv = checkStdlibFile("AppIO.taut")
+    assertEquals(appEnv.kernelEnv.allPartialDefs, Set.empty[String], "AppIO.taut must be 100% total")
+    for (sym <- List("printLine", "readLine", "readFile", "writeFile", "getArgs", "bind", "runAppIO", "appIOLeftId")) {
+      assert(appEnv.kernelEnv.defs.contains(sym), s"Missing AppIO symbol $sym")
+    }
+  }
+
   test("all examples/*.taut verify 100% axiom-free") {
-    for (example <- List("HelloProof.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedContracts.taut", "VerifiedMachineInt.taut", "VerifiedIO.taut")) {
+    for (example <- List("HelloProof.taut", "HelloApp.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedContracts.taut", "VerifiedMachineInt.taut", "VerifiedIO.taut")) {
       val path = Paths.get("examples", example)
       val source = java.nio.file.Files.readString(path)
       Elaborator.checkFile(path, ElabEnv(searchPaths = searchPaths)) match {

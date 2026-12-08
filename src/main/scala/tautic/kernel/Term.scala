@@ -52,6 +52,35 @@ enum ZPrimOp {
 
 final case class ZFarkasTerm(hypProof: Term, weight: BigInt)
 
+enum StrPrimOp {
+  case Concat   // (String, String) -> String
+  case Len      // (String) -> Z
+  case Eq       // (String, String) -> Bool
+  case Contains // (String, String) -> Bool
+  case Slice    // (String, Z, Z) -> String
+  case FromZ    // (Z) -> String
+  case IsZ      // (String) -> Bool
+  case ToZ      // (String) -> Z
+
+  def paramTypes: List[Term] = this match {
+    case Concat | Eq | Contains => List(Term.StrType, Term.StrType)
+    case Len | IsZ | ToZ        => List(Term.StrType)
+    case Slice                  => List(Term.StrType, Term.ZType, Term.ZType)
+    case FromZ                  => List(Term.ZType)
+  }
+
+  def returnType: Term = this match {
+    case Concat | Slice | FromZ => Term.StrType
+    case Len | ToZ              => Term.ZType
+    case Eq | Contains | IsZ    => Term.Ind("Bool")
+  }
+
+  def needsBool: Boolean = this match {
+    case Eq | Contains | IsZ => true
+    case _                   => false
+  }
+}
+
 /**
  * Core De Bruijn-indexed terms of the Tautic Trusted Kernel.
  *
@@ -86,6 +115,9 @@ enum Term {
   case ZLit(value: BigInt)
   case ZOp(op: ZPrimOp, args: List[Term])
   case ZFarkas(targetProp: Term, witnesses: List[ZFarkasTerm], auxWitnesses: List[ZFarkasTerm] = Nil)
+  case StrType
+  case StrLit(value: String)
+  case StrOp(op: StrPrimOp, args: List[Term])
 }
 
 object Term {
@@ -125,6 +157,10 @@ object Term {
       alphaEq(t1, t2) &&
         w1.length == w2.length && w1.zip(w2).forall { case (a, b) => a.weight == b.weight && alphaEq(a.hypProof, b.hypProof) } &&
         aw1.length == aw2.length && aw1.zip(aw2).forall { case (a, b) => a.weight == b.weight && alphaEq(a.hypProof, b.hypProof) }
+    case (Term.StrType, Term.StrType)                   => true
+    case (Term.StrLit(s1), Term.StrLit(s2))             => s1 == s2
+    case (Term.StrOp(op1, as1), Term.StrOp(op2, as2)) =>
+      op1 == op2 && as1.length == as2.length && as1.zip(as2).forall { case (a, b) => alphaEq(a, b) }
     case _ => false
   }
 
@@ -146,9 +182,11 @@ object Term {
   def shift(t: Term, delta: Int, cutoff: Int = 0): Term = {
     if (delta == 0) return t
     t match {
-      case Term.USort(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) => t
+      case Term.USort(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) | Term.StrType | Term.StrLit(_) => t
       case Term.ZOp(op, args) =>
         Term.ZOp(op, args.map(shift(_, delta, cutoff)))
+      case Term.StrOp(op, args) =>
+        Term.StrOp(op, args.map(shift(_, delta, cutoff)))
       case Term.ZFarkas(target, w1, w2) =>
         Term.ZFarkas(
           shift(target, delta, cutoff),
@@ -189,9 +227,11 @@ object Term {
    * Standard capture-avoiding De Bruijn substitution.
    */
   def subst(t: Term, idx: Int, replacement: Term): Term = t match {
-    case Term.USort(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) => t
+    case Term.USort(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) | Term.StrType | Term.StrLit(_) => t
     case Term.ZOp(op, opArgs) =>
       Term.ZOp(op, opArgs.map(subst(_, idx, replacement)))
+    case Term.StrOp(op, opArgs) =>
+      Term.StrOp(op, opArgs.map(subst(_, idx, replacement)))
     case Term.ZFarkas(target, w1, w2) =>
       Term.ZFarkas(
         subst(target, idx, replacement),
@@ -245,9 +285,11 @@ object Term {
     val k = args.length
     if (k == 0) return t
     t match {
-      case Term.USort(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) => t
+      case Term.USort(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) | Term.StrType | Term.StrLit(_) => t
       case Term.ZOp(op, opArgs) =>
         Term.ZOp(op, opArgs.map(substAtDepth(_, args, depth)))
+      case Term.StrOp(op, opArgs) =>
+        Term.StrOp(op, opArgs.map(substAtDepth(_, args, depth)))
       case Term.ZFarkas(target, w1, w2) =>
         Term.ZFarkas(
           substAtDepth(target, args, depth),
@@ -297,8 +339,9 @@ object Term {
   def mentionsInd(t: Term, indName: String): Boolean = t match {
     case Term.Ind(n) => n == indName
     case Term.Ctor(n, _) => n == indName
-    case Term.USort(_) | Term.Var(_) | Term.Const(_) | Term.ZType | Term.ZLit(_) => false
+    case Term.USort(_) | Term.Var(_) | Term.Const(_) | Term.ZType | Term.ZLit(_) | Term.StrType | Term.StrLit(_) => false
     case Term.ZOp(_, opArgs) => opArgs.exists(mentionsInd(_, indName))
+    case Term.StrOp(_, opArgs) => opArgs.exists(mentionsInd(_, indName))
     case Term.ZFarkas(target, w1, w2) =>
       mentionsInd(target, indName) || w1.exists(w => mentionsInd(w.hypProof, indName)) || w2.exists(w => mentionsInd(w.hypProof, indName))
     case Term.Pi(_, d, c) => mentionsInd(d, indName) || mentionsInd(c, indName)
@@ -314,8 +357,9 @@ object Term {
 
   def freeVarOccurs(t: Term, idx: Int): Boolean = t match {
     case Term.Var(i) => i == idx
-    case Term.USort(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) => false
+    case Term.USort(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) | Term.StrType | Term.StrLit(_) => false
     case Term.ZOp(_, opArgs) => opArgs.exists(freeVarOccurs(_, idx))
+    case Term.StrOp(_, opArgs) => opArgs.exists(freeVarOccurs(_, idx))
     case Term.ZFarkas(target, w1, w2) =>
       freeVarOccurs(target, idx) || w1.exists(w => freeVarOccurs(w.hypProof, idx)) || w2.exists(w => freeVarOccurs(w.hypProof, idx))
     case Term.Pi(_, d, c) => freeVarOccurs(d, idx) || freeVarOccurs(c, idx + 1)
@@ -335,8 +379,9 @@ object Term {
     val buf = Set.newBuilder[String]
     def go(cur: Term): Unit = cur match {
       case Term.Const(n) => buf += n
-      case Term.USort(_) | Term.Var(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) => ()
+      case Term.USort(_) | Term.Var(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) | Term.StrType | Term.StrLit(_) => ()
       case Term.ZOp(_, opArgs) => opArgs.foreach(go)
+      case Term.StrOp(_, opArgs) => opArgs.foreach(go)
       case Term.ZFarkas(target, w1, w2) =>
         go(target); w1.foreach(w => go(w.hypProof)); w2.foreach(w => go(w.hypProof))
       case Term.Pi(_, d, c) => go(d); go(c)

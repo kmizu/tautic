@@ -6,6 +6,7 @@ import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
 import tautic.kernel.Pretty
 import tautic.lsp.LspServer
+import tautic.runtime.{Runner, RuntimeHost}
 import tautic.tactic.{ProofGoal, ProofSearch}
 import tautic.tooling.{CiReporters, DocGenerator, ProjectTooling}
 import tautic.ui.StudioServer
@@ -33,6 +34,7 @@ object Main {
     val searchPaths = ProjectTooling.resolveSearchPaths(Paths.get("."), stdlibOpt)
 
     cleanArgs(0) match {
+      case "run"                  => runProgram(cleanArgs.drop(1), searchPaths)
       case "init"                 => runInit(cleanArgs.drop(1))
       case "build"                => runBuild(cleanArgs.drop(1), stdlibOpt)
       case "watch"                => runWatch(cleanArgs.drop(1), searchPaths)
@@ -86,6 +88,7 @@ object Main {
       s"""Tautic v$Version — Pragmatic, Readable, AI-Friendly Dependently-Typed Program Verifier
          |
          |Usage:
+         |  tautic run <file.taut> [--strict] [-- args...]  Verify and execute a Tautic program (`main`) directly
          |  tautic init [dir] [--name Name]     Scaffold a new Tautic project (tautic.toml, src/Main.taut, CI workflow)
          |  tautic build [dir] [--json]         Verify and extract all targets configured in tautic.toml
          |  tautic watch [path] [--strict]      Watch .taut files and re-verify live on save
@@ -105,6 +108,25 @@ object Main {
          |  --stdlib <dir>                      Override standard library path (or set TAUTIC_STDLIB)
          |""".stripMargin
     )
+  }
+
+  private def runProgram(args: Array[String], searchPaths: List[Path]): Unit = {
+    val sepIdx = args.indexOf("--")
+    val (tauticArgs, progArgs) =
+      if (sepIdx >= 0) (args.take(sepIdx), args.drop(sepIdx + 1).toList)
+      else (args, Nil)
+    val strict = tauticArgs.contains("--strict")
+    val pos = positionalArgs(tauticArgs, Set.empty)
+    val filePath = pos.headOption.map(Paths.get(_)).getOrElse {
+      System.err.println("Error: 'run' requires a source file path")
+      sys.exit(1)
+    }
+    Runner.runFile(filePath, searchPaths, RuntimeHost.live(progArgs), strict) match {
+      case Left(err) =>
+        System.err.println(err)
+        sys.exit(1)
+      case Right(_) => ()
+    }
   }
 
   private def runInit(args: Array[String]): Unit = {

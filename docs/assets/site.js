@@ -20,6 +20,8 @@
     { mod: "stdlib/Nat.taut", en: "Natural numbers, +, *, -, comparison, commutative semiring & order laws", ja: "自然数、加算・乗算・減算、比較演算、可換半環と順序の諸性質" },
     { mod: "stdlib/Int.taut", en: "Canonical signed integers (no -0), arithmetic, and 0-axiom group/ring properties", ja: "一意表現の符号付き整数（-0 なし）、四則演算、公理 0 の代数性質" },
     { mod: "stdlib/MachineInt.taut", en: "0-axiom Int32, Int64, UInt32, UInt64 over kernel Z (overflow-free, checked, saturating, wrapping, widening/narrowing)", ja: "公理 0 の Int32 / Int64 / UInt32 / UInt64（オーバーフロー禁止・Checked・飽和・ラップアラウンド・幅変換）" },
+    { mod: "stdlib/String.taut", en: "0-axiom String utilities (parseZ, strJoin, strRepeat, strLen, strSlice, strContains)", ja: "公理 0 の文字列ユーティリティ（parseZ, strJoin, strRepeat, strLen, strSlice, strContains）" },
+    { mod: "stdlib/AppIO.taut", en: "0-axiom runnable console & file AppIO (printLine, readLine, readFile, writeFile, getArgs) with pure trace semantics", ja: "公理 0 の実用コンソール＆ファイル AppIO（printLine, readLine, readFile, writeFile, getArgs）と純粋トレース意味論" },
     { mod: "stdlib/Map.taut", en: "Key-value Map with 0-axiom McCarthy select-update and removal properties", ja: "公理 0 の選択・更新・削除法則を備えたキーバリューマップ Map" },
     { mod: "stdlib/List.taut", en: "Polymorphic lists, append, reverse, map, length, reverseReverse, mapFusion", ja: "多相リスト、append / reverse / map / length、reverseReverse、mapFusion" },
     { mod: "stdlib/Vec.taut", en: "Length-indexed dependent vectors and total vecHead without Option", ja: "長さ添字付き依存ベクタ、Option 不要の全関数 vecHead" },

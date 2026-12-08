@@ -60,13 +60,14 @@ object ZFarkasVerifier {
 
   /** Strip display binder names so structural Map equality is exact alpha-equivalence. */
   private def stripNames(term: Term): Term = term match {
-    case Term.USort(_) | Term.Var(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) =>
+    case Term.USort(_) | Term.Var(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) | Term.StrType | Term.StrLit(_) =>
       term
     case Term.Pi(_, d, c)        => Term.Pi("_", stripNames(d), stripNames(c))
     case Term.Lam(_, d, b)       => Term.Lam("_", stripNames(d), stripNames(b))
     case Term.App(f, a)          => Term.App(stripNames(f), stripNames(a))
     case Term.Let(_, t, v, b)    => Term.Let("_", stripNames(t), stripNames(v), stripNames(b))
     case Term.ZOp(op, args)      => Term.ZOp(op, args.map(stripNames))
+    case Term.StrOp(op, args)    => Term.StrOp(op, args.map(stripNames))
     case Term.Match(i, ps, m, s, brs) =>
       Term.Match(
         i,

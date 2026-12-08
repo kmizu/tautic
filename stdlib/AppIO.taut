@@ -1,0 +1,92 @@
+module AppIO {
+  import Prelude.*
+  import List.*
+
+  // =========================================================================
+  // Real-World Application IO (0 Axioms, Runnable via `tautic run`!)
+  // =========================================================================
+
+  enum AppIO[Result]: Type {
+    case Pure(value: Result)
+    case PrintLine(text: String, next: Unit => AppIO[Result])
+    case Print(text: String, next: Unit => AppIO[Result])
+    case ReadLine(next: String => AppIO[Result])
+    case ReadFile(path: String, next: Option[String] => AppIO[Result])
+    case WriteFile(path: String, content: String, next: Bool => AppIO[Result])
+    case GetArgs(next: List[String] => AppIO[Result])
+  }
+
+  def pure[A](value: A): AppIO[A] = AppIO.Pure[A](value)
+
+  def printLine(text: String): AppIO[Unit] =
+    AppIO.PrintLine[Unit](text, (u: Unit) => AppIO.Pure[Unit](u))
+
+  def print(text: String): AppIO[Unit] =
+    AppIO.Print[Unit](text, (u: Unit) => AppIO.Pure[Unit](u))
+
+  def readLine: AppIO[String] =
+    AppIO.ReadLine[String]((line: String) => AppIO.Pure[String](line))
+
+  def readFile(path: String): AppIO[Option[String]] =
+    AppIO.ReadFile[Option[String]](path, (content: Option[String]) => AppIO.Pure[Option[String]](content))
+
+  def writeFile(path: String, content: String): AppIO[Bool] =
+    AppIO.WriteFile[Bool](path, content, (ok: Bool) => AppIO.Pure[Bool](ok))
+
+  def getArgs: AppIO[List[String]] =
+    AppIO.GetArgs[List[String]]((args: List[String]) => AppIO.Pure[List[String]](args))
+
+  // Monadic bind — integrates directly with Tautic's `do { ... }` notation!
+  def bind[A, B](program: AppIO[A], cont: A => AppIO[B]): AppIO[B] = {
+    program match {
+      case AppIO.Pure(v)              => cont(v)
+      case AppIO.PrintLine(s, next)   => AppIO.PrintLine[B](s, (u: Unit) => bind[A, B](next(u), cont))
+      case AppIO.Print(s, next)       => AppIO.Print[B](s, (u: Unit) => bind[A, B](next(u), cont))
+      case AppIO.ReadLine(next)       => AppIO.ReadLine[B]((line: String) => bind[A, B](next(line), cont))
+      case AppIO.ReadFile(p, next)    => AppIO.ReadFile[B](p, (opt: Option[String]) => bind[A, B](next(opt), cont))
+      case AppIO.WriteFile(p, c, next) => AppIO.WriteFile[B](p, c, (ok: Bool) => bind[A, B](next(ok), cont))
+      case AppIO.GetArgs(next)        => AppIO.GetArgs[B]((args: List[String]) => bind[A, B](next(args), cont))
+    }
+  }
+
+  // =========================================================================
+  // Pure Trace Semantics (Enables Formal Verification of Real CLI Apps!)
+  // =========================================================================
+
+  case class AppWorld(
+    args: List[String],
+    stdin: List[String],
+    stdout: List[String]
+  )
+
+  case class AppResult[A](value: A, world: AppWorld)
+
+  def runAppIO[A](program: AppIO[A], world: AppWorld): AppResult[A] = {
+    program match {
+      case AppIO.Pure(v) =>
+        AppResult[A](v, world)
+      case AppIO.PrintLine(s, next) =>
+        runAppIO[A](next(Unit.Mk), AppWorld(world.args, world.stdin, append[String](world.stdout, [s])))
+      case AppIO.Print(s, next) =>
+        runAppIO[A](next(Unit.Mk), AppWorld(world.args, world.stdin, append[String](world.stdout, [s])))
+      case AppIO.ReadLine(next) =>
+        world.stdin match {
+          case List.Nil =>
+            runAppIO[A](next(""), world)
+          case List.Cons(line, rest) =>
+            runAppIO[A](next(line), AppWorld(world.args, rest, world.stdout))
+        }
+      case AppIO.ReadFile(_, next) =>
+        runAppIO[A](next(Option.None[String]), world)
+      case AppIO.WriteFile(_, _, next) =>
+        runAppIO[A](next(true), world)
+      case AppIO.GetArgs(next) =>
+        runAppIO[A](next(world.args), world)
+    }
+  }
+
+  // Monad left identity (0 axioms)
+  property appIOLeftId[A, B](x: A, f: A => AppIO[B]): bind[A, B](pure[A](x), f) === f(x) = by {
+    reflexivity
+  }
+}

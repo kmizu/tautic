@@ -431,6 +431,32 @@ object TypeChecker {
     case Term.ZFarkas(targetProp, witnesses, auxWitnesses) =>
       ZFarkasVerifier.verify(kernelEnv, localCtx, targetProp, witnesses, auxWitnesses).map(_ => targetProp)
 
+    case Term.StrType =>
+      Right(Term.USort(Sort.Type(0)))
+
+    case Term.StrLit(_) =>
+      Right(Term.StrType)
+
+    case Term.StrOp(op, args) =>
+      val expected = op.paramTypes
+      if (args.length != expected.length) {
+        Left(KernelError("K036", s"Primitive StrOp '$op' expects ${expected.length} argument(s), got ${args.length}"))
+      } else {
+        boundary {
+          for ((arg, expTy) <- args.zip(expected)) {
+            check(kernelEnv, localCtx, arg, expTy) match {
+              case Left(err) => break(Left(err))
+              case Right(()) => ()
+            }
+          }
+          if (op.needsBool && !kernelEnv.inductives.contains("Bool")) {
+            Left(KernelError("K036", s"Primitive StrOp '$op' requires 'Bool' to be defined in KernelEnv"))
+          } else {
+            Right(op.returnType)
+          }
+        }
+      }
+
     case Term.Var(index) =>
       localCtx.lookupType(index) match {
         case Some(varType) => Right(varType)

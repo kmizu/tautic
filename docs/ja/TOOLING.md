@@ -134,3 +134,17 @@ GitHub Actions、GitLab CI、Jenkins、CircleCI のテスト結果ダッシュ�
 ```bash
 tautic doc examples/VerifiedMachineInt.taut --out docs/VerifiedMachineInt.md
 ```
+
+---
+
+## 6. プログラムの直接実行（`tautic run`, `String`, `AppIO`）
+
+Tautic は検証器だけでなく、そのまま実行できる実用プログラミング言語です。組み込みの `String`（`"..."`, `++`, `strLen`, `strSlice`, `strContains`, `zToString`, `parseZ`）と公理 0 の `AppIO`（`printLine`, `print`, `readLine`, `readFile`, `writeFile`, `getArgs`、`do { ... }` 構文対応）を使って、検証済みの CLI アプリケーションを直接実行できます。
+
+```bash
+# 契約と性質を検証したうえで `main` を CLI 引数付きで直接実行
+./bin/tautic run examples/HelloApp.taut --strict -- Alice
+# 出力: Hello, Alice! Total = $1320
+```
+
+詳細は [examples/HelloApp.taut](https://github.com/kmizu/tautic/blob/main/examples/HelloApp.taut)、[stdlib/String.taut](https://github.com/kmizu/tautic/blob/main/stdlib/String.taut)、[stdlib/AppIO.taut](https://github.com/kmizu/tautic/blob/main/stdlib/AppIO.taut) を参照してください。

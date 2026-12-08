@@ -23,6 +23,7 @@ enum NeutralHead {
   case NMutualFix(defs: List[MutualFixClosure], selectedIndex: Int)
   case NZOp(op: ZPrimOp, args: List[Value])
   case NZFarkas(target: Value, witnesses: List[(Value, BigInt)], auxWitnesses: List[(Value, BigInt)])
+  case NStrOp(op: StrPrimOp, args: List[Value])
 }
 
 enum Eliminator {
@@ -43,6 +44,8 @@ enum Value {
   case VCtor(inductiveName: String, constructorName: String, arguments: List[Value])
   case VZType
   case VZLit(value: BigInt)
+  case VStrType
+  case VStrLit(value: String)
   case VNeutral(head: NeutralHead, spine: List[Eliminator])
 }
 
@@ -192,6 +195,43 @@ object NbE {
         val w1Vals = w1.map(w => (evaluate(kernelEnv, evalEnv, w.hypProof, fuel), w.weight))
         val w2Vals = w2.map(w => (evaluate(kernelEnv, evalEnv, w.hypProof, fuel), w.weight))
         Value.VNeutral(NeutralHead.NZFarkas(tVal, w1Vals, w2Vals), Nil)
+
+      case Term.StrType =>
+        Value.VStrType
+
+      case Term.StrLit(s) =>
+        Value.VStrLit(s)
+
+      case Term.StrOp(op, args) =>
+        val argVals = args.map(evaluate(kernelEnv, evalEnv, _, fuel))
+        evalStrOp(op, argVals)
+    }
+  }
+
+  private def evalStrOp(op: StrPrimOp, args: List[Value]): Value = {
+    def mkBool(b: Boolean): Value =
+      Value.VCtor("Bool", if (b) "True" else "False", Nil)
+    (op, args) match {
+      case (StrPrimOp.Concat, List(Value.VStrLit(a), Value.VStrLit(b)))   => Value.VStrLit(a + b)
+      case (StrPrimOp.Len, List(Value.VStrLit(s)))                         => Value.VZLit(BigInt(s.length))
+      case (StrPrimOp.Eq, List(Value.VStrLit(a), Value.VStrLit(b)))       => mkBool(a == b)
+      case (StrPrimOp.Contains, List(Value.VStrLit(s), Value.VStrLit(sub))) => mkBool(s.contains(sub))
+      case (StrPrimOp.Slice, List(Value.VStrLit(s), Value.VZLit(st), Value.VZLit(en))) =>
+        val len = s.length
+        val sIdx = math.max(0, math.min(len, if (st > len) len else if (st < 0) 0 else st.toInt))
+        val eIdx = math.max(sIdx, math.min(len, if (en > len) len else if (en < 0) 0 else en.toInt))
+        Value.VStrLit(s.substring(sIdx, eIdx))
+      case (StrPrimOp.FromZ, List(Value.VZLit(n))) => Value.VStrLit(n.toString)
+      case (StrPrimOp.IsZ, List(Value.VStrLit(s))) =>
+        val trimmed = s.trim
+        val ok = trimmed.nonEmpty && (try { BigInt(trimmed); true } catch { case _: NumberFormatException => false })
+        mkBool(ok)
+      case (StrPrimOp.ToZ, List(Value.VStrLit(s))) =>
+        val trimmed = s.trim
+        val n = try BigInt(trimmed) catch { case _: NumberFormatException => BigInt(0) }
+        Value.VZLit(n)
+      case _ =>
+        Value.VNeutral(NeutralHead.NStrOp(op, args), Nil)
     }
   }
 
@@ -359,6 +399,12 @@ object NbE {
       case Value.VZLit(v) =>
         Term.ZLit(v)
 
+      case Value.VStrType =>
+        Term.StrType
+
+      case Value.VStrLit(s) =>
+        Term.StrLit(s)
+
       case Value.VNeutral(head, spine) =>
         val quotedHead = head match {
           case NeutralHead.NVar(level) =>
@@ -367,6 +413,8 @@ object NbE {
             Term.Const(constName)
           case NeutralHead.NZOp(op, args) =>
             Term.ZOp(op, args.map(quote(kernelEnv, depth, _, fuel)))
+          case NeutralHead.NStrOp(op, args) =>
+            Term.StrOp(op, args.map(quote(kernelEnv, depth, _, fuel)))
           case NeutralHead.NZFarkas(target, w1, w2) =>
             Term.ZFarkas(
               quote(kernelEnv, depth, target, fuel),
@@ -529,8 +577,10 @@ object NbE {
           }
         }
 
-      case (Value.VZType, Value.VZType)       => true
-      case (Value.VZLit(v1), Value.VZLit(v2)) => v1 == v2
+      case (Value.VZType, Value.VZType)           => true
+      case (Value.VZLit(v1), Value.VZLit(v2))     => v1 == v2
+      case (Value.VStrType, Value.VStrType)       => true
+      case (Value.VStrLit(s1), Value.VStrLit(s2)) => s1 == s2
 
       case (Value.VNeutral(head1, spine1), Value.VNeutral(head2, spine2)) =>
         headsEqual(kernelEnv, depth, head1, head2, fuel) &&
@@ -559,6 +609,9 @@ object NbE {
     case (NeutralHead.NVar(l1), NeutralHead.NVar(l2))     => l1 == l2
     case (NeutralHead.NConst(c1), NeutralHead.NConst(c2)) => c1 == c2
     case (NeutralHead.NZOp(op1, as1), NeutralHead.NZOp(op2, as2)) =>
+      op1 == op2 && as1.length == as2.length &&
+        as1.zip(as2).forall { case (a1, a2) => areConvertible(kernelEnv, depth, a1, a2, fuel) }
+    case (NeutralHead.NStrOp(op1, as1), NeutralHead.NStrOp(op2, as2)) =>
       op1 == op2 && as1.length == as2.length &&
         as1.zip(as2).forall { case (a1, a2) => areConvertible(kernelEnv, depth, a1, a2, fuel) }
     case (NeutralHead.NZFarkas(t1, _, _), NeutralHead.NZFarkas(t2, _, _)) =>

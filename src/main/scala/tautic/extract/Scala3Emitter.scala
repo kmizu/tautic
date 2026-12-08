@@ -115,8 +115,9 @@ object Scala3Emitter {
   }
 
   private def emitType(ty: ExtractedType): String = ty match {
-    case ExtractedType.TUnit => "scala.Unit"
-    case ExtractedType.TZ    => "scala.BigInt"
+    case ExtractedType.TUnit   => "scala.Unit"
+    case ExtractedType.TZ      => "scala.BigInt"
+    case ExtractedType.TString => "java.lang.String"
     case ExtractedType.TVar(name) => safeIdent(name)
     case ExtractedType.TAny => "Any"
     case ExtractedType.TInd(name, Nil) => safeIdent(name)
@@ -143,6 +144,25 @@ object Scala3Emitter {
     expr match {
       case ExtractedExpr.EUnit => "()"
       case ExtractedExpr.EZLit(v) => s"""scala.BigInt("$v")"""
+      case ExtractedExpr.EStrLit(s) =>
+        val esc = s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+        s""""$esc""""
+      case ExtractedExpr.EStrOp(op, args) =>
+        val es = args.map(emitExpr(_, defArities, recordNames, genericEnumNames, indent))
+        (op, es) match {
+          case (tautic.kernel.StrPrimOp.Concat, List(a, b))   => s"(($a) + ($b))"
+          case (tautic.kernel.StrPrimOp.Len, List(a))         => s"scala.BigInt(($a).length)"
+          case (tautic.kernel.StrPrimOp.Eq, List(a, b))       => s"(if (($a) == ($b)) Bool.True else Bool.False)"
+          case (tautic.kernel.StrPrimOp.Contains, List(a, b)) => s"(if (($a).contains($b)) Bool.True else Bool.False)"
+          case (tautic.kernel.StrPrimOp.Slice, List(s, st, en)) =>
+            s"{ val _s = $s; val _l = _s.length; val _st = $st; val _en = $en; val _i = scala.math.max(0, scala.math.min(_l, if (_st > _l) _l else if (_st < 0) 0 else _st.toInt)); val _j = scala.math.max(_i, scala.math.min(_l, if (_en > _l) _l else if (_en < 0) 0 else _en.toInt)); _s.substring(_i, _j) }"
+          case (tautic.kernel.StrPrimOp.FromZ, List(n)) => s"($n).toString"
+          case (tautic.kernel.StrPrimOp.IsZ, List(s)) =>
+            s"{ val _t = ($s).trim; if (_t.nonEmpty && (try { scala.BigInt(_t); true } catch { case _: NumberFormatException => false })) Bool.True else Bool.False }"
+          case (tautic.kernel.StrPrimOp.ToZ, List(s)) =>
+            s"{ val _t = ($s).trim; try scala.BigInt(_t) catch { case _: NumberFormatException => scala.BigInt(0) } }"
+          case _ => """throw new AssertionError("Tautic invalid StrOp arity")"""
+        }
       case ExtractedExpr.EZOp(op, args) =>
         val es = args.map(emitExpr(_, defArities, recordNames, genericEnumNames, indent))
         (op, es) match {

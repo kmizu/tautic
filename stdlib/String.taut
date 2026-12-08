@@ -1,0 +1,65 @@
+module String {
+  import Prelude.*
+  import Nat.*
+  import List.*
+
+  // =========================================================================
+  // Practical String Utilities (0 Axioms, O(1) Kernel String Primitive)
+  // =========================================================================
+
+  def strEmpty: String = ""
+
+  def isEmpty(s: String): Bool = s == ""
+
+  def nonEmpty(s: String): Bool = s != ""
+
+  // Safe integer parsing into Option[Z] (never throws!)
+  def parseZ(s: String): Option[Z] = {
+    if (strIsZ(s)) {
+      Option.Some[Z](strToZ(s))
+    } else {
+      Option.None[Z]
+    }
+  }
+
+  // Join a list of strings with a separator
+  def strJoin(sep: String, items: List[String]): String = {
+    items match {
+      case List.Nil => ""
+      case List.Cons(head, tail) =>
+        tail match {
+          case List.Nil => head
+          case List.Cons(_, _) => head ++ sep ++ strJoin(sep, tail)
+        }
+    }
+  }
+
+  // Repeat a string n times
+  def strRepeat(n: Nat, s: String): String = {
+    n match {
+      case Nat.Zero    => ""
+      case Nat.Succ(p) => s ++ strRepeat(p, s)
+    }
+  }
+
+  // Verified computational properties (0 axioms)
+  property helloLenIs5: strLen("hello") === 5z = by {
+    reflexivity
+  }
+
+  property parseValidInt: parseZ("42") === Option.Some[Z](42z) = by {
+    reflexivity
+  }
+
+  property parseInvalidInt: parseZ("abc") === Option.None[Z] = by {
+    reflexivity
+  }
+
+  property joinExample: strJoin(", ", ["a", "b", "c"]) === "a, b, c" = by {
+    reflexivity
+  }
+
+  property sliceExample: strSlice("Tautic", 0z, 4z) === "Taut" = by {
+    reflexivity
+  }
+}

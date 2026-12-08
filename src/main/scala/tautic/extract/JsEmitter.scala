@@ -52,6 +52,23 @@ object JsEmitter {
     expr match {
       case ExtractedExpr.EUnit => "undefined"
       case ExtractedExpr.EZLit(v) => s"(${v}n)"
+      case ExtractedExpr.EStrLit(s) =>
+        val esc = s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+        s""""$esc""""
+      case ExtractedExpr.EStrOp(op, args) =>
+        val es = args.map(emitExpr(_, defArities, indent))
+        (op, es) match {
+          case (tautic.kernel.StrPrimOp.Concat, List(a, b))   => s"(($a) + ($b))"
+          case (tautic.kernel.StrPrimOp.Len, List(a))         => s"BigInt(($a).length)"
+          case (tautic.kernel.StrPrimOp.Eq, List(a, b))       => s"(($a) === ($b) ? Bool.True() : Bool.False())"
+          case (tautic.kernel.StrPrimOp.Contains, List(a, b)) => s"(($a).includes($b) ? Bool.True() : Bool.False())"
+          case (tautic.kernel.StrPrimOp.Slice, List(s, st, en)) =>
+            s"((_s, _st, _en) => { const _l = _s.length; const _i = Math.max(0, Math.min(_l, Number(_st))); const _j = Math.max(_i, Math.min(_l, Number(_en))); return _s.slice(_i, _j); })($s, $st, $en)"
+          case (tautic.kernel.StrPrimOp.FromZ, List(n)) => s"($n).toString()"
+          case (tautic.kernel.StrPrimOp.IsZ, List(s))   => s"(/^[+-]?\\d+$$/.test(($s).trim()) ? Bool.True() : Bool.False())"
+          case (tautic.kernel.StrPrimOp.ToZ, List(s))   => s"((_t) => /^[+-]?\\d+$$/.test(_t) ? BigInt(_t) : 0n)(($s).trim())"
+          case _ => """(() => { throw new Error("Tautic invalid StrOp arity"); })()"""
+        }
       case ExtractedExpr.EZOp(op, args) =>
         val es = args.map(emitExpr(_, defArities, indent))
         (op, es) match {

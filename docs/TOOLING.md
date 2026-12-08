@@ -134,3 +134,17 @@ Generate clean Markdown documentation of all data types, function signatures, ve
 ```bash
 tautic doc examples/VerifiedMachineInt.taut --out docs/VerifiedMachineInt.md
 ```
+
+---
+
+## 6. Direct Program Execution (`tautic run`, `String`, & `AppIO`)
+
+Tautic is a runnable general-purpose programming language — not only a verifier. With built-in `String` (`"..."`, `++`, `strLen`, `strSlice`, `strContains`, `zToString`, `parseZ`) and zero-axiom `AppIO` (`printLine`, `print`, `readLine`, `readFile`, `writeFile`, `getArgs` with `do { ... }` notation), you can write, verify, and execute real CLI applications directly:
+
+```bash
+# Verify contracts & properties and execute `main` live with CLI arguments
+./bin/tautic run examples/HelloApp.taut --strict -- Alice
+# Output: Hello, Alice! Total = $1320
+```
+
+See [examples/HelloApp.taut](https://github.com/kmizu/tautic/blob/main/examples/HelloApp.taut), [stdlib/String.taut](https://github.com/kmizu/tautic/blob/main/stdlib/String.taut), and [stdlib/AppIO.taut](https://github.com/kmizu/tautic/blob/main/stdlib/AppIO.taut).
