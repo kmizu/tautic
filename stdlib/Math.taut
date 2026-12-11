@@ -1,0 +1,49 @@
+module Math {
+  import Prelude.*
+  import Nat.*
+
+  // =========================================================================
+  // Verified Integer Math Utilities (100% Axiom-Free, Decidable over Kernel Z)
+  // =========================================================================
+
+  def absZ(x: Z): Z = if (x < 0z) -x else x
+
+  def minZ(a: Z, b: Z): Z = if (a <= b) a else b
+
+  def maxZ(a: Z, b: Z): Z = if (a <= b) b else a
+
+  def clampZ(x: Z, lo: Z, hi: Z): Z = minZ(maxZ(x, lo), hi)
+
+  def signZ(x: Z): Z = if (x < 0z) -1z else if (0z < x) 1z else 0z
+
+  def powZ(base: Z, exp: Nat): Z = exp match {
+    case Nat.Zero    => 1z
+    case Nat.Succ(k) => base * powZ(base, k)
+  }
+
+  def isEvenZ(x: Z): Bool = (x % 2z) == 0z
+
+  // --- Formally Verified Math Specifications (0 Axioms!) ---
+
+  property absZNonNeg(x: Z): (0z <= absZ(x)) === true = verify
+
+  property absZIdempotent(x: Z): absZ(absZ(x)) === absZ(x) = verify
+
+  property minZLeLeft(a: Z, b: Z): (minZ(a, b) <= a) === true = verify
+
+  property minZLeRight(a: Z, b: Z): (minZ(a, b) <= b) === true = verify
+
+  property maxZGeLeft(a: Z, b: Z): (a <= maxZ(a, b)) === true = verify
+
+  property maxZGeRight(a: Z, b: Z): (b <= maxZ(a, b)) === true = verify
+
+  property minZLeMaxZ(a: Z, b: Z): (minZ(a, b) <= maxZ(a, b)) === true = verify
+
+  property clampZInBounds(x: Z, lo: Z, hi: Z, hBounds: lo <= hi):
+    ((lo <= clampZ(x, lo, hi)) /\ (clampZ(x, lo, hi) <= hi)) = verify
+
+  property signZBounds(x: Z):
+    ((-1z <= signZ(x)) /\ (signZ(x) <= 1z)) = verify
+
+  property powZZero(base: Z): powZ(base, Zero) === 1z = by { refl }
+}

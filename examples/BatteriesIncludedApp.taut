@@ -1,0 +1,87 @@
+module BatteriesIncludedApp {
+  import Prelude.*
+  import List.*
+  import String.*
+  import MachineInt.*
+  import Math.*
+  import Set.*
+  import Csv.*
+  import Cli.*
+  import AppIO.*
+
+  // =========================================================================
+  // Batteries-Included Tautic Application
+  // Combines:
+  //   - Verified SInt16 / SInt32 / SInt64 machine integers (0 axioms)
+  //   - Built-in stdlib: Math, Set, Csv, Cli, AppIO
+  //   - Formal invariant proofs (`machine`) + Built-in BFS Model Checking (`#model_check`)
+  //   - Direct standalone compilation (`tautic compile examples/BatteriesIncludedApp.taut --strict`)
+  // =========================================================================
+
+  /** Sensor calibration using verified 16-bit signed integers widened safely to 32-bit. */
+  def calibrateReading(raw: SInt16, offset: SInt16): SInt32 = {
+    val saturated = s16SaturatingAdd(raw, offset)
+    s16ToS32(saturated)
+  }
+
+  property calibrationValueMatchesSaturated(raw: SInt16, offset: SInt16):
+    calibrateReading(raw, offset).value === s16SaturatingAdd(raw, offset).value = by {
+    unfold(calibrateReading)
+    exact(s16ToS32_ensures(s16SaturatingAdd(raw, offset)))
+  }
+
+  /** Verified stateful batch processor checked by BOTH formal proofs AND BFS model checking! */
+  machine BatchQueue {
+    state {
+      pending: Z = 0z
+      processed: Z = 0z
+      capacity: Z = 100z
+    }
+
+    invariant {
+      0z <= pending
+      0z <= processed
+      pending <= capacity
+    }
+
+    action enqueue(n: Z) {
+      if ((0z < n) && (pending + n <= capacity)) {
+        state.copy(pending = pending + n)
+      } else {
+        state
+      }
+    }
+
+    action processOne {
+      if (0z < pending) {
+        state.copy(pending = pending - 1z, processed = processed + 1z)
+      } else {
+        state
+      }
+    }
+  }
+
+  // Built-in explicit-state BFS bounded model checking directives!
+  #model_check BatchQueue
+  #model_check reach(BatchQueue, (q: BatchQueue) => 1z <= q.processed)
+  #model_check always(BatchQueue, (q: BatchQueue) => (0z <= q.pending + q.processed))
+
+  // Vacuity sanity check via `#refute`:
+  #refute forall (q: BatchQueue) -> BatchQueue_Inv(q) => False
+
+  def main: AppIO[Unit] = do {
+    val rawArgs <- getArgs
+    val cli = parseCliArgs(rawArgs)
+    val label = getOptionOr(cli, "label", "default-run")
+    val calibrated = calibrateReading(s16(30_000z), s16(5_000z))
+    val clamped = clampZ(calibrated.value, 0z, 32_767z)
+    val tags = strSetInsert(strSetInsert(strSetEmpty, "verified"), "native")
+    val row = csvEncodeRow([label, zToString(clamped), zToString(strSetSize(tags))])
+    val finalQ = BatchQueue_run(
+      [BatchQueue_Action.Enqueue(10z), BatchQueue_Action.ProcessOne, BatchQueue_Action.ProcessOne],
+      BatchQueue_init
+    )
+    val _1 <- printLine(s"CSV=${row}")
+    printLine(s"Queue: pending=${finalQ.pending}, processed=${finalQ.processed}")
+  }
+}

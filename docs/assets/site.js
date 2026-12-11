@@ -16,14 +16,19 @@
     { num: "14", file: "KERNEL.md", group: "internals", title: { en: "Trusted Kernel Architecture", ja: "信頼カーネルのアーキテクチャ" }, desc: { en: "Universe stratification, strict positivity, termination, and subsingleton elimination.", ja: "宇宙階層、厳密正性、停止性検査、subsingleton 除去、公理追跡。" } },
     { num: "15", file: "AI_NATIVE.md", group: "internals", title: { en: "AI-Native Verification Language", ja: "AI ネイティブ検証言語設計" }, desc: { en: "@ground contracts, CounterexampleFinder E090, #refute, SpecRetriever, verify { ... }, machine systems, tautic synth --write, and serve-machine.", ja: "@ground 契約、CounterexampleFinder E090、#refute、SpecRetriever、verify { ... }、第一級 machine 状態機械、tautic synth --write、serve-machine。" } },
     { num: "16", file: "AI_AGENT_GUIDE.md", group: "internals", title: { en: "AI Agent Guide", ja: "AI エージェント連携ガイド" }, desc: { en: "Using the NDJSON server for LLM proof synthesis, MCTS, and CLI verification.", ja: "NDJSON サーバによる LLM 証明合成、木探索、CLI 自動検証ワークフロー。" } },
-    { num: "17", file: "AI_PROTOCOL.md", group: "internals", title: { en: "JSON-RPC Protocol Reference", ja: "JSON-RPC プロトコル仕様" }, desc: { en: "Method reference for proveGoal, step, batchStep, falsify, autoVerify, diagnose, eval, findSpecs, synthHoles, and extract.", ja: "proveGoal / step / batchStep / falsify / autoVerify / diagnose / eval / findSpecs / synthHoles / extract の仕様一覧。" } }
+    { num: "17", file: "AI_PROTOCOL.md", group: "internals", title: { en: "JSON-RPC Protocol Reference", ja: "JSON-RPC プロトコル仕様" }, desc: { en: "Method reference for proveGoal, step, batchStep, falsify, autoVerify, diagnose, eval, findSpecs, synthHoles, modelCheck, and extract.", ja: "proveGoal / step / batchStep / falsify / autoVerify / diagnose / eval / findSpecs / synthHoles / modelCheck / extract の仕様一覧。" } },
+    { num: "18", file: "NATIVE_AND_MODEL_CHECKING.md", group: "manual", title: { en: "Native Compilation, Model Checking & SInt16/32/64", ja: "直接コンパイル・内蔵モデル検査・固定幅整数" }, desc: { en: "Zero-extract tautic compile (C11 native / JDK 25 JAR), built-in BFS #model_check, SInt8/16/32/64, and Math/Set/Csv/Cli stdlib.", ja: "extract 不要の tautic compile（C11 ネイティブ / JDK 25 JAR）、内蔵 BFS #model_check、SInt8/16/32/64、Math/Set/Csv/Cli 標準ライブラリ。" } }
   ];
 
   const STDLIB_MODULES = [
     { mod: "stdlib/Prelude.taut", en: "Core logic (Prop, Eq, And, Or, Not, Exists, Subset, Pair, Bool, Either)", ja: "基本論理（Prop, Eq, And, Or, Not, Exists, Subset, Pair, Bool, Either）" },
     { mod: "stdlib/Nat.taut", en: "Natural numbers, +, *, -, comparison, commutative semiring & order laws", ja: "自然数、加算・乗算・減算、比較演算、可換半環と順序の諸性質" },
     { mod: "stdlib/Int.taut", en: "Canonical signed integers (no -0), arithmetic, and 0-axiom group/ring properties", ja: "一意表現の符号付き整数（-0 なし）、四則演算、公理 0 の代数性質" },
-    { mod: "stdlib/MachineInt.taut", en: "0-axiom Int32, Int64, UInt32, UInt64 over kernel Z (overflow-free, checked, saturating, wrapping, widening/narrowing)", ja: "公理 0 の Int32 / Int64 / UInt32 / UInt64（オーバーフロー禁止・Checked・飽和・ラップアラウンド・幅変換）" },
+    { mod: "stdlib/MachineInt.taut", en: "0-axiom SInt8/SInt16/SInt32/SInt64 & UInt8/UInt16/UInt32/UInt64 over kernel Z (overflow-free, checked, saturating, wrapping, widening/narrowing)", ja: "公理 0 の SInt8/SInt16/SInt32/SInt64 および UInt8/UInt16/UInt32/UInt64（オーバーフロー禁止・Checked・飽和・ラップアラウンド・幅変換）" },
+    { mod: "stdlib/Math.taut", en: "0-axiom verified integer math (absZ, minZ, maxZ, clampZ, signZ, powZ, isEvenZ) with order & bound specifications", ja: "公理 0 の整数数学ユーティリティ（absZ, minZ, maxZ, clampZ, signZ, powZ, isEvenZ）と順序・範囲性質" },
+    { mod: "stdlib/Set.taut", en: "0-axiom finite StrSet (empty, contains, insert, remove, union, size) with verified membership & size laws", ja: "公理 0 の有限集合 StrSet（empty, contains, insert, remove, union, size）と所属・サイズ性質" },
+    { mod: "stdlib/Csv.taut", en: "0-axiom practical CSV row/document parser and encoder", ja: "公理 0 の実用 CSV パーサ＆エンコーダ" },
+    { mod: "stdlib/Cli.taut", en: "0-axiom CLI argument parser (--flag, --key=val, positionals) for standalone Tautic apps", ja: "公理 0 の CLI 引数パーサ（--flag, --key=val, 位置引数）" },
     { mod: "stdlib/String.taut", en: "0-axiom String utilities (parseZ, strJoin, strRepeat, strLen, strSlice, strContains)", ja: "公理 0 の文字列ユーティリティ（parseZ, strJoin, strRepeat, strLen, strSlice, strContains）" },
     { mod: "stdlib/AppIO.taut", en: "0-axiom runnable console & file AppIO (printLine, readLine, readFile, writeFile, getArgs) with pure trace semantics", ja: "公理 0 の実用コンソール＆ファイル AppIO（printLine, readLine, readFile, writeFile, getArgs）と純粋トレース意味論" },
     { mod: "stdlib/Effect.taut", en: "0-axiom additive algebraic effects T + (Console, FileSys, Args, Fail)!, liftEff, handleFail, and MemFS verification", ja: "公理 0 の加算的代数的エフェクト T + (Console, FileSys, Args, Fail)!、liftEff、handleFail、MemFS 検証" },
@@ -50,6 +55,7 @@
     { kind: "tactic", name: "machine { state / invariant / action }", trigger: { en: "First-class verified state machines & LTL safety", ja: "第一級検証済み状態機械と LTL 安全性" }, desc: { en: "Synthesizes state case class, _init, _Inv, action preservation, _step/_run, and _always_valid (0 axioms).", ja: "状態型・_init・_Inv・アクション保存性・_step/_run・LTL 安全性 _always_valid を公理 0 で自動合成・検証します。" } },
     { kind: "tactic", name: "@ground", trigger: { en: "Concrete-transparent / symbolic-opaque contract functions", ja: "具象値展開＋記号不透過＋ensures 自動伝播" }, desc: { en: "Unfolds in O(1) on concrete inputs (refl/#eval/run) while keeping symbolic calls folded with auto-injected ensures.", ja: "具象引数（refl/#eval/run）では展開しつつ、記号呼び出しでは定義を閉じて ensures 契約のみを自動伝播します。" } },
     { kind: "tactic", name: "#refute / synth --write", trigger: { en: "Vacuity checks & kernel-verified in-place hole synthesis", ja: "非空性・反証チェックと検証済み自動パッチ適用" }, desc: { en: "`#refute` confirms a spec is falsifiable/non-vacuous (E091 if unrefuted); `tautic synth --write` patches `?holes` after kernel re-check.", ja: "`#refute` で反証可能性や不変条件の非空性を検査し、`tautic synth --write` で `?hole` をカーネル再検証付きで自動書き戻しします。" } },
+    { kind: "tactic", name: "#model_check / compile", trigger: { en: "Built-in BFS bounded model checker & direct standalone compilation", ja: "内蔵 BFS 有界モデル検査＆直接スタンドアロンコンパイル" }, desc: { en: "`#model_check Machine` / `reach(...)` / `always(...)` explores reachable states; `tautic compile` emits C11 native binaries or JDK 25 JARs.", ja: "`#model_check` で到達可能状態を BFS 検査し、`tautic compile` で C11 ネイティブバイナリまたは JDK 25 実行可能 JAR を直接生成します。" } },
     { kind: "tactic", name: "|> / case if / val (a, b)", trigger: { en: "Pipelines, guarded patterns, Pair destructuring", ja: "パイプライン・ガード付き match・ペア分割代入" }, desc: { en: "Ergonomic syntax sugar desugared with 0 kernel bloat and strict exhaustiveness checking (E071).", ja: "カーネルを増やさずに簡潔な実務コードを書け、ガード付き match でも網羅性検査（E071）を行います。" } },
     { kind: "tactic", name: "omega / lia", trigger: { en: "Linear Nat arithmetic, Le, Lt, ble, blt, contradictions", ja: "線形 Nat 算術・Le / Lt / ble / blt・不等式矛盾" }, desc: { en: "Proof-producing linear Nat inequality & equality solver (transitivity, cancellation, antisymmetry, 0 axioms).", ja: "推移律・消去・反対称性・背理法を公理 0 の証明項で一括証明する線形 Nat ソルバ。" } },
     { kind: "tactic", name: "cc", trigger: { en: "Equality chains, f(a) === f(b), injectivity/disjointness", ja: "等式連鎖・関数合同・単射性/非交性" }, desc: { en: "Proof-producing congruence closure over all local equalities and constructors (0 axioms).", ja: "すべての局所等式とコンストラクタに対する合同閉包を公理 0 の証明項で解決します。" } },
@@ -70,6 +76,7 @@
     { kind: "error", name: "K020", trigger: { en: "Termination / recursive call", ja: "停止性検査 / 再帰呼び出し" }, desc: { en: "Pass a structurally smaller pattern-matched subterm (e.g. `tail`, not `Cons(h, rest)`).", ja: "再構成した値ではなく、パターンマッチで得た真に小さい部分項（例: `tail`）を渡してください。" } },
     { kind: "error", name: "E090", trigger: { en: "Counterexample refuted property/contract", ja: "有界探索による反例検出（偽の性質・契約・状態遷移）" }, desc: { en: "CounterexampleFinder found concrete inputs that falsify the property, ensures clause, or machine invariant.", ja: "CounterexampleFinder が性質・ensures 契約・machine 不変条件を破る具象反例を検出しました。" } },
     { kind: "error", name: "E091", trigger: { en: "#refute found no counterexample", ja: "#refute で反例が見つからない（恒真または空虚な前提）" }, desc: { en: "The proposition in `#refute` could not be falsified — it may be valid or its preconditions may be unsatisfiable.", ja: "`#refute` に渡した命題の反例が見つかりませんでした。恒真であるか、前提条件が矛盾している可能性があります。" } },
+    { kind: "error", name: "E092", trigger: { en: "#model_check failed (invariant/always violated or target unreachable)", ja: "#model_check 失敗（不変条件・always 違反または reach 到達不能）" }, desc: { en: "The built-in BFS model checker found a shortest counterexample action trace or could not reach the target predicate.", ja: "内蔵 BFS モデル検査器が最短反例アクション列を検出したか、指定条件に到達できませんでした。" } },
     { kind: "error", name: "K006", trigger: { en: "Strict positivity violation", ja: "厳密正性違反" }, desc: { en: "An inductive type cannot appear to the left of `=>` in its own constructor.", ja: "帰納型は自身のコンストラクタ内の `=>` の左辺に現れることができません。" } },
     { kind: "error", name: "K025", trigger: { en: "Prop -> Type elimination", ja: "Prop から Type への除去" }, desc: { en: "Cannot eliminate Or or Exists into Type; use Either or Subset for runtime data.", ja: "Or や Exists は Type へ除去できません。実行時値には Either または Subset を使用してください。" } },
     { kind: "error", name: "K005", trigger: { en: "Universe level exceeded", ja: "宇宙レベル超過" }, desc: { en: "A Type0 inductive cannot store Type0 fields; declare the enum as `: Type1`.", ja: "Type0 の帰納型に Type0 の型は格納できません。`: Type1` を明示してください。" } },
@@ -116,21 +123,21 @@
       footerLeft: "Tautic — Scala 3 brace syntax program verifier",
       footerRight: "Source & issue tracker on GitHub",
       homeSubtitle: "A practical, AI-native dependently-typed program verifier in Scala 3 brace syntax — featuring requires/ensures contracts, @ground abstraction, first-class verified state machines, immediate E090 counterexample falsification, additive algebraic effects (T + E!), live HTTP serving, and 0-byte proof-erasing extraction to 5 languages.",
-      homeMeta: "Zero-axiom CIC kernel · 22 stdlib modules · 21 verified examples · Scala 3.8.4 · Zero runtime dependencies",
+      homeMeta: "Zero-axiom CIC kernel · 26 stdlib modules · 22 verified examples · Built-in BFS Model Checker · C11 & JDK 25 Compilation",
       homeSwitchLang: "日本語版ドキュメントを表示",
       homeStartTitle: "New to Tautic? Start Here",
       homeStartDesc: "No type theory background needed. Pick a starting track based on what you want to do first:",
       trackBeginnerTitle: "01 Beginner's Tour (15 min)",
       trackBeginnerDesc: "Write functions, records, = verify properties, @ground contracts, and a live HTTP PiggyBank machine.",
-      trackEffectsWebTitle: "07–08 Effects & Verified Web Apps",
-      trackEffectsWebDesc: "Track Console/FileSys/Fail effects with T + E! and serve LTL-verified HTTP applications.",
+      trackEffectsWebTitle: "18 Native Compile, Model Checking & SInt16/32/64",
+      trackEffectsWebDesc: "Direct `tautic compile` (C11 / JDK 25 JAR), built-in BFS `#model_check`, sized integers, and Math/Set/Csv/Cli.",
       trackAiTitle: "15 AI-Native Verification",
       trackAiDesc: "CounterexampleFinder (E090), #refute vacuity checks, tautic synth --write, serve-machine, and JSON-RPC.",
       homeQuickStartTitle: "Quick Start",
-      homeQuickStartDesc: "Requires JDK 17+ and sbt. All 43 standard library modules and examples pass strict zero-axiom verification.",
+      homeQuickStartDesc: "Requires JDK 17+ (JDK 25 supported) and sbt. All 48 standard library modules and examples pass strict zero-axiom verification.",
       cmdRunTour: "Run the 15-minute beginner tour",
-      cmdServeMachine: "Serve a verified machine as a live HTTP JSON API",
-      cmdVerify: "Verify all 43 .taut files (strict, 0 axioms)",
+      cmdServeMachine: "Compile standalone app (zero manual extract)",
+      cmdVerify: "Verify all 48 .taut files (strict, 0 axioms)",
       cmdStudio: "Launch Tautic Studio Web IDE (localhost:8080)",
       homeExampleTitle: "Verified Code and Zero-Overhead Extraction",
       homeExampleDesc: "Write ordinary functions, @ground contracts, and verified state machines in Scala 3 brace syntax. Everything in Prop — including invariants and PiggyBank_always_valid — is 100% erased during extraction.",
@@ -180,21 +187,21 @@
       footerLeft: "Tautic — Scala 3 ブレース構文による依存型プログラム検証器",
       footerRight: "ソースコード・Issue は GitHub にて公開",
       homeSubtitle: "Scala 3 ブレース構文で書ける実用的・AI ネイティブな依存型プログラム検証器です。requires/ensures 契約、@ground 抽象化、第一級 machine 状態機械、E090 反例探索、加算的エフェクト（T + E!）、ライブ HTTP 実行、そして 5 言語への 0 バイト証明消去抽出を備えています。",
-      homeMeta: "公理 0 の CIC カーネル · 標準ライブラリ 22 モジュール · 検証済みサンプル 21 本 · Scala 3.8.4 · 実行時外部依存ゼロ",
+      homeMeta: "公理 0 の CIC カーネル · 標準ライブラリ 26 モジュール · 検証済みサンプル 22 本 · 内蔵 BFS モデル検査 · C11＆JDK 25 直接コンパイル",
       homeSwitchLang: "Switch to English documentation",
       homeStartTitle: "初めての方へ：おすすめ入門ルート",
       homeStartDesc: "型理論の事前知識は不要です。目的に合わせて最初のガイドを選んでください。",
       trackBeginnerTitle: "01 入門ツアー（最初の 15 分）",
       trackBeginnerDesc: "関数・レコード・= verify・@ground 契約・ライブ HTTP で動く PiggyBank 状態機械まで一通り体験。",
-      trackEffectsWebTitle: "07〜08 エフェクト＆検証済み Web アプリ",
-      trackEffectsWebDesc: "T + (Console, FileSys)! による副作用管理と、時相論理（LTL）で安全性を保証した HTTP アプリ開発。",
+      trackEffectsWebTitle: "18 直接コンパイル・内蔵モデル検査・SInt16/32/64",
+      trackEffectsWebDesc: "extract 不要の tautic compile（C11 / JDK 25 JAR）、BFS #model_check、固定幅整数、Math/Set/Csv/Cli。",
       trackAiTitle: "15 AI ネイティブ検証言語設計",
       trackAiDesc: "E090 反例探索・#refute 非空性チェック・tautic synth --write・serve-machine・JSON-RPC 連携。",
       homeQuickStartTitle: "クイックスタート",
-      homeQuickStartDesc: "JDK 17 以上と sbt が必要です。標準ライブラリとサンプル全 43 ファイルはすべて公理 0 の厳密検査を通過しています。",
+      homeQuickStartDesc: "JDK 17 以上（JDK 25 対応）と sbt が必要です。標準ライブラリとサンプル全 48 ファイルはすべて公理 0 の厳密検査を通過しています。",
       cmdRunTour: "15 分入門ツアーを実行",
-      cmdServeMachine: "検証済み machine をライブ HTTP JSON API として起動",
-      cmdVerify: "全 43 .taut ファイルの厳密検証（公理 0）",
+      cmdServeMachine: "extract 不要で直接スタンドアロンコンパイル",
+      cmdVerify: "全 48 .taut ファイルの厳密検証（公理 0）",
       cmdStudio: "Tautic Studio Web IDE の起動 (localhost:8080)",
       homeExampleTitle: "検証済みソースと証明消去後の抽出コード",
       homeExampleDesc: "通常の関数・@ground 契約・machine 状態機械を Scala 3 ブレース構文で記述します。不変条件や PiggyBank_always_valid を含む Prop は抽出時に 100% 消去されます。",
@@ -514,7 +521,7 @@ object BeginnerTour {
             <div class="cmd-box-head"><span class="chapter-link">${escapeHtml(ui.trackBeginnerTitle)}</span></div>
             <div style="font-size:13px;color:var(--muted)">${escapeHtml(ui.trackBeginnerDesc)}</div>
           </div>
-          <div class="cmd-box clickable-row" data-goto="WEB_APPS.md" style="cursor:pointer">
+          <div class="cmd-box clickable-row" data-goto="NATIVE_AND_MODEL_CHECKING.md" style="cursor:pointer">
             <div class="cmd-box-head"><span class="chapter-link">${escapeHtml(ui.trackEffectsWebTitle)}</span></div>
             <div style="font-size:13px;color:var(--muted)">${escapeHtml(ui.trackEffectsWebDesc)}</div>
           </div>
@@ -539,9 +546,9 @@ object BeginnerTour {
           <div class="cmd-box">
             <div class="cmd-box-head">
               <span>${escapeHtml(ui.cmdServeMachine)}</span>
-              <button class="copy-btn" data-copy="./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict">${escapeHtml(ui.copy)}</button>
+              <button class="copy-btn" data-copy="./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict">${escapeHtml(ui.copy)}</button>
             </div>
-            <code>./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict</code>
+            <code>./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict</code>
           </div>
           <div class="cmd-box">
             <div class="cmd-box-head">

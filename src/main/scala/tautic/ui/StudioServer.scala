@@ -315,7 +315,8 @@ object StudioServer {
               ("kernel", "10 信頼カーネルのアーキテクチャ", "docs/ja/KERNEL.md"),
               ("ai-guide", "11 AI エージェント連携ガイド", "docs/ja/AI_AGENT_GUIDE.md"),
               ("ai-protocol", "12 JSON-RPC プロトコル仕様", "docs/ja/AI_PROTOCOL.md"),
-              ("ai-native", "13 AI ネイティブ検証言語設計", "docs/ja/AI_NATIVE.md")
+              ("ai-native", "13 AI ネイティブ検証言語設計", "docs/ja/AI_NATIVE.md"),
+              ("native-mc", "14 直接コンパイル・モデル検査・固定幅整数", "docs/ja/NATIVE_AND_MODEL_CHECKING.md")
             )
           } else {
             List(
@@ -332,7 +333,8 @@ object StudioServer {
               ("kernel", "10 Trusted Kernel Architecture", "docs/KERNEL.md"),
               ("ai-guide", "11 AI Agent Guide", "docs/AI_AGENT_GUIDE.md"),
               ("ai-protocol", "12 JSON-RPC Protocol Reference", "docs/AI_PROTOCOL.md"),
-              ("ai-native", "13 AI-Native Verification Language", "docs/AI_NATIVE.md")
+              ("ai-native", "13 AI-Native Verification Language", "docs/AI_NATIVE.md"),
+              ("native-mc", "14 Native Compilation, Model Checking & SInt16/32/64", "docs/NATIVE_AND_MODEL_CHECKING.md")
             )
           }
         val loaded = docFiles.flatMap { case (id, title, relPath) =>
@@ -368,6 +370,7 @@ object StudioServer {
   private def discoverCuratedFiles(): List[CuratedItem] = {
     val candidates = List(
       CuratedItem("beginner-tour", "Beginner's Tour: First 15 Minutes (Functions, Contracts & machine)", "Examples", "Friendly runnable tour covering Z, String, |>, case class, = verify, #refute, @ground, and machine PiggyBank (0 axioms).", Paths.get("examples/BeginnerTour.taut")),
+      CuratedItem("batteries-included", "Batteries-Included App: SInt16/32/64, #model_check, Math/Set/Csv/Cli", "Examples", "Standalone-compilable app with SInt16/32/64, built-in BFS #model_check, Math, Set, Csv, and Cli (0 axioms).", Paths.get("examples/BatteriesIncludedApp.taut")),
       CuratedItem("showcase", "Showcase: calc, arith, Queue & Sort", "Examples", "Tour of list literals, calc blocks, one-word arith, and verified Queue.", Paths.get("examples/Showcase.taut")),
       CuratedItem("ai-native-showcase", "AI-Native Showcase: @ground, machine & verify { ... }", "Examples", "Showcases @ground + ensures propagation, bidirectional constructors, first-class verified machine, and verify { induct(...) } (0 axioms).", Paths.get("examples/AiNativeShowcase.taut")),
       CuratedItem("practical-proving", "Practical Proving: omega, cc, tauto & <;>", "Examples", "Linear arithmetic (omega), congruence closure (cc), intuitionistic tauto, and combinators.", Paths.get("examples/PracticalProving.taut")),
@@ -423,6 +426,7 @@ object StudioServer {
     case "E020" => "Some proof goals remain open — inspect the remaining goal(s) or place `?todo` to see tailored tactic suggestions."
     case "E090" => "Falsified specification: the bounded counterexample finder discovered concrete inputs that violate this property, ensures contract, or machine invariant. Inspect the counterexample bindings and fix the specification or code."
     case "E091" => "#refute did not find a counterexample: the proposition may be valid, or its preconditions may be unsatisfiable (vacuous)."
+    case "E092" => "#model_check failed: the built-in BFS model checker detected an invariant/always violation (with shortest counterexample trace) or could not reach the target state."
     case _ => "Tip: You can replace an unfinished proof step with `?help` to inspect the exact hypotheses, goal type, and suggested tactics."
   }
 

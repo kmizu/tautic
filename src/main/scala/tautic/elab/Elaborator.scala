@@ -1501,6 +1501,48 @@ object Elaborator {
         }
       }
 
+    case "model_check" =>
+      val (machineOpt, modeRes): (Option[String], Either[Diagnostic, tautic.verify.ModelCheckMode]) = target match {
+        case SurfaceExpr.VarExpr(mName, _) =>
+          (Some(mName), Right(tautic.verify.ModelCheckMode.Safety))
+        case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("reach", _), List(SurfaceExpr.VarExpr(mName, _), predExpr), _) =>
+          val metaCtx = new MetaContext()
+          inferExpr(env, metaCtx, LocalCtx.empty, predExpr).map { case (pRaw, _, _) =>
+            tautic.verify.ModelCheckMode.Reach(metaCtx.zonk(pRaw, 0))
+          } match {
+            case Left(d)  => (Some(mName), Left(d))
+            case Right(m) => (Some(mName), Right(m))
+          }
+        case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("always", _), List(SurfaceExpr.VarExpr(mName, _), predExpr), _) =>
+          val metaCtx = new MetaContext()
+          inferExpr(env, metaCtx, LocalCtx.empty, predExpr).map { case (pRaw, _, _) =>
+            tautic.verify.ModelCheckMode.Always(metaCtx.zonk(pRaw, 0))
+          } match {
+            case Left(d)  => (Some(mName), Left(d))
+            case Right(m) => (Some(mName), Right(m))
+          }
+        case _ =>
+          (None, Left(Diagnostic(Diagnostic.Severity.Error, "E092", "'#model_check' expects `<Machine>`, `reach(<Machine>, pred)`, or `always(<Machine>, pred)`", span)))
+      }
+      modeRes.flatMap { mode =>
+        tautic.verify.ModelChecker.checkMachine(env, machineOpt, mode) match {
+          case Left(err) =>
+            Left(Diagnostic(Diagnostic.Severity.Error, "E092", err, span))
+          case Right(report) if report.passed =>
+            Right(env.copy(directives = env.directives :+ DirectiveResult("model_check", report.formatHuman, span)))
+          case Right(report) =>
+            Left(
+              Diagnostic(
+                Diagnostic.Severity.Error,
+                "E092",
+                report.formatHuman,
+                span,
+                aiPayload = Some(report.toJson)
+              )
+            )
+        }
+      }
+
     case other =>
       Left(Diagnostic(Diagnostic.Severity.Error, "E032", s"Unknown directive '#$other'", span))
   }

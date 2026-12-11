@@ -35,6 +35,8 @@ object Main {
 
     cleanArgs(0) match {
       case "run"                  => runProgram(cleanArgs.drop(1), searchPaths)
+      case "compile"              => runCompile(cleanArgs.drop(1), searchPaths)
+      case "model-check"          => runModelCheck(cleanArgs.drop(1), searchPaths)
       case "serve-web"            => runServeWeb(cleanArgs.drop(1), searchPaths)
       case "serve-machine"        => runServeMachine(cleanArgs.drop(1), searchPaths)
       case "init"                 => runInit(cleanArgs.drop(1))
@@ -92,6 +94,8 @@ object Main {
          |
          |Usage:
          |  tautic run <file.taut> [--strict] [-- args...]  Verify and execute a Tautic program (`main`) directly
+         |  tautic compile <file.taut> [-o out] [--backend auto|native|c|jvm] [--strict]  Verify and compile directly to a standalone native binary, C11, or executable JAR
+         |  tautic model-check <file.taut> [MachineName] [--depth 5] [--max-states 200] [--json]  Run built-in BFS bounded model checker on a verified `machine`
          |  tautic serve-web <file.taut> [--port 8080] [--strict]  Verify and serve a `WebApp[S]` over live HTTP
          |  tautic serve-machine <file.taut> [MachineName] [--port 8080] [--strict]  Serve any verified `machine` as a live HTTP JSON API + dashboard
          |  tautic synth <file.taut> [--write] [--strict] [--json]  Synthesize proofs for `?holes` (with optional verified in-place patching)
@@ -133,6 +137,78 @@ object Main {
         System.err.println(err)
         sys.exit(1)
       case Right(_) => ()
+    }
+  }
+
+  private def runCompile(args: Array[String], searchPaths: List[Path]): Unit = {
+    val strict = args.contains("--strict")
+    val jsonMode = args.contains("--json")
+    val outOpt = flagValue(args, "-o").orElse(flagValue(args, "--out"))
+    val backendStr = flagValue(args, "--backend").map(_.toLowerCase).getOrElse("auto")
+    val backend = backendStr match {
+      case "native" => tautic.backend.CompileBackend.Native
+      case "c"      => tautic.backend.CompileBackend.C
+      case "jvm"    => tautic.backend.CompileBackend.Jvm
+      case _        => tautic.backend.CompileBackend.Auto
+    }
+    val pos = positionalArgs(args, Set("-o", "--out", "--backend"))
+    val filePath = pos.headOption.map(Paths.get(_)).getOrElse {
+      System.err.println("Error: 'compile' requires a source file path")
+      sys.exit(1)
+    }
+    val defaultBase = filePath.getFileName.toString.stripSuffix(".taut")
+    val outPath = outOpt.map(Paths.get(_)).getOrElse(Paths.get("target", "tautic-bin", defaultBase))
+    tautic.backend.NativeCompiler.compile(filePath, searchPaths, outPath, backend, strict) match {
+      case Left(err) =>
+        if (jsonMode) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(err)).pretty)
+        else System.err.println(err)
+        sys.exit(1)
+      case Right(res) =>
+        if (jsonMode) {
+          println(
+            Json.obj(
+              "ok" -> Json.Bool(true),
+              "backend" -> Json.Str(res.backendUsed),
+              "outputPath" -> Json.Str(res.outputPath.toString),
+              "cSourcePath" -> res.cSourcePath.map(p => Json.Str(p.toString)).getOrElse(Json.Null),
+              "verifiedProperties" -> Json.Num(res.verifiedProperties),
+              "erasedPropositions" -> Json.Num(res.erasedPropositions),
+              "isAxiomFree" -> Json.Bool(res.isAxiomFree)
+            ).pretty
+          )
+        } else {
+          println(s"[COMPILED] backend=${res.backendUsed} output=${res.outputPath} (properties=${res.verifiedProperties}, erasedProps=${res.erasedPropositions}, axiomFree=${res.isAxiomFree})")
+        }
+    }
+  }
+
+  private def runModelCheck(args: Array[String], searchPaths: List[Path]): Unit = {
+    val jsonMode = args.contains("--json")
+    val maxDepth = flagValue(args, "--depth").flatMap(_.toIntOption).getOrElse(5)
+    val maxStates = flagValue(args, "--max-states").flatMap(_.toIntOption).getOrElse(200)
+    val pos = positionalArgs(args, Set("--depth", "--max-states"))
+    val filePath = pos.headOption.map(Paths.get(_)).getOrElse {
+      System.err.println("Error: 'model-check' requires a source file path")
+      sys.exit(1)
+    }
+    val machineOpt = pos.drop(1).headOption
+    val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
+    Elaborator.checkFile(filePath, ElabEnv(searchPaths = searchPaths)) match {
+      case Left(diag) =>
+        if (jsonMode) println(Json.obj("ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(List(diag.toJson))).pretty)
+        else System.err.print(diag.formatHuman(sourceOpt))
+        sys.exit(1)
+      case Right(env) =>
+        tautic.verify.ModelChecker.checkMachine(env, machineOpt, tautic.verify.ModelCheckMode.Safety, maxDepth, maxStates) match {
+          case Left(err) =>
+            if (jsonMode) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(err)).pretty)
+            else System.err.println(err)
+            sys.exit(1)
+          case Right(report) =>
+            if (jsonMode) println(Json.obj("ok" -> Json.Bool(report.passed), "report" -> report.toJson).pretty)
+            else println(report.formatHuman)
+            if (!report.passed) sys.exit(1)
+        }
     }
   }
 

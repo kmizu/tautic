@@ -60,6 +60,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
       case "eval"          => handleEval(params)
       case "findSpecs"     => handleFindSpecs(params)
       case "synthHoles"    => handleSynthHoles(params)
+      case "modelCheck"    => handleModelCheck(params)
       case "extract"       => handleExtract(params)
       case "envSummary"    => Right(handleEnvSummary())
       case "ping"          => Right(Json.obj("status" -> Json.Str("ready"), "engine" -> Json.Str("tautic")))
@@ -665,6 +666,16 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
             baseFields :+ ("patchedSource" -> report.patchedSource.map(Json.Str(_)).getOrElse(Json.Null))
           )
         )
+    }
+  }
+
+  private def handleModelCheck(params: Json): Either[(String, String), Json] = {
+    val machineOpt = params.field("machine").flatMap(_.asString)
+    val maxDepth = params.field("maxDepth").flatMap(_.asInt).getOrElse(5)
+    val maxStates = params.field("maxStates").flatMap(_.asInt).getOrElse(200)
+    tautic.verify.ModelChecker.checkMachine(currentEnv, machineOpt, tautic.verify.ModelCheckMode.Safety, maxDepth, maxStates) match {
+      case Left(err)     => Left(("MC001", err))
+      case Right(report) => Right(report.toJson)
     }
   }
 
