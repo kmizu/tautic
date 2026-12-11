@@ -151,6 +151,8 @@ object Parser {
           parseValDecl(annotations)
         case TokenKind.KwAxiom =>
           parseAxiomDecl(annotations)
+        case TokenKind.Ident("machine") if peek(1).kind.isInstanceOf[TokenKind.Ident] && peek(2).kind == TokenKind.LBrace =>
+          parseMachineDecl(annotations)
         case TokenKind.Directive(dirName) =>
           val startTok = advance()
           val target = expr()
@@ -402,6 +404,72 @@ object Parser {
       expect(TokenKind.Colon, "':' and axiom type")
       val returnType = expr()
       TopDecl.AxiomDecl(annotations, axiomName, typeParams, valueParams, returnType, start.span.merge(returnType.span))
+    }
+
+    private def parseMachineDecl(annotations: List[SurfaceAnnotation]): TopDecl.MachineDecl = {
+      val start = advance() // 'machine'
+      val (name, _) = expectIdent("machine name")
+      expect(TokenKind.LBrace, "'{' to open machine body")
+      val fields = List.newBuilder[MachineFieldDecl]
+      val invariants = List.newBuilder[SurfaceExpr]
+      val actions = List.newBuilder[MachineActionDecl]
+      skipSemis()
+      while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
+        current.kind match {
+          case TokenKind.Ident("state") =>
+            advance()
+            expect(TokenKind.LBrace, "'{' after 'state' in machine")
+            skipSemis()
+            while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
+              val (fName, fSpan) = expectIdent("state field name")
+              expect(TokenKind.Colon, "':' after state field name")
+              val fTy = expr()
+              expect(TokenKind.Eq, "'=' for state field initializer")
+              val fInit = expr()
+              fields += MachineFieldDecl(fName, fTy, fInit, fSpan.merge(fInit.span))
+              if (current.kind == TokenKind.Comma) advance()
+              skipSemis()
+            }
+            expect(TokenKind.RBrace, "'}' closing 'state' block")
+
+          case TokenKind.Ident("invariant") =>
+            advance()
+            if (current.kind.isInstanceOf[TokenKind.Ident] && peek(1).kind == TokenKind.LBrace) {
+              advance() // optional invariant label
+            }
+            if (current.kind == TokenKind.LParen) {
+              invariants += parseSingleParenExpr("invariant")
+            } else {
+              expect(TokenKind.LBrace, "'{' or '(' after 'invariant'")
+              skipSemis()
+              while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
+                invariants += expr()
+                if (current.kind == TokenKind.Comma) advance()
+                skipSemis()
+              }
+              expect(TokenKind.RBrace, "'}' closing 'invariant' block")
+            }
+
+          case TokenKind.Ident("action") =>
+            val aStart = advance()
+            val (aName, _) = expectIdent("action name")
+            val params = if (current.kind == TokenKind.LParen) parseParenBinders() else Nil
+            val body =
+              if (current.kind == TokenKind.Eq) {
+                advance()
+                expr()
+              } else {
+                parseBlockExpr()
+              }
+            actions += MachineActionDecl(aName, params, body, aStart.span.merge(body.span))
+
+          case other =>
+            fail("P022", s"Expected 'state', 'invariant', or 'action' inside machine '$name', found $other")
+        }
+        skipSemis()
+      }
+      val end = expect(TokenKind.RBrace, "'}' closing machine")
+      TopDecl.MachineDecl(annotations, name, fields.result(), invariants.result(), actions.result(), start.span.merge(end.span))
     }
 
     private def parseBracketBinders(): List[ParamBinder] = {
@@ -985,6 +1053,9 @@ object Parser {
       case TokenKind.Ident("do") if peek(1).kind == TokenKind.LBrace =>
         parseDoBlock()
 
+      case TokenKind.Ident("verify") if peek(1).kind == TokenKind.LBrace =>
+        parseVerifyBlock()
+
       case TokenKind.Ident(name) =>
         val tok = advance()
         SurfaceExpr.VarExpr(name, tok.span)
@@ -1403,6 +1474,57 @@ object Parser {
       SurfaceExpr.TacticBlockExpr(tactics, start.span.merge(end.span))
     }
 
+    /**
+     * AI-native declarative verification block:
+     *   verify {
+     *     use(lemma1, lemma2)
+     *     induct(xs)
+     *     claim(h: P)
+     *   }
+     * Automatically finishes remaining goals with `auto_verify(...)` (or reports counterexample E090).
+     */
+    private def parseVerifyBlock(): SurfaceExpr.TacticBlockExpr = {
+      val start = advance() // 'verify'
+      expect(TokenKind.LBrace, "'{' after 'verify'")
+      val stmts = List.newBuilder[TacticStmt]
+      val usedLemmas = List.newBuilder[SurfaceExpr]
+      skipSemis()
+      while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
+        current.kind match {
+          case TokenKind.Ident("use") if peek(1).kind == TokenKind.LParen =>
+            advance()
+            usedLemmas ++= parseParenExprList()
+          case TokenKind.Ident("claim") if peek(1).kind == TokenKind.LParen =>
+            val cStart = advance()
+            expect(TokenKind.LParen, "'(' for claim")
+            val (cName, _) = expectIdent("claim hypothesis name")
+            expect(TokenKind.Colon, "':' in claim(name: Prop)")
+            val propTy = expr()
+            val rp = expect(TokenKind.RParen, "')' for claim")
+            val proofBody =
+              if (current.kind == TokenKind.LBrace) {
+                advance()
+                val body = parseTacticsUntil(TokenKind.RBrace)
+                expect(TokenKind.RBrace, "'}' closing claim proof block")
+                body
+              } else {
+                List(TacticStmt.AutoVerify(usedLemmas.result(), None, rp.span))
+              }
+            stmts += TacticStmt.Have(cName, propTy, proofBody, cStart.span.merge(peek(-1).span))
+          case TokenKind.Ident("split_on") if peek(1).kind == TokenKind.LParen =>
+            val sStart = advance()
+            val target = parseSingleParenExpr("split_on")
+            stmts += TacticStmt.Cases(target, Some("_splitEq"), Nil, sStart.span.merge(peek(-1).span))
+          case _ =>
+            stmts += parseTacticStmt()
+        }
+        skipSemis()
+      }
+      val end = expect(TokenKind.RBrace, "'}' closing 'verify' block")
+      val allStmts = stmts.result() :+ TacticStmt.AllGoals(List(TacticStmt.AutoVerify(usedLemmas.result(), None, end.span)), end.span)
+      SurfaceExpr.TacticBlockExpr(allStmts, start.span.merge(end.span))
+    }
+
     private def parseCalcBlock(): SurfaceExpr.CalcExpr = {
       val start = expect(TokenKind.KwCalc, "'calc'")
       expect(TokenKind.LBrace, "'{' to open calc block")
@@ -1547,6 +1669,10 @@ object Parser {
             val target = parseSingleParenExpr("induction")
             val cases = if (current.kind == TokenKind.LBrace) parseTacticCasesBlock() else Nil
             TacticStmt.Induction(target, cases, start.span.merge(peek(-1).span))
+
+          case "induct" =>
+            val target = parseSingleParenExpr("induct")
+            TacticStmt.SmartInduction(target, start.span.merge(peek(-1).span))
 
           case "cases" | "destruct" =>
             expect(TokenKind.LParen, "'(' for cases")
@@ -1720,6 +1846,12 @@ object Parser {
                 n
               } else None
             TacticStmt.AutoCases(maxDepth, start.span.merge(peek(-1).span))
+
+          case "auto_verify" | "autoVerify" =>
+            val lemmas =
+              if (current.kind == TokenKind.LParen) parseParenExprList()
+              else Nil
+            TacticStmt.AutoVerify(lemmas, None, start.span.merge(peek(-1).span))
 
           case "try" =>
             val body = parseTacticBlockOrSingle()

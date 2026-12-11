@@ -86,7 +86,9 @@ final case class DefEntry(
   transparent: Boolean,
   isProperty: Boolean,
   axiomsUsed: Set[String],
-  isPartial: Boolean = false
+  isPartial: Boolean = false,
+  groundOnly: Boolean = false,
+  paramArity: Int = 0
 )
 
 final case class AxiomEntry(

@@ -133,7 +133,7 @@ object NbE {
 
       case Term.Const(constName) =>
         kernelEnv.defs.get(constName) match {
-          case Some(defEntry) if defEntry.transparent =>
+          case Some(defEntry) if defEntry.transparent && !(defEntry.groundOnly && defEntry.paramArity > 0) =>
             evaluate(kernelEnv, Nil, defEntry.body, fuel)
           case _ =>
             Value.VNeutral(NeutralHead.NConst(constName), Nil)
@@ -278,6 +278,13 @@ object NbE {
     }
   }
 
+  def isGroundValue(v: Value): Boolean = v match {
+    case Value.VZLit(_) | Value.VStrLit(_) | Value.VZType | Value.VStrType | Value.VSort(_) => true
+    case Value.VCtor(_, _, args) => args.forall(isGroundValue)
+    case Value.VInd(_, args)     => args.forall(isGroundValue)
+    case _                       => false
+  }
+
   def applyClosure(kernelEnv: KernelEnv, closure: Closure, argument: Value, fuel: Fuel): Value =
     evaluate(kernelEnv, argument :: closure.capturedEnv, closure.bodyTerm, fuel)
 
@@ -292,6 +299,22 @@ object NbE {
 
       case Value.VCtor(inductiveName, constructorName, existingArgs) =>
         Value.VCtor(inductiveName, constructorName, existingArgs :+ argumentValue)
+
+      case Value.VNeutral(NeutralHead.NConst(constName), spine) =>
+        val extendedSpine = spine :+ Eliminator.EApp(argumentValue)
+        kernelEnv.defs.get(constName) match {
+          case Some(d)
+              if d.transparent && d.groundOnly && d.paramArity > 0 &&
+                extendedSpine.length == d.paramArity &&
+                extendedSpine.forall {
+                  case Eliminator.EApp(arg) => isGroundValue(arg)
+                  case _                    => false
+                } =>
+            val unfoldedBody = evaluate(kernelEnv, Nil, d.body, fuel)
+            applySpine(kernelEnv, unfoldedBody, extendedSpine, fuel)
+          case _ =>
+            Value.VNeutral(NeutralHead.NConst(constName), extendedSpine)
+        }
 
       case Value.VNeutral(fixHead @ NeutralHead.NFix(_, recursiveArgIndex, _, bodyClosure), spine) =>
         val extendedSpine = spine :+ Eliminator.EApp(argumentValue)

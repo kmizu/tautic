@@ -33,7 +33,8 @@ final case class Diagnostic(
   span: Span,
   hint: Option[String] = None,
   expected: Option[String] = None,
-  found: Option[String] = None
+  found: Option[String] = None,
+  aiPayload: Option[Json] = None
 ) {
   def formatHuman(source: Option[String] = None): String = {
     val sb = new StringBuilder
@@ -73,6 +74,7 @@ final case class Diagnostic(
     expected.foreach(e => fields += "expected" -> Json.Str(e))
     found.foreach(f => fields += "found" -> Json.Str(f))
     hint.foreach(h => fields += "hint" -> Json.Str(h))
+    aiPayload.foreach(p => fields += "ai" -> p)
     Json.Obj(fields.result())
   }
 }

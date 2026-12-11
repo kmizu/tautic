@@ -161,6 +161,11 @@ object TypeChecker {
     Right(kernelEnv.addInductive(verifiedInd))
   }
 
+  private def countLeadingPis(term: Term): Int = term match {
+    case Term.Pi(_, _, cod) => 1 + countLeadingPis(cod)
+    case _                  => 0
+  }
+
   /** Check and register a definition or property in `kernelEnv`. */
   def checkDef(
     kernelEnv: KernelEnv,
@@ -169,7 +174,8 @@ object TypeChecker {
     body: Term,
     transparent: Boolean = true,
     isProperty: Boolean = false,
-    isPartial: Boolean = false
+    isPartial: Boolean = false,
+    groundOnly: Boolean = false
   ): Either[KernelError, KernelEnv] = {
     if (kernelEnv.contains(name)) {
       return Left(KernelError("K001", s"Duplicate declaration name '$name'"))
@@ -232,7 +238,9 @@ object TypeChecker {
             transparent = transparent,
             isProperty = isProperty,
             axiomsUsed = axiomsUsed,
-            isPartial = false
+            isPartial = false,
+            groundOnly = groundOnly,
+            paramArity = countLeadingPis(declaredType)
           )
         )
       }

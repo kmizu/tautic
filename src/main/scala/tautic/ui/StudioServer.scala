@@ -313,7 +313,8 @@ object StudioServer {
               ("coc-cic", "09 CoC / CIC 入門：プログラム検証器の正体", "docs/ja/COC_CIC.md"),
               ("kernel", "10 信頼カーネルのアーキテクチャ", "docs/ja/KERNEL.md"),
               ("ai-guide", "11 AI エージェント連携ガイド", "docs/ja/AI_AGENT_GUIDE.md"),
-              ("ai-protocol", "12 JSON-RPC プロトコル仕様", "docs/ja/AI_PROTOCOL.md")
+              ("ai-protocol", "12 JSON-RPC プロトコル仕様", "docs/ja/AI_PROTOCOL.md"),
+              ("ai-native", "13 AI ネイティブ検証言語設計", "docs/ja/AI_NATIVE.md")
             )
           } else {
             List(
@@ -328,7 +329,8 @@ object StudioServer {
               ("coc-cic", "09 CoC & CIC: Inside the Program Verifier", "docs/COC_CIC.md"),
               ("kernel", "10 Trusted Kernel Architecture", "docs/KERNEL.md"),
               ("ai-guide", "11 AI Agent Guide", "docs/AI_AGENT_GUIDE.md"),
-              ("ai-protocol", "12 JSON-RPC Protocol Reference", "docs/AI_PROTOCOL.md")
+              ("ai-protocol", "12 JSON-RPC Protocol Reference", "docs/AI_PROTOCOL.md"),
+              ("ai-native", "13 AI-Native Verification Language", "docs/AI_NATIVE.md")
             )
           }
         val loaded = docFiles.flatMap { case (id, title, relPath) =>
@@ -364,6 +366,7 @@ object StudioServer {
   private def discoverCuratedFiles(): List[CuratedItem] = {
     val candidates = List(
       CuratedItem("showcase", "Showcase: calc, arith, Queue & Sort", "Examples", "Tour of list literals, calc blocks, one-word arith, and verified Queue.", Paths.get("examples/Showcase.taut")),
+      CuratedItem("ai-native-showcase", "AI-Native Showcase: @ground, machine & verify { ... }", "Examples", "Showcases @ground + ensures propagation, bidirectional constructors, first-class verified machine, and verify { induct(...) } (0 axioms).", Paths.get("examples/AiNativeShowcase.taut")),
       CuratedItem("practical-proving", "Practical Proving: omega, cc, tauto & <;>", "Examples", "Linear arithmetic (omega), congruence closure (cc), intuitionistic tauto, and combinators.", Paths.get("examples/PracticalProving.taut")),
       CuratedItem("verified-contracts", "Verified Contracts: requires/ensures, assert, Refinements, Int & Map", "Examples", "Design-by-Contract with automatic precondition/postcondition verification, inline assert, { x: T | P(x) }, Int, and Map.", Paths.get("examples/VerifiedContracts.taut")),
       CuratedItem("verified-machine-int", "Verified Machine Integers: Int32, Int64, UInt32 & UInt64", "Examples", "Overflow-free Int32/Int64/UInt32/UInt64 arithmetic, checked/saturating/wrapping ops, and safe widening/narrowing (0 axioms).", Paths.get("examples/VerifiedMachineInt.taut")),
@@ -415,6 +418,7 @@ object StudioServer {
     case "T010" => "Reflexivity (`refl`) only closes goals that are already equal by computation. Try `simp`, `arith`, or `rewrite(...)` first."
     case "T015" => "Rewrite pattern not found in the goal: check whether `simp` needs to unfold a definition first, or try `rewriteRev(...)` for the opposite direction."
     case "E020" => "Some proof goals remain open — inspect the remaining goal(s) or place `?todo` to see tailored tactic suggestions."
+    case "E090" => "Falsified specification: the bounded counterexample finder discovered concrete inputs that violate this property, ensures contract, or machine invariant. Inspect the counterexample bindings and fix the specification or code."
     case _ => "Tip: You can replace an unfinished proof step with `?help` to inspect the exact hypotheses, goal type, and suggested tactics."
   }
 

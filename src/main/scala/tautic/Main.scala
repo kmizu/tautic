@@ -40,6 +40,7 @@ object Main {
       case "build"                => runBuild(cleanArgs.drop(1), stdlibOpt)
       case "watch"                => runWatch(cleanArgs.drop(1), searchPaths)
       case "check"                => runCheck(cleanArgs.drop(1), searchPaths)
+      case "synth"                => runSynth(cleanArgs.drop(1), searchPaths)
       case "goals"                => runGoals(cleanArgs.drop(1), searchPaths)
       case "verify-project"       => runVerifyProject(cleanArgs.drop(1), searchPaths)
       case "extract"              => runExtract(cleanArgs.drop(1), searchPaths)
@@ -94,7 +95,8 @@ object Main {
          |  tautic init [dir] [--name Name]     Scaffold a new Tautic project (tautic.toml, src/Main.taut, CI workflow)
          |  tautic build [dir] [--json]         Verify and extract all targets configured in tautic.toml
          |  tautic watch [path] [--strict]      Watch .taut files and re-verify live on save
-         |  tautic check <file.taut> [--strict] [--total] [--json] [--format text|json|sarif|junit]
+         |  tautic check <file.taut> [--strict] [--total] [--json] [--format text|json|ai|sarif|junit]
+         |  tautic synth <file.taut> [--json]      Synthesize verified proofs for ?holes (or refute with counterexamples)
          |  tautic verify-project [dir] [--strict] [--total] [--json] [--format text|json|sarif|junit]
          |  tautic extract <file.taut> [--target scala3|ts|js|haskell|ocaml] [--module Name] [--out <path>] [--strict] [--total] [--json]
          |  tautic doc <file.taut> [--out <path>]  Generate Markdown API & specification documentation
@@ -263,13 +265,23 @@ object Main {
       return
     }
 
-    val jsonMode = format == "json"
+    val aiMode = format == "ai"
+    val jsonMode = format == "json" || aiMode
     val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
     val initialEnv = ElabEnv(searchPaths = searchPaths)
 
     Elaborator.checkFile(filePath, initialEnv) match {
       case Left(diag) =>
-        if (jsonMode) {
+        if (aiMode) {
+          val status = if (diag.code == "E090") "REFUTED" else "ERROR"
+          println(
+            Json.obj(
+              "ok" -> Json.Bool(false),
+              "status" -> Json.Str(status),
+              "diagnostics" -> Json.Arr(List(diag.toJson))
+            ).pretty
+          )
+        } else if (jsonMode) {
           println(Json.obj("ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(List(diag.toJson))).pretty)
         } else {
           System.err.print(diag.formatHuman(sourceOpt))
@@ -286,7 +298,24 @@ object Main {
         val defsCount = env.kernelEnv.defs.values.count(!_.isProperty)
         val indsCount = env.kernelEnv.inductives.size
 
-        if (jsonMode) {
+        if (aiMode) {
+          val out = Json.obj(
+            "ok" -> Json.Bool(!failed),
+            "status" -> Json.Str(if (failed) "POLICY_FAILED" else "VERIFIED"),
+            "file" -> Json.Str(filePath.toString),
+            "counts" -> Json.obj(
+              "inductives" -> Json.Num(indsCount),
+              "functions" -> Json.Num(defsCount),
+              "properties" -> Json.Num(propertiesCount)
+            ),
+            "axiomsUsed" -> Json.Arr(axioms.toList.sorted.map(Json.Str(_))),
+            "isAxiomFree" -> Json.Bool(axioms.isEmpty),
+            "isTotal" -> Json.Bool(partials.isEmpty),
+            "contracts" -> Json.Arr(env.contractPostconditions.keys.toList.sorted.map(Json.Str(_))),
+            "holes" -> Json.Arr(env.holes.map(_.toJson(env.kernelEnv)))
+          )
+          println(out.pretty)
+        } else if (jsonMode) {
           val out = Json.obj(
             "ok" -> Json.Bool(!failed),
             "file" -> Json.Str(filePath.toString),
@@ -468,6 +497,65 @@ object Main {
               print(goal.formatHuman(env.kernelEnv))
               val topSugs = sugs.take(4).map(s => s"${s.tactic} (${(s.confidence * 100).toInt}%)").mkString(", ")
               println(s"  suggestions: $topSugs\n")
+            }
+          }
+        }
+    }
+  }
+
+  private def runSynth(args: Array[String], searchPaths: List[Path]): Unit = {
+    val jsonMode = args.contains("--json")
+    val pos = positionalArgs(args, Set.empty)
+    val filePath = pos.headOption.map(Paths.get(_)).getOrElse {
+      System.err.println("Error: 'synth' requires a source file path")
+      sys.exit(1)
+    }
+    val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
+    val initialEnv = ElabEnv(searchPaths = searchPaths, holeCollectionMode = true)
+
+    Elaborator.checkFile(filePath, initialEnv) match {
+      case Left(diag) =>
+        if (jsonMode) {
+          println(Json.obj("ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(List(diag.toJson))).pretty)
+        } else {
+          System.err.print(diag.formatHuman(sourceOpt))
+        }
+        sys.exit(1)
+      case Right(env) =>
+        val holeResults = env.holes.zipWithIndex.map { case (h, idx) =>
+          val holeName = h.name.getOrElse(s"hole_$idx")
+          val goal = ProofGoal(idx, holeName, h.localCtx, h.expectedType)
+          tautic.tactic.Tactics.tryAutoVerify(env, h.localCtx, h.expectedType, h.span) match {
+            case Right(_) =>
+              ("VERIFIED", holeName, h.span, Some("verify"), None, None)
+            case Left(_) =>
+              val ceOpt = tautic.ai.CounterexampleFinder.falsify(env.kernelEnv, h.localCtx, h.expectedType)
+              ceOpt match {
+                case Some(ce) => ("REFUTED", holeName, h.span, None, Some(ce), None)
+                case None     => ("UNPROVED", holeName, h.span, None, None, Some(tautic.ai.AiDiagnostics.diagnoseGoal(env, goal)))
+              }
+          }
+        }
+        if (jsonMode) {
+          val arr = holeResults.map { case (status, name, span, tacticOpt, ceOpt, diagOpt) =>
+            Json.obj(
+              "name" -> Json.Str(name),
+              "span" -> span.toJson,
+              "status" -> Json.Str(status),
+              "synthesizedTactic" -> tacticOpt.map(Json.Str(_)).getOrElse(Json.Null),
+              "counterexample" -> ceOpt.map(_.toJson).getOrElse(Json.Null),
+              "diagnosis" -> diagOpt.getOrElse(Json.Null)
+            )
+          }
+          println(Json.obj("ok" -> Json.Bool(true), "results" -> Json.Arr(arr)).pretty)
+        } else if (holeResults.isEmpty) {
+          println(s"No open holes to synthesize in '$filePath'.")
+        } else {
+          for ((status, name, span, tacticOpt, ceOpt, _) <- holeResults) {
+            status match {
+              case "VERIFIED" => println(s"[SYNTH OK] ?$name at $span -> replace with: ${tacticOpt.get}")
+              case "REFUTED"  => println(s"[REFUTED ] ?$name at $span -> counterexample:\n${ceOpt.get.formatHuman}")
+              case _          => println(s"[UNPROVED] ?$name at $span -> could not synthesize proof")
             }
           }
         }

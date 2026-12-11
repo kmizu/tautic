@@ -76,7 +76,8 @@ final case class ElabEnv(
   holeCollectionMode: Boolean = false,
   localRecursiveNames: Set[String] = Set.empty,
   wfContext: Option[WfContext] = None,
-  contractPreconditions: Map[String, Int] = Map.empty
+  contractPreconditions: Map[String, Int] = Map.empty,
+  contractPostconditions: Map[String, List[String]] = Map.empty
 ) {
   def withSearchPaths(paths: List[Path]): ElabEnv = copy(searchPaths = paths)
 
@@ -191,6 +192,9 @@ object Elaborator {
 
     case axiomDecl: TopDecl.AxiomDecl =>
       elaborateAxiom(env, axiomDecl)
+
+    case machineDecl: TopDecl.MachineDecl =>
+      elaborateMachine(env, machineDecl)
 
     case TopDecl.DirectiveDecl(dirName, target, span) =>
       elaborateDirective(env, dirName, target, span)
@@ -556,7 +560,11 @@ object Elaborator {
       val fullTypeFinal = metaCtx.zonk(fullTypeRaw, 0)
 
       // 5. Verify completely from scratch with the Trusted Kernel!
+      // For `@ground`, temporarily keep `groundOnly = false` while proving the definition's own
+      // `ensures` clauses so the postcondition verifier and kernel check can unfold the body,
+      // then seal `groundOnly = true` for all downstream callers.
       val isOpaque = decl.annotations.exists(_.name == "opaque") || decl.isProperty || decl.isPartial
+      val isGround = decl.annotations.exists(_.name == "ground")
       TypeChecker.checkDef(
         currentEnv.kernelEnv,
         decl.name,
@@ -564,7 +572,8 @@ object Elaborator {
         finalBodyTerm,
         transparent = !isOpaque,
         isProperty = decl.isProperty,
-        isPartial = decl.isPartial
+        isPartial = decl.isPartial,
+        groundOnly = false
       ) match {
         case Left(kErr) =>
           Left(Diagnostic(Diagnostic.Severity.Error, kErr.code, kErr.message, decl.span))
@@ -588,10 +597,26 @@ object Elaborator {
           if (decl.requiresClauses.nonEmpty) {
             updated = updated.copy(contractPreconditions = updated.contractPreconditions + (decl.name -> decl.requiresClauses.length))
           }
-          if (decl.ensuresClauses.nonEmpty) {
-            verifyEnsuresClauses(updated, decl, effectiveValueParams)
-          } else {
-            Right(updated)
+          val afterEnsures =
+            if (decl.ensuresClauses.nonEmpty) {
+              verifyEnsuresClauses(updated, decl, effectiveValueParams)
+            } else {
+              Right(updated)
+            }
+          afterEnsures.map { finalEnv =>
+            if (isGround && !isOpaque) {
+              finalEnv.kernelEnv.defs.get(decl.name) match {
+                case Some(entry) =>
+                  finalEnv.copy(
+                    kernelEnv = finalEnv.kernelEnv.copy(
+                      defs = finalEnv.kernelEnv.defs.updated(decl.name, entry.copy(groundOnly = true))
+                    )
+                  )
+                case None => finalEnv
+              }
+            } else {
+              finalEnv
+            }
           }
       }
     }
@@ -1692,6 +1717,9 @@ object Elaborator {
       case SurfaceExpr.VarExpr("prove", span) if isUnboundTermBuiltin(env, localCtx, "prove") =>
         Tactics.tryAutoProve(env, localCtx, zonkedExpected, span)
 
+      case SurfaceExpr.VarExpr("verify", span) if isUnboundTermBuiltin(env, localCtx, "verify") =>
+        Tactics.tryAutoVerify(env, localCtx, zonkedExpected, span)
+
       case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("refine", _), List(valExpr), span)
           if isUnboundTermBuiltin(env, localCtx, "refine") =>
         expectedVal match {
@@ -1791,12 +1819,86 @@ object Elaborator {
             elaborateLamAgainstPi(env, metaCtx, localCtx, params, body, zonkedExpected, span)
 
           case _ =>
-            // Fallback to infer + unify
-            inferAndUnify(env, metaCtx, localCtx, expr, zonkedExpected)
+            // Fallback: bidirectional constructor inference for parameterized inductives (Option, List, Result, Pair, StepOut, etc.)
+            tryCheckParameterizedCtor(env, metaCtx, localCtx, expr, expectedVal, zonkedExpected) match {
+              case Some(res) => res
+              case None      => inferAndUnify(env, metaCtx, localCtx, expr, zonkedExpected)
+            }
         }
 
       case _ =>
-        inferAndUnify(env, metaCtx, localCtx, expr, zonkedExpected)
+        tryCheckParameterizedCtor(env, metaCtx, localCtx, expr, expectedVal, zonkedExpected) match {
+          case Some(res) => res
+          case None      => inferAndUnify(env, metaCtx, localCtx, expr, zonkedExpected)
+        }
+    }
+  }
+
+  /**
+   * Bidirectional constructor inference: when expected type is `Ind[T1, ..., Tk]`,
+   * allow omitting explicit type parameters on `Ind.Ctor(...)`, `Ctor(...)`, or record `Ind(...)`.
+   */
+  private def tryCheckParameterizedCtor(
+    env: ElabEnv,
+    metaCtx: MetaContext,
+    localCtx: LocalCtx,
+    expr: SurfaceExpr,
+    expectedVal: Value,
+    zonkedExpected: Term
+  ): Option[Either[Diagnostic, (Term, ElabEnv)]] = {
+    expectedVal match {
+      case Value.VInd(indName, allArgs) =>
+        env.kernelEnv.inductives.get(indName).flatMap { ind =>
+          if (ind.numParams <= 0 || allArgs.length < ind.numParams) None
+          else {
+            val matched: Option[(CtorEntry, List[SurfaceExpr], Span)] = expr match {
+              case SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr(q, _), ctorName, sp) if q == indName =>
+                ind.ctor(ctorName).filter(_.arity == 0).map(c => (c, Nil, sp))
+              case SurfaceExpr.CallExpr(SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr(q, _), ctorName, _), args, sp)
+                  if q == indName =>
+                ind.ctor(ctorName).filter(_.arity == args.length).map(c => (c, args, sp))
+              case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(cls, _), args, sp)
+                  if cls == indName && env.recordFields.contains(indName) =>
+                ind.ctor("Mk").filter(_.arity == args.length).map(c => (c, args, sp))
+              case SurfaceExpr.VarExpr(ctorName, sp) if isUnboundTermBuiltin(env, localCtx, ctorName) =>
+                ind.ctor(ctorName).filter(_.arity == 0).map(c => (c, Nil, sp))
+              case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(ctorName, _), args, sp)
+                  if isUnboundTermBuiltin(env, localCtx, ctorName) =>
+                ind.ctor(ctorName).filter(_.arity == args.length).map(c => (c, args, sp))
+              case _ => None
+            }
+
+            matched.map { case (ctor, valArgs, sp) =>
+              val fuel = new NbE.Fuel()
+              val paramTerms = allArgs.take(ind.numParams).map(NbE.quote(env.kernelEnv, localCtx.depth, _, fuel))
+              val baseCtor = Term.apps(Term.Ctor(indName, ctor.name), paramTerms)
+              val instFields = ind.instantiateFields(ctor, paramTerms)
+              val instIndices = ind.instantiateResultIndices(ctor, paramTerms)
+              val retParamTerms = paramTerms.map(Term.shift(_, ctor.arity))
+              val ctorAppliedTy = Term.pis(instFields, Term.apps(Term.Ind(indName), retParamTerms ++ instIndices))
+              applyArgsList(env, metaCtx, localCtx, baseCtor, ctorAppliedTy, valArgs, sp).flatMap {
+                case (fullTerm, fullTy, env1) =>
+                  metaCtx.unify(env1.kernelEnv, localCtx, fullTy, zonkedExpected, allowSubtyping = true) match {
+                    case Right(()) => Right((fullTerm, env1))
+                    case Left(_) =>
+                      val normExp = NbE.normalize(env1.kernelEnv, localCtx, metaCtx.zonk(zonkedExpected, localCtx.depth))
+                      val normInf = NbE.normalize(env1.kernelEnv, localCtx, metaCtx.zonk(fullTy, localCtx.depth))
+                      Left(
+                        Diagnostic(
+                          Diagnostic.Severity.Error,
+                          "E042",
+                          "Type mismatch",
+                          sp,
+                          expected = Some(tautic.ai.AiDiagnostics.compactShow(normExp, localCtx.names)),
+                          found = Some(tautic.ai.AiDiagnostics.compactShow(normInf, localCtx.names))
+                        )
+                      )
+                  }
+              }
+            }
+          }
+        }
+      case _ => None
     }
   }
 
@@ -1811,16 +1913,30 @@ object Elaborator {
       metaCtx.unify(nextEnv.kernelEnv, localCtx, inferredType, expectedType, allowSubtyping = true) match {
         case Right(()) => Right((term, nextEnv))
         case Left(_) =>
-          val normExp = NbE.normalize(nextEnv.kernelEnv, localCtx, metaCtx.zonk(expectedType, localCtx.depth))
-          val normInf = NbE.normalize(nextEnv.kernelEnv, localCtx, metaCtx.zonk(inferredType, localCtx.depth))
+          val zonkedExp = metaCtx.zonk(expectedType, localCtx.depth)
+          val zonkedInf = metaCtx.zonk(inferredType, localCtx.depth)
+          val normExp = NbE.normalize(nextEnv.kernelEnv, localCtx, zonkedExp)
+          val normInf = NbE.normalize(nextEnv.kernelEnv, localCtx, zonkedInf)
+          val expCompact = tautic.ai.AiDiagnostics.compactShow(normExp, localCtx.names, 360)
+          val infCompact = tautic.ai.AiDiagnostics.compactShow(normInf, localCtx.names, 360)
+          val diffOpt = tautic.ai.AiDiagnostics.minimalDiff(normExp, normInf, localCtx.names)
+          val diffHint = diffOpt.map { case (ed, fd) => s"First difference: expected '$ed' vs found '$fd'" }
+          val aiJson = diffOpt.map { case (ed, fd) =>
+            Json.obj(
+              "diffExpected" -> Json.Str(ed),
+              "diffFound" -> Json.Str(fd)
+            )
+          }
           Left(
             Diagnostic(
               Diagnostic.Severity.Error,
               "E042",
               "Type mismatch",
               expr.span,
-              expected = Some(Pretty.show(normExp, localCtx.names)),
-              found = Some(Pretty.show(normInf, localCtx.names))
+              hint = diffHint,
+              expected = Some(expCompact),
+              found = Some(infCompact),
+              aiPayload = aiJson
             )
           )
       }
@@ -4174,7 +4290,7 @@ object Elaborator {
             case Right(r)  => r
           }
         case None =>
-          Tactics.tryAutoProve(curEnv, localCtx, postGoal, ens.span) match {
+          Tactics.tryAutoVerify(curEnv, localCtx, postGoal, ens.span) match {
             case Right(r) => r
             case Left(_) =>
               // If function body is (or ends in) an `if (cond) { ... } else { ... }`, split on `cond` automatically!
@@ -4183,13 +4299,30 @@ object Elaborator {
                 case SurfaceExpr.BlockExpr(_, SurfaceExpr.IfExpr(cond, _, _, _), _) => Some(cond)
                 case _ => None
               }
-              topIfCondOpt match {
-                case Some(condExpr) =>
-                  val proveExpr = SurfaceExpr.VarExpr("prove", ens.span)
-                  elaborateFlowSensitiveIf(curEnv, metaCtx, localCtx, condExpr, proveExpr, proveExpr, postGoal, ens.span) match {
-                    case Right(r) => r
-                    case Left(_) =>
-                      val prettyGoal = Pretty.show(NbE.normalize(curEnv.kernelEnv, localCtx, postGoal), localCtx.names)
+              val flowRes = topIfCondOpt.flatMap { condExpr =>
+                val verifyExpr = SurfaceExpr.VarExpr("verify", ens.span)
+                elaborateFlowSensitiveIf(curEnv, metaCtx, localCtx, condExpr, verifyExpr, verifyExpr, postGoal, ens.span).toOption
+              }
+              flowRes match {
+                case Some(r) => r
+                case None =>
+                  val ceOpt = tautic.ai.CounterexampleFinder.falsify(curEnv.kernelEnv, localCtx, postGoal)
+                  ceOpt match {
+                    case Some(ce) =>
+                      break(
+                        Left(
+                          Diagnostic(
+                            Diagnostic.Severity.Error,
+                            "E090",
+                            s"Postcondition in '${decl.name}' refuted by concrete counterexample:\n${ce.formatHuman}",
+                            ens.span,
+                            hint = Some(s"Fix '${decl.name}' or its ensures postcondition for this input."),
+                            aiPayload = Some(ce.toJson)
+                          )
+                        )
+                      )
+                    case None =>
+                      val prettyGoal = tautic.ai.AiDiagnostics.compactShow(NbE.normalize(curEnv.kernelEnv, localCtx, postGoal), localCtx.names)
                       break(
                         Left(
                           Diagnostic(
@@ -4201,18 +4334,6 @@ object Elaborator {
                         )
                       )
                   }
-                case None =>
-                  val prettyGoal = Pretty.show(NbE.normalize(curEnv.kernelEnv, localCtx, postGoal), localCtx.names)
-                  break(
-                    Left(
-                      Diagnostic(
-                        Diagnostic.Severity.Error,
-                        "E069",
-                        s"Postcondition violation in '${decl.name}': could not prove '$prettyGoal'",
-                        ens.span
-                      )
-                    )
-                  )
               }
           }
       }
@@ -4233,16 +4354,331 @@ object Elaborator {
         case Left(kErr) =>
           break(Left(Diagnostic(Diagnostic.Severity.Error, kErr.code, kErr.message, ens.span)))
         case Right(checkedKernel) =>
+          val existingPosts = envAfterProof.contractPostconditions.getOrElse(decl.name, Nil)
           curEnv = envAfterProof.copy(
             kernelEnv = checkedKernel,
             implicitParamCounts = envAfterProof.implicitParamCounts + (postName -> decl.typeParams.length),
             contractPreconditions =
               if (decl.requiresClauses.nonEmpty)
                 envAfterProof.contractPreconditions + (postName -> decl.requiresClauses.length)
-              else envAfterProof.contractPreconditions
+              else envAfterProof.contractPreconditions,
+            contractPostconditions = envAfterProof.contractPostconditions + (decl.name -> (postName :: existingPosts))
           )
       }
     }
     Right(curEnv)
+  }
+
+  // ===========================================================================
+  // First-Class Verified State Machines (`machine Name { state / invariant / action }`)
+  // ===========================================================================
+
+  private def elaborateMachine(env: ElabEnv, decl: TopDecl.MachineDecl): Either[Diagnostic, ElabEnv] = {
+    val sp = decl.span
+    val stateName = decl.name
+    if (decl.fields.isEmpty) {
+      return Left(Diagnostic(Diagnostic.Severity.Error, "E085", s"Machine '$stateName' must declare at least one field in 'state { ... }'", sp))
+    }
+
+    val stateRef = SurfaceExpr.VarExpr(stateName, sp)
+    val initName = s"${stateName}_init"
+    val invName = s"${stateName}_Inv"
+    val initValidName = s"${stateName}_init_valid"
+    val actionEnumName = s"${stateName}_Action"
+    val stepName = s"${stateName}_step"
+    val stepPreservesName = s"${stateName}_step_preserves"
+    val runName = s"${stateName}_run"
+    val runPreservesName = s"${stateName}_run_preserves"
+    val alwaysValidName = s"${stateName}_always_valid"
+
+    def capitalize(s: String): String =
+      if (s.isEmpty) "Act" else s.head.toUpper.toString + s.tail
+
+    val synthesized = List.newBuilder[TopDecl]
+
+    // 1. State `case class <Name>(...)`
+    val fieldBinders = decl.fields.map(f => ParamBinder(f.name, Some(f.ty), f.span))
+    synthesized += TopDecl.CaseClassDecl(Nil, stateName, Nil, fieldBinders, None, sp)
+
+    // 2. Initial state `def <Name>_init: <Name>`
+    val initCall = SurfaceExpr.CallExpr(stateRef, decl.fields.map(_.init), sp)
+    synthesized += TopDecl.DefDecl(Nil, initName, Nil, Nil, Some(stateRef), initCall, isProperty = false, sp)
+
+    // 3. Invariant `def <Name>_Inv(state: <Name>): Prop`
+    val invConj = decl.invariants match {
+      case Nil     => SurfaceExpr.VarExpr("True", sp)
+      case List(c) => SurfaceExpr.BinaryOpExpr("/\\", c, SurfaceExpr.VarExpr("True", sp), c.span)
+      case many    => many.reduceRight((a, b) => SurfaceExpr.BinaryOpExpr("/\\", a, b, a.span.merge(b.span)))
+    }
+    val invBody = SurfaceExpr.MatchExpr(
+      SurfaceExpr.VarExpr("state", sp),
+      None,
+      List(
+        MatchCase(
+          Pattern.Ctor(Some(stateName), "Mk", decl.fields.map(f => Pattern.Var(f.name, f.span)), sp),
+          invConj,
+          sp
+        )
+      ),
+      sp
+    )
+    synthesized += TopDecl.DefDecl(
+      Nil,
+      invName,
+      Nil,
+      List(ParamBinder("state", Some(stateRef), sp)),
+      Some(SurfaceExpr.SortExpr(isProp = true, level = 0, sp)),
+      invBody,
+      isProperty = false,
+      sp
+    )
+
+    // 4. Initial invariant proof `property <Name>_init_valid: <Name>_Inv(<Name>_init) = verify`
+    synthesized += TopDecl.DefDecl(
+      Nil,
+      initValidName,
+      Nil,
+      Nil,
+      Some(SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(invName, sp), List(SurfaceExpr.VarExpr(initName, sp)), sp)),
+      SurfaceExpr.VarExpr("verify", sp),
+      isProperty = true,
+      sp
+    )
+
+    // 5. Actions & automatic per-action invariant preservation properties
+    for (act <- decl.actions) {
+      val actFnName = s"${stateName}_${act.name}"
+      val actSp = act.span
+      val paramNameSet = act.params.map(_.name).toSet + "state"
+      val fieldLocals = decl.fields.filterNot(f => paramNameSet.contains(f.name)).map { f =>
+        BlockStatement.LocalVal(
+          f.name,
+          None,
+          SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr("state", actSp), f.name, actSp),
+          f.span
+        )
+      }
+      val actBodyWrapped =
+        if (fieldLocals.isEmpty) act.body
+        else SurfaceExpr.BlockExpr(fieldLocals, act.body, actSp)
+
+      val fullActParams = ParamBinder("state", Some(stateRef), actSp) :: act.params
+      synthesized += TopDecl.DefDecl(Nil, actFnName, Nil, fullActParams, Some(stateRef), actBodyWrapped, isProperty = false, actSp)
+
+      val paramExprs = act.params.map(p => SurfaceExpr.VarExpr(p.name, p.span))
+      val nextStateCall = SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(actFnName, actSp), SurfaceExpr.VarExpr("state", actSp) :: paramExprs, actSp)
+      val presParams = fullActParams :+ ParamBinder(
+        "_hInv",
+        Some(SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(invName, actSp), List(SurfaceExpr.VarExpr("state", actSp)), actSp)),
+        actSp
+      )
+      val presRet = SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(invName, actSp), List(nextStateCall), actSp)
+      synthesized += TopDecl.DefDecl(
+        Nil,
+        s"${actFnName}_preserves",
+        Nil,
+        presParams,
+        Some(presRet),
+        SurfaceExpr.VarExpr("verify", actSp),
+        isProperty = true,
+        actSp
+      )
+    }
+
+    // 6. Unified Action enum, `step`, `step_preserves`, `run`, `always_valid`
+    if (decl.actions.nonEmpty) {
+      val actionEnumCases = decl.actions.map { act =>
+        EnumCaseDecl(capitalize(act.name), act.params, None, act.span)
+      }
+      val actionEnumRef = SurfaceExpr.VarExpr(actionEnumName, sp)
+      synthesized += TopDecl.EnumDecl(Nil, actionEnumName, Nil, Nil, None, actionEnumCases, sp)
+
+      val stepCases = decl.actions.map { act =>
+        val ctorName = capitalize(act.name)
+        val pat = Pattern.Ctor(Some(actionEnumName), ctorName, act.params.map(p => Pattern.Var(p.name, p.span)), act.span)
+        val call = SurfaceExpr.CallExpr(
+          SurfaceExpr.VarExpr(s"${stateName}_${act.name}", act.span),
+          SurfaceExpr.VarExpr("state", act.span) :: act.params.map(p => SurfaceExpr.VarExpr(p.name, p.span)),
+          act.span
+        )
+        MatchCase(pat, call, act.span)
+      }
+      val stepBody = SurfaceExpr.MatchExpr(SurfaceExpr.VarExpr("act", sp), None, stepCases, sp)
+      synthesized += TopDecl.DefDecl(
+        Nil,
+        stepName,
+        Nil,
+        List(ParamBinder("state", Some(stateRef), sp), ParamBinder("act", Some(actionEnumRef), sp)),
+        Some(stateRef),
+        stepBody,
+        isProperty = false,
+        sp
+      )
+
+      val stepPresCases = decl.actions.map { act =>
+        val ctorName = capitalize(act.name)
+        val pNames = act.params.map(_.name)
+        val presCall = SurfaceExpr.CallExpr(
+          SurfaceExpr.VarExpr(s"${stateName}_${act.name}_preserves", act.span),
+          (SurfaceExpr.VarExpr("state", act.span) :: act.params.map(p => SurfaceExpr.VarExpr(p.name, p.span))) :+ SurfaceExpr.VarExpr("_hInv", act.span),
+          act.span
+        )
+        TacticCaseBranch(ctorName, pNames, List(TacticStmt.Exact(presCall, act.span)), act.span)
+      }
+      val stepPresProof = SurfaceExpr.TacticBlockExpr(
+        List(TacticStmt.Cases(SurfaceExpr.VarExpr("act", sp), None, stepPresCases, sp)),
+        sp
+      )
+      synthesized += TopDecl.DefDecl(
+        Nil,
+        stepPreservesName,
+        Nil,
+        List(
+          ParamBinder("state", Some(stateRef), sp),
+          ParamBinder("act", Some(actionEnumRef), sp),
+          ParamBinder("_hInv", Some(SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(invName, sp), List(SurfaceExpr.VarExpr("state", sp)), sp)), sp)
+        ),
+        Some(
+          SurfaceExpr.CallExpr(
+            SurfaceExpr.VarExpr(invName, sp),
+            List(SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(stepName, sp), List(SurfaceExpr.VarExpr("state", sp), SurfaceExpr.VarExpr("act", sp)), sp)),
+            sp
+          )
+        ),
+        stepPresProof,
+        isProperty = true,
+        sp
+      )
+
+      if (env.kernelEnv.inductives.contains("List")) {
+        val listActionTy = SurfaceExpr.TypeAppExpr(SurfaceExpr.VarExpr("List", sp), List(actionEnumRef), sp)
+        val runBody = SurfaceExpr.MatchExpr(
+          SurfaceExpr.VarExpr("acts", sp),
+          None,
+          List(
+            MatchCase(Pattern.Ctor(Some("List"), "Nil", Nil, sp), SurfaceExpr.VarExpr("state", sp), sp),
+            MatchCase(
+              Pattern.Ctor(Some("List"), "Cons", List(Pattern.Var("a", sp), Pattern.Var("rest", sp)), sp),
+              SurfaceExpr.CallExpr(
+                SurfaceExpr.VarExpr(runName, sp),
+                List(
+                  SurfaceExpr.VarExpr("rest", sp),
+                  SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(stepName, sp), List(SurfaceExpr.VarExpr("state", sp), SurfaceExpr.VarExpr("a", sp)), sp)
+                ),
+                sp
+              ),
+              sp
+            )
+          ),
+          sp
+        )
+        synthesized += TopDecl.DefDecl(
+          Nil,
+          runName,
+          Nil,
+          List(ParamBinder("acts", Some(listActionTy), sp), ParamBinder("state", Some(stateRef), sp)),
+          Some(stateRef),
+          runBody,
+          isProperty = false,
+          sp
+        )
+
+        val runPresProof = SurfaceExpr.TacticBlockExpr(
+          List(
+            TacticStmt.Revert(List("state"), sp),
+            TacticStmt.Induction(
+              SurfaceExpr.VarExpr("acts", sp),
+              List(
+                TacticCaseBranch(
+                  "Nil",
+                  Nil,
+                  List(
+                    TacticStmt.Intro(List("s", "hs"), sp),
+                    TacticStmt.Exact(SurfaceExpr.VarExpr("hs", sp), sp)
+                  ),
+                  sp
+                ),
+                TacticCaseBranch(
+                  "Cons",
+                  List("a", "rest", "ih"),
+                  List(
+                    TacticStmt.Intro(List("s", "hs"), sp),
+                    TacticStmt.Exact(
+                      SurfaceExpr.CallExpr(
+                        SurfaceExpr.VarExpr("ih", sp),
+                        List(
+                          SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(stepName, sp), List(SurfaceExpr.VarExpr("s", sp), SurfaceExpr.VarExpr("a", sp)), sp),
+                          SurfaceExpr.CallExpr(
+                            SurfaceExpr.VarExpr(stepPreservesName, sp),
+                            List(SurfaceExpr.VarExpr("s", sp), SurfaceExpr.VarExpr("a", sp), SurfaceExpr.VarExpr("hs", sp)),
+                            sp
+                          )
+                        ),
+                        sp
+                      ),
+                      sp
+                    )
+                  ),
+                  sp
+                )
+              ),
+              sp
+            )
+          ),
+          sp
+        )
+        synthesized += TopDecl.DefDecl(
+          Nil,
+          runPreservesName,
+          Nil,
+          List(
+            ParamBinder("acts", Some(listActionTy), sp),
+            ParamBinder("state", Some(stateRef), sp),
+            ParamBinder("_hInv", Some(SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(invName, sp), List(SurfaceExpr.VarExpr("state", sp)), sp)), sp)
+          ),
+          Some(
+            SurfaceExpr.CallExpr(
+              SurfaceExpr.VarExpr(invName, sp),
+              List(SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(runName, sp), List(SurfaceExpr.VarExpr("acts", sp), SurfaceExpr.VarExpr("state", sp)), sp)),
+              sp
+            )
+          ),
+          runPresProof,
+          isProperty = true,
+          sp
+        )
+
+        synthesized += TopDecl.DefDecl(
+          Nil,
+          alwaysValidName,
+          Nil,
+          List(ParamBinder("acts", Some(listActionTy), sp)),
+          Some(
+            SurfaceExpr.CallExpr(
+              SurfaceExpr.VarExpr(invName, sp),
+              List(SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(runName, sp), List(SurfaceExpr.VarExpr("acts", sp), SurfaceExpr.VarExpr(initName, sp)), sp)),
+              sp
+            )
+          ),
+          SurfaceExpr.TacticBlockExpr(
+            List(
+              TacticStmt.Exact(
+                SurfaceExpr.CallExpr(
+                  SurfaceExpr.VarExpr(runPreservesName, sp),
+                  List(SurfaceExpr.VarExpr("acts", sp), SurfaceExpr.VarExpr(initName, sp), SurfaceExpr.VarExpr(initValidName, sp)),
+                  sp
+                ),
+                sp
+              )
+            ),
+            sp
+          ),
+          isProperty = true,
+          sp
+        )
+      }
+    }
+
+    elaborateDecls(env, synthesized.result())
   }
 }

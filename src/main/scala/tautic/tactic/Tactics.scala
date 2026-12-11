@@ -228,6 +228,8 @@ object Tactics {
       case TacticStmt.Trivial(span)                              => tacticTrivial(env, state, span)
       case TacticStmt.Auto(depthOpt, span)                       => ProofSearch.tacticAuto(env, state, depthOpt.getOrElse(5), span)
       case TacticStmt.AutoCases(depthOpt, span)                  => tacticAutoCases(env, state, depthOpt.getOrElse(8), span)
+      case TacticStmt.AutoVerify(lemmas, depthOpt, span)         => tacticAutoVerify(env, state, lemmas, depthOpt.getOrElse(10), span)
+      case TacticStmt.SmartInduction(target, span)               => tacticSmartInduction(env, state, target, span)
       case TacticStmt.Decide(span)                               => tacticDecide(env, state, span)
       case TacticStmt.Assumption(span)                           => tacticAssumption(env, state, span)
       case TacticStmt.Try(body, span)                            => tacticTry(env, state, body, span)
@@ -3119,6 +3121,442 @@ object Tactics {
       // Preserve original ordering: any unclosed subgoals from head come before original tail goals
       val (tailGoals, headRemaining) = rawFinalState.openGoals.partition(g => initialTailIds.contains(g.goalId))
       Right((finalEnv, rawFinalState.copy(openGoals = headRemaining ++ tailGoals)))
+    }
+  }
+
+  /**
+   * Unified AI-native term-mode proof entry (`= verify`).
+   * Runs `tacticAutoVerify` (intro + contract postcondition injection + Omega/Arith/CC/Tauto/Simp +
+   * `auto_cases` + bounded `SmartInduction`), falsifying with `CounterexampleFinder` (`E090`) on failure.
+   */
+  def tryAutoVerify(
+    env: ElabEnv,
+    localCtx: LocalCtx,
+    targetType: Term,
+    span: Span
+  ): Either[Diagnostic, (Term, ElabEnv)] = {
+    tryProveEffectEvidence(env.kernelEnv, localCtx, targetType) match {
+      case Some(pf) => Right((pf, env))
+      case None =>
+        val initState = ProofState.initial(localCtx, targetType, label = "verify")
+        tacticAutoVerify(env, initState, Nil, 10, span).flatMap { case (nextEnv, finalState) =>
+          if (finalState.isSolved) {
+            finalState.buildProofTerm.left.map(err => Diagnostic(Diagnostic.Severity.Error, "T030", err, span)).map(pf => (pf, nextEnv))
+          } else {
+            Left(Diagnostic(Diagnostic.Severity.Error, "T030", "'verify' left open goals", span))
+          }
+        }
+    }
+  }
+
+  private def tacticSmartInduction(
+    env: ElabEnv,
+    state: ProofState,
+    targetExpr: SurfaceExpr,
+    span: Span
+  ): Either[Diagnostic, (ElabEnv, ProofState)] = {
+    val goal = state.openGoals.head
+    val metaCtx = new MetaContext()
+    Elaborator.inferExpr(env, metaCtx, goal.localCtx, targetExpr).flatMap { case (targetTerm, _, env1) =>
+      targetTerm match {
+        case Term.Var(vIdx) =>
+          val tailIds = state.openGoals.tail.map(_.goalId).toSet
+          val varName = goal.localCtx.entries(vIdx).name
+          val needsRevert = (0 until vIdx).exists { i =>
+            val targetIdx = vIdx - 1 - i
+            val entry = goal.localCtx.entries(i)
+            Term.freeVarOccurs(entry.ty, targetIdx) || entry.value.exists(Term.freeVarOccurs(_, targetIdx))
+          }
+          val revResult =
+            if (!needsRevert) Right((env1, state, 0))
+            else tacticRevert(env1, state, List(goal.localCtx.entries(vIdx - 1).name), span).map { case (re, rs) =>
+              (re, rs, vIdx)
+            }
+          revResult.flatMap { case (eRev, sRev, revertedCount) =>
+            tacticInduction(eRev, sRev, SurfaceExpr.VarExpr(varName, span), Nil, span).map { case (eInd, sInd) =>
+              var curE = eInd
+              var curS = sInd
+              // Re-intro the exact reverted Pis per induction branch so original hypothesis names survive!
+              val numNewBranches = curS.openGoals.count(g => !tailIds.contains(g.goalId))
+              var bIdx = 0
+              while (bIdx < numNewBranches && curS.openGoals.nonEmpty) {
+                var remainingIntros = revertedCount
+                while (remainingIntros > 0 && curS.openGoals.nonEmpty) {
+                  val head = curS.openGoals.head
+                  val normHead = NbE.normalize(curE.kernelEnv, head.localCtx, head.targetType)
+                  normHead match {
+                    case Term.Pi(piName, _, _) =>
+                      val fresh =
+                        if (piName == "_" || piName.isEmpty || head.localCtx.names.contains(piName)) s"${piName}_$remainingIntros"
+                        else piName
+                      tacticIntro(curE, curS, List(fresh), span) match {
+                        case Right((ne, ns)) =>
+                          curE = ne
+                          curS = ns
+                          remainingIntros -= 1
+                        case Left(_) =>
+                          remainingIntros = 0
+                      }
+                    case _ =>
+                      remainingIntros = 0
+                  }
+                }
+                // Rotate finished branch behind remaining branches so next branch becomes head
+                if (curS.openGoals.nonEmpty) {
+                  curS = curS.copy(openGoals = curS.openGoals.tail :+ curS.openGoals.head)
+                }
+                bIdx += 1
+              }
+              val (tGoals, hGoals) = curS.openGoals.partition(g => tailIds.contains(g.goalId))
+              (curE, curS.copy(openGoals = hGoals ++ tGoals))
+            }
+          }
+        case _ =>
+          tacticInduction(env1, state, targetExpr, Nil, span)
+      }
+    }
+  }
+
+  private def injectContractPostconditions(
+    env: ElabEnv,
+    state: ProofState,
+    extraLemmas: List[SurfaceExpr],
+    injectedKeys: scala.collection.mutable.HashSet[String],
+    span: Span
+  ): (ElabEnv, ProofState) = {
+    if (state.openGoals.isEmpty) return (env, state)
+    var curEnv = env
+    var curState = state
+    var goal = curState.openGoals.head
+
+    def hasHypType(kernelEnv: KernelEnv, ctx: LocalCtx, candidateTy: Term): Boolean = {
+      val evalEnv = NbE.buildEvalEnv(kernelEnv, ctx)
+      val candVal = NbE.evaluate(kernelEnv, evalEnv, candidateTy)
+      ctx.entries.indices.exists { i =>
+        ctx.lookupType(i).exists { hTy =>
+          NbE.areConvertible(kernelEnv, ctx.depth, NbE.evaluate(kernelEnv, evalEnv, hTy), candVal)
+        }
+      }
+    }
+
+    def pushLetHyp(hypName: String, hypTy: Term, proofTerm: Term): Unit = {
+      val g = curState.openGoals.head
+      val subId = curState.nextGoalId
+      val subGoal = ProofGoal(subId, g.label, g.localCtx.push(hypName, hypTy, Some(proofTerm)), Term.shift(g.targetType, 1))
+      curState = curState.replaceHead(
+        List(subGoal),
+        sols => Term.Let(hypName, hypTy, proofTerm, sols(subId)),
+        subId + 1
+      )
+    }
+
+    // 1. Inject explicit `use(...)` lemmas / rules
+    for ((lemExpr, idx) <- extraLemmas.zipWithIndex if curState.openGoals.nonEmpty) {
+      val key = s"use:${lemExpr.toString}"
+      if (!injectedKeys.contains(key)) {
+        injectedKeys += key
+        val g = curState.openGoals.head
+        val metaCtx = new MetaContext()
+        Elaborator.inferExpr(curEnv, metaCtx, g.localCtx, lemExpr) match {
+          case Right((termRaw, tyRaw, e1)) =>
+            val termZ = metaCtx.zonk(termRaw, g.localCtx.depth)
+            val tyZ = metaCtx.zonk(tyRaw, g.localCtx.depth)
+            if (metaCtx.unsolvedEntries.isEmpty && TypeChecker.check(e1.kernelEnv, g.localCtx, termZ, tyZ).isRight) {
+              curEnv = e1
+              if (!hasHypType(curEnv.kernelEnv, g.localCtx, tyZ)) {
+                pushLetHyp(s"_use_$idx", tyZ, termZ)
+              }
+            }
+          case Left(_) => ()
+        }
+      }
+    }
+
+    // 2. Automatically inject `ensures` postconditions for any contract calls occurring at depth 0
+    if (curEnv.contractPostconditions.nonEmpty && curState.openGoals.nonEmpty) {
+      goal = curState.openGoals.head
+      val collected = scala.collection.mutable.ListBuffer.empty[(String, List[Term])]
+      def collectCalls(t: Term): Unit = t match {
+        case Term.App(_, _) =>
+          Term.splitApps(t) match {
+            case (Term.Const(fnName), args) =>
+              if (curEnv.contractPostconditions.contains(fnName)) {
+                collected += ((fnName, args))
+              }
+              args.foreach(collectCalls)
+            case (head, args) =>
+              collectCalls(head)
+              args.foreach(collectCalls)
+          }
+        case Term.Match(_, ps, _, scrut, _) =>
+          ps.foreach(collectCalls)
+          collectCalls(scrut)
+        case Term.ZOp(_, args)   => args.foreach(collectCalls)
+        case Term.StrOp(_, args) => args.foreach(collectCalls)
+        case Term.Let(_, ty, v, b) =>
+          collectCalls(ty); collectCalls(v)
+        case _ => ()
+      }
+      collectCalls(goal.targetType)
+      goal.localCtx.entries.foreach(e => collectCalls(e.ty))
+
+      var injCount = 0
+      for ((fnName, args) <- collected if injCount < 8 && curState.openGoals.nonEmpty) {
+        val g = curState.openGoals.head
+        val posts = curEnv.contractPostconditions.getOrElse(fnName, Nil)
+        for (postName <- posts if injCount < 8) {
+          val pf = Term.apps(Term.Const(postName), args)
+          val sigKey = s"ens:${Pretty.show(pf, g.localCtx.names)}"
+          if (!injectedKeys.contains(sigKey)) {
+            injectedKeys += sigKey
+            TypeChecker.infer(curEnv.kernelEnv, g.localCtx, pf) match {
+              case Right(pfTy) =>
+                val normPfTy = NbE.normalize(curEnv.kernelEnv, g.localCtx, pfTy)
+                if (!hasHypType(curEnv.kernelEnv, g.localCtx, normPfTy)) {
+                  pushLetHyp(s"_ens_${injCount}", normPfTy, pf)
+                  injCount += 1
+                }
+              case Left(_) => ()
+            }
+          }
+        }
+      }
+    }
+
+    (curEnv, curState)
+  }
+
+  def tacticAutoVerify(
+    env: ElabEnv,
+    state: ProofState,
+    usingLemmas: List[SurfaceExpr],
+    maxDepth: Int,
+    span: Span
+  ): Either[Diagnostic, (ElabEnv, ProofState)] = {
+    if (state.openGoals.isEmpty) return Right((env, state))
+    val origGoal = state.openGoals.head
+    val initialTailIds = state.openGoals.tail.map(_.goalId).toSet
+    var freshCounter = 0
+    var stepBudget = 320
+    val injectedKeys = scala.collection.mutable.HashSet.empty[String]
+    val unclosedIds = scala.collection.mutable.HashSet.empty[Int]
+
+    def nextIdNum(): Int = {
+      freshCounter += 1
+      freshCounter
+    }
+
+    def tryDirectClose(curEnv: ElabEnv, curState: ProofState): Option[(ElabEnv, ProofState)] = {
+      val headCount = curState.openGoals.length
+      val closers: List[(ElabEnv, ProofState) => Either[Diagnostic, (ElabEnv, ProofState)]] = List(
+        (e, s) => tacticRefl(e, s, span),
+        (e, s) => tacticAssumption(e, s, span),
+        (e, s) => tacticContradiction(e, s, span),
+        (e, s) => tacticDiscriminate(e, s, None, span),
+        (e, s) => tacticTrivial(e, s, span),
+        (e, s) => OmegaTactic.solve(e, s, span),
+        (e, s) => ArithTactic.solve(e, s, span),
+        (e, s) => CongruenceClosure.solve(e, s, span),
+        (e, s) => tacticTauto(e, s, span),
+        (e, s) => tacticDecide(e, s, span)
+      )
+      val it = closers.iterator
+      while (it.hasNext) {
+        it.next()(curEnv, curState) match {
+          case Right((ne, ns)) if ns.openGoals.length < headCount =>
+            return Some((ne, ns))
+          case _ => ()
+        }
+      }
+      // Also try `simp(*)` followed by direct closers (or `using` rewrites)
+      tacticSimpTarget(curEnv, curState, usingLemmas, includeLocalHyps = true, target = None, span) match {
+        case Right((se, ss)) =>
+          if (ss.openGoals.length < headCount) return Some((se, ss))
+          val it2 = closers.iterator
+          while (it2.hasNext) {
+            it2.next()(se, ss) match {
+              case Right((ne, ns)) if ns.openGoals.length < headCount =>
+                return Some((ne, ns))
+              case _ => ()
+            }
+          }
+        case Left(_) => ()
+      }
+      None
+    }
+
+    def findRecursiveVarCandidate(kernelEnv: KernelEnv, ctx: LocalCtx, term: Term): Option[String] = {
+      val varsFound = scala.collection.mutable.LinkedHashSet.empty[Int]
+      def scan(t: Term, bindDepth: Int): Unit = t match {
+        case Term.App(_, _) =>
+          Term.splitApps(t) match {
+            case (Term.Fix(_, recIdx, _, _), args) if recIdx < args.length =>
+              args(recIdx) match {
+                case Term.Var(idx) if idx >= bindDepth => varsFound += (idx - bindDepth)
+                case a                                 => scan(a, bindDepth)
+              }
+            case (f, args) =>
+              scan(f, bindDepth)
+              args.foreach(scan(_, bindDepth))
+          }
+        case Term.Match(_, _, _, Term.Var(idx), brs) =>
+          if (idx >= bindDepth) varsFound += (idx - bindDepth)
+          brs.foreach(b => scan(b.body, bindDepth + b.arity))
+        case Term.ZOp(_, args)   => args.foreach(scan(_, bindDepth))
+        case Term.StrOp(_, args) => args.foreach(scan(_, bindDepth))
+        case Term.Pi(_, d, c)    => scan(d, bindDepth); scan(c, bindDepth + 1)
+        case _                   => ()
+      }
+      scan(term, 0)
+      varsFound.iterator.flatMap { vIdx =>
+        ctx.entries.lift(vIdx).flatMap { entry =>
+          val (hd, _) = Term.splitApps(NbE.normalize(kernelEnv, ctx, entry.ty))
+          hd match {
+            case Term.Ind(indName) =>
+              kernelEnv.inductives.get(indName).filter { ind =>
+                ind.numIndices == 0 && ind.sort != Sort.Prop && ind.constructors.exists(_.arity > 0) && ind.name != "Bool"
+              }.map(_ => entry.name)
+            case _ => None
+          }
+        }
+      }.nextOption()
+    }
+
+    def solveHead(curEnv: ElabEnv, curState: ProofState, caseDepth: Int, indDepth: Int): (ElabEnv, ProofState) = {
+      if (stepBudget <= 0 || curState.openGoals.isEmpty) return (curEnv, curState)
+      val head = curState.openGoals.head
+      if (initialTailIds.contains(head.goalId) || unclosedIds.contains(head.goalId)) {
+        return (curEnv, curState)
+      }
+      stepBudget -= 1
+
+      // 0. Effect evidence fast path
+      tryProveEffectEvidence(curEnv.kernelEnv, head.localCtx, head.targetType) match {
+        case Some(pf) =>
+          val closed = curState.replaceHead(Nil, _ => pf, curState.nextGoalId)
+          return (curEnv, closed)
+        case None => ()
+      }
+
+      // 1. Auto-intro Pis cleanly
+      val normGoal0 = NbE.normalize(curEnv.kernelEnv, head.localCtx, head.targetType)
+      normGoal0 match {
+        case Term.Pi(rawName, _, _) =>
+          val base = if (rawName == "_" || rawName.isEmpty) s"_h${nextIdNum()}" else rawName
+          val fresh = if (head.localCtx.names.contains(base)) s"${base}_${nextIdNum()}" else base
+          tacticIntro(curEnv, curState, List(fresh), span) match {
+            case Right((ne, ns)) => return solveHead(ne, ns, caseDepth, indDepth)
+            case Left(_)         => ()
+          }
+        case _ => ()
+      }
+
+      // 2. Inject automatic contract postconditions + `usingLemmas`
+      val (injEnv, injState) = injectContractPostconditions(curEnv, curState, usingLemmas, injectedKeys, span)
+
+      // 3. Direct solvers
+      tryDirectClose(injEnv, injState) match {
+        case Some((ne, ns)) => return (ne, ns)
+        case None           => ()
+      }
+
+      val injHead = injState.openGoals.head
+      val normGoal = NbE.normalize(injEnv.kernelEnv, injHead.localCtx, injHead.targetType)
+
+      // 4. Split `And` goals recursively
+      Term.splitApps(normGoal) match {
+        case (Term.Ind("And"), List(_, _)) =>
+          tacticSplit(injEnv, injState, span) match {
+            case Right((ne, ns)) =>
+              val (e1, s1) = solveHead(ne, ns, caseDepth, indDepth)
+              return solveHead(e1, s1, caseDepth, indDepth)
+            case Left(_) => ()
+          }
+        case _ => ()
+      }
+
+      // 5. Case-splitting via `tacticAutoCases`
+      if (caseDepth < maxDepth) {
+        tacticAutoCases(injEnv, injState, maxDepth - caseDepth, span) match {
+          case Right((ce, cs)) =>
+            val remHeadGoals = cs.openGoals.filterNot(g => initialTailIds.contains(g.goalId))
+            if (remHeadGoals.isEmpty) return (ce, cs)
+            var eCur = ce
+            var sCur = cs
+            val maxIter = remHeadGoals.length
+            var iter = 0
+            while (iter < maxIter && sCur.openGoals.nonEmpty && !initialTailIds.contains(sCur.openGoals.head.goalId)) {
+              val (eN, sN) = solveHead(eCur, sCur, caseDepth + 1, indDepth)
+              eCur = eN
+              sCur = sN
+              iter += 1
+            }
+            return (eCur, sCur)
+          case Left(_) => ()
+        }
+      }
+
+      // 6. Smart structural induction on stuck recursive variables (e.g. `Nat`, `List`, `StrMap`)
+      if (indDepth < 1) {
+        findRecursiveVarCandidate(injEnv.kernelEnv, injHead.localCtx, normGoal) match {
+          case Some(varName) =>
+            tacticSmartInduction(injEnv, injState, SurfaceExpr.VarExpr(varName, span), span) match {
+              case Right((ie, is)) =>
+                val branchGoals = is.openGoals.filterNot(g => initialTailIds.contains(g.goalId))
+                var eCur = ie
+                var sCur = is
+                var b = 0
+                while (b < branchGoals.length && sCur.openGoals.nonEmpty && !initialTailIds.contains(sCur.openGoals.head.goalId)) {
+                  val (eN, sN) = solveHead(eCur, sCur, caseDepth, indDepth + 1)
+                  eCur = eN
+                  sCur = sN
+                  b += 1
+                }
+                return (eCur, sCur)
+              case Left(_) => ()
+            }
+          case None => ()
+        }
+      }
+
+      // Unclosed: rotate behind sibling goals
+      unclosedIds += injHead.goalId
+      (injEnv, injState.copy(openGoals = injState.openGoals.tail :+ injHead))
+    }
+
+    val (finalEnv, rawFinalState) = solveHead(env, state, caseDepth = 0, indDepth = 0)
+    val (tailGoals, headRemaining) = rawFinalState.openGoals.partition(g => initialTailIds.contains(g.goalId))
+    if (headRemaining.isEmpty) {
+      Right((finalEnv, rawFinalState.copy(openGoals = tailGoals)))
+    } else {
+      val failedGoal = headRemaining.head
+      val ceOpt = tautic.ai.CounterexampleFinder
+        .falsify(finalEnv.kernelEnv, failedGoal.localCtx, failedGoal.targetType)
+        .orElse(tautic.ai.CounterexampleFinder.falsify(env.kernelEnv, origGoal.localCtx, origGoal.targetType))
+      ceOpt match {
+        case Some(ce) =>
+          Left(
+            Diagnostic(
+              Diagnostic.Severity.Error,
+              "E090",
+              s"Property refuted by concrete counterexample:\n${ce.formatHuman}",
+              span,
+              hint = Some("Counterexample violates specification; fix the logic or strengthen preconditions."),
+              aiPayload = Some(ce.toJson)
+            )
+          )
+        case None =>
+          val normUnclosed = NbE.normalize(finalEnv.kernelEnv, failedGoal.localCtx, failedGoal.targetType)
+          Left(
+            Diagnostic(
+              Diagnostic.Severity.Error,
+              "T030",
+              s"'auto_verify' could not discharge goal:\n${tautic.ai.AiDiagnostics.compactShow(normUnclosed, failedGoal.localCtx.names)}",
+              span,
+              aiPayload = Some(tautic.ai.AiDiagnostics.diagnoseGoal(finalEnv, failedGoal))
+            )
+          )
+      }
     }
   }
 

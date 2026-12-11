@@ -67,10 +67,14 @@ Response:
 {"id": 6, "method": "extract", "params": {"target": "scala3", "moduleName": "VerifiedApp", "requireAxiomFree": true}}
 ```
 
-## CLI `--json` Commands for Shell-Based Agents
+## CLI `--json` & AI-Native Commands for Shell-Based Agents
 ```bash
+tautic check examples/AiNativeShowcase.taut --strict --format ai
+tautic synth draft.taut --json
 sbt "run check examples/Showcase.taut --strict --json"
 sbt "run goals draft.taut --json"
 sbt "run search stdlib/Sorting.taut sort --json"
 sbt "run verify-project . --strict --json"
 ```
+
+> See [AI-Native Verification Language Design](AI_NATIVE.md) for `@ground` + `ensures` auto-propagation, `CounterexampleFinder` (`E090`), `verify { ... }`, `machine` state systems, and ProofSession `falsify` / `autoVerify` / `diagnose` RPC.

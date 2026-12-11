@@ -78,8 +78,30 @@ enum TopDecl {
     returnType: SurfaceExpr,
     span: Span
   )
+  case MachineDecl(
+    annotations: List[SurfaceAnnotation],
+    name: String,
+    fields: List[MachineFieldDecl],
+    invariants: List[SurfaceExpr],
+    actions: List[MachineActionDecl],
+    span: Span
+  )
   case DirectiveDecl(name: String, target: SurfaceExpr, span: Span)
 }
+
+final case class MachineFieldDecl(
+  name: String,
+  ty: SurfaceExpr,
+  init: SurfaceExpr,
+  span: Span
+)
+
+final case class MachineActionDecl(
+  name: String,
+  params: List[ParamBinder],
+  body: SurfaceExpr,
+  span: Span
+)
 
 enum Pattern {
   def span: Span
@@ -203,6 +225,8 @@ enum TacticStmt {
   case Trivial(span: Span)
   case Auto(maxDepth: Option[Int], span: Span)
   case AutoCases(maxDepth: Option[Int], span: Span)
+  case AutoVerify(usingLemmas: List[SurfaceExpr], maxDepth: Option[Int], span: Span)
+  case SmartInduction(target: SurfaceExpr, span: Span)
   case Decide(span: Span)
   case Assumption(span: Span)
   case Try(body: List[TacticStmt], span: Span)

@@ -705,7 +705,10 @@ class ElaboratorTacticsSuite extends FunSuite {
       """.stripMargin
     val postErr = Elaborator.checkSource("badPost.taut", badPost, baseEnv)
     assert(postErr.isLeft, "False postcondition must be rejected")
-    assertEquals(postErr.left.toOption.get.code, "E069")
+    assert(
+      Set("E069", "E090").contains(postErr.left.toOption.get.code),
+      s"Expected E069 or E090, got ${postErr.left.toOption.get.code}"
+    )
 
     // 3. Inline assert failure rejected with E067
     val badAssert =

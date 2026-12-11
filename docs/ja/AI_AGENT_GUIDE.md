@@ -75,11 +75,15 @@ sbt "run serve"
 {"id": 6, "method": "extract", "params": {"target": "scala3", "moduleName": "VerifiedApp", "requireAxiomFree": true}}
 ```
 
-## シェル型エージェント向け CLI（`--json`）
+## シェル型エージェント向け CLI（`--json` / `--format ai`）
 
 ```bash
+tautic check examples/AiNativeShowcase.taut --strict --format ai
+tautic synth draft.taut --json
 sbt "run check examples/Showcase.taut --strict --json"
 sbt "run goals draft.taut --json"
 sbt "run search stdlib/Sorting.taut sort --json"
 sbt "run verify-project . --strict --json"
 ```
+
+> `@ground` 契約の自動伝播、`CounterexampleFinder`（`E090`）、`verify { ... }`、`machine` 状態機械、および `falsify` / `autoVerify` / `diagnose` RPC の詳細は [AI ネイティブ検証言語設計](AI_NATIVE.md) を参照してください。

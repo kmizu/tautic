@@ -53,7 +53,10 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
       case "inspectHoles"  => handleInspectHoles(params)
       case "listSymbols"   => Right(handleListSymbols())
       case "suggest"       => handleSuggest(params)
-      case "searchRules"  => handleSearchRules(params)
+      case "searchRules"   => handleSearchRules(params)
+      case "falsify"       => handleFalsify(params)
+      case "autoVerify"    => handleAutoVerify(params)
+      case "diagnose"      => handleDiagnose(params)
       case "extract"       => handleExtract(params)
       case "envSummary"    => Right(handleEnvSummary())
       case "ping"          => Right(Json.obj("status" -> Json.Str("ready"), "engine" -> Json.Str("tautic")))
@@ -482,6 +485,118 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
         )
       )
     )
+  }
+
+  private def handleFalsify(params: Json): Either[(String, String), Json] = {
+    val stateIdOpt = params.field("stateId").flatMap(_.asInt)
+    val stmtOpt = params.field("statement").flatMap(_.asString)
+    stateIdOpt match {
+      case Some(sid) =>
+        proofNodes.get(sid) match {
+          case None => Left(("RPC004", s"Unknown proof stateId: $sid"))
+          case Some(node) =>
+            node.proofState.currentGoal match {
+              case None => Right(Json.obj("refuted" -> Json.Bool(false), "isSolved" -> Json.Bool(true)))
+              case Some(goal) =>
+                val ceOpt = CounterexampleFinder.falsify(currentEnv.kernelEnv, goal.localCtx, goal.targetType)
+                Right(
+                  Json.obj(
+                    "refuted" -> Json.Bool(ceOpt.isDefined),
+                    "counterexample" -> ceOpt.map(_.toJson).getOrElse(Json.Null)
+                  )
+                )
+            }
+        }
+      case None =>
+        val stmtStr = stmtOpt.getOrElse("")
+        if (stmtStr.isEmpty) return Left(("RPC003", "falsify requires either 'stateId' or 'statement'"))
+        Parser.parseExprString("<falsify>", stmtStr) match {
+          case Left(diag) => Left((diag.code, diag.message))
+          case Right(surfaceExpr) =>
+            val metaCtx = new MetaContext()
+            Elaborator.elaborateType(currentEnv, metaCtx, LocalCtx.empty, surfaceExpr) match {
+              case Left(diag) => Left((diag.code, diag.message))
+              case Right(raw) =>
+                val goalTy = metaCtx.zonk(raw, 0)
+                val ceOpt = CounterexampleFinder.falsify(currentEnv.kernelEnv, LocalCtx.empty, goalTy)
+                Right(
+                  Json.obj(
+                    "refuted" -> Json.Bool(ceOpt.isDefined),
+                    "counterexample" -> ceOpt.map(_.toJson).getOrElse(Json.Null)
+                  )
+                )
+            }
+        }
+    }
+  }
+
+  private def handleAutoVerify(params: Json): Either[(String, String), Json] = {
+    val stateId = params.field("stateId").flatMap(_.asInt).getOrElse(-1)
+    val usingStrs = params.field("using").flatMap(_.asArr).getOrElse(Nil).flatMap(_.asString)
+    proofNodes.get(stateId) match {
+      case None => Left(("RPC004", s"Unknown proof stateId: $stateId"))
+      case Some(node) =>
+        if (node.proofState.isSolved) {
+          return Right(Json.obj("stateId" -> Json.Num(stateId), "isSolved" -> Json.Bool(true)))
+        }
+        val usingParsed = usingStrs.map(s => Parser.parseExprString("<autoVerify-using>", s))
+        usingParsed.collectFirst { case Left(d) => d } match {
+          case Some(diag) => Left((diag.code, diag.message))
+          case None =>
+            val usingExprs = usingParsed.collect { case Right(e) => e }
+            Tactics.tacticAutoVerify(currentEnv, node.proofState, usingExprs, 10, tautic.util.Span.synthetic) match {
+              case Left(diag) =>
+                Left((diag.code, diag.formatHuman()))
+              case Right((nextEnv, nextState)) =>
+                if (nextState.isSolved) {
+                  nextState.buildProofTerm match {
+                    case Left(err) => Left(("K000", err))
+                    case Right(proofTerm) =>
+                      TypeChecker.check(nextEnv.kernelEnv, LocalCtx.empty, proofTerm, node.propertyType) match {
+                        case Left(kErr) => Left((kErr.code, kErr.message))
+                        case Right(()) =>
+                          currentEnv = nextEnv
+                          val newStateId = nextStateId
+                          nextStateId += 1
+                          val tacName = if (usingStrs.isEmpty) "auto_verify" else s"auto_verify(${usingStrs.mkString(", ")})"
+                          proofNodes(newStateId) = SavedProofNode(newStateId, Some(stateId), node.propertyName, node.propertyType, Some(tacName), nextState)
+                          Right(
+                            Json.obj(
+                              "stateId" -> Json.Num(newStateId),
+                              "isSolved" -> Json.Bool(true),
+                              "tactic" -> Json.Str(tacName),
+                              "axiomsUsed" -> Json.Arr(nextEnv.kernelEnv.collectAxioms(proofTerm).toList.sorted.map(Json.Str(_)))
+                            )
+                          )
+                      }
+                  }
+                } else {
+                  val newStateId = nextStateId
+                  nextStateId += 1
+                  proofNodes(newStateId) = SavedProofNode(newStateId, Some(stateId), node.propertyName, node.propertyType, Some("auto_verify"), nextState)
+                  Right(
+                    Json.obj(
+                      "stateId" -> Json.Num(newStateId),
+                      "isSolved" -> Json.Bool(false),
+                      "openGoals" -> Json.Arr(nextState.openGoals.map(_.toJson(nextEnv.kernelEnv)))
+                    )
+                  )
+                }
+            }
+        }
+    }
+  }
+
+  private def handleDiagnose(params: Json): Either[(String, String), Json] = {
+    val stateId = params.field("stateId").flatMap(_.asInt).getOrElse(-1)
+    proofNodes.get(stateId) match {
+      case None => Left(("RPC004", s"Unknown proof stateId: $stateId"))
+      case Some(node) =>
+        node.proofState.currentGoal match {
+          case None       => Right(Json.obj("status" -> Json.Str("SOLVED"), "stateId" -> Json.Num(stateId)))
+          case Some(goal) => Right(AiDiagnostics.diagnoseGoal(currentEnv, goal))
+        }
+    }
   }
 
   private def handleExtract(params: Json): Either[(String, String), Json] = {
