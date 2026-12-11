@@ -147,3 +147,52 @@ def sumI32AsI64(a: Int32, b: Int32): Int64
 sbt "run check examples/VerifiedMachineInt.taut --strict"
 sbt "run extract examples/VerifiedMachineInt.taut --target scala3 --module ExtractedMachineInt --strict --total"
 ```
+
+---
+
+## 6. 実用エルゴノミクスと自動検証（`s"..."`・`.copy(...)`・`auto_cases`・`stdlib/Verify.taut`）
+
+日常的な業務ロジックを通常の Scala と同じ読みやすさで記述しつつ、仕様検証の記述量を最小限に抑えるため、Tautic はカーネルを増やさずに以下の 4 機能を提供しています。
+
+1. **文字列補間（`s"..."`）**:
+   - 変数 `$name` や式 `${ledger.totalPaid}` を埋め込め、`$$` でリテラルの `$` を書けます。
+   - `String`・`Z`・`Bool`・マシン整数（`Int32` / `Int64` / `UInt32` / `UInt64`）を自動変換し、非対応型はコンパイル時に `E074` で拒否します。
+2. **レコード部分更新（`record.copy(field = val, ...)`）**:
+   - `case class`（多相レコード含む）の変更したいフィールドだけを指定して不変更新でき、存在しないフィールド名は `E073` で拒否します。
+3. **ゴール駆動の自動ケース分割（`auto_cases` / `auto_cases(depth)`）**:
+   - `intro`・連言分解・レコード展開・入れ子の `if` / `Bool` / `enum` の分岐を自動展開し、等式仮定を保ったまま `omega` / `refl` / `tauto` 等で全分岐を **公理 0** で一括検証します。
+4. **ループ・コレクション検証コンビネータ（`stdlib/Verify.taut`）**:
+   - `foldLeft`・`ForallList`・`foldInvariant`・`foldInvariantSimple`・`sumZ`・`sumZNonNeg`・`forallListMap`・`forallListFilter`・`forallListAppend` をすべて公理 0 で提供します。
+
+```scala
+import Prelude.*
+import Verify.*
+
+def processEntry(ledger: PayrollLedger, entry: PayEntry): PayrollLedger = {
+  if (entry.approved) {
+    if (0z < entry.amount) {
+      if (entry.amount <= ledger.treasury) {
+        ledger.copy(
+          treasury = ledger.treasury - entry.amount,
+          totalPaid = ledger.totalPaid + entry.amount,
+          processedCount = ledger.processedCount + 1z
+        )
+      } else { ledger.copy(skippedCount = ledger.skippedCount + 1z) }
+    } else { ledger.copy(skippedCount = ledger.skippedCount + 1z) }
+  } else { ledger.copy(skippedCount = ledger.skippedCount + 1z) }
+}
+
+def formatReport(company: String, ledger: PayrollLedger): String =
+  s"[${company}] treasury=${ledger.treasury}, paid=${ledger.totalPaid}, processed=${ledger.processedCount}, skipped=${ledger.skippedCount}"
+
+property processEntryPreservesInv(budget: Z, ledger: PayrollLedger, entry: PayEntry, hInv: LedgerInv(budget, ledger)):
+  LedgerInv(budget, processEntry(ledger, entry)) = by {
+  auto_cases
+}
+```
+
+検証済みバッチ給与台帳のショーケース [examples/VerifiedPayroll.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedPayroll.taut) はそのまま実行できます。
+
+```bash
+tautic run examples/VerifiedPayroll.taut --strict
+```

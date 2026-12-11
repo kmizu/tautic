@@ -227,6 +227,7 @@ object Tactics {
       case TacticStmt.Tauto(span)                                => tacticTauto(env, state, span)
       case TacticStmt.Trivial(span)                              => tacticTrivial(env, state, span)
       case TacticStmt.Auto(depthOpt, span)                       => ProofSearch.tacticAuto(env, state, depthOpt.getOrElse(5), span)
+      case TacticStmt.AutoCases(depthOpt, span)                  => tacticAutoCases(env, state, depthOpt.getOrElse(8), span)
       case TacticStmt.Decide(span)                               => tacticDecide(env, state, span)
       case TacticStmt.Assumption(span)                           => tacticAssumption(env, state, span)
       case TacticStmt.Try(body, span)                            => tacticTry(env, state, body, span)
@@ -2837,6 +2838,289 @@ object Tactics {
   private def buildNatTerm(n: Int): Term =
     if (n <= 0) Term.Ctor("Nat", "Zero")
     else Term.App(Term.Ctor("Nat", "Succ"), buildNatTerm(n - 1))
+
+  private def tacticAutoCases(
+    env: ElabEnv,
+    state: ProofState,
+    maxDepth: Int,
+    span: Span
+  ): Either[Diagnostic, (ElabEnv, ProofState)] = {
+    val initialTailIds = state.openGoals.tail.map(_.goalId).toSet
+    var freshCounter = 0
+    var stepBudget = 256
+    var madeProgress = false
+
+    def nextIdNum(): Int = {
+      freshCounter += 1
+      freshCounter
+    }
+
+    def tryDirectClose(curEnv: ElabEnv, curState: ProofState): Option[(ElabEnv, ProofState)] = {
+      val closers: List[(ElabEnv, ProofState) => Either[Diagnostic, (ElabEnv, ProofState)]] = List(
+        (e, s) => tacticRefl(e, s, span),
+        (e, s) => tacticAssumption(e, s, span),
+        (e, s) => tacticContradiction(e, s, span),
+        (e, s) => tacticDiscriminate(e, s, None, span),
+        (e, s) => tacticTrivial(e, s, span),
+        (e, s) => OmegaTactic.solve(e, s, span),
+        (e, s) => ArithTactic.solve(e, s, span),
+        (e, s) => tacticTauto(e, s, span)
+      )
+      val headCount = curState.openGoals.length
+      val it = closers.iterator
+      while (it.hasNext) {
+        it.next()(curEnv, curState) match {
+          case Right((ne, ns)) if ns.openGoals.length < headCount =>
+            return Some((ne, ns))
+          case _ => ()
+        }
+      }
+      None
+    }
+
+    def findStuckMatchScrutinee(kernelEnv: KernelEnv, term: Term): Option[(String, Term)] = term match {
+      case Term.Match(indName, _, _, scrut, _) =>
+        findStuckMatchScrutinee(kernelEnv, scrut).orElse {
+          kernelEnv.inductives.get(indName).flatMap { ind =>
+            if (ind.numIndices == 0) Some((indName, scrut)) else None
+          }
+        }
+      case Term.App(fn, arg) =>
+        findStuckMatchScrutinee(kernelEnv, fn).orElse(findStuckMatchScrutinee(kernelEnv, arg))
+      case Term.ZOp(_, args) =>
+        args.iterator.flatMap(findStuckMatchScrutinee(kernelEnv, _)).nextOption()
+      case Term.StrOp(_, args) =>
+        args.iterator.flatMap(findStuckMatchScrutinee(kernelEnv, _)).nextOption()
+      case _ => None
+    }
+
+    def casesOnTerm(
+      curEnv: ElabEnv,
+      curState: ProofState,
+      targetTerm: Term,
+      eqHypNameOpt: Option[String]
+    ): Either[Diagnostic, (ElabEnv, ProofState)] = {
+      val goal = curState.openGoals.head
+      val targetTy = TypeChecker.infer(curEnv.kernelEnv, goal.localCtx, targetTerm) match {
+        case Left(err) => return Left(Diagnostic(Diagnostic.Severity.Error, err.code, err.message, span))
+        case Right(ty) => ty
+      }
+      val fuel = new NbE.Fuel()
+      val evalEnv = NbE.buildEvalEnv(curEnv.kernelEnv, goal.localCtx, fuel)
+      val targetTyVal = NbE.evaluate(curEnv.kernelEnv, evalEnv, targetTy, fuel)
+      val (indName, paramTerms) = targetTyVal match {
+        case Value.VInd(name, allArgs) =>
+          val ind = curEnv.kernelEnv.inductives(name)
+          if (ind.numIndices > 0) {
+            return Left(Diagnostic(Diagnostic.Severity.Error, "T029", s"auto_cases cannot split indexed inductive '$name'", span))
+          }
+          val (pVals, _) = allArgs.splitAt(ind.numParams)
+          (name, pVals.map(NbE.quote(curEnv.kernelEnv, goal.localCtx.depth, _, fuel)))
+        case _ =>
+          return Left(Diagnostic(Diagnostic.Severity.Error, "T029", "auto_cases scrutinee does not have an inductive type", span))
+      }
+
+      val indEntry = curEnv.kernelEnv.inductives(indName)
+      val scrutBinderTy = Term.apps(Term.Ind(indName), paramTerms)
+      val motiveBody = targetTerm match {
+        case Term.Var(scrutIdx) =>
+          val b = Term.shift(goal.targetType, 1)
+          replaceVarInTerm(b, scrutIdx + 1, Term.Var(0))
+        case nonVarTarget =>
+          val normGoal = NbE.normalize(curEnv.kernelEnv, goal.localCtx, goal.targetType)
+          val (abstracted, _) = abstractSubterm(
+            curEnv.kernelEnv,
+            goal.localCtx,
+            normGoal,
+            nonVarTarget,
+            replacementVarIdx = 0,
+            extraDepth = 1
+          )
+          abstracted
+      }
+      val baseMotive = Term.Lam("_scrut", scrutBinderTy, motiveBody)
+
+      eqHypNameOpt match {
+        case None =>
+          val subgoals = List.newBuilder[ProofGoal]
+          val branchBuilders = List.newBuilder[(CtorEntry, List[String], Int)]
+          var nextId = curState.nextGoalId
+          for (ctor <- indEntry.constructors) {
+            val instFields = indEntry.instantiateFields(ctor, paramTerms)
+            val existingNames = goal.localCtx.names.toSet
+            val fieldNames = ctor.fields.map { f =>
+              if (existingNames.contains(f.name) || f.name == "_") s"${f.name}_${nextIdNum()}" else f.name
+            }
+            val branchCtx = instFields.zip(fieldNames).foldLeft(goal.localCtx) { case (ctx, (b, n)) =>
+              ctx.push(n, b.ty)
+            }
+            val expectedBranchTy = NbE.normalize(curEnv.kernelEnv, branchCtx, indEntry.branchBodyType(ctor, paramTerms, baseMotive))
+            val subId = nextId
+            nextId += 1
+            subgoals += ProofGoal(subId, s"case ${ctor.name}", branchCtx, expectedBranchTy)
+            branchBuilders += ((ctor, fieldNames, subId))
+          }
+          val buildersList = branchBuilders.result()
+          val nextState = curState.replaceHead(
+            subgoals.result(),
+            solutions => {
+              val kernelBranches = buildersList.map { case (ctor, fieldNames, subId) =>
+                MatchBranch(ctor.name, fieldNames, solutions(subId))
+              }
+              Term.Match(indName, paramTerms, baseMotive, targetTerm, kernelBranches)
+            },
+            nextId
+          )
+          Right((curEnv, nextState))
+
+        case Some(eqHypName) =>
+          val indTy = scrutBinderTy
+          val eqBinderTy = Term.apps(Term.Ind("Eq"), List(Term.shift(indTy, 1), Term.shift(targetTerm, 1), Term.Var(0)))
+          val eqMotive = Term.Lam("_scrut", indTy, Term.Pi(eqHypName, eqBinderTy, Term.shift(motiveBody, 1, 0)))
+          val subgoals = List.newBuilder[ProofGoal]
+          val branchBuilders = List.newBuilder[(CtorEntry, List[String], Term, Int)]
+          var nextId = curState.nextGoalId
+          for (ctor <- indEntry.constructors) {
+            val instFields = indEntry.instantiateFields(ctor, paramTerms)
+            val existingNames = goal.localCtx.names.toSet
+            val fieldNames = ctor.fields.map { f =>
+              if (existingNames.contains(f.name) || f.name == "_") s"${f.name}_${nextIdNum()}" else f.name
+            }
+            val fieldCtx = instFields.zip(fieldNames).foldLeft(goal.localCtx) { case (ctx, (b, n)) =>
+              ctx.push(n, b.ty)
+            }
+            val r = ctor.arity
+            val fieldVars = (0 until r).toList.map(k => Term.Var(r - 1 - k))
+            val ctorApp = Term.apps(Term.Ctor(indName, ctor.name), paramTerms.map(Term.shift(_, r)) ++ fieldVars)
+            val eqHypTy = Term.apps(Term.Ind("Eq"), List(Term.shift(indTy, r), Term.shift(targetTerm, r), ctorApp))
+            val branchCtx = fieldCtx.push(eqHypName, eqHypTy)
+            val rawBranchGoal = Term.shift(indEntry.branchBodyType(ctor, paramTerms, baseMotive), 1)
+            val expectedBranchTy = NbE.normalize(curEnv.kernelEnv, branchCtx, rawBranchGoal)
+            val subId = nextId
+            nextId += 1
+            subgoals += ProofGoal(subId, s"case ${ctor.name}", branchCtx, expectedBranchTy)
+            branchBuilders += ((ctor, fieldNames, eqHypTy, subId))
+          }
+          val buildersList = branchBuilders.result()
+          val reflArg = Term.apps(Term.Ctor("Eq", "Refl"), List(indTy, targetTerm))
+          val nextState = curState.replaceHead(
+            subgoals.result(),
+            solutions => {
+              val kernelBranches = buildersList.map { case (ctor, fieldNames, eqHypTy, subId) =>
+                MatchBranch(ctor.name, fieldNames, Term.Lam(eqHypName, eqHypTy, solutions(subId)))
+              }
+              Term.App(Term.Match(indName, paramTerms, eqMotive, targetTerm, kernelBranches), reflArg)
+            },
+            nextId
+          )
+          Right((curEnv, nextState))
+      }
+    }
+
+    // Track goals that we could not close so we don't spin on them
+    val unclosedIds = scala.collection.mutable.HashSet.empty[Int]
+
+    def processHead(curEnv: ElabEnv, curState: ProofState, depth: Int): (ElabEnv, ProofState) = {
+      if (stepBudget <= 0 || curState.openGoals.isEmpty) return (curEnv, curState)
+      val head = curState.openGoals.head
+      if (initialTailIds.contains(head.goalId) || unclosedIds.contains(head.goalId)) {
+        return (curEnv, curState)
+      }
+      stepBudget -= 1
+
+      // 1. Try direct closers
+      tryDirectClose(curEnv, curState) match {
+        case Some((ne, ns)) =>
+          madeProgress = true
+          return (ne, ns)
+        case None => ()
+      }
+
+      val normGoal = NbE.normalize(curEnv.kernelEnv, head.localCtx, head.targetType)
+
+      // 2. Auto-intro Pis
+      normGoal match {
+        case Term.Pi(rawName, _, _) =>
+          val base = if (rawName == "_" || rawName.isEmpty) s"_h${nextIdNum()}" else rawName
+          val fresh = if (head.localCtx.names.contains(base)) s"${base}_${nextIdNum()}" else base
+          tacticIntro(curEnv, curState, List(fresh), span) match {
+            case Right((ne, ns)) =>
+              madeProgress = true
+              return processHead(ne, ns, depth)
+            case Left(_) => ()
+          }
+        case _ => ()
+      }
+
+      // 3. Auto-split conjunctions
+      Term.splitApps(normGoal) match {
+        case (Term.Ind("And"), List(_, _)) =>
+          tacticSplit(curEnv, curState, span) match {
+            case Right((ne, ns)) =>
+              madeProgress = true
+              val (e1, s1) = processHead(ne, ns, depth)
+              return processHead(e1, s1, depth)
+            case Left(_) => ()
+          }
+        case _ => ()
+      }
+
+      // 4. Case-split on the innermost stuck Match scrutinee in the normalized goal
+      if (depth < maxDepth) {
+        findStuckMatchScrutinee(curEnv.kernelEnv, normGoal) match {
+          case Some((indName, scrut)) =>
+            val ind = curEnv.kernelEnv.inductives(indName)
+            val splitResult: Either[Diagnostic, (ElabEnv, ProofState)] =
+              if (ind.constructors.length == 1) {
+                scrut match {
+                  case Term.Var(vIdx) if vIdx > 0 =>
+                    // Revert hypotheses after the record variable so they get substituted too!
+                    val revertTarget = head.localCtx.entries(vIdx - 1).name
+                    tacticRevert(curEnv, curState, List(revertTarget), span).flatMap { case (re, rs) =>
+                      casesOnTerm(re, rs, Term.Var(0), None)
+                    }
+                  case _ =>
+                    casesOnTerm(curEnv, curState, scrut, None)
+                }
+              } else {
+                casesOnTerm(curEnv, curState, scrut, Some(s"_ac_${nextIdNum()}"))
+              }
+
+            splitResult match {
+              case Right((ne, ns)) =>
+                madeProgress = true
+                val numNew = ind.constructors.length
+                var eCur = ne
+                var sCur = ns
+                var i = 0
+                while (i < numNew && sCur.openGoals.nonEmpty) {
+                  val (eNext, sNext) = processHead(eCur, sCur, depth + 1)
+                  eCur = eNext
+                  sCur = sNext
+                  i += 1
+                }
+                return (eCur, sCur)
+              case Left(_) => ()
+            }
+          case None => ()
+        }
+      }
+
+      // Could not close this subgoal: mark it unclosed and rotate it behind active sibling subgoals
+      unclosedIds += head.goalId
+      val rotated = curState.copy(openGoals = curState.openGoals.tail :+ head)
+      (curEnv, rotated)
+    }
+
+    val (finalEnv, rawFinalState) = processHead(env, state, depth = 0)
+    if (!madeProgress) {
+      Left(Diagnostic(Diagnostic.Severity.Error, "T029", "'auto_cases' could not close or split the current goal", span))
+    } else {
+      // Preserve original ordering: any unclosed subgoals from head come before original tail goals
+      val (tailGoals, headRemaining) = rawFinalState.openGoals.partition(g => initialTailIds.contains(g.goalId))
+      Right((finalEnv, rawFinalState.copy(openGoals = headRemaining ++ tailGoals)))
+    }
+  }
 
   private def tacticSorry(env: ElabEnv, state: ProofState, span: Span): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head

@@ -1,0 +1,183 @@
+module VerifiedPayroll {
+  import Prelude.*
+  import List.*
+  import String.*
+  import AppIO.*
+  import Verify.*
+
+  // =========================================================================
+  // Verified Batch Payroll & Treasury Ledger
+  //
+  // Demonstrates Tautic's practical + verifiable workflow:
+  //   1. Functional record updates: `ledger.copy(treasury = ..., totalPaid = ...)`
+  //   2. String interpolation:      `s"Payroll summary: paid=${ledger.totalPaid} ..."`
+  //   3. Automatic case-splitting:  `by { auto_cases }` (0 boilerplate!)
+  //   4. Verified batch loops:      `foldLeft` + `foldInvariant` from `stdlib/Verify.taut`
+  // =========================================================================
+
+  enum PayKind: Type {
+    case Salary
+    case Bonus
+    case Reimbursement
+  }
+
+  case class PayEntry(
+    employee: String,
+    kind: PayKind,
+    amount: Z,
+    approved: Bool
+  )
+
+  case class PayrollLedger(
+    treasury: Z,
+    totalPaid: Z,
+    processedCount: Z,
+    skippedCount: Z
+  )
+
+  /** Initial ledger funded with `initialFunds`. */
+  def initialLedger(initialFunds: Z): PayrollLedger =
+    PayrollLedger(initialFunds, 0z, 0z, 0z)
+
+  /**
+   * Process a single payroll entry.
+   * Only approved entries with positive amounts within the remaining treasury are paid;
+   * otherwise the entry is skipped without touching the treasury.
+   */
+  def processEntry(ledger: PayrollLedger, entry: PayEntry): PayrollLedger = {
+    if (entry.approved) {
+      if (0z < entry.amount) {
+        if (entry.amount <= ledger.treasury) {
+          ledger.copy(
+            treasury = ledger.treasury - entry.amount,
+            totalPaid = ledger.totalPaid + entry.amount,
+            processedCount = ledger.processedCount + 1z
+          )
+        } else {
+          ledger.copy(skippedCount = ledger.skippedCount + 1z)
+        }
+      } else {
+        ledger.copy(skippedCount = ledger.skippedCount + 1z)
+      }
+    } else {
+      ledger.copy(skippedCount = ledger.skippedCount + 1z)
+    }
+  }
+
+  /** Run an entire batch of payroll entries over a ledger. */
+  def runBatch(ledger: PayrollLedger, entries: List[PayEntry]): PayrollLedger =
+    foldLeft[PayEntry, PayrollLedger](entries, ledger, processEntry)
+
+  /** Format a human-readable payroll report using `s"..."` string interpolation. */
+  def formatReport(company: String, ledger: PayrollLedger): String =
+    s"[${company}] treasury=${ledger.treasury}, paid=${ledger.totalPaid}, processed=${ledger.processedCount}, skipped=${ledger.skippedCount}"
+
+  def formatEntry(entry: PayEntry): String = {
+    val kindLabel: String = entry.kind match {
+      case PayKind.Salary        => "SALARY"
+      case PayKind.Bonus         => "BONUS"
+      case PayKind.Reimbursement => "REIMB"
+    }
+    s"${entry.employee} (${kindLabel}): amount=${entry.amount}, approved=${entry.approved}"
+  }
+
+  // =========================================================================
+  // Core Business Invariants (100% Axiom-Free, Discharged via `auto_cases`!)
+  // =========================================================================
+
+  /**
+   * Ledger conservation & solvency invariant:
+   *  - treasury is never negative (no overdraft)
+   *  - totalPaid is never negative
+   *  - processedCount & skippedCount are non-negative
+   *  - treasury + totalPaid === budget (exact money conservation!)
+   */
+  def LedgerInv(budget: Z, ledger: PayrollLedger): Prop =
+    (0z <= ledger.treasury) /\
+    (0z <= ledger.totalPaid) /\
+    (0z <= ledger.processedCount) /\
+    (0z <= ledger.skippedCount) /\
+    (ledger.treasury + ledger.totalPaid === budget)
+
+  /** Initial ledger satisfies `LedgerInv` whenever `0z <= budget`. */
+  property initialLedgerValid(budget: Z, hBudget: 0z <= budget):
+    LedgerInv(budget, initialLedger(budget)) = by {
+      auto_cases
+    }
+
+  /**
+   * Single-step preservation: `processEntry` preserves solvency and exact conservation
+   * for EVERY possible `PayEntry` (approved/unapproved, positive/negative, over-budget/in-budget)!
+   */
+  property processEntryPreservesInv(
+    budget: Z,
+    ledger: PayrollLedger,
+    entry: PayEntry,
+    hInv: LedgerInv(budget, ledger)
+  ): LedgerInv(budget, processEntry(ledger, entry)) = by {
+    auto_cases
+  }
+
+  /**
+   * Batch-level preservation: running `runBatch` over ANY list of payroll entries
+   * preserves solvency and exact money conservation!
+   */
+  property runBatchPreservesInv(
+    budget: Z,
+    ledger: PayrollLedger,
+    entries: List[PayEntry],
+    hInv: LedgerInv(budget, ledger)
+  ): LedgerInv(budget, runBatch(ledger, entries)) = by {
+    exact(
+      foldInvariantSimple[PayEntry, PayrollLedger](
+        (l: PayrollLedger) => LedgerInv(budget, l),
+        processEntry,
+        entries,
+        (l: PayrollLedger) => (e: PayEntry) => (h: LedgerInv(budget, l)) =>
+          processEntryPreservesInv(budget, l, e, h),
+        ledger,
+        hInv
+      )
+    )
+  }
+
+  /** End-to-end guarantee: starting from `initialLedger(budget)` and running any batch is always solvent and balanced. */
+  property payrollBatchSafe(
+    budget: Z,
+    entries: List[PayEntry],
+    hBudget: 0z <= budget
+  ): LedgerInv(budget, runBatch(initialLedger(budget), entries)) = by {
+    exact(runBatchPreservesInv(budget, initialLedger(budget), entries, initialLedgerValid(budget, hBudget)))
+  }
+
+  /** Every call to `processEntry` increments `processedCount + skippedCount` by exactly 1. */
+  property processEntryCountsExactlyOne(
+    ledger: PayrollLedger,
+    entry: PayEntry
+  ): (processEntry(ledger, entry).processedCount + processEntry(ledger, entry).skippedCount) ===
+     (ledger.processedCount + ledger.skippedCount + 1z) = by {
+    auto_cases
+  }
+
+  /** Sample payroll batch for CLI execution and extraction smoke tests. */
+  def sampleEntries: List[PayEntry] =
+    List.Cons(
+      PayEntry("Alice", PayKind.Salary, 5000z, true),
+      List.Cons(
+        PayEntry("Bob", PayKind.Bonus, 1500z, true),
+        List.Cons(
+          PayEntry("Carol", PayKind.Reimbursement, 9000z, true),
+          List.Cons(
+            PayEntry("Dave", PayKind.Bonus, 300z, false),
+            List.Nil[PayEntry]
+          )
+        )
+      )
+    )
+
+  def sampleReport: String =
+    formatReport("TauticCorp", runBatch(initialLedger(10000z), sampleEntries))
+
+  def main: AppIO[Unit] =
+    printLine(sampleReport)
+}

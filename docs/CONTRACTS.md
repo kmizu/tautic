@@ -147,3 +147,52 @@ Run the runnable showcase in [examples/VerifiedMachineInt.taut](https://github.c
 sbt "run check examples/VerifiedMachineInt.taut --strict"
 sbt "run extract examples/VerifiedMachineInt.taut --target scala3 --module ExtractedMachineInt --strict --total"
 ```
+
+---
+
+## 6. Practical Ergonomics & Automated Verification (`s"..."`, `.copy(...)`, `auto_cases`, `stdlib/Verify.taut`)
+
+To make everyday verified application code as readable as mainstream Scala while keeping proofs short and 100% axiom-free, Tautic provides four composable building blocks with zero kernel bloat:
+
+1. **String Interpolation (`s"..."`)**:
+   - Interpolate identifiers (`$name`) and arbitrary expressions (`${ledger.totalPaid}`), with `$$` for a literal `$`.
+   - Automatically formats `String`, `Z`, `Bool`, and bounded machine integers (`Int32` / `Int64` / `UInt32` / `UInt64`) — unsupported types fail at compile time with `E074`.
+2. **Functional Record Updates (`record.copy(field = val, ...)`)**:
+   - Update any subset of fields on a `case class` (including generic records) without repeating unchanged fields; unknown field names are rejected with `E073`.
+3. **Goal-Directed Case Splitting (`auto_cases` / `auto_cases(depth)`)**:
+   - Automatically introduces binders, splits conjunctions, unpacks stuck record projections, and case-splits nested `if` / `Bool` / `enum` scrutinees (recording equality hypotheses for `omega`), discharging all branches with **0 axioms**.
+4. **Verified Loop & Collection Combinators (`stdlib/Verify.taut`)**:
+   - `foldLeft`, `ForallList`, `foldInvariant`, `foldInvariantSimple`, `sumZ`, `sumZNonNeg`, `forallListMap`, `forallListFilter`, and `forallListAppend` — all 100% axiom-free.
+
+```scala
+import Prelude.*
+import Verify.*
+
+def processEntry(ledger: PayrollLedger, entry: PayEntry): PayrollLedger = {
+  if (entry.approved) {
+    if (0z < entry.amount) {
+      if (entry.amount <= ledger.treasury) {
+        ledger.copy(
+          treasury = ledger.treasury - entry.amount,
+          totalPaid = ledger.totalPaid + entry.amount,
+          processedCount = ledger.processedCount + 1z
+        )
+      } else { ledger.copy(skippedCount = ledger.skippedCount + 1z) }
+    } else { ledger.copy(skippedCount = ledger.skippedCount + 1z) }
+  } else { ledger.copy(skippedCount = ledger.skippedCount + 1z) }
+}
+
+def formatReport(company: String, ledger: PayrollLedger): String =
+  s"[${company}] treasury=${ledger.treasury}, paid=${ledger.totalPaid}, processed=${ledger.processedCount}, skipped=${ledger.skippedCount}"
+
+property processEntryPreservesInv(budget: Z, ledger: PayrollLedger, entry: PayEntry, hInv: LedgerInv(budget, ledger)):
+  LedgerInv(budget, processEntry(ledger, entry)) = by {
+  auto_cases
+}
+```
+
+Run the full verified batch payroll showcase in [examples/VerifiedPayroll.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedPayroll.taut):
+
+```bash
+tautic run examples/VerifiedPayroll.taut --strict
+```

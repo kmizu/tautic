@@ -38,6 +38,7 @@ enum TokenKind {
   case IntLit(value: Int)
   case ZLit(value: BigInt)
   case StrLit(value: String)
+  case InterpStr(raw: String)
   case Hole(name: Option[String]) // ? or ?goalName
   case Directive(name: String) // #check, #eval, #print, #axioms
   case Annotation(name: String) // @simp, @hint, @decreasing, ...

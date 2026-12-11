@@ -1,0 +1,192 @@
+module Verify {
+  import Prelude.*
+  import List.*
+
+  // =========================================================================
+  // Verification Combinators for Practical Loops, Folds, and Collections
+  // (100% Axiom-Free, Kernel-Verified!)
+  // =========================================================================
+
+  /** Left fold over a list — the foundational verified loop combinator. */
+  def foldLeft[A, S](items: List[A], init: S, step: S => A => S): S = {
+    items match {
+      case List.Nil => init
+      case List.Cons(head, tail) => foldLeft[A, S](tail, step(init, head), step)
+    }
+  }
+
+  /** Pointwise proposition: every element of `items` satisfies `P`. */
+  def ForallList[A](P: A => Prop, items: List[A]): Prop = {
+    items match {
+      case List.Nil => True
+      case List.Cons(head, tail) => P(head) /\ ForallList[A](P, tail)
+    }
+  }
+
+  /**
+   * Verified Loop Invariant Rule (with per-element precondition `ElemOK`):
+   * If `Inv(init)` holds, every element satisfies `ElemOK`, and `step` preserves `Inv`
+   * whenever `ElemOK(x)` holds, then `Inv(foldLeft(items, init, step))` holds!
+   */
+  property foldInvariant[A, S](
+    Inv: S => Prop,
+    ElemOK: A => Prop,
+    step: S => A => S,
+    items: List[A],
+    hStep: forall (s: S) (x: A) (hs: Inv(s)) (hx: ElemOK(x)) -> Inv(step(s, x)),
+    init: S,
+    hInit: Inv(init),
+    hAll: ForallList[A](ElemOK, items)
+  ): Inv(foldLeft[A, S](items, init, step)) = by {
+    revert(init)
+    induction(items) {
+      case Nil => {
+        intro(s, hs, hall)
+        exact(hs)
+      }
+      case Cons(head, tail, ih) => {
+        intro(s, hs, hall)
+        obtain(hHead, hTail) = hall
+        exact(ih(step(s, head), hStep(s, head, hs, hHead), hTail))
+      }
+    }
+  }
+
+  /**
+   * Unconditional Loop Invariant Rule:
+   * If `Inv(init)` holds and `step` preserves `Inv` for every element `x: A`,
+   * then `Inv(foldLeft(items, init, step))` holds for any list `items`.
+   */
+  property foldInvariantSimple[A, S](
+    Inv: S => Prop,
+    step: S => A => S,
+    items: List[A],
+    hStep: forall (s: S) (x: A) (hs: Inv(s)) -> Inv(step(s, x)),
+    init: S,
+    hInit: Inv(init)
+  ): Inv(foldLeft[A, S](items, init, step)) = by {
+    revert(init)
+    induction(items) {
+      case Nil => {
+        intro(s, hs)
+        exact(hs)
+      }
+      case Cons(head, tail, ih) => {
+        intro(s, hs)
+        exact(ih(step(s, head), hStep(s, head, hs)))
+      }
+    }
+  }
+
+  /** Sum of a list of arbitrary-precision signed integers `Z`. */
+  def sumZ(xs: List[Z]): Z = {
+    xs match {
+      case List.Nil => 0z
+      case List.Cons(head, tail) => head + sumZ(tail)
+    }
+  }
+
+  /** If every element of `xs` is non-negative, then `sumZ(xs)` is non-negative. */
+  property sumZNonNeg(
+    xs: List[Z],
+    hAll: ForallList[Z]((x: Z) => (0z <= x) === true, xs)
+  ): (0z <= sumZ(xs)) === true = by {
+    revert(hAll)
+    induction(xs) {
+      case Nil => {
+        intro(h)
+        omega
+      }
+      case Cons(head, tail, ih) => {
+        intro(h)
+        obtain(hHead, hTail) = h
+        have(hTailSum: (0z <= sumZ(tail)) === true) {
+          exact(ih(hTail))
+        }
+        omega
+      }
+    }
+  }
+
+  /** Mapping a property-preserving function over a list preserves `ForallList`. */
+  property forallListMap[A, B](
+    P: A => Prop,
+    Q: B => Prop,
+    f: A => B,
+    items: List[A],
+    hMap: forall (x: A) (hp: P(x)) -> Q(f(x)),
+    hAll: ForallList[A](P, items)
+  ): ForallList[B](Q, map[A, B](f, items)) = by {
+    revert(hAll)
+    induction(items) {
+      case Nil => {
+        intro(h)
+        exact(True.Intro)
+      }
+      case Cons(head, tail, ih) => {
+        intro(h)
+        obtain(hHead, hTail) = h
+        split
+        exact(hMap(head, hHead))
+        exact(ih(hTail))
+      }
+    }
+  }
+
+  /** Filtering a list preserves any pointwise element property `ForallList`. */
+  property forallListFilter[A](
+    P: A => Prop,
+    pred: A => Bool,
+    items: List[A],
+    hAll: ForallList[A](P, items)
+  ): ForallList[A](P, filter[A](pred, items)) = by {
+    revert(hAll)
+    induction(items) {
+      case Nil => {
+        intro(h)
+        exact(True.Intro)
+      }
+      case Cons(head, tail, ih) => {
+        intro(h)
+        obtain(hHead, hTail) = h
+        have(hRec: ForallList[A](P, filter[A](pred, tail))) {
+          exact(ih(hTail))
+        }
+        cases(pred(head)) {
+          case True => {
+            split
+            exact(hHead)
+            exact(hRec)
+          }
+          case False => {
+            exact(hRec)
+          }
+        }
+      }
+    }
+  }
+
+  /** Concatenating two lists that satisfy `ForallList(P)` satisfies `ForallList(P)`. */
+  property forallListAppend[A](
+    P: A => Prop,
+    xs: List[A],
+    ys: List[A],
+    hxs: ForallList[A](P, xs),
+    hys: ForallList[A](P, ys)
+  ): ForallList[A](P, append[A](xs, ys)) = by {
+    revert(hxs)
+    induction(xs) {
+      case Nil => {
+        intro(h, h2)
+        exact(h2)
+      }
+      case Cons(head, tail, ih) => {
+        intro(h, h2)
+        obtain(hHead, hTail) = h
+        split
+        exact(hHead)
+        exact(ih(hTail, h2))
+      }
+    }
+  }
+}

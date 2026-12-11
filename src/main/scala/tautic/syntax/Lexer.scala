@@ -152,7 +152,56 @@ object Lexer {
           else if (ch == '/') { advance(); Right(TokenKind.Slash) }
           else if (ch == '%') { advance(); Right(TokenKind.Percent) }
           else if (ch == '!') { advance(); Right(TokenKind.Bang) }
-          else if (ch == '"') {
+          else if (ch == 's' && offset + 1 < length && source.charAt(offset + 1) == '"') {
+            advance() // consume 's'
+            advance() // consume '"'
+            val sb = new StringBuilder
+            var closed = false
+            var braceDepth = 0
+            var errOpt: Option[Diagnostic] = None
+            while (offset < length && !closed && errOpt.isEmpty) {
+              val c = advance()
+              if (c == '"' && braceDepth == 0) {
+                closed = true
+              } else if (c == '\\' && braceDepth == 0) {
+                if (offset >= length) {
+                  errOpt = Some(Diagnostic(Diagnostic.Severity.Error, "L006", "Unterminated escape sequence in interpolated string", Span(file, startPos, currentPos)))
+                } else {
+                  advance() match {
+                    case 'n'  => sb.append('\n')
+                    case 'r'  => sb.append('\r')
+                    case 't'  => sb.append('\t')
+                    case '\\' => sb.append('\\')
+                    case '"'  => sb.append('"')
+                    case '$'  => sb.append("$$")
+                    case other =>
+                      errOpt = Some(Diagnostic(Diagnostic.Severity.Error, "L006", s"Unknown string escape '\\$other'", Span(file, startPos, currentPos)))
+                  }
+                }
+              } else if (c == '$' && braceDepth == 0 && offset < length && peek() == '{') {
+                sb.append(c)
+                sb.append(advance()) // '{'
+                braceDepth = 1
+              } else if (c == '{' && braceDepth > 0) {
+                braceDepth += 1
+                sb.append(c)
+              } else if (c == '}' && braceDepth > 0) {
+                braceDepth -= 1
+                sb.append(c)
+              } else if (c == '\n' && braceDepth == 0) {
+                errOpt = Some(Diagnostic(Diagnostic.Severity.Error, "L006", "Unterminated interpolated string literal", Span(file, startPos, currentPos)))
+              } else {
+                sb.append(c)
+              }
+            }
+            errOpt match {
+              case Some(err) => Left(err)
+              case None if !closed =>
+                Left(Diagnostic(Diagnostic.Severity.Error, "L006", "Unterminated interpolated string literal", Span(file, startPos, currentPos)))
+              case None =>
+                Right(TokenKind.InterpStr(sb.toString))
+            }
+          } else if (ch == '"') {
             advance()
             val sb = new StringBuilder
             var closed = false

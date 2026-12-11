@@ -796,7 +796,25 @@ object Parser {
           case TokenKind.Dot =>
             advance()
             val (member, memSpan) = expectIdent("member name")
-            currentExpr = SurfaceExpr.SelectExpr(currentExpr, member, currentExpr.span.merge(memSpan))
+            if (member == "copy" && current.kind == TokenKind.LParen) {
+              advance() // '('
+              val updates = List.newBuilder[(String, SurfaceExpr)]
+              if (current.kind != TokenKind.RParen) {
+                var more = true
+                while (more) {
+                  val (fieldName, _) = expectIdent("field name in .copy(...)")
+                  expect(TokenKind.Eq, "'=' after field name in .copy(...)")
+                  val valueExpr = expr()
+                  updates += (fieldName -> valueExpr)
+                  if (current.kind == TokenKind.Comma) advance()
+                  else more = false
+                }
+              }
+              val endTok = expect(TokenKind.RParen, "')' closing .copy(...)")
+              currentExpr = SurfaceExpr.RecordCopyExpr(currentExpr, updates.result(), currentExpr.span.merge(endTok.span))
+            } else {
+              currentExpr = SurfaceExpr.SelectExpr(currentExpr, member, currentExpr.span.merge(memSpan))
+            }
           case TokenKind.LBracket =>
             val typeArgs = parseBracketExprList()
             val endSpan = peek(-1).span
@@ -971,6 +989,10 @@ object Parser {
       case TokenKind.StrLit(s) =>
         val tok = advance()
         SurfaceExpr.StrLitExpr(s, tok.span)
+
+      case TokenKind.InterpStr(raw) =>
+        val tok = advance()
+        parseInterpStringParts(raw, tok.span)
 
       case TokenKind.KwTrue =>
         val tok = advance()
@@ -1206,6 +1228,60 @@ object Parser {
               fail("P014", "Block must end with a result expression, not an 'assert' statement", assertSpan)
           }
       }
+    }
+
+    private def parseInterpStringParts(raw: String, span: Span): SurfaceExpr.InterpStrExpr = {
+      val parts = List.newBuilder[Either[String, SurfaceExpr]]
+      val litBuf = new StringBuilder
+      var i = 0
+      val n = raw.length
+
+      def flushLit(): Unit = {
+        if (litBuf.nonEmpty) {
+          parts += Left(litBuf.toString)
+          litBuf.clear()
+        }
+      }
+
+      while (i < n) {
+        val c = raw.charAt(i)
+        if (c == '$') {
+          if (i + 1 < n && raw.charAt(i + 1) == '$') {
+            litBuf.append('$')
+            i += 2
+          } else if (i + 1 < n && raw.charAt(i + 1) == '{') {
+            flushLit()
+            var depth = 1
+            var j = i + 2
+            while (j < n && depth > 0) {
+              if (raw.charAt(j) == '{') depth += 1
+              else if (raw.charAt(j) == '}') depth -= 1
+              j += 1
+            }
+            val innerSrc = raw.substring(i + 2, j - 1)
+            Parser.parseExprString(span.file, innerSrc) match {
+              case Left(diag) => throw new ParseAbort(diag.copy(span = span))
+              case Right(e)   => parts += Right(e)
+            }
+            i = j
+          } else if (i + 1 < n && (raw.charAt(i + 1).isLetter || raw.charAt(i + 1) == '_')) {
+            flushLit()
+            var j = i + 1
+            while (j < n && (raw.charAt(j).isLetterOrDigit || raw.charAt(j) == '_')) j += 1
+            val ident = raw.substring(i + 1, j)
+            parts += Right(SurfaceExpr.VarExpr(ident, span))
+            i = j
+          } else {
+            litBuf.append('$')
+            i += 1
+          }
+        } else {
+          litBuf.append(c)
+          i += 1
+        }
+      }
+      flushLit()
+      SurfaceExpr.InterpStrExpr(parts.result(), span)
     }
 
     private def parseIfExpr(): SurfaceExpr.IfExpr = {
@@ -1535,6 +1611,19 @@ object Parser {
           case "tauto" =>
             if (current.kind == TokenKind.LParen) { advance(); expect(TokenKind.RParen, "')'") }
             TacticStmt.Tauto(start.span)
+
+          case "auto_cases" | "autoCases" =>
+            val maxDepth =
+              if (current.kind == TokenKind.LParen) {
+                expect(TokenKind.LParen, "'('")
+                val n = current.kind match {
+                  case TokenKind.IntLit(v) => advance(); Some(v)
+                  case other               => fail("P015", s"Expected integer depth bound in auto_cases(...), found $other")
+                }
+                expect(TokenKind.RParen, "')'")
+                n
+              } else None
+            TacticStmt.AutoCases(maxDepth, start.span.merge(peek(-1).span))
 
           case "try" =>
             val body = parseTacticBlockOrSingle()

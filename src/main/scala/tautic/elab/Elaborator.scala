@@ -1914,6 +1914,12 @@ object Elaborator {
     case SurfaceExpr.StrLitExpr(value, _) =>
       Right((Term.StrLit(value), Term.StrType, env))
 
+    case SurfaceExpr.InterpStrExpr(parts, span) =>
+      elaborateInterpString(env, metaCtx, localCtx, parts, span)
+
+    case SurfaceExpr.RecordCopyExpr(receiver, updates, span) =>
+      elaborateRecordCopy(env, metaCtx, localCtx, receiver, updates, span)
+
     case SurfaceExpr.BoolLitExpr(value, span) =>
       if (!env.kernelEnv.inductives.contains("Bool")) {
         Left(Diagnostic(Diagnostic.Severity.Error, "E051", s"Boolean literal '$value' requires 'Bool' to be in scope", span))
@@ -3482,8 +3488,134 @@ object Elaborator {
   private def isUnboundTermBuiltin(env: ElabEnv, localCtx: LocalCtx, name: String): Boolean =
     !localCtx.entries.exists(_.name == name) && !env.kernelEnv.contains(name)
 
+  private def elaborateInterpString(
+    env: ElabEnv,
+    metaCtx: MetaContext,
+    localCtx: LocalCtx,
+    parts: List[Either[String, SurfaceExpr]],
+    span: Span
+  ): Either[Diagnostic, (Term, Term, ElabEnv)] = boundary {
+    if (parts.isEmpty) break(Right((Term.StrLit(""), Term.StrType, env)))
+    var curEnv = env
+    val strTerms = List.newBuilder[Term]
+    for (part <- parts) {
+      part match {
+        case Left(lit) =>
+          strTerms += Term.StrLit(lit)
+        case Right(expr) =>
+          inferExpr(curEnv, metaCtx, localCtx, expr) match {
+            case Left(err) => break(Left(err))
+            case Right((term, ty, nextEnv)) =>
+              curEnv = nextEnv
+              val normTy = evalToValue(curEnv.kernelEnv, localCtx, metaCtx.zonk(ty, localCtx.depth))
+              normTy match {
+                case Value.VStrType =>
+                  strTerms += term
+                case Value.VZType =>
+                  strTerms += Term.StrOp(StrPrimOp.FromZ, List(term))
+                case Value.VInd("Bool", Nil) =>
+                  val motive = Term.Lam("_b", Term.Ind("Bool"), Term.StrType)
+                  strTerms += Term.Match(
+                    "Bool",
+                    Nil,
+                    motive,
+                    term,
+                    List(
+                      MatchBranch("True", Nil, Term.StrLit("true")),
+                      MatchBranch("False", Nil, Term.StrLit("false"))
+                    )
+                  )
+                case Value.VInd(indName @ ("Int32" | "Int64" | "UInt32" | "UInt64"), Nil)
+                    if curEnv.recordFields.contains(indName) =>
+                  val fields = curEnv.recordFields(indName)
+                  val ctorName = curEnv.kernelEnv.inductives(indName).constructors.head.name
+                  val motive = Term.Lam("_m", Term.Ind(indName), Term.ZType)
+                  val valProj = Term.Match(
+                    indName,
+                    Nil,
+                    motive,
+                    term,
+                    List(MatchBranch(ctorName, fields, Term.Var(fields.length - 1)))
+                  )
+                  strTerms += Term.StrOp(StrPrimOp.FromZ, List(valProj))
+                case _ =>
+                  break(
+                    Left(
+                      Diagnostic(
+                        Diagnostic.Severity.Error,
+                        "E074",
+                        s"Cannot interpolate expression of type '${Pretty.show(metaCtx.zonk(ty, localCtx.depth), localCtx.names)}' in s\"...\" (supported: String, Z, Bool, Int32/Int64/UInt32/UInt64)",
+                        expr.span
+                      )
+                    )
+                  )
+              }
+          }
+      }
+    }
+    val combined = strTerms.result().reduceLeft((a, b) => Term.StrOp(StrPrimOp.Concat, List(a, b)))
+    Right((combined, Term.StrType, curEnv))
+  }
+
+  private def elaborateRecordCopy(
+    env: ElabEnv,
+    metaCtx: MetaContext,
+    localCtx: LocalCtx,
+    receiver: SurfaceExpr,
+    updates: List[(String, SurfaceExpr)],
+    span: Span
+  ): Either[Diagnostic, (Term, Term, ElabEnv)] = {
+    inferExpr(env, metaCtx, localCtx, receiver).flatMap { case (_, recvType, env1) =>
+      val fuel = new NbE.Fuel()
+      val evalEnv = NbE.buildEvalEnv(env1.kernelEnv, localCtx, fuel)
+      val normRecvType = NbE.evaluate(env1.kernelEnv, evalEnv, metaCtx.zonk(recvType, localCtx.depth), fuel)
+      normRecvType match {
+        case Value.VInd(indName, allArgs) if env1.recordFields.contains(indName) =>
+          val fields = env1.recordFields(indName)
+          val updateMap = updates.toMap
+          val unknownFields = updates.map(_._1).filterNot(fields.contains)
+          if (unknownFields.nonEmpty) {
+            Left(
+              Diagnostic(
+                Diagnostic.Severity.Error,
+                "E073",
+                s"Unknown field(s) in '$indName.copy(...)': ${unknownFields.mkString(", ")} (available: ${fields.mkString(", ")})",
+                span
+              )
+            )
+          } else {
+            val ind = env1.kernelEnv.inductives(indName)
+            val ctor = ind.constructors.head
+            val argExprs = fields.map { fName =>
+              updateMap.getOrElse(fName, SurfaceExpr.SelectExpr(receiver, fName, span))
+            }
+            val typeParamVals = allArgs.take(ind.numParams).map(NbE.quote(env1.kernelEnv, localCtx.depth, _, fuel))
+            val ctorTerm = Term.apps(Term.Ctor(indName, ctor.name), typeParamVals)
+            val ctorFullTy = ind.ctorType(ctor)
+            val instantiatedTy = typeParamVals.foldLeft(ctorFullTy) { (curTy, argT) =>
+              NbE.normalize(env1.kernelEnv, localCtx, curTy) match {
+                case Term.Pi(_, _, cod) => Term.subst(cod, 0, argT)
+                case other              => other
+              }
+            }
+            applyArgsList(env1, metaCtx, localCtx, ctorTerm, instantiatedTy, argExprs, span)
+          }
+        case other =>
+          val quoted = NbE.quote(env1.kernelEnv, localCtx.depth, other, fuel)
+          Left(
+            Diagnostic(
+              Diagnostic.Severity.Error,
+              "E073",
+              s"'.copy(...)' requires a case class record type, found '${Pretty.show(quoted, localCtx.names)}'",
+              span
+            )
+          )
+      }
+    }
+  }
+
   private def isStrOperandHint(env: ElabEnv, metaCtx: MetaContext, localCtx: LocalCtx, e: SurfaceExpr): Boolean = e match {
-    case SurfaceExpr.StrLitExpr(_, _) => true
+    case SurfaceExpr.StrLitExpr(_, _) | SurfaceExpr.InterpStrExpr(_, _) => true
     case _ =>
       val probeMeta = new MetaContext()
       inferExpr(env, probeMeta, localCtx, e) match {

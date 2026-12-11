@@ -27,6 +27,7 @@
     { mod: "stdlib/Effect.taut", en: "0-axiom additive algebraic effects T + (Console, FileSys, Args, Fail)!, liftEff, handleFail, and MemFS verification", ja: "公理 0 の加算的代数的エフェクト T + (Console, FileSys, Args, Fail)!、liftEff、handleFail、MemFS 検証" },
     { mod: "stdlib/Web.taut", en: "0-axiom HTTP types, composable HTML AST builder, and stateful WebApp[S] served live via tautic serve-web", ja: "公理 0 の HTTP 型、HTML ビルダー、tautic serve-web で実稼働する状態遷移 WebApp[S]" },
     { mod: "stdlib/Temporal.taut", en: "0-axiom Linear Temporal Logic (Always, Eventually, Until, Next) and universal safetyAlways / responseSafety properties", ja: "公理 0 の線形時相論理（Always / Eventually / Until / Next）と全セッション安全性性質 safetyAlways / responseSafety" },
+    { mod: "stdlib/Verify.taut", en: "0-axiom loop & collection verification combinators (foldLeft, ForallList, foldInvariant, sumZNonNeg, forallListMap/Filter)", ja: "公理 0 のループ・コレクション検証コンビネータ（foldLeft / ForallList / foldInvariant / sumZNonNeg / forallListMap・Filter）" },
     { mod: "stdlib/Map.taut", en: "Key-value Map with 0-axiom McCarthy select-update and removal properties", ja: "公理 0 の選択・更新・削除法則を備えたキーバリューマップ Map" },
     { mod: "stdlib/List.taut", en: "Polymorphic lists, append, reverse, map, length, reverseReverse, mapFusion", ja: "多相リスト、append / reverse / map / length、reverseReverse、mapFusion" },
     { mod: "stdlib/Vec.taut", en: "Length-indexed dependent vectors and total vecHead without Option", ja: "長さ添字付き依存ベクタ、Option 不要の全関数 vecHead" },
@@ -39,6 +40,7 @@
   ];
 
   const INDEX_ITEMS = [
+    { kind: "tactic", name: "auto_cases", trigger: { en: "Nested if/else, Bool, enum, and record invariants", ja: "入れ子の if/else・Bool・enum・レコード不変条件" }, desc: { en: "Goal-directed case splitting on stuck match scrutinees with automatic omega/refl/tauto discharge (0 axioms).", ja: "ゴール内の未簡約 match 分岐を自動展開し、omega / refl / tauto 等で公理 0 のまま一括検証します。" } },
     { kind: "tactic", name: "omega / lia", trigger: { en: "Linear Nat arithmetic, Le, Lt, ble, blt, contradictions", ja: "線形 Nat 算術・Le / Lt / ble / blt・不等式矛盾" }, desc: { en: "Proof-producing linear Nat inequality & equality solver (transitivity, cancellation, antisymmetry, 0 axioms).", ja: "推移律・消去・反対称性・背理法を公理 0 の証明項で一括証明する線形 Nat ソルバ。" } },
     { kind: "tactic", name: "cc", trigger: { en: "Equality chains, f(a) === f(b), injectivity/disjointness", ja: "等式連鎖・関数合同・単射性/非交性" }, desc: { en: "Proof-producing congruence closure over all local equalities and constructors (0 axioms).", ja: "すべての局所等式とコンストラクタに対する合同閉包を公理 0 の証明項で解決します。" } },
     { kind: "tactic", name: "tauto", trigger: { en: "Intuitionistic propositional logic (=>, /\\, \\/, ~, Iff)", ja: "直観主義命題論理（=>, /\\, \\/, ~, Iff）" }, desc: { en: "Complete intuitionistic propositional tautology solver (0 axioms).", ja: "直観主義命題論理の恒真式を公理 0 で自動証明します。" } },

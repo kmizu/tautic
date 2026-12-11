@@ -150,10 +150,15 @@ class StdlibSuite extends FunSuite {
     for (sym <- List("Always", "Eventually", "Until", "Next", "safetyAlways", "responseSafety")) {
       assert(tempEnv.kernelEnv.defs.contains(sym), s"Missing Temporal symbol $sym")
     }
+    val verifyEnv = checkStdlibFile("Verify.taut")
+    assertEquals(verifyEnv.kernelEnv.allPartialDefs, Set.empty[String], "Verify.taut must be 100% total")
+    for (sym <- List("foldLeft", "ForallList", "foldInvariant", "foldInvariantSimple", "sumZ", "sumZNonNeg", "forallListMap", "forallListFilter", "forallListAppend")) {
+      assert(verifyEnv.kernelEnv.defs.contains(sym), s"Missing Verify symbol $sym")
+    }
   }
 
   test("all examples/*.taut verify 100% axiom-free") {
-    for (example <- List("HelloProof.taut", "HelloApp.taut", "VerifiedEffects.taut", "VerifiedWebApp.taut", "VerifiedEcommerceApp.taut", "VerifiedEscrowApp.taut", "VerifiedBookingApp.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedContracts.taut", "VerifiedMachineInt.taut", "VerifiedIO.taut")) {
+    for (example <- List("HelloProof.taut", "HelloApp.taut", "VerifiedEffects.taut", "VerifiedWebApp.taut", "VerifiedEcommerceApp.taut", "VerifiedEscrowApp.taut", "VerifiedBookingApp.taut", "VerifiedPayroll.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedContracts.taut", "VerifiedMachineInt.taut", "VerifiedIO.taut")) {
       val path = Paths.get("examples", example)
       val source = java.nio.file.Files.readString(path)
       Elaborator.checkFile(path, ElabEnv(searchPaths = searchPaths)) match {
