@@ -1,15 +1,25 @@
 # はじめに
 
+> **Tautic が初めての方へ**: まずは [Tautic 入門ツアー（最初の 15 分）](TUTORIAL.md) で `examples/BeginnerTour.taut` を動かし、`= verify`・`@ground` 契約・`machine` 状態機械・ライブ HTTP 起動を体験するのがおすすめです。
+
 **Tautic** は、Scala 3 のブレース構文（インデント非依存）で関数型プログラムを記述し、小規模な信頼カーネル（Trusted Kernel）によって性質を形式検証したうえで、すべての証明項を消去した **Scala 3 / TypeScript / JavaScript / Haskell / OCaml** コードを抽出できる依存型プログラム検証器です。
 
 Scala、TypeScript、Rust、Haskell などの静的型付き関数型言語の基本的な知識があれば、型理論の専門知識がなくても使い始められます。
 
-## 1. 環境構築と Studio の起動
+## 1. 環境構築・高速 CLI・Studio の起動
 
 ビルドおよび実行には JDK（Java 17 以上推奨）と `sbt` が必要です。テストスイートで動作を確認できます。
 
 ```bash
 sbt test
+```
+
+日常的な検証・実行には同梱の高速ランチャー（macOS/Linux は `./bin/tautic`、Windows は `.\bin\tautic.cmd`）を使えます。
+
+```bash
+./bin/tautic check examples/BeginnerTour.taut --strict
+./bin/tautic run examples/BeginnerTour.taut --strict
+./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict
 ```
 
 対話的に試すには、組み込みのローカル Web IDE（Tautic Studio）を起動します。
@@ -24,7 +34,7 @@ sbt "run studio"
 - 公理使用状況の表示（公理 0 の厳密検証ステータス）
 - 未完証明ホール（`?hole`）のゴール表示とタクティク候補の提示
 - 分岐・バックトラック可能な対話的証明ツリー（Interactive Proof Tree）
-- Scala 3 / TypeScript / JavaScript へのコード抽出パネル
+- Scala 3 / TypeScript / JavaScript / Haskell / OCaml へのコード抽出パネル
 
 ## 2. データ型と関数の定義
 

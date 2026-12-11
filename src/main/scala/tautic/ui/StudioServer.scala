@@ -302,6 +302,7 @@ object StudioServer {
         val docFiles =
           if (isJapanese) {
             List(
+              ("tutorial", "00 Tautic 入門ツアー（最初の 15 分）", "docs/ja/TUTORIAL.md"),
               ("getting-started", "01 はじめに", "docs/ja/GETTING_STARTED.md"),
               ("proofs-for-programmers", "02 証明・タクティクと通常コードの関係", "docs/ja/PROOFS_FOR_PROGRAMMERS.md"),
               ("language", "03 言語リファレンス", "docs/ja/LANGUAGE.md"),
@@ -318,6 +319,7 @@ object StudioServer {
             )
           } else {
             List(
+              ("tutorial", "00 Beginner's Tour (First 15 Minutes)", "docs/TUTORIAL.md"),
               ("getting-started", "01 Getting Started", "docs/GETTING_STARTED.md"),
               ("proofs-for-programmers", "02 Proofs, Tactics & Ordinary Code", "docs/PROOFS_FOR_PROGRAMMERS.md"),
               ("language", "03 Language Reference", "docs/LANGUAGE.md"),
@@ -365,6 +367,7 @@ object StudioServer {
 
   private def discoverCuratedFiles(): List[CuratedItem] = {
     val candidates = List(
+      CuratedItem("beginner-tour", "Beginner's Tour: First 15 Minutes (Functions, Contracts & machine)", "Examples", "Friendly runnable tour covering Z, String, |>, case class, = verify, #refute, @ground, and machine PiggyBank (0 axioms).", Paths.get("examples/BeginnerTour.taut")),
       CuratedItem("showcase", "Showcase: calc, arith, Queue & Sort", "Examples", "Tour of list literals, calc blocks, one-word arith, and verified Queue.", Paths.get("examples/Showcase.taut")),
       CuratedItem("ai-native-showcase", "AI-Native Showcase: @ground, machine & verify { ... }", "Examples", "Showcases @ground + ensures propagation, bidirectional constructors, first-class verified machine, and verify { induct(...) } (0 axioms).", Paths.get("examples/AiNativeShowcase.taut")),
       CuratedItem("practical-proving", "Practical Proving: omega, cc, tauto & <;>", "Examples", "Linear arithmetic (omega), congruence closure (cc), intuitionistic tauto, and combinators.", Paths.get("examples/PracticalProving.taut")),
@@ -419,6 +422,7 @@ object StudioServer {
     case "T015" => "Rewrite pattern not found in the goal: check whether `simp` needs to unfold a definition first, or try `rewriteRev(...)` for the opposite direction."
     case "E020" => "Some proof goals remain open — inspect the remaining goal(s) or place `?todo` to see tailored tactic suggestions."
     case "E090" => "Falsified specification: the bounded counterexample finder discovered concrete inputs that violate this property, ensures contract, or machine invariant. Inspect the counterexample bindings and fix the specification or code."
+    case "E091" => "#refute did not find a counterexample: the proposition may be valid, or its preconditions may be unsatisfiable (vacuous)."
     case _ => "Tip: You can replace an unfinished proof step with `?help` to inspect the exact hypotheses, goal type, and suggested tactics."
   }
 

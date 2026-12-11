@@ -1,0 +1,134 @@
+module BeginnerTour {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Result.*
+  import AppIO.*
+
+  // =========================================================================
+  // Tautic Beginner's Tour — Learn Verified Programming in 15 Minutes!
+  //
+  // Try these commands:
+  //   ./bin/tautic check examples/BeginnerTour.taut --strict
+  //   ./bin/tautic run examples/BeginnerTour.taut --strict
+  //   ./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict
+  // =========================================================================
+
+  // --- Step 1: Ordinary Functions, Strings, and Pipelines (`|>`) ---
+
+  def doubleZ(x: Z): Z = x * 2z
+
+  def addTen(x: Z): Z = x + 10z
+
+  def greet(name: String): String = s"Hello, ${name}!"
+
+  // Evaluate expressions directly at check time with `#eval`:
+  #eval 5z |> doubleZ |> addTen
+  #eval greet("Tautic")
+
+  // --- Step 2: Data Types (`case class`, `enum`) and Exhaustive `match` ---
+
+  enum Tier {
+    case Free
+    case Pro
+  }
+
+  case class User(name: String, tier: Tier, points: Z)
+
+  def upgradeUser(u: User): User =
+    u.copy(tier = Tier.Pro, points = u.points + 100z)
+
+  def tierLabel(t: Tier): String = t match {
+    case Tier.Free => "Free"
+    case Tier.Pro  => "Pro"
+  }
+
+  // --- Step 3: Your First Machine-Checked Property (`= verify`) ---
+
+  property doubleAddTenSpec(x: Z):
+    (x |> doubleZ |> addTen) === (2z * x + 10z) = verify
+
+  property upgradeGivesPro(u: User):
+    (upgradeUser(u).tier === Tier.Pro) = verify
+
+  // Sanity-check that a false statement really IS caught by CounterexampleFinder:
+  #refute forall (x: Z) -> (x <= 0z) === true
+
+  // --- Step 4: Safe Functions with `requires` / `ensures` & `@ground` ---
+
+  @ground
+  def applyDiscount(price: Z, discount: Z): Z
+    requires (0z <= price)
+    requires (0z <= discount)
+    requires (discount <= price)
+    ensures  (finalPrice => (0z <= finalPrice) /\ (finalPrice <= price)) = {
+    price - discount
+  }
+
+  // Callers automatically receive `applyDiscount_ensures` without unfolding its body:
+  property discountedPriceIsNonNeg(
+    price: Z,
+    discount: Z,
+    hP: 0z <= price,
+    hD0: 0z <= discount,
+    hDP: discount <= price
+  ): (0z <= applyDiscount(price, discount, hP, hD0, hDP)) === true = verify
+
+  // Concrete calls still compute directly by `refl`:
+  property concreteDiscount:
+    applyDiscount(1000z, 250z, by { refl }, by { refl }, by { refl }) === 750z = by { refl }
+
+  // --- Step 5: Verified State Machine (`machine`) in 20 Lines ---
+  // Automatically generates `PiggyBank_init`, `PiggyBank_Inv`, `PiggyBank_step`,
+  // `PiggyBank_run`, and the 0-axiom safety guarantee `PiggyBank_always_valid`!
+
+  machine PiggyBank {
+    state {
+      saved: Z = 0z
+      goal: Z = 500z
+    }
+
+    invariant {
+      0z <= saved
+      0z <= goal
+    }
+
+    action deposit(amount: Z) {
+      if (0z < amount) {
+        state.copy(saved = saved + amount)
+      } else {
+        state
+      }
+    }
+
+    action withdraw(amount: Z) {
+      if ((0z < amount) && (amount <= saved)) {
+        state.copy(saved = saved - amount)
+      } else {
+        state
+      }
+    }
+  }
+
+  // Confirm `PiggyBank_Inv` is satisfiable (non-vacuous):
+  #refute forall (p: PiggyBank) -> PiggyBank_Inv(p) => False
+
+  // --- Step 6: Runnable CLI Entrypoint (`tautic run`) ---
+
+  def main: AppIO[Unit] = {
+    val u = upgradeUser(User("Alice", Tier.Free, 50z))
+    val afterActions = PiggyBank_run(
+      [
+        PiggyBank_Action.Deposit(300z),
+        PiggyBank_Action.Withdraw(120z),
+        PiggyBank_Action.Deposit(200z)
+      ],
+      PiggyBank_init
+    )
+    do {
+      val _1 <- printLine(greet(u.name))
+      val _2 <- printLine(s"Tier=${tierLabel(u.tier)}, points=${u.points}")
+      printLine(s"PiggyBank saved=${afterActions.saved} / goal=${afterActions.goal}")
+    }
+  }
+}

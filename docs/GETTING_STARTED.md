@@ -1,15 +1,25 @@
 # Getting Started
 
+> **New to Tautic?** Start with the [Beginner's Tour (Your First 15 Minutes)](TUTORIAL.md) to run `examples/BeginnerTour.taut`, write `@ground` contracts and `machine` state systems, and serve a live HTTP API before diving into the full reference below.
+
 **Tautic** is a dependently-typed program verifier using whitespace-insensitive **Scala 3 brace syntax**. You write functional programs, prove properties checked by a small **Trusted Kernel**, and extract proof-erased **Scala 3**, **TypeScript**, **JavaScript**, **Haskell**, or **OCaml** code with zero proof overhead at runtime.
 
 Basic familiarity with Scala, TypeScript, Rust, or Haskell is enough to get started.
 
-## 1. Setup and Tautic Studio
+## 1. Setup, Fast CLI, and Tautic Studio
 
 Tautic requires a JDK (Java 17 or newer recommended) and `sbt`. Verify your setup with:
 
 ```bash
 sbt test
+```
+
+For fast day-to-day verification and execution, use the bundled launchers (`./bin/tautic` on macOS/Linux, `.\bin\tautic.cmd` on Windows):
+
+```bash
+./bin/tautic check examples/BeginnerTour.taut --strict
+./bin/tautic run examples/BeginnerTour.taut --strict
+./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict
 ```
 
 To explore interactively, start the built-in local Web IDE (Tautic Studio):
@@ -24,7 +34,7 @@ Open `http://localhost:8080` in your browser. Studio provides:
 - Axiom-usage reporting (zero-axiom strict verification status)
 - Proof hole (`?hole`) inspection with goal views and tactic suggestions
 - A branching Interactive Proof Tree for stepping and backtracking
-- A Code Extraction panel for Scala 3, TypeScript, and JavaScript
+- A Code Extraction panel for Scala 3, TypeScript, JavaScript, Haskell, and OCaml
 
 ## 2. Data Types and Functions
 

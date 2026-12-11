@@ -1,21 +1,22 @@
 (() => {
   const CHAPTERS = [
-    { num: "01", file: "GETTING_STARTED.md", group: "manual", title: { en: "Getting Started", ja: "はじめに" }, desc: { en: "Setup, Tautic Studio, first definitions, proofs, and extraction.", ja: "環境構築、Studio の起動、最初の定義・証明・コード抽出。" } },
-    { num: "02", file: "PROOFS_FOR_PROGRAMMERS.md", group: "manual", title: { en: "Proofs, Tactics & Ordinary Code", ja: "証明・タクティクと通常コードの関係" }, desc: { en: "Side-by-side function vs. tactic proofs, tactic-to-code map, and how proofs connect to runnable programs.", ja: "通常の関数とタクティクの見比べ、タクティク構文対応表、本番コードへの具体的な効き方。" } },
-    { num: "03", file: "LANGUAGE.md", group: "manual", title: { en: "Language Reference", ja: "言語リファレンス" }, desc: { en: "Scala 3 brace syntax, enum, case class, mutual, termination_by, partial def, calc, and tactics.", ja: "Scala 3 ブレース構文、enum、case class、mutual、termination_by、partial def、calc、タクティク一覧。" } },
-    { num: "04", file: "TACTICS_COOKBOOK.md", group: "manual", title: { en: "Tactic Cookbook", ja: "タクティク・クックブック" }, desc: { en: "Tactic recipes organized by goal shape, programming equivalents, rewriting, cases, and induction.", ja: "ゴールの形・通常コード対応から引くタクティク集、書き換え、ケース分割、帰納法。" } },
-    { num: "05", file: "CONTRACTS.md", group: "manual", title: { en: "Contracts, Refinements & Machine Ints", ja: "契約・篩型・マシン整数" }, desc: { en: "Design-by-Contract (requires/ensures), inline assert, refinement types { x: T | P(x) }, Int32/Int64/UInt32/UInt64, Int, and Map.", ja: "requires/ensures 契約、インライン assert、篩型 { x: T | P(x) }、Int32/Int64/UInt32/UInt64、Int、Map。" } },
-    { num: "06", file: "EFFECTS.md", group: "manual", title: { en: "Additive Algebraic Effects (T + E!)", ja: "加算的代数的エフェクト（T + E!）" }, desc: { en: "Additive effect rows T + (Console, FileSys)!, least-privilege safety, liftEff, handleFail, MemFS verification, and tautic run.", ja: "T + (Console, FileSys)! 構文、最小権限保証、liftEff、handleFail、MemFS 仮想 FS 検証、tautic run 実実行。" } },
-    { num: "07", file: "WEB_APPS.md", group: "manual", title: { en: "Verified Web Apps & Temporal Logic", ja: "検証済み Web アプリと時相論理" }, desc: { en: "Stateful HTTP WebApp[S], HTML builder, LTL (Always/Eventually/Until/Next), universal safety proofs, and live tautic serve-web.", ja: "状態遷移 WebApp[S]、HTML ビルダー、線形時相論理（Always/Eventually/Until/Next）、全セッション安全性証明、tautic serve-web。" } },
-    { num: "08", file: "TOOLING.md", group: "manual", title: { en: "CLI, Project Workflow, LSP & CI/CD", ja: "実用 CLI・プロジェクト管理・LSP・CI/CD" }, desc: { en: "Fast launchers, tautic init/build/watch, tautic.toml, built-in LSP server, SARIF/JUnit CI reports, and tautic doc.", ja: "高速ランチャー、tautic init/build/watch、tautic.toml、内蔵 LSP サーバ、SARIF/JUnit 出力、tautic doc。" } },
-    { num: "07", file: "EXTRACTION.md", group: "manual", title: { en: "Verified Code Extraction", ja: "検証済みコード抽出" }, desc: { en: "Prop erasure rules, Scala 3 / TypeScript / JavaScript / Haskell / OCaml output, and --strict / --total gates.", ja: "Prop 消去規則、Scala 3 / TypeScript / JavaScript / Haskell / OCaml 出力、--strict / --total 検証ゲート。" } },
-    { num: "08", file: "IO_VERIFICATION.md", group: "manual", title: { en: "Verifying Effectful & IO Programs", ja: "IO・副作用プログラムの形式検証" }, desc: { en: "Zero-axiom Free Monad IO/Eff trees, do-notation, trace semantics, HoareIO invariants, and native runtime runners.", ja: "公理 0 の Free モナド IO/Eff 木、do 構文、トレース意味論、HoareIO 不変条件、各言語の実ランタイム接続。" } },
-    { num: "09", file: "TROUBLESHOOTING.md", group: "manual", title: { en: "Kernel & Type Error Guide", ja: "カーネル・型エラー解決ガイド" }, desc: { en: "Causes and fixes for K005, K006, K020, K025, K026, K030, K031, T010, and T015.", ja: "K005 / K006 / K020 / K025 / K026 / K030 / K031 / T010 / T015 の原因と修正例。" } },
-    { num: "10", file: "COC_CIC.md", group: "internals", title: { en: "CoC & CIC: Inside the Program Verifier", ja: "CoC / CIC 入門：プログラム検証器の正体" }, desc: { en: "Curry-Howard, Lambda Cube, Pi types, inductive motives, NbE conversion, the 12 core Term nodes, and why each soundness guard blocks a paradox.", ja: "カリー＝ハワード対応、ラムダキューブ、依存積 Pi、帰納型と motive、NbE 変換規則、たった 12 種のコア Term、各健全性検査とパラドックスの関係。" } },
-    { num: "11", file: "KERNEL.md", group: "internals", title: { en: "Trusted Kernel Architecture", ja: "信頼カーネルのアーキテクチャ" }, desc: { en: "Universe stratification, strict positivity, termination, and subsingleton elimination.", ja: "宇宙階層、厳密正性、停止性検査、subsingleton 除去、公理追跡。" } },
-    { num: "12", file: "AI_AGENT_GUIDE.md", group: "internals", title: { en: "AI Agent Guide", ja: "AI エージェント連携ガイド" }, desc: { en: "Using the NDJSON server for LLM proof synthesis, MCTS, and CLI verification.", ja: "NDJSON サーバによる LLM 証明合成、木探索、CLI 自動検証ワークフロー。" } },
-    { num: "13", file: "AI_PROTOCOL.md", group: "internals", title: { en: "JSON-RPC Protocol Reference", ja: "JSON-RPC プロトコル仕様" }, desc: { en: "Method reference for proveGoal, step, batchStep, inspectHoles, and extract.", ja: "proveGoal / step / batchStep / inspectHoles / extract の仕様一覧。" } },
-    { num: "14", file: "AI_NATIVE.md", group: "internals", title: { en: "AI-Native Verification Language", ja: "AI ネイティブ検証言語設計" }, desc: { en: "@ground contracts, CounterexampleFinder E090, bidirectional constructors, verify { ... }, machine systems, and tautic synth / --format ai.", ja: "@ground 契約、CounterexampleFinder E090、双方向コンストラクタ推論、verify { ... }、第一級 machine 状態機械、tautic synth / --format ai。" } }
+    { num: "01", file: "TUTORIAL.md", group: "manual", title: { en: "Beginner's Tour (15 Minutes)", ja: "Tautic 入門ツアー（最初の 15 分）" }, desc: { en: "Friendly hands-on tour: Z, String, |>, case class, = verify, E090 counterexamples, @ground contracts, machine PiggyBank, and tautic run / serve-machine.", ja: "初めての方のための実践ツアー：Z・String・|>・case class・= verify・E090 反例・@ground 契約・machine PiggyBank・tautic run / serve-machine。" } },
+    { num: "02", file: "GETTING_STARTED.md", group: "manual", title: { en: "Getting Started & Studio", ja: "はじめに・環境構築" }, desc: { en: "Setup, fast CLI launchers, Tautic Studio, first definitions, proofs, and 5-language extraction.", ja: "環境構築、高速 CLI、Studio の起動、最初の定義・検証・5 言語コード抽出。" } },
+    { num: "03", file: "PROOFS_FOR_PROGRAMMERS.md", group: "manual", title: { en: "Proofs, Tactics & Ordinary Code", ja: "証明・タクティクと通常コードの関係" }, desc: { en: "Side-by-side function vs. tactic proofs, tactic-to-code map, and how proofs connect to runnable programs.", ja: "通常の関数とタクティクの見比べ、タクティク構文対応表、本番コードへの具体的な効き方。" } },
+    { num: "04", file: "LANGUAGE.md", group: "manual", title: { en: "Language Reference", ja: "言語リファレンス" }, desc: { en: "Scala 3 brace syntax, enum, case class, mutual, termination_by, partial def, calc, and tactics.", ja: "Scala 3 ブレース構文、enum、case class、mutual、termination_by、partial def、calc、タクティク一覧。" } },
+    { num: "05", file: "TACTICS_COOKBOOK.md", group: "manual", title: { en: "Tactic Cookbook", ja: "タクティク・クックブック" }, desc: { en: "Tactic recipes organized by goal shape, programming equivalents, rewriting, cases, and induction.", ja: "ゴールの形・通常コード対応から引くタクティク集、書き換え、ケース分割、帰納法。" } },
+    { num: "06", file: "CONTRACTS.md", group: "manual", title: { en: "Contracts, Refinements & Machine Ints", ja: "契約・篩型・マシン整数" }, desc: { en: "Design-by-Contract (requires/ensures), inline assert, refinement types { x: T | P(x) }, Int32/Int64/UInt32/UInt64, Int, and Map.", ja: "requires/ensures 契約、インライン assert、篩型 { x: T | P(x) }、Int32/Int64/UInt32/UInt64、Int、Map。" } },
+    { num: "07", file: "EFFECTS.md", group: "manual", title: { en: "Additive Algebraic Effects (T + E!)", ja: "加算的代数的エフェクト（T + E!）" }, desc: { en: "Additive effect rows T + (Console, FileSys)!, least-privilege safety, liftEff, handleFail, MemFS verification, and tautic run.", ja: "T + (Console, FileSys)! 構文、最小権限保証、liftEff、handleFail、MemFS 仮想 FS 検証、tautic run 実実行。" } },
+    { num: "08", file: "WEB_APPS.md", group: "manual", title: { en: "Verified Web Apps & Temporal Logic", ja: "検証済み Web アプリと時相論理" }, desc: { en: "Stateful HTTP WebApp[S], HTML builder, LTL (Always/Eventually/Until/Next), universal safety proofs, and live tautic serve-web.", ja: "状態遷移 WebApp[S]、HTML ビルダー、線形時相論理（Always/Eventually/Until/Next）、全セッション安全性証明、tautic serve-web。" } },
+    { num: "09", file: "EXTRACTION.md", group: "manual", title: { en: "Verified Code Extraction", ja: "検証済みコード抽出" }, desc: { en: "Prop erasure rules, Scala 3 / TypeScript / JavaScript / Haskell / OCaml output, and --strict / --total gates.", ja: "Prop 消去規則、Scala 3 / TypeScript / JavaScript / Haskell / OCaml 出力、--strict / --total 検証ゲート。" } },
+    { num: "10", file: "IO_VERIFICATION.md", group: "manual", title: { en: "Verifying Effectful & IO Programs", ja: "IO・副作用プログラムの形式検証" }, desc: { en: "Zero-axiom Free Monad IO/Eff trees, do-notation, trace semantics, HoareIO invariants, and native runtime runners.", ja: "公理 0 の Free モナド IO/Eff 木、do 構文、トレース意味論、HoareIO 不変条件、各言語の実ランタイム接続。" } },
+    { num: "11", file: "TOOLING.md", group: "manual", title: { en: "CLI, Project Workflow, LSP & CI/CD", ja: "実用 CLI・プロジェクト管理・LSP・CI/CD" }, desc: { en: "Fast launchers, tautic init/build/watch/synth/serve-machine, tautic.toml, built-in LSP server, SARIF/JUnit CI reports, and tautic doc.", ja: "高速ランチャー、tautic init/build/watch/synth/serve-machine、tautic.toml、内蔵 LSP サーバ、SARIF/JUnit 出力、tautic doc。" } },
+    { num: "12", file: "TROUBLESHOOTING.md", group: "manual", title: { en: "Kernel & Type Error Guide", ja: "カーネル・型エラー解決ガイド" }, desc: { en: "Causes and fixes for E090, E091, K005, K006, K020, K025, K026, K030, K031, T010, and T015.", ja: "E090 / E091 / K005 / K006 / K020 / K025 / K026 / K030 / K031 / T010 / T015 の原因と修正例。" } },
+    { num: "13", file: "COC_CIC.md", group: "internals", title: { en: "CoC & CIC: Inside the Program Verifier", ja: "CoC / CIC 入門：プログラム検証器の正体" }, desc: { en: "Curry-Howard, Lambda Cube, Pi types, inductive motives, NbE conversion, the 12 core Term nodes, and why each soundness guard blocks a paradox.", ja: "カリー＝ハワード対応、ラムダキューブ、依存積 Pi、帰納型と motive、NbE 変換規則、たった 12 種のコア Term、各健全性検査とパラドックスの関係。" } },
+    { num: "14", file: "KERNEL.md", group: "internals", title: { en: "Trusted Kernel Architecture", ja: "信頼カーネルのアーキテクチャ" }, desc: { en: "Universe stratification, strict positivity, termination, and subsingleton elimination.", ja: "宇宙階層、厳密正性、停止性検査、subsingleton 除去、公理追跡。" } },
+    { num: "15", file: "AI_NATIVE.md", group: "internals", title: { en: "AI-Native Verification Language", ja: "AI ネイティブ検証言語設計" }, desc: { en: "@ground contracts, CounterexampleFinder E090, #refute, SpecRetriever, verify { ... }, machine systems, tautic synth --write, and serve-machine.", ja: "@ground 契約、CounterexampleFinder E090、#refute、SpecRetriever、verify { ... }、第一級 machine 状態機械、tautic synth --write、serve-machine。" } },
+    { num: "16", file: "AI_AGENT_GUIDE.md", group: "internals", title: { en: "AI Agent Guide", ja: "AI エージェント連携ガイド" }, desc: { en: "Using the NDJSON server for LLM proof synthesis, MCTS, and CLI verification.", ja: "NDJSON サーバによる LLM 証明合成、木探索、CLI 自動検証ワークフロー。" } },
+    { num: "17", file: "AI_PROTOCOL.md", group: "internals", title: { en: "JSON-RPC Protocol Reference", ja: "JSON-RPC プロトコル仕様" }, desc: { en: "Method reference for proveGoal, step, batchStep, falsify, autoVerify, diagnose, eval, findSpecs, synthHoles, and extract.", ja: "proveGoal / step / batchStep / falsify / autoVerify / diagnose / eval / findSpecs / synthHoles / extract の仕様一覧。" } }
   ];
 
   const STDLIB_MODULES = [
@@ -114,16 +115,25 @@
       colDesc: "Description",
       footerLeft: "Tautic — Scala 3 brace syntax program verifier",
       footerRight: "Source & issue tracker on GitHub",
-      homeSubtitle: "A dependently-typed program verifier in whitespace-insensitive Scala 3 brace syntax, with a small trusted kernel and proof-erasing extraction to Scala 3, TypeScript, JavaScript, Haskell, and OCaml.",
-      homeMeta: "Martin-Löf / CIC kernel · Zero-axiom standard library · Scala 3.8.4 · Zero runtime dependencies",
+      homeSubtitle: "A practical, AI-native dependently-typed program verifier in Scala 3 brace syntax — featuring requires/ensures contracts, @ground abstraction, first-class verified state machines, immediate E090 counterexample falsification, additive algebraic effects (T + E!), live HTTP serving, and 0-byte proof-erasing extraction to 5 languages.",
+      homeMeta: "Zero-axiom CIC kernel · 22 stdlib modules · 21 verified examples · Scala 3.8.4 · Zero runtime dependencies",
       homeSwitchLang: "日本語版ドキュメントを表示",
+      homeStartTitle: "New to Tautic? Start Here",
+      homeStartDesc: "No type theory background needed. Pick a starting track based on what you want to do first:",
+      trackBeginnerTitle: "01 Beginner's Tour (15 min)",
+      trackBeginnerDesc: "Write functions, records, = verify properties, @ground contracts, and a live HTTP PiggyBank machine.",
+      trackEffectsWebTitle: "07–08 Effects & Verified Web Apps",
+      trackEffectsWebDesc: "Track Console/FileSys/Fail effects with T + E! and serve LTL-verified HTTP applications.",
+      trackAiTitle: "15 AI-Native Verification",
+      trackAiDesc: "CounterexampleFinder (E090), #refute vacuity checks, tautic synth --write, serve-machine, and JSON-RPC.",
       homeQuickStartTitle: "Quick Start",
-      homeQuickStartDesc: "Requires JDK (17+) and sbt. All standard library modules and examples are checked axiom-free.",
-      cmdTest: "Run test suite",
-      cmdVerify: "Verify all .taut files (strict)",
-      cmdStudio: "Launch Tautic Studio (localhost:8080)",
-      homeExampleTitle: "Source and Proof-Erased Extraction",
-      homeExampleDesc: "Programs and proofs share Scala 3 brace syntax. Everything in Prop is verified by the kernel and removed completely during extraction.",
+      homeQuickStartDesc: "Requires JDK 17+ and sbt. All 43 standard library modules and examples pass strict zero-axiom verification.",
+      cmdRunTour: "Run the 15-minute beginner tour",
+      cmdServeMachine: "Serve a verified machine as a live HTTP JSON API",
+      cmdVerify: "Verify all 43 .taut files (strict, 0 axioms)",
+      cmdStudio: "Launch Tautic Studio Web IDE (localhost:8080)",
+      homeExampleTitle: "Verified Code and Zero-Overhead Extraction",
+      homeExampleDesc: "Write ordinary functions, @ground contracts, and verified state machines in Scala 3 brace syntax. Everything in Prop — including invariants and PiggyBank_always_valid — is 100% erased during extraction.",
       homeDocsTitle: "Documentation",
       colSection: "Section",
       colGuide: "Document",
@@ -169,16 +179,25 @@
       colDesc: "説明",
       footerLeft: "Tautic — Scala 3 ブレース構文による依存型プログラム検証器",
       footerRight: "ソースコード・Issue は GitHub にて公開",
-      homeSubtitle: "インデント非依存の Scala 3 ブレース構文を採用した依存型プログラム検証器です。小規模な信頼カーネルによる検証と、証明項を完全に消去した Scala 3 / TypeScript / JavaScript / Haskell / OCaml へのコード抽出を提供します。",
-      homeMeta: "Martin-Löf / CIC カーネル · 公理 0 の標準ライブラリ · Scala 3.8.4 · 実行時外部依存ゼロ",
+      homeSubtitle: "Scala 3 ブレース構文で書ける実用的・AI ネイティブな依存型プログラム検証器です。requires/ensures 契約、@ground 抽象化、第一級 machine 状態機械、E090 反例探索、加算的エフェクト（T + E!）、ライブ HTTP 実行、そして 5 言語への 0 バイト証明消去抽出を備えています。",
+      homeMeta: "公理 0 の CIC カーネル · 標準ライブラリ 22 モジュール · 検証済みサンプル 21 本 · Scala 3.8.4 · 実行時外部依存ゼロ",
       homeSwitchLang: "Switch to English documentation",
+      homeStartTitle: "初めての方へ：おすすめ入門ルート",
+      homeStartDesc: "型理論の事前知識は不要です。目的に合わせて最初のガイドを選んでください。",
+      trackBeginnerTitle: "01 入門ツアー（最初の 15 分）",
+      trackBeginnerDesc: "関数・レコード・= verify・@ground 契約・ライブ HTTP で動く PiggyBank 状態機械まで一通り体験。",
+      trackEffectsWebTitle: "07〜08 エフェクト＆検証済み Web アプリ",
+      trackEffectsWebDesc: "T + (Console, FileSys)! による副作用管理と、時相論理（LTL）で安全性を保証した HTTP アプリ開発。",
+      trackAiTitle: "15 AI ネイティブ検証言語設計",
+      trackAiDesc: "E090 反例探索・#refute 非空性チェック・tautic synth --write・serve-machine・JSON-RPC 連携。",
       homeQuickStartTitle: "クイックスタート",
-      homeQuickStartDesc: "JDK（17 以上推奨）と sbt が必要です。標準ライブラリおよびサンプルはすべて公理 0 で検証されます。",
-      cmdTest: "テストスイートの実行",
-      cmdVerify: "全 .taut ファイルの厳密検証（公理 0）",
-      cmdStudio: "Tautic Studio の起動 (localhost:8080)",
-      homeExampleTitle: "ソースコードと証明消去後の抽出コード",
-      homeExampleDesc: "プログラムと証明を同じ Scala 3 ブレース構文で記述します。Prop に属する証明項はカーネル検証後に完全に消去されます。",
+      homeQuickStartDesc: "JDK 17 以上と sbt が必要です。標準ライブラリとサンプル全 43 ファイルはすべて公理 0 の厳密検査を通過しています。",
+      cmdRunTour: "15 分入門ツアーを実行",
+      cmdServeMachine: "検証済み machine をライブ HTTP JSON API として起動",
+      cmdVerify: "全 43 .taut ファイルの厳密検証（公理 0）",
+      cmdStudio: "Tautic Studio Web IDE の起動 (localhost:8080)",
+      homeExampleTitle: "検証済みソースと証明消去後の抽出コード",
+      homeExampleDesc: "通常の関数・@ground 契約・machine 状態機械を Scala 3 ブレース構文で記述します。不変条件や PiggyBank_always_valid を含む Prop は抽出時に 100% 消去されます。",
       homeDocsTitle: "ドキュメント一覧",
       colSection: "章",
       colGuide: "ドキュメント",
@@ -191,40 +210,51 @@
   };
 
   const SAMPLE_SOURCE = `import Prelude.*
-import Nat.*
-import List.*
 
-property expandBinomial(left: Nat, right: Nat, factor: Nat):
-  (left + right) * (factor + 1) ===
-    (left * factor + right * factor) + (right + left) = by {
-  arith
+@ground
+def applyDiscount(price: Z, discount: Z): Z
+  requires (0z <= price)
+  requires (0z <= discount)
+  requires (discount <= price)
+  ensures  (out => (0z <= out) /\\ (out <= price)) = price - discount
+
+machine PiggyBank {
+  state {
+    saved: Z = 0z
+    goal: Z = 500z
+  }
+  invariant {
+    0z <= saved
+    0z <= goal
+  }
+  action deposit(amount: Z) {
+    if (0z < amount) state.copy(saved = saved + amount) else state
+  }
+  action withdraw(amount: Z) {
+    if ((0z < amount) && (amount <= saved)) state.copy(saved = saved - amount) else state
+  }
 }
 
-property calcLength[Element](a: List[Element], b: List[Element], c: List[Element]):
-  length((a ++ b) ++ c) === length(c) + (length(a) + length(b)) = {
-  calc {
-    length((a ++ b) ++ c)
-    === (length(a) + length(b)) + length(c) by { simp }
-    === length(c) + (length(a) + length(b)) by { arith }
-  }
-}`;
+#refute forall (p: PiggyBank) -> PiggyBank_Inv(p) => False`;
 
   const SAMPLE_EXTRACTED = `// Generated by Tautic (0 axioms used)
-object VerifiedSorting {
-  enum Subset[Domain] {
-    case Mk(value: Domain) // Prop field erased
-  }
+// PiggyBank_Inv, PiggyBank_always_valid, and all ensures proofs erased!
+object BeginnerTour {
+  def applyDiscount(price: BigInt, discount: BigInt): BigInt =
+    price - discount
 
-  def insertionSort(items: List[Nat]): List[Nat] = {
-    (items) match {
-      case List.Nil() => List.Nil[Nat]()
-      case List.Cons(head, tail) => insert(head, insertionSort(tail))
-    }
-  }
+  final case class PiggyBank(saved: BigInt, goal: BigInt)
 
-  def sortVerified(items: List[Nat]): Subset[List[Nat]] = {
-    Subset.Mk[List[Nat]](insertionSort(items))
-  }
+  def PiggyBank_init: PiggyBank = PiggyBank(BigInt(0), BigInt(500))
+
+  def PiggyBank_deposit(state: PiggyBank, amount: BigInt): PiggyBank =
+    if (BigInt(0) < amount) PiggyBank(state.saved + amount, state.goal)
+    else state
+
+  def PiggyBank_withdraw(state: PiggyBank, amount: BigInt): PiggyBank =
+    if (BigInt(0) < amount && amount <= state.saved)
+      PiggyBank(state.saved - amount, state.goal)
+    else state
 }`;
 
   const docCache = new Map();
@@ -253,11 +283,12 @@ object VerifiedSorting {
   function highlightTautic(code) {
     const escaped = escapeHtml(code);
     const tokenRe =
-      /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\?[A-Za-z_][A-Za-z0-9_']*|\?)|\b(module|import|enum|case|class|def|partial|mutual|termination_by|decreasing_by|requires|ensures|assert|refine|val|property|spec|axiom|match|if|else|by|calc|using|do|forall|exists|returning|sorry|true|false|object|final)\b|\b(intro|intros|exact|apply|refl|prove|sym|cong|symmetry|trans|rewrite|rewriteRev|congr|induction|cases|by_cases|obtain|rename|revert|exfalso|subst|specialize|split|left|right|contradiction|discriminate|injection|have|unfold|simp|arith|ring|omega|lia|cc|tauto|trivial|decide|auto|tautic|assumption)\b|\b(Prop|Type[0-9]*|Nat|Int|Map|Bool|List|Vec|Tree|Option|Queue|Pair|Subset|Eq|Le|Lt|Acc|And|Or|Not|False|True|Unit|Either|IO|Eff|IOResult|HoareIO|Term|Sort)\b|\b([0-9]+)\b|(===|!==|=&gt;|&lt;-|->|\/\\|\\\/|::|\+\+)/g;
+      /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\?[A-Za-z_][A-Za-z0-9_']*|\?)|(@[A-Za-z_]+|#[A-Za-z_]+)|\b(module|import|enum|case|class|def|partial|mutual|termination_by|decreasing_by|requires|ensures|assert|refine|val|property|spec|axiom|match|if|else|by|calc|using|do|forall|exists|returning|sorry|true|false|object|final|machine|state|invariant|action|verify)\b|\b(intro|intros|exact|apply|refl|prove|sym|cong|symmetry|trans|rewrite|rewriteRev|congr|induction|induct|cases|by_cases|auto_cases|auto_verify|claim|use|split_on|obtain|rename|revert|exfalso|subst|specialize|split|left|right|contradiction|discriminate|injection|have|unfold|simp|arith|ring|omega|lia|cc|tauto|trivial|decide|auto|tautic|assumption)\b|\b(Prop|Type[0-9]*|Z|String|Int32|Int64|UInt32|UInt64|BigInt|Nat|Int|Map|StrMap|Json|Result|Bool|List|Vec|Tree|Option|Queue|Pair|Subset|Eq|Le|Lt|Acc|And|Or|Not|False|True|Unit|Either|IO|AppIO|Eff|WebApp|Always|Eventually|Until|Next|IOResult|HoareIO|Term|Sort)\b|\b([0-9]+z?)\b|(===|!==|\|&gt;|=&gt;|&lt;-|->|\/\\|\\\/|::|\+\+)/g;
 
-    return escaped.replace(tokenRe, (m, comment, hole, kw, tactic, ty, num, op) => {
+    return escaped.replace(tokenRe, (m, comment, hole, meta, kw, tactic, ty, num, op) => {
       if (comment) return `<span class="tok-comment">${comment}</span>`;
       if (hole) return `<span class="tok-hole">${hole}</span>`;
+      if (meta) return `<span class="tok-tactic">${meta}</span>`;
       if (kw) return `<span class="tok-kw">${kw}</span>`;
       if (tactic) return `<span class="tok-tactic">${tactic}</span>`;
       if (ty) return `<span class="tok-type">${ty}</span>`;
@@ -476,15 +507,41 @@ object VerifiedSorting {
       </div>
 
       <section class="section-block">
+        <h2>${escapeHtml(ui.homeStartTitle)}</h2>
+        <p>${escapeHtml(ui.homeStartDesc)}</p>
+        <div class="cmd-list">
+          <div class="cmd-box clickable-row" data-goto="TUTORIAL.md" style="cursor:pointer">
+            <div class="cmd-box-head"><span class="chapter-link">${escapeHtml(ui.trackBeginnerTitle)}</span></div>
+            <div style="font-size:13px;color:var(--muted)">${escapeHtml(ui.trackBeginnerDesc)}</div>
+          </div>
+          <div class="cmd-box clickable-row" data-goto="WEB_APPS.md" style="cursor:pointer">
+            <div class="cmd-box-head"><span class="chapter-link">${escapeHtml(ui.trackEffectsWebTitle)}</span></div>
+            <div style="font-size:13px;color:var(--muted)">${escapeHtml(ui.trackEffectsWebDesc)}</div>
+          </div>
+          <div class="cmd-box clickable-row" data-goto="AI_NATIVE.md" style="cursor:pointer">
+            <div class="cmd-box-head"><span class="chapter-link">${escapeHtml(ui.trackAiTitle)}</span></div>
+            <div style="font-size:13px;color:var(--muted)">${escapeHtml(ui.trackAiDesc)}</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-block">
         <h2>${escapeHtml(ui.homeQuickStartTitle)}</h2>
         <p>${escapeHtml(ui.homeQuickStartDesc)}</p>
         <div class="cmd-list">
           <div class="cmd-box">
             <div class="cmd-box-head">
-              <span>${escapeHtml(ui.cmdTest)}</span>
-              <button class="copy-btn" data-copy="sbt test">${escapeHtml(ui.copy)}</button>
+              <span>${escapeHtml(ui.cmdRunTour)}</span>
+              <button class="copy-btn" data-copy="./bin/tautic run examples/BeginnerTour.taut --strict">${escapeHtml(ui.copy)}</button>
             </div>
-            <code>sbt test</code>
+            <code>./bin/tautic run examples/BeginnerTour.taut --strict</code>
+          </div>
+          <div class="cmd-box">
+            <div class="cmd-box-head">
+              <span>${escapeHtml(ui.cmdServeMachine)}</span>
+              <button class="copy-btn" data-copy="./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict">${escapeHtml(ui.copy)}</button>
+            </div>
+            <code>./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict</code>
           </div>
           <div class="cmd-box">
             <div class="cmd-box-head">
@@ -509,14 +566,14 @@ object VerifiedSorting {
         <div class="code-pair">
           <div class="code-panel">
             <div class="code-panel-bar">
-              <span>examples/Showcase.taut</span>
+              <span>examples/BeginnerTour.taut</span>
               <button class="copy-btn" data-copy-code="${encodeURIComponent(SAMPLE_SOURCE)}">${escapeHtml(ui.copy)}</button>
             </div>
             <pre><code>${highlightTautic(SAMPLE_SOURCE)}</code></pre>
           </div>
           <div class="code-panel">
             <div class="code-panel-bar">
-              <span>VerifiedSorting.scala</span>
+              <span>BeginnerTour.scala (extracted)</span>
               <button class="copy-btn" data-copy-code="${encodeURIComponent(SAMPLE_EXTRACTED)}">${escapeHtml(ui.copy)}</button>
             </div>
             <pre><code>${highlightTautic(SAMPLE_EXTRACTED)}</code></pre>
