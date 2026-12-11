@@ -36,6 +36,7 @@ object Main {
     cleanArgs(0) match {
       case "run"                  => runProgram(cleanArgs.drop(1), searchPaths)
       case "serve-web"            => runServeWeb(cleanArgs.drop(1), searchPaths)
+      case "serve-machine"        => runServeMachine(cleanArgs.drop(1), searchPaths)
       case "init"                 => runInit(cleanArgs.drop(1))
       case "build"                => runBuild(cleanArgs.drop(1), stdlibOpt)
       case "watch"                => runWatch(cleanArgs.drop(1), searchPaths)
@@ -92,6 +93,8 @@ object Main {
          |Usage:
          |  tautic run <file.taut> [--strict] [-- args...]  Verify and execute a Tautic program (`main`) directly
          |  tautic serve-web <file.taut> [--port 8080] [--strict]  Verify and serve a `WebApp[S]` over live HTTP
+         |  tautic serve-machine <file.taut> [MachineName] [--port 8080] [--strict]  Serve any verified `machine` as a live HTTP JSON API + dashboard
+         |  tautic synth <file.taut> [--write] [--strict] [--json]  Synthesize proofs for `?holes` (with optional verified in-place patching)
          |  tautic init [dir] [--name Name]     Scaffold a new Tautic project (tautic.toml, src/Main.taut, CI workflow)
          |  tautic build [dir] [--json]         Verify and extract all targets configured in tautic.toml
          |  tautic watch [path] [--strict]      Watch .taut files and re-verify live on save
@@ -153,6 +156,42 @@ object Main {
         println("==================================================================")
         Runtime.getRuntime.addShutdownHook(new Thread(() => running.stop()))
         Thread.currentThread().join()
+    }
+  }
+
+  private def runServeMachine(args: Array[String], searchPaths: List[Path]): Unit = {
+    val strict = args.contains("--strict")
+    val port = flagValue(args, "--port").flatMap(_.toIntOption).getOrElse(8080)
+    val pos = positionalArgs(args, Set("--port"))
+    val filePath = pos.headOption.map(Paths.get(_)).getOrElse {
+      System.err.println("Error: 'serve-machine' requires a source file path")
+      sys.exit(1)
+    }
+    val machineNameOpt = pos.drop(1).headOption
+    val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
+    Elaborator.checkFile(filePath, ElabEnv(searchPaths = searchPaths)) match {
+      case Left(diag) =>
+        System.err.print(diag.formatHuman(sourceOpt))
+        sys.exit(1)
+      case Right(env) =>
+        if (strict && env.kernelEnv.allAxiomsUsed.nonEmpty) {
+          System.err.println(s"Strict mode violation: axioms used: ${env.kernelEnv.allAxiomsUsed.mkString(", ")}")
+          sys.exit(1)
+        }
+        tautic.runtime.MachineServer.start(env, machineNameOpt, port) match {
+          case Left(err) =>
+            System.err.println(err)
+            sys.exit(1)
+          case Right(running) =>
+            println("==================================================================")
+            println(s"  Tautic Verified Machine (${running.meta.name}) running at: ${running.url}")
+            println(s"  Source: $filePath (strict=$strict, axiomFree=${env.kernelEnv.allAxiomsUsed.isEmpty})")
+            println(s"  Endpoints: GET /state, GET /spec, POST /action/<name>")
+            println("  Press Ctrl+C to stop.")
+            println("==================================================================")
+            Runtime.getRuntime.addShutdownHook(new Thread(() => running.stop()))
+            Thread.currentThread().join()
+        }
     }
   }
 
@@ -505,58 +544,55 @@ object Main {
 
   private def runSynth(args: Array[String], searchPaths: List[Path]): Unit = {
     val jsonMode = args.contains("--json")
+    val writeMode = args.contains("--write")
+    val strictMode = args.contains("--strict")
     val pos = positionalArgs(args, Set.empty)
     val filePath = pos.headOption.map(Paths.get(_)).getOrElse {
       System.err.println("Error: 'synth' requires a source file path")
       sys.exit(1)
     }
-    val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
-    val initialEnv = ElabEnv(searchPaths = searchPaths, holeCollectionMode = true)
+    if (!Files.exists(filePath)) {
+      System.err.println(s"Error: file not found: $filePath")
+      sys.exit(1)
+    }
+    val source = Files.readString(filePath)
 
-    Elaborator.checkFile(filePath, initialEnv) match {
+    tautic.ai.HoleSynthesizer.synthesizeSource(filePath.toString, source, searchPaths, strict = strictMode) match {
       case Left(diag) =>
         if (jsonMode) {
           println(Json.obj("ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(List(diag.toJson))).pretty)
         } else {
-          System.err.print(diag.formatHuman(sourceOpt))
+          System.err.print(diag.formatHuman(Some(source)))
         }
         sys.exit(1)
-      case Right(env) =>
-        val holeResults = env.holes.zipWithIndex.map { case (h, idx) =>
-          val holeName = h.name.getOrElse(s"hole_$idx")
-          val goal = ProofGoal(idx, holeName, h.localCtx, h.expectedType)
-          tautic.tactic.Tactics.tryAutoVerify(env, h.localCtx, h.expectedType, h.span) match {
-            case Right(_) =>
-              ("VERIFIED", holeName, h.span, Some("verify"), None, None)
-            case Left(_) =>
-              val ceOpt = tautic.ai.CounterexampleFinder.falsify(env.kernelEnv, h.localCtx, h.expectedType)
-              ceOpt match {
-                case Some(ce) => ("REFUTED", holeName, h.span, None, Some(ce), None)
-                case None     => ("UNPROVED", holeName, h.span, None, None, Some(tautic.ai.AiDiagnostics.diagnoseGoal(env, goal)))
-              }
+      case Right(report) =>
+        var wroteFile = false
+        if (writeMode && report.verifiedAfterPatch) {
+          report.patchedSource.foreach { patched =>
+            Files.writeString(filePath, patched, java.nio.charset.StandardCharsets.UTF_8)
+            wroteFile = true
           }
         }
         if (jsonMode) {
-          val arr = holeResults.map { case (status, name, span, tacticOpt, ceOpt, diagOpt) =>
-            Json.obj(
-              "name" -> Json.Str(name),
-              "span" -> span.toJson,
-              "status" -> Json.Str(status),
-              "synthesizedTactic" -> tacticOpt.map(Json.Str(_)).getOrElse(Json.Null),
-              "counterexample" -> ceOpt.map(_.toJson).getOrElse(Json.Null),
-              "diagnosis" -> diagOpt.getOrElse(Json.Null)
-            )
+          val baseFields = report.toJson match {
+            case Json.Obj(fs) => fs
+            case _            => Nil
           }
-          println(Json.obj("ok" -> Json.Bool(true), "results" -> Json.Arr(arr)).pretty)
-        } else if (holeResults.isEmpty) {
+          println(Json.Obj(baseFields :+ ("wroteFile" -> Json.Bool(wroteFile))).pretty)
+        } else if (report.results.isEmpty) {
           println(s"No open holes to synthesize in '$filePath'.")
         } else {
-          for ((status, name, span, tacticOpt, ceOpt, _) <- holeResults) {
-            status match {
-              case "VERIFIED" => println(s"[SYNTH OK] ?$name at $span -> replace with: ${tacticOpt.get}")
-              case "REFUTED"  => println(s"[REFUTED ] ?$name at $span -> counterexample:\n${ceOpt.get.formatHuman}")
-              case _          => println(s"[UNPROVED] ?$name at $span -> could not synthesize proof")
+          for (r <- report.results) {
+            r.status match {
+              case "VERIFIED" => println(s"[SYNTH OK] ?${r.name} at ${r.span} -> replace with: ${r.synthesizedExpr.getOrElse("verify")}")
+              case "REFUTED"  => println(s"[REFUTED ] ?${r.name} at ${r.span} -> counterexample:\n${r.counterexample.get.formatHuman}")
+              case _          => println(s"[UNPROVED] ?${r.name} at ${r.span} -> could not synthesize proof")
             }
+          }
+          if (wroteFile) {
+            println(s"\nWrote ${report.patchedCount} kernel-verified patch(es) to '$filePath'.")
+          } else if (writeMode && report.patchedCount > 0) {
+            System.err.println(s"\nDid NOT write patches because re-verification failed: ${report.patchError.getOrElse("unknown error")}")
           }
         }
     }

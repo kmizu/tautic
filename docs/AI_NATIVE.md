@@ -163,17 +163,38 @@ All `_Inv`, `_init_valid`, `_preserves`, and `_always_valid` definitions live in
 
 ---
 
-## 6. AI-Native CLI & NDJSON RPC
+## 6. AI-Native CLI, Live Machine Server, `#refute`, and NDJSON RPC
+
+### Relevance-Guided Spec Retrieval & Fuzzy `E061` Grounding
+
+- **`SpecRetriever`**: When `auto_verify` cannot close a goal directly, it ranks verified, axiom-free equality properties in scope by symbol overlap and automatically rewrites with the top matches before attempting backtracking structural induction.
+- **Fuzzy `E061` (`didYouMean`)**: Undefined identifiers automatically report Levenshtein nearest-neighbor symbols and their compact signatures in both human hints and `aiPayload.didYouMean`.
+
+### Executable Negative Specs & Vacuity Checks (`#refute`)
+
+Use `#refute` directly inside `.taut` files to confirm a buggy claim is falsifiable or to verify an invariant is **non-vacuous** (satisfiable):
+
+```tautic
+#refute forall (x: Z) -> (x <= 0z) === true
+#refute forall (v: Vault) -> Vault_Inv(v) => False
+```
+
+If no counterexample is found, `#refute` fails with **`E091`**.
 
 ### CLI Commands
 
 ```bash
-# Compact AI diagnostic JSON (minimal AST diffs, stuck terms, E090 counterexamples)
+# Compact AI diagnostic JSON (minimal AST diffs, stuck terms, E090 counterexamples, E061 didYouMean)
 tautic check examples/AiNativeShowcase.taut --strict --format ai
 
-# Hole synthesizer: automatically fills provable `?holes` with `verify` or refutes false ones
-tautic synth draft.taut --json
+# Hole synthesizer: report or safely patch `?holes` in-place (re-verified through the kernel!)
+tautic synth draft.taut --write --strict --json
+
+# Serve ANY verified `machine` as a live HTTP JSON API + interactive dashboard
+tautic serve-machine examples/AiNativeShowcase.taut Vault --port 8080 --strict
 ```
+
+`tautic serve-machine` exposes `GET /` (dashboard), `GET /state`, `GET /spec`, and `POST /action/<name>` backed directly by the kernel-verified NbE transitions.
 
 ### ProofSession RPC Additions
 
@@ -182,5 +203,8 @@ In addition to `loadFile`, `loadSource`, `startProof`, `step`, `batchStep`, `pro
 - `falsify`: `{ "statement": "..." }` or `{ "stateId": 1 }` — returns `{"refuted": true, "counterexample": ...}` in milliseconds when falsifiable.
 - `autoVerify`: `{ "stateId": 1 }` — runs `tacticAutoVerify` on the active proof state and kernel-checks the reconstructed proof term immediately.
 - `diagnose`: `{ "stateId": 1 }` — returns structured `AiDiagnostics.diagnoseGoal` JSON (goal shape, stuck terms, counterexample probe, and top tactics).
+- `eval`: `{ "expr": "20z + 22z" }` — evaluates any expression directly in the loaded environment without editing files.
+- `findSpecs`: `{ "query": "reverse" }` or `{ "stateId": 1 }` — searches verified, axiom-free properties by query or goal relevance.
+- `synthHoles`: `{ "source": "...", "strict": true }` — synthesizes `?holes` and returns the kernel-verified `patchedSource`.
 
 For a complete runnable example showcasing every feature together, see [examples/AiNativeShowcase.taut](../examples/AiNativeShowcase.taut).

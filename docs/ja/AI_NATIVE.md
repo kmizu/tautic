@@ -161,24 +161,48 @@ machine Vault {
 
 ---
 
-## 6. AI 向け CLI と NDJSON RPC
+## 6. AI 向け CLI・ライブ状態機械サーバ・`#refute`・NDJSON RPC
+
+### 関連仕様の自動検索（`SpecRetriever`）と `E061` あいまい候補提示
+
+- **`SpecRetriever`**: `auto_verify` が直接ゴールを閉じられない場合、スコープ内の公理 0 検証済み等式仕様をシンボル一致度でランキングし、自動書き換えを試行してからバックトラック付き構造的帰納法へ進みます。
+- **`E061` あいまい候補（`didYouMean`）**: 未定義識別子エラー時にレーベンシュタイン距離で近いシンボル名とシグネチャを `hint` および `aiPayload.didYouMean` に自動付与し、名前思い違いによる往復コストを削減します。
+
+### 実行可能な否定仕様・非空性チェック（`#refute`）
+
+`.taut` ファイル内に `#refute` を書くだけで、「誤った仕様が反証可能であること」や「状態不変条件が矛盾していない（非空である）こと」を検証時に自動チェックできます。
+
+```tautic
+#refute forall (x: Z) -> (x <= 0z) === true
+#refute forall (v: Vault) -> Vault_Inv(v) => False
+```
+
+反例が見つからない場合、`#refute` は **`E091`** エラーで停止します。
 
 ### CLI コマンド
 
 ```bash
-# AI 向けコンパクト診断 JSON（最小 AST 差分、停止項、E090 反例を出力）
+# AI 向けコンパクト診断 JSON（最小 AST 差分、停止項、E090 反例、E061 候補を出力）
 tautic check examples/AiNativeShowcase.taut --strict --format ai
 
-# ホール自動合成: `?hole` ごとに `verify` での合成または `E090` 反例判定を JSON で報告
-tautic synth draft.taut --json
+# ホール自動合成＋検証済みインプレース書き戻し（信頼カーネル再検証に通った場合のみ上書き）
+tautic synth draft.taut --write --strict --json
+
+# 任意の検証済み `machine` をゼロ設定でライブ HTTP JSON API ＋ダッシュボードとして起動
+tautic serve-machine examples/AiNativeShowcase.taut Vault --port 8080 --strict
 ```
+
+`tautic serve-machine` は `GET /`（ダッシュボード）、`GET /state`、`GET /spec`、`POST /action/<name>` を提供し、カーネル検証済みの状態遷移関数をそのまま実行します。
 
 ### ProofSession RPC 追加メソッド
 
-`tautic serve` の既存メソッド（`loadFile` / `loadSource` / `startProof` / `step` / `batchStep` / `proveGoal` / `suggest` / `extract`）に加え、次の 3 メソッドを利用できます。
+`tautic serve` の既存メソッド（`loadFile` / `loadSource` / `startProof` / `step` / `batchStep` / `proveGoal` / `suggest` / `extract`）に加え、次の 6 メソッドを利用できます。
 
 - `falsify`: `{"statement": "..."}` または `{"stateId": 1}` — 偽の仕様に対して即座に `{"refuted": true, "counterexample": ...}` を返します。
 - `autoVerify`: `{"stateId": 1}` — 現在の証明状態に `tacticAutoVerify` を適用し、合成された証明項を信頼カーネルで即座に検証します。
 - `diagnose`: `{"stateId": 1}` — ゴール形状、`stuckOn`、反例プローブ結果、推奨タクティクを構造化 JSON で返します。
+- `eval`: `{"expr": "20z + 22z"}` — ファイルを編集せずにロード済み環境で任意の式を即時評価します。
+- `findSpecs`: `{"query": "reverse"}` または `{"stateId": 1}` — クエリまたはゴール関連度で公理 0 の検証済み性質を検索します。
+- `synthHoles`: `{"source": "...", "strict": true}` — `?hole` を自動合成し、信頼カーネルで再検証済みの `patchedSource` を返します。
 
 全機能を 1 ファイルで試せるサンプルは [examples/AiNativeShowcase.taut](../../examples/AiNativeShowcase.taut) を参照してください。

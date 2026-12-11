@@ -3385,7 +3385,7 @@ object Tactics {
       None
     }
 
-    def findRecursiveVarCandidate(kernelEnv: KernelEnv, ctx: LocalCtx, term: Term): Option[String] = {
+    def findRecursiveVarCandidates(kernelEnv: KernelEnv, ctx: LocalCtx, term: Term): List[String] = {
       val varsFound = scala.collection.mutable.LinkedHashSet.empty[Int]
       def scan(t: Term, bindDepth: Int): Unit = t match {
         case Term.App(_, _) =>
@@ -3408,18 +3408,33 @@ object Tactics {
         case _                   => ()
       }
       scan(term, 0)
-      varsFound.iterator.flatMap { vIdx =>
+      def isRecursiveInd(indName: String): Boolean =
+        kernelEnv.inductives.get(indName).exists { ind =>
+          ind.numIndices == 0 && ind.sort != Sort.Prop && ind.name != "Bool" &&
+            ind.constructors.exists(c => c.fields.exists(f => Term.mentionsInd(f.ty, indName)))
+        }
+
+      val prioritized = varsFound.toList.flatMap { vIdx =>
         ctx.entries.lift(vIdx).flatMap { entry =>
           val (hd, _) = Term.splitApps(NbE.normalize(kernelEnv, ctx, entry.ty))
           hd match {
-            case Term.Ind(indName) =>
-              kernelEnv.inductives.get(indName).filter { ind =>
-                ind.numIndices == 0 && ind.sort != Sort.Prop && ind.constructors.exists(_.arity > 0) && ind.name != "Bool"
-              }.map(_ => entry.name)
+            case Term.Ind(indName) if isRecursiveInd(indName) => Some(entry.name)
             case _ => None
           }
         }
-      }.nextOption()
+      }
+      // Also include any remaining recursive inductive variables in localCtx as lower-priority fallbacks
+      val fallbacks = ctx.entries.flatMap { entry =>
+        if (prioritized.contains(entry.name)) None
+        else {
+          val (hd, _) = Term.splitApps(NbE.normalize(kernelEnv, ctx, entry.ty))
+          hd match {
+            case Term.Ind(indName) if isRecursiveInd(indName) => Some(entry.name)
+            case _ => None
+          }
+        }
+      }
+      (prioritized ++ fallbacks).distinct.take(3)
     }
 
     def solveHead(curEnv: ElabEnv, curState: ProofState, caseDepth: Int, indDepth: Int): (ElabEnv, ProofState) = {
@@ -3496,26 +3511,47 @@ object Tactics {
         }
       }
 
-      // 6. Smart structural induction on stuck recursive variables (e.g. `Nat`, `List`, `StrMap`)
+      // 5b. Relevance-guided spec retrieval: try rewriting with top-ranked verified equality specs
+      if (caseDepth == 0 && indDepth == 0) {
+        val retrievedEqs = tautic.ai.SpecRetriever
+          .retrieveForTerm(injEnv, injHead.localCtx, normGoal, limit = 4)
+          .filter(_.isEqRule)
+          .map(s => SurfaceExpr.VarExpr(s.name, span))
+        if (retrievedEqs.nonEmpty) {
+          tacticSimpTarget(injEnv, injState, retrievedEqs ++ usingLemmas, includeLocalHyps = true, target = None, span) match {
+            case Right((se, ss)) =>
+              if (ss.openGoals.length < injState.openGoals.length) return (se, ss)
+              tryDirectClose(se, ss) match {
+                case Some((ne, ns)) => return (ne, ns)
+                case None           => ()
+              }
+            case Left(_) => ()
+          }
+        }
+      }
+
+      // 6. Smart structural induction on stuck recursive variables (backtracking across candidates)
       if (indDepth < 1) {
-        findRecursiveVarCandidate(injEnv.kernelEnv, injHead.localCtx, normGoal) match {
-          case Some(varName) =>
-            tacticSmartInduction(injEnv, injState, SurfaceExpr.VarExpr(varName, span), span) match {
-              case Right((ie, is)) =>
-                val branchGoals = is.openGoals.filterNot(g => initialTailIds.contains(g.goalId))
-                var eCur = ie
-                var sCur = is
-                var b = 0
-                while (b < branchGoals.length && sCur.openGoals.nonEmpty && !initialTailIds.contains(sCur.openGoals.head.goalId)) {
-                  val (eN, sN) = solveHead(eCur, sCur, caseDepth, indDepth + 1)
-                  eCur = eN
-                  sCur = sN
-                  b += 1
-                }
-                return (eCur, sCur)
-              case Left(_) => ()
-            }
-          case None => ()
+        val candidates = findRecursiveVarCandidates(injEnv.kernelEnv, injHead.localCtx, normGoal)
+        val candIt = candidates.iterator
+        while (candIt.hasNext) {
+          val varName = candIt.next()
+          tacticSmartInduction(injEnv, injState, SurfaceExpr.VarExpr(varName, span), span) match {
+            case Right((ie, is)) =>
+              val branchGoals = is.openGoals.filterNot(g => initialTailIds.contains(g.goalId))
+              var eCur = ie
+              var sCur = is
+              var b = 0
+              while (b < branchGoals.length && sCur.openGoals.nonEmpty && !initialTailIds.contains(sCur.openGoals.head.goalId)) {
+                val (eN, sN) = solveHead(eCur, sCur, caseDepth, indDepth + 1)
+                eCur = eN
+                sCur = sN
+                b += 1
+              }
+              val remAfter = sCur.openGoals.filterNot(g => initialTailIds.contains(g.goalId))
+              if (remAfter.isEmpty) return (eCur, sCur)
+            case Left(_) => ()
+          }
         }
       }
 

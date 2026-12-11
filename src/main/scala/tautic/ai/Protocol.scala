@@ -57,6 +57,9 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
       case "falsify"       => handleFalsify(params)
       case "autoVerify"    => handleAutoVerify(params)
       case "diagnose"      => handleDiagnose(params)
+      case "eval"          => handleEval(params)
+      case "findSpecs"     => handleFindSpecs(params)
+      case "synthHoles"    => handleSynthHoles(params)
       case "extract"       => handleExtract(params)
       case "envSummary"    => Right(handleEnvSummary())
       case "ping"          => Right(Json.obj("status" -> Json.Str("ready"), "engine" -> Json.Str("tautic")))
@@ -596,6 +599,72 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
           case None       => Right(Json.obj("status" -> Json.Str("SOLVED"), "stateId" -> Json.Num(stateId)))
           case Some(goal) => Right(AiDiagnostics.diagnoseGoal(currentEnv, goal))
         }
+    }
+  }
+
+  private def handleEval(params: Json): Either[(String, String), Json] = {
+    val exprStr = params.field("expr").flatMap(_.asString).getOrElse("")
+    if (exprStr.trim.isEmpty) return Left(("RPC010", "Missing 'expr' parameter"))
+    Parser.parseExprString("<rpc-eval>", exprStr) match {
+      case Left(diag) => Left((diag.code, diag.message))
+      case Right(surfaceExpr) =>
+        val metaCtx = new MetaContext()
+        Elaborator.inferExpr(currentEnv, metaCtx, LocalCtx.empty, surfaceExpr) match {
+          case Left(diag) => Left((diag.code, diag.message))
+          case Right((termRaw, tyRaw, nextEnv)) =>
+            val zTerm = metaCtx.zonk(termRaw, 0)
+            val zTy = NbE.normalize(nextEnv.kernelEnv, LocalCtx.empty, metaCtx.zonk(tyRaw, 0))
+            NbE.normalizeAllowPartial(nextEnv.kernelEnv, LocalCtx.empty, zTerm) match {
+              case Left(errMsg) => Left(("E033", errMsg))
+              case Right(norm) =>
+                Right(
+                  Json.obj(
+                    "value" -> Json.Str(Pretty.show(norm)),
+                    "type" -> Json.Str(Pretty.show(zTy))
+                  )
+                )
+            }
+        }
+    }
+  }
+
+  private def handleFindSpecs(params: Json): Either[(String, String), Json] = {
+    val limit = params.field("limit").flatMap(_.asInt).getOrElse(8)
+    params.field("stateId").flatMap(_.asInt) match {
+      case Some(stateId) =>
+        proofNodes.get(stateId) match {
+          case None => Left(("RPC004", s"Unknown proof stateId: $stateId"))
+          case Some(node) =>
+            node.proofState.currentGoal match {
+              case None => Right(Json.obj("specs" -> Json.Arr(Nil)))
+              case Some(goal) =>
+                val specs = SpecRetriever.retrieveForTerm(currentEnv, goal.localCtx, goal.targetType, limit)
+                Right(Json.obj("specs" -> Json.Arr(specs.map(_.toJson))))
+            }
+        }
+      case None =>
+        val query = params.field("query").flatMap(_.asString).getOrElse("")
+        val specs = SpecRetriever.searchByQuery(currentEnv, query, limit)
+        Right(Json.obj("specs" -> Json.Arr(specs.map(_.toJson))))
+    }
+  }
+
+  private def handleSynthHoles(params: Json): Either[(String, String), Json] = {
+    val src = params.field("source").flatMap(_.asString).getOrElse("")
+    if (src.trim.isEmpty) return Left(("RPC011", "Missing 'source' parameter"))
+    val strict = params.field("strict").flatMap(_.asBool).getOrElse(true)
+    HoleSynthesizer.synthesizeSource("<rpc-synth>", src, currentEnv.searchPaths, strict) match {
+      case Left(diag) => Left((diag.code, diag.message))
+      case Right(report) =>
+        val baseFields = report.toJson match {
+          case Json.Obj(fs) => fs
+          case _            => Nil
+        }
+        Right(
+          Json.Obj(
+            baseFields :+ ("patchedSource" -> report.patchedSource.map(Json.Str(_)).getOrElse(Json.Null))
+          )
+        )
     }
   }
 

@@ -1,12 +1,15 @@
 package tautic.ai
 
 import java.io.{ByteArrayOutputStream, PrintStream}
+import java.net.URI
+import java.net.http.{HttpClient, HttpRequest, HttpResponse}
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Paths}
 import munit.FunSuite
 import tautic.Main
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.*
+import tautic.runtime.MachineServer
 import tautic.util.Json
 
 class AiNativeLangSuite extends FunSuite {
@@ -332,5 +335,178 @@ class AiNativeLangSuite extends FunSuite {
         val payload = diag.aiPayload.getOrElse(fail("Expected aiPayload on E042"))
         assert(payload.pretty.contains("expected") || payload.pretty.contains("diff"), s"Unexpected aiPayload: ${payload.pretty}")
     }
+  }
+
+  test("E061 fuzzy symbol grounding suggests didYouMean candidates and SpecRetriever ranks relevant specs") {
+    val typoSrc =
+      """module TypoTest {
+        |  import Prelude.*
+        |  import String.*
+        |  def badLen(s: String): Z = strLength(s)
+        |}""".stripMargin
+    Elaborator.checkSource("TypoTest.taut", typoSrc, ElabEnv(searchPaths = searchPaths)) match {
+      case Right(_) => fail("Expected E061 undefined identifier")
+      case Left(diag) =>
+        assertEquals(diag.code, "E061")
+        assert(diag.hint.exists(_.contains("strLen")), s"Expected didYouMean 'strLen' in hint: ${diag.hint}")
+        val payload = diag.aiPayload.getOrElse(fail("Expected aiPayload on E061"))
+        assertEquals(payload.field("status"), Some(Json.Str("UNDEFINED_SYMBOL")))
+        assert(payload.pretty.contains("strLen"), s"Expected 'strLen' in aiPayload: ${payload.pretty}")
+    }
+
+    val listEnv = Elaborator
+      .checkFile(Paths.get("stdlib", "List.taut"), ElabEnv(searchPaths = searchPaths))
+      .fold(d => fail(d.formatHuman()), identity)
+    val specs = SpecRetriever.searchByQuery(listEnv, "append length", limit = 6)
+    assert(specs.exists(_.name == "lengthAppend"), s"Expected lengthAppend in retrieved specs: ${specs.map(_.name)}")
+  }
+
+  test("tautic synth --write patches holes in-place and re-verifies 100% axiom-free") {
+    val tmpDir = Files.createTempDirectory("tautic-synth-write")
+    val tmpFile = tmpDir.resolve("AutoPatch.taut")
+    try {
+      Files.writeString(
+        tmpFile,
+        """module AutoPatch {
+          |  import Prelude.*
+          |  import List.*
+          |
+          |  def countPos(xs: List[Z]): Z = xs match {
+          |    case List.Nil => 0z
+          |    case List.Cons(h, t) => if (0z < h) 1z + countPos(t) else countPos(t)
+          |  }
+          |
+          |  property p1(x: Z): (x <= x + 2z) === true = by { ?h1 }
+          |  property p2(xs: List[Z]): (0z <= countPos(xs)) === true = by { ?h2 }
+          |}""".stripMargin,
+        StandardCharsets.UTF_8
+      )
+      val baos = new ByteArrayOutputStream()
+      Console.withOut(new PrintStream(baos, true, StandardCharsets.UTF_8)) {
+        Main.main(Array("synth", tmpFile.toString, "--write", "--strict", "--json"))
+      }
+      val jsonOut = Json.parse(baos.toString(StandardCharsets.UTF_8)).fold(err => fail(err), identity)
+      assertEquals(jsonOut.field("ok"), Some(Json.Bool(true)))
+      assertEquals(jsonOut.field("wroteFile"), Some(Json.Bool(true)))
+      assertEquals(jsonOut.field("verifiedAfterPatch"), Some(Json.Bool(true)))
+      assertEquals(jsonOut.field("patchedCount"), Some(Json.Num(2)))
+
+      val patchedContent = Files.readString(tmpFile, StandardCharsets.UTF_8)
+      assert(!patchedContent.contains("?h1") && !patchedContent.contains("?h2"), s"Holes should be patched:\n$patchedContent")
+      checkOk("AutoPatch.taut", patchedContent)
+    } finally {
+      Files.deleteIfExists(tmpFile)
+      Files.deleteIfExists(tmpDir)
+    }
+  }
+
+  test("#refute directive succeeds on refutable specs and fails with E091 on valid tautologies") {
+    val okRefuteSrc =
+      """module OkRefute {
+        |  import Prelude.*
+        |  #refute forall (x: Z) -> (x <= 0z) === true
+        |}""".stripMargin
+    val env = checkOk("OkRefute.taut", okRefuteSrc)
+    assert(env.directives.exists(d => d.directive == "refute" && d.output.contains("REFUTED")))
+
+    val badRefuteSrc =
+      """module BadRefute {
+        |  import Prelude.*
+        |  #refute forall (x: Z) -> (x <= x) === true
+        |}""".stripMargin
+    Elaborator.checkSource("BadRefute.taut", badRefuteSrc, ElabEnv(searchPaths = searchPaths)) match {
+      case Right(_)   => fail("Expected #refute on tautology to fail with E091")
+      case Left(diag) => assertEquals(diag.code, "E091")
+    }
+  }
+
+  test("MachineServer serves verified machine Vault over live HTTP with state transitions") {
+    val env = Elaborator
+      .checkFile(Paths.get("examples", "AiNativeShowcase.taut"), ElabEnv(searchPaths = searchPaths))
+      .fold(d => fail(d.formatHuman()), identity)
+    val server = MachineServer.start(env, Some("Vault"), port = 0).fold(err => fail(err), identity)
+    try {
+      val client = HttpClient.newHttpClient()
+      def get(path: String): HttpResponse[String] =
+        client.send(HttpRequest.newBuilder(URI.create(s"${server.url}$path")).GET().build(), HttpResponse.BodyHandlers.ofString())
+      def postJson(path: String, body: String): HttpResponse[String] =
+        client.send(
+          HttpRequest
+            .newBuilder(URI.create(s"${server.url}$path"))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build(),
+          HttpResponse.BodyHandlers.ofString()
+        )
+
+      val dash = get("/")
+      assertEquals(dash.statusCode(), 200)
+      assert(dash.body().contains("Verified Machine: Vault"))
+
+      val specRes = Json.parse(get("/spec").body()).fold(e => fail(e), identity)
+      assertEquals(specRes.field("machine"), Some(Json.Str("Vault")))
+      assertEquals(specRes.field("isAxiomFree"), Some(Json.Bool(true)))
+
+      val st0 = Json.parse(get("/state").body()).fold(e => fail(e), identity)
+      assertEquals(st0.field("state").flatMap(_.field("balance")), Some(Json.Num(1000)))
+
+      val dep = Json.parse(postJson("/action/deposit", """{"amount": 500}""").body()).fold(e => fail(e), identity)
+      assertEquals(dep.field("ok"), Some(Json.Bool(true)))
+      assertEquals(dep.field("state").flatMap(_.field("balance")), Some(Json.Num(1500)))
+
+      val res = Json.parse(postJson("/action/reserve", """{"amount": 200}""").body()).fold(e => fail(e), identity)
+      assertEquals(res.field("ok"), Some(Json.Bool(true)))
+      assertEquals(res.field("state").flatMap(_.field("balance")), Some(Json.Num(1300)))
+      assertEquals(res.field("state").flatMap(_.field("reserved")), Some(Json.Num(200)))
+    } finally {
+      server.stop()
+    }
+  }
+
+  test("ProofSession RPC supports eval, findSpecs, and synthHoles") {
+    val session = new ProofSession()
+    val loadRes = session.handleRequest(
+      Json.obj(
+        "id" -> Json.Num(1),
+        "method" -> Json.Str("loadFile"),
+        "params" -> Json.obj("path" -> Json.Str("stdlib/List.taut"))
+      )
+    )
+    assertEquals(loadRes.field("ok"), Some(Json.Bool(true)))
+
+    val evalRes = session.handleRequest(
+      Json.obj(
+        "id" -> Json.Num(2),
+        "method" -> Json.Str("eval"),
+        "params" -> Json.obj("expr" -> Json.Str("20z + 22z"))
+      )
+    )
+    assertEquals(evalRes.field("ok"), Some(Json.Bool(true)))
+    assertEquals(evalRes.field("result").flatMap(_.field("value")), Some(Json.Str("42z")))
+
+    val findRes = session.handleRequest(
+      Json.obj(
+        "id" -> Json.Num(3),
+        "method" -> Json.Str("findSpecs"),
+        "params" -> Json.obj("query" -> Json.Str("reverse"))
+      )
+    )
+    assertEquals(findRes.field("ok"), Some(Json.Bool(true)))
+    val foundSpecs = findRes.field("result").flatMap(_.field("specs")).flatMap(_.asArr).getOrElse(Nil)
+    assert(foundSpecs.exists(_.field("name") == Some(Json.Str("reverseReverse"))))
+
+    val synthRes = session.handleRequest(
+      Json.obj(
+        "id" -> Json.Num(4),
+        "method" -> Json.Str("synthHoles"),
+        "params" -> Json.obj(
+          "source" -> Json.Str("module RpcSynth { import Prelude.*; property ok(x: Z): (x <= x + 1z) === true = by { ?h } }"),
+          "strict" -> Json.Bool(true)
+        )
+      )
+    )
+    assertEquals(synthRes.field("ok"), Some(Json.Bool(true)))
+    assertEquals(synthRes.field("result").flatMap(_.field("verifiedAfterPatch")), Some(Json.Bool(true)))
+    assert(synthRes.field("result").flatMap(_.field("patchedSource")).flatMap(_.asString).exists(_.contains("= verify")))
   }
 }

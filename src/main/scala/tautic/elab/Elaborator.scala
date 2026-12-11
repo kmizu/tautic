@@ -1477,6 +1477,30 @@ object Elaborator {
           Left(Diagnostic(Diagnostic.Severity.Error, "E031", "#axioms expects an identifier", span))
       }
 
+    case "refute" =>
+      val metaCtx = new MetaContext()
+      inferExpr(env, metaCtx, LocalCtx.empty, target).flatMap { case (propTermRaw, _, nextEnv) =>
+        val propTerm = metaCtx.zonk(propTermRaw, 0)
+        tautic.ai.CounterexampleFinder.falsify(nextEnv.kernelEnv, LocalCtx.empty, propTerm) match {
+          case Some(ce) =>
+            Right(
+              nextEnv.copy(
+                directives = nextEnv.directives :+ DirectiveResult("refute", s"REFUTED as expected:\n${ce.formatHuman}", span)
+              )
+            )
+          case None =>
+            Left(
+              Diagnostic(
+                Diagnostic.Severity.Error,
+                "E091",
+                s"'#refute' could not find a counterexample for: ${tautic.ai.AiDiagnostics.compactShow(propTerm, Nil)}",
+                span,
+                hint = Some("The proposition may be valid, or its preconditions may be unsatisfiable (vacuous).")
+              )
+            )
+        }
+      }
+
     case other =>
       Left(Diagnostic(Diagnostic.Severity.Error, "E032", s"Unknown directive '#$other'", span))
   }
@@ -2548,7 +2572,28 @@ object Elaborator {
       case _ => ()
     }
 
-    Left(Diagnostic(Diagnostic.Severity.Error, "E061", s"Undefined identifier '$name'", span))
+    val suggestions = tautic.ai.SpecRetriever.didYouMean(env, localCtx.names, name, limit = 5)
+    val hintOpt =
+      if (suggestions.isEmpty) None
+      else Some(s"Did you mean: ${suggestions.map(_._1).mkString(", ")}?")
+    val aiJsonOpt =
+      if (suggestions.isEmpty) None
+      else
+        Some(
+          tautic.util.Json.obj(
+            "status" -> tautic.util.Json.Str("UNDEFINED_SYMBOL"),
+            "symbol" -> tautic.util.Json.Str(name),
+            "didYouMean" -> tautic.util.Json.Arr(
+              suggestions.map { case (cand, sigOpt) =>
+                tautic.util.Json.obj(
+                  "name" -> tautic.util.Json.Str(cand),
+                  "signature" -> sigOpt.map(tautic.util.Json.Str(_)).getOrElse(tautic.util.Json.Null)
+                )
+              }
+            )
+          )
+        )
+    Left(Diagnostic(Diagnostic.Severity.Error, "E061", s"Undefined identifier '$name'", span, hint = hintOpt, aiPayload = aiJsonOpt))
   }
 
   private def elaborateSelect(

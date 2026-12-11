@@ -109,6 +109,10 @@ module AiNativeShowcase {
     induct(xs)
   }
 
+  /** Executable negative-spec & vacuity checks right inside `.taut` via `#refute`! */
+  #refute forall (x: Z) -> (x <= 0z) === true
+  #refute forall (v: Vault) -> Vault_Inv(v) => False
+
   def runSampleScript: Vault =
     Vault_run(
       [

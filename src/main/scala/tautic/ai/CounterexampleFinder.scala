@@ -264,6 +264,12 @@ object CounterexampleFinder {
           case Some(ind) if ind.numIndices == 0 && ind.sort != Sort.Prop && args.length == ind.numParams =>
             val elabEnv = ElabEnv(kernelEnv = kernelEnv)
             val allBuilt = List.newBuilder[Term]
+            // Seed with zero-arg defined constants of this exact type (e.g. `Vault_init : Vault`)!
+            if (args.isEmpty) {
+              for ((defName, defEntry) <- kernelEnv.defs if !defEntry.isProperty && !defEntry.isPartial && defEntry.ty == Term.Ind(indName)) {
+                allBuilt += Term.Const(defName)
+              }
+            }
             val ctorsOrdered = ind.constructors.sortBy(_.arity)
             for (ctor <- ctorsOrdered) {
               if (ctor.arity == 0) {
