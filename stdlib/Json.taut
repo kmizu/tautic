@@ -1,0 +1,414 @@
+module Json {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import String.*
+  import Result.*
+
+  // =========================================================================
+  // Total Strictly-Positive JSON AST, Encoder, Field Lookup & Total Parser
+  // (100% Axiom-Free, Total, Safe for All 5 Extraction Targets)
+  // =========================================================================
+
+  enum Json: Type {
+    case JNull
+    case JBool(value: Bool)
+    case JInt(value: Z)
+    case JStr(value: String)
+    case JArrEmpty
+    case JArrCons(head: Json, tail: Json)
+    case JObjEmpty
+    case JObjCons(key: String, value: Json, rest: Json)
+  }
+
+  def jNull: Json = Json.JNull
+  def jBool(b: Bool): Json = Json.JBool(b)
+  def jInt(n: Z): Json = Json.JInt(n)
+  def jStr(s: String): Json = Json.JStr(s)
+  def jField(key: String, value: Json): Pair[String, Json] = Pair.Mk(key, value)
+
+  def jArr(items: List[Json]): Json = {
+    items match {
+      case List.Nil             => Json.JArrEmpty
+      case List.Cons(head, tail) => Json.JArrCons(head, jArr(tail))
+    }
+  }
+
+  def jObj(fields: List[Pair[String, Json]]): Json = {
+    fields match {
+      case List.Nil => Json.JObjEmpty
+      case List.Cons(Pair.Mk(k, v), rest) =>
+        Json.JObjCons(k, v, jObj(rest))
+    }
+  }
+
+  def jGet(j: Json, targetKey: String): Option[Json] = {
+    j match {
+      case Json.JObjCons(k, v, rest) =>
+        if (k == targetKey) Option.Some[Json](v) else jGet(rest, targetKey)
+      case _ =>
+        Option.None[Json]
+    }
+  }
+
+  def jGetStr(j: Json, targetKey: String): Option[String] = {
+    jGet(j, targetKey) match {
+      case Option.Some(Json.JStr(s)) => Option.Some[String](s)
+      case _                         => Option.None[String]
+    }
+  }
+
+  def jGetInt(j: Json, targetKey: String): Option[Z] = {
+    jGet(j, targetKey) match {
+      case Option.Some(Json.JInt(n)) => Option.Some[Z](n)
+      case _                         => Option.None[Z]
+    }
+  }
+
+  def jGetBool(j: Json, targetKey: String): Option[Bool] = {
+    jGet(j, targetKey) match {
+      case Option.Some(Json.JBool(b)) => Option.Some[Bool](b)
+      case _                          => Option.None[Bool]
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Encoder
+  // -------------------------------------------------------------------------
+
+  mutual {
+    def encodeArrElems(j: Json): String = {
+      j match {
+        case Json.JArrEmpty => ""
+        case Json.JArrCons(h, t) =>
+          t match {
+            case Json.JArrEmpty => jsonEncode(h)
+            case _              => jsonEncode(h) ++ "," ++ encodeArrElems(t)
+          }
+        case _ => ""
+      }
+    }
+
+    def encodeObjFields(j: Json): String = {
+      j match {
+        case Json.JObjEmpty => ""
+        case Json.JObjCons(k, v, r) => {
+          val pairStr = "\"" ++ jsonEscape(k) ++ "\":" ++ jsonEncode(v)
+          r match {
+            case Json.JObjEmpty => pairStr
+            case _              => pairStr ++ "," ++ encodeObjFields(r)
+          }
+        }
+        case _ => ""
+      }
+    }
+
+    def jsonEncode(j: Json): String = {
+      j match {
+        case Json.JNull            => "null"
+        case Json.JBool(true)      => "true"
+        case Json.JBool(false)     => "false"
+        case Json.JInt(n)          => zToString(n)
+        case Json.JStr(s)          => "\"" ++ jsonEscape(s) ++ "\""
+        case Json.JArrEmpty        => "[]"
+        case Json.JArrCons(h, t) =>
+          t match {
+            case Json.JArrEmpty => "[" ++ jsonEncode(h) ++ "]"
+            case _              => "[" ++ jsonEncode(h) ++ "," ++ encodeArrElems(t) ++ "]"
+          }
+        case Json.JObjEmpty        => "{}"
+        case Json.JObjCons(k, v, r) => {
+          val pairStr = "\"" ++ jsonEscape(k) ++ "\":" ++ jsonEncode(v)
+          r match {
+            case Json.JObjEmpty => "{" ++ pairStr ++ "}"
+            case _              => "{" ++ pairStr ++ "," ++ encodeObjFields(r) ++ "}"
+          }
+        }
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Total Structural JSON Parser
+  // -------------------------------------------------------------------------
+
+  def revArrAcc(xs: Json, acc: Json): Json = {
+    xs match {
+      case Json.JArrCons(h, t) => revArrAcc(t, Json.JArrCons(h, acc))
+      case _                   => acc
+    }
+  }
+
+  def revObjAcc(xs: Json, acc: Json): Json = {
+    xs match {
+      case Json.JObjCons(k, v, r) => revObjAcc(r, Json.JObjCons(k, v, acc))
+      case _                      => acc
+    }
+  }
+
+  def parseJsonStrBody(fuel: Nat, s: String, acc: String): Result[String, Pair[String, String]] = {
+    fuel match {
+      case Nat.Zero =>
+        Result.Err[String, Pair[String, String]]("JSON string exceeded escape limit")
+      case Nat.Succ(rem) => {
+        val qIdx = strIndexOf(s, "\"")
+        val bIdx = strIndexOf(s, "\\")
+        if (qIdx < 0z) {
+          Result.Err[String, Pair[String, String]]("Unterminated JSON string literal")
+        } else if (bIdx < 0z || qIdx < bIdx) {
+          val lit = strSlice(s, 0z, qIdx)
+          val rest = strSlice(s, qIdx + 1z, strLen(s))
+          Result.Ok[String, Pair[String, String]](Pair.Mk(acc ++ lit, rest))
+        } else {
+          val before = strSlice(s, 0z, bIdx)
+          val len = strLen(s)
+          if (len <= bIdx + 1z) {
+            Result.Err[String, Pair[String, String]]("Unterminated escape sequence in JSON string")
+          } else {
+            val escChar = strSlice(s, bIdx + 1z, bIdx + 2z)
+            val tail = strSlice(s, bIdx + 2z, len)
+            val decoded = escChar match {
+              case "\"" => "\""
+              case "\\" => "\\"
+              case "n"  => "\n"
+              case "r"  => "\r"
+              case "t"  => "\t"
+              case "/"  => "/"
+              case ch   => ch
+            }
+            parseJsonStrBody(rem, tail, acc ++ before ++ decoded)
+          }
+        }
+      }
+    }
+  }
+
+  def parseJsonStr(fuel: Nat, s: String): Result[String, Pair[String, String]] = {
+    val trimmed = strTrim(s)
+    if (strStartsWith(trimmed, "\"")) {
+      parseJsonStrBody(fuel, strSlice(trimmed, 1z, strLen(trimmed)), "")
+    } else {
+      Result.Err[String, Pair[String, String]]("Expected JSON string")
+    }
+  }
+
+  def isDigitChar(ch: String): Bool =
+    strContains("0123456789", ch)
+
+  def scanDigitsCount(fuel: Nat, s: String, idx: Z, accCount: Z): Z = {
+    fuel match {
+      case Nat.Zero => accCount
+      case Nat.Succ(rem) =>
+        if (idx < strLen(s)) {
+          val ch = strSlice(s, idx, idx + 1z)
+          if (isDigitChar(ch)) {
+            scanDigitsCount(rem, s, idx + 1z, accCount + 1z)
+          } else {
+            accCount
+          }
+        } else {
+          accCount
+        }
+    }
+  }
+
+  def parseJsonInt(fuel: Nat, s: String): Result[String, Pair[Json, String]] = {
+    val hasSign = strStartsWith(s, "-")
+    val startIdx = if (hasSign) 1z else 0z
+    val digits = scanDigitsCount(fuel, s, startIdx, 0z)
+    if (digits == 0z) {
+      Result.Err[String, Pair[Json, String]]("Unexpected token in JSON input")
+    } else {
+      val endIdx = startIdx + digits
+      val tok = strSlice(s, 0z, endIdx)
+      val rest = strSlice(s, endIdx, strLen(s))
+      Result.Ok[String, Pair[Json, String]](Pair.Mk(Json.JInt(strToZ(tok)), rest))
+    }
+  }
+
+  def consumeWordAfter(s: String, prefix: String): Bool = {
+    val ls = strLen(s)
+    val lp = strLen(prefix)
+    if (strStartsWith(s, prefix)) {
+      if (ls == lp) {
+        true
+      } else {
+        val nextCh = strSlice(s, lp, lp + 1z);
+        strContains(" \t\n\r,]}", nextCh)
+      }
+    } else {
+      false
+    }
+  }
+
+  mutual {
+    def parseValFuel(fuel: Nat, input: String): Result[String, Pair[Json, String]] = {
+      fuel match {
+        case Nat.Zero =>
+          Result.Err[String, Pair[Json, String]]("JSON nesting or size limit exceeded")
+        case Nat.Succ(sub) => {
+          val s = strTrim(input)
+          if (isEmpty(s)) {
+            Result.Err[String, Pair[Json, String]]("Unexpected end of JSON input")
+          } else if (consumeWordAfter(s, "null")) {
+            Result.Ok[String, Pair[Json, String]](Pair.Mk(Json.JNull, strSlice(s, 4z, strLen(s))))
+          } else if (consumeWordAfter(s, "true")) {
+            Result.Ok[String, Pair[Json, String]](Pair.Mk(Json.JBool(true), strSlice(s, 4z, strLen(s))))
+          } else if (consumeWordAfter(s, "false")) {
+            Result.Ok[String, Pair[Json, String]](Pair.Mk(Json.JBool(false), strSlice(s, 5z, strLen(s))))
+          } else if (strStartsWith(s, "\"")) {
+            parseJsonStr(sub, s) match {
+              case Result.Ok(Pair.Mk(strVal, rest)) =>
+                Result.Ok[String, Pair[Json, String]](Pair.Mk(Json.JStr(strVal), rest))
+              case Result.Err(err) =>
+                Result.Err[String, Pair[Json, String]](err)
+            }
+          } else if (strStartsWith(s, "[")) {
+            val afterOpen = strTrim(strSlice(s, 1z, strLen(s)))
+            if (strStartsWith(afterOpen, "]")) {
+              Result.Ok[String, Pair[Json, String]](Pair.Mk(Json.JArrEmpty, strSlice(afterOpen, 1z, strLen(afterOpen))))
+            } else {
+              parseArrFuel(sub, afterOpen, Json.JArrEmpty)
+            }
+          } else if (strStartsWith(s, "{")) {
+            val afterOpen = strTrim(strSlice(s, 1z, strLen(s)))
+            if (strStartsWith(afterOpen, "}")) {
+              Result.Ok[String, Pair[Json, String]](Pair.Mk(Json.JObjEmpty, strSlice(afterOpen, 1z, strLen(afterOpen))))
+            } else {
+              parseObjFuel(sub, afterOpen, Json.JObjEmpty)
+            }
+          } else {
+            parseJsonInt(sub, s)
+          }
+        }
+      }
+    }
+
+    def parseArrFuel(fuel: Nat, input: String, revAcc: Json): Result[String, Pair[Json, String]] = {
+      fuel match {
+        case Nat.Zero =>
+          Result.Err[String, Pair[Json, String]]("JSON array size or nesting limit exceeded")
+        case Nat.Succ(sub) =>
+          parseValFuel(sub, input) match {
+            case Result.Err(err) =>
+              Result.Err[String, Pair[Json, String]](err)
+            case Result.Ok(Pair.Mk(elem, rest1)) => {
+              val nextAcc = Json.JArrCons(elem, revAcc)
+              val r = strTrim(rest1)
+              if (strStartsWith(r, ",")) {
+                parseArrFuel(sub, strSlice(r, 1z, strLen(r)), nextAcc)
+              } else if (strStartsWith(r, "]")) {
+                Result.Ok[String, Pair[Json, String]](
+                  Pair.Mk(revArrAcc(nextAcc, Json.JArrEmpty), strSlice(r, 1z, strLen(r)))
+                )
+              } else {
+                Result.Err[String, Pair[Json, String]]("Expected ',' or ']' in JSON array")
+              }
+            }
+          }
+      }
+    }
+
+    def parseObjFuel(fuel: Nat, input: String, revAcc: Json): Result[String, Pair[Json, String]] = {
+      fuel match {
+        case Nat.Zero =>
+          Result.Err[String, Pair[Json, String]]("JSON object size or nesting limit exceeded")
+        case Nat.Succ(sub) =>
+          parseJsonStr(sub, input) match {
+            case Result.Err(err) =>
+              Result.Err[String, Pair[Json, String]](err)
+            case Result.Ok(Pair.Mk(key, afterKey)) => {
+              val c = strTrim(afterKey)
+              if (!strStartsWith(c, ":")) {
+                Result.Err[String, Pair[Json, String]]("Expected ':' after JSON object key")
+              } else {
+                parseValFuel(sub, strSlice(c, 1z, strLen(c))) match {
+                  case Result.Err(err) =>
+                    Result.Err[String, Pair[Json, String]](err)
+                  case Result.Ok(Pair.Mk(v, rest1)) => {
+                    val nextAcc = Json.JObjCons(key, v, revAcc)
+                    val r = strTrim(rest1)
+                    if (strStartsWith(r, ",")) {
+                      parseObjFuel(sub, strSlice(r, 1z, strLen(r)), nextAcc)
+                    } else if (strStartsWith(r, "}")) {
+                      Result.Ok[String, Pair[Json, String]](
+                        Pair.Mk(revObjAcc(nextAcc, Json.JObjEmpty), strSlice(r, 1z, strLen(r)))
+                      )
+                    } else {
+                      Result.Err[String, Pair[Json, String]]("Expected ',' or '}' in JSON object")
+                    }
+                  }
+                }
+              }
+            }
+          }
+      }
+    }
+  }
+
+  def jsonParseBounded(fuel: Nat, input: String): Result[String, Json] = {
+    parseValFuel(fuel, input) match {
+      case Result.Err(err) => Result.Err[String, Json](err)
+      case Result.Ok(Pair.Mk(v, rest)) =>
+        if (isEmpty(strTrim(rest))) {
+          Result.Ok[String, Json](v)
+        } else {
+          Result.Err[String, Json]("Trailing characters after JSON value")
+        }
+    }
+  }
+
+  def jsonParse(input: String): Result[String, Json] =
+    jsonParseBounded(128, input)
+
+  // =========================================================================
+  // Verified Properties (100% Axiom-Free)
+  // =========================================================================
+
+  property jGetObjConsSame(k: String, v: Json, rest: Json):
+    jGet(Json.JObjCons(k, v, rest), k) === Option.Some[Json](v) = by {
+    refl
+  }
+
+  property jGetObjConsOther(
+    k1: String,
+    k2: String,
+    v: Json,
+    rest: Json,
+    hDiff: (k1 == k2) === false
+  ): jGet(Json.JObjCons(k1, v, rest), k2) === jGet(rest, k2) = by {
+    unfold(jGet)
+    rewrite(hDiff)
+    refl
+  }
+
+  property jsonRoundTripObject:
+    jsonParse("{\"title\":\"Ship \\\"v1\\\"\",\"priority\":1,\"done\":false}") ===
+      Result.Ok[String, Json](
+        jObj([
+          jField("title", jStr("Ship \"v1\"")),
+          jField("priority", jInt(1z)),
+          jField("done", jBool(false))
+        ])
+      ) = by {
+    reflexivity
+  }
+
+  property jsonRoundTripArray:
+    jsonParse("[null, true, -42, {\"ok\": 1}]") ===
+      Result.Ok[String, Json](
+        jArr([
+          jNull,
+          jBool(true),
+          jInt(-42z),
+          jObj([jField("ok", jInt(1z))])
+        ])
+      ) = by {
+    reflexivity
+  }
+
+  property jsonParseInvalidErr:
+    resIsErr[String, Json](jsonParse("{\"unterminated\": ")) === true = by {
+    reflexivity
+  }
+}

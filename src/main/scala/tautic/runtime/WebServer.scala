@@ -71,7 +71,9 @@ object WebServer {
           (exchange: HttpExchange) => {
             try {
               val methodVal = encodeMethod(exchange.getRequestMethod)
-              val path = Option(exchange.getRequestURI.getPath).getOrElse("/")
+              val rawPath = Option(exchange.getRequestURI.getPath).getOrElse("/")
+              val rawQuery = Option(exchange.getRequestURI.getRawQuery).filter(_.nonEmpty)
+              val path = rawQuery.map(q => s"$rawPath?$q").getOrElse(rawPath)
               val reqBody = new String(exchange.getRequestBody.readAllBytes(), StandardCharsets.UTF_8)
               val reqVal = Value.VCtor(
                 "HttpRequest",
@@ -94,7 +96,12 @@ object WebServer {
 
               val (status, contentType, body) = decodeResponse(respVal)
               val bodyBytes = body.getBytes(StandardCharsets.UTF_8)
-              exchange.getResponseHeaders.set("Content-Type", contentType)
+              if (contentType.startsWith("redirect:")) {
+                exchange.getResponseHeaders.set("Location", contentType.stripPrefix("redirect:"))
+                exchange.getResponseHeaders.set("Content-Type", "text/plain; charset=utf-8")
+              } else {
+                exchange.getResponseHeaders.set("Content-Type", contentType)
+              }
               exchange.getResponseHeaders.set("Cache-Control", "no-store")
               exchange.sendResponseHeaders(status, bodyBytes.length.toLong)
               val out = exchange.getResponseBody

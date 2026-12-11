@@ -1,0 +1,160 @@
+module StrMap {
+  import Prelude.*
+  import List.*
+  import String.*
+
+  // =========================================================================
+  // Verified String Key-Value Map (String -> Value)
+  // 0-Axiom McCarthy Select-Update Laws
+  // =========================================================================
+
+  enum StrMap[Value: Type]: Type {
+    case Empty
+    case Bind(key: String, value: Value, rest: StrMap[Value])
+  }
+
+  def strMapEmpty[Value]: StrMap[Value] = StrMap.Empty[Value]
+
+  def strMapPut[Value](m: StrMap[Value], key: String, value: Value): StrMap[Value] =
+    StrMap.Bind[Value](key, value, m)
+
+  def strMapGet[Value](m: StrMap[Value], key: String): Option[Value] = {
+    m match {
+      case StrMap.Empty => Option.None[Value]
+      case StrMap.Bind(k, v, rest) =>
+        if (k == key) {
+          Option.Some[Value](v)
+        } else {
+          strMapGet[Value](rest, key)
+        }
+    }
+  }
+
+  def strMapContains[Value](m: StrMap[Value], key: String): Bool = {
+    strMapGet[Value](m, key) match {
+      case Option.None    => false
+      case Option.Some(_) => true
+    }
+  }
+
+  def strMapRemove[Value](m: StrMap[Value], key: String): StrMap[Value] = {
+    m match {
+      case StrMap.Empty => StrMap.Empty[Value]
+      case StrMap.Bind(k, v, rest) =>
+        if (k == key) {
+          strMapRemove[Value](rest, key)
+        } else {
+          StrMap.Bind[Value](k, v, strMapRemove[Value](rest, key))
+        }
+    }
+  }
+
+  def strMapGetOrElse[Value](m: StrMap[Value], key: String, fallback: Value): Value = {
+    strMapGet[Value](m, key) match {
+      case Option.None    => fallback
+      case Option.Some(v) => v
+    }
+  }
+
+  def strMapFromList[Value](entries: List[Pair[String, Value]]): StrMap[Value] = {
+    entries match {
+      case List.Nil => StrMap.Empty[Value]
+      case List.Cons(Pair.Mk(k, v), rest) =>
+        StrMap.Bind[Value](k, v, strMapFromList[Value](rest))
+    }
+  }
+
+  def strMapToList[Value](m: StrMap[Value]): List[Pair[String, Value]] = {
+    m match {
+      case StrMap.Empty => List.Nil[Pair[String, Value]]
+      case StrMap.Bind(k, v, rest) =>
+        List.Cons[Pair[String, Value]](Pair.Mk(k, v), strMapToList[Value](rest))
+    }
+  }
+
+  def strMapSize[Value](m: StrMap[Value]): Z = {
+    m match {
+      case StrMap.Empty           => 0z
+      case StrMap.Bind(_, _, rest) => 1z + strMapSize[Value](rest)
+    }
+  }
+
+  def strMapKeys[Value](m: StrMap[Value]): List[String] = {
+    m match {
+      case StrMap.Empty           => List.Nil[String]
+      case StrMap.Bind(k, _, rest) => List.Cons[String](k, strMapKeys[Value](rest))
+    }
+  }
+
+  def strMapValues[Value](m: StrMap[Value]): List[Value] = {
+    m match {
+      case StrMap.Empty           => List.Nil[Value]
+      case StrMap.Bind(_, v, rest) => List.Cons[Value](v, strMapValues[Value](rest))
+    }
+  }
+
+  // =========================================================================
+  // Verified McCarthy Select-Update Properties (100% Axiom-Free)
+  // =========================================================================
+
+  @simp
+  property strMapGetEmpty[Value](key: String):
+    strMapGet[Value](strMapEmpty[Value], key) === Option.None[Value] = by {
+    refl
+  }
+
+  @simp
+  property strMapGetPutSame[Value](m: StrMap[Value], key: String, value: Value):
+    strMapGet[Value](strMapPut[Value](m, key, value), key) === Option.Some[Value](value) = by {
+    refl
+  }
+
+  property strMapGetPutOther[Value](
+    m: StrMap[Value],
+    k1: String,
+    k2: String,
+    value: Value,
+    hDiff: (k1 == k2) === false
+  ): strMapGet[Value](strMapPut[Value](m, k1, value), k2) === strMapGet[Value](m, k2) = by {
+    unfold(strMapPut)
+    unfold(strMapGet)
+    rewrite(hDiff)
+    refl
+  }
+
+  @simp
+  property strMapContainsPutSame[Value](m: StrMap[Value], key: String, value: Value):
+    strMapContains[Value](strMapPut[Value](m, key, value), key) === true = by {
+    refl
+  }
+
+  @simp
+  property strMapGetRemoveSame[Value](m: StrMap[Value], key: String):
+    strMapGet[Value](strMapRemove[Value](m, key), key) === Option.None[Value] = by {
+    induction(m) {
+      case Empty => { refl }
+      case Bind(k, v, rest, ih) => {
+        unfold(strMapRemove)
+        cases(k == key, cmp) {
+          case True => { exact(ih) }
+          case False => {
+            unfold(strMapGet)
+            rewrite(cmp)
+            exact(ih)
+          }
+        }
+      }
+    }
+  }
+
+  property strMapConcreteSpec:
+    strMapGet[Z](
+      strMapRemove[Z](
+        strMapPut[Z](strMapPut[Z](strMapEmpty[Z], "alpha", 1z), "beta", 2z),
+        "alpha"
+      ),
+      "beta"
+    ) === Option.Some[Z](2z) = by {
+    reflexivity
+  }
+}

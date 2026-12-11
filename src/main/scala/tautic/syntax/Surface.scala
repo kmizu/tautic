@@ -94,7 +94,7 @@ enum Pattern {
   case ListLit(elements: List[Pattern], span: Span)
 }
 
-final case class MatchCase(pattern: Pattern, body: SurfaceExpr, span: Span)
+final case class MatchCase(pattern: Pattern, body: SurfaceExpr, span: Span, guard: Option[SurfaceExpr] = None)
 
 final case class CalcStep(rhs: SurfaceExpr, proof: SurfaceExpr, span: Span)
 

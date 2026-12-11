@@ -86,3 +86,6 @@ Tautic ships with three complete, interactive business-logic Web applications (e
 3. **Seat Reservation & Cancellation-Fee Refund ([examples/VerifiedBookingApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedBookingApp.taut))**:
    - Proves `available + held + confirmed === 50` (zero double-booking), exact 20% cancellation fee + refund conservation (`customerBalance + venueRevenue === 100_000`), and sold-out rejection.
    - Run: `./bin/tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict`
+4. **Full-Stack Task Tracker + JSON REST API ([examples/VerifiedTaskTrackerApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedTaskTrackerApp.taut))**:
+   - Combines URL query filtering (`GET /api/tasks?status=open`), URL-decoded HTML forms (`POST /tasks` with `redirectTo("/")`), RFC 8259 JSON REST creation (`POST /api/tasks` parsed by `jsonParse`), match-guarded path routing (`POST /api/tasks/<id>/complete`), XSS-safe HTML (`safeLi` / `htmlEscape`), and an LTL `Always` invariant (`openCount + doneCount === totalCount <= nextId`).
+   - Run: `./bin/tautic serve-web examples/VerifiedTaskTrackerApp.taut --port 8083 --strict`

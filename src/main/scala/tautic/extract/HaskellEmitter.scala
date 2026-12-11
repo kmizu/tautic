@@ -259,6 +259,14 @@ object HaskellEmitter {
             s"(case (P.reads $s :: [(P.Integer, P.String)]) of { [(_, \"\")] -> $trueCtor; _ -> $falseCtor })"
           case (tautic.kernel.StrPrimOp.ToZ, List(s)) =>
             s"(case (P.reads $s :: [(P.Integer, P.String)]) of { [(n, \"\")] -> n; _ -> (0 :: P.Integer) })"
+          case (tautic.kernel.StrPrimOp.IndexOf, List(s, sub)) =>
+            s"(if P.null $sub then (0 :: P.Integer) else let _go i xs = if P.take (P.length $sub) xs P.== $sub then i else case xs of { [] -> (-1 :: P.Integer); (_:ys) -> _go (i P.+ 1) ys } in _go (0 :: P.Integer) $s)"
+          case (tautic.kernel.StrPrimOp.Replace, List(s, old, rep)) =>
+            s"(if P.null $old then $s else let _n = P.length $old; _go [] = []; _go xs@(y:ys) = if P.take _n xs P.== $old then $rep P.++ _go (P.drop _n xs) else y : _go ys in _go $s)"
+          case (tautic.kernel.StrPrimOp.Trim, List(s)) =>
+            s"(let _ws c = c P.== ' ' P.|| c P.== '\\t' P.|| c P.== '\\n' P.|| c P.== '\\r' in P.reverse (P.dropWhile _ws (P.reverse (P.dropWhile _ws $s))))"
+          case (tautic.kernel.StrPrimOp.StartsWith, List(s, pre)) =>
+            s"(if P.take (P.length $pre) $s P.== $pre then $trueCtor else $falseCtor)"
           case _ => """P.error "Tautic invalid StrOp arity""""
         }
 

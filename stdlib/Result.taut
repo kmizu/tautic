@@ -1,0 +1,122 @@
+module Result {
+  import Prelude.*
+
+  // =========================================================================
+  // Total Error-Handling Result Type (0 Axioms, Monadic Laws Verified)
+  // =========================================================================
+
+  enum Result[E: Type, A: Type]: Type {
+    case Ok(value: A)
+    case Err(error: E)
+  }
+
+  def resIsOk[E: Type, A: Type](r: Result[E, A]): Bool = {
+    r match {
+      case Result.Ok(_)  => true
+      case Result.Err(_) => false
+    }
+  }
+
+  def resIsErr[E: Type, A: Type](r: Result[E, A]): Bool = {
+    r match {
+      case Result.Ok(_)  => false
+      case Result.Err(_) => true
+    }
+  }
+
+  def resMap[E: Type, A: Type, B: Type](f: A => B, r: Result[E, A]): Result[E, B] = {
+    r match {
+      case Result.Ok(v)  => Result.Ok[E, B](f(v))
+      case Result.Err(e) => Result.Err[E, B](e)
+    }
+  }
+
+  def resFlatMap[E: Type, A: Type, B: Type](r: Result[E, A], f: A => Result[E, B]): Result[E, B] = {
+    r match {
+      case Result.Ok(v)  => f(v)
+      case Result.Err(e) => Result.Err[E, B](e)
+    }
+  }
+
+  def resMapErr[E1: Type, E2: Type, A: Type](f: E1 => E2, r: Result[E1, A]): Result[E2, A] = {
+    r match {
+      case Result.Ok(v)  => Result.Ok[E2, A](v)
+      case Result.Err(e) => Result.Err[E2, A](f(e))
+    }
+  }
+
+  def resGetOrElse[E: Type, A: Type](r: Result[E, A], fallback: A): A = {
+    r match {
+      case Result.Ok(v)  => v
+      case Result.Err(_) => fallback
+    }
+  }
+
+  def resOrElse[E: Type, A: Type](r: Result[E, A], fallback: Result[E, A]): Result[E, A] = {
+    r match {
+      case Result.Ok(v)  => Result.Ok[E, A](v)
+      case Result.Err(_) => fallback
+    }
+  }
+
+  def resFromOption[E: Type, A: Type](opt: Option[A], errIfNone: E): Result[E, A] = {
+    opt match {
+      case Option.Some(v) => Result.Ok[E, A](v)
+      case Option.None    => Result.Err[E, A](errIfNone)
+    }
+  }
+
+  def resEnsure[E: Type, A: Type](cond: Bool, err: E, value: A): Result[E, A] = {
+    if (cond) Result.Ok[E, A](value) else Result.Err[E, A](err)
+  }
+
+  // =========================================================================
+  // Verified Functor & Monad Laws (100% Axiom-Free)
+  // =========================================================================
+
+  @simp
+  property resMapId[E: Type, A: Type](r: Result[E, A]):
+    resMap[E, A, A]((x: A) => x, r) === r = by {
+    cases(r) {
+      case Ok(_)  => { refl }
+      case Err(_) => { refl }
+    }
+  }
+
+  property resMapCompose[E: Type, A: Type, B: Type, C: Type](
+    g: B => C,
+    f: A => B,
+    r: Result[E, A]
+  ): resMap[E, B, C](g, resMap[E, A, B](f, r)) === resMap[E, A, C]((x: A) => g(f(x)), r) = by {
+    cases(r) {
+      case Ok(_)  => { refl }
+      case Err(_) => { refl }
+    }
+  }
+
+  property resLeftId[E: Type, A: Type, B: Type](a: A, f: A => Result[E, B]):
+    resFlatMap[E, A, B](Result.Ok[E, A](a), f) === f(a) = by {
+    refl
+  }
+
+  @simp
+  property resRightId[E: Type, A: Type](r: Result[E, A]):
+    resFlatMap[E, A, A](r, (x: A) => Result.Ok[E, A](x)) === r = by {
+    cases(r) {
+      case Ok(_)  => { refl }
+      case Err(_) => { refl }
+    }
+  }
+
+  property resAssoc[E: Type, A: Type, B: Type, C: Type](
+    r: Result[E, A],
+    f: A => Result[E, B],
+    g: B => Result[E, C]
+  ): resFlatMap[E, B, C](resFlatMap[E, A, B](r, f), g) ===
+     resFlatMap[E, A, C](r, (x: A) => resFlatMap[E, B, C](f(x), g)) = by {
+    cases(r) {
+      case Ok(_)  => { refl }
+      case Err(_) => { refl }
+    }
+  }
+}

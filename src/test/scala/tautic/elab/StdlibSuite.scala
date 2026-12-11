@@ -155,10 +155,25 @@ class StdlibSuite extends FunSuite {
     for (sym <- List("foldLeft", "ForallList", "foldInvariant", "foldInvariantSimple", "sumZ", "sumZNonNeg", "forallListMap", "forallListFilter", "forallListAppend")) {
       assert(verifyEnv.kernelEnv.defs.contains(sym), s"Missing Verify symbol $sym")
     }
+    val resEnv = checkStdlibFile("Result.taut")
+    assertEquals(resEnv.kernelEnv.allPartialDefs, Set.empty[String], "Result.taut must be 100% total")
+    for (sym <- List("resMap", "resFlatMap", "resMapId", "resLeftId", "resRightId", "resAssoc")) {
+      assert(resEnv.kernelEnv.defs.contains(sym), s"Missing Result symbol $sym")
+    }
+    val smEnv = checkStdlibFile("StrMap.taut")
+    assertEquals(smEnv.kernelEnv.allPartialDefs, Set.empty[String], "StrMap.taut must be 100% total")
+    for (sym <- List("strMapPut", "strMapGet", "strMapGetEmpty", "strMapGetPutSame", "strMapGetPutOther", "strMapGetRemoveSame")) {
+      assert(smEnv.kernelEnv.defs.contains(sym), s"Missing StrMap symbol $sym")
+    }
+    val jsonEnv = checkStdlibFile("Json.taut")
+    assertEquals(jsonEnv.kernelEnv.allPartialDefs, Set.empty[String], "Json.taut must be 100% total")
+    for (sym <- List("jsonEncode", "jsonParse", "jGetStr", "jGetInt", "jGetObjConsSame", "jsonRoundTripObject", "jsonRoundTripArray")) {
+      assert(jsonEnv.kernelEnv.defs.contains(sym), s"Missing Json symbol $sym")
+    }
   }
 
   test("all examples/*.taut verify 100% axiom-free") {
-    for (example <- List("HelloProof.taut", "HelloApp.taut", "VerifiedEffects.taut", "VerifiedWebApp.taut", "VerifiedEcommerceApp.taut", "VerifiedEscrowApp.taut", "VerifiedBookingApp.taut", "VerifiedPayroll.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedContracts.taut", "VerifiedMachineInt.taut", "VerifiedIO.taut")) {
+    for (example <- List("HelloProof.taut", "HelloApp.taut", "VerifiedEffects.taut", "VerifiedWebApp.taut", "VerifiedEcommerceApp.taut", "VerifiedEscrowApp.taut", "VerifiedBookingApp.taut", "VerifiedPayroll.taut", "VerifiedTaskTrackerApp.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedContracts.taut", "VerifiedMachineInt.taut", "VerifiedIO.taut")) {
       val path = Paths.get("examples", example)
       val source = java.nio.file.Files.readString(path)
       Elaborator.checkFile(path, ElabEnv(searchPaths = searchPaths)) match {

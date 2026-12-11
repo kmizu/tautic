@@ -649,11 +649,21 @@ object Parser {
     }
 
     private def parsePropEquality(): SurfaceExpr = {
-      var left = parseComparison()
+      var left = parsePipe()
       while (current.kind == TokenKind.EqEqEq || current.kind == TokenKind.BangEqEq) {
         val op = if (advance().kind == TokenKind.EqEqEq) "===" else "!=="
-        val right = parseComparison()
+        val right = parsePipe()
         left = SurfaceExpr.BinaryOpExpr(op, left, right, left.span.merge(right.span))
+      }
+      left
+    }
+
+    private def parsePipe(): SurfaceExpr = {
+      var left = parseComparison()
+      while (current.kind == TokenKind.PipeGt) {
+        advance()
+        val right = parseComparison()
+        left = SurfaceExpr.CallExpr(right, List(left), left.span.merge(right.span))
       }
       left
     }
@@ -853,9 +863,14 @@ object Parser {
     private def parseMatchCase(): MatchCase = {
       val start = expect(TokenKind.KwCase, "'case'")
       val pattern = parsePattern()
+      val guard =
+        if (current.kind == TokenKind.KwIf) {
+          advance()
+          Some(parseLogicOr())
+        } else None
       expect(TokenKind.FatArrow, "'=>' in match case")
       val body = expr()
-      MatchCase(pattern, body, start.span.merge(body.span))
+      MatchCase(pattern, body, start.span.merge(body.span), guard)
     }
 
     private def parsePattern(): Pattern = {
@@ -1058,6 +1073,7 @@ object Parser {
     private object DoStep {
       final case class Bind(name: String, typeAnn: Option[SurfaceExpr], action: SurfaceExpr, span: Span) extends DoStep
       final case class LetVal(name: String, typeAnn: Option[SurfaceExpr], value: SurfaceExpr, span: Span) extends DoStep
+      final case class LetPair(p1: Pattern, p2: Pattern, value: SurfaceExpr, span: Span) extends DoStep
       final case class Action(expr: SurfaceExpr, span: Span) extends DoStep
     }
 
@@ -1073,24 +1089,31 @@ object Parser {
       while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
         if (current.kind == TokenKind.KwVal) {
           val valTok = advance()
-          val (rawName, _) =
-            if (current.kind == TokenKind.Underscore) {
-              val u = advance()
-              ("_", u.span)
-            } else expectIdent("variable name in 'do' block")
-          val typeAnn =
-            if (current.kind == TokenKind.Colon) {
-              advance()
-              Some(expr())
-            } else None
-          if (current.kind == TokenKind.LeftArrow) {
-            advance()
-            val action = expr()
-            steps += DoStep.Bind(rawName, typeAnn, action, valTok.span.merge(action.span))
-          } else {
-            expect(TokenKind.Eq, "'<-' or '=' after 'val' in 'do' block")
+          if (current.kind == TokenKind.LParen) {
+            val (p1, p2) = parsePairDestructBinders()
+            expect(TokenKind.Eq, "'=' after pair destructuring in 'do' block")
             val rhs = expr()
-            steps += DoStep.LetVal(rawName, typeAnn, rhs, valTok.span.merge(rhs.span))
+            steps += DoStep.LetPair(p1, p2, rhs, valTok.span.merge(rhs.span))
+          } else {
+            val (rawName, _) =
+              if (current.kind == TokenKind.Underscore) {
+                val u = advance()
+                ("_", u.span)
+              } else expectIdent("variable name in 'do' block")
+            val typeAnn =
+              if (current.kind == TokenKind.Colon) {
+                advance()
+                Some(expr())
+              } else None
+            if (current.kind == TokenKind.LeftArrow) {
+              advance()
+              val action = expr()
+              steps += DoStep.Bind(rawName, typeAnn, action, valTok.span.merge(action.span))
+            } else {
+              expect(TokenKind.Eq, "'<-' or '=' after 'val' in 'do' block")
+              val rhs = expr()
+              steps += DoStep.LetVal(rawName, typeAnn, rhs, valTok.span.merge(rhs.span))
+            }
           }
         } else {
           val e = expr()
@@ -1113,6 +1136,10 @@ object Parser {
           val binderName = if (rawName == "_") s"_doLet$idx" else rawName
           val tailExpr = desugar(rest, idx + 1)
           SurfaceExpr.BlockExpr(List(BlockStatement.LocalVal(binderName, typeAnn, value, sp)), tailExpr, sp.merge(tailExpr.span))
+        case DoStep.LetPair(p1, p2, value, sp) :: rest =>
+          val tailExpr = desugar(rest, idx + 1)
+          val pat = Pattern.Ctor(Some("Pair"), "Mk", List(p1, p2), sp)
+          SurfaceExpr.MatchExpr(value, None, List(MatchCase(pat, tailExpr, sp.merge(tailExpr.span))), sp.merge(tailExpr.span))
         case DoStep.Bind(rawName, typeAnn, action, sp) :: rest =>
           val binderName = if (rawName == "_") s"_doBind$idx" else rawName
           val tailExpr = desugar(rest, idx + 1)
@@ -1164,6 +1191,34 @@ object Parser {
       }
     }
 
+    private def parsePairDestructBinders(): (Pattern, Pattern) = {
+      expect(TokenKind.LParen, "'(' in pair destructuring")
+      def parseSlot(label: String): Pattern =
+        if (current.kind == TokenKind.Underscore) {
+          val u = advance()
+          Pattern.Wildcard(u.span)
+        } else {
+          val (n, sp) = expectIdent(label)
+          Pattern.Var(n, sp)
+        }
+      val p1 = parseSlot("first variable in pair destructuring")
+      expect(TokenKind.Comma, "',' in pair destructuring 'val (a, b) = ...'")
+      val p2 = parseSlot("second variable in pair destructuring")
+      expect(TokenKind.RParen, "')' in pair destructuring")
+      (p1, p2)
+    }
+
+    private sealed trait ParsedBlockItem {
+      def span: Span
+    }
+    private object ParsedBlockItem {
+      final case class Stmt(stmt: BlockStatement, span: Span) extends ParsedBlockItem
+      final case class PairBind(p1: Pattern, p2: Pattern, value: SurfaceExpr, span: Span) extends ParsedBlockItem
+      final case class Expr(expr: SurfaceExpr) extends ParsedBlockItem {
+        def span: Span = expr.span
+      }
+    }
+
     private def parseBlockExpr(): SurfaceExpr = {
       val start = expect(TokenKind.LBrace, "'{'")
       // Refinement type `{ x: T | P(x) }` (desugars to `Subset[T, (x: T) => P(x)]`)
@@ -1177,20 +1232,29 @@ object Parser {
         return SurfaceExpr.RefinementExpr(binderName, baseType, predExpr, start.span.merge(end.span))
       }
 
-      val statements = List.newBuilder[BlockStatement]
+      val items = List.newBuilder[ParsedBlockItem]
       skipSemis()
       while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
         if (current.kind == TokenKind.KwVal) {
           val valStart = advance()
-          val (name, _) = expectIdent("local val name")
-          val typeAnn =
-            if (current.kind == TokenKind.Colon) {
-              advance()
-              Some(expr())
-            } else None
-          expect(TokenKind.Eq, "'=' in local val")
-          val value = expr()
-          statements += BlockStatement.LocalVal(name, typeAnn, value, valStart.span.merge(value.span))
+          if (current.kind == TokenKind.LParen) {
+            val (p1, p2) = parsePairDestructBinders()
+            expect(TokenKind.Eq, "'=' after pair destructuring")
+            val value = expr()
+            items += ParsedBlockItem.PairBind(p1, p2, value, valStart.span.merge(value.span))
+          } else {
+            val (name, _) = expectIdent("local val name")
+            val typeAnn =
+              if (current.kind == TokenKind.Colon) {
+                advance()
+                Some(expr())
+              } else None
+            expect(TokenKind.Eq, "'=' in local val")
+            val value = expr()
+            val stmtSpan = valStart.span.merge(value.span)
+            val stmt = BlockStatement.LocalVal(name, typeAnn, value, stmtSpan)
+            items += ParsedBlockItem.Stmt(stmt, stmtSpan)
+          }
         } else if (current.kind == TokenKind.Ident("assert") && peek(1).kind == TokenKind.LParen) {
           val assertStart = advance()
           expect(TokenKind.LParen, "'(' after 'assert'")
@@ -1204,29 +1268,61 @@ object Parser {
             case _ => None
           }
           val endSp = proofOpt.map(_.span).getOrElse(closeParen.span)
-          statements += BlockStatement.AssertStmt(propExpr, proofOpt, assertStart.span.merge(endSp))
+          val stmtSpan = assertStart.span.merge(endSp)
+          val stmt = BlockStatement.AssertStmt(propExpr, proofOpt, stmtSpan)
+          items += ParsedBlockItem.Stmt(stmt, stmtSpan)
         } else {
           val e = expr()
-          statements += BlockStatement.ExprStmt(e)
+          items += ParsedBlockItem.Expr(e)
         }
         skipSemis()
       }
       val end = expect(TokenKind.RBrace, "'}'")
-      val allStmts = statements.result()
-      allStmts match {
+      val allItems = items.result()
+      allItems match {
         case Nil =>
           fail("P013", "Empty block expression '{}' is not allowed", start.span.merge(end.span))
         case list =>
-          list.last match {
-            case BlockStatement.ExprStmt(finalExpr) =>
-              val prefix = list.init
-              if (prefix.isEmpty) finalExpr
-              else SurfaceExpr.BlockExpr(prefix, finalExpr, start.span.merge(end.span))
-            case BlockStatement.LocalVal(_, _, _, valSpan) =>
+          val finalExpr = list.last match {
+            case ParsedBlockItem.Expr(e) => e
+            case ParsedBlockItem.Stmt(BlockStatement.LocalVal(_, _, _, valSpan), _) =>
               fail("P014", "Block must end with a result expression, not a 'val' binding", valSpan)
-            case BlockStatement.AssertStmt(_, _, assertSpan) =>
+            case ParsedBlockItem.Stmt(BlockStatement.AssertStmt(_, _, assertSpan), _) =>
               fail("P014", "Block must end with a result expression, not an 'assert' statement", assertSpan)
+            case ParsedBlockItem.Stmt(BlockStatement.ExprStmt(e), _) =>
+              e
+            case ParsedBlockItem.PairBind(_, _, _, pSpan) =>
+              fail("P014", "Block must end with a result expression, not a 'val' destructuring", pSpan)
           }
+
+          var curExpr: SurfaceExpr = finalExpr
+          var pendingStmts: List[BlockStatement] = Nil
+          def flushStmts(): Unit = {
+            if (pendingStmts.nonEmpty) {
+              curExpr = SurfaceExpr.BlockExpr(pendingStmts, curExpr, start.span.merge(end.span))
+              pendingStmts = Nil
+            }
+          }
+
+          for (item <- list.init.reverse) {
+            item match {
+              case ParsedBlockItem.Stmt(stmt, _) =>
+                pendingStmts = stmt :: pendingStmts
+              case ParsedBlockItem.Expr(e) =>
+                pendingStmts = BlockStatement.ExprStmt(e) :: pendingStmts
+              case ParsedBlockItem.PairBind(p1, p2, rhs, pSpan) =>
+                flushStmts()
+                val pat = Pattern.Ctor(Some("Pair"), "Mk", List(p1, p2), pSpan)
+                curExpr = SurfaceExpr.MatchExpr(
+                  rhs,
+                  None,
+                  List(MatchCase(pat, curExpr, pSpan.merge(curExpr.span))),
+                  pSpan.merge(curExpr.span)
+                )
+            }
+          }
+          flushStmts()
+          curExpr
       }
     }
 

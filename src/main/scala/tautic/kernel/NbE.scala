@@ -215,6 +215,9 @@ object NbE {
       case (StrPrimOp.Concat, List(Value.VStrLit(a), Value.VStrLit(b)))   => Value.VStrLit(a + b)
       case (StrPrimOp.Len, List(Value.VStrLit(s)))                         => Value.VZLit(BigInt(s.length))
       case (StrPrimOp.Eq, List(Value.VStrLit(a), Value.VStrLit(b)))       => mkBool(a == b)
+      case (StrPrimOp.Eq, List(Value.VNeutral(NeutralHead.NVar(l1), Nil), Value.VNeutral(NeutralHead.NVar(l2), Nil)))
+          if l1 == l2 =>
+        mkBool(true)
       case (StrPrimOp.Contains, List(Value.VStrLit(s), Value.VStrLit(sub))) => mkBool(s.contains(sub))
       case (StrPrimOp.Slice, List(Value.VStrLit(s), Value.VZLit(st), Value.VZLit(en))) =>
         val len = s.length
@@ -230,6 +233,19 @@ object NbE {
         val trimmed = s.trim
         val n = try BigInt(trimmed) catch { case _: NumberFormatException => BigInt(0) }
         Value.VZLit(n)
+      case (StrPrimOp.IndexOf, List(Value.VStrLit(s), Value.VStrLit(sub))) =>
+        Value.VZLit(BigInt(s.indexOf(sub)))
+      case (StrPrimOp.Replace, List(Value.VStrLit(s), Value.VStrLit(old), Value.VStrLit(rep))) =>
+        Value.VStrLit(if (old.isEmpty) s else s.replace(old, rep))
+      case (StrPrimOp.Trim, List(Value.VStrLit(s))) =>
+        val isWs = (c: Char) => c == ' ' || c == '\t' || c == '\n' || c == '\r'
+        var lo = 0
+        var hi = s.length
+        while (lo < hi && isWs(s.charAt(lo))) lo += 1
+        while (hi > lo && isWs(s.charAt(hi - 1))) hi -= 1
+        Value.VStrLit(s.substring(lo, hi))
+      case (StrPrimOp.StartsWith, List(Value.VStrLit(s), Value.VStrLit(prefix))) =>
+        mkBool(s.startsWith(prefix))
       case _ =>
         Value.VNeutral(NeutralHead.NStrOp(op, args), Nil)
     }

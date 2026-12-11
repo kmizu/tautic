@@ -73,6 +73,7 @@ enum TokenKind {
   case LogicOr    // \/
   case AmpAmp     // &&
   case PipePipe   // ||
+  case PipeGt     // |>
   case Pipe       // |
   case SeqAll     // <;>
   case ColonColon // ::

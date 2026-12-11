@@ -393,6 +393,14 @@ object OCamlEmitter {
             s"(match Stdlib.Int64.of_string_opt (Stdlib.String.trim $s) with | Some _ -> $trueCtor | None -> $falseCtor)"
           case (tautic.kernel.StrPrimOp.ToZ, List(s)) =>
             s"(match Stdlib.Int64.of_string_opt (Stdlib.String.trim $s) with | Some n -> n | None -> 0L)"
+          case (tautic.kernel.StrPrimOp.IndexOf, List(s, sub)) =>
+            s"(let _s = $s and _sub = $sub in let _ls = Stdlib.String.length _s and _ln = Stdlib.String.length _sub in if _ln = 0 then 0L else let rec _go i = if i + _ln > _ls then (-1L) else if Stdlib.String.sub _s i _ln = _sub then Stdlib.Int64.of_int i else _go (i + 1) in _go 0)"
+          case (tautic.kernel.StrPrimOp.Replace, List(s, old, rep)) =>
+            s"(let _s = $s and _o = $old and _r = $rep in let _lo = Stdlib.String.length _o in if _lo = 0 then _s else let _ls = Stdlib.String.length _s in let _buf = Stdlib.Buffer.create _ls in let rec _go i = if i >= _ls then Stdlib.Buffer.contents _buf else if i + _lo <= _ls && Stdlib.String.sub _s i _lo = _o then (Stdlib.Buffer.add_string _buf _r; _go (i + _lo)) else (Stdlib.Buffer.add_char _buf (Stdlib.String.get _s i); _go (i + 1)) in _go 0)"
+          case (tautic.kernel.StrPrimOp.Trim, List(s)) =>
+            s"(let _s = $s and _ws c = c = ' ' || c = '\\t' || c = '\\n' || c = '\\r' in let _l = Stdlib.String.length _s in let rec _lo i = if i < _l && _ws (Stdlib.String.get _s i) then _lo (i + 1) else i in let _i = _lo 0 in let rec _hi j = if j > _i && _ws (Stdlib.String.get _s (j - 1)) then _hi (j - 1) else j in let _j = _hi _l in Stdlib.String.sub _s _i (_j - _i))"
+          case (tautic.kernel.StrPrimOp.StartsWith, List(s, pre)) =>
+            s"(let _s = $s and _p = $pre in let _ls = Stdlib.String.length _s and _lp = Stdlib.String.length _p in if _lp <= _ls && Stdlib.String.sub _s 0 _lp = _p then $trueCtor else $falseCtor)"
           case _ => """failwith "Tautic invalid StrOp arity""""
         }
 

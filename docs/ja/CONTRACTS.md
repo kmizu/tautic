@@ -196,3 +196,21 @@ property processEntryPreservesInv(budget: Z, ledger: PayrollLedger, entry: PayEn
 ```bash
 tautic run examples/VerifiedPayroll.taut --strict
 ```
+
+---
+
+## 7. 実アプリ向け構文（`|>`・`match` ガード・ペア分解）と `Result` / `StrMap` / `Json`
+
+実務の CLI / バックエンド / Web アプリを自然なスタイルで書けるよう、Tautic は公理 0・総計算（total）のまま次の機能と標準ライブラリを提供しています。
+
+1. **パイプライン演算子（`|>`）**:
+   - `x |> f |> g` を左結合で `g(f(x))` へ変換し、データ変換パイプラインを簡潔に書けます。
+2. **`match` ガード（`case pat if cond => ...`）**:
+   - `String` / `Z` および `enum` / `case class` のパターンに `if` 条件を記述でき、非ガードフォールバックが無い場合はコンパイル時に網羅性エラー（`E071`）で検出します。
+3. **ペア分割代入（`val (a, b) = expr`）**:
+   - `{ ... }` ブロックおよび `do { ... }` ブロック内で `Pair[A, B]` を直接分解できます（`_` も使用可能）。
+4. **実務向け標準ライブラリ拡張（公理 0）**:
+   - [stdlib/String.taut](https://github.com/kmizu/tautic/blob/main/stdlib/String.taut): `strIndexOf`・`strReplace`・`strTrim`・`strStartsWith`・`strEndsWith`・`strStripPrefix`・`strSplit`・`strSplitOnce`・`htmlEscape`・`jsonEscape`・`strEqRefl`。
+   - [stdlib/Result.taut](https://github.com/kmizu/tautic/blob/main/stdlib/Result.taut): `Result[E, A]`（`Ok` / `Err`）と `resMap`・`resFlatMap`・`resFromOption`・`resEnsure`（モナド則検証済み）。
+   - [stdlib/StrMap.taut](https://github.com/kmizu/tautic/blob/main/stdlib/StrMap.taut): `String` キーマップと McCarthy 選択・更新則。
+   - [stdlib/Json.taut](https://github.com/kmizu/tautic/blob/main/stdlib/Json.taut): 全計算 JSON パーサ `jsonParse`・エンコーダ `jsonEncode`・アクセサ（`jGetStr` / `jGetInt` / `jGetBool`）。

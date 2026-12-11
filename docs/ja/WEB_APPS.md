@@ -86,3 +86,6 @@ curl -X POST http://localhost:8080/api/tasks -d "Ship Tautic Web" # -> 201
 3. **チケット・座席予約＆キャンセル返金（[examples/VerifiedBookingApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedBookingApp.taut)）**
    - ダブルブッキング完全禁止（`available + held + confirmed === 50`）、20% キャンセル手数料差し引き後の返金・売上一致（`customerBalance + venueRevenue === 100_000`）、完売時拒否を公理 0 で証明。
    - 起動: `./bin/tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict`
+4. **フルスタック・タスク管理＆JSON REST API（[examples/VerifiedTaskTrackerApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedTaskTrackerApp.taut)）**
+   - URL クエリ絞り込み（`GET /api/tasks?status=open`）、URL デコード付き HTML フォーム投稿（`POST /tasks` ＋ `303 redirectTo("/")`）、`jsonParse` による JSON POST（`POST /api/tasks`）、`match` ガードによる動的パスルーティング（`POST /api/tasks/<id>/complete`）、XSS エスケープ済み HTML（`safeLi` / `htmlEscape`）を備え、`Always` 不変条件（`openCount + doneCount === totalCount <= nextId`）と XSS エスケープを公理 0 で証明。
+   - 起動: `./bin/tautic serve-web examples/VerifiedTaskTrackerApp.taut --port 8083 --strict`

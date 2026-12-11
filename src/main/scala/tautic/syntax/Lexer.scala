@@ -130,6 +130,7 @@ object Lexer {
           else if (matches("\\/")) { advance(); advance(); Right(TokenKind.LogicOr) }
           else if (matches("&&")) { advance(); advance(); Right(TokenKind.AmpAmp) }
           else if (matches("||")) { advance(); advance(); Right(TokenKind.PipePipe) }
+          else if (matches("|>")) { advance(); advance(); Right(TokenKind.PipeGt) }
           else if (matches("::")) { advance(); advance(); Right(TokenKind.ColonColon) }
           else if (matches("++")) { advance(); advance(); Right(TokenKind.PlusPlus) }
           else if (ch == '|') { advance(); Right(TokenKind.Pipe) }

@@ -1,0 +1,415 @@
+module VerifiedTaskTrackerApp {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Result.*
+  import StrMap.*
+  import Json.*
+  import Web.*
+  import Temporal.*
+
+  // =========================================================================
+  // Real-World Full-Stack Verified Web App: Task Tracker + JSON REST API
+  //
+  // Combines:
+  //   - `stdlib/Json.taut`   (parse JSON POST bodies & serialize responses)
+  //   - `stdlib/Web.taut`    (query params, URL-decoded forms, XSS-safe HTML, 303 redirects)
+  //   - `stdlib/Result.taut` (total input validation without exceptions)
+  //   - `stdlib/Temporal.taut` (universal LTL Always safety proof over all HTTP traces)
+  //   - Practical syntax: `|>`, `case p if cond => ...`, `val (a, b) = ...`, `s"..."`, `.copy(...)`
+  //
+  // Run live: `./bin/tautic serve-web examples/VerifiedTaskTrackerApp.taut --port 8080 --strict`
+  // =========================================================================
+
+  case class Task(
+    id: Z,
+    title: String,
+    priority: Z,
+    done: Bool
+  )
+
+  case class TrackerState(
+    nextId: Z,
+    totalCount: Z,
+    openCount: Z,
+    doneCount: Z,
+    tasks: List[Task]
+  )
+
+  def initTracker: TrackerState =
+    TrackerState(0z, 0z, 0z, 0z, List.Nil[Task])
+
+  // -------------------------------------------------------------------------
+  // Domain Validation & State Transitions
+  // -------------------------------------------------------------------------
+
+  def validateTaskInput(rawTitle: String, rawPriority: Z): Result[String, Pair[String, Z]] = {
+    val cleanTitle = strTrim(rawTitle)
+    if (isEmpty(cleanTitle)) {
+      Result.Err[String, Pair[String, Z]]("Title must not be empty")
+    } else if ((rawPriority < 1z) || (5z < rawPriority)) {
+      Result.Err[String, Pair[String, Z]]("Priority must be between 1 and 5")
+    } else {
+      Result.Ok[String, Pair[String, Z]](Pair.Mk(cleanTitle, rawPriority))
+    }
+  }
+
+  def addValidatedTask(s: TrackerState, title: String, priority: Z): TrackerState = {
+    val newId = s.nextId + 1z
+    val task = Task(newId, title, priority, false)
+    s.copy(
+      nextId = newId,
+      totalCount = s.totalCount + 1z,
+      openCount = s.openCount + 1z,
+      tasks = List.Cons[Task](task, s.tasks)
+    )
+  }
+
+  def markTaskDone(tasks: List[Task], targetId: Z): Pair[Bool, List[Task]] = {
+    tasks match {
+      case List.Nil =>
+        Pair.Mk(false, List.Nil[Task])
+      case List.Cons(t, rest) =>
+        if ((t.id == targetId) && (!t.done)) {
+          Pair.Mk(true, List.Cons[Task](t.copy(done = true), rest))
+        } else {
+          val (changed, nextRest) = markTaskDone(rest, targetId)
+          Pair.Mk(changed, List.Cons[Task](t, nextRest))
+        }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Query Filtering & JSON / XSS-Safe HTML Rendering
+  // -------------------------------------------------------------------------
+
+  def filterTasks(statusFilter: String, tasks: List[Task]): List[Task] = {
+    statusFilter match {
+      case "open" => filter[Task]((t: Task) => !t.done, tasks)
+      case "done" => filter[Task]((t: Task) => t.done, tasks)
+      case _      => tasks
+    }
+  }
+
+  def taskToJson(t: Task): Json =
+    jObj([
+      jField("id", jInt(t.id)),
+      jField("title", jStr(t.title)),
+      jField("priority", jInt(t.priority)),
+      jField("done", jBool(t.done))
+    ])
+
+  def stateSummaryJson(s: TrackerState, items: List[Task]): String =
+    jObj([
+      jField("totalCount", jInt(s.totalCount)),
+      jField("openCount", jInt(s.openCount)),
+      jField("doneCount", jInt(s.doneCount)),
+      jField("tasks", jArr(map[Task, Json](taskToJson, items)))
+    ]) |> jsonEncode
+
+  def renderTaskItem(t: Task): Html = {
+    val badge = if (t.done) "[DONE]" else "[OPEN]"
+    val label = s"#${t.id} ${badge} (P${t.priority}) ${t.title}"
+    if (t.done) {
+      safeLi(label)
+    } else {
+      Html.Elem(
+        "li",
+        List.Nil[HtmlAttr],
+        htmlAll([
+          safeText(label ++ " "),
+          postButton(s"/api/tasks/${t.id}/complete", "Complete")
+        ])
+      )
+    }
+  }
+
+  def renderDashboard(s: TrackerState, statusFilter: String): String = {
+    val visible = filterTasks(statusFilter, s.tasks)
+    val taskItems = map[Task, Html](renderTaskItem, visible)
+    htmlPage(
+      "Tautic Verified Task Tracker",
+      [
+        safeH1("Tautic Verified Task Tracker"),
+        safeP(s"Summary: total=${s.totalCount}, open=${s.openCount}, done=${s.doneCount}"),
+        div("margin:10px 0", [
+          link("/", "All Tasks"),
+          link("/?status=open", "Open Only"),
+          link("/?status=done", "Done Only")
+        ]),
+        formPost("/tasks", [
+          inputText("title", "Task title..."),
+          inputText("priority", "1..5"),
+          submitButton("Add Task")
+        ]),
+        ul(taskItems)
+      ]
+    )
+  }
+
+  // -------------------------------------------------------------------------
+  // HTTP Handlers & Router
+  // -------------------------------------------------------------------------
+
+  def applyCreateResult(s: TrackerState, res: Result[String, Pair[String, Z]], asJson: Bool): StepOut[TrackerState] = {
+    res match {
+      case Result.Err(errMsg) =>
+        StepOut[TrackerState](s, badRequest(errMsg))
+      case Result.Ok(Pair.Mk(cleanTitle, validPrio)) => {
+        val next = addValidatedTask(s, cleanTitle, validPrio)
+        if (asJson) {
+          StepOut[TrackerState](next, createdJson(stateSummaryJson(next, next.tasks)))
+        } else {
+          StepOut[TrackerState](next, redirectTo("/"))
+        }
+      }
+    }
+  }
+
+  def parseAndValidateForm(splitFuel: Nat, body: String): Result[String, Pair[String, Z]] = {
+    val form = parseFormBodyBounded(splitFuel, body)
+    val rawTitle = strMapGetOrElse[String](form, "title", "")
+    val prioZ = parseZ(strMapGetOrElse[String](form, "priority", "3")) match {
+      case Option.Some(p) => p
+      case Option.None    => 0z
+    }
+    validateTaskInput(rawTitle, prioZ)
+  }
+
+  def parseAndValidateJson(jsonFuel: Nat, body: String): Result[String, Pair[String, Z]] = {
+    jsonParseBounded(jsonFuel, body) match {
+      case Result.Err(parseErr) =>
+        Result.Err[String, Pair[String, Z]](parseErr)
+      case Result.Ok(json) => {
+        val rawTitle = jGetStr(json, "title") match {
+          case Option.Some(t) => t
+          case Option.None    => ""
+        }
+        val prioZ = jGetInt(json, "priority") match {
+          case Option.Some(p) => p
+          case Option.None    => 3z
+        }
+        validateTaskInput(rawTitle, prioZ)
+      }
+    }
+  }
+
+  def handleFormCreate(splitFuel: Nat, s: TrackerState, body: String): StepOut[TrackerState] =
+    applyCreateResult(s, parseAndValidateForm(splitFuel, body), false)
+
+  def handleJsonCreate(jsonFuel: Nat, s: TrackerState, body: String): StepOut[TrackerState] =
+    applyCreateResult(s, parseAndValidateJson(jsonFuel, body), true)
+
+  def completeTaskById(s: TrackerState, targetId: Z): StepOut[TrackerState] = {
+    val (changed, nextTasks) = markTaskDone(s.tasks, targetId)
+    if (changed && (1z <= s.openCount)) {
+      val next = s.copy(
+        openCount = s.openCount - 1z,
+        doneCount = s.doneCount + 1z,
+        tasks = nextTasks
+      )
+      StepOut[TrackerState](next, okJson(stateSummaryJson(next, next.tasks)))
+    } else {
+      StepOut[TrackerState](s, badRequest("Task not found or already completed"))
+    }
+  }
+
+  def extractTaskIdFromRest(rest: String): Option[Z] = {
+    strSplitOnce("/complete", rest) match {
+      case Option.Some(Pair.Mk(idStr, after)) =>
+        if (isEmpty(after)) parseZ(idStr) else Option.None[Z]
+      case Option.None => Option.None[Z]
+    }
+  }
+
+  def handleCompleteRoute(s: TrackerState, rest: String): StepOut[TrackerState] = {
+    extractTaskIdFromRest(rest) match {
+      case Option.Some(id) => completeTaskById(s, id)
+      case Option.None     => StepOut[TrackerState](s, notFound("Invalid task completion route"))
+    }
+  }
+
+  def handlePostPath(splitFuel: Nat, jsonFuel: Nat, s: TrackerState, path: String, body: String): StepOut[TrackerState] = {
+    path match {
+      case "/tasks"                            => handleFormCreate(splitFuel, s, body)
+      case "/api/tasks"                        => handleJsonCreate(jsonFuel, s, body)
+      case p if strStartsWith(p, "/api/tasks/") => handleCompleteRoute(s, strSlice(p, 11z, strLen(p)))
+      case _                                   => StepOut[TrackerState](s, notFound("Route not found"))
+    }
+  }
+
+  def handleGetResponse(splitFuel: Nat, s: TrackerState, path: String, req: HttpRequest): HttpResponse = {
+    val filter = strMapGetOrElse[String](reqQueryBounded(splitFuel, req), "status", "")
+    path match {
+      case "/" =>
+        okHtml(renderDashboard(s, filter))
+      case "/api/tasks" => {
+        val visible = filterTasks(filter, s.tasks)
+        okJson(stateSummaryJson(s, visible))
+      }
+      case _ =>
+        notFound("Route not found")
+    }
+  }
+
+  def handleTrackerBounded(splitFuel: Nat, jsonFuel: Nat, s: TrackerState, req: HttpRequest): StepOut[TrackerState] = {
+    val path = reqPath(req)
+    req.method match {
+      case HttpMethod.Get =>
+        StepOut[TrackerState](s, handleGetResponse(splitFuel, s, path, req))
+      case HttpMethod.Post =>
+        handlePostPath(splitFuel, jsonFuel, s, path, req.body)
+      case _ =>
+        StepOut[TrackerState](s, notFound("Method not allowed"))
+    }
+  }
+
+  def handleTracker(s: TrackerState, req: HttpRequest): StepOut[TrackerState] =
+    handleTrackerBounded(128, 128, s, req)
+
+  def makeApp(splitFuel: Nat, jsonFuel: Nat): WebApp[TrackerState] =
+    WebApp[TrackerState](initTracker, (s: TrackerState) => (req: HttpRequest) => handleTrackerBounded(splitFuel, jsonFuel, s, req))
+
+  def app: WebApp[TrackerState] =
+    makeApp(128, 128)
+
+  // =========================================================================
+  // Formal Full-Stack Business Safety Properties (100% Axiom-Free!)
+  // =========================================================================
+
+  /** Exact task ledger accounting invariant: counts never go negative and open + done === total <= nextId. */
+  def TrackerInv(s: TrackerState): Prop =
+    (0z <= s.nextId) /\
+    (0z <= s.totalCount) /\
+    (0z <= s.openCount) /\
+    (0z <= s.doneCount) /\
+    (s.openCount + s.doneCount === s.totalCount) /\
+    (s.totalCount <= s.nextId)
+
+  property initTrackerValid: TrackerInv(initTracker) = by {
+    auto_cases
+  }
+
+  property addValidatedTaskPreservesInv(
+    s: TrackerState,
+    title: String,
+    priority: Z,
+    h: TrackerInv(s)
+  ): TrackerInv(addValidatedTask(s, title, priority)) = by {
+    auto_cases
+  }
+
+  property applyCreateResultPreservesInv(
+    s: TrackerState,
+    res: Result[String, Pair[String, Z]],
+    asJson: Bool,
+    h: TrackerInv(s)
+  ): TrackerInv(applyCreateResult(s, res, asJson).state) = by {
+    auto_cases
+  }
+
+  property handleFormCreatePreservesInv(
+    splitFuel: Nat,
+    s: TrackerState,
+    body: String,
+    h: TrackerInv(s)
+  ): TrackerInv(handleFormCreate(splitFuel, s, body).state) = by {
+    exact(applyCreateResultPreservesInv(s, parseAndValidateForm(splitFuel, body), false, h))
+  }
+
+  property handleJsonCreatePreservesInv(
+    jsonFuel: Nat,
+    s: TrackerState,
+    body: String,
+    h: TrackerInv(s)
+  ): TrackerInv(handleJsonCreate(jsonFuel, s, body).state) = by {
+    exact(applyCreateResultPreservesInv(s, parseAndValidateJson(jsonFuel, body), true, h))
+  }
+
+  property completeTaskByIdPreservesInv(
+    s: TrackerState,
+    targetId: Z,
+    h: TrackerInv(s)
+  ): TrackerInv(completeTaskById(s, targetId).state) = by {
+    auto_cases
+  }
+
+  property handleCompleteRoutePreservesInv(
+    s: TrackerState,
+    rest: String,
+    h: TrackerInv(s)
+  ): TrackerInv(handleCompleteRoute(s, rest).state) = by {
+    auto_cases
+  }
+
+  property handlePostPathPreservesInv(
+    splitFuel: Nat,
+    jsonFuel: Nat,
+    s: TrackerState,
+    path: String,
+    body: String,
+    h: TrackerInv(s)
+  ): TrackerInv(handlePostPath(splitFuel, jsonFuel, s, path, body).state) = by {
+    unfold(handlePostPath)
+    cases(path == "/tasks") {
+      case True => { exact(handleFormCreatePreservesInv(splitFuel, s, body, h)) }
+      case False => {
+        cases(path == "/api/tasks") {
+          case True => { exact(handleJsonCreatePreservesInv(jsonFuel, s, body, h)) }
+          case False => {
+            cases(strStartsWith(path, "/api/tasks/")) {
+              case True  => { exact(handleCompleteRoutePreservesInv(s, strSlice(path, 11z, strLen(path)), h)) }
+              case False => { exact(h) }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  property handleTrackerPreservesInv(
+    splitFuel: Nat,
+    jsonFuel: Nat,
+    s: TrackerState,
+    req: HttpRequest,
+    h: TrackerInv(s)
+  ): TrackerInv(handleTrackerBounded(splitFuel, jsonFuel, s, req).state) = by {
+    unfold(handleTrackerBounded)
+    cases(req) {
+      case Mk(method, path, body) => {
+        cases(method) {
+          case Get    => { exact(h) }
+          case Post   => { exact(handlePostPathPreservesInv(splitFuel, jsonFuel, s, reqPath(HttpRequest(HttpMethod.Post, path, body)), body, h)) }
+          case Put    => { exact(h) }
+          case Delete => { exact(h) }
+        }
+      }
+    }
+  }
+
+  /** Universal LTL safety proof: over ANY sequence of HTTP requests and parser budgets, TrackerInv holds in EVERY reachable state! */
+  property alwaysConservesTaskCounts(splitFuel: Nat, jsonFuel: Nat, reqs: List[HttpRequest]):
+    Always[TrackerState](TrackerInv, runTrace[TrackerState](makeApp(splitFuel, jsonFuel), initTracker, reqs)) = by {
+    exact(
+      safetyAlways[TrackerState](
+        makeApp(splitFuel, jsonFuel),
+        TrackerInv,
+        initTrackerValid,
+        (s: TrackerState) => (r: HttpRequest) => (hs: TrackerInv(s)) => handleTrackerPreservesInv(splitFuel, jsonFuel, s, r, hs),
+        reqs
+      )
+    )
+  }
+
+  /** Concrete security property: XSS payload posted to JSON API is HTML-escaped on dashboard! */
+  property xssEscapedInDashboard:
+    strContains(
+      handleTracker(
+        handleTracker(initTracker, HttpRequest(HttpMethod.Post, "/api/tasks", "{\"title\":\"<script>alert(1)</script>\",\"priority\":1}")).state,
+        HttpRequest(HttpMethod.Get, "/", "")
+      ).response.body,
+      "<script>"
+    ) === false = by {
+    reflexivity
+  }
+}

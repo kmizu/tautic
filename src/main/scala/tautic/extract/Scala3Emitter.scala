@@ -161,6 +161,14 @@ object Scala3Emitter {
             s"{ val _t = ($s).trim; if (_t.nonEmpty && (try { scala.BigInt(_t); true } catch { case _: NumberFormatException => false })) Bool.True else Bool.False }"
           case (tautic.kernel.StrPrimOp.ToZ, List(s)) =>
             s"{ val _t = ($s).trim; try scala.BigInt(_t) catch { case _: NumberFormatException => scala.BigInt(0) } }"
+          case (tautic.kernel.StrPrimOp.IndexOf, List(s, sub)) =>
+            s"scala.BigInt(($s).indexOf($sub))"
+          case (tautic.kernel.StrPrimOp.Replace, List(s, old, rep)) =>
+            s"{ val _s = $s; val _o = $old; if (_o.isEmpty) _s else _s.replace(_o, $rep) }"
+          case (tautic.kernel.StrPrimOp.Trim, List(s)) =>
+            s"""{ val _s = $s; var _l = 0; var _r = _s.length; while (_l < _r && " \\t\\n\\r".indexOf(_s.charAt(_l)) >= 0) _l += 1; while (_r > _l && " \\t\\n\\r".indexOf(_s.charAt(_r - 1)) >= 0) _r -= 1; _s.substring(_l, _r) }"""
+          case (tautic.kernel.StrPrimOp.StartsWith, List(s, pre)) =>
+            s"(if (($s).startsWith($pre)) Bool.True else Bool.False)"
           case _ => """throw new AssertionError("Tautic invalid StrOp arity")"""
         }
       case ExtractedExpr.EZOp(op, args) =>

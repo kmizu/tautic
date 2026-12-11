@@ -2,6 +2,7 @@ module Web {
   import Prelude.*
   import List.*
   import String.*
+  import StrMap.*
 
   // =========================================================================
   // Core HTTP Types & Response Helpers (0 Axioms, 5-Language Extractable)
@@ -54,7 +55,83 @@ module Web {
     HttpResponse(401z, "application/json; charset=utf-8", "{\"error\":\"" ++ msg ++ "\"}")
 
   def notFound(msg: String): HttpResponse =
-    HttpResponse(404z, "application/json; charset=utf-8", "{\"error\":\"" ++ msg ++ "\"}")
+    HttpResponse(404z, "application/json; charset=utf-8", "{\"error\":\"" ++ jsonEscape(msg) ++ "\"}")
+
+  def redirectTo(location: String): HttpResponse =
+    HttpResponse(303z, "redirect:" ++ location, "")
+
+  // =========================================================================
+  // URL Decoding, Query Parameters, and Form Parsing (0 Axioms)
+  // =========================================================================
+
+  def urlDecode(s: String): String =
+    s |> ((x: String) => strReplace(x, "+", " "))
+      |> ((x: String) => strReplace(x, "%20", " "))
+      |> ((x: String) => strReplace(x, "%2F", "/"))
+      |> ((x: String) => strReplace(x, "%2f", "/"))
+      |> ((x: String) => strReplace(x, "%3A", ":"))
+      |> ((x: String) => strReplace(x, "%3a", ":"))
+      |> ((x: String) => strReplace(x, "%3D", "="))
+      |> ((x: String) => strReplace(x, "%3d", "="))
+      |> ((x: String) => strReplace(x, "%26", "&"))
+      |> ((x: String) => strReplace(x, "%2B", "+"))
+      |> ((x: String) => strReplace(x, "%2b", "+"))
+      |> ((x: String) => strReplace(x, "%3F", "?"))
+      |> ((x: String) => strReplace(x, "%3f", "?"))
+      |> ((x: String) => strReplace(x, "%25", "%"))
+
+  def parseKvList(items: List[String]): StrMap[String] = {
+    items match {
+      case List.Nil => strMapEmpty[String]
+      case List.Cons(head, tail) => {
+        val restMap = parseKvList(tail)
+        strSplitOnce("=", head) match {
+          case Option.Some(Pair.Mk(k, v)) =>
+            strMapPut[String](restMap, urlDecode(k), urlDecode(v))
+          case Option.None =>
+            if (isEmpty(head)) restMap else strMapPut[String](restMap, urlDecode(head), "")
+        }
+      }
+    }
+  }
+
+  def parseQueryStringBounded(fuel: Nat, qs: String): StrMap[String] = {
+    val clean = strStripPrefix("?", qs) match {
+      case Option.Some(s) => s
+      case Option.None    => qs
+    }
+    if (isEmpty(clean)) {
+      strMapEmpty[String]
+    } else {
+      parseKvList(strSplitBounded(fuel, "&", clean))
+    }
+  }
+
+  def parseQueryString(qs: String): StrMap[String] =
+    parseQueryStringBounded(128, qs)
+
+  def reqPath(req: HttpRequest): String = {
+    strSplitOnce("?", req.path) match {
+      case Option.Some(Pair.Mk(p, _)) => p
+      case Option.None                => req.path
+    }
+  }
+
+  def reqQueryBounded(fuel: Nat, req: HttpRequest): StrMap[String] = {
+    strSplitOnce("?", req.path) match {
+      case Option.Some(Pair.Mk(_, q)) => parseQueryStringBounded(fuel, q)
+      case Option.None                => strMapEmpty[String]
+    }
+  }
+
+  def reqQuery(req: HttpRequest): StrMap[String] =
+    reqQueryBounded(128, req)
+
+  def parseFormBodyBounded(fuel: Nat, body: String): StrMap[String] =
+    parseQueryStringBounded(fuel, body)
+
+  def parseFormBody(body: String): StrMap[String] =
+    parseFormBodyBounded(128, body)
 
   // =========================================================================
   // Composable HTML Builder (Pure AST -> HTML String)
@@ -122,6 +199,42 @@ module Web {
   def ul(items: List[Html]): Html =
     Html.Elem("ul", List.Nil[HtmlAttr], htmlAll(items))
 
+  /** XSS-safe text & HTML helpers (automatically HTML-escaping untrusted strings). */
+  def safeText(text: String): Html =
+    Html.Text(htmlEscape(text))
+
+  def safeH1(text: String): Html =
+    Html.Elem("h1", List.Nil[HtmlAttr], safeText(text))
+
+  def safeP(text: String): Html =
+    Html.Elem("p", List.Nil[HtmlAttr], safeText(text))
+
+  def safeLi(text: String): Html =
+    Html.Elem("li", List.Nil[HtmlAttr], safeText(text))
+
+  def div(style: String, children: List[Html]): Html =
+    Html.Elem("div", [HtmlAttr("style", style)], htmlAll(children))
+
+  def link(href: String, label: String): Html =
+    Html.Elem("a", [HtmlAttr("href", href), HtmlAttr("style", "margin-right:10px")], safeText(label))
+
+  def formPost(action: String, children: List[Html]): Html =
+    Html.Elem(
+      "form",
+      [HtmlAttr("method", "post"), HtmlAttr("action", action), HtmlAttr("style", "margin:12px 0")],
+      htmlAll(children)
+    )
+
+  def inputText(name: String, placeholder: String): Html =
+    Html.Elem(
+      "input",
+      [HtmlAttr("type", "text"), HtmlAttr("name", name), HtmlAttr("placeholder", placeholder), HtmlAttr("style", "margin-right:8px;padding:4px")],
+      Html.Empty
+    )
+
+  def submitButton(label: String): Html =
+    Html.Elem("button", [HtmlAttr("type", "submit")], safeText(label))
+
   def postButton(action: String, label: String): Html =
     Html.Elem(
       "form",
@@ -166,6 +279,22 @@ module Web {
   }
 
   property renderH1Spec: renderHtml(h1("Tautic")) === "<h1>Tautic</h1>" = by {
+    reflexivity
+  }
+
+  property parseQuerySpec:
+    strMapGet[String](reqQuery(HttpRequest(HttpMethod.Get, "/tasks?status=open&owner=Alice+Smith", "")), "owner") ===
+      Option.Some[String]("Alice Smith") = by {
+    reflexivity
+  }
+
+  property reqPathStripsQuery:
+    reqPath(HttpRequest(HttpMethod.Get, "/api/tasks?status=done", "")) === "/api/tasks" = by {
+    reflexivity
+  }
+
+  property safeLiEscapesXss:
+    renderHtml(safeLi("<script>bad</script>")) === "<li>&lt;script&gt;bad&lt;/script&gt;</li>" = by {
     reflexivity
   }
 }

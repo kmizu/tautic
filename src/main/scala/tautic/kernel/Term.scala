@@ -53,31 +53,36 @@ enum ZPrimOp {
 final case class ZFarkasTerm(hypProof: Term, weight: BigInt)
 
 enum StrPrimOp {
-  case Concat   // (String, String) -> String
-  case Len      // (String) -> Z
-  case Eq       // (String, String) -> Bool
-  case Contains // (String, String) -> Bool
-  case Slice    // (String, Z, Z) -> String
-  case FromZ    // (Z) -> String
-  case IsZ      // (String) -> Bool
-  case ToZ      // (String) -> Z
+  case Concat     // (String, String) -> String
+  case Len        // (String) -> Z
+  case Eq         // (String, String) -> Bool
+  case Contains   // (String, String) -> Bool
+  case Slice      // (String, Z, Z) -> String
+  case FromZ      // (Z) -> String
+  case IsZ        // (String) -> Bool
+  case ToZ        // (String) -> Z
+  case IndexOf    // (String, String) -> Z
+  case Replace    // (String, String, String) -> String
+  case Trim       // (String) -> String
+  case StartsWith // (String, String) -> Bool
 
   def paramTypes: List[Term] = this match {
-    case Concat | Eq | Contains => List(Term.StrType, Term.StrType)
-    case Len | IsZ | ToZ        => List(Term.StrType)
-    case Slice                  => List(Term.StrType, Term.ZType, Term.ZType)
-    case FromZ                  => List(Term.ZType)
+    case Concat | Eq | Contains | IndexOf | StartsWith => List(Term.StrType, Term.StrType)
+    case Len | IsZ | ToZ | Trim                        => List(Term.StrType)
+    case Slice                                         => List(Term.StrType, Term.ZType, Term.ZType)
+    case Replace                                       => List(Term.StrType, Term.StrType, Term.StrType)
+    case FromZ                                         => List(Term.ZType)
   }
 
   def returnType: Term = this match {
-    case Concat | Slice | FromZ => Term.StrType
-    case Len | ToZ              => Term.ZType
-    case Eq | Contains | IsZ    => Term.Ind("Bool")
+    case Concat | Slice | FromZ | Replace | Trim => Term.StrType
+    case Len | ToZ | IndexOf                     => Term.ZType
+    case Eq | Contains | IsZ | StartsWith        => Term.Ind("Bool")
   }
 
   def needsBool: Boolean = this match {
-    case Eq | Contains | IsZ => true
-    case _                   => false
+    case Eq | Contains | IsZ | StartsWith => true
+    case _                                => false
   }
 }
 

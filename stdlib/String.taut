@@ -13,10 +13,82 @@ module String {
 
   def nonEmpty(s: String): Bool = s != ""
 
+  def strEndsWith(s: String, suffix: String): Bool = {
+    val ls = strLen(s)
+    val lp = strLen(suffix)
+    if (lp <= ls) {
+      strSlice(s, ls - lp, ls) == suffix
+    } else {
+      false
+    }
+  }
+
+  def strStripPrefix(prefix: String, s: String): Option[String] = {
+    if (strStartsWith(s, prefix)) {
+      Option.Some[String](strSlice(s, strLen(prefix), strLen(s)))
+    } else {
+      Option.None[String]
+    }
+  }
+
+  def strSplitOnce(sep: String, s: String): Option[Pair[String, String]] = {
+    if (isEmpty(sep)) {
+      Option.None[Pair[String, String]]
+    } else {
+      val idx = strIndexOf(s, sep)
+      if (0z <= idx) {
+        val before = strSlice(s, 0z, idx)
+        val after = strSlice(s, idx + strLen(sep), strLen(s))
+        Option.Some[Pair[String, String]](Pair.Mk(before, after))
+      } else {
+        Option.None[Pair[String, String]]
+      }
+    }
+  }
+
+  def strSplitBounded(fuel: Nat, sep: String, s: String): List[String] = {
+    fuel match {
+      case Nat.Zero => [s]
+      case Nat.Succ(rem) =>
+        strSplitOnce(sep, s) match {
+          case Option.None => [s]
+          case Option.Some(Pair.Mk(head, tail)) =>
+            List.Cons[String](head, strSplitBounded(rem, sep, tail))
+        }
+    }
+  }
+
+  def strSplit(sep: String, s: String): List[String] = {
+    if (isEmpty(s)) {
+      List.Nil[String]
+    } else if (isEmpty(sep)) {
+      [s]
+    } else {
+      strSplitBounded(128, sep, s)
+    }
+  }
+
+  /** Escape HTML special characters to prevent XSS in dynamic Web UIs. */
+  def htmlEscape(s: String): String =
+    s |> ((x: String) => strReplace(x, "&", "&amp;"))
+      |> ((x: String) => strReplace(x, "<", "&lt;"))
+      |> ((x: String) => strReplace(x, ">", "&gt;"))
+      |> ((x: String) => strReplace(x, "\"", "&quot;"))
+      |> ((x: String) => strReplace(x, "'", "&#39;"))
+
+  /** Escape JSON string contents according to RFC 8259. */
+  def jsonEscape(s: String): String =
+    s |> ((x: String) => strReplace(x, "\\", "\\\\"))
+      |> ((x: String) => strReplace(x, "\"", "\\\""))
+      |> ((x: String) => strReplace(x, "\n", "\\n"))
+      |> ((x: String) => strReplace(x, "\r", "\\r"))
+      |> ((x: String) => strReplace(x, "\t", "\\t"))
+
   // Safe integer parsing into Option[Z] (never throws!)
   def parseZ(s: String): Option[Z] = {
-    if (strIsZ(s)) {
-      Option.Some[Z](strToZ(s))
+    val trimmed = strTrim(s)
+    if (strIsZ(trimmed)) {
+      Option.Some[Z](strToZ(trimmed))
     } else {
       Option.None[Z]
     }
@@ -42,12 +114,20 @@ module String {
     }
   }
 
-  // Verified computational properties (0 axioms)
+  // =========================================================================
+  // Verified Properties (100% Axiom-Free)
+  // =========================================================================
+
+  @simp
+  property strEqRefl(s: String): (s == s) === true = by {
+    reflexivity
+  }
+
   property helloLenIs5: strLen("hello") === 5z = by {
     reflexivity
   }
 
-  property parseValidInt: parseZ("42") === Option.Some[Z](42z) = by {
+  property parseValidInt: parseZ("  42 ") === Option.Some[Z](42z) = by {
     reflexivity
   }
 
@@ -60,6 +140,20 @@ module String {
   }
 
   property sliceExample: strSlice("Tautic", 0z, 4z) === "Taut" = by {
+    reflexivity
+  }
+
+  property splitExample: strSplit(",", "a,b,c") === ["a", "b", "c"] = by {
+    reflexivity
+  }
+
+  property htmlEscapePreventsXss:
+    htmlEscape("<script>alert('xss')</script>") === "&lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt;" = by {
+    reflexivity
+  }
+
+  property jsonEscapeRound:
+    jsonEscape("a\"b\\c\nd") === "a\\\"b\\\\c\\nd" = by {
     reflexivity
   }
 }

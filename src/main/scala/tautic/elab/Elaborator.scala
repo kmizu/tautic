@@ -2037,6 +2037,42 @@ object Elaborator {
         (Term.StrOp(StrPrimOp.ToZ, List(sTerm)), Term.ZType, env1)
       }
 
+    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strIndexOf", _), List(sExpr, subExpr), _)
+        if isUnboundTermBuiltin(env, localCtx, "strIndexOf") =>
+      for {
+        r1 <- checkExpr(env, metaCtx, localCtx, sExpr, Term.StrType)
+        (sTerm, env1) = r1
+        r2 <- checkExpr(env1, metaCtx, localCtx, subExpr, Term.StrType)
+        (subTerm, env2) = r2
+      } yield (Term.StrOp(StrPrimOp.IndexOf, List(sTerm, subTerm)), Term.ZType, env2)
+
+    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strReplace", _), List(sExpr, oldExpr, repExpr), _)
+        if isUnboundTermBuiltin(env, localCtx, "strReplace") =>
+      for {
+        r1 <- checkExpr(env, metaCtx, localCtx, sExpr, Term.StrType)
+        (sTerm, env1) = r1
+        r2 <- checkExpr(env1, metaCtx, localCtx, oldExpr, Term.StrType)
+        (oldTerm, env2) = r2
+        r3 <- checkExpr(env2, metaCtx, localCtx, repExpr, Term.StrType)
+        (repTerm, env3) = r3
+      } yield (Term.StrOp(StrPrimOp.Replace, List(sTerm, oldTerm, repTerm)), Term.StrType, env3)
+
+    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strTrim", _), List(sExpr), _)
+        if isUnboundTermBuiltin(env, localCtx, "strTrim") =>
+      checkExpr(env, metaCtx, localCtx, sExpr, Term.StrType).map { case (sTerm, env1) =>
+        (Term.StrOp(StrPrimOp.Trim, List(sTerm)), Term.StrType, env1)
+      }
+
+    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strStartsWith", _), List(sExpr, preExpr), span)
+        if isUnboundTermBuiltin(env, localCtx, "strStartsWith") =>
+      for {
+        _ <- requireSymbol(env, "Bool", span)
+        r1 <- checkExpr(env, metaCtx, localCtx, sExpr, Term.StrType)
+        (sTerm, env1) = r1
+        r2 <- checkExpr(env1, metaCtx, localCtx, preExpr, Term.StrType)
+        (preTerm, env2) = r2
+      } yield (Term.StrOp(StrPrimOp.StartsWith, List(sTerm, preTerm)), Term.Ind("Bool"), env2)
+
     case SurfaceExpr.CallExpr(callee, args, span) =>
       elaborateCall(env, metaCtx, localCtx, callee, args, span)
 
@@ -2740,19 +2776,19 @@ object Elaborator {
   ): Either[Diagnostic, (Term, Term, ElabEnv)] = {
     val typeName = if (isString) "String" else "Z"
 
-    // Find the first catch-all (`case _` or `case x`) — required for exhaustiveness on infinite primitive types!
+    // Find the first unguarded catch-all (`case _` or `case x`) — required for exhaustiveness on infinite primitive types!
     val catchAllIdx = matchExpr.cases.indexWhere { c =>
-      c.pattern match {
+      c.guard.isEmpty && (c.pattern match {
         case Pattern.Wildcard(_) | Pattern.Var(_, _) => true
         case _                                       => false
-      }
+      })
     }
     if (catchAllIdx < 0) {
       return Left(
         Diagnostic(
           Diagnostic.Severity.Error,
           "E071",
-          s"Non-exhaustive match on '$typeName': add a fallback 'case _ => ...' branch",
+          s"Non-exhaustive match on '$typeName': add an unguarded fallback 'case _ => ...' branch",
           matchExpr.span
         )
       )
@@ -2760,12 +2796,16 @@ object Elaborator {
 
     val prefixCases = matchExpr.cases.take(catchAllIdx)
     val fallbackCase = matchExpr.cases(catchAllIdx)
-    val scrutExpr = matchExpr.scrutinee
+    val origScrut = matchExpr.scrutinee
+    val needsTempBind = !origScrut.isInstanceOf[SurfaceExpr.VarExpr]
+    val scrutRef: SurfaceExpr =
+      if (!needsTempBind) origScrut
+      else SurfaceExpr.VarExpr(s"_pmScrut_${matchExpr.span.start.offset}", origScrut.span)
 
     val fallbackExpr: SurfaceExpr = fallbackCase.pattern match {
       case Pattern.Var(name, sp) =>
         SurfaceExpr.BlockExpr(
-          List(BlockStatement.LocalVal(name, None, scrutExpr, sp)),
+          List(BlockStatement.LocalVal(name, None, scrutRef, sp)),
           fallbackCase.body,
           fallbackCase.span
         )
@@ -2776,28 +2816,55 @@ object Elaborator {
     val desugaredEither: Either[Diagnostic, SurfaceExpr] =
       prefixCases.foldRight[Either[Diagnostic, SurfaceExpr]](Right(fallbackExpr)) { (mc, accEither) =>
         accEither.flatMap { elseExpr =>
-          val litExprEither: Either[Diagnostic, SurfaceExpr] = (isString, mc.pattern) match {
-            case (true, Pattern.StrLit(s, sp))  => Right(SurfaceExpr.StrLitExpr(s, sp))
-            case (false, Pattern.ZLit(v, sp))   => Right(SurfaceExpr.ZLitExpr(v, sp))
-            case (false, Pattern.NatLit(v, sp)) => Right(SurfaceExpr.ZLitExpr(BigInt(v), sp))
-            case (_, other) =>
-              Left(
-                Diagnostic(
-                  Diagnostic.Severity.Error,
-                  "E072",
-                  s"Invalid pattern in match on '$typeName' (expected ${if (isString) "string" else "integer"} literal or '_')",
-                  other.span
+          (mc.pattern, mc.guard) match {
+            case (Pattern.Var(name, sp), Some(guardExpr)) =>
+              Right(
+                SurfaceExpr.BlockExpr(
+                  List(BlockStatement.LocalVal(name, None, scrutRef, sp)),
+                  SurfaceExpr.IfExpr(guardExpr, mc.body, elseExpr, mc.span.merge(elseExpr.span)),
+                  mc.span.merge(elseExpr.span)
                 )
               )
-          }
-          litExprEither.map { litExpr =>
-            val cond = SurfaceExpr.BinaryOpExpr("==", scrutExpr, litExpr, mc.pattern.span)
-            SurfaceExpr.IfExpr(cond, mc.body, elseExpr, mc.span.merge(elseExpr.span))
+            case (Pattern.Wildcard(_), Some(guardExpr)) =>
+              Right(SurfaceExpr.IfExpr(guardExpr, mc.body, elseExpr, mc.span.merge(elseExpr.span)))
+            case _ =>
+              val litExprEither: Either[Diagnostic, SurfaceExpr] = (isString, mc.pattern) match {
+                case (true, Pattern.StrLit(s, sp))  => Right(SurfaceExpr.StrLitExpr(s, sp))
+                case (false, Pattern.ZLit(v, sp))   => Right(SurfaceExpr.ZLitExpr(v, sp))
+                case (false, Pattern.NatLit(v, sp)) => Right(SurfaceExpr.ZLitExpr(BigInt(v), sp))
+                case (_, other) =>
+                  Left(
+                    Diagnostic(
+                      Diagnostic.Severity.Error,
+                      "E072",
+                      s"Invalid pattern in match on '$typeName' (expected ${if (isString) "string" else "integer"} literal or '_')",
+                      other.span
+                    )
+                  )
+              }
+              litExprEither.map { litExpr =>
+                val eqCond = SurfaceExpr.BinaryOpExpr("==", scrutRef, litExpr, mc.pattern.span)
+                val fullCond = mc.guard match {
+                  case Some(g) => SurfaceExpr.BinaryOpExpr("&&", eqCond, g, mc.pattern.span.merge(g.span))
+                  case None    => eqCond
+                }
+                SurfaceExpr.IfExpr(fullCond, mc.body, elseExpr, mc.span.merge(elseExpr.span))
+              }
           }
         }
       }
 
-    desugaredEither.flatMap { desugared =>
+    desugaredEither.map { body =>
+      scrutRef match {
+        case SurfaceExpr.VarExpr(tmpName, sp) if needsTempBind =>
+          SurfaceExpr.BlockExpr(
+            List(BlockStatement.LocalVal(tmpName, None, origScrut, sp)),
+            body,
+            matchExpr.span
+          )
+        case _ => body
+      }
+    }.flatMap { desugared =>
       expectedTypeOpt match {
         case Some(expTy) =>
           checkExpr(env, metaCtx, localCtx, desugared, expTy).map { case (t, env2) => (t, expTy, env2) }
@@ -3218,12 +3285,12 @@ object Elaborator {
     span: Span
   ): Either[Diagnostic, Map[String, (List[String], SurfaceExpr)]] = {
     boundary {
-      val normalizedRows: List[(Pattern, SurfaceExpr)] = cases.map { mc =>
-        (normalizePattern(indEntry.name, mc.pattern), mc.body)
+      val normalizedRows: List[(Pattern, Option[SurfaceExpr], SurfaceExpr)] = cases.map { mc =>
+        (normalizePattern(indEntry.name, mc.pattern), mc.guard, mc.body)
       }
 
       // Validate all top-level constructor patterns belong to `indEntry` and have right arity
-      for ((pat, _) <- normalizedRows) {
+      for ((pat, _, _) <- normalizedRows) {
         pat match {
           case Pattern.Ctor(qualOpt, ctorName, subPats, patSpan) =>
             qualOpt.foreach { q =>
@@ -3259,14 +3326,14 @@ object Elaborator {
       // Specialize the ordered pattern matrix for each constructor of `indEntry`
       for (ctor <- indEntry.constructors) {
         val defaultFieldNames = ctor.fields.zipWithIndex.map { case (f, i) => s"_f${i}_${f.name}" }
-        val specializedRows = List.newBuilder[(List[Pattern], SurfaceExpr)]
+        val specializedRows = List.newBuilder[(List[Pattern], Option[SurfaceExpr], SurfaceExpr)]
 
-        for ((pat, body) <- normalizedRows) {
+        for ((pat, guardOpt, body) <- normalizedRows) {
           pat match {
             case Pattern.Ctor(_, cName, subPats, _) if cName == ctor.name =>
-              specializedRows += ((subPats, body))
+              specializedRows += ((subPats, guardOpt, body))
             case Pattern.Wildcard(pSpan) =>
-              specializedRows += ((List.fill(ctor.arity)(Pattern.Wildcard(pSpan)), body))
+              specializedRows += ((List.fill(ctor.arity)(Pattern.Wildcard(pSpan)), guardOpt, body))
             case Pattern.Var(boundName, pSpan) =>
               val ctorExpr =
                 if (defaultFieldNames.isEmpty) SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr(indEntry.name, pSpan), ctor.name, pSpan)
@@ -3280,15 +3347,22 @@ object Elaborator {
                 body,
                 pSpan
               )
-              specializedRows += ((List.fill(ctor.arity)(Pattern.Wildcard(pSpan)), wrappedBody))
+              val wrappedGuard = guardOpt.map { g =>
+                SurfaceExpr.BlockExpr(
+                  List(BlockStatement.LocalVal(boundName, None, ctorExpr, pSpan)),
+                  g,
+                  pSpan
+                )
+              }
+              specializedRows += ((List.fill(ctor.arity)(Pattern.Wildcard(pSpan)), wrappedGuard, wrappedBody))
             case _ => ()
           }
         }
 
         val rows = specializedRows.result()
         if (rows.nonEmpty) {
-          val (firstSubPats, firstBody) = rows.head
-          val firstIsFlat = firstSubPats.forall {
+          val (firstSubPats, firstGuard, firstBody) = rows.head
+          val firstIsFlat = firstGuard.isEmpty && firstSubPats.forall {
             case Pattern.Var(_, _) | Pattern.Wildcard(_) => true
             case _                                       => false
           }
@@ -3299,8 +3373,10 @@ object Elaborator {
             }
             result = result + (ctor.name -> (binderNames, firstBody))
           } else {
-            val compiledBody = compileSubpatternMatrix(defaultFieldNames, rows, span)
-            result = result + (ctor.name -> (defaultFieldNames, compiledBody))
+            compileSubpatternMatrix(defaultFieldNames, rows, span) match {
+              case Left(err)          => break(Left(err))
+              case Right(compiledBody) => result = result + (ctor.name -> (defaultFieldNames, compiledBody))
+            }
           }
         }
       }
@@ -3310,17 +3386,95 @@ object Elaborator {
   }
 
   /**
-   * Compile a multi-column sub-pattern matrix (for nested constructor patterns like `case 1 => ...; case 2 => ...`).
+   * Compile a multi-column sub-pattern matrix (supporting both nested constructor patterns and `if guard`).
    */
   private def compileSubpatternMatrix(
     colVarNames: List[String],
-    rows: List[(List[Pattern], SurfaceExpr)],
+    rows: List[(List[Pattern], Option[SurfaceExpr], SurfaceExpr)],
     span: Span
-  ): SurfaceExpr = {
-    val firstRow = rows.head
-    // Find first column containing a nested constructor/literal pattern in any row
+  ): Either[Diagnostic, SurfaceExpr] = {
+    if (rows.isEmpty) {
+      return Left(
+        Diagnostic(
+          Diagnostic.Severity.Error,
+          "E071",
+          "Non-exhaustive match (a guarded case might fail without a matching fallback)",
+          span
+        )
+      )
+    }
+
+    val (firstPats, firstGuard, firstBody) = rows.head
+    val firstHasNested = firstPats.exists {
+      case Pattern.Var(_, _) | Pattern.Wildcard(_) => false
+      case _                                       => true
+    }
+
+    // Check if the leading row is flat (all Var/Wildcard)
+    if (!firstHasNested) {
+      val bindings = firstPats.zip(colVarNames).collect {
+        case (Pattern.Var(userName, pSpan), colVar) if userName != colVar =>
+          BlockStatement.LocalVal(userName, None, SurfaceExpr.VarExpr(colVar, pSpan), pSpan)
+      }
+      def wrapBindings(e: SurfaceExpr): SurfaceExpr =
+        if (bindings.isEmpty) e else SurfaceExpr.BlockExpr(bindings, e, span)
+
+      return firstGuard match {
+        case None =>
+          Right(wrapBindings(firstBody))
+        case Some(g) =>
+          compileSubpatternMatrix(colVarNames, rows.tail, span).map { elseExpr =>
+            SurfaceExpr.IfExpr(wrapBindings(g), wrapBindings(firstBody), elseExpr, span)
+          }
+      }
+    }
+
+    // If any row has a guard AND there are multiple rows, isolate the leading row against a fallback thunk
+    if (rows.exists(_._2.isDefined)) {
+      return compileSubpatternMatrix(colVarNames, rows.tail, span).flatMap { elseExpr =>
+        val fbName = s"_mgFb_${span.start.offset}_${rows.length}"
+        val fbLam = SurfaceExpr.ArrowExpr(
+          List(ParamBinder("_unused", Some(SurfaceExpr.VarExpr("Bool", span)), span)),
+          elseExpr,
+          alwaysPi = false,
+          span
+        )
+        val fbCall = SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(fbName, span), List(SurfaceExpr.BoolLitExpr(true, span)), span)
+        val nestedColIdx = firstPats.indexWhere {
+          case Pattern.Var(_, _) | Pattern.Wildcard(_) => false
+          case _                                       => true
+        }
+        val scrutVarName = colVarNames(nestedColIdx)
+        val colPat = firstPats(nestedColIdx)
+        val remainingCols = colVarNames.patch(nestedColIdx, Nil, 1)
+        val otherPats = firstPats.patch(nestedColIdx, Nil, 1)
+        val onMatchRows = List((otherPats, firstGuard, firstBody), (List.fill(remainingCols.length)(Pattern.Wildcard(span)), None, fbCall))
+        val onMatchEither =
+          if (remainingCols.isEmpty) {
+            firstGuard match {
+              case None    => Right(firstBody)
+              case Some(g) => Right(SurfaceExpr.IfExpr(g, firstBody, fbCall, span))
+            }
+          } else {
+            compileSubpatternMatrix(remainingCols, onMatchRows, span)
+          }
+        onMatchEither.map { innerMatch =>
+          val outerMatch = SurfaceExpr.MatchExpr(
+            SurfaceExpr.VarExpr(scrutVarName, span),
+            None,
+            List(
+              MatchCase(colPat, innerMatch, colPat.span),
+              MatchCase(Pattern.Wildcard(span), fbCall, span)
+            ),
+            span
+          )
+          SurfaceExpr.BlockExpr(List(BlockStatement.LocalVal(fbName, None, fbLam, span)), outerMatch, span)
+        }
+      }
+    }
+
     val nestedColIdx = (0 until colVarNames.length).indexWhere { col =>
-      rows.exists { case (pats, _) =>
+      rows.exists { case (pats, _, _) =>
         pats(col) match {
           case Pattern.Var(_, _) | Pattern.Wildcard(_) => false
           case _                                       => true
@@ -3329,25 +3483,28 @@ object Elaborator {
     }
 
     if (nestedColIdx < 0) {
-      // Base case: bind any Var patterns in the first matching row via local val
-      val bindings = firstRow._1.zip(colVarNames).collect {
+      val bindings = firstPats.zip(colVarNames).collect {
         case (Pattern.Var(userName, pSpan), colVar) if userName != colVar =>
           BlockStatement.LocalVal(userName, None, SurfaceExpr.VarExpr(colVar, pSpan), pSpan)
       }
-      if (bindings.isEmpty) firstRow._2
-      else SurfaceExpr.BlockExpr(bindings, firstRow._2, span)
+      Right(if (bindings.isEmpty) firstBody else SurfaceExpr.BlockExpr(bindings, firstBody, span))
     } else {
       val scrutVarName = colVarNames(nestedColIdx)
       val remainingCols = colVarNames.patch(nestedColIdx, Nil, 1)
-      val innerCases = rows.map { case (pats, body) =>
-        val colPat = pats(nestedColIdx)
-        val otherPats = pats.patch(nestedColIdx, Nil, 1)
-        val innerBody =
-          if (remainingCols.isEmpty) body
-          else compileSubpatternMatrix(remainingCols, List((otherPats, body)), span)
-        MatchCase(colPat, innerBody, colPat.span)
+      val innerCasesEither = rows.foldRight[Either[Diagnostic, List[MatchCase]]](Right(Nil)) {
+        case ((pats, guardOpt, body), accEither) =>
+          accEither.flatMap { acc =>
+            val colPat = pats(nestedColIdx)
+            val otherPats = pats.patch(nestedColIdx, Nil, 1)
+            val innerBodyEither =
+              if (remainingCols.isEmpty) Right(body)
+              else compileSubpatternMatrix(remainingCols, List((otherPats, guardOpt, body)), span)
+            innerBodyEither.map(ib => MatchCase(colPat, ib, colPat.span, guardOpt) :: acc)
+          }
       }
-      SurfaceExpr.MatchExpr(SurfaceExpr.VarExpr(scrutVarName, span), None, innerCases, span)
+      innerCasesEither.map { innerCases =>
+        SurfaceExpr.MatchExpr(SurfaceExpr.VarExpr(scrutVarName, span), None, innerCases, span)
+      }
     }
   }
 
@@ -3414,7 +3571,7 @@ object Elaborator {
       } || mentionsIdent(res, targetName)
     case SurfaceExpr.IfExpr(c, t, e, _)            => mentionsIdent(c, targetName) || mentionsIdent(t, targetName) || mentionsIdent(e, targetName)
     case SurfaceExpr.MatchExpr(s, m, cs, _) =>
-      mentionsIdent(s, targetName) || m.exists(mentionsIdent(_, targetName)) || cs.exists(c => mentionsIdent(c.body, targetName))
+      mentionsIdent(s, targetName) || m.exists(mentionsIdent(_, targetName)) || cs.exists(c => c.guard.exists(mentionsIdent(_, targetName)) || mentionsIdent(c.body, targetName))
     case SurfaceExpr.AscribeExpr(e, t, _)          => mentionsIdent(e, targetName) || mentionsIdent(t, targetName)
     case SurfaceExpr.ListLitExpr(elems, _)         => elems.exists(mentionsIdent(_, targetName))
     case SurfaceExpr.CalcExpr(start, steps, _) =>

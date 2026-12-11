@@ -103,6 +103,13 @@ object TsEmitter {
           case (tautic.kernel.StrPrimOp.FromZ, List(n)) => s"($n).toString()"
           case (tautic.kernel.StrPrimOp.IsZ, List(s))   => s"(/^[+-]?\\d+$$/.test(($s).trim()) ? Bool.True() : Bool.False())"
           case (tautic.kernel.StrPrimOp.ToZ, List(s))   => s"((_t: string) => /^[+-]?\\d+$$/.test(_t) ? BigInt(_t) : 0n)(($s).trim())"
+          case (tautic.kernel.StrPrimOp.IndexOf, List(s, sub)) => s"BigInt(($s).indexOf($sub))"
+          case (tautic.kernel.StrPrimOp.Replace, List(s, old, rep)) =>
+            s"""((_s: string, _o: string, _r: string) => _o === "" ? _s : _s.split(_o).join(_r))($s, $old, $rep)"""
+          case (tautic.kernel.StrPrimOp.Trim, List(s)) =>
+            s"""($s).replace(/^[ \\t\\n\\r]+|[ \\t\\n\\r]+$$/g, "")"""
+          case (tautic.kernel.StrPrimOp.StartsWith, List(s, pre)) =>
+            s"(($s).startsWith($pre) ? Bool.True() : Bool.False())"
           case _ => """(() => { throw new Error("Tautic invalid StrOp arity"); })()"""
         }
       case ExtractedExpr.EZOp(op, args) =>

@@ -196,3 +196,21 @@ Run the full verified batch payroll showcase in [examples/VerifiedPayroll.taut](
 ```bash
 tautic run examples/VerifiedPayroll.taut --strict
 ```
+
+---
+
+## 7. Real-World Pipelines, Guards, Destructuring, `Result`, `StrMap` & `Json`
+
+Tautic provides ergonomic, zero-kernel-bloat constructs and a zero-axiom standard library tailored for real-world backend, CLI, and Web applications:
+
+1. **Pipeline Operator (`|>`)**:
+   - `x |> f |> g` desugars left-associatively to `g(f(x))` with no extra overhead.
+2. **Match Guards (`case pat if cond => ...`)**:
+   - Guard both primitive (`String` / `Z`) and inductive (`enum` / `case class`) match branches while preserving compile-time exhaustiveness checking (`E071`).
+3. **Pair Destructuring (`val (a, b) = expr`)**:
+   - Unpack `Pair[A, B]` directly inside `{ ... }` and `do { ... }` blocks (wildcards `_` supported).
+4. **Real-World Standard Library Additions (100% Axiom-Free)**:
+   - [stdlib/String.taut](https://github.com/kmizu/tautic/blob/main/stdlib/String.taut): `strIndexOf`, `strReplace`, `strTrim`, `strStartsWith`, `strEndsWith`, `strStripPrefix`, `strSplit`, `strSplitOnce`, `htmlEscape`, `jsonEscape`, plus symbolic reflexivity `strEqRefl`.
+   - [stdlib/Result.taut](https://github.com/kmizu/tautic/blob/main/stdlib/Result.taut): `Result[E, A]` (`Ok` / `Err`) with `resMap`, `resFlatMap`, `resGetOrElse`, `resFromOption`, `resEnsure`, and verified monad laws.
+   - [stdlib/StrMap.taut](https://github.com/kmizu/tautic/blob/main/stdlib/StrMap.taut): `StrMap[V]` with McCarthy select-update specifications.
+   - [stdlib/Json.taut](https://github.com/kmizu/tautic/blob/main/stdlib/Json.taut): Total JSON AST, RFC 8259 encoder (`jsonEncode`), field accessors (`jGetStr`, `jGetInt`, `jGetBool`), and total parser (`jsonParse`).
