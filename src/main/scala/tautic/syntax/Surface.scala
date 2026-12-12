@@ -57,7 +57,8 @@ enum TopDecl {
     terminationBy: Option[SurfaceExpr] = None,
     decreasingBy: Option[List[TacticStmt]] = None,
     requiresClauses: List[SurfaceExpr] = Nil,
-    ensuresClauses: List[EnsuresClause] = Nil
+    ensuresClauses: List[EnsuresClause] = Nil,
+    isAnonymous: Boolean = false
   )
   case MutualDecl(
     declarations: List[DefDecl],

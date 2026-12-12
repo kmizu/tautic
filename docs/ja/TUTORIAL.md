@@ -154,8 +154,8 @@ property discountedPriceIsNonNeg(
   hDP: discount <= price
 ): (0z <= applyDiscount(price, discount, hP, hD0, hDP)) === true = verify
 
-property concreteDiscount:
-  applyDiscount(1000z, 250z, by { refl }, by { refl }, by { refl }) === 750z = by { refl }
+// 使い捨ての具体例チェックは無名 `property:` で名前を省略して書けます:
+property: applyDiscount(1000z, 250z, by { refl }, by { refl }, by { refl }) === 750z = by { refl }
 ```
 
 ---

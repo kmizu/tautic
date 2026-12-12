@@ -578,44 +578,50 @@ object Elaborator {
         case Left(kErr) =>
           Left(Diagnostic(Diagnostic.Severity.Error, kErr.code, kErr.message, decl.span))
         case Right(checkedKernelEnv) =>
-          var updated = currentEnv.copy(
-            kernelEnv = checkedKernelEnv,
-            implicitParamCounts = currentEnv.implicitParamCounts + (decl.name -> decl.typeParams.length)
-          )
-          if (decl.annotations.exists(_.name == "simp")) {
-            updated = updated.copy(simpRules = decl.name :: updated.simpRules)
-          }
-          if (decl.annotations.exists(_.name == "hint")) {
-            updated = updated.copy(hintRules = decl.name :: updated.hintRules)
-          }
-          if (decl.annotations.exists(_.name == "wf")) {
-            updated = updated.copy(wfHints = decl.name :: updated.wfHints)
-          }
-          if (decl.annotations.exists(_.name == "noextract")) {
-            updated = updated.copy(noExtractNames = updated.noExtractNames + decl.name)
-          }
-          if (decl.requiresClauses.nonEmpty) {
-            updated = updated.copy(contractPreconditions = updated.contractPreconditions + (decl.name -> decl.requiresClauses.length))
-          }
-          val afterEnsures =
-            if (decl.ensuresClauses.nonEmpty) {
-              verifyEnsuresClauses(updated, decl, effectiveValueParams)
-            } else {
-              Right(updated)
+          if (decl.isAnonymous) {
+            // Verified by the Trusted Kernel (axioms & holes preserved), without polluting exported namespace!
+            val cleanKernelEnv = checkedKernelEnv.copy(defs = checkedKernelEnv.defs - decl.name)
+            Right(currentEnv.copy(kernelEnv = cleanKernelEnv))
+          } else {
+            var updated = currentEnv.copy(
+              kernelEnv = checkedKernelEnv,
+              implicitParamCounts = currentEnv.implicitParamCounts + (decl.name -> decl.typeParams.length)
+            )
+            if (decl.annotations.exists(_.name == "simp")) {
+              updated = updated.copy(simpRules = decl.name :: updated.simpRules)
             }
-          afterEnsures.map { finalEnv =>
-            if (isGround && !isOpaque) {
-              finalEnv.kernelEnv.defs.get(decl.name) match {
-                case Some(entry) =>
-                  finalEnv.copy(
-                    kernelEnv = finalEnv.kernelEnv.copy(
-                      defs = finalEnv.kernelEnv.defs.updated(decl.name, entry.copy(groundOnly = true))
-                    )
-                  )
-                case None => finalEnv
+            if (decl.annotations.exists(_.name == "hint")) {
+              updated = updated.copy(hintRules = decl.name :: updated.hintRules)
+            }
+            if (decl.annotations.exists(_.name == "wf")) {
+              updated = updated.copy(wfHints = decl.name :: updated.wfHints)
+            }
+            if (decl.annotations.exists(_.name == "noextract")) {
+              updated = updated.copy(noExtractNames = updated.noExtractNames + decl.name)
+            }
+            if (decl.requiresClauses.nonEmpty) {
+              updated = updated.copy(contractPreconditions = updated.contractPreconditions + (decl.name -> decl.requiresClauses.length))
+            }
+            val afterEnsures =
+              if (decl.ensuresClauses.nonEmpty) {
+                verifyEnsuresClauses(updated, decl, effectiveValueParams)
+              } else {
+                Right(updated)
               }
-            } else {
-              finalEnv
+            afterEnsures.map { finalEnv =>
+              if (isGround && !isOpaque) {
+                finalEnv.kernelEnv.defs.get(decl.name) match {
+                  case Some(entry) =>
+                    finalEnv.copy(
+                      kernelEnv = finalEnv.kernelEnv.copy(
+                        defs = finalEnv.kernelEnv.defs.updated(decl.name, entry.copy(groundOnly = true))
+                      )
+                    )
+                  case None => finalEnv
+                }
+              } else {
+                finalEnv
+              }
             }
           }
       }

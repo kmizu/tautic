@@ -509,4 +509,43 @@ class AiNativeLangSuite extends FunSuite {
     assertEquals(synthRes.field("result").flatMap(_.field("verifiedAfterPatch")), Some(Json.Bool(true)))
     assert(synthRes.field("result").flatMap(_.field("patchedSource")).flatMap(_.asString).exists(_.contains("= verify")))
   }
+
+  test("anonymous property (`property:`, `property(x: Z):`, `property[A](...):`) verifies without polluting namespace") {
+    val okSrc =
+      """module AnonProps {
+        |  import Prelude.*
+        |  import List.*
+        |  import Csv.*
+        |
+        |  property: csvParseRow("alice,100,pro") === ["alice", "100", "pro"] = by { refl }
+        |  property: 2z + 2z === 4z = by { refl }
+        |  property(x: Z): (x <= x + 1z) === true = verify
+        |  property[A](xs: List[A]): xs ++ List.Nil[A] === xs = verify { induct(xs) }
+        |}""".stripMargin
+    val env = checkOk("AnonProps.taut", okSrc)
+    assert(!env.kernelEnv.defs.keys.exists(_.startsWith("_anon_prop_")), "Anonymous properties must not pollute kernelEnv.defs")
+
+    // False anonymous property is still refuted with E090!
+    val badSrc =
+      """module BadAnon {
+        |  import Prelude.*
+        |  property(x: Z): (x <= 0z) === true = verify
+        |}""".stripMargin
+    Elaborator.checkSource("BadAnon.taut", badSrc, ElabEnv(searchPaths = searchPaths)) match {
+      case Right(_)   => fail("Expected false anonymous property to be refuted")
+      case Left(diag) => assertEquals(diag.code, "E090")
+    }
+
+    // `sorry` inside an anonymous property is still tracked in `allAxiomsUsed`!
+    val sorrySrc =
+      """module SorryAnon {
+        |  import Prelude.*
+        |  property: False = by { sorry }
+        |}""".stripMargin
+    Elaborator.checkSource("SorryAnon.taut", sorrySrc, ElabEnv(searchPaths = searchPaths)) match {
+      case Left(diag) => fail(s"Expected sorry anonymous property to elaborate with axiom tracking: ${diag.message}")
+      case Right(sEnv) =>
+        assert(sEnv.kernelEnv.allAxiomsUsed.nonEmpty, "sorry in anonymous property must still be tracked as an axiom")
+    }
+  }
 }

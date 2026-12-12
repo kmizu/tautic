@@ -74,9 +74,8 @@ module BeginnerTour {
     hDP: discount <= price
   ): (0z <= applyDiscount(price, discount, hP, hD0, hDP)) === true = verify
 
-  // Concrete calls still compute directly by `refl`:
-  property concreteDiscount:
-    applyDiscount(1000z, 250z, by { refl }, by { refl }, by { refl }) === 750z = by { refl }
+  // Concrete calls still compute directly by `refl` (anonymous `property:` needs no throwaway name!):
+  property: applyDiscount(1000z, 250z, by { refl }, by { refl }, by { refl }) === 750z = by { refl }
 
   // --- Step 5: Verified State Machine (`machine`) in 20 Lines ---
   // Automatically generates `PiggyBank_init`, `PiggyBank_Inv`, `PiggyBank_step`,

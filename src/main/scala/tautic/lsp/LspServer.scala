@@ -275,8 +275,8 @@ final class LspServer(searchPaths: List[Path]) {
         List(sym(name, 10, span)) // Enum = 10
       case TopDecl.CaseClassDecl(_, name, _, _, _, span) =>
         List(sym(name, 23, span)) // Struct = 23
-      case TopDecl.DefDecl(_, name, _, _, _, _, _, span, _, _, _, _, _) =>
-        List(sym(name, 12, span)) // Function = 12
+      case d: TopDecl.DefDecl if !d.isAnonymous =>
+        List(sym(d.name, 12, d.span)) // Function = 12
       case TopDecl.MutualDecl(defs, _) =>
         defs.map(d => sym(d.name, 12, d.span))
       case TopDecl.ValDecl(_, name, _, _, span) =>

@@ -293,7 +293,12 @@ object Parser {
     ): TopDecl.DefDecl = {
       val start = advance() // def | property | spec
       val declStart = startOverride.getOrElse(start.span)
-      val (defName, _) = expectIdent(if (isProperty) "property name" else "function name")
+      val (defName, isAnonymous) =
+        if (isProperty && (current.kind == TokenKind.Colon || current.kind == TokenKind.LParen || current.kind == TokenKind.LBracket)) {
+          (s"_anon_prop_${declStart.start.line}_${declStart.start.col}", true)
+        } else {
+          (expectIdent(if (isProperty) "property name" else "function name")._1, false)
+        }
       val typeParams = if (current.kind == TokenKind.LBracket) parseBracketBinders() else Nil
       val valueParams = parseRepeatedParenBinders()
       val returnType =
@@ -379,7 +384,8 @@ object Parser {
         terminationBy = terminationBy,
         decreasingBy = decreasingBy,
         requiresClauses = requiresBuilder.result(),
-        ensuresClauses = ensuresBuilder.result()
+        ensuresClauses = ensuresBuilder.result(),
+        isAnonymous = isAnonymous
       )
     }
 

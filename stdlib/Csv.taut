@@ -29,9 +29,7 @@ module Csv {
 
   property csvEncodeEmptyRow: csvEncodeRow(List.Nil[String]) === "" = by { refl }
 
-  property csvParseSampleRow:
-    csvParseRow("alice,100,pro") === ["alice", "100", "pro"] = by { refl }
+  property: csvParseRow("alice,100,pro") === ["alice", "100", "pro"] = by { refl }
 
-  property csvRoundTripSample:
-    csvEncodeRow(csvParseRow("a,b,c")) === "a,b,c" = by { refl }
+  property: csvEncodeRow(csvParseRow("a,b,c")) === "a,b,c" = by { refl }
 }
