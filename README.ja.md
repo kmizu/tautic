@@ -9,9 +9,17 @@
 ## 概要
 
 - **インデント非依存の Scala 3 ブレース構文**
-  `enum`、`case class`、`def`、`mutual`、`termination_by` / `decreasing_by`、隔離された `partial def`、`val`、`property`、`[1, 2, 3]` リストリテラル、`match { case ... => ... }`、`if (...) { ... } else { ... }`、`calc { ... }` 等式推論、ドット射影（`pair.first`）、UFCS（`items.length`）、`by { ... }` タクティクブロックをサポートします。すべてのブロックは `{ ... }` で明示的に囲みます。
+  - `enum`、`case class`、`def`、`mutual`、`termination_by` / `decreasing_by`
+  - 隔離された `partial def`、`val`、`property`、`[1, 2, 3]` リストリテラル
+  - `match { case ... => ... }`
+  - `if (...) { ... } else { ... }`
+  - `calc { ... }` 等式推論
+  - ドット射影（`pair.first`）
+  - UFCS（`items.length`）
+  - `by { ... }` タクティクブロック
+  - すべてのブロックは `{ ... }` で明示的に囲みます。
 - **小規模な信頼カーネル（`tautic.kernel`）**
-  - de Bruijn 基準に基づく De Bruijn インデックス型 Martin-Löf / CIC コア（エラボレータ、タクティク、`arith`、`auto`、AI セッションはいずれも非信頼扱いとし、最終的にカーネルが最初から型検査）
+  - de Bruijn 基準に基づく De Bruijn インデックス型 Martin-Löf / CIC コア（エラボレータ、タクティク、`arith`、`auto`、AIセッションはいずれも非信頼扱いとし、最終的にカーネルが最初から型検査）
   - 累積的宇宙階層（`Prop : Type0 : Type1 : ...`）
   - NbE 正規化を伴う厳密正性検査
   - 構造的減少・相互再帰の停止性検査、公理 0 の `Acc` ベース整礎再帰（`termination_by`）、および `partial def` の健全な隔離（`K030` / `K031`）
