@@ -78,6 +78,22 @@ Reconstruct a clean, pasteable Scala 3 `by { ... }` tactic script from any solve
   {"id": 11, "method": "searchRules", "params": {"stateId": 2, "limit": 10}}
   ```
 
+### `modelCheck` / `modelReplay`
+
+Load the source defining the machine into the session first. The default `modelCheck` mode is `safety`. Modes `reach` and `always` accept the name of a predicate defined in the loaded source. The respective defaults for `maxDepth`, `maxStates`, and `maxArgumentTuples` are 5, 200, and 8.
+
+```json
+{"id":20,"method":"modelCheck","params":{"machine":"BatchQueue","maxDepth":4}}
+```
+
+An RPC response with `ok: true` means the request returned a report. Inspect `result.status` for violations, absence of a witness, or incomplete results. `loadSource` includes successful embedded directives in `directives` and failed reports in `error.ai`. [Bounded-search outcomes](NATIVE_AND_MODEL_CHECKING.md)
+
+Pass `witnessSteps` or `violationSteps` from a report as `steps` to reproduce the final state.
+
+```json
+{"id":21,"method":"modelReplay","params":{"machine":"BatchQueue","steps":[{"action":"enqueue","args":["1z"]}]}}
+```
+
 ### `extract`
 ```json
 {"id": 12, "method": "extract", "params": {"target": "scala3", "moduleName": "VerifiedApp", "requireAxiomFree": true}}

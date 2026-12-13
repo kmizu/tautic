@@ -1,7 +1,9 @@
 package tautic.elab
 
-import java.nio.file.Paths
+import java.nio.file.{Files, Paths}
 import munit.FunSuite
+import scala.jdk.CollectionConverters.*
+import scala.util.Using
 
 class StdlibSuite extends FunSuite {
 
@@ -172,13 +174,17 @@ class StdlibSuite extends FunSuite {
     }
   }
 
-  test("all examples/*.taut verify 100% axiom-free") {
-    for (example <- List("BeginnerTour.taut", "BatteriesIncludedApp.taut", "HelloProof.taut", "HelloApp.taut", "VerifiedEffects.taut", "VerifiedWebApp.taut", "VerifiedEcommerceApp.taut", "VerifiedEscrowApp.taut", "VerifiedBookingApp.taut", "VerifiedPayroll.taut", "VerifiedTaskTrackerApp.taut", "AiNativeShowcase.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedContracts.taut", "VerifiedMachineInt.taut", "VerifiedIO.taut")) {
-      val path = Paths.get("examples", example)
-      val source = java.nio.file.Files.readString(path)
+  // Give each example its own timeout and report, including newly added modules.
+  private val examples = Using.resource(Files.newDirectoryStream(Paths.get("examples"), "*.taut")) {
+    _.iterator().asScala.filter(p => Files.isRegularFile(p)).toList.sortBy(_.getFileName.toString)
+  }
+  require(examples.nonEmpty, "No Tautic examples found")
+  for (path <- examples) {
+    val example = path.getFileName.toString
+    test(s"$example verifies without axioms") {
       Elaborator.checkFile(path, ElabEnv(searchPaths = searchPaths)) match {
         case Left(diag) =>
-          fail(s"Example '$example' failed verification:\n${diag.formatHuman(Some(source))}")
+          fail(s"Example '$example' failed verification:\n${diag.formatHuman(Some(Files.readString(path)))}")
         case Right(env) =>
           assertEquals(env.kernelEnv.allAxiomsUsed, Set.empty[String], s"Example '$example' must be 100% axiom-free")
       }

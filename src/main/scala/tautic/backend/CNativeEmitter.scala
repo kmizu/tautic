@@ -1,6 +1,8 @@
 package tautic.backend
 
 import scala.collection.mutable
+import scala.io.Source
+import scala.util.Using
 import tautic.extract.*
 import tautic.kernel.{StrPrimOp, ZPrimOp}
 
@@ -12,6 +14,14 @@ import tautic.kernel.{StrPrimOp, ZPrimOp}
  * a native `AppIO` runtime (`printLine`, `readLine`, `readFile`, `writeFile`, `getArgs`).
  */
 object CNativeEmitter {
+
+  private def runtime(name: String): String =
+    Using.resource(Source.fromResource(s"tautic/native/$name.c"))(_.mkString)
+
+  // BigInt parses decimal digits by UTF-16 code unit using the host JDK's digit table.
+  private lazy val digitZeros = (0 to 0xffff)
+    .filter(c => Character.digit(c.toChar, 10) == 0)
+    .mkString(", ")
 
   private val CReserved: Set[String] = Set(
     "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else",
@@ -34,7 +44,7 @@ object CNativeEmitter {
       case '\n' => sb.append("\\n")
       case '\r' => sb.append("\\r")
       case '\t' => sb.append("\\t")
-      case ch if ch < 32 || ch > 126 => sb.append(f"\\x${ch.toInt}%02x")
+      case ch if ch < 32 || ch > 126 => sb.append('?')
       case ch   => sb.append(ch)
     }
     sb.append("\"")
@@ -61,6 +71,10 @@ object CNativeEmitter {
     val optSomeTag = tagOf("Option", "Some")
     val appPureTag = tagOf("AppIO", "Pure")
     val appPrintTag = tagOf("AppIO", "PrintLine")
+    val appPrintRawTag = tagOf("AppIO", "Print")
+    val unitTag = tagOf("Unit", "Mk")
+    val natZeroTag = tagOf("Nat", "Zero")
+    val natSuccTag = tagOf("Nat", "Succ")
     val appReadLineTag = tagOf("AppIO", "ReadLine")
     val appReadFileTag = tagOf("AppIO", "ReadFile")
     val appWriteFileTag = tagOf("AppIO", "WriteFile")
@@ -69,6 +83,7 @@ object CNativeEmitter {
     val defArity: Map[String, Int] = module.defDecls.map(d => d.name -> d.valueParams.length).toMap
 
     val liftedFns = new StringBuilder()
+    val literals = mutable.LinkedHashMap.empty[String, String]
     var lamCounter = 0
     var tmpCounter = 0
     def freshTmp(prefix: String): String = { tmpCounter += 1; s"${prefix}_$tmpCounter" }
@@ -107,8 +122,10 @@ object CNativeEmitter {
     // Emits statements into `out` and returns the C expression name holding the result `taut_val_t`
     def emitExpr(expr: ExtractedExpr, envMap: Map[String, String], out: StringBuilder, indent: String): String = expr match {
       case ExtractedExpr.EUnit => "taut_unit()"
-      case ExtractedExpr.EZLit(v) => s"taut_int(${v.toLong}LL)"
-      case ExtractedExpr.EStrLit(s) => s"taut_str(${cEscape(s)})"
+      case ExtractedExpr.EZLit(v) => s"""taut_z("$v")"""
+      case ExtractedExpr.EStrLit(s) =>
+        val name = literals.getOrElseUpdate(s, s"taut_literal_${literals.size}")
+        s"taut_str($name, ${s.length})"
       case ExtractedExpr.EUnreachable(reason) =>
         s"taut_panic(${cEscape(reason)})"
       case ExtractedExpr.EVar(n) =>
@@ -117,7 +134,7 @@ object CNativeEmitter {
         defArity.get(n) match {
           case Some(0) => s"taut_def_${sanitize(n)}()"
           case Some(k) => s"taut_mk_clo(taut_wrap_${sanitize(n)}, NULL, 0, $k)"
-          case None    => "taut_unit()"
+          case None    => s"taut_panic(${cEscape(s"Unresolved definition $n")})"
         }
       case ExtractedExpr.ECtor(ind, ctor, _, args) =>
         val tag = tagOf(ind, ctor)
@@ -136,16 +153,16 @@ object CNativeEmitter {
         val ev = args.map(a => emitExpr(a, envMap, out, indent))
         val resName = freshTmp("_z")
         val call = op match {
-          case ZPrimOp.Neg => s"taut_int(-(${ev(0)}.i))"
-          case ZPrimOp.Add => s"taut_int(${ev(0)}.i + ${ev(1)}.i)"
-          case ZPrimOp.Sub => s"taut_int(${ev(0)}.i - ${ev(1)}.i)"
-          case ZPrimOp.Mul => s"taut_int(${ev(0)}.i * ${ev(1)}.i)"
+          case ZPrimOp.Neg => s"taut_z_neg(${ev(0)})"
+          case ZPrimOp.Add => s"taut_z_add(${ev(0)}, ${ev(1)})"
+          case ZPrimOp.Sub => s"taut_z_sub(${ev(0)}, ${ev(1)})"
+          case ZPrimOp.Mul => s"taut_z_mul(${ev(0)}, ${ev(1)})"
           case ZPrimOp.Div => s"taut_z_div(${ev(0)}, ${ev(1)})"
           case ZPrimOp.Rem => s"taut_z_rem(${ev(0)}, ${ev(1)})"
           case ZPrimOp.Mod => s"taut_z_mod(${ev(0)}, ${ev(1)})"
-          case ZPrimOp.Eq  => s"taut_bool(${ev(0)}.i == ${ev(1)}.i)"
-          case ZPrimOp.Lt  => s"taut_bool(${ev(0)}.i < ${ev(1)}.i)"
-          case ZPrimOp.Le  => s"taut_bool(${ev(0)}.i <= ${ev(1)}.i)"
+          case ZPrimOp.Eq  => s"taut_z_eq(${ev(0)}, ${ev(1)})"
+          case ZPrimOp.Lt  => s"taut_z_lt(${ev(0)}, ${ev(1)})"
+          case ZPrimOp.Le  => s"taut_z_le(${ev(0)}, ${ev(1)})"
         }
         out.append(s"${indent}taut_val_t $resName = $call;\n")
         resName
@@ -297,6 +314,7 @@ object CNativeEmitter {
     val mainEntry =
       if (hasMain && mainIsAppIO) {
         """int main(int argc, char** argv) {
+          |  taut_init_stdio();
           |  taut_val_t prog = taut_def_t_main();
           |  taut_run_appio(prog, argc, argv);
           |  return 0;
@@ -305,15 +323,16 @@ object CNativeEmitter {
       } else if (hasMain) {
         """int main(int argc, char** argv) {
           |  (void)argc; (void)argv;
+          |  taut_init_stdio();
           |  taut_val_t res = taut_def_t_main();
           |  taut_print_val(res);
-          |  putchar('\n');
+          |  taut_newline();
           |  return 0;
           |}
           |""".stripMargin
       } else {
         """int main(void) {
-          |  printf("Tautic native module compiled cleanly (0 axioms).\n");
+          |  printf("Tautic native module compiled cleanly.\n");
           |  return 0;
           |}
           |""".stripMargin
@@ -321,21 +340,24 @@ object CNativeEmitter {
 
     val runtimeHeader =
       """static taut_val_t taut_unit(void) {
-        |  taut_val_t v; memset(&v, 0, sizeof(v)); v.kind = TAUT_K_UNIT; return v;
+        |  taut_val_t v = { 0 }; v.kind = TAUT_K_UNIT; return v;
         |}
-        |static taut_val_t taut_int(int64_t n) {
-        |  taut_val_t v; memset(&v, 0, sizeof(v)); v.kind = TAUT_K_INT; v.i = n; return v;
+        |static taut_val_t taut_panic(const char* msg) {
+        |  fprintf(stderr, "Tautic runtime panic: %s\n", msg);
+        |  exit(1);
         |}
-        |static taut_val_t taut_str(const char* s) {
-        |  taut_val_t v; memset(&v, 0, sizeof(v)); v.kind = TAUT_K_STR; v.s = s ? s : ""; return v;
+        |static void* taut_alloc(size_t count, size_t size) {
+        |  void *ptr = calloc(count ? count : 1, size);
+        |  if (!ptr) taut_panic("Out of memory");
+        |  return ptr;
         |}
         |static taut_val_t taut_ctor0(int tag) {
-        |  taut_val_t v; memset(&v, 0, sizeof(v)); v.kind = TAUT_K_CTOR; v.tag = tag; return v;
+        |  taut_val_t v = { 0 }; v.kind = TAUT_K_CTOR; v.tag = tag; return v;
         |}
         |static taut_val_t taut_ctor(int tag, int arity, taut_val_t* fields) {
-        |  taut_val_t v; memset(&v, 0, sizeof(v)); v.kind = TAUT_K_CTOR; v.tag = tag; v.arity = arity;
+        |  taut_val_t v = { 0 }; v.kind = TAUT_K_CTOR; v.tag = tag; v.arity = arity;
         |  if (arity > 0) {
-        |    v.fields = (taut_val_t*)malloc(sizeof(taut_val_t) * (size_t)arity);
+        |    v.fields = taut_alloc((size_t)arity, sizeof(taut_val_t));
         |    memcpy(v.fields, fields, sizeof(taut_val_t) * (size_t)arity);
         |  }
         |  return v;
@@ -343,24 +365,20 @@ object CNativeEmitter {
         |static taut_val_t taut_bool(int cond) {
         |  return taut_ctor0(cond ? TAUT_TAG_BOOL_TRUE : TAUT_TAG_BOOL_FALSE);
         |}
-        |static taut_val_t taut_panic(const char* msg) {
-        |  fprintf(stderr, "Tautic runtime panic: %s\n", msg);
-        |  exit(1);
-        |}
         |static taut_val_t taut_mk_clo(taut_fn_t fn, taut_val_t* env, int env_len, int arity) {
-        |  taut_clo_t* c = (taut_clo_t*)calloc(1, sizeof(taut_clo_t));
+        |  taut_clo_t* c = taut_alloc(1, sizeof(taut_clo_t));
         |  c->fn = fn; c->arity = arity; c->env_len = env_len;
         |  if (env_len > 0 && env) {
-        |    c->env = (taut_val_t*)malloc(sizeof(taut_val_t) * (size_t)env_len);
+        |    c->env = taut_alloc((size_t)env_len, sizeof(taut_val_t));
         |    memcpy(c->env, env, sizeof(taut_val_t) * (size_t)env_len);
         |  }
-        |  taut_val_t v; memset(&v, 0, sizeof(v)); v.kind = TAUT_K_CLO; v.clo = c; return v;
+        |  taut_val_t v = { 0 }; v.kind = TAUT_K_CLO; v.clo = c; return v;
         |}
         |static taut_val_t taut_apply(taut_val_t fnv, taut_val_t arg) {
         |  if (fnv.kind != TAUT_K_CLO || !fnv.clo) return taut_panic("Cannot apply non-closure");
         |  taut_clo_t* c = fnv.clo;
         |  int next_len = c->applied_len + 1;
-        |  taut_val_t* args = (taut_val_t*)malloc(sizeof(taut_val_t) * (size_t)next_len);
+        |  taut_val_t* args = taut_alloc((size_t)next_len, sizeof(taut_val_t));
         |  if (c->applied_len > 0) memcpy(args, c->applied, sizeof(taut_val_t) * (size_t)c->applied_len);
         |  args[c->applied_len] = arg;
         |  if (next_len == c->arity) {
@@ -368,145 +386,17 @@ object CNativeEmitter {
         |    free(args);
         |    return r;
         |  }
-        |  taut_clo_t* nc = (taut_clo_t*)calloc(1, sizeof(taut_clo_t));
+        |  taut_clo_t* nc = taut_alloc(1, sizeof(taut_clo_t));
         |  nc->fn = c->fn; nc->env = c->env; nc->env_len = c->env_len;
         |  nc->applied = args; nc->applied_len = next_len; nc->arity = c->arity;
-        |  taut_val_t v; memset(&v, 0, sizeof(v)); v.kind = TAUT_K_CLO; v.clo = nc; return v;
+        |  taut_val_t v = { 0 }; v.kind = TAUT_K_CLO; v.clo = nc; return v;
         |}
-        |static taut_val_t taut_z_div(taut_val_t a, taut_val_t b) { return taut_int(b.i == 0 ? 0 : a.i / b.i); }
-        |static taut_val_t taut_z_rem(taut_val_t a, taut_val_t b) { return taut_int(b.i == 0 ? 0 : a.i % b.i); }
-        |static taut_val_t taut_z_mod(taut_val_t a, taut_val_t b) {
-        |  if (b.i == 0) return taut_int(0);
-        |  int64_t r = a.i % b.i;
-        |  int64_t abs_b = b.i < 0 ? -b.i : b.i;
-        |  return taut_int(r < 0 ? r + abs_b : r);
-        |}
-        |static taut_val_t taut_str_concat(taut_val_t a, taut_val_t b) {
-        |  size_t la = strlen(a.s), lb = strlen(b.s);
-        |  char* buf = (char*)malloc(la + lb + 1);
-        |  memcpy(buf, a.s, la); memcpy(buf + la, b.s, lb + 1);
-        |  return taut_str(buf);
-        |}
-        |static taut_val_t taut_str_len(taut_val_t a) { return taut_int((int64_t)strlen(a.s)); }
-        |static taut_val_t taut_str_eq(taut_val_t a, taut_val_t b) { return taut_bool(strcmp(a.s, b.s) == 0); }
-        |static taut_val_t taut_str_contains(taut_val_t a, taut_val_t b) { return taut_bool(strstr(a.s, b.s) != NULL); }
-        |static taut_val_t taut_str_starts_with(taut_val_t a, taut_val_t b) {
-        |  size_t lb = strlen(b.s); return taut_bool(strncmp(a.s, b.s, lb) == 0);
-        |}
-        |static taut_val_t taut_str_index_of(taut_val_t a, taut_val_t b) {
-        |  const char* p = strstr(a.s, b.s);
-        |  return taut_int(p ? (int64_t)(p - a.s) : -1);
-        |}
-        |static taut_val_t taut_str_slice(taut_val_t a, taut_val_t st, taut_val_t en) {
-        |  int64_t len = (int64_t)strlen(a.s);
-        |  int64_t s = st.i < 0 ? 0 : (st.i > len ? len : st.i);
-        |  int64_t e = en.i < s ? s : (en.i > len ? len : en.i);
-        |  size_t n = (size_t)(e - s);
-        |  char* buf = (char*)malloc(n + 1);
-        |  memcpy(buf, a.s + s, n); buf[n] = '\0';
-        |  return taut_str(buf);
-        |}
-        |static taut_val_t taut_str_from_z(taut_val_t n) {
-        |  char* buf = (char*)malloc(32);
-        |  snprintf(buf, 32, "%lld", (long long)n.i);
-        |  return taut_str(buf);
-        |}
-        |static taut_val_t taut_str_is_z(taut_val_t a) {
-        |  const char* p = a.s; while (*p && isspace((unsigned char)*p)) p++;
-        |  if (!*p) return taut_bool(0);
-        |  char* end = NULL; (void)strtoll(p, &end, 10);
-        |  while (end && *end && isspace((unsigned char)*end)) end++;
-        |  return taut_bool(end && *end == '\0');
-        |}
-        |static taut_val_t taut_str_to_z(taut_val_t a) {
-        |  return taut_int((int64_t)strtoll(a.s, NULL, 10));
-        |}
-        |static taut_val_t taut_str_trim(taut_val_t a) {
-        |  const char* s = a.s; while (*s && isspace((unsigned char)*s)) s++;
-        |  size_t len = strlen(s);
-        |  while (len > 0 && isspace((unsigned char)s[len - 1])) len--;
-        |  char* buf = (char*)malloc(len + 1);
-        |  memcpy(buf, s, len); buf[len] = '\0';
-        |  return taut_str(buf);
-        |}
-        |static taut_val_t taut_str_replace(taut_val_t a, taut_val_t oldv, taut_val_t repv) {
-        |  size_t ol = strlen(oldv.s), rl = strlen(repv.s);
-        |  if (ol == 0) return a;
-        |  size_t count = 0; const char* p = a.s;
-        |  while ((p = strstr(p, oldv.s)) != NULL) { count++; p += ol; }
-        |  size_t out_len = strlen(a.s) + count * (rl - ol);
-        |  char* buf = (char*)malloc(out_len + 1);
-        |  char* dst = buf; p = a.s;
-        |  const char* hit;
-        |  while ((hit = strstr(p, oldv.s)) != NULL) {
-        |    size_t chunk = (size_t)(hit - p);
-        |    memcpy(dst, p, chunk); dst += chunk;
-        |    memcpy(dst, repv.s, rl); dst += rl;
-        |    p = hit + ol;
-        |  }
-        |  strcpy(dst, p);
-        |  return taut_str(buf);
-        |}
-        |static void taut_print_val(taut_val_t v) {
-        |  if (v.kind == TAUT_K_INT) printf("%lld", (long long)v.i);
-        |  else if (v.kind == TAUT_K_STR) printf("%s", v.s);
-        |  else if (v.kind == TAUT_K_CTOR && v.tag == TAUT_TAG_BOOL_TRUE) printf("true");
-        |  else if (v.kind == TAUT_K_CTOR && v.tag == TAUT_TAG_BOOL_FALSE) printf("false");
-        |  else printf("<value:%d>", v.tag);
-        |}
-        |static taut_val_t taut_run_appio(taut_val_t io, int argc, char** argv) {
-        |  while (1) {
-        |    if (io.kind != TAUT_K_CTOR) return io;
-        |    if (io.tag == TAUT_TAG_APPIO_PURE) return io.arity > 0 ? io.fields[0] : taut_unit();
-        |    if (io.tag == TAUT_TAG_APPIO_PRINT) {
-        |      printf("%s\n", io.fields[0].s);
-        |      io = taut_apply(io.fields[1], taut_unit());
-        |      continue;
-        |    }
-        |    if (io.tag == TAUT_TAG_APPIO_READLN) {
-        |      char buf[4096];
-        |      taut_val_t line = taut_str("");
-        |      if (fgets(buf, sizeof(buf), stdin)) {
-        |        size_t n = strlen(buf); while (n > 0 && (buf[n-1] == '\n' || buf[n-1] == '\r')) buf[--n] = '\0';
-        |        char* cp = (char*)malloc(n + 1); memcpy(cp, buf, n + 1); line = taut_str(cp);
-        |      }
-        |      io = taut_apply(io.fields[0], line);
-        |      continue;
-        |    }
-        |    if (io.tag == TAUT_TAG_APPIO_READF) {
-        |      FILE* f = fopen(io.fields[0].s, "rb");
-        |      taut_val_t opt;
-        |      if (!f) {
-        |        opt = taut_ctor0(TAUT_TAG_OPT_NONE);
-        |      } else {
-        |        fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-        |        char* buf = (char*)malloc((size_t)(sz > 0 ? sz : 0) + 1);
-        |        size_t rd = sz > 0 ? fread(buf, 1, (size_t)sz, f) : 0; buf[rd] = '\0'; fclose(f);
-        |        taut_val_t flds[1] = { taut_str(buf) };
-        |        opt = taut_ctor(TAUT_TAG_OPT_SOME, 1, flds);
-        |      }
-        |      io = taut_apply(io.fields[1], opt);
-        |      continue;
-        |    }
-        |    if (io.tag == TAUT_TAG_APPIO_WRITEF) {
-        |      FILE* f = fopen(io.fields[0].s, "wb");
-        |      int ok = 0;
-        |      if (f) { fwrite(io.fields[1].s, 1, strlen(io.fields[1].s), f); fclose(f); ok = 1; }
-        |      io = taut_apply(io.fields[2], taut_bool(ok));
-        |      continue;
-        |    }
-        |    if (io.tag == TAUT_TAG_APPIO_ARGS) {
-        |      taut_val_t acc = taut_ctor0(TAUT_TAG_LIST_NIL);
-        |      for (int i = argc - 1; i >= 1; i--) {
-        |        taut_val_t pair[2] = { taut_str(argv[i]), acc };
-        |        acc = taut_ctor(TAUT_TAG_LIST_CONS, 2, pair);
-        |      }
-        |      io = taut_apply(io.fields[0], acc);
-        |      continue;
-        |    }
-        |    return io;
-        |  }
-        |}""".stripMargin
+        |""".stripMargin
+
+    val literalData = literals.iterator.map { case (text, name) =>
+      val units = if (text.isEmpty) "0" else text.iterator.map(_.toInt).mkString(", ")
+      s"static const uint16_t $name[] = { $units };"
+    }.mkString("\n")
 
     s"""/* Generated by Tautic Native C11 Backend (module: ${module.moduleName}) */
        |/* Verified properties: ${module.manifest.verifiedProperties.length} | Axioms used: ${module.manifest.axiomsUsed.size} (100% erased at compile time) */
@@ -514,7 +404,7 @@ object CNativeEmitter {
        |#include <stdlib.h>
        |#include <stdint.h>
        |#include <string.h>
-       |#include <ctype.h>
+       |#include <limits.h>
        |
        |typedef enum {
        |  TAUT_K_UNIT = 0,
@@ -539,8 +429,9 @@ object CNativeEmitter {
        |struct taut_val {
        |  taut_kind_t kind;
        |  int tag;
-       |  int64_t i;
-       |  const char* s;
+       |  const char* z;
+       |  const uint16_t* s;
+       |  size_t len;
        |  taut_val_t* fields;
        |  int arity;
        |  taut_clo_t* clo;
@@ -554,12 +445,22 @@ object CNativeEmitter {
        |#define TAUT_TAG_OPT_SOME      $optSomeTag
        |#define TAUT_TAG_APPIO_PURE    $appPureTag
        |#define TAUT_TAG_APPIO_PRINT   $appPrintTag
+       |#define TAUT_TAG_APPIO_RAW     $appPrintRawTag
+       |#define TAUT_TAG_UNIT          $unitTag
+       |#define TAUT_TAG_NAT_ZERO      $natZeroTag
+       |#define TAUT_TAG_NAT_SUCC      $natSuccTag
        |#define TAUT_TAG_APPIO_READLN  $appReadLineTag
        |#define TAUT_TAG_APPIO_READF   $appReadFileTag
        |#define TAUT_TAG_APPIO_WRITEF  $appWriteFileTag
        |#define TAUT_TAG_APPIO_ARGS    $appGetArgsTag
        |
        |$runtimeHeader
+       |${runtime("z")}
+       |static const uint16_t taut_digit_zeros[] = { $digitZeros };
+       |${runtime("string")}
+       |${runtime("utf8")}
+       |${runtime("io")}
+       |$literalData
        |
        |/* Forward declarations */
        |${fwdDecls.toString}

@@ -45,6 +45,10 @@ class StudioServerSuite extends FunSuite {
       val exJson = Json.parse(httpGet(s"${server.url}/api/examples").body()).toOption.get
       assertEquals(exJson.field("ok"), Some(Json.Bool(true)))
       assert(exJson.field("examples").flatMap(_.asArr).exists(_.length >= 8))
+      val booking = exJson.field("examples").flatMap(_.asArr).get
+        .find(_.field("id").contains(Json.Str("verified-booking-app"))).get
+      val checkBooking = httpPostJson(s"${server.url}/api/check", Json.obj("source" -> booking.field("code").get))
+      assertEquals(Json.parse(checkBooking.body()).toOption.flatMap(_.field("ok")), Some(Json.Bool(true)))
 
       // 3. Documentation endpoint (English and Japanese)
       val docsEnJson = Json.parse(httpGet(s"${server.url}/api/docs").body()).toOption.get

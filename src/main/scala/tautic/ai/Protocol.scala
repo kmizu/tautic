@@ -10,7 +10,8 @@ import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3E
 import tautic.kernel.*
 import tautic.syntax.Parser
 import tautic.tactic.{ProofGoal, ProofSearch, ProofState, Tactics}
-import tautic.util.Json
+import tautic.util.{Diagnostic, Json}
+import tautic.verify.{ModelChecker, ModelCheckMode, ModelCheckStep}
 
 final case class SavedProofNode(
   stateId: Int,
@@ -34,6 +35,8 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
   private val proofNodes: mutable.Map[Int, SavedProofNode] = mutable.LinkedHashMap.empty
   private var nextStateId: Int = 1
 
+  private final case class SourceDiagnostic(diagnostic: Diagnostic, source: Option[String] = None)
+
   def environment: ElabEnv = currentEnv
 
   def handleRequest(request: Json): Json = {
@@ -41,7 +44,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
     val method = request.field("method").flatMap(_.asString).getOrElse("")
     val params = request.field("params").getOrElse(Json.obj())
 
-    val responseBody: Either[(String, String), Json] = method match {
+    val responseBody: Either[(String, String) | SourceDiagnostic, Json] = method match {
       case "loadSource"    => handleLoadSource(params)
       case "loadFile"      => handleLoadFile(params)
       case "startProof"    => handleStartProof(params)
@@ -61,6 +64,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
       case "findSpecs"     => handleFindSpecs(params)
       case "synthHoles"    => handleSynthHoles(params)
       case "modelCheck"    => handleModelCheck(params)
+      case "modelReplay"   => handleModelReplay(params)
       case "extract"       => handleExtract(params)
       case "envSummary"    => Right(handleEnvSummary())
       case "ping"          => Right(Json.obj("status" -> Json.Str("ready"), "engine" -> Json.Str("tautic")))
@@ -70,21 +74,25 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
     responseBody match {
       case Right(result) =>
         Json.obj("id" -> requestId, "ok" -> Json.Bool(true), "result" -> result)
-      case Left((code, msg)) =>
+      case Left(error) =>
+        val (code, message, payload) = error match {
+          case (code, message) => (code, message, None)
+          case SourceDiagnostic(diag, source) => (diag.code, diag.formatHuman(source), diag.aiPayload)
+        }
         Json.obj(
           "id" -> requestId,
           "ok" -> Json.Bool(false),
-          "error" -> Json.obj("code" -> Json.Str(code), "message" -> Json.Str(msg))
+          "error" -> Json.Obj(List("code" -> Json.Str(code), "message" -> Json.Str(message)) ++ payload.map("ai" -> _))
         )
     }
   }
 
-  private def handleLoadSource(params: Json): Either[(String, String), Json] = {
+  private def handleLoadSource(params: Json): Either[SourceDiagnostic, Json] = {
     val fileName = params.field("file").flatMap(_.asString).getOrElse("<session>")
     val source = params.field("source").flatMap(_.asString).getOrElse("")
     Elaborator.checkSource(fileName, source, currentEnv) match {
       case Left(diag) =>
-        Left((diag.code, diag.formatHuman(Some(source))))
+        Left(SourceDiagnostic(diag, Some(source)))
       case Right(nextEnv) =>
         val newDirectives = nextEnv.directives.drop(currentEnv.directives.length)
         val newHoles = nextEnv.holes.drop(currentEnv.holes.length)
@@ -101,11 +109,11 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
     }
   }
 
-  private def handleLoadFile(params: Json): Either[(String, String), Json] = {
+  private def handleLoadFile(params: Json): Either[(String, String) | SourceDiagnostic, Json] = {
     val pathStr = params.field("path").flatMap(_.asString).getOrElse("")
     if (pathStr.isEmpty) return Left(("RPC002", "Missing 'path' parameter"))
     Elaborator.checkFile(Paths.get(pathStr), currentEnv) match {
-      case Left(diag) => Left((diag.code, diag.formatHuman()))
+      case Left(diag) => Left(SourceDiagnostic(diag))
       case Right(nextEnv) =>
         currentEnv = nextEnv
         Right(handleEnvSummary())
@@ -670,13 +678,39 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
   }
 
   private def handleModelCheck(params: Json): Either[(String, String), Json] = {
-    val machineOpt = params.field("machine").flatMap(_.asString)
-    val maxDepth = params.field("maxDepth").flatMap(_.asInt).getOrElse(5)
-    val maxStates = params.field("maxStates").flatMap(_.asInt).getOrElse(200)
-    tautic.verify.ModelChecker.checkMachine(currentEnv, machineOpt, tautic.verify.ModelCheckMode.Safety, maxDepth, maxStates) match {
-      case Left(err)     => Left(("MC001", err))
-      case Right(report) => Right(report.toJson)
+    def integerParam(name: String, default: Int, minimum: Int): Either[String, Int] = params.field(name) match {
+      case None => Right(default)
+      case Some(Json.Num(value)) if value.isValidInt && value >= minimum => Right(value.toInt)
+      case _ => Left(s"'$name' expects an integer of at least $minimum")
     }
+
+    val result = for {
+      machine <- modelNameParam(params, "machine")
+      modeName <- modelNameParam(params, "mode")
+      predicate <- modelNameParam(params, "predicate")
+      mode <- ModelCheckMode.fromPredicateName(modeName.getOrElse("safety"), predicate)
+      maxDepth <- integerParam("maxDepth", 5, 0)
+      maxStates <- integerParam("maxStates", 200, 1)
+      maxArgumentTuples <- integerParam("maxArgumentTuples", 8, 1)
+      report <- ModelChecker.checkMachine(currentEnv, machine, mode, maxDepth, maxStates, maxArgumentTuples)
+    } yield report.toJson
+    result.left.map(("MC001", _))
+  }
+
+  private def handleModelReplay(params: Json): Either[(String, String), Json] = {
+    val result = for {
+      machine <- modelNameParam(params, "machine")
+      trace <- params.field("steps").toRight("Missing 'steps' parameter")
+      steps <- ModelCheckStep.traceFromJson(trace)
+      replay <- ModelChecker.replayTrace(currentEnv, machine, steps)
+    } yield replay.toJson
+    result.left.map(("MC002", _))
+  }
+
+  private def modelNameParam(params: Json, key: String): Either[String, Option[String]] = params.field(key) match {
+    case None | Some(Json.Null) => Right(None)
+    case Some(Json.Str(name)) if name.nonEmpty => Right(Some(name))
+    case _ => Left(s"'$key' expects a nonempty string")
   }
 
   private def handleExtract(params: Json): Either[(String, String), Json] = {

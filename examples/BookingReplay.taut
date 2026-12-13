@@ -1,0 +1,195 @@
+module BookingReplay {
+  import BookingCore.*
+
+  // Store every first decision, including refusals. A receipt contains the
+  // original response but no event that a retry might accidentally publish.
+  case class Receipt(command: BookingCommand, reply: BookingReply)
+  case class Session(booking: BookingState, history: IdMap[Receipt])
+  case class Outcome(session: Session, reply: BookingReply, event: BookingEvent)
+
+  def initialSession: Session = Session(initBooking, IdMap.Empty[Receipt])
+
+  def sameOperation(a: BookingOp, b: BookingOp): Bool = a match {
+    case BookingOp.Hold => b match {
+      case BookingOp.Hold => true
+      case _ => false
+    }
+    case BookingOp.Confirm => b match {
+      case BookingOp.Confirm => true
+      case _ => false
+    }
+    case BookingOp.Release => b match {
+      case BookingOp.Release => true
+      case _ => false
+    }
+    case BookingOp.Cancel => b match {
+      case BookingOp.Cancel => true
+      case _ => false
+    }
+  }
+
+  def samePayload(a: BookingCommand, b: BookingCommand): Bool =
+    sameOperation(a.op, b.op) && sameId(a.bookingId, b.bookingId)
+
+  def cachedReply(s: Session, c: BookingCommand, old: Receipt): BookingReply =
+    if (samePayload(c, old.command)) old.reply
+    else BookingReply(409z, "conflict", s.booking.totals)
+
+  def remember(s: Session, c: BookingCommand, d: Decision): Outcome = {
+    val history = idPut[Receipt](s.history, c.requestId, Receipt(c, d.reply))
+    Outcome(Session(d.state, history), d.reply, d.event)
+  }
+
+  def bookingStep(s: Session, c: BookingCommand): Outcome =
+    idGet[Receipt](s.history, c.requestId) match {
+      case Option.Some(old) => Outcome(s, cachedReply(s, c, old), BookingEvent.NoEvent)
+      case Option.None => remember(s, c, decide(s.booking, c))
+    }
+
+  def runCommands(s: Session, cs: List[BookingCommand]): Session = cs match {
+    case List.Nil => s
+    case List.Cons(c, rest) => runCommands(bookingStep(s, c).session, rest)
+  }
+
+  property stepCached(s: Session, c: BookingCommand, old: Receipt,
+    seen: idGet[Receipt](s.history, c.requestId) === Option.Some[Receipt](old)):
+    bookingStep(s, c) === Outcome(s, cachedReply(s, c, old), BookingEvent.NoEvent) = by {
+    unfold(bookingStep)
+    rewrite(seen)
+    refl
+  }
+
+  property stepFresh(s: Session, c: BookingCommand,
+    absent: idGet[Receipt](s.history, c.requestId) === Option.None[Receipt]):
+    bookingStep(s, c) === remember(s, c, decide(s.booking, c)) = by {
+    unfold(bookingStep)
+    rewrite(absent)
+    refl
+  }
+
+  property sameOperationRefl(op: BookingOp): sameOperation(op, op) === true = by {
+    cases(op) <;> refl
+  }
+
+  property samePayloadRefl(c: BookingCommand): samePayload(c, c) === true = by {
+    unfold(samePayload)
+    rewrite(sameOperationRefl(c.op))
+    rewrite(sameIdRefl(c.bookingId))
+    refl
+  }
+
+  property recordFirst(s: Session, c: BookingCommand,
+    absent: idGet[Receipt](s.history, c.requestId) === Option.None[Receipt]):
+    idGet[Receipt](bookingStep(s, c).session.history, c.requestId) ===
+      Option.Some[Receipt](Receipt(c, bookingStep(s, c).reply)) = by {
+    rewrite(stepFresh(s, c, absent))
+    exact(idGetPutSame[Receipt](s.history, c.requestId, Receipt(c, decide(s.booking, c).reply)))
+  }
+
+  property keepReceipt(s: Session, c: BookingCommand, key: Z, old: Receipt,
+    seen: idGet[Receipt](s.history, key) === Option.Some[Receipt](old)):
+    idGet[Receipt](bookingStep(s, c).session.history, key) === Option.Some[Receipt](old) = by {
+    cases(idGet[Receipt](s.history, c.requestId), found) {
+      case None => {
+        exact(idKeep[Receipt](s.history, c.requestId, Receipt(c, decide(s.booking, c).reply), key, old, found, seen))
+      }
+      case Some(r) => { exact(seen) }
+    }
+  }
+
+  property keepReceiptAfter(s: Session, cs: List[BookingCommand], key: Z, old: Receipt,
+    seen: idGet[Receipt](s.history, key) === Option.Some[Receipt](old)):
+    idGet[Receipt](runCommands(s, cs).history, key) === Option.Some[Receipt](old) = {
+    cs match {
+      case List.Nil => seen
+      case List.Cons(c, rest) =>
+        keepReceiptAfter(bookingStep(s, c).session, rest, key, old, keepReceipt(s, c, key, old, seen))
+    }
+  }
+
+  property retryKnown(s: Session, c: BookingCommand, reply: BookingReply,
+    seen: idGet[Receipt](s.history, c.requestId) === Option.Some[Receipt](Receipt(c, reply))):
+    bookingStep(s, c) === Outcome(s, reply, BookingEvent.NoEvent) = by {
+    rewrite(stepCached(s, c, Receipt(c, reply), seen))
+    unfold(cachedReply)
+    rewrite(samePayloadRefl(c))
+    refl
+  }
+
+  property conflictRejected(s: Session, c: BookingCommand, old: Receipt,
+    seen: idGet[Receipt](s.history, c.requestId) === Option.Some[Receipt](old),
+    different: samePayload(c, old.command) === false):
+    bookingStep(s, c) === Outcome(s, BookingReply(409z, "conflict", s.booking.totals), BookingEvent.NoEvent) = by {
+    rewrite(stepCached(s, c, old, seen))
+    unfold(cachedReply)
+    rewrite(different)
+    refl
+  }
+
+  property sameOperationEq(a: BookingOp, b: BookingOp, same: sameOperation(a, b) === true):
+    a === b = by {
+    revert(same)
+    cases(a) <;> cases(b) <;> intro(h) <;> try { refl } <;> discriminate(h)
+  }
+
+  // Different operations or booking IDs always count as a different payload.
+  property differs(a: BookingCommand, b: BookingCommand,
+    different: (a.op !== b.op) \/ (a.bookingId !== b.bookingId)):
+    samePayload(a, b) === false = by {
+    cases(samePayload(a, b), cmp) {
+      case True => {
+        exfalso
+        cases(different) {
+          case Inl(ops) => {
+            exact(ops(sameOperationEq(a.op, b.op,
+              andBoolEqTrueLeft(sameOperation(a.op, b.op), sameId(a.bookingId, b.bookingId), cmp))))
+          }
+          case Inr(ids) => {
+            exact(ids(sameIdEq(a.bookingId, b.bookingId,
+              andBoolEqTrueRight(sameOperation(a.op, b.op), sameId(a.bookingId, b.bookingId), cmp))))
+          }
+        }
+      }
+      case False => { refl }
+    }
+  }
+
+  // Explicit intermediate results keep the kernel from expanding the
+  // implementation of a whole command sequence inside the next step.
+  property firstReceiptAfter(s: Session, c: BookingCommand, first: Outcome,
+    absent: idGet[Receipt](s.history, c.requestId) === Option.None[Receipt],
+    executed: first === bookingStep(s, c),
+    cs: List[BookingCommand], after: Session, run: after === runCommands(first.session, cs)):
+    idGet[Receipt](after.history, c.requestId) === Option.Some[Receipt](Receipt(c, first.reply)) = by {
+    have(saved: idGet[Receipt](first.session.history, c.requestId) === Option.Some[Receipt](Receipt(c, first.reply))) {
+      rewrite(executed)
+      exact(recordFirst(s, c, absent))
+    }
+    rewrite(run)
+    exact(keepReceiptAfter(first.session, cs, c.requestId, Receipt(c, first.reply), saved))
+  }
+
+  // Intervening commands may cancel this booking or attempt to reuse its key.
+  // Replaying the first request leaves the entire current session untouched.
+  property retryAfter(s: Session, c: BookingCommand, first: Outcome,
+    absent: idGet[Receipt](s.history, c.requestId) === Option.None[Receipt],
+    executed: first === bookingStep(s, c),
+    cs: List[BookingCommand], after: Session, run: after === runCommands(first.session, cs)):
+    bookingStep(after, c) === Outcome(after, first.reply, BookingEvent.NoEvent) = {
+    retryKnown(after, c, first.reply, firstReceiptAfter(s, c, first, absent, executed, cs, after, run))
+  }
+
+  property conflictAfter(s: Session, c: BookingCommand, first: Outcome,
+    absent: idGet[Receipt](s.history, c.requestId) === Option.None[Receipt],
+    executed: first === bookingStep(s, c),
+    cs: List[BookingCommand], after: Session, run: after === runCommands(first.session, cs),
+    other: BookingCommand, reuse: other.requestId === c.requestId,
+    different: (other.op !== c.op) \/ (other.bookingId !== c.bookingId)):
+    bookingStep(after, other) === Outcome(after, BookingReply(409z, "conflict", after.booking.totals), BookingEvent.NoEvent) = by {
+    have(saved: idGet[Receipt](after.history, other.requestId) === Option.Some[Receipt](Receipt(c, first.reply))) {
+      rewrite(reuse)
+      exact(firstReceiptAfter(s, c, first, absent, executed, cs, after, run))
+    }
+    exact(conflictRejected(after, other, Receipt(c, first.reply), saved, differs(other, c, different)))
+  }
+}

@@ -113,18 +113,21 @@ class BusinessAppsSuite extends FunSuite {
       assertEquals(home.statusCode(), 200)
       assert(home.body().contains("Tautic Verified Concert Seat Booking"))
 
+      // No implicit reservation or request ID is assigned to a bodyless POST.
+      assertEquals(send(running.url, "POST", "/api/hold").statusCode(), 400)
+
       // Hold seat -> available=49, held=1
-      val h = send(running.url, "POST", "/api/hold")
+      val h = send(running.url, "POST", "/api/hold", "booking=1&request=1")
       assertEquals(h.statusCode(), 200)
       assert(h.body().contains(""""available":49,"held":1,"confirmed":0"""))
 
       // Confirm seat -> 201 Created, confirmed=1, customer=95000, venue=5000
-      val c = send(running.url, "POST", "/api/confirm")
+      val c = send(running.url, "POST", "/api/confirm", "booking=1&request=2")
       assertEquals(c.statusCode(), 201)
       assert(c.body().contains(""""available":49,"held":0,"confirmed":1,"customerBalance":95000,"venueRevenue":5000"""))
 
       // Cancel confirmed -> available=50, confirmed=0, customer=99000, venue=1000 (exact 1000 fee!)
-      val x = send(running.url, "POST", "/api/cancel")
+      val x = send(running.url, "POST", "/api/cancel", "booking=1&request=3")
       assertEquals(x.statusCode(), 200)
       assert(x.body().contains(""""available":50,"held":0,"confirmed":0,"customerBalance":99000,"venueRevenue":1000"""))
     } finally {

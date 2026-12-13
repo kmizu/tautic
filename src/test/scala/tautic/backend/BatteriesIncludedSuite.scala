@@ -72,8 +72,9 @@ class BatteriesIncludedSuite extends FunSuite {
       assert(Files.exists(jvmRes.outputPath))
       assert(jvmRes.isAxiomFree)
 
-      val cp = s"${jvmRes.outputPath.toAbsolutePath}${java.io.File.pathSeparator}${System.getProperty("java.class.path")}"
-      val runProc = new ProcessBuilder("java", "-cp", cp, "TauticStandaloneMain", "--label=demo").redirectErrorStream(true).start()
+      val command = new ProcessBuilder("java", "-jar", jvmRes.outputPath.toAbsolutePath.toString, "--label=demo")
+      command.environment().remove("CLASSPATH")
+      val runProc = command.directory(tmpDir.toFile).redirectErrorStream(true).start()
       val stdout = new String(runProc.getInputStream.readAllBytes(), StandardCharsets.UTF_8)
       val exit = runProc.waitFor()
       assertEquals(exit, 0, s"Standalone binary failed:\n$stdout")

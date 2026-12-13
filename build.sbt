@@ -13,7 +13,7 @@ lazy val root = (project in file("."))
     ),
     libraryDependencies ++= Seq(
       "org.scalameta" %% "munit" % "1.1.1" % Test,
-      "org.scala-lang" %% "scala3-compiler" % scalaVersion.value % Test
+      "org.scala-lang" %% "scala3-compiler" % scalaVersion.value
     ),
     Compile / mainClass := Some("tautic.Main"),
     fork := true

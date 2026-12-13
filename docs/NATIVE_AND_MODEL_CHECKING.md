@@ -22,15 +22,21 @@ While `tautic extract` remains available for embedding verified modules into exi
 
 # Compile directly to a standalone executable JAR targeting JDK 25
 ./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app.jar --backend jvm --strict
+java -jar build/app.jar --label=demo
 ```
 
-Both the C11 native runtime (`CNativeEmitter`) and the JDK 25 standalone runtime (`NativeCompiler`) include complete `Z`/`String` primitives and the continuation-passing `AppIO` runtime (`printLine`, `readLine`, `readFile`, `writeFile`, `getArgs`).
+Standalone compilation supports a parameterless `main` returning `AppIO[A]`, `Z`, `String`, `Nat`, `Bool`, or `Unit`. Use `tautic run` for `Eff` and `IO` programs. The JAR includes the Scala runtime classes and runs independently of the project classpath.
+
+- The generated C11 file includes arbitrary-precision arithmetic for `Z` literals and intermediate values. Division rounds toward zero. A nonzero `%` remainder has the sign of the dividend, and `zMod` yields a nonnegative remainder. All three return `0z` for a zero divisor.
+- String lengths, search positions, and slices count UTF-16 code units. For example, `😀` has length 2. Standard streams and text files use UTF-8 and preserve embedded NULs in content. `AppIO` supports `print`, `printLine`, `readLine`, `getArgs`, `readFile`, and `writeFile`. Failed reads return `Option.None` and failed writes return `false`.
+
+The [shared regression suite](../src/test/scala/tautic/backend/BackendParitySuite.scala) compares stdout and file bytes with the reference runner. On Linux, run `TAUTIC_REQUIRE_NATIVE=true TAUTIC_UBSAN_CC=gcc sbt 'testOnly tautic.backend.BackendParitySuite'` to require a native compiler and include an optimized build with undefined behavior checks. These comparisons cover concrete inputs. The kernel verifies source properties, and proving the compiler correct remains open. The C runtime retains many values until process exit, so monitor memory use in long-running workloads.
 
 ---
 
 ## 2. Built-in Explicit-State BFS Model Checker (`#model_check`)
 
-Formal induction proves invariants for **all** reachable states, while **bounded model checking** lets you interactively explore reachable state graphs, verify reachability (`reach`), and discover the **shortest concrete action trace** to any bug or target state.
+A machine's kernel-checked inductive proof covers every reachable state. The model checker uses breadth-first search to examine concrete executions within a recorded depth and set of action arguments. It can report a witness or a counterexample.
 
 Right inside any `.taut` file containing a `machine`, write:
 
@@ -59,15 +65,30 @@ machine BatchQueue {
 #model_check always(BatchQueue, (q: BatchQueue) => (0z <= q.pending + q.processed))
 ```
 
-- `#model_check <Machine>` runs Breadth-First Search (BFS) from `<Machine>_init` across all actions and boundary parameter domains, reporting `statesExplored`, `transitionsExplored`, `maxDepthReached`, and absorbing states.
-- `#model_check reach(<Machine>, pred)` finds and reports the **shortest concrete witness trace** from `_init` to a state satisfying `pred`.
-- `#model_check always(<Machine>, pred)` checks `pred` across every explored reachable state; if violated, it fails with **`E092`** and outputs the **shortest counterexample trace** in both human output and `aiPayload`.
+- `#model_check <Machine>` checks the machine invariant starting from its initial state.
+- `#model_check reach(<Machine>, pred)` looks for a state satisfying `pred`.
+- `#model_check always(<Machine>, pred)` looks for a state violating `pred`. Both query forms accept a `Machine => Bool` or `Machine => Prop` predicate.
 
-You can also run model checking from the CLI or ProofSession JSON-RPC:
+| JSON `status` | Meaning |
+| --- | --- |
+| `checked` | Every state in the configured scope passed the safety or `always` check. |
+| `witness` | A concrete trace reaches a state satisfying the predicate. |
+| `counterexample` | A concrete trace reaches a violation. |
+| `unreachable` | The completed search found no witness within the recorded inputs and depth. |
+| `incomplete` | An unsupported input, undecidable predicate, evaluation error, or resource limit left part of the search unchecked. |
+
+The report records the predicate, `scope`, `stopReason`, and `issues` with counts and the first occurrence. Action domains distinguish finite enumerations from samples of `Z`, `Nat`, and `String`. The scheduled tuples are the prefix of the Cartesian product in the displayed value order. Completing the requested depth is a complete bounded search. Skipping an argument tuple or dropping a newly discovered state within that depth makes the search incomplete. A concrete trace remains valid when the search has gaps. A true `shortestTrace` field establishes shortest length within the declared scope.
+
+The source directive uses `E093` for an incomplete search and `E092` for a failed query. Diagnostics include the report in the JSON `ai` payload. Successful directive results include `report`.
+
+`model-check` accepts `--depth` (default 5), `--max-states` (200), and `--max-argument-tuples` (8). The default query checks the invariant. Use `--reach NAME` or `--always NAME` to run a named predicate in the source file with those limits. Exit codes are 0 for `checked` or `witness`, 1 for `counterexample` or `unreachable`, and 2 for `incomplete` or input errors.
 
 ```bash
 ./bin/tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --depth 5 --max-states 200 --json
+./bin/tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --replay trace.json --json
 ```
+
+Save the JSON array from `witnessSteps` or `violationSteps` as `trace.json`. For example, `[{"action":"enqueue","args":["1z"]},{"action":"processOne","args":[]}]` replays two steps on `BatchQueue`. Each argument is an exact string representation, including arbitrary-precision integers. The CLI checks the source declarations and runs the requested check or replay independently of embedded model-check directives. Replay evaluates the listed transitions and returns the resulting state. [ProofSession RPC](AI_PROTOCOL.md#modelcheck--modelreplay)
 
 ---
 

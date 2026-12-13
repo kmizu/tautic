@@ -1,0 +1,106 @@
+module BookingCore {
+  import Prelude.*
+  import List.*
+  import IdMap.*
+
+  def Capacity: Z = 50z
+  def InitialFunds: Z = 100_000z
+  def TicketPrice: Z = 5_000z
+  def CancelFee: Z = 1_000z
+  def RefundAmount: Z = TicketPrice - CancelFee
+
+  enum BookingOp: Type {
+    case Hold
+    case Confirm
+    case Release
+    case Cancel
+  }
+
+  enum SeatStatus: Type {
+    case Available
+    case Held
+    case Confirmed
+    case Released
+    case Cancelled
+  }
+
+  enum BookingEvent: Type {
+    case NoEvent
+    case Charge
+    case Refund
+  }
+
+  case class BookingCommand(op: BookingOp, bookingId: Z, requestId: Z)
+  case class BookingTotals(available: Z, held: Z, confirmed: Z, customerBalance: Z, venueRevenue: Z)
+  case class BookingState(totals: BookingTotals, seats: IdMap[SeatStatus])
+  case class BookingReply(status: Z, reason: String, totals: BookingTotals)
+  case class Decision(state: BookingState, reply: BookingReply, event: BookingEvent)
+
+  def initBooking: BookingState =
+    BookingState(BookingTotals(Capacity, 0z, 0z, InitialFunds, 0z), IdMap.Empty[SeatStatus])
+
+  def seatAt(s: BookingState, k: Z): SeatStatus = idGet[SeatStatus](s.seats, k) match {
+    case Option.None => SeatStatus.Available
+    case Option.Some(status) => status
+  }
+
+  // Booking IDs are single-use. A new reservation needs a fresh ID even after release.
+  def permitted(op: BookingOp, status: SeatStatus): Bool = op match {
+    case BookingOp.Hold => status match {
+      case SeatStatus.Available => true
+      case _ => false
+    }
+    case BookingOp.Confirm => status match {
+      case SeatStatus.Held => true
+      case _ => false
+    }
+    case BookingOp.Release => status match {
+      case SeatStatus.Held => true
+      case _ => false
+    }
+    case BookingOp.Cancel => status match {
+      case SeatStatus.Confirmed => true
+      case _ => false
+    }
+  }
+
+  def reject(s: BookingState, why: String): Decision =
+    Decision(s, BookingReply(400z, why, s.totals), BookingEvent.NoEvent)
+
+  def accept(s: BookingState, k: Z, next: SeatStatus, totals: BookingTotals,
+             status: Z, event: BookingEvent): Decision =
+    Decision(BookingState(totals, idPut[SeatStatus](s.seats, k, next)),
+             BookingReply(status, "ok", totals), event)
+
+  def transact(s: BookingState, k: Z, op: BookingOp): Decision = {
+    val t = s.totals
+    op match {
+      case BookingOp.Hold =>
+        if (1z <= t.available)
+          accept(s, k, SeatStatus.Held, t.copy(available = t.available - 1z, held = t.held + 1z), 200z, BookingEvent.NoEvent)
+        else reject(s, "sold-out")
+      case BookingOp.Confirm =>
+        if ((1z <= t.held) && (TicketPrice <= t.customerBalance))
+          accept(s, k, SeatStatus.Confirmed,
+            t.copy(held = t.held - 1z, confirmed = t.confirmed + 1z,
+                   customerBalance = t.customerBalance - TicketPrice, venueRevenue = t.venueRevenue + TicketPrice),
+            201z, BookingEvent.Charge)
+        else reject(s, "insufficient-funds")
+      case BookingOp.Release =>
+        if (1z <= t.held)
+          accept(s, k, SeatStatus.Released, t.copy(available = t.available + 1z, held = t.held - 1z), 200z, BookingEvent.NoEvent)
+        else reject(s, "not-held")
+      case BookingOp.Cancel =>
+        if ((1z <= t.confirmed) && (RefundAmount <= t.venueRevenue))
+          accept(s, k, SeatStatus.Cancelled,
+            t.copy(available = t.available + 1z, confirmed = t.confirmed - 1z,
+                   customerBalance = t.customerBalance + RefundAmount, venueRevenue = t.venueRevenue - RefundAmount),
+            200z, BookingEvent.Refund)
+        else reject(s, "no-refund")
+    }
+  }
+
+  def decide(s: BookingState, c: BookingCommand): Decision =
+    if (permitted(c.op, seatAt(s, c.bookingId))) transact(s, c.bookingId, c.op)
+    else reject(s, "invalid-transition")
+}

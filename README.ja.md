@@ -90,6 +90,7 @@ Web 版（日本語 / English）: https://kmizu.github.io/tautic/#ja/home
 - [カーネル・型エラー解決ガイド](docs/ja/TROUBLESHOOTING.md)
 - [CoC / CIC 入門：プログラム検証器の正体](docs/ja/COC_CIC.md)
 - [信頼カーネルのアーキテクチャ](docs/ja/KERNEL.md)
+- [検証可能性を保って言語を育てるロードマップ](docs/ja/ROADMAP.md)
 - [AI エージェント連携ガイド](docs/ja/AI_AGENT_GUIDE.md)
 - [JSON-RPC プロトコル仕様](docs/ja/AI_PROTOCOL.md)
 

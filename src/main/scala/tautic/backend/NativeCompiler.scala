@@ -1,9 +1,11 @@
 package tautic.backend
 
-import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
-import java.nio.file.{Files, Path, Paths}
-import java.util.jar.{Attributes, JarEntry, JarOutputStream, Manifest}
+import java.nio.file.{Files, Path, Paths, StandardCopyOption}
+import java.util.jar.{Attributes, JarEntry, JarFile, JarOutputStream, Manifest}
+import scala.jdk.CollectionConverters.*
+import scala.util.Using
+import scala.util.control.NonFatal
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.{Erasure, ExtractedType, Scala3Emitter}
 
@@ -75,9 +77,13 @@ object NativeCompiler {
         val modName = filePath.getFileName.toString.stripSuffix(".taut").replaceAll("[^A-Za-z0-9_]", "_")
         Erasure.extract(env, Erasure.ExtractionOptions(moduleName = modName, requireAxiomFree = strict)) match {
           case Left(err) => Left(err)
+          case Right(extracted) if extracted.defDecls.exists { d =>
+            d.name == "main" && (d.valueParams.nonEmpty || d.typeParams.nonEmpty || !supportedMain(d.returnType))
+          } =>
+            Left("Standalone compilation requires a parameterless main returning AppIO[A], Z, String, Nat, Bool or Unit. Use `tautic run` for Eff and IO.")
           case Right(extracted) =>
             Option(outputPath.getParent).foreach(Files.createDirectories(_))
-            val cCode = CNativeEmitter.emit(extracted)
+            lazy val cCode = CNativeEmitter.emit(extracted)
             val chosen = backend match {
               case CompileBackend.C      => "c"
               case CompileBackend.Jvm    => "jvm"
@@ -140,6 +146,12 @@ object NativeCompiler {
     }
   }
 
+  private def supportedMain(tpe: ExtractedType): Boolean = tpe match {
+    case ExtractedType.TUnit | ExtractedType.TZ | ExtractedType.TString => true
+    case ExtractedType.TInd("AppIO" | "Unit" | "Nat" | "Bool", _) => true
+    case _ => false
+  }
+
   private def compileJvmStandalone(
     extracted: tautic.extract.ExtractedModule,
     modName: String,
@@ -162,21 +174,31 @@ object NativeCompiler {
            |  private def runAppIO[A](prog: AppIO[A], args: Array[String]): A = prog match {
            |    case AppIO.Pure(v) => v
            |    case AppIO.PrintLine(msg, next) =>
-           |      println(msg)
+           |      stdout.println(msg)
+           |      runAppIO(next(Unit.Mk), args)
+           |    case AppIO.Print(msg, next) =>
+           |      stdout.print(msg)
+           |      stdout.flush()
            |      runAppIO(next(Unit.Mk), args)
            |    case AppIO.ReadLine(next) =>
-           |      val line = scala.io.StdIn.readLine()
+           |      val line = stdin.readLine()
            |      runAppIO(next(if (line == null) "" else line), args)
            |    case AppIO.ReadFile(p, next) =>
-           |      val path = java.nio.file.Paths.get(p)
            |      val res =
-           |        if (java.nio.file.Files.exists(path)) Option.Some[String](java.nio.file.Files.readString(path))
-           |        else Option.None[String]()
+           |        try {
+           |          val path = java.nio.file.Paths.get(p)
+           |          if (java.nio.file.Files.isRegularFile(path)) Option.Some[String](java.nio.file.Files.readString(path))
+           |          else Option.None[String]()
+           |        } catch { case scala.util.control.NonFatal(_) => Option.None[String]() }
            |      runAppIO(next(res), args)
            |    case AppIO.WriteFile(p, c, next) =>
            |      val ok =
-           |        try { java.nio.file.Files.writeString(java.nio.file.Paths.get(p), c); Bool.True }
-           |        catch { case _: Throwable => Bool.False }
+           |        try {
+           |          val path = java.nio.file.Paths.get(p)
+           |          scala.Option(path.toAbsolutePath.getParent).foreach(parent => java.nio.file.Files.createDirectories(parent))
+           |          java.nio.file.Files.writeString(path, c)
+           |          Bool.True
+           |        } catch { case scala.util.control.NonFatal(_) => Bool.False }
            |      runAppIO(next(ok), args)
            |    case AppIO.GetArgs(next) =>
            |      runAppIO(next(toList(args)), args)
@@ -186,8 +208,22 @@ object NativeCompiler {
            |    runAppIO($modName.main, args)
            |  }""".stripMargin
       } else if (mainDeclOpt.isDefined) {
+        val render = mainDeclOpt.get.returnType match {
+          case ExtractedType.TInd("Bool", _) => s"$modName.main == Bool.True"
+          case ExtractedType.TInd("Unit", _) => s"""{ $modName.main; "()" }"""
+          case ExtractedType.TInd("Nat", _) =>
+            s"""{
+               |      @scala.annotation.tailrec
+               |      def count(n: Nat, acc: scala.Int): scala.Int = n match {
+               |        case Nat.Zero => acc
+               |        case Nat.Succ(rest) => count(rest, acc + 1)
+               |      }
+               |      count($modName.main, 0)
+               |    }""".stripMargin
+          case _ => s"$modName.main"
+        }
         s"""  def main(args: Array[String]): scala.Unit = {
-           |    println($modName.main)
+           |    stdout.println($render)
            |  }""".stripMargin
       } else {
         s"""  def main(args: Array[String]): scala.Unit = {
@@ -200,66 +236,79 @@ object NativeCompiler {
          |
          |object TauticStandaloneMain {
          |  import $modName.*
+         |  private val stdout = new java.io.PrintStream(System.out, true, java.nio.charset.StandardCharsets.UTF_8)
+         |  private val stdin = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, java.nio.charset.StandardCharsets.UTF_8))
          |$driverBody
          |}
          |""".stripMargin
 
-    val tmpDir = Files.createTempDirectory("tautic-jvm-compile")
-    val srcFile = tmpDir.resolve(s"$modName.scala")
-    val classesDir = tmpDir.resolve("classes")
-    Files.createDirectories(classesDir)
-    Files.writeString(srcFile, fullScala, StandardCharsets.UTF_8)
-
-    val cp = System.getProperty("java.class.path")
-    val pb = new ProcessBuilder(
-      "java", "-cp", cp, "dotty.tools.dotc.Main",
-      "-classpath", cp,
-      "-d", classesDir.toAbsolutePath.toString,
-      srcFile.toAbsolutePath.toString
-    )
-    pb.redirectErrorStream(true)
-    val proc = pb.start()
-    val compilerOut = new String(proc.getInputStream.readAllBytes(), StandardCharsets.UTF_8)
-    val exit = proc.waitFor()
-    if (exit != 0) {
-      Left(s"Standalone JVM compilation failed (exit $exit):\n$compilerOut")
-    } else {
-      val jarPath =
-        if (outputPath.toString.endsWith(".jar")) outputPath
-        else Paths.get(outputPath.toString + ".jar")
-      val manifest = new Manifest()
-      manifest.getMainAttributes.put(Attributes.Name.MANIFEST_VERSION, "1.0")
-      manifest.getMainAttributes.put(Attributes.Name.MAIN_CLASS, "TauticStandaloneMain")
-      val jos = new JarOutputStream(new FileOutputStream(jarPath.toFile), manifest)
+    val jarPath =
+      if (outputPath.toString.endsWith(".jar")) outputPath
+      else Paths.get(outputPath.toString + ".jar")
+    try {
+      val tmpDir = Files.createTempDirectory(jarPath.toAbsolutePath.getParent, ".tautic-jvm-")
       try {
-        val stream = Files.walk(classesDir)
-        try {
-          val it = stream.iterator()
-          while (it.hasNext) {
-            val p = it.next()
-            if (Files.isRegularFile(p)) {
-              val rel = classesDir.relativize(p).toString.replace('\\', '/')
-              jos.putNextEntry(new JarEntry(rel))
-              jos.write(Files.readAllBytes(p))
-              jos.closeEntry()
-            }
-          }
-        } finally {
-          stream.close()
+        val srcFile = tmpDir.resolve(s"$modName.scala")
+        val classesDir = Files.createDirectory(tmpDir.resolve("classes"))
+        Files.writeString(srcFile, fullScala, StandardCharsets.UTF_8)
+
+        val cp = System.getProperty("java.class.path")
+        val proc = new ProcessBuilder(
+          "java", "-cp", cp, "dotty.tools.dotc.Main",
+          "-classpath", cp,
+          "-d", classesDir.toString,
+          srcFile.toString
+        ).redirectErrorStream(true).start()
+        val compilerOut = new String(proc.getInputStream.readAllBytes(), StandardCharsets.UTF_8)
+        val exit = proc.waitFor()
+        if (exit != 0) {
+          Left(s"Standalone JVM compilation failed (exit $exit):\n$compilerOut")
+        } else {
+          val stagedJar = tmpDir.resolve("application.jar")
+          writeStandaloneJar(classesDir, stagedJar)
+          Files.move(stagedJar, jarPath, StandardCopyOption.REPLACE_EXISTING)
+          Right(
+            CompileResult(
+              "jvm",
+              jarPath,
+              None,
+              extracted.manifest.verifiedProperties.length,
+              extracted.manifest.erasedPropositions.length,
+              extracted.manifest.isAxiomFree
+            )
+          )
         }
       } finally {
-        jos.close()
+        val paths = Using.resource(Files.walk(tmpDir))(_.iterator.asScala.toList)
+        paths.reverse.foreach(Files.deleteIfExists(_))
       }
-      Right(
-        CompileResult(
-          "jvm",
-          jarPath,
-          None,
-          extracted.manifest.verifiedProperties.length,
-          extracted.manifest.erasedPropositions.length,
-          extracted.manifest.isAxiomFree
-        )
-      )
+    } catch {
+      case NonFatal(e) => Left(s"Cannot build standalone JVM executable: ${e.getMessage}")
+    }
+  }
+
+  private def writeStandaloneJar(classesDir: Path, output: Path): Unit = {
+    val manifest = new Manifest()
+    manifest.getMainAttributes.put(Attributes.Name.MANIFEST_VERSION, "1.0")
+    manifest.getMainAttributes.put(Attributes.Name.MAIN_CLASS, "TauticStandaloneMain")
+    Using.resource(new JarOutputStream(Files.newOutputStream(output), manifest)) { jar =>
+      Using.resource(Files.walk(classesDir)) { files =>
+        for (file <- files.iterator.asScala if Files.isRegularFile(file)) {
+          jar.putNextEntry(new JarEntry(classesDir.relativize(file).toString.replace('\\', '/')))
+          Files.copy(file, jar)
+          jar.closeEntry()
+        }
+      }
+
+      // Scala 3.8 ships its runtime in scala-library. Use the exact version loaded by Tautic.
+      val library = Paths.get(classOf[scala.Option[?]].getProtectionDomain.getCodeSource.getLocation.toURI)
+      Using.resource(new JarFile(library.toFile)) { runtime =>
+        for (entry <- runtime.entries().asScala if entry.getName.endsWith(".class") && entry.getName.startsWith("scala/")) {
+          jar.putNextEntry(new JarEntry(entry.getName))
+          Using.resource(runtime.getInputStream(entry))(_.transferTo(jar))
+          jar.closeEntry()
+        }
+      }
     }
   }
 }

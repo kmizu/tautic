@@ -1,0 +1,196 @@
+module BookingPayments {
+  import BookingReplay.*
+
+  // Each reservation has two independent counters, one for charges and one
+  // for refunds. A cancellation preserves the fact that a charge occurred.
+  def recorded(status: SeatStatus, refund: Bool): Z = status match {
+    case SeatStatus.Confirmed => if (refund) 0z else 1z
+    case SeatStatus.Cancelled => 1z
+    case _ => 0z
+  }
+
+  def issued(event: BookingEvent, refund: Bool): Z = event match {
+    case BookingEvent.Charge => if (refund) 0z else 1z
+    case BookingEvent.Refund => if (refund) 1z else 0z
+    case BookingEvent.NoEvent => 0z
+  }
+
+  def increment(k: Z, j: Z, e: BookingEvent, refund: Bool): Z =
+    if (sameId(k, j)) issued(e, refund) else 0z
+
+  def LedgerStep(s: BookingState, k: Z, next: BookingState, e: BookingEvent, j: Z, r: Bool): Prop =
+    recorded(seatAt(next, j), r) === recorded(seatAt(s, j), r) + increment(k, j, e, r)
+
+  property idleLedger(s: BookingState, k: Z, j: Z, r: Bool):
+    LedgerStep(s, k, s, BookingEvent.NoEvent, j, r) = by {
+    cases(sameId(k, j)) <;> omega
+  }
+
+  property updatedLedger(s: BookingState, k: Z, t: BookingTotals, status: SeatStatus, e: BookingEvent, j: Z, r: Bool,
+    h: recorded(status, r) === recorded(seatAt(s, k), r) + issued(e, r)):
+    LedgerStep(s, k, BookingState(t, idPut[SeatStatus](s.seats, k, status)), e, j, r) = by {
+    cases(sameId(k, j), cmp) {
+      case False => { omega }
+      case True => {
+        rewrite(eqSym[Z](k, j, sameIdEq(k, j, cmp)))
+        exact(h)
+      }
+    }
+  }
+
+  property transactLedger(s: BookingState, k: Z, op: BookingOp, j: Z, r: Bool,
+    valid: permitted(op, seatAt(s, k)) === true):
+    LedgerStep(s, k, transact(s, k, op).state, transact(s, k, op).event, j, r) = by {
+    revert(valid)
+    cases(op) {
+      case Hold => {
+        cases(1z <= s.totals.available) {
+          case False => { intro(allowed) exact(idleLedger(s, k, j, r)) }
+          case True => {
+            intro(allowed)
+            apply(updatedLedger(s, k, s.totals, SeatStatus.Held, BookingEvent.NoEvent, j, r))
+            revert(allowed)
+            cases(seatAt(s, k)) <;> intro(ok) <;> try { discriminate(ok) } <;> cases(r) <;> omega
+          }
+        }
+      }
+      case Confirm => {
+        cases((1z <= s.totals.held) && (TicketPrice <= s.totals.customerBalance)) {
+          case False => { intro(allowed) exact(idleLedger(s, k, j, r)) }
+          case True => {
+            intro(allowed)
+            apply(updatedLedger(s, k, s.totals, SeatStatus.Confirmed, BookingEvent.Charge, j, r))
+            revert(allowed)
+            cases(seatAt(s, k)) <;> intro(ok) <;> try { discriminate(ok) } <;> cases(r) <;> omega
+          }
+        }
+      }
+      case Release => {
+        cases(1z <= s.totals.held) {
+          case False => { intro(allowed) exact(idleLedger(s, k, j, r)) }
+          case True => {
+            intro(allowed)
+            apply(updatedLedger(s, k, s.totals, SeatStatus.Released, BookingEvent.NoEvent, j, r))
+            revert(allowed)
+            cases(seatAt(s, k)) <;> intro(ok) <;> try { discriminate(ok) } <;> cases(r) <;> omega
+          }
+        }
+      }
+      case Cancel => {
+        cases((1z <= s.totals.confirmed) && (RefundAmount <= s.totals.venueRevenue)) {
+          case False => { intro(allowed) exact(idleLedger(s, k, j, r)) }
+          case True => {
+            intro(allowed)
+            apply(updatedLedger(s, k, s.totals, SeatStatus.Cancelled, BookingEvent.Refund, j, r))
+            revert(allowed)
+            cases(seatAt(s, k)) <;> intro(ok) <;> try { discriminate(ok) } <;> cases(r) <;> omega
+          }
+        }
+      }
+    }
+  }
+
+  property decideLedger(s: BookingState, c: BookingCommand, j: Z, r: Bool):
+    LedgerStep(s, c.bookingId, decide(s, c).state, decide(s, c).event, j, r) = by {
+    cases(permitted(c.op, seatAt(s, c.bookingId)), valid) {
+      case True => { exact(transactLedger(s, c.bookingId, c.op, j, r, valid)) }
+      case False => { exact(idleLedger(s, c.bookingId, j, r)) }
+    }
+  }
+
+  property stepLedger(s: Session, c: BookingCommand, j: Z, r: Bool):
+    LedgerStep(s.booking, c.bookingId, bookingStep(s, c).session.booking, bookingStep(s, c).event, j, r) = by {
+    cases(idGet[Receipt](s.history, c.requestId)) {
+      case None => { exact(decideLedger(s.booking, c, j, r)) }
+      case Some(_) => { exact(idleLedger(s.booking, c.bookingId, j, r)) }
+    }
+  }
+
+  // Count the emitted events themselves, independently of the final balance.
+  def eventCount(s: Session, cs: List[BookingCommand], j: Z, r: Bool): Z = cs match {
+    case List.Nil => 0z
+    case List.Cons(c, rest) => {
+      val out = bookingStep(s, c)
+      increment(c.bookingId, j, out.event, r) + eventCount(out.session, rest, j, r)
+    }
+  }
+
+  property combineLedger(start: Z, middle: Z, finish: Z, first: Z, rest: Z,
+    h1: middle === start + first, h2: finish === middle + rest):
+    finish === start + (first + rest) = by { omega }
+
+  property traceLedger(s: Session, cs: List[BookingCommand], j: Z, r: Bool):
+    recorded(seatAt(runCommands(s, cs).booking, j), r) ===
+      recorded(seatAt(s.booking, j), r) + eventCount(s, cs, j, r) = cs match {
+    case List.Nil => by { omega }
+    case List.Cons(c, rest) => {
+      val out = bookingStep(s, c)
+      combineLedger(
+        recorded(seatAt(s.booking, j), r),
+        recorded(seatAt(out.session.booking, j), r),
+        recorded(seatAt(runCommands(out.session, rest).booking, j), r),
+        increment(c.bookingId, j, out.event, r),
+        eventCount(out.session, rest, j, r),
+        stepLedger(s, c, j, r),
+        traceLedger(out.session, rest, j, r))
+    }
+  }
+
+  property recordedBound(status: SeatStatus):
+    (0z <= recorded(status, true)) /\ (recorded(status, false) <= 1z) /\ (recorded(status, true) <= recorded(status, false)) = by {
+    cases(status) <;> omega
+  }
+
+  property paymentsAtMostOnce(cs: List[BookingCommand], j: Z):
+    (0z <= eventCount(initialSession, cs, j, true)) /\
+    (eventCount(initialSession, cs, j, false) <= 1z) /\
+    (eventCount(initialSession, cs, j, true) <= eventCount(initialSession, cs, j, false)) = by {
+    have(charges: recorded(seatAt(runCommands(initialSession, cs).booking, j), false) ===
+        0z + eventCount(initialSession, cs, j, false)) {
+      exact(traceLedger(initialSession, cs, j, false))
+    }
+    have(refunds: recorded(seatAt(runCommands(initialSession, cs).booking, j), true) ===
+        0z + eventCount(initialSession, cs, j, true)) {
+      exact(traceLedger(initialSession, cs, j, true))
+    }
+    have(bound: (0z <= recorded(seatAt(runCommands(initialSession, cs).booking, j), true)) /\
+        (recorded(seatAt(runCommands(initialSession, cs).booking, j), false) <= 1z) /\
+        (recorded(seatAt(runCommands(initialSession, cs).booking, j), true) <=
+         recorded(seatAt(runCommands(initialSession, cs).booking, j), false))) {
+      exact(recordedBound(seatAt(runCommands(initialSession, cs).booking, j)))
+    }
+    omega
+  }
+
+  // Relate real debits and credits to the event being counted. A hidden second
+  // debit without a corresponding event would violate this equation.
+  def Settled(s: BookingState, next: BookingState, e: BookingEvent): Prop =
+    next.totals.customerBalance === s.totals.customerBalance -
+      TicketPrice * issued(e, false) + RefundAmount * issued(e, true)
+
+  property transactSettled(s: BookingState, k: Z, op: BookingOp):
+    Settled(s, transact(s, k, op).state, transact(s, k, op).event) = by {
+    cases(op) {
+      case Hold => { cases(1z <= s.totals.available) <;> omega }
+      case Confirm => { cases((1z <= s.totals.held) && (TicketPrice <= s.totals.customerBalance)) <;> omega }
+      case Release => { cases(1z <= s.totals.held) <;> omega }
+      case Cancel => { cases((1z <= s.totals.confirmed) && (RefundAmount <= s.totals.venueRevenue)) <;> omega }
+    }
+  }
+
+  property decideSettled(s: BookingState, c: BookingCommand):
+    Settled(s, decide(s, c).state, decide(s, c).event) = by {
+    cases(permitted(c.op, seatAt(s, c.bookingId))) {
+      case True => { exact(transactSettled(s, c.bookingId, c.op)) }
+      case False => { omega }
+    }
+  }
+
+  property stepSettled(s: Session, c: BookingCommand):
+    Settled(s.booking, bookingStep(s, c).session.booking, bookingStep(s, c).event) = by {
+    cases(idGet[Receipt](s.history, c.requestId)) {
+      case None => { exact(decideSettled(s.booking, c)) }
+      case Some(_) => { omega }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 package tautic.runtime
 
-import java.io.{BufferedReader, InputStreamReader}
+import java.io.{BufferedReader, InputStreamReader, PrintStream}
+import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.kernel.{KernelEnv, NbE, Pretty, Term, Value}
@@ -20,12 +21,13 @@ final case class RuntimeHost(
 
 object RuntimeHost {
   def live(args: List[String]): RuntimeHost = {
-    val stdinReader = new BufferedReader(new InputStreamReader(System.in))
+    val stdinReader = new BufferedReader(new InputStreamReader(System.in, UTF_8))
+    val stdout = new PrintStream(System.out, true, UTF_8)
     RuntimeHost(
       args = args,
       readLine = () => Option(stdinReader.readLine()).getOrElse(""),
-      print = s => { System.out.print(s); System.out.flush() },
-      printLine = s => System.out.println(s),
+      print = s => { stdout.print(s); stdout.flush() },
+      printLine = s => stdout.println(s),
       readFile = path =>
         try {
           val p = Paths.get(path)
