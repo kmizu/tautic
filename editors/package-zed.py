@@ -25,6 +25,7 @@ subprocess.run([lld, "-flavor", "wasm", "-shared", "--no-entry", "--export=tree_
                 "--allow-undefined", obj, "-o", wasm], check=True)
 archive = target / "tautic-zed.zip"
 with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as out:
+    out.write(zed / "LICENSE", "tautic/LICENSE")
     out.write(zed / "target/wasm32-wasip2/release/tautic_zed.wasm", "tautic/extension.wasm")
     out.write(wasm, "tautic/grammars/tautic.wasm")
     manifest = (zed / "extension.toml.in").read_text(encoding="utf8")

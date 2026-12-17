@@ -1,6 +1,6 @@
 # Zed と VS Code
 
-両方の拡張が `.taut` を認識し、標準入出力で `tautic lsp` を起動します。CLI と JDK は別途必要です。リポジトリから使う場合は JDK 25 と sbt を用意し、先にルートで次を実行してください。
+両方の拡張が `.taut` を認識し、標準入出力で `tautic lsp` を起動します。JDK 25 を一度だけインストールし、java が PATH にある状態でエディタを再起動してください。新版の VSIX は CLI を同梱し、Zed は初回に GitHub から取得してバージョンごとに保存します。設定したランチャー、PATH 上の CLI の順に優先します。旧パッケージには別途 CLI が必要です。リポジトリから使う場合は JDK 25 と sbt を用意し、先にルートで次を実行してください。
 
 ```sh
 bin/tautic check examples/ScalaStyle.taut

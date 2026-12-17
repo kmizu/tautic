@@ -55,7 +55,9 @@ jobs:
           export PATH="$RUNNER_TEMP/tools/ziglang:$PATH"
           export RUSTFLAGS="--remap-path-prefix=$HOME=/build"
           sed -i "s/^version = .*/version = \"$VERSION\"/" editors/zed/extension.toml.in
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then export TAUTIC_CLI_VERSION="$VERSION"; fi
           python3 editors/package-zed.py
+          python3 editors/bundle-cli.py "dist/tautic-cli-$VERSION.zip"
           cd editors/vscode
           npm ci --ignore-scripts
           npm pkg set version="$VERSION"

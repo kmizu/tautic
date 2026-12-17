@@ -20,7 +20,7 @@ exports.activate = async context => {
   try {
     await restart();
   } catch (err) {
-    vscode.window.showErrorMessage('Cannot start tautic lsp. Set tautic.executablePath and restart the server. ' + err.message);
+    vscode.window.showErrorMessage('Cannot start tautic lsp. ' + err.message);
   }
   if (context.extensionMode === vscode.ExtensionMode.Test) return view;
 };

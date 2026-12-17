@@ -17,3 +17,5 @@ project/project/
 .DS_Store
 Thumbs.db
 /dist/
+
+/editors/vscode/runtime/

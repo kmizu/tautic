@@ -1,9 +1,9 @@
 id = "tautic"
 name = "Tautic"
-version = "0.1.0"
+version = "0.1.2"
 schema_version = 1
 description = "Tautic syntax, proof goals on hover, inlay hints and quick fixes for holes"
-authors = ["Tautic contributors"]
+authors = ["kmizu"]
 repository = "https://github.com/kmizu/tautic"
 languages = ["languages/tautic"]
 
