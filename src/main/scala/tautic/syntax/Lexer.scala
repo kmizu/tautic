@@ -106,6 +106,24 @@ object Lexer {
     def isIdentStart(ch: Char): Boolean = ch.isLetter || ch == '_'
     def isIdentPart(ch: Char): Boolean = ch.isLetterOrDigit || ch == '_' || ch == '\''
 
+    def startsNamedToken: Boolean = "?#@".contains(peek()) && isIdentStart(peek(1))
+
+    def readSymbols(): TokenKind = {
+      val from = offset
+      def consumeSymbol(): Unit = {
+        if (Character.charCount(source.codePointAt(offset)) == 2) advance()
+        advance()
+      }
+      consumeSymbol()
+      // Preserve adjacent comments, tactics and named holes (x+?h). Repeated
+      // sigils such as ?? and @@ can still be operators immediately before x.
+      while (offset < length && SymbolOperators.isChar(source.codePointAt(offset)) &&
+          !matches("//") && !matches("/*") && !matches("<;>") &&
+          !(startsNamedToken && source.charAt(offset - 1) != peek())) consumeSymbol()
+      val run = source.substring(from, offset)
+      SymbolOperators.builtins.getOrElse(run, TokenKind.Symbols(run))
+    }
+
     while (offset < length) {
       skipWhitespaceAndComments() match {
         case Left(err) => return Left(err)
@@ -116,24 +134,9 @@ object Lexer {
         val ch = peek()
 
         val kindOpt: Either[Diagnostic, TokenKind] =
-          if (matches("===")) { advance(); advance(); advance(); Right(TokenKind.EqEqEq) }
-          else if (matches("!==")) { advance(); advance(); advance(); Right(TokenKind.BangEqEq) }
-          else if (matches("<;>")) { advance(); advance(); advance(); Right(TokenKind.SeqAll) }
-          else if (matches("=>")) { advance(); advance(); Right(TokenKind.FatArrow) }
-          else if (matches("->")) { advance(); advance(); Right(TokenKind.ThinArrow) }
-          else if (matches("<-")) { advance(); advance(); Right(TokenKind.LeftArrow) }
-          else if (matches("==")) { advance(); advance(); Right(TokenKind.EqEq) }
-          else if (matches("!=")) { advance(); advance(); Right(TokenKind.BangEq) }
-          else if (matches("<=")) { advance(); advance(); Right(TokenKind.LtEq) }
-          else if (matches(">=")) { advance(); advance(); Right(TokenKind.GtEq) }
-          else if (matches("/\\")) { advance(); advance(); Right(TokenKind.LogicAnd) }
-          else if (matches("\\/")) { advance(); advance(); Right(TokenKind.LogicOr) }
-          else if (matches("&&")) { advance(); advance(); Right(TokenKind.AmpAmp) }
-          else if (matches("||")) { advance(); advance(); Right(TokenKind.PipePipe) }
-          else if (matches("|>")) { advance(); advance(); Right(TokenKind.PipeGt) }
-          else if (matches("::")) { advance(); advance(); Right(TokenKind.ColonColon) }
-          else if (matches("++")) { advance(); advance(); Right(TokenKind.PlusPlus) }
-          else if (ch == '|') { advance(); Right(TokenKind.Pipe) }
+          if (matches("<;>")) { advance(); advance(); advance(); Right(TokenKind.SeqAll) }
+          else if (SymbolOperators.isChar(source.codePointAt(offset)) && !startsNamedToken)
+            Right(readSymbols())
           else if (ch == '(') { advance(); Right(TokenKind.LParen) }
           else if (ch == ')') { advance(); Right(TokenKind.RParen) }
           else if (ch == '{') { advance(); Right(TokenKind.LBrace) }
@@ -143,16 +146,6 @@ object Lexer {
           else if (ch == ',') { advance(); Right(TokenKind.Comma) }
           else if (ch == ';') { advance(); Right(TokenKind.Semi) }
           else if (ch == '.') { advance(); Right(TokenKind.Dot) }
-          else if (ch == ':') { advance(); Right(TokenKind.Colon) }
-          else if (ch == '=') { advance(); Right(TokenKind.Eq) }
-          else if (ch == '<') { advance(); Right(TokenKind.Lt) }
-          else if (ch == '>') { advance(); Right(TokenKind.Gt) }
-          else if (ch == '+') { advance(); Right(TokenKind.Plus) }
-          else if (ch == '-') { advance(); Right(TokenKind.Minus) }
-          else if (ch == '*') { advance(); Right(TokenKind.Star) }
-          else if (ch == '/') { advance(); Right(TokenKind.Slash) }
-          else if (ch == '%') { advance(); Right(TokenKind.Percent) }
-          else if (ch == '!') { advance(); Right(TokenKind.Bang) }
           else if (ch == 's' && offset + 1 < length && source.charAt(offset + 1) == '"') {
             advance() // consume 's'
             advance() // consume '"'
@@ -238,8 +231,7 @@ object Lexer {
               case None =>
                 Right(TokenKind.StrLit(sb.toString))
             }
-          } else if (ch == '~') { advance(); Right(TokenKind.Tilde) }
-          else if (ch == '?') {
+          } else if (ch == '?') {
             advance()
             if (offset < length && isIdentStart(peek())) {
               val sb = new StringBuilder

@@ -110,19 +110,19 @@ module PracticalProving {
   // 3. `tauto` — Complete Intuitionistic Propositional Tautology Solver
   // =========================================================================
 
-  property tautoContrapositive(p: Prop, q: Prop): (p => q) => (~q => ~p) = by {
+  property tautoContrapositive(p: Prop, q: Prop): (p => q) => (not q => not p) = by {
     tauto
   }
 
-  property tautoDeMorgan(p: Prop, q: Prop): Iff[~(p \/ q), (~p /\ ~q)] = by {
+  property tautoDeMorgan(p: Prop, q: Prop): Iff[not (p or q), (not p and not q)] = by {
     tauto
   }
 
-  property tautoTripleNeg(p: Prop): ~~~p => ~p = by {
+  property tautoTripleNeg(p: Prop): not not not p => not p = by {
     tauto
   }
 
-  property tautoDistrib(p: Prop, q: Prop, r: Prop): (p /\ (q \/ r)) => ((p /\ q) \/ (p /\ r)) = by {
+  property tautoDistrib(p: Prop, q: Prop, r: Prop): (p and (q or r)) => ((p and q) or (p and r)) = by {
     tauto
   }
 
@@ -142,8 +142,8 @@ module PracticalProving {
     exact(h)
   }
 
-  property obtainNestedDemo(p: Nat => Prop, q: Nat => Prop, h: exists (x: Nat) => p(x) /\ q(x)):
-    exists (x: Nat) => q(x) /\ p(x) = by {
+  property obtainNestedDemo(p: Nat => Prop, q: Nat => Prop, h: exists (x: Nat) => p(x) and q(x)):
+    exists (x: Nat) => q(x) and p(x) = by {
     obtain(witness, hp, hq) = h
     exists(witness)
     split
@@ -151,7 +151,7 @@ module PracticalProving {
     exact(hp)
   }
 
-  property seqAllByCasesDemo(a: Nat, b: Nat): (ble(a, b) === true) \/ (ble(b, a) === true) = by {
+  property seqAllByCasesDemo(a: Nat, b: Nat): (ble(a, b) === true) or (ble(b, a) === true) = by {
     by_cases(ble(a, b), cmp) <;> first { { left; omega } | { right; omega } }
   }
 
@@ -159,7 +159,7 @@ module PracticalProving {
     induction(n) <;> simp
   }
 
-  property decideNegLe: ~Le(5, 2) = by {
+  property decideNegLe: not Le(5, 2) = by {
     decide
   }
 

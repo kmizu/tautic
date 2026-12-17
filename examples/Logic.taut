@@ -1,0 +1,14 @@
+object Logic {
+  import Prelude.*
+
+  infix(55, none) def divides(a: BigInt, b: BigInt): Prop = { b % a === 0 }
+  prefix(75) def twice(n: BigInt): BigInt = { n + n }
+
+  property even: 3z divides twice 6z = by { refl }
+  property order: twice 3z + 1z === 7z = by { refl }
+
+  def exclude[A: Prop, B: Prop](p: not A and B): not A = {
+    p match { case And(na, _) => na }
+  }
+  def neq(x: BigInt, y: BigInt, h: not x === y): not(x === y) = { h }
+}

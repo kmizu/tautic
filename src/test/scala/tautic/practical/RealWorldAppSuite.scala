@@ -47,10 +47,10 @@ class RealWorldAppSuite extends FunSuite {
         |  import String.*
         |
         |  def sanitize(raw: String): String =
-        |    raw |> strTrim |> ((s: String) => strReplace(s, "foo", "bar"))
+        |    { raw |> strTrim |> ((s: String) => strReplace(s, "foo", "bar")) }
         |
-        |  def findSlash(s: String): Z = strIndexOf(s, "/")
-        |  def hasApi(s: String): Bool = strStartsWith(s, "/api/")
+        |  def findSlash(s: String): BigInt = { strIndexOf(s, "/") }
+        |  def hasApi(s: String): Bool = { strStartsWith(s, "/api/") }
         |
         |  property sanitizeSpec: sanitize("  hello foo  ") === "hello bar" = by { refl }
         |  property replaceEmptyOld: strReplace("abc", "", "X") === "abc" = by { refl }
@@ -121,10 +121,10 @@ class RealWorldAppSuite extends FunSuite {
         |  import String.*
         |  import AppIO.*
         |
-        |  def doubleZ(x: Z): Z = x * 2z
-        |  def incZ(x: Z): Z = x + 1z
+        |  def doubleBigInt(x: BigInt): BigInt = { x * 2z }
+        |  def incBigInt(x: BigInt): BigInt = { x + 1z }
         |
-        |  property pipeSpec: (5z |> doubleZ |> incZ) === 11z = by { refl }
+        |  property pipeSpec: (5z |> doubleBigInt |> incBigInt) === 11z = by { refl }
         |
         |  def classifyPath(path: String): String = {
         |    path match {
@@ -139,7 +139,7 @@ class RealWorldAppSuite extends FunSuite {
         |  property guardBlankSpec: classifyPath("   ") === "blank" = by { refl }
         |  property guardOtherSpec: classifyPath("/about") === "other" = by { refl }
         |
-        |  def classifyOpt(o: Option[Z]): Z = {
+        |  def classifyOpt(o: Option[BigInt]): BigInt = {
         |    o match {
         |      case Option.Some(x) if 10z <= x => x
         |      case Option.Some(_)             => 0z
@@ -149,7 +149,7 @@ class RealWorldAppSuite extends FunSuite {
         |
         |  property adtGuardSpec: (classifyOpt(Option.Some(15z)) + classifyOpt(Option.Some(3z))) === 15z = by { refl }
         |
-        |  def swapSum(p: Pair[Z, Z]): Z = {
+        |  def swapSum(p: Pair[BigInt, BigInt]): BigInt = {
         |    val (a, b) = p
         |    val (_, c) = Pair.Mk(a, b + 10z)
         |    a * 2z + c
@@ -178,7 +178,7 @@ class RealWorldAppSuite extends FunSuite {
     checkErr(
       """module GuardNonExhaustiveAdt {
         |  import Prelude.*
-        |  def bad(o: Option[Z]): Z = {
+        |  def bad(o: Option[BigInt]): BigInt = {
         |    o match {
         |      case Option.Some(x) if 0z < x => x
         |      case Option.None              => 0z

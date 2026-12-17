@@ -195,7 +195,7 @@ class ElaboratorTacticsSuite extends FunSuite {
         |import Nat.*
         |import List.*
         |
-        |def sampleList: List[Nat] = [1, 2, 3]
+        |def sampleList: List[Nat] = { [1, 2, 3] }
         |
         |property listLitPattern(xs: List[Nat]): Bool = {
         |  xs match {
@@ -487,7 +487,7 @@ class ElaboratorTacticsSuite extends FunSuite {
         |import IO.*
         |
         |// `do` remains usable as a normal identifier outside `do { ... }`
-        |def contextualDoIdent(do: Nat): Nat = do + 1
+        |def contextualDoIdent(do: Nat): Nat = { do + 1 }
         |
         |// Explicit wildcard `(_: Nat)` must NOT shadow the type `Nat` in the lambda body
         |def wildcardDoesNotShadowType(f: Nat => Nat): Nat => Nat = {
@@ -688,8 +688,8 @@ class ElaboratorTacticsSuite extends FunSuite {
       """
         |import Prelude.*
         |import Nat.*
-        |def incPositive(x: Nat): Nat requires (Le(1, x)) = x + 1
-        |def caller: Nat = incPositive(0)
+        |def incPositive(x: Nat): Nat requires (Le(1, x)) = { x + 1 }
+        |def caller: Nat = { incPositive(0) }
       """.stripMargin
     val preErr = Elaborator.checkSource("badPre.taut", badPre, baseEnv)
     assert(preErr.isLeft, "Unprovable precondition must be rejected")
@@ -701,7 +701,7 @@ class ElaboratorTacticsSuite extends FunSuite {
         |import Prelude.*
         |import Nat.*
         |import WellFounded.*
-        |def badInc(x: Nat): Nat ensures (res => Lt(x, res)) = x
+        |def badInc(x: Nat): Nat ensures (res => Lt(x, res)) = { x }
       """.stripMargin
     val postErr = Elaborator.checkSource("badPost.taut", badPost, baseEnv)
     assert(postErr.isLeft, "False postcondition must be rejected")
@@ -730,7 +730,7 @@ class ElaboratorTacticsSuite extends FunSuite {
         |import Prelude.*
         |import Nat.*
         |import WellFounded.*
-        |def badPos: { x: Nat | Lt(0, x) } = refine(0)
+        |def badPos: { x: Nat | Lt(0, x) } = { refine(0) }
       """.stripMargin
     val refineErr = Elaborator.checkSource("badRefine.taut", badRefine, baseEnv)
     assert(refineErr.isLeft, "Unsatisfied refinement predicate must be rejected")
@@ -743,7 +743,7 @@ class ElaboratorTacticsSuite extends FunSuite {
       """
         |import Prelude.*
         |import MachineInt.*
-        |def badOverflow: Int32 = i32Add(i32Max, i32One)
+        |def badOverflow: Int32 = { i32Add(i32Max, i32One) }
       """.stripMargin
     val overflowErr = Elaborator.checkSource("badOverflow.taut", overflowSrc, baseEnv)
     assert(overflowErr.isLeft, "Int32Max + 1 must be rejected at compile time")
@@ -754,7 +754,7 @@ class ElaboratorTacticsSuite extends FunSuite {
       """
         |import Prelude.*
         |import MachineInt.*
-        |def tooBig: Int32 = i32(3_000_000_000z)
+        |def tooBig: Int32 = { i32(3_000_000_000z) }
       """.stripMargin
     val rangeErr = Elaborator.checkSource("tooBig.taut", outOfRangeSrc, baseEnv)
     assert(rangeErr.isLeft, "i32(3_000_000_000z) must be rejected at compile time")
@@ -765,7 +765,7 @@ class ElaboratorTacticsSuite extends FunSuite {
       """
         |import Prelude.*
         |import MachineInt.*
-        |def badDiv(a: Int32): Int32 = i32Div(a, i32Zero)
+        |def badDiv(a: Int32): Int32 = { i32Div(a, i32Zero) }
       """.stripMargin
     val divErr = Elaborator.checkSource("badDiv.taut", divZeroSrc, baseEnv)
     assert(divErr.isLeft, "Division by zero must be rejected at compile time")
@@ -776,7 +776,7 @@ class ElaboratorTacticsSuite extends FunSuite {
       """
         |import Prelude.*
         |import MachineInt.*
-        |def badNarrow(x: Int64): Int32 = i64ToI32(x)
+        |def badNarrow(x: Int64): Int32 = { i64ToI32(x) }
       """.stripMargin
     val narrowErr = Elaborator.checkSource("badNarrow.taut", narrowSrc, baseEnv)
     assert(narrowErr.isLeft, "Unchecked Int64 -> Int32 narrowing must be rejected at compile time")
@@ -787,18 +787,18 @@ class ElaboratorTacticsSuite extends FunSuite {
       """
         |import Prelude.*
         |import MachineInt.*
-        |def badSub: UInt32 = u32Sub(u32(5z), u32(10z))
+        |def badSub: UInt32 = { u32Sub(u32(5z), u32(10z)) }
       """.stripMargin
     val underflowErr = Elaborator.checkSource("badSub.taut", u32UnderflowSrc, baseEnv)
     assert(underflowErr.isLeft, "UInt32 5 - 10 underflow must be rejected at compile time")
     assertEquals(underflowErr.left.toOption.get.code, "E066")
   }
 
-  test("String and Z literal pattern matching + else-if chaining work and enforce exhaustiveness (E071)") {
+  test("String and BigInt literal pattern matching + else-if chaining work and enforce exhaustiveness (E071)") {
     val okSrc =
       """import Prelude.*
         |
-        |def route(path: String): Z = {
+        |def route(path: String): BigInt = {
         |  path match {
         |    case "/"      => 200z
         |    case "/login" => 201z
@@ -806,7 +806,7 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  }
         |}
         |
-        |def signLabel(n: Z): String = {
+        |def signLabel(n: BigInt): String = {
         |  n match {
         |    case -1z => "minus-one"
         |    case 0z  => "zero"
@@ -815,7 +815,7 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  }
         |}
         |
-        |def grade(score: Z): String = {
+        |def grade(score: BigInt): String = {
         |  if (90z <= score) { "A" }
         |  else if (80z <= score) { "B" }
         |  else { "C" }
@@ -826,13 +826,13 @@ class ElaboratorTacticsSuite extends FunSuite {
         |property gradeSpec: grade(85z) === "B" = by { refl }
         |""".stripMargin
     val okRes = Elaborator.checkSource("CleanMatch.taut", okSrc, baseEnv)
-    assert(okRes.isRight, s"Expected valid String/Z match & else-if, got: $okRes")
+    assert(okRes.isRight, s"Expected valid String/BigInt match & else-if, got: $okRes")
     assertEquals(okRes.toOption.get.kernelEnv.allAxiomsUsed, Set.empty[String])
 
     // Non-exhaustive String match (missing `case _`) must be rejected with E071
     val nonExhaustive =
       """import Prelude.*
-        |def badRoute(p: String): Z = {
+        |def badRoute(p: String): BigInt = {
         |  p match {
         |    case "/" => 200z
         |  }

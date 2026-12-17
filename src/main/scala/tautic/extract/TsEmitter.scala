@@ -95,15 +95,15 @@ object TsEmitter {
         val es = args.map(emitExpr(_, defArities, indent))
         (op, es) match {
           case (tautic.kernel.StrPrimOp.Concat, List(a, b))   => s"(($a) + ($b))"
-          case (tautic.kernel.StrPrimOp.Len, List(a))         => s"BigInt(($a).length)"
+          case (tautic.kernel.StrPrimOp.Len, List(a))         => s"BigInt(Array.from($a).length)"
           case (tautic.kernel.StrPrimOp.Eq, List(a, b))       => s"(($a) === ($b) ? Bool.True() : Bool.False())"
           case (tautic.kernel.StrPrimOp.Contains, List(a, b)) => s"(($a).includes($b) ? Bool.True() : Bool.False())"
           case (tautic.kernel.StrPrimOp.Slice, List(s, st, en)) =>
-            s"((_s: string, _st: bigint, _en: bigint) => { const _l = _s.length; const _i = Math.max(0, Math.min(_l, Number(_st))); const _j = Math.max(_i, Math.min(_l, Number(_en))); return _s.slice(_i, _j); })($s, $st, $en)"
+            s"((_s: string, _st: bigint, _en: bigint) => { const _cs = Array.from(_s); const _l = _cs.length; const _i = Math.max(0, Math.min(_l, Number(_st))); const _j = Math.max(_i, Math.min(_l, Number(_en))); return _cs.slice(_i, _j).join(''); })($s, $st, $en)"
           case (tautic.kernel.StrPrimOp.FromZ, List(n)) => s"($n).toString()"
           case (tautic.kernel.StrPrimOp.IsZ, List(s))   => s"(/^[+-]?\\d+$$/.test(($s).trim()) ? Bool.True() : Bool.False())"
           case (tautic.kernel.StrPrimOp.ToZ, List(s))   => s"((_t: string) => /^[+-]?\\d+$$/.test(_t) ? BigInt(_t) : 0n)(($s).trim())"
-          case (tautic.kernel.StrPrimOp.IndexOf, List(s, sub)) => s"BigInt(($s).indexOf($sub))"
+          case (tautic.kernel.StrPrimOp.IndexOf, List(s, sub)) => s"((_s: string, _sub: string) => { const i = _s.indexOf(_sub); return i < 0 ? -1n : BigInt(Array.from(_s.slice(0, i)).length); })($s, $sub)"
           case (tautic.kernel.StrPrimOp.Replace, List(s, old, rep)) =>
             s"""((_s: string, _o: string, _r: string) => _o === "" ? _s : _s.split(_o).join(_r))($s, $old, $rep)"""
           case (tautic.kernel.StrPrimOp.Trim, List(s)) =>

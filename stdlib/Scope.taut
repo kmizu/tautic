@@ -1,0 +1,36 @@
+module Scope {
+  import Prelude.*
+  import Effect.*
+
+  // A plan describes two owned slots. No runtime handle is a Tautic value.
+  enum Phase: Type { case Idle case One case Both case Joined }
+  enum ReadScope(phase: Phase): Type {
+    case Begin: ReadScope(Phase.Idle)
+    case First(prev: ReadScope(Phase.Idle), path: String): ReadScope(Phase.One)
+    case Second(prev: ReadScope(Phase.One), path: String): ReadScope(Phase.Both)
+    case Join(prev: ReadScope(Phase.Both)): ReadScope(Phase.Joined)
+  }
+
+  def firstPath(plan: ReadScope(Phase.One)): String = {
+    plan match { case ReadScope.First(_, x) => x }
+  }
+
+  def paths(plan: ReadScope(Phase.Both)): Pair[String, String] = {
+    plan match { case ReadScope.Second(prev, y) => Pair.Mk(firstPath(prev), y) }
+  }
+
+  def runScope[E](plan: ReadScope(Phase.Joined)): Eff[E, Option[Pair[String, String]]]
+    requires (HasEff[FileSys](E))
+    requires (HasEff[Async](E)) = {
+    plan match {
+      case ReadScope.Join(prev) => readBoth[E](paths(prev).first, paths(prev).second)
+    }
+  }
+
+  def twoReads(x: String, y: String): ReadScope(Phase.Joined) = {
+    ReadScope.Join(ReadScope.Second(ReadScope.First(ReadScope.Begin, x), y))
+  }
+
+  property lowerScope(x: String, y: String):
+    runScope[EffAdd[FileSys, Async]](twoReads(x, y)) === readBoth[EffAdd[FileSys, Async]](x, y) = by { refl }
+}

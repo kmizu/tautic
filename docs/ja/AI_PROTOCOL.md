@@ -1,5 +1,7 @@
 # JSON-RPC プロトコル仕様（`tautic serve`）
 
+`def` の本体は式が一つでも必ず `{ ... }` で囲む。たとえば `def abs(n: BigInt): BigInt = { if (n < 0) 0 - n else n }` と書く（`import Prelude.*` が必要）。`partial def` と `mutual` 内の各定義にも同じ規則が適用される。`do` が本体なら `= { do { ... } }` と書く。外側の波括弧を省くと `P082` になる。証明は引き続き `property ... = by { ... }` と書ける。
+
 `sbt "run serve"` は、`stdin` / `stdout` 上で動作する状態付き・分岐対応の NDJSON JSON-RPC サーバを起動します。LLM プローバ、木探索・MCTS エージェント、および自律型コーディングエージェントからの利用を想定しています。
 
 ## 基本特性
@@ -10,6 +12,23 @@
 
 ## メソッド一覧
 
+### `surface`
+
+~~~jsonl
+{"id":9,"method":"surface","params":{"file":"examples/Logic.taut"}}
+~~~
+
+`source` を渡すと編集中のテキストを使う。`result.operators` はローカルの演算子、`result.visibleOperators` は import を含む表。記号演算子は `name` に英字名、`symbol` に記号が入る。構文情報を取得しても宣言は登録されない。証明の成否は `checkSource` で検査する。LSP は `tautic/surface` に `textDocument.uri` を渡して同じ形式の情報を取得できる。
+
+### `syntaxGuide` / `checkSource`
+
+~~~jsonl
+{"id":10,"method":"syntaxGuide","params":{}}
+{"id":11,"method":"checkSource","params":{"file":"Demo.taut","source":"import Effect.*\ndef main: Eff[Console, String] = { do { x <- readLine() yield x } }"}}
+~~~
+
+`syntaxGuide` はエディタと共通の補完例、操作ごとの引数の数と束縛の要否を返す。`checkSource` は現在の環境で候補を検査し、宣言を登録しない。`ok` が真でも `result.valid` を確認する。失敗時は `diagnostics`、成功時は検査後の環境の `axioms` と `partial` が返る。厳密な検査では両方が空かも確認する。採用する候補は `loadSource` で登録する。`listSymbols` の関数には `argumentModes` があり、利用可能な引数の情報を `own`、`borrow`、`takes`、`observes`、`consume`、`plain` で返す。[構文ガイド](QUICK_SYNTAX.md)も参照。
+
 ### `loadFile` / `loadSource`
 
 ```json
@@ -17,7 +36,7 @@
 ```
 
 ```json
-{"id": 2, "method": "loadSource", "params": {"file": "demo.taut", "source": "def id[A](x: A): A = x"}}
+{"id": 2, "method": "loadSource", "params": {"file": "demo.taut", "source": "def id[A](x: A): A = { x }"}}
 ```
 
 ### `startProof`

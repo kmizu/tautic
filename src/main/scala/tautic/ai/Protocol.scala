@@ -42,6 +42,15 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
     val params = request.field("params").getOrElse(Json.obj())
 
     val responseBody: Either[(String, String), Json] = method match {
+      case "surface" =>
+        val file = params.field("file").flatMap(_.asString).getOrElse("Buffer.taut")
+        val surface = params.field("source").flatMap(_.asString) match {
+          case Some(source) => tautic.syntax.SurfaceModules.resolve(file, source, currentEnv.searchPaths, currentEnv.operators)
+          case None => tautic.syntax.SurfaceModules.fromFile(Paths.get(file), currentEnv.searchPaths)
+        }
+        surface.map(_.json).left.map(d => (d.code, d.formatHuman()))
+      case "syntaxGuide"   => Right(tautic.syntax.SyntaxGuide.json)
+      case "checkSource"   => handleCheckSource(params)
       case "loadSource"    => handleLoadSource(params)
       case "loadFile"      => handleLoadFile(params)
       case "startProof"    => handleStartProof(params)
@@ -78,6 +87,19 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
         )
     }
   }
+
+  // Retry an edited program without registering declarations.
+  private def handleCheckSource(params: Json): Either[(String,String), Json] =
+    params.field("source").flatMap(_.asString).toRight(("RPC002", "Missing 'source' parameter")).map { src =>
+      val file = params.field("file").flatMap(_.asString).getOrElse("<preview>")
+      Elaborator.checkSource(file, src, currentEnv) match {
+        case Left(d) => Json.obj("valid" -> Json.Bool(false), "diagnostics" -> Json.arr(d.toJson))
+        case Right(next) => Json.obj(
+          "valid" -> Json.Bool(true), "diagnostics" -> Json.arr(),
+          "axioms" -> Json.Arr(next.kernelEnv.allAxiomsUsed.toList.sorted.map(Json.Str(_))),
+          "partial" -> Json.Arr(next.kernelEnv.allPartialDefs.toList.sorted.map(Json.Str(_))))
+      }
+    }
 
   private def handleLoadSource(params: Json): Either[(String, String), Json] = {
     val fileName = params.field("file").flatMap(_.asString).getOrElse("<session>")
@@ -117,7 +139,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
     val statementStr = params.field("statement").flatMap(_.asString).getOrElse("")
     if (statementStr.isEmpty) return Left(("RPC003", "Missing 'statement' parameter"))
 
-    Parser.parseExprString("<proof-goal>", statementStr) match {
+    Parser.parseExprString("<proof-goal>", statementStr, currentEnv.operators) match {
       case Left(diag) => Left((diag.code, diag.message))
       case Right(surfaceExpr) =>
         val metaCtx = new MetaContext()
@@ -158,7 +180,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
       return Left(("RPC005", s"Proof state $stateId is already solved"))
     }
 
-    Parser.parseTacticString("<tactic-step>", tacticText) match {
+    Parser.parseTacticString("<tactic-step>", tacticText, currentEnv.operators) match {
       case Left(diag) => Left((diag.code, diag.message))
       case Right(stmts) =>
         Tactics.runScript(currentEnv, node.proofState, stmts) match {
@@ -289,7 +311,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
     val tacticsList = params.field("tactics").flatMap(_.asArr).getOrElse(Nil).flatMap(_.asString)
     if (statementStr.isEmpty) break(Left(("RPC003", "Missing 'statement' parameter")))
 
-    val goalType: Term = Parser.parseExprString("<proveGoal>", statementStr) match {
+    val goalType: Term = Parser.parseExprString("<proveGoal>", statementStr, currentEnv.operators) match {
       case Left(diag) => break(Left((diag.code, diag.message)))
       case Right(surfaceExpr) =>
         val metaCtx = new MetaContext()
@@ -308,7 +330,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
     var state = ProofState.initial(LocalCtx.empty, goalType, label = propertyName)
 
     for ((tacticStr, stepIdx) <- tacticsList.zipWithIndex) {
-      Parser.parseTacticString("<proveGoal-step>", tacticStr) match {
+      Parser.parseTacticString("<proveGoal-step>", tacticStr, currentEnv.operators) match {
         case Left(diag) =>
           val sugs = state.currentGoal.map(ProofSearch.suggest(workingEnv, _)).getOrElse(Nil)
           break(
@@ -401,7 +423,9 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
       )
     }
     val fns = kEnv.defs.values.filterNot(_.isProperty).toList.sortBy(_.name).map { d =>
-      Json.obj("name" -> Json.Str(d.name), "type" -> Json.Str(Pretty.show(d.ty)))
+      Json.obj("name" -> Json.Str(d.name), "type" -> Json.Str(Pretty.show(d.ty)),
+        "callbackModes" -> Json.Arr(currentEnv.callbackModes(d.name).map(ms => Json.Arr(ms.map(Json.Str(_))))),
+        "argumentModes" -> Json.Arr(currentEnv.argumentModes(d.name).map(Json.Str(_))))
     }
     val thms = kEnv.defs.values.filter(_.isProperty).toList.sortBy(_.name).map { d =>
       Json.obj(
@@ -514,7 +538,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
       case None =>
         val stmtStr = stmtOpt.getOrElse("")
         if (stmtStr.isEmpty) return Left(("RPC003", "falsify requires either 'stateId' or 'statement'"))
-        Parser.parseExprString("<falsify>", stmtStr) match {
+        Parser.parseExprString("<falsify>", stmtStr, currentEnv.operators) match {
           case Left(diag) => Left((diag.code, diag.message))
           case Right(surfaceExpr) =>
             val metaCtx = new MetaContext()
@@ -543,7 +567,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
         if (node.proofState.isSolved) {
           return Right(Json.obj("stateId" -> Json.Num(stateId), "isSolved" -> Json.Bool(true)))
         }
-        val usingParsed = usingStrs.map(s => Parser.parseExprString("<autoVerify-using>", s))
+        val usingParsed = usingStrs.map(s => Parser.parseExprString("<autoVerify-using>", s, currentEnv.operators))
         usingParsed.collectFirst { case Left(d) => d } match {
           case Some(diag) => Left((diag.code, diag.message))
           case None =>
@@ -606,7 +630,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
   private def handleEval(params: Json): Either[(String, String), Json] = {
     val exprStr = params.field("expr").flatMap(_.asString).getOrElse("")
     if (exprStr.trim.isEmpty) return Left(("RPC010", "Missing 'expr' parameter"))
-    Parser.parseExprString("<rpc-eval>", exprStr) match {
+    Parser.parseExprString("<rpc-eval>", exprStr, currentEnv.operators) match {
       case Left(diag) => Left((diag.code, diag.message))
       case Right(surfaceExpr) =>
         val metaCtx = new MetaContext()
@@ -670,13 +694,33 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
   }
 
   private def handleModelCheck(params: Json): Either[(String, String), Json] = {
-    val machineOpt = params.field("machine").flatMap(_.asString)
-    val maxDepth = params.field("maxDepth").flatMap(_.asInt).getOrElse(5)
-    val maxStates = params.field("maxStates").flatMap(_.asInt).getOrElse(200)
-    tautic.verify.ModelChecker.checkMachine(currentEnv, machineOpt, tautic.verify.ModelCheckMode.Safety, maxDepth, maxStates) match {
-      case Left(err)     => Left(("MC001", err))
-      case Right(report) => Right(report.toJson)
+    def limit(key: String, default: Int): Either[String, Int] = params.field(key) match {
+      case None => Right(default)
+      case Some(Json.Num(n)) if n.isValidInt => Right(n.toInt)
+      case _ => Left(s"Expected an integer for $key.")
     }
+    def text(key: String): Either[String, Option[String]] = params.field(key) match {
+      case None => Right(None)
+      case Some(Json.Str(value)) if value.nonEmpty => Right(Some(value))
+      case _ => Left(s"Expected a nonempty string for $key.")
+    }
+    val result = for {
+      machine <- text("machine")
+      name <- text("mode")
+      predicate <- text("predicate")
+      mode <- tautic.verify.ModelCheckMode.named(name.getOrElse("safety"), predicate)
+      exhaustive <- params.field("exhaustive") match {
+        case None => Right(false)
+        case Some(Json.Bool(true)) if params.field("maxDepth").nonEmpty =>
+          Left("Choose either maxDepth or exhaustive.")
+        case Some(Json.Bool(value)) => Right(value)
+        case _ => Left("Expected a boolean for exhaustive.")
+      }
+      depth <- limit("maxDepth", 5)
+      states <- limit("maxStates", 200)
+      report <- tautic.verify.ModelChecker.checkMachine(currentEnv, machine, mode, depth, states, exhaustive)
+    } yield report.toJson
+    result.left.map(err => ("MC001", err))
   }
 
   private def handleExtract(params: Json): Either[(String, String), Json] = {

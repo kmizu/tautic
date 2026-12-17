@@ -42,7 +42,7 @@ class RuntimeRunnerSuite extends FunSuite {
          |import String.*
          |import AppIO.*
          |
-         |def main: AppIO[Unit] = do {
+         |def main: AppIO[Unit] = { do {
          |  val name <- readLine
          |  val ok <- writeFile("$dataFile", "Saved: " ++ name)
          |  val loaded <- readFile("$dataFile")
@@ -51,7 +51,7 @@ class RuntimeRunnerSuite extends FunSuite {
          |    case Option.Some(s) => s
          |  }
          |  printLine(msg)
-         |}
+         |} }
          |""".stripMargin
     )
 
@@ -95,7 +95,7 @@ class RuntimeRunnerSuite extends FunSuite {
          |  import ExtractedHelloApp.*
          |  def main(args: Array[String]): scala.Unit = {
          |    val r = formatReceipt("Bob", i32(scala.BigInt(500)), i32(scala.BigInt(50)))
-         |    val p = parseZ("123") match {
+         |    val p = parseBigInt("123") match {
          |      case Option.Some(n) => n.toString
          |      case Option.None()  => "none"
          |    }

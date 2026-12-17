@@ -1,5 +1,7 @@
 # Tautic AI Protocol (`tautic serve`)
 
+Every `def` body requires braces, even for one expression. With `import Prelude.*`, write `def abs(n: BigInt): BigInt = { if (n < 0) 0 - n else n }`. This also applies to `partial def` and each definition in `mutual`. Wrap a `do` block as `= { do { ... } }`. Omitting the outer braces raises `P082`. Proofs still use `property ... = by { ... }`.
+
 Tautic provides an AI-native, stateful, branching NDJSON JSON-RPC server over `stdin`/`stdout` (`sbt "run serve"`), designed specifically for LLM provers, tree-search / MCTS agents, and autonomous coding agents.
 
 ## Key Properties
@@ -10,12 +12,29 @@ Tautic provides an AI-native, stateful, branching NDJSON JSON-RPC server over `s
 
 ## Methods
 
+### `surface`
+
+~~~jsonl
+{"id":9,"method":"surface","params":{"file":"examples/Logic.taut"}}
+~~~
+
+Pass `source` to inspect an edited buffer. The result lists local `operators` and all `visibleOperators` including imports. For symbolic operators, `name` is the alphabetic alias and `symbol` is the exact spelling. This does not load definitions or check proofs. Use `checkSource` to verify them. The LSP request `tautic/surface` takes `textDocument.uri` and returns the same data.
+
+### `syntaxGuide` / `checkSource`
+
+~~~jsonl
+{"id":10,"method":"syntaxGuide","params":{}}
+{"id":11,"method":"checkSource","params":{"file":"Demo.taut","source":"import Effect.*\ndef main: Eff[Console, String] = { do { x <- readLine() yield x } }"}}
+~~~
+
+The guide returns completion templates, task operation arities and binding rules. Check `result.valid` even when `ok` is true. A rejected draft includes `diagnostics`. A valid one lists `axioms` and `partial` for the resulting environment. Preview uses the current session without registering declarations. Use `loadSource` to register the chosen version. `listSymbols` includes `argumentModes` for functions (own, borrow, takes, observes, consume or plain when available). For ownership contracts, `callbackModes` lists input modes by parameter position. For example, `[[], [], ["own", "borrow"]]` indicates that the third argument is a callback taking ownership of its first input and borrowing its second. Functions without ownership contracts have an empty array.
+
 ### `loadFile` / `loadSource`
 ```json
 {"id": 1, "method": "loadFile", "params": {"path": "stdlib/Nat.taut"}}
 ```
 ```json
-{"id": 2, "method": "loadSource", "params": {"file": "demo.taut", "source": "def id[A](x: A): A = x"}}
+{"id": 2, "method": "loadSource", "params": {"file": "demo.taut", "source": "def id[A](x: A): A = { x }"}}
 ```
 
 ### `startProof`

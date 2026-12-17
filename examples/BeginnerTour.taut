@@ -1,4 +1,4 @@
-module BeginnerTour {
+object BeginnerTour {
   import Prelude.*
   import List.*
   import String.*
@@ -16,14 +16,14 @@ module BeginnerTour {
 
   // --- Step 1: Ordinary Functions, Strings, and Pipelines (`|>`) ---
 
-  def doubleZ(x: Z): Z = x * 2z
+  def doubleBigInt(x: BigInt): BigInt = { x * 2z }
 
-  def addTen(x: Z): Z = x + 10z
+  def addTen(x: BigInt): BigInt = { x + 10z }
 
-  def greet(name: String): String = s"Hello, ${name}!"
+  def greet(name: String): String = { s"Hello, ${name}!" }
 
   // Evaluate expressions directly at check time with `#eval`:
-  #eval 5z |> doubleZ |> addTen
+  #eval 5z |> doubleBigInt |> addTen
   #eval greet("Tautic")
 
   // --- Step 2: Data Types (`case class`, `enum`) and Exhaustive `match` ---
@@ -33,42 +33,45 @@ module BeginnerTour {
     case Pro
   }
 
-  case class User(name: String, tier: Tier, points: Z)
+  case class User(name: String, tier: Tier, points: BigInt)
 
-  def upgradeUser(u: User): User =
+  def upgradeUser(u: User): User = {
     u.copy(tier = Tier.Pro, points = u.points + 100z)
+  }
 
-  def tierLabel(t: Tier): String = t match {
-    case Tier.Free => "Free"
-    case Tier.Pro  => "Pro"
+  def tierLabel(t: Tier): String = {
+    t match {
+      case Tier.Free => "Free"
+      case Tier.Pro  => "Pro"
+    }
   }
 
   // --- Step 3: Your First Machine-Checked Property (`= verify`) ---
 
-  property doubleAddTenSpec(x: Z):
-    (x |> doubleZ |> addTen) === (2z * x + 10z) = verify
+  property doubleAddTenSpec(x: BigInt):
+    (x |> doubleBigInt |> addTen) === (2z * x + 10z) = verify
 
   property upgradeGivesPro(u: User):
     (upgradeUser(u).tier === Tier.Pro) = verify
 
   // Sanity-check that a false statement really IS caught by CounterexampleFinder:
-  #refute forall (x: Z) -> (x <= 0z) === true
+  #refute forall (x: BigInt) -> (x <= 0z) === true
 
   // --- Step 4: Safe Functions with `requires` / `ensures` & `@ground` ---
 
   @ground
-  def applyDiscount(price: Z, discount: Z): Z
+  def applyDiscount(price: BigInt, discount: BigInt): BigInt
     requires (0z <= price)
     requires (0z <= discount)
     requires (discount <= price)
-    ensures  (finalPrice => (0z <= finalPrice) /\ (finalPrice <= price)) = {
+    ensures  (finalPrice => (0z <= finalPrice) and (finalPrice <= price)) = {
     price - discount
   }
 
   // Callers automatically receive `applyDiscount_ensures` without unfolding its body:
   property discountedPriceIsNonNeg(
-    price: Z,
-    discount: Z,
+    price: BigInt,
+    discount: BigInt,
     hP: 0z <= price,
     hD0: 0z <= discount,
     hDP: discount <= price
@@ -83,8 +86,8 @@ module BeginnerTour {
 
   machine PiggyBank {
     state {
-      saved: Z = 0z
-      goal: Z = 500z
+      saved: BigInt = 0z
+      goal: BigInt = 500z
     }
 
     invariant {
@@ -92,7 +95,7 @@ module BeginnerTour {
       0z <= goal
     }
 
-    action deposit(amount: Z) {
+    action deposit(amount: BigInt) {
       if (0z < amount) {
         state.copy(saved = saved + amount)
       } else {
@@ -100,7 +103,7 @@ module BeginnerTour {
       }
     }
 
-    action withdraw(amount: Z) {
+    action withdraw(amount: BigInt) {
       if ((0z < amount) && (amount <= saved)) {
         state.copy(saved = saved - amount)
       } else {

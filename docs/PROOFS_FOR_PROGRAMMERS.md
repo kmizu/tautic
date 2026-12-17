@@ -21,20 +21,20 @@ Seeing the same property written both as an ordinary function and as a tactic bl
 
 ### Example 1: Swapping a Conjunction (`And` is a 2-field tuple)
 
-`P /\ Q` (`And[P, Q]`) is simply an inductive record with one constructor `Intro(leftProof: P, rightProof: Q)`. The following two definitions produce the **exact same kernel function**:
+`P and Q` (`And[P, Q]`) is simply an inductive record with one constructor `Intro(leftProof: P, rightProof: Q)`. The following two definitions produce the **exact same kernel function**:
 
 ```scala
 import Prelude.*
 
 // Written directly as an ordinary function (no tactics)
-def andCommAsFunction(left: Prop, right: Prop, both: left /\ right): right /\ left = {
+def andCommAsFunction(left: Prop, right: Prop, both: left and right): right and left = {
   both match {
-    case And.Intro(leftProof, rightProof) => And.Intro[right, left](rightProof, leftProof)
+    case And(leftProof, rightProof) => And(rightProof, leftProof)
   }
 }
 
 // The exact same function built with `by { ... }` tactics
-property andCommWithTactics(left: Prop, right: Prop, both: left /\ right): right /\ left = by {
+property andCommWithTactics(left: Prop, right: Prop, both: left and right): right and left = by {
   cases(both) {
     case Intro(leftProof, rightProof) => {
       split
@@ -48,7 +48,7 @@ property andCommWithTactics(left: Prop, right: Prop, both: left /\ right): right
 Each tactic corresponds to a concrete piece of code:
 
 - `cases(both)` writes `both match { ... }`
-- `split` writes `And.Intro(?, ?)` and opens two subgoals for the arguments
+- `split` writes `And(?, ?)` and opens two subgoals for the arguments
 - `exact(rightProof)` fills the first argument with `rightProof`
 
 ### Example 2: Structural Induction (`induction` is a recursive function)
@@ -103,8 +103,8 @@ Thinking of each tactic as the ordinary code construct it emits makes proofs pre
 | `have(v: T) { ... }` | `val v: T = ...` | Introduces a local variable inside the function |
 | `cases(x) { ... }` | `x match { ... }` | Pattern-matches on an `enum` or `Bool` |
 | `induction(x) { ... }` | Recursive `def` + `match` | Pattern-matches on `x` and binds recursive call results as `ih` |
-| `split` | `And.Intro(?, ?)` | Constructs a 2-element conjunction pair |
-| `left` / `right` | `Or.Inl(?)` / `Or.Inr(?)` | Selects a branch of a disjoint union (like `Either.Left` / `Right`) |
+| `split` | `And(?, ?)` | Constructs a 2-element conjunction pair |
+| `left` / `right` | `Or.Left(?)` / `Or.Right(?)` | Selects a branch of a disjoint union (like `Either.Left` / `Right`) |
 | `exists(w)` | `Exists.Intro(w, ?)` | Pairs a witness value `w` with a proof about it |
 | `refl` | `Eq.Refl` | Verifies both sides evaluate to the same normal form |
 | `rewrite(eq)` | Type-safe cast via equality | Replaces `a` with `b` in the expected type using `eq: a === b` |

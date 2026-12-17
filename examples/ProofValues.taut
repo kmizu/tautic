@@ -1,0 +1,23 @@
+object ProofValues {
+  import Prelude.*
+
+  def swap[A: Prop, B: Prop](p: A and B): B and A = {
+    p match {
+      case And(a, b) => And(b, a)
+    }
+  }
+
+  def flip[A: Prop, B: Prop](p: A or B): B or A = {
+    p match {
+      case Or.Left(a) => Or.Right(a)
+      case Or.Right(b) => Or.Left(b)
+    }
+  }
+
+  def first[A: Prop](a: A): A or A = { Or.Left(a) }
+  def second[A: Prop](a: A): A or A = { Or.Right(a) }
+
+  def precedence[A: Prop, B: Prop, C: Prop](a: A, b: B): A and B or C = {
+    Or.Left(And(a, b))
+  }
+}

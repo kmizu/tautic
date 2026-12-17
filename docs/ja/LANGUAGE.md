@@ -1,6 +1,93 @@
 # 言語リファレンス
 
-Tautic はインデント非依存の **Scala 3 ブレース構文** を採用しています。`module`、`enum`、`def`、`property`、`match`、`if` / `else`、`calc`、`by` の各ブロックはすべて `{ ... }` で区切られます。
+`def` の本体は式が一つでも必ず `{ ... }` で囲む。たとえば `def abs(n: BigInt): BigInt = { if (n < 0) 0 - n else n }` と書く（`import Prelude.*` が必要）。`partial def` と `mutual` 内の各定義にも同じ規則が適用される。`do` が本体なら `= { do { ... } }` と書く。外側の波括弧を省くと `P082` になる。証明は引き続き `property ... = by { ... }` と書ける。
+
+`BigInt` は任意精度の符号付き整数、`Nat` は自然数。旧版の型注釈 `Z` は `BigInt` に置き換える。リテラルの `42z` や `-1z` はそのまま使える。
+
+整数の変換関数も改名した。旧名は組み込み関数としては使えない。
+
+| 旧名 | 新しい書き方 | 結果 |
+|---|---|---|
+| `strToZ` | `strToBigInt("-42")` | `-42z`。変換に失敗したときは `0z` |
+| `strIsZ` | `strIsBigInt("42x")` | `false` |
+| `zToString` | `bigIntToString(-42z)` | `"-42"`。`n.toString` も使える |
+| `parseZ` | `parseBigInt("42x")` | `Option.None`。`import String.*` が必要 |
+| `zMod` | `bigIntMod(-7z, 3z)` | `2z`。剰余は非負で、除数がゼロなら `0z` |
+
+`import Math.*` で使える関数は `absBigInt`、`minBigInt`、`maxBigInt`、`clampBigInt`、`signBigInt`、`powBigInt`、`isEvenBigInt`。
+
+Tautic はインデントに依存せず、ブロックを波括弧で囲む。条件式は `if (条件) 値1 else 値2` と書く。複数の式を含む枝には `{ ... }` を使う。
+
+## 基本の書き方
+
+```tautic
+object Alerts {
+  import List.*
+
+  def labels(lines: List[String]): List[String] = {
+    lines.filter { line => line.contains("ERROR") }.map { line =>
+      val message = line.trim
+      "alert: " + message
+    }
+  }
+
+  def main = { labels(["ok", " ERROR timeout "]) }
+  property result: main === ["alert: ERROR timeout"] = by { refl }
+}
+```
+
+- 宣言は `object 名前 { ... }` にまとめる。従来の `module` も使える。引数のない列挙子は `enum Color { case Red, Green, Blue }` のように並べられる。
+- リストの型は `List[A]`、リテラルは `[a, b]` と `[]`。パターンは `case []` と `case x :: xs`。引数やリストの最後のカンマは省略できる。
+- 最後の引数が関数なら `choose(a, b) { (x, y) => x.length - y.length }` と書ける。型は `(String, String) => BigInt`。名前付きの `(x: String, y: String) => BigInt` も使える。遅延する関数は `() => A`、その呼び出しは `f()`。値の `()` は `Unit.Mk`。
+- `a + b` は文字列同士の連結にも使える。数値を含める場合は `s"件数=${n}"` または `"件数=" + n.toString`。リスト同士は `xs ++ ys`。
+- 効果の型は `Eff[Console, String]` と書ける。`do { ... yield 値 }` は最初に実行した `yield` でそのブロックを抜ける。群の動的な配分は `parallel.dynamic(groups, limit = 4)`。可変配列は `localMemory(["a"]) { cells => cells(0) }` のように専用のブロックで使う。
+
+[動作する例](../../examples/ScalaStyle.taut)と[並行処理・所有権の構文ガイド](QUICK_SYNTAX.md)も参照。
+
+## 演算子を関数として定義する
+
+`import Prelude.*` で `not A`、`A and B`、`A or B` を使える。`not x === y` は `not (x === y)`、`not A and B` は `(not A) and B`。同じ演算子は普通の関数としても呼べる。
+
+[記号演算子](../../examples/Symbols.taut)には `alias` で英字名を付ける。`a <+> b` と `plus(a, b)` は同じ関数を呼ぶ。
+
+~~~tautic
+import Prelude.*
+
+prefix(75) def twice(n: BigInt): BigInt = { n + n }
+infix(55, none) def divides(a: BigInt, b: BigInt): Prop = { b % a === 0 }
+
+infix(70, left) def <+> alias plus(a: BigInt, b: BigInt): BigInt = { a + b }
+property same: 1z <+> 2z === plus(1z, 2z) = by { refl }
+property even: 3z divides twice 6z = by { refl }
+property direct: divides(3z, twice(6z)) = by { refl }
+~~~
+
+`prefix` は値引数が1個、`infix` は2個。優先順位は1〜99で、大きいほど強い。結合方向は `left`、`right`、`none`。旧版と違い、`and` と `or` は左結合。`A and (B and C)` を意図する場合は括弧を付ける。[優先順位表と構文インポート](SURFACE_OPERATORS.md)も参照。
+
+## 証明を組み立てて分解する
+
+`A and B` は両方の証明を持つ。作るときも分解するときも `And(a, b)` と書く。`A or B` は片方の証明を持ち、`Or.Left(a)` と `Or.Right(b)` で左右を区別する。両側が同じ型の `A or A` でも区別できる。`and` は `or` より強く結合する。
+
+~~~tautic
+object ProofValues {
+  import Prelude.*
+
+  def swap[A: Prop, B: Prop](p: A and B): B and A = {
+    p match {
+      case And(a, b) => And(b, a)
+    }
+  }
+
+  def flip[A: Prop, B: Prop](p: A or B): B or A = {
+    p match {
+      case Or.Left(a) => Or.Right(a)
+      case Or.Right(b) => Or.Left(b)
+    }
+  }
+}
+~~~
+
+[ProofValues](../../examples/ProofValues.taut) では、同じ型の左右を作る例も試せる。証明の分解には `Prop` の制約がある。たとえば `A or B` の左右を実行時の数値に変換することはできない。実行時に分岐したい場合は `Either[A, B]` を使う。
 
 ## 宣言構文
 
@@ -85,13 +172,13 @@ mutual {
 ```scala
 import WellFounded.*
 
-def quickSort(items: List[Nat]): List[Nat] = {
+def sortDemo(items: List[Nat]): List[Nat] = {
   items match {
     case [] => []
     case pivot :: rest => {
-      val smaller = filter((elem: Nat) => elem <= pivot, rest)
-      val larger = filter((elem: Nat) => pivot < elem, rest)
-      quickSort(smaller) ++ (pivot :: quickSort(larger))
+      val smaller = rest.filter { elem => elem <= pivot }
+      val larger = rest.filter { elem => pivot < elem }
+      sortDemo(smaller) ++ (pivot :: sortDemo(larger))
     }
   }
 } termination_by {
@@ -125,7 +212,7 @@ partial def collatzSteps(value: Nat): Nat = {
 | 構文 | 意味 |
 |---|---|
 | `a === b`, `a !== b` | 命題的等価 `Eq` および否定 `Not(Eq)` |
-| `P /\ Q`, `P \/ Q`, `~P` | 論理積 `And`、論理和 `Or`、否定 `Not` |
+| `P and Q`, `P or Q`, `not P` | 論理積 `And`、論理和 `Or`、否定 `Not` |
 | `forall (x: A) => B` | 依存関数型 / 全称量化（`Pi`） |
 | `exists (x: A) => P` | 存在命題（`Exists`） |
 | `a + b`, `a - b`, `a * b` | `Nat` の算術演算（`add`, `sub`, `mul`） |

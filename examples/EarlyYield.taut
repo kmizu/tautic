@@ -1,0 +1,29 @@
+object EarlyYield {
+  import Resources.*
+
+  def main = {
+    parallel(limit = 2)(
+      do {
+        text <- load("input.txt")
+        if (text == "") yield "skipped"
+        save("output.txt", text)
+        yield "saved"
+      },
+      do { yield "joined" }
+    )
+  }
+
+  def initial(text: String): EffWorld = {
+    EffWorld([], [], [], [FileEntry("./input.txt", text), FileEntry("./output.txt", "original")])
+  }
+
+  property skipped:
+    serialSchedule[ResourceRow](main, initial("")).world.stdout === ["skipped", "joined"] = by { refl }
+
+  property unchanged:
+    serialSchedule[ResourceRow](main, initial("")).world.files === initial("").files = by { refl }
+
+  property saved:
+    fsRead(serialSchedule[ResourceRow](main, initial("abc")).world.files, "./output.txt") ===
+      Option.Some[String]("abc") = by { refl }
+}

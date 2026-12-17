@@ -1,0 +1,56 @@
+object PrivateMemory {
+  import Pooled.*
+  import Resources.*
+
+  def seed: List[String] = { ["shared", "backup"] }
+
+  def snapshot(label: String): Region = {
+    Region { cells =>
+      val old = cells(0)
+      cells(0) = label
+      cells.swap(0, 1)
+      old + "/" + cells(1)
+    }
+  }
+
+  def checkCell(code: Region): Unit => Eff[ResourceRow,String] = {
+    (u: Unit) => do {
+      val result <- localMemory[ResourceRow](seed, code)
+      result match {
+        case Option.None => pure[ResourceRow,String]("bounds")
+        case Option.Some(text) => pure[ResourceRow,String](text)
+      }
+    }
+  }
+
+  def main = {
+    parallel.dynamic(limit = 2)(
+      parallel.group(limit = 2)(
+        checkCell(snapshot("a")), checkCell(snapshot("b")),
+        checkCell(Region.Write(2z, "bad", Region.Done("unexpected"))),
+        checkCell(Region.Read(0z - 1z, (s: String) => Region.Done(s))),
+        checkCell(Region.Read(18446744073709551616z, (s: String) => Region.Done(s))),
+        checkCell(Region { cells => cells(0) })
+      )
+    )
+  }
+
+  // An arbitrary program can affect neither the outside world nor the
+  // next invocation, even if it aborts after a successful write.
+  property privateResult(initial: List[String], code: Region, w: EffWorld):
+    runEffect[Pure,Option[String]](localMemory[Pure](initial, code), w) ===
+      EffResult[Option[String]](Either.Right[String,Option[String]](simulateRegion(code, initial)), w) =
+    by { refl }
+
+  property freshStart(first: Region, second: Region, initial: List[String], w: EffWorld):
+    runEffect[Pure,Option[String]](bind[Pure,Option[String],Option[String]](
+      localMemory[Pure](initial, first), (ignored: Option[String]) => localMemory[Pure](initial, second)), w) ===
+      runEffect[Pure,Option[String]](localMemory[Pure](initial, second), w) = by { refl }
+
+  property oldSnapshot(label: String):
+    simulateRegion(snapshot(label), seed) === Option.Some[String](("shared" + "/") + label) = by { refl }
+
+  property isolated:
+    serialSchedule[ResourceRow](main, emptyWorld).world.stdout ===
+      ["shared/a", "shared/b", "bounds", "bounds", "bounds", "shared"] = by { refl }
+}

@@ -14,21 +14,21 @@ module Temporal {
   def Always[State](P: State => Prop, trace: List[State]): Prop = {
     trace match {
       case List.Nil            => True
-      case List.Cons(s, rest)  => And(P(s), Always[State](P, rest))
+      case List.Cons(s, rest)  => P(s) and Always[State](P, rest)
     }
   }
 
   def Eventually[State](P: State => Prop, trace: List[State]): Prop = {
     trace match {
       case List.Nil           => False
-      case List.Cons(s, rest) => Or(P(s), Eventually[State](P, rest))
+      case List.Cons(s, rest) => P(s) or Eventually[State](P, rest)
     }
   }
 
   def Until[State](P: State => Prop, Q: State => Prop, trace: List[State]): Prop = {
     trace match {
       case List.Nil           => False
-      case List.Cons(s, rest) => Or(Q(s), And(P(s), Until[State](P, Q, rest)))
+      case List.Cons(s, rest) => Q(s) or (P(s) and Until[State](P, Q, rest))
     }
   }
 
@@ -58,12 +58,12 @@ module Temporal {
   ): Always[State](Inv, runTrace[State](app, current, reqs)) = {
     reqs match {
       case List.Nil =>
-        And.Intro[Inv(current), True](hCur, True.Intro)
+        And(hCur, True.Intro)
       case List.Cons(req, rest) => {
         val out = app.handle(current)(req)
         val hNext: Inv(out.state) = preserves(current)(req)(hCur)
         val ih = safetyAlwaysFrom[State](app, Inv, preserves, rest, out.state, hNext)
-        And.Intro[Inv(current), Always[State](Inv, runTrace[State](app, out.state, rest))](hCur, ih)
+        And(hCur, ih)
       }
     }
   }
@@ -97,7 +97,7 @@ module Temporal {
         val hResp: RespOk(out.response) = respSafe(current)(req)(hCur)
         val hNext: Inv(out.state) = preserves(current)(req)(hCur)
         val ih = responseSafetyFrom[State](app, Inv, RespOk, preserves, respSafe, rest, out.state, hNext)
-        And.Intro[RespOk(out.response), Always[HttpResponse](RespOk, runResponses[State](app, out.state, rest))](hResp, ih)
+        And(hResp, ih)
       }
     }
   }

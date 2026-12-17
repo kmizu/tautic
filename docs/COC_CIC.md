@@ -2,7 +2,7 @@
 
 From the outside, a program verifier (Coq / Rocq, Lean, Agda, Tautic) can feel like a black box — some mysterious engine that "knows math." Once you trace its foundation step by step through the **Curry-Howard Isomorphism**, the **Calculus of Constructions (CoC)**, and the **Calculus of Inductive Constructions (CIC)**, the mystery disappears completely: **there is no magic — the heart of a program verifier is simply a tiny static type checker.**
 
-This guide is written so that any programmer with **zero background in type theory** can read it from start to finish and walk away with a complete understanding of how proof checking works, why every soundness rule exists, and what actually happens behind a tactic script. Every single example corresponds directly to runnable Tautic code and the real kernel in `src/main/scala/tautic/kernel/`.
+This guide is written so that any programmer with **zero background in type theory** can read it from start to finish and walk away with a complete understanding of how proof checking works, why every soundness rule exists, and what actually happens behind a tactic script. Every single example corresponds directly to runnable Tautic code and the real kernel in `kernel/src/main/scala/tautic/kernel/`.
 
 ---
 
@@ -77,9 +77,9 @@ Notice the exact correspondence:
 - **Assuming `P` to prove `Q` (Implication Introduction)** = **Lambda abstraction `(p: P) => ...`**
 - **Modus Ponens (using `P => Q` on `P`)** = **Function application `f(p)`**
 
-### 1.2 Conjunction `P /\ Q` Is a Pair (Product Type)
+### 1.2 Conjunction `P and Q` Is a Pair (Product Type)
 
-To prove "`P` and `Q`" (`P /\ Q`), you must supply **both** a proof of `P` and a proof of `Q`. That is simply a **2-element pair (tuple)**.
+To prove "`P` and `Q`" (`P and Q`), you must supply **both** a proof of `P` and a proof of `Q`. That is simply a **2-element pair (tuple)**.
 
 ```scala
 // Actual definition in stdlib/Prelude.taut
@@ -87,20 +87,20 @@ enum And[Left: Prop, Right: Prop]: Prop {
   case Intro(leftProof: Left, rightProof: Right)
 }
 
-// Proof of (P /\ Q) => (Q /\ P) = swapping the two components of a pair!
-def andCommTerm[P: Prop, Q: Prop](h: P /\ Q): Q /\ P = {
+// Proof of (P and Q) => (Q and P) = swapping the two components of a pair!
+def andCommTerm[P: Prop, Q: Prop](h: P and Q): Q and P = {
   h match {
-    case And.Intro(hp, hq) => And.Intro[Q, P](hq, hp)
+    case And(hp, hq) => And(hq, hp)
   }
 }
 ```
 
-- **Building `P /\ Q` (Introduction)** = calling constructor `And.Intro(hp, hq)`
-- **Using `P /\ Q` (Elimination)** = pattern matching to extract `hp` and `hq`
+- **Building `P and Q` (Introduction)** = calling constructor `And(hp, hq)`
+- **Using `P and Q` (Elimination)** = pattern matching to extract `hp` and `hq`
 
-### 1.3 Disjunction `P \/ Q` Is a Tagged Union (`Either` / Sum Type)
+### 1.3 Disjunction `P or Q` Is a Tagged Union (`Either` / Sum Type)
 
-To prove "`P` or `Q`" (`P \/ Q`), you provide **either** a proof of `P` tagged `Inl`, **or** a proof of `Q` tagged `Inr`. Conversely, to *use* an assumption `h : P \/ Q`, your `match` must handle **both** cases. That is identical to `Either` in Scala/Haskell/Rust.
+To prove "`P` or `Q`" (`P or Q`), you provide **either** a proof of `P` tagged `Inl`, **or** a proof of `Q` tagged `Inr`. Conversely, to *use* an assumption `h : P or Q`, your `match` must handle **both** cases. That is identical to `Either` in Scala/Haskell/Rust.
 
 ```scala
 // Actual definition in stdlib/Prelude.taut
@@ -109,11 +109,11 @@ enum Or[Left: Prop, Right: Prop]: Prop {
   case Inr(rightProof: Right)
 }
 
-// Proof of (P \/ Q) => (Q \/ P) = flipping the tag!
-def orCommTerm[P: Prop, Q: Prop](h: P \/ Q): Q \/ P = {
+// Proof of (P or Q) => (Q or P) = flipping the tag!
+def orCommTerm[P: Prop, Q: Prop](h: P or Q): Q or P = {
   h match {
-    case Or.Inl(hp) => Or.Inr[Q, P](hp)
-    case Or.Inr(hq) => Or.Inl[Q, P](hq)
+    case Or.Left(hp) => Or.Right(hp)
+    case Or.Right(hq) => Or.Left(hq)
   }
 }
 ```
@@ -142,35 +142,35 @@ def exFalsoTerm[P: Prop](absurd: False): P = {
 }
 ```
 
-### 1.5 Negation `~P` Is `P => False`
+### 1.5 Negation `not P` Is `P => False`
 
 Negation needs no special primitive at all. Saying "`P` is false" means: **"give me any proof of `P`, and I will hand you back the impossible (`False`)."**
 
 ```scala
 // stdlib/Prelude.taut
-def Not(P: Prop): Prop = { P => False }
+prefix(40) def not(P: Prop): Prop = { P => False }
 
-// Contrapositive: (P => Q) => (~Q => ~P) is just function composition!
-def contrapositiveTerm[P: Prop, Q: Prop](f: P => Q): (~Q) => (~P) = {
+// Contrapositive: (P => Q) => (not Q => not P) is just function composition!
+def contrapositiveTerm[P: Prop, Q: Prop](f: P => Q): (not Q) => (not P) = {
   (notQ: Q => False) => (p: P) => notQ(f(p))
 }
 
-// Double negation introduction: P => ~~P
-def doubleNegIntroTerm[P: Prop](p: P): ~(~P) = {
+// Double negation introduction: P => not not P
+def doubleNegIntroTerm[P: Prop](p: P): not (not P) = {
   (notP: P => False) => notP(p)
 }
 ```
 
 ### 1.6 Constructive (Intuitionistic) Logic vs. Classical Logic
 
-Beginners often ask: why can we prove `P => ~~P` in one line, while **Double Negation Elimination (`~~P => P`)** and the **Law of Excluded Middle (`P \/ ~P`)** cannot be proved without an extra axiom?
+Beginners often ask: why can we prove `P => not not P` in one line, while **Double Negation Elimination (`not not P => P`)** and the **Law of Excluded Middle (`P or not P`)** cannot be proved without an extra axiom?
 
 Read them as programs and the answer is immediate:
 
-- A proof of `forall (P: Prop) => P \/ ~P` would have to be a **computable function** that, for *every* proposition `P` (even "does Turing machine `M` halt?"), decides whether to return `Or.Inl(proofOfP)` or `Or.Inr(refutationOfP)`. No such algorithm exists.
-- Likewise, `~~P` only says "assuming `P => False` leads to a contradiction"; it does not hand you a concrete witness of `P`.
+- A proof of `forall (P: Prop) => P or not P` would have to be a **computable function** that, for *every* proposition `P` (even "does Turing machine `M` halt?"), decides whether to return `Or.Left(proofOfP)` or `Or.Right(refutationOfP)`. No such algorithm exists.
+- Likewise, `not not P` only says "assuming `P => False` leads to a contradiction"; it does not hand you a concrete witness of `P`.
 
-A logic where every proof must construct concrete evidence is called **constructive (intuitionistic) logic**. Its payoff is huge: **proofs carry genuine computational content and can be extracted to runnable code.** (Of course, for decidable properties like `Nat` equality or ordering, `n === m \/ n !== m` IS provable with 0 axioms!)
+A logic where every proof must construct concrete evidence is called **constructive (intuitionistic) logic**. Its payoff is huge: **proofs carry genuine computational content and can be extracted to runnable code.** (Of course, for decidable properties like `Nat` equality or ordering, `n === m or n !== m` IS provable with 0 axioms!)
 
 ### 1.7 Why "Isomorphism" (Not Just Correspondence): Proof Normalization = Execution
 
@@ -179,8 +179,8 @@ Curry-Howard is an *isomorphism* because it matches not only **propositions ↔ 
 Constructing a pair and immediately unpacking its left component:
 
 ```scala
-(And.Intro[P, Q](hp, hq)) match {
-  case And.Intro(x, _) => x
+(And(hp, hq)) match {
+  case And(x, _) => x
 }
 ```
 
@@ -193,11 +193,11 @@ reduces directly to `hp`. Applying a helper helper property `((p: P) => body)(hp
 | Proposition `P` | Type `P : Prop` | Type definition | Type checking |
 | Proof `pf` | Value `pf : P` | Expression | Evaluation |
 | Implication `P => Q` | Function type `P => Q` | Lambda `(p: P) => ...` | Application `f(p)` |
-| Conjunction `P /\ Q` | Pair `And[P, Q]` | `And.Intro(hp, hq)` | `match` |
-| Disjunction `P \/ Q` | Tagged union `Or[P, Q]` | `Or.Inl` / `Or.Inr` | Exhaustive `match` |
+| Conjunction `P and Q` | Pair `And[P, Q]` | `And(hp, hq)` | `match` |
+| Disjunction `P or Q` | Tagged union `Or[P, Q]` | `Or.Left` / `Or.Right` | Exhaustive `match` |
 | Truth `True` | Unit `True` | `True.Intro` | (no info) |
 | Falsehood `False` | Empty `False` | (impossible) | Empty `match {}` |
-| Negation `~P` | `P => False` | `(p: P) => ... : False` | `notP(p) : False` |
+| Negation `not P` | `P => False` | `(p: P) => ... : False` | `notP(p) : False` |
 
 ---
 
@@ -285,7 +285,7 @@ enum Subset[Domain: Type, Predicate: Domain => Prop]: Type {
 
 ### 2.5 Pure Type Systems & the Three-Line `piSort` Rule
 
-Which universe (`Prop`, `Type0`, `Type1`, ...) does `Pi(x: A, B)` itself live in? Given `A : s1` and `B : s2`, [Term.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/kernel/Term.scala) decides it in literally **three lines**:
+Which universe (`Prop`, `Type0`, `Type1`, ...) does `Pi(x: A, B)` itself live in? Given `A : s1` and `B : s2`, [Term.scala](https://github.com/kmizu/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala) decides it in literally **three lines**:
 
 ```scala
 def piSort(codSort: Sort): Sort = (this, codSort) match {
@@ -477,7 +477,7 @@ Because of `[Conv]`, a term of type `Vec[Nat](2 + 2)` seamlessly type-checks whe
 
 ### 4.3 How NbE (`NbE.scala`) Computes `A ≡ B`
 
-Rather than slow, error-prone syntactic substitution, [NbE.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/kernel/NbE.scala) uses **Normalization by Evaluation**:
+Rather than slow, error-prone syntactic substitution, [NbE.scala](https://github.com/kmizu/tautic/blob/main/kernel/src/main/scala/tautic/kernel/NbE.scala) uses **Normalization by Evaluation**:
 
 1. **Evaluate (`Term -> Value`)**: evaluate de Bruijn terms into semantic values using Scala closures and an environment (`EvalEnv`), keeping stuck expressions as `VNeutral(head, spine)`.
 2. **Read back / Compare (`quote` / `isDefEq`)**: compare values structurally (comparing functions by applying both to a fresh variable `NVar(level)`).
@@ -499,7 +499,7 @@ Guarding `fix` unfolding on `VCtor` guarantees that normalization during type ch
 
 ## Part 5: The Entire Kernel — All 12 `Term` Nodes & Typing Rules
 
-Every surface feature (`do { ... }`, `calc { ... }`, `case class`, `if`, nested matches, `termination_by`, and all tactics) compiles down to just **12 AST constructors** in [Term.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/kernel/Term.scala):
+Every surface feature (`do { ... }`, `calc { ... }`, `case class`, `if`, nested matches, `termination_by`, and all tactics) compiles down to just **12 AST constructors** in [Term.scala](https://github.com/kmizu/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala):
 
 ```scala
 enum Term {
@@ -638,13 +638,13 @@ If matching on a 2-constructor `Prop` (like `Or[True, True]`) could produce a `B
 
 ```scala
 // Rejected by Tautic with K025
-def leak(h: True \/ True): Bool = {
+def leak(h: True or True): Bool = {
   h match {
-    case Or.Inl(_) => true
-    case Or.Inr(_) => false
+    case Or.Left(_) => true
+    case Or.Right(_) => false
   }
 }
-// By proof irrelevance, Or.Inl(True.Intro) ≡ Or.Inr(True.Intro),
+// By proof irrelevance, Or.Left(True.Intro) ≡ Or.Right(True.Intro),
 // which would yield true === false! And erasing `h` would break runtime execution!
 ```
 
@@ -671,7 +671,7 @@ In [Tactics.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/taut
 
 Every tactic simply wraps a piece of core AST around the remaining holes:
 - `intro(x)` wraps `Lam("x", dom, ?subgoal)`
-- `split` wraps `And.Intro(?left, ?right)`
+- `split` wraps `And(?left, ?right)`
 - `rewrite(h)` wraps `Match("Eq", ..., h, [Refl => ?rewritten])`
 - `induction(n)` wraps `Fix(..., Lam(n, Match("Nat", motive, n, [Zero => ?g0, Succ(pred) => ?g1])))`
 - `omega` / `arith` / `cc` / `tauto` search automatically and emit a **0-axiom core CIC `Term`**.

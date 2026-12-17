@@ -70,6 +70,8 @@ tautic watch src --strict
 
 ## 3. エディタ連携 LSP サーバ（`tautic lsp`）
 
+[Zed / VS Code の導入手順](EDITORS.md)。`.taut` を開くと、色分けに加えて `tautic lsp` の診断、ホバー、補完、アウトラインを使える。
+
 外部依存ゼロの **LSP 3.17** サーバ（stdio JSON-RPC 2.0）を内蔵しています。
 
 - **リアルタイム診断（`publishDiagnostics`）**: 契約違反（`E066`/`E069`）、オーバーフロー、停止性違反（`K020`）、`?hole` の情報診断を即時表示
@@ -139,7 +141,7 @@ tautic doc examples/VerifiedMachineInt.taut --out docs/VerifiedMachineInt.md
 
 ## 6. プログラムの直接実行（`tautic run`, `String`, `AppIO`）
 
-Tautic は検証器だけでなく、そのまま実行できる実用プログラミング言語です。組み込みの `String`（`"..."`, `++`, `strLen`, `strSlice`, `strContains`, `zToString`, `parseZ`）と公理 0 の `AppIO`（`printLine`, `print`, `readLine`, `readFile`, `writeFile`, `getArgs`、`do { ... }` 構文対応）を使って、検証済みの CLI アプリケーションを直接実行できます。
+Tautic は検証器だけでなく、そのまま実行できる実用プログラミング言語です。組み込みの `String`（`"..."`, `++`, `strLen`, `strSlice`, `strContains`, `bigIntToString`, `parseBigInt`）と公理 0 の `AppIO`（`printLine`, `print`, `readLine`, `readFile`, `writeFile`, `getArgs`、`do { ... }` 構文対応）を使って、検証済みの CLI アプリケーションを直接実行できます。
 
 ```bash
 # 契約と性質を検証したうえで `main` を CLI 引数付きで直接実行

@@ -7,11 +7,13 @@ module Csv {
   // Verified Practical CSV Parser & Encoder (100% Axiom-Free!)
   // =========================================================================
 
-  def csvParseRow(line: String): List[String] =
+  def csvParseRow(line: String): List[String] = {
     strSplit(",", line)
+  }
 
-  def csvEncodeRow(cols: List[String]): String =
+  def csvEncodeRow(cols: List[String]): String = {
     strJoin(",", cols)
+  }
 
   def csvParse(doc: String): List[List[String]] = {
     val trimmed = strTrim(doc)
@@ -22,8 +24,9 @@ module Csv {
     }
   }
 
-  def csvEncode(rows: List[List[String]]): String =
+  def csvEncode(rows: List[List[String]]): String = {
     strJoin("\n", map[List[String], String](csvEncodeRow, rows))
+  }
 
   // --- Verified Concrete & Structural Properties (0 Axioms!) ---
 

@@ -1,0 +1,74 @@
+object ShardAudit {
+  import Pooled.*
+  import CheckedTasks.*
+
+  // Each service has three independently rotated log shards.
+  def scan(path: String): () => Eff[ResourceRow,String] = {
+    () => do {
+      count <- foldLines(path, "0") { (acc, line) =>
+        if (line.contains("ERROR")) Option.Some[String]((strToBigInt(acc) + 1).toString)
+        else Option.Some[String](acc)
+      }
+      count match {
+        case Option.None => raise[ResourceRow,String]("read:" + path)
+        case Option.Some(n) => pure[ResourceRow,String](n)
+      }
+    }
+  }
+
+  // Private cells hold total errors, peak count and the first busiest shard.
+  def tally(xs: List[String], index: BigInt): Region = {
+    xs match {
+      case [] => Region { cells =>
+        val total = cells(0)
+        val peak = cells(1)
+        val shard = cells(2)
+        s"errors=${total} peak=${peak} shard=${shard}"
+      }
+      case value :: tail =>
+        modifyCell(0z, (total: String) => bigIntToString(strToBigInt(total) + strToBigInt(value)),
+            Region.Read(1z, (peak: String) =>
+              if (strToBigInt(value) > strToBigInt(peak))
+                Region.Write(1z, value, Region.Write(2z, bigIntToString(index), tally(tail, index + 1z)))
+              else tally(tail, index + 1z)))
+    }
+  }
+
+  def report(name: String, result: Either[String,List[String]]): Eff[ResourceRow,Unit] = {
+    result match {
+      case Either.Left(err) => raise[ResourceRow,Unit](err)
+      case Either.Right(xs) => do {
+        val summary <- localMemory[ResourceRow](["0", "0", "0"], tally(xs, 0z))
+        summary match {
+          case Option.None => raise[ResourceRow,Unit]("invalid cell")
+          case Option.Some(text) => printLine[ResourceRow](name ++ " " ++ text)
+        }
+      }
+    }
+  }
+
+  def service(name: String): Parallel[ResourceRow] = {
+    parallel.group(limit = 2, onComplete = r => report(name, r))(
+      scan(name + ".0.log"),
+      scan(name + ".1.log"),
+      scan(name + ".2.log"),
+    )
+  }
+
+  def groups = { [service("api"), service("billing"), service("search"), service("web")] }
+
+  def build(args: List[String]): Parallel[ResourceRow] = {
+    args match {
+      case [] => parallel.dynamic(groups, limit = 4)
+      case mode :: _ =>
+        if (mode == "waves") parallel.pooled(groups, limit = 4)
+        else runPrepared(".", 1z, Prepared.Rejected("usage: ShardAudit [waves]"), printTaskResults)
+    }
+  }
+
+  def main = { withArguments(build) }
+
+  property firstPeak:
+    simulateRegion(tally(["2","10","10"], 0z), ["0","0","0"]) ===
+      Option.Some[String]("errors=22 peak=10 shard=1") = by { refl }
+}

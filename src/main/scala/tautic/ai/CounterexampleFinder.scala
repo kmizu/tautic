@@ -79,7 +79,7 @@ object CounterexampleFinder {
       runCtx = runCtx.push(bName, bTy)
     }
 
-    // Collect boundary Z literals from target & context
+    // Collect boundary BigInt literals from target & context
     val zLits = mutable.LinkedHashSet[BigInt](0, 1, -1, 2, -2, 5, 10)
     extractZLits(targetType, zLits)
     for ((_, ty) <- binders) extractZLits(ty, zLits)

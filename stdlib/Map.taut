@@ -11,7 +11,7 @@ module Map {
     case Bind(key: Nat, value: Value, rest: Map[Value])
   }
 
-  def mapEmpty[Value]: Map[Value] = Map.Empty[Value]
+  def mapEmpty[Value]: Map[Value] = { Map.Empty[Value] }
 
   def mapPut[Value](m: Map[Value], key: Nat, value: Value): Map[Value] = {
     Map.Bind[Value](key, value, m)

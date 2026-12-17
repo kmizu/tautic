@@ -104,13 +104,13 @@ sbt "run extract examples/VerifiedContracts.taut --target scala3 --module Extrac
 
 ---
 
-## 5. 実世界のマシン整数（`Z`, `Int32`, `Int64`, `UInt32`, `UInt64`）
+## 5. 実世界のマシン整数（`BigInt`, `Int32`, `Int64`, `UInt32`, `UInt64`）
 
 実務のプログラムでは、`Int32` / `Int64` / `UInt32` / `UInt64` といった固定幅整数におけるオーバーフロー、アンダーフロー、ゼロ除算、安全でない縮小キャストが重大なバグの原因になります。
 
-Tautic は **最小カーネルプリミティブ `Z` + 公理 0 の `stdlib/MachineInt.taut`** でこれを実用的に検証します。
+Tautic は **最小カーネルプリミティブ `BigInt` + 公理 0 の `stdlib/MachineInt.taut`** でこれを実用的に検証します。
 
-1. **任意精度整数プリミティブ `Z`**: カーネル内で O(1) 評価（`BigInt`）。アンダースコア区切り付きリテラル（`2_147_483_647z`, `-2_147_483_648z`）、単項 `-`、`+`, `-`, `*`, `/`, `%`, `zMod`、比較（`<=`, `<`, `>=`, `>`, `==`, `!=`）をサポートします。
+1. **任意精度整数プリミティブ `BigInt`**: カーネル内で O(1) 評価（`BigInt`）。アンダースコア区切り付きリテラル（`2_147_483_647z`, `-2_147_483_648z`）、単項 `-`、`+`, `-`, `*`, `/`, `%`, `bigIntMod`、比較（`<=`, `<`, `>=`, `>`, `==`, `!=`）をサポートします。
 2. **健全な Farkas 証明書検証器（`ZFarkasVerifier`）**: `omega` が符号付き線形不等式の Farkas 証明書を自動合成し、信頼カーネルが厳密な `BigInt` 結合として **公理 0** で検証します（偽造証明書は `K035` で拒否）。
 3. **マシン整数標準ライブラリ（`stdlib/MachineInt.taut`）**:
    - `Int32`（`[-2^31, 2^31 - 1]`）、`Int64`（`[-2^63, 2^63 - 1]`）、`UInt32`（`[0, 2^32 - 1]`）、`UInt64`（`[0, 2^64 - 1]`）
@@ -139,7 +139,7 @@ def sumI32AsI64(a: Int32, b: Int32): Int64
 }
 ```
 
-コード抽出時には、`InInt32` / `InInt64` / `InUInt32` / `InUInt64` などの範囲不変条件や `requires` 証明引数、Farkas 証明書はすべて **0 バイトに消去**され、`Z` は Scala 3 の `scala.BigInt`、TypeScript/JavaScript の `bigint`、Haskell の `P.Integer`、OCaml の `Stdlib.Int64.t` へそのまま出力されます。
+コード抽出時には、`InInt32` / `InInt64` / `InUInt32` / `InUInt64` などの範囲不変条件や `requires` 証明引数、Farkas 証明書はすべて **0 バイトに消去**され、`BigInt` は Scala 3 の `scala.BigInt`、TypeScript/JavaScript の `bigint`、Haskell の `P.Integer`、OCaml の `Stdlib.Int64.t` へそのまま出力されます。
 
 実行可能なショーケースは [examples/VerifiedMachineInt.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedMachineInt.taut) で確認できます。
 
@@ -156,13 +156,13 @@ sbt "run extract examples/VerifiedMachineInt.taut --target scala3 --module Extra
 
 1. **文字列補間（`s"..."`）**:
    - 変数 `$name` や式 `${ledger.totalPaid}` を埋め込め、`$$` でリテラルの `$` を書けます。
-   - `String`・`Z`・`Bool`・マシン整数（`Int32` / `Int64` / `UInt32` / `UInt64`）を自動変換し、非対応型はコンパイル時に `E074` で拒否します。
+   - `String`・`BigInt`・`Bool`・マシン整数（`Int32` / `Int64` / `UInt32` / `UInt64`）を自動変換し、非対応型はコンパイル時に `E074` で拒否します。
 2. **レコード部分更新（`record.copy(field = val, ...)`）**:
    - `case class`（多相レコード含む）の変更したいフィールドだけを指定して不変更新でき、存在しないフィールド名は `E073` で拒否します。
 3. **ゴール駆動の自動ケース分割（`auto_cases` / `auto_cases(depth)`）**:
    - `intro`・連言分解・レコード展開・入れ子の `if` / `Bool` / `enum` の分岐を自動展開し、等式仮定を保ったまま `omega` / `refl` / `tauto` 等で全分岐を **公理 0** で一括検証します。
 4. **ループ・コレクション検証コンビネータ（`stdlib/Verify.taut`）**:
-   - `foldLeft`・`ForallList`・`foldInvariant`・`foldInvariantSimple`・`sumZ`・`sumZNonNeg`・`forallListMap`・`forallListFilter`・`forallListAppend` をすべて公理 0 で提供します。
+   - `foldLeft`・`ForallList`・`foldInvariant`・`foldInvariantSimple`・`sumBigInt`・`sumBigIntNonNeg`・`forallListMap`・`forallListFilter`・`forallListAppend` をすべて公理 0 で提供します。
 
 ```scala
 import Prelude.*
@@ -182,10 +182,11 @@ def processEntry(ledger: PayrollLedger, entry: PayEntry): PayrollLedger = {
   } else { ledger.copy(skippedCount = ledger.skippedCount + 1z) }
 }
 
-def formatReport(company: String, ledger: PayrollLedger): String =
+def formatReport(company: String, ledger: PayrollLedger): String = {
   s"[${company}] treasury=${ledger.treasury}, paid=${ledger.totalPaid}, processed=${ledger.processedCount}, skipped=${ledger.skippedCount}"
+}
 
-property processEntryPreservesInv(budget: Z, ledger: PayrollLedger, entry: PayEntry, hInv: LedgerInv(budget, ledger)):
+property processEntryPreservesInv(budget: BigInt, ledger: PayrollLedger, entry: PayEntry, hInv: LedgerInv(budget, ledger)):
   LedgerInv(budget, processEntry(ledger, entry)) = by {
   auto_cases
 }
@@ -206,7 +207,7 @@ tautic run examples/VerifiedPayroll.taut --strict
 1. **パイプライン演算子（`|>`）**:
    - `x |> f |> g` を左結合で `g(f(x))` へ変換し、データ変換パイプラインを簡潔に書けます。
 2. **`match` ガード（`case pat if cond => ...`）**:
-   - `String` / `Z` および `enum` / `case class` のパターンに `if` 条件を記述でき、非ガードフォールバックが無い場合はコンパイル時に網羅性エラー（`E071`）で検出します。
+   - `String` / `BigInt` および `enum` / `case class` のパターンに `if` 条件を記述でき、非ガードフォールバックが無い場合はコンパイル時に網羅性エラー（`E071`）で検出します。
 3. **ペア分割代入（`val (a, b) = expr`）**:
    - `{ ... }` ブロックおよび `do { ... }` ブロック内で `Pair[A, B]` を直接分解できます（`_` も使用可能）。
 4. **実務向け標準ライブラリ拡張（公理 0）**:

@@ -631,12 +631,12 @@ class ExtractionSuite extends FunSuite {
     }
 
     assert(scalaCode.contains("final case class Int32(value: scala.BigInt)"), s"Int32 should erase inRange proof field:\n$scalaCode")
-    assert(tsCode.contains("bigint"), s"TS must use bigint for Z")
+    assert(tsCode.contains("bigint"), s"TS must use bigint for BigInt")
     assert(jsCode.contains("2147483647n"), s"JS must emit BigInt literals")
     assert(hasBalancedParens(hsCode), s"Unbalanced parens in Haskell MachineInt output:\n$hsCode")
-    assert(hsCode.contains("P.Integer"), s"Haskell must use P.Integer for Z")
+    assert(hsCode.contains("P.Integer"), s"Haskell must use P.Integer for BigInt")
     assert(hasBalancedParens(mlCode), s"Unbalanced parens in OCaml MachineInt output:\n$mlCode")
-    assert(mlCode.contains("Stdlib.Int64.t"), s"OCaml must use Stdlib.Int64.t for Z")
+    assert(mlCode.contains("Stdlib.Int64.t"), s"OCaml must use Stdlib.Int64.t for BigInt")
 
     // Compile extracted Scala 3 code and execute on JVM to verify real runtime results!
     val driverCode =

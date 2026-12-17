@@ -118,8 +118,8 @@ property withdrawSafeSuccessSpec(
   initBalance: Nat,
   hEnough: ble(amount, initBalance) === true
 ):
-  (runIO[Bool](withdrawSafe(amount), inputs, initBalance).value === true) /\
-  (runIO[Bool](withdrawSafe(amount), inputs, initBalance).outputs === [1]) /\
+  (runIO[Bool](withdrawSafe(amount), inputs, initBalance).value === true) and
+  (runIO[Bool](withdrawSafe(amount), inputs, initBalance).outputs === [1]) and
   (runIO[Bool](withdrawSafe(amount), inputs, initBalance).finalState + amount === initBalance) = by {
   ...
 }

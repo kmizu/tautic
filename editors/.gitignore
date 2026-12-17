@@ -1,0 +1,5 @@
+vscode/node_modules/
+vscode/dist/
+zed/extension.toml
+zed/extension.wasm
+zed/grammars/

@@ -1,0 +1,26 @@
+object QuickTasks {
+  import Resources.*
+
+  def copyTo(dest: String) = {
+    job {
+      text <- load("input.txt")
+      save(dest, text)
+      yield dest
+    }
+  }
+
+  def main = {
+    parallel(limit = 2)(
+      copyTo("a.txt"),
+      copyTo("b.txt"),
+      do {
+        text <- load("input.txt")
+        yield "characters=" + text.length.toString
+      }
+    )
+  }
+
+  property ordered:
+    serialSchedule[ResourceRow](main, EffWorld([], [], [], [FileEntry("./input.txt", "hi")])).world.stdout ===
+      ["a.txt", "b.txt", "characters=2"] = by { refl }
+}

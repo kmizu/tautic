@@ -1,0 +1,75 @@
+{
+  "name": "Tautic",
+  "scopeName": "source.tautic",
+  "patterns": [
+    {
+      "name": "comment.line.double-slash.tautic",
+      "match": "//.*$"
+    },
+    {
+      "include": "#block"
+    },
+    {
+      "name": "string.quoted.double.tautic",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.tautic",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "match": "\\b(def|property|axiom)\\s+([a-zA-Z_][a-zA-Z_0-9]*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.tautic"
+        },
+        "2": {
+          "name": "entity.name.function.tautic"
+        }
+      }
+    },
+    {
+      "name": "keyword.control.tautic",
+      "match": "\\b(object|import|export|enum|case|def|val|property|axiom|inductive|partial|mutual|match|if|else|by|do|yield|parallel|job|own|termination_by|decreasing_by|calc|prefix|infix|alias|left|right|none|borrow|move|using|extends|type|structure|verify|requires|ensures|machine|state|invariant|transition|init)\\b"
+    },
+    {
+      "name": "keyword.operator.tautic",
+      "match": "\\b(and|or|not)\\b|[+*/%=!<>:|&~^@\\p{Sm}-]+"
+    },
+    {
+      "name": "keyword.other.tautic",
+      "match": "#[a-zA-Z_]+"
+    },
+    {
+      "name": "constant.language.tautic",
+      "match": "\\b(true|false)\\b"
+    },
+    {
+      "name": "variable.other.tautic",
+      "match": "\\?[a-zA-Z_0-9]*"
+    },
+    {
+      "name": "constant.numeric.tautic",
+      "match": "\\b[0-9]+[zn]?\\b"
+    },
+    {
+      "name": "entity.name.type.tautic",
+      "match": "\\b[A-Z][a-zA-Z_0-9]*\\b"
+    }
+  ],
+  "repository": {
+    "block": {
+      "name": "comment.block.tautic",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [
+        {
+          "include": "#block"
+        }
+      ]
+    }
+  }
+}

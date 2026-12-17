@@ -249,7 +249,7 @@ module Nat {
     exact(innerEq)
   }
 
-  property bleTotal(left: Nat): forall (right: Nat) => (ble(left, right) === true) \/ (ble(right, left) === true) = by {
+  property bleTotal(left: Nat): forall (right: Nat) => (ble(left, right) === true) or (ble(right, left) === true) = by {
     induction(left) {
       case Zero => {
         intro(right)

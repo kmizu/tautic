@@ -6,7 +6,7 @@ import tautic.kernel.*
 import tautic.kernel.ZFarkasVerifier.LinExpr
 
 /**
- * Proof-producing linear integer arithmetic solver for primitive `Z` (and `Int32`/`Int64`/`UInt32`/`UInt64`).
+ * Proof-producing linear integer arithmetic solver for primitive `BigInt` (and `Int32`/`Int64`/`UInt32`/`UInt64`).
  *
  * Uses Fourier-Motzkin elimination over `BigInt` while tracking exact Farkas multipliers,
  * emitting a `Term.ZFarkas` certificate that is independently verified by `ZFarkasVerifier`
@@ -76,7 +76,7 @@ object ZOmegaTactic {
         extractConstraintsFromHyp(kernelEnv, localCtx, buildAndRight(args(0), args(1), proof), args(1), out, depth + 1)
 
       case Term.Ind("Subset") if args.length == 2 =>
-        // Unpack `s : Subset[Z, P]` -> `s.proof : P(s.value)`!
+        // Unpack `s : Subset[BigInt, P]` -> `s.proof : P(s.value)`!
         val dom = NbE.normalize(kernelEnv, localCtx, args(0))
         if (dom == Term.ZType) {
           val valMotive = Term.Lam("_s", norm, Term.ZType)

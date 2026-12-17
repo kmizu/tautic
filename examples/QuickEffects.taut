@@ -1,0 +1,24 @@
+object QuickEffects {
+  import Effect.*
+
+  def main: Eff[Console, String] = {
+    do {
+      name <- readLine()
+      if (name == "") yield "empty"
+      val message = "Hello " + name
+      printLine(message)
+      yield message
+    }
+  }
+
+  property early:
+    runEffect[Console,String](main, EffWorld([], [""], [], [])).outcome ===
+      Either.Right[String,String]("empty") = by { refl }
+
+  property quiet:
+    runEffect[Console,String](main, EffWorld([], [""], [], [])).world.stdout === [] = by { refl }
+
+  property greeting:
+    runEffect[Console,String](main, EffWorld([], ["Tautic"], [], [])).world.stdout ===
+      ["Hello Tautic"] = by { refl }
+}

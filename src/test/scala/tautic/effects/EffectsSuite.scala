@@ -5,6 +5,7 @@ import scala.collection.mutable
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
+import tautic.kernel.{NbE, Term, Value}
 import tautic.runtime.{Runner, RuntimeHost}
 import tautic.tooling.ProjectTooling
 
@@ -18,13 +19,13 @@ class EffectsSuite extends FunSuite {
       """import Prelude.*
         |import Effect.*
         |
-        |def pureEff: Z + ()! = pure[Pure, Z](42z)
-        |def onlyConsole: Unit + Console! = printLine[Console]("hi")
-        |def twoEffs: Unit + (Console, FileSys)! = do {
+        |def pureEff: BigInt + ()! = { pure[Pure, BigInt](42z) }
+        |def onlyConsole: Unit + Console! = { printLine[Console]("hi") }
+        |def twoEffs: Unit + (Console, FileSys)! = { do {
         |  printLine[EffAdd[Console, FileSys]]("writing")
         |  val _ <- writeFile[EffAdd[Console, FileSys]]("a.txt", "hello")
         |  pure[EffAdd[Console, FileSys], Unit](Unit.Mk)
-        |}
+        |} }
         |""".stripMargin
 
     val res = Elaborator.checkSource("AdditiveEffects.taut", src, baseEnv)
@@ -37,23 +38,23 @@ class EffectsSuite extends FunSuite {
       "FileSys-in-Console" ->
         """import Prelude.*
           |import Effect.*
-          |def illegalWrite: Bool + Console! = writeFile[Console]("secret.txt", "pwned")
+          |def illegalWrite: Bool + Console! = { writeFile[Console]("secret.txt", "pwned") }
           |""".stripMargin,
       "Console-in-FileSys" ->
         """import Prelude.*
           |import Effect.*
-          |def illegalPrint: Unit + FileSys! = printLine[FileSys]("nope")
+          |def illegalPrint: Unit + FileSys! = { printLine[FileSys]("nope") }
           |""".stripMargin,
       "Fail-in-Console" ->
         """import Prelude.*
           |import Effect.*
-          |def illegalRaise: Unit + Console! = raise[Console, Unit]("boom")
+          |def illegalRaise: Unit + Console! = { raise[Console, Unit]("boom") }
           |""".stripMargin,
       "Invalid-SubRow-Lift" ->
         """import Prelude.*
           |import Effect.*
-          |def f: Option[String] + FileSys! = readFile[FileSys]("a.txt")
-          |def badLift: Option[String] + Console! = liftEff[FileSys, Console, Option[String]](f)
+          |def f: Option[String] + FileSys! = { readFile[FileSys]("a.txt") }
+          |def badLift: Option[String] + Console! = { liftEff[FileSys, Console, Option[String]](f) }
           |""".stripMargin
     )
 
@@ -85,7 +86,7 @@ class EffectsSuite extends FunSuite {
       failFile,
       """import Prelude.*
         |import Effect.*
-        |def main: Unit + Fail! = raise[Fail, Unit]("disk full")
+        |def main: Unit + Fail! = { raise[Fail, Unit]("disk full") }
         |""".stripMargin
     )
     val failRes = Runner.runFile(failFile, searchPaths, host, strict = true)
@@ -116,5 +117,40 @@ class EffectsSuite extends FunSuite {
     assert(scalaCode.contains("def saveAndLoadReport"))
     assert(tsCode.contains("export function saveAndLoadReport"))
     assert(jsCode.contains("export function saveAndLoadReport"))
+  }
+
+  test("simulating twice as many prints costs roughly twice the evaluation steps") {
+    val src =
+      """import Prelude.*
+        |import List.*
+        |import Effect.*
+        |def output(n: Nat): Unit + Console! = {
+        |  n match {
+        |    case Nat.Zero => pure[Console, Unit](Unit.Mk)
+        |    case Nat.Succ(rest) => do {
+        |      printLine[Console]("line")
+        |      output(rest)
+        |    }
+        |  }
+        |}
+        |def bench(n: Nat): List[String] = { runEffect[Console, Unit](output(n), emptyWorld).world.stdout }
+        |""".stripMargin
+    val k = Elaborator.checkSource("Output.taut", src, baseEnv).fold(d => fail(d.formatHuman()), _.kernelEnv)
+    def steps(n: Int): Int = {
+      val fuel = new NbE.Fuel(1000000)
+      val count = (1 to n).foldLeft[Value](Value.VCtor("Nat", "Zero", Nil)) { (v, _) =>
+        Value.VCtor("Nat", "Succ", List(v))
+      }
+      var result = NbE.applyValue(k, NbE.evaluate(k, Nil, Term.Const("bench"), fuel), count, fuel)
+      for (_ <- 1 to n) result match {
+        case Value.VCtor("List", "Cons", List(_, Value.VStrLit("line"), tail)) => result = tail
+        case _ => fail("Missing output")
+      }
+      assertEquals(result, Value.VCtor("List", "Nil", List(Value.VStrType)))
+      1000000 - fuel.remaining
+    }
+    val small = steps(16)
+    val large = steps(32)
+    assert(large <= 2.2 * small, s"16 prints cost $small steps, 32 cost $large")
   }
 }

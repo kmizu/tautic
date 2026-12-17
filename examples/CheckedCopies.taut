@@ -1,0 +1,26 @@
+object CheckedCopies {
+  import CheckedTasks.*
+
+  def copy(dest: String) = {
+    job {
+      text <- load("input.txt")
+      save(dest, text)
+      yield dest
+    }
+  }
+
+  def copies(names: List[String]) = {
+    parallel.map(names, limit = 2) { dest => copy(dest) }
+  }
+
+  def main = { withArguments(copies) }
+
+  def initial: EffWorld = { EffWorld([], [], [], [FileEntry("./input.txt", "hello")]) }
+
+  property ordered:
+    serialSchedule[ResourceRow](copies(["a", "b", "c"]), initial).world.stdout ===
+      ["a", "b", "c"] = by { refl }
+
+  property rejected:
+    serialSchedule[ResourceRow](copies(["a", "b", "b"]), initial).world === initial = by { refl }
+}

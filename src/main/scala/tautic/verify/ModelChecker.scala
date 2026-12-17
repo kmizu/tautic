@@ -1,6 +1,7 @@
 package tautic.verify
 
 import scala.collection.mutable
+import scala.util.control.NonFatal
 import tautic.elab.ElabEnv
 import tautic.kernel.*
 import tautic.runtime.{MachineMeta, MachineServer}
@@ -10,6 +11,26 @@ enum ModelCheckMode {
   case Safety
   case Reach(pred: Term)
   case Always(pred: Term)
+  case Step(pred: Term)
+
+  def predicate: Option[Term] = this match {
+    case Safety       => None
+    case Reach(pred)  => Some(pred)
+    case Always(pred) => Some(pred)
+    case Step(pred)   => Some(pred)
+  }
+}
+
+object ModelCheckMode {
+  // CLI and RPC use a checked top-level definition. Directives also accept lambdas.
+  def named(mode: String, predicate: Option[String]): Either[String, ModelCheckMode] =
+    (mode, predicate.filter(_.nonEmpty)) match {
+      case ("safety", None) => Right(Safety)
+      case ("always", Some(name)) => Right(Always(Term.Const(name)))
+      case ("reach", Some(name)) => Right(Reach(Term.Const(name)))
+      case ("step", Some(name)) => Right(Step(Term.Const(name)))
+      case _ => Left("Use safety without a predicate, or always/reach/step with a predicate name.")
+    }
 }
 
 final case class ModelCheckReport(
@@ -24,20 +45,29 @@ final case class ModelCheckReport(
   witnessState: Option[String],
   violationTrace: Option[List[String]],
   violationState: Option[String],
-  summary: String
+  summary: String,
+  status: String,
+  depthLimit: Option[Int],
+  coverage: String,
+  stateLimit: Int,
+  sampledActions: List[String],
+  violationFrom: Option[String]
 ) {
   def formatHuman: String = {
     val sb = new StringBuilder()
-    sb.append(s"[MODEL CHECK ${if (passed) "PASS" else "FAIL"}] machine=$machineName mode=$mode\n")
+    sb.append(s"[MODEL CHECK ${status.toUpperCase(java.util.Locale.ROOT)}] machine=$machineName mode=$mode\n")
     sb.append(s"  states=$statesExplored transitions=$transitionsExplored maxDepth=$maxDepthReached absorbing=$absorbingStates\n")
+    sb.append(s"  coverage=$coverage depthLimit=${depthLimit.fold("unbounded")(_.toString)} stateLimit=$stateLimit\n")
+    if (sampledActions.nonEmpty) sb.append(s"  sampled arguments: ${sampledActions.mkString(", ")}\n")
     sb.append(s"  $summary")
     witnessTrace.foreach { tr =>
-      sb.append(s"\n  shortest witness trace (${tr.length} steps): ${if (tr.isEmpty) "(init)" else tr.mkString(" -> ")}")
+      sb.append(s"\n  witness trace (${tr.length} steps): ${if (tr.isEmpty) "(init)" else tr.mkString(" -> ")}")
     }
     witnessState.foreach(st => sb.append(s"\n  reached state: $st"))
     violationTrace.foreach { tr =>
-      sb.append(s"\n  shortest counterexample trace (${tr.length} steps): ${if (tr.isEmpty) "(init)" else tr.mkString(" -> ")}")
+      sb.append(s"\n  counterexample trace (${tr.length} steps): ${if (tr.isEmpty) "(init)" else tr.mkString(" -> ")}")
     }
+    violationFrom.foreach(st => sb.append(s"\n  previous state: $st"))
     violationState.foreach(st => sb.append(s"\n  violating state: $st"))
     sb.toString
   }
@@ -45,6 +75,12 @@ final case class ModelCheckReport(
   def toJson: Json = Json.obj(
     "machine" -> Json.Str(machineName),
     "mode" -> Json.Str(mode),
+    "status" -> Json.Str(status),
+    "coverage" -> Json.Str(coverage),
+    "depthLimit" -> depthLimit.map(n => Json.Num(n)).getOrElse(Json.Null),
+    "stateLimit" -> Json.Num(stateLimit),
+    "sampledActions" -> Json.Arr(sampledActions.map(Json.Str(_))),
+    "violationFrom" -> violationFrom.map(Json.Str(_)).getOrElse(Json.Null),
     "passed" -> Json.Bool(passed),
     "statesExplored" -> Json.Num(statesExplored),
     "transitionsExplored" -> Json.Num(transitionsExplored),
@@ -65,7 +101,8 @@ final case class ModelCheckReport(
  * parameter domains, checking:
  *  - `Safety`: every reachable state satisfies `<Machine>_Inv`,
  *  - `Reach(P)`: finds the shortest concrete action trace reaching a state satisfying `P`,
- *  - `Always(P)`: verifies `P` holds across every reachable state (or emits the shortest counterexample trace).
+ *  - `Always(P)`: checks each visited state,
+ *  - `Step(P)`: checks each edge, including edges to previously visited states.
  */
 object ModelChecker {
 
@@ -74,8 +111,12 @@ object ModelChecker {
     machineNameOpt: Option[String],
     mode: ModelCheckMode = ModelCheckMode.Safety,
     maxDepth: Int = 5,
-    maxStates: Int = 200
+    maxStates: Int = 200,
+    exhaustive: Boolean = false
   ): Either[String, ModelCheckReport] = {
+    if (maxDepth < 0 || maxStates <= 0) return Left("Expected depth >= 0 and maxStates > 0.")
+    if (!exhaustive && maxDepth == 0 && mode.isInstanceOf[ModelCheckMode.Step])
+      return Left("A step check requires positive depth.")
     val machines = MachineServer.discoverMachines(env)
     val metaOpt = machineNameOpt match {
       case Some(n) => machines.find(_.name == n)
@@ -86,148 +127,184 @@ object ModelChecker {
         val avail = if (machines.isEmpty) "(none)" else machines.map(_.name).mkString(", ")
         Left(s"No verified 'machine' found${machineNameOpt.map(n => s" named '$n'").getOrElse("")}. Available: $avail")
       case Some(meta) =>
-        Right(runBfs(env.kernelEnv, meta, mode, maxDepth, maxStates))
+        try {
+          validatePredicate(env.kernelEnv, meta.name, mode).map { _ =>
+            runBfs(env.kernelEnv, meta, mode, if (exhaustive) None else Some(maxDepth), maxStates)
+          }
+        } catch {
+          case NonFatal(e) => Left(s"Model check could not evaluate '${meta.name}': ${e.getMessage}")
+          case _: StackOverflowError => Left(s"Model check exceeded the evaluation stack for '${meta.name}'.")
+        }
     }
   }
+
+  private def validatePredicate(env: KernelEnv, name: String, mode: ModelCheckMode): Either[String, Unit] =
+    mode.predicate match {
+      case None => Right(())
+      case Some(pred) =>
+        val arity = if (mode.isInstanceOf[ModelCheckMode.Step]) 2 else 1
+        val binders = List.fill(arity)(Binder("_", Term.Ind(name)))
+        val valid = List(Term.Ind("Bool"), Term.USort(Sort.Prop)).exists { result =>
+          TypeChecker.check(env, LocalCtx.empty, pred, Term.pis(binders, result)).isRight
+        }
+        if (valid && env.collectPartials(pred).isEmpty) Right(())
+        else Left(s"Expected a total predicate of type ${s"$name => " * arity}Bool (or Prop).")
+    }
 
   private def runBfs(
     kEnv: KernelEnv,
     meta: MachineMeta,
     mode: ModelCheckMode,
-    maxDepth: Int,
+    depthLimit: Option[Int],
     maxStates: Int
   ): ModelCheckReport = {
     val initFuel = new NbE.Fuel(200_000)
     val initState = NbE.evaluate(kEnv, Nil, Term.Const(s"${meta.name}_init"), initFuel)
     val invFn = NbE.evaluate(kEnv, Nil, Term.Const(s"${meta.name}_Inv"), initFuel)
-    val predFnOpt: Option[Value] = mode match {
-      case ModelCheckMode.Reach(p)  => Some(NbE.evaluate(kEnv, Nil, p, initFuel))
-      case ModelCheckMode.Always(p) => Some(NbE.evaluate(kEnv, Nil, p, initFuel))
-      case ModelCheckMode.Safety    => None
+    val predicate = mode.predicate.map(NbE.evaluate(kEnv, Nil, _, initFuel))
+    val modeLabel = mode.productPrefix.toLowerCase(java.util.Locale.ROOT)
+
+    // Prefer actual program constants over fallback samples.
+    val zLits = mutable.LinkedHashSet[BigInt](0, 1, -1)
+    def collectDef(name: String): Unit = kEnv.defs.get(name).foreach(d => collectZLits(d.body, zLits))
+    mode.predicate.foreach {
+      case Term.Const(name) => collectDef(name)
+      case pred => collectZLits(pred, zLits)
+    }
+    collectDef(s"${meta.name}_init")
+    collectDef(s"${meta.name}_Inv")
+    meta.actions.foreach(a => collectDef(a.fnName))
+    zLits ++= List[BigInt](10, 50, 100, 500)
+    val zDomain = zLits.iterator.take(16).toList
+
+    val sampled = mutable.ListBuffer.empty[String]
+    val actionCalls = meta.actions.map { act =>
+      val (tuples, partial) = generateArgTuples(kEnv, act.params, zDomain, limit = 64)
+      if (partial) sampled += act.actionName
+      val fn = NbE.evaluate(kEnv, Nil, Term.Const(act.fnName), initFuel)
+      (act.actionName, fn, tuples)
     }
 
-    // Collect boundary Z literals from machine invariant + actions + predicate
-    val zLits = mutable.LinkedHashSet[BigInt](0, 1, 10, 50, 100, 500, -1)
-    kEnv.defs.get(s"${meta.name}_Inv").foreach(d => collectZLits(d.body, zLits))
-    meta.actions.foreach(a => kEnv.defs.get(a.fnName).foreach(d => collectZLits(d.body, zLits)))
-    mode match {
-      case ModelCheckMode.Reach(p)  => collectZLits(p, zLits)
-      case ModelCheckMode.Always(p) => collectZLits(p, zLits)
-      case _                        => ()
+    // An exhaustive request may never silently fall back to sampled inputs.
+    val unsupported = depthLimit.isEmpty && sampled.nonEmpty
+    var depthCut = false
+    var states = 0
+    var transitions = 0
+    var depthReached = 0
+    var absorbing = 0
+    var incomplete: Option[String] = None
+    var violation: Option[(List[String], Value, Option[Value], String)] = None
+    var witness: Option[(List[String], Value)] = None
+
+    def unknown(reason: String): Unit = if (incomplete.isEmpty) incomplete = Some(reason)
+    def stopped = violation.nonEmpty || witness.nonEmpty
+    def show(v: Value): String = Pretty.show(NbE.quote(kEnv, 0, v))
+    def test(fn: Value, state: Value, fuel: NbE.Fuel): Option[Boolean] =
+      evalTruth(kEnv, NbE.applyValue(kEnv, fn, state, fuel), fuel)
+
+    // Ground constructor values have structural equality. Keep traces reversed so each
+    // discovered state shares its parent's path, and pretty-print only diagnostics.
+    val visited = mutable.HashSet.empty[Value]
+    val queue = mutable.Queue.empty[(Value, Int, List[String])]
+    if (unsupported) unknown(s"Cannot enumerate all arguments for: ${sampled.mkString(", ")}.")
+    else if (!NbE.isGroundValue(initState)) unknown("Initial state did not reduce to ground data.")
+    else {
+      visited += initState
+      queue.enqueue((initState, 0, Nil))
     }
-    val zDomain = zLits.toList.filter(_ >= -10000).distinct.take(7)
-
-    def evalBoolOrProp(fnVal: Value, stVal: Value, fuel: NbE.Fuel): Option[Boolean] = {
-      val applied = NbE.applyValue(kEnv, fnVal, stVal, fuel)
-      evalTruth(kEnv, applied, fuel)
-    }
-
-    def stateString(v: Value, fuel: NbE.Fuel): String =
-      Pretty.show(NbE.quote(kEnv, 0, v, fuel))
-
-    val visited = mutable.HashSet.empty[String]
-    val queue = mutable.Queue.empty[(Value, String, Int, List[String])]
-    val initKey = stateString(initState, initFuel)
-    visited += initKey
-    queue.enqueue((initState, initKey, 0, Nil))
-
-    var statesExplored = 0
-    var transitionsExplored = 0
-    var maxDepthReached = 0
-    var absorbingStates = 0
-    var safetyViolation: Option[(List[String], String)] = None
-    var alwaysViolation: Option[(List[String], String)] = None
-    var reachWitness: Option[(List[String], String)] = None
-
-    // Precompute bounded action argument tuples
-    val actionCalls: List[(String, Value, List[(String, List[Value])])] = meta.actions.map { act =>
-      val fnVal = NbE.evaluate(kEnv, Nil, Term.Const(act.fnName), initFuel)
-      val argTuples = generateArgTuples(kEnv, act.params, zDomain, limit = 8)
-      (act.actionName, fnVal, argTuples)
+    if (actionCalls.isEmpty || actionCalls.size != kEnv.inductives(s"${meta.name}_Action").constructors.size)
+      unknown("Missing executable action.")
+    actionCalls.foreach { case (name, _, tuples) =>
+      if (tuples.isEmpty) unknown(s"No argument domain for action '$name'.")
     }
 
-    val modeLabel = mode match {
-      case ModelCheckMode.Safety    => "safety"
-      case ModelCheckMode.Reach(_)  => "reach"
-      case ModelCheckMode.Always(_) => "always"
-    }
-
-    while (queue.nonEmpty && statesExplored < maxStates && safetyViolation.isEmpty && alwaysViolation.isEmpty && reachWitness.isEmpty) {
-      val (curSt, curKey, depth, trace) = queue.dequeue()
-      statesExplored += 1
-      if (depth > maxDepthReached) maxDepthReached = depth
+    while (queue.nonEmpty && !stopped) {
+      val (current, depth, trace) = queue.dequeue()
+      states += 1
+      depthReached = math.max(depthReached, depth)
       val fuel = new NbE.Fuel(120_000)
-
-      // 1. Check invariant
-      if (evalBoolOrProp(invFn, curSt, fuel).contains(false)) {
-        safetyViolation = Some((trace, curKey))
+      val invariant = test(invFn, current, fuel)
+      invariant match {
+        case Some(false) => violation = Some((trace, current, None, s"Invariant '${meta.name}_Inv' violated."))
+        case None => unknown(s"Undecidable invariant at ${show(current)}.")
+        case _ => ()
+      }
+      if (!stopped) mode match {
+        case ModelCheckMode.Reach(_) | ModelCheckMode.Always(_) =>
+          test(predicate.get, current, fuel) match {
+            case None => unknown(s"Undecidable $modeLabel predicate at ${show(current)}.")
+            case Some(true) if mode.isInstanceOf[ModelCheckMode.Reach] && invariant.contains(true) =>
+              witness = Some((trace, current))
+            case Some(false) if mode.isInstanceOf[ModelCheckMode.Always] =>
+              violation = Some((trace, current, None, "'always' property violated."))
+            case _ => ()
+          }
+        case _ => ()
       }
 
-      // 2. Check mode predicate
-      if (safetyViolation.isEmpty) {
-        mode match {
-          case ModelCheckMode.Reach(_) =>
-            if (predFnOpt.exists(pf => evalBoolOrProp(pf, curSt, fuel).contains(true))) {
-              reachWitness = Some((trace, curKey))
-            }
-          case ModelCheckMode.Always(_) =>
-            if (predFnOpt.exists(pf => evalBoolOrProp(pf, curSt, fuel).contains(false))) {
-              alwaysViolation = Some((trace, curKey))
-            }
-          case ModelCheckMode.Safety => ()
+      if (!stopped && depthLimit.exists(depth >= _)) depthCut = true
+      if (!stopped && !depthCut) {
+        val edgePredicate = mode match {
+          case ModelCheckMode.Step(_) => Some(NbE.applyValue(kEnv, predicate.get, current, fuel))
+          case _ => None
         }
-      }
-
-      // 3. Expand transitions if within depth budget and not terminated
-      if (depth < maxDepth && safetyViolation.isEmpty && alwaysViolation.isEmpty && reachWitness.isEmpty) {
-        var hadProgress = false
-        for ((actName, fnVal, argTuples) <- actionCalls if visited.size < maxStates) {
-          for ((argLabel, argVals) <- argTuples if visited.size < maxStates) {
-            try {
-              val stepFuel = new NbE.Fuel(80_000)
-              val nextSt = (curSt :: argVals).foldLeft(fnVal)((acc, a) => NbE.applyValue(kEnv, acc, a, stepFuel))
-              val nextKey = stateString(nextSt, stepFuel)
-              transitionsExplored += 1
-              if (nextKey != curKey) hadProgress = true
-              if (!visited.contains(nextKey)) {
-                visited += nextKey
-                val label = if (argLabel.isEmpty) actName else s"$actName($argLabel)"
-                queue.enqueue((nextSt, nextKey, depth + 1, trace :+ label))
+        var absorbingHere = actionCalls.nonEmpty
+        for ((name, fn, tuples) <- actionCalls if !stopped) {
+          if (tuples.isEmpty) absorbingHere = false
+          for ((args, values) <- tuples if !stopped) {
+            val label = if (args.isEmpty) name else s"$name($args)"
+            val stepFuel = new NbE.Fuel(80_000)
+            val next = (current :: values).foldLeft(fn)(NbE.applyValue(kEnv, _, _, stepFuel))
+            transitions += 1
+            if (next != current) absorbingHere = false
+            if (!NbE.isGroundValue(next)) unknown(s"Action '$label' did not reduce to ground data.")
+            else {
+              // Edge predicates must also see self-loops and already visited destinations.
+              edgePredicate.foreach { from =>
+                test(from, next, stepFuel) match {
+                  case Some(false) =>
+                    depthReached = depth + 1
+                    violation = Some((label :: trace, next, Some(current), "Step property violated."))
+                  case None => unknown(s"Undecidable step predicate for '$label' from ${show(current)}.")
+                  case _ => ()
+                }
               }
-            } catch {
-              case scala.util.control.NonFatal(_) => ()
+              if (!stopped && !visited.contains(next)) {
+                if (visited.size >= maxStates) unknown(s"State limit $maxStates omitted reachable states.")
+                else {
+                  visited += next
+                  queue.enqueue((next, depth + 1, label :: trace))
+                }
+              }
             }
           }
         }
-        if (!hadProgress) absorbingStates += 1
+        if (absorbingHere && !stopped) absorbing += 1
       }
     }
 
-    mode match {
-      case ModelCheckMode.Safety =>
-        safetyViolation match {
-          case Some((tr, st)) =>
-            ModelCheckReport(meta.name, modeLabel, passed = false, statesExplored, transitionsExplored, maxDepthReached, absorbingStates, None, None, Some(tr), Some(st), s"Invariant '${meta.name}_Inv' violated.")
-          case None =>
-            ModelCheckReport(meta.name, modeLabel, passed = true, statesExplored, transitionsExplored, maxDepthReached, absorbingStates, None, None, None, None, s"All $statesExplored explored reachable states satisfy '${meta.name}_Inv'.")
-        }
+    // A witness or counterexample can settle the query before the graph closes.
+    val coverage =
+      if (incomplete.nonEmpty || stopped) "partial"
+      else if (sampled.nonEmpty) "sampled"
+      else if (depthCut) "bounded"
+      else "exhaustive"
+    val (status, summary) =
+      if (violation.nonEmpty) ("fail", violation.get._4)
+      else if (depthLimit.isEmpty && incomplete.nonEmpty) ("inconclusive", incomplete.get)
+      else if (witness.nonEmpty) ("pass", s"Target reached in $depthReached step(s).")
+      else if (incomplete.nonEmpty) ("inconclusive", incomplete.get)
+      else if (mode.isInstanceOf[ModelCheckMode.Reach]) {
+        if (coverage == "exhaustive") ("fail", "Target unreachable in the complete reachable graph.")
+        else ("fail", "Target not found within the checked bounds.")
+      }
+      else if (coverage == "exhaustive") ("pass", s"Explored all $states reachable states and $transitions transitions.")
+      else ("pass", s"Checked $states states and $transitions transitions within the stated bounds.")
 
-      case ModelCheckMode.Reach(_) =>
-        reachWitness match {
-          case Some((tr, st)) =>
-            ModelCheckReport(meta.name, modeLabel, passed = true, statesExplored, transitionsExplored, maxDepthReached, absorbingStates, Some(tr), Some(st), None, None, s"Target state reached in ${tr.length} step(s).")
-          case None =>
-            ModelCheckReport(meta.name, modeLabel, passed = false, statesExplored, transitionsExplored, maxDepthReached, absorbingStates, None, None, None, None, s"Target state not reached within depth $maxDepth ($statesExplored states explored).")
-        }
-
-      case ModelCheckMode.Always(_) =>
-        alwaysViolation.orElse(safetyViolation) match {
-          case Some((tr, st)) =>
-            ModelCheckReport(meta.name, modeLabel, passed = false, statesExplored, transitionsExplored, maxDepthReached, absorbingStates, None, None, Some(tr), Some(st), "Bounded 'always' property violated.")
-          case None =>
-            ModelCheckReport(meta.name, modeLabel, passed = true, statesExplored, transitionsExplored, maxDepthReached, absorbingStates, None, None, None, None, s"Property holds across all $statesExplored explored reachable states.")
-        }
-    }
+    ModelCheckReport(meta.name, modeLabel, status == "pass", states, transitions, depthReached, absorbing,
+      witness.map(_._1.reverse), witness.map(w => show(w._2)),
+      violation.map(_._1.reverse), violation.map(v => show(v._2)), summary, status,
+      depthLimit, coverage, maxStates, sampled.toList, violation.flatMap(_._3).map(show))
   }
 
   private def collectZLits(term: Term, out: mutable.LinkedHashSet[BigInt]): Unit = term match {
@@ -249,40 +326,47 @@ object ModelChecker {
     params: List[(String, Term)],
     zDomain: List[BigInt],
     limit: Int
-  ): List[(String, List[Value])] = {
-    if (params.isEmpty) return List(("", Nil))
+  ): (List[(String, List[Value])], Boolean) = {
+    var sampled = false
     val axes: List[List[(String, Value)]] = params.map { case (_, rawTy) =>
       val ty = NbE.normalize(kEnv, LocalCtx.empty, rawTy)
       ty match {
         case Term.ZType =>
+          sampled = true
           zDomain.map(n => (s"${n}z", Value.VZLit(n)))
-        case Term.Ind("Bool") =>
+        case Term.Ind("Bool") if kEnv.inductives.get("Bool").exists(_.constructors.map(c => (c.name, c.arity)) == List("True" -> 0, "False" -> 0)) =>
           List(("true", Value.VCtor("Bool", "True", Nil)), ("false", Value.VCtor("Bool", "False", Nil)))
         case Term.StrType =>
+          sampled = true
           List(("\"a\"", Value.VStrLit("a")), ("\"\"", Value.VStrLit("")))
         case Term.Ind("Nat") =>
+          sampled = true
           List(
             ("0", Value.VCtor("Nat", "Zero", Nil)),
             ("1", Value.VCtor("Nat", "Succ", List(Value.VCtor("Nat", "Zero", Nil))))
           )
         case Term.Ind(indName) =>
-          kEnv.inductives.get(indName).toList.flatMap(_.constructors.filter(_.arity == 0).map { c =>
-            (s"$indName.${c.name}", Value.VCtor(indName, c.name, Nil))
-          })
+          kEnv.inductives.get(indName).toList.flatMap { ind =>
+            if (ind.numParams != 0 || ind.numIndices != 0 || ind.constructors.exists(_.arity != 0)) sampled = true
+            ind.constructors.filter(_.arity == 0).map { c =>
+              (s"$indName.${c.name}", Value.VCtor(indName, c.name, Nil))
+            }
+          }
         case _ => Nil
       }
     }
-    if (axes.exists(_.isEmpty)) return Nil
+    if (axes.exists(_.isEmpty)) return (Nil, true)
     // Cartesian product bounded by `limit`
     var acc: List[(List[String], List[Value])] = List((Nil, Nil))
     for (axis <- axes) {
+      if (acc.size.toLong * axis.size > limit) sampled = true
       acc = for {
         (ls, vs) <- acc
-        (l, v) <- axis
+        (l, v) <- axis.take(limit)
       } yield (ls :+ l, vs :+ v)
       acc = acc.take(limit)
     }
-    acc.map { case (ls, vs) => (ls.mkString(", "), vs) }
+    acc.map { case (ls, vs) => (ls.mkString(", "), vs) } -> sampled
   }
 
   private def evalTruth(kEnv: KernelEnv, v: Value, fuel: NbE.Fuel): Option[Boolean] = v match {

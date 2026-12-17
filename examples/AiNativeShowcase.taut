@@ -23,19 +23,19 @@ module AiNativeShowcase {
    * is automatically injected into caller verification goals by `verify`!
    */
   @ground
-  def computeFee(amount: Z, ratePct: Z): Z
+  def computeFee(amount: BigInt, ratePct: BigInt): BigInt
     requires (0z <= amount)
     requires (0z <= ratePct)
     requires (ratePct <= 10z)
-    ensures  (fee => (0z <= fee) /\ (fee <= amount)) = {
+    ensures  (fee => (0z <= fee) and (fee <= amount)) = {
     val raw = (amount * ratePct) / 100z
     if (amount <= raw) amount else if (raw < 0z) 0z else raw
   }
 
   /** Proved automatically without unfolding `computeFee`: `verify` injects `computeFee_ensures`! */
   property netAmountNonNeg(
-    amount: Z,
-    rate: Z,
+    amount: BigInt,
+    rate: BigInt,
     hAmt: 0z <= amount,
     hRate0: 0z <= rate,
     hRate10: rate <= 10z
@@ -46,9 +46,9 @@ module AiNativeShowcase {
     refl
   }
 
-  /** Bidirectional constructor inference eliminates `[String, Z]` and `[Z]` noise inside `if`/`match`! */
-  def parsePositiveLimit(raw: String): Result[String, Z] = {
-    parseZ(raw) match {
+  /** Bidirectional constructor inference eliminates `[String, BigInt]` and `[BigInt]` noise inside `if`/`match`! */
+  def parsePositiveLimit(raw: String): Result[String, BigInt] = {
+    parseBigInt(raw) match {
       case Option.None => Err("not an integer")
       case Option.Some(n) =>
         if (0z < n) Ok(n) else Err("must be positive")
@@ -66,8 +66,8 @@ module AiNativeShowcase {
    */
   machine Vault {
     state {
-      balance: Z = 1000z
-      reserved: Z = 0z
+      balance: BigInt = 1000z
+      reserved: BigInt = 0z
       locked: Bool = false
     }
 
@@ -77,7 +77,7 @@ module AiNativeShowcase {
       1000z <= balance + reserved
     }
 
-    action deposit(amount: Z) {
+    action deposit(amount: BigInt) {
       if (!locked && (0z < amount)) {
         state.copy(balance = balance + amount)
       } else {
@@ -85,7 +85,7 @@ module AiNativeShowcase {
       }
     }
 
-    action reserve(amount: Z) {
+    action reserve(amount: BigInt) {
       if (!locked && (0z < amount) && (amount <= balance) && (1000z <= (balance - amount) + (reserved + amount))) {
         state.copy(balance = balance - amount, reserved = reserved + amount)
       } else {
@@ -98,22 +98,24 @@ module AiNativeShowcase {
     }
   }
 
-  def countPositive(xs: List[Z]): Z = xs match {
-    case List.Nil => 0z
-    case List.Cons(h, t) => if (0z < h) 1z + countPositive(t) else countPositive(t)
+  def countPositive(xs: List[BigInt]): BigInt = {
+    xs match {
+      case List.Nil => 0z
+      case List.Cons(h, t) => if (0z < h) 1z + countPositive(t) else countPositive(t)
+    }
   }
 
   /** Declarative `verify { ... }` proof with smart `induct(xs)` (keeps hypothesis names intact!). */
-  property countPositiveNonNeg(xs: List[Z]): (0z <= countPositive(xs)) === true = verify {
+  property countPositiveNonNeg(xs: List[BigInt]): (0z <= countPositive(xs)) === true = verify {
     claim(hZero: (0z <= 0z) === true)
     induct(xs)
   }
 
   /** Executable negative-spec & vacuity checks right inside `.taut` via `#refute`! */
-  #refute forall (x: Z) -> (x <= 0z) === true
+  #refute forall (x: BigInt) -> (x <= 0z) === true
   #refute forall (v: Vault) -> Vault_Inv(v) => False
 
-  def runSampleScript: Vault =
+  def runSampleScript: Vault = {
     Vault_run(
       [
         Vault_Action.Deposit(500z),
@@ -122,6 +124,7 @@ module AiNativeShowcase {
       ],
       Vault_init
     )
+  }
 
   property sampleScriptValid: Vault_Inv(runSampleScript) = verify {
     exact(Vault_always_valid([Vault_Action.Deposit(500z), Vault_Action.Reserve(200z), Vault_Action.Unlock]))

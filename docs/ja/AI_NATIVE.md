@@ -4,7 +4,7 @@ Tautic はもともと、小さな Calculus of Inductive Constructions（CIC）�
 
 1. **ゴール展開によるコンテキスト爆発**: 補助関数を展開すると巨大な `match` / `fix` AST でコンテキストがあふれ、逆に `@opaque` にすると手動で仕様名を渡さない限り性質が使えなくなる問題。
 2. **誤った仕様に対する無駄な探索**: オフバイワン等のバグを含んだ偽の性質に対し、通常の検証器はタイムアウトや抽象的なエラーまで探索を続けてしまい、AI に原因が伝わらない問題。
-3. **冗長な型引数ボイラープレート**: `Result.Ok[String, Z](n)` や `Option.None[Z]` のように全分岐へ明示的な `[TypeArg]` を書く必要があり、トークン浪費と構文ノイズを生む問題。
+3. **冗長な型引数ボイラープレート**: `Result.Ok[String, BigInt](n)` や `Option.None[BigInt]` のように全分岐へ明示的な `[TypeArg]` を書く必要があり、トークン浪費と構文ノイズを生む問題。
 4. **分断された証明語彙**: `by { refl }` / `by { omega }` / `by { auto_cases <;> omega }` / `by { revert(...); induction(...) { ... } }` など手順を細かく事前に予測しなければならない問題。
 5. **状態遷移系の反復ボイラープレート**: 業務状態 `case class`・不変条件 `Inv`・各アクションの保存性・`step`・`run`・LTL 安全性 `Always(...)` を毎回手書きする手間。
 6. **巨大な型不一致・失敗出力**: 正規化されたゴール全体がそのまま出力され、どこで構文・型が分岐したか／どの `match` が止まっているかが瞬時に分からない問題。
@@ -23,19 +23,19 @@ Tautic は小さな信頼カーネルを一切肥大化させず、公理 0 の�
 
 ```tautic
 @ground
-def computeFee(amount: Z, ratePct: Z): Z
+def computeFee(amount: BigInt, ratePct: BigInt): BigInt
   requires (0z <= amount)
   requires (0z <= ratePct)
   requires (ratePct <= 10z)
-  ensures  (fee => (0z <= fee) /\ (fee <= amount)) = {
+  ensures  (fee => (0z <= fee) and (fee <= amount)) = {
   val raw = (amount * ratePct) / 100z
   if (amount <= raw) amount else if (raw < 0z) 0z else raw
 }
 
 // 呼び出し側は computeFee を展開せず `ensures` 契約の自動注入だけで検証完了:
 property netAmountNonNeg(
-  amount: Z,
-  rate: Z,
+  amount: BigInt,
+  rate: BigInt,
   hAmt: 0z <= amount,
   hRate0: 0z <= rate,
   hRate10: rate <= 10z
@@ -77,17 +77,19 @@ CLI に `--format ai` を付けると、診断オブジェクト内の `ai` ペ�
 `if`、`match`、`def`、`property` などの期待型から多相コンストラクタの型引数を逆向きに推論するため、`Ok`、`Err`、`Some`、`None`、`Nil`、`Cons`、`Pair`、`Left`、`Right`、`StepOut` などに `[TypeArg]` を書く必要がありません。
 
 ```tautic
-def parsePositiveLimit(raw: String): Result[String, Z] = {
-  parseZ(raw) match {
+def parsePositiveLimit(raw: String): Result[String, BigInt] = {
+  parseBigInt(raw) match {
     case Option.None => Err("not an integer")
     case Option.Some(n) =>
       if (0z < n) Ok(n) else Err("must be positive")
   }
 }
 
-def optHead(xs: List[Z]): Option[Z] = xs match {
-  case List.Nil => None
-  case List.Cons(h, _) => Some(h)
+def optHead(xs: List[BigInt]): Option[BigInt] = {
+  xs match {
+    case List.Nil => None
+    case List.Cons(h, _) => Some(h)
+  }
 }
 ```
 
@@ -105,12 +107,14 @@ def optHead(xs: List[Z]): Option[Z] = xs match {
   - `split_on(expr)` — 条件式や ADT 値で分岐
 
 ```tautic
-def countPositive(xs: List[Z]): Z = xs match {
-  case List.Nil => 0z
-  case List.Cons(h, t) => if (0z < h) 1z + countPositive(t) else countPositive(t)
+def countPositive(xs: List[BigInt]): BigInt = {
+  xs match {
+    case List.Nil => 0z
+    case List.Cons(h, t) => if (0z < h) 1z + countPositive(t) else countPositive(t)
+  }
 }
 
-property countPositiveNonNeg(xs: List[Z]): (0z <= countPositive(xs)) === true = verify {
+property countPositiveNonNeg(xs: List[BigInt]): (0z <= countPositive(xs)) === true = verify {
   claim(hZero: (0z <= 0z) === true)
   induct(xs)
 }
@@ -125,8 +129,8 @@ property countPositiveNonNeg(xs: List[Z]): (0z <= countPositive(xs)) === true = 
 ```tautic
 machine Vault {
   state {
-    balance: Z = 1000z
-    reserved: Z = 0z
+    balance: BigInt = 1000z
+    reserved: BigInt = 0z
     locked: Bool = false
   }
 
@@ -136,7 +140,7 @@ machine Vault {
     1000z <= balance + reserved
   }
 
-  action deposit(amount: Z) {
+  action deposit(amount: BigInt) {
     if (!locked && (0z < amount)) {
       state.copy(balance = balance + amount)
     } else {
@@ -173,7 +177,7 @@ machine Vault {
 `.taut` ファイル内に `#refute` を書くだけで、「誤った仕様が反証可能であること」や「状態不変条件が矛盾していない（非空である）こと」を検証時に自動チェックできます。
 
 ```tautic
-#refute forall (x: Z) -> (x <= 0z) === true
+#refute forall (x: BigInt) -> (x <= 0z) === true
 #refute forall (v: Vault) -> Vault_Inv(v) => False
 ```
 

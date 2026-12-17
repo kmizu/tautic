@@ -2,7 +2,7 @@
 
 プログラム検証器（Coq / Rocq、Lean、Agda、Tautic など）は、外から見ると「不思議な推論エンジンが数学を解いているブラックボックス」に見えがちです。しかし、その土台にある **カリー＝ハワード同型**・**CoC（Calculus of Constructions：構成の計算）**・**CIC（Calculus of Inductive Constructions：帰納的構成の計算）** を順番にたどると、**魔法は一切なく、極めて小さな静的型検査器そのもの**であることがすっきりと腑に落ちます。
 
-この章は、型理論の予備知識がないプログラマでも最初から最後まで独力で読み切り、**「なぜ型検査だけで数学の証明を保証できるのか」「なぜ帰納型・宇宙階層・厳密正性・停止性検査が必要なのか」「タクティクの裏で実際に何が起きているのか」**を完全に理解できるよう設計しています。登場するコードはすべて Tautic の実コード（およびカーネル実装 `src/main/scala/tautic/kernel/`）と 1 対 1 で対応しています。
+この章は、型理論の予備知識がないプログラマでも最初から最後まで独力で読み切り、**「なぜ型検査だけで数学の証明を保証できるのか」「なぜ帰納型・宇宙階層・厳密正性・停止性検査が必要なのか」「タクティクの裏で実際に何が起きているのか」**を完全に理解できるよう設計しています。登場するコードはすべて Tautic の実コード（およびカーネル実装 `kernel/src/main/scala/tautic/kernel/`）と 1 対 1 で対応しています。
 
 ---
 
@@ -77,9 +77,9 @@ def weaken[P: Prop, Q: Prop](p: P): Q => P = {
 - 論理の **仮定の導入（`P` を仮定して `Q` を示す）** ＝ **ラムダ抽象 `(p: P) => ...`**
 - 論理の **モーダスポネンス（`P => Q` と `P` から `Q` を得る）** ＝ **関数適用 `f(p)`**
 
-### 1.2 論理積 `P /\ Q` は「ペア（直積型）」
+### 1.2 論理積 `P and Q` は「ペア（直積型）」
 
-「`P` かつ `Q`（`P /\ Q`）」を証明するには、`P` の証明と `Q` の証明の**両方**を揃えて渡す必要があります。これはプログラミングにおける **ペア型（2 要素のタプル）** と完全に同じです。
+「`P` かつ `Q`（`P and Q`）」を証明するには、`P` の証明と `Q` の証明の**両方**を揃えて渡す必要があります。これはプログラミングにおける **ペア型（2 要素のタプル）** と完全に同じです。
 
 ```scala
 // stdlib/Prelude.taut における実際の定義
@@ -88,19 +88,19 @@ enum And[Left: Prop, Right: Prop]: Prop {
 }
 
 // 「P かつ Q ならば Q かつ P」の証明 = ペアの左右を入れ替える関数！
-def andCommTerm[P: Prop, Q: Prop](h: P /\ Q): Q /\ P = {
+def andCommTerm[P: Prop, Q: Prop](h: P and Q): Q and P = {
   h match {
-    case And.Intro(hp, hq) => And.Intro[Q, P](hq, hp)
+    case And(hp, hq) => And(hq, hp)
   }
 }
 ```
 
-- `P /\ Q` を**作る（導入規則）** ＝ コンストラクタ `And.Intro(hp, hq)` を呼ぶ
-- `P /\ Q` を**使う（除去規則）** ＝ `match` で中身 `hp`, `hq` を取り出す
+- `P and Q` を**作る（導入規則）** ＝ コンストラクタ `And(hp, hq)` を呼ぶ
+- `P and Q` を**使う（除去規則）** ＝ `match` で中身 `hp`, `hq` を取り出す
 
-### 1.3 論理和 `P \/ Q` は「タグ付きユニオン（直和型 / `Either`）」
+### 1.3 論理和 `P or Q` は「タグ付きユニオン（直和型 / `Either`）」
 
-「`P` または `Q`（`P \/ Q`）」を証明するには、「左の `P` の証明」か「右の `Q` の証明」の**どちらか一方**と、どちらを選んだかのタグを渡します。逆に `P \/ Q` の仮定を使って何かを示すときは、**左だった場合と右だった場合の両方**を場合分けで処理しなければなりません。これは Scala の `Either`（タグ付きユニオン）とまったく同じです。
+「`P` または `Q`（`P or Q`）」を証明するには、「左の `P` の証明」か「右の `Q` の証明」の**どちらか一方**と、どちらを選んだかのタグを渡します。逆に `P or Q` の仮定を使って何かを示すときは、**左だった場合と右だった場合の両方**を場合分けで処理しなければなりません。これは Scala の `Either`（タグ付きユニオン）とまったく同じです。
 
 ```scala
 // stdlib/Prelude.taut における実際の定義
@@ -110,10 +110,10 @@ enum Or[Left: Prop, Right: Prop]: Prop {
 }
 
 // 「P または Q ならば Q または P」の証明 = Inl と Inr を入れ替えるパターンマッチ！
-def orCommTerm[P: Prop, Q: Prop](h: P \/ Q): Q \/ P = {
+def orCommTerm[P: Prop, Q: Prop](h: P or Q): Q or P = {
   h match {
-    case Or.Inl(hp) => Or.Inr[Q, P](hp)
-    case Or.Inr(hq) => Or.Inl[Q, P](hq)
+    case Or.Left(hp) => Or.Right(hp)
+    case Or.Right(hq) => Or.Left(hq)
   }
 }
 ```
@@ -144,36 +144,36 @@ def exFalsoTerm[P: Prop](absurd: False): P = {
 
 「矛盾から何でも導ける」という論理学の有名な規則は、型理論では単に **「あり得ないケースが 0 個の `match` はどんな返り値型にも適合する」** という自然な事実に還元されます。
 
-### 1.5 否定 `~P` は「`P => False`（矛盾へ導く関数）」
+### 1.5 否定 `not P` は「`P => False`（矛盾へ導く関数）」
 
-否定 `~P` に特別な組み込み機能は不要です。「`P` は偽である」とは、**「もし誰かが `P` の証明を持ってきたら、そこから必ず矛盾 `False` を作ってみせる関数」**として定義できます。
+否定 `not P` に特別な組み込み機能は不要です。「`P` は偽である」とは、**「もし誰かが `P` の証明を持ってきたら、そこから必ず矛盾 `False` を作ってみせる関数」**として定義できます。
 
 ```scala
 // stdlib/Prelude.taut
-def Not(P: Prop): Prop = { P => False }
+prefix(40) def not(P: Prop): Prop = { P => False }
 
-// 対偶: (P => Q) ならば (~Q => ~P) = ただの関数合成！
-def contrapositiveTerm[P: Prop, Q: Prop](f: P => Q): (~Q) => (~P) = {
+// 対偶: (P => Q) ならば (not Q => not P) = ただの関数合成！
+def contrapositiveTerm[P: Prop, Q: Prop](f: P => Q): (not Q) => (not P) = {
   (notQ: Q => False) => (p: P) => notQ(f(p))
 }
 
-// 二重否定の導入: P => ~~P = 値を関数に渡すだけ！
-def doubleNegIntroTerm[P: Prop](p: P): ~(~P) = {
+// 二重否定の導入: P => not not P = 値を関数に渡すだけ！
+def doubleNegIntroTerm[P: Prop](p: P): not (not P) = {
   (notP: P => False) => notP(p)
 }
 ```
 
 ### 1.6 構成的論理（直観主義論理）と古典論理の違い
 
-ここで初心者の方がよく抱く疑問に答えておきます。上の `P => ~~P` は 1 行で証明できましたが、逆の **二重否定除去 `~~P => P`** や **排中律 `P \/ ~P`** は、追加の公理なしでは証明できません。なぜでしょうか。
+ここで初心者の方がよく抱く疑問に答えておきます。上の `P => not not P` は 1 行で証明できましたが、逆の **二重否定除去 `not not P => P`** や **排中律 `P or not P`** は、追加の公理なしでは証明できません。なぜでしょうか。
 
 型として読んでみると理由は一目瞭然です。
 
-- `P \/ ~P` の証明とは、任意の命題 `P` に対して「`Or.Inl(p)`（`P` の具体的証明）」か「`Or.Inr(notP)`（`P` の反証）」の**どちらかを実際に計算して返す関数**でなければなりません。
+- `P or not P` の証明とは、任意の命題 `P` に対して「`Or.Left(p)`（`P` の具体的証明）」か「`Or.Right(notP)`（`P` の反証）」の**どちらかを実際に計算して返す関数**でなければなりません。
 - しかし任意の命題（たとえば「チューリングマシン `M` が停止するかどうか」）に対して常に正しいタグを返す計算可能な関数は存在しません（停止性問題）。
-- 同様に `~~P`（「`P => False` は矛盾する」）から、具体的な `P` の証拠（プログラムの値）を取り出す一般的な方法はありません。
+- 同様に `not not P`（「`P => False` は矛盾する」）から、具体的な `P` の証拠（プログラムの値）を取り出す一般的な方法はありません。
 
-このように「証拠（プログラム）を具体的に構成できたものだけを真とする論理」を **構成的論理（直観主義論理）** と呼びます。そのおかげで、**証明から実行可能なプログラムを抽出できる**という強力な性質が生まれます（もちろん `Nat` の大小比較や等価性など決定可能な命題については `n === m \/ n !== m` を公理 0 で証明できます）。
+このように「証拠（プログラム）を具体的に構成できたものだけを真とする論理」を **構成的論理（直観主義論理）** と呼びます。そのおかげで、**証明から実行可能なプログラムを抽出できる**という強力な性質が生まれます（もちろん `Nat` の大小比較や等価性など決定可能な命題については `n === m or n !== m` を公理 0 で証明できます）。
 
 ### 1.7 「対応」ではなく「同型」である理由：証明の簡約 ＝ プログラムの実行
 
@@ -182,8 +182,8 @@ def doubleNegIntroTerm[P: Prop](p: P): ~(~P) = {
 たとえば、ペアを作ってすぐ左を取り出す迂回証明：
 
 ```scala
-(And.Intro[P, Q](hp, hq)) match {
-  case And.Intro(x, _) => x
+(And(hp, hq)) match {
+  case And(x, _) => x
 }
 ```
 
@@ -196,11 +196,11 @@ def doubleNegIntroTerm[P: Prop](p: P): ~(~P) = {
 | 命題 `P` | 型 `P : Prop` | 型定義 | 型検査 |
 | 証明 `pf` | 値 `pf : P` | 式の構成 | 式の評価 |
 | 含意 `P => Q` | 関数型 `P => Q` | ラムダ `(p: P) => ...` | 関数適用 `f(p)` |
-| 論理積 `P /\ Q` | ペア型 `And[P, Q]` | `And.Intro(hp, hq)` | `match` で分解 |
-| 論理和 `P \/ Q` | タグ付きユニオン `Or[P, Q]` | `Or.Inl` / `Or.Inr` | `match` で全分岐処理 |
+| 論理積 `P and Q` | ペア型 `And[P, Q]` | `And(hp, hq)` | `match` で分解 |
+| 論理和 `P or Q` | タグ付きユニオン `Or[P, Q]` | `Or.Left` / `Or.Right` | `match` で全分岐処理 |
 | 真 `True` | Unit 型 `True` | `True.Intro` | （情報なし） |
 | 偽 `False` | 空型 `False` | （作れない） | 0 分岐 `match {}` |
-| 否定 `~P` | 関数型 `P => False` | `(p: P) => ... : False` | `notP(p) : False` |
+| 否定 `not P` | 関数型 `P => False` | `(p: P) => ... : False` | `notP(p) : False` |
 
 ---
 
@@ -292,7 +292,7 @@ enum Subset[Domain: Type, Predicate: Domain => Prop]: Type {
 
 ### 2.5 純粋型システム（PTS）と宇宙の規則 `piSort`
 
-`Pi(x: A, B)` 自身の型（どの宇宙に属するか）は、`A : s1` と `B : s2` の 2 つのソート（`Prop` または `Type(i)`）から一意に決まります。Tautic の [Term.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/kernel/Term.scala) では、この規則は文字通り次の **3 行** だけです。
+`Pi(x: A, B)` 自身の型（どの宇宙に属するか）は、`A : s1` と `B : s2` の 2 つのソート（`Prop` または `Type(i)`）から一意に決まります。Tautic の [Term.scala](https://github.com/kmizu/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala) では、この規則は文字通り次の **3 行** だけです。
 
 ```scala
 def piSort(codSort: Sort): Sort = (this, codSort) match {
@@ -501,7 +501,7 @@ def add(left: Nat, right: Nat): Nat = {
 
 ### 4.3 NbE（Normalization by Evaluation）の仕組み（`NbE.scala`）
 
-「どうやってカーネルは `A ≡ B` を高速かつ確実に判定しているのか？」その実装が [NbE.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/kernel/NbE.scala) の **NbE（評価による正規化）** です。
+「どうやってカーネルは `A ≡ B` を高速かつ確実に判定しているのか？」その実装が [NbE.scala](https://github.com/kmizu/tautic/blob/main/kernel/src/main/scala/tautic/kernel/NbE.scala) の **NbE（評価による正規化）** です。
 
 単純な構文木書き換え（代入を繰り返す方法）は遅くバグを生みやすいため、現代のカーネル（Lean / Agda / Tautic）では 2 段階で正規化を行います。
 
@@ -525,7 +525,7 @@ def add(left: Nat, right: Nat): Nat = {
 
 ## 第 5 部：カーネルの全貌 — たった 12 種類の `Term` と型検査規則
 
-Tautic のカーネルが扱うコア言語の AST は [Term.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/kernel/Term.scala) にすべて収まっています。複雑な表面構文（`do { ... }`、`calc { ... }`、`case class`、`if`、ネストしたパターンマッチ、`termination_by`、全タクティク）は、すべて最終的にこの **12 種類の `Term`** へコンパイルされます。
+Tautic のカーネルが扱うコア言語の AST は [Term.scala](https://github.com/kmizu/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala) にすべて収まっています。複雑な表面構文（`do { ... }`、`calc { ... }`、`case class`、`if`、ネストしたパターンマッチ、`termination_by`、全タクティク）は、すべて最終的にこの **12 種類の `Term`** へコンパイルされます。
 
 ```scala
 enum Term {
@@ -567,7 +567,7 @@ enum Term {
 
 ### 5.3 コア型検査規則一覧（`TypeChecker.scala`）
 
-[TypeChecker.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/kernel/TypeChecker.scala) が実装している核となる規則は次の通りです。
+[TypeChecker.scala](https://github.com/kmizu/tautic/blob/main/kernel/src/main/scala/tautic/kernel/TypeChecker.scala) が実装している核となる規則は次の通りです。
 
 ```text
   [Sort]   ----------------------           ----------------------------
@@ -655,7 +655,7 @@ def paradox: False = {
 ここで **正の位置** と **負の位置** の違いを押さえておくと、なぜ `IO` や `Acc` が安全なのかも明確になります。
 
 - **安全な厳密正（Strictly Positive）**: `case ReadNat(cont: Nat => IO[Result])` や `case Intro(cur, step: forall y => Rel(y, cur) => Acc(y))`。`IO` や `Acc` が矢印の**右辺**だけに現れ、左辺は外部の型 `Nat` や `Rel` だけです。
-- **危険な負（Negative）**: `case Mk(f: Bad => False)` や、二重負 `case Mk(f: (Bad => False) => False)`。帰納型自身が矢印の左辺に現れるため、`Positivity.scala` が `K006` で拒否します（`def Not(P: Prop) = P => False` のような透過的別名も NbE で展開してから検査するため、迂回も不可能です）。
+- **危険な負（Negative）**: `case Mk(f: Bad => False)` や、二重負 `case Mk(f: (Bad => False) => False)`。帰納型自身が矢印の左辺に現れるため、`Positivity.scala` が `K006` で拒否します（`def Not(P: Prop) = { P => False }` のような透過的別名も NbE で展開してから検査するため、迂回も不可能です）。
 
 ### ガード 3：停止性検査（`K020`）・整礎再帰 `Acc`・`partial def` 隔離（`K030`/`K031`）
 
@@ -689,17 +689,17 @@ Tautic では、停止性と表現力を両立させる 3 つの階層を用意�
 
 ```scala
 // もし Or[True, True] から Bool への match が許されたら（Tautic は K025 で拒否）
-def leak(h: True \/ True): Bool = {
+def leak(h: True or True): Bool = {
   h match {
-    case Or.Inl(_) => true
-    case Or.Inr(_) => false
+    case Or.Left(_) => true
+    case Or.Right(_) => false
   }
 }
-// 証明無関係性より Or.Inl(True.Intro) ≡ Or.Inr(True.Intro) なので、
-// leak(Or.Inl(True.Intro)) ≡ leak(Or.Inr(True.Intro)) つまり true === false が導けてしまう！
+// 証明無関係性より Or.Left(True.Intro) ≡ Or.Right(True.Intro) なので、
+// leak(Or.Left(True.Intro)) ≡ leak(Or.Right(True.Intro)) つまり true === false が導けてしまう！
 ```
 
-証明無関係性と矛盾するだけでなく、抽出時に `h : True \/ True` を消去した瞬間 `leak` が `true` と `false` のどちらを返すべきか分からなくなります。
+証明無関係性と矛盾するだけでなく、抽出時に `h : True or True` を消去した瞬間 `leak` が `true` と `false` のどちらを返すべきか分からなくなります。
 
 そこで CIC は、`Prop` から `Type` への除去を **Subsingleton（計算上の分岐情報を持たない `Prop`）** だけに限定します。
 
@@ -727,7 +727,7 @@ Tautic の [Tactics.scala](https://github.com/kmizu/tautic/blob/main/src/main/sc
 各タクティクはゴールを書き換えているだけに見えますが、裏側では **「穴を埋めるコア `Term` の断片（`Lam`, `App`, `Match`, `Fix`, `Ctor`）」を繋ぎ合わせている** だけです。
 
 - `intro(x)` → 外側に `Lam("x", dom, ?subgoal)` を 1 枚かぶせる
-- `split` → `And.Intro(?leftGoal, ?rightGoal)` の 2 つの穴を作る
+- `split` → `And(?leftGoal, ?rightGoal)` の 2 つの穴を作る
 - `rewrite(h)` → `Match("Eq", ..., h, [Refl => ?rewrittenGoal])` をかぶせる
 - `induction(n)` → `Fix(..., Lam(n, Match("Nat", motive, n, [Zero => ?g0, Succ(pred) => ?g1])))` をかぶせる
 - `omega` / `arith` / `cc` / `tauto` → 自動探索で証明手順を見つけたあと、**公理 0 の純粋な CIC `Term`** を組み上げて穴を埋める

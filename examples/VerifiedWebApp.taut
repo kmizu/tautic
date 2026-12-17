@@ -11,19 +11,19 @@ module VerifiedWebApp {
   //    - JSON API at `GET /api/state`, `POST /api/login`, `POST /api/tasks`, `POST /api/logout`
   // =========================================================================
 
-  def MaxTasks: Z = 100z
+  def MaxTasks: BigInt = { 100z }
 
   case class AppState(
     loggedIn: Bool,
-    taskCount: Z,
+    taskCount: BigInt,
     lastTask: String
   )
 
-  def initState: AppState = AppState(false, 0z, "")
+  def initState: AppState = { AppState(false, 0z, "") }
 
   def stateJson(s: AppState): String = {
     val authStr = if (s.loggedIn) { "true" } else { "false" }
-    "{\"loggedIn\":" ++ authStr ++ ",\"taskCount\":" ++ zToString(s.taskCount) ++ ",\"lastTask\":\"" ++ s.lastTask ++ "\"}"
+    "{\"loggedIn\":" ++ authStr ++ ",\"taskCount\":" ++ bigIntToString(s.taskCount) ++ ",\"lastTask\":\"" ++ s.lastTask ++ "\"}"
   }
 
   def renderHomePage(s: AppState): String = {
@@ -33,7 +33,7 @@ module VerifiedWebApp {
       [
         h1("Tautic Verified Task Board"),
         p(statusMsg),
-        p("Tasks: " ++ zToString(s.taskCount) ++ " / " ++ zToString(MaxTasks)),
+        p("Tasks: " ++ bigIntToString(s.taskCount) ++ " / " ++ bigIntToString(MaxTasks)),
         p("Last task: " ++ s.lastTask)
       ]
     )
@@ -82,18 +82,19 @@ module VerifiedWebApp {
   }
 
   // Live entrypoint for `tautic serve-web examples/VerifiedWebApp.taut --port 8080 --strict`
-  def app: WebApp[AppState] =
+  def app: WebApp[AppState] = {
     WebApp[AppState](initState, (s: AppState) => (req: HttpRequest) => handleRequest(s, req))
+  }
 
   // =========================================================================
   // 2. Formal State-Machine & Temporal Logic Verification (0 Axioms!)
   // =========================================================================
 
   // Capacity invariant: task count is ALWAYS within [0, 100]
-  def ValidState(s: AppState): Prop = (0z <= s.taskCount) /\ (s.taskCount <= MaxTasks)
+  def ValidState(s: AppState): Prop = { (0z <= s.taskCount) and (s.taskCount <= MaxTasks) }
 
   // HTTP response safety: server NEVER returns 5xx (status always in [200, 499])
-  def NoServerError(r: HttpResponse): Prop = (200z <= r.status) /\ (r.status <= 499z)
+  def NoServerError(r: HttpResponse): Prop = { (200z <= r.status) and (r.status <= 499z) }
 
   property initIsValid: ValidState(initState) = by {
     omega
@@ -158,17 +159,19 @@ module VerifiedWebApp {
   }
 
   // Access-control safety: unauthenticated POST /api/tasks ALWAYS returns 401!
-  property unauthPostTaskReturns401(count: Z, last: String, payload: String):
+  property unauthPostTaskReturns401(count: BigInt, last: String, payload: String):
     handleRequest(AppState(false, count, last), HttpRequest(HttpMethod.Post, "/api/tasks", payload)).response.status === 401z = by {
     reflexivity
   }
 
   // Temporal Protocol (`NotLoggedIn U LoggedIn`) and Liveness (`<> (1z <= taskCount)`):
-  def demoSession: List[HttpRequest] = [
-    HttpRequest(HttpMethod.Post, "/api/tasks", "unauthorized-attempt"),
-    HttpRequest(HttpMethod.Post, "/api/login", ""),
-    HttpRequest(HttpMethod.Post, "/api/tasks", "Ship Tautic Web")
-  ]
+  def demoSession: List[HttpRequest] = {
+    [
+      HttpRequest(HttpMethod.Post, "/api/tasks", "unauthorized-attempt"),
+      HttpRequest(HttpMethod.Post, "/api/login", ""),
+      HttpRequest(HttpMethod.Post, "/api/tasks", "Ship Tautic Web")
+    ]
+  }
 
   property authProtocolUntilVerified:
     Until[AppState](
@@ -186,7 +189,7 @@ module VerifiedWebApp {
     refl
   }
 
-  def HasTasks(s: AppState): Prop = (1z <= s.taskCount) === true
+  def HasTasks(s: AppState): Prop = { (1z <= s.taskCount) === true }
 
   property taskCreationLivenessEventuallyVerified:
     Eventually[AppState](

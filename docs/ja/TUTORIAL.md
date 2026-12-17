@@ -43,23 +43,23 @@ sbt "run studio"
 `.taut` ファイルには通常の関数やデータ型、検証したい性質をそのまま並べて書きます。
 
 ```tautic
-module BeginnerTour {
+object BeginnerTour {
   import Prelude.*
   import String.*
 
-  def doubleZ(x: Z): Z = x * 2z
-  def addTen(x: Z): Z = x + 10z
-  def greet(name: String): String = s"Hello, ${name}!"
+  def doubleBigInt(x: BigInt): BigInt = { x * 2z }
+  def addTen(x: BigInt): BigInt = { x + 10z }
+  def greet(name: String): String = { s"Hello, ${name}!" }
 
   // チェック時にその場で式を評価して確認できます:
-  #eval 5z |> doubleZ |> addTen   // => 20z
+  #eval 5z |> doubleBigInt |> addTen   // => 20z
   #eval greet("Tautic")           // => "Hello, Tautic!"
 }
 ```
 
 入門時のポイント:
-- `Z` は任意精度の符号付き整数です（`0z`, `42z`, `-10z`）。オーバーフロー禁止の 32/64 ビット整数（`Int32` / `Int64` / `UInt32` / `UInt64`）は [契約・篩型・マシン整数](CONTRACTS.md) を参照してください。
-- `s"Hello, ${name}!"` で `String`・`Z`・`Bool`・`Int32` を簡潔に埋め込めます。
+- `BigInt` は任意精度の符号付き整数です（`0z`, `42z`, `-10z`）。オーバーフロー禁止の 32/64 ビット整数（`Int32` / `Int64` / `UInt32` / `UInt64`）は [契約・篩型・マシン整数](CONTRACTS.md) を参照してください。
+- `s"Hello, ${name}!"` で `String`・`BigInt`・`Bool`・`Int32` を簡潔に埋め込めます。
 - `x |> f |> g` は `g(f(x))` と同じパイプライン記法です。
 - `#eval` はチェック時にカーネル内蔵の評価器で式を計算します。
 
@@ -75,14 +75,17 @@ enum Tier {
   case Pro
 }
 
-case class User(name: String, tier: Tier, points: Z)
+case class User(name: String, tier: Tier, points: BigInt)
 
-def upgradeUser(u: User): User =
+def upgradeUser(u: User): User = {
   u.copy(tier = Tier.Pro, points = u.points + 100z)
+}
 
-def tierLabel(t: Tier): String = t match {
-  case Tier.Free => "Free"
-  case Tier.Pro  => "Pro"
+def tierLabel(t: Tier): String = {
+  t match {
+    case Tier.Free => "Free"
+    case Tier.Pro  => "Pro"
+  }
 }
 ```
 
@@ -96,8 +99,8 @@ def tierLabel(t: Tier): String = t match {
 単体テストは数個の入力例しか試せませんが、`property` は **あり得るすべての入力** に対して性質が成り立つことを **公理 0** で保証します。
 
 ```tautic
-property doubleAddTenSpec(x: Z):
-  (x |> doubleZ |> addTen) === (2z * x + 10z) = verify
+property doubleAddTenSpec(x: BigInt):
+  (x |> doubleBigInt |> addTen) === (2z * x + 10z) = verify
 
 property upgradeGivesPro(u: User):
   (upgradeUser(u).tier === Tier.Pro) = verify
@@ -105,10 +108,10 @@ property upgradeGivesPro(u: User):
 
 ### もし誤った性質を書いたら？
 
-たとえば「すべての整数 `x: Z` が `0z` 以下」という誤った性質を書くとどうなるでしょうか。
+たとえば「すべての整数 `x: BigInt` が `0z` 以下」という誤った性質を書くとどうなるでしょうか。
 
 ```tautic
-property badClaim(x: Z): (x <= 0z) === true = verify
+property badClaim(x: BigInt): (x <= 0z) === true = verify
 ```
 
 Tautic 内蔵の **有界反例探索器（CounterexampleFinder）** が即座に具体的な反例を見つけ、エラー **`E090`** を報告します。
@@ -122,7 +125,7 @@ error[E090]: Property refuted by concrete counterexample:
 さらに **`#refute`** ディレクティブを使えば、「誤った仕様がきちんと反証されること」を `.taut` ファイル内の実行可能テストとして残せます。
 
 ```tautic
-#refute forall (x: Z) -> (x <= 0z) === true
+#refute forall (x: BigInt) -> (x <= 0z) === true
 ```
 
 ---
@@ -133,11 +136,11 @@ error[E090]: Property refuted by concrete counterexample:
 
 ```tautic
 @ground
-def applyDiscount(price: Z, discount: Z): Z
+def applyDiscount(price: BigInt, discount: BigInt): BigInt
   requires (0z <= price)
   requires (0z <= discount)
   requires (discount <= price)
-  ensures  (finalPrice => (0z <= finalPrice) /\ (finalPrice <= price)) = {
+  ensures  (finalPrice => (0z <= finalPrice) and (finalPrice <= price)) = {
   price - discount
 }
 ```
@@ -147,8 +150,8 @@ def applyDiscount(price: Z, discount: Z): Z
 
 ```tautic
 property discountedPriceIsNonNeg(
-  price: Z,
-  discount: Z,
+  price: BigInt,
+  discount: BigInt,
   hP: 0z <= price,
   hD0: 0z <= discount,
   hDP: discount <= price
@@ -167,8 +170,8 @@ property: applyDiscount(1000z, 250z, by { refl }, by { refl }, by { refl }) === 
 ```tautic
 machine PiggyBank {
   state {
-    saved: Z = 0z
-    goal: Z = 500z
+    saved: BigInt = 0z
+    goal: BigInt = 500z
   }
 
   invariant {
@@ -176,7 +179,7 @@ machine PiggyBank {
     0z <= goal
   }
 
-  action deposit(amount: Z) {
+  action deposit(amount: BigInt) {
     if (0z < amount) {
       state.copy(saved = saved + amount)
     } else {
@@ -184,7 +187,7 @@ machine PiggyBank {
     }
   }
 
-  action withdraw(amount: Z) {
+  action withdraw(amount: BigInt) {
     if ((0z < amount) && (amount <= saved)) {
       state.copy(saved = saved - amount)
     } else {
@@ -216,7 +219,7 @@ machine PiggyBank {
 途中で手が止まったら `?todo` を置いて自動合成を実行できます。
 
 ```tautic
-property myCheck(x: Z): (x <= x + 1z) === true = by { ?todo }
+property myCheck(x: BigInt): (x <= x + 1z) === true = by { ?todo }
 ```
 
 ```bash

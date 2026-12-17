@@ -13,10 +13,11 @@ module StrMap {
     case Bind(key: String, value: Value, rest: StrMap[Value])
   }
 
-  def strMapEmpty[Value]: StrMap[Value] = StrMap.Empty[Value]
+  def strMapEmpty[Value]: StrMap[Value] = { StrMap.Empty[Value] }
 
-  def strMapPut[Value](m: StrMap[Value], key: String, value: Value): StrMap[Value] =
+  def strMapPut[Value](m: StrMap[Value], key: String, value: Value): StrMap[Value] = {
     StrMap.Bind[Value](key, value, m)
+  }
 
   def strMapGet[Value](m: StrMap[Value], key: String): Option[Value] = {
     m match {
@@ -72,7 +73,7 @@ module StrMap {
     }
   }
 
-  def strMapSize[Value](m: StrMap[Value]): Z = {
+  def strMapSize[Value](m: StrMap[Value]): BigInt = {
     m match {
       case StrMap.Empty           => 0z
       case StrMap.Bind(_, _, rest) => 1z + strMapSize[Value](rest)
@@ -148,13 +149,13 @@ module StrMap {
   }
 
   property strMapConcreteSpec:
-    strMapGet[Z](
-      strMapRemove[Z](
-        strMapPut[Z](strMapPut[Z](strMapEmpty[Z], "alpha", 1z), "beta", 2z),
+    strMapGet[BigInt](
+      strMapRemove[BigInt](
+        strMapPut[BigInt](strMapPut[BigInt](strMapEmpty[BigInt], "alpha", 1z), "beta", 2z),
         "alpha"
       ),
       "beta"
-    ) === Option.Some[Z](2z) = by {
+    ) === Option.Some[BigInt](2z) = by {
     reflexivity
   }
 }

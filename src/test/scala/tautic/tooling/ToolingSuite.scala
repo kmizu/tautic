@@ -49,7 +49,7 @@ class ToolingSuite extends FunSuite {
       badFile,
       """import Prelude.*
         |import MachineInt.*
-        |def bad: Int32 = i32Add(i32Max, i32One)
+        |def bad: Int32 = { i32Add(i32Max, i32One) }
         |""".stripMargin
     )
 

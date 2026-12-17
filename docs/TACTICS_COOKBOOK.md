@@ -12,19 +12,19 @@ Every tactic below generates an ordinary kernel-checked function term (lambdas, 
 | `a === b` (`Nat` with `+`, `*`, `0`, `Succ`) | `arith` (or `ring`) | Verified boilerplate generator | Proves commutative semiring `Nat` identities with 0 axioms |
 | `Le` / `Lt` / `ble` / `blt` / `beq` / linear `Nat` arithmetic & inequalities | `omega` (or `lia`) | Verified linear solver | Proves `Nat` ordering chains, cancellation, antisymmetry, and contradictions with 0 axioms |
 | Chained equalities, congruence `f(a) === f(b)`, injectivity, disjointness | `cc` | Verified E-graph / congruence closure | Closes multi-hop equalities & constructor contradictions automatically (0 axioms) |
-| Intuitionistic propositional logic (`=>`, `/\`, `\/`, `~`, `Iff`) | `tauto` | Verified propositional solver | Complete intuitionistic tautology solver (0 axioms) |
+| Intuitionistic propositional logic (`=>`, `and`, `or`, `~`, `Iff`) | `tauto` | Verified propositional solver | Complete intuitionistic tautology solver (0 axioms) |
 | `a === b` (with `@simp` rules or definitions) | `simp` / `simp(*)` / `simp in h` | Verified boilerplate generator | Unfolds definitions and rewrites goal, hypothesis `h`, or `*` |
 | `f(a) === f(b)` | `congr` | `congrArg(f, ...)` | Reduces to proving `a === b` |
 | `a === c` (via an intermediate expression `b`) | `trans(b)` or `calc { ... }` | Chained equality casts | Splits into `a === b` and `b === c` |
 | `a === b` (have hypothesis `h: b === a`) | `symmetry` | `eqSym(...)` | Flips the goal to `b === a` |
 | `forall (x: A) => ...` or `P => Q` | `intro(x)` / `intros(x, y)` | `(x, y) => ...` | Moves binders or premises into local hypotheses |
-| `P /\ Q` | `split` | `And.Intro(?, ?)` (2-tuple) | Splits into two subgoals: `P` and `Q` |
-| `P \/ Q` | `left` or `right` | `Or.Inl(?)` / `Or.Inr(?)` (`Either`) | Selects which side of the disjunction to prove |
+| `P and Q` | `split` | `And(?, ?)` (2-tuple) | Splits into two subgoals: `P` and `Q` |
+| `P or Q` | `left` or `right` | `Or.Left(?)` / `Or.Right(?)` (`Either`) | Selects which side of the disjunction to prove |
 | `exists (x: A) => P(x)` | `exists(witness)` | `Exists.Intro(w, ?)` (value + proof pair) | Supplies a concrete witness |
-| Propositional logic (`=>`, `/\`, `\/`, `~`) | `auto` (or `tautic`) | Verified boilerplate generator | Performs bounded search and synthesizes a kernel-checked term |
+| Propositional logic (`=>`, `and`, `or`, `~`) | `auto` (or `tautic`) | Verified boilerplate generator | Performs bounded search and synthesizes a kernel-checked term |
 | Conflicting constructor equality `h: 0 === Nat.Succ(n)` or `true === false` | `discriminate(h)` | Unreachable branch (`Nothing`) | Closes any goal by constructor disjointness |
 | Same-constructor equality `h: Nat.Succ(a) === Nat.Succ(b)` | `injection(h, eqAB)` | Constructor field extraction | Extracts `eqAB : a === b` into hypotheses |
-| `h: False` or both `P` and `~P` in hypotheses | `contradiction` | Exhaustive match on `False` | Closes any goal immediately |
+| `h: False` or both `P` and `not P` in hypotheses | `contradiction` | Exhaustive match on `False` | Closes any goal immediately |
 | Proving the goal by deriving a contradiction | `exfalso` | `absurd(falseProof)` | Replaces the goal with `False` |
 
 ## Pattern 1: Chained Rewriting (`rewrite` and `rewriteRev`)
@@ -70,7 +70,7 @@ import Prelude.*
 import Nat.*
 
 property bleTotalExample(left: Nat, right: Nat):
-  (ble(left, right) === true) \/ (ble(right, left) === true) = by {
+  (ble(left, right) === true) or (ble(right, left) === true) = by {
   revert(right)
   exact(bleTotal(left))
 }
@@ -142,7 +142,7 @@ property rewriteHyp(a: Nat, b: Nat, c: Nat, hEq: a === b, hLe: Le(a + 1, c)): Le
 }
 
 // Flat destructuring (`obtain`) and multi-subgoal chaining (`<;>`, `by_cases`, `first`, `try`, `all`)
-property totalOrder(a: Nat, b: Nat): (ble(a, b) === true) \/ (ble(b, a) === true) = by {
+property totalOrder(a: Nat, b: Nat): (ble(a, b) === true) or (ble(b, a) === true) = by {
   by_cases(ble(a, b), cmp) <;> first { { left; omega } | { right; omega } }
 }
 ```
@@ -161,8 +161,8 @@ property swapArgs(P: Prop, Q: Prop, R: Prop): (P => Q => R) => (Q => P => R) = b
   exact(f(p, q))
 }
 
-// `/\` is a pair (`obtain` unpacks it); `\/` is Either (`left` picks `Inl`).
-property andImpliesOr(P: Prop, Q: Prop): (P /\ Q) => (P \/ Q) = by {
+// `and` is a pair (`obtain` unpacks it); `or` is Either (`left` picks `Inl`).
+property andImpliesOr(P: Prop, Q: Prop): (P and Q) => (P or Q) = by {
   intro(h)
   obtain(hp, hq) = h
   left
@@ -170,7 +170,7 @@ property andImpliesOr(P: Prop, Q: Prop): (P /\ Q) => (P \/ Q) = by {
 }
 
 // Building a pair means supplying both components.
-property andFromBoth(P: Prop, Q: Prop, hp: P, hq: Q): Q /\ P = by {
+property andFromBoth(P: Prop, Q: Prop, hp: P, hq: Q): Q and P = by {
   split
   exact(hq)
   exact(hp)
@@ -187,7 +187,7 @@ property hasSuccessor(n: Nat): exists (m: Nat) => m === Nat.Succ(n) = by {
 
 ```scala
 property sixTimesSeven: 6 * 7 === 42 = by { refl }       // closed by running the program
-property threeIsNotTen: ~Le(10, 3) = by { decide }       // decidable, so evaluate it
+property threeIsNotTen: not Le(10, 3) = by { decide }       // decidable, so evaluate it
 
 // Different constructors never collide; the same constructor is injective.
 property succIsNotZero(n: Nat, h: Nat.Succ(n) === 0): False = by {
@@ -199,8 +199,8 @@ property succCancel(a: Nat, b: Nat, h: Nat.Succ(a) === Nat.Succ(b)): a === b = b
   exact(eq)
 }
 
-// `P` and `~P` together prove any goal.
-property fromContradiction(P: Prop, hp: P, hnp: ~P): 1 === 2 = by {
+// `P` and `not P` together prove any goal.
+property fromContradiction(P: Prop, hp: P, hnp: not P): 1 === 2 = by {
   contradiction
 }
 ```
@@ -245,7 +245,7 @@ property congruenceChain(f: Nat => Nat, a: Nat, b: Nat, c: Nat, h1: a === b, h2:
   cc
 }
 
-property distribute(P: Prop, Q: Prop, R: Prop): (P /\ (Q \/ R)) => ((P /\ Q) \/ (P /\ R)) = by {
+property distribute(P: Prop, Q: Prop, R: Prop): (P and (Q or R)) => ((P and Q) or (P and R)) = by {
   tauto
 }
 ```

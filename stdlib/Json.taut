@@ -13,7 +13,7 @@ module Json {
   enum Json: Type {
     case JNull
     case JBool(value: Bool)
-    case JInt(value: Z)
+    case JInt(value: BigInt)
     case JStr(value: String)
     case JArrEmpty
     case JArrCons(head: Json, tail: Json)
@@ -21,11 +21,11 @@ module Json {
     case JObjCons(key: String, value: Json, rest: Json)
   }
 
-  def jNull: Json = Json.JNull
-  def jBool(b: Bool): Json = Json.JBool(b)
-  def jInt(n: Z): Json = Json.JInt(n)
-  def jStr(s: String): Json = Json.JStr(s)
-  def jField(key: String, value: Json): Pair[String, Json] = Pair.Mk(key, value)
+  def jNull: Json = { Json.JNull }
+  def jBool(b: Bool): Json = { Json.JBool(b) }
+  def jInt(n: BigInt): Json = { Json.JInt(n) }
+  def jStr(s: String): Json = { Json.JStr(s) }
+  def jField(key: String, value: Json): Pair[String, Json] = { Pair.Mk(key, value) }
 
   def jArr(items: List[Json]): Json = {
     items match {
@@ -58,10 +58,10 @@ module Json {
     }
   }
 
-  def jGetInt(j: Json, targetKey: String): Option[Z] = {
+  def jGetInt(j: Json, targetKey: String): Option[BigInt] = {
     jGet(j, targetKey) match {
-      case Option.Some(Json.JInt(n)) => Option.Some[Z](n)
-      case _                         => Option.None[Z]
+      case Option.Some(Json.JInt(n)) => Option.Some[BigInt](n)
+      case _                         => Option.None[BigInt]
     }
   }
 
@@ -108,7 +108,7 @@ module Json {
         case Json.JNull            => "null"
         case Json.JBool(true)      => "true"
         case Json.JBool(false)     => "false"
-        case Json.JInt(n)          => zToString(n)
+        case Json.JInt(n)          => bigIntToString(n)
         case Json.JStr(s)          => "\"" ++ jsonEscape(s) ++ "\""
         case Json.JArrEmpty        => "[]"
         case Json.JArrCons(h, t) =>
@@ -192,10 +192,11 @@ module Json {
     }
   }
 
-  def isDigitChar(ch: String): Bool =
+  def isDigitChar(ch: String): Bool = {
     strContains("0123456789", ch)
+  }
 
-  def scanDigitsCount(fuel: Nat, s: String, idx: Z, accCount: Z): Z = {
+  def scanDigitsCount(fuel: Nat, s: String, idx: BigInt, accCount: BigInt): BigInt = {
     fuel match {
       case Nat.Zero => accCount
       case Nat.Succ(rem) =>
@@ -222,7 +223,7 @@ module Json {
       val endIdx = startIdx + digits
       val tok = strSlice(s, 0z, endIdx)
       val rest = strSlice(s, endIdx, strLen(s))
-      Result.Ok[String, Pair[Json, String]](Pair.Mk(Json.JInt(strToZ(tok)), rest))
+      Result.Ok[String, Pair[Json, String]](Pair.Mk(Json.JInt(strToBigInt(tok)), rest))
     }
   }
 
@@ -358,8 +359,9 @@ module Json {
     }
   }
 
-  def jsonParse(input: String): Result[String, Json] =
+  def jsonParse(input: String): Result[String, Json] = {
     jsonParseBounded(128, input)
+  }
 
   // =========================================================================
   // Verified Properties (100% Axiom-Free)

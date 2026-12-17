@@ -72,8 +72,7 @@ class BatteriesIncludedSuite extends FunSuite {
       assert(Files.exists(jvmRes.outputPath))
       assert(jvmRes.isAxiomFree)
 
-      val cp = s"${jvmRes.outputPath.toAbsolutePath}${java.io.File.pathSeparator}${System.getProperty("java.class.path")}"
-      val runProc = new ProcessBuilder("java", "-cp", cp, "TauticStandaloneMain", "--label=demo").redirectErrorStream(true).start()
+      val runProc = new ProcessBuilder("java", "-jar", jvmRes.outputPath.toString, "--label=demo").redirectErrorStream(true).start()
       val stdout = new String(runProc.getInputStream.readAllBytes(), StandardCharsets.UTF_8)
       val exit = runProc.waitFor()
       assertEquals(exit, 0, s"Standalone binary failed:\n$stdout")
@@ -103,7 +102,7 @@ class BatteriesIncludedSuite extends FunSuite {
         |  import Prelude.*
         |  import List.*
         |  machine Counter {
-        |    state { n: Z = 0z }
+        |    state { n: BigInt = 0z }
         |    invariant { 0z <= n }
         |    action inc { state.copy(n = n + 1z) }
         |  }

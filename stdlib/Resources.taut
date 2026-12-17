@@ -1,0 +1,224 @@
+module Resources {
+  import Prelude.*
+  import List.*
+  import Effect.*
+  import Parallel.*
+
+  // Keys are single, portable names relative to one trusted directory.
+  def validKeyAt(key: String, pos: BigInt, fuel: Nat): Bool = {
+    fuel match {
+      case Nat.Zero => pos == strLen(key)
+      case Nat.Succ(n) =>
+        if (pos == strLen(key)) true
+        else if (strContains("abcdefghijklmnopqrstuvwxyz0123456789_-.", strSlice(key, pos, pos + 1z)))
+          validKeyAt(key, pos + 1z, n)
+        else false
+    }
+  }
+
+  // Win32 reserves these device names even when they have an extension.
+  def deviceName(key: String): Bool = {
+    val head = strSlice(key, 0z, 3z)
+    val suffix = strSlice(key, 3z, 4z)
+    if ((head == "con") || (head == "prn") || (head == "aux") || (head == "nul"))
+      (strLen(key) == 3z) || (suffix == ".")
+    else if ((head == "com") || (head == "lpt"))
+      (3z < strLen(key)) && strContains("0123456789", suffix) &&
+        ((strLen(key) == 4z) || (strSlice(key, 4z, 5z) == "."))
+    else false
+  }
+
+  def validKey(key: String): Bool = {
+    if ((key == "") || strContains(key, ".tautic-")) false
+    else if (strSlice(key, strLen(key) - 1z, strLen(key)) == ".") false
+    else if (deviceName(key)) false
+    else validKeyAt(key, 0z, 64)
+  }
+
+  enum Claim: Type {
+    case Read(key: String)
+    case Own(key: String)
+    case Input
+    case Output
+  }
+
+  def admissible(c: Claim): Bool = {
+    c match {
+      case Claim.Read(k) => validKey(k)
+      case Claim.Own(k) => validKey(k)
+      case Claim.Input => true
+      case Claim.Output => true
+    }
+  }
+
+  def disjoint(a: Claim, b: Claim): Bool = {
+    a match {
+      case Claim.Read(k) => b match {
+        case Claim.Own(p) => k != p
+        case _ => true
+      }
+      case Claim.Own(k) => b match {
+        case Claim.Read(p) => k != p
+        case Claim.Own(p) => k != p
+        case _ => true
+      }
+      case Claim.Input => b match {
+        case Claim.Input => false
+        case _ => true
+      }
+      case Claim.Output => b match {
+        case Claim.Output => false
+        case _ => true
+      }
+    }
+  }
+
+  // Keep the offending keys in the normal form printed by a failed refl.
+  enum AccessCheck: Type {
+    case Clear
+    case Invalid(claim: Claim)
+    case Conflict(left: Claim, right: Claim)
+  }
+
+  def checkAgainst(c: Claim, others: List[Claim]): AccessCheck = {
+    others match {
+      case List.Nil => AccessCheck.Clear
+      case List.Cons(h, t) =>
+        if (disjoint(c, h)) checkAgainst(c, t) else AccessCheck.Conflict(c, h)
+    }
+  }
+
+  def checkClaims(mine: List[Claim], others: List[Claim]): AccessCheck = {
+    mine match {
+      case List.Nil => AccessCheck.Clear
+      case List.Cons(h, t) =>
+        if (admissible(h)) checkAgainst(h, others) match {
+          case AccessCheck.Clear => checkClaims(t, others)
+          case AccessCheck.Invalid(c) => AccessCheck.Invalid(c)
+          case AccessCheck.Conflict(a, b) => AccessCheck.Conflict(a, b)
+        } else AccessCheck.Invalid(h)
+    }
+  }
+
+  def compatible(mine: List[Claim], others: List[Claim]): Bool = {
+    checkClaims(mine, others) match {
+      case AccessCheck.Clear => true
+      case _ => false
+    }
+  }
+
+  // Each operation contributes its actual resource to the index. Branches
+  // must account for all resources, including conditional effects.
+  enum Job(uses: List[Claim]): Type {
+    case Done(text: String): Job([])
+    case Stop(reason: String): Job([])
+    case Load(key: String, tail: List[Claim], next: Option[String] => Job(tail)):
+      Job(Claim.Read(key) :: tail)
+    case Save(key: String, text: String, tail: List[Claim], next: Bool => Job(tail)):
+      Job(Claim.Own(key) :: tail)
+    case Lines(key: String, seed: String, step: String => String => Option[String],
+      tail: List[Claim], next: Option[String] => Job(tail)): Job(Claim.Read(key) :: tail)
+    case Arguments(tail: List[Claim], next: List[String] => Job(tail)): Job(tail)
+    case Receive(tail: List[Claim], next: String => Job(tail)): Job(Claim.Input :: tail)
+    case Send(text: String, tail: List[Claim], next: Job(tail)): Job(Claim.Output :: tail)
+    case Skip(c: Claim, tail: List[Claim], next: Job(tail)): Job(c :: tail)
+  }
+
+  enum Group(uses: List[Claim]): Type {
+    case Empty: Group([])
+    case Add(mine: List[Claim], rest: List[Claim], job: Job(mine), more: Group(rest),
+      safe: checkClaims(mine, rest) === AccessCheck.Clear): Group(append[Claim](mine, rest))
+  }
+
+  def ResourceRow: Type = { EffAdd[Async, EffAdd[SharedIO, EffAdd[Console, EffAdd[Args, EffAdd[Fail, FileSys]]]]] }
+
+  def runJob(root: String, uses: List[Claim], job: Job(uses)): Eff[ResourceRow, String] = {
+    job match {
+      case Job.Done(text) => pure[ResourceRow, String](text)
+      case Job.Stop(reason) => raise[ResourceRow, String](reason)
+      case Job.Load(k, tail, next) =>
+        Eff.ReadFile[ResourceRow,String](prove, root ++ k,
+          (v: Option[String]) => runJob(root, tail, next(v)))
+      case Job.Save(k, text, tail, next) =>
+        Eff.ReplaceFile[ResourceRow,String](prove, root ++ k, text,
+          (ok: Bool) => runJob(root, tail, next(ok)))
+      case Job.Lines(k, seed, step, tail, next) =>
+        Eff.FoldLines[ResourceRow,String](prove, root ++ k, seed, step,
+          (v: Option[String]) => runJob(root, tail, next(v)))
+      case Job.Arguments(tail, next) =>
+        Eff.GetArgs[ResourceRow,String](prove, (xs: List[String]) => runJob(root, tail, next(xs)))
+      case Job.Receive(tail, next) =>
+        Eff.ReadLine[ResourceRow,String](prove, (s: String) => runJob(root, tail, next(s)))
+      case Job.Send(text, tail, next) =>
+        Eff.PrintLine[ResourceRow,String](prove, text, (u: Unit) => runJob(root, tail, next))
+      case Job.Skip(_, tail, next) => runJob(root, tail, next)
+    }
+  }
+
+  def jobs(root: String, uses: List[Claim], group: Group(uses)): List[Unit => Eff[ResourceRow,String]] = {
+    group match {
+      case Group.Empty => []
+      case Group.Add(mine, rest, job, more, _) =>
+        ((u: Unit) => runJob(root, mine, job)) :: jobs(root, rest, more)
+    }
+  }
+
+  def runGroup(directory: String, width: BigInt, uses: List[Claim], group: Group(uses),
+    finish: Either[String,List[String]] => Eff[ResourceRow,Unit]): Parallel[ResourceRow] = {
+    parallel[ResourceRow](width, jobs(directory ++ "/", uses, group), finish)
+  }
+
+  def yieldJob(rest: List[Claim], text: String): Job(rest) = {
+    rest match {
+      case List.Nil => Job.Done(text)
+      case List.Cons(c, tail) => Job.Skip(c, tail, yieldJob(tail, text))
+    }
+  }
+
+  // Fail-fast operations preserve all later claims even on the error path.
+  def stopJob(rest: List[Claim], reason: String): Job(rest) = {
+    rest match {
+      case List.Nil => Job.Stop(reason)
+      case List.Cons(c, tail) => Job.Skip(c, tail, stopJob(tail, reason))
+    }
+  }
+
+  def taskLoad(key: String, rest: List[Claim], next: String => Job(rest)):
+    Job(Claim.Read(key) :: rest) = {
+    Job.Load(key, rest, (data: Option[String]) => data match {
+      case Option.None => stopJob(rest, "load failed: " ++ key)
+      case Option.Some(text) => next(text)
+    })
+  }
+
+  def taskSave(key: String, text: String, rest: List[Claim], next: Unit => Job(rest)):
+    Job(Claim.Own(key) :: rest) = {
+    Job.Save(key, text, rest, (ok: Bool) =>
+      if (ok) next(Unit.Mk) else stopJob(rest, "save failed: " ++ key))
+  }
+
+  def taskLines(key: String, seed: String, step: String => String => Option[String],
+    rest: List[Claim], next: String => Job(rest)): Job(Claim.Read(key) :: rest) = {
+    Job.Lines(key, seed, step, rest, (data: Option[String]) => data match {
+      case Option.None => stopJob(rest, "lines failed: " ++ key)
+      case Option.Some(text) => next(text)
+    })
+  }
+
+  def printTaskValues(xs: List[String]): Eff[ResourceRow,Unit] = {
+    xs match {
+      case List.Nil => pure[ResourceRow,Unit](Unit.Mk)
+      case List.Cons(text, more) => do {
+        val u <- printLine[ResourceRow](text)
+        printTaskValues(more)
+      }
+    }
+  }
+
+  def printTaskResults(result: Either[String,List[String]]): Eff[ResourceRow,Unit] = {
+    result match {
+      case Either.Left(error) => raise[ResourceRow,Unit](error)
+      case Either.Right(xs) => printTaskValues(xs)
+    }
+  }
+}

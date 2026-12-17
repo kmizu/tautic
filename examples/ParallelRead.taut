@@ -1,0 +1,34 @@
+module ParallelRead {
+  import Prelude.*
+  import List.*
+  import Effect.*
+  import Scope.*
+
+  def Row: Type = { EffAdd[Args, EffAdd[Console, EffAdd[Fail, EffAdd[Async, FileSys]]]] }
+
+  def showPair(x: String, y: String): Unit + Row! = {
+    do {
+      val result <- runScope[Row](twoReads(x, y))
+      result match {
+        case Option.None => raise[Row, Unit]("Read group failed")
+        case Option.Some(pair) => printLine[Row](pair.first ++ "|" ++ pair.second)
+      }
+    }
+  }
+
+  def main: Unit + (Args, Console, Fail, Async, FileSys)! = {
+    do {
+      val args <- getArgs[Row]()
+      args match {
+        case List.Cons(a, List.Cons(b, List.Nil)) => showPair(a, b)
+        case _ => raise[Row, Unit]("Usage: pair LEFT RIGHT")
+      }
+    }
+  }
+
+  property ordered:
+    runEffect[Row, Unit](main, EffWorld(["x", "y"], [], [], [FileEntry("y", "B"), FileEntry("x", "A")])).world.stdout === ["A|B"] = by { refl }
+
+  property noPartial:
+    runEffect[Row, Unit](main, EffWorld(["x", "y"], [], [], [FileEntry("x", "A")])).world.stdout === List.Nil[String] = by { refl }
+}

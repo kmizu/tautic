@@ -10,29 +10,30 @@ module VerifiedBookingApp {
   //    Run live: `./bin/tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict`
   // =========================================================================
 
-  def Capacity: Z     = 50z
-  def InitialFunds: Z = 100_000z
-  def TicketPrice: Z  = 5_000z
-  def CancelFee: Z    = 1_000z
-  def RefundAmount: Z = 4_000z
+  def Capacity: BigInt     = { 50z }
+  def InitialFunds: BigInt = { 100_000z }
+  def TicketPrice: BigInt  = { 5_000z }
+  def CancelFee: BigInt    = { 1_000z }
+  def RefundAmount: BigInt = { 4_000z }
 
   case class BookingState(
-    available: Z,
-    held: Z,
-    confirmed: Z,
-    customerBalance: Z,
-    venueRevenue: Z
+    available: BigInt,
+    held: BigInt,
+    confirmed: BigInt,
+    customerBalance: BigInt,
+    venueRevenue: BigInt
   )
 
-  def initBooking: BookingState =
+  def initBooking: BookingState = {
     BookingState(Capacity, 0z, 0z, InitialFunds, 0z)
+  }
 
   def bookingJson(s: BookingState): String = {
-    "{\"available\":" ++ zToString(s.available) ++
-      ",\"held\":" ++ zToString(s.held) ++
-      ",\"confirmed\":" ++ zToString(s.confirmed) ++
-      ",\"customerBalance\":" ++ zToString(s.customerBalance) ++
-      ",\"venueRevenue\":" ++ zToString(s.venueRevenue) ++ "}"
+    "{\"available\":" ++ bigIntToString(s.available) ++
+      ",\"held\":" ++ bigIntToString(s.held) ++
+      ",\"confirmed\":" ++ bigIntToString(s.confirmed) ++
+      ",\"customerBalance\":" ++ bigIntToString(s.customerBalance) ++
+      ",\"venueRevenue\":" ++ bigIntToString(s.venueRevenue) ++ "}"
   }
 
   def renderBookingPage(s: BookingState): String = {
@@ -40,8 +41,8 @@ module VerifiedBookingApp {
       "Tautic Verified Seat Booking",
       [
         h1("Tautic Verified Concert Seat Booking"),
-        p("Seats: available=" ++ zToString(s.available) ++ ", held=" ++ zToString(s.held) ++ ", confirmed=" ++ zToString(s.confirmed) ++ " (capacity " ++ zToString(Capacity) ++ ")"),
-        p("Accounting: customer=" ++ zToString(s.customerBalance) ++ ", venueRevenue=" ++ zToString(s.venueRevenue)),
+        p("Seats: available=" ++ bigIntToString(s.available) ++ ", held=" ++ bigIntToString(s.held) ++ ", confirmed=" ++ bigIntToString(s.confirmed) ++ " (capacity " ++ bigIntToString(Capacity) ++ ")"),
+        p("Accounting: customer=" ++ bigIntToString(s.customerBalance) ++ ", venueRevenue=" ++ bigIntToString(s.venueRevenue)),
         postButton("/api/hold", "1. Hold Seat"),
         postButton("/api/confirm", "2. Confirm & Pay (5,000)"),
         postButton("/api/release", "Release Hold"),
@@ -110,24 +111,26 @@ module VerifiedBookingApp {
     }
   }
 
-  def app: WebApp[BookingState] =
+  def app: WebApp[BookingState] = {
     WebApp[BookingState](initBooking, (s: BookingState) => (req: HttpRequest) => handleBooking(s, req))
+  }
 
   // =========================================================================
   // 2. Universal No-Double-Booking & Fee-Refund Guarantees (0 Axioms!)
   // =========================================================================
 
   // Seat conservation (NO double-booking!) + Exact money conservation (even with cancellation fees!)
-  def BookingInv(s: BookingState): Prop =
-    (0z <= s.available) /\
-    (0z <= s.held) /\
-    (0z <= s.confirmed) /\
-    (s.available + s.held + s.confirmed === Capacity) /\
-    (0z <= s.customerBalance) /\
-    (0z <= s.venueRevenue) /\
+  def BookingInv(s: BookingState): Prop = {
+    (0z <= s.available) and
+    (0z <= s.held) and
+    (0z <= s.confirmed) and
+    (s.available + s.held + s.confirmed === Capacity) and
+    (0z <= s.customerBalance) and
+    (0z <= s.venueRevenue) and
     (s.customerBalance + s.venueRevenue === InitialFunds)
+  }
 
-  def NoServerError(r: HttpResponse): Prop = (200z <= r.status) /\ (r.status <= 499z)
+  def NoServerError(r: HttpResponse): Prop = { (200z <= r.status) and (r.status <= 499z) }
 
   property initBookingValid: BookingInv(initBooking) = by {
     omega
@@ -197,18 +200,20 @@ module VerifiedBookingApp {
   }
 
   // Sold-out protection: when available === 0, holding a seat ALWAYS returns 400!
-  property soldOutRejectsHold(h: Z, c: Z, bal: Z, rev: Z):
+  property soldOutRejectsHold(h: BigInt, c: BigInt, bal: BigInt, rev: BigInt):
     handleBooking(BookingState(0z, h, c, bal, rev), HttpRequest(HttpMethod.Post, "/api/hold", "")).response.status === 400z = by {
     reflexivity
   }
 
   // LTL Liveness (`Eventually Confirmed`)
-  def bookingSession: List[HttpRequest] = [
-    HttpRequest(HttpMethod.Post, "/api/hold", ""),
-    HttpRequest(HttpMethod.Post, "/api/confirm", "")
-  ]
+  def bookingSession: List[HttpRequest] = {
+    [
+      HttpRequest(HttpMethod.Post, "/api/hold", ""),
+      HttpRequest(HttpMethod.Post, "/api/confirm", "")
+    ]
+  }
 
-  def HasConfirmedSeat(s: BookingState): Prop = (1z <= s.confirmed) === true
+  def HasConfirmedSeat(s: BookingState): Prop = { (1z <= s.confirmed) === true }
 
   property bookingEventuallyConfirms:
     Eventually[BookingState](HasConfirmedSeat, runTrace[BookingState](app, app.init, bookingSession)) = by {

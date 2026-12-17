@@ -1,0 +1,27 @@
+object QuickStreams {
+  import Resources.*
+
+  def size(borrow text: String): BigInt = { text.length }
+  def longest(acc: String, line: String): Option[String] = {
+    if (size(line) > size(acc)) Option.Some[String](line) else Option.Some[String](acc)
+  }
+
+  def main = {
+    parallel(limit = 2)(
+      do {
+        n <- lines("input.txt", "0") { (acc, line) =>
+          Option.Some[String]((strToBigInt(acc) + 1).toString)
+        }
+        yield "lines=" + n
+      },
+      do {
+        text <- lines("input.txt", "") { (acc, line) => longest(acc, line) }
+        yield "longest=" + text
+      }
+    )
+  }
+
+  property measured:
+    serialSchedule[ResourceRow](main, EffWorld([], [], [], [FileEntry("./input.txt", "ab\nc")])).world.stdout ===
+      ["lines=2", "longest=ab"] = by { refl }
+}

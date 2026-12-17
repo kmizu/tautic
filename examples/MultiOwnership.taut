@@ -1,0 +1,35 @@
+module MultiOwnership {
+  import Prelude.*
+
+  @borrowed(left, right)
+  def combinedSize(left: String, right: String): BigInt = { strLen(left) + strLen(right) }
+
+  @owned(first, second)
+  @borrowed(label)
+  def choose(first: String, second: String, label: String, limit: BigInt): String = {
+    val n = combinedSize(borrow(first), borrow(label))
+    if (n < limit) {
+      discard(second)
+      release(first)
+    } else {
+      discard(first)
+      release(second)
+    }
+  }
+
+  def select(a: String, b: String, c: String, limit: BigInt): String = {
+    val alias = a
+    val original = alias
+    withOwners(original, b, c, (x: String, y: String, label: String) => {
+      val winner = choose(move(x), move(y), borrow(label), limit)
+      val check = combinedSize(borrow(winner), borrow(label))
+      discard(label)
+      release(winner)
+    })
+  }
+
+  property firstChoice: select("ab", "cd", "id", 5z) === "ab" = by { refl }
+  property secondChoice: select("ab", "cd", "id", 4z) === "cd" = by { refl }
+
+  def main: String = { select("first", "second", "tag", 8z) }
+}

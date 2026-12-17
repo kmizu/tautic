@@ -369,7 +369,7 @@ object StudioServer {
 
   private def discoverCuratedFiles(): List[CuratedItem] = {
     val candidates = List(
-      CuratedItem("beginner-tour", "Beginner's Tour: First 15 Minutes (Functions, Contracts & machine)", "Examples", "Friendly runnable tour covering Z, String, |>, case class, = verify, #refute, @ground, and machine PiggyBank (0 axioms).", Paths.get("examples/BeginnerTour.taut")),
+      CuratedItem("beginner-tour", "Beginner's Tour: First 15 Minutes (Functions, Contracts & machine)", "Examples", "Friendly runnable tour covering BigInt, String, |>, case class, = verify, #refute, @ground, and machine PiggyBank (0 axioms).", Paths.get("examples/BeginnerTour.taut")),
       CuratedItem("batteries-included", "Batteries-Included App: SInt16/32/64, #model_check, Math/Set/Csv/Cli", "Examples", "Standalone-compilable app with SInt16/32/64, built-in BFS #model_check, Math, Set, Csv, and Cli (0 axioms).", Paths.get("examples/BatteriesIncludedApp.taut")),
       CuratedItem("showcase", "Showcase: calc, arith, Queue & Sort", "Examples", "Tour of list literals, calc blocks, one-word arith, and verified Queue.", Paths.get("examples/Showcase.taut")),
       CuratedItem("ai-native-showcase", "AI-Native Showcase: @ground, machine & verify { ... }", "Examples", "Showcases @ground + ensures propagation, bidirectional constructors, first-class verified machine, and verify { induct(...) } (0 axioms).", Paths.get("examples/AiNativeShowcase.taut")),
@@ -377,6 +377,7 @@ object StudioServer {
       CuratedItem("verified-contracts", "Verified Contracts: requires/ensures, assert, Refinements, Int & Map", "Examples", "Design-by-Contract with automatic precondition/postcondition verification, inline assert, { x: T | P(x) }, Int, and Map.", Paths.get("examples/VerifiedContracts.taut")),
       CuratedItem("verified-machine-int", "Verified Machine Integers: Int32, Int64, UInt32 & UInt64", "Examples", "Overflow-free Int32/Int64/UInt32/UInt64 arithmetic, checked/saturating/wrapping ops, and safe widening/narrowing (0 axioms).", Paths.get("examples/VerifiedMachineInt.taut")),
       CuratedItem("hello-app", "HelloApp: Runnable CLI App (String + Int32 + AppIO)", "Examples", "Real runnable CLI application using String, overflow-free Int32, do-notation AppIO, and verified stdout properties.", Paths.get("examples/HelloApp.taut")),
+      CuratedItem("verified-quota", "Verified Quota: transitions and effect contracts", "Examples", "Check each reservation step, prove the file write contract and simulate the complete CLI.", Paths.get("examples/VerifiedQuota.taut")),
       CuratedItem("verified-effects", "Verified Effects: T + (Console, FileSys, Fail)! & MemFS", "Examples", "Additive algebraic effects with least-privilege capability checks, liftEff, handleFail, MemFS formal proofs, and live tautic run.", Paths.get("examples/VerifiedEffects.taut")),
       CuratedItem("verified-web-app", "Verified Web App: HTTP Server + LTL Temporal Logic", "Examples", "Live HTTP Task Board (HTML + JSON API) with universal Always/No5xx safety proofs, 401 auth safety, and LTL Until/Eventually.", Paths.get("examples/VerifiedWebApp.taut")),
       CuratedItem("verified-ecommerce-app", "Verified E-Commerce App: Inventory, Payment & Refund Ledger", "Examples", "Live HTTP E-Commerce app proving zero overselling, exact money conservation, no unpaid shipping, and no double-refund (0 axioms).", Paths.get("examples/VerifiedEcommerceApp.taut")),
@@ -397,7 +398,7 @@ object StudioServer {
       CuratedItem("stdlib-queue", "stdlib/Queue.taut", "Stdlib", "Verified amortized two-stack functional Queue.", Paths.get("stdlib/Queue.taut")),
       CuratedItem("stdlib-tree", "stdlib/Tree.taut", "Stdlib", "Verified binary trees with dual induction hypotheses.", Paths.get("stdlib/Tree.taut")),
       CuratedItem("stdlib-nat", "stdlib/Nat.taut", "Stdlib", "Natural numbers, arithmetic semiring laws, and ordering.", Paths.get("stdlib/Nat.taut")),
-      CuratedItem("stdlib-machine-int", "stdlib/MachineInt.taut", "Stdlib", "0-axiom Int32, Int64, UInt32, UInt64 over primitive Z with overflow-free, checked, saturating, and wrapping arithmetic.", Paths.get("stdlib/MachineInt.taut")),
+      CuratedItem("stdlib-machine-int", "stdlib/MachineInt.taut", "Stdlib", "0-axiom Int32, Int64, UInt32, UInt64 over primitive BigInt with overflow-free, checked, saturating, and wrapping arithmetic.", Paths.get("stdlib/MachineInt.taut")),
       CuratedItem("stdlib-list", "stdlib/List.taut", "Stdlib", "Polymorphic lists, reverseReverse, mapFusion, and length laws.", Paths.get("stdlib/List.taut")),
       CuratedItem("stdlib-verify", "stdlib/Verify.taut", "Stdlib", "0-axiom foldLeft, ForallList, foldInvariant, and collection preservation properties.", Paths.get("stdlib/Verify.taut")),
       CuratedItem("stdlib-result", "stdlib/Result.taut", "Stdlib", "0-axiom Result[E, A] error handling with verified functor & monad laws.", Paths.get("stdlib/Result.taut")),
@@ -426,7 +427,7 @@ object StudioServer {
     case "E020" => "Some proof goals remain open — inspect the remaining goal(s) or place `?todo` to see tailored tactic suggestions."
     case "E090" => "Falsified specification: the bounded counterexample finder discovered concrete inputs that violate this property, ensures contract, or machine invariant. Inspect the counterexample bindings and fix the specification or code."
     case "E091" => "#refute did not find a counterexample: the proposition may be valid, or its preconditions may be unsatisfiable (vacuous)."
-    case "E092" => "#model_check failed: the built-in BFS model checker detected an invariant/always violation (with shortest counterexample trace) or could not reach the target state."
+    case "E092" => "#model_check failed or was inconclusive. Check the predicate type, bounds, argument domains, and any state or transition trace."
     case _ => "Tip: You can replace an unfinished proof step with `?help` to inspect the exact hypotheses, goal type, and suggested tactics."
   }
 

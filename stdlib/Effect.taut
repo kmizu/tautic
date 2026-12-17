@@ -1,6 +1,7 @@
 module Effect {
   import Prelude.*
   import List.*
+  import Region.*
 
   // =========================================================================
   // Algebraic Effect Capabilities & Additive Effect Rows (`T + (E1, E2)!`)
@@ -11,6 +12,7 @@ module Effect {
 
   enum Pure: Type { case Mk }
   enum Console: Type { case Mk }
+  enum Async: Type { case Mk }
   enum FileSys: Type { case Mk }
   enum Args: Type { case Mk }
   enum Fail: Type { case Mk }
@@ -51,12 +53,18 @@ module Effect {
     case ReadLine(ev: HasEff[Console](E), next: String => Eff[E, Result])
     case ReadFile(ev: HasEff[FileSys](E), path: String, next: Option[String] => Eff[E, Result])
     case WriteFile(ev: HasEff[FileSys](E), path: String, content: String, next: Bool => Eff[E, Result])
+    case ReplaceFile(ev: HasEff[FileSys](E), path: String, content: String, next: Bool => Eff[E, Result])
+    case StreamGroup(fs: HasEff[FileSys](E), asyncEv: HasEff[Async](E), files: List[String], width: BigInt, seed: String, step: String => String => Option[String], next: Either[String, String] => Eff[E, Result])
+    case ReadBoth(fs: HasEff[FileSys](E), asyncEv: HasEff[Async](E), left: String, right: String, next: Option[Pair[String, String]] => Eff[E, Result])
+    case Local(initial: List[String], code: Region, next: Option[String] => Eff[E, Result])
+    case FoldLines(ev: HasEff[FileSys](E), path: String, seed: String, step: String => String => Option[String], next: Option[String] => Eff[E, Result])
+    case CompareReplace(ev: HasEff[FileSys](E), path: String, expected: String, content: String, next: Option[Bool] => Eff[E, Result])
     case GetArgs(ev: HasEff[Args](E), next: List[String] => Eff[E, Result])
     case Raise(ev: HasEff[Fail](E), message: String)
   }
 
   // Smart constructors — `HasEff` evidence is synthesized automatically!
-  def pure[E, A](value: A): Eff[E, A] = Eff.Pure[E, A](value)
+  def pure[E, A](value: A): Eff[E, A] = { Eff.Pure[E, A](value) }
 
   def printLine[E](text: String): Eff[E, Unit]
     requires (HasEff[Console](E)) = {
@@ -83,6 +91,41 @@ module Effect {
     Eff.WriteFile[E, Bool](prove, path, content, (ok: Bool) => Eff.Pure[E, Bool](ok))
   }
 
+  // Atomically publish a complete new file in an existing directory.
+  def replaceFile[E](path: String, content: String): Eff[E, Bool]
+    requires (HasEff[FileSys](E)) = {
+    Eff.ReplaceFile[E, Bool](prove, path, content, (ok: Bool) => Eff.Pure[E, Bool](ok))
+  }
+
+  def streamGroup[E](files: List[String], width: BigInt, seed: String, step: String => String => Option[String]): Eff[E, Either[String, String]]
+    requires (HasEff[FileSys](E))
+    requires (HasEff[Async](E)) = {
+    Eff.StreamGroup[E, Either[String, String]](prove, prove, files, width, seed, step,
+      (r: Either[String, String]) => Eff.Pure[E, Either[String, String]](r))
+  }
+
+  def readBoth[E](left: String, right: String): Eff[E, Option[Pair[String, String]]]
+    requires (HasEff[FileSys](E))
+    requires (HasEff[Async](E)) = {
+    Eff.ReadBoth[E, Option[Pair[String, String]]](prove, prove, left, right,
+      (r: Option[Pair[String, String]]) => Eff.Pure[E, Option[Pair[String, String]]](r))
+  }
+
+  // The only observable result of the private allocation is an immutable string.
+  def localMemory[E](initial: List[String], code: Region): Eff[E, Option[String]] = {
+    Eff.Local[E,Option[String]](initial, code, (r: Option[String]) => pure[E,Option[String]](r))
+  }
+
+  def foldLines[E](path: String, seed: String, step: String => String => Option[String]): Eff[E, Option[String]]
+    requires (HasEff[FileSys](E)) = {
+    Eff.FoldLines[E, Option[String]](prove, path, seed, step, (r: Option[String]) => Eff.Pure[E, Option[String]](r))
+  }
+
+  def compareReplace[E](path: String, expected: String, content: String): Eff[E, Option[Bool]]
+    requires (HasEff[FileSys](E)) = {
+    Eff.CompareReplace[E, Option[Bool]](prove, path, expected, content, (r: Option[Bool]) => Eff.Pure[E, Option[Bool]](r))
+  }
+
   def getArgs[E]: Eff[E, List[String]]
     requires (HasEff[Args](E)) = {
     Eff.GetArgs[E, List[String]](prove, (args: List[String]) => Eff.Pure[E, List[String]](args))
@@ -102,6 +145,17 @@ module Effect {
       case Eff.ReadLine(ev, next)        => Eff.ReadLine[E, B](ev, (line: String) => bind[E, A, B](next(line), cont))
       case Eff.ReadFile(ev, p, next)     => Eff.ReadFile[E, B](ev, p, (opt: Option[String]) => bind[E, A, B](next(opt), cont))
       case Eff.WriteFile(ev, p, c, next) => Eff.WriteFile[E, B](ev, p, c, (ok: Bool) => bind[E, A, B](next(ok), cont))
+      case Eff.ReplaceFile(ev, p, c, next) => Eff.ReplaceFile[E, B](ev, p, c, (ok: Bool) => bind[E, A, B](next(ok), cont))
+      case Eff.StreamGroup(fs, ae, xs, width, seed, step, next) =>
+        Eff.StreamGroup[E, B](fs, ae, xs, width, seed, step, (r: Either[String, String]) => bind[E, A, B](next(r), cont))
+      case Eff.ReadBoth(fs, ae, x, y, next) =>
+        Eff.ReadBoth[E, B](fs, ae, x, y, (r: Option[Pair[String, String]]) => bind[E, A, B](next(r), cont))
+      case Eff.Local(initial, code, next) =>
+        Eff.Local[E, B](initial, code, (r: Option[String]) => bind[E, A, B](next(r), cont))
+      case Eff.FoldLines(ev, p, seed, step, next) =>
+        Eff.FoldLines[E, B](ev, p, seed, step, (r: Option[String]) => bind[E, A, B](next(r), cont))
+      case Eff.CompareReplace(ev, p, old, c, next) =>
+        Eff.CompareReplace[E, B](ev, p, old, c, (r: Option[Bool]) => bind[E, A, B](next(r), cont))
       case Eff.GetArgs(ev, next)         => Eff.GetArgs[E, B](ev, (args: List[String]) => bind[E, A, B](next(args), cont))
       case Eff.Raise(ev, msg)            => Eff.Raise[E, B](ev, msg)
     }
@@ -122,6 +176,18 @@ module Effect {
         Eff.ReadFile[Row, A](subRowApply[FileSys, Sub, Row](sub, ev), p, (opt: Option[String]) => liftEffWith[Sub, Row, A](next(opt), sub))
       case Eff.WriteFile(ev, p, c, next) =>
         Eff.WriteFile[Row, A](subRowApply[FileSys, Sub, Row](sub, ev), p, c, (ok: Bool) => liftEffWith[Sub, Row, A](next(ok), sub))
+      case Eff.ReplaceFile(ev, p, c, next) =>
+        Eff.ReplaceFile[Row, A](subRowApply[FileSys, Sub, Row](sub, ev), p, c, (ok: Bool) => liftEffWith[Sub, Row, A](next(ok), sub))
+      case Eff.StreamGroup(fs, ae, xs, width, seed, step, next) =>
+        Eff.StreamGroup[Row, A](subRowApply[FileSys, Sub, Row](sub, fs), subRowApply[Async, Sub, Row](sub, ae), xs, width, seed, step, (r: Either[String, String]) => liftEffWith[Sub, Row, A](next(r), sub))
+      case Eff.ReadBoth(fs, ae, x, y, next) =>
+        Eff.ReadBoth[Row, A](subRowApply[FileSys, Sub, Row](sub, fs), subRowApply[Async, Sub, Row](sub, ae), x, y, (r: Option[Pair[String, String]]) => liftEffWith[Sub, Row, A](next(r), sub))
+      case Eff.Local(initial, code, next) =>
+        Eff.Local[Row, A](initial, code, (r: Option[String]) => liftEffWith[Sub, Row, A](next(r), sub))
+      case Eff.FoldLines(ev, p, seed, step, next) =>
+        Eff.FoldLines[Row, A](subRowApply[FileSys, Sub, Row](sub, ev), p, seed, step, (r: Option[String]) => liftEffWith[Sub, Row, A](next(r), sub))
+      case Eff.CompareReplace(ev, p, old, c, next) =>
+        Eff.CompareReplace[Row, A](subRowApply[FileSys, Sub, Row](sub, ev), p, old, c, (r: Option[Bool]) => liftEffWith[Sub, Row, A](next(r), sub))
       case Eff.GetArgs(ev, next) =>
         Eff.GetArgs[Row, A](subRowApply[Args, Sub, Row](sub, ev), (args: List[String]) => liftEffWith[Sub, Row, A](next(args), sub))
       case Eff.Raise(ev, msg) =>
@@ -144,7 +210,126 @@ module Effect {
       case Eff.ReadLine(ev, next)        => Eff.ReadLine[E, A](ev, (line: String) => handleFail[E, A](next(line), onError))
       case Eff.ReadFile(ev, p, next)     => Eff.ReadFile[E, A](ev, p, (opt: Option[String]) => handleFail[E, A](next(opt), onError))
       case Eff.WriteFile(ev, p, c, next) => Eff.WriteFile[E, A](ev, p, c, (ok: Bool) => handleFail[E, A](next(ok), onError))
+      case Eff.ReplaceFile(ev, p, c, next) => Eff.ReplaceFile[E, A](ev, p, c, (ok: Bool) => handleFail[E, A](next(ok), onError))
+      case Eff.StreamGroup(fs, ae, xs, width, seed, step, next) =>
+        Eff.StreamGroup[E, A](fs, ae, xs, width, seed, step, (r: Either[String, String]) => handleFail[E, A](next(r), onError))
+      case Eff.ReadBoth(fs, ae, x, y, next) =>
+        Eff.ReadBoth[E, A](fs, ae, x, y, (r: Option[Pair[String, String]]) => handleFail[E, A](next(r), onError))
+      case Eff.Local(initial, code, next) =>
+        Eff.Local[E, A](initial, code, (r: Option[String]) => handleFail[E, A](next(r), onError))
+      case Eff.FoldLines(ev, p, seed, step, next) =>
+        Eff.FoldLines[E, A](ev, p, seed, step, (r: Option[String]) => handleFail[E, A](next(r), onError))
+      case Eff.CompareReplace(ev, p, old, c, next) =>
+        Eff.CompareReplace[E, A](ev, p, old, c, (r: Option[Bool]) => handleFail[E, A](next(r), onError))
       case Eff.GetArgs(ev, next)         => Eff.GetArgs[E, A](ev, (args: List[String]) => handleFail[E, A](next(args), onError))
+    }
+  }
+
+  // Turn a negative host acknowledgement into an explicit Fail before continuing.
+  def writeChecked[E](path: String, content: String): Eff[E, Unit]
+    requires (HasEff[FileSys](E))
+    requires (HasEff[Fail](E)) = {
+    do {
+      val ok <- writeFile[E](path, content)
+      if (ok) pure[E, Unit](Unit.Mk) else raise[E, Unit]("Write failed: " ++ path)
+    }
+  }
+
+  def replaceChecked[E](path: String, content: String): Eff[E, Unit]
+    requires (HasEff[FileSys](E))
+    requires (HasEff[Fail](E)) = {
+    do {
+      val ok <- replaceFile[E](path, content)
+      if (ok) pure[E, Unit](Unit.Mk) else raise[E, Unit]("Replace failed: " ++ path)
+    }
+  }
+
+  // Outcome specification quantified over ALL replies, including missing files
+  // and failed writes. Does not assume a particular filesystem or input stream.
+  def effWP[E, A](program: Eff[E, A], success: A => Prop, failure: String => Prop): Prop = {
+    program match {
+      case Eff.Pure(v) => success(v)
+      case Eff.Raise(_, msg) => failure(msg)
+      case Eff.PrintLine(_, _, k) => effWP[E, A](k(Unit.Mk), success, failure)
+      case Eff.Print(_, _, k) => effWP[E, A](k(Unit.Mk), success, failure)
+      case Eff.ReadLine(_, k) =>
+        forall (s: String) => effWP[E, A](k(s), success, failure)
+      case Eff.ReadFile(_, _, k) =>
+        forall (r: Option[String]) => effWP[E, A](k(r), success, failure)
+      case Eff.WriteFile(_, _, _, k) =>
+        forall (ok: Bool) => effWP[E, A](k(ok), success, failure)
+      case Eff.ReplaceFile(_, _, _, k) =>
+        forall (ok: Bool) => effWP[E, A](k(ok), success, failure)
+      case Eff.StreamGroup(_, _, _, _, _, _, k) =>
+        forall (r: Either[String, String]) => effWP[E, A](k(r), success, failure)
+      case Eff.ReadBoth(_, _, _, _, k) =>
+        forall (r: Option[Pair[String, String]]) => effWP[E, A](k(r), success, failure)
+      case Eff.Local(initial, code, k) =>
+        effWP[E, A](k(simulateRegion(code, initial)), success, failure)
+      case Eff.FoldLines(_, _, _, _, k) =>
+        forall (r: Option[String]) => effWP[E, A](k(r), success, failure)
+      case Eff.CompareReplace(_, _, _, _, k) =>
+        forall (r: Option[Bool]) => effWP[E, A](k(r), success, failure)
+      case Eff.GetArgs(_, k) =>
+        forall (args: List[String]) => effWP[E, A](k(args), success, failure)
+    }
+  }
+
+  property effWPBind[E, A, B](program: Eff[E, A], cont: A => Eff[E, B],
+    success: B => Prop, failure: String => Prop):
+    effWP[E, A](program, (x: A) => effWP[E, B](cont(x), success, failure), failure) =>
+    effWP[E, B](bind[E, A, B](program, cont), success, failure) = by {
+    induction(program) {
+      case Pure(v) => {
+        intro(h)
+        exact(h)
+      }
+      case Raise(ev, msg) => {
+        intro(h)
+        exact(h)
+      }
+      case PrintLine(ev, s, k, ih) => { exact(ih(Unit.Mk)) }
+      case Print(ev, s, k, ih) => { exact(ih(Unit.Mk)) }
+      case ReadLine(ev, k, ih) => {
+        intros(h, s)
+        exact(ih(s, h(s)))
+      }
+      case ReadFile(ev, p, k, ih) => {
+        intros(h, r)
+        exact(ih(r, h(r)))
+      }
+      case WriteFile(ev, p, c, k, ih) => {
+        intros(h, ok)
+        exact(ih(ok, h(ok)))
+      }
+      case ReplaceFile(ev, p, c, k, ih) => {
+        intros(h, ok)
+        exact(ih(ok, h(ok)))
+      }
+      case StreamGroup(fs, ae, xs, width, seed, step, k, ih) => {
+        intros(h, r)
+        exact(ih(r, h(r)))
+      }
+      case ReadBoth(fs, ae, x, y, k, ih) => {
+        intros(h, r)
+        exact(ih(r, h(r)))
+      }
+      case Local(initial, code, k, ih) => {
+        intros(h)
+        exact(ih(simulateRegion(code, initial), h))
+      }
+      case FoldLines(ev, p, seed, step, k, ih) => {
+        intros(h, r)
+        exact(ih(r, h(r)))
+      }
+      case CompareReplace(ev, p, old, c, k, ih) => {
+        intros(h, r)
+        exact(ih(r, h(r)))
+      }
+      case GetArgs(ev, k, ih) => {
+        intros(h, args)
+        exact(ih(args, h(args)))
+      }
     }
   }
 
@@ -179,38 +364,276 @@ module Effect {
 
   case class EffResult[A](outcome: Either[String, A], world: EffWorld)
 
-  def emptyWorld: EffWorld =
+  def emptyWorld: EffWorld = {
     EffWorld(List.Nil[String], List.Nil[String], List.Nil[String], List.Nil[FileEntry])
+  }
 
-  def runEffect[E, A](program: Eff[E, A], world: EffWorld): EffResult[A] = {
+  // Keep output in reverse order until termination. Each new output is O(1).
+  def reverseOutput(xs: List[String], acc: List[String]): List[String] = {
+    xs match {
+      case List.Nil => acc
+      case List.Cons(h, t) => reverseOutput(t, h :: acc)
+    }
+  }
+
+  def finishOutput(world: EffWorld, pending: List[String]): EffWorld = {
+    pending match {
+      case List.Nil => world
+      case List.Cons(_, _) =>
+        EffWorld(world.args, world.stdin, append[String](world.stdout, reverseOutput(pending, [])), world.files)
+    }
+  }
+
+  def readReply(world: EffWorld, path: String, ok: Bool): Option[String] = {
+    if (ok) fsRead(world.files, path) else Option.None[String]
+  }
+
+  def afterWrite(world: EffWorld, path: String, content: String, ok: Bool): EffWorld = {
+    if (ok) EffWorld(world.args, world.stdin, world.stdout, fsWrite(world.files, path, content)) else world
+  }
+
+  // Model a bounded file reader. Exhausting the simulation budget is a read failure.
+  def foldText(fuel: Nat, text: String, acc: String, step: String => String => Option[String]): Option[String] = {
+    fuel match {
+      case Nat.Zero => if (text == "") Option.Some[String](acc) else Option.None[String]
+      case Nat.Succ(rest) =>
+        if (text == "") Option.Some[String](acc)
+        else {
+          val pos = strIndexOf(text, "\n")
+          if (pos < 0z) step(acc)(text)
+          else {
+            val line = strSlice(text, 0z, pos)
+            val clean = if (strSlice(line, pos - 1z, pos) == "\r") strSlice(line, 0z, pos - 1z) else line
+            step(acc)(clean) match {
+              case Option.None => Option.None[String]
+              case Option.Some(a) => foldText(rest, strSlice(text, pos + 1z, strLen(text)), a, step)
+            }
+          }
+        }
+    }
+  }
+
+  def bothReply(w: EffWorld, x: String, y: String, allow: String => Bool): Option[Pair[String, String]] = {
+    readReply(w, x, allow(x)) match {
+      case Option.None => Option.None[Pair[String, String]]
+      case Option.Some(a) =>
+        readReply(w, y, allow(y)) match {
+          case Option.None => Option.None[Pair[String, String]]
+          case Option.Some(b) => Option.Some[Pair[String, String]](Pair.Mk(a, b))
+        }
+    }
+  }
+
+  def foldReply(limit: Nat, input: Option[String], seed: String, step: String => String => Option[String]): Option[String] = {
+    input match {
+      case Option.None => Option.None[String]
+      case Option.Some(text) => foldText(limit, text, seed, step)
+    }
+  }
+
+  def groupReply(limit: Nat, w: EffWorld, xs: List[String], width: BigInt, seed: String,
+    step: String => String => Option[String], allow: String => Bool): Either[String, String] = {
+    xs match {
+      case List.Nil =>
+        if ((1z <= width) && (width <= 64z)) Either.Right[String, String](seed)
+        else Either.Left[String, String]("width")
+      case List.Cons(path, rest) =>
+        if ((width < 1z) || (64z < width)) Either.Left[String, String]("width")
+        else readReply(w, path, allow(path)) match {
+          case Option.None => Either.Left[String, String]("read:" ++ path)
+          case Option.Some(text) =>
+            foldText(limit, text, seed, step) match {
+              case Option.None => Either.Left[String, String]("stop:" ++ path)
+              case Option.Some(next) => groupReply(limit, w, rest, width, next, step, allow)
+            }
+        }
+    }
+  }
+
+  def compareReply(input: Option[String], old: String, permit: Bool): Option[Bool] = {
+    input match {
+      case Option.None => Option.None[Bool]
+      case Option.Some(s) =>
+        if (s == old) {
+          if (permit) Option.Some[Bool](true) else Option.None[Bool]
+        } else Option.Some[Bool](false)
+    }
+  }
+
+  def committed(reply: Option[Bool]): Bool = {
+    reply match {
+      case Option.None => false
+      case Option.Some(ok) => ok
+    }
+  }
+
+  def simulateBounded[E, A](program: Eff[E, A], world: EffWorld, pending: List[String],
+    canRead: String => Bool, canWrite: String => Bool, limit: Nat): EffResult[A] = {
     program match {
       case Eff.Pure(v) =>
-        EffResult[A](Either.Right[String, A](v), world)
+        EffResult[A](Either.Right[String, A](v), finishOutput(world, pending))
       case Eff.Raise(_, msg) =>
-        EffResult[A](Either.Left[String, A](msg), world)
-      case Eff.PrintLine(_, s, next) =>
-        runEffect[E, A](next(Unit.Mk), EffWorld(world.args, world.stdin, append[String](world.stdout, [s]), world.files))
-      case Eff.Print(_, s, next) =>
-        runEffect[E, A](next(Unit.Mk), EffWorld(world.args, world.stdin, append[String](world.stdout, [s]), world.files))
-      case Eff.ReadLine(_, next) =>
+        EffResult[A](Either.Left[String, A](msg), finishOutput(world, pending))
+      case Eff.PrintLine(_, s, k) =>
+        simulateBounded[E, A](k(Unit.Mk), world, s :: pending, canRead, canWrite, limit)
+      case Eff.Print(_, s, k) =>
+        simulateBounded[E, A](k(Unit.Mk), world, s :: pending, canRead, canWrite, limit)
+      case Eff.ReadLine(_, k) =>
         world.stdin match {
           case List.Nil =>
-            runEffect[E, A](next(""), world)
+            simulateBounded[E, A](k(""), world, pending, canRead, canWrite, limit)
           case List.Cons(line, rest) =>
-            runEffect[E, A](next(line), EffWorld(world.args, rest, world.stdout, world.files))
+            simulateBounded[E, A](k(line), EffWorld(world.args, rest, world.stdout, world.files), pending, canRead, canWrite, limit)
         }
-      case Eff.ReadFile(_, p, next) =>
-        runEffect[E, A](next(fsRead(world.files, p)), world)
-      case Eff.WriteFile(_, p, c, next) =>
-        runEffect[E, A](next(true), EffWorld(world.args, world.stdin, world.stdout, fsWrite(world.files, p, c)))
-      case Eff.GetArgs(_, next) =>
-        runEffect[E, A](next(world.args), world)
+      case Eff.ReadFile(_, p, k) => {
+        val content = readReply(world, p, canRead(p))
+        simulateBounded[E, A](k(content), world, pending, canRead, canWrite, limit)
+      }
+      case Eff.WriteFile(_, p, c, k) => {
+        val ok = canWrite(p)
+        val updated = afterWrite(world, p, c, ok)
+        simulateBounded[E, A](k(ok), updated, pending, canRead, canWrite, limit)
+      }
+      case Eff.ReplaceFile(_, p, c, k) => {
+        val ok = canWrite(p)
+        val updated = afterWrite(world, p, c, ok)
+        simulateBounded[E, A](k(ok), updated, pending, canRead, canWrite, limit)
+      }
+      case Eff.StreamGroup(_, _, xs, width, seed, step, k) =>
+        simulateBounded[E, A](k(groupReply(limit, world, xs, width, seed, step, canRead)), world, pending, canRead, canWrite, limit)
+      case Eff.ReadBoth(_, _, x, y, k) =>
+        simulateBounded[E, A](k(bothReply(world, x, y, canRead)), world, pending, canRead, canWrite, limit)
+      case Eff.Local(initial, code, k) =>
+        simulateBounded[E, A](k(simulateRegion(code, initial)), world, pending, canRead, canWrite, limit)
+      case Eff.FoldLines(_, p, seed, step, k) =>
+        simulateBounded[E, A](k(foldReply(limit, readReply(world, p, canRead(p)), seed, step)), world, pending, canRead, canWrite, limit)
+      case Eff.CompareReplace(_, p, old, c, k) => {
+        val r = compareReply(readReply(world, p, canRead(p)), old, canWrite(p))
+        simulateBounded[E, A](k(r), afterWrite(world, p, c, committed(r)), pending, canRead, canWrite, limit)
+      }
+      case Eff.GetArgs(_, k) =>
+        simulateBounded[E, A](k(world.args), world, pending, canRead, canWrite, limit)
     }
+  }
+
+  def simulateEff[E, A](program: Eff[E, A], world: EffWorld, pending: List[String],
+    canRead: String => Bool, canWrite: String => Bool): EffResult[A] = {
+    simulateBounded[E, A](program, world, pending, canRead, canWrite, mul(8, 16))
+  }
+
+  def runEffectWith[E, A](program: Eff[E, A], world: EffWorld,
+    canRead: String => Bool, canWrite: String => Bool): EffResult[A] = {
+    simulateEff[E, A](program, world, [], canRead, canWrite)
+  }
+
+  def runEffect[E, A](program: Eff[E, A], world: EffWorld): EffResult[A] = {
+    runEffectWith[E, A](program, world, (_: String) => true, (_: String) => true)
+  }
+
+  def outcomeHolds[A](outcome: Either[String, A], success: A => Prop, failure: String => Prop): Prop = {
+    outcome match {
+      case Either.Left(msg) => failure(msg)
+      case Either.Right(v) => success(v)
+    }
+  }
+
+  property effWPBoundedSound[E, A](program: Eff[E, A], success: A => Prop, failure: String => Prop,
+    canRead: String => Bool, canWrite: String => Bool, limit: Nat):
+    forall (world: EffWorld, pending: List[String]) =>
+      effWP[E, A](program, success, failure) =>
+      outcomeHolds[A](simulateBounded[E, A](program, world, pending, canRead, canWrite, limit).outcome, success, failure) = by {
+    induction(program) {
+      case Pure(v) => {
+        intros(w, acc, h)
+        exact(h)
+      }
+      case Raise(ev, msg) => {
+        intros(w, acc, h)
+        exact(h)
+      }
+      case PrintLine(ev, s, k, ih) => {
+        intros(w, acc, h)
+        exact(ih(Unit.Mk, w, s :: acc, h))
+      }
+      case Print(ev, s, k, ih) => {
+        intros(w, acc, h)
+        exact(ih(Unit.Mk, w, s :: acc, h))
+      }
+      case ReadLine(ev, k, ih) => {
+        intros(w, acc, h)
+        cases(w) {
+          case Mk(args, inp, out, files) => {
+            cases(inp) {
+              case Nil => { exact(ih("", EffWorld(args, [], out, files), acc, h(""))) }
+              case Cons(line, rest) => { exact(ih(line, EffWorld(args, rest, out, files), acc, h(line))) }
+            }
+          }
+        }
+      }
+      case ReadFile(ev, p, k, ih) => {
+        intros(w, acc, h)
+        exact(ih(readReply(w, p, canRead(p)), w, acc,
+          h(readReply(w, p, canRead(p)))))
+      }
+      case WriteFile(ev, p, c, k, ih) => {
+        intros(w, acc, h)
+        exact(ih(canWrite(p), afterWrite(w, p, c, canWrite(p)),
+          acc, h(canWrite(p))))
+      }
+      case ReplaceFile(ev, p, c, k, ih) => {
+        intros(w, acc, h)
+        exact(ih(canWrite(p), afterWrite(w, p, c, canWrite(p)),
+          acc, h(canWrite(p))))
+      }
+      case StreamGroup(fs, ae, xs, width, seed, step, k, ih) => {
+        intros(w, acc, h)
+        exact(ih(groupReply(limit, w, xs, width, seed, step, canRead), w, acc, h(groupReply(limit, w, xs, width, seed, step, canRead))))
+      }
+      case ReadBoth(fs, ae, x, y, k, ih) => {
+        intros(w, acc, h)
+        exact(ih(bothReply(w, x, y, canRead), w, acc, h(bothReply(w, x, y, canRead))))
+      }
+      case Local(initial, code, k, ih) => {
+        intros(w, acc, h)
+        exact(ih(simulateRegion(code, initial), w, acc, h))
+      }
+      case FoldLines(ev, p, seed, step, k, ih) => {
+        intros(w, acc, h)
+        exact(ih(foldReply(limit, readReply(w, p, canRead(p)), seed, step), w, acc,
+          h(foldReply(limit, readReply(w, p, canRead(p)), seed, step))))
+      }
+      case CompareReplace(ev, p, old, c, k, ih) => {
+        intros(w, acc, h)
+        exact(ih(compareReply(readReply(w, p, canRead(p)), old, canWrite(p)),
+          afterWrite(w, p, c, committed(compareReply(readReply(w, p, canRead(p)), old, canWrite(p)))),
+          acc, h(compareReply(readReply(w, p, canRead(p)), old, canWrite(p)))))
+      }
+      case GetArgs(ev, k, ih) => {
+        intros(w, acc, h)
+        exact(ih(w.args, w, acc, h(w.args)))
+      }
+    }
+  }
+
+  property effWPSound[E, A](program: Eff[E, A], success: A => Prop, failure: String => Prop,
+    canRead: String => Bool, canWrite: String => Bool):
+    forall (world: EffWorld, pending: List[String]) =>
+      effWP[E, A](program, success, failure) =>
+      outcomeHolds[A](simulateEff[E, A](program, world, pending, canRead, canWrite).outcome, success, failure) = by {
+    exact(effWPBoundedSound[E, A](program, success, failure, canRead, canWrite, mul(8, 16)))
   }
 
   // Verified properties of MemFS and Effect monad (0 axioms!)
   property effLeftId[E, A, B](x: A, f: A => Eff[E, B]): bind[E, A, B](pure[E, A](x), f) === f(x) = by {
     reflexivity
+  }
+
+  property replaceRejected(path: String, content: String, world: EffWorld):
+    runEffectWith[EffAdd[FileSys, Fail], Unit](
+      replaceChecked[EffAdd[FileSys, Fail]](path, content), world,
+      (_: String) => true, (_: String) => false
+    ) === EffResult[Unit](Either.Left[String, Unit]("Replace failed: " ++ path), world) = by {
+    refl
   }
 
   property fsWriteThenRead(files: List[FileEntry], content: String):

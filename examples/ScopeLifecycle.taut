@@ -1,0 +1,64 @@
+module ScopeLifecycle {
+  import Prelude.*
+  import List.*
+
+  // Each child owns its handle until cleanup. A stop request does not release it.
+  // Child state: 0 running, 1 read succeeded, 2 failed/cancelled, 3 closed.
+  machine Group {
+    state {
+      left: BigInt = 0z
+      right: BigInt = 0z
+      stopping: Bool = false
+      returned: Bool = false
+      published: Bool = false
+    }
+    invariant {
+      0z <= left
+      0z <= right
+    }
+    action finishLeft(ok: Bool) {
+      if (left == 0z) {
+        if (ok) state.copy(left = 1z)
+        else state.copy(left = 2z, stopping = true)
+      } else state
+    }
+    action finishRight(ok: Bool) {
+      if (right == 0z) {
+        if (ok) state.copy(right = 1z)
+        else state.copy(right = 2z, stopping = true)
+      } else state
+    }
+    action cancel {
+      if (returned) state else state.copy(stopping = true)
+    }
+    action closeLeft {
+      if (0z < left) state.copy(left = 3z) else state
+    }
+    action closeRight {
+      if (0z < right) state.copy(right = 3z) else state
+    }
+    action join {
+      if ((left == 3z) && (right == 3z)) {
+        if (stopping) state.copy(returned = true)
+        else state.copy(returned = true, published = true)
+      } else state
+    }
+  }
+
+  def safe(g: Group): Bool = {
+    if (g.returned) {
+      (g.left == 3z) && (g.right == 3z) &&
+        (if (g.stopping) (if (g.published) false else true) else g.published)
+    } else (if (g.published) false else true)
+  }
+
+  def stopped(g: Group): Bool = { g.returned && g.stopping }
+  def done(g: Group): Bool = { g.published }
+  def earlyReturnUnsafe(g: Group): Bool = {
+    if (g.stopping) (g.left == 3z) && (g.right == 3z) else true
+  }
+
+  #model_check exhaustive(always(Group, safe))
+  #model_check exhaustive(reach(Group, stopped))
+  #model_check exhaustive(reach(Group, done))
+}

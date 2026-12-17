@@ -16,25 +16,31 @@ module AppIO {
     case GetArgs(next: List[String] => AppIO[Result])
   }
 
-  def pure[A](value: A): AppIO[A] = AppIO.Pure[A](value)
+  def pure[A](value: A): AppIO[A] = { AppIO.Pure[A](value) }
 
-  def printLine(text: String): AppIO[Unit] =
+  def printLine(text: String): AppIO[Unit] = {
     AppIO.PrintLine[Unit](text, (u: Unit) => AppIO.Pure[Unit](u))
+  }
 
-  def print(text: String): AppIO[Unit] =
+  def print(text: String): AppIO[Unit] = {
     AppIO.Print[Unit](text, (u: Unit) => AppIO.Pure[Unit](u))
+  }
 
-  def readLine: AppIO[String] =
+  def readLine: AppIO[String] = {
     AppIO.ReadLine[String]((line: String) => AppIO.Pure[String](line))
+  }
 
-  def readFile(path: String): AppIO[Option[String]] =
+  def readFile(path: String): AppIO[Option[String]] = {
     AppIO.ReadFile[Option[String]](path, (content: Option[String]) => AppIO.Pure[Option[String]](content))
+  }
 
-  def writeFile(path: String, content: String): AppIO[Bool] =
+  def writeFile(path: String, content: String): AppIO[Bool] = {
     AppIO.WriteFile[Bool](path, content, (ok: Bool) => AppIO.Pure[Bool](ok))
+  }
 
-  def getArgs: AppIO[List[String]] =
+  def getArgs: AppIO[List[String]] = {
     AppIO.GetArgs[List[String]]((args: List[String]) => AppIO.Pure[List[String]](args))
+  }
 
   // Monadic bind — integrates directly with Tautic's `do { ... }` notation!
   def bind[A, B](program: AppIO[A], cont: A => AppIO[B]): AppIO[B] = {

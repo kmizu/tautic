@@ -15,17 +15,26 @@ final case class RuntimeHost(
   print: String => Unit,
   printLine: String => Unit,
   readFile: String => Option[String],
-  writeFile: (String, String) => Boolean
+  writeFile: (String, String) => Boolean,
+  // Custom hosts must opt in. Ordinary writes cannot emulate atomic replacement.
+  replaceFile: (String, String) => Boolean = (_, _) => false,
+  foldLines: (String, String, (String, String) => Option[String]) => Option[String] = (_, _, _) => None,
+  readBoth: (String, String) => Option[(String, String)] = (_, _) => None,
+  compareReplace: (String, String, String) => Option[Boolean] = (_, _, _) => None,
+  streamGroup: (List[String], Int, String, (String, String) => Option[String]) => Either[String,String] =
+    (_, _, _, _) => Left("unsupported")
 )
 
 object RuntimeHost {
+  private[runtime] val liveReplace: (String, String) => Boolean = AtomicFiles.replace
   def live(args: List[String]): RuntimeHost = {
-    val stdinReader = new BufferedReader(new InputStreamReader(System.in))
+    val stdinReader = new BufferedReader(new InputStreamReader(System.in, java.nio.charset.StandardCharsets.UTF_8))
+    val stdout = new java.io.PrintStream(System.out, true, java.nio.charset.StandardCharsets.UTF_8)
     RuntimeHost(
       args = args,
       readLine = () => Option(stdinReader.readLine()).getOrElse(""),
-      print = s => { System.out.print(s); System.out.flush() },
-      printLine = s => System.out.println(s),
+      print = s => { stdout.print(s); stdout.flush() },
+      printLine = s => stdout.println(s),
       readFile = path =>
         try {
           val p = Paths.get(path)
@@ -33,6 +42,19 @@ object RuntimeHost {
         } catch {
           case _: Throwable => None
         },
+      replaceFile = liveReplace,
+      streamGroup = (paths, width, seed, step) => {
+        import scala.jdk.CollectionConverters.*
+        val r = AtomicFiles.streamGroup(paths.toVector.asJava, width, seed, (a,l) => step(a,l).orNull)
+        if (r(1) == null) Right(r(0)) else Left(r(1))
+      },
+      readBoth = (a, b) => Option(AtomicFiles.readBoth(a, b)).map(xs => (xs(0), xs(1))),
+      foldLines = (p, seed, step) => Option(AtomicFiles.foldLines(p, seed, (a, line) => step(a, line).orNull)),
+      compareReplace = (p, old, text) => AtomicFiles.compareReplace(p, old, text) match {
+        case 1 => Some(true)
+        case 0 => Some(false)
+        case _ => None
+      },
       writeFile = (path, content) =>
         try {
           val p = Paths.get(path)
@@ -50,7 +72,7 @@ object Runner {
 
   /**
    * Verify and execute a `.taut` program's `main` entrypoint directly.
-   * Supports `AppIO[A]`, `IO[A]`, or pure values (`String`, `Z`, `Nat`, etc.).
+   * Supports `Eff[E, A]`, `AppIO[A]`, `IO[A]`, or pure values (`String`, `BigInt`, `Nat`, etc.).
    */
   def runFile(
     filePath: Path,
@@ -73,17 +95,60 @@ object Runner {
 
   def runEnv(kernelEnv: KernelEnv, host: RuntimeHost): Either[String, String] = {
     if (!kernelEnv.defs.contains("main")) {
-      return Left("No `main` definition found. Define `def main: AppIO[Unit] = ...` (or any pure `def main = ...`).")
+      return Left("No `main` definition found. Define `def main: AppIO[Unit] = { ... }` (or any pure `def main = { ... }`).")
     }
     try {
       val fuel = new NbE.Fuel(10_000_000)
-      val mainVal = NbE.evaluate(kernelEnv, Nil, Term.Const("main"), fuel)
+      val mainVal = NbE.evaluate(kernelEnv, Nil, Term.Const("main"), fuel) match {
+        case Value.VCtor("Launch", "WithArgs", List(_, _, build))
+            if kernelEnv.inductives.contains("Parallel") &&
+              kernelEnv.inductives("Launch").ctor("WithArgs").exists(_.fieldIsProp == List(true, false)) =>
+          NbE.applyValue(kernelEnv, build, encodeStringList(host.args), fuel)
+        case value => value
+      }
       mainVal match {
-        case Value.VCtor("Eff", _, _) =>
-          execEffect(kernelEnv, mainVal, host, fuel).map(v => formatValue(kernelEnv, v, fuel))
-        case Value.VCtor("AppIO", _, _) =>
-          val resultVal = execAppIO(kernelEnv, mainVal, host, fuel)
-          Right(formatValue(kernelEnv, resultVal, fuel))
+        case Value.VCtor("Parallel", "Jobs", fields) =>
+          val List(width, children, finish, limits) = (fields.takeRight(4): @unchecked)
+          val chunks = new java.util.ArrayList[Array[Int]]()
+          def asInt(v: Value): Int = v match {
+            case Value.VZLit(n) if n.isValidInt => n.toInt
+            case _ => 0
+          }
+          foreachList(limits) {
+            case Value.VCtor("Pair", "Mk", vs) => chunks.add(vs.takeRight(2).map(asInt).toArray)
+            case _ => throw new IllegalArgumentException("invalid pool limit")
+          }
+          val tasks = new java.util.ArrayList[Value]()
+          foreachList(children)(v => tasks.add(v))
+          val limit = asInt(width)
+          val input = new Object
+          val output = new Object
+          val shared = host.copy(
+            readLine = () => input.synchronized(host.readLine()),
+            print = s => output.synchronized(host.print(s)),
+            printLine = s => output.synchronized(host.printLine(s)),
+            readFile = p => AtomicFiles.access(false, () => host.readFile(p)),
+            readBoth = (a,b) => AtomicFiles.access(false, () => host.readBoth(a,b)),
+            foldLines = (p,z,f) => AtomicFiles.access(false, () => host.foldLines(p,z,f)),
+            streamGroup = (ps,w,z,f) => AtomicFiles.access(false, () => host.streamGroup(ps,w,z,f)),
+            writeFile = (p,c) => AtomicFiles.access(true, () => host.writeFile(p,c)),
+            replaceFile = if (host.replaceFile eq RuntimeHost.liveReplace) AtomicFiles.parallelReplace
+              else (p,c) => AtomicFiles.access(true, () => host.replaceFile(p,c)),
+            compareReplace = (p,a,b) => AtomicFiles.access(true, () => host.compareReplace(p,a,b)))
+          val results = AtomicFiles.dispatch(limit, tasks, chunks, task => {
+            val budget = new NbE.Fuel(10_000_000)
+            val action = NbE.applyValue(kernelEnv, task, Value.VCtor("Unit","Mk",Nil), budget)
+            execEffect(kernelEnv, "Eff", action, shared, budget, child = true)
+              .fold(msg => throw new RuntimeException(msg), extractString)
+          })
+          val types = List(Value.VStrType, Value.VInd("List", List(Value.VStrType)))
+          val reply = if (results(0) == null)
+            Value.VCtor("Either", "Right", types :+ encodeStringList(results.iterator.drop(1).toList))
+          else Value.VCtor("Either", "Left", types :+ Value.VStrLit(results(0)))
+          val parent = NbE.applyValue(kernelEnv, finish, reply, fuel)
+          execEffect(kernelEnv, "Eff", parent, host, fuel).map(v => formatValue(kernelEnv, v, fuel))
+        case Value.VCtor(io @ ("Eff" | "AppIO"), _, _) if kernelEnv.inductives(io).ctor("Pure").isDefined =>
+          execEffect(kernelEnv, io, mainVal, host, fuel).map(v => formatValue(kernelEnv, v, fuel))
         case Value.VCtor("IO", _, _) =>
           val resultVal = execNatIO(kernelEnv, mainVal, host, fuel)
           Right(formatValue(kernelEnv, resultVal, fuel))
@@ -100,43 +165,47 @@ object Runner {
 
   private def execEffect(
     kernelEnv: KernelEnv,
+    io: String,
     initial: Value,
     host: RuntimeHost,
-    fuel: NbE.Fuel
+    fuel: NbE.Fuel,
+    child: Boolean = false
   ): Either[String, Value] = {
+    lazy val argv = encodeStringList(host.args)
     var cur = initial
     var running = true
     var result: Either[String, Value] = Right(Value.VCtor("Unit", "Mk", Nil))
 
     while (running) {
+      if (child && Thread.currentThread().isInterrupted) return Left("cancel")
       cur match {
-        case Value.VCtor("Eff", "Pure", args) =>
+        case Value.VCtor(`io`, "Pure", args) =>
           result = Right(args.lastOption.getOrElse(Value.VCtor("Unit", "Mk", Nil)))
           running = false
 
-        case Value.VCtor("Eff", "Raise", args) if args.nonEmpty =>
+        case Value.VCtor(`io`, "Raise", args) if args.nonEmpty =>
           val msg = extractString(args.last)
-          result = Left(s"Unhandled Fail effect: $msg")
+          result = Left(if (child) msg else s"Unhandled Fail effect: $msg")
           running = false
 
-        case Value.VCtor("Eff", "PrintLine", args) if args.length >= 2 =>
+        case Value.VCtor(`io`, "PrintLine", args) if args.length >= 2 =>
           val text = extractString(args(args.length - 2))
           val nextFn = args.last
           host.printLine(text)
           cur = NbE.applyValue(kernelEnv, nextFn, Value.VCtor("Unit", "Mk", Nil), fuel)
 
-        case Value.VCtor("Eff", "Print", args) if args.length >= 2 =>
+        case Value.VCtor(`io`, "Print", args) if args.length >= 2 =>
           val text = extractString(args(args.length - 2))
           val nextFn = args.last
           host.print(text)
           cur = NbE.applyValue(kernelEnv, nextFn, Value.VCtor("Unit", "Mk", Nil), fuel)
 
-        case Value.VCtor("Eff", "ReadLine", args) if args.nonEmpty =>
+        case Value.VCtor(`io`, "ReadLine", args) if args.nonEmpty =>
           val nextFn = args.last
           val line = host.readLine()
           cur = NbE.applyValue(kernelEnv, nextFn, Value.VStrLit(line), fuel)
 
-        case Value.VCtor("Eff", "ReadFile", args) if args.length >= 2 =>
+        case Value.VCtor(`io`, "ReadFile", args) if args.length >= 2 =>
           val path = extractString(args(args.length - 2))
           val nextFn = args.last
           val optVal = host.readFile(path) match {
@@ -145,87 +214,109 @@ object Runner {
           }
           cur = NbE.applyValue(kernelEnv, nextFn, optVal, fuel)
 
-        case Value.VCtor("Eff", "WriteFile", args) if args.length >= 3 =>
+        case Value.VCtor(`io`, op @ ("WriteFile" | "ReplaceFile"), args) if args.length >= 3 =>
           val path = extractString(args(args.length - 3))
           val content = extractString(args(args.length - 2))
           val nextFn = args.last
-          val ok = host.writeFile(path, content)
+          val ok = if (op == "ReplaceFile") host.replaceFile(path, content) else host.writeFile(path, content)
           val boolVal = Value.VCtor("Bool", if (ok) "True" else "False", Nil)
           cur = NbE.applyValue(kernelEnv, nextFn, boolVal, fuel)
 
-        case Value.VCtor("Eff", "GetArgs", args) if args.nonEmpty =>
+        case Value.VCtor("Eff", "StreamGroup", args) =>
+          val List(files, width, seed, step, next) = (args.takeRight(5): @unchecked)
+          val paths = List.newBuilder[String]
+          var xs = files
+          var more = true
+          while (more) xs match {
+            case Value.VCtor("List", "Cons", values) =>
+              paths += extractString(values(values.length-2))
+              xs = values.last
+            case Value.VCtor("List", "Nil", _) => more = false
+            case _ => throw new IllegalArgumentException("invalid file list")
+          }
+          val limit = width match {
+            case Value.VZLit(n) if n.isValidInt => n.toInt
+            case _ => 0
+          }
+          val result = host.streamGroup(paths.result(), limit, extractString(seed), (acc,line) => {
+            val fn = NbE.applyValue(kernelEnv, step, Value.VStrLit(acc), fuel)
+            NbE.applyValue(kernelEnv, fn, Value.VStrLit(line), fuel) match {
+              case Value.VCtor("Option", "Some", items) => Some(extractString(items.last))
+              case Value.VCtor("Option", "None", _) => None
+              case _ => throw new IllegalArgumentException("invalid stream result")
+            }
+          })
+          val reply = Value.VCtor("Either", if (result.isLeft) "Left" else "Right",
+            List(Value.VStrType, Value.VStrType, Value.VStrLit(result.merge)))
+          cur = NbE.applyValue(kernelEnv, next, reply, fuel)
+
+        case Value.VCtor("Eff", "ReadBoth", args) if args.length >= 3 =>
+          val List(x, y, next) = (args.takeRight(3): @unchecked)
+          val types = List(Value.VStrType, Value.VStrType)
+          val pair = host.readBoth(extractString(x), extractString(y)).map { (left, right) =>
+            Value.VCtor("Pair", "Mk", types ++ List(Value.VStrLit(left), Value.VStrLit(right)))
+          }
+          cur = NbE.applyValue(kernelEnv, next, optionValue(Value.VInd("Pair", types), pair), fuel)
+
+        case Value.VCtor("Eff", "Local", args) =>
+          val List(initial, code, next) = (args.takeRight(3): @unchecked)
+          val cells = new java.util.ArrayList[String]()
+          foreachList(initial)(v => cells.add(extractString(v)))
+          var op = code
+          var reply: Option[Value] = None
+          var running = true
+          while (running) {
+            if (Thread.currentThread().isInterrupted) throw new java.util.concurrent.CancellationException()
+            op match {
+              case Value.VCtor("Region", "Done", List(s)) =>
+                reply = Some(s)
+                running = false
+              case Value.VCtor("Region", _, Value.VZLit(i) :: _) if i < 0 || i >= cells.size =>
+                running = false
+              case Value.VCtor("Region", "Read", List(Value.VZLit(i), k)) =>
+                op = NbE.applyValue(kernelEnv, k, Value.VStrLit(cells.get(i.toInt)), fuel)
+              case Value.VCtor("Region", "Write", List(Value.VZLit(i), s, more)) =>
+                cells.set(i.toInt, extractString(s))
+                op = more
+              case _ => throw new IllegalStateException("invalid region operation")
+            }
+          }
+          cur = NbE.applyValue(kernelEnv, next, optionValue(Value.VStrType, reply), fuel)
+
+        case Value.VCtor("Eff", "FoldLines", args) if args.length >= 4 =>
+          val List(path, seed, step, next) = (args.takeRight(4): @unchecked)
+          val folded = host.foldLines(extractString(path), extractString(seed), (acc, line) => {
+            val partial = NbE.applyValue(kernelEnv, step, Value.VStrLit(acc), fuel)
+            NbE.applyValue(kernelEnv, partial, Value.VStrLit(line), fuel) match {
+              case Value.VCtor("Option", "Some", result) => Some(extractString(result.last))
+              case Value.VCtor("Option", "None", _) => None
+              case _ => throw new IllegalStateException("invalid foldLines step")
+            }
+          })
+          val reply = optionValue(Value.VStrType, folded.map(Value.VStrLit(_)))
+          cur = NbE.applyValue(kernelEnv, next, reply, fuel)
+
+        case Value.VCtor("Eff", "CompareReplace", args) if args.length >= 4 =>
+          val List(path, old, text, next) = (args.takeRight(4): @unchecked)
+          val ok = host.compareReplace(extractString(path), extractString(old), extractString(text))
+          val reply = optionValue(Value.VInd("Bool", Nil), ok.map(b => Value.VCtor("Bool", if (b) "True" else "False", Nil)))
+          cur = NbE.applyValue(kernelEnv, next, reply, fuel)
+
+        case Value.VCtor(`io`, "GetArgs", args) if args.nonEmpty =>
           val nextFn = args.last
-          val listVal = encodeStringList(host.args)
-          cur = NbE.applyValue(kernelEnv, nextFn, listVal, fuel)
+          cur = NbE.applyValue(kernelEnv, nextFn, argv, fuel)
 
         case other =>
-          result = Left(s"Unexpected Eff runtime node: ${formatValue(kernelEnv, other, fuel)}")
+          result = Left(s"Unexpected $io runtime node: ${formatValue(kernelEnv, other, fuel)}")
           running = false
       }
     }
     result
   }
 
-  private def execAppIO(
-    kernelEnv: KernelEnv,
-    initial: Value,
-    host: RuntimeHost,
-    fuel: NbE.Fuel
-  ): Value = {
-    var cur = initial
-    var running = true
-    var finalVal: Value = Value.VCtor("Unit", "Mk", Nil)
-
-    while (running) {
-      cur match {
-        case Value.VCtor("AppIO", "Pure", args) =>
-          finalVal = args.lastOption.getOrElse(Value.VCtor("Unit", "Mk", Nil))
-          running = false
-
-        case Value.VCtor("AppIO", "PrintLine", args) if args.length >= 2 =>
-          val text = extractString(args(args.length - 2))
-          val nextFn = args.last
-          host.printLine(text)
-          cur = NbE.applyValue(kernelEnv, nextFn, Value.VCtor("Unit", "Mk", Nil), fuel)
-
-        case Value.VCtor("AppIO", "Print", args) if args.length >= 2 =>
-          val text = extractString(args(args.length - 2))
-          val nextFn = args.last
-          host.print(text)
-          cur = NbE.applyValue(kernelEnv, nextFn, Value.VCtor("Unit", "Mk", Nil), fuel)
-
-        case Value.VCtor("AppIO", "ReadLine", args) if args.nonEmpty =>
-          val nextFn = args.last
-          val line = host.readLine()
-          cur = NbE.applyValue(kernelEnv, nextFn, Value.VStrLit(line), fuel)
-
-        case Value.VCtor("AppIO", "ReadFile", args) if args.length >= 2 =>
-          val path = extractString(args(args.length - 2))
-          val nextFn = args.last
-          val optVal = host.readFile(path) match {
-            case Some(content) => Value.VCtor("Option", "Some", List(Value.VStrType, Value.VStrLit(content)))
-            case None          => Value.VCtor("Option", "None", List(Value.VStrType))
-          }
-          cur = NbE.applyValue(kernelEnv, nextFn, optVal, fuel)
-
-        case Value.VCtor("AppIO", "WriteFile", args) if args.length >= 3 =>
-          val path = extractString(args(args.length - 3))
-          val content = extractString(args(args.length - 2))
-          val nextFn = args.last
-          val ok = host.writeFile(path, content)
-          val boolVal = Value.VCtor("Bool", if (ok) "True" else "False", Nil)
-          cur = NbE.applyValue(kernelEnv, nextFn, boolVal, fuel)
-
-        case Value.VCtor("AppIO", "GetArgs", args) if args.nonEmpty =>
-          val nextFn = args.last
-          val listVal = encodeStringList(host.args)
-          cur = NbE.applyValue(kernelEnv, nextFn, listVal, fuel)
-
-        case other =>
-          throw new IllegalStateException(s"Unexpected AppIO runtime node: ${formatValue(kernelEnv, other, fuel)}")
-      }
-    }
-    finalVal
+  private def optionValue(ty: Value, value: Option[Value]): Value = value match {
+    case Some(v) => Value.VCtor("Option", "Some", List(ty, v))
+    case None => Value.VCtor("Option", "None", List(ty))
   }
 
   private def execNatIO(
@@ -275,6 +366,15 @@ object Runner {
   private def extractString(v: Value): String = v match {
     case Value.VStrLit(s) => s
     case other            => other.toString
+  }
+
+  private def foreachList(list: Value)(f: Value => Unit): Unit = {
+    var xs = list
+    while (true) xs match {
+      case Value.VCtor("List", "Cons", vs) => f(vs(vs.size - 2)); xs = vs.last
+      case Value.VCtor("List", "Nil", _) => return
+      case _ => throw new IllegalArgumentException("invalid list")
+    }
   }
 
   private def encodeStringList(items: List[String]): Value =

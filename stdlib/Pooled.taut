@@ -1,0 +1,165 @@
+module Pooled {
+  import Parallel.*
+
+  // Only the outer Parallel starts workers. The planner rotates nonempty
+  // queues, parking each one for the rest of a wave once it hits its cap.
+  case class Pending[E](id: BigInt, cap: BigInt, used: BigInt, jobs: List[Unit => Eff[E,String]])
+  case class Slot[E](groupId: BigInt, run: Unit => Eff[E,String])
+
+  def queues[E](groups: List[Parallel[E]], id: BigInt): List[Pending[E]] = {
+    groups match {
+      case List.Nil => []
+      case List.Cons(g, tail) => g match {
+        case Parallel.Jobs(_, _, cap, jobs, _, _) => jobs match {
+          case List.Nil => queues[E](tail, id + 1z)
+          case List.Cons(_, _) => Pending[E](id, cap, 0z, jobs) :: queues[E](tail, id + 1z)
+        }
+      }
+    }
+  }
+
+  def poolSize[E](groups: List[Parallel[E]]): Nat = {
+    groups match {
+      case List.Nil => Nat.Zero
+      case List.Cons(g, tail) => g match {
+        case Parallel.Jobs(_, _, _, jobs, _, _) =>
+          add(length[Unit => Eff[E,String]](jobs), poolSize[E](tail))
+      }
+    }
+  }
+
+  // A pool with only one narrow group should never start idle workers.
+  def available[E](qs: List[Pending[E]], limit: BigInt): BigInt = {
+    qs match {
+      case List.Nil => 0z
+      case List.Cons(q, tail) =>
+        if (q.cap >= limit) limit else q.cap + available[E](tail, limit - q.cap)
+    }
+  }
+
+  def poolValid[E](groups: List[Parallel[E]]): Bool = {
+    groups match {
+      case List.Nil => true
+      case List.Cons(g, tail) => g match {
+        case Parallel.Jobs(_, _, cap, _, _, limits) => limits match {
+          case List.Nil => cap > 0z && cap <= 64z && poolValid[E](tail)
+          case List.Cons(_, _) => false
+        }
+      }
+    }
+  }
+
+  // A partial, non-final wave needs a boundary in the flat task list.
+  def fillWave[E](fuel: Nat, left: BigInt, tail: List[Slot[E]]): List[Slot[E]] = {
+    fuel match {
+      case Nat.Zero => tail
+      case Nat.Succ(n) => if (left < 1z) tail else
+        Slot[E](0z, (u: Unit) => pure[E,String]("")) :: fillWave[E](n, left - 1z, tail)
+    }
+  }
+
+  def resetCaps[E](qs: List[Pending[E]]): List[Pending[E]] = {
+    map[Pending[E],Pending[E]]((q: Pending[E]) => Pending[E](q.id, q.cap, 0z, q.jobs), qs)
+  }
+
+  def planPool[E](fuel: Nat, width: BigInt, left: BigInt, ready: List[Pending[E]],
+    waiting: List[Pending[E]]): List[Slot[E]] = {
+    fuel match {
+      case Nat.Zero => []
+      case Nat.Succ(n) => ready match {
+        case List.Nil => []
+        case List.Cons(q, rest) => q.jobs match {
+          case List.Nil => []
+          case List.Cons(job, more) => {
+            val again = more match {
+              case List.Nil => List.Nil[Pending[E]]
+              case List.Cons(_, _) => [Pending[E](q.id, q.cap, q.used + 1z, more)]
+            }
+            val full = q.used + 1z == q.cap
+            val active = if (full) rest else append[Pending[E]](rest, again)
+            val parked = if (full) append[Pending[E]](waiting, again) else waiting
+            val next = active match {
+              case List.Nil => parked match {
+                case List.Nil => List.Nil[Slot[E]]
+                case List.Cons(_, _) => fillWave[E](64, left - 1z,
+                  planPool[E](n, width, width, resetCaps[E](parked), []))
+              }
+              case List.Cons(_, _) =>
+                if (left == 1z) planPool[E](n, width, width,
+                  resetCaps[E](append[Pending[E]](active, parked)), [])
+                else planPool[E](n, width, left - 1z, active, parked)
+            }
+            Slot[E](q.id, job) :: next
+          }
+        }
+      }
+    }
+  }
+
+  def collectSlots[E](id: BigInt, slots: List[Slot[E]], replies: List[String]): List[String] = {
+    slots match {
+      case List.Nil => []
+      case List.Cons(slot, rest) => replies match {
+        case List.Nil => []
+        case List.Cons(text, tail) =>
+          if (slot.groupId == id) text :: collectSlots[E](id, rest, tail)
+          else collectSlots[E](id, rest, tail)
+      }
+    }
+  }
+
+  def joinPool[E](groups: List[Parallel[E]], id: BigInt, slots: List[Slot[E]],
+    replies: List[String]): Eff[E,Unit] = {
+    groups match {
+      case List.Nil => pure[E,Unit](Unit.Mk)
+      case List.Cons(g, tail) => g match {
+        case Parallel.Jobs(_, _, _, _, finish, _) =>
+          bind[E,Unit,Unit](finish(Either.Right[String,List[String]](collectSlots[E](id, slots, replies))),
+            (u: Unit) => joinPool[E](tail, id + 1z, slots, replies))
+      }
+    }
+  }
+
+  def pooled[E](width: BigInt, groups: List[Parallel[E]]): Parallel[E]
+    requires (HasEff[Async](E))
+    requires (HasEff[SharedIO](E))
+    requires (HasEff[Fail](E)) = {
+    val limit = if (width < 1z || width > 64z || !poolValid[E](groups)) 0z else width
+    val pending = queues[E](groups, 1z)
+    val capacity = available[E](pending, limit)
+    val size = if (limit == 0z || capacity == 0z) limit else capacity
+    val slots = if (limit == 0z) List.Nil[Slot[E]] else
+      planPool[E](poolSize[E](groups), size, size, pending, [])
+    parallel[E](size, map[Slot[E],Unit => Eff[E,String]]((s: Slot[E]) => s.run, slots),
+      (r: Either[String,List[String]]) => r match {
+        case Either.Left(error) => raise[E,Unit](error)
+        case Either.Right(xs) => joinPool[E](groups, 1z, slots, xs)
+      })
+  }
+
+  // Keep each group's storage contiguous. The runtime rotates between
+  // eligible queues at dispatch time and writes replies by original index.
+  def packed[E](qs: List[Pending[E]]): List[Slot[E]] = {
+    qs match {
+      case List.Nil => []
+      case List.Cons(q, tail) =>
+        append[Slot[E]](map[Unit => Eff[E,String],Slot[E]](
+          (job: Unit => Eff[E,String]) => Slot[E](q.id, job), q.jobs), packed[E](tail))
+    }
+  }
+
+  def dynamicPool[E](width: BigInt, groups: List[Parallel[E]]): Parallel[E]
+    requires (HasEff[Async](E))
+    requires (HasEff[SharedIO](E))
+    requires (HasEff[Fail](E)) = {
+    val limit = if (poolValid[E](groups)) width else 0z
+    val pending = queues[E](groups, 1z)
+    val slots = packed[E](pending)
+    val chunks = map[Pending[E],Pair[BigInt,BigInt]]((q: Pending[E]) => Pair.Mk[BigInt,BigInt](jobCount[E](q.jobs), q.cap), pending)
+    Parallel.Jobs[E](prove, prove, limit, map[Slot[E],Unit => Eff[E,String]]((s: Slot[E]) => s.run, slots),
+      (r: Either[String,List[String]]) => r match {
+        case Either.Left(error) => raise[E,Unit](error)
+        case Either.Right(xs) => joinPool[E](groups, 1z, slots, xs)
+      }, chunks)
+  }
+}

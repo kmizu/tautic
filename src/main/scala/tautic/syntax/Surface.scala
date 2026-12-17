@@ -8,7 +8,8 @@ final case class ParamBinder(
   name: String,
   typeAnnotation: Option[SurfaceExpr],
   span: Span,
-  isBareArrowLeft: Boolean = false
+  isBareArrowLeft: Boolean = false,
+  callbackMode: Option[String] = None
 )
 
 final case class EnumCaseDecl(

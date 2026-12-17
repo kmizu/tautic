@@ -1,10 +1,26 @@
-# 加算的代数的エフェクト（`T + (Console, FileSys)!`）
+# 副作用の型と権限
 
-Tautic は、返り値型にエフェクトを「足す」直感的な構文 **`T + E!` / `T + (E1, E2, ...)!`** によって、最小権限の副作用管理・仮想ファイルシステム（`MemFS`）による公理 0 の形式検証・`tautic run` による実実行・5 言語への 0 バイト証明消去抽出を統合しています（[stdlib/Effect.taut](https://github.com/kmizu/tautic/blob/main/stdlib/Effect.taut)）。
+`Eff[Console, String]` は、コンソールを使って文字列を返す処理の型。返り値の型から効果行を推論できるので、処理の中では `readLine()` と書ける。
+
+```tautic
+import Effect.*
+
+def main: Eff[Console, String] = {
+  do {
+    name <- readLine()
+    if (name == "") yield "empty"
+    val message = "Hello " + name
+    printLine(message)
+    yield message
+  }
+}
+```
+
+[QuickEffects](../../examples/QuickEffects.taut) では、入力が空なら出力が発生しないことも検証している。[構文ガイド](QUICK_SYNTAX.md)には並行処理と可変配列の例もある。
 
 ---
 
-## 1. エフェクトを「足す」構文
+## 1. 効果行と従来の加算表記
 
 | 構文 | 展開される型 | 意味 |
 | --- | --- | --- |
@@ -25,12 +41,12 @@ import Prelude.*
 import Effect.*
 
 // 型によって FileSys や Fail を使わないことが保証される
-def logBanner(title: String): Unit + Console! = {
-  printLine[Console]("=== " ++ title ++ " ===")
+def logBanner(title: String): Eff[Console, Unit] = {
+  printLine[Console]("=== " + title + " ===")
 }
 
 // コンパイル時エラー E066: Console に FileSys は含まれない！
-// def illegalWrite: Bool + Console! = writeFile[Console]("secret.txt", "nope")
+// def illegalWrite: Bool + Console! = { writeFile[Console]("secret.txt", "nope") }
 ```
 
 `HasEff` / `SubRow` の証拠はすべて `Prop` に属するため、5 言語コード抽出時には **0 バイトに完全消去** されます。
@@ -42,11 +58,13 @@ def logBanner(title: String): Unit + Console! = {
 小さいエフェクト集合の関数を大きいエフェクト行へ合成するには `liftEff`（`SubRow` 証拠は自動合成）、失敗を捕捉して回復するには `handleFail` を使います。
 
 ```scala
-def readRequired(path: String): String + (FileSys, Fail)! = do {
-  val opt <- readFile[EffAdd[FileSys, Fail]](path)
-  opt match {
-    case Option.Some(content) => pure[EffAdd[FileSys, Fail], String](content)
-    case Option.None          => raise[EffAdd[FileSys, Fail], String]("Missing file: " ++ path)
+def readRequired(path: String): String + (FileSys, Fail)! = {
+  do {
+    val opt <- readFile[EffAdd[FileSys, Fail]](path)
+    opt match {
+      case Option.Some(content) => pure[EffAdd[FileSys, Fail], String](content)
+      case Option.None          => raise[EffAdd[FileSys, Fail], String]("Missing file: " ++ path)
+    }
   }
 }
 
@@ -84,3 +102,61 @@ property saveAndLoadRoundTripVerified:
 ```
 
 完全なサンプルは [examples/VerifiedEffects.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedEffects.taut) を参照してください。
+
+## 5. 失敗を含む契約
+
+`writeChecked` は書き込みに失敗すると `Fail` を発生させます。`effWP` を使うと、ホストから返る全ての応答に対して成功時と失敗時の条件を証明できます。`runEffectWith` は、仮想ファイルの読み書きをパスごとに許可または拒否します。
+
+[状態遷移と副作用を一緒に検証する](VERIFIED_EFFECTS.md)では、予約枠の保存を例に、証明の組み立て方と実行テストの範囲を説明します。
+
+## 6. 進捗を保存して次の実行で再開する
+
+`replaceFile[E](path, text)` には `FileSys` が必要です。保存先と同じディレクトリに一時ファイルを作り、内容を書き終えて閉じてから、保存先と原子的に置き換えます。成功時は `true`、失敗時は `false` を返します。`replaceChecked[E]` はさらに `Fail` を要求し、失敗時に `Replace failed: <path>` を送出します。通常の `writeFile` への切り替えは行いません。
+
+[進捗のサンプル](../../examples/VerifiedCheckpoint.taut)では、初回に `reset` で 0 を保存します。既存の進捗も上書きするので、試すときは専用のパスを使ってください。次からは `reset` を省くと、保存した段階を一つ進めます。8 で停止し、ファイルが読めない場合や 0〜8 の整数として解釈できない場合は書き込みません。
+
+```bash
+./bin/tautic compile examples/VerifiedCheckpoint.taut --backend jvm --strict -o target/checkpoint.jar
+java -jar target/checkpoint.jar target/demo.stage reset
+java -jar target/checkpoint.jar target/demo.stage
+```
+
+書き手は一つとし、信頼できる既存のローカルディレクトリを使います。JVM では `ATOMIC_MOVE`、C 版では Windows の `MoveFileExA` または POSIX の `rename` を使います。ファイル自体が入れ替わるため、元のアクセス権やハードリンクの共有関係が引き継がれるとは限りません。電源断後の永続性や同時更新の調停は対象外です。異常終了時は一時ファイルが残ることがあります。
+
+仮想実行では `canWrite` が置換の可否を決めます。`replaceRejected` は拒否時に仮想世界が変化しないことを証明します。独自の `RuntimeHost` で置換を使う場合は `replaceFile` を明示的に設定します。省略すると失敗を返します。
+
+## 7. ファイルを一行ずつ集計する
+
+`foldLines[E](path, seed, step)` には `FileSys` が必要です。`step` は累積値と次の行を受け取る `String => String => Option[String]` 型の純粋関数です。[StreamSum](../../examples/StreamSum.taut) は各行の整数を加算し、最後に一度だけ合計を表示します。
+
+- `Some(value)` を返すと、次の行で `value` が累積値になります。空ファイルでは最初の値 `seed` がそのまま返ります。
+- `None` を返すとその場で処理を中止します。ファイルを開けない場合や読み取りに失敗した場合も結果は `None` です。ファイルは実行系が閉じてから継続を呼び出します。
+- 入力は NUL を含まない UTF-8 です。LF と CRLF を区切りとし、末尾の区切りの後に空行を追加しません。最終行に改行がなくても処理します。メモリ使用量は最長の行と累積値の大きさに依存します。
+
+仮想実行は `foldText` で行をたどります。`runEffect` と `runEffectWith` では 1 ファイル 128 行を超える入力を読み取り失敗として扱います。任意の行数上限を指定する場合は `simulateBounded` の最後の引数に `Nat` を渡します。`effWPBoundedSound` は任意の上限に対する定理です。実ファイルの操作にこの行数制限はありません。
+
+## 8. 二つの書き手が同じ進捗を更新する
+
+`compareReplace[E](path, expected, content)` は `FileSys` を要求し、既存ファイルの内容が `expected` と一致するときだけ `content` を原子的に公開します。結果は `Option[Bool]` です。
+
+| 応答 | 意味 | 呼び出し側の処理 |
+| --- | --- | --- |
+| `Some(true)` | 保存した | 成功を通知する |
+| `Some(false)` | 現在の内容が異なる | 読み直して新しい内容を計算する |
+| `None` | ロック・読み取り・保存に失敗した | 失敗を報告する |
+
+[ConcurrentCounter](../../examples/ConcurrentCounter.taut) は単調増加するカウンターを世代番号に使います。書き手が二つで、各自が 1 回だけ更新するので、競合後の再試行も 1 回に限ります。値が元に戻り得るデータには、再利用しない世代番号を含めてください。
+
+全員が同じローカルパスとこの操作を使う前提です。`path.tautic.lock` を共有して、比較から置換まで排他制御します。ロックはハンドルを閉じると解放されます。ロック用ファイルを使用中に削除すると別のファイルをロックできてしまうため、空のまま残します。通常の書き込み、別名のパス、電源断、ネットワークファイルシステムは保証の対象外です。
+
+独自の `RuntimeHost` では `foldLines` と `compareReplace` を指定します。省略時はどちらも `None` を返します。仮想実行の比較には `canRead` と `canWrite` の両方が関わります。競合は別の書き手が更新済みの初期状態で再現できます。
+
+## 9. 非同期入出力と合流
+
+`readBoth[E](left, right)` は `Async` と `FileSys` の両方を要求します。二つのファイルを並行して読み、両方の子が終了してから、指定順のペアまたは `None` を返します。合流を型で検査する `runScope` と中止時の後始末は[非同期入出力と所有権](SCOPED_IO.md)にまとめました。
+
+[行単位の非同期ストリームとタスク群](ASYNC_STREAMS.md)
+
+[副作用を持つ子タスクと関数間の所有権](PARALLEL_EFFECTS.md)
+
+[複数引数の移動と借用、領域外の別名、資源の競合検査](RESOURCE_OWNERSHIP.md)

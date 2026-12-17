@@ -42,6 +42,7 @@ object Main {
       case "init"                 => runInit(cleanArgs.drop(1))
       case "build"                => runBuild(cleanArgs.drop(1), stdlibOpt)
       case "watch"                => runWatch(cleanArgs.drop(1), searchPaths)
+      case "surface"              => runSurface(cleanArgs.drop(1), searchPaths)
       case "check"                => runCheck(cleanArgs.drop(1), searchPaths)
       case "synth"                => runSynth(cleanArgs.drop(1), searchPaths)
       case "goals"                => runGoals(cleanArgs.drop(1), searchPaths)
@@ -95,13 +96,14 @@ object Main {
          |Usage:
          |  tautic run <file.taut> [--strict] [-- args...]  Verify and execute a Tautic program (`main`) directly
          |  tautic compile <file.taut> [-o out] [--backend auto|native|c|jvm] [--strict]  Verify and compile directly to a standalone native binary, C11, or executable JAR
-         |  tautic model-check <file.taut> [MachineName] [--depth 5] [--max-states 200] [--json]  Run built-in BFS bounded model checker on a verified `machine`
+         |  tautic model-check <file.taut> [MachineName] [--mode always|reach|step --predicate name] [--depth 5 | --exhaustive] [--max-states 200] [--json]  Run built-in BFS bounded model checker on a verified `machine`
          |  tautic serve-web <file.taut> [--port 8080] [--strict]  Verify and serve a `WebApp[S]` over live HTTP
          |  tautic serve-machine <file.taut> [MachineName] [--port 8080] [--strict]  Serve any verified `machine` as a live HTTP JSON API + dashboard
          |  tautic synth <file.taut> [--write] [--strict] [--json]  Synthesize proofs for `?holes` (with optional verified in-place patching)
          |  tautic init [dir] [--name Name]     Scaffold a new Tautic project (tautic.toml, src/Main.taut, CI workflow)
          |  tautic build [dir] [--json]         Verify and extract all targets configured in tautic.toml
          |  tautic watch [path] [--strict]      Watch .taut files and re-verify live on save
+         |  tautic surface <file.taut> [--json]
          |  tautic check <file.taut> [--strict] [--total] [--json] [--format text|json|ai|sarif|junit]
          |  tautic synth <file.taut> [--json]      Synthesize verified proofs for ?holes (or refute with counterexamples)
          |  tautic verify-project [dir] [--strict] [--total] [--json] [--format text|json|sarif|junit]
@@ -184,22 +186,37 @@ object Main {
 
   private def runModelCheck(args: Array[String], searchPaths: List[Path]): Unit = {
     val jsonMode = args.contains("--json")
-    val maxDepth = flagValue(args, "--depth").flatMap(_.toIntOption).getOrElse(5)
-    val maxStates = flagValue(args, "--max-states").flatMap(_.toIntOption).getOrElse(200)
-    val pos = positionalArgs(args, Set("--depth", "--max-states"))
-    val filePath = pos.headOption.map(Paths.get(_)).getOrElse {
-      System.err.println("Error: 'model-check' requires a source file path")
+    def invalid(message: String): Nothing = {
+      if (jsonMode) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(message)).pretty)
+      else System.err.println(message)
       sys.exit(1)
     }
+    val exhaustive = args.contains("--exhaustive")
+    if (exhaustive && args.contains("--depth")) invalid("Choose either --depth or --exhaustive.")
+    val flags = Set("--depth", "--max-states", "--mode", "--predicate")
+    args.filter(_.startsWith("--")).foreach { flag =>
+      if (!flags.contains(flag) && flag != "--json" && flag != "--exhaustive") invalid(s"Unknown option $flag")
+      if (args.count(_ == flag) > 1) invalid(s"Duplicate option $flag")
+      if (flags.contains(flag) && flagValue(args, flag).forall(_.startsWith("--"))) invalid(s"Missing value for $flag")
+    }
+    def limit(flag: String, default: Int): Int =
+      flagValue(args, flag).map(v => v.toIntOption.getOrElse(invalid(s"Invalid integer for $flag"))).getOrElse(default)
+    val maxDepth = limit("--depth", 5)
+    val maxStates = limit("--max-states", 200)
+    val mode = tautic.verify.ModelCheckMode.named(
+      flagValue(args, "--mode").getOrElse("safety"), flagValue(args, "--predicate")
+    ).fold(invalid, identity)
+    val pos = positionalArgs(args, flags)
+    if (pos.isEmpty || pos.length > 2) invalid("Expected a file path and optional machine name.")
+    val filePath = Paths.get(pos.head)
     val machineOpt = pos.drop(1).headOption
-    val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
     Elaborator.checkFile(filePath, ElabEnv(searchPaths = searchPaths)) match {
       case Left(diag) =>
         if (jsonMode) println(Json.obj("ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(List(diag.toJson))).pretty)
-        else System.err.print(diag.formatHuman(sourceOpt))
+        else System.err.print(formatDiagnostic(diag))
         sys.exit(1)
       case Right(env) =>
-        tautic.verify.ModelChecker.checkMachine(env, machineOpt, tautic.verify.ModelCheckMode.Safety, maxDepth, maxStates) match {
+        tautic.verify.ModelChecker.checkMachine(env, machineOpt, mode, maxDepth, maxStates, exhaustive) match {
           case Left(err) =>
             if (jsonMode) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(err)).pretty)
             else System.err.println(err)
@@ -244,10 +261,9 @@ object Main {
       sys.exit(1)
     }
     val machineNameOpt = pos.drop(1).headOption
-    val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
     Elaborator.checkFile(filePath, ElabEnv(searchPaths = searchPaths)) match {
       case Left(diag) =>
-        System.err.print(diag.formatHuman(sourceOpt))
+        System.err.print(formatDiagnostic(diag))
         sys.exit(1)
       case Right(env) =>
         if (strict && env.kernelEnv.allAxiomsUsed.nonEmpty) {
@@ -331,10 +347,9 @@ object Main {
       System.err.println("Error: 'doc' requires a source file path")
       sys.exit(1)
     }
-    val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
     Elaborator.checkFile(filePath, ElabEnv(searchPaths = searchPaths)) match {
       case Left(diag) =>
-        System.err.print(diag.formatHuman(sourceOpt))
+        System.err.print(formatDiagnostic(diag))
         sys.exit(1)
       case Right(env) =>
         val md = DocGenerator.generateMarkdown(filePath, env)
@@ -361,6 +376,28 @@ object Main {
     Thread.currentThread().join()
   }
 
+  // Imported declarations can report a span in a different file from the CLI argument.
+  private def formatDiagnostic(d: tautic.util.Diagnostic): String = {
+    val source = scala.util.Try(Paths.get(d.span.file)).toOption
+      .filter(p => Files.isRegularFile(p)).flatMap(p => scala.util.Try(Files.readString(p)).toOption)
+    d.formatHuman(source)
+  }
+
+  private def runSurface(args: Array[String], searchPaths: List[Path]): Unit = {
+    val files = args.filterNot(_ == "--json")
+    if (files.length != 1) {
+      System.err.println("Usage: tautic surface <file.taut> [--json]")
+      sys.exit(1)
+    }
+    tautic.syntax.SurfaceModules.fromFile(Paths.get(files.head), searchPaths) match {
+      case Left(d) =>
+        if (args.contains("--json")) println(d.toJson.compact) else System.err.print(formatDiagnostic(d))
+        sys.exit(1)
+      case Right(surface) =>
+        println(if (args.contains("--json")) surface.json.compact else surface.json.pretty)
+    }
+  }
+
   private def runCheck(args: Array[String], searchPaths: List[Path]): Unit = {
     val format = flagValue(args, "--format").map(_.toLowerCase).getOrElse(if (args.contains("--json")) "json" else "text")
     val strictMode = args.contains("--strict")
@@ -382,7 +419,6 @@ object Main {
 
     val aiMode = format == "ai"
     val jsonMode = format == "json" || aiMode
-    val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
     val initialEnv = ElabEnv(searchPaths = searchPaths)
 
     Elaborator.checkFile(filePath, initialEnv) match {
@@ -399,7 +435,7 @@ object Main {
         } else if (jsonMode) {
           println(Json.obj("ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(List(diag.toJson))).pretty)
         } else {
-          System.err.print(diag.formatHuman(sourceOpt))
+          System.err.print(formatDiagnostic(diag))
         }
         sys.exit(1)
 
@@ -484,7 +520,6 @@ object Main {
       sys.exit(1)
     }
 
-    val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
     val initialEnv = ElabEnv(searchPaths = searchPaths)
 
     Elaborator.checkFile(filePath, initialEnv) match {
@@ -492,7 +527,7 @@ object Main {
         if (jsonMode) {
           println(Json.obj("ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(List(diag.toJson))).pretty)
         } else {
-          System.err.print(diag.formatHuman(sourceOpt))
+          System.err.print(formatDiagnostic(diag))
         }
         sys.exit(1)
 
@@ -576,7 +611,6 @@ object Main {
       System.err.println("Error: 'goals' requires a source file path")
       sys.exit(1)
     }
-    val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
     val initialEnv = ElabEnv(searchPaths = searchPaths, holeCollectionMode = true)
 
     Elaborator.checkFile(filePath, initialEnv) match {
@@ -584,7 +618,7 @@ object Main {
         if (jsonMode) {
           println(Json.obj("ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(List(diag.toJson))).pretty)
         } else {
-          System.err.print(diag.formatHuman(sourceOpt))
+          System.err.print(formatDiagnostic(diag))
         }
         sys.exit(1)
       case Right(env) =>
@@ -638,7 +672,7 @@ object Main {
         if (jsonMode) {
           println(Json.obj("ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(List(diag.toJson))).pretty)
         } else {
-          System.err.print(diag.formatHuman(Some(source)))
+          System.err.print(formatDiagnostic(diag))
         }
         sys.exit(1)
       case Right(report) =>

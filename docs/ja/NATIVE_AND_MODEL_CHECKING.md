@@ -24,7 +24,13 @@ Tautic は「既存の言語に後から外部検証ツールを継ぎ足す」�
 ./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app.jar --backend jvm --strict
 ```
 
-C11 ネイティブランタイム（`CNativeEmitter`）および JDK 25 ランタイム（`NativeCompiler`）の双方に、`Z`/`String` プリミティブと継続渡し `AppIO` ランタイム（`printLine`, `readLine`, `readFile`, `writeFile`, `getArgs`）が組み込まれています。
+JVM 版と C 版はともに `AppIO` と `Effect.taut` の `Eff` を実行します。`print` は改行せずに出力をフラッシュします。未処理の `Fail` は標準エラーに出力し、終了コード 1 を返します。JAR には Scala ランタイムが含まれます。
+
+インタープリタ、JVM、C は `BigInt` を任意精度で計算します。C では符号付き 64 ビットに収まる値を直接保持し、範囲を超えたときに十進の多倍長演算に切り替えます。除算はゼロ方向に丸め、`%` は被除数の符号、`bigIntMod` は非負の剰余を使います。除数がゼロならいずれも 0 を返します。
+
+文字列の長さ・検索・切り出しは Unicode コードポイント単位です。`strLen("あ😀")` は 2、`strIndexOf("あ😀x", "x")` は 2、`strSlice("あ😀x", 1z, 2z)` は `"😀"` です。切り出しは終端を含まず、境界を文字列内に収めます。結合文字は個別に数えます。旧 JVM 版で UTF-16 の添字を保存していた場合は再計算してください。`strIsBigInt` と `strToBigInt` は前後の U+0020 以下を除き、任意の正負記号と ASCII の十進数字を扱います。変換できない場合はそれぞれ `false` と `0z` を返します。
+
+C 版は NUL を含まない UTF-8 テキストを対象とします。Windows の C 版のパスと引数にはシステムの文字コードの制約が残ります。メモリの回収箇所と測定結果は[ロードマップ](../../ROADMAP.md)を参照してください。
 
 ---
 
@@ -37,16 +43,16 @@ C11 ネイティブランタイム（`CNativeEmitter`）および JDK 25 ラン�
 ```tautic
 machine BatchQueue {
   state {
-    pending: Z = 0z
-    processed: Z = 0z
-    capacity: Z = 100z
+    pending: BigInt = 0z
+    processed: BigInt = 0z
+    capacity: BigInt = 100z
   }
   invariant {
     0z <= pending
     0z <= processed
     pending <= capacity
   }
-  action enqueue(n: Z) {
+  action enqueue(n: BigInt) {
     if ((0z < n) && (pending + n <= capacity)) state.copy(pending = pending + n) else state
   }
   action processOne {
@@ -69,11 +75,58 @@ CLI および ProofSession JSON-RPC（`modelCheck`）からも直接実行でき
 ./bin/tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --depth 5 --max-states 200 --json
 ```
 
+### 遷移の前後を比べる
+
+`#model_check step(Quota, nondecreasing)` は、調べた各遷移の前後の状態を `nondecreasing` に渡します。同じ状態に留まる操作や、訪問済みの状態へ戻る操作も対象です。`step` の述語は状態を二つ、`always` と `reach` は一つ受け取り、`Bool` または判定可能な `Prop` を返します。違反時には操作列と、直前の状態 `violationFrom`、遷移先 `violationState` が得られます。
+
+```bash
+./bin/tautic model-check examples/VerifiedQuota.taut Quota --mode step --predicate nondecreasing --depth 5 --json
+```
+
+```json
+{"id":1,"method":"modelCheck","params":{"machine":"Quota","mode":"step","predicate":"nondecreasing","maxDepth":5,"maxStates":200}}
+```
+
+CLI と RPC では定義済みの述語名を指定します。RPC は先にファイルを読み込んでください。既定は不変条件を検査する `safety` です。
+
+`pass` は指定の深さと引数の範囲での結果です。`sampledActions` は引数の一部を試した操作を示します。整数はプログラム中の定数を含め最大 16 個、引数の組は操作ごとに最大 64 通りです。最短の操作列は探索した範囲に限ります。
+
+反例の発見や範囲内での目標未到達は `fail` です。状態数の上限で未探索の状態が残った場合、述語の真偽が決まらない場合、引数を一つも生成できない場合は、結論が出なければ `inconclusive` になります。どちらも `passed=false` で、ディレクティブは `E092`、CLI は終了コード 1 を返します。RPC の `ok` は要求自体の成否なので、検査結果は `result.status` で判別します。
+
+### 到達可能な状態をすべて調べる
+
+`exhaustive` を指定すると深さの制限を外し、未訪問の状態がなくなるまで探索します。引数なしの操作、`Bool`、引数のない構築子だけでできた列挙型を扱えます。整数などのサンプリングが必要な場合や引数の組が 64 通りを超える場合は `inconclusive` になります。状態数の上限は既定で 200 です。上限に達しても、新しい状態を一つも取りこぼさなければ全探索は成立します。
+
+```tautic
+#model_check exhaustive(Progress)
+#model_check exhaustive(step(Progress, oneStep))
+#model_check exhaustive(reach(Progress, complete))
+```
+
+```bash
+./bin/tautic model-check examples/VerifiedCheckpoint.taut Progress --mode step --predicate oneStep --exhaustive --json
+```
+
+```json
+{"id":2,"method":"modelCheck","params":{"machine":"Progress","mode":"step","predicate":"oneStep","exhaustive":true,"maxStates":200}}
+```
+
+`--depth` と `--exhaustive` は併用できません。RPC では `maxDepth` を省きます。`status` は問いへの答え、`coverage` は実際に探索した範囲です。
+
+| coverage | 意味 |
+| --- | --- |
+| `exhaustive` | 全到達状態から全操作を展開した |
+| `bounded` | 深さの上限で展開を止めた |
+| `sampled` | 一部の引数だけを試した。深さの制限も適用される |
+| `partial` | 証人や反例を見つけて終了したか、状態数の上限や判定不能で調べ残しがある |
+
+[進捗の例](../../examples/VerifiedCheckpoint.taut)では、`step` が 9 状態・9 遷移を調べ切ります。`reach` は 8 手で目標を見つけた時点で終了するため、`pass` かつ `partial` です。全探索はモデル上の計算結果であり、カーネルが受理する証明項は生成しません。
+
 ---
 
 ## 3. 検証可能な現実的固定幅整数（`SInt8`, `SInt16`, `SInt32`, `SInt64`）
 
-現実のシステム開発で求められる固定幅整数を、検証の決定可能性を壊さない範囲（カーネル `Z` 上の線形不等式境界＋`ZOmegaTactic` Farkas 証明書・**公理 0**・**抽出時 0 バイト消去**）で完備しています。
+現実のシステム開発で求められる固定幅整数を、検証の決定可能性を壊さない範囲（カーネル `BigInt` 上の線形不等式境界＋`ZOmegaTactic` Farkas 証明書・**公理 0**・**抽出時 0 バイト消去**）で完備しています。
 
 | 型 | エイリアス | 値域 | 主な演算 |
 | --- | --- | --- | --- |
@@ -90,7 +143,7 @@ CLI および ProofSession JSON-RPC（`modelCheck`）からも直接実行でき
 
 従来のデータ構造・IO・エフェクト・Web・時相論理・JSON ライブラリに加え、実用アプリをそのまま書けるモジュールを同梱しています。
 
-- `stdlib/Math.taut` — `absZ` / `minZ` / `maxZ` / `clampZ` / `signZ` / `powZ` / `isEvenZ` と順序・範囲の検証済み性質
+- `stdlib/Math.taut` — `absBigInt` / `minBigInt` / `maxBigInt` / `clampBigInt` / `signBigInt` / `powBigInt` / `isEvenBigInt` と順序・範囲の検証済み性質
 - `stdlib/Set.taut` — `StrSet`（`strSetEmpty` / `strSetContains` / `strSetInsert` / `strSetRemove` / `strSetUnion` / `strSetSize`）と所属・非負サイズ性質
 - `stdlib/Csv.taut` — `csvParseRow` / `csvEncodeRow` / `csvParse` / `csvEncode`
 - `stdlib/Cli.taut` — `--flag`・`--key=val`・位置引数を解析する `CliArgs` / `parseCliArgs` / `hasFlag` / `getOptionOr`

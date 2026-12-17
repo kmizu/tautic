@@ -10,9 +10,9 @@ module VerifiedEscrowApp {
   //    Run live: `./bin/tautic serve-web examples/VerifiedEscrowApp.taut --port 8081 --strict`
   // =========================================================================
 
-  def TotalSupply: Z    = 100_000z
-  def TransferAmount: Z = 10_000z
-  def DailyLimit: Z     = 50_000z
+  def TotalSupply: BigInt    = { 100_000z }
+  def TransferAmount: BigInt = { 10_000z }
+  def DailyLimit: BigInt     = { 50_000z }
 
   enum EscrowStatus: Type {
     case Idle
@@ -31,22 +31,23 @@ module VerifiedEscrowApp {
   }
 
   case class LedgerState(
-    balA: Z,
-    balB: Z,
-    escrow: Z,
+    balA: BigInt,
+    balB: BigInt,
+    escrow: BigInt,
     status: EscrowStatus,
-    dailyTransferred: Z
+    dailyTransferred: BigInt
   )
 
-  def initLedger: LedgerState =
+  def initLedger: LedgerState = {
     LedgerState(TotalSupply, 0z, 0z, EscrowStatus.Idle, 0z)
+  }
 
   def ledgerJson(s: LedgerState): String = {
-    "{\"balA\":" ++ zToString(s.balA) ++
-      ",\"balB\":" ++ zToString(s.balB) ++
-      ",\"escrow\":" ++ zToString(s.escrow) ++
+    "{\"balA\":" ++ bigIntToString(s.balA) ++
+      ",\"balB\":" ++ bigIntToString(s.balB) ++
+      ",\"escrow\":" ++ bigIntToString(s.escrow) ++
       ",\"status\":\"" ++ escrowStatusName(s.status) ++
-      "\",\"dailyTransferred\":" ++ zToString(s.dailyTransferred) ++ "}"
+      "\",\"dailyTransferred\":" ++ bigIntToString(s.dailyTransferred) ++ "}"
   }
 
   def renderLedgerPage(s: LedgerState): String = {
@@ -54,8 +55,8 @@ module VerifiedEscrowApp {
       "Tautic Verified Double-Entry Escrow",
       [
         h1("Tautic Verified Double-Entry Bank & Escrow"),
-        p("Account A: " ++ zToString(s.balA) ++ " | Account B: " ++ zToString(s.balB) ++ " | Escrow: " ++ zToString(s.escrow)),
-        p("Escrow Status: " ++ escrowStatusName(s.status) ++ " | Daily Transferred: " ++ zToString(s.dailyTransferred) ++ " / " ++ zToString(DailyLimit)),
+        p("Account A: " ++ bigIntToString(s.balA) ++ " | Account B: " ++ bigIntToString(s.balB) ++ " | Escrow: " ++ bigIntToString(s.escrow)),
+        p("Escrow Status: " ++ escrowStatusName(s.status) ++ " | Daily Transferred: " ++ bigIntToString(s.dailyTransferred) ++ " / " ++ bigIntToString(DailyLimit)),
         postButton("/api/transfer", "Direct Transfer A -> B (10,000)"),
         postButton("/api/escrow/hold", "Hold in Escrow (10,000)"),
         postButton("/api/escrow/release", "Release Escrow -> B"),
@@ -158,22 +159,24 @@ module VerifiedEscrowApp {
     }
   }
 
-  def app: WebApp[LedgerState] =
+  def app: WebApp[LedgerState] = {
     WebApp[LedgerState](initLedger, (s: LedgerState) => (req: HttpRequest) => handleLedger(s, req))
+  }
 
   // =========================================================================
   // 2. Universal Double-Entry & Limit Guarantees (0 Axioms, ALL Sessions!)
   // =========================================================================
 
-  def LedgerInv(s: LedgerState): Prop =
-    (0z <= s.balA) /\
-    (0z <= s.balB) /\
-    (0z <= s.escrow) /\
-    (s.balA + s.balB + s.escrow === TotalSupply) /\
-    (0z <= s.dailyTransferred) /\
+  def LedgerInv(s: LedgerState): Prop = {
+    (0z <= s.balA) and
+    (0z <= s.balB) and
+    (0z <= s.escrow) and
+    (s.balA + s.balB + s.escrow === TotalSupply) and
+    (0z <= s.dailyTransferred) and
     (s.dailyTransferred <= DailyLimit)
+  }
 
-  def NoServerError(r: HttpResponse): Prop = (200z <= r.status) /\ (r.status <= 499z)
+  def NoServerError(r: HttpResponse): Prop = { (200z <= r.status) and (r.status <= 499z) }
 
   property initLedgerValid: LedgerInv(initLedger) = by { omega }
 
@@ -263,18 +266,20 @@ module VerifiedEscrowApp {
   }
 
   // Double-release prevention: once Released, releasing again ALWAYS returns 400!
-  property cannotDoubleRelease(a: Z, b: Z, e: Z, d: Z):
+  property cannotDoubleRelease(a: BigInt, b: BigInt, e: BigInt, d: BigInt):
     handleLedger(LedgerState(a, b, e, EscrowStatus.Released, d), HttpRequest(HttpMethod.Post, "/api/escrow/release", "")).response.status === 400z = by {
     reflexivity
   }
 
   // LTL Liveness (`Eventually Released`)
-  def escrowSession: List[HttpRequest] = [
-    HttpRequest(HttpMethod.Post, "/api/escrow/hold", ""),
-    HttpRequest(HttpMethod.Post, "/api/escrow/release", "")
-  ]
+  def escrowSession: List[HttpRequest] = {
+    [
+      HttpRequest(HttpMethod.Post, "/api/escrow/hold", ""),
+      HttpRequest(HttpMethod.Post, "/api/escrow/release", "")
+    ]
+  }
 
-  def IsReleased(s: LedgerState): Prop = s.status === EscrowStatus.Released
+  def IsReleased(s: LedgerState): Prop = { s.status === EscrowStatus.Released }
 
   property escrowEventuallyReleases:
     Eventually[LedgerState](IsReleased, runTrace[LedgerState](app, app.init, escrowSession)) = by {

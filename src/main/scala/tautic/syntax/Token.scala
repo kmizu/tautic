@@ -86,6 +86,9 @@ enum TokenKind {
   case Bang       // !
   case Tilde      // ~
 
+  // Split using the visible operator table after import resolution.
+  case Symbols(text: String)
+  case SymbolRef(alias: String)
   case Eof
 }
 

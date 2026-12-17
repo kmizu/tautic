@@ -13,11 +13,11 @@ module Int {
     case NegSucc(predMagnitude: Nat)
   }
 
-  def intZero: Int = Int.Pos(0)
-  def intOne: Int = Int.Pos(1)
-  def intNegOne: Int = Int.NegSucc(0)
+  def intZero: Int = { Int.Pos(0) }
+  def intOne: Int = { Int.Pos(1) }
+  def intNegOne: Int = { Int.NegSucc(0) }
 
-  def intFromNat(n: Nat): Int = Int.Pos(n)
+  def intFromNat(n: Nat): Int = { Int.Pos(n) }
 
   // Subtract two Nats into a canonical signed Int: `left - right`
   def subNatToInt(left: Nat, right: Nat): Int = {

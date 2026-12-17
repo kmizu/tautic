@@ -7,7 +7,7 @@ import java.nio.file.{Path, Paths}
 import scala.collection.mutable
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.kernel.Pretty
-import tautic.syntax.{Parser, TopDecl}
+import tautic.syntax.{Operator, SurfaceModules, TopDecl}
 import tautic.tactic.{ProofGoal, ProofSearch}
 import tautic.util.{Diagnostic, Json, Span}
 
@@ -27,6 +27,8 @@ final class LspServer(searchPaths: List[Path]) {
     fileName: String,
     text: String,
     decls: List[TopDecl],
+    operators: Map[String, Operator],
+    symbolRefs: Vector[(Span, String)],
     env: Option[ElabEnv],
     diagnostic: Option[Diagnostic]
   )
@@ -137,6 +139,15 @@ final class LspServer(searchPaths: List[Path]) {
         val syms = docs.get(uri).map(d => collectDocumentSymbols(d.decls)).getOrElse(Nil)
         (idOpt.map(id => rpcResult(id, Json.Arr(syms))).toList, false)
 
+      case Some("tautic/surface") =>
+        val uri = params.field("textDocument").flatMap(_.field("uri")).flatMap(_.asString).getOrElse("")
+        val file = uriToFileName(uri)
+        val surface = docs.get(uri) match {
+          case Some(doc) => SurfaceModules.resolve(file, doc.text, searchPaths)
+          case None => SurfaceModules.fromFile(Paths.get(file), searchPaths)
+        }
+        (idOpt.map(id => rpcResult(id, surface.fold(_.toJson, _.json))).toList, false)
+
       case Some("textDocument/completion") =>
         val uri = params.field("textDocument").flatMap(_.field("uri")).flatMap(_.asString).getOrElse("")
         val items = computeCompletions(uri)
@@ -161,7 +172,6 @@ final class LspServer(searchPaths: List[Path]) {
 
   private def analyzeAndPublish(uri: String, text: String): Json = {
     val fileName = uriToFileName(uri)
-    val parsedDecls = Parser.parseFile(fileName, text).getOrElse(Nil)
     val docPaths =
       try {
         if (uri.startsWith("file://")) {
@@ -172,16 +182,21 @@ final class LspServer(searchPaths: List[Path]) {
         case _: Throwable => searchPaths
       }
 
+    val surface = SurfaceModules.resolve(fileName, text, docPaths)
+    val operators = surface.toOption.map(_.visible).getOrElse(Map.empty[String, Operator])
+    val parsed = surface.flatMap(_.parse())
+    val parsedDecls = parsed.getOrElse(Nil)
     val initEnv = ElabEnv(searchPaths = docPaths.distinct, holeCollectionMode = true)
     val diags = mutable.ListBuffer.empty[Json]
 
-    Elaborator.checkSource(fileName, text, initEnv) match {
+    parsed.flatMap(ds => Elaborator.elaborateDecls(initEnv.copy(operators = operators), ds)) match {
       case Left(diag) =>
-        docs(uri) = DocState(uri, fileName, text, parsedDecls, None, Some(diag))
+        docs(uri) = DocState(uri, fileName, text, parsedDecls, operators, Vector.empty, None, Some(diag))
         diags += diagnosticToLsp(diag)
 
       case Right(env) =>
-        docs(uri) = DocState(uri, fileName, text, parsedDecls, Some(env), None)
+        docs(uri) = DocState(uri, fileName, text, parsedDecls, operators,
+          surface.toOption.map(_.symbolReferences).getOrElse(Vector.empty), Some(env), None)
         // Publish informational diagnostics for open `?holes` with tactic suggestions
         for ((h, idx) <- env.holes.zipWithIndex) {
           val goal = ProofGoal(idx, h.name.getOrElse(s"hole_$idx"), h.localCtx, h.expectedType)
@@ -232,7 +247,9 @@ final class LspServer(searchPaths: List[Path]) {
 
         holeHover.orElse {
           // 2. Otherwise inspect the identifier under the cursor
-          val word = wordAt(doc.text, line0, char0)
+          val word = doc.symbolRefs.collectFirst {
+            case (span, name) if span.start.line == line1 && span.start.col <= col1 && col1 < span.end.col => name
+          }.getOrElse(wordAt(doc.text, line0, char0))
           if (word.isEmpty) None
           else {
             env.kernelEnv.defs.get(word).map { entry =>
@@ -241,7 +258,8 @@ final class LspServer(searchPaths: List[Path]) {
               val axNote =
                 if (entry.axiomsUsed.isEmpty) "axiom-free"
                 else s"axioms: ${entry.axiomsUsed.toList.sorted.mkString(", ")}"
-              val md = s"```tautic\n$kw $word : $tyStr\n```\n*Kernel-verified ($axNote)*"
+              val label = doc.operators.get(word).flatMap(_.symbol).fold(word)(sym => s"$sym alias $word")
+              val md = s"```tautic\n$kw $label : $tyStr\n```\n*Kernel-verified ($axNote)*"
               Json.obj("contents" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(md)))
             }.orElse {
               env.kernelEnv.inductives.get(word).map { ind =>
@@ -290,9 +308,9 @@ final class LspServer(searchPaths: List[Path]) {
 
   private def computeCompletions(uri: String): List[Json] = {
     val keywords = List(
-      "def", "property", "enum", "case class", "module", "import", "requires", "ensures",
+      "def", "property", "enum", "case class", "import", "requires", "ensures",
       "assert", "refine", "prove", "refl", "by", "calc", "match", "if", "else",
-      "termination_by", "decreasing_by", "partial def", "mutual", "forall", "exists", "Z"
+      "termination_by", "decreasing_by", "partial def", "mutual", "forall", "exists", "and", "or", "BigInt"
     ).map { kw =>
       Json.obj("label" -> Json.Str(kw), "kind" -> Json.Num(14)) // Keyword = 14
     }
@@ -310,7 +328,10 @@ final class LspServer(searchPaths: List[Path]) {
         Json.obj(
           "label" -> Json.Str(d.name),
           "kind" -> Json.Num(3), // Function = 3
-          "detail" -> Json.Str(Pretty.show(d.ty))
+          "detail" -> Json.Str(env.argumentModes(d.name) match {
+            case Nil => Pretty.show(d.ty)
+            case modes => modes.mkString("(", ", ", ") ") + Pretty.show(d.ty)
+          })
         )
       }
       val inds = env.kernelEnv.inductives.values.toList.sortBy(_.name).map { ind =>
@@ -323,7 +344,17 @@ final class LspServer(searchPaths: List[Path]) {
       defs ++ inds
     }
 
-    keywords ++ tactics ++ envItems
+    val examples = tautic.syntax.SyntaxGuide.templates.map { t =>
+      Json.obj("label" -> Json.Str(t.label), "kind" -> Json.Num(15),
+        "insertText" -> Json.Str(t.text), "detail" -> Json.Str(t.detail))
+    }
+    val operators = docs.get(uri).toList.flatMap(_.operators.values).sortBy(_.name).flatMap { op =>
+      (op.name :: op.symbol.toList).map { label =>
+        Json.obj("label" -> Json.Str(label), "kind" -> Json.Num(24),
+          "detail" -> Json.Str(s"${op.fixity} ${op.precedence} ${op.associativity} (${op.origin}.${op.name})"))
+      }
+    }
+    examples ++ operators ++ keywords ++ tactics ++ envItems
   }
 
   private def wordAt(text: String, line0: Int, char0: Int): String = {
@@ -366,7 +397,8 @@ final class LspServer(searchPaths: List[Path]) {
       "severity" -> Json.Num(sev),
       "code" -> Json.Str(diag.code),
       "source" -> Json.Str("tautic"),
-      "message" -> Json.Str(diag.message)
+      "message" -> Json.Str((List(diag.message) ++ diag.found ++ diag.hint).mkString("\n")),
+      "data" -> diag.aiPayload.getOrElse(Json.Null)
     )
   }
 

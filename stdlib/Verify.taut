@@ -19,7 +19,7 @@ module Verify {
   def ForallList[A](P: A => Prop, items: List[A]): Prop = {
     items match {
       case List.Nil => True
-      case List.Cons(head, tail) => P(head) /\ ForallList[A](P, tail)
+      case List.Cons(head, tail) => P(head) and ForallList[A](P, tail)
     }
   }
 
@@ -78,19 +78,19 @@ module Verify {
     }
   }
 
-  /** Sum of a list of arbitrary-precision signed integers `Z`. */
-  def sumZ(xs: List[Z]): Z = {
+  /** Sum of a list of arbitrary-precision signed integers `BigInt`. */
+  def sumBigInt(xs: List[BigInt]): BigInt = {
     xs match {
       case List.Nil => 0z
-      case List.Cons(head, tail) => head + sumZ(tail)
+      case List.Cons(head, tail) => head + sumBigInt(tail)
     }
   }
 
-  /** If every element of `xs` is non-negative, then `sumZ(xs)` is non-negative. */
-  property sumZNonNeg(
-    xs: List[Z],
-    hAll: ForallList[Z]((x: Z) => (0z <= x) === true, xs)
-  ): (0z <= sumZ(xs)) === true = by {
+  /** If every element of `xs` is non-negative, then `sumBigInt(xs)` is non-negative. */
+  property sumBigIntNonNeg(
+    xs: List[BigInt],
+    hAll: ForallList[BigInt]((x: BigInt) => (0z <= x) === true, xs)
+  ): (0z <= sumBigInt(xs)) === true = by {
     revert(hAll)
     induction(xs) {
       case Nil => {
@@ -100,7 +100,7 @@ module Verify {
       case Cons(head, tail, ih) => {
         intro(h)
         obtain(hHead, hTail) = h
-        have(hTailSum: (0z <= sumZ(tail)) === true) {
+        have(hTailSum: (0z <= sumBigInt(tail)) === true) {
           exact(ih(hTail))
         }
         omega

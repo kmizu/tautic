@@ -138,7 +138,7 @@ class StudioServerSuite extends FunSuite {
           httpPostJson(
             s"${server.url}/api/extract",
             Json.obj(
-              "source" -> Json.Str("import Prelude.*\nimport Nat.*\ndef doubleN(n: Nat): Nat = n + n"),
+              "source" -> Json.Str("import Prelude.*\nimport Nat.*\ndef doubleN(n: Nat): Nat = { n + n }"),
               "target" -> Json.Str("scala3"),
               "strict" -> Json.Bool(true)
             )
@@ -154,7 +154,7 @@ class StudioServerSuite extends FunSuite {
           httpPostJson(
             s"${server.url}/api/extract",
             Json.obj(
-              "source" -> Json.Str("import Prelude.*\nimport Nat.*\ndef doubleN(n: Nat): Nat = n + n"),
+              "source" -> Json.Str("import Prelude.*\nimport Nat.*\ndef doubleN(n: Nat): Nat = { n + n }"),
               "target" -> Json.Str("haskell"),
               "strict" -> Json.Bool(true)
             )
@@ -170,7 +170,7 @@ class StudioServerSuite extends FunSuite {
           httpPostJson(
             s"${server.url}/api/extract",
             Json.obj(
-              "source" -> Json.Str("import Prelude.*\nimport Nat.*\ndef doubleN(n: Nat): Nat = n + n"),
+              "source" -> Json.Str("import Prelude.*\nimport Nat.*\ndef doubleN(n: Nat): Nat = { n + n }"),
               "target" -> Json.Str("ocaml"),
               "strict" -> Json.Bool(true)
             )

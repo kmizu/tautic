@@ -1,0 +1,6 @@
+name = "tauticVerification"
+version = "0.1.0"
+defaultTargets = ["Tautic"]
+
+[[lean_lib]]
+name = "Tautic"

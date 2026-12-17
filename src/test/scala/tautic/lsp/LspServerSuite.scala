@@ -56,13 +56,13 @@ class LspServerSuite extends FunSuite {
         |  i32Add(x, i32(1z))
         |}
         |
-        |property demoHole(a: Z, h: 0z <= a): 0z <= a + 1z = ?finish
+        |property demoHole(a: BigInt, h: 0z <= a): 0z <= a + 1z = ?finish
         |""".stripMargin
 
     val brokenOverflow =
       """import Prelude.*
         |import MachineInt.*
-        |def boom: Int32 = i32Add(i32Max, i32One)
+        |def boom: Int32 = { i32Add(i32Max, i32One) }
         |""".stripMargin
 
     val requests = List(
@@ -85,14 +85,14 @@ class LspServerSuite extends FunSuite {
           "position" -> Json.obj("line" -> Json.Num(3), "character" -> Json.Num(5))
         )
       ),
-      // Hover over `?finish` (line 8, col 53)
+      // Hover over `?finish`
       Json.obj(
         "jsonrpc" -> Json.Str("2.0"),
         "id" -> Json.Num(3),
         "method" -> Json.Str("textDocument/hover"),
         "params" -> Json.obj(
           "textDocument" -> Json.obj("uri" -> Json.Str(uri)),
-          "position" -> Json.obj("line" -> Json.Num(8), "character" -> Json.Num(53))
+          "position" -> Json.obj("line" -> Json.Num(8), "character" -> Json.Num(validWithHole.linesIterator.drop(8).next().indexOf("?finish") + 1))
         )
       ),
       // Document symbols
@@ -153,6 +153,8 @@ class LspServerSuite extends FunSuite {
 
     // 6. Completions include tactics and verified defs
     val compLabels = responses(5).field("result").flatMap(_.asArr).getOrElse(Nil).flatMap(_.field("label").flatMap(_.asString))
+    assert(List("bigIntToString", "strToBigInt", "strIsBigInt", "bigIntMod").forall(compLabels.contains))
+    assert(compLabels.contains("BigInt") && !compLabels.contains("Z"))
     assert(compLabels.contains("omega") && compLabels.contains("requires") && compLabels.contains("addSafe"))
 
     // 7. Overflow edit triggers E066 error diagnostic

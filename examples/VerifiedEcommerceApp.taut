@@ -10,9 +10,9 @@ module VerifiedEcommerceApp {
   //    Run live: `./bin/tautic serve-web examples/VerifiedEcommerceApp.taut --port 8080 --strict`
   // =========================================================================
 
-  def InitialStock: Z = 10z
-  def InitialMoney: Z = 10_000z
-  def ItemPrice: Z    = 1_500z
+  def InitialStock: BigInt = { 10z }
+  def InitialMoney: BigInt = { 10_000z }
+  def ItemPrice: BigInt    = { 1_500z }
 
   enum OrderStatus: Type {
     case Draft
@@ -36,23 +36,24 @@ module VerifiedEcommerceApp {
 
   case class ShopState(
     status: OrderStatus,
-    stock: Z,
-    reserved: Z,
-    shipped: Z,
-    customerWallet: Z,
-    storeRevenue: Z
+    stock: BigInt,
+    reserved: BigInt,
+    shipped: BigInt,
+    customerWallet: BigInt,
+    storeRevenue: BigInt
   )
 
-  def initShop: ShopState =
+  def initShop: ShopState = {
     ShopState(OrderStatus.Draft, InitialStock, 0z, 0z, InitialMoney, 0z)
+  }
 
   def shopJson(s: ShopState): String = {
     "{\"status\":\"" ++ statusName(s.status) ++
-      "\",\"stock\":" ++ zToString(s.stock) ++
-      ",\"reserved\":" ++ zToString(s.reserved) ++
-      ",\"shipped\":" ++ zToString(s.shipped) ++
-      ",\"customerWallet\":" ++ zToString(s.customerWallet) ++
-      ",\"storeRevenue\":" ++ zToString(s.storeRevenue) ++ "}"
+      "\",\"stock\":" ++ bigIntToString(s.stock) ++
+      ",\"reserved\":" ++ bigIntToString(s.reserved) ++
+      ",\"shipped\":" ++ bigIntToString(s.shipped) ++
+      ",\"customerWallet\":" ++ bigIntToString(s.customerWallet) ++
+      ",\"storeRevenue\":" ++ bigIntToString(s.storeRevenue) ++ "}"
   }
 
   def renderShopPage(s: ShopState): String = {
@@ -61,8 +62,8 @@ module VerifiedEcommerceApp {
       [
         h1("Tautic Verified E-Commerce Ledger"),
         p("Order Status: " ++ statusName(s.status)),
-        p("Inventory: stock=" ++ zToString(s.stock) ++ ", reserved=" ++ zToString(s.reserved) ++ ", shipped=" ++ zToString(s.shipped)),
-        p("Accounting: wallet=" ++ zToString(s.customerWallet) ++ ", revenue=" ++ zToString(s.storeRevenue)),
+        p("Inventory: stock=" ++ bigIntToString(s.stock) ++ ", reserved=" ++ bigIntToString(s.reserved) ++ ", shipped=" ++ bigIntToString(s.shipped)),
+        p("Accounting: wallet=" ++ bigIntToString(s.customerWallet) ++ ", revenue=" ++ bigIntToString(s.storeRevenue)),
         postButton("/api/reserve", "1. Reserve Item"),
         postButton("/api/pay", "2. Pay (1500)"),
         postButton("/api/ship", "3. Ship Order"),
@@ -184,23 +185,25 @@ module VerifiedEcommerceApp {
     }
   }
 
-  def app: WebApp[ShopState] =
+  def app: WebApp[ShopState] = {
     WebApp[ShopState](initShop, (s: ShopState) => (req: HttpRequest) => handleShop(s, req))
+  }
 
   // =========================================================================
   // 2. Universal Business-Logic Guarantees (0 Axioms, ALL HTTP Sessions!)
   // =========================================================================
 
-  def ShopInv(s: ShopState): Prop =
-    (0z <= s.stock) /\
-    (0z <= s.reserved) /\
-    (0z <= s.shipped) /\
-    (s.stock + s.reserved + s.shipped === InitialStock) /\
-    (0z <= s.customerWallet) /\
-    (0z <= s.storeRevenue) /\
+  def ShopInv(s: ShopState): Prop = {
+    (0z <= s.stock) and
+    (0z <= s.reserved) and
+    (0z <= s.shipped) and
+    (s.stock + s.reserved + s.shipped === InitialStock) and
+    (0z <= s.customerWallet) and
+    (0z <= s.storeRevenue) and
     (s.customerWallet + s.storeRevenue === InitialMoney)
+  }
 
-  def NoServerError(r: HttpResponse): Prop = (200z <= r.status) /\ (r.status <= 499z)
+  def NoServerError(r: HttpResponse): Prop = { (200z <= r.status) and (r.status <= 499z) }
 
   property initShopValid: ShopInv(initShop) = by { omega }
 
@@ -298,26 +301,28 @@ module VerifiedEcommerceApp {
   }
 
   // Illegal transition blocked: shipping a Reserved (unpaid) order ALWAYS returns 400!
-  property cannotShipBeforePayment(st: Z, res: Z, sh: Z, wal: Z, rev: Z):
+  property cannotShipBeforePayment(st: BigInt, res: BigInt, sh: BigInt, wal: BigInt, rev: BigInt):
     handleShop(ShopState(OrderStatus.Reserved, st, res, sh, wal, rev), HttpRequest(HttpMethod.Post, "/api/ship", "")).response.status === 400z = by {
     reflexivity
   }
 
   // Double-refund blocked: refunding an already Refunded order ALWAYS returns 400!
-  property cannotDoubleRefund(st: Z, res: Z, sh: Z, wal: Z, rev: Z):
+  property cannotDoubleRefund(st: BigInt, res: BigInt, sh: BigInt, wal: BigInt, rev: BigInt):
     handleShop(ShopState(OrderStatus.Refunded, st, res, sh, wal, rev), HttpRequest(HttpMethod.Post, "/api/refund", "")).response.status === 400z = by {
     reflexivity
   }
 
   // LTL Liveness (`Eventually Shipped`)
-  def orderWorkflow: List[HttpRequest] = [
-    HttpRequest(HttpMethod.Post, "/api/reserve", ""),
-    HttpRequest(HttpMethod.Post, "/api/ship", ""),
-    HttpRequest(HttpMethod.Post, "/api/pay", ""),
-    HttpRequest(HttpMethod.Post, "/api/ship", "")
-  ]
+  def orderWorkflow: List[HttpRequest] = {
+    [
+      HttpRequest(HttpMethod.Post, "/api/reserve", ""),
+      HttpRequest(HttpMethod.Post, "/api/ship", ""),
+      HttpRequest(HttpMethod.Post, "/api/pay", ""),
+      HttpRequest(HttpMethod.Post, "/api/ship", "")
+    ]
+  }
 
-  def IsShipped(s: ShopState): Prop = s.status === OrderStatus.Shipped
+  def IsShipped(s: ShopState): Prop = { s.status === OrderStatus.Shipped }
 
   property orderEventuallyShips:
     Eventually[ShopState](IsShipped, runTrace[ShopState](app, app.init, orderWorkflow)) = by {

@@ -1,0 +1,104 @@
+module ConcurrentCounter {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Effect.*
+
+  // Each writer increments once. The counter itself is the generation.
+  // mode 0 = undecided, 1 = unconditional replace, 2 = compare and replace.
+  // A snapshot of -1 means unread, -2 means committed.
+  machine Writers {
+    state {
+      mode: BigInt = 0z
+      version: BigInt = 0z
+      a: BigInt = -1z
+      b: BigInt = -1z
+    }
+    invariant { 0z <= version }
+    action start(checked: Bool) {
+      if (mode == 0z) state.copy(mode = if (checked) 2z else 1z) else state
+    }
+    action readA {
+      if ((0z < mode) && (a == -1z)) state.copy(a = version) else state
+    }
+    action readB {
+      if ((0z < mode) && (b == -1z)) state.copy(b = version) else state
+    }
+    action saveA {
+      if (0z <= a) {
+        if ((mode == 1z) || (version == a)) state.copy(version = a + 1z, a = -2z)
+        else state.copy(a = -1z)
+      } else state
+    }
+    action saveB {
+      if (0z <= b) {
+        if ((mode == 1z) || (version == b)) state.copy(version = b + 1z, b = -2z)
+        else state.copy(b = -1z)
+      } else state
+    }
+  }
+
+  def lost(s: Writers): Bool = { (s.a == -2z) && (s.b == -2z) && (s.version != 2z) }
+  def unsafePreserved(s: Writers): Bool = { (s.mode != 1z) || (if (lost(s)) false else true) }
+  def safePreserved(s: Writers): Bool = { (s.mode != 2z) || (if (lost(s)) false else true) }
+  def safeDone(s: Writers): Bool = { (s.mode == 2z) && (s.version == 2z) }
+  #model_check exhaustive(reach(Writers, lost))
+  #model_check exhaustive(always(Writers, safePreserved))
+  #model_check exhaustive(reach(Writers, safeDone))
+
+  def Row: Type = { EffAdd[Args, EffAdd[Console, EffAdd[FileSys, Fail]]] }
+
+  def increment(path: String, raw: String, retried: Bool): Unit + Row! = {
+    parseBigInt(raw) match {
+      case Option.None => raise[Row, Unit]("Invalid generation")
+      case Option.Some(n) =>
+        if (n < 0z) raise[Row, Unit]("Invalid generation")
+        else do {
+          val reply <- compareReplace[Row](path, raw, bigIntToString(n + 1z))
+          reply match {
+            case Option.None => raise[Row, Unit]("Cannot update counter")
+            case Option.Some(ok) =>
+              if (ok) printLine[Row]((if (retried) "Retried " else "Committed ") ++ bigIntToString(n + 1z))
+              else raise[Row, Unit]("Conflict")
+          }
+        }
+    }
+  }
+
+  def fresh(path: String, retried: Bool): Unit + Row! = {
+    do {
+      val current <- readFile[Row](path)
+      current match {
+        case Option.None => raise[Row, Unit]("Cannot read counter")
+        case Option.Some(raw) => increment(path, raw, retried)
+      }
+    }
+  }
+
+  // One competing writer can commit at most once, so one retry suffices.
+  def update(path: String, snapshot: List[String]): Unit + Row! = {
+    val attempt = snapshot match {
+      case List.Nil => fresh(path, false)
+      case List.Cons(old, _) => increment(path, old, false)
+    }
+    handleFail[Row, Unit](attempt, (error: String) =>
+      if (error == "Conflict") fresh(path, true) else raise[Row, Unit](error))
+  }
+
+  def main: Unit + (Args, Console, FileSys, Fail)! = {
+    do {
+      val args <- getArgs[Row]()
+      args match {
+        case List.Nil => raise[Row, Unit]("Usage: counter FILE [SNAPSHOT]")
+        case List.Cons(path, rest) => update(path, rest)
+      }
+    }
+  }
+
+  property staleRetry:
+    runEffect[Row, Unit](update("counter", ["0"]), EffWorld([], [], [], [FileEntry("counter", "1")])) ===
+    EffResult[Unit](Either.Right[String, Unit](Unit.Mk),
+      EffWorld([], [], ["Retried 2"], [FileEntry("counter", "2"), FileEntry("counter", "1")])) = by {
+    refl
+  }
+}

@@ -1,0 +1,78 @@
+module NestedWorkers {
+  import Nested.*
+  import Resources.*
+
+  def scanFiles(u: Unit): Eff[ResourceRow,String] = {
+    do {
+      val r <- streamGroup[ResourceRow](["a", "b", "a"], 64z, "",
+        (acc: String) => (s: String) => Option.Some[String](acc ++ s))
+      r match {
+        case Either.Left(err) => raise[ResourceRow,String](err)
+        case Either.Right(text) => pure[ResourceRow,String](text)
+      }
+    }
+  }
+
+  def pairFiles(u: Unit): Eff[ResourceRow,String] = {
+    do {
+      val pair <- readBoth[ResourceRow]("a", "b")
+      pair match {
+        case Option.None => raise[ResourceRow,String]("pair")
+        case Option.Some(p) => pure[ResourceRow,String](p.first ++ p.second)
+      }
+    }
+  }
+
+  def verifyGroup(r: Either[String,List[String]]): Eff[ResourceRow,Unit] = {
+    r match {
+      case Either.Left(err) => raise[ResourceRow,Unit](err)
+      case Either.Right(xs) => xs match {
+        case List.Nil => raise[ResourceRow,Unit]("empty")
+        case List.Cons(first, tail) => tail match {
+          case List.Nil => raise[ResourceRow,Unit]("short")
+          case List.Cons(second, rest) =>
+            if (first == "aba" && second == "ab") pure[ResourceRow,Unit](Unit.Mk)
+            else raise[ResourceRow,Unit]("order")
+        }
+      }
+    }
+  }
+
+  def worker(label: String): Unit => Eff[ResourceRow,String] = {
+    (u: Unit) => do {
+      val done <- nested[ResourceRow](parallel[ResourceRow](64z, [scanFiles, pairFiles], verifyGroup))
+      yield label
+    }
+  }
+
+  def main = { parallel[ResourceRow](2z, [worker("left"), worker("right"), worker("last")], printTaskResults) }
+
+  property joined:
+    serialSchedule[ResourceRow](main, EffWorld([], [], [], [FileEntry("a", "a"), FileEntry("b", "b")])).world.stdout ===
+      ["left", "right", "last"] = by { refl }
+
+  property missing:
+    serialSchedule[ResourceRow](main, emptyWorld).outcome ===
+      Either.Left[String,Unit]("child:0:child:0:read:a") = by { refl }
+
+  def late(u: Unit): Eff[ResourceRow,String] = {
+    do {
+      printLine("unexpected")
+      yield "late"
+    }
+  }
+
+  def broken(u: Unit): Eff[ResourceRow,String] = { raise[ResourceRow,String]("halt") }
+
+  def recover(r: Either[String,List[String]]): Eff[ResourceRow,Unit] = {
+    r match {
+      case Either.Left(err) => printLine[ResourceRow](err)
+      case Either.Right(xs) => printTaskValues(xs)
+    }
+  }
+
+  property stopAndJoin:
+    runEffect[ResourceRow,Unit](nested[ResourceRow](
+      parallel[ResourceRow](2z, [broken, late], recover)), emptyWorld).world.stdout ===
+      ["child:0:halt"] = by { refl }
+}

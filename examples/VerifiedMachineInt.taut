@@ -36,21 +36,21 @@ module VerifiedMachineInt {
   // 2. Checked, Saturating, and Two's-Complement Wrapping Operations
   // =========================================================================
 
-  def demoWrapMaxPlusOne: Int32 = i32WrappingAdd(i32Max, i32One)
+  def demoWrapMaxPlusOne: Int32 = { i32WrappingAdd(i32Max, i32One) }
 
-  def demoSaturateMaxPlusTen: Int32 = i32SaturatingAdd(i32Max, i32(10z))
+  def demoSaturateMaxPlusTen: Int32 = { i32SaturatingAdd(i32Max, i32(10z)) }
 
-  def demoCheckedOverflow: Option[Int32] = i32CheckedAdd(i32Max, i32One)
+  def demoCheckedOverflow: Option[Int32] = { i32CheckedAdd(i32Max, i32One) }
 
-  def demoAddPrices: Int32 = addPrices(i32(450_000z), i32(550_000z))
+  def demoAddPrices: Int32 = { addPrices(i32(450_000z), i32(550_000z)) }
 
-  def demoWithdraw: Int64 = withdraw(i64(10_000_000_000z), i64(2_500_000_000z))
+  def demoWithdraw: Int64 = { withdraw(i64(10_000_000_000z), i64(2_500_000_000z)) }
 
-  def demoSumI32MaxAsI64: Int64 = sumI32AsI64(i32Max, i32Max)
+  def demoSumI32MaxAsI64: Int64 = { sumI32AsI64(i32Max, i32Max) }
 
-  def demoU32Wrap: UInt32 = u32WrappingAdd(u32(UInt32Max), u32(1z))
+  def demoU32Wrap: UInt32 = { u32WrappingAdd(u32(UInt32Max), u32(1z)) }
 
-  def demoSafeNarrow: Int32 = i64ToI32(i64(42z))
+  def demoSafeNarrow: Int32 = { i64ToI32(i64(42z)) }
 
   // =========================================================================
   // 3. Verified Properties (Checked by Kernel Farkas Verifier, 0 Axioms!)
@@ -72,7 +72,7 @@ module VerifiedMachineInt {
     reflexivity
   }
 
-  property signedLinearInequality(x: Z, y: Z, hx: -100z <= x, hy: y <= 50z): y - x <= 150z = by {
+  property signedLinearInequality(x: BigInt, y: BigInt, hx: -100z <= x, hy: y <= 50z): y - x <= 150z = by {
     omega
   }
 }

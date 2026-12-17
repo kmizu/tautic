@@ -1,0 +1,58 @@
+module AsyncStreams {
+  import Prelude.*
+  import List.*
+  import Effect.*
+  import TaskGroup.*
+
+  def Row: Type = { EffAdd[Args, EffAdd[Console, EffAdd[Fail, EffAdd[Async, FileSys]]]] }
+
+  def handoff(line: String): String = {
+    withOwner(line, (source: String) => {
+      val size = borrow(source, (view: String) => strLen(view))
+      if (size == 0z) release(source)
+      else {
+        val target = move(source)
+        release(target)
+      }
+    })
+  }
+
+  def addInput(acc: String, raw: String): Option[String] = {
+    val text = handoff(raw)
+    if (strIsBigInt(text)) Option.Some[String](bigIntToString(strToBigInt(acc) + strToBigInt(text)))
+    else Option.None[String]
+  }
+
+  def sum(files: List[String]): Unit + Row! = {
+    do {
+      val reply <- runTasks[Row](Tasks.Batch(files), 3z, "0", (a: String) => (s: String) => addInput(a, s))
+      reply match {
+        case Either.Left(reason) => raise[Row, Unit](reason)
+        case Either.Right(total) => printLine[Row](total)
+      }
+    }
+  }
+
+  def main: Unit + (Args, Console, Fail, Async, FileSys)! = {
+    do {
+      val files <- getArgs[Row]()
+      sum(files)
+    }
+  }
+
+  property moved: handoff("あ😀") === "あ😀" = by { refl }
+
+  property stopFirst:
+    runEffect[Row, Either[String, String]](
+      runTasks[Row](Tasks.Then(Tasks.Batch(["a"]), Tasks.Batch(["missing"])), 2z, "",
+        (a: String) => (s: String) => Option.None[String]),
+      EffWorld([], [], [], [FileEntry("a", "cancel")])).outcome ===
+      Either.Right[String, Either[String,String]](Either.Left[String,String]("stop:a")) = by { refl }
+
+  property nested:
+    runEffect[Row, Either[String, String]](
+      runTasks[Row](Tasks.Then(Tasks.Batch(["a","b"]), Tasks.Batch(["c"])), 2z, "",
+        (a: String) => (s: String) => Option.Some[String](a ++ s)),
+      EffWorld([], [], [], [FileEntry("b", "B"), FileEntry("a", "A"), FileEntry("c", "C")])).outcome ===
+      Either.Right[String, Either[String,String]](Either.Right[String,String]("ABC")) = by { refl }
+}

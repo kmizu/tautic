@@ -1,0 +1,39 @@
+object ScalaStyle {
+  import Resources.*
+
+  enum Severity { case Info, Warning, Error }
+
+  def abs(n: BigInt): BigInt = { if (n < 0) 0 - n else n }
+
+  def labels(lines: List[String]): List[String] = {
+    lines.filter { line => line.contains("ERROR") }.map { line =>
+      val message = line.trim
+      "alert: " + message
+    }
+  }
+
+  def choose(a: String, b: String, score: (String, String) => BigInt): String = {
+    if (score(a, b) < 0) b else a
+  }
+
+  def longer(a: String, b: String): String = {
+    choose(a, b) { (x, y) => x.length - y.length }
+  }
+
+  def delayed: () => String = { () => "ok" }
+  def swap: Eff[Pure, Option[String]] = {
+    localMemory(["a", "b"]) { cells =>
+      cells.swap(0, 1)
+      cells(0)
+    }
+  }
+
+  def main = { labels(["ok", "  ERROR timeout ", "ERROR retry", ]) }
+
+  property magnitude: abs(-3z) === 3z = by { refl }
+  property invoked: delayed() === "ok" = by { refl }
+  property swapped: runEffect[Pure, Option[String]](swap, emptyWorld).outcome ===
+    Either.Right[String, Option[String]](Option.Some[String]("b")) = by { refl }
+  property ordered: main === ["alert: ERROR timeout", "alert: ERROR retry"] = by { refl }
+  property picked: longer("ok", "timeout") === "timeout" = by { refl }
+}

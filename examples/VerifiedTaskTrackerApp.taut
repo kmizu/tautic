@@ -22,39 +22,40 @@ module VerifiedTaskTrackerApp {
   // =========================================================================
 
   case class Task(
-    id: Z,
+    id: BigInt,
     title: String,
-    priority: Z,
+    priority: BigInt,
     done: Bool
   )
 
   case class TrackerState(
-    nextId: Z,
-    totalCount: Z,
-    openCount: Z,
-    doneCount: Z,
+    nextId: BigInt,
+    totalCount: BigInt,
+    openCount: BigInt,
+    doneCount: BigInt,
     tasks: List[Task]
   )
 
-  def initTracker: TrackerState =
+  def initTracker: TrackerState = {
     TrackerState(0z, 0z, 0z, 0z, List.Nil[Task])
+  }
 
   // -------------------------------------------------------------------------
   // Domain Validation & State Transitions
   // -------------------------------------------------------------------------
 
-  def validateTaskInput(rawTitle: String, rawPriority: Z): Result[String, Pair[String, Z]] = {
+  def validateTaskInput(rawTitle: String, rawPriority: BigInt): Result[String, Pair[String, BigInt]] = {
     val cleanTitle = strTrim(rawTitle)
     if (isEmpty(cleanTitle)) {
-      Result.Err[String, Pair[String, Z]]("Title must not be empty")
+      Result.Err[String, Pair[String, BigInt]]("Title must not be empty")
     } else if ((rawPriority < 1z) || (5z < rawPriority)) {
-      Result.Err[String, Pair[String, Z]]("Priority must be between 1 and 5")
+      Result.Err[String, Pair[String, BigInt]]("Priority must be between 1 and 5")
     } else {
-      Result.Ok[String, Pair[String, Z]](Pair.Mk(cleanTitle, rawPriority))
+      Result.Ok[String, Pair[String, BigInt]](Pair.Mk(cleanTitle, rawPriority))
     }
   }
 
-  def addValidatedTask(s: TrackerState, title: String, priority: Z): TrackerState = {
+  def addValidatedTask(s: TrackerState, title: String, priority: BigInt): TrackerState = {
     val newId = s.nextId + 1z
     val task = Task(newId, title, priority, false)
     s.copy(
@@ -65,7 +66,7 @@ module VerifiedTaskTrackerApp {
     )
   }
 
-  def markTaskDone(tasks: List[Task], targetId: Z): Pair[Bool, List[Task]] = {
+  def markTaskDone(tasks: List[Task], targetId: BigInt): Pair[Bool, List[Task]] = {
     tasks match {
       case List.Nil =>
         Pair.Mk(false, List.Nil[Task])
@@ -91,21 +92,23 @@ module VerifiedTaskTrackerApp {
     }
   }
 
-  def taskToJson(t: Task): Json =
+  def taskToJson(t: Task): Json = {
     jObj([
       jField("id", jInt(t.id)),
       jField("title", jStr(t.title)),
       jField("priority", jInt(t.priority)),
       jField("done", jBool(t.done))
     ])
+  }
 
-  def stateSummaryJson(s: TrackerState, items: List[Task]): String =
+  def stateSummaryJson(s: TrackerState, items: List[Task]): String = {
     jObj([
       jField("totalCount", jInt(s.totalCount)),
       jField("openCount", jInt(s.openCount)),
       jField("doneCount", jInt(s.doneCount)),
       jField("tasks", jArr(map[Task, Json](taskToJson, items)))
     ]) |> jsonEncode
+  }
 
   def renderTaskItem(t: Task): Html = {
     val badge = if (t.done) "[DONE]" else "[OPEN]"
@@ -151,7 +154,7 @@ module VerifiedTaskTrackerApp {
   // HTTP Handlers & Router
   // -------------------------------------------------------------------------
 
-  def applyCreateResult(s: TrackerState, res: Result[String, Pair[String, Z]], asJson: Bool): StepOut[TrackerState] = {
+  def applyCreateResult(s: TrackerState, res: Result[String, Pair[String, BigInt]], asJson: Bool): StepOut[TrackerState] = {
     res match {
       case Result.Err(errMsg) =>
         StepOut[TrackerState](s, badRequest(errMsg))
@@ -166,41 +169,43 @@ module VerifiedTaskTrackerApp {
     }
   }
 
-  def parseAndValidateForm(splitFuel: Nat, body: String): Result[String, Pair[String, Z]] = {
+  def parseAndValidateForm(splitFuel: Nat, body: String): Result[String, Pair[String, BigInt]] = {
     val form = parseFormBodyBounded(splitFuel, body)
     val rawTitle = strMapGetOrElse[String](form, "title", "")
-    val prioZ = parseZ(strMapGetOrElse[String](form, "priority", "3")) match {
+    val prioBigInt = parseBigInt(strMapGetOrElse[String](form, "priority", "3")) match {
       case Option.Some(p) => p
       case Option.None    => 0z
     }
-    validateTaskInput(rawTitle, prioZ)
+    validateTaskInput(rawTitle, prioBigInt)
   }
 
-  def parseAndValidateJson(jsonFuel: Nat, body: String): Result[String, Pair[String, Z]] = {
+  def parseAndValidateJson(jsonFuel: Nat, body: String): Result[String, Pair[String, BigInt]] = {
     jsonParseBounded(jsonFuel, body) match {
       case Result.Err(parseErr) =>
-        Result.Err[String, Pair[String, Z]](parseErr)
+        Result.Err[String, Pair[String, BigInt]](parseErr)
       case Result.Ok(json) => {
         val rawTitle = jGetStr(json, "title") match {
           case Option.Some(t) => t
           case Option.None    => ""
         }
-        val prioZ = jGetInt(json, "priority") match {
+        val prioBigInt = jGetInt(json, "priority") match {
           case Option.Some(p) => p
           case Option.None    => 3z
         }
-        validateTaskInput(rawTitle, prioZ)
+        validateTaskInput(rawTitle, prioBigInt)
       }
     }
   }
 
-  def handleFormCreate(splitFuel: Nat, s: TrackerState, body: String): StepOut[TrackerState] =
+  def handleFormCreate(splitFuel: Nat, s: TrackerState, body: String): StepOut[TrackerState] = {
     applyCreateResult(s, parseAndValidateForm(splitFuel, body), false)
+  }
 
-  def handleJsonCreate(jsonFuel: Nat, s: TrackerState, body: String): StepOut[TrackerState] =
+  def handleJsonCreate(jsonFuel: Nat, s: TrackerState, body: String): StepOut[TrackerState] = {
     applyCreateResult(s, parseAndValidateJson(jsonFuel, body), true)
+  }
 
-  def completeTaskById(s: TrackerState, targetId: Z): StepOut[TrackerState] = {
+  def completeTaskById(s: TrackerState, targetId: BigInt): StepOut[TrackerState] = {
     val (changed, nextTasks) = markTaskDone(s.tasks, targetId)
     if (changed && (1z <= s.openCount)) {
       val next = s.copy(
@@ -214,11 +219,11 @@ module VerifiedTaskTrackerApp {
     }
   }
 
-  def extractTaskIdFromRest(rest: String): Option[Z] = {
+  def extractTaskIdFromRest(rest: String): Option[BigInt] = {
     strSplitOnce("/complete", rest) match {
       case Option.Some(Pair.Mk(idStr, after)) =>
-        if (isEmpty(after)) parseZ(idStr) else Option.None[Z]
-      case Option.None => Option.None[Z]
+        if (isEmpty(after)) parseBigInt(idStr) else Option.None[BigInt]
+      case Option.None => Option.None[BigInt]
     }
   }
 
@@ -264,27 +269,31 @@ module VerifiedTaskTrackerApp {
     }
   }
 
-  def handleTracker(s: TrackerState, req: HttpRequest): StepOut[TrackerState] =
+  def handleTracker(s: TrackerState, req: HttpRequest): StepOut[TrackerState] = {
     handleTrackerBounded(128, 128, s, req)
+  }
 
-  def makeApp(splitFuel: Nat, jsonFuel: Nat): WebApp[TrackerState] =
+  def makeApp(splitFuel: Nat, jsonFuel: Nat): WebApp[TrackerState] = {
     WebApp[TrackerState](initTracker, (s: TrackerState) => (req: HttpRequest) => handleTrackerBounded(splitFuel, jsonFuel, s, req))
+  }
 
-  def app: WebApp[TrackerState] =
+  def app: WebApp[TrackerState] = {
     makeApp(128, 128)
+  }
 
   // =========================================================================
   // Formal Full-Stack Business Safety Properties (100% Axiom-Free!)
   // =========================================================================
 
   /** Exact task ledger accounting invariant: counts never go negative and open + done === total <= nextId. */
-  def TrackerInv(s: TrackerState): Prop =
-    (0z <= s.nextId) /\
-    (0z <= s.totalCount) /\
-    (0z <= s.openCount) /\
-    (0z <= s.doneCount) /\
-    (s.openCount + s.doneCount === s.totalCount) /\
+  def TrackerInv(s: TrackerState): Prop = {
+    (0z <= s.nextId) and
+    (0z <= s.totalCount) and
+    (0z <= s.openCount) and
+    (0z <= s.doneCount) and
+    (s.openCount + s.doneCount === s.totalCount) and
     (s.totalCount <= s.nextId)
+  }
 
   property initTrackerValid: TrackerInv(initTracker) = by {
     auto_cases
@@ -293,7 +302,7 @@ module VerifiedTaskTrackerApp {
   property addValidatedTaskPreservesInv(
     s: TrackerState,
     title: String,
-    priority: Z,
+    priority: BigInt,
     h: TrackerInv(s)
   ): TrackerInv(addValidatedTask(s, title, priority)) = by {
     auto_cases
@@ -301,7 +310,7 @@ module VerifiedTaskTrackerApp {
 
   property applyCreateResultPreservesInv(
     s: TrackerState,
-    res: Result[String, Pair[String, Z]],
+    res: Result[String, Pair[String, BigInt]],
     asJson: Bool,
     h: TrackerInv(s)
   ): TrackerInv(applyCreateResult(s, res, asJson).state) = by {
@@ -328,7 +337,7 @@ module VerifiedTaskTrackerApp {
 
   property completeTaskByIdPreservesInv(
     s: TrackerState,
-    targetId: Z,
+    targetId: BigInt,
     h: TrackerInv(s)
   ): TrackerInv(completeTaskById(s, targetId).state) = by {
     auto_cases

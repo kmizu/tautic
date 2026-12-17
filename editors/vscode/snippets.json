@@ -1,0 +1,33 @@
+{
+  "Definition": {
+    "prefix": "def",
+    "body": [
+      "def ${1:name}(${2:x}: ${3:BigInt}): ${4:$3} = {",
+      "  ${0:$2}",
+      "}"
+    ]
+  },
+  "Property": {
+    "prefix": "property",
+    "body": [
+      "property ${1:name}: ${2:claim} = by {",
+      "  ${0:refl}",
+      "}"
+    ]
+  },
+  "Do block": {
+    "prefix": "do",
+    "body": [
+      "do {",
+      "  $1",
+      "  yield $0",
+      "}"
+    ]
+  },
+  "Operator": {
+    "prefix": "infix",
+    "body": [
+      "infix(${1:70}, ${2|left,right,none|}) def ${3:<+>} alias ${4:plus}(a: BigInt, b: BigInt): BigInt = { ${0:a + b} }"
+    ]
+  }
+}

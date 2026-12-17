@@ -4,7 +4,7 @@ Tautic was originally built as a human-ergonomic Scala 3-flavored program verifi
 
 1. **Goal Explosion & Abstraction Collapse**: Unfolding helper functions in symbolic goals fills context windows with megabytes of `match` / `fix` AST noise, while marking them `@opaque` hides their verified `ensures` contracts unless the author manually invokes and transports helper spec names.
 2. **Wasted Proof Search on False Specifications**: When a candidate property or postcondition has an off-by-one bug, standard verifiers keep attempting tactics until hitting a timeout or opaque error, forcing the AI to guess why the spec is unprovable.
-3. **Verbose Type Argument Scaffolding**: Requiring explicit type arguments like `Result.Ok[String, Z](n)` or `Option.None[Z]` inside branches wastes tokens and creates distracting syntactic mismatch noise.
+3. **Verbose Type Argument Scaffolding**: Requiring explicit type arguments like `Result.Ok[String, BigInt](n)` or `Option.None[BigInt]` inside branches wastes tokens and creates distracting syntactic mismatch noise.
 4. **Fragmented Verification Vocabulary**: Splitting automation across `by { refl }`, `by { omega }`, `by { simp; auto_cases <;> omega }`, and `by { revert(...); induction(...) { ... } }` forces the AI to predict exact tactic choreography upfront instead of stating high-level proof intent.
 5. **Boilerplate State-Machine Verification**: Encoding stateful services with `case class` + `Inv` + action functions + per-action preservation specs + `step` + `run` + LTL safety `Always(...)` requires hundreds of lines of repetitive glue.
 6. **Giant Pretty-Printed Error Walls**: Dumping entire normalized goal terms on type mismatch or `T030` obscures the exact divergent subterm and stuck `match` scrutinee.
@@ -23,19 +23,19 @@ Standard `@opaque` prevents unfolding in both symbolic specs and concrete tests 
 
 ```tautic
 @ground
-def computeFee(amount: Z, ratePct: Z): Z
+def computeFee(amount: BigInt, ratePct: BigInt): BigInt
   requires (0z <= amount)
   requires (0z <= ratePct)
   requires (ratePct <= 10z)
-  ensures  (fee => (0z <= fee) /\ (fee <= amount)) = {
+  ensures  (fee => (0z <= fee) and (fee <= amount)) = {
   val raw = (amount * ratePct) / 100z
   if (amount <= raw) amount else if (raw < 0z) 0z else raw
 }
 
 // Symbolic verification succeeds without unfolding `computeFee`:
 property netAmountNonNeg(
-  amount: Z,
-  rate: Z,
+  amount: BigInt,
+  rate: BigInt,
   hAmt: 0z <= amount,
   hRate0: 0z <= rate,
   hRate10: rate <= 10z
@@ -77,17 +77,19 @@ When `--format ai` is passed, diagnostics also include a compact `ai` JSON paylo
 Constructor applications and zero-arity constructors infer implicit type parameters directly from the surrounding expected type (`if`, `match`, `def`, `property`):
 
 ```tautic
-def parsePositiveLimit(raw: String): Result[String, Z] = {
-  parseZ(raw) match {
+def parsePositiveLimit(raw: String): Result[String, BigInt] = {
+  parseBigInt(raw) match {
     case Option.None => Err("not an integer")
     case Option.Some(n) =>
       if (0z < n) Ok(n) else Err("must be positive")
   }
 }
 
-def optHead(xs: List[Z]): Option[Z] = xs match {
-  case List.Nil => None
-  case List.Cons(h, _) => Some(h)
+def optHead(xs: List[BigInt]): Option[BigInt] = {
+  xs match {
+    case List.Nil => None
+    case List.Cons(h, _) => Some(h)
+  }
 }
 ```
 
@@ -107,12 +109,14 @@ Rather than choosing between low-level tactics manually, Tautic provides a unifi
   - `split_on(expr)` — case-split on any branching condition or ADT scrutinee
 
 ```tautic
-def countPositive(xs: List[Z]): Z = xs match {
-  case List.Nil => 0z
-  case List.Cons(h, t) => if (0z < h) 1z + countPositive(t) else countPositive(t)
+def countPositive(xs: List[BigInt]): BigInt = {
+  xs match {
+    case List.Nil => 0z
+    case List.Cons(h, t) => if (0z < h) 1z + countPositive(t) else countPositive(t)
+  }
 }
 
-property countPositiveNonNeg(xs: List[Z]): (0z <= countPositive(xs)) === true = verify {
+property countPositiveNonNeg(xs: List[BigInt]): (0z <= countPositive(xs)) === true = verify {
   claim(hZero: (0z <= 0z) === true)
   induct(xs)
 }
@@ -127,8 +131,8 @@ property countPositiveNonNeg(xs: List[Z]): (0z <= countPositive(xs)) === true = 
 ```tautic
 machine Vault {
   state {
-    balance: Z = 1000z
-    reserved: Z = 0z
+    balance: BigInt = 1000z
+    reserved: BigInt = 0z
     locked: Bool = false
   }
 
@@ -138,7 +142,7 @@ machine Vault {
     1000z <= balance + reserved
   }
 
-  action deposit(amount: Z) {
+  action deposit(amount: BigInt) {
     if (!locked && (0z < amount)) {
       state.copy(balance = balance + amount)
     } else {
@@ -175,7 +179,7 @@ All `_Inv`, `_init_valid`, `_preserves`, and `_always_valid` definitions live in
 Use `#refute` directly inside `.taut` files to confirm a buggy claim is falsifiable or to verify an invariant is **non-vacuous** (satisfiable):
 
 ```tautic
-#refute forall (x: Z) -> (x <= 0z) === true
+#refute forall (x: BigInt) -> (x <= 0z) === true
 #refute forall (v: Vault) -> Vault_Inv(v) => False
 ```
 

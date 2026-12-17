@@ -224,7 +224,7 @@ object ProjectTooling {
          |""".stripMargin
 
     val mainTautContent =
-      """module Main {
+      """object Main {
         |  import Prelude.*
         |  import MachineInt.*
         |
@@ -238,7 +238,7 @@ object ProjectTooling {
         |    i32Add(priceA, priceB)
         |  }
         |
-        |  def sampleTotal: Int32 = addPrices(i32(1200z), i32(3800z))
+        |  def sampleTotal: Int32 = { addPrices(i32(1200z), i32(3800z)) }
         |
         |  property sampleTotalIs5000: sampleTotal.value === 5000z = by {
         |    reflexivity

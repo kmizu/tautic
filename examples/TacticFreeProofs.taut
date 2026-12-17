@@ -99,7 +99,7 @@ module TacticFreeProofs {
   property linearWindow(x: Nat, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = prove
 
   property propDistribute(P: Prop, Q: Prop, R: Prop):
-    (P /\ (Q \/ R)) => ((P /\ Q) \/ (P /\ R)) = prove
+    (P and (Q or R)) => ((P and Q) or (P and R)) = prove
 
   // 7. Implicit definitional step in `calc` (no `using` needed when equal by computation!)
   property implicitCalcStep(a: Nat, b: Nat): 0 + (a + b) === b + a = {

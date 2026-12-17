@@ -15,21 +15,25 @@ module VerifiedEffects {
   }
 
   // FileSys + Fail helper: guaranteed by its type NEVER to touch Console!
-  def readRequired(path: String): String + (FileSys, Fail)! = do {
-    val opt <- readFile[EffAdd[FileSys, Fail]](path)
-    opt match {
-      case Option.Some(content) => pure[EffAdd[FileSys, Fail], String](content)
-      case Option.None          => raise[EffAdd[FileSys, Fail], String]("Missing file: " ++ path)
+  def readRequired(path: String): String + (FileSys, Fail)! = {
+    do {
+      val opt <- readFile[EffAdd[FileSys, Fail]](path)
+      opt match {
+        case Option.Some(content) => pure[EffAdd[FileSys, Fail], String](content)
+        case Option.None          => raise[EffAdd[FileSys, Fail], String]("Missing file: " ++ path)
+      }
     }
   }
 
   // Composing Console + FileSys + Fail with automatic `liftEff` sub-row proofs!
-  def saveAndLoadReport(path: String, report: String): String + (Console, FileSys, Fail)! = do {
-    liftEff[Console, EffAdd[Console, EffAdd[FileSys, Fail]], Unit](logBanner("Report"))
-    val _ <- writeFile[EffAdd[Console, EffAdd[FileSys, Fail]]](path, report)
-    val loaded <- liftEff[EffAdd[FileSys, Fail], EffAdd[Console, EffAdd[FileSys, Fail]], String](readRequired(path))
-    printLine[EffAdd[Console, EffAdd[FileSys, Fail]]]("Saved: " ++ loaded)
-    pure[EffAdd[Console, EffAdd[FileSys, Fail]], String](loaded)
+  def saveAndLoadReport(path: String, report: String): String + (Console, FileSys, Fail)! = {
+    do {
+      liftEff[Console, EffAdd[Console, EffAdd[FileSys, Fail]], Unit](logBanner("Report"))
+      writeChecked[EffAdd[Console, EffAdd[FileSys, Fail]]](path, report)
+      val loaded <- liftEff[EffAdd[FileSys, Fail], EffAdd[Console, EffAdd[FileSys, Fail]], String](readRequired(path))
+      printLine[EffAdd[Console, EffAdd[FileSys, Fail]]]("Saved: " ++ loaded)
+      pure[EffAdd[Console, EffAdd[FileSys, Fail]], String](loaded)
+    }
   }
 
   // Recovering from `Fail` with `handleFail`!
@@ -44,14 +48,16 @@ module VerifiedEffects {
   // 2. Runnable Entrypoint (`tautic run examples/VerifiedEffects.taut --strict -- Alice`)
   // =========================================================================
 
-  def main: Unit + (Console, Args)! = do {
-    val args <- getArgs[EffAdd[Console, Args]]()
-    val who: String = args match {
-      case List.Nil        => "World"
-      case List.Cons(h, _) => h
+  def main: Unit + (Console, Args)! = {
+    do {
+      val args <- getArgs[EffAdd[Console, Args]]()
+      val who: String = args match {
+        case List.Nil        => "World"
+        case List.Cons(h, _) => h
+      }
+      liftEff[Console, EffAdd[Console, Args], Unit](logBanner("Tautic Effects"))
+      printLine[EffAdd[Console, Args]]("Hello, " ++ who ++ "!")
     }
-    liftEff[Console, EffAdd[Console, Args], Unit](logBanner("Tautic Effects"))
-    printLine[EffAdd[Console, Args]]("Hello, " ++ who ++ "!")
   }
 
   // =========================================================================
@@ -80,5 +86,16 @@ module VerifiedEffects {
       emptyWorld
     ).outcome === Either.Right[String, String]("default-value") = by {
     reflexivity
+  }
+
+  // Even with an older copy present, a rejected write must not report success.
+  property rejectedSavePreservesOldFile(old: String, report: String):
+    runEffectWith[EffAdd[Console, EffAdd[FileSys, Fail]], String](
+      saveAndLoadReport("out.txt", report),
+      EffWorld([], [], [], [FileEntry("out.txt", old)]),
+      (_: String) => true, (_: String) => false
+    ) === EffResult[String](Either.Left[String, String]("Write failed: out.txt"),
+      EffWorld([], [], ["=== Report ==="], [FileEntry("out.txt", old)])) = by {
+    refl
   }
 }

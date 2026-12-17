@@ -1,0 +1,33 @@
+module Nested {
+  import Parallel.*
+
+  // Interpret one child at a time on the caller's slot. Catch only this
+  // child's failure, never the parent's finish or a later sibling.
+  def nestedChildren[E](children: List[Unit => Eff[E,String]], index: BigInt, acc: List[String]):
+    Eff[E,Either[String,List[String]]] = {
+    children match {
+      case List.Nil =>
+        pure[E,Either[String,List[String]]](Either.Right[String,List[String]](reverseOutput(acc, [])))
+      case List.Cons(child, rest) => {
+        val attempt = handleFail[E,Either[String,String]](
+          bind[E,String,Either[String,String]](child(Unit.Mk), (s: String) =>
+            pure[E,Either[String,String]](Either.Right[String,String](s))),
+          (err: String) => pure[E,Either[String,String]](Either.Left[String,String](err)))
+        bind[E,Either[String,String],Either[String,List[String]]](attempt,
+          (reply: Either[String,String]) => reply match {
+            case Either.Left(reason) => pure[E,Either[String,List[String]]](
+              Either.Left[String,List[String]]("child:" ++ bigIntToString(index) ++ ":" ++ reason))
+            case Either.Right(text) => nestedChildren[E](rest, index + 1z, text :: acc)
+          })
+      }
+    }
+  }
+
+  def nested[E](group: Parallel[E]): Eff[E,Unit] = {
+    group match {
+      case Parallel.Jobs(_, _, width, children, finish, limits) =>
+        if (width < 1z || width > 64z || !validLimits(limits, jobCount[E](children))) finish(Either.Left[String,List[String]]("width"))
+        else bind[E,Either[String,List[String]],Unit](nestedChildren[E](children, 0z, []), finish)
+    }
+  }
+}

@@ -32,21 +32,23 @@ module HelloApp {
     requires (0z <= tax.value)
     requires (tax.value <= 100_000z) = {
     val total: Int32 = computeOrderTotal(subtotal, tax)
-    greet(customer) ++ " Total = $" ++ zToString(total.value)
+    greet(customer) ++ " Total = $" ++ bigIntToString(total.value)
   }
 
   // =========================================================================
   // Runnable Entrypoint (`tautic run examples/HelloApp.taut -- Alice`)
   // =========================================================================
 
-  def main: AppIO[Unit] = do {
-    val args <- getArgs
-    val name: String = args match {
-      case List.Nil        => "World"
-      case List.Cons(h, _) => h
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      val name: String = args match {
+        case List.Nil        => "World"
+        case List.Cons(h, _) => h
+      }
+      val receipt: String = formatReceipt(name, i32(1200z), i32(120z))
+      printLine(receipt)
     }
-    val receipt: String = formatReceipt(name, i32(1200z), i32(120z))
-    printLine(receipt)
   }
 
   // =========================================================================

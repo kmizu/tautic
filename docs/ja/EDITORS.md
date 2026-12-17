@@ -1,0 +1,37 @@
+# Zed と VS Code
+
+両方の拡張が `.taut` を認識し、標準入出力で `tautic lsp` を起動します。CLI と JDK は別途必要です。リポジトリから使う場合は JDK 25 と sbt を用意し、先にルートで次を実行してください。
+
+```sh
+bin/tautic check examples/ScalaStyle.taut
+```
+
+Windows の PowerShell では `.\bin\tautic.cmd check examples\ScalaStyle.taut` を使います。初回はビルドに時間がかかります。リポジトリの `bin` を PATH に追加してエディタを再起動するか、以下の設定でランチャーを指定します。
+
+## VS Code
+
+1. コマンドパレットで **Extensions: Install from VSIX...** を実行し、`target/tautic.vsix` を選びます。
+2. PATH を使わない場合、ユーザー設定の `tautic.executablePath` にランチャーの絶対パスを指定します。例は `C:\dev\tautic\bin\tautic.cmd` です。引数や引用符は付けません。
+3. 信頼できるフォルダーで `.taut` を開きます。設定変更後は **Tautic: Restart Language Server** を実行します。
+
+TextMate による色分けと `def`、`property`、`do`、`infix` のスニペットを収録しています。
+
+## Zed
+
+Windows では Zed を終了し、`target/tautic-zed.zip` 内の `tautic` フォルダーを `%LOCALAPPDATA%\Zed\extensions\installed\` に展開します。`installed\tautic\extension.toml` があることを確認して再起動します。既存の同名拡張があれば先に退避してください。
+
+ソースから使う場合はルートで `python editors/prepare-zed.py` を実行し、**zed: install dev extension** で `editors/zed` を選びます。[ビルド手順](../../editors/README.md)に必要なツールをまとめています。開発版と ZIP 版はどちらか一方を使います。
+
+PATH を使わない場合の Zed ユーザー設定例です。
+
+```json
+{ "lsp": { "tautic": { "binary": { "path": "C:\\dev\\tautic\\bin\\tautic.cmd", "arguments": ["lsp"] } } } }
+```
+
+Tree-sitter 文法は色分け、括弧対応、インデント用です。演算子の優先順位や証明の検査は Tautic が担当します。[制限モード](https://zed.dev/docs/worktree-trust)では言語サーバーが起動しません。内容を確認したプロジェクトだけを信頼してください。
+
+## 接続の確認
+
+[ScalaStyle.taut](../../examples/ScalaStyle.taut) を開き、アウトラインから `abs` を選び、名前にカーソルを合わせて型を確認します。補完を呼び出し、閉じ括弧を一つ消すと診断が出ます。確認後は元に戻します。色だけが付く場合は、まず端末で上記の検査が通るか確認し、エディタのログで起動パスと信頼設定を確認します。
+
+[Symbols.taut](../../examples/Symbols.taut) では `<+>` と英字名 `plus` が同じ定義を指します。構文情報は `tautic surface examples/Symbols.taut --json` で確認できます。

@@ -1,0 +1,88 @@
+{
+  "name": "tautic",
+  "publisher": "kmizu",
+  "displayName": "Tautic",
+  "description": "Tautic syntax, proof snippets and language server support",
+  "version": "0.1.0",
+  "repository": "https://github.com/kmizu/tautic",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:tautic"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "tautic.restart",
+        "title": "Tautic: Restart Language Server"
+      }
+    ],
+    "languages": [
+      {
+        "id": "tautic",
+        "aliases": [
+          "Tautic",
+          "tautic"
+        ],
+        "extensions": [
+          ".taut"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "tautic",
+        "scopeName": "source.tautic",
+        "path": "./tautic.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "tautic",
+        "path": "./snippets.json"
+      }
+    ],
+    "configuration": {
+      "title": "Tautic",
+      "properties": {
+        "tautic.executablePath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Absolute path to tautic or tautic.cmd. Leave empty for PATH. Run Tautic: Restart Language Server after changing."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "esbuild extension.js --bundle --external:vscode --platform=node --outfile=dist/extension.js",
+    "package": "vsce package --no-dependencies --allow-missing-repository --skip-license -o ../../target/tautic.vsix"
+  },
+  "files": [
+    "dist/extension.js",
+    "language-configuration.json",
+    "tautic.tmLanguage.json",
+    "snippets.json",
+    "README.md"
+  ],
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "tree-sitter-cli": "0.27.3",
+    "vscode-languageclient": "9.0.1",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.4.1",
+    "web-tree-sitter": "0.27.3"
+  }
+}

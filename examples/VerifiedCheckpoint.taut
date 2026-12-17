@@ -1,0 +1,111 @@
+module VerifiedCheckpoint {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Effect.*
+
+  // One invocation completes one stage. Stage 8 is terminal.
+  machine Progress {
+    state { done: BigInt = 0z }
+    invariant {
+      0z <= done
+      done <= 8z
+    }
+    action advance {
+      if (done < 8z) state.copy(done = done + 1z) else state
+    }
+  }
+
+  def oneStep(before: Progress, after: Progress): Bool = {
+    (before.done <= after.done) && (after.done <= before.done + 1z)
+  }
+
+  def complete(s: Progress): Bool = { s.done == 8z }
+
+  #model_check exhaustive(step(Progress, oneStep))
+  #model_check exhaustive(reach(Progress, complete))
+
+  def store(path: String, s: Progress): Progress + (FileSys, Fail)! = {
+    do {
+      replaceChecked[EffAdd[FileSys, Fail]](path, bigIntToString(s.done))
+      pure[EffAdd[FileSys, Fail], Progress](s)
+    }
+  }
+
+  def saveNext(path: String, s: Progress): Progress + (FileSys, Fail)!
+    requires (Progress_Inv(s)) = {
+    store(path, Progress_advance(s))
+  }
+
+  property saveNextValid(path: String, s: Progress, valid: Progress_Inv(s)):
+    effWP[EffAdd[FileSys, Fail], Progress](saveNext(path, s),
+      (r: Progress) => Progress_Inv(r),
+      (msg: String) => msg === ("Replace failed: " ++ path)) = by {
+    intro(ok)
+    cases(ok) {
+      case True => { exact(Progress_advance_preserves(s, valid)) }
+      case False => { refl }
+    }
+  }
+
+  // Read errors and invalid data must never implicitly reset the workspace.
+  def resume(path: String): Progress + (FileSys, Fail)! = {
+    do {
+      val raw <- readFile[EffAdd[FileSys, Fail]](path)
+      raw match {
+        case Option.None => raise[EffAdd[FileSys, Fail], Progress]("Cannot read checkpoint")
+        case Option.Some(text) =>
+          parseBigInt(text) match {
+            case Option.None => raise[EffAdd[FileSys, Fail], Progress]("Invalid checkpoint")
+            case Option.Some(n) =>
+              if (0z <= n) {
+                if (n <= 8z) saveNext(path, Progress(n))
+                else raise[EffAdd[FileSys, Fail], Progress]("Invalid checkpoint")
+              } else raise[EffAdd[FileSys, Fail], Progress]("Invalid checkpoint")
+          }
+      }
+    }
+  }
+
+  def command(args: List[String]): Progress + (FileSys, Fail)! = {
+    val usage = raise[EffAdd[FileSys, Fail], Progress]("Usage: checkpoint FILE [reset]")
+    args match {
+      case List.Nil => usage
+      case List.Cons(path, rest) =>
+        rest match {
+          case List.Nil => resume(path)
+          case List.Cons(mode, tail) =>
+            tail match {
+              case List.Nil => if (mode == "reset") store(path, Progress_init) else usage
+              case List.Cons(_, _) => usage
+            }
+        }
+    }
+  }
+
+  def AppRow: Type = { EffAdd[Args, EffAdd[Console, EffAdd[FileSys, Fail]]] }
+
+  def main: Unit + (Args, Console, FileSys, Fail)! = {
+    do {
+      val args <- getArgs[AppRow]()
+      val saved <- liftEff[EffAdd[FileSys, Fail], AppRow, Progress](command(args))
+      printLine[AppRow]("Stage " ++ bigIntToString(saved.done) ++ "/8")
+    }
+  }
+
+  property savedProgress:
+    runEffect[AppRow, Unit](main, EffWorld(["progress"], [], [], [FileEntry("progress", "5")])) ===
+    EffResult[Unit](Either.Right[String, Unit](Unit.Mk),
+      EffWorld(["progress"], [], ["Stage 6/8"], [FileEntry("progress", "6"), FileEntry("progress", "5")])) = by {
+    refl
+  }
+
+  property writeRejected:
+    runEffectWith[AppRow, Unit](main,
+      EffWorld(["progress"], [], [], [FileEntry("progress", "5")]),
+      (_: String) => true, (_: String) => false) ===
+    EffResult[Unit](Either.Left[String, Unit]("Replace failed: progress"),
+      EffWorld(["progress"], [], [], [FileEntry("progress", "5")])) = by {
+    refl
+  }
+}

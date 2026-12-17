@@ -45,23 +45,23 @@ Then open `http://localhost:8080` and pick **Beginner's Tour** from the examples
 Every `.taut` file is a module containing ordinary functions, data types, and verified properties:
 
 ```tautic
-module BeginnerTour {
+object BeginnerTour {
   import Prelude.*
   import String.*
 
-  def doubleZ(x: Z): Z = x * 2z
-  def addTen(x: Z): Z = x + 10z
-  def greet(name: String): String = s"Hello, ${name}!"
+  def doubleBigInt(x: BigInt): BigInt = { x * 2z }
+  def addTen(x: BigInt): BigInt = { x + 10z }
+  def greet(name: String): String = { s"Hello, ${name}!" }
 
   // Evaluate expressions immediately at check time:
-  #eval 5z |> doubleZ |> addTen   // => 20z
+  #eval 5z |> doubleBigInt |> addTen   // => 20z
   #eval greet("Tautic")           // => "Hello, Tautic!"
 }
 ```
 
 Key syntax notes for beginners:
-- `Z` is Tautic's exact arbitrary-precision signed integer (`0z`, `42z`, `-10z`). For fixed-width 32/64-bit overflow-checked integers, see [Contracts, Refinements & Machine Ints](CONTRACTS.md).
-- `s"Hello, ${name}!"` interpolates `String`, `Z`, `Bool`, and `Int32` values cleanly.
+- `BigInt` is Tautic's exact arbitrary-precision signed integer (`0z`, `42z`, `-10z`). For fixed-width 32/64-bit overflow-checked integers, see [Contracts, Refinements & Machine Ints](CONTRACTS.md).
+- `s"Hello, ${name}!"` interpolates `String`, `BigInt`, `Bool`, and `Int32` values cleanly.
 - `x |> f |> g` pipes `x` into `f`, then into `g` (identical to `g(f(x))`).
 - `#eval` computes any closed expression directly inside the verifier.
 
@@ -77,14 +77,17 @@ enum Tier {
   case Pro
 }
 
-case class User(name: String, tier: Tier, points: Z)
+case class User(name: String, tier: Tier, points: BigInt)
 
-def upgradeUser(u: User): User =
+def upgradeUser(u: User): User = {
   u.copy(tier = Tier.Pro, points = u.points + 100z)
+}
 
-def tierLabel(t: Tier): String = t match {
-  case Tier.Free => "Free"
-  case Tier.Pro  => "Pro"
+def tierLabel(t: Tier): String = {
+  t match {
+    case Tier.Free => "Free"
+    case Tier.Pro  => "Pro"
+  }
 }
 ```
 
@@ -98,8 +101,8 @@ def tierLabel(t: Tier): String = t match {
 Unlike unit tests that check only a handful of inputs, a `property` verifies a fact for **all possible inputs** — and checks it through Tautic's small Trusted Kernel with **zero axioms**:
 
 ```tautic
-property doubleAddTenSpec(x: Z):
-  (x |> doubleZ |> addTen) === (2z * x + 10z) = verify
+property doubleAddTenSpec(x: BigInt):
+  (x |> doubleBigInt |> addTen) === (2z * x + 10z) = verify
 
 property upgradeGivesPro(u: User):
   (upgradeUser(u).tier === Tier.Pro) = verify
@@ -107,10 +110,10 @@ property upgradeGivesPro(u: User):
 
 ### What happens when a property is WRONG?
 
-Try writing a buggy claim like `(x <= 0z) === true` for all `x: Z`:
+Try writing a buggy claim like `(x <= 0z) === true` for all `x: BigInt`:
 
 ```tautic
-property badClaim(x: Z): (x <= 0z) === true = verify
+property badClaim(x: BigInt): (x <= 0z) === true = verify
 ```
 
 Instead of hanging or giving a cryptic error, Tautic's built-in **CounterexampleFinder** immediately refutes it with error **`E090`** and a concrete witness:
@@ -124,7 +127,7 @@ error[E090]: Property refuted by concrete counterexample:
 You can even keep executable negative tests right inside your `.taut` file using **`#refute`**:
 
 ```tautic
-#refute forall (x: Z) -> (x <= 0z) === true
+#refute forall (x: BigInt) -> (x <= 0z) === true
 ```
 
 ---
@@ -135,11 +138,11 @@ You can attach preconditions (`requires`) and postconditions (`ensures`) directl
 
 ```tautic
 @ground
-def applyDiscount(price: Z, discount: Z): Z
+def applyDiscount(price: BigInt, discount: BigInt): BigInt
   requires (0z <= price)
   requires (0z <= discount)
   requires (discount <= price)
-  ensures  (finalPrice => (0z <= finalPrice) /\ (finalPrice <= price)) = {
+  ensures  (finalPrice => (0z <= finalPrice) and (finalPrice <= price)) = {
   price - discount
 }
 ```
@@ -149,8 +152,8 @@ def applyDiscount(price: Z, discount: Z): Z
 
 ```tautic
 property discountedPriceIsNonNeg(
-  price: Z,
-  discount: Z,
+  price: BigInt,
+  discount: BigInt,
   hP: 0z <= price,
   hD0: 0z <= discount,
   hDP: discount <= price
@@ -169,8 +172,8 @@ Most real bugs live in stateful transitions (negative balances, double-refunds, 
 ```tautic
 machine PiggyBank {
   state {
-    saved: Z = 0z
-    goal: Z = 500z
+    saved: BigInt = 0z
+    goal: BigInt = 500z
   }
 
   invariant {
@@ -178,7 +181,7 @@ machine PiggyBank {
     0z <= goal
   }
 
-  action deposit(amount: Z) {
+  action deposit(amount: BigInt) {
     if (0z < amount) {
       state.copy(saved = saved + amount)
     } else {
@@ -186,7 +189,7 @@ machine PiggyBank {
     }
   }
 
-  action withdraw(amount: Z) {
+  action withdraw(amount: BigInt) {
     if ((0z < amount) && (amount <= saved)) {
       state.copy(saved = saved - amount)
     } else {
@@ -218,7 +221,7 @@ Open `http://127.0.0.1:8080` in your browser, or call `GET /state`, `GET /spec`,
 If you are not sure how to finish a proof, place a `?todo` hole and ask Tautic to synthesize it:
 
 ```tautic
-property myCheck(x: Z): (x <= x + 1z) === true = by { ?todo }
+property myCheck(x: BigInt): (x <= x + 1z) === true = by { ?todo }
 ```
 
 ```bash

@@ -33,9 +33,9 @@ module BatteriesIncludedApp {
   /** Verified stateful batch processor checked by BOTH formal proofs AND BFS model checking! */
   machine BatchQueue {
     state {
-      pending: Z = 0z
-      processed: Z = 0z
-      capacity: Z = 100z
+      pending: BigInt = 0z
+      processed: BigInt = 0z
+      capacity: BigInt = 100z
     }
 
     invariant {
@@ -44,7 +44,7 @@ module BatteriesIncludedApp {
       pending <= capacity
     }
 
-    action enqueue(n: Z) {
+    action enqueue(n: BigInt) {
       if ((0z < n) && (pending + n <= capacity)) {
         state.copy(pending = pending + n)
       } else {
@@ -69,19 +69,21 @@ module BatteriesIncludedApp {
   // Vacuity sanity check via `#refute`:
   #refute forall (q: BatchQueue) -> BatchQueue_Inv(q) => False
 
-  def main: AppIO[Unit] = do {
-    val rawArgs <- getArgs
-    val cli = parseCliArgs(rawArgs)
-    val label = getOptionOr(cli, "label", "default-run")
-    val calibrated = calibrateReading(s16(30_000z), s16(5_000z))
-    val clamped = clampZ(calibrated.value, 0z, 32_767z)
-    val tags = strSetInsert(strSetInsert(strSetEmpty, "verified"), "native")
-    val row = csvEncodeRow([label, zToString(clamped), zToString(strSetSize(tags))])
-    val finalQ = BatchQueue_run(
-      [BatchQueue_Action.Enqueue(10z), BatchQueue_Action.ProcessOne, BatchQueue_Action.ProcessOne],
-      BatchQueue_init
-    )
-    val _1 <- printLine(s"CSV=${row}")
-    printLine(s"Queue: pending=${finalQ.pending}, processed=${finalQ.processed}")
+  def main: AppIO[Unit] = {
+    do {
+      val rawArgs <- getArgs
+      val cli = parseCliArgs(rawArgs)
+      val label = getOptionOr(cli, "label", "default-run")
+      val calibrated = calibrateReading(s16(30_000z), s16(5_000z))
+      val clamped = clampBigInt(calibrated.value, 0z, 32_767z)
+      val tags = strSetInsert(strSetInsert(strSetEmpty, "verified"), "native")
+      val row = csvEncodeRow([label, bigIntToString(clamped), bigIntToString(strSetSize(tags))])
+      val finalQ = BatchQueue_run(
+        [BatchQueue_Action.Enqueue(10z), BatchQueue_Action.ProcessOne, BatchQueue_Action.ProcessOne],
+        BatchQueue_init
+      )
+      val _1 <- printLine(s"CSV=${row}")
+      printLine(s"Queue: pending=${finalQ.pending}, processed=${finalQ.processed}")
+    }
   }
 }

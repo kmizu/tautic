@@ -151,8 +151,8 @@ object MachineServer {
           strOpt match {
             case Some(s) =>
               try Right(Value.VZLit(BigInt(s.trim)))
-              catch { case _: NumberFormatException => Left(s"Expected integer Z, got '$s'") }
-            case None => Left("Missing required integer (Z) parameter")
+              catch { case _: NumberFormatException => Left(s"Expected integer BigInt, got '$s'") }
+            case None => Left("Missing required integer (BigInt) parameter")
           }
         case Term.StrType =>
           val strOpt = jsonOpt.flatMap(_.asString).orElse(rawOpt)

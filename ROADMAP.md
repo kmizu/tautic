@@ -1,0 +1,319 @@
+# Tautic 開発ロードマップ
+
+**目標は、証明した状態遷移を実際の入出力と組み合わせ、失敗後も安全に処理を再開できる言語にすること。** 最初の利用例は、進捗をファイルに保存する CLI とする。次に同じプログラムを異なる実行環境に移し、最後に長時間の実行や複数の処理を扱う。
+
+現在の基盤は [状態と副作用の検証](docs/ja/VERIFIED_EFFECTS.md) に記載した。新しい公理を加えず、証明、モデル検査、実行テストの結果を分けて記録する。以下の番号は開発順を示す。日付や公開バージョンはまだ固定しない。
+
+**2026年12月17日現在**　第22段階まで進めた。[逐次処理と途中の yield](docs/ja/QUICK_SYNTAX.md) と [並行する子の早期終了](examples/EarlyYield.taut) を追加した。
+
+## 第6段階　非同期入出力
+
+`Async` を `FileSys` から分けて要求する。二つの独立した読み取りを同時に進め、指定した順で結果を返す。どちらかが失敗した場合は部分的な結果を公開しない。
+
+完了条件は、片方が待機している間にもう片方を開始でき、左右を入れ替えた入力、空ファイル、欠損、不正な UTF-8 で 3 実行系の結果が一致すること。実行時間だけでは並行性の根拠にしない。
+
+## 第7段階　構造化並行処理
+
+親が二つの子の生存期間を管理する。最初の失敗で他方に中止を要求する。中止要求と資源解放を区別し、子が終了してから親の継続を呼び出す。
+
+完了条件は、[終了順序のモデル](examples/ScopeLifecycle.taut)で正常終了と中止の両方に到達し、親が先に戻る経路がないこと。実行時には兄弟の失敗と親スレッドの割り込みを注入し、後始末を終えてから制御が戻ることを確認する。
+
+## 第8段階　資源の所有権を型で検査する
+
+[ReadScope](stdlib/Scope.taut) の型に登録済みの読み取り数と合流の有無を持たせる。ファイルハンドルとスレッドを操作できるのは実行系だけとし、プログラムが受け取れるのは読み取り結果だけにする。
+
+完了条件は、未合流、二重合流、過剰登録、権限不足を拒否し、合流を含む正しい計画が `readBoth` と等価であることを公理なしで証明すること。
+
+## 第9段階　読み手を待たせる非同期ストリーム
+
+[AsyncStreams.taut](examples/AsyncStreams.taut) と[設計・再現手順](docs/ja/ASYNC_STREAMS.md)を追加した。親が入力順に集計し、子ごとのキューが 4 行になると先読みを止める。行の上限は 65,536 バイト。実行中の読み手数と行長と累積値を固定すれば、入力行数を増やしてもキューが増えないことを完了条件とする。
+
+WSL の Ubuntu で [C 版の親を遅くした試験](scripts/measure_group.py)を実行した。同時実行数 3、ファイル数 7。正常終了時の最大 RSS は合計 7 万行で 2,196 KiB、70 万行で 2,192 KiB。キュー満杯をそれぞれ 18,898 回、180,056 回観測した。正常終了と中止の両方で子の残数、ファイル記述子の増分、最終回収後の管理ヒープはゼロ。各ファイル 1 万行の試験は AddressSanitizer と UndefinedBehaviorSanitizer でも通った。
+
+## 第10段階　任意個の子を持つタスク群
+
+[Tasks.Batch と Tasks.Then](stdlib/TaskGroup.taut) を実装した。ファイルごとに一つの読み取りを登録でき、同時に動かす数は 1〜64。入れ子は先の群が合流した後に次の群へ進む。空入力、並列度を超える入力、読み取り失敗、長すぎる行、集計側の中止を 3 実行系で照合する。実行対象は現在ファイル読み取りに限る。
+
+## 第11段階　局所的な所有権の移動と借用
+
+`withOwner` の中で `move` 後の旧所有者の使用を拒否し、`borrow` が返せる値は `BigInt` に制限する。分岐ごとに `release` を要求する。移動後の再利用、借用中の移動、捕捉、未解放の分岐を[回帰テスト](src/test/scala/tautic/backend/GroupSuite.scala)に含めた。検査対象は範囲内の名前であり、一般的な別名解析は含まない。
+
+### 第9〜第11段階の検査（2026年12月13日）
+
+全体テスト 177 件が合格した。その後、借用中の別名と再移動の検査を強化し、親の割り込み試験を追加した。変更後に `GroupSuite` と `ScopeSuite` の 7 件を再実行し、すべて合格した。`verify-project . --strict` は全 57 ファイルで合格し、`AsyncStreams.taut` は `--strict --total` で 83 件の性質を検証した。入れ子の群の先頭で中止した際は、Linux の `strace` で後続のファイルを開かないことも確認した。
+
+## 第12段階　副作用を持つ子タスクを並行実行する
+
+[Parallel](stdlib/Parallel.taut) の子は任意の既存の副作用を組み合わせられる。群には Async と SharedIO の証拠が必要で、ファイルの読み取りと変更は実行時に共有・排他ロックで調停する。[入力待ちと保存](examples/ParallelEffects.taut)、[同じ世代への比較付き更新](examples/ParallelCommit.taut)を実装した。結果の順序、失敗の伝播、中止と合流、逐次スケジュールでの証明の範囲は[設計と再現手順](docs/ja/PARALLEL_EFFECTS.md)に記載した。
+
+## 第13段階　関数間で所有権と借用を検査する
+
+所有権を受け取って返す単項関数に @owned、借用して数値を返す関数に @borrowed を付ける。定義本体と呼び出し側を検査する。[回帰試験](src/test/scala/tautic/backend/ParallelSuite.scala)には、別モジュールからの呼び出し、移動後の再利用、借用の持ち出し、関数名の隠蔽を含めた。
+
+### 第12・第13段階の検査（2026年12月13日）
+
+厳密検査は全60ファイルに合格した。全体テストの再実行では185件中183件が通った。残った2件は純粋な main の C 出力における改行の不具合と、プロセス間更新テストの30秒の時間切れ。改行の修正後に NativeIntegerSuite と ParallelSuite の6件、続いて StreamAndConcurrencySuite の5件を再実行し、すべて合格した。
+
+[比較付き更新の試験](scripts/check_parallel.py)では、Windows の JVM とネイティブ版、Linux の C 版で各20回、勝者は毎回1人で、再実行しても更新は起きなかった。Linux では AddressSanitizer と UndefinedBehaviorSanitizer を有効にした。これらは観測した実行結果で、全スケジュールの証明ではない。
+
+## 第14段階　引数ごとに所有権と借用を指定する
+
+[複数引数の例](examples/MultiOwnership.taut)では二つの所有者、一つの借用、通常の数値を同時に渡す。引数をまとめて検査し、移動と借用が重なる呼び出しを拒否する。分岐ごとに手放す所有者を明示し、複数の所有者を積にまとめて返すこともできる。
+
+## 第15段階　領域の外で作られた別名を追跡する
+
+[別名解析](src/main/scala/tautic/elab/Aliases.scala)が、局所束縛、クロージャ、分岐、大域定義を通じて値の出所を追う。領域から戻った後に古い別名を使うと E095 になる。引数を消費する名前付き関数の呼び出し元にも検査を適用する。
+
+## 第16段階　資源ごとに共有と占有を検査する
+
+[Resources](stdlib/Resources.taut) の Job の型には操作に使うキーと権限が入る。Group は全兄弟との分離証明を要求する。[共有入力を別々の出力に保存する例](examples/OwnedFiles.taut)と[拒否例を含む試験](src/test/scala/tautic/backend/ResourceOwnershipSuite.scala)を追加した。検査対象は同一の管理ディレクトリ内の論理キー。ファイルの別名に関する前提と並行書き込みの再現手順は[設計書](docs/ja/RESOURCE_OWNERSHIP.md)に記載した。
+
+### 第14〜第16段階の検査（2026年12月13日）
+
+全体テスト191件に合格した。その後、複数の所有者をまとめて返す検査と、競合したキー・権限を示す診断を含めて ResourceOwnershipSuite、ParallelSuite、GroupSuite の13件を再実行し、すべて合格した。厳密検査は全63ファイルで合格した。MultiOwnership の実行結果はインタープリタ、JVM、Windows ネイティブ版でいずれも second だった。
+
+[並行書き込み試験](scripts/check_resources.py)では Linux の C 版に公開直前のバリアを入れ、空ファイルと150万バイトの両方で二つの子が書き終わってから公開できることを確認した。入力がなくなった場合は既存の両出力を維持した。AddressSanitizer と UndefinedBehaviorSanitizer を有効にして実行した。
+
+## 第17段階　人と生成ツールが同じ構文で書き、検査する
+
+[通常の入出力](examples/QuickEffects.taut)では関数の返り値から権限を推論する。[並行コピー](examples/QuickTasks.taut)では各操作から資源の列を作り、分離証明をカーネルで検査する。[所有権の例](examples/QuickOwnership.taut)では引数ごとに移動と借用を指定する。エディタの補完と `syntaxGuide` で例を共有し、`checkSource` でセッションに登録する前に診断を取得できる。
+
+[回帰テスト](src/test/scala/tautic/backend/QuickSyntaxSuite.scala)で、低水準の項との等しさ、権限不足や競合の拒否、実ファイルへの書き込み、失敗の伝播を確認する。[使い方と制約](docs/ja/QUICK_SYNTAX.md)も参照。
+
+## 第18段階　実行時に決まるキーの分離を証明してから群を起動する
+
+[引数でコピー先を指定する例](examples/CheckedCopies.taut)では、`parallel.map(names, limit = 2) { dest => copy(dest) }` で引数の数だけ子を作る。子の起動前に全員の資源を検査する。目標は、後続の子に競合や不正なキーが一つでもあれば、先頭の子も含めて入出力を開始しないこと。
+
+[CheckedTasks](stdlib/CheckedTasks.taut) は動的検査の成功から `Group.Add` に必要な等式を得る。拒否時に標準の終了処理が仮想世界を変えないことを証明した。[実行系の試験](src/test/scala/tautic/backend/CheckedTasksSuite.scala)では拒否時の呼び出し回数、既存ファイルの保全、成功時の順序と内容を照合する。[設計と再現方法](docs/ja/CHECKED_TASKS.md)を参照。
+
+### 第18段階の検査（2026年12月16日）
+
+`sbt test` は209件、`verify-project . --strict` は69ファイルすべてに合格。Windows で[追加試験](scripts/check_checked_tasks.py)を実行し、インタープリタ、JVM、ネイティブ版で並行度2、65件のコピー結果と順序が一致した。66件目で先頭と同じ出力先を指定すると全実行系が起動前に群を拒否し、出力ファイルは0件だった。
+
+## 第19段階　入れ子のタスク群のワーカー数を外側の幅に収める
+
+[内側の群](stdlib/Nested.taut)は呼び出し元で順に実行し、各子を開始する前に直前の子の成功を確認する。ワーカー内の行ストリームと2ファイルの読み取りにも同じ枠を使う。[例](examples/NestedWorkers.taut)では外側の幅2、内側の幅64で結果の順序と失敗の伝播を検証する。[生成したCの計測](scripts/check_nested_workers.py)では3件の子が最大2ワーカーで動き、内側で起動したスレッドは0本、合流後の稼働数は0本だった。
+
+## 第20段階　多相関数とコールバックに所有権契約を付ける
+
+[多相の選択関数](examples/GenericOwnership.taut)に、観測する関数と所有権を受け取る関数を渡せる。単項の `takes` と `observes` を追加し、関数名、契約を引き継ぐ引数、直接渡すラムダを検査する。[回帰テスト](src/test/scala/tautic/backend/NestedOwnershipSuite.scala)では契約違反、所有者の捕捉、二重移動、型を明示した呼び出し後の別名の使用を拒否する。[設計と再現方法](docs/ja/NESTED_OWNERSHIP.md)も参照。
+
+### 第19・第20段階の検査（2026年12月16日）
+
+`sbt test` は215件、`verify-project . --strict` は72ファイルすべてに合格した。スレッドの検査を対象のワーカーに限定した後、`NestedOwnershipSuite` の4件も再実行して合格した。Windows で両方の例をインタープリタ、JVM、ネイティブ版で実行し、それぞれの出力が一致した。
+
+## 第21段階　並行に動く単位を式で表す
+
+固定個の子を `parallel(limit = 2)(a, b)`、リストの各要素を `parallel.map(names, limit = 2) { dest => copy(dest) }` で指定する。各子の逐次処理は `do { ... yield 値 }` と書く。固定個と一覧を混ぜる場合は `parallel.checked` で全体を検査する。従来の書き方も読み込める。[移行例](docs/ja/QUICK_SYNTAX.md)と補完を更新した。
+
+## 第22段階　yield で現在のブロックを抜ける
+
+[通常の do](examples/QuickEffects.taut) と [並行処理の子](examples/EarlyYield.taut) の中で `if (条件) yield 値` と書ける。最初に実行した `yield` がそのブロックの結果を決め、後続の副作用を飛ばす。兄弟の子は続行する。早期終了で飛ばせる操作も資源の競合検査には含める。
+
+## 第23段階　複数の群で空きワーカーを共有する
+
+[pooled](stdlib/Pooled.taut) が内側の群から順に子を選び、各群の上限を守りながら外側の枠を使う。合流ごとに配分を更新する。[ログ集計](examples/LogPeaks.taut)で外側の上限を4に固定し、同時に読み取れる件数を比較した。従来の `nested` は2件、各群の上限が2の `pooled` は4件、各群の上限が1なら2件になった。ネイティブ版で10万行のログ4本を読む中央値は155.15 msから95.05 msに短縮し、100行では10.85 msから11.46 msになった。[再現方法と制限](docs/ja/POOLED.md)を参照。
+
+## 第24段階　複数引数のコールバックの所有権を検査する
+
+`takes f: (own x: A, borrow y: B) => A` のように位置ごとに移動と借用を指定できる。`observes` は複数の借用を受け取って `BigInt` を返す。[回帰テスト](src/test/scala/tautic/backend/PoolSuite.scala)で多相関数への転送、ラムダ、個数や契約の不一致、二重移動、捕捉を検査する。
+
+### 第23・第24段階の検査（2026年12月17日）
+
+`verify-project . --strict` は75ファイルすべてに合格した。全体テストで待ち合わせ中のキャンセルを記録し損ねることが分かり、`ScopeSuite` の同期を修正した。再実行した `sbt test` は227件すべてに合格した。
+
+## 第25段階　空いたワーカーへ次の子を割り当てる
+
+[dynamicPool](stdlib/Pooled.taut) では、群ごとの上限を守りながら子が終わるたびに次の仕事を選ぶ。固定幅の空き位置を埋める子は作らない。結果は宣言順で、子の失敗時には配分を止めて合流する。[ShardAudit](examples/ShardAudit.taut) が同じ12ファイルを固定幅と動的配分の両方で処理する。[負荷に偏りがある場合の比較と再現手順](docs/ja/DYNAMIC_MEMORY.md)を参照。
+
+## 第26段階　可変メモリの所有者を一つに限定する
+
+[Region](stdlib/Region.taut) の読み書きを [localMemory](stdlib/Effect.taut) で実行する。専用の固定長配列は1回の評価だけが所有し、外へ渡せるのは不変値に限る。[PrivateMemory](examples/PrivateMemory.taut) で外部状態の保存と再実行時の独立性を証明し、[実行系のテスト](src/test/scala/tautic/backend/DynamicSuite.scala) で並行実行や範囲外の添字を確認する。
+
+### 第25・第26段階の検査（2026年12月17日）
+
+`sbt test` は236件、`verify-project . --strict` は78ファイルすべてに合格した。Windows のネイティブ版で総計612,000行を10回ずつ測定した。偏りがある場合の中央値は固定幅325.17 ms、動的221.37 ms。均等な場合は固定幅172.79 ms、動的195.45 msだった。
+
+## 第27段階　日常の構文と検証用の記法をそろえる
+
+[基本構文](docs/ja/QUICK_SYNTAX.md)と [ScalaStyle](examples/ScalaStyle.taut) で、`object`、複数引数の関数型、末尾のラムダ、文字列とリストのメソッドを扱う。リストの値は `[a, b]` と `[]`、条件式は `if (条件) a else b` と書く。`do` は最初に実行した `yield` で抜ける。`parallel.group` と `Region` のブロックは既存の効果と検証規則を使う。[ScalaStyleSuite](src/test/scala/tautic/backend/ScalaStyleSuite.scala) で入門記事の各例を個別に検査する。
+
+## 第28段階　関数本体と証明の記法を統一する
+
+`def` の本体を単一式でも `{ ... }` で囲む。任意精度の符号付き整数は `BigInt` と書く。旧版からの移行例は[基本構文](docs/ja/QUICK_SYNTAX.md)を参照。論理積と論理和は `A and B`、`A or B` と書き、[ProofValues](examples/ProofValues.taut) のように構築と分解で同じ名前を使う。カーネルの論理規則と証明消去は維持する。
+
+## 第29段階　信頼カーネルを独立してビルドする
+
+[ビルド定義](build.sbt)で `root` が `kernel` に依存し、テストを集約する。[カーネル](docs/ja/KERNEL.md)は JDK と Scala 標準ライブラリだけでコンパイルできる。単体検査は `sbt kernel/test`、全体の検査は `sbt test` で行う。
+
+## 第30段階　演算子の宣言と構文用インターフェース
+
+[演算子宣言と構文用インターフェース](docs/ja/SURFACE_OPERATORS.md)を `root` に実装した。Prelude の `not`、`and`、`or` は `prefix` と `infix` を付けた関数。ヘッダだけで構文上の import を解決し、`tautic surface examples/Logic.taut --json` で一覧を取得できる。`.tauti` は自動生成する構文用キャッシュで、型検査と証明検査は本体を使って行う。
+
+## 第31段階　記号演算子と英字名
+
+[Symbols.taut](examples/Symbols.taut) のように `prefix` と `infix` の記号には `alias` で英字名を必ず付ける。import した記号を含めて最長一致で解析し、英字名の関数に展開する。構文表、補完、キャッシュは両方の表記を扱う。
+
+## 第32段階　Lean 4 によるカーネル検証
+
+[検証報告](docs/ja/KERNEL_VERIFICATION.md)と `sbt verifyLean` を追加した。命題論理の無矛盾性と型保存、束縛、再帰、帰納型、算術証明、公理と部分関数の依存を扱う。依存積の型付き代入と β 簡約も検証した。型付きのコンストラクタ引数を分岐本体へ代入する際の型保存も示した。依存積の断片で NbE の β 正規性・変換判定の健全性と型推論・検査の健全性を証明した。Scala の変数検索を写したモデルの対応を示し、実装の出力24件を Lean の個別定理として再検査する。値の直接比較と読み戻し後の比較の一致を、依存積の断片について読み戻し・適用可能性・深度の条件付きで証明した。型の関数構造を保つ導出では、短絡評価を使って正規形の型付けから比較の適用可能性を示した。帰納型とコンストラクタの入れ子について、証明フィールドの比較省略と読み戻し後の比較の一致も証明した。型引数の代入で新たに現れる関数型の使用箇所ごとの特殊化、コンストラクタの η 比較、停止した match・単独再帰・相互再帰の構造比較まで拡張した。
+
+## 第33段階　多相変数の比較と再帰評価の対応
+
+直接比較の適用可能性を、読み戻し成功と十分な比較深度から示した。同一変数の特殊化ごとに関数構造が変わってもよい。[生成した Scala の制御処理](kernel/src/main/scala/tautic/kernel/LeanControl.scala)をカーネルで使い、[クロージャを開いた結果の双方向の一致と、単独・相互再帰の展開、予算切れを含む評価の対応](verification/lean/Tautic/Correspondence.lean)を証明した。[検証範囲と再現手順](docs/ja/KERNEL_VERIFICATION.md)を参照。
+
+## 第34段階　NbE の呼び出し元からの対応証明
+
+[名前による情報抽出](verification/lean/Tautic/CallerNamed.lean)から制御処理を呼ぶ場合と Lean の仕様の対応を、失敗と予算の残量を含めて証明した。クロージャ作成、分岐探索、相互再帰の選択、読み戻しと比較、局所環境、証明フィールドの位置を扱う。`sbt verifyLean` に[手書きソースの照合](verification/lean/CallerCheck.lean)、10種類の変更を検出する対照と JVM の呼び出し12件を追加した。[証明範囲](docs/ja/KERNEL_VERIFICATION.md)を参照。次は Π の余域の累積性、不透明な項の原子への対応付けを進める。
+
+## 第35段階　無矛盾性と強正規化
+
+宣言途中の証明フラグを利用して閉じた矛盾と発散する自己適用を作れる問題を修正した。Lean で旧入力の無限簡約、宣言中の参照制限、全項の同時代入とスコープ保存を証明した。自然数の宇宙階層、非可述な命題、累積性と βη 変換を含む `Dependent.Typed` 全体の[強正規化](verification/lean/Tautic/SemanticFundamental.lean)と[無矛盾性](verification/lean/Tautic/SemanticConsistency.lean)を証明した。通常の Lean 検査器から直接導出できる。空の帰納型、空の除去、let、定数展開まで簡約を模倣し、帰納型と再帰では任意の自然数に対する単独・相互再帰を検証した。Π 型の余域の累積性にも対応した。[依存型の NbE 判定器](verification/lean/Tautic/BetaAlgorithm.lean)は型付きの入力での停止性と βη 同値性判定の健全性・完全性を備える。[検査した環境への代入](verification/lean/Tautic/KernelPackage.lean)で高階・依存型から自然数の再帰を利用したときの強正規化を示した。[再帰本体の強正規化](verification/lean/Tautic/KernelStagedRecursion.lean)、[長さ付きベクトルの構築と再帰](verification/lean/Tautic/KernelVectorSize.lean)、[入れ子の整数証明](verification/lean/Tautic/KernelProofTerms.lean)まで拡張した。パラメータと添字を持たない帰納型について、[相互再帰の本体検査](verification/lean/Tautic/KernelSizedSound.lean)と[依存型の添字の計算を含む検査](verification/lean/Tautic/KernelDynamicConversion.lean)を接続した。複数の帰納型について、[パラメータと添字を持つ宣言](verification/lean/Tautic/KernelCatalogue.lean)、[再帰群の停止性](verification/lean/Tautic/KernelGradeSound.lean)、[分岐ごとの依存型検査](verification/lean/Tautic/KernelBranchProgram.lean)を接続した。次は任意の帰納型と再帰本体の意味を Scala の受理条件から導き、組み込み証明を含む変換と結ぶ。[証明の前提と範囲](docs/ja/KERNEL_VERIFICATION.md)を参照。
+
+## 第36段階　計算による同値性判定とエディタ連携
+
+多相リストの長さと連結を扱い、強正規化する項について閉包評価と読み戻しで計算上の同値性を判定できることを示した。[前提と未検証範囲](docs/ja/KERNEL_VERIFICATION.md)を参照。Scala の型検査器全体との対応は継続中。
+
+[Zed と VS Code 用の拡張](docs/ja/EDITORS.md)を追加した。両方から既存の `tautic lsp` を起動し、診断、ホバー、補完、文書シンボルを利用できる。
+
+### 並行処理と可変配列で次に検証すること
+
+- 入力順で処理する場合と完了順で処理する場合の遅延を測り、どの集計に完了順を許すかを決める。
+- 実行中に生成された群にも親の上限を引き継ぎ、複数階層で動的に配分する。
+- 可変配列の要素型を一般化し、配列を使う処理の静的な範囲検査を進める。
+
+### 第6〜第8段階の実装と検査（2026年12月13日）
+
+[ParallelRead.taut](examples/ParallelRead.taut) が最初の実装例。片側だけ成功しても出力しない。3 実行系で順序、空ファイル、不正なバイト列、片側の欠損を確認した。入れ子のリストパターンで同じ構築子のフィールド名が衝突し、右のパスを二度渡す問題も修正した。引数から出力までが仮想実行の証明対象になっている。
+
+[ScopeSuite](src/test/scala/tautic/backend/ScopeSuite.scala) で不正な計画と権限の拒否、子処理の重なり、失敗・割り込み時の終了待ちを検査した。モデル検査は 27 状態・216 遷移を全探索し、正常終了と中止の両方に到達した。[Linux での追加試験](scripts/check_scope.py)は両方の子を同期点まで進め、300 回の合流後に毎回ファイル記述子数が元に戻ることを確認した。
+
+`verify-project . --strict` は全 55 ファイルで合格。`sbt test` は 174 件中 173 件が通り、既存のプロセス間競合試験が 30 秒でタイムアウトした。制限やコードは変更せず、`sbt "testOnly tautic.backend.StreamAndConcurrencySuite"` で再実行すると全 5 件が通った。該当試験の再実行は 11.9 秒だった。
+
+## これまでのロードマップ
+
+## 第1段階　有限状態の全探索
+
+**問い**　既定の深さ 5 では見えない不具合や、同じ状態に戻る遷移を検出できるか。
+
+- 引数なし、Bool、値を持たない列挙型の操作を全列挙し、新しい到達状態がなくなるまで幅優先探索する。
+- 全探索を要求したとき、引数のサンプリング、状態数の上限、判定不能な命題による調べ残しを合格扱いしない。
+- ソース、CLI、RPC で同じ判定を得る。深さ 6 以降の最短反例、循環、上限超過、目標への到達と未到達を回帰テストにする。
+
+完了条件は、検査した範囲を結果から読み取れ、列挙できる有限モデルで状態数・遷移数・反例が手計算と一致すること。
+
+## 第2段階　失敗しても再開できる CLI
+
+**問い**　書き込みの途中で失敗したとき、最後に確定した進捗から再開できるか。
+
+- 通常の書き込みを残し、同一ディレクトリでの一時ファイル作成と原子的な置換を一つの操作として提供する。原子的に置換できなければ失敗を返す。
+- 権限を型で制限し、成功と拒否の両方を仮想実行と `effWP` で扱う。進捗の範囲を証明し、別プロセスで読み直しても進められる例を作る。
+- インタープリタ、JVM、C で実行する。正常な置換、不正な保存値、置換失敗、後始末を確認する。
+
+完了条件は、第1段階の全探索と組み合わせた実行例があり、失敗時に成功を通知せず、既存データを壊さないケースを実際のファイルでも確認できること。対象は単一の書き手とローカルファイル。停電後の永続性と競合解決は別に扱う。
+
+## 第3段階　実行環境が変わっても計算結果を保つ
+
+当初、C 版の `BigInt` は 64 ビットで、文字列の添字はバイト単位だった。範囲外の整数を暗黙に丸めたり、文字の途中を切り出したりすると、保存した値が証明の前提から外れる。まず境界値の差分テストを作り、表現できない場合は明示的にエラーを返す。次に任意精度の整数と Unicode の添字規則をそろえる。
+
+完了条件は、64 ビット境界の前後、負数の除算・剰余、日本語、補助文字、空文字を含む共通の入力で、3 実行系の結果とエラーが仕様に一致すること。
+
+## 第4段階　長時間の入出力と資源管理
+
+第3段階で決めた値表現に合わせ、C 版のクロージャと文字列の生存期間を管理する。ファイル全体を読み込まずに処理できるストリーム操作と、成功・失敗の両方で資源を閉じる規則を導入する。
+
+完了条件は、同じ処理を 1 万回と 10 万回繰り返して最大メモリと処理時間を記録し、使用中のデータ量が一定なら未解放メモリやファイル数が反復回数に比例して増えないこと。途中で失敗させるテストも含める。
+
+## 第5段階　並行処理と競合の検証
+
+第1段階の探索器で、二つの処理が同じ状態を読み書きする順序を列挙する。第2段階のファイル置換だけでは防げない更新の消失を再現し、世代番号による競合検出と再試行を設計する。キャンセル時の資源解放には第4段階の規則を使う。
+
+完了条件は、対策前の反例を再生でき、対策後は同じ有限モデルで更新の消失がなく、実際の二つの書き手による競合試験で両方の結果を説明できること。
+
+## 進捗の記録
+
+実装を進めるたびに、完了した条件、再現コマンド、残る制約をここに記録する。テストの基準は `sbt test`、全体の公理検査は `sbt "run verify-project . --strict"` とする。新しい標準ライブラリと実行例には `--total` も適用する。既存の `AdvancedRecursion.taut` は意図的に部分関数を含む。
+
+### 第1〜第5段階の検証結果（2026年12月13日）
+
+Windows で `sbt test` の全 168 件が通り、`verify-project . --strict` は全 52 ファイルで合格した。`stdlib/Effect.taut`、`examples/VerifiedCheckpoint.taut`、`examples/StreamSum.taut`、`examples/ConcurrentCounter.taut` はそれぞれ `check` に `--strict --total` を指定して、公理と部分関数を使っていないことも確認した。
+
+### 2026年12月13日　全探索と進捗の保存
+
+[VerifiedCheckpoint.taut](examples/VerifiedCheckpoint.taut) で 0 から 8 まで進む処理を実装した。8 で再実行しても 8 にとどまる。保存に成功したときだけ進捗を出力する。
+
+- **証明**　`saveNextValid` は、正しい進捗を渡した場合に、保存成功時の戻り値が 0 から 8 に収まり、失敗時には指定のエラーを返すことを示す。仮想実行では `writeRejected` で、拒否されたときのファイルと出力が変化しないことも確かめた。
+- **全探索**　`oneStep` は全 9 状態・9 遷移で成立した。完了への最短経路は 8 手。[探索器のテスト](src/test/scala/tautic/verify/ModelCheckerSuite.scala)には、別の 9 状態・54 遷移のモデルと、深さ 6 で初めて破れる性質も含めた。`--exhaustive` でも状態数の上限は既定で 200。新しい状態を調べきれない場合は `inconclusive` を返す。
+- **実行**　[保存のテスト](src/test/scala/tautic/backend/CheckpointSuite.scala)で再開、不正値の拒否、置換失敗時の後始末を確認した。Windows で既存ファイルの置換をロックで阻むと、インタープリタ、JVM、C のすべてが成功を表示せずに終了し、元の値 2 が残った。解除後は 3 に進んだ。WSL の Ubuntu でも生成した C を GCC でビルドし、再開、NUL を含む入力の拒否、置換失敗を確認した。
+
+PowerShell で以下を実行すると、全探索の結果が `coverage=exhaustive` になり、続く 2 回の起動で `Stage 0/8`、`Stage 1/8` と表示される。`reset` は指定先を上書きするため、ここでは毎回新しいパスを使う。
+
+```powershell
+.\bin\tautic.cmd model-check examples\VerifiedCheckpoint.taut Progress --mode step --predicate oneStep --exhaustive --json
+.\bin\tautic.cmd compile examples\VerifiedCheckpoint.taut --strict --backend jvm -o target\checkpoint.jar
+$file = Join-Path target ([guid]::NewGuid().ToString() + ".stage")
+java -jar target\checkpoint.jar $file reset
+java -jar target\checkpoint.jar $file
+```
+
+### 第3段階　実行系の一致
+
+Windows で比較した。C 版は当初、`9223372036854775808z` を負の数に変換していた。範囲を超えると停止する暫定措置を経て、現在は 64 ビットに収まる値を直接保持し、大きな値だけを多倍長で計算する。[整数演算](src/main/resources/tautic/native/integer.c)は標準 C のみで動く。加減算は桁数に比例し、筆算による乗除算は最大桁数の二乗に比例する。
+
+| 式 | 変更前のインタープリタ・JVM | 変更前の C | 現在の 3 実行系 |
+| --- | ---: | ---: | ---: |
+| `9223372036854775808z` | 9223372036854775808 | -9223372036854775808 | 9223372036854775808 |
+| `(0z - 7z) / 3z` | -2 | -2 | -2 |
+| `strLen("")` | 0 | 0 | 0 |
+| `strLen("あ😀")` | 3 | 7 | 2 |
+| `strIndexOf("あ😀x", "x")` | 3 | 7 | 2 |
+
+長さ・検索・切り出しの単位は Unicode コードポイントとした。以前の UTF-16 やバイト単位の添字を保存している場合は再計算が必要になる。[実行系の仕様](docs/ja/NATIVE_AND_MODEL_CHECKING.md)と[差分テスト](src/test/scala/tautic/backend/NativeIntegerSuite.scala)に、負数とゼロの除算・剰余、空文字、補助文字も含めた。別途、Linux で境界値と最大 1,000 ビットの整数を含む 2,121 組について C の加減乗除、剰余 2 種類、比較を Python の整数演算と照合し、全件一致した。
+
+### 第4段階　ストリームと資源の解放
+
+[StreamSum.taut](examples/StreamSum.taut) は `foldLines` で各行を加算する。途中で不正な行に出会うと読み取りを中止し、合計は出力しない。実行系は正常終了・中止・読み取り失敗のいずれでもファイルを閉じる。仮想実行の既定の上限は 128 行で、`simulateBounded` で変更できる。実ファイルにこの上限はない。
+
+[C のメモリ管理](src/main/resources/tautic/native/heap.c)では、副作用の処理前と行ごとのコールバックの前に、現在の処理・引数・累積値を起点に生存中の値をたどる。処理中の行と累積値が大きくなれば、その分のメモリが必要になる。純粋計算の途中では回収しない。
+
+WSL の Ubuntu 22.04、Ryzen 7 8700G、GCC 11.4.0、`-O2 -std=c11` で測定した。各条件 5 回のうち時間はプロセス起動込みの中央値、メモリは最大値。前半は 1 ファイルを通して読み、後半は計測用の C で同じ `foldLines` を毎回開閉して反復した。各行の値は 1。中止のときは指定行数の後に不正な行を追加した。
+
+| 正常な行数 × 開閉回数 | 結果 | 時間 (ms) | 最大 RSS (KiB) | 管理ヒープ最大 (B) |
+| --- | --- | ---: | ---: | ---: |
+| 10,000 × 1 | 成功 | 9.91 | 1,984 | 266,142 |
+| 10,000 × 1 | 中止 | 8.70 | 1,988 | 266,142 |
+| 100,000 × 1 | 成功 | 33.16 | 1,984 | 266,142 |
+| 100,000 × 1 | 中止 | 32.98 | 1,988 | 266,142 |
+| 1 × 10,000 | 成功 | 82.02 | 1,988 | 265,996 |
+| 1 × 10,000 | 中止 | 90.64 | 1,988 | 266,051 |
+| 1 × 100,000 | 成功 | 848.27 | 1,988 | 265,996 |
+| 1 × 100,000 | 中止 | 940.67 | 1,988 | 266,051 |
+
+全条件で最終回収後の管理ヒープは 0 B、起動時からのファイル記述子の増分は 0 だった。管理ヒープにはランタイムの一時バッファや C 標準ライブラリの確保分を含めていない。Linux 上での追加試験では AddressSanitizer と UndefinedBehaviorSanitizer を有効にして、10 万行の正常終了、途中の中止、不正な UTF-8、整数演算、二つの書き手による更新を実行し、診断は出なかった。
+
+### 第5段階　二つの書き手の競合
+
+[ConcurrentCounter.taut](examples/ConcurrentCounter.taut) の `Writers` は、書き手 A と B がそれぞれ 1 回だけ加算するモデル。両方式を同じ状態と操作で比較する。
+
+- 無条件に置換する場合、最短反例は `start(false) → readA → readB → saveA → saveB`。どちらも 0 を読み、どちらも 1 を保存してしまう。
+- `compareReplace` は共有ロックを取得し、読んだ世代と現在の内容が同じ場合にだけ置換する。競合した側は読み直して再計算する。全 24 状態・144 遷移で `safePreserved` が成立し、世代 2 への到達も確かめた。
+- 同じスナップショット 0 を二つの実プロセスに渡すと、Windows の C 同士・JVM 同士・C と JVM でいずれも `Committed 1` と `Retried 2` が 1 回ずつ出力され、最終値は 2 になった。さらに Windows で外部からロックを保持したところ、C と JVM の両プロセスが待機して値は 0 のままになり、解放後に 2 になった。Linux の C 同士でも 15 組で確認した。
+
+協調する書き手が同じパスを使い、世代番号を再利用しないことが前提。ロックファイルは意図的に残し、ハンドルを閉じてロックを解放する。この検査は電源断、任意個の書き手、公平性、処理の終了を保証しない。[副作用の仕様](docs/ja/EFFECTS.md)と[回帰テスト](src/test/scala/tautic/backend/StreamAndConcurrencySuite.scala)を参照。
+
+### 再現手順
+
+C コンパイラを PATH に置いて実行する。[メモリ計測](scripts/measure_stream.py)と[追加試験](scripts/check_native.py)には Linux の GCC と Python 3.10 以上を使う。以下の最後のコマンドは意図的に更新消失の反例を返す。
+
+```powershell
+sbt "testOnly tautic.backend.NativeIntegerSuite tautic.backend.StreamAndConcurrencySuite"
+.\bin\tautic.cmd check stdlib\Effect.taut --strict --total
+.\bin\tautic.cmd check examples\StreamSum.taut --strict --total
+.\bin\tautic.cmd check examples\ConcurrentCounter.taut --strict --total
+.\bin\tautic.cmd compile examples\StreamSum.taut --strict --backend c -o target\streamsum.c
+.\bin\tautic.cmd compile examples\ConcurrentCounter.taut --strict --backend c -o target\counter.c
+wsl -d Ubuntu -- python3 scripts/measure_stream.py target/streamsum.c
+wsl -d Ubuntu -- python3 scripts/check_native.py
+.\bin\tautic.cmd model-check examples\ConcurrentCounter.taut Writers --mode always --predicate safePreserved --exhaustive --json
+.\bin\tautic.cmd model-check examples\ConcurrentCounter.taut Writers --mode always --predicate unsafePreserved --exhaustive --json
+```

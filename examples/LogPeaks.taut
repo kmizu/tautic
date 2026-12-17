@@ -1,0 +1,123 @@
+object LogPeaks {
+  import Pooled.*
+  import Nested.*
+  import CheckedTasks.*
+
+  def difference(borrow a: String, borrow b: String): BigInt = { strToBigInt(a) - strToBigInt(b) }
+
+  def higher(own a: String, own b: String, observes compare: (String, String) => BigInt): String = {
+    val delta = compare(borrow(a), borrow(b))
+    if (delta < 0z) {
+      discard(a)
+      release(b)
+    } else {
+      discard(b)
+      release(a)
+    }
+  }
+
+  def maxCount(own a: String, own b: String): String = { higher(move(a), move(b), difference) }
+
+  def combine[A](own a: A, own b: A, takes merge: (A, A) => A): A = {
+    merge(move(a), move(b))
+  }
+
+  def peakCount(now: String, prev: String): String = {
+    own (a = now, b = prev) {
+      combine[String](move(a), move(b), maxCount)
+    }
+  }
+
+  def countErrors(path: String): () => Eff[ResourceRow,String] = {
+    () => do {
+      count <- foldLines(path, "0") { (acc, line) =>
+        if (line.contains("ERROR")) Option.Some[String]((strToBigInt(acc) + 1).toString)
+        else Option.Some[String](acc)
+      }
+      count match {
+        case Option.None => raise[ResourceRow,String]("read:" + path)
+        case Option.Some(n) => pure[ResourceRow,String](n)
+      }
+    }
+  }
+
+  def report(service: String, budget: String, xs: List[String]): Eff[ResourceRow,Unit] = {
+    xs match {
+      case [] => raise[ResourceRow,Unit]("missing current log")
+      case now :: rest => rest match {
+        case [] => raise[ResourceRow,Unit]("missing previous log")
+        case prev :: _ => {
+          // Both fields share the list root. Parse each counter into an independent value.
+          val worst = peakCount(bigIntToString(strToBigInt(now)), bigIntToString(strToBigInt(prev)))
+          val status = if (strToBigInt(worst) > strToBigInt(budget)) "ALERT" else "OK"
+          printLine[ResourceRow](s"${status} ${service} peak=${worst} limit=${budget}")
+        }
+      }
+    }
+  }
+
+  def logs(service: String, budget: String): Parallel[ResourceRow] = {
+    parallel.group(limit = 2, onComplete = r => r match {
+      case Either.Left(err) => raise[ResourceRow,Unit](err)
+      case Either.Right(xs) => report(service, budget, xs)
+    })(countErrors(service + ".log"), countErrors(service + ".log.1"))
+  }
+
+  // Baseline: the same files and checks, one outer worker per service.
+  def byService(service: String, budget: String): () => Eff[ResourceRow,String] = {
+    () => do {
+      done <- nested[ResourceRow](logs(service, budget))
+      yield service
+    }
+  }
+
+  def baseline = {
+    parallel.group(limit = 4, onComplete = r => r match {
+      case Either.Left(err) => raise[ResourceRow,Unit](err)
+      case Either.Right(_) => pure[ResourceRow,Unit](())
+    })(byService("api", "1"), byService("billing", "0"))
+  }
+
+  def services(args: List[String]): Option[List[Parallel[ResourceRow]]] = {
+    args match {
+      case [] => Option.Some[List[Parallel[ResourceRow]]]([])
+      case name :: rest => rest match {
+        case [] => Option.None[List[Parallel[ResourceRow]]]
+        case limit :: tail =>
+          if (!validKey(name) || !validKey(name + ".log.1") || !strIsBigInt(limit))
+            Option.None[List[Parallel[ResourceRow]]]
+          else if (strToBigInt(limit) < 0z) Option.None[List[Parallel[ResourceRow]]]
+          else services(tail) match {
+            case Option.None => Option.None[List[Parallel[ResourceRow]]]
+            case Option.Some(more) => Option.Some[List[Parallel[ResourceRow]]](logs(name, limit) :: more)
+          }
+      }
+    }
+  }
+
+  def demo = { parallel.pooled(limit = 4)(logs("api", "1"), logs("billing", "0")) }
+
+  def build(args: List[String]): Parallel[ResourceRow] = {
+    args match {
+      case [] => demo
+      case _ :: _ => services(args) match {
+        case Option.None => runPrepared(".", 1z,
+          Prepared.Rejected("usage: LogPeaks SERVICE LIMIT [SERVICE LIMIT ...]"), printTaskResults)
+        case Option.Some(groups) => parallel.pooled(groups, limit = 4)
+      }
+    }
+  }
+
+  def main = { withArguments(build) }
+
+  def sample = {
+    EffWorld([], [], [], [FileEntry("api.log", "INFO"),
+      FileEntry("api.log.1", "ERROR 500\nERROR timeout"), FileEntry("billing.log", "INFO"),
+      FileEntry("billing.log.1", "ok")])
+  }
+
+  property reports:
+    serialSchedule[ResourceRow](demo, sample).world.stdout ===
+      ["ALERT api peak=2 limit=1", "OK billing peak=0 limit=0"] = by { refl }
+  property numeric: peakCount("2", "10") === "10" = by { refl }
+}

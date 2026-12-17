@@ -4,6 +4,17 @@ import munit.FunSuite
 
 class ParserSuite extends FunSuite {
 
+  test("def bodies always require a complete block, including partial and mutual definitions") {
+    for (src <- List("def f = 1", "def abs(n: BigInt): BigInt = if (n < 0) 0 - n else n",
+        "partial def loop(n: BigInt): BigInt = loop(n)", "mutual { def one = 1 }",
+        "def f = do { yield 1 }", "def f = x match { case _ => x }")) {
+      val err = Parser.parseFile("Body.taut", src).swap.toOption.get
+      assertEquals(err.code, "P082", src)
+    }
+    assert(Parser.parseFile("Body.taut", "def f = { 1 } + 2").isLeft)
+    assert(Parser.parseFile("Body.taut", "def f = { 1 } def g = { f } property ok: f === g = by { refl }").isRight)
+  }
+
   test("multi-line and single-line minified files parse to identical ASTs (zero indent sensitivity)") {
     val multiLine =
       """

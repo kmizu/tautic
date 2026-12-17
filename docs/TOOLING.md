@@ -70,6 +70,8 @@ Re-verifies modified `.taut` files automatically on save inside a single warm JV
 
 ## 3. Editor Integration via LSP (`tautic lsp`)
 
+[Set up Zed or VS Code](EDITORS.md) for `.taut` highlighting, diagnostics, hover, completion and document symbols via `tautic lsp`.
+
 Tautic includes a built-in **LSP 3.17** server over stdio (`tautic lsp`) with zero external dependencies:
 
 - **Live Diagnostics** (`textDocument/publishDiagnostics`): instant contract (`E066`/`E069`), overflow, termination (`K020`), soundness, and `?hole` info diagnostics
@@ -139,7 +141,7 @@ tautic doc examples/VerifiedMachineInt.taut --out docs/VerifiedMachineInt.md
 
 ## 6. Direct Program Execution (`tautic run`, `String`, & `AppIO`)
 
-Tautic is a runnable general-purpose programming language — not only a verifier. With built-in `String` (`"..."`, `++`, `strLen`, `strSlice`, `strContains`, `zToString`, `parseZ`) and zero-axiom `AppIO` (`printLine`, `print`, `readLine`, `readFile`, `writeFile`, `getArgs` with `do { ... }` notation), you can write, verify, and execute real CLI applications directly:
+Tautic is a runnable general-purpose programming language — not only a verifier. With built-in `String` (`"..."`, `++`, `strLen`, `strSlice`, `strContains`, `bigIntToString`, `parseBigInt`) and zero-axiom `AppIO` (`printLine`, `print`, `readLine`, `readFile`, `writeFile`, `getArgs` with `do { ... }` notation), you can write, verify, and execute real CLI applications directly:
 
 ```bash
 # Verify contracts & properties and execute `main` live with CLI arguments

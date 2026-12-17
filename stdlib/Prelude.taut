@@ -55,6 +55,10 @@ module Prelude {
     case Inr(rightProof: Right)
   }
 
+  prefix(40) def not(A: Prop): Prop = { A => False }
+  infix(30, left) def and(A: Prop, B: Prop): Prop = { And[A, B] }
+  infix(20, left) def or(A: Prop, B: Prop): Prop = { Or[A, B] }
+
   enum Iff[Left: Prop, Right: Prop]: Prop {
     case Intro(forward: Left => Right, backward: Right => Left)
   }
@@ -183,11 +187,11 @@ module Prelude {
   }
 
   // Intuitionistic logic properties verified automatically via `auto`
-  property andComm(left: Prop, right: Prop): (left /\ right) => (right /\ left) = by {
+  property andComm(left: Prop, right: Prop): (left and right) => (right and left) = by {
     auto
   }
 
-  property orComm(left: Prop, right: Prop): (left \/ right) => (right \/ left) = by {
+  property orComm(left: Prop, right: Prop): (left or right) => (right or left) = by {
     auto
   }
 
@@ -195,11 +199,11 @@ module Prelude {
     auto
   }
 
-  property contrapositive(premise: Prop, conclusion: Prop): (premise => conclusion) => (~conclusion => ~premise) = by {
+  property contrapositive(premise: Prop, conclusion: Prop): (premise => conclusion) => (not conclusion => not premise) = by {
     auto
   }
 
-  property doubleNegIntro(proposition: Prop): proposition => ~(~proposition) = by {
+  property doubleNegIntro(proposition: Prop): proposition => not (not proposition) = by {
     auto
   }
 

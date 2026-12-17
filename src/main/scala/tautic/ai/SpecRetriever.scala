@@ -201,21 +201,19 @@ object SpecRetriever {
 
     for (ln <- localNames) consider(ln, Some("local"))
     val builtins = List(
-      "strLen" -> "String => Z",
+      "strLen" -> "String => BigInt",
       "strConcat" -> "String => String => String",
       "strContains" -> "String => String => Bool",
-      "strSlice" -> "String => Z => Z => String",
-      "strIndexOf" -> "String => String => Z",
+      "strSlice" -> "String => BigInt => BigInt => String",
+      "strIndexOf" -> "String => String => BigInt",
       "strReplace" -> "String => String => String => String",
       "strTrim" -> "String => String",
       "strStartsWith" -> "String => String => Bool",
-      "strFromZ" -> "Z => String",
-      "strIsZ" -> "String => Bool",
-      "strToZ" -> "String => Z",
-      "zDiv" -> "Z => Z => Z",
-      "zRem" -> "Z => Z => Z",
-      "zMod" -> "Z => Z => Z",
-      "Z" -> "Type",
+      "bigIntToString" -> "BigInt => String",
+      "strIsBigInt" -> "String => Bool",
+      "strToBigInt" -> "String => BigInt",
+      "bigIntMod" -> "BigInt => BigInt => BigInt",
+      "BigInt" -> "Type",
       "String" -> "Type"
     )
     for ((bName, bSig) <- builtins) consider(bName, Some(bSig))

@@ -1,0 +1,87 @@
+module VerifiedQuota {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Effect.*
+
+  machine Quota {
+    state { used: BigInt = 0z }
+    invariant {
+      0z <= used
+      used <= 100z
+    }
+    action reserve(n: BigInt) {
+      if ((0z < n) && (used + n <= 100z)) state.copy(used = used + n) else state
+    }
+  }
+
+  def nondecreasing(before: Quota, after: Quota): Bool = { before.used <= after.used }
+
+  #model_check step(Quota, nondecreasing)
+  #model_check reach(Quota, (q: Quota) => q.used == 100z)
+
+  // Publish the new state only after a positive write acknowledgement.
+  def saveReservation(path: String, q: Quota, n: BigInt): Quota + (FileSys, Fail)! = {
+    do {
+      val updated = Quota_reserve(q, n)
+      writeChecked[EffAdd[FileSys, Fail]](path, bigIntToString(updated.used))
+      pure[EffAdd[FileSys, Fail], Quota](updated)
+    }
+  }
+
+  property saveContract(path: String, q: Quota, n: BigInt, valid: Quota_Inv(q)):
+    effWP[EffAdd[FileSys, Fail], Quota](saveReservation(path, q, n),
+      (result: Quota) => Quota_Inv(result),
+      (message: String) => message === ("Write failed: " ++ path)) = by {
+    intro(ok)
+    cases(ok) {
+      case True => { exact(Quota_reserve_preserves(q, n, valid)) }
+      case False => { refl }
+    }
+  }
+
+  def QuotaEffects: Type = { EffAdd[Args, EffAdd[Console, EffAdd[FileSys, Fail]]] }
+
+  // A single reservation against a fresh quota. The argument names the output file.
+  def reserveTo(path: String, amount: String): Eff[QuotaEffects, Unit] = {
+    parseBigInt(amount) match {
+      case Option.None => raise[QuotaEffects, Unit]("Expected a number from 1 to 100")
+      case Option.Some(n) =>
+        if ((0z < n) && (n <= 100z)) {
+          do {
+            val saved <- liftEff[EffAdd[FileSys, Fail], QuotaEffects, Quota](saveReservation(path, Quota_init, n))
+            val check <- readFile[QuotaEffects](path)
+            check match {
+              case Option.Some(text) =>
+                if (text == bigIntToString(saved.used)) printLine[QuotaEffects]("Reserved " ++ text)
+                else raise[QuotaEffects, Unit]("Snapshot changed")
+              case Option.None => raise[QuotaEffects, Unit]("Cannot read snapshot")
+            }
+          }
+        } else {
+          raise[QuotaEffects, Unit]("Out of range")
+        }
+    }
+  }
+
+  def main: Unit + (Args, Console, FileSys, Fail)! = {
+    do {
+      val args <- getArgs[QuotaEffects]()
+      args match {
+        case List.Nil => raise[QuotaEffects, Unit]("Supply an output path")
+        case List.Cons(path, _) => do {
+          print[QuotaEffects]("Amount? ")
+          val line <- readLine[QuotaEffects]()
+          reserveTo(path, line)
+        }
+      }
+    }
+  }
+
+  property successfulReservation:
+    runEffect[QuotaEffects, Unit](main, EffWorld(["quota.txt"], ["42"], [], []))
+      === EffResult[Unit](Either.Right[String, Unit](Unit.Mk),
+        EffWorld(["quota.txt"], [], ["Amount? ", "Reserved 42"], [FileEntry("quota.txt", "42")])) = by {
+    refl
+  }
+}

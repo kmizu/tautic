@@ -130,7 +130,7 @@ class StdlibSuite extends FunSuite {
   test("String.taut and AppIO.taut verify 0-axiom string utilities and real-world runnable AppIO") {
     val strEnv = checkStdlibFile("String.taut")
     assertEquals(strEnv.kernelEnv.allPartialDefs, Set.empty[String], "String.taut must be 100% total")
-    for (sym <- List("parseZ", "strJoin", "strRepeat", "helloLenIs5", "parseValidInt")) {
+    for (sym <- List("parseBigInt", "strJoin", "strRepeat", "helloLenIs5", "parseValidInt")) {
       assert(strEnv.kernelEnv.defs.contains(sym), s"Missing String symbol $sym")
     }
     val appEnv = checkStdlibFile("AppIO.taut")
@@ -152,7 +152,7 @@ class StdlibSuite extends FunSuite {
     }
     val verifyEnv = checkStdlibFile("Verify.taut")
     assertEquals(verifyEnv.kernelEnv.allPartialDefs, Set.empty[String], "Verify.taut must be 100% total")
-    for (sym <- List("foldLeft", "ForallList", "foldInvariant", "foldInvariantSimple", "sumZ", "sumZNonNeg", "forallListMap", "forallListFilter", "forallListAppend")) {
+    for (sym <- List("foldLeft", "ForallList", "foldInvariant", "foldInvariantSimple", "sumBigInt", "sumBigIntNonNeg", "forallListMap", "forallListFilter", "forallListAppend")) {
       assert(verifyEnv.kernelEnv.defs.contains(sym), s"Missing Verify symbol $sym")
     }
     val resEnv = checkStdlibFile("Result.taut")
@@ -172,9 +172,12 @@ class StdlibSuite extends FunSuite {
     }
   }
 
-  test("all examples/*.taut verify 100% axiom-free") {
-    for (example <- List("BeginnerTour.taut", "BatteriesIncludedApp.taut", "HelloProof.taut", "HelloApp.taut", "VerifiedEffects.taut", "VerifiedWebApp.taut", "VerifiedEcommerceApp.taut", "VerifiedEscrowApp.taut", "VerifiedBookingApp.taut", "VerifiedPayroll.taut", "VerifiedTaskTrackerApp.taut", "AiNativeShowcase.taut", "VerifiedSort.taut", "SafeVec.taut", "Showcase.taut", "AdvancedRecursion.taut", "PracticalProving.taut", "TacticGallery.taut", "TacticFreeProofs.taut", "VerifiedContracts.taut", "VerifiedMachineInt.taut", "VerifiedIO.taut")) {
-      val path = Paths.get("examples", example)
+  // Give every example its own diagnostic and the normal per-test time budget.
+  private val examples = tautic.tooling.ProjectTooling.discoverTautFiles(Paths.get("examples"))
+  require(examples.nonEmpty, "No example programs found")
+  for (path <- examples) {
+    val example = path.getFileName.toString
+    test(s"$example verifies 100% axiom-free") {
       val source = java.nio.file.Files.readString(path)
       Elaborator.checkFile(path, ElabEnv(searchPaths = searchPaths)) match {
         case Left(diag) =>

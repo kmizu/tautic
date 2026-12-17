@@ -1,0 +1,51 @@
+module ParallelCommit {
+  import Prelude.*
+  import List.*
+  import Effect.*
+  import Parallel.*
+
+  def Row: Type = { EffAdd[SharedIO, EffAdd[Async, EffAdd[Args, EffAdd[FileSys, EffAdd[Console, Fail]]]]] }
+
+  // Each proposal captures its own immutable label. No path is hard-coded.
+  def proposal(label: String): Unit => Eff[Row, String] = {
+    (u: Unit) => do {
+      val args <- getArgs[Row]()
+      args match {
+        case List.Nil => raise[Row, String]("provide a file containing open")
+        case List.Cons(path, rest) => do {
+          val result <- compareReplace[Row](path, "open", label)
+          result match {
+            case Option.None => raise[Row, String]("compare failed")
+            case Option.Some(won) => pure[Row, String](if (won) label else "")
+          }
+        }
+      }
+    }
+  }
+
+  def winners(replies: List[String]): String = {
+    replies match {
+      case List.Nil => ""
+      case List.Cons(reply, rest) => reply ++ winners(rest)
+    }
+  }
+
+  def finish(result: Either[String, List[String]]): Eff[Row, Unit] = {
+    result match {
+      case Either.Left(error) => raise[Row, Unit](error)
+      case Either.Right(replies) => printLine[Row](winners(replies))
+    }
+  }
+
+  def main: Parallel[Row] = {
+    parallel[Row](3z, [proposal("A"), proposal("B"), proposal("C"), proposal("D")], finish)
+  }
+
+  property firstWinsInOrder:
+    serialSchedule[Row](main, EffWorld(["dest"], [], [], [FileEntry("dest", "open")])).world.stdout ===
+    ["A"] = by { refl }
+
+  property alreadyTaken:
+    serialSchedule[Row](main, EffWorld(["dest"], [], [], [FileEntry("dest", "closed")])).world.stdout ===
+    [""] = by { refl }
+}

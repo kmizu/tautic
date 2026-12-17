@@ -21,20 +21,20 @@ Tautic では、`property` と `def` に**本質的な違いはありません**
 
 ### 例 1: 論理積の入れ替え（`And` = ただの 2 要素タプル）
 
-`P /\ Q`（`And[P, Q]`）は、`case Intro(left: P, right: Q)` を持つ 2 要素の `case class`（タプル）と同じです。次の 2 つは、**カーネルに渡る実体が同じ関数**になります。
+`P and Q`（`And[P, Q]`）は、`case Intro(left: P, right: Q)` を持つ 2 要素の `case class`（タプル）と同じです。次の 2 つは、**カーネルに渡る実体が同じ関数**になります。
 
 ```scala
 import Prelude.*
 
 // 通常の関数として直接書いた版（タクティク不使用）
-def andCommAsFunction(left: Prop, right: Prop, both: left /\ right): right /\ left = {
+def andCommAsFunction(left: Prop, right: Prop, both: left and right): right and left = {
   both match {
-    case And.Intro(leftProof, rightProof) => And.Intro[right, left](rightProof, leftProof)
+    case And(leftProof, rightProof) => And(rightProof, leftProof)
   }
 }
 
 // まったく同じ関数を by { ... } タクティクで組み立てた版
-property andCommWithTactics(left: Prop, right: Prop, both: left /\ right): right /\ left = by {
+property andCommWithTactics(left: Prop, right: Prop, both: left and right): right and left = by {
   cases(both) {
     case Intro(leftProof, rightProof) => {
       split
@@ -48,7 +48,7 @@ property andCommWithTactics(left: Prop, right: Prop, both: left /\ right): right
 対応関係は次の通りです。
 
 - `cases(both)` → `both match { ... }` を書く
-- `split` → `And.Intro(?, ?)` というコンストラクタ呼び出しを作り、引数を 2 つのサブゴールに分ける
+- `split` → `And(?, ?)` というコンストラクタ呼び出しを作り、引数を 2 つのサブゴールに分ける
 - `exact(rightProof)` → 1 つ目の引数に `rightProof` を埋める
 
 ### 例 2: 帰納法（`induction` = 構造的再帰関数）
@@ -103,8 +103,8 @@ property addZeroRightWithTactics(value: Nat): value + 0 === value = by {
 | `have(v: T) { ... }` | `val v: T = ...` | 関数内にローカル変数を 1 つ導入する |
 | `cases(x) { ... }` | `x match { ... }` | 代数的データ型（`enum` / `Bool`）でパターンマッチ分岐する |
 | `induction(x) { ... }` | 再帰 `def` + `match` | `x` で `match` し、再帰フィールドに対する自己呼び出し結果を `ih` として受け取る |
-| `split` | `And.Intro(?, ?)` | 2 要素タプル（論理積）を組み立てる |
-| `left` / `right` | `Or.Inl(?)` / `Or.Inr(?)` | `Either.Left` / `Either.Right` に相当するタグを選んで返す |
+| `split` | `And(?, ?)` | 2 要素タプル（論理積）を組み立てる |
+| `left` / `right` | `Or.Left(?)` / `Or.Right(?)` | `Either.Left` / `Either.Right` に相当するタグを選んで返す |
 | `exists(w)` | `Exists.Intro(w, ?)` | 値 `w` とその性質の証拠のペアを作る |
 | `refl` | `Eq.Refl` | 左右を計算（正規化）して同じ値なら「等しい証拠」を返す |
 | `rewrite(eq)` | 等式による安全な型キャスト | `a === b` の証拠を使って、型の中の `a` を `b` に書き換える |

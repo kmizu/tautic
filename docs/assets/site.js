@@ -1,6 +1,6 @@
 (() => {
   const CHAPTERS = [
-    { num: "01", file: "TUTORIAL.md", group: "manual", title: { en: "Beginner's Tour (15 Minutes)", ja: "Tautic 入門ツアー（最初の 15 分）" }, desc: { en: "Friendly hands-on tour: Z, String, |>, case class, = verify, E090 counterexamples, @ground contracts, machine PiggyBank, and tautic run / serve-machine.", ja: "初めての方のための実践ツアー：Z・String・|>・case class・= verify・E090 反例・@ground 契約・machine PiggyBank・tautic run / serve-machine。" } },
+    { num: "01", file: "TUTORIAL.md", group: "manual", title: { en: "Beginner's Tour (15 Minutes)", ja: "Tautic 入門ツアー（最初の 15 分）" }, desc: { en: "Friendly hands-on tour: BigInt, String, |>, case class, = verify, E090 counterexamples, @ground contracts, machine PiggyBank, and tautic run / serve-machine.", ja: "初めての方のための実践ツアー：BigInt・String・|>・case class・= verify・E090 反例・@ground 契約・machine PiggyBank・tautic run / serve-machine。" } },
     { num: "02", file: "GETTING_STARTED.md", group: "manual", title: { en: "Getting Started & Studio", ja: "はじめに・環境構築" }, desc: { en: "Setup, fast CLI launchers, Tautic Studio, first definitions, proofs, and 5-language extraction.", ja: "環境構築、高速 CLI、Studio の起動、最初の定義・検証・5 言語コード抽出。" } },
     { num: "03", file: "PROOFS_FOR_PROGRAMMERS.md", group: "manual", title: { en: "Proofs, Tactics & Ordinary Code", ja: "証明・タクティクと通常コードの関係" }, desc: { en: "Side-by-side function vs. tactic proofs, tactic-to-code map, and how proofs connect to runnable programs.", ja: "通常の関数とタクティクの見比べ、タクティク構文対応表、本番コードへの具体的な効き方。" } },
     { num: "04", file: "LANGUAGE.md", group: "manual", title: { en: "Language Reference", ja: "言語リファレンス" }, desc: { en: "Scala 3 brace syntax, enum, case class, mutual, termination_by, partial def, calc, and tactics.", ja: "Scala 3 ブレース構文、enum、case class、mutual、termination_by、partial def、calc、タクティク一覧。" } },
@@ -17,24 +17,25 @@
     { num: "15", file: "AI_NATIVE.md", group: "internals", title: { en: "AI-Native Verification Language", ja: "AI ネイティブ検証言語設計" }, desc: { en: "@ground contracts, CounterexampleFinder E090, #refute, SpecRetriever, verify { ... }, machine systems, tautic synth --write, and serve-machine.", ja: "@ground 契約、CounterexampleFinder E090、#refute、SpecRetriever、verify { ... }、第一級 machine 状態機械、tautic synth --write、serve-machine。" } },
     { num: "16", file: "AI_AGENT_GUIDE.md", group: "internals", title: { en: "AI Agent Guide", ja: "AI エージェント連携ガイド" }, desc: { en: "Using the NDJSON server for LLM proof synthesis, MCTS, and CLI verification.", ja: "NDJSON サーバによる LLM 証明合成、木探索、CLI 自動検証ワークフロー。" } },
     { num: "17", file: "AI_PROTOCOL.md", group: "internals", title: { en: "JSON-RPC Protocol Reference", ja: "JSON-RPC プロトコル仕様" }, desc: { en: "Method reference for proveGoal, step, batchStep, falsify, autoVerify, diagnose, eval, findSpecs, synthHoles, modelCheck, and extract.", ja: "proveGoal / step / batchStep / falsify / autoVerify / diagnose / eval / findSpecs / synthHoles / modelCheck / extract の仕様一覧。" } },
-    { num: "18", file: "NATIVE_AND_MODEL_CHECKING.md", group: "manual", title: { en: "Native Compilation, Model Checking & SInt16/32/64", ja: "直接コンパイル・内蔵モデル検査・固定幅整数" }, desc: { en: "Zero-extract tautic compile (C11 native / JDK 25 JAR), built-in BFS #model_check, SInt8/16/32/64, and Math/Set/Csv/Cli stdlib.", ja: "extract 不要の tautic compile（C11 ネイティブ / JDK 25 JAR）、内蔵 BFS #model_check、SInt8/16/32/64、Math/Set/Csv/Cli 標準ライブラリ。" } }
+    { num: "18", file: "NATIVE_AND_MODEL_CHECKING.md", group: "manual", title: { en: "Native Compilation, Model Checking & SInt16/32/64", ja: "直接コンパイル・内蔵モデル検査・固定幅整数" }, desc: { en: "Zero-extract tautic compile (C11 native / JDK 25 JAR), built-in BFS #model_check, SInt8/16/32/64, and Math/Set/Csv/Cli stdlib.", ja: "extract 不要の tautic compile（C11 ネイティブ / JDK 25 JAR）、内蔵 BFS #model_check、SInt8/16/32/64、Math/Set/Csv/Cli 標準ライブラリ。" } },
+    { num: "19", file: "EDITORS.md", group: "manual", title: { en: "Zed and VS Code", ja: "Zed と VS Code" }, desc: { en: "Install the extensions and connect to tautic lsp.", ja: "拡張の導入と tautic lsp の接続確認。" } }
   ];
 
   const STDLIB_MODULES = [
     { mod: "stdlib/Prelude.taut", en: "Core logic (Prop, Eq, And, Or, Not, Exists, Subset, Pair, Bool, Either)", ja: "基本論理（Prop, Eq, And, Or, Not, Exists, Subset, Pair, Bool, Either）" },
     { mod: "stdlib/Nat.taut", en: "Natural numbers, +, *, -, comparison, commutative semiring & order laws", ja: "自然数、加算・乗算・減算、比較演算、可換半環と順序の諸性質" },
     { mod: "stdlib/Int.taut", en: "Canonical signed integers (no -0), arithmetic, and 0-axiom group/ring properties", ja: "一意表現の符号付き整数（-0 なし）、四則演算、公理 0 の代数性質" },
-    { mod: "stdlib/MachineInt.taut", en: "0-axiom SInt8/SInt16/SInt32/SInt64 & UInt8/UInt16/UInt32/UInt64 over kernel Z (overflow-free, checked, saturating, wrapping, widening/narrowing)", ja: "公理 0 の SInt8/SInt16/SInt32/SInt64 および UInt8/UInt16/UInt32/UInt64（オーバーフロー禁止・Checked・飽和・ラップアラウンド・幅変換）" },
-    { mod: "stdlib/Math.taut", en: "0-axiom verified integer math (absZ, minZ, maxZ, clampZ, signZ, powZ, isEvenZ) with order & bound specifications", ja: "公理 0 の整数数学ユーティリティ（absZ, minZ, maxZ, clampZ, signZ, powZ, isEvenZ）と順序・範囲性質" },
+    { mod: "stdlib/MachineInt.taut", en: "0-axiom SInt8/SInt16/SInt32/SInt64 & UInt8/UInt16/UInt32/UInt64 over kernel BigInt (overflow-free, checked, saturating, wrapping, widening/narrowing)", ja: "公理 0 の SInt8/SInt16/SInt32/SInt64 および UInt8/UInt16/UInt32/UInt64（オーバーフロー禁止・Checked・飽和・ラップアラウンド・幅変換）" },
+    { mod: "stdlib/Math.taut", en: "0-axiom verified integer math (absBigInt, minBigInt, maxBigInt, clampBigInt, signBigInt, powBigInt, isEvenBigInt) with order & bound specifications", ja: "公理 0 の整数数学ユーティリティ（absBigInt, minBigInt, maxBigInt, clampBigInt, signBigInt, powBigInt, isEvenBigInt）と順序・範囲性質" },
     { mod: "stdlib/Set.taut", en: "0-axiom finite StrSet (empty, contains, insert, remove, union, size) with verified membership & size laws", ja: "公理 0 の有限集合 StrSet（empty, contains, insert, remove, union, size）と所属・サイズ性質" },
     { mod: "stdlib/Csv.taut", en: "0-axiom practical CSV row/document parser and encoder", ja: "公理 0 の実用 CSV パーサ＆エンコーダ" },
     { mod: "stdlib/Cli.taut", en: "0-axiom CLI argument parser (--flag, --key=val, positionals) for standalone Tautic apps", ja: "公理 0 の CLI 引数パーサ（--flag, --key=val, 位置引数）" },
-    { mod: "stdlib/String.taut", en: "0-axiom String utilities (parseZ, strJoin, strRepeat, strLen, strSlice, strContains)", ja: "公理 0 の文字列ユーティリティ（parseZ, strJoin, strRepeat, strLen, strSlice, strContains）" },
+    { mod: "stdlib/String.taut", en: "0-axiom String utilities (parseBigInt, strJoin, strRepeat, strLen, strSlice, strContains)", ja: "公理 0 の文字列ユーティリティ（parseBigInt, strJoin, strRepeat, strLen, strSlice, strContains）" },
     { mod: "stdlib/AppIO.taut", en: "0-axiom runnable console & file AppIO (printLine, readLine, readFile, writeFile, getArgs) with pure trace semantics", ja: "公理 0 の実用コンソール＆ファイル AppIO（printLine, readLine, readFile, writeFile, getArgs）と純粋トレース意味論" },
     { mod: "stdlib/Effect.taut", en: "0-axiom additive algebraic effects T + (Console, FileSys, Args, Fail)!, liftEff, handleFail, and MemFS verification", ja: "公理 0 の加算的代数的エフェクト T + (Console, FileSys, Args, Fail)!、liftEff、handleFail、MemFS 検証" },
     { mod: "stdlib/Web.taut", en: "0-axiom HTTP types, composable HTML AST builder, and stateful WebApp[S] served live via tautic serve-web", ja: "公理 0 の HTTP 型、HTML ビルダー、tautic serve-web で実稼働する状態遷移 WebApp[S]" },
     { mod: "stdlib/Temporal.taut", en: "0-axiom Linear Temporal Logic (Always, Eventually, Until, Next) and universal safetyAlways / responseSafety properties", ja: "公理 0 の線形時相論理（Always / Eventually / Until / Next）と全セッション安全性性質 safetyAlways / responseSafety" },
-    { mod: "stdlib/Verify.taut", en: "0-axiom loop & collection verification combinators (foldLeft, ForallList, foldInvariant, sumZNonNeg, forallListMap/Filter)", ja: "公理 0 のループ・コレクション検証コンビネータ（foldLeft / ForallList / foldInvariant / sumZNonNeg / forallListMap・Filter）" },
+    { mod: "stdlib/Verify.taut", en: "0-axiom loop & collection verification combinators (foldLeft, ForallList, foldInvariant, sumBigIntNonNeg, forallListMap/Filter)", ja: "公理 0 のループ・コレクション検証コンビネータ（foldLeft / ForallList / foldInvariant / sumBigIntNonNeg / forallListMap・Filter）" },
     { mod: "stdlib/Result.taut", en: "0-axiom Result[E, A] error handling with verified Functor & Monad laws", ja: "公理 0 の Result[E, A] エラー処理と検証済みファンクタ則・モナド則" },
     { mod: "stdlib/StrMap.taut", en: "0-axiom String-keyed map with McCarthy select-update specifications", ja: "公理 0 の String キーマップ（StrMap）と McCarthy 選択・更新則" },
     { mod: "stdlib/Json.taut", en: "0-axiom total JSON AST, RFC 8259 encoder, field accessors, and structural parser", ja: "公理 0 の全計算 JSON AST・RFC 8259 エンコーダ・アクセサ・構造パーサ" },
@@ -56,11 +57,11 @@
     { kind: "tactic", name: "@ground", trigger: { en: "Concrete-transparent / symbolic-opaque contract functions", ja: "具象値展開＋記号不透過＋ensures 自動伝播" }, desc: { en: "Unfolds in O(1) on concrete inputs (refl/#eval/run) while keeping symbolic calls folded with auto-injected ensures.", ja: "具象引数（refl/#eval/run）では展開しつつ、記号呼び出しでは定義を閉じて ensures 契約のみを自動伝播します。" } },
     { kind: "tactic", name: "#refute / synth --write", trigger: { en: "Vacuity checks & kernel-verified in-place hole synthesis", ja: "非空性・反証チェックと検証済み自動パッチ適用" }, desc: { en: "`#refute` confirms a spec is falsifiable/non-vacuous (E091 if unrefuted); `tautic synth --write` patches `?holes` after kernel re-check.", ja: "`#refute` で反証可能性や不変条件の非空性を検査し、`tautic synth --write` で `?hole` をカーネル再検証付きで自動書き戻しします。" } },
     { kind: "tactic", name: "#model_check / compile", trigger: { en: "Built-in BFS bounded model checker & direct standalone compilation", ja: "内蔵 BFS 有界モデル検査＆直接スタンドアロンコンパイル" }, desc: { en: "`#model_check Machine` / `reach(...)` / `always(...)` explores reachable states; `tautic compile` emits C11 native binaries or JDK 25 JARs.", ja: "`#model_check` で到達可能状態を BFS 検査し、`tautic compile` で C11 ネイティブバイナリまたは JDK 25 実行可能 JAR を直接生成します。" } },
-    { kind: "tactic", name: "property: ... (anonymous)", trigger: { en: "One-off verified examples without inventing throwaway names", ja: "使い捨て具体例・性質を名前なしで検証" }, desc: { en: "Omit the name on `property:` / `property(x: Z):` / `property[A](...):` to kernel-verify without polluting module exports.", ja: "`property:` / `property(x: Z):` / `property[A](...):` で名前を省略でき、名前空間を汚さずに信頼カーネルで検証できます。" } },
+    { kind: "tactic", name: "property: ... (anonymous)", trigger: { en: "One-off verified examples without inventing throwaway names", ja: "使い捨て具体例・性質を名前なしで検証" }, desc: { en: "Omit the name on `property:` / `property(x: BigInt):` / `property[A](...):` to kernel-verify without polluting module exports.", ja: "`property:` / `property(x: BigInt):` / `property[A](...):` で名前を省略でき、名前空間を汚さずに信頼カーネルで検証できます。" } },
     { kind: "tactic", name: "|> / case if / val (a, b)", trigger: { en: "Pipelines, guarded patterns, Pair destructuring", ja: "パイプライン・ガード付き match・ペア分割代入" }, desc: { en: "Ergonomic syntax sugar desugared with 0 kernel bloat and strict exhaustiveness checking (E071).", ja: "カーネルを増やさずに簡潔な実務コードを書け、ガード付き match でも網羅性検査（E071）を行います。" } },
     { kind: "tactic", name: "omega / lia", trigger: { en: "Linear Nat arithmetic, Le, Lt, ble, blt, contradictions", ja: "線形 Nat 算術・Le / Lt / ble / blt・不等式矛盾" }, desc: { en: "Proof-producing linear Nat inequality & equality solver (transitivity, cancellation, antisymmetry, 0 axioms).", ja: "推移律・消去・反対称性・背理法を公理 0 の証明項で一括証明する線形 Nat ソルバ。" } },
     { kind: "tactic", name: "cc", trigger: { en: "Equality chains, f(a) === f(b), injectivity/disjointness", ja: "等式連鎖・関数合同・単射性/非交性" }, desc: { en: "Proof-producing congruence closure over all local equalities and constructors (0 axioms).", ja: "すべての局所等式とコンストラクタに対する合同閉包を公理 0 の証明項で解決します。" } },
-    { kind: "tactic", name: "tauto", trigger: { en: "Intuitionistic propositional logic (=>, /\\, \\/, ~, Iff)", ja: "直観主義命題論理（=>, /\\, \\/, ~, Iff）" }, desc: { en: "Complete intuitionistic propositional tautology solver (0 axioms).", ja: "直観主義命題論理の恒真式を公理 0 で自動証明します。" } },
+    { kind: "tactic", name: "tauto", trigger: { en: "Intuitionistic propositional logic (=>, and, or, ~, Iff)", ja: "直観主義命題論理（=>, and, or, ~, Iff）" }, desc: { en: "Complete intuitionistic propositional tautology solver (0 axioms).", ja: "直観主義命題論理の恒真式を公理 0 で自動証明します。" } },
     { kind: "tactic", name: "<;> / all / try / repeat / first", trigger: { en: "Multi-subgoal combinators & branching", ja: "複数サブゴールの一括処理・分岐制御" }, desc: { en: "Run a tactic across all generated subgoals (`cases(b) <;> omega`), retry, or try alternatives.", ja: "生成された全サブゴールへの一括適用（`cases(b) <;> omega`）、失敗許容、反復、代替試行を行います。" } },
     { kind: "tactic", name: "rewrite(...) in h / *", trigger: { en: "Rewriting & simp inside hypotheses", ja: "仮定内の書き換え・簡約（in h / in *）" }, desc: { en: "Rewrites or simplifies a specific hypothesis `h` or all hypotheses + goal (`*`) via Eq transport.", ja: "特定の仮定 `h` または全仮定とゴール（`*`）の中身を直接書き換え・簡約します。" } },
     { kind: "tactic", name: "obtain(x, h) = expr", trigger: { en: "Destructuring Exists, And, Pair, Subset, Iff", ja: "Exists / And / Pair / Subset / Iff のフラット分解" }, desc: { en: "Unpacks single-constructor types (including nested pairs/existentials) in one line.", ja: "単一コンストラクタ型（ネスト含む）を 1 行で変数・仮定へ分解します。" } },
@@ -220,25 +221,25 @@
   const SAMPLE_SOURCE = `import Prelude.*
 
 @ground
-def applyDiscount(price: Z, discount: Z): Z
+def applyDiscount(price: BigInt, discount: BigInt): BigInt
   requires (0z <= price)
   requires (0z <= discount)
   requires (discount <= price)
-  ensures  (out => (0z <= out) /\\ (out <= price)) = price - discount
+  ensures  (out => (0z <= out) and (out <= price)) = { price - discount }
 
 machine PiggyBank {
   state {
-    saved: Z = 0z
-    goal: Z = 500z
+    saved: BigInt = 0z
+    goal: BigInt = 500z
   }
   invariant {
     0z <= saved
     0z <= goal
   }
-  action deposit(amount: Z) {
+  action deposit(amount: BigInt) {
     if (0z < amount) state.copy(saved = saved + amount) else state
   }
-  action withdraw(amount: Z) {
+  action withdraw(amount: BigInt) {
     if ((0z < amount) && (amount <= saved)) state.copy(saved = saved - amount) else state
   }
 }
@@ -291,7 +292,7 @@ object BeginnerTour {
   function highlightTautic(code) {
     const escaped = escapeHtml(code);
     const tokenRe =
-      /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\?[A-Za-z_][A-Za-z0-9_']*|\?)|(@[A-Za-z_]+|#[A-Za-z_]+)|\b(module|import|enum|case|class|def|partial|mutual|termination_by|decreasing_by|requires|ensures|assert|refine|val|property|spec|axiom|match|if|else|by|calc|using|do|forall|exists|returning|sorry|true|false|object|final|machine|state|invariant|action|verify)\b|\b(intro|intros|exact|apply|refl|prove|sym|cong|symmetry|trans|rewrite|rewriteRev|congr|induction|induct|cases|by_cases|auto_cases|auto_verify|claim|use|split_on|obtain|rename|revert|exfalso|subst|specialize|split|left|right|contradiction|discriminate|injection|have|unfold|simp|arith|ring|omega|lia|cc|tauto|trivial|decide|auto|tautic|assumption)\b|\b(Prop|Type[0-9]*|Z|String|Int32|Int64|UInt32|UInt64|BigInt|Nat|Int|Map|StrMap|Json|Result|Bool|List|Vec|Tree|Option|Queue|Pair|Subset|Eq|Le|Lt|Acc|And|Or|Not|False|True|Unit|Either|IO|AppIO|Eff|WebApp|Always|Eventually|Until|Next|IOResult|HoareIO|Term|Sort)\b|\b([0-9]+z?)\b|(===|!==|\|&gt;|=&gt;|&lt;-|->|\/\\|\\\/|::|\+\+)/g;
+      /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\?[A-Za-z_][A-Za-z0-9_']*|\?)|(@[A-Za-z_]+|#[A-Za-z_]+)|\b(module|import|enum|case|class|def|partial|mutual|termination_by|decreasing_by|requires|ensures|assert|refine|val|property|spec|axiom|match|if|else|by|calc|using|do|yield|parallel|job|own|borrow|takes|observes|forall|exists|prefix|infix|not|and|or|returning|sorry|true|false|object|final|machine|state|invariant|action|verify)\b|\b(intro|intros|exact|apply|refl|prove|sym|cong|symmetry|trans|rewrite|rewriteRev|congr|induction|induct|cases|by_cases|auto_cases|auto_verify|claim|use|split_on|obtain|rename|revert|exfalso|subst|specialize|split|left|right|contradiction|discriminate|injection|have|unfold|simp|arith|ring|omega|lia|cc|tauto|trivial|decide|auto|tautic|assumption)\b|\b(Prop|Type[0-9]*|String|Int32|Int64|UInt32|UInt64|BigInt|Nat|Int|Map|StrMap|Json|Result|Bool|List|Vec|Tree|Option|Queue|Pair|Subset|Eq|Le|Lt|Acc|And|Or|Not|False|True|Unit|Either|IO|AppIO|Eff|WebApp|Always|Eventually|Until|Next|IOResult|HoareIO|Term|Sort)\b|\b([0-9]+z?)\b|(===|!==|\|&gt;|=&gt;|&lt;-|->|\/\\|\\\/|::|\+\+)/g;
 
     return escaped.replace(tokenRe, (m, comment, hole, meta, kw, tactic, ty, num, op) => {
       if (comment) return `<span class="tok-comment">${comment}</span>`;
@@ -316,7 +317,7 @@ object BeginnerTour {
 
   function renderMarkdown(md) {
     const codeBlocks = [];
-    const withPlaceholders = md.replace(/```(\w*)\r?\n([\s\S]*?)```/g, (_, lang, code) => {
+    const withPlaceholders = md.replace(/(```|~~~)(\w*)\r?\n([\s\S]*?)\1/g, (_, fence, lang, code) => {
       const idx = codeBlocks.length;
       codeBlocks.push({ lang, code: code.replace(/\r?\n$/, "") });
       return `\n@@CODEBLOCK_${idx}@@\n`;

@@ -232,13 +232,13 @@ module Sorting {
   // =========================================================================
 
   def IsSortedPermutation(input: List[Nat], output: List[Nat]): Prop = {
-    Sorted(output) /\ (forall (target: Nat) => count(target, output) === count(target, input))
+    Sorted(output) and (forall (target: Nat) => count(target, output) === count(target, input))
   }
 
   def sortVerified(items: List[Nat]): Subset[List[Nat], (output: List[Nat]) => IsSortedPermutation(items, output)] = {
     Subset.Mk[List[Nat], (output: List[Nat]) => IsSortedPermutation(items, output)](
       insertionSort(items),
-      And.Intro[Sorted(insertionSort(items)), forall (target: Nat) => count(target, insertionSort(items)) === count(target, items)](
+      And(
         insertionSortIsSorted(items),
         (target: Nat) => countInsertionSort(target, items)
       )

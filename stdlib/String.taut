@@ -4,14 +4,14 @@ module String {
   import List.*
 
   // =========================================================================
-  // Practical String Utilities (0 Axioms, O(1) Kernel String Primitive)
+  // Practical String Utilities (0 axioms, Unicode code point indices)
   // =========================================================================
 
-  def strEmpty: String = ""
+  def strEmpty: String = { "" }
 
-  def isEmpty(s: String): Bool = s == ""
+  def isEmpty(s: String): Bool = { s == "" }
 
-  def nonEmpty(s: String): Bool = s != ""
+  def nonEmpty(s: String): Bool = { s != "" }
 
   def strEndsWith(s: String, suffix: String): Bool = {
     val ls = strLen(s)
@@ -69,28 +69,30 @@ module String {
   }
 
   /** Escape HTML special characters to prevent XSS in dynamic Web UIs. */
-  def htmlEscape(s: String): String =
+  def htmlEscape(s: String): String = {
     s |> ((x: String) => strReplace(x, "&", "&amp;"))
       |> ((x: String) => strReplace(x, "<", "&lt;"))
       |> ((x: String) => strReplace(x, ">", "&gt;"))
       |> ((x: String) => strReplace(x, "\"", "&quot;"))
       |> ((x: String) => strReplace(x, "'", "&#39;"))
+  }
 
   /** Escape JSON string contents according to RFC 8259. */
-  def jsonEscape(s: String): String =
+  def jsonEscape(s: String): String = {
     s |> ((x: String) => strReplace(x, "\\", "\\\\"))
       |> ((x: String) => strReplace(x, "\"", "\\\""))
       |> ((x: String) => strReplace(x, "\n", "\\n"))
       |> ((x: String) => strReplace(x, "\r", "\\r"))
       |> ((x: String) => strReplace(x, "\t", "\\t"))
+  }
 
-  // Safe integer parsing into Option[Z] (never throws!)
-  def parseZ(s: String): Option[Z] = {
+  // Safe integer parsing into Option[BigInt] (never throws!)
+  def parseBigInt(s: String): Option[BigInt] = {
     val trimmed = strTrim(s)
-    if (strIsZ(trimmed)) {
-      Option.Some[Z](strToZ(trimmed))
+    if (strIsBigInt(trimmed)) {
+      Option.Some[BigInt](strToBigInt(trimmed))
     } else {
-      Option.None[Z]
+      Option.None[BigInt]
     }
   }
 
@@ -127,11 +129,11 @@ module String {
     reflexivity
   }
 
-  property parseValidInt: parseZ("  42 ") === Option.Some[Z](42z) = by {
+  property parseValidInt: parseBigInt("  42 ") === Option.Some[BigInt](42z) = by {
     reflexivity
   }
 
-  property parseInvalidInt: parseZ("abc") === Option.None[Z] = by {
+  property parseInvalidInt: parseBigInt("abc") === Option.None[BigInt] = by {
     reflexivity
   }
 

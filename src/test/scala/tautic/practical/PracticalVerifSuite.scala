@@ -27,15 +27,15 @@ class PracticalVerifSuite extends FunSuite {
     }
   }
 
-  test("s\"...\" string interpolation supports String, Z, Bool, Int32, expressions, and $$ escape") {
+  test("s\"...\" string interpolation supports String, BigInt, Bool, Int32, expressions, and $$ escape") {
     checkOk(
       """module InterpTest {
         |  import Prelude.*
         |  import String.*
         |  import MachineInt.*
         |
-        |  def summary(name: String, count: Z, ok: Bool, limit: Int32): String =
-        |    s"user=$name, count=${count + 1z}, ok=$ok, limit=$limit, price=$$99"
+        |  def summary(name: String, count: BigInt, ok: Bool, limit: Int32): String =
+        |    { s"user=$name, count=${count + 1z}, ok=$ok, limit=$limit, price=$$99" }
         |
         |  property summarySpec:
         |    summary("Alice", 41z, true, i32(500z)) ===
@@ -54,7 +54,7 @@ class PracticalVerifSuite extends FunSuite {
       """module InterpBadType {
         |  import Prelude.*
         |  import List.*
-        |  def bad(xs: List[Z]): String = s"items=$xs"
+        |  def bad(xs: List[BigInt]): String = { s"items=$xs" }
         |}
         |""".stripMargin,
       "E074"
@@ -66,19 +66,19 @@ class PracticalVerifSuite extends FunSuite {
       """module RecordCopyTest {
         |  import Prelude.*
         |
-        |  case class Account(owner: String, balance: Z, active: Bool)
+        |  case class Account(owner: String, balance: BigInt, active: Bool)
         |  case class Box[A](label: String, value: A)
         |
-        |  def deposit(acc: Account, amt: Z): Account =
-        |    acc.copy(balance = acc.balance + amt)
+        |  def deposit(acc: Account, amt: BigInt): Account =
+        |    { acc.copy(balance = acc.balance + amt) }
         |
         |  def deactivateAndZero(acc: Account): Account =
-        |    acc.copy(balance = 0z, active = false)
+        |    { acc.copy(balance = 0z, active = false) }
         |
         |  def relabel[A](b: Box[A], newLabel: String): Box[A] =
-        |    b.copy(label = newLabel)
+        |    { b.copy(label = newLabel) }
         |
-        |  property depositSpec(acc: Account, amt: Z, hBal: 0z <= acc.balance, hAmt: 0z <= amt):
+        |  property depositSpec(acc: Account, amt: BigInt, hBal: 0z <= acc.balance, hAmt: 0z <= amt):
         |    (0z <= deposit(acc, amt).balance) /\ (deposit(acc, amt).owner === acc.owner) = by {
         |    auto_cases
         |  }
@@ -89,7 +89,7 @@ class PracticalVerifSuite extends FunSuite {
         |  }
         |
         |  property relabelSpec:
-        |    relabel[Z](Box[Z]("old", 7z), "new") === Box[Z]("new", 7z) = by {
+        |    relabel[BigInt](Box[BigInt]("old", 7z), "new") === Box[BigInt]("new", 7z) = by {
         |    refl
         |  }
         |}
@@ -101,8 +101,8 @@ class PracticalVerifSuite extends FunSuite {
     checkErr(
       """module RecordCopyBadField {
         |  import Prelude.*
-        |  case class Account(owner: String, balance: Z)
-        |  def bad(acc: Account): Account = acc.copy(nonexistent = 1z)
+        |  case class Account(owner: String, balance: BigInt)
+        |  def bad(acc: Account): Account = { acc.copy(nonexistent = 1z) }
         |}
         |""".stripMargin,
       "E073"
@@ -120,12 +120,12 @@ class PracticalVerifSuite extends FunSuite {
         |    case Enterprise
         |  }
         |
-        |  case class Quota(tier: Tier, used: Z, cap: Z)
+        |  case class Quota(tier: Tier, used: BigInt, cap: BigInt)
         |
         |  def QuotaInv(q: Quota): Prop =
-        |    (0z <= q.used) /\ (q.used <= q.cap)
+        |    { (0z <= q.used) /\ (q.used <= q.cap) }
         |
-        |  def consume(q: Quota, n: Z): Quota = {
+        |  def consume(q: Quota, n: BigInt): Quota = {
         |    q.tier match {
         |      case Tier.Enterprise =>
         |        if (0z < n) {
@@ -142,7 +142,7 @@ class PracticalVerifSuite extends FunSuite {
         |    }
         |  }
         |
-        |  property consumePreservesQuota(q: Quota, n: Z, h: QuotaInv(q)):
+        |  property consumePreservesQuota(q: Quota, n: BigInt, h: QuotaInv(q)):
         |    QuotaInv(consume(q, n)) = by {
         |    auto_cases
         |  }

@@ -1,0 +1,87 @@
+module ParallelEffects {
+  import Prelude.*
+  import List.*
+  import Effect.*
+  import Parallel.*
+
+  def Row: Type = { EffAdd[SharedIO, EffAdd[Async, EffAdd[Args, EffAdd[FileSys, EffAdd[Console, Fail]]]]] }
+
+  @borrowed
+  def size(view: String): BigInt = { strLen(view) }
+
+  @borrowed
+  def inspect(view: String): BigInt = { size(view) }
+
+  @owned
+  def handoff(source: String): String = {
+    val target = move(source)
+    release(target)
+  }
+
+  @owned
+  def forward(source: String): String = {
+    val n = inspect(borrow(source))
+    if (n == 0z) release(source)
+    else handoff(move(source))
+  }
+
+  def transfer(line: String): String = {
+    withOwner(line, (source: String) => {
+      val target = forward(move(source))
+      release(target)
+    })
+  }
+
+  property nonempty: transfer("hello") === "hello" = by { refl }
+  property emptyLine: transfer("") === "" = by { refl }
+
+  def save(u: Unit): Eff[Row, String] = {
+    do {
+      val argv <- getArgs[Row]()
+      argv match {
+        case List.Nil => raise[Row, String]("missing output")
+        case List.Cons(path, rest) => do {
+          val ok <- replaceFile[Row](path, "saved")
+          if (ok) pure[Row, String]("file")
+          else raise[Row, String]("write failed")
+        }
+      }
+    }
+  }
+
+  def echo(u: Unit): Eff[Row, String] = {
+    do {
+      val line <- readLine[Row]()
+      pure[Row, String](transfer(line))
+    }
+  }
+
+  def report(xs: List[String]): Eff[Row, Unit] = {
+    xs match {
+      case List.Nil => pure[Row, Unit](Unit.Mk)
+      case List.Cons(x, more) => do {
+        val u <- printLine[Row](x)
+        report(more)
+      }
+    }
+  }
+
+  def finish(result: Either[String, List[String]]): Eff[Row, Unit] = {
+    result match {
+      case Either.Left(error) => printLine[Row](error)
+      case Either.Right(values) => report(values)
+    }
+  }
+
+  def constant(text: String): Unit => Eff[Row, String] = { (u: Unit) => pure[Row, String](text) }
+
+  def main: Parallel[Row] = {
+    parallel[Row](2z, [echo, save, constant("done")], finish)
+  }
+
+  property ordered: serialSchedule[Row](main, EffWorld(["out"], ["hi"], [], [])).world.stdout ===
+    ["hi", "file", "done"] = by { refl }
+
+  property failed: serialSchedule[Row](main, emptyWorld).world.stdout ===
+    ["child:1:missing output"] = by { refl }
+}

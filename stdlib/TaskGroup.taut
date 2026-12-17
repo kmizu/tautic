@@ -1,0 +1,28 @@
+module TaskGroup {
+  import Prelude.*
+  import List.*
+  import Effect.*
+
+  // Each Batch starts a bounded group. Then joins the left subtree before
+  // starting the right, forwarding the accumulator or the original failure.
+  enum Tasks: Type {
+    case Batch(files: List[String])
+    case Then(first: Tasks, second: Tasks)
+  }
+
+  def runTasks[E](tasks: Tasks, width: BigInt, seed: String,
+    step: String => String => Option[String]): Eff[E, Either[String, String]]
+    requires (HasEff[Async](E))
+    requires (HasEff[FileSys](E)) = {
+    tasks match {
+      case Tasks.Batch(files) => streamGroup[E](files, width, seed, step)
+      case Tasks.Then(first, second) => do {
+        val result <- runTasks[E](first, width, seed, step, prove, prove)
+        result match {
+          case Either.Left(reason) => pure[E, Either[String, String]](Either.Left[String, String](reason))
+          case Either.Right(acc) => runTasks[E](second, width, acc, step, prove, prove)
+        }
+      }
+    }
+  }
+}

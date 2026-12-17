@@ -1,0 +1,694 @@
+package tautic.kernel
+
+final case class Closure(capturedEnv: List[Value], bodyTerm: Term)
+
+final case class BranchClosure(
+  constructorName: String,
+  fieldNames: List[String],
+  capturedEnv: List[Value],
+  bodyTerm: Term
+)
+
+final case class MutualFixClosure(
+  name: String,
+  recursiveArgIndex: Int,
+  fixType: Value,
+  bodyClosure: Closure
+)
+
+enum NeutralHead {
+  case NVar(level: Int)
+  case NConst(constName: String)
+  case NFix(fixName: String, recursiveArgIndex: Int, fixType: Value, bodyClosure: Closure)
+  case NMutualFix(defs: List[MutualFixClosure], selectedIndex: Int)
+  case NZOp(op: ZPrimOp, args: List[Value])
+  case NZFarkas(target: Value, witnesses: List[(Value, BigInt)], auxWitnesses: List[(Value, BigInt)])
+  case NStrOp(op: StrPrimOp, args: List[Value])
+}
+
+enum Eliminator {
+  case EApp(argument: Value)
+  case EMatch(
+    inductiveName: String,
+    params: List[Value],
+    motive: Value,
+    branches: List[BranchClosure]
+  )
+}
+
+enum Value {
+  case VSort(sort: Sort)
+  case VPi(binderName: String, domain: Value, codomain: Closure)
+  case VLam(binderName: String, domain: Value, body: Closure)
+  case VInd(inductiveName: String, arguments: List[Value])
+  case VCtor(inductiveName: String, constructorName: String, arguments: List[Value])
+  case VZType
+  case VZLit(value: BigInt)
+  case VStrType
+  case VStrLit(value: String)
+  case VNeutral(head: NeutralHead, spine: List[Eliminator])
+}
+
+final case class FuelExceededException(message: String) extends RuntimeException(message)
+
+/**
+ * Normalization by Evaluation (NbE) for the Tautic Trusted Kernel.
+ *
+ * Implements beta, delta (transparent defs), iota (match & guarded fix), zeta (let),
+ * eta-conversion for functions, cumulative Type(i) <= Type(j) subtyping,
+ * and definitional proof irrelevance for Prop arguments.
+ */
+object NbE {
+  private val DefaultMaxSteps: Int = 2_000_000
+
+  final class Fuel(var remaining: Int = DefaultMaxSteps) {
+    def consume(): Unit = {
+      remaining -= 1
+      if (remaining <= 0) {
+        throw FuelExceededException("Normalization step limit exceeded")
+      }
+    }
+  }
+
+  def buildEvalEnv(kernelEnv: KernelEnv, localCtx: LocalCtx, fuel: Fuel = new Fuel()): List[Value] = {
+    // Entries are stored innermost-first; fold from outermost to innermost so let-values see outer bindings.
+    val outermostFirst = localCtx.entries.reverse
+    var evalEnv: List[Value] = Nil
+    var level = 0
+    for (entry <- outermostFirst) {
+      val boundValue = entry.value match {
+        case Some(letValue) => evaluate(kernelEnv, evalEnv, letValue, fuel)
+        case None           => Value.VNeutral(NeutralHead.NVar(level), Nil)
+      }
+      evalEnv = boundValue :: evalEnv
+      level += 1
+    }
+    evalEnv
+  }
+
+  def normalize(kernelEnv: KernelEnv, localCtx: LocalCtx, term: Term): Term = {
+    val fuel = new Fuel()
+    val evalEnv = buildEvalEnv(kernelEnv, localCtx, fuel)
+    val value = evaluate(kernelEnv, evalEnv, term, fuel)
+    quote(kernelEnv, localCtx.depth, value, fuel)
+  }
+
+  /**
+   * Fuel-bounded evaluation for `#eval` directives only (NEVER used in typechecking/conversion).
+   * Temporarily allows unfolding `partial def`s so `#eval collatzSteps(6)` computes safely.
+   */
+  def normalizeAllowPartial(
+    kernelEnv: KernelEnv,
+    localCtx: LocalCtx,
+    term: Term,
+    maxSteps: Int = 50_000
+  ): Either[String, Term] = {
+    try {
+      val evalEnvWithPartials = kernelEnv.copy(
+        defs = kernelEnv.defs.map { case (k, v) =>
+          if (v.isPartial) k -> v.copy(transparent = true) else k -> v
+        }
+      )
+      val fuel = new Fuel(maxSteps)
+      val evalEnv = buildEvalEnv(evalEnvWithPartials, localCtx, fuel)
+      val value = evaluate(evalEnvWithPartials, evalEnv, term, fuel)
+      Right(quote(evalEnvWithPartials, localCtx.depth, value, fuel))
+    } catch {
+      case ex: FuelExceededException =>
+        Left(s"Evaluation step limit exceeded ($maxSteps steps): ${ex.message}")
+      case _: StackOverflowError =>
+        Left("Evaluation recursion depth limit exceeded (possible non-terminating partial function)")
+    }
+  }
+
+  def evaluate(kernelEnv: KernelEnv, evalEnv: List[Value], term: Term, fuel: Fuel = new Fuel()): Value = {
+    fuel.consume()
+    term match {
+      case Term.USort(sort) =>
+        Value.VSort(sort)
+
+      case Term.Var(index) =>
+        if (index >= 0 && index < evalEnv.length) evalEnv(index)
+        else Value.VNeutral(NeutralHead.NVar(-(index + 1)), Nil)
+
+      case Term.Const(constName) =>
+        kernelEnv.defs.get(constName) match {
+          case Some(defEntry) if defEntry.transparent && !(defEntry.groundOnly && defEntry.paramArity > 0) =>
+            evaluate(kernelEnv, Nil, defEntry.body, fuel)
+          case _ =>
+            Value.VNeutral(NeutralHead.NConst(constName), Nil)
+        }
+
+      case Term.Ind(inductiveName) =>
+        Value.VInd(inductiveName, Nil)
+
+      case Term.Ctor(inductiveName, constructorName) =>
+        Value.VCtor(inductiveName, constructorName, Nil)
+
+      case Term.Pi(binderName, domain, codomain) =>
+        Value.VPi(binderName, evaluate(kernelEnv, evalEnv, domain, fuel), Closure(evalEnv, codomain))
+
+      case Term.Lam(binderName, domain, body) =>
+        Value.VLam(binderName, evaluate(kernelEnv, evalEnv, domain, fuel), Closure(evalEnv, body))
+
+      case Term.App(functionTerm, argumentTerm) =>
+        val fnValue = evaluate(kernelEnv, evalEnv, functionTerm, fuel)
+        val argValue = evaluate(kernelEnv, evalEnv, argumentTerm, fuel)
+        applyValue(kernelEnv, fnValue, argValue, fuel)
+
+      case Term.Let(_, _, boundValueTerm, bodyTerm) =>
+        val boundValue = evaluate(kernelEnv, evalEnv, boundValueTerm, fuel)
+        evaluate(kernelEnv, boundValue :: evalEnv, bodyTerm, fuel)
+
+      case Term.Match(inductiveName, params, motive, scrutinee, branches) =>
+        val paramValues = params.map(evaluate(kernelEnv, evalEnv, _, fuel))
+        val motiveValue = evaluate(kernelEnv, evalEnv, motive, fuel)
+        val scrutineeValue = evaluate(kernelEnv, evalEnv, scrutinee, fuel)
+        val branchClosures = branches.map(branch =>
+          BranchClosure(branch.ctorName, branch.fieldNames, evalEnv, branch.body)
+        )
+        applyMatch(kernelEnv, inductiveName, paramValues, motiveValue, scrutineeValue, branchClosures, fuel)
+
+      case Term.Fix(fixName, recursiveArgIndex, fixType, body) =>
+        val fixTypeValue = evaluate(kernelEnv, evalEnv, fixType, fuel)
+        Value.VNeutral(NeutralHead.NFix(fixName, recursiveArgIndex, fixTypeValue, Closure(evalEnv, body)), Nil)
+
+      case Term.MutualFix(defs, selectedIndex) =>
+        val closures = defs.map { d =>
+          val tyVal = evaluate(kernelEnv, evalEnv, d.ty, fuel)
+          MutualFixClosure(d.name, d.recArgIdx, tyVal, Closure(evalEnv, d.body))
+        }
+        Value.VNeutral(NeutralHead.NMutualFix(closures, selectedIndex), Nil)
+
+      case Term.ZType =>
+        Value.VZType
+
+      case Term.ZLit(v) =>
+        Value.VZLit(v)
+
+      case Term.ZOp(op, args) =>
+        val argVals = args.map(evaluate(kernelEnv, evalEnv, _, fuel))
+        evalZOp(op, argVals)
+
+      case Term.ZFarkas(target, w1, w2) =>
+        val tVal = evaluate(kernelEnv, evalEnv, target, fuel)
+        val w1Vals = w1.map(w => (evaluate(kernelEnv, evalEnv, w.hypProof, fuel), w.weight))
+        val w2Vals = w2.map(w => (evaluate(kernelEnv, evalEnv, w.hypProof, fuel), w.weight))
+        Value.VNeutral(NeutralHead.NZFarkas(tVal, w1Vals, w2Vals), Nil)
+
+      case Term.StrType =>
+        Value.VStrType
+
+      case Term.StrLit(s) =>
+        Value.VStrLit(s)
+
+      case Term.StrOp(op, args) =>
+        val argVals = args.map(evaluate(kernelEnv, evalEnv, _, fuel))
+        evalStrOp(op, argVals)
+    }
+  }
+
+  private def evalStrOp(op: StrPrimOp, args: List[Value]): Value = {
+    def mkBool(b: Boolean): Value =
+      Value.VCtor("Bool", if (b) "True" else "False", Nil)
+    (op, args) match {
+      case (StrPrimOp.Concat, List(Value.VStrLit(a), Value.VStrLit(b)))   => Value.VStrLit(a + b)
+      case (StrPrimOp.Len, List(Value.VStrLit(s)))                         => Value.VZLit(BigInt(s.codePointCount(0, s.length)))
+      case (StrPrimOp.Eq, List(Value.VStrLit(a), Value.VStrLit(b)))       => mkBool(a == b)
+      // Substituting an open string for a variable must preserve reflexivity.
+      // Compare the whole neutral value, including the spine and captured inputs.
+      case (StrPrimOp.Eq, List(a: Value.VNeutral, b: Value.VNeutral)) if a == b =>
+        mkBool(true)
+      case (StrPrimOp.Contains, List(Value.VStrLit(s), Value.VStrLit(sub))) => mkBool(s.contains(sub))
+      case (StrPrimOp.Slice, List(Value.VStrLit(s), Value.VZLit(st), Value.VZLit(en))) =>
+        val len = s.codePointCount(0, s.length)
+        val sIdx = math.max(0, math.min(len, if (st > len) len else if (st < 0) 0 else st.toInt))
+        val eIdx = math.max(sIdx, math.min(len, if (en > len) len else if (en < 0) 0 else en.toInt))
+        Value.VStrLit(s.substring(s.offsetByCodePoints(0, sIdx), s.offsetByCodePoints(0, eIdx)))
+      case (StrPrimOp.FromZ, List(Value.VZLit(n))) => Value.VStrLit(n.toString)
+      case (StrPrimOp.IsZ, List(Value.VStrLit(s))) =>
+        val trimmed = s.trim
+        val ok = trimmed.matches("[+-]?[0-9]+")
+        mkBool(ok)
+      case (StrPrimOp.ToZ, List(Value.VStrLit(s))) =>
+        val trimmed = s.trim
+        val n = if (trimmed.matches("[+-]?[0-9]+")) BigInt(trimmed) else BigInt(0)
+        Value.VZLit(n)
+      case (StrPrimOp.IndexOf, List(Value.VStrLit(s), Value.VStrLit(sub))) =>
+        val at = s.indexOf(sub)
+        Value.VZLit(BigInt(if (at < 0) -1 else s.codePointCount(0, at)))
+      case (StrPrimOp.Replace, List(Value.VStrLit(s), Value.VStrLit(old), Value.VStrLit(rep))) =>
+        Value.VStrLit(if (old.isEmpty) s else s.replace(old, rep))
+      case (StrPrimOp.Trim, List(Value.VStrLit(s))) =>
+        val isWs = (c: Char) => c == ' ' || c == '\t' || c == '\n' || c == '\r'
+        var lo = 0
+        var hi = s.length
+        while (lo < hi && isWs(s.charAt(lo))) lo += 1
+        while (hi > lo && isWs(s.charAt(hi - 1))) hi -= 1
+        Value.VStrLit(s.substring(lo, hi))
+      case (StrPrimOp.StartsWith, List(Value.VStrLit(s), Value.VStrLit(prefix))) =>
+        mkBool(s.startsWith(prefix))
+      case _ =>
+        Value.VNeutral(NeutralHead.NStrOp(op, args), Nil)
+    }
+  }
+
+  private def evalZOp(op: ZPrimOp, args: List[Value]): Value = {
+    def mkBool(b: Boolean): Value =
+      Value.VCtor("Bool", if (b) "True" else "False", Nil)
+    (op, args) match {
+      case (ZPrimOp.Neg, List(Value.VZLit(a)))                 => Value.VZLit(-a)
+      case (ZPrimOp.Add, List(Value.VZLit(a), Value.VZLit(b))) => Value.VZLit(a + b)
+      case (ZPrimOp.Sub, List(Value.VZLit(a), Value.VZLit(b))) => Value.VZLit(a - b)
+      case (ZPrimOp.Mul, List(Value.VZLit(a), Value.VZLit(b))) => Value.VZLit(a * b)
+      case (ZPrimOp.Div, List(Value.VZLit(a), Value.VZLit(b))) => Value.VZLit(if (b == 0) BigInt(0) else a / b)
+      case (ZPrimOp.Rem, List(Value.VZLit(a), Value.VZLit(b))) => Value.VZLit(if (b == 0) BigInt(0) else a % b)
+      case (ZPrimOp.Mod, List(Value.VZLit(a), Value.VZLit(b))) =>
+        Value.VZLit(
+          if (b == 0) BigInt(0)
+          else {
+            val m = b.abs
+            val r = a % m
+            if (r < 0) r + m else r
+          }
+        )
+      case (ZPrimOp.Eq, List(Value.VZLit(a), Value.VZLit(b)))  => mkBool(a == b)
+      case (ZPrimOp.Le, List(Value.VZLit(a), Value.VZLit(b)))  => mkBool(a <= b)
+      case (ZPrimOp.Lt, List(Value.VZLit(a), Value.VZLit(b)))  => mkBool(a < b)
+      case _ =>
+        Value.VNeutral(NeutralHead.NZOp(op, args), Nil)
+    }
+  }
+
+  def isGroundValue(v: Value): Boolean = v match {
+    case Value.VZLit(_) | Value.VStrLit(_) | Value.VZType | Value.VStrType | Value.VSort(_) => true
+    case Value.VCtor(_, _, args) => args.forall(isGroundValue)
+    case Value.VInd(_, args)     => args.forall(isGroundValue)
+    case _                       => false
+  }
+
+  def applyClosure(kernelEnv: KernelEnv, closure: Closure, argument: Value, fuel: Fuel): Value =
+    LeanControl.beta(kernelEnv, closure.capturedEnv, closure.bodyTerm, argument, fuel)
+
+  def applyValue(kernelEnv: KernelEnv, functionValue: Value, argumentValue: Value, fuel: Fuel): Value = {
+    fuel.consume()
+    functionValue match {
+      case Value.VLam(_, _, bodyClosure) =>
+        applyClosure(kernelEnv, bodyClosure, argumentValue, fuel)
+
+      case Value.VInd(inductiveName, existingArgs) =>
+        Value.VInd(inductiveName, existingArgs :+ argumentValue)
+
+      case Value.VCtor(inductiveName, constructorName, existingArgs) =>
+        Value.VCtor(inductiveName, constructorName, existingArgs :+ argumentValue)
+
+      case Value.VNeutral(NeutralHead.NConst(constName), spine) =>
+        val extendedSpine = spine :+ Eliminator.EApp(argumentValue)
+        kernelEnv.defs.get(constName) match {
+          case Some(d)
+              if d.transparent && d.groundOnly && d.paramArity > 0 &&
+                extendedSpine.length == d.paramArity &&
+                extendedSpine.forall {
+                  case Eliminator.EApp(arg) => isGroundValue(arg)
+                  case _                    => false
+                } =>
+            val unfoldedBody = evaluate(kernelEnv, Nil, d.body, fuel)
+            applySpine(kernelEnv, unfoldedBody, extendedSpine, fuel)
+          case _ =>
+            Value.VNeutral(NeutralHead.NConst(constName), extendedSpine)
+        }
+
+      case Value.VNeutral(fixHead @ NeutralHead.NFix(_, recursiveArgIndex, _, bodyClosure), spine) =>
+        LeanControl.unfoldBlock(kernelEnv, bodyClosure.capturedEnv, bodyClosure.bodyTerm,
+          fixHead, spine :+ Eliminator.EApp(argumentValue), recursiveArgIndex, 1,
+          _ => Value.VNeutral(fixHead, Nil), fuel)
+
+      case Value.VNeutral(mHead @ NeutralHead.NMutualFix(defs, selectedIndex), spine) =>
+        val selected = defs(selectedIndex)
+        val body = selected.bodyClosure
+        LeanControl.unfoldBlock(kernelEnv, body.capturedEnv, body.bodyTerm,
+          mHead, spine :+ Eliminator.EApp(argumentValue), selected.recursiveArgIndex, defs.length,
+          i => Value.VNeutral(NeutralHead.NMutualFix(defs, i), Nil), fuel)
+
+      case Value.VNeutral(head, spine) =>
+        Value.VNeutral(head, spine :+ Eliminator.EApp(argumentValue))
+
+      case other =>
+        throw new IllegalStateException(s"Cannot apply non-function value: $other")
+    }
+  }
+
+  def applySpine(kernelEnv: KernelEnv, headValue: Value, spine: List[Eliminator], fuel: Fuel): Value =
+    spine.foldLeft(headValue) { (current, eliminator) =>
+      eliminator match {
+        case Eliminator.EApp(arg) =>
+          applyValue(kernelEnv, current, arg, fuel)
+        case Eliminator.EMatch(inductiveName, params, motive, branches) =>
+          applyMatch(kernelEnv, inductiveName, params, motive, current, branches, fuel)
+      }
+    }
+
+  def applyMatch(
+    kernelEnv: KernelEnv,
+    inductiveName: String,
+    params: List[Value],
+    motive: Value,
+    scrutinee: Value,
+    branches: List[BranchClosure],
+    fuel: Fuel
+  ): Value = {
+    fuel.consume()
+    scrutinee match {
+      case Value.VCtor(ctorIndName, constructorName, ctorArgs) if ctorIndName == inductiveName =>
+        val numParams = kernelEnv.inductives.get(inductiveName).map(_.numParams).getOrElse(params.length)
+        branches.find(_.constructorName == constructorName) match {
+          case Some(branch) =>
+            LeanControl.iota(kernelEnv, branch.capturedEnv, branch.bodyTerm, ctorArgs, numParams, fuel)
+          case None =>
+            throw new IllegalStateException(s"Missing match branch for $inductiveName.$constructorName")
+        }
+
+      case Value.VNeutral(head, spine) =>
+        Value.VNeutral(head, spine :+ Eliminator.EMatch(inductiveName, params, motive, branches))
+
+      case other =>
+        throw new IllegalStateException(s"Cannot match on non-inductive value: $other")
+    }
+  }
+
+  def quote(kernelEnv: KernelEnv, depth: Int, value: Value, fuel: Fuel = new Fuel()): Term = {
+    fuel.consume()
+    value match {
+      case Value.VSort(sort) =>
+        Term.USort(sort)
+
+      case Value.VPi(binderName, domain, codomain) =>
+        val quotedDomain = quote(kernelEnv, depth, domain, fuel)
+        val freshVar = Value.VNeutral(NeutralHead.NVar(depth), Nil)
+        val quotedCodomain = quote(kernelEnv, depth + 1, applyClosure(kernelEnv, codomain, freshVar, fuel), fuel)
+        Term.Pi(binderName, quotedDomain, quotedCodomain)
+
+      case Value.VLam(binderName, domain, body) =>
+        val quotedDomain = quote(kernelEnv, depth, domain, fuel)
+        val freshVar = Value.VNeutral(NeutralHead.NVar(depth), Nil)
+        val quotedBody = quote(kernelEnv, depth + 1, applyClosure(kernelEnv, body, freshVar, fuel), fuel)
+        Term.Lam(binderName, quotedDomain, quotedBody)
+
+      case Value.VInd(inductiveName, arguments) =>
+        Term.apps(Term.Ind(inductiveName), arguments.map(quote(kernelEnv, depth, _, fuel)))
+
+      case Value.VCtor(inductiveName, constructorName, arguments) =>
+        Term.apps(Term.Ctor(inductiveName, constructorName), arguments.map(quote(kernelEnv, depth, _, fuel)))
+
+      case Value.VZType =>
+        Term.ZType
+
+      case Value.VZLit(v) =>
+        Term.ZLit(v)
+
+      case Value.VStrType =>
+        Term.StrType
+
+      case Value.VStrLit(s) =>
+        Term.StrLit(s)
+
+      case Value.VNeutral(head, spine) =>
+        val quotedHead = head match {
+          case NeutralHead.NVar(level) =>
+            Term.Var(depth - level - 1)
+          case NeutralHead.NConst(constName) =>
+            Term.Const(constName)
+          case NeutralHead.NZOp(op, args) =>
+            Term.ZOp(op, args.map(quote(kernelEnv, depth, _, fuel)))
+          case NeutralHead.NStrOp(op, args) =>
+            Term.StrOp(op, args.map(quote(kernelEnv, depth, _, fuel)))
+          case NeutralHead.NZFarkas(target, w1, w2) =>
+            Term.ZFarkas(
+              quote(kernelEnv, depth, target, fuel),
+              w1.map { case (v, wt) => ZFarkasTerm(quote(kernelEnv, depth, v, fuel), wt) },
+              w2.map { case (v, wt) => ZFarkasTerm(quote(kernelEnv, depth, v, fuel), wt) }
+            )
+          case NeutralHead.NFix(fixName, recursiveArgIndex, fixType, bodyClosure) =>
+            val quotedFixType = quote(kernelEnv, depth, fixType, fuel)
+            val freshSelf = Value.VNeutral(NeutralHead.NVar(depth), Nil)
+            val quotedBody = quote(kernelEnv, depth + 1, applyClosure(kernelEnv, bodyClosure, freshSelf, fuel), fuel)
+            Term.Fix(fixName, recursiveArgIndex, quotedFixType, quotedBody)
+          case NeutralHead.NMutualFix(defs, selectedIndex) =>
+            val k = defs.length
+            val quotedDefs = defs.map { d =>
+              val qTy = quote(kernelEnv, depth, d.fixType, fuel)
+              val bodyVal = LeanControl.openMany(kernelEnv, d.bodyClosure.capturedEnv,
+                d.bodyClosure.bodyTerm, depth, k, fuel)
+              val qBody = quote(kernelEnv, depth + k, bodyVal, fuel)
+              MutualFixDef(d.name, d.recursiveArgIndex, qTy, qBody)
+            }
+            Term.MutualFix(quotedDefs, selectedIndex)
+        }
+        spine.foldLeft(quotedHead) { (acc, eliminator) =>
+          eliminator match {
+            case Eliminator.EApp(arg) =>
+              Term.App(acc, quote(kernelEnv, depth, arg, fuel))
+            case Eliminator.EMatch(inductiveName, params, motive, branches) =>
+              val quotedParams = params.map(quote(kernelEnv, depth, _, fuel))
+              val quotedMotive = quote(kernelEnv, depth, motive, fuel)
+              val quotedBranches = branches.map { branch =>
+                val arity = branch.fieldNames.length
+                val bodyVal = LeanControl.openMany(kernelEnv, branch.capturedEnv,
+                  branch.bodyTerm, depth, arity, fuel)
+                val quotedBody = quote(kernelEnv, depth + arity, bodyVal, fuel)
+                MatchBranch(branch.constructorName, branch.fieldNames, quotedBody)
+              }
+              Term.Match(inductiveName, quotedParams, quotedMotive, acc, quotedBranches)
+          }
+        }
+    }
+  }
+
+  /**
+   * Check whether `subType` is a cumulative subtype of `superType` (Type(i) <= Type(j) for i <= j,
+   * covariant in Pi codomains, definitional equality everywhere else).
+   */
+  def isSubtype(
+    kernelEnv: KernelEnv,
+    depth: Int,
+    subType: Value,
+    superType: Value,
+    fuel: Fuel = new Fuel()
+  ): Boolean = {
+    fuel.consume()
+    (subType, superType) match {
+      case (Value.VSort(subSort), Value.VSort(superSort)) =>
+        subSort.leq(superSort)
+      case (Value.VPi(_, domLeft, codLeft), Value.VPi(_, domRight, codRight)) =>
+        areConvertible(kernelEnv, depth, domLeft, domRight, fuel) && {
+          val freshVar = Value.VNeutral(NeutralHead.NVar(depth), Nil)
+          isSubtype(
+            kernelEnv,
+            depth + 1,
+            applyClosure(kernelEnv, codLeft, freshVar, fuel),
+            applyClosure(kernelEnv, codRight, freshVar, fuel),
+            fuel
+          )
+        }
+      case _ =>
+        areConvertible(kernelEnv, depth, subType, superType, fuel)
+    }
+  }
+
+  private def canApply(value: Value): Boolean = value match {
+    case Value.VLam(_, _, _) | Value.VInd(_, _) | Value.VCtor(_, _, _) | Value.VNeutral(_, _) => true
+    case _ => false
+  }
+
+  /** Check definitional equality of two values, including eta for functions and Prop proof irrelevance. */
+  def areConvertible(
+    kernelEnv: KernelEnv,
+    depth: Int,
+    left: Value,
+    right: Value,
+    fuel: Fuel = new Fuel()
+  ): Boolean = {
+    fuel.consume()
+    (left, right) match {
+      case (Value.VSort(s1), Value.VSort(s2)) =>
+        s1 == s2
+
+      case (Value.VPi(_, dom1, cod1), Value.VPi(_, dom2, cod2)) =>
+        areConvertible(kernelEnv, depth, dom1, dom2, fuel) && {
+          val freshVar = Value.VNeutral(NeutralHead.NVar(depth), Nil)
+          areConvertible(
+            kernelEnv,
+            depth + 1,
+            applyClosure(kernelEnv, cod1, freshVar, fuel),
+            applyClosure(kernelEnv, cod2, freshVar, fuel),
+            fuel
+          )
+        }
+
+      case (Value.VLam(_, _, body1), Value.VLam(_, _, body2)) =>
+        val freshVar = Value.VNeutral(NeutralHead.NVar(depth), Nil)
+        areConvertible(
+          kernelEnv,
+          depth + 1,
+          applyClosure(kernelEnv, body1, freshVar, fuel),
+          applyClosure(kernelEnv, body2, freshVar, fuel),
+          fuel
+        )
+
+      // Eta is defined only on heads that accept an argument.
+      case (Value.VLam(_, _, _), other) if !canApply(other) => false
+      case (other, Value.VLam(_, _, _)) if !canApply(other) => false
+
+      // Eta-equality for functions
+      case (Value.VLam(_, _, body1), other) =>
+        val freshVar = Value.VNeutral(NeutralHead.NVar(depth), Nil)
+        areConvertible(
+          kernelEnv,
+          depth + 1,
+          applyClosure(kernelEnv, body1, freshVar, fuel),
+          applyValue(kernelEnv, other, freshVar, fuel),
+          fuel
+        )
+
+      case (other, Value.VLam(_, _, body2)) =>
+        val freshVar = Value.VNeutral(NeutralHead.NVar(depth), Nil)
+        areConvertible(
+          kernelEnv,
+          depth + 1,
+          applyValue(kernelEnv, other, freshVar, fuel),
+          applyClosure(kernelEnv, body2, freshVar, fuel),
+          fuel
+        )
+
+      case (Value.VInd(name1, args1), Value.VInd(name2, args2)) =>
+        name1 == name2 && args1.length == args2.length &&
+          args1.zip(args2).forall { case (a1, a2) => areConvertible(kernelEnv, depth, a1, a2, fuel) }
+
+      case (Value.VCtor(ind1, ctor1, args1), Value.VCtor(ind2, ctor2, args2)) =>
+        if (ind1 != ind2 || ctor1 != ctor2 || args1.length != args2.length) false
+        else {
+          // Proof irrelevance applies strictly to Prop-typed fields, while parameters and
+          // computational/index fields (e.g. Eq.Refl's value or Exists's witness) are always checked!
+          kernelEnv.inductives.get(ind1) match {
+            case Some(indEntry) =>
+              val paramCount = indEntry.numParams
+              val ctorOpt = indEntry.ctor(ctor1)
+              args1.zip(args2).zipWithIndex.forall { case ((a1, a2), argPosition) =>
+                val isPropField = ctorOpt.exists { ctorEntry =>
+                  val fieldIndex = argPosition - paramCount
+                  if (fieldIndex >= 0 && fieldIndex < ctorEntry.fieldIsProp.length) {
+                    ctorEntry.fieldIsProp(fieldIndex)
+                  } else if (fieldIndex >= 0 && fieldIndex < ctorEntry.fields.length) {
+                    isKnownPropType(kernelEnv, ctorEntry.fields(fieldIndex).ty)
+                  } else false
+                }
+                isPropField || areConvertible(kernelEnv, depth, a1, a2, fuel)
+              }
+            case None =>
+              args1.zip(args2).forall { case (a1, a2) => areConvertible(kernelEnv, depth, a1, a2, fuel) }
+          }
+        }
+
+      case (Value.VZType, Value.VZType)           => true
+      case (Value.VZLit(v1), Value.VZLit(v2))     => v1 == v2
+      case (Value.VStrType, Value.VStrType)       => true
+      case (Value.VStrLit(s1), Value.VStrLit(s2)) => s1 == s2
+
+      case (Value.VNeutral(head1, spine1), Value.VNeutral(head2, spine2)) =>
+        headsEqual(kernelEnv, depth, head1, head2, fuel) &&
+          spine1.length == spine2.length &&
+          spine1.zip(spine2).forall { case (e1, e2) => eliminatorsEqual(kernelEnv, depth, e1, e2, fuel) }
+
+      case _ => false
+    }
+  }
+
+  private def isKnownPropType(kernelEnv: KernelEnv, fieldType: Term): Boolean = {
+    val (head, _) = Term.splitApps(fieldType)
+    head match {
+      case Term.Ind(indName) => kernelEnv.inductives.get(indName).exists(_.sort == Sort.Prop)
+      case _                 => false
+    }
+  }
+
+  private def headsEqual(
+    kernelEnv: KernelEnv,
+    depth: Int,
+    head1: NeutralHead,
+    head2: NeutralHead,
+    fuel: Fuel
+  ): Boolean = (head1, head2) match {
+    case (NeutralHead.NVar(l1), NeutralHead.NVar(l2))     => l1 == l2
+    case (NeutralHead.NConst(c1), NeutralHead.NConst(c2)) => c1 == c2
+    case (NeutralHead.NZOp(op1, as1), NeutralHead.NZOp(op2, as2)) =>
+      op1 == op2 && as1.length == as2.length &&
+        as1.zip(as2).forall { case (a1, a2) => areConvertible(kernelEnv, depth, a1, a2, fuel) }
+    case (NeutralHead.NStrOp(op1, as1), NeutralHead.NStrOp(op2, as2)) =>
+      op1 == op2 && as1.length == as2.length &&
+        as1.zip(as2).forall { case (a1, a2) => areConvertible(kernelEnv, depth, a1, a2, fuel) }
+    case (NeutralHead.NZFarkas(t1, _, _), NeutralHead.NZFarkas(t2, _, _)) =>
+      // Proof irrelevance: any two verified ZFarkas proofs of the same Prop target are convertible
+      areConvertible(kernelEnv, depth, t1, t2, fuel)
+    case (NeutralHead.NFix(_, idx1, ty1, body1), NeutralHead.NFix(_, idx2, ty2, body2)) =>
+      idx1 == idx2 &&
+        areConvertible(kernelEnv, depth, ty1, ty2, fuel) && {
+          val freshSelf = Value.VNeutral(NeutralHead.NVar(depth), Nil)
+          areConvertible(
+            kernelEnv,
+            depth + 1,
+            applyClosure(kernelEnv, body1, freshSelf, fuel),
+            applyClosure(kernelEnv, body2, freshSelf, fuel),
+            fuel
+          )
+        }
+    case (NeutralHead.NMutualFix(ds1, sel1), NeutralHead.NMutualFix(ds2, sel2)) =>
+      sel1 == sel2 && ds1.length == ds2.length && {
+        val k = ds1.length
+        ds1.zip(ds2).forall { case (d1, d2) =>
+          d1.recursiveArgIndex == d2.recursiveArgIndex &&
+            areConvertible(kernelEnv, depth, d1.fixType, d2.fixType, fuel) && {
+              val v1 = LeanControl.openMany(kernelEnv, d1.bodyClosure.capturedEnv,
+                d1.bodyClosure.bodyTerm, depth, k, fuel)
+              val v2 = LeanControl.openMany(kernelEnv, d2.bodyClosure.capturedEnv,
+                d2.bodyClosure.bodyTerm, depth, k, fuel)
+              areConvertible(kernelEnv, depth + k, v1, v2, fuel)
+            }
+        }
+      }
+    case _ => false
+  }
+
+  private def eliminatorsEqual(
+    kernelEnv: KernelEnv,
+    depth: Int,
+    elim1: Eliminator,
+    elim2: Eliminator,
+    fuel: Fuel
+  ): Boolean = (elim1, elim2) match {
+    case (Eliminator.EApp(a1), Eliminator.EApp(a2)) =>
+      areConvertible(kernelEnv, depth, a1, a2, fuel)
+
+    case (
+          Eliminator.EMatch(ind1, params1, motive1, branches1),
+          Eliminator.EMatch(ind2, params2, motive2, branches2)
+        ) =>
+      ind1 == ind2 &&
+        params1.length == params2.length &&
+        params1.zip(params2).forall { case (p1, p2) => areConvertible(kernelEnv, depth, p1, p2, fuel) } &&
+        areConvertible(kernelEnv, depth, motive1, motive2, fuel) &&
+        branches1.length == branches2.length &&
+        branches1.zip(branches2).forall { case (b1, b2) =>
+          b1.constructorName == b2.constructorName &&
+            b1.fieldNames.length == b2.fieldNames.length && {
+              val arity = b1.fieldNames.length
+              val v1 = LeanControl.openMany(kernelEnv, b1.capturedEnv,
+                b1.bodyTerm, depth, arity, fuel)
+              val v2 = LeanControl.openMany(kernelEnv, b2.capturedEnv,
+                b2.bodyTerm, depth, arity, fuel)
+              areConvertible(kernelEnv, depth + arity, v1, v2, fuel)
+            }
+        }
+
+    case _ => false
+  }
+}

@@ -104,14 +104,14 @@ sbt "run extract examples/VerifiedContracts.taut --target scala3 --module Extrac
 
 ---
 
-## 5. Real-World Machine Integers (`Z`, `Int32`, `Int64`, `UInt32`, `UInt64`)
+## 5. Real-World Machine Integers (`BigInt`, `Int32`, `Int64`, `UInt32`, `UInt64`)
 
 Real production programs use fixed-width machine integers (`Int32`, `Int64`, `UInt32`, `UInt64`) where silent overflow, underflow, division by zero, and unsafe narrowing casts are major sources of bugs.
 
-Tautic supports them with **Approach B (Minimal Kernel `Z` + Zero-Axiom `stdlib/MachineInt.taut`)**:
+Tautic supports them with **Approach B (Minimal Kernel `BigInt` + Zero-Axiom `stdlib/MachineInt.taut`)**:
 
-1. **Primitive arbitrary-precision integer `Z`**: O(1) kernel evaluation (`BigInt`), signed literals with `_` separators (`2_147_483_647z`, `-2_147_483_648z`), unary `-`, `+`, `-`, `*`, `/`, `%`, `zMod`, and comparisons (`<=`, `<`, `>=`, `>`, `==`, `!=`).
-2. **Sound Farkas Certificate Verifier (`ZFarkasVerifier`)**: `omega` synthesizes linear arithmetic Farkas certificates over `Z` and the trusted kernel verifies the exact `BigInt` combination with **0 axioms** (forged certificates are rejected with `K035`).
+1. **Primitive arbitrary-precision integer `BigInt`**: O(1) kernel evaluation (`BigInt`), signed literals with `_` separators (`2_147_483_647z`, `-2_147_483_648z`), unary `-`, `+`, `-`, `*`, `/`, `%`, `bigIntMod`, and comparisons (`<=`, `<`, `>=`, `>`, `==`, `!=`).
+2. **Sound Farkas Certificate Verifier (`ZFarkasVerifier`)**: `omega` synthesizes linear arithmetic Farkas certificates over `BigInt` and the trusted kernel verifies the exact `BigInt` combination with **0 axioms** (forged certificates are rejected with `K035`).
 3. **Bounded Machine Integer Library (`stdlib/MachineInt.taut`)**:
    - `Int32` (`[-2^31, 2^31 - 1]`), `Int64` (`[-2^63, 2^63 - 1]`), `UInt32` (`[0, 2^32 - 1]`), `UInt64` (`[0, 2^64 - 1]`)
    - Overflow-free contract ops: `i32Add`, `i32Sub`, `i32Mul`, `i32Div`, `i64Add`, `i64Sub`, `i64Div`, `u32Add`, `u32Sub`, `u64Add`, `u64Sub` (overflow or division by zero is rejected at compile time with `E066`)
@@ -139,7 +139,7 @@ def sumI32AsI64(a: Int32, b: Int32): Int64
 }
 ```
 
-During code extraction, every `InInt32`/`InInt64`/`InUInt32`/`InUInt64` invariant, `requires` argument, and Farkas certificate is erased to **0 bytes**, and `Z` extracts cleanly to `scala.BigInt` (Scala 3), `bigint` (TypeScript/JavaScript), `P.Integer` (Haskell), and `Stdlib.Int64.t` (OCaml).
+During code extraction, every `InInt32`/`InInt64`/`InUInt32`/`InUInt64` invariant, `requires` argument, and Farkas certificate is erased to **0 bytes**, and `BigInt` extracts cleanly to `scala.BigInt` (Scala 3), `bigint` (TypeScript/JavaScript), `P.Integer` (Haskell), and `Stdlib.Int64.t` (OCaml).
 
 Run the runnable showcase in [examples/VerifiedMachineInt.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedMachineInt.taut):
 
@@ -156,13 +156,13 @@ To make everyday verified application code as readable as mainstream Scala while
 
 1. **String Interpolation (`s"..."`)**:
    - Interpolate identifiers (`$name`) and arbitrary expressions (`${ledger.totalPaid}`), with `$$` for a literal `$`.
-   - Automatically formats `String`, `Z`, `Bool`, and bounded machine integers (`Int32` / `Int64` / `UInt32` / `UInt64`) — unsupported types fail at compile time with `E074`.
+   - Automatically formats `String`, `BigInt`, `Bool`, and bounded machine integers (`Int32` / `Int64` / `UInt32` / `UInt64`) — unsupported types fail at compile time with `E074`.
 2. **Functional Record Updates (`record.copy(field = val, ...)`)**:
    - Update any subset of fields on a `case class` (including generic records) without repeating unchanged fields; unknown field names are rejected with `E073`.
 3. **Goal-Directed Case Splitting (`auto_cases` / `auto_cases(depth)`)**:
    - Automatically introduces binders, splits conjunctions, unpacks stuck record projections, and case-splits nested `if` / `Bool` / `enum` scrutinees (recording equality hypotheses for `omega`), discharging all branches with **0 axioms**.
 4. **Verified Loop & Collection Combinators (`stdlib/Verify.taut`)**:
-   - `foldLeft`, `ForallList`, `foldInvariant`, `foldInvariantSimple`, `sumZ`, `sumZNonNeg`, `forallListMap`, `forallListFilter`, and `forallListAppend` — all 100% axiom-free.
+   - `foldLeft`, `ForallList`, `foldInvariant`, `foldInvariantSimple`, `sumBigInt`, `sumBigIntNonNeg`, `forallListMap`, `forallListFilter`, and `forallListAppend` — all 100% axiom-free.
 
 ```scala
 import Prelude.*
@@ -182,10 +182,11 @@ def processEntry(ledger: PayrollLedger, entry: PayEntry): PayrollLedger = {
   } else { ledger.copy(skippedCount = ledger.skippedCount + 1z) }
 }
 
-def formatReport(company: String, ledger: PayrollLedger): String =
+def formatReport(company: String, ledger: PayrollLedger): String = {
   s"[${company}] treasury=${ledger.treasury}, paid=${ledger.totalPaid}, processed=${ledger.processedCount}, skipped=${ledger.skippedCount}"
+}
 
-property processEntryPreservesInv(budget: Z, ledger: PayrollLedger, entry: PayEntry, hInv: LedgerInv(budget, ledger)):
+property processEntryPreservesInv(budget: BigInt, ledger: PayrollLedger, entry: PayEntry, hInv: LedgerInv(budget, ledger)):
   LedgerInv(budget, processEntry(ledger, entry)) = by {
   auto_cases
 }
@@ -206,7 +207,7 @@ Tautic provides ergonomic, zero-kernel-bloat constructs and a zero-axiom standar
 1. **Pipeline Operator (`|>`)**:
    - `x |> f |> g` desugars left-associatively to `g(f(x))` with no extra overhead.
 2. **Match Guards (`case pat if cond => ...`)**:
-   - Guard both primitive (`String` / `Z`) and inductive (`enum` / `case class`) match branches while preserving compile-time exhaustiveness checking (`E071`).
+   - Guard both primitive (`String` / `BigInt`) and inductive (`enum` / `case class`) match branches while preserving compile-time exhaustiveness checking (`E071`).
 3. **Pair Destructuring (`val (a, b) = expr`)**:
    - Unpack `Pair[A, B]` directly inside `{ ... }` and `do { ... }` blocks (wildcards `_` supported).
 4. **Real-World Standard Library Additions (100% Axiom-Free)**:

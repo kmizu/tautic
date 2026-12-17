@@ -1,12 +1,28 @@
-# Additive Algebraic Effects (`T + (Console, FileSys)!`)
+# Effect types and capabilities
 
-Tautic models real-world side effects using **additive algebraic effect types** (`T + E!` / `T + (E1, E2, ...)!`) backed by a 100% axiom-free, proof-erased capability system in [stdlib/Effect.taut](https://github.com/kmizu/tautic/blob/main/stdlib/Effect.taut).
+`Eff[Console, String]` describes a console operation returning a string. The expected effect row allows calls such as `readLine()` inside a `do` block.
+
+```tautic
+import Effect.*
+
+def main: Eff[Console, String] = {
+  do {
+    name <- readLine()
+    if (name == "") yield "empty"
+    val message = "Hello " + name
+    printLine(message)
+    yield message
+  }
+}
+```
+
+[QuickEffects](../examples/QuickEffects.taut) verifies that empty input produces no output. See the [language guide](LANGUAGE.md) for task groups and private arrays.
 
 ---
 
 ## 1. Additive Effect Type Syntax
 
-Instead of dividing a return type by effects, Tautic **adds** capabilities to a return type with `+ ...!`:
+The additive spelling `T + E!` remains available alongside `Eff[E, T]`. Both forms use the same capability checks.
 
 | Syntax | Desugared Type | Meaning |
 | --- | --- | --- |
@@ -27,12 +43,12 @@ import Prelude.*
 import Effect.*
 
 // Guaranteed by its type NEVER to touch FileSys or raise Fail!
-def logBanner(title: String): Unit + Console! = {
-  printLine[Console]("=== " ++ title ++ " ===")
+def logBanner(title: String): Eff[Console, Unit] = {
+  printLine[Console]("=== " + title + " ===")
 }
 
 // Compile-time error E066: Console does NOT include FileSys!
-// def illegalWrite: Bool + Console! = writeFile[Console]("secret.txt", "nope")
+// def illegalWrite: Bool + Console! = { writeFile[Console]("secret.txt", "nope") }
 ```
 
 All `HasEff` and `SubRow` proofs live in `Prop` and are **completely erased to 0 bytes** during 5-language code extraction.
@@ -44,11 +60,13 @@ All `HasEff` and `SubRow` proofs live in `Prop` and are **completely erased to 0
 Use `liftEff` to embed a smaller effect computation into a larger effect row (its `SubRow` proof is synthesized automatically), and `handleFail` to catch and recover from `Fail`:
 
 ```scala
-def readRequired(path: String): String + (FileSys, Fail)! = do {
-  val opt <- readFile[EffAdd[FileSys, Fail]](path)
-  opt match {
-    case Option.Some(content) => pure[EffAdd[FileSys, Fail], String](content)
-    case Option.None          => raise[EffAdd[FileSys, Fail], String]("Missing file: " ++ path)
+def readRequired(path: String): String + (FileSys, Fail)! = {
+  do {
+    val opt <- readFile[EffAdd[FileSys, Fail]](path)
+    opt match {
+      case Option.Some(content) => pure[EffAdd[FileSys, Fail], String](content)
+      case Option.None          => raise[EffAdd[FileSys, Fail], String]("Missing file: " ++ path)
+    }
   }
 }
 
@@ -86,3 +104,55 @@ And execute the exact same verified program directly against real `stdin`/`stdou
 ```
 
 See the full runnable example in [examples/VerifiedEffects.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedEffects.taut).
+
+## 5. Proving outcomes for all host replies
+
+`writeChecked[E](path, text)` requires both `FileSys` and `Fail`. A negative acknowledgement raises `Write failed: <path>` before the next command runs. Use `handleFail` to recover or leave the failure unhandled to exit with status 1.
+
+`effWP[E, A](program, success, failure)` is a proposition. It requires `success(value)` for each normal result and `failure(message)` for each unhandled error. It quantifies over every possible input line, argument list, file read result and write acknowledgement. It makes no assumption that a read following a write will return the same data. [VerifiedQuota](../examples/VerifiedQuota.taut) uses the generated preservation theorem in the successful branch of `saveContract`.
+
+- `effWPBind` lets the continuation's precondition serve as the first computation's success condition.
+- `effWPSound` proves that every simulated result satisfies the stated outcome conditions whenever the program meets its precondition.
+- `runEffectWith(program, world, canRead, canWrite)` accepts two pure functions from paths to booleans. A denied read returns `None`. A denied write returns `false` and leaves the simulated files unchanged. `runEffect` permits both operations. Simulation accumulates output in reverse and restores order once, taking linear list work.
+
+These proofs cover Tautic's effect tree and simulation. Actual writes can fail partway through, and the simulated output records one string per print operation without distinguishing newlines. The [backend tests](../src/test/scala/tautic/backend/CompiledEffectsSuite.scala) check real I/O separately.
+
+## 6. Resuming from an atomic checkpoint
+
+`replaceFile[E](path, text)` requires `FileSys`. It stages the contents in a sibling file and publishes the closed file with an atomic replacement. It returns a boolean. `replaceChecked[E]` also requires `Fail` and raises `Replace failed: <path>` on failure. Neither operation falls back to truncating the destination.
+
+The [checkpoint example](../examples/VerifiedCheckpoint.taut) uses an explicit `reset` to create or overwrite a checkpoint. Use a dedicated path. Omit `reset` to advance one stage, up to stage 8. An unreadable or invalid checkpoint stops the program before publication.
+
+```bash
+./bin/tautic compile examples/VerifiedCheckpoint.taut --backend jvm --strict -o target/checkpoint.jar
+java -jar target/checkpoint.jar target/demo.stage reset
+java -jar target/checkpoint.jar target/demo.stage
+```
+
+Use a trusted, existing local directory and a single writer. The host uses JVM `ATOMIC_MOVE`, Windows `MoveFileExA` or POSIX `rename`. Replacement changes file identity and may change permissions. It does not provide power-loss durability or coordinate concurrent writers. Abnormal termination can leave temporary files behind.
+
+Simulation uses `canWrite` for the replacement decision. `replaceRejected` proves that denial leaves the simulated world unchanged. Custom `RuntimeHost` implementations must explicitly supply `replaceFile`, which otherwise returns false.
+
+## Streaming and cooperative updates
+
+`foldLines[E](path, seed, step)` requires `FileSys`. Each call to `step: String => String => Option[String]` receives the accumulator and the next line. `Some` continues, `None` cancels. The runtime closes the reader before the continuation runs. Cancellation and read failures both return `None`. An empty file returns `Some(seed)`. Use NUL-free UTF-8 with LF or CRLF. The final line can be unterminated. Memory depends on the longest line and the accumulator. See [StreamSum](../examples/StreamSum.taut).
+
+The virtual reader has a 128-line budget per fold. It returns `None` if the budget runs out with text remaining. Use `simulateBounded` with a final `Nat` argument to set a different limit. `effWPBoundedSound` covers every budget. The runtime has no such line limit.
+
+`compareReplace[E](path, expected, content)` requires `FileSys`. The runtime locks a persistent sibling `path.tautic.lock` while comparing the existing contents with `expected` and publishing the replacement. `Some(true)` confirms publication, `Some(false)` signals a conflict and `None` signals a lock or I/O error. Custom hosts must opt in to both operations. The defaults return `None`.
+
+[ConcurrentCounter](../examples/ConcurrentCounter.taut) uses the counter as a monotonic generation. Two writers each increment once, so the losing writer needs at most one reread and retry. Include a unique generation if the payload can revert to an earlier value. Every writer must use this operation on the same trusted local path. Closing the handle releases the lock. Leave the empty lock file in place so writers keep locking the same file. Ordinary writes, aliases, network filesystems and crash durability are outside this guarantee.
+
+## Scoped parallel input
+
+`readBoth[E](left, right)` requires `Async` and `FileSys`. It runs two regular-file reads on separate workers and returns `Option[Pair[String, String]]` in argument order. A read failure requests sibling cancellation. The caller resumes only after both workers terminate. Use NUL-free UTF-8. Both files are buffered in memory and do not form an atomic snapshot. Cancellation is cooperative and cannot guarantee a deadline for an OS call. Custom hosts must implement `readBoth` or the result is `None`.
+
+[Scope.taut](../stdlib/Scope.taut) encodes registration and join as an indexed plan. `First` accepts an idle plan, `Second` accepts a plan with one child, and `Join` accepts a plan with two. Only joined plans are executable through `runScope`. Plans can be reused. The runtime owns the actual handles and never exposes them. Generic linear types and borrowing are future work.
+
+See [ParallelRead](../examples/ParallelRead.taut), the [lifecycle model](../examples/ScopeLifecycle.taut) and the [design notes in Japanese](ja/SCOPED_IO.md). When building generated C directly on POSIX, pass `-pthread`.
+
+[Bounded asynchronous streams and task groups](ja/ASYNC_STREAMS.md)
+
+[Effectful children, shared I/O and checked ownership contracts](ja/PARALLEL_EFFECTS.md)
+
+[Per-argument transfers, alias tracking and resource-indexed jobs](ja/RESOURCE_OWNERSHIP.md)

@@ -4,7 +4,7 @@ When Tautic rejects a definition or proof, the check is enforcing logical soundn
 
 ## `K020` — Termination Error (Structural Recursion Guard)
 
-**Cause:** Allowing non-terminating functions such as `def loop(n: Nat): False = loop(n)` would make the logic inconsistent. Every recursive `def` must pass a structurally strictly smaller subterm obtained from pattern matching on a decreasing parameter.
+**Cause:** Allowing non-terminating functions such as `def loop(n: Nat): False = { loop(n) }` would make the logic inconsistent. Every recursive `def` must pass a structurally strictly smaller subterm obtained from pattern matching on a decreasing parameter.
 
 **Rejected example (reconstructing a value instead of passing the subterm):**
 

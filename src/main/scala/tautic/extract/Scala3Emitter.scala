@@ -151,18 +151,18 @@ object Scala3Emitter {
         val es = args.map(emitExpr(_, defArities, recordNames, genericEnumNames, indent))
         (op, es) match {
           case (tautic.kernel.StrPrimOp.Concat, List(a, b))   => s"(($a) + ($b))"
-          case (tautic.kernel.StrPrimOp.Len, List(a))         => s"scala.BigInt(($a).length)"
+          case (tautic.kernel.StrPrimOp.Len, List(a))         => s"{ val _s = $a; scala.BigInt(_s.codePointCount(0, _s.length)) }"
           case (tautic.kernel.StrPrimOp.Eq, List(a, b))       => s"(if (($a) == ($b)) Bool.True else Bool.False)"
           case (tautic.kernel.StrPrimOp.Contains, List(a, b)) => s"(if (($a).contains($b)) Bool.True else Bool.False)"
           case (tautic.kernel.StrPrimOp.Slice, List(s, st, en)) =>
-            s"{ val _s = $s; val _l = _s.length; val _st = $st; val _en = $en; val _i = scala.math.max(0, scala.math.min(_l, if (_st > _l) _l else if (_st < 0) 0 else _st.toInt)); val _j = scala.math.max(_i, scala.math.min(_l, if (_en > _l) _l else if (_en < 0) 0 else _en.toInt)); _s.substring(_i, _j) }"
+            s"{ val _s = $s; val _l = _s.codePointCount(0, _s.length); val _st = $st; val _en = $en; val _i = scala.math.max(0, scala.math.min(_l, if (_st > _l) _l else if (_st < 0) 0 else _st.toInt)); val _j = scala.math.max(_i, scala.math.min(_l, if (_en > _l) _l else if (_en < 0) 0 else _en.toInt)); _s.substring(_s.offsetByCodePoints(0, _i), _s.offsetByCodePoints(0, _j)) }"
           case (tautic.kernel.StrPrimOp.FromZ, List(n)) => s"($n).toString"
           case (tautic.kernel.StrPrimOp.IsZ, List(s)) =>
-            s"{ val _t = ($s).trim; if (_t.nonEmpty && (try { scala.BigInt(_t); true } catch { case _: NumberFormatException => false })) Bool.True else Bool.False }"
+            s"{ val _t = ($s).trim; if (_t.matches(\"[+-]?[0-9]+\")) Bool.True else Bool.False }"
           case (tautic.kernel.StrPrimOp.ToZ, List(s)) =>
-            s"{ val _t = ($s).trim; try scala.BigInt(_t) catch { case _: NumberFormatException => scala.BigInt(0) } }"
+            s"{ val _t = ($s).trim; if (_t.matches(\"[+-]?[0-9]+\")) scala.BigInt(_t) else scala.BigInt(0) }"
           case (tautic.kernel.StrPrimOp.IndexOf, List(s, sub)) =>
-            s"scala.BigInt(($s).indexOf($sub))"
+            s"{ val _s = $s; val _pos = _s.indexOf($sub); scala.BigInt(if (_pos < 0) -1 else _s.codePointCount(0, _pos)) }"
           case (tautic.kernel.StrPrimOp.Replace, List(s, old, rep)) =>
             s"{ val _s = $s; val _o = $old; if (_o.isEmpty) _s else _s.replace(_o, $rep) }"
           case (tautic.kernel.StrPrimOp.Trim, List(s)) =>
@@ -195,7 +195,11 @@ object Scala3Emitter {
         safeIdent(name)
       case ExtractedExpr.EConst(name, typeArgs) =>
         val tStr = if (typeArgs.isEmpty) "" else s"[${typeArgs.map(emitType).mkString(", ")}]"
-        s"${safeIdent(name)}$tStr"
+        // The kernel treats multiple arguments as nested functions. A
+        // bare reference or partial application needs that shape in Scala.
+        // Saturated calls below still go directly to the uncurried method.
+        val ref = s"${safeIdent(name)}$tStr"
+        if (defArities.get(name).exists(_ > 1)) s"($ref).curried" else ref
 
       case ExtractedExpr.ECtor(indName, ctorName, typeArgs, args) =>
         val tStr = if (typeArgs.isEmpty) "" else s"[${typeArgs.map(emitType).mkString(", ")}]"

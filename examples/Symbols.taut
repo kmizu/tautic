@@ -1,0 +1,13 @@
+object Symbols {
+  import Prelude.*
+
+  prefix(90) def − alias negate(n: BigInt): BigInt = { 0z - n }
+  infix(70, left) def <+> alias plus(a: BigInt, b: BigInt): BigInt = { a + b }
+  infix(80, left) def ⊗ alias times(a: BigInt, b: BigInt): BigInt = { a * b }
+
+  def compute(n: BigInt): BigInt = { n <+> −2z ⊗ 3z }
+  def main: BigInt = { compute(10z) }
+
+  property result: compute(10z) === 4z = by { refl }
+  property same(n: BigInt): compute(n) === plus(n, times(negate(2z), 3z)) = by { refl }
+}

@@ -24,7 +24,7 @@ module AdvancedRecursion {
     }
   }
 
-  property isEvenOrOdd(value: Nat): (isEven(value) === true) \/ (isOdd(value) === true) = by {
+  property isEvenOrOdd(value: Nat): (isEven(value) === true) or (isOdd(value) === true) = by {
     induction(value) {
       case Zero => {
         left

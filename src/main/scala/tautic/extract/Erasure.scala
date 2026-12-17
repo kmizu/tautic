@@ -206,7 +206,10 @@ object Erasure {
 
               // Peel Fix / MutualFix / Lam matching the signature binders
               val (bodyCore, ctxForBody, selfNames) = peelDefBody(defEntry.name, defEntry.body, roles.length, innerCtx)
-              val eraseEnv = buildEraseNameEnv(roles, selfNames)
+              // A match may return a proof function. Its binder appears inside
+              // each branch, so only push the lambdas actually peeled above.
+              val peeled = ctxForBody.depth - selfNames.size
+              val eraseEnv = buildEraseNameEnv(roles.take(peeled), selfNames)
               val extractedBody = eraseTerm(
                 kernelEnv,
                 ctxForBody,
@@ -347,12 +350,16 @@ object Erasure {
     (cur, ctx, selfNames)
   }
 
-  private def buildEraseNameEnv(roles: List[Role], selfNames: List[String]): List[Option[String]] = {
+  // Only the binders introduced by a fixpoint refer to global definitions.
+  // Local function parameters can have the same spelling and a different arity.
+  private case class Binding(name: String, recursive: Boolean = false)
+
+  private def buildEraseNameEnv(roles: List[Role], selfNames: List[String]): List[Option[Binding]] = {
     // Push selfNames left-to-right so the last mutual def is innermost (matching LocalCtx)
-    val base: List[Option[String]] = selfNames.foldLeft(List.empty[Option[String]])((acc, n) => Some(n) :: acc)
+    val base: List[Option[Binding]] = selfNames.foldLeft(List.empty[Option[Binding]])((acc, n) => Some(Binding(n, recursive = true)) :: acc)
     roles.foldLeft(base) { (env, role) =>
       role match {
-        case Role.VParam(n, _) => Some(n) :: env
+        case Role.VParam(n, _) => Some(Binding(n)) :: env
         case _                 => None :: env
       }
     }
@@ -409,7 +416,7 @@ object Erasure {
     kernelEnv: KernelEnv,
     localCtx: LocalCtx,
     term: Term,
-    nameEnv: List[Option[String]],
+    nameEnv: List[Option[Binding]],
     indParamKeepMask: Map[String, List[Boolean]],
     ctorFieldKeepMask: Map[(String, String), List[Boolean]],
     defRoles: Map[String, List[Role]]
@@ -429,7 +436,7 @@ object Erasure {
       case Term.Var(idx) =>
         if (idx >= 0 && idx < nameEnv.length) {
           nameEnv(idx) match {
-            case Some(name) => ExtractedExpr.EVar(name)
+            case Some(binding) => ExtractedExpr.EVar(binding.name)
             case None       => ExtractedExpr.EUnit
           }
         } else ExtractedExpr.EUnit
@@ -451,7 +458,7 @@ object Erasure {
           eraseTerm(kernelEnv, nextCtx, body, None :: nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
         } else {
           val eDom = eraseType(kernelEnv, localCtx, domain, indParamKeepMask)
-          val eBody = eraseTerm(kernelEnv, nextCtx, body, Some(cleanName) :: nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
+          val eBody = eraseTerm(kernelEnv, nextCtx, body, Some(Binding(cleanName)) :: nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
           ExtractedExpr.ELam(cleanName, eDom, eBody)
         }
 
@@ -462,7 +469,7 @@ object Erasure {
           eraseTerm(kernelEnv, nextCtx, body, None :: nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
         } else {
           val eVal = eraseTerm(kernelEnv, localCtx, value, nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
-          val eBody = eraseTerm(kernelEnv, nextCtx, body, Some(cleanName) :: nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
+          val eBody = eraseTerm(kernelEnv, nextCtx, body, Some(Binding(cleanName)) :: nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
           ExtractedExpr.ELet(cleanName, eVal, eBody)
         }
 
@@ -490,8 +497,8 @@ object Erasure {
           case Term.Const(constName) if defRoles.contains(constName) =>
             applyWithRoles(kernelEnv, localCtx, ExtractedExpr.EConst(constName, Nil), Some(constName), args, defRoles(constName), nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
 
-          case Term.Var(idx) if idx >= 0 && idx < nameEnv.length && nameEnv(idx).exists(defRoles.contains) =>
-            val selfName = nameEnv(idx).get
+          case Term.Var(idx) if idx >= 0 && idx < nameEnv.length && nameEnv(idx).exists(b => b.recursive && defRoles.contains(b.name)) =>
+            val selfName = nameEnv(idx).get.name
             applyWithRoles(kernelEnv, localCtx, ExtractedExpr.EVar(selfName), Some(selfName), args, defRoles(selfName), nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
 
           case Term.Fix(fixName, _, _, _) if defRoles.contains(fixName) =>
@@ -567,7 +574,7 @@ object Erasure {
                           defRoles
                         )
                         indexLetBindings += (safeName -> eIdxVal)
-                        Some(safeName) :: envAcc
+                        Some(Binding(safeName)) :: envAcc
                       } else {
                         None :: envAcc
                       }
@@ -600,7 +607,7 @@ object Erasure {
                 if (keep) {
                   val safeName = if (fName == "_" || fName.isEmpty) "_" else fName
                   keptFieldNames += safeName
-                  Some(safeName) :: envAcc
+                  Some(Binding(safeName)) :: envAcc
                 } else {
                   None :: envAcc
                 }
@@ -633,7 +640,7 @@ object Erasure {
       case Term.MutualFix(defs, sel) =>
         if (sel >= 0 && sel < defs.length && defRoles.contains(defs(sel).name)) ExtractedExpr.EConst(defs(sel).name, Nil)
         else {
-          val padded = defs.foldLeft(nameEnv)((acc, d) => Some(d.name) :: acc)
+          val padded = defs.foldLeft(nameEnv)((acc, d) => Some(Binding(d.name, recursive = true)) :: acc)
           eraseTerm(kernelEnv, localCtx, defs(sel).body, padded, indParamKeepMask, ctorFieldKeepMask, defRoles)
         }
 
@@ -663,7 +670,7 @@ object Erasure {
     constNameOpt: Option[String],
     args: List[Term],
     roles: List[Role],
-    nameEnv: List[Option[String]],
+    nameEnv: List[Option[Binding]],
     indParamKeepMask: Map[String, List[Boolean]],
     ctorFieldKeepMask: Map[(String, String), List[Boolean]],
     defRoles: Map[String, List[Role]]

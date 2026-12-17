@@ -16,9 +16,9 @@ module TacticGallery {
     exact(f(p, q))
   }
 
-  // --- 2. obtain / left / right : /\ is a pair, \/ is Either -----------------
-  // Builds: a `match` on the pair, then `Or.Inl(hp)`
-  property andImpliesOr(P: Prop, Q: Prop): (P /\ Q) => (P \/ Q) = by {
+  // --- 2. obtain / left / right : and is a pair, or is Either -----------------
+  // Builds: a `match` on the pair, then `Or.Left(hp)`
+  property andImpliesOr(P: Prop, Q: Prop): (P and Q) => (P or Q) = by {
     intro(h)
     obtain(hp, hq) = h
     left
@@ -26,7 +26,7 @@ module TacticGallery {
   }
 
   // --- 3. split : to build a pair you supply both components ----------------
-  property andFromBoth(P: Prop, Q: Prop, hp: P, hq: Q): Q /\ P = by {
+  property andFromBoth(P: Prop, Q: Prop, hp: P, hq: Q): Q and P = by {
     split
     exact(hq)
     exact(hp)
@@ -44,7 +44,7 @@ module TacticGallery {
     refl
   }
 
-  property threeIsNotTen: ~Le(10, 3) = by {
+  property threeIsNotTen: not Le(10, 3) = by {
     decide
   }
 
@@ -58,8 +58,8 @@ module TacticGallery {
     exact(eq)
   }
 
-  // --- 7. contradiction : P and ~P together prove anything -------------------
-  property fromContradiction(P: Prop, hp: P, hnp: ~P): 1 === 2 = by {
+  // --- 7. contradiction : P and not P together prove anything -------------------
+  property fromContradiction(P: Prop, hp: P, hnp: not P): 1 === 2 = by {
     contradiction
   }
 
@@ -103,11 +103,11 @@ module TacticGallery {
   }
 
   // --- 14. tauto / auto : propositional logic is decidable ---------------------------
-  property distribute(P: Prop, Q: Prop, R: Prop): (P /\ (Q \/ R)) => ((P /\ Q) \/ (P /\ R)) = by {
+  property distribute(P: Prop, Q: Prop, R: Prop): (P and (Q or R)) => ((P and Q) or (P and R)) = by {
     tauto
   }
 
-  property swapAnd(P: Prop, Q: Prop): (P /\ Q) => (Q /\ P) = by {
+  property swapAnd(P: Prop, Q: Prop): (P and Q) => (Q and P) = by {
     auto
   }
 

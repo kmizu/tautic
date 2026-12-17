@@ -44,7 +44,7 @@ object OmegaTactic {
 
   def solve(env: ElabEnv, state: ProofState, span: Span): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head
-    // Try primitive signed `Z` (Int32/Int64/UInt32/UInt64) Farkas solver first!
+    // Try primitive signed `BigInt` (Int32/Int64/UInt32/UInt64) Farkas solver first!
     ZOmegaTactic.solveGoal(env.kernelEnv, goal.localCtx, goal.targetType) match {
       case Some(zProof) =>
         return Right((env, state.replaceHead(Nil, _ => zProof, state.nextGoalId)))

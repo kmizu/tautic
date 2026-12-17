@@ -2,14 +2,26 @@
 
 [English](README.md) | [日本語](README.ja.md) | [Documentation (GitHub Pages)](https://kmizu.github.io/tautic/)
 
-A dependently-typed program verifier in whitespace-insensitive Scala 3 brace syntax, with a small trusted kernel and sound proof-erasing code extraction to Scala 3, TypeScript, JavaScript, Haskell, and OCaml.
+[Set up Zed or VS Code](docs/EDITORS.md) for `.taut` highlighting, diagnostics, hover, completion and document symbols via `tautic lsp`.
+
+A dependently-typed program verifier in Scala-style brace syntax, with a small trusted kernel and sound proof-erasing code extraction to Scala 3, TypeScript, JavaScript, Haskell, and OCaml.
+
+[Development roadmap (Japanese)](ROADMAP.md) · [Scoped parallel reads](examples/ParallelRead.taut) · [Lifecycle model](examples/ScopeLifecycle.taut) · [Async streams](examples/AsyncStreams.taut) · [Parallel effects and ownership contracts](examples/ParallelEffects.taut) · [Typed resource ownership](examples/OwnedFiles.taut) · [Runtime-checked task lists](examples/CheckedCopies.taut) · [Bounded nested groups](examples/NestedWorkers.taut) · [Generic ownership and callbacks](examples/GenericOwnership.taut) · [Pooled log analysis](examples/LogPeaks.taut) · [Dynamic scheduling](examples/ShardAudit.taut) · [Isolated mutable storage](examples/PrivateMemory.taut)
+
+Start with [list literals and trailing lambdas](examples/ScalaStyle.taut) and the [language guide](docs/LANGUAGE.md). Try [effect inference](examples/QuickEffects.taut), [parallel jobs and sequential steps](examples/QuickTasks.taut) and [own / borrow parameters](examples/QuickOwnership.taut). The [AI protocol](docs/AI_PROTOCOL.md) provides the same templates as the editor and checks drafts without registering them.
+
+Try [prefix and infix functions](examples/Logic.taut) or [symbolic operators with alphabetic aliases](examples/Symbols.taut). Run `tautic surface examples/Logic.taut --json` to inspect the operators in scope.
+
+Use braces even for single expressions, as in `def id[A](x: A): A = { x }`. The signed arbitrary-precision integer type is `BigInt`. See [ProofValues](examples/ProofValues.taut) for constructing and matching proofs of `A and B` and `A or B`.
+
+Run [streaming aggregation](examples/StreamSum.taut) and [concurrent updates](examples/ConcurrentCounter.taut) with the interpreter, JVM or C. See [effects](docs/EFFECTS.md) for cancellation and retry semantics.
 
 ---
 
 ## Overview
 
-- **Scala 3 Brace Syntax (Whitespace-Insensitive)**
-  `enum`, `case class`, `def`, `mutual`, `termination_by` / `decreasing_by`, isolated `partial def`, `val`, `property`, `[1, 2, 3]` list literals, `match { case ... => ... }`, `if (...) { ... } else { ... }`, `calc { ... }` equational reasoning, dot projections (`pair.first`), UFCS (`items.length`), and `by { ... }` tactic blocks. Every block uses explicit `{ ... }` braces.
+- **Scala-style braces with explicit list literals**
+  `object`, `enum`, `case class`, `def`, `mutual`, `termination_by` / `decreasing_by`, isolated `partial def`, `val`, `property`, `[1, 2, 3]` list literals, `match { case ... => ... }`, `if (...) { ... } else { ... }`, `calc { ... }` equational reasoning, dot projections (`pair.first`), UFCS (`items.length`), and `by { ... }` tactic blocks. Every block uses explicit `{ ... }` braces.
 - **Small Trusted Kernel (`tautic.kernel`)**
   - De Bruijn-indexed Martin-Löf / CIC core following the de Bruijn criterion (elaborator, tactics, `arith`, `auto`, and AI sessions are untrusted and re-checked from scratch by the kernel)
   - Stratified universe hierarchy (`Prop : Type0 : Type1 : ...`)
@@ -37,6 +49,16 @@ sbt "run verify-project . --strict"
 
 # Launch the local Web IDE at http://localhost:8080
 sbt "run studio"
+```
+
+### Verify and run a stateful CLI
+
+[VerifiedQuota](examples/VerifiedQuota.taut) proves a quota invariant, checks transitions with bounded search, and specifies the success and failure paths of a file write. See [effect contracts](docs/EFFECTS.md) and [model checking](docs/NATIVE_AND_MODEL_CHECKING.md).
+
+```bash
+sbt "run check examples/VerifiedQuota.taut --strict --total"
+sbt "run compile examples/VerifiedQuota.taut --strict --backend jvm -o target/quota.jar"
+echo 42 | java -jar target/quota.jar target/quota.txt
 ```
 
 ### Additional CLI Commands
@@ -82,6 +104,7 @@ Browse online (English / 日本語) at https://kmizu.github.io/tautic/ or read d
 - [Kernel & Type Error Guide](docs/TROUBLESHOOTING.md) / [カーネル・型エラー解決ガイド](docs/ja/TROUBLESHOOTING.md)
 - [CoC & CIC: Inside the Program Verifier](docs/COC_CIC.md) / [CoC / CIC 入門：プログラム検証器の正体](docs/ja/COC_CIC.md)
 - [Trusted Kernel Architecture](docs/KERNEL.md) / [信頼カーネルのアーキテクチャ](docs/ja/KERNEL.md)
+- [Lean 4 kernel checks](verification/lean/README.md) (`sbt verifyLean`)
 - [AI Agent Guide](docs/AI_AGENT_GUIDE.md) / [AI エージェント連携ガイド](docs/ja/AI_AGENT_GUIDE.md)
 - [JSON-RPC Protocol Reference](docs/AI_PROTOCOL.md) / [JSON-RPC プロトコル仕様](docs/ja/AI_PROTOCOL.md)
 
@@ -89,7 +112,9 @@ Browse online (English / 日本語) at https://kmizu.github.io/tautic/ or read d
 
 ## Project Structure
 
-- `src/main/scala/tautic/kernel/` — Trusted Computing Base (`Term`, `Env`, `NbE`, `Positivity`, `Termination`, `TypeChecker`, `Pretty`)
+The sbt project `root` (CLI, parser, elaborator, tactics and backends) depends on `kernel`. The kernel compiles against only the Scala standard library. Run `sbt kernel/test` for standalone soundness tests, `sbt test` for both modules including integration tests, or `sbt kernel/package` to build the `tautic-kernel` JAR.
+
+- `kernel/src/main/scala/tautic/kernel/` — Trusted Computing Base (`Term`, `Env`, `NbE`, `Positivity`, `Termination`, `TypeChecker`, `ZFarkasVerifier`, `Pretty`)
 - `src/main/scala/tautic/syntax/` — Whitespace-insensitive Scala 3 brace lexer, AST, and parser
 - `src/main/scala/tautic/elab/` — Bidirectional elaborator, metavariable unification, pattern matrix compiler, `calc` & `termination_by` elaboration
 - `src/main/scala/tautic/tactic/` — LCF-style tactics & combinators (`<;>`, `in hyp`, `obtain`, `by_cases`, `tauto`), proof-producing `ArithTactic` (`arith`/`ring`), `OmegaTactic` (`omega`/`lia`), `CongruenceClosure` (`cc`), `ProofSearch` (`auto`, `suggest`)

@@ -3,7 +3,7 @@ package tautic.backend
 import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path, Paths}
-import java.util.jar.{Attributes, JarEntry, JarOutputStream, Manifest}
+import java.util.jar.{Attributes, JarEntry, JarFile, JarOutputStream, Manifest}
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.{Erasure, ExtractedType, Scala3Emitter}
 
@@ -27,9 +27,70 @@ final case class CompileResult(
  * erases 100% of `Prop` proofs, and compiles directly to:
  *  - `native`: standalone machine-code executable via C11 (`clang` / `gcc` / `cc` / `zig cc`),
  *  - `c`:      standalone zero-dependency C11 source file, or
- *  - `jvm`:    standalone executable `.jar` (with embedded `AppIO` runtime driver).
+ *  - `jvm`:    standalone executable `.jar` (with embedded `AppIO` and `Eff` runtime driver).
  */
 object NativeCompiler {
+
+  private[backend] def argumentLaunch(module: tautic.extract.ExtractedModule): Boolean = {
+    import ExtractedType.*
+    module.defDecls.exists(d => d.name == "main" && d.valueParams.isEmpty && (d.returnType match {
+      case TInd("Launch", List(_)) => true
+      case _ => false
+    })) && module.dataDecls.exists { d =>
+      d.name == "Launch" && d.typeParams.size == 1 && d.constructors.size == 1 && {
+        val build = TFun(TInd("List", List(TString)), TInd("Parallel", List(TVar(d.typeParams.head))))
+        val ctor = d.constructors.head
+        ctor.name == "WithArgs" && ctor.fields.map(_._2) == List(build)
+      }
+    }
+  }
+
+  // IO.taut also declares an unrelated three-parameter Eff with Done/Call.
+  private[backend] def parallelMain(module: tautic.extract.ExtractedModule): Boolean = {
+    import ExtractedType.*
+    val unit = TInd("Unit", Nil)
+    val reply = TInd("Either", List(TString, TInd("List", List(TString))))
+    module.defDecls.exists(d => d.name == "main" && d.valueParams.isEmpty && (d.returnType match {
+      case TInd("Parallel", List(_)) => true
+      case TInd("Launch", List(_)) => argumentLaunch(module)
+      case _ => false
+    })) && module.dataDecls.exists { d =>
+      d.name == "Parallel" && d.typeParams.size == 1 && d.constructors.size == 1 && {
+        val ctor = d.constructors.head
+        val row = TVar(d.typeParams.head)
+        val task = TFun(unit, TInd("Eff", List(row, TString)))
+        val finish = TFun(reply, TInd("Eff", List(row, unit)))
+        ctor.name == "Jobs" && ctor.fields.map(_._2) == List(TZ, TInd("List", List(task)), finish, TInd("List", List(TInd("Pair", List(TZ, TZ)))))
+      }
+    }
+  }
+
+  private[backend] def ioEntryPoint(module: tautic.extract.ExtractedModule): Option[String] = {
+    val common = Map("Pure" -> 1, "PrintLine" -> 2, "Print" -> 2, "ReadLine" -> 1,
+      "ReadFile" -> 2, "WriteFile" -> 3, "GetArgs" -> 1)
+    module.defDecls.find(_.name == "main").flatMap { main =>
+      main.returnType match {
+        case ExtractedType.TInd(raw @ ("AppIO" | "Eff" | "Parallel" | "Launch"), _)
+            if raw == "AppIO" || raw == "Eff" || parallelMain(module) =>
+          val name = if (raw == "Parallel" || raw == "Launch") "Eff" else raw
+          val expected = if (name == "Eff") common.updated("Raise", 1) else common
+          module.dataDecls.find(_.name == name).filter { d =>
+            val layout = d.constructors.map(c => c.name -> c.fields.length).toMap
+            val atomic = expected.updated("ReplaceFile", 3)
+            val streaming = atomic ++ Map("FoldLines" -> 4, "CompareReplace" -> 4)
+            val pair = streaming.updated("ReadBoth", 3)
+            layout == expected || (name == "Eff" && (layout == atomic ||
+              layout == streaming || layout == pair || layout == pair.updated("StreamGroup", 5) ||
+              layout == pair.updated("StreamGroup", 5).updated("Local", 3)))
+          }.map(_.name)
+        case _ => None
+      }
+    }
+  }
+
+  private def usesAtomicFiles(module: tautic.extract.ExtractedModule): Boolean =
+    ioEntryPoint(module).contains("Eff") &&
+      module.dataDecls.exists(d => d.name == "Eff" && d.constructors.exists(_.name == "ReplaceFile"))
 
   def detectCCompiler(): Option[List[String]] = {
     val pathCandidates = List(
@@ -77,7 +138,7 @@ object NativeCompiler {
           case Left(err) => Left(err)
           case Right(extracted) =>
             Option(outputPath.getParent).foreach(Files.createDirectories(_))
-            val cCode = CNativeEmitter.emit(extracted)
+            lazy val cCode = CNativeEmitter.emit(extracted)
             val chosen = backend match {
               case CompileBackend.C      => "c"
               case CompileBackend.Jvm    => "jvm"
@@ -113,7 +174,7 @@ object NativeCompiler {
                       else outputPath
                     val cPath = Paths.get(outputPath.toString + ".c")
                     Files.writeString(cPath, cCode, StandardCharsets.UTF_8)
-                    val fullCmd = ccCmd ++ List("-O2", "-std=c11", cPath.toAbsolutePath.toString, "-o", exePath.toAbsolutePath.toString)
+                    val fullCmd = ccCmd ++ (if (osIsWin) Nil else List("-pthread")) ++ List("-O2", "-std=c11", cPath.toAbsolutePath.toString, "-o", exePath.toAbsolutePath.toString)
                     val pb = new ProcessBuilder(fullCmd*)
                     pb.redirectErrorStream(true)
                     val proc = pb.start()
@@ -147,47 +208,173 @@ object NativeCompiler {
   ): Either[String, CompileResult] = {
     val scalaCode = Scala3Emitter.emit(extracted)
     val mainDeclOpt = extracted.defDecls.find(_.name == "main")
-    val mainIsAppIO = mainDeclOpt.exists { d =>
-      d.returnType match {
-        case ExtractedType.TInd("AppIO", _) => true
-        case _                              => false
-      }
-    }
+    val ioType = ioEntryPoint(extracted)
 
     val driverBody =
-      if (mainIsAppIO) {
-        s"""  private def toList(args: Array[String]): List[String] =
-           |    args.foldRight[List[String]](List.Nil[String]())((h, t) => List.Cons[String](h, t))
-           |
-           |  private def runAppIO[A](prog: AppIO[A], args: Array[String]): A = prog match {
-           |    case AppIO.Pure(v) => v
-           |    case AppIO.PrintLine(msg, next) =>
-           |      println(msg)
-           |      runAppIO(next(Unit.Mk), args)
-           |    case AppIO.ReadLine(next) =>
-           |      val line = scala.io.StdIn.readLine()
-           |      runAppIO(next(if (line == null) "" else line), args)
-           |    case AppIO.ReadFile(p, next) =>
-           |      val path = java.nio.file.Paths.get(p)
-           |      val res =
-           |        if (java.nio.file.Files.exists(path)) Option.Some[String](java.nio.file.Files.readString(path))
+      if (ioType.isDefined) {
+        val io = ioType.get
+        val params = if (io == "Eff") "[E, A]" else "[A]"
+        val replaceCase = if (usesAtomicFiles(extracted))
+          """case Eff.ReplaceFile(p, c, next) =>
+            |      val ok = _root_.tautic.runtime.AtomicFiles.parallelReplace(p, c)
+            |      drive(next(if (ok) Bool.True else Bool.False), args)""".stripMargin
+        else ""
+        val groupCase = if (io == "Eff" && extracted.dataDecls.exists(d =>
+          d.name == "Eff" && d.constructors.exists(_.name == "StreamGroup")))
+          """case Eff.StreamGroup(files, width, seed, step, next) =>
+            |      val paths = new java.util.ArrayList[String]()
+            |      var rest = files
+            |      var more = true
+            |      while (more) rest match {
+            |        case List.Cons(head, tail) => paths.add(head); rest = tail
+            |        case List.Nil() => more = false
+            |      }
+            |      val r = access(false)(_root_.tautic.runtime.AtomicFiles.streamGroup(paths, if (width.isValidInt) width.toInt else 0, seed,
+            |        (acc, line) => step(acc)(line) match {
+            |          case Option.Some(v) => v
+            |          case Option.None() => null
+            |        }))
+            |      drive(next(if (r(1) == null) Either.Right[String,String](r(0)) else Either.Left[String,String](r(1))), args)""".stripMargin
+        else ""
+        val asyncCase = if (io == "Eff" && extracted.dataDecls.exists(d =>
+          d.name == "Eff" && d.constructors.exists(_.name == "ReadBoth")))
+          """case Eff.ReadBoth(x, y, next) =>
+            |      val values = access(false)(_root_.tautic.runtime.AtomicFiles.readBoth(x, y))
+            |      val reply = if (values == null) Option.None[Pair[String, String]]()
+            |        else Option.Some[Pair[String, String]](Pair(values(0), values(1)))
+            |      drive(next(reply), args)""".stripMargin
+        else ""
+        val localCase = if (io == "Eff" && extracted.dataDecls.exists(d =>
+          d.name == "Eff" && d.constructors.exists(_.name == "Local")))
+          """case Eff.Local(initial, code, next) =>
+            |      val cells = new java.util.ArrayList[String]()
+            |      var xs = initial
+            |      var more = true
+            |      while (more) xs match {
+            |        case List.Cons(s,t) => cells.add(s); xs = t
+            |        case List.Nil() => more = false
+            |      }
+            |      var op = code
+            |      var reply: Option[String] = Option.None[String]()
+            |      more = true
+            |      while (more) op match {
+            |        case _ if Thread.currentThread().isInterrupted => throw new java.util.concurrent.CancellationException()
+            |        case Region.Done(s) => reply = Option.Some[String](s); more = false
+            |        case Region.Read(i,k) =>
+            |          if (i < 0 || i >= cells.size()) more = false else op = k(cells.get(i.toInt))
+            |        case Region.Write(i,s,t) =>
+            |          if (i < 0 || i >= cells.size()) more = false
+            |          else { cells.set(i.toInt,s); op = t }
+            |      }
+            |      drive(next(reply),args)""".stripMargin
+        else ""
+        val streamCases = if (io == "Eff" && extracted.dataDecls.exists(d =>
+          d.name == "Eff" && d.constructors.exists(_.name == "FoldLines")))
+          """case Eff.FoldLines(p, seed, step, next) =>
+            |      val s = access(false)(_root_.tautic.runtime.AtomicFiles.foldLines(p, seed, (a, line) =>
+            |        step(a)(line) match {
+            |          case Option.Some(value) => value
+            |          case Option.None() => null
+            |        }))
+            |      drive(next(if (s == null) Option.None[String]() else Option.Some[String](s)), args)
+            |    case Eff.CompareReplace(p, old, content, next) =>
+            |      val reply = access(true)(_root_.tautic.runtime.AtomicFiles.compareReplace(p, old, content)) match {
+            |        case 1 => Option.Some[Bool](Bool.True)
+            |        case 0 => Option.Some[Bool](Bool.False)
+            |        case _ => Option.None[Bool]()
+            |      }
+            |      drive(next(reply), args)""".stripMargin
+        else ""
+        val parallel = parallelMain(extracted)
+        val access = if (parallel) "_root_.tautic.runtime.AtomicFiles.access(write, () => body)" else "body"
+        val launch = if (argumentLaunch(extracted))
+          s"$modName.main match { case Launch.WithArgs(build) => launch(build(argv)) }"
+        else s"launch($modName.main)"
+        val entry = if (!parallel) s"drive($modName.main, argv)" else
+          s"""def launch[E](job: Parallel[E]): scala.Unit = job match {
+             |      case Parallel.Jobs(width, children, finish, limits) =>
+             |        val chunks = new java.util.ArrayList[Array[Int]]()
+             |        var specs = limits
+             |        var reading = true
+             |        while (reading) specs match {
+             |          case List.Cons(c,t) =>
+             |            chunks.add(Array(if (c.first.isValidInt) c.first.toInt else 0,
+             |              if (c.second.isValidInt) c.second.toInt else 0))
+             |            specs = t
+             |          case List.Nil() => reading = false
+             |        }
+             |        val tasks = new java.util.ArrayList[Unit => Eff[E,String]]()
+             |        var xs = children
+             |        var more = true
+             |        while (more) xs match {
+             |          case List.Cons(f,t) => tasks.add(f); xs = t
+             |          case List.Nil() => more = false
+             |        }
+             |        val r = _root_.tautic.runtime.AtomicFiles.dispatch(if (width.isValidInt) width.toInt else 0,
+             |          tasks, chunks, task => drive(task(Unit.Mk), argv))
+             |        val reply = if (r(0) == null) {
+             |          var values: List[String] = List.Nil[String]()
+             |          var i = r.length - 1
+             |          while (i > 0) { values = List.Cons[String](r(i), values); i -= 1 }
+             |          Either.Right[String,List[String]](values)
+             |        } else Either.Left[String,List[String]](r(0))
+             |        drive(finish(reply), argv)
+             |    }
+             |    $launch""".stripMargin.replace("\n", "\n  ")
+        val failCase = if (io == "Eff")
+          """case Eff.Raise(msg) => throw new EffectFailure(msg)"""
+        else ""
+        s"""  private class EffectFailure(msg: String) extends RuntimeException(msg)
+           |  private def access[T](write: Boolean)(body: => T): T = $access
+           |  @scala.annotation.tailrec
+           |  private def drive$params(prog: $io$params, args: List[String]): A = prog match {
+           |    case _ if Thread.currentThread().isInterrupted => throw new java.util.concurrent.CancellationException()
+           |    case $io.Pure(v) => v
+           |    case $io.PrintLine(msg, next) =>
+           |      utfOut.println(msg)
+           |      drive(next(Unit.Mk), args)
+           |    case $io.Print(msg, next) =>
+           |      utfOut.print(msg)
+           |      utfOut.flush()
+           |      drive(next(Unit.Mk), args)
+           |    case $io.ReadLine(next) =>
+           |      val line = utfIn.readLine()
+           |      drive(next(if (line == null) "" else line), args)
+           |    case $io.ReadFile(p, next) =>
+           |      val res: Option[String] = access(false) { try {
+           |        val path = java.nio.file.Paths.get(p)
+           |        if (java.nio.file.Files.isRegularFile(path)) Option.Some[String](java.nio.file.Files.readString(path))
            |        else Option.None[String]()
-           |      runAppIO(next(res), args)
-           |    case AppIO.WriteFile(p, c, next) =>
-           |      val ok =
-           |        try { java.nio.file.Files.writeString(java.nio.file.Paths.get(p), c); Bool.True }
-           |        catch { case _: Throwable => Bool.False }
-           |      runAppIO(next(ok), args)
-           |    case AppIO.GetArgs(next) =>
-           |      runAppIO(next(toList(args)), args)
+           |      } catch { case scala.util.control.NonFatal(_) => Option.None[String]() } }
+           |      drive(next(res), args)
+           |    case $io.WriteFile(p, c, next) =>
+           |      val ok = access(true) { try {
+           |        val path = java.nio.file.Paths.get(p)
+           |        scala.Option(path.toAbsolutePath.getParent).foreach(java.nio.file.Files.createDirectories(_))
+           |        java.nio.file.Files.writeString(path, c)
+           |        Bool.True
+           |      } catch { case scala.util.control.NonFatal(_) => Bool.False } }
+           |      drive(next(ok), args)
+           |    case $io.GetArgs(next) => drive(next(args), args)
+           |    $replaceCase
+           |    $groupCase
+           |    $asyncCase
+           |    $localCase
+           |    $streamCases
+           |    $failCase
            |  }
            |
            |  def main(args: Array[String]): scala.Unit = {
-           |    runAppIO($modName.main, args)
+           |    val argv = args.foldRight[List[String]](List.Nil[String]())((h, t) => List.Cons[String](h, t))
+           |    try {
+           |      $entry
+           |    } catch {
+           |      case e: EffectFailure => utfErr.println("Unhandled Fail effect: " + e.getMessage); sys.exit(1)
+           |    }
            |  }""".stripMargin
       } else if (mainDeclOpt.isDefined) {
         s"""  def main(args: Array[String]): scala.Unit = {
-           |    println($modName.main)
+           |    utfOut.println($modName.main)
            |  }""".stripMargin
       } else {
         s"""  def main(args: Array[String]): scala.Unit = {
@@ -200,11 +387,29 @@ object NativeCompiler {
          |
          |object TauticStandaloneMain {
          |  import $modName.*
+         |  private lazy val utfOut = new java.io.PrintStream(System.out, true, java.nio.charset.StandardCharsets.UTF_8)
+         |  private lazy val utfErr = new java.io.PrintStream(System.err, true, java.nio.charset.StandardCharsets.UTF_8)
+         |  private lazy val utfIn = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, java.nio.charset.StandardCharsets.UTF_8))
          |$driverBody
          |}
          |""".stripMargin
 
     val tmpDir = Files.createTempDirectory("tautic-jvm-compile")
+    try buildJar(extracted, modName, outputPath, fullScala, tmpDir)
+    finally {
+      val paths = Files.walk(tmpDir)
+      try paths.sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.deleteIfExists(p))
+      finally paths.close()
+    }
+  }
+
+  private def buildJar(
+    extracted: tautic.extract.ExtractedModule,
+    modName: String,
+    outputPath: Path,
+    fullScala: String,
+    tmpDir: Path
+  ): Either[String, CompileResult] = {
     val srcFile = tmpDir.resolve(s"$modName.scala")
     val classesDir = tmpDir.resolve("classes")
     Files.createDirectories(classesDir)
@@ -232,6 +437,27 @@ object NativeCompiler {
       manifest.getMainAttributes.put(Attributes.Name.MAIN_CLASS, "TauticStandaloneMain")
       val jos = new JarOutputStream(new FileOutputStream(jarPath.toFile), manifest)
       try {
+        // Include only the host primitive needed by this driver, without the compiler.
+        if (usesAtomicFiles(extracted)) {
+          val helper = classOf[tautic.runtime.AtomicFiles]
+          val entry = helper.getName.replace('.', '/') + ".class"
+          jos.putNextEntry(new JarEntry(entry))
+          val in = helper.getResourceAsStream("/" + entry)
+          try in.transferTo(jos)
+          finally in.close()
+          jos.closeEntry()
+        }
+        val runtime = classOf[scala.Option[?]].getProtectionDomain.getCodeSource.getLocation
+        val library = new JarFile(Paths.get(runtime.toURI).toFile)
+        try {
+          library.stream().filter(e => e.getName.startsWith("scala/") && e.getName.endsWith(".class")).forEach { e =>
+            jos.putNextEntry(new JarEntry(e.getName))
+            val in = library.getInputStream(e)
+            try in.transferTo(jos)
+            finally in.close()
+            jos.closeEntry()
+          }
+        } finally library.close()
         val stream = Files.walk(classesDir)
         try {
           val it = stream.iterator()

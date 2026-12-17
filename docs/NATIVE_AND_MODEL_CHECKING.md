@@ -24,7 +24,13 @@ While `tautic extract` remains available for embedding verified modules into exi
 ./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app.jar --backend jvm --strict
 ```
 
-Both the C11 native runtime (`CNativeEmitter`) and the JDK 25 standalone runtime (`NativeCompiler`) include complete `Z`/`String` primitives and the continuation-passing `AppIO` runtime (`printLine`, `readLine`, `readFile`, `writeFile`, `getArgs`).
+JVM and C drivers execute both `AppIO` and the capability-indexed `Eff` from `Effect.taut`. Both support arguments, line input, file reads and writes, `printLine` and flushed `print`. Unhandled `Fail` writes to stderr and exits with code 1. The JAR bundles the Scala runtime.
+
+The interpreter, JVM and native drivers use arbitrary-precision `BigInt`. C keeps signed 64-bit values inline and promotes larger results to decimal arithmetic. Division truncates toward zero, `%` takes the dividend's sign and `bigIntMod` is nonnegative. All three operations return zero for a zero divisor.
+
+String length, index and slice count Unicode code points. `strLen("あ😀")` and `strIndexOf("あ😀x", "x")` return 2. `strSlice("あ😀x", 1z, 2z)` returns `"😀"`. Bounds are clamped, the upper end is exclusive and combining marks count separately. Recompute any offsets saved using the previous JVM UTF-16 convention. `strIsBigInt` and `strToBigInt` accept an optional sign and ASCII decimal digits after trimming characters through U+0020. Invalid input yields `false` and `0z` respectively.
+
+C targets NUL-free UTF-8 text. Native paths and arguments on Windows still depend on the system code page. C reclaims unreachable values between effect requests and fold steps. A long pure computation can retain temporaries until the next collection point.
 
 ---
 
@@ -37,16 +43,16 @@ Right inside any `.taut` file containing a `machine`, write:
 ```tautic
 machine BatchQueue {
   state {
-    pending: Z = 0z
-    processed: Z = 0z
-    capacity: Z = 100z
+    pending: BigInt = 0z
+    processed: BigInt = 0z
+    capacity: BigInt = 100z
   }
   invariant {
     0z <= pending
     0z <= processed
     pending <= capacity
   }
-  action enqueue(n: Z) {
+  action enqueue(n: BigInt) {
     if ((0z < n) && (pending + n <= capacity)) state.copy(pending = pending + n) else state
   }
   action processOne {
@@ -69,11 +75,47 @@ You can also run model checking from the CLI or ProofSession JSON-RPC:
 ./bin/tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --depth 5 --max-states 200 --json
 ```
 
+### Checking a transition
+
+`#model_check step(Quota, nondecreasing)` applies the predicate to both endpoints of each explored edge, including self-loops and edges to visited states. A violation includes `violationFrom`, `violationState` and the action trace. Use a total predicate returning `Bool` or a decidable `Prop` with two state arguments for `step` and one for `always` or `reach`.
+
+```bash
+./bin/tautic model-check examples/VerifiedQuota.taut Quota --mode step --predicate nondecreasing --depth 5 --json
+```
+
+```json
+{"id":1,"method":"modelCheck","params":{"machine":"Quota","mode":"step","predicate":"nondecreasing","maxDepth":5,"maxStates":200}}
+```
+
+CLI and RPC predicates refer to definitions in the loaded file. The default mode is `safety`. A `pass` applies within the depth and argument bounds. `sampledActions` lists actions with sampled inputs. Integer domains include up to 16 values prioritizing program literals, with at most 64 tuples per action. Shortest traces are relative to the explored graph.
+
+A concrete violation or a missed reach target within the checked bounds gives `fail`. When the state cap omits reachable states, a predicate cannot be decided, or no inputs can be generated for an action, an otherwise unresolved check gives `inconclusive`. Both return `passed=false`, directive error `E092` and CLI exit 1. Inspect RPC `result.status` for the verdict. RPC `ok` describes request handling.
+
+### Exploring the entire reachable graph
+
+Wrap a query in `exhaustive` to remove the depth limit. Actions may take no arguments, booleans or enums with nullary constructors. Sampled domains and products larger than 64 tuples give `inconclusive`. The default 200-state cap still applies. Reaching the cap only prevents completion if a new state is omitted.
+
+```tautic
+#model_check exhaustive(Progress)
+#model_check exhaustive(step(Progress, oneStep))
+#model_check exhaustive(reach(Progress, complete))
+```
+
+```bash
+./bin/tautic model-check examples/VerifiedCheckpoint.taut Progress --mode step --predicate oneStep --exhaustive --json
+```
+
+```json
+{"id":2,"method":"modelCheck","params":{"machine":"Progress","mode":"step","predicate":"oneStep","exhaustive":true,"maxStates":200}}
+```
+
+Omit `--depth` or RPC `maxDepth` with exhaustive search. Reports distinguish `status` from `coverage`. Coverage is `exhaustive` after graph closure, `bounded` at a depth cutoff, `sampled` for sampled input domains, and `partial` for early witnesses, counterexamples or incomplete evaluation. The [checkpoint example](../examples/VerifiedCheckpoint.taut) checks all nine states and nine transitions. Its reach query succeeds after eight steps with partial coverage. Exhaustive search does not generate a kernel proof.
+
 ---
 
 ## 3. Realistic, Decidably-Verifiable Fixed-Width Integers (`SInt8`, `SInt16`, `SInt32`, `SInt64`)
 
-Real systems need concrete fixed-width signed and unsigned integers without sacrificing decidable verification. `stdlib/MachineInt.taut` models exact bit-width bounds over kernel `Z` using linear inequalities decided in $O(1)$ by `ZOmegaTactic` (Farkas certificates, **0 axioms**, **0-byte proof erasure**):
+Real systems need concrete fixed-width signed and unsigned integers without sacrificing decidable verification. `stdlib/MachineInt.taut` models exact bit-width bounds over kernel `BigInt` using linear inequalities decided in $O(1)$ by `ZOmegaTactic` (Farkas certificates, **0 axioms**, **0-byte proof erasure**):
 
 | Type | Alias | Range | Key Operations |
 | --- | --- | --- | --- |
@@ -90,7 +132,7 @@ Widening (`s8ToS16`, `s16ToS32`, `s32ToS64`) is always free; narrowing (`s32ToS1
 
 In addition to core data structures (`Nat`, `Int`, `List`, `Vec`, `Tree`, `Option`, `Queue`, `Map`, `StrMap`, `Result`, `Sorting`, `WellFounded`, `IO`, `AppIO`, `Effect`, `Web`, `Temporal`, `Verify`, `Json`, `String`, `MachineInt`), Tautic ships with practical verified utilities:
 
-- `stdlib/Math.taut` — `absZ`, `minZ`, `maxZ`, `clampZ`, `signZ`, `powZ`, `isEvenZ` with verified order/bound specs
+- `stdlib/Math.taut` — `absBigInt`, `minBigInt`, `maxBigInt`, `clampBigInt`, `signBigInt`, `powBigInt`, `isEvenBigInt` with verified order/bound specs
 - `stdlib/Set.taut` — `StrSet` (`strSetEmpty`, `strSetContains`, `strSetInsert`, `strSetRemove`, `strSetUnion`, `strSetSize`) with verified membership & non-negative size specs
 - `stdlib/Csv.taut` — `csvParseRow`, `csvEncodeRow`, `csvParse`, `csvEncode`
 - `stdlib/Cli.taut` — `CliArgs`, `parseCliArgs`, `hasFlag`, `getOption`, `getOptionOr` for `--flag`, `--key=val`, and positional CLI arguments

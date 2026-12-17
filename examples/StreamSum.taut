@@ -1,0 +1,44 @@
+module StreamSum {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Effect.*
+
+  def Row: Type = { EffAdd[Args, EffAdd[Console, EffAdd[FileSys, Fail]]] }
+
+  // Returning None cancels the fold. Only the completed sum may be printed.
+  def addLine(acc: String, line: String): Option[String] = {
+    if (strIsBigInt(line)) Option.Some[String](bigIntToString(strToBigInt(acc) + strToBigInt(line)))
+    else Option.None[String]
+  }
+
+  def sumFile(path: String): Unit + Row! = {
+    do {
+      val sum <- foldLines[Row](path, "0", (acc: String) => (line: String) => addLine(acc, line))
+      sum match {
+        case Option.None => raise[Row, Unit]("Read failed or invalid number")
+        case Option.Some(text) => printLine[Row](text)
+      }
+    }
+  }
+
+  def main: Unit + (Args, Console, FileSys, Fail)! = {
+    do {
+      val args <- getArgs[Row]()
+      args match {
+        case List.Nil => raise[Row, Unit]("Usage: sum FILE")
+        case List.Cons(path, _) => sumFile(path)
+      }
+    }
+  }
+
+  property sumsLines:
+    runEffect[Row, Unit](sumFile("data"), EffWorld([], [], [], [FileEntry("data", "10\r\n-3\n2")])).world.stdout === ["9"] = by {
+    refl
+  }
+
+  property cancelNoOutput:
+    runEffect[Row, Unit](sumFile("data"), EffWorld([], [], [], [FileEntry("data", "1\nbad\n2")])).world.stdout === List.Nil[String] = by {
+    refl
+  }
+}

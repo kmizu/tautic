@@ -2,14 +2,26 @@
 
 [English](README.md) | [日本語](README.ja.md) | [ドキュメント (GitHub Pages / 日本語)](https://kmizu.github.io/tautic/#ja/home)
 
-インデント非依存の Scala 3 ブレース構文を採用した依存型プログラム検証器です。小規模な信頼カーネル（Trusted Kernel）による厳密な検証と、証明項を完全に消去する Scala 3 / TypeScript / JavaScript / Haskell / OCaml へのコード抽出機能を備えています。
+[Zed / VS Code の導入手順](docs/ja/EDITORS.md)。`.taut` を開くと、色分けに加えて `tautic lsp` の診断、ホバー、補完、アウトラインを使える。
+
+インデント非依存の Scala 風ブレース構文を採用した依存型プログラム検証器です。小規模な信頼カーネル（Trusted Kernel）による厳密な検証と、証明項を完全に消去する Scala 3 / TypeScript / JavaScript / Haskell / OCaml へのコード抽出機能を備えています。
+
+[開発ロードマップ](ROADMAP.md) · [非同期入出力と所有権](docs/ja/SCOPED_IO.md) · [並行読み取りの例](examples/ParallelRead.taut) · [非同期ストリームと所有権の移動](docs/ja/ASYNC_STREAMS.md) · [副作用を持つ子タスクと関数間の所有権](docs/ja/PARALLEL_EFFECTS.md) · [資源別の競合検査と別名](docs/ja/RESOURCE_OWNERSHIP.md) · [実行時に決まる資源の検査](docs/ja/CHECKED_TASKS.md) · [入れ子の並行処理と高階・多相関数の所有権契約](docs/ja/NESTED_OWNERSHIP.md) · [ワーカーを共有するログ集計](docs/ja/POOLED.md) · [動的な再配分と可変配列の一意性](docs/ja/DYNAMIC_MEMORY.md)
+
+[構文ガイド](docs/ja/QUICK_SYNTAX.md)では、[リストと末尾のラムダ](examples/ScalaStyle.taut)、[副作用の推論](examples/QuickEffects.taut)、[並行処理と逐次処理](examples/QuickTasks.taut)、[所有権と借用](examples/QuickOwnership.taut)を、実行できる例と一緒に紹介しています。
+
+[演算子の定義](docs/ja/SURFACE_OPERATORS.md)は [Logic.taut](examples/Logic.taut) で、記号と英字名の使い分けは [Symbols.taut](examples/Symbols.taut) で試せます。`tautic surface examples/Logic.taut --json` で、import した演算子も含めて優先順位と結合方向を確認できます。
+
+関数の本体は単一式でも `def id[A](x: A): A = { x }` のように囲みます。任意精度の符号付き整数は `BigInt` と書きます。[証明の構築と分解](examples/ProofValues.taut)では `A and B`、`A or B` の具体例を紹介しています。
+
+[行単位の集計](examples/StreamSum.taut)と[二つのプロセスによるカウンターの更新](examples/ConcurrentCounter.taut)は、インタープリタ、JVM、C で実行できます。[副作用の仕様](docs/ja/EFFECTS.md)には、読み取りの中止と競合時の再試行を記載しています。
 
 ---
 
 ## 概要
 
-- **インデント非依存の Scala 3 ブレース構文**
-  - `enum`、`case class`、`def`、`mutual`、`termination_by` / `decreasing_by`
+- **インデント非依存の Scala 風ブレース構文**
+  - `object`、`enum`、`case class`、`def`、`mutual`、`termination_by` / `decreasing_by`
   - 隔離された `partial def`、`val`、`property`、`[1, 2, 3]` リストリテラル
   - `match { case ... => ... }`
   - `if (...) { ... } else { ... }`
@@ -45,6 +57,16 @@ sbt "run verify-project . --strict"
 
 # ローカル Web IDE の起動 (http://localhost:8080)
 sbt "run studio"
+```
+
+### 状態と副作用を検証して実行する
+
+[予約枠のサンプル](examples/VerifiedQuota.taut)では、使用量の上限を証明し、操作の前後で使用量が減らないかを有界モデル検査で調べます。保存処理には書き込みが失敗した場合の契約もあります。[設計と検証範囲](docs/ja/VERIFIED_EFFECTS.md)を参照してください。
+
+```bash
+sbt "run check examples/VerifiedQuota.taut --strict --total"
+sbt "run compile examples/VerifiedQuota.taut --strict --backend jvm -o target/quota.jar"
+echo 42 | java -jar target/quota.jar target/quota.txt
 ```
 
 ### 主な CLI コマンド
@@ -90,6 +112,7 @@ Web 版（日本語 / English）: https://kmizu.github.io/tautic/#ja/home
 - [カーネル・型エラー解決ガイド](docs/ja/TROUBLESHOOTING.md)
 - [CoC / CIC 入門：プログラム検証器の正体](docs/ja/COC_CIC.md)
 - [信頼カーネルのアーキテクチャ](docs/ja/KERNEL.md)
+- [Lean 4 によるカーネル検証と反例](docs/ja/KERNEL_VERIFICATION.md)（`sbt verifyLean`）
 - [AI エージェント連携ガイド](docs/ja/AI_AGENT_GUIDE.md)
 - [JSON-RPC プロトコル仕様](docs/ja/AI_PROTOCOL.md)
 
@@ -97,7 +120,9 @@ Web 版（日本語 / English）: https://kmizu.github.io/tautic/#ja/home
 
 ## ディレクトリ構成
 
-- `src/main/scala/tautic/kernel/` — 信頼カーネル（`Term`, `Env`, `NbE`, `Positivity`, `Termination`, `TypeChecker`, `Pretty`）
+sbt の `root`（CLI、構文解析、型推論、証明タクティク、コード生成）は `kernel` に依存します。`kernel` のコンパイルに必要なのは Scala 標準ライブラリだけです。`sbt kernel/test` でカーネル単体の健全性を、`sbt test` で両モジュールと統合テストを検査できます。`sbt kernel/package` は `tautic-kernel` の JAR を生成します。
+
+- `kernel/src/main/scala/tautic/kernel/` — 信頼カーネル（`Term`, `Env`, `NbE`, `Positivity`, `Termination`, `TypeChecker`, `ZFarkasVerifier`, `Pretty`）
 - `src/main/scala/tautic/syntax/` — インデント非依存 Scala 3 ブレース構文の字句解析・AST・パーサ
 - `src/main/scala/tautic/elab/` — 双方向エラボレータ、メタ変数単一化、パターンマッチコンパイラ、`calc`・`termination_by` 展開
 - `src/main/scala/tautic/tactic/` — LCF スタイルタクティク・コンビネータ（`<;>`, `in hyp`, `obtain`, `by_cases`, `tauto`）、証明生成型 `ArithTactic`（`arith`/`ring`）、`OmegaTactic`（`omega`/`lia`）、`CongruenceClosure`（`cc`）、`ProofSearch`（`auto`, `suggest`）

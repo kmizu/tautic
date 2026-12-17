@@ -6,7 +6,7 @@ import Queue.*
 import Sorting.*
 
 // 1. Clean Scala 3 list literals and readable evaluation
-def sampleNumbers: List[Nat] = [4, 1, 3, 0, 2]
+def sampleNumbers: List[Nat] = { [4, 1, 3, 0, 2] }
 
 property sortSample: insertionSort([4, 1, 3, 0, 2]) === [0, 1, 2, 3, 4] = by {
   decide

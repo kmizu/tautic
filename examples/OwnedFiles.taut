@@ -1,0 +1,39 @@
+module OwnedFiles {
+  import Prelude.*
+  import List.*
+  import Effect.*
+  import Parallel.*
+  import Resources.*
+
+  def copyClaims(dest: String): List[Claim] = { [Claim.Read("input.txt"), Claim.Own(dest)] }
+
+  def copyTo(dest: String): Job(copyClaims(dest)) = {
+    Job.Load("input.txt", [Claim.Own(dest)], (data: Option[String]) => data match {
+      case Option.None => Job.Skip(Claim.Own(dest), [], Job.Stop("missing input"))
+      case Option.Some(text) =>
+        Job.Save(dest, text, [], (ok: Bool) => if (ok) Job.Done(dest) else Job.Stop("cannot save"))
+    })
+  }
+
+  def uses: List[Claim] = { append[Claim](copyClaims("a.txt"), copyClaims("b.txt")) }
+
+  def copies: Group(uses) = {
+    Group.Add(copyClaims("a.txt"), copyClaims("b.txt"), copyTo("a.txt"),
+      Group.Add(copyClaims("b.txt"), [], copyTo("b.txt"), Group.Empty, refl), refl)
+  }
+
+  def finish(result: Either[String,List[String]]): Eff[ResourceRow,Unit] = {
+    result match {
+      case Either.Left(msg) => raise[ResourceRow,Unit](msg)
+      case Either.Right(xs) => printLine[ResourceRow]("copied")
+    }
+  }
+
+  def main: Parallel[ResourceRow] = { runGroup(".", 2z, uses, copies, finish) }
+
+  property sharedInput: compatible(copyClaims("a.txt"), copyClaims("b.txt")) === true = by { refl }
+  property collision: compatible(copyClaims("a.txt"), copyClaims("a.txt")) === false = by { refl }
+  property sequential:
+    serialSchedule[ResourceRow](main, EffWorld([], [], [], [FileEntry("./input.txt", "ok")])).world.stdout ===
+      ["copied"] = by { refl }
+}

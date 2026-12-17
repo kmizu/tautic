@@ -30,7 +30,7 @@ class AiNativeLangSuite extends FunSuite {
     val falsePropSrc =
       """module BadProp {
         |  import Prelude.*
-        |  property alwaysNonPos(x: Z): (x <= 0z) === true = verify
+        |  property alwaysNonPos(x: BigInt): (x <= 0z) === true = verify
         |}""".stripMargin
     Elaborator.checkSource("BadProp.taut", falsePropSrc, ElabEnv(searchPaths = searchPaths)) match {
       case Right(_) => fail("Expected BadProp to be falsified")
@@ -46,7 +46,7 @@ class AiNativeLangSuite extends FunSuite {
     val badEnsuresSrc =
       """module BadEnsures {
         |  import Prelude.*
-        |  def badInc(x: Z): Z ensures (r => (r < x) === true) = x + 1z
+        |  def badInc(x: BigInt): BigInt ensures (r => (r < x) === true) = { x + 1z }
         |}""".stripMargin
     Elaborator.checkSource("BadEnsures.taut", badEnsuresSrc, ElabEnv(searchPaths = searchPaths)) match {
       case Right(_) => fail("Expected BadEnsures to be falsified")
@@ -62,12 +62,12 @@ class AiNativeLangSuite extends FunSuite {
         |  import Prelude.*
         |  machine Counter {
         |    state {
-        |      value: Z = 0z
+        |      value: BigInt = 0z
         |    }
         |    invariant {
         |      0z <= value
         |    }
-        |    action dec(delta: Z) {
+        |    action dec(delta: BigInt) {
         |      state.copy(value = value - delta)
         |    }
         |  }
@@ -87,7 +87,7 @@ class AiNativeLangSuite extends FunSuite {
         |  import Prelude.*
         |
         |  @ground
-        |  def clampedFee(amt: Z, pct: Z): Z
+        |  def clampedFee(amt: BigInt, pct: BigInt): BigInt
         |    requires (0z <= amt)
         |    requires (0z <= pct)
         |    requires (pct <= 10z)
@@ -98,8 +98,8 @@ class AiNativeLangSuite extends FunSuite {
         |
         |  // Proves symbolically using automatically injected `clampedFee_ensures` without unfolding `clampedFee`:
         |  property callerRemainsNonNeg(
-        |    amt: Z,
-        |    pct: Z,
+        |    amt: BigInt,
+        |    pct: BigInt,
         |    hAmt: 0z <= amt,
         |    hP0: 0z <= pct,
         |    hP10: pct <= 10z
@@ -123,15 +123,15 @@ class AiNativeLangSuite extends FunSuite {
         |  import List.*
         |  import Result.*
         |
-        |  def checkPositive(n: Z): Result[String, Z] =
-        |    if (0z < n) Ok(n) else Err("non-positive")
+        |  def checkPositive(n: BigInt): Result[String, BigInt] =
+        |    { if (0z < n) Ok(n) else Err("non-positive") }
         |
-        |  def optHead(xs: List[Z]): Option[Z] = xs match {
+        |  def optHead(xs: List[BigInt]): Option[BigInt] = { xs match {
         |    case List.Nil => None
         |    case List.Cons(h, _) => Some(h)
-        |  }
+        |  } }
         |
-        |  def emptyPair: Pair[List[Z], Option[String]] = Pair(Nil, None)
+        |  def emptyPair: Pair[List[BigInt], Option[String]] = { Pair(Nil, None) }
         |
         |  property p1: checkPositive(7z) === Ok(7z) = by { refl }
         |  property p2: checkPositive(0z) === Err("non-positive") = by { refl }
@@ -149,12 +149,12 @@ class AiNativeLangSuite extends FunSuite {
         |  import List.*
         |  import Nat.*
         |
-        |  def countPos(xs: List[Z]): Z = xs match {
+        |  def countPos(xs: List[BigInt]): BigInt = { xs match {
         |    case List.Nil => 0z
         |    case List.Cons(h, t) => if (0z < h) 1z + countPos(t) else countPos(t)
-        |  }
+        |  } }
         |
-        |  property countPosNonNeg(xs: List[Z]): (0z <= countPos(xs)) === true = verify {
+        |  property countPosNonNeg(xs: List[BigInt]): (0z <= countPos(xs)) === true = verify {
         |    claim(hZero: (0z <= 0z) === true)
         |    induct(xs)
         |  }
@@ -175,8 +175,8 @@ class AiNativeLangSuite extends FunSuite {
         |
         |  machine BoundedCounter {
         |    state {
-        |      count: Z = 0z
-        |      cap: Z = 10z
+        |      count: BigInt = 0z
+        |      cap: BigInt = 10z
         |    }
         |    invariant {
         |      0z <= count
@@ -253,7 +253,7 @@ class AiNativeLangSuite extends FunSuite {
       Json.obj(
         "id" -> Json.Num(2),
         "method" -> Json.Str("falsify"),
-        "params" -> Json.obj("statement" -> Json.Str("forall (x: Z) -> (x <= 0z) === true"))
+        "params" -> Json.obj("statement" -> Json.Str("forall (x: BigInt) -> (x <= 0z) === true"))
       )
     )
     assertEquals(falsifyRes.field("ok"), Some(Json.Bool(true)))
@@ -264,7 +264,7 @@ class AiNativeLangSuite extends FunSuite {
       Json.obj(
         "id" -> Json.Num(3),
         "method" -> Json.Str("startProof"),
-        "params" -> Json.obj("name" -> Json.Str("zReflLe"), "statement" -> Json.Str("forall (x: Z) -> (x <= x) === true"))
+        "params" -> Json.obj("name" -> Json.Str("bigIntReflLe"), "statement" -> Json.Str("forall (x: BigInt) -> (x <= x) === true"))
       )
     )
     val stateId = startRes.field("result").flatMap(_.field("stateId")).flatMap(_.asInt).get
@@ -299,8 +299,8 @@ class AiNativeLangSuite extends FunSuite {
         tmpFile,
         """module SynthSample {
           |  import Prelude.*
-          |  property canProve(x: Z): (x <= x + 1z) === true = by { ?okHole }
-          |  property cannotProve(x: Z): (x <= 0z) === true = by { ?badHole }
+          |  property canProve(x: BigInt): (x <= x + 1z) === true = by { ?okHole }
+          |  property cannotProve(x: BigInt): (x <= 0z) === true = by { ?badHole }
           |}""".stripMargin,
         StandardCharsets.UTF_8
       )
@@ -326,7 +326,7 @@ class AiNativeLangSuite extends FunSuite {
     val mismatchSrc =
       """module MismatchDiff {
         |  import Prelude.*
-        |  def bad(b: Bool): Z = b
+        |  def bad(b: Bool): BigInt = { b }
         |}""".stripMargin
     Elaborator.checkSource("MismatchDiff.taut", mismatchSrc, ElabEnv(searchPaths = searchPaths)) match {
       case Right(_) => fail("Expected E042 type mismatch")
@@ -342,7 +342,7 @@ class AiNativeLangSuite extends FunSuite {
       """module TypoTest {
         |  import Prelude.*
         |  import String.*
-        |  def badLen(s: String): Z = strLength(s)
+        |  def badLen(s: String): BigInt = { strLength(s) }
         |}""".stripMargin
     Elaborator.checkSource("TypoTest.taut", typoSrc, ElabEnv(searchPaths = searchPaths)) match {
       case Right(_) => fail("Expected E061 undefined identifier")
@@ -371,13 +371,13 @@ class AiNativeLangSuite extends FunSuite {
           |  import Prelude.*
           |  import List.*
           |
-          |  def countPos(xs: List[Z]): Z = xs match {
+          |  def countPos(xs: List[BigInt]): BigInt = { xs match {
           |    case List.Nil => 0z
           |    case List.Cons(h, t) => if (0z < h) 1z + countPos(t) else countPos(t)
-          |  }
+          |  } }
           |
-          |  property p1(x: Z): (x <= x + 2z) === true = by { ?h1 }
-          |  property p2(xs: List[Z]): (0z <= countPos(xs)) === true = by { ?h2 }
+          |  property p1(x: BigInt): (x <= x + 2z) === true = by { ?h1 }
+          |  property p2(xs: List[BigInt]): (0z <= countPos(xs)) === true = by { ?h2 }
           |}""".stripMargin,
         StandardCharsets.UTF_8
       )
@@ -404,7 +404,7 @@ class AiNativeLangSuite extends FunSuite {
     val okRefuteSrc =
       """module OkRefute {
         |  import Prelude.*
-        |  #refute forall (x: Z) -> (x <= 0z) === true
+        |  #refute forall (x: BigInt) -> (x <= 0z) === true
         |}""".stripMargin
     val env = checkOk("OkRefute.taut", okRefuteSrc)
     assert(env.directives.exists(d => d.directive == "refute" && d.output.contains("REFUTED")))
@@ -412,7 +412,7 @@ class AiNativeLangSuite extends FunSuite {
     val badRefuteSrc =
       """module BadRefute {
         |  import Prelude.*
-        |  #refute forall (x: Z) -> (x <= x) === true
+        |  #refute forall (x: BigInt) -> (x <= x) === true
         |}""".stripMargin
     Elaborator.checkSource("BadRefute.taut", badRefuteSrc, ElabEnv(searchPaths = searchPaths)) match {
       case Right(_)   => fail("Expected #refute on tautology to fail with E091")
@@ -500,7 +500,7 @@ class AiNativeLangSuite extends FunSuite {
         "id" -> Json.Num(4),
         "method" -> Json.Str("synthHoles"),
         "params" -> Json.obj(
-          "source" -> Json.Str("module RpcSynth { import Prelude.*; property ok(x: Z): (x <= x + 1z) === true = by { ?h } }"),
+          "source" -> Json.Str("module RpcSynth { import Prelude.*; property ok(x: BigInt): (x <= x + 1z) === true = by { ?h } }"),
           "strict" -> Json.Bool(true)
         )
       )
@@ -510,7 +510,7 @@ class AiNativeLangSuite extends FunSuite {
     assert(synthRes.field("result").flatMap(_.field("patchedSource")).flatMap(_.asString).exists(_.contains("= verify")))
   }
 
-  test("anonymous property (`property:`, `property(x: Z):`, `property[A](...):`) verifies without polluting namespace") {
+  test("anonymous property (`property:`, `property(x: BigInt):`, `property[A](...):`) verifies without polluting namespace") {
     val okSrc =
       """module AnonProps {
         |  import Prelude.*
@@ -519,17 +519,18 @@ class AiNativeLangSuite extends FunSuite {
         |
         |  property: csvParseRow("alice,100,pro") === ["alice", "100", "pro"] = by { refl }
         |  property: 2z + 2z === 4z = by { refl }
-        |  property(x: Z): (x <= x + 1z) === true = verify
+        |  property(x: BigInt): (x <= x + 1z) === true = verify
         |  property[A](xs: List[A]): xs ++ List.Nil[A] === xs = verify { induct(xs) }
         |}""".stripMargin
     val env = checkOk("AnonProps.taut", okSrc)
+    assert(!env.kernelEnv.declOrder.exists(_.startsWith("_anon_prop_")))
     assert(!env.kernelEnv.defs.keys.exists(_.startsWith("_anon_prop_")), "Anonymous properties must not pollute kernelEnv.defs")
 
     // False anonymous property is still refuted with E090!
     val badSrc =
       """module BadAnon {
         |  import Prelude.*
-        |  property(x: Z): (x <= 0z) === true = verify
+        |  property(x: BigInt): (x <= 0z) === true = verify
         |}""".stripMargin
     Elaborator.checkSource("BadAnon.taut", badSrc, ElabEnv(searchPaths = searchPaths)) match {
       case Right(_)   => fail("Expected false anonymous property to be refuted")

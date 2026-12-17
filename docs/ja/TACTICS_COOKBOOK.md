@@ -12,19 +12,19 @@
 | `a === b`（`+`, `*`, `0`, `Succ` から成る `Nat` の等式） | `arith`（または `ring`） | ボイラープレート自動合成 | 可換半環の恒等式を公理 0 の証明項で一括証明 |
 | `Le`・`Lt`・`ble`・`blt`・`beq`・線形 `Nat` 不等式と矛盾 | `omega`（または `lia`） | 線形算術ソルバ（公理 0） | 推移律・両辺消去・反対称性・背理法を一括証明 |
 | 等式連鎖・合同 `f(a) === f(b)`・単射性・矛盾 | `cc` | 合同閉包ソルバ（公理 0） | 多段等式置換・関数適用合同・コンストラクタ矛盾を自動証明 |
-| 直観主義命題論理（`=>`, `/\`, `\/`, `~`, `Iff`） | `tauto` | 命題論理決定手続き（公理 0） | 対偶・ド・モルガン・分配則等の恒真式を一括証明 |
+| 直観主義命題論理（`=>`, `and`, `or`, `~`, `Iff`） | `tauto` | 命題論理決定手続き（公理 0） | 対偶・ド・モルガン・分配則等の恒真式を一括証明 |
 | `a === b`（`@simp` 補助性質や関数定義を含む） | `simp` / `simp(*)` / `simp in h` | ボイラープレート自動合成 | ゴール・仮定 `h`・全体 `*` を定義展開と `@simp` で簡約 |
 | `f(a) === f(b)` | `congr` | `congrArg(f, ...)` | `a === b` の証明へ帰着 |
 | `a === c`（中間式 `b` を経由したい） | `trans(b)` または `calc { ... }` | 等式キャストの連鎖 | `a === b` と `b === c` に分割 |
 | `a === b`（仮定に `h: b === a` がある） | `symmetry` | `eqSym(...)` | ゴールを `b === a` に反転 |
 | `forall (x: A) => ...` または `P => Q` | `intro(x)` / `intros(x, y)` | `(x, y) => ...` | 束縛変数や前提を仮定へ移動 |
-| `P /\ Q` | `split` | `And.Intro(?, ?)`（2 要素タプル） | `P` と `Q` の 2 つのサブゴールに分割 |
-| `P \/ Q` | `left` または `right` | `Or.Inl(?)` / `Or.Inr(?)`（`Either`） | 証明する側の分岐を選択 |
+| `P and Q` | `split` | `And(?, ?)`（2 要素タプル） | `P` と `Q` の 2 つのサブゴールに分割 |
+| `P or Q` | `left` または `right` | `Or.Left(?)` / `Or.Right(?)`（`Either`） | 証明する側の分岐を選択 |
 | `exists (x: A) => P(x)` | `exists(witness)` | `Exists.Intro(w, ?)`（値と証拠のペア） | 具体的な証人（witness）を提示 |
-| 命題論理の組合せ（`=>`, `/\`, `\/`, `~`） | `auto`（または `tautic`） | ボイラープレート自動合成 | 探索を行い、カーネル検証済みの証明項を合成 |
+| 命題論理の組合せ（`=>`, `and`, `or`, `~`） | `auto`（または `tautic`） | ボイラープレート自動合成 | 探索を行い、カーネル検証済みの証明項を合成 |
 | 矛盾する等式仮定 `h: 0 === Nat.Succ(n)` や `true === false` | `discriminate(h)` | 到達不能分岐の消去（`Nothing`） | コンストラクタの非交性により任意のゴールを閉じる |
 | 同一コンストラクタの等式 `h: Nat.Succ(a) === Nat.Succ(b)` | `injection(h, eqAB)` | コンストラクタ引数分解 | 引数の等式 `eqAB : a === b` を仮定に追加 |
-| 仮定に `h: False` がある、または `P` と `~P` の両方がある | `contradiction` | `False` の空 `match` | 矛盾から即座にゴールを閉じる |
+| 仮定に `h: False` がある、または `P` と `not P` の両方がある | `contradiction` | `False` の空 `match` | 矛盾から即座にゴールを閉じる |
 | 背理法的に `False` を導きたい | `exfalso` | `absurd(falseProof)` | ゴールを `False` に変更 |
 
 ## パターン 1: 連続書き換え（`rewrite` / `rewriteRev`）
@@ -70,7 +70,7 @@ import Prelude.*
 import Nat.*
 
 property bleTotalExample(left: Nat, right: Nat):
-  (ble(left, right) === true) \/ (ble(right, left) === true) = by {
+  (ble(left, right) === true) or (ble(right, left) === true) = by {
   revert(right)
   exact(bleTotal(left))
 }
@@ -142,7 +142,7 @@ property rewriteHyp(a: Nat, b: Nat, c: Nat, hEq: a === b, hLe: Le(a + 1, c)): Le
 }
 
 // フラット分解（`obtain`）と全サブゴール連鎖（`<;>`, `by_cases`, `first`, `try`, `all`）
-property totalOrder(a: Nat, b: Nat): (ble(a, b) === true) \/ (ble(b, a) === true) = by {
+property totalOrder(a: Nat, b: Nat): (ble(a, b) === true) or (ble(b, a) === true) = by {
   by_cases(ble(a, b), cmp) <;> first { { left; omega } | { right; omega } }
 }
 ```
@@ -161,8 +161,8 @@ property swapArgs(P: Prop, Q: Prop, R: Prop): (P => Q => R) => (Q => P => R) = b
   exact(f(p, q))
 }
 
-// `/\` はペア（`obtain` で分解）、`\/` は Either（`left` で `Inl` を選ぶ）。
-property andImpliesOr(P: Prop, Q: Prop): (P /\ Q) => (P \/ Q) = by {
+// `and` はペア（`obtain` で分解）、`or` は Either（`left` で `Inl` を選ぶ）。
+property andImpliesOr(P: Prop, Q: Prop): (P and Q) => (P or Q) = by {
   intro(h)
   obtain(hp, hq) = h
   left
@@ -170,7 +170,7 @@ property andImpliesOr(P: Prop, Q: Prop): (P /\ Q) => (P \/ Q) = by {
 }
 
 // ペアを作るには両方の要素を渡す。
-property andFromBoth(P: Prop, Q: Prop, hp: P, hq: Q): Q /\ P = by {
+property andFromBoth(P: Prop, Q: Prop, hp: P, hq: Q): Q and P = by {
   split
   exact(hq)
   exact(hp)
@@ -187,7 +187,7 @@ property hasSuccessor(n: Nat): exists (m: Nat) => m === Nat.Succ(n) = by {
 
 ```scala
 property sixTimesSeven: 6 * 7 === 42 = by { refl }       // プログラムを実行して閉じる
-property threeIsNotTen: ~Le(10, 3) = by { decide }       // 決定可能なので評価して判定
+property threeIsNotTen: not Le(10, 3) = by { decide }       // 決定可能なので評価して判定
 
 // 異なるコンストラクタは衝突せず、同じコンストラクタは単射。
 property succIsNotZero(n: Nat, h: Nat.Succ(n) === 0): False = by {
@@ -199,8 +199,8 @@ property succCancel(a: Nat, b: Nat, h: Nat.Succ(a) === Nat.Succ(b)): a === b = b
   exact(eq)
 }
 
-// `P` と `~P` が同時にあれば、どんなゴールも証明できる。
-property fromContradiction(P: Prop, hp: P, hnp: ~P): 1 === 2 = by {
+// `P` と `not P` が同時にあれば、どんなゴールも証明できる。
+property fromContradiction(P: Prop, hp: P, hnp: not P): 1 === 2 = by {
   contradiction
 }
 ```
@@ -245,7 +245,7 @@ property congruenceChain(f: Nat => Nat, a: Nat, b: Nat, c: Nat, h1: a === b, h2:
   cc
 }
 
-property distribute(P: Prop, Q: Prop, R: Prop): (P /\ (Q \/ R)) => ((P /\ Q) \/ (P /\ R)) = by {
+property distribute(P: Prop, Q: Prop, R: Prop): (P and (Q or R)) => ((P and Q) or (P and R)) = by {
   tauto
 }
 ```

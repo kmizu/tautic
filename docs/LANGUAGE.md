@@ -1,6 +1,81 @@
 # Tautic Language Guide
 
-Tautic uses a **programmer-friendly Scala 3 brace-delimited syntax** with **zero indentation sensitivity**. Every block, `enum`, `module`, `match`, `if`/`else`, and `by` tactic script uses explicit `{ ... }` braces.
+Every `def` body requires braces, even for one expression. With `import Prelude.*`, write `def abs(n: BigInt): BigInt = { if (n < 0) 0 - n else n }`. This also applies to `partial def` and each definition in `mutual`. Wrap a `do` block as `= { do { ... } }`. Omitting the outer braces raises `P082`. Proofs still use `property ... = by { ... }`.
+
+`BigInt` is the arbitrary-precision signed integer type. `Nat` is for natural numbers. Replace the old type name `Z` with `BigInt`. Literals like `42z` and `-1z` are unchanged.
+
+Replace `strToZ`, `strIsZ`, `zToString`, `parseZ` and `zMod` with `strToBigInt`, `strIsBigInt`, `bigIntToString`, `parseBigInt` and `bigIntMod` respectively. Invalid input gives `0z` with `strToBigInt`. Use `parseBigInt` from `String.*` to distinguish invalid input from zero. It returns `Option[BigInt]`. The `Math.*` functions now end in `BigInt`, as in `absBigInt` and `powBigInt`.
+
+Tautic uses Scala-style braces and ignores indentation. Write `if (condition) a else b` and use braces for branches with several statements.
+
+## Everyday syntax
+
+```tautic
+object Alerts {
+  import List.*
+
+  def labels(lines: List[String]): List[String] = {
+    lines.filter { line => line.contains("ERROR") }.map { line =>
+      val message = line.trim
+      "alert: " + message
+    }
+  }
+
+  def main = { labels(["ok", " ERROR timeout "]) }
+  property result: main === ["alert: ERROR timeout"] = by { refl }
+}
+```
+
+- Group declarations in `object Name { ... }`. The older `module` spelling remains valid. Group nullary cases as `enum Color { case Red, Green, Blue }`.
+- Write `List[A]` for the type and `[a, b]` or `[]` for values. Match with `case []` and `case x :: xs`. Function arguments and list elements can have a trailing comma.
+- Pass a final callback as `choose(a, b) { (x, y) => x.length - y.length }`. Its type can be `(String, String) => BigInt` or `(x: String, y: String) => BigInt`. A thunk has type `() => A`. Call it with `f()`. The value `()` denotes `Unit.Mk`.
+- Use `+` between strings and `++` between lists. Use `n.toString` for a `BigInt` or interpolate it with `s"count=${n}"`. String methods include `.length`, `.trim`, `.contains(s)`, `.startsWith(s)`, `.indexOf(s)`, `.slice(start, end)` and `.replace(old, replacement)`.
+- Write `Eff[Console, String]` for a console computation. The first executed `yield` exits just the enclosing `do` block. In a job, `lines(path, seed) { (acc, line) => ... }` folds a file.
+- With `Pooled.*` and `Resources.*`, use `parallel.group(limit = 2)(first, second)` for delayed effects. `parallel.dynamic(groups, limit = 4)` refills each free worker, while `parallel.pooled(limit = 4)(a, b)` joins each round. These forms default to `ResourceRow` and accept an explicit row such as `parallel.dynamic[Row](groups, limit = 4)`. Use `parallel(limit = 2)(...)` for resource-checked jobs.
+- Use `localMemory(["old"]) { cells => cells(0) = "new"; cells(0) }` for private mutable cells. `Region { cells => ... }` builds a reusable program. Bind a read with `val old = cells(i)` before using it in a branch or closure. The array itself cannot escape. An invalid index returns `None`.
+
+See [ScalaStyle](../examples/ScalaStyle.taut), [ShardAudit](../examples/ShardAudit.taut) and [PrivateMemory](../examples/PrivateMemory.taut) for checked examples.
+
+## Operator declarations
+
+Import `Prelude.*` for `not A`, `A and B` and `A or B`. The expression `not x === y` means `not (x === y)`, and `not A and B` means `(not A) and B`. Both infix connectives now associate to the left. Write `A and (B and C)` to retain the previous grouping.
+
+~~~tautic
+import Prelude.*
+
+prefix(75) def twice(n: BigInt): BigInt = { n + n }
+infix(55, none) def divides(a: BigInt, b: BigInt): Prop = { b % a === 0 }
+
+property even: 3z divides twice 6z = by { refl }
+property direct: divides(3z, twice(6z)) = by { refl }
+~~~
+
+Use an identifier or a symbol with a mandatory alphabetic alias. For example, `infix(70, left) def <+> alias plus(a: BigInt, b: BigInt): BigInt = { a + b }` makes `a <+> b` and `plus(a, b)` equivalent. Aliases match `[A-Za-z][A-Za-z0-9_]*`. The parser picks the longest visible spelling. Built-in spellings and comment delimiters are reserved. See [Symbols.taut](../examples/Symbols.taut). A prefix function needs one value argument and an infix function needs two, excluding type arguments. Higher numbers bind more tightly (1–99). Infix operators take `left`, `right` or `none`. Parenthesize chains of non-associative operators and equal-precedence operators with different associativity. Run `tautic surface examples/Logic.taut --json` to inspect local and imported operators without checking bodies. The generated `target/interfaces/*.tauti` files can be deleted and rebuilt.
+
+## Constructing and matching proofs
+
+A proof of `A and B` contains both proofs. Build it and match it with `And(a, b)`. For `A or B`, use `Or.Left(a)` or `Or.Right(b)`. The tags distinguish the two choices even for `A or A`. The operator `and` binds more tightly than `or`.
+
+~~~tautic
+object ProofValues {
+  import Prelude.*
+
+  def swap[A: Prop, B: Prop](p: A and B): B and A = {
+    p match {
+      case And(a, b) => And(b, a)
+    }
+  }
+
+  def flip[A: Prop, B: Prop](p: A or B): B or A = {
+    p match {
+      case Or.Left(a) => Or.Right(a)
+      case Or.Right(b) => Or.Left(b)
+    }
+  }
+}
+~~~
+
+See [ProofValues](../examples/ProofValues.taut) for the equal-type case. The elimination rules for `Prop` still apply. To branch on a tag at runtime, use `Either[A, B]`.
 
 ## Declarations
 
@@ -79,13 +154,13 @@ Import `WellFounded.*` to write fuel-free general recursive algorithms (such as 
 ```scala
 import WellFounded.*
 
-def quickSort(items: List[Nat]): List[Nat] = {
+def sortDemo(items: List[Nat]): List[Nat] = {
   items match {
     case [] => []
     case pivot :: rest => {
-      val smaller = filter((elem: Nat) => elem <= pivot, rest)
-      val larger = filter((elem: Nat) => pivot < elem, rest)
-      quickSort(smaller) ++ (pivot :: quickSort(larger))
+      val smaller = rest.filter { elem => elem <= pivot }
+      val larger = rest.filter { elem => pivot < elem }
+      sortDemo(smaller) ++ (pivot :: sortDemo(larger))
     }
   }
 } termination_by {
@@ -93,7 +168,7 @@ def quickSort(items: List[Nat]): List[Nat] = {
 }
 ```
 
-If an algorithm uses a custom measure decrease, supply an explicit `decreasing_by { ... }` tactic block or annotate a helper helper property with `@wf`.
+If an algorithm uses a custom measure decrease, supply an explicit `decreasing_by { ... }` tactic block or annotate a helper property with `@wf`.
 
 ### Sound Isolated General Recursion (`partial def`)
 For computations whose termination is unknown or unbounded (such as Collatz sequences or event loops), mark a function `partial def`. To preserve logical soundness:
@@ -116,7 +191,7 @@ partial def collatzSteps(value: Nat): Nat = {
 | Syntax | Meaning |
 |---|---|
 | `a === b`, `a !== b` | Propositional equality `Eq` and inequality `Not(Eq)` |
-| `P /\ Q`, `P \/ Q`, `~P` | Logical `And`, `Or`, `Not` |
+| `P and Q`, `P or Q`, `not P` | Logical `And`, `Or`, `Not` |
 | `forall (x: A) => B` | Dependent function / universal quantification (`Pi`) |
 | `exists (x: A) => P` | Existential proposition (`Exists`) |
 | `a + b`, `a - b`, `a * b` | `Nat` arithmetic (`add`, `sub`, `mul`) |

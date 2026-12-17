@@ -24,20 +24,21 @@ module VerifiedPayroll {
   case class PayEntry(
     employee: String,
     kind: PayKind,
-    amount: Z,
+    amount: BigInt,
     approved: Bool
   )
 
   case class PayrollLedger(
-    treasury: Z,
-    totalPaid: Z,
-    processedCount: Z,
-    skippedCount: Z
+    treasury: BigInt,
+    totalPaid: BigInt,
+    processedCount: BigInt,
+    skippedCount: BigInt
   )
 
   /** Initial ledger funded with `initialFunds`. */
-  def initialLedger(initialFunds: Z): PayrollLedger =
+  def initialLedger(initialFunds: BigInt): PayrollLedger = {
     PayrollLedger(initialFunds, 0z, 0z, 0z)
+  }
 
   /**
    * Process a single payroll entry.
@@ -65,12 +66,14 @@ module VerifiedPayroll {
   }
 
   /** Run an entire batch of payroll entries over a ledger. */
-  def runBatch(ledger: PayrollLedger, entries: List[PayEntry]): PayrollLedger =
+  def runBatch(ledger: PayrollLedger, entries: List[PayEntry]): PayrollLedger = {
     foldLeft[PayEntry, PayrollLedger](entries, ledger, processEntry)
+  }
 
   /** Format a human-readable payroll report using `s"..."` string interpolation. */
-  def formatReport(company: String, ledger: PayrollLedger): String =
+  def formatReport(company: String, ledger: PayrollLedger): String = {
     s"[${company}] treasury=${ledger.treasury}, paid=${ledger.totalPaid}, processed=${ledger.processedCount}, skipped=${ledger.skippedCount}"
+  }
 
   def formatEntry(entry: PayEntry): String = {
     val kindLabel: String = entry.kind match {
@@ -92,15 +95,16 @@ module VerifiedPayroll {
    *  - processedCount & skippedCount are non-negative
    *  - treasury + totalPaid === budget (exact money conservation!)
    */
-  def LedgerInv(budget: Z, ledger: PayrollLedger): Prop =
-    (0z <= ledger.treasury) /\
-    (0z <= ledger.totalPaid) /\
-    (0z <= ledger.processedCount) /\
-    (0z <= ledger.skippedCount) /\
+  def LedgerInv(budget: BigInt, ledger: PayrollLedger): Prop = {
+    (0z <= ledger.treasury) and
+    (0z <= ledger.totalPaid) and
+    (0z <= ledger.processedCount) and
+    (0z <= ledger.skippedCount) and
     (ledger.treasury + ledger.totalPaid === budget)
+  }
 
   /** Initial ledger satisfies `LedgerInv` whenever `0z <= budget`. */
-  property initialLedgerValid(budget: Z, hBudget: 0z <= budget):
+  property initialLedgerValid(budget: BigInt, hBudget: 0z <= budget):
     LedgerInv(budget, initialLedger(budget)) = by {
       auto_cases
     }
@@ -110,7 +114,7 @@ module VerifiedPayroll {
    * for EVERY possible `PayEntry` (approved/unapproved, positive/negative, over-budget/in-budget)!
    */
   property processEntryPreservesInv(
-    budget: Z,
+    budget: BigInt,
     ledger: PayrollLedger,
     entry: PayEntry,
     hInv: LedgerInv(budget, ledger)
@@ -123,7 +127,7 @@ module VerifiedPayroll {
    * preserves solvency and exact money conservation!
    */
   property runBatchPreservesInv(
-    budget: Z,
+    budget: BigInt,
     ledger: PayrollLedger,
     entries: List[PayEntry],
     hInv: LedgerInv(budget, ledger)
@@ -143,7 +147,7 @@ module VerifiedPayroll {
 
   /** End-to-end guarantee: starting from `initialLedger(budget)` and running any batch is always solvent and balanced. */
   property payrollBatchSafe(
-    budget: Z,
+    budget: BigInt,
     entries: List[PayEntry],
     hBudget: 0z <= budget
   ): LedgerInv(budget, runBatch(initialLedger(budget), entries)) = by {
@@ -160,7 +164,7 @@ module VerifiedPayroll {
   }
 
   /** Sample payroll batch for CLI execution and extraction smoke tests. */
-  def sampleEntries: List[PayEntry] =
+  def sampleEntries: List[PayEntry] = {
     List.Cons(
       PayEntry("Alice", PayKind.Salary, 5000z, true),
       List.Cons(
@@ -174,10 +178,13 @@ module VerifiedPayroll {
         )
       )
     )
+  }
 
-  def sampleReport: String =
+  def sampleReport: String = {
     formatReport("TauticCorp", runBatch(initialLedger(10000z), sampleEntries))
+  }
 
-  def main: AppIO[Unit] =
+  def main: AppIO[Unit] = {
     printLine(sampleReport)
+  }
 }

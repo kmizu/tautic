@@ -1,0 +1,57 @@
+module Region {
+  import List.*
+
+  // A program describes operations, never a reference to live storage.
+  enum Region: Type {
+    case Done(result: String)
+    case Read(index: BigInt, next: String => Region)
+    case Write(index: BigInt, value: String, more: Region)
+  }
+
+  def modifyCell(index: BigInt, update: String => String, more: Region): Region = {
+    Region.Read(index, (old: String) => Region.Write(index, update(old), more))
+  }
+
+  def swapCells(i: BigInt, j: BigInt, more: Region): Region = {
+    Region.Read(i, (left: String) => Region.Read(j, (right: String) =>
+      Region.Write(i, right, Region.Write(j, left, more))))
+  }
+
+  def cellAt(cells: List[String], i: BigInt): Option[String] = {
+    cells match {
+      case List.Nil => Option.None[String]
+      case List.Cons(s, tail) =>
+        if (i == 0z) Option.Some[String](s) else cellAt(tail, i - 1z)
+    }
+  }
+
+  def cellSet(cells: List[String], i: BigInt, value: String): List[String] = {
+    cells match {
+      case List.Nil => []
+      case List.Cons(s, tail) =>
+        if (i == 0z) value :: tail else s :: cellSet(tail, i - 1z, value)
+    }
+  }
+
+  def simulateRegion(program: Region, cells: List[String]): Option[String] = {
+    program match {
+      case Region.Done(s) => Option.Some[String](s)
+      case Region.Read(i, k) => cellAt(cells, i) match {
+        case Option.None => Option.None[String]
+        case Option.Some(s) => simulateRegion(k(s), cells)
+      }
+      case Region.Write(i, value, more) => cellAt(cells, i) match {
+        case Option.None => Option.None[String]
+        case Option.Some(_) => simulateRegion(more, cellSet(cells, i, value))
+      }
+    }
+  }
+
+  property readAfterWrite(old: String, value: String, tail: List[String]):
+    simulateRegion(Region.Write(0z, value, Region.Read(0z, (v: String) => Region.Done(v))),
+      old :: tail) === Option.Some[String](value) = by { refl }
+
+  property untouched(old: String, other: String, value: String):
+    simulateRegion(Region.Write(0z, value, Region.Read(1z, (v: String) => Region.Done(v))),
+      [old, other]) === Option.Some[String](other) = by { refl }
+}

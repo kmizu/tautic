@@ -114,35 +114,37 @@ module WellFounded {
 
   // Transparent (computational) accessibility proof so NbE computes well-founded functions!
   def accNatHelper(bound: Nat):
-    forall (value: Nat) => (ble(value, bound) === true) => Acc[Nat, Lt](value) = by {
-    induction(bound) {
-      case Zero => {
-        intros(value, leZero)
-        exact(
-          Acc.Intro[Nat, Lt](
-            value,
-            (smaller: Nat, ltProof: Lt(smaller, value)) =>
-              absurdProp[Acc[Nat, Lt](smaller)](
-                trueIsNotFalse(
-                  eqSym(
-                    ble(Nat.Succ(smaller), 0),
-                    true,
-                    bleTrans(Nat.Succ(smaller), value, 0, ltProof, leZero)
+    forall (value: Nat) => (ble(value, bound) === true) => Acc[Nat, Lt](value) = {
+    by {
+      induction(bound) {
+        case Zero => {
+          intros(value, leZero)
+          exact(
+            Acc.Intro[Nat, Lt](
+              value,
+              (smaller: Nat, ltProof: Lt(smaller, value)) =>
+                absurdProp[Acc[Nat, Lt](smaller)](
+                  trueIsNotFalse(
+                    eqSym(
+                      ble(Nat.Succ(smaller), 0),
+                      true,
+                      bleTrans(Nat.Succ(smaller), value, 0, ltProof, leZero)
+                    )
                   )
                 )
-              )
+            )
           )
-        )
-      }
-      case Succ(predBound, ih) => {
-        intros(value, leSucc)
-        exact(
-          Acc.Intro[Nat, Lt](
-            value,
-            (smaller: Nat, ltProof: Lt(smaller, value)) =>
-              ih(smaller, bleTrans(Nat.Succ(smaller), value, Nat.Succ(predBound), ltProof, leSucc))
+        }
+        case Succ(predBound, ih) => {
+          intros(value, leSucc)
+          exact(
+            Acc.Intro[Nat, Lt](
+              value,
+              (smaller: Nat, ltProof: Lt(smaller, value)) =>
+                ih(smaller, bleTrans(Nat.Succ(smaller), value, Nat.Succ(predBound), ltProof, leSucc))
+            )
           )
-        )
+        }
       }
     }
   }
