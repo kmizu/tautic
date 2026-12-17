@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -29,15 +30,7 @@ jobs:
           cache: sbt
       - name: Configure Maven Central mirrors for sbt and Coursier
         run: |
-          mkdir -p ~/.sbt
-          cat > ~/.sbt/repositories <<'EOF'
-          [repositories]
-          local
-          google-central: https://maven-central.storage-download.googleapis.com/maven2/
-          apache-central: https://repo.maven.apache.org/maven2/
-          maven-central
-          EOF
-          echo "SBT_OPTS=-Dsbt.override.build.repos=true -Dsbt.repository.config=$HOME/.sbt/repositories" >> "$GITHUB_ENV"
+          echo "SBT_OPTS=-Dsbt.override.build.repos=true -Dsbt.repository.config=$PWD/release/repositories" >> "$GITHUB_ENV"
       - uses: sbt/setup-sbt@v1
       - name: Run tests including native C and standalone JAR parity
         if: matrix.check == 'tests'

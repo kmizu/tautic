@@ -33,6 +33,17 @@ root / launcherClasspath := {
   IO.write((root / target).value / ".tautic.classpath", cp + "\n")
 }
 
+lazy val stageCli = taskKey[Unit]("Stage CLI JARs for release packaging")
+root / stageCli / aggregate := false
+root / stageCli := {
+  val jars = (root / Runtime / externalDependencyClasspath).value.files ++ Seq(
+    (root / Compile / packageBin).value, (kernel / Compile / packageBin).value)
+  val lib = (root / target).value / "cli-lib"
+  IO.delete(lib)
+  IO.createDirectory(lib)
+  jars.foreach(jar => IO.copyFile(jar, lib / jar.getName))
+}
+
 // Optional audit. Neither module acquires a Lean dependency at compile or run time.
 lazy val verifyLean = taskKey[Unit]("Prove kernel rules, replay Lean decisions and audit checked environments")
 root / verifyLean / aggregate := false

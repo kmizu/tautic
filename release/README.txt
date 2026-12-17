@@ -1,0 +1,15 @@
+Tautic @version@
+Requires JDK 25 on PATH. No sbt, Scala installation or dependency download needed.
+Keep bin, lib and stdlib together. Add bin to PATH for use outside this folder.
+
+Windows: bin\tautic.cmd check examples\ScalaStyle.taut --strict --total
+Unix:    bin/tautic check examples/ScalaStyle.taut --strict --total
+Try:     tautic run examples/Symbols.taut
+Editors: point the language server launcher at bin/tautic or bin/tautic.cmd.
+Native compilation requires a C compiler. The JDK is not bundled.
+
+https://github.com/kmizu/tautic/tree/v@version@
+Third-party JARs are unmodified. See notices/ for license texts.
+Scala compiler, libraries, interfaces and TASTy (scala/scala3) and
+compiler-interface and util-interface (sbt/zinc) are Apache-2.0.
+scala-asm (scala/scala-asm) uses the BSD 3-clause license.

@@ -1,0 +1,129 @@
+name: Release Tautic
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/verify.yml
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        name: Select distribution version
+        run: |
+          version=0.0.0-preview
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            version=${GITHUB_REF_NAME#v}
+            [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*)?$ ]] || exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: sbt
+      - uses: sbt/setup-sbt@v1
+      - name: Package the JVM CLI and dependencies
+        run: |
+          export SBT_OPTS="-Dsbt.override.build.repos=true -Dsbt.repository.config=$PWD/release/repositories"
+          sbt -batch "set ThisBuild / version := \"$VERSION\"" stageCli
+          python3 release/package_cli.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Package editor extensions and test grammars
+        run: |
+          rustup target add wasm32-wasip2
+          python3 -m pip install --target "$RUNNER_TEMP/tools" ziglang==0.14.1
+          export PATH="$RUNNER_TEMP/tools/ziglang:$PATH"
+          export RUSTFLAGS="--remap-path-prefix=$HOME=/build"
+          sed -i "s/^version = .*/version = \"$VERSION\"/" editors/zed/extension.toml.in
+          python3 editors/package-zed.py
+          cd editors/vscode
+          npm ci --ignore-scripts
+          npm pkg set version="$VERSION"
+          npm run package
+          node test.js
+          cd ../..
+          mv target/tautic.vsix "dist/tautic-$VERSION.vsix"
+          mv target/tautic-zed.zip "dist/tautic-zed-$VERSION.zip"
+          cd dist
+          sha256sum tautic-* > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distribution
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+
+  smoke:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: release
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: actions/download-artifact@v4
+        with:
+          name: distribution
+          path: dist
+      - name: Check exact archive and run CLI without sbt
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        shell: bash
+        run: |
+          (cd dist && if command -v sha256sum; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi)
+          if [[ $RUNNER_OS == Windows ]]; then python release/smoke.py; else python3 release/smoke.py; fi
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [verify, build, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: distribution
+          path: dist
+      - name: Publish verified files for the existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS
+          tag="v$VERSION"
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          flags=()
+          if [[ $VERSION == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$tag" --verify-tag --title "Tautic $VERSION" \
+            --generate-notes --notes "Use JDK 25 and the prebuilt CLI ZIP (Windows) or tar.gz (Linux/macOS). Extract the archive and add its bin directory to PATH. No sbt installation is required." \
+            "${flags[@]}" tautic-* SHA256SUMS

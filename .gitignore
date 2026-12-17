@@ -16,3 +16,4 @@ project/project/
 *.iml
 .DS_Store
 Thumbs.db
+/dist/

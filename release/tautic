@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -P "$(dirname "$0")/.." && pwd)
+export TAUTIC_STDLIB="${TAUTIC_STDLIB:-$root/stdlib}"
+exec java -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "$root/lib/*" tautic.Main "$@"
