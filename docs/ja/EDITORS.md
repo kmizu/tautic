@@ -8,13 +8,19 @@ bin/tautic check examples/ScalaStyle.taut
 
 Windows の PowerShell では `.\bin\tautic.cmd check examples\ScalaStyle.taut` を使います。初回はビルドに時間がかかります。リポジトリの `bin` を PATH に追加してエディタを再起動するか、以下の設定でランチャーを指定します。
 
+## プログラムの実行
+
+信頼できるプロジェクトで [HelloApp.taut](../../examples/HelloApp.taut) を開きます。VS Code では右上の ▶ または **Tautic: Run Current File** を選びます。Zed では `def main` の左側の実行ボタンか **task: spawn** から、OS に合う **Tautic: Run Current File** を選びます。現在のファイルを保存し、プロジェクトルートのターミナルで `tautic run` を実行します。標準入力を使えます。ファイル書き込みなどの副作用も実際に発生します。
+
+Zed の実行タスクは PATH 上の CLI を優先し、なければ言語サーバーが標準のデータディレクトリに取得した CLI を使います。初回のダウンロードが終わるまで待ってください。保存先や LSP のランチャーを独自に設定した場合は、ランチャーのあるディレクトリを PATH に追加してください。
+
 ## VS Code
 
 1. コマンドパレットで **Extensions: Install from VSIX...** を実行し、`target/tautic.vsix` を選びます。
 2. PATH を使わない場合、ユーザー設定の `tautic.executablePath` にランチャーの絶対パスを指定します。例は `C:\dev\tautic\bin\tautic.cmd` です。引数や引用符は付けません。
 3. 信頼できるフォルダーで `.taut` を開きます。設定変更後は **Tautic: Restart Language Server** を実行します。
 
-TextMate による色分けと `def`、`property`、`do`、`infix` のスニペットを収録しています。
+TextMate による色分けと `object`、`def`、`property`、`do`、`infix` のスニペットを収録しています。
 
 ## Zed
 

@@ -29,7 +29,7 @@ class PracticalVerifSuite extends FunSuite {
 
   test("s\"...\" string interpolation supports String, BigInt, Bool, Int32, expressions, and $$ escape") {
     checkOk(
-      """module InterpTest {
+      """object InterpTest {
         |  import Prelude.*
         |  import String.*
         |  import MachineInt.*
@@ -51,7 +51,7 @@ class PracticalVerifSuite extends FunSuite {
 
   test("s\"...\" rejects unsupported interpolated expression types with E074") {
     checkErr(
-      """module InterpBadType {
+      """object InterpBadType {
         |  import Prelude.*
         |  import List.*
         |  def bad(xs: List[BigInt]): String = { s"items=$xs" }
@@ -63,7 +63,7 @@ class PracticalVerifSuite extends FunSuite {
 
   test("record.copy(...) supports partial updates, multi-field updates, and generic records") {
     checkOk(
-      """module RecordCopyTest {
+      """object RecordCopyTest {
         |  import Prelude.*
         |
         |  case class Account(owner: String, balance: BigInt, active: Bool)
@@ -99,7 +99,7 @@ class PracticalVerifSuite extends FunSuite {
 
   test("record.copy(...) rejects unknown field names with E073") {
     checkErr(
-      """module RecordCopyBadField {
+      """object RecordCopyBadField {
         |  import Prelude.*
         |  case class Account(owner: String, balance: BigInt)
         |  def bad(acc: Account): Account = { acc.copy(nonexistent = 1z) }
@@ -111,7 +111,7 @@ class PracticalVerifSuite extends FunSuite {
 
   test("auto_cases discharges nested enum, Bool, and record invariants in one tactic") {
     checkOk(
-      """module AutoCasesTest {
+      """object AutoCasesTest {
         |  import Prelude.*
         |
         |  enum Tier: Type {

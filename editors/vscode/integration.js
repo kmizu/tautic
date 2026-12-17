@@ -47,7 +47,22 @@ exports.run = async () => {
       await new Promise(resolve=>setTimeout(resolve,100));
     assert(vscode.languages.getDiagnostics(doc.uri).length,'diagnostics');
     await waitForText('Diagnostic');
-    fs.writeFileSync(report,'PASS symbols, completion, hover, proof hover, InfoView rendering, pin, cursor and edit updates, diagnostics');
+    const runFile = path.join(path.dirname(doc.fileName), 'Run example.taut');
+    fs.copyFileSync(path.join(root, 'examples/HelloApp.taut'), runFile);
+    const program = await vscode.workspace.openTextDocument(runFile);
+    await vscode.window.showTextDocument(program);
+    const done = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error('Run task timed out')), 60000);
+      const sub = vscode.tasks.onDidEndTaskProcess(e => {
+        if (e.execution.task.definition.type !== 'tautic') return;
+        clearTimeout(timer);
+        sub.dispose();
+        resolve(e.exitCode);
+      });
+    });
+    await vscode.commands.executeCommand('tautic.run');
+    assert.equal(await done, 0, 'Run Current File');
+    fs.writeFileSync(report,'PASS run, symbols, completion, hover, proof hover, InfoView rendering, pin, cursor and edit updates, diagnostics');
   } catch(e) {
     fs.writeFileSync(report,String(e.stack));
     throw e;

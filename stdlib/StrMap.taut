@@ -1,4 +1,4 @@
-module StrMap {
+object StrMap {
   import Prelude.*
   import List.*
   import String.*

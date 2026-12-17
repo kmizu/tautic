@@ -10,7 +10,7 @@ import tautic.extract.{Erasure, JsEmitter, Scala3Emitter, TsEmitter}
  */
 object Repl {
   def run(searchPaths: List[Path]): Unit = {
-    println("Tautic v0.1.0 — Sound Dependently-Typed Program Verifier (Scala 3 brace syntax)")
+    println(s"Tautic v${tautic.Main.Version} — Sound Dependently-Typed Program Verifier (Scala 3 brace syntax)")
     println("Type declarations (multi-line { ... } supported), #check, #eval, :load <file>, :extract scala3|ts|js, :env, :help, or :quit")
 
     var env = ElabEnv(searchPaths = searchPaths)

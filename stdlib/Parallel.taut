@@ -1,4 +1,4 @@
-module Parallel {
+object Parallel {
   import Prelude.*
   import List.*
   import Effect.*

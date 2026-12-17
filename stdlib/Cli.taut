@@ -1,4 +1,4 @@
-module Cli {
+object Cli {
   import Prelude.*
   import List.*
   import String.*

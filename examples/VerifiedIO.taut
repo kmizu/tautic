@@ -1,4 +1,4 @@
-module VerifiedIO {
+object VerifiedIO {
   import Prelude.*
   import Nat.*
   import List.*

@@ -1,4 +1,4 @@
-module Web {
+object Web {
   import Prelude.*
   import List.*
   import String.*

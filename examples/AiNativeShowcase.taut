@@ -1,4 +1,4 @@
-module AiNativeShowcase {
+object AiNativeShowcase {
   import Prelude.*
   import List.*
   import String.*

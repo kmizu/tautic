@@ -1,4 +1,4 @@
-module VerifiedEscrowApp {
+object VerifiedEscrowApp {
   import Prelude.*
   import List.*
   import String.*

@@ -17,7 +17,7 @@ object SyntaxGuide {
     Template("And", "Build a proof of A and B", "And(a, b)"),
     Template("Or.Left", "Build a proof of A or B from A", "Or.Left(a)"),
     Template("Or.Right", "Build a proof of A or B from B", "Or.Right(b)"),
-    Template("object", "Group declarations in a module", "object Main {\n  import Prelude.*\n}"),
+    Template("object", "Group declarations in an object", "object Main {\n  import Prelude.*\n}"),
     Template("map", "Transform a list (import List.*)", """["a", "b"].map { s => s.length }"""),
     Template("do", "Sequential console operations (import Effect.*)",
       """do {

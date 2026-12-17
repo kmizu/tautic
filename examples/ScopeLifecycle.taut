@@ -1,4 +1,4 @@
-module ScopeLifecycle {
+object ScopeLifecycle {
   import Prelude.*
   import List.*
 

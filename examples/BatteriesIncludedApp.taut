@@ -1,4 +1,4 @@
-module BatteriesIncludedApp {
+object BatteriesIncludedApp {
   import Prelude.*
   import List.*
   import String.*

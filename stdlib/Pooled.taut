@@ -1,4 +1,4 @@
-module Pooled {
+object Pooled {
   import Parallel.*
 
   // Only the outer Parallel starts workers. The planner rotates nonempty

@@ -1,4 +1,4 @@
-module Prelude {
+object Prelude {
 
   enum Unit: Type {
     case Mk

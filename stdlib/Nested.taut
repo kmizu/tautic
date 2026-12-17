@@ -1,4 +1,4 @@
-module Nested {
+object Nested {
   import Parallel.*
 
   // Interpret one child at a time on the caller's slot. Catch only this

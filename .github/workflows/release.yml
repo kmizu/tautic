@@ -127,5 +127,5 @@ jobs:
           flags=()
           if [[ $VERSION == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$tag" --verify-tag --title "Tautic $VERSION" \
-            --generate-notes --notes "Use JDK 25 and the prebuilt CLI ZIP (Windows) or tar.gz (Linux/macOS). Extract the archive and add its bin directory to PATH. No sbt installation is required." \
+            --generate-notes --notes "Install JDK 25 once. In VS Code use Extensions: Install from VSIX (on Windows, avoid double-clicking the file). For Zed extract the Zed ZIP into extensions/installed with Zed closed. Both editors support Run Current File. For standalone CLI use the ZIP or tar.gz and add its bin directory to PATH. No sbt required." \
             "${flags[@]}" tautic-* SHA256SUMS

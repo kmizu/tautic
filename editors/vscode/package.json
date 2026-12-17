@@ -4,7 +4,7 @@
   "publisher": "kmizu",
   "displayName": "Tautic",
   "description": "Tautic syntax, interactive proof InfoView, suggestions and language server support",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "repository": "https://github.com/kmizu/tautic",
   "engines": {
     "vscode": "^1.85.0"
@@ -23,6 +23,12 @@
   },
   "contributes": {
     "commands": [
+      {
+        "command": "tautic.run",
+        "title": "Tautic: Run Current File",
+        "icon": "$(play)",
+        "enablement": "editorLangId == tautic && isWorkspaceTrusted"
+      },
       {
         "command": "tautic.restart",
         "title": "Tautic: Restart Language Server"
@@ -78,6 +84,11 @@
     "menus": {
       "editor/title": [
         {
+          "command": "tautic.run",
+          "when": "editorLangId == tautic && resourceScheme == file",
+          "group": "navigation@1"
+        },
+        {
           "command": "tautic.infoView",
           "when": "editorLangId == tautic",
           "group": "navigation"
@@ -99,7 +110,7 @@
     "language-configuration.json",
     "tautic.tmLanguage.json",
     "snippets.json",
-    "runtime/**",
+    "dist/runtime/**",
     "LICENSE",
     "README.md"
   ],

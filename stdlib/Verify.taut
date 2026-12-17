@@ -1,4 +1,4 @@
-module Verify {
+object Verify {
   import Prelude.*
   import List.*
 

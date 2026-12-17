@@ -28,7 +28,7 @@ class AiNativeLangSuite extends FunSuite {
   test("E090 CounterexampleFinder refutes false properties, buggy ensures contracts, and broken machines") {
     // 1. False property with `= verify`
     val falsePropSrc =
-      """module BadProp {
+      """object BadProp {
         |  import Prelude.*
         |  property alwaysNonPos(x: BigInt): (x <= 0z) === true = verify
         |}""".stripMargin
@@ -44,7 +44,7 @@ class AiNativeLangSuite extends FunSuite {
 
     // 2. Buggy `ensures` contract
     val badEnsuresSrc =
-      """module BadEnsures {
+      """object BadEnsures {
         |  import Prelude.*
         |  def badInc(x: BigInt): BigInt ensures (r => (r < x) === true) = { x + 1z }
         |}""".stripMargin
@@ -58,7 +58,7 @@ class AiNativeLangSuite extends FunSuite {
 
     // 3. Buggy `machine` action violating invariant
     val badMachineSrc =
-      """module BadMachine {
+      """object BadMachine {
         |  import Prelude.*
         |  machine Counter {
         |    state {
@@ -83,7 +83,7 @@ class AiNativeLangSuite extends FunSuite {
 
   test("@ground + automatic ensures contract propagation works symbolically and reduces concretely") {
     val src =
-      """module GroundContractTest {
+      """object GroundContractTest {
         |  import Prelude.*
         |
         |  @ground
@@ -118,7 +118,7 @@ class AiNativeLangSuite extends FunSuite {
 
   test("bidirectional constructor type inference elides [TypeArgs] on Ok, Err, Some, None, Nil, Pair") {
     val src =
-      """module BiDirCtors {
+      """object BiDirCtors {
         |  import Prelude.*
         |  import List.*
         |  import Result.*
@@ -144,7 +144,7 @@ class AiNativeLangSuite extends FunSuite {
 
   test("unified verify { claim(...); induct(xs) } discharges recursive list properties 100% axiom-free") {
     val src =
-      """module VerifyBlockTest {
+      """object VerifyBlockTest {
         |  import Prelude.*
         |  import List.*
         |  import Nat.*
@@ -169,7 +169,7 @@ class AiNativeLangSuite extends FunSuite {
 
   test("machine construct synthesizes LTL safety proofs and erases all proofs across all 5 extraction targets") {
     val src =
-      """module MachineExtractTest {
+      """object MachineExtractTest {
         |  import Prelude.*
         |  import List.*
         |
@@ -243,7 +243,7 @@ class AiNativeLangSuite extends FunSuite {
       Json.obj(
         "id" -> Json.Num(1),
         "method" -> Json.Str("loadSource"),
-        "params" -> Json.obj("source" -> Json.Str("module RpcTest { import Prelude.* }"))
+        "params" -> Json.obj("source" -> Json.Str("object RpcTest { import Prelude.* }"))
       )
     )
     assertEquals(loadRes.field("ok"), Some(Json.Bool(true)))
@@ -297,7 +297,7 @@ class AiNativeLangSuite extends FunSuite {
     try {
       Files.writeString(
         tmpFile,
-        """module SynthSample {
+        """object SynthSample {
           |  import Prelude.*
           |  property canProve(x: BigInt): (x <= x + 1z) === true = by { ?okHole }
           |  property cannotProve(x: BigInt): (x <= 0z) === true = by { ?badHole }
@@ -324,7 +324,7 @@ class AiNativeLangSuite extends FunSuite {
 
   test("AiDiagnostics populates compact structured diff payload on E042 type mismatch") {
     val mismatchSrc =
-      """module MismatchDiff {
+      """object MismatchDiff {
         |  import Prelude.*
         |  def bad(b: Bool): BigInt = { b }
         |}""".stripMargin
@@ -339,7 +339,7 @@ class AiNativeLangSuite extends FunSuite {
 
   test("E061 fuzzy symbol grounding suggests didYouMean candidates and SpecRetriever ranks relevant specs") {
     val typoSrc =
-      """module TypoTest {
+      """object TypoTest {
         |  import Prelude.*
         |  import String.*
         |  def badLen(s: String): BigInt = { strLength(s) }
@@ -367,7 +367,7 @@ class AiNativeLangSuite extends FunSuite {
     try {
       Files.writeString(
         tmpFile,
-        """module AutoPatch {
+        """object AutoPatch {
           |  import Prelude.*
           |  import List.*
           |
@@ -402,7 +402,7 @@ class AiNativeLangSuite extends FunSuite {
 
   test("#refute directive succeeds on refutable specs and fails with E091 on valid tautologies") {
     val okRefuteSrc =
-      """module OkRefute {
+      """object OkRefute {
         |  import Prelude.*
         |  #refute forall (x: BigInt) -> (x <= 0z) === true
         |}""".stripMargin
@@ -410,7 +410,7 @@ class AiNativeLangSuite extends FunSuite {
     assert(env.directives.exists(d => d.directive == "refute" && d.output.contains("REFUTED")))
 
     val badRefuteSrc =
-      """module BadRefute {
+      """object BadRefute {
         |  import Prelude.*
         |  #refute forall (x: BigInt) -> (x <= x) === true
         |}""".stripMargin
@@ -500,7 +500,7 @@ class AiNativeLangSuite extends FunSuite {
         "id" -> Json.Num(4),
         "method" -> Json.Str("synthHoles"),
         "params" -> Json.obj(
-          "source" -> Json.Str("module RpcSynth { import Prelude.*; property ok(x: BigInt): (x <= x + 1z) === true = by { ?h } }"),
+          "source" -> Json.Str("object RpcSynth { import Prelude.*; property ok(x: BigInt): (x <= x + 1z) === true = by { ?h } }"),
           "strict" -> Json.Bool(true)
         )
       )
@@ -512,7 +512,7 @@ class AiNativeLangSuite extends FunSuite {
 
   test("anonymous property (`property:`, `property(x: BigInt):`, `property[A](...):`) verifies without polluting namespace") {
     val okSrc =
-      """module AnonProps {
+      """object AnonProps {
         |  import Prelude.*
         |  import List.*
         |  import Csv.*
@@ -528,7 +528,7 @@ class AiNativeLangSuite extends FunSuite {
 
     // False anonymous property is still refuted with E090!
     val badSrc =
-      """module BadAnon {
+      """object BadAnon {
         |  import Prelude.*
         |  property(x: BigInt): (x <= 0z) === true = verify
         |}""".stripMargin
@@ -539,7 +539,7 @@ class AiNativeLangSuite extends FunSuite {
 
     // `sorry` inside an anonymous property is still tracked in `allAxiomsUsed`!
     val sorrySrc =
-      """module SorryAnon {
+      """object SorryAnon {
         |  import Prelude.*
         |  property: False = by { sorry }
         |}""".stripMargin

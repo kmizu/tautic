@@ -98,7 +98,7 @@ object SurfaceModules {
   * data is a syntax index only. A normal check still parses and checks each module.
   */
 private object InterfaceCache {
-  private val version = 3
+  private val version = 4
   private def hash(s: String): String =
     java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(UTF_8)))
   private def location(path: Path, cache: Path): Path =

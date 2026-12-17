@@ -1,4 +1,4 @@
-module VerifiedTaskTrackerApp {
+object VerifiedTaskTrackerApp {
   import Prelude.*
   import List.*
   import String.*

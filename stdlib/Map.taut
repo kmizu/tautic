@@ -1,4 +1,4 @@
-module Map {
+object Map {
   import Prelude.*
   import Nat.*
 

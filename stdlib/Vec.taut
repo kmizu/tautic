@@ -1,4 +1,4 @@
-module Vec {
+object Vec {
   import Prelude.*
   import Nat.*
 

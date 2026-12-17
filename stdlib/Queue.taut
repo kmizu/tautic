@@ -1,4 +1,4 @@
-module Queue {
+object Queue {
   import Prelude.*
   import Nat.*
   import List.*

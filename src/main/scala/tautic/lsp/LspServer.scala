@@ -67,7 +67,7 @@ final class LspServer(searchPaths: List[Path]) {
         val result = Json.obj(
           "serverInfo" -> Json.obj(
             "name" -> Json.Str("tautic-lsp"),
-            "version" -> Json.Str("0.1.0")
+            "version" -> Json.Str(tautic.Main.Version)
           ),
           "capabilities" -> Json.obj(
             "textDocumentSync" -> Json.Num(1), // Full sync

@@ -1,4 +1,4 @@
-module Region {
+object Region {
   import List.*
 
   // A program describes operations, never a reference to live storage.

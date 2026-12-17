@@ -8,9 +8,15 @@ bin/tautic check examples/ScalaStyle.taut
 
 On Windows run `.\bin\tautic.cmd check examples\ScalaStyle.taut`. The first run may compile the project. Add the checkout's `bin` to PATH and restart the editor, or configure an absolute path below.
 
+## Run a program
+
+Open [HelloApp.taut](../examples/HelloApp.taut) in a trusted project. In VS Code click ▶ or choose **Tautic: Run Current File**. In Zed use the gutter next to `def main` or **task: spawn** and select **Tautic: Run Current File** for Windows or Linux/macOS. The task saves the current file, runs `tautic run` and opens an interactive terminal at the project root. Running a program can perform real I/O.
+
+Zed tasks use a CLI on PATH or the CLI downloaded by the language server in Zed's default data directory. For a custom data directory or a custom LSP launcher, add the launcher's bin directory to PATH. Wait for the first download to complete before running.
+
 ## VS Code
 
-Choose **Extensions: Install from VSIX...** and select `target/tautic.vsix`. In a trusted folder open a Tautic file. If needed, set the user setting `tautic.executablePath` to the launcher path without arguments or surrounding quotes and run **Tautic: Restart Language Server**. The extension includes TextMate highlighting and snippets for `def`, `property`, `do` and `infix`.
+Choose **Extensions: Install from VSIX...** and select `target/tautic.vsix`. In a trusted folder open a Tautic file. If needed, set the user setting `tautic.executablePath` to the launcher path without arguments or surrounding quotes and run **Tautic: Restart Language Server**. The extension includes TextMate highlighting and snippets for `object`, `def`, `property`, `do` and `infix`.
 
 ## Zed
 

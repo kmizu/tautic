@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import zipfile
 
-dest = Path(__file__).resolve().parent / "vscode/runtime"
+dest = Path(__file__).resolve().parent / "vscode/dist/runtime"
 with zipfile.ZipFile(sys.argv[1]) as archive:
     files = {}
     for name in archive.namelist():

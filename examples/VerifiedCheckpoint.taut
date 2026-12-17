@@ -1,4 +1,4 @@
-module VerifiedCheckpoint {
+object VerifiedCheckpoint {
   import Prelude.*
   import List.*
   import String.*

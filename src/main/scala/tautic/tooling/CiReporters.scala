@@ -66,7 +66,7 @@ object CiReporters {
             "tool" -> Json.obj(
               "driver" -> Json.obj(
                 "name" -> Json.Str("Tautic"),
-                "version" -> Json.Str("0.1.0"),
+                "version" -> Json.Str(tautic.Main.Version),
                 "informationUri" -> Json.Str("https://kmizu.github.io/tautic/"),
                 "rules" -> Json.Arr(rules)
               )

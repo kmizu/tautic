@@ -1,4 +1,4 @@
-module CheckedTasks {
+object CheckedTasks {
   import Resources.*
 
   // Keep the relation between a job and its actual keys even before admission.

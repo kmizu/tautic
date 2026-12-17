@@ -1,4 +1,4 @@
-module PracticalProving {
+object PracticalProving {
   import Prelude.*
   import Nat.*
   import List.*

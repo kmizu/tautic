@@ -1,4 +1,4 @@
-module VerifiedPayroll {
+object VerifiedPayroll {
   import Prelude.*
   import List.*
   import String.*

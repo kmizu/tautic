@@ -1,5 +1,6 @@
 """Build an installed-layout Zed extension for this checkout."""
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import sys
@@ -36,5 +37,8 @@ with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as out:
     out.writestr("tautic/extension.toml", manifest)
     for file in sorted((zed / "languages/tautic").iterdir()):
         if file.is_file():
-            out.write(file, "tautic/languages/tautic/" + file.name)
+            data = file.read_bytes()
+            if file.name == "tasks.json":
+                data = data.replace(b"runtime-0.1.3", b"runtime-" + os.getenv("TAUTIC_CLI_VERSION", "0.1.3").encode())
+            out.writestr("tautic/languages/tautic/" + file.name, data)
 print(archive)

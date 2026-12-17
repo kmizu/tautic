@@ -98,25 +98,33 @@ private[tautic] final class InfoView(trace: ProofTrace, env: Option[ElabEnv], er
     (pos.field("line").flatMap(_.asInt).getOrElse(0), pos.field("character").flatMap(_.asInt).getOrElse(0))
   }
 
-  // Only replace the hole itself. A term hole needs a tactic block around the suggestion.
+  // Limit edits to the offending keyword or proof hole in this document.
   def actions(uri: String, range: Json): Json = {
     import scala.math.Ordering.Implicits.*
     val start = cursor(range, "start")
     val end = cursor(range, "end")
+    def fix(title: String, span: Span, replacement: String): Json = {
+      val editRange = Json.obj("start" -> position(span.start), "end" -> position(span.end))
+      val edit = Json.obj("range" -> editRange, "newText" -> Json.Str(replacement))
+      Json.obj("title" -> Json.Str(title), "kind" -> Json.Str("quickfix"),
+        "edit" -> Json.obj("changes" -> Json.obj(uri -> Json.arr(edit))))
+    }
+    val migration = error.toList.collect {
+      case d if d.code == "P090" && d.span.file == trace.file &&
+          point(d.span.start) <= end && start <= point(d.span.end) =>
+        fix("Replace 'module' with 'object'", d.span, "object")
+    }
     val items = holes.toList.filter { case (s, _) =>
       point(s.start) <= end && start <= point(s.end)
     }.flatMap { case (span, state) =>
       val tacticHole = !termHoles.contains(span) && blocks.exists(_.steps.exists(_.span == span))
-      val editRange = Json.obj("start" -> position(span.start), "end" -> position(span.end))
       val current = view(point(span.start)._1, point(span.start)._2).getOrElse(View(state, "Hole", None, None))
       current.suggestions.map { suggestion =>
         val replacement = if (tacticHole) suggestion.tactic else "by { " + suggestion.tactic + " }"
-        val edit = Json.obj("range" -> editRange, "newText" -> Json.Str(replacement))
-        Json.obj("title" -> Json.Str("Try " + replacement), "kind" -> Json.Str("quickfix"),
-          "edit" -> Json.obj("changes" -> Json.obj(uri -> Json.arr(edit))))
+        fix("Try " + replacement, span, replacement)
       }
     }
-    Json.Arr(items)
+    Json.Arr(migration ++ items)
   }
 
   def hints(range: Json): Json = {

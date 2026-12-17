@@ -1,4 +1,4 @@
-module TaskGroup {
+object TaskGroup {
   import Prelude.*
   import List.*
   import Effect.*

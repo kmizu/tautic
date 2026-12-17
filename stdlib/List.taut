@@ -1,4 +1,4 @@
-module List {
+object List {
   import Prelude.*
   import Nat.*
 

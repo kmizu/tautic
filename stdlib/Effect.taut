@@ -1,4 +1,4 @@
-module Effect {
+object Effect {
   import Prelude.*
   import List.*
   import Region.*

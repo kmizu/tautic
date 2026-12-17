@@ -1,4 +1,4 @@
-module Nat {
+object Nat {
   import Prelude.*
 
   enum Nat: Type {

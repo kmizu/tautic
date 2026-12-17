@@ -100,7 +100,7 @@ class BatteriesIncludedSuite extends FunSuite {
 
     // 2. `#model_check always(...)` fails with E092 and shortest counterexample trace when violated
     val badMcSrc =
-      """module BadMc {
+      """object BadMc {
         |  import Prelude.*
         |  import List.*
         |  machine Counter {

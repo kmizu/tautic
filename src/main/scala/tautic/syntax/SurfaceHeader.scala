@@ -116,7 +116,9 @@ object SurfaceHeader {
       var i = from
       while (i < until) {
         kind(i) match {
-          case KwModule | Ident("object") if kind(i + 2) == LBrace =>
+          case Ident("module") if kind(i + 1).isInstanceOf[Ident] && kind(i + 2) == LBrace =>
+            error(i, "The 'module' declaration was removed. Replace 'module' with 'object'.", "P090")
+          case KwObject if kind(i + 2) == LBrace =>
             module = name(i + 1)
             scanRange(i + 3, close(i + 2))
             i = close(i + 2) + 1

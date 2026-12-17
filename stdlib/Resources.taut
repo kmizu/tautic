@@ -1,4 +1,4 @@
-module Resources {
+object Resources {
   import Prelude.*
   import List.*
   import Effect.*

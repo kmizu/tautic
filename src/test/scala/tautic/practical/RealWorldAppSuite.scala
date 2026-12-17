@@ -42,7 +42,7 @@ class RealWorldAppSuite extends FunSuite {
 
   test("new StrPrimOps (strIndexOf, strReplace, strTrim, strStartsWith, strEqRefl) extract and run on Scala 3 JVM") {
     val env = checkOk(
-      """module StrPrimTest {
+      """object StrPrimTest {
         |  import Prelude.*
         |  import String.*
         |
@@ -116,7 +116,7 @@ class RealWorldAppSuite extends FunSuite {
 
   test("ergonomic syntax: pipeline |>, match guards (if), and val (a, b) = pair") {
     checkOk(
-      """module ErgonomicsTest {
+      """object ErgonomicsTest {
         |  import Prelude.*
         |  import String.*
         |  import AppIO.*
@@ -163,7 +163,7 @@ class RealWorldAppSuite extends FunSuite {
 
   test("match guards enforce exhaustiveness (E071) when no unguarded fallback follows") {
     checkErr(
-      """module GuardNonExhaustiveStr {
+      """object GuardNonExhaustiveStr {
         |  import Prelude.*
         |  import String.*
         |  def bad(s: String): String = {
@@ -176,7 +176,7 @@ class RealWorldAppSuite extends FunSuite {
       "E071"
     )
     checkErr(
-      """module GuardNonExhaustiveAdt {
+      """object GuardNonExhaustiveAdt {
         |  import Prelude.*
         |  def bad(o: Option[BigInt]): BigInt = {
         |    o match {

@@ -1,4 +1,4 @@
-module VerifiedEffects {
+object VerifiedEffects {
   import Prelude.*
   import List.*
   import String.*

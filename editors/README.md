@@ -1,13 +1,15 @@
 # Building the Tautic editor extensions
 
-See [installation](../docs/EDITORS.md) or [日本語](../docs/ja/EDITORS.md). Run the commands below from the checkout root. Install JDK 25 once. Zed caches a CLI downloaded on first use. For a self-contained VSIX, stage the [CLI ZIP](https://github.com/kmizu/tautic/releases/download/v0.1.2/tautic-cli-0.1.2.zip) before packaging.
+See [installation](../docs/EDITORS.md) or [日本語](../docs/ja/EDITORS.md). Run the commands below from the checkout root. Install JDK 25 once. Zed caches a CLI downloaded on first use. To test syntax changes in Zed before the next release, set `lsp.tautic.binary.path` to the absolute path of the checkout launcher.
 
 ## VS Code
 
-Use a recent Node.js (tested with Node 26) and npm. On PowerShell use npm.cmd if script execution is restricted.
+Use a recent Node.js (tested with Node 26) and npm. On PowerShell set `$env:VERSION = "local"` before running `python release/package_cli.py` and use npm.cmd if script execution is restricted.
 
 ```sh
-python editors/bundle-cli.py tautic-cli-0.1.2.zip
+sbt stageCli
+VERSION=local python release/package_cli.py
+python editors/bundle-cli.py dist/tautic-cli-local.zip
 npm --prefix editors/vscode ci
 npm --prefix editors/vscode run package
 ```

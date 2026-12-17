@@ -1,4 +1,4 @@
-module Scope {
+object Scope {
   import Prelude.*
   import Effect.*
 

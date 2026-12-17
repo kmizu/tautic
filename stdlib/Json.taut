@@ -1,4 +1,4 @@
-module Json {
+object Json {
   import Prelude.*
   import Nat.*
   import List.*

@@ -1,4 +1,4 @@
-module Sorting {
+object Sorting {
   import Prelude.*
   import Nat.*
   import List.*

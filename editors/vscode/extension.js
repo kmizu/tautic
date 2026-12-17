@@ -1,7 +1,23 @@
 const vscode = require('vscode');
 const { LanguageClient } = require('vscode-languageclient/node');
-const { launch } = require('./launch');
+const { launch, invocation } = require('./launch');
 let client, refresh;
+
+async function runFile() {
+  const doc = vscode.window.activeTextEditor?.document;
+  if (!vscode.workspace.isTrusted || doc?.languageId !== 'tautic' || doc.uri.scheme !== 'file')
+    return vscode.window.showWarningMessage('Open a saved .taut file in a trusted workspace.');
+  if (doc.isDirty && !(await doc.save())) return;
+  const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
+  const cli = vscode.workspace.getConfiguration('tautic', doc.uri).get('executablePath', '').trim();
+  const { command, args, env } = invocation(cli, doc.uri.fsPath);
+  const cwd = folder?.uri.fsPath || require('node:path').dirname(doc.uri.fsPath);
+  const task = new vscode.Task({ type: 'tautic', file: doc.uri.fsPath },
+    folder || vscode.TaskScope.Global, 'Run ' + require('node:path').basename(doc.uri.fsPath),
+    'Tautic', new vscode.ProcessExecution(command, args, { cwd, env }));
+  task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, focus: true, clear: true };
+  return vscode.tasks.executeTask(task);
+}
 
 async function restart() {
   if (client) await client.stop();
@@ -16,6 +32,10 @@ async function restart() {
 exports.activate = async context => {
   const view = require('./infoview').install(context, () => client);
   refresh = view.refresh;
+  context.subscriptions.push(vscode.commands.registerCommand('tautic.run', async () => {
+    try { return await runFile(); }
+    catch (err) { vscode.window.showErrorMessage('Cannot run Tautic. ' + err.message); }
+  }));
   context.subscriptions.push(vscode.commands.registerCommand('tautic.restart', restart));
   try {
     await restart();

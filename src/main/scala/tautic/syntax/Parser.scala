@@ -183,9 +183,9 @@ object Parser {
     private def parseTopDecl(): TopDecl = {
       val annotations = parseAnnotations()
       current.kind match {
-        case TokenKind.KwModule | TokenKind.Ident("object") =>
-          if (annotations.nonEmpty) fail("P004", "Annotations are not supported on module declarations")
-          parseModuleDecl()
+        case TokenKind.KwObject =>
+          if (annotations.nonEmpty) fail("P004", "Annotations are not supported on object declarations")
+          parseObjectDecl()
         case TokenKind.KwImport =>
           if (annotations.nonEmpty) fail("P004", "Annotations are not supported on import declarations")
           parseImportDecl()
@@ -224,17 +224,17 @@ object Parser {
       }
     }
 
-    private def parseModuleDecl(): TopDecl.ModuleDecl = {
+    private def parseObjectDecl(): TopDecl.ModuleDecl = {
       val start = advance()
-      val (moduleName, _) = expectIdent("module name")
-      expect(TokenKind.LBrace, "'{' to open module body")
+      val (moduleName, _) = expectIdent("object name")
+      expect(TokenKind.LBrace, "'{' to open object body")
       val decls = List.newBuilder[TopDecl]
       skipSemis()
       while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
         decls += parseTopDecl()
         skipSemis()
       }
-      val end = expect(TokenKind.RBrace, "'}' to close module body")
+      val end = expect(TokenKind.RBrace, "'}' to close object body")
       TopDecl.ModuleDecl(moduleName, decls.result(), start.span.merge(end.span))
     }
 

@@ -92,7 +92,7 @@
   function highlightTautic(code) {
     const escaped = escapeHtml(code);
     const tokenRe =
-      /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\?[A-Za-z_][A-Za-z0-9_']*|\?)|\b(object|module|import|do|yield|parallel|job|own|borrow|takes|observes|enum|case|class|def|partial|mutual|termination_by|decreasing_by|val|property|spec|axiom|match|if|else|by|calc|forall|exists|prefix|infix|not|and|or|returning|sorry|true|false)\b|\b(intro|intros|exact|apply|refl|symmetry|trans|rewrite|rewriteRev|congr|induction|cases|revert|exfalso|subst|specialize|split|left|right|contradiction|discriminate|injection|have|unfold|simp|arith|ring|trivial|decide|auto|tautic|assumption)\b|\b(Prop|Type[0-9]*|BigInt|String|Nat|Bool|List|Vec|Tree|Option|Queue|Pair|Subset|Eq|Le|Lt|Acc|And|Or|Not|False|True|Unit|Either)\b|\b([0-9]+z?)\b|(===|!==|=&gt;|->|\/\\|\\\/|::|\+\+)/g;
+      /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\?[A-Za-z_][A-Za-z0-9_']*|\?)|\b(object|import|do|yield|parallel|job|own|borrow|takes|observes|enum|case|class|def|partial|mutual|termination_by|decreasing_by|val|property|spec|axiom|match|if|else|by|calc|forall|exists|prefix|infix|not|and|or|returning|sorry|true|false)\b|\b(intro|intros|exact|apply|refl|symmetry|trans|rewrite|rewriteRev|congr|induction|cases|revert|exfalso|subst|specialize|split|left|right|contradiction|discriminate|injection|have|unfold|simp|arith|ring|trivial|decide|auto|tautic|assumption)\b|\b(Prop|Type[0-9]*|BigInt|String|Nat|Bool|List|Vec|Tree|Option|Queue|Pair|Subset|Eq|Le|Lt|Acc|And|Or|Not|False|True|Unit|Either)\b|\b([0-9]+z?)\b|(===|!==|=&gt;|->|\/\\|\\\/|::|\+\+)/g;
 
     return escaped.replace(tokenRe, (m, comment, hole, kw, tactic, ty, num, op) => {
       if (comment) return `<span class="tok-comment">${comment}</span>`;
@@ -610,7 +610,7 @@
     $("docs-body").querySelectorAll("[data-try-code]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const snippet = decodeURIComponent(btn.dataset.tryCode);
-        const needsImports = !snippet.includes("import ") && !snippet.includes("module ") && !snippet.includes("object ");
+        const needsImports = !snippet.includes("import ") && !snippet.includes("object ");
         $("code-editor").value = needsImports
           ? `import Prelude.*\nimport Nat.*\nimport List.*\n\n${snippet}`
           : snippet;

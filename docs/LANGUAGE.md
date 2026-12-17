@@ -26,7 +26,7 @@ object Alerts {
 }
 ```
 
-- Group declarations in `object Name { ... }`. The older `module` spelling remains valid. Group nullary cases as `enum Color { case Red, Green, Blue }`.
+- Group declarations in `object Name { ... }`. `object` is reserved. Replace the old `module` declaration keyword with `object` (P090). Imports stay the same. In VS Code or Zed, use Quick Fix on the old keyword to replace it. Group nullary cases as `enum Color { case Red, Green, Blue }`.
 - Write `List[A]` for the type and `[a, b]` or `[]` for values. Match with `case []` and `case x :: xs`. Function arguments and list elements can have a trailing comma.
 - Pass a final callback as `choose(a, b) { (x, y) => x.length - y.length }`. Its type can be `(String, String) => BigInt` or `(x: String, y: String) => BigInt`. A thunk has type `() => A`. Call it with `f()`. The value `()` denotes `Unit.Mk`.
 - Use `+` between strings and `++` between lists. Use `n.toString` for a `BigInt` or interpolate it with `s"count=${n}"`. String methods include `.length`, `.trim`, `.contains(s)`, `.startsWith(s)`, `.indexOf(s)`, `.slice(start, end)` and `.replace(old, replacement)`.

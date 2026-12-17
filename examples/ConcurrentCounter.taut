@@ -1,4 +1,4 @@
-module ConcurrentCounter {
+object ConcurrentCounter {
   import Prelude.*
   import List.*
   import String.*

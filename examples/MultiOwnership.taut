@@ -1,4 +1,4 @@
-module MultiOwnership {
+object MultiOwnership {
   import Prelude.*
 
   @borrowed(left, right)

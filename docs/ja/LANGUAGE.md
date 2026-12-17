@@ -36,7 +36,7 @@ object Alerts {
 }
 ```
 
-- 宣言は `object 名前 { ... }` にまとめる。従来の `module` も使える。引数のない列挙子は `enum Color { case Red, Green, Blue }` のように並べられる。
+- 宣言は `object 名前 { ... }` にまとめる。`object` は予約語。旧構文の宣言には P090 が出るので、宣言の先頭の `module` を `object` に置き換える。`import` の変更は不要。VS Code と Zed では旧キーワードにカーソルを置いてクイックフィックスで置換できる。引数のない列挙子は `enum Color { case Red, Green, Blue }` のように並べられる。
 - リストの型は `List[A]`、リテラルは `[a, b]` と `[]`。パターンは `case []` と `case x :: xs`。引数やリストの最後のカンマは省略できる。
 - 最後の引数が関数なら `choose(a, b) { (x, y) => x.length - y.length }` と書ける。型は `(String, String) => BigInt`。名前付きの `(x: String, y: String) => BigInt` も使える。遅延する関数は `() => A`、その呼び出しは `f()`。値の `()` は `Unit.Mk`。
 - `a + b` は文字列同士の連結にも使える。数値を含める場合は `s"件数=${n}"` または `"件数=" + n.toString`。リスト同士は `xs ++ ys`。

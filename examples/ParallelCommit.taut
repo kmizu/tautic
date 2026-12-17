@@ -1,4 +1,4 @@
-module ParallelCommit {
+object ParallelCommit {
   import Prelude.*
   import List.*
   import Effect.*

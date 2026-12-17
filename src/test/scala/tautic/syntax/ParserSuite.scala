@@ -4,6 +4,22 @@ import munit.FunSuite
 
 class ParserSuite extends FunSuite {
 
+  test("object is reserved and module is an ordinary identifier") {
+    val src = "object Demo { def module = { 1 } def use = { module } }"
+    assertEquals(SurfaceHeader.extract("Other.taut", src).map(_.module), Right("Demo"))
+    assert(Parser.parseFile("Other.taut", src).isRight)
+    assert(Parser.parseFile("Other.taut", "def object = { 1 }").isLeft)
+  }
+
+  test("legacy declarations report the migration in headers and full parsing") {
+    for (src <- List("module Demo {}", "object Outer { module Inner {} }")) {
+      val err = SurfaceHeader.extract("Old.taut", src).swap.toOption.get
+      assertEquals(err.code, "P090")
+      assert(err.message.contains("Replace 'module' with 'object'"))
+      assertEquals(Parser.parseFile("Old.taut", src).left.toOption, Some(err))
+    }
+  }
+
   test("def bodies always require a complete block, including partial and mutual definitions") {
     for (src <- List("def f = 1", "def abs(n: BigInt): BigInt = if (n < 0) 0 - n else n",
         "partial def loop(n: BigInt): BigInt = loop(n)", "mutual { def one = 1 }",
@@ -18,7 +34,7 @@ class ParserSuite extends FunSuite {
   test("multi-line and single-line minified files parse to identical ASTs (zero indent sensitivity)") {
     val multiLine =
       """
-        |module Demo {
+        |object Demo {
         |  enum Nat: Type {
         |    case Zero
         |    case Succ(pred: Nat)

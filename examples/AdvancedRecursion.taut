@@ -1,4 +1,4 @@
-module AdvancedRecursion {
+object AdvancedRecursion {
   import Prelude.*
   import Nat.*
   import List.*

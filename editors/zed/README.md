@@ -2,10 +2,16 @@
 
 Install JDK 25 once, check that `java -version` works on PATH and restart Zed.
 Open a .taut file in a trusted project for highlighting, proof goals on hover,
-inlay hints and quick fixes. The extension downloads the [Tautic CLI](https://github.com/kmizu/tautic/releases/tag/v0.1.2)
+inlay hints and quick fixes. The extension downloads the [Tautic CLI](https://github.com/kmizu/tautic/releases/tag/v0.1.3)
 from GitHub once per version and caches it in Zed's extension work directory.
 
 For offline use, install the CLI ahead of time on PATH or set
 `lsp.tautic.binary.path` to its absolute launcher path. No sbt is required.
 
 [Examples](https://github.com/kmizu/tautic/tree/main/examples) · [Report issues](https://github.com/kmizu/tautic/issues)
+
+## Run a program
+
+Use the gutter next to `def main` or **task: spawn** and select **Tautic: Run Current File** for Windows or Linux/macOS. The task saves the current file, runs `tautic run` and opens an interactive terminal at the project root. Running a program can perform real I/O.
+
+Zed tasks use a CLI on PATH or the CLI downloaded by the language server in Zed's default data directory. For a custom data directory or a custom LSP launcher, add the launcher's bin directory to PATH. Wait for the first download to complete before running.

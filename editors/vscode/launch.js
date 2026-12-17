@@ -1,6 +1,8 @@
 const { spawn } = require('node:child_process');
 
-exports.launch = function launch(path) {
+// Use the same CLI for language services and terminal tasks.
+function invocation(path, file) {
+  const args = file ? ['run', file] : ['lsp'];
   const windows = process.platform === 'win32';
   const paths = require('node:path');
   const fs = require('node:fs');
@@ -10,14 +12,14 @@ exports.launch = function launch(path) {
     .find(file => fs.statSync(file, { throwIfNoEntry: false })?.isFile());
   let cli = path || (windows ? onPath('tautic.cmd') || onPath('tautic.exe') : onPath('tautic'));
   if (!cli) {
-    const root = paths.join(paths.basename(__dirname) === 'dist' ? paths.dirname(__dirname) : __dirname, 'runtime');
+    const root = paths.join(__dirname, 'runtime');
     if (!fs.existsSync(paths.join(root, 'lib'))) throw Error('No bundled runtime. Set tautic.executablePath.');
     const java = onPath(windows ? 'java.exe' : 'java');
     if (!java) throw Error('Install JDK 25 on PATH and restart VS Code.');
-    return spawn(java, ['-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8',
-      '-cp', paths.join(root, 'lib', '*'), 'tautic.Main', 'lsp'], {
-      windowsHide: true, env: { ...process.env, TAUTIC_STDLIB: paths.join(root, 'stdlib') }
-    });
+    return { command: java, args: ['-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8',
+      '-cp', paths.join(root, 'lib', '*'), 'tautic.Main', ...args],
+      env: { TAUTIC_STDLIB: paths.join(root, 'stdlib') }
+    };
   }
   if (/["\r\n]/.test(cli)) throw Error('Expected a launcher path without quotes');
   // Expand the quoted path once, with delayed expansion disabled.
@@ -27,9 +29,19 @@ exports.launch = function launch(path) {
       if (!found) throw Error('Cannot find ' + cli + ' on PATH');
       cli = found;
     }
-    return spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/v:off', '/s', '/c', '""%TAUTIC_CLI%" lsp"'], {
-      windowsHide: true, windowsVerbatimArguments: true, env: { ...process.env, TAUTIC_CLI: cli }
-    });
+    // Keep paths out of the command string, including spaces and metacharacters.
+    if (file && /["\r\n]/.test(file)) throw Error('Invalid Tautic file path');
+    return {
+      command: process.env.ComSpec || 'cmd.exe',
+      args: ['/d', '/v:off', '/c', '%TAUTIC_CLI%', ...(file ? ['run', '%TAUTIC_FILE%'] : ['lsp'])],
+      env: { TAUTIC_CLI: '"' + cli + '"', ...(file ? { TAUTIC_FILE: '"' + file + '"' } : {}) }
+    };
   }
-  return spawn(cli, ['lsp'], { windowsHide: true });
+  return { command: cli, args, env: {} };
+}
+
+exports.invocation = invocation;
+exports.launch = function launch(path) {
+  const { command, args, env } = invocation(path);
+  return spawn(command, args, { windowsHide: true, env: { ...process.env, ...env } });
 };

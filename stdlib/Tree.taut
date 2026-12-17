@@ -1,4 +1,4 @@
-module Tree {
+object Tree {
   import Prelude.*
   import Nat.*
   import List.*

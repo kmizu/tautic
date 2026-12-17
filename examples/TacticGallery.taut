@@ -1,4 +1,4 @@
-module TacticGallery {
+object TacticGallery {
   import Prelude.*
   import Nat.*
   import List.*

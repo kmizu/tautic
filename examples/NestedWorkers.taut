@@ -1,4 +1,4 @@
-module NestedWorkers {
+object NestedWorkers {
   import Nested.*
   import Resources.*
 

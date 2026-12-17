@@ -1,4 +1,4 @@
-module VerifiedQuota {
+object VerifiedQuota {
   import Prelude.*
   import List.*
   import String.*

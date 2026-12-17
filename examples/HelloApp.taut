@@ -1,4 +1,4 @@
-module HelloApp {
+object HelloApp {
   import Prelude.*
   import List.*
   import String.*

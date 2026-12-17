@@ -1,4 +1,4 @@
-module VerifiedEcommerceApp {
+object VerifiedEcommerceApp {
   import Prelude.*
   import List.*
   import String.*

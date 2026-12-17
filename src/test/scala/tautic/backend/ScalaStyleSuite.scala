@@ -70,7 +70,7 @@ class ScalaStyleSuite extends FunSuite {
     for (n <- List("ordered","picked","swapped","invoked"))
       assert(env.kernelEnv.defs(n).isProperty)
     assert(env.kernelEnv.allPartialDefs.isEmpty && env.kernelEnv.allAxiomsUsed.isEmpty)
-    ok("""module Legacy {
+    ok("""object Legacy {
       |  def xs: List[String] = { [] }
       |  def size(s: String): BigInt = { if (s == "") 0 else strLen(s) }
       |  def f(x: String, y: String): String = { x ++ y }

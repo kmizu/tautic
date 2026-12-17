@@ -1,4 +1,4 @@
-module OwnedFiles {
+object OwnedFiles {
   import Prelude.*
   import List.*
   import Effect.*

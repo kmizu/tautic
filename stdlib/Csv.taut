@@ -1,4 +1,4 @@
-module Csv {
+object Csv {
   import Prelude.*
   import List.*
   import String.*

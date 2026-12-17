@@ -1,4 +1,4 @@
-module AsyncStreams {
+object AsyncStreams {
   import Prelude.*
   import List.*
   import Effect.*

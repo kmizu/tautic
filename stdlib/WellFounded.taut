@@ -1,4 +1,4 @@
-module WellFounded {
+object WellFounded {
   import Prelude.*
   import Nat.*
   import List.*

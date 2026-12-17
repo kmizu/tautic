@@ -1,4 +1,4 @@
-module Option {
+object Option {
   import Prelude.*
 
   def mapOption[Input, Output](transform: Input => Output, option: Option[Input]): Option[Output] = {

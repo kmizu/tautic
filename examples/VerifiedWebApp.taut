@@ -1,4 +1,4 @@
-module VerifiedWebApp {
+object VerifiedWebApp {
   import Prelude.*
   import List.*
   import String.*

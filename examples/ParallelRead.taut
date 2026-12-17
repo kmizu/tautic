@@ -1,4 +1,4 @@
-module ParallelRead {
+object ParallelRead {
   import Prelude.*
   import List.*
   import Effect.*

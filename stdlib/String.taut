@@ -1,4 +1,4 @@
-module String {
+object String {
   import Prelude.*
   import Nat.*
   import List.*

@@ -1,4 +1,4 @@
-module Int {
+object Int {
   import Prelude.*
   import Nat.*
 

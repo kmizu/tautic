@@ -70,6 +70,18 @@ class InfoViewSuite extends FunSuite {
       "range" -> Json.obj("start" -> pos, "end" -> pos))).head.field("result").flatMap(_.asArr).get
   }
 
+  test("legacy declaration quick fix replaces just the keyword under the cursor") {
+    send("textDocument/didChange", Json.obj("textDocument" -> doc,
+      "contentChanges" -> Json.arr(Json.obj("text" -> Json.Str("// module\n  module Demo {}")))))
+    assertEquals(fixes(0, 4), Nil)
+    assertEquals(fixes(1, 10), Nil)
+    val changes = fixes(1, 3).head.field("edit").get.field("changes").get
+    val edit = changes.field(doc.field("uri").get.asString.get).get.asArr.get.head
+    assertEquals(edit.field("newText"), Some(Json.Str("object")))
+    def pos(col: Int) = Json.obj("line" -> Json.Num(1), "character" -> Json.Num(col))
+    assertEquals(edit.field("range"), Some(Json.obj("start" -> pos(2), "end" -> pos(8))))
+  }
+
   test("term holes use a by block, empty proofs still show context") {
     def edit(text: String) = send("textDocument/didChange", Json.obj("textDocument" -> doc,
       "contentChanges" -> Json.arr(Json.obj("text" -> Json.Str(text)))))

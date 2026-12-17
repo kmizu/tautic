@@ -1,4 +1,4 @@
-module VerifiedContracts {
+object VerifiedContracts {
   import Prelude.*
   import Nat.*
   import WellFounded.*

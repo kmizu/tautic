@@ -1,4 +1,4 @@
-module StreamSum {
+object StreamSum {
   import Prelude.*
   import List.*
   import String.*

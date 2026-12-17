@@ -1,4 +1,4 @@
-module Math {
+object Math {
   import Prelude.*
   import Nat.*
 

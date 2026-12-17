@@ -1,4 +1,13 @@
 {
+  "Object": {
+    "prefix": "object",
+    "body": [
+      "object ${1:Main} {",
+      "  $0",
+      "}"
+    ],
+    "description": "Group Tautic declarations"
+  },
   "Definition": {
     "prefix": "def",
     "body": [

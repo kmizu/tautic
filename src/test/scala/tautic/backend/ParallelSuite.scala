@@ -18,7 +18,7 @@ class ParallelSuite extends FunSuite {
     val dir = Files.createTempDirectory("contracts")
     val lib = dir.resolve("Contracts.taut")
     try {
-      Files.writeString(lib, """module Contracts {
+      Files.writeString(lib, """object Contracts {
         |  import Prelude.*
         |  @owned def relay(s: String): String = { release(s) }
         |  @borrowed def size(s: String): BigInt = { strLen(s) }

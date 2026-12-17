@@ -1,4 +1,4 @@
-module Temporal {
+object Temporal {
   import Prelude.*
   import List.*
   import Web.*

@@ -1,4 +1,4 @@
-module AppIO {
+object AppIO {
   import Prelude.*
   import List.*
 

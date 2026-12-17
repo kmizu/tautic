@@ -4,7 +4,7 @@ import tautic.util.Span
 
 enum TokenKind {
   // Keywords
-  case KwModule
+  case KwObject
   case KwImport
   case KwEnum
   case KwCase

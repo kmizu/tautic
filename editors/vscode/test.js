@@ -25,6 +25,17 @@ async function test() {
   parser.setLanguage(lang);
   const query = name => new Query(lang, fs.readFileSync(path.join(__dirname, '../zed/languages/tautic/',name+'.scm'),'utf8'));
   const highlight = query('highlights');
+  for (const [word, keyword] of [['object', true], ['module', false], ['objectName', false]]) {
+    const token = tmGrammar.tokenizeLine(word).tokens[0];
+    assert.equal(token.scopes.includes('keyword.control.tautic'), keyword, word);
+    const tree = parser.parse(word);
+    assert.equal(highlight.captures(tree.rootNode).some(c => c.name === 'keyword'), keyword, word);
+    tree.delete();
+  }
+  const runs = query('runnables');
+  const main = parser.parse('object Demo { def main = { 1 } def other = { main } } // def main');
+  assert.deepEqual(runs.captures(main.rootNode).filter(c => c.name === 'run').map(c => c.node.text), ['main']);
+  main.delete();
   query('indents');
   query('brackets');
   const tags = highlight.captures(parser.parse(sample).rootNode).map(c => c.name);
