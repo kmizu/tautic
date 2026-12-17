@@ -122,6 +122,32 @@ object StudioServer {
       }
     )
 
+    // Only retain the last buffer. Never share the trace with a proof session.
+    val infoLock = new Object
+    var lastProof: Option[(String, String, tautic.lsp.InfoView)] = None
+    server.createContext("/api/infoview", exchange => {
+      readJsonBody(exchange) match {
+        case Left(err) => sendJson(exchange, 400, Json.obj("error" -> Json.Str(err)))
+        case Right(body) =>
+          val file = body.field("file").flatMap(_.asString).getOrElse("Playground.taut")
+          val source = body.field("source").flatMap(_.asString).getOrElse("")
+          val line = body.field("line").flatMap(_.asInt).getOrElse(0)
+          val col = body.field("character").flatMap(_.asInt).getOrElse(0)
+          val result = infoLock.synchronized {
+            val view = lastProof.collect { case (f, s, v) if f == file && s == source => v }.getOrElse {
+              val trace = new tautic.tactic.ProofTrace(file)
+              val env = ElabEnv(searchPaths = studioPaths, holeCollectionMode = true, proofTrace = Some(trace))
+              val checked = Elaborator.checkSource(file, source, env)
+              val next = new tautic.lsp.InfoView(trace, checked.toOption, checked.left.toOption)
+              lastProof = Some((file, source, next))
+              next
+            }
+            view.info(line, col).getOrElse(Json.Null)
+          }
+          sendJson(exchange, 200, result)
+      }
+    })
+
     // POST /api/check — check source code + collect holes + diagnostics + symbols
     server.createContext(
       "/api/check",

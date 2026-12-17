@@ -83,7 +83,8 @@ final case class ElabEnv(
   ownership: Map[String, Ownership.Contract] = Map.empty,
   operators: Map[String, Operator] = Map.empty,
   consuming: Map[String, List[Boolean]] = Map.empty,
-  skipModelCheckDirectives: Boolean = false
+  skipModelCheckDirectives: Boolean = false,
+  proofTrace: Option[tautic.tactic.ProofTrace] = None
 ) {
   def callbackModes(name: String): List[List[String]] =
     ownership.get(name).toList.flatMap(_.modes.map(_.callback.toList.flatten.map(
@@ -556,7 +557,7 @@ object Elaborator {
         } else decl.body match {
           case SurfaceExpr.TacticBlockExpr(tactics, tacticSpan) =>
             val initState = ProofState.initial(localCtx, returnTypeCore, label = decl.name)
-            Tactics.runScript(currentEnv, initState, tactics) match {
+            Tactics.runScript(currentEnv, initState, tactics, Some(tacticSpan)) match {
               case Left(err) => break(Left(err))
               case Right((nextEnv, finalState)) =>
                 currentEnv = nextEnv
@@ -1815,6 +1816,8 @@ object Elaborator {
     expr match {
       case SurfaceExpr.HoleExpr(nameOpt, span) =>
         val holeInfo = HoleInfo(nameOpt, span, localCtx, zonkedExpected)
+        env.proofTrace.foreach(_.recordHole(span, env,
+          ProofState.initial(localCtx, zonkedExpected, label = "?" + nameOpt.getOrElse("_"))))
         if (env.holeCollectionMode) {
           val (envWithSorry, _) = env.ensureSorryAxiom
           val isProp = TypeChecker.inferSort(envWithSorry.kernelEnv, localCtx, zonkedExpected).contains(Sort.Prop)
@@ -1833,7 +1836,7 @@ object Elaborator {
 
       case SurfaceExpr.TacticBlockExpr(tactics, tacticSpan) =>
         val initState = ProofState.initial(localCtx, zonkedExpected, label = "by")
-        Tactics.runScript(env, initState, tactics).flatMap { case (nextEnv, finalState) =>
+        Tactics.runScript(env, initState, tactics, Some(tacticSpan)).flatMap { case (nextEnv, finalState) =>
           if (!finalState.isSolved) {
             val goalsText = finalState.openGoals.map(_.formatHuman(nextEnv.kernelEnv)).mkString("\n")
             Left(Diagnostic(Diagnostic.Severity.Error, "E020", s"Incomplete tactic proof:\n$goalsText", tacticSpan))

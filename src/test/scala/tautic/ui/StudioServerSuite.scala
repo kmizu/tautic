@@ -41,6 +41,14 @@ class StudioServerSuite extends FunSuite {
       assertEquals(iconRes.statusCode(), 200)
       assert(iconRes.body().contains("<svg"))
 
+      val proof = "import Prelude.*\nproperty keep(P: Prop, h: P): P = by { exact(h) }"
+      def proofAt(col: Int) = Json.parse(httpPostJson(s"${server.url}/api/infoview", Json.obj(
+        "source" -> Json.Str(proof), "line" -> Json.Num(1), "character" -> Json.Num(col)
+      )).body()).toOption.get.field("goals").flatMap(_.asArr).get
+      val tactic = proof.linesIterator.toList.last.indexOf("exact")
+      assertEquals(proofAt(tactic).size, 1)
+      assertEquals(proofAt(tactic + 8).size, 0)
+
       // 2. Curated examples & stdlib
       val exJson = Json.parse(httpGet(s"${server.url}/api/examples").body()).toOption.get
       assertEquals(exJson.field("ok"), Some(Json.Bool(true)))

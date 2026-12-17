@@ -2,7 +2,7 @@
   "name": "tautic",
   "publisher": "kmizu",
   "displayName": "Tautic",
-  "description": "Tautic syntax, proof snippets and language server support",
+  "description": "Tautic syntax, interactive proof InfoView, suggestions and language server support",
   "version": "0.1.0",
   "repository": "https://github.com/kmizu/tautic",
   "engines": {
@@ -25,6 +25,16 @@
       {
         "command": "tautic.restart",
         "title": "Tautic: Restart Language Server"
+      },
+      {
+        "command": "tautic.infoView",
+        "title": "Tautic: Open InfoView",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "tautic.toggleInfoViewPin",
+        "title": "Tautic: Pin or Unpin InfoView",
+        "icon": "$(pin)"
       }
     ],
     "languages": [
@@ -63,6 +73,20 @@
           "description": "Absolute path to tautic or tautic.cmd. Leave empty for PATH. Run Tautic: Restart Language Server after changing."
         }
       }
+    },
+    "menus": {
+      "editor/title": [
+        {
+          "command": "tautic.infoView",
+          "when": "editorLangId == tautic",
+          "group": "navigation"
+        },
+        {
+          "command": "tautic.toggleInfoViewPin",
+          "when": "activeWebviewPanelId == tautic.infoView",
+          "group": "navigation"
+        }
+      ]
     }
   },
   "scripts": {

@@ -30,7 +30,7 @@ final class LspServer(searchPaths: List[Path]) {
     operators: Map[String, Operator],
     symbolRefs: Vector[(Span, String)],
     env: Option[ElabEnv],
-    diagnostic: Option[Diagnostic]
+    infoView: InfoView
   )
 
   private val docs = mutable.Map.empty[String, DocState]
@@ -71,6 +71,9 @@ final class LspServer(searchPaths: List[Path]) {
           ),
           "capabilities" -> Json.obj(
             "textDocumentSync" -> Json.Num(1), // Full sync
+            "experimental" -> Json.obj("tauticInfoView" -> Json.Bool(true)),
+            "codeActionProvider" -> Json.obj("codeActionKinds" -> Json.arr(Json.Str("quickfix"))),
+            "inlayHintProvider" -> Json.Bool(true),
             "hoverProvider" -> Json.Bool(true),
             "documentSymbolProvider" -> Json.Bool(true),
             "completionProvider" -> Json.obj(
@@ -126,12 +129,26 @@ final class LspServer(searchPaths: List[Path]) {
         )
         (List(clear), false)
 
-      case Some("textDocument/hover") =>
+      case Some(method @ ("textDocument/inlayHint" | "textDocument/codeAction")) =>
+        val uri = params.field("textDocument").flatMap(_.field("uri")).flatMap(_.asString).getOrElse("")
+        val range = params.field("range").getOrElse(Json.obj())
+        val items = docs.get(uri).map { doc =>
+          if (method == "textDocument/inlayHint") doc.infoView.hints(range)
+          else doc.infoView.actions(uri, range)
+        }
+        (idOpt.map(id => rpcResult(id, items.getOrElse(Json.Arr(Nil)))).toList, false)
+
+      case Some(method @ ("textDocument/hover" | "tautic/infoview")) =>
         val uri = params.field("textDocument").flatMap(_.field("uri")).flatMap(_.asString).getOrElse("")
         val pos = params.field("position").getOrElse(Json.obj())
         val line0 = pos.field("line").flatMap(_.asInt).getOrElse(0)
         val char0 = pos.field("character").flatMap(_.asInt).getOrElse(0)
-        val hoverJson = computeHover(uri, line0, char0).getOrElse(Json.Null)
+        val hoverJson = docs.get(uri).flatMap { doc =>
+          scala.util.Try {
+            if (method == "tautic/infoview") doc.infoView.info(line0, char0).orElse(computeHover(uri, line0, char0))
+            else doc.infoView.hover(line0, char0).orElse(computeHover(uri, line0, char0))
+          }.toOption.flatten
+        }.getOrElse(Json.Null)
         (idOpt.map(id => rpcResult(id, hoverJson)).toList, false)
 
       case Some("textDocument/documentSymbol") =>
@@ -186,17 +203,18 @@ final class LspServer(searchPaths: List[Path]) {
     val operators = surface.toOption.map(_.visible).getOrElse(Map.empty[String, Operator])
     val parsed = surface.flatMap(_.parse())
     val parsedDecls = parsed.getOrElse(Nil)
-    val initEnv = ElabEnv(searchPaths = docPaths.distinct, holeCollectionMode = true)
+    val trace = new tautic.tactic.ProofTrace(fileName)
+    val initEnv = ElabEnv(searchPaths = docPaths.distinct, holeCollectionMode = true, proofTrace = Some(trace))
     val diags = mutable.ListBuffer.empty[Json]
 
     parsed.flatMap(ds => Elaborator.elaborateDecls(initEnv.copy(operators = operators), ds)) match {
       case Left(diag) =>
-        docs(uri) = DocState(uri, fileName, text, parsedDecls, operators, Vector.empty, None, Some(diag))
+        docs(uri) = DocState(uri, fileName, text, parsedDecls, operators, Vector.empty, None, new InfoView(trace, None, Some(diag)))
         diags += diagnosticToLsp(diag)
 
       case Right(env) =>
         docs(uri) = DocState(uri, fileName, text, parsedDecls, operators,
-          surface.toOption.map(_.symbolReferences).getOrElse(Vector.empty), Some(env), None)
+          surface.toOption.map(_.symbolReferences).getOrElse(Vector.empty), Some(env), new InfoView(trace, Some(env), None))
         // Publish informational diagnostics for open `?holes` with tactic suggestions
         for ((h, idx) <- env.holes.zipWithIndex) {
           val goal = ProofGoal(idx, h.name.getOrElse(s"hole_$idx"), h.localCtx, h.expectedType)
@@ -229,44 +247,25 @@ final class LspServer(searchPaths: List[Path]) {
         val line1 = line0 + 1
         val col1 = char0 + 1
 
-        // 1. Check if cursor is on an open `?hole`
-        val holeHover = env.holes.zipWithIndex.find { case (h, _) =>
-          h.span.start.line <= line1 && line1 <= h.span.end.line &&
-          (line1 != h.span.start.line || col1 >= h.span.start.col) &&
-          (line1 != h.span.end.line || col1 <= math.max(h.span.end.col, h.span.start.col + 1))
-        }.map { case (h, idx) =>
-          val goal = ProofGoal(idx, h.name.getOrElse(s"hole_$idx"), h.localCtx, h.expectedType)
-          val sugs = ProofSearch.suggest(env, goal).take(4).map(s => s"`${s.tactic}` (${(s.confidence * 100).toInt}%)").mkString(", ")
-          val md =
-            s"```tautic\n${goal.formatHuman(env.kernelEnv).trim}\n```\n" +
-              (if (sugs.nonEmpty) s"\n**Suggested tactics**: $sugs" else "")
-          Json.obj(
-            "contents" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(md))
-          )
-        }
-
-        holeHover.orElse {
-          // 2. Otherwise inspect the identifier under the cursor
-          val word = doc.symbolRefs.collectFirst {
-            case (span, name) if span.start.line == line1 && span.start.col <= col1 && col1 < span.end.col => name
-          }.getOrElse(wordAt(doc.text, line0, char0))
-          if (word.isEmpty) None
-          else {
-            env.kernelEnv.defs.get(word).map { entry =>
-              val kw = if (entry.isProperty) "property" else if (entry.isPartial) "partial def" else "def"
-              val tyStr = Pretty.show(entry.ty)
-              val axNote =
-                if (entry.axiomsUsed.isEmpty) "axiom-free"
-                else s"axioms: ${entry.axiomsUsed.toList.sorted.mkString(", ")}"
-              val label = doc.operators.get(word).flatMap(_.symbol).fold(word)(sym => s"$sym alias $word")
-              val md = s"```tautic\n$kw $label : $tyStr\n```\n*Kernel-verified ($axNote)*"
+        val word = doc.symbolRefs.collectFirst {
+          case (span, name) if span.start.line == line1 && span.start.col <= col1 && col1 < span.end.col => name
+        }.getOrElse(wordAt(doc.text, line0, char0))
+        if (word.isEmpty) None
+        else {
+          env.kernelEnv.defs.get(word).map { entry =>
+            val kw = if (entry.isProperty) "property" else if (entry.isPartial) "partial def" else "def"
+            val tyStr = Pretty.show(entry.ty)
+            val axNote =
+              if (entry.axiomsUsed.isEmpty) "axiom-free"
+              else s"axioms: ${entry.axiomsUsed.toList.sorted.mkString(", ")}"
+            val label = doc.operators.get(word).flatMap(_.symbol).fold(word)(sym => s"$sym alias $word")
+            val md = s"```tautic\n$kw $label : $tyStr\n```\n*Kernel-verified ($axNote)*"
+            Json.obj("contents" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(md)))
+          }.orElse {
+            env.kernelEnv.inductives.get(word).map { ind =>
+              val ctors = ind.constructors.map(_.name).mkString(", ")
+              val md = s"```tautic\nenum ${ind.name} : ${ind.sort}\n```\nConstructors: `$ctors`"
               Json.obj("contents" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(md)))
-            }.orElse {
-              env.kernelEnv.inductives.get(word).map { ind =>
-                val ctors = ind.constructors.map(_.name).mkString(", ")
-                val md = s"```tautic\nenum ${ind.name} : ${ind.sort}\n```\nConstructors: `$ctors`"
-                Json.obj("contents" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(md)))
-              }
             }
           }
         }

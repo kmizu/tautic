@@ -31,3 +31,29 @@ Tree-sitter provides highlighting, brackets and indentation. Tautic checks prece
 Open [ScalaStyle.taut](../examples/ScalaStyle.taut). Find `abs` in the outline, hover over it for the signature and invoke completion. Delete a closing brace to trigger a diagnostic, then undo the edit. If only colors appear, check the CLI command above, the editor log, PATH and workspace trust.
 
 In [Symbols.taut](../examples/Symbols.taut), `<+>` and its mandatory alphabetic alias `plus` refer to one definition. Inspect the syntax interface with `tautic surface examples/Symbols.taut --json`.
+
+## Following a proof with InfoView
+
+Use the CLI built from this checkout. Release v0.1.1 and earlier lack the InfoView protocol. Update the VS Code extension as well.
+
+```tautic
+import Prelude.*
+
+property both(P: Prop, Q: Prop, hp: P, hq: Q): Q and P = by {
+  split
+  exact(hq)
+  exact(hp)
+}
+```
+
+On a tactic, inspect the state before execution. In the whitespace immediately after it, inspect the result. After `split` the goals are `Q` and `P`. After the first `exact` only `P` remains.
+
+- **VS Code** — Click the preview icon or run **Tautic: Open InfoView**. Expand individual goals and normalized targets. **Tautic: Pin or Unpin InfoView** freezes a snapshot or resumes following the cursor.
+- **Zed** — Hover over tactics and holes for context, goals and suggested steps. Enable [inlay hints](https://zed.dev/docs/reference/all-settings#inlay-hints) to see the remaining count and focused target inline.
+- **Studio** — The InfoView follows the editor cursor. Click a suggested tactic to copy it.
+
+```json
+{ "languages": { "Tautic": { "inlay_hints": { "enabled": true } } } }
+```
+
+In either editor replace `exact(hq)` with `?todo` and use a code action to try a suggestion. Suggestions still require checking. Failed tactics show their input goals and diagnostic. A state closed via a hole or `sorry` is provisional. Syntax errors and earlier failed declarations can prevent the checker from reaching the cursor.

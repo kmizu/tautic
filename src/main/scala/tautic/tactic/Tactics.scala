@@ -19,13 +19,17 @@ object Tactics {
   def runScript(
     env: ElabEnv,
     initialState: ProofState,
-    tactics: List[TacticStmt]
+    tactics: List[TacticStmt],
+    source: Option[Span] = None
   ): Either[Diagnostic, (ElabEnv, ProofState)] = {
     boundary {
       var curEnv = env
       var curState = initialState
+      val block = env.proofTrace.flatMap(trace => source.flatMap(trace.begin(_, env, initialState)))
       for (stmt <- tactics) {
-        step(curEnv, curState, stmt) match {
+        val result = step(curEnv, curState, stmt)
+        block.foreach(_.record(stmt.span, result))
+        result match {
           case Left(err) => break(Left(err))
           case Right((nextEnv, nextState)) =>
             curEnv = nextEnv
@@ -237,7 +241,7 @@ object Tactics {
       case TacticStmt.AllGoals(body, span)                       => tacticAllGoals(env, state, body, span)
       case TacticStmt.First(branches, span)                      => tacticFirst(env, state, branches, span)
       case TacticStmt.SeqAll(first, after, span)                 => tacticSeqAll(env, state, first, after, span)
-      case TacticStmt.Block(stmts, _)                            => runScript(env, state, stmts)
+      case TacticStmt.Block(stmts, span) => runScript(env, state, stmts, Some(span))
       case TacticStmt.Sorry(span)                                => tacticSorry(env, state, span)
       case TacticStmt.Hole(nameOpt, span)                        => tacticHole(env, state, nameOpt, span)
     }
@@ -1666,7 +1670,7 @@ object Tactics {
           curState.focusGoal(goalId) match {
             case Some(focused) =>
               val remainingBefore = focused.openGoals.tail.map(_.goalId).toSet
-              runScript(curEnv, focused, branch.body) match {
+              runScript(curEnv, focused, branch.body, Some(branch.span)) match {
                 case Left(err) => break(Left(err))
                 case Right((nextEnv, afterBranch)) =>
                   curEnv = nextEnv
@@ -2104,7 +2108,7 @@ object Tactics {
     Elaborator.elaborateType(env, metaCtx, goal.localCtx, propTypeExpr).flatMap { rawPropTy =>
       val propTy = metaCtx.zonk(rawPropTy, goal.localCtx.depth)
       val haveState = ProofState.initial(goal.localCtx, propTy, label = s"have:$hypName")
-      runScript(env, haveState, proofStmts).flatMap { case (nextEnv, doneHave) =>
+      runScript(env, haveState, proofStmts, Some(span)).flatMap { case (nextEnv, doneHave) =>
         if (!doneHave.isSolved) {
           val msg = doneHave.openGoals.map(_.formatHuman(nextEnv.kernelEnv)).mkString("\n")
           Left(Diagnostic(Diagnostic.Severity.Error, "T037", s"'have($hypName)' proof incomplete:\n$msg", span))

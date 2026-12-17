@@ -85,7 +85,8 @@
     return String(str)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   }
 
   function highlightTautic(code) {
@@ -130,10 +131,46 @@
     updateCursorPos();
   }
 
+  let proofTimer, cursorRequest = 0;
+  function scheduleProofView(line, character) {
+    const id = ++cursorRequest;
+    clearTimeout(proofTimer);
+    const section = $("cursor-proof");
+    const source = $("code-editor").value;
+    const file = state.activeFile;
+    section.classList.add("hidden");
+    if (!source.trim()) return;
+    proofTimer = setTimeout(async () => {
+      try {
+        const info = await apiPost("/api/infoview", { source, file, line, character });
+        if (id !== cursorRequest || !info?.goals) return;
+        const count = info.remaining == null ? "" : " → " + info.remaining;
+        section.innerHTML = `<h3>Ln ${line + 1} · ${escapeHtml(info.phase)} · ${info.goals.length}${count}</h3>
+          ${info.provisional ? '<p class="kind-hint">Provisional · hole or sorry</p>' : ''}
+          ${info.goals.length ? '' : '<p>No open goals in this tactic state.</p>'}
+          ${info.goals.map((g,i) => `<details class="goal-card" ${i ? "" : "open"}>
+            <summary>${i+1} · ${escapeHtml(g.label)} · ${escapeHtml(g.goalShape)}</summary>
+            <div class="goal-hyps">${escapeHtml(g.hypotheses.map(h => h.name + " : " + h.type).join("\n"))}</div>
+            <div class="goal-turnstile">⊢ ${escapeHtml(g.target)}</div>
+            ${g.target === g.normalizedTarget ? "" : `<details><summary>Normalized</summary><pre>${escapeHtml(g.normalizedTarget)}</pre></details>`}
+          </details>`).join("")}
+          <div class="suggestion-pills">${info.suggestions.map(s => `<button class="sug-pill" title="${escapeHtml(s.rationale)}">${escapeHtml(s.tactic)}</button>`).join("")}</div>
+          ${info.diagnostic ? `<pre class="error-pre">${escapeHtml(info.diagnostic)}</pre>` : ""}`;
+        section.querySelectorAll("button").forEach(btn => {
+          btn.onclick = () => navigator.clipboard?.writeText(btn.textContent);
+        });
+        section.classList.remove("hidden");
+      } catch (err) {
+        if (id === cursorRequest) section.classList.add("hidden");
+      }
+    }, 180);
+  }
+
   function updateCursorPos() {
     const editor = $("code-editor");
     const before = editor.value.slice(0, editor.selectionStart);
     const lines = before.split("\n");
+    scheduleProofView(lines.length - 1, lines[lines.length - 1].length);
     $("cursor-pos").textContent = `Ln ${lines.length}, Col ${lines[lines.length - 1].length + 1}`;
   }
 

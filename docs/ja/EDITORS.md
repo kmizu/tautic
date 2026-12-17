@@ -35,3 +35,29 @@ Tree-sitter 文法は色分け、括弧対応、インデント用です。演�
 [ScalaStyle.taut](../../examples/ScalaStyle.taut) を開き、アウトラインから `abs` を選び、名前にカーソルを合わせて型を確認します。補完を呼び出し、閉じ括弧を一つ消すと診断が出ます。確認後は元に戻します。色だけが付く場合は、まず端末で上記の検査が通るか確認し、エディタのログで起動パスと信頼設定を確認します。
 
 [Symbols.taut](../../examples/Symbols.taut) では `<+>` と英字名 `plus` が同じ定義を指します。構文情報は `tautic surface examples/Symbols.taut --json` で確認できます。
+
+## InfoView で証明を追う
+
+この機能には InfoView 対応の CLI が必要です。v0.1.1 以前を使っている場合は、このソースからビルドしたランチャーに切り替えてください。VS Code では拡張も更新します。
+
+```tautic
+import Prelude.*
+
+property both(P: Prop, Q: Prop, hp: P, hq: Q): Q and P = by {
+  split
+  exact(hq)
+  exact(hp)
+}
+```
+
+`split` にカーソルを置くと、仮定 `hp : P`、`hq : Q` と目標 `Q and P` を確認できます。タクティクの上では実行前の状態、直後の空白では実行後の状態を表示します。`split` の直後には `Q` と `P` の2件、最初の `exact` の直後には `P` の1件が残ります。
+
+- **VS Code** ではエディタ右上のプレビューアイコン、または **Tautic: Open InfoView** で横に開きます。各ゴールと正規化した目標を展開できます。**Tautic: Pin or Unpin InfoView** で現在の表示を固定し、もう一度実行するとカーソルへの追従を再開します。
+- **Zed** ではタクティクまたは `?todo` にホバーします。全ゴール、仮定、候補とその理由を読めます。各行にも残りの件数と先頭の目標を表示するには、[行内ヒント](https://zed.dev/docs/reference/all-settings#inlay-hints)を有効にします。
+- **Studio** ではエディタの InfoView にカーソル位置の状態が出ます。候補をクリックするとコピーします。
+
+```json
+{ "languages": { "Tautic": { "inlay_hints": { "enabled": true } } } }
+```
+
+両エディタで `exact(hq)` を `?todo` に置き換えてコードアクションを開くと、候補を一つ選んで適用できます。候補は検証済みの証明とは限りません。失敗したタクティクでは実行前の状態と診断を表示します。`?todo` や `sorry` でゴールがなくなった場合は暫定扱いです。構文が壊れているときや、先行する宣言で検査が停止したときは、その先の状態は取得できません。
