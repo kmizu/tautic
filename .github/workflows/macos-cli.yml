@@ -1,0 +1,51 @@
+name: Verify published Tautic CLI on macOS
+on:
+  push:
+    branches: [codex/macos-cli-0.1.0]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cli:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Test released tarball without sbt or a source checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          cd "$RUNNER_TEMP"
+          archive=tautic-cli-0.1.0.tar.gz
+          curl -fLsS --retry 3 -O "https://github.com/kmizu/tautic/releases/download/v0.1.0/$archive"
+          echo "2b85207f9a66f283bc387103069fe05cd65542f3dfdfbd357c5ca552ad8dd639  $archive" | shasum -a 256 -c -
+          mkdir "CLI install"
+          tar -xzf "$archive" -C "CLI install"
+          root="$PWD/CLI install/tautic-0.1.0"
+          test -x "$root/bin/tautic"
+          mkdir outside
+          cd outside
+          unset TAUTIC_STDLIB CLASSPATH
+          export PATH="$root/bin:$JAVA_HOME/bin:/usr/bin:/bin"
+          if command -v sbt; then exit 1; fi
+          java -version
+          tautic check "$root/examples/ScalaStyle.taut" --strict --total
+          src="$root/examples/Symbols.taut"
+          direct=$(tautic run "$src")
+          echo "Interpreter: $direct"
+          test "$direct" = 4
+          tautic compile "$src" --backend jvm -o symbols.jar
+          compiled=$(java -jar symbols.jar)
+          echo "JAR: $compiled"
+          test "$compiled" = 4
