@@ -1,0 +1,24 @@
+# Tautic のリリース
+
+[Release Tautic](https://github.com/kmizu/tautic/actions/workflows/release.yml) は GitHub に push したタグを使う。通常版は `vX.Y.Z`、プレリリースは `vX.Y.Z-rc.1` など。バージョン部分はタグから読み取り、sbt、CLI 配布物、VSIX、Zed のマニフェストに適用する。
+
+## 公開前に試す
+
+Actions の **Release Tautic → Run workflow** で対象ブランチを選ぶ。手動実行では `0.0.0-preview` を使い、配布物の作成と各 OS の起動試験を行う。結果は実行画面の **distribution** から取得できる。通常の CI と公開ジョブは手動実行ではスキップする。
+
+## 公開する
+
+公開するコミットを確認し、未使用のバージョンを選ぶ。次は 0.1.1 の例。
+
+```sh
+git tag -a v0.1.1 -m "Tautic 0.1.1"
+git push origin v0.1.1
+```
+
+タグを push すると、通常の Verify Tautic と配布物のビルドが並行して走る。JDK 25 と Scala の依存 JAR を使ってビルドし、配布物には JDK を含めない。
+
+- Windows は ZIP、Ubuntu と macOS（Apple Silicon・Intel）は tar.gz を検査する。
+- 各ジョブは SHA-256 を照合し、空白を含むパスに展開する。sbt を PATH から外し、展開先の外から厳密・全域検査、直接実行、JAR 生成、JAR 実行を試す。
+- 全ジョブの成功後、タグがまだ同じコミットを指していることを確認し、検査した CLI 2本、VSIX、Zed ZIP、SHA256SUMS を GitHub Releases に公開する。公開ジョブだけが書き込み権限を持つ。
+
+通信障害などの場合は同じ実行の失敗ジョブを再実行する。アップロード中に失敗した場合は GitHub Releases で下書きの有無を先に確認する。既存リリースを上書きする処理はない。コードを修正する場合は新しいタグを使う。
