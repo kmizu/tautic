@@ -136,9 +136,17 @@ object NativeCompiler {
         val modName = filePath.getFileName.toString.stripSuffix(".taut").replaceAll("[^A-Za-z0-9_]", "_")
         Erasure.extract(env, Erasure.ExtractionOptions(moduleName = modName, requireAxiomFree = strict)) match {
           case Left(err) => Left(err)
+          case Right(extracted) if extracted.defDecls.exists { d =>
+            d.name == "main" && (d.returnType match {
+              case ExtractedType.TInd("IO", _) => true
+              case _ => false
+            })
+          } => Left("Standalone compilation cannot drive IO. Use tautic run.")
           case Right(extracted) =>
             Option(outputPath.getParent).foreach(Files.createDirectories(_))
-            lazy val cCode = CNativeEmitter.emit(extracted)
+            // AppIO uses length-delimited UTF-16 strings, including embedded NUL.
+            lazy val cCode = if (ioEntryPoint(extracted).contains("AppIO")) AppIOCEmitter.emit(extracted)
+              else CNativeEmitter.emit(extracted)
             val chosen = backend match {
               case CompileBackend.C      => "c"
               case CompileBackend.Jvm    => "jvm"

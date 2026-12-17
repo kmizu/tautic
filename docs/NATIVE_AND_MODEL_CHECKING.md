@@ -22,6 +22,7 @@ While `tautic extract` remains available for embedding verified modules into exi
 
 # Compile directly to a standalone executable JAR targeting JDK 25
 ./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app.jar --backend jvm --strict
+java -jar build/app.jar --label=demo
 ```
 
 JVM and C drivers execute both `AppIO` and the capability-indexed `Eff` from `Effect.taut`. Both support arguments, line input, file reads and writes, `printLine` and flushed `print`. Unhandled `Fail` writes to stderr and exits with code 1. The JAR bundles the Scala runtime.
@@ -36,7 +37,7 @@ C targets NUL-free UTF-8 text. Native paths and arguments on Windows still depen
 
 ## 2. Built-in Explicit-State BFS Model Checker (`#model_check`)
 
-Formal induction proves invariants for **all** reachable states, while **bounded model checking** lets you interactively explore reachable state graphs, verify reachability (`reach`), and discover the **shortest concrete action trace** to any bug or target state.
+A machine's kernel-checked inductive proof covers every reachable state. The model checker uses breadth-first search to examine concrete executions within a recorded depth and set of action arguments. It can report a witness or a counterexample.
 
 Right inside any `.taut` file containing a `machine`, write:
 
@@ -65,15 +66,30 @@ machine BatchQueue {
 #model_check always(BatchQueue, (q: BatchQueue) => (0z <= q.pending + q.processed))
 ```
 
-- `#model_check <Machine>` runs Breadth-First Search (BFS) from `<Machine>_init` across all actions and boundary parameter domains, reporting `statesExplored`, `transitionsExplored`, `maxDepthReached`, and absorbing states.
-- `#model_check reach(<Machine>, pred)` finds and reports the **shortest concrete witness trace** from `_init` to a state satisfying `pred`.
-- `#model_check always(<Machine>, pred)` checks `pred` across every explored reachable state; if violated, it fails with **`E092`** and outputs the **shortest counterexample trace** in both human output and `aiPayload`.
+- `#model_check <Machine>` checks the machine invariant starting from its initial state.
+- `#model_check reach(<Machine>, pred)` looks for a state satisfying `pred`.
+- `#model_check always(<Machine>, pred)` looks for a state violating `pred`. Both query forms accept a `Machine => Bool` or `Machine => Prop` predicate.
 
-You can also run model checking from the CLI or ProofSession JSON-RPC:
+| JSON `status` | Meaning |
+| --- | --- |
+| `checked` | Every state in the configured scope passed the safety or `always` check. |
+| `witness` | A concrete trace reaches a state satisfying the predicate. |
+| `counterexample` | A concrete trace reaches a violation. |
+| `unreachable` | The completed search found no witness within the recorded inputs and depth. |
+| `incomplete` | An unsupported input, undecidable predicate, evaluation error, or resource limit left part of the search unchecked. |
+
+The report records the predicate, `scope`, `stopReason`, and `issues` with counts and the first occurrence. Action domains distinguish finite enumerations from samples of `BigInt`, `Nat`, and `String`. The scheduled tuples are the prefix of the Cartesian product in the displayed value order. Completing the requested depth is a complete bounded search. Skipping an argument tuple or dropping a newly discovered state within that depth makes the search incomplete. A concrete trace remains valid when the search has gaps. A true `shortestTrace` field establishes shortest length within the declared scope.
+
+The source directive uses `E093` for an incomplete search and `E092` for a failed query. Diagnostics include the report in the JSON `ai` payload. Successful directive results include `report`.
+
+`model-check` accepts `--depth` (default 5), `--max-states` (200), and `--max-argument-tuples` (8). The default query checks the invariant. Use `--reach NAME` or `--always NAME` to run a named predicate in the source file with those limits. Exit codes are 0 for `checked` or `witness`, 1 for `counterexample` or `unreachable`, and 2 for `incomplete` or input errors.
 
 ```bash
 ./bin/tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --depth 5 --max-states 200 --json
+./bin/tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --replay trace.json --json
 ```
+
+Transition checks and exhaustive searches use the graph checker via `--mode` or `--exhaustive`. These reports expose `coverage` and `pass` / `fail` / `inconclusive`. For replay, use structured steps from the bounded search above.
 
 ### Checking a transition
 
@@ -110,6 +126,8 @@ Wrap a query in `exhaustive` to remove the depth limit. Actions may take no argu
 ```
 
 Omit `--depth` or RPC `maxDepth` with exhaustive search. Reports distinguish `status` from `coverage`. Coverage is `exhaustive` after graph closure, `bounded` at a depth cutoff, `sampled` for sampled input domains, and `partial` for early witnesses, counterexamples or incomplete evaluation. The [checkpoint example](../examples/VerifiedCheckpoint.taut) checks all nine states and nine transitions. Its reach query succeeds after eight steps with partial coverage. Exhaustive search does not generate a kernel proof.
+
+Save the JSON array from `witnessSteps` or `violationSteps` as `trace.json`. For example, `[{"action":"enqueue","args":["1z"]},{"action":"processOne","args":[]}]` replays two steps on `BatchQueue`. Each argument is an exact string representation, including arbitrary-precision integers. The CLI checks the source declarations and runs the requested check or replay independently of embedded model-check directives. Replay evaluates the listed transitions and returns the resulting state. [ProofSession RPC](AI_PROTOCOL.md#modelcheck--modelreplay)
 
 ---
 

@@ -1,6 +1,7 @@
 package tautic.verify
 
-import java.nio.file.Paths
+import java.nio.charset.StandardCharsets
+import java.nio.file.{Files, Paths}
 import munit.FunSuite
 import tautic.ai.ProofSession
 import tautic.elab.{ElabEnv, Elaborator}
@@ -8,185 +9,340 @@ import tautic.kernel.Term
 import tautic.util.Json
 
 class ModelCheckerSuite extends FunSuite {
-  private val paths = List(Paths.get("."), Paths.get("stdlib"))
-  private val source =
-    """import Prelude.*
-      |import List.*
-      |machine Counter {
-      |  state { n: BigInt = 0z }
-      |  invariant { 0z <= n }
-      |  action inc { state.copy(n = n + 1z) }
-      |  action reset { state.copy(n = 0z) }
-      |}
-      |def monotone(a: Counter, b: Counter): Bool = { a.n <= b.n }
-      |def undecided(a: Counter): Prop = { forall (n: BigInt) => a.n === n }
-      |""".stripMargin
+  private val searchPaths = List(Paths.get("."), Paths.get("stdlib"))
+  private val machineName = Some("Counter")
 
-  private def load(src: String) = Elaborator.checkSource("Check.taut", src, ElabEnv(searchPaths = paths))
-  private lazy val env = load(source).fold(d => fail(d.formatHuman()), identity)
+  private def fixtureSource(body: String): String =
+    s"object ModelCheckerFixture {\n  import Prelude.*\n  import List.*\n$body\n}"
 
-  test("step checks back edges and reports the previous state, destination and shortest path") {
-    val report = ModelChecker.checkMachine(env, None, ModelCheckMode.Step(Term.Const("monotone")))
-      .fold(e => fail(e), identity)
-    assertEquals(report.status, "fail")
-    assertEquals(report.violationTrace, Some(List("inc", "reset")))
-    assertEquals(report.violationFrom, Some("Counter.Mk(1z)"))
-    assertEquals(report.violationState, Some("Counter.Mk(0z)"))
-    assertEquals(report.maxDepthReached, 2)
+  private def elaborate(body: String): ElabEnv = {
+    val source = fixtureSource(body)
+    Elaborator.checkSource("ModelCheckerFixture.taut", source, ElabEnv(searchPaths = searchPaths))
+      .fold(diagnostic => fail(diagnostic.formatHuman(Some(source))), identity)
   }
 
-  test("step includes self-loops and accepts typed inline predicates") {
-    val diag = load(source + "#model_check step(Counter, (a: Counter) => (b: Counter) => a.n < b.n)")
-      .left.toOption.getOrElse(fail("expected a counterexample"))
-    assertEquals(diag.code, "E092")
-    assertEquals(diag.aiPayload.flatMap(_.field("violationTrace")), Some(Json.Arr(List(Json.Str("reset")))))
-  }
+  private def field(json: Json, name: String): Json =
+    json.field(name).getOrElse(fail(s"Missing '$name' in ${json.compact}"))
 
-  test("ill-typed predicates, unsupported propositions and invalid bounds cannot pass") {
-    for (query <- List("step(Counter, (c: Counter) => true)", "always(Counter, (n: BigInt) => true)",
-        "always(Counter, (c: Counter) => c.n)", "always(Counter, undecided)")) {
-      val diag = load(source + "#model_check " + query).left.toOption.getOrElse(fail(query))
-      assertEquals(diag.code, "E092")
+  private def items(json: Json, name: String): List[Json] =
+    field(json, name).asArr.getOrElse(fail(s"Expected array '$name' in ${json.compact}"))
+
+  private def issueCount(report: ModelCheckReport, kind: String): Int =
+    items(report.toJson, "issues")
+      .find(_.field("kind").contains(Json.Str(kind)))
+      .map(issue => field(issue, "count").asInt.getOrElse(fail(s"Missing count in ${issue.compact}")))
+      .getOrElse(0)
+
+  test("an undecidable universal predicate does not pass even at the initial state") {
+    val env = elaborate(
+      """  machine Counter {
+        |    state { n: BigInt = 0z }
+        |    invariant { 0z <= n }
+        |    action tick { state.copy(n = n + 1z) }
+        |  }
+        |  def allIntegersEqualState(s: Counter): Prop = { forall (x: BigInt) -> x === s.n }""".stripMargin
+    )
+
+    val predicate = Term.Const("allIntegersEqualState")
+    for (mode <- List(ModelCheckMode.Always(predicate), ModelCheckMode.Reach(predicate))) {
+      val report = ModelChecker.checkMachine(env, machineName, mode, maxDepth = 0).fold(fail(_), identity)
+      assertEquals(report.status, ModelCheckStatus.Incomplete)
+      assertEquals(report.statesExplored, 1)
+      assert(!report.passed)
+      assertEquals(field(report.toJson, "status"), Json.Str("incomplete"))
+      assertEquals(issueCount(report, "predicate-undecidable"), 1)
     }
-    assert(ModelChecker.checkMachine(env, None, maxDepth = -1).isLeft)
-    assert(ModelChecker.checkMachine(env, None, maxStates = 0).isLeft)
-    val unknown = ModelChecker.checkMachine(env, None, ModelCheckMode.Always(Term.Const("undecided")))
-      .fold(e => fail(e), identity)
-    assertEquals(unknown.status, "inconclusive")
-    assert(!unknown.passed)
-    assertEquals(unknown.violationTrace, None)
   }
 
-  test("a saturated state budget is only inconclusive if new states were omitted") {
-    val cut = ModelChecker.checkMachine(env, None, maxStates = 1).fold(e => fail(e), identity)
-    assertEquals(cut.status, "inconclusive")
-    assertEquals(cut.absorbingStates, 0)
-    assert(!cut.passed)
-    val exact = ModelChecker.checkMachine(env, None, maxDepth = 1, maxStates = 2).fold(e => fail(e), identity)
-    assert(exact.passed)
-    assertEquals(exact.transitionsExplored, 2)
+  test("fuel exhaustion is reported in both predicate and transition evaluation") {
+    val env = elaborate(
+      """  def spend(n: Nat): Bool = { n match {
+        |    case Nat.Zero => true
+        |    case Nat.Succ(k) => if (spend(k)) spend(k) else false
+        |  } }
+        |  machine Counter {
+        |    state {
+        |      n: BigInt = 0z
+        |      touched: Bool = true
+        |    }
+        |    invariant { 0z <= n }
+        |    action expensive(run: Bool) {
+        |      state.copy(touched = spend(if (run) 18 else 0))
+        |    }
+        |  }
+        |  def expensivePredicate(s: Counter): Bool = { spend(18) }""".stripMargin
+    )
+
+    val mode = ModelCheckMode.Always(Term.Const("expensivePredicate"))
+    val report = ModelChecker.checkMachine(env, machineName, mode, maxDepth = 0).fold(fail(_), identity)
+    assertEquals(report.status, ModelCheckStatus.Incomplete)
+    assertEquals(issueCount(report, "predicate-evaluation-failed"), 1)
+    assertEquals(issueCount(report, "predicate-undecidable"), 0)
+
+    val safety = ModelChecker.checkMachine(env, machineName, maxDepth = 1).fold(fail(_), identity)
+    assertEquals(safety.status, ModelCheckStatus.Incomplete)
+    assertEquals(issueCount(safety, "transition-evaluation-failed"), 1)
+    assertEquals(safety.absorbingStates, 0)
   }
 
-  test("integer samples include predicate literals and sampling is visible") {
-    val modified = source.replace("action inc { state.copy(n = n + 1z) }",
-      "action inc(n: BigInt) { if (0z <= n) state.copy(n = n) else state }")
-    val checked = load(modified +
-      """def target(q: Counter): Bool = { q.n == 379z }
-        |#model_check reach(Counter, target)
-        |#model_check reach(Counter, (q: Counter) => q.n == 379z)
-        |""".stripMargin)
-      .fold(d => fail(d.formatHuman()), identity)
-    val report = ModelChecker.checkMachine(checked, None, maxDepth = 1).fold(e => fail(e), identity)
-    assertEquals(report.sampledActions, List("inc"))
-  }
+  test("direct model-check calls reject predicates with the wrong input or result type") {
+    val env = elaborate(
+      """  machine Counter {
+        |    state { n: BigInt = 0z }
+        |    invariant { 0z <= n }
+        |    action stay { state }
+        |  }
+        |  def wrongInput(n: BigInt): Bool = { n == 0z }
+        |  def wrongResult(s: Counter): BigInt = { s.n }""".stripMargin
+    )
 
-  test("missing argument domains are reported, not silently skipped") {
-    val modified = source.replace("action inc", "action inc(xs: List[BigInt])")
-    val checked = load(modified).fold(d => fail(d.formatHuman()), identity)
-    val report = ModelChecker.checkMachine(checked, None).fold(e => fail(e), identity)
-    assertEquals(report.status, "inconclusive")
-    assert(report.summary.contains("inc"))
-  }
-
-  test("RPC exposes step witnesses and validates mode and bounds") {
-    val session = new ProofSession(paths)
-    def request(method: String, params: Json) = session.handleRequest(
-      Json.obj("method" -> Json.Str(method), "params" -> params))
-    val loaded = request("loadSource", Json.obj("source" -> Json.Str(source)))
-    assertEquals(loaded.field("ok"), Some(Json.Bool(true)))
-    val result = request("modelCheck", Json.obj("mode" -> Json.Str("step"), "predicate" -> Json.Str("monotone")))
-    assertEquals(result.field("result").flatMap(_.field("violationFrom")), Some(Json.Str("Counter.Mk(1z)")))
-    for (bad <- List(Json.obj("maxStates" -> Json.Num(1.5)), Json.obj("mode" -> Json.Str("step"))))
-      assertEquals(request("modelCheck", bad).field("ok"), Some(Json.Bool(false)))
-  }
-
-  private val finite =
-    """import Prelude.*
-      |import List.*
-      |enum Switch: Type { case Off case On }
-      |machine Progress {
-      |  state { n: BigInt = 0z }
-      |  invariant { 0z <= n }
-      |  action advance { if (n < 8z) state.copy(n = n + 1z) else state }
-      |  action reset { state.copy(n = 0z) }
-      |  action observe(x: Switch, b: Bool) { state }
-      |}
-      |def early(s: Progress): Bool = { s.n <= 5z }
-      |def impossible(s: Progress): Bool = { 8z < s.n }
-      |def finished(s: Progress): Bool = { s.n == 8z }
-      |""".stripMargin
-  private lazy val finiteEnv = load(finite).fold(d => fail(d.formatHuman()), identity)
-
-  test("exhaustive search closes a cycle, enumerates Bool x enum and honors the exact state budget") {
-    val checked = load(finite +
-      """#model_check exhaustive(Progress)
-        |#model_check exhaustive(step(Progress, (a: Progress) => (b: Progress) => b.n <= a.n + 1z))
-        |""".stripMargin).fold(d => fail(d.formatHuman()), identity)
-    val report = ModelChecker.checkMachine(checked, None, maxStates = 9, exhaustive = true).fold(e => fail(e), identity)
-    assert(report.passed)
-    assertEquals(report.statesExplored, 9)
-    assertEquals(report.transitionsExplored, 54)
-    assertEquals(report.coverage, "exhaustive")
-    assertEquals(report.depthLimit, None)
-    val cut = ModelChecker.checkMachine(checked, None, maxStates = 8, exhaustive = true).fold(e => fail(e), identity)
-    assertEquals(cut.status, "inconclusive")
-    assertEquals(cut.coverage, "partial")
-  }
-
-  test("a bounded pass can hide a depth-six counterexample") {
-    val query = ModelCheckMode.Always(Term.Const("early"))
-    val shallow = ModelChecker.checkMachine(finiteEnv, None, query).fold(e => fail(e), identity)
-    assertEquals(shallow.coverage, "bounded")
-    assert(shallow.passed)
-    val full = ModelChecker.checkMachine(finiteEnv, None, query, exhaustive = true).fold(e => fail(e), identity)
-    assertEquals(full.status, "fail")
-    assertEquals(full.violationTrace, Some(List.fill(6)("advance")))
-    assertEquals(full.coverage, "partial")
-  }
-
-  test("reach distinguishes a witness from a closed graph without a target") {
-    def reach(name: String) = ModelChecker.checkMachine(finiteEnv, None,
-      ModelCheckMode.Reach(Term.Const(name)), exhaustive = true).fold(e => fail(e), identity)
-    assertEquals(reach("finished").witnessTrace, Some(List.fill(8)("advance")))
-    val impossible = reach("impossible")
-    assertEquals(impossible.coverage, "exhaustive")
-    assertEquals(impossible.status, "fail")
-    assertEquals(impossible.witnessTrace, None)
-  }
-
-  test("exhaustive never accepts sampled integers, truncated products or undecidable propositions") {
-    for (params <- List("n: BigInt", "a: Bool, b: Bool, c: Bool, d: Bool, e: Bool, f: Bool, g: Bool")) {
-      val src = finite.replace("x: Switch, b: Bool", params)
-      val d = load(src + "#model_check exhaustive(Progress)").left.toOption.getOrElse(fail(params))
-      assertEquals(d.code, "E092")
-      assertEquals(d.aiPayload.flatMap(_.field("status")), Some(Json.Str("inconclusive")))
-    }
-    val result = ModelChecker.checkMachine(env, None, ModelCheckMode.Always(Term.Const("undecided")),
-      maxStates = 10, exhaustive = true).fold(e => fail(e), identity)
-    assertEquals(result.status, "inconclusive")
-  }
-
-  test("RPC and CLI expose the same exhaustive coverage") {
-    val session = new ProofSession(paths)
-    def request(method: String, params: Json) = session.handleRequest(
-      Json.obj("method" -> Json.Str(method), "params" -> params))
-    assertEquals(request("loadSource", Json.obj("source" -> Json.Str(finite))).field("ok"), Some(Json.Bool(true)))
-    val rpc = request("modelCheck", Json.obj("exhaustive" -> Json.Bool(true))).field("result")
-    assertEquals(rpc.flatMap(_.field("coverage")), Some(Json.Str("exhaustive")))
-    assertEquals(rpc.flatMap(_.field("depthLimit")), Some(Json.Null))
-    for (bad <- List(Json.obj("exhaustive" -> Json.Str("yes")),
-        Json.obj("exhaustive" -> Json.Bool(true), "maxDepth" -> Json.Num(5)))) {
-      assertEquals(request("modelCheck", bad).field("ok"), Some(Json.Bool(false)))
-    }
-    val path = java.nio.file.Files.createTempFile("full-search", ".taut")
-    try {
-      java.nio.file.Files.writeString(path, finite)
-      val out = new java.io.ByteArrayOutputStream()
-      Console.withOut(new java.io.PrintStream(out)) {
-        tautic.Main.main(Array("model-check", path.toString, "--exhaustive", "--json"))
+    for (name <- List("wrongInput", "wrongResult")) {
+      val mode = ModelCheckMode.Always(Term.Const(name))
+      ModelChecker.checkMachine(env, machineName, mode) match {
+        case Left(message) => assert(message.toLowerCase(java.util.Locale.ROOT).contains("predicate"), message)
+        case Right(report) => fail(s"Accepted invalid predicate $name: ${report.formatHuman}")
       }
-      val cli = Json.parse(out.toString("UTF-8")).fold(e => fail(e), identity)
-      assertEquals(cli.field("report"), rpc)
-    } finally java.nio.file.Files.deleteIfExists(path)
+    }
+  }
+
+  test("integer literals from a model are sampled and yield a replayable witness") {
+    val env = elaborate(
+      """  machine Counter {
+        |    state { n: BigInt = 0z }
+        |    invariant { 0z <= n }
+        |    action setBoundary(value: BigInt) {
+        |      if (value == 23z) state.copy(n = 23z)
+        |      else if (500z < value) state.copy(n = value)
+        |      else state
+        |    }
+        |  }
+        |  def hasPositiveValue(s: Counter): Bool = { 0z < s.n }
+        |  def hasWideValue(s: Counter): Bool = { s.n == 9223372036854775809z }""".stripMargin
+    )
+
+    val mode = ModelCheckMode.Reach(Term.Const("hasPositiveValue"))
+    val report = ModelChecker.checkMachine(env, machineName, mode, maxDepth = 1).fold(fail(_), identity)
+    assertEquals(report.status, ModelCheckStatus.Witness)
+    assert(report.passed)
+    assertEquals(field(report.toJson, "stopReason"), Json.Str("witness"))
+    val action = items(field(report.toJson, "scope"), "actions").head
+    assertEquals(field(action, "action"), Json.Str("setBoundary"))
+    val parameter = items(action, "parameters").head
+    assertEquals(field(parameter, "name"), Json.Str("value"))
+    assertEquals(field(parameter, "type"), Json.Str("BigInt"))
+    assertEquals(field(parameter, "kind"), Json.Str("sampled"))
+    assert(items(parameter, "values").contains(Json.Str("23z")))
+
+    val steps = report.witnessSteps.getOrElse(fail("Expected structured witness steps"))
+    assertEquals(steps, List(ModelCheckStep("setBoundary", List("23z"))))
+    val serializedSteps = ModelCheckStep.traceFromJson(field(report.toJson, "witnessSteps")).fold(fail(_), identity)
+    assertEquals(serializedSteps, steps)
+    val replay = ModelChecker.replayTrace(env, machineName, serializedSteps).fold(fail(_), identity)
+    assertEquals(report.witnessState, Some(replay.state))
+    assertEquals(field(replay.toJson, "state"), Json.Str(replay.state))
+
+    val wideMode = ModelCheckMode.Reach(Term.Const("hasWideValue"))
+    val wide = ModelChecker.checkMachine(env, machineName, wideMode, maxDepth = 1).fold(fail(_), identity)
+    val wideSteps = ModelCheckStep.traceFromJson(field(wide.toJson, "witnessSteps")).fold(fail(_), identity)
+    assertEquals(wideSteps, List(ModelCheckStep("setBoundary", List("9223372036854775809z"))))
+    val wideReplay = ModelChecker.replayTrace(env, machineName, wideSteps).fold(fail(_), identity)
+    assertEquals(wide.witnessState, Some(wideReplay.state))
+  }
+
+  test("a machine with unsupported parameters reports their omitted domain") {
+    val env = elaborate(
+      """  machine Counter {
+        |    state { n: BigInt = 0z }
+        |    invariant { 0z <= n }
+        |    action ignore(values: List[BigInt]) { state }
+        |  }""".stripMargin
+    )
+
+    val report = ModelChecker.checkMachine(env, machineName).fold(fail(_), identity)
+    assertEquals(report.status, ModelCheckStatus.Incomplete)
+    assertEquals(issueCount(report, "unsupported-domain"), 1)
+    assertEquals(report.absorbingStates, 0)
+    val action = items(field(report.toJson, "scope"), "actions").head
+    assertEquals(field(action, "tuplesScheduled"), Json.Num(0))
+    assertEquals(field(action, "tuplesTotal"), Json.Null)
+    val parameter = items(action, "parameters").head
+    assertEquals(field(parameter, "name"), Json.Str("values"))
+    assertEquals(field(parameter, "kind"), Json.Str("unsupported"))
+  }
+
+  test("complete finite argument domains distinguish unreachable targets from tuple cutoffs") {
+    val env = elaborate(
+      """  machine Counter {
+        |    state { n: BigInt = 0z }
+        |    invariant { 0z <= n }
+        |    action choose(allow: Bool, notify: Bool) {
+        |      if (allow && notify) state.copy(n = 1z) else state
+        |    }
+        |  }
+        |  def isTwo(s: Counter): Bool = { s.n == 2z }""".stripMargin
+    )
+
+    val mode = ModelCheckMode.Reach(Term.Const("isTwo"))
+    val limited = ModelChecker.checkMachine(env, machineName, mode, maxArgumentTuples = 3).fold(fail(_), identity)
+    assertEquals(limited.status, ModelCheckStatus.Incomplete)
+    assertEquals(issueCount(limited, "argument-limit"), 1)
+    val action = items(field(limited.toJson, "scope"), "actions").head
+    assertEquals(field(action, "tuplesScheduled"), Json.Num(3))
+    assertEquals(field(action, "tuplesTotal"), Json.Num(4))
+    for (parameter <- items(action, "parameters")) {
+      assertEquals(field(parameter, "kind"), Json.Str("finite"))
+      assertEquals(items(parameter, "values").toSet, Set[Json](Json.Str("true"), Json.Str("false")))
+    }
+
+    val full = ModelChecker.checkMachine(env, machineName, mode, maxArgumentTuples = 4).fold(fail(_), identity)
+    assertEquals(full.status, ModelCheckStatus.Unreachable)
+    assert(!full.passed)
+    assertEquals(field(full.toJson, "stopReason"), Json.Str("frontier-exhausted"))
+    assertEquals(issueCount(full, "argument-limit"), 0)
+  }
+
+  test("depth is a declared scope and the state cap only truncates novel states") {
+    val env = elaborate(
+      """  machine Counter {
+        |    state { n: BigInt = 0z }
+        |    invariant { 0z <= n }
+        |    action tick { state.copy(n = n + 1z) }
+        |  }
+        |  machine Stationary {
+        |    state { n: BigInt = 0z }
+        |    invariant { 0z <= n }
+        |    action stay { state }
+        |  }""".stripMargin
+    )
+
+    val initialOnly = ModelChecker.checkMachine(env, machineName, maxDepth = 0, maxStates = 1).fold(fail(_), identity)
+    assertEquals(initialOnly.status, ModelCheckStatus.Checked)
+    assertEquals(initialOnly.statesExplored, 1)
+    assertEquals(initialOnly.transitionsExplored, 0)
+    assertEquals(field(initialOnly.toJson, "stopReason"), Json.Str("depth-limit"))
+    val scope = field(initialOnly.toJson, "scope")
+    assertEquals(field(scope, "maxDepth"), Json.Num(0))
+    assertEquals(field(scope, "maxStates"), Json.Num(1))
+
+    val limited = ModelChecker.checkMachine(env, machineName, maxDepth = 1, maxStates = 1).fold(fail(_), identity)
+    assertEquals(limited.status, ModelCheckStatus.Incomplete)
+    assertEquals(issueCount(limited, "state-limit"), 1)
+    assertEquals(limited.absorbingStates, 0)
+
+    val stationary = ModelChecker.checkMachine(env, Some("Stationary"), maxDepth = 1, maxStates = 1).fold(fail(_), identity)
+    assertEquals(stationary.status, ModelCheckStatus.Checked)
+    assertEquals(stationary.transitionsExplored, 1)
+    assertEquals(stationary.absorbingStates, 1)
+    assertEquals(field(stationary.toJson, "stopReason"), Json.Str("frontier-exhausted"))
+  }
+
+  test("competing shortest traces choose the same canonical transition for witness and counterexample") {
+    val env = elaborate(
+      """  machine Counter {
+        |    state { n: BigInt = 0z }
+        |    invariant { 0z <= n }
+        |    action accept(flag: Bool) { if (flag) state.copy(n = 1z) else state }
+        |    action backup(flag: Bool) { if (flag) state.copy(n = 1z) else state }
+        |  }
+        |  def reached(s: Counter): Bool = { s.n == 1z }
+        |  def unchanged(s: Counter): Prop = { s === Counter_init }""".stripMargin
+    )
+
+    val witness = ModelChecker.checkMachine(env, machineName, ModelCheckMode.Reach(Term.Const("reached"))).fold(fail(_), identity)
+    val violation = ModelChecker.checkMachine(env, machineName, ModelCheckMode.Always(Term.Const("unchanged"))).fold(fail(_), identity)
+    val steps = List(ModelCheckStep("accept", List("true")))
+    assertEquals(witness.status, ModelCheckStatus.Witness)
+    assertEquals(violation.status, ModelCheckStatus.Counterexample)
+    assertEquals(witness.witnessSteps, Some(steps))
+    assertEquals(violation.violationSteps, Some(steps))
+    assert(violation.shortestTrace)
+    val replay = ModelChecker.replayTrace(env, machineName, steps).fold(fail(_), identity)
+    assertEquals(violation.violationState, Some(replay.state))
+    assert(ModelChecker.replayTrace(env, machineName, List(ModelCheckStep("accept", List("23z")))).isLeft)
+  }
+
+  test("directives, RPC, and CLI expose the same structured model-check evidence") {
+    val machine =
+      """  machine Counter {
+        |    state { n: BigInt = 0z }
+        |    invariant { 0z <= n }
+        |    action tick { state.copy(n = n + 1z) }
+        |  }
+        |  def reached(s: Counter): Bool = { s.n == 1z }""".stripMargin
+    val successSource = fixtureSource(machine + "\n  #model_check reach(Counter, reached)")
+    val incompleteSource = fixtureSource(machine + "\n  #model_check always(Counter, (s: Counter) => forall (x: BigInt) -> x === s.n)")
+
+    Elaborator.checkSource("Incomplete.taut", incompleteSource, ElabEnv(searchPaths = searchPaths)) match {
+      case Right(_) => fail("Expected the embedded model check to be incomplete")
+      case Left(diagnostic) =>
+        assertEquals(diagnostic.code, "E093")
+        val report = diagnostic.aiPayload.getOrElse(fail("Missing structured E093 report"))
+        assertEquals(field(report, "status"), Json.Str("incomplete"))
+        assert(items(report, "issues").exists(_.field("kind").contains(Json.Str("predicate-undecidable"))))
+    }
+
+    val session = new ProofSession(searchPaths)
+    def rpc(method: String, params: Json): Json = {
+      val result = session.handleRequest(Json.obj("method" -> Json.Str(method), "params" -> params))
+      assertEquals(field(result, "ok"), Json.Bool(true), result.pretty)
+      field(result, "result")
+    }
+
+    val loaded = rpc("loadSource", Json.obj("source" -> Json.Str(successSource)))
+    val directive = items(loaded, "directives").head
+    assertEquals(field(directive, "directive"), Json.Str("model_check"))
+    val witness = field(directive, "report")
+    assertEquals(field(witness, "status"), Json.Str("witness"))
+    val steps = field(witness, "witnessSteps")
+
+    val checked = rpc("modelCheck", Json.obj("machine" -> Json.Str("Counter"), "maxDepth" -> Json.Num(1)))
+    assertEquals(field(checked, "status"), Json.Str("checked"))
+    val reached = rpc("modelCheck", Json.obj(
+      "machine" -> Json.Str("Counter"),
+      "mode" -> Json.Str("reach"),
+      "predicate" -> Json.Str("reached")
+    ))
+    assertEquals(field(reached, "status"), Json.Str("witness"))
+    assertEquals(field(reached, "witnessSteps"), steps)
+    val replay = rpc("modelReplay", Json.obj("machine" -> Json.Str("Counter"), "steps" -> steps))
+    assertEquals(field(replay, "state"), field(witness, "witnessState"))
+
+    val directory = Files.createTempDirectory("tautic-model-replay-test")
+    val input = directory.resolve("Incomplete.taut")
+    val trace = directory.resolve("trace.json")
+    try {
+      Files.writeString(input, incompleteSource)
+      Files.writeString(trace, steps.compact)
+      val cli = List(
+        "java", "-cp", System.getProperty("java.class.path"), "tautic.Main",
+        "model-check", input.toString, "Counter", "--json"
+      )
+      def runCli(args: String*): (Int, Json) = {
+        val process = new ProcessBuilder((cli ++ args)*).redirectErrorStream(true).start()
+        val output = new String(process.getInputStream.readAllBytes(), StandardCharsets.UTF_8)
+        val exit = process.waitFor()
+        val json = Json.parse(output).fold(error => fail(s"CLI exit $exit: $error\n$output"), identity)
+        (exit, json)
+      }
+
+      val (reachExit, reachJson) = runCli("--reach", "reached")
+      assertEquals(reachExit, 0, reachJson.pretty)
+      assertEquals(field(field(reachJson, "report"), "witnessSteps"), steps)
+
+      val (limitedExit, limitedJson) = runCli("--reach", "reached", "--max-states", "1")
+      assertEquals(limitedExit, 2, limitedJson.pretty)
+      val limited = field(limitedJson, "report")
+      assertEquals(field(limited, "status"), Json.Str("incomplete"))
+      assert(items(limited, "issues").exists(_.field("kind").contains(Json.Str("state-limit"))))
+
+      val (replayExit, replayJson) = runCli("--replay", trace.toString)
+      assertEquals(replayExit, 0, replayJson.pretty)
+      assertEquals(field(replayJson, "ok"), Json.Bool(true))
+      assertEquals(field(replayJson, "replay"), replay)
+    } finally {
+      Files.deleteIfExists(trace)
+      Files.deleteIfExists(input)
+      Files.deleteIfExists(directory)
+    }
   }
 }

@@ -22,6 +22,7 @@ Tautic は「既存の言語に後から外部検証ツールを継ぎ足す」�
 
 # JDK 25 向けスタンドアロン実行可能 JAR へ直接コンパイル
 ./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app.jar --backend jvm --strict
+java -jar build/app.jar --label=demo
 ```
 
 JVM 版と C 版はともに `AppIO` と `Effect.taut` の `Eff` を実行します。`print` は改行せずに出力をフラッシュします。未処理の `Fail` は標準エラーに出力し、終了コード 1 を返します。JAR には Scala ランタイムが含まれます。
@@ -36,7 +37,7 @@ C 版は NUL を含まない UTF-8 テキストを対象とします。Windows �
 
 ## 2. 内蔵 BFS 有界モデル検査器（`#model_check`）
 
-形式帰納法が「無限の全到達状態での安全性」を保証する一方、**有界モデル検査**は到達可能な状態グラフを幅優先探索（BFS）で実際に展開し、到達可能性（`reach`）の最短証人トレースや違反時の最短反例トレースを即座に示します。
+カーネルは帰納的な証明によって、任意の到達状態に対する不変条件を検証します。有界モデル検査では、指定の深さとアクション引数の集合で実際の遷移を幅優先探索（BFS）し、具体的な証人や反例を見つけます。
 
 `machine` を定義した `.taut` ファイル内にそのまま記述できます。
 
@@ -65,15 +66,30 @@ machine BatchQueue {
 #model_check always(BatchQueue, (q: BatchQueue) => (0z <= q.pending + q.processed))
 ```
 
-- `#model_check <Machine>`: 初期状態から全アクション・境界引数ドメインで BFS 展開し、探索状態数・遷移数・最大深度・吸収状態数を報告します。
-- `#model_check reach(<Machine>, pred)`: `pred` を満たす状態への **最短アクション列（証人トレース）** を発見します。
-- `#model_check always(<Machine>, pred)`: 全探索到達状態で `pred` を検証し、違反があれば **`E092`** とともに **最短反例トレース** を返します。
+- `#model_check <Machine>` は初期状態から不変条件を確認します。
+- `#model_check reach(<Machine>, pred)` は `pred` を満たす状態を探します。
+- `#model_check always(<Machine>, pred)` は `pred` に違反する状態を探します。どちらのクエリにも `Machine => Bool` または `Machine => Prop` の述語を渡せます。
 
-CLI および ProofSession JSON-RPC（`modelCheck`）からも直接実行できます。
+| JSON の `status` | 意味 |
+| --- | --- |
+| `checked` | 指定範囲のすべての状態で不変条件または `always` の述語が成立した。 |
+| `witness` | 述語を満たす状態に至る実行列が見つかった。 |
+| `counterexample` | 違反する状態に至る実行列が見つかった。 |
+| `unreachable` | 記録された引数集合と深さで探索を終え、証人が見つからなかった。 |
+| `incomplete` | 未対応の引数型、判定不能な述語、評価失敗、または上限により、指定範囲に未確認の箇所がある。 |
+
+レポートには述語、`scope`、停止理由の `stopReason`、問題の件数と最初の発生箇所を含む `issues` が入ります。引数の種類には有限の全列挙と `BigInt`、`Nat`、`String` のサンプルがあります。引数の組は、表示順に作った直積の先頭から調べます。指定した深さを調べ終えれば、その範囲の探索は完了です。範囲内で引数の組や新規状態を取りこぼした場合は未完了になります。具体的な証人・反例は探索に欠落があっても有効です。`shortestTrace` が `true` のとき、指定した探索範囲での最短性も確認されています。
+
+`#model_check` は未完了に `E093`、クエリの失敗に `E092` を返します。診断 JSON の `ai` にレポートが入り、成功したディレクティブ結果には `report` が入ります。
+
+CLI では `--depth`（既定値 5）、`--max-states`（200）、`--max-argument-tuples`（8）を設定できます。既定のクエリは不変条件を調べます。`--reach NAME` または `--always NAME` でソースに定義した述語を指定できます。終了コードは `checked` と `witness` が 0、`counterexample` と `unreachable` が 1、`incomplete` と入力エラーが 2 です。
 
 ```bash
 ./bin/tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --depth 5 --max-states 200 --json
+./bin/tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --replay trace.json --json
 ```
+
+遷移の検査と全探索では、以下の `--mode` または `--exhaustive` を使います。この形式は `coverage` と `pass` / `fail` / `inconclusive` を返します。トレース再生には上の有界探索で得たステップ列を使います。
 
 ### 遷移の前後を比べる
 
@@ -121,6 +137,8 @@ CLI と RPC では定義済みの述語名を指定します。RPC は先にフ�
 | `partial` | 証人や反例を見つけて終了したか、状態数の上限や判定不能で調べ残しがある |
 
 [進捗の例](../../examples/VerifiedCheckpoint.taut)では、`step` が 9 状態・9 遷移を調べ切ります。`reach` は 8 手で目標を見つけた時点で終了するため、`pass` かつ `partial` です。全探索はモデル上の計算結果であり、カーネルが受理する証明項は生成しません。
+
+`witnessSteps` または `violationSteps` の JSON 配列を `trace.json` として保存すると再生できます。例えば `[{"action":"enqueue","args":["1z"]},{"action":"processOne","args":[]}]` は `BatchQueue` の二手を表します。任意精度整数も丸めずに表せる文字列形式で引数を保持します。CLI はソースの宣言を型検査し、埋め込みのモデル検査とは独立に、指定した探索や再生を実行します。再生結果には最終状態が入ります。[ProofSession RPC](AI_PROTOCOL.md#modelcheck--modelreplay)
 
 ---
 

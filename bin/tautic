@@ -7,7 +7,8 @@ CP_CACHE="$ROOT_DIR/target/.tautic.classpath"
 CLASSES_DIR="$ROOT_DIR/target/scala-3.8.4/classes"
 KERNEL_CLASSES_DIR="$ROOT_DIR/kernel/target/scala-3.8.4/classes"
 
-if [ ! -f "$CLASSES_DIR/tautic/Main.class" ] ||
+if [ ! -f "$CLASSES_DIR/tautic/native/io.c" ] ||
+   [ ! -f "$CLASSES_DIR/tautic/Main.class" ] ||
    [ ! -f "$KERNEL_CLASSES_DIR/tautic/kernel/TypeChecker.class" ] ||
    [ ! -f "$CP_CACHE" ] || ! grep -q scala3-compiler "$CP_CACHE" ||
    ! grep -Fq "$KERNEL_CLASSES_DIR" "$CP_CACHE"; then

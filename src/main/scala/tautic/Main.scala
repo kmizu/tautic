@@ -1,6 +1,8 @@
 package tautic
 
+import java.io.IOException
 import java.nio.file.{Files, Path, Paths}
+import scala.util.Try
 import tautic.ai.{ProofSessionServer, Repl}
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
@@ -11,6 +13,7 @@ import tautic.tactic.{ProofGoal, ProofSearch}
 import tautic.tooling.{CiReporters, DocGenerator, ProjectTooling}
 import tautic.ui.StudioServer
 import tautic.util.Json
+import tautic.verify.{ModelChecker, ModelCheckMode, ModelCheckStatus, ModelCheckStep}
 
 /**
  * CLI entrypoint for Tautic (`tautic`).
@@ -36,7 +39,9 @@ object Main {
     cleanArgs(0) match {
       case "run"                  => runProgram(cleanArgs.drop(1), searchPaths)
       case "compile"              => runCompile(cleanArgs.drop(1), searchPaths)
-      case "model-check"          => runModelCheck(cleanArgs.drop(1), searchPaths)
+      case "model-check"          =>
+        if (cleanArgs.exists(Set("--exhaustive", "--mode", "--predicate"))) runGraphCheck(cleanArgs.drop(1), searchPaths)
+        else runModelCheck(cleanArgs.drop(1), searchPaths)
       case "serve-web"            => runServeWeb(cleanArgs.drop(1), searchPaths)
       case "serve-machine"        => runServeMachine(cleanArgs.drop(1), searchPaths)
       case "init"                 => runInit(cleanArgs.drop(1))
@@ -97,6 +102,8 @@ object Main {
          |  tautic run <file.taut> [--strict] [-- args...]  Verify and execute a Tautic program (`main`) directly
          |  tautic compile <file.taut> [-o out] [--backend auto|native|c|jvm] [--strict]  Verify and compile directly to a standalone native binary, C11, or executable JAR
          |  tautic model-check <file.taut> [MachineName] [--mode always|reach|step --predicate name] [--depth 5 | --exhaustive] [--max-states 200] [--json]  Run built-in BFS bounded model checker on a verified `machine`
+         |  tautic model-check <file.taut> [MachineName] [--reach NAME | --always NAME] [--depth 5] [--max-states 200] [--max-argument-tuples 8] [--json]  Check a `machine` within a bounded scope
+         |  tautic model-check <file.taut> [MachineName] --replay <trace.json> [--json]  Replay a JSON array of trace steps
          |  tautic serve-web <file.taut> [--port 8080] [--strict]  Verify and serve a `WebApp[S]` over live HTTP
          |  tautic serve-machine <file.taut> [MachineName] [--port 8080] [--strict]  Serve any verified `machine` as a live HTTP JSON API + dashboard
          |  tautic synth <file.taut> [--write] [--strict] [--json]  Synthesize proofs for `?holes` (with optional verified in-place patching)
@@ -184,7 +191,7 @@ object Main {
     }
   }
 
-  private def runModelCheck(args: Array[String], searchPaths: List[Path]): Unit = {
+  private def runGraphCheck(args: Array[String], searchPaths: List[Path]): Unit = {
     val jsonMode = args.contains("--json")
     def invalid(message: String): Nothing = {
       if (jsonMode) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(message)).pretty)
@@ -203,7 +210,7 @@ object Main {
       flagValue(args, flag).map(v => v.toIntOption.getOrElse(invalid(s"Invalid integer for $flag"))).getOrElse(default)
     val maxDepth = limit("--depth", 5)
     val maxStates = limit("--max-states", 200)
-    val mode = tautic.verify.ModelCheckMode.named(
+    val mode = tautic.verify.GraphCheckMode.named(
       flagValue(args, "--mode").getOrElse("safety"), flagValue(args, "--predicate")
     ).fold(invalid, identity)
     val pos = positionalArgs(args, flags)
@@ -216,7 +223,7 @@ object Main {
         else System.err.print(formatDiagnostic(diag))
         sys.exit(1)
       case Right(env) =>
-        tautic.verify.ModelChecker.checkMachine(env, machineOpt, mode, maxDepth, maxStates, exhaustive) match {
+        tautic.verify.GraphChecker.checkMachine(env, machineOpt, mode, maxDepth, maxStates, exhaustive) match {
           case Left(err) =>
             if (jsonMode) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(err)).pretty)
             else System.err.println(err)
@@ -225,6 +232,79 @@ object Main {
             if (jsonMode) println(Json.obj("ok" -> Json.Bool(report.passed), "report" -> report.toJson).pretty)
             else println(report.formatHuman)
             if (!report.passed) sys.exit(1)
+        }
+    }
+  }
+
+
+  private def runModelCheck(args: Array[String], searchPaths: List[Path]): Unit = {
+    val jsonMode = args.contains("--json")
+    def fail(error: String): Nothing = {
+      if (jsonMode) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(error)).pretty)
+      else System.err.println(error)
+      sys.exit(2)
+    }
+
+    def integerFlag(flag: String, default: Int, minimum: Int): Int = {
+      if (args.contains(flag)) {
+        flagValue(args, flag).flatMap(_.toIntOption).filter(_ >= minimum).getOrElse {
+          fail(s"$flag requires an integer of at least $minimum")
+        }
+      } else default
+    }
+
+    val replayPath = if (args.contains("--replay")) {
+      Some(flagValue(args, "--replay").filterNot(_.startsWith("--")).getOrElse(fail("--replay requires a JSON file path")))
+    } else None
+    val queryFlags = List("--reach", "--always").filter(args.contains(_))
+    val mode = queryFlags match {
+      case Nil => ModelCheckMode.Safety
+      case flag :: Nil if replayPath.isEmpty =>
+        val predicate = flagValue(args, flag).filter(value => value.nonEmpty && !value.startsWith("--"))
+        ModelCheckMode.fromPredicateName(flag.drop(2), predicate).fold(fail, identity)
+      case _ => fail("Choose one of --reach, --always, or --replay")
+    }
+    val maxDepth = integerFlag("--depth", 5, 0)
+    val maxStates = integerFlag("--max-states", 200, 1)
+    val maxArgumentTuples = integerFlag("--max-argument-tuples", 8, 1)
+    val pos = positionalArgs(args, Set("--depth", "--max-states", "--max-argument-tuples", "--reach", "--always", "--replay"))
+    val sourcePath = pos.headOption.getOrElse(fail("'model-check' requires a source file path"))
+    val filePath = Try(Paths.get(sourcePath)).getOrElse(fail(s"Invalid source path '$sourcePath'"))
+    val machineOpt = pos.drop(1).headOption
+    // Run the requested check or replay even if an embedded model check failed.
+    val initialEnv = ElabEnv(searchPaths = searchPaths, skipModelCheckDirectives = true)
+    val checkedSource = try Elaborator.checkFile(filePath, initialEnv)
+    catch {
+      case err: IOException => fail(s"Cannot read source '$sourcePath': ${err.getMessage}")
+    }
+    checkedSource match {
+      case Left(diag) =>
+        if (jsonMode) println(Json.obj("ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(List(diag.toJson))).pretty)
+        else System.err.print(diag.formatHuman(Try(Files.readString(filePath)).toOption))
+        sys.exit(2)
+      case Right(env) =>
+        replayPath match {
+          case Some(path) =>
+            val replay = for {
+              source <- Try(Files.readString(Paths.get(path))).toEither.left.map(err => s"Cannot read trace '$path': ${err.getMessage}")
+              json <- Json.parse(source)
+              steps <- ModelCheckStep.traceFromJson(json)
+              result <- ModelChecker.replayTrace(env, machineOpt, steps)
+            } yield result
+            replay match {
+              case Left(err) => fail(err)
+              case Right(report) =>
+                if (jsonMode) println(Json.obj("ok" -> Json.Bool(true), "replay" -> report.toJson).pretty)
+                else println(report.formatHuman)
+            }
+          case None =>
+            ModelChecker.checkMachine(env, machineOpt, mode, maxDepth, maxStates, maxArgumentTuples) match {
+              case Left(err) => fail(err)
+              case Right(report) =>
+                if (jsonMode) println(Json.obj("ok" -> Json.Bool(report.passed), "report" -> report.toJson).pretty)
+                else println(report.formatHuman)
+                if (!report.passed) sys.exit(if (report.status == ModelCheckStatus.Incomplete) 2 else 1)
+            }
         }
     }
   }

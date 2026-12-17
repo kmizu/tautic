@@ -131,5 +131,3 @@ theorem atRoot (c : Coherent r) (p : Root r t u) (q : Step r t v) : Common r u v
   | intR h => exact atInt c h q
   | strR h => exact atStr c h q
   | strRefl => exact atRefl c q
-
-

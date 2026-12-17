@@ -46,6 +46,8 @@ object StudioServer {
     val server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0)
     val actualPort = server.getAddress.getPort
     val sessions = new ConcurrentHashMap[String, ProofSession]()
+    // Curated examples can import sibling modules even when edited in memory.
+    val studioPaths = (searchPaths :+ Paths.get("examples")).distinct
 
     def getOrCreateSession(sessionIdOpt: Option[String]): (String, ProofSession) = {
       sessionIdOpt match {
@@ -53,13 +55,13 @@ object StudioServer {
           val existing = sessions.get(existingId)
           if (existing != null) (existingId, existing)
           else {
-            val fresh = new ProofSession(searchPaths)
+            val fresh = new ProofSession(studioPaths)
             sessions.put(existingId, fresh)
             (existingId, fresh)
           }
         case None =>
           val freshId = UUID.randomUUID().toString
-          val fresh = new ProofSession(searchPaths)
+          val fresh = new ProofSession(studioPaths)
           sessions.put(freshId, fresh)
           (freshId, fresh)
       }
@@ -132,7 +134,7 @@ object StudioServer {
             val inspectHolesMode = body.field("collectHoles").flatMap(_.asBool).getOrElse(true)
             val started = System.nanoTime()
 
-            val initEnv = ElabEnv(searchPaths = searchPaths, holeCollectionMode = inspectHolesMode)
+            val initEnv = ElabEnv(searchPaths = studioPaths, holeCollectionMode = inspectHolesMode)
             val res = Elaborator.checkSource(fileName, source, initEnv)
             val elapsedMs = (System.nanoTime() - started) / 1_000_000L
 
@@ -223,7 +225,7 @@ object StudioServer {
             val moduleName = body.field("moduleName").flatMap(_.asString).getOrElse("ExtractedTautic")
             val strict = body.field("strict").flatMap(_.asBool).getOrElse(false)
 
-            Elaborator.checkSource("Extract.taut", source, ElabEnv(searchPaths = searchPaths)) match {
+            Elaborator.checkSource("Extract.taut", source, ElabEnv(searchPaths = studioPaths)) match {
               case Left(diag) =>
                 sendJson(
                   exchange,
@@ -382,7 +384,7 @@ object StudioServer {
       CuratedItem("verified-web-app", "Verified Web App: HTTP Server + LTL Temporal Logic", "Examples", "Live HTTP Task Board (HTML + JSON API) with universal Always/No5xx safety proofs, 401 auth safety, and LTL Until/Eventually.", Paths.get("examples/VerifiedWebApp.taut")),
       CuratedItem("verified-ecommerce-app", "Verified E-Commerce App: Inventory, Payment & Refund Ledger", "Examples", "Live HTTP E-Commerce app proving zero overselling, exact money conservation, no unpaid shipping, and no double-refund (0 axioms).", Paths.get("examples/VerifiedEcommerceApp.taut")),
       CuratedItem("verified-escrow-app", "Verified Double-Entry Bank & Escrow App", "Examples", "Live HTTP banking & escrow ledger proving exact double-entry conservation, daily transfer limits, and no double-release (0 axioms).", Paths.get("examples/VerifiedEscrowApp.taut")),
-      CuratedItem("verified-booking-app", "Verified Seat Booking & Refund-Fee App", "Examples", "Live HTTP concert seat reservation proving zero double-booking and exact 20% cancellation-fee refund accounting (0 axioms).", Paths.get("examples/VerifiedBookingApp.taut")),
+      CuratedItem("verified-booking-app", "Verified Seat Booking & Refund-Fee App", "Examples", "CLI and HTTP reservations with proved replay safety, seat and funds conservation, and at most one charge and refund per booking.", Paths.get("examples/VerifiedBookingApp.taut")),
       CuratedItem("verified-payroll", "Verified Batch Payroll & Ledger", "Examples", "Payroll ledger using s\"...\" interpolation, .copy(...), foldInvariantSimple, and auto_cases (0 axioms).", Paths.get("examples/VerifiedPayroll.taut")),
       CuratedItem("verified-task-tracker", "Verified Task Tracker + JSON REST App", "Examples", "Full-stack HTTP Task Tracker with JSON API, query params, URL-decoded forms, match guards, XSS escaping, and LTL Always proof (0 axioms).", Paths.get("examples/VerifiedTaskTrackerApp.taut")),
       CuratedItem("tactic-free-proofs", "Tactic-Free Short Proofs (Zero by { ... })", "Examples", "Short proofs written as plain functions: refl, prove, sym/trans/cong, expression calc, and flow-sensitive if.", Paths.get("examples/TacticFreeProofs.taut")),
@@ -427,7 +429,8 @@ object StudioServer {
     case "E020" => "Some proof goals remain open — inspect the remaining goal(s) or place `?todo` to see tailored tactic suggestions."
     case "E090" => "Falsified specification: the bounded counterexample finder discovered concrete inputs that violate this property, ensures contract, or machine invariant. Inspect the counterexample bindings and fix the specification or code."
     case "E091" => "#refute did not find a counterexample: the proposition may be valid, or its preconditions may be unsatisfiable (vacuous)."
-    case "E092" => "#model_check failed or was inconclusive. Check the predicate type, bounds, argument domains, and any state or transition trace."
+    case "E092" => "#model_check failed. Inspect the reported counterexample, search scope, or input error."
+    case "E093" => "#model_check could not complete its search. Inspect the report for an exhausted limit or a predicate or transition the checker could not evaluate."
     case _ => "Tip: You can replace an unfinished proof step with `?help` to inspect the exact hypotheses, goal type, and suggested tactics."
   }
 

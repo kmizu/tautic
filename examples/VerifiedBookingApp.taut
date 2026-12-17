@@ -1,222 +1,302 @@
-module VerifiedBookingApp {
-  import Prelude.*
-  import List.*
-  import String.*
-  import Web.*
+object VerifiedBookingApp {
+  import BookingAccounting.*
+  import BookingPayments.*
   import Temporal.*
+  import AppIO.*
 
-  // =========================================================================
-  // 3. Verified Seat Reservation & Cancellation-Fee Refund Web App
-  //    Run live: `./bin/tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict`
-  // =========================================================================
+  // The last event belongs to this step. A receipt never republishes an event.
+  case class BookingView(session: Session, event: BookingEvent, bookingId: BigInt, requestId: BigInt)
+  def initialView: BookingView = { BookingView(initialSession, BookingEvent.NoEvent, 0z, 0z) }
 
-  def Capacity: BigInt     = { 50z }
-  def InitialFunds: BigInt = { 100_000z }
-  def TicketPrice: BigInt  = { 5_000z }
-  def CancelFee: BigInt    = { 1_000z }
-  def RefundAmount: BigInt = { 4_000z }
-
-  case class BookingState(
-    available: BigInt,
-    held: BigInt,
-    confirmed: BigInt,
-    customerBalance: BigInt,
-    venueRevenue: BigInt
-  )
-
-  def initBooking: BookingState = {
-    BookingState(Capacity, 0z, 0z, InitialFunds, 0z)
+  def totalsFields(t: BookingTotals): String = {
+    "\"available\":" ++ bigIntToString(t.available) ++
+    ",\"held\":" ++ bigIntToString(t.held) ++
+    ",\"confirmed\":" ++ bigIntToString(t.confirmed) ++
+    ",\"customerBalance\":" ++ bigIntToString(t.customerBalance) ++
+    ",\"venueRevenue\":" ++ bigIntToString(t.venueRevenue)
   }
 
-  def bookingJson(s: BookingState): String = {
-    "{\"available\":" ++ bigIntToString(s.available) ++
-      ",\"held\":" ++ bigIntToString(s.held) ++
-      ",\"confirmed\":" ++ bigIntToString(s.confirmed) ++
-      ",\"customerBalance\":" ++ bigIntToString(s.customerBalance) ++
-      ",\"venueRevenue\":" ++ bigIntToString(s.venueRevenue) ++ "}"
+  def eventName(event: BookingEvent): String = { event match {
+    case BookingEvent.NoEvent => "none"
+    case BookingEvent.Charge => "charge"
+    case BookingEvent.Refund => "refund"
+  }
   }
 
-  def renderBookingPage(s: BookingState): String = {
-    htmlPage(
-      "Tautic Verified Seat Booking",
-      [
-        h1("Tautic Verified Concert Seat Booking"),
-        p("Seats: available=" ++ bigIntToString(s.available) ++ ", held=" ++ bigIntToString(s.held) ++ ", confirmed=" ++ bigIntToString(s.confirmed) ++ " (capacity " ++ bigIntToString(Capacity) ++ ")"),
-        p("Accounting: customer=" ++ bigIntToString(s.customerBalance) ++ ", venueRevenue=" ++ bigIntToString(s.venueRevenue)),
-        postButton("/api/hold", "1. Hold Seat"),
-        postButton("/api/confirm", "2. Confirm & Pay (5,000)"),
-        postButton("/api/release", "Release Hold"),
-        postButton("/api/cancel", "Cancel Confirmed (Refund 4,000 / Fee 1,000)")
-      ]
-    )
+  def bookingJson(view: BookingView): String = {
+    "{" ++ totalsFields(view.session.booking.totals) ++
+    ",\"event\":\"" ++ eventName(view.event) ++
+    "\",\"bookingId\":" ++ bigIntToString(view.bookingId) ++
+    ",\"requestId\":" ++ bigIntToString(view.requestId) ++ "}"
   }
 
-  def handleBooking(s: BookingState, req: HttpRequest): StepOut[BookingState] = {
-    req.method match {
-      case HttpMethod.Get =>
-        req.path match {
-          case "/"          => StepOut[BookingState](s, okHtml(renderBookingPage(s)))
-          case "/api/state" => StepOut[BookingState](s, okJson(bookingJson(s)))
-          case _            => StepOut[BookingState](s, notFound("Route not found"))
+  def renderReply(r: BookingReply): HttpResponse = {
+    HttpResponse(r.status, "application/json; charset=utf-8",
+      "{" ++ totalsFields(r.totals) ++ ",\"reason\":\"" ++ jsonEscape(r.reason) ++ "\"}")
+  }
+
+  // A diagnostic snapshot preserves binding order, including older seat
+  // statuses shadowed by a more recent binding. Receipts are stored only once.
+  def bindings[A](m: IdMap[A], render: A => String): String = { m match {
+    case IdMap.Empty => ""
+    case IdMap.Bind(k, v, rest) => {
+      val tail = bindings[A](rest, render)
+      "[" ++ bigIntToString(k) ++ "," ++ render(v) ++ "]" ++ (if (isEmpty(tail)) "" else "," ++ tail)
+    }
+  }
+  }
+
+  def showSeat(status: SeatStatus): String = { status match {
+    case SeatStatus.Available => "\"available\""
+    case SeatStatus.Held => "\"held\""
+    case SeatStatus.Confirmed => "\"confirmed\""
+    case SeatStatus.Released => "\"released\""
+    case SeatStatus.Cancelled => "\"cancelled\""
+  }
+  }
+
+  def showReceipt(receipt: Receipt): String = {
+    val c = receipt.command
+    val action = c.op match {
+      case BookingOp.Hold => "hold"
+      case BookingOp.Confirm => "confirm"
+      case BookingOp.Release => "release"
+      case BookingOp.Cancel => "cancel"
+    }
+    "{\"op\":\"" ++ action ++ "\",\"bookingId\":" ++ bigIntToString(c.bookingId) ++
+      ",\"requestId\":" ++ bigIntToString(c.requestId) ++ ",\"status\":" ++ bigIntToString(receipt.reply.status) ++
+      ",\"reply\":" ++ renderReply(receipt.reply).body ++ "}"
+  }
+
+  def snapshot(s: Session): String = {
+    "{" ++ totalsFields(s.booking.totals) ++ ",\"seats\":[" ++ bindings[SeatStatus](s.booking.seats, showSeat) ++
+    "],\"history\":[" ++ bindings[Receipt](s.history, showReceipt) ++ "]}"
+  }
+
+  def bookingForm(action: String, title: String): Html = {
+    formPost("/api/" ++ action, [
+      inputText("booking", "Booking ID"),
+      inputText("request", "Request ID"),
+      submitButton(title)
+    ])
+  }
+
+  def renderBookingPage(t: BookingTotals): String = { htmlPage("Tautic Verified Seat Booking", [
+    h1("Tautic Verified Concert Seat Booking"),
+    p(s"Seats: available=${t.available}, held=${t.held}, confirmed=${t.confirmed}"),
+    p(s"Accounting: customer=${t.customerBalance}, venueRevenue=${t.venueRevenue}"),
+    p("Use positive integer IDs. Keep the booking ID for its lifetime. Reuse a request ID only to retry that same operation."),
+    bookingForm("hold", "Hold seat"),
+    bookingForm("confirm", "Confirm and pay 5,000"),
+    bookingForm("release", "Release hold"),
+    bookingForm("cancel", "Cancel and refund 4,000"),
+    link("/api/state", "Current state and last event")
+  ])
+  }
+
+  // Both transports use canonical positive decimal IDs. Reject ambiguous or extra fields.
+  def decodeCommand(action: String, booking: String, request: String): Option[BookingCommand] = {
+    val k = strToBigInt(booking)
+    val r = strToBigInt(request)
+    if ((0z < k) && (0z < r) && (booking == bigIntToString(k)) && (request == bigIntToString(r))) {
+      action match {
+        case "hold" => Option.Some[BookingCommand](BookingCommand(BookingOp.Hold, k, r))
+        case "confirm" => Option.Some[BookingCommand](BookingCommand(BookingOp.Confirm, k, r))
+        case "release" => Option.Some[BookingCommand](BookingCommand(BookingOp.Release, k, r))
+        case "cancel" => Option.Some[BookingCommand](BookingCommand(BookingOp.Cancel, k, r))
+        case _ => Option.None[BookingCommand]
+      }
+    } else Option.None[BookingCommand]
+  }
+
+  def decodeForm(req: HttpRequest): Option[BookingCommand] = {
+    strStripPrefix("/api/", req.path) match {
+      case Option.None => Option.None[BookingCommand]
+      case Option.Some(action) =>
+        strStripPrefix("booking=", req.body) match {
+          case Option.None => Option.None[BookingCommand]
+          case Option.Some(fields) =>
+            strSplitOnce("&request=", fields) match {
+              case Option.None => Option.None[BookingCommand]
+              case Option.Some(Pair.Mk(booking, request)) => decodeCommand(action, booking, request)
+            }
         }
-
-      case HttpMethod.Post =>
-        req.path match {
-          case "/api/hold" =>
-            if (1z <= s.available) {
-              val next = BookingState(s.available - 1z, s.held + 1z, s.confirmed, s.customerBalance, s.venueRevenue)
-              StepOut[BookingState](next, okJson(bookingJson(next)))
-            } else {
-              StepOut[BookingState](s, badRequest("Sold out: no available seats"))
-            }
-          case "/api/confirm" =>
-            if (1z <= s.held) {
-              if (TicketPrice <= s.customerBalance) {
-                val next = BookingState(s.available, s.held - 1z, s.confirmed + 1z, s.customerBalance - TicketPrice, s.venueRevenue + TicketPrice)
-                StepOut[BookingState](next, createdJson(bookingJson(next)))
-              } else {
-                StepOut[BookingState](s, badRequest("Insufficient customer funds"))
-              }
-            } else {
-              StepOut[BookingState](s, badRequest("No held seat to confirm"))
-            }
-          case "/api/release" =>
-            if (1z <= s.held) {
-              val next = BookingState(s.available + 1z, s.held - 1z, s.confirmed, s.customerBalance, s.venueRevenue)
-              StepOut[BookingState](next, okJson(bookingJson(next)))
-            } else {
-              StepOut[BookingState](s, badRequest("No held seat to release"))
-            }
-          case "/api/cancel" =>
-            if (1z <= s.confirmed) {
-              if (RefundAmount <= s.venueRevenue) {
-                // Refund 4,000 to customer; venue retains 1,000 cancellation fee!
-                val next = BookingState(s.available + 1z, s.held, s.confirmed - 1z, s.customerBalance + RefundAmount, s.venueRevenue - RefundAmount)
-                StepOut[BookingState](next, okJson(bookingJson(next)))
-              } else {
-                StepOut[BookingState](s, badRequest("Insufficient venue revenue for refund"))
-              }
-            } else {
-              StepOut[BookingState](s, badRequest("No confirmed booking to cancel"))
-            }
-          case _ =>
-            StepOut[BookingState](s, notFound("Route not found"))
-        }
-
-      case HttpMethod.Put =>
-        StepOut[BookingState](s, notFound("Method not allowed"))
-
-      case HttpMethod.Delete =>
-        StepOut[BookingState](s, notFound("Method not allowed"))
     }
   }
 
-  def app: WebApp[BookingState] = {
-    WebApp[BookingState](initBooking, (s: BookingState) => (req: HttpRequest) => handleBooking(s, req))
+  def decodeArgument(arg: String): Option[BookingCommand] = {
+    strSplitOnce(":", arg) match {
+      case Option.None => Option.None[BookingCommand]
+      case Option.Some(Pair.Mk(action, fields)) =>
+        strSplitOnce(":", fields) match {
+          case Option.None => Option.None[BookingCommand]
+          case Option.Some(Pair.Mk(booking, request)) => decodeCommand(action, booking, request)
+        }
+    }
   }
 
-  // =========================================================================
-  // 2. Universal No-Double-Booking & Fee-Refund Guarantees (0 Axioms!)
-  // =========================================================================
-
-  // Seat conservation (NO double-booking!) + Exact money conservation (even with cancellation fees!)
-  def BookingInv(s: BookingState): Prop = {
-    (0z <= s.available) and
-    (0z <= s.held) and
-    (0z <= s.confirmed) and
-    (s.available + s.held + s.confirmed === Capacity) and
-    (0z <= s.customerBalance) and
-    (0z <= s.venueRevenue) and
-    (s.customerBalance + s.venueRevenue === InitialFunds)
+  def submitBooking(s: Session, input: Option[BookingCommand]): StepOut[BookingView] = { input match {
+    case Option.None =>
+      StepOut[BookingView](BookingView(s, BookingEvent.NoEvent, 0z, 0z), badRequest("Invalid command or IDs"))
+    case Option.Some(c) => {
+      val out = bookingStep(s, c)
+      StepOut[BookingView](BookingView(out.session, out.event, c.bookingId, c.requestId), renderReply(out.reply))
+    }
+  }
   }
 
-  def NoServerError(r: HttpResponse): Prop = { (200z <= r.status) and (r.status <= 499z) }
-
-  property initBookingValid: BookingInv(initBooking) = by {
-    omega
+  def handleBooking(view: BookingView, req: HttpRequest): StepOut[BookingView] = { req.method match {
+    case HttpMethod.Post => submitBooking(view.session, decodeForm(req))
+    case HttpMethod.Get =>
+      req.path match {
+        case "/" => StepOut[BookingView](view, okHtml(renderBookingPage(view.session.booking.totals)))
+        case "/api/state" => StepOut[BookingView](view, okJson(bookingJson(view)))
+        case "/api/snapshot" => StepOut[BookingView](view, okJson(snapshot(view.session)))
+        case _ => StepOut[BookingView](view, notFound("Route not found"))
+      }
+    case _ => StepOut[BookingView](view, notFound("Method not allowed"))
+  }
   }
 
-  property handleBookingPreservesInv(s: BookingState, req: HttpRequest, h: BookingInv(s)):
-    BookingInv(handleBooking(s, req).state) = by {
+  def app: WebApp[BookingView] = {
+    WebApp[BookingView](initialView, (v: BookingView) => (req: HttpRequest) => handleBooking(v, req))
+  }
+
+  def bookingCli(s: Session, args: List[String]): AppIO[Unit] = { args match {
+    case List.Nil => AppIO.Pure[Unit](Unit.Mk)
+    case List.Cons(arg, rest) => {
+      if (arg == "snapshot") {
+        AppIO.PrintLine[Unit](snapshot(s), (u: Unit) => bookingCli(s, rest))
+      } else {
+        val out = submitBooking(s, decodeArgument(arg))
+        val line = bigIntToString(out.response.status) ++ "\t" ++ out.response.body ++ "\t" ++ bookingJson(out.state)
+        AppIO.PrintLine[Unit](line, (u: Unit) => bookingCli(out.state.session, rest))
+      }
+    }
+  }
+  }
+
+  def main: AppIO[Unit] = { AppIO.GetArgs[Unit]((args: List[String]) => bookingCli(initialSession, args)) }
+
+  // Invalid input never changes a booking or reserves a request ID.
+  property invalidInputRejected(s: Session):
+    submitBooking(s, Option.None[BookingCommand]) ===
+      StepOut[BookingView](BookingView(s, BookingEvent.NoEvent, 0z, 0z), badRequest("Invalid command or IDs")) = by {
+    refl
+  }
+
+  property invalidPostRejected(v: BookingView, path: String, body: String,
+    invalid: decodeForm(HttpRequest(HttpMethod.Post, path, body)) === Option.None[BookingCommand]):
+    handleBooking(v, HttpRequest(HttpMethod.Post, path, body)) ===
+      StepOut[BookingView](BookingView(v.session, BookingEvent.NoEvent, 0z, 0z), badRequest("Invalid command or IDs")) = by {
+    unfold(handleBooking)
+    rewrite(invalid)
+    exact(invalidInputRejected(v.session))
+  }
+
+  // Keep the invariant packaged when transporting it through the HTTP handler.
+  enum ViewInv[v: BookingView]: Prop {
+    case Intro(safe: SessionInv(v.session))
+  }
+
+  property currentSessionValid(v: BookingView, h: ViewInv(v)): SessionInv(v.session) = by {
+    cases(h) { case Intro(valid) => { exact(valid) } }
+  }
+
+  def NoServerError(r: HttpResponse): Prop = { (200z <= r.status) /\ (r.status <= 499z) }
+
+  property submitPreservesInv(s: Session, input: Option[BookingCommand], h: SessionInv(s)):
+    ViewInv(submitBooking(s, input).state) = by {
+    cases(input) {
+      case None => { exact(ViewInv.Intro[BookingView(s, BookingEvent.NoEvent, 0z, 0z)](h)) }
+      case Some(c) => {
+        exact(ViewInv.Intro[submitBooking(s, Option.Some[BookingCommand](c)).state](stepSessionValid(s, c, h)))
+      }
+    }
+  }
+
+  property submitNo5xx(s: Session, input: Option[BookingCommand], h: SessionInv(s)):
+    NoServerError(submitBooking(s, input).response) = by {
+    cases(input) {
+      case None => { omega }
+      case Some(c) => { exact(stepNo5xx(s, c, h)) }
+    }
+  }
+
+  property handleBookingPreservesInv(v: BookingView, req: HttpRequest, h: ViewInv(v)):
+    ViewInv(handleBooking(v, req).state) = by {
     cases(req)
-    cases(method) <;>
-      try { omega } <;>
-      cases(path == "/") <;> try { omega } <;>
-      cases(path == "/api/state") <;> try { omega } <;>
-      cases(path == "/api/hold") <;> try { omega } <;>
-      cases(path == "/api/confirm") <;> try { omega } <;>
-      cases(path == "/api/release") <;> try { omega } <;>
-      cases(path == "/api/cancel") <;> try { omega } <;>
-      cases(1z <= s.available, hAvail) <;> try { omega } <;>
-      cases(1z <= s.held, hHeld) <;> try { omega } <;>
-      cases(1z <= s.confirmed, hConf) <;> try { omega } <;>
-      cases(TicketPrice <= s.customerBalance, hFunds) <;> try { omega } <;>
-      cases(RefundAmount <= s.venueRevenue, hRev) <;>
-      omega
+    cases(method) {
+      case Get => {
+        cases(path == "/") <;> try { exact(h) } <;>
+          cases(path == "/api/state") <;> try { exact(h) } <;>
+          cases(path == "/api/snapshot") <;> exact(h)
+      }
+      case Post => {
+        exact(submitPreservesInv(v.session, decodeForm(HttpRequest(HttpMethod.Post, path, body)), currentSessionValid(v, h)))
+      }
+      case Put => { exact(h) }
+      case Delete => { exact(h) }
+    }
   }
 
-  // UNIVERSAL SAFETY (`[] BookingInv`): zero double-booking across EVERY session of ANY length!
-  property alwaysNoDoubleBooking(reqs: List[HttpRequest]):
-    Always[BookingState](BookingInv, runTrace[BookingState](app, app.init, reqs)) = {
-    safetyAlways[BookingState](
-      app,
-      BookingInv,
-      initBookingValid,
-      (s: BookingState) => (req: HttpRequest) => (h: BookingInv(s)) => handleBookingPreservesInv(s, req, h),
+  property handleBookingNo5xx(v: BookingView, req: HttpRequest, h: ViewInv(v)):
+    NoServerError(handleBooking(v, req).response) = by {
+    cases(req)
+    cases(method) {
+      case Get => {
+        cases(path == "/") <;> try { omega } <;>
+          cases(path == "/api/state") <;> try { omega } <;>
+          cases(path == "/api/snapshot") <;> omega
+      }
+      case Post => {
+        exact(submitNo5xx(v.session, decodeForm(HttpRequest(HttpMethod.Post, path, body)), currentSessionValid(v, h)))
+      }
+      case Put => { omega }
+      case Delete => { omega }
+    }
+  }
+
+  property allHttpStatesValid(reqs: List[HttpRequest]):
+    Always[BookingView](ViewInv, runTrace[BookingView](app, app.init, reqs)) =
+    safetyAlways[BookingView](
+      app, ViewInv, ViewInv.Intro[initialView](initialSessionValid),
+      (v: BookingView) => (req: HttpRequest) => (h: ViewInv(v)) => handleBookingPreservesInv(v, req, h),
       reqs
     )
-  }
-
-  property handleBookingNo5xx(s: BookingState, req: HttpRequest, h: BookingInv(s)):
-    NoServerError(handleBooking(s, req).response) = by {
-    cases(req)
-    cases(method) <;>
-      try { omega } <;>
-      cases(path == "/") <;> try { omega } <;>
-      cases(path == "/api/state") <;> try { omega } <;>
-      cases(path == "/api/hold") <;> try { omega } <;>
-      cases(path == "/api/confirm") <;> try { omega } <;>
-      cases(path == "/api/release") <;> try { omega } <;>
-      cases(path == "/api/cancel") <;> try { omega } <;>
-      cases(1z <= s.available) <;> try { omega } <;>
-      cases(1z <= s.held) <;> try { omega } <;>
-      cases(1z <= s.confirmed) <;> try { omega } <;>
-      cases(TicketPrice <= s.customerBalance) <;> try { omega } <;>
-      cases(RefundAmount <= s.venueRevenue) <;>
-      omega
-  }
 
   property neverReturns5xx(reqs: List[HttpRequest]):
-    Always[HttpResponse](NoServerError, runResponses[BookingState](app, app.init, reqs)) = {
-    responseSafety[BookingState](
-      app,
-      BookingInv,
-      NoServerError,
-      initBookingValid,
-      (s: BookingState) => (req: HttpRequest) => (h: BookingInv(s)) => handleBookingPreservesInv(s, req, h),
-      (s: BookingState) => (req: HttpRequest) => (h: BookingInv(s)) => handleBookingNo5xx(s, req, h),
+    Always[HttpResponse](NoServerError, runResponses[BookingView](app, app.init, reqs)) =
+    responseSafety[BookingView](
+      app, ViewInv, NoServerError, ViewInv.Intro[initialView](initialSessionValid),
+      (v: BookingView) => (req: HttpRequest) => (h: ViewInv(v)) => handleBookingPreservesInv(v, req, h),
+      (v: BookingView) => (req: HttpRequest) => (h: ViewInv(v)) => handleBookingNo5xx(v, req, h),
       reqs
     )
+
+  // A previously accepted hold keeps its original reply even when the venue
+  // fills up. A fresh request must be rejected when sold out.
+  property soldOutRejectsHold(s: Session, k: BigInt, request: BigInt,
+    full: s.booking.totals.available === 0z,
+    fresh: idGet[Receipt](s.history, request) === Option.None[Receipt]):
+    bookingStep(s, BookingCommand(BookingOp.Hold, k, request)).reply.status === 400z = by {
+    rewrite(stepFresh(s, BookingCommand(BookingOp.Hold, k, request), fresh))
+    cases(permitted(BookingOp.Hold, seatAt(s.booking, k))) {
+      case True => { rewrite(full) refl }
+      case False => { refl }
+    }
   }
 
-  // Sold-out protection: when available === 0, holding a seat ALWAYS returns 400!
-  property soldOutRejectsHold(h: BigInt, c: BigInt, bal: BigInt, rev: BigInt):
-    handleBooking(BookingState(0z, h, c, bal, rev), HttpRequest(HttpMethod.Post, "/api/hold", "")).response.status === 400z = by {
-    reflexivity
+  def bookingSession: List[HttpRequest] = { [
+    HttpRequest(HttpMethod.Post, "/api/hold", "booking=1&request=1"),
+    HttpRequest(HttpMethod.Post, "/api/confirm", "booking=1&request=2")
+  ]
   }
 
-  // LTL Liveness (`Eventually Confirmed`)
-  def bookingSession: List[HttpRequest] = {
-    [
-      HttpRequest(HttpMethod.Post, "/api/hold", ""),
-      HttpRequest(HttpMethod.Post, "/api/confirm", "")
-    ]
-  }
-
-  def HasConfirmedSeat(s: BookingState): Prop = { (1z <= s.confirmed) === true }
+  def HasConfirmedSeat(v: BookingView): Prop = { (1z <= v.session.booking.totals.confirmed) === true }
 
   property bookingEventuallyConfirms:
-    Eventually[BookingState](HasConfirmedSeat, runTrace[BookingState](app, app.init, bookingSession)) = by {
+    Eventually[BookingView](HasConfirmedSeat, runTrace[BookingView](app, app.init, bookingSession)) = by {
     right
     right
     left

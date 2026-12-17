@@ -98,5 +98,3 @@ theorem atMatch {name} (ok : Stable r) (hit : Hits r name t bs fs b)
     rw [l,names]
     exact ⟨_,(sub_steps ok b (replace_many g)).trans (s.sub ok (replace gs)),
       .tail .refl (.root (.iota ar sel))⟩
-
-

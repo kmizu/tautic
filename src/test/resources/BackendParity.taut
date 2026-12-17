@@ -1,0 +1,63 @@
+object BackendParity {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  def arithmetic(value: BigInt): String = {
+    val high = 9223372036854775807z
+    val low = -9223372036854775808z
+    val wide = 9223372036854775808z
+    val product = high * value
+    val restored = (product + value) / wide
+    val ordered = (low < high) && (high <= wide) && (wide == -low)
+    s"${wide} ${high + 1z} ${low - 1z} ${-low} ${product} ${restored} ${ordered}"
+  }
+
+  def division(a: BigInt, b: BigInt): String = { s"${a / b},${a % b},${bigIntMod(a, b)}" }
+
+  def parseNumber(text: String): String = { s"${strIsBigInt(text)},${strToBigInt(text)}" }
+
+  def strings(line: String): String = {
+    val label = "日😀本A"
+    val emoji = strSlice(label, 1z, 2z)
+    val clipped = strSlice(label, -2z, 9223372036854775808z)
+    val prefix = strSlice(line, 0z, 3z)
+    val cleaned = strTrim(" \t" ++ prefix ++ "\r\n")
+    val contains = strContains(line, "B") && strStartsWith(line, prefix) && (prefix != "A")
+    val replaced = strReplace(line, prefix, "中")
+    s"${strLen(label)}|${strIndexOf(label, "本")}|${emoji}|${clipped}|${cleaned}|${contains}|${strLen(line)}|${strSlice(replaced, 0z, 2z)}"
+  }
+
+  def readResult(content: Option[String]): String = { content match {
+    case Option.None => "missing"
+    case Option.Some(text) => text
+  }
+  }
+
+  def main: AppIO[Unit] = { do {
+    val args <- getArgs
+    val folder = args match {
+      case List.Cons(path, _) => path
+      case List.Nil => ""
+    }
+    val line <- readLine
+    val number <- readLine
+    val value = strToBigInt(number)
+    val path = folder ++ "/nested/記録.txt"
+    val before <- readFile(path)
+    val saved <- writeFile(path, "始😀" ++ line ++ "終")
+    val loaded <- readFile(path)
+    val rejected <- writeFile(folder, "not a file")
+    val directory <- readFile(folder)
+    val _heading <- print("Z=")
+    val _math <- printLine(arithmetic(value))
+    val _div <- printLine(division(-9223372036854775808z, -1z) ++ " " ++ division(-7z, -3z) ++
+      " " ++ division(-7z, 3z) ++ " " ++ division(7z, -3z) ++ " " ++ division(value, 0z) ++
+      " " ++ division(-value, -9223372036854775808z))
+    val _parse <- printLine(parseNumber(number) ++ " " ++ parseNumber("12x") ++ " " ++ parseNumber(" +00012 "))
+    val _str <- printLine(strings(line))
+    val _io <- printLine(s"${readResult(before)} ${saved} ${rejected} ${readResult(directory)}")
+    printLine(readResult(loaded))
+  }
+  }
+}

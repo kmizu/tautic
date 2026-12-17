@@ -229,7 +229,12 @@ object Scala3Emitter {
             val base = s"${safeIdent(fnName)}$tStr(${directArgs.map(emitExpr(_, defArities, recordNames, genericEnumNames, indent)).mkString(", ")})"
             extraArgs.foldLeft(base)((acc, a) => s"$acc(${emitExpr(a, defArities, recordNames, genericEnumNames, indent)})")
           case _ =>
-            val base = emitExpr(head, defArities, recordNames, genericEnumNames, indent)
+            val callee = emitExpr(head, defArities, recordNames, genericEnumNames, indent)
+            // Function-valued record projections erase to a match expression.
+            val base = head match {
+              case _: ExtractedExpr.EMatch | _: ExtractedExpr.ELet => s"($callee)"
+              case _ => callee
+            }
             args.foldLeft(base)((acc, a) => s"$acc(${emitExpr(a, defArities, recordNames, genericEnumNames, indent)})")
         }
 

@@ -7,6 +7,7 @@ import tautic.kernel.*
 import tautic.syntax.*
 import tautic.tactic.{ProofState, Tactics}
 import tautic.util.{Diagnostic, Json, Span}
+import tautic.verify.{ModelChecker, ModelCheckMode, ModelCheckStatus}
 
 final case class HoleInfo(
   name: Option[String],
@@ -36,13 +37,14 @@ final case class HoleInfo(
 final case class DirectiveResult(
   directive: String,
   output: String,
-  span: Span
+  span: Span,
+  report: Option[Json] = None
 ) {
-  def toJson: Json = Json.obj(
+  def toJson: Json = Json.Obj(List(
     "directive" -> Json.Str(directive),
     "output" -> Json.Str(output),
     "span" -> span.toJson
-  )
+  ) ++ report.map("report" -> _))
 }
 
 final case class WfContext(
@@ -80,7 +82,8 @@ final case class ElabEnv(
   contractPostconditions: Map[String, List[String]] = Map.empty,
   ownership: Map[String, Ownership.Contract] = Map.empty,
   operators: Map[String, Operator] = Map.empty,
-  consuming: Map[String, List[Boolean]] = Map.empty
+  consuming: Map[String, List[Boolean]] = Map.empty,
+  skipModelCheckDirectives: Boolean = false
 ) {
   def callbackModes(name: String): List[List[String]] =
     ownership.get(name).toList.flatMap(_.modes.map(_.callback.toList.flatten.map(
@@ -1575,23 +1578,28 @@ object Elaborator {
         }
       }
 
-    case "model_check" =>
+    case "model_check" if env.skipModelCheckDirectives => Right(env)
+
+    case "model_check" if (target match {
+      case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("exhaustive" | "step", _), _, _) => true
+      case _ => false
+    }) =>
       val (query, exhaustive) = target match {
         case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("exhaustive", _), List(inner), _) => (inner, true)
         case _ => (target, false)
       }
-      val (machineOpt, modeRes): (Option[String], Either[Diagnostic, tautic.verify.ModelCheckMode]) = query match {
+      val (machineOpt, modeRes): (Option[String], Either[Diagnostic, tautic.verify.GraphCheckMode]) = query match {
         case SurfaceExpr.VarExpr(mName, _) =>
-          (Some(mName), Right(tautic.verify.ModelCheckMode.Safety))
+          (Some(mName), Right(tautic.verify.GraphCheckMode.Safety))
         case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(op @ ("reach" | "always" | "step"), _),
             List(SurfaceExpr.VarExpr(mName, _), predExpr), _) =>
           val metaCtx = new MetaContext()
           val predMode = inferExpr(env, metaCtx, LocalCtx.empty, predExpr).map { case (pRaw, _, _) =>
             val pred = metaCtx.zonk(pRaw, 0)
             op match {
-              case "reach"  => tautic.verify.ModelCheckMode.Reach(pred)
-              case "always" => tautic.verify.ModelCheckMode.Always(pred)
-              case "step"   => tautic.verify.ModelCheckMode.Step(pred)
+              case "reach"  => tautic.verify.GraphCheckMode.Reach(pred)
+              case "always" => tautic.verify.GraphCheckMode.Always(pred)
+              case "step"   => tautic.verify.GraphCheckMode.Step(pred)
             }
           }
           (Some(mName), predMode)
@@ -1599,7 +1607,7 @@ object Elaborator {
           (None, Left(Diagnostic(Diagnostic.Severity.Error, "E092", "'#model_check' expects `<Machine>`, `reach(<Machine>, pred)`, `always(<Machine>, pred)`, or `step(<Machine>, pred)`", span)))
       }
       modeRes.flatMap { mode =>
-        tautic.verify.ModelChecker.checkMachine(env, machineOpt, mode, exhaustive = exhaustive) match {
+        tautic.verify.GraphChecker.checkMachine(env, machineOpt, mode, exhaustive = exhaustive) match {
           case Left(err) =>
             Left(Diagnostic(Diagnostic.Severity.Error, "E092", err, span))
           case Right(report) if report.passed =>
@@ -1609,6 +1617,43 @@ object Elaborator {
               Diagnostic(
                 Diagnostic.Severity.Error,
                 "E092",
+                report.formatHuman,
+                span,
+                aiPayload = Some(report.toJson)
+              )
+            )
+        }
+      }
+
+    case "model_check" =>
+      val request: Either[Diagnostic, (String, ModelCheckMode, ElabEnv)] = target match {
+        case SurfaceExpr.VarExpr(mName, _) =>
+          Right((mName, ModelCheckMode.Safety, env))
+        case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(kind, _), List(SurfaceExpr.VarExpr(mName, _), predExpr), _)
+            if kind == "reach" || kind == "always" =>
+          val metaCtx = new MetaContext()
+          inferExpr(env, metaCtx, LocalCtx.empty, predExpr).flatMap { case (pRaw, _, nextEnv) =>
+            checkAllMetasSolved(metaCtx, predExpr.span).map { _ =>
+              val predicate = metaCtx.zonk(pRaw, 0)
+              val mode = if (kind == "reach") ModelCheckMode.Reach(predicate) else ModelCheckMode.Always(predicate)
+              (mName, mode, nextEnv)
+            }
+          }
+        case _ =>
+          Left(Diagnostic(Diagnostic.Severity.Error, "E092", "'#model_check' expects `<Machine>`, `reach(<Machine>, pred)`, or `always(<Machine>, pred)`", span))
+      }
+      request.flatMap { case (machineName, mode, nextEnv) =>
+        ModelChecker.checkMachine(nextEnv, Some(machineName), mode) match {
+          case Left(err) =>
+            Left(Diagnostic(Diagnostic.Severity.Error, "E092", err, span))
+          case Right(report) if report.passed =>
+            val directive = DirectiveResult("model_check", report.formatHuman, span, Some(report.toJson))
+            Right(nextEnv.copy(directives = nextEnv.directives :+ directive))
+          case Right(report) =>
+            Left(
+              Diagnostic(
+                Diagnostic.Severity.Error,
+                if (report.status == ModelCheckStatus.Incomplete) "E093" else "E092",
                 report.formatHuman,
                 span,
                 aiPayload = Some(report.toJson)

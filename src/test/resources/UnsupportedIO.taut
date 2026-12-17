@@ -1,0 +1,4 @@
+object UnsupportedIO {
+  import IO.*
+  def main: IO[Nat] = { IO.Pure[Nat](0) }
+}

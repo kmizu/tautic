@@ -116,6 +116,22 @@
   {"id": 11, "method": "searchRules", "params": {"stateId": 2, "limit": 10}}
   ```
 
+### `modelCheck` / `modelReplay`
+
+状態機械を定義したソースをセッションにロードしてから呼び出します。`modelCheck` の `mode` は既定で `safety` です。`reach` と `always` では、ロード済みソースの述語名を `predicate` に指定します。`maxDepth`、`maxStates`、`maxArgumentTuples` の既定値は 5、200、8 です。
+
+```json
+{"id":20,"method":"modelCheck","params":{"machine":"BatchQueue","maxDepth":4}}
+```
+
+RPC 応答の `ok: true` はレポートが返ったことを示します。反例、証人が見つからなかった場合、未完了などは `result.status` で確認します。`loadSource` は成功したディレクティブを `directives` に、失敗したディレクティブのレポートを `error.ai` に返します。[探索結果の意味](NATIVE_AND_MODEL_CHECKING.md)
+
+レポートの `witnessSteps` または `violationSteps` を `steps` に渡すと、最終状態を再現できます。
+
+```json
+{"id":21,"method":"modelReplay","params":{"machine":"BatchQueue","steps":[{"action":"enqueue","args":["1z"]}]}}
+```
+
 ### `extract`
 
 ```json

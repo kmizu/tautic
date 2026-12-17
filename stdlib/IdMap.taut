@@ -1,0 +1,60 @@
+object IdMap {
+  import Prelude.*
+
+  // Unbounded integer keys. A lookup reads the most recent binding first.
+  def sameId(a: BigInt, b: BigInt): Bool = { a == b }
+
+  enum IdMap[A: Type]: Type {
+    case Empty
+    case Bind(key: BigInt, value: A, rest: IdMap[A])
+  }
+
+  def idGet[A](m: IdMap[A], k: BigInt): Option[A] = { m match {
+    case IdMap.Empty => Option.None[A]
+    case IdMap.Bind(key, value, rest) =>
+      if (sameId(key, k)) Option.Some[A](value) else idGet[A](rest, k)
+  }
+  }
+
+  def idPut[A](m: IdMap[A], k: BigInt, v: A): IdMap[A] = { IdMap.Bind[A](k, v, m) }
+
+  @simp
+  property sameIdRefl(a: BigInt): sameId(a, a) === true = by { omega }
+
+  property sameIdEq(a: BigInt, b: BigInt, h: sameId(a, b) === true): a === b = by { omega }
+
+  @simp
+  property idGetPutSame[A](m: IdMap[A], k: BigInt, v: A):
+    idGet[A](idPut[A](m, k, v), k) === Option.Some[A](v) = by {
+    unfold(idPut)
+    unfold(idGet)
+    rewrite(sameIdRefl(k))
+    refl
+  }
+
+  property idGetPutOther[A](m: IdMap[A], k: BigInt, v: A, j: BigInt, h: sameId(k, j) === false):
+    idGet[A](idPut[A](m, k, v), j) === idGet[A](m, j) = by {
+    unfold(idPut)
+    unfold(idGet)
+    rewrite(h)
+    refl
+  }
+
+  // Inserting a fresh key preserves every previously recorded value.
+  property idKeep[A](m: IdMap[A], k: BigInt, v: A, j: BigInt, old: A,
+    h: idGet[A](m, k) === Option.None[A],
+    seen: idGet[A](m, j) === Option.Some[A](old)):
+    idGet[A](idPut[A](m, k, v), j) === Option.Some[A](old) = by {
+    cases(sameId(k, j), cmp) {
+      case True => {
+        have(conflict: Option.None[A] === Option.Some[A](old)) {
+          rewrite(eqSym[Option[A]](idGet[A](m, k), Option.None[A], h))
+          rewrite(sameIdEq(k, j, cmp))
+          exact(seen)
+        }
+        discriminate(conflict)
+      }
+      case False => { exact(seen) }
+    }
+  }
+}

@@ -105,5 +105,3 @@ theorem obligations {reg} (ok : Stable r) (h : ValidCtx r M C)
     obtain ⟨as,l,z⟩ := map_at g d hd
     exact ⟨as,z,fun q m => passed_sound ok h
       (List.all_eq_true.mp p _ (List.mem_flatten.mpr ⟨as,l,m⟩))⟩
-
-

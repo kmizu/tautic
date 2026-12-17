@@ -7,7 +7,7 @@ import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.kernel.Term
 import tautic.runtime.{AtomicFiles, Runner, RuntimeHost}
-import tautic.verify.{ModelChecker, ModelCheckMode}
+import tautic.verify.{GraphChecker, GraphCheckMode}
 
 class StreamAndConcurrencySuite extends FunSuite {
   private val paths = List(Paths.get("."), Paths.get("stdlib"))
@@ -100,8 +100,8 @@ class StreamAndConcurrencySuite extends FunSuite {
   }
 
   test("plain replacement loses an update, guarded model closes all interleavings") {
-    def report(name: String) = ModelChecker.checkMachine(writers, Some("Writers"),
-      ModelCheckMode.Always(Term.Const(name)), exhaustive = true).fold(e => fail(e), identity)
+    def report(name: String) = GraphChecker.checkMachine(writers, Some("Writers"),
+      GraphCheckMode.Always(Term.Const(name)), exhaustive = true).fold(e => fail(e), identity)
     assertEquals(report("unsafePreserved").violationTrace, Some(List("start(false)", "readA", "readB", "saveA", "saveB")))
     val safe = report("safePreserved")
     assertEquals((safe.status, safe.coverage, safe.statesExplored, safe.transitionsExplored),

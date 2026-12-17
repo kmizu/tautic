@@ -8,6 +8,7 @@ set "CLASSES_DIR=%ROOT_DIR%\target\scala-3.8.4\classes"
 set "KERNEL_CLASSES_DIR=%ROOT_DIR%\kernel\target\scala-3.8.4\classes"
 if not exist "%CLASSES_DIR%\tautic\Main.class" goto :build_cp
 if not exist "%KERNEL_CLASSES_DIR%\tautic\kernel\TypeChecker.class" goto :build_cp
+if not exist "%CLASSES_DIR%\tautic\native\io.c" goto :build_cp
 if not exist "%CP_CACHE%" goto :build_cp
 findstr /l /c:"scala3-compiler" "%CP_CACHE%" >nul || goto :build_cp
 findstr /l /c:"%KERNEL_CLASSES_DIR%" "%CP_CACHE%" >nul || goto :build_cp
@@ -19,6 +20,7 @@ if not exist target mkdir target
 set "LAST_LINE="
 call sbt -batch -error "compile" "export root / Compile / fullClasspath" > "%CP_CACHE%.tmp"
 if errorlevel 1 (
+  type "%CP_CACHE%.tmp" 1>&2
   popd
   exit /b 1
 )

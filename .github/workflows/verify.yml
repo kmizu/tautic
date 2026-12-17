@@ -1,0 +1,40 @@
+name: Verify Tautic
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TAUTIC_REQUIRE_NATIVE: "true"
+      TAUTIC_UBSAN_CC: gcc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: sbt
+      - uses: sbt/setup-sbt@v1
+      - name: Run tests including native C and standalone JAR parity
+        run: sbt -batch test
+      - name: Check the entire project without axioms
+        run: sbt -batch "run verify-project . --strict"
+      - name: Require total definitions in the standard library and applications
+        shell: bash
+        run: |
+          bash bin/tautic verify-project stdlib --strict --total
+          for source in examples/*.taut; do
+            # This tutorial intentionally demonstrates partial def.
+            if [[ "$source" != examples/AdvancedRecursion.taut ]]; then
+              bash bin/tautic check "$source" --strict --total
+            fi
+          done

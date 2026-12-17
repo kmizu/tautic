@@ -1,7 +1,9 @@
 package tautic.elab
 
-import java.nio.file.Paths
+import java.nio.file.{Files, Paths}
 import munit.FunSuite
+import scala.jdk.CollectionConverters.*
+import scala.util.Using
 
 class StdlibSuite extends FunSuite {
 
@@ -172,16 +174,17 @@ class StdlibSuite extends FunSuite {
     }
   }
 
-  // Give every example its own diagnostic and the normal per-test time budget.
-  private val examples = tautic.tooling.ProjectTooling.discoverTautFiles(Paths.get("examples"))
-  require(examples.nonEmpty, "No example programs found")
+  // Give each example its own timeout and report, including newly added modules.
+  private val examples = Using.resource(Files.newDirectoryStream(Paths.get("examples"), "*.taut")) {
+    _.iterator().asScala.filter(p => Files.isRegularFile(p)).toList.sortBy(_.getFileName.toString)
+  }
+  require(examples.nonEmpty, "No Tautic examples found")
   for (path <- examples) {
     val example = path.getFileName.toString
-    test(s"$example verifies 100% axiom-free") {
-      val source = java.nio.file.Files.readString(path)
+    test(s"$example verifies without axioms") {
       Elaborator.checkFile(path, ElabEnv(searchPaths = searchPaths)) match {
         case Left(diag) =>
-          fail(s"Example '$example' failed verification:\n${diag.formatHuman(Some(source))}")
+          fail(s"Example '$example' failed verification:\n${diag.formatHuman(Some(Files.readString(path)))}")
         case Right(env) =>
           assertEquals(env.kernelEnv.allAxiomsUsed, Set.empty[String], s"Example '$example' must be 100% axiom-free")
       }

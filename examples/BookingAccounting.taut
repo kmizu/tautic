@@ -1,0 +1,158 @@
+object BookingAccounting {
+  import BookingCore.*
+  import BookingReplay.*
+
+  // Counts and money are conserved at every prefix of a command trace.
+  def BookingInv(s: BookingState): Prop = {
+    (0z <= s.totals.available) /\
+    (0z <= s.totals.held) /\
+    (0z <= s.totals.confirmed) /\
+    (s.totals.available + s.totals.held + s.totals.confirmed === Capacity) /\
+    (0z <= s.totals.customerBalance) /\
+    (0z <= s.totals.venueRevenue) /\
+    (s.totals.customerBalance + s.totals.venueRevenue === InitialFunds)
+  }
+
+  property initBookingValid: BookingInv(initBooking) = by { omega }
+
+  property transactPreservesInv(s: BookingState, k: BigInt, op: BookingOp, h: BookingInv(s)):
+    BookingInv(transact(s, k, op).state) = by {
+    cases(op) {
+      case Hold => { cases(1z <= s.totals.available, available) <;> omega }
+      case Confirm => {
+        cases(1z <= s.totals.held, held) {
+          case True => { cases(TicketPrice <= s.totals.customerBalance, funds) <;> omega }
+          case False => { exact(h) }
+        }
+      }
+      case Release => { cases(1z <= s.totals.held, held) <;> omega }
+      case Cancel => {
+        cases(1z <= s.totals.confirmed, confirmed) {
+          case True => { cases(RefundAmount <= s.totals.venueRevenue, funds) <;> omega }
+          case False => { exact(h) }
+        }
+      }
+    }
+  }
+
+  property decidePreservesInv(s: BookingState, c: BookingCommand, h: BookingInv(s)):
+    BookingInv(decide(s, c).state) = by {
+    cases(permitted(c.op, seatAt(s, c.bookingId))) {
+      case True => { exact(transactPreservesInv(s, c.bookingId, c.op, h)) }
+      case False => { exact(h) }
+    }
+  }
+
+  property bookingStepPreservesInv(s: Session, c: BookingCommand, h: BookingInv(s.booking)):
+    BookingInv(bookingStep(s, c).session.booking) = by {
+    cases(idGet[Receipt](s.history, c.requestId)) {
+      case None => { exact(decidePreservesInv(s.booking, c, h)) }
+      case Some(_) => { exact(h) }
+    }
+  }
+
+  property alwaysNoDoubleBooking(s: Session, cs: List[BookingCommand], h: BookingInv(s.booking)):
+    BookingInv(runCommands(s, cs).booking) = {
+    cs match {
+      case List.Nil => h
+      case List.Cons(c, rest) =>
+        alwaysNoDoubleBooking(bookingStep(s, c).session, rest, bookingStepPreservesInv(s, c, h))
+    }
+  }
+
+  property allCommandsPreserveTotals(cs: List[BookingCommand]):
+    BookingInv(runCommands(initialSession, cs).booking) =
+    alwaysNoDoubleBooking(initialSession, cs, initBookingValid)
+
+  def ReplyInRange(r: BookingReply): Prop = { (200z <= r.status) /\ (r.status <= 499z) }
+
+  property transactNo5xx(s: BookingState, k: BigInt, op: BookingOp):
+    ReplyInRange(transact(s, k, op).reply) = by {
+    cases(op) {
+      case Hold => { cases(1z <= s.totals.available) <;> omega }
+      case Confirm => { cases((1z <= s.totals.held) && (TicketPrice <= s.totals.customerBalance)) <;> omega }
+      case Release => { cases(1z <= s.totals.held) <;> omega }
+      case Cancel => { cases((1z <= s.totals.confirmed) && (RefundAmount <= s.totals.venueRevenue)) <;> omega }
+    }
+  }
+
+  property decideNo5xx(s: BookingState, c: BookingCommand):
+    ReplyInRange(decide(s, c).reply) = by {
+    cases(permitted(c.op, seatAt(s, c.bookingId))) {
+      case True => { exact(transactNo5xx(s, c.bookingId, c.op)) }
+      case False => { omega }
+    }
+  }
+
+  // A session may replay any stored reply. To bound all future statuses, the
+  // invariant must cover the history as well as the current account totals.
+  def SafeHistory(m: IdMap[Receipt]): Prop = { m match {
+    case IdMap.Empty => True
+    case IdMap.Bind(_, r, rest) => ReplyInRange(r.reply) /\ SafeHistory(rest)
+  }
+  }
+
+  def SessionInv(s: Session): Prop = { BookingInv(s.booking) /\ SafeHistory(s.history) }
+
+  property initialSessionValid: SessionInv(initialSession) = by {
+    split
+    exact(initBookingValid)
+    exact(True.Intro)
+  }
+
+  property stepSessionValid(s: Session, c: BookingCommand, h: SessionInv(s)):
+    SessionInv(bookingStep(s, c).session) = by {
+    obtain(totals, history) = h
+    split
+    exact(bookingStepPreservesInv(s, c, totals))
+    cases(idGet[Receipt](s.history, c.requestId)) {
+      case Some(_) => { exact(history) }
+      case None => {
+        split
+        exact(decideNo5xx(s.booking, c))
+        exact(history)
+      }
+    }
+  }
+
+  def SafeLookup(entry: Option[Receipt]): Prop = { entry match {
+    case Option.None => True
+    case Option.Some(old) => ReplyInRange(old.reply)
+  }
+  }
+
+  property safeHistoryLookup(m: IdMap[Receipt], k: BigInt, h: SafeHistory(m)):
+    SafeLookup(idGet[Receipt](m, k)) = by {
+    revert(h)
+    induction(m) {
+      case Empty => { intro(_) exact(True.Intro) }
+      case Bind(key, value, rest, ih) => {
+        intro(h)
+        obtain(headSafe, tailSafe) = h
+        cases(sameId(key, k)) {
+          case True => { exact(headSafe) }
+          case False => { exact(ih(tailSafe)) }
+        }
+      }
+    }
+  }
+
+  property stepNo5xx(s: Session, c: BookingCommand, h: SessionInv(s)):
+    ReplyInRange(bookingStep(s, c).reply) = by {
+    obtain(totals, history) = h
+    have(safe: SafeLookup(idGet[Receipt](s.history, c.requestId))) {
+      exact(safeHistoryLookup(s.history, c.requestId, history))
+    }
+    revert(safe)
+    cases(idGet[Receipt](s.history, c.requestId)) {
+      case None => { intro(_) exact(decideNo5xx(s.booking, c)) }
+      case Some(old) => {
+        intro(oldSafe)
+        cases(samePayload(c, old.command)) {
+          case True => { exact(oldSafe) }
+          case False => { omega }
+        }
+      }
+    }
+  }
+}
