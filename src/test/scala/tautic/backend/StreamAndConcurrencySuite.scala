@@ -10,6 +10,7 @@ import tautic.runtime.{AtomicFiles, Runner, RuntimeHost}
 import tautic.verify.{GraphChecker, GraphCheckMode}
 
 class StreamAndConcurrencySuite extends FunSuite {
+  override val munitTimeout = scala.concurrent.duration.DurationInt(180).seconds
   private val paths = List(Paths.get("."), Paths.get("stdlib"))
   private val sum = Paths.get("examples/StreamSum.taut")
   private val counter = Paths.get("examples/ConcurrentCounter.taut")

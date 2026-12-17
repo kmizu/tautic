@@ -30,7 +30,7 @@ python editors/prepare-zed.py
 
 The script snapshots the grammar in a separate local Git repository under target/tree-sitter-tautic and writes editors/zed/extension.toml with its file URI and revision. Re-run after moving the checkout or changing the grammar. Select editors/zed in Zed's **install dev extension** action.
 
-For a local installed-layout ZIP, also put Zig on PATH. The build uses rust-lld from the Rust toolchain. The archive includes both Wasm modules and the generated local manifest, which contains the absolute grammar URI. Rebuild locally before sharing or publishing.
+For a local installed-layout ZIP, also put Zig on PATH. The build uses rust-lld from the Rust toolchain. The archive includes both Wasm modules and a manifest that points to the grammar at the current Git revision. Build release archives from a clean checkout.
 
 ```sh
 python editors/package-zed.py

@@ -12,7 +12,11 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [tests, sources]
+    timeout-minutes: 40
     env:
       TAUTIC_REQUIRE_NATIVE: "true"
       TAUTIC_UBSAN_CC: gcc
@@ -23,12 +27,26 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: sbt
+      - name: Configure Maven Central mirrors for sbt and Coursier
+        run: |
+          mkdir -p ~/.sbt
+          cat > ~/.sbt/repositories <<'EOF'
+          [repositories]
+          local
+          google-central: https://maven-central.storage-download.googleapis.com/maven2/
+          apache-central: https://repo.maven.apache.org/maven2/
+          maven-central
+          EOF
+          echo "SBT_OPTS=-Dsbt.override.build.repos=true -Dsbt.repository.config=$HOME/.sbt/repositories" >> "$GITHUB_ENV"
       - uses: sbt/setup-sbt@v1
       - name: Run tests including native C and standalone JAR parity
+        if: matrix.check == 'tests'
         run: sbt -batch test
       - name: Check the entire project without axioms
+        if: matrix.check == 'sources'
         run: sbt -batch "run verify-project . --strict"
       - name: Require total definitions in the standard library and applications
+        if: matrix.check == 'sources'
         shell: bash
         run: |
           bash bin/tautic verify-project stdlib --strict --total

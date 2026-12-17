@@ -27,7 +27,12 @@ archive = target / "tautic-zed.zip"
 with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as out:
     out.write(zed / "target/wasm32-wasip2/release/tautic_zed.wasm", "tautic/extension.wasm")
     out.write(wasm, "tautic/grammars/tautic.wasm")
-    out.write(zed / "extension.toml", "tautic/extension.toml")
+    manifest = (zed / "extension.toml.in").read_text(encoding="utf8")
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=editors, text=True).strip()
+    manifest = manifest.replace("@repository@", "https://github.com/kmizu/tautic")
+    manifest = manifest.replace("@revision@", revision).replace(
+        "[grammars.tautic]", '[grammars.tautic]\npath = "editors/tree-sitter-tautic"')
+    out.writestr("tautic/extension.toml", manifest)
     for file in sorted((zed / "languages/tautic").iterdir()):
         if file.is_file():
             out.write(file, "tautic/languages/tautic/" + file.name)
