@@ -16,17 +16,11 @@ goto :run_cli
 
 :build_cp
 pushd "%ROOT_DIR%"
-if not exist target mkdir target
-set "LAST_LINE="
-call sbt -batch -error "compile" "export root / Compile / fullClasspath" > "%CP_CACHE%.tmp"
+call sbt -batch -error launcherClasspath 1>&2
 if errorlevel 1 (
-  type "%CP_CACHE%.tmp" 1>&2
   popd
   exit /b 1
 )
-for /f "usebackq delims=" %%L in ("%CP_CACHE%.tmp") do set "LAST_LINE=%%L"
-echo %LAST_LINE%> "%CP_CACHE%"
-del "%CP_CACHE%.tmp" >nul 2>&1
 popd
 
 :run_cli

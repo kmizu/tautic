@@ -13,7 +13,7 @@ if [ ! -f "$CLASSES_DIR/tautic/native/io.c" ] ||
    [ ! -f "$CP_CACHE" ] || ! grep -q scala3-compiler "$CP_CACHE" ||
    ! grep -Fq "$KERNEL_CLASSES_DIR" "$CP_CACHE"; then
   mkdir -p "$ROOT_DIR/target"
-  (cd "$ROOT_DIR" && sbt -batch -error "compile" "export root / Compile / fullClasspath" | tail -n 1 > "$CP_CACHE")
+  (cd "$ROOT_DIR" && sbt -batch -error launcherClasspath >&2)
 fi
 
 CP="$(cat "$CP_CACHE")"

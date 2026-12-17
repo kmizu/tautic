@@ -25,6 +25,14 @@ lazy val root = (project in file("."))
     Compile / fullClasspath / aggregate := false
   )
 
+// Keep launcher data separate from sbt logs and aggregated project output.
+lazy val launcherClasspath = taskKey[Unit]("Write the root CLI runtime classpath")
+root / launcherClasspath / aggregate := false
+root / launcherClasspath := {
+  val cp = (root / Runtime / fullClasspath).value.files.mkString(java.io.File.pathSeparator)
+  IO.write((root / target).value / ".tautic.classpath", cp + "\n")
+}
+
 // Optional audit. Neither module acquires a Lean dependency at compile or run time.
 lazy val verifyLean = taskKey[Unit]("Prove kernel rules, replay Lean decisions and audit checked environments")
 root / verifyLean / aggregate := false
