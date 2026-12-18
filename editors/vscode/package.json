@@ -4,7 +4,7 @@
   "publisher": "kmizu",
   "displayName": "Tautic",
   "description": "Tautic syntax, interactive proof InfoView, suggestions and language server support",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "repository": "https://github.com/kmizu/tautic",
   "engines": {
     "vscode": "^1.85.0"
@@ -23,6 +23,11 @@
   },
   "contributes": {
     "commands": [
+      {
+        "command": "tautic.doctor",
+        "title": "Tautic: Check Installation",
+        "enablement": "isWorkspaceTrusted"
+      },
       {
         "command": "tautic.run",
         "title": "Tautic: Run Current File",

@@ -14,6 +14,28 @@ Open [HelloApp.taut](../examples/HelloApp.taut) in a trusted project. In VS Code
 
 Zed tasks use a CLI on PATH or the CLI downloaded by the language server in Zed's default data directory. For a custom data directory or a custom LSP launcher, add the launcher's bin directory to PATH. Wait for the first download to complete before running.
 
+## Go to Definition
+
+Open [ScalaStyle.taut](../examples/ScalaStyle.taut) and use **Go to Definition** on `abs` in the proof of `magnitude`. The editor selects the name in `def abs`. The language server also locates arguments, local values, imported declarations and operator aliases. A comment or a string literal has no target.
+
+**Find All References** searches open buffers and closed `.taut` files below the workspace roots. It skips generated directories such as `target` and `dist`. **Document Highlight** works within the current file. Open the project folder to include closed files.
+
+Use **Rename Symbol** on a workspace function, property, parameter or local value to preview edits across files. Save new files first. The server checks the proposed sources in memory before returning edits. It refuses operator aliases, external libraries and potentially conflicting names. It never writes the source files itself.
+
+## Parameter hints
+
+Type `(` or `,` in a call to request signature help. For example, after `pick[BigInt](pick(1z, 2z), ` the editor highlights the second argument of the outer call. Labels use the names and types in the source declaration. An omitted return type stays omitted.
+
+The server can also show hints before you close the call, including for functions in unsaved imports. It temporarily closes the expression for lookup only. A hint does not mean the call type-checks. Ambiguous declarations and earlier syntax errors can prevent hints.
+
+## Workspace symbols and live imports
+
+Open a project folder and use **Go to Symbol in Workspace** in VS Code or **project symbols** in Zed. Search for a function, property, enum case or record field by name. The server also accepts qualified queries such as `Shapes.Color.Green`. An open buffer takes precedence over its saved copy.
+
+When you change an imported file, the language server rechecks open dependents, even through intermediate imports. Diagnostics, completions and operator syntax follow unsaved edits. Closing a buffer without saving restores the disk version. VS Code also watches external changes to `.taut` files. **Run Current File** runs the saved program, so save edited dependencies first.
+
+When an imported file fails to check, the diagnostic marks the relevant `import` and includes the original file and line. In VS Code, expand the entry in **Problems** and select the related location to open the failing expression, even when it is several imports away.
+
 ## VS Code
 
 Choose **Extensions: Install from VSIX...** and select `target/tautic.vsix`. In a trusted folder open a Tautic file. If needed, set the user setting `tautic.executablePath` to the launcher path without arguments or surrounding quotes and run **Tautic: Restart Language Server**. The extension includes TextMate highlighting and snippets for `object`, `def`, `property`, `do` and `infix`.
@@ -62,4 +84,6 @@ On a tactic, inspect the state before execution. In the whitespace immediately a
 { "languages": { "Tautic": { "inlay_hints": { "enabled": true } } } }
 ```
 
-In either editor replace `exact(hq)` with `?todo` and use a code action to try a suggestion. Suggestions still require checking. Failed tactics show their input goals and diagnostic. A state closed via a hole or `sorry` is provisional. Syntax errors and earlier failed declarations can prevent the checker from reaching the cursor.
+In either editor replace `exact(hq)` with `?todo` and open quick fixes at that hole. **Fill hole with …** is the preferred edit when the server has rechecked the modified file in memory and confirmed that only the selected hole disappeared. **Try …** offers other tactics, which can leave goals open. The check uses unsaved imports and does not save files.
+
+Failed tactics show their input goals and diagnostic. Other holes and `sorry` still make a proof provisional. Syntax errors and earlier failed declarations can prevent the checker from reaching the cursor.

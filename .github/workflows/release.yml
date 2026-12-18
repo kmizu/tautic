@@ -48,6 +48,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Test Zed cache recovery and validate the packaged CLI layout
+        run: |
+          unzip -q "dist/tautic-cli-$VERSION.zip" -d "$RUNNER_TEMP/zed-runtime"
+          export TAUTIC_TEST_CLI="$RUNNER_TEMP/zed-runtime/tautic-$VERSION"
+          cargo test --locked --manifest-path editors/zed/Cargo.toml -- --include-ignored
       - name: Package editor extensions and test grammars
         run: |
           rustup target add wasm32-wasip2
@@ -86,7 +91,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: release
+          sparse-checkout: |
+            release
+            editors/vscode
+            examples
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -102,6 +110,31 @@ jobs:
         run: |
           (cd dist && if command -v sha256sum; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi)
           if [[ $RUNNER_OS == Windows ]]; then python release/smoke.py; else python3 release/smoke.py; fi
+      # A manual preview points to the previous public CLI instead of a new tag.
+      - uses: actions/setup-python@v5
+        if: github.ref_type == 'tag'
+        with:
+          python-version: "3.12"
+      - name: Exercise the packaged Zed component, language server and run task
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          python -m pip install --only-binary=:all: wasmtime==51.0.0
+          python release/smoke_zed.py "dist/tautic-zed-$VERSION.zip"
+      - name: Install and exercise the distribution VSIX with its bundled CLI
+        if: runner.os == 'Windows'
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'code.zip'
+          $editor = Join-Path $env:RUNNER_TEMP 'vscode'
+          curl.exe --fail --location --retry 3 --silent --show-error --output $archive https://update.code.visualstudio.com/latest/win32-x64-archive/stable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath $archive -DestinationPath $editor
+          python release/smoke_vscode.py "$editor/Code.exe" "dist/tautic-$env:VERSION.vsix"
 
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')

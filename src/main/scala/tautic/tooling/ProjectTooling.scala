@@ -167,28 +167,14 @@ object ProjectTooling {
     else ProjectConfig(name = Option(projectDir.toAbsolutePath.normalize().getFileName).map(_.toString).getOrElse("tautic-project"))
   }
 
-  /** Discover all `.taut` files under `dir` (skipping `target/`, `dist/`, `.git/`). */
-  def discoverTautFiles(dir: Path): List[Path] = {
-    if (!Files.exists(dir)) return Nil
-    if (Files.isRegularFile(dir)) return if (dir.toString.endsWith(".taut")) List(dir) else Nil
-    val stream = Files.walk(dir)
-    try {
-      stream
-        .toArray
-        .map(_.asInstanceOf[Path])
-        .filter { p =>
-          val s = p.toString.replace('\\', '/')
-          Files.isRegularFile(p) &&
-          s.endsWith(".taut") &&
-          !s.contains("/target/") &&
-          !s.contains("/dist/") &&
-          !s.contains("/.git/")
-        }
-        .sortBy(_.toString)
-        .toList
-    } finally {
-      stream.close()
-    }
+  def discoverTautFiles(dir: Path): List[Path] =
+    if (Files.notExists(dir)) Nil else ProjectSources.scan(List(dir), includeFileLinks = true)
+
+  def noSources(path: Path): FileCheckOutcome = {
+    val message = if (Files.notExists(path)) s"Path does not exist: $path"
+                  else s"No .taut sources found in $path"
+    val error = Diagnostic(Diagnostic.Severity.Error, "E001", message, Span.synthetic)
+    FileCheckOutcome(path, false, 0, 0, 0, false, false, Set.empty, Set.empty, Some(error), 0L)
   }
 
   /** Scaffold a new Tautic project (`tautic.toml`, `src/Main.taut`, `.github/workflows/tautic.yml`). */
@@ -281,10 +267,11 @@ object ProjectTooling {
     file: Path,
     searchPaths: List[Path],
     strict: Boolean,
-    total: Boolean = false
+    total: Boolean = false,
+    onLookup: (Path, Span) => Unit = (_, _) => ()
   ): FileCheckOutcome = {
     val started = System.nanoTime()
-    val res = Elaborator.checkFile(file, ElabEnv(searchPaths = searchPaths))
+    val res = Elaborator.checkFile(file, ElabEnv(searchPaths = searchPaths), onLookup)
     val elapsedMs = (System.nanoTime() - started) / 1_000_000L
     res match {
       case Right(env) =>
@@ -342,7 +329,9 @@ object ProjectTooling {
       cfg.extraSearchPaths.map(p => absDir.resolve(p))
     )
     val srcRoot = absDir.resolve(cfg.srcDir)
-    val files = discoverTautFiles(if (Files.exists(srcRoot)) srcRoot else absDir)
+    val input = if (Files.exists(srcRoot)) srcRoot else absDir
+    val files = discoverTautFiles(input)
+    if (files.isEmpty) return BuildReport(cfg, List(noSources(input)), Nil, ok = false)
 
     val outcomes = mutable.ListBuffer.empty[FileCheckOutcome]
     val artifacts = mutable.ListBuffer.empty[BuildArtifact]
@@ -410,38 +399,27 @@ object ProjectTooling {
   /** Watch `.taut` files and re-verify automatically on save (fast, in-JVM, 0 dependencies). */
   def watchLoop(targetPath: Path, searchPaths: List[Path], strict: Boolean): Unit = {
     val timeFmt = DateTimeFormatter.ofPattern("HH:mm:ss")
-    def snapshot(): Map[Path, Long] =
-      discoverTautFiles(targetPath).map(p => p -> Files.getLastModifiedTime(p).toMillis).toMap
-
-    def runOnce(files: List[Path]): Unit = {
-      val ts = LocalTime.now().format(timeFmt)
-      println(s"\n[$ts] Verifying ${files.length} file(s)...")
-      var failed = 0
-      for (f <- files) {
-        val out = checkOne(f, searchPaths, strict)
-        if (out.ok) {
-          println(f"  [PASS] ${f.toString}%-35s  properties=${out.properties}%2d  axiomFree=${out.isAxiomFree}%-5s  (${out.elapsedMs}ms)")
-        } else {
-          failed += 1
-          val msg = out.diagnostic.map(d => s"${d.code}: ${d.message}").getOrElse("failed")
-          println(f"  [FAIL] ${f.toString}%-35s  $msg")
-        }
-      }
-      if (failed == 0) println(s"[$ts] All ${files.length} file(s) verified. Watching for changes (Ctrl+C to stop)...")
-      else println(s"[$ts] $failed file(s) failed. Watching for changes (Ctrl+C to stop)...")
-    }
-
-    var last = snapshot()
-    runOnce(last.keys.toList.sortBy(_.toString))
+    val watch = new ProjectWatch(targetPath, searchPaths, strict)
     while (true) {
-      Thread.sleep(300L)
-      val current = snapshot()
-      if (current != last) {
-        val changed = current.collect { case (p, m) if !last.get(p).contains(m) => p }.toList.sortBy(_.toString)
-        last = current
-        if (changed.nonEmpty) runOnce(changed)
-        else runOnce(current.keys.toList.sortBy(_.toString))
+      try watch.poll().foreach { batch =>
+        val ts = LocalTime.now().format(timeFmt)
+        println(s"[$ts] Rechecked ${batch.updated.size} file(s).")
+        for (out <- batch.updated) {
+          if (out.ok)
+            println(f"  [PASS] ${out.file.toString}%-35s  properties=${out.properties}%2d  axiomFree=${out.isAxiomFree}%-5s  (${out.elapsedMs}ms)")
+          else {
+            val msg = out.diagnostic.map(d => s"${d.code}: ${d.message}").getOrElse("failed")
+            println(f"  [FAIL] ${out.file.toString}%-35s  $msg")
+          }
+        }
+        val status = if (batch.total == 0) s"No .taut sources under $targetPath."
+          else if (batch.failed == 0) s"All ${batch.total} file(s) verified."
+          else s"${batch.failed} of ${batch.total} file(s) failed."
+        println(s"[$ts] $status Watching for changes (Ctrl+C to stop)...")
+      } catch {
+        case e: java.io.IOException => System.err.println(s"Watch will retry: ${e.getMessage}")
       }
+      Thread.sleep(300L)
     }
   }
 }

@@ -1,6 +1,7 @@
 Tautic @version@
 Requires JDK 25 on PATH. No sbt, Scala installation or dependency download needed.
 Keep bin, lib and stdlib together. Add bin to PATH for use outside this folder.
+Run tautic doctor to check Java and the standard library. Add --native to require a C compiler.
 
 Windows: bin\tautic.cmd check examples\ScalaStyle.taut --strict --total
 Unix:    bin/tautic check examples/ScalaStyle.taut --strict --total

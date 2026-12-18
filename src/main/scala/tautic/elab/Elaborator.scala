@@ -84,7 +84,9 @@ final case class ElabEnv(
   operators: Map[String, Operator] = Map.empty,
   consuming: Map[String, List[Boolean]] = Map.empty,
   skipModelCheckDirectives: Boolean = false,
-  proofTrace: Option[tautic.tactic.ProofTrace] = None
+  proofTrace: Option[tautic.tactic.ProofTrace] = None,
+  sourceOverrides: Map[Path, String] = Map.empty,
+  onSource: Option[(ModuleSurface, List[TopDecl]) => Unit] = None
 ) {
   def callbackModes(name: String): List[List[String]] =
     ownership.get(name).toList.flatMap(_.modes.map(_.callback.toList.flatten.map(
@@ -149,21 +151,31 @@ object Elaborator {
     file: String,
     source: String,
     initialEnv: ElabEnv = ElabEnv()
+  ): Either[Diagnostic, ElabEnv] = checkSource(file, source, initialEnv, (_, _) => ())
+
+  private def checkSource(
+    file: String, source: String, initialEnv: ElabEnv, onLookup: (Path, Span) => Unit
   ): Either[Diagnostic, ElabEnv] = {
     val paths = SurfaceModules.searchPaths(file, initialEnv.searchPaths)
-    SurfaceModules.resolve(file, source, paths, initialEnv.operators).flatMap { surface =>
+    SurfaceModules.resolve(file, source, paths, initialEnv.operators, overrides = initialEnv.sourceOverrides,
+      onLookup = onLookup).flatMap { surface =>
       surface.parse().flatMap { decls =>
+        initialEnv.onSource.foreach(_(surface, decls))
         elaborateDecls(initialEnv.copy(operators = surface.visible, searchPaths = paths), decls)
       }
     }
   }
 
-  def checkFile(path: Path, initialEnv: ElabEnv = ElabEnv()): Either[Diagnostic, ElabEnv] = {
-    if (!Files.exists(path)) {
+  def checkFile(path: Path, initialEnv: ElabEnv = ElabEnv()): Either[Diagnostic, ElabEnv] =
+    checkFile(path, initialEnv, (_, _) => ())
+
+  private[tautic] def checkFile(path: Path, initialEnv: ElabEnv,
+                                onLookup: (Path, Span) => Unit): Either[Diagnostic, ElabEnv] = {
+    if (!initialEnv.sourceOverrides.contains(path.toAbsolutePath.normalize()) && !Files.exists(path)) {
       Left(Diagnostic(Diagnostic.Severity.Error, "E001", s"File not found: $path", Span.synthetic))
     } else {
-      val content = Files.readString(path)
-      checkSource(path.toString, content, initialEnv)
+      val content = initialEnv.sourceOverrides.getOrElse(path.toAbsolutePath.normalize(), Files.readString(path))
+      checkSource(path.toString, content, initialEnv, onLookup)
     }
   }
 
@@ -218,7 +230,7 @@ object Elaborator {
       if (env.loadedModules.contains(moduleName)) {
         Right(env)
       } else {
-        SurfaceModules.find(env.searchPaths, moduleName) match {
+        SurfaceModules.find(env.searchPaths, moduleName, env.sourceOverrides) match {
           case Some(filePath) =>
             checkFile(filePath, env.copy(loadedModules = env.loadedModules + moduleName, operators = Map.empty))
               .map(_.copy(operators = env.operators, searchPaths = env.searchPaths))

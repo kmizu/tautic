@@ -5,15 +5,42 @@ const path = require('node:path');
 const fs = require('node:fs');
 exports.run = async () => {
   const root = path.resolve(__dirname, '../..');
-  const report = path.join(root,'target/vscode-smoke.txt');
+  const sandbox = process.env.TAUTIC_VSIX_TEST;
+  const report = path.join(sandbox || path.join(root, 'target'), 'vscode-smoke.txt');
+  const folder = sandbox ? vscode.workspace.workspaceFolders[0].uri.fsPath : path.join(root, 'target/vscode-smoke/work');
+  const work = fs.mkdtempSync(path.join(folder, 'session-'));
   try {
-    const doc = await vscode.workspace.openTextDocument(path.join(root,'target/vscode-smoke/work/Example.taut'));
+    const example = path.join(work, 'Example.taut');
+    fs.copyFileSync(path.join(root, 'examples/ScalaStyle.taut'), example);
+    const doc = await vscode.workspace.openTextDocument(example);
     assert.equal(doc.languageId,'tautic');
-    const view = await vscode.extensions.getExtension('kmizu.tautic').activate();
+    const extension = vscode.extensions.getExtension('kmizu.tautic');
+    if (sandbox) {
+      assert.equal(fs.realpathSync(path.dirname(extension.extensionPath)),
+        fs.realpathSync(path.join(sandbox, 'extensions')));
+      assert(fs.existsSync(path.join(extension.extensionPath, 'dist/runtime/lib')));
+    }
+    const view = await extension.activate();
+    assert.equal(Boolean(view), !sandbox || process.env.TAUTIC_TEST_MODE === '1');
     const pos = doc.positionAt(doc.getText().indexOf('abs('));
     const cmd = (key,...args) => vscode.commands.executeCommand('vscode.execute'+key,doc.uri,...args);
     const symbols = await cmd('DocumentSymbolProvider');
     assert(symbols?.length,'document symbols');
+    const call = doc.positionAt(doc.getText().lastIndexOf('abs('));
+    assert(!call.isEqual(pos), 'test fixture needs an abs call');
+    const help = await cmd('SignatureHelpProvider', call.translate(0, 4));
+    assert.equal(help?.signatures[0]?.label, 'abs(n: BigInt): BigInt');
+    assert.equal(help.activeParameter, 0);
+    const definitions = await cmd('DefinitionProvider', call);
+    assert.equal(definitions?.length, 1, 'definition count');
+    assert.equal(definitions[0].uri.toString(), doc.uri.toString());
+    assert(definitions[0].range.start.isEqual(pos), 'jump to abs declaration');
+    assert.equal(doc.getText(definitions[0].range), 'abs');
+    const refs = await cmd('ReferenceProvider', pos);
+    assert(refs.some(r => r.uri.toString() === doc.uri.toString() && r.range.start.isEqual(call)), 'proof reference');
+    const marks = await cmd('DocumentHighlights', call);
+    assert(marks.some(h => h.range.start.isEqual(pos)), 'declaration highlight');
+    assert(marks.some(h => h.range.start.isEqual(call)), 'reference highlight');
     const items = await cmd('CompletionItemProvider',pos);
     assert(items.items.length > 0,'completion');
     const hover = await cmd('HoverProvider',pos);
@@ -29,16 +56,16 @@ exports.run = async () => {
         await new Promise(resolve => setTimeout(resolve,100));
       assert(view.html().includes(text), view.html().slice(-650));
     }
-    await waitForText('Before tactic');
-    assert(view.html().includes('⊢'));
+    if (view) await waitForText('Before tactic');
+    if (view) assert(view.html().includes('⊢'));
     await vscode.commands.executeCommand('tautic.toggleInfoViewPin');
-    const frozen = view.html();
+    const frozen = view?.html();
     const after = proof.translate(0,4);
     editor.selection = new vscode.Selection(after,after);
     await new Promise(resolve => setTimeout(resolve,300));
-    assert.equal(view.html(), frozen);
+    if (view) assert.equal(view.html(), frozen);
     await vscode.commands.executeCommand('tautic.toggleInfoViewPin');
-    await waitForText('No open goals');
+    if (view) await waitForText('No open goals');
     assert(vscode.window.tabGroups.all.some(g => g.tabs.some(t => t.label === 'Tautic InfoView')), 'InfoView tab');
     const edit = new vscode.WorkspaceEdit();
     edit.insert(doc.uri,new vscode.Position(0,0),'def broken = }');
@@ -46,7 +73,74 @@ exports.run = async () => {
     for (let i=0;i<80 && !vscode.languages.getDiagnostics(doc.uri).length;i++)
       await new Promise(resolve=>setTimeout(resolve,100));
     assert(vscode.languages.getDiagnostics(doc.uri).length,'diagnostics');
-    await waitForText('Diagnostic');
+    if (view) await waitForText('Diagnostic');
+    const library = path.join(work, 'Arithmetic.taut');
+    const consumer = path.join(work, 'Consumer.taut');
+    const source = 'object Arithmetic { def inc(n: BigInt): BigInt = { n + 1z } }';
+    const usage = 'import Arithmetic.*\ndef answer = { inc(41z) }';
+    fs.writeFileSync(library, source);
+    fs.writeFileSync(consumer, usage);
+    const lib = await vscode.workspace.openTextDocument(library);
+    await vscode.window.showTextDocument(lib);
+    const cursor = lib.positionAt(source.indexOf('inc'));
+    const found = await vscode.commands.executeCommand('vscode.executeWorkspaceSymbolProvider', 'answer');
+    assert(found.some(s => s.name === 'answer' && s.location.uri.fsPath === consumer), 'closed file workspace symbol');
+    const references = await vscode.commands.executeCommand('vscode.executeReferenceProvider', lib.uri, cursor);
+    assert(references.some(r => r.uri.fsPath === consumer), 'closed consumer reference');
+    const rename = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider', lib.uri, cursor, 'increment');
+    assert.equal(rename.size, 2, 'workspace rename');
+    assert.equal(fs.readFileSync(consumer, 'utf8'), usage, 'preview must not write to disk');
+    assert(await vscode.workspace.applyEdit(rename));
+    assert.equal(lib.getText(), source.replace('inc', 'increment'));
+    const caller = await vscode.workspace.openTextDocument(consumer);
+    assert.equal(caller.getText(), usage.replace('inc', 'increment'));
+    await vscode.window.showTextDocument(caller);
+    async function replaceInLibrary(oldName, nextName, expectedMessage) {
+      const start = lib.getText().indexOf(oldName);
+      assert(start >= 0);
+      const update = new vscode.WorkspaceEdit();
+      update.replace(lib.uri, new vscode.Range(lib.positionAt(start), lib.positionAt(start + oldName.length)), nextName);
+      assert(await vscode.workspace.applyEdit(update));
+      assert(lib.isDirty);
+      for (let i = 0; i < 150; i++) {
+        const errors = vscode.languages.getDiagnostics(caller.uri).filter(d => d.severity === vscode.DiagnosticSeverity.Error);
+        if (!expectedMessage && errors.length === 0) return;
+        const match = errors.find(d => d.message.includes(expectedMessage));
+        if (match) return match;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      assert.fail('Importer diagnostics did not refresh after editing ' + oldName);
+    }
+    await replaceInLibrary('increment', 'temporarilyMissing', 'increment');
+    await replaceInLibrary('temporarilyMissing', 'increment');
+    const failure = await replaceInLibrary('1z', 'unknownValue', 'unknownValue');
+    const origin = failure.relatedInformation?.[0]?.location;
+    assert.equal(origin?.uri.fsPath, lib.fileName, 'import diagnostic target');
+    assert.equal(lib.getText(origin.range), 'unknownValue', 'import diagnostic selection');
+    await replaceInLibrary('unknownValue', '1z');
+    const unfinished = path.join(work, 'Unfinished.taut');
+    fs.writeFileSync(unfinished, 'import Arithmetic.*\ndef pending = { increment(');
+    const incomplete = await vscode.workspace.openTextDocument(unfinished);
+    await vscode.window.showTextDocument(incomplete);
+    const hint = await vscode.commands.executeCommand('vscode.executeSignatureHelpProvider',
+      incomplete.uri, incomplete.positionAt(incomplete.getText().length), '(');
+    assert.equal(hint?.signatures[0]?.label, 'increment(n: BigInt): BigInt');
+    const proofFile = path.join(work, 'Proof edit.taut');
+    fs.writeFileSync(proofFile, 'property keep(P: Prop, h: P): P = ?answer');
+    const pending = await vscode.workspace.openTextDocument(proofFile);
+    await vscode.window.showTextDocument(pending);
+    const hole = pending.positionAt(pending.getText().indexOf('?answer'));
+    const fixes = await vscode.commands.executeCommand('vscode.executeCodeActionProvider',
+      pending.uri, new vscode.Range(hole, hole), 'quickfix');
+    const preferred = fixes.filter(f => f.isPreferred && f.edit);
+    assert.equal(preferred.length, 1, 'one checked proof edit');
+    assert(vscode.languages.getDiagnostics(pending.uri).some(d => d.code === 'HOLE'));
+    assert(await vscode.workspace.applyEdit(preferred[0].edit));
+    assert(pending.getText().includes('by {'));
+    assert(!pending.getText().includes('?answer'));
+    for (let i = 0; i < 100 && vscode.languages.getDiagnostics(pending.uri).length; i++)
+      await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(vscode.languages.getDiagnostics(pending.uri).length, 0, 'proof rechecked after quick fix');
     const runFile = path.join(path.dirname(doc.fileName), 'Run example.taut');
     fs.copyFileSync(path.join(root, 'examples/HelloApp.taut'), runFile);
     const program = await vscode.workspace.openTextDocument(runFile);
@@ -62,7 +156,15 @@ exports.run = async () => {
     });
     await vscode.commands.executeCommand('tautic.run');
     assert.equal(await done, 0, 'Run Current File');
-    fs.writeFileSync(report,'PASS run, symbols, completion, hover, proof hover, InfoView rendering, pin, cursor and edit updates, diagnostics');
+    const reportText = await vscode.commands.executeCommand('tautic.doctor');
+    assert.match(reportText, /\[OK\] java/);
+    assert.match(reportText, /\[OK\] stdlib/);
+    if (sandbox) {
+      const actual = reportText.match(/^\[OK\] stdlib: (.+)$/m)[1].trim();
+      const expected = path.join(extension.extensionPath, 'dist/runtime/stdlib/Prelude.taut');
+      assert.equal(path.relative(fs.realpathSync.native(expected), fs.realpathSync.native(actual)), '', reportText);
+    }
+    fs.writeFileSync(report,'PASS run, workspace symbols, live imports, workspace rename, definitions, references, highlights, symbols, completion, signature help, hover, proof hover, proof quick fix, InfoView tab, linked diagnostics' + (view ? ', rendering, pin, cursor and edit updates' : ''));
   } catch(e) {
     fs.writeFileSync(report,String(e.stack));
     throw e;

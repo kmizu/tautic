@@ -58,13 +58,21 @@ tautic build
 
 `src` 配下の全 `.taut` ファイルを `strict` / `total` 設定に従って検証し、`dist/<target>/<Module>.<ext>`（`scala3`, `ts`, `js`, `haskell`, `ocaml`）へ本番コードを自動出力します。`--json` を付けると機械可読なビルドレポートを出力します。
 
+ビルド、監視、検証、エディタの検索では、探索先の下にある `target`、`dist`、`.git`、`.bloop`、`.metals`、`.idea`、`node_modules` を除外します。明示的に指定した探索先は、ビルド用ディレクトリの中でも検査します。CI でパスの指定ミスを検出できるように、ソースが 0 件の場合は `build` と `verify-project` が失敗します。
+
+### インストールの確認
+
+`tautic doctor` は Tautic の版、実行中の Java の版と場所、検査した Prelude のパス、検出した C コンパイラを表示します。自動処理には `tautic doctor --json` を使えます。C コンパイラの未検出を失敗にするには `--native` を付けます。コンパイラの検出には `--version` を使うので、リンクまで確認するには実際にビルドしてください。`--stdlib` や `TAUTIC_STDLIB` の指定に誤りがあれば、ほかにライブラリが見つかっても報告します。
+
+VS Code の **Tautic: Check Installation** は拡張が使うランチャーで同じ診断を実行し、出力パネルの **Tautic Doctor** に結果を表示します。
+
 ### ライブ監視モード（`tautic watch`）
 
 ```bash
 tautic watch src --strict
 ```
 
-同一 JVM プロセス上で `.taut` ファイルの保存を監視し、変更があったファイルだけを即座に再検証します。
+同一 JVM プロセスで、変更したファイルと、それを直接または間接的に読み込むファイルを再検証します。単一ファイルの監視でも、別のディレクトリにある依存先の変更や、不足していたモジュールの作成を検出します。集計には、変更していないファイルに残るエラーも含まれます。
 
 ---
 

@@ -14,13 +14,21 @@ npm --prefix editors/vscode ci
 npm --prefix editors/vscode run package
 ```
 
-Install `target/tautic.vsix`. To exercise the extension host, put the checkout's bin on PATH, copy examples/ScalaStyle.taut to target/vscode-smoke/work/Example.taut, then run the following from the root in a POSIX shell. Use a disposable workspace because the test inserts an error into the buffer.
+To test the packaged VSIX on Windows, point the runner at the desktop executable in a VS Code installation. Use Python 3.10 or later and put JDK 25 on PATH.
+
+```powershell
+python release/smoke_vscode.py "$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe" target/tautic.vsix
+```
+
+The Windows release job runs this check before publication. The runner installs the VSIX in a temporary profile, removes external Tautic launchers from PATH and checks the installed extension. A second run loads the same installed files in test mode to inspect InfoView rendering and pinning. Both runs must produce fresh PASS reports.
+
+For a development checkout, create an empty directory at `target/vscode-smoke/work`, then run the following from the root in a POSIX shell. Each run creates a fresh session directory for edits and program execution.
 
 ```sh
 code --user-data-dir="$PWD/target/vscode-smoke/data" --extensions-dir="$PWD/target/vscode-smoke/ext" --disable-workspace-trust --extensionDevelopmentPath="$PWD/editors/vscode" --extensionTestsPath="$PWD/editors/vscode/integration.js" "$PWD/target/vscode-smoke/work"
 ```
 
-Check `target/vscode-smoke.txt` for the symbols, completion, hover and diagnostics result.
+Check `target/vscode-smoke.txt` for workspace symbol search, live import updates, rename, definition, run, completion, hover and diagnostics results.
 
 ## Zed
 
@@ -41,3 +49,5 @@ node editors/vscode/test.js
 ```
 
 The test uses the npm dependencies from the VS Code build and target/tautic.wasm from the ZIP build. It checks TextMate scopes, Tree-sitter queries and all files in examples and stdlib. After editing grammar.js, regenerate the checked-in parser from editors/tree-sitter-tautic with `../vscode/node_modules/.bin/tree-sitter generate --abi 14` before rebuilding.
+
+For a release build, set `VERSION` and `TAUTIC_CLI_VERSION` to the same version as the staged CLI JARs before packaging both ZIPs. In a Python environment with `wasmtime==51.0.0`, run `python release/smoke_zed.py`. The test runs the archived extension component with a temporary filesystem. A minimal host supplies settings, executable lookup and the local CLI archive in place of a network download. It verifies the requested release URL, cache reuse and repair, starts the returned language server and checks a signature over stdio. It also runs the platform task from the ZIP with a filename containing spaces. This covers the extension boundary without opening Zed or modifying a user profile. The release workflow runs it on tagged builds.

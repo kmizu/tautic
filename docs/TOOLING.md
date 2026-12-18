@@ -22,6 +22,12 @@ The first invocation caches the compiled classpath under `target/.tautic.classpa
 
 ---
 
+### Check an installation
+
+Run `tautic doctor` to see the Tautic version, running Java version and location, the checked Prelude path and the detected C compiler. Use `tautic doctor --json` for automation. A missing compiler only fails the command with `--native`. The compiler probe checks `--version`, so use a native build to test linking. An invalid explicit `--stdlib` or `TAUTIC_STDLIB` is reported even when a fallback library exists.
+
+In VS Code, **Tautic: Check Installation** runs the same check with the extension's launcher and displays the result in **Tautic Doctor**.
+
 ## 2. Project Workflow (`init`, `tautic.toml`, `build`, `watch`)
 
 ### Scaffold a New Project
@@ -58,13 +64,15 @@ tautic build
 
 Verifies every `.taut` file under `src` with your configured `--strict` and `--total` gates and writes extracted production code to `dist/<target>/<Module>.<ext>` (`scala3`, `ts`, `js`, `haskell`, `ocaml`). Pass `--json` for machine-readable build reports.
 
+Project scans for build, watch, verification and editor search skip nested `target`, `dist`, `.git`, `.bloop`, `.metals`, `.idea` and `node_modules` directories. An explicitly selected root is still scanned, even inside a build directory. Both `build` and `verify-project` fail if they find no source files. This catches incorrect CI paths.
+
 ### Live Watch Mode (`tautic watch`)
 
 ```bash
 tautic watch src --strict
 ```
 
-Re-verifies modified `.taut` files automatically on save inside a single warm JVM process.
+On save, the same JVM rechecks changed files and their dependents, including indirect imports. Watching a single file also tracks imports outside the selected directory and notices when a missing module appears. The summary counts outstanding failures across all watched files, including unchanged ones.
 
 ---
 

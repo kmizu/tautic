@@ -26,6 +26,7 @@ enum ImportSelector {
 }
 
 enum TopDecl {
+  def span: Span
   case ModuleDecl(name: String, declarations: List[TopDecl], span: Span)
   case ImportDecl(moduleName: String, selector: ImportSelector, span: Span)
   case EnumDecl(

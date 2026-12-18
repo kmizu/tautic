@@ -1,5 +1,6 @@
 """Exercise the actual distribution outside the source tree, without sbt."""
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -14,11 +15,14 @@ with tempfile.TemporaryDirectory(prefix="Tautic CLI ") as tmp:
     shutil.unpack_archive(archive, tmp)
     os.environ.pop("TAUTIC_STDLIB", None)
     os.environ.pop("CLASSPATH", None)
-    system = (
-        [str(Path(os.environ["SystemRoot"]) / "System32")]
-        if windows
-        else ["/usr/bin", "/bin"]
-    )
+    if windows:
+        system = [str(Path(os.environ["SystemRoot"]) / "System32")]
+    else:
+        # /usr/bin can contain sbt. Expose only the utility used by the shell launcher.
+        tools = Path(tmp) / "tools"
+        tools.mkdir()
+        (tools / "dirname").symlink_to(shutil.which("dirname") or "/usr/bin/dirname")
+        system = [str(tools)]
     os.environ["PATH"] = os.pathsep.join(
         [str(root / "bin"), str(Path(os.environ["JAVA_HOME"]) / "bin"), *system]
     )
@@ -36,6 +40,25 @@ with tempfile.TemporaryDirectory(prefix="Tautic CLI ") as tmp:
         return result
 
     run("java", "-version")
+    health = json.loads(run(cli, "doctor", "--json"))
+    if not health["ok"] or health["version"] != version:
+        raise RuntimeError(f"distribution health check failed: {health}")
+    library = next(c for c in health["checks"] if c["name"] == "stdlib")
+    if Path(library["detail"]).resolve() != (root / "stdlib/Prelude.taut").resolve():
+        raise RuntimeError(f"unexpected standard library: {library}")
+    project = Path(tmp) / "target" / "test project"
+    cache = project / ".bloop" / "classes"
+    cache.mkdir(parents=True)
+    (cache / "Old.taut").write_text("invalid syntax", encoding="utf8")
+    verify = [cli, "verify-project", str(project), "--strict", "--json"]
+    empty = subprocess.run(verify, cwd=tmp, text=True, encoding="utf8", stdout=subprocess.PIPE)
+    report = json.loads(empty.stdout)
+    if empty.returncode != 1 or report["ok"] or report["fileCount"] or not report.get("error"):
+        raise RuntimeError(f"empty project incorrectly reported: {report}")
+    (project / "Main.taut").write_text("def answer = { 42z }", encoding="utf8")
+    report = json.loads(run(*verify))
+    if not report["ok"] or report["fileCount"] != 1 or len(report["files"]) != 1:
+        raise RuntimeError(f"unexpected project sources: {report}")
     run(
         cli,
         "check",

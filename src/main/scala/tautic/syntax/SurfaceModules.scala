@@ -11,13 +11,16 @@ import tautic.util.{Diagnostic, Json, Pos, Span}
 
 final class ModuleSurface private[syntax] (
   val header: ModuleHeader, val visible: Map[String, Operator],
-  file: String, source: String, tokens: Vector[Token]
+  file: String, source: String, tokens: Vector[Token], val dependencies: Set[Path]
 ) {
   def json: Json = Json.Obj(header.fields :+
     ("visibleOperators" -> Json.Arr(visible.values.toList.sortBy(_.name).map(_.json))))
 
   // Keep the opaque token stream from the header pass. No second lex or disk read.
   private lazy val resolved = SymbolOperators.resolve(tokens, visible)
+
+  private[tautic] def editorTokens: Vector[Token] = resolved.getOrElse(tokens)
+  private[tautic] def spelling(span: Span): String = source.slice(span.start.offset, span.end.offset)
 
   def parse(): Either[Diagnostic, List[TopDecl]] = Parser.parseResolved(file, source, resolved, visible)
 
@@ -31,28 +34,33 @@ final class ModuleSurface private[syntax] (
 
 /** Resolves syntax without calling the full parser, elaborator or kernel. */
 object SurfaceModules {
-  def find(paths: List[Path], name: String): Option[Path] =
+  def find(paths: List[Path], name: String, overrides: Map[Path, String] = Map.empty,
+           observe: Path => Unit = _ => ()): Option[Path] =
     paths.iterator.flatMap(p => List(p.resolve(s"$name.taut"), p.resolve("stdlib").resolve(s"$name.taut")))
-      .find(Files.isRegularFile(_)).map(_.toAbsolutePath.normalize())
+      .map(_.toAbsolutePath.normalize()).find { p =>
+        observe(p)
+        overrides.contains(p) || Files.isRegularFile(p)
+      }
 
   def searchPaths(file: String, paths: List[Path]): List[Path] =
     try (Option(Path.of(file).toAbsolutePath.normalize().getParent).toList ++ paths).map(_.toAbsolutePath.normalize()).distinct
     catch { case NonFatal(_) => paths }
 
-  def fromFile(path: Path, paths: List[Path]): Either[Diagnostic, ModuleSurface] = {
+  def fromFile(path: Path, paths: List[Path], overrides: Map[Path, String] = Map.empty): Either[Diagnostic, ModuleSurface] = {
     val source = try Files.readString(path) catch {
       case NonFatal(e) => return Left(Diagnostic(Diagnostic.Severity.Error, "E001", s"Cannot read $path: ${e.getMessage}", Span.synthetic))
     }
-    resolve(path.toString, source, paths)
+    resolve(path.toString, source, paths, overrides = overrides)
   }
 
   def resolve(file: String, source: String, paths: List[Path], inherited: Map[String, Operator] = Map.empty,
-              cache: Path = Path.of("target", "interfaces")): Either[Diagnostic, ModuleSurface] = boundary {
+              cache: Path = Path.of("target", "interfaces"), overrides: Map[Path, String] = Map.empty,
+              onLookup: (Path, Span) => Unit = (_, _) => ()): Either[Diagnostic, ModuleSurface] = boundary {
     val done = mutable.Map.empty[Path, Map[String, Operator]]
     def fail(code: String, message: String, at: Span): Nothing =
       break(Left(Diagnostic(Diagnostic.Severity.Error, code, message, at)))
     def visit(h: ModuleHeader, dirs: List[Path], stack: List[String],
-              base: Map[String, Operator]): Map[String, Operator] = {
+              base: Map[String, Operator], origin: Option[Span]): Map[String, Operator] = {
       val table = mutable.LinkedHashMap.from(base)
       def enter(op: Operator): Unit = table.get(op.name) match {
         case Some(other) if other.origin != op.origin || other.span.file != op.span.file =>
@@ -68,13 +76,17 @@ object SurfaceModules {
       for (imp <- h.imports) {
         if (stack.contains(imp.module))
           fail("P086", "Cyclic import: " + (imp.module :: stack).reverse.mkString(" -> "), imp.span)
-        val path = find(dirs, imp.module).getOrElse(fail("E002", s"Cannot find module '${imp.module}' in search paths: ${dirs.mkString(", ")}", imp.span))
+        val site = origin.getOrElse(imp.span)
+        val path = find(dirs, imp.module, overrides, p => onLookup(p, site)).getOrElse(fail("E002", s"Cannot find module '${imp.module}' in search paths: ${dirs.mkString(", ")}", imp.span))
         val dependency = done.getOrElseUpdate(path, {
-          val text = try Files.readString(path) catch {
+          val text = try overrides.getOrElse(path, Files.readString(path)) catch {
             case NonFatal(e) => fail("E001", s"Cannot read $path: ${e.getMessage}", imp.span)
           }
-          val dep = InterfaceCache.header(path, text, cache).fold(d => break(Left(d)), identity)
-          visit(dep, (path.getParent :: dirs).distinct, imp.module :: stack, Map.empty)
+          // An editor buffer must never publish its header to the on-disk cache.
+          val header = if (overrides.contains(path)) SurfaceHeader.extract(path.toString, text)
+                       else InterfaceCache.header(path, text, cache)
+          val dep = header.fold(d => break(Left(d)), identity)
+          visit(dep, (path.getParent :: dirs).distinct, imp.module :: stack, Map.empty, Some(site))
         })
         dependency.values.filter(op => imp.only.forall(ns => ns.contains(op.name) || op.symbol.exists(ns.contains))).foreach(enter)
       }
@@ -89,8 +101,8 @@ object SurfaceModules {
       if (scala.util.Try(Files.readString(p) == source).getOrElse(false))
         InterfaceCache.publish(p, source, own, cache)
     }
-    val table = visit(own, searchPaths(file, paths), List(own.module), inherited)
-    Right(new ModuleSurface(own, table, file, source, tokens))
+    val table = visit(own, searchPaths(file, paths), List(own.module), inherited, None)
+    Right(new ModuleSurface(own, table, file, source, tokens, done.keySet.toSet))
   }
 }
 

@@ -1,7 +1,7 @@
 const vscode = require('vscode');
 const { LanguageClient } = require('vscode-languageclient/node');
 const { launch, invocation } = require('./launch');
-let client, refresh;
+let client, refresh, watcher;
 
 async function runFile() {
   const doc = vscode.window.activeTextEditor?.document;
@@ -23,15 +23,37 @@ async function restart() {
   if (client) await client.stop();
   const cli = vscode.workspace.getConfiguration('tautic').get('executablePath', '').trim();
   client = new LanguageClient('tautic', 'Tautic', async () => launch(cli), {
-    documentSelector: [{ scheme: 'file', language: 'tautic' }]
+    documentSelector: [{ scheme: 'file', language: 'tautic' }],
+    synchronize: { fileEvents: watcher }
   });
   await client.start();
   refresh();
 }
 
 exports.activate = async context => {
+  const health = vscode.window.createOutputChannel('Tautic Doctor');
+  context.subscriptions.push(health, vscode.commands.registerCommand('tautic.doctor', async () => {
+    health.clear();
+    health.show(true);
+    const cli = vscode.workspace.getConfiguration('tautic').get('executablePath', '').trim();
+    try {
+      const { command, args, env } = invocation(cli, undefined, 'doctor');
+      health.appendLine('Launcher: ' + command);
+      const exec = require('node:util').promisify(require('node:child_process').execFile);
+      const result = await exec(command, args, {
+        env: { ...process.env, ...env }, windowsHide: true, timeout: 45000
+      });
+      health.appendLine(result.stdout);
+      return result.stdout;
+    } catch (e) {
+      health.appendLine(e.stdout || e.stderr || e.message);
+      return undefined;
+    }
+  }));
   const view = require('./infoview').install(context, () => client);
   refresh = view.refresh;
+  watcher = vscode.workspace.createFileSystemWatcher('**/*.taut');
+  context.subscriptions.push(watcher);
   context.subscriptions.push(vscode.commands.registerCommand('tautic.run', async () => {
     try { return await runFile(); }
     catch (err) { vscode.window.showErrorMessage('Cannot run Tautic. ' + err.message); }

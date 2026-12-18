@@ -98,30 +98,46 @@ private[tautic] final class InfoView(trace: ProofTrace, env: Option[ElabEnv], er
     (pos.field("line").flatMap(_.asInt).getOrElse(0), pos.field("character").flatMap(_.asInt).getOrElse(0))
   }
 
-  // Limit edits to the offending keyword or proof hole in this document.
-  def actions(uri: String, range: Json): Json = {
+  def suggestionsAt(span: Span): List[String] =
+    view(span.start.line - 1, span.start.col - 1).toList.flatMap(_.suggestions.map(_.tactic))
+
+  // This object is replaced on every edit, including changes to dependencies.
+  private val checked = scala.collection.mutable.Map.empty[(Span, String), Boolean]
+
+  def actions(uri: String, range: Json, version: Option[Json],
+              validates: (Span, String) => Boolean): Json = {
     import scala.math.Ordering.Implicits.*
     val start = cursor(range, "start")
     val end = cursor(range, "end")
-    def fix(title: String, span: Span, replacement: String): Json = {
+    def fix(title: String, span: Span, replacement: String, preferred: Boolean = false): Json = {
       val editRange = Json.obj("start" -> position(span.start), "end" -> position(span.end))
       val edit = Json.obj("range" -> editRange, "newText" -> Json.Str(replacement))
+      val changes = version match {
+        case Some(v) => Json.obj("documentChanges" -> Json.arr(Json.obj(
+          "textDocument" -> Json.obj("uri" -> Json.Str(uri), "version" -> v), "edits" -> Json.arr(edit))))
+        case None => Json.obj("changes" -> Json.obj(uri -> Json.arr(edit)))
+      }
       Json.obj("title" -> Json.Str(title), "kind" -> Json.Str("quickfix"),
-        "edit" -> Json.obj("changes" -> Json.obj(uri -> Json.arr(edit))))
+        "isPreferred" -> Json.Bool(preferred), "edit" -> changes)
     }
     val migration = error.toList.collect {
       case d if d.code == "P090" && d.span.file == trace.file &&
           point(d.span.start) <= end && start <= point(d.span.end) =>
         fix("Replace 'module' with 'object'", d.span, "object")
     }
-    val items = holes.toList.filter { case (s, _) =>
+    val selected = holes.keysIterator.filter { s =>
       point(s.start) <= end && start <= point(s.end)
-    }.flatMap { case (span, state) =>
+    }.toList.sortBy(_.start.offset)
+    val items = selected.flatMap { span =>
       val tacticHole = !termHoles.contains(span) && blocks.exists(_.steps.exists(_.span == span))
-      val current = view(point(span.start)._1, point(span.start)._2).getOrElse(View(state, "Hole", None, None))
-      current.suggestions.map { suggestion =>
-        val replacement = if (tacticHole) suggestion.tactic else "by { " + suggestion.tactic + " }"
-        fix("Try " + replacement, span, replacement)
+      val replacements = suggestionsAt(span).distinct.map(t => if (tacticHole) t else "by { " + t + " }")
+      // Never launch a file-wide search for a multi-hole selection.
+      val best = Option.when(selected.size == 1 && env.isDefined) {
+        replacements.find(r => checked.getOrElseUpdate(span -> r, validates(span, r)))
+      }.flatten
+      best.toList.map(r => fix("Fill hole with " + r, span, r, preferred = true)) ++
+        replacements.filterNot(best.contains).map { replacement =>
+          fix("Try " + replacement, span, replacement)
       }
     }
     Json.Arr(migration ++ items)

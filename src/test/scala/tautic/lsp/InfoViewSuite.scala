@@ -57,6 +57,7 @@ class InfoViewSuite extends FunSuite {
     assert(at(3, 3).compact.contains("Hole"))
     val actions = fixes(3, 3)
     assert(actions.nonEmpty)
+    assertEquals(actions.head.field("isPreferred"), Some(Json.Bool(true)))
     assert(!actions.head.compact.contains("by {"))
     assertEquals(fixes(2, 3), Nil)
     assertEquals(at(5, 0).field("provisional"), Some(Json.Bool(true)))
@@ -88,9 +89,44 @@ class InfoViewSuite extends FunSuite {
     val prefix = "import Prelude.*\nproperty keep(P: Prop, h: P): P = "
     val col = prefix.split("\n").last.length
     edit(prefix + "?answer")
-    assert(fixes(1, col).head.compact.contains("by {"))
+    val first = fixes(1, col).head
+    assert(first.compact.contains("by {"))
+    assertEquals(first.field("isPreferred"), Some(Json.Bool(true)))
     edit(prefix + "by { }")
     assertEquals(goals(at(1, col + 4)).length, 1)
     assert(at(1, col + 4).compact.contains("E020"))
+  }
+
+  test("a preferred edit targets one versioned hole and leaves the other open") {
+    val session = new LspServer(Nil)
+    def request(method: String, params: Json) = session.handleMessage(Json.obj(
+      "id" -> Json.Num(1), "method" -> Json.Str(method), "params" -> params))._1.head
+    request("initialize", Json.obj("capabilities" -> Json.obj("workspace" -> Json.obj(
+      "workspaceEdit" -> Json.obj("documentChanges" -> Json.Bool(true))))))
+    val prefix = "property keep(P: Prop, h: P): P = "
+    val later = "\nproperty other(Q: Prop): Q = ?unprovable"
+    def edit(text: String, version: Int) = request("textDocument/didChange", Json.obj(
+      "textDocument" -> Json.obj("uri" -> doc.field("uri").get, "version" -> Json.Num(version)),
+      "contentChanges" -> Json.arr(Json.obj("text" -> Json.Str(text)))))
+    def actions(line: Int, col: Int, kind: String = "quickfix") = {
+      val p = Json.obj("line" -> Json.Num(line), "character" -> Json.Num(col))
+      request("textDocument/codeAction", Json.obj("textDocument" -> doc,
+        "context" -> Json.obj("only" -> Json.arr(Json.Str(kind))),
+        "range" -> Json.obj("start" -> p, "end" -> p))).field("result").get.asArr.get
+    }
+    edit(prefix + "?todo" + later, 8)
+    assertEquals(actions(0, prefix.length, "refactor"), Nil)
+    val choices = actions(0, prefix.length)
+    assertEquals(choices.count(_.field("isPreferred").contains(Json.Bool(true))), 1)
+    val change = choices.head.field("edit").get.field("documentChanges").get.asArr.get.head
+    assertEquals(change.field("textDocument").get.field("version"), Some(Json.Num(8)))
+    val replacement = change.field("edits").get.asArr.get.head.field("newText").get.asString.get
+    val result = edit(prefix + replacement + later, 9)
+    val diagnostics = result.field("params").get.field("diagnostics").get.asArr.get
+    assertEquals(diagnostics.length, 1)
+    assert(diagnostics.head.compact.contains("?unprovable"))
+    val impossible = actions(1, later.tail.indexOf('?'))
+    assert(impossible.nonEmpty)
+    assert(!impossible.exists(_.field("isPreferred").contains(Json.Bool(true))))
   }
 }

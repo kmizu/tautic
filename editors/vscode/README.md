@@ -4,7 +4,9 @@ Install [JDK 25](https://adoptium.net/temurin/releases/?version=25) once and mak
 
 Open a `.taut` file in a trusted folder. A CLI on PATH takes precedence over the bundled version. To override both, set `tautic.executablePath` to the absolute launcher path if Tautic is outside PATH. Run **Tautic: Restart Language Server** after changing it.
 
-The extension uses `tautic lsp` for diagnostics, hover, completions and document symbols. Syntax highlighting and the object, def, property, do and infix snippets work locally.
+Run **Tautic: Check Installation** to see which launcher, Java version and Prelude the extension uses in the **Tautic Doctor** output channel. A C compiler is optional for editor features and running programs.
+
+The extension uses `tautic lsp` for diagnostics, hover, completions, parameter hints, workspace symbols, references and rename. Syntax highlighting and the object, def, property, do and infix snippets work locally.
 
 Click ▶ or run **Tautic: Run Current File** to save and execute a program with `def main` in the integrated terminal. Only run trusted code.
 

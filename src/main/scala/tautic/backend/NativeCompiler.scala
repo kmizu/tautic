@@ -113,11 +113,14 @@ object NativeCompiler {
     (absoluteCandidates ++ pathCandidates).find { cmd =>
       try {
         val pb = new ProcessBuilder((cmd :+ "--version")*)
-        pb.redirectErrorStream(true)
+        pb.redirectOutput(ProcessBuilder.Redirect.DISCARD)
+        pb.redirectError(ProcessBuilder.Redirect.DISCARD)
         val p = pb.start()
-        p.waitFor() == 0
+        try p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS) && p.exitValue() == 0
+        finally if (p.isAlive) p.destroyForcibly()
       } catch {
-        case _: Throwable => false
+        case _: java.io.IOException => false
+        case _: SecurityException => false
       }
     }
   }

@@ -20,7 +20,7 @@ import tautic.verify.{ModelChecker, ModelCheckMode, ModelCheckStatus, ModelCheck
  */
 object Main {
 
-  val Version: String = Option(getClass.getPackage.getImplementationVersion).getOrElse("0.1.3")
+  val Version: String = Option(getClass.getPackage.getImplementationVersion).getOrElse("0.1.4")
 
   def main(args: Array[String]): Unit = {
     if (args.isEmpty) {
@@ -37,6 +37,16 @@ object Main {
     val searchPaths = ProjectTooling.resolveSearchPaths(Paths.get("."), stdlibOpt)
 
     cleanArgs(0) match {
+      case "doctor" =>
+        val options = cleanArgs.drop(1)
+        if (options.exists(arg => arg != "--json" && arg != "--native")) {
+          System.err.println("Usage: tautic doctor [--stdlib <dir>] [--native] [--json]")
+          sys.exit(2)
+        }
+        val configured = stdlibOpt.orElse(sys.env.get("TAUTIC_STDLIB").map(_.trim).filter(_.nonEmpty).map(Paths.get(_)))
+        val report = tautic.tooling.Doctor.inspect(searchPaths, configured, options.contains("--native"))
+        println(if (options.contains("--json")) report.json.pretty else report.text)
+        if (!report.ok) sys.exit(1)
       case "run"                  => runProgram(cleanArgs.drop(1), searchPaths)
       case "compile"              => runCompile(cleanArgs.drop(1), searchPaths)
       case "model-check"          =>
@@ -123,6 +133,7 @@ object Main {
          |  tautic serve                        Start AI-native NDJSON interactive proof server (stdin/stdout)
          |  tautic repl                         Start interactive multi-line human REPL
          |  tautic version                      Print Tautic version
+         |  tautic doctor [--native] [--json]    Check Java, Prelude and C compiler discovery
          |
          |Global options:
          |  --stdlib <dir>                      Override standard library path (or set TAUTIC_STDLIB)
@@ -796,7 +807,8 @@ object Main {
     val dirPath = pos.headOption.map(Paths.get(_)).getOrElse(Paths.get("."))
 
     val files = ProjectTooling.discoverTautFiles(dirPath)
-    val outcomes = files.map(f => ProjectTooling.checkOne(f, searchPaths, strictMode, totalMode))
+    val outcomes = if (files.isEmpty) List(ProjectTooling.noSources(dirPath))
+                   else files.map(f => ProjectTooling.checkOne(f, searchPaths, strictMode, totalMode))
     val allPassed = outcomes.forall(_.ok)
 
     format match {
@@ -823,13 +835,12 @@ object Main {
               "elapsedMs" -> Json.Num(o.elapsedMs.toDouble)
             )
         }
-        println(
-          Json.obj(
-            "ok" -> Json.Bool(allPassed),
-            "fileCount" -> Json.Num(files.length),
-            "files" -> Json.Arr(reports)
-          ).pretty
-        )
+        val errors = if (files.isEmpty) reports.head.field("error").map("error" -> _) else None
+        println(Json.Obj(List(
+          "ok" -> Json.Bool(allPassed),
+          "fileCount" -> Json.Num(files.length),
+          "files" -> Json.Arr(if (files.isEmpty) Nil else reports)
+        ) ++ errors).pretty)
       case _ =>
         for (o <- outcomes) {
           if (o.ok) {

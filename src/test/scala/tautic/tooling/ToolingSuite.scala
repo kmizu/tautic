@@ -8,6 +8,83 @@ class ToolingSuite extends FunSuite {
 
   private val repoStdlib = Paths.get("stdlib").toAbsolutePath.normalize()
 
+  test("doctor distinguishes optional native support from missing or broken Prelude") {
+    val tmp = Files.createTempDirectory("tautic-doctor")
+    val prelude = tmp.resolve("Prelude.taut")
+    try {
+      val paths = List(repoStdlib)
+      val report = Doctor.evaluate(paths, None, false, None)
+      assert(report.ok, report.text)
+      assert(report.text.contains("[OPTIONAL] native"))
+      assert(!Doctor.evaluate(paths, None, true, None).ok)
+      assert(Doctor.evaluate(paths, None, true, Some(List("zig", "cc"))).ok)
+      assert(!Doctor.evaluate(paths, Some(tmp), false, None).ok)
+      Files.writeString(prelude, "object Prelude {}")
+      assert(Doctor.evaluate(paths, Some(tmp), false, None).text.contains("missing Prelude types"))
+      Files.writeString(prelude, "object Prelude { def bad = { invalid } }")
+      assert(!Doctor.evaluate(paths, Some(tmp), false, None).ok)
+    } finally {
+      Files.deleteIfExists(prelude)
+      Files.deleteIfExists(tmp)
+    }
+  }
+
+  test("watch rechecks transitive imports outside the root and retains unrelated failures") {
+    val base = Files.createTempDirectory("tautic-watch")
+    val src = Files.createDirectory(base.resolve("src"))
+    val client = src.resolve("Main.taut")
+    val other = src.resolve("Other.taut")
+    val bridge = base.resolve("Bridge.taut")
+    val lib = base.resolve("Lib.taut")
+    val watch = new ProjectWatch(src, List(base), strict = true)
+    try {
+      assertEquals(watch.poll(), Some(WatchBatch(Nil, 0, 0)))
+      Files.writeString(client, "import Bridge.*\ndef total = { answer }")
+      Files.writeString(other, "def broken = { missing }")
+      Files.writeString(bridge, "import Lib.*")
+      assertEquals(watch.poll().get.failed, 2)
+      assertEquals(watch.poll(), None)
+      Files.writeString(lib, "object Lib { def answer = { 1z } }")
+      val repaired = watch.poll().get
+      assertEquals(repaired.updated.map(_.file), List(client))
+      assertEquals(repaired.failed, 1)
+      Files.writeString(lib, "object Lib {}")
+      assertEquals(watch.poll().get.failed, 2)
+      Files.delete(other)
+      assertEquals(watch.poll(), Some(WatchBatch(Nil, 1, 1)))
+      Files.writeString(client, "def total = { 42z }")
+      assertEquals(watch.poll().get.failed, 0)
+      Files.delete(lib)
+      assertEquals(watch.poll(), None)
+      Files.delete(client)
+      assertEquals(watch.poll(), Some(WatchBatch(Nil, 0, 0)))
+    } finally {
+      List(client, other, bridge, lib, src, base).foreach(Files.deleteIfExists(_))
+    }
+  }
+
+  test("project discovery prunes generated subtrees but respects explicitly selected roots") {
+    val tmp = Files.createTempDirectory("tautic-discovery")
+    val root = Files.createDirectory(tmp.resolve("target"))
+    val generated = List("target", "dist", ".git", ".metals", ".idea", ".bloop", "node_modules")
+      .map(n => Files.createDirectory(root.resolve(n)))
+    val copies = generated.map(p => Files.writeString(p.resolve("Copy.taut"), "invalid"))
+    val src = root.resolve("Original.taut")
+    try {
+      assertEquals(ProjectTooling.discoverTautFiles(tmp), Nil)
+      val empty = ProjectTooling.buildProject(root, Some(repoStdlib))
+      assert(!empty.ok)
+      assert(empty.checkedFiles.head.diagnostic.exists(_.message.contains("No .taut sources")))
+      Files.writeString(src, "def original = { 1 }")
+      assertEquals(ProjectTooling.discoverTautFiles(root), List(src))
+      assertEquals(ProjectTooling.discoverTautFiles(src), List(src))
+      assertEquals(ProjectTooling.discoverTautFiles(generated.head), List(copies.head))
+      assertEquals(ProjectSources.scan(List(root, root)), List(src))
+    } finally {
+      (copies ++ generated ++ List(src, root, tmp)).foreach(Files.deleteIfExists(_))
+    }
+  }
+
   test("initProject scaffolds tautic.toml + src/Main.taut + CI workflow and buildProject verifies & extracts cleanly") {
     val tmpDir = Files.createTempDirectory("tautic-init-build")
     val created = ProjectTooling.initProject(tmpDir, Some("demo-app")).fold(err => fail(err), identity)
