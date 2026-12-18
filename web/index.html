@@ -6,33 +6,50 @@
     <title>Tautic Playground</title>
     <link rel="icon" href="./favicon.svg" />
     <link rel="stylesheet" href="./style.css" />
+    <link rel="modulepreload" href="./app.js" />
   </head>
   <body>
     <header>
-      <a class="brand" href="../"
-        ><img width="28" height="28" src="./favicon.svg" alt="" />Tautic <span>Playground</span></a
-      >
+      <a class="brand" href="../"><b aria-hidden="true">T</b>Tautic <span>Playground</span></a>
       <div class="tools">
         <input id="local" hidden type="file" accept=".taut" multiple />
-        <button id="open" disabled>開く</button>
-        <button id="save" disabled>↓ .taut</button><button id="binary" disabled>↓ Wasm</button>
-        <button id="stop" title="Worker を再起動" disabled>停止</button>
-        <button id="run" disabled title="Ctrl / ⌘ + Enter">▶　実行</button>
+        <button id="open" disabled>
+          <svg viewBox="0 0 24 24"><path d="M2 6q0-2 2-2h6l3 3h7q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z" /></svg
+          >開く
+        </button>
+        <details id="downloads">
+          <summary>
+            <svg viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 20h16" /></svg>保存
+            <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+          </summary>
+          <div>
+            <button id="save" disabled>ソース .taut</button
+            ><button id="binary" disabled>WebAssembly .wasm</button>
+          </div>
+        </details>
+        <button id="stop" title="Worker を停止" disabled>停止</button>
+        <button id="run" disabled title="Ctrl / ⌘ + Enter">
+          <svg viewBox="0 0 24 24"><path d="M5 3v18l15-9Z" /></svg>実行 <kbd>Ctrl ↵</kbd>
+        </button>
       </div>
     </header>
     <main>
       <section class="source">
         <div class="bar">
-          <select id="examples" aria-label="サンプルを選択" disabled></select>
-          <button id="reset" disabled>元に戻す</button>
-          <span class="badge" id="status" role="status">読み込み中</span>
+          <strong id="filename">Welcome.taut</strong>
+          <label class="picker"
+            >サンプル <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+            <select id="examples" aria-label="サンプルを選択" disabled></select>
+          </label>
+          <button id="reset" disabled title="ソースと入力を初期状態に戻す">
+            <svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7" /></svg>元に戻す
+          </button>
         </div>
         <div id="editor"></div>
-        <div class="foot"><span id="position"></span><span id="saved"></span></div>
       </section>
       <section class="proof">
         <div class="bar">
-          <h2>証明状態</h2>
+          <h2><span>⊢</span> 証明状態</h2>
           <button id="prev" aria-label="前のステップ">←</button>
           <span id="counter"></span>
           <button id="next" aria-label="次のステップ">→</button>
@@ -42,28 +59,28 @@
       </section>
       <section class="console">
         <div class="bar">
-          <h2>実行結果</h2>
+          <button id="resultsTab" aria-pressed="true" aria-controls="results">実行結果</button>
+          <button id="inputsTab" aria-pressed="false" aria-controls="inputs">入力</button>
           <span id="metrics"></span>
-          <span class="engine">WebAssembly</span>
         </div>
-        <div id="diagnostics"></div>
-        <pre id="out" aria-live="polite">「実行」で main を呼び出します。</pre>
-      </section>
-      <section class="inputs">
-        <div class="bar">
-          <h2>実行環境</h2>
-          <span>ブラウザ内で完結</span>
+        <div id="results">
+          <div id="diagnostics"></div>
+          <pre id="out" aria-live="polite"></pre>
         </div>
-        <div class="controls">
-          <label>引数（空白区切り）<input id="args" value="Alice" /></label>
-          <label>標準入力（1行ずつ）<textarea id="stdin" rows="2">Tautic</textarea></label>
-          <label
-            >仮想ファイル（JSON）<textarea id="files" rows="2">{"./input.txt":"hi"}</textarea>
-          </label>
+        <div id="inputs" hidden>
+          <div class="controls">
+            <label>引数（空白区切り）<input id="args" /></label>
+            <label>標準入力（1行ずつ）<textarea id="stdin" rows="2"></textarea></label>
+            <label>仮想ファイル（JSON）<textarea id="files" rows="2"></textarea></label>
+          </div>
+          <small>ファイルはメモリ内のみ。並行タスクは標準ライブラリの逐次スケジュールで実行。</small>
         </div>
-        <small>ファイル操作はメモリ内のみ。並行タスクは標準ライブラリの逐次スケジュールで実行。</small>
       </section>
     </main>
+    <footer>
+      <span id="status" role="status">読み込み中</span><span id="saved"></span
+      ><span id="position"></span>WebAssembly
+    </footer>
     <noscript>JavaScript と WebAssembly を有効にしてください。</noscript>
     <script type="module" src="./app.js"></script>
   </body>

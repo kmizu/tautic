@@ -79,6 +79,21 @@ const imported = await load(
   build('local/Client.taut', 'import Helper.*\ndef main: BigInt = { answer }'),
 );
 assert.equal(await run(imported), 99n);
+// A body-only edit to a transitive dependency must invalidate the import prefix.
+const client = 'object Client { import Bridge.*\ndef main: BigInt = { answer } }';
+for (const n of [5, 17]) {
+  install({
+    ...sources,
+    'local/Helper.taut': 'object Helper { def answer: BigInt = { ' + n + 'z } }',
+    'local/Bridge.taut': 'object Bridge { import Helper.* }',
+  });
+  for (const suffix of ['', '\n// changed']) {
+    assert.equal(await run(await load(build('local/Client.taut', client + suffix))), BigInt(n));
+  }
+  assert(verify('local/Client.taut', client.replace('import Bridge.*', '')).error);
+}
+// Never let a previous successful local definition leak into a new revision.
+assert(verify('Welcome.taut', welcome.replace('def double(', 'def other(')).error);
 install(sources);
 console.log('Proof stepping, invalidation, directives, Wasm, IO and virtual files passed.');
 if (process.argv.includes('--all')) {

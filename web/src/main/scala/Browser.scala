@@ -8,6 +8,7 @@ import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.Erasure
 import tautic.lsp.InfoView
 import tautic.platform.Path
+import tautic.syntax.{Operator, SurfaceModules, TopDecl}
 import tautic.tactic.ProofTrace
 import tautic.util.Json
 
@@ -15,6 +16,43 @@ object Browser {
   private var sources = Map.empty[Path, String]
   private var view: Option[InfoView] = None
   private var checked: Option[ElabEnv] = None
+
+  // Retain only the verified imports of the active document, never its local
+  // declarations, proof trace or partial results. Compare source text, not hashes.
+  private case class ImportKey(file: String, module: Option[String], imports: List[TopDecl],
+    operators: Map[String, Operator], otherFiles: Map[Path, String])
+  private var cached: Option[(ImportKey, ElabEnv)] = None
+
+  private def checkBuffer(file: String, text: String, initial: ElabEnv) = {
+    val paths = SurfaceModules.searchPaths(file, initial.searchPaths)
+    val path = Path.of(file)
+    SurfaceModules.resolve(file, text, paths, overrides = initial.sourceOverrides).flatMap { surface =>
+      surface.parse().flatMap { parsed =>
+        val (module, declarations) = parsed match {
+          case List(TopDecl.ModuleDecl(name, body, _)) => (Some(name), body)
+          case _ => (None, parsed)
+        }
+        val env = initial.copy(operators = surface.visible, searchPaths = paths, loadedModules = module.toSet)
+        val (imports, local) = declarations.span(_.isInstanceOf[TopDecl.ImportDecl])
+        if (imports.isEmpty || surface.dependencies.contains(path))
+          Elaborator.elaborateDecls(env, declarations)
+        else {
+          val key = ImportKey(file, module, imports, surface.visible, initial.sourceOverrides.removed(path))
+          val prefix = cached match {
+            case Some((previous, verified)) if previous == key =>
+              Right(verified.copy(proofTrace = initial.proofTrace, sourceOverrides = initial.sourceOverrides))
+            case _ =>
+              Elaborator.elaborateDecls(env, imports).map { verified =>
+                if (verified.holes.isEmpty && verified.kernelEnv.allAxiomsUsed.isEmpty)
+                  cached = Some(key -> verified.copy(proofTrace = None, sourceOverrides = Map.empty))
+                verified
+              }
+          }
+          prefix.flatMap(Elaborator.elaborateDecls(_, local))
+        }
+      }
+    }
+  }
 
   @JSExportTopLevel("install")
   def install(files: js.Dictionary[String]): Unit =
@@ -27,7 +65,7 @@ object Browser {
     val trace = new ProofTrace(file)
     val env = ElabEnv(searchPaths = List(Path.of("stdlib"), Path.of("examples")),
       sourceOverrides = sources.updated(Path.of(file), text), proofTrace = Some(trace), holeCollectionMode = true)
-    val result = Elaborator.checkSource(file, text, env)
+    val result = checkBuffer(file, text, env)
     view = Some(new InfoView(trace, result.toOption, result.left.toOption))
     checked = result.toOption.filter(_.holes.isEmpty)
     val steps = trace.entries.toList.flatMap(_.steps.map(_.span.toJson))

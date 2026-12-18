@@ -52,3 +52,7 @@ python -m http.server 8176 --bind 127.0.0.1 --directory target/site
 ```
 
 The optional full sweep checks, compiles and instantiates every included source, then executes each available main with the same inputs as the web UI. Each example has a separate editable environment. Resetting it restores the example and its inputs. The Pages workflow runs the focused tests and publishes the generated static files under `/tautic/playground/`.
+
+Use the 入力 tab to change arguments, stdin and virtual files. Ctrl+Enter runs the checked program. The worker reuses a Wasm instance only within the same checked revision, with fresh inputs for each run. Editing invalidates that instance. The checker can reuse a verified import prefix while the file identity, enclosing object, imports, operator environment and other sources stay unchanged. It still checks the edited declarations.
+
+After building, run `node bench.mjs` from this directory for timings in milliseconds. Each file gets one initial check and five comment edits (median reported). The separate compile+main median measures fresh compilation, instantiation and calling main to construct its result or IO plan. It excludes IO interpretation, UI scheduling and worker reuse.
