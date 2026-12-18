@@ -1,34 +1,55 @@
 name: Publish VS Code extension
 on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      VSCE_PAT:
+        required: true
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable release tag (defaults to latest)
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name == 'push' && github.ref == format('refs/tags/{0}', inputs.tag)) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Bundle released CLI
+      - name: Download and verify the released VSIX
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
         run: |
-          version=$(node -p 'require("./editors/vscode/package.json").version')
-          file="tautic-cli-$version.zip"
-          gh release download "v$version" -p "$file" -p SHA256SUMS
-          sha256sum --check --ignore-missing SHA256SUMS
-          mkdir -p target
-          python3 editors/bundle-cli.py "$file"
-          npm --prefix editors/vscode ci --ignore-scripts
-          npm --prefix editors/vscode run package
+          if [[ -z "$TAG" ]]; then TAG=$(gh release view --json tagName -q .tagName); fi
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
+          test "$(gh release view "$TAG" --json isDraft,isPrerelease -q '.isDraft or .isPrerelease')" = false
+          file="tautic-${TAG#v}.vsix"
+          gh release download "$TAG" -p "$file" -p SHA256SUMS
+          awk -v file="$file" '$2 == file {print $1 "  " file}' SHA256SUMS | sha256sum --strict -c -
+          unzip -p "$file" extension/package.json | jq -e --arg version "${TAG#v}" '
+            .publisher == "kmizu" and .name == "tautic" and .version == $version'
+          echo "VSIX=$file" >> "$GITHUB_ENV"
+      - run: npm --prefix editors/vscode ci --ignore-scripts
       - name: Publish to Visual Studio Marketplace
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
           test -n "$VSCE_PAT" || { echo "::error::Configure VSCE_PAT"; exit 1; }
-          editors/vscode/node_modules/.bin/vsce publish --packagePath target/tautic.vsix
+          editors/vscode/node_modules/.bin/vsce publish --packagePath "$VSIX" --skip-duplicate

@@ -22,3 +22,9 @@ git push origin v0.1.1
 - 全ジョブの成功後、タグがまだ同じコミットを指していることを確認し、検査した CLI 2本、VSIX、Zed ZIP、SHA256SUMS を GitHub Releases に公開する。公開ジョブだけが書き込み権限を持つ。
 
 通信障害などの場合は同じ実行の失敗ジョブを再実行する。アップロード中に失敗した場合は GitHub Releases で下書きの有無を先に確認する。既存リリースを上書きする処理はない。コードを修正する場合は新しいタグを使う。
+
+## VS Code Marketplace
+
+通常版のタグ `vX.Y.Z` では、GitHub Releases への公開後に Marketplace へ自動公開する。プレリリースと Release Tautic の手動実行は対象外。リリースの VSIX をダウンロードし、SHA-256、公開者、拡張名、バージョンを照合する。公開ステップだけが Actions のリポジトリシークレット `VSCE_PAT` を使う。
+
+Marketplace だけ失敗した場合、トークンの有効期限と Marketplace の Manage 権限を確認して失敗ジョブを再実行する。**Publish VS Code extension → Run workflow** で main を選び、既存の通常版タグを指定してもよい。空欄なら GitHub の最新リリースを使う。公開済みの同一バージョンはスキップする。

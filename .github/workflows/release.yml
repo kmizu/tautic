@@ -162,3 +162,12 @@ jobs:
           gh release create "$tag" --verify-tag --title "Tautic $VERSION" \
             --generate-notes --notes "Install JDK 25 once. In VS Code use Extensions: Install from VSIX (on Windows, avoid double-clicking the file). For Zed extract the Zed ZIP into extensions/installed with Zed closed. Both editors support Run Current File. For standalone CLI use the ZIP or tar.gz and add its bin directory to PATH. No sbt required." \
             "${flags[@]}" tautic-* SHA256SUMS
+
+  marketplace:
+    needs: [build, publish]
+    if: github.event_name == 'push' && !contains(needs.build.outputs.version, '-')
+    uses: ./.github/workflows/marketplace.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
