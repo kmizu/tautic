@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { install, check, info, compile } from './target/site/compiler.mjs';
+import { install, check, info, compile, installLibrary, usedLibrary } from './target/site/compiler.mjs';
+import { library } from './target/site/library.mjs';
 import { load, run, display } from './target/site/wasm.mjs';
 import { inputs } from './inputs.mjs';
 
@@ -12,6 +13,7 @@ assert.equal(new Set(assets.map((s) => s.split('?')[1])).size, 1);
 assert.deepEqual([...new Set(assets.map((s) => s.split('?')[0]))].sort(), [
   './app.js',
   './compiler.mjs',
+  './library.mjs',
   './sources.json',
   './style.css',
   './wasm.mjs',
@@ -30,7 +32,26 @@ function build(path, text) {
   return bytes;
 }
 const step = (span) => JSON.parse(info(span.startLine - 1, span.startCol - 1));
+const hello = 'examples/HelloApp.taut';
+const custom =
+  'object Mixed { import Prelude.*\n import Prelude.*\n import List.*\n def main: BigInt = { 7z } }';
+assert(!Object.hasOwn(library[1], 'Prelude,Prelude,List'));
+const mixed = build('Mixed.taut', custom);
+const fromSource = build(hello);
+assert.equal(usedLibrary(), false);
+installLibrary(...library);
+assert.deepEqual(build(hello), fromSource);
+assert.equal(usedLibrary(), true);
+assert.deepEqual(build('Mixed.taut', custom), mixed);
+assert.equal(usedLibrary(), true);
+for (const changed of ['stdlib/List.taut', 'examples/List.taut']) {
+  install({ ...sources, [changed]: 'object List { def broken: BigInt = { missing } }' });
+  assert(verify(hello).error);
+  assert.equal(usedLibrary(), false);
+}
+install(sources);
 const { steps } = verify('Welcome.taut');
+assert.equal(usedLibrary(), true);
 assert.equal(step(steps[0]).goals[0].normalizedTarget, '42z === 42z');
 assert.equal(step(steps[0]).remaining, 0);
 assert(step(steps[2]).goals[0].hypotheses.some((h) => h.name === 'h' && h.type === 'P'));

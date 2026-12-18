@@ -1,6 +1,8 @@
-import { install, check, info, compile } from './compiler.mjs';
+import { install, check, info, compile, installLibrary } from './compiler.mjs';
+import { library } from './library.mjs';
 import { load, run, display } from './wasm.mjs';
 
+installLibrary(...library);
 let revision = -1;
 let report;
 let sources;

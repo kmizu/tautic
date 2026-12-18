@@ -13,3 +13,4 @@ Compile / unmanagedSources ++= {
         "verify/ModelChecker","runtime/MachineDiscovery","extract/Erasure","backend/RuntimeExpr",
         "backend/WasmEmitter","lsp/InfoView").map(n => root / (n + ".scala"))
 }
+Compile / scalacOptions += "-Xmax-inlines:128"

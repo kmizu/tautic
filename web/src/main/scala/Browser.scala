@@ -4,11 +4,11 @@ import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.js.typedarray.Uint8Array
 import tautic.backend.WasmEmitter
-import tautic.elab.{ElabEnv, Elaborator}
+import tautic.elab.{ElabEnv, Elaborator, LibraryImage}
 import tautic.extract.Erasure
 import tautic.lsp.InfoView
 import tautic.platform.Path
-import tautic.syntax.{Operator, SurfaceModules, TopDecl}
+import tautic.syntax.{Operator, SurfaceHeader, SurfaceModules, TopDecl}
 import tautic.tactic.ProofTrace
 import tautic.util.Json
 
@@ -22,6 +22,44 @@ object Browser {
   private case class ImportKey(file: String, module: Option[String], imports: List[TopDecl],
     operators: Map[String, Operator], otherFiles: Map[Path, String])
   private var cached: Option[(ImportKey, ElabEnv)] = None
+  private var originals = Map.empty[Path, String]
+  private var images = js.Dictionary.empty[js.Any]
+  private var hit = false
+
+  @JSExportTopLevel("usedLibrary")
+  def usedLibrary(): Boolean = hit
+
+  // Called by the static site builder with only stdlib files in scope.
+  @JSExportTopLevel("buildLibrary")
+  def buildLibrary(files: js.Dictionary[String]): js.Dictionary[js.Any] = {
+    val lib = files.iterator.collect { case (n, s) if n.startsWith("stdlib/") => Path.of(n) -> s }.toMap
+    val names = lib.keys.map(_.value.stripPrefix("/stdlib/").stripSuffix(".taut")).toSet
+    val groups = files.iterator.map { case (n, s) =>
+      SurfaceHeader.extract(n, s).toOption.toList.flatMap(_.imports.map(_.module)).takeWhile(names)
+    }.filter(_.nonEmpty).toSet ++ names.map(List(_))
+    val base = ElabEnv(sourceOverrides = lib, searchPaths = List(Path.of("stdlib")), holeCollectionMode = true)
+    val results = js.Dictionary.empty[js.Any]
+    val prefixes = scala.collection.mutable.Map(List.empty[String] -> base)
+    def verify(group: List[String]): ElabEnv = prefixes.getOrElseUpdate(group, {
+      val prior = verify(group.init)
+      val decl = TopDecl.ImportDecl(group.last, tautic.syntax.ImportSelector.Wildcard, tautic.util.Span.synthetic)
+      Elaborator.elaborateDecls(prior, List(decl)).fold(d => throw new Exception(d.toString), identity)
+    })
+    groups.toList.sortBy(_.mkString(",")).foreach { group =>
+      val env = verify(group)
+      val raw = LibraryImage.write(env)
+      require(LibraryImage.read(js.JSON.parse(js.JSON.stringify(raw)), base) == env, group.mkString(","))
+      results(group.mkString(",")) = raw
+    }
+    results
+  }
+
+  @JSExportTopLevel("installLibrary")
+  def installLibrary(lib: js.Dictionary[String], data: js.Dictionary[js.Any]): Unit = {
+    originals = lib.iterator.map((n, s) => Path.of(n) -> s).toMap
+    images = data
+    cached = None
+  }
 
   private def checkBuffer(file: String, text: String, initial: ElabEnv) = {
     val paths = SurfaceModules.searchPaths(file, initial.searchPaths)
@@ -42,7 +80,18 @@ object Browser {
             case Some((previous, verified)) if previous == key =>
               Right(verified.copy(proofTrace = initial.proofTrace, sourceOverrides = initial.sourceOverrides))
             case _ =>
-              Elaborator.elaborateDecls(env, imports).map { verified =>
+              val names = imports.collect { case TopDecl.ImportDecl(n, _, _) => n }
+              val pristine = surface.dependencies.nonEmpty && surface.dependencies.forall { p =>
+                originals.get(p).exists(s => initial.sourceOverrides.get(p).contains(s))
+              } && module.forall(m => !surface.dependencies.contains(Path.of("stdlib", m + ".taut")))
+              // Preserve import order. Never merge independently checked environments.
+              val restored = if (!pristine) None else names.inits.filter(_.nonEmpty).collectFirst {
+                case group if images.contains(group.mkString(",")) =>
+                  (LibraryImage.read(images(group.mkString(",")), env), imports.drop(group.size))
+              }
+              hit = restored.nonEmpty
+              val (start, remaining) = restored.getOrElse((env, imports))
+              Elaborator.elaborateDecls(start, remaining).map { verified =>
                 if (verified.holes.isEmpty && verified.kernelEnv.allAxiomsUsed.isEmpty)
                   cached = Some(key -> verified.copy(proofTrace = None, sourceOverrides = Map.empty))
                 verified
@@ -60,6 +109,7 @@ object Browser {
 
   @JSExportTopLevel("check")
   def check(file: String, text: String): String = {
+    hit = false
     checked = None
     view = None
     val trace = new ProofTrace(file)
