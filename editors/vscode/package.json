@@ -4,7 +4,7 @@
   "publisher": "kmizu",
   "displayName": "Tautic",
   "description": "Tautic syntax, interactive proof InfoView, suggestions and language server support",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "repository": "https://github.com/kmizu/tautic",
   "engines": {
     "vscode": "^1.85.0"

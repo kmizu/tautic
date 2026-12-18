@@ -20,7 +20,7 @@ import tautic.verify.{ModelChecker, ModelCheckMode, ModelCheckStatus, ModelCheck
  */
 object Main {
 
-  val Version: String = Option(getClass.getPackage.getImplementationVersion).getOrElse("0.1.5")
+  val Version: String = Option(getClass.getPackage.getImplementationVersion).getOrElse("0.1.6")
 
   def main(args: Array[String]): Unit = {
     if (args.isEmpty) {

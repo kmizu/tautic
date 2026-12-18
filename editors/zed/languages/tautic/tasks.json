@@ -1,7 +1,7 @@
 [
   {
     "label": "Tautic: Run Current File (Windows)",
-    "command": "if (Get-Command tautic.cmd -ErrorAction SilentlyContinue) { tautic.cmd run $env:TAUTIC_SOURCE } elseif (Get-Command tautic -ErrorAction SilentlyContinue) { tautic run $env:TAUTIC_SOURCE } else { $r = Join-Path $env:LOCALAPPDATA 'Zed/extensions/work/tautic/runtime-0.1.5'; $env:TAUTIC_STDLIB = \"$r/stdlib\"; java \"-Dstdout.encoding=UTF-8\" \"-Dstderr.encoding=UTF-8\" -cp \"$r/lib/*\" tautic.Main run $env:TAUTIC_SOURCE }; exit $LASTEXITCODE",
+    "command": "if (Get-Command tautic.cmd -ErrorAction SilentlyContinue) { tautic.cmd run $env:TAUTIC_SOURCE } elseif (Get-Command tautic -ErrorAction SilentlyContinue) { tautic run $env:TAUTIC_SOURCE } else { $r = Join-Path $env:LOCALAPPDATA 'Zed/extensions/work/tautic/runtime-0.1.6'; $env:TAUTIC_STDLIB = \"$r/stdlib\"; java \"-Dstdout.encoding=UTF-8\" \"-Dstderr.encoding=UTF-8\" -cp \"$r/lib/*\" tautic.Main run $env:TAUTIC_SOURCE }; exit $LASTEXITCODE",
     "shell": {
       "program": "powershell.exe"
     },
@@ -16,7 +16,7 @@
   },
   {
     "label": "Tautic: Run Current File (Linux/macOS)",
-    "command": "if command -v tautic >/dev/null; then exec tautic run \"$TAUTIC_SOURCE\"; fi; base=\"${XDG_DATA_HOME:-$HOME/.local/share}/zed\"; if [ \"$(uname)\" = Darwin ]; then base=\"$HOME/Library/Application Support/Zed\"; fi; r=\"$base/extensions/work/tautic/runtime-0.1.5\"; export TAUTIC_STDLIB=\"$r/stdlib\"; exec java \"-Dstdout.encoding=UTF-8\" \"-Dstderr.encoding=UTF-8\" -cp \"$r/lib/*\" tautic.Main run \"$TAUTIC_SOURCE\"",
+    "command": "if command -v tautic >/dev/null; then exec tautic run \"$TAUTIC_SOURCE\"; fi; base=\"${XDG_DATA_HOME:-$HOME/.local/share}/zed\"; if [ \"$(uname)\" = Darwin ]; then base=\"$HOME/Library/Application Support/Zed\"; fi; r=\"$base/extensions/work/tautic/runtime-0.1.6\"; export TAUTIC_STDLIB=\"$r/stdlib\"; exec java \"-Dstdout.encoding=UTF-8\" \"-Dstderr.encoding=UTF-8\" -cp \"$r/lib/*\" tautic.Main run \"$TAUTIC_SOURCE\"",
     "shell": {
       "program": "/bin/sh"
     },
