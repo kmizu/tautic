@@ -35,12 +35,20 @@ In VS Code, **Tautic: Check Installation** runs the same check with the extensio
 ```bash
 tautic init my-verified-app
 cd my-verified-app
+tautic run -- Alice
+tautic build
+tautic compile --backend jvm
+java -jar dist/Main.jar Alice
 ```
 
 This creates:
 - `tautic.toml` — declarative project manifest
 - `src/Main.taut` — verified starter module using `MachineInt` (`Int32`) and `requires`/`ensures`
-- `.github/workflows/tautic.yml` — ready-to-use GitHub Actions workflow with SARIF upload
+- `.github/workflows/tautic.yml` checks the SHA-256 of the pinned v0.1.5 CLI and archives SARIF and the compiled JAR as Actions artifacts. Update its source paths if you move the entry point.
+
+The starter proves the single output line `Alice: 5000` in `receiptForAlice`. Without arguments it prints `Total: 5000`.
+
+With no path, `run` and `compile` use the current directory. A directory selects `Main.taut` under the manifest's `src` and checks its dependency closure. Only explicit `false` disables `strict` or `total`, and `--strict` or `--total` can re-enable them. Compilation writes under `out_dir` with base name `Main` unless overridden with `-o`. Explicit files still use CLI verification flags. Use `build` to check and extract all sources.
 
 ### `tautic.toml` Manifest
 

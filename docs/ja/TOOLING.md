@@ -29,12 +29,20 @@ Tautic は実務の日常開発や CI/CD にそのまま組み込める実用ツ
 ```bash
 tautic init my-verified-app
 cd my-verified-app
+tautic run -- Alice
+tautic build
+tautic compile --backend jvm
+java -jar dist/Main.jar Alice
 ```
 
 以下のファイルが自動生成されます。
 - `tautic.toml` — プロジェクト設定マニフェスト
 - `src/Main.taut` — `MachineInt`（`Int32`）と `requires`/`ensures` を使った検証済みサンプル
-- `.github/workflows/tautic.yml` — SARIF アップロード込みの GitHub Actions ワークフロー
+- `.github/workflows/tautic.yml` — SHA-256 で配布版 v0.1.5 を確認し、検証結果の SARIF と生成した JAR を Actions の成果物に保存する。ソースの配置を変えた場合はワークフロー内のパスも更新する。
+
+ひな形の `receiptForAlice` は標準出力が `Alice: 5000` の 1 行になることを証明する。引数なしでは `Total: 5000` と表示する。
+
+`run` と `compile` は引数を省略すると現在のディレクトリを使う。ディレクトリを指定すると、その直下の `tautic.toml` の `src` 内にある `Main.taut` と依存先を検査する。`strict` と `total` は明示的な `false` でのみ解除され、`--strict` と `--total` で再度有効にできる。`compile` の出力先は `out_dir` 内の `Main` にバックエンドの拡張子を付けたもので、`-o` が優先される。ファイルを直接指定した場合は従来どおり CLI フラグで検査を指定する。全ソースの検査と抽出には `build` を使う。
 
 ### `tautic.toml` マニフェスト
 

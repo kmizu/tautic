@@ -47,8 +47,8 @@ object Main {
         val report = tautic.tooling.Doctor.inspect(searchPaths, configured, options.contains("--native"))
         println(if (options.contains("--json")) report.json.pretty else report.text)
         if (!report.ok) sys.exit(1)
-      case "run"                  => runProgram(cleanArgs.drop(1), searchPaths)
-      case "compile"              => runCompile(cleanArgs.drop(1), searchPaths)
+      case "run"                  => runProgram(cleanArgs.drop(1), stdlibOpt)
+      case "compile"              => runCompile(cleanArgs.drop(1), stdlibOpt)
       case "model-check"          =>
         if (cleanArgs.exists(Set("--exhaustive", "--mode", "--predicate"))) runGraphCheck(cleanArgs.drop(1), searchPaths)
         else runModelCheck(cleanArgs.drop(1), searchPaths)
@@ -79,7 +79,7 @@ object Main {
   }
 
   private def extractGlobalStdlib(args: Array[String]): (Option[Path], Array[String]) = {
-    val idx = args.indexOf("--stdlib")
+    val idx = args.takeWhile(_ != "--").indexOf("--stdlib")
     if (idx >= 0 && idx + 1 < args.length) {
       val path = Paths.get(args(idx + 1))
       val rest = args.zipWithIndex.collect { case (a, i) if i != idx && i != idx + 1 => a }
@@ -109,8 +109,8 @@ object Main {
       s"""Tautic v$Version — Pragmatic, Readable, AI-Friendly Dependently-Typed Program Verifier
          |
          |Usage:
-         |  tautic run <file.taut> [--strict] [-- args...]  Verify and execute a Tautic program (`main`) directly
-         |  tautic compile <file.taut> [-o out] [--backend auto|native|c|jvm|wasm] [--strict]  Verify and compile to native, C11, JAR, or WebAssembly with an ES module
+         |  tautic run [file.taut|project] [--strict] [--total] [-- args...]  Verify and execute a Tautic program (`main`) directly
+         |  tautic compile [file.taut|project] [--total] [-o out] [--backend auto|native|c|jvm|wasm] [--strict]  Verify and compile to native, C11, JAR, or WebAssembly with an ES module
          |  tautic model-check <file.taut> [MachineName] [--mode always|reach|step --predicate name] [--depth 5 | --exhaustive] [--max-states 200] [--json]  Run built-in BFS bounded model checker on a verified `machine`
          |  tautic model-check <file.taut> [MachineName] [--reach NAME | --always NAME] [--depth 5] [--max-states 200] [--max-argument-tuples 8] [--json]  Check a `machine` within a bounded scope
          |  tautic model-check <file.taut> [MachineName] --replay <trace.json> [--json]  Replay a JSON array of trace steps
@@ -141,18 +141,51 @@ object Main {
     )
   }
 
-  private def runProgram(args: Array[String], searchPaths: List[Path]): Unit = {
+  private case class Program(file: Path, paths: List[Path], strict: Boolean, total: Boolean, output: Path)
+
+  private def resolveProgram(args: Array[String], pos: List[String], stdlib: Option[Path]): Program = {
+    def fail(message: String): Nothing = {
+      if (args.contains("--json")) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(message)).pretty)
+      else System.err.println(s"Error: $message")
+      sys.exit(1)
+    }
+    if (pos.size > 1) fail("Expected one file or project. Pass program arguments after --")
+    val input = Paths.get(pos.headOption.getOrElse("."))
+    val strict = args.contains("--strict")
+    val total = args.contains("--total")
+    if (Files.isDirectory(input)) {
+      val root = input.toAbsolutePath.normalize()
+      if (!Files.isRegularFile(root.resolve("tautic.toml")))
+        fail(s"No tautic.toml in '$root'. Run tautic init or specify a .taut file.")
+      val cfg = ProjectTooling.loadConfig(root)
+      val src = root.resolve(cfg.srcDir)
+      val entry = src.resolve("Main.taut")
+      if (!Files.isRegularFile(entry)) fail(s"Missing project entry point '$entry'")
+      val paths = ProjectTooling.resolveSearchPaths(root, stdlib, src :: cfg.extraSearchPaths.map(p => root.resolve(p)))
+      Program(entry, paths, strict || cfg.strict, total || cfg.total, root.resolve(cfg.outDir).resolve("Main"))
+    } else {
+      if (!Files.isRegularFile(input)) fail(s"Missing source file '$input'")
+      Program(input, ProjectTooling.resolveSearchPaths(Paths.get("."), stdlib), strict, total,
+        Paths.get("target", "tautic-bin", input.getFileName.toString.stripSuffix(".taut")))
+    }
+  }
+
+  private def runProgram(args: Array[String], stdlib: Option[Path]): Unit = {
     val sepIdx = args.indexOf("--")
     val (tauticArgs, progArgs) =
       if (sepIdx >= 0) (args.take(sepIdx), args.drop(sepIdx + 1).toList)
       else (args, Nil)
-    val strict = tauticArgs.contains("--strict")
-    val pos = positionalArgs(tauticArgs, Set.empty)
-    val filePath = pos.headOption.map(Paths.get(_)).getOrElse {
-      System.err.println("Error: 'run' requires a source file path")
-      sys.exit(1)
+    val usage = "Usage: tautic run [file.taut|project] [--strict] [--total] [-- args...]"
+    if (tauticArgs.exists(a => a == "--help" || a == "-h")) {
+      println(usage)
+      return
     }
-    Runner.runFile(filePath, searchPaths, RuntimeHost.live(progArgs), strict) match {
+    if (tauticArgs.exists(a => a.startsWith("-") && a != "--strict" && a != "--total")) {
+      System.err.println(usage)
+      sys.exit(2)
+    }
+    val app = resolveProgram(tauticArgs, positionalArgs(tauticArgs, Set.empty), stdlib)
+    Runner.runFile(app.file, app.paths, RuntimeHost.live(progArgs), app.strict, app.total) match {
       case Left(err) =>
         System.err.println(err)
         sys.exit(1)
@@ -160,9 +193,24 @@ object Main {
     }
   }
 
-  private def runCompile(args: Array[String], searchPaths: List[Path]): Unit = {
-    val strict = args.contains("--strict")
+  private def runCompile(args: Array[String], stdlib: Option[Path]): Unit = {
     val jsonMode = args.contains("--json")
+    def invalid(message: String): Nothing = {
+      if (jsonMode) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(message)).pretty)
+      else System.err.println(message)
+      sys.exit(2)
+    }
+    val valueFlags = Set("-o", "--out", "--backend")
+    if (args.exists(a => a == "--help" || a == "-h")) {
+      printUsage()
+      return
+    }
+    for ((arg, i) <- args.zipWithIndex) {
+      if (valueFlags.contains(arg)) {
+        if (args.lift(i + 1).forall(_.startsWith("-"))) invalid(s"Missing value for $arg")
+      } else if (arg.startsWith("-") && !Set("--strict", "--total", "--json").contains(arg))
+        invalid(s"Unknown compile option '$arg'")
+    }
     val outOpt = flagValue(args, "-o").orElse(flagValue(args, "--out"))
     val backendStr = flagValue(args, "--backend").map(_.toLowerCase).getOrElse("auto")
     val backend = backendStr match {
@@ -170,16 +218,13 @@ object Main {
       case "c"      => tautic.backend.CompileBackend.C
       case "jvm"    => tautic.backend.CompileBackend.Jvm
       case "wasm"   => tautic.backend.CompileBackend.Wasm
-      case _        => tautic.backend.CompileBackend.Auto
+      case "auto"   => tautic.backend.CompileBackend.Auto
+      case other    => invalid(s"Unknown backend '$other'")
     }
-    val pos = positionalArgs(args, Set("-o", "--out", "--backend"))
-    val filePath = pos.headOption.map(Paths.get(_)).getOrElse {
-      System.err.println("Error: 'compile' requires a source file path")
-      sys.exit(1)
-    }
-    val defaultBase = filePath.getFileName.toString.stripSuffix(".taut")
-    val outPath = outOpt.map(Paths.get(_)).getOrElse(Paths.get("target", "tautic-bin", defaultBase))
-    tautic.backend.NativeCompiler.compile(filePath, searchPaths, outPath, backend, strict) match {
+    val pos = positionalArgs(args, valueFlags)
+    val app = resolveProgram(args, pos, stdlib)
+    val outPath = outOpt.map(Paths.get(_)).getOrElse(app.output)
+    tautic.backend.NativeCompiler.compile(app.file, app.paths, outPath, backend, app.strict, app.total) match {
       case Left(err) =>
         if (jsonMode) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(err)).pretty)
         else System.err.println(err)
@@ -391,7 +436,11 @@ object Main {
         println(s"Initialized Tautic project in '${targetDir.toAbsolutePath.normalize()}':")
         created.foreach(p => println(s"  + $p"))
         println("\nNext steps:")
+        if (pos.nonEmpty) println(s"""  cd "$targetDir"""")
+        println("  tautic run -- Alice")
         println("  tautic build")
+        println("  tautic compile --backend jvm")
+        println("  java -jar dist/Main.jar Alice")
         println("  tautic watch src --strict")
     }
   }

@@ -131,14 +131,15 @@ object NativeCompiler {
     searchPaths: List[Path],
     outputPath: Path,
     backend: CompileBackend = CompileBackend.Auto,
-    strict: Boolean = true
+    strict: Boolean = true,
+    total: Boolean = false
   ): Either[String, CompileResult] = {
     val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath, StandardCharsets.UTF_8)) else None
     Elaborator.checkFile(filePath, ElabEnv(searchPaths = searchPaths)) match {
       case Left(diag) => Left(diag.formatHuman(sourceOpt))
       case Right(env) =>
         val modName = filePath.getFileName.toString.stripSuffix(".taut").replaceAll("[^A-Za-z0-9_]", "_")
-        Erasure.extract(env, Erasure.ExtractionOptions(moduleName = modName, requireAxiomFree = strict)) match {
+        Erasure.extract(env, Erasure.ExtractionOptions(moduleName = modName, requireAxiomFree = strict, requireTotal = total)) match {
           case Left(err) => Left(err)
           case Right(extracted) if extracted.defDecls.exists { d =>
             d.name == "main" && (d.returnType match {

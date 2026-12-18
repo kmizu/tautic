@@ -85,6 +85,25 @@ class ToolingSuite extends FunSuite {
     }
   }
 
+  test("init preserves existing entry points and workflows without partially initializing") {
+    for (name <- List("src/Main.taut", ".github/workflows/tautic.yml")) {
+      val root = Files.createTempDirectory("tautic-existing")
+      val existing = root.resolve(name)
+      Files.createDirectories(existing.getParent)
+      Files.writeString(existing, "keep")
+      assert(ProjectTooling.initProject(root).isLeft)
+      assertEquals(Files.readString(existing), "keep")
+      assert(!Files.exists(root.resolve("tautic.toml")))
+    }
+  }
+
+  test("typos in project verification flags cannot disable checks") {
+    val cfg = ProjectTooling.parseToml("strict = ture\ntotal = 0")
+    assert(cfg.strict && cfg.total)
+    val relaxed = ProjectTooling.parseToml("strict = false\ntotal = false")
+    assert(!relaxed.strict && !relaxed.total)
+  }
+
   test("initProject scaffolds tautic.toml + src/Main.taut + CI workflow and buildProject verifies & extracts cleanly") {
     val tmpDir = Files.createTempDirectory("tautic-init-build")
     val created = ProjectTooling.initProject(tmpDir, Some("demo-app")).fold(err => fail(err), identity)

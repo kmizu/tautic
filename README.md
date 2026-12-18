@@ -55,6 +55,19 @@ sbt "run verify-project . --strict"
 sbt "run studio"
 ```
 
+### Create a verified application (development CLI)
+
+Both the interpreter and the standalone JAR print `Alice: 5000`.
+
+```bash
+tautic init my-verified-app
+cd my-verified-app
+tautic run -- Alice
+tautic build
+tautic compile --backend jvm
+java -jar dist/Main.jar Alice
+```
+
 ### Verify and run a stateful CLI
 
 [VerifiedQuota](examples/VerifiedQuota.taut) proves a quota invariant, checks transitions with bounded search, and specifies the success and failure paths of a file write. See [effect contracts](docs/EFFECTS.md) and [model checking](docs/NATIVE_AND_MODEL_CHECKING.md).

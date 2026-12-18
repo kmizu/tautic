@@ -72,3 +72,30 @@ with tempfile.TemporaryDirectory(prefix="Tautic CLI ") as tmp:
     compiled = run("java", "-jar", "symbols.jar")
     if direct != "4" or compiled != direct:
         raise RuntimeError((direct, compiled))
+
+    app = Path(tmp) / "verified app"
+    run(cli, "init", str(app))
+    help_result = subprocess.run([cli, "run", "--help"], cwd=app, capture_output=True)
+    if help_result.returncode or not help_result.stdout.startswith(b"Usage:"):
+        raise RuntimeError("unexpected execution while requesting help")
+    run(cli, "build", str(app))
+    if run(cli, "run", str(app), "--", "--stdlib", "unused") != "--stdlib: 5000":
+        raise RuntimeError("application arguments were interpreted as CLI flags")
+    direct = subprocess.check_output([cli, "run", "--", "Alice"], cwd=app, text=True).strip()
+    run(cli, "compile", str(app), "--backend", "jvm")
+    compiled = run("java", "-jar", str(app / "dist/Main.jar"), "Alice")
+    if direct != "Alice: 5000" or compiled != direct:
+        raise RuntimeError((direct, compiled))
+
+    (app / "src").rename(app / "custom source")
+    manifest = app / "tautic.toml"
+    manifest.write_text(manifest.read_text(encoding="utf8").replace('src = "src"', 'src = "custom source"'),
+                        encoding="utf8")
+    if run(cli, "run", str(app)) != "Total: 5000":
+        raise RuntimeError("custom project source or default arguments ignored")
+    entry = app / "custom source/Main.taut"
+    entry.write_text("object Main { partial def main: Nat = { 1 } }", encoding="utf8")
+    for command in ([cli, "run"], [cli, "compile", "--backend", "jvm"]):
+        failure = subprocess.run(command, cwd=app, capture_output=True, text=True, encoding="utf8")
+        if failure.returncode != 1 or "partial" not in failure.stderr.lower():
+            raise RuntimeError(f"total policy not enforced: {failure}")

@@ -6,6 +6,11 @@ Run tautic doctor to check Java and the standard library. Add --native to requir
 Windows: bin\tautic.cmd check examples\ScalaStyle.taut --strict --total
 Unix:    bin/tautic check examples/ScalaStyle.taut --strict --total
 Try:     tautic run examples/Symbols.taut
+Create a verified app with tautic init my-app, then cd my-app and run:
+  tautic run -- Alice
+  tautic build
+  tautic compile --backend jvm
+  java -jar dist/Main.jar Alice
 Editors: point the language server launcher at bin/tautic or bin/tautic.cmd.
 Native compilation requires a C compiler. The JDK is not bundled.
 

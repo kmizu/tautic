@@ -63,6 +63,19 @@ sbt "run verify-project . --strict"
 sbt "run studio"
 ```
 
+### 検証済みのアプリを作る（開発版）
+
+直接実行と JAR の両方で `Alice: 5000` と表示する。
+
+```bash
+tautic init my-verified-app
+cd my-verified-app
+tautic run -- Alice
+tautic build
+tautic compile --backend jvm
+java -jar dist/Main.jar Alice
+```
+
 ### 状態と副作用を検証して実行する
 
 [予約枠のサンプル](examples/VerifiedQuota.taut)では、使用量の上限を証明し、操作の前後で使用量が減らないかを有界モデル検査で調べます。保存処理には書き込みが失敗した場合の契約もあります。[設計と検証範囲](docs/ja/VERIFIED_EFFECTS.md)を参照してください。

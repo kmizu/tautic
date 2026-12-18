@@ -78,7 +78,8 @@ object Runner {
     filePath: Path,
     searchPaths: List[Path],
     host: RuntimeHost,
-    strict: Boolean = false
+    strict: Boolean = false,
+    total: Boolean = false
   ): Either[String, String] = {
     val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
     Elaborator.checkFile(filePath, ElabEnv(searchPaths = searchPaths)) match {
@@ -87,6 +88,8 @@ object Runner {
       case Right(env) =>
         if (strict && env.kernelEnv.allAxiomsUsed.nonEmpty) {
           Left(s"Strict run rejected: '${filePath}' uses axiom(s): ${env.kernelEnv.allAxiomsUsed.toList.sorted.mkString(", ")}")
+        } else if (total && env.kernelEnv.allPartialDefs.nonEmpty) {
+          Left(s"Total run rejected: partial definitions: ${env.kernelEnv.allPartialDefs.toList.sorted.mkString(", ")}")
         } else {
           runEnv(env.kernelEnv, host)
         }

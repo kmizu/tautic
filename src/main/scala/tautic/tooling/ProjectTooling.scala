@@ -147,8 +147,9 @@ object ProjectTooling {
             (section, key) match {
               case ("project" | "", "name")       => cfg = cfg.copy(name = unquote(rawVal))
               case ("project" | "", "src")        => cfg = cfg.copy(srcDir = unquote(rawVal))
-              case ("project" | "", "strict")     => cfg = cfg.copy(strict = rawVal.equalsIgnoreCase("true"))
-              case ("project" | "", "total")      => cfg = cfg.copy(total = rawVal.equalsIgnoreCase("true"))
+              // Only an explicit false may relax verification.
+              case ("project" | "", "strict")     => cfg = cfg.copy(strict = !rawVal.equalsIgnoreCase("false"))
+              case ("project" | "", "total")      => cfg = cfg.copy(total = !rawVal.equalsIgnoreCase("false"))
               case ("project" | "", "paths")      => cfg = cfg.copy(extraSearchPaths = parseStringList(rawVal))
               case ("extract", "targets")         => cfg = cfg.copy(extractTargets = parseStringList(rawVal).map(_.toLowerCase))
               case ("extract", "out_dir" | "out") => cfg = cfg.copy(outDir = unquote(rawVal))
@@ -194,6 +195,11 @@ object ProjectTooling {
     val mainTautPath = srcDir.resolve("Main.taut")
     val ghWorkflowPath = absDir.resolve(".github").resolve("workflows").resolve("tautic.yml")
 
+    val outputs = List(manifestPath, mainTautPath, ghWorkflowPath)
+    outputs.find(p => Files.exists(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)) match {
+      case Some(path) => return Left(s"Refusing to overwrite '$path'")
+      case None => ()
+    }
     Files.createDirectories(srcDir)
     Files.createDirectories(ghWorkflowPath.getParent)
 
@@ -213,6 +219,9 @@ object ProjectTooling {
       """object Main {
         |  import Prelude.*
         |  import MachineInt.*
+        |  import List.*
+        |  import String.*
+        |  import AppIO.*
         |
         |  // Overflow-free verified Int32 price addition (0 axioms, 0-byte runtime proof erasure!)
         |  def addPrices(priceA: Int32, priceB: Int32): Int32
@@ -227,6 +236,23 @@ object ProjectTooling {
         |  def sampleTotal: Int32 = { addPrices(i32(1200z), i32(3800z)) }
         |
         |  property sampleTotalIs5000: sampleTotal.value === 5000z = by {
+        |    reflexivity
+        |  }
+        |
+        |  def main: AppIO[Unit] = {
+        |    do {
+        |      val args <- getArgs
+        |      val label: String = args match {
+        |        case List.Nil        => "Total"
+        |        case List.Cons(h, _) => h
+        |      }
+        |      printLine(label ++ ": " ++ bigIntToString(sampleTotal.value))
+        |    }
+        |  }
+        |
+        |  property receiptForAlice:
+        |    runAppIO[Unit](main, AppWorld(["Alice"], List.Nil[String], List.Nil[String])).world.stdout ===
+        |      ["Alice: 5000"] = by {
         |    reflexivity
         |  }
         |}
@@ -245,21 +271,33 @@ object ProjectTooling {
         |      - uses: actions/setup-java@v4
         |        with:
         |          distribution: temurin
-        |          java-version: 21
+        |          java-version: 25
+        |      - name: Install Tautic
+        |        working-directory: ${{ runner.temp }}
+        |        run: |
+        |          curl -fsSLO https://github.com/kmizu/tautic/releases/download/v0.1.5/tautic-cli-0.1.5.tar.gz
+        |          echo "5873227bb836505eaf9c6b191c2c569152a875e2db5fda0ae851453db1d243a9  tautic-cli-0.1.5.tar.gz" | sha256sum -c -
+        |          tar xzf tautic-cli-0.1.5.tar.gz
+        |          echo "$RUNNER_TEMP/tautic-0.1.5/bin" >> "$GITHUB_PATH"
         |      - name: Verify all Tautic specifications
-        |        run: tautic verify-project . --strict --format sarif > tautic.sarif
+        |        run: tautic verify-project src --strict --total --format sarif > tautic.sarif
+        |      - name: Package verified application
+        |        run: tautic compile src/Main.taut --strict --backend jvm -o dist/Main.jar
         |      - name: Upload SARIF report
-        |        if: always()
-        |        uses: github/codeql-action/upload-sarif@v3
+        |        if: always() && hashFiles('tautic.sarif') != ''
+        |        uses: actions/upload-artifact@v4
         |        with:
-        |          sarif_file: tautic.sarif
+        |          name: verification
+        |          path: |
+        |            tautic.sarif
+        |            dist/Main.jar
         |""".stripMargin
 
-    Files.writeString(manifestPath, tomlContent)
-    Files.writeString(mainTautPath, mainTautContent)
-    Files.writeString(ghWorkflowPath, workflowContent)
+    Files.writeString(manifestPath, tomlContent, java.nio.file.StandardOpenOption.CREATE_NEW)
+    Files.writeString(mainTautPath, mainTautContent, java.nio.file.StandardOpenOption.CREATE_NEW)
+    Files.writeString(ghWorkflowPath, workflowContent, java.nio.file.StandardOpenOption.CREATE_NEW)
 
-    Right(List(manifestPath, mainTautPath, ghWorkflowPath))
+    Right(outputs)
   }
 
   /** Verify a single file and return a structured `FileCheckOutcome`. */
@@ -326,7 +364,7 @@ object ProjectTooling {
     val searchPaths = resolveSearchPaths(
       absDir,
       explicitStdlib,
-      cfg.extraSearchPaths.map(p => absDir.resolve(p))
+      absDir.resolve(cfg.srcDir) :: cfg.extraSearchPaths.map(p => absDir.resolve(p))
     )
     val srcRoot = absDir.resolve(cfg.srcDir)
     val input = if (Files.exists(srcRoot)) srcRoot else absDir
