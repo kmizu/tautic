@@ -51,4 +51,4 @@ node test.mjs --all
 python -m http.server 8176 --bind 127.0.0.1 --directory target/site
 ```
 
-The optional full sweep checks, compiles and instantiates every included source. The Pages workflow runs the focused tests and publishes the generated static files under `/tautic/playground/`.
+The optional full sweep checks, compiles and instantiates every included source, then executes each available main with the same inputs as the web UI. Each example has a separate editable environment. Resetting it restores the example and its inputs. The Pages workflow runs the focused tests and publishes the generated static files under `/tautic/playground/`.

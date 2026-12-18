@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { install, check, info, compile } from './target/site/compiler.mjs';
 import { load, run, display } from './target/site/wasm.mjs';
+import { inputs } from './inputs.mjs';
 
 const sources = JSON.parse(fs.readFileSync('target/site/sources.json'));
 install(sources);
@@ -32,27 +33,33 @@ assert.throws(compile);
 assert.equal(verify('Welcome.taut', welcome.replace('    refl', '    sorry')).axiomFree, false);
 assert.throws(compile);
 assert(verify('examples/HelloProof.taut').directives.some((d) => d.directive === 'eval'));
-const files = new Map([['./input.txt', 'hi']]);
 for (const [file, expected] of [
+  ['StreamSum', '9\n'],
   ['HelloApp', 'Hello, Alice! Total = $1320\n'],
   ['QuickEffects', 'Hello Tautic\n'],
   ['QuickTasks', 'a.txt\nb.txt\ncharacters=2\n'],
 ]) {
-  const api = await load(build('examples/' + file + '.taut'));
+  const path = 'examples/' + file + '.taut';
+  const api = await load(build(path));
+  const env = inputs(path);
+  const files = new Map(Object.entries(JSON.parse(env.files)));
   let output = '';
   const result = await run(api, {
     files,
-    args: ['Alice'],
-    stdin: ['Tautic'],
+    args: env.args.split(/\s+/).filter(Boolean),
+    stdin: env.stdin.split('\n'),
     write: (s) => {
       output += s;
     },
   });
   assert.equal(output, expected, file);
+  if (file === 'HelloApp') assert.equal(display(result), '');
+  if (file === 'QuickTasks') {
+    assert.equal(files.get('./a.txt'), 'hi');
+    assert.equal(files.get('./b.txt'), 'hi');
+  }
   if (file === 'QuickEffects') assert.equal(display(result), 'Hello Tautic');
 }
-assert.equal(files.get('./a.txt'), 'hi');
-assert.equal(files.get('./b.txt'), 'hi');
 const pure = await load(build('Test.taut', 'import IO.*\ndef main: IO[Nat] = { IO.Pure[Nat](3) }'));
 assert.equal(display(await run(pure)), '3');
 install({ ...sources, 'local/Helper.taut': 'object Helper { def answer: BigInt = { 99z } }' });
@@ -64,7 +71,17 @@ install(sources);
 console.log('Proof stepping, invalidation, directives, Wasm, IO and virtual files passed.');
 if (process.argv.includes('--all')) {
   for (const file of Object.keys(sources)) {
-    await load(build(file));
+    const api = await load(build(file));
+    if (api.main) {
+      const env = inputs(file);
+      await run(api, {
+        args: env.args.split(/\s+/).filter(Boolean),
+        stdin: env.stdin.split('\n'),
+        files: new Map(Object.entries(JSON.parse(env.files))),
+        write: () => {},
+      });
+      console.log('RAN', file);
+    }
     console.log('OK', file);
   }
 }

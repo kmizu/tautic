@@ -103,7 +103,7 @@ export async function runIO(
       case 'PrintLine':
         if (!write) throw new Error('Missing write capability');
         await write(tag === 'PrintLine' ? a + newline : a);
-        action = b(data('Mk'));
+        action = b({ type: 'Unit', tag: 'Mk', fields: [] });
         break;
       case 'ReadLine':
         if (!readLine) throw new Error('Missing readLine capability');
@@ -177,11 +177,15 @@ export async function run(api, { args = [], stdin = [], files = new Map(), write
         const n = Number(s);
         if (!Number.isSafeInteger(n) || n < 0 || n > 100000)
           throw new Error('Expected Nat input from 0 to 100000');
-        let value = data('Zero');
-        for (let i = 0; i < n; i++) value = data('Succ', value);
+        let value = { type: 'Nat', tag: 'Zero', fields: [] };
+        for (let i = 0; i < n; i++) value = { type: 'Nat', tag: 'Succ', fields: [value] };
         return value;
       });
-      const [value, , out] = api.runIO(action, list(inputs), data('Zero')).fields;
+      const [value, , out] = api.runIO(action, list(inputs), {
+        type: 'Nat',
+        tag: 'Zero',
+        fields: [],
+      }).fields;
       for (const item of array(out)) await write(display({ ...item, type: 'Nat' }) + '\n');
       return value;
     }

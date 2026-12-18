@@ -5,6 +5,7 @@ import { indentWithTab } from '@codemirror/commands';
 import { StreamLanguage, HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
 import { setDiagnostics } from '@codemirror/lint';
+import { inputs } from './inputs.mjs';
 
 const $ = (id) => document.getElementById(id);
 const add = (parent, tag, text, cls = '') => {
@@ -60,6 +61,7 @@ let worker,
 let checking = false,
   queued = null;
 const buffers = Object.create(null);
+const environments = new Map();
 const cursor = () => editor.state.selection.main.head;
 const doc = () => editor.state.doc;
 const content = () => doc().toString();
@@ -98,6 +100,12 @@ const extensions = [
 ];
 const editor = new EditorView({ parent: $('editor'), extensions });
 function selectFile(name, reset = false) {
+  if (file) {
+    environments.set(file, { args: $('args').value, files: $('files').value, stdin: $('stdin').value });
+  }
+  if (reset) environments.delete(name);
+  const env = environments.get(name) ?? inputs(name);
+  for (const key of ['args', 'files', 'stdin']) $(key).value = env[key];
   file = name;
   $('examples').value = name;
   let source = buffers[name] ?? sources[name];
@@ -389,7 +397,9 @@ function boot(paused = false) {
       } else {
         $('metrics').textContent = m.size.toLocaleString() + ' bytes';
         $('out').textContent =
-          [directives(), m.output, m.value].filter(Boolean).join('\n') ||
+          [directives(), m.output, m.output && m.value ? '戻り値  ' + m.value : m.value]
+            .filter(Boolean)
+            .join('\n') ||
           (m.main ? '実行完了' : 'main がありません。def main または #eval を追加してください。');
         $('files').value = JSON.stringify(m.files);
       }
