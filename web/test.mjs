@@ -5,6 +5,18 @@ import { load, run, display } from './target/site/wasm.mjs';
 import { inputs } from './inputs.mjs';
 
 const sources = JSON.parse(fs.readFileSync('target/site/sources.json'));
+const assets = ['index.html', 'app.js', 'worker.mjs'].flatMap(
+  (file) => fs.readFileSync('target/site/' + file, 'utf8').match(/\.\/[\w.]+\?v=[0-9a-f]+/g) || [],
+);
+assert.equal(new Set(assets.map((s) => s.split('?')[1])).size, 1);
+assert.deepEqual([...new Set(assets.map((s) => s.split('?')[0]))].sort(), [
+  './app.js',
+  './compiler.mjs',
+  './sources.json',
+  './style.css',
+  './wasm.mjs',
+  './worker.mjs',
+]);
 install(sources);
 const welcome = sources['Welcome.taut'];
 const verify = (path, text = sources[path]) => JSON.parse(check(path, text));

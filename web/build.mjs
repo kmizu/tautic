@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 
 const out = 'target/site';
@@ -30,3 +31,30 @@ await build({
   minify: true,
   outfile: out + '/app.js',
 });
+
+// Pages caches each URL independently. Keep the worker and its Wasm ABI in
+// sync with the editor even when only one of the files changed.
+const hash = createHash('sha256');
+for (const file of [
+  'index.html',
+  'app.js',
+  'style.css',
+  'sources.json',
+  'worker.mjs',
+  'compiler.mjs',
+  'wasm.mjs',
+]) {
+  hash.update(await readFile(out + '/' + file));
+}
+const version = hash.digest('hex').slice(0, 16);
+for (const file of ['index.html', 'app.js', 'worker.mjs']) {
+  const path = out + '/' + file;
+  const source = await readFile(path, 'utf8');
+  await writeFile(
+    path,
+    source.replace(
+      /\.\/(?:app\.js|style\.css|sources\.json|worker\.mjs|compiler\.mjs|wasm\.mjs)(?=['"])/g,
+      '$&?v=' + version,
+    ),
+  );
+}
