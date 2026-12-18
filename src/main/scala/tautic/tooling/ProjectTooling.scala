@@ -195,7 +195,8 @@ object ProjectTooling {
     val mainTautPath = srcDir.resolve("Main.taut")
     val ghWorkflowPath = absDir.resolve(".github").resolve("workflows").resolve("tautic.yml")
 
-    val outputs = List(manifestPath, mainTautPath, ghWorkflowPath)
+    val testsPath = srcDir.resolve("Main.test.json")
+    val outputs = List(manifestPath, mainTautPath, testsPath, ghWorkflowPath)
     outputs.find(p => Files.exists(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)) match {
       case Some(path) => return Left(s"Refusing to overwrite '$path'")
       case None => ()
@@ -258,6 +259,13 @@ object ProjectTooling {
         |}
         |""".stripMargin
 
+    val scenarios =
+      """[
+        |  {"name":"default receipt","stdout":"Total: 5000\n","expectFiles":{}},
+        |  {"name":"named receipt","args":["Alice"],"stdout":"Alice: 5000\n","expectFiles":{}}
+        |]
+        |""".stripMargin
+
     val workflowContent =
       """name: Tautic Verification
         |
@@ -295,6 +303,7 @@ object ProjectTooling {
 
     Files.writeString(manifestPath, tomlContent, java.nio.file.StandardOpenOption.CREATE_NEW)
     Files.writeString(mainTautPath, mainTautContent, java.nio.file.StandardOpenOption.CREATE_NEW)
+    Files.writeString(testsPath, scenarios, java.nio.file.StandardOpenOption.CREATE_NEW)
     Files.writeString(ghWorkflowPath, workflowContent, java.nio.file.StandardOpenOption.CREATE_NEW)
 
     Right(outputs)

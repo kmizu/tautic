@@ -2,7 +2,8 @@ const { spawn } = require('node:child_process');
 
 // Use the same CLI for language services and terminal tasks.
 function invocation(path, file, mode = 'lsp') {
-  const args = file ? ['run', file] : mode === 'doctor' ? ['doctor'] : ['lsp'];
+  const action = mode === 'test' ? 'test' : 'run';
+  const args = file ? [action, file] : mode === 'doctor' ? ['doctor'] : ['lsp'];
   const windows = process.platform === 'win32';
   const paths = require('node:path');
   const fs = require('node:fs');
@@ -33,7 +34,7 @@ function invocation(path, file, mode = 'lsp') {
     if (file && /["\r\n]/.test(file)) throw Error('Invalid Tautic file path');
     return {
       command: process.env.ComSpec || 'cmd.exe',
-      args: ['/d', '/v:off', '/c', '%TAUTIC_CLI%', ...(file ? ['run', '%TAUTIC_FILE%'] : args)],
+      args: ['/d', '/v:off', '/c', '%TAUTIC_CLI%', ...(file ? [action, '%TAUTIC_FILE%'] : args)],
       env: { TAUTIC_CLI: '"' + cli + '"', ...(file ? { TAUTIC_FILE: '"' + file + '"' } : {}) }
     };
   }

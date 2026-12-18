@@ -29,6 +29,11 @@
         "enablement": "isWorkspaceTrusted"
       },
       {
+        "command": "tautic.test",
+        "title": "Tautic: Test Current File",
+        "enablement": "editorLangId == tautic && isWorkspaceTrusted"
+      },
+      {
         "command": "tautic.run",
         "title": "Tautic: Run Current File",
         "icon": "$(play)",

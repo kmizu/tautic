@@ -1,0 +1,40 @@
+object VerifiedNote {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+  import AppTest.*
+
+  def main: AppIO[Unit] = {
+    do {
+      val line <- readLine
+      val ok <- writeFile("note.txt", line)
+      val saved <- readFile("note.txt")
+      val text: String = saved match {
+        case Option.None => "missing"
+        case Option.Some(s) => s
+      }
+      print(if (ok) "saved: " else "unchanged: ")
+      printLine(text)
+    }
+  }
+
+  def attempt(old: String, line: String, denied: List[String]): TestWorld = {
+    simulate[Unit](main, TestWorld(List.Nil[String], [line], "",
+      [TestFile("note.txt", old)], denied)).world
+  }
+
+  property latestWins(old: String, line: String):
+    lookupFile(attempt(old, line, List.Nil[String]).files, "note.txt") === Option.Some[String](line) = by {
+    reflexivity
+  }
+  property preserveOnFailure(old: String, line: String):
+    attempt(old, line, ["note.txt"]).files === [TestFile("note.txt", old)] = by {
+    reflexivity
+  }
+  property readBack: attempt("old", "new", List.Nil[String]).stdout === "saved: new\n" = by {
+    reflexivity
+  }
+  property rejectedWrite: attempt("old", "new", ["note.txt"]).stdout === "unchanged: old\n" = by {
+    reflexivity
+  }
+}

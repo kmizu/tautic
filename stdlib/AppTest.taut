@@ -1,0 +1,52 @@
+object AppTest {
+  import Prelude.*
+  import List.*
+  import String.*
+  import AppIO.*
+
+  // Latest binding wins. Failed writes leave the entire history intact.
+  case class TestFile(path: String, text: String)
+  case class TestWorld(args: List[String], stdin: List[String], stdout: String,
+                       files: List[TestFile], denied: List[String])
+  case class TestResult[A](value: A, world: TestWorld)
+
+  def lookupFile(files: List[TestFile], path: String): Option[String] = {
+    files match {
+      case List.Nil => Option.None[String]
+      case List.Cons(f, rest) =>
+        if (f.path == path) Option.Some[String](f.text) else lookupFile(rest, path)
+    }
+  }
+
+  def canWrite(denied: List[String], path: String): Bool = {
+    denied match {
+      case List.Nil => true
+      case List.Cons(p, rest) => if (p == path) false else canWrite(rest, path)
+    }
+  }
+
+  def simulate[A](program: AppIO[A], w: TestWorld): TestResult[A] = {
+    program match {
+      case AppIO.Pure(v) => TestResult[A](v, w)
+      case AppIO.PrintLine(s, next) =>
+        simulate[A](next(Unit.Mk), TestWorld(w.args, w.stdin, w.stdout ++ s ++ "\n", w.files, w.denied))
+      case AppIO.Print(s, next) =>
+        simulate[A](next(Unit.Mk), TestWorld(w.args, w.stdin, w.stdout ++ s, w.files, w.denied))
+      case AppIO.ReadLine(next) =>
+        w.stdin match {
+          case List.Nil => simulate[A](next(""), w)
+          case List.Cons(line, rest) =>
+            simulate[A](next(line), TestWorld(w.args, rest, w.stdout, w.files, w.denied))
+        }
+      case AppIO.ReadFile(path, next) => simulate[A](next(lookupFile(w.files, path)), w)
+      case AppIO.WriteFile(path, text, next) =>
+        if (canWrite(w.denied, path)) {
+          simulate[A](next(true), TestWorld(w.args, w.stdin, w.stdout,
+            List.Cons[TestFile](TestFile(path, text), w.files), w.denied))
+        } else {
+          simulate[A](next(false), w)
+        }
+      case AppIO.GetArgs(next) => simulate[A](next(w.args), w)
+    }
+  }
+}

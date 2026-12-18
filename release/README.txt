@@ -8,6 +8,7 @@ Unix:    bin/tautic check examples/ScalaStyle.taut --strict --total
 Try:     tautic run examples/Symbols.taut
 Create a verified app with tautic init my-app, then cd my-app and run:
   tautic run -- Alice
+  tautic test
   tautic build
   tautic compile --backend jvm
   java -jar dist/Main.jar Alice

@@ -36,6 +36,7 @@ In VS Code, **Tautic: Check Installation** runs the same check with the extensio
 tautic init my-verified-app
 cd my-verified-app
 tautic run -- Alice
+tautic test
 tautic build
 tautic compile --backend jvm
 java -jar dist/Main.jar Alice
@@ -49,6 +50,34 @@ This creates:
 The starter proves the single output line `Alice: 5000` in `receiptForAlice`. Without arguments it prints `Total: 5000`.
 
 With no path, `run` and `compile` use the current directory. A directory selects `Main.taut` under the manifest's `src` and checks its dependency closure. Only explicit `false` disables `strict` or `total`, and `--strict` or `--total` can re-enable them. Compilation writes under `out_dir` with base name `Main` unless overridden with `-o`. Explicit files still use CLI verification flags. Use `build` to check and extract all sources.
+
+### Scenario tests (development CLI)
+
+`tautic test` reads the starter's `src/Main.test.json`. For a single file, `tautic test examples/VerifiedNote.taut --strict --total --json` selects the adjacent `VerifiedNote.test.json`. As with `run`, project mode applies manifest checks and file mode uses CLI flags. The generated workflow still pins v0.1.5, so run scenarios separately with the development CLI.
+
+Each case needs a unique `name` and exact `stdout` with LF newlines. Optional `args` and `stdin` are string arrays. Exhausted input returns an empty string. Supply initial virtual paths and contents in `files`, list blocked paths in `denyWrites`, and use `expectFiles` to compare the entire final map. Paths are literal keys. Each case starts fresh and never accesses live application files. Failures exit with code 1.
+
+Use `AppTest.simulate` in a property to prove outcomes. The newest file binding comes first and `lookupFile` reads its current value. The CLI independently runs the checked entry point for AppIO, IO and pure values. Eff and parallel programs are unsupported.
+
+```json
+[
+  {
+    "name": "read back new note",
+    "stdin": ["new"],
+    "files": {"note.txt": "old"},
+    "stdout": "saved: new\n",
+    "expectFiles": {"note.txt": "new"}
+  },
+  {
+    "name": "preserve note after denied write",
+    "stdin": ["new"],
+    "files": {"note.txt": "old"},
+    "denyWrites": ["note.txt"],
+    "stdout": "unchanged: old\n",
+    "expectFiles": {"note.txt": "old"}
+  }
+]
+```
 
 ### `tautic.toml` Manifest
 

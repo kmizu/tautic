@@ -1,0 +1,17 @@
+[
+  {
+    "name": "read back new note",
+    "stdin": ["new"],
+    "files": {"note.txt": "old"},
+    "stdout": "saved: new\n",
+    "expectFiles": {"note.txt": "new"}
+  },
+  {
+    "name": "preserve note after denied write",
+    "stdin": ["new"],
+    "files": {"note.txt": "old"},
+    "denyWrites": ["note.txt"],
+    "stdout": "unchanged: old\n",
+    "expectFiles": {"note.txt": "old"}
+  }
+]

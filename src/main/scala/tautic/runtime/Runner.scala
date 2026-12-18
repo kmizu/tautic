@@ -96,7 +96,7 @@ object Runner {
     }
   }
 
-  def runEnv(kernelEnv: KernelEnv, host: RuntimeHost): Either[String, String] = {
+  def runEnv(kernelEnv: KernelEnv, host: RuntimeHost, appOnly: Boolean = false): Either[String, String] = {
     if (!kernelEnv.defs.contains("main")) {
       return Left("No `main` definition found. Define `def main: AppIO[Unit] = { ... }` (or any pure `def main = { ... }`).")
     }
@@ -110,6 +110,8 @@ object Runner {
         case value => value
       }
       mainVal match {
+        case Value.VCtor("Eff" | "Parallel", _, _) if appOnly =>
+          Left("Scenario tests support AppIO, IO and pure programs only")
         case Value.VCtor("Parallel", "Jobs", fields) =>
           val List(width, children, finish, limits) = (fields.takeRight(4): @unchecked)
           val chunks = new java.util.ArrayList[Array[Int]]()

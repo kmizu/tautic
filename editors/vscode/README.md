@@ -15,3 +15,7 @@ Run **Tautic: Open InfoView** to follow proof goals beside the editor. Pin a sna
 With a CLI that reports derivations, the proof tree shows premises above conclusions. Select a formula to jump to its tactic, use the arrows to step through the proof, or choose **After** to inspect the result. Expand the tree to read long formulas. A pinned view is a snapshot and does not move the source cursor.
 
 The MIT license covers the editor extension. Bundled CLI dependencies have separate notices under dist/runtime/notices.
+
+## Test a program
+
+Choose **Tautic: Test Current File** from the Command Palette to run sibling `.test.json` cases against the saved file. This requires a CLI with `tautic test` support. See [scenario tests](https://github.com/kmizu/tautic/blob/main/docs/TOOLING.md).

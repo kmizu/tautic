@@ -79,6 +79,21 @@ with tempfile.TemporaryDirectory(prefix="Tautic CLI ") as tmp:
     if help_result.returncode or not help_result.stdout.startswith(b"Usage:"):
         raise RuntimeError("unexpected execution while requesting help")
     run(cli, "build", str(app))
+    cases = json.loads(run(cli, "test", str(app), "--json"))
+    if not cases["ok"] or len(cases["tests"]) != 2:
+        raise RuntimeError(cases)
+    run(cli, "test", "tautic-" + version + "/examples/VerifiedNote.taut", "--strict", "--total")
+    if (Path(tmp) / "note.txt").exists():
+        raise RuntimeError("test modified the real filesystem")
+    suite = app / "src/Main.test.json"
+    original = suite.read_text(encoding="utf8")
+    suite.write_text(original.replace("Alice: 5000", "Alice: 4999"), encoding="utf8")
+    mismatch = subprocess.run([cli, "test", "--json"], cwd=app, capture_output=True, text=True, encoding="utf8")
+    failure = json.loads(mismatch.stdout)
+    if (mismatch.returncode != 1 or failure["ok"] or not failure["tests"][0]["ok"]
+            or "Alice: 5000" not in failure["tests"][1]["errors"][0]):
+        raise RuntimeError(f"expected one output mismatch: {failure}")
+    suite.write_text(original, encoding="utf8")
     if run(cli, "run", str(app), "--", "--stdlib", "unused") != "--stdlib: 5000":
         raise RuntimeError("application arguments were interpreted as CLI flags")
     direct = subprocess.check_output([cli, "run", "--", "Alice"], cwd=app, text=True).strip()

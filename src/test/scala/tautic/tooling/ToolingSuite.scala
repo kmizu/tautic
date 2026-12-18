@@ -107,7 +107,7 @@ class ToolingSuite extends FunSuite {
   test("initProject scaffolds tautic.toml + src/Main.taut + CI workflow and buildProject verifies & extracts cleanly") {
     val tmpDir = Files.createTempDirectory("tautic-init-build")
     val created = ProjectTooling.initProject(tmpDir, Some("demo-app")).fold(err => fail(err), identity)
-    assertEquals(created.length, 3)
+    assertEquals(created.length, 4)
     assert(Files.exists(tmpDir.resolve("tautic.toml")))
     assert(Files.exists(tmpDir.resolve("src/Main.taut")))
     assert(Files.exists(tmpDir.resolve(".github/workflows/tautic.yml")))

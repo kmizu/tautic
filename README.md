@@ -63,6 +63,7 @@ Both the interpreter and the standalone JAR print `Alice: 5000`.
 tautic init my-verified-app
 cd my-verified-app
 tautic run -- Alice
+tautic test
 tautic build
 tautic compile --backend jvm
 java -jar dist/Main.jar Alice

@@ -71,6 +71,7 @@ sbt "run studio"
 tautic init my-verified-app
 cd my-verified-app
 tautic run -- Alice
+tautic test
 tautic build
 tautic compile --backend jvm
 java -jar dist/Main.jar Alice

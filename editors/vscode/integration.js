@@ -149,8 +149,8 @@ exports.run = async () => {
     fs.copyFileSync(path.join(root, 'examples/HelloApp.taut'), runFile);
     const program = await vscode.workspace.openTextDocument(runFile);
     await vscode.window.showTextDocument(program);
-    const done = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(Error('Run task timed out')), 60000);
+    const taskExit = () => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error('Tautic task timed out')), 60000);
       const sub = vscode.tasks.onDidEndTaskProcess(e => {
         if (e.execution.task.definition.type !== 'tautic') return;
         clearTimeout(timer);
@@ -158,8 +158,15 @@ exports.run = async () => {
         resolve(e.exitCode);
       });
     });
+    const done = taskExit();
     await vscode.commands.executeCommand('tautic.run');
     assert.equal(await done, 0, 'Run Current File');
+    fs.writeFileSync(runFile.replace(/\.taut$/, '.test.json'), JSON.stringify([
+      {name: 'receipt', args: ['Alice'], stdout: 'Hello, Alice! Total = $1320\n'}
+    ]));
+    const tested = taskExit();
+    await vscode.commands.executeCommand('tautic.test');
+    assert.equal(await tested, 0, 'Test Current File');
     const reportText = await vscode.commands.executeCommand('tautic.doctor');
     assert.match(reportText, /\[OK\] java/);
     assert.match(reportText, /\[OK\] stdlib/);

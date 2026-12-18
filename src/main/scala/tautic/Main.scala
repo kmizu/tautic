@@ -48,6 +48,7 @@ object Main {
         println(if (options.contains("--json")) report.json.pretty else report.text)
         if (!report.ok) sys.exit(1)
       case "run"                  => runProgram(cleanArgs.drop(1), stdlibOpt)
+      case "test"                 => runTests(cleanArgs.drop(1), stdlibOpt)
       case "compile"              => runCompile(cleanArgs.drop(1), stdlibOpt)
       case "model-check"          =>
         if (cleanArgs.exists(Set("--exhaustive", "--mode", "--predicate"))) runGraphCheck(cleanArgs.drop(1), searchPaths)
@@ -119,6 +120,7 @@ object Main {
          |  tautic synth <file.taut> [--write] [--strict] [--json]  Synthesize proofs for `?holes` (with optional verified in-place patching)
          |  tautic init [dir] [--name Name]     Scaffold a new Tautic project (tautic.toml, src/Main.taut, CI workflow)
          |  tautic build [dir] [--json]         Verify and extract all targets configured in tautic.toml
+         |  tautic test [file.taut|project] [--strict] [--total] [--json]  Execute sibling .test.json scenarios in memory
          |  tautic watch [path] [--strict]      Watch .taut files and re-verify live on save
          |  tautic surface <file.taut> [--json]
          |  tautic check <file.taut> [--strict] [--total] [--json] [--format text|json|ai|sarif|junit]
@@ -167,6 +169,36 @@ object Main {
       if (!Files.isRegularFile(input)) fail(s"Missing source file '$input'")
       Program(input, ProjectTooling.resolveSearchPaths(Paths.get("."), stdlib), strict, total,
         Paths.get("target", "tautic-bin", input.getFileName.toString.stripSuffix(".taut")))
+    }
+  }
+
+  private def runTests(args: Array[String], stdlib: Option[Path]): Unit = {
+    val json = args.contains("--json")
+    if (args.exists(a => a.startsWith("-") && !Set("--strict", "--total", "--json").contains(a))) {
+      val usage = "Usage: tautic test [file.taut|project] [--strict] [--total] [--json]"
+      if (args.contains("--help")) { println(usage); return }
+      if (json) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(usage)).pretty)
+      else System.err.println(usage)
+      sys.exit(2)
+    }
+    val app = resolveProgram(args, positionalArgs(args, Set.empty), stdlib)
+    tautic.tooling.AppTests.run(app.file, app.paths, app.strict, app.total) match {
+      case Left(error) =>
+        if (json) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(error)).pretty)
+        else System.err.println(error)
+        sys.exit(1)
+      case Right(results) =>
+        val passed = results.count(_.errors.isEmpty)
+        val ok = passed == results.size
+        if (json) println(Json.obj("ok" -> Json.Bool(ok), "tests" -> Json.Arr(results.map(_.json))).pretty)
+        else {
+          results.foreach { r =>
+            println((if (r.errors.isEmpty) "[PASS] " else "[FAIL] ") + r.name)
+            r.errors.foreach(e => println("  " + e))
+          }
+          println(s"$passed/${results.size} passed")
+        }
+        if (!ok) sys.exit(1)
     }
   }
 
@@ -438,6 +470,7 @@ object Main {
         println("\nNext steps:")
         if (pos.nonEmpty) println(s"""  cd "$targetDir"""")
         println("  tautic run -- Alice")
+        println("  tautic test")
         println("  tautic build")
         println("  tautic compile --backend jvm")
         println("  java -jar dist/Main.jar Alice")

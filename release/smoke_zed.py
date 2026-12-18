@@ -128,7 +128,7 @@ def exercise_extension(work, engine, package):
 def run_task(tasks, base):
     windows = os.name == "nt"
     shell = "powershell.exe" if windows else "/bin/sh"
-    task, = [t for t in tasks if t["shell"]["program"] == shell]
+    task, test = [t for t in tasks if t["shell"]["program"] == shell]
     assert task["env"]["TAUTIC_SOURCE"] == "$ZED_FILE" and "tautic-main" in task["tags"]
     source = base / "Run example.taut"
     shutil.copyfile("examples/Symbols.taut", source)
@@ -143,6 +143,10 @@ def run_task(tasks, base):
     output = subprocess.check_output([shell, *flags, task["command"]], env=env,
                                      cwd=base, text=True, timeout=60)
     assert output.strip() == "4", output
+    source.with_suffix(".test.json").write_text(json.dumps([{"name":"four","stdout":"4\n"}]))
+    output = subprocess.check_output([shell, *flags, test["command"]], env=env,
+                                     cwd=base, text=True, timeout=60)
+    assert "1/1 passed" in output, output
 
 
 with zipfile.ZipFile(sys.argv[1] if len(sys.argv) > 1 else "target/tautic-zed.zip") as archive:

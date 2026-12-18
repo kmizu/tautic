@@ -30,6 +30,7 @@ Tautic は実務の日常開発や CI/CD にそのまま組み込める実用ツ
 tautic init my-verified-app
 cd my-verified-app
 tautic run -- Alice
+tautic test
 tautic build
 tautic compile --backend jvm
 java -jar dist/Main.jar Alice
@@ -43,6 +44,34 @@ java -jar dist/Main.jar Alice
 ひな形の `receiptForAlice` は標準出力が `Alice: 5000` の 1 行になることを証明する。引数なしでは `Total: 5000` と表示する。
 
 `run` と `compile` は引数を省略すると現在のディレクトリを使う。ディレクトリを指定すると、その直下の `tautic.toml` の `src` 内にある `Main.taut` と依存先を検査する。`strict` と `total` は明示的な `false` でのみ解除され、`--strict` と `--total` で再度有効にできる。`compile` の出力先は `out_dir` 内の `Main` にバックエンドの拡張子を付けたもので、`-o` が優先される。ファイルを直接指定した場合は従来どおり CLI フラグで検査を指定する。全ソースの検査と抽出には `build` を使う。
+
+### 入出力のテスト（開発版）
+
+`tautic test` はひな形の `src/Main.test.json` を読み込む。ファイル単位なら `tautic test examples/VerifiedNote.taut --strict --total --json` で同じ場所の `VerifiedNote.test.json` を使う。プロジェクト指定は `run` と同じ検査設定を使い、ファイル指定は CLI フラグに従う。生成 CI は v0.1.5 に固定しているため、シナリオは開発版で別途実行する。
+
+各ケースに重複しない `name` と標準出力全体の `stdout` が必要。改行は LF。任意の `args` と `stdin` は文字列の配列で、入力が尽きると空文字を返す。`files` は仮想パスから内容への辞書、`denyWrites` は書き込みを拒否するパスの配列。`expectFiles` を指定すると最終状態を全件照合する。パスは文字列の完全一致で比較する。各ケースは独立し、実ファイルを読み書きしない。失敗時は終了コード 1。
+
+`AppTest.simulate` は同じ振る舞いを Tautic の式として記述し、`property` で結果を証明できる。書き込み履歴は新しい順で、`lookupFile` で現在値を取得する。CLI は検査済みの `main` を実行する。対象は AppIO、IO、純粋な値。Eff と並列タスクは対象外。
+
+```json
+[
+  {
+    "name": "read back new note",
+    "stdin": ["new"],
+    "files": {"note.txt": "old"},
+    "stdout": "saved: new\n",
+    "expectFiles": {"note.txt": "new"}
+  },
+  {
+    "name": "preserve note after denied write",
+    "stdin": ["new"],
+    "files": {"note.txt": "old"},
+    "denyWrites": ["note.txt"],
+    "stdout": "unchanged: old\n",
+    "expectFiles": {"note.txt": "old"}
+  }
+]
+```
 
 ### `tautic.toml` マニフェスト
 
