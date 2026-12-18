@@ -39,6 +39,6 @@ with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as out:
         if file.is_file():
             data = file.read_bytes()
             if file.name == "tasks.json":
-                data = data.replace(b"runtime-0.1.6", b"runtime-" + os.getenv("TAUTIC_CLI_VERSION", "0.1.6").encode())
+                data = data.replace(b"runtime-0.1.7", b"runtime-" + os.getenv("TAUTIC_CLI_VERSION", "0.1.7").encode())
             out.writestr("tautic/languages/tautic/" + file.name, data)
 print(archive)
