@@ -37,3 +37,23 @@ In `cantor`, a subset is a predicate A → Prop. Agreement means implication in 
 The modules specialize sums and divisibility to Nat. They do not implement the full algebraic hierarchy of mathlib. The source of each proof is available from the sample selector, including the sum of odds, sums of squares and cubes, and divisibility of linear combinations.
 
 From a checkout, run `bin/tautic check examples/Mathematics.taut --strict --total`. The three `#axioms` queries report dependencies. The final `#eval tetrahedral(4)` computes 20.
+
+## From monoids to fields
+
+[Algebra.taut](https://kmizu.github.io/tautic/playground/?file=stdlib/Algebra.taut) uses unbundled laws. Fix a carrier A, specify the operations and pass a proof of the laws. The same carrier may have several monoids. The additive group of a ring is commutative. Multiplication has an identity and need not commute until CommRing. A field also requires distinct zero and one and a reciprocal law for nonzero elements only. No law fixes the reciprocal of zero.
+
+```text
+Monoid ── Group ── AbelianGroup ──┐ addition
+                                  ├─ Ring ── CommRing ── Field
+Monoid ───────────────────────────┘ multiplication
+```
+
+Both distributive laws connect the two operations. Follow `fieldZeroProduct` back to `fieldCancel` and `ringMulZero`. The former uses cancellation with a supplied left inverse in a monoid. The latter uses cancellation in the additive group. The hypothesis that the first factor is nonzero allows this argument without excluded middle.
+
+[BinaryField.taut](https://kmizu.github.io/tautic/playground/?file=examples/BinaryField.taut) constructs the two-element field with XOR and AND. Its final proof specializes the abstract zero-product lemma. Try changing the else branch of XOR to x. The identity law fails before the field can be constructed.
+
+## Reading a proof tree
+
+In the Playground or VS Code InfoView, select `split` in `swapProof` in [Welcome.taut](https://kmizu.github.io/tautic/playground/?file=Welcome.taut&step=6). Read upwards from the conclusion to the two premises. Select a formula to jump to its tactic. The arrows step within a proof and After shows the resulting state. Zoom or expand the diagram to inspect longer formulas. Brackets show new local assumptions. A check marks a tactic already passed at the cursor, not certification of the whole theorem. Failed and provisional steps are marked separately.
+
+These are tactic derivations. A composite tactic such as `arith` appears as one inference. The full kernel proof term is not expanded. Zed and other LSP clients get the immediate inference on hover.

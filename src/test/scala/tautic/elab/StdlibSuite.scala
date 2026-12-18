@@ -30,6 +30,8 @@ class StdlibSuite extends FunSuite {
 
   test("Mathematics exports total, axiom-free proofs") {
     for ((file, names) <- List(
+      "Algebra.taut" -> List("unitUnique", "groupCancelLeft", "invInv", "inverseProduct", "ringMulZero",
+        "ringMulNeg", "fieldCancel", "fieldZeroProduct", "fieldInverseUnique"),
       "FiniteSum.taut" -> List("sumRangeSteps", "sumRangeAdd", "sumRangeScale", "gauss", "sumOdds", "sumSquares", "sumCubes"),
       "Divisibility.taut" -> List("dvdTrans", "dvdAdd", "dvdLinearCombination"),
       "Diagonal.taut" -> List("lawvere", "cantorDiagonal", "cantor")

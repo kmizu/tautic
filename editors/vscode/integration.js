@@ -57,7 +57,11 @@ exports.run = async () => {
       assert(view.html().includes(text), view.html().slice(-650));
     }
     if (view) await waitForText('Before tactic');
-    if (view) assert(view.html().includes('⊢'));
+    if (view) {
+      assert(view.html().includes('⊢'));
+      assert(view.html().includes('class="nd-tree"'), 'proof diagram');
+      assert(view.html().includes('aria-current="step"'), 'selected inference');
+    }
     await vscode.commands.executeCommand('tautic.toggleInfoViewPin');
     const frozen = view?.html();
     const after = proof.translate(0,4);

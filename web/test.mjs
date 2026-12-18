@@ -4,6 +4,7 @@ import { install, check, info, compile, installLibrary, usedLibrary } from './ta
 import { library } from './target/site/library.mjs';
 import { load, run, display } from './target/site/wasm.mjs';
 import { inputs } from './inputs.mjs';
+import diagram from '../editors/derivation.cjs';
 
 const sources = JSON.parse(fs.readFileSync('target/site/sources.json'));
 const assets = ['index.html', 'app.js', 'worker.mjs'].flatMap(
@@ -55,6 +56,20 @@ assert.equal(usedLibrary(), true);
 assert.equal(step(steps[0]).goals[0].normalizedTarget, '42z === 42z');
 assert.equal(step(steps[0]).remaining, 0);
 assert(step(steps[2]).goals[0].hypotheses.some((h) => h.name === 'h' && h.type === 'P'));
+const split = step(steps[5]);
+assert.deepEqual(
+  split.derivation.map((n) => n.parent),
+  [-1, 0, 1, 2, 2],
+);
+assert.equal(split.selected, 2);
+assert.equal(split.derivation[2].symbol, '∧I');
+assert.deepEqual(split.derivation[2].introduced, ['p : P', 'q : Q']);
+const position = { line: steps[5].startLine - 1, character: steps[5].startCol - 1 };
+const html = diagram.render(split, position);
+assert.match(html, /∧I/);
+assert.match(html, /aria-current="step"/);
+split.derivation[0].target = '<svg onload="unexpected">';
+assert(!diagram.render(split, position).includes('<svg'));
 assert.equal(await run(await load(compile())), 42n);
 assert.equal(await run(await load(build('Welcome.taut', welcome.replace('21z', '50z')))), 100n);
 const broken = verify('Welcome.taut', welcome.replace('42z', '43z'));
@@ -71,8 +86,24 @@ const theorem = verify(math);
 assert.equal(theorem.error, undefined);
 assert(theorem.axiomFree && usedLibrary());
 assert.equal(theorem.holes.length, 0);
-assert.equal(theorem.directives.filter(d => d.directive === 'axioms').length, 3);
+assert.equal(theorem.directives.filter((d) => d.directive === 'axioms').length, 3);
 assert(verify(math, sources[math].replace('6 divides', '7 divides')).error);
+const field = 'examples/BinaryField.taut';
+const fieldReport = verify(field);
+assert.equal(fieldReport.error, undefined);
+assert(fieldReport.axiomFree && usedLibrary() && !fieldReport.holes.length);
+const branch = fieldReport.steps.find((s) =>
+  sources[field]
+    .split('\n')
+    [s.startLine - 1].slice(s.startCol - 1)
+    .startsWith('exfalso'),
+);
+const cases = step(branch);
+const parent = cases.derivation.findIndex((n) => n.rule === 'cases');
+assert(parent >= 0);
+assert.equal(cases.derivation.filter((n) => n.parent === parent).length, 2);
+assert.equal(cases.derivation[cases.selected].rule, 'exfalso');
+assert(verify(field, sources[field].replace('else y', 'else x')).error);
 for (const [file, expected] of [
   ['StreamSum', '9\n'],
   ['HelloApp', 'Hello, Alice! Total = $1320\n'],

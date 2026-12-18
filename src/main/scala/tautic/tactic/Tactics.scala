@@ -27,8 +27,11 @@ object Tactics {
       var curState = initialState
       val block = env.proofTrace.flatMap(trace => source.flatMap(trace.begin(_, env, initialState)))
       for (stmt <- tactics) {
-        val result = step(curEnv, curState, stmt)
-        block.foreach(_.record(stmt.span, result))
+        val result = block match {
+          case Some(b) => env.proofTrace.get.within(b)(step(curEnv, curState, stmt))
+          case None => step(curEnv, curState, stmt)
+        }
+        block.foreach(_.record(stmt, result))
         result match {
           case Left(err) => break(Left(err))
           case Right((nextEnv, nextState)) =>
@@ -2549,6 +2552,7 @@ object Tactics {
             case Right((nextEnv, singleAfter)) =>
               val idOffset = curState.nextGoalId
               val rebasedSubgoals = singleAfter.openGoals.map(sg => sg.copy(goalId = sg.goalId + idOffset))
+              env.proofTrace.foreach(_.recordChildren(gid, rebasedSubgoals))
               val nextNextId = idOffset + singleAfter.nextGoalId
               val nextState = focused.replaceHead(
                 rebasedSubgoals,

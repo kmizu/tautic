@@ -6,6 +6,12 @@ import { StreamLanguage, HighlightStyle, syntaxHighlighting } from '@codemirror/
 import { tags } from '@lezer/highlight';
 import { setDiagnostics } from '@codemirror/lint';
 import { inputs } from './inputs.mjs';
+import diagram from '../editors/derivation.cjs';
+
+const treeStyle = document.createElement('style');
+treeStyle.textContent = diagram.css;
+document.head.append(treeStyle);
+const diagramPrefs = {};
 
 const $ = (id) => document.getElementById(id);
 const add = (parent, tag, text, cls = '') => {
@@ -181,7 +187,7 @@ const indexSteps = () =>
     .filter((s) => s.file === file)
     .sort((a, b) => start(a) - start(b))
     .filter((s, i, xs) => !i || start(xs[i - 1]) !== start(s));
-const active = () => steps().findIndex((s) => start(s) <= cursor() && cursor() < end(s));
+const active = () => steps().findLastIndex((s) => start(s) <= cursor() && cursor() < end(s));
 function go(s) {
   if (!s) return;
   editor.dispatch({ selection: { anchor: start(s) }, scrollIntoView: true });
@@ -254,6 +260,28 @@ function goals(view) {
     'Failed tactic': '適用失敗',
     Hole: '未解決の穴',
   };
+  if (view.derivation?.length) {
+    const line = doc().lineAt(cursor());
+    const anchor = cursor();
+    const tree = add(pane, 'div', '');
+    tree.innerHTML = diagram.render(
+      view,
+      { line: line.number - 1, character: cursor() - line.from },
+      true,
+    );
+    diagram.mount(
+      tree,
+      (i, after) => {
+        if (!report || anchor !== cursor()) return;
+        const s = view.derivation[i].span;
+        if (!after) return go(s);
+        editor.dispatch({ selection: { anchor: end(s) }, scrollIntoView: true });
+        editor.focus();
+      },
+      diagramPrefs,
+      () => {},
+    );
+  }
   add(
     pane,
     'h3',
@@ -264,7 +292,7 @@ function goals(view) {
       (view.remaining != null ? '  →  残り ' + view.remaining : '') +
       (view.provisional ? '（暫定）' : ''),
   );
-  if (!view.goals.length) add(pane, 'p', '✓ すべての目標を解決');
+  if (!view.goals.length && !view.provisional) add(pane, 'p', '✓ すべての目標を解決');
   for (const g of view.goals) {
     add(pane, 'strong', g.label);
     for (const h of g.hypotheses) add(pane, 'pre', h.name + ' : ' + h.type);
@@ -328,7 +356,7 @@ function checked(result, open) {
     issues.length || !result.axiomFree ? 'bad' : 'ok',
   );
   for (const s of steps())
-    add($('steps'), 'button', doc().sliceString(start(s), end(s))).onclick = () => go(s);
+    add($('steps'), 'button', doc().sliceString(start(s), end(s)).split('\n')[0]).onclick = () => go(s);
   $('out').textContent =
     directives() ||
     (issues.length
@@ -337,8 +365,12 @@ function checked(result, open) {
         ? '公理や sorry が残っているため実行できません。'
         : '実行すると main の結果がここに表示されます。');
   if (directives()) $('out').className = '';
-  if (open && steps().length)
-    editor.dispatch({ selection: { anchor: start(steps()[0]) }, scrollIntoView: true });
+  if (open && steps().length) {
+    const query = new URLSearchParams(location.search);
+    const index = query.get('file') === file ? Number(query.get('step')) - 1 : 0;
+    const anchor = start(steps()[index] || steps()[0]);
+    editor.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) });
+  }
   inspect();
 }
 function directives() {

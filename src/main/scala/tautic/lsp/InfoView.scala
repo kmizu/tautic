@@ -37,7 +37,9 @@ private[tautic] final class InfoView(trace: ProofTrace, env: Option[ElabEnv], er
     lazy val suggestions = state.goals.headOption.toList.flatMap { goal =>
       Try(ProofSearch.suggest(state.env, goal).take(5)).getOrElse(Nil)
     }
-    def json: Json = Json.obj(
+    def json(tree: Vector[Node], selected: Int): Json = Json.obj(
+      "derivation" -> Json.Arr(tree.map(_.json).toList),
+      "selected" -> Json.Num(selected),
       "phase" -> Json.Str(phase),
       "provisional" -> Json.Bool(state.provisional),
       "goals" -> Json.Arr(state.goals.map(_.toJson(state.env.kernelEnv))),
@@ -85,12 +87,107 @@ private[tautic] final class InfoView(trace: ProofTrace, env: Option[ElabEnv], er
     cached
   }
 
-  def info(line: Int, col: Int): Option[Json] = view(line, col).map(_.json).orElse {
+  // Goal ids have block-local scope (notably in have proofs). Build an ordered
+  // forest of obligations from actual snapshots, never from source indentation.
+  private final class Node(val goal: ProofGoal, val parent: Int, val introduced: List[String]) {
+    var applied: Option[Step] = None
+    lazy val json: Json = {
+      val status = applied match {
+        case None => "open"
+        case Some(s) if s.after.isLeft => "failed"
+        case Some(s) if s.rule == "?" || s.rule == "sorry" ||
+          s.after.exists(a => a.provisional && !s.before.provisional || a.env.holes.size > s.before.env.holes.size) => "provisional"
+        case _ => "applied"
+      }
+      val symbol = applied.map(_.rule).getOrElse("") match {
+        case "split" => tautic.kernel.Term.splitApps(goal.targetType)._1 match {
+          case tautic.kernel.Term.Ind("And") | tautic.kernel.Term.Const("and") => "∧I"
+          case _ => ""
+        }
+        case "left" => "∨I₁"
+        case "right" => "∨I₂"
+        case "exists" => "∃I"
+        case "exfalso" => "⊥E"
+        case "refl" => "=I"
+        case "intro" | "intro " => ""
+        case r if r.startsWith("intro ") => goal.targetType match {
+          case tautic.kernel.Term.Pi(_, _, body) => if (tautic.kernel.Term.freeVarOccurs(body, 0)) "∀I" else "→I"
+          case _ => ""
+        }
+        case _ => ""
+      }
+      Json.obj("parent" -> Json.Num(parent), "label" -> Json.Str(goal.label),
+        "symbol" -> Json.Str(symbol), "introduced" -> Json.Arr(introduced.map(Json.Str.apply)),
+        "target" -> Json.Str(Pretty.show(goal.targetType, goal.localCtx.names)),
+        "rule" -> Json.Str(applied.fold("")(_.rule)), "status" -> Json.Str(status),
+        "span" -> applied.map(_.span.toJson).getOrElse(Json.Null))
+    }
+  }
+
+  private def derivation(root: ProofTrace.Block): Vector[Node] = {
+    val nodes = scala.collection.mutable.ArrayBuffer.empty[Node]
+    def visit(b: ProofTrace.Block, parent: Int): Unit = {
+      val open = scala.collection.mutable.Map.empty[Int, Int]
+      def add(g: ProofGoal, p: Int): Unit = {
+        open(g.goalId) = nodes.size
+        val old = if (p < 0) g.localCtx.entries.size else nodes(p).goal.localCtx.entries.size
+        val context = g.localCtx.entries
+        val added = context.take(context.size - old).zipWithIndex.reverse.collect {
+          case (entry, i) if !entry.name.startsWith("_") =>
+            entry.name + " : " + Pretty.show(entry.ty, g.localCtx.names.drop(i + 1))
+        }
+        nodes += new Node(g, p, added)
+      }
+      b.initial.goals.headOption.foreach(add(_, parent))
+      for (s <- b.steps; goal <- s.before.goals.headOption; idx <- open.remove(goal.goalId)) {
+        nodes(idx).applied = Some(s)
+        s.branches.foreach(visit(_, idx))
+        val siblings = s.before.goals.drop(1).map(_.goalId).toSet
+        for (after <- s.after.toOption) {
+          val fresh = after.goals.filterNot(g => siblings(g.goalId))
+          if (s.rule == "allGoals") {
+            val byId = fresh.map(g => g.goalId -> g).toMap
+            for ((id, ids) <- s.outputs; other <- (if (id == goal.goalId) Some(idx) else open.remove(id))) {
+              nodes(other).applied = Some(s)
+              ids.flatMap(byId.get).foreach(add(_, other))
+            }
+          } else fresh.foreach(add(_, idx))
+        }
+      }
+    }
+    visit(root, -1)
+    nodes.toVector
+  }
+
+  private val trees = scala.collection.mutable.Map.empty[ProofTrace.Block, Vector[Node]]
+  private def treeAt(line: Int, col: Int): Vector[Node] =
+    blocks.reverseIterator.find(b => b.parent.isEmpty && contains(b.span, (line, col)))
+      .map(b => trees.getOrElseUpdate(b, derivation(b))).getOrElse(Vector.empty)
+
+  private def inference(v: View, line: Int, col: Int): String = {
+    val nodes = treeAt(line, col)
+    val i = nodes.indexWhere(n => n.applied.exists(s => v.step.exists(_ eq s)))
+    if (i < 0) "" else {
+      def formula(n: Node) = Pretty.show(n.goal.targetType, n.goal.localCtx.names)
+      val premises = nodes.iterator.filter(_.parent == i).map(formula).mkString("    ")
+      val conclusion = formula(nodes(i))
+      val bar = "─" * math.max(5, math.min(70, math.max(premises.length, conclusion.length)))
+      "\n\n" + fence(s"$premises\n$bar  ${v.step.get.rule}\n$conclusion")
+    }
+  }
+
+
+  def info(line: Int, col: Int): Option[Json] = view(line, col).map { v =>
+    val tree = treeAt(line, col)
+    val selected = tree.lastIndexWhere(_.applied.exists(s => contains(s.span, (line, col)) &&
+      v.step.forall(_ eq s)))
+    v.json(tree, selected)
+  }.orElse {
     error.map(d => Json.obj("phase" -> Json.Str("Diagnostic"), "diagnostic" -> Json.Str(diagnostic(d))))
   }
 
   def hover(line: Int, col: Int): Option[Json] = view(line, col).map { v =>
-    Json.obj("contents" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(v.markdown)))
+    Json.obj("contents" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(v.markdown + inference(v, line, col))))
   }
 
   private def cursor(range: Json, key: String): (Int, Int) = {

@@ -1,0 +1,205 @@
+object Algebra {
+  import Prelude.*
+
+  // Unbundled laws. The same carrier may have several operations.
+  def Monoid[A](op: A => A => A, e: A): Prop = {
+    (forall (x: A, y: A, z: A) => op(op(x, y), z) === op(x, op(y, z))) and
+    (forall (x: A) => op(e, x) === x) and
+    (forall (x: A) => op(x, e) === x)
+  }
+
+  def Group[A](op: A => A => A, e: A, inv: A => A): Prop = {
+    Monoid[A](op, e) and
+    (forall (x: A) => op(inv(x), x) === e) and
+    (forall (x: A) => op(x, inv(x)) === e)
+  }
+
+  def Commutative[A](op: A => A => A): Prop = {
+    forall (x: A, y: A) => op(x, y) === op(y, x)
+  }
+
+  def AbelianGroup[A](op: A => A => A, e: A, inv: A => A): Prop = {
+    Group[A](op, e, inv) and Commutative[A](op)
+  }
+
+  def Distributive[A](plus: A => A => A, times: A => A => A): Prop = {
+    (forall (x: A, y: A, z: A) => times(x, plus(y, z)) === plus(times(x, y), times(x, z))) and
+    (forall (x: A, y: A, z: A) => times(plus(x, y), z) === plus(times(x, z), times(y, z)))
+  }
+
+  def Ring[A](plus: A => A => A, zero: A, neg: A => A, times: A => A => A, one: A): Prop = {
+    AbelianGroup[A](plus, zero, neg) and Monoid[A](times, one) and Distributive[A](plus, times)
+  }
+
+  def CommRing[A](plus: A => A => A, zero: A, neg: A => A, times: A => A => A, one: A): Prop = {
+    Ring[A](plus, zero, neg, times, one) and Commutative[A](times)
+  }
+
+  def Field[A](plus: A => A => A, zero: A, neg: A => A, times: A => A => A, one: A, recip: A => A): Prop = {
+    CommRing[A](plus, zero, neg, times, one) and (zero !== one) and
+    (forall (x: A) => x !== zero => times(recip(x), x) === one)
+  }
+
+  property groupMonoid[A](op: A => A => A, e: A, inv: A => A, g: Group[A](op, e, inv)):
+    Monoid[A](op, e) = by {
+    obtain(pair, right) = g
+    obtain(m, left) = pair
+    exact(m)
+  }
+
+  property unitUnique[A](op: A => A => A, e: A, m: Monoid[A](op, e), u: A,
+    left: forall (x: A) => op(u, x) === x): u === e = by {
+    obtain(pair, right) = m
+    trans(op(u, e))
+    symmetry
+    exact(right(u))
+    exact(left(e))
+  }
+
+  property undoLeft[A](op: A => A => A, e: A, m: Monoid[A](op, e), a: A, b: A, x: A,
+    ab: op(a, b) === e): op(a, op(b, x)) === x = by {
+    obtain(pair, right) = m
+    obtain(assoc, left) = pair
+    trans(op(op(a, b), x))
+    symmetry
+    exact(assoc(a, b, x))
+    rewrite(ab)
+    exact(left(x))
+  }
+
+  property cancelWithInverse[A](op: A => A => A, e: A, m: Monoid[A](op, e), a: A, b: A, x: A, y: A,
+    ab: op(a, b) === e, h: op(b, x) === op(b, y)): x === y = by {
+    trans(op(a, op(b, x)))
+    symmetry
+    exact(undoLeft[A](op, e, m, a, b, x, ab))
+    rewrite(h)
+    exact(undoLeft[A](op, e, m, a, b, y, ab))
+  }
+
+  property groupCancelLeft[A](op: A => A => A, e: A, inv: A => A, g: Group[A](op, e, inv),
+    a: A, x: A, y: A, h: op(a, x) === op(a, y)): x === y = by {
+    obtain(pair, right) = g
+    obtain(m, left) = pair
+    exact(cancelWithInverse[A](op, e, m, inv(a), a, x, y, left(a), h))
+  }
+
+  property invInv[A](op: A => A => A, e: A, inv: A => A, g: Group[A](op, e, inv), a: A):
+    inv(inv(a)) === a = by {
+    obtain(pair, right) = g
+    obtain(m, left) = pair
+    apply(groupCancelLeft[A](op, e, inv, g, inv(a), inv(inv(a)), a))
+    rewrite(right(inv(a)))
+    symmetry
+    exact(left(a))
+  }
+
+  property ringAddGroup[A](plus: A => A => A, zero: A, neg: A => A, times: A => A => A, one: A,
+    r: Ring[A](plus, zero, neg, times, one)): Group[A](plus, zero, neg) = by {
+    obtain(pair, dist) = r
+    obtain(abelian, mult) = pair
+    obtain(g, comm) = abelian
+    exact(g)
+  }
+
+  property ringMulMonoid[A](plus: A => A => A, zero: A, neg: A => A, times: A => A => A, one: A,
+    r: Ring[A](plus, zero, neg, times, one)): Monoid[A](times, one) = by {
+    obtain(pair, dist) = r
+    obtain(abelian, mult) = pair
+    exact(mult)
+  }
+
+  property ringMulZero[A](plus: A => A => A, zero: A, neg: A => A, times: A => A => A, one: A,
+    r: Ring[A](plus, zero, neg, times, one), a: A): times(a, zero) === zero = by {
+    obtain(pair, dist) = r
+    obtain(dl, dr) = dist
+    obtain(abelian, mult) = pair
+    obtain(g, comm) = abelian
+    obtain(laws, right) = groupMonoid[A](plus, zero, neg, g)
+    apply(groupCancelLeft[A](plus, zero, neg, g, times(a, zero), times(a, zero), zero))
+    trans(times(a, plus(zero, zero)))
+    symmetry
+    exact(dl(a, zero, zero))
+    rewrite(right(zero))
+    symmetry
+    exact(right(times(a, zero)))
+  }
+
+  property fieldCommRing[A](plus: A => A => A, zero: A, neg: A => A, times: A => A => A, one: A,
+    recip: A => A, f: Field[A](plus, zero, neg, times, one, recip)):
+    CommRing[A](plus, zero, neg, times, one) = by {
+    obtain(pair, inverseLaw) = f
+    obtain(cr, distinct) = pair
+    exact(cr)
+  }
+
+  property fieldRing[A](plus: A => A => A, zero: A, neg: A => A, times: A => A => A, one: A,
+    recip: A => A, f: Field[A](plus, zero, neg, times, one, recip)):
+    Ring[A](plus, zero, neg, times, one) = by {
+    obtain(r, comm) = fieldCommRing[A](plus, zero, neg, times, one, recip, f)
+    exact(r)
+  }
+
+  property fieldCancel[A](plus: A => A => A, zero: A, neg: A => A, times: A => A => A, one: A,
+    recip: A => A, f: Field[A](plus, zero, neg, times, one, recip),
+    a: A, x: A, y: A, nz: a !== zero, eq: times(a, x) === times(a, y)): x === y = by {
+    obtain(pair, inverseLaw) = f
+    obtain(cr, distinct) = pair
+    obtain(r, comm) = cr
+    exact(cancelWithInverse[A](times, one, ringMulMonoid[A](plus, zero, neg, times, one, r),
+      recip(a), a, x, y, inverseLaw(a, nz), eq))
+  }
+
+  property fieldZeroProduct[A](plus: A => A => A, zero: A, neg: A => A, times: A => A => A, one: A,
+    recip: A => A, f: Field[A](plus, zero, neg, times, one, recip),
+    a: A, b: A, nz: a !== zero, product: times(a, b) === zero): b === zero = by {
+    apply(fieldCancel[A](plus, zero, neg, times, one, recip, f, a, b, zero, nz))
+    rewrite(product)
+    symmetry
+    exact(ringMulZero[A](plus, zero, neg, times, one,
+      fieldRing[A](plus, zero, neg, times, one, recip, f), a))
+  }
+
+  property fieldInverseUnique[A](plus: A => A => A, zero: A, neg: A => A, times: A => A => A, one: A,
+    recip: A => A, f: Field[A](plus, zero, neg, times, one, recip),
+    a: A, b: A, nz: a !== zero, h: times(a, b) === one): b === recip(a) = by {
+    obtain(pair, inverseLaw) = f
+    obtain(cr, distinct) = pair
+    obtain(r, comm) = cr
+    apply(fieldCancel[A](plus, zero, neg, times, one, recip, f, a, b, recip(a), nz))
+    rewrite(h)
+    rewrite(comm(a, recip(a)))
+    symmetry
+    exact(inverseLaw(a, nz))
+  }
+
+  // Inverting a product reverses the order. No commutativity is assumed.
+  property inverseProduct[A](op: A => A => A, e: A, inv: A => A, g: Group[A](op, e, inv), x: A, y: A):
+    inv(op(x, y)) === op(inv(y), inv(x)) = by {
+    obtain(pair, right) = g
+    obtain(m, left) = pair
+    obtain(laws, unitR) = m
+    obtain(assoc, unitL) = laws
+    apply(groupCancelLeft[A](op, e, inv, g, op(x, y), inv(op(x, y)), op(inv(y), inv(x))))
+    rewrite(right(op(x, y)))
+    rewrite(assoc(x, y, op(inv(y), inv(x))))
+    rewrite(undoLeft[A](op, e, m, y, inv(y), inv(x), right(y)))
+    symmetry
+    exact(right(x))
+  }
+
+  property ringMulNeg[A](plus: A => A => A, zero: A, neg: A => A, times: A => A => A, one: A,
+    r: Ring[A](plus, zero, neg, times, one), x: A, y: A): times(x, neg(y)) === neg(times(x, y)) = by {
+    obtain(pair, dist) = r
+    obtain(dl, dr) = dist
+    obtain(g, comm) = pair
+    obtain(additive, swap) = g
+    obtain(laws, right) = additive
+    apply(groupCancelLeft[A](plus, zero, neg, additive, times(x, y), times(x, neg(y)), neg(times(x, y))))
+    rewrite(right(times(x, y)))
+    trans(times(x, plus(y, neg(y))))
+    symmetry
+    exact(dl(x, y, neg(y)))
+    rewrite(right(y))
+    exact(ringMulZero[A](plus, zero, neg, times, one, r, x))
+  }
+}

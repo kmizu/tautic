@@ -30,6 +30,11 @@ class InfoViewSuite extends FunSuite {
     val diagnostics = change("exact(hq)\n  exact(hp)")
     assertEquals(diagnostics.head.field("params").flatMap(_.field("diagnostics")), Some(Json.arr()))
     val before = at(2, 2)
+    val tree = before.field("derivation").flatMap(_.asArr).get
+    assertEquals(tree.map(_.field("parent").flatMap(_.asInt).get), List(-1, 0, 0))
+    assertEquals(tree.map(_.field("rule").flatMap(_.asString).get), List("split", "exact hq", "exact hp"))
+    assertEquals(at(4, 3).field("selected"), Some(Json.Num(2)))
+    assert(at(2, 2, "textDocument/hover").compact.contains("─"))
     assertEquals(goals(before).length, 1)
     assertEquals(before.field("remaining"), Some(Json.Num(2)))
     val split = at(2, 7)
@@ -47,6 +52,7 @@ class InfoViewSuite extends FunSuite {
   test("keep the failing proof state, replace it on edit, and clear on close") {
     change("refl")
     val bad = at(3, 3)
+    assert(bad.field("derivation").get.compact.contains("failed"))
     assertEquals(goals(bad).length, 2)
     assert(bad.field("diagnostic").flatMap(_.asString).exists(_.contains("T011")), bad.pretty)
     assert(at(3, 3, "textDocument/hover").compact.contains("Failed tactic"))
@@ -63,6 +69,24 @@ class InfoViewSuite extends FunSuite {
     assertEquals(at(5, 0).field("provisional"), Some(Json.Bool(true)))
     send("textDocument/didClose", Json.obj("textDocument" -> doc))
     assertEquals(at(3, 3), Json.Null)
+  }
+
+  test("case branches belong to their actual parent, even for identical conclusions") {
+    val text = """import Prelude.*
+                 |property testBranches(b: Bool): b === b = by {
+                 |  cases(b) {
+                 |    case True => { refl }
+                 |    case False => { refl }
+                 |  }
+                 |}
+                 |""".stripMargin
+    send("textDocument/didChange", Json.obj("textDocument" -> doc,
+      "contentChanges" -> Json.arr(Json.obj("text" -> Json.Str(text)))))
+    val v = at(4, 21)
+    val tree = v.field("derivation").flatMap(_.asArr).get
+    assertEquals(tree.map(_.field("parent").flatMap(_.asInt).get), List(-1, 0, 0))
+    assertEquals(tree.map(_.field("rule").flatMap(_.asString).get), List("cases", "refl", "refl"))
+    assertEquals(v.field("selected"), Some(Json.Num(2)))
   }
 
   private def fixes(line: Int, col: Int): List[Json] = {

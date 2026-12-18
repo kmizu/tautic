@@ -38,3 +38,23 @@ property threeConsecutive(n: Nat): 6 divides (n * (n + 1) * (n + 2)) = by {
 今回の有限和と整除性は Nat に特化している。mathlib 全体の代数的な型クラス階層は導入していない。サンプル選択から標準ライブラリを開くと、奇数和・平方和・立方和の公式や線形結合の整除性も読める。
 
 リポジトリのルートで `bin/tautic check examples/Mathematics.taut --strict --total` を実行すると、3 つの `#axioms` で公理への依存が確認できる。最後の `#eval tetrahedral(4)` は 20 になる。
+
+## モノイドから体まで
+
+[Algebra.taut](https://kmizu.github.io/tautic/playground/?file=stdlib/Algebra.taut) は台となる型 A と演算を指定し、法則を満たす証明を引数に渡す。たとえば環では加法が可換群、乗法がモノイドをなす。この二つを左右の分配法則で結ぶ。乗法の可換性は CommRing で初めて要求する。体ではさらに 0 と 1 が異なること、ゼロ以外で逆数の法則が成り立つことを要求する。ゼロの逆数の値は指定していない。
+
+```text
+Monoid ── Group ── AbelianGroup ──┐ 加法
+                                  ├─ Ring ── CommRing ── Field
+Monoid ───────────────────────────┘ 乗法
+```
+
+`fieldZeroProduct` から `fieldCancel` と `ringMulZero` をたどってみよう。前者はモノイドで左逆元を持つ元の消去則を使い、後者は加法群の消去則を使う。一方の因子がゼロでないという仮定を取ることで排中律を使わずに済む。
+
+[BinaryField.taut](https://kmizu.github.io/tautic/playground/?file=examples/BinaryField.taut) では XOR と AND を演算とする二元体を構成し、最後に体の一般定理を適用する。XOR の else 節を x に書き換えると、単位元の法則が崩れるのを確認できる。
+
+## 証明図の読み方
+
+Playground または VS Code の InfoView で [Welcome.taut](https://kmizu.github.io/tautic/playground/?file=Welcome.taut&step=6) の `swapProof` にある `split` を選ぶ。下の結論から上の二つの前提に向かって読もう。式を選ぶと対応するタクティクに移動する。図の矢印で証明内を前後に移動し、「適用後」でその手の結果を確認できる。長い式は図を広げて読む。角括弧は新しく導入した仮定を示す。チェックはカーソルが通過した手を表す。定理全体の検証状態は別に表示される。
+
+図はタクティク単位の導出を表す。`arith` などの複合的な処理は一手として扱い、カーネルの証明項の内部までは展開しない。Zed などではホバーでその手の直接の前提と結論を確認できる。

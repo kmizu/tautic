@@ -1,10 +1,13 @@
 const vscode = require('vscode');
 const path = require('node:path');
+const { randomBytes } = require('node:crypto');
+const diagram = require('../derivation.cjs');
 
 const escape = value => String(value).replace(/[&<>"]/g, ch =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
-function render(info, location) {
+function render(info, location, pos, ticket) {
+  const nonce = randomBytes(18).toString('base64');
   const goals = info?.goals || [];
   const suggestions = info?.suggestions || [];
   const status = !info ? 'Move the cursor into a by block, a proof hole or a declaration.'
@@ -18,7 +21,7 @@ function render(info, location) {
       ${g.target !== g.normalizedTarget ? `<details><summary>Normalized target</summary><pre>${escape(g.normalizedTarget)}</pre></details>` : ''}
     </details>`).join('');
   return `<!doctype html><html><head><meta charset="utf-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'">
     <style>
       body{padding:0 16px 24px;color:var(--vscode-editor-foreground);line-height:1.55}
       header{position:sticky;top:0;background:var(--vscode-editor-background);padding:14px 0 10px;border-bottom:1px solid var(--vscode-panel-border)}
@@ -30,8 +33,10 @@ function render(info, location) {
       .target{background:var(--vscode-textCodeBlock-background);padding:10px;border-left:3px solid var(--vscode-focusBorder)}
       .error{color:var(--vscode-errorForeground)}.pending{color:var(--vscode-editorWarning-foreground)}
       h3{font-size:1em;margin-top:20px}
+      ${diagram.css}
     </style></head><body>
     <header><div>${escape(location)}</div><small>${count}</small><strong>${escape(status)}</strong></header>
+    ${diagram.render(info, pos)}
     ${info?.provisional ? '<p class="pending">Provisional · hole or sorry</p>' : ''}
     ${info?.contents ? '<pre>'+escape(info.contents.value)+'</pre>' : ''}
     ${info?.goals && !goals.length ? '<p>No open goals in this tactic state.</p>' : ''}
@@ -39,11 +44,16 @@ function render(info, location) {
     ${info?.diagnostic ? '<pre class="error">'+escape(info.diagnostic)+'</pre>' : ''}
     ${suggestions.length ? '<h3>Suggested tactics</h3>' : ''}
     ${suggestions.map(s => `<p><code>${escape(s.tactic)}</code><br>${escape(s.rationale)}</p>`).join('')}
-    </body></html>`;
+    <script nonce="${nonce}">
+      const client = acquireVsCodeApi();
+      (${diagram.mount.toString()})(document.body,
+        (node, after) => client.postMessage({ticket:${Number(ticket)},node,after}),
+        client.getState() || {}, prefs => client.setState(prefs));
+    </script></body></html>`;
 }
 
 exports.install = function install(context, getClient) {
-  let panel, timer, pinned = false, generation = 0;
+  let panel, timer, navigation, pinned = false, generation = 0;
   function schedule() {
     if (pinned || !vscode.window.activeTextEditor) return;
     clearTimeout(timer);
@@ -72,14 +82,28 @@ exports.install = function install(context, getClient) {
       } catch (err) {
         info = { phase: 'InfoView unavailable', diagnostic: err.message };
       }
-      if (panel && ticket === generation && doc.version === version && !doc.isClosed)
-        panel.webview.html = render(info, location);
+      if (panel && ticket === generation && doc.version === version && !doc.isClosed) {
+        navigation = {editor, doc, version, tree: info?.derivation};
+        panel.webview.html = render(info, location, pos, ticket);
+      }
     }, 100);
   }
   const open = vscode.commands.registerCommand('tautic.infoView', () => {
     if (!panel) {
       panel = vscode.window.createWebviewPanel('tautic.infoView', 'Tautic InfoView',
-        { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { localResourceRoots: [] });
+        { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { localResourceRoots: [], enableScripts: true });
+      panel.webview.onDidReceiveMessage(async msg => {
+        if (pinned || msg?.ticket !== generation || !Number.isInteger(msg.node)) return;
+        const {editor, doc, version, tree} = navigation || {};
+        const span = tree?.[msg.node]?.span;
+        if (!span || doc.isClosed || doc.version !== version || !vscode.window.visibleTextEditors.includes(editor)) return;
+        const pos = msg.after ? new vscode.Position(span.endLine - 1, span.endCol - 1)
+          : new vscode.Position(span.startLine - 1, span.startCol - 1);
+        await vscode.window.showTextDocument(doc, editor.viewColumn);
+        if (doc.isClosed || doc.version !== version) return;
+        editor.selection = new vscode.Selection(pos, pos);
+        editor.revealRange(editor.selection, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+      });
       panel.onDidDispose(() => { panel = undefined; pinned = false; clearTimeout(timer); ++generation; });
     } else panel.reveal(undefined, true);
     schedule();

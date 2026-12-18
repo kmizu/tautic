@@ -12,4 +12,6 @@ Click ▶ or run **Tautic: Run Current File** to save and execute a program with
 
 Run **Tautic: Open InfoView** to follow proof goals beside the editor. Pin a snapshot with **Tautic: Pin or Unpin InfoView**. Hover over a tactic to inspect its input state or use Quick Fix on a hole to try a suggestion. Requires an InfoView-capable CLI.
 
+With a CLI that reports derivations, the proof tree shows premises above conclusions. Select a formula to jump to its tactic, use the arrows to step through the proof, or choose **After** to inspect the result. Expand the tree to read long formulas. A pinned view is a snapshot and does not move the source cursor.
+
 The MIT license covers the editor extension. Bundled CLI dependencies have separate notices under dist/runtime/notices.

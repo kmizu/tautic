@@ -1,0 +1,86 @@
+object BinaryField {
+  import Prelude.*
+  import Algebra.*
+
+  // F₂. Addition is XOR, multiplication is conjunction.
+  def xor2(x: Bool, y: Bool): Bool = { if (x) notBool(y) else y }
+  def id2(x: Bool): Bool = { x }
+
+  property additive2: Monoid[Bool](xor2, false) = by {
+    split
+    split
+    intro(x, y, z)
+    cases(x) <;> cases(y) <;> cases(z) <;> refl
+    intro(x)
+    refl
+    intro(x)
+    cases(x) <;> refl
+  }
+
+  property selfInverse2(x: Bool): xor2(x, x) === false = by {
+    cases(x) <;> refl
+  }
+
+  property group2: Group[Bool](xor2, false, id2) = by {
+    split
+    split
+    exact(additive2)
+    exact(selfInverse2)
+    exact(selfInverse2)
+  }
+
+  property multiplicative2: Monoid[Bool](andBool, true) = by {
+    split
+    split
+    intro(x, y, z)
+    cases(x) <;> cases(y) <;> refl
+    intro(x)
+    refl
+    intro(x)
+    cases(x) <;> refl
+  }
+
+  property distributive2: Distributive[Bool](xor2, andBool) = by {
+    split
+    intro(x, y, z)
+    cases(x) <;> cases(y) <;> cases(z) <;> refl
+    intro(x, y, z)
+    cases(x) <;> cases(y) <;> cases(z) <;> refl
+  }
+
+  property ring2: Ring[Bool](xor2, false, id2, andBool, true) = by {
+    split
+    split
+    split
+    exact(group2)
+    intro(x, y)
+    cases(x) <;> cases(y) <;> refl
+    exact(multiplicative2)
+    exact(distributive2)
+  }
+
+  property field2: Field[Bool](xor2, false, id2, andBool, true, id2) = by {
+    split
+    split
+    split
+    exact(ring2)
+    intro(x, y)
+    cases(x) <;> cases(y) <;> refl
+    intro(eq)
+    apply(trueIsNotFalse)
+    symmetry
+    exact(eq)
+    intro(x)
+    cases(x) {
+      case True => { intro(nz); refl }
+      case False => { intro(nz); exfalso; apply(nz); refl }
+    }
+  }
+
+  property binaryZeroProduct(a: Bool, b: Bool, nz: a !== false, h: andBool(a, b) === false): b === false = by {
+    exact(fieldZeroProduct[Bool](xor2, false, id2, andBool, true, id2, field2, a, b, nz, h))
+  }
+
+  #axioms field2
+  #axioms binaryZeroProduct
+}

@@ -4,7 +4,7 @@
 
 [Tautic Playground](https://kmizu.github.io/tautic/playground/) でブラウザから証明の編集、目標の確認、WebAssembly の実行を試せます。[ブラウザ版と CLI の使い方](web/README.md)
 
-**Lean を使っている方へ**　連続する 3 自然数の積が 6 で割り切れることと、二進無限列が列挙できないことの[証明をブラウザで開く](https://kmizu.github.io/tautic/playground/?file=examples/Mathematics.taut)。[Lean からの読み替えと解説](docs/ja/MATHEMATICS.md) · [ソース](examples/Mathematics.taut)
+**Lean を使っている方へ**　[二元体の構成を証明図でたどる](https://kmizu.github.io/tautic/playground/?file=examples/BinaryField.taut)。連続する 3 自然数の積が 6 で割り切れることと、二進無限列が列挙できないことの[証明をブラウザで開く](https://kmizu.github.io/tautic/playground/?file=examples/Mathematics.taut)。[Lean からの読み替えと解説](docs/ja/MATHEMATICS.md) · [代数構造の階層](stdlib/Algebra.taut)
 
 [Zed / VS Code の導入手順](docs/ja/EDITORS.md)。`.taut` を開くと、色分けに加えて `tautic lsp` の診断、ホバー、補完、アウトラインを使える。
 

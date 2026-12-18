@@ -4,7 +4,7 @@
 
 [Open the Tautic Playground](https://kmizu.github.io/tautic/playground/) to edit proofs, inspect goals and run WebAssembly in your browser. [WebAssembly CLI and browser guide](web/README.md)
 
-**Coming from Lean?** [Explore the proofs](https://kmizu.github.io/tautic/playground/?file=examples/Mathematics.taut) that six divides the product of three consecutive naturals and that no sequence lists all binary streams. [Mathematical proofs for Lean users](docs/MATHEMATICS.md) · [Source](examples/Mathematics.taut)
+**Coming from Lean?** [Build the two-element field](https://kmizu.github.io/tautic/playground/?file=examples/BinaryField.taut) and step through its proof tree. [Explore the proofs](https://kmizu.github.io/tautic/playground/?file=examples/Mathematics.taut) that six divides the product of three consecutive naturals and that no sequence lists all binary streams. [Mathematical proofs for Lean users](docs/MATHEMATICS.md) · [Algebra](stdlib/Algebra.taut)
 
 [Set up Zed or VS Code](docs/EDITORS.md) for `.taut` highlighting, diagnostics, hover, completion and document symbols via `tautic lsp`.
 

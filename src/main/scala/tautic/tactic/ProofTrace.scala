@@ -2,12 +2,23 @@ package tautic.tactic
 
 import scala.collection.mutable.ArrayBuffer
 import tautic.elab.ElabEnv
+import tautic.syntax.{SurfaceExpr, TacticStmt}
 import tautic.util.{Diagnostic, Span}
 
 /** Optional, per-buffer observation of source tactics. Never retain reconstruction closures. */
 final class ProofTrace(val file: String) {
   import ProofTrace.*
   private val blocks = ArrayBuffer.empty[Block]
+  private var active: Option[Block] = None
+
+  private[tactic] def recordChildren(id: Int, goals: List[ProofGoal]): Unit =
+    active.foreach(_.outputs(id) = goals.map(_.goalId))
+
+  private[tactic] def within[A](b: Block)(run: => A): A = {
+    val outer = active
+    active = Some(b)
+    try run finally active = outer
+  }
 
   private val termHoles = ArrayBuffer.empty[(Span, Snapshot)]
 
@@ -18,7 +29,8 @@ final class ProofTrace(val file: String) {
 
   def begin(scope: Span, env: ElabEnv, state: ProofState): Option[Block] = {
     Option.when(scope.file == file) {
-      val block = new Block(scope, snapshot(env, state))
+      val block = new Block(scope, snapshot(env, state), active)
+      active.foreach(_.nested += block)
       blocks += block
       block
     }
@@ -32,12 +44,35 @@ object ProofTrace {
   def snapshot(env: ElabEnv, state: ProofState): Snapshot =
     Snapshot(env.copy(proofTrace = None), state.openGoals, state.usedSorry)
 
-  final case class Step(span: Span, before: Snapshot, after: Either[Diagnostic, Snapshot])
-  final class Block(val span: Span, val initial: Snapshot) {
+  private def head(e: SurfaceExpr): String = e match {
+    case SurfaceExpr.VarExpr(n, _) => " " + n
+    case SurfaceExpr.CallExpr(f, _, _) => head(f)
+    case SurfaceExpr.TypeAppExpr(f, _, _) => head(f)
+    case _ => ""
+  }
+  private def label(t: TacticStmt): String = t match {
+    case TacticStmt.Intro(ns, _) => "intro " + ns.mkString(", ")
+    case TacticStmt.Exact(e, _) => "exact" + head(e)
+    case TacticStmt.Apply(e, _) => "apply" + head(e)
+    case TacticStmt.Rewrite(es, _, _, _) => "rewrite" + es.map(head).mkString
+    case TacticStmt.LeftBranch(_) => "left"
+    case TacticStmt.RightBranch(_) => "right"
+    case TacticStmt.ExistsWitness(_, _) => "exists"
+    case TacticStmt.Hole(_, _) => "?"
+    case _ => t.productPrefix.head.toLower.toString + t.productPrefix.tail
+  }
+  final case class Step(span: Span, before: Snapshot, after: Either[Diagnostic, Snapshot],
+                        rule: String, branches: List[Block], outputs: Map[Int, List[Int]])
+  final class Block(val span: Span, val initial: Snapshot, val parent: Option[Block]) {
+    private[tactic] val nested = ArrayBuffer.empty[Block]
+    private[tactic] val outputs = scala.collection.mutable.Map.empty[Int, List[Int]]
     val steps = ArrayBuffer.empty[Step]
-    def record(span: Span, result: Either[Diagnostic, (ElabEnv, ProofState)]): Unit = {
+    def record(stmt: TacticStmt, result: Either[Diagnostic, (ElabEnv, ProofState)]): Unit = {
       val before = steps.lastOption.flatMap(_.after.toOption).getOrElse(initial)
-      steps += Step(span, before, result.map((env, state) => snapshot(env, state)))
+      steps += Step(stmt.span, before, result.map((env, state) => snapshot(env, state)),
+        label(stmt), nested.toList, outputs.toMap)
+      nested.clear()
+      outputs.clear()
     }
   }
 }

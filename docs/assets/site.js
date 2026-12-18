@@ -23,6 +23,7 @@
   ];
 
   const STDLIB_MODULES = [
+    { mod: "stdlib/Algebra.taut", en: "Monoids, groups, rings and fields with cancellation and inverse laws", ja: "モノイド・群・環・体と消去則・逆元の法則" },
     { mod: "stdlib/Diagonal.taut", en: "Lawvere’s fixed-point theorem and Cantor’s diagonal argument", ja: "Lawvere の不動点定理とカントールの対角線論法" },
     { mod: "stdlib/FiniteSum.taut", en: "Finite sums, telescoping, powers and triangular numbers", ja: "有限和、望遠和、べき乗和と三角数" },
     { mod: "stdlib/Divisibility.taut", en: "Divisibility of natural numbers and linear combinations", ja: "自然数の整除性と線形結合" },

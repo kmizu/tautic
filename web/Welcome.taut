@@ -19,4 +19,13 @@ object Welcome {
     intro(h)
     exact(h)
   }
+
+  // split から二つの前提に分かれる。証明図の式を押して移動できる。
+  property swapProof(P: Prop, Q: Prop): (P and Q) => (Q and P) = by {
+    intro(h)
+    obtain(p, q) = h
+    split
+    exact(q)
+    exact(p)
+  }
 }
