@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tautic Playground</title>
+    <link rel="icon" href="./favicon.svg" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="../"
+        ><img width="28" height="28" src="./favicon.svg" alt="" />Tautic <span>Playground</span></a
+      >
+      <div class="tools">
+        <input id="local" hidden type="file" accept=".taut" multiple />
+        <button id="open" disabled>開く</button>
+        <button id="save" disabled>↓ .taut</button><button id="binary" disabled>↓ Wasm</button>
+        <button id="stop" title="Worker を再起動" disabled>停止</button>
+        <button id="run" disabled title="Ctrl / ⌘ + Enter">▶　実行</button>
+      </div>
+    </header>
+    <main>
+      <section class="source">
+        <div class="bar">
+          <select id="examples" aria-label="サンプルを選択" disabled></select>
+          <button id="reset" disabled>元に戻す</button>
+          <span class="badge" id="status" role="status">読み込み中</span>
+        </div>
+        <div id="editor"></div>
+        <div class="foot"><span id="position"></span><span id="saved"></span></div>
+      </section>
+      <section class="proof">
+        <div class="bar">
+          <h2>証明状態</h2>
+          <button id="prev" aria-label="前のステップ">←</button>
+          <span id="counter"></span>
+          <button id="next" aria-label="次のステップ">→</button>
+        </div>
+        <div id="steps"></div>
+        <div id="goals" aria-live="polite"></div>
+      </section>
+      <section class="console">
+        <div class="bar">
+          <h2>実行結果</h2>
+          <span id="metrics"></span>
+          <span class="engine">WebAssembly</span>
+        </div>
+        <div id="diagnostics"></div>
+        <pre id="out" aria-live="polite">「実行」で main を呼び出します。</pre>
+      </section>
+      <section class="inputs">
+        <div class="bar">
+          <h2>実行環境</h2>
+          <span>ブラウザ内で完結</span>
+        </div>
+        <div class="controls">
+          <label>引数（空白区切り）<input id="args" value="Alice" /></label>
+          <label>標準入力（1行ずつ）<textarea id="stdin" rows="2">Tautic</textarea></label>
+          <label
+            >仮想ファイル（JSON）<textarea id="files" rows="2">{"./input.txt":"hi"}</textarea>
+          </label>
+        </div>
+        <small>ファイル操作はメモリ内のみ。並行タスクは標準ライブラリの逐次スケジュールで実行。</small>
+      </section>
+    </main>
+    <noscript>JavaScript と WebAssembly を有効にしてください。</noscript>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

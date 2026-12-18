@@ -20,6 +20,26 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: sbt
+      - uses: sbt/setup-sbt@v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build and test the browser kernel and WebAssembly playground
+        working-directory: web
+        run: |
+          export SBT_OPTS="-Dsbt.override.build.repos=true -Dsbt.repository.config=$GITHUB_WORKSPACE/release/repositories"
+          sbt -batch fastLinkJS
+          npm ci --ignore-scripts
+          npm run build
+          npm test
+          cp -R target/site ../docs/playground
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload docs artifact

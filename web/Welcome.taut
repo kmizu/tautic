@@ -1,0 +1,22 @@
+object Welcome {
+  import Prelude.*
+
+  // 数値を書き換えて「実行」を押してみよう。
+  def double(n: BigInt): BigInt = {
+    n + n
+  }
+
+  def main: BigInt = {
+    double(21z)
+  }
+
+  // refl にカーソルを置くと証明の前後を確認できる。
+  property example: double(21z) === 42z = by {
+    refl
+  }
+
+  property identity(P: Prop): P => P = by {
+    intro(h)
+    exact(h)
+  }
+}

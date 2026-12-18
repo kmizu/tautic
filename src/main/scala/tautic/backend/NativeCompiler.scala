@@ -8,7 +8,7 @@ import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.{Erasure, ExtractedType, Scala3Emitter}
 
 enum CompileBackend {
-  case Auto, Native, C, Jvm
+  case Auto, Native, C, Jvm, Wasm
 }
 
 final case class CompileResult(
@@ -21,12 +21,13 @@ final case class CompileResult(
 )
 
 /**
- * Direct standalone compiler for Tautic (`tautic compile <file.taut> [-o out] [--backend auto|native|c|jvm]`).
+ * Direct compiler for Tautic (`tautic compile <file.taut> [-o out] [--backend auto|native|c|jvm|wasm]`).
  *
  * Eliminates manual `extract` steps: verifies the `.taut` source through the Trusted Kernel,
  * erases 100% of `Prop` proofs, and compiles directly to:
  *  - `native`: standalone machine-code executable via C11 (`clang` / `gcc` / `cc` / `zig cc`),
- *  - `c`:      standalone zero-dependency C11 source file, or
+ *  - `c`:      standalone zero-dependency C11 source file,
+ *  - `wasm`:   WebAssembly binary and matching browser ES module,
  *  - `jvm`:    standalone executable `.jar` (with embedded `AppIO` and `Eff` runtime driver).
  */
 object NativeCompiler {
@@ -141,7 +142,7 @@ object NativeCompiler {
           case Left(err) => Left(err)
           case Right(extracted) if extracted.defDecls.exists { d =>
             d.name == "main" && (d.returnType match {
-              case ExtractedType.TInd("IO", _) => true
+              case ExtractedType.TInd("IO", _) => backend != CompileBackend.Wasm
               case _ => false
             })
           } => Left("Standalone compilation cannot drive IO. Use tautic run.")
@@ -152,12 +153,27 @@ object NativeCompiler {
               else CNativeEmitter.emit(extracted)
             val chosen = backend match {
               case CompileBackend.C      => "c"
+              case CompileBackend.Wasm   => "wasm"
               case CompileBackend.Jvm    => "jvm"
               case CompileBackend.Native => "native"
               case CompileBackend.Auto   => if (detectCCompiler().isDefined) "native" else "jvm"
             }
 
             chosen match {
+              case "wasm" =>
+                val base = outputPath.toString.stripSuffix(".wasm")
+                val wasm = Paths.get(base + ".wasm")
+                val js = Paths.get(base + ".mjs")
+                try {
+                  val binary = WasmEmitter.emit(extracted)
+                  val runtime = scala.util.Using.resource(getClass.getResourceAsStream("/tautic/wasm.mjs"))(_.readAllBytes())
+                  Files.write(js, runtime)
+                  Files.write(wasm, binary)
+                  Right(CompileResult("wasm", wasm, None, extracted.manifest.verifiedProperties.size,
+                    extracted.manifest.erasedPropositions.size, extracted.manifest.isAxiomFree))
+                } catch {
+                  case scala.util.control.NonFatal(e) => Left(s"WebAssembly compilation failed: ${e.getMessage}")
+                }
               case "c" =>
                 val cOut =
                   if (outputPath.toString.endsWith(".c")) outputPath

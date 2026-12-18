@@ -4,7 +4,7 @@ import scala.collection.mutable
 import scala.util.control.NonFatal
 import tautic.elab.ElabEnv
 import tautic.kernel.*
-import tautic.runtime.{MachineActionMeta, MachineMeta, MachineServer}
+import tautic.runtime.{MachineActionMeta, MachineMeta, MachineDiscovery}
 import tautic.util.Json
 
 enum ModelCheckMode {
@@ -100,7 +100,7 @@ object ModelChecker {
   }
 
   private def findMachine(env: ElabEnv, name: Option[String]): Either[String, MachineMeta] = {
-    val machines = MachineServer.discoverMachines(env)
+    val machines = MachineDiscovery.discoverMachines(env)
     name.fold(machines.headOption)(requested => machines.find(_.name == requested)).toRight {
       val available = if (machines.isEmpty) "(none)" else machines.map(_.name).mkString(", ")
       s"No verified 'machine' found${name.fold("")(n => s" named '$n'")}. Available: $available"

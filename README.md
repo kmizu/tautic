@@ -2,6 +2,8 @@
 
 [English](README.md) | [日本語](README.ja.md) | [Documentation (GitHub Pages)](https://kmizu.github.io/tautic/)
 
+[Open the Tautic Playground](https://kmizu.github.io/tautic/playground/) to edit proofs, inspect goals and run WebAssembly in your browser. [WebAssembly CLI and browser guide](web/README.md)
+
 [Set up Zed or VS Code](docs/EDITORS.md) for `.taut` highlighting, diagnostics, hover, completion and document symbols via `tautic lsp`.
 
 A dependently-typed program verifier in Scala-style brace syntax, with a small trusted kernel and sound proof-erasing code extraction to Scala 3, TypeScript, JavaScript, Haskell, and OCaml.

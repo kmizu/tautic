@@ -31,6 +31,10 @@ class BackendParitySuite extends FunSuite {
     compareWithReference(CompileBackend.Jvm)
   }
 
+  test("WebAssembly matches the reference evaluator on BigInt, Unicode strings and AppIO") {
+    compareWithReference(CompileBackend.Wasm)
+  }
+
   sys.env.get("TAUTIC_UBSAN_CC").foreach { cc =>
     test(s"optimized C11 matches the reference under $cc with undefined behavior checks") {
       compareWithReference(CompileBackend.C, Some(cc))
@@ -82,6 +86,29 @@ class BackendParitySuite extends FunSuite {
       val command = backend match {
         case CompileBackend.Native => List(result.outputPath.toString)
         case CompileBackend.Jvm => List("java", "-jar", result.outputPath.toString)
+        case CompileBackend.Wasm =>
+          val driver = Files.writeString(temp.resolve("driver.mjs"), """
+            |import {load,runIO} from "./app.mjs";
+            |import fs from "node:fs";
+            |const lines = fs.readFileSync(0,"utf8").split(/\r?\n/);
+            |const app = await load(fs.readFileSync("app.wasm"));
+            |await runIO(app.main(), {
+            |  args: process.argv.slice(2), newline: (await import('node:os')).EOL,
+            |  readLine: () => lines.shift() ?? "",
+            |  write: text => process.stdout.write(text),
+            |  readFile(path) {
+            |    try { return fs.readFileSync(path,"utf8"); } catch { return null; }
+            |  },
+            |  writeFile(path,text) {
+            |    try {
+            |      fs.mkdirSync(new URL("./actual/nested/",import.meta.url),{recursive:true});
+            |      fs.writeFileSync(path,text);
+            |      return true;
+            |    } catch { return false; }
+            |  }
+            |});
+            |""".stripMargin)
+          List("node", driver.toString)
         case CompileBackend.C =>
           val binary = temp.resolve("sanitized")
           val compile = new ProcessBuilder(

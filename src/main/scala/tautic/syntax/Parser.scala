@@ -32,9 +32,9 @@ object Parser {
   private val trees = scala.collection.mutable.LinkedHashMap.empty[ParseKey, List[TopDecl]]
 
   def parseFile(file: String, source: String): Either[Diagnostic, List[TopDecl]] =
-    parseFile(file, source, List(java.nio.file.Path.of(".")))
+    parseFile(file, source, List(tautic.platform.Path.of(".")))
 
-  def parseFile(file: String, source: String, paths: List[java.nio.file.Path]): Either[Diagnostic, List[TopDecl]] =
+  def parseFile(file: String, source: String, paths: List[tautic.platform.Path]): Either[Diagnostic, List[TopDecl]] =
     SurfaceModules.resolve(file, source, paths).flatMap(_.parse())
 
   private[syntax] def parseResolved(file: String, source: String, tokens: => Either[Diagnostic, Vector[Token]],

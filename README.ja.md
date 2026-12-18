@@ -2,6 +2,8 @@
 
 [English](README.md) | [日本語](README.ja.md) | [ドキュメント (GitHub Pages / 日本語)](https://kmizu.github.io/tautic/#ja/home)
 
+[Tautic Playground](https://kmizu.github.io/tautic/playground/) でブラウザから証明の編集、目標の確認、WebAssembly の実行を試せます。[ブラウザ版と CLI の使い方](web/README.md)
+
 [Zed / VS Code の導入手順](docs/ja/EDITORS.md)。`.taut` を開くと、色分けに加えて `tautic lsp` の診断、ホバー、補完、アウトラインを使える。
 
 インデント非依存の Scala 風ブレース構文を採用した依存型プログラム検証器です。小規模な信頼カーネル（Trusted Kernel）による厳密な検証と、証明項を完全に消去する Scala 3 / TypeScript / JavaScript / Haskell / OCaml へのコード抽出機能を備えています。

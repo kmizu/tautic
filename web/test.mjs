@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { install, check, info, compile } from './target/site/compiler.mjs';
+import { load, run, display } from './target/site/wasm.mjs';
+
+const sources = JSON.parse(fs.readFileSync('target/site/sources.json'));
+install(sources);
+const welcome = sources['Welcome.taut'];
+const verify = (path, text = sources[path]) => JSON.parse(check(path, text));
+function build(path, text) {
+  const r = verify(path, text);
+  assert.equal(r.error, undefined, path + ': ' + r.error?.message);
+  assert.deepEqual(r.holes, [], path);
+  assert.equal(r.axiomFree, true, path);
+  const bytes = compile();
+  assert(WebAssembly.validate(bytes), path);
+  return bytes;
+}
+const step = (span) => JSON.parse(info(span.startLine - 1, span.startCol - 1));
+const { steps } = verify('Welcome.taut');
+assert.equal(step(steps[0]).goals[0].normalizedTarget, '42z === 42z');
+assert.equal(step(steps[0]).remaining, 0);
+assert(step(steps[2]).goals[0].hypotheses.some((h) => h.name === 'h' && h.type === 'P'));
+assert.equal(await run(await load(compile())), 42n);
+assert.equal(await run(await load(build('Welcome.taut', welcome.replace('21z', '50z')))), 100n);
+const broken = verify('Welcome.taut', welcome.replace('42z', '43z'));
+assert(broken.error);
+assert.throws(compile);
+const open = verify('Welcome.taut', welcome.replace('    refl', '    ?'));
+assert.equal(step(open.holes[0]).phase, 'Hole');
+assert.throws(compile);
+assert.equal(verify('Welcome.taut', welcome.replace('    refl', '    sorry')).axiomFree, false);
+assert.throws(compile);
+assert(verify('examples/HelloProof.taut').directives.some((d) => d.directive === 'eval'));
+const files = new Map([['./input.txt', 'hi']]);
+for (const [file, expected] of [
+  ['HelloApp', 'Hello, Alice! Total = $1320\n'],
+  ['QuickEffects', 'Hello Tautic\n'],
+  ['QuickTasks', 'a.txt\nb.txt\ncharacters=2\n'],
+]) {
+  const api = await load(build('examples/' + file + '.taut'));
+  let output = '';
+  const result = await run(api, {
+    files,
+    args: ['Alice'],
+    stdin: ['Tautic'],
+    write: (s) => {
+      output += s;
+    },
+  });
+  assert.equal(output, expected, file);
+  if (file === 'QuickEffects') assert.equal(display(result), 'Hello Tautic');
+}
+assert.equal(files.get('./a.txt'), 'hi');
+assert.equal(files.get('./b.txt'), 'hi');
+const pure = await load(build('Test.taut', 'import IO.*\ndef main: IO[Nat] = { IO.Pure[Nat](3) }'));
+assert.equal(display(await run(pure)), '3');
+install({ ...sources, 'local/Helper.taut': 'object Helper { def answer: BigInt = { 99z } }' });
+const imported = await load(
+  build('local/Client.taut', 'import Helper.*\ndef main: BigInt = { answer }'),
+);
+assert.equal(await run(imported), 99n);
+install(sources);
+console.log('Proof stepping, invalidation, directives, Wasm, IO and virtual files passed.');
+if (process.argv.includes('--all')) {
+  for (const file of Object.keys(sources)) {
+    await load(build(file));
+    console.log('OK', file);
+  }
+}

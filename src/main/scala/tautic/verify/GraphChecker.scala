@@ -4,7 +4,7 @@ import scala.collection.mutable
 import scala.util.control.NonFatal
 import tautic.elab.ElabEnv
 import tautic.kernel.*
-import tautic.runtime.{MachineMeta, MachineServer}
+import tautic.runtime.{MachineMeta, MachineDiscovery}
 import tautic.util.Json
 
 enum GraphCheckMode {
@@ -55,7 +55,7 @@ final case class GraphCheckReport(
 ) {
   def formatHuman: String = {
     val sb = new StringBuilder()
-    sb.append(s"[MODEL CHECK ${status.toUpperCase(java.util.Locale.ROOT)}] machine=$machineName mode=$mode\n")
+    sb.append(s"[MODEL CHECK ${status.map(_.toUpper)}] machine=$machineName mode=$mode\n")
     sb.append(s"  states=$statesExplored transitions=$transitionsExplored maxDepth=$maxDepthReached absorbing=$absorbingStates\n")
     sb.append(s"  coverage=$coverage depthLimit=${depthLimit.fold("unbounded")(_.toString)} stateLimit=$stateLimit\n")
     if (sampledActions.nonEmpty) sb.append(s"  sampled arguments: ${sampledActions.mkString(", ")}\n")
@@ -117,7 +117,7 @@ object GraphChecker {
     if (maxDepth < 0 || maxStates <= 0) return Left("Expected depth >= 0 and maxStates > 0.")
     if (!exhaustive && maxDepth == 0 && mode.isInstanceOf[GraphCheckMode.Step])
       return Left("A step check requires positive depth.")
-    val machines = MachineServer.discoverMachines(env)
+    val machines = MachineDiscovery.discoverMachines(env)
     val metaOpt = machineNameOpt match {
       case Some(n) => machines.find(_.name == n)
       case None    => machines.headOption
@@ -162,7 +162,7 @@ object GraphChecker {
     val initState = NbE.evaluate(kEnv, Nil, Term.Const(s"${meta.name}_init"), initFuel)
     val invFn = NbE.evaluate(kEnv, Nil, Term.Const(s"${meta.name}_Inv"), initFuel)
     val predicate = mode.predicate.map(NbE.evaluate(kEnv, Nil, _, initFuel))
-    val modeLabel = mode.productPrefix.toLowerCase(java.util.Locale.ROOT)
+    val modeLabel = mode.productPrefix.map(_.toLower)
 
     // Prefer actual program constants over fallback samples.
     val zLits = mutable.LinkedHashSet[BigInt](0, 1, -1)
