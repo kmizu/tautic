@@ -1,0 +1,77 @@
+object Mathematics {
+  import Prelude.*
+  import Nat.*
+  import FiniteSum.*
+  import Divisibility.*
+  import Diagonal.*
+
+  // A witness, rather than a case split on parity.
+  property consecutiveEven(n: Nat): 2 divides (n * (n + 1)) = by {
+    exists(triangular(n))
+    symmetry
+    exact(gauss(n))
+  }
+
+  property dvdSumRange(d: Nat, f: Nat => Nat, h: forall (i: Nat) => d divides f(i), n: Nat):
+    d divides sumRange(f, n) = by {
+    induction(n) {
+      case Zero => { exact(dvdZero(d)) }
+      case Succ(k, ih) => {
+        exact(dvdAdd(d, sumRange(f, k), f(k), ih, h(k)))
+      }
+    }
+  }
+
+  def nextTriangle(i: Nat): Nat = { triangular(Nat.Succ(i)) }
+  def tetrahedral(n: Nat): Nat = { sumRange(nextTriangle, n) }
+
+  property tetrahedralStep(n: Nat):
+    tetrahedral(Nat.Succ(n)) === tetrahedral(n) + triangular(Nat.Succ(n)) = by { refl }
+
+  property sixTriangles(n: Nat): 6 * triangular(n) === 3 * (n * (n + 1)) = {
+    calc {
+      6 * triangular(n)
+      === 3 * (2 * triangular(n)) by { arith }
+      === 3 * (n * (n + 1)) by { rewrite(gauss(n)); refl }
+    }
+  }
+
+  property tetrahedralFormula(n: Nat): 6 * tetrahedral(n) === n * (n + 1) * (n + 2) = by {
+    induction(n) {
+      case Zero => { refl }
+      case Succ(k, ih) => {
+        rewrite(tetrahedralStep(k))
+        rewrite(mulDistribLeft(6, tetrahedral(k), triangular(Nat.Succ(k))))
+        rewrite(ih)
+        rewrite(sixTriangles(Nat.Succ(k)))
+        arith
+      }
+    }
+  }
+
+  property threeConsecutive(n: Nat): 6 divides (n * (n + 1) * (n + 2)) = by {
+    exists(tetrahedral(n))
+    symmetry
+    exact(tetrahedralFormula(n))
+  }
+
+  property complementHasNoFixedPoint(b: Bool): b !== notBool(b) = by {
+    cases(b) {
+      case True => { exact(trueIsNotFalse) }
+      case False => { intro(h); apply(trueIsNotFalse); symmetry; exact(h) }
+    }
+  }
+
+  // No enumeration of all binary sequences, even up to pointwise equality.
+  property uncountableCantorSpace(rows: Nat => Nat => Bool):
+    not weaklySurjective[Nat, Bool](rows) = by {
+    intro(onto)
+    obtain(bit, fixed) = lawvere[Nat, Bool](rows, onto, notBool)
+    exact(complementHasNoFixedPoint(bit, fixed))
+  }
+
+  #axioms threeConsecutive
+  #axioms uncountableCantorSpace
+  #axioms cantor
+  #eval tetrahedral(4)
+}

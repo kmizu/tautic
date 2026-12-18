@@ -542,7 +542,8 @@ async function init() {
       add(group, 'option', path.split('/').pop()).value = path;
   }
   for (const key of ['examples', 'open', 'save', 'reset']) $(key).disabled = false;
-  selectFile('Welcome.taut');
+  const requested = new URLSearchParams(location.search).get('file');
+  selectFile(requested && Object.hasOwn(sources, requested) ? requested : 'Welcome.taut');
   worker.postMessage({ type: 'init', files: sources });
 }
 init().catch((e) => {

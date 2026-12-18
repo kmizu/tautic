@@ -28,6 +28,19 @@ class StdlibSuite extends FunSuite {
     assert(env.kernelEnv.defs.contains("trueIsNotFalse"))
   }
 
+  test("Mathematics exports total, axiom-free proofs") {
+    for ((file, names) <- List(
+      "FiniteSum.taut" -> List("sumRangeSteps", "sumRangeAdd", "sumRangeScale", "gauss", "sumOdds", "sumSquares", "sumCubes"),
+      "Divisibility.taut" -> List("dvdTrans", "dvdAdd", "dvdLinearCombination"),
+      "Diagonal.taut" -> List("lawvere", "cantorDiagonal", "cantor")
+    )) {
+      val env = checkStdlibFile(file)
+      assert(env.holes.isEmpty)
+      assert(env.kernelEnv.allPartialDefs.isEmpty)
+      for (name <- names) assert(env.kernelEnv.defs(name).isProperty, name)
+    }
+  }
+
   test("Nat.taut verifies all arithmetic properties 100% axiom-free") {
     val env = checkStdlibFile("Nat.taut")
     for (thm <- List("addZeroRight", "addComm", "addAssoc", "mulZeroRight", "mulComm", "mulAssoc", "bleTotal", "zeroNotSucc", "succInjective")) {

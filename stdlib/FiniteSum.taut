@@ -1,0 +1,154 @@
+object FiniteSum {
+  import Prelude.*
+  import Nat.*
+
+  property mulDistribLeft(a: Nat, b: Nat, c: Nat): a * (b + c) === a * b + a * c = by {
+    rewrite(mulComm(a, b + c))
+    rewrite(mulDistribRight(b, c, a))
+    rewrite(mulComm(b, a))
+    rewrite(mulComm(c, a))
+    refl
+  }
+
+  // The half-open interval [0, n).
+  def sumRange(f: Nat => Nat, n: Nat): Nat = {
+    n match {
+      case Nat.Zero => 0
+      case Nat.Succ(k) => sumRange(f, k) + f(k)
+    }
+  }
+
+  property sumRangeSucc(f: Nat => Nat, n: Nat):
+    sumRange(f, Nat.Succ(n)) === sumRange(f, n) + f(n) = by { refl }
+
+  property sumRangeCongr(f: Nat => Nat, g: Nat => Nat, h: forall (i: Nat) => f(i) === g(i), n: Nat):
+    sumRange(f, n) === sumRange(g, n) = by {
+    induction(n) {
+      case Zero => { refl }
+      case Succ(k, ih) => {
+        rewrite(sumRangeSucc(f, k))
+        rewrite(sumRangeSucc(g, k))
+        rewrite(ih)
+        rewrite(h(k))
+        refl
+      }
+    }
+  }
+
+  def pointAdd(f: Nat => Nat, g: Nat => Nat, i: Nat): Nat = { f(i) + g(i) }
+  def pointScale(c: Nat, f: Nat => Nat, i: Nat): Nat = { c * f(i) }
+
+  property sumRangeAdd(f: Nat => Nat, g: Nat => Nat, n: Nat):
+    sumRange(pointAdd(f, g), n) === sumRange(f, n) + sumRange(g, n) = by {
+    induction(n) {
+      case Zero => { refl }
+      case Succ(k, ih) => {
+        rewrite(sumRangeSucc(pointAdd(f, g), k))
+        rewrite(sumRangeSucc(f, k))
+        rewrite(sumRangeSucc(g, k))
+        rewrite(ih)
+        unfold(pointAdd)
+        arith
+      }
+    }
+  }
+
+  property sumRangeScale(c: Nat, f: Nat => Nat, n: Nat):
+    sumRange(pointScale(c, f), n) === c * sumRange(f, n) = by {
+    induction(n) {
+      case Zero => { symmetry; exact(mulZeroRight(c)) }
+      case Succ(k, ih) => {
+        rewrite(sumRangeSucc(pointScale(c, f), k))
+        rewrite(sumRangeSucc(f, k))
+        rewrite(ih)
+        symmetry
+        exact(mulDistribLeft(c, sumRange(f, k), f(k)))
+      }
+    }
+  }
+
+  // Telescoping without subtraction or a monotonicity side condition.
+  property sumRangeSteps(f: Nat => Nat, delta: Nat => Nat,
+    step: forall (i: Nat) => f(Nat.Succ(i)) === f(i) + delta(i), n: Nat):
+    f(n) === f(0) + sumRange(delta, n) = by {
+    induction(n) {
+      case Zero => { symmetry; exact(addZeroRight(f(0))) }
+      case Succ(k, ih) => {
+        rewrite(step(k))
+        rewrite(ih)
+        rewrite(sumRangeSucc(delta, k))
+        exact(addAssoc(f(0), sumRange(delta, k), delta(k)))
+      }
+    }
+  }
+
+  def nextNat(i: Nat): Nat = { 1 + i }
+  def triangular(n: Nat): Nat = { sumRange(nextNat, n) }
+
+  property triangularSucc(n: Nat):
+    triangular(Nat.Succ(n)) === triangular(n) + (1 + n) = by { refl }
+
+  property gauss(n: Nat): 2 * triangular(n) === n * (n + 1) = by {
+    induction(n) {
+      case Zero => { refl }
+      case Succ(k, ih) => {
+        rewrite(triangularSucc(k))
+        rewrite(mulDistribLeft(2, triangular(k), 1 + k))
+        rewrite(ih)
+        arith
+      }
+    }
+  }
+
+  def oddAt(i: Nat): Nat = { 2 * i + 1 }
+  def cube(x: Nat): Nat = { x * x * x }
+  def nextCube(i: Nat): Nat = { cube(1 + i) }
+
+  property sumOdds(n: Nat): sumRange(oddAt, n) === n * n = by {
+    induction(n) {
+      case Zero => { refl }
+      case Succ(k, ih) => {
+        rewrite(sumRangeSucc(oddAt, k))
+        rewrite(ih)
+        unfold(oddAt)
+        arith
+      }
+    }
+  }
+
+  property squareAdd(a: Nat, b: Nat):
+    (a + b) * (a + b) === a * a + (2 * a * b + b * b) = by { arith }
+
+  // Nicomachus: 1³ + ... + n³ = (1 + ... + n)².
+  property sumCubes(n: Nat): sumRange(nextCube, n) === triangular(n) * triangular(n) = by {
+    induction(n) {
+      case Zero => { refl }
+      case Succ(k, ih) => {
+        rewrite(sumRangeSucc(nextCube, k))
+        rewrite(ih)
+        rewrite(triangularSucc(k))
+        rewrite(squareAdd(triangular(k), 1 + k))
+        rewrite(gauss(k))
+        unfold(nextCube)
+        unfold(cube)
+        arith
+      }
+    }
+  }
+
+  def nextSquare(i: Nat): Nat = { (1 + i) * (1 + i) }
+
+  property sumSquares(n: Nat):
+    6 * sumRange(nextSquare, n) === n * (n + 1) * (2 * n + 1) = by {
+    induction(n) {
+      case Zero => { refl }
+      case Succ(k, ih) => {
+        rewrite(sumRangeSucc(nextSquare, k))
+        rewrite(mulDistribLeft(6, sumRange(nextSquare, k), nextSquare(k)))
+        rewrite(ih)
+        unfold(nextSquare)
+        arith
+      }
+    }
+  }
+}

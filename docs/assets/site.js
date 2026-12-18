@@ -18,10 +18,14 @@
     { num: "16", file: "AI_AGENT_GUIDE.md", group: "internals", title: { en: "AI Agent Guide", ja: "AI エージェント連携ガイド" }, desc: { en: "Using the NDJSON server for LLM proof synthesis, MCTS, and CLI verification.", ja: "NDJSON サーバによる LLM 証明合成、木探索、CLI 自動検証ワークフロー。" } },
     { num: "17", file: "AI_PROTOCOL.md", group: "internals", title: { en: "JSON-RPC Protocol Reference", ja: "JSON-RPC プロトコル仕様" }, desc: { en: "Method reference for proveGoal, step, batchStep, falsify, autoVerify, diagnose, eval, findSpecs, synthHoles, modelCheck, and extract.", ja: "proveGoal / step / batchStep / falsify / autoVerify / diagnose / eval / findSpecs / synthHoles / modelCheck / extract の仕様一覧。" } },
     { num: "18", file: "NATIVE_AND_MODEL_CHECKING.md", group: "manual", title: { en: "Native Compilation, Model Checking & SInt16/32/64", ja: "直接コンパイル・内蔵モデル検査・固定幅整数" }, desc: { en: "Zero-extract tautic compile (C11 native / JDK 25 JAR), built-in BFS #model_check, SInt8/16/32/64, and Math/Set/Csv/Cli stdlib.", ja: "extract 不要の tautic compile（C11 ネイティブ / JDK 25 JAR）、内蔵 BFS #model_check、SInt8/16/32/64、Math/Set/Csv/Cli 標準ライブラリ。" } },
-    { num: "19", file: "EDITORS.md", group: "manual", title: { en: "Zed and VS Code", ja: "Zed と VS Code" }, desc: { en: "Install the extensions and connect to tautic lsp.", ja: "拡張の導入と tautic lsp の接続確認。" } }
+    { num: "19", file: "EDITORS.md", group: "manual", title: { en: "Zed and VS Code", ja: "Zed と VS Code" }, desc: { en: "Install the extensions and connect to tautic lsp.", ja: "拡張の導入と tautic lsp の接続確認。" } },
+    { num: "20", file: "MATHEMATICS.md", group: "manual", title: { en: "Mathematical proofs for Lean users", ja: "Lean ユーザーのための数学の証明" }, desc: { en: "Finite sums, divisibility, Lawvere’s fixed-point theorem and Cantor’s diagonal argument.", ja: "有限和と整除性、Lawvere の不動点定理、カントールの対角線論法。" } }
   ];
 
   const STDLIB_MODULES = [
+    { mod: "stdlib/Diagonal.taut", en: "Lawvere’s fixed-point theorem and Cantor’s diagonal argument", ja: "Lawvere の不動点定理とカントールの対角線論法" },
+    { mod: "stdlib/FiniteSum.taut", en: "Finite sums, telescoping, powers and triangular numbers", ja: "有限和、望遠和、べき乗和と三角数" },
+    { mod: "stdlib/Divisibility.taut", en: "Divisibility of natural numbers and linear combinations", ja: "自然数の整除性と線形結合" },
     { mod: "stdlib/Prelude.taut", en: "Core logic (Prop, Eq, And, Or, Not, Exists, Subset, Pair, Bool, Either)", ja: "基本論理（Prop, Eq, And, Or, Not, Exists, Subset, Pair, Bool, Either）" },
     { mod: "stdlib/Nat.taut", en: "Natural numbers, +, *, -, comparison, commutative semiring & order laws", ja: "自然数、加算・乗算・減算、比較演算、可換半環と順序の諸性質" },
     { mod: "stdlib/Int.taut", en: "Canonical signed integers (no -0), arithmetic, and 0-axiom group/ring properties", ja: "一意表現の符号付き整数（-0 なし）、四則演算、公理 0 の代数性質" },

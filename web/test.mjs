@@ -66,6 +66,13 @@ assert.throws(compile);
 assert.equal(verify('Welcome.taut', welcome.replace('    refl', '    sorry')).axiomFree, false);
 assert.throws(compile);
 assert(verify('examples/HelloProof.taut').directives.some((d) => d.directive === 'eval'));
+const math = 'examples/Mathematics.taut';
+const theorem = verify(math);
+assert.equal(theorem.error, undefined);
+assert(theorem.axiomFree && usedLibrary());
+assert.equal(theorem.holes.length, 0);
+assert.equal(theorem.directives.filter(d => d.directive === 'axioms').length, 3);
+assert(verify(math, sources[math].replace('6 divides', '7 divides')).error);
 for (const [file, expected] of [
   ['StreamSum', '9\n'],
   ['HelloApp', 'Hello, Alice! Total = $1320\n'],

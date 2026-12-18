@@ -4,6 +4,8 @@
 
 [Open the Tautic Playground](https://kmizu.github.io/tautic/playground/) to edit proofs, inspect goals and run WebAssembly in your browser. [WebAssembly CLI and browser guide](web/README.md)
 
+**Coming from Lean?** [Explore the proofs](https://kmizu.github.io/tautic/playground/?file=examples/Mathematics.taut) that six divides the product of three consecutive naturals and that no sequence lists all binary streams. [Mathematical proofs for Lean users](docs/MATHEMATICS.md) · [Source](examples/Mathematics.taut)
+
 [Set up Zed or VS Code](docs/EDITORS.md) for `.taut` highlighting, diagnostics, hover, completion and document symbols via `tautic lsp`.
 
 A dependently-typed program verifier in Scala-style brace syntax, with a small trusted kernel and sound proof-erasing code extraction to Scala 3, TypeScript, JavaScript, Haskell, and OCaml.

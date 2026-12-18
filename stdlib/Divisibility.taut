@@ -1,0 +1,56 @@
+object Divisibility {
+  import Prelude.*
+  import Nat.*
+
+  infix(55, none) def divides(d: Nat, n: Nat): Prop = {
+    exists (k: Nat) => n === d * k
+  }
+
+  property dvdRefl(n: Nat): n divides n = by {
+    exists(1)
+    symmetry
+    exact(mulOneRight(n))
+  }
+
+  property dvdZero(d: Nat): d divides 0 = by {
+    exists(0)
+    symmetry
+    exact(mulZeroRight(d))
+  }
+
+  property dvdTrans(a: Nat, b: Nat, c: Nat, ab: a divides b, bc: b divides c): a divides c = by {
+    obtain(k, hk) = ab
+    obtain(m, hm) = bc
+    exists(k * m)
+    rewrite(hm)
+    rewrite(hk)
+    exact(mulAssoc(a, k, m))
+  }
+
+  property oneDvd(n: Nat): 1 divides n = by {
+    exists(n)
+    symmetry
+    exact(mulOneLeft(n))
+  }
+
+  property dvdAdd(d: Nat, a: Nat, b: Nat, ha: d divides a, hb: d divides b): d divides (a + b) = by {
+    obtain(k, hk) = ha
+    obtain(m, hm) = hb
+    exists(k + m)
+    rewrite(hk)
+    rewrite(hm)
+    arith
+  }
+
+  property dvdMul(d: Nat, n: Nat, c: Nat, h: d divides n): d divides (n * c) = by {
+    obtain(k, hk) = h
+    exists(k * c)
+    rewrite(hk)
+    exact(mulAssoc(d, k, c))
+  }
+
+  property dvdLinearCombination(d: Nat, a: Nat, b: Nat, x: Nat, y: Nat,
+    ha: d divides a, hb: d divides b): d divides (a * x + b * y) = by {
+    exact(dvdAdd(d, a * x, b * y, dvdMul(d, a, x, ha), dvdMul(d, b, y, hb)))
+  }
+}
