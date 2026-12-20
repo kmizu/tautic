@@ -1,0 +1,84 @@
+object Config {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Result.*
+  import StrMap.*
+
+  def configLine(line: String, acc: StrMap[String]): Result[String, StrMap[String]] = {
+    val text = strTrim(line)
+    if (isEmpty(text) || strStartsWith(text, "#")) {
+      Result.Ok[String, StrMap[String]](acc)
+    } else {
+      strSplitOnce("=", text) match {
+        case Option.None => Result.Err[String, StrMap[String]]("expected key=value")
+        case Option.Some(parts) => {
+          val key = strTrim(parts.first)
+          if (isEmpty(key)) Result.Err[String, StrMap[String]]("empty key")
+          else if (strMapContains[String](acc,key)) Result.Err[String, StrMap[String]]("duplicate key: " ++ key)
+          else Result.Ok[String, StrMap[String]](strMapPut[String](acc,key,strTrim(parts.second)))
+        }
+      }
+    }
+  }
+
+  def configLines(lines: List[String], n: BigInt, acc: StrMap[String]): Result[String, StrMap[String]] = {
+    lines match {
+      case List.Nil => Result.Ok[String, StrMap[String]](acc)
+      case List.Cons(line, tail) =>
+        if (0z <= strIndexOf(line, "\n")) {
+          Result.Err[String, StrMap[String]]("configuration line limit reached")
+        } else {
+          configLine(line, acc) match {
+            case Result.Err(e) => Result.Err[String, StrMap[String]]("line " ++ bigIntToString(n) ++ ": " ++ e)
+            case Result.Ok(next) => configLines(tail, n + 1z, next)
+          }
+        }
+    }
+  }
+
+  def parseConfigBounded(n: Nat, s: String): Result[String, StrMap[String]] = {
+    configLines(strSplitBounded(n, "\n", s), 1z, strMapEmpty[String])
+  }
+
+  def parseConfig(s: String): Result[String, StrMap[String]] = { parseConfigBounded(128,s) }
+
+  def configRequired(m: StrMap[String], key: String): Result[String, String] = {
+    strMapGet[String](m, key) match {
+      case Option.None => Result.Err[String,String]("missing key: " ++ key)
+      case Option.Some(v) => Result.Ok[String,String](v)
+    }
+  }
+
+  def configInteger(m: StrMap[String], key: String): Result[String, BigInt] = {
+    configRequired(m, key) match {
+      case Result.Err(e) => Result.Err[String,BigInt](e)
+      case Result.Ok(s) => parseBigInt(s) match {
+        case Option.None => Result.Err[String,BigInt]("invalid integer: " ++ key)
+        case Option.Some(v) => Result.Ok[String,BigInt](v)
+      }
+    }
+  }
+
+  def configBool(m: StrMap[String], key: String): Result[String, Bool] = {
+    configRequired(m, key) match {
+      case Result.Err(e) => Result.Err[String,Bool](e)
+      case Result.Ok(s) =>
+        if (s == "true") Result.Ok[String,Bool](true)
+        else if (s == "false") Result.Ok[String,Bool](false)
+        else Result.Err[String,Bool]("invalid boolean: " ++ key)
+    }
+  }
+
+  property configPreservesValue: parseConfig("# test\r\n a = b=c #1\r\n") ===
+    Result.Ok[String,StrMap[String]](strMapPut[String](strMapEmpty[String],"a","b=c #1")) = by { refl }
+  property configDuplicate: parseConfig("k=1\nk=2") ===
+    Result.Err[String,StrMap[String]]("line 2: duplicate key: k") = by { refl }
+  property configLimit: resIsErr[String,StrMap[String]](parseConfigBounded(0,"a=1\nb=2")) === true = by { refl }
+  property configFalse: configBool(strMapPut[String](strMapEmpty[String],"flag","false"),"flag") ===
+    Result.Ok[String,Bool](false) = by { refl }
+  property configBadFlag: configBool(strMapPut[String](strMapEmpty[String],"flag","flase"),"flag") ===
+    Result.Err[String,Bool]("invalid boolean: flag") = by { refl }
+  property configPort: configInteger(strMapPut[String](strMapEmpty[String],"port","9000"),"port") ===
+    Result.Ok[String,BigInt](9000z) = by { refl }
+}

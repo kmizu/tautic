@@ -1,0 +1,37 @@
+[
+  {
+    "name": "order only empty items",
+    "stdin": [
+      "{\"items\":[{\"sku\":\"A\",\"stock\":3},{\"sku\":\"B\",\"stock\":0}]}"
+    ],
+    "stdout": "[\"B\"]\n"
+  },
+  {
+    "name": "missing field",
+    "stdin": [
+      "{\"items\":[{\"sku\":\"A\",\"stock\":0},{\"sku\":\"B\"}]}"
+    ],
+    "stdout": "error: /items/1/stock: missing field\n"
+  },
+  {
+    "name": "wrong type",
+    "stdin": [
+      "{\"items\":false}"
+    ],
+    "stdout": "error: /items: expected array\n"
+  },
+  {
+    "name": "negative quantity",
+    "stdin": [
+      "{\"items\":[{\"sku\":\"A\",\"stock\":-1}]}"
+    ],
+    "stdout": "error: /items/0/stock: negative stock\n"
+  },
+  {
+    "name": "duplicate field",
+    "stdin": [
+      "{\"items\":[{\"sku\":\"A\",\"stock\":1,\"stock\":2}]}"
+    ],
+    "stdout": "error: /items/0/stock: duplicate field\n"
+  }
+]

@@ -1,0 +1,45 @@
+object StockCheck {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Result.*
+  import JsonDecode.*
+  import AppIO.*
+
+  case class StockItem(sku: String, available: BigInt)
+
+  def readStock(j: Json): Result[DecodeError, StockItem] = {
+    decodeField[String]("sku",decodeString,j) match {
+      case Result.Err(e) => Result.Err[DecodeError,StockItem](e)
+      case Result.Ok(sku) => decodeField[BigInt]("stock",decodeInteger,j) match {
+        case Result.Err(e) => Result.Err[DecodeError,StockItem](e)
+        case Result.Ok(q) => if (q < 0z) Result.Err[DecodeError,StockItem](DecodeError("/stock","negative stock"))
+          else Result.Ok[DecodeError,StockItem](StockItem(sku,q))
+      }
+    }
+  }
+
+  def readInventory(j: Json): Result[DecodeError,List[StockItem]] = {
+    decodeField[List[StockItem]]("items",(xs: Json) => decodeArray[StockItem](readStock,xs),j)
+  }
+
+  def needsOrder(s: String): String = {
+    decodeDocument[List[StockItem]](readInventory,s) match {
+      case Result.Err(e) => "error: " ++ e
+      case Result.Ok(items) => {
+        val empty = filter[StockItem]((item: StockItem) => item.available == 0z,items)
+        jsonEncode(jArr(map[StockItem,Json]((item: StockItem) => jStr(item.sku),empty)))
+      }
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val input <- readLine
+      printLine(needsOrder(input))
+    }
+  }
+
+  property errorLocation: needsOrder("{\"items\":[{\"sku\":\"A\",\"stock\":false}]}") ===
+    "error: /items/0/stock: expected integer" = by { refl }
+}

@@ -1,0 +1,70 @@
+object Aggregate {
+  import Prelude.*
+  import List.*
+  import Math.*
+  import StrMap.*
+  import Sequence.*
+
+  case class Summary(size: BigInt, total: BigInt, low: BigInt, high: BigInt)
+
+  def sample(x: BigInt): Summary = { Summary(1z, x, x, x) }
+  def combineSummary(a: Summary, b: Summary): Summary = {
+    Summary(a.size + b.size, a.total + b.total, minBigInt(a.low,b.low), maxBigInt(a.high,b.high))
+  }
+
+  def summarize(xs: List[BigInt]): Option[Summary] = {
+    xs match {
+      case List.Nil => Option.None[Summary]
+      case List.Cons(x, tail) => summarize(tail) match {
+        case Option.None => Option.Some[Summary](sample(x))
+        case Option.Some(s) => Option.Some[Summary](combineSummary(sample(x), s))
+      }
+    }
+  }
+
+  // Replace previous bindings so iteration and size see one entry per key.
+  def mapSet[V](m: StrMap[V], key: String, v: V): StrMap[V] = {
+    strMapPut[V](strMapRemove[V](m, key), key, v)
+  }
+
+  def mapIncrement(m: StrMap[BigInt], key: String, delta: BigInt): StrMap[BigInt] = {
+    mapSet[BigInt](m, key, strMapGetOrElse[BigInt](m, key, 0z) + delta)
+  }
+
+  def sumByKey(xs: List[Pair[String, BigInt]]): StrMap[BigInt] = {
+    xs match {
+      case List.Nil => strMapEmpty[BigInt]
+      case List.Cons(h, t) => mapIncrement(sumByKey(t), h.first, h.second)
+    }
+  }
+
+  def frequencies(xs: List[String]): StrMap[BigInt] = {
+    xs match {
+      case List.Nil => strMapEmpty[BigInt]
+      case List.Cons(h, t) => mapIncrement(frequencies(t), h, 1z)
+    }
+  }
+
+  def distinctStrings(xs: List[String]): List[String] = { strMapKeys[BigInt](frequencies(xs)) }
+
+  def groupByKey[A](key: A => String, xs: List[A]): StrMap[List[A]] = {
+    xs match {
+      case List.Nil => strMapEmpty[List[A]]
+      case List.Cons(h, t) => {
+        val groups = groupByKey[A](key, t)
+        val k = key(h)
+        val tail = strMapGetOrElse[List[A]](groups, k, List.Nil[A])
+        mapSet[List[A]](groups, k, List.Cons[A](h, tail))
+      }
+    }
+  }
+
+  property emptySummary: summarize(List.Nil[BigInt]) === Option.None[Summary] = by { refl }
+  property signedSamples: summarize([-5z,2z,0z]) === Option.Some[Summary](Summary(3z,-3z,-5z,2z)) = by { refl }
+  property stableKeys: distinctStrings(["b","a","b"]) === ["b","a"] = by { refl }
+  property repeatedKey: strMapSize[BigInt](frequencies(["a","b","a"])) === 2z = by { refl }
+  property groupedValues: strMapGet[List[String]](groupByKey[String]((v: String) => strSlice(v,0z,1z),
+    ["a1","b1","a2"]),"a") === Option.Some[List[String]](["a1","a2"]) = by { refl }
+  property repeatedSum: strMapGet[BigInt](sumByKey([Pair.Mk("x",7z),Pair.Mk("x",-2z)]),"x") ===
+    Option.Some[BigInt](5z) = by { refl }
+}

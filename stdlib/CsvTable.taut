@@ -1,0 +1,139 @@
+object CsvTable {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Result.*
+  import Sequence.*
+
+  // Cells and records are accumulated in reverse order until complete.
+  enum CellMode: Type {
+    case Start
+    case Plain
+    case Quoted
+    case Closed
+    case Invalid
+  }
+
+  case class CsvCursor(pos: BigInt, mode: CellMode, field: String,
+    cells: List[String], rows: List[List[String]])
+
+  def csvStart: CsvCursor = {
+    CsvCursor(0z, CellMode.Start, "", List.Nil[String], List.Nil[List[String]])
+  }
+
+  def csvEndRow(c: CsvCursor, pos: BigInt): CsvCursor = {
+    val row = reversed[String](List.Cons[String](c.field, c.cells))
+    CsvCursor(pos, CellMode.Start, "", List.Nil[String], List.Cons[List[String]](row, c.rows))
+  }
+
+  def csvData(c: CsvCursor, ch: String, mode: CellMode): CsvCursor = {
+    CsvCursor(c.pos + 1z, mode, c.field ++ ch, c.cells, c.rows)
+  }
+
+  def csvUnquoted(c: CsvCursor, ch: String, width: BigInt): CsvCursor = {
+    if (ch == ",") {
+      CsvCursor(c.pos + 1z, CellMode.Start, "", List.Cons[String](c.field,c.cells), c.rows)
+    } else if ((ch == "\r") || (ch == "\n")) {
+      csvEndRow(c, c.pos + width)
+    } else {
+      c.mode match {
+        case CellMode.Start =>
+          if (ch == "\"") csvData(c, "", CellMode.Quoted) else csvData(c, ch, CellMode.Plain)
+        case CellMode.Plain =>
+          if (ch == "\"") CsvCursor(c.pos, CellMode.Invalid, "", c.cells, c.rows) else csvData(c,ch,CellMode.Plain)
+        case CellMode.Closed =>
+          if (ch == "\"") csvData(c, "\"", CellMode.Quoted) else CsvCursor(c.pos, CellMode.Invalid, "", c.cells, c.rows)
+        case _ => c
+      }
+    }
+  }
+
+  def csvStep(s: String, c: CsvCursor): CsvCursor = {
+    val ch = strSlice(s, c.pos, c.pos + 1z)
+    c.mode match {
+      case CellMode.Quoted =>
+        if (ch == "\"") csvData(c, "", CellMode.Closed) else csvData(c,ch,CellMode.Quoted)
+      case _ => csvUnquoted(c, ch, if (strSlice(s,c.pos,c.pos + 2z) == "\r\n") 2z else 1z)
+    }
+  }
+
+  def csvDone(s: String, c: CsvCursor): Bool = {
+    c.mode match {
+      case CellMode.Invalid => true
+      case _ => strLen(s) <= c.pos
+    }
+  }
+
+  def csvBlock(n: Nat, s: String, c: CsvCursor): CsvCursor = {
+    n match {
+      case Nat.Zero => c
+      case Nat.Succ(k) => if (csvDone(s,c)) c else csvBlock(k, s, csvStep(s,c))
+    }
+  }
+
+  def csvBlocks(n: Nat, s: String, c: CsvCursor): CsvCursor = {
+    n match {
+      case Nat.Zero => c
+      case Nat.Succ(k) => if (csvDone(s,c)) c else csvBlocks(k, s, csvBlock(64,s,c))
+    }
+  }
+
+  def csvFinish(s: String, c: CsvCursor): Result[String, List[List[String]]] = {
+    c.mode match {
+      case CellMode.Invalid => Result.Err[String, List[List[String]]]("invalid CSV quote at offset " ++ bigIntToString(c.pos))
+      case _ =>
+        if (c.pos < strLen(s)) {
+          Result.Err[String, List[List[String]]]("CSV scan limit reached")
+        } else {
+          c.mode match {
+            case CellMode.Quoted => Result.Err[String, List[List[String]]]("unterminated CSV quote")
+            case _ => {
+              val complete = isEmpty(s) || strEndsWith(s,"\n") || strEndsWith(s,"\r")
+              val allRows = if (complete) c.rows else csvEndRow(c,c.pos).rows
+              Result.Ok[String, List[List[String]]](reversed[List[String]](allRows))
+            }
+          }
+        }
+    }
+  }
+
+  def parseCsvBounded(blocks: Nat, s: String): Result[String, List[List[String]]] = {
+    csvFinish(s, csvBlocks(blocks,s,csvStart))
+  }
+
+  // Scan short windows so Unicode slicing does not rescan the entire input
+  // for each character. Never cut a CRLF pair between windows.
+  def csvWindow(s: String, c: CsvCursor): CsvCursor = {
+    val boundary = c.pos + 2048z
+    val pair = strSlice(s,boundary - 1z,boundary + 1z)
+    val stop = if (pair == "\r\n") boundary + 1z else boundary
+    val page = strSlice(s,c.pos,stop)
+    val start = CsvCursor(0z,c.mode,c.field,c.cells,c.rows)
+    val out = csvBlocks(33,page,start)
+    CsvCursor(c.pos + out.pos,out.mode,out.field,out.cells,out.rows)
+  }
+
+  def csvPages(n: Nat, s: String, c: CsvCursor): CsvCursor = {
+    n match {
+      case Nat.Zero => c
+      case Nat.Succ(k) => if (csvDone(s,c)) c else csvPages(k,s,csvWindow(s,c))
+    }
+  }
+
+  def parseCsv(s: String): Result[String, List[List[String]]] = { csvFinish(s,csvPages(128,s,csvStart)) }
+
+  def quoteCsvCell(s: String): String = { "\"" ++ strReplace(s,"\"","\"\"") ++ "\"" }
+
+  def renderCsvRow(row: List[String]): String = { strJoin(",", map[String,String](quoteCsvCell,row)) }
+
+  def renderCsv(rows: List[List[String]]): String = {
+    strJoin("\r\n", map[List[String],String](renderCsvRow,rows))
+  }
+
+  property csvQuotedFields: parseCsv("a,\"b,c\",d\r\n\"x\"\"y\",\"a\nb\",") ===
+    Result.Ok[String,List[List[String]]]([["a","b,c","d"],["x\"y","a\nb",""]]) = by { refl }
+  property csvBadQuote: resIsErr[String,List[List[String]]](parseCsv("a\"b")) === true = by { refl }
+  property csvTruncated: resIsErr[String,List[List[String]]](parseCsvBounded(0,"a")) === true = by { refl }
+  property csvRoundTrip: parseCsv(renderCsv([["東京","a,b","\"",""]])) ===
+    Result.Ok[String,List[List[String]]]([["東京","a,b","\"",""]]) = by { refl }
+}

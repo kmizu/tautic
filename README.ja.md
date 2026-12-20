@@ -118,6 +118,7 @@ sbt "run serve"
 Web 版（日本語 / English）: https://kmizu.github.io/tautic/#ja/home
 
 - [はじめに](docs/ja/GETTING_STARTED.md)
+- [実用データ処理の標準ライブラリ（CSV・JSON・日付・金額）](docs/ja/DATA_LIBRARY.md)
 - [証明・タクティクと通常コードの関係](docs/ja/PROOFS_FOR_PROGRAMMERS.md)
 - [言語リファレンス](docs/ja/LANGUAGE.md)
 - [タクティク・クックブック](docs/ja/TACTICS_COOKBOOK.md)

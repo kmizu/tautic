@@ -1,0 +1,129 @@
+object Sequence {
+  import Prelude.*
+  import List.*
+  import Result.*
+
+  def reverseInto[A](xs: List[A], acc: List[A]): List[A] = {
+    xs match {
+      case List.Nil => acc
+      case List.Cons(h, t) => reverseInto[A](t, List.Cons[A](h, acc))
+    }
+  }
+
+  def reversed[A](xs: List[A]): List[A] = { reverseInto[A](xs, List.Nil[A]) }
+
+  def listTake[A](n: BigInt, xs: List[A]): List[A] = {
+    xs match {
+      case List.Nil => List.Nil[A]
+      case List.Cons(h, t) =>
+        if (n <= 0z) List.Nil[A] else List.Cons[A](h, listTake[A](n - 1z, t))
+    }
+  }
+
+  def listDrop[A](n: BigInt, xs: List[A]): List[A] = {
+    xs match {
+      case List.Nil => List.Nil[A]
+      case List.Cons(_, t) => if (n <= 0z) xs else listDrop[A](n - 1z, t)
+    }
+  }
+
+  def listAt[A](xs: List[A], i: BigInt): Option[A] = {
+    xs match {
+      case List.Nil => Option.None[A]
+      case List.Cons(h, t) =>
+        if (i < 0z) Option.None[A] else if (i == 0z) Option.Some[A](h) else listAt[A](t, i - 1z)
+    }
+  }
+
+  def listFind[A](p: A => Bool, xs: List[A]): Option[A] = {
+    xs match {
+      case List.Nil => Option.None[A]
+      case List.Cons(h, t) => if (p(h)) Option.Some[A](h) else listFind[A](p, t)
+    }
+  }
+
+  def listAll[A](p: A => Bool, xs: List[A]): Bool = {
+    xs match {
+      case List.Nil => true
+      case List.Cons(h, t) => if (p(h)) listAll[A](p, t) else false
+    }
+  }
+
+  def listAny[A](p: A => Bool, xs: List[A]): Bool = {
+    listFind[A](p, xs) match {
+      case Option.Some(_) => true
+      case Option.None => false
+    }
+  }
+
+  def listCount[A](p: A => Bool, xs: List[A]): BigInt = {
+    xs match {
+      case List.Nil => 0z
+      case List.Cons(h, t) => (if (p(h)) 1z else 0z) + listCount[A](p, t)
+    }
+  }
+
+  def listChoose[A, B](f: A => Option[B], xs: List[A]): List[B] = {
+    xs match {
+      case List.Nil => List.Nil[B]
+      case List.Cons(h, t) => f(h) match {
+        case Option.None => listChoose[A, B](f, t)
+        case Option.Some(b) => List.Cons[B](b, listChoose[A, B](f, t))
+      }
+    }
+  }
+
+  def listFlatMap[A, B](f: A => List[B], xs: List[A]): List[B] = {
+    xs match {
+      case List.Nil => List.Nil[B]
+      case List.Cons(h, t) => append[B](f(h), listFlatMap[A, B](f, t))
+    }
+  }
+
+  def listZip[A, B](xs: List[A], ys: List[B]): List[Pair[A, B]] = {
+    xs match {
+      case List.Nil => List.Nil[Pair[A, B]]
+      case List.Cons(x, xt) => ys match {
+        case List.Nil => List.Nil[Pair[A, B]]
+        case List.Cons(y, yt) => List.Cons[Pair[A, B]](Pair.Mk(x, y), listZip[A, B](xt, yt))
+      }
+    }
+  }
+
+  def listTraverseInto[E, A, B](f: A => Result[E, B], xs: List[A], acc: List[B]): Result[E, List[B]] = {
+    xs match {
+      case List.Nil => Result.Ok[E, List[B]](reversed[B](acc))
+      case List.Cons(h, t) => f(h) match {
+        case Result.Err(e) => Result.Err[E, List[B]](e)
+        case Result.Ok(b) => listTraverseInto[E, A, B](f,t,List.Cons[B](b,acc))
+      }
+    }
+  }
+
+  def listTraverse[E, A, B](f: A => Result[E, B], xs: List[A]): Result[E, List[B]] = {
+    listTraverseInto[E,A,B](f,xs,List.Nil[B])
+  }
+
+  def listFoldResult[E, A, B](step: B => A => Result[E,B], acc: B, xs: List[A]): Result[E,B] = {
+    xs match {
+      case List.Nil => Result.Ok[E,B](acc)
+      case List.Cons(h,t) => step(acc)(h) match {
+        case Result.Err(e) => Result.Err[E,B](e)
+        case Result.Ok(b) => listFoldResult[E,A,B](step,b,t)
+      }
+    }
+  }
+
+  property atHead[A](x: A, xs: List[A]): listAt[A](List.Cons[A](x, xs), 0z) === Option.Some[A](x) = by { refl }
+  property dropFirst[A](x: A, xs: List[A]): listDrop[A](1z, List.Cons[A](x, xs)) === listDrop[A](0z, xs) = by { refl }
+  property zipShort: listZip[String, BigInt](["a","b"], [1z]) === [Pair.Mk("a",1z)] = by { refl }
+  property choosePresent: listChoose[Option[String],String]((x: Option[String]) => x,
+    [Option.Some[String]("a"),Option.None[String],Option.Some[String]("b")]) === ["a","b"] = by { refl }
+  property emptyAll[A](p: A => Bool): listAll[A](p,List.Nil[A]) === true = by { refl }
+  property emptyAny[A](p: A => Bool): listAny[A](p,List.Nil[A]) === false = by { refl }
+  property takePage: listTake[BigInt](2z,listDrop[BigInt](1z,[1z,2z,3z,4z])) === [2z,3z] = by { refl }
+  property firstError: listTraverse[String,BigInt,BigInt](
+    (n: BigInt) => if (n < 0z) Result.Err[String,BigInt]("negative") else Result.Ok[String,BigInt](n),
+    [1z,-1z,2z]) === Result.Err[String,List[BigInt]]("negative") = by { refl }
+  property flattenPairs: listFlatMap[BigInt,BigInt]((n: BigInt) => [n,n],[1z,2z]) === [1z,1z,2z,2z] = by { refl }
+}

@@ -1,0 +1,70 @@
+object Calendar {
+  import Prelude.*
+  import String.*
+  import Decimal.*
+
+  case class CivilDate(year: BigInt, month: BigInt, day: BigInt)
+
+  def leapYear(y: BigInt): Bool = {
+    ((y % 4z) == 0z) && (((y % 100z) != 0z) || ((y % 400z) == 0z))
+  }
+
+  def daysInMonth(y: BigInt, m: BigInt): BigInt = {
+    if ((m < 1z) || (12z < m)) 0z
+    else if (m == 2z) { if (leapYear(y)) 29z else 28z }
+    else if ((m == 4z) || (m == 6z) || (m == 9z) || (m == 11z)) 30z
+    else 31z
+  }
+
+  def validDate(d: CivilDate): Bool = {
+    (1z <= d.year) && (d.year <= 9999z) && (1z <= d.day) && (d.day <= daysInMonth(d.year, d.month))
+  }
+
+  def checkedDate(y: BigInt, m: BigInt, day: BigInt): Option[CivilDate] = {
+    val d = CivilDate(y, m, day)
+    if (validDate(d)) Option.Some[CivilDate](d) else Option.None[CivilDate]
+  }
+
+  def parseDate(s: String): Option[CivilDate] = {
+    val y = strSlice(s, 0z, 4z)
+    val m = strSlice(s, 5z, 7z)
+    val d = strSlice(s, 8z, 10z)
+    if ((strLen(s) == 10z) && (s == (y ++ "-" ++ m ++ "-" ++ d)) && decimalDigits(y ++ m ++ d)) {
+      checkedDate(strToBigInt(y), strToBigInt(m), strToBigInt(d))
+    } else {
+      Option.None[CivilDate]
+    }
+  }
+
+  def formatDate(d: CivilDate): String = {
+    val y = bigIntToString(10000z + d.year)
+    strSlice(y, 1z, 5z) ++ "-" ++ twoDigits(d.month) ++ "-" ++ twoDigits(d.day)
+  }
+
+  // Count from 0001-01-01 (Monday), using a March-based month offset.
+  def dayNumber(d: CivilDate): BigInt = {
+    val y = d.year - 1z
+    val janFeb = if (d.month == 1z) 0z else 31z
+    val before = if (d.month <= 2z) janFeb
+      else 31z + daysInMonth(d.year, 2z) + (153z * (d.month - 3z) + 2z) / 5z
+    365z * y + y / 4z - y / 100z + y / 400z + before + d.day - 1z
+  }
+
+  def daysBetween(start: CivilDate, end: CivilDate): BigInt = { dayNumber(end) - dayNumber(start) }
+  def isoWeekday(d: CivilDate): BigInt = { dayNumber(d) % 7z + 1z }
+
+  def nextDay(d: CivilDate): Option[CivilDate] = {
+    if (!validDate(d)) Option.None[CivilDate]
+    else if (d.day < daysInMonth(d.year, d.month)) checkedDate(d.year, d.month, d.day + 1z)
+    else if (d.month < 12z) checkedDate(d.year, d.month + 1z, 1z)
+    else checkedDate(d.year + 1z, 1z, 1z)
+  }
+
+  property leapCentury: parseDate("2000-02-29") === Option.Some[CivilDate](CivilDate(2000z,2z,29z)) = by { refl }
+  property commonCentury: parseDate("1900-02-29") === Option.None[CivilDate] = by { refl }
+  property leapSpan: daysBetween(CivilDate(2024z,2z,28z), CivilDate(2024z,3z,1z)) === 2z = by { refl }
+  property yearSpan: daysBetween(CivilDate(2023z,12z,31z), CivilDate(2024z,1z,1z)) === 1z = by { refl }
+  property epochThursday: isoWeekday(CivilDate(1970z,1z,1z)) === 4z = by { refl }
+  property lastDay: nextDay(CivilDate(9999z,12z,31z)) === Option.None[CivilDate] = by { refl }
+  property earlyDate: formatDate(CivilDate(1z,1z,1z)) === "0001-01-01" = by { refl }
+}

@@ -1,0 +1,99 @@
+object SalesReport {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Result.*
+  import AppIO.*
+  import Config.*
+  import Calendar.*
+  import Decimal.*
+  import Aggregate.*
+  import Records.*
+
+  case class Sale(date: CivilDate, shop: String, amount: Decimal2)
+
+  def decodeSale(row: DataRow): Result[String,Sale] = {
+    val shop = strTrim(columnOr(row,"shop",""))
+    if (isEmpty(shop)) {
+      Result.Err[String,Sale](rowError(row.number,"missing shop"))
+    } else {
+      parseDate(columnOr(row,"date","")) match {
+        case Option.None => Result.Err[String,Sale](rowError(row.number,"invalid date"))
+        case Option.Some(d) => parseDecimal2(columnOr(row,"amount","")) match {
+          case Option.None => Result.Err[String,Sale](rowError(row.number,"invalid amount"))
+          case Option.Some(a) => Result.Ok[String,Sale](Sale(d,shop,a))
+        }
+      }
+    }
+  }
+
+  def reportRow(entry: Pair[String, BigInt]): List[String] = {
+    [entry.first, formatDecimal2(Decimal2(entry.second))]
+  }
+
+  def addSale(start: CivilDate, acc: StrMap[BigInt], row: DataRow): Result[String,StrMap[BigInt]] = {
+    decodeSale(row) match {
+      case Result.Err(e) => Result.Err[String,StrMap[BigInt]](e)
+      case Result.Ok(x) =>
+        if (daysBetween(start,x.date) < 0z) Result.Ok[String,StrMap[BigInt]](acc)
+        else Result.Ok[String,StrMap[BigInt]](mapIncrement(acc,x.shop,x.amount.minor))
+    }
+  }
+
+  def reportTotals(totals: StrMap[BigInt]): String = {
+    val entries = reversed[Pair[String,BigInt]](strMapToList[BigInt](totals))
+    val body = map[Pair[String,BigInt],List[String]](reportRow,entries)
+    renderCsv(List.Cons[List[String]](["shop","total"], body))
+  }
+
+  def salesReport(start: CivilDate, input: String): String = {
+    parseRecords(input) match {
+      case Result.Err(e) => "error: " ++ e
+      case Result.Ok(rows) => listFoldResult[String,DataRow,StrMap[BigInt]](
+        (acc: StrMap[BigInt]) => (row: DataRow) => addSale(start,acc,row),strMapEmpty[BigInt],rows) match {
+        case Result.Err(e) => "error: " ++ e
+        case Result.Ok(totals) => reportTotals(totals)
+      }
+    }
+  }
+
+  def configuredReport(settings: String, input: String): String = {
+    parseConfig(settings) match {
+      case Result.Err(e) => "error: " ++ e
+      case Result.Ok(cfg) => parseDate(strMapGetOrElse[String](cfg,"since","")) match {
+        case Option.None => "error: expected since=YYYY-MM-DD"
+        case Option.Some(start) => salesReport(start,input)
+      }
+    }
+  }
+
+  def reportFiles(cfg: Option[String], data: Option[String]): String = {
+    cfg match {
+      case Option.None => "error: cannot read settings"
+      case Option.Some(settings) => data match {
+        case Option.None => "error: cannot read sales"
+        case Option.Some(text) => configuredReport(settings,text)
+      }
+    }
+  }
+
+  def argPath(args: List[String], i: BigInt, fallback: String): String = {
+    listAt[String](args,i) match {
+      case Option.None => fallback
+      case Option.Some(s) => s
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      val cfg <- readFile(argPath(args,0z,"report.conf"))
+      val data <- readFile(argPath(args,1z,"sales.csv"))
+      printLine(reportFiles(cfg,data))
+    }
+  }
+
+  property exactRefund: configuredReport("since=2024-02-29",
+    "date,shop,amount\n2024-02-29,A,0.30\n2024-03-01,A,-0.10") ===
+    "\"shop\",\"total\"\r\n\"A\",\"0.20\"" = by { refl }
+}

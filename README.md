@@ -110,6 +110,7 @@ sbt "run serve"
 Browse online (English / 日本語) at https://kmizu.github.io/tautic/ or read directly under `docs/` (`docs/ja/` for Japanese):
 
 - [Getting Started](docs/GETTING_STARTED.md) / [はじめに](docs/ja/GETTING_STARTED.md)
+- [CSV reports, JSON decoding, dates and exact decimals](docs/DATA_LIBRARY.md) / [実用データ処理の標準ライブラリ](docs/ja/DATA_LIBRARY.md)
 - [Proofs, Tactics & Ordinary Code](docs/PROOFS_FOR_PROGRAMMERS.md) / [証明・タクティクと通常コードの関係](docs/ja/PROOFS_FOR_PROGRAMMERS.md)
 - [Language Reference](docs/LANGUAGE.md) / [言語リファレンス](docs/ja/LANGUAGE.md)
 - [Tactic Cookbook](docs/TACTICS_COOKBOOK.md) / [タクティク・クックブック](docs/ja/TACTICS_COOKBOOK.md)

@@ -1,0 +1,50 @@
+[
+  {
+    "name": "quoted shop and reordered columns",
+    "args": [
+      "config file",
+      "sales data"
+    ],
+    "files": {
+      "config file": "since=2024-02-29",
+      "sales data": "amount,date,shop\r\n999,2024-02-28,old\r\n12.34,2024-02-29,\"大阪,北\"\r\n-1.05,2024-03-01,\"大阪,北\"\r\n0.1,2024-03-01,Kyoto\r\n"
+    },
+    "stdout": "\"shop\",\"total\"\r\n\"大阪,北\",\"11.29\"\r\n\"Kyoto\",\"0.10\"\n"
+  },
+  {
+    "name": "bad date",
+    "files": {
+      "report.conf": "since=2024-02-29",
+      "sales.csv": "date,shop,amount\n2023-02-29,A,1"
+    },
+    "stdout": "error: record 2: invalid date\n"
+  },
+  {
+    "name": "no rounding",
+    "files": {
+      "report.conf": "since=2024-02-29",
+      "sales.csv": "date,shop,amount\n2024-02-29,A,1.234"
+    },
+    "stdout": "error: record 2: invalid amount\n"
+  },
+  {
+    "name": "short row",
+    "files": {
+      "report.conf": "since=2024-02-29",
+      "sales.csv": "date,shop,amount\n2024-02-29,A"
+    },
+    "stdout": "error: record 2: missing field: amount\n"
+  },
+  {
+    "name": "quote",
+    "files": {
+      "report.conf": "since=2024-02-29",
+      "sales.csv": "date,shop,amount\n2024-02-29,\"A,1"
+    },
+    "stdout": "error: unterminated CSV quote\n"
+  },
+  {
+    "name": "no settings",
+    "stdout": "error: cannot read settings\n"
+  }
+]

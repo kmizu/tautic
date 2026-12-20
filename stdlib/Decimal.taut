@@ -1,0 +1,54 @@
+object Decimal {
+  import Prelude.*
+  import String.*
+  import Math.*
+
+  // Sentinels put any sign or whitespace inside the number.
+  def decimalDigits(s: String): Bool = { nonEmpty(s) && strIsBigInt("1" ++ s ++ "0") }
+
+  def unsignedInteger(s: String): Option[BigInt] = {
+    if (decimalDigits(s)) Option.Some[BigInt](strToBigInt(s)) else Option.None[BigInt]
+  }
+
+  def twoDigits(n: BigInt): String = {
+    if ((0z <= n) && (n < 10z)) "0" ++ bigIntToString(n) else bigIntToString(n)
+  }
+
+  // Fixed scale 2. No implicit rounding and no floating point conversions.
+  case class Decimal2(minor: BigInt)
+
+  def parseDecimalParts(negative: Bool, whole: String, fraction: String): Option[Decimal2] = {
+    if (decimalDigits(whole) && decimalDigits(fraction) && (strLen(fraction) <= 2z)) {
+      val cents = strToBigInt(whole ++ fraction ++ (if (strLen(fraction) == 1z) "0" else ""))
+      Option.Some[Decimal2](Decimal2(if (negative) -cents else cents))
+    } else {
+      Option.None[Decimal2]
+    }
+  }
+
+  def parseDecimal2(s: String): Option[Decimal2] = {
+    val negative = strStartsWith(s, "-")
+    val body = if (negative || strStartsWith(s, "+")) strSlice(s, 1z, strLen(s)) else s
+    strSplitOnce(".", body) match {
+      case Option.None => parseDecimalParts(negative, body, "00")
+      case Option.Some(parts) => parseDecimalParts(negative, parts.first, parts.second)
+    }
+  }
+
+  def formatDecimal2(amount: Decimal2): String = {
+    val magnitude = absBigInt(amount.minor)
+    val sign = if (amount.minor < 0z) "-" else ""
+    sign ++ bigIntToString(magnitude / 100z) ++ "." ++ twoDigits(magnitude % 100z)
+  }
+
+  def decimalAdd(a: Decimal2, b: Decimal2): Decimal2 = { Decimal2(a.minor + b.minor) }
+  def decimalSubtract(a: Decimal2, b: Decimal2): Decimal2 = { Decimal2(a.minor - b.minor) }
+  def decimalScale(a: Decimal2, quantity: BigInt): Decimal2 = { Decimal2(a.minor * quantity) }
+
+  property cancelAmount(a: BigInt, b: BigInt):
+    decimalSubtract(decimalAdd(Decimal2(a), Decimal2(b)), Decimal2(b)).minor === a = verify
+  property exactChange: parseDecimal2("-0.05") === Option.Some[Decimal2](Decimal2(-5z)) = by { refl }
+  property noRounding: parseDecimal2("1.999") === Option.None[Decimal2] = by { refl }
+  property signedOutput: formatDecimal2(Decimal2(-3z)) === "-0.03" = by { refl }
+  property largeAmount: parseDecimal2("12345678901234567890.1") === Option.Some[Decimal2](Decimal2(1234567890123456789010z)) = by { refl }
+}

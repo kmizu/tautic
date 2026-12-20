@@ -83,6 +83,8 @@ with tempfile.TemporaryDirectory(prefix="Tautic CLI ") as tmp:
     if not cases["ok"] or len(cases["tests"]) != 2:
         raise RuntimeError(cases)
     run(cli, "test", "tautic-" + version + "/examples/VerifiedNote.taut", "--strict", "--total")
+    for app_name in ("SalesReport", "StockCheck"):
+        run(cli, "test", f"tautic-{version}/examples/{app_name}.taut", "--strict", "--total")
     if (Path(tmp) / "note.txt").exists():
         raise RuntimeError("test modified the real filesystem")
     suite = app / "src/Main.test.json"

@@ -1,0 +1,82 @@
+object Records {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Result.*
+  import StrMap.*
+  import CsvTable.*
+
+  case class DataRow(number: BigInt, columns: StrMap[String])
+
+  def rowError(n: BigInt, msg: String): String = { "record " ++ bigIntToString(n) ++ ": " ++ msg }
+
+  def validateHeader(names: List[String], seen: StrMap[Bool]): Result[String, Bool] = {
+    names match {
+      case List.Nil => Result.Ok[String,Bool](true)
+      case List.Cons(k, rest) =>
+        if (isEmpty(strTrim(k))) Result.Err[String,Bool]("empty column name")
+        else if (strMapContains[Bool](seen,k)) Result.Err[String,Bool]("duplicate column: " ++ k)
+        else validateHeader(rest, strMapPut[Bool](seen,k,true))
+    }
+  }
+
+  def bindColumns(names: List[String], values: List[String], acc: StrMap[String]): Result[String,StrMap[String]] = {
+    names match {
+      case List.Nil => values match {
+        case List.Nil => Result.Ok[String,StrMap[String]](acc)
+        case List.Cons(_,_) => Result.Err[String,StrMap[String]]("too many fields")
+      }
+      case List.Cons(k, ks) => values match {
+        case List.Nil => Result.Err[String,StrMap[String]]("missing field: " ++ k)
+        case List.Cons(v, vs) => bindColumns(ks, vs, strMapPut[String](acc,k,v))
+      }
+    }
+  }
+
+  def collectRecords(names: List[String], rows: List[List[String]], n: BigInt,
+                     acc: List[DataRow]): Result[String,List[DataRow]] = {
+    rows match {
+      case List.Nil => Result.Ok[String,List[DataRow]](reversed[DataRow](acc))
+      case List.Cons(row, tail) => bindColumns(names,row,strMapEmpty[String]) match {
+        case Result.Err(e) => Result.Err[String,List[DataRow]](rowError(n,e))
+        case Result.Ok(fields) => collectRecords(names,tail,n + 1z,List.Cons[DataRow](DataRow(n,fields),acc))
+      }
+    }
+  }
+
+  def recordsFromRows(rows: List[List[String]]): Result[String,List[DataRow]] = {
+    rows match {
+      case List.Nil => Result.Err[String,List[DataRow]]("missing header")
+      case List.Cons(names, rest) => names match {
+        case List.Nil => Result.Err[String,List[DataRow]]("empty header")
+        case _ => validateHeader(names,strMapEmpty[Bool]) match {
+          case Result.Err(e) => Result.Err[String,List[DataRow]](e)
+          case Result.Ok(_) => collectRecords(names,rest,2z,List.Nil[DataRow])
+        }
+      }
+    }
+  }
+
+  def parseRecords(s: String): Result[String,List[DataRow]] = {
+    parseCsv(s) match {
+      case Result.Err(e) => Result.Err[String,List[DataRow]](e)
+      case Result.Ok(rows) => recordsFromRows(rows)
+    }
+  }
+
+  def column(row: DataRow, name: String): Option[String] = { strMapGet[String](row.columns,name) }
+  def columnOr(row: DataRow, name: String, fallback: String): String = {
+    strMapGetOrElse[String](row.columns,name,fallback)
+  }
+
+  def requiredColumn(row: DataRow, name: String): Result[String,String] = {
+    column(row,name) match {
+      case Option.None => Result.Err[String,String](rowError(row.number,"missing column: " ++ name))
+      case Option.Some(v) => Result.Ok[String,String](v)
+    }
+  }
+
+  property rejectDuplicateColumns: parseRecords("a,a\n1,2") === Result.Err[String,List[DataRow]]("duplicate column: a") = by { refl }
+  property rejectMissingField: parseRecords("a,b\n1") === Result.Err[String,List[DataRow]]("record 2: missing field: b") = by { refl }
+  property rejectExtraField: parseRecords("a\n1,2") === Result.Err[String,List[DataRow]]("record 2: too many fields") = by { refl }
+}
