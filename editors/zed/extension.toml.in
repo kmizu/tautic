@@ -1,6 +1,6 @@
 id = "tautic"
 name = "Tautic"
-version = "0.1.7"
+version = "0.1.8"
 schema_version = 1
 description = "Tautic syntax, proof goals on hover, inlay hints and quick fixes for holes"
 authors = ["kmizu"]

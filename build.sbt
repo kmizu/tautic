@@ -1,6 +1,6 @@
 ThisBuild / scalaVersion := "3.8.4"
 ThisBuild / organization := "io.tautic"
-ThisBuild / version := "0.1.7"
+ThisBuild / version := "0.1.8"
 
 lazy val commonSettings = Seq(
   scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked", "-Wunused:imports"),
