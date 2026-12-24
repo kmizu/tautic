@@ -86,4 +86,9 @@ class CompiledEffectsSuite extends FunSuite {
     assume(NativeCompiler.detectCCompiler().isDefined, "requires a C compiler")
     exercise(CompileBackend.Native)
   }
+
+  test("LLVM Eff driver handles long lines, arguments, files, Print and Raise") {
+    assume(LlvmCompiler.clang.isRight, "requires clang")
+    exercise(CompileBackend.Llvm)
+  }
 }

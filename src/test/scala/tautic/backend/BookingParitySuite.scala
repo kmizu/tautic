@@ -169,6 +169,11 @@ class BookingParitySuite extends FunSuite {
     checkExecutable(CompileBackend.Native)
   }
 
+  test("LLVM preserves the booking trace") {
+    assume(LlvmCompiler.clang.isRight, "requires clang")
+    checkExecutable(CompileBackend.Llvm)
+  }
+
   private def compare(engine: String, lines: List[String]): Unit = {
     assertEquals(lines.size, arguments.size, engine)
     assertEquals(reference.size, arguments.size, "reference")
@@ -187,7 +192,7 @@ class BookingParitySuite extends FunSuite {
         runExecutable(dir, List("java", "-jar", app))
       } else {
         runExecutable(dir, List(app))
-        sys.env.get("TAUTIC_UBSAN_CC").foreach { cc =>
+        sys.env.get("TAUTIC_UBSAN_CC").filter(_ => backend == CompileBackend.Native).foreach { cc =>
           val checked = dir.resolve("booking-ubsan").toString
           val compile = new ProcessBuilder(
             cc, "-std=c11", "-O2", "-fsanitize=undefined", "-fno-sanitize-recover",

@@ -2,7 +2,7 @@ package tautic.own
 
 import scala.collection.mutable
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, ExtractedExpr}
+import tautic.extract.{Erasure, ExtractedExpr, ExtractedModule}
 import tautic.platform.Path
 import tautic.syntax.{BlockStatement, LocalNames, SurfaceExpr, TopDecl}
 import tautic.util.{Diagnostic, Span}
@@ -11,25 +11,39 @@ import tautic.util.{Diagnostic, Span}
 final case class OwnershipReport(errors: List[Diagnostic], signatures: List[Signature], imported: List[String])
 
 object OwnershipReport {
-  /** Checks the program made of `path` and its imports. Fails if the file has ordinary errors. */
-  def of(path: Path, searchPaths: List[Path]): Either[List[Diagnostic], OwnershipReport] = {
+  private final class Analysis(val module: ExtractedModule, val check: OwnershipCheck,
+                               sites: mutable.Map[String, (Span, Option[SurfaceExpr])]) {
+    def file(name: String): String = fileOf(name, sites)
+    def show(e: OwnershipError): Diagnostic = diagnostic(e, sites)
+  }
+
+  private def fileOf(name: String, sites: mutable.Map[String, (Span, Option[SurfaceExpr])]): String =
+    site(name, sites).fold("")(s => Path.of(s._1.file).toAbsolutePath.normalize().toString)
+
+  private def analyze(path: Path, searchPaths: List[Path], options: Erasure.ExtractionOptions): Either[List[Diagnostic], Analysis] = {
     val sites = mutable.Map.empty[String, (Span, Option[SurfaceExpr])]
     val env = ElabEnv(searchPaths = searchPaths, onSource = Some((_, decls) => decls.foreach(collect(_, sites))))
     for {
       checked <- Elaborator.checkFileAll(path, env)
-      module <- Erasure.extract(checked).left.map(m =>
+      module <- Erasure.extract(checked, options).left.map(m =>
         List(Diagnostic(Diagnostic.Severity.Error, "E120", m, Span.synthetic)))
-    } yield {
-      def file(name: String): String = site(name, sites).fold("")(s => Path.of(s._1.file).toAbsolutePath.normalize().toString)
-      val here = path.toAbsolutePath.normalize().toString
-      val check = new OwnershipCheck(module, file)
-      val (own, others) = check.run.partition(e => file(e.definition) == here)
-      OwnershipReport(
-        own.map(diagnostic(_, sites)).sortBy(_.span.start.offset),
-        check.signatures.filter(s => file(s.name) == here).map(s => s.copy(name = LocalNames.readable(s.name))),
-        others.map(e => file(e.definition)).distinct.sorted)
-    }
+    } yield Analysis(module, new OwnershipCheck(module, fileOf(_, sites)), sites)
   }
+
+  /** Checks the program made of `path` and its imports. Fails if the file has ordinary errors. */
+  def of(path: Path, searchPaths: List[Path]): Either[List[Diagnostic], OwnershipReport] =
+    analyze(path, searchPaths, Erasure.ExtractionOptions()).map { a =>
+      val here = path.toAbsolutePath.normalize().toString
+      val (own, others) = a.check.run.partition(e => a.file(e.definition) == here)
+      OwnershipReport(
+        own.map(a.show).sortBy(_.span.start.offset),
+        a.check.signatures.filter(s => a.file(s.name) == here).map(s => s.copy(name = LocalNames.readable(s.name))),
+        others.map(e => a.file(e.definition)).distinct.sorted)
+    }
+
+  /** The program with explicit moves, ready for a backend without a garbage collector. */
+  def compile(path: Path, searchPaths: List[Path], options: Erasure.ExtractionOptions): Either[List[Diagnostic], (ExtractedModule, List[OwnedDef])] =
+    analyze(path, searchPaths, options).flatMap(a => a.check.code.left.map(_.map(a.show)).map(a.module -> _))
 
   private def collect(d: TopDecl, sites: mutable.Map[String, (Span, Option[SurfaceExpr])]): Unit = d match {
     case TopDecl.ModuleDecl(_, inner, _) => inner.foreach(collect(_, sites))

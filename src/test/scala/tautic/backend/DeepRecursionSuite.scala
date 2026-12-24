@@ -49,8 +49,7 @@ class DeepRecursionSuite extends FunSuite {
     withDir { dir =>
       val file = Files.writeString(dir.resolve("Deep.taut"), program)
       assertEquals(cli("run", file.toString), (0, "200000"))
-      val native = if (NativeCompiler.detectCCompiler().isDefined) List(CompileBackend.Native) else Nil
-      for (backend <- CompileBackend.Jvm :: native) {
+      for (backend <- StandaloneBackends.all) {
         val out = NativeCompiler.compile(file, paths, dir.resolve("deep"), backend)
           .fold(e => fail(e), identity).outputPath.toString
         val cmd = if (backend == CompileBackend.Jvm) List("java", "-jar", out) else List(out)
@@ -63,8 +62,7 @@ class DeepRecursionSuite extends FunSuite {
     withDir { dir =>
       val file = Files.writeString(dir.resolve("Literal.taut"),
         repeat + "def main: AppIO[Unit] = { printLine(bigIntToString(sum(fill(20000, [])))) }\n")
-      val native = if (NativeCompiler.detectCCompiler().isDefined) List(CompileBackend.Native) else Nil
-      for (backend <- CompileBackend.Jvm :: native) {
+      for (backend <- StandaloneBackends.all) {
         val out = dir.resolve(if (backend == CompileBackend.Jvm) "literal.jar" else "literal.exe").toString
         val (exit, log) = cli("compile", file.toString, "--backend", backend.toString.toLowerCase, "-o", out)
         assertEquals(exit, 0, log)

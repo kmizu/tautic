@@ -74,8 +74,7 @@ class StreamAndConcurrencySuite extends FunSuite {
     workspace { dir =>
       val data = dir.resolve("input")
       val env = checked(sum)
-      val commands = List(CompileBackend.Jvm, CompileBackend.Native)
-        .filter(b => b == CompileBackend.Jvm || NativeCompiler.detectCCompiler().isDefined)
+      val commands = StandaloneBackends.all
         .map(b => build(dir, sum, b))
       def verify(value: Option[String]): Unit = {
         val expected = value.fold((1, "", "Unhandled Fail effect: Read failed or invalid number"))(s => (0, s, ""))
@@ -112,9 +111,9 @@ class StreamAndConcurrencySuite extends FunSuite {
   test("stale snapshots retry once across processes and leave a reusable lock") {
     workspace { dir =>
       val jvm = build(dir, counter, CompileBackend.Jvm)
-      val native = NativeCompiler.detectCCompiler().map(_ => build(dir, counter, CompileBackend.Native))
+      val native = StandaloneBackends.native.map(build(dir, counter, _))
       val p = dir.resolve("count")
-      for (cmds <- List(List(jvm, jvm)) ++ native.toList.flatMap(c => List(List(c,c), List(jvm,c)))) {
+      for (cmds <- List(List(jvm, jvm)) ++ native.flatMap(c => List(List(c,c), List(jvm,c)))) {
         Files.writeString(p, "0")
         val procs = cmds.map(cmd => new ProcessBuilder((cmd ++ List(p.toString, "0"))*).start())
         assertEquals(procs.map(finish).sortBy(_._2), List((0, "Committed 1", ""), (0, "Retried 2", "")))

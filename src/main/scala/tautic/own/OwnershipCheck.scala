@@ -112,11 +112,16 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
     while ({
       changed = false
       errors.clear()
-      module.defDecls.foreach(d => new Body(d).check())
+      lowered = module.defDecls.map(d => new Body(d).check())
       changed
     }) ()
     errors.values.toList
   }
+
+  private var lowered: List[OwnedDef] = Nil
+
+  /** The program with explicit moves, or the errors. */
+  lazy val code: Either[List[OwnershipError], List[OwnedDef]] = if (run.isEmpty) Right(lowered) else Left(run)
 
   private enum Origin {
     /** A value that this code owns. */
@@ -140,6 +145,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
   /** A name for one or more places. A `match` can return a different place from each branch. */
   private final class Binding(val name: String, val ty: ExtractedType, val places: List[Place], val use: Option[FnUse]) {
     val copy: Boolean = isCopy(ty)
+    val cell: Var = Var(name, ty)
   }
   private def fresh(name: String, ty: ExtractedType, origin: Origin, use: Option[FnUse], closure: Option[Key] = None,
                     holds: List[Place] = Nil): Binding =
@@ -152,8 +158,9 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
     def by: String
   }
 
-  /** `places` are the variables that a borrowed result refers to. */
-  private final case class Result(ty: ExtractedType, places: List[(EVar, Binding)] = Nil, use: Option[FnUse] = None)
+  /** `places` are the variables that a borrowed result refers to, and `copies` the copyable ones. */
+  private final case class Result(ty: ExtractedType, code: Code, places: List[(EVar, Binding)] = Nil, use: Option[FnUse] = None,
+                                  copies: List[Binding] = Nil)
 
   private final class Body(d: ExtractedDefDecl) {
     private type Env = Map[String, Binding]
@@ -161,12 +168,12 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
     private var moved: Option[Map[Place, Why]] = Some(Map.empty)
     private val file = fileOf(d.name)
 
-    def check(): Unit = {
-      if (d.name == CloneName) return
-      val env: Env = d.valueParams.zipWithIndex.map { case ((n, t), i) =>
-        n -> fresh(n, t, Origin.Param(i), paramUses.get((d.name, i)))
-      }.toMap
-      expr(d.body, env, move = true, resultUses.get(d.name))
+    def check(): OwnedDef = {
+      val params = d.valueParams.zipWithIndex.map { case ((n, t), i) => fresh(n, t, Origin.Param(i), paramUses.get((d.name, i))) }
+      val body =
+        if (d.name == CloneName) Code.Clone(Code.Use(params.head.cell, How.Borrow))
+        else expr(d.body, params.map(b => b.name -> b).toMap, move = true, resultUses.get(d.name)).code
+      OwnedDef(d.name, params.zipWithIndex.map((b, i) => (b.cell, owned((d.name, i)))), d.returnType, body)
     }
 
     private def error(variable: String, at: Option[EVar], message: String, hint: String): Unit =
@@ -184,11 +191,16 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
     private def lend(use: FnUse, i: Int): Boolean =
       i < use.lends.length && (use.lends(i) || !use.fixed && canRaise(use) && { raise(use.lends(i) = true); true })
 
+    /** Copyable values stay usable after the value around them is gone. */
+    private def detach(copies: List[Binding]): Unit =
+      for (b <- copies if b.places.exists(p => moved.exists(_.keysIterator.exists(_.contains(p))))) b.cell.detached = true
+
+    private def find(p: Place, whole: Boolean): Option[Why] =
+      moved.flatMap(_.collectFirst { case (q, why) if q.contains(p) || whole && p.contains(q) => why })
+        .orElse(p.root.holds.iterator.flatMap(find(_, true)).nextOption())
+
     /** Whether `b` still has its value. A `match` needs the constructor but not every field. */
     private def usable(v: EVar, b: Binding, whole: Boolean = true): Boolean = {
-      def find(p: Place, whole: Boolean): Option[Why] =
-        moved.flatMap(_.collectFirst { case (q, why) if q.contains(p) || whole && p.contains(q) => why })
-          .orElse(p.root.holds.iterator.flatMap(find(_, true)).nextOption())
       b.places.iterator.flatMap(find(_, whole)).nextOption() match {
         case None => true
         case Some(Why.Argument(_, use, i)) if lend(use, i) => false
@@ -224,11 +236,24 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
     private def variable(v: EVar, b: Binding, move: Boolean, why: String => Why = Why.Value(_)): Result = {
       val ok = b.copy || usable(v, b)
       if (move && ok && !b.copy) take(v, b, why(b.name))
-      Result(b.ty, if (move || b.copy) Nil else List(v -> b), b.use)
+      if (b.copy) {
+        detach(List(b))
+        Result(b.ty, Code.Use(b.cell, How.Copy), Nil, b.use, List(b))
+      } else Result(b.ty, Code.Use(b.cell, if (move) How.Move else How.Borrow), if (move) Nil else List(v -> b), b.use)
     }
 
     /** The values lent to a call must still be there when the call starts. */
-    private def held(places: List[(EVar, Binding)]): Unit = places.foreach((v, b) => usable(v, b))
+    private def held(places: List[(EVar, Binding)], copies: List[Binding]): Unit = {
+      places.foreach((v, b) => usable(v, b))
+      detach(copies)
+    }
+
+    /** Operands are only read, after all of them were computed. */
+    private def operands(args: List[ExtractedExpr], env: Env): List[(Code, Int)] = {
+      val rs = inOrder(args).map((a, i) => expr(a, env, move = false) -> i)
+      held(rs.flatMap(_._1.places), rs.flatMap(_._1.copies))
+      rs.map((r, i) => r.code -> i)
+    }
 
     /** Every promise that the destination needs must hold for the function that arrives. */
     private def flows(from: FnUse, to: FnUse, name: String, at: Option[EVar]): Unit = {
@@ -243,23 +268,23 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
       * describes the place that receives a function. */
     private def expr(e: ExtractedExpr, env: Env, move: Boolean, to: Option[FnUse] = None,
                      why: String => Why = Why.Value(_)): Result = e match {
-      case EUnit => Result(TUnit)
-      case EZLit(_) => Result(TZ)
-      case EStrLit(_) => Result(TString)
+      case EUnit => Result(TUnit, Code.Literal(e))
+      case EZLit(_) => Result(TZ, Code.Literal(e))
+      case EStrLit(_) => Result(TString, Code.Literal(e))
       case EZOp(op, args) =>
-        args.foreach(expr(_, env, move = false))
-        Result(if (op.returnsBool) TInd("Bool", Nil) else TZ)
+        val code = Code.Integer(op, operands(args, env))
+        Result(if (op.returnsBool) TInd("Bool", Nil) else TZ, code)
       case EStrOp(op, args) =>
-        args.foreach(expr(_, env, move = false))
+        val code = Code.Text(op, operands(args, env))
         import tautic.kernel.StrPrimOp as S
         Result(op match {
           case S.Len | S.ToZ | S.IndexOf => TZ
           case S.Eq | S.Contains | S.IsZ | S.StartsWith => TInd("Bool", Nil)
           case _ => TString
-        })
-      case EUnreachable(_) =>
+        }, code)
+      case EUnreachable(reason) =>
         moved = None
-        Result(TAny)
+        Result(TAny, Code.Fail(reason))
 
       case v @ EVar(n) => env.get(n) match {
         case Some(b) =>
@@ -272,36 +297,41 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
 
       case ECtor(ind, ctor, targs, args) =>
         val fields = data.get(ind).toList.flatMap(_.constructors.find(_.name == ctor)).flatMap(_.fields)
-        for ((a, i) <- inOrder(args)) {
+        val code = for ((a, i) <- inOrder(args)) yield {
           val use = fieldUses.get((ind, ctor, i)).orElse(Option.when(fields.lift(i).forall(f => arity(f._2) == 0))(generic(8)))
-          expr(a, env, move = true, use)
+          expr(a, env, move = true, use).code -> i
         }
-        Result(TInd(ind, targs))
+        Result(TInd(ind, targs), Code.Construct(ind, ctor, code))
 
       case lam: ELam => closure(lam, env, move, to.getOrElse(generic(8)))._1
 
       case app: EApp => call(app, env, to)
 
       case ELet(n, value, body) =>
-        val binding = value match {
+        val (binding, code, alias) = value match {
           case lam: ELam =>
             val key = Key(lam)
             val use = letUses.getOrElseUpdate(key, fnUse(file, lamType(lam), many = false))
             val (r, captured) = closure(lam, env, escaping(key), use)
-            fresh(n, r.ty, Origin.Local, Some(use), Some(key), if (escaping(key)) Nil else captured.flatMap(_._2.places))
+            (fresh(n, r.ty, Origin.Local, Some(use), Some(key), if (escaping(key)) Nil else captured.flatMap(_._2.places)),
+              r.code, !escaping(key))
           case _ =>
             // Naming a value moves it only if the new name is moved later.
             val r = read(value, env)
-            if (r.places.isEmpty) fresh(n, r.ty, Origin.Local, r.use) else Binding(n, r.ty, r.places.flatMap(_._2.places), r.use)
+            if (r.places.isEmpty) (fresh(n, r.ty, Origin.Local, r.use), r.code, false)
+            else (Binding(n, r.ty, r.places.flatMap(_._2.places), r.use), r.code, true)
         }
-        expr(body, env.updated(n, binding), move, to, why)
+        val r = expr(body, env.updated(n, binding), move, to, why)
+        r.copy(code = Code.Let(binding.cell, code, alias, r.code))
 
       case EMatch(ind, scrutinee, branches) =>
         val s = scrutinee match {
           case v @ EVar(n) if env.contains(n) =>
             val b = env(n)
             // After an error the fields count as present, so that one mistake is reported once.
-            Result(b.ty, if (b.copy || usable(v, b, whole = false)) List(v -> b) else Nil, b.use)
+            if (b.copy) detach(List(b))
+            Result(b.ty, Code.Use(b.cell, if (b.copy) How.Copy else How.Borrow),
+              if (b.copy || usable(v, b, whole = false)) List(v -> b) else Nil, b.use)
           case _ => read(scrutinee, env)
         }
         val decl = data.get(ind)
@@ -320,14 +350,15 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
             n -> Binding(n, t, parents.map(_.field(ctor, i, Shared(ind))), fieldUses.get((ind, ctor, i)).orElse(Option.when(arity(t) > 0)(generic(arity(t)))))
           }
           val r = expr(body, env ++ bound, move, to, why)
-          (r, moved)
+          (r, moved, (ctor, names.map(n => bound.find(_._1 == n).map(_._2.cell)), r.code))
         }
         moved = results.map(_._2).foldLeft(Option.empty[Map[Place, Why]]) {
           case (Some(a), Some(b)) => Some(a ++ b)
           case (a, b) => a.orElse(b)
         }
-        val reached = results.collect { case (r, Some(_)) => r }
-        Result(reached.map(_.ty).find(_ != TAny).getOrElse(TAny), results.flatMap(_._1.places), reached.flatMap(_.use).headOption)
+        val reached = results.collect { case (r, Some(_), _) => r }
+        Result(reached.map(_.ty).find(_ != TAny).getOrElse(TAny), Code.Match(ind, s.code, results.map(_._3)),
+          results.flatMap(_._1.places), reached.flatMap(_.use).headOption, results.flatMap(_._1.copies))
     }
 
     /** Reads a value. If one branch consumes what another branch would only lend, the result
@@ -364,7 +395,8 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
       val outer = env.values.flatMap(_.places.map(_.root)).toSet
       val gone = moved.getOrElse(Map.empty).filter((p, _) => outer(p.root) && !before.exists(_.contains(p)))
       moved = before
-      val captured = free(lam, Set.empty).flatMap(v => env.get(v.name).filterNot(_.copy).map(v -> _)).distinctBy(_._2)
+      val (copies, captured) = free(lam, Set.empty).flatMap(v => env.get(v.name).map(v -> _)).distinctBy(_._2).partition(_._2.copy)
+      detach(copies.map(_._2))
       def taken(b: Binding) = gone.filter((p, _) => b.places.exists(_.overlaps(p)))
       for ((v, b) <- captured) {
         if (use.many) taken(b).values.foreach {
@@ -379,7 +411,11 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
       }
       val ty = ps.foldRight(r.ty)((p, t) => TFun(p._2, t))
       val places = if (escapes) Nil else captured.filter((_, b) => taken(b).isEmpty)
-      (Result(ty, places, Some(use)), places)
+      // A closure that takes only a field of a variable reaches it through a borrow.
+      def how(b: Binding) = if (escapes || b.places.exists(p => gone.keysIterator.exists(_.contains(p)))) How.Move else How.Borrow
+      val code = Code.Closure(ps.map(p => (inner(p._1).cell, inner(p._1).places.head.root.origin == Origin.Lent)),
+        copies.map(_._2.cell -> How.Copy) ++ captured.map((_, b) => b.cell -> how(b)), r.code, escapes)
+      (Result(ty, code, places, Some(use)), places)
     }
 
     private def call(app: EApp, env: Env, to: Option[FnUse]): Result = {
@@ -391,7 +427,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
         case (EConst(CloneName, _), List(x)) =>
           val r = expr(x, env, move = false)
           // A copy of a function runs as often as the original.
-          Result(r.ty, Nil, r.use)
+          Result(r.ty, Code.Clone(r.code), Nil, r.use)
         case (EConst(n, targs), args) => constant(n, targs, args, env, to)
         case (EVar(n), args) if !env.contains(n) => constant(n, Nil, args, env, to)
         // `x |> (y => e)` names `x` without moving it.
@@ -407,26 +443,26 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
         // The name of a parameter also occurs in a later argument.
         val use = letUses.getOrElseUpdate(Key(lam), FnUse(Some(file), false, Array.fill(args.length)(false)))
         val (fn, places) = closure(lam, env, escapes = false, use)
-        arguments(args, use, env, places)
-        Result(peel(fn.ty, args.length))
+        Result(peel(fn.ty, args.length), Code.Apply(fn.code, arguments(args, use, env, places)))
       case _ =>
         val fn = expr(f, env, move = false)
         val use = fn.use.getOrElse(generic(args.length))
-        arguments(args, use, env, fn.places)
+        val code = Code.Apply(fn.code, arguments(args, use, env, fn.places))
         for ((v, b) <- fn.places) if (!use.many) {
           // The caller keeps a parameter that is only called, even if it can run just once.
           val whole = b.places.forall(p => p.path.isEmpty && (p.root.closure.nonEmpty || p.root.origin.isInstanceOf[Origin.Param]))
           if (whole) markMoved(b.places, Why.Called(b.name, use)) else take(v, b, Why.Called(b.name, use))
         }
-        Result(peel(fn.ty, args.length))
+        Result(peel(fn.ty, args.length), code)
     }
 
-    private def arguments(args: List[ExtractedExpr], use: FnUse, env: Env, function: List[(EVar, Binding)]): Unit = {
-      val lent = inOrder(args).flatMap { (a, i) =>
+    private def arguments(args: List[ExtractedExpr], use: FnUse, env: Env, function: List[(EVar, Binding)]): List[(Code, Int, Boolean)] = {
+      val rs = inOrder(args).map { (a, i) =>
         val borrow = use.lends.lift(i).contains(true)
-        expr(a, env, move = !borrow, Some(generic(8)), Why.Argument(_, use, i)).places
+        (expr(a, env, move = !borrow, Some(generic(8)), Why.Argument(_, use, i)), i, borrow)
       }
-      held(function ++ lent)
+      held(function ++ rs.flatMap(_._1.places), rs.filter(_._3).flatMap(_._1.copies))
+      rs.map((r, i, borrow) => (r.code, i, borrow))
     }
 
     private def peel(t: ExtractedType, n: Int): ExtractedType = t match {
@@ -440,13 +476,13 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
       defs.get(n) match {
         case None =>
           args.foreach(expr(_, env, move = true, Some(generic(8))))
-          Result(TAny)
+          Result(TAny, Code.Fail(s"'$n' has no run-time definition"))
         case Some(callee) =>
           val subst = callee.typeParams.zip(targs).toMap
           val (direct, extra) = args.splitAt(callee.valueParams.length)
           val partial = direct.length < callee.valueParams.length
           val calls = List.newBuilder[(EVar, Binding, FnUse)]
-          val places = inOrder(direct).flatMap { (a, i) =>
+          val results = inOrder(direct).map { (a, i) =>
             val own = owned((n, i))
             if (partial && own && to.exists(_.many) && !isCopy(substitute(callee.valueParams(i)._2, subst)))
               error(n, None, s"'$n' keeps its argument, but the function built here can run more than once",
@@ -455,23 +491,27 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
             val r = expr(a, env, move = own || partial, use.orElse(Some(generic(8))))
             // Lending a function to a callee that calls it uses up its one call.
             for (dest <- use; (v, b) <- r.places; from <- b.use if !dest.many && !from.many) calls += ((v, b, from))
-            r.places
+            (r, i, own)
           }
+          val places = results.flatMap(_._1.places)
           if (partial) {
             val rest = callee.valueParams.drop(direct.length)
             for (dest <- to; i <- rest.indices if dest.lends.lift(i).contains(true) && owned((n, direct.length + i)) &&
                  !isCopy(substitute(rest(i)._2, subst)))
               error(n, None, s"'$n' keeps its argument, but here the argument is only lent",
                 "Write a closure that clones the argument")
-            Result(rest.foldRight(substitute(callee.returnType, subst))((p, t) => TFun(substitute(p._2, subst), t)), Nil, to)
+            Result(rest.foldRight(substitute(callee.returnType, subst))((p, t) => TFun(substitute(p._2, subst), t)),
+              Code.Partial(n, results.map(r => (r._1.code, r._2))), Nil, to)
           } else {
-            held(places)
+            held(places, results.filterNot(_._3).flatMap(_._1.copies))
             for ((v, b, from) <- calls.result()) if (usable(v, b)) markMoved(b.places, Why.Called(b.name, from))
-            extra.foreach(expr(_, env, move = true, Some(generic(8))))
+            val rest = extra.zipWithIndex.map((a, i) => (expr(a, env, move = true, Some(generic(8))).code, i, false))
+            val direct = Code.Call(n, results.map((r, i, own) => (r.code, i, own)))
+            val code = if (rest.isEmpty) direct else Code.Apply(direct, rest)
             val ty = peel(substitute(callee.returnType, subst), extra.length)
             val use = if (extra.isEmpty) resultUses.get(n) else None
             for (from <- use; dest <- to if arity(ty) > 0) if (dest.many) makeManyResult(from, n)
-            Result(ty, Nil, use.orElse(Option.when(arity(ty) > 0)(generic(arity(ty)))))
+            Result(ty, code, Nil, use.orElse(Option.when(arity(ty) > 0)(generic(arity(ty)))))
           }
       }
 

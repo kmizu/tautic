@@ -1,0 +1,158 @@
+package tautic.backend
+
+import java.nio.charset.StandardCharsets.UTF_8
+import java.nio.file.{Files, Path, Paths}
+import scala.concurrent.duration.*
+import scala.util.Random
+import munit.FunSuite
+import tautic.elab.{ElabEnv, Elaborator}
+import tautic.extract.Erasure
+import tautic.runtime.{Runner, RuntimeHost}
+
+class LlvmSuite extends FunSuite {
+  override val munitTimeout: Duration = 5.minutes
+
+  private val paths = List(Paths.get("."), Paths.get("stdlib"))
+  private val resources = Paths.get("src/test/resources")
+
+  // The program exits with 3 if a block is still allocated at the end.
+  private val checks = "-DTAUT_CHECK" :: (if (sys.env.get("TAUTIC_SANITIZE").contains("true"))
+    List("-fsanitize=address,undefined", "-fno-sanitize=alignment", "-fno-sanitize-recover=all") else Nil)
+
+  private def withDir[A](body: Path => A): A = {
+    val dir = Files.createTempDirectory("tautic-llvm")
+    try body(dir)
+    finally {
+      val files = Files.walk(dir)
+      try files.sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.deleteIfExists(p))
+      finally files.close()
+    }
+  }
+
+  private def execute(command: String*): (Int, String) = {
+    val p = new ProcessBuilder(command*).redirectErrorStream(true).start()
+    val out = new String(p.getInputStream.readAllBytes(), UTF_8)
+    (p.waitFor(), out)
+  }
+
+  private def reference(file: Path): String = {
+    val env = Elaborator.checkFile(file, ElabEnv(searchPaths = paths)).fold(d => fail(d.formatHuman()), identity)
+    Runner.runEnv(env.kernelEnv, RuntimeHost.live(Nil).copy(printLine = _ => ())).fold(e => fail(e), identity)
+  }
+
+  private def build(file: Path, out: Path, flags: List[String] = checks): Path =
+    LlvmCompiler.compile(file, paths, out, Erasure.ExtractionOptions(), flags).fold(e => fail(e), identity).outputPath
+
+  /** Compares with the evaluator, and checks that every block was freed exactly once. */
+  private def compare(file: Path, dir: Path): Unit = {
+    val (exit, out) = execute(build(file, dir.resolve("app")).toString)
+    assertEquals(exit, 0, out.take(2000))
+    val expected = reference(file) + System.lineSeparator
+    val at = out.zip(expected).indexWhere(_ != _)
+    assert(out == expected,
+      s"differs at $at: ${out.slice(at - 40, at + 40)} instead of ${expected.slice(at - 40, at + 40)}")
+  }
+
+  private def llvm(name: String)(body: Path => Unit): Unit = test(name) {
+    if (sys.env.get("TAUTIC_REQUIRE_NATIVE").contains("true")) assert(LlvmCompiler.clang.isRight, "clang 15 is required")
+    assume(LlvmCompiler.clang.isRight, "requires clang")
+    withDir { dir =>
+      // The command line also checks programs on a thread with a large stack.
+      var result: Option[scala.util.Try[Unit]] = None
+      val worker = new Thread(null, () => result = Some(scala.util.Try(body(dir))), name, 1L << 29)
+      worker.start()
+      worker.join()
+      result.get.get
+    }
+  }
+
+  llvm("moves, borrows, copies, closures and Rc free every block once")(compare(resources.resolve("LlvmOwnership.taut"), _))
+
+  test("every backend runs a definition whose body returns a function") {
+    withDir { dir =>
+      val file = resources.resolve("FunctionResults.taut")
+      val expected = reference(file)
+      for (backend <- StandaloneBackends.all) {
+        val exe = NativeCompiler.compile(file, paths, dir.resolve("app"), backend).fold(e => fail(e), identity).outputPath.toString
+        val cmd = if (backend == CompileBackend.Jvm) List("java", "-jar", exe) else List(exe)
+        assertEquals(execute(cmd*), (0, expected + System.lineSeparator), backend.toString)
+      }
+    }
+  }
+
+  llvm("tail calls and large structures run and are freed") { dir =>
+    assertEquals(execute(build(resources.resolve("ConstantMemory.taut"), dir.resolve("app")).toString),
+      (0, "300000 4499998500000 7 6000000 5736" + System.lineSeparator))
+  }
+
+  llvm("integers of any size match java.math.BigInteger") { dir =>
+    val random = new Random(7)
+    def integer(): BigInt = {
+      val n = BigInt(random.nextInt(4) match { case 0 => 4 case 1 => 63 case 2 => 65 case _ => random.nextInt(400) + 1 }, random)
+      val near = if (random.nextInt(4) == 0) BigInt(1) << (32 * random.nextInt(5) + 30 + random.nextInt(3)) else n
+      if (random.nextBoolean()) near else -near
+    }
+    val pairs = List.fill(300)((integer(), integer()))
+    def lit(n: BigInt) = if (n < 0) s"(-${-n}z)" else s"${n}z"
+    val calls = pairs.map((a, b) => s"Pair(${lit(a)}, ${lit(b)})").grouped(50).zipWithIndex.toList
+    val source =
+      s"""object Integers {
+         |  import Prelude.*
+         |  import List.*
+         |  import String.*
+         |  def bit(b: Bool): String = { b match { case true => "T" case false => "F" } }
+         |  def show(p: Pair[BigInt, BigInt]): String = {
+         |    val a = p.first
+         |    val b = p.second
+         |    strJoin(" ", [bigIntToString(a + b), bigIntToString(a - b), bigIntToString(a * b), bigIntToString(a / b),
+         |      bigIntToString(a % b), bit(a < b), bit(a <= b), bit(a == b)])
+         |  }
+         |${calls.map((g, i) => s"  def part$i: List[Pair[BigInt, BigInt]] = { [${g.mkString(", ")}] }").mkString("\n")}
+         |  def lines(xs: List[Pair[BigInt, BigInt]]): String = { xs match { case [] => "" case x :: r => show(x) ++ "\\n" ++ lines(r) } }
+         |  def main: String = { ${calls.map((_, i) => s"lines(part$i)").mkString(" ++ ")} }
+         |}""".stripMargin
+    compare(Files.writeString(dir.resolve("Integers.taut"), source), dir)
+  }
+
+  llvm("string operations match the evaluator on Unicode text and NUL") { dir =>
+    val random = new Random(5)
+    val atoms = Vector("a", "b", "ab", " ", "\\t", "\\n", "\u0000", "あ", "😀", "é", "\u3000", "\u00a0", "\u001f", "-", "+", "1", "20", "\\\\")
+    val strings = ("" :: List.fill(30)(List.fill(random.nextInt(7) + 1)(atoms(random.nextInt(atoms.size))).mkString) :::
+      List("-1", "+1", " 12 ", "--1", "1 2", "１２", "00012")).map(s => s"\"$s\"")
+    val patterns = List("a", "ab", " ", "", "あ", "😀", "1", "\u0000").map(s => s"\"$s\"")
+    val source =
+      s"""object Strings {
+         |  import Prelude.*
+         |  import List.*
+         |  import String.*
+         |  def bit(b: Bool): String = { b match { case true => "T" case false => "F" } }
+         |  def num(n: BigInt): String = { bigIntToString(n) ++ "," }
+         |  def one(s: String): String = {
+         |    num(strLen(s)) ++ bit(strIsBigInt(s)) ++ num(strToBigInt(s)) ++ "[" ++ strTrim(s) ++ "][" ++ strSlice(s, 1z, 3z) ++
+         |      "][" ++ strSlice(s, -1z, 99z) ++ "][" ++ strSlice(s, 2z, 1z) ++ "][" ++
+         |      strSlice(s, 0z, 100000000000000000000z) ++ "]" ++ num(strLen(strTrim(s))) ++ num(strLen(strSlice(s, 1z, 4z)))
+         |  }
+         |  def two(s: String, p: String): String = {
+         |    val r = strReplace(s, p, "<é>")
+         |    bit(s == p) ++ bit(strContains(s, p)) ++ bit(strStartsWith(s, p)) ++ bit(strEndsWith(s, p)) ++ num(strIndexOf(s, p)) ++
+         |      num(strLen(r)) ++ "[" ++ r ++ "]" ++ bit((p ++ s) == (s ++ p)) ++ num(strLen(s ++ p)) ++
+         |      bit(strSlice(s ++ p, 0z, strLen(s)) == s)
+         |  }
+         |  def row(s: String, ps: List[String]): String = { ps match { case [] => "\\n" case p :: r => two(s, p) ++ row(s, r) } }
+         |  def rows(xs: List[String], ps: List[String]): String = {
+         |    xs match { case [] => "" case x :: r => one(x) ++ row(x, ps) ++ rows(r, ps) }
+         |  }
+         |  def main: String = { rows([${strings.mkString(", ")}], [${patterns.mkString(", ")}]) }
+         |}""".stripMargin
+    val file = Files.writeString(dir.resolve("Strings.taut"), source)
+    compare(file, dir)
+  }
+
+  llvm("a program that uses a moved value is rejected with its position") { dir =>
+    val file = Files.writeString(dir.resolve("Moved.taut"),
+      "object Moved {\n  import Prelude.*\n  def main: Pair[String, String] = { val s = \"a\" ++ \"b\"  Pair(s, s) }\n}\n")
+    val error = NativeCompiler.compile(file, paths, dir.resolve("app"), CompileBackend.Llvm).swap.getOrElse(fail("accepted"))
+    assert(error.contains("Moved.taut:3") && error.contains("clone"), error)
+    assert(!Files.exists(dir.resolve("app")))
+  }
+}

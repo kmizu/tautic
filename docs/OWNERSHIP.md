@@ -1,8 +1,8 @@
 # Ownership of run-time values
 
-`tautic own` checks that every value in a program has one owner, so that native code can free it at a point known before the program runs. The planned LLVM backend will require this check and will have no garbage collector.
+`tautic own` checks that every value in a program has one owner, so that native code can free it at a point known before the program runs. `tautic compile --backend llvm` requires this check and has no garbage collector.
 
-The check is separate from `tautic check`. Proof checking, JVM output, the current C and Wasm output and extraction to other languages do not need it.
+The check is separate from `tautic check`. Proof checking, JVM output, the C and Wasm output and extraction to other languages do not need it.
 
 ```bash
 tautic own src                       # check files and directories
@@ -36,9 +36,11 @@ object Owners {
 
 ## Sharing
 
-`Rc[A]` in [Rc.taut](../stdlib/Rc.taut) holds a shared, immutable value. `share(x)` creates one, and `r.value` reads it. The content cannot be moved out. In native code, `r.clone` will copy the reference and not the content.
+`Rc[A]` in [Rc.taut](../stdlib/Rc.taut) holds a shared, immutable value. `share(x)` creates one, and `r.value` reads it. The content cannot be moved out. In LLVM output, `r.clone` copies the reference and not the content, and the content is freed with the last reference. The count is atomic, so parallel jobs can share an `Rc`.
 
 ## What the result means
+
+The LLVM backend takes the moves, borrows and copies directly from this check and decides nothing about ownership by itself.
 
 The check does not affect which proofs are accepted, and the kernel does not use it. Its own soundness has not been proved. The analysis covers the whole program at once, because the way a callback is used in one file decides what another file may pass to it.
 
