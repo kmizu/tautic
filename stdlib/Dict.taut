@@ -1,0 +1,143 @@
+object Dict {
+  import Prelude.*
+  import List.*
+  import String.*
+
+  // A map from strings that remembers the order in which keys were added. The definitions
+  // below search a list, which is what proofs and the evaluator see. Native code from the
+  // LLVM backend uses a hash table with the same results and changes it in place.
+  // Use the functions of this file instead of the constructor.
+  case class Dict[V](entries: List[Pair[String, V]])
+
+  def findEntry[V](entries: List[Pair[String, V]], key: String): Option[V] = {
+    entries match {
+      case [] => Option.None
+      case Pair.Mk(k, v) :: rest => if (k == key) Option.Some(v.clone) else findEntry[V](rest, key)
+    }
+  }
+
+  // A key that is present keeps its position. A new one goes to the end.
+  def putEntry[V](entries: List[Pair[String, V]], key: String, value: V): List[Pair[String, V]] = {
+    entries match {
+      case [] => [Pair.Mk(key, value)]
+      case Pair.Mk(k, v) :: rest =>
+        if (k == key) Pair.Mk(k, value) :: rest else Pair.Mk(k, v) :: putEntry[V](rest, key, value)
+    }
+  }
+
+  def changeEntry[V](entries: List[Pair[String, V]], key: String, first: V, change: V => V): List[Pair[String, V]] = {
+    entries match {
+      case [] => [Pair.Mk(key, first)]
+      case Pair.Mk(k, v) :: rest =>
+        if (k == key) Pair.Mk(k, change(v)) :: rest else Pair.Mk(k, v) :: changeEntry[V](rest, key, first, change)
+    }
+  }
+
+  def removeEntry[V](entries: List[Pair[String, V]], key: String): List[Pair[String, V]] = {
+    entries match {
+      case [] => []
+      case Pair.Mk(k, v) :: rest =>
+        if (k == key) removeEntry[V](rest, key) else Pair.Mk(k, v) :: removeEntry[V](rest, key)
+    }
+  }
+
+  def countEntries[V](entries: List[Pair[String, V]]): BigInt = {
+    entries match {
+      case [] => 0z
+      case _ :: rest => countEntries[V](rest) + 1
+    }
+  }
+
+  def dictEmpty[V]: Dict[V] = { Dict[V](List.Nil[Pair[String, V]]) }
+
+  /** A copy of the value for `key`. */
+  def dictGet[V](d: Dict[V], key: String): Option[V] = { findEntry[V](d.entries, key) }
+
+  def dictHas[V](d: Dict[V], key: String): Bool = {
+    findEntry[V](d.entries, key) match { case Option.None => false case Option.Some(_) => true }
+  }
+
+  def dictPut[V](d: Dict[V], key: String, value: V): Dict[V] = { Dict[V](putEntry[V](d.entries, key, value)) }
+
+  /** Applies `change` to the value for `key`, or stores `first` if there is none. */
+  def dictUpdate[V](d: Dict[V], key: String, first: V, change: V => V): Dict[V] = {
+    Dict[V](changeEntry[V](d.entries, key, first, change))
+  }
+
+  def dictRemove[V](d: Dict[V], key: String): Dict[V] = { Dict[V](removeEntry[V](d.entries, key)) }
+
+  def dictSize[V](d: Dict[V]): BigInt = { countEntries[V](d.entries) }
+
+  /** All keys with their values, in the order in which the keys were added. */
+  def dictToList[V](d: Dict[V]): List[Pair[String, V]] = { d.entries }
+
+  @simp
+  property dictGetEmpty[V](key: String): dictGet[V](dictEmpty[V], key) === Option.None[V] = by { refl }
+
+  property findPutSame[V](entries: List[Pair[String, V]], key: String, value: V):
+    findEntry[V](putEntry[V](entries, key, value), key) === Option.Some[V](value) = by {
+    induction(entries) {
+      case Nil => {
+        unfold(putEntry)
+        unfold(findEntry)
+        refl
+      }
+      case Cons(entry, rest, ih) => {
+        cases(entry) {
+          case Mk(k, v) => {
+            unfold(putEntry)
+            cases(k == key, same) {
+              case True => {
+                unfold(findEntry)
+                rewrite(same)
+                refl
+              }
+              case False => {
+                unfold(findEntry)
+                rewrite(same)
+                exact(ih)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @simp
+  property dictGetPutSame[V](d: Dict[V], key: String, value: V):
+    dictGet[V](dictPut[V](d, key, value), key) === Option.Some[V](value) = by {
+    exact(findPutSame[V](d.entries, key, value))
+  }
+
+  property findRemoveSame[V](entries: List[Pair[String, V]], key: String):
+    findEntry[V](removeEntry[V](entries, key), key) === Option.None[V] = by {
+    induction(entries) {
+      case Nil => { refl }
+      case Cons(entry, rest, ih) => {
+        cases(entry) {
+          case Mk(k, v) => {
+            unfold(removeEntry)
+            cases(k == key, same) {
+              case True => { exact(ih) }
+              case False => {
+                unfold(findEntry)
+                rewrite(same)
+                exact(ih)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @simp
+  property dictGetRemoveSame[V](d: Dict[V], key: String): dictGet[V](dictRemove[V](d, key), key) === Option.None[V] = by {
+    exact(findRemoveSame[V](d.entries, key))
+  }
+
+  property dictExample:
+    dictToList[BigInt](dictUpdate[BigInt](dictPut[BigInt](dictPut[BigInt](dictEmpty[BigInt], "b", 1z), "a", 2z), "b", 0z,
+      (n: BigInt) => n + 10)) === [Pair.Mk("b", 11z), Pair.Mk("a", 2z)] = by { refl }
+}

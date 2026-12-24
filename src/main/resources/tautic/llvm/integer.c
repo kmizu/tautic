@@ -40,6 +40,7 @@ static V taut_big_done(taut_big *b, int neg) {
   return VAL(b);
 }
 SLOW void taut_z_free(V v) { taut_free(v); }
+SLOW V taut_z_clone(V v) { return taut_clone(v); }
 static int taut_mag_cmp(const taut_num *a, const taut_num *b) {
   if (a->n != b->n) return a->n < b->n ? -1 : 1;
   for (size_t i = a->n; i-- > 0;) if (a->d[i] != b->d[i]) return a->d[i] < b->d[i] ? -1 : 1;

@@ -89,7 +89,7 @@ Tail calls remove the caller from the stack trace.
 
 `run`, native binaries and JARs run the program's main thread on a 1 GiB reserved stack, so ordinary non-tail recursion over 100,000 elements works. The system commits only the pages that are used, and a native binary tries smaller stacks when the system refuses this size. Child tasks started by the parallel effects keep the default stack. When you build generated C yourself on POSIX, pass `-pthread`.
 
-`Nat` is unary at run time. Use `BigInt` for large numbers, since a `Nat` of 100,000 is a chain of 100,000 values.
+Outside LLVM output, `Nat` is unary at run time. Use `BigInt` for large numbers, since a `Nat` of 100,000 is a chain of 100,000 values.
 
 ## 2. Built-in Explicit-State BFS Model Checker (`#model_check`)
 

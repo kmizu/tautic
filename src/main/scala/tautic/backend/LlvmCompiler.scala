@@ -7,7 +7,7 @@ import tautic.own.OwnershipReport
 
 /** Compiles to a native executable through LLVM IR. The program has to pass the ownership check. */
 object LlvmCompiler {
-  private val Runtime = List("value", "integer", "text", "system", "io")
+  private val Runtime = List("value", "integer", "text", "system", "io", "collections")
 
   def runtime: String = Runtime.map { n =>
     scala.util.Using.resource(getClass.getResourceAsStream(s"/tautic/llvm/$n.c"))(in => new String(in.readAllBytes(), StandardCharsets.UTF_8))
@@ -39,7 +39,7 @@ object LlvmCompiler {
         d.formatHuman(scala.util.Try(Files.readString(Path.of(d.span.file))).toOption)).mkString("\n"))
       module = program.module
       info = Option.when(debug)(new LlvmDebug(module, program.positions, program.site, file))
-      ir <- try Right(new LlvmEmitter(module, program.defs, info).emit()) catch { case e: LlvmEmitter.Unsupported => Left(e.getMessage) }
+      ir <- try Right(new LlvmEmitter(module, program.defs, program.site, info).emit()) catch { case e: LlvmEmitter.Unsupported => Left(e.getMessage) }
       result <- {
         val windows = System.getProperty("os.name", "").toLowerCase.contains("win")
         val exe = if (windows && !out.toString.toLowerCase.endsWith(".exe")) Paths.get(s"$out.exe") else out

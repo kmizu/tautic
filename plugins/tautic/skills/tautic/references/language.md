@@ -49,11 +49,12 @@ object Shop {
 ## Numbers, text and comparison
 
 - `BigInt` is the integer to use in programs. Its literals end in `z`: `0z`, `-3z`. `/` rounds toward zero, `%` takes the sign of the left side, and `bigIntMod` is never negative. Division by zero gives `0z`.
-- `Nat` (`import Nat.*`) has literals `0`, `1` and is for structural recursion and induction. `5 - 7` is `0`. There is no conversion between `Nat` and `BigInt`, so choose one per problem.
+- `Nat` (`import Nat.*`) has literals `0`, `1` and is for structural recursion and induction. `5 - 7` is `0`. `natToBigInt` and `bigIntToNat` (`import Nat.*`) convert, and a negative number becomes `0`.
 - `==`, `!=`, `<`, `<=` return `Bool`. `==` works on `BigInt`, `Nat` and `String` only. Use `match` for your own types.
 - `===`, `!==`, `and`, `or`, `not`, `forall`, `exists` build propositions for `property`. `a <= b` on `BigInt` can stand for the proposition. On `Nat`, write `Le(a, b)` and `Lt(a, b)` (`import WellFounded.*`).
-- Strings: `"a" + "b"`, `s"n=${n}"`, `.length`, `.trim`, `.contains(t)`, `.startsWith(t)`, `.indexOf(t)`, `.slice(from, until)`, `.replace(old, new)`. In `String.*`: `strSplit(separator, text)` (at most 128 splits), `strJoin(separator, items)`, `parseBigInt(text): Option[BigInt]`.
+- Strings: `"a" + "b"`, `s"n=${n}"`, `.length`, `.trim`, `.contains(t)`, `.startsWith(t)`, `.indexOf(t)`, `.slice(from, until)`, `.replace(old, new)`. In `String.*`: `strSplit(separator, text)`, `strJoin(separator, items)`, `parseBigInt(text): Option[BigInt]`.
 - `Option` has `None` and `Some(x)`. `Result[E, A]` (`import Result.*`) has `Ok(x)` and `Err(e)`. `foldLeft(items, init, (acc, x) => ...)` is in `Verify.*`.
+- `Array[A]` (`import Array.*`): `arrayOf([a, b])`, `arrayGet(xs, i): Option[A]`, `arraySet`, `arrayUpdate`, `arrayPush`, `arraySize`. `Dict[V]` has `String` keys and keeps the order of insertion (`import Dict.*`): `dictEmpty[V]`, `dictGet(d, key): Option[V]`, `dictPut`, `dictUpdate`, `dictRemove`, `dictToList`. Every change returns the new value. Native code changes it in place.
 
 ## Recursion
 

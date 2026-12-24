@@ -64,7 +64,9 @@ object String {
     } else if (isEmpty(sep)) {
       [s]
     } else {
-      strSplitBounded(128, sep, s)
+      // The number of separators.
+      val parts = (strLen(s) - strLen(strReplace(s, sep, ""))) / strLen(sep)
+      strSplitBounded(bigIntToNat(parts), sep, s)
     }
   }
 
@@ -142,6 +144,10 @@ object String {
   }
 
   property sliceExample: strSlice("Tautic", 0z, 4z) === "Taut" = by {
+    reflexivity
+  }
+
+  property splitOverlapping: strSplit("aa", "aaaaab") === ["", "", "ab"] = by {
     reflexivity
   }
 

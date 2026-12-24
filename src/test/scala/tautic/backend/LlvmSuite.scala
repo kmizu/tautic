@@ -82,6 +82,20 @@ class LlvmSuite extends FunSuite {
     }
   }
 
+  llvm("arrays, dictionaries and natural numbers match their definitions")(compare(resources.resolve("LlvmCollections.taut"), _))
+
+  llvm("a program that takes an array apart is rejected") { dir =>
+    val file = Files.writeString(dir.resolve("Inside.taut"),
+      """object Inside {
+        |  import Prelude.*
+        |  import List.*
+        |  import Array.*
+        |  def main: BigInt = { countItems(arrayOf([1z, 2z]).items) }
+        |}""".stripMargin)
+    val result = LlvmCompiler.compile(file, paths, dir.resolve("app"), Erasure.ExtractionOptions())
+    assert(result.left.exists(_.contains("Use the functions of stdlib/Array.taut")), result)
+  }
+
   test("every backend runs a definition whose body returns a function") {
     withDir { dir =>
       val file = resources.resolve("FunctionResults.taut")
@@ -212,6 +226,34 @@ class LlvmSuite extends FunSuite {
       assert(log.contains(text), s"$text is missing in:\n$log")
     val (_, kinds) = execute("lldb" :: "--no-lldbinit" :: "-b" :: List("b Blocks.taut:7", "run", "x/1xb part.word", "kill").flatMap(List("-o", _)) ::: List(exe)*)
     assert(kinds.contains(": 0x06"), kinds) // `part` shares the bytes of `text`.
+  }
+
+  llvm("LLDB shows arrays and dictionaries") { dir =>
+    assume(NativeCompiler.detect(List(List("lldb"))).isDefined, "requires lldb")
+    val file = Files.writeString(dir.resolve("Tables.taut"),
+      """object Tables {
+        |  import Prelude.*
+        |  import List.*
+        |  import String.*
+        |  import Array.*
+        |  import Dict.*
+        |  def show(names: Array[String], none: Array[BigInt], ages: Dict[BigInt]): BigInt = {
+        |    val size = arraySize(names)
+        |    size + arraySize(none) + dictSize(ages)
+        |  }
+        |  def main: BigInt = {
+        |    val ages = dictPut(dictPut(dictPut(dictEmpty[BigInt], "Ann", 30z), "Bob", 41z), "Eve", 52z)
+        |    show(arrayPush(arrayOf(["x", "y"]), "z" ++ "z"), arrayEmpty[BigInt], dictRemove(ages, "Bob"))
+        |  }
+        |}""".stripMargin)
+    val exe = build(file, dir.resolve("tables"), Nil, debug = true).toString
+    val commands = List("command script import editors/lldb/tautic_lldb.py", "b Tables.taut:9", "run", "frame variable", "frame variable names[2]",
+      "script v = lldb.frame.FindVariable('names'); print('children', v.GetNumChildren(), v.GetChildAtIndex(2), v.GetChildMemberWithName('[2]').GetSummary())",
+      "frame variable -P 1 -T names", "frame variable names[0]", "version", "kill")
+    val (_, log) = execute("lldb" :: "--no-lldbinit" :: "-b" :: commands.flatMap(List("-o", _)) ::: List(exe)*)
+    for (text <- List("names = Array[\"x\", \"y\", \"zz\"]", "none = Array[]", "ages = Dict(\"Ann\": 30, \"Eve\": 52)", "children 3 (String) [2] = \"zz\" \"zz\"",
+        "names[2] = \"zz\""))
+      assert(log.contains(text), s"$text is missing in:\n$log")
   }
 
   llvm("a program that uses a moved value is rejected with its position") { dir =>

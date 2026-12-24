@@ -1,0 +1,163 @@
+object Array {
+  import Prelude.*
+  import List.*
+
+  // A sequence with fast access by index. The definitions below use a list, which is what
+  // proofs and the evaluator see. Native code from the LLVM backend stores the elements side
+  // by side and changes them in place, because nothing else can refer to the array.
+  // Use the functions of this file instead of the constructor.
+  case class Array[A](items: List[A])
+
+  // An index outside the array finds nothing.
+  def itemAt[A](items: List[A], index: BigInt): Option[A] = {
+    items match {
+      case [] => Option.None
+      case x :: rest => if (index == 0) Option.Some(x.clone) else itemAt[A](rest, index - 1)
+    }
+  }
+
+  // Replaces one element with the result of `change`.
+  def changeAt[A](items: List[A], index: BigInt, change: A => A): List[A] = {
+    items match {
+      case [] => []
+      case x :: rest => if (index == 0) change(x) :: rest else x :: changeAt[A](rest, index - 1, change)
+    }
+  }
+
+  def replaceAt[A](items: List[A], index: BigInt, value: A): List[A] = {
+    items match {
+      case [] => []
+      case x :: rest => if (index == 0) value :: rest else x :: replaceAt[A](rest, index - 1, value)
+    }
+  }
+
+  def countItems[A](items: List[A]): BigInt = {
+    items match {
+      case [] => 0z
+      case _ :: rest => countItems[A](rest) + 1
+    }
+  }
+
+  def copiesOf[A](count: Nat, value: A): List[A] = {
+    count match {
+      case Nat.Zero => []
+      case Nat.Succ(rest) => value.clone :: copiesOf[A](rest, value)
+    }
+  }
+
+  def arrayOf[A](items: List[A]): Array[A] = { Array[A](items) }
+  def arrayToList[A](a: Array[A]): List[A] = { a.items }
+  def arrayEmpty[A]: Array[A] = { arrayOf[A]([]) }
+
+  /** An array with `count` copies of `value`. */
+  def arrayFill[A](count: Nat, value: A): Array[A] = { Array[A](copiesOf[A](count, value)) }
+
+  def arraySize[A](a: Array[A]): BigInt = { countItems[A](a.items) }
+
+  /** A copy of the element at `index`, counted from 0. */
+  def arrayGet[A](a: Array[A], index: BigInt): Option[A] = { itemAt[A](a.items, index) }
+
+  /** Replaces an element. An index outside the array changes nothing. */
+  def arraySet[A](a: Array[A], index: BigInt, value: A): Array[A] = { Array[A](replaceAt[A](a.items, index, value)) }
+
+  /** Applies `change` to one element without copying it. */
+  def arrayUpdate[A](a: Array[A], index: BigInt, change: A => A): Array[A] = { Array[A](changeAt[A](a.items, index, change)) }
+
+  /** Adds an element at the end. */
+  def arrayPush[A](a: Array[A], value: A): Array[A] = { Array[A](a.items ++ [value]) }
+
+  @simp
+  property arrayRoundTrip[A](items: List[A]): arrayToList[A](arrayOf[A](items)) === items = by { refl }
+
+  // Reading what was just written.
+  property itemAtReplaced[A](items: List[A], value: A, old: A, index: BigInt,
+    present: itemAt[A](items, index) === Option.Some[A](old)):
+    itemAt[A](replaceAt[A](items, index, value), index) === Option.Some[A](value) = by {
+    revert(present)
+    revert(index)
+    induction(items) {
+      case Nil => {
+        intro(index)
+        unfold(itemAt)
+        intro(present)
+        discriminate
+      }
+      case Cons(x, rest, ih) => {
+        intro(index)
+        unfold(itemAt)
+        unfold(replaceAt)
+        cases(index == 0, first) {
+          case True => {
+            intro(present)
+            unfold(itemAt)
+            rewrite(first)
+            refl
+          }
+          case False => {
+            intro(present)
+            unfold(itemAt)
+            rewrite(first)
+            exact(ih(index - 1, present))
+          }
+        }
+      }
+    }
+  }
+
+  property arrayGetSetSame[A](a: Array[A], index: BigInt, value: A, old: A,
+    present: arrayGet[A](a, index) === Option.Some[A](old)):
+    arrayGet[A](arraySet[A](a, index, value), index) === Option.Some[A](value) = by {
+    exact(itemAtReplaced[A](a.items, value, old, index, present))
+  }
+
+  // Writing keeps the size.
+  property countReplaced[A](items: List[A], value: A, index: BigInt):
+    countItems[A](replaceAt[A](items, index, value)) === countItems[A](items) = by {
+    revert(index)
+    induction(items) {
+      case Nil => {
+        intro(index)
+        unfold(replaceAt)
+        refl
+      }
+      case Cons(x, rest, ih) => {
+        intro(index)
+        unfold(replaceAt)
+        cases(index == 0) {
+          case True => { refl }
+          case False => {
+            unfold(countItems)
+            rewrite(ih(index - 1))
+            refl
+          }
+        }
+      }
+    }
+  }
+
+  @simp
+  property arraySizeSet[A](a: Array[A], index: BigInt, value: A):
+    arraySize[A](arraySet[A](a, index, value)) === arraySize[A](a) = by {
+    exact(countReplaced[A](a.items, value, index))
+  }
+
+  property countAppended[A](items: List[A], value: A): countItems[A](items ++ [value]) === countItems[A](items) + 1 = by {
+    induction(items) {
+      case Nil => { refl }
+      case Cons(x, rest, ih) => {
+        unfold(countItems)
+        rewrite(ih)
+        refl
+      }
+    }
+  }
+
+  @simp
+  property arraySizePush[A](a: Array[A], value: A): arraySize[A](arrayPush[A](a, value)) === arraySize[A](a) + 1 = by {
+    exact(countAppended[A](a.items, value))
+  }
+
+  property arrayExample:
+    arrayToList[BigInt](arrayUpdate[BigInt](arraySet[BigInt](arrayPush[BigInt](arrayFill[BigInt](2, 0z), 7z), 1z, 5z), 2z,
+      (n: BigInt) => n * 2)) === [0z, 5z, 14z] = by { refl }
+}

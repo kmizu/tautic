@@ -37,10 +37,12 @@ final class LlvmDebug(module: ExtractedModule, val positions: Positions, site: S
   private def file(span: Span): Int = file(Path.of(span.file))
 
   private val shown = mutable.LinkedHashSet.empty[ExtractedType]
-  private val retained = count // Written by `footer`.
-  count += 1
+  // Written by `footer`.
+  private val retained = count
+  private val globals = count + 1
+  count += 2
   private val unit = add(s"distinct !DICompileUnit(language: DW_LANG_C11, file: !${file(source)}, producer: \"tautic\", " +
-    s"isOptimized: false, runtimeVersion: 0, retainedTypes: !$retained, emissionKind: FullDebug)")
+    s"isOptimized: false, runtimeVersion: 0, retainedTypes: !$retained, globals: !$globals, emissionKind: FullDebug)")
   private val signature = node(s"!DISubroutineType(types: !${node("!{null}")})")
   // A structure and not an integer, because debuggers print an integer beside its summary.
   private val word = {
@@ -105,8 +107,19 @@ final class LlvmDebug(module: ExtractedModule, val positions: Positions, site: S
         "fields" -> Json.Arr(c.fields.map((n, t) => Json.obj("name" -> Json.Str(n), "type" -> Json.Str(show(t))))))))))
     )).compact
 
+  /** The variable `taut_debug_types`. On macOS, dsymutil drops types that no variable mentions,
+    * so its type mentions all of them. */
+  val table: Int = count
+  count += 1
+
   def footer: String = {
-    nodes ++= s"!$retained = !{${reachable.map(t => s"!${typedef(t)}").mkString(", ")}}\n"
+    val types = reachable.map(t => s"!${typedef(t)}").mkString(", ")
+    val all = node(s"!DIDerivedType(tag: DW_TAG_pointer_type, baseType: !${node(s"!DISubroutineType(types: !${node(s"!{null, $types}")})")}, size: 64)")
+    val variable = add(s"distinct !DIGlobalVariable(name: \"taut_debug_types\", scope: !$unit, file: !${file(source)}, type: !$all, " +
+      "isLocal: false, isDefinition: true)")
+    nodes ++= s"!$table = !DIGlobalVariableExpression(var: !$variable, expr: !DIExpression())\n"
+    nodes ++= s"!$globals = !{!$table}\n"
+    nodes ++= s"!$retained = !{$types}\n"
     s"!llvm.dbg.cu = !{!$unit}\n!llvm.module.flags = !{${flags.map(f => s"!$f").mkString(", ")}}\n$nodes"
   }
 }
