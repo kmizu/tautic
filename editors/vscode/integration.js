@@ -129,6 +129,38 @@ exports.run = async () => {
     const hint = await vscode.commands.executeCommand('vscode.executeSignatureHelpProvider',
       incomplete.uri, incomplete.positionAt(incomplete.getText().length), '(');
     assert.equal(hint?.signatures[0]?.label, 'increment(n: BigInt): BigInt');
+    const owners = path.join(work, 'Owners.taut');
+    const pairs = 'object Owners {\n  import List.*\n  def twice(name: String): Pair[String, String] = { Pair(name, name) }\n  def size(name: String): BigInt = { name.length }\n}';
+    fs.writeFileSync(owners, pairs);
+    const owned = await vscode.workspace.openTextDocument(owners);
+    await vscode.window.showTextDocument(owned);
+    const all = new vscode.Range(0, 0, owned.lineCount, 0);
+    const moved = async count => {
+      for (let i = 0; i < 100; i++) {
+        const errors = vscode.languages.getDiagnostics(owned.uri).filter(d => d.code === 'E120');
+        if (errors.length === count) return errors;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      assert.fail('Expected ' + count + ' ownership diagnostics');
+    };
+    assert.equal((await moved(1))[0].severity, vscode.DiagnosticSeverity.Information);
+    const ownershipHints = async () => (await vscode.commands.executeCommand('vscode.executeInlayHintProvider', owned.uri, all))
+      .map(h => h.label).filter(label => ['own', 'borrow', 'once'].includes(label));
+    assert.deepEqual(await ownershipHints(), ['own', 'borrow']);
+    const settings = vscode.workspace.getConfiguration('tautic');
+    const target = vscode.ConfigurationTarget.Workspace;
+    await settings.update('ownership.diagnostics', 'off', target);
+    await moved(0);
+    await settings.update('ownership.diagnostics', undefined, target);
+    await moved(1);
+    const copies = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', owned.uri, all, 'quickfix');
+    const copy = copies.find(f => f.title.startsWith('Pass a copy'));
+    assert(copy, 'clone quick fix');
+    assert(await vscode.workspace.applyEdit(copy.edit));
+    await moved(0);
+    const dot = owned.positionAt(owned.getText().indexOf('name.length') + 'name.'.length);
+    const members = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', owned.uri, dot, '.');
+    assert(members.items.some(i => (i.label.label ?? i.label) === 'length'), 'member completion');
     const proofFile = path.join(work, 'Proof edit.taut');
     fs.writeFileSync(proofFile, 'property keep(P: Prop, h: P): P = ?answer');
     const pending = await vscode.workspace.openTextDocument(proofFile);
@@ -175,7 +207,58 @@ exports.run = async () => {
       const expected = path.join(extension.extensionPath, 'dist/runtime/stdlib/Prelude.taut');
       assert.equal(path.relative(fs.realpathSync.native(expected), fs.realpathSync.native(actual)), '', reportText);
     }
-    fs.writeFileSync(report,'PASS run, workspace symbols, live imports, workspace rename, definitions, references, highlights, symbols, completion, signature help, hover, proof hover, proof quick fix, InfoView tab, linked diagnostics' + (view ? ', rendering, pin, cursor and edit updates' : ''));
+    // The debugger has not been tried on Windows yet.
+    if (process.platform !== 'win32') {
+      const debugFile = path.join(work, 'Debugging.taut');
+      fs.copyFileSync(path.join(root, 'src/test/resources/Debugging.taut'), debugFile);
+      const debugged = await vscode.workspace.openTextDocument(debugFile);
+      await vscode.window.showTextDocument(debugged);
+      const line = debugged.positionAt(debugged.getText().indexOf('age + total')).line;
+      const point = new vscode.SourceBreakpoint(new vscode.Location(debugged.uri, new vscode.Position(line, 0)));
+      vscode.debug.addBreakpoints([point]);
+      const stops = [];
+      let wake = () => {}, output = '';
+      const tracker = vscode.debug.registerDebugAdapterTrackerFactory('tautic', { createDebugAdapterTracker: () => ({
+        onDidSendMessage: m => {
+          if (m.type !== 'event') return;
+          if (m.event === 'output') output += m.body.output;
+          if (['stopped', 'terminated'].includes(m.event)) { stops.push(m); wake(); }
+        }
+      }) });
+      const next = async () => {
+        const timer = setTimeout(() => wake(), 60000);
+        while (!stops.length) await new Promise(resolve => { wake = resolve; }).then(() => assert(stops.length, 'debugger timed out ' + output));
+        clearTimeout(timer);
+        return stops.shift();
+      };
+      await vscode.commands.executeCommand('tautic.debug');
+      const stop = await next();
+      assert.equal(stop.event, 'stopped', output);
+      const session = vscode.debug.activeDebugSession;
+      const { threadId } = stop.body;
+      const top = async () => (await session.customRequest('stackTrace', { threadId, startFrame: 0, levels: 2 })).stackFrames;
+      const [frame, caller] = await top();
+      assert.deepEqual([frame.name, frame.line, caller.name], ['total', line + 1, 'main']);
+      const [locals] = (await session.customRequest('scopes', { frameId: frame.id })).scopes;
+      const { variables } = await session.customRequest('variables', { variablesReference: locals.variablesReference });
+      assert.deepEqual(variables.map(v => v.name + ' = ' + v.value),
+        ['users = [User("a!", 11), User("b!", 21)]', 'u = User("a!", 11)', 'rest = [User("b!", 21)]', 'age = 11']);
+      vscode.debug.removeBreakpoints([point]);
+      await session.customRequest('stepOut', { threadId });
+      assert.equal((await next()).event, 'stopped');
+      assert.equal((await top())[0].name, 'main');
+      await session.customRequest('continue', { threadId });
+      assert.equal((await next()).event, 'terminated');
+      assert(output.includes('32'), output);
+      const asking = path.join(work, 'Ask.taut');
+      fs.writeFileSync(asking, 'object Ask {\n  import String.*\n  import AppIO.*\n  def main: AppIO[Unit] = { do { name <- readLine; printLine("Hello " ++ name) } }\n}');
+      fs.writeFileSync(path.join(work, 'input.txt'), 'Bob\n');
+      assert(await vscode.debug.startDebugging(undefined, { type: 'tautic', request: 'launch', name: 'Ask', program: asking, stdin: 'input.txt' }));
+      assert.equal((await next()).event, 'terminated');
+      assert(output.includes('Hello Bob'), output);
+      tracker.dispose();
+    }
+    fs.writeFileSync(report,'PASS run, workspace symbols, live imports, workspace rename, definitions, references, highlights, symbols, completion, member completion, ownership' + (process.platform === 'win32' ? '' : ', debugger') + ', signature help, hover, proof hover, proof quick fix, InfoView tab, linked diagnostics' + (view ? ', rendering, pin, cursor and edit updates' : ''));
   } catch(e) {
     fs.writeFileSync(report,String(e.stack));
     throw e;

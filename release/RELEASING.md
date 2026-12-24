@@ -28,3 +28,16 @@ git push origin v0.1.1
 通常版のタグ `vX.Y.Z` では、GitHub Releases への公開後に Marketplace へ自動公開する。プレリリースと Release Tautic の手動実行は対象外。リリースの VSIX をダウンロードし、SHA-256、公開者、拡張名、バージョンを照合する。公開ステップだけが Actions のリポジトリシークレット `VSCE_PAT` を使う。
 
 Marketplace だけ失敗した場合、トークンの有効期限と Marketplace の Manage 権限を確認して失敗ジョブを再実行する。**Publish VS Code extension → Run workflow** で main を選び、既存の通常版タグを指定してもよい。空欄なら GitHub の最新リリースを使う。公開済みの同一バージョンはスキップする。
+
+拡張の変更点は [CHANGELOG.md](../editors/vscode/CHANGELOG.md) の `Unreleased` に書き、タグを付ける前に見出しをバージョン番号へ変える。Marketplace の紹介文は [README.md](../editors/vscode/README.md)、アイコンは `icon.png`（[favicon.svg](../docs/favicon.svg) を 256×256 に変換したもの）を使う。
+
+## Open VSX
+
+Antigravity、Cursor、VSCodium などは Marketplace ではなく [Open VSX](https://open-vsx.org/) から拡張を取得する。同じワークフローが、リポジトリシークレット `OVSX_PAT` があるときだけ同じ VSIX を公開する。シークレットがなければ、何もせずに成功として終わる。
+
+最初に一度だけ、次の準備をする。
+
+1. [open-vsx.org](https://open-vsx.org/) に GitHub アカウントでログインし、Eclipse の Publisher Agreement に同意する。
+2. Access Tokens でトークンを作る。
+3. 手元の端末で `npx ovsx@1.5.0 create-namespace kmizu` を実行し、求められたらトークンを貼り付ける。
+4. リポジトリの **Settings → Secrets and variables → Actions** に、トークンを `OVSX_PAT` という名前で登録する。

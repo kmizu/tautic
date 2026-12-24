@@ -5,8 +5,10 @@ import tautic.syntax.TokenKind.*
 import tautic.util.Json
 
 private[lsp] final case class Signature(name: String, params: List[String], result: Option[String]) {
+  def label: String = name + params.mkString("(", ", ", ")") + result.fold("")(": " + _)
+  /** Without empty parentheses, which a call does not have either. */
+  def spelling: String = if (params.isEmpty) name + result.fold("")(": " + _) else label
   def json(active: Int): Json = {
-    val label = name + params.mkString("(", ", ", ")") + result.fold("")(": " + _)
     Json.obj("signatures" -> Json.arr(Json.obj("label" -> Json.Str(label),
       "parameters" -> Json.Arr(params.map(p => Json.obj("label" -> Json.Str(p)))))),
       "activeSignature" -> Json.Num(0), "activeParameter" -> Json.Num(active))

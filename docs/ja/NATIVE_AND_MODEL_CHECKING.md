@@ -66,14 +66,14 @@ C 版は NUL を含まない UTF-8 テキストを対象とします。Windows �
 
 ```bash
 ./bin/tautic compile src/Main.taut --backend llvm --debug -o build/app
-lldb build/app -o "b Main.taut:12" -o run
+lldb build/app -o "command script import editors/lldb/tautic_lldb.py" -o "b Main.taut:12" -o run
 ```
 
 `--debug` を付けると、最適化せずにビルドし、DWARF 形式の情報を加えます。含まれるのは、各式の行と列、ソースでの名前が付いた関数、引数と `val` とパターン変数です。プログラムの動作は `--debug` なしの場合と変わりません。ランタイムには行の情報がないので、ステップ実行で中に入りません。
 
-デバッガーが値を表示するための情報は次のとおりです。
+[tautic_lldb.py](../../editors/lldb/tautic_lldb.py) は、値を `[User("a", 10)]` のようにソースと同じ書き方で表示します。[VS Code の拡張](EDITORS.md#デバッグ)では自動で読み込みます。ほかのデバッガーが値を表示するための情報は次のとおりです。
 
-- 変数はどれも 64 ビットの語です。型は `List[String]` のようなソースの表記を名前とする typedef です。
+- 変数はどれも、64 ビットの語を一つ持つ構造体です。型は `List[String]` のようなソースの表記を名前とする typedef です。変数からたどれるフィールドの型にも typedef があります。
 - 最下位ビットが 1 なら、残りのビットは符号付き整数、`Nat`、フィールドのない構築子の番号のいずれかです。0 ならブロックを指します。ブロックの形は [value.c](../../src/main/resources/tautic/llvm/value.c) にあります。
 - 文字列 `taut_debug_types` は、全データ型の型引数、構築子、フィールドを収めた JSON です。構築子は番号順に並びます。
 - `0x8000000000000001` は、値がすでに移動したことを表します。
