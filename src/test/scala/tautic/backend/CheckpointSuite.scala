@@ -128,4 +128,8 @@ class CheckpointSuite extends FunSuite {
     assume(NativeCompiler.detectCCompiler().isDefined, "requires a C compiler")
     exercise(Some(CompileBackend.Native))
   }
+  test("LLVM program resumes a saved checkpoint and preserves old contents on failure") {
+    assume(LlvmCompiler.clang.isRight, "requires clang")
+    exercise(Some(CompileBackend.Llvm))
+  }
 }

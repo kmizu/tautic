@@ -129,8 +129,7 @@ class ParallelSuite extends FunSuite {
     assertEquals(output.toString, "child:1:missing output\n")
     val dir = Files.createTempDirectory("parallel")
     try {
-      for (b <- List(CompileBackend.Jvm, CompileBackend.Native)
-          if b == CompileBackend.Jvm || NativeCompiler.detectCCompiler().isDefined) {
+      for (b <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(source, paths, dir.resolve("job"), b).fold(e => fail(e), identity).outputPath
         val cmd = if (b == CompileBackend.Jvm) List("java", "-jar", exe.toString) else List(exe.toString)
         val dest = dir.resolve("out")

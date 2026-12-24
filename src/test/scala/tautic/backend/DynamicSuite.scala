@@ -124,9 +124,8 @@ class DynamicSuite extends FunSuite {
     Elaborator.checkSource("DynamicProofs.taut", source, env).fold(d => fail(d.formatHuman()), _ => ())
   }
 
-  for (backend <- List(CompileBackend.Jvm, CompileBackend.Native)) {
+  for (backend <- StandaloneBackends.all) {
     test(s"$backend dynamic and fixed order, failure, worker reuse and memory bounds") {
-      assume(backend == CompileBackend.Jvm || NativeCompiler.detectCCompiler().isDefined)
       val dir = Files.createTempDirectory("shards")
       try {
         for (src <- List(memory, audit)) {

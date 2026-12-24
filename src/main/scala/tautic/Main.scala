@@ -136,7 +136,7 @@ object Main {
          |
          |Usage:
          |  tautic run [file.taut|project] [--strict] [--total] [-- args...]  Verify and execute a Tautic program (`main`) directly
-         |  tautic compile [file.taut|project] [--total] [-o out] [--backend auto|native|c|jvm|wasm] [--strict]  Verify and compile to native, C11, JAR, or WebAssembly with an ES module
+         |  tautic compile [file.taut|project] [--total] [-o out] [--backend auto|native|llvm|c|jvm|wasm] [--strict]  Verify and compile to native, C11, JAR, or WebAssembly with an ES module
          |  tautic model-check <file.taut> [MachineName] [--mode always|reach|step --predicate name] [--depth 5 | --exhaustive] [--max-states 200] [--json]  Run built-in BFS bounded model checker on a verified `machine`
          |  tautic model-check <file.taut> [MachineName] [--reach NAME | --always NAME] [--depth 5] [--max-states 200] [--max-argument-tuples 8] [--json]  Check a `machine` within a bounded scope
          |  tautic model-check <file.taut> [MachineName] --replay <trace.json> [--json]  Replay a JSON array of trace steps
@@ -277,6 +277,7 @@ object Main {
       case "c"      => tautic.backend.CompileBackend.C
       case "jvm"    => tautic.backend.CompileBackend.Jvm
       case "wasm"   => tautic.backend.CompileBackend.Wasm
+      case "llvm"   => tautic.backend.CompileBackend.Llvm
       case "auto"   => tautic.backend.CompileBackend.Auto
       case other    => invalid(s"Unknown backend '$other'")
     }

@@ -241,7 +241,12 @@ object Erasure {
                 typeParams = typeParams,
                 valueParams = valueParams,
                 returnType = retType,
-                body = extractedBody
+                // The type can have more arguments than the body has lambdas, as in
+                // `def f(x: A): B => C = { g(x) }`.
+                body = roles.drop(peeled).foldLeft(extractedBody) {
+                  case (body, Role.VParam(n, _)) => applyTo(body, n)
+                  case (body, _) => body
+                }
               )
             }
           }
@@ -369,6 +374,19 @@ object Erasure {
   // Only the binders introduced by a fixpoint refer to global definitions.
   // Local function parameters can have the same spelling and a different arity.
   private case class Binding(name: String, recursive: Boolean = false)
+
+  /** Applies the function that `e` returns to the parameter `arg`. */
+  private def applyTo(e: ExtractedExpr, arg: String): ExtractedExpr = {
+    import ExtractedExpr.*
+    e match {
+      case EUnreachable(_) => e
+      case ELam(n, _, body) => if (n == arg) body else ELet(n, EVar(arg), body)
+      case ELet(n, v, body) if n != arg => ELet(n, v, applyTo(body, arg))
+      case EMatch(ind, s, branches) if !branches.exists(_._2.contains(arg)) =>
+        EMatch(ind, s, branches.map((c, ns, body) => (c, ns, applyTo(body, arg))))
+      case _ => EApp(e, EVar(arg))
+    }
+  }
 
   private def buildEraseNameEnv(roles: List[Role], selfNames: List[String]): List[Option[Binding]] = {
     // Push selfNames left-to-right so the last mutual def is innermost (matching LocalCtx)
