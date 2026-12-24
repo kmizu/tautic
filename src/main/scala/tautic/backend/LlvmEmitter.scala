@@ -100,7 +100,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
        |$entry}
        |""".stripMargin + debug.fold("") { d =>
       val table = utf8(d.types) :+ 0.toByte
-      s"""@taut_debug_types = constant [${table.length} x i8] c"${table.map(b => f"\\${b & 0xff}%02X").mkString}"
+      s"""@taut_debug_types = constant [${table.length} x i8] c"${table.map(b => f"\\${b & 0xff}%02X").mkString}", !dbg !${d.table}
          |@taut_moved = internal constant i64 $moved
          |declare void @llvm.dbg.declare(metadata, metadata, metadata)
          |${d.footer}""".stripMargin

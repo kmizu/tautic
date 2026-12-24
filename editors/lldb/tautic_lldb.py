@@ -335,7 +335,8 @@ class Children:
             return None
         name, kind, address = self.parts[index]
         types = self.program.typedefs
-        return self.value.CreateValueFromAddress(name, address, types.get(kind) or types["?"])
+        known = types.get(kind) or types.get("?")
+        return self.value.CreateValueFromAddress(name, address, known) if known else None
 
 
 def is_tautic(kind, _):
