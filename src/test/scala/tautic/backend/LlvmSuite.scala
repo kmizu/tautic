@@ -247,9 +247,12 @@ class LlvmSuite extends FunSuite {
         |  }
         |}""".stripMargin)
     val exe = build(file, dir.resolve("tables"), Nil, debug = true).toString
-    val commands = List("command script import editors/lldb/tautic_lldb.py", "b Tables.taut:9", "run", "frame variable", "frame variable names[2]", "kill")
+    val commands = List("command script import editors/lldb/tautic_lldb.py", "b Tables.taut:9", "run", "frame variable", "frame variable names[2]",
+      "script v = lldb.frame.FindVariable('names'); print('children', v.GetNumChildren(), v.GetChildAtIndex(2), v.GetChildMemberWithName('[2]').GetSummary())",
+      "frame variable -P 1 -T names", "frame variable names[0]", "version", "kill")
     val (_, log) = execute("lldb" :: "--no-lldbinit" :: "-b" :: commands.flatMap(List("-o", _)) ::: List(exe)*)
-    for (text <- List("names = Array[\"x\", \"y\", \"zz\"]", "none = Array[]", "ages = Dict(\"Ann\": 30, \"Eve\": 52)", "names[2] = \"zz\""))
+    for (text <- List("names = Array[\"x\", \"y\", \"zz\"]", "none = Array[]", "ages = Dict(\"Ann\": 30, \"Eve\": 52)", "children 3 (String) [2] = \"zz\" \"zz\"",
+        "names[2] = \"zz\""))
       assert(log.contains(text), s"$text is missing in:\n$log")
   }
 
