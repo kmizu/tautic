@@ -1,0 +1,8 @@
+import Prelude.*
+
+def clamp(low: BigInt, high: BigInt, x: BigInt): BigInt = {
+  if (x < low) low else if (high < x) high else x
+}
+
+property clampInRange(low: BigInt, high: BigInt, x: BigInt, h: low <= high):
+  (low <= clamp(low, high, x)) and (clamp(low, high, x) <= high) = verify

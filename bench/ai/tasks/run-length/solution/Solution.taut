@@ -1,0 +1,62 @@
+import Prelude.*
+import Nat.*
+import List.*
+
+case class Run(value: BigInt, extra: Nat)
+
+def push(x: BigInt, runs: List[Run]): List[Run] = {
+  runs match {
+    case [] => [Run(x, 0)]
+    case r :: rest => if (x == r.value) Run(r.value, Nat.Succ(r.extra)) :: rest else Run(x, 0) :: (r :: rest)
+  }
+}
+
+def encode(xs: List[BigInt]): List[Run] = {
+  xs match {
+    case [] => []
+    case x :: rest => push(x, encode(rest))
+  }
+}
+
+def expand(value: BigInt, extra: Nat, tail: List[BigInt]): List[BigInt] = {
+  extra match {
+    case Nat.Zero => value :: tail
+    case Nat.Succ(n) => value :: expand(value, n, tail)
+  }
+}
+
+def decode(runs: List[Run]): List[BigInt] = {
+  runs match {
+    case [] => []
+    case r :: rest => expand(r.value, r.extra, decode(rest))
+  }
+}
+
+property decodePush(x: BigInt, runs: List[Run]): decode(push(x, runs)) === x :: decode(runs) = by {
+  cases(runs) {
+    case Nil => { refl }
+    case Cons(r, rest) => {
+      by_cases(x == r.value, same) {
+        case True => {
+          have(equal: x === r.value) { omega }
+          simp
+          rewrite(equal)
+          refl
+        }
+        case False => { simp }
+      }
+    }
+  }
+}
+
+property roundTrip(xs: List[BigInt]): decode(encode(xs)) === xs = by {
+  induction(xs) {
+    case Nil => { refl }
+    case Cons(x, rest, ih) => {
+      simp
+      rewrite(decodePush(x, encode(rest)))
+      rewrite(ih)
+      refl
+    }
+  }
+}

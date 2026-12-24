@@ -1,0 +1,96 @@
+# Programs
+
+`main` is a pure value, which is printed, or an `AppIO` computation. In `do`, `x <- action` runs an action, `val x = e` names a value, and the last line is the result.
+
+```tautic
+object LineCount {
+  import Prelude.*
+  import List.*
+  import String.*
+  import AppIO.*
+
+  def countLines(lines: List[String]): BigInt = {
+    lines match {
+      case [] => 0z
+      case _ :: rest => 1z + countLines(rest)
+    }
+  }
+
+  def describe(content: Option[String]): String = {
+    content match {
+      case None => "cannot read the file"
+      case Some(text) => s"${countLines(strSplit("\n", text))} lines"
+    }
+  }
+
+  def report(path: String): AppIO[Unit] = {
+    do {
+      content <- readFile(path)
+      printLine(describe(content))
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      args <- getArgs
+      args match {
+        case path :: [] => report(path)
+        case _ => printLine("usage: FILE")
+      }
+    }
+  }
+
+  property usage: runAppIO[Unit](main, AppWorld([], [], [])).world.stdout === ["usage: FILE"] = by { refl }
+}
+```
+
+- `AppIO`: `readLine` (an empty string at the end of input), `print`, `printLine`, `getArgs`, `readFile(path): AppIO[Option[String]]`, `writeFile(path, text): AppIO[Bool]`, `pure(value)`.
+- Keep decisions in pure functions and leave only input and output in `AppIO`. Then the pure part can have properties.
+- For streams, atomic file replacement and parallel jobs, use `Effect.*`, `Resources.*` and `CheckedTasks.*`. Look at them with `search` and `module`.
+- There is no network, clock or environment access yet.
+
+## Data
+
+- JSON: `Json.*` builds and prints (`jStr`, `jArr`, `jsonEncode`), `JsonDecode.*` reads with error positions.
+- Also `Csv`, `CsvTable`, `StrMap` (map with string keys), `IdMap`, `Decimal`, `Calendar`, `Config`, `Sequence` (more list functions), `Sorting`.
+
+## State machines
+
+`machine` generates `Vault_init`, `Vault_step`, `Vault_run`, `Vault_Inv` and a proof `Vault_always_valid` that no action breaks the invariant.
+
+```tautic
+import Prelude.*
+
+machine Vault {
+  state {
+    balance: BigInt = 0z
+  }
+  invariant {
+    0z <= balance
+  }
+  action deposit(amount: BigInt) {
+    if (0z < amount) state.copy(balance = balance + amount) else state
+  }
+  action withdraw(amount: BigInt) {
+    if ((0z < amount) && (amount <= balance)) state.copy(balance = balance - amount) else state
+  }
+}
+```
+
+## Commands
+
+```bash
+tautic init my-app            # project with tautic.toml, src/Main.taut and tests
+tautic check src/Main.taut --strict --total
+tautic run src/Main.taut -- arg1 arg2
+tautic test src/Main.taut     # scenarios in src/Main.test.json
+tautic fmt src
+tautic own src                # ownership, needed for native code without a garbage collector
+tautic compile src/Main.taut -o main
+```
+
+A scenario file is a JSON array. `stdout` is compared exactly. `args`, `stdin` (lines), `files`, `denyWrites` and `expectFiles` are optional.
+
+```json
+[{"name": "no argument", "args": [], "stdout": "usage: FILE\n"}]
+```

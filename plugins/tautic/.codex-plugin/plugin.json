@@ -1,0 +1,28 @@
+{
+  "name": "tautic",
+  "version": "0.1.8",
+  "description": "Write, check, prove and run Tautic (.taut) programs with the verifier's own tools.",
+  "author": {
+    "name": "kmizu"
+  },
+  "homepage": "https://github.com/kmizu/tautic",
+  "repository": "https://github.com/kmizu/tautic",
+  "keywords": [
+    "tautic",
+    "verification",
+    "theorem-prover"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Tautic",
+    "shortDescription": "Write and prove Tautic programs",
+    "longDescription": "Write, check, prove and run Tautic (.taut) programs with the verifier's own tools.",
+    "developerName": "kmizu",
+    "category": "Productivity",
+    "capabilities": [
+      "Read"
+    ],
+    "websiteURL": "https://github.com/kmizu/tautic"
+  }
+}

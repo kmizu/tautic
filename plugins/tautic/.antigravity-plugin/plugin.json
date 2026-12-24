@@ -1,0 +1,9 @@
+{
+  "name": "tautic",
+  "version": "0.1.8",
+  "description": "Write, check, prove and run Tautic (.taut) programs with the verifier's own tools.",
+  "displayName": "Tautic",
+  "author": {
+    "name": "kmizu"
+  }
+}

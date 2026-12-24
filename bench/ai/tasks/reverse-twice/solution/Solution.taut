@@ -1,0 +1,30 @@
+import Prelude.*
+import List.*
+
+def snoc[A](xs: List[A], x: A): List[A] = {
+  xs match {
+    case [] => [x]
+    case head :: tail => head :: snoc(tail, x)
+  }
+}
+
+def rev[A](xs: List[A]): List[A] = {
+  xs match {
+    case [] => []
+    case head :: tail => snoc(rev(tail), head)
+  }
+}
+
+property revSnoc[A](xs: List[A], x: A): rev(snoc(xs, x)) === x :: rev(xs) = verify { induct(xs) }
+
+property revTwice[A](xs: List[A]): rev(rev(xs)) === xs = by {
+  induction(xs) {
+    case Nil => { refl }
+    case Cons(head, tail, ih) => {
+      simp
+      rewrite(revSnoc(rev(tail), head))
+      rewrite(ih)
+      refl
+    }
+  }
+}

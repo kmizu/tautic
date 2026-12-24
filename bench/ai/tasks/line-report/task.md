@@ -1,0 +1,1 @@
+Write `Solution.taut` with a program `def main: AppIO[Unit]` that is called with a file and a word. It prints `N matching lines`, where N is the number of lines in the file that contain the word. If the file cannot be read, it prints `cannot read FILE` with the given file name. With any other number of arguments it prints `usage: FILE WORD`.

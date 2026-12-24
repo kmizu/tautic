@@ -46,6 +46,14 @@ with tempfile.TemporaryDirectory(prefix="Tautic CLI ") as tmp:
     library = next(c for c in health["checks"] if c["name"] == "stdlib")
     if Path(library["detail"]).resolve() != (root / "stdlib/Prelude.taut").resolve():
         raise RuntimeError(f"unexpected standard library: {library}")
+    request = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+        "name": "check", "arguments": {"source": "import Nat.*\n#eval 6z * 7z"}}})
+    answer = subprocess.run([cli, "mcp"], cwd=tmp, input=request + "\n", text=True, encoding="utf8",
+                            stdout=subprocess.PIPE, check=True).stdout
+    if json.loads(answer)["result"]["content"][0]["text"] != "OK: verified without axioms\n2: #eval 42z":
+        raise RuntimeError(f"unexpected MCP answer: {answer}")
+    if not run(cli, "guide", "proofs").startswith("#"):
+        raise RuntimeError("the guide is missing from the distribution")
     project = Path(tmp) / "target" / "test project"
     cache = project / ".bloop" / "classes"
     cache.mkdir(parents=True)
