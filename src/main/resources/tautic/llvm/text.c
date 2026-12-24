@@ -1,41 +1,110 @@
 /* Strings are UTF-8 with a length, so they can contain NUL. An unpaired surrogate is stored
  * as three bytes and joined when its other half is appended. Indices count code points. */
-#define TEXT(v) PTR(taut_text, v)
-static taut_text *taut_text_new(size_t len) {
-  taut_text *t = taut_alloc(sizeof(*t) + len);
-  t->head = (taut_head){ K_TEXT, 0, 0, 0 };
+typedef struct { const char *p; size_t n; int ascii; } taut_str;
+static inline taut_str taut_str_of(V v) {
+  taut_text *t = PTR(taut_text, v);
+  return (taut_str){ t->head.kind == K_VIEW ? PTR(taut_view, v)->bytes : t->bytes, t->len, t->head.tag & F_ASCII };
+}
+static int taut_ascii(const char *p, size_t n) {
+  uint64_t bits = 0;
+  for (; n >= 8; p += 8, n -= 8) { uint64_t w; memcpy(&w, p, 8); bits |= w; }
+  for (; n; n--) bits |= (uint64_t)(unsigned char)*p++;
+  return !(bits & 0x8080808080808080u);
+}
+/* Sizes above the size classes have three significant bits, which are kept in `tag` with the
+ * exponent, so that a text knows how far it can grow. */
+static size_t taut_text_bytes(size_t want, uint32_t *code) {
+  *code = 0;
+  if (want <= 504) return (want + 7) / 8 * 8;
+  if (want > SIZE_MAX / 4) taut_panic("String too long");
+  uint32_t e = 61 - (uint32_t)__builtin_clzll((unsigned long long)want);
+  size_t m = (want + ((size_t)1 << e) - 1) >> e;
+  if (m == 8) { m = 4; e++; }
+  *code = (e << 2 | (uint32_t)(m - 4)) << 1;
+  return m << e;
+}
+static size_t taut_text_room(taut_text *t) {
+  uint32_t c = t->head.flags >> F_CLASS, code = t->head.tag >> 1;
+  return (c ? 8 * (size_t)c : (size_t)(4 + (code & 3)) << (code >> 2)) - sizeof(*t);
+}
+/* The caller sets F_ASCII. */
+static taut_text *taut_text_new(size_t len, size_t room) {
+  uint32_t code;
+  size_t bytes = taut_text_bytes(sizeof(taut_text) + (room > len ? room : len), &code);
+  taut_text *t = taut_alloc(bytes);
+  t->head = taut_header(K_TEXT, bytes, code, 0);
   t->len = len;
   return t;
 }
-static V taut_text_of(const char *p, size_t len) {
-  taut_text *t = taut_text_new(len);
+static V taut_text_copy(const char *p, size_t len, int ascii) {
+  taut_text *t = taut_text_new(len, 0);
   memcpy(t->bytes, p, len);
+  t->head.tag |= (uint16_t)(ascii != 0);
   return VAL(t);
+}
+static V taut_text_of(const char *p, size_t len) { return taut_text_copy(p, len, taut_ascii(p, len)); }
+/* A long part shares the bytes of `v`, unless it would keep much more memory alive. Taking
+ * one line after the other off a text therefore costs time in proportion to its length. */
+static V taut_part(V v, taut_str s, const char *p, size_t n) {
+  int ascii = s.ascii || taut_ascii(p, n);
+  if (n < 64) return taut_text_copy(p, n, ascii);
+  V owner = PTR(taut_head, v)->kind == K_VIEW ? PTR(taut_view, v)->owner : v;
+  if (n < PTR(taut_text, owner)->len / 2) return taut_text_copy(p, n, ascii);
+  taut_view *w = taut_alloc(sizeof(*w));
+  w->head = taut_header(K_VIEW, sizeof(*w), (uint32_t)ascii, 0);
+  w->len = n;
+  w->owner = taut_clone(owner);
+  w->bytes = p;
+  return VAL(w);
 }
 static int taut_half(const char *p, int high) {
   const unsigned char *b = (const unsigned char *)p;
   return b[0] == 0xed && (b[1] & 0xf0) == (high ? 0xa0 : 0xb0);
 }
-V taut_str_concat(V a, V b) {
-  taut_text *x = TEXT(a), *y = TEXT(b);
-  size_t n = x->len, m = y->len;
-  if (n >= 3 && m >= 3 && taut_half(x->bytes + n - 3, 1) && taut_half(y->bytes, 0)) {
-    const unsigned char *h = (const unsigned char *)x->bytes + n - 3, *l = (const unsigned char *)y->bytes;
-    uint32_t cp = 0x10000 + ((uint32_t)((h[1] & 15) << 6 | (h[2] & 63)) << 10) + ((l[1] & 15) << 6 | (l[2] & 63));
-    taut_text *t = taut_text_new(n + m - 2);
-    memcpy(t->bytes, x->bytes, n - 3);
-    char *p = t->bytes + n - 3;
-    p[0] = (char)(0xf0 | cp >> 18);
-    p[1] = (char)(0x80 | (cp >> 12 & 63));
-    p[2] = (char)(0x80 | (cp >> 6 & 63));
-    p[3] = (char)(0x80 | (cp & 63));
-    memcpy(p + 4, y->bytes + 3, m - 3);
-    return VAL(t);
-  }
-  taut_text *t = taut_text_new(n + m);
-  memcpy(t->bytes, x->bytes, n);
-  memcpy(t->bytes + n, y->bytes, m);
+/* Joins the halves of a surrogate pair where two texts meet. */
+static V taut_join_halves(taut_str x, taut_str y) {
+  const unsigned char *h = (const unsigned char *)x.p + x.n - 3, *l = (const unsigned char *)y.p;
+  uint32_t cp = 0x10000 + ((uint32_t)((h[1] & 15) << 6 | (h[2] & 63)) << 10) + ((l[1] & 15) << 6 | (l[2] & 63));
+  taut_text *t = taut_text_new(x.n + y.n - 2, 0);
+  memcpy(t->bytes, x.p, x.n - 3);
+  char *p = t->bytes + x.n - 3;
+  p[0] = (char)(0xf0 | cp >> 18);
+  p[1] = (char)(0x80 | (cp >> 12 & 63));
+  p[2] = (char)(0x80 | (cp >> 6 & 63));
+  p[3] = (char)(0x80 | (cp & 63));
+  memcpy(p + 4, y.p + 3, y.n - 3);
   return VAL(t);
+}
+static inline int taut_halves(taut_str x, taut_str y) {
+  return !x.ascii && !y.ascii && x.n >= 3 && y.n >= 3 && taut_half(x.p + x.n - 3, 1) && taut_half(y.p, 0);
+}
+static V taut_concat_room(taut_str x, taut_str y, size_t room) {
+  taut_text *t = taut_text_new(x.n + y.n, room);
+  memcpy(t->bytes, x.p, x.n);
+  memcpy(t->bytes + x.n, y.p, y.n);
+  t->head.tag |= (uint16_t)(x.ascii && y.ascii);
+  return VAL(t);
+}
+V taut_str_concat(V a, V b) {
+  taut_str x = taut_str_of(a), y = taut_str_of(b);
+  return taut_halves(x, y) ? taut_join_halves(x, y) : taut_concat_room(x, y, 0);
+}
+/* Like taut_str_concat, but takes `a` and extends it in place if nothing else refers to it. */
+V taut_str_append(V a, V b) {
+  taut_str x = taut_str_of(a), y = taut_str_of(b);
+  taut_text *t = PTR(taut_text, a);
+  V r;
+  if (taut_halves(x, y)) r = taut_join_halves(x, y);
+  else if (t->head.kind == K_VIEW || t->head.flags & F_STATIC || atomic_load_explicit(OTHERS(&t->head), memory_order_acquire))
+    r = taut_concat_room(x, y, 0);
+  else if (y.n <= taut_text_room(t) - x.n) {
+    memcpy(t->bytes + x.n, y.p, y.n);
+    t->len = x.n + y.n;
+    if (!y.ascii) t->head.tag &= (uint16_t)~F_ASCII;
+    return a;
+  } else r = taut_concat_room(x, y, x.n + y.n + (x.n + y.n) / 2);
+  taut_free(a);
+  return r;
 }
 static int64_t taut_points(const char *p, size_t n) {
   int64_t count = 0;
@@ -53,77 +122,106 @@ static const char *taut_find(const char *p, size_t n, const char *q, size_t m) {
   }
   return NULL;
 }
-V taut_str_len(V a) { return WORD(taut_points(TEXT(a)->bytes, TEXT(a)->len)); }
-int taut_str_eq(V a, V b) { return TEXT(a)->len == TEXT(b)->len && !memcmp(TEXT(a)->bytes, TEXT(b)->bytes, TEXT(a)->len); }
-int taut_str_contains(V a, V b) { return taut_find(TEXT(a)->bytes, TEXT(a)->len, TEXT(b)->bytes, TEXT(b)->len) != NULL; }
-int taut_str_starts_with(V a, V b) { return TEXT(b)->len <= TEXT(a)->len && !memcmp(TEXT(a)->bytes, TEXT(b)->bytes, TEXT(b)->len); }
-V taut_str_index_of(V a, V b) {
-  const char *hit = taut_find(TEXT(a)->bytes, TEXT(a)->len, TEXT(b)->bytes, TEXT(b)->len);
-  return WORD(hit ? taut_points(TEXT(a)->bytes, (size_t)(hit - TEXT(a)->bytes)) : -1);
+static inline const char *taut_find_in(taut_str a, taut_str b) { return taut_find(a.p, a.n, b.p, b.n); }
+V taut_str_len(V a) {
+  taut_str s = taut_str_of(a);
+  return WORD(s.ascii ? (int64_t)s.n : taut_points(s.p, s.n));
 }
-static size_t taut_offset(taut_text *t, V index) {
-  if (!IS_WORD(index)) return PTR(taut_head, index)->tag ? 0 : t->len;
+int taut_str_eq(V a, V b) {
+  taut_str x = taut_str_of(a), y = taut_str_of(b);
+  return x.n == y.n && !memcmp(x.p, y.p, x.n);
+}
+int taut_str_contains(V a, V b) { return taut_find_in(taut_str_of(a), taut_str_of(b)) != NULL; }
+int taut_str_starts_with(V a, V b) {
+  taut_str x = taut_str_of(a), y = taut_str_of(b);
+  return y.n <= x.n && !memcmp(x.p, y.p, y.n);
+}
+V taut_str_index_of(V a, V b) {
+  taut_str s = taut_str_of(a);
+  const char *hit = taut_find_in(s, taut_str_of(b));
+  return WORD(!hit ? -1 : s.ascii ? hit - s.p : taut_points(s.p, (size_t)(hit - s.p)));
+}
+static size_t taut_offset(taut_str s, V index) {
+  if (!IS_WORD(index)) return PTR(taut_head, index)->tag ? 0 : s.n;
   int64_t left = (int64_t)index >> 1;
+  if (left <= 0) return 0;
+  if (s.ascii) return (uint64_t)left < s.n ? (size_t)left : s.n;
   size_t i = 0;
-  for (; left > 0 && i < t->len; left--) do ++i; while (i < t->len && ((unsigned char)t->bytes[i] & 0xc0) == 0x80);
+  for (; left > 0 && i < s.n; left--) do ++i; while (i < s.n && ((unsigned char)s.p[i] & 0xc0) == 0x80);
   return i;
 }
 V taut_str_slice(V a, V from, V to) {
-  size_t lo = taut_offset(TEXT(a), from), hi = taut_offset(TEXT(a), to);
-  return taut_text_of(TEXT(a)->bytes + lo, hi > lo ? hi - lo : 0);
+  taut_str s = taut_str_of(a);
+  size_t lo = taut_offset(s, from), hi = taut_offset(s, to);
+  return taut_part(a, s, s.p + lo, hi > lo ? hi - lo : 0);
 }
 V taut_str_trim(V a) {
-  const char *p = TEXT(a)->bytes, *q = p + TEXT(a)->len;
+  taut_str s = taut_str_of(a);
+  const char *p = s.p, *q = p + s.n;
   while (p < q && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) ++p;
   while (p < q && (q[-1] == ' ' || q[-1] == '\t' || q[-1] == '\r' || q[-1] == '\n')) --q;
-  return taut_text_of(p, (size_t)(q - p));
+  return taut_part(a, s, p, (size_t)(q - p));
 }
 V taut_str_replace(V a, V b, V c) {
-  taut_text *text = TEXT(a), *old = TEXT(b), *with = TEXT(c);
-  if (!old->len) return taut_clone(a);
-  const char *end = text->bytes + text->len, *p = text->bytes, *hit;
+  taut_str text = taut_str_of(a), old = taut_str_of(b), with = taut_str_of(c);
+  if (!old.n) return taut_clone(a);
+  const char *end = text.p + text.n, *p = text.p, *hit;
   size_t count = 0;
-  for (; (hit = taut_find(p, (size_t)(end - p), old->bytes, old->len)); p = hit + old->len) ++count;
-  taut_text *t = taut_text_new(text->len - count * old->len + count * with->len);
+  for (; (hit = taut_find(p, (size_t)(end - p), old.p, old.n)); p = hit + old.n) ++count;
+  if (!count) return taut_clone(a);
+  taut_text *t = taut_text_new(text.n - count * old.n + count * with.n, 0);
   char *out = t->bytes;
-  for (p = text->bytes; (hit = taut_find(p, (size_t)(end - p), old->bytes, old->len)); p = hit + old->len) {
+  for (p = text.p; (hit = taut_find(p, (size_t)(end - p), old.p, old.n)); p = hit + old.n) {
     memcpy(out, p, (size_t)(hit - p));
     out += hit - p;
-    memcpy(out, with->bytes, with->len);
-    out += with->len;
+    memcpy(out, with.p, with.n);
+    out += with.n;
   }
   memcpy(out, p, (size_t)(end - p));
+  t->head.tag |= (uint16_t)(taut_ascii(t->bytes, t->len));
   return VAL(t);
 }
 V taut_str_from_z(V v) {
-  char small[24];
-  if (IS_WORD(v)) return taut_text_of(small, (size_t)snprintf(small, sizeof small, "%lld", (long long)((int64_t)v >> 1)));
+  if (IS_WORD(v)) {
+    char small[24], *p = small + sizeof small;
+    int64_t x = (int64_t)v >> 1;
+    uint64_t m = x < 0 ? -(uint64_t)x : (uint64_t)x;
+    do *--p = (char)('0' + m % 10); while (m /= 10);
+    if (x < 0) *--p = '-';
+    return taut_text_copy(p, (size_t)(small + sizeof small - p), 1);
+  }
   taut_num a;
   taut_num_of(&a, v);
-  size_t n = a.n, cap = n * 10 + 12, at = cap;
-  uint32_t *d = malloc(4 * n);
+  /* Divides by 10^19 again and again, two limbs at a time. The divisor has its highest bit
+   * set, so that a multiplication by its reciprocal replaces the division. */
+  const uint64_t ten19 = 10000000000000000000u, inverse = 15581492618384294730u;
+  size_t n = (a.n + 1) / 2, cap = a.n * 10 + 40, at = cap;
+  uint64_t *d = malloc(8 * n);
   char *out = malloc(cap);
   if (!d || !out) abort();
-  memcpy(d, a.d, 4 * n);
+  for (size_t i = 0; i < n; i++) d[i] = taut_pair(a.d, a.n, 2 * i);
   while (n) {
     uint64_t rem = 0;
     for (size_t i = n; i-- > 0;) {
-      rem = rem << 32 | d[i];
-      d[i] = (uint32_t)(rem / 1000000000);
-      rem %= 1000000000;
+      unsigned __int128 q = (unsigned __int128)inverse * rem + ((unsigned __int128)rem << 64 | d[i]);
+      uint64_t guess = (uint64_t)(q >> 64) + 1, r = d[i] - guess * ten19;
+      if (r > (uint64_t)q) { --guess; r += ten19; }
+      if (r >= ten19) { ++guess; r -= ten19; }
+      d[i] = guess;
+      rem = r;
     }
     while (n && !d[n - 1]) --n;
-    for (int k = 0; k < 9 && (n || rem); k++, rem /= 10) out[--at] = (char)('0' + rem % 10);
+    for (int k = 0; k < 19 && (n || rem); k++, rem /= 10) out[--at] = (char)('0' + rem % 10);
   }
   if (a.neg) out[--at] = '-';
-  V r = taut_text_of(out + at, cap - at);
+  V r = taut_text_copy(out + at, cap - at, 1);
   free(d);
   free(out);
   return r;
 }
 /* Spaces around the number, a sign and at least one digit. */
-static int taut_parse(taut_text *t, V *result) {
-  const unsigned char *p = (const unsigned char *)t->bytes, *q = p + t->len;
+static int taut_parse(taut_str s, V *result) {
+  const unsigned char *p = (const unsigned char *)s.p, *q = p + s.n;
   while (p < q && *p <= 32) ++p;
   while (p < q && q[-1] <= 32) --q;
   int neg = p < q && *p == '-';
@@ -132,6 +230,12 @@ static int taut_parse(taut_text *t, V *result) {
   for (const unsigned char *c = p; c < q; c++) if (*c < '0' || *c > '9') return 0;
   if (!result) return 1;
   size_t digits = (size_t)(q - p), used = 0;
+  if (digits <= 18) {
+    int64_t x = 0;
+    while (p < q) x = x * 10 + (*p++ - '0');
+    *result = WORD(neg ? -x : x);
+    return 1;
+  }
   taut_big *b = taut_big_new(digits / 9 + 2);
   while (p < q) {
     size_t step = (size_t)(q - p) % 9 ? (size_t)(q - p) % 9 : 9;
@@ -148,5 +252,5 @@ static int taut_parse(taut_text *t, V *result) {
   *result = taut_big_done(b, neg);
   return 1;
 }
-int taut_str_is_z(V a) { return taut_parse(TEXT(a), NULL); }
-V taut_str_to_z(V a) { V r; return taut_parse(TEXT(a), &r) ? r : WORD(0); }
+int taut_str_is_z(V a) { return taut_parse(taut_str_of(a), NULL); }
+V taut_str_to_z(V a) { V r; return taut_parse(taut_str_of(a), &r) ? r : WORD(0); }

@@ -45,9 +45,13 @@ class LlvmSuite extends FunSuite {
 
   /** Compares with the evaluator, and checks that every block was freed exactly once. */
   private def compare(file: Path, dir: Path): Unit = {
-    val (exit, out) = execute(build(file, dir.resolve("app")).toString)
-    assertEquals(exit, 0, out.take(2000))
     val expected = reference(file) + System.lineSeparator
+    // Only the version without checks uses the allocator of the runtime.
+    for (flags <- List(checks, Nil)) outputs(build(file, dir.resolve("app"), flags), expected)
+  }
+  private def outputs(exe: Path, expected: String): Unit = {
+    val (exit, out) = execute(exe.toString)
+    assertEquals(exit, 0, out.take(2000))
     val at = out.zip(expected).indexWhere(_ != _)
     assert(out == expected,
       s"differs at $at: ${out.slice(at - 40, at + 40)} instead of ${expected.slice(at - 40, at + 40)}")
@@ -67,6 +71,12 @@ class LlvmSuite extends FunSuite {
   }
 
   llvm("moves, borrows, copies, closures and Rc free every block once")(compare(resources.resolve("LlvmOwnership.taut"), _))
+
+  llvm("reused blocks and texts never change a value that is still in use") { dir =>
+    val expected = Files.readString(resources.resolve("LlvmReuse.out")).replace("\n", System.lineSeparator)
+    for (flags <- List(checks, Nil))
+      assertEquals(execute(build(resources.resolve("LlvmReuse.taut"), dir.resolve("app"), flags).toString), (0, expected))
+  }
 
   test("every backend runs a definition whose body returns a function") {
     withDir { dir =>
@@ -170,6 +180,34 @@ class LlvmSuite extends FunSuite {
       assert(log.contains(text), s"$text is missing in:\n$log")
     val ir = Files.readString(Path.of(exe + ".ll"))
     assert(ir.contains("DISubprogram(name: \"total\"") && ir.contains("@taut_debug_types"))
+  }
+
+  llvm("LLDB shows every kind of block") { dir =>
+    assume(NativeCompiler.detect(List(List("lldb"))).isDefined, "requires lldb")
+    val file = Files.writeString(dir.resolve("Blocks.taut"),
+      """object Blocks {
+        |  import Prelude.*
+        |  import String.*
+        |  import Rc.*
+        |  def show(part: String, shared: Rc[String], big: BigInt, steps: Nat, pair: Pair[Bool, Option[BigInt]], f: BigInt => BigInt): BigInt = {
+        |    val size = part.length + shared.value.length
+        |    f(size + big)
+        |  }
+        |  def main: String = {
+        |    val text = "a long text that is worth keeping: " ++ "日本 and quite a few more words after it"
+        |    val offset = text.length
+        |    bigIntToString(show(strSlice(text, 2, strLen(text)), share("in" ++ "side"), 0z - 123456789012345678901234567890z, 3,
+        |      Pair(true, Some(0z - 7z)), (n: BigInt) => n + offset))
+        |  }
+        |}""".stripMargin)
+    val exe = build(file, dir.resolve("blocks"), Nil, debug = true).toString
+    val commands = List("command script import editors/lldb/tautic_lldb.py", "b Blocks.taut:7", "run", "frame variable", "kill")
+    val (_, log) = execute("lldb" :: "--no-lldbinit" :: "-b" :: commands.flatMap(List("-o", _)) ::: List(exe)*)
+    for (text <- List("part = \"long text that is worth keeping: 日本 and quite a few more words after it\"", "shared = Rc(\"inside\")",
+        "big = -123456789012345678901234567890", "steps = 3", "pair = Pair(true, Some(-7))", "f = <function>"))
+      assert(log.contains(text), s"$text is missing in:\n$log")
+    val (_, kinds) = execute("lldb" :: "--no-lldbinit" :: "-b" :: List("b Blocks.taut:7", "run", "x/1xb part.word", "kill").flatMap(List("-o", _)) ::: List(exe)*)
+    assert(kinds.contains(": 0x06"), kinds) // `part` shares the bytes of `text`.
   }
 
   llvm("a program that uses a moved value is rejected with its position") { dir =>

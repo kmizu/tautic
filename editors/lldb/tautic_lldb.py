@@ -12,7 +12,7 @@ import struct
 import lldb
 
 NONE = 0x8000000000000001
-CTOR, TEXT, BIG, CLOSURE, SHARED = 1, 2, 3, 4, 5
+CTOR, TEXT, BIG, CLOSURE, SHARED, VIEW = 1, 2, 3, 4, 5, 6
 WIDTH = 120      # characters in a summary
 ELEMENTS = 1000  # children of a list
 TEXT_LIMIT = 4096
@@ -116,7 +116,7 @@ class Reader:
         if word == 0 or word % 8:
             raise Unreadable()
         kind, _, tag, n = struct.unpack("<BBHI", self.memory(word, 8))
-        if not CTOR <= kind <= SHARED:
+        if not CTOR <= kind <= VIEW:
             raise Unreadable()
         return kind, tag, n
 
@@ -169,10 +169,11 @@ class Reader:
 
     def text(self, word):
         kind, _, _ = self.head(word)
-        if kind != TEXT:
+        if kind not in (TEXT, VIEW):
             raise Unreadable()
         size = self.word(word + 8)
-        data = self.memory(word + 16, min(size, TEXT_LIMIT)) if size else b""
+        start = word + 16 if kind == TEXT else self.word(word + 24)
+        data = self.memory(start, min(size, TEXT_LIMIT)) if size else b""
         return json.dumps(data.decode("utf-8", "replace"), ensure_ascii=False) + ("…" if size > TEXT_LIMIT else "")
 
     def integer(self, word):
@@ -200,7 +201,7 @@ class Reader:
         if name == "Bool" and word & 1 and word >> 1 < 2:
             return self.constructor(word, kind)[0].lower() if name in self.types else ("false", "true")[word >> 1]
         if not word & 1 and self.head(word)[0] == SHARED:
-            return "Rc(" + self.show(self.word(word + 16), args[0] if args else "?", width - 4, depth) + ")"
+            return "Rc(" + self.show(self.word(word + 8), args[0] if args else "?", width - 4, depth) + ")"
         if name == "List" and name in self.types:
             found, more = self.items(word, kind, 100)
             return self.join("[", [(None, args[0], a) for a in found], "]", more, width, depth)
@@ -215,7 +216,7 @@ class Reader:
         if word & 1:
             return str(signed(word) >> 1)
         kind, tag, n = self.head(word)
-        if kind == TEXT:
+        if kind in (TEXT, VIEW):
             return self.text(word)
         if kind == BIG:
             return self.integer(word)
@@ -276,7 +277,7 @@ class Children:
             if word == NONE or arrow(kind) or name in ("BigInt", "String", "Nat", "Unit", "Bool"):
                 pass
             elif not word & 1 and read.head(word)[0] == SHARED:
-                self.parts = [("value", args[0] if args else "?", word + 16)]
+                self.parts = [("value", args[0] if args else "?", word + 8)]
             elif name == "List" and name in read.types:
                 found, _ = read.items(word, kind, ELEMENTS)
                 self.parts = [("[%d]" % i, args[0], a) for i, a in enumerate(found)]
