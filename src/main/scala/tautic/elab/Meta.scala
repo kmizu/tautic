@@ -19,7 +19,7 @@ final case class MetaEntry(
  * Metavariables are represented transiently as `Term.Const("$meta_<id>")` during elaboration,
  * and MUST be completely zonked (eliminated) before terms are passed to the Trusted Kernel.
  */
-final class MetaContext {
+final class MetaContext(positions: Option[tautic.util.Positions] = None) {
   private var nextId: Int = 0
   private val entries: mutable.Map[Int, MetaEntry] = mutable.LinkedHashMap.empty
 
@@ -48,7 +48,13 @@ final class MetaContext {
   def getEntry(id: Int): Option[MetaEntry] = entries.get(id)
 
   /** Replace all solved metavariables in `term` (at `currentDepth`) with their solutions. */
-  def zonk(term: Term, currentDepth: Int): Term = term match {
+  def zonk(term: Term, currentDepth: Int): Term = {
+    val result = zonkNode(term, currentDepth)
+    positions.foreach(_.copy(term, result))
+    result
+  }
+
+  private def zonkNode(term: Term, currentDepth: Int): Term = term match {
     case Term.Const(name) =>
       MetaContext.parseMetaId(name) match {
         case Some(id) =>
