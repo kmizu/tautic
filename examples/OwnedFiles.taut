@@ -8,10 +8,10 @@ object OwnedFiles {
   def copyClaims(dest: String): List[Claim] = { [Claim.Read("input.txt"), Claim.Own(dest)] }
 
   def copyTo(dest: String): Job(copyClaims(dest)) = {
-    Job.Load("input.txt", [Claim.Own(dest)], (data: Option[String]) => data match {
+    Job.Load("input.txt", [Claim.Own(dest.clone)], (data: Option[String]) => data match {
       case Option.None => Job.Skip(Claim.Own(dest), [], Job.Stop("missing input"))
       case Option.Some(text) =>
-        Job.Save(dest, text, [], (ok: Bool) => if (ok) Job.Done(dest) else Job.Stop("cannot save"))
+        Job.Save(dest.clone, text, [], (ok: Bool) => if (ok) Job.Done(dest) else Job.Stop("cannot save"))
     })
   }
 

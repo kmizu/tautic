@@ -67,7 +67,7 @@ object ConcurrentCounter {
 
   def fresh(path: String, retried: Bool): Unit + Row! = {
     do {
-      val current <- readFile[Row](path)
+      val current <- readFile[Row](path.clone)
       current match {
         case Option.None => raise[Row, Unit]("Cannot read counter")
         case Option.Some(raw) => increment(path, raw, retried)
@@ -78,8 +78,8 @@ object ConcurrentCounter {
   // One competing writer can commit at most once, so one retry suffices.
   def update(path: String, snapshot: List[String]): Unit + Row! = {
     val attempt = snapshot match {
-      case List.Nil => fresh(path, false)
-      case List.Cons(old, _) => increment(path, old, false)
+      case List.Nil => fresh(path.clone, false)
+      case List.Cons(old, _) => increment(path.clone, old, false)
     }
     handleFail[Row, Unit](attempt, (error: String) =>
       if (error == "Conflict") fresh(path, true) else raise[Row, Unit](error))

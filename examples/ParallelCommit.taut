@@ -9,14 +9,15 @@ object ParallelCommit {
   // Each proposal captures its own immutable label. No path is hard-coded.
   def proposal(label: String): Unit => Eff[Row, String] = {
     (u: Unit) => do {
+      val name = label.clone
       val args <- getArgs[Row]()
       args match {
         case List.Nil => raise[Row, String]("provide a file containing open")
         case List.Cons(path, rest) => do {
-          val result <- compareReplace[Row](path, "open", label)
+          val result <- compareReplace[Row](path, "open", name.clone)
           result match {
             case Option.None => raise[Row, String]("compare failed")
-            case Option.Some(won) => pure[Row, String](if (won) label else "")
+            case Option.Some(won) => pure[Row, String](if (won) name else "")
           }
         }
       }

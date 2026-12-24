@@ -459,7 +459,7 @@ object WellFounded {
     items match {
       case [] => []
       case pivot :: rest => {
-        val smaller = filter((elem: Nat) => elem <= pivot, rest)
+        val smaller = filter((elem: Nat) => elem <= pivot, rest.clone)
         val larger = filter((elem: Nat) => pivot < elem, rest)
         quickSort(smaller) ++ (pivot :: quickSort(larger))
       }

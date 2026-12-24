@@ -15,7 +15,7 @@ object PrivateMemory {
 
   def checkCell(code: Region): Unit => Eff[ResourceRow, String] = {
     (u: Unit) => do {
-      val result <- localMemory[ResourceRow](seed, code)
+      val result <- localMemory[ResourceRow](seed, code.clone)
       result match {
         case Option.None => pure[ResourceRow, String]("bounds")
         case Option.Some(text) => pure[ResourceRow, String](text)

@@ -41,6 +41,9 @@ jobs:
       - name: Check formatting
         if: matrix.check == 'sources'
         run: sbt -batch "run fmt --check ."
+      - name: Check ownership of run-time values
+        if: matrix.check == 'sources'
+        run: sbt -batch "run own stdlib examples web/Welcome.taut"
       - name: Require total definitions in the standard library and applications
         if: matrix.check == 'sources'
         shell: bash

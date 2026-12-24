@@ -17,7 +17,7 @@ object TaskGroup {
     tasks match {
       case Tasks.Batch(files) => streamGroup[E](files, width, seed, step)
       case Tasks.Then(first, second) => do {
-        val result <- runTasks[E](first, width, seed, step, prove, prove)
+        val result <- runTasks[E](first, width, seed, step.clone, prove, prove)
         result match {
           case Either.Left(reason) => pure[E, Either[String, String]](Either.Left[String, String](reason))
           case Either.Right(acc) => runTasks[E](second, width, acc, step, prove, prove)

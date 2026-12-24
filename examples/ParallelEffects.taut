@@ -73,7 +73,7 @@ object ParallelEffects {
     }
   }
 
-  def constant(text: String): Unit => Eff[Row, String] = { (u: Unit) => pure[Row, String](text) }
+  def constant(text: String): Unit => Eff[Row, String] = { (u: Unit) => pure[Row, String](text.clone) }
 
   def main: Parallel[Row] = {
     parallel[Row](2z, [echo, save, constant("done")], finish)

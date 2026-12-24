@@ -21,7 +21,7 @@ object Region {
     cells match {
       case List.Nil => Option.None[String]
       case List.Cons(s, tail) =>
-        if (i == 0z) Option.Some[String](s) else cellAt(tail, i - 1z)
+        if (i == 0z) Option.Some[String](s.clone) else cellAt(tail, i - 1z)
     }
   }
 

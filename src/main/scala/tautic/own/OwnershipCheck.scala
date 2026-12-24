@@ -1,0 +1,551 @@
+package tautic.own
+
+import scala.collection.mutable
+import tautic.extract.*
+import tautic.extract.ExtractedExpr.*
+import tautic.extract.ExtractedType.*
+
+/** How a function receives an argument. */
+enum Passing {
+  case Copy, Borrow, Own, Once
+}
+
+final case class Signature(name: String, params: List[(String, Passing)])
+
+/** `at` is the offending occurrence of `variable`, found by reference inside `body`. */
+final case class OwnershipError(definition: String, variable: String, at: Option[EVar], body: ExtractedExpr, message: String,
+                                hint: Option[String])
+
+/** Checks that run-time code can free every value at a statically known point.
+  *
+  * The input has no proofs or types left, so using a value in a `property` never counts.
+  * A parameter is borrowed unless the body returns it, stores it or passes it to an owner.
+  * Borrowed values cannot be returned or stored, which makes lifetimes unnecessary.
+  * The result has no influence on whether a proof is accepted.
+  *
+  * All facts about signatures only ever change in one direction, so repeating the pass over
+  * every definition reaches a fixed point. Errors are collected in the last pass.
+  */
+final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _ => "") {
+  import OwnershipCheck.*
+
+  private val data = module.dataDecls.map(d => d.name -> d).toMap
+  private val defs = module.defDecls.map(d => d.name -> d).toMap
+
+  /** What callers may assume about a function stored in one place: a parameter, a
+    * constructor field or a result. */
+  private final class FnUse(val file: Option[String], var many: Boolean, val lends: Array[Boolean], val fixed: Boolean = false)
+  /** The convention for functions that pass through generic code. */
+  private def generic(arity: Int): FnUse = FnUse(None, true, Array.fill(arity)(false))
+
+  private val owned = mutable.Set.empty[(String, Int)]
+  private val escaping = mutable.Set.empty[Key]
+  private var changed = false
+  private val errors = mutable.LinkedHashMap.empty[(String, String, String), OwnershipError]
+
+  private def raise(update: => Unit): Unit = { update; changed = true }
+
+  private def arity(t: ExtractedType): Int = t match {
+    case TFun(_, r) => 1 + arity(r)
+    case _ => 0
+  }
+  private def result(t: ExtractedType): ExtractedType = t match {
+    case TFun(_, r) => result(r)
+    case other => other
+  }
+
+  def isCopy(t: ExtractedType, seen: Set[ExtractedType] = Set.empty): Boolean = t match {
+    case TUnit | TZ | TInd("Nat", _) => true
+    case TString | TVar(_) | TAny | TFun(_, _) => false
+    case ind @ TInd(name, args) => !seen(ind) && !Shared(name) && data.get(name).exists { d =>
+      val subst = d.typeParams.zip(args).toMap
+      d.constructors.forall(_.fields.forall(f => isCopy(substitute(f._2, subst), seen + ind)))
+    }
+  }
+
+  private def fnUse(file: String, t: ExtractedType, many: Boolean): FnUse = {
+    // A callback with a copyable result cannot keep its arguments, so it borrows them. One
+    // that turns any `A` into a fixed type, as `A => String` does, has no use for keeping them.
+    val copy = isCopy(result(t))
+    val known = generics(result(t)).isEmpty
+    def params(t: ExtractedType): List[Boolean] = t match {
+      case TFun(a, r) => (copy || known && a.isInstanceOf[TVar]) :: params(r)
+      case _ => Nil
+    }
+    FnUse(Some(file), many, params(t).toArray)
+  }
+
+  private val paramUses: Map[(String, Int), FnUse] = (for {
+    d <- module.defDecls
+    ((_, t), i) <- d.valueParams.zipWithIndex if arity(t) > 0
+  } yield (d.name, i) -> fnUse(fileOf(d.name), t, many = false)).toMap
+
+  // The continuation of an effect tree returns the tree itself and runs at most once.
+  private val fieldUses: Map[(String, String, Int), FnUse] = (for {
+    d <- module.dataDecls
+    c <- d.constructors
+    ((_, t), i) <- c.fields.zipWithIndex if arity(t) > 0
+  } yield {
+    val continuation = result(t) match { case TInd(d.name, _) => true; case _ => false }
+    (d.name, c.name, i) -> 
+      // The runtime also calls these functions, so they always receive owned arguments.
+      FnUse(Some(fileOf(d.name)), !continuation, Array.fill(arity(t))(false), fixed = true)
+  }).toMap
+
+  private val resultUses: Map[String, FnUse] =
+    module.defDecls.filter(d => arity(d.returnType) > 0).map(d => d.name -> fnUse(fileOf(d.name), d.returnType, many = false)).toMap
+
+  /** The parameters of each definition with the way they are passed. */
+  lazy val signatures: List[Signature] = {
+    run
+    module.defDecls.map { d =>
+      Signature(d.name, d.valueParams.zipWithIndex.map { case ((n, t), i) =>
+        n -> (if (isCopy(t)) Passing.Copy
+          else if (owned((d.name, i))) Passing.Own
+          else if (paramUses.get((d.name, i)).exists(!_.many)) Passing.Once
+          else Passing.Borrow)
+      })
+    }
+  }
+
+  lazy val run: List[OwnershipError] = {
+    while ({
+      changed = false
+      errors.clear()
+      module.defDecls.foreach(d => new Body(d).check())
+      changed
+    }) ()
+    errors.values.toList
+  }
+
+  private enum Origin {
+    /** A value that this code owns. */
+    case Local
+    case Param(index: Int)
+    /** An argument lent to a closure. */
+    case Lent
+  }
+
+  /** The variable or temporary value that a place belongs to. `holds` are the places that a
+    * named closure refers to while it is alive. */
+  private final class Root(val name: String, val origin: Origin, val closure: Option[Key] = None, val holds: List[Place] = Nil)
+
+  /** A variable or a field inside it, so that different fields can be moved separately. */
+  private final case class Place(root: Root, path: List[(String, Int)], shared: Boolean) {
+    def field(ctor: String, i: Int, inShared: Boolean): Place = Place(root, path :+ (ctor, i), shared || inShared)
+    def contains(other: Place): Boolean = (root eq other.root) && other.path.startsWith(path)
+    def overlaps(other: Place): Boolean = contains(other) || other.contains(this)
+  }
+
+  /** A name for one or more places. A `match` can return a different place from each branch. */
+  private final class Binding(val name: String, val ty: ExtractedType, val places: List[Place], val use: Option[FnUse]) {
+    val copy: Boolean = isCopy(ty)
+  }
+  private def fresh(name: String, ty: ExtractedType, origin: Origin, use: Option[FnUse], closure: Option[Key] = None,
+                    holds: List[Place] = Nil): Binding =
+    Binding(name, ty, List(Place(Root(name, origin, closure, holds), Nil, shared = false)), use)
+
+  private enum Why {
+    case Value(by: String)
+    case Argument(by: String, use: FnUse, index: Int)
+    case Called(by: String, use: FnUse)
+    def by: String
+  }
+
+  /** `places` are the variables that a borrowed result refers to. */
+  private final case class Result(ty: ExtractedType, places: List[(EVar, Binding)] = Nil, use: Option[FnUse] = None)
+
+  private final class Body(d: ExtractedDefDecl) {
+    private type Env = Map[String, Binding]
+    // None: this point cannot be reached.
+    private var moved: Option[Map[Place, Why]] = Some(Map.empty)
+    private val file = fileOf(d.name)
+
+    def check(): Unit = {
+      if (d.name == CloneName) return
+      val env: Env = d.valueParams.zipWithIndex.map { case ((n, t), i) =>
+        n -> fresh(n, t, Origin.Param(i), paramUses.get((d.name, i)))
+      }.toMap
+      expr(d.body, env, move = true, resultUses.get(d.name))
+    }
+
+    private def error(variable: String, at: Option[EVar], message: String, hint: String): Unit =
+      errors.getOrElseUpdate((d.name, variable, message),
+        OwnershipError(d.name, variable, at, d.body, message, Some(hint)))
+
+    private def canRaise(use: FnUse): Boolean = use.file.contains(file)
+
+    private def makeMany(use: FnUse, name: String, at: Option[EVar]): Unit =
+      if (!use.many) {
+        if (canRaise(use)) raise(use.many = true)
+        else error(name, at, s"'$name' can be called only once", "Call it on a single path, or restructure the code to need one call")
+      }
+
+    private def lend(use: FnUse, i: Int): Boolean =
+      i < use.lends.length && (use.lends(i) || !use.fixed && canRaise(use) && { raise(use.lends(i) = true); true })
+
+    /** Whether `b` still has its value. A `match` needs the constructor but not every field. */
+    private def usable(v: EVar, b: Binding, whole: Boolean = true): Boolean = {
+      def find(p: Place, whole: Boolean): Option[Why] =
+        moved.flatMap(_.collectFirst { case (q, why) if q.contains(p) || whole && p.contains(q) => why })
+          .orElse(p.root.holds.iterator.flatMap(find(_, true)).nextOption())
+      b.places.iterator.flatMap(find(_, whole)).nextOption() match {
+        case None => true
+        case Some(Why.Argument(_, use, i)) if lend(use, i) => false
+        case Some(Why.Called(_, use)) =>
+          makeMany(use, b.name, Some(v))
+          false
+        case Some(why) =>
+          val what = if (why.by == b.name) s"'${b.name}' is used after it was moved"
+            else s"'${b.name}' is used after '${why.by}', which shares data with it, was moved"
+          error(b.name, Some(v), what, s"Write '${why.by}.clone' where it is moved, or use '${b.name}' before that point")
+          false
+      }
+    }
+
+    private def markMoved(places: List[Place], why: Why): Unit = moved = moved.map(_ ++ places.map(_ -> why))
+
+    private def take(v: EVar, b: Binding, why: Why): Unit = {
+      for (p <- b.places) {
+        if (p.shared) error(b.name, Some(v), s"'${b.name}' is shared and cannot be moved out",
+          s"Write '${b.name}.clone' to take a copy")
+        p.root.origin match {
+          case Origin.Param(i) => if (!owned((d.name, i))) raise(owned += ((d.name, i)))
+          case Origin.Lent =>
+            error(b.name, Some(v), s"'${b.name}' is only lent to this function and cannot be kept",
+              s"Write '${b.name}.clone' to keep a copy")
+          case Origin.Local => ()
+        }
+        p.root.closure.foreach(k => if (!escaping(k)) raise(escaping += k))
+      }
+      markMoved(b.places, why)
+    }
+
+    private def variable(v: EVar, b: Binding, move: Boolean, why: String => Why = Why.Value(_)): Result = {
+      val ok = b.copy || usable(v, b)
+      if (move && ok && !b.copy) take(v, b, why(b.name))
+      Result(b.ty, if (move || b.copy) Nil else List(v -> b), b.use)
+    }
+
+    /** The values lent to a call must still be there when the call starts. */
+    private def held(places: List[(EVar, Binding)]): Unit = places.foreach((v, b) => usable(v, b))
+
+    /** Every promise that the destination needs must hold for the function that arrives. */
+    private def flows(from: FnUse, to: FnUse, name: String, at: Option[EVar]): Unit = {
+      if (to.many) makeMany(from, name, at)
+      for (i <- to.lends.indices if to.lends(i) && i < from.lends.length && !from.lends(i))
+        if (!lend(from, i))
+          error(name, at, s"'$name' keeps its argument, but here the argument is only lent",
+            "Wrap it in a closure that clones the argument")
+    }
+
+    /** Evaluates `e` as an owned value (`move`) or as a value that is only read. `to`
+      * describes the place that receives a function. */
+    private def expr(e: ExtractedExpr, env: Env, move: Boolean, to: Option[FnUse] = None,
+                     why: String => Why = Why.Value(_)): Result = e match {
+      case EUnit => Result(TUnit)
+      case EZLit(_) => Result(TZ)
+      case EStrLit(_) => Result(TString)
+      case EZOp(op, args) =>
+        args.foreach(expr(_, env, move = false))
+        Result(if (op.returnsBool) TInd("Bool", Nil) else TZ)
+      case EStrOp(op, args) =>
+        args.foreach(expr(_, env, move = false))
+        import tautic.kernel.StrPrimOp as S
+        Result(op match {
+          case S.Len | S.ToZ | S.IndexOf => TZ
+          case S.Eq | S.Contains | S.IsZ | S.StartsWith => TInd("Bool", Nil)
+          case _ => TString
+        })
+      case EUnreachable(_) =>
+        moved = None
+        Result(TAny)
+
+      case v @ EVar(n) => env.get(n) match {
+        case Some(b) =>
+          val r = variable(v, b, move, why)
+          for (from <- b.use; dest <- to if arity(b.ty) > 0) flows(from, dest, n, Some(v))
+          r
+        case None => constant(n, Nil, Nil, env, to)
+      }
+      case EConst(n, targs) => constant(n, targs, Nil, env, to)
+
+      case ECtor(ind, ctor, targs, args) =>
+        val fields = data.get(ind).toList.flatMap(_.constructors.find(_.name == ctor)).flatMap(_.fields)
+        for ((a, i) <- inOrder(args)) {
+          val use = fieldUses.get((ind, ctor, i)).orElse(Option.when(fields.lift(i).forall(f => arity(f._2) == 0))(generic(8)))
+          expr(a, env, move = true, use)
+        }
+        Result(TInd(ind, targs))
+
+      case lam: ELam => closure(lam, env, move, to.getOrElse(generic(8)))._1
+
+      case app: EApp => call(app, env, to)
+
+      case ELet(n, value, body) =>
+        val binding = value match {
+          case lam: ELam =>
+            val key = Key(lam)
+            val use = letUses.getOrElseUpdate(key, fnUse(file, lamType(lam), many = false))
+            val (r, captured) = closure(lam, env, escaping(key), use)
+            fresh(n, r.ty, Origin.Local, Some(use), Some(key), if (escaping(key)) Nil else captured.flatMap(_._2.places))
+          case _ =>
+            // Naming a value moves it only if the new name is moved later.
+            val r = read(value, env)
+            if (r.places.isEmpty) fresh(n, r.ty, Origin.Local, r.use) else Binding(n, r.ty, r.places.flatMap(_._2.places), r.use)
+        }
+        expr(body, env.updated(n, binding), move, to, why)
+
+      case EMatch(ind, scrutinee, branches) =>
+        val s = scrutinee match {
+          case v @ EVar(n) if env.contains(n) =>
+            val b = env(n)
+            // After an error the fields count as present, so that one mistake is reported once.
+            Result(b.ty, if (b.copy || usable(v, b, whole = false)) List(v -> b) else Nil, b.use)
+          case _ => read(scrutinee, env)
+        }
+        val decl = data.get(ind)
+        val subst = (decl, s.ty) match {
+          case (Some(dd), TInd(_, args)) => dd.typeParams.zip(args).toMap
+          case _ => Map.empty
+        }
+        val before = moved
+        val parents = if (s.places.nonEmpty) s.places.flatMap(_._2.places)
+          else List(Place(Root("", Origin.Local), Nil, shared = false))
+        val results = branches.map { case (ctor, names, body) =>
+          moved = before
+          val fields = decl.toList.flatMap(_.constructors.find(_.name == ctor)).flatMap(_.fields)
+          val bound = names.zipWithIndex.collect { case (n, i) if n != "_" =>
+            val t = fields.lift(i).fold(TAny)(f => substitute(f._2, subst))
+            n -> Binding(n, t, parents.map(_.field(ctor, i, Shared(ind))), fieldUses.get((ind, ctor, i)).orElse(Option.when(arity(t) > 0)(generic(arity(t)))))
+          }
+          val r = expr(body, env ++ bound, move, to, why)
+          (r, moved)
+        }
+        moved = results.map(_._2).foldLeft(Option.empty[Map[Place, Why]]) {
+          case (Some(a), Some(b)) => Some(a ++ b)
+          case (a, b) => a.orElse(b)
+        }
+        val reached = results.collect { case (r, Some(_)) => r }
+        Result(reached.map(_.ty).find(_ != TAny).getOrElse(TAny), results.flatMap(_._1.places), reached.flatMap(_.use).headOption)
+    }
+
+    /** Reads a value. If one branch consumes what another branch would only lend, the result
+      * has to be an owned value in both. */
+    private def read(e: ExtractedExpr, env: Env): Result = {
+      val before = moved
+      val r = expr(e, env, move = false)
+      def gone(p: Place) = moved.exists(_.keysIterator.exists(q => q.overlaps(p) && !before.exists(_.contains(q))))
+      if (!r.places.exists(_._2.places.exists(gone))) r
+      else {
+        moved = before
+        expr(e, env, move = true)
+      }
+    }
+
+    private def lamType(e: ExtractedExpr): ExtractedType = e match {
+      case ELam(_, t, b) => TFun(t, lamType(b))
+      case _ => TAny
+    }
+
+    /** `use` tells how often the closure runs and whether its arguments are lent. */
+    private def closure(lam: ELam, env: Env, escapes: Boolean, use: FnUse): (Result, List[(EVar, Binding)]) = {
+      def params(e: ExtractedExpr, left: Int): (List[(String, ExtractedType)], ExtractedExpr) = e match {
+        case ELam(n, t, b) if left > 0 => val (ps, body) = params(b, left - 1); ((n, t) :: ps, body)
+        case _ => (Nil, e)
+      }
+      val (ps, body) = params(lam, math.max(1, use.lends.length))
+      val inner = env ++ ps.zipWithIndex.map { case ((n, t), i) =>
+        val origin = if (use.lends.lift(i).contains(true)) Origin.Lent else Origin.Local
+        n -> fresh(n, t, origin, Option.when(arity(t) > 0)(generic(arity(t))))
+      }
+      val before = moved
+      val r = expr(body, inner, move = true, Option.when(body.isInstanceOf[ELam])(generic(8)))
+      val outer = env.values.flatMap(_.places.map(_.root)).toSet
+      val gone = moved.getOrElse(Map.empty).filter((p, _) => outer(p.root) && !before.exists(_.contains(p)))
+      moved = before
+      val captured = free(lam, Set.empty).flatMap(v => env.get(v.name).filterNot(_.copy).map(v -> _)).distinctBy(_._2)
+      def taken(b: Binding) = gone.filter((p, _) => b.places.exists(_.overlaps(p)))
+      for ((v, b) <- captured) {
+        if (use.many) taken(b).values.foreach {
+          case Why.Called(_, u) => makeMany(u, b.name, Some(v))
+          case Why.Argument(_, u, i) if lend(u, i) => ()
+          case why => error(why.by, Some(v), s"'${why.by}' is moved out of a function that can run more than once",
+            s"Write '${why.by}.clone' inside the function")
+        }
+        if (escapes) variable(v, b, move = true)
+        else if (taken(b).isEmpty) variable(v, b, move = false)
+        else if (b.places.forall(p => !moved.exists(_.keysIterator.exists(_.overlaps(p)))) || usable(v, b)) moved = moved.map(_ ++ taken(b))
+      }
+      val ty = ps.foldRight(r.ty)((p, t) => TFun(p._2, t))
+      val places = if (escapes) Nil else captured.filter((_, b) => taken(b).isEmpty)
+      (Result(ty, places, Some(use)), places)
+    }
+
+    private def call(app: EApp, env: Env, to: Option[FnUse]): Result = {
+      def spine(e: ExtractedExpr, args: List[ExtractedExpr]): (ExtractedExpr, List[ExtractedExpr]) = e match {
+        case EApp(f, a) => spine(f, a :: args)
+        case _ => (e, args)
+      }
+      spine(app, Nil) match {
+        case (EConst(CloneName, _), List(x)) =>
+          val r = expr(x, env, move = false)
+          // A copy of a function runs as often as the original.
+          Result(r.ty, Nil, r.use)
+        case (EConst(n, targs), args) => constant(n, targs, args, env, to)
+        case (EVar(n), args) if !env.contains(n) => constant(n, Nil, args, env, to)
+        // `x |> (y => e)` names `x` without moving it.
+        case (ELam(n, _, body), x :: rest) if !rest.exists(free(_, Set.empty).exists(_.name == n)) =>
+          expr(ELet(n, x, rest.foldLeft(body)(EApp(_, _))), env, move = true, to)
+        case (f, args) => apply(f, args, env)
+      }
+    }
+
+    /** Calls a function value. */
+    private def apply(f: ExtractedExpr, args: List[ExtractedExpr], env: Env): Result = f match {
+      case lam: ELam =>
+        // The name of a parameter also occurs in a later argument.
+        val use = letUses.getOrElseUpdate(Key(lam), FnUse(Some(file), false, Array.fill(args.length)(false)))
+        val (fn, places) = closure(lam, env, escapes = false, use)
+        arguments(args, use, env, places)
+        Result(peel(fn.ty, args.length))
+      case _ =>
+        val fn = expr(f, env, move = false)
+        val use = fn.use.getOrElse(generic(args.length))
+        arguments(args, use, env, fn.places)
+        for ((v, b) <- fn.places) if (!use.many) {
+          // The caller keeps a parameter that is only called, even if it can run just once.
+          val whole = b.places.forall(p => p.path.isEmpty && (p.root.closure.nonEmpty || p.root.origin.isInstanceOf[Origin.Param]))
+          if (whole) markMoved(b.places, Why.Called(b.name, use)) else take(v, b, Why.Called(b.name, use))
+        }
+        Result(peel(fn.ty, args.length))
+    }
+
+    private def arguments(args: List[ExtractedExpr], use: FnUse, env: Env, function: List[(EVar, Binding)]): Unit = {
+      val lent = inOrder(args).flatMap { (a, i) =>
+        val borrow = use.lends.lift(i).contains(true)
+        expr(a, env, move = !borrow, Some(generic(8)), Why.Argument(_, use, i)).places
+      }
+      held(function ++ lent)
+    }
+
+    private def peel(t: ExtractedType, n: Int): ExtractedType = t match {
+      case TFun(_, r) if n > 0 => peel(r, n - 1)
+      case _ if n > 0 => TAny
+      case _ => t
+    }
+
+    /** Calls or mentions a definition. Missing arguments make a closure that keeps the others. */
+    private def constant(n: String, targs: List[ExtractedType], args: List[ExtractedExpr], env: Env, to: Option[FnUse]): Result =
+      defs.get(n) match {
+        case None =>
+          args.foreach(expr(_, env, move = true, Some(generic(8))))
+          Result(TAny)
+        case Some(callee) =>
+          val subst = callee.typeParams.zip(targs).toMap
+          val (direct, extra) = args.splitAt(callee.valueParams.length)
+          val partial = direct.length < callee.valueParams.length
+          val calls = List.newBuilder[(EVar, Binding, FnUse)]
+          val places = inOrder(direct).flatMap { (a, i) =>
+            val own = owned((n, i))
+            if (partial && own && to.exists(_.many) && !isCopy(substitute(callee.valueParams(i)._2, subst)))
+              error(n, None, s"'$n' keeps its argument, but the function built here can run more than once",
+                s"Keep a clone of the argument inside '$n', or write a closure that clones it")
+            val use = paramUses.get((n, i))
+            val r = expr(a, env, move = own || partial, use.orElse(Some(generic(8))))
+            // Lending a function to a callee that calls it uses up its one call.
+            for (dest <- use; (v, b) <- r.places; from <- b.use if !dest.many && !from.many) calls += ((v, b, from))
+            r.places
+          }
+          if (partial) {
+            val rest = callee.valueParams.drop(direct.length)
+            for (dest <- to; i <- rest.indices if dest.lends.lift(i).contains(true) && owned((n, direct.length + i)) &&
+                 !isCopy(substitute(rest(i)._2, subst)))
+              error(n, None, s"'$n' keeps its argument, but here the argument is only lent",
+                "Write a closure that clones the argument")
+            Result(rest.foldRight(substitute(callee.returnType, subst))((p, t) => TFun(substitute(p._2, subst), t)), Nil, to)
+          } else {
+            held(places)
+            for ((v, b, from) <- calls.result()) if (usable(v, b)) markMoved(b.places, Why.Called(b.name, from))
+            extra.foreach(expr(_, env, move = true, Some(generic(8))))
+            val ty = peel(substitute(callee.returnType, subst), extra.length)
+            val use = if (extra.isEmpty) resultUses.get(n) else None
+            for (from <- use; dest <- to if arity(ty) > 0) if (dest.many) makeManyResult(from, n)
+            Result(ty, Nil, use.orElse(Option.when(arity(ty) > 0)(generic(arity(ty)))))
+          }
+      }
+
+    private def makeManyResult(use: FnUse, n: String): Unit = if (!use.many) {
+      if (canRaise(use)) raise(use.many = true)
+      else error(n, None, s"The function that '$n' returns can be called only once", "Call it on a single path")
+    }
+  }
+
+  private val letUses = mutable.Map.empty[Key, FnUse]
+}
+
+object OwnershipCheck {
+  /** `clone` is the identity in proofs. Native code copies the value. */
+  val CloneName = "clone"
+  /** Reference-counted types. Their contents can be read but not moved out. */
+  private val Shared = Set("Rc")
+
+  /** Identity of a node in the immutable tree. */
+  private final class Key(val node: ExtractedExpr) {
+    override def hashCode: Int = System.identityHashCode(node)
+    override def equals(other: Any): Boolean = other match {
+      case k: Key => k.node eq node
+      case _ => false
+    }
+  }
+
+  private def generics(t: ExtractedType): Set[String] = t match {
+    case TVar(n) => Set(n)
+    case TInd(_, args) => args.flatMap(generics).toSet
+    case TFun(a, b) => generics(a) ++ generics(b)
+    case TAny => Set("")
+    case _ => Set.empty
+  }
+
+  private def substitute(t: ExtractedType, by: Map[String, ExtractedType]): ExtractedType = t match {
+    case TVar(n) => by.getOrElse(n, t)
+    case TInd(n, args) => TInd(n, args.map(substitute(_, by)))
+    case TFun(a, b) => TFun(substitute(a, by), substitute(b, by))
+    case _ => t
+  }
+
+  /** Arguments in evaluation order. Expressions have no effects, so native code may run
+    * `length(xs)` in `f(xs, length(xs))` before it hands over `xs`. Arguments that only read
+    * come first. Fields come before whole variables for the same reason. */
+  private[own] def inOrder(args: List[ExtractedExpr]): List[(ExtractedExpr, Int)] = {
+    def rank(e: ExtractedExpr): Int = e match {
+      case EVar(_) => 3
+      case EMatch(_, s, List((_, _, EVar(_)))) => math.min(rank(s), 2)
+      case _ => if (reads(e)) 0 else 1
+    }
+    args.zipWithIndex.sortBy((a, _) => rank(a))
+  }
+
+  /** Whether every variable in `e` is only an operand or the source of a clone. */
+  private def reads(e: ExtractedExpr): Boolean = e match {
+    case EVar(_) | ELam(_, _, _) | ELet(_, _, _) | EMatch(_, _, _) => false
+    case EApp(EConst(CloneName, _), EVar(_)) => true
+    case EApp(f, a) => reads(f) && reads(a)
+    case ECtor(_, _, _, args) => args.forall(reads)
+    case EZOp(_, args) => args.forall(a => a.isInstanceOf[EVar] || reads(a))
+    case EStrOp(_, args) => args.forall(a => a.isInstanceOf[EVar] || reads(a))
+    case _ => true
+  }
+
+  private def free(e: ExtractedExpr, bound: Set[String]): List[EVar] = e match {
+    case v: EVar => if (bound(v.name)) Nil else List(v)
+    case EZOp(_, args) => args.flatMap(free(_, bound))
+    case EStrOp(_, args) => args.flatMap(free(_, bound))
+    case ECtor(_, _, _, args) => args.flatMap(free(_, bound))
+    case ELam(n, _, b) => free(b, bound + n)
+    case EApp(f, a) => free(f, bound) ++ free(a, bound)
+    case ELet(n, v, b) => free(v, bound) ++ free(b, bound + n)
+    case EMatch(_, s, bs) => free(s, bound) ++ bs.flatMap(b => free(b._3, bound ++ b._2))
+    case _ => Nil
+  }
+}

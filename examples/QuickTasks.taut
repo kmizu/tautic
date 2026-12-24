@@ -4,7 +4,7 @@ object QuickTasks {
   def copyTo(dest: String) = {
     job {
       text <- load("input.txt")
-      save(dest, text)
+      save(dest.clone, text)
       yield dest
     }
   }

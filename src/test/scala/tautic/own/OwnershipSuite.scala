@@ -1,0 +1,134 @@
+package tautic.own
+
+import java.nio.file.{Files, Path, Paths}
+import munit.FunSuite
+
+class OwnershipSuite extends FunSuite {
+  private val stdlib = Paths.get("stdlib").toAbsolutePath
+  private val header =
+    """import List.*
+      |import Effect.*
+      |import Rc.*
+      |case class Two(a: String, b: String)
+      |def twice(f: String => String, x: String): String = { f(f(x)) }
+      |""".stripMargin
+  private val offset = header.count(_ == '\n')
+
+  private def report(source: String): OwnershipReport = {
+    val file = Files.createTempFile("tautic-own", ".taut")
+    try {
+      Files.writeString(file, header + source.stripMargin)
+      OwnershipReport.of(file, List(stdlib)).fold(ds => fail(ds.map(_.formatHuman()).mkString("\n")), identity)
+    } finally Files.deleteIfExists(file)
+  }
+
+  private def accepts(source: String)(using munit.Location): Unit =
+    assertEquals(report(source).errors.map(_.message), Nil)
+
+  /** Expects one error at `line` and `column` of `source`. */
+  private def rejects(source: String, message: String, line: Int, column: Int)(using munit.Location): Unit =
+    assertEquals(report(source).errors.map(e => (e.code, e.message, e.span.start.line - offset, e.span.start.col)),
+      List(("E120", message, line, column)))
+
+  test("a value has one owner and clone makes another") {
+    rejects("def f(x: String): Two = { Two(x, x) }", "'x' is used after it was moved", 1, 34)
+    accepts("def f(x: String): Two = { Two(x.clone, x) }")
+    accepts("def f(n: BigInt, b: Bool, k: Nat): List[Pair[BigInt, Pair[Bool, Nat]]] = { [Pair(n, Pair(b, k)), Pair(n, Pair(b, k))] }")
+    rejects("def f(xs: List[String]): Pair[List[String], List[String]] = { Pair(xs.map { x => x }, xs) }",
+      "'xs' is used after it was moved", 1, 87)
+  }
+
+  test("reading does not move, and arguments that read come first") {
+    accepts("def f(x: String): Pair[String, BigInt] = { Pair(x, strLen(x)) }")
+    accepts("def f(x: String): Pair[String, String] = { Pair(x, x ++ x) }")
+    accepts("def f(xs: List[String]): Pair[List[String], Nat] = { Pair(xs, length(xs)) }")
+  }
+
+  test("uses in properties and types do not count") {
+    accepts(
+      """def id(x: String): String = { x }
+        |property same(x: String): Two(x, x) === Two(id(x), x) = by { refl }
+        |def pick(x: String, h: x === x): String = { x }
+        |def use(x: String): String = { pick(x, refl) }""")
+  }
+
+  test("fields move one at a time") {
+    accepts("def f(t: Two): Two = { Two(t.b, t.a) }")
+    accepts("def f(t: Two): Two = { t match { case Two.Mk(a, b) => Two(b, a) } }")
+    rejects("def f(t: Two): Pair[String, Two] = { t match { case Two.Mk(a, _) => Pair(a, t) } }",
+      "'t' is used after 'a', which shares data with it, was moved", 1, 77)
+  }
+
+  test("another name for a value shares its owner") {
+    rejects("def f(x: String): Two = {\n  val y = x\n  Two(y, x)\n}",
+      "'x' is used after 'y', which shares data with it, was moved", 3, 10)
+    accepts("def f(b: Bool, x: String, y: String): String = {\n  val s = if (b) x else y\n  s\n}")
+    rejects("def f(b: Bool, x: String): Pair[Two, String] = {\n  val s = if (b) x else \"k\"\n  val t = Two(s, \"z\")\n  Pair(t, x)\n}",
+      "'x' is used after 's', which shares data with it, was moved", 4, 11)
+  }
+
+  test("a function that gives away a captured value runs once") {
+    val gone = "'p' is moved out of a function that can run more than once"
+    rejects("def f(p: String): String = { twice(x => p, \"a\") }", gone, 1, 41)
+    accepts("def f(p: String): String = { twice(x => p.clone, \"a\") }")
+    accepts("def f(p: String): String = { twice(x => p ++ x, \"a\") }")
+    accepts("def once(f: () => String): String = { f() }\ndef f(p: String): String = { once(() => p) }")
+    // The callee does not call `g` twice itself. It passes `g` to a function that does.
+    rejects("def pass(g: String => String): String = { twice(g, \"x\") }\ndef f(p: String): String = { pass(x => p) }", gone, 2, 40)
+    rejects(
+      """def rec(n: Nat, g: String => String): String = { n match {
+        |  case Nat.Zero => ""
+        |  case Nat.Succ(k) => g("s") ++ rec(k, g)
+        |} }
+        |def f(p: String): String = { rec(3, x => p) }""", gone, 5, 42)
+    rejects("def f(p: String): String = {\n  val g = (x: String) => p\n  g(\"a\") ++ g(\"b\")\n}", gone, 2, 26)
+  }
+
+  test("a stored function owns what it captures") {
+    rejects("def f(x: String): Pair[String => String, String] = { Pair((y: String) => x ++ y, x) }",
+      "'x' is used after it was moved", 1, 82)
+    rejects("def f(x: String): String = {\n  val g = (y: String) => x ++ y\n  val t = Two(x, \"q\")\n  g(t.a)\n}",
+      "'g' is used after 'x', which shares data with it, was moved", 4, 3)
+  }
+
+  test("an argument lent to a function cannot be kept") {
+    rejects("def both(g: String => String, x: String): Two = { Two(g(x), x) }\ndef f(x: String): Two = { both(y => y, x) }",
+      "'y' is only lent to this function and cannot be kept", 2, 37)
+    accepts("def both(g: String => String, x: String): Two = { Two(g(x), x) }\ndef f(x: String): Two = { both(y => y.clone, x) }")
+  }
+
+  test("a continuation of an effect runs once") {
+    accepts("def f(x: String): Eff[Console, String] = { do {\n  printLine[Console](x.clone)\n  yield x\n} }")
+    assertEquals(report(
+      """def f(e: Eff[Console, Unit]): Eff[Console, Unit] = { e match {
+        |  case Eff.PrintLine(_, _, k) => bind[Console, Unit, Unit](k(()), (u: Unit) => k(()))
+        |  case _ => pure[Console, Unit](())
+        |} }""").errors.map(_.message), List("'k' can be called only once (in 'f')"))
+  }
+
+  test("the content of an Rc stays shared") {
+    assertEquals(report("def f(r: Rc[String]): String = { r.value }").errors.map(_.message),
+      List("'value' is shared and cannot be moved out (in 'f')"))
+    accepts("def f(r: Rc[String]): Pair[Rc[String], BigInt] = { Pair(r.clone, strLen(r.value)) }")
+  }
+
+  test("signatures show how arguments are passed") {
+    val shown = report(
+      """private def f(a: String, b: String, n: BigInt, g: String => String): String = { a ++ g(b) }
+        |def h(g: String => String): String = { g(g("")) }""").signatures.filterNot(_.name == "twice")
+    import Passing.*
+    assertEquals(shown, List(Signature("f", List("a" -> Borrow, "b" -> Own, "n" -> Copy, "g" -> Once)),
+      Signature("h", List("g" -> Borrow))))
+  }
+
+  test("an error is located only when the source shows one candidate") {
+    // Branches are erased in constructor order, so the position has to come from the role.
+    rejects("def f(o: Option[Two], t: Two): Two = { o match {\n  case Option.Some(u) => u\n  case Option.None => Two(t.a, Two(t.a, t.b).a)\n} }",
+      "'a' is used after it was moved (in 'f')", 1, 1)
+  }
+
+  test("clone changes nothing in proofs") {
+    val source = "property p(x: String): x.clone ++ \"a\" === x ++ \"a\" = by { simp }\nproperty q[A](x: A): share[A](x.clone).value === x = by { refl }"
+    accepts(source)
+  }
+}

@@ -12,7 +12,7 @@ object IdMap {
   def idGet[A](m: IdMap[A], k: BigInt): Option[A] = { m match {
     case IdMap.Empty => Option.None[A]
     case IdMap.Bind(key, value, rest) =>
-      if (sameId(key, k)) Option.Some[A](value) else idGet[A](rest, k)
+      if (sameId(key, k)) Option.Some[A](value.clone) else idGet[A](rest, k)
   }
   }
 

@@ -164,7 +164,7 @@ object VerifiedIO {
     do {
       val items <- readN(count)
       val sorted = insertionSort(items)
-      printList(sorted)
+      printList(sorted.clone)
       pure[List[Nat]](sorted)
     }
   }

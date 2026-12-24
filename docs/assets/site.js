@@ -19,10 +19,12 @@
     { num: "17", file: "AI_PROTOCOL.md", group: "internals", title: { en: "JSON-RPC Protocol Reference", ja: "JSON-RPC プロトコル仕様" }, desc: { en: "Method reference for proveGoal, step, batchStep, falsify, autoVerify, diagnose, eval, findSpecs, synthHoles, modelCheck, and extract.", ja: "proveGoal / step / batchStep / falsify / autoVerify / diagnose / eval / findSpecs / synthHoles / modelCheck / extract の仕様一覧。" } },
     { num: "18", file: "NATIVE_AND_MODEL_CHECKING.md", group: "manual", title: { en: "Native Compilation, Model Checking & SInt16/32/64", ja: "直接コンパイル・内蔵モデル検査・固定幅整数" }, desc: { en: "Zero-extract tautic compile (C11 native / JDK 25 JAR), built-in BFS #model_check, SInt8/16/32/64, and Math/Set/Csv/Cli stdlib.", ja: "extract 不要の tautic compile（C11 ネイティブ / JDK 25 JAR）、内蔵 BFS #model_check、SInt8/16/32/64、Math/Set/Csv/Cli 標準ライブラリ。" } },
     { num: "19", file: "EDITORS.md", group: "manual", title: { en: "Zed and VS Code", ja: "Zed と VS Code" }, desc: { en: "Install the extensions and connect to tautic lsp.", ja: "拡張の導入と tautic lsp の接続確認。" } },
-    { num: "20", file: "MATHEMATICS.md", group: "manual", title: { en: "Mathematical proofs for Lean users", ja: "Lean ユーザーのための数学の証明" }, desc: { en: "Finite sums, divisibility, Lawvere’s fixed-point theorem and Cantor’s diagonal argument.", ja: "有限和と整除性、Lawvere の不動点定理、カントールの対角線論法。" } }
+    { num: "20", file: "MATHEMATICS.md", group: "manual", title: { en: "Mathematical proofs for Lean users", ja: "Lean ユーザーのための数学の証明" }, desc: { en: "Finite sums, divisibility, Lawvere’s fixed-point theorem and Cantor’s diagonal argument.", ja: "有限和と整除性、Lawvere の不動点定理、カントールの対角線論法。" } },
+    { num: "21", file: "OWNERSHIP.md", group: "manual", title: { en: "Ownership of run-time values", ja: "実行時の値の所有権" }, desc: { en: "Moves, borrows, clones and functions that run once, checked with tautic own.", ja: "移動・借用・複製と、1 回だけ呼べる関数を tautic own で検査する。" } }
   ];
 
   const STDLIB_MODULES = [
+    { mod: "stdlib/Rc.taut", en: "Shared immutable values for ownership checking", ja: "所有権の検査で使う、共有する不変の値" },
     { mod: "stdlib/Algebra.taut", en: "Monoids, groups, rings and fields with cancellation and inverse laws", ja: "モノイド・群・環・体と消去則・逆元の法則" },
     { mod: "stdlib/Diagonal.taut", en: "Lawvere’s fixed-point theorem and Cantor’s diagonal argument", ja: "Lawvere の不動点定理とカントールの対角線論法" },
     { mod: "stdlib/FiniteSum.taut", en: "Finite sums, telescoping, powers and triangular numbers", ja: "有限和、望遠和、べき乗和と三角数" },

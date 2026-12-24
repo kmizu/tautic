@@ -14,7 +14,7 @@ object AppTest {
     files match {
       case List.Nil => Option.None[String]
       case List.Cons(f, rest) =>
-        if (f.path == path) Option.Some[String](f.text) else lookupFile(rest, path)
+        if (f.path == path) Option.Some[String](f.text.clone) else lookupFile(rest, path)
     }
   }
 
@@ -46,7 +46,7 @@ object AppTest {
         } else {
           simulate[A](next(false), w)
         }
-      case AppIO.GetArgs(next) => simulate[A](next(w.args), w)
+      case AppIO.GetArgs(next) => simulate[A](next(w.args.clone), w)
     }
   }
 }

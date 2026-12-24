@@ -39,14 +39,14 @@ object BookingReplay {
   }
 
   def remember(s: Session, c: BookingCommand, d: Decision): Outcome = {
-    val history = idPut[Receipt](s.history, c.requestId, Receipt(c, d.reply))
+    val history = idPut[Receipt](s.history, c.requestId, Receipt(c, d.reply.clone))
     Outcome(Session(d.state, history), d.reply, d.event)
   }
 
   def bookingStep(s: Session, c: BookingCommand): Outcome = {
     idGet[Receipt](s.history, c.requestId) match {
       case Option.Some(old) => Outcome(s, cachedReply(s, c, old), BookingEvent.NoEvent)
-      case Option.None => remember(s, c, decide(s.booking, c))
+      case Option.None => remember(s, c, decide(s.booking.clone, c))
     }
   }
 

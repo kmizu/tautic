@@ -84,6 +84,7 @@ object Main {
       case "surface"              => runSurface(cleanArgs.drop(1), searchPaths)
       case "fmt"                  => runFormat(cleanArgs.drop(1))
       case "check"                => runCheck(cleanArgs.drop(1), searchPaths)
+      case "own"                  => runOwn(cleanArgs.drop(1), searchPaths)
       case "synth"                => runSynth(cleanArgs.drop(1), searchPaths)
       case "goals"                => runGoals(cleanArgs.drop(1), searchPaths)
       case "verify-project"       => runVerifyProject(cleanArgs.drop(1), searchPaths)
@@ -149,6 +150,7 @@ object Main {
          |  tautic surface <file.taut> [--json]
          |  tautic fmt [path...] [--check | --stdin]  Format .taut files in place, or report the ones that would change
          |  tautic check <file.taut> [--strict] [--total] [--json] [--format text|json|ai|sarif|junit]
+         |  tautic own <path...> [--signatures] [--json]  Check that run-time values have one owner
          |  tautic synth <file.taut> [--json]      Synthesize verified proofs for ?holes (or refute with counterexamples)
          |  tautic verify-project [dir] [--strict] [--total] [--json] [--format text|json|sarif|junit]
          |  tautic extract <file.taut> [--target scala3|ts|js|haskell|ocaml] [--module Name] [--out <path>] [--strict] [--total] [--json]
@@ -645,6 +647,45 @@ object Main {
     if (check) println(if (changed == 0) s"${files.size} file(s) checked" else s"$changed of ${files.size} file(s) need formatting. Run: tautic fmt")
     else println(s"$changed of ${files.size} file(s) changed")
     if (failed > 0 || (check && changed > 0)) sys.exit(1)
+  }
+
+  private def runOwn(args: Array[String], searchPaths: List[Path]): Unit = {
+    import tautic.own.{OwnershipReport, Passing}
+    val (options, paths) = args.toList.partition(_.startsWith("--"))
+    if (paths.isEmpty || options.exists(o => o != "--signatures" && o != "--json")) {
+      System.err.println("Usage: tautic own <path...> [--signatures] [--json]")
+      sys.exit(2)
+    }
+    paths.filterNot(p => Files.exists(Paths.get(p))).foreach { p =>
+      System.err.println(s"Error: File not found: $p")
+      sys.exit(1)
+    }
+    val json = options.contains("--json")
+    val files = tautic.tooling.ProjectSources.scan(paths.map(Paths.get(_)))
+    val results = files.map(f => f -> OwnershipReport.of(f, searchPaths))
+    def shown(p: Passing): String = p.toString.toLowerCase
+    if (json) println(Json.Arr(results.map {
+      case (f, Left(errors)) => Json.obj("file" -> Json.Str(f.toString), "ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(errors.map(_.toJson)))
+      case (f, Right(r)) => Json.obj("file" -> Json.Str(f.toString), "ok" -> Json.Bool(r.errors.isEmpty && r.imported.isEmpty),
+        "diagnostics" -> Json.Arr(r.errors.map(_.toJson)), "importedErrors" -> Json.Arr(r.imported.map(Json.Str(_))),
+        "signatures" -> Json.Arr(r.signatures.map(s => Json.obj("name" -> Json.Str(s.name),
+          "params" -> Json.Arr(s.params.map((n, p) => Json.obj("name" -> Json.Str(n), "passing" -> Json.Str(shown(p)))))))))
+    }).pretty)
+    else {
+      val reported = scala.collection.mutable.Set.empty[tautic.util.Diagnostic]
+      for ((f, result) <- results) result match {
+        // Files that import a broken file repeat its errors.
+        case Left(errors) => System.err.print(errors.filter(reported.add).map(formatDiagnostic).mkString("\n"))
+        case Right(r) =>
+          if (options.contains("--signatures"))
+            r.signatures.foreach(s => println(s"def ${s.name}(${s.params.map((n, p) => s"${shown(p)} $n").mkString(", ")})"))
+          System.err.print(r.errors.map(formatDiagnostic).mkString("\n"))
+          for (i <- r.imported if !files.exists(_.toAbsolutePath.normalize().toString == i)) System.err.println(s"$f imports a file with ownership errors. Run: tautic own $i")
+      }
+      val count = reported.size + results.flatMap(_._2.toOption).map(_.errors.size).sum
+      println(s"${files.size} file(s) checked, $count error(s)")
+    }
+    if (results.exists(_._2.fold(_ => true, r => r.errors.nonEmpty || r.imported.nonEmpty))) sys.exit(1)
   }
 
   private def runCheck(args: Array[String], searchPaths: List[Path]): Unit = {

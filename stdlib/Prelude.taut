@@ -23,6 +23,11 @@ object Prelude {
     }
   }
 
+  // Native code copies the value. Everywhere else `clone` is the identity.
+  def clone[A](value: A): A = {
+    value
+  }
+
   def andBool(left: Bool, right: Bool): Bool = {
     left match {
       case Bool.True => right
@@ -113,6 +118,11 @@ object Prelude {
     equality: left === right
   ): function(left) === function(right) = by {
     rewrite(equality)
+    refl
+  }
+
+  @simp
+  property cloneSame[A](value: A): clone[A](value) === value = by {
     refl
   }
 

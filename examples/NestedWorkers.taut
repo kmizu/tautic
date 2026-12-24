@@ -40,8 +40,9 @@ object NestedWorkers {
 
   def worker(label: String): Unit => Eff[ResourceRow, String] = {
     (u: Unit) => do {
+      val name = label.clone
       val done <- nested[ResourceRow](parallel[ResourceRow](64z, [scanFiles, pairFiles], verifyGroup))
-      yield label
+      yield name
     }
   }
 

@@ -16,7 +16,7 @@ object Records {
       case List.Cons(k, rest) =>
         if (isEmpty(strTrim(k))) Result.Err[String, Bool]("empty column name")
         else if (strMapContains[Bool](seen, k)) Result.Err[String, Bool]("duplicate column: " ++ k)
-        else validateHeader(rest, strMapPut[Bool](seen, k, true))
+        else validateHeader(rest, strMapPut[Bool](seen, k.clone, true))
     }
   }
 
@@ -37,7 +37,7 @@ object Records {
     acc: List[DataRow]): Result[String, List[DataRow]] = {
     rows match {
       case List.Nil => Result.Ok[String, List[DataRow]](reversed[DataRow](acc))
-      case List.Cons(row, tail) => bindColumns(names, row, strMapEmpty[String]) match {
+      case List.Cons(row, tail) => bindColumns(names.clone, row, strMapEmpty[String]) match {
         case Result.Err(e) => Result.Err[String, List[DataRow]](rowError(n, e))
         case Result.Ok(fields) => collectRecords(names, tail, n + 1z, List.Cons[DataRow](DataRow(n, fields), acc))
       }

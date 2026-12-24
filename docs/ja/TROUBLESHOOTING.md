@@ -76,6 +76,10 @@ case List.Cons(head, tail) =>
 
 `'x' is private to the file that declares it` は、別のファイルが `x` を `private` で宣言しているという意味です。そちらの `private` を外すか、そのファイルの公開関数を使います。`Write 'L.x'` は、`import Module as L` で読み込んだ名前だという意味です。前に `L.` を付けるか、`import Module.*` を追加します。
 
+## `E120` — 所有権のエラー
+
+`tautic own` が、移動した後に使われている値か、捕捉した値を外へ移すのに何度も呼ばれる可能性のある関数を見つけました。`clone` を付ける値はヒントに出ます。[所有権](OWNERSHIP.md)を参照してください。
+
 ## `T010` — 反射律（`refl`）の失敗
 
 **原因:** `refl` は、等式 `lhs === rhs` の両辺が計算（正規化）のみで完全に一致する場合にしか成功しません。

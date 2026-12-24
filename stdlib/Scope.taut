@@ -23,7 +23,7 @@ object Scope {
     requires (HasEff[FileSys](E))
     requires (HasEff[Async](E)) = {
     plan match {
-      case ReadScope.Join(prev) => readBoth[E](paths(prev).first, paths(prev).second)
+      case ReadScope.Join(prev) => readBoth[E](paths(prev.clone).first, paths(prev).second)
     }
   }
 

@@ -76,7 +76,7 @@ object Pooled {
               case List.Cons(_, _) => [Pending[E](q.id, q.cap, q.used + 1z, more)]
             }
             val full = q.used + 1z == q.cap
-            val active = if (full) rest else append[Pending[E]](rest, again)
+            val active = if (full) rest else append[Pending[E]](rest, again.clone)
             val parked = if (full) append[Pending[E]](waiting, again) else waiting
             val next = active match {
               case List.Nil => parked match {
@@ -102,7 +102,7 @@ object Pooled {
       case List.Cons(slot, rest) => replies match {
         case List.Nil => []
         case List.Cons(text, tail) =>
-          if (slot.groupId == id) text :: collectSlots[E](id, rest, tail)
+          if (slot.groupId == id) text.clone :: collectSlots[E](id, rest, tail)
           else collectSlots[E](id, rest, tail)
       }
     }
@@ -125,15 +125,15 @@ object Pooled {
     requires (HasEff[SharedIO](E))
     requires (HasEff[Fail](E)) = {
     val limit = if (width < 1z || width > 64z || !poolValid[E](groups)) 0z else width
-    val pending = queues[E](groups, 1z)
+    val pending = queues[E](groups.clone, 1z)
     val capacity = available[E](pending, limit)
     val size = if (limit == 0z || capacity == 0z) limit else capacity
     val slots = if (limit == 0z) List.Nil[Slot[E]] else
       planPool[E](poolSize[E](groups), size, size, pending, [])
-    parallel[E](size, map[Slot[E], Unit => Eff[E, String]]((s: Slot[E]) => s.run, slots),
+    parallel[E](size, map[Slot[E], Unit => Eff[E, String]]((s: Slot[E]) => s.run, slots.clone),
       (r: Either[String, List[String]]) => r match {
         case Either.Left(error) => raise[E, Unit](error)
-        case Either.Right(xs) => joinPool[E](groups, 1z, slots, xs)
+        case Either.Right(xs) => joinPool[E](groups.clone, 1z, slots.clone, xs)
       })
   }
 
@@ -142,9 +142,11 @@ object Pooled {
   def packed[E](qs: List[Pending[E]]): List[Slot[E]] = {
     qs match {
       case List.Nil => []
-      case List.Cons(q, tail) =>
+      case List.Cons(q, tail) => {
+        val id = q.id
         append[Slot[E]](map[Unit => Eff[E, String], Slot[E]](
-          (job: Unit => Eff[E, String]) => Slot[E](q.id, job), q.jobs), packed[E](tail))
+          (job: Unit => Eff[E, String]) => Slot[E](id, job), q.jobs), packed[E](tail))
+      }
     }
   }
 
@@ -153,13 +155,13 @@ object Pooled {
     requires (HasEff[SharedIO](E))
     requires (HasEff[Fail](E)) = {
     val limit = if (poolValid[E](groups)) width else 0z
-    val pending = queues[E](groups, 1z)
-    val slots = packed[E](pending)
+    val pending = queues[E](groups.clone, 1z)
+    val slots = packed[E](pending.clone)
     val chunks = map[Pending[E], Pair[BigInt, BigInt]]((q: Pending[E]) => Pair.Mk[BigInt, BigInt](jobCount[E](q.jobs), q.cap), pending)
-    Parallel.Jobs[E](prove, prove, limit, map[Slot[E], Unit => Eff[E, String]]((s: Slot[E]) => s.run, slots),
+    Parallel.Jobs[E](prove, prove, limit, map[Slot[E], Unit => Eff[E, String]]((s: Slot[E]) => s.run, slots.clone),
       (r: Either[String, List[String]]) => r match {
         case Either.Left(error) => raise[E, Unit](error)
-        case Either.Right(xs) => joinPool[E](groups, 1z, slots, xs)
+        case Either.Right(xs) => joinPool[E](groups.clone, 1z, slots.clone, xs)
       }, chunks)
   }
 }

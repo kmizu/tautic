@@ -76,6 +76,10 @@ case List.Cons(head, tail) =>
 
 `'x' is private to the file that declares it` means that another file declares `x` with `private`. Remove `private` there, or use a public function from that file. `Write 'L.x'` means that the module was imported with `import Module as L`. Write the prefix, or add `import Module.*`.
 
+## `E120` — Ownership Error
+
+`tautic own` found a value that is used after it was moved, or a function that gives away a captured value and may run again. The hint names the value to `clone`. See [Ownership](OWNERSHIP.md).
+
 ## `T010` — Reflexivity (`refl`) Failed
 
 **Cause:** `refl` closes `lhs === rhs` only when both sides reduce to the exact same normal form by computation.
