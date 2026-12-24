@@ -44,10 +44,10 @@ class NativeIntegerSuite extends FunSuite {
       val host = RuntimeHost.live(Nil).copy(printLine = _ => ())
       val expected = Runner.runEnv(env.kernelEnv, host).fold(e => fail(e), identity)
       assert(expected.endsWith("|0|2|2|-1|0|😀||あ😀x|!"), expected)
-      for (backend <- List(CompileBackend.Native, CompileBackend.Jvm)) {
+      for (backend <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(file, paths, dir.resolve("boundaries"), backend)
           .fold(e => fail(e), identity).outputPath
-        val cmd = if (backend == CompileBackend.Native) List(exe.toString) else List("java", "-jar", exe.toString)
+        val cmd = if (backend == CompileBackend.Jvm) List("java", "-jar", exe.toString) else List(exe.toString)
         val p = new ProcessBuilder(cmd*).redirectErrorStream(true).start()
         val out = new String(p.getInputStream.readAllBytes(), UTF_8).trim
         assertEquals((p.waitFor(), out), (0, expected), backend.toString)

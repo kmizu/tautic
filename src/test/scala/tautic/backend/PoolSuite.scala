@@ -121,8 +121,7 @@ class PoolSuite extends FunSuite {
   test("compiled reports and failure before publication") {
     val dir = Files.createTempDirectory("logpeaks")
     try {
-      for (backend <- List(CompileBackend.Jvm, CompileBackend.Native)
-          if backend == CompileBackend.Jvm || NativeCompiler.detectCCompiler().isDefined) {
+      for (backend <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(example, paths, dir.resolve("peak"), backend).fold(e => fail(e), identity).outputPath
         val cmd = if (backend == CompileBackend.Jvm) List("java","-jar",exe.toString) else List(exe.toString)
         inputs.foreach((name,data) => Files.writeString(dir.resolve(name),data))

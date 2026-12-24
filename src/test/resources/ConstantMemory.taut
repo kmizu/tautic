@@ -1,0 +1,21 @@
+object ConstantMemory {
+  import Prelude.*
+  import List.*
+  import String.*
+  enum Tree: Type { case Leaf case Node(l: Tree, v: BigInt, r: Tree) }
+  case class St(i: BigInt, total: BigInt, tag: String)
+  def insert(t: Tree, x: BigInt): Tree = { t match { case Tree.Leaf => Tree.Node(Tree.Leaf, x, Tree.Leaf)
+    case Tree.Node(l, v, r) => if (x < v) { Tree.Node(insert(l, x), v, r) } else { Tree.Node(l, v, insert(r, x)) } } }
+  def size(t: Tree): BigInt = { t match { case Tree.Leaf => 0z case Tree.Node(l, v, r) => size(l) + 1z + size(r) } }
+  def build(n: Nat, x: BigInt, t: Tree): Tree = { n match { case Nat.Zero => t case Nat.Succ(m) => build(m, (x * 1103515245z + 12345z) % 2147483648z, insert(t, x)) } }
+  def step(n: Nat, s: St): BigInt = { n match { case Nat.Zero => s.total case Nat.Succ(m) => step(m, St(s.i + 1z, s.total + s.i, "t" ++ "u")) } }
+  def only(n: Nat, s: St): BigInt = { n match { case Nat.Zero => 7z case Nat.Succ(m) => if (s.i == 0z - 1z) { 0z } else { only(m, St(s.i + 1z, 0z, "x" ++ "y")) } } }
+  def up(n: Nat, acc: List[BigInt]): List[BigInt] = { n match { case Nat.Zero => acc case Nat.Succ(m) => up(m, 5z :: acc) } }
+  def fact(n: Nat, k: BigInt, acc: BigInt): BigInt = { n match { case Nat.Zero => acc case Nat.Succ(m) => fact(m, k + 1z, acc * k) } }
+  def sum(acc: BigInt, xs: List[BigInt]): BigInt = { xs match { case [] => acc case x :: r => sum(acc + x, r) } }
+  def main: String = {
+    bigIntToString(size(build(300 * 1000, 42z, Tree.Leaf))) ++ " " ++ bigIntToString(step(3000 * 1000, St(0z, 0z, ""))) ++ " " ++
+    bigIntToString(only(3000 * 1000, St(0z, 0z, ""))) ++ " " ++ bigIntToString(sum(0z, up(1000 * 1000, []).map((x: BigInt) => x + 1z))) ++ " " ++
+    bigIntToString(strLen(bigIntToString(fact(2000, 1z, 1z))))
+  }
+}

@@ -78,8 +78,7 @@ class ScopeSuite extends FunSuite {
       val env = Elaborator.checkFile(source, ElabEnv(searchPaths = paths)).fold(d => fail(d.formatHuman()), identity)
       val left = Files.writeString(dir.resolve("left"), "あ😀")
       val right = Files.writeString(dir.resolve("right"), "B")
-      val commands = List(CompileBackend.Jvm, CompileBackend.Native)
-        .filter(b => b == CompileBackend.Jvm || NativeCompiler.detectCCompiler().isDefined)
+      val commands = StandaloneBackends.all
         .map { b =>
           val exe = NativeCompiler.compile(source, paths, dir.resolve("pair"), b).fold(e => fail(e), identity).outputPath
           if (b == CompileBackend.Jvm) List("java", "-jar", exe.toString) else List(exe.toString)

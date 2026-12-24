@@ -9,7 +9,7 @@ import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.{Erasure, ExtractedType, Scala3Emitter}
 
 enum CompileBackend {
-  case Auto, Native, C, Jvm, Wasm
+  case Auto, Native, C, Jvm, Wasm, Llvm
 }
 
 final case class CompileResult(
@@ -112,7 +112,11 @@ object NativeCompiler {
         ).filter(c => Files.exists(Paths.get(c.head)))
       else Nil
 
-    (absoluteCandidates ++ pathCandidates).find { cmd =>
+    detect(absoluteCandidates ++ pathCandidates)
+  }
+
+  private[backend] def detect(candidates: List[List[String]]): Option[List[String]] =
+    candidates.find { cmd =>
       try {
         val pb = new ProcessBuilder((cmd :+ "--version")*)
         pb.redirectOutput(ProcessBuilder.Redirect.DISCARD)
@@ -125,7 +129,6 @@ object NativeCompiler {
         case _: SecurityException => false
       }
     }
-  }
 
   def compile(
     filePath: Path,
@@ -134,7 +137,12 @@ object NativeCompiler {
     backend: CompileBackend = CompileBackend.Auto,
     strict: Boolean = true,
     total: Boolean = false
-  ): Either[String, CompileResult] = {
+  ): Either[String, CompileResult] = if (backend == CompileBackend.Llvm) {
+    val name = filePath.getFileName.toString.stripSuffix(".taut").replaceAll("[^A-Za-z0-9_]", "_")
+    Option(outputPath.getParent).foreach(Files.createDirectories(_))
+    LlvmCompiler.compile(filePath, searchPaths, outputPath,
+      Erasure.ExtractionOptions(moduleName = name, requireAxiomFree = strict, requireTotal = total))
+  } else {
     val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath, StandardCharsets.UTF_8)) else None
     Elaborator.checkFile(filePath, ElabEnv(searchPaths = searchPaths)) match {
       case Left(diag) => Left(diag.formatHuman(Try(Files.readString(Path.of(diag.span.file))).toOption.orElse(sourceOpt)))
@@ -157,7 +165,7 @@ object NativeCompiler {
               case CompileBackend.C      => "c"
               case CompileBackend.Wasm   => "wasm"
               case CompileBackend.Jvm    => "jvm"
-              case CompileBackend.Native => "native"
+              case CompileBackend.Native | CompileBackend.Llvm => "native"
               case CompileBackend.Auto   => if (detectCCompiler().isDefined) "native" else "jvm"
             }
 

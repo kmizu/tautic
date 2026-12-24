@@ -35,6 +35,30 @@ C targets NUL-free UTF-8 text. Native paths and arguments on Windows still depen
 
 ---
 
+### LLVM output without a garbage collector
+
+`--backend llvm` writes LLVM IR (`<out>.ll`) and builds it with clang 15 or later. The program has to pass the [ownership check](OWNERSHIP.md); otherwise the errors are reported and nothing is built.
+
+```bash
+./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --backend llvm --strict
+```
+
+- Each value is freed when its owner goes out of scope. There is no garbage collector.
+- A value is one 64-bit word. Integers that fit in 63 bits, every `Nat` and constructors without fields need no memory. Larger integers use binary multi-word arithmetic.
+- Functions that do not outlive their caller are kept on the stack, and tail calls run in constant stack space.
+- Text may contain NUL. Results, effects, arguments and recursion depth otherwise match the C output.
+
+| Program | LLVM | C output | JAR |
+| --- | ---: | ---: | ---: |
+| Build, map and sum a 10,000-element list, 200 times | 0.24 s, 13 MB | 1.26 s, 740 MB | 0.62 s, 185 MB |
+| Tree of 300,000 inserts, loops of 3,000,000 steps, 2000! | 1.15 s, 77 MB | out of stack at 5.3 GB | 2.28 s, 608 MB |
+
+These are medians of three runs on a 4-core Linux container, including startup.
+
+A `main` that returns a data structure prints `<value>`. Function values take at most 8 arguments. The IR has no debug information yet. `native` and `auto` still use the C output. The Windows parts of the LLVM runtime have not been run.
+
+---
+
 ### Recursion depth and large values
 
 `run`, native binaries and JARs run the program's main thread on a 1 GiB reserved stack, so ordinary non-tail recursion over 100,000 elements works. The system commits only the pages that are used, and a native binary tries smaller stacks when the system refuses this size. Child tasks started by the parallel effects keep the default stack. When you build generated C yourself on POSIX, pass `-pthread`.

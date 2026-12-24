@@ -27,6 +27,11 @@ class BackendParitySuite extends FunSuite {
     compareWithReference(CompileBackend.Native)
   }
 
+  test("LLVM matches the reference evaluator on BigInt, Unicode strings and AppIO") {
+    assume(LlvmCompiler.clang.isRight, "requires clang")
+    compareWithReference(CompileBackend.Llvm)
+  }
+
   test("standalone java -jar matches the reference evaluator on BigInt, Unicode strings and AppIO") {
     compareWithReference(CompileBackend.Jvm)
   }
@@ -44,7 +49,7 @@ class BackendParitySuite extends FunSuite {
   test("standalone compilation rejects an unsupported effect driver before writing any artifact") {
     val temp = Files.createTempDirectory("tautic-unsupported-entry")
     try {
-      for (backend <- List(CompileBackend.C, CompileBackend.Jvm)) {
+      for (backend <- List(CompileBackend.C, CompileBackend.Jvm) ++ StandaloneBackends.native.filter(_ == CompileBackend.Llvm)) {
         val result = NativeCompiler.compile(
           Paths.get("src/test/resources/UnsupportedIO.taut"), searchPaths, temp.resolve("app"), backend, strict = true
         )
@@ -84,7 +89,7 @@ class BackendParitySuite extends FunSuite {
       val result = NativeCompiler.compile(source, searchPaths, temp.resolve("app"), backend, strict = true)
         .fold(fail(_), identity)
       val command = backend match {
-        case CompileBackend.Native => List(result.outputPath.toString)
+        case CompileBackend.Native | CompileBackend.Llvm => List(result.outputPath.toString)
         case CompileBackend.Jvm => List("java", "-jar", result.outputPath.toString)
         case CompileBackend.Wasm =>
           val driver = Files.writeString(temp.resolve("driver.mjs"), """
