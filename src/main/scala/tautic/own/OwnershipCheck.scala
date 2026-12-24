@@ -4,6 +4,7 @@ import scala.collection.mutable
 import tautic.extract.*
 import tautic.extract.ExtractedExpr.*
 import tautic.extract.ExtractedType.*
+import tautic.util.{Positions, Span}
 
 /** How a function receives an argument. */
 enum Passing {
@@ -12,9 +13,7 @@ enum Passing {
 
 final case class Signature(name: String, params: List[(String, Passing)])
 
-/** `at` is the offending occurrence of `variable`, found by reference inside `body`. */
-final case class OwnershipError(definition: String, variable: String, at: Option[EVar], body: ExtractedExpr, message: String,
-                                hint: Option[String])
+final case class OwnershipError(definition: String, variable: String, at: Option[Span], message: String, hint: Option[String])
 
 /** Checks that run-time code can free every value at a statically known point.
   *
@@ -26,7 +25,8 @@ final case class OwnershipError(definition: String, variable: String, at: Option
   * All facts about signatures only ever change in one direction, so repeating the pass over
   * every definition reaches a fixed point. Errors are collected in the last pass.
   */
-final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _ => "") {
+final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _ => "",
+                           positions: Option[Positions] = None) {
   import OwnershipCheck.*
 
   private val data = module.dataDecls.map(d => d.name -> d).toMap
@@ -167,6 +167,8 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
     // None: this point cannot be reached.
     private var moved: Option[Map[Place, Why]] = Some(Map.empty)
     private val file = fileOf(d.name)
+    /** The innermost expression with a position around the one being checked. */
+    private var current: Option[Span] = None
 
     def check(): OwnedDef = {
       val params = d.valueParams.zipWithIndex.map { case ((n, t), i) => fresh(n, t, Origin.Param(i), paramUses.get((d.name, i))) }
@@ -178,7 +180,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
 
     private def error(variable: String, at: Option[EVar], message: String, hint: String): Unit =
       errors.getOrElseUpdate((d.name, variable, message),
-        OwnershipError(d.name, variable, at, d.body, message, Some(hint)))
+        OwnershipError(d.name, variable, at.flatMap(v => positions.flatMap(_(v))).orElse(current), message, Some(hint)))
 
     private def canRaise(use: FnUse): Boolean = use.file.contains(file)
 
@@ -267,7 +269,16 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
     /** Evaluates `e` as an owned value (`move`) or as a value that is only read. `to`
       * describes the place that receives a function. */
     private def expr(e: ExtractedExpr, env: Env, move: Boolean, to: Option[FnUse] = None,
-                     why: String => Why = Why.Value(_)): Result = e match {
+                     why: String => Why = Why.Value(_)): Result = {
+      val outer = current
+      current = positions.flatMap(_(e)).orElse(outer)
+      val r = node(e, env, move, to, why)
+      for (table <- positions; span <- current) table.record(r.code, span)
+      current = outer
+      r
+    }
+
+    private def node(e: ExtractedExpr, env: Env, move: Boolean, to: Option[FnUse], why: String => Why): Result = e match {
       case EUnit => Result(TUnit, Code.Literal(e))
       case EZLit(_) => Result(TZ, Code.Literal(e))
       case EStrLit(_) => Result(TString, Code.Literal(e))
