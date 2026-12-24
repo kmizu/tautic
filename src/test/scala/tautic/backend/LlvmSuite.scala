@@ -112,7 +112,7 @@ class LlvmSuite extends FunSuite {
       for (backend <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(file, paths, dir.resolve("app"), backend).fold(e => fail(e), identity).outputPath.toString
         val cmd = if (backend == CompileBackend.Jvm) List("java", "-jar", exe) else List(exe)
-        assertEquals(execute(cmd*), (0, expected + System.lineSeparator), backend.toString)
+        assertEquals(execute(cmd*), (0, expected + System.lineSeparator), s"$backend $name")
       }
     }
   }

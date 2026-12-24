@@ -293,6 +293,7 @@ object CNativeEmitter {
           "prog = taut_apply(prog.fields[0], taut_arguments(argc, argv));" else ""
         val start = if (NativeCompiler.parallelMain(module)) "prog = taut_parallel(prog, argc, argv);" else ""
         s"""static int taut_main(int argc, char** argv) {
+          |  taut_init_stdio();
           |  atexit(taut_sweep);
           |  taut_val_t prog = taut_def_t_main();
           |  $prepare
@@ -303,25 +304,41 @@ object CNativeEmitter {
           |""".stripMargin
       } else if (main.isDefined) {
         """static int taut_main(int argc, char** argv) {
+          |  taut_init_stdio();
           |  (void)argc; (void)argv;
           |  atexit(taut_sweep);
           |  taut_val_t res = taut_def_t_main();
           |  taut_print_val(res);
-          |  putchar('\n');
+          |  taut_newline();
           |  return 0;
           |}
           |""".stripMargin
       } else {
         """static int taut_main(int argc, char** argv) {
+          |  taut_init_stdio();
           |  (void)argc; (void)argv;
-          |  printf("Tautic native module compiled cleanly (0 axioms).\n");
+          |  printf("Tautic native module compiled cleanly (0 axioms).");
+          |  taut_newline();
           |  return 0;
           |}
           |""".stripMargin
       }
 
     val runtimeHeader =
-      """static taut_val_t taut_unit(void) {
+      """/* Text is written as it is. Only a finished line gets the line ending of the system. */
+        |static void taut_init_stdio(void) {
+        |#ifdef _WIN32
+        |  _setmode(_fileno(stdin), _O_BINARY);
+        |  _setmode(_fileno(stdout), _O_BINARY);
+        |#endif
+        |}
+        |static void taut_newline(void) {
+        |#ifdef _WIN32
+        |  putchar('\r');
+        |#endif
+        |  putchar('\n');
+        |}
+        |static taut_val_t taut_unit(void) {
         |  taut_val_t v; memset(&v, 0, sizeof(v)); v.kind = TAUT_K_UNIT; return v;
         |}
         |static taut_val_t taut_int(int64_t n) {
@@ -547,7 +564,7 @@ object CNativeEmitter {
         |    if (io.tag == TAUT_TAG_APPIO_PRINT || io.tag == TAUT_TAG_APPIO_PUT) {
         |      if (taut_cancel) WRITE_LOCK(taut_stdout);
         |      fputs(io.fields[0].s, stdout);
-        |      if (io.tag == TAUT_TAG_APPIO_PRINT) putchar('\n');
+        |      if (io.tag == TAUT_TAG_APPIO_PRINT) taut_newline();
         |      else fflush(stdout);
         |      if (taut_cancel) WRITE_UNLOCK(taut_stdout);
         |      io = taut_apply(io.fields[1], taut_ctor0(TAUT_TAG_UNIT));
