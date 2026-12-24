@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the programs in Tautic, Go and Rust, compares their output and measures them.
 
-    python3 benchmarks/run.py                 # measure everything, five runs each
+    python3 benchmarks/run.py                 # measure everything, ten runs each
     python3 benchmarks/run.py --only fib,sieve --runs 3
     python3 benchmarks/run.py --check         # small inputs, compare the output only
     python3 benchmarks/run.py --write         # also update RESULTS.md and results.json
@@ -118,7 +118,11 @@ def run(chosen, runs, small):
                 samples[lang].append(sample)
         if len(set(outputs.values())) != 1:
             sys.exit(f"{name}: the results differ: {outputs}")
-        results[name] = {lang: {k: statistics.median(s[k] for s in ss) for k in ss[0]} | {"walls": [round(s["wall"], 6) for s in ss]}
+        # Other programs on the machine can only add time, so the fastest run is the closest to the real cost.
+        results[name] = {lang: {k: min(s[k] for s in ss) for k in ("wall", "cpu")} | {
+                             "peak": statistics.median(s["peak"] for s in ss),
+                             "median": statistics.median(s["wall"] for s in ss),
+                             "walls": [round(s["wall"], 6) for s in ss]}
                          for lang, ss in samples.items()}
         print(f"{name:12} " + "  ".join(f"{lang} {r['wall']:.3f}s" for lang, r in results[name].items()), flush=True)
     return results
@@ -140,7 +144,7 @@ def environment():
         cpu = next((l.split(": ")[1] for l in Path("/proc/cpuinfo").read_text().splitlines() if l.startswith("model name")), cpu)
     return {
         "date": command("date", "+%Y-%m-%d").strip(),
-        "commit": command("git", "rev-parse", "--short", "HEAD", cwd=ROOT).strip(),
+        "commit": command("git", "log", "-1", "--format=%h", "--", "src", "kernel", "stdlib", cwd=ROOT).strip(),
         "system": f"{platform.system()} {platform.machine()}, {os.cpu_count()} cores, {cpu}",
         "clang": command("clang", "--version").splitlines()[0],
         "go": command("go", "version").strip(),
@@ -157,8 +161,10 @@ def report(results, env, runs):
         for name, r in results.items():
             cells = [show(r[lang][key]) if lang in r else "" for lang in LANGUAGES]
             yield f"| [{name}](programs/{name}) | {about[name]} | " + " | ".join(cells) + " |"
-        means = [f"**{mean(ratios(results, lang, key)):.2f}×**" for lang in LANGUAGES[1:]]
-        yield "| **Tautic relative to this column** | geometric mean | | " + " | ".join(means) + " |"
+        most = {name: r for name, r in results.items() if name != "strbuild"}
+        for label, rows in (("geometric mean", results), ("without strbuild", most)):
+            means = [f"**{mean(ratios(rows, lang, key)):.2f}×**" for lang in LANGUAGES[1:]]
+            yield f"| **Tautic relative to this column** | {label} | | " + " | ".join(means) + " |"
 
     def seconds(t):
         return f"{t * 1000:.1f} ms" if t < 0.1 else f"{t:.2f} s"
@@ -166,9 +172,13 @@ def report(results, env, runs):
     return "\n".join([
         "# Results", "",
         "Written by `python3 benchmarks/run.py --write`. [README.md](README.md) explains the columns and the causes.", "",
-        f"Measured on {env['date']} with compiler commit `{env['commit']}`. Median of {runs} runs, including process start.", "",
+        f"Measured on {env['date']} with compiler commit `{env['commit']}`. Fastest of {runs} runs, including process start.", "",
         f"- {env['system']}", f"- {env['clang']}", f"- {env['go']}", f"- {env['rust']}", "",
         "## Time", "", *table("wall", seconds), "",
+        "The same-structure Go version of `strbuild` copies the whole string at every step and Tautic does not. "
+        "That one program lowers the first mean a lot, so the second row leaves it out.", "",
+        "With the median run instead of the fastest, the first row is "
+        + ", ".join(f"{mean(ratios(results, lang, 'median')):.2f}×" for lang in LANGUAGES[1:]) + ".", "",
         "Times below 10 ms are mostly process start, so the real gap there is larger than the ratio.", "",
         "## Peak memory", "", *table("peak", lambda b: f"{b / 1e6:.1f} MB"), ""])
 
@@ -176,7 +186,7 @@ def report(results, env, runs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--only", help="comma-separated program names")
-    parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("--runs", type=int, default=10)
     parser.add_argument("--check", action="store_true", help="run small inputs once and compare the output only")
     parser.add_argument("--write", action="store_true", help="write RESULTS.md and results.json")
     parser.add_argument("--tautic", default=str(ROOT / "bin" / "tautic"), help="the compiler to measure")

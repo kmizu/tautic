@@ -5,7 +5,7 @@
 Sixteen programs written in Tautic, Go and Rust. A script builds them, checks that all versions print the same result, and measures time and peak memory.
 
 ```bash
-python3 benchmarks/run.py                      # all programs, five runs each, about four minutes
+python3 benchmarks/run.py                      # all programs, ten runs each, about six minutes
 python3 benchmarks/run.py --only fib,sieve --runs 3
 python3 benchmarks/run.py --check              # small inputs, compare the output only
 python3 benchmarks/run.py --write              # also update RESULTS.md and results.json
@@ -25,26 +25,25 @@ Other conditions:
 - Compilers run with their normal release settings: `tautic compile --backend llvm`, `go build`, `cargo build --release`. Nothing is tuned for the machine.
 - Tautic's `BigInt` never overflows. Go and Rust use 64-bit integers that wrap around, except in `factorial`, which needs large integers everywhere.
 - The input comes from the command line, so no compiler can compute the result in advance.
-- The languages take turns within each round. The tables show the median.
+- The languages take turns within each round. The tables show the fastest of ten runs for time, because other programs on the machine can only add to it, and the median for memory. RESULTS.md also gives the ratios for the median time.
 - Times include process start, one to two milliseconds.
 
-## Why Tautic is slower
+## Where Tautic is slower
 
-The figures below come from changing one thing and measuring again on the machine in [RESULTS.md](RESULTS.md) (2026-12-24), or from instruction counts by callgrind.
+The evidence is from compiler commit `01f2a72` (2026-12-24): the times in [RESULTS.md](RESULTS.md), instruction counts by callgrind, and Rust built with overflow checks on the same kind of machine.
 
 | Cause | Programs | Evidence |
 |---|---|---|
-| Every node goes through the C library's `malloc` and `free` | binarytrees, listsort, listpipe, matmul, sieve, queens, treeinsert, interpreter | With a simple free list per thread in the runtime: 1.44 → 0.55 s, 1.84 → 1.02 s, 1.45 → 0.90 s, 0.56 → 0.30 s, 2.06 → 1.31 s, 0.51 → 0.34 s, 0.95 → 0.66 s, 0.88 → 0.75 s |
-| Updating a tree frees each node on the path and allocates a new one | treeinsert, sieve | Go and Rust write to the existing node |
-| `merge`, `map` and `filter` call themselves before they build the result, so the stack grows with the list | listsort, listpipe | 98 MB for 500,000 elements, against 11 MB in Go |
-| Integers check for overflow and for large values at every step | fib, collatz, mandelbrot | Rust with overflow checks takes 0.48, 0.55 and 0.31 s, against 0.30, 0.30 and 0.29 s without and 1.07, 1.27 and 0.77 s in Tautic |
-| Large integers use 32-bit digits and a new block for each product | factorial | 73% of the instructions are in `taut_z_mul` |
-| No arrays | sieve, matmul | A tree or a list takes their place, which costs a factor of more than 400 in `sieve` |
-| No hash map, and strings cannot be ordered | wordcount | `StrMap` searches from the start |
-| Taking the rest of a string copies it and counts its characters | wordcount | 70% of the instructions are in `taut_str_slice` and `taut_str_len` |
-| Appending to a string copies it | strbuild | 86% of the instructions are in `memcpy`. Rust extends the string in place |
-| `foldLines` only carries a string, so the sum is printed and parsed for every line | linesum | Reading with `getc_unlocked` instead of `fgetc` alone gives 0.30 → 0.19 s |
-| A list cannot borrow its tail, so it is cloned | queens | Go and Rust share the tail |
+| No arrays | sieve, matmul | A tree or a list takes their place, which costs a factor of more than 150 in `sieve` |
+| No hash map, and strings cannot be ordered | wordcount | `StrMap` searches from the start. 97% of the instructions are in the search and its comparisons |
+| Integers check for overflow and for large values at every step | collatz, mandelbrot, fib | Rust with overflow checks takes 0.55, 0.31 and 0.48 s, against 0.99, 0.69 and 0.56 s in Tautic |
+| Each multiplication of a large integer writes a new block | factorial | 79% of the instructions are in `taut_z_mul`. Go and Rust take about a quarter of the time |
+| `foldLines` only carries a string, so the sum is printed and parsed for every line | linesum | 50% of the instructions convert between text and integers |
+| A list cannot borrow its tail, so it is cloned | queens | Go and Rust share the tail. 28% of the instructions clone and free lists |
+
+`listsort` needs 50 MB against 11 MB in Go. The cause has not been traced.
+
+The first measurement, with commit `25c25ab`, gave 3.01 times the time of Go and 4.14 times that of Rust with the same structures. Most of the difference came from allocating every node with `malloc`, rebuilding nodes instead of reusing them, and copying strings. [Pull request 11](https://github.com/kmizu/tautic/pull/11) removed these.
 
 ## What is not measured
 
