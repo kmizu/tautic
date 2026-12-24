@@ -136,12 +136,15 @@ object NativeCompiler {
     outputPath: Path,
     backend: CompileBackend = CompileBackend.Auto,
     strict: Boolean = true,
-    total: Boolean = false
+    total: Boolean = false,
+    debug: Boolean = false
   ): Either[String, CompileResult] = if (backend == CompileBackend.Llvm) {
     val name = filePath.getFileName.toString.stripSuffix(".taut").replaceAll("[^A-Za-z0-9_]", "_")
     Option(outputPath.getParent).foreach(Files.createDirectories(_))
     LlvmCompiler.compile(filePath, searchPaths, outputPath,
-      Erasure.ExtractionOptions(moduleName = name, requireAxiomFree = strict, requireTotal = total))
+      Erasure.ExtractionOptions(moduleName = name, requireAxiomFree = strict, requireTotal = total), debug = debug)
+  } else if (debug) {
+    Left("Debug information needs --backend llvm.")
   } else {
     val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath, StandardCharsets.UTF_8)) else None
     Elaborator.checkFile(filePath, ElabEnv(searchPaths = searchPaths)) match {

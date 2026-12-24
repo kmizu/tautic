@@ -27,15 +27,17 @@ object LlvmCompiler {
     (p.waitFor(), log)
   }
 
-  /** `flags` are passed to clang, for example to count blocks with `-DTAUT_CHECK`. */
+  /** `flags` are passed to clang, for example to count blocks with `-DTAUT_CHECK`.
+    * `debug` keeps the code as written and adds the information for a debugger. */
   def compile(file: Path, searchPaths: List[Path], out: Path, options: Erasure.ExtractionOptions,
-              flags: List[String] = Nil): Either[String, CompileResult] =
+              flags: List[String] = Nil, debug: Boolean = false): Either[String, CompileResult] =
     for {
       cmd <- clang
       program <- OwnershipReport.compile(file, searchPaths, options).left.map(_.map(d =>
         d.formatHuman(scala.util.Try(Files.readString(Path.of(d.span.file))).toOption)).mkString("\n"))
-      (module, defs) = program
-      ir <- try Right(new LlvmEmitter(module, defs).emit()) catch { case e: LlvmEmitter.Unsupported => Left(e.getMessage) }
+      module = program.module
+      info = Option.when(debug)(new LlvmDebug(module, program.positions, program.site, file))
+      ir <- try Right(new LlvmEmitter(module, program.defs, info).emit()) catch { case e: LlvmEmitter.Unsupported => Left(e.getMessage) }
       result <- {
         val windows = System.getProperty("os.name", "").toLowerCase.contains("win")
         val exe = if (windows && !out.toString.toLowerCase.endsWith(".exe")) Paths.get(s"$out.exe") else out
@@ -44,9 +46,21 @@ object LlvmCompiler {
         try {
           Files.writeString(ll, ir)
           Files.writeString(c, runtime)
-          val (exit, log) = output(cmd ++ (if (windows) Nil else List("-pthread")) ++
-            List("-O2", "-Wno-override-module") ++ flags ++ List(ll.toString, "-x", "c", "-std=c11", "-D_GNU_SOURCE", c.toString, "-o", exe.toString) ++
-            (if (windows) List("-lshell32") else Nil))
+          val threads = if (windows) Nil else List("-pthread")
+          val libraries = if (windows) List("-lshell32") else Nil
+          val runtimeInput = List("-x", "c", "-std=c11", "-D_GNU_SOURCE", c.toString)
+          val (exit, log) =
+            if (!debug) output(cmd ++ threads ++ List("-O2", "-Wno-override-module") ++ flags ++ List(ll.toString) ++
+              runtimeInput ++ List("-o", exe.toString) ++ libraries)
+            else {
+              // The runtime is optimized and has no line numbers, so that a debugger steps over it.
+              val o = Files.createTempFile("tautic-runtime", ".o")
+              try output(cmd ++ threads ++ List("-O2") ++ flags ++ List("-c") ++ runtimeInput ++ List("-o", o.toString)) match {
+                case (0, _) => output(cmd ++ threads ++ List("-O0", "-g", "-Wno-override-module") ++ flags ++
+                  List(ll.toString, o.toString, "-o", exe.toString) ++ libraries)
+                case failed => failed
+              } finally Files.deleteIfExists(o)
+            }
           if (exit != 0) Left(s"clang failed (exit $exit):\n$log")
           else Right(CompileResult("llvm", exe, None, module.manifest.verifiedProperties.size,
             module.manifest.erasedPropositions.size, module.manifest.isAxiomFree))

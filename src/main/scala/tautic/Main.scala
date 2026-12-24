@@ -136,7 +136,7 @@ object Main {
          |
          |Usage:
          |  tautic run [file.taut|project] [--strict] [--total] [-- args...]  Verify and execute a Tautic program (`main`) directly
-         |  tautic compile [file.taut|project] [--total] [-o out] [--backend auto|native|llvm|c|jvm|wasm] [--strict]  Verify and compile to native, C11, JAR, or WebAssembly with an ES module
+         |  tautic compile [file.taut|project] [--total] [-o out] [--backend auto|native|llvm|c|jvm|wasm] [--strict] [--debug]  Verify and compile to native, C11, JAR, or WebAssembly with an ES module
          |  tautic model-check <file.taut> [MachineName] [--mode always|reach|step --predicate name] [--depth 5 | --exhaustive] [--max-states 200] [--json]  Run built-in BFS bounded model checker on a verified `machine`
          |  tautic model-check <file.taut> [MachineName] [--reach NAME | --always NAME] [--depth 5] [--max-states 200] [--max-argument-tuples 8] [--json]  Check a `machine` within a bounded scope
          |  tautic model-check <file.taut> [MachineName] --replay <trace.json> [--json]  Replay a JSON array of trace steps
@@ -267,7 +267,7 @@ object Main {
     for ((arg, i) <- args.zipWithIndex) {
       if (valueFlags.contains(arg)) {
         if (args.lift(i + 1).forall(_.startsWith("-"))) invalid(s"Missing value for $arg")
-      } else if (arg.startsWith("-") && !Set("--strict", "--total", "--json").contains(arg))
+      } else if (arg.startsWith("-") && !Set("--strict", "--total", "--json", "--debug").contains(arg))
         invalid(s"Unknown compile option '$arg'")
     }
     val outOpt = flagValue(args, "-o").orElse(flagValue(args, "--out"))
@@ -284,7 +284,7 @@ object Main {
     val pos = positionalArgs(args, valueFlags)
     val app = resolveProgram(args, pos, stdlib)
     val outPath = outOpt.map(Paths.get(_)).getOrElse(app.output)
-    tautic.backend.NativeCompiler.compile(app.file, app.paths, outPath, backend, app.strict, app.total) match {
+    tautic.backend.NativeCompiler.compile(app.file, app.paths, outPath, backend, app.strict, app.total, args.contains("--debug")) match {
       case Left(err) =>
         if (jsonMode) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(err)).pretty)
         else System.err.println(err)
