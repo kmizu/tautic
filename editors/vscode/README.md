@@ -16,7 +16,7 @@
 
 ## Install
 
-Install [JDK 25](https://adoptium.net/temurin/releases/?version=25) once and make sure `java -version` works on PATH. Restart VS Code after installation. The extension includes the Tautic CLI and the standard library, so nothing else is needed.
+Install Tautic with the [one-command installer](https://github.com/kmizu/tautic#install), or install [JDK 25](https://adoptium.net/temurin/releases/?version=25) and make sure `java -version` works on PATH. Restart VS Code after installation. The extension includes the Tautic CLI and the standard library, so nothing else is needed.
 
 Open a `.taut` file in a trusted folder. If something does not work, run **Tautic: Check Installation**. It shows which launcher, Java version and standard library the extension uses. A C compiler is optional for editor features and for running programs.
 

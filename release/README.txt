@@ -16,6 +16,7 @@ Editors: point the language server launcher at bin/tautic or bin/tautic.cmd.
 Native compilation requires a C compiler. The JDK is not bundled.
 
 https://github.com/kmizu/tautic/tree/v@version@
+Tautic is available under the MIT license. See LICENSE.
 Third-party JARs are unmodified. See notices/ for license texts.
 Scala compiler, libraries, interfaces and TASTy (scala/scala3) and
 compiler-interface and util-interface (sbt/zinc) are Apache-2.0.

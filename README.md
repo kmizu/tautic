@@ -43,7 +43,33 @@ Run [streaming aggregation](examples/StreamSum.taut) and [concurrent updates](ex
 
 ---
 
-## Quick Start
+## Install
+
+One command installs Tautic for the current user. Java is included, so nothing else has to be installed first.
+
+```bash
+# macOS / Linux
+curl -fsSL https://kmizu.github.io/tautic/install.sh | sh
+
+# Windows (PowerShell)
+irm https://kmizu.github.io/tautic/install.ps1 | iex
+```
+
+Open a new terminal and create your first program:
+
+```bash
+tautic init hello
+cd hello
+tautic run
+```
+
+[Other ways to install, updating and uninstalling](docs/GETTING_STARTED.md#1-setup-fast-cli-and-tautic-studio)
+
+---
+
+## Quick Start from Source
+
+Building from a checkout needs JDK 25 and sbt.
 
 ```bash
 # Run the test suite
@@ -146,3 +172,7 @@ The sbt project `root` (CLI, parser, elaborator, tactics and backends) depends o
 - `stdlib/` — Zero-axiom verified standard library (`Prelude`, `Nat`, `Int`, `Map`, `List`, `Vec`, `Tree`, `Option`, `Queue`, `Sorting`, `WellFounded`, `IO`)
 - `examples/` — Runnable examples (`HelloProof`, `VerifiedSort`, `SafeVec`, `Showcase`, `AdvancedRecursion`, `PracticalProving`, `TacticGallery`, `TacticFreeProofs`, `VerifiedContracts`, `VerifiedIO`)
 - `docs/` — English documentation, translations (`docs/<language>/`) and GitHub Pages site
+
+## License
+
+[MIT](LICENSE)

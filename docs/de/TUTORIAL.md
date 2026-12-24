@@ -10,6 +10,8 @@ Der gesamte Code dieser Anleitung steht in einer einzigen ausführbaren Datei: `
 
 ## 0. Das erste verifizierte Programm ausführen
 
+Die Tour verwendet die Dateien des Repositorys. Für eigene Programme genügt die [Installation mit einem Befehl](GETTING_STARTED.md).
+
 Installieren Sie **JDK 25** und **sbt** und starten Sie die Tour im Wurzelverzeichnis des Repositorys. Das Startskript baut Tautic bei der ersten Verwendung:
 
 ```bash

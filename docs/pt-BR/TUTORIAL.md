@@ -10,6 +10,8 @@ Todo o código deste guia está em um único arquivo executável: `examples/Begi
 
 ## 0. Execute seu primeiro programa verificado
 
+O tour usa os arquivos do repositório. Para escrever seus próprios programas, basta a [instalação com um único comando](GETTING_STARTED.md).
+
 Instale o **JDK 25** e o **sbt** e execute o tour a partir da raiz do repositório. O script de inicialização compila o Tautic no primeiro uso:
 
 ```bash

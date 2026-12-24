@@ -10,6 +10,8 @@ All code in this guide lives in a single runnable file: `examples/BeginnerTour.t
 
 ## 0. Run Your First Verified Program
 
+The tour uses the files in the repository. For your own programs, the [one-command installer](GETTING_STARTED.md) is enough.
+
 Install **JDK 25** and **sbt**, then run the tour from the repository root. The launcher builds Tautic the first time you use it:
 
 ```bash

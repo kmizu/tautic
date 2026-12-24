@@ -472,8 +472,10 @@ object NativeCompiler {
     Files.writeString(srcFile, fullScala, StandardCharsets.UTF_8)
 
     val cp = System.getProperty("java.class.path")
+    // The bundled runtime is not necessarily on PATH.
+    val java = Paths.get(System.getProperty("java.home"), "bin", "java").toString
     val pb = new ProcessBuilder(
-      "java", "-cp", cp, "dotty.tools.dotc.Main",
+      java, "-cp", cp, "dotty.tools.dotc.Main",
       "-classpath", cp,
       "-d", classesDir.toAbsolutePath.toString,
       srcFile.toAbsolutePath.toString
