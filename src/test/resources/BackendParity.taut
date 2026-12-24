@@ -44,10 +44,10 @@ object BackendParity {
     val number <- readLine
     val value = strToBigInt(number)
     val path = folder ++ "/nested/記録.txt"
-    val before <- readFile(path)
-    val saved <- writeFile(path, "始😀" ++ line ++ "終")
+    val before <- readFile(path.clone)
+    val saved <- writeFile(path.clone, "始😀" ++ line ++ "終")
     val loaded <- readFile(path)
-    val rejected <- writeFile(folder, "not a file")
+    val rejected <- writeFile(folder.clone, "not a file")
     val directory <- readFile(folder)
     val _heading <- print("Z=")
     val _math <- printLine(arithmetic(value))

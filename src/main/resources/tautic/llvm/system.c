@@ -1,0 +1,319 @@
+/* Threads, files and text encoding on POSIX and Windows. */
+#include <fcntl.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <direct.h>
+#include <io.h>
+#include <process.h>
+#include <shellapi.h>
+typedef HANDLE taut_thread;
+typedef SRWLOCK taut_lock;
+typedef CONDITION_VARIABLE taut_cond;
+#define TAUT_LOCK_INIT SRWLOCK_INIT
+#define TAUT_COND_INIT CONDITION_VARIABLE_INIT
+#define READ_LOCK(l) AcquireSRWLockShared(l)
+#define READ_UNLOCK(l) ReleaseSRWLockShared(l)
+#define LOCK(l) AcquireSRWLockExclusive(l)
+#define UNLOCK(l) ReleaseSRWLockExclusive(l)
+#define WAIT(c, l) SleepConditionVariableSRW(c, l, INFINITE, 0)
+#define WAKE(c) WakeAllConditionVariable(c)
+#define TAUT_THREAD unsigned __stdcall
+#else
+#include <pthread.h>
+#include <unistd.h>
+typedef pthread_t taut_thread;
+typedef pthread_mutex_t taut_lock;
+typedef pthread_cond_t taut_cond;
+#define TAUT_LOCK_INIT PTHREAD_MUTEX_INITIALIZER
+#define TAUT_COND_INIT PTHREAD_COND_INITIALIZER
+#define LOCK(l) pthread_mutex_lock(l)
+#define UNLOCK(l) pthread_mutex_unlock(l)
+#define WAIT(c, l) pthread_cond_wait(c, l)
+#define WAKE(c) pthread_cond_broadcast(c)
+#define TAUT_THREAD void *
+#endif
+
+/* Recursion depth follows the size of the data, so every thread that runs the program
+ * reserves a large stack. */
+static int taut_spawn(taut_thread *t, TAUT_THREAD (*run)(void *), void *arg, size_t stack) {
+#ifdef _WIN32
+  *t = (HANDLE)_beginthreadex(NULL, (unsigned)stack, run, arg, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+  return *t != 0;
+#else
+  pthread_attr_t attr;
+  if (pthread_attr_init(&attr)) return 0;
+  int ok = !pthread_attr_setstacksize(&attr, stack) && !pthread_create(t, &attr, run, arg);
+  pthread_attr_destroy(&attr);
+  return ok;
+#endif
+}
+static void taut_join(taut_thread t) {
+#ifdef _WIN32
+  if (WaitForSingleObject(t, INFINITE) != WAIT_OBJECT_0) abort();
+  CloseHandle(t);
+#else
+  if (pthread_join(t, NULL)) abort();
+#endif
+}
+
+typedef _Atomic int taut_stop;
+/* Set in the threads of a parallel group. */
+static _Thread_local taut_stop *taut_cancel;
+static int taut_cancelled(void) { return taut_cancel && *taut_cancel; }
+
+/* The length of the character at p, or 0 if it is not valid UTF-8. */
+static size_t taut_char(const unsigned char *p, size_t n) {
+  unsigned c = p[0];
+  if (c < 0x80) return 1;
+  if (c < 0xc2 || c > 0xf4) return 0;
+  size_t len = c < 0xe0 ? 2 : c < 0xf0 ? 3 : 4;
+  if (n < len || (c == 0xe0 && p[1] < 0xa0) || (c == 0xed && p[1] >= 0xa0) ||
+      (c == 0xf0 && p[1] < 0x90) || (c == 0xf4 && p[1] >= 0x90)) return 0;
+  for (size_t i = 1; i < len; i++) if ((p[i] & 0xc0) != 0x80) return 0;
+  return len;
+}
+static int taut_valid(const char *p, size_t n) {
+  for (size_t i = 0, k; i < n; i += k) if (!(k = taut_char((const unsigned char *)p + i, n - i))) return 0;
+  return 1;
+}
+/* Replaces each malformed sequence with U+FFFD. */
+static V taut_lenient(const char *s, size_t n) {
+  if (taut_valid(s, n)) return taut_text_of(s, n);
+  const unsigned char *p = (const unsigned char *)s;
+  taut_text *t = taut_text_new(3 * n);
+  size_t used = 0;
+  for (size_t i = 0; i < n;) {
+    size_t k = taut_char(p + i, n - i);
+    if (k) memcpy(t->bytes + used, p + i, k);
+    else {
+      memcpy(t->bytes + used, "\xef\xbf\xbd", 3);
+      unsigned c = p[i];
+      size_t want = c < 0xc2 || c > 0xf4 ? 1 : c < 0xe0 ? 2 : c < 0xf0 ? 3 : 4;
+      for (k = 1; k < want && i + k < n && (p[i + k] & 0xc0) == 0x80; k++)
+        if (k == 1 && ((c == 0xe0 && p[i + 1] < 0xa0) || (c == 0xed && p[i + 1] >= 0xa0) ||
+            (c == 0xf0 && p[i + 1] < 0x90) || (c == 0xf4 && p[i + 1] >= 0x90))) break;
+      used += 3;
+      i += k;
+      continue;
+    }
+    used += k;
+    i += k;
+  }
+  t->len = used;
+  return VAL(t);
+}
+static void taut_print(FILE *out, V v) {
+  const char *p = TEXT(v)->bytes;
+  size_t n = TEXT(v)->len;
+  if (taut_valid(p, n)) { fwrite(p, 1, n, out); return; }
+  for (size_t i = 0, k; i < n; i += k) {
+    k = taut_char((const unsigned char *)p + i, n - i);
+    if (k) fwrite(p + i, 1, k, out);
+    else { fputc('?', out); k = 3; }
+  }
+}
+
+#ifdef _WIN32
+typedef wchar_t taut_path_char;
+#define TAUT_PATH(s) L##s
+#define taut_rename(a, b) (MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING) != 0)
+#define taut_mkdir(p) _wmkdir(p)
+#define taut_unlink(p) _wunlink(p)
+#else
+typedef char taut_path_char;
+#define TAUT_PATH(s) s
+#define taut_rename(a, b) (rename(a, b) == 0)
+#define taut_mkdir(p) mkdir(p, 0777)
+#define taut_unlink(p) unlink(p)
+#endif
+/* A path for the system with `suffix` appended, or NULL. */
+static taut_path_char *taut_path(V v, const char *suffix) {
+  const char *p = TEXT(v)->bytes;
+  size_t n = TEXT(v)->len, m = strlen(suffix) + 1;
+  if (!n || memchr(p, 0, n) || !taut_valid(p, n)) return NULL;
+#ifdef _WIN32
+  int w = MultiByteToWideChar(CP_UTF8, 0, p, (int)n, NULL, 0);
+  wchar_t *out = malloc(((size_t)w + m) * sizeof(wchar_t));
+  if (!out) abort();
+  MultiByteToWideChar(CP_UTF8, 0, p, (int)n, out, w);
+  for (size_t i = 0; i < m; i++) out[(size_t)w + i] = (wchar_t)suffix[i];
+#else
+  char *out = malloc(n + m);
+  if (!out) abort();
+  memcpy(out, p, n);
+  memcpy(out + n, suffix, m);
+#endif
+  return out;
+}
+static FILE *taut_open(V name, int regular) {
+  taut_path_char *path = taut_path(name, "");
+  if (!path) return NULL;
+  FILE *f = NULL;
+#ifdef _WIN32
+  (void)regular;
+  HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (h != INVALID_HANDLE_VALUE) {
+    int fd = _open_osfhandle((intptr_t)h, _O_RDONLY | _O_BINARY);
+    if (fd == -1) CloseHandle(h);
+    else if (!(f = _fdopen(fd, "rb"))) _close(fd);
+  }
+#else
+  struct stat st;
+  if (!regular || (!stat(path, &st) && S_ISREG(st.st_mode))) f = fopen(path, "rb");
+#endif
+  free(path);
+  return f;
+}
+/* The whole file as text, or TAUT_NONE. */
+static V taut_slurp(V name, int allow_nul, taut_stop *stop) {
+  FILE *f = taut_open(name, 1);
+  if (!f) return TAUT_NONE;
+  size_t cap = 8192, n = 0;
+  taut_text *t = malloc(sizeof(*t) + cap);
+  int ok = 0;
+  while (t && !(stop && *stop) && !taut_cancelled()) {
+    if (n == cap) {
+      taut_text *more = realloc(t, sizeof(*t) + (cap *= 2));
+      if (!more) break;
+      t = more;
+    }
+    n += fread(t->bytes + n, 1, cap - n, f);
+    if (ferror(f)) break;
+    if (feof(f)) { ok = 1; break; }
+  }
+  if (fclose(f)) ok = 0;
+  if (!ok || !taut_valid(t->bytes, n) || (!allow_nul && memchr(t->bytes, 0, n))) { free(t); return TAUT_NONE; }
+  COUNT(1);
+  t->head = (taut_head){ K_TEXT, 0, 0, 0 };
+  t->len = n;
+  return VAL(t);
+}
+static int taut_write(V name, V content) {
+  taut_path_char *path = taut_path(name, "");
+  if (!path || !taut_valid(TEXT(content)->bytes, TEXT(content)->len)) { free(path); return 0; }
+#ifdef _WIN32
+#define OPEN_OUTPUT() _wfopen(path, L"wb")
+#else
+#define OPEN_OUTPUT() fopen(path, "wb")
+#endif
+  FILE *f = OPEN_OUTPUT();
+  if (!f && errno == ENOENT) {
+    for (taut_path_char *p = path + 1; *p; p++) {
+      if (*p != '/'
+#ifdef _WIN32
+          && (*p != '\\' || p[-1] == ':')
+#endif
+         ) continue;
+      taut_path_char sep = *p;
+      *p = 0;
+      taut_mkdir(path);
+      *p = sep;
+    }
+    f = OPEN_OUTPUT();
+  }
+  free(path);
+  if (!f) return 0;
+  int ok = fwrite(TEXT(content)->bytes, 1, TEXT(content)->len, f) == TEXT(content)->len;
+  return fclose(f) == 0 && ok;
+}
+
+/* Readers can overlap. Every change of a file excludes all other file operations. */
+#ifdef _WIN32
+static SRWLOCK taut_files = SRWLOCK_INIT;
+#define FILES_READ() AcquireSRWLockShared(&taut_files)
+#define FILES_READ_END() ReleaseSRWLockShared(&taut_files)
+#define FILES_WRITE() AcquireSRWLockExclusive(&taut_files)
+#define FILES_WRITE_END() ReleaseSRWLockExclusive(&taut_files)
+#else
+static pthread_rwlock_t taut_files = PTHREAD_RWLOCK_INITIALIZER;
+#define FILES_READ() pthread_rwlock_rdlock(&taut_files)
+#define FILES_READ_END() pthread_rwlock_unlock(&taut_files)
+#define FILES_WRITE() pthread_rwlock_wrlock(&taut_files)
+#define FILES_WRITE_END() pthread_rwlock_unlock(&taut_files)
+#endif
+
+/* Writes a sibling file and publishes it with one rename. */
+static int taut_replace(V name, V content, int locked) {
+  static _Atomic unsigned serial;
+  char suffix[64];
+#ifdef _WIN32
+  unsigned long pid = GetCurrentProcessId();
+#else
+  unsigned long pid = (unsigned long)getpid();
+#endif
+  if (!taut_valid(TEXT(content)->bytes, TEXT(content)->len)) return 0;
+  taut_path_char *path = taut_path(name, "");
+  if (!path) return 0;
+  taut_path_char *tmp = NULL;
+  int fd = -1;
+  for (int i = 0; i < 64 && fd < 0; i++) {
+    free(tmp);
+    snprintf(suffix, sizeof suffix, ".tautic-%lu-%u.tmp", pid, serial++);
+    tmp = taut_path(name, suffix);
+#ifdef _WIN32
+    fd = _wopen(tmp, _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _S_IREAD | _S_IWRITE);
+#else
+    fd = open(tmp, O_CREAT | O_EXCL | O_WRONLY, 0600);
+#endif
+    if (fd < 0 && errno != EEXIST) break;
+  }
+  int ok = 0;
+  if (fd >= 0) {
+#ifdef _WIN32
+    FILE *f = _fdopen(fd, "wb");
+#else
+    FILE *f = fdopen(fd, "wb");
+#endif
+    if (f) {
+      ok = fwrite(TEXT(content)->bytes, 1, TEXT(content)->len, f) == TEXT(content)->len;
+      if (fclose(f)) ok = 0;
+    }
+    if (ok) {
+      if (!locked) FILES_WRITE();
+      ok = !taut_cancelled() && taut_rename(tmp, path);
+      if (!locked) FILES_WRITE_END();
+    }
+    if (!ok) taut_unlink(tmp);
+  }
+  free(tmp);
+  free(path);
+  return ok;
+}
+/* 1 if replaced, 0 if the content differs, -1 after an error. The lock file stays, because
+ * removing it would let another process lock a different file. */
+static int taut_compare_replace(V name, V expected, V content) {
+  taut_path_char *path = taut_path(name, ".tautic.lock");
+  if (!path) return -1;
+#ifdef _WIN32
+  HANDLE h = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                         OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+  free(path);
+  if (h == INVALID_HANDLE_VALUE) return -1;
+  OVERLAPPED at = {0};
+  if (!LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, &at)) { CloseHandle(h); return -1; }
+#else
+  int h = open(path, O_RDWR | O_CREAT, 0600);
+  free(path);
+  if (h < 0) return -1;
+  struct flock fl = {0};
+  fl.l_type = F_WRLCK;
+  fl.l_whence = SEEK_SET;
+  fl.l_len = 1;
+  if (fcntl(h, F_SETLKW, &fl)) { close(h); return -1; }
+#endif
+  int result = -1;
+  V now = taut_slurp(name, 1, NULL);
+  if (now != TAUT_NONE) {
+    result = !taut_str_eq(now, expected) ? 0 : taut_replace(name, content, 1) ? 1 : -1;
+    taut_drop(now);
+  }
+#ifdef _WIN32
+  CloseHandle(h);
+#else
+  close(h);
+#endif
+  return result;
+}

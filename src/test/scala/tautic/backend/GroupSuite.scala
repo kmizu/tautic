@@ -66,8 +66,7 @@ class GroupSuite extends FunSuite {
       val a = Files.writeString(dir.resolve("one"), "1\r\n" * 1000)
       val b = Files.writeString(dir.resolve("two"), "2")
       val c = dir.resolve("third")
-      val commands = List(CompileBackend.Jvm, CompileBackend.Native)
-        .filter(b => b == CompileBackend.Jvm || NativeCompiler.detectCCompiler().isDefined)
+      val commands = StandaloneBackends.all
         .map { b =>
           val exe = NativeCompiler.compile(source, paths, dir.resolve("group"), b).fold(e => fail(e), identity).outputPath
           if (b == CompileBackend.Jvm) List("java","-jar",exe.toString) else List(exe.toString)

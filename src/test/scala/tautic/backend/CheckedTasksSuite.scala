@@ -99,8 +99,7 @@ class CheckedTasksSuite extends FunSuite {
   }
 
   test("compiled proof erasure preserves preflight, args, ordering and child failures") {
-    for (backend <- List(CompileBackend.Jvm, CompileBackend.Native)
-        if backend == CompileBackend.Jvm || NativeCompiler.detectCCompiler().isDefined) {
+    for (backend <- StandaloneBackends.all) {
       val dir = Files.createTempDirectory("checked-copies")
       try {
         val exe = NativeCompiler.compile(demo, paths, dir.resolve("copies"), backend).fold(e => fail(e), identity).outputPath

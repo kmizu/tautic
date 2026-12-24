@@ -1,0 +1,67 @@
+object LlvmOwnership {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Rc.*
+
+  case class P(a: String, b: String, n: BigInt)
+  case class C(x: BigInt, y: BigInt)
+  enum Tree: Type { case Leaf case Node(l: Tree, v: String, r: Tree) }
+  enum Op: Type { case Go(next: String => Op) case Stop(s: String) }
+
+  def big: BigInt = { 1_000_000_000_000_000_000_000z }
+
+  // Moves one field, reads another, and drops the third.
+  def split(p: P): Pair[String, String] = { Pair(p.b, p.a) }
+  def half(p: P, keep: Bool): String = { keep match { case true => p.a case false => "none" } }
+  // Copyable fields used after the value is gone.
+  def len(xs: List[BigInt]): BigInt = { xs match { case [] => 0z case x :: rest => 1z + len(rest) } }
+  def late(xs: List[BigInt]): BigInt = { xs match { case [] => 0z case x :: rest => len(rest) + x } }
+  def keepAll(xs: List[BigInt], ys: List[BigInt]): List[BigInt] = { xs match { case [] => ys case x :: rest => keepAll(rest, x :: ys) } }
+  def eat(xs: List[BigInt]): Pair[List[BigInt], BigInt] = { xs match { case [] => Pair([], big) case x :: rest => Pair(keepAll(xs, []), x) } }
+  // Closures: borrow, take, take a field, stay on the stack, escape.
+  def adder(s: String): String => String = { (t: String) => s ++ t }
+  def once(s: String, f: String => String): String = { f(s) }
+  def twice(f: String => String): String = { f("x") ++ f("y") }
+  def maybe(b: Bool, s: String): String = {
+    val f = (u: Unit) => s
+    b match { case true => f(Unit.Mk) case false => "skipped" }
+  }
+  def takeField(p: P): String = {
+    val f = (u: Unit) => Pair(p.a, "!")
+    f(Unit.Mk).first ++ p.b
+  }
+  def three(a: String, b: String, c: String): String = { a ++ "/" ++ b ++ "/" ++ c }
+  def apply2(f: String => String => String, x: String): String => String = { f(x.clone) }
+  def pick(b: Bool, p: P, q: String): String = {
+    val s = b match { case true => p.a case false => q }
+    Pair(s, "z").first
+  }
+  def mirror(t: Tree): Tree = { t match { case Tree.Leaf => Tree.Leaf case Tree.Node(l, v, r) => Tree.Node(mirror(r), v, mirror(l)) } }
+  def show(t: Tree): String = { t match { case Tree.Leaf => "." case Tree.Node(l, v, r) => "(" ++ show(l) ++ v ++ show(r) ++ ")" } }
+  def copies(c: C): C = { C(c.y, c.x) }
+  def nested(c: C, n: BigInt): BigInt = { val d = copies(c) d.x + c.x * n + d.y }
+  def shared(r: Rc[String]): String = { val a = r.clone val b = Pair(a, r.clone) b.first.value ++ b.second.value ++ r.value }
+  def drive(n: Nat, op: Op): String = { n match { case Nat.Zero => "end" case Nat.Succ(m) => op match { case Op.Stop(s) => s case Op.Go(next) => drive(m, next("in")) } } }
+  def program(s: String): Op = { Op.Go((a: String) => Op.Go((b: String) => Op.Stop(s ++ a ++ b))) }
+  def compose(f: String => String, g: String => String): String => String = { (x: String) => g(f(x)) }
+
+  def show2(p: Pair[String, String]): String = { p.first ++ "," ++ p.second }
+  def ints(xs: List[BigInt]): String = { xs match { case [] => "" case x :: r => bigIntToString(x) ++ ";" ++ ints(r) } }
+  def mk(a: String): P = { P(a ++ "1", a ++ "2", big) }
+
+  def main: String = {
+    val xs = [big, 2z, big * big]
+    val e = eat(xs.clone)
+    val fs = [adder("p" ++ "q"), adder("r"), (s: String) => s.clone ++ s]
+    show2(split(mk("a"))) ++ "|" ++ half(mk("b"), true) ++ half(mk("c"), false) ++ "|" ++
+    bigIntToString(late(xs.clone)) ++ "|" ++ ints(e.first) ++ bigIntToString(e.second) ++ "|" ++
+    once("o" ++ "n", (s: String) => s ++ "ce") ++ twice(adder("t" ++ "w")) ++ "|" ++
+    maybe(true, "m" ++ "1") ++ maybe(false, "m" ++ "2") ++ "|" ++ takeField(mk("f")) ++ "|" ++
+    apply2(three("1" ++ ""), "2" ++ "")("3" ++ "") ++ "|" ++ pick(true, mk("k"), "q" ++ "") ++ pick(false, mk("k"), "q" ++ "") ++ "|" ++
+    show(mirror(Tree.Node(Tree.Node(Tree.Leaf, "a" ++ "a", Tree.Leaf), "b" ++ "", Tree.Leaf))) ++ "|" ++
+    bigIntToString(nested(C(big, 3z), big)) ++ "|" ++ shared(share("s" ++ "h")) ++ "|" ++ drive(5, program("P" ++ "")) ++ "|" ++
+    compose(adder("c" ++ "1"), adder("c" ++ "2"))("x" ++ "") ++ "|" ++
+    strJoin("-", fs.map((f: String => String) => f("v" ++ "")))
+  }
+}

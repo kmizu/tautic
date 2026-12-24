@@ -250,8 +250,7 @@ class QuickSyntaxSuite extends FunSuite {
         assert(Runner.runEnv(env.kernelEnv, host).isRight)
         out.toString
       })
-      for (b <- List(CompileBackend.Jvm, CompileBackend.Native)
-          if b == CompileBackend.Jvm || NativeCompiler.detectCCompiler().isDefined) {
+      for (b <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(path, paths, dir.resolve("early"), b).fold(e => fail(e), identity).outputPath
         val cmd = if (b == CompileBackend.Jvm) List("java","-jar",exe.toString) else List(exe.toString)
         exercise(() => {
@@ -289,8 +288,7 @@ class QuickSyntaxSuite extends FunSuite {
       assert(Runner.runEnv(env.kernelEnv, host).isRight)
       assertEquals(out.toString, expected)
       checkFiles()
-      for (b <- List(CompileBackend.Jvm, CompileBackend.Native)
-          if b == CompileBackend.Jvm || NativeCompiler.detectCCompiler().isDefined) {
+      for (b <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(demo, paths, dir.resolve("quick"), b).fold(e => fail(e), identity).outputPath
         val cmd = if (b == CompileBackend.Jvm) List("java","-jar",exe.toString) else List(exe.toString)
         for (success <- List(true,false)) {
