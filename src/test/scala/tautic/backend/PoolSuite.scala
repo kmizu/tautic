@@ -19,7 +19,7 @@ class PoolSuite extends FunSuite {
     Elaborator.checkSource("PoolTest.taut", source, base).fold(d => fail(d.formatHuman()), identity)
 
   test("mixed callback positions, forwarding and inline functions") {
-    val next = check("""def guarded(own a: String, borrow b: String): String = {
+    val next = check("""@owned(a) @borrowed(b) def guarded(a: String, b: String): String = {
       |  val n = difference(borrow(a), borrow(b))
       |  release(a)
       |}

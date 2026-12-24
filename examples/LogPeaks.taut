@@ -3,7 +3,8 @@ object LogPeaks {
   import Nested.*
   import CheckedTasks.*
 
-  def difference(borrow a: String, borrow b: String): BigInt = { strToBigInt(a) - strToBigInt(b) }
+  @borrowed(a, b)
+  def difference(a: String, b: String): BigInt = { strToBigInt(a) - strToBigInt(b) }
 
   def higher(own a: String, own b: String, observes compare: (String, String) => BigInt): String = {
     val delta = compare(borrow(a), borrow(b))
@@ -16,7 +17,8 @@ object LogPeaks {
     }
   }
 
-  def maxCount(own a: String, own b: String): String = { higher(move(a), move(b), difference) }
+  @owned(a, b)
+  def maxCount(a: String, b: String): String = { higher(move(a), move(b), difference) }
 
   def combine[A](own a: A, own b: A, takes merge: (A, A) => A): A = {
     merge(move(a), move(b))

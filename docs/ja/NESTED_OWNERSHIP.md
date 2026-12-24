@@ -32,8 +32,10 @@ def main = { parallel[ResourceRow](2z, [worker("left"), worker("right"), worker(
 [GenericOwnership](../../examples/GenericOwnership.taut) では同じ処理を複数の型に適用し、選択基準と所有権の受け渡しを別の関数に委ねる。
 
 ~~~tautic
-def pass[A](own x: A): A = { release(x) }
-def size(borrow text: String): BigInt = { strLen(text) }
+@owned(x)
+def pass[A](x: A): A = { release(x) }
+@borrowed(text)
+def size(text: String): BigInt = { strLen(text) }
 def applyOwned[A, B](own x: A, takes f: A => B): B = { f(move(x)) }
 def measure[A](borrow x: A, observes f: A => BigInt): BigInt = { f(x) }
 

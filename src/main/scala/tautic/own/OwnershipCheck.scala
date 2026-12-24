@@ -24,9 +24,12 @@ final case class OwnershipError(definition: String, variable: String, at: Option
   *
   * All facts about signatures only ever change in one direction, so repeating the pass over
   * every definition reaches a fixed point. Errors are collected in the last pass.
+  *
+  * `contracts` has the way of passing that the source prescribes for a parameter of a
+  * definition. Callers rely on it, and the body may not need more.
   */
 final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _ => "",
-                           positions: Option[Positions] = None) {
+                           positions: Option[Positions] = None, contracts: Map[(String, String), Passing] = Map.empty) {
   import OwnershipCheck.*
 
   private val data = module.dataDecls.map(d => d.name -> d).toMap
@@ -34,11 +37,17 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
 
   /** What callers may assume about a function stored in one place: a parameter, a
     * constructor field or a result. */
-  private final class FnUse(val file: Option[String], var many: Boolean, val lends: Array[Boolean], val fixed: Boolean = false)
+  private final class FnUse(val file: Option[String], var many: Boolean, val lends: Array[Boolean], val fixed: Boolean = false,
+                            val once: Boolean = false)
   /** The convention for functions that pass through generic code. */
   private def generic(arity: Int): FnUse = FnUse(None, true, Array.fill(arity)(false))
 
+  private def contract(definition: String, parameter: String): Option[Passing] =
+    contracts.get((definition, parameter)).orElse(contracts.get((definition.stripSuffix("_wf"), parameter)))
+
   private val owned = mutable.Set.empty[(String, Int)]
+  for (d <- module.defDecls; ((n, t), i) <- d.valueParams.zipWithIndex if contract(d.name, n).contains(Passing.Own) && !isCopy(t))
+    owned += ((d.name, i))
   private val escaping = mutable.Set.empty[Key]
   private var changed = false
   private val errors = mutable.LinkedHashMap.empty[(String, String, String), OwnershipError]
@@ -77,8 +86,12 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
 
   private val paramUses: Map[(String, Int), FnUse] = (for {
     d <- module.defDecls
-    ((_, t), i) <- d.valueParams.zipWithIndex if arity(t) > 0
-  } yield (d.name, i) -> fnUse(fileOf(d.name), t, many = false)).toMap
+    ((n, t), i) <- d.valueParams.zipWithIndex if arity(t) > 0
+  } yield {
+    val written = contract(d.name, n)
+    val use = fnUse(fileOf(d.name), t, many = written.exists(_ != Passing.Once))
+    (d.name, i) -> (if (written.contains(Passing.Once)) FnUse(use.file, false, use.lends, once = true) else use)
+  }).toMap
 
   // The continuation of an effect tree returns the tree itself and runs at most once.
   private val fieldUses: Map[(String, String, Int), FnUse] = (for {
@@ -186,7 +199,9 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
 
     private def makeMany(use: FnUse, name: String, at: Option[EVar]): Unit =
       if (!use.many) {
-        if (canRaise(use)) raise(use.many = true)
+        if (use.once) error(name, at, s"'$name' is declared 'once', but it can be called more than once here",
+          "Remove 'once', or restructure the code to need one call")
+        else if (canRaise(use)) raise(use.many = true)
         else error(name, at, s"'$name' can be called only once", "Call it on a single path, or restructure the code to need one call")
       }
 
@@ -224,7 +239,14 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
         if (p.shared) error(b.name, Some(v), s"'${b.name}' is shared and cannot be moved out",
           s"Write '${b.name}.clone' to take a copy")
         p.root.origin match {
-          case Origin.Param(i) => if (!owned((d.name, i))) raise(owned += ((d.name, i)))
+          case Origin.Param(i) => if (!owned((d.name, i))) contract(d.name, p.root.name) match {
+            case Some(way @ (Passing.Borrow | Passing.Once)) =>
+              val word = way.toString.toLowerCase
+              error(b.name, Some(v), if (b.name == p.root.name) s"'${b.name}' is declared '$word' and cannot be kept"
+                else s"'${b.name}' is a part of '${p.root.name}', which is declared '$word' and cannot be kept",
+                s"Write '${b.name}.clone' to keep a copy, or declare '${p.root.name}' as 'own'")
+            case _ => raise(owned += ((d.name, i)))
+          }
           case Origin.Lent =>
             error(b.name, Some(v), s"'${b.name}' is only lent to this function and cannot be kept",
               s"Write '${b.name}.clone' to keep a copy")

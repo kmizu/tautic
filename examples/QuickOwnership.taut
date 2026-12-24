@@ -1,9 +1,12 @@
 object QuickOwnership {
   import Prelude.*
 
-  def size(borrow text: String): BigInt = { text.length }
+  @borrowed(text)
+  def size(text: String): BigInt = { text.length }
 
-  def choose(own first: String, own second: String, borrow label: String): String = {
+  @owned(first, second)
+  @borrowed(label)
+  def choose(first: String, second: String, label: String): String = {
     val n = size(borrow(label))
     if (n == 0) {
       discard(first)
