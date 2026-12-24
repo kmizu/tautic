@@ -49,9 +49,15 @@ object NativeToolchain {
   }
 
   /** `~/.tautic/toolchain`, next to the versions that the installer manages. */
-  def home: Path =
-    sys.env.get("TAUTIC_HOME").filter(_.nonEmpty).map(Paths.get(_))
-      .getOrElse(Paths.get(sys.props("user.home"), ".tautic")).resolve("toolchain").toAbsolutePath
+  def home: Path = home(sys.env)
+
+  // The installer reads the same variables. `user.home` can differ from HOME.
+  private[backend] def home(env: Map[String, String]): Path = {
+    def setting(name: String) = env.get(name).filter(_.nonEmpty).map(Paths.get(_))
+    setting("TAUTIC_HOME").getOrElse(
+      setting(if (windows) "USERPROFILE" else "HOME").getOrElse(Paths.get(sys.props("user.home"))).resolve(".tautic")
+    ).resolve("toolchain").toAbsolutePath
+  }
 
   /** The compiler command, when the toolchain is installed. */
   def command: Option[List[String]] = command(home)

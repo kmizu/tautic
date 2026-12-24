@@ -64,6 +64,13 @@ class NativeToolchainSuite extends FunSuite {
     assertEquals(NativeToolchain.command(dir), None)
   }
 
+  test("the toolchain goes where the installer puts Tautic") {
+    val user = Path.of("user").toAbsolutePath
+    val env = Map("HOME" -> user.toString, "USERPROFILE" -> user.toString)
+    assertEquals(NativeToolchain.home(env), user.resolve(".tautic").resolve("toolchain"))
+    assertEquals(NativeToolchain.home(env + ("TAUTIC_HOME" -> user.resolve("t").toString)), user.resolve("t").resolve("toolchain"))
+  }
+
   test("proxy variables are read as curl reads them") {
     val uri = URI.create("https://files.example.org/a")
     def port(env: (String, String)*) = NativeToolchain.proxy(uri, env.toMap)
