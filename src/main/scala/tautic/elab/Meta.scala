@@ -22,6 +22,8 @@ final case class MetaEntry(
 final class MetaContext(positions: Option[tautic.util.Positions] = None) {
   private var nextId: Int = 0
   private val entries: mutable.Map[Int, MetaEntry] = mutable.LinkedHashMap.empty
+  /** Metavariables in the order they were solved, newest first, so a failed attempt can be undone. */
+  private var trail: List[Int] = Nil
 
   def freshMeta(creationDepth: Int, expectedType: Term, nameHint: Option[String] = None): Term = {
     val id = nextId
@@ -33,13 +35,22 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None) {
   def isSolved(id: Int): Boolean =
     entries.get(id).exists(_.solution.isDefined)
 
-  def snapshot(): Map[Int, Option[Term]] =
-    entries.map { case (k, v) => k -> v.solution }.toMap
-
-  def restore(snap: Map[Int, Option[Term]]): Unit = {
-    for ((k, v) <- entries) {
-      v.solution = snap.getOrElse(k, None)
+  /** Run `attempt` and undo every metavariable solution it added unless `accept` holds for its result. */
+  def attempt[A](accept: A => Boolean)(run: => A): A = {
+    val mark = trail
+    val result = run
+    if (!accept(result)) {
+      while (trail ne mark) {
+        entries(trail.head).solution = None
+        trail = trail.tail
+      }
     }
+    result
+  }
+
+  private def solve(entry: MetaEntry, solution: Term): Unit = {
+    entry.solution = Some(solution)
+    trail = entry.id :: trail
   }
 
   def unsolvedEntries: List[MetaEntry] =
@@ -107,6 +118,7 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None) {
   /**
    * Unify two terms in `(kernelEnv, localCtx)`, solving metavariables when possible.
    * When `allowSubtyping` is true, allows cumulative `Type(i) <= Type(j)`.
+   * A failed unification leaves every metavariable as it was.
    */
   def unify(
     kernelEnv: KernelEnv,
@@ -114,6 +126,15 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None) {
     leftRaw: Term,
     rightRaw: Term,
     allowSubtyping: Boolean = false
+  ): Either[String, Unit] =
+    attempt[Either[String, Unit]](_.isRight)(unifyTerms(kernelEnv, localCtx, leftRaw, rightRaw, allowSubtyping))
+
+  private def unifyTerms(
+    kernelEnv: KernelEnv,
+    localCtx: LocalCtx,
+    leftRaw: Term,
+    rightRaw: Term,
+    allowSubtyping: Boolean
   ): Either[String, Unit] = {
     val depth = localCtx.depth
     val leftZonked = zonk(leftRaw, depth)
@@ -153,8 +174,7 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None) {
       case _ => false
     }
     if (lArgs.nonEmpty && lArgs.length == rArgs.length && sameFoldedHead(lHead, rHead)) {
-      val snap = snapshot()
-      val allMatched = boundary {
+      val allMatched = attempt[Boolean](identity)(boundary {
         for ((la, ra) <- lArgs.zip(rArgs)) {
           unify(kernelEnv, localCtx, la, ra, allowSubtyping = false) match {
             case Right(()) => ()
@@ -162,9 +182,8 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None) {
           }
         }
         true
-      }
+      })
       if (allMatched) return Right(())
-      else restore(snap)
     }
 
     val fuel = new NbE.Fuel()
@@ -373,21 +392,20 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None) {
     if (Term.referencedConsts(rhs).contains(metaName)) {
       return Left(s"Occurs check failed for metavariable ?$id in '${Pretty.show(rhs)}'")
     }
-    val entry = entries(id)
-    val delta = currentDepth - entry.creationDepth
-    if (delta < 0) {
-      return Left(s"Metavariable ?$id escaped its scope")
+    entries.get(id) match {
+      // A term can still name a metavariable of an earlier step, which this store cannot solve.
+      case None => Left(s"Metavariable ?$id belongs to an earlier step")
+      case Some(entry) =>
+        val delta = currentDepth - entry.creationDepth
+        if (delta < 0) Left(s"Metavariable ?$id escaped its scope")
+        else if ((0 until delta).exists(i => Term.freeVarOccurs(rhs, i))) {
+          // The solution must not reference local variables bound inside `delta` (indices 0 .. delta - 1)
+          Left(s"Scope escape: cannot solve ?$id with term '${Pretty.show(rhs)}' referencing inner binders")
+        } else {
+          solve(entry, if (delta > 0) Term.shift(rhs, -delta, delta) else rhs)
+          Right(())
+        }
     }
-    if (delta > 0) {
-      // Ensure rhs does not reference local variables bound inside `delta` (indices 0 .. delta - 1)
-      if ((0 until delta).exists(i => Term.freeVarOccurs(rhs, i))) {
-        return Left(s"Scope escape: cannot solve ?$id with term '${Pretty.show(rhs)}' referencing inner binders")
-      }
-      entry.solution = Some(Term.shift(rhs, -delta, delta))
-    } else {
-      entry.solution = Some(rhs)
-    }
-    Right(())
   }
 }
 

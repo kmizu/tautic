@@ -453,11 +453,27 @@ object Tactics {
       return Left(Diagnostic(Diagnostic.Severity.Error, "T005", "Could not infer implicit argument(s) during 'apply'", span))
     }
 
+    // Goals are solved separately, so the value given to one goal cannot reach the statement of another.
+    val newGoals = subgoals.result()
+    val neededIds = newGoals.flatMap(g => Term.referencedConsts(g.targetType)).flatMap(MetaContext.parseMetaId).toSet
+    val needed = allArgMetas.collectFirst { case (id, name, _) if neededIds(id) => name }
+    if (needed.nonEmpty) {
+      return Left(
+        Diagnostic(
+          Diagnostic.Severity.Error,
+          "T005",
+          s"'apply' cannot determine argument '${needed.get}' from the goal, and another argument depends on it",
+          span,
+          hint = Some("Write the argument in the applied term, as in 'apply(lemma(value))', or use 'exists(value)' for an existential goal")
+        )
+      )
+    }
+
     val templateTerm = metaCtx.zonk(curTerm, goal.localCtx.depth)
     val metaMapImmutable = metaToGoalId.toMap
 
     val nextState = state.replaceHead(
-      subgoals.result(),
+      newGoals,
       solutions => substituteGoalMetas(templateTerm, metaMapImmutable, solutions, 0),
       nextId
     )
@@ -1054,16 +1070,14 @@ object Tactics {
     expectedSubtermType: Term,
     target: Term
   ): Boolean = {
-    val snap = metaCtx.snapshot()
-    val matchedHere = TypeChecker.infer(kernelEnv, localCtx, target) match {
+    val matchedHere = metaCtx.attempt[Boolean](identity)(TypeChecker.infer(kernelEnv, localCtx, target) match {
       case Right(inferredTy) =>
         metaCtx.unify(kernelEnv, localCtx, inferredTy, expectedSubtermType).isRight &&
           metaCtx.unify(kernelEnv, localCtx, pattern, target).isRight &&
           metaCtx.unsolvedEntries.isEmpty
       case Left(_) => false
-    }
+    })
     if (matchedHere) return true
-    metaCtx.restore(snap)
 
     target match {
       case Term.App(fn, arg) =>
@@ -1282,6 +1296,20 @@ object Tactics {
   ): Either[Diagnostic, (ElabEnv, ProofState)] =
     inductionOrCases(env, state, targetExpr, eqHypNameOpt, explicitCases, withInductionHypotheses = false, span)
 
+  /**
+   * Remove the recursive function that proves an `induction` from the context of one case.
+   * Its type claims the whole statement for every value, but the kernel accepts only calls on
+   * smaller values. The induction hypotheses stay, without the calls that define them.
+   */
+  private def hideRecursiveFunction(ctx: LocalCtx, fixIndex: Int): LocalCtx = {
+    val (inner, fixAndOuter) = ctx.entries.splitAt(fixIndex)
+    LocalCtx(
+      inner.zipWithIndex.map { case (entry, i) =>
+        entry.copy(ty = Term.shift(entry.ty, -1, fixIndex - 1 - i), value = None)
+      } ++ fixAndOuter.tail
+    )
+  }
+
   private def inductionOrCases(
     env: ElabEnv,
     state: ProofState,
@@ -1415,7 +1443,12 @@ object Tactics {
         val expectedBranchTy = NbE.normalize(env1.kernelEnv, branchCtx, Term.shift(rawExpectedBranchTy, numIHs))
         val subId = nextId
         nextId += 1
-        subgoals += ProofGoal(subId, s"case ${ctor.name}", branchCtx, expectedBranchTy)
+        subgoals += ProofGoal(
+          subId,
+          s"case ${ctor.name}",
+          hideRecursiveFunction(branchCtx, fixIndex = 1 + numFields + numIHs),
+          Term.shift(expectedBranchTy, -1, 1 + numFields + numIHs)
+        )
         branchBuilders += ((ctor, fieldNames, ihDefs.result(), subId))
       }
 
@@ -1426,7 +1459,8 @@ object Tactics {
         newSubgoalsList,
         solutions => {
           val kernelBranches = buildersList.map { case (ctor, fieldNames, ihDefs, subId) =>
-            val subProof = solutions(subId)
+            // The goal was stated without the recursive function, so make room for it again.
+            val subProof = Term.shift(solutions(subId), 1, 1 + fieldNames.length + ihDefs.length)
             // Wrap subProof in nested Let bindings for each IH!
             val wrappedBody = ihDefs.foldRight(subProof) { case ((ihName, ihTy, ihVal), acc) =>
               Term.Let(ihName, ihTy, ihVal, acc)
