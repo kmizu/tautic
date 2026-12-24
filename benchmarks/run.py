@@ -40,7 +40,8 @@ PROGRAMS = [
     ("linesum", "LineSum", "numbers", "numbers-small", "Reading a file line by line"),
     ("wordcount", "WordCount", "words", "words-small", "Counting the words of a file"),
 ]
-LANGUAGES = ["tautic", "go", "rust", "go_std", "rust_std"]
+LANGUAGES = ["tautic", "go", "rust", "tautic_std", "go_std", "rust_std"]
+OTHERS = ["go", "rust", "go_std", "rust_std"]
 
 
 def command(*args, **options):
@@ -82,7 +83,9 @@ def build(tautic, chosen):
     def program(p):
         name, source = p[:2]
         folder = HERE / "programs" / name
-        command(*tautic, "compile", folder / f"{source}.taut", "--backend", "llvm", "-o", OUT / "tautic" / name, cwd=OUT)
+        for taut, exe in ((f"{source}.taut", name), (f"{source}Std.taut", f"{name}_std")):
+            if (folder / taut).exists():
+                command(*tautic, "compile", folder / taut, "--backend", "llvm", "-o", OUT / "tautic" / exe, cwd=OUT)
         for go in folder.glob("*.go"):
             command("go", "build", "-o", OUT / "go" / go.stem, go)
 
@@ -90,11 +93,14 @@ def build(tautic, chosen):
         list(pool.map(program, chosen))
 
 
-def binary(name, lang):
+def binary(name, source, lang):
     """The executable, or None if the language has no separate version."""
     base, _, std = lang.partition("_")
-    path = OUT / {"tautic": "tautic", "go": "go", "rust": "cargo/release"}[base] / (name + ("_std" if std else ""))
-    return path if not std or (HERE / "programs" / name / f"{path.name}.{'go' if base == 'go' else 'rs'}").exists() else None
+    exe = name + ("_std" if std else "")
+    code = {"tautic": f"{source}{'Std' if std else ''}.taut", "go": f"{exe}.go", "rust": f"{exe}.rs"}[base]
+    if not (HERE / "programs" / name / code).exists():
+        return None
+    return OUT / {"tautic": "tautic", "go": "go", "rust": "cargo/release"}[base] / exe
 
 
 def measure(path, size):
@@ -106,9 +112,9 @@ def measure(path, size):
 
 def run(chosen, runs, small):
     results = {}
-    for name, _, size, small_size, _ in chosen:
+    for name, source, size, small_size, _ in chosen:
         size = small_size if small else size
-        paths = {lang: p for lang in LANGUAGES if (p := binary(name, lang))}
+        paths = {lang: p for lang in LANGUAGES if (p := binary(name, source, lang))}
         samples = {lang: [] for lang in paths}
         outputs = {}
         # The languages take turns, so that a slow moment of the machine affects all of them.
@@ -134,8 +140,12 @@ def mean(ratios):
 
 def ratios(results, lang, key):
     """Tautic divided by `lang`. Programs without a separate usual version count with the only one."""
-    base = lang.partition("_")[0]
-    return [r["tautic"][key] / r.get(lang, r[base])[key] for r in results.values()]
+    base, _, std = lang.partition("_")
+
+    def pick(r, language):
+        return r.get(f"{language}_std", r[language]) if std else r[language]
+
+    return [pick(r, "tautic")[key] / pick(r, base)[key] for r in results.values()]
 
 
 def environment():
@@ -156,14 +166,15 @@ def report(results, env, runs):
     about = {p[0]: p[4] for p in PROGRAMS}
 
     def table(key, show):
-        yield "| Program | What it does | Tautic | Go | Rust | Go, usual | Rust, usual |"
-        yield "|---|---|--:|--:|--:|--:|--:|"
+        yield "| Program | What it does | Tautic | Go | Rust | Tautic, usual | Go, usual | Rust, usual |"
+        yield "|---|---|--:|--:|--:|--:|--:|--:|"
         for name, r in results.items():
             cells = [show(r[lang][key]) if lang in r else "" for lang in LANGUAGES]
             yield f"| [{name}](programs/{name}) | {about[name]} | " + " | ".join(cells) + " |"
         most = {name: r for name, r in results.items() if name != "strbuild"}
         for label, rows in (("geometric mean", results), ("without strbuild", most)):
-            means = [f"**{mean(ratios(rows, lang, key)):.2f}×**" for lang in LANGUAGES[1:]]
+            means = [f"**{mean(ratios(rows, lang, key)):.2f}×**" for lang in OTHERS]
+            means.insert(2, "")
             yield f"| **Tautic relative to this column** | {label} | | " + " | ".join(means) + " |"
 
     def seconds(t):
@@ -178,7 +189,7 @@ def report(results, env, runs):
         "The same-structure Go version of `strbuild` copies the whole string at every step and Tautic does not. "
         "That one program lowers the first mean a lot, so the second row leaves it out.", "",
         "With the median run instead of the fastest, the first row is "
-        + ", ".join(f"{mean(ratios(results, lang, 'median')):.2f}×" for lang in LANGUAGES[1:]) + ".", "",
+        + ", ".join(f"{mean(ratios(results, lang, 'median')):.2f}×" for lang in OTHERS) + ".", "",
         "Times below 10 ms are mostly process start, so the real gap there is larger than the ratio.", "",
         "## Peak memory", "", *table("peak", lambda b: f"{b / 1e6:.1f} MB"), ""])
 
@@ -206,7 +217,7 @@ def main():
         print(f"All languages agree on {len(results)} programs.")
         return
     print("Tautic relative to the other language (geometric mean, time and memory):")
-    for lang in LANGUAGES[1:]:
+    for lang in OTHERS:
         print(f"  {lang:9} {mean(ratios(results, lang, 'wall')):.2f}  {mean(ratios(results, lang, 'peak')):.2f}")
     if args.write:
         env = environment()

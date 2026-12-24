@@ -1,0 +1,24 @@
+object ListPipeStd {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  partial def round(x: BigInt, n: BigInt, k: BigInt, sum: BigInt): BigInt = {
+    if (x > n) sum
+    else {
+      val y = x * x + k
+      if (y % 3 == 0) round(x + 1, n, k, sum + y / 3) else round(x + 1, n, k, sum)
+    }
+  }
+  partial def rounds(n: BigInt, k: BigInt, total: BigInt): BigInt = {
+    if (k == 0) total else rounds(n, k - 1, total + round(1z, n, k, 0z))
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      printLine(bigIntToString(rounds(size(args), 10z, 0z)))
+    }
+  }
+}

@@ -1,0 +1,36 @@
+object WordCountStd {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Dict.*
+  import AppIO.*
+
+  def count(words: List[String], counts: Dict[BigInt]): Dict[BigInt] = {
+    words match {
+      case [] => counts
+      case word :: rest =>
+        if (word == "") count(rest, counts) else count(rest, dictUpdate(counts, word, 1z, (n: BigInt) => n + 1))
+    }
+  }
+  def most(entries: List[Pair[String, BigInt]], best: BigInt): BigInt = {
+    entries match {
+      case [] => best
+      case Pair.Mk(_, n) :: rest => most(rest, if (n > best) n else best)
+    }
+  }
+  def summary(counts: Dict[BigInt]): String = {
+    val distinct = bigIntToString(dictSize(counts))
+    distinct ++ " " ++ bigIntToString(most(dictToList(counts), 0z))
+  }
+  def path(args: List[String]): String = { args match { case [] => "" case p :: _ => p } }
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      val text <- readFile(path(args))
+      printLine(text match {
+        case Option.None => "cannot read the file"
+        case Option.Some(s) => summary(count(strSplit(" ", s), dictEmpty[BigInt]))
+      })
+    }
+  }
+}

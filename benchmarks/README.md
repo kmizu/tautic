@@ -16,9 +16,9 @@ It needs Python 3.9, JDK 25, clang 15, Go 1.22 and Rust 1.85, or later versions 
 ## What is compared
 
 - **Go** and **Rust** use the same algorithm and data structure as the Tautic program, such as a linked list or a tree. Each is written the way that language does it, so Go and Rust change nodes in place.
-- **Go, usual** and **Rust, usual** solve the same task with what a programmer would normally pick: arrays, hash maps, string builders. The column is empty where that is the same program.
+- The **usual** columns solve the same task with what a programmer of that language would normally pick: arrays, hash maps, loops, string builders. They are empty where that is the same program or where the language offers nothing better.
 
-The first comparison shows the quality of the generated code. The second shows what a user would notice today. The geometric mean of a "usual" column uses the only version where there is just one.
+The first comparison shows the quality of the generated code. The second shows what a user would notice today. The usual columns are compared with each other, and their geometric mean uses the only version where there is just one.
 
 Other conditions:
 
@@ -30,20 +30,31 @@ Other conditions:
 
 ## Where Tautic is slower
 
-The evidence is from compiler commit `01f2a72` (2026-12-24): the times in [RESULTS.md](RESULTS.md), instruction counts by callgrind, and Rust built with overflow checks on the same kind of machine.
+The evidence is from 2026-12-24: the times in [RESULTS.md](RESULTS.md), instruction counts by callgrind, and Rust built with overflow checks on the same kind of machine.
 
 | Cause | Programs | Evidence |
 |---|---|---|
-| No arrays | sieve, matmul | A tree or a list takes their place, which costs a factor of more than 150 in `sieve` |
-| No hash map, and strings cannot be ordered | wordcount | `StrMap` searches from the start. 97% of the instructions are in the search and its comparisons |
-| Integers check for overflow and for large values at every step | collatz, mandelbrot, fib | Rust with overflow checks takes 0.55, 0.31 and 0.48 s, against 0.99, 0.69 and 0.56 s in Tautic |
+| Every array element is a 64-bit word that may point to a large integer, and each access checks this and the bounds | matmul, sieve (usual) | The inner loop of the matrix product takes 86 instructions per element. A flag takes 8 bytes, against 1 in Go and Rust |
+| No sorting for arrays | listsort | The usual column has to use the list, which takes 8 times as long as sorting a slice in Go |
+| The keys of a dictionary are strings | treeinsert (usual) | 26% of the instructions print the integer keys |
+| Integers check for overflow and for large values at every step | collatz, mandelbrot, fib | Rust with overflow checks takes 0.55, 0.31 and 0.48 s, against 0.99, 0.69 and 0.55 s in Tautic |
 | Each multiplication of a large integer writes a new block | factorial | 79% of the instructions are in `taut_z_mul`. Go and Rust take about a quarter of the time |
 | `foldLines` only carries a string, so the sum is printed and parsed for every line | linesum | 50% of the instructions convert between text and integers |
-| A list cannot borrow its tail, so it is cloned | queens | Go and Rust share the tail. 28% of the instructions clone and free lists |
+| A list cannot borrow its tail, so it is cloned | queens | Go and Rust share the tail. 32% of the instructions clone and free lists |
 
 `listsort` needs 50 MB against 11 MB in Go. The cause has not been traced.
 
-The first measurement, with commit `25c25ab`, gave 3.01 times the time of Go and 4.14 times that of Rust with the same structures. Most of the difference came from allocating every node with `malloc`, rebuilding nodes instead of reusing them, and copying strings. [Pull request 11](https://github.com/kmizu/tautic/pull/11) removed these.
+## Earlier results
+
+Time relative to Go and Rust, geometric mean of the same sixteen tasks:
+
+| Compiler | Go | Rust | Go, usual | Rust, usual |
+|---|--:|--:|--:|--:|
+| `25c25ab`, first LLVM output | 3.01× | 4.14× | 11.37× | 14.76× |
+| `01f2a72`, own allocator, reuse of nodes ([#11](https://github.com/kmizu/tautic/pull/11)) | 1.02× | 1.42× | 3.86× | 5.18× |
+| Arrays and dictionaries ([#14](https://github.com/kmizu/tautic/pull/14)) | 0.98× | 1.36× | 1.92× | 2.60× |
+
+The first row is a median of five runs, the others the fastest of ten. Tautic had no separate usual versions before the last row. One of them, `listpipe`, is a plain loop that needs no new feature. Without it, the usual columns would be 2.36× and 3.19×.
 
 ## What is not measured
 
@@ -51,4 +62,4 @@ Floating point is missing because Tautic has none. Parallel programs, servers an
 
 ## Adding a program
 
-Create `programs/<name>/` with `<Name>.taut`, `<name>.go` and `<name>.rs`, plus `<name>_std.go` and `<name>_std.rs` if the usual solution differs. Add the Rust files to `Cargo.toml` and one line to `PROGRAMS` in `run.py`. Each program takes one argument and prints one line.
+Create `programs/<name>/` with `<Name>.taut`, `<name>.go` and `<name>.rs`, plus `<Name>Std.taut`, `<name>_std.go` and `<name>_std.rs` if the usual solution differs. Add the Rust files to `Cargo.toml` and one line to `PROGRAMS` in `run.py`. Each program takes one argument and prints one line.
