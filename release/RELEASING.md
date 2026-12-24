@@ -41,5 +41,6 @@ Antigravity、Cursor、VSCodium などは Marketplace ではなく [Open VSX](ht
 
 1. [open-vsx.org](https://open-vsx.org/) に GitHub アカウントでログインし、Eclipse の Publisher Agreement に同意する。
 2. Access Tokens でトークンを作る。
-3. 手元の端末で `npx ovsx@1.5.0 create-namespace kmizu` を実行し、求められたらトークンを貼り付ける。
-4. リポジトリの **Settings → Secrets and variables → Actions** に、トークンを `OVSX_PAT` という名前で登録する。
+3. リポジトリの **Settings → Secrets and variables → Actions** に、トークンを `OVSX_PAT` という名前で登録する。
+
+名前空間 `kmizu` は、最初の公開のときにワークフローが作る。Open VSX だけ失敗した場合は、Marketplace と同じ手順で再実行できる。
