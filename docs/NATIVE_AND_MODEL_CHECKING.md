@@ -55,7 +55,28 @@ C targets NUL-free UTF-8 text. Native paths and arguments on Windows still depen
 
 These are medians of three runs on a 4-core Linux container, including startup.
 
-A `main` that returns a data structure prints `<value>`. Function values take at most 8 arguments. The IR has no debug information yet. `native` and `auto` still use the C output. The Windows parts of the LLVM runtime have not been run.
+A `main` that returns a data structure prints `<value>`. Function values take at most 8 arguments. `native` and `auto` still use the C output. The Windows parts of the LLVM runtime have not been run.
+
+---
+
+### Debug information
+
+```bash
+./bin/tautic compile src/Main.taut --backend llvm --debug -o build/app
+lldb build/app -o "b Main.taut:12" -o run
+```
+
+`--debug` builds without optimization and adds DWARF information: the line and column of every expression, functions under their source names, and parameters, `val`s and pattern variables. The program behaves as without `--debug`. The runtime has no line numbers, so a step does not enter it.
+
+A debugger needs the following to show a value:
+
+- Each variable is a 64-bit word. Its type is a typedef with the source notation, such as `List[String]`.
+- If the lowest bit is 1, the other bits are a signed integer, a `Nat`, or the index of a constructor without fields. Otherwise the word points to a block, described in [value.c](../src/main/resources/tautic/llvm/value.c).
+- The string `taut_debug_types` holds JSON with the type parameters, constructors and fields of every data type, in the order of the constructor index.
+- `0x8000000000000001` means that the value was moved out.
+- Variables that the compiler made are marked as artificial.
+
+Tail calls remove the caller from the stack trace.
 
 ---
 

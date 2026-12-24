@@ -5,14 +5,18 @@ import tautic.extract.*
 import tautic.extract.ExtractedType.*
 import tautic.kernel.{StrPrimOp, ZPrimOp}
 import tautic.own.{Code, How, OwnedDef, Var}
+import tautic.util.Span
 
 /** Emits textual LLVM IR from code with explicit moves. `llvm/value.c` describes the values.
   *
   * A value that a function owns is in a stack slot until it is moved out, which leaves
   * `TAUT_NONE` behind. Slots are freed at the end of their scope, or before a call in tail
   * position if the call does not refer to them. LLVM turns the slots into registers. */
-final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
+final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Option[LlvmDebug] = None) {
   import LlvmEmitter.*
+
+  /** What a place holds after its value was moved out. */
+  private val moved = if (debug.isEmpty) "1" else LlvmDebug.Moved
 
   private val data = module.dataDecls.map(d => d.name -> d).toMap
   private val byName = defs.map(d => d.name -> d).toMap
@@ -93,17 +97,24 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
        |$functions
        |define i64 @taut_program() {
        |$entry}
-       |""".stripMargin
+       |""".stripMargin + debug.fold("") { d =>
+      val table = utf8(d.types) :+ 0.toByte
+      s"""@taut_debug_types = constant [${table.length} x i8] c"${table.map(b => f"\\${b & 0xff}%02X").mkString}"
+         |@taut_moved = internal constant i64 $moved
+         |declare void @llvm.dbg.declare(metadata, metadata, metadata)
+         |${d.footer}""".stripMargin
+    }
   }
 
   private def definition(d: OwnedDef, mask: Int): Unit = {
-    val f = new Fn
+    val symbol = variant(d.name, mask)
+    val f = new Fn(debug.flatMap(g => g.definition(d.name).map((name, span) => Site(name, g.function(name, symbol.drop(2).dropRight(1), span), span))))
     val ps = d.params.zipWithIndex.map { case ((v, own), i) =>
-      f.parameter(v, s"%a$i", own || (mask >> i & 1) == 1)
+      f.parameter(v, s"%a$i", own || (mask >> i & 1) == 1, i)
       s"i64 %a$i"
     }
     f.tail(d.body)
-    functions ++= f.finish(s"define internal i64 ${variant(d.name, mask)}(${ps.mkString(", ")})")
+    functions ++= f.finish(s"define internal i64 $symbol(${ps.mkString(", ")})")
   }
   private def variant(name: String, mask: Int): String = quoted("d_", if (mask == 0) name else s"$name.$mask")
   private def called(name: String, mask: Int): String = { variants += ((name, mask)); variant(name, mask) }
@@ -156,8 +167,11 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
   private final case class Ref(value: String, address: Option[String] = None, roots: Set[Slot] = Set.empty,
                                movable: Boolean = false, place: Option[(Slot, List[Int])] = None)
 
+  /** The function in the source that a piece of code belongs to. */
+  private final case class Site(name: String, scope: Int, span: Span)
+
   /** The body of one LLVM function. */
-  private final class Fn {
+  private final class Fn(site: Option[Site]) {
     private val allocas = new StringBuilder
     private val out = new StringBuilder
     private var next = 0
@@ -166,18 +180,68 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
     private val locals = java.util.IdentityHashMap[Var, Loc]()
     private var scopes = List(mutable.ListBuffer.empty[Slot])
 
-    def finish(signature: String): String = s"$signature {\nentry:\n$allocas  br label %start\nstart:\n$out}\n"
+    private var span = site.fold(Span.synthetic)(_.span)
+    private var scope = site.fold(0)(_.scope)
+    /** Where the debugger finds the fields that variables stand for. They are redirected
+      * when the value around them goes away. */
+    private var views = List.empty[(Slot, List[Int], String)]
+
+    /** The metadata at the end of an instruction. */
+    private def mark: String = if (site.isEmpty) "" else s", !dbg !${debug.get.location(scope, span)}"
+    private def at[T](c: Code)(body: => T): T =
+      if (site.isEmpty) body
+      else {
+        val outer = span
+        debug.get.positions(c).foreach(span = _)
+        val r = body
+        span = outer
+        r
+      }
+    /** Variables declared in `body` are not visible after it. */
+    private def block[T](body: => T): T =
+      if (site.isEmpty) body
+      else {
+        val outer = (scope, views)
+        val r = body
+        scope = outer._1
+        views = outer._2
+        r
+      }
+    private def put(v: Var, loc: Loc, argument: Int = 0): Unit = {
+      locals.put(v, loc)
+      for (_ <- site; d = debug.get) {
+        if (argument == 0) scope = d.block(scope, span)
+        val variable = d.variable(v.name, v.ty, scope, span, argument)
+        def declare(address: String, expression: String): Unit =
+          line(s"call void @llvm.dbg.declare(metadata ptr $address, metadata !$variable, metadata !DIExpression($expression))")
+        loc match {
+          case Loc.Word(w) => declare(spill(w), "")
+          case Loc.Cell(a, _, _, _) if a.startsWith("%s") => declare(a, "")
+          case Loc.Cell(a, _, _, place) =>
+            next += 1
+            val pointer = s"%v$next"
+            allocas ++= s"  $pointer = alloca ptr\n  store ptr @taut_moved, ptr $pointer\n"
+            line(s"store ptr $a, ptr $pointer")
+            declare(pointer, "DW_OP_deref")
+            place.foreach((slot, path) => views ::= (slot, path, pointer))
+        }
+      }
+    }
+    private def gone(slot: Slot, path: List[Int]): Unit =
+      for ((s, p, pointer) <- views if s == slot && p.startsWith(path)) line(s"store ptr @taut_moved, ptr $pointer")
+
+    def finish(signature: String): String = s"$signature${site.fold("")(x => s" !dbg !${x.scope}")} {\nentry:\n$allocas  br label %start\nstart:\n$out}\n"
 
     private def tmp(): String = { next += 1; s"%t$next" }
     private def newLabel(): String = { next += 1; s"l$next" }
-    private def line(s: String): Unit = out ++= s"  $s\n"
+    private def line(s: String): Unit = out ++= s"  $s$mark\n"
     private def let(s: String): String = { val t = tmp(); line(s"$t = $s"); t }
     private def start(l: String): Unit = { out ++= s"$l:\n"; label = l }
     label = "start"
 
     private def cell(): (Slot, String) = {
       next += 1
-      allocas ++= s"  %s$next = alloca i64\n  store i64 1, ptr %s$next\n"
+      allocas ++= s"  %s$next = alloca i64\n  store i64 $moved, ptr %s$next\n"
       (next, s"%s$next")
     }
     /** Stores an owned value until the end of the current scope. */
@@ -194,6 +258,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
       address
     }
     private def drop(slot: Slot): Unit = if (live(slot)) {
+      gone(slot, Nil)
       line(s"call void @drop(i64 ${let(s"load i64, ptr %s$slot")})")
       live -= slot
     }
@@ -205,10 +270,10 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
       r
     }
 
-    def parameter(v: Var, value: String, owned: Boolean): Unit = locals.put(v,
+    def parameter(v: Var, value: String, owned: Boolean, index: Int): Unit = put(v,
       if (isWord(v.ty)) Loc.Word(value)
       else if (owned) keep(value)
-      else Loc.Cell(spill(value), Set.empty, false, None))
+      else Loc.Cell(spill(value), Set.empty, false, None), index + 1)
 
     private def refOf(l: Loc): Ref = l match {
       case Loc.Word(v) => Ref(v)
@@ -217,7 +282,8 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
     private def location(v: Var): Loc = Option(locals.get(v)).getOrElse(throw IllegalStateException(s"Unbound variable '${v.name}'"))
     private def dup(v: String): String = let(s"call i64 @dup(i64 $v)")
     private def empty(address: String, place: Option[(Slot, List[Int])]): Unit = {
-      line(s"store i64 1, ptr $address")
+      line(s"store i64 $moved, ptr $address")
+      place.foreach(gone)
       place match { case Some((slot, Nil)) => live -= slot; case _ => () }
     }
 
@@ -234,11 +300,12 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
     }
 
     /** Evaluates `c` without taking ownership. New values live until the end of the scope. */
-    private def read(c: Code): Ref = c match {
+    private def read(c: Code): Ref = at(c)(readNode(c))
+    private def readNode(c: Code): Ref = c match {
       case Code.Literal(e) => Ref(literal(e))
       case Code.Fail(reason) => Ref(fail(reason))
       case Code.Use(v, How.Borrow | How.Copy) => refOf(location(v))
-      case Code.Let(v, value, alias, body) => bind(v, value, alias); read(body)
+      case Code.Let(v, value, alias, body) => block { bind(v, value, alias); read(body) }
       case Code.Match(ind, s, branches) =>
         val results = matching(ind, read(s), branches) { body =>
           val r = read(body)
@@ -269,7 +336,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
       case _ => false
     }
 
-    private def bind(v: Var, value: Code, alias: Boolean): Unit = locals.put(v,
+    private def bind(v: Var, value: Code, alias: Boolean): Unit = put(v,
       if (alias) {
         val r = read(value)
         if (isWord(v.ty)) Loc.Word(r.value) else Loc.Cell(r.address.getOrElse(spill(r.value)), r.roots, r.movable, r.place)
@@ -279,7 +346,8 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
       })
 
     /** Evaluates `c` to a value that the caller has to free or move. */
-    private def own(c: Code): String = c match {
+    private def own(c: Code): String = at(c)(ownNode(c))
+    private def ownNode(c: Code): String = c match {
       case Code.Literal(e) => literal(e)
       case Code.Fail(reason) => fail(reason)
       case Code.Use(v, How.Copy) => location(v) match {
@@ -317,8 +385,8 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
           val offset = if (rc) 16 else 8
           val p = let(s"call ptr @taut_alloc(i64 ${offset + 8 * vs.size})")
           line(s"store i64 ${head(if (rc) KRc else KCtor, 0, tag(ind, ctor), vs.size)}, ptr $p")
-          if (rc) line(s"store i64 1, ptr ${at(p, 8)}")
-          for ((i, v) <- vs) line(s"store i64 $v, ptr ${at(p, offset + 8 * i)}")
+          if (rc) line(s"store i64 1, ptr ${field(p, 8)}")
+          for ((i, v) <- vs) line(s"store i64 $v, ptr ${field(p, offset + 8 * i)}")
           let(s"ptrtoint ptr $p to i64")
         }
       case Code.Integer(op, args) => scoped {
@@ -357,7 +425,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
           case StrPrimOp.StartsWith => test("starts_with")
         }
       }
-      case Code.Let(v, value, alias, body) => scoped { bind(v, value, alias); own(body) }
+      case Code.Let(v, value, alias, body) => scoped(block { bind(v, value, alias); own(body) })
       case Code.Match(ind, s, branches) => scoped {
         phi("i64", matching(ind, read(s), branches)(body => scoped(own(body))).map((l, r, _) => (r, l)))
       }
@@ -395,8 +463,9 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
     }
 
     /** Evaluates `c`, frees everything and returns. */
-    def tail(c: Code): Unit = c match {
-      case Code.Let(v, value, alias, body) => bind(v, value, alias); tail(body)
+    def tail(c: Code): Unit = at(c)(tailNode(c))
+    private def tailNode(c: Code): Unit = c match {
+      case Code.Let(v, value, alias, body) => block { bind(v, value, alias); tail(body) }
       case Code.Match(ind, s, branches) => matching(ind, read(s), branches, joins = false)(tail)
       case Code.Call(name, args) =>
         val d = byName(name)
@@ -423,7 +492,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
 
     private def bool(cond: String): String =
       let(s"select i1 $cond, i64 ${word(tag("Bool", "True"))}, i64 ${word(tag("Bool", "False"))}")
-    private def at(p: String, offset: Int): String = let(s"getelementptr i8, ptr $p, i64 $offset")
+    private def field(p: String, offset: Int): String = let(s"getelementptr i8, ptr $p, i64 $offset")
     private def phi(ty: String, in: List[(String, String)]): String = in match {
       case List((v, _)) => v
       case _ => let(s"phi $ty ${in.map((v, l) => s"[ $v, %$l ]").mkString(", ")}")
@@ -432,7 +501,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
       next += 1
       val a = s"%r$next"
       allocas ++= s"  $a = alloca [${vs.size} x i64]\n"
-      for ((v, i) <- vs.zipWithIndex) line(s"store i64 $v, ptr ${at(a, 8 * i)}")
+      for ((v, i) <- vs.zipWithIndex) line(s"store i64 $v, ptr ${field(a, 8 * i)}")
       a
     }
     private def cString(s: String): String = {
@@ -462,7 +531,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
           if (targets.map(_._2).distinct.size <= 1) line(s"br label %${targets.headOption.fold(missing)(_._2)}")
           else line(s"switch $ty $value, label %${targets.last._2} [ ${targets.init.map((i, l) => s"$ty $i, label %$l").mkString(" ")} ]")
         }
-        def header() = { val p = let(s"inttoptr i64 ${s.value} to ptr"); let(s"load i16, ptr ${at(p, 2)}") }
+        def header() = { val p = let(s"inttoptr i64 ${s.value} to ptr"); let(s"load i16, ptr ${field(p, 2)}") }
         if (boxes.isEmpty) select(words, "i64", s.value, i => 2L * i + 1)
         else if (words.isEmpty) select(boxes, "i16", header(), _.toLong)
         else {
@@ -475,16 +544,19 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
         }
       }
       val join = newLabel()
-      val results = branches.map { (ctor, fields, code) =>
+      val results = branches.map { (ctor, fields, code) => block {
         start(labels(ctor))
+        // `p.x` is also a match, whose variable has no name in the source.
+        val projection = branches.size == 1 && (code match { case Code.Use(v, _) => fields.contains(Some(v)); case _ => false })
+        def set(v: Var, loc: Loc): Unit = if (projection) locals.put(v, loc) else put(v, loc)
         live = before
-        if (ind == "Nat") fields.flatten.foreach(v => locals.put(v, Loc.Word(let(s"sub nuw nsw i64 ${s.value}, 2"))))
+        if (ind == "Nat") fields.flatten.foreach(v => set(v, Loc.Word(let(s"sub nuw nsw i64 ${s.value}, 2"))))
         else if (fields.exists(_.isDefined)) {
           val rc = ind == "Rc"
           val p = let(s"inttoptr i64 ${s.value} to ptr")
           for (case (Some(v), i) <- fields.zipWithIndex) {
-            val a = at(p, (if (rc) 16 else 8) + 8 * i)
-            locals.put(v,
+            val a = field(p, (if (rc) 16 else 8) + 8 * i)
+            set(v,
               if (isWord(v.ty)) Loc.Word(let(s"load i64, ptr $a"))
               else if (v.detached) keep(dup(let(s"load i64, ptr $a")))
               else Loc.Cell(a, s.roots, s.movable && !rc, s.place.filterNot(_ => rc).map((r, path) => (r, path :+ i))))
@@ -494,7 +566,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
         val from = label
         if (joins) line(s"br label %$join")
         (from, r, live)
-      }
+      } }
       if (partial) {
         start(missing)
         line(s"call void @taut_panic(ptr ${cString("Non-exhaustive match")})")
@@ -515,26 +587,29 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef]) {
       val name = s"@c_$counter"
       val (borrowed, owned) = c.captures.partition((v, how) => how == How.Borrow || isWord(v.ty))
       val captures = borrowed ++ owned
-      val f = new Fn
+      val f = new Fn(site.map { x =>
+        val here = debug.get.positions(c).getOrElse(span)
+        x.copy(name = s"${x.name}.fn", scope = debug.get.function(s"${x.name}.fn", name.drop(1), here), span = here)
+      })
       for (((v, _), i) <- captures.zipWithIndex) f.capture(v, i)
       val lent = c.params.zipWithIndex.collect { case ((v, true), i) if !isWord(v.ty) => 1 << i }.sum
-      for (((v, isLent), i) <- c.params.zipWithIndex) f.parameter(v, s"%a$i", !isLent)
+      for (((v, isLent), i) <- c.params.zipWithIndex) f.parameter(v, s"%a$i", !isLent, i)
       f.tail(c.body)
       functions ++= f.finish(s"define internal i64 $name(ptr %self, ${c.params.indices.map(i => s"i64 %a$i").mkString(", ")})")
       (name, captures, borrowed.size, lent)
     }
     def capture(v: Var, i: Int): Unit = {
-      val a = at("%self", 24 + 8 * i)
-      locals.put(v, if (isWord(v.ty)) Loc.Word(let(s"load i64, ptr $a")) else Loc.Cell(a, Set.empty, false, None))
+      val a = field("%self", 24 + 8 * i)
+      put(v, if (isWord(v.ty)) Loc.Word(let(s"load i64, ptr $a")) else Loc.Cell(a, Set.empty, false, None))
     }
     private def fill(p: String, code: String, captures: List[(Var, How)], borrowed: Int, arity: Int, lent: Int, flags: Int): Set[Slot] = {
       val refs = captures.map { (v, how) =>
         if (how == How.Borrow) refOf(location(v)) else Ref(own(Code.Use(v, how)))
       }
       line(s"store i64 ${head(KClo, flags, 0, captures.size)}, ptr $p")
-      line(s"store ptr $code, ptr ${at(p, 8)}")
-      line(s"store i64 ${lent.toLong | arity.toLong << 32 | borrowed.toLong << 48}, ptr ${at(p, 16)}")
-      for ((r, i) <- refs.zipWithIndex) line(s"store i64 ${r.value}, ptr ${at(p, 24 + 8 * i)}")
+      line(s"store ptr $code, ptr ${field(p, 8)}")
+      line(s"store i64 ${lent.toLong | arity.toLong << 32 | borrowed.toLong << 48}, ptr ${field(p, 16)}")
+      for ((r, i) <- refs.zipWithIndex) line(s"store i64 ${r.value}, ptr ${field(p, 24 + 8 * i)}")
       refs.flatMap(_.roots).toSet
     }
     private def heapClosure(c: Code.Closure): String = {
