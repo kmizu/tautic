@@ -1,16 +1,15 @@
 object TreeInsertStd {
   import Prelude.*
   import List.*
-  import Dict.*
+  import IntDict.*
   import AppIO.*
 
-  // The keys of a dictionary are strings.
   def random(x: BigInt): BigInt = { (x * 1103515245 + 12345) % 2147483648 }
-  partial def build(n: BigInt, x: BigInt, d: Dict[Unit]): Dict[Unit] = {
-    if (n == 0) d else build(n - 1, random(x), dictPut(d, bigIntToString(x / 1024), ()))
+  partial def build(n: BigInt, x: BigInt, d: IntDict[Unit]): IntDict[Unit] = {
+    if (n == 0) d else build(n - 1, random(x), intDictPut(d, x / 1024, ()))
   }
-  partial def hits(n: BigInt, d: Dict[Unit], found: BigInt): BigInt = {
-    if (n < 0) found else if (dictHas(d, bigIntToString(n))) hits(n - 1, d, found + 1) else hits(n - 1, d, found)
+  partial def hits(n: BigInt, d: IntDict[Unit], found: BigInt): BigInt = {
+    if (n < 0) found else if (intDictHas(d, n)) hits(n - 1, d, found + 1) else hits(n - 1, d, found)
   }
 
   def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
@@ -18,7 +17,7 @@ object TreeInsertStd {
     do {
       val args <- getArgs
       val n = size(args)
-      printLine(bigIntToString(hits(n, build(n, 42z, dictEmpty[Unit]), 0z)))
+      printLine(bigIntToString(hits(n, build(n, 42z, intDictEmpty[Unit]), 0z)))
     }
   }
 }

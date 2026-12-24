@@ -39,6 +39,15 @@ static V taut_big_done(taut_big *b, int neg) {
   b->head.tag = neg != 0;
   return VAL(b);
 }
+/* A plain 64-bit number as a value. */
+V taut_z_of(int64_t n) {
+  if (n >= -((int64_t)1 << 62) && n < (int64_t)1 << 62) return WORD(n);
+  uint64_t m = n < 0 ? -(uint64_t)n : (uint64_t)n;
+  taut_big *b = taut_big_new(2);
+  b->limbs[0] = (uint32_t)m;
+  b->limbs[1] = (uint32_t)(m >> 32);
+  return taut_big_done(b, n < 0);
+}
 SLOW void taut_z_free(V v) { taut_free(v); }
 SLOW V taut_z_clone(V v) { return taut_clone(v); }
 static int taut_mag_cmp(const taut_num *a, const taut_num *b) {
@@ -84,6 +93,12 @@ static V taut_z_sum(V x, V y, int subtract) {
 }
 SLOW V taut_z_add(V a, V b) { return taut_z_sum(a, b, 0); }
 SLOW V taut_z_sub(V a, V b) { return taut_z_sum(a, b, 1); }
+/* Two limbs that were read or are written as one 64-bit number. */
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define TAUT_LIMBS(d) ((d) << 32 | (d) >> 32)
+#else
+#define TAUT_LIMBS(d) (d)
+#endif
 /* Two limbs at once. A missing high limb is 0. */
 static inline uint64_t taut_pair(const uint32_t *d, size_t n, size_t i) {
   return d[i] | (i + 1 < n ? (uint64_t)d[i + 1] << 32 : 0);
@@ -96,8 +111,29 @@ SLOW V taut_z_mul(V x, V y) {
   taut_num a, b;
   taut_num_of(&a, x);
   taut_num_of(&b, y);
+  if (a.n > b.n) { taut_num t = a; a = b; b = t; if (a.d == b.small) a.d = a.small; if (b.d == a.small) b.d = b.small; }
   size_t n = (a.n + 1) / 2 * 2, m = (b.n + 1) / 2 * 2;
   taut_big *r = taut_big_new(n + m);
+  if (n == 2) {
+    /* A long number times a short one, as in a factorial. */
+    uint64_t f = taut_pair(a.d, a.n, 0), carry = 0;
+    size_t j = 0;
+    for (; j + 1 < b.n; j += 2) {
+      uint64_t d;
+      memcpy(&d, b.d + j, 8);
+      unsigned __int128 t = (unsigned __int128)f * TAUT_LIMBS(d) + carry;
+      d = TAUT_LIMBS((uint64_t)t);
+      memcpy(r->limbs + j, &d, 8);
+      carry = (uint64_t)(t >> 64);
+    }
+    if (j < b.n) {
+      unsigned __int128 t = (unsigned __int128)f * b.d[j] + carry;
+      taut_set_pair(r->limbs, j, (uint64_t)t);
+      carry = (uint64_t)(t >> 64);
+    }
+    taut_set_pair(r->limbs, m, carry);
+    return taut_big_done(r, a.neg != b.neg);
+  }
   memset(r->limbs, 0, 4 * (n + m));
   for (size_t i = 0; i < n; i += 2) {
     uint64_t f = taut_pair(a.d, a.n, i), carry = 0;
