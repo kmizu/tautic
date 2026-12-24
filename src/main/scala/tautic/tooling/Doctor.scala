@@ -50,7 +50,7 @@ object Doctor {
         }
     }
     val native = Check("native", compiler.isDefined, requireNative,
-      compiler.fold("No C compiler detected. Install clang, gcc or zig for native compilation.")(_.mkString(" ")))
+      compiler.fold("No C compiler detected. Run `tautic toolchain install`, or install clang, gcc or zig.")(_.mkString(" ")))
     Report(List(java, prelude, native))
   }
 }

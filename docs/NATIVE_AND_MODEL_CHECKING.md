@@ -25,6 +25,8 @@ While `tautic extract` remains available for embedding verified modules into exi
 java -jar build/app.jar --label=demo
 ```
 
+`tautic toolchain install` downloads a compiler for `native` and `llvm` to `~/.tautic/toolchain` (or under `TAUTIC_HOME`), so no Visual Studio, Xcode or package manager is needed. It is [Zig](https://ziglang.org) 0.17.1 with clang 22 and the C libraries, about 100 MB to download and 410 MB on disk, checked against a fixed SHA-256 digest. Once installed it is used before any compiler on PATH; `tautic toolchain remove` deletes it.
+
 JVM and C drivers execute both `AppIO` and the capability-indexed `Eff` from `Effect.taut`. Both support arguments, line input, file reads and writes, `printLine` and flushed `print`. Unhandled `Fail` writes to stderr and exits with code 1. The JAR bundles the Scala runtime.
 
 The interpreter, JVM and native drivers use arbitrary-precision `BigInt`. C keeps signed 64-bit values inline and promotes larger results to decimal arithmetic. Division truncates toward zero, `%` takes the dividend's sign and `bigIntMod` is nonnegative. All three operations return zero for a zero divisor.

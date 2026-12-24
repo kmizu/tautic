@@ -112,7 +112,7 @@ object NativeCompiler {
         ).filter(c => Files.exists(Paths.get(c.head)))
       else Nil
 
-    detect(absoluteCandidates ++ pathCandidates)
+    detect(NativeToolchain.command.toList ++ absoluteCandidates ++ pathCandidates)
   }
 
   private[backend] def detect(candidates: List[List[String]]): Option[List[String]] =
@@ -206,7 +206,7 @@ object NativeCompiler {
               case "native" =>
                 detectCCompiler() match {
                   case None =>
-                    Left("No native C11 compiler (clang, gcc, cc, zig cc) found in PATH. Use `--backend c` to emit C11 source or `--backend jvm` for a standalone JVM executable JAR.")
+                    Left("No native C11 compiler (clang, gcc, cc, zig cc) found. Run `tautic toolchain install` to download one, or use `--backend c` to emit C11 source or `--backend jvm` for a standalone JVM executable JAR.")
                   case Some(ccCmd) =>
                     val osIsWin = System.getProperty("os.name", "").toLowerCase.contains("win")
                     val exePath =
