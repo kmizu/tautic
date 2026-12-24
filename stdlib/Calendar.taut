@@ -25,7 +25,7 @@ object Calendar {
     if (validDate(d)) Option.Some[CivilDate](d) else Option.None[CivilDate]
   }
 
-  def parseDate(s: String): Option[CivilDate] = {
+  def parseDate(borrow s: String): Option[CivilDate] = {
     val y = strSlice(s, 0z, 4z)
     val m = strSlice(s, 5z, 7z)
     val d = strSlice(s, 8z, 10z)

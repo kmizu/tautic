@@ -9,14 +9,14 @@ object IdMap {
     case Bind(key: BigInt, value: A, rest: IdMap[A])
   }
 
-  def idGet[A](m: IdMap[A], k: BigInt): Option[A] = { m match {
+  def idGet[A](borrow m: IdMap[A], k: BigInt): Option[A] = { m match {
     case IdMap.Empty => Option.None[A]
     case IdMap.Bind(key, value, rest) =>
       if (sameId(key, k)) Option.Some[A](value.clone) else idGet[A](rest, k)
   }
   }
 
-  def idPut[A](m: IdMap[A], k: BigInt, v: A): IdMap[A] = { IdMap.Bind[A](k, v, m) }
+  def idPut[A](own m: IdMap[A], k: BigInt, own v: A): IdMap[A] = { IdMap.Bind[A](k, v, m) }
 
   @simp
   property sameIdRefl(a: BigInt): sameId(a, a) === true = by { omega }

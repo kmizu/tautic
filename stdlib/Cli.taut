@@ -19,29 +19,29 @@ object Cli {
     CliArgs(List.Nil[String], strMapEmpty[String], List.Nil[String])
   }
 
-  def hasFlagInList(flags: List[String], name: String): Bool = {
+  def hasFlagInList(borrow flags: List[String], borrow name: String): Bool = {
     flags match {
       case List.Nil => false
       case List.Cons(h, t) => if (h == name) true else hasFlagInList(t, name)
     }
   }
 
-  def hasFlag(parsed: CliArgs, name: String): Bool = {
+  def hasFlag(borrow parsed: CliArgs, borrow name: String): Bool = {
     hasFlagInList(parsed.flags, name)
   }
 
-  def getOption(parsed: CliArgs, key: String): Option[String] = {
+  def getOption(borrow parsed: CliArgs, borrow key: String): Option[String] = {
     strMapGet[String](parsed.options, key)
   }
 
-  def getOptionOr(parsed: CliArgs, key: String, fallback: String): String = {
+  def getOptionOr(borrow parsed: CliArgs, borrow key: String, own fallback: String): String = {
     strMapGet[String](parsed.options, key) match {
       case Option.Some(v) => v
       case Option.None => fallback
     }
   }
 
-  def parseCliArgs(args: List[String]): CliArgs = {
+  def parseCliArgs(own args: List[String]): CliArgs = {
     args match {
       case List.Nil => emptyCliArgs
       case List.Cons(tok, rest) => {

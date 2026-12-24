@@ -85,6 +85,8 @@ object OwnershipReport {
       if !LocalNames.isPrivate(f.name) && a.file(f.name) == here
       p <- f.valueParams if p.passing.isEmpty
       way <- inferred.get(f.name).flatMap(_.get(p.name)) if way != Passing.Copy
+      // 'own' would allow any number of calls and so reject callers that are accepted today.
+      if !(way == Passing.Own && a.check.keptForOneCall(f.name, p.name))
     } yield Diagnostic(Diagnostic.Severity.Error, "E121",
       s"The way that '${LocalNames.readable(f.name)}' receives '${p.name}' is not written", p.span,
       hint = Some(s"Write '${way.toString.toLowerCase} ${p.name}'"))

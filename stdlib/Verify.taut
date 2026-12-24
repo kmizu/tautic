@@ -8,7 +8,7 @@ object Verify {
   // =========================================================================
 
   /** Left fold over a list — the foundational verified loop combinator. */
-  def foldLeft[A, S](items: List[A], init: S, step: S => A => S): S = {
+  def foldLeft[A, S](own items: List[A], own init: S, borrow step: S => A => S): S = {
     items match {
       case List.Nil => init
       case List.Cons(head, tail) => foldLeft[A, S](tail, step(init, head), step)
@@ -79,7 +79,7 @@ object Verify {
   }
 
   /** Sum of a list of arbitrary-precision signed integers `BigInt`. */
-  def sumBigInt(xs: List[BigInt]): BigInt = {
+  def sumBigInt(borrow xs: List[BigInt]): BigInt = {
     xs match {
       case List.Nil => 0z
       case List.Cons(head, tail) => head + sumBigInt(tail)

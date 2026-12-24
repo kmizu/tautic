@@ -4,7 +4,7 @@ object Sorting {
   import List.*
 
   // Insert an element into a sorted list of natural numbers
-  def insert(element: Nat, sortedItems: List[Nat]): List[Nat] = {
+  def insert(element: Nat, own sortedItems: List[Nat]): List[Nat] = {
     sortedItems match {
       case List.Nil => List.Cons(element, List.Nil[Nat])
       case List.Cons(head, tail) =>
@@ -17,7 +17,7 @@ object Sorting {
   }
 
   // Insertion sort on List[Nat]
-  def insertionSort(items: List[Nat]): List[Nat] = {
+  def insertionSort(borrow items: List[Nat]): List[Nat] = {
     items match {
       case List.Nil => List.Nil[Nat]
       case List.Cons(head, tail) => insert(head, insertionSort(tail))
@@ -25,7 +25,7 @@ object Sorting {
   }
 
   // Executable sortedness predicate
-  def isSortedBool(items: List[Nat]): Bool = {
+  def isSortedBool(borrow items: List[Nat]): Bool = {
     items match {
       case List.Nil => Bool.True
       case List.Cons(head, tail) =>
@@ -43,7 +43,7 @@ object Sorting {
   }
 
   // Count occurrences of a value in a list (for permutation / multiset correctness!)
-  def count(target: Nat, items: List[Nat]): Nat = {
+  def count(target: Nat, borrow items: List[Nat]): Nat = {
     items match {
       case List.Nil => Nat.Zero
       case List.Cons(head, tail) =>
@@ -235,7 +235,7 @@ object Sorting {
     Sorted(output) and (forall (target: Nat) => count(target, output) === count(target, input))
   }
 
-  def sortVerified(items: List[Nat]): Subset[List[Nat], (output: List[Nat]) => IsSortedPermutation(items, output)] = {
+  def sortVerified(borrow items: List[Nat]): Subset[List[Nat], (output: List[Nat]) => IsSortedPermutation(items, output)] = {
     Subset.Mk[List[Nat], (output: List[Nat]) => IsSortedPermutation(items, output)](
       insertionSort(items),
       And(
@@ -245,7 +245,7 @@ object Sorting {
     )
   }
 
-  def sortWithLengthProof(items: List[Nat]): Subset[List[Nat], (sorted: List[Nat]) => length(sorted) === length(items)] = {
+  def sortWithLengthProof(borrow items: List[Nat]): Subset[List[Nat], (sorted: List[Nat]) => length(sorted) === length(items)] = {
     Subset.Mk[List[Nat], (sorted: List[Nat]) => length(sorted) === length(items)](
       insertionSort(items),
       lengthInsertionSort(items)

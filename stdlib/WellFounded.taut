@@ -455,7 +455,7 @@ object WellFounded {
     left + right
   }
 
-  def quickSort(items: List[Nat]): List[Nat] = {
+  def quickSort(own items: List[Nat]): List[Nat] = {
     items match {
       case [] => []
       case pivot :: rest => {

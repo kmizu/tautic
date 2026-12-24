@@ -11,15 +11,15 @@ object Scope {
     case Join(prev: ReadScope(Phase.Both)): ReadScope(Phase.Joined)
   }
 
-  def firstPath(plan: ReadScope(Phase.One)): String = {
+  def firstPath(own plan: ReadScope(Phase.One)): String = {
     plan match { case ReadScope.First(_, x) => x }
   }
 
-  def paths(plan: ReadScope(Phase.Both)): Pair[String, String] = {
+  def paths(own plan: ReadScope(Phase.Both)): Pair[String, String] = {
     plan match { case ReadScope.Second(prev, y) => Pair.Mk(firstPath(prev), y) }
   }
 
-  def runScope[E](plan: ReadScope(Phase.Joined)): Eff[E, Option[Pair[String, String]]]
+  def runScope[E](own plan: ReadScope(Phase.Joined)): Eff[E, Option[Pair[String, String]]]
     requires (HasEff[FileSys](E))
     requires (HasEff[Async](E)) = {
     plan match {
@@ -27,7 +27,7 @@ object Scope {
     }
   }
 
-  def twoReads(x: String, y: String): ReadScope(Phase.Joined) = {
+  def twoReads(own x: String, own y: String): ReadScope(Phase.Joined) = {
     ReadScope.Join(ReadScope.Second(ReadScope.First(ReadScope.Begin, x), y))
   }
 

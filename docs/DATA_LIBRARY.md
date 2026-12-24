@@ -44,6 +44,11 @@ Import only what you need, for example `import Calendar.*`.
 |---|---|---|
 | [Sequence](../stdlib/Sequence.taut) | `listTake`, `listDrop`, `listAt`, `listFind`, `listAny`, `listAll`, `listCount`, `listChoose`, `listFlatMap`, `listZip`, `reversed` | Lists use zero-based indices. Negative indices return None. Zip stops at the shorter input. |
 | [Sequence](../stdlib/Sequence.taut) | `listTraverse`, `listFoldResult` | Stop at the first error. Fold combines validation and aggregation without a list of intermediate values. |
+| [Sequence](../stdlib/Sequence.taut) | `listFold`, `listSum`, `listSize`, `listRange`, `listLast`, `listTakeWhile`, `listDropWhile`, `listPartition`, `listUnzip`, `listIndexed`, `listIndexWhere`, `listChunks`, `listRuns` | `listRange(first, count)` counts up from `first`. `listChunks` cuts a list into parts of a given size, `listRuns` where neighbours differ. |
+| [Ordering](../stdlib/Ordering.taut) | `listSortBy`, `listSortOn`, `listSortIntegers`, `listFirstBy`, `descending`, `thenBefore` | Sorts lists of any type. Equal elements keep their order. See [Sorting](#sorting). |
+| [Division](../stdlib/Division.taut) | `divMod`, `divModSound`, `wholeFromParts` | Quotient rounded down and a rest that is never negative, with the laws as properties. None unless the divisor is positive. |
+| [String](../stdlib/String.taut) | `strSplit`, `strLines`, `strWords`, `strChars`, `strJoin`, `strPadLeft`, `strPadRight`, `strCount`, `strStripPrefix`, `strStripSuffix`, `parseBigInt` | Positions and widths count Unicode code points. `strLines` accepts LF and CRLF. |
+| [Option](../stdlib/Option.taut) | `mapOption`, `flatMapOption`, `getOrElse`, `orElse`, `filterOption`, `zipOption`, `isSome`, `isNone` | Work with values that may be missing. |
 | [Array](../stdlib/Array.taut) | `arrayOf`, `arrayFill`, `arrayGet`, `arraySet`, `arrayUpdate`, `arrayPush`, `arraySize`, `arrayToList` | Elements by zero-based index. An index outside the array reads as None and writes nothing. |
 | [Dict](../stdlib/Dict.taut) | `dictEmpty`, `dictGet`, `dictPut`, `dictUpdate`, `dictHas`, `dictRemove`, `dictSize`, `dictToList` | A map from strings that keeps the order in which keys were added. |
 | [Rc](../stdlib/Rc.taut) | `share`, `Rc` | A shared immutable value for [ownership checking](OWNERSHIP.md). Everywhere else it is a record with one field. |
@@ -54,6 +59,20 @@ Import only what you need, for example `import Calendar.*`.
 | [CsvTable](../stdlib/CsvTable.taut) | `parseCsv`, `parseCsvBounded`, `renderCsv` | Commas, escaped double quotes, quoted line breaks, CR/LF/CRLF and empty cells. Always quotes output. Use at least one field per row. |
 | [Records](../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | Exact header names. Empty or duplicate names and uneven row widths fail. Record 1 is the header even when cells span lines. |
 | [JsonDecode](../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger` | Uses the existing bounded Json parser with integer numbers. Rejects duplicates for requested keys. Missing fields differ from explicit null. Reports JSON Pointer paths. |
+
+### Sorting
+
+`before(a)(b)` tells whether `a` has to come before `b`.
+
+```scala
+def ranking(players: List[Player]): List[Player] = {
+  listSortBy(thenBefore((a: Player) => (b: Player) => b.score < a.score, (a: Player) => (b: Player) => a.age < b.age), players)
+}
+```
+
+`listSortOn(key, items)` sorts by one integer, smallest first. `descending` turns an order around. Texts cannot be compared by size yet.
+
+Two properties hold for every element type. `listSortByInOrder` says that the result is in order, and requires that no two elements come before each other. `listSortBySameElements` says that any test accepts as many elements of the result as of the input.
 
 ### Arrays and dictionaries
 

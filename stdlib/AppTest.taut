@@ -10,7 +10,7 @@ object AppTest {
     files: List[TestFile], denied: List[String])
   case class TestResult[A](value: A, world: TestWorld)
 
-  def lookupFile(files: List[TestFile], path: String): Option[String] = {
+  def lookupFile(borrow files: List[TestFile], borrow path: String): Option[String] = {
     files match {
       case List.Nil => Option.None[String]
       case List.Cons(f, rest) =>
@@ -18,14 +18,14 @@ object AppTest {
     }
   }
 
-  def canWrite(denied: List[String], path: String): Bool = {
+  def canWrite(borrow denied: List[String], borrow path: String): Bool = {
     denied match {
       case List.Nil => true
       case List.Cons(p, rest) => if (p == path) false else canWrite(rest, path)
     }
   }
 
-  def simulate[A](program: AppIO[A], w: TestWorld): TestResult[A] = {
+  def simulate[A](own program: AppIO[A], own w: TestWorld): TestResult[A] = {
     program match {
       case AppIO.Pure(v) => TestResult[A](v, w)
       case AppIO.PrintLine(s, next) =>

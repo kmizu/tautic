@@ -11,7 +11,7 @@ object FiniteSum {
   }
 
   // The half-open interval [0, n).
-  def sumRange(f: Nat => Nat, n: Nat): Nat = {
+  def sumRange(borrow f: Nat => Nat, n: Nat): Nat = {
     n match {
       case Nat.Zero => 0
       case Nat.Succ(k) => sumRange(f, k) + f(k)
@@ -35,8 +35,8 @@ object FiniteSum {
     }
   }
 
-  def pointAdd(f: Nat => Nat, g: Nat => Nat, i: Nat): Nat = { f(i) + g(i) }
-  def pointScale(c: Nat, f: Nat => Nat, i: Nat): Nat = { c * f(i) }
+  def pointAdd(once f: Nat => Nat, once g: Nat => Nat, i: Nat): Nat = { f(i) + g(i) }
+  def pointScale(c: Nat, once f: Nat => Nat, i: Nat): Nat = { c * f(i) }
 
   property sumRangeAdd(f: Nat => Nat, g: Nat => Nat, n: Nat):
     sumRange(pointAdd(f, g), n) === sumRange(f, n) + sumRange(g, n) = by {

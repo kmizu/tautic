@@ -9,38 +9,38 @@ object JsonDecode {
   // Use JSON Pointer escaping so keys containing '/' or '~' stay unambiguous.
   case class DecodeError(pointer: String, reason: String)
 
-  def pointerPart(s: String): String = { strReplace(strReplace(s, "~", "~0"), "/", "~1") }
+  def pointerPart(borrow s: String): String = { strReplace(strReplace(s, "~", "~0"), "/", "~1") }
 
-  def underKey(key: String, e: DecodeError): DecodeError = {
+  def underKey(borrow key: String, own e: DecodeError): DecodeError = {
     DecodeError("/" ++ pointerPart(key) ++ e.pointer, e.reason)
   }
 
-  def showDecodeError(e: DecodeError): String = {
+  def showDecodeError(borrow e: DecodeError): String = {
     (if (isEmpty(e.pointer)) "<root>" else e.pointer) ++ ": " ++ e.reason
   }
 
-  def decodeString(j: Json): Result[DecodeError, String] = {
+  def decodeString(own j: Json): Result[DecodeError, String] = {
     j match {
       case Json.JStr(s) => Result.Ok[DecodeError, String](s)
       case _ => Result.Err[DecodeError, String](DecodeError("", "expected string"))
     }
   }
 
-  def decodeBool(j: Json): Result[DecodeError, Bool] = {
+  def decodeBool(borrow j: Json): Result[DecodeError, Bool] = {
     j match {
       case Json.JBool(b) => Result.Ok[DecodeError, Bool](b)
       case _ => Result.Err[DecodeError, Bool](DecodeError("", "expected boolean"))
     }
   }
 
-  def decodeInteger(j: Json): Result[DecodeError, BigInt] = {
+  def decodeInteger(borrow j: Json): Result[DecodeError, BigInt] = {
     j match {
       case Json.JInt(n) => Result.Ok[DecodeError, BigInt](n)
       case _ => Result.Err[DecodeError, BigInt](DecodeError("", "expected integer"))
     }
   }
 
-  def decodeNullable[A](read: Json => Result[DecodeError, A], j: Json): Result[DecodeError, Option[A]] = {
+  def decodeNullable[A](once read: Json => Result[DecodeError, A], own j: Json): Result[DecodeError, Option[A]] = {
     j match {
       case Json.JNull => Result.Ok[DecodeError, Option[A]](Option.None[A])
       case _ => read(j) match {
@@ -50,7 +50,7 @@ object JsonDecode {
     }
   }
 
-  def decodeField[A](key: String, read: Json => Result[DecodeError, A], j: Json): Result[DecodeError, A] = {
+  def decodeField[A](borrow key: String, once read: Json => Result[DecodeError, A], own j: Json): Result[DecodeError, A] = {
     j match {
       case Json.JObjEmpty => Result.Err[DecodeError, A](underKey(key, DecodeError("", "missing field")))
       case Json.JObjCons(k, v, rest) =>
@@ -70,7 +70,7 @@ object JsonDecode {
     }
   }
 
-  def decodeItems[A](read: Json => Result[DecodeError, A], j: Json, i: BigInt): Result[DecodeError, List[A]] = {
+  def decodeItems[A](borrow read: Json => Result[DecodeError, A], own j: Json, i: BigInt): Result[DecodeError, List[A]] = {
     j match {
       case Json.JArrEmpty => Result.Ok[DecodeError, List[A]](List.Nil[A])
       case Json.JArrCons(v, t) => read(v) match {
@@ -84,11 +84,11 @@ object JsonDecode {
     }
   }
 
-  def decodeArray[A](read: Json => Result[DecodeError, A], j: Json): Result[DecodeError, List[A]] = {
+  def decodeArray[A](borrow read: Json => Result[DecodeError, A], own j: Json): Result[DecodeError, List[A]] = {
     decodeItems[A](read, j, 0z)
   }
 
-  def decodeDocument[A](read: Json => Result[DecodeError, A], s: String): Result[String, A] = {
+  def decodeDocument[A](once read: Json => Result[DecodeError, A], borrow s: String): Result[String, A] = {
     jsonParse(s) match {
       case Result.Err(e) => Result.Err[String, A](e)
       case Result.Ok(j) => read(j) match {

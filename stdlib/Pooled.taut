@@ -6,7 +6,7 @@ object Pooled {
   case class Pending[E](id: BigInt, cap: BigInt, used: BigInt, jobs: List[Unit => Eff[E, String]])
   case class Slot[E](groupId: BigInt, run: Unit => Eff[E, String])
 
-  def queues[E](groups: List[Parallel[E]], id: BigInt): List[Pending[E]] = {
+  def queues[E](own groups: List[Parallel[E]], id: BigInt): List[Pending[E]] = {
     groups match {
       case List.Nil => []
       case List.Cons(g, tail) => g match {
@@ -18,7 +18,7 @@ object Pooled {
     }
   }
 
-  def poolSize[E](groups: List[Parallel[E]]): Nat = {
+  def poolSize[E](borrow groups: List[Parallel[E]]): Nat = {
     groups match {
       case List.Nil => Nat.Zero
       case List.Cons(g, tail) => g match {
@@ -29,7 +29,7 @@ object Pooled {
   }
 
   // A pool with only one narrow group should never start idle workers.
-  def available[E](qs: List[Pending[E]], limit: BigInt): BigInt = {
+  def available[E](borrow qs: List[Pending[E]], limit: BigInt): BigInt = {
     qs match {
       case List.Nil => 0z
       case List.Cons(q, tail) =>
@@ -37,7 +37,7 @@ object Pooled {
     }
   }
 
-  def poolValid[E](groups: List[Parallel[E]]): Bool = {
+  def poolValid[E](borrow groups: List[Parallel[E]]): Bool = {
     groups match {
       case List.Nil => true
       case List.Cons(g, tail) => g match {
@@ -50,7 +50,7 @@ object Pooled {
   }
 
   // A partial, non-final wave needs a boundary in the flat task list.
-  def fillWave[E](fuel: Nat, left: BigInt, tail: List[Slot[E]]): List[Slot[E]] = {
+  def fillWave[E](fuel: Nat, left: BigInt, own tail: List[Slot[E]]): List[Slot[E]] = {
     fuel match {
       case Nat.Zero => tail
       case Nat.Succ(n) => if (left < 1z) tail else
@@ -58,12 +58,12 @@ object Pooled {
     }
   }
 
-  def resetCaps[E](qs: List[Pending[E]]): List[Pending[E]] = {
+  def resetCaps[E](own qs: List[Pending[E]]): List[Pending[E]] = {
     map[Pending[E], Pending[E]]((q: Pending[E]) => Pending[E](q.id, q.cap, 0z, q.jobs), qs)
   }
 
-  def planPool[E](fuel: Nat, width: BigInt, left: BigInt, ready: List[Pending[E]],
-    waiting: List[Pending[E]]): List[Slot[E]] = {
+  def planPool[E](fuel: Nat, width: BigInt, left: BigInt, own ready: List[Pending[E]],
+    own waiting: List[Pending[E]]): List[Slot[E]] = {
     fuel match {
       case Nat.Zero => []
       case Nat.Succ(n) => ready match {
@@ -96,7 +96,7 @@ object Pooled {
     }
   }
 
-  def collectSlots[E](id: BigInt, slots: List[Slot[E]], replies: List[String]): List[String] = {
+  def collectSlots[E](id: BigInt, borrow slots: List[Slot[E]], borrow replies: List[String]): List[String] = {
     slots match {
       case List.Nil => []
       case List.Cons(slot, rest) => replies match {
@@ -108,8 +108,8 @@ object Pooled {
     }
   }
 
-  def joinPool[E](groups: List[Parallel[E]], id: BigInt, slots: List[Slot[E]],
-    replies: List[String]): Eff[E, Unit] = {
+  def joinPool[E](own groups: List[Parallel[E]], id: BigInt, own slots: List[Slot[E]],
+    own replies: List[String]): Eff[E, Unit] = {
     groups match {
       case List.Nil => pure[E, Unit](Unit.Mk)
       case List.Cons(g, tail) => g match {
@@ -120,7 +120,7 @@ object Pooled {
     }
   }
 
-  def pooled[E](width: BigInt, groups: List[Parallel[E]]): Parallel[E]
+  def pooled[E](width: BigInt, own groups: List[Parallel[E]]): Parallel[E]
     requires (HasEff[Async](E))
     requires (HasEff[SharedIO](E))
     requires (HasEff[Fail](E)) = {
@@ -139,7 +139,7 @@ object Pooled {
 
   // Keep each group's storage contiguous. The runtime rotates between
   // eligible queues at dispatch time and writes replies by original index.
-  def packed[E](qs: List[Pending[E]]): List[Slot[E]] = {
+  def packed[E](own qs: List[Pending[E]]): List[Slot[E]] = {
     qs match {
       case List.Nil => []
       case List.Cons(q, tail) => {
@@ -150,7 +150,7 @@ object Pooled {
     }
   }
 
-  def dynamicPool[E](width: BigInt, groups: List[Parallel[E]]): Parallel[E]
+  def dynamicPool[E](width: BigInt, own groups: List[Parallel[E]]): Parallel[E]
     requires (HasEff[Async](E))
     requires (HasEff[SharedIO](E))
     requires (HasEff[Fail](E)) = {

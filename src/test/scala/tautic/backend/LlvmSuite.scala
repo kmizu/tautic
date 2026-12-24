@@ -89,6 +89,8 @@ class LlvmSuite extends FunSuite {
   llvm("nested and mutual types free every block once, also in a tree with 100,000 levels")(
     compare(resources.resolve("NestedValues.taut"), _))
 
+  llvm("the list, text and sorting functions free every block once")(compare(resources.resolve("DataLibrary.taut"), _))
+
   llvm("a program that takes an array apart is rejected") { dir =>
     val file = Files.writeString(dir.resolve("Inside.taut"),
       """object Inside {
@@ -102,7 +104,8 @@ class LlvmSuite extends FunSuite {
   }
 
   for ((what, name) <- List("a definition whose body returns a function" -> "FunctionResults.taut",
-      "nested and mutual types" -> "NestedValues.taut")) test(s"every backend runs $what") {
+      "nested and mutual types" -> "NestedValues.taut",
+      "the list, text and sorting functions" -> "DataLibrary.taut")) test(s"every backend runs $what") {
     withLargeStack { dir =>
       val file = resources.resolve(name)
       val expected = reference(file)

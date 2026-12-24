@@ -1,0 +1,640 @@
+object Ordering {
+  import Prelude.*
+  import List.*
+  import Nat.*
+  import Sequence.*
+
+  /** The number of elements, counted without the stack. */
+  def sizeFrom[A](borrow items: List[A], n: Nat): Nat = {
+    items match {
+      case [] => n
+      case _ :: rest => sizeFrom[A](rest, Nat.Succ(n))
+    }
+  }
+
+  def placeBy[A](borrow before: A => A => Bool, own x: A, once rest: List[A] => List[A], own ys: List[A]): List[A] = {
+    ys match {
+      case [] => x :: rest([])
+      case y :: yt => if (before(y)(x)) y :: placeBy[A](before, x, rest, yt) else x :: rest(y :: yt)
+    }
+  }
+
+  // The definition of merging. It uses the stack, so listSortBy only falls back to it.
+  def mergeDeep[A](borrow before: A => A => Bool, own xs: List[A], own ys: List[A]): List[A] = {
+    xs match {
+      case [] => ys
+      case x :: rest => placeBy[A](before, x, (zs: List[A]) => mergeDeep[A](before, rest, zs), ys)
+    }
+  }
+
+  // One step for each element of the result. `steps` never runs out in listSortBy, and the
+  // result is sorted even if it does.
+  def mergeBy[A](steps: Nat, borrow before: A => A => Bool, own xs: List[A], own ys: List[A]): List[A] = {
+    steps match {
+      case Nat.Zero => mergeDeep[A](before, xs, ys)
+      case Nat.Succ(left) => xs match {
+        case [] => ys
+        case x :: xt => ys match {
+          case [] => x :: xt
+          case y :: yt =>
+            if (before(y)(x)) y :: mergeBy[A](left, before, x :: xt, yt)
+            else x :: mergeBy[A](left, before, xt, y :: yt)
+        }
+      }
+    }
+  }
+
+  def mergePairs[A](steps: Nat, borrow before: A => A => Bool, own runs: List[List[A]]): List[List[A]] = {
+    runs match {
+      case [] => []
+      case xs :: more => more match {
+        case [] => [xs]
+        case ys :: rest => mergeBy[A](steps, before, xs, ys) :: mergePairs[A](steps, before, rest)
+      }
+    }
+  }
+
+  def mergeRuns[A](steps: Nat, borrow before: A => A => Bool, own runs: List[List[A]]): List[A] = {
+    runs match {
+      case [] => []
+      case xs :: rest => mergeBy[A](steps, before, xs, mergeRuns[A](steps, before, rest))
+    }
+  }
+
+  // Each round halves the number of runs.
+  def mergeRounds[A](rounds: Nat, steps: Nat, borrow before: A => A => Bool, own runs: List[List[A]]): List[A] = {
+    rounds match {
+      case Nat.Zero => mergeRuns[A](steps, before, runs)
+      case Nat.Succ(left) => runs match {
+        case [] => []
+        case xs :: more => more match {
+          case [] => xs
+          case ys :: rest => mergeRounds[A](left, steps, before, mergePairs[A](steps, before, xs :: ys :: rest))
+        }
+      }
+    }
+  }
+
+  def singles[A](own items: List[A]): List[List[A]] = {
+    items match {
+      case [] => []
+      case x :: rest => [x] :: singles[A](rest)
+    }
+  }
+
+  /** Sorts a list. `before(a)(b)` tells whether `a` must come before `b`. Equal elements keep their order. */
+  def listSortBy[A](borrow before: A => A => Bool, own items: List[A]): List[A] = {
+    val steps = sizeFrom[A](items, 0)
+    mergeRounds[A](steps, steps, before, singles[A](items))
+  }
+
+  /** Sorts by an integer computed from each element, smallest first. */
+  def listSortOn[A](borrow key: A => BigInt, own items: List[A]): List[A] = {
+    // Without the name, LLVM output would make a tail call and lose the function on the stack.
+    val sorted = listSortBy[A]((a: A) => (b: A) => key(a) < key(b), items)
+    sorted
+  }
+
+  def listSortIntegers(own items: List[BigInt]): List[BigInt] = {
+    listSortBy[BigInt]((a: BigInt) => (b: BigInt) => a < b, items)
+  }
+
+  /** The opposite order. Equal elements stay equal. */
+  def descending[A](borrow before: A => A => Bool): A => A => Bool = { (a: A) => (b: A) => before(b)(a) }
+
+  /** Compares with `second` where `first` leaves two elements equal. */
+  def thenBefore[A](borrow first: A => A => Bool, borrow second: A => A => Bool): A => A => Bool = {
+    (a: A) => (b: A) => if (first(a)(b)) true else if (first(b)(a)) false else second(a)(b)
+  }
+
+  def firstOf[A](borrow before: A => A => Bool, own best: A, own items: List[A]): A = {
+    items match {
+      case [] => best
+      case x :: rest => if (before(x)(best)) firstOf[A](before, x, rest) else firstOf[A](before, best, rest)
+    }
+  }
+
+  /** The first element that no later one comes before. */
+  def listFirstBy[A](borrow before: A => A => Bool, own items: List[A]): Option[A] = {
+    items match {
+      case [] => Option.None
+      case x :: rest => Option.Some(firstOf[A](before, x, rest))
+    }
+  }
+
+  // No element after `low` must come before the one in front of it.
+  def inOrderAfter[A](borrow before: A => A => Bool, borrow low: A, borrow items: List[A]): Bool = {
+    items match {
+      case [] => true
+      case x :: rest => if (before(x)(low)) false else inOrderAfter[A](before, x, rest)
+    }
+  }
+
+  /** Whether no element must come before its predecessor. */
+  def inOrder[A](borrow before: A => A => Bool, borrow items: List[A]): Bool = {
+    items match {
+      case [] => true
+      case x :: rest => inOrderAfter[A](before, x, rest)
+    }
+  }
+
+  /** Two elements never have to come before each other. */
+  def Asymmetric[A](before: A => A => Bool): Prop = {
+    forall (a: A, b: A) => before(a)(b) === true => before(b)(a) === false
+  }
+
+  property placeKeepsOrder[A](before: A => A => Bool, asym: Asymmetric[A](before), x: A, rest: List[A] => List[A],
+    keeps: forall (zs: List[A]) => inOrderAfter[A](before, x, zs) === true => inOrderAfter[A](before, x, rest(zs)) === true,
+    ys: List[A]):
+    forall (low: A) => before(x)(low) === false => inOrderAfter[A](before, low, ys) === true =>
+      inOrderAfter[A](before, low, placeBy[A](before, x, rest, ys)) === true = by {
+    induction(ys) {
+      case Nil => {
+        intros(low, hx, hys)
+        unfold(placeBy)
+        unfold(inOrderAfter)
+        rewrite(hx)
+        exact(keeps([], refl))
+      }
+      case Cons(y, yt, ih) => {
+        intros(low, hx)
+        unfold(inOrderAfter)
+        cases(before(y)(low), hy) {
+          case True => { intro(h); discriminate(h) }
+          case False => {
+            intro(h)
+            unfold(placeBy)
+            cases(before(y)(x), hyx) {
+              case True => {
+                unfold(inOrderAfter)
+                rewrite(hy)
+                exact(ih(y, asym(y, x, hyx), h))
+              }
+              case False => {
+                unfold(inOrderAfter)
+                rewrite(hx)
+                apply(keeps)
+                unfold(inOrderAfter)
+                rewrite(hyx)
+                exact(h)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  property mergeDeepOrder[A](before: A => A => Bool, asym: Asymmetric[A](before), xs: List[A]):
+    forall (low: A, ys: List[A]) => inOrderAfter[A](before, low, xs) === true =>
+      inOrderAfter[A](before, low, ys) === true =>
+      inOrderAfter[A](before, low, mergeDeep[A](before, xs, ys)) === true = by {
+    induction(xs) {
+      case Nil => { intros(low, ys, hxs, hys); exact(hys) }
+      case Cons(x, rest, ih) => {
+        intros(low, ys)
+        unfold(inOrderAfter)
+        cases(before(x)(low), hx) {
+          case True => { intro(h); discriminate(h) }
+          case False => {
+            intros(h, hys)
+            unfold(mergeDeep)
+            exact(placeKeepsOrder[A](before, asym, x, (zs: List[A]) => mergeDeep[A](before, rest, zs),
+              (zs: List[A]) => (hz: inOrderAfter[A](before, x, zs) === true) => ih(x, zs, h, hz), ys, low, hx, hys))
+          }
+        }
+      }
+    }
+  }
+
+  property mergeOrder[A](before: A => A => Bool, asym: Asymmetric[A](before), steps: Nat):
+    forall (low: A, xs: List[A], ys: List[A]) => inOrderAfter[A](before, low, xs) === true =>
+      inOrderAfter[A](before, low, ys) === true =>
+      inOrderAfter[A](before, low, mergeBy[A](steps, before, xs, ys)) === true = by {
+    induction(steps) {
+      case Zero => { intros(low, xs, ys, hxs, hys); exact(mergeDeepOrder[A](before, asym, xs, low, ys, hxs, hys)) }
+      case Succ(left, ih) => {
+        intros(low, xs, ys)
+        cases(xs) {
+          case Nil => { intros(hxs, hys); exact(hys) }
+          case Cons(x, xt) => {
+            cases(ys) {
+              case Nil => { intros(hxs, hys); exact(hxs) }
+              case Cons(y, yt) => {
+                unfold(inOrderAfter)
+                cases(before(x)(low), hx) {
+                  case True => { intro(h); discriminate(h) }
+                  case False => {
+                    cases(before(y)(low), hy) {
+                      case True => { intros(h, k); discriminate(k) }
+                      case False => {
+                        intros(h, k)
+                        unfold(mergeBy)
+                        cases(before(y)(x), hyx) {
+                          case True => {
+                            unfold(inOrderAfter)
+                            rewrite(hy)
+                            apply(ih)
+                            unfold(inOrderAfter)
+                            rewrite(asym(y, x, hyx))
+                            exact(h)
+                            exact(k)
+                          }
+                          case False => {
+                            unfold(inOrderAfter)
+                            rewrite(hx)
+                            apply(ih)
+                            exact(h)
+                            unfold(inOrderAfter)
+                            rewrite(hyx)
+                            exact(k)
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // The same facts without a lower bound.
+  property mergeSorted[A](before: A => A => Bool, asym: Asymmetric[A](before), steps: Nat, xs: List[A], ys: List[A],
+    hxs: inOrder[A](before, xs) === true, hys: inOrder[A](before, ys) === true):
+    inOrder[A](before, mergeBy[A](steps, before, xs, ys)) === true = by {
+    revert(hys)
+    revert(hxs)
+    cases(xs) {
+      case Nil => {
+        cases(steps) {
+          case Zero => { intros(hxs, hys); exact(hys) }
+          case Succ(left) => { intros(hxs, hys); exact(hys) }
+        }
+      }
+      case Cons(x, xt) => {
+        cases(ys) {
+          case Nil => {
+            cases(steps) {
+              case Zero => {
+                intros(hxs, hys)
+                unfold(mergeBy)
+                unfold(mergeDeep)
+                unfold(placeBy)
+                exact(mergeDeepOrder[A](before, asym, xt, x, [], hxs, refl))
+              }
+              case Succ(left) => { intros(hxs, hys); exact(hxs) }
+            }
+          }
+          case Cons(y, yt) => {
+            unfold(inOrder)
+            intros(hxs, hys)
+            cases(steps) {
+              case Zero => {
+                unfold(mergeBy)
+                unfold(mergeDeep)
+                unfold(placeBy)
+                cases(before(y)(x), hyx) {
+                  case True => {
+                    exact(placeKeepsOrder[A](before, asym, x, (zs: List[A]) => mergeDeep[A](before, xt, zs),
+                      (zs: List[A]) => (hz: inOrderAfter[A](before, x, zs) === true) =>
+                        mergeDeepOrder[A](before, asym, xt, x, zs, hxs, hz), yt, y, asym(y, x, hyx), hys))
+                  }
+                  case False => {
+                    apply(mergeDeepOrder[A](before, asym, xt, x, y :: yt, hxs))
+                    unfold(inOrderAfter)
+                    rewrite(hyx)
+                    exact(hys)
+                  }
+                }
+              }
+              case Succ(left) => {
+                unfold(mergeBy)
+                cases(before(y)(x), hyx) {
+                  case True => {
+                    apply(mergeOrder[A](before, asym, left, y, x :: xt, yt))
+                    unfold(inOrderAfter)
+                    rewrite(asym(y, x, hyx))
+                    exact(hxs)
+                    exact(hys)
+                  }
+                  case False => {
+                    apply(mergeOrder[A](before, asym, left, x, xt, y :: yt, hxs))
+                    unfold(inOrderAfter)
+                    rewrite(hyx)
+                    exact(hys)
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  def allInOrder[A](before: A => A => Bool, runs: List[List[A]]): Prop = {
+    runs match {
+      case [] => True
+      case xs :: rest => (inOrder[A](before, xs) === true) and allInOrder[A](before, rest)
+    }
+  }
+
+  property singlesInOrder[A](before: A => A => Bool, items: List[A]): allInOrder[A](before, singles[A](items)) = by {
+    induction(items) {
+      case Nil => { exact(True.Intro) }
+      case Cons(x, rest, ih) => {
+        split
+        refl
+        exact(ih)
+      }
+    }
+  }
+
+  property mergeRunsSorted[A](before: A => A => Bool, asym: Asymmetric[A](before), steps: Nat, runs: List[List[A]]):
+    allInOrder[A](before, runs) => inOrder[A](before, mergeRuns[A](steps, before, runs)) === true = by {
+    induction(runs) {
+      case Nil => { intro(h); refl }
+      case Cons(xs, rest, ih) => {
+        intro(h)
+        obtain(first, others) = h
+        unfold(mergeRuns)
+        exact(mergeSorted[A](before, asym, steps, xs, mergeRuns[A](steps, before, rest), first, ih(others)))
+      }
+    }
+  }
+
+  property mergePairsSorted[A](before: A => A => Bool, asym: Asymmetric[A](before), steps: Nat, runs: List[List[A]]):
+    allInOrder[A](before, runs) =>
+      (allInOrder[A](before, mergePairs[A](steps, before, runs)) and
+        (forall (xs: List[A]) => inOrder[A](before, xs) === true =>
+          allInOrder[A](before, mergePairs[A](steps, before, xs :: runs)))) = by {
+    induction(runs) {
+      case Nil => {
+        intro(h)
+        split
+        exact(True.Intro)
+        intros(xs, hx)
+        split
+        exact(hx)
+        exact(True.Intro)
+      }
+      case Cons(ys, rest, ih) => {
+        intro(h)
+        obtain(first, others) = h
+        obtain(even, odd) = ih(others)
+        split
+        exact(odd(ys, first))
+        intros(xs, hx)
+        split
+        exact(mergeSorted[A](before, asym, steps, xs, ys, hx, first))
+        exact(even)
+      }
+    }
+  }
+
+  property mergeRoundsSorted[A](before: A => A => Bool, asym: Asymmetric[A](before), steps: Nat, rounds: Nat):
+    forall (runs: List[List[A]]) => allInOrder[A](before, runs) =>
+      inOrder[A](before, mergeRounds[A](rounds, steps, before, runs)) === true = by {
+    induction(rounds) {
+      case Zero => { intros(runs, h); exact(mergeRunsSorted[A](before, asym, steps, runs, h)) }
+      case Succ(left, ih) => {
+        intro(runs)
+        cases(runs) {
+          case Nil => { intro(h); refl }
+          case Cons(xs, more) => {
+            cases(more) {
+              case Nil => { intro(h); obtain(first, others) = h; exact(first) }
+              case Cons(ys, rest) => {
+                intro(h)
+                obtain(paired, unused) = mergePairsSorted[A](before, asym, steps, xs :: ys :: rest, h)
+                exact(ih(mergePairs[A](steps, before, xs :: ys :: rest), paired))
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** The result of sorting is in order. */
+  property listSortByInOrder[A](before: A => A => Bool, asym: Asymmetric[A](before), items: List[A]):
+    inOrder[A](before, listSortBy[A](before, items)) === true = by {
+    exact(mergeRoundsSorted[A](before, asym, sizeFrom[A](items, 0), sizeFrom[A](items, 0), singles[A](items), singlesInOrder[A](before, items)))
+  }
+
+  property countPlaced[A](before: A => A => Bool, p: A => Bool, x: A, rest: List[A] => List[A], n: BigInt,
+    adds: forall (zs: List[A]) => listCount[A](p, rest(zs)) === n + listCount[A](p, zs), ys: List[A]):
+    listCount[A](p, placeBy[A](before, x, rest, ys)) === (if (p(x)) 1z else 0z) + n + listCount[A](p, ys) = by {
+    induction(ys) {
+      case Nil => {
+        unfold(placeBy)
+        unfold(listCount)
+        rewrite(adds([]))
+        unfold(listCount)
+        cases(p(x)) { case True => { auto_verify } case False => { auto_verify } }
+      }
+      case Cons(y, yt, ih) => {
+        unfold(placeBy)
+        cases(before(y)(x)) {
+          case True => {
+            unfold(listCount)
+            rewrite(ih)
+            cases(p(x)) { case True => { auto_verify } case False => { auto_verify } }
+          }
+          case False => {
+            unfold(listCount)
+            rewrite(adds(y :: yt))
+            unfold(listCount)
+            cases(p(x)) { case True => { auto_verify } case False => { auto_verify } }
+          }
+        }
+      }
+    }
+  }
+
+  property countMergedDeep[A](before: A => A => Bool, p: A => Bool, xs: List[A]):
+    forall (ys: List[A]) => listCount[A](p, mergeDeep[A](before, xs, ys)) === listCount[A](p, xs) + listCount[A](p, ys) = by {
+    induction(xs) {
+      case Nil => { intro(ys); unfold(mergeDeep); unfold(listCount); auto_verify }
+      case Cons(x, rest, ih) => {
+        intro(ys)
+        unfold(mergeDeep)
+        rewrite(countPlaced[A](before, p, x, (zs: List[A]) => mergeDeep[A](before, rest, zs), listCount[A](p, rest), ih, ys))
+        unfold(listCount)
+        refl
+      }
+    }
+  }
+
+  property countMerged[A](before: A => A => Bool, p: A => Bool, steps: Nat):
+    forall (xs: List[A], ys: List[A]) =>
+      listCount[A](p, mergeBy[A](steps, before, xs, ys)) === listCount[A](p, xs) + listCount[A](p, ys) = by {
+    induction(steps) {
+      case Zero => { exact(countMergedDeep[A](before, p)) }
+      case Succ(left, ih) => {
+        intros(xs, ys)
+        cases(xs) {
+          case Nil => { unfold(mergeBy); unfold(listCount); auto_verify }
+          case Cons(x, xt) => {
+            cases(ys) {
+              case Nil => { unfold(mergeBy); unfold(listCount); auto_verify }
+              case Cons(y, yt) => {
+                unfold(mergeBy)
+                cases(before(y)(x)) {
+                  case True => {
+                    unfold(listCount)
+                    rewrite(ih(x :: xt, yt))
+                    unfold(listCount)
+                    cases(p(x)) { case True => { cases(p(y)) { case True => { auto_verify } case False => { auto_verify } } }
+                      case False => { cases(p(y)) { case True => { auto_verify } case False => { auto_verify } } } }
+                  }
+                  case False => {
+                    unfold(listCount)
+                    rewrite(ih(xt, y :: yt))
+                    unfold(listCount)
+                    cases(p(x)) { case True => { cases(p(y)) { case True => { auto_verify } case False => { auto_verify } } }
+                      case False => { cases(p(y)) { case True => { auto_verify } case False => { auto_verify } } } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  def countRuns[A](borrow p: A => Bool, borrow runs: List[List[A]]): BigInt = {
+    runs match {
+      case [] => 0z
+      case xs :: rest => listCount[A](p, xs) + countRuns[A](p, rest)
+    }
+  }
+
+  property countSingles[A](p: A => Bool, items: List[A]): countRuns[A](p, singles[A](items)) === listCount[A](p, items) = by {
+    induction(items) {
+      case Nil => { refl }
+      case Cons(x, rest, ih) => {
+        unfold(singles)
+        unfold(countRuns)
+        rewrite(ih)
+        unfold(listCount)
+        cases(p(x)) { case True => { auto_verify } case False => { auto_verify } }
+      }
+    }
+  }
+
+  property countMergedRuns[A](before: A => A => Bool, p: A => Bool, steps: Nat, runs: List[List[A]]):
+    listCount[A](p, mergeRuns[A](steps, before, runs)) === countRuns[A](p, runs) = by {
+    induction(runs) {
+      case Nil => { refl }
+      case Cons(xs, rest, ih) => {
+        unfold(mergeRuns)
+        rewrite(countMerged[A](before, p, steps, xs, mergeRuns[A](steps, before, rest)))
+        rewrite(ih)
+        refl
+      }
+    }
+  }
+
+  property countPairs[A](before: A => A => Bool, p: A => Bool, steps: Nat, runs: List[List[A]]):
+    (countRuns[A](p, mergePairs[A](steps, before, runs)) === countRuns[A](p, runs)) and
+      (forall (xs: List[A]) => countRuns[A](p, mergePairs[A](steps, before, xs :: runs)) === countRuns[A](p, xs :: runs)) = by {
+    induction(runs) {
+      case Nil => { split; refl; intro(xs); refl }
+      case Cons(ys, rest, ih) => {
+        obtain(even, odd) = ih
+        split
+        exact(odd(ys))
+        intro(xs)
+        unfold(mergePairs)
+        unfold(countRuns)
+        rewrite(even)
+        rewrite(countMerged[A](before, p, steps, xs, ys))
+        unfold(countRuns)
+        auto_verify
+      }
+    }
+  }
+
+  property countRounds[A](before: A => A => Bool, p: A => Bool, steps: Nat, rounds: Nat):
+    forall (runs: List[List[A]]) =>
+      listCount[A](p, mergeRounds[A](rounds, steps, before, runs)) === countRuns[A](p, runs) = by {
+    induction(rounds) {
+      case Zero => { exact(countMergedRuns[A](before, p, steps)) }
+      case Succ(left, ih) => {
+        intro(runs)
+        cases(runs) {
+          case Nil => { refl }
+          case Cons(xs, more) => {
+            cases(more) {
+              case Nil => { unfold(mergeRounds); unfold(countRuns); unfold(countRuns); auto_verify }
+              case Cons(ys, rest) => {
+                obtain(paired, unused) = countPairs[A](before, p, steps, xs :: ys :: rest)
+                unfold(mergeRounds)
+                rewrite(ih(mergePairs[A](steps, before, xs :: ys :: rest)))
+                exact(paired)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** Sorting neither adds nor loses elements: every test accepts as many as before. */
+  property listSortBySameElements[A](before: A => A => Bool, p: A => Bool, items: List[A]):
+    listCount[A](p, listSortBy[A](before, items)) === listCount[A](p, items) = by {
+    unfold(listSortBy)
+    rewrite(countRounds[A](before, p, sizeFrom[A](items, 0), sizeFrom[A](items, 0), singles[A](items)))
+    exact(countSingles[A](p, items))
+  }
+
+  property ascendingAsymmetric: Asymmetric[BigInt]((a: BigInt) => (b: BigInt) => a < b) = by {
+    intros(a, b)
+    auto_verify
+  }
+
+  property keyAsymmetric[A](key: A => BigInt): Asymmetric[A]((a: A) => (b: A) => key(a) < key(b)) = by {
+    intros(a, b)
+    exact(ascendingAsymmetric(key(a), key(b)))
+  }
+
+  property descendingAsymmetric[A](before: A => A => Bool, asym: Asymmetric[A](before)):
+    Asymmetric[A](descending[A](before)) = by {
+    intros(a, b)
+    exact(asym(b, a))
+  }
+
+  property thenAsymmetric[A](first: A => A => Bool, second: A => A => Bool,
+    firstAsym: Asymmetric[A](first), secondAsym: Asymmetric[A](second)): Asymmetric[A](thenBefore[A](first, second)) = by {
+    intros(a, b)
+    unfold(thenBefore)
+    cases(first(a)(b), hab) {
+      case True => { intro(h); rewrite(firstAsym(a, b, hab)); refl }
+      case False => {
+        cases(first(b)(a), hba) {
+          case True => { intro(h); discriminate(h) }
+          case False => { exact(secondAsym(a, b)) }
+        }
+      }
+    }
+  }
+
+  property sortedIntegers(items: List[BigInt]):
+    inOrder[BigInt]((a: BigInt) => (b: BigInt) => a < b, listSortIntegers(items)) === true = by {
+    exact(listSortByInOrder[BigInt]((a: BigInt) => (b: BigInt) => a < b, ascendingAsymmetric, items))
+  }
+
+  property sortExample: listSortIntegers([3z, 1z, 2z, 5z, 4z, 1z]) === [1z, 1z, 2z, 3z, 4z, 5z] = by { refl }
+  property sortKeepsEqual: listSortOn[Pair[BigInt, String]]((p: Pair[BigInt, String]) => p.first,
+    [Pair.Mk(2z, "a"), Pair.Mk(1z, "b"), Pair.Mk(2z, "c"), Pair.Mk(1z, "d")]) ===
+    [Pair.Mk(1z, "b"), Pair.Mk(1z, "d"), Pair.Mk(2z, "a"), Pair.Mk(2z, "c")] = by { refl }
+  property sortDescending: listSortBy[BigInt](descending[BigInt]((a: BigInt) => (b: BigInt) => a < b), [1z, 3z, 2z]) ===
+    [3z, 2z, 1z] = by { refl }
+  property smallest: listFirstBy[BigInt]((a: BigInt) => (b: BigInt) => a < b, [3z, 1z, 2z]) === Option.Some[BigInt](1z) = by { refl }
+}

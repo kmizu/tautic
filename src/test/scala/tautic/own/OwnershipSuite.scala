@@ -167,6 +167,15 @@ class OwnershipSuite extends FunSuite {
     assertEquals(r.unwritten.filter(_.span.start.line > offset).map(d => (d.code, d.hint)), List("E121" -> Some("Write 'own x'"), "E121" -> Some("Write 'borrow x'")))
   }
 
+  test("a continuation that is kept for one call is not listed") {
+    val r = report(
+      """enum Steps { case Done(n: BigInt) case More(next: BigInt => Steps) }
+        |def after(own steps: Steps, next: BigInt => Steps): Steps = {
+        |  steps match { case Steps.Done(n) => next(n) case Steps.More(k) => Steps.More((n: BigInt) => after(k(n), next)) }
+        |}""")
+    assertEquals(r.unwritten.filter(_.span.start.line > offset).map(_.message), Nil)
+  }
+
   test("a property has no way of passing") {
     val e = tautic.elab.Elaborator.checkSource("P.taut", "property p(own x: String): x === x = by { reflexivity }", tautic.elab.ElabEnv(searchPaths = List(stdlib)))
     assertEquals(e.left.map(_.code), Left("P092"))

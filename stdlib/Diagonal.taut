@@ -6,7 +6,7 @@ object Diagonal {
     forall (p: A => B) => exists (a: A) => forall (x: A) => rows(a, x) === p(x)
   }
 
-  def twistedDiagonal[A, B](rows: A => A => B, f: B => B, x: A): B = { f(rows(x, x)) }
+  def twistedDiagonal[A, B](once rows: A => A => B, once f: B => B, own x: A): B = { f(rows(x, x)) }
 
   property lawvere[A, B](rows: A => A => B, onto: weaklySurjective[A, B](rows), f: B => B):
     exists (y: B) => y === f(y) = by {

@@ -4,9 +4,9 @@ object Decimal {
   import Math.*
 
   // Sentinels put any sign or whitespace inside the number.
-  def decimalDigits(s: String): Bool = { nonEmpty(s) && strIsBigInt("1" ++ s ++ "0") }
+  def decimalDigits(borrow s: String): Bool = { nonEmpty(s) && strIsBigInt("1" ++ s ++ "0") }
 
-  def unsignedInteger(s: String): Option[BigInt] = {
+  def unsignedInteger(borrow s: String): Option[BigInt] = {
     if (decimalDigits(s)) Option.Some[BigInt](strToBigInt(s)) else Option.None[BigInt]
   }
 
@@ -17,7 +17,7 @@ object Decimal {
   // Fixed scale 2. No implicit rounding and no floating point conversions.
   case class Decimal2(minor: BigInt)
 
-  def parseDecimalParts(negative: Bool, whole: String, fraction: String): Option[Decimal2] = {
+  def parseDecimalParts(negative: Bool, borrow whole: String, borrow fraction: String): Option[Decimal2] = {
     if (decimalDigits(whole) && decimalDigits(fraction) && (strLen(fraction) <= 2z)) {
       val cents = strToBigInt(whole ++ fraction ++ (if (strLen(fraction) == 1z) "0" else ""))
       Option.Some[Decimal2](Decimal2(if (negative) -cents else cents))
@@ -26,7 +26,7 @@ object Decimal {
     }
   }
 
-  def parseDecimal2(s: String): Option[Decimal2] = {
+  def parseDecimal2(borrow s: String): Option[Decimal2] = {
     val negative = strStartsWith(s, "-")
     val body = if (negative || strStartsWith(s, "+")) strSlice(s, 1z, strLen(s)) else s
     strSplitOnce(".", body) match {
