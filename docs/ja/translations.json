@@ -49,6 +49,12 @@
     "8be353c9e5494443",
     "a10bc56b5c56a586"
   ],
+  "DEVELOPMENT.md": [
+    "ca1b48e41d19019f",
+    "59a02631a59e127a",
+    "d356a79d10c2ed86",
+    "33905b1729a08e28"
+  ],
   "EDITORS.md": [
     "b6d3d921236a3539",
     "361794e2b4509eea",
@@ -73,6 +79,14 @@
     "dbe48e4064f992e0",
     "94713c9c6bd73bf5",
     "e6b563b83d87de22"
+  ],
+  "EXAMPLES.md": [
+    "2b9a469d4ce4b0e2",
+    "dbf38641b0da2dcd",
+    "9e6e346385e7bd69",
+    "c883be805e628c17",
+    "1a32fc0b4c292d4d",
+    "9f4401be3dc00877"
   ],
   "EXTRACTION.md": [
     "6cafdf64ad3c962b",
@@ -157,7 +171,7 @@
   ],
   "TOOLING.md": [
     "c8f5874ac4e50a58",
-    "c8e8440f790b2137",
+    "0a807a996cc8d705",
     "6d4a3209a1888db7",
     "a31f14a5081dce17",
     "abf73713243e3853",

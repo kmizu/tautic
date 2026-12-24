@@ -32,7 +32,7 @@ python3 scripts/check_translations.py --accept docs/fr/TUTORIAL.md
 1. Add its code and its own name to `docs/languages.json`.
 2. Translate `docs/assets/i18n/en.json`. Put the titles and descriptions of translated pages under `chapters`.
 3. Translate the two required pages, then run `--accept` on them.
-4. Add a column to the terms below and a link to the top of both READMEs.
+4. Add a column to the terms below.
 
 ## Previewing the site
 
