@@ -48,10 +48,19 @@ object LlvmCompiler {
           Files.writeString(c, runtime)
           val threads = if (windows) Nil else List("-pthread")
           val libraries = if (windows) List("-lshell32") else Nil
-          val runtimeInput = List("-x", "c", "-std=c11", "-D_GNU_SOURCE", c.toString)
+          val runtimeInput = List("-x", "c", "-std=c11", "-D_GNU_SOURCE", "-fno-strict-aliasing", c.toString)
           val (exit, log) =
-            if (!debug) output(cmd ++ threads ++ List("-O2", "-Wno-override-module") ++ flags ++ List(ll.toString) ++
-              runtimeInput ++ List("-o", exe.toString) ++ libraries)
+            if (!debug) {
+              // The program is linked into the runtime before the optimization, so that small
+              // functions of the runtime are inlined.
+              val bc = Files.createTempFile("tautic-program", ".bc")
+              try output(cmd ++ List("-O2", "-Xclang", "-disable-llvm-passes", "-Wno-override-module", "-c", "-emit-llvm",
+                  ll.toString, "-o", bc.toString)) match {
+                case (0, _) => output(cmd ++ threads ++ List("-O2") ++ flags ++
+                  List("-Xclang", "-mlink-bitcode-file", "-Xclang", bc.toString) ++ runtimeInput ++ List("-o", exe.toString) ++ libraries)
+                case failed => failed
+              } finally Files.deleteIfExists(bc)
+            }
             else {
               // The runtime is optimized and has no line numbers, so that a debugger steps over it.
               val o = Files.createTempFile("tautic-runtime", ".o")
