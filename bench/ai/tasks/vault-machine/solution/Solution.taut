@@ -1,0 +1,21 @@
+import Prelude.*
+
+machine Vault {
+  state {
+    balance: BigInt = 0z
+    limit: BigInt = 100z
+  }
+
+  invariant {
+    0z <= balance
+    balance <= limit
+  }
+
+  action deposit(amount: BigInt) {
+    if ((0z < amount) && (balance + amount <= limit)) state.copy(balance = balance + amount) else state
+  }
+
+  action withdraw(amount: BigInt) {
+    if ((0z < amount) && (amount <= balance)) state.copy(balance = balance - amount) else state
+  }
+}

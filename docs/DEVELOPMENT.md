@@ -29,14 +29,16 @@ The sbt project `root` depends on `kernel`. The kernel compiles against the Scal
 | `backend` | Output for LLVM, C and the JVM |
 | `extract` | Erasure of proofs, and Scala, TypeScript, JavaScript, Haskell and OCaml output |
 | `lsp` | The language server |
-| `ai`, `ui` | The proof server for AI agents, the REPL and Tautic Studio |
+| `ai`, `ui` | The MCP and proof servers for AI agents, the REPL and Tautic Studio |
 | `/stdlib/`, `/examples/` | The standard library and the [examples](EXAMPLES.md) |
 | `/editors/` | The VS Code and Zed extensions |
+| `/plugins/` | The [plugin for AI agents](AI_AGENT_GUIDE.md) |
 | `/web/` | The browser playground and the [WebAssembly tools](../web/README.md) |
 | `/docs/` | This site and its [translations](TRANSLATING.md) |
 
 ## Measurements and plans
 
 - [Benchmarks against Go and Rust](../benchmarks/README.md)
+- [How well AI agents write Tautic](../bench/ai/README.md)
 - [Lean 4 checks of the kernel](../verification/lean/README.md)
 - [Development roadmap (Japanese)](../ROADMAP.md)

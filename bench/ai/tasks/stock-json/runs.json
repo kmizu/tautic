@@ -1,0 +1,18 @@
+[
+  {
+    "stdin": "{\"items\":[{\"name\":\"tea\",\"quantity\":3},{\"name\":\"jam\",\"quantity\":14}]}\n",
+    "stdout": "total 17\n"
+  },
+  {
+    "stdin": "{\"items\":[]}\n",
+    "stdout": "total 0\n"
+  },
+  {
+    "stdin": "{\"items\":[{\"name\":\"tea\",\"quantity\":\"3\"}]}\n",
+    "stdout": "invalid\n"
+  },
+  {
+    "stdin": "not json\n",
+    "stdout": "invalid\n"
+  }
+]

@@ -31,7 +31,7 @@ error[E090]: Property refuted by concrete counterexample:
 - **信頼できる証明**　小さなカーネルが、すべての証明を改めて検査します。標準ライブラリは公理を使っていません。
 - **そのまま使えるプログラム**　ネイティブ実行ファイル、JAR、WebAssembly にコンパイルできます。Scala、TypeScript、JavaScript、Haskell、OCaml のコードも生成できます。証明は消去されるので、実行時の負担はありません。
 - **揃った道具**　VS Code と Zed の拡張、デバッガー、整形、テスト、ブラウザで動く Playground があります。
-- **AI にも使いやすい設計**　応答は短く構造化されています。AI が誤った証明を書いても、カーネルが受け付けません。
+- **AI にも使いやすい設計**　MCP サーバーと、Claude Code、Codex、Antigravity 用のプラグインがあります。応答は短く構造化されています。AI が誤った証明を書いても、カーネルが受け付けません。
 
 ## インストール
 

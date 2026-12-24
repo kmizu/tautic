@@ -29,14 +29,16 @@ sbt の `root` は `kernel` に依存します。`kernel` のコンパイルに�
 | `backend` | LLVM、C、JVM への出力 |
 | `extract` | 証明の消去と、Scala、TypeScript、JavaScript、Haskell、OCaml への抽出 |
 | `lsp` | 言語サーバー |
-| `ai`、`ui` | AI エージェント向けの証明サーバー、REPL、Tautic Studio |
+| `ai`、`ui` | AI エージェント向けの MCP サーバーと証明サーバー、REPL、Tautic Studio |
 | `/stdlib/`、`/examples/` | 標準ライブラリと[サンプル](EXAMPLES.md) |
 | `/editors/` | VS Code と Zed の拡張 |
+| `/plugins/` | [AI エージェント用のプラグイン](AI_AGENT_GUIDE.md) |
 | `/web/` | ブラウザ版の Playground と [WebAssembly 用のツール](../../web/README.md) |
 | `/docs/` | このサイトと[各言語の訳](../TRANSLATING.md) |
 
 ## 測定と計画
 
 - [Go・Rust との速度比較](../../benchmarks/README.ja.md)
+- [AI エージェントが Tautic をどれだけ書けるかの測定](../../bench/ai/README.md)
 - [Lean 4 によるカーネルの検証](KERNEL_VERIFICATION.md)
 - [開発ロードマップ](../../ROADMAP.md)と[言語を育てる方針](ROADMAP.md)

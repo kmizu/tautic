@@ -1,0 +1,21 @@
+import Prelude.*
+import Nat.*
+import List.*
+
+def total(items: List[Nat]): Nat = {
+  items match {
+    case [] => 0
+    case head :: tail => head + total(tail)
+  }
+}
+
+property totalAppend(xs: List[Nat], ys: List[Nat]): total(xs ++ ys) === total(xs) + total(ys) = by {
+  induction(xs) {
+    case Nil => { refl }
+    case Cons(head, tail, ih) => {
+      simp
+      rewrite(ih)
+      arith
+    }
+  }
+}

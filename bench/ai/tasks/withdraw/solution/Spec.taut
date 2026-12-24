@@ -1,0 +1,11 @@
+import Prelude.*
+import Solution.*
+
+property contract(balance: BigInt, amount: BigInt, positive: 0z <= amount, covered: amount <= balance):
+  (0z <= withdraw(balance, amount, positive, covered)) and (withdraw(balance, amount, positive, covered) + amount === balance) = by {
+  exact(withdraw_ensures(balance, amount, positive, covered))
+}
+property accepted: tryWithdraw(10z, 4z) === Some(6z) = by { refl }
+property everything: tryWithdraw(10z, 10z) === Some(0z) = by { refl }
+property tooMuch: tryWithdraw(10z, 11z) === None[BigInt] = by { refl }
+property negative: tryWithdraw(10z, 0z - 1z) === None[BigInt] = by { refl }

@@ -1,0 +1,33 @@
+[
+  {
+    "args": [
+      "log.txt",
+      "error"
+    ],
+    "files": {
+      "log.txt": "error: a\nok\nan error\n"
+    },
+    "stdout": "2 matching lines\n"
+  },
+  {
+    "args": [
+      "log.txt",
+      "none"
+    ],
+    "files": {
+      "log.txt": "error: a\nok\n"
+    },
+    "stdout": "0 matching lines\n"
+  },
+  {
+    "args": [
+      "missing.txt",
+      "x"
+    ],
+    "stdout": "cannot read missing.txt\n"
+  },
+  {
+    "args": [],
+    "stdout": "usage: FILE WORD\n"
+  }
+]
