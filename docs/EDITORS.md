@@ -14,6 +14,18 @@ Open [HelloApp.taut](../examples/HelloApp.taut) in a trusted project. In VS Code
 
 Zed tasks use a CLI on PATH or the CLI downloaded by the language server in Zed's default data directory. For a custom data directory or a custom LSP launcher, add the launcher's bin directory to PATH. Wait for the first download to complete before running.
 
+## Debugging
+
+Open a program with `def main` in VS Code, click beside a line number to set a breakpoint and press F5. You can also run **Tautic: Debug Current File**. The editor compiles the program to native code without optimization and stops at the breakpoint. Variables appear as in the source, such as `[User("a", 10)]`, and lists and records can be expanded.
+
+- This needs clang 15 or later and LLDB 18 or later with its `lldb-dap` program. On Ubuntu, install `clang` and `lldb`. On macOS, the Xcode command line tools have both. Set `tautic.lldbDapPath` if `lldb-dap` is not found.
+- The program must pass the [ownership check](OWNERSHIP.md). A variable whose value was moved, or that is not set yet, shows `<moved or not set>`.
+- A program that fails at run time stops at that place. Set `"stopOnPanic": false` in `launch.json` to turn this off.
+- The program cannot read what you type in the Debug Console. Set `"stdin": "input.txt"` in `launch.json` to give it a file as standard input.
+- Tail calls remove the caller from the call stack.
+
+The debugger has been tested on Linux. It has not been tried on macOS and Windows yet. Without VS Code, use [LLDB directly](NATIVE_AND_MODEL_CHECKING.md#debug-information).
+
 ## Go to Definition
 
 Open [ScalaStyle.taut](../examples/ScalaStyle.taut) and use **Go to Definition** on `abs` in the proof of `magnitude`. The editor selects the name in `def abs`. The language server also locates arguments, local values, imported declarations and operator aliases. A comment or a string literal has no target.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Debugger: press F5 to stop at breakpoints, step through a program and see its variables as in the source. It needs clang and LLDB 18 or later.
 - Completion knows the expression before a dot and the expected type at the cursor. It works while the code is incomplete and can add a missing import.
 - `match` can be completed with all remaining cases.
 - Rename Symbol also covers types, constructors, `val` definitions and names inside `${...}` in strings.

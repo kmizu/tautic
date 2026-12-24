@@ -159,13 +159,14 @@ class LlvmSuite extends FunSuite {
   llvm("LLDB stops at source lines and sees variables") { dir =>
     assume(NativeCompiler.detect(List(List("lldb"))).isDefined, "requires lldb")
     val exe = build(resources.resolve("Debugging.taut"), dir.resolve("app"), Nil, debug = true).toString
-    val commands = List("b Debugging.taut:12", "b Debugging.taut:19", "b Debugging.taut:24", "run", "frame variable", "bt",
+    val commands = List("command script import editors/lldb/tautic_lldb.py", "b Debugging.taut:12", "b Debugging.taut:19", "b Debugging.taut:24", "run", "frame variable", "bt",
       "c", "c", "frame variable", "c", "frame variable", "p (const char *)&taut_debug_types", "kill")
     val (_, log) = execute("lldb" :: "--no-lldbinit" :: "-b" :: commands.flatMap(List("-o", _)) ::: List(exe)*)
     assert(log.contains("locations = 0") == false && log.contains("no locations") == false, log)
-    for (text <- List("Debugging.taut:19", "(User) u = ", "(String) upper = ", "Debugging.taut:23", "Debugging.taut:24",
+    for (text <- List("Debugging.taut:19", "(User) u = User(\"a\", 10)", "(String) upper = \"a!\"", "Debugging.taut:23", "Debugging.taut:24",
         // `users` was moved into `map`.
-        "(List[User]) users = 9223372036854775809", "(List[User]) older = ", "Debugging.taut:12", "(List[User]) rest = "))
+        "(List[User]) users = <moved or not set>", "(List[User]) older = [User(\"a!\", 11), User(\"b!\", 21)]",
+        "Debugging.taut:12", "(List[User]) rest = [User(\"b!\", 21)]"))
       assert(log.contains(text), s"$text is missing in:\n$log")
     val ir = Files.readString(Path.of(exe + ".ll"))
     assert(ir.contains("DISubprogram(name: \"total\"") && ir.contains("@taut_debug_types"))

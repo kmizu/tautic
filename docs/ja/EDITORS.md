@@ -14,6 +14,18 @@ Windows の PowerShell では `.\bin\tautic.cmd check examples\ScalaStyle.taut` 
 
 Zed の実行タスクは PATH 上の CLI を優先し、なければ言語サーバーが標準のデータディレクトリに取得した CLI を使います。初回のダウンロードが終わるまで待ってください。保存先や LSP のランチャーを独自に設定した場合は、ランチャーのあるディレクトリを PATH に追加してください。
 
+## デバッグ
+
+VS Code で `def main` のあるプログラムを開き、行番号の左をクリックしてブレークポイントを置き、F5 を押します。**Tautic: Debug Current File** でも始められます。最適化なしのネイティブコードにコンパイルし、ブレークポイントで止まります。変数は `[User("a", 10)]` のようにソースと同じ書き方で表示し、リストやレコードは展開できます。
+
+- clang 15 以降と、`lldb-dap` を含む LLDB 18 以降が必要です。Ubuntu では `clang` と `lldb` をインストールします。macOS では Xcode のコマンドラインツールに両方が入っています。`lldb-dap` が見つからないときは `tautic.lldbDapPath` を設定してください。
+- プログラムが[所有権の検査](OWNERSHIP.md)に通る必要があります。値が移動した後の変数と、まだ値のない変数は `<moved or not set>` と表示します。
+- 実行時に失敗したプログラムは、その場所で止まります。止めない場合は `launch.json` に `"stopOnPanic": false` を書きます。
+- デバッグコンソールからは入力を渡せません。入力を読むプログラムでは、`launch.json` の `"stdin": "input.txt"` で標準入力にするファイルを指定します。
+- 末尾呼び出しをすると、呼び出し元は呼び出し履歴から消えます。
+
+Linux で動作を確認しました。macOS と Windows ではまだ試していません。VS Code を使わない場合は、[LLDB を直接](NATIVE_AND_MODEL_CHECKING.md#デバッグ情報)使えます。
+
 ## 定義へ移動
 
 [ScalaStyle.taut](../../examples/ScalaStyle.taut) の `property magnitude` にある `abs` にカーソルを置き、**定義へ移動** を実行すると、`def abs` の名前の位置に移ります。引数、ローカル変数、インポートした宣言、記号演算子の別名にも移動できます。コメントや文字列の中の名前は対象外です。

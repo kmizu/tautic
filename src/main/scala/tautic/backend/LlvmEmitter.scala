@@ -108,7 +108,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
 
   private def definition(d: OwnedDef, mask: Int): Unit = {
     val symbol = variant(d.name, mask)
-    val f = new Fn(debug.flatMap(g => g.definition(d.name).map((name, span) => Site(name, g.function(name, symbol.drop(2).dropRight(1), span), span))))
+    val f = new Fn(debug.flatMap(g => g.definition(d.name).map((name, span) => Site(name, g.function(name, span), span))))
     val ps = d.params.zipWithIndex.map { case ((v, own), i) =>
       f.parameter(v, s"%a$i", own || (mask >> i & 1) == 1, i)
       s"i64 %a$i"
@@ -589,7 +589,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
       val captures = borrowed ++ owned
       val f = new Fn(site.map { x =>
         val here = debug.get.positions(c).getOrElse(span)
-        x.copy(name = s"${x.name}.fn", scope = debug.get.function(s"${x.name}.fn", name.drop(1), here), span = here)
+        x.copy(name = s"${x.name}.fn", scope = debug.get.function(s"${x.name}.fn", here), span = here)
       })
       for (((v, _), i) <- captures.zipWithIndex) f.capture(v, i)
       val lent = c.params.zipWithIndex.collect { case ((v, true), i) if !isWord(v.ty) => 1 << i }.sum

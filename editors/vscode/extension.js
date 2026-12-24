@@ -53,6 +53,7 @@ exports.activate = async context => {
   }));
   const view = require('./infoview').install(context, () => client);
   refresh = view.refresh;
+  require('./debug').install(context);
   watcher = vscode.workspace.createFileSystemWatcher('**/*.taut');
   context.subscriptions.push(watcher);
   context.subscriptions.push(vscode.commands.registerCommand('tautic.test', async () => {

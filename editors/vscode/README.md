@@ -9,6 +9,7 @@
 - **Go to Definition, Find All References and Rename Symbol** across the workspace, including names inside `${...}` in strings.
 - **Ownership** marks on parameters, and a quick fix for a value that is used after it was moved.
 - **InfoView**, which shows the goals and the proof tree at the cursor.
+- **Debugger** with breakpoints, steps and variables shown as in the source.
 - **Run, Test and Format** for the current file.
 
 ![Ownership marks and a quick fix](https://raw.githubusercontent.com/kmizu/tautic/main/docs/assets/vscode-ownership.png)
@@ -25,6 +26,12 @@ Click ▶ or run **Tautic: Run Current File** to save and run a program with `de
 
 **Tautic: Test Current File** runs the cases in the `.test.json` file next to the program. See [scenario tests](https://github.com/kmizu/tautic/blob/main/docs/TOOLING.md).
 
+## Debug
+
+Set a breakpoint and press F5. This needs clang 15 or later and LLDB 18 or later. It has been tested on Linux. See [Debugging](https://github.com/kmizu/tautic/blob/main/docs/EDITORS.md#debugging).
+
+![A program stopped at a breakpoint](https://raw.githubusercontent.com/kmizu/tautic/main/docs/assets/vscode-debugger.png)
+
 ## Follow a proof
 
 Run **Tautic: Open InfoView** to see the goals beside the editor. The proof tree shows premises above conclusions. Select a formula to jump to its tactic, use the arrows to step through the proof, or choose **After** to see the result. **Tautic: Pin or Unpin InfoView** keeps a snapshot while you move the cursor.
@@ -36,6 +43,7 @@ Hover over a tactic to see its input state. On a hole such as `?todo`, Quick Fix
 | Setting | Meaning |
 | --- | --- |
 | `tautic.executablePath` | Absolute path of a `tautic` launcher. If empty, a CLI on PATH is used, then the bundled one. Run **Tautic: Restart Language Server** after a change. |
+| `tautic.lldbDapPath` | Absolute path of `lldb-dap` for the debugger. If empty, PATH and the usual places are searched. |
 | `tautic.ownership.diagnostics` | How ownership errors appear: `information` (default), `warning`, `error` or `off`. They only prevent native builds. |
 | `tautic.ownership.hints` | Shows `own`, `borrow` and `once` before parameters. On by default. |
 
