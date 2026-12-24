@@ -22,7 +22,30 @@ object Main {
 
   val Version: String = Option(getClass.getPackage.getImplementationVersion).getOrElse("0.1.8")
 
+  // Checking and interpretation recurse with the depth of the data. The stack is
+  // reserved address space, so small programs do not use this much memory.
+  private val StackBytes: Long = 1L << 30
+
   def main(args: Array[String]): Unit = {
+    val worker = new Thread(null, () => {
+      try dispatch(args) catch {
+        case _: StackOverflowError =>
+          System.err.println("Error: The recursion depth limit was exceeded")
+          sys.exit(1)
+        case e: tautic.kernel.FuelExceededException =>
+          System.err.println(s"Error: ${e.getMessage}")
+          sys.exit(1)
+      }
+    }, "main", StackBytes)
+    worker.setUncaughtExceptionHandler { (_, e) =>
+      e.printStackTrace()
+      sys.exit(1)
+    }
+    worker.start()
+    worker.join()
+  }
+
+  private def dispatch(args: Array[String]): Unit = {
     if (args.isEmpty) {
       printUsage()
       return
@@ -492,8 +515,8 @@ object Main {
         if (f.ok) {
           println(f"  [PASS] ${f.file.toString}%-35s  properties=${f.properties}%2d  axiomFree=${f.isAxiomFree}%-5s  (${f.elapsedMs}ms)")
         } else {
-          val msg = f.diagnostic.map(d => s"${d.code}: ${d.message}").getOrElse("failed")
-          println(f"  [FAIL] ${f.file.toString}%-35s  $msg")
+          println(s"  [FAIL] ${f.file}")
+          f.errorLines.foreach(line => println(s"         $line"))
         }
       }
       if (report.artifacts.nonEmpty) {
@@ -595,21 +618,22 @@ object Main {
     val jsonMode = format == "json" || aiMode
     val initialEnv = ElabEnv(searchPaths = searchPaths)
 
-    Elaborator.checkFile(filePath, initialEnv) match {
-      case Left(diag) =>
+    Elaborator.checkFileAll(filePath, initialEnv) match {
+      case Left(errors) =>
         if (aiMode) {
-          val status = if (diag.code == "E090") "REFUTED" else "ERROR"
+          val status = if (errors.head.code == "E090") "REFUTED" else "ERROR"
           println(
             Json.obj(
               "ok" -> Json.Bool(false),
               "status" -> Json.Str(status),
-              "diagnostics" -> Json.Arr(List(diag.toJson))
+              "diagnostics" -> Json.Arr(errors.map(_.toJson))
             ).pretty
           )
         } else if (jsonMode) {
-          println(Json.obj("ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(List(diag.toJson))).pretty)
+          println(Json.obj("ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(errors.map(_.toJson))).pretty)
         } else {
-          System.err.print(formatDiagnostic(diag))
+          System.err.print(errors.map(formatDiagnostic).mkString("\n"))
+          if (errors.size > 1) System.err.println(s"\n${errors.size} errors")
         }
         sys.exit(1)
 
@@ -911,12 +935,11 @@ object Main {
               "elapsedMs" -> Json.Num(o.elapsedMs.toDouble)
             )
           else
-            Json.obj(
+            Json.Obj(List(
               "file" -> Json.Str(o.file.toString),
               "ok" -> Json.Bool(false),
-              "error" -> Json.Str(o.diagnostic.map(d => s"${d.code}: ${d.message}").getOrElse("failed")),
               "elapsedMs" -> Json.Num(o.elapsedMs.toDouble)
-            )
+            ) ++ o.errorFields)
         }
         val errors = if (files.isEmpty) reports.head.field("error").map("error" -> _) else None
         println(Json.Obj(List(
@@ -929,8 +952,8 @@ object Main {
           if (o.ok) {
             println(f"  [PASS        ] ${o.file.toString}%-35s  properties=${o.properties}%2d  axiomFree=${o.isAxiomFree}%-5s  (${o.elapsedMs}ms)")
           } else {
-            val msg = o.diagnostic.map(d => s"${d.code}: ${d.message}").getOrElse("failed")
-            println(f"  [FAIL        ] ${o.file.toString}%-35s  $msg")
+            println(s"  [FAIL        ] ${o.file}")
+            o.errorLines.foreach(line => println(s"                 $line"))
           }
         }
         println(s"\nVerified ${files.length} file(s); status: ${if (allPassed) "ALL PASSED" else "FAILED"}")

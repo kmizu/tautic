@@ -392,7 +392,7 @@ object NativeCompiler {
            |    $failCase
            |  }
            |
-           |  def main(args: Array[String]): scala.Unit = {
+           |  private def start(args: Array[String]): scala.Unit = {
            |    val argv = args.foldRight[List[String]](List.Nil[String]())((h, t) => List.Cons[String](h, t))
            |    try {
            |      $entry
@@ -401,11 +401,11 @@ object NativeCompiler {
            |    }
            |  }""".stripMargin
       } else if (mainDeclOpt.isDefined) {
-        s"""  def main(args: Array[String]): scala.Unit = {
+        s"""  private def start(args: Array[String]): scala.Unit = {
            |    utfOut.println($modName.main)
            |  }""".stripMargin
       } else {
-        s"""  def main(args: Array[String]): scala.Unit = {
+        s"""  private def start(args: Array[String]): scala.Unit = {
            |    println("Compiled verified Tautic module '$modName' (0 axioms).")
            |  }""".stripMargin
       }
@@ -419,6 +419,22 @@ object NativeCompiler {
          |  private lazy val utfErr = new java.io.PrintStream(System.err, true, java.nio.charset.StandardCharsets.UTF_8)
          |  private lazy val utfIn = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, java.nio.charset.StandardCharsets.UTF_8))
          |$driverBody
+         |
+         |  // Recursion depth follows the size of the data, so use a large reserved stack.
+         |  def main(args: Array[String]): scala.Unit = {
+         |    val worker = new Thread(null, () => {
+         |      try start(args) catch {
+         |        case _: StackOverflowError =>
+         |          utfErr.println("Error: The recursion depth limit was exceeded")
+         |          sys.exit(1)
+         |        case e: Throwable =>
+         |          e.printStackTrace()
+         |          sys.exit(1)
+         |      }
+         |    }, "main", 1L << 30)
+         |    worker.start()
+         |    worker.join()
+         |  }
          |}
          |""".stripMargin
 

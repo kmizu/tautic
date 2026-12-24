@@ -88,6 +88,7 @@ run_cmd do
 #print axioms Tautic.Control.Caller.members_correct
 #print axioms Tautic.Control.Caller.locals_correct
 #print axioms Tautic.Control.Caller.applyType_correct
+#print axioms Tautic.Binding.inst_unused
 #print axioms Tautic.Control.Caller.traverse_correct
 #print axioms Tautic.Control.Caller.Layout.flag_eq
 #print axioms Tautic.Control.Caller.Layout.built

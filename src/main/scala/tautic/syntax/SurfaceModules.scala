@@ -20,7 +20,10 @@ final class ModuleSurface private[syntax] (
   private[tautic] def editorTokens: Vector[Token] = resolved.getOrElse(tokens)
   private[tautic] def spelling(span: Span): String = source.slice(span.start.offset, span.end.offset)
 
-  def parse(): Either[Diagnostic, List[TopDecl]] = Parser.parseResolved(file, source, resolved, visible)
+  def parse(): Either[Diagnostic, List[TopDecl]] = parseAll().left.map(_.head)
+
+  /** Like `parse`, with one syntax error for each broken declaration. */
+  def parseAll(): Either[List[Diagnostic], List[TopDecl]] = Parser.parseResolved(file, source, resolved, visible)
 
   /** Editor positions use the same longest match as the parser, including adjacent symbols. */
   def symbolReferences: Vector[(Span, String)] =

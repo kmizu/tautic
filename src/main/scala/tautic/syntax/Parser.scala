@@ -38,14 +38,14 @@ object Parser {
     SurfaceModules.resolve(file, source, paths).flatMap(_.parse())
 
   private[syntax] def parseResolved(file: String, source: String, tokens: => Either[Diagnostic, Vector[Token]],
-                                    operators: Map[String, Operator]): Either[Diagnostic, List[TopDecl]] = {
+                                    operators: Map[String, Operator]): Either[List[Diagnostic], List[TopDecl]] = {
     val key = ParseKey(file, source, operators.map { case (name, op) =>
       name -> ((op.fixity, op.precedence, op.associativity, op.origin, op.symbol))
     })
     trees.synchronized(trees.get(key)) match {
       case Some(ds) => Right(ds)
       case None =>
-        tokens.flatMap(ts => new ParserState(ts, operators).parseTopDecls()).map { ds =>
+        tokens.left.map(List(_)).flatMap(ts => new ParserState(ts, operators).parseTopDecls()).map { ds =>
           trees.synchronized {
             if (trees.size >= 128) trees.remove(trees.head._1)
             trees(key) = ds
@@ -76,6 +76,7 @@ object Parser {
       state.parseTacticListUntil(TokenKind.Eof)
     }
 
+  private final class LostSync extends RuntimeException
   private final class ParseAbort(val diagnostic: Diagnostic) extends RuntimeException(diagnostic.message)
 
   private final class ParserState(tokens: Vector[Token], operators: Map[String, Operator]) {
@@ -120,19 +121,61 @@ object Parser {
       if (current.kind == TokenKind.Eof) Right(())
       else Left(Diagnostic(Diagnostic.Severity.Error, "P003", s"Unexpected trailing token ${current.kind}", current.span))
 
-    def parseTopDecls(): Either[Diagnostic, List[TopDecl]] = {
+    private val syntaxErrors = scala.collection.mutable.ListBuffer.empty[Diagnostic]
+
+    /** Parse the whole file. A syntax error skips to the next declaration, so
+     *  the list on the left holds the first error of each broken declaration. */
+    def parseTopDecls(): Either[List[Diagnostic], List[TopDecl]] = {
+      val decls = List.newBuilder[TopDecl]
       try {
-        val decls = List.newBuilder[TopDecl]
         skipSemis()
         while (current.kind != TokenKind.Eof) {
-          decls += parseTopDecl()
+          decls ++= declOrSkip()
           skipSemis()
         }
-        Right(decls.result())
       } catch {
-        case abort: ParseAbort => Left(abort.diagnostic)
+        case _: LostSync => ()
+      }
+      if (syntaxErrors.isEmpty) Right(decls.result()) else Left(syntaxErrors.toList)
+    }
+
+    private def declOrSkip(): Option[TopDecl] = {
+      val start = position
+      try Some(parseTopDecl())
+      catch {
+        case abort: ParseAbort =>
+          syntaxErrors += abort.diagnostic
+          position = nextDeclaration(start, position).getOrElse(throw new LostSync)
+          None
       }
     }
+
+    /** The declaration after a broken one, or the brace closing its object.
+     *  Nothing after an unbalanced declaration can be trusted. */
+    private def nextDeclaration(start: Int, failedAt: Int): Option[Int] = {
+      var depth = 0
+      var i = start
+      while (tokens(i).kind != TokenKind.Eof) {
+        val beyond = i > start && i >= failedAt
+        if (beyond && depth == 0 && (tokens(i).kind == TokenKind.RBrace || startsDeclaration(i))) return Some(i)
+        tokens(i).kind match {
+          case TokenKind.LBrace | TokenKind.LParen | TokenKind.LBracket => depth += 1
+          case TokenKind.RBrace | TokenKind.RParen | TokenKind.RBracket => depth -= 1
+          case _ => ()
+        }
+        i += 1
+      }
+      Option.when(depth == 0)(i)
+    }
+
+    private def startsDeclaration(i: Int): Boolean =
+      tokens(i - 1).span.end.line < tokens(i).span.start.line && (tokens(i).kind match {
+        case TokenKind.KwObject | TokenKind.KwImport | TokenKind.KwEnum | TokenKind.KwDef | TokenKind.KwPartial |
+             TokenKind.KwMutual | TokenKind.KwProperty | TokenKind.KwSpec | TokenKind.KwVal | TokenKind.KwAxiom |
+             TokenKind.Annotation(_) | TokenKind.Directive(_) | TokenKind.Ident("prefix" | "infix" | "machine") => true
+        case TokenKind.KwCase => tokens(math.min(i + 1, tokens.length - 1)).kind == TokenKind.KwClass
+        case _ => false
+      })
 
     def parseExpr(): Either[Diagnostic, SurfaceExpr] = {
       try {
@@ -231,7 +274,7 @@ object Parser {
       val decls = List.newBuilder[TopDecl]
       skipSemis()
       while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
-        decls += parseTopDecl()
+        decls ++= declOrSkip()
         skipSemis()
       }
       val end = expect(TokenKind.RBrace, "'}' to close object body")

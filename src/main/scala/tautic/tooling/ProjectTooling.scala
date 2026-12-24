@@ -28,9 +28,23 @@ final case class FileCheckOutcome(
   isTotal: Boolean,
   axiomsUsed: Set[String],
   partialFunctions: Set[String],
-  diagnostic: Option[Diagnostic],
+  diagnostics: List[Diagnostic],
   elapsedMs: Long
-)
+) {
+  def diagnostic: Option[Diagnostic] = diagnostics.headOption
+
+  /** One line per error, without source excerpts. */
+  def errorLines: List[String] =
+    if (diagnostics.isEmpty) List("failed")
+    else diagnostics.map { d =>
+      val at = if (d.span.start.line > 0) s"${d.span.start.line}:${d.span.start.col}: " else ""
+      s"$at${d.code}: ${d.message}"
+    }
+
+  private[tautic] def errorFields: List[(String, Json)] = List(
+    "error" -> diagnostic.map(d => Json.Str(s"${d.code}: ${d.message}")).getOrElse(Json.Null),
+    "diagnostics" -> Json.Arr(diagnostics.map(_.toJson)))
+}
 
 final case class BuildArtifact(
   sourceFile: Path,
@@ -48,15 +62,14 @@ final case class BuildReport(
     "ok" -> Json.Bool(ok),
     "project" -> Json.Str(config.name),
     "files" -> Json.Arr(checkedFiles.map { f =>
-      Json.obj(
+      Json.Obj(List(
         "file" -> Json.Str(f.file.toString),
         "ok" -> Json.Bool(f.ok),
         "properties" -> Json.Num(f.properties),
         "isAxiomFree" -> Json.Bool(f.isAxiomFree),
         "isTotal" -> Json.Bool(f.isTotal),
-        "elapsedMs" -> Json.Num(f.elapsedMs.toDouble),
-        "error" -> f.diagnostic.map(d => Json.Str(s"${d.code}: ${d.message}")).getOrElse(Json.Null)
-      )
+        "elapsedMs" -> Json.Num(f.elapsedMs.toDouble)
+      ) ++ f.errorFields)
     }),
     "artifacts" -> Json.Arr(artifacts.map { a =>
       Json.obj(
@@ -175,7 +188,7 @@ object ProjectTooling {
     val message = if (Files.notExists(path)) s"Path does not exist: $path"
                   else s"No .taut sources found in $path"
     val error = Diagnostic(Diagnostic.Severity.Error, "E001", message, Span.synthetic)
-    FileCheckOutcome(path, false, 0, 0, 0, false, false, Set.empty, Set.empty, Some(error), 0L)
+    FileCheckOutcome(path, false, 0, 0, 0, false, false, Set.empty, Set.empty, List(error), 0L)
   }
 
   /** Scaffold a new Tautic project (`tautic.toml`, `src/Main.taut`, `.github/workflows/tautic.yml`). */
@@ -318,7 +331,7 @@ object ProjectTooling {
     onLookup: (Path, Span) => Unit = (_, _) => ()
   ): FileCheckOutcome = {
     val started = System.nanoTime()
-    val res = Elaborator.checkFile(file, ElabEnv(searchPaths = searchPaths), onLookup)
+    val res = Elaborator.checkFileAll(file, ElabEnv(searchPaths = searchPaths), onLookup)
     val elapsedMs = (System.nanoTime() - started) / 1_000_000L
     res match {
       case Right(env) =>
@@ -343,10 +356,10 @@ object ProjectTooling {
           isTotal = partials.isEmpty,
           axiomsUsed = axioms,
           partialFunctions = partials,
-          diagnostic = diagOpt,
+          diagnostics = diagOpt.toList,
           elapsedMs = elapsedMs
         )
-      case Left(diag) =>
+      case Left(errors) =>
         FileCheckOutcome(
           file = file,
           ok = false,
@@ -357,7 +370,7 @@ object ProjectTooling {
           isTotal = false,
           axiomsUsed = Set.empty,
           partialFunctions = Set.empty,
-          diagnostic = Some(diag),
+          diagnostics = errors,
           elapsedMs = elapsedMs
         )
     }
@@ -386,11 +399,11 @@ object ProjectTooling {
 
     for (file <- files) {
       val started = System.nanoTime()
-      Elaborator.checkFile(file, ElabEnv(searchPaths = searchPaths)) match {
-        case Left(diag) =>
+      Elaborator.checkFileAll(file, ElabEnv(searchPaths = searchPaths)) match {
+        case Left(errors) =>
           allOk = false
           val elapsedMs = (System.nanoTime() - started) / 1_000_000L
-          outcomes += FileCheckOutcome(file, ok = false, 0, 0, 0, false, false, Set.empty, Set.empty, Some(diag), elapsedMs)
+          outcomes += FileCheckOutcome(file, ok = false, 0, 0, 0, false, false, Set.empty, Set.empty, errors, elapsedMs)
         case Right(env) =>
           val axioms = env.kernelEnv.allAxiomsUsed
           val partials = env.kernelEnv.allPartialDefs
@@ -409,7 +422,7 @@ object ProjectTooling {
             isTotal = partials.isEmpty,
             axiomsUsed = axioms,
             partialFunctions = partials,
-            diagnostic = None,
+            diagnostics = Nil,
             elapsedMs = elapsedMs
           )
           if (ok) {
@@ -455,8 +468,8 @@ object ProjectTooling {
           if (out.ok)
             println(f"  [PASS] ${out.file.toString}%-35s  properties=${out.properties}%2d  axiomFree=${out.isAxiomFree}%-5s  (${out.elapsedMs}ms)")
           else {
-            val msg = out.diagnostic.map(d => s"${d.code}: ${d.message}").getOrElse("failed")
-            println(f"  [FAIL] ${out.file.toString}%-35s  $msg")
+            println(s"  [FAIL] ${out.file}")
+            out.errorLines.foreach(line => println(s"         $line"))
           }
         }
         val status = if (batch.total == 0) s"No .taut sources under $targetPath."

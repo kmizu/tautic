@@ -35,6 +35,12 @@ C targets NUL-free UTF-8 text. Native paths and arguments on Windows still depen
 
 ---
 
+### Recursion depth and large values
+
+`run`, native binaries and JARs run the program's main thread on a 1 GiB reserved stack, so ordinary non-tail recursion over 100,000 elements works. The system commits only the pages that are used, and a native binary tries smaller stacks when the system refuses this size. Child tasks started by the parallel effects keep the default stack. When you build generated C yourself on POSIX, pass `-pthread`.
+
+`Nat` is unary at run time. Use `BigInt` for large numbers, since a `Nat` literal of 100,000 takes a C compiler minutes to compile.
+
 ## 2. Built-in Explicit-State BFS Model Checker (`#model_check`)
 
 A machine's kernel-checked inductive proof covers every reachable state. The model checker uses breadth-first search to examine concrete executions within a recorded depth and set of action arguments. It can report a witness or a counterexample.

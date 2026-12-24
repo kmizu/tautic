@@ -1,0 +1,68 @@
+package tautic.elab
+
+import scala.collection.mutable
+import tautic.syntax.{SurfaceExpr, TopDecl}
+import tautic.util.{Diagnostic, Span}
+
+/**
+ * Collects the errors of one check, so a file reports every independent mistake at once.
+ *
+ * A declaration that uses a name from a failed one is skipped: its own errors would
+ * mostly repeat the first mistake. A check that logged anything never succeeds.
+ */
+final class DiagnosticLog {
+  private val found = mutable.ListBuffer.empty[Diagnostic]
+  private val broken = mutable.Set.empty[String]
+
+  def all: List[Diagnostic] = found.toList
+
+  private[elab] def add(diagnostic: Diagnostic): Unit =
+    // An error inside an object or import reaches the enclosing declaration too.
+    if (!found.exists(_ eq diagnostic)) found += diagnostic
+
+  private[elab] def fail(decl: TopDecl): Unit = broken ++= DiagnosticLog.names(decl)
+
+  private[elab] def follows(decl: TopDecl): Boolean =
+    broken.nonEmpty && DiagnosticLog.mentions(decl, broken)
+}
+
+private object DiagnosticLog {
+  // These register rules for automation. Later proofs can need them without naming them.
+  private val automation = Set("simp", "hint", "wf")
+
+  /** Whether the declarations after a failed one can still be checked fairly. */
+  def isolated(decl: TopDecl): Boolean = {
+    val annotations = decl match {
+      case _: (TopDecl.ModuleDecl | TopDecl.ImportDecl | TopDecl.MachineDecl) => return false
+      case d: TopDecl.DefDecl => d.annotations
+      case d: TopDecl.MutualDecl => d.declarations.flatMap(_.annotations)
+      case d: TopDecl.EnumDecl => d.annotations
+      case d: TopDecl.CaseClassDecl => d.annotations
+      case d: TopDecl.ValDecl => d.annotations
+      case d: TopDecl.AxiomDecl => d.annotations
+      case _: TopDecl.DirectiveDecl => Nil
+    }
+    !annotations.exists(a => automation(a.name))
+  }
+
+  def names(decl: TopDecl): List[String] = decl match {
+    case d: TopDecl.DefDecl => List(d.name)
+    case d: TopDecl.MutualDecl => d.declarations.map(_.name)
+    case d: TopDecl.EnumDecl => d.name :: d.cases.map(_.name)
+    case d: TopDecl.CaseClassDecl => d.name :: d.fields.map(_.name)
+    case d: TopDecl.ValDecl => List(d.name)
+    case d: TopDecl.AxiomDecl => List(d.name)
+    case _ => Nil
+  }
+
+  // Names occur in expressions, patterns, tactics and selections. A local variable
+  // with the same name only postpones that declaration to the next check.
+  def mentions(value: Any, names: String => Boolean): Boolean = value match {
+    case s: String => names(s)
+    case _: Span => false
+    case _: SurfaceExpr.StrLitExpr => false
+    case xs: Iterable[?] => xs.exists(mentions(_, names))
+    case p: Product => p.productIterator.exists(mentions(_, names))
+    case _ => false
+  }
+}

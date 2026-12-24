@@ -86,7 +86,8 @@ final case class ElabEnv(
   skipModelCheckDirectives: Boolean = false,
   proofTrace: Option[tautic.tactic.ProofTrace] = None,
   sourceOverrides: Map[Path, String] = Map.empty,
-  onSource: Option[(ModuleSurface, List[TopDecl]) => Unit] = None
+  onSource: Option[(ModuleSurface, List[TopDecl]) => Unit] = None,
+  log: Option[DiagnosticLog] = None
 ) {
   def callbackModes(name: String): List[List[String]] =
     ownership.get(name).toList.flatMap(_.modes.map(_.callback.toList.flatten.map(
@@ -159,7 +160,11 @@ object Elaborator {
     val paths = SurfaceModules.searchPaths(file, initialEnv.searchPaths)
     SurfaceModules.resolve(file, source, paths, initialEnv.operators, overrides = initialEnv.sourceOverrides,
       onLookup = onLookup).flatMap { surface =>
-      surface.parse().flatMap { decls =>
+      val parsed = surface.parseAll().left.map { errors =>
+        initialEnv.log.foreach(log => errors.foreach(log.add))
+        errors.head
+      }
+      parsed.flatMap { decls =>
         initialEnv.onSource.foreach(_(surface, decls))
         elaborateDecls(initialEnv.copy(operators = surface.visible, searchPaths = paths), decls)
       }
@@ -209,16 +214,52 @@ object Elaborator {
     ordered.result()
   }
 
+  /** Check a file and report every independent error, in source order of the declarations. */
+  private[tautic] def checkFileAll(path: Path, initialEnv: ElabEnv,
+                                   onLookup: (Path, Span) => Unit = (_, _) => ()): Either[List[Diagnostic], ElabEnv] =
+    collectErrors(initialEnv)(checkFile(path, _, onLookup))
+
+  private[tautic] def collectErrors(initialEnv: ElabEnv)(
+    check: ElabEnv => Either[Diagnostic, ElabEnv]
+  ): Either[List[Diagnostic], ElabEnv] = {
+    val log = new DiagnosticLog
+    check(initialEnv.copy(log = Some(log))) match {
+      case Left(first) => Left(if (log.all.isEmpty) List(first) else log.all)
+      case Right(env) => Right(env.copy(log = None))
+    }
+  }
+
   def elaborateDecls(initialEnv: ElabEnv, decls: List[TopDecl]): Either[Diagnostic, ElabEnv] = {
     boundary {
       var currentEnv = initialEnv
+      var first: Option[Diagnostic] = None
       for (decl <- orderOperators(initialEnv, decls)) {
-        elaborateDecl(currentEnv, decl) match {
-          case Left(err)      => break(Left(err))
+        if (initialEnv.log.exists(_.follows(decl))) initialEnv.log.foreach(_.fail(decl))
+        else elaborateWithinLimits(currentEnv, decl) match {
           case Right(nextEnv) => currentEnv = nextEnv
+          case Left(err) =>
+            first = first.orElse(Some(err))
+            initialEnv.log match {
+              case Some(log) if DiagnosticLog.isolated(decl) =>
+                log.add(err)
+                log.fail(decl)
+              case log =>
+                log.foreach(_.add(err))
+                break(Left(first.get))
+            }
         }
       }
-      Right(currentEnv)
+      first.toLeft(currentEnv)
+    }
+  }
+
+  // A resource limit is an error at the declaration that reached it, not a crash.
+  private def elaborateWithinLimits(env: ElabEnv, decl: TopDecl): Either[Diagnostic, ElabEnv] = {
+    def limit(message: String) = Left(Diagnostic(Diagnostic.Severity.Error, "E034", message, decl.span,
+      hint = Some("A closed computation runs during checking. Take the large input as a parameter or read it at run time")))
+    try elaborateDecl(env, decl) catch {
+      case _: StackOverflowError => limit("Checking this declaration exceeded the recursion depth limit")
+      case _: FuelExceededException => limit("Checking this declaration exceeded the normalization step limit")
     }
   }
 
@@ -2242,10 +2283,10 @@ object Elaborator {
       if (!env.kernelEnv.inductives.contains("Nat")) {
         Left(Diagnostic(Diagnostic.Severity.Error, "E050", s"Integer literal '$value' requires 'Nat' to be in scope", span))
       } else {
-        def buildNat(n: Int): Term =
-          if (n <= 0) Term.Ctor("Nat", "Zero")
-          else Term.App(Term.Ctor("Nat", "Succ"), buildNat(n - 1))
-        Right((buildNat(value), Term.Ind("Nat"), env))
+        val numeral = (0 until value).foldLeft[Term](Term.Ctor("Nat", "Zero")) { (n, _) =>
+          Term.App(Term.Ctor("Nat", "Succ"), n)
+        }
+        Right((numeral, Term.Ind("Nat"), env))
       }
 
     case SurfaceExpr.ZLitExpr(value, _) =>
@@ -3139,7 +3180,12 @@ object Elaborator {
               case Right((argTerm, nextEnv)) =>
                 curEnv = nextEnv
                 curFn = Term.App(curFn, argTerm)
-                val argVal = NbE.evaluate(curEnv.kernelEnv, evalEnv, metaCtx.zonk(argTerm, localCtx.depth), fuel)
+                // Only a dependent result needs the value. Running a closed argument
+                // here would execute the program while checking it.
+                val argVal =
+                  if (Term.freeVarOccurs(codClosure.bodyTerm, 0))
+                    NbE.evaluate(curEnv.kernelEnv, evalEnv, metaCtx.zonk(argTerm, localCtx.depth), fuel)
+                  else Value.VSort(Sort.Prop)
                 val nextTyVal = NbE.applyClosure(curEnv.kernelEnv, codClosure, argVal, fuel)
                 curType = NbE.quote(curEnv.kernelEnv, localCtx.depth, nextTyVal, fuel)
             }
