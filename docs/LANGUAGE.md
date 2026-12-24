@@ -190,6 +190,46 @@ mutual {
 }
 ```
 
+### Nested and mutual types
+
+A constructor can put its own type inside another type, as in `List[Rose[A]]`. Types that refer to each other go in one `mutual` block. Functions over them go in a separate `mutual` block, with one function for each type:
+
+```tautic
+object Folders {
+  import Prelude.*
+  import List.*
+
+  mutual {
+    case class Folder(name: String, items: List[Item])
+
+    enum Item {
+      case File(name: String, bytes: BigInt)
+      case Sub(folder: Folder)
+    }
+  }
+
+  mutual {
+    def total(folder: Folder): BigInt = { totals(folder.items) }
+
+    def totals(items: List[Item]): BigInt = {
+      items match {
+        case Nil => 0z
+        case Cons(File(_, bytes), rest) => bytes + totals(rest)
+        case Cons(Sub(folder), rest) => total(folder) + totals(rest)
+      }
+    }
+  }
+}
+```
+
+To prove a fact by induction on such types, write one `property` for each type in a `mutual` block. A recursive call on a smaller part is the induction hypothesis. See [NestedTypes.taut](../examples/NestedTypes.taut).
+
+- The types of a block have the same type parameters and the same universe (`K037`).
+- A type can be nested only where the outer type uses its parameter positively. `List`, `Option` and `Pair` qualify. A type with a field `A => Nat` does not (`K006`).
+- A recursive call must receive a part that a pattern or a field gives. `children.map(size)` is not accepted, so write the function over the list.
+- The `induction` tactic gives hypotheses only for direct fields such as `Expr`, not for the elements of `List[Expr]` or for the other types of the block.
+- `requires`, `ensures` and `termination_by` are not available inside `mutual`.
+
 ### Well-Founded Recursion (`termination_by` / `decreasing_by`)
 Import `WellFounded.*` to write fuel-free general recursive algorithms (such as Euclidean `gcd`, `divNat`, `modNat`, and `quickSort`) backed by 0-axiom constructive `Acc[Nat, Lt]` proofs. All `Acc` and `Lt` proofs live in `Prop` and are completely erased during code extraction:
 

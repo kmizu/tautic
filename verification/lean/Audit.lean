@@ -30,14 +30,24 @@ private def readSort (s : String) : IO SortK := do
   if i > limit then throw (IO.userError "invalid sort")
   return .type i
 
-private def readShape : List Char → IO FieldTy
-  | ['F'] => pure (.other false)
-  | ['X'] => pure (.other true)
-  | ['R'] => pure (.selfApp false)
-  | ['A'] => pure (.selfApp true)
-  | 'N' :: xs => return .pi true (← readShape xs)
-  | 'P' :: xs => return .pi false (← readShape xs)
+private partial def shapeOf : List Char → IO (FieldTy × List Char)
+  | 'F' :: xs => pure (.other false, xs)
+  | 'X' :: xs => pure (.other true, xs)
+  | 'R' :: xs => pure (.selfApp false, xs)
+  | 'A' :: xs => pure (.selfApp true, xs)
+  | 'N' :: xs => return ((← shapeOf xs).map (.pi true) id)
+  | 'P' :: xs => return ((← shapeOf xs).map (.pi false) id)
+  | 'I' :: xs => return ((← shapeOf xs).map (.inst false) id)
+  | 'J' :: xs => return ((← shapeOf xs).map (.inst true) id)
+  | 'B' :: xs => do
+    let (l, xs) ← shapeOf xs
+    let (r, xs) ← shapeOf xs
+    return (.both l r, xs)
   | _ => throw (IO.userError "bad positivity view")
+
+private def readShape (xs : List Char) : IO FieldTy := do
+  let (t, []) ← shapeOf xs | throw (IO.userError "bad positivity view")
+  return t
 
 private def checkCtor (s : SortK) (raw : String) : IO (List Field) := do
   let [fields, indices] := raw.splitOn "/" | throw (IO.userError "bad constructor")
@@ -119,10 +129,10 @@ def main (args : List String) : IO Unit := do
         let bs ← (pieces actual).mapM signature
         unless coverage cs bs do throw (IO.userError s!"branch mismatch: {label} {name}")
         matchCount := matchCount + 1
-      | ["ind", name, ty, singleton, constructors] =>
+      | ["ind", name, ty, singleton, simple, constructors] =>
         let s ← readSort ty
         let cs ← (pieces constructors ";").mapM (checkCtor s)
-        unless (succK s).isSome && (← flag singleton) == (decide (s = .prop) && singletonOK cs) do
+        unless (succK s).isSome && (← flag singleton) == ((← flag simple) && decide (s = .prop) && singletonOK cs) do
           throw (IO.userError s!"invalid sort or singleton flag: {label} {name}")
         inductives := inductives + 1
       | _ => throw (IO.userError s!"invalid structural view: {line}")

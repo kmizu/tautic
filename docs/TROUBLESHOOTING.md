@@ -31,6 +31,14 @@ case List.Cons(head, tail) =>
 
 **Fix:** Do not place the inductive type in function argument positions (`Bad => ...`). Recursive occurrences in function return positions (such as `case Lim(step: Nat => Ord)`) are strictly positive and permitted.
 
+A type may also occur inside another type, as in `case Node(children: List[Rose[A]])`. The other type must use its parameter strictly positively, so `List`, `Option` and `Pair` work, but a type with a field `run: A => Nat` does not. Types that refer to each other go in one `mutual` block, and the rule covers the whole block.
+
+## `K037` — Types in one `mutual` block differ
+
+**Cause:** The types of one `mutual` block must have the same type parameters, with the same types, and the same sort.
+
+**Fix:** Give each type the same parameter list, also where a type does not use every parameter.
+
 ## `K025` — Illegal Elimination of `Prop` into `Type`
 
 **Cause:** `Prop` terms are erased during code extraction. If a computational function inspects `Or[P, Q]` or `Exists[A, P]` to decide which value to return, the erased program would lack the runtime branch information.

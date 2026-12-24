@@ -443,10 +443,11 @@ object Parser {
         fail("P091", s"Rename the field '${LocalNames.readable(name)}'. This file has a private declaration with the same name", at)
       }
 
-    private def parseMutualDecl(): TopDecl.MutualDecl = {
+    private def parseMutualDecl(): TopDecl = {
       val start = expect(TokenKind.KwMutual, "'mutual'")
       expect(TokenKind.LBrace, "'{' to open mutual block")
       val defs = List.newBuilder[TopDecl.DefDecl]
+      val types = List.newBuilder[TopDecl]
       skipSemis()
       while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
         val annotations = parseAnnotations()
@@ -460,13 +461,22 @@ object Parser {
               fail("P007", "Only 'def' declarations can be marked 'partial' inside 'mutual'", partialTok.span)
             }
             defs += parseDefDecl(annotations, isProperty = false, isPartial = true, startOverride = Some(partialTok.span))
+          case TokenKind.KwProperty | TokenKind.KwSpec =>
+            defs += parseDefDecl(annotations, isProperty = true, isPartial = false)
+          case TokenKind.KwEnum => types += parseEnumDecl(annotations)
+          case TokenKind.KwCase => types += parseCaseClassDecl(annotations)
           case other =>
-            fail("P008", s"Expected 'def' or 'partial def' inside 'mutual { ... }', found $other")
+            fail("P008", s"Expected 'def', 'property', 'enum' or 'case class' inside 'mutual { ... }', found $other")
         }
         skipSemis()
       }
       val end = expect(TokenKind.RBrace, "'}' to close mutual block")
-      TopDecl.MutualDecl(defs.result(), start.span.merge(end.span))
+      val span = start.span.merge(end.span)
+      (defs.result(), types.result()) match {
+        case (fs, Nil) => TopDecl.MutualDecl(fs, span)
+        case (Nil, ts) => TopDecl.MutualTypes(ts, span)
+        case _ => fail("P008", "Put the types and the functions in separate 'mutual' blocks", start.span)
+      }
     }
 
     private def parseDefDecl(

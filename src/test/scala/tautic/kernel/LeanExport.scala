@@ -31,13 +31,33 @@ object LeanExport {
   }
 
   // Preserve all Pi domains and the ultimate application head separately.
-  private def shape(name: String, t: Term): String = t match {
-    case Term.Pi(_, dom, cod) => (if (globals(dom)(name)) "N" else "P") + shape(name, cod)
-    case other =>
-      val (head, args) = Term.splitApps(other)
-      if (head == Term.Ind(name)) {
-        if (globals(args)(name)) "A" else "R"
-      } else if (globals(other)(name)) "X" else "F"
+  // An instance of a container lists the fields of its constructors; `seen` holds the instances around it.
+  private def shape(env: KernelEnv, names: Set[String], ctx: LocalCtx, t: Term, seen: Set[(String, List[Term])]): String = {
+    def in(x: Any) = globals(x).exists(names)
+    t match {
+      case Term.Pi(n, dom, cod) => (if (in(dom)) "N" else "P") + shape(env, names, ctx.push(n, dom), cod, seen)
+      case other =>
+        Term.splitApps(other) match {
+          case (Term.Ind(n), args) if names(n) => if (in(args)) "A" else "R"
+          case _ if !in(other) => "F"
+          case (Term.Ind(n), args) =>
+            val d = env.inductives(n)
+            val (params, indices) = args.splitAt(d.numParams)
+            val key = n -> params.map(NbE.normalize(env, ctx, _)).map(p => Term.shift(p, -ctx.depth))
+            if (seen(key)) "R"
+            else {
+              val fields = d.constructors.flatMap { c =>
+                d.instantiateFields(c, params).foldLeft((ctx, List.empty[String])) { case ((inner, out), f) =>
+                  (inner.push(f.name, f.ty), shape(env, names, inner, NbE.normalize(env, inner, f.ty), seen + key) :: out)
+                }._2
+              }
+              val bad = in(indices) || d.instantiateIndices(params).exists(b => in(b.ty)) ||
+                d.constructors.exists(c => in(d.instantiateResultIndices(c, params)))
+              (if (bad) "J" else "I") + fields.foldRight("F")((f, rest) => "B" + f + rest)
+            }
+          case _ => "X"
+        }
+    }
   }
 
   private def exportInd(env: KernelEnv, d: IndEntry): String = {
@@ -46,15 +66,15 @@ object LeanExport {
       var ctx = LocalCtx.empty.pushBinders(d.params)
       val fields = c.fields.zipWithIndex.map { case (f,i) =>
         val s = TypeChecker.inferSort(env, ctx, f.ty).fold(e => sys.error(e.toString), identity)
-        val view = shape(d.name, NbE.normalize(env, ctx, f.ty))
+        val view = shape(env, d.family, ctx, NbE.normalize(env, ctx, f.ty), Set.empty)
         val forced = c.resultIndices.contains(Term.Var(c.arity-1-i))
         ctx = ctx.push(f.name, f.ty)
         s"${sort(s)}:${c.fieldIsProp(i)}:$forced:$view"
       }
-      val indices = c.resultIndices.map(t => globals(NbE.normalize(env, ctx, t))(d.name))
+      val indices = c.resultIndices.map(t => globals(NbE.normalize(env, ctx, t)).exists(d.family))
       fields.mkString(",") + "/" + indices.mkString(",")
     }
-    s"ind|${d.name}|${sort(d.sort)}|${d.isSubsingleton}|${ctors.mkString(";")}"
+    s"ind|${d.name}|${sort(d.sort)}|${d.isSubsingleton}|${d.family.size == 1 && d.containers.isEmpty}|${ctors.mkString(";")}"
   }
 
   // Aggregate equal (context depth, de Bruijn index) observations per module.
@@ -120,7 +140,12 @@ object LeanExport {
         views += exportInd(env, e)
       }
       val deps = d.map(e => globals((e.ty, e.body), visit)).orElse(ax.map(e => globals(e.ty, visit)))
-        .orElse(ind.map(e => globals((e.params, e.indices, e.constructors), visit))).get
+        .orElse(ind.map { e =>
+          // Types declared together share the dependencies of the block, and depend on it only up to themselves.
+          val block = e.family.map(env.inductives)
+          block.flatMap(m => globals((m.params, m.indices, m.constructors), if (m eq e) visit else _ => ()))
+            .filterNot(n => e.family(n) && ids(n) > ids(name))
+        }).get
       val used = d.map(_.axiomsUsed).getOrElse(
         env.collectAxioms(if (ind.isDefined) Term.Ind(name) else Term.Const(name)))
       val flags = List(d.exists(_.isPartial), d.exists(_.transparent), d.exists(_.isProperty), ax.isDefined, ind.isDefined)

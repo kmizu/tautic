@@ -101,6 +101,7 @@ object OwnershipReport {
   private def collect(d: TopDecl, sites: mutable.Map[String, Span]): Unit = d match {
     case TopDecl.ModuleDecl(_, inner, _) => inner.foreach(collect(_, sites))
     case TopDecl.MutualDecl(inner, _) => inner.foreach(collect(_, sites))
+    case TopDecl.MutualTypes(inner, _) => inner.foreach(collect(_, sites))
     case f: TopDecl.DefDecl => sites(f.name) = f.span
     case v: TopDecl.ValDecl => sites(v.name) = v.span
     case e: TopDecl.EnumDecl => sites(e.name) = e.span

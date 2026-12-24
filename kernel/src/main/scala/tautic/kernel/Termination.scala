@@ -12,9 +12,34 @@ import scala.util.boundary.break
  */
 object Termination {
 
+  /**
+   * The types on which a recursive block may decrease: the types declared together, and the
+   * containers in which they are nested. Containers are used only for data. A constructor of
+   * `Type(k)` has a higher rank than each of its fields, whatever the parameters are.
+   */
+  private final case class Group(family: Set[String], containers: Set[String], data: Boolean) {
+    def mentions(t: Term): Boolean = family.exists(Term.mentionsInd(t, _))
+
+    /** Whether a match on `indName` with `params` gives a child in the field `position` of `ctor`. */
+    def child(ind: IndEntry, params: List[Term], ctor: CtorEntry, position: Int): Boolean =
+      if (family.contains(ind.name)) {
+        val ty = ctor.fields(position).ty
+        isRecursiveFieldType(ty, family) || isRecursiveFieldType(ty, containers) && mentions(ty)
+      } else if (containers.contains(ind.name) && params.length == ind.numParams) {
+        val ty = ind.instantiateFields(ctor, params)(position).ty
+        isRecursiveFieldType(ty, family ++ containers) && mentions(ty)
+      } else false
+  }
+
+  private def groupOf(kernelEnv: KernelEnv, decreasing: Set[String]): Option[Group] =
+    decreasing.toList.sorted.flatMap(kernelEnv.inductives.get).map { ind =>
+      val data = ind.sort != Sort.Prop
+      Group(ind.family, if (data) ind.containers else Set.empty, data)
+    }.find(g => decreasing.forall(n => g.family.contains(n) || g.containers.contains(n)))
+
   private final case class GuardState(
     mutualFixTargets: Map[Int, (String, Int)], // fixLevel -> (fixName, recursiveArgIndex)
-    decreasingInductiveName: String,
+    group: Group,
     currentDepth: Int,
     equalLevels: Set[Int],
     smallerLevels: Set[Int]
@@ -45,7 +70,7 @@ object Termination {
       break(Left("Mutual recursive block cannot be empty"))
     }
 
-    // 1. Verify every mutual definition decreases on the same inductive type.
+    // 1. Verify that the definitions decrease on one type, or on types declared or nested together.
     val decreasingIndNames = List.newBuilder[String]
     for (fixDef <- defs) {
       if (fixDef.recArgIdx < 0) {
@@ -57,11 +82,11 @@ object Termination {
       }
     }
     val indNames = decreasingIndNames.result()
-    val sharedInductiveName = indNames.head
-    if (indNames.exists(_ != sharedInductiveName)) {
+    val group = groupOf(kernelEnv, indNames.toSet).getOrElse {
       break(
         Left(
-          s"Mutual recursive definitions must decrease on the same inductive type (found: ${indNames.distinct.mkString(", ")})"
+          "Mutual recursive definitions must decrease on the same inductive type, or on types declared or nested together " +
+            s"(found: ${indNames.distinct.mkString(", ")})"
         )
       )
     }
@@ -84,7 +109,7 @@ object Termination {
           case Term.Lam(_, domain, innerBody) =>
             // NbE evaluates every lambda domain, even when conversion later
             // erases a let in it. No decreasing subterm is available yet.
-            val beforeBinder = GuardState(mutualTargets, sharedInductiveName, curDepth, Set.empty, Set.empty)
+            val beforeBinder = GuardState(mutualTargets, group, curDepth, Set.empty, Set.empty)
             checkGuarded(kernelEnv, fixDef.name, domain, beforeBinder) match {
               case Left(err) => break(Left(err))
               case Right(()) => ()
@@ -106,7 +131,7 @@ object Termination {
 
       val initialState = GuardState(
         mutualFixTargets = mutualTargets,
-        decreasingInductiveName = sharedInductiveName,
+        group = group,
         currentDepth = curDepth,
         equalLevels = Set(paramLevel),
         smallerLevels = Set.empty
@@ -235,10 +260,10 @@ object Termination {
       for {
         _ <- checkGuarded(kernelEnv, fixName, ty, state)
         _ <- checkGuarded(kernelEnv, fixName, value, state)
-        nextState = value match {
-          case Term.Var(index) if state.smallerLevels.contains(state.levelOf(index)) => state.pushSmaller
-          case Term.Var(index) if state.equalLevels.contains(state.levelOf(index))   => state.pushEqual
-          case _                                                                     => state.pushPlain
+        nextState = position(kernelEnv, value, state) match {
+          case Position.Smaller => state.pushSmaller
+          case Position.Equal   => state.pushEqual
+          case Position.Plain   => state.pushPlain
         }
         _ <- checkGuarded(kernelEnv, fixName, body, nextState)
       } yield ()
@@ -256,7 +281,7 @@ object Termination {
               )
             } else {
               val recArg = args(calleeRecIdx)
-              if (isStrictlySmallerTerm(recArg, state)) Right(())
+              if (position(kernelEnv, recArg, state) == Position.Smaller) Right(())
               else
                 Left(
                   s"Termination error in '$fixName': recursive call to '$calleeName' argument #$calleeRecIdx " +
@@ -273,7 +298,7 @@ object Termination {
         _ <- checkList(kernelEnv, fixName, params, state)
         _ <- checkGuarded(kernelEnv, fixName, motive, state)
         _ <- checkGuarded(kernelEnv, fixName, scrutinee, state)
-        _ <- checkBranches(kernelEnv, fixName, indName, scrutinee, branches, state)
+        _ <- checkBranches(kernelEnv, fixName, indName, params, scrutinee, branches, state)
       } yield ()
 
     case Term.Fix(_, _, ty, innerBody) =>
@@ -302,29 +327,13 @@ object Termination {
     kernelEnv: KernelEnv,
     fixName: String,
     indName: String,
+    params: List[Term],
     scrutinee: Term,
     branches: List[MatchBranch],
     state: GuardState
   ): Either[String, Unit] = boundary {
-    val scrutineeIsTracked = scrutinee match {
-      case Term.Var(index) =>
-        val lvl = state.levelOf(index)
-        state.equalLevels.contains(lvl) || state.smallerLevels.contains(lvl)
-      case _ => false
-    }
-
-    val indEntryOpt = kernelEnv.inductives.get(indName)
-
     for (branch <- branches) {
-      val ctorOpt = indEntryOpt.flatMap(_.ctor(branch.ctorName))
-      val branchState = branch.fieldNames.indices.foldLeft(state) { (curState, fieldIdx) =>
-        val recursive = ctorOpt.exists { ctor =>
-          fieldIdx < ctor.fields.length && isRecursiveFieldType(ctor.fields(fieldIdx).ty, state.decreasingInductiveName)
-        }
-        if (LeanPolicy.recursiveChild(indName == state.decreasingInductiveName, scrutineeIsTracked, recursive))
-          curState.pushSmaller
-        else curState.pushPlain
-      }
+      val branchState = enter(kernelEnv, indName, params, scrutinee, branch, state)
       checkGuarded(kernelEnv, fixName, branch.body, branchState) match {
         case Left(err) => break(Left(err))
         case Right(()) => ()
@@ -334,30 +343,66 @@ object Termination {
   }
 
   /**
-   * True if `fieldType` is `Ind(indName)(...)` or `Pi(..., Ind(indName)(...))`
+   * True if `fieldType` is `Ind(name)(...)` or `Pi(..., Ind(name)(...))` with `name` in `names`
    * (supporting both direct recursive fields like `Succ(pred: Nat)` and higher-order fields like `Lim(f: Nat => Ord)` or `Acc.Intro`).
    */
-  private def isRecursiveFieldType(fieldType: Term, indName: String): Boolean = fieldType match {
-    case Term.Pi(_, _, codomain) => isRecursiveFieldType(codomain, indName)
+  private def isRecursiveFieldType(fieldType: Term, names: Set[String]): Boolean = fieldType match {
+    case Term.Pi(_, _, codomain) => isRecursiveFieldType(codomain, names)
     case other =>
-      val (head, _) = Term.splitApps(other)
-      head == Term.Ind(indName)
+      Term.splitApps(other)._1 match {
+        case Term.Ind(name) => names.contains(name)
+        case _              => false
+      }
   }
 
+  /** The state of the body of `branch`. The recursive fields of a tracked scrutinee are its children. */
+  private def enter(
+    kernelEnv: KernelEnv,
+    indName: String,
+    params: List[Term],
+    scrutinee: Term,
+    branch: MatchBranch,
+    state: GuardState
+  ): GuardState = {
+    val scrutineeIsTracked = position(kernelEnv, scrutinee, state) != Position.Plain
+    val sameGroup = state.group.family.contains(indName) || state.group.containers.contains(indName)
+    val indEntryOpt = kernelEnv.inductives.get(indName)
+    branch.fieldNames.indices.foldLeft(state) { (curState, fieldIdx) =>
+      val recursive = indEntryOpt.exists(ind => ind.ctor(branch.ctorName).exists { ctor =>
+        fieldIdx < ctor.fields.length && state.group.child(ind, params, ctor, fieldIdx)
+      })
+      if (LeanPolicy.recursiveChild(sameGroup, scrutineeIsTracked, recursive)) curState.pushSmaller
+      else curState.pushPlain
+    }
+  }
+
+  private enum Position { case Smaller, Equal, Plain }
+
   /**
-   * True if `term` is a variable in `smallerLevels`, OR a higher-order subterm variable in
-   * `smallerLevels` applied to arguments (e.g., `inv(y, ltProof)` from `Acc.Intro`).
+   * Where the value of `term` stands below the decreasing parameter. A variable has the position
+   * of its binder. A higher-order child applied to arguments (e.g. `inv(y, ltProof)` from
+   * `Acc.Intro`) is a child. A match, such as the projection `folder.items`, returns the value of
+   * one of its branches, so each branch must be at least as far down. That holds only for data:
+   * a proof that is moved to an equal proposition has no size, and propositional extensionality
+   * would make such a recursion contradictory.
    */
-  private def isStrictlySmallerTerm(term: Term, state: GuardState): Boolean = term match {
+  private def position(kernelEnv: KernelEnv, term: Term, state: GuardState): Position = term match {
     case Term.Var(index) =>
-      state.smallerLevels.contains(state.levelOf(index))
-    case app @ Term.App(_, _) =>
-      val (head, _) = Term.splitApps(app)
-      head match {
-        case Term.Var(index) => state.smallerLevels.contains(state.levelOf(index))
-        case _               => false
+      val level = state.levelOf(index)
+      if (state.smallerLevels.contains(level)) Position.Smaller
+      else if (state.equalLevels.contains(level)) Position.Equal
+      else Position.Plain
+    case Term.App(_, _) =>
+      Term.splitApps(term)._1 match {
+        case head: Term.Var if position(kernelEnv, head, state) == Position.Smaller => Position.Smaller
+        case _ => Position.Plain
       }
-    case _ => false
+    case Term.Match(indName, params, _, scrutinee, branches) if state.group.data && branches.nonEmpty =>
+      val found = branches.map(b => position(kernelEnv, b.body, enter(kernelEnv, indName, params, scrutinee, b, state)))
+      if (found.forall(_ == Position.Smaller)) Position.Smaller
+      else if (found.contains(Position.Plain)) Position.Plain
+      else Position.Equal
+    case _ => Position.Plain
   }
 
   private def checkList(

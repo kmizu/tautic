@@ -74,7 +74,13 @@ theorem positive_shape {p} (h : Describes p a) : positive p := by
   | other | self => rfl
   | pi _ _ ih => exact ih (.var 0)
 
-theorem shape_exists (r : Rules) {p} (ok : positive p) :
+-- This model covers a family that occurs in its fields without a container.
+def direct : FieldTy → Bool
+  | .other _ | .selfApp _ => true
+  | .pi _ p => direct p
+  | .inst .. | .both .. => false
+
+theorem shape_exists (r : Rules) {p} (ok : positive p) (plain : direct p) :
     ∃ a : Field r, Describes p a := by
   induction p with
   | other b =>
@@ -87,9 +93,10 @@ theorem shape_exists (r : Rules) {p} (ok : positive p) :
     · contradiction
   | pi b p ih =>
     cases b
-    · obtain ⟨a,h⟩ := ih ok
+    · obtain ⟨a,h⟩ := ih ok plain
       exact ⟨.pi (.top r) (fun _ => a),.pi _ (fun _ => h)⟩
     · contradiction
+  | inst | both => contradiction
 
 abbrev Many (r : Rules) (xs ys : Terms) := Parallel r (xs.map plain) (ys.map plain)
 

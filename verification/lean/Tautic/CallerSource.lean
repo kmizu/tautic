@@ -623,8 +623,14 @@ final case class IndEntry(
   indices: List[Binder],
   sort: Sort,
   constructors: List[CtorEntry],
-  isSubsingleton: Boolean = false
+  isSubsingleton: Boolean = false,
+  /** The types declared together with this one, itself included. Set by the kernel. */
+  block: List[String] = Nil,
+  /** The earlier types through which the block refers to itself, as `List` in `List[Rose[A]]`. Set by the kernel. */
+  containers: Set[String] = Set.empty
 ) {
+  def family: Set[String] = block.toSet + name
+
   def numParams: Int = params.length
   def numIndices: Int = indices.length
 
@@ -639,15 +645,15 @@ def kernelEnv : String :=
   axioms: Map[String, AxiomEntry] = Map.empty,
   declOrder: List[String] = Nil,
   private val typeAxioms: Map[String, Set[String]] = Map.empty,
-  private val pendingFamily: Option[(String, Term)] = None
+  private val pendingFamilies: Map[String, Term] = Map.empty
 ) {
-  // A recursive occurrence needs the family signature. No unverified
+  // A recursive occurrence needs the family signatures. No unverified
   // constructors, eliminators, primitive reductions or flags are visible.
-  private[kernel] def withFamilySignature(ind: IndEntry): KernelEnv =
-    copy(pendingFamily = Some(ind.name -> ind.fullType))
+  private[kernel] def withFamilySignatures(block: List[IndEntry]): KernelEnv =
+    copy(pendingFamilies = block.map(d => d.name -> d.fullType).toMap)
 
   private[kernel] def familyType(name: String): Option[Term] =
-    inductives.get(name).map(_.fullType).orElse(pendingFamily.collect { case (`name`, ty) => ty })
+    inductives.get(name).map(_.fullType).orElse(pendingFamilies.get(name))
 
 "#
 
@@ -667,13 +673,26 @@ final case class LocalCtx(entries: List[LocalEntry] = Nil) {
 def envParts := [indEntry, kernelEnv, localDecl]
 
 def signature : String :=
-  r#"    val envWithInd = kernelEnv.withFamilySignature(inductive)
+  r#"    val envWithBlock = kernelEnv.withFamilySignatures(block)
+    val checked = block.map { inductive =>
+      checkConstructors(envWithBlock, inductive) match {
+        case Left(err)    => break(Left(err))
+        case Right(ctors) => ctors
+      }
+    }
 
 "#
 
 def publish : String :=
-  r#"    val verifiedInd = inductive.copy(constructors = checkedCtorList, isSubsingleton = isSubsingleton)
-    Right(kernelEnv.addInductive(verifiedInd))
+  r#"    val simple = block.lengthIs == 1 && containers.isEmpty
+    Right(kernelEnv.addInductives(block.zip(checked).map { (inductive, constructors) =>
+      inductive.copy(
+        constructors = constructors,
+        isSubsingleton = simple && isSubsingleton(inductive.sort, constructors),
+        block = if (block.lengthIs == 1) Nil else names,
+        containers = containers
+      )
+    }))
   }
 
 "#
@@ -718,7 +737,7 @@ def proofFlags : String :=
   r#"      var fieldCtx = paramCtx
       val fieldPropFlags = List.newBuilder[Boolean]
       for (field <- constructor.fields) {
-        inferSort(envWithInd, fieldCtx, field.ty) match {
+        inferSort(envWithBlock, fieldCtx, field.ty) match {
           case Left(err) => break(Left(err))
           case Right(fieldSort) =>
             val isProp = fieldSort == Sort.Prop
@@ -752,7 +771,7 @@ def proofFlags : String :=
         val prevChecked = checkedIndices.result()
         // Substitute params and previous result indices into `rawIndexTy`
         val expectedIndexTy = Term.substMany(rawIndexTy, shiftedParamVars ++ prevChecked)
-        check(envWithInd, fieldCtx, resultIdxTerm, expectedIndexTy) match {
+        check(envWithBlock, fieldCtx, resultIdxTerm, expectedIndexTy) match {
           case Left(err) => break(Left(err))
           case Right(()) => checkedIndices += resultIdxTerm
         }
@@ -836,7 +855,7 @@ def motive : String :=
         Left(KernelError("K029", s"Match motive must abstract over scrutinee of type '${indEntry.name}'"))
 "#
 
-def typeCheckerParts := [signature, proofFlags, publish, familyLookup, applicationType, matchLookup, motive]
+def typeCheckerParts := [signature, publish, proofFlags, familyLookup, applicationType, matchLookup, motive]
 
 def decrease : String :=
   r#"  private def findInductiveAtArgIndex(

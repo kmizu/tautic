@@ -48,6 +48,7 @@ private[ai] final class LibraryIndex {
     decl match {
       case TopDecl.ModuleDecl(_, inner, _) => inner.flatMap(declared(module, source, _))
       case TopDecl.MutualDecl(inner, _) => inner.flatMap(declared(module, source, _))
+      case TopDecl.MutualTypes(inner, _) => inner.flatMap(declared(module, source, _))
       case d: TopDecl.DefDecl if !d.isAnonymous =>
         entry(d.name, d.isProperty, d.span.start.offset, d.body.span.start.offset)
       case d: TopDecl.ValDecl => entry(d.name, false, d.span.start.offset, d.value.span.start.offset)

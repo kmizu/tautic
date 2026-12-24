@@ -142,4 +142,11 @@ class CompletionSuite extends FunSuite {
     assert(hover("  def f(user: User): String = { user.na|me }\n}").contains("name: String"))
     assert(hover("  // Doubles a number.\n  def twice(n: BigInt): BigInt = { n + n }\n  def f: BigInt = { twi|ce(2) }\n}").contains("Doubles a number."))
   }
+
+  test("types inside a mutual block complete and lead to their declarations") {
+    val source = "object M {\n  import List.*\n  mutual {\n    enum Tree[Item] { case Node(value: It|em, below: Forest[Item]) }\n    case class Forest[Item](trees: List[Tree[Item]])\n  }\n}"
+    assert(labels(session.items(source)).contains("Item"))
+    val target = session.ask("textDocument/definition", source.replace("It|em", "Item").replace("below: For", "below: For|"))
+    assertEquals(target.field("range").flatMap(_.field("start")).flatMap(_.field("line")), Some(Json.Num(4)))
+  }
 }

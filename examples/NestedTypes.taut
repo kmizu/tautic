@@ -1,0 +1,113 @@
+object NestedTypes {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Nat.*
+
+  enum Rose[A] {
+    case Node(value: A, children: List[Rose[A]])
+  }
+
+  mutual {
+    def size[A](tree: Rose[A]): Nat = {
+      tree match {
+        case Node(_, children) => Succ(sizes(children))
+      }
+    }
+
+    def sizes[A](trees: List[Rose[A]]): Nat = {
+      trees match {
+        case Nil => Zero
+        case Cons(first, rest) => size(first) + sizes(rest)
+      }
+    }
+  }
+
+  mutual {
+    def mirror[A](tree: Rose[A]): Rose[A] = {
+      tree match {
+        case Node(value, children) => Node(value, mirrors(children, Nil))
+      }
+    }
+
+    def mirrors[A](trees: List[Rose[A]], done: List[Rose[A]]): List[Rose[A]] = {
+      trees match {
+        case Nil => done
+        case Cons(first, rest) => mirrors(rest, Cons(mirror(first), done))
+      }
+    }
+  }
+
+  mutual {
+    property mirrorSize[A](tree: Rose[A]): size(mirror(tree)) === size(tree) = {
+      tree match {
+        case Node(_, children) => by {
+          have(step: sizes(mirrors(children, Nil)) === sizes(children) + 0) {
+            exact(mirrorsSize(children, Nil))
+          }
+          simp
+          rewrite(step)
+          rewrite(addZeroRight(sizes(children)))
+          refl
+        }
+      }
+    }
+
+    property mirrorsSize[A](trees: List[Rose[A]], done: List[Rose[A]]):
+      sizes(mirrors(trees, done)) === sizes(trees) + sizes(done) = {
+      trees match {
+        case Nil => by { simp }
+        case Cons(first, rest) => by {
+          have(step: sizes(mirrors(rest, Cons(mirror(first), done))) === sizes(rest) + (size(mirror(first)) + sizes(done))) {
+            exact(mirrorsSize(rest, Cons(mirror(first), done)))
+          }
+          have(head: size(mirror(first)) === size(first)) {
+            exact(mirrorSize(first))
+          }
+          simp
+          rewrite(step)
+          rewrite(head)
+          omega
+        }
+      }
+    }
+  }
+
+  mutual {
+    enum Expr {
+      case Num(value: BigInt)
+      case Add(left: Expr, right: Expr)
+      case Run(body: Block)
+    }
+
+    enum Block {
+      case Return(result: Expr)
+      case Then(first: Expr, rest: Block)
+    }
+  }
+
+  mutual {
+    def eval(expr: Expr): BigInt = {
+      expr match {
+        case Num(value) => value
+        case Add(left, right) => eval(left) + eval(right)
+        case Run(body) => run(body)
+      }
+    }
+
+    def run(block: Block): BigInt = {
+      block match {
+        case Return(result) => eval(result)
+        case Then(_, rest) => run(rest)
+      }
+    }
+  }
+
+  def natText(n: Nat): String = { bigIntToString(natToBigInt(n)) }
+
+  def main: String = {
+    val tree = Node(1z, Cons(Node(2z, Nil), Cons(Node(3z, Cons(Node(4z, Nil), Nil)), Nil)))
+    val program = Run(Then(Num(1z), Return(Add(Num(20z), Num(22z)))))
+    "size " ++ natText(size(mirror(tree))) ++ ", eval " ++ bigIntToString(eval(program))
+  }
+}

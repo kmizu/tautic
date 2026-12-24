@@ -154,7 +154,12 @@ private[lsp] final class Probe(file: String, load: String => Option[Loaded]) {
         case _ => None
       }
       val result = local.orElse(inBody)
-      val types = target match {
+      val inner = target match {
+        case TopDecl.MutualTypes(ds, _) => ds.find(d => contains(d.span)).getOrElse(target)
+        case TopDecl.MutualDecl(ds, _) => ds.find(d => contains(d.span)).getOrElse(target)
+        case _ => target
+      }
+      val types = inner match {
         case d: TopDecl.DefDecl => d.typeParams.flatMap(_.typeAnnotation) ++ d.valueParams.flatMap(_.typeAnnotation) ++ d.returnType
         case d: TopDecl.EnumDecl => d.cases.flatMap(c => c.fields.flatMap(_.typeAnnotation) ++ c.resultType)
         case d: TopDecl.CaseClassDecl => d.fields.flatMap(_.typeAnnotation)
@@ -162,7 +167,7 @@ private[lsp] final class Probe(file: String, load: String => Option[Loaded]) {
         case _ => Nil
       }
       if (result.isEmpty && receiver.isEmpty && types.exists(t => contains(t.span))) {
-        val params = target match {
+        val params = inner match {
           case d: TopDecl.DefDecl => d.typeParams
           case d: TopDecl.EnumDecl => d.typeParams
           case d: TopDecl.CaseClassDecl => d.typeParams

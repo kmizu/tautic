@@ -484,7 +484,15 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
         for ((v, b) <- fn.places) if (!use.many) {
           // The caller keeps a parameter that is only called, even if it can run just once.
           val whole = b.places.forall(p => p.path.isEmpty && (p.root.closure.nonEmpty || p.root.origin.isInstanceOf[Origin.Param]))
-          if (whole) markMoved(b.places, Why.Called(b.name, use)) else take(v, b, Why.Called(b.name, use))
+          // A function inside a value that stays with the caller must survive the call.
+          val stays = b.places.exists(p => p.root.origin match {
+            case Origin.Param(_) => contract(d.name, p.root.name).contains(Passing.Borrow)
+            case Origin.Lent     => true
+            case Origin.Local    => false
+          })
+          if (whole) markMoved(b.places, Why.Called(b.name, use))
+          else if (stays) makeMany(use, b.name, Some(v))
+          else take(v, b, Why.Called(b.name, use))
         }
         Result(peel(fn.ty, args.length), code)
     }
