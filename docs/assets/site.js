@@ -23,7 +23,8 @@
     { num: "21", file: "OWNERSHIP.md", group: "manual", title: { en: "Ownership of run-time values", ja: "実行時の値の所有権" }, desc: { en: "Moves, borrows, clones and functions that run once, checked with tautic own.", ja: "移動・借用・複製と、1 回だけ呼べる関数を tautic own で検査する。" } },
     { num: "22", file: "DATA_LIBRARY.md", group: "manual", title: { en: "Data library", ja: "実用データ処理の標準ライブラリ" }, desc: { en: "CSV reports, JSON decoding, dates and exact decimals.", ja: "CSV の集計、JSON の読み取り、日付、誤差のない小数。" } },
     { num: "23", file: "EXAMPLES.md", group: "manual", title: { en: "Examples by topic", ja: "目的別のサンプル" }, desc: { en: "Every program in the examples directory, from first proofs to parallel tasks and web applications.", ja: "最初の証明から並行処理、Web アプリまで、examples にあるすべてのプログラム。" } },
-    { num: "24", file: "DEVELOPMENT.md", group: "internals", title: { en: "Working on Tautic itself", ja: "Tautic 本体の開発" }, desc: { en: "Building from source, tests, the directories of the repository, benchmarks and the roadmap.", ja: "ソースからのビルド、テスト、ディレクトリ構成、速度比較、ロードマップ。" } }
+    { num: "24", file: "DEVELOPMENT.md", group: "internals", title: { en: "Working on Tautic itself", ja: "Tautic 本体の開発" }, desc: { en: "Building from source, tests, the directories of the repository, benchmarks and the roadmap.", ja: "ソースからのビルド、テスト、ディレクトリ構成、速度比較、ロードマップ。" } },
+    { num: "25", file: "TACTIC_SEMANTICS.md", group: "internals", title: { en: "Operational Semantics of Tactics", ja: "タクティクの操作的意味論" }, desc: { en: "Proof states, moves, the machine that runs tactics, and the rules of unification.", ja: "証明の状態、手、タクティクを動かす機械、単一化の規則。" } }
   ];
 
   const STDLIB_MODULES = [

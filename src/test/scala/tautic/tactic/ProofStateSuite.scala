@@ -114,6 +114,21 @@ class ProofStateSuite extends FunSuite {
     assertEquals(steps, List(List("0 + 0 === 0"), Nil))
   }
 
+  test("the examples in the semantics page have the moves that the page shows") {
+    val fence = "(?s)```(\\w+)\n(.*?)```".r
+    val page = Files.readString(Paths.get("docs/TACTIC_SEMANTICS.md")).replace("\r\n", "\n")
+    val blocks = fence.findAllMatchIn(page.drop(page.indexOf("## Examples"))).map(m => (m.group(1), m.group(2).trim)).toList
+    val pairs = blocks.grouped(2).toList
+    assertEquals(pairs.map(_.map(_._1)), List(List("scala", "text"), List("scala", "text")))
+    for (case List((_, source), (_, shown)) <- pairs) {
+      val moves = validateSource("page.taut", source).entries.filter(_.parent.isEmpty).last.steps.last.after.toOption.get.state.refinements.reverse
+      assertEquals(moves.map { m =>
+        val opened = if (m.opened.isEmpty) "" else m.opened.map(g => s"?${g.goalId}").mkString("    opens ", ", ", "")
+        s"?${m.goal.goalId} := ${Pretty.show(m.term, m.goal.localCtx.names)}$opened"
+      }.mkString("\n"), shown)
+    }
+  }
+
   test("refine solves a goal with a term whose holes become goals") {
     assertEquals(targets("refine(chain(a, ?mid, c, ?, h2))\nexact(h1)", equalities, "a === c"),
       List(List("a === b"), Nil))

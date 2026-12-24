@@ -161,7 +161,7 @@
     "fd9170f71a6431be"
   ],
   "TACTICS_COOKBOOK.md": [
-    "15083d15a7e7254c",
+    "5c50b26252fddf73",
     "e0aab7e8fccdc871",
     "9723354734877b8b",
     "d9b0bc636ff7a356",
@@ -170,6 +170,16 @@
     "16b49c51e1f94168",
     "b64ef7fcc72cb7ca",
     "13f72aa1507b6818"
+  ],
+  "TACTIC_SEMANTICS.md": [
+    "bfc4222fdab4c6bb",
+    "75b37e486fd47c1b",
+    "27f97d6cf9633bfe",
+    "9bd77a85b86e4624",
+    "610d6786cd6a75f8",
+    "631f34fea2e9ed95",
+    "637c322bf1bf539b",
+    "061b4e459d5ea4bb"
   ],
   "TOOLING.md": [
     "c8f5874ac4e50a58",
