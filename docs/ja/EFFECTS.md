@@ -125,6 +125,51 @@ java -jar target/checkpoint.jar target/demo.stage
 
 仮想実行では `canWrite` が置換の可否を決めます。`replaceRejected` は拒否時に仮想世界が変化しないことを証明します。独自の `RuntimeHost` で置換を使う場合は `replaceFile` を明示的に設定します。省略すると失敗を返します。
 
+## システムへの要求
+
+次の操作は `Effect.taut` にあります。`AppIO.taut` にも、型引数のない同じ操作があります。
+
+| 操作 | 権限 | 結果 |
+|---|---|---|
+| `readInput[E]()` | `Console` | `Option[String]`。次の行。入力の終わりでは None。`readLine` は、終わりでも空行でも空文字列を返す |
+| `printError[E](text)` | `Console` | 標準エラー出力に1行書く |
+| `setExitCode[E](code)` | `Process` | プログラムが正常に終わるときの終了コード。`code` が0から255の範囲になければ `false` を返す |
+| `getEnv[E](name)` | `Process` | 環境変数。`Option[String]` |
+| `currentMillis[E]()` | `Process` | 1970年の始め（UTC）からのミリ秒 |
+| `appendFile[E](path, text)` | `FileSys` | ファイルの末尾に書き足す。ファイルとディレクトリーがなければ作る |
+| `deleteFile[E](path)` | `FileSys` | ファイルか空のディレクトリーを消す |
+| `listFiles[E](path)` | `FileSys` | `Option[List[String]]`。ディレクトリーにある名前を整列したもの |
+
+```tautic
+import Prelude.*
+import AppIO.*
+
+partial def countLines(n: BigInt): AppIO[BigInt] = {
+  do {
+    val line <- readInput
+    line match {
+      case Option.None => pure[BigInt](n)
+      case Option.Some(_) => countLines(n + 1z)
+    }
+  }
+}
+
+partial def main: AppIO[Unit] = {
+  do {
+    val n <- countLines(0z)
+    if (n == 0z) {
+      do {
+        printError("no input")
+        val _ <- setExitCode(1z)
+        pure[Unit](Unit.Mk)
+      }
+    } else printLine(bigIntToString(n))
+  }
+}
+```
+
+`tautic run`、LLVM 出力、JAR で動きます。`--backend native`、`c`、`wasm` では、これらを使うプログラムのコンパイルを断ります。証明では、`effWP` があらゆる返答を扱います。シミュレーションのシステムには環境変数もディレクトリーもなく、時計は0のままです。標準エラー出力と終了コードは記録しません。
+
 ## 7. ファイルを一行ずつ集計する
 
 `foldLines[E](path, seed, step)` には `FileSys` が必要です。`step` は累積値と次の行を受け取る `String => String => Option[String]` 型の純粋関数です。[StreamSum](../../examples/StreamSum.taut) は各行の整数を加算し、最後に一度だけ合計を表示します。

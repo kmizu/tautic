@@ -38,9 +38,21 @@ private[ai] final class VirtualHost(args: List[String], stdin: String, outputLim
   private def fold(name: String, seed: String, step: (String, String) => Option[String]): Option[String] =
     read(name).flatMap(_.linesIterator.foldLeft(Option(seed))((acc, line) => acc.flatMap(step(_, line))))
 
+  private def request(op: String, args: List[String]): Option[List[String]] = synchronized {
+    (op, args) match {
+      case ("PrintError", List(text)) => print(text + "\n"); Some(Nil)
+      case ("SetExitCode", List(code)) => Option.when(code.toIntOption.exists(n => n >= 0 && n <= 255))(Nil)
+      case ("Now", _) => Some(List(System.currentTimeMillis.toString))
+      case ("AppendFile", List(name, text)) => Option.when(write(name, read(name).getOrElse("") + text))(Nil)
+      case _ => None
+    }
+  }
+
   val host: RuntimeHost = RuntimeHost(
     args = args,
     readLine = () => synchronized(input.nextOption().getOrElse("")),
+    readInput = () => synchronized(input.nextOption()),
+    request = request,
     print = print,
     printLine = text => print(text + "\n"),
     readFile = read,

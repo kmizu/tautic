@@ -45,6 +45,7 @@ object LineCount {
 ```
 
 - `AppIO`: `readLine` (an empty string at the end of input), `print`, `printLine`, `getArgs`, `readFile(path): AppIO[Option[String]]`, `writeFile(path, text): AppIO[Bool]`, `pure(value)`.
+- Also `readInput: AppIO[Option[String]]` (None at the end of input), `printError(text)`, `setExitCode(code)`, `getEnv(name)`, `currentMillis`, `appendFile(path, text)`, `deleteFile(path)`, `listFiles(path): AppIO[Option[List[String]]]`. They need `--backend llvm` or `jvm`, or the default backend.
 - Keep decisions in pure functions and leave only input and output in `AppIO`. Then the pure part can have properties.
 - For streams, atomic file replacement and parallel jobs, use `Effect.*`, `Resources.*` and `CheckedTasks.*`. Look at them with `search` and `module`.
 - There is no network, clock or environment access yet.

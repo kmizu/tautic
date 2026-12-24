@@ -77,7 +77,8 @@ object NativeCompiler {
           val name = if (raw == "Parallel" || raw == "Launch") "Eff" else raw
           val expected = if (name == "Eff") common.updated("Raise", 1) else common
           module.dataDecls.find(_.name == name).filter { d =>
-            val layout = d.constructors.map(c => c.name -> c.fields.length).toMap
+            val all = d.constructors.map(c => c.name -> c.fields.length).toMap
+            val layout = if (all.get("Host").contains(2)) all - "Host" else all
             val atomic = expected.updated("ReplaceFile", 3)
             val streaming = atomic ++ Map("FoldLines" -> 4, "CompareReplace" -> 4)
             val pair = streaming.updated("ReadBoth", 3)
@@ -88,6 +89,34 @@ object NativeCompiler {
         case _ => None
       }
     }
+  }
+
+  private def hasRequests(module: tautic.extract.ExtractedModule): Boolean =
+    ioEntryPoint(module).exists(io => module.dataDecls.exists(d => d.name == io && d.constructors.exists(_.name == "Host")))
+
+  /** Whether `main` can reach a definition that builds a request of `Host.taut`. */
+  private def usesRequests(module: tautic.extract.ExtractedModule): Boolean = {
+    import tautic.extract.ExtractedExpr.{EConst, ECtor, EVar}
+    val bodies = module.defDecls.map(d => d.name -> d.body).toMap
+    val seen = scala.collection.mutable.Set("main")
+    var todo: List[Any] = bodies.get("main").toList
+    def visit(name: String): Unit = if (seen.add(name)) todo = bodies.get(name).toList ++ todo
+    while (todo.nonEmpty) {
+      val x = todo.head
+      todo = todo.tail
+      x match {
+        case ECtor("HostOp", _, _, _) => return true
+        case EConst(name, _) => visit(name)
+        case EVar(name) => visit(name)
+        case _ =>
+      }
+      x match {
+        case xs: Iterable[?] => todo = xs.toList ++ todo
+        case p: Product => todo = p.productIterator.toList ++ todo
+        case _ =>
+      }
+    }
+    false
   }
 
   private def usesAtomicFiles(module: tautic.extract.ExtractedModule): Boolean =
@@ -164,15 +193,20 @@ object NativeCompiler {
             // AppIO uses length-delimited UTF-16 strings, including embedded NUL.
             lazy val cCode = if (ioEntryPoint(extracted).contains("AppIO")) AppIOCEmitter.emit(extracted)
               else CNativeEmitter.emit(extracted)
+            val requests = usesRequests(extracted)
             val chosen = backend match {
               case CompileBackend.C      => "c"
               case CompileBackend.Wasm   => "wasm"
               case CompileBackend.Jvm    => "jvm"
               case CompileBackend.Native | CompileBackend.Llvm => "native"
+              case CompileBackend.Auto if requests => if (LlvmCompiler.clang.isRight) "llvm" else "jvm"
               case CompileBackend.Auto   => if (detectCCompiler().isDefined) "native" else "jvm"
             }
 
-            chosen match {
+            if (Set("c", "native", "wasm")(chosen) && requests)
+              Left("readInput, printError, setExitCode, getEnv, currentMillis, appendFile, deleteFile and listFiles need --backend llvm or --backend jvm.")
+            else chosen match {
+              case "llvm" => compile(filePath, searchPaths, outputPath, CompileBackend.Llvm, strict, total)
               case "wasm" =>
                 val base = outputPath.toString.stripSuffix(".wasm")
                 val wasm = Paths.get(base + ".wasm")
@@ -276,6 +310,24 @@ object NativeCompiler {
             |        }))
             |      drive(next(if (r(1) == null) Either.Right[String,String](r(0)) else Either.Left[String,String](r(1))), args)""".stripMargin
         else ""
+        val requestCase = if (hasRequests(extracted))
+          s"""case $io.Host(op, next) =>
+             |      def ask(name: String, args: String*) = _root_.tautic.runtime.HostOps.request(name, args*)
+             |      val reply: Array[String] = op match {
+             |        case HostOp.ReadInput =>
+             |          val line = utfIn.readLine()
+             |          if (line == null) null else Array(line)
+             |        case HostOp.PrintError(text) => ask("PrintError", text)
+             |        case HostOp.SetExitCode(code) => ask("SetExitCode", code.toString)
+             |        case HostOp.GetEnv(name) => ask("GetEnv", name)
+             |        case HostOp.Now => ask("Now")
+             |        case HostOp.AppendFile(p, text) => access(true)(ask("AppendFile", p, text))
+             |        case HostOp.DeleteFile(p) => access(true)(ask("DeleteFile", p))
+             |        case HostOp.ListFiles(p) => access(false)(ask("ListFiles", p))
+             |      }
+             |      drive(next(if (reply == null) Option.None[List[String]]()
+             |        else Option.Some[List[String]](reply.foldRight[List[String]](List.Nil[String]())((h, t) => List.Cons[String](h, t)))), args)""".stripMargin
+        else ""
         val asyncCase = if (io == "Eff" && extracted.dataDecls.exists(d =>
           d.name == "Eff" && d.constructors.exists(_.name == "ReadBoth")))
           """case Eff.ReadBoth(x, y, next) =>
@@ -361,6 +413,7 @@ object NativeCompiler {
              |        drive(finish(reply), argv)
              |    }
              |    $launch""".stripMargin.replace("\n", "\n  ")
+        val finish = if (hasRequests(extracted)) "if (_root_.tautic.runtime.HostOps.exitCode != 0) sys.exit(_root_.tautic.runtime.HostOps.exitCode)" else ""
         val failCase = if (io == "Eff")
           """case Eff.Raise(msg) => throw new EffectFailure(msg)"""
         else ""
@@ -397,6 +450,7 @@ object NativeCompiler {
            |      drive(next(ok), args)
            |    case $io.GetArgs(next) => drive(next(args), args)
            |    $replaceCase
+           |    $requestCase
            |    $groupCase
            |    $asyncCase
            |    $localCase
@@ -408,6 +462,7 @@ object NativeCompiler {
            |    val argv = args.foldRight[List[String]](List.Nil[String]())((h, t) => List.Cons[String](h, t))
            |    try {
            |      $entry
+           |      $finish
            |    } catch {
            |      case e: EffectFailure => utfErr.println("Unhandled Fail effect: " + e.getMessage); sys.exit(1)
            |    }
@@ -496,8 +551,9 @@ object NativeCompiler {
       val jos = new JarOutputStream(new FileOutputStream(jarPath.toFile), manifest)
       try {
         // Include only the host primitive needed by this driver, without the compiler.
-        if (usesAtomicFiles(extracted)) {
-          val helper = classOf[tautic.runtime.AtomicFiles]
+        val helpers = (if (usesAtomicFiles(extracted)) List(classOf[tautic.runtime.AtomicFiles]) else Nil) ++
+          (if (hasRequests(extracted)) List(classOf[tautic.runtime.HostOps]) else Nil)
+        for (helper <- helpers) {
           val entry = helper.getName.replace('.', '/') + ".class"
           jos.putNextEntry(new JarEntry(entry))
           val in = helper.getResourceAsStream("/" + entry)

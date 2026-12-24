@@ -24,6 +24,7 @@ typedef CONDITION_VARIABLE taut_cond;
 #define GETC(f) _fgetc_nolock(f)
 #define READ(f, to, n) _read(_fileno(f), to, n)
 #else
+#include <dirent.h>
 #include <pthread.h>
 #include <time.h>
 #include <unistd.h>
@@ -142,6 +143,14 @@ static void taut_print(FILE *out, V v) {
 }
 
 #ifdef _WIN32
+/* UTF-8 text for a wide string. */
+static char *taut_narrow(const wchar_t *wide) {
+  int size = WideCharToMultiByte(CP_UTF8, 0, wide, -1, NULL, 0, NULL, NULL);
+  char *s = malloc((size_t)size);
+  if (!s) abort();
+  WideCharToMultiByte(CP_UTF8, 0, wide, -1, s, size, NULL, NULL);
+  return s;
+}
 typedef wchar_t taut_path_char;
 #define TAUT_PATH(s) L##s
 #define taut_rename(a, b) (MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING) != 0)
@@ -222,14 +231,14 @@ static V taut_slurp(V name, int allow_nul, taut_stop *stop) {
   t->head.tag |= (uint16_t)taut_ascii(t->bytes, n);
   return VAL(t);
 }
-static int taut_write(V name, V content) {
+static int taut_write(V name, V content, int append) {
   taut_path_char *path = taut_path(name, "");
   taut_str s = taut_str_of(content);
   if (!path || !taut_valid_str(s)) { free(path); return 0; }
 #ifdef _WIN32
-#define OPEN_OUTPUT() _wfopen(path, L"wb")
+#define OPEN_OUTPUT() _wfopen(path, append ? L"ab" : L"wb")
 #else
-#define OPEN_OUTPUT() fopen(path, "wb")
+#define OPEN_OUTPUT() fopen(path, append ? "ab" : "wb")
 #endif
   FILE *f = OPEN_OUTPUT();
   if (!f && errno == ENOENT) {
@@ -250,6 +259,98 @@ static int taut_write(V name, V content) {
   if (!f) return 0;
   int ok = fwrite(s.p, 1, s.n, f) == s.n;
   return fclose(f) == 0 && ok;
+}
+
+/* Deletes a file or an empty directory. */
+static int taut_delete(V name) {
+  taut_path_char *path = taut_path(name, "");
+  if (!path) return 0;
+#ifdef _WIN32
+  int ok = DeleteFileW(path) || RemoveDirectoryW(path);
+#else
+  int ok = !remove(path);
+#endif
+  free(path);
+  return ok;
+}
+static V taut_get_env(V name) {
+  taut_path_char *key = taut_path(name, "");
+  if (!key) return TAUT_NONE;
+  V value = TAUT_NONE;
+#ifdef _WIN32
+  DWORD room = GetEnvironmentVariableW(key, NULL, 0);
+  wchar_t *wide = room ? malloc(room * sizeof(wchar_t)) : NULL;
+  if (wide && GetEnvironmentVariableW(key, wide, room) < room) {
+    char *s = taut_narrow(wide);
+    value = taut_lenient(s, strlen(s));
+    free(s);
+  }
+  free(wide);
+#else
+  const char *s = getenv(key);
+  if (s) value = taut_lenient(s, strlen(s));
+#endif
+  free(key);
+  return value;
+}
+/* Milliseconds since the start of 1970. */
+static int64_t taut_now(void) {
+#ifdef _WIN32
+  FILETIME t;
+  GetSystemTimeAsFileTime(&t);
+  return (int64_t)(((uint64_t)t.dwHighDateTime << 32 | t.dwLowDateTime) / 10000) - 11644473600000;
+#else
+  struct timespec t;
+  clock_gettime(CLOCK_REALTIME, &t);
+  return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+#endif
+}
+static int taut_by_name(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+/* The sorted names in a directory, or NULL. The caller frees them. */
+static char **taut_names(V name, size_t *count) {
+  size_t cap = 16, n = 0;
+  char **names = NULL;
+#ifdef _WIN32
+  WIN32_FIND_DATAW entry;
+  taut_path_char *path = taut_path(name, "\\*");
+  if (!path) return NULL;
+  HANDLE dir = FindFirstFileW(path, &entry);
+  free(path);
+  if (dir == INVALID_HANDLE_VALUE) return NULL;
+#define NEXT_ENTRY() FindNextFileW(dir, &entry)
+#else
+  taut_path_char *path = taut_path(name, "");
+  if (!path) return NULL;
+  DIR *dir = opendir(path);
+  free(path);
+  if (!dir) return NULL;
+  struct dirent *entry = readdir(dir);
+#define NEXT_ENTRY() (entry = readdir(dir))
+#endif
+  if (!(names = malloc(cap * sizeof(*names)))) abort();
+#ifdef _WIN32
+  do {
+    char *s = taut_narrow(entry.cFileName);
+#else
+  for (; entry; NEXT_ENTRY()) {
+    char *s = strdup(entry->d_name);
+#endif
+    if (!s) abort();
+    if (!strcmp(s, ".") || !strcmp(s, "..")) free(s);
+    else {
+      if (n == cap && !(names = realloc(names, (cap *= 2) * sizeof(*names)))) abort();
+      names[n++] = s;
+    }
+#ifdef _WIN32
+  } while (NEXT_ENTRY());
+  FindClose(dir);
+#else
+  }
+  closedir(dir);
+#endif
+  qsort(names, n, sizeof(*names), taut_by_name);
+  *count = n;
+  return names;
 }
 
 /* Readers can overlap. Every change of a file excludes all other file operations. */

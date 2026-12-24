@@ -3,6 +3,7 @@ object AppTest {
   import List.*
   import String.*
   import AppIO.*
+  import Host.*
 
   // Latest binding wins. Failed writes leave the entire history intact.
   case class TestFile(path: String, text: String)
@@ -47,6 +48,30 @@ object AppTest {
           simulate[A](next(false), w)
         }
       case AppIO.GetArgs(next) => simulate[A](next(w.args.clone), w)
+      case AppIO.Host(op, next) =>
+        op match {
+          case HostOp.ReadInput =>
+            w.stdin match {
+              case List.Nil => simulate[A](next(Option.None[List[String]]), w)
+              case List.Cons(line, rest) =>
+                simulate[A](next(Option.Some[List[String]]([line])), TestWorld(w.args, rest, w.stdout, w.files, w.denied))
+            }
+          case HostOp.PrintError(_) => simulate[A](next(Option.Some[List[String]]([])), w)
+          case HostOp.SetExitCode(code) =>
+            simulate[A](next(if (exitCodeAllowed(code)) Option.Some[List[String]]([]) else Option.None[List[String]]), w)
+          case HostOp.AppendFile(path, text) =>
+            if (canWrite(w.denied, path)) {
+              val old = lookupFile(w.files, path) match {
+                case Option.None => ""
+                case Option.Some(s) => s
+              }
+              simulate[A](next(Option.Some[List[String]]([])), TestWorld(w.args, w.stdin, w.stdout,
+                List.Cons[TestFile](TestFile(path, old ++ text), w.files), w.denied))
+            } else {
+              simulate[A](next(Option.None[List[String]]), w)
+            }
+          case _ => simulate[A](next(Option.None[List[String]]), w)
+        }
     }
   }
 }
