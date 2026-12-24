@@ -35,8 +35,11 @@
     "colDesc": "Beschreibung",
     "footerLeft": "Tautic — Programmverifizierer mit der Klammersyntax von Scala 3",
     "footerRight": "Quellcode und Issue-Tracker auf GitHub",
-    "homeSubtitle": "Ein praxistauglicher, auf KI ausgelegter Programmverifizierer mit abhängigen Typen und der Klammersyntax von Scala 3. Er bietet requires/ensures-Verträge, Abstraktion mit @ground, verifizierte Zustandsautomaten, sofortige Gegenbeispielsuche (E090), additive algebraische Effekte (T + E!), HTTP-Dienste und die Extraktion in 5 Sprachen, bei der alle Beweise entfernt werden.",
-    "homeMeta": "CIC-Kernel ohne Axiome · Verifizierte Standardbibliothek und Beispiele · Eingebaute BFS-Modellprüfung · Übersetzung nach C11 und JDK 25",
+    "homeHeadline": "Programme schreiben. Ihre Korrektheit beweisen.",
+    "homeSubtitle": "Tautic ist eine Programmiersprache mit eingebautem Beweisprüfer. Sie legen fest, was Ihr Code garantieren muss, und ein kleiner Kernel prüft es für alle möglichen Eingaben, nicht nur für die getesteten.",
+    "homeTour": "Die 15-Minuten-Tour starten",
+    "homePlayground": "Im Browser ausprobieren",
+    "homeAnswer": "Antwort von Tautic",
     "homeStartTitle": "Neu bei Tautic? Hier beginnen",
     "homeStartDesc": "Vorkenntnisse in Typtheorie sind nicht nötig. Wählen Sie den Einstieg danach, was Sie zuerst tun möchten:",
     "trackBeginnerTitle": "01 Einsteigertour (15 Min.)",
@@ -64,7 +67,8 @@
     "languageLabel": "Sprache",
     "notTranslated": "Diese Seite ist noch nicht übersetzt. Angezeigt wird das englische Original.",
     "outdated": "Das englische Original wurde seit dieser Übersetzung geändert. Einzelne Angaben können veraltet sein.",
-    "viewEnglish": "Auf Englisch ansehen"
+    "viewEnglish": "Auf Englisch ansehen",
+    "menu": "Menü"
   },
   "chapters": {
     "TUTORIAL.md": {

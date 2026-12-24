@@ -94,6 +94,22 @@
     { kind: "error", name: "T010 / T015", trigger: { en: "refl / rewrite failed", ja: "refl / rewrite の失敗" }, desc: { en: "Try `simp`, `arith`, `rewriteRev(...)`, or place `?help` to inspect the goal.", ja: "`simp`、`arith`、`rewriteRev(...)` を試すか、`?help` を置いてゴールを確認してください。" } }
   ];
 
+  // The output is what `tautic check` prints for this program.
+  const HERO_SOURCE = `def withdraw(
+  balance: BigInt, amount: BigInt
+): BigInt = { balance - amount }
+
+property neverNegative(
+  balance: BigInt, amount: BigInt,
+  funded: 0z <= balance
+): (0z <= withdraw(balance, amount)) === true
+  = verify`;
+
+  const HERO_OUTPUT = `error[E090]: Property refuted by concrete counterexample:
+  balance = 0z
+  amount = 1z
+  evaluates to: false === true`;
+
   const SAMPLE_SOURCE = `import Prelude.*
 
 @ground
@@ -161,9 +177,14 @@ object BeginnerTour {
     return text[currentLang] || text.en;
   }
 
+  // Japanese text puts a space between a number and its unit. Keep them on one line.
+  function keepUnits(text) {
+    return text.replace(/(\d) (?=[\u3040-\u30ff\u4e00-\u9fff])/g, "$1\u00a0");
+  }
+
   function chapterText(chapter) {
-    const translated = textByLang.get(currentLang).chapters[chapter.file];
-    return translated || { title: local(chapter.title), desc: local(chapter.desc) };
+    const text = textByLang.get(currentLang).chapters[chapter.file] || { title: local(chapter.title), desc: local(chapter.desc) };
+    return { title: keepUnits(text.title), desc: text.desc };
   }
 
   async function fetchJson(path) {
@@ -172,7 +193,19 @@ object BeginnerTour {
     return res.json();
   }
 
+  // scripts/docs-fonts builds these files. System fonts are used without them.
+  function loadFont(lang) {
+    const font = { ja: "noto-sans-jp", ko: "noto-sans-kr", "zh-CN": "noto-sans-sc" }[lang];
+    const href = `assets/fonts/${font}/index.css`;
+    if (!font || document.querySelector(`link[href="${href}"]`)) return;
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    document.head.append(link);
+  }
+
   async function loadLanguage(lang) {
+    loadFont(lang);
     if (!textByLang.has(lang)) textByLang.set(lang, await fetchJson(`assets/i18n/${lang}.json`));
   }
 
@@ -186,6 +219,15 @@ object BeginnerTour {
 
   function docPathFor(file, lang) {
     return lang === "en" ? file : `${lang}/${file}`;
+  }
+
+  function inlineCode(text) {
+    return escapeHtml(text).replace(/`([^`]+)`/g, "<code>$1</code>");
+  }
+
+  // Keeps options such as --strict together when a command wraps.
+  function commandHtml(command) {
+    return command.split(" ").map((word) => `<span class="word">${escapeHtml(word)}</span>`).join(" ");
   }
 
   function highlightTautic(code) {
@@ -214,7 +256,17 @@ object BeginnerTour {
     return base ? `sec-${base}-${idx}` : `sec-${idx}`;
   }
 
-  function renderMarkdown(md) {
+  // Pages link to each other inside the site and to other repository files on GitHub.
+  function linkHtml(label, target, lang) {
+    if (/^https?:/.test(target)) return `<a href="${target}" target="_blank" rel="noopener">${label}</a>`;
+    const repository = "https://github.com/kmizu/tautic/blob/main/";
+    const url = new URL(target, `${repository}docs/${docPathFor("", lang)}`);
+    const page = url.pathname.match(/\/docs\/(?:([\w-]+)\/)?([A-Z0-9_]+\.md)$/);
+    if (page && CHAPTERS.some((c) => c.file === page[2])) return `<a href="#${currentLang}/${page[2]}">${label}</a>`;
+    return `<a href="${url.href}" target="_blank" rel="noopener">${label}</a>`;
+  }
+
+  function renderMarkdown(md, lang) {
     const codeBlocks = [];
     const withPlaceholders = md.replace(/(```|~~~)(\w*)\r?\n([\s\S]*?)\1/g, (_, fence, lang, code) => {
       const idx = codeBlocks.length;
@@ -236,21 +288,20 @@ object BeginnerTour {
     };
     const flushTable = () => {
       if (inTable) {
-        html += "</tbody></table>";
+        html += "</tbody></table></div>";
         inTable = false;
       }
     };
 
     const inlineFmt = (text) => {
       const codeSpans = [];
-      const masked = escapeHtml(text).replace(/`([^`]+)`/g, (_, c) => {
+      const masked = escapeHtml(keepUnits(text)).replace(/`([^`]+)`/g, (_, c) => {
         const i = codeSpans.length;
         codeSpans.push(`<code>${c}</code>`);
         return `@@CODESPAN_${i}@@`;
       });
       return masked
-        .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-        .replace(/\[([^\]]+)\]\((?:\.\.\/)?([A-Z0-9_]+\.md)\)/g, (_, label, file) => `<a href="#${currentLang}/${file}">${label}</a>`)
+        .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, target) => linkHtml(label, target, lang))
         .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
         .replace(/\*([^*]+)\*/g, "<em>$1</em>")
         .replace(/@@CODESPAN_(\d+)@@/g, (_, idx) => codeSpans[Number(idx)]);
@@ -274,7 +325,7 @@ object BeginnerTour {
         if (cells.every((c) => /^[-:\s]+$/.test(c))) continue;
         if (!inTable) {
           inTable = true;
-          html += `<table><thead><tr>${cells.map((c) => `<th>${inlineFmt(c)}</th>`).join("")}</tr></thead><tbody>`;
+          html += `<div class="table-wrap"><table><thead><tr>${cells.map((c) => `<th>${inlineFmt(c)}</th>`).join("")}</tr></thead><tbody>`;
         } else {
           html += `<tr>${cells.map((c) => `<td>${inlineFmt(c)}</td>`).join("")}</tr>`;
         }
@@ -394,25 +445,35 @@ object BeginnerTour {
 
     const docRows = CHAPTERS.map(
       (c) => `<tr class="clickable-row" data-goto="${c.file}">
-        <td style="width:64px"><code>${c.num}</code></td>
-        <td style="width:240px"><span class="chapter-link">${escapeHtml(chapterText(c).title)}</span></td>
+        <td><code>${c.num}</code></td>
+        <td><span class="chapter-link">${escapeHtml(chapterText(c).title)}</span></td>
         <td>${escapeHtml(chapterText(c).desc)}</td>
       </tr>`
     ).join("");
 
     const stdlibRows = STDLIB_MODULES.map(
       (m) => `<tr>
-        <td style="width:230px"><code>${escapeHtml(m.mod)}</code></td>
+        <td><code>${escapeHtml(m.mod)}</code></td>
         <td>${escapeHtml(local(m))}</td>
       </tr>`
     ).join("");
 
     $("home-container").innerHTML = `
-      <div class="doc-intro">
-        <h1>Tautic</h1>
-        <p class="doc-subtitle">${escapeHtml(ui.homeSubtitle)}</p>
-        <div class="doc-meta-line">
-          <span>${escapeHtml(ui.homeMeta)}</span>
+      <div class="hero">
+        <div class="hero-text">
+          <h1>${escapeHtml(ui.homeHeadline)}</h1>
+          <p>${escapeHtml(ui.homeSubtitle)}</p>
+          <div class="hero-actions">
+            <button class="hero-btn primary" data-goto="TUTORIAL.md">${escapeHtml(ui.homeTour)}</button>
+            <a class="hero-btn" href="./playground/">${escapeHtml(ui.homePlayground)}</a>
+          </div>
+        </div>
+        <div class="hero-demo">
+          <pre><code>${highlightTautic(HERO_SOURCE)}</code></pre>
+          <div class="hero-answer">
+            <div class="hero-answer-label">${escapeHtml(ui.homeAnswer)}</div>
+            <pre><code>${escapeHtml(HERO_OUTPUT)}</code></pre>
+          </div>
         </div>
       </div>
 
@@ -420,17 +481,17 @@ object BeginnerTour {
         <h2>${escapeHtml(ui.homeStartTitle)}</h2>
         <p>${escapeHtml(ui.homeStartDesc)}</p>
         <div class="cmd-list">
-          <div class="cmd-box clickable-row" data-goto="TUTORIAL.md" style="cursor:pointer">
+          <div class="cmd-box clickable-row" data-goto="TUTORIAL.md">
             <div class="cmd-box-head"><span class="chapter-link">${escapeHtml(ui.trackBeginnerTitle)}</span></div>
-            <div style="font-size:13px;color:var(--muted)">${escapeHtml(ui.trackBeginnerDesc)}</div>
+            <div class="cmd-box-desc">${escapeHtml(ui.trackBeginnerDesc)}</div>
           </div>
-          <div class="cmd-box clickable-row" data-goto="NATIVE_AND_MODEL_CHECKING.md" style="cursor:pointer">
+          <div class="cmd-box clickable-row" data-goto="NATIVE_AND_MODEL_CHECKING.md">
             <div class="cmd-box-head"><span class="chapter-link">${escapeHtml(ui.trackEffectsWebTitle)}</span></div>
-            <div style="font-size:13px;color:var(--muted)">${escapeHtml(ui.trackEffectsWebDesc)}</div>
+            <div class="cmd-box-desc">${escapeHtml(ui.trackEffectsWebDesc)}</div>
           </div>
-          <div class="cmd-box clickable-row" data-goto="AI_NATIVE.md" style="cursor:pointer">
+          <div class="cmd-box clickable-row" data-goto="AI_NATIVE.md">
             <div class="cmd-box-head"><span class="chapter-link">${escapeHtml(ui.trackAiTitle)}</span></div>
-            <div style="font-size:13px;color:var(--muted)">${escapeHtml(ui.trackAiDesc)}</div>
+            <div class="cmd-box-desc">${escapeHtml(ui.trackAiDesc)}</div>
           </div>
         </div>
       </section>
@@ -444,28 +505,28 @@ object BeginnerTour {
               <span>${escapeHtml(ui.cmdRunTour)}</span>
               <button class="copy-btn" data-copy="./bin/tautic run examples/BeginnerTour.taut --strict">${escapeHtml(ui.copy)}</button>
             </div>
-            <code>./bin/tautic run examples/BeginnerTour.taut --strict</code>
+            <code>${commandHtml('./bin/tautic run examples/BeginnerTour.taut --strict')}</code>
           </div>
           <div class="cmd-box">
             <div class="cmd-box-head">
               <span>${escapeHtml(ui.cmdServeMachine)}</span>
               <button class="copy-btn" data-copy="./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict">${escapeHtml(ui.copy)}</button>
             </div>
-            <code>./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict</code>
+            <code>${commandHtml('./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict')}</code>
           </div>
           <div class="cmd-box">
             <div class="cmd-box-head">
               <span>${escapeHtml(ui.cmdVerify)}</span>
               <button class="copy-btn" data-copy='sbt "run verify-project . --strict"'>${escapeHtml(ui.copy)}</button>
             </div>
-            <code>sbt "run verify-project . --strict"</code>
+            <code>${commandHtml('sbt "run verify-project . --strict"')}</code>
           </div>
           <div class="cmd-box">
             <div class="cmd-box-head">
               <span>${escapeHtml(ui.cmdStudio)}</span>
               <button class="copy-btn" data-copy='sbt "run studio"'>${escapeHtml(ui.copy)}</button>
             </div>
-            <code>sbt "run studio"</code>
+            <code>${commandHtml('sbt "run studio"')}</code>
           </div>
         </div>
       </section>
@@ -493,7 +554,7 @@ object BeginnerTour {
 
       <section class="section-block">
         <h2>${escapeHtml(ui.homeDocsTitle)}</h2>
-        <table>
+        <div class="table-wrap"><table>
           <thead>
             <tr>
               <th>${escapeHtml(ui.colSection)}</th>
@@ -502,13 +563,13 @@ object BeginnerTour {
             </tr>
           </thead>
           <tbody>${docRows}</tbody>
-        </table>
+        </table></div>
       </section>
 
       <section class="section-block">
         <h2>${escapeHtml(ui.homeStdlibTitle)}</h2>
         <p>${escapeHtml(ui.homeStdlibDesc)}</p>
-        <table>
+        <div class="table-wrap"><table>
           <thead>
             <tr>
               <th>${escapeHtml(ui.colModule)}</th>
@@ -516,7 +577,7 @@ object BeginnerTour {
             </tr>
           </thead>
           <tbody>${stdlibRows}</tbody>
-        </table>
+        </table></div>
       </section>
     `;
 
@@ -529,8 +590,8 @@ object BeginnerTour {
   function renderIndex() {
     const ui = t();
     $("index-header").innerHTML = `
-      <h1 style="margin:0 0 8px;font-size:27px;border-bottom:1px solid var(--border);padding-bottom:10px">${escapeHtml(ui.indexTitle)}</h1>
-      <p class="muted-note" style="margin:0">${escapeHtml(ui.indexLead)}</p>
+      <h1 class="page-title">${escapeHtml(ui.indexTitle)}</h1>
+      <p class="muted-note">${escapeHtml(ui.indexLead)}</p>
     `;
     $("index-filter").placeholder = ui.indexFilterPlaceholder;
 
@@ -567,12 +628,12 @@ object BeginnerTour {
     }
 
     $("index-table-wrap").innerHTML = `
-      <table>
+      <div class="table-wrap"><table>
         <thead>
           <tr>
-            <th style="width:90px">${escapeHtml(ui.colKind)}</th>
-            <th style="width:170px">${escapeHtml(ui.colItem)}</th>
-            <th style="width:230px">${escapeHtml(ui.colTrigger)}</th>
+            <th>${escapeHtml(ui.colKind)}</th>
+            <th>${escapeHtml(ui.colItem)}</th>
+            <th>${escapeHtml(ui.colTrigger)}</th>
             <th>${escapeHtml(ui.colDesc)}</th>
           </tr>
         </thead>
@@ -583,12 +644,12 @@ object BeginnerTour {
                 <td><span class="kind-label">${escapeHtml(item.kind === "tactic" ? ui.tacticTag : ui.errorTag)}</span></td>
                 <td><code>${escapeHtml(item.name)}</code></td>
                 <td>${escapeHtml(local(item.trigger))}</td>
-                <td>${escapeHtml(local(item.desc))}</td>
+                <td>${inlineCode(local(item.desc))}</td>
               </tr>`
             )
             .join("")}
         </tbody>
-      </table>
+      </table></div>
     `;
   }
 
@@ -669,7 +730,7 @@ object BeginnerTour {
 
     try {
       const page = await loadMarkdownFile(currentPage, currentLang);
-      const { html, headings } = renderMarkdown(page.text);
+      const { html, headings } = renderMarkdown(page.text, page.lang);
       $("markdown-container").innerHTML = html;
       $("markdown-container").lang = page.lang;
       renderTranslationNotice(page);
@@ -737,8 +798,8 @@ object BeginnerTour {
             <code>${escapeHtml(item.name)}</code>
             <span class="kind-label">${escapeHtml(item.kind === "tactic" ? ui.tacticTag : ui.errorTag)}</span>
           </div>
-          <div style="font-size:13px;font-weight:600">${escapeHtml(local(item.trigger))}</div>
-          <p>${escapeHtml(local(item.desc))}</p>
+          <div class="search-item-trigger">${escapeHtml(local(item.trigger))}</div>
+          <p>${inlineCode(local(item.desc))}</p>
         </div>`);
       }
     }
@@ -780,6 +841,7 @@ object BeginnerTour {
     document.documentElement.lang = currentLang;
     document.title = ui.pageTitle;
     $("doc-search").placeholder = ui.searchPlaceholder;
+    $("mobile-menu-btn").textContent = ui.menu;
     $("brand-link").href = `#${currentLang}/home`;
 
     $("lang-select").value = currentLang;
@@ -847,6 +909,12 @@ object BeginnerTour {
     languages = await fetchJson("languages.json");
     // Written when the site is published. Without it, no page is marked as out of date.
     outdatedPages = await fetchJson("translation-status.json").catch(() => ({}));
+    // Also written when the site is published, from the version in build.sbt.
+    const release = await fetchJson("version.json").catch(() => null);
+    if (release) {
+      $("site-version").textContent = `v${release.version}`;
+      $("site-version").hidden = false;
+    }
     let savedTheme = "light";
     try {
       savedTheme = localStorage.getItem("tautic-theme") || "light";

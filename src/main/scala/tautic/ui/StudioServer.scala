@@ -86,7 +86,13 @@ object StudioServer {
           if (stream == null) {
             sendText(exchange, 404, "text/plain; charset=utf-8", s"Missing studio asset: $resourcePath")
           } else {
-            val bytes = try stream.readAllBytes() finally stream.close()
+            val asset = try stream.readAllBytes() finally stream.close()
+            val bytes =
+              if (resourcePath == "/studio/index.html")
+                new String(asset, StandardCharsets.UTF_8)
+                  .replace("{{version}}", tautic.Main.Version)
+                  .getBytes(StandardCharsets.UTF_8)
+              else asset
             val contentType =
               if (resourcePath.endsWith(".html")) "text/html; charset=utf-8"
               else if (resourcePath.endsWith(".css")) "text/css; charset=utf-8"

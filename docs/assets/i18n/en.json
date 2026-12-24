@@ -35,8 +35,11 @@
     "colDesc": "Description",
     "footerLeft": "Tautic — Scala 3 brace syntax program verifier",
     "footerRight": "Source & issue tracker on GitHub",
-    "homeSubtitle": "A practical, AI-native dependently-typed program verifier in Scala 3 brace syntax — featuring requires/ensures contracts, @ground abstraction, first-class verified state machines, immediate E090 counterexample falsification, additive algebraic effects (T + E!), live HTTP serving, and 0-byte proof-erasing extraction to 5 languages.",
-    "homeMeta": "Zero-axiom CIC kernel · Verified standard library and examples · Built-in BFS model checker · C11 & JDK 25 compilation",
+    "homeHeadline": "Write programs. Prove they are correct.",
+    "homeSubtitle": "Tautic is a programming language with a proof checker built in. State what your code must guarantee, and a small kernel checks it for every possible input, not just the ones you tested.",
+    "homeTour": "Take the 15-minute tour",
+    "homePlayground": "Try it in the browser",
+    "homeAnswer": "Tautic answers",
     "homeStartTitle": "New to Tautic? Start Here",
     "homeStartDesc": "No type theory background needed. Pick a starting track based on what you want to do first:",
     "trackBeginnerTitle": "01 Beginner's Tour (15 min)",
@@ -64,7 +67,8 @@
     "languageLabel": "Language",
     "notTranslated": "This page has not been translated yet. Showing the English original.",
     "outdated": "The English original has changed since this translation. Some details may be out of date.",
-    "viewEnglish": "View in English"
+    "viewEnglish": "View in English",
+    "menu": "Menu"
   },
   "chapters": {}
 }
