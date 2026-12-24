@@ -25,14 +25,14 @@ private[lsp] final class ImportCache {
       p -> env.sourceOverrides.getOrElse(p, Try(Files.readString(p)).getOrElse(""))).toMap
     val entry = entries.remove(file).filter(e => e.imports == names && e.sources == sources).getOrElse {
       val seen = List.newBuilder[(ModuleSurface, List[TopDecl])]
-      val clean = env.copy(proofTrace = None, log = None, onSource = Some((s, ds) => seen += (s -> ds)))
+      val clean = env.copy(proofTrace = None, log = None, positions = None, onSource = Some((s, ds) => seen += (s -> ds)))
       Entry(names, sources, Elaborator.elaborateDecls(clean, imports).toOption, seen.result())
     }
     entries(file) = entry
     if (entries.size > 32) entries.remove(entries.head._1)
     entry.env.fold(env) { loaded =>
       env.onSource.foreach(f => entry.seen.foreach(f(_, _)))
-      loaded.copy(proofTrace = env.proofTrace, log = env.log, onSource = env.onSource, operators = env.operators,
+      loaded.copy(proofTrace = env.proofTrace, log = env.log, positions = env.positions, onSource = env.onSource, operators = env.operators,
         qualifiedOnly = env.qualifiedOnly, sourceOverrides = env.sourceOverrides, searchPaths = env.searchPaths)
     }
   }

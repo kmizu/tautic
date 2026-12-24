@@ -2,7 +2,7 @@ package tautic.extract
 
 import tautic.elab.ElabEnv
 import tautic.kernel.*
-import tautic.util.Json
+import tautic.util.{Json, Positions}
 
 enum ExtractedType {
   case TUnit
@@ -121,6 +121,7 @@ object Erasure {
     options: ExtractionOptions = ExtractionOptions()
   ): Either[String, ExtractedModule] = {
     val kernelEnv = elabEnv.kernelEnv
+    given Option[Positions] = elabEnv.positions
 
     if (options.requireAxiomFree && kernelEnv.allAxiomsUsed.nonEmpty) {
       return Left(
@@ -376,9 +377,9 @@ object Erasure {
   private case class Binding(name: String, recursive: Boolean = false)
 
   /** Applies the function that `e` returns to the parameter `arg`. */
-  private def applyTo(e: ExtractedExpr, arg: String): ExtractedExpr = {
+  private def applyTo(e: ExtractedExpr, arg: String)(using positions: Option[Positions]): ExtractedExpr = {
     import ExtractedExpr.*
-    e match {
+    val result = e match {
       case EUnreachable(_) => e
       case ELam(n, _, body) => if (n == arg) body else ELet(n, EVar(arg), body)
       case ELet(n, v, body) if n != arg => ELet(n, v, applyTo(body, arg))
@@ -386,6 +387,8 @@ object Erasure {
         EMatch(ind, s, branches.map((c, ns, body) => (c, ns, applyTo(body, arg))))
       case _ => EApp(e, EVar(arg))
     }
+    positions.foreach(_.copy(e, result))
+    result
   }
 
   private def buildEraseNameEnv(roles: List[Role], selfNames: List[String]): List[Option[Binding]] = {
@@ -454,7 +457,21 @@ object Erasure {
     indParamKeepMask: Map[String, List[Boolean]],
     ctorFieldKeepMask: Map[(String, String), List[Boolean]],
     defRoles: Map[String, List[Role]]
-  ): ExtractedExpr = {
+  )(using positions: Option[Positions]): ExtractedExpr = {
+    val result = eraseNode(kernelEnv, localCtx, term, nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
+    if (result ne ExtractedExpr.EUnit) positions.foreach(_.copy(term, result))
+    result
+  }
+
+  private def eraseNode(
+    kernelEnv: KernelEnv,
+    localCtx: LocalCtx,
+    term: Term,
+    nameEnv: List[Option[Binding]],
+    indParamKeepMask: Map[String, List[Boolean]],
+    ctorFieldKeepMask: Map[(String, String), List[Boolean]],
+    defRoles: Map[String, List[Role]]
+  )(using positions: Option[Positions]): ExtractedExpr = {
     term match {
       case Term.USort(_) => ExtractedExpr.EUnit
       case Term.ZType    => ExtractedExpr.EUnit
@@ -708,7 +725,7 @@ object Erasure {
     indParamKeepMask: Map[String, List[Boolean]],
     ctorFieldKeepMask: Map[(String, String), List[Boolean]],
     defRoles: Map[String, List[Role]]
-  ): ExtractedExpr = {
+  )(using positions: Option[Positions]): ExtractedExpr = {
     val typeArgs = List.newBuilder[ExtractedType]
     val valueArgs = List.newBuilder[ExtractedExpr]
 

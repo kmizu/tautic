@@ -542,7 +542,7 @@ final class LspServer(searchPaths: List[Path]) {
     val trace = new tautic.tactic.ProofTrace(fileName)
     val definitions = new Definitions(surface.toOption, parsedDecls)
     val imported = mutable.ListBuffer.empty[TopDecl]
-    val initEnv = ElabEnv(searchPaths = docPaths.distinct, holeCollectionMode = true,
+    val initEnv = ElabEnv(searchPaths = docPaths.distinct, positions = Some(new tautic.util.Positions), holeCollectionMode = true,
       sourceOverrides = overrides.filter((path, _) => sites.contains(path)),
       proofTrace = Some(trace), onSource = Some { (s, ds) => definitions.addImport(s, ds); imported ++= ds })
     val diags = mutable.ListBuffer.empty[Json]
@@ -681,7 +681,7 @@ final class LspServer(searchPaths: List[Path]) {
       val decls = surface.parseKnown()
       val definitions = new Definitions(Some(surface), decls)
       val imported = List.newBuilder[TopDecl]
-      val env = ElabEnv(searchPaths = paths, holeCollectionMode = true, sourceOverrides = overrides,
+      val env = ElabEnv(searchPaths = paths, positions = Some(new tautic.util.Positions), holeCollectionMode = true, sourceOverrides = overrides,
         onSource = Some { (s, ds) => definitions.addImport(s, ds); imported ++= ds },
         operators = surface.visible, qualifiedOnly = surface.qualifiedOnly)
       val loaded = imports.load(uri, surface, decls, env)
