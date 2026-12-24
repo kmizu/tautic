@@ -1,0 +1,21 @@
+object ListSortStd {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import Array.*
+  import AppIO.*
+
+  def random(x: BigInt): BigInt = { (x * 1103515245 + 12345) % 2147483648 }
+  partial def numbers(n: BigInt, x: BigInt, a: Array[BigInt]): Array[BigInt] = {
+    if (n == 0) a else numbers(n - 1, random(x), arrayPush(a, x))
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      val sorted = arraySortIntegers(numbers(size(args), 42z, arrayEmpty[BigInt]))
+      printLine(bigIntToString(arrayFold(sorted, 0z, (h: BigInt, x: BigInt) => (h * 31 + x) % 1000000007)))
+    }
+  }
+}

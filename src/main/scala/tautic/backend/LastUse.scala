@@ -86,7 +86,7 @@ private[backend] object LastUse {
     case Code.Closure(_, captures, _, _) => captures.map(_._1)
     case _ => children(c).flatMap(variables)
   }
-  private def children(c: Code): List[Code] = c match {
+  def children(c: Code): List[Code] = c match {
     case Code.Literal(_) | Code.Fail(_) | Code.Use(_, _) | Code.Closure(_, _, _, _) => Nil
     case Code.Construct(_, _, args) => args.map(_._1)
     case Code.Integer(_, args) => args.map(_._1)

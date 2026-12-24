@@ -13,7 +13,7 @@ import lldb
 
 NONE = 0x8000000000000001
 CTOR, TEXT, BIG, CLOSURE, SHARED, VIEW, ARRAY, DICT = range(1, 9)
-EMPTY = 1        # the key of a removed dictionary entry
+EMPTY = 0        # the key of a removed dictionary entry
 WIDTH = 120      # characters in a summary
 ELEMENTS = 1000  # children of a list
 TEXT_LIMIT = 4096
@@ -162,7 +162,7 @@ class Reader:
         size = self.word(word + 8)
         return [word + 24 + 8 * i for i in range(min(size, limit))], size > limit
 
-    def entries(self, word, limit):
+    def entries(self, word, limit, numbers):
         """The key and the address of the value of each entry of a dictionary, and whether there are more."""
         used, start = self.word(word + 16), self.word(word + 40)
         found = []
@@ -172,7 +172,7 @@ class Reader:
                 continue  # A removed entry.
             if len(found) == limit:
                 return found, True
-            found.append((self.text(key), start + 24 * i + 8))
+            found.append((self.integer(key) if numbers else self.text(key), start + 24 * i + 8))
         return found, False
 
     def natural(self, word):
@@ -226,8 +226,8 @@ class Reader:
             found, more = self.array(word, 100)
             return self.join("Array[", [(None, args[0] if args else "?", a) for a in found], "]", more, width, depth)
         if block == DICT:
-            found, more = self.entries(word, 100)
-            return self.join("Dict(", [(key, args[0] if args else "?", a) for key, a in found], ")", more, width, depth, True)
+            found, more = self.entries(word, 100, name == "IntDict")
+            return self.join(("IntDict(" if name == "IntDict" else "Dict("), [(key, args[0] if args else "?", a) for key, a in found], ")", more, width, depth, True)
         if name == "List" and name in self.types:
             found, more = self.items(word, kind, 100)
             return self.join("[", [(None, args[0], a) for a in found], "]", more, width, depth)
@@ -309,7 +309,7 @@ class Children:
                 found, _ = read.array(word, ELEMENTS)
                 self.parts = [("[%d]" % i, args[0] if args else "?", a) for i, a in enumerate(found)]
             elif not word & 1 and read.head(word)[0] == DICT:
-                found, _ = read.entries(word, ELEMENTS)
+                found, _ = read.entries(word, ELEMENTS, name == "IntDict")
                 self.parts = [("[%s]" % key, args[0] if args else "?", a) for key, a in found]
             elif name == "List" and name in read.types:
                 found, _ = read.items(word, kind, ELEMENTS)
