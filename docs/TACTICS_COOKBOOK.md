@@ -4,6 +4,8 @@ Look up tactics by the shape of your current goal rather than memorizing an alph
 
 Every tactic below generates an ordinary kernel-checked function term (lambdas, `match` expressions, constructor calls, recursive calls, or type-safe equality casts). See **How Proofs & Tactics Relate to Ordinary Programs** (Chapter 02) for side-by-side comparisons of direct `def` proofs vs. `by { ... }` tactic scripts.
 
+[Operational Semantics of Tactics](TACTIC_SEMANTICS.md) defines precisely what a tactic does to a proof.
+
 ## Reference by Goal Shape
 
 | Current Goal / Context | First Tactic to Try | Programming Equivalent | Behavior |
