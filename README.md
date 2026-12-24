@@ -170,3 +170,7 @@ The sbt project `root` (CLI, parser, elaborator, tactics and backends) depends o
 - `stdlib/` — Zero-axiom verified standard library (`Prelude`, `Nat`, `Int`, `Map`, `List`, `Vec`, `Tree`, `Option`, `Queue`, `Sorting`, `WellFounded`, `IO`)
 - `examples/` — Runnable examples (`HelloProof`, `VerifiedSort`, `SafeVec`, `Showcase`, `AdvancedRecursion`, `PracticalProving`, `TacticGallery`, `TacticFreeProofs`, `VerifiedContracts`, `VerifiedIO`)
 - `docs/` — English and Japanese (`docs/ja/`) documentation and GitHub Pages site
+
+## License
+
+[MIT](LICENSE)

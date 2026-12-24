@@ -23,6 +23,7 @@ for p in Path("target/cli-lib").glob("*.jar"):
     files["lib/" + p.name] = p.read_bytes()
 for p in Path("release/notices").glob("*.txt"):
     files["notices/" + p.name] = p.read_bytes()
+files["LICENSE"] = Path("LICENSE").read_bytes()
 files["README.txt"] = (
     Path("release/README.txt")
     .read_text(encoding="utf8")

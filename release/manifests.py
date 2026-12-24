@@ -31,6 +31,7 @@ description = "Programming language and proof assistant with a small trusted ker
   url "{REPO}/releases/download/v{version}/{portable}"
   version "{version}"
   sha256 "{sums[portable]}"
+  license "MIT"
 
   depends_on "openjdk@25"
 
@@ -54,7 +55,7 @@ scoop = {
     "version": version,
     "description": description,
     "homepage": REPO,
-    "license": "Unknown",
+    "license": "MIT",
     "architecture": {
         "64bit": {
             "url": f"{REPO}/releases/download/v{version}/{windows}",
