@@ -50,7 +50,33 @@
 
 ---
 
-## クイックスタート
+## インストール
+
+1 コマンドで、今のユーザー用に Tautic をインストールできます。Java も含まれているので、先に入れておくものはありません。
+
+```bash
+# macOS / Linux
+curl -fsSL https://kmizu.github.io/tautic/install.sh | sh
+
+# Windows (PowerShell)
+irm https://kmizu.github.io/tautic/install.ps1 | iex
+```
+
+新しいターミナルを開き、最初のプログラムを作ります。
+
+```bash
+tautic init hello
+cd hello
+tautic run
+```
+
+[ほかの入れ方、更新と削除](docs/ja/GETTING_STARTED.md)
+
+---
+
+## ソースから試す
+
+リポジトリからビルドするには JDK 25 と sbt が必要です。
 
 ```bash
 # テストスイートの実行
@@ -154,3 +180,7 @@ sbt の `root`（CLI、構文解析、型推論、証明タクティク、コー
 - `stdlib/` — 公理 0 で検証済みの標準ライブラリ（`Prelude`, `Nat`, `Int`, `Map`, `List`, `Vec`, `Tree`, `Option`, `Queue`, `Sorting`, `WellFounded`, `IO`）
 - `examples/` — 実行可能なサンプル（`HelloProof`, `VerifiedSort`, `SafeVec`, `Showcase`, `AdvancedRecursion`, `PracticalProving`, `TacticGallery`, `TacticFreeProofs`, `VerifiedContracts`, `VerifiedIO`）
 - `docs/` — 英語のドキュメント、各言語の訳（`docs/<言語>/`）、GitHub Pages サイト
+
+## ライセンス
+
+[MIT](LICENSE)

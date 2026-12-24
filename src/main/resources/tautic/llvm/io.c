@@ -276,6 +276,14 @@ static V taut_local(V initial, V op) {
   return taut_option(result);
 }
 
+/* Ends a line as the JVM does on this system. */
+static void taut_newline(void) {
+#ifdef _WIN32
+  putchar('\r');
+#endif
+  putchar('\n');
+}
+
 /* The result of the program, or TAUT_NONE with taut_failure set or after a cancellation. */
 static V taut_run(V io) {
   V f[5];
@@ -300,12 +308,7 @@ static V taut_run(V io) {
       LOCK(&taut_stdout);
       taut_print(stdout, f[0]);
       if (tag == taut_tag_io_Print) fflush(stdout);
-      else {
-#ifdef _WIN32
-        putchar('\r');
-#endif
-        putchar('\n');
-      }
+      else taut_newline();
       UNLOCK(&taut_stdout);
       taut_drop(f[0]);
       io = taut_call(f[1], WORD(taut_tag_unit));
@@ -472,7 +475,7 @@ static void taut_show(V v) {
     case 5: fputs("()", stdout); break;
     default: fputs("<value>", stdout);
   }
-  putchar('\n');
+  taut_newline();
 }
 static int taut_main(int argc, char **argv) {
   taut_argc = argc;

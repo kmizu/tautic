@@ -8,6 +8,36 @@
 
 ## 1. 安装、命令行与 Tautic Studio
 
+一条命令即可为当前用户安装 Tautic。安装包自带 Java，无需事先安装任何东西。
+
+```bash
+# macOS / Linux
+curl -fsSL https://kmizu.github.io/tautic/install.sh | sh
+
+# Windows (PowerShell)
+irm https://kmizu.github.io/tautic/install.ps1 | iex
+```
+
+打开新的终端，创建第一个程序：
+
+```bash
+tautic init hello
+cd hello
+tautic run
+```
+
+| 目的 | 做法 |
+| --- | --- |
+| 更新 | 再次运行同一条命令 |
+| 指定版本 | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --version X.Y.Z`；在 PowerShell 中先设置 `$env:TAUTIC_VERSION` |
+| 在 macOS / Linux 上卸载 | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --uninstall` |
+| 在 Windows 上卸载 | 删除 `%USERPROFILE%\.tautic`，并从用户 PATH 中移除其中的 `bin` |
+| 使用 Scoop | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
+
+文件安装到 `~/.tautic`，其中的 `bin` 目录会加入 PATH。安装脚本会用 SHA-256 校验下载的文件。支持 Linux（x64、arm64、glibc）、macOS（Apple 芯片、Intel）和 Windows（x64）。在 Alpine Linux 等其他系统上，请安装 JDK 25，并使用[发布页面](https://github.com/kmizu/tautic/releases)中的 `tautic-cli`。`tautic doctor` 可检查安装是否正常。生成原生可执行文件还需要 C 编译器。
+
+### 从源代码构建
+
 从源代码构建 Tautic 需要 JDK 25 和 `sbt`。用以下命令确认环境正常：
 
 ```bash
