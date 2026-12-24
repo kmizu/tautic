@@ -50,7 +50,33 @@
 
 ---
 
-## クイックスタート
+## インストール
+
+1 コマンドで、今のユーザー用に Tautic をインストールできます。Java も含まれているので、先に入れておくものはありません。
+
+```bash
+# macOS / Linux
+curl -fsSL https://kmizu.github.io/tautic/install.sh | sh
+
+# Windows (PowerShell)
+irm https://kmizu.github.io/tautic/install.ps1 | iex
+```
+
+新しいターミナルを開き、最初のプログラムを作ります。
+
+```bash
+tautic init hello
+cd hello
+tautic run
+```
+
+[ほかの入れ方、更新と削除](docs/ja/GETTING_STARTED.md)
+
+---
+
+## ソースから試す
+
+リポジトリからビルドするには JDK 25 と sbt が必要です。
 
 ```bash
 # テストスイートの実行

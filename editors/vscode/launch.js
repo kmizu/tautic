@@ -13,10 +13,16 @@ function invocation(path, file, mode = 'lsp') {
     .find(file => fs.statSync(file, { throwIfNoEntry: false })?.isFile());
   let cli = path || (windows ? onPath('tautic.cmd') || onPath('tautic.exe') : onPath('tautic'));
   if (!cli) {
+    // Editors started from the desktop do not see PATH changes made in shell profiles.
+    const home = process.env.TAUTIC_HOME || paths.join(require('node:os').homedir(), '.tautic');
+    const installed = paths.join(home, 'bin', windows ? 'tautic.cmd' : 'tautic');
+    if (fs.existsSync(installed)) cli = installed;
+  }
+  if (!cli) {
     const root = paths.join(__dirname, 'runtime');
     if (!fs.existsSync(paths.join(root, 'lib'))) throw Error('No bundled runtime. Set tautic.executablePath.');
     const java = onPath(windows ? 'java.exe' : 'java');
-    if (!java) throw Error('Install JDK 25 on PATH and restart VS Code.');
+    if (!java) throw Error('Install Tautic (https://kmizu.github.io/tautic/) or JDK 25 and restart VS Code.');
     return { command: java, args: ['-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8',
       '-cp', paths.join(root, 'lib', '*'), 'tautic.Main', ...args],
       env: { TAUTIC_STDLIB: paths.join(root, 'stdlib') }

@@ -8,7 +8,37 @@ Scala、TypeScript、Rust、Haskell などの静的型付き関数型言語の�
 
 ## 1. 環境構築・高速 CLI・Studio の起動
 
-ビルドおよび実行には JDK（Java 17 以上推奨）と `sbt` が必要です。テストスイートで動作を確認できます。
+1 コマンドで、今のユーザー用に Tautic をインストールできます。Java も含まれているので、先に入れておくものはありません。
+
+```bash
+# macOS / Linux
+curl -fsSL https://kmizu.github.io/tautic/install.sh | sh
+
+# Windows (PowerShell)
+irm https://kmizu.github.io/tautic/install.ps1 | iex
+```
+
+新しいターミナルを開き、最初のプログラムを作ります。
+
+```bash
+tautic init hello
+cd hello
+tautic run
+```
+
+| したいこと | 方法 |
+| --- | --- |
+| 更新する | 同じコマンドをもう一度実行する |
+| 版を選ぶ | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --version X.Y.Z`。PowerShell では先に `$env:TAUTIC_VERSION` を設定する |
+| macOS / Linux で削除する | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --uninstall` |
+| Windows で削除する | `%USERPROFILE%\.tautic` と、ユーザーの PATH にあるその `bin` を削除する |
+| Scoop を使う | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
+
+ファイルは `~/.tautic` に置かれ、その中の `bin` が PATH に追加されます。ダウンロードしたファイルは SHA-256 で照合します。対応環境は Linux（x64、arm64、glibc）、macOS（Apple Silicon、Intel）、Windows（x64）です。Alpine Linux などでは JDK 25 を入れ、[リリース](https://github.com/kmizu/tautic/releases)の `tautic-cli` を使ってください。`tautic doctor` でインストールを確認できます。ネイティブの実行ファイルを作るには C コンパイラも必要です。
+
+### ソースからビルドする
+
+リポジトリからビルドするには JDK 25 と `sbt` が必要です。テストスイートで動作を確認できます。
 
 ```bash
 sbt test

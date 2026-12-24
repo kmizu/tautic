@@ -15,13 +15,22 @@ git tag -a v0.1.1 -m "Tautic 0.1.1"
 git push origin v0.1.1
 ```
 
-タグを push すると、通常の Verify Tautic と配布物のビルドが並行して走る。JDK 25 と Scala の依存 JAR を使ってビルドし、配布物には JDK を含めない。
+タグを push すると、通常の Verify Tautic と配布物のビルドが並行して走る。JDK 25 と Scala の依存 JAR を使ってビルドし、`tautic-cli` には Java を含めない。`tautic-X.Y.Z-<OS>-<CPU>` は、各 OS の jlink で作った実行環境を加えたもの。
 
 - Windows は ZIP、Ubuntu と macOS（Apple Silicon・Intel）は tar.gz を検査する。
 - 各ジョブは SHA-256 を照合し、空白を含むパスに展開する。sbt を PATH から外し、展開先の外から厳密・全域検査、直接実行、JAR 生成、JAR 実行を試す。
-- 全ジョブの成功後、タグがまだ同じコミットを指していることを確認し、検査した CLI 2本、VSIX、Zed ZIP、SHA256SUMS を GitHub Releases に公開する。公開ジョブだけが書き込み権限を持つ。
+- Java が PATH にない状態で `docs/install.sh` と `docs/install.ps1` を実行し、最初のプログラムの作成、実行、JAR 生成を試す。macOS では Homebrew、Windows では Scoop でも入れてみる。
+- 全ジョブの成功後、タグがまだ同じコミットを指していることを確認し、検査した CLI、VSIX、Zed ZIP、`tautic.rb`、`tautic.json`、SHA256SUMS を GitHub Releases に公開する。公開ジョブだけが書き込み権限を持つ。
 
 通信障害などの場合は同じ実行の失敗ジョブを再実行する。アップロード中に失敗した場合は GitHub Releases で下書きの有無を先に確認する。既存リリースを上書きする処理はない。コードを修正する場合は新しいタグを使う。
+
+`release/` やインストーラーを変える Pull Request でも、公開以外の同じ試験が走る。
+
+## インストーラーとパッケージマネージャー
+
+- `docs/install.sh` と `docs/install.ps1` は GitHub Pages で配信し、GitHub の最新リリースを入れる。プレリリースは対象外。Java 入りの配布物がない v0.1.8 以前は入れられない。
+- Scoop は、リリースの `tautic.json` の URL をそのまま指定できる。
+- Homebrew は、公開リポジトリ `kmizu/homebrew-tautic` を作り、リリースの `tautic.rb` を `Formula/tautic.rb` に置くと、`brew install kmizu/tautic/tautic` で入れられる。版を上げるたびに置き換える。
 
 ## VS Code Marketplace
 
