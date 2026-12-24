@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""Builds the programs in Tautic, Go and Rust, compares their output and measures them.
+
+    python3 benchmarks/run.py                 # measure everything, ten runs each
+    python3 benchmarks/run.py --only fib,sieve --runs 3
+    python3 benchmarks/run.py --check         # small inputs, compare the output only
+    python3 benchmarks/run.py --write         # also update RESULTS.md and results.json
+"""
+import argparse
+import json
+import math
+import os
+import platform
+import statistics
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+OUT = ROOT / "target" / "benchmarks"
+
+# Name, Tautic source, input, small input for --check, description.
+PROGRAMS = [
+    ("fib", "Fib", 40, 20, "Recursive calls"),
+    ("collatz", "Collatz", 2_000_000, 10_000, "Integer division in a loop"),
+    ("primes", "Primes", 3_000_000, 10_000, "Remainders in a loop"),
+    ("mandelbrot", "Mandelbrot", 1200, 40, "Fixed-point multiplication"),
+    ("factorial", "Factorial", 20_000, 200, "Integers with 77,000 digits"),
+    ("binarytrees", "BinaryTrees", 18, 8, "Allocating and freeing trees"),
+    ("treeinsert", "TreeInsert", 500_000, 5_000, "Insertion into a search tree"),
+    ("listsort", "ListSort", 500_000, 5_000, "Merge sort"),
+    ("listpipe", "ListPipe", 500_000, 1_000, "map, filter and sum"),
+    ("queens", "Queens", 12, 6, "Backtracking"),
+    ("interpreter", "Interpreter", 10_000_000, 1_000, "Evaluating a syntax tree"),
+    ("matmul", "MatMul", 300, 20, "Matrix product"),
+    ("sieve", "Sieve", 20, 10, "Updating flags by index"),
+    ("strbuild", "StrBuild", 50_000, 500, "Appending to a string"),
+    ("linesum", "LineSum", "numbers", "numbers-small", "Reading a file line by line"),
+    ("wordcount", "WordCount", "words", "words-small", "Counting the words of a file"),
+]
+LANGUAGES = ["tautic", "go", "rust", "go_std", "rust_std"]
+
+
+def command(*args, **options):
+    done = subprocess.run([str(a) for a in args], capture_output=True, text=True, **options)
+    if done.returncode:
+        sys.exit(f"{' '.join(map(str, args))} failed:\n{done.stdout}{done.stderr}")
+    return done.stdout
+
+
+def numbers(count, limit, x=42):
+    for _ in range(count):
+        x = (x * 1103515245 + 12345) % 2147483648
+        yield (x >> 8) % limit
+
+
+def write_inputs():
+    def text(name, content):
+        (OUT / f"{name}.txt").write_text(content)
+
+    def words(count):
+        # Squaring makes some words much more common than others.
+        ranks = (n * n // 1000 for n in numbers(count, 1000))
+        return "".join(f"w{(r * 7919 + 13) % 100_003} " for r in ranks)
+
+    text("numbers", "".join(f"{n}\n" for n in numbers(1_000_000, 8_000_000)))
+    text("numbers-small", "".join(f"{n}\n" for n in numbers(100, 8_000_000)))
+    text("words", words(20_000))
+    text("words-small", words(200))
+
+
+def build(tautic, chosen):
+    for lang in ("tautic", "go"):
+        (OUT / lang).mkdir(parents=True, exist_ok=True)
+    write_inputs()
+    command(*tautic, "--help")  # The launcher builds the compiler on its first run.
+    command("clang", "-O2", "-o", OUT / "measure", HERE / "measure.c")
+    command("cargo", "build", "--release", "--locked", "--quiet", "--target-dir", OUT / "cargo", cwd=HERE)
+
+    def program(p):
+        name, source = p[:2]
+        folder = HERE / "programs" / name
+        command(*tautic, "compile", folder / f"{source}.taut", "--backend", "llvm", "-o", OUT / "tautic" / name, cwd=OUT)
+        for go in folder.glob("*.go"):
+            command("go", "build", "-o", OUT / "go" / go.stem, go)
+
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        list(pool.map(program, chosen))
+
+
+def binary(name, lang):
+    """The executable, or None if the language has no separate version."""
+    base, _, std = lang.partition("_")
+    path = OUT / {"tautic": "tautic", "go": "go", "rust": "cargo/release"}[base] / (name + ("_std" if std else ""))
+    return path if not std or (HERE / "programs" / name / f"{path.name}.{'go' if base == 'go' else 'rs'}").exists() else None
+
+
+def measure(path, size):
+    argument = OUT / f"{size}.txt" if isinstance(size, str) else size
+    out = OUT / "output.txt"
+    wall, cpu, peak = map(int, command(OUT / "measure", out, path, argument).split())
+    return out.read_text().strip(), {"wall": wall / 1e9, "cpu": cpu / 1e6, "peak": peak}
+
+
+def run(chosen, runs, small):
+    results = {}
+    for name, _, size, small_size, _ in chosen:
+        size = small_size if small else size
+        paths = {lang: p for lang in LANGUAGES if (p := binary(name, lang))}
+        samples = {lang: [] for lang in paths}
+        outputs = {}
+        # The languages take turns, so that a slow moment of the machine affects all of them.
+        for _ in range(runs):
+            for lang, path in paths.items():
+                outputs[lang], sample = measure(path, size)
+                samples[lang].append(sample)
+        if len(set(outputs.values())) != 1:
+            sys.exit(f"{name}: the results differ: {outputs}")
+        # Other programs on the machine can only add time, so the fastest run is the closest to the real cost.
+        results[name] = {lang: {k: min(s[k] for s in ss) for k in ("wall", "cpu")} | {
+                             "peak": statistics.median(s["peak"] for s in ss),
+                             "median": statistics.median(s["wall"] for s in ss),
+                             "walls": [round(s["wall"], 6) for s in ss]}
+                         for lang, ss in samples.items()}
+        print(f"{name:12} " + "  ".join(f"{lang} {r['wall']:.3f}s" for lang, r in results[name].items()), flush=True)
+    return results
+
+
+def mean(ratios):
+    return math.exp(statistics.fmean(math.log(r) for r in ratios))
+
+
+def ratios(results, lang, key):
+    """Tautic divided by `lang`. Programs without a separate usual version count with the only one."""
+    base = lang.partition("_")[0]
+    return [r["tautic"][key] / r.get(lang, r[base])[key] for r in results.values()]
+
+
+def environment():
+    cpu = platform.processor()
+    if Path("/proc/cpuinfo").exists():
+        cpu = next((l.split(": ")[1] for l in Path("/proc/cpuinfo").read_text().splitlines() if l.startswith("model name")), cpu)
+    return {
+        "date": command("date", "+%Y-%m-%d").strip(),
+        "commit": command("git", "log", "-1", "--format=%h", "--", "src", "kernel", "stdlib", cwd=ROOT).strip(),
+        "system": f"{platform.system()} {platform.machine()}, {os.cpu_count()} cores, {cpu}",
+        "clang": command("clang", "--version").splitlines()[0],
+        "go": command("go", "version").strip(),
+        "rust": command("rustc", "--version").strip(),
+    }
+
+
+def report(results, env, runs):
+    about = {p[0]: p[4] for p in PROGRAMS}
+
+    def table(key, show):
+        yield "| Program | What it does | Tautic | Go | Rust | Go, usual | Rust, usual |"
+        yield "|---|---|--:|--:|--:|--:|--:|"
+        for name, r in results.items():
+            cells = [show(r[lang][key]) if lang in r else "" for lang in LANGUAGES]
+            yield f"| [{name}](programs/{name}) | {about[name]} | " + " | ".join(cells) + " |"
+        most = {name: r for name, r in results.items() if name != "strbuild"}
+        for label, rows in (("geometric mean", results), ("without strbuild", most)):
+            means = [f"**{mean(ratios(rows, lang, key)):.2f}×**" for lang in LANGUAGES[1:]]
+            yield f"| **Tautic relative to this column** | {label} | | " + " | ".join(means) + " |"
+
+    def seconds(t):
+        return f"{t * 1000:.1f} ms" if t < 0.1 else f"{t:.2f} s"
+
+    return "\n".join([
+        "# Results", "",
+        "Written by `python3 benchmarks/run.py --write`. [README.md](README.md) explains the columns and the causes.", "",
+        f"Measured on {env['date']} with compiler commit `{env['commit']}`. Fastest of {runs} runs, including process start.", "",
+        f"- {env['system']}", f"- {env['clang']}", f"- {env['go']}", f"- {env['rust']}", "",
+        "## Time", "", *table("wall", seconds), "",
+        "The same-structure Go version of `strbuild` copies the whole string at every step and Tautic does not. "
+        "That one program lowers the first mean a lot, so the second row leaves it out.", "",
+        "With the median run instead of the fastest, the first row is "
+        + ", ".join(f"{mean(ratios(results, lang, 'median')):.2f}×" for lang in LANGUAGES[1:]) + ".", "",
+        "Times below 10 ms are mostly process start, so the real gap there is larger than the ratio.", "",
+        "## Peak memory", "", *table("peak", lambda b: f"{b / 1e6:.1f} MB"), ""])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--only", help="comma-separated program names")
+    parser.add_argument("--runs", type=int, default=10)
+    parser.add_argument("--check", action="store_true", help="run small inputs once and compare the output only")
+    parser.add_argument("--write", action="store_true", help="write RESULTS.md and results.json")
+    parser.add_argument("--tautic", default=str(ROOT / "bin" / "tautic"), help="the compiler to measure")
+    args = parser.parse_args()
+    names = args.only.split(",") if args.only else [p[0] for p in PROGRAMS]
+    chosen = [p for p in PROGRAMS if p[0] in names]
+    if unknown := set(names) - {p[0] for p in chosen}:
+        parser.error(f"unknown program: {', '.join(sorted(unknown))}")
+    if args.write and (args.only or args.check):
+        parser.error("--write needs a full measurement")
+    if args.runs < 1:
+        parser.error("--runs must be positive")
+
+    build([args.tautic], chosen)
+    results = run(chosen, 1 if args.check else args.runs, args.check)
+    if args.check:
+        print(f"All languages agree on {len(results)} programs.")
+        return
+    print("Tautic relative to the other language (geometric mean, time and memory):")
+    for lang in LANGUAGES[1:]:
+        print(f"  {lang:9} {mean(ratios(results, lang, 'wall')):.2f}  {mean(ratios(results, lang, 'peak')):.2f}")
+    if args.write:
+        env = environment()
+        (HERE / "RESULTS.md").write_text(report(results, env, args.runs))
+        (HERE / "results.json").write_text(json.dumps({"environment": env, "runs": args.runs, "results": results}, indent=1) + "\n")
+
+
+if __name__ == "__main__":
+    main()

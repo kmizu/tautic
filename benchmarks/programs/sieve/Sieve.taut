@@ -1,0 +1,57 @@
+object Sieve {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  // The language has no arrays, so the flags are the leaves of a balanced tree.
+  enum Flags: Type {
+    case Flag(set: Bool)
+    case Split(low: Flags, high: Flags)
+  }
+  partial def make(width: BigInt): Flags = {
+    if (width == 1) Flags.Flag(true) else Flags.Split(make(width / 2), make(width / 2))
+  }
+  def clear(t: Flags, width: BigInt, i: BigInt): Flags = {
+    t match {
+      case Flags.Flag(_) => Flags.Flag(false)
+      case Flags.Split(l, h) => {
+        val half = width / 2
+        if (i < half) Flags.Split(clear(l, half, i), h) else Flags.Split(l, clear(h, half, i - half))
+      }
+    }
+  }
+  def get(t: Flags, width: BigInt, i: BigInt): Bool = {
+    t match {
+      case Flags.Flag(b) => b
+      case Flags.Split(l, h) => {
+        val half = width / 2
+        if (i < half) get(l, half, i) else get(h, half, i - half)
+      }
+    }
+  }
+  partial def strike(t: Flags, width: BigInt, i: BigInt, step: BigInt): Flags = {
+    if (i >= width) t else strike(clear(t, width, i), width, i + step, step)
+  }
+  partial def sieve(t: Flags, width: BigInt, p: BigInt): Flags = {
+    if (p * p >= width) t
+    else if (get(t, width, p)) sieve(strike(t, width, p * p, p), width, p + 1)
+    else sieve(t, width, p + 1)
+  }
+  def count(t: Flags): BigInt = {
+    t match {
+      case Flags.Flag(b) => if (b) 1z else 0z
+      case Flags.Split(l, h) => count(l) + count(h)
+    }
+  }
+  partial def power(n: BigInt): BigInt = { if (n == 0) 1z else 2 * power(n - 1) }
+  // Primes below 2^bits. 0 and 1 are still set at the end.
+  partial def primes(width: BigInt): BigInt = { count(sieve(make(width), width, 2z)) - 2 }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      printLine(bigIntToString(primes(power(size(args)))))
+    }
+  }
+}

@@ -1,0 +1,57 @@
+object MatMul {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  partial def row(i: BigInt, j: BigInt, n: BigInt, k: BigInt): List[BigInt] = {
+    if (j == n) [] else (i * k + j) % 100 :: row(i, j + 1, n, k)
+  }
+  partial def matrix(i: BigInt, n: BigInt, k: BigInt): List[List[BigInt]] = {
+    if (i == n) [] else row(i, 0z, n, k) :: matrix(i + 1, n, k)
+  }
+  def heads(m: List[List[BigInt]]): List[BigInt] = {
+    m match {
+      case [] => []
+      case xs :: rest => xs match { case [] => [] case x :: _ => x :: heads(rest) }
+    }
+  }
+  def tails(m: List[List[BigInt]]): List[List[BigInt]] = {
+    m match {
+      case [] => []
+      case xs :: rest => xs match { case [] => [] case _ :: xr => xr :: tails(rest) }
+    }
+  }
+  partial def transpose(j: BigInt, m: List[List[BigInt]]): List[List[BigInt]] = {
+    if (j == 0) [] else {
+      val column = heads(m)
+      column :: transpose(j - 1, tails(m))
+    }
+  }
+  partial def dot(xs: List[BigInt], ys: List[BigInt], acc: BigInt): BigInt = {
+    xs match {
+      case [] => acc
+      case x :: xr => ys match { case [] => acc case y :: yr => dot(xr, yr, acc + x * y) }
+    }
+  }
+  partial def across(xs: List[BigInt], columns: List[List[BigInt]], h: BigInt): BigInt = {
+    columns match {
+      case [] => h
+      case c :: rest => across(xs, rest, (h * 31 + dot(xs, c, 0z)) % 1000000007)
+    }
+  }
+  partial def multiply(a: List[List[BigInt]], columns: List[List[BigInt]], h: BigInt): BigInt = {
+    a match {
+      case [] => h
+      case xs :: rest => multiply(rest, columns, across(xs, columns, h))
+    }
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      val n = size(args)
+      printLine(bigIntToString(multiply(matrix(0z, n, 7z), transpose(n, matrix(0z, n, 13z)), 0z)))
+    }
+  }
+}

@@ -1,0 +1,22 @@
+object Primes {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  partial def isPrime(n: BigInt, d: BigInt): Bool = {
+    if (d * d > n) true else if (n % d == 0) false else isPrime(n, d + 1)
+  }
+  partial def count(n: BigInt, limit: BigInt, found: BigInt): BigInt = {
+    if (n >= limit) found
+    else if (isPrime(n, 2z)) count(n + 1, limit, found + 1)
+    else count(n + 1, limit, found)
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      printLine(bigIntToString(count(2z, size(args), 0z)))
+    }
+  }
+}

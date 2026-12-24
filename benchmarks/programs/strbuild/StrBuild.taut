@@ -1,0 +1,20 @@
+object StrBuild {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  partial def build(i: BigInt, n: BigInt, acc: String): String = {
+    if (i == n) acc else build(i + 1, n, acc ++ bigIntToString(i) ++ ",")
+  }
+  def summary(s: String): String = {
+    bigIntToString(strLen(s)) ++ " " ++ bigIntToString(strLen(strReplace(s, "9,", ";")))
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      printLine(summary(build(0z, size(args), "")))
+    }
+  }
+}
