@@ -35,8 +35,11 @@
     "colDesc": "Descripción",
     "footerLeft": "Tautic — verificador de programas con la sintaxis de llaves de Scala 3",
     "footerRight": "Código fuente e incidencias en GitHub",
-    "homeSubtitle": "Un verificador de programas práctico, con tipos dependientes y pensado para la IA, que usa la sintaxis con llaves de Scala 3. Incluye contratos requires/ensures, abstracción con @ground, máquinas de estados verificadas, búsqueda inmediata de contraejemplos (E090), efectos algebraicos aditivos (T + E!), servicios HTTP y extracción a 5 lenguajes sin las demostraciones.",
-    "homeMeta": "Núcleo CIC sin axiomas · Biblioteca estándar y ejemplos verificados · Comprobador de modelos BFS integrado · Compilación a C11 y JDK 25",
+    "homeHeadline": "Escribe programas. Demuestra que son correctos.",
+    "homeSubtitle": "Tautic es un lenguaje de programación con un comprobador de demostraciones integrado. Indica qué debe garantizar tu código y un pequeño núcleo lo comprueba para todas las entradas posibles, no solo para las que has probado.",
+    "homeTour": "Empezar el recorrido de 15 minutos",
+    "homePlayground": "Probar en el navegador",
+    "homeAnswer": "Respuesta de Tautic",
     "homeStartTitle": "¿Es tu primera vez con Tautic? Empieza aquí",
     "homeStartDesc": "No hace falta conocer la teoría de tipos. Elige por dónde empezar según lo que quieras hacer primero:",
     "trackBeginnerTitle": "01 Recorrido para principiantes (15 min)",
@@ -64,7 +67,8 @@
     "languageLabel": "Idioma",
     "notTranslated": "Esta página aún no está traducida. Se muestra el original en inglés.",
     "outdated": "El original en inglés ha cambiado desde esta traducción. Algunos detalles pueden estar desactualizados.",
-    "viewEnglish": "Ver en inglés"
+    "viewEnglish": "Ver en inglés",
+    "menu": "Menú"
   },
   "chapters": {
     "TUTORIAL.md": {

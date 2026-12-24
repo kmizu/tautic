@@ -1,0 +1,1 @@
+Write `Solution.taut` with a program `def main: AppIO[Unit]`. It reads one line from standard input, a JSON document such as `{"items":[{"name":"tea","quantity":3}]}`, and prints `total N`, where N is the sum of the quantities. If the line is not valid JSON or does not have this form, it prints `invalid`.

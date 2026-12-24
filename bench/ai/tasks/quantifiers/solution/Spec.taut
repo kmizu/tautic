@@ -1,0 +1,6 @@
+import Prelude.*
+import Solution.*
+
+property first[A](p: A => Prop): (not (exists (x: A) => p(x))) => (forall (x: A) => not p(x)) = by { exact(noWitness(p)) }
+property second[A, B](r: (A, B) => Prop):
+  (exists (y: B) => forall (x: A) => r(x, y)) => (forall (x: A) => exists (y: B) => r(x, y)) = by { exact(swapQuantifiers(r)) }

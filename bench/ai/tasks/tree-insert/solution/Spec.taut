@@ -1,0 +1,8 @@
+import Prelude.*
+import Solution.*
+
+property grows(t: Search, k: BigInt): count(insert(t, k)) === count(t) + 1z = by { exact(insertCount(t, k)) }
+property left: insert(insert(Search.Leaf, 5z), 3z) ===
+  Search.Node(Search.Node(Search.Leaf, 3z, Search.Leaf), 5z, Search.Leaf) = by { refl }
+property duplicate: insert(insert(Search.Leaf, 5z), 5z) ===
+  Search.Node(Search.Leaf, 5z, Search.Node(Search.Leaf, 5z, Search.Leaf)) = by { refl }

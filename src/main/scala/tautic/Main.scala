@@ -3,7 +3,7 @@ package tautic
 import java.io.IOException
 import java.nio.file.{Files, Path, Paths}
 import scala.util.Try
-import tautic.ai.{ProofSessionServer, Repl}
+import tautic.ai.{Guide, McpServer, ProofSessionServer, Repl}
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
 import tautic.kernel.Pretty
@@ -95,6 +95,8 @@ object Main {
       case "lsp"                  => new LspServer(searchPaths).runStdio()
       case "studio" | "ui"        => runStudio(cleanArgs.drop(1), searchPaths)
       case "serve"                => ProofSessionServer.runStdio(searchPaths)
+      case "mcp"                  => McpServer.runStdio(stdlibOpt, Version)
+      case "guide"                => runGuide(cleanArgs.drop(1))
       case "repl"                 => Repl.run(searchPaths)
       case "version" | "--version" | "-v" => println(s"tautic $Version")
       case "--help" | "-h" | "help"       => printUsage()
@@ -104,6 +106,14 @@ object Main {
         sys.exit(1)
     }
   }
+
+  private def runGuide(args: Array[String]): Unit =
+    Guide.page(args.headOption.getOrElse("language")) match {
+      case Right(text) => println(text)
+      case Left(message) =>
+        System.err.println(message)
+        sys.exit(2)
+    }
 
   private def extractGlobalStdlib(args: Array[String]): (Option[Path], Array[String]) = {
     val idx = args.takeWhile(_ != "--").indexOf("--stdlib")
@@ -161,6 +171,8 @@ object Main {
          |  tautic lsp                          Start Language Server Protocol (LSP) server over stdio
          |  tautic studio [--port 8080]         Launch Tautic Studio (Interactive Web IDE & Docs Hub)
          |  tautic serve                        Start AI-native NDJSON interactive proof server (stdin/stdout)
+         |  tautic mcp                          Start a Model Context Protocol server for AI coding tools (stdin/stdout)
+         |  tautic guide [topic]                Print a short language guide written for AI agents
          |  tautic repl                         Start interactive multi-line human REPL
          |  tautic version                      Print Tautic version
          |  tautic toolchain install|remove     Download or delete a C and LLVM compiler for native programs

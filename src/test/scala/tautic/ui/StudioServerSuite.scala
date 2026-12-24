@@ -30,6 +30,7 @@ class StudioServerSuite extends FunSuite {
       val indexRes = httpGet(s"${server.url}/")
       assertEquals(indexRes.statusCode(), 200)
       assert(indexRes.body().contains("Tautic Studio"))
+      assert(indexRes.body().contains(s">v${tautic.Main.Version}<"))
 
       val cssRes = httpGet(s"${server.url}/styles.css")
       assertEquals(cssRes.statusCode(), 200)

@@ -38,6 +38,7 @@ Run [streaming aggregation](examples/StreamSum.taut) and [concurrent updates](ex
   - Emits standalone Scala 3 (brace syntax), TypeScript, JavaScript (ES module), Haskell (`NoImplicitPrelude`), and OCaml (with SCC `let rec ... and ...`) along with a JSON `ExtractionManifest`
 - **Local Web IDE & AI Proof Server (`tautic.ui`, `tautic.ai`)**
   - **Tautic Studio** (`sbt "run studio"`): local Web IDE with live kernel infoview, `?hole` inspection, branching Interactive Proof Tree, code extractor, and bilingual docs
+  - **MCP server and plugins** (`tautic mcp`): [set up Claude Code, Codex or Antigravity](docs/AI_AGENT_GUIDE.md#plugins-and-the-mcp-server)
   - **NDJSON Proof Server** (`sbt "run serve"`): low-token folded goals, immutable branching/backtracking (`stateId`), `proveGoal`, `batchStep`, `inspectHoles`, `listSymbols`, and `getProofTrace`
 
 ---

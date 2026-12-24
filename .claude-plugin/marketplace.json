@@ -1,0 +1,14 @@
+{
+  "name": "tautic",
+  "owner": {
+    "name": "kmizu"
+  },
+  "description": "Tools for the Tautic language",
+  "plugins": [
+    {
+      "name": "tautic",
+      "source": "./plugins/tautic",
+      "description": "Write, check, prove and run Tautic (.taut) programs with the verifier's own tools."
+    }
+  ]
+}

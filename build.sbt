@@ -20,6 +20,16 @@ lazy val root = (project in file("."))
     name := "tautic",
     libraryDependencies += "org.scala-lang" %% "scala3-compiler" % scalaVersion.value,
     Compile / mainClass := Some("tautic.Main"),
+    // `tautic guide` and the MCP server print the same pages as the agent skill.
+    Compile / resourceGenerators += Def.task {
+      val pages = baseDirectory.value / "plugins" / "tautic" / "skills" / "tautic" / "references"
+      val out = (Compile / resourceManaged).value / "guide"
+      (pages * "*.md").get.map { page =>
+        val copy = out / page.getName
+        IO.copyFile(page, copy)
+        copy
+      }
+    }.taskValue,
     Compile / run / aggregate := false,
     Compile / runMain / aggregate := false,
     Compile / fullClasspath / aggregate := false

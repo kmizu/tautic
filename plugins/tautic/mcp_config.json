@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "tautic": {
+      "command": "tautic",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}

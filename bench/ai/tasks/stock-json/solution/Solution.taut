@@ -1,0 +1,35 @@
+import Prelude.*
+import List.*
+import String.*
+import Json.*
+import JsonDecode.*
+import AppIO.*
+
+def readQuantity(item: Json): Result[DecodeError, BigInt] = {
+  decodeField[BigInt]("quantity", decodeInteger, item)
+}
+
+def readItems(document: Json): Result[DecodeError, List[BigInt]] = {
+  decodeField[List[BigInt]]("items", (items: Json) => decodeArray[BigInt](readQuantity, items), document)
+}
+
+def sum(xs: List[BigInt]): BigInt = {
+  xs match {
+    case [] => 0z
+    case x :: rest => x + sum(rest)
+  }
+}
+
+def answer(line: String): String = {
+  decodeDocument[List[BigInt]](readItems, line) match {
+    case Result.Err(_) => "invalid"
+    case Result.Ok(quantities) => s"total ${sum(quantities)}"
+  }
+}
+
+def main: AppIO[Unit] = {
+  do {
+    line <- readLine
+    printLine(answer(line))
+  }
+}

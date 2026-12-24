@@ -2,6 +2,33 @@
 
 Tautic is engineered from day one to be an **AI-native program verifier** — compact token usage, zero-cost immutable branching/backtracking, structured diagnostics, and a small Trusted Kernel that guarantees no hallucinated proof can ever be accepted.
 
+## Plugins and the MCP server
+
+The plugin in [`plugins/tautic`](../plugins/tautic) teaches an agent the language and connects it to the verifier. It starts `tautic mcp`, so `tautic` has to be on the PATH.
+
+| Tool | Install |
+| --- | --- |
+| Claude Code | `/plugin marketplace add kmizu/tautic`, then `/plugin install tautic@tautic` |
+| Codex | `codex plugin marketplace add kmizu/tautic`, then `codex plugin add tautic@tautic` |
+| Antigravity | `agy plugin install <path to plugins/tautic>` in a clone of this repository |
+| Another MCP client | A stdio server with the command `tautic` and the argument `mcp` |
+
+The server has five tools. None of them changes a file.
+
+| Tool | Answer |
+| --- | --- |
+| `check` | All independent errors of a file or draft, open goals with tactics that fit, `#eval` results, and with `native` the ownership check |
+| `prove` | The first of several proof attempts that the kernel accepts, or where each one stopped. Without attempts it looks for a proof or a counterexample |
+| `run` | The output of `main`. Written files stay in memory and are shown |
+| `search` | Names, signatures and imports from the library and the project |
+| `guide` | One page on the language, proofs, programs, ownership or errors |
+
+Answers are short plain text, and the five definitions take under 4,500 characters of context. The same pages are printed by `tautic guide <page>`. The server speaks the MCP revision 2026-07-28 and the revisions with an `initialize` handshake before it.
+
+[`bench/ai`](../bench/ai) measures how often agents solve a fixed set of tasks, and with how many turns and tokens.
+
+Use the NDJSON server below instead when you write a proof search of your own.
+
 ## Why AI Agents Excel with Tautic
 
 1. **Low-Token Folded Goals**: Stuck recursive functions (`add`, `append`, `insertionSort`) render cleanly as `a + b`, `xs ++ ys`, and `[0, 1, 2]` — never dumping raw 2,000-character `fix` ASTs into an LLM context window.

@@ -96,12 +96,16 @@ object Runner {
     }
   }
 
-  def runEnv(kernelEnv: KernelEnv, host: RuntimeHost, appOnly: Boolean = false): Either[String, String] = {
+  /** `maxSteps` bounds the main program, and each parallel job separately. */
+  def runEnv(checked: KernelEnv, host: RuntimeHost, appOnly: Boolean = false,
+             maxSteps: Int = Int.MaxValue): Either[String, String] = {
+    // Checking never unfolds a `partial def`. Running a checked program has to.
+    val kernelEnv = checked.copy(defs = checked.defs.map((name, d) => name -> (if (d.isPartial) d.copy(transparent = true) else d)))
     if (!kernelEnv.defs.contains("main")) {
       return Left("No `main` definition found. Define `def main: AppIO[Unit] = { ... }` (or any pure `def main = { ... }`).")
     }
     try {
-      val fuel = new NbE.Fuel(Int.MaxValue)
+      val fuel = new NbE.Fuel(maxSteps)
       val mainVal = NbE.evaluate(kernelEnv, Nil, Term.Const("main"), fuel) match {
         case Value.VCtor("Launch", "WithArgs", List(_, _, build))
             if kernelEnv.inductives.contains("Parallel") &&
@@ -141,7 +145,7 @@ object Runner {
               else (p,c) => AtomicFiles.access(true, () => host.replaceFile(p,c)),
             compareReplace = (p,a,b) => AtomicFiles.access(true, () => host.compareReplace(p,a,b)))
           val results = AtomicFiles.dispatch(limit, tasks, chunks, task => {
-            val budget = new NbE.Fuel(Int.MaxValue)
+            val budget = new NbE.Fuel(maxSteps)
             val action = NbE.applyValue(kernelEnv, task, Value.VCtor("Unit","Mk",Nil), budget)
             execEffect(kernelEnv, "Eff", action, shared, budget, child = true)
               .fold(msg => throw new RuntimeException(msg), extractString)
