@@ -256,7 +256,17 @@ object BeginnerTour {
     return base ? `sec-${base}-${idx}` : `sec-${idx}`;
   }
 
-  function renderMarkdown(md) {
+  // Pages link to each other inside the site and to other repository files on GitHub.
+  function linkHtml(label, target, lang) {
+    if (/^https?:/.test(target)) return `<a href="${target}" target="_blank" rel="noopener">${label}</a>`;
+    const repository = "https://github.com/kmizu/tautic/blob/main/";
+    const url = new URL(target, `${repository}docs/${docPathFor("", lang)}`);
+    const page = url.pathname.match(/\/docs\/(?:([\w-]+)\/)?([A-Z0-9_]+\.md)$/);
+    if (page && CHAPTERS.some((c) => c.file === page[2])) return `<a href="#${currentLang}/${page[2]}">${label}</a>`;
+    return `<a href="${url.href}" target="_blank" rel="noopener">${label}</a>`;
+  }
+
+  function renderMarkdown(md, lang) {
     const codeBlocks = [];
     const withPlaceholders = md.replace(/(```|~~~)(\w*)\r?\n([\s\S]*?)\1/g, (_, fence, lang, code) => {
       const idx = codeBlocks.length;
@@ -291,8 +301,7 @@ object BeginnerTour {
         return `@@CODESPAN_${i}@@`;
       });
       return masked
-        .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-        .replace(/\[([^\]]+)\]\((?:\.\.\/)?([A-Z0-9_]+\.md)\)/g, (_, label, file) => `<a href="#${currentLang}/${file}">${label}</a>`)
+        .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, target) => linkHtml(label, target, lang))
         .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
         .replace(/\*([^*]+)\*/g, "<em>$1</em>")
         .replace(/@@CODESPAN_(\d+)@@/g, (_, idx) => codeSpans[Number(idx)]);
@@ -721,7 +730,7 @@ object BeginnerTour {
 
     try {
       const page = await loadMarkdownFile(currentPage, currentLang);
-      const { html, headings } = renderMarkdown(page.text);
+      const { html, headings } = renderMarkdown(page.text, page.lang);
       $("markdown-container").innerHTML = html;
       $("markdown-container").lang = page.lang;
       renderTranslationNotice(page);

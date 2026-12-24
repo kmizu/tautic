@@ -568,7 +568,8 @@ th {
   font-weight: 600;
 }
 
-td code {
+th,
+td {
   overflow-wrap: break-word;
 }
 
@@ -635,6 +636,7 @@ td code {
 
 /* Markdown content */
 .markdown-body {
+  overflow-wrap: anywhere;
   font-size: 1.0625rem;
 }
 
