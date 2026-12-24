@@ -52,7 +52,10 @@ with tempfile.TemporaryDirectory() as tmp:
     readme.write_text(text, encoding="utf8", newline="\n")
     if windows:
         out = Path(f"dist/{name}-{target}.zip")
-        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        # The portable files are dated 1970, which ZIP can only store as 1980.
+        with zipfile.ZipFile(
+            out, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False
+        ) as archive:
             for path in sorted(root.rglob("*")):
                 if path.is_file():
                     archive.write(path, path.relative_to(tmp))
