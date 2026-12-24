@@ -34,7 +34,7 @@ tautic run
 | Windows で削除する | `%USERPROFILE%\.tautic` と、ユーザーの PATH にあるその `bin` を削除する |
 | Scoop を使う | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
 
-ファイルは `~/.tautic` に置かれ、その中の `bin` が PATH に追加されます。ダウンロードしたファイルは SHA-256 で照合します。対応環境は Linux（x64、arm64、glibc）、macOS（Apple Silicon、Intel）、Windows（x64）です。Alpine Linux などでは JDK 25 を入れ、[リリース](https://github.com/kmizu/tautic/releases)の `tautic-cli` を使ってください。`tautic doctor` でインストールを確認できます。ネイティブの実行ファイルを作るには C コンパイラも必要です。
+ファイルは `~/.tautic` に置かれ、その中の `bin` が PATH に追加されます。ダウンロードしたファイルは SHA-256 で照合します。対応環境は Linux（x64、arm64、glibc）、macOS（Apple Silicon、Intel）、Windows（x64）です。Alpine Linux などでは JDK 25 を入れ、[リリース](https://github.com/kmizu/tautic/releases)の `tautic-cli` を使ってください。`tautic doctor` でインストールを確認できます。ネイティブの実行ファイルを作るには C コンパイラも必要です。`tautic toolchain install` でダウンロードできます（約 100 MB、バージョン 0.1.10 以降）。
 
 ### ソースからビルドする
 

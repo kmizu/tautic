@@ -70,6 +70,7 @@ object Main {
         val report = tautic.tooling.Doctor.inspect(searchPaths, configured, options.contains("--native"))
         println(if (options.contains("--json")) report.json.pretty else report.text)
         if (!report.ok) sys.exit(1)
+      case "toolchain"            => runToolchain(cleanArgs.drop(1))
       case "run"                  => runProgram(cleanArgs.drop(1), stdlibOpt)
       case "test"                 => runTests(cleanArgs.drop(1), stdlibOpt)
       case "compile"              => runCompile(cleanArgs.drop(1), stdlibOpt)
@@ -162,12 +163,28 @@ object Main {
          |  tautic serve                        Start AI-native NDJSON interactive proof server (stdin/stdout)
          |  tautic repl                         Start interactive multi-line human REPL
          |  tautic version                      Print Tautic version
+         |  tautic toolchain install|remove     Download or delete a C and LLVM compiler for native programs
          |  tautic doctor [--native] [--json]    Check Java, Prelude and C compiler discovery
          |
          |Global options:
          |  --stdlib <dir>                      Override standard library path (or set TAUTIC_STDLIB)
          |""".stripMargin
     )
+  }
+
+  private def runToolchain(args: Array[String]): Unit = args.toList match {
+    case List("install") =>
+      tautic.backend.NativeToolchain.install(println) match {
+        case Right(path) => println(s"The toolchain is ready in $path")
+        case Left(error) =>
+          System.err.println(s"Error: $error")
+          sys.exit(1)
+      }
+    case List("remove") =>
+      println(if (tautic.backend.NativeToolchain.remove()) "Removed the toolchain." else "No toolchain is installed.")
+    case _ =>
+      System.err.println("Usage: tautic toolchain install|remove")
+      sys.exit(2)
   }
 
   private case class Program(file: Path, paths: List[Path], strict: Boolean, total: Boolean, output: Path)
