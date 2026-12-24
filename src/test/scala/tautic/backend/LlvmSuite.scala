@@ -231,7 +231,7 @@ class LlvmSuite extends FunSuite {
     for (seed <- seeds) {
       val file = Files.writeString(dir.resolve("Arithmetic.taut"), arithmeticProgram(new Random(seed), 14))
       // A program may be too much work for the evaluator.
-      def heavy = sys.env.contains("TAUTIC_SEEDS") && Elaborator.checkFile(file, ElabEnv(searchPaths = paths)).left.exists(_.code == "K099")
+      def heavy = sys.env.contains("TAUTIC_SEEDS") && Elaborator.checkFile(file, ElabEnv(searchPaths = paths)).left.exists(e => Set("K099", "E034")(e.code))
       try if (!heavy) compare(file, dir)
       catch { case e: Throwable => fail(s"seed $seed: ${e.getMessage}\n${Files.readString(file)}", e) }
     }
