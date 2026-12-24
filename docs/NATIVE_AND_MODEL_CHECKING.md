@@ -46,12 +46,15 @@ C targets NUL-free UTF-8 text. Native paths and arguments on Windows still depen
 - Each value is freed when its owner goes out of scope. There is no garbage collector.
 - A value is one 64-bit word. Integers that fit in 63 bits, every `Nat` and constructors without fields need no memory. Larger integers use binary multi-word arithmetic.
 - Functions that do not outlive their caller are kept on the stack, and tail calls run in constant stack space.
+- A variable that is used for the last time gives its value away: `s ++ t` then extends `s` in place, and `x.clone` copies nothing. This needs no annotation and never changes a value that is still in use.
+- A recursive call in a constructor, as in `x :: f(rest)`, runs as a loop. `map`, `filter` and `++` on lists therefore need no stack. Builds with `--debug` keep the recursion.
+- `clone` on a `String` shares the text. A long part of a text, as returned by `strSlice` or `strSplitOnce`, shares it too, unless it would keep more than twice its size alive.
 - Text may contain NUL. Results, effects, arguments and recursion depth otherwise match the C output.
 
 | Program | LLVM | C output | JAR |
 | --- | ---: | ---: | ---: |
-| Build, map and sum a 10,000-element list, 200 times | 0.24 s, 13 MB | 1.26 s, 740 MB | 0.62 s, 185 MB |
-| Tree of 300,000 inserts, loops of 3,000,000 steps, 2000! | 1.15 s, 77 MB | out of stack at 5.3 GB | 2.28 s, 608 MB |
+| Build, map and sum a 10,000-element list, 200 times | 0.06 s, 13 MB | 1.26 s, 740 MB | 0.62 s, 185 MB |
+| Tree of 300,000 inserts, loops of 3,000,000 steps, 2000! | 0.32 s, 35 MB | out of stack at 5.3 GB | 2.28 s, 608 MB |
 
 These are medians of three runs on a 4-core Linux container, including startup.
 
