@@ -20,9 +20,12 @@ version = os.environ["VERSION"]
 windows = os.name == "nt"
 repo = Path(__file__).resolve().parent.parent
 started = time.monotonic()
+sys.stdout.reconfigure(encoding="utf8", errors="replace")
 
-# A space and non-ASCII letters, as in many real user names.
-with tempfile.TemporaryDirectory(prefix="Tautic 太郎 ", ignore_cleanup_errors=True) as tmp:
+# A space and non-ASCII letters, as in many real user names. On Windows, java accepts
+# only paths in the system code page, which is Western European on GitHub's machines.
+user = "Zoë" if windows else "太郎"
+with tempfile.TemporaryDirectory(prefix=f"Tautic {user} ", ignore_cleanup_errors=True) as tmp:
     tmp = Path(tmp)
     web = tmp / "web"
     for folder in ("latest/download", f"download/v{version}"):
