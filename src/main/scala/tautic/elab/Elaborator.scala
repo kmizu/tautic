@@ -89,8 +89,20 @@ final case class ElabEnv(
   onSource: Option[(ModuleSurface, List[TopDecl]) => Unit] = None,
   log: Option[DiagnosticLog] = None,
   positions: Option[tautic.util.Positions] = None,
-  qualifiedOnly: Map[(Int, String), String] = Map.empty
+  qualifiedOnly: Map[(Int, String), List[String]] = Map.empty,
+  names: LocalNames = LocalNames.none,
+  targets: Map[String, ImportTarget] = Map.empty,
+  packages: Option[Packages] = None
 ) {
+  /** What only holds for the file that is being checked. */
+  private[tautic] def forFile(other: ElabEnv): ElabEnv =
+    copy(operators = other.operators, searchPaths = other.searchPaths, qualifiedOnly = other.qualifiedOnly,
+      names = other.names, targets = other.targets, packages = other.packages)
+
+  private[tautic] def in(surface: ModuleSurface, paths: List[Path]): ElabEnv =
+    copy(operators = surface.visible, searchPaths = paths, qualifiedOnly = surface.qualifiedOnly,
+      names = surface.names, targets = surface.targets, packages = Some(surface.packages))
+
   def callbackModes(name: String): List[List[String]] =
     ownership.get(name).toList.flatMap(_.modes.map(_.callback.toList.flatten.map(
       m => if (m == Ownership.Mode.Owned) "own" else "borrow")))
@@ -161,15 +173,16 @@ object Elaborator {
   ): Either[Diagnostic, ElabEnv] = {
     val paths = SurfaceModules.searchPaths(file, initialEnv.searchPaths)
     SurfaceModules.resolve(file, source, paths, initialEnv.operators, overrides = initialEnv.sourceOverrides,
-      onLookup = onLookup).flatMap { surface =>
-      val parsed = surface.parseAll().left.map { errors =>
+      onLookup = onLookup, project = initialEnv.packages).flatMap { surface =>
+      val parsed = surface.parseAll().left.map(_.map(LocalNames.readable)).left.map { errors =>
         initialEnv.log.foreach(log => errors.foreach(log.add))
         errors.head
       }
       parsed.flatMap { decls =>
         initialEnv.onSource.foreach(_(surface, decls))
-        elaborateDecls(initialEnv.copy(operators = surface.visible, searchPaths = paths,
-          qualifiedOnly = surface.qualifiedOnly), decls).map(_.copy(qualifiedOnly = initialEnv.qualifiedOnly)).left.map(LocalNames.readable)
+        // The caller keeps the operators and paths of the file, for later expressions.
+        elaborateDecls(initialEnv.in(surface, paths), decls)
+          .map(_.copy(qualifiedOnly = initialEnv.qualifiedOnly, packages = initialEnv.packages)).left.map(LocalNames.readable)
       }
     }
   }
@@ -268,16 +281,17 @@ object Elaborator {
 
   def elaborateDecl(env: ElabEnv, decl: TopDecl): Either[Diagnostic, ElabEnv] = decl match {
     case TopDecl.ModuleDecl(moduleName, innerDecls, _) =>
-      elaborateDecls(env.copy(loadedModules = env.loadedModules + moduleName), innerDecls)
+      elaborateDecls(env.copy(loadedModules = env.loadedModules + Packages.key(env.names.pkg, moduleName)), innerDecls)
 
     case TopDecl.ImportDecl(moduleName, _, span, _) =>
-      if (env.loadedModules.contains(moduleName)) {
+      val target = env.targets.get(moduleName)
+      val key = target.fold(moduleName)(_.key)
+      if (env.loadedModules.contains(key)) {
         Right(env)
       } else {
-        SurfaceModules.find(env.searchPaths, moduleName, env.sourceOverrides) match {
+        target.map(_.path).orElse(SurfaceModules.find(env.searchPaths, moduleName, env.sourceOverrides)) match {
           case Some(filePath) =>
-            checkFile(filePath, env.copy(loadedModules = env.loadedModules + moduleName, operators = Map.empty))
-              .map(_.copy(operators = env.operators, searchPaths = env.searchPaths))
+            checkFile(filePath, env.copy(loadedModules = env.loadedModules + key, operators = Map.empty)).map(_.forFile(env))
           case None =>
             Left(
               Diagnostic(
@@ -2793,9 +2807,13 @@ object Elaborator {
       }
     }
 
-    env.qualifiedOnly.get((span.start.offset, name)).foreach { spelling =>
-      return Left(Diagnostic(Diagnostic.Severity.Error, "E061", s"Undefined identifier '$name'", span,
-        hint = Some(s"Write '$spelling', or import the module without 'as'")))
+    val unclear = env.qualifiedOnly.getOrElse((span.start.offset, name), Nil)
+    if (unclear.nonEmpty) {
+      val (problem, hint) = unclear match {
+        case List(one) => ("Undefined", s"Write '$one', or import the module without 'as'")
+        case modules => ("Ambiguous", s"${modules.mkString(" and ")} declare it. Give one a name, as in 'import ${modules.head} as M', and write 'M.$name'")
+      }
+      return Left(Diagnostic(Diagnostic.Severity.Error, "E061", s"$problem identifier '$name'", span, hint = Some(hint)))
     }
 
     if (env.ownership.get(name).exists(_.restricted))
@@ -2841,7 +2859,7 @@ object Elaborator {
     }
 
     // 5. Unqualified constructor name (if unambiguous!)
-    env.shortConstructors.get(name) match {
+    env.shortConstructors.get(name).map(_.filter(c => env.names.sees(c._1))) match {
       case Some(List((indName, ctorName))) =>
         val ind = env.kernelEnv.inductives(indName)
         val ctor = ind.ctor(ctorName).get
@@ -2893,15 +2911,27 @@ object Elaborator {
     Left(Diagnostic(Diagnostic.Severity.Error, "E061", s"Undefined identifier '$name'", span, hint = hintOpt, aiPayload = aiJsonOpt))
   }
 
+  /** `Module.name` as the name alone, so that types and constructors work after a module too. */
+  private def withoutModule(env: ElabEnv, localCtx: LocalCtx, e: SurfaceExpr): SurfaceExpr = e match {
+    case SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr(m, _), name, span)
+        if env.loadedModules.contains(m) && env.kernelEnv.contains(name) && !localCtx.entries.exists(_.name == m) &&
+          !env.kernelEnv.inductives.get(m).exists(_.ctor(name).nonEmpty) =>
+      SurfaceExpr.VarExpr(name, span)
+    case SurfaceExpr.TypeAppExpr(callee, args, span) =>
+      SurfaceExpr.TypeAppExpr(withoutModule(env, localCtx, callee), args, span)
+    case _ => e
+  }
+
   private def elaborateSelect(
     env: ElabEnv,
     metaCtx: MetaContext,
     localCtx: LocalCtx,
-    receiver: SurfaceExpr,
+    selected: SurfaceExpr,
     member: String,
     insertImplicits: Boolean,
     span: Span
   ): Either[Diagnostic, (Term, Term, ElabEnv)] = {
+    val receiver = withoutModule(env, localCtx, selected)
     // 1. Enum constructor access (`EnumName.CtorName`) OR qualified module member (`ModuleName.defName`)
     receiver match {
       case SurfaceExpr.VarExpr(qualName, _) if env.kernelEnv.inductives.contains(qualName) =>
@@ -2987,8 +3017,9 @@ object Elaborator {
         case Some((projMatch, resultTy)) => Right((projMatch, resultTy, env1))
         case None =>
           // Otherwise try UFCS: `recv.member` -> `member(recv)`
-          if (env1.kernelEnv.lookupConstType(member).isDefined) {
-            elaborateCall(env1, metaCtx, localCtx, SurfaceExpr.VarExpr(member, span), List(receiver), span)
+          val function = env1.names.global(member)
+          if (env1.kernelEnv.lookupConstType(function).isDefined) {
+            elaborateCall(env1, metaCtx, localCtx, SurfaceExpr.VarExpr(function, span), List(receiver), span)
           } else {
             Left(
               Diagnostic(
@@ -3031,11 +3062,12 @@ object Elaborator {
     env: ElabEnv,
     metaCtx: MetaContext,
     localCtx: LocalCtx,
-    callee: SurfaceExpr,
+    function: SurfaceExpr,
     args: List[SurfaceExpr],
     span: Span,
     expectedRow: Option[Term] = None
   ): Either[Diagnostic, (Term, Term, ElabEnv)] = {
+    val callee = withoutModule(env, localCtx, function)
     // 0. Well-founded recursive call inside `termination_by` body:
     //    `f(a_0, ..., a_{m-1})` -> `f_wf(a_0, ..., a_{m-1}, _wfInv(nextMeasure, eqSubstLt(..., decreaseProof, _wfEqM)))`
     env.wfContext match {

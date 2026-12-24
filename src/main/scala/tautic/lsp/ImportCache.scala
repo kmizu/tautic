@@ -32,8 +32,8 @@ private[lsp] final class ImportCache {
     if (entries.size > 32) entries.remove(entries.head._1)
     entry.env.fold(env) { loaded =>
       env.onSource.foreach(f => entry.seen.foreach(f(_, _)))
-      loaded.copy(proofTrace = env.proofTrace, log = env.log, positions = env.positions, onSource = env.onSource, operators = env.operators,
-        qualifiedOnly = env.qualifiedOnly, sourceOverrides = env.sourceOverrides, searchPaths = env.searchPaths)
+      loaded.copy(proofTrace = env.proofTrace, log = env.log, positions = env.positions, onSource = env.onSource,
+        sourceOverrides = env.sourceOverrides).forFile(env)
     }
   }
 

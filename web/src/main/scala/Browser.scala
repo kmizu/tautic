@@ -70,8 +70,7 @@ object Browser {
           case List(TopDecl.ModuleDecl(name, body, _)) => (Some(name), body)
           case _ => (None, parsed)
         }
-        val env = initial.copy(operators = surface.visible, searchPaths = paths, loadedModules = module.toSet,
-          qualifiedOnly = surface.qualifiedOnly)
+        val env = initial.in(surface, paths).copy(loadedModules = module.toSet)
         val (imports, local) = declarations.span(_.isInstanceOf[TopDecl.ImportDecl])
         if (imports.isEmpty || surface.dependencies.contains(path))
           Elaborator.elaborateDecls(env, declarations)
@@ -99,7 +98,7 @@ object Browser {
               }
           }
           // The qualified names depend on the text after the imports, which the cache key leaves out.
-          prefix.flatMap(e => Elaborator.elaborateDecls(e.copy(qualifiedOnly = env.qualifiedOnly), local))
+          prefix.flatMap(e => Elaborator.elaborateDecls(e.forFile(env), local))
         }
       }
     }

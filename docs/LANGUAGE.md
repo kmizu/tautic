@@ -57,8 +57,24 @@ Current limits:
 
 - `enum`, `case class`, operators and `mutual` blocks cannot be private. A `case class` field cannot share its name with a private declaration in the same file (`P091`).
 - `private` hides a name, not the definition. Proofs in other files can still unfold a public function that calls a private one.
-- Public names share one namespace. Two imported files that declare the same public name conflict even when one of them has an alias.
-- Selectors do not restrict names. `import Nat.{add}` brings in every public name of the file.
+- Within a project, public names share one namespace. Two imported files that declare the same public name conflict even when one of them has an alias. Names from [packages](#packages) do not conflict.
+- Selectors restrict names only for packages. `import Nat.{add}` brings in every public name of the file.
+
+## Packages
+
+After [`tautic add`](TOOLING.md#use-packages-tautic-add-tautic-fetch), import a module of a package with the name of the package in front:
+
+```scala
+import csvkit.Table.*          // every name that Table.taut declares
+import csvkit.Table.{parse}    // only parse
+import csvkit.Table as T       // T.parse, T.Row, T.Row(1z, "a")
+```
+
+- A package has names of its own. Your project may declare `parse` too, and two packages may both have a module `Table`. A name declared in your project comes first.
+- If two imported modules declare a name that you use, the error lists both (`E061`). Give one of them an alias and write `T.parse`.
+- An import shows what the module itself declares, not what it imports in turn.
+- A package sees only its own modules, the packages in its own manifest and the standard library, never your project.
+- Your project still shares one namespace with the standard library modules that it loads.
 
 ## Operator declarations
 

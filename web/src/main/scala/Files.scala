@@ -17,3 +17,6 @@ object Files {
   def isRegularFile(path: Path): Boolean = false
   def readString(path: Path): String = throw new IllegalArgumentException(s"Unknown source $path")
 }
+object ProjectPackages {
+  def of(file: Option[Path]): tautic.syntax.Packages = tautic.syntax.Packages.none
+}

@@ -187,7 +187,7 @@ private[lsp] final class Probe(file: String, load: String => Option[Loaded]) {
       val env = check(loaded.env.copy(proofTrace = None, onSource = None), decls)
       before = Some((source, loaded, env))
       env
-    }.copy(operators = loaded.env.operators, qualifiedOnly = loaded.env.qualifiedOnly)
+    }.forFile(loaded.env)
   }
 
   private def unproved(d: TopDecl): TopDecl = d match {

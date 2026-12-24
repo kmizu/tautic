@@ -16,8 +16,8 @@ private[lsp] final case class Outline(name: String, kind: Int, span: Span, selec
 private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[TopDecl]) {
   // Interpolated expressions whose names have no known position.
   private val opaque = mutable.ListBuffer.empty[String]
-  private val tokens = source.toVector.flatMap(m => m.editorTokens.flatMap(t => t.kind match {
-    case TokenKind.InterpStr(_) => t +: interpolated(m, t.span)
+  private val tokens = source.toVector.flatMap(m => m.names.resolve(m.editorTokens).flatMap(t => t.kind match {
+    case TokenKind.InterpStr(_) => t +: m.names.resolve(interpolated(m, t.span))
     case _ => Vector(t)
   }))
 
@@ -40,7 +40,7 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
       case d => Some(d.span)
     }
     inner(decls).toList.flatMap(region => tokens.collect {
-      case Token(TokenKind.Ident(`name`), s) if region.start.offset <= s.start.offset && s.end.offset <= region.end.offset => s
+      case Token(TokenKind.Ident(`name`), s, _) if region.start.offset <= s.start.offset && s.end.offset <= region.end.offset => s
     })
   }
 
@@ -75,14 +75,18 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
   }
   private val local = mutable.Map.empty[String, List[Span]]
   private val renamable = mutable.Set.empty[Span]
+  // Declarations of a package have their global names here.
   private val imported = mutable.Map.empty[String, List[Span]]
   private val signatures = mutable.Map.empty[Span, Signature]
   def signature(line: Int, col: Int): Option[Signature] =
     lookup(line, col).flatMap(d => signatures.get(d.span))
 
   /** The declaration of a global name, if only one is visible. */
-  def find(name: String): Option[Definition] =
-    unique(name).orElse(imported.get(name).collect { case List(s) => s }).map(Definition(name, _))
+  def find(name: String): Option[Definition] = {
+    val visible = LocalNames.readable(name)
+    (if (LocalNames.isPackaged(name)) None else unique(visible))
+      .orElse(imported.get(name).collect { case List(s) => s }).map(Definition(visible, _))
+  }
   def declares(name: String): Boolean = local.contains(name)
   /** The module behind a name from `import Module as Name`. */
   def alias(name: String): Option[String] =
@@ -112,8 +116,9 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
       Outline(name, kind, region, identifier(ts, name, region).getOrElse(region), children)
 
     def add(name: String, kind: Int, region: Span, children: List[Outline] = Nil): Outline = {
-      val item = entry(name, kind, region, children)
-      dest(name) = item.selection :: dest.getOrElse(name, Nil)
+      val item = entry(LocalNames.readable(name), kind, region, children)
+      val key = if (dest eq local) item.name else name
+      dest(key) = item.selection :: dest.getOrElse(key, Nil)
       item
     }
 
@@ -128,13 +133,13 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
       case TopDecl.ModuleDecl(n, inner, s) => List(add(n, 2, s, inner.flatMap(visit)))
       case TopDecl.MutualDecl(inner, _) => inner.flatMap(visit)
       case d: TopDecl.DefDecl if !d.isAnonymous =>
-        val item = callable(add(LocalNames.readable(d.name), 12, d.span), d.typeParams, d.valueParams, d.returnType)
+        val item = callable(add(d.name, 12, d.span), d.typeParams, d.valueParams, d.returnType)
         List(own(item))
       case d: TopDecl.MachineDecl =>
         val fields = d.fields.map(f => entry(f.name, 8, f.span))
         val actions = d.actions.map(a => entry(a.name, 6, a.span))
         List(add(d.name, 5, d.span, fields ++ actions))
-      case d: TopDecl.ValDecl => List(own(add(LocalNames.readable(d.name), 13, d.span)))
+      case d: TopDecl.ValDecl => List(own(add(d.name, 13, d.span)))
       case d: TopDecl.AxiomDecl =>
         List(callable(add(d.name, 14, d.span), d.typeParams, d.valueParams, Some(d.returnType)))
       case d: TopDecl.EnumDecl =>
@@ -159,8 +164,10 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
     source.exists(_.dependencies.contains(java.nio.file.Path.of(file)))
 
   def link(target: Definition): Unit =
-    if (dependsOn(target.file))
-      imported(target.name) = List(target.span)
+    if (dependsOn(target.file)) {
+      val packaged = tokens.iterator.flatMap(_.name).filter(n => LocalNames.isPackaged(n) && LocalNames.readable(n) == target.name).toSet
+      (if (packaged.isEmpty) Set(target.name) else packaged).foreach(imported(_) = List(target.span))
+    }
 
   def unique(name: String): Option[Span] = local.get(name).collect { case List(s) => s }
 
@@ -172,7 +179,7 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
       if (ts(mid).span.start.offset < region.start.offset) lo = mid + 1 else hi = mid
     }
     ts.iterator.drop(lo).takeWhile(_.span.start.offset < region.end.offset)
-      .collectFirst { case Token(TokenKind.Ident(`name`), span) => span }
+      .collectFirst { case Token(TokenKind.Ident(`name`), span, _) => span }
   }
 
   // Walk only the declaration and nested expressions enclosing this cursor.
@@ -224,13 +231,22 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
     renamable.contains(span) || (insideFunction(decls) && binder(name, span.start.offset).contains(span))
   }
   def hasName(name: String): Boolean =
-    tokens.exists(_.kind == TokenKind.Ident(name)) || imported.contains(name)
+    tokens.exists(_.kind == TokenKind.Ident(name)) || imported.contains(name) ||
+      source.exists(_.names.renames.contains(name))
   def hasInterpolation(name: String): Boolean = opaque.exists(_.contains(name))
 
   def identifierAt(line: Int, col: Int): Option[Span] = tokens.collectFirst {
-    case Token(TokenKind.Ident(_), s) if s.start.line == line + 1 &&
+    case Token(TokenKind.Ident(_), s, _) if s.start.line == line + 1 &&
       s.start.col <= col + 1 && col + 1 < s.end.col => s
   }
+
+  /** The global name at the position, if the source spells it differently. */
+  def globalAt(line: Int, col: Int): Option[String] =
+    tokens.find(t => t.span.start.line == line + 1 && t.span.start.col <= col + 1 && col + 1 < t.span.end.col).flatMap(_.global)
+
+  /** Whether the name at the position is a declaration and not a local value. */
+  def isGlobal(line: Int, col: Int): Boolean =
+    lookup(line, col).exists(d => local.valuesIterator.contains(List(d.span)) || imported.valuesIterator.contains(List(d.span)))
 
   def lookup(line: Int, col: Int): Option[Definition] = {
     val index = tokens.indexWhere(t => t.span.start.line == line + 1 &&
@@ -242,14 +258,13 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
     val token = tokens(index)
     val name = token.kind match {
       case TokenKind.Ident(n) => n
-      case TokenKind.SymbolRef(n) => n
+      case TokenKind.SymbolRef(n) => LocalNames.readable(n)
       case _ => return None
     }
     val qualified = index > 0 && tokens(index - 1).kind == TokenKind.Dot
     val bound = if (qualified || token.kind.isInstanceOf[TokenKind.SymbolRef]) None
       else binder(name, token.span.start.offset)
-    bound.orElse(unique(name)).orElse(imported.get(name).collect { case List(s) => s })
-      .map(Definition(name, _))
+    bound.map(Definition(name, _)).orElse(find(token.name.filter(LocalNames.isPackaged).getOrElse(name)))
   }
 
   // Resolve only occurrences of the requested spelling, including operator aliases.
@@ -257,7 +272,8 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
   def candidates(name: String): List[(Span, Definition)] = occurrences.getOrElseUpdate(name, {
     tokens.indices.iterator.filter { i =>
       tokens(i).kind match {
-        case TokenKind.Ident(`name`) | TokenKind.SymbolRef(`name`) => true
+        case TokenKind.Ident(n) => n == name
+        case TokenKind.SymbolRef(n) => LocalNames.readable(n) == name
         case _ => false
       }
     }.flatMap(i => resolve(i).map(tokens(i).span -> _)).toList

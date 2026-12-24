@@ -7,22 +7,22 @@ import scala.util.boundary.break
 import scala.util.control.NonFatal
 import tautic.util.{Diagnostic, Json, Span}
 
+/** A module as one file imports it. `key` identifies it in the whole build. */
+final case class ImportTarget(key: String, path: Path)
+
 final class ModuleSurface private[syntax] (
   val header: ModuleHeader, val visible: Map[String, Operator],
   file: String, source: String, tokens: Vector[Token], val dependencies: Set[Path],
-  unopened: Map[String, String]
+  unopened: Map[String, String], private[tautic] val names: LocalNames,
+  val targets: Map[String, ImportTarget], val packages: Packages
 ) {
-  private[tautic] val names: LocalNames =
-    if (header.hidden.isEmpty && header.imports.forall(_.alias.isEmpty)) LocalNames.none
-    else LocalNames(SurfaceModules.stem(file), header.hidden, header.imports.flatMap(i => i.alias.map(_ -> i.module)).toMap)
-
-  /** Unqualified uses, by position, of names that this file imports only under an alias. */
-  private[tautic] lazy val qualifiedOnly: Map[(Int, String), String] =
-    if (unopened.isEmpty) Map.empty
+  /** Unqualified uses, by position, of names that need a module in front, with the spelling. Several entries are the modules of an unclear name. */
+  private[tautic] lazy val qualifiedOnly: Map[(Int, String), List[String]] =
+    if (unopened.isEmpty && names.clashes.isEmpty) Map.empty
     else tokens.indices.iterator.flatMap { i =>
       tokens(i).kind match {
-        case TokenKind.Ident(n) if unopened.contains(n) && (i == 0 || tokens(i - 1).kind != TokenKind.Dot) =>
-          Some((tokens(i).span.start.offset, n) -> s"${unopened(n)}.$n")
+        case TokenKind.Ident(n) if i == 0 || tokens(i - 1).kind != TokenKind.Dot =>
+          names.clashes.get(n).orElse(unopened.get(n).map(a => List(s"$a.$n"))).map((tokens(i).span.start.offset, n) -> _)
         case _ => None
       }
     }.toMap
@@ -49,7 +49,7 @@ final class ModuleSurface private[syntax] (
   def symbolReferences: Vector[(Span, String)] =
     if (!visible.valuesIterator.exists(_.symbol.isDefined)) Vector.empty
     else resolved.toOption.toVector.flatMap(_.collect {
-      case Token(TokenKind.SymbolRef(name), span) => (span, name)
+      case Token(TokenKind.SymbolRef(name), span, _) => (span, name)
     })
 }
 
@@ -79,34 +79,54 @@ object SurfaceModules {
 
   def resolve(file: String, source: String, paths: List[Path], inherited: Map[String, Operator] = Map.empty,
               cache: Path = Path.of("target", "interfaces"), overrides: Map[Path, String] = Map.empty,
-              onLookup: (Path, Span) => Unit = (_, _) => ()): Either[Diagnostic, ModuleSurface] = boundary {
-    val done = mutable.Map.empty[Path, Map[String, Operator]]
-    val declared = mutable.Map.empty[Path, Set[String]]
-    // Names a module brings into scope, including those of its own imports.
-    val exported = mutable.Map.empty[Path, Set[String]]
-    val located = mutable.Map.empty[(List[String], String), Path]
+              onLookup: (Path, Span) => Unit = (_, _) => (), project: Option[Packages] = None): Either[Diagnostic, ModuleSurface] = boundary {
+    /** What the importers of a module need. */
+    final class Loaded(val key: String, val pkg: String, val header: ModuleHeader, val operators: Map[String, Operator],
+                       val exported: Map[String, String])
+    val done = mutable.Map.empty[Path, Loaded]
     def fail(code: String, message: String, at: Span): Nothing =
       break(Left(Diagnostic(Diagnostic.Severity.Error, code, message, at)))
-    def visit(h: ModuleHeader, dirs: List[Path], stack: List[String],
-              base: Map[String, Operator], origin: Option[Span]): Map[String, Operator] = {
+    val here = try Some(Path.of(file).toAbsolutePath.normalize()) catch { case NonFatal(_) => None }
+    val packages = project.getOrElse(tautic.platform.ProjectPackages.of(here))
+
+    def declared(h: ModuleHeader, pkg: String): Map[String, String] =
+      h.declarations.iterator.map(n => n -> LocalNames.packaged(n, pkg)).toMap
+    /** The names of a dependency that one import makes available. */
+    def imported(imp: HeaderImport, from: String, dep: Loaded): Map[String, String] =
+      // A package shows only what the imported module declares, not what that module imports.
+      if (dep.pkg == from || dep.pkg.isEmpty) dep.exported
+      else declared(dep.header, dep.pkg).filter((n, _) => imp.only.forall(_.contains(n)))
+
+    def visit(h: ModuleHeader, pkg: String, dirs: List[Path], stack: List[String], base: Map[String, Operator],
+              origin: Option[Span]): (Map[String, Operator], List[(HeaderImport, Loaded, Path)]) = {
       val table = mutable.LinkedHashMap.from(base)
       def enter(op: Operator): Unit = table.get(op.name) match {
         case Some(other) if other.origin != op.origin || other.span.file != op.span.file =>
-          fail("P085", s"Conflicting operator '${op.name}' from ${other.origin} (${other.span}) and ${op.origin} (${op.span})", op.span)
+          fail("P085", s"Conflicting operator '${LocalNames.readable(op.name)}' from ${other.origin} (${other.span}) and ${op.origin} (${op.span})", op.span)
         case _ =>
           op.symbol.foreach { s =>
             table.values.find(other => other.name != op.name && other.symbol.contains(s)).foreach { other =>
-              fail("P085", s"Conflicting operator '$s' from ${other.origin} (${other.name}) and ${op.origin} (${op.name})", op.span)
+              fail("P085", s"Conflicting operator '$s' from ${other.origin} (${LocalNames.readable(other.name)}) and ${op.origin} (${LocalNames.readable(op.name)})", op.span)
             }
           }
           table(op.name) = op
       }
-      for (imp <- h.imports) {
-        if (stack.contains(imp.module))
-          fail("P086", "Cyclic import: " + (imp.module :: stack).reverse.mkString(" -> "), imp.span)
+      val loaded = for (imp <- h.imports) yield {
         val site = origin.getOrElse(imp.span)
-        val path = find(dirs, imp.module, overrides, p => onLookup(p, site)).getOrElse(fail("E002", s"Cannot find module '${imp.module}' in search paths: ${dirs.mkString(", ")}", imp.span))
-        located((stack, imp.module)) = path
+        def look(ds: List[Path], module: String) = find(ds, module, overrides, p => onLookup(p, site))
+        val (owner, path) = Packages.split(imp.module) match {
+          case Some((name, module)) =>
+            packages.problem.foreach(p => fail("E130", p, imp.span))
+            if (!packages.uses.getOrElse(pkg, Set.empty).contains(name))
+              fail("E130", s"Unknown package '$name'. Add it to [dependencies] in ${if (pkg.isEmpty) "tautic.toml" else s"the tautic.toml of '$pkg'"}", imp.span)
+            name -> look(List(packages.sources(name)), module).getOrElse(fail("E002", s"Package '$name' has no module '$module'", imp.span))
+          case None =>
+            val path = look(dirs, imp.module).getOrElse(fail("E002", s"Cannot find module '${imp.module}' in search paths: ${dirs.mkString(", ")}", imp.span))
+            packages.owner(path) -> path
+        }
+        val key = Packages.key(owner, stem(path.toString))
+        if (stack.contains(key))
+          fail("P086", "Cyclic import: " + (key :: stack).reverse.mkString(" -> "), imp.span)
         val dependency = done.getOrElseUpdate(path, {
           val text = try overrides.getOrElse(path, Files.readString(path)) catch {
             case NonFatal(e) => fail("E001", s"Cannot read $path: ${e.getMessage}", imp.span)
@@ -115,32 +135,58 @@ object SurfaceModules {
           val header = if (overrides.contains(path)) SurfaceHeader.extract(path.toString, text)
                        else InterfaceCache.header(path, text, cache)
           val dep = header.fold(d => break(Left(d)), identity)
-          val ops = visit(dep, (path.getParent :: dirs).distinct, imp.module :: stack, Map.empty, Some(site))
-          declared(path) = dep.declarations.toSet
-          exported(path) = declared(path) ++ dep.imports.flatMap(i =>
-            located.get((imp.module :: stack, i.module)).flatMap(exported.get).getOrElse(Set.empty))
-          ops
+          val next = if (owner == pkg) dirs else packages.directories(owner, dirs)
+          val (ops, inner) = visit(dep, owner, (path.getParent :: next).distinct, key :: stack, Map.empty, Some(site))
+          // Names of the package come before those of the standard library.
+          val through = List("", owner).distinct.flatMap(o => inner.collect { case (_, d, _) if d.pkg == o => d.exported })
+          new Loaded(key, owner, dep, ops, through.foldLeft(Map.empty[String, String])(_ ++ _) ++ declared(dep, owner))
         })
-        if (imp.alias.isEmpty) dependency.values.filter(op => imp.only.forall(ns => ns.contains(op.name) || op.symbol.exists(ns.contains))).foreach(enter)
+        if (imp.alias.isEmpty) dependency.operators.values.filter { op =>
+          (dependency.pkg == pkg || dependency.pkg.isEmpty || op.span.file == path.toString) &&
+            imp.only.forall(ns => ns.contains(LocalNames.readable(op.name)) || op.symbol.exists(ns.contains))
+        }.foreach(enter)
+        (imp, dependency, path)
       }
-      h.operators.foreach(enter)
-      table.toMap
+      h.operators.foreach(op => enter(op.copy(name = LocalNames.packaged(op.name, pkg))))
+      (table.toMap, loaded)
     }
+
     val tokens = Lexer.tokenize(file, source).fold(d => break(Left(d)), identity)
     val own = SurfaceHeader.scan(file, tokens).fold(d => break(Left(d)), identity)
     // Virtual buffers must not replace an on-disk module's interface.
-    val path = try Some(Path.of(file).toAbsolutePath.normalize()) catch { case NonFatal(_) => None }
-    path.filter(p => Files.isRegularFile(p)).foreach { p =>
+    here.filter(p => Files.isRegularFile(p)).foreach { p =>
       if (scala.util.Try(Files.readString(p) == source).getOrElse(false))
         InterfaceCache.publish(p, source, own, cache)
     }
-    val table = visit(own, searchPaths(file, paths), List(own.module), inherited, None)
-    val (aliased, opened) = own.imports.partition(_.alias.nonEmpty)
+    val pkg = here.fold("")(packages.owner)
+    val dirs = packages.directories(pkg, searchPaths(file, paths))
+    val (table, loaded) = visit(own, pkg, dirs, List(Packages.key(pkg, own.module)), inherited, None)
+    val (aliased, opened) = loaded.partition(_._1.alias.nonEmpty)
+    val mine = declared(own, pkg)
+
+    val open = opened.map((imp, dep, _) => imp -> imported(imp, pkg, dep))
     val unopened = if (aliased.isEmpty) Map.empty[String, String] else {
-      def target(i: HeaderImport) = located((List(own.module), i.module))
-      val open = opened.flatMap(i => exported(target(i))).toSet ++ own.declarations ++ own.hidden
-      aliased.flatMap(i => (declared(target(i)) -- open).map(_ -> i.alias.get)).toMap
+      val known = open.flatMap(_._2.keys).toSet ++ own.declarations ++ own.hidden
+      aliased.flatMap((imp, dep, _) => (dep.header.declarations.toSet -- known).map(_ -> imp.alias.get)).toMap
     }
-    Right(new ModuleSurface(own, table, file, source, tokens, done.keySet.toSet, unopened))
+    // A name from two packages needs a module in front. The file's own declarations come first.
+    val foreign = open.exists(_._2.exists((n, g) => n != g))
+    val meanings = if (!foreign) Map.empty[String, List[(String, String)]]
+                   else open.flatMap((imp, ns) => ns.toList.map((n, g) => (n, g, imp.module))).groupBy(_._1).view
+                     .mapValues(_.map((_, g, m) => (g, m)).distinctBy(_._1)).toMap -- own.declarations -- own.hidden
+    val clashes = meanings.collect { case (n, all) if all.size > 1 =>
+      n -> all.map(_._2)
+    }
+    val renames = meanings.collect { case (n, List((g, _))) if g != n => n -> g } ++ (if (pkg.isEmpty) Map.empty else mine)
+    // `Util.name` is unclear if two opened modules are called Util.
+    val spelled = loaded.map((imp, _, path) => imp.alias.getOrElse(stem(path.toString)))
+    val members = loaded.zip(spelled).collect { case ((_, dep, _), word) if dep.pkg.nonEmpty && spelled.count(_ == word) == 1 =>
+      word -> LocalNames.Members(dep.key, declared(dep.header, dep.pkg))
+    }.toMap ++ (if (pkg.isEmpty) None else Some(own.module -> LocalNames.Members(Packages.key(pkg, own.module), mine)))
+    val aliases = aliased.map((imp, dep, _) => imp.alias.get -> dep.key).toMap
+    val names = if (own.hidden.isEmpty && aliases.isEmpty && renames.isEmpty && members.isEmpty && clashes.isEmpty) LocalNames.none
+                else LocalNames(stem(file), own.hidden, aliases, pkg, renames, members, clashes)
+    val targets = loaded.map((imp, dep, path) => imp.module -> ImportTarget(dep.key, path)).toMap
+    Right(new ModuleSurface(own, table, file, source, tokens, done.keySet.toSet, unopened, names, targets, packages))
   }
 }

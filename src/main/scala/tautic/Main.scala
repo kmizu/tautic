@@ -80,6 +80,8 @@ object Main {
       case "serve-web"            => runServeWeb(cleanArgs.drop(1), searchPaths)
       case "serve-machine"        => runServeMachine(cleanArgs.drop(1), searchPaths)
       case "init"                 => runInit(cleanArgs.drop(1))
+      case "add"                  => runAdd(cleanArgs.drop(1))
+      case "fetch"                => runFetch(cleanArgs.drop(1))
       case "build"                => runBuild(cleanArgs.drop(1), stdlibOpt)
       case "watch"                => runWatch(cleanArgs.drop(1), searchPaths)
       case "surface"              => runSurface(cleanArgs.drop(1), searchPaths)
@@ -155,6 +157,8 @@ object Main {
          |  tautic serve-machine <file.taut> [MachineName] [--port 8080] [--strict]  Serve any verified `machine` as a live HTTP JSON API + dashboard
          |  tautic synth <file.taut> [--write] [--strict] [--json]  Synthesize proofs for `?holes` (with optional verified in-place patching)
          |  tautic init [dir] [--name Name]     Scaffold a new Tautic project (tautic.toml, src/Main.taut, CI workflow)
+         |  tautic add <git url|dir> [--tag v1.2.0|--rev commit] [--name Name]  Add a package to tautic.toml and download it
+         |  tautic fetch [dir] [--json]         Download the packages in tautic.toml and record exact versions in tautic.lock
          |  tautic build [dir] [--json]         Verify and extract all targets configured in tautic.toml
          |  tautic test [file.taut|project] [--strict] [--total] [--json]  Execute sibling .test.json scenarios in memory
          |  tautic watch [path] [--strict]      Watch .taut files and re-verify live on save
@@ -226,6 +230,42 @@ object Main {
       Program(input, ProjectTooling.resolveSearchPaths(Paths.get("."), stdlib), strict, total,
         Paths.get("target", "tautic-bin", input.getFileName.toString.stripSuffix(".taut")))
     }
+  }
+
+  private def runAdd(args: Array[String]): Unit = {
+    val flags = Set("--tag", "--rev", "--name")
+    val pos = positionalArgs(args, flags)
+    val usage = "Usage: tautic add <git url|dir> [--tag v1.2.0|--rev commit] [--name Name] [--json]"
+    if (args.contains("--help")) { println(usage); return }
+    if (pos.size != 1 || args.exists(a => a.startsWith("-") && !flags(a) && a != "--json") ||
+        flags.exists(f => args.contains(f) && flagValue(args, f).isEmpty) || (args.contains("--tag") && args.contains("--rev"))) {
+      System.err.println(usage)
+      sys.exit(2)
+    }
+    reportPackages(args, tautic.tooling.PackageStore.add(Paths.get("."), pos.head, flagValue(args, "--name"),
+      flagValue(args, "--tag"), flagValue(args, "--rev"), System.err.println(_)))
+  }
+
+  private def runFetch(args: Array[String]): Unit = {
+    val pos = positionalArgs(args, Set.empty)
+    val usage = "Usage: tautic fetch [dir] [--json]"
+    if (args.contains("--help")) { println(usage); return }
+    if (pos.size > 1 || args.exists(a => a.startsWith("-") && a != "--json")) {
+      System.err.println(usage)
+      sys.exit(2)
+    }
+    reportPackages(args, tautic.tooling.PackageStore.fetch(Paths.get(pos.headOption.getOrElse(".")), System.err.println(_)))
+  }
+
+  private def reportPackages(args: Array[String], result: Either[String, List[tautic.tooling.Locked]]): Unit = result match {
+    case Left(error) =>
+      if (args.contains("--json")) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(error)).pretty)
+      else System.err.println(s"Error: $error")
+      sys.exit(1)
+    case Right(locked) =>
+      if (args.contains("--json")) println(Json.obj("ok" -> Json.Bool(true), "packages" -> Json.Arr(locked.map(_.json))).pretty)
+      else if (locked.isEmpty) println("No downloaded packages")
+      else locked.foreach(l => println(s"${l.label}  ${l.commit.take(12)}"))
   }
 
   private def runTests(args: Array[String], stdlib: Option[Path]): Unit = {

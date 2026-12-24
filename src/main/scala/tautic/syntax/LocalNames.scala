@@ -4,46 +4,137 @@ import tautic.util.Diagnostic
 
 /** Names that one file spells differently from the global environment.
   *
-  * A private declaration gets a global name that no source text can spell, so other files
-  * neither see it nor collide with it. An import alias is another spelling of its module.
+  * A private declaration, and each declaration of a dependency, gets a global name that no
+  * source text can spell. Other files neither collide with it nor see it unless they import it.
+  *
+  * @param pkg     the package of the file, or the empty name
+  * @param owner   the module of the file
+  * @param hidden  the private names of the file
+  * @param aliases other spellings of a module
+  * @param renames the global name of each visible name that differs from its spelling
+  * @param members the same for the names after `Module.`, with the key of the module
+  * @param clashes names that several opened modules declare, with these modules
   */
-private[tautic] final case class LocalNames(owner: String, hidden: Set[String], aliases: Map[String, String]) {
+private[tautic] final case class LocalNames(
+  owner: String, hidden: Set[String], aliases: Map[String, String], pkg: String = "",
+  renames: Map[String, String] = Map.empty, members: Map[String, LocalNames.Members] = Map.empty,
+  clashes: Map[String, List[String]] = Map.empty
+) {
   import TokenKind.*
 
-  def isEmpty: Boolean = hidden.isEmpty && aliases.isEmpty
-  def global(name: String): String = if (hidden(name)) LocalNames.global(name, owner) else name
+  def isEmpty: Boolean = hidden.isEmpty && aliases.isEmpty && renames.isEmpty && members.isEmpty
+  private lazy val file = if (pkg.isEmpty) owner else s"${pkg}__$owner"
+  private lazy val visible = renames.valuesIterator.toSet
+
+  def global(name: String): String =
+    if (hidden(name)) LocalNames.hide(name, file) else LocalNames.lookup(renames, name).getOrElse(name)
+
+  /** Whether the file may name this global type without its package. */
+  def sees(name: String): Boolean = !LocalNames.isPackaged(name) || visible(name)
 
   def resolve(tokens: Vector[Token]): Vector[Token] =
     if (isEmpty) tokens
-    else tokens.indices.iterator.map { i =>
+    else {
       def kind(j: Int): TokenKind = if (j >= 0 && j < tokens.length) tokens(j).kind else Eof
-      val token = tokens(i)
-      token.kind match {
-        case Ident(n) if kind(i - 1) != Dot && kind(i + 1) == Dot && aliases.contains(n) =>
-          token.copy(kind = Ident(aliases(n)))
-        // `x.size` may be a field of an imported type. `x.size(y)` calls a function.
-        case Ident(n) if hidden(n) && (kind(i - 1) != Dot || kind(i + 1) == LParen || kind(i - 2) == Ident(owner)) =>
-          token.copy(kind = Ident(global(n)))
-        case _ => token
+      val fields = if (renames.isEmpty) Set.empty[Int] else LocalNames.fields(tokens)
+      // `Module.name`, when the module declares the name.
+      def member(i: Int): Option[(LocalNames.Members, String)] = (kind(i - 1), kind(i), kind(i + 1), kind(i + 2)) match {
+        case (before, Ident(m), Dot, Ident(n)) if before != Dot =>
+          members.get(m).flatMap(ms => LocalNames.lookup(ms.names, n).map(ms -> _))
+        case _ => None
       }
-    }.toVector
+      tokens.indices.iterator.map { i =>
+        val token = tokens(i)
+        def call = kind(i - 1) != Dot || kind(i + 1) == LParen
+        val name = token.kind match {
+          case Ident(_) if fields(i) => None
+          case Ident(_) if member(i).nonEmpty => member(i).map(_._1.key)
+          case Ident(_) if member(i - 2).nonEmpty => member(i - 2).map(_._2)
+          case Ident(n) if kind(i - 1) != Dot && kind(i + 1) == Dot && aliases.contains(n) => aliases.get(n)
+          // `x.size` may be a field of an imported type. `x.size(y)` calls a function.
+          case Ident(n) if hidden(n) => Option.when(call || kind(i - 2) == Ident(owner))(global(n))
+          case Ident(n) if call && kind(i - 1) != KwImport && kind(i - 1) != KwObject => LocalNames.lookup(renames, n)
+          case _ => None
+        }
+        if (name.isEmpty) token else token.copy(global = name)
+      }.toVector
+    }
 }
 
 object LocalNames {
+  /** The names a module declares, with their global names. */
+  private[tautic] final case class Members(key: String, names: Map[String, String])
+
   private[tautic] val none = LocalNames("", Set.empty, Map.empty)
-  private val Marker = "$private$"
+  private val Hidden = "$private$"
+  private val Packaged = "$pkg$"
 
-  private def global(name: String, owner: String): String =
-    name + Marker + owner.map(c => if (c.isLetterOrDigit) c else '_')
+  private def hide(name: String, owner: String): String =
+    name + Hidden + owner.map(c => if (c.isLetterOrDigit) c else '_')
 
-  def isPrivate(name: String): Boolean = name.contains(Marker)
+  /** The closing `$` keeps apart a suffix that the elaborator adds, as in `total_ensures`. */
+  private[tautic] def packaged(name: String, pkg: String): String =
+    if (pkg.isEmpty) name else s"$name$Packaged$pkg$$"
+
+  /** Also finds the definitions generated for a contract, a measure or a machine. */
+  private def lookup(names: Map[String, String], name: String): Option[String] =
+    names.get(name).orElse {
+      if (names.isEmpty || name.indexOf('_') < 0) None
+      else name.indices.reverseIterator.filter(i => i > 0 && name(i) == '_').flatMap { i =>
+        val rest = name.drop(i)
+        names.get(name.take(i)).filter(_ => name.head.isUpper || rest == "_wf" || rest.startsWith("_ensures")).map(_ + rest)
+      }.nextOption()
+    }
+
+  /** The fields of constructors, which belong to their type and not to the module. */
+  private def fields(tokens: Vector[Token]): Set[Int] = {
+    import TokenKind.*
+    def kind(j: Int): TokenKind = if (j < tokens.length) tokens(j).kind else Eof
+    val found = Set.newBuilder[Int]
+    for (i <- tokens.indices if kind(i) == KwClass || kind(i) == KwCase) {
+      var j = i + 1
+      if (kind(j).isInstanceOf[Ident]) {
+        j += 1
+        var depth = 0
+        if (kind(j) == LBracket) {
+          while ({ if (kind(j) == LBracket) depth += 1 else if (kind(j) == RBracket) depth -= 1; j += 1; depth > 0 && kind(j) != Eof }) ()
+        }
+        if (kind(j) == LParen) {
+          val start = j
+          while ({ if (kind(j) == LParen) depth += 1 else if (kind(j) == RParen) depth -= 1; j += 1; depth > 0 && kind(j) != Eof }) ()
+          var level = 0
+          val names = Set.newBuilder[String]
+          for (k <- start until j) kind(k) match {
+            case LParen | LBracket | LBrace => level += 1
+            case RParen | RBracket | RBrace => level -= 1
+            case Ident(n) if level == 1 && kind(k + 1) == Colon => names += n
+            case _ => ()
+          }
+          val own = names.result()
+          for (k <- start until j) kind(k) match {
+            case Ident(n) if own(n) && kind(k - 1) != Dot => found += k
+            case _ => ()
+          }
+        }
+      }
+    }
+    found.result()
+  }
+
+  def isPrivate(name: String): Boolean = name.contains(Hidden)
+  def isPackaged(name: String): Boolean = name.contains(Packaged)
+  /** Whether no source text spells the name. */
+  def isLocal(name: String): Boolean = isPrivate(name) || isPackaged(name)
 
   /** The source spelling, also inside a longer text such as a goal. */
   def readable(text: String): String = {
     // Without a regular expression, since the browser build lacks Unicode classes.
-    val at = text.indexOf(Marker)
+    val (at, marker) = List(Hidden, Packaged).map(m => (text.indexOf(m), m)).filter(_._1 >= 0).minOption.getOrElse((-1, ""))
     if (at < 0) text
-    else text.take(at) + readable(text.drop(at + Marker.length).dropWhile(c => c.isLetterOrDigit || c == '_'))
+    else {
+      val rest = text.drop(at + marker.length).dropWhile(c => c.isLetterOrDigit || c == '_')
+      text.take(at) + readable(if (marker == Packaged) rest.stripPrefix("$") else rest)
+    }
   }
 
   def readable(d: Diagnostic): Diagnostic =

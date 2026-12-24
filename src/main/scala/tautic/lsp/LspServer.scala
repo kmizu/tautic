@@ -7,7 +7,7 @@ import java.nio.file.{Path, Paths}
 import scala.collection.mutable
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.kernel.Pretty
-import tautic.syntax.{LocalNames, Operator, SurfaceModules, TopDecl}
+import tautic.syntax.{LocalNames, Operator, Packages, SurfaceModules, TopDecl}
 import tautic.util.{Diagnostic, Json, Span}
 
 /**
@@ -550,7 +550,7 @@ final class LspServer(searchPaths: List[Path]) {
     val checked = for {
       module <- surface.left.map(List(_))
       ds <- parsed
-      env = imports.load(uri, module, ds, initEnv.copy(operators = operators, qualifiedOnly = module.qualifiedOnly))
+      env = imports.load(uri, module, ds, initEnv.in(module, docPaths.distinct))
       result <- Elaborator.collectErrors(env)(Elaborator.elaborateDecls(_, ds))
     } yield result
     checked match {
@@ -605,7 +605,7 @@ final class LspServer(searchPaths: List[Path]) {
     span <- doc.definitions.identifierAt(line0, char0)
     name = doc.text.slice(span.start.offset, span.end.offset)
     selected = doc.text.take(span.start.offset).reverseIterator.dropWhile(_.isWhitespace).nextOption().contains('.')
-    if selected || !doc.definitions.lookup(line0, char0).exists(d => doc.definitions.find(d.name).contains(d))
+    if selected || !doc.definitions.isGlobal(line0, char0)
     completion = new Completion(false, new ModuleIndex(Nil, Map.empty))
     item <- completion.items(probe(doc).at(doc.text, span.start.offset, span.end.offset), doc.text, "", false, Nil)
       .find(i => i.label == name && (selected || i.kind == Completion.Kind.Variable))
@@ -623,21 +623,22 @@ final class LspServer(searchPaths: List[Path]) {
         }.getOrElse(wordAt(doc.text, line0, char0))
         if (word.isEmpty) None
         else {
-          env.kernelEnv.defs.get(doc.names.global(word)).map { entry =>
+          val global = doc.definitions.globalAt(line0, char0).getOrElse(doc.names.global(word))
+          env.kernelEnv.defs.get(global).map { entry =>
             val kw = if (entry.isProperty) "property" else if (entry.isPartial) "partial def" else "def"
             val tyStr = LocalNames.readable(Pretty.show(entry.ty))
             val axNote =
               if (entry.axiomsUsed.isEmpty) "axiom-free"
               else s"axioms: ${entry.axiomsUsed.toList.sorted.mkString(", ")}"
-            val label = doc.operators.get(word).flatMap(_.symbol).fold(word)(sym => s"$sym alias $word")
+            val label = doc.operators.get(word).flatMap(_.symbol).fold(LocalNames.readable(word))(sym => s"$sym alias ${LocalNames.readable(word)}")
             val passing = doc.ownership.flatMap(_.describe(LocalNames.readable(word))).fold("")("\n\n" + _)
-            val comment = commentOf(doc, word).fold("")("\n\n" + _)
+            val comment = commentOf(doc, global).fold("")("\n\n" + _)
             val md = s"```tautic\n$kw $label : $tyStr\n```\n*Kernel-verified ($axNote)*$passing$comment"
             Json.obj("contents" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(md)))
           }.orElse {
-            env.kernelEnv.inductives.get(word).map { ind =>
+            env.kernelEnv.inductives.get(global).map { ind =>
               val ctors = ind.constructors.map(_.name).mkString(", ")
-              val md = s"```tautic\nenum ${ind.name} : ${ind.sort}\n```\nConstructors: `$ctors`"
+              val md = s"```tautic\nenum ${LocalNames.readable(ind.name)} : ${ind.sort}\n```\nConstructors: `$ctors`"
               Json.obj("contents" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(md)))
             }
           }
@@ -660,7 +661,7 @@ final class LspServer(searchPaths: List[Path]) {
     val word = doc.text.slice(offset - before, offset)
     if (word.headOption.exists(_.isDigit)) return (Nil, false)
     val paths = SurfaceModules.searchPaths(doc.fileName, searchPaths)
-    val completion = new Completion(snippets, new ModuleIndex(paths, openSources))
+    val completion = new Completion(snippets, new ModuleIndex(paths, openSources, packagesOf(doc.fileName)))
     val position = probe(doc).at(doc.text, offset - before, offset + after)
     val items = completion.items(position, doc.text, word, doc.text.drop(offset + after).startsWith("("), Nil)
     val general = position match {
@@ -682,8 +683,7 @@ final class LspServer(searchPaths: List[Path]) {
       val definitions = new Definitions(Some(surface), decls)
       val imported = List.newBuilder[TopDecl]
       val env = ElabEnv(searchPaths = paths, positions = Some(new tautic.util.Positions), holeCollectionMode = true, sourceOverrides = overrides,
-        onSource = Some { (s, ds) => definitions.addImport(s, ds); imported ++= ds },
-        operators = surface.visible, qualifiedOnly = surface.qualifiedOnly)
+        onSource = Some { (s, ds) => definitions.addImport(s, ds); imported ++= ds }).in(surface, paths)
       val loaded = imports.load(uri, surface, decls, env)
       Loaded(surface, decls, loaded, definitions, imported.result())
     }
@@ -709,7 +709,7 @@ final class LspServer(searchPaths: List[Path]) {
     doc <- docs.get(uri)
     comment <- data.field("module").flatMap(_.asString) match {
       case Some(module) =>
-        val index = new ModuleIndex(SurfaceModules.searchPaths(doc.fileName, searchPaths), openSources)
+        val index = new ModuleIndex(SurfaceModules.searchPaths(doc.fileName, searchPaths), openSources, packagesOf(doc.fileName))
         index.text(module).flatMap { text =>
           val declaration = ("(?m)^.*\\b(?:def|property|enum|class|val|axiom)\\s+" + java.util.regex.Pattern.quote(name) + "\\b").r
           declaration.findFirstMatchIn(text).flatMap(m => Comments.above(text, text.take(m.end).count(_ == '\n')))
@@ -718,8 +718,11 @@ final class LspServer(searchPaths: List[Path]) {
     }
   } yield comment
 
+  private def packagesOf(file: String): Packages =
+    scala.util.Try(tautic.platform.ProjectPackages.of(Some(Path.of(file)))).getOrElse(Packages.none)
+
   private def commentOf(doc: DocState, name: String): Option[String] =
-    doc.definitions.find(LocalNames.readable(name)).flatMap { d =>
+    doc.definitions.find(name).flatMap { d =>
       val text = if (d.file == doc.fileName) Some(doc.text)
         else filePath(Path.of(d.file).toUri.toString).flatMap(p => openSources.get(p).orElse(scala.util.Try(java.nio.file.Files.readString(p)).toOption))
       text.flatMap(Comments.above(_, d.span.start.line - 1))
@@ -739,7 +742,7 @@ final class LspServer(searchPaths: List[Path]) {
 
     val envItems = if (precise.nonEmpty) Nil else docs.get(uri).flatMap(d => d.env.map(d.names -> _)).toList.flatMap { (names, env) =>
       val defs = env.kernelEnv.defs.values.toList.filterNot { d =>
-        d.name.startsWith("$") || (LocalNames.isPrivate(d.name) && names.global(LocalNames.readable(d.name)) != d.name)
+        d.name.startsWith("$") || (LocalNames.isLocal(d.name) && names.global(LocalNames.readable(d.name)) != d.name)
       }.sortBy(_.name).map { d =>
         Json.obj(
           "label" -> Json.Str(LocalNames.readable(d.name)),
@@ -750,9 +753,9 @@ final class LspServer(searchPaths: List[Path]) {
           })
         )
       }
-      val inds = env.kernelEnv.inductives.values.toList.sortBy(_.name).map { ind =>
+      val inds = env.kernelEnv.inductives.values.toList.filter(i => names.sees(i.name)).sortBy(_.name).map { ind =>
         Json.obj(
-          "label" -> Json.Str(ind.name),
+          "label" -> Json.Str(LocalNames.readable(ind.name)),
           "kind" -> Json.Num(7), // Class = 7
           "detail" -> Json.Str(ind.sort.toString)
         )
