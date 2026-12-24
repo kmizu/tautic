@@ -165,6 +165,17 @@ a:hover {
   letter-spacing: -0.02em;
 }
 
+.site-version {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-version:hover {
+  text-decoration: underline;
+}
+
 .header-search {
   flex: 1;
   max-width: 440px;
@@ -974,8 +985,22 @@ pre code {
   .header-actions a {
     display: none;
   }
+  /* The version goes below the name, where the language menu needs no space. */
+  .header-left:has(.site-version:not([hidden])) {
+    display: grid;
+    grid-template-columns: auto auto;
+  }
+  .header-left .icon-btn {
+    grid-row: span 2;
+  }
+  .site-version {
+    grid-column: 2;
+    margin: -6px 0 0 38px;
+    font-size: 0.8125rem;
+    line-height: 1.2;
+  }
   .lang-select {
-    max-width: 124px;
+    max-width: 110px;
   }
   pre {
     padding: 16px;

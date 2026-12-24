@@ -909,6 +909,12 @@ object BeginnerTour {
     languages = await fetchJson("languages.json");
     // Written when the site is published. Without it, no page is marked as out of date.
     outdatedPages = await fetchJson("translation-status.json").catch(() => ({}));
+    // Also written when the site is published, from the version in build.sbt.
+    const release = await fetchJson("version.json").catch(() => null);
+    if (release) {
+      $("site-version").textContent = `v${release.version}`;
+      $("site-version").hidden = false;
+    }
     let savedTheme = "light";
     try {
       savedTheme = localStorage.getItem("tautic-theme") || "light";

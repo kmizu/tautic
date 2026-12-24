@@ -39,10 +39,11 @@ python3 scripts/check_translations.py --accept docs/fr/TUTORIAL.md
 ```bash
 npm ci --prefix scripts/docs-fonts --ignore-scripts
 npm run build --prefix scripts/docs-fonts
+python3 scripts/site_version.py
 python3 -m http.server --directory docs
 ```
 
-The first two commands copy the web fonts to `docs/assets/fonts/`, which is not committed. Without them the page falls back to system fonts. A language that needs its own font is listed in `loadFont` in `docs/assets/site.js` and in `docs/assets/site.css`.
+The first two commands copy the web fonts to `docs/assets/fonts/`, which is not committed. Without them the page falls back to system fonts. The third writes the version in `build.sbt` to `docs/version.json`, which the header shows and which is not committed either. A language that needs its own font is listed in `loadFont` in `docs/assets/site.js` and in `docs/assets/site.css`.
 
 ## Style
 

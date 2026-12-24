@@ -22,5 +22,6 @@ Thumbs.db
 
 __pycache__/
 /docs/translation-status.json
+/docs/version.json
 /docs/assets/fonts/
 /scripts/docs-fonts/node_modules/
