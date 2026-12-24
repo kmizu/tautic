@@ -92,6 +92,13 @@ enum TokenKind {
   case Eof
 }
 
-final case class Token(kind: TokenKind, span: Span) {
+/** @param global the global name of an identifier, if the file spells it differently */
+final case class Token(kind: TokenKind, span: Span, global: Option[String] = None) {
+  /** The name that an identifier or an operator refers to. Contextual keywords compare `kind` instead. */
+  def name: Option[String] = global.orElse(kind match {
+    case TokenKind.Ident(n) => Some(n)
+    case TokenKind.SymbolRef(n) => Some(n)
+    case _ => None
+  })
   def text: String = kind.toString
 }

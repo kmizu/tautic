@@ -32,6 +32,10 @@ final case class ModuleHeader(module: String, imports: List[HeaderImport],
 object SurfaceHeader {
   import TokenKind.*
 
+  /** Whether `first.second` after `import` names a module of a package. */
+  private[syntax] def packaged(first: String, second: String): Boolean =
+    Packages.validName(first) && second.headOption.exists(_.isUpper)
+
   def extract(file: String, source: String): Either[Diagnostic, ModuleHeader] =
     Lexer.tokenize(file, source).flatMap(scan(file, _))
 
@@ -129,7 +133,13 @@ object SurfaceHeader {
             i = close(i + 1) + 1
           case KwImport =>
             val start = i
-            val target = name(i + 1)
+            val first = name(i + 1)
+            val target = (kind(i + 2), kind(i + 3)) match {
+              case (Dot, Ident(m)) if packaged(first, m) =>
+                i += 2
+                s"$first.$m"
+              case _ => first
+            }
             i += 2
             val alias = (kind(i), kind(i + 1)) match {
               case (Ident("as"), Ident(n)) if n.head.isUpper => i += 2; Some(n)

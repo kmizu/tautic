@@ -691,4 +691,29 @@ class ExtractionSuite extends FunSuite {
       s"Unexpected MachineInt runtime output: $runOut"
     )
   }
+
+  test("JavaScript calls definitions without parameters and passes functions of two parameters") {
+    val source =
+      """object B {
+        |  import Prelude.*
+        |  import List.*
+        |  import String.*
+        |  def help: BigInt = { 5z }
+        |  def twice(n: BigInt): BigInt = { n + n }
+        |  def weigh(a: BigInt, b: BigInt): BigInt = { a * 10z + b }
+        |  def apply2(f: (BigInt, BigInt) => BigInt): BigInt = { f(1z, 2z) }
+        |  def adder(n: BigInt): BigInt => BigInt = { (m: BigInt) => n + m }
+        |  def next: BigInt => BigInt = { (m: BigInt) => m + 1z }
+        |  def main: String = {
+        |    val k = help + 1z
+        |    s"${help} ${k} ${twice(help)} ${apply2(weigh)} ${adder(3z)(4z)} ${next(6z)} ${apply2((x, y) => weigh(y, x))}"
+        |  }
+        |}""".stripMargin
+    val env = Elaborator.checkSource("B.taut", source, ElabEnv(searchPaths = searchPaths)).fold(d => fail(d.formatHuman()), identity)
+    val code = JsEmitter.emit(Erasure.extract(env, Erasure.ExtractionOptions(moduleName = "B")).fold(fail(_), identity))
+    assume(tautic.backend.NativeCompiler.detect(List(List("node"))).isDefined, "requires node")
+    val file = Files.createTempDirectory("tautic-js").resolve("b.mjs")
+    Files.writeString(file, code + "\nconsole.log(main());\n")
+    assertEquals(scala.sys.process.Process(Seq("node", file.toString)).!!.trim, "5 6 10 12 7 7 21")
+  }
 }

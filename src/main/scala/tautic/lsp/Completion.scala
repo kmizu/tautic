@@ -29,6 +29,9 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
     case Position.Unknown(q) => q.flatMap(modules.header).fold(fallback)(_.declarations.distinct.map(Item(_, Kind.Reference)))
   }
 
+  /** What the documentation request looks up. */
+  private def symbol(name: String) = if (LocalNames.isPackaged(name)) name else LocalNames.readable(name)
+
   private def function(name: String, params: List[String], call: Boolean): (String, Boolean) =
     if (!snippets || call || params.isEmpty) name -> false
     else params match {
@@ -37,7 +40,7 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
     }
 
   private def detail(scope: Scope, name: String, ty: => Term): String =
-    scope.definitions.signatureOf(LocalNames.readable(name)).map(_.spelling)
+    scope.definitions.signatureOf(name).map(_.spelling)
       .getOrElse(LocalNames.readable(name + ": " + Pretty.show(ty)))
 
   private final case class Fn(name: String, entry: DefEntry, implicits: Int, params: List[Binder], result: Term)
@@ -48,7 +51,7 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
       Fn(d.name, d, n, binders.drop(n).filterNot(_.name == "$unit"), result)
     }
   private def explicit(scope: Scope, f: Fn): List[String] =
-    scope.definitions.signatureOf(LocalNames.readable(f.name)).map(_.params).filter(_.size == f.params.size)
+    scope.definitions.signatureOf(f.name).map(_.params).filter(_.size == f.params.size)
       .getOrElse(f.params.map(b => b.name + ": " + (if (b.ty.isInstanceOf[Term.Pi]) "_ => _" else "_")))
   private def kind(d: DefEntry) = if (d.isProperty) Kind.Property else Kind.Function
 
@@ -59,10 +62,12 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
     val shadowed = qualifier.exists(q => scope.ctx.names.contains(q))
     val named = qualifier.filterNot(_ => shadowed).toList.flatMap { q =>
       val ctors = env.kernelEnv.inductives.get(q).toList.flatMap(i => i.constructors.map(c => constructor(i, c, c.name, call)))
-      val module = scope.definitions.alias(q).getOrElse(q)
+      val packaged = env.names.members.get(q).orElse(env.names.members.values.find(_.key == q))
+      val module = packaged.map(_.key).orElse(scope.definitions.alias(q)).getOrElse(q)
       val inside = if (!env.loadedModules(module)) Nil else modules.header(module).toList.flatMap(_.declarations)
         .orElseNil(scope.definitions.outline.filter(_.name == module).flatMap(_.children.map(_.name)))
-      ctors ++ inside.distinct.flatMap(n => global(scope, n, call))
+      val names = packaged.fold(Map.empty[String, String])(_.names)
+      ctors ++ inside.distinct.flatMap(n => global(scope, names.getOrElse(n, n), call))
     }
     if (named.nonEmpty) named.distinctBy(_.label) else scope.receiver.toList.flatMap(methods(scope, _, call))
   }
@@ -71,9 +76,10 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
     val env = scope.env
     env.kernelEnv.defs.get(name).map { d =>
       val f = Fn(name, d, env.implicitParamCounts.getOrElse(name, 0), Nil, d.ty)
+      val visible = LocalNames.readable(name)
       val params = scope.definitions.signatureOf(name).fold(List.empty[String])(_.params)
-      val (insert, snippet) = function(name, params, call || d.isProperty)
-      Item(name, kind(f.entry), detail(scope, name, d.ty), insert, snippet, symbol = Some(LocalNames.readable(name)))
+      val (insert, snippet) = function(visible, params, call || d.isProperty)
+      Item(visible, kind(f.entry), detail(scope, name, d.ty), insert, snippet, symbol = Some(symbol(name)))
     }.orElse(env.kernelEnv.inductives.get(name).map(typeItem))
   }
 
@@ -90,7 +96,7 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
         val items = typed.zipWithIndex.map((b, i) => Item(b.name, Kind.Field,
           b.name + ": " + show(b.ty, typed.take(i).map(_.name).reverse)))
         val first = typed.headOption.fold("")(_.name)
-        items :+ Item("copy", Kind.Method, s"copy($first = ...): $ind", if (snippets && !call) s"copy($${1:$first} = $$2)$$0" else "copy",
+        items :+ Item("copy", Kind.Method, s"copy($first = ...): ${LocalNames.readable(ind)}", if (snippets && !call) s"copy($${1:$first} = $$2)$$0" else "copy",
           snippets && !call, rank = 1)
       case _ => Nil
     }
@@ -113,12 +119,12 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
     val taken = (fields ++ special).map(_.label).toSet
     val calls = functions(env).flatMap { f =>
       val visible = LocalNames.readable(f.name)
-      f.params.headOption.filter(_ => !f.entry.isProperty && !taken(visible)).flatMap { first =>
+      f.params.headOption.filter(_ => !f.entry.isProperty && !taken(visible) && env.names.sees(f.name)).flatMap { first =>
         val generic = first.ty match { case Term.Var(i) => i < f.implicits; case _ => false }
         Option.when(matches(first.ty, ty, f.implicits)) {
           val rest = explicit(scope, f).drop(1)
           val (insert, snippet) = function(visible, rest, call)
-          Item(visible, Kind.Method, detail(scope, f.name, f.entry.ty), insert, snippet, rank = if (generic) 3 else 2, symbol = Some(visible))
+          Item(visible, Kind.Method, detail(scope, f.name, f.entry.ty), insert, snippet, rank = if (generic) 3 else 2, symbol = Some(symbol(f.name)))
         }
       }
     }.toList
@@ -151,18 +157,20 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
     case _ => ctor
   }
   private def patternName(ind: IndEntry, c: CtorEntry, env: ElabEnv): String =
-    if (env.recordFields.contains(ind.name) || ind.name == "And") ind.name else ind.name + "." + shortName(ind, c.name)
+    if (env.recordFields.contains(ind.name) || ind.name == "And") LocalNames.readable(ind.name) else LocalNames.readable(ind.name) + "." + shortName(ind, c.name)
 
   private def constructor(ind: IndEntry, c: CtorEntry, label: String, call: Boolean, rank: Int = 0): Item = {
     val names = ind.params.map(_.name)
     val fields = c.fields.zipWithIndex.map((f, i) =>
       f.name + ": " + LocalNames.readable(Pretty.show(f.ty, c.fields.take(i).map(_.name).reverse ++ names.reverse)))
     val (insert, snippet) = function(label, fields.map(_.takeWhile(_ != ':')), call)
-    Item(label, Kind.EnumMember, c.name + (if (fields.isEmpty) "" else fields.mkString("(", ", ", ")")) + ": " + ind.name, insert, snippet, rank)
+    Item(label, Kind.EnumMember, c.name + (if (fields.isEmpty) "" else fields.mkString("(", ", ", ")")) + ": " + LocalNames.readable(ind.name), insert, snippet, rank)
   }
 
-  private def typeItem(i: IndEntry): Item =
-    Item(i.name, Kind.Class, i.name + (if (i.params.isEmpty) "" else i.params.map(_.name).mkString("[", ", ", "]")) + ": " + i.sort, symbol = Some(i.name))
+  private def typeItem(i: IndEntry): Item = {
+    val name = LocalNames.readable(i.name)
+    Item(name, Kind.Class, name + (if (i.params.isEmpty) "" else i.params.map(_.name).mkString("[", ", ", "]")) + ": " + i.sort, symbol = Some(i.name))
+  }
 
   // ---- Expressions, types and proofs ----
 
@@ -186,16 +194,16 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
         val exact = goal.exists(g => Term.alphaEq(Term.shift(ty, i + 1), g))
         Item(e.name, Kind.Variable, e.name + ": " + LocalNames.readable(Pretty.show(e.ty, names.drop(i + 1))), rank = if (exact) 0 else 1)
     }
-    val types = env.kernelEnv.inductives.valuesIterator.map(i => typeItem(i).copy(rank = if (isType) 1 else 5)).toList ++
+    val types = env.kernelEnv.inductives.valuesIterator.filter(i => env.names.sees(i.name)).map(i => typeItem(i).copy(rank = if (isType) 1 else 5)).toList ++
       List("BigInt", "String", "Type", "Prop").map(Item(_, Kind.Class, rank = if (isType) 1 else 5))
     val ctors = wanted.collect { case Term.Ind(n) => n }.flatMap(env.kernelEnv.inductives.get).toList.flatMap(i =>
       i.constructors.map(c => constructor(i, c, patternName(i, c, env), call, 2)))
     val defs = functions(env).filter(f => !f.entry.isProperty || isProof).filterNot(f =>
-      LocalNames.isPrivate(f.name) && !scope.definitions.declares(LocalNames.readable(f.name))).map { f =>
+      !env.names.sees(f.name) || (LocalNames.isPrivate(f.name) && !scope.definitions.declares(LocalNames.readable(f.name)))).map { f =>
       val visible = LocalNames.readable(f.name)
       val (insert, snippet) = function(visible, if (goal.exists(_.isInstanceOf[Term.Pi])) Nil else explicit(scope, f), call)
       val near = if (scope.definitions.declares(visible)) 0 else 1
-      Item(visible, kind(f.entry), detail(scope, f.name, f.entry.ty), insert, snippet, rank = (if (fits(f.entry.ty)) 2 else 4) + near, symbol = Some(visible))
+      Item(visible, kind(f.entry), detail(scope, f.name, f.entry.ty), insert, snippet, rank = (if (fits(f.entry.ty)) 2 else 4) + near, symbol = Some(symbol(f.name)))
     }.toList
     locals ++ ctors ++ defs ++ types
   }
@@ -303,13 +311,15 @@ private[lsp] object Completion {
 }
 
 /** The names that each reachable module declares. */
-private[lsp] final class ModuleIndex(paths: List[Path], overrides: Map[Path, String]) {
+private[lsp] final class ModuleIndex(paths: List[Path], overrides: Map[Path, String], packages: Packages = Packages.none) {
   private lazy val files: Map[String, Path] = paths.flatMap(p => List(p, p.resolve("stdlib"))).distinct.reverseIterator
     .filter(Files.isDirectory(_)).flatMap { dir =>
       Try(scala.util.Using.resource(Files.list(dir))(_.toArray.toList.map(_.asInstanceOf[Path]))).getOrElse(Nil)
         .filter(p => p.getFileName.toString.endsWith(".taut"))
         .map(p => p.getFileName.toString.stripSuffix(".taut") -> p.toAbsolutePath.normalize())
-    }.toMap
+    }.toMap ++ packages.uses.getOrElse("", Set.empty).flatMap { name =>
+      new ModuleIndex(packages.sources.get(name).toList, overrides).files.map((m, p) => Packages.key(name, m) -> p)
+    }
 
   def names: List[String] = files.keys.toList.sorted
   def file(module: String): Option[Path] = files.get(module)

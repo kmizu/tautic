@@ -134,6 +134,7 @@ object ProjectTooling {
   def parseToml(content: String): ProjectConfig = {
     var section = ""
     var cfg = ProjectConfig()
+    // PackageStore reads [dependencies], where a mistake is an error.
     for (rawLine <- content.linesIterator) {
       val stripped = rawLine.takeWhile(_ != '#').trim
       if (stripped.nonEmpty) {

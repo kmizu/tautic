@@ -87,6 +87,7 @@ tautic test src/Main.taut     # scenarios in src/Main.test.json
 tautic fmt src
 tautic own src                # ownership, needed for native code without a garbage collector
 tautic compile src/Main.taut -o main
+tautic add https://github.com/someone/csvkit --tag v1.2.0   # then: import csvkit.Table.*
 ```
 
 A scenario file is a JSON array. `stdout` is compared exactly. `args`, `stdin` (lines), `files`, `denyWrites` and `expectFiles` are optional.

@@ -308,7 +308,7 @@ object ProofSearch {
     val state = ProofState.initial(goal.localCtx, goal.targetType, goal.label)
     val matches = List.newBuilder[(String, String)]
     var count = 0
-    for ((name, defEntry) <- env.kernelEnv.defs if count < limit && !tautic.syntax.LocalNames.isPrivate(name)) {
+    for ((name, defEntry) <- env.kernelEnv.defs if count < limit && !tautic.syntax.LocalNames.isLocal(name)) {
       val metaCtx = new MetaContext()
       if (Tactics.applyCoreTerm(env, state, goal, metaCtx, Term.Const(name), defEntry.ty, Span.synthetic).isRight) {
         matches += ((name, Pretty.show(defEntry.ty)))

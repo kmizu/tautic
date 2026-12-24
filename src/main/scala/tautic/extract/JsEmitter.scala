@@ -97,7 +97,14 @@ object JsEmitter {
       case ExtractedExpr.EUnreachable(reason) =>
         s"""(() => { throw new Error("Tautic unreachable: ${reason.replace("\"", "'")}"); })()"""
       case ExtractedExpr.EVar(name) => safeIdent(name)
-      case ExtractedExpr.EConst(name, _) => safeIdent(name)
+      // A definition is a function of all its parameters, also without any. As a value it takes them one by one.
+      case ExtractedExpr.EConst(name, _) => defArities.get(name) match {
+        case Some(0) => safeIdent(name) + "()"
+        case Some(n) if n > 1 =>
+          val params = List.tabulate(n)("$" + _)
+          s"(${params.map(p => s"($p) => ").mkString}${safeIdent(name)}(${params.mkString(", ")}))"
+        case _ => safeIdent(name)
+      }
       case ExtractedExpr.ECtor(indName, ctorName, _, args) =>
         s"${safeIdent(indName)}.${safeIdent(ctorName)}(${args.map(emitExpr(_, defArities, indent)).mkString(", ")})"
       case ExtractedExpr.ELam(paramName, _, body) =>
@@ -107,6 +114,9 @@ object JsEmitter {
         head match {
           case ExtractedExpr.EConst(fnName, _) if defArities.get(fnName).contains(args.length) =>
             s"${safeIdent(fnName)}(${args.map(emitExpr(_, defArities, indent)).mkString(", ")})"
+          case ExtractedExpr.EConst(fnName, _) if defArities.get(fnName).exists(n => n > 0 && n < args.length) =>
+            val (own, rest) = args.map(emitExpr(_, defArities, indent)).splitAt(defArities(fnName))
+            s"${safeIdent(fnName)}(${own.mkString(", ")})" + rest.map(a => s"($a)").mkString
           case _ =>
             val base = emitExpr(head, defArities, indent)
             args.foldLeft(base)((acc, a) => s"$acc(${emitExpr(a, defArities, indent)})")

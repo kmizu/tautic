@@ -95,6 +95,35 @@ targets = ["scala3", "ts"]
 out_dir = "dist"
 ```
 
+### Use Packages (`tautic add`, `tautic fetch`)
+
+A package is a Git repository with a `tautic.toml` and `.taut` files, tagged with versions such as `v1.2.0`. There is no central registry.
+
+```bash
+tautic add https://github.com/someone/csvkit              # the newest version tag
+tautic add https://github.com/someone/csvkit --tag v1.2.0
+tautic add ../shapes                                      # a directory on this computer
+tautic fetch                                              # download what tautic.lock names, for example in CI
+```
+
+`add` writes the dependency to the manifest and downloads it:
+
+```toml
+[dependencies]
+csvkit = { git = "https://github.com/someone/csvkit", tag = "v1.2.0" }
+parser = { git = "https://github.com/someone/parser", rev = "0123456789012345678901234567890123456789" }
+shapes = { path = "../shapes" }
+```
+
+The name on the left is the one that `import csvkit.Table.*` uses. See [Packages in the language guide](LANGUAGE.md#packages).
+
+- **Exact versions.** `tautic.lock` records the commit and a SHA-256 of the files of each package. Commit it together with the manifest. If a tag moves to another commit or a downloaded file changes, the build stops.
+- **Choice of versions.** A build has one version of each package. If several manifests name the same package, Tautic uses the highest version among them, never a newer one that nobody asked for. Versions with different first numbers are incompatible, and before 1.0 so are those with different second numbers. Tautic reports such a conflict. A `path` or `rev` in the project itself settles it.
+- **Network.** Only `add` and `fetch` use it. Checking, running and compiling work offline and say when a package is missing. Git must be installed, and private repositories use your Git credentials.
+- **Trust.** Nothing in a package runs when it is downloaded, and the kernel checks its proofs with yours. `--strict` rejects axioms in a package as well. A package can still contain a wrong program without a proof, so read what you depend on.
+
+Downloads are stored in `~/.tautic/packages`. Set `TAUTIC_PACKAGES` to use another directory. A downloaded package cannot refer to directories by `path`.
+
 ### Verify & Extract Everything (`tautic build`)
 
 ```bash

@@ -115,7 +115,7 @@ object NativeCompiler {
     detect(NativeToolchain.command.toList ++ absoluteCandidates ++ pathCandidates)
   }
 
-  private[backend] def detect(candidates: List[List[String]]): Option[List[String]] =
+  private[tautic] def detect(candidates: List[List[String]]): Option[List[String]] =
     candidates.find { cmd =>
       try {
         val pb = new ProcessBuilder((cmd :+ "--version")*)

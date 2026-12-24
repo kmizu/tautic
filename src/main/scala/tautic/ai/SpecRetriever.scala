@@ -111,7 +111,7 @@ object SpecRetriever {
 
     val candidates = List.newBuilder[RetrievedSpec]
     for ((name, defEntry) <- env.kernelEnv.defs if defEntry.isProperty && defEntry.axiomsUsed.isEmpty &&
-         !LocalNames.isPrivate(name)) {
+         !LocalNames.isLocal(name)) {
       val (arity, body) = peelPiBody(defEntry.ty)
       val bodySyms = mutable.LinkedHashSet.empty[String]
       collectSymbols(body, bodySyms)
@@ -142,7 +142,7 @@ object SpecRetriever {
     if (qTokens.isEmpty) return Nil
     val out = List.newBuilder[RetrievedSpec]
     for ((name, defEntry) <- env.kernelEnv.defs if defEntry.isProperty && defEntry.axiomsUsed.isEmpty &&
-         !LocalNames.isPrivate(name)) {
+         !LocalNames.isLocal(name)) {
       val sig = AiDiagnostics.compactShow(defEntry.ty, Nil, 180)
       val nameLower = name.toLowerCase
       val sigLower = sig.toLowerCase
@@ -221,7 +221,7 @@ object SpecRetriever {
 
     for (ln <- localNames) consider(ln, Some("local"))
     for ((bName, bSig) <- builtins) consider(bName, Some(bSig))
-    for ((defName, defEntry) <- env.kernelEnv.defs if !LocalNames.isPrivate(defName)) {
+    for ((defName, defEntry) <- env.kernelEnv.defs if !LocalNames.isLocal(defName)) {
       consider(defName, Some(AiDiagnostics.compactShow(defEntry.ty, Nil, 100)))
     }
     for ((indName, indEntry) <- env.kernelEnv.inductives) {

@@ -1,6 +1,6 @@
 package tautic.syntax
 
-import tautic.util.{Diagnostic, Span}
+import tautic.util.{Diagnostic, Pos, Span}
 
 /**
  * Recursive-descent + precedence-climbing parser for Tautic.
@@ -28,7 +28,7 @@ object Parser {
   }
 
   // Only untyped trees. Dependency offsets and bodies do not affect parsing.
-  private case class ParseKey(file: String, source: String, operators: Map[String, (String, Int, String, String, Option[String])])
+  private case class ParseKey(file: String, source: String, names: LocalNames, operators: Map[String, (String, Int, String, String, Option[String])])
   private val trees = scala.collection.mutable.LinkedHashMap.empty[ParseKey, List[TopDecl]]
 
   def parseFile(file: String, source: String): Either[Diagnostic, List[TopDecl]] =
@@ -40,7 +40,7 @@ object Parser {
   private[syntax] def parseResolved(file: String, source: String, tokens: => Either[Diagnostic, Vector[Token]],
                                     operators: Map[String, Operator],
                                     names: LocalNames): Either[List[Diagnostic], List[TopDecl]] = {
-    val key = ParseKey(file, source, operators.map { case (name, op) =>
+    val key = ParseKey(file, source, names, operators.map { case (name, op) =>
       name -> ((op.fixity, op.precedence, op.associativity, op.origin, op.symbol))
     })
     trees.synchronized(trees.get(key)) match {
@@ -67,9 +67,10 @@ object Parser {
     parseExprString(file, source, operators, LocalNames.none)
 
   private def parseExprString(file: String, source: String, operators: Map[String, Operator],
-                              names: LocalNames): Either[Diagnostic, SurfaceExpr] =
+                              names: LocalNames, place: Pos => Pos = identity): Either[Diagnostic, SurfaceExpr] =
     Lexer.tokenize(file, source).flatMap(SymbolOperators.resolve(_, operators)).flatMap { tokens =>
-      val state = new ParserState(names.resolve(tokens), operators, names)
+      val placed = tokens.map(t => t.copy(span = t.span.copy(start = place(t.span.start), end = place(t.span.end))))
+      val state = new ParserState(names.resolve(placed), operators, names)
       for {
         expr <- state.parseExpr()
         _    <- state.expectEof()
@@ -112,15 +113,33 @@ object Parser {
       else fail("P001", s"Expected $label, found ${current.kind}")
     }
 
+    /** Positions in the file for an expression at `from` in an interpolated string. Escapes before it shift the column. */
+    private def inside(literal: Span, raw: String, from: Int): Pos => Pos = {
+      val quotes = literal.end.offset - literal.start.offset - raw.length
+      val opening = if (quotes == 2 || quotes == 3 || quotes == 7) quotes - quotes / 2 else 2
+      val before = raw.take(from)
+      val lines = before.count(_ == '\n')
+      val base = literal.start
+      val col = if (lines == 0) base.col + opening + from else from - before.lastIndexOf('\n')
+      pos => Pos(base.line + lines + pos.line - 1, if (pos.line == 1) col + pos.col - 1 else pos.col, base.offset + opening + from + pos.offset)
+    }
+
     private def expectIdent(context: String): (String, Span) = current.kind match {
       case TokenKind.Ident(name) =>
         val tok = advance()
-        (name, tok.span)
+        (tok.global.getOrElse(name), tok.span)
       case TokenKind.Underscore =>
         val tok = advance()
         ("_", tok.span)
       case other =>
         fail("P002", s"Expected identifier for $context, found $other")
+    }
+
+    /** An identifier that belongs to a type, such as a constructor. No declaration of the file renames it. */
+    private def expectMember(context: String): (String, Span) = {
+      val written = current.kind
+      val (name, span) = expectIdent(context)
+      (written match { case TokenKind.Ident(n) => n; case _ => name }, span)
     }
 
     private def skipSemis(): Unit = {
@@ -312,10 +331,17 @@ object Parser {
 
     private def parseImportDecl(): TopDecl.ImportDecl = {
       val start = expect(TokenKind.KwImport, "'import'")
-      val (moduleName, modSpan) = expectIdent("module name")
+      val (first, firstSpan) = expectIdent("module name")
+      // `csvkit.Table` names a module of a package.
+      val (moduleName, modSpan) = (peek(0).kind, peek(1).kind) match {
+        case (TokenKind.Dot, TokenKind.Ident(m)) if SurfaceHeader.packaged(first, m) =>
+          advance()
+          (s"$first.$m", firstSpan.merge(advance().span))
+        case _ => (first, firstSpan)
+      }
       if (current.kind == TokenKind.Ident("as")) {
         advance()
-        val (alias, end) = expectIdent("import alias")
+        val (alias, end) = expectMember("import alias")
         TopDecl.ImportDecl(moduleName, ImportSelector.Wildcard, start.span.merge(end), Some(alias))
       } else if (current.kind == TokenKind.Dot) {
         advance()
@@ -328,14 +354,16 @@ object Parser {
             val names = List.newBuilder[String]
             while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
               current.kind match {
-                case Reference(n) => names += n; advance()
+                case TokenKind.Ident(n) => names += n; advance()
+                case TokenKind.SymbolRef(n) => names += LocalNames.readable(n); advance()
                 case _ => fail("P006", "Expected an imported name or symbol")
               }
               if (current.kind == TokenKind.Comma) advance()
             }
             val end = expect(TokenKind.RBrace, "'}' in import selector")
             TopDecl.ImportDecl(moduleName, ImportSelector.Multiple(names.result()), start.span.merge(end.span))
-          case Reference(sym) =>
+          case TokenKind.Ident(_) | TokenKind.SymbolRef(_) =>
+            val sym = LocalNames.readable(current.name.get)
             val end = advance()
             TopDecl.ImportDecl(moduleName, ImportSelector.Single(sym), start.span.merge(end.span))
           case other =>
@@ -366,7 +394,7 @@ object Parser {
         if (first.fields.isEmpty && first.resultType.isEmpty) {
           while (current.kind == TokenKind.Comma) {
             advance()
-            val (name, at) = expectIdent("enum case")
+            val (name, at) = expectMember("enum case")
             cases += EnumCaseDecl(name, Nil, None, at)
           }
         }
@@ -378,7 +406,7 @@ object Parser {
 
     private def parseEnumCase(): EnumCaseDecl = {
       val start = expect(TokenKind.KwCase, "'case'")
-      val (ctorName, nameSpan) = expectIdent("constructor name")
+      val (ctorName, nameSpan) = expectMember("constructor name")
       val fields = if (current.kind == TokenKind.LParen) parseParenBinders() else Nil
       val (resultType, endSpan) =
         if (current.kind == TokenKind.Colon) {
@@ -453,7 +481,7 @@ object Parser {
         case TokenKind.SymbolRef(alias) if startOverride.nonEmpty && !isPartial =>
           advance()
           expect(TokenKind.Ident("alias"), "'alias' after symbol")
-          if (current.kind != TokenKind.Ident(alias)) fail("P088", "Mismatched operator alias")
+          if (!current.name.contains(alias)) fail("P088", "Mismatched operator alias")
         case _ => ()
       }
       val (defName, isAnonymous) =
@@ -486,9 +514,9 @@ object Parser {
             val (resName, predExpr) =
               current.kind match {
                 case TokenKind.Ident(name) if peek(1).kind == TokenKind.FatArrow =>
+                  val binder = advance().global.getOrElse(name)
                   advance()
-                  advance()
-                  (name, expr())
+                  (binder, expr())
                 case TokenKind.LParen if looksLikeArrowParamList() =>
                   val binders = parseParenBinders()
                   expect(TokenKind.FatArrow, "'=>' in ensures clause")
@@ -862,17 +890,13 @@ object Parser {
 
     // A symbol denotes its alias only in reference positions, never as a local binder.
     private object Reference {
-      def unapply(kind: TokenKind): Option[String] = kind match {
-        case TokenKind.Ident(n) => Some(n)
-        case TokenKind.SymbolRef(n) => Some(n)
-        case _ => None
-      }
+      def unapply(token: Token): Option[String] = token.name
     }
 
-    private def infixAt: Option[Binding] = current.kind match {
+    private def infixAt: Option[Binding] = current match {
       case Reference(n) => operators.get(n).filter(_.fixity == "infix")
         .map(o => Binding(n, o.precedence, o.associativity, named = true))
-      case k => builtins.get(k)
+      case t => builtins.get(t.kind)
     }
 
     // Parentheses start afresh. Check the enclosing right-associative
@@ -882,10 +906,11 @@ object Parser {
       var left: SurfaceExpr = current.kind match {
         case TokenKind.KwForall | TokenKind.KwExists => parseBinder()
         case TokenKind.LParen if min <= 10 && looksLikeArrowParamList() => parseBinder()
-        case Reference(n) if operators.get(n).exists(_.fixity == "prefix") &&
+        case _ if current.name.flatMap(operators.get).exists(_.fixity == "prefix") &&
             (canStartOperand(peek(1).kind) || (peek(1).kind == TokenKind.LBracket &&
               current.span.end.offset < peek(1).span.start.offset)) =>
-          val at = advance().span
+          val op = advance()
+          val (n, at) = (op.name.get, op.span)
           val arg = expression(operators(n).precedence)
           CallExpr(VarExpr(n, at), List(arg), at.merge(arg.span))
         case TokenKind.Bang | TokenKind.Tilde | TokenKind.Minus =>
@@ -1000,7 +1025,7 @@ object Parser {
               if (current.kind != TokenKind.RParen) {
                 var more = true
                 while (more) {
-                  val (fieldName, _) = expectIdent("field name in .copy(...)")
+                  val (fieldName, _) = expectMember("field name in .copy(...)")
                   expect(TokenKind.Eq, "'=' after field name in .copy(...)")
                   val valueExpr = expr()
                   updates += (fieldName -> valueExpr)
@@ -1142,21 +1167,22 @@ object Parser {
         }
         val end = expect(TokenKind.RBracket, "']' in list pattern")
         Pattern.ListLit(elems.result(), start.span.merge(end.span))
-      case TokenKind.Ident(first) =>
+      case TokenKind.Ident(written) =>
         val startTok = advance()
+        val first = startTok.global.getOrElse(written)
         if (current.kind == TokenKind.Dot) {
           advance()
-          val (ctorName, ctorSpan) = expectIdent("constructor name in pattern")
+          val (ctorName, ctorSpan) = expectMember("constructor name in pattern")
           val (args, endSpan) = parsePatternArgs(ctorSpan)
           val ctor = if (first == "Or") orConstructor(ctorName) else ctorName
           Pattern.Ctor(Some(first), ctor, args, startTok.span.merge(endSpan))
         } else if (current.kind == TokenKind.LParen) {
           val (args, endSpan) = parsePatternArgs(startTok.span)
           if (first == "And") Pattern.Ctor(Some("And"), "Intro", args, startTok.span.merge(endSpan))
-          else Pattern.Ctor(None, first, args, startTok.span.merge(endSpan))
-        } else if (first.headOption.exists(_.isUpper)) {
+          else Pattern.Ctor(None, written, args, startTok.span.merge(endSpan))
+        } else if (written.headOption.exists(_.isUpper)) {
           // Uppercase bare identifier in pattern is a nullary constructor (e.g. Zero, Nil, Refl)
-          Pattern.Ctor(None, first, Nil, startTok.span)
+          Pattern.Ctor(None, written, Nil, startTok.span)
         } else {
           Pattern.Var(first, startTok.span)
         }
@@ -1220,9 +1246,9 @@ object Parser {
       case TokenKind.Ident("verify") if peek(1).kind == TokenKind.LBrace =>
         parseVerifyBlock()
 
-      case Reference(name) =>
+      case TokenKind.Ident(_) | TokenKind.SymbolRef(_) =>
         val tok = advance()
-        SurfaceExpr.VarExpr(name, tok.span)
+        SurfaceExpr.VarExpr(tok.name.get, tok.span)
 
       case TokenKind.Underscore =>
         val tok = advance()
@@ -2052,7 +2078,7 @@ object Parser {
               j += 1
             }
             val innerSrc = raw.substring(i + 2, j - 1)
-            Parser.parseExprString(span.file, innerSrc, operators, names) match {
+            Parser.parseExprString(span.file, innerSrc, operators, names, inside(span, raw, i + 2)) match {
               case Left(diag) => throw new ParseAbort(diag.copy(span = span))
               case Right(e)   => parts += Right(e)
             }
@@ -2593,12 +2619,12 @@ object Parser {
       skipSemis()
       while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
         val start = expect(TokenKind.KwCase, "'case'")
-        val (firstIdent, _) = expectIdent("constructor name in tactic case")
+        val (firstIdent, _) = expectMember("constructor name in tactic case")
         // Allow optional qualified name like `Nat.Succ(k, ih)` or unqualified `Succ(k, ih)`
         val ctorName =
           if (current.kind == TokenKind.Dot) {
             advance()
-            expectIdent("constructor name")._1
+            expectMember("constructor name")._1
           } else firstIdent
         val binders = if (current.kind == TokenKind.LParen) parseParenIdentList() else Nil
         expect(TokenKind.FatArrow, "'=>' in tactic case")

@@ -23,6 +23,7 @@
 | `K025` | A program inspects a proof | Use `Either` for `or`, `Subset` for `exists` |
 | `K026`, `E071` | A `match` misses a case | Add it, or `case _ => ...` |
 | `K031` | A total definition uses a `partial def` | Make it total, or keep the caller partial |
+| `E130` | A package is unknown, missing or changed | Follow the message, usually `tautic fetch`. `tautic add` needs the network |
 | `T010` | `refl` sides differ | `simp`, `omega` or induction. For variables, `refl` is rarely enough |
 | `T015` | Nothing to rewrite | `simp` or `unfold(f)` first, or `rewriteRev` |
 | `T030` | `verify` gave up | Put `?goal` there to see the goal. See `proofs` |

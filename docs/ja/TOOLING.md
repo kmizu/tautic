@@ -89,6 +89,35 @@ targets = ["scala3", "ts"]
 out_dir = "dist"
 ```
 
+### パッケージの利用（`tautic add`、`tautic fetch`）
+
+パッケージは、`tautic.toml` と `.taut` ファイルを持ち、`v1.2.0` のような版のタグを付けた Git リポジトリである。中央のレジストリはない。
+
+```bash
+tautic add https://github.com/someone/csvkit              # 最新の版のタグ
+tautic add https://github.com/someone/csvkit --tag v1.2.0
+tautic add ../shapes                                      # このコンピューターのディレクトリ
+tautic fetch                                              # tautic.lock の内容をダウンロードする（CI など）
+```
+
+`add` は依存をマニフェストに書き、ダウンロードする。
+
+```toml
+[dependencies]
+csvkit = { git = "https://github.com/someone/csvkit", tag = "v1.2.0" }
+parser = { git = "https://github.com/someone/parser", rev = "0123456789012345678901234567890123456789" }
+shapes = { path = "../shapes" }
+```
+
+左辺の名前を `import csvkit.Table.*` のように使う。[言語ガイドのパッケージの節](LANGUAGE.md#パッケージ)を参照。
+
+- **版の固定。** `tautic.lock` に、各パッケージのコミットとファイルの SHA-256 を記録する。マニフェストと一緒にコミットする。タグが別のコミットに移ったときや、ダウンロードしたファイルが変わったときは、ビルドが止まる。
+- **版の選び方。** 一つのビルドで使う版は、パッケージごとに一つ。複数のマニフェストが同じパッケージを指定していれば、その中で最も高い版を使う。誰も指定していない新しい版は使わない。最初の数字が違う版は互換性がないと見なし、1.0 より前は二番目の数字の違いも同じ扱いにする。このような衝突はエラーになり、プロジェクト自身の `path` か `rev` で解決する。
+- **ネットワーク。** 使うのは `add` と `fetch` だけ。検査、実行、コンパイルはオフラインで動き、パッケージが足りなければ知らせる。Git が必要で、非公開のリポジトリには Git の認証情報を使う。
+- **信頼。** ダウンロードのときにパッケージの中身は実行されず、証明は自分のコードと同じくカーネルが検査する。`--strict` はパッケージの公理も拒否する。ただし、証明のない誤ったプログラムが含まれることはあるので、依存するものは読んで確かめる。
+
+保存先は `~/.tautic/packages`。`TAUTIC_PACKAGES` で変えられる。ダウンロードしたパッケージは `path` でディレクトリを参照できない。
+
 ### 一括検証＆マルチ言語抽出（`tautic build`）
 
 ```bash
