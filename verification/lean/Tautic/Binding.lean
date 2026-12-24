@@ -72,6 +72,28 @@ theorem shift_zero (t : Tree) (d : Nat) : shift 0 d t = t := by
 theorem beta_identity (t : Tree) : inst [t] 0 (.var 0) = t := by
   simp [inst, shift_zero]
 
+-- `Term.freeVarOccurs` of the Scala kernel on this representation.
+def occurs (d : Nat) : Tree → Prop
+  | .var i => i = d
+  | .node _ _ bs ts => ∃ j, occurs (d + bs j) (ts j)
+
+/-- A body that ignores its variable has the same instance for every argument. -/
+theorem inst_unused (t : Tree) (a b : Tree) (d : Nat) (h : ¬ occurs d t) :
+    inst [a] d t = inst [b] d t := by
+  induction t generalizing d with
+  | var i =>
+    simp only [occurs] at h
+    simp only [inst, List.length_singleton]
+    by_cases lo : i < d
+    · simp [lo]
+    · simp [lo, show ¬ i < d + 1 by omega]
+  | node k n bs ts ih =>
+    simp only [occurs, not_exists] at h
+    simp only [inst]
+    congr 1
+    funext j
+    exact ih j _ (h j)
+
 def bound (d i : Nat) := decide (i < d)
 
 theorem bound_exact (d i : Nat) : bound d i = true ↔ inScope d (.var i) := by

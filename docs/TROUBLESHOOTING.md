@@ -62,6 +62,16 @@ case List.Cons(head, tail) =>
 - If the function actually terminates by a `Nat` measure (such as division, GCD, or Quicksort), use `import WellFounded.*` with a `termination_by { ... }` clause instead of `partial def`.
 - Keep `partial def` at the computational boundary returning `Type`, and call it only from other `partial def`s or extracted host code.
 
+## `E034` — Checking Limit Reached
+
+**Cause:** Checking this declaration ran out of evaluation steps or nested too deeply. This usually means that a proof makes the checker compute a large value, as in `property slow: sum(fill(1000000, [])) === 1000000z = by { refl }`. A `val` bound to a closed computation in a body is evaluated too. An ordinary function call is not, because its argument is evaluated only when the result type mentions it.
+
+**Fix:** State a lemma about any size and prove it by induction, or move the large computation into the program, where these limits do not apply.
+
+## Several errors at once
+
+`check`, `build`, `verify-project`, CI reports and editors list every independent error in a file. After an error, declarations that mention the broken name are skipped, so their errors appear only once the first is fixed. Checking stops at a failed import, `object` or `machine`, and at a failed `@simp`, hint or well-founded declaration, because later proofs may depend on it.
+
 ## `T010` — Reflexivity (`refl`) Failed
 
 **Cause:** `refl` closes `lhs === rhs` only when both sides reduce to the exact same normal form by computation.

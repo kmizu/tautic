@@ -37,6 +37,7 @@ Run `sbt verifyLean` to check the [Lean 4 proofs, kernel replay and environment 
    - Every recursive call must be fully applied up to `recArgIdx` with a structurally strictly smaller subterm obtained from pattern matching on the decreasing parameter (including higher-order recursive fields such as `Acc.Intro`, which enables 0-axiom well-founded recursion via `termination_by`).
    - Unapplied or non-decreasing recursive references are rejected (`K020`), preventing `def loop(n: Nat): False = { loop(n) }` and mutual non-terminating cycles.
    - During NbE (`NbE.scala`), `Fix` and `MutualFix` only unfold when their decreasing argument is a constructor value (`VCtor`). Termination of the full normalizer remains unproved.
+   - Application typing always checks the argument, but evaluates it only when the result type mentions the bound variable. Lean proves that the type is otherwise the same for any argument ([`Binding.inst_unused`](../verification/lean/Tautic/Binding.lean)).
 
 5. **Total / Partial Isolation (`TypeChecker.scala`, `Env.scala`)**
    - `partial def` declarations may use unrestricted recursion, but cannot return a `Prop` type or universe sort (`K030`), are stored opaque in `KernelEnv` (never unfolded during type checking), and cannot be referenced by any total `def`, `property`, `enum`, or `axiom` (`K031`).

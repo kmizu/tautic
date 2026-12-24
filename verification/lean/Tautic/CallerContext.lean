@@ -40,13 +40,15 @@ theorem locals_correct (n xs) :
 
 -- Application inference selects the codomain (never the domain) and
 -- evaluates the checked argument in the caller's, not closure's, context.
-def applyType (n : Nat) (env : List Value) (cod : Closure) (arg : Expr) : Step Value := do
-  let x ← invoke ((engine n).eval env arg)
+-- `used` is `Term.freeVarOccurs` on the codomain. An unused argument is not
+-- evaluated; `Binding.inst_unused` shows that its instance cannot matter.
+def applyType (n : Nat) (env : List Value) (cod : Closure) (arg : Expr) (used : Bool) (depth : Nat) : Step Value := do
+  let x ← if used then invoke ((engine n).eval env arg) else pure (freshVar.read depth)
   invoke (Scala.target (engine n) .applyClosure (betaCall cod x))
 
-theorem applyType_correct (n env c b arg) :
-    applyType n env (closeBody.read (c,b)) arg = (do
-      let x ← invoke ((reference n).eval env arg)
+theorem applyType_correct (n env c b arg used depth) :
+    applyType n env (closeBody.read (c,b)) arg used depth = (do
+      let x ← if used then invoke ((reference n).eval env arg) else pure (fresh depth)
       invoke ((reference n).eval (x :: c) b)) := by
   unfold applyType
   rw [recursive_callers, Scala.target_eq, handler_correct]

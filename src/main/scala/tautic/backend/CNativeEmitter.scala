@@ -285,7 +285,7 @@ object CNativeEmitter {
         val prepare = if (NativeCompiler.argumentLaunch(module))
           "prog = taut_apply(prog.fields[0], taut_arguments(argc, argv));" else ""
         val start = if (NativeCompiler.parallelMain(module)) "prog = taut_parallel(prog, argc, argv);" else ""
-        s"""int main(int argc, char** argv) {
+        s"""static int taut_main(int argc, char** argv) {
           |  atexit(taut_sweep);
           |  taut_val_t prog = taut_def_t_main();
           |  $prepare
@@ -295,7 +295,7 @@ object CNativeEmitter {
           |}
           |""".stripMargin
       } else if (main.isDefined) {
-        """int main(int argc, char** argv) {
+        """static int taut_main(int argc, char** argv) {
           |  (void)argc; (void)argv;
           |  atexit(taut_sweep);
           |  taut_val_t res = taut_def_t_main();
@@ -305,7 +305,8 @@ object CNativeEmitter {
           |}
           |""".stripMargin
       } else {
-        """int main(void) {
+        """static int taut_main(int argc, char** argv) {
+          |  (void)argc; (void)argv;
           |  printf("Tautic native module compiled cleanly (0 axioms).\n");
           |  return 0;
           |}
@@ -766,6 +767,7 @@ object CNativeEmitter {
        |/* Definitions */
        |${defImpls.toString}
        |$mainEntry
+       |${runtimePart("start")}
        |""".stripMargin
   }
 }

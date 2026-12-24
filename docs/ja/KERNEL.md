@@ -37,6 +37,7 @@ Tautic は **de Bruijn 基準（de Bruijn criterion）** に基づいて設計�
    - すべての再帰呼び出しは `recArgIdx` まで完全適用されており、減少パラメータのパターンマッチから得た構造的に真に小さい部分項（`Acc.Intro` のような高階再帰フィールドを含む）を渡さなければなりません。これにより、公理 0 の `termination_by` 整礎再帰がカーネル内で完全に検証されます。
    - 未適用または非減少な再帰参照は拒否され（`K020`）、`def loop(n: Nat): False = { loop(n) }` や非減少な相互再帰ループを防ぎます。
    - NbE（`NbE.scala`）では、`Fix` / `MutualFix` の展開は減少引数がコンストラクタ値（`VCtor`）であるときに限られるため、正規化の停止性が保証されます。
+   - 関数適用では引数の型を必ず検査しますが、引数の値を評価するのは、結果の型に束縛変数が現れる場合だけです。現れなければ引数によらず結果の型が同じになることを Lean で証明しています（[`Binding.inst_unused`](../../verification/lean/Tautic/Binding.lean)）。
 
 5. **全関数と `partial def` の厳格な隔離（`TypeChecker.scala`, `Env.scala`）**
    - `partial def` は無制限の再帰を記述できますが、`Prop` 型や宇宙ソート（`Type` 等）を返すことは禁止され（`K030`）、`KernelEnv` 内では不透過（型検査時に展開しない）として登録され、全関数・性質・帰納型（`enum`）・公理（`axiom`）からの参照はすべて禁止されます（`K031`）。

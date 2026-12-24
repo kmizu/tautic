@@ -499,4 +499,27 @@ class KernelSoundnessSuite extends FunSuite {
     assert(propertyCaller.isLeft, "Property referencing partial def must be rejected")
     assertEquals(propertyCaller.left.toOption.get.code, "K031")
   }
+
+  test("application skips the value of an argument only when the result type ignores it") {
+    val nat = Term.Ind("Nat")
+    val zero = Term.Ctor("Nat", "Zero")
+    val succ = Term.Ctor("Nat", "Succ")
+    val eqNat = Term.App(Term.Ind("Eq"), nat)
+    // refl : (n: Nat) => Eq[Nat, n](n) is dependent, const : Nat => Nat is not.
+    val refl = Term.Lam("n", nat, Term.apps(Term.Ctor("Eq", "Refl"), List(nat, Term.Var(0))))
+    val const = Term.Lam("n", nat, zero)
+    val one = Term.App(succ, zero)
+    val redex = Term.App(Term.Lam("x", nat, Term.App(succ, Term.Var(0))), zero)
+
+    def typeOf(t: Term): Term = NbE.normalize(preludeEnv, LocalCtx.empty, unwrap(TypeChecker.infer(preludeEnv, LocalCtx.empty, t)))
+    assertEquals(typeOf(Term.App(refl, redex)), Term.apps(eqNat, List(one, one)))
+    assertEquals(typeOf(Term.App(const, redex)), nat)
+
+    // A nested binder in the codomain still counts as a use.
+    val family = Term.Lam("n", nat, Term.Lam("m", nat, Term.apps(Term.Ctor("Eq", "Refl"), List(nat, Term.Var(1)))))
+    assertEquals(typeOf(Term.App(family, redex)), Term.Pi("m", nat, Term.apps(eqNat, List(one, one))))
+
+    // Skipping evaluation must not skip the check of the argument.
+    assert(TypeChecker.infer(preludeEnv, LocalCtx.empty, Term.App(const, Term.Ctor("True", "Intro"))).isLeft)
+  }
 }

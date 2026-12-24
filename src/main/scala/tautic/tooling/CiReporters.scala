@@ -12,7 +12,7 @@ object CiReporters {
   /** Render verification outcomes as a valid SARIF 2.1.0 JSON document. */
   def toSarif(outcomes: List[FileCheckOutcome]): Json = {
     val results = outcomes.flatMap { out =>
-      out.diagnostic.map { diag =>
+      out.diagnostics.map { diag =>
         val uri = out.file.toString.replace('\\', '/')
         val startLine = math.max(1, diag.span.start.line)
         val startCol = math.max(1, diag.span.start.col)
@@ -47,7 +47,7 @@ object CiReporters {
     }
 
     val rules = outcomes
-      .flatMap(_.diagnostic.map(_.code))
+      .flatMap(_.diagnostics.map(_.code))
       .distinct
       .sorted
       .map { code =>
@@ -96,7 +96,7 @@ object CiReporters {
         val code = out.diagnostic.map(_.code).getOrElse("ERR")
         val msg = out.diagnostic.map(_.message).getOrElse("Verification failed")
         sb.append(f"""    <testcase classname="tautic.verify" name="${escapeXml(name)}" time="$sec%.3f">""" + "\n")
-        sb.append(s"""      <failure type="${escapeXml(code)}" message="${escapeXml(msg)}">${escapeXml(s"$code: $msg")}</failure>\n""")
+        sb.append(s"""      <failure type="${escapeXml(code)}" message="${escapeXml(msg)}">${escapeXml(out.errorLines.mkString("\n"))}</failure>\n""")
         sb.append("    </testcase>\n")
       }
     }

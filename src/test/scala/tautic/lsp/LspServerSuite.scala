@@ -163,4 +163,20 @@ class LspServerSuite extends FunSuite {
     assertEquals(errDiags.head.field("code").flatMap(_.asString), Some("E066"))
     assertEquals(errDiags.head.field("severity").flatMap(_.asInt), Some(1))
   }
+
+  test("diagnostics publish every independent error in the open file") {
+    val server = new LspServer(searchPaths)
+    server.handleMessage(Json.obj("method" -> Json.Str("initialize"), "id" -> Json.Num(1), "params" -> Json.obj()))
+    def lines(text: String): List[Int] = {
+      val (out, _) = server.handleMessage(Json.obj("method" -> Json.Str("textDocument/didOpen"), "params" -> Json.obj(
+        "textDocument" -> Json.obj("uri" -> Json.Str("file:///demo/Many.taut"), "version" -> Json.Num(1), "text" -> Json.Str(text)))))
+      for {
+        message <- out
+        item <- message.field("params").flatMap(_.field("diagnostics")).flatMap(_.asArr).getOrElse(Nil)
+        line <- item.field("range").flatMap(_.field("start")).flatMap(_.field("line")).flatMap(_.asInt)
+      } yield line
+    }
+    assertEquals(lines("def a: BigInt = { missing }\ndef b: BigInt = { a }\ndef c: BigInt = { absent }\n"), List(0, 2))
+    assertEquals(lines("def a: BigInt = 1z\ndef b: BigInt = { 1z }\ndef c: BigInt = 2z\n"), List(0, 2))
+  }
 }

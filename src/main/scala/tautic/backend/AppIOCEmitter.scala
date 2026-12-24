@@ -279,7 +279,7 @@ private[backend] object AppIOCEmitter {
 
     val mainEntry =
       if (hasMain && mainIsAppIO) {
-        """int main(int argc, char** argv) {
+        """static int taut_main(int argc, char** argv) {
           |  taut_init_stdio();
           |  taut_val_t prog = taut_def_t_main();
           |  taut_run_appio(prog, argc, argv);
@@ -287,7 +287,7 @@ private[backend] object AppIOCEmitter {
           |}
           |""".stripMargin
       } else if (hasMain) {
-        """int main(int argc, char** argv) {
+        """static int taut_main(int argc, char** argv) {
           |  (void)argc; (void)argv;
           |  taut_init_stdio();
           |  taut_val_t res = taut_def_t_main();
@@ -297,7 +297,8 @@ private[backend] object AppIOCEmitter {
           |}
           |""".stripMargin
       } else {
-        """int main(void) {
+        """static int taut_main(int argc, char** argv) {
+          |  (void)argc; (void)argv;
           |  printf("Tautic native module compiled cleanly.\n");
           |  return 0;
           |}
@@ -434,6 +435,7 @@ private[backend] object AppIOCEmitter {
        |/* Definitions */
        |${defImpls.toString}
        |$mainEntry
+       |${runtime("start")}
        |""".stripMargin
   }
 }

@@ -101,7 +101,7 @@ object Runner {
       return Left("No `main` definition found. Define `def main: AppIO[Unit] = { ... }` (or any pure `def main = { ... }`).")
     }
     try {
-      val fuel = new NbE.Fuel(10_000_000)
+      val fuel = new NbE.Fuel(Int.MaxValue)
       val mainVal = NbE.evaluate(kernelEnv, Nil, Term.Const("main"), fuel) match {
         case Value.VCtor("Launch", "WithArgs", List(_, _, build))
             if kernelEnv.inductives.contains("Parallel") &&
@@ -141,7 +141,7 @@ object Runner {
               else (p,c) => AtomicFiles.access(true, () => host.replaceFile(p,c)),
             compareReplace = (p,a,b) => AtomicFiles.access(true, () => host.compareReplace(p,a,b)))
           val results = AtomicFiles.dispatch(limit, tasks, chunks, task => {
-            val budget = new NbE.Fuel(10_000_000)
+            val budget = new NbE.Fuel(Int.MaxValue)
             val action = NbE.applyValue(kernelEnv, task, Value.VCtor("Unit","Mk",Nil), budget)
             execEffect(kernelEnv, "Eff", action, shared, budget, child = true)
               .fold(msg => throw new RuntimeException(msg), extractString)
@@ -163,6 +163,8 @@ object Runner {
           Right(formatted)
       }
     } catch {
+      case _: StackOverflowError =>
+        Left("Runtime execution error: The recursion depth limit was exceeded")
       case e: Throwable =>
         Left(s"Runtime execution error: ${e.getMessage}")
     }

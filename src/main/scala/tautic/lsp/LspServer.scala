@@ -414,7 +414,7 @@ final class LspServer(searchPaths: List[Path]) {
       onLookup = (p, site) => sites.getOrElseUpdate(p, site))
     dependencies(uri) = sites.keySet.toSet
     val operators = surface.toOption.map(_.visible).getOrElse(Map.empty[String, Operator])
-    val parsed = surface.flatMap(_.parse())
+    val parsed = surface.left.map(List(_)).flatMap(_.parseAll())
     val parsedDecls = parsed.getOrElse(Nil)
     val trace = new tautic.tactic.ProofTrace(fileName)
     val definitions = new Definitions(surface.toOption, parsedDecls)
@@ -423,19 +423,21 @@ final class LspServer(searchPaths: List[Path]) {
       proofTrace = Some(trace), onSource = Some(definitions.addImport))
     val diags = mutable.ListBuffer.empty[Json]
 
-    parsed.flatMap(ds => Elaborator.elaborateDecls(initEnv.copy(operators = operators), ds)) match {
-      case Left(diag) =>
-        docs(uri) = DocState(uri, fileName, text, operators, Vector.empty, None, definitions, parsed.isRight, new InfoView(trace, None, Some(diag)))
-        val imported = scala.util.Try(Path.of(diag.span.file).toAbsolutePath.normalize()).toOption
-          .filterNot(p => filePath(uri).contains(p)).flatMap(p => sites.get(p).map(site => p -> site))
-        val visible = imported.fold(diag) { (path, site) =>
-          diag.copy(span = site, message = s"${path.getFileName}:${diag.span.start.line}: ${diag.message}")
+    parsed.flatMap(ds => Elaborator.collectErrors(initEnv.copy(operators = operators))(Elaborator.elaborateDecls(_, ds))) match {
+      case Left(errors) =>
+        docs(uri) = DocState(uri, fileName, text, operators, Vector.empty, None, definitions, parsed.isRight, new InfoView(trace, None, Some(errors.head)))
+        for (diag <- errors) {
+          val imported = scala.util.Try(Path.of(diag.span.file).toAbsolutePath.normalize()).toOption
+            .filterNot(p => filePath(uri).contains(p)).flatMap(p => sites.get(p).map(site => p -> site))
+          val visible = imported.fold(diag) { (path, site) =>
+            diag.copy(span = site, message = s"${path.getFileName}:${diag.span.start.line}: ${diag.message}")
+          }
+          val related = imported.filter(_ => relatedDiagnostics).map { (path, _) =>
+            val target = docs.keysIterator.find(u => filePath(u).contains(path)).getOrElse(path.toUri.toString)
+            Json.obj("location" -> location(target -> diag.span), "message" -> Json.Str(diag.message))
+          }
+          diags += diagnosticToLsp(visible, related)
         }
-        val related = imported.filter(_ => relatedDiagnostics).map { (path, _) =>
-          val target = docs.keysIterator.find(u => filePath(u).contains(path)).getOrElse(path.toUri.toString)
-          Json.obj("location" -> location(target -> diag.span), "message" -> Json.Str(diag.message))
-        }
-        diags += diagnosticToLsp(visible, related)
 
       case Right(env) =>
         val info = new InfoView(trace, Some(env), None)

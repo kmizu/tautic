@@ -533,7 +533,10 @@ object TypeChecker {
           case Value.VPi(_, domainVal, codomainClosure) =>
             val domainTerm = NbE.quote(kernelEnv, localCtx.depth, domainVal, fuel)
             check(kernelEnv, localCtx, argumentTerm, domainTerm).map { _ =>
-              val argVal = NbE.evaluate(kernelEnv, evalEnv, argumentTerm, fuel)
+              // A result type that ignores the argument needs no value for it (Binding.inst_unused).
+              val argVal =
+                if (Term.freeVarOccurs(codomainClosure.bodyTerm, 0)) NbE.evaluate(kernelEnv, evalEnv, argumentTerm, fuel)
+                else Value.VNeutral(NeutralHead.NVar(localCtx.depth), Nil)
               val resVal = NbE.applyClosure(kernelEnv, codomainClosure, argVal, fuel)
               NbE.quote(kernelEnv, localCtx.depth, resVal, fuel)
             }
