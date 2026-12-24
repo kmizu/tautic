@@ -44,6 +44,8 @@ Import only what you need, for example `import Calendar.*`.
 |---|---|---|
 | [Sequence](../stdlib/Sequence.taut) | `listTake`, `listDrop`, `listAt`, `listFind`, `listAny`, `listAll`, `listCount`, `listChoose`, `listFlatMap`, `listZip`, `reversed` | Lists use zero-based indices. Negative indices return None. Zip stops at the shorter input. |
 | [Sequence](../stdlib/Sequence.taut) | `listTraverse`, `listFoldResult` | Stop at the first error. Fold combines validation and aggregation without a list of intermediate values. |
+| [Array](../stdlib/Array.taut) | `arrayOf`, `arrayFill`, `arrayGet`, `arraySet`, `arrayUpdate`, `arrayPush`, `arraySize`, `arrayToList` | Elements by zero-based index. An index outside the array reads as None and writes nothing. |
+| [Dict](../stdlib/Dict.taut) | `dictEmpty`, `dictGet`, `dictPut`, `dictUpdate`, `dictHas`, `dictRemove`, `dictSize`, `dictToList` | A map from strings that keeps the order in which keys were added. |
 | [Rc](../stdlib/Rc.taut) | `share`, `Rc` | A shared immutable value for [ownership checking](OWNERSHIP.md). Everywhere else it is a record with one field. |
 | [Aggregate](../stdlib/Aggregate.taut) | `summarize`, `combineSummary`, `sumByKey`, `frequencies`, `distinctStrings`, `groupByKey`, `mapIncrement` | Empty summaries return None. Grouping preserves input order. String maps use linear lookup, best for few distinct keys. |
 | [Decimal](../stdlib/Decimal.taut) | `parseDecimal2`, `formatDecimal2`, `decimalAdd`, `decimalSubtract`, `decimalScale` | Signed decimal with 0–2 fractional digits stored in hundredths as BigInt. Rejects whitespace, exponents and excess precision. No rounding. |
@@ -52,6 +54,23 @@ Import only what you need, for example `import Calendar.*`.
 | [CsvTable](../stdlib/CsvTable.taut) | `parseCsv`, `parseCsvBounded`, `renderCsv` | Commas, escaped double quotes, quoted line breaks, CR/LF/CRLF and empty cells. Always quotes output. Use at least one field per row. |
 | [Records](../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | Exact header names. Empty or duplicate names and uneven row widths fail. Record 1 is the header even when cells span lines. |
 | [JsonDecode](../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger` | Uses the existing bounded Json parser with integer numbers. Rejects duplicates for requested keys. Missing fields differ from explicit null. Reports JSON Pointer paths. |
+
+### Arrays and dictionaries
+
+`Array` and `Dict` are defined with lists, and proofs use these definitions. In [LLVM output](NATIVE_AND_MODEL_CHECKING.md) an array is one block of memory and a dictionary is a hash table. Both change in place, since the [ownership check](OWNERSHIP.md) guarantees that nothing else sees the old value. The compiler and the tests connect the two versions, not a proof.
+
+```scala
+partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
+  words match {
+    case [] => seen
+    case word :: rest => count(rest, dictUpdate(seen, word, 1z, (n: BigInt) => n + 1))
+  }
+}
+```
+
+- `arrayGet` and `dictGet` return a copy. `arrayUpdate` and `dictUpdate` change a value without copying it.
+- Elsewhere, in `run`, JARs and C output, every access takes time in proportion to the size.
+- LLVM output rejects code that uses the constructors or fields of these types.
 
 ## Input size and execution
 

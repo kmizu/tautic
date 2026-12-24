@@ -32,7 +32,11 @@ typedef struct { taut_head head; uint32_t limbs[]; } taut_big;
  * `lent` says that the function only reads its argument i. */
 typedef struct { taut_head head; void *code; uint32_t lent; uint16_t arity, borrowed; V env[]; } taut_clo;
 
-enum { K_CTOR = 1, K_TEXT = 2, K_BIG = 3, K_CLO = 4, K_RC = 5, K_VIEW = 6 };
+typedef struct { taut_head head; uint64_t len, cap; V items[]; } taut_array;
+typedef struct { V key, value; uint64_t hash; } taut_entry;
+typedef struct { taut_head head; size_t live, used, cap, mask; taut_entry *entries; uint32_t *index; } taut_dict;
+
+enum { K_CTOR = 1, K_TEXT = 2, K_BIG = 3, K_CLO = 4, K_RC = 5, K_VIEW = 6, K_ARRAY = 7, K_DICT = 8 };
 /* The other bits of `flags` are the size class of the block. */
 enum { F_STATIC = 1, F_STACK = 2, F_CLASS = 2 };
 enum { F_ASCII = 1 };
@@ -171,13 +175,14 @@ static inline int taut_last_owner(taut_head *h) {
     !atomic_fetch_sub_explicit(OTHERS(h), 1, memory_order_acq_rel);
 }
 
+static inline void taut_drop(V v);
 /* The last child is handled by the loop, so that a long list needs no stack. */
 void taut_free(V v) {
   while (!IS_WORD(v)) {
     taut_head *h = PTR(taut_head, v);
     if (h->flags & F_STATIC) return;
     V *children = NULL, last = TAUT_NONE;
-    uint32_t n = 0;
+    size_t n = 0;
     switch (h->kind) {
       case K_CTOR: children = PTR(taut_ctor, v)->fields; n = h->n; break;
       case K_RC:
@@ -191,9 +196,20 @@ void taut_free(V v) {
       case K_VIEW:
         if (!taut_last_owner(h)) return;
         children = &PTR(taut_view, v)->owner; n = 1; break;
+      case K_ARRAY: children = PTR(taut_array, v)->items; n = PTR(taut_array, v)->len; break;
+      case K_DICT: {
+        taut_dict *d = PTR(taut_dict, v);
+        for (size_t i = 0; i < d->used; i++) {
+          taut_drop(d->entries[i].key);
+          taut_drop(d->entries[i].value);
+        }
+        free(d->entries);
+        free(d->index);
+        break;
+      }
       default: break;
     }
-    for (uint32_t i = 0; i < n; i++) {
+    for (size_t i = 0; i < n; i++) {
       V child = children[i];
       if (IS_WORD(child)) continue;
       if (!IS_WORD(last)) taut_free(last);
@@ -212,11 +228,30 @@ V taut_clone(V v) {
     if (IS_WORD(v)) return result;
     taut_head *h = PTR(taut_head, v);
     if (h->flags & F_STATIC) return result;
-    size_t size, first;
+    size_t size, first, n = h->n;
     switch (h->kind) {
       case K_RC: case K_TEXT: case K_VIEW: taut_retain(h); return result;
       case K_BIG: size = sizeof(taut_big) + 4 * (size_t)h->n; first = 0; break;
       case K_CLO: first = offsetof(taut_clo, env); size = first + 8 * (size_t)h->n; break;
+      case K_ARRAY:
+        n = PTR(taut_array, v)->len;
+        first = offsetof(taut_array, items);
+        size = first + 8 * n;
+        break;
+      case K_DICT: {
+        taut_dict *from = PTR(taut_dict, v), *to = taut_alloc(sizeof(*to));
+        *to = *from;
+        *out = VAL(to);
+        if (!from->cap) return result;
+        to->entries = taut_system(from->cap * sizeof(taut_entry));
+        for (size_t i = 0; i < from->used; i++)
+          to->entries[i] = (taut_entry){ taut_clone(from->entries[i].key), taut_clone(from->entries[i].value), from->entries[i].hash };
+        if (from->index) {
+          to->index = taut_system((from->mask + 1) * 4);
+          memcpy(to->index, from->index, (from->mask + 1) * 4);
+        }
+        return result;
+      }
       default: first = offsetof(taut_ctor, fields); size = first + 8 * (size_t)h->n; break;
     }
     char *copy = taut_alloc(size);
@@ -226,9 +261,10 @@ V taut_clone(V v) {
     if (h->kind == K_CLO) {
       ((taut_clo *)copy)->borrowed = 0;
     }
+    if (h->kind == K_ARRAY) ((taut_array *)copy)->cap = n;
     if (!first) return result;
     V *from = (V *)((char *)h + first), *to = (V *)(copy + first), *last = NULL;
-    for (uint32_t i = 0; i < h->n; i++) {
+    for (size_t i = 0; i < n; i++) {
       if (IS_WORD(from[i])) continue;
       if (last) *last = taut_clone(*last);
       last = &to[i];

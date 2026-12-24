@@ -42,6 +42,21 @@ object LlvmReuse {
   partial def chain(n: BigInt, s: String): Tree = {
     if (n == 0) Tree.Leaf else Tree.Node(chain(n - 1, s ++ "c"), s, Tree.Leaf)
   }
+  // An integer that needs memory is used by the call and again after it, and only one branch
+  // of an argument makes a new one.
+  partial def powers(n: BigInt, big: BigInt, sum: BigInt): List[Pair[BigInt, BigInt]] = {
+    if (n == 0) [Pair(sum, big)] else Pair(big, n) :: powers(n - 1, if (n % 2 == 0) big else big * 3, if (n % 3 == 0) sum else sum + big)
+  }
+  enum Trail: Type {
+    case End(at: BigInt)
+    case Step(next: Trail, at: BigInt)
+  }
+  def trail(n: Nat, big: BigInt): Trail = {
+    n match { case Nat.Zero => Trail.End(big) case Nat.Succ(m) => Trail.Step(trail(m, big + 1), big) }
+  }
+  def showTrail(t: Trail): String = {
+    t match { case Trail.End(n) => bigIntToString(n) case Trail.Step(r, n) => showTrail(r) ++ " " ++ bigIntToString(n) }
+  }
   def every(xs: List[BigInt], keep: Bool): List[BigInt] = {
     xs match { case [] => [] case x :: rest => if (keep) x :: every(rest, false) else every(rest, true) }
   }
@@ -91,6 +106,8 @@ object LlvmReuse {
       strJoin(",", merge(["a", "ccc", "eeeee"], ["bb", "dddd", "ffffff", "ggggggg"])),
       show(tree), show(mirror(tree, "top")), show(chain(4z, "")),
       strJoin(",", every([1z, 2z, 3z, 4z, 5z], true).map((n: BigInt) => bigIntToString(n))),
+      showTrail(trail(3, 100000000000000000000z)),
+      strJoin(" ", powers(5z, 99999999999999999999z, 0z).map((p: Pair[BigInt, BigInt]) => bigIntToString(p.first) ++ ":" ++ bigIntToString(p.second))),
       twice("ab" ++ "c"), fork("s"), nested(Pair("l" ++ "1", "r")), early("e"),
       views("0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"),
       views("0あ23456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456😀89")])

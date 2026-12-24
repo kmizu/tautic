@@ -12,7 +12,8 @@ import tautic.util.Span
   * A value that a function owns is in a stack slot until it is moved out, which leaves
   * `TAUT_NONE` behind. Slots are freed at the end of their scope, or before a call in tail
   * position if the call does not refer to them. LLVM turns the slots into registers. */
-final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Option[LlvmDebug] = None) {
+final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: String => Option[Span] = _ => None,
+                        debug: Option[LlvmDebug] = None) {
   import LlvmEmitter.*
 
   /** What a place holds after its value was moved out. */
@@ -106,7 +107,36 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
     }
   }
 
-  private def definition(d: OwnedDef, v: Variant): Unit = {
+  private def from(name: String, file: String): Boolean =
+    site(name).exists(s => s.file.split("[/\\\\]").lastOption.contains(file))
+  /** Types whose values the runtime represents in its own way. */
+  private val builtIn = List("Array", "Dict").filter(n => from(n, s"$n.taut")).toSet
+  private def isLookup(name: String): Boolean =
+    Set("arrayGet", "dictGet")(name) && RuntimeVersions.get(name).exists(r => builtIn(r._1) && from(name, s"${r._1}.taut"))
+
+  /** Definitions of the standard library that have a faster version in the C runtime. The
+    * letters say how it takes each argument: `o`wned or `r`ead. */
+  private def runtimeVersion(d: OwnedDef): Option[String] =
+    for {
+      (ind, function, passing) <- RuntimeVersions.get(d.name) if (ind == "Nat" || builtIn(ind)) && from(d.name, s"$ind.taut")
+      _ = if (passing != d.params.map((_, own) => if (own) 'o' else 'r').mkString)
+        throw IllegalStateException(s"'${d.name}' passes its arguments in an unexpected way")
+    } yield s"@taut_$function"
+
+  /** Calls the runtime and frees the arguments that it only read, if the caller gave them away. */
+  private def forward(d: OwnedDef, v: Variant, function: String): Unit = {
+    val ps = d.params.indices.map(i => s"i64 %a$i")
+    functions ++= s"define internal ${if (v.into) "void" else "i64"} ${v.symbol}(${(ps ++ Option.when(v.into)("ptr %dest")).mkString(", ")}) {\n" +
+      s"  %r = call i64 $function(${ps.mkString(", ")})\n" +
+      d.params.indices.filter(i => (v.mask >> i & 1) == 1).map(i => s"  call void @drop(i64 %a$i)\n").mkString +
+      (if (v.into) "  store i64 %r, ptr %dest\n  ret void\n}\n" else "  ret i64 %r\n}\n")
+  }
+
+  private def definition(d: OwnedDef, v: Variant): Unit = runtimeVersion(d) match {
+    case Some(function) => forward(d, v, function)
+    case None => compiled(d, v)
+  }
+  private def compiled(d: OwnedDef, v: Variant): Unit = {
     val symbol = v.symbol
     val f = new Fn(debug.flatMap(g => g.definition(d.name).map((name, span) => Site(name, g.function(name, span), span))),
       d.name, v.into, Option.when(debug.isEmpty)(new LastUse(d.body)))
@@ -129,6 +159,9 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
     variants += v
     v.symbol
   }
+
+  private def opaque(ind: String): Unsupported =
+    Unsupported(s"Compiled code cannot use the constructor or the fields of $ind. Use the functions of stdlib/$ind.taut.")
 
   private def lentMask(d: OwnedDef): Int = d.params.zipWithIndex.collect { case ((v, false), i) if !isWord(v.ty) => 1 << i }.sum
 
@@ -176,7 +209,9 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
   /** A value that is only read. `roots` are the slots that must stay alive while it is used.
     * It is `movable` if this function owns the whole path to it. */
   private final case class Ref(value: String, address: Option[String] = None, roots: Set[Slot] = Set.empty,
-                               movable: Boolean = false, place: Option[(Slot, List[Int])] = None)
+                               movable: Boolean = false, place: Option[(Slot, List[Int])] = None,
+                               /** `value` is the address of an element, or null: an `Option` that was never built. */
+                               found: Boolean = false)
 
   /** The function in the source that a piece of code belongs to. */
   private final case class Site(name: String, scope: Int, span: Span)
@@ -310,7 +345,12 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
       case Loc.Cell(a, roots, movable, place) => Ref(let(s"load i64, ptr $a"), Some(a), roots, movable, place)
     }
     private def location(v: Var): Loc = Option(locals.get(v)).getOrElse(throw IllegalStateException(s"Unbound variable '${v.name}'"))
-    private def dup(v: String): String = let(s"call i64 @dup(i64 $v)")
+    private def dup(v: String, ty: ExtractedType): String =
+      let(s"call i64 @${if (ty == TZ) "dup_integer" else "dup"}(i64 $v)")
+    private def copy(v: Var): String = location(v) match {
+      case Loc.Word(w) => w
+      case l => dup(refOf(l).value, v.ty)
+    }
     private def empty(address: String, place: Option[(Slot, List[Int])]): Unit = {
       line(s"store i64 $moved, ptr $address")
       place.foreach(gone)
@@ -338,7 +378,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
       case Code.Use(v, How.Borrow | How.Copy) => refOf(location(v))
       case Code.Let(v, value, alias, body) => block { bind(v, value, alias); read(body) }
       case Code.Match(ind, s, branches) =>
-        val results = matching(ind, read(s), branches) { body =>
+        val results = matching(ind, scrutinee(s), branches) { body =>
           val r = read(body)
           // The address is needed if the value is moved later.
           (r, r.address.getOrElse(spill(r.value)))
@@ -383,7 +423,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
 
     /** Moves a variable that is only borrowed here but never used again. */
     private def reuse(c: Code): Option[String] = c match {
-      case Code.Use(v, How.Borrow) if lastUse.exists(_(c)) => location(v) match {
+      case Code.Use(v, How.Borrow | How.Copy) if lastUse.exists(_(c)) => location(v) match {
         case Loc.Cell(a, _, true, place @ Some(_)) =>
           val r = let(s"load i64, ptr $a")
           empty(a, place)
@@ -403,10 +443,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
     private def ownNode(c: Code): String = c match {
       case Code.Literal(e) => literal(e)
       case Code.Fail(reason) => fail(reason)
-      case Code.Use(v, How.Copy) => location(v) match {
-        case Loc.Word(w) => w
-        case l => dup(refOf(l).value)
-      }
+      case Code.Use(v, How.Copy) => reuse(c).getOrElse(copy(v))
       case Code.Use(v, How.Move) => location(v) match {
         case Loc.Word(w) => w
         case Loc.Cell(a, _, _, place) =>
@@ -439,7 +476,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
       case Code.Integer(op, args) => scoped {
         val vs = args.map((a, i) => i -> read(a).value).sortBy(_._1).map(v => s"i64 ${v._2}")
         def call(f: String) = let(s"call i64 @$f(${vs.mkString(", ")})")
-        def test(cond: String) = bool(let(s"icmp $cond i32 ${let(s"call i32 @cmp(${vs.mkString(", ")})")}, 0"))
+        def test(cond: String) = bool(let(s"call i1 @$cond(${vs.mkString(", ")})"))
         op match {
           case ZPrimOp.Neg => let(s"call i64 @sub(i64 1, ${vs.head})")
           case ZPrimOp.Add => call("add")
@@ -483,9 +520,9 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
       }
       case Code.Let(v, value, alias, body) => scoped(block { bind(v, value, alias); own(body) })
       case Code.Match(ind, s, branches) => scoped {
-        phi("i64", matching(ind, read(s), branches)(body => scoped(own(body))).map((l, r, _) => (r, l)))
+        phi("i64", matching(ind, scrutinee(s), branches)(body => scoped(own(body))).map((l, r, _) => (r, l)))
       }
-      case Code.Clone(value) => reuse(value).getOrElse(scoped(dup(read(value).value)))
+      case Code.Clone(value) => reuse(value).getOrElse(scoped(dup(read(value).value, TAny)))
       case c: Code.Closure => heapClosure(c)
       case Code.Partial(name, args) =>
         val d = byName(name)
@@ -506,6 +543,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
 
     /** Allocates a constructor with the given fields and returns the block. */
     private def construct(ind: String, ctor: String, fields: List[(Int, String)]): String = {
+      if (builtIn(ind)) throw opaque(ind)
       val bytes = 8 + 8 * fields.size
       val p = let(s"call ptr @taut_alloc(i64 $bytes)")
       val flags = sizeClass(bytes) << 2
@@ -532,7 +570,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
     def tail(c: Code): Unit = at(c)(tailNode(c))
     private def tailNode(c: Code): Unit = c match {
       case Code.Let(v, value, alias, body) => block { bind(v, value, alias); tail(body) }
-      case Code.Match(ind, s, branches) => matching(ind, read(s), branches, joins = false)(tail)
+      case Code.Match(ind, s, branches) => matching(ind, scrutinee(s), branches, joins = false)(tail)
       case Code.Call(name, args) =>
         val (mask, vs) = lastCall(name, args)
         if (into) {
@@ -543,7 +581,11 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
         hole(ind, args) match {
           case Some(at) =>
             val (before, (Code.Call(name, callArgs), index) :: after) = args.splitAt(at): @unchecked
-            val vs = (before ++ after).map((a, i) => i -> own(a))
+            // A variable in `after` may occur in the call too, so it is copied, not moved.
+            val vs = before.map((a, i) => i -> own(a)) ++ after.map {
+              case (Code.Use(v, How.Copy), i) => i -> copy(v)
+              case (a, i) => i -> own(a)
+            }
             val (mask, passed) = lastCall(name, callArgs)
             val p = construct(ind, ctor, (index -> "1") :: vs)
             val target = field(p, 8 + 8 * index)
@@ -576,7 +618,15 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
       * need, and returns the parameters that the callee frees. */
     private def lastCall(name: String, args: List[(Code, Int, Boolean)]): (Int, String) = {
       val d = byName(name)
-      val vs = args.map((a, i, own) => (i, if (own) Ref(this.own(a)) else read(a), own)).sortBy(_._1)
+      var copied = 0
+      val vs = args.map { (a, i, own) =>
+        val r = if (own) Ref(this.own(a)) else read(a)
+        // In `f(if (c) n else n + 1)` only one branch makes a new value. A cheap copy of the
+        // other lets the callee free both, so that a loop needs no stack.
+        val mixed = !own && !r.movable && r.roots.nonEmpty && i < 31 && Set(TZ, TString)(d.params(i)._1.ty)
+        if (mixed) copied |= 1 << i
+        (i, if (mixed) Ref(dup(r.value, d.params(i)._1.ty)) else r, own)
+      }.sortBy(_._1)
       val borrowed = vs.filter((i, r, own) => !own && !isWord(d.params(i)._1.ty) && r.roots.nonEmpty)
       // Nothing here needs a lent argument after the call, so the callee can own it.
       def apart(a: Ref, b: Ref) = (a.roots & b.roots).isEmpty || ((a.place, b.place) match {
@@ -588,7 +638,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
       handed.foreach((_, r, _) => empty(r.address.get, r.place))
       val needed = borrowed.filterNot(handed.contains).flatMap(_._2.roots).toSet
       live.toList.sorted.filterNot(needed).foreach(drop)
-      (handed.map(g => 1 << g._1).sum, vs.map(v => s"i64 ${v._2.value}").mkString(", "))
+      (handed.map(g => 1 << g._1).sum | copied, vs.map(v => s"i64 ${v._2.value}").mkString(", "))
     }
     private def separate(a: (Slot, List[Int]), b: (Slot, List[Int])): Boolean =
       a._1 != b._1 || !a._2.startsWith(b._2) && !b._2.startsWith(a._2)
@@ -640,15 +690,28 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
         .stripPrefix("ptrtoint (ptr ").stripSuffix(" to i64)")
     }
 
+    /** Looks an element up without building the `Option` around a copy of it. */
+    private def scrutinee(c: Code): Ref = c match {
+      case Code.Call(name, args) if debug.isEmpty && isLookup(name) =>
+        val vs = args.map((a, i, _) => i -> read(a).value).sortBy(_._1).map(v => s"i64 ${v._2}")
+        Ref(let(s"call ptr @taut_${name.stripSuffix("Get")}_find(${vs.mkString(", ")})"), found = true)
+      case _ => read(c)
+    }
+
     /** Runs `body` for each branch. Returns the results with the blocks that they come from. */
     private def matching[T](ind: String, s: Ref, branches: List[(String, List[Option[Var]], Code)], joins: Boolean = true)
                            (body: Code => T): List[(String, T, Set[Slot])] = {
+      if (builtIn(ind)) throw opaque(ind)
       val before = (live, opened, cleared)
       val labels = branches.map(b => b._1 -> newLabel()).toMap
       val missing = newLabel()
       var partial = false
       val pointer = tmp()
-      if (ind == "Nat") {
+      if (s.found) {
+        partial = !Set("None", "Some").subsetOf(labels.keySet)
+        val none = let(s"icmp eq ptr ${s.value}, null")
+        line(s"br i1 $none, label %${labels.getOrElse("None", missing)}, label %${labels.getOrElse("Some", missing)}")
+      } else if (ind == "Nat") {
         partial = !Set("Zero", "Succ").subsetOf(labels.keySet)
         val zero = let(s"icmp eq i64 ${s.value}, 1")
         line(s"br i1 $zero, label %${labels.getOrElse("Zero", missing)}, label %${labels.getOrElse("Succ", missing)}")
@@ -683,7 +746,11 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
         live = before._1
         opened = before._2
         cleared = before._3
-        if (ind == "Nat") fields.flatten.foreach(v => set(v, Loc.Word(let(s"sub nuw nsw i64 ${s.value}, 2"))))
+        if (s.found) fields.flatten.foreach { v =>
+          val element = let(s"load i64, ptr ${s.value}")
+          set(v, if (isWord(v.ty)) Loc.Word(element) else keep(dup(element, v.ty), v.ty))
+        }
+        else if (ind == "Nat") fields.flatten.foreach(v => set(v, Loc.Word(let(s"sub nuw nsw i64 ${s.value}, 2"))))
         else if (fields.exists(_.isDefined)) {
           val rc = ind == "Rc"
           val p = let(s"inttoptr i64 ${s.value} to ptr")
@@ -693,7 +760,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], debug: Op
             val a = field(p, 8 + 8 * i)
             set(v,
               if (isWord(v.ty)) Loc.Word(let(s"load i64, ptr $a"))
-              else if (v.detached) keep(dup(let(s"load i64, ptr $a")), v.ty)
+              else if (v.detached) keep(dup(let(s"load i64, ptr $a"), v.ty), v.ty)
               else Loc.Cell(a, s.roots, s.movable && !rc, s.place.filterNot(_ => rc).map((r, path) => (r, path :+ i))))
           }
         }
@@ -805,6 +872,17 @@ object LlvmEmitter {
     out.result()
   }
 
+  private val RuntimeVersions: Map[String, (String, String, String)] = (List(
+    ("arrayOf", "of", "o"), ("arrayToList", "to_list", "o"), ("arrayEmpty", "empty", ""), ("arrayFill", "fill", "rr"),
+    ("arraySize", "size", "r"), ("arrayGet", "get", "rr"), ("arraySet", "set", "oro"), ("arrayUpdate", "update", "orr"),
+    ("arrayPush", "push", "oo")).map((n, f, passing) => n -> ("Array", s"array_$f", passing)) ++ List(
+    ("dictEmpty", "empty", ""), ("dictGet", "get", "rr"), ("dictHas", "has", "rr"), ("dictPut", "put", "ooo"),
+    ("dictUpdate", "update", "ooor"), ("dictRemove", "remove", "or"), ("dictSize", "size", "r"),
+    ("dictToList", "to_list", "o")).map((n, f, passing) => n -> ("Dict", s"dict_$f", passing)) ++ List(
+    ("add", "add", "rr"), ("mul", "mul", "rr"), ("sub", "sub", "rr"), ("beq", "eq", "rr"), ("ble", "le", "rr"),
+    ("blt", "lt", "rr"), ("natToBigInt", "to_z", "r"), ("bigIntToNat", "of_z", "r"))
+    .map((n, f, passing) => n -> ("Nat", s"nat_$f", passing))).toMap
+
   /** Constructors that the C runtime builds or inspects. */
   private val RuntimeTags = List(
     ("true", "Bool", "True"), ("false", "Bool", "False"), ("unit", "Unit", "Mk"),
@@ -835,6 +913,20 @@ object LlvmEmitter {
        |  ret i64 %g
        |}
        |""".stripMargin
+  private def comparison(op: String): String =
+    s"""define internal i1 @$op(i64 %a, i64 %b) alwaysinline {
+       |  %both = and i64 %a, %b
+       |  %small = trunc i64 %both to i1
+       |  br i1 %small, label %words, label %general, !prof !1000000
+       |words:
+       |  %r = icmp $op i64 %a, %b
+       |  ret i1 %r
+       |general:
+       |  %g = call $Slow i32 @taut_z_cmp(i64 %a, i64 %b)
+       |  %s = icmp $op i32 %g, 0
+       |  ret i1 %s
+       |}
+       |""".stripMargin
   private def division(name: String, op: String): String = arithmetic(name,
     s"""  %x = ashr i64 %a, 1
        |  %y = ashr i64 %b, 1
@@ -859,7 +951,11 @@ object LlvmEmitter {
        |${List("slice", "replace").map(o => s"declare i64 @taut_str_$o(i64, i64, i64)").mkString("\n")}
        |${List("eq", "contains", "starts_with").map(o => s"declare i32 @taut_str_$o(i64, i64)").mkString("\n")}
        |declare i32 @taut_str_is_z(i64)
+       |${RuntimeVersions.values.toList.map((_, f, passing) => s"declare i64 @taut_$f(${passing.map(_ => "i64").mkString(", ")})").sorted.mkString("\n")}
        |declare $Slow void @taut_z_free(i64)
+       |declare $Slow i64 @taut_z_clone(i64)
+       |declare ptr @taut_array_find(i64, i64)
+       |declare ptr @taut_dict_find(i64, i64)
        |declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)
        |declare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)
        |declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)
@@ -881,6 +977,15 @@ object LlvmEmitter {
        |done:
        |  ret void
        |}
+       |define internal i64 @dup_integer(i64 %v) alwaysinline {
+       |  %word = trunc i64 %v to i1
+       |  br i1 %word, label %done, label %block, !prof !1000000
+       |block:
+       |  %c = call $Slow i64 @taut_z_clone(i64 %v)
+       |  ret i64 %c
+       |done:
+       |  ret i64 %v
+       |}
        |define internal i64 @dup(i64 %v) alwaysinline {
        |  %word = trunc i64 %v to i1
        |  br i1 %word, label %done, label %block
@@ -890,20 +995,7 @@ object LlvmEmitter {
        |done:
        |  ret i64 %v
        |}
-       |define internal i32 @cmp(i64 %a, i64 %b) alwaysinline {
-       |  %both = and i64 %a, %b
-       |  %small = trunc i64 %both to i1
-       |  br i1 %small, label %words, label %general, !prof !1000000
-       |words:
-       |  %lt = icmp slt i64 %a, %b
-       |  %ne = icmp ne i64 %a, %b
-       |  %up = zext i1 %ne to i32
-       |  %r = select i1 %lt, i32 -1, i32 %up
-       |  ret i32 %r
-       |general:
-       |  %g = call $Slow i32 @taut_z_cmp(i64 %a, i64 %b)
-       |  ret i32 %g
-       |}
+       |${List("eq", "slt", "sle").map(comparison).mkString}
        |""".stripMargin +
       arithmetic("add",
         """  %a0 = sub i64 %a, 1

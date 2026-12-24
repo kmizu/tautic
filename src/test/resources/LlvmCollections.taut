@@ -1,0 +1,68 @@
+object LlvmCollections {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import String.*
+  import Array.*
+  import Dict.*
+
+  def random(x: BigInt): BigInt = { (x * 1103515245 + 12345) % 2147483648 }
+
+  // Random operations. The evaluator runs them on lists and LLVM on the real structures.
+  def onArray(steps: Nat, x: BigInt, a: Array[String]): Array[String] = {
+    steps match {
+      case Nat.Zero => a
+      case Nat.Succ(rest) => {
+        val kind = (x / 65536) % 4
+        val at = (x / 1024) % 70 - 2
+        val text = "v" ++ bigIntToString(x % 1000)
+        val next =
+          if (kind == 0) arraySet(a, at, text)
+          else if (kind == 1) arrayUpdate(a, at, (s: String) => s ++ "+" ++ text)
+          else arrayPush(a, arrayGet(a, at) match { case Option.None => text case Option.Some(s) => s ++ "'" })
+        onArray(rest, random(x), next)
+      }
+    }
+  }
+  def onDict(steps: Nat, x: BigInt, d: Dict[List[String]]): Dict[List[String]] = {
+    steps match {
+      case Nat.Zero => d
+      case Nat.Succ(rest) => {
+        val kind = (x / 65536) % 5
+        val key = "key-" ++ bigIntToString((x / 1024) % 40)
+        val next =
+          if (kind == 0) dictPut(d, key, ["put"])
+          else if (kind == 1) dictRemove(d, key)
+          else if (kind == 2 && dictHas(d, key)) dictPut(d, key ++ "a long suffix that needs more than one block of the hash", ["long"])
+          else dictUpdate(d, key, ["first"], (xs: List[String]) => "more" :: xs)
+        onDict(rest, random(x), next)
+      }
+    }
+  }
+  def showItems(items: List[Pair[String, List[String]]]): String = {
+    items match { case [] => "" case Pair.Mk(k, v) :: rest => k ++ "=" ++ strJoin("/", v) ++ ";" ++ showItems(rest) }
+  }
+  def found(d: Dict[List[String]], n: Nat): String = {
+    n match {
+      case Nat.Zero => ""
+      case Nat.Succ(m) =>
+        (dictGet(d, "key-" ++ bigIntToString(natToBigInt(m))) match { case Option.None => "." case Option.Some(v) => strJoin("", v) }) ++ found(d, m)
+    }
+  }
+  def nested: String = {
+    val grid = arrayFill(3, arrayFill(bigIntToNat(2z), "o"))
+    val changed = arrayUpdate(grid.clone, 1z, (row: Array[String]) => arraySet(row, 0z, "x"))
+    val push = arrayPush[Array[String]]
+    val all = push(changed, arrayEmpty[String])
+    strJoin("|", arrayToList(all).map((row: Array[String]) => strJoin("", arrayToList(row)))) ++ bigIntToString(arraySize(grid))
+  }
+  def main: String = {
+    val many = strSplit(",", strReplace("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "a", "b,"))
+    val a = onArray(150, 42z, arrayOf(["a", "b", "c"]))
+    val copy = arrayPush(a.clone, "end")
+    val d = onDict(200, 7z, dictEmpty[List[String]])
+    val other = dictRemove(dictPut(d.clone, "only here", []), "key-1")
+    strJoin("\n", [bigIntToString(arraySize(a)), strJoin(",", arrayToList(a)), bigIntToString(arraySize(copy)),
+      bigIntToString(dictSize(d)), found(d, 41), strJoin("", many), showItems(dictToList(d)), showItems(dictToList(other)), nested])
+  }
+}

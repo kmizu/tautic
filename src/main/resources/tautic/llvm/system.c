@@ -22,6 +22,7 @@ typedef CONDITION_VARIABLE taut_cond;
 #define READ(f, to, n) _read(_fileno(f), to, n)
 #else
 #include <pthread.h>
+#include <time.h>
 #include <unistd.h>
 typedef pthread_t taut_thread;
 typedef pthread_mutex_t taut_lock;
@@ -58,6 +59,23 @@ static void taut_join(taut_thread t) {
 #else
   if (pthread_join(t, NULL)) abort();
 #endif
+}
+
+/* Unpredictable enough for the order of a hash table. */
+static uint64_t taut_random(void) {
+#ifdef _WIN32
+  LARGE_INTEGER t;
+  QueryPerformanceCounter(&t);
+  uint64_t v = (uint64_t)t.QuadPart ^ (uint64_t)GetCurrentProcessId() << 32;
+#else
+  struct timespec t;
+  clock_gettime(CLOCK_REALTIME, &t);
+  uint64_t v = 0;
+  int fd = open("/dev/urandom", O_RDONLY);
+  if (fd < 0 || read(fd, &v, sizeof v) != sizeof v) v = (uint64_t)t.tv_nsec ^ (uint64_t)getpid() << 32;
+  if (fd >= 0) close(fd);
+#endif
+  return v ^ VAL(&v);
 }
 
 typedef _Atomic int taut_stop;

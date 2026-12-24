@@ -671,4 +671,37 @@ object Nat {
   property leToBltFalse(lower: Nat, upper: Nat, h: Le(upper, lower)): blt(lower, upper) === false = by {
     exact(leSuccToBleFalse(Nat.Succ(lower), upper, leSuccMono(upper, lower, h)))
   }
+
+  // =========================================================================
+  // Conversions between Nat and BigInt
+  // =========================================================================
+
+  def natToBigInt(n: Nat): BigInt = {
+    n match {
+      case Nat.Zero => 0z
+      case Nat.Succ(m) => natToBigInt(m) + 1
+    }
+  }
+
+  // `bits` limits the number of binary digits that are read.
+  def bitsToNat(bits: Nat, n: BigInt): Nat = {
+    bits match {
+      case Nat.Zero => 0
+      case Nat.Succ(rest) =>
+        if (n <= 0) 0
+        else {
+          val half = bitsToNat(rest, n / 2)
+          if (n % 2 == 0) add(half, half) else Nat.Succ(add(half, half))
+        }
+    }
+  }
+
+  /** A negative number gives 0. No memory can hold a `Nat` of more than 64 bits. */
+  def bigIntToNat(n: BigInt): Nat = { bitsToNat(64, n) }
+
+  @simp
+  property natToBigIntSucc(n: Nat): natToBigInt(Nat.Succ(n)) === natToBigInt(n) + 1 = by { refl }
+
+  property bigIntToNatExample: bigIntToNat(37z) === 37 = by { refl }
+  property bigIntToNatNegative: bigIntToNat(-5z) === 0 = by { refl }
 }

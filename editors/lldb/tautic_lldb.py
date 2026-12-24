@@ -12,7 +12,8 @@ import struct
 import lldb
 
 NONE = 0x8000000000000001
-CTOR, TEXT, BIG, CLOSURE, SHARED, VIEW = 1, 2, 3, 4, 5, 6
+CTOR, TEXT, BIG, CLOSURE, SHARED, VIEW, ARRAY, DICT = range(1, 9)
+EMPTY = 1        # the key of a removed dictionary entry
 WIDTH = 120      # characters in a summary
 ELEMENTS = 1000  # children of a list
 TEXT_LIMIT = 4096
@@ -116,7 +117,7 @@ class Reader:
         if word == 0 or word % 8:
             raise Unreadable()
         kind, _, tag, n = struct.unpack("<BBHI", self.memory(word, 8))
-        if not CTOR <= kind <= VIEW:
+        if not CTOR <= kind <= DICT:
             raise Unreadable()
         return kind, tag, n
 
@@ -154,6 +155,24 @@ class Reader:
             _, fields = self.constructor(word, kind)
             found.append(fields[0][2])
             word = self.word(fields[1][2])
+        return found, False
+
+    def array(self, word, limit):
+        """The addresses of the elements of an array, and whether there are more."""
+        size = self.word(word + 8)
+        return [word + 24 + 8 * i for i in range(min(size, limit))], size > limit
+
+    def entries(self, word, limit):
+        """The key and the address of the value of each entry of a dictionary, and whether there are more."""
+        used, start = self.word(word + 16), self.word(word + 40)
+        found = []
+        for i in range(used):
+            key = self.word(start + 24 * i)
+            if key == EMPTY:
+                continue  # A removed entry.
+            if len(found) == limit:
+                return found, True
+            found.append((self.text(key), start + 24 * i + 8))
         return found, False
 
     def natural(self, word):
@@ -202,6 +221,13 @@ class Reader:
             return self.constructor(word, kind)[0].lower() if name in self.types else ("false", "true")[word >> 1]
         if not word & 1 and self.head(word)[0] == SHARED:
             return "Rc(" + self.show(self.word(word + 8), args[0] if args else "?", width - 4, depth) + ")"
+        block = None if word & 1 else self.head(word)[0]
+        if block == ARRAY:
+            found, more = self.array(word, 100)
+            return self.join("Array[", [(None, args[0] if args else "?", a) for a in found], "]", more, width, depth)
+        if block == DICT:
+            found, more = self.entries(word, 100)
+            return self.join("Dict(", [(key, args[0] if args else "?", a) for key, a in found], ")", more, width, depth, True)
         if name == "List" and name in self.types:
             found, more = self.items(word, kind, 100)
             return self.join("[", [(None, args[0], a) for a in found], "]", more, width, depth)
@@ -222,15 +248,16 @@ class Reader:
             return self.integer(word)
         return "<function>" if kind == CLOSURE else "<value>"
 
-    def join(self, start, parts, end, more, width, depth):
+    def join(self, start, parts, end, more, width, depth, named=False):
         if parts and depth == 0:
             return start + "…" + end
         shown, room = [], width - len(start) - len(end)
-        for _, kind, address in parts:
+        for key, kind, address in parts:
             if room <= 0:
                 more = True
                 break
-            shown.append(self.show(self.word(address), kind, room, depth - 1))
+            value = self.show(self.word(address), kind, room, depth - 1)
+            shown.append(key + ": " + value if named else value)
             room -= len(shown[-1]) + 2
         return start + ", ".join(shown + (["…"] if more else [])) + end
 
@@ -259,7 +286,7 @@ def summary(value, _):
 
 
 class Children:
-    """The fields of a constructor, or the elements of a list."""
+    """The fields of a constructor, or the elements of a list, an array or a dictionary."""
 
     def __init__(self, value, _):
         self.value = value
@@ -278,6 +305,12 @@ class Children:
                 pass
             elif not word & 1 and read.head(word)[0] == SHARED:
                 self.parts = [("value", args[0] if args else "?", word + 8)]
+            elif not word & 1 and read.head(word)[0] == ARRAY:
+                found, _ = read.array(word, ELEMENTS)
+                self.parts = [("[%d]" % i, args[0] if args else "?", a) for i, a in enumerate(found)]
+            elif not word & 1 and read.head(word)[0] == DICT:
+                found, _ = read.entries(word, ELEMENTS)
+                self.parts = [("[%s]" % key, args[0] if args else "?", a) for key, a in found]
             elif name == "List" and name in read.types:
                 found, _ = read.items(word, kind, ELEMENTS)
                 self.parts = [("[%d]" % i, args[0], a) for i, a in enumerate(found)]
