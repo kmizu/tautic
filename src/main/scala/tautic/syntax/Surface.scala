@@ -197,6 +197,8 @@ enum TacticStmt {
   case Intro(names: List[String], span: Span)
   case Exact(term: SurfaceExpr, span: Span)
   case Apply(term: SurfaceExpr, span: Span)
+  /** Solve the goal with a term whose holes become goals. */
+  case Refine(term: SurfaceExpr, span: Span)
   case Refl(span: Span)
   case Symmetry(span: Span)
   case Trans(middle: SurfaceExpr, span: Span)

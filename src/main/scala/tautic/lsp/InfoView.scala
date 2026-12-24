@@ -4,7 +4,7 @@ import scala.util.Try
 import tautic.elab.ElabEnv
 import tautic.kernel.Pretty
 import tautic.syntax.LocalNames
-import tautic.tactic.{ProofGoal, ProofSearch, ProofTrace}
+import tautic.tactic.{ProofGoal, ProofSearch, ProofState, ProofTrace}
 import tautic.tactic.ProofTrace.{Snapshot, Step}
 import tautic.util.{Diagnostic, Json, Pos, Span}
 
@@ -22,7 +22,7 @@ private[tautic] final class InfoView(trace: ProofTrace, env: Option[ElabEnv], er
     h.span.file == trace.file && !recorded.contains(h.span)).zipWithIndex.map {
       case (h, i) =>
         val goal = ProofGoal(i, "?" + h.name.getOrElse("_"), h.localCtx, h.expectedType)
-        h.span -> Snapshot(e, List(goal), true)
+        h.span -> Snapshot(e, ProofState(goal, List(goal), i + 1, Nil, usedSorry = true))
     })
 
   private def point(p: Pos) = (p.line - 1, p.col - 1)

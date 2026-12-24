@@ -86,6 +86,16 @@ object Pretty {
       }
     }
 
+    // A hole of a partial proof, `?name#goal/arity`, applied to the variables it may use.
+    Term.splitApps(term) match {
+      case (Term.Const(name), args) if name.startsWith("?") && !expandFix =>
+        val arity = name.drop(name.lastIndexOf('/') + 1).toIntOption.getOrElse(0)
+        val rest = args.drop(arity)
+        val shown = name.takeWhile(_ != '#')
+        break(if (rest.isEmpty) shown else s"$shown(${rest.map(showPrec(_, names, 0, expandFix)).mkString(", ")})")
+      case _ => ()
+    }
+
     term match {
       case Term.USort(sort) => sort.toString
 

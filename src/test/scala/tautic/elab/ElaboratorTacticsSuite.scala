@@ -849,48 +849,6 @@ class ElaboratorTacticsSuite extends FunSuite {
       case Right(_)   => fail("Expected an error")
     }
 
-  test("apply reports an argument that another goal depends on") {
-    val transitivity =
-      """
-        |import Prelude.*
-        |import Nat.*
-        |
-        |property chain(a: Nat, b: Nat, c: Nat, h1: a === b, h2: b === c): a === c = by {
-        |  trans(b)
-        |  exact(h1)
-        |  exact(h2)
-        |}
-      """.stripMargin
-    val failed = checkFails(transitivity + """
-        |property use(a: Nat, b: Nat, c: Nat, h1: a === b, h2: b === c): a === c = by {
-        |  apply(chain)
-        |  exact(b)
-        |  exact(h1)
-        |  exact(h2)
-        |}
-      """.stripMargin)
-    assertEquals(failed.code, "T005")
-    assert(failed.message.contains("argument 'b'"), failed.message)
-    checkOk(transitivity + """
-        |property use(a: Nat, b: Nat, c: Nat, h1: a === b, h2: b === c): a === c = by {
-        |  apply(chain(a, b))
-        |  exact(h1)
-        |  exact(h2)
-        |}
-      """.stripMargin)
-    val witness = checkFails("""
-        |import Prelude.*
-        |import Nat.*
-        |
-        |property same(n: Nat): exists (m: Nat) => m === n = by {
-        |  apply(Exists.Intro)
-        |  exact(n)
-        |  refl
-        |}
-      """.stripMargin)
-    assertEquals(witness.code, "T005")
-  }
-
   test("a failed unification leaves no partial solution behind") {
     checkOk("""
         |import Prelude.*

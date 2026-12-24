@@ -277,7 +277,7 @@ private[lsp] object Completion {
   val Tactics: List[(String, Boolean)] =
     List("omega", "arith", "simp", "cc", "tauto", "decide", "refl", "auto", "trivial", "assumption", "split", "left", "right",
       "contradiction", "exfalso", "symmetry", "congr", "auto_cases", "auto_verify").map(_ -> false) ++
-    List("intro", "intros", "exact", "apply", "rewrite", "rewriteRev", "induct", "induction", "cases", "by_cases", "obtain", "have",
+    List("intro", "intros", "exact", "apply", "refine", "rewrite", "rewriteRev", "induct", "induction", "cases", "by_cases", "obtain", "have",
       "exists", "discriminate", "injection", "revert", "subst", "specialize", "trans", "unfold", "rename").map(_ -> true)
 
   private val DeclarationTemplates = Set("def", "prefix", "infix", "alias", "object")

@@ -2263,6 +2263,10 @@ object Parser {
             val arg = parseSingleParenExpr("apply")
             TacticStmt.Apply(arg, start.span.merge(peek(-1).span))
 
+          case "refine" =>
+            val arg = parseSingleParenExpr("refine")
+            TacticStmt.Refine(arg, start.span.merge(peek(-1).span))
+
           case "refl" | "reflexivity" =>
             if (current.kind == TokenKind.LParen) { advance(); expect(TokenKind.RParen, "')'") }
             TacticStmt.Refl(start.span)
