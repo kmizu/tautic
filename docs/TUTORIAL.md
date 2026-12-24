@@ -10,7 +10,7 @@ All code in this guide lives in a single runnable file: `examples/BeginnerTour.t
 
 ## 0. Run Your First Verified Program
 
-Make sure you have **JDK 17+** and **sbt** installed, then build once and run the tour with the fast CLI launcher:
+Install **JDK 25** and **sbt**, then run the tour from the repository root. The launcher builds Tautic the first time you use it:
 
 ```bash
 # macOS / Linux

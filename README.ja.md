@@ -1,6 +1,6 @@
 # <img src="docs/favicon.svg" alt="" width="28" height="28" align="absmiddle" /> Tautic (`tautic`)
 
-[English](README.md) | [日本語](README.ja.md) | [ドキュメント (GitHub Pages / 日本語)](https://kmizu.github.io/tautic/#ja/home)
+[English](README.md) | [日本語](README.ja.md) | [简体中文](docs/zh-CN/TUTORIAL.md) | [한국어](docs/ko/TUTORIAL.md) | [Español](docs/es/TUTORIAL.md) | [Français](docs/fr/TUTORIAL.md) | [Deutsch](docs/de/TUTORIAL.md) | [Português (Brasil)](docs/pt-BR/TUTORIAL.md) | [ドキュメント (GitHub Pages / 日本語)](https://kmizu.github.io/tautic/#ja/home)
 
 [Tautic Playground](https://kmizu.github.io/tautic/playground/) でブラウザから証明の編集、目標の確認、WebAssembly の実行を試せます。[ブラウザ版と CLI の使い方](web/README.md)
 
@@ -115,7 +115,7 @@ sbt "run serve"
 
 ## ドキュメント
 
-Web 版（日本語 / English）: https://kmizu.github.io/tautic/#ja/home
+Web 版: https://kmizu.github.io/tautic/#ja/home （入門ツアーと「はじめに」は 8 言語。[訳の管理方法](docs/TRANSLATING.md)）
 
 - [はじめに](docs/ja/GETTING_STARTED.md)
 - [実用データ処理の標準ライブラリ（CSV・JSON・日付・金額）](docs/ja/DATA_LIBRARY.md)
@@ -153,4 +153,4 @@ sbt の `root`（CLI、構文解析、型推論、証明タクティク、コー
 - `src/main/scala/tautic/ai/` — 分岐対応 NDJSON 証明サーバ（`ProofSessionServer`）と複数行 REPL
 - `stdlib/` — 公理 0 で検証済みの標準ライブラリ（`Prelude`, `Nat`, `Int`, `Map`, `List`, `Vec`, `Tree`, `Option`, `Queue`, `Sorting`, `WellFounded`, `IO`）
 - `examples/` — 実行可能なサンプル（`HelloProof`, `VerifiedSort`, `SafeVec`, `Showcase`, `AdvancedRecursion`, `PracticalProving`, `TacticGallery`, `TacticFreeProofs`, `VerifiedContracts`, `VerifiedIO`）
-- `docs/` — 英語・日本語（`docs/ja/`）ドキュメントおよび GitHub Pages サイト
+- `docs/` — 英語のドキュメント、各言語の訳（`docs/<言語>/`）、GitHub Pages サイト

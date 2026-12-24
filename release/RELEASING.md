@@ -6,6 +6,8 @@
 
 Actions の **Release Tautic → Run workflow** で対象ブランチを選ぶ。手動実行では `0.0.0-preview` を使い、配布物の作成と各 OS の起動試験を行う。結果は実行画面の **distribution** から取得できる。通常の CI と公開ジョブは手動実行ではスキップする。
 
+文書の訳は `python3 scripts/check_translations.py --strict` で確かめる。原文より古い訳があると失敗し、対象の章を表示する。通常の CI では警告だけを出す。
+
 ## 公開する
 
 公開するコミットを確認し、未使用のバージョンを選ぶ。次は 0.1.1 の例。

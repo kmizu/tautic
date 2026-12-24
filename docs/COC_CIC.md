@@ -382,7 +382,15 @@ There is no magic behind `discriminate` or `vecHead`'s unreachable `Vec.Nil` bra
 
 ### 3.4 Equality `Eq` (Paulin-Mohring Identity Type) and `rewrite`
 
-From the 1-constructor definition `enum Eq[A: Type, left: A](right: A): Prop { case Refl: Eq[A, left](left) }`, **every law of equality follows with 0 axioms**:
+`stdlib/Prelude.taut` defines `Eq` with a single constructor:
+
+```scala
+enum Eq[A: Type, left: A](right: A): Prop {
+  case Refl: Eq[A, left](left)
+}
+```
+
+From this definition, **every law of equality follows with 0 axioms**:
 
 ```scala
 // Core substitution / Leibniz transport (literally a dependent Match on Eq)
@@ -510,7 +518,7 @@ enum Term {
   case Pi(name: String, domain: Term, codomain: Term)      // Dependent product forall (x: A) => B
   case Lam(name: String, domain: Term, body: Term)         // Lambda abstraction (x: A) => body
   case App(fn: Term, arg: Term)                            // Function application fn(arg)
-  case Let(name: String, ty: Term, value: Term, body: Term)// Local let binding
+  case Let(name: String, ty: Term, value: Term, body: Term) // Local let binding
 
   // --- CIC inductive extension (5 nodes) ---
   case Ind(name: String)                                   // Inductive type (Nat, List, Eq, Acc, IO, ...)

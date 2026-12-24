@@ -61,7 +61,7 @@ Tautic を、**仕様を引き継ぎながらプログラムを育てられる�
 | 優先する差分 | 調査時に確認した事実 |
 | --- | --- |
 | 探索結果が意味する範囲 | 状態の値が `0z` の機械で、`forall (n: Z) -> n === s.value` を `#model_check always` に渡すと `PASS` になることを再現した。この命題は `n = 1z` で偽になるが、現行の評価器はこの全称命題を判定できない。遷移の評価例外も破棄される。整数引数では既定の 7 値が先に枠を埋めるため、定義から集めた境界値が探索に入らない。[ModelChecker.scala](../../src/main/scala/tautic/verify/ModelChecker.scala#L109) |
-| ソースと生成コードの一致 | `#eval` が `9223372036854775808z` を返すプログラムを `compile --backend c --strict` に渡すと、C ソースには `taut_int(-9223372036854775808LL)` が出力された。OCaml 抽出にも `Z` を `Int64` にする実装がある。文字列長も、参照評価の UTF-16 コード単位と C のバイト数で差がある。[NbE.scala](../../src/main/scala/tautic/kernel/NbE.scala#L214) · [CNativeEmitter.scala](../../src/main/scala/tautic/backend/CNativeEmitter.scala#L110) · [OCamlEmitter.scala](../../src/main/scala/tautic/extract/OCamlEmitter.scala#L309) |
+| ソースと生成コードの一致 | `#eval` が `9223372036854775808z` を返すプログラムを `compile --backend c --strict` に渡すと、C ソースには `taut_int(-9223372036854775808LL)` が出力された。OCaml 抽出にも `Z` を `Int64` にする実装がある。文字列長も、参照評価の UTF-16 コード単位と C のバイト数で差がある。[NbE.scala](../../kernel/src/main/scala/tautic/kernel/NbE.scala#L214) · [CNativeEmitter.scala](../../src/main/scala/tautic/backend/CNativeEmitter.scala#L110) · [OCamlEmitter.scala](../../src/main/scala/tautic/extract/OCamlEmitter.scala#L309) |
 | 複数モジュールでの成長 | 現在はモジュール本体を共通環境に展開する。`Module.member` も、モジュールとグローバル名がそれぞれ存在する場合に解決される経路がある。公開インターフェースを固定し、実装だけを入れ替えるために、まず名前と依存関係の境界が要る。[Elaborator.scala のモジュール読み込み](../../src/main/scala/tautic/elab/Elaborator.scala#L154) · [修飾名解決](../../src/main/scala/tautic/elab/Elaborator.scala#L2656) |
 | 進行性の対象 | `Temporal.Eventually` は有限の `List` に対する性質。予約アプリの既存の到達例は、仮予約と確定を順に送った一本の実行列を扱う。[Temporal.taut](../../stdlib/Temporal.taut#L14) · [予約の到達例](../../examples/VerifiedBookingApp.taut#L206) |
 

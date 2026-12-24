@@ -70,11 +70,13 @@ import Prelude.*
 prefix(75) def twice(n: BigInt): BigInt = { n + n }
 infix(55, none) def divides(a: BigInt, b: BigInt): Prop = { b % a === 0 }
 
+infix(70, left) def <+> alias plus(a: BigInt, b: BigInt): BigInt = { a + b }
+property same: 1z <+> 2z === plus(1z, 2z) = by { refl }
 property even: 3z divides twice 6z = by { refl }
 property direct: divides(3z, twice(6z)) = by { refl }
 ~~~
 
-Use an identifier or a symbol with a mandatory alphabetic alias. For example, `infix(70, left) def <+> alias plus(a: BigInt, b: BigInt): BigInt = { a + b }` makes `a <+> b` and `plus(a, b)` equivalent. Aliases match `[A-Za-z][A-Za-z0-9_]*`. The parser picks the longest visible spelling. Built-in spellings and comment delimiters are reserved. See [Symbols.taut](../examples/Symbols.taut). A prefix function needs one value argument and an infix function needs two, excluding type arguments. Higher numbers bind more tightly (1–99). Infix operators take `left`, `right` or `none`. Parenthesize chains of non-associative operators and equal-precedence operators with different associativity. Run `tautic surface examples/Logic.taut --json` to inspect local and imported operators without checking bodies. The generated `target/interfaces/*.tauti` files can be deleted and rebuilt.
+Use an identifier or a symbol with a mandatory alphabetic alias. In the example above, `a <+> b` and `plus(a, b)` are equivalent. Aliases match `[A-Za-z][A-Za-z0-9_]*`. The parser picks the longest visible spelling. Built-in spellings and comment delimiters are reserved. See [Symbols.taut](../examples/Symbols.taut). A prefix function needs one value argument and an infix function needs two, excluding type arguments. Higher numbers bind more tightly (1–99). Infix operators take `left`, `right` or `none`. Parenthesize chains of non-associative operators and equal-precedence operators with different associativity. Run `tautic surface examples/Logic.taut --json` to inspect local and imported operators without checking bodies. The generated `target/interfaces/*.tauti` files can be deleted and rebuilt.
 
 ## Constructing and matching proofs
 

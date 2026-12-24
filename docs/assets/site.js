@@ -94,137 +94,6 @@
     { kind: "error", name: "T010 / T015", trigger: { en: "refl / rewrite failed", ja: "refl / rewrite の失敗" }, desc: { en: "Try `simp`, `arith`, `rewriteRev(...)`, or place `?help` to inspect the goal.", ja: "`simp`、`arith`、`rewriteRev(...)` を試すか、`?help` を置いてゴールを確認してください。" } }
   ];
 
-  const UI_TEXT = {
-    en: {
-      pageTitle: "Tautic — Documentation",
-      searchPlaceholder: "Search documentation, tactics, error codes...",
-      sidebarOverviewGroup: "Introduction",
-      sidebarOverview: "Overview",
-      sidebarManualGroup: "Manual",
-      sidebarInternalsGroup: "Internals & AI",
-      sidebarReferenceGroup: "Reference",
-      sidebarIndex: "Tactic & Error Index",
-      sidebarStudioLabel: "Local Web IDE",
-      themeLight: "Light",
-      themeDark: "Dark",
-      copy: "Copy",
-      copied: "Copied",
-      onThisPage: "On this page",
-      prev: "Previous",
-      next: "Next",
-      loading: "Loading document...",
-      loadFailed: "Could not load document",
-      searchResults: "Search Results",
-      noMatches: (q) => `No matches found for "${q}".`,
-      guideTag: "Guide",
-      tacticTag: "Tactic",
-      errorTag: "Error",
-      allTab: "All",
-      tacticsTab: "Tactics",
-      errorsTab: "Errors",
-      indexTitle: "Tactic & Error Index",
-      indexLead: "Filter built-in tactics by goal shape or look up kernel and tactic error codes.",
-      indexFilterPlaceholder: "Filter by tactic, goal shape, or error code (e.g. arith, cases, K020)...",
-      colKind: "Kind",
-      colItem: "Item",
-      colTrigger: "Goal Shape / Condition",
-      colDesc: "Description",
-      footerLeft: "Tautic — Scala 3 brace syntax program verifier",
-      footerRight: "Source & issue tracker on GitHub",
-      homeSubtitle: "A practical, AI-native dependently-typed program verifier in Scala 3 brace syntax — featuring requires/ensures contracts, @ground abstraction, first-class verified state machines, immediate E090 counterexample falsification, additive algebraic effects (T + E!), live HTTP serving, and 0-byte proof-erasing extraction to 5 languages.",
-      homeMeta: "Zero-axiom CIC kernel · 26 stdlib modules · 22 verified examples · Built-in BFS Model Checker · C11 & JDK 25 Compilation",
-      homeSwitchLang: "日本語版ドキュメントを表示",
-      homeStartTitle: "New to Tautic? Start Here",
-      homeStartDesc: "No type theory background needed. Pick a starting track based on what you want to do first:",
-      trackBeginnerTitle: "01 Beginner's Tour (15 min)",
-      trackBeginnerDesc: "Write functions, records, = verify properties, @ground contracts, and a live HTTP PiggyBank machine.",
-      trackEffectsWebTitle: "18 Native Compile, Model Checking & SInt16/32/64",
-      trackEffectsWebDesc: "Direct `tautic compile` (C11 / JDK 25 JAR), built-in BFS `#model_check`, sized integers, and Math/Set/Csv/Cli.",
-      trackAiTitle: "15 AI-Native Verification",
-      trackAiDesc: "CounterexampleFinder (E090), #refute vacuity checks, tautic synth --write, serve-machine, and JSON-RPC.",
-      homeQuickStartTitle: "Quick Start",
-      homeQuickStartDesc: "Requires JDK 17+ (JDK 25 supported) and sbt. All 48 standard library modules and examples pass strict zero-axiom verification.",
-      cmdRunTour: "Run the 15-minute beginner tour",
-      cmdServeMachine: "Compile standalone app (zero manual extract)",
-      cmdVerify: "Verify all 48 .taut files (strict, 0 axioms)",
-      cmdStudio: "Launch Tautic Studio Web IDE (localhost:8080)",
-      homeExampleTitle: "Verified Code and Zero-Overhead Extraction",
-      homeExampleDesc: "Write ordinary functions, @ground contracts, and verified state machines in Scala 3 brace syntax. Everything in Prop — including invariants and PiggyBank_always_valid — is 100% erased during extraction.",
-      homeDocsTitle: "Documentation",
-      colSection: "Section",
-      colGuide: "Document",
-      colScope: "Scope",
-      homeStdlibTitle: "Verified Standard Library",
-      homeStdlibDesc: "All modules under stdlib/ pass strict zero-axiom verification on every build.",
-      colModule: "Module",
-      colSummary: "Contents"
-    },
-    ja: {
-      pageTitle: "Tautic — ドキュメント",
-      searchPlaceholder: "ドキュメント・タクティク・エラーコードを検索...",
-      sidebarOverviewGroup: "はじめに",
-      sidebarOverview: "概要",
-      sidebarManualGroup: "マニュアル",
-      sidebarInternalsGroup: "内部構造と AI 連携",
-      sidebarReferenceGroup: "リファレンス",
-      sidebarIndex: "タクティク・エラー索引",
-      sidebarStudioLabel: "ローカル Web IDE",
-      themeLight: "ライト",
-      themeDark: "ダーク",
-      copy: "コピー",
-      copied: "コピー済",
-      onThisPage: "目次",
-      prev: "前の章",
-      next: "次の章",
-      loading: "ドキュメントを読み込み中...",
-      loadFailed: "ドキュメントを読み込めませんでした",
-      searchResults: "検索結果",
-      noMatches: (q) => `「${q}」に一致する項目は見つかりませんでした。`,
-      guideTag: "ガイド",
-      tacticTag: "タクティク",
-      errorTag: "エラー",
-      allTab: "すべて",
-      tacticsTab: "タクティク",
-      errorsTab: "エラー",
-      indexTitle: "タクティク・エラー索引",
-      indexLead: "ゴールの形からタクティクを引く、またはカーネル／タクティクのエラーコードを検索できます。",
-      indexFilterPlaceholder: "タクティク名・ゴール形状・エラーコードで絞り込み（例: arith, cases, K020）...",
-      colKind: "種別",
-      colItem: "項目",
-      colTrigger: "対象ゴール / 発生条件",
-      colDesc: "説明",
-      footerLeft: "Tautic — Scala 3 ブレース構文による依存型プログラム検証器",
-      footerRight: "ソースコード・Issue は GitHub にて公開",
-      homeSubtitle: "Scala 3 ブレース構文で書ける実用的・AI ネイティブな依存型プログラム検証器です。requires/ensures 契約、@ground 抽象化、第一級 machine 状態機械、E090 反例探索、加算的エフェクト（T + E!）、ライブ HTTP 実行、そして 5 言語への 0 バイト証明消去抽出を備えています。",
-      homeMeta: "公理 0 の CIC カーネル · 標準ライブラリ 26 モジュール · 検証済みサンプル 22 本 · 内蔵 BFS モデル検査 · C11＆JDK 25 直接コンパイル",
-      homeSwitchLang: "Switch to English documentation",
-      homeStartTitle: "初めての方へ：おすすめ入門ルート",
-      homeStartDesc: "型理論の事前知識は不要です。目的に合わせて最初のガイドを選んでください。",
-      trackBeginnerTitle: "01 入門ツアー（最初の 15 分）",
-      trackBeginnerDesc: "関数・レコード・= verify・@ground 契約・ライブ HTTP で動く PiggyBank 状態機械まで一通り体験。",
-      trackEffectsWebTitle: "18 直接コンパイル・内蔵モデル検査・SInt16/32/64",
-      trackEffectsWebDesc: "extract 不要の tautic compile（C11 / JDK 25 JAR）、BFS #model_check、固定幅整数、Math/Set/Csv/Cli。",
-      trackAiTitle: "15 AI ネイティブ検証言語設計",
-      trackAiDesc: "E090 反例探索・#refute 非空性チェック・tautic synth --write・serve-machine・JSON-RPC 連携。",
-      homeQuickStartTitle: "クイックスタート",
-      homeQuickStartDesc: "JDK 17 以上（JDK 25 対応）と sbt が必要です。標準ライブラリとサンプル全 48 ファイルはすべて公理 0 の厳密検査を通過しています。",
-      cmdRunTour: "15 分入門ツアーを実行",
-      cmdServeMachine: "extract 不要で直接スタンドアロンコンパイル",
-      cmdVerify: "全 48 .taut ファイルの厳密検証（公理 0）",
-      cmdStudio: "Tautic Studio Web IDE の起動 (localhost:8080)",
-      homeExampleTitle: "検証済みソースと証明消去後の抽出コード",
-      homeExampleDesc: "通常の関数・@ground 契約・machine 状態機械を Scala 3 ブレース構文で記述します。不変条件や PiggyBank_always_valid を含む Prop は抽出時に 100% 消去されます。",
-      homeDocsTitle: "ドキュメント一覧",
-      colSection: "章",
-      colGuide: "ドキュメント",
-      colScope: "内容",
-      homeStdlibTitle: "検証済み標準ライブラリ",
-      homeStdlibDesc: "stdlib/ 配下のすべてのモジュールは、ビルドごとに公理 0 の厳密検査を通過しています。",
-      colModule: "モジュール",
-      colSummary: "主な定義と証明済み性質"
-    }
-  };
-
   const SAMPLE_SOURCE = `import Prelude.*
 
 @ground
@@ -274,6 +143,9 @@ object BeginnerTour {
 }`;
 
   const docCache = new Map();
+  const textByLang = new Map();
+  let languages = [];
+  let outdatedPages = {};
   let currentLang = "en";
   let currentPage = "home";
   let indexKindFilter = "all";
@@ -281,7 +153,27 @@ object BeginnerTour {
   const $ = (id) => document.getElementById(id);
 
   function t() {
-    return UI_TEXT[currentLang] || UI_TEXT.en;
+    return textByLang.get(currentLang).ui;
+  }
+
+  // Chapter, tactic and module descriptions fall back to English.
+  function local(text) {
+    return text[currentLang] || text.en;
+  }
+
+  function chapterText(chapter) {
+    const translated = textByLang.get(currentLang).chapters[chapter.file];
+    return translated || { title: local(chapter.title), desc: local(chapter.desc) };
+  }
+
+  async function fetchJson(path) {
+    const res = await fetch(path);
+    if (!res.ok) throw new Error(`HTTP ${res.status} (${path})`);
+    return res.json();
+  }
+
+  async function loadLanguage(lang) {
+    if (!textByLang.has(lang)) textByLang.set(lang, await fetchJson(`assets/i18n/${lang}.json`));
   }
 
   function escapeHtml(str) {
@@ -293,7 +185,7 @@ object BeginnerTour {
   }
 
   function docPathFor(file, lang) {
-    return lang === "ja" ? `ja/${file}` : file;
+    return lang === "en" ? file : `${lang}/${file}`;
   }
 
   function highlightTautic(code) {
@@ -317,7 +209,7 @@ object BeginnerTour {
   function slugify(text, idx) {
     const base = text
       .toLowerCase()
-      .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9faf]+/g, "-")
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
       .replace(/^-|-$/g, "");
     return base ? `sec-${base}-${idx}` : `sec-${idx}`;
   }
@@ -358,7 +250,7 @@ object BeginnerTour {
       });
       return masked
         .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-        .replace(/\[([^\]]+)\]\(([A-Z0-9_]+\.md)\)/g, (_, label, file) => `<a href="#${currentLang}/${file}">${label}</a>`)
+        .replace(/\[([^\]]+)\]\((?:\.\.\/)?([A-Z0-9_]+\.md)\)/g, (_, label, file) => `<a href="#${currentLang}/${file}">${label}</a>`)
         .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
         .replace(/\*([^*]+)\*/g, "<em>$1</em>")
         .replace(/@@CODESPAN_(\d+)@@/g, (_, idx) => codeSpans[Number(idx)]);
@@ -378,7 +270,7 @@ object BeginnerTour {
 
       if (line.startsWith("|") && line.endsWith("|")) {
         flushList();
-        const cells = line.slice(1, -1).split("|").map((c) => c.trim());
+        const cells = line.slice(1, -1).split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
         if (cells.every((c) => /^[-:\s]+$/.test(c))) continue;
         if (!inTable) {
           inTable = true;
@@ -440,10 +332,15 @@ object BeginnerTour {
     const path = docPathFor(file, lang);
     if (docCache.has(path)) return docCache.get(path);
     const res = await fetch(path);
+    if (res.status === 404 && lang !== "en") {
+      const original = { text: (await loadMarkdownFile(file, "en")).text, lang: "en" };
+      docCache.set(path, original);
+      return original;
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status} (${path})`);
-    const text = await res.text();
-    docCache.set(path, text);
-    return text;
+    const page = { text: await res.text(), lang };
+    docCache.set(path, page);
+    return page;
   }
 
   function renderSidebar() {
@@ -454,7 +351,7 @@ object BeginnerTour {
     const chapterBtn = (c) =>
       `<button class="nav-item${currentPage === c.file ? " active" : ""}" data-page="${c.file}">
         <span class="nav-num">${c.num}</span>
-        <span>${escapeHtml(c.title[currentLang])}</span>
+        <span>${escapeHtml(chapterText(c).title)}</span>
       </button>`;
 
     $("sidebar-nav").innerHTML = `
@@ -494,20 +391,19 @@ object BeginnerTour {
 
   function renderHome() {
     const ui = t();
-    const otherLang = currentLang === "en" ? "ja" : "en";
 
     const docRows = CHAPTERS.map(
       (c) => `<tr class="clickable-row" data-goto="${c.file}">
         <td style="width:64px"><code>${c.num}</code></td>
-        <td style="width:240px"><span class="chapter-link">${escapeHtml(c.title[currentLang])}</span></td>
-        <td>${escapeHtml(c.desc[currentLang])}</td>
+        <td style="width:240px"><span class="chapter-link">${escapeHtml(chapterText(c).title)}</span></td>
+        <td>${escapeHtml(chapterText(c).desc)}</td>
       </tr>`
     ).join("");
 
     const stdlibRows = STDLIB_MODULES.map(
       (m) => `<tr>
         <td style="width:230px"><code>${escapeHtml(m.mod)}</code></td>
-        <td>${escapeHtml(m[currentLang])}</td>
+        <td>${escapeHtml(local(m))}</td>
       </tr>`
     ).join("");
 
@@ -517,8 +413,6 @@ object BeginnerTour {
         <p class="doc-subtitle">${escapeHtml(ui.homeSubtitle)}</p>
         <div class="doc-meta-line">
           <span>${escapeHtml(ui.homeMeta)}</span>
-          <span>·</span>
-          <button class="inline-action-link" id="home-lang-link">${escapeHtml(ui.homeSwitchLang)}</button>
         </div>
       </div>
 
@@ -626,7 +520,6 @@ object BeginnerTour {
       </section>
     `;
 
-    $("home-lang-link").addEventListener("click", () => setLanguage(otherLang));
     $("home-container").querySelectorAll("[data-goto]").forEach((el) => {
       el.addEventListener("click", () => navigate(el.dataset.goto));
     });
@@ -662,14 +555,14 @@ object BeginnerTour {
       if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
-        item.trigger[currentLang].toLowerCase().includes(q) ||
-        item.desc[currentLang].toLowerCase().includes(q) ||
+        local(item.trigger).toLowerCase().includes(q) ||
+        local(item.desc).toLowerCase().includes(q) ||
         item.trigger.en.toLowerCase().includes(q)
       );
     });
 
     if (rows.length === 0) {
-      $("index-table-wrap").innerHTML = `<p class="muted-note">${escapeHtml(ui.noMatches(q))}</p>`;
+      $("index-table-wrap").innerHTML = `<p class="muted-note">${escapeHtml(ui.noMatches.replace("{q}", () => q))}</p>`;
       return;
     }
 
@@ -689,8 +582,8 @@ object BeginnerTour {
               (item) => `<tr>
                 <td><span class="kind-label">${escapeHtml(item.kind === "tactic" ? ui.tacticTag : ui.errorTag)}</span></td>
                 <td><code>${escapeHtml(item.name)}</code></td>
-                <td>${escapeHtml(item.trigger[currentLang])}</td>
-                <td>${escapeHtml(item.desc[currentLang])}</td>
+                <td>${escapeHtml(local(item.trigger))}</td>
+                <td>${escapeHtml(local(item.desc))}</td>
               </tr>`
             )
             .join("")}
@@ -737,6 +630,16 @@ object BeginnerTour {
     return cleaned;
   }
 
+  function renderTranslationNotice(page) {
+    const notice = $("translation-notice");
+    const outdated = (outdatedPages[currentLang] || []).includes(currentPage);
+    notice.hidden = page.lang === currentLang && !outdated;
+    if (notice.hidden) return;
+    const text = page.lang === currentLang ? t().outdated : t().notTranslated;
+    const link = page.lang === currentLang ? ` <a href="#en/${currentPage}">${escapeHtml(t().viewEnglish)}</a>` : "";
+    notice.innerHTML = escapeHtml(text) + link;
+  }
+
   async function navigate(pageId) {
     currentPage = normalizePage(pageId);
     updateHash();
@@ -756,17 +659,20 @@ object BeginnerTour {
 
     const chapter = CHAPTERS.find((c) => c.file === currentPage);
     showPageSection("page-markdown");
+    $("translation-notice").hidden = true;
     $("article-breadcrumb").textContent = chapter
-      ? `${chapter.num} / ${chapter.title[currentLang]}`
+      ? `${chapter.num} / ${chapterText(chapter).title}`
       : currentPage;
     $("markdown-container").innerHTML = `<p class="muted-note">${escapeHtml(t().loading)}</p>`;
     $("article-toc").innerHTML = "";
     $("chapter-nav").innerHTML = "";
 
     try {
-      const md = await loadMarkdownFile(currentPage, currentLang);
-      const { html, headings } = renderMarkdown(md);
+      const page = await loadMarkdownFile(currentPage, currentLang);
+      const { html, headings } = renderMarkdown(page.text);
       $("markdown-container").innerHTML = html;
+      $("markdown-container").lang = page.lang;
+      renderTranslationNotice(page);
       wireCopyButtons($("markdown-container"));
 
       if (headings.length > 0) {
@@ -791,12 +697,12 @@ object BeginnerTour {
       $("chapter-nav").innerHTML = `
         <div>${
           prev
-            ? `<button class="chapter-btn" data-goto="${prev.file}"><span class="chapter-btn-dir">${escapeHtml(t().prev)}</span>${prev.num} ${escapeHtml(prev.title[currentLang])}</button>`
+            ? `<button class="chapter-btn" data-goto="${prev.file}"><span class="chapter-btn-dir">${escapeHtml(t().prev)}</span>${prev.num} ${escapeHtml(chapterText(prev).title)}</button>`
             : ""
         }</div>
         <div>${
           next
-            ? `<button class="chapter-btn" data-goto="${next.file}"><span class="chapter-btn-dir">${escapeHtml(t().next)}</span>${next.num} ${escapeHtml(next.title[currentLang])}</button>`
+            ? `<button class="chapter-btn" data-goto="${next.file}"><span class="chapter-btn-dir">${escapeHtml(t().next)}</span>${next.num} ${escapeHtml(chapterText(next).title)}</button>`
             : ""
         }</div>
       `;
@@ -822,8 +728,8 @@ object BeginnerTour {
     for (const item of INDEX_ITEMS) {
       if (
         item.name.toLowerCase().includes(q) ||
-        item.trigger[currentLang].toLowerCase().includes(q) ||
-        item.desc[currentLang].toLowerCase().includes(q) ||
+        local(item.trigger).toLowerCase().includes(q) ||
+        local(item.desc).toLowerCase().includes(q) ||
         item.trigger.en.toLowerCase().includes(q)
       ) {
         items.push(`<div class="search-item">
@@ -831,15 +737,15 @@ object BeginnerTour {
             <code>${escapeHtml(item.name)}</code>
             <span class="kind-label">${escapeHtml(item.kind === "tactic" ? ui.tacticTag : ui.errorTag)}</span>
           </div>
-          <div style="font-size:13px;font-weight:600">${escapeHtml(item.trigger[currentLang])}</div>
-          <p>${escapeHtml(item.desc[currentLang])}</p>
+          <div style="font-size:13px;font-weight:600">${escapeHtml(local(item.trigger))}</div>
+          <p>${escapeHtml(local(item.desc))}</p>
         </div>`);
       }
     }
 
     for (const ch of CHAPTERS) {
       try {
-        const md = await loadMarkdownFile(ch.file, currentLang);
+        const md = (await loadMarkdownFile(ch.file, currentLang)).text;
         const pos = md.toLowerCase().indexOf(q);
         if (pos >= 0) {
           const snippet = md
@@ -847,7 +753,7 @@ object BeginnerTour {
             .replace(/\s+/g, " ");
           items.push(`<div class="search-item clickable" data-goto="${ch.file}">
             <div class="search-item-head">
-              <strong>${ch.num} ${escapeHtml(ch.title[currentLang])}</strong>
+              <strong>${ch.num} ${escapeHtml(chapterText(ch).title)}</strong>
               <span class="kind-label">${escapeHtml(ui.guideTag)}</span>
             </div>
             <p>...${escapeHtml(snippet)}...</p>
@@ -859,7 +765,7 @@ object BeginnerTour {
     $("search-results").innerHTML =
       items.length > 0
         ? `<div class="search-list">${items.join("")}</div>`
-        : `<p class="muted-note">${escapeHtml(ui.noMatches(query.trim()))}</p>`;
+        : `<p class="muted-note">${escapeHtml(ui.noMatches.replace("{q}", () => query.trim()))}</p>`;
 
     $("search-results").querySelectorAll("[data-goto]").forEach((el) => {
       el.addEventListener("click", () => {
@@ -876,11 +782,8 @@ object BeginnerTour {
     $("doc-search").placeholder = ui.searchPlaceholder;
     $("brand-link").href = `#${currentLang}/home`;
 
-    document.querySelectorAll(".lang-btn").forEach((btn) => {
-      const active = btn.dataset.lang === currentLang;
-      btn.classList.toggle("active", active);
-      btn.setAttribute("aria-pressed", String(active));
-    });
+    $("lang-select").value = currentLang;
+    $("lang-select").setAttribute("aria-label", ui.languageLabel);
 
     const theme = document.documentElement.dataset.theme || "light";
     $("theme-toggle").textContent = theme === "dark" ? ui.themeLight : ui.themeDark;
@@ -891,8 +794,9 @@ object BeginnerTour {
     `;
   }
 
-  function setLanguage(lang) {
-    currentLang = lang === "ja" ? "ja" : "en";
+  async function setLanguage(lang) {
+    await loadLanguage(lang);
+    currentLang = lang;
     try {
       localStorage.setItem("tautic-lang", currentLang);
     } catch (_) {}
@@ -916,25 +820,33 @@ object BeginnerTour {
       savedLang = localStorage.getItem("tautic-lang");
     } catch (_) {}
 
-    if (raw.startsWith("ja/")) {
-      return { lang: "ja", page: normalizePage(raw.slice(3)) };
+    const slash = raw.indexOf("/");
+    const prefix = slash < 0 ? raw : raw.slice(0, slash);
+    if (isLanguage(prefix)) {
+      return { lang: prefix, page: normalizePage(slash < 0 ? "" : raw.slice(slash + 1)) };
     }
-    if (raw.startsWith("en/")) {
-      return { lang: "en", page: normalizePage(raw.slice(3)) };
-    }
-    if (raw === "ja" || raw === "en") {
-      return { lang: raw, page: "home" };
-    }
-    const defaultLang =
-      savedLang === "ja" || savedLang === "en"
-        ? savedLang
-        : (navigator.language || "").toLowerCase().startsWith("ja")
-        ? "ja"
-        : "en";
-    return { lang: defaultLang, page: normalizePage(raw) };
+    return { lang: isLanguage(savedLang) ? savedLang : browserLanguage(), page: normalizePage(raw) };
   }
 
-  function init() {
+  function isLanguage(code) {
+    return languages.some((l) => l.code === code);
+  }
+
+  function browserLanguage() {
+    for (const wanted of navigator.languages || [navigator.language || "en"]) {
+      // Readers of Traditional Chinese are not sent to the Simplified Chinese pages.
+      if (/^zh-(tw|hk|mo|hant)/i.test(wanted)) continue;
+      const base = wanted.toLowerCase().split("-")[0];
+      const match = languages.find((l) => l.code.toLowerCase().split("-")[0] === base);
+      if (match) return match.code;
+    }
+    return "en";
+  }
+
+  async function init() {
+    languages = await fetchJson("languages.json");
+    // Written when the site is published. Without it, no page is marked as out of date.
+    outdatedPages = await fetchJson("translation-status.json").catch(() => ({}));
     let savedTheme = "light";
     try {
       savedTheme = localStorage.getItem("tautic-theme") || "light";
@@ -945,9 +857,12 @@ object BeginnerTour {
     currentLang = route.lang;
     currentPage = route.page;
 
-    document.querySelectorAll(".lang-btn").forEach((btn) => {
-      btn.addEventListener("click", () => setLanguage(btn.dataset.lang));
-    });
+    await loadLanguage(currentLang);
+
+    $("lang-select").innerHTML = languages
+      .map((l) => `<option value="${l.code}" lang="${l.code}">${escapeHtml(l.name)}</option>`)
+      .join("");
+    $("lang-select").addEventListener("change", (e) => setLanguage(e.target.value));
 
     $("theme-toggle").addEventListener("click", () => {
       const cur = document.documentElement.dataset.theme || "light";
@@ -975,10 +890,9 @@ object BeginnerTour {
     window.addEventListener("hashchange", () => {
       const next = parseInitialRoute();
       if (next.lang !== currentLang) {
-        currentLang = next.lang;
-        applyChromeText();
-      }
-      if (next.page !== currentPage) {
+        currentPage = next.page;
+        setLanguage(next.lang);
+      } else if (next.page !== currentPage) {
         navigate(next.page);
       }
     });
