@@ -46,7 +46,11 @@
     # Name the version, so that a release published meanwhile cannot mix files.
     $zip = Join-Path $staging $archive
     Invoke-WebRequest -UseBasicParsing "$releases/download/v$version/$archive" -OutFile $zip
-    if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch for $archive" }
+    # Windows PowerShell cannot load Get-FileHash when it is started from PowerShell 7.
+    $stream = [IO.File]::OpenRead($zip)
+    try { $digest = [Security.Cryptography.SHA256]::Create().ComputeHash($stream) }
+    finally { $stream.Close() }
+    if ([BitConverter]::ToString($digest).Replace('-', '') -ne $expected) { throw "Checksum mismatch for $archive" }
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $staging)
