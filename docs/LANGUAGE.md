@@ -255,7 +255,7 @@ For short tactic-free proofs (see `examples/TacticFreeProofs.taut`), Tautic also
 - Direct structural recursion in `property` definitions (checked by the kernel's `Termination` checker)
 
 ## Built-In Tactics (`by { ... }`)
-- **Structure**: `intro(x)`, `intros(x, y)`, `revert(x)`, `rename(old, new)`, `exact(term)`, `apply(term)`, `assumption`, `have(name: Type) { ... }`, `specialize(hyp, arg1, ...)`, `obtain(x, h) = expr`
+- **Structure**: `intro(x)`, `intros(x, y)`, `revert(x)`, `rename(old, new)`, `exact(term)`, `apply(term)`, `refine(term)`, `assumption`, `have(name: Type) { ... }`, `specialize(hyp, arg1, ...)`, `obtain(x, h) = expr`
 - **Equality**: `refl`, `symmetry`, `trans(mid)`, `rewrite(h1, ...) [in h | in *]`, `rewriteRev(h1, ...) [in h | in *]`, `subst(eq)`, `congr`
 - **Inductives**: `induction(x) { case ... => { ... } }`, `cases(expr[, eqHyp]) { case ... => { ... } }`, `by_cases(cond[, h])`, `discriminate`, `injection(h, name)`
 - **Logic**: `split`, `left`, `right`, `exists(witness)`, `contradiction`, `exfalso`, `tauto` (complete intuitionistic propositional solver, 0 axioms)

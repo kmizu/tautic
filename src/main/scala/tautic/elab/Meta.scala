@@ -19,7 +19,7 @@ final case class MetaEntry(
  * Metavariables are represented transiently as `Term.Const("$meta_<id>")` during elaboration,
  * and MUST be completely zonked (eliminated) before terms are passed to the Trusted Kernel.
  */
-final class MetaContext(positions: Option[tautic.util.Positions] = None) {
+final class MetaContext(positions: Option[tautic.util.Positions] = None, val holesAreGoals: Boolean = false) {
   private var nextId: Int = 0
   private val entries: mutable.Map[Int, MetaEntry] = mutable.LinkedHashMap.empty
   /** Metavariables in the order they were solved, newest first, so a failed attempt can be undone. */
@@ -30,6 +30,16 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None) {
     nextId += 1
     entries(id) = MetaEntry(id, creationDepth, expectedType, nameHint)
     Term.Const(MetaContext.metaName(id))
+  }
+
+  private var goals: List[(Int, LocalCtx)] = Nil
+
+  /** The holes that the `refine` tactic turns into goals, in source order, with their contexts. */
+  def goalHoles: List[(Int, LocalCtx)] = goals.reverse
+
+  def freshGoal(localCtx: LocalCtx, expectedType: Term, name: Option[String]): Term = {
+    goals = (nextId, localCtx) :: goals
+    freshMeta(localCtx.depth, expectedType, name)
   }
 
   def isSolved(id: Int): Boolean =

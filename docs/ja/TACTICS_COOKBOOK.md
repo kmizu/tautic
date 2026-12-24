@@ -95,6 +95,29 @@ property forwardReasoning(left: Nat, right: Nat, eqLR: left === right):
 }
 ```
 
+### 証明の一部だけを書く（`refine`）
+
+`refine(term)` は項でゴールを解き、項の中の `?` や `?name` をそれぞれ新しいゴールにします。ホールのない場合が `exact` で、`apply` はホールを自動で補います。
+
+```scala
+import Prelude.*
+import Nat.*
+
+property viaMiddle(a: Nat, b: Nat, c: Nat, first: a === b, second: b === c): a === c = by {
+  refine(eqTrans(a, b, c, ?left, ?right))
+  exact(first)
+  exact(second)
+}
+
+property hasEqual(n: Nat): exists (m: Nat) => m === n = by {
+  refine(Exists.Intro(?witness, ?proof))
+  exact(n)
+  refl
+}
+```
+
+後のゴールが前のゴールを参照することもあります。`hasEqual` の 2 つ目のゴールは、`exact(n)` で証人を与えるまでは `?witness === n` で、与えた後は `n === n` になります。
+
 ## パターン 5: 再帰データ型に対する構造的帰納法（`Nat`, `List`, `Tree`）
 
 `induction(x)` は添字のない任意の帰納型に対して機能し、再帰フィールドごとに帰納法の仮定（二分木 `Tree.Node` であれば `ihLeft`, `ihRight` の 2 つ）を自動生成します。

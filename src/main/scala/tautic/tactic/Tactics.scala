@@ -8,9 +8,9 @@ import tautic.syntax.*
 import tautic.util.{Diagnostic, Span}
 
 /**
- * LCF-style tactic engine for Tautic.
+ * Tactic engine for Tautic.
  *
- * Every tactic transforms an immutable `ProofState` and records a proof-term combinator.
+ * Every tactic transforms an immutable `ProofState` and records the term that solved a goal.
  * No tactic is trusted for soundness: the final reconstructed core `Term` is always
  * independently verified by `tautic.kernel.TypeChecker`.
  */
@@ -204,6 +204,7 @@ object Tactics {
       case TacticStmt.Intro(names, span)                => tacticIntro(env, state, names, span)
       case TacticStmt.Exact(expr, span)                 => tacticExact(env, state, expr, span)
       case TacticStmt.Apply(expr, span)                 => tacticApply(env, state, expr, span)
+      case TacticStmt.Refine(expr, span)                => tacticRefine(env, state, expr, span)
       case TacticStmt.Refl(span)                        => tacticRefl(env, state, span)
       case TacticStmt.Symmetry(span)                    => tacticSymmetry(env, state, span)
       case TacticStmt.Trans(midExpr, span)              => tacticTrans(env, state, midExpr, span)
@@ -297,7 +298,7 @@ object Tactics {
         val subGoal = ProofGoal(subId, goal.label, goal.localCtx.push(chosenName, domTerm), codTerm)
         val nextState = state.replaceHead(
           List(subGoal),
-          sols => Term.Lam(chosenName, domTerm, sols(subId)),
+          holes => Term.Lam(chosenName, domTerm, holes(subId)),
           subId + 1
         )
         Right((env, nextState))
@@ -432,110 +433,75 @@ object Tactics {
       return Left(Diagnostic(Diagnostic.Severity.Error, "T005", "Failed to unify conclusion in 'apply'", span))
     }
 
-    // Any remaining unsolved arg metas become new subgoals!
-    val allArgMetas = argMetas.result()
-    val subgoals = List.newBuilder[ProofGoal]
-    val metaToGoalId = scala.collection.mutable.Map.empty[Int, Int]
-    var nextId = state.nextGoalId
-
-    for ((metaId, binderName, domTerm) <- allArgMetas) {
-      if (!metaCtx.isSolved(metaId)) {
-        val zonkedDom = metaCtx.zonk(domTerm, goal.localCtx.depth)
-        subgoals += ProofGoal(nextId, s"arg:$binderName", goal.localCtx, zonkedDom)
-        metaToGoalId(metaId) = nextId
-        nextId += 1
-      }
+    // Any argument that is still open becomes a goal, and the statements of later goals may name it.
+    val open = argMetas.result().collect { case (id, name, ty) if !metaCtx.isSolved(id) =>
+      OpenMeta(id, s"arg:$name", goal.localCtx, betaHead(metaCtx.zonk(ty, goal.localCtx.depth)))
     }
-
-    // Verify no non-argument metas remain unsolved
-    val remainingUnsolved = metaCtx.unsolvedEntries.filterNot(e => metaToGoalId.contains(e.id))
-    if (remainingUnsolved.nonEmpty) {
+    if (metaCtx.unsolvedEntries.exists(e => !open.exists(_.metaId == e.id))) {
       return Left(Diagnostic(Diagnostic.Severity.Error, "T005", "Could not infer implicit argument(s) during 'apply'", span))
     }
-
-    // Goals are solved separately, so the value given to one goal cannot reach the statement of another.
-    val newGoals = subgoals.result()
-    val neededIds = newGoals.flatMap(g => Term.referencedConsts(g.targetType)).flatMap(MetaContext.parseMetaId).toSet
-    val needed = allArgMetas.collectFirst { case (id, name, _) if neededIds(id) => name }
-    if (needed.nonEmpty) {
-      return Left(
-        Diagnostic(
-          Diagnostic.Severity.Error,
-          "T005",
-          s"'apply' cannot determine argument '${needed.get}' from the goal, and another argument depends on it",
-          span,
-          hint = Some("Write the argument in the applied term, as in 'apply(lemma(value))', or use 'exists(value)' for an existential goal")
-        )
-      )
-    }
-
-    val templateTerm = metaCtx.zonk(curTerm, goal.localCtx.depth)
-    val metaMapImmutable = metaToGoalId.toMap
-
-    val nextState = state.replaceHead(
-      newGoals,
-      solutions => substituteGoalMetas(templateTerm, metaMapImmutable, solutions, 0),
-      nextId
-    )
-    Right((env, nextState))
+    Right((env, refineWith(state, metaCtx.zonk(curTerm, goal.localCtx.depth), open)))
   }
 
-  private def substituteGoalMetas(
-    term: Term,
-    metaToGoal: Map[Int, Int],
-    solutions: Map[Int, Term],
-    depthOffset: Int
-  ): Term = term match {
-    case Term.Const(name) =>
-      MetaContext.parseMetaId(name).flatMap(metaToGoal.get) match {
-        case Some(goalId) => Term.shift(solutions(goalId), depthOffset)
-        case None         => term
+  /** A metavariable that is to become a goal, with the context where it was created. */
+  private final case class OpenMeta(metaId: Int, label: String, localCtx: LocalCtx, ty: Term)
+
+  /** Solve the focused goal with `term`, in which each metavariable of `open` stands for a new goal. */
+  private def refineWith(state: ProofState, term: Term, open: List[OpenMeta]): ProofState = {
+    val stated = open.zipWithIndex.map { case (m, i) => ProofGoal(state.nextGoalId + i, m.label, m.localCtx, m.ty) }
+    val byMeta = open.map(_.metaId).zip(stated).toMap
+    def holes(t: Term, depth: Int): Term = Holes.rewrite(t, depth) {
+      case (Term.Const(name), at) =>
+        MetaContext.parseMetaId(name).flatMap(byMeta.get).map(g => Term.shift(g.hole, at - g.localCtx.depth))
+      case _ => None
+    }
+    val goals = stated.map { g =>
+      val entries = g.localCtx.entries.zipWithIndex.map { case (e, i) =>
+        val depth = g.localCtx.depth - i - 1
+        e.copy(ty = holes(e.ty, depth), value = e.value.map(holes(_, depth)))
       }
-    case Term.USort(_) | Term.Var(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) | Term.StrType | Term.StrLit(_) => term
-    case Term.ZOp(op, args) =>
-      Term.ZOp(op, args.map(substituteGoalMetas(_, metaToGoal, solutions, depthOffset)))
-    case Term.StrOp(op, args) =>
-      Term.StrOp(op, args.map(substituteGoalMetas(_, metaToGoal, solutions, depthOffset)))
-    case Term.ZFarkas(t, w1, w2) =>
-      Term.ZFarkas(
-        substituteGoalMetas(t, metaToGoal, solutions, depthOffset),
-        w1.map(w => w.copy(hypProof = substituteGoalMetas(w.hypProof, metaToGoal, solutions, depthOffset))),
-        w2.map(w => w.copy(hypProof = substituteGoalMetas(w.hypProof, metaToGoal, solutions, depthOffset)))
-      )
-    case Term.Pi(n, d, c) =>
-      Term.Pi(n, substituteGoalMetas(d, metaToGoal, solutions, depthOffset), substituteGoalMetas(c, metaToGoal, solutions, depthOffset + 1))
-    case Term.Lam(n, d, b) =>
-      Term.Lam(n, substituteGoalMetas(d, metaToGoal, solutions, depthOffset), substituteGoalMetas(b, metaToGoal, solutions, depthOffset + 1))
-    case Term.App(f, a) =>
-      Term.App(substituteGoalMetas(f, metaToGoal, solutions, depthOffset), substituteGoalMetas(a, metaToGoal, solutions, depthOffset))
-    case Term.Let(n, ty, v, b) =>
-      Term.Let(
-        n,
-        substituteGoalMetas(ty, metaToGoal, solutions, depthOffset),
-        substituteGoalMetas(v, metaToGoal, solutions, depthOffset),
-        substituteGoalMetas(b, metaToGoal, solutions, depthOffset + 1)
-      )
-    case Term.Match(ind, ps, m, s, brs) =>
-      Term.Match(
-        ind,
-        ps.map(substituteGoalMetas(_, metaToGoal, solutions, depthOffset)),
-        substituteGoalMetas(m, metaToGoal, solutions, depthOffset),
-        substituteGoalMetas(s, metaToGoal, solutions, depthOffset),
-        brs.map(br => br.copy(body = substituteGoalMetas(br.body, metaToGoal, solutions, depthOffset + br.arity)))
-      )
-    case Term.Fix(n, r, ty, b) =>
-      Term.Fix(n, r, substituteGoalMetas(ty, metaToGoal, solutions, depthOffset), substituteGoalMetas(b, metaToGoal, solutions, depthOffset + 1))
-    case Term.MutualFix(defs, sel) =>
-      val k = defs.length
-      Term.MutualFix(
-        defs.map(d =>
-          d.copy(
-            ty = substituteGoalMetas(d.ty, metaToGoal, solutions, depthOffset),
-            body = substituteGoalMetas(d.body, metaToGoal, solutions, depthOffset + k)
-          )
-        ),
-        sel
-      )
+      g.copy(localCtx = LocalCtx(entries), targetType = holes(g.targetType, g.localCtx.depth))
+    }
+    val ids = goals.map(_.goalId).toSet
+    val named = goals.flatMap(g => (g.targetType :: g.localCtx.entries.flatMap(e => e.ty :: e.value.toList)).flatMap(Holes.ids))
+    state.replaceHead(
+      goals,
+      _ => holes(term, state.openGoals.head.localCtx.depth),
+      state.nextGoalId + goals.length,
+      newShared = named.toSet.intersect(ids)
+    )
+  }
+
+  /** Reduce `(x => body)(argument)` at the head, as in the type of the proof in `Exists.Intro`. */
+  private def betaHead(term: Term): Term = Term.splitApps(term) match {
+    case (Term.Lam(_, _, body), arg :: rest) => betaHead(Term.apps(Term.subst(body, 0, arg), rest))
+    case _                                   => term
+  }
+
+  /** `refine(e)`: solve the goal with `e`, where each `?` or `?name` becomes a new goal. */
+  private def tacticRefine(
+    env: ElabEnv,
+    state: ProofState,
+    expr: SurfaceExpr,
+    span: Span
+  ): Either[Diagnostic, (ElabEnv, ProofState)] = {
+    val goal = state.openGoals.head
+    val metaCtx = new MetaContext(holesAreGoals = true)
+    Elaborator.checkExpr(env, metaCtx, goal.localCtx, expr, goal.targetType).flatMap { case (raw, nextEnv) =>
+      val term = metaCtx.zonk(raw, goal.localCtx.depth)
+      // Holes that unification solved are gone from the term; the others can name one another in their types.
+      val open = metaCtx.goalHoles.filterNot(h => metaCtx.isSolved(h._1)).map { case (id, localCtx) =>
+        val entry = metaCtx.getEntry(id).get
+        val entries = localCtx.entries.zipWithIndex.map { case (e, i) =>
+          val depth = localCtx.depth - i - 1
+          e.copy(ty = metaCtx.zonk(e.ty, depth), value = e.value.map(metaCtx.zonk(_, depth)))
+        }
+        OpenMeta(id, entry.nameHint.getOrElse("hole"), LocalCtx(entries), betaHead(metaCtx.zonk(entry.expectedType, localCtx.depth)))
+      }
+      if (metaCtx.unsolvedEntries.exists(e => !open.exists(_.metaId == e.id)))
+        Left(Diagnostic(Diagnostic.Severity.Error, "T003", "Unsolved metavariables in 'refine' argument", span))
+      else Right((nextEnv, refineWith(state, term, open)))
+    }
   }
 
   // ===========================================================================
@@ -614,7 +580,7 @@ object Tactics {
         val subGoal = ProofGoal(subId, goal.label, goal.localCtx, swappedTarget)
         val nextState = state.replaceHead(
           List(subGoal),
-          sols => buildSymProof(eqType, rhs, lhs, sols(subId)),
+          holes => buildSymProof(eqType, rhs, lhs, holes(subId)),
           subId + 1
         )
         Right((env, nextState))
@@ -654,13 +620,13 @@ object Tactics {
           )
           val nextState = state.replaceHead(
             List(g1, g2),
-            sols =>
+            holes =>
               Term.Match(
                 "Eq",
                 List(eqType, mid),
                 transMotive,
-                sols(id2),
-                List(MatchBranch("Refl", Nil, sols(id1)))
+                holes(id2),
+                List(MatchBranch("Refl", Nil, holes(id1)))
               ),
             id2 + 1
           )
@@ -883,7 +849,7 @@ object Tactics {
     val subGoal = ProofGoal(subId, goal.label, subCtx, Term.shift(goal.targetType, 1))
     val nextState = state.replaceHead(
       List(subGoal),
-      sols => Term.Let(hypName, newHypTy, newHypProof, sols(subId)),
+      holes => Term.Let(hypName, newHypTy, newHypProof, holes(subId)),
       subId + 1
     )
     Right((env, nextState))
@@ -1049,13 +1015,13 @@ object Tactics {
     val subGoal = ProofGoal(subId, goal.label, goal.localCtx, newTarget)
     val nextState = state.replaceHead(
       List(subGoal),
-      sols =>
+      holes =>
         Term.Match(
           "Eq",
           List(eqType, toTerm),
           motive,
           transportProof,
-          List(MatchBranch("Refl", Nil, sols(subId)))
+          List(MatchBranch("Refl", Nil, holes(subId)))
         ),
       subId + 1
     )
@@ -1225,12 +1191,12 @@ object Tactics {
         if (diffIndices.length == 1) {
           val nextState = state.replaceHead(
             List(argSubGoal),
-            sols =>
+            holes =>
               Term.Match(
                 "Eq",
                 List(aType, aLeft),
                 congrMotive,
-                sols(argSubId),
+                holes(argSubId),
                 List(MatchBranch("Refl", Nil, Term.apps(Term.Ctor("Eq", "Refl"), List(eqType, lhs))))
               ),
             argSubId + 1
@@ -1253,15 +1219,15 @@ object Tactics {
           )
           val nextState = state.replaceHead(
             List(argSubGoal, restSubGoal),
-            sols => {
+            holes => {
               val firstEq = Term.Match(
                 "Eq",
                 List(aType, aLeft),
                 congrMotive,
-                sols(argSubId),
+                holes(argSubId),
                 List(MatchBranch("Refl", Nil, Term.apps(Term.Ctor("Eq", "Refl"), List(eqType, lhs))))
               )
-              Term.Match("Eq", List(eqType, midTerm), transMotive, sols(restSubId), List(MatchBranch("Refl", Nil, firstEq)))
+              Term.Match("Eq", List(eqType, midTerm), transMotive, holes(restSubId), List(MatchBranch("Refl", Nil, firstEq)))
             },
             restSubId + 1
           )
@@ -1457,10 +1423,10 @@ object Tactics {
 
       val nextState = state.replaceHead(
         newSubgoalsList,
-        solutions => {
+        holes => {
           val kernelBranches = buildersList.map { case (ctor, fieldNames, ihDefs, subId) =>
             // The goal was stated without the recursive function, so make room for it again.
-            val subProof = Term.shift(solutions(subId), 1, 1 + fieldNames.length + ihDefs.length)
+            val subProof = Term.shift(holes(subId), 1, 1 + fieldNames.length + ihDefs.length)
             // Wrap subProof in nested Let bindings for each IH!
             val wrappedBody = ihDefs.foldRight(subProof) { case ((ihName, ihTy, ihVal), acc) =>
               Term.Let(ihName, ihTy, ihVal, acc)
@@ -1535,9 +1501,9 @@ object Tactics {
           val buildersList = branchBuilders.result()
           val nextState = state.replaceHead(
             subgoals.result(),
-            solutions => {
+            holes => {
               val kernelBranches = buildersList.map { case (ctor, fieldNames, subId) =>
-                MatchBranch(ctor.name, fieldNames, solutions(subId))
+                MatchBranch(ctor.name, fieldNames, holes(subId))
               }
               Term.Match(indName, paramTerms, baseMotive, targetTerm, kernelBranches)
             },
@@ -1588,9 +1554,9 @@ object Tactics {
           val reflArg = Term.apps(Term.Ctor("Eq", "Refl"), List(indTy, targetTerm))
           val nextState = state.replaceHead(
             subgoals.result(),
-            solutions => {
+            holes => {
               val kernelBranches = buildersList.map { case (ctor, fieldNames, eqHypTy, subId) =>
-                MatchBranch(ctor.name, fieldNames, Term.Lam(eqHypName, eqHypTy, solutions(subId)))
+                MatchBranch(ctor.name, fieldNames, Term.Lam(eqHypName, eqHypTy, holes(subId)))
               }
               Term.App(Term.Match(indName, paramTerms, eqMotive, targetTerm, kernelBranches), reflArg)
             },
@@ -1627,7 +1593,7 @@ object Tactics {
       val applyVars = (varIdx to 0 by -1).toList.map(Term.Var(_))
       curState = curState.replaceHead(
         List(subGoal),
-        sols => Term.apps(Term.shift(sols(subId), varIdx + 1), applyVars),
+        holes => Term.apps(Term.shift(holes(subId), varIdx + 1), applyVars),
         subId + 1
       )
     }
@@ -1643,7 +1609,7 @@ object Tactics {
     val subGoal = ProofGoal(subId, "exfalso", goal.localCtx, Term.Ind("False"))
     val nextState = state.replaceHead(
       List(subGoal),
-      sols => eliminateFalse(sols(subId), goal.targetType),
+      holes => eliminateFalse(holes(subId), goal.targetType),
       subId + 1
     )
     Right((env, nextState))
@@ -1683,7 +1649,7 @@ object Tactics {
       val subGoal = ProofGoal(subId, goal.label, subCtx, Term.shift(goal.targetType, 1))
       val nextState = state.replaceHead(
         List(subGoal),
-        sols => Term.Let(hypName, specType, specTerm, sols(subId)),
+        holes => Term.Let(hypName, specType, specTerm, holes(subId)),
         subId + 1
       )
       (nextEnv, nextState)
@@ -1813,7 +1779,7 @@ object Tactics {
         val ids = subIds.result()
         val nextState = state.replaceHead(
           subgoals.result(),
-          sols => Term.apps(Term.Ctor(indName, ctor.name), paramTerms ++ ids.map(sols)),
+          holes => Term.apps(Term.Ctor(indName, ctor.name), paramTerms ++ ids.map(holes)),
           nextId
         )
         Right((env, nextState))
@@ -1854,7 +1820,7 @@ object Tactics {
         val ids = subIds.result()
         val nextState = state.replaceHead(
           subgoals.result(),
-          sols => Term.apps(Term.Ctor(indName, ctor.name), paramTerms ++ ids.map(sols)),
+          holes => Term.apps(Term.Ctor(indName, ctor.name), paramTerms ++ ids.map(holes)),
           nextId
         )
         Right((env, nextState))
@@ -1891,7 +1857,7 @@ object Tactics {
           val subGoal = ProofGoal(subId, "exists:proof", goal.localCtx, proofTy)
           val nextState = state.replaceHead(
             List(subGoal),
-            sols => Term.apps(Term.Ctor(indName, ctor.name), paramTerms ++ List(witness, sols(subId))),
+            holes => Term.apps(Term.Ctor(indName, ctor.name), paramTerms ++ List(witness, holes(subId))),
             subId + 1
           )
           (nextEnv, nextState)
@@ -2119,7 +2085,7 @@ object Tactics {
             val subGoal = ProofGoal(subId, goal.label, curCtx, Term.shift(goal.targetType, shiftCount))
             val nextState = state.replaceHead(
               List(subGoal),
-              sols => lets.foldRight(sols(subId)) { case ((n, ty, pf), acc) => Term.Let(n, ty, pf, acc) },
+              holes => lets.foldRight(holes(subId)) { case ((n, ty, pf), acc) => Term.Let(n, ty, pf, acc) },
               subId + 1
             )
             Right((env1, nextState))
@@ -2144,7 +2110,7 @@ object Tactics {
     val metaCtx = new MetaContext()
     Elaborator.elaborateType(env, metaCtx, goal.localCtx, propTypeExpr).flatMap { rawPropTy =>
       val propTy = metaCtx.zonk(rawPropTy, goal.localCtx.depth)
-      val haveState = ProofState.initial(goal.localCtx, propTy, label = s"have:$hypName")
+      val haveState = state.subproof(goal.localCtx, propTy, label = s"have:$hypName")
       runScript(env, haveState, proofStmts, Some(span)).flatMap { case (nextEnv, doneHave) =>
         if (!doneHave.isSolved) {
           val msg = doneHave.openGoals.map(_.formatHuman(nextEnv.kernelEnv)).mkString("\n")
@@ -2158,7 +2124,7 @@ object Tactics {
               val subGoal = ProofGoal(subId, goal.label, subCtx, Term.shift(goal.targetType, 1))
               val nextState = state.replaceHead(
                 List(subGoal),
-                sols => Term.Let(hypName, propTy, haveProof, sols(subId)),
+                holes => Term.Let(hypName, propTy, haveProof, holes(subId)),
                 subId + 1
               )
               Right((nextEnv, nextState))
@@ -2185,7 +2151,7 @@ object Tactics {
     val normalized = NbE.normalize(env.kernelEnv, goal.localCtx, goal.targetType)
     val subId = state.nextGoalId
     val subGoal = ProofGoal(subId, goal.label, goal.localCtx, normalized)
-    Right((env, state.replaceHead(List(subGoal), sols => sols(subId), subId + 1)))
+    Right((env, state.replaceHead(List(subGoal), holes => holes(subId), subId + 1)))
   }
 
   private def tacticSimpTarget(
@@ -2241,7 +2207,7 @@ object Tactics {
       val subGoal = ProofGoal(subId, goal0.label, subCtx, Term.shift(goal0.targetType, 1))
       curState = curState.replaceHead(
         List(subGoal),
-        sols => Term.Let(hypName, normTy0, Term.Var(hypIdx0), sols(subId)),
+        holes => Term.Let(hypName, normTy0, Term.Var(hypIdx0), holes(subId)),
         subId + 1
       )
     }
@@ -2312,7 +2278,7 @@ object Tactics {
     var curState = {
       val subId = state.nextGoalId
       val subGoal = ProofGoal(subId, goal.label, goal.localCtx, normTarget)
-      state.replaceHead(List(subGoal), sols => sols(subId), subId + 1)
+      state.replaceHead(List(subGoal), holes => holes(subId), subId + 1)
     }
 
     // 2. Repeatedly rewrite with extra rules, optional local Eq hypotheses (`simp(*)`), and @simp rules
@@ -2527,7 +2493,7 @@ object Tactics {
                 val motive = Term.Lam("_obt", ty, Term.shift(goal.targetType, 1))
                 val nextState = state.replaceHead(
                   List(subGoal),
-                  sols => Term.Match(indName, params, motive, term, List(MatchBranch(ctor.name, directNames, sols(subId)))),
+                  holes => Term.Match(indName, params, motive, term, List(MatchBranch(ctor.name, directNames, holes(subId)))),
                   subId + 1
                 )
                 if (tailBinders.isEmpty) {
@@ -2564,7 +2530,7 @@ object Tactics {
     val updatedEntries = goal.localCtx.entries.updated(idx, goal.localCtx.entries(idx).copy(name = newName))
     val subId = state.nextGoalId
     val subGoal = ProofGoal(subId, goal.label, LocalCtx(updatedEntries), goal.targetType)
-    Right((env, state.replaceHead(List(subGoal), sols => sols(subId), subId + 1)))
+    Right((env, state.replaceHead(List(subGoal), holes => holes(subId), subId + 1)))
   }
 
   private def runOnSelectedGoals(
@@ -2575,34 +2541,25 @@ object Tactics {
   ): Either[Diagnostic, (ElabEnv, ProofState)] = boundary {
     var curEnv = env
     var curState = state
+    val results = scala.collection.mutable.Map.empty[Int, List[Int]]
     for (gid <- targetGoalIds) {
       curState.focusGoal(gid) match {
         case None => ()
         case Some(focused) =>
-          val g = focused.openGoals.head
-          val singleInit = ProofState.initial(g.localCtx, g.targetType, g.label)
-          runScript(curEnv, singleInit, body) match {
+          runScript(curEnv, focused.isolateHead, body) match {
             case Left(err) => break(Left(err))
             case Right((nextEnv, singleAfter)) =>
-              val idOffset = curState.nextGoalId
-              val rebasedSubgoals = singleAfter.openGoals.map(sg => sg.copy(goalId = sg.goalId + idOffset))
-              env.proofTrace.foreach(_.recordChildren(gid, rebasedSubgoals))
-              val nextNextId = idOffset + singleAfter.nextGoalId
-              val nextState = focused.replaceHead(
-                rebasedSubgoals,
-                sols => {
-                  val localSols = singleAfter.openGoals.map(sg => sg.goalId -> sols(sg.goalId + idOffset)).toMap
-                  singleAfter.reconstruct(localSols)
-                },
-                nextNextId,
-                markSorry = singleAfter.usedSorry
-              )
+              env.proofTrace.foreach(_.recordChildren(gid, singleAfter.openGoals))
               curEnv = nextEnv
-              curState = nextState
+              curState = focused.absorb(singleAfter)
+              results(gid) = singleAfter.openGoals.map(_.goalId)
           }
       }
     }
-    Right((curEnv, curState))
+    // What is left of each goal stays where the goal was.
+    val order = state.openGoals.flatMap(g => results.getOrElse(g.goalId, List(g.goalId)))
+    val byId = curState.openGoals.map(g => g.goalId -> g).toMap
+    Right((curEnv, curState.copy(openGoals = order.map(byId))))
   }
 
   private def tacticSeqAll(
@@ -2702,7 +2659,7 @@ object Tactics {
    */
   def tacticTauto(env: ElabEnv, state: ProofState, span: Span): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head
-    val single = ProofState.initial(goal.localCtx, goal.targetType, goal.label)
+    val single = state.isolateHead
     tautoSearch(env, single, depth = 10, destructedLevels = Set.empty, span) match {
       case Some((nextEnv, solved)) if solved.isSolved =>
         solved.buildProofTerm match {
@@ -2727,22 +2684,17 @@ object Tactics {
     // Solve multiple independent subgoals separately so each gets a full depth budget!
     if (state.openGoals.length > 1) {
       var curEnv = env
-      val solvedTerms = scala.collection.mutable.Map.empty[Int, Term]
+      var curState = state
       for (g <- state.openGoals) {
-        val subInit = ProofState.initial(g.localCtx, g.targetType, g.label)
-        tautoSearch(curEnv, subInit, depth, destructedLevels, span) match {
-          case Some((eNext, done)) if done.isSolved =>
-            done.buildProofTerm match {
-              case Right(pt) =>
-                curEnv = eNext
-                solvedTerms(g.goalId) = pt
-              case Left(_) => break(None)
-            }
+        val focused = curState.focusGoal(g.goalId).get
+        tautoSearch(curEnv, focused.isolateHead, depth, destructedLevels, span) match {
+          case Some((nextEnv, done)) if done.isSolved =>
+            curEnv = nextEnv
+            curState = focused.absorb(done)
           case _ => break(None)
         }
       }
-      val fullTerm = state.reconstruct(solvedTerms.toMap)
-      break(Some((curEnv, ProofState(Nil, state.nextGoalId, List(state.rootGoalId -> (_ => fullTerm)), state.rootGoalId, state.usedSorry))))
+      break(Some((curEnv, curState)))
     }
 
     // 1. Immediate closers (`True`, `refl`, `assumption`, `contradiction`, `discriminate`)
@@ -2816,7 +2768,7 @@ object Tactics {
               val subGoal = ProofGoal(subId, goal.label, subCtx, Term.shift(goal.targetType, 1))
               val nextState = state.replaceHead(
                 List(subGoal),
-                sols => Term.Let(mpName, normCod, mpProof, sols(subId)),
+                holes => Term.Let(mpName, normCod, mpProof, holes(subId)),
                 subId + 1
               )
               tautoSearch(env, nextState, depth - 1, destructedLevels, span).foreach(res => break(Some(res)))
@@ -3007,9 +2959,9 @@ object Tactics {
           val buildersList = branchBuilders.result()
           val nextState = curState.replaceHead(
             subgoals.result(),
-            solutions => {
+            holes => {
               val kernelBranches = buildersList.map { case (ctor, fieldNames, subId) =>
-                MatchBranch(ctor.name, fieldNames, solutions(subId))
+                MatchBranch(ctor.name, fieldNames, holes(subId))
               }
               Term.Match(indName, paramTerms, baseMotive, targetTerm, kernelBranches)
             },
@@ -3049,9 +3001,9 @@ object Tactics {
           val reflArg = Term.apps(Term.Ctor("Eq", "Refl"), List(indTy, targetTerm))
           val nextState = curState.replaceHead(
             subgoals.result(),
-            solutions => {
+            holes => {
               val kernelBranches = buildersList.map { case (ctor, fieldNames, eqHypTy, subId) =>
-                MatchBranch(ctor.name, fieldNames, Term.Lam(eqHypName, eqHypTy, solutions(subId)))
+                MatchBranch(ctor.name, fieldNames, Term.Lam(eqHypName, eqHypTy, holes(subId)))
               }
               Term.App(Term.Match(indName, paramTerms, eqMotive, targetTerm, kernelBranches), reflArg)
             },
@@ -3287,7 +3239,7 @@ object Tactics {
       val subGoal = ProofGoal(subId, g.label, g.localCtx.push(hypName, hypTy, Some(proofTerm)), Term.shift(g.targetType, 1))
       curState = curState.replaceHead(
         List(subGoal),
-        sols => Term.Let(hypName, hypTy, proofTerm, sols(subId)),
+        holes => Term.Let(hypName, hypTy, proofTerm, holes(subId)),
         subId + 1
       )
     }

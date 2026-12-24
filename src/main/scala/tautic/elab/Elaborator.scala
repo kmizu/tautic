@@ -1303,8 +1303,8 @@ object Elaborator {
             val rhsNorm = NbE.normalize(cleanEnv.kernelEnv, g.localCtx, args(1))
             val foldedTarget = Term.apps(Term.Const("Lt"), List(lhsNorm, rhsNorm))
             // Definitionally equal to g.targetType, so identity proof term is kernel-valid!
-            val newGoal = g.copy(targetType = foldedTarget)
-            st.replaceHead(List(newGoal), children => children(newGoal.goalId), st.nextGoalId)
+            val newGoal = g.copy(goalId = st.nextGoalId, targetType = foldedTarget)
+            st.replaceHead(List(newGoal), holes => holes(newGoal.goalId), st.nextGoalId + 1)
           case _ => st
         }
       }
@@ -1882,6 +1882,9 @@ object Elaborator {
     val expectedVal = evalToValue(env.kernelEnv, localCtx, zonkedExpected)
 
     expr match {
+      case SurfaceExpr.HoleExpr(nameOpt, _) if metaCtx.holesAreGoals =>
+        Right((metaCtx.freshGoal(localCtx, zonkedExpected, nameOpt), env))
+
       case SurfaceExpr.HoleExpr(nameOpt, span) =>
         val holeInfo = HoleInfo(nameOpt, span, localCtx, zonkedExpected)
         env.proofTrace.foreach(_.recordHole(span, env,
@@ -2349,6 +2352,10 @@ object Elaborator {
 
     case SurfaceExpr.CalcExpr(start, steps, span) =>
       elaborateCalc(env, metaCtx, localCtx, start, steps, span)
+
+    case SurfaceExpr.HoleExpr(nameOpt, _) if metaCtx.holesAreGoals =>
+      val tyMeta = metaCtx.freshMeta(localCtx.depth, Term.USort(Sort.Type(0)), Some("holeType"))
+      Right((metaCtx.freshGoal(localCtx, tyMeta, nameOpt), tyMeta, env))
 
     case SurfaceExpr.HoleExpr(nameOpt, span) =>
       val tyMeta = metaCtx.freshMeta(localCtx.depth, Term.USort(Sort.Type(0)), Some("holeType"))

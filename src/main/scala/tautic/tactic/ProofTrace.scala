@@ -5,7 +5,7 @@ import tautic.elab.ElabEnv
 import tautic.syntax.{SurfaceExpr, TacticStmt}
 import tautic.util.{Diagnostic, Span}
 
-/** Optional, per-buffer observation of source tactics. Never retain reconstruction closures. */
+/** Optional, per-buffer observation of source tactics. */
 final class ProofTrace(val file: String) {
   import ProofTrace.*
   private val blocks = ArrayBuffer.empty[Block]
@@ -40,9 +40,12 @@ final class ProofTrace(val file: String) {
 }
 
 object ProofTrace {
-  final case class Snapshot(env: ElabEnv, goals: List[ProofGoal], provisional: Boolean)
+  final case class Snapshot(env: ElabEnv, state: ProofState) {
+    def goals: List[ProofGoal] = state.openGoals
+    def provisional: Boolean = state.usedSorry
+  }
   def snapshot(env: ElabEnv, state: ProofState): Snapshot =
-    Snapshot(env.copy(proofTrace = None), state.openGoals, state.usedSorry)
+    Snapshot(env.copy(proofTrace = None), state)
 
   private def head(e: SurfaceExpr): String = e match {
     case SurfaceExpr.VarExpr(n, _) => " " + n
@@ -54,6 +57,7 @@ object ProofTrace {
     case TacticStmt.Intro(ns, _) => "intro " + ns.mkString(", ")
     case TacticStmt.Exact(e, _) => "exact" + head(e)
     case TacticStmt.Apply(e, _) => "apply" + head(e)
+    case TacticStmt.Refine(e, _) => "refine" + head(e)
     case TacticStmt.Rewrite(es, _, _, _) => "rewrite" + es.map(head).mkString
     case TacticStmt.LeftBranch(_) => "left"
     case TacticStmt.RightBranch(_) => "right"

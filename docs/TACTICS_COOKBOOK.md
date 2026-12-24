@@ -95,6 +95,29 @@ property forwardReasoning(left: Nat, right: Nat, eqLR: left === right):
 }
 ```
 
+### Writing part of the proof with `refine`
+
+`refine(term)` solves the goal with a term, and each `?` or `?name` in it becomes a new goal. `exact` is the case with no holes, and `apply` adds the holes for you:
+
+```scala
+import Prelude.*
+import Nat.*
+
+property viaMiddle(a: Nat, b: Nat, c: Nat, first: a === b, second: b === c): a === c = by {
+  refine(eqTrans(a, b, c, ?left, ?right))
+  exact(first)
+  exact(second)
+}
+
+property hasEqual(n: Nat): exists (m: Nat) => m === n = by {
+  refine(Exists.Intro(?witness, ?proof))
+  exact(n)
+  refl
+}
+```
+
+A later goal can name an earlier one. In `hasEqual`, the second goal is `?witness === n` until `exact(n)` gives the witness, and then it reads `n === n`.
+
 ## Pattern 5: Induction on Recursive Data Types (`Nat`, `List`, `Tree`)
 
 `induction(x)` works on any non-indexed inductive type and generates one induction hypothesis per recursive field (for example, `ihLeft` and `ihRight` on a binary `Tree.Node`):
