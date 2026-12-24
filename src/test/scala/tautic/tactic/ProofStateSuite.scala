@@ -116,7 +116,7 @@ class ProofStateSuite extends FunSuite {
 
   test("the examples in the semantics page have the moves that the page shows") {
     val fence = "(?s)```(\\w+)\n(.*?)```".r
-    val page = Files.readString(Paths.get("docs/TACTIC_SEMANTICS.md"))
+    val page = Files.readString(Paths.get("docs/TACTIC_SEMANTICS.md")).replace("\r\n", "\n")
     val blocks = fence.findAllMatchIn(page.drop(page.indexOf("## Examples"))).map(m => (m.group(1), m.group(2).trim)).toList
     val pairs = blocks.grouped(2).toList
     assertEquals(pairs.map(_.map(_._1)), List(List("scala", "text"), List("scala", "text")))
