@@ -13,12 +13,14 @@ object LlvmCompiler {
     scala.util.Using.resource(getClass.getResourceAsStream(s"/tautic/llvm/$n.c"))(in => new String(in.readAllBytes(), StandardCharsets.UTF_8))
   }.mkString("\n")
 
+  private val Hint = "Run `tautic toolchain install` to download one."
+
   /** The version of a clang that reads the IR, which uses opaque pointers. */
-  private[backend] lazy val clang: Either[String, List[String]] = NativeCompiler.detect(List(List("clang"))) match {
+  private[backend] lazy val clang: Either[String, List[String]] = NativeCompiler.detect(NativeToolchain.command.toList :+ List("clang")) match {
     case Some(cmd) =>
       val version = "version (\\d+)".r.findFirstMatchIn(output(cmd :+ "--version")._2).map(_.group(1).toInt)
-      if (version.exists(_ >= 15)) Right(cmd) else Left("The LLVM backend needs clang 15 or later.")
-    case None => Left("The LLVM backend needs clang 15 or later in PATH.")
+      if (version.exists(_ >= 15)) Right(cmd) else Left(s"The LLVM backend needs clang 15 or later. $Hint")
+    case None => Left(s"The LLVM backend needs clang 15 or later. $Hint")
   }
 
   private def output(cmd: List[String]): (Int, String) = {

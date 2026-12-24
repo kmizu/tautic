@@ -25,6 +25,8 @@ Tautic は「既存の言語に後から外部検証ツールを継ぎ足す」�
 java -jar build/app.jar --label=demo
 ```
 
+`tautic toolchain install` は、`native` と `llvm` に使うコンパイラを `~/.tautic/toolchain`（`TAUTIC_HOME` を指定した場合はその中）にダウンロードします。Visual Studio、Xcode、パッケージマネージャーは要りません。中身は clang 22 と C ライブラリを含む [Zig](https://ziglang.org) 0.17.1 で、ダウンロードは約 100 MB、展開後は約 410 MB です。SHA-256 は決まった値と照合します。インストールすると PATH にあるコンパイラより優先して使います。`tautic toolchain remove` で削除できます。
+
 JVM 版と C 版はともに `AppIO` と `Effect.taut` の `Eff` を実行します。`print` は改行せずに出力をフラッシュします。未処理の `Fail` は標準エラーに出力し、終了コード 1 を返します。JAR には Scala ランタイムが含まれます。
 
 インタープリタ、JVM、C は `BigInt` を任意精度で計算します。C では符号付き 64 ビットに収まる値を直接保持し、範囲を超えたときに十進の多倍長演算に切り替えます。除算はゼロ方向に丸め、`%` は被除数の符号、`bigIntMod` は非負の剰余を使います。除数がゼロならいずれも 0 を返します。

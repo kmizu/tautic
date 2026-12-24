@@ -129,9 +129,20 @@ with tempfile.TemporaryDirectory(prefix=f"Tautic {user} ", ignore_cleanup_errors
     runtime = root / "versions" / version / "runtime/bin" / ("java.exe" if windows else "java")
     if run(runtime, "-jar", app / "dist/Main.jar", "Alice") != "Alice: 5000":
         raise RuntimeError("unexpected JAR output")
+    # PATH has a compiler on some machines, so check which one is used.
+    run(cli, "toolchain", "install")
+    health = json.loads(run(cli, "doctor", "--native", "--json"))
+    native = next(c for c in health["checks"] if c["name"] == "native")
+    if not native["detail"].startswith(str(root / "toolchain")):
+        raise RuntimeError(native)
+    for backend in ("native", "llvm"):
+        run(cli, "compile", "--backend", backend, "-o", app / f"dist/{backend}", cwd=app)
+        exe = app / (f"dist/{backend}.exe" if windows else f"dist/{backend}")
+        if run(exe, "Alice") != "Alice: 5000":
+            raise RuntimeError(f"unexpected {backend} output")
     if not windows:
         run(*install, "--uninstall")
-        if os.path.lexists(cli) or (root / "versions").exists():
+        if os.path.lexists(cli) or (root / "versions").exists() or (root / "toolchain").exists():
             raise RuntimeError("files left after uninstalling")
     server.shutdown()
 print(f"Installer check passed in {time.monotonic() - started:.0f} s")

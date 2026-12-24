@@ -30,6 +30,23 @@ final case class RetrievedSpec(
  *    identifiers, eliminating symbol-hallucination round-trips.
  */
 object SpecRetriever {
+  /** Primitive operations. No module declares them. */
+  private[ai] val builtins = List(
+    "strLen" -> "String => BigInt",
+    "strConcat" -> "String => String => String",
+    "strContains" -> "String => String => Bool",
+    "strSlice" -> "String => BigInt => BigInt => String",
+    "strIndexOf" -> "String => String => BigInt",
+    "strReplace" -> "String => String => String => String",
+    "strTrim" -> "String => String",
+    "strStartsWith" -> "String => String => Bool",
+    "bigIntToString" -> "BigInt => String",
+    "strIsBigInt" -> "String => Bool",
+    "strToBigInt" -> "String => BigInt",
+    "bigIntMod" -> "BigInt => BigInt => BigInt",
+    "BigInt" -> "Type",
+    "String" -> "Type"
+  )
 
   private val StopSymbols: Set[String] = Set(
     "Eq", "Bool", "And", "Or", "Not", "Iff", "True", "False", "Unit", "Exists", "Subset"
@@ -203,22 +220,6 @@ object SpecRetriever {
     }
 
     for (ln <- localNames) consider(ln, Some("local"))
-    val builtins = List(
-      "strLen" -> "String => BigInt",
-      "strConcat" -> "String => String => String",
-      "strContains" -> "String => String => Bool",
-      "strSlice" -> "String => BigInt => BigInt => String",
-      "strIndexOf" -> "String => String => BigInt",
-      "strReplace" -> "String => String => String => String",
-      "strTrim" -> "String => String",
-      "strStartsWith" -> "String => String => Bool",
-      "bigIntToString" -> "BigInt => String",
-      "strIsBigInt" -> "String => Bool",
-      "strToBigInt" -> "String => BigInt",
-      "bigIntMod" -> "BigInt => BigInt => BigInt",
-      "BigInt" -> "Type",
-      "String" -> "Type"
-    )
     for ((bName, bSig) <- builtins) consider(bName, Some(bSig))
     for ((defName, defEntry) <- env.kernelEnv.defs if !LocalNames.isPrivate(defName)) {
       consider(defName, Some(AiDiagnostics.compactShow(defEntry.ty, Nil, 100)))

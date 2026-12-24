@@ -1,0 +1,84 @@
+# Tautic in one page
+
+Tautic looks like Scala with braces, but every function terminates and every `property` is a proof that the checker verifies. Indentation does not matter. One file is one module, and `import Name.*` loads `Name.taut`.
+
+```tautic
+object Shop {
+  import Prelude.*
+  import List.*
+  import String.*
+
+  enum Kind { case Book, Food }
+
+  case class Item(name: String, kind: Kind, price: BigInt)
+
+  def taxRate(kind: Kind): BigInt = {
+    kind match {
+      case Kind.Book => 0z
+      case Kind.Food => 8z
+    }
+  }
+
+  def total(items: List[Item]): BigInt = {
+    items match {
+      case [] => 0z
+      case item :: rest => item.price + total(rest)
+    }
+  }
+
+  def label(item: Item): String = {
+    val name = item.name.trim
+    if (item.price == 0z) name else s"${name}: ${item.price}"
+  }
+
+  #eval total([Item("Tea", Kind.Food, 300z)])
+  property bookIsFree: taxRate(Kind.Book) === 0z = by { refl }
+}
+```
+
+## What differs from Scala
+
+- Braces around every `def` body are required: `def f(x: BigInt): BigInt = { x + 1z }`. Wrap a `do` block too: `= { do { ... } }`.
+- A definition must come before its first use. Put helpers first, or put mutually recursive functions in `mutual { ... }`.
+- There is no `return`, `var`, `while`, `type` alias, tuple syntax, `Map(...)` or `List(...)` constructor call. `if` always needs `else`.
+- A list is `[1z, 2z]`, `[]` or `x :: rest`. A pair is `Pair(a, b)` with `.first` and `.second`.
+- `case x => ...` patterns allow constructors, literals, `_`, `[]` and `x :: rest`. Matches must cover every case.
+- Anonymous functions are `x => x + 1z` or `(a: BigInt, b: BigInt) => a + b`. `xs.map { x => x + 1z }` works.
+- `x.f(y)` is `f(x, y)`, or `f(y, x)` for `map` and `filter`. There is no method library beyond the imported functions, so use `search`.
+
+## Numbers, text and comparison
+
+- `BigInt` is the integer to use in programs. Its literals end in `z`: `0z`, `-3z`. `/` rounds toward zero, `%` takes the sign of the left side, and `bigIntMod` is never negative. Division by zero gives `0z`.
+- `Nat` (`import Nat.*`) has literals `0`, `1` and is for structural recursion and induction. `5 - 7` is `0`. `natToBigInt` and `bigIntToNat` (`import Nat.*`) convert, and a negative number becomes `0`.
+- `==`, `!=`, `<`, `<=` return `Bool`. `==` works on `BigInt`, `Nat` and `String` only. Use `match` for your own types.
+- `===`, `!==`, `and`, `or`, `not`, `forall`, `exists` build propositions for `property`. `a <= b` on `BigInt` can stand for the proposition. On `Nat`, write `Le(a, b)` and `Lt(a, b)` (`import WellFounded.*`).
+- Strings: `"a" + "b"`, `s"n=${n}"`, `.length`, `.trim`, `.contains(t)`, `.startsWith(t)`, `.indexOf(t)`, `.slice(from, until)`, `.replace(old, new)`. In `String.*`: `strSplit(separator, text)`, `strJoin(separator, items)`, `parseBigInt(text): Option[BigInt]`.
+- `Option` has `None` and `Some(x)`. `Result[E, A]` (`import Result.*`) has `Ok(x)` and `Err(e)`. `foldLeft(items, init, (acc, x) => ...)` is in `Verify.*`.
+- `Array[A]` (`import Array.*`): `arrayOf([a, b])`, `arrayGet(xs, i): Option[A]`, `arraySet`, `arrayUpdate`, `arrayPush`, `arraySize`. `Dict[V]` has `String` keys and keeps the order of insertion (`import Dict.*`): `dictEmpty[V]`, `dictGet(d, key): Option[V]`, `dictPut`, `dictUpdate`, `dictRemove`, `dictToList`. Every change returns the new value. Native code changes it in place.
+
+## Recursion
+
+Recursion must go to a part of an argument taken out by `match`, such as `rest` or `n` in `Nat.Succ(n)`. For anything else, use a measure:
+
+```tautic
+import Prelude.*
+import Nat.*
+import WellFounded.*
+
+def halve(n: Nat): Nat = {
+  if (n <= 1) 0 else 1 + halve(n - 2)
+} termination_by { n }
+
+def repeatText(count: Nat, text: String): String = {
+  count match {
+    case Nat.Zero => ""
+    case Nat.Succ(n) => text + repeatText(n, text)
+  }
+}
+```
+
+`BigInt` has no smaller part, so recurse on a `Nat` or a list. `partial def` skips the termination check. A total function or a property cannot use it, and `--total` rejects it.
+
+## Next
+
+Read `proofs` before proving anything, `programs` before writing a `main`.

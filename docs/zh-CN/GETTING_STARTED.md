@@ -34,7 +34,7 @@ tautic run
 | 在 Windows 上卸载 | 删除 `%USERPROFILE%\.tautic`，并从用户 PATH 中移除其中的 `bin` |
 | 使用 Scoop | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
 
-文件安装到 `~/.tautic`，其中的 `bin` 目录会加入 PATH。安装脚本会用 SHA-256 校验下载的文件。支持 Linux（x64、arm64、glibc）、macOS（Apple 芯片、Intel）和 Windows（x64）。在 Alpine Linux 等其他系统上，请安装 JDK 25，并使用[发布页面](https://github.com/kmizu/tautic/releases)中的 `tautic-cli`。`tautic doctor` 可检查安装是否正常。生成原生可执行文件还需要 C 编译器。
+文件安装到 `~/.tautic`，其中的 `bin` 目录会加入 PATH。安装脚本会用 SHA-256 校验下载的文件。支持 Linux（x64、arm64、glibc）、macOS（Apple 芯片、Intel）和 Windows（x64）。在 Alpine Linux 等其他系统上，请安装 JDK 25，并使用[发布页面](https://github.com/kmizu/tautic/releases)中的 `tautic-cli`。`tautic doctor` 可检查安装是否正常。生成原生可执行文件还需要 C 编译器，可用 `tautic toolchain install` 下载（约 100 MB，0.1.10 及以上版本）。
 
 ### 从源代码构建
 

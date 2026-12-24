@@ -1,0 +1,12 @@
+import Prelude.*
+
+def withdraw(balance: BigInt, amount: BigInt): BigInt
+  requires (0z <= amount)
+  requires (amount <= balance)
+  ensures (left => (0z <= left) and (left + amount === balance)) = {
+  balance - amount
+}
+
+def tryWithdraw(balance: BigInt, amount: BigInt): Option[BigInt] = {
+  if ((0z <= amount) && (amount <= balance)) Some(balance - amount) else None
+}

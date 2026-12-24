@@ -13,7 +13,7 @@ Create a verified app with tautic init my-app, then cd my-app and run:
   tautic compile --backend jvm
   java -jar dist/Main.jar Alice
 Editors: point the language server launcher at bin/tautic or bin/tautic.cmd.
-Native compilation requires a C compiler. The JDK is not bundled.
+Native compilation requires a C compiler: run tautic toolchain install. The JDK is not bundled.
 
 https://github.com/kmizu/tautic/tree/v@version@
 Tautic is available under the MIT license. See LICENSE.

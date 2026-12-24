@@ -1,0 +1,7 @@
+import Prelude.*
+import Nat.*
+import List.*
+import Solution.*
+
+property inverse(xs: List[BigInt]): decode(encode(xs)) === xs = by { exact(roundTrip(xs)) }
+property joined: encode([7z, 7z, 7z, 2z, 7z]) === [Run(7z, 2), Run(2z, 0), Run(7z, 0)] = by { refl }

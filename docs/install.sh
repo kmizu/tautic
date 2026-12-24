@@ -86,7 +86,7 @@ add_to_path() {
 uninstall() {
   # Only delete what the installer creates.
   [ -d "${home:?}/versions" ] || fail "no installation in $home"
-  rm -rf "${home:?}/versions"
+  rm -rf "${home:?}/versions" "${home:?}/toolchain"
   rm -f "${home:?}/bin/tautic"
   rmdir "${home:?}/bin" 2>/dev/null || true
   echo "Removed Tautic from $home. You can delete the PATH line in $(profile)."

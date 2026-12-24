@@ -1,0 +1,15 @@
+import Prelude.*
+import List.*
+import String.*
+
+def sizeOf(words: List[String]): BigInt = {
+  words match {
+    case [] => 0z
+    case _ :: rest => 1z + sizeOf(rest)
+  }
+}
+
+def wordCount(text: String): BigInt = {
+  val words = strSplit(" ", text).filter { w => !isEmpty(w) }
+  sizeOf(words)
+}

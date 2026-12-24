@@ -14,7 +14,15 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Test the translation checker
+      - name: Test the documentation scripts
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Check translations against the English pages
         run: python3 scripts/check_translations.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the fonts of the documentation site
+        working-directory: scripts/docs-fonts
+        run: |
+          npm ci --ignore-scripts
+          npm run build

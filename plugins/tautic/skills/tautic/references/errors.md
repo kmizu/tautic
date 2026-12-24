@@ -1,0 +1,29 @@
+# Errors and their usual fix
+
+`check` lists every independent error. A declaration that uses a broken one is skipped, so fix the first errors and check again.
+
+| Code | Meaning | Fix |
+|---|---|---|
+| `P082` | `def` body without braces | `= { ... }`, also around `do { ... }` |
+| `P001`, `P012` | Unexpected token | Often `if` without `else`, `return`, `var` or a tuple type |
+| `E002` | Module not found | `search` without a query lists the modules |
+| `E040` | A `Bool` where a proposition is needed | `(a <= b) === true`, or `Le(a, b)` for `Nat` |
+| `E042` | Type mismatch | Check `0` (`Nat`) against `0z` (`BigInt`), and `==` (`Bool`) against `===` |
+| `E061` | Unknown name | Import its module, move the definition above its use, or `search` for it |
+| `E063` | No such field or method | Methods are imported functions. `search` for one that takes the type |
+| `E066` | A `requires` is not provable at the call | Add the same `requires`, or test with `if` in a function that returns `Option` |
+| `E069` | An `ensures` is not provable | Check the statement with `prove`, or add `by { ... }` after it |
+| `E081` | A type argument is unknown | Write it: `[]` as `List.Nil[String]`, `f[BigInt](x)` |
+| `E090` | The statement is false | Read the counterexample. Change the code or the statement |
+| `E120` | Value used after it moved | See `ownership` |
+| `E034` | Checking computes too much | Prove a general fact by induction. Do not `refl` a huge value |
+| `K001` | Name already used by an imported module | Rename it, or `import Module as M` |
+| `K006` | A type occurs in the argument of its own function field, or nested in another type | Use a separate list type |
+| `K020` | Recursion not seen to end | Recurse on a part from `match`, or add `termination_by { measure }` with `import WellFounded.*` |
+| `K025` | A program inspects a proof | Use `Either` for `or`, `Subset` for `exists` |
+| `K026`, `E071` | A `match` misses a case | Add it, or `case _ => ...` |
+| `K031` | A total definition uses a `partial def` | Make it total, or keep the caller partial |
+| `T010` | `refl` sides differ | `simp`, `omega` or induction. For variables, `refl` is rarely enough |
+| `T015` | Nothing to rewrite | `simp` or `unfold(f)` first, or `rewriteRev` |
+| `T030` | `verify` gave up | Put `?goal` there to see the goal. See `proofs` |
+| `T061` | `arith` used on `BigInt` | `omega` for linear facts |

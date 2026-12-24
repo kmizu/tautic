@@ -1,0 +1,31 @@
+import Prelude.*
+import List.*
+import String.*
+import AppIO.*
+
+def matching(word: String, lines: List[String]): BigInt = {
+  lines match {
+    case [] => 0z
+    case line :: rest => (if (line.contains(word)) 1z else 0z) + matching(word, rest)
+  }
+}
+
+def report(path: String, word: String): AppIO[Unit] = {
+  do {
+    content <- readFile(path)
+    printLine(content match {
+      case None => s"cannot read ${path}"
+      case Some(text) => s"${matching(word, strSplit("\n", text))} matching lines"
+    })
+  }
+}
+
+def main: AppIO[Unit] = {
+  do {
+    args <- getArgs
+    args match {
+      case path :: word :: [] => report(path, word)
+      case _ => printLine("usage: FILE WORD")
+    }
+  }
+}

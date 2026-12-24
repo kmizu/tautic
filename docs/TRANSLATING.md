@@ -32,7 +32,18 @@ python3 scripts/check_translations.py --accept docs/fr/TUTORIAL.md
 1. Add its code and its own name to `docs/languages.json`.
 2. Translate `docs/assets/i18n/en.json`. Put the titles and descriptions of translated pages under `chapters`.
 3. Translate the two required pages, then run `--accept` on them.
-4. Add a column to the terms below and a link to the top of both READMEs.
+4. Add a column to the terms below.
+
+## Previewing the site
+
+```bash
+npm ci --prefix scripts/docs-fonts --ignore-scripts
+npm run build --prefix scripts/docs-fonts
+python3 scripts/site_version.py
+python3 -m http.server --directory docs
+```
+
+The first two commands copy the web fonts to `docs/assets/fonts/`, which is not committed. Without them the page falls back to system fonts. The third writes the version in `build.sbt` to `docs/version.json`, which the header shows and which is not committed either. A language that needs its own font is listed in `loadFont` in `docs/assets/site.js` and in `docs/assets/site.css`.
 
 ## Style
 

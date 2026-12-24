@@ -842,4 +842,89 @@ class ElaboratorTacticsSuite extends FunSuite {
     assert(err.isLeft, "Non-exhaustive String match must be rejected")
     assertEquals(err.left.toOption.get.code, "E071")
   }
+
+  private def checkFails(source: String): tautic.util.Diagnostic =
+    Elaborator.checkSource("test.taut", source, baseEnv) match {
+      case Left(diag) => diag
+      case Right(_)   => fail("Expected an error")
+    }
+
+  test("apply reports an argument that another goal depends on") {
+    val transitivity =
+      """
+        |import Prelude.*
+        |import Nat.*
+        |
+        |property chain(a: Nat, b: Nat, c: Nat, h1: a === b, h2: b === c): a === c = by {
+        |  trans(b)
+        |  exact(h1)
+        |  exact(h2)
+        |}
+      """.stripMargin
+    val failed = checkFails(transitivity + """
+        |property use(a: Nat, b: Nat, c: Nat, h1: a === b, h2: b === c): a === c = by {
+        |  apply(chain)
+        |  exact(b)
+        |  exact(h1)
+        |  exact(h2)
+        |}
+      """.stripMargin)
+    assertEquals(failed.code, "T005")
+    assert(failed.message.contains("argument 'b'"), failed.message)
+    checkOk(transitivity + """
+        |property use(a: Nat, b: Nat, c: Nat, h1: a === b, h2: b === c): a === c = by {
+        |  apply(chain(a, b))
+        |  exact(h1)
+        |  exact(h2)
+        |}
+      """.stripMargin)
+    val witness = checkFails("""
+        |import Prelude.*
+        |import Nat.*
+        |
+        |property same(n: Nat): exists (m: Nat) => m === n = by {
+        |  apply(Exists.Intro)
+        |  exact(n)
+        |  refl
+        |}
+      """.stripMargin)
+    assertEquals(witness.code, "T005")
+  }
+
+  test("a failed unification leaves no partial solution behind") {
+    checkOk("""
+        |import Prelude.*
+        |import Nat.*
+        |
+        |property later(P: Nat => Prop, R: Nat => Prop, h: forall (a: Nat) => P(a) => P(0) => R(a), p1: P(1)): P(0) => R(1) = by {
+        |  apply(h)
+        |  exact(p1)
+        |}
+      """.stripMargin)
+  }
+
+  test("induction shows its hypotheses but not the recursive function behind them") {
+    val failed = checkFails("""
+        |import Prelude.*
+        |import Nat.*
+        |
+        |property impossible(n: Nat): False = by {
+        |  induction(n)
+        |  auto
+        |  auto
+        |}
+      """.stripMargin)
+    assertEquals(failed.code, "T050")
+    val named = checkFails("""
+        |import Prelude.*
+        |import Nat.*
+        |
+        |property impossible(n: Nat): False = by {
+        |  induction(n)
+        |  exact(_ih_n(Nat.Zero))
+        |  exact(ih)
+        |}
+      """.stripMargin)
+    assert(!named.code.startsWith("K"), named.code)
+  }
 }

@@ -1,0 +1,8 @@
+import Prelude.*
+import Solution.*
+
+property inRange(low: BigInt, high: BigInt, x: BigInt, h: low <= high):
+  (low <= clamp(low, high, x)) and (clamp(low, high, x) <= high) = by { exact(clampInRange(low, high, x, h)) }
+property below: clamp(0z, 10z, 0z - 5z) === 0z = by { refl }
+property inside: clamp(0z, 10z, 7z) === 7z = by { refl }
+property above: clamp(0z, 10z, 12z) === 10z = by { refl }

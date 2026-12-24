@@ -1,0 +1,8 @@
+import Prelude.*
+import List.*
+import Solution.*
+
+property areas: totalArea([Shape.Square(3z), Shape.Rect(2z, 5z), Shape.Empty]) === 19z = by { refl }
+property empty: area(Shape.Empty) === 0z = by { exact(emptyArea) }
+property large: describe(Shape.Rect(101z, 1z)) === "large" = by { refl }
+property small: describe(Shape.Square(10z)) === "small" = by { refl }

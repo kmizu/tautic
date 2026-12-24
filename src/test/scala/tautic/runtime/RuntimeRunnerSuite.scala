@@ -32,6 +32,25 @@ class RuntimeRunnerSuite extends FunSuite {
     assertEquals(stdout2.toList, List("Hello, World! Total = $1320"))
   }
 
+  test("Runner executes a partial main") {
+    val file = Files.createTempDirectory("tautic-partial").resolve("Loop.taut")
+    Files.writeString(file,
+      """import Prelude.*
+        |import AppIO.*
+        |partial def echo: AppIO[Unit] = {
+        |  do {
+        |    line <- readLine
+        |    if (line == "") printLine("end") else do { printLine(line) echo }
+        |  }
+        |}
+        |partial def main: AppIO[Unit] = { echo }""".stripMargin)
+    val input = mutable.Queue("a", "b", "")
+    val out = mutable.ListBuffer.empty[String]
+    val host = RuntimeHost.live(Nil).copy(readLine = () => input.dequeue(), printLine = s => { out += s; () })
+    assert(Runner.runFile(file, searchPaths, host).isRight)
+    assertEquals(out.toList, List("a", "b", "end"))
+  }
+
   test("Runner executes AppIO ReadLine, WriteFile, and ReadFile end-to-end") {
     val tmpDir = Files.createTempDirectory("tautic-appio-files")
     val appFile = tmpDir.resolve("FileApp.taut")

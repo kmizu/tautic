@@ -34,7 +34,7 @@ tautic run
 | Unter Windows deinstallieren | Löschen Sie `%USERPROFILE%\.tautic` und entfernen Sie dessen `bin`-Ordner aus dem PATH des Benutzers |
 | Scoop verwenden | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
 
-Die Dateien liegen in `~/.tautic`, dessen Verzeichnis `bin` dem PATH hinzugefügt wird. Das Installationsskript prüft den Download mit SHA-256. Pakete gibt es für Linux (x64, arm64, glibc), macOS (Apple Silicon, Intel) und Windows (x64). Auf anderen Systemen wie Alpine Linux installieren Sie JDK 25 und verwenden `tautic-cli` von der [Release-Seite](https://github.com/kmizu/tautic/releases). `tautic doctor` prüft die Installation. Für native Programme brauchen Sie zusätzlich einen C-Compiler.
+Die Dateien liegen in `~/.tautic`, dessen Verzeichnis `bin` dem PATH hinzugefügt wird. Das Installationsskript prüft den Download mit SHA-256. Pakete gibt es für Linux (x64, arm64, glibc), macOS (Apple Silicon, Intel) und Windows (x64). Auf anderen Systemen wie Alpine Linux installieren Sie JDK 25 und verwenden `tautic-cli` von der [Release-Seite](https://github.com/kmizu/tautic/releases). `tautic doctor` prüft die Installation. Für native Programme brauchen Sie zusätzlich einen C-Compiler: `tautic toolchain install` lädt einen herunter (etwa 100 MB, ab Version 0.1.10).
 
 ### Aus dem Quellcode bauen
 
