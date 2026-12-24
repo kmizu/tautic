@@ -4,13 +4,13 @@ object CheckedCopies {
   def copy(dest: String) = {
     job {
       text <- load("input.txt")
-      save(dest, text)
+      save(dest.clone, text)
       yield dest
     }
   }
 
   def copies(names: List[String]) = {
-    parallel.map(names, limit = 2) { dest => copy(dest) }
+    parallel.map(names, limit = 2) { dest => copy(dest.clone) }
   }
 
   def main = { withArguments(copies) }

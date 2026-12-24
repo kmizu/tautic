@@ -31,7 +31,7 @@ object Sequence {
     xs match {
       case List.Nil => Option.None[A]
       case List.Cons(h, t) =>
-        if (i < 0z) Option.None[A] else if (i == 0z) Option.Some[A](h) else listAt[A](t, i - 1z)
+        if (i < 0z) Option.None[A] else if (i == 0z) Option.Some[A](h.clone) else listAt[A](t, i - 1z)
     }
   }
 

@@ -1,0 +1,45 @@
+# Ownership of run-time values
+
+`tautic own` checks that every value in a program has one owner, so that native code can free it at a point known before the program runs. The planned LLVM backend will require this check and will have no garbage collector.
+
+The check is separate from `tautic check`. Proof checking, JVM output, the current C and Wasm output and extraction to other languages do not need it.
+
+```bash
+tautic own src                       # check files and directories
+tautic own src/Main.taut --signatures # also show how each argument is passed
+tautic own src --json
+```
+
+## The rules
+
+The check looks at the code that remains after proofs and types are erased. A `property` can use a value any number of times.
+
+```tautic
+object Owners {
+  import Prelude.*
+  import List.*
+
+  def label(name: String): String = { "item: " ++ name }
+  def twice(name: String): Pair[String, String] = { Pair(name.clone, name) }
+  def sized(xs: List[String]): Pair[List[String], Nat] = { Pair(xs, length(xs)) }
+}
+```
+
+- **Moving.** Returning a value, storing it in a constructor or passing it to a function that does either moves it. Using it afterwards is an error (`E120`). `Pair(name, name)` is rejected.
+- **Borrowing.** A function that only reads an argument borrows it. This is inferred, and `--signatures` shows the result: `borrow`, `own`, `copy` or `once`. A borrowed value cannot be returned or stored, so there are no lifetime annotations.
+- **Copying.** `BigInt`, `Nat`, `Bool`, `Unit` and non-recursive types built only from them are copied automatically. For everything else write `value.clone`. `clone` is the identity in proofs.
+- **Fields.** Different fields of a value can be moved separately. After `t.a` has moved, `t.b` is still available and `t` as a whole is not.
+- **Order.** Arguments have no effects, so arguments that only read run before those that move. `Pair(xs, length(xs))` is accepted.
+- **Functions.** A function value that gives away something it captured can run once. Passing it where it may run several times is an error. `once` in a signature means that the callee calls the argument at most once. Clone the captured value inside the function to allow more calls.
+- **Callbacks.** A callback receives its argument as owned, unless the caller uses the argument again or the callback returns a copyable result. In those cases the argument is only lent and the callback has to clone it to keep it.
+- **Effects.** The continuation of an `Eff` or `AppIO` operation runs at most once, so it can give away what it captured.
+
+## Sharing
+
+`Rc[A]` in [Rc.taut](../stdlib/Rc.taut) holds a shared, immutable value. `share(x)` creates one, and `r.value` reads it. The content cannot be moved out. In native code, `r.clone` will copy the reference and not the content.
+
+## What the result means
+
+The check does not affect which proofs are accepted, and the kernel does not use it. Its own soundness has not been proved. The analysis covers the whole program at once, because the way a callback is used in one file decides what another file may pass to it.
+
+Jobs passed to `parallel` count as functions that can run several times. A function that builds a job therefore has to clone its arguments inside the job, as [ParallelEffects](../examples/ParallelEffects.taut) does.

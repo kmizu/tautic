@@ -49,7 +49,7 @@ object VerifiedQuota {
       case Option.Some(n) =>
         if ((0z < n) && (n <= 100z)) {
           do {
-            val saved <- liftEff[EffAdd[FileSys, Fail], QuotaEffects, Quota](saveReservation(path, Quota_init, n))
+            val saved <- liftEff[EffAdd[FileSys, Fail], QuotaEffects, Quota](saveReservation(path.clone, Quota_init, n))
             val check <- readFile[QuotaEffects](path)
             check match {
               case Option.Some(text) =>

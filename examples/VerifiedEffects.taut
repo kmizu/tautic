@@ -17,7 +17,7 @@ object VerifiedEffects {
   // FileSys + Fail helper: guaranteed by its type NEVER to touch Console!
   def readRequired(path: String): String + (FileSys, Fail)! = {
     do {
-      val opt <- readFile[EffAdd[FileSys, Fail]](path)
+      val opt <- readFile[EffAdd[FileSys, Fail]](path.clone)
       opt match {
         case Option.Some(content) => pure[EffAdd[FileSys, Fail], String](content)
         case Option.None => raise[EffAdd[FileSys, Fail], String]("Missing file: " ++ path)
@@ -29,7 +29,7 @@ object VerifiedEffects {
   def saveAndLoadReport(path: String, report: String): String + (Console, FileSys, Fail)! = {
     do {
       liftEff[Console, EffAdd[Console, EffAdd[FileSys, Fail]], Unit](logBanner("Report"))
-      writeChecked[EffAdd[Console, EffAdd[FileSys, Fail]]](path, report)
+      writeChecked[EffAdd[Console, EffAdd[FileSys, Fail]]](path.clone, report)
       val loaded <- liftEff[EffAdd[FileSys, Fail], EffAdd[Console, EffAdd[FileSys, Fail]], String](readRequired(path))
       printLine[EffAdd[Console, EffAdd[FileSys, Fail]]]("Saved: " ++ loaded)
       pure[EffAdd[Console, EffAdd[FileSys, Fail]], String](loaded)

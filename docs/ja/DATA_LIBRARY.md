@@ -44,6 +44,7 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 |---|---|---|
 | [Sequence](../../stdlib/Sequence.taut) | `listTake`, `listDrop`, `listAt`, `listFind`, `listAny`, `listAll`, `listCount`, `listChoose`, `listFlatMap`, `listZip`, `reversed` | 添字は 0 始まり。負の添字は None。zip は短い側で終了する。 |
 | [Sequence](../../stdlib/Sequence.taut) | `listTraverse`, `listFoldResult` | 先頭のエラーで停止する。fold は検査した値の中間リストを作らずに集計できる。 |
+| [Rc](../../stdlib/Rc.taut) | `share`, `Rc` | [所有権の検査](OWNERSHIP.md)で使う、共有する不変の値。それ以外の場面では 1 フィールドのレコード。 |
 | [Aggregate](../../stdlib/Aggregate.taut) | `summarize`, `combineSummary`, `sumByKey`, `frequencies`, `distinctStrings`, `groupByKey`, `mapIncrement` | 空の要約は None。グループ内の順序を保持する。文字列マップの検索は線形なので、キーの種類が少ない用途向き。 |
 | [Decimal](../../stdlib/Decimal.taut) | `parseDecimal2`, `formatDecimal2`, `decimalAdd`, `decimalSubtract`, `decimalScale` | 符号付き小数を 100 倍した BigInt として保持。小数点の後は 1〜2 桁。整数も可。空白、指数表記、桁超過は拒否し、丸めない。 |
 | [Calendar](../../stdlib/Calendar.taut) | `parseDate`, `checkedDate`, `validDate`, `formatDate`, `daysBetween`, `nextDay`, `isoWeekday` | グレゴリオ暦の YYYY-MM-DD、0001〜9999 年。演算と整形には検査済みの日付を使う。月曜は 1。日数差は符号付き。 |

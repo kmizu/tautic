@@ -22,7 +22,7 @@ object Map {
       case Map.Empty => Option.None[Value]
       case Map.Bind(k, v, rest) =>
         if (beq(k, key)) {
-          Option.Some[Value](v)
+          Option.Some[Value](v.clone)
         } else {
           mapGet[Value](rest, key)
         }

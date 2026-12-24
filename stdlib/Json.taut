@@ -45,7 +45,7 @@ object Json {
   def jGet(j: Json, targetKey: String): Option[Json] = {
     j match {
       case Json.JObjCons(k, v, rest) =>
-        if (k == targetKey) Option.Some[Json](v) else jGet(rest, targetKey)
+        if (k == targetKey) Option.Some[Json](v.clone) else jGet(rest, targetKey)
       case _ =>
         Option.None[Json]
     }

@@ -30,12 +30,13 @@ object LogPeaks {
 
   def countErrors(path: String): () => Eff[ResourceRow, String] = {
     () => do {
-      count <- foldLines(path, "0") { (acc, line) =>
+      val file = path.clone
+      count <- foldLines(file.clone, "0") { (acc, line) =>
         if (line.contains("ERROR")) Option.Some[String]((strToBigInt(acc) + 1).toString)
         else Option.Some[String](acc)
       }
       count match {
-        case Option.None => raise[ResourceRow, String]("read:" + path)
+        case Option.None => raise[ResourceRow, String]("read:" + file)
         case Option.Some(n) => pure[ResourceRow, String](n)
       }
     }
@@ -66,8 +67,9 @@ object LogPeaks {
   // Baseline: the same files and checks, one outer worker per service.
   def byService(service: String, budget: String): () => Eff[ResourceRow, String] = {
     () => do {
-      done <- nested[ResourceRow](logs(service, budget))
-      yield service
+      val name = service.clone
+      done <- nested[ResourceRow](logs(service.clone, budget.clone))
+      yield name
     }
   }
 

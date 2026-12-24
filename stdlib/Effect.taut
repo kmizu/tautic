@@ -230,7 +230,7 @@ object Effect {
     requires (HasEff[FileSys](E))
     requires (HasEff[Fail](E)) = {
     do {
-      val ok <- writeFile[E](path, content)
+      val ok <- writeFile[E](path.clone, content)
       if (ok) pure[E, Unit](Unit.Mk) else raise[E, Unit]("Write failed: " ++ path)
     }
   }
@@ -239,7 +239,7 @@ object Effect {
     requires (HasEff[FileSys](E))
     requires (HasEff[Fail](E)) = {
     do {
-      val ok <- replaceFile[E](path, content)
+      val ok <- replaceFile[E](path.clone, content)
       if (ok) pure[E, Unit](Unit.Mk) else raise[E, Unit]("Replace failed: " ++ path)
     }
   }
@@ -344,7 +344,7 @@ object Effect {
       case List.Nil => Option.None[String]
       case List.Cons(entry, rest) =>
         if (entry.path == path) {
-          Option.Some[String](entry.content)
+          Option.Some[String](entry.content.clone)
         } else {
           fsRead(rest, path)
         }
@@ -512,7 +512,7 @@ object Effect {
         simulateBounded[E, A](k(r), afterWrite(world, p, c, committed(r)), pending, canRead, canWrite, limit)
       }
       case Eff.GetArgs(_, k) =>
-        simulateBounded[E, A](k(world.args), world, pending, canRead, canWrite, limit)
+        simulateBounded[E, A](k(world.args.clone), world, pending, canRead, canWrite, limit)
     }
   }
 

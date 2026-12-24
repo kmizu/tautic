@@ -44,6 +44,7 @@ Import only what you need, for example `import Calendar.*`.
 |---|---|---|
 | [Sequence](../stdlib/Sequence.taut) | `listTake`, `listDrop`, `listAt`, `listFind`, `listAny`, `listAll`, `listCount`, `listChoose`, `listFlatMap`, `listZip`, `reversed` | Lists use zero-based indices. Negative indices return None. Zip stops at the shorter input. |
 | [Sequence](../stdlib/Sequence.taut) | `listTraverse`, `listFoldResult` | Stop at the first error. Fold combines validation and aggregation without a list of intermediate values. |
+| [Rc](../stdlib/Rc.taut) | `share`, `Rc` | A shared immutable value for [ownership checking](OWNERSHIP.md). Everywhere else it is a record with one field. |
 | [Aggregate](../stdlib/Aggregate.taut) | `summarize`, `combineSummary`, `sumByKey`, `frequencies`, `distinctStrings`, `groupByKey`, `mapIncrement` | Empty summaries return None. Grouping preserves input order. String maps use linear lookup, best for few distinct keys. |
 | [Decimal](../stdlib/Decimal.taut) | `parseDecimal2`, `formatDecimal2`, `decimalAdd`, `decimalSubtract`, `decimalScale` | Signed decimal with 0–2 fractional digits stored in hundredths as BigInt. Rejects whitespace, exponents and excess precision. No rounding. |
 | [Calendar](../stdlib/Calendar.taut) | `parseDate`, `checkedDate`, `validDate`, `formatDate`, `daysBetween`, `nextDay`, `isoWeekday` | Gregorian YYYY-MM-DD, years 0001–9999. Use validated dates for arithmetic and formatting. Monday is 1. Day differences are signed. |

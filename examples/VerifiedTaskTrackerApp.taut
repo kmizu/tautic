@@ -128,7 +128,7 @@ object VerifiedTaskTrackerApp {
   }
 
   def renderDashboard(s: TrackerState, statusFilter: String): String = {
-    val visible = filterTasks(statusFilter, s.tasks)
+    val visible = filterTasks(statusFilter, s.tasks.clone)
     val taskItems = map[Task, Html](renderTaskItem, visible)
     htmlPage(
       "Tautic Verified Task Tracker",
@@ -161,7 +161,7 @@ object VerifiedTaskTrackerApp {
       case Result.Ok(Pair.Mk(cleanTitle, validPrio)) => {
         val next = addValidatedTask(s, cleanTitle, validPrio)
         if (asJson) {
-          StepOut[TrackerState](next, createdJson(stateSummaryJson(next, next.tasks)))
+          StepOut[TrackerState](next, createdJson(stateSummaryJson(next, next.tasks.clone)))
         } else {
           StepOut[TrackerState](next, redirectTo("/"))
         }
@@ -206,14 +206,14 @@ object VerifiedTaskTrackerApp {
   }
 
   def completeTaskById(s: TrackerState, targetId: BigInt): StepOut[TrackerState] = {
-    val (changed, nextTasks) = markTaskDone(s.tasks, targetId)
+    val (changed, nextTasks) = markTaskDone(s.tasks.clone, targetId)
     if (changed && (1z <= s.openCount)) {
       val next = s.copy(
         openCount = s.openCount - 1z,
         doneCount = s.doneCount + 1z,
         tasks = nextTasks
       )
-      StepOut[TrackerState](next, okJson(stateSummaryJson(next, next.tasks)))
+      StepOut[TrackerState](next, okJson(stateSummaryJson(next, next.tasks.clone)))
     } else {
       StepOut[TrackerState](s, badRequest("Task not found or already completed"))
     }
@@ -249,7 +249,7 @@ object VerifiedTaskTrackerApp {
       case "/" =>
         okHtml(renderDashboard(s, filter))
       case "/api/tasks" => {
-        val visible = filterTasks(filter, s.tasks)
+        val visible = filterTasks(filter, s.tasks.clone)
         okJson(stateSummaryJson(s, visible))
       }
       case _ =>

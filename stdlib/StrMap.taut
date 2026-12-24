@@ -24,7 +24,7 @@ object StrMap {
       case StrMap.Empty => Option.None[Value]
       case StrMap.Bind(k, v, rest) =>
         if (k == key) {
-          Option.Some[Value](v)
+          Option.Some[Value](v.clone)
         } else {
           strMapGet[Value](rest, key)
         }

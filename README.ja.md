@@ -130,6 +130,7 @@ Web 版（日本語 / English）: https://kmizu.github.io/tautic/#ja/home
 - [IO・副作用プログラムの形式検証](docs/ja/IO_VERIFICATION.md)
 - [カーネル・型エラー解決ガイド](docs/ja/TROUBLESHOOTING.md)
 - [CoC / CIC 入門：プログラム検証器の正体](docs/ja/COC_CIC.md)
+- [実行時の値の所有権](docs/ja/OWNERSHIP.md)
 - [信頼カーネルのアーキテクチャ](docs/ja/KERNEL.md)
 - [Lean 4 によるカーネル検証と反例](docs/ja/KERNEL_VERIFICATION.md)（`sbt verifyLean`）
 

@@ -122,6 +122,7 @@ Browse online (English / 日本語) at https://kmizu.github.io/tautic/ or read d
 - [Verifying Effectful & IO Programs](docs/IO_VERIFICATION.md) / [IO・副作用プログラムの形式検証](docs/ja/IO_VERIFICATION.md)
 - [Kernel & Type Error Guide](docs/TROUBLESHOOTING.md) / [カーネル・型エラー解決ガイド](docs/ja/TROUBLESHOOTING.md)
 - [CoC & CIC: Inside the Program Verifier](docs/COC_CIC.md) / [CoC / CIC 入門：プログラム検証器の正体](docs/ja/COC_CIC.md)
+- [Ownership of run-time values](docs/OWNERSHIP.md) / [実行時の値の所有権](docs/ja/OWNERSHIP.md)
 - [Trusted Kernel Architecture](docs/KERNEL.md) / [信頼カーネルのアーキテクチャ](docs/ja/KERNEL.md)
 - [Lean 4 kernel checks](verification/lean/README.md) (`sbt verifyLean`)
 - [AI Agent Guide](docs/AI_AGENT_GUIDE.md) / [AI エージェント連携ガイド](docs/ja/AI_AGENT_GUIDE.md)

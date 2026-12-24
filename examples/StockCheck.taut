@@ -9,7 +9,7 @@ object StockCheck {
   case class StockItem(sku: String, available: BigInt)
 
   def readStock(j: Json): Result[DecodeError, StockItem] = {
-    decodeField[String]("sku", decodeString, j) match {
+    decodeField[String]("sku", decodeString, j.clone) match {
       case Result.Err(e) => Result.Err[DecodeError, StockItem](e)
       case Result.Ok(sku) => decodeField[BigInt]("stock", decodeInteger, j) match {
         case Result.Err(e) => Result.Err[DecodeError, StockItem](e)

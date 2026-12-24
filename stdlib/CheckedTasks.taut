@@ -35,7 +35,7 @@ object CheckedTasks {
     status match returning (result: AccessCheck) => (checkClaims(mine, rest) === result) => Prepared {
       case AccessCheck.Clear =>
         (safe: checkClaims(mine, rest) === AccessCheck.Clear) =>
-          Prepared.Ready(append[Claim](mine, rest), Group.Add(mine, rest, job, group, safe))
+          Prepared.Ready(append[Claim](mine.clone, rest.clone), Group.Add(mine, rest, job, group, safe))
       case AccessCheck.Invalid(c) =>
         (p: checkClaims(mine, rest) === AccessCheck.Invalid(c)) =>
           Prepared.Rejected("invalid:" ++ name ++ ":" ++ keyOf(c))
@@ -63,7 +63,7 @@ object CheckedTasks {
       // No child can run. Deliver the error to the parent exactly once.
       case Prepared.Rejected(reason) =>
         parallel[ResourceRow](1z, [], (ignored: Either[String, List[String]]) =>
-          finish(Either.Left[String, List[String]](reason)))
+          finish(Either.Left[String, List[String]](reason.clone)))
     }
   }
 

@@ -87,7 +87,7 @@ object AppIO {
       case AppIO.WriteFile(_, _, next) =>
         runAppIO[A](next(true), world)
       case AppIO.GetArgs(next) =>
-        runAppIO[A](next(world.args), world)
+        runAppIO[A](next(world.args.clone), world)
     }
   }
 

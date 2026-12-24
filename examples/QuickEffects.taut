@@ -6,7 +6,7 @@ object QuickEffects {
       name <- readLine()
       if (name == "") yield "empty"
       val message = "Hello " + name
-      printLine(message)
+      printLine(message.clone)
       yield message
     }
   }
