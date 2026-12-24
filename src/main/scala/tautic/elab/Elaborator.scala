@@ -87,7 +87,8 @@ final case class ElabEnv(
   proofTrace: Option[tautic.tactic.ProofTrace] = None,
   sourceOverrides: Map[Path, String] = Map.empty,
   onSource: Option[(ModuleSurface, List[TopDecl]) => Unit] = None,
-  log: Option[DiagnosticLog] = None
+  log: Option[DiagnosticLog] = None,
+  qualifiedOnly: Map[(Int, String), String] = Map.empty
 ) {
   def callbackModes(name: String): List[List[String]] =
     ownership.get(name).toList.flatMap(_.modes.map(_.callback.toList.flatten.map(
@@ -166,7 +167,8 @@ object Elaborator {
       }
       parsed.flatMap { decls =>
         initialEnv.onSource.foreach(_(surface, decls))
-        elaborateDecls(initialEnv.copy(operators = surface.visible, searchPaths = paths), decls)
+        elaborateDecls(initialEnv.copy(operators = surface.visible, searchPaths = paths,
+          qualifiedOnly = surface.qualifiedOnly), decls).map(_.copy(qualifiedOnly = initialEnv.qualifiedOnly)).left.map(LocalNames.readable)
       }
     }
   }
@@ -267,7 +269,7 @@ object Elaborator {
     case TopDecl.ModuleDecl(moduleName, innerDecls, _) =>
       elaborateDecls(env.copy(loadedModules = env.loadedModules + moduleName), innerDecls)
 
-    case TopDecl.ImportDecl(moduleName, _, span) =>
+    case TopDecl.ImportDecl(moduleName, _, span, _) =>
       if (env.loadedModules.contains(moduleName)) {
         Right(env)
       } else {
@@ -2738,6 +2740,10 @@ object Elaborator {
   // Name Resolution, Implicit Arguments, Calls & Dot Notation (UFCS / Records)
   // ===========================================================================
 
+  private def privateHint(env: ElabEnv, name: String): Option[String] =
+    Option.when(env.kernelEnv.defs.keysIterator.exists(n => LocalNames.isPrivate(n) && LocalNames.readable(n) == name))(
+      s"'$name' is private to the file that declares it")
+
   private def resolveIdentifier(
     env: ElabEnv,
     metaCtx: MetaContext,
@@ -2761,6 +2767,11 @@ object Elaborator {
       } else {
         return Right((baseTerm, varType, env))
       }
+    }
+
+    env.qualifiedOnly.get((span.start.offset, name)).foreach { spelling =>
+      return Left(Diagnostic(Diagnostic.Severity.Error, "E061", s"Undefined identifier '$name'", span,
+        hint = Some(s"Write '$spelling', or import the module without 'as'")))
     }
 
     if (env.ownership.get(name).exists(_.restricted))
@@ -2835,7 +2846,8 @@ object Elaborator {
       case None => tautic.ai.SpecRetriever.didYouMean(env, localCtx.names, name, limit = 5)
     }
     val hintOpt =
-      if (suggestions.isEmpty) None
+      if (privateHint(env, name).nonEmpty) privateHint(env, name)
+      else if (suggestions.isEmpty) None
       else Some(s"Did you mean: ${suggestions.map(_._1).mkString(", ")}?")
     val aiJsonOpt =
       if (suggestions.isEmpty) None
@@ -2885,6 +2897,10 @@ object Elaborator {
         }
       case SurfaceExpr.VarExpr(modName, _) if env.loadedModules.contains(modName) && env.kernelEnv.contains(member) =>
         return resolveIdentifier(env, metaCtx, localCtx, member, insertImplicits, span)
+      case SurfaceExpr.VarExpr(modName, _) if env.loadedModules.contains(modName) &&
+          !env.kernelEnv.contains(modName) && !localCtx.entries.exists(_.name == modName) =>
+        return Left(Diagnostic(Diagnostic.Severity.Error, "E061", s"Module '$modName' has no public name '$member'", span,
+          hint = privateHint(env, member)))
       case _ => ()
     }
 

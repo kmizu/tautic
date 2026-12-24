@@ -12,7 +12,7 @@ object VerifiedEcommerceApp {
 
   def InitialStock: BigInt = { 10z }
   def InitialMoney: BigInt = { 10_000z }
-  def ItemPrice: BigInt    = { 1_500z }
+  def ItemPrice: BigInt = { 1_500z }
 
   enum OrderStatus: Type {
     case Draft
@@ -25,12 +25,12 @@ object VerifiedEcommerceApp {
 
   def statusName(st: OrderStatus): String = {
     st match {
-      case OrderStatus.Draft     => "Draft"
-      case OrderStatus.Reserved  => "Reserved"
-      case OrderStatus.Paid      => "Paid"
-      case OrderStatus.Shipped   => "Shipped"
+      case OrderStatus.Draft => "Draft"
+      case OrderStatus.Reserved => "Reserved"
+      case OrderStatus.Paid => "Paid"
+      case OrderStatus.Shipped => "Shipped"
       case OrderStatus.Cancelled => "Cancelled"
-      case OrderStatus.Refunded  => "Refunded"
+      case OrderStatus.Refunded => "Refunded"
     }
   }
 
@@ -166,21 +166,21 @@ object VerifiedEcommerceApp {
     req.method match {
       case HttpMethod.Get =>
         req.path match {
-          case "/"          => StepOut[ShopState](s, okHtml(renderShopPage(s)))
+          case "/" => StepOut[ShopState](s, okHtml(renderShopPage(s)))
           case "/api/state" => StepOut[ShopState](s, okJson(shopJson(s)))
-          case _            => StepOut[ShopState](s, notFound("Route not found"))
+          case _ => StepOut[ShopState](s, notFound("Route not found"))
         }
       case HttpMethod.Post =>
         req.path match {
           case "/api/reserve" => doReserve(s)
-          case "/api/pay"     => doPay(s)
-          case "/api/ship"    => doShip(s)
-          case "/api/cancel"  => doCancel(s)
-          case "/api/refund"  => doRefund(s)
-          case "/api/new"     => doNewOrder(s)
-          case _              => StepOut[ShopState](s, notFound("Route not found"))
+          case "/api/pay" => doPay(s)
+          case "/api/ship" => doShip(s)
+          case "/api/cancel" => doCancel(s)
+          case "/api/refund" => doRefund(s)
+          case "/api/new" => doNewOrder(s)
+          case _ => StepOut[ShopState](s, notFound("Route not found"))
         }
-      case HttpMethod.Put    => StepOut[ShopState](s, notFound("Method not allowed"))
+      case HttpMethod.Put => StepOut[ShopState](s, notFound("Method not allowed"))
       case HttpMethod.Delete => StepOut[ShopState](s, notFound("Method not allowed"))
     }
   }

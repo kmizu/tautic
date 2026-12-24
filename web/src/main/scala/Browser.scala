@@ -8,7 +8,7 @@ import tautic.elab.{ElabEnv, Elaborator, LibraryImage}
 import tautic.extract.Erasure
 import tautic.lsp.InfoView
 import tautic.platform.Path
-import tautic.syntax.{Operator, SurfaceHeader, SurfaceModules, TopDecl}
+import tautic.syntax.{LocalNames, Operator, SurfaceHeader, SurfaceModules, TopDecl}
 import tautic.tactic.ProofTrace
 import tautic.util.Json
 
@@ -70,7 +70,8 @@ object Browser {
           case List(TopDecl.ModuleDecl(name, body, _)) => (Some(name), body)
           case _ => (None, parsed)
         }
-        val env = initial.copy(operators = surface.visible, searchPaths = paths, loadedModules = module.toSet)
+        val env = initial.copy(operators = surface.visible, searchPaths = paths, loadedModules = module.toSet,
+          qualifiedOnly = surface.qualifiedOnly)
         val (imports, local) = declarations.span(_.isInstanceOf[TopDecl.ImportDecl])
         if (imports.isEmpty || surface.dependencies.contains(path))
           Elaborator.elaborateDecls(env, declarations)
@@ -80,7 +81,7 @@ object Browser {
             case Some((previous, verified)) if previous == key =>
               Right(verified.copy(proofTrace = initial.proofTrace, sourceOverrides = initial.sourceOverrides))
             case _ =>
-              val names = imports.collect { case TopDecl.ImportDecl(n, _, _) => n }
+              val names = imports.collect { case d: TopDecl.ImportDecl => d.moduleName }
               val pristine = surface.dependencies.nonEmpty && surface.dependencies.forall { p =>
                 originals.get(p).exists(s => initial.sourceOverrides.get(p).contains(s))
               } && module.forall(m => !surface.dependencies.contains(Path.of("stdlib", m + ".taut")))
@@ -97,7 +98,8 @@ object Browser {
                 verified
               }
           }
-          prefix.flatMap(Elaborator.elaborateDecls(_, local))
+          // The qualified names depend on the text after the imports, which the cache key leaves out.
+          prefix.flatMap(e => Elaborator.elaborateDecls(e.copy(qualifiedOnly = env.qualifiedOnly), local))
         }
       }
     }
@@ -115,7 +117,7 @@ object Browser {
     val trace = new ProofTrace(file)
     val env = ElabEnv(searchPaths = List(Path.of("stdlib"), Path.of("examples")),
       sourceOverrides = sources.updated(Path.of(file), text), proofTrace = Some(trace), holeCollectionMode = true)
-    val result = checkBuffer(file, text, env)
+    val result = checkBuffer(file, text, env).left.map(LocalNames.readable)
     view = Some(new InfoView(trace, result.toOption, result.left.toOption))
     checked = result.toOption.filter(_.holes.isEmpty)
     val steps = trace.entries.toList.flatMap(_.steps.map(_.span.toJson))

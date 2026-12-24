@@ -12,16 +12,16 @@ object SalesReport {
 
   case class Sale(date: CivilDate, shop: String, amount: Decimal2)
 
-  def decodeSale(row: DataRow): Result[String,Sale] = {
-    val shop = strTrim(columnOr(row,"shop",""))
+  def decodeSale(row: DataRow): Result[String, Sale] = {
+    val shop = strTrim(columnOr(row, "shop", ""))
     if (isEmpty(shop)) {
-      Result.Err[String,Sale](rowError(row.number,"missing shop"))
+      Result.Err[String, Sale](rowError(row.number, "missing shop"))
     } else {
-      parseDate(columnOr(row,"date","")) match {
-        case Option.None => Result.Err[String,Sale](rowError(row.number,"invalid date"))
-        case Option.Some(d) => parseDecimal2(columnOr(row,"amount","")) match {
-          case Option.None => Result.Err[String,Sale](rowError(row.number,"invalid amount"))
-          case Option.Some(a) => Result.Ok[String,Sale](Sale(d,shop,a))
+      parseDate(columnOr(row, "date", "")) match {
+        case Option.None => Result.Err[String, Sale](rowError(row.number, "invalid date"))
+        case Option.Some(d) => parseDecimal2(columnOr(row, "amount", "")) match {
+          case Option.None => Result.Err[String, Sale](rowError(row.number, "invalid amount"))
+          case Option.Some(a) => Result.Ok[String, Sale](Sale(d, shop, a))
         }
       }
     }
@@ -31,26 +31,26 @@ object SalesReport {
     [entry.first, formatDecimal2(Decimal2(entry.second))]
   }
 
-  def addSale(start: CivilDate, acc: StrMap[BigInt], row: DataRow): Result[String,StrMap[BigInt]] = {
+  def addSale(start: CivilDate, acc: StrMap[BigInt], row: DataRow): Result[String, StrMap[BigInt]] = {
     decodeSale(row) match {
-      case Result.Err(e) => Result.Err[String,StrMap[BigInt]](e)
+      case Result.Err(e) => Result.Err[String, StrMap[BigInt]](e)
       case Result.Ok(x) =>
-        if (daysBetween(start,x.date) < 0z) Result.Ok[String,StrMap[BigInt]](acc)
-        else Result.Ok[String,StrMap[BigInt]](mapIncrement(acc,x.shop,x.amount.minor))
+        if (daysBetween(start, x.date) < 0z) Result.Ok[String, StrMap[BigInt]](acc)
+        else Result.Ok[String, StrMap[BigInt]](mapIncrement(acc, x.shop, x.amount.minor))
     }
   }
 
   def reportTotals(totals: StrMap[BigInt]): String = {
-    val entries = reversed[Pair[String,BigInt]](strMapToList[BigInt](totals))
-    val body = map[Pair[String,BigInt],List[String]](reportRow,entries)
-    renderCsv(List.Cons[List[String]](["shop","total"], body))
+    val entries = reversed[Pair[String, BigInt]](strMapToList[BigInt](totals))
+    val body = map[Pair[String, BigInt], List[String]](reportRow, entries)
+    renderCsv(List.Cons[List[String]](["shop", "total"], body))
   }
 
   def salesReport(start: CivilDate, input: String): String = {
     parseRecords(input) match {
       case Result.Err(e) => "error: " ++ e
-      case Result.Ok(rows) => listFoldResult[String,DataRow,StrMap[BigInt]](
-        (acc: StrMap[BigInt]) => (row: DataRow) => addSale(start,acc,row),strMapEmpty[BigInt],rows) match {
+      case Result.Ok(rows) => listFoldResult[String, DataRow, StrMap[BigInt]](
+        (acc: StrMap[BigInt]) => (row: DataRow) => addSale(start, acc, row), strMapEmpty[BigInt], rows) match {
         case Result.Err(e) => "error: " ++ e
         case Result.Ok(totals) => reportTotals(totals)
       }
@@ -60,9 +60,9 @@ object SalesReport {
   def configuredReport(settings: String, input: String): String = {
     parseConfig(settings) match {
       case Result.Err(e) => "error: " ++ e
-      case Result.Ok(cfg) => parseDate(strMapGetOrElse[String](cfg,"since","")) match {
+      case Result.Ok(cfg) => parseDate(strMapGetOrElse[String](cfg, "since", "")) match {
         case Option.None => "error: expected since=YYYY-MM-DD"
-        case Option.Some(start) => salesReport(start,input)
+        case Option.Some(start) => salesReport(start, input)
       }
     }
   }
@@ -72,13 +72,13 @@ object SalesReport {
       case Option.None => "error: cannot read settings"
       case Option.Some(settings) => data match {
         case Option.None => "error: cannot read sales"
-        case Option.Some(text) => configuredReport(settings,text)
+        case Option.Some(text) => configuredReport(settings, text)
       }
     }
   }
 
   def argPath(args: List[String], i: BigInt, fallback: String): String = {
-    listAt[String](args,i) match {
+    listAt[String](args, i) match {
       case Option.None => fallback
       case Option.Some(s) => s
     }
@@ -87,9 +87,9 @@ object SalesReport {
   def main: AppIO[Unit] = {
     do {
       val args <- getArgs
-      val cfg <- readFile(argPath(args,0z,"report.conf"))
-      val data <- readFile(argPath(args,1z,"sales.csv"))
-      printLine(reportFiles(cfg,data))
+      val cfg <- readFile(argPath(args, 0z, "report.conf"))
+      val data <- readFile(argPath(args, 1z, "sales.csv"))
+      printLine(reportFiles(cfg, data))
     }
   }
 

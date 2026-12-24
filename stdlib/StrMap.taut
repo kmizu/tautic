@@ -33,7 +33,7 @@ object StrMap {
 
   def strMapContains[Value](m: StrMap[Value], key: String): Bool = {
     strMapGet[Value](m, key) match {
-      case Option.None    => false
+      case Option.None => false
       case Option.Some(_) => true
     }
   }
@@ -52,7 +52,7 @@ object StrMap {
 
   def strMapGetOrElse[Value](m: StrMap[Value], key: String, fallback: Value): Value = {
     strMapGet[Value](m, key) match {
-      case Option.None    => fallback
+      case Option.None => fallback
       case Option.Some(v) => v
     }
   }
@@ -75,21 +75,21 @@ object StrMap {
 
   def strMapSize[Value](m: StrMap[Value]): BigInt = {
     m match {
-      case StrMap.Empty           => 0z
+      case StrMap.Empty => 0z
       case StrMap.Bind(_, _, rest) => 1z + strMapSize[Value](rest)
     }
   }
 
   def strMapKeys[Value](m: StrMap[Value]): List[String] = {
     m match {
-      case StrMap.Empty           => List.Nil[String]
+      case StrMap.Empty => List.Nil[String]
       case StrMap.Bind(k, _, rest) => List.Cons[String](k, strMapKeys[Value](rest))
     }
   }
 
   def strMapValues[Value](m: StrMap[Value]): List[Value] = {
     m match {
-      case StrMap.Empty           => List.Nil[Value]
+      case StrMap.Empty => List.Nil[Value]
       case StrMap.Bind(_, v, rest) => List.Cons[Value](v, strMapValues[Value](rest))
     }
   }

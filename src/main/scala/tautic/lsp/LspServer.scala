@@ -7,7 +7,7 @@ import java.nio.file.{Path, Paths}
 import scala.collection.mutable
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.kernel.Pretty
-import tautic.syntax.{Operator, SurfaceModules}
+import tautic.syntax.{LocalNames, Operator, SurfaceModules}
 import tautic.util.{Diagnostic, Json, Span}
 
 /**
@@ -31,7 +31,8 @@ final class LspServer(searchPaths: List[Path]) {
     env: Option[ElabEnv],
     definitions: Definitions,
     parsed: Boolean,
-    infoView: InfoView
+    infoView: InfoView,
+    names: LocalNames
   )
 
   // Include failed lookup candidates so creating a missing module also repairs importers.
@@ -94,6 +95,7 @@ final class LspServer(searchPaths: List[Path]) {
             "renameProvider" -> Json.obj("prepareProvider" -> Json.Bool(true)),
             "referencesProvider" -> Json.Bool(true),
             "documentHighlightProvider" -> Json.Bool(true),
+            "documentFormattingProvider" -> Json.Bool(true),
             "definitionProvider" -> Json.Bool(true),
             "workspaceSymbolProvider" -> Json.Bool(true),
             "documentSymbolProvider" -> Json.Bool(true),
@@ -181,6 +183,19 @@ final class LspServer(searchPaths: List[Path]) {
           }
         }
         (idOpt.map(id => rpcResult(id, items.getOrElse(Json.Arr(Nil)))).toList, false)
+
+      case Some("textDocument/formatting") =>
+        // A file with a lexical error stays as it is. Its diagnostics say why.
+        val edits = params.field("textDocument").flatMap(_.field("uri")).flatMap(_.asString).flatMap(docs.get).toList.flatMap { doc =>
+          tautic.tooling.Formatter.format(doc.fileName, doc.text).toOption.filter(_ != doc.text).map { text =>
+            val lines = doc.text.split("\n", -1)
+            Json.obj("range" -> Json.obj(
+              "start" -> Json.obj("line" -> Json.Num(0), "character" -> Json.Num(0)),
+              "end" -> Json.obj("line" -> Json.Num(lines.length - 1), "character" -> Json.Num(lines.last.length))),
+              "newText" -> Json.Str(text))
+          }
+        }
+        (idOpt.map(id => rpcResult(id, Json.Arr(edits))).toList, false)
 
       case Some(method @ ("textDocument/hover" | "tautic/infoview")) =>
         val uri = params.field("textDocument").flatMap(_.field("uri")).flatMap(_.asString).getOrElse("")
@@ -414,6 +429,7 @@ final class LspServer(searchPaths: List[Path]) {
       onLookup = (p, site) => sites.getOrElseUpdate(p, site))
     dependencies(uri) = sites.keySet.toSet
     val operators = surface.toOption.map(_.visible).getOrElse(Map.empty[String, Operator])
+    val names = surface.fold(_ => LocalNames.none, _.names)
     val parsed = surface.left.map(List(_)).flatMap(_.parseAll())
     val parsedDecls = parsed.getOrElse(Nil)
     val trace = new tautic.tactic.ProofTrace(fileName)
@@ -423,9 +439,10 @@ final class LspServer(searchPaths: List[Path]) {
       proofTrace = Some(trace), onSource = Some(definitions.addImport))
     val diags = mutable.ListBuffer.empty[Json]
 
-    parsed.flatMap(ds => Elaborator.collectErrors(initEnv.copy(operators = operators))(Elaborator.elaborateDecls(_, ds))) match {
+    parsed.flatMap(ds => Elaborator.collectErrors(initEnv.copy(operators = operators,
+      qualifiedOnly = surface.fold(_ => Map.empty, _.qualifiedOnly)))(Elaborator.elaborateDecls(_, ds))) match {
       case Left(errors) =>
-        docs(uri) = DocState(uri, fileName, text, operators, Vector.empty, None, definitions, parsed.isRight, new InfoView(trace, None, Some(errors.head)))
+        docs(uri) = DocState(uri, fileName, text, operators, Vector.empty, None, definitions, parsed.isRight, new InfoView(trace, None, Some(errors.head)), names)
         for (diag <- errors) {
           val imported = scala.util.Try(Path.of(diag.span.file).toAbsolutePath.normalize()).toOption
             .filterNot(p => filePath(uri).contains(p)).flatMap(p => sites.get(p).map(site => p -> site))
@@ -442,11 +459,11 @@ final class LspServer(searchPaths: List[Path]) {
       case Right(env) =>
         val info = new InfoView(trace, Some(env), None)
         docs(uri) = DocState(uri, fileName, text, operators,
-          surface.toOption.map(_.symbolReferences).getOrElse(Vector.empty), Some(env), definitions, true, info)
+          surface.toOption.map(_.symbolReferences).getOrElse(Vector.empty), Some(env), definitions, true, info, names)
         // Publish informational diagnostics for open `?holes` with tactic suggestions
         for (h <- env.holes if h.span.file == fileName) {
           val sugs = info.suggestionsAt(h.span).take(3).mkString(", ")
-          val goalStr = Pretty.show(h.expectedType, h.localCtx.names)
+          val goalStr = LocalNames.readable(Pretty.show(h.expectedType, h.localCtx.names))
           val msg = s"Open proof hole ?${h.name.getOrElse("_")} : $goalStr" +
             (if (sugs.nonEmpty) s" (try: $sugs)" else "")
           diags += Json.obj(
@@ -479,9 +496,9 @@ final class LspServer(searchPaths: List[Path]) {
         }.getOrElse(wordAt(doc.text, line0, char0))
         if (word.isEmpty) None
         else {
-          env.kernelEnv.defs.get(word).map { entry =>
+          env.kernelEnv.defs.get(doc.names.global(word)).map { entry =>
             val kw = if (entry.isProperty) "property" else if (entry.isPartial) "partial def" else "def"
-            val tyStr = Pretty.show(entry.ty)
+            val tyStr = LocalNames.readable(Pretty.show(entry.ty))
             val axNote =
               if (entry.axiomsUsed.isEmpty) "axiom-free"
               else s"axioms: ${entry.axiomsUsed.toList.sorted.mkString(", ")}"
@@ -510,7 +527,7 @@ final class LspServer(searchPaths: List[Path]) {
     val keywords = List(
       "def", "property", "enum", "case class", "import", "requires", "ensures",
       "assert", "refine", "prove", "refl", "by", "calc", "match", "if", "else",
-      "termination_by", "decreasing_by", "partial def", "mutual", "forall", "exists", "and", "or", "BigInt"
+      "termination_by", "decreasing_by", "partial def", "private", "mutual", "forall", "exists", "and", "or", "BigInt"
     ).map { kw =>
       Json.obj("label" -> Json.Str(kw), "kind" -> Json.Num(14)) // Keyword = 14
     }
@@ -523,14 +540,16 @@ final class LspServer(searchPaths: List[Path]) {
       Json.obj("label" -> Json.Str(tac), "kind" -> Json.Num(15), "detail" -> Json.Str("tactic")) // Snippet/tactic
     }
 
-    val envItems = docs.get(uri).flatMap(_.env).toList.flatMap { env =>
-      val defs = env.kernelEnv.defs.values.toList.filterNot(_.name.startsWith("$")).sortBy(_.name).map { d =>
+    val envItems = docs.get(uri).flatMap(d => d.env.map(d.names -> _)).toList.flatMap { (names, env) =>
+      val defs = env.kernelEnv.defs.values.toList.filterNot { d =>
+        d.name.startsWith("$") || (LocalNames.isPrivate(d.name) && names.global(LocalNames.readable(d.name)) != d.name)
+      }.sortBy(_.name).map { d =>
         Json.obj(
-          "label" -> Json.Str(d.name),
+          "label" -> Json.Str(LocalNames.readable(d.name)),
           "kind" -> Json.Num(3), // Function = 3
           "detail" -> Json.Str(env.argumentModes(d.name) match {
-            case Nil => Pretty.show(d.ty)
-            case modes => modes.mkString("(", ", ", ") ") + Pretty.show(d.ty)
+            case Nil => LocalNames.readable(Pretty.show(d.ty))
+            case modes => modes.mkString("(", ", ", ") ") + LocalNames.readable(Pretty.show(d.ty))
           })
         )
       }

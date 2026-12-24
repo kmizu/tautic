@@ -1,6 +1,7 @@
 package tautic.tactic
 
 import tautic.kernel.*
+import tautic.syntax.LocalNames
 import tautic.util.Json
 
 /**
@@ -44,7 +45,7 @@ final case class ProofGoal(
     val visibleEntries = List.newBuilder[(String, String)]
     for (entry <- entriesOuterToInner) {
       if (!isInternalSynthetic(entry.name)) {
-        val prettyTy = Pretty.show(entry.ty, prefixNames)
+        val prettyTy = LocalNames.readable(Pretty.show(entry.ty, prefixNames))
         visibleEntries += (entry.name -> prettyTy)
       }
       prefixNames = entry.name :: prefixNames
@@ -57,7 +58,7 @@ final case class ProofGoal(
     }
     sb.append("  ----------------------------------------\n")
     val normTarget = NbE.normalize(kernelEnv, localCtx, targetType)
-    sb.append(s"  ⊢ ${Pretty.show(normTarget, localCtx.names)}\n")
+    sb.append(s"  ⊢ ${LocalNames.readable(Pretty.show(normTarget, localCtx.names))}\n")
     sb.toString
   }
 
@@ -69,7 +70,7 @@ final case class ProofGoal(
       if (!isInternalSynthetic(entry.name)) {
         hypotheses += Json.obj(
           "name" -> Json.Str(entry.name),
-          "type" -> Json.Str(Pretty.show(entry.ty, prefixNames))
+          "type" -> Json.Str(LocalNames.readable(Pretty.show(entry.ty, prefixNames)))
         )
       }
       prefixNames = entry.name :: prefixNames
@@ -80,8 +81,8 @@ final case class ProofGoal(
       "label" -> Json.Str(label),
       "goalShape" -> Json.Str(goalShape(kernelEnv)),
       "hypotheses" -> Json.Arr(hypotheses.result()),
-      "target" -> Json.Str(Pretty.show(targetType, localCtx.names)),
-      "normalizedTarget" -> Json.Str(Pretty.show(normTarget, localCtx.names))
+      "target" -> Json.Str(LocalNames.readable(Pretty.show(targetType, localCtx.names))),
+      "normalizedTarget" -> Json.Str(LocalNames.readable(Pretty.show(normTarget, localCtx.names)))
     )
   }
 }

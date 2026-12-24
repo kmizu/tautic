@@ -4,6 +4,7 @@ import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path, Paths}
 import java.util.jar.{Attributes, JarEntry, JarFile, JarOutputStream, Manifest}
+import scala.util.Try
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.{Erasure, ExtractedType, Scala3Emitter}
 
@@ -136,7 +137,7 @@ object NativeCompiler {
   ): Either[String, CompileResult] = {
     val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath, StandardCharsets.UTF_8)) else None
     Elaborator.checkFile(filePath, ElabEnv(searchPaths = searchPaths)) match {
-      case Left(diag) => Left(diag.formatHuman(sourceOpt))
+      case Left(diag) => Left(diag.formatHuman(Try(Files.readString(Path.of(diag.span.file))).toOption.orElse(sourceOpt)))
       case Right(env) =>
         val modName = filePath.getFileName.toString.stripSuffix(".taut").replaceAll("[^A-Za-z0-9_]", "_")
         Erasure.extract(env, Erasure.ExtractionOptions(moduleName = modName, requireAxiomFree = strict, requireTotal = total)) match {

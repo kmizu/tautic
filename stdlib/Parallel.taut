@@ -10,7 +10,7 @@ object Parallel {
   // exactly once on the parent, after the last worker has exited.
   enum Parallel[E]: Type {
     case Jobs(ev: HasEff[Async](E), share: HasEff[SharedIO](E), width: BigInt, children: List[Unit => Eff[E, String]],
-      finish: Either[String, List[String]] => Eff[E, Unit], limits: List[Pair[BigInt,BigInt]])
+      finish: Either[String, List[String]] => Eff[E, Unit], limits: List[Pair[BigInt, BigInt]])
   }
 
   def parallel[E](width: BigInt, children: List[Unit => Eff[E, String]],
@@ -20,7 +20,7 @@ object Parallel {
     Parallel.Jobs[E](prove, prove, width, children, finish, [])
   }
 
-  def jobCount[E](jobs: List[Unit => Eff[E,String]]): BigInt = {
+  def jobCount[E](jobs: List[Unit => Eff[E, String]]): BigInt = {
     jobs match {
       case List.Nil => 0z
       case List.Cons(_, tail) => 1z + jobCount[E](tail)
@@ -28,7 +28,7 @@ object Parallel {
   }
 
   // An empty descriptor selects the original barrier scheduler.
-  def validChunks(chunks: List[Pair[BigInt,BigInt]], remaining: BigInt): Bool = {
+  def validChunks(chunks: List[Pair[BigInt, BigInt]], remaining: BigInt): Bool = {
     chunks match {
       case List.Nil => remaining == 0z
       case List.Cons(c, tail) =>
@@ -37,7 +37,7 @@ object Parallel {
     }
   }
 
-  def validLimits(limits: List[Pair[BigInt,BigInt]], size: BigInt): Bool = {
+  def validLimits(limits: List[Pair[BigInt, BigInt]], size: BigInt): Bool = {
     limits match {
       case List.Nil => true
       case List.Cons(_, _) => validChunks(limits, size)
@@ -49,12 +49,12 @@ object Parallel {
     index: BigInt, pending: List[String]): EffResult[List[String]] = {
     children match {
       case List.Nil =>
-        EffResult[List[String]](Either.Right[String,List[String]](reverseOutput(pending, [])), world)
+        EffResult[List[String]](Either.Right[String, List[String]](reverseOutput(pending, [])), world)
       case List.Cons(child, rest) => {
         val r = runEffect[E, String](child(Unit.Mk), world)
         r.outcome match {
           case Either.Left(msg) =>
-            EffResult[List[String]](Either.Left[String,List[String]]("child:" ++ bigIntToString(index) ++ ":" ++ msg), r.world)
+            EffResult[List[String]](Either.Left[String, List[String]]("child:" ++ bigIntToString(index) ++ ":" ++ msg), r.world)
           case Either.Right(v) => serialChildren[E](rest, r.world, index + 1z, v :: pending)
         }
       }
@@ -65,7 +65,7 @@ object Parallel {
     group match {
       case Parallel.Jobs(_, _, width, children, finish, limits) =>
         if (width < 1z || width > 64z || !validLimits(limits, jobCount[E](children)))
-          runEffect[E, Unit](finish(Either.Left[String,List[String]]("width")), world)
+          runEffect[E, Unit](finish(Either.Left[String, List[String]]("width")), world)
         else {
           val r = serialChildren[E](children, world, 0z, [])
           runEffect[E, Unit](finish(r.outcome), r.world)

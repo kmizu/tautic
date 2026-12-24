@@ -16,9 +16,10 @@ final case class Operator(name: String, fixity: String, precedence: Int, associa
   ) ++ symbol.toList.map(s => "symbol" -> Json.Str(s)))
 }
 
-final case class HeaderImport(module: String, only: Option[List[String]], span: Span)
+final case class HeaderImport(module: String, only: Option[List[String]], span: Span, alias: Option[String] = None)
 final case class ModuleHeader(module: String, imports: List[HeaderImport],
-                              declarations: List[String], operators: List[Operator]) {
+                              declarations: List[String], operators: List[Operator],
+                              hidden: Set[String] = Set.empty) {
   private[syntax] def fields: List[(String, Json)] = List(
     "module" -> Json.Str(module),
     "imports" -> Json.Arr(imports.map(i => Json.Str(i.module))),
@@ -61,6 +62,7 @@ object SurfaceHeader {
     val imports = List.newBuilder[HeaderImport]
     val declarations = List.newBuilder[String]
     val operators = mutable.LinkedHashMap.empty[String, Operator]
+    val hidden = mutable.Set.empty[String]
     var module = file.replace('\\', '/').split('/').lastOption.getOrElse(file).stripSuffix(".taut")
 
     def operator(i: Int, fixity: String): Int = {
@@ -129,7 +131,12 @@ object SurfaceHeader {
             val start = i
             val target = name(i + 1)
             i += 2
-            val only = if (kind(i) != Dot) None else {
+            val alias = (kind(i), kind(i + 1)) match {
+              case (Ident("as"), Ident(n)) if n.head.isUpper => i += 2; Some(n)
+              case (Ident("as"), _) => error(i + 1, "Expected a capitalized name after 'as'", "P006")
+              case _ => None
+            }
+            val only = if (alias.nonEmpty || kind(i) != Dot) None else {
               i += 1
               kind(i) match {
                 case Star => i += 1; None
@@ -150,18 +157,28 @@ object SurfaceHeader {
                 case _ => error(i, "Expected import selector", "P006")
               }
             }
-            imports += HeaderImport(target, only, tokens(start).span)
+            imports += HeaderImport(target, only, tokens(start).span, alias)
           case Ident(f @ ("prefix" | "infix")) if kind(i + 1) == LParen && kind(close(i + 1) + 1) == KwDef =>
             i = operator(i, f)
           case KwEnum | KwClass | KwDef | KwProperty | KwSpec | KwVal | KwAxiom | Ident("machine")
               if kind(i + 1).isInstanceOf[Ident] =>
-            declarations += name(i + 1)
+            // `partial` may stand between `private` and `def`.
+            val before = if (i > 0 && kind(i - 1) == KwPartial) i - 2 else i - 1
+            if (before >= 0 && kind(before) == Ident("private")) hidden += name(i + 1)
+            else declarations += name(i + 1)
             i += 2
           case _ => i = if (close(i) >= 0) close(i) + 1 else i + 1
         }
       }
     }
     scanRange(0, end)
-    Right(ModuleHeader(module, imports.result(), declarations.result(), operators.values.toList))
+    val header = ModuleHeader(module, imports.result(), declarations.result(), operators.values.toList, hidden.toSet)
+    val aliases = header.imports.filter(_.alias.nonEmpty)
+    for (imp <- aliases; n <- imp.alias) {
+      if (header.declarations.contains(n) || n == module ||
+          aliases.exists(o => o.alias.contains(n) && o.module != imp.module))
+        break(Left(Diagnostic(Diagnostic.Severity.Error, "P091", s"The import alias '$n' already names something else in this file", imp.span)))
+    }
+    Right(header)
   }
 }

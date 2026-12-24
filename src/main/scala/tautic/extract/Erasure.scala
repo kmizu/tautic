@@ -46,6 +46,22 @@ enum ExtractedExpr {
   )
 }
 
+object ExtractedExpr {
+  /** A run of `Nat.Succ` long enough that nested code would strain the target's compiler. */
+  object LongNat {
+    def unapply(expr: ExtractedExpr): Option[(Int, ExtractedExpr)] = {
+      var count = 0
+      var rest = expr
+      var more = true
+      while (more) rest match {
+        case ECtor("Nat", "Succ", _, List(n)) => count += 1; rest = n
+        case _ => more = false
+      }
+      Option.when(count > 16)((count, rest))
+    }
+  }
+}
+
 final case class ExtractedDefDecl(
   name: String,
   typeParams: List[String],

@@ -22,7 +22,7 @@ object HelloApp {
     requires (subtotal.value <= 1_000_000z)
     requires (0z <= tax.value)
     requires (tax.value <= 100_000z)
-    ensures  (total => total.value === subtotal.value + tax.value) = {
+    ensures (total => total.value === subtotal.value + tax.value) = {
     i32Add(subtotal, tax)
   }
 
@@ -43,7 +43,7 @@ object HelloApp {
     do {
       val args <- getArgs
       val name: String = args match {
-        case List.Nil        => "World"
+        case List.Nil => "World"
         case List.Cons(h, _) => h
       }
       val receipt: String = formatReceipt(name, i32(1200z), i32(120z))

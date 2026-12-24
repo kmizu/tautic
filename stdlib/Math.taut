@@ -18,7 +18,7 @@ object Math {
 
   def powBigInt(base: BigInt, exp: Nat): BigInt = {
     exp match {
-      case Nat.Zero    => 1z
+      case Nat.Zero => 1z
       case Nat.Succ(k) => base * powBigInt(base, k)
     }
   }

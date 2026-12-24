@@ -9,7 +9,7 @@ object JsonDecode {
   // Use JSON Pointer escaping so keys containing '/' or '~' stay unambiguous.
   case class DecodeError(pointer: String, reason: String)
 
-  def pointerPart(s: String): String = { strReplace(strReplace(s,"~","~0"),"/","~1") }
+  def pointerPart(s: String): String = { strReplace(strReplace(s, "~", "~0"), "/", "~1") }
 
   def underKey(key: String, e: DecodeError): DecodeError = {
     DecodeError("/" ++ pointerPart(key) ++ e.pointer, e.reason)
@@ -19,88 +19,88 @@ object JsonDecode {
     (if (isEmpty(e.pointer)) "<root>" else e.pointer) ++ ": " ++ e.reason
   }
 
-  def decodeString(j: Json): Result[DecodeError,String] = {
+  def decodeString(j: Json): Result[DecodeError, String] = {
     j match {
-      case Json.JStr(s) => Result.Ok[DecodeError,String](s)
-      case _ => Result.Err[DecodeError,String](DecodeError("","expected string"))
+      case Json.JStr(s) => Result.Ok[DecodeError, String](s)
+      case _ => Result.Err[DecodeError, String](DecodeError("", "expected string"))
     }
   }
 
-  def decodeBool(j: Json): Result[DecodeError,Bool] = {
+  def decodeBool(j: Json): Result[DecodeError, Bool] = {
     j match {
-      case Json.JBool(b) => Result.Ok[DecodeError,Bool](b)
-      case _ => Result.Err[DecodeError,Bool](DecodeError("","expected boolean"))
+      case Json.JBool(b) => Result.Ok[DecodeError, Bool](b)
+      case _ => Result.Err[DecodeError, Bool](DecodeError("", "expected boolean"))
     }
   }
 
-  def decodeInteger(j: Json): Result[DecodeError,BigInt] = {
+  def decodeInteger(j: Json): Result[DecodeError, BigInt] = {
     j match {
-      case Json.JInt(n) => Result.Ok[DecodeError,BigInt](n)
-      case _ => Result.Err[DecodeError,BigInt](DecodeError("","expected integer"))
+      case Json.JInt(n) => Result.Ok[DecodeError, BigInt](n)
+      case _ => Result.Err[DecodeError, BigInt](DecodeError("", "expected integer"))
     }
   }
 
-  def decodeNullable[A](read: Json => Result[DecodeError,A], j: Json): Result[DecodeError,Option[A]] = {
+  def decodeNullable[A](read: Json => Result[DecodeError, A], j: Json): Result[DecodeError, Option[A]] = {
     j match {
-      case Json.JNull => Result.Ok[DecodeError,Option[A]](Option.None[A])
+      case Json.JNull => Result.Ok[DecodeError, Option[A]](Option.None[A])
       case _ => read(j) match {
-        case Result.Err(e) => Result.Err[DecodeError,Option[A]](e)
-        case Result.Ok(x) => Result.Ok[DecodeError,Option[A]](Option.Some[A](x))
+        case Result.Err(e) => Result.Err[DecodeError, Option[A]](e)
+        case Result.Ok(x) => Result.Ok[DecodeError, Option[A]](Option.Some[A](x))
       }
     }
   }
 
-  def decodeField[A](key: String, read: Json => Result[DecodeError,A], j: Json): Result[DecodeError,A] = {
+  def decodeField[A](key: String, read: Json => Result[DecodeError, A], j: Json): Result[DecodeError, A] = {
     j match {
-      case Json.JObjEmpty => Result.Err[DecodeError,A](underKey(key,DecodeError("","missing field")))
-      case Json.JObjCons(k,v,rest) =>
+      case Json.JObjEmpty => Result.Err[DecodeError, A](underKey(key, DecodeError("", "missing field")))
+      case Json.JObjCons(k, v, rest) =>
         if (k == key) {
-          if (jGet(rest,key) match { case Option.None => false case Option.Some(_) => true }) {
-            Result.Err[DecodeError,A](underKey(key,DecodeError("","duplicate field")))
+          if (jGet(rest, key) match { case Option.None => false case Option.Some(_) => true }) {
+            Result.Err[DecodeError, A](underKey(key, DecodeError("", "duplicate field")))
           } else {
             read(v) match {
-              case Result.Err(e) => Result.Err[DecodeError,A](underKey(key,e))
-              case Result.Ok(x) => Result.Ok[DecodeError,A](x)
+              case Result.Err(e) => Result.Err[DecodeError, A](underKey(key, e))
+              case Result.Ok(x) => Result.Ok[DecodeError, A](x)
             }
           }
         } else {
-          decodeField[A](key,read,rest)
+          decodeField[A](key, read, rest)
         }
-      case _ => Result.Err[DecodeError,A](DecodeError("","expected object"))
+      case _ => Result.Err[DecodeError, A](DecodeError("", "expected object"))
     }
   }
 
-  def decodeItems[A](read: Json => Result[DecodeError,A], j: Json, i: BigInt): Result[DecodeError,List[A]] = {
+  def decodeItems[A](read: Json => Result[DecodeError, A], j: Json, i: BigInt): Result[DecodeError, List[A]] = {
     j match {
-      case Json.JArrEmpty => Result.Ok[DecodeError,List[A]](List.Nil[A])
-      case Json.JArrCons(v,t) => read(v) match {
-        case Result.Err(e) => Result.Err[DecodeError,List[A]](underKey(bigIntToString(i),e))
-        case Result.Ok(x) => decodeItems[A](read,t,i + 1z) match {
-          case Result.Err(e) => Result.Err[DecodeError,List[A]](e)
-          case Result.Ok(xs) => Result.Ok[DecodeError,List[A]](List.Cons[A](x,xs))
+      case Json.JArrEmpty => Result.Ok[DecodeError, List[A]](List.Nil[A])
+      case Json.JArrCons(v, t) => read(v) match {
+        case Result.Err(e) => Result.Err[DecodeError, List[A]](underKey(bigIntToString(i), e))
+        case Result.Ok(x) => decodeItems[A](read, t, i + 1z) match {
+          case Result.Err(e) => Result.Err[DecodeError, List[A]](e)
+          case Result.Ok(xs) => Result.Ok[DecodeError, List[A]](List.Cons[A](x, xs))
         }
       }
-      case _ => Result.Err[DecodeError,List[A]](DecodeError("","expected array"))
+      case _ => Result.Err[DecodeError, List[A]](DecodeError("", "expected array"))
     }
   }
 
-  def decodeArray[A](read: Json => Result[DecodeError,A], j: Json): Result[DecodeError,List[A]] = {
-    decodeItems[A](read,j,0z)
+  def decodeArray[A](read: Json => Result[DecodeError, A], j: Json): Result[DecodeError, List[A]] = {
+    decodeItems[A](read, j, 0z)
   }
 
-  def decodeDocument[A](read: Json => Result[DecodeError,A], s: String): Result[String,A] = {
+  def decodeDocument[A](read: Json => Result[DecodeError, A], s: String): Result[String, A] = {
     jsonParse(s) match {
-      case Result.Err(e) => Result.Err[String,A](e)
+      case Result.Err(e) => Result.Err[String, A](e)
       case Result.Ok(j) => read(j) match {
-        case Result.Err(e) => Result.Err[String,A](showDecodeError(e))
-        case Result.Ok(x) => Result.Ok[String,A](x)
+        case Result.Err(e) => Result.Err[String, A](showDecodeError(e))
+        case Result.Ok(x) => Result.Ok[String, A](x)
       }
     }
   }
 
   property pointerEscape: pointerPart("a/b~c") === "a~1b~0c" = by { refl }
-  property integerDecode(n: BigInt): decodeInteger(jInt(n)) === Result.Ok[DecodeError,BigInt](n) = by { refl }
-  property rejectDuplicateField: decodeField[Bool]("ok",decodeBool,jObj([jField("ok",jBool(true)),jField("ok",jBool(false))])) ===
-    Result.Err[DecodeError,Bool](DecodeError("/ok","duplicate field")) = by { refl }
-  property nullValue: decodeNullable[String](decodeString,jNull) === Result.Ok[DecodeError,Option[String]](Option.None[String]) = by { refl }
+  property integerDecode(n: BigInt): decodeInteger(jInt(n)) === Result.Ok[DecodeError, BigInt](n) = by { refl }
+  property rejectDuplicateField: decodeField[Bool]("ok", decodeBool, jObj([jField("ok", jBool(true)), jField("ok", jBool(false))])) ===
+    Result.Err[DecodeError, Bool](DecodeError("/ok", "duplicate field")) = by { refl }
+  property nullValue: decodeNullable[String](decodeString, jNull) === Result.Ok[DecodeError, Option[String]](Option.None[String]) = by { refl }
 }

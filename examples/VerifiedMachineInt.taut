@@ -12,7 +12,7 @@ object VerifiedMachineInt {
     requires (priceA.value <= 1_000_000z)
     requires (0z <= priceB.value)
     requires (priceB.value <= 1_000_000z)
-    ensures  (total => total.value === priceA.value + priceB.value) = {
+    ensures (total => total.value === priceA.value + priceB.value) = {
     i32Add(priceA, priceB)
   }
 
@@ -20,7 +20,7 @@ object VerifiedMachineInt {
   def withdraw(balance: Int64, amount: Int64): Int64
     requires (0z <= amount.value)
     requires (amount.value <= balance.value)
-    ensures  (next => 0z <= next.value) = {
+    ensures (next => 0z <= next.value) = {
     i64Sub(balance, amount)
   }
 

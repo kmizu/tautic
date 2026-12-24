@@ -28,7 +28,7 @@ object ScalaStyle {
     }
   }
 
-  def main = { labels(["ok", "  ERROR timeout ", "ERROR retry", ]) }
+  def main = { labels(["ok", "  ERROR timeout ", "ERROR retry",]) }
 
   property magnitude: abs(-3z) === 3z = by { refl }
   property invoked: delayed() === "ok" = by { refl }

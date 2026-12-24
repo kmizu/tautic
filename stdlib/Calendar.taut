@@ -60,11 +60,11 @@ object Calendar {
     else checkedDate(d.year + 1z, 1z, 1z)
   }
 
-  property leapCentury: parseDate("2000-02-29") === Option.Some[CivilDate](CivilDate(2000z,2z,29z)) = by { refl }
+  property leapCentury: parseDate("2000-02-29") === Option.Some[CivilDate](CivilDate(2000z, 2z, 29z)) = by { refl }
   property commonCentury: parseDate("1900-02-29") === Option.None[CivilDate] = by { refl }
-  property leapSpan: daysBetween(CivilDate(2024z,2z,28z), CivilDate(2024z,3z,1z)) === 2z = by { refl }
-  property yearSpan: daysBetween(CivilDate(2023z,12z,31z), CivilDate(2024z,1z,1z)) === 1z = by { refl }
-  property epochThursday: isoWeekday(CivilDate(1970z,1z,1z)) === 4z = by { refl }
-  property lastDay: nextDay(CivilDate(9999z,12z,31z)) === Option.None[CivilDate] = by { refl }
-  property earlyDate: formatDate(CivilDate(1z,1z,1z)) === "0001-01-01" = by { refl }
+  property leapSpan: daysBetween(CivilDate(2024z, 2z, 28z), CivilDate(2024z, 3z, 1z)) === 2z = by { refl }
+  property yearSpan: daysBetween(CivilDate(2023z, 12z, 31z), CivilDate(2024z, 1z, 1z)) === 1z = by { refl }
+  property epochThursday: isoWeekday(CivilDate(1970z, 1z, 1z)) === 4z = by { refl }
+  property lastDay: nextDay(CivilDate(9999z, 12z, 31z)) === Option.None[CivilDate] = by { refl }
+  property earlyDate: formatDate(CivilDate(1z, 1z, 1z)) === "0001-01-01" = by { refl }
 }

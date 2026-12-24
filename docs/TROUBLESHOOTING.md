@@ -72,6 +72,10 @@ case List.Cons(head, tail) =>
 
 `check`, `build`, `verify-project`, CI reports and editors list every independent error in a file. After an error, declarations that mention the broken name are skipped, so their errors appear only once the first is fixed. Checking stops at a failed import, `object` or `machine`, and at a failed `@simp`, hint or well-founded declaration, because later proofs may depend on it.
 
+## `E061` — A Name Is Private or Needs an Alias
+
+`'x' is private to the file that declares it` means that another file declares `x` with `private`. Remove `private` there, or use a public function from that file. `Write 'L.x'` means that the module was imported with `import Module as L`. Write the prefix, or add `import Module.*`.
+
 ## `T010` — Reflexivity (`refl`) Failed
 
 **Cause:** `refl` closes `lhs === rhs` only when both sides reduce to the exact same normal form by computation.

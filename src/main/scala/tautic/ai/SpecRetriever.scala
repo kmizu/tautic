@@ -3,6 +3,7 @@ package tautic.ai
 import scala.collection.mutable
 import tautic.elab.ElabEnv
 import tautic.kernel.*
+import tautic.syntax.LocalNames
 import tautic.util.Json
 
 final case class RetrievedSpec(
@@ -92,7 +93,8 @@ object SpecRetriever {
     if (goalSyms.isEmpty) return Nil
 
     val candidates = List.newBuilder[RetrievedSpec]
-    for ((name, defEntry) <- env.kernelEnv.defs if defEntry.isProperty && defEntry.axiomsUsed.isEmpty) {
+    for ((name, defEntry) <- env.kernelEnv.defs if defEntry.isProperty && defEntry.axiomsUsed.isEmpty &&
+         !LocalNames.isPrivate(name)) {
       val (arity, body) = peelPiBody(defEntry.ty)
       val bodySyms = mutable.LinkedHashSet.empty[String]
       collectSymbols(body, bodySyms)
@@ -122,7 +124,8 @@ object SpecRetriever {
     val qTokens = query.trim.toLowerCase.split("[\\s,._()\\[\\]]+").filter(_.nonEmpty).toSet
     if (qTokens.isEmpty) return Nil
     val out = List.newBuilder[RetrievedSpec]
-    for ((name, defEntry) <- env.kernelEnv.defs if defEntry.isProperty && defEntry.axiomsUsed.isEmpty) {
+    for ((name, defEntry) <- env.kernelEnv.defs if defEntry.isProperty && defEntry.axiomsUsed.isEmpty &&
+         !LocalNames.isPrivate(name)) {
       val sig = AiDiagnostics.compactShow(defEntry.ty, Nil, 180)
       val nameLower = name.toLowerCase
       val sigLower = sig.toLowerCase
@@ -217,7 +220,7 @@ object SpecRetriever {
       "String" -> "Type"
     )
     for ((bName, bSig) <- builtins) consider(bName, Some(bSig))
-    for ((defName, defEntry) <- env.kernelEnv.defs) {
+    for ((defName, defEntry) <- env.kernelEnv.defs if !LocalNames.isPrivate(defName)) {
       consider(defName, Some(AiDiagnostics.compactShow(defEntry.ty, Nil, 100)))
     }
     for ((indName, indEntry) <- env.kernelEnv.inductives) {

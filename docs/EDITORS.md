@@ -60,6 +60,8 @@ Open [ScalaStyle.taut](../examples/ScalaStyle.taut). Find `abs` in the outline, 
 
 In [Symbols.taut](../examples/Symbols.taut), `<+>` and its mandatory alphabetic alias `plus` refer to one definition. Inspect the syntax interface with `tautic surface examples/Symbols.taut --json`.
 
+Run **Format Document** in VS Code or **format buffer** in Zed to apply the same layout as [`tautic fmt`](TOOLING.md). This needs a CLI built from this checkout.
+
 ## Following a proof with InfoView
 
 Use the CLI built from this checkout. Release v0.1.1 and earlier lack the InfoView protocol. Update the VS Code extension as well.

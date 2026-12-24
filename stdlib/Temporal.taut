@@ -13,21 +13,21 @@ object Temporal {
 
   def Always[State](P: State => Prop, trace: List[State]): Prop = {
     trace match {
-      case List.Nil            => True
-      case List.Cons(s, rest)  => P(s) and Always[State](P, rest)
+      case List.Nil => True
+      case List.Cons(s, rest) => P(s) and Always[State](P, rest)
     }
   }
 
   def Eventually[State](P: State => Prop, trace: List[State]): Prop = {
     trace match {
-      case List.Nil           => False
+      case List.Nil => False
       case List.Cons(s, rest) => P(s) or Eventually[State](P, rest)
     }
   }
 
   def Until[State](P: State => Prop, Q: State => Prop, trace: List[State]): Prop = {
     trace match {
-      case List.Nil           => False
+      case List.Nil => False
       case List.Cons(s, rest) => Q(s) or (P(s) and Until[State](P, Q, rest))
     }
   }
@@ -37,7 +37,7 @@ object Temporal {
       case List.Nil => True
       case List.Cons(_, rest) =>
         rest match {
-          case List.Nil         => True
+          case List.Nil => True
           case List.Cons(s2, _) => P(s2)
         }
     }

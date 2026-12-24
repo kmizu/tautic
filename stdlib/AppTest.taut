@@ -7,7 +7,7 @@ object AppTest {
   // Latest binding wins. Failed writes leave the entire history intact.
   case class TestFile(path: String, text: String)
   case class TestWorld(args: List[String], stdin: List[String], stdout: String,
-                       files: List[TestFile], denied: List[String])
+    files: List[TestFile], denied: List[String])
   case class TestResult[A](value: A, world: TestWorld)
 
   def lookupFile(files: List[TestFile], path: String): Option[String] = {

@@ -138,6 +138,14 @@ const imported = await load(
   build('local/Client.taut', 'import Helper.*\ndef main: BigInt = { answer }'),
 );
 assert.equal(await run(imported), 99n);
+// The cached import prefix must not keep the positions of names that need an alias.
+install({ ...sources, 'local/Helper.taut': 'object Helper { private def base: BigInt = { 9z }\ndef answer: BigInt = { base } }' });
+for (const gap of ['', '\n\n']) {
+  const aliased = 'import Helper as H\n' + gap + 'private def base: BigInt = { 1z }\ndef main: BigInt = { H.answer + base }';
+  assert.equal(await run(await load(build('local/Client.taut', aliased))), 10n);
+  const { error } = verify('local/Client.taut', aliased.replace('H.answer', 'answer'));
+  assert.match(JSON.stringify(error), /Write 'H.answer'/);
+}
 // A body-only edit to a transitive dependency must invalidate the import prefix.
 const client = 'object Client { import Bridge.*\ndef main: BigInt = { answer } }';
 for (const n of [5, 17]) {

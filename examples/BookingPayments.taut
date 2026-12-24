@@ -151,17 +151,17 @@ object BookingPayments {
     (eventCount(initialSession, cs, j, false) <= 1z) /\
     (eventCount(initialSession, cs, j, true) <= eventCount(initialSession, cs, j, false)) = by {
     have(charges: recorded(seatAt(runCommands(initialSession, cs).booking, j), false) ===
-        0z + eventCount(initialSession, cs, j, false)) {
+      0z + eventCount(initialSession, cs, j, false)) {
       exact(traceLedger(initialSession, cs, j, false))
     }
     have(refunds: recorded(seatAt(runCommands(initialSession, cs).booking, j), true) ===
-        0z + eventCount(initialSession, cs, j, true)) {
+      0z + eventCount(initialSession, cs, j, true)) {
       exact(traceLedger(initialSession, cs, j, true))
     }
     have(bound: (0z <= recorded(seatAt(runCommands(initialSession, cs).booking, j), true)) /\
-        (recorded(seatAt(runCommands(initialSession, cs).booking, j), false) <= 1z) /\
-        (recorded(seatAt(runCommands(initialSession, cs).booking, j), true) <=
-         recorded(seatAt(runCommands(initialSession, cs).booking, j), false))) {
+      (recorded(seatAt(runCommands(initialSession, cs).booking, j), false) <= 1z) /\
+      (recorded(seatAt(runCommands(initialSession, cs).booking, j), true) <=
+        recorded(seatAt(runCommands(initialSession, cs).booking, j), false))) {
       exact(recordedBound(seatAt(runCommands(initialSession, cs).booking, j)))
     }
     omega

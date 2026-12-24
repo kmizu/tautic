@@ -88,7 +88,7 @@ object VerifiedTaskTrackerApp {
     statusFilter match {
       case "open" => filter[Task]((t: Task) => !t.done, tasks)
       case "done" => filter[Task]((t: Task) => t.done, tasks)
-      case _      => tasks
+      case _ => tasks
     }
   }
 
@@ -174,7 +174,7 @@ object VerifiedTaskTrackerApp {
     val rawTitle = strMapGetOrElse[String](form, "title", "")
     val prioBigInt = parseBigInt(strMapGetOrElse[String](form, "priority", "3")) match {
       case Option.Some(p) => p
-      case Option.None    => 0z
+      case Option.None => 0z
     }
     validateTaskInput(rawTitle, prioBigInt)
   }
@@ -186,11 +186,11 @@ object VerifiedTaskTrackerApp {
       case Result.Ok(json) => {
         val rawTitle = jGetStr(json, "title") match {
           case Option.Some(t) => t
-          case Option.None    => ""
+          case Option.None => ""
         }
         val prioBigInt = jGetInt(json, "priority") match {
           case Option.Some(p) => p
-          case Option.None    => 3z
+          case Option.None => 3z
         }
         validateTaskInput(rawTitle, prioBigInt)
       }
@@ -230,16 +230,16 @@ object VerifiedTaskTrackerApp {
   def handleCompleteRoute(s: TrackerState, rest: String): StepOut[TrackerState] = {
     extractTaskIdFromRest(rest) match {
       case Option.Some(id) => completeTaskById(s, id)
-      case Option.None     => StepOut[TrackerState](s, notFound("Invalid task completion route"))
+      case Option.None => StepOut[TrackerState](s, notFound("Invalid task completion route"))
     }
   }
 
   def handlePostPath(splitFuel: Nat, jsonFuel: Nat, s: TrackerState, path: String, body: String): StepOut[TrackerState] = {
     path match {
-      case "/tasks"                            => handleFormCreate(splitFuel, s, body)
-      case "/api/tasks"                        => handleJsonCreate(jsonFuel, s, body)
+      case "/tasks" => handleFormCreate(splitFuel, s, body)
+      case "/api/tasks" => handleJsonCreate(jsonFuel, s, body)
       case p if strStartsWith(p, "/api/tasks/") => handleCompleteRoute(s, strSlice(p, 11z, strLen(p)))
-      case _                                   => StepOut[TrackerState](s, notFound("Route not found"))
+      case _ => StepOut[TrackerState](s, notFound("Route not found"))
     }
   }
 
@@ -367,7 +367,7 @@ object VerifiedTaskTrackerApp {
           case True => { exact(handleJsonCreatePreservesInv(jsonFuel, s, body, h)) }
           case False => {
             cases(strStartsWith(path, "/api/tasks/")) {
-              case True  => { exact(handleCompleteRoutePreservesInv(s, strSlice(path, 11z, strLen(path)), h)) }
+              case True => { exact(handleCompleteRoutePreservesInv(s, strSlice(path, 11z, strLen(path)), h)) }
               case False => { exact(h) }
             }
           }
@@ -387,9 +387,9 @@ object VerifiedTaskTrackerApp {
     cases(req) {
       case Mk(method, path, body) => {
         cases(method) {
-          case Get    => { exact(h) }
-          case Post   => { exact(handlePostPathPreservesInv(splitFuel, jsonFuel, s, reqPath(HttpRequest(HttpMethod.Post, path, body)), body, h)) }
-          case Put    => { exact(h) }
+          case Get => { exact(h) }
+          case Post => { exact(handlePostPathPreservesInv(splitFuel, jsonFuel, s, reqPath(HttpRequest(HttpMethod.Post, path, body)), body, h)) }
+          case Put => { exact(h) }
           case Delete => { exact(h) }
         }
       }

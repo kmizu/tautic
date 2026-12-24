@@ -61,7 +61,7 @@ class DiagnosticLogSuite extends FunSuite {
         |  property fine: 1z === 1z = by { refl }
         |  def second(x BigInt): BigInt = { x }
         |  enum Good { case A, B }
-        |  private def third: BigInt = { 1z }
+        |  private enum Third { case C }
         |  def fourth: BigInt = 1z
         |}
         |""".stripMargin
