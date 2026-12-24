@@ -24,6 +24,14 @@ exports.run = async () => {
     assert.equal(Boolean(view), !sandbox || process.env.TAUTIC_TEST_MODE === '1');
     const pos = doc.positionAt(doc.getText().indexOf('abs('));
     const cmd = (key,...args) => vscode.commands.executeCommand('vscode.execute'+key,doc.uri,...args);
+    // VS Code cancels this request when another extension registers a provider in the meantime,
+    // as built-in ones do while a slow machine is still starting.
+    const codeActions = async (...args) => {
+      for (let attempt = 1;; attempt++) {
+        try { return await vscode.commands.executeCommand('vscode.executeCodeActionProvider', ...args); }
+        catch (e) { if (e.message !== 'Canceled' || attempt === 5) throw e; }
+      }
+    };
     const symbols = await cmd('DocumentSymbolProvider');
     assert(symbols?.length,'document symbols');
     const call = doc.positionAt(doc.getText().lastIndexOf('abs('));
@@ -153,7 +161,7 @@ exports.run = async () => {
     await moved(0);
     await settings.update('ownership.diagnostics', undefined, target);
     await moved(1);
-    const copies = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', owned.uri, all, 'quickfix');
+    const copies = await codeActions( owned.uri, all, 'quickfix');
     const copy = copies.find(f => f.title.startsWith('Pass a copy'));
     assert(copy, 'clone quick fix');
     assert(await vscode.workspace.applyEdit(copy.edit));
@@ -166,7 +174,7 @@ exports.run = async () => {
     const pending = await vscode.workspace.openTextDocument(proofFile);
     await vscode.window.showTextDocument(pending);
     const hole = pending.positionAt(pending.getText().indexOf('?answer'));
-    const fixes = await vscode.commands.executeCommand('vscode.executeCodeActionProvider',
+    const fixes = await codeActions(
       pending.uri, new vscode.Range(hole, hole), 'quickfix');
     const preferred = fixes.filter(f => f.isPreferred && f.edit);
     assert.equal(preferred.length, 1, 'one checked proof edit');

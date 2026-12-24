@@ -8,6 +8,36 @@ Des bases en Scala, TypeScript, Rust ou Haskell suffisent pour commencer.
 
 ## 1. Installation, ligne de commande et Tautic Studio
 
+Une seule commande installe Tautic pour l'utilisateur actuel. Java est inclus : il n'y a rien à installer au préalable.
+
+```bash
+# macOS / Linux
+curl -fsSL https://kmizu.github.io/tautic/install.sh | sh
+
+# Windows (PowerShell)
+irm https://kmizu.github.io/tautic/install.ps1 | iex
+```
+
+Ouvrez un nouveau terminal et créez votre premier programme :
+
+```bash
+tautic init hello
+cd hello
+tautic run
+```
+
+| Objectif | Marche à suivre |
+| --- | --- |
+| Mettre à jour | Relancez la même commande |
+| Choisir une version | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --version X.Y.Z`. Dans PowerShell, définissez d'abord `$env:TAUTIC_VERSION` |
+| Désinstaller sous macOS / Linux | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --uninstall` |
+| Désinstaller sous Windows | Supprimez `%USERPROFILE%\.tautic` et retirez son dossier `bin` du PATH de l'utilisateur |
+| Utiliser Scoop | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
+
+Les fichiers sont placés dans `~/.tautic`, dont le répertoire `bin` est ajouté au PATH. Le programme d'installation vérifie le téléchargement avec SHA-256. Des paquets existent pour Linux (x64, arm64, glibc), macOS (Apple Silicon, Intel) et Windows (x64). Sur d'autres systèmes, comme Alpine Linux, installez JDK 25 et utilisez `tautic-cli` depuis la [page des versions](https://github.com/kmizu/tautic/releases). `tautic doctor` vérifie l'installation. Pour produire des exécutables natifs, il faut aussi un compilateur C.
+
+### Compiler à partir des sources
+
 Pour compiler Tautic à partir des sources, il faut JDK 25 et `sbt`. Vérifiez votre environnement avec :
 
 ```bash

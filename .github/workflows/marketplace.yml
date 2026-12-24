@@ -62,4 +62,7 @@ jobs:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |
           if [[ -z "$OVSX_PAT" ]]; then echo "::notice::OVSX_PAT is not set. Skipping Open VSX."; exit 0; fi
+          # The first publication needs the namespace of the publisher.
+          status=$(curl --silent --show-error --retry 3 --output /dev/null --write-out '%{http_code}' https://open-vsx.org/api/kmizu)
+          if [[ "$status" == 404 ]]; then npx --yes ovsx@1.5.0 create-namespace kmizu; fi
           npx --yes ovsx@1.5.0 publish "$VSIX" --skip-duplicate

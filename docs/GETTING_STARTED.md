@@ -8,6 +8,36 @@ Basic familiarity with Scala, TypeScript, Rust, or Haskell is enough to get star
 
 ## 1. Setup, Fast CLI, and Tautic Studio
 
+One command installs Tautic for the current user. Java is included, so nothing else has to be installed first.
+
+```bash
+# macOS / Linux
+curl -fsSL https://kmizu.github.io/tautic/install.sh | sh
+
+# Windows (PowerShell)
+irm https://kmizu.github.io/tautic/install.ps1 | iex
+```
+
+Open a new terminal and create your first program:
+
+```bash
+tautic init hello
+cd hello
+tautic run
+```
+
+| To | Do this |
+| --- | --- |
+| Update | Run the same command again |
+| Choose a version | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --version X.Y.Z`, or set `$env:TAUTIC_VERSION` before the PowerShell command |
+| Uninstall on macOS / Linux | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --uninstall` |
+| Uninstall on Windows | Delete `%USERPROFILE%\.tautic` and its `bin` entry in the user PATH |
+| Use Scoop | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
+
+Files go to `~/.tautic`, and its `bin` directory is added to PATH. The installer checks the SHA-256 digest of the download. Packages exist for Linux (x64, arm64, glibc), macOS (Apple silicon, Intel) and Windows (x64). On other systems, such as Alpine Linux, install JDK 25 and use `tautic-cli` from the [releases page](https://github.com/kmizu/tautic/releases). `tautic doctor` checks an installation. Native executables also need a C compiler.
+
+### Build from source
+
 Building Tautic from source requires JDK 25 and `sbt`. Verify your setup with:
 
 ```bash
