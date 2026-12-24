@@ -41,6 +41,7 @@ object Shop {
 - Braces around every `def` body are required: `def f(x: BigInt): BigInt = { x + 1z }`. Wrap a `do` block too: `= { do { ... } }`.
 - A definition must come before its first use. Put helpers first, or put mutually recursive functions in `mutual { ... }`.
 - Types that refer to each other also go in `mutual { ... }`, apart from the functions. For `enum Tree { case Node(children: List[Tree]) }`, write one function for `Tree` and one for `List[Tree]` in a `mutual` block. `children.map(f)` with a recursive `f` is rejected.
+- Type classes: `trait Show[A] { def show(x: A): String }`, `given showInt: Show[BigInt] { def show(x) = bigIntToString(x) }` and `def f[A](using Show[A])(x: A): String = { x.show }`. `(using ...)` comes right after the type parameters.
 - There is no `return`, `var`, `while`, `type` alias, tuple syntax, `Map(...)` or `List(...)` constructor call. `if` always needs `else`.
 - A list is `[1z, 2z]`, `[]` or `x :: rest`. A pair is `Pair(a, b)` with `.first` and `.second`.
 - `case x => ...` patterns allow constructors, literals, `_`, `[]` and `x :: rest`. Matches must cover every case.

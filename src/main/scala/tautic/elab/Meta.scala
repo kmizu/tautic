@@ -44,6 +44,23 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None, val hol
     freshMeta(localCtx.depth, expectedType, name)
   }
 
+  /** Omitted `using` arguments that have no value yet, newest first, with their contexts. */
+  private[elab] var wanted: List[(Int, LocalCtx)] = Nil
+  /** The innermost expression that left each of them out. */
+  private[elab] val wantedAt: mutable.Map[Int, tautic.util.Span] = mutable.Map.empty
+
+  /** Like `attempt`, but a failure also forgets the metavariables that `run` created. */
+  private[elab] def trial[A](accept: A => Boolean)(run: => A): A = {
+    val first = nextId
+    val waiting = wanted
+    val result = attempt(accept)(run)
+    if (!accept(result)) {
+      (first until nextId).foreach(entries.remove)
+      wanted = waiting
+    }
+    result
+  }
+
   def isSolved(id: Int): Boolean =
     entries.get(id).exists(_.solution.isDefined)
 
@@ -553,6 +570,13 @@ object MetaContext {
   def metaName(id: Int): String = s"$Prefix$id"
 
   def isMeta(name: String): Boolean = name.startsWith(Prefix)
+
+  private[elab] def metaId(meta: Term): Int = meta match {
+    case Term.Const(name) => parseMetaId(name).get
+    case _ => throw new IllegalArgumentException("not a metavariable")
+  }
+
+  def mentionsMeta(term: Term): Boolean = Term.referencedConsts(term).exists(isMeta)
 
   def parseMetaId(name: String): Option[Int] =
     if (name.startsWith(Prefix)) name.substring(Prefix.length).toIntOption
