@@ -1,9 +1,11 @@
 package tautic.elab
 
+import scala.annotation.tailrec
 import scala.collection.mutable
 import scala.util.boundary
 import scala.util.boundary.break
 import tautic.kernel.*
+import tautic.tactic.Holes
 
 final case class MetaEntry(
   id: Int,
@@ -45,15 +47,22 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None, val hol
   def isSolved(id: Int): Boolean =
     entries.get(id).exists(_.solution.isDefined)
 
-  /** Run `attempt` and undo every metavariable solution it added unless `accept` holds for its result. */
+  /** An equation that cannot be solved yet, because it depends on a metavariable that has no solution. */
+  private final case class Postponed(depth: Int, left: Term, right: Term, allowSubtyping: Boolean, reason: String)
+  private var postponed: List[Postponed] = Nil
+  private var unifying = false
+
+  /** Run `attempt` and undo every solution and postponed equation it added unless `accept` holds for its result. */
   def attempt[A](accept: A => Boolean)(run: => A): A = {
     val mark = trail
+    val waiting = postponed
     val result = run
     if (!accept(result)) {
       while (trail ne mark) {
         entries(trail.head).solution = None
         trail = trail.tail
       }
+      postponed = waiting
     }
     result
   }
@@ -129,6 +138,17 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None, val hol
    * Unify two terms in `(kernelEnv, localCtx)`, solving metavariables when possible.
    * When `allowSubtyping` is true, allows cumulative `Type(i) <= Type(j)`.
    * A failed unification leaves every metavariable as it was.
+   *
+   * A solution must make both sides equal. The search for it follows these rules, in this order:
+   *
+   *  1. Two applications of the same name first unify their arguments, without unfolding the name.
+   *     This finds `?a + ?b` for `x + y`, although other solutions may exist.
+   *  2. Otherwise both sides are evaluated and compared from the outside in, left to right.
+   *  3. `?m` is solved with the other side, unless that mentions `?m` or a variable out of its scope.
+   *  4. `?m(x1, ..., xn)` with distinct variables is solved with a function that abstracts every
+   *     occurrence of the variables in the other side.
+   *  5. Any other equation whose head is a metavariable waits until the rest is solved, and is then
+   *     tried again. If equations still wait when no solution was added, unification fails.
    */
   def unify(
     kernelEnv: KernelEnv,
@@ -137,7 +157,27 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None, val hol
     rightRaw: Term,
     allowSubtyping: Boolean = false
   ): Either[String, Unit] =
-    attempt[Either[String, Unit]](_.isRight)(unifyTerms(kernelEnv, localCtx, leftRaw, rightRaw, allowSubtyping))
+    attempt[Either[String, Unit]](_.isRight) {
+      if (unifying) unifyTerms(kernelEnv, localCtx, leftRaw, rightRaw, allowSubtyping)
+      else {
+        unifying = true
+        try unifyTerms(kernelEnv, localCtx, leftRaw, rightRaw, allowSubtyping).flatMap(_ => solvePostponed(kernelEnv))
+        finally unifying = false
+      }
+    }
+
+  @tailrec private def solvePostponed(kernelEnv: KernelEnv): Either[String, Unit] = postponed match {
+    case Nil => Right(())
+    case waiting =>
+      val before = trail
+      postponed = Nil
+      val result = waiting.reverse.foldLeft[Either[String, Unit]](Right(())) { (done, eq) =>
+        done.flatMap(_ => unifyQuoted(kernelEnv, eq.depth, zonk(eq.left, eq.depth), zonk(eq.right, eq.depth), eq.allowSubtyping, new NbE.Fuel()))
+      }
+      if (result.isLeft) result
+      else if (postponed.nonEmpty && (trail eq before)) Left(postponed.last.reason)
+      else solvePostponed(kernelEnv)
+  }
 
   private def unifyTerms(
     kernelEnv: KernelEnv,
@@ -184,6 +224,7 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None, val hol
       case _ => false
     }
     if (lArgs.nonEmpty && lArgs.length == rArgs.length && sameFoldedHead(lHead, rHead)) {
+      val waitingBefore = postponed
       val allMatched = attempt[Boolean](identity)(boundary {
         for ((la, ra) <- lArgs.zip(rArgs)) {
           unify(kernelEnv, localCtx, la, ra, allowSubtyping = false) match {
@@ -191,7 +232,8 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None, val hol
             case Left(_)   => break(false)
           }
         }
-        true
+        // Prefer unfolding to a guess that is not settled yet.
+        postponed eq waitingBefore
       })
       if (allMatched) return Right(())
     }
@@ -236,6 +278,16 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None, val hol
           case None =>
             solveMeta(id, depth, NbE.quote(kernelEnv, depth, other, fuel))
         }
+
+      case (Value.VNeutral(NeutralHead.NConst(name), _), _) if isSolvedMeta(name) =>
+        unifyQuoted(kernelEnv, depth, zonk(NbE.quote(kernelEnv, depth, left, fuel), depth), zonk(NbE.quote(kernelEnv, depth, right, fuel), depth), allowSubtyping, fuel)
+      case (_, Value.VNeutral(NeutralHead.NConst(name), _)) if isSolvedMeta(name) =>
+        unifyQuoted(kernelEnv, depth, zonk(NbE.quote(kernelEnv, depth, left, fuel), depth), zonk(NbE.quote(kernelEnv, depth, right, fuel), depth), allowSubtyping, fuel)
+
+      case (Value.VNeutral(NeutralHead.NConst(name), spine), other) if isOpenMeta(name) && !hasHead(other, name) =>
+        solveApplied(kernelEnv, depth, name, spine, left, other, left, right, allowSubtyping, fuel)
+      case (other, Value.VNeutral(NeutralHead.NConst(name), spine)) if isOpenMeta(name) && !hasHead(other, name) =>
+        solveApplied(kernelEnv, depth, name, spine, right, other, left, right, allowSubtyping, fuel)
 
       case (Value.VSort(s1), Value.VSort(s2)) =>
         if (s1 == s2 || (allowSubtyping && s1.leq(s2))) Right(())
@@ -326,6 +378,82 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None, val hol
           Left(s"Cannot unify '${Pretty.show(q1)}' with '${Pretty.show(q2)}'")
         }
     }
+  }
+
+  private def metaOf(name: String): Option[MetaEntry] = MetaContext.parseMetaId(name).flatMap(entries.get)
+  private def isSolvedMeta(name: String): Boolean = metaOf(name).exists(_.solution.isDefined)
+  private def isOpenMeta(name: String): Boolean = metaOf(name).exists(_.solution.isEmpty)
+  private def hasHead(value: Value, name: String): Boolean = value match {
+    case Value.VNeutral(NeutralHead.NConst(other), _) => other == name
+    case _                                            => false
+  }
+
+  /** Unify `?m(arguments)` with `other`. `left` and `right` are the same two values in their original order. */
+  private def solveApplied(
+    kernelEnv: KernelEnv,
+    depth: Int,
+    name: String,
+    spine: List[Eliminator],
+    applied: Value,
+    other: Value,
+    left: Value,
+    right: Value,
+    allowSubtyping: Boolean,
+    fuel: NbE.Fuel
+  ): Either[String, Unit] = {
+    val entry = metaOf(name).get
+    val levels = spine.collect { case Eliminator.EApp(Value.VNeutral(NeutralHead.NVar(level), Nil)) => level }
+    val rhs = zonk(NbE.quote(kernelEnv, depth, other, fuel), depth)
+    val solution =
+      if (levels.length != spine.length || levels.distinct.length != levels.length) None
+      else abstractVariables(kernelEnv, entry, levels, rhs, depth)
+    solution match {
+      case Some(term) =>
+        solve(entry, term)
+        Right(())
+      case None =>
+        def show(v: Value) = Pretty.show(zonk(NbE.quote(kernelEnv, depth, v, fuel), depth))
+        val reason = s"Cannot determine a function for '${show(applied)}' from '${show(other)}'"
+        postponed = Postponed(depth, NbE.quote(kernelEnv, depth, left, fuel), NbE.quote(kernelEnv, depth, right, fuel), allowSubtyping, reason) :: postponed
+        Right(())
+    }
+  }
+
+  /** The function that gives `rhs` when it is applied to the variables at `levels`, in the scope of `entry`. */
+  private def abstractVariables(kernelEnv: KernelEnv, entry: MetaEntry, levels: List[Int], rhs: Term, depth: Int): Option[Term] = {
+    val scope = entry.creationDepth
+    val count = levels.length
+    val free = Term.referencedConsts(rhs).flatMap(metaOf)
+    var inScope = !free.exists(m => m.id == entry.id || m.creationDepth > scope)
+    val body = Holes.rewrite(rhs, 0) {
+      case (Term.Var(i), inner) if i >= inner =>
+        val level = depth - 1 - (i - inner)
+        val position = levels.indexOf(level)
+        if (position >= 0) Some(Term.Var(inner + count - 1 - position))
+        else {
+          if (level >= scope) inScope = false
+          Some(Term.Var(inner + count + scope - 1 - level))
+        }
+      case _ => None
+    }
+    // The type of the metavariable gives the types of the parameters.
+    def parameters(ty: Term, at: Int, left: Int): Option[List[(String, Term)]] =
+      if (left == 0) Some(Nil)
+      else {
+        val variables = (0 until at).toList.reverse.map(level => Value.VNeutral(NeutralHead.NVar(level), Nil))
+        val fuel = new NbE.Fuel()
+        NbE.quote(kernelEnv, at, NbE.evaluate(kernelEnv, variables, zonk(ty, at), fuel), fuel) match {
+          case Term.Pi(name, domain, codomain) => parameters(codomain, at + 1, left - 1).map((name, domain) :: _)
+          case _                               => None
+        }
+      }
+    if (!inScope) None
+    else parameters(entry.expectedType, scope, count).map(_.foldRight(body) { case ((name, domain), inner) =>
+      inner match {
+        case Term.App(f, Term.Var(0)) if !Term.freeVarOccurs(f, 0) => Term.shift(f, -1)
+        case _                                                     => Term.Lam(if (name == "_") "x" else name, domain, inner)
+      }
+    })
   }
 
   private def unifyQuoted(

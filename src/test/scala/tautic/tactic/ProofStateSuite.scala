@@ -109,6 +109,11 @@ class ProofStateSuite extends FunSuite {
     assertEquals(opened.replay(env).map(_.partialProof), Right(opened.partialProof))
   }
 
+  test("apply finds the function that a lemma quantifies over") {
+    val steps = targets("apply(h)\nrefl", "n: Nat, h: forall (P: Nat => Prop) => P(0) => P(n)", "n + 0 === n")
+    assertEquals(steps, List(List("0 + 0 === 0"), Nil))
+  }
+
   test("refine solves a goal with a term whose holes become goals") {
     assertEquals(targets("refine(chain(a, ?mid, c, ?, h2))\nexact(h1)", equalities, "a === c"),
       List(List("a === b"), Nil))
