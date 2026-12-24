@@ -20,7 +20,10 @@
     { num: "18", file: "NATIVE_AND_MODEL_CHECKING.md", group: "manual", title: { en: "Native Compilation, Model Checking & SInt16/32/64", ja: "直接コンパイル・内蔵モデル検査・固定幅整数" }, desc: { en: "Zero-extract tautic compile (C11 native / JDK 25 JAR), built-in BFS #model_check, SInt8/16/32/64, and Math/Set/Csv/Cli stdlib.", ja: "extract 不要の tautic compile（C11 ネイティブ / JDK 25 JAR）、内蔵 BFS #model_check、SInt8/16/32/64、Math/Set/Csv/Cli 標準ライブラリ。" } },
     { num: "19", file: "EDITORS.md", group: "manual", title: { en: "Zed and VS Code", ja: "Zed と VS Code" }, desc: { en: "Install the extensions and connect to tautic lsp.", ja: "拡張の導入と tautic lsp の接続確認。" } },
     { num: "20", file: "MATHEMATICS.md", group: "manual", title: { en: "Mathematical proofs for Lean users", ja: "Lean ユーザーのための数学の証明" }, desc: { en: "Finite sums, divisibility, Lawvere’s fixed-point theorem and Cantor’s diagonal argument.", ja: "有限和と整除性、Lawvere の不動点定理、カントールの対角線論法。" } },
-    { num: "21", file: "OWNERSHIP.md", group: "manual", title: { en: "Ownership of run-time values", ja: "実行時の値の所有権" }, desc: { en: "Moves, borrows, clones and functions that run once, checked with tautic own.", ja: "移動・借用・複製と、1 回だけ呼べる関数を tautic own で検査する。" } }
+    { num: "21", file: "OWNERSHIP.md", group: "manual", title: { en: "Ownership of run-time values", ja: "実行時の値の所有権" }, desc: { en: "Moves, borrows, clones and functions that run once, checked with tautic own.", ja: "移動・借用・複製と、1 回だけ呼べる関数を tautic own で検査する。" } },
+    { num: "22", file: "DATA_LIBRARY.md", group: "manual", title: { en: "Data library", ja: "実用データ処理の標準ライブラリ" }, desc: { en: "CSV reports, JSON decoding, dates and exact decimals.", ja: "CSV の集計、JSON の読み取り、日付、誤差のない小数。" } },
+    { num: "23", file: "EXAMPLES.md", group: "manual", title: { en: "Examples by topic", ja: "目的別のサンプル" }, desc: { en: "Every program in the examples directory, from first proofs to parallel tasks and web applications.", ja: "最初の証明から並行処理、Web アプリまで、examples にあるすべてのプログラム。" } },
+    { num: "24", file: "DEVELOPMENT.md", group: "internals", title: { en: "Working on Tautic itself", ja: "Tautic 本体の開発" }, desc: { en: "Building from source, tests, the directories of the repository, benchmarks and the roadmap.", ja: "ソースからのビルド、テスト、ディレクトリ構成、速度比較、ロードマップ。" } }
   ];
 
   const STDLIB_MODULES = [

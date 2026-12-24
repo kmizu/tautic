@@ -20,6 +20,8 @@ Tautic は実務の日常開発や CI/CD にそのまま組み込める実用ツ
 
 初回実行時にクラスパスを `target/.tautic.classpath` へキャッシュし、`TAUTIC_STDLIB` を自動設定します。2 回目以降は JVM を直接起動するため高速に動作します。標準ライブラリの場所は `--stdlib <dir>` または環境変数 `TAUTIC_STDLIB` で上書き可能です。
 
+引数なしの `tautic` で、すべてのコマンドを一覧できます。このページにあるもののほか、`tautic repl` は宣言や `#eval` を対話的に受け付け、`tautic goals draft.taut` はファイルに残った `?hole` を表示し、`tautic search stdlib/Sorting.taut sort` は定義と性質を探します。
+
 ---
 
 ## 2. プロジェクト管理（`init`, `tautic.toml`, `build`, `watch`）

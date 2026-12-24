@@ -20,6 +20,8 @@ Instead of paying `sbt` startup time on every command, use the included wrapper 
 
 The first invocation caches the compiled classpath under `target/.tautic.classpath` and automatically sets `TAUTIC_STDLIB`. Subsequent commands start directly on the JVM in milliseconds. You can also override the stdlib path with `--stdlib <dir>` or the `TAUTIC_STDLIB` environment variable.
 
+Run `tautic` without arguments to list all commands. Besides those on this page, `tautic repl` reads declarations and `#eval` commands interactively, `tautic goals draft.taut` shows the open `?holes` of a file, and `tautic search stdlib/Sorting.taut sort` finds definitions and properties.
+
 ---
 
 ### Check an installation
