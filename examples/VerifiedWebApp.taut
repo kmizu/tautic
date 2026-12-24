@@ -43,9 +43,9 @@ object VerifiedWebApp {
     req.method match {
       case HttpMethod.Get =>
         req.path match {
-          case "/"          => StepOut[AppState](s, okHtml(renderHomePage(s)))
+          case "/" => StepOut[AppState](s, okHtml(renderHomePage(s)))
           case "/api/state" => StepOut[AppState](s, okJson(stateJson(s)))
-          case _            => StepOut[AppState](s, notFound("Route not found"))
+          case _ => StepOut[AppState](s, notFound("Route not found"))
         }
 
       case HttpMethod.Post =>

@@ -24,7 +24,7 @@ object DocGenerator {
       else s"uses axiom(s): ${axioms.mkString(", ")}"
 
     val inds = kEnv.inductives.values.toList.sortBy(_.name)
-    val allDefs = kEnv.defs.values.toList.filterNot(d => d.name.startsWith("$")).sortBy(_.name)
+    val allDefs = kEnv.defs.values.toList.filterNot(d => d.name.startsWith("$") || tautic.syntax.LocalNames.isPrivate(d.name)).sortBy(_.name)
     val functions = allDefs.filterNot(_.isProperty)
     val properties = allDefs.filter(_.isProperty)
 

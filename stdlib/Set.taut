@@ -32,14 +32,14 @@ object Set {
 
   def strSetUnion(a: List[String], b: List[String]): List[String] = {
     a match {
-      case List.Nil        => b
+      case List.Nil => b
       case List.Cons(h, t) => strSetInsert(strSetUnion(t, b), h)
     }
   }
 
   def strSetSize(s: List[String]): BigInt = {
     s match {
-      case List.Nil        => 0z
+      case List.Nil => 0z
       case List.Cons(_, t) => 1z + strSetSize(t)
     }
   }
@@ -53,7 +53,7 @@ object Set {
     strSetContains(strSetInsert(s, x), x) === true = by {
     unfold(strSetInsert)
     cases(strSetContains(s, x), hIn) {
-      case True  => { simp; exact(hIn) }
+      case True => { simp; exact(hIn) }
       case False => { simp }
     }
   }

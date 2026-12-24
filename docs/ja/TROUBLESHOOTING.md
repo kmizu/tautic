@@ -72,6 +72,10 @@ case List.Cons(head, tail) =>
 
 `check`、`build`、`verify-project`、CI 用レポート、エディタは、ファイル内の互いに独立したエラーをすべて表示します。エラーのある名前を参照する宣言は検査を省くため、そこに別の誤りがあれば、最初の誤りを直した後に表示されます。`import`、`object`、`machine` の失敗と、`@simp`、ヒント、整礎再帰の宣言の失敗では、後の証明に影響するためそこで検査を終えます。
 
+## `E061` — 名前が `private` か、別名が必要
+
+`'x' is private to the file that declares it` は、別のファイルが `x` を `private` で宣言しているという意味です。そちらの `private` を外すか、そのファイルの公開関数を使います。`Write 'L.x'` は、`import Module as L` で読み込んだ名前だという意味です。前に `L.` を付けるか、`import Module.*` を追加します。
+
 ## `T010` — 反射律（`refl`）の失敗
 
 **原因:** `refl` は、等式 `lhs === rhs` の両辺が計算（正規化）のみで完全に一致する場合にしか成功しません。

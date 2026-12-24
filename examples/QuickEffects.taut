@@ -12,13 +12,13 @@ object QuickEffects {
   }
 
   property early:
-    runEffect[Console,String](main, EffWorld([], [""], [], [])).outcome ===
-      Either.Right[String,String]("empty") = by { refl }
+    runEffect[Console, String](main, EffWorld([], [""], [], [])).outcome ===
+      Either.Right[String, String]("empty") = by { refl }
 
   property quiet:
-    runEffect[Console,String](main, EffWorld([], [""], [], [])).world.stdout === [] = by { refl }
+    runEffect[Console, String](main, EffWorld([], [""], [], [])).world.stdout === [] = by { refl }
 
   property greeting:
-    runEffect[Console,String](main, EffWorld([], ["Tautic"], [], [])).world.stdout ===
+    runEffect[Console, String](main, EffWorld([], ["Tautic"], [], [])).world.stdout ===
       ["Hello Tautic"] = by { refl }
 }

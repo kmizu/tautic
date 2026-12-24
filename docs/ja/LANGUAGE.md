@@ -44,6 +44,30 @@ object Alerts {
 
 [動作する例](../../examples/ScalaStyle.taut)と[並行処理・所有権の構文ガイド](QUICK_SYNTAX.md)も参照。
 
+## ファイル内だけの宣言と、別名つきの import
+
+`def`、`partial def`、`val`、`property`、`spec` の前に `private` を付けると、宣言はそのファイルの中だけで使える。ほかのファイルからは参照できず、同じ名前を別のファイルで別の用途に使える。
+
+```tautic
+object Report {
+  import Prelude.*
+  import Nat as N
+
+  private def twice(n: N.Nat): N.Nat = { N.add(n, n) }
+  def total(n: N.Nat): N.Nat = { twice(n) }
+  property three: total(3) === 6 = by { refl }
+}
+```
+
+`import Nat as N` と書くと、`Nat.taut` の公開名を、型も含めて `N.add` や `N.Nat` の形で使える。`import Nat.*` を別に書かない限り、`add` だけではエラー（`E061`）になり、`N.add` と書くよう案内が出る。構築子は短い名前のまま使える。演算子は `N.plus(a, b)` のように英字名で呼ぶ。別名は大文字で始め、ほかの別名やファイル内の型と重ならない名前にする。
+
+現在の制約は次のとおり。
+
+- `enum`、`case class`、演算子、`mutual` は `private` にできない。`case class` のフィールドには、同じファイルの `private` 宣言と同じ名前を付けられない（`P091`）。
+- `private` が隠すのは名前だけで、定義の中身は隠さない。`private` な関数を呼ぶ公開関数は、ほかのファイルの証明でも展開できる。
+- 公開名の名前空間は全体で一つ。同じ公開名を持つ二つのファイルを読み込むと、片方に別名を付けても衝突する。
+- 選択子は名前を絞り込まない。`import Nat.{add}` と書いても、そのファイルの公開名がすべて入る。
+
 ## 演算子を関数として定義する
 
 `import Prelude.*` で `not A`、`A and B`、`A or B` を使える。`not x === y` は `not (x === y)`、`not A and B` は `(not A) and B`。同じ演算子は普通の関数としても呼べる。

@@ -38,6 +38,9 @@ jobs:
       - name: Check the entire project without axioms
         if: matrix.check == 'sources'
         run: sbt -batch "run verify-project . --strict"
+      - name: Check formatting
+        if: matrix.check == 'sources'
+        run: sbt -batch "run fmt --check ."
       - name: Require total definitions in the standard library and applications
         if: matrix.check == 'sources'
         shell: bash

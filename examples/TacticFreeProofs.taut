@@ -19,7 +19,7 @@ object TacticFreeProofs {
   // 1. Structural induction on Nat — 4 lines, zero tactics!
   property addZeroRightDirect(n: Nat): n + 0 === n = {
     n match {
-      case Nat.Zero       => refl
+      case Nat.Zero => refl
       case Nat.Succ(pred) => cong(Nat.Succ, addZeroRightDirect(pred))
     }
   }
@@ -27,14 +27,14 @@ object TacticFreeProofs {
   // 2. Recursive user function + `calc` with `using` and implicit definitional steps
   def double(n: Nat): Nat = {
     n match {
-      case Nat.Zero       => 0
+      case Nat.Zero => 0
       case Nat.Succ(pred) => Nat.Succ(Nat.Succ(double(pred)))
     }
   }
 
   property doubleIsAddSelf(n: Nat): double(n) === n + n = {
     n match {
-      case Nat.Zero       => refl
+      case Nat.Zero => refl
       case Nat.Succ(pred) => calc {
         Nat.Succ(Nat.Succ(double(pred)))
         === Nat.Succ(Nat.Succ(pred + pred)) using cong(k => Nat.Succ(Nat.Succ(k)), doubleIsAddSelf(pred))
@@ -46,7 +46,7 @@ object TacticFreeProofs {
   // 3. List induction + expression-based `calc` (notice unannotated lambda `k => h + k`!)
   def total(items: List[Nat]): Nat = {
     items match {
-      case []     => 0
+      case [] => 0
       case h :: t => h + total(t)
     }
   }
@@ -54,7 +54,7 @@ object TacticFreeProofs {
   property totalOfAppend(xs: List[Nat], ys: List[Nat]):
     total(xs ++ ys) === total(xs) + total(ys) = {
     xs match {
-      case []     => refl
+      case [] => refl
       case h :: t => calc {
         h + total(t ++ ys)
         === h + (total(t) + total(ys)) using cong(k => h + k, totalOfAppend(t, ys))
@@ -117,7 +117,7 @@ object TacticFreeProofs {
       case Tree.Node(left, value, right) => calc {
         Tree.Node[A](mirror(mirror(left)), value, mirror(mirror(right)))
         === Tree.Node[A](left, value, mirror(mirror(right))) using cong(l => Tree.Node[A](l, value, mirror(mirror(right))), mirrorTwiceDirect[A](left))
-        === Tree.Node[A](left, value, right)                 using cong(r => Tree.Node[A](left, value, r), mirrorTwiceDirect[A](right))
+        === Tree.Node[A](left, value, right) using cong(r => Tree.Node[A](left, value, r), mirrorTwiceDirect[A](right))
       }
     }
   }

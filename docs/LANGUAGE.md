@@ -36,6 +36,30 @@ object Alerts {
 
 See [ScalaStyle](../examples/ScalaStyle.taut), [ShardAudit](../examples/ShardAudit.taut) and [PrivateMemory](../examples/PrivateMemory.taut) for checked examples.
 
+## Private declarations and import aliases
+
+Put `private` before `def`, `partial def`, `val`, `property` or `spec` to keep a declaration inside its file. Other files cannot name it, and each file can use the same private name for something else.
+
+```tautic
+object Report {
+  import Prelude.*
+  import Nat as N
+
+  private def twice(n: N.Nat): N.Nat = { N.add(n, n) }
+  def total(n: N.Nat): N.Nat = { twice(n) }
+  property three: total(3) === 6 = by { refl }
+}
+```
+
+`import Nat as N` makes the public names of `Nat.taut`, including its types, available as `N.add` and `N.Nat`. Without a separate `import Nat.*`, writing `add` alone is an error (`E061`) and the message suggests `N.add`. Constructors keep their short names. Call operators through their alphabetic alias, as in `N.plus(a, b)`. An alias starts with an uppercase letter and must differ from other aliases and from types declared in the file.
+
+Current limits:
+
+- `enum`, `case class`, operators and `mutual` blocks cannot be private. A `case class` field cannot share its name with a private declaration in the same file (`P091`).
+- `private` hides a name, not the definition. Proofs in other files can still unfold a public function that calls a private one.
+- Public names share one namespace. Two imported files that declare the same public name conflict even when one of them has an alias.
+- Selectors do not restrict names. `import Nat.{add}` brings in every public name of the file.
+
 ## Operator declarations
 
 Import `Prelude.*` for `not A`, `A and B` and `A or B`. The expression `not x === y` means `not (x === y)`, and `not A and B` means `(not A) and B`. Both infix connectives now associate to the left. Write `A and (B and C)` to retain the previous grouping.

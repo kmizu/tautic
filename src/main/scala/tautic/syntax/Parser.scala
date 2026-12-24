@@ -38,14 +38,15 @@ object Parser {
     SurfaceModules.resolve(file, source, paths).flatMap(_.parse())
 
   private[syntax] def parseResolved(file: String, source: String, tokens: => Either[Diagnostic, Vector[Token]],
-                                    operators: Map[String, Operator]): Either[List[Diagnostic], List[TopDecl]] = {
+                                    operators: Map[String, Operator],
+                                    names: LocalNames): Either[List[Diagnostic], List[TopDecl]] = {
     val key = ParseKey(file, source, operators.map { case (name, op) =>
       name -> ((op.fixity, op.precedence, op.associativity, op.origin, op.symbol))
     })
     trees.synchronized(trees.get(key)) match {
       case Some(ds) => Right(ds)
       case None =>
-        tokens.left.map(List(_)).flatMap(ts => new ParserState(ts, operators).parseTopDecls()).map { ds =>
+        tokens.left.map(List(_)).flatMap(ts => new ParserState(names.resolve(ts), operators, names).parseTopDecls()).map { ds =>
           trees.synchronized {
             if (trees.size >= 128) trees.remove(trees.head._1)
             trees(key) = ds
@@ -59,8 +60,12 @@ object Parser {
     parseExprString(file, source, Map.empty)
 
   def parseExprString(file: String, source: String, operators: Map[String, Operator]): Either[Diagnostic, SurfaceExpr] =
+    parseExprString(file, source, operators, LocalNames.none)
+
+  private def parseExprString(file: String, source: String, operators: Map[String, Operator],
+                              names: LocalNames): Either[Diagnostic, SurfaceExpr] =
     Lexer.tokenize(file, source).flatMap(SymbolOperators.resolve(_, operators)).flatMap { tokens =>
-      val state = new ParserState(tokens, operators)
+      val state = new ParserState(names.resolve(tokens), operators, names)
       for {
         expr <- state.parseExpr()
         _    <- state.expectEof()
@@ -79,7 +84,8 @@ object Parser {
   private final class LostSync extends RuntimeException
   private final class ParseAbort(val diagnostic: Diagnostic) extends RuntimeException(diagnostic.message)
 
-  private final class ParserState(tokens: Vector[Token], operators: Map[String, Operator]) {
+  private final class ParserState(tokens: Vector[Token], operators: Map[String, Operator],
+                                  names: LocalNames = LocalNames.none) {
     private var position: Int = 0
 
     private def current: Token =
@@ -172,7 +178,8 @@ object Parser {
       tokens(i - 1).span.end.line < tokens(i).span.start.line && (tokens(i).kind match {
         case TokenKind.KwObject | TokenKind.KwImport | TokenKind.KwEnum | TokenKind.KwDef | TokenKind.KwPartial |
              TokenKind.KwMutual | TokenKind.KwProperty | TokenKind.KwSpec | TokenKind.KwVal | TokenKind.KwAxiom |
-             TokenKind.Annotation(_) | TokenKind.Directive(_) | TokenKind.Ident("prefix" | "infix" | "machine") => true
+             TokenKind.Annotation(_) | TokenKind.Directive(_) |
+             TokenKind.Ident("prefix" | "infix" | "machine" | "private") => true
         case TokenKind.KwCase => tokens(math.min(i + 1, tokens.length - 1)).kind == TokenKind.KwClass
         case _ => false
       })
@@ -237,6 +244,19 @@ object Parser {
         case TokenKind.KwCase =>
           parseCaseClassDecl(annotations)
         case TokenKind.Ident("prefix" | "infix") => parseOperator(annotations)
+        case TokenKind.Ident("private") =>
+          val at = advance()
+          current.kind match {
+            case TokenKind.KwDef | TokenKind.KwPartial | TokenKind.KwProperty | TokenKind.KwSpec | TokenKind.KwVal =>
+              parseDeclaration(annotations)
+            case _ => fail("P091", "Only 'def', 'partial def', 'property' and 'val' declarations can be private", at.span)
+          }
+        case _ => parseDeclaration(annotations)
+      }
+    }
+
+    private def parseDeclaration(annotations: List[SurfaceAnnotation]): TopDecl = {
+      current.kind match {
         case TokenKind.KwDef =>
           parseDefDecl(annotations, isProperty = false, isPartial = false)
         case TokenKind.KwPartial =>
@@ -284,7 +304,11 @@ object Parser {
     private def parseImportDecl(): TopDecl.ImportDecl = {
       val start = expect(TokenKind.KwImport, "'import'")
       val (moduleName, modSpan) = expectIdent("module name")
-      if (current.kind == TokenKind.Dot) {
+      if (current.kind == TokenKind.Ident("as")) {
+        advance()
+        val (alias, end) = expectIdent("import alias")
+        TopDecl.ImportDecl(moduleName, ImportSelector.Wildcard, start.span.merge(end), Some(alias))
+      } else if (current.kind == TokenKind.Dot) {
         advance()
         current.kind match {
           case TokenKind.Star =>
@@ -372,8 +396,15 @@ object Parser {
         } else {
           (None, fields.lastOption.map(_.span).getOrElse(nameSpan))
         }
+      rejectPrivateFields(fields.map(f => f.name -> f.span))
       TopDecl.CaseClassDecl(annotations, className, typeParams, fields, sortAnn, start.span.merge(endSpan))
     }
+
+    // Other files select fields by name, so a field cannot share a private name.
+    private def rejectPrivateFields(fields: List[(String, Span)]): Unit =
+      fields.find(f => LocalNames.isPrivate(f._1)).foreach { (name, at) =>
+        fail("P091", s"Rename the field '${LocalNames.readable(name)}'. This file has a private declaration with the same name", at)
+      }
 
     private def parseMutualDecl(): TopDecl.MutualDecl = {
       val start = expect(TokenKind.KwMutual, "'mutual'")
@@ -2012,7 +2043,7 @@ object Parser {
               j += 1
             }
             val innerSrc = raw.substring(i + 2, j - 1)
-            Parser.parseExprString(span.file, innerSrc, operators) match {
+            Parser.parseExprString(span.file, innerSrc, operators, names) match {
               case Left(diag) => throw new ParseAbort(diag.copy(span = span))
               case Right(e)   => parts += Right(e)
             }
@@ -2022,7 +2053,7 @@ object Parser {
             var j = i + 1
             while (j < n && (raw.charAt(j).isLetterOrDigit || raw.charAt(j) == '_')) j += 1
             val ident = raw.substring(i + 1, j)
-            parts += Right(SurfaceExpr.VarExpr(ident, span))
+            parts += Right(SurfaceExpr.VarExpr(names.global(ident), span))
             i = j
           } else {
             litBuf.append('$')

@@ -64,6 +64,8 @@ Tree-sitter 文法は色分け、括弧対応、インデント用です。演�
 
 [Symbols.taut](../../examples/Symbols.taut) では `<+>` と英字名 `plus` が同じ定義を指します。構文情報は `tautic surface examples/Symbols.taut --json` で確認できます。
 
+VS Code の **Format Document**、Zed の **format buffer** で、[`tautic fmt`](TOOLING.md) と同じ整形ができます。このソースからビルドした CLI が必要です。
+
 ## InfoView で証明を追う
 
 この機能には InfoView 対応の CLI が必要です。v0.1.1 以前を使っている場合は、このソースからビルドしたランチャーに切り替えてください。VS Code では拡張も更新します。

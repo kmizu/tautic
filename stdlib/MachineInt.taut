@@ -40,7 +40,7 @@ object MachineInt {
 
   def i32(x: BigInt): Int32
     requires (InInt32(x))
-    ensures  (r => r.value === x) = {
+    ensures (r => r.value === x) = {
     Int32(x, prove)
   }
 
@@ -51,32 +51,32 @@ object MachineInt {
 
   def i32Add(a: Int32, b: Int32): Int32
     requires (InInt32(a.value + b.value))
-    ensures  (r => r.value === a.value + b.value) = {
+    ensures (r => r.value === a.value + b.value) = {
     Int32(a.value + b.value, prove)
   }
 
   def i32Sub(a: Int32, b: Int32): Int32
     requires (InInt32(a.value - b.value))
-    ensures  (r => r.value === a.value - b.value) = {
+    ensures (r => r.value === a.value - b.value) = {
     Int32(a.value - b.value, prove)
   }
 
   def i32Mul(a: Int32, b: Int32): Int32
     requires (InInt32(a.value * b.value))
-    ensures  (r => r.value === a.value * b.value) = {
+    ensures (r => r.value === a.value * b.value) = {
     Int32(a.value * b.value, prove)
   }
 
   def i32Neg(a: Int32): Int32
     requires (Int32Min < a.value)
-    ensures  (r => r.value === -a.value) = {
+    ensures (r => r.value === -a.value) = {
     Int32(-a.value, prove)
   }
 
   def i32Div(a: Int32, b: Int32): Int32
     requires (b.value != 0z)
     requires (InInt32(a.value / b.value))
-    ensures  (r => r.value === a.value / b.value) = {
+    ensures (r => r.value === a.value / b.value) = {
     Int32(a.value / b.value, prove)
   }
 
@@ -142,7 +142,7 @@ object MachineInt {
 
   def i64(x: BigInt): Int64
     requires (InInt64(x))
-    ensures  (r => r.value === x) = {
+    ensures (r => r.value === x) = {
     Int64(x, prove)
   }
 
@@ -153,26 +153,26 @@ object MachineInt {
 
   def i64Add(a: Int64, b: Int64): Int64
     requires (InInt64(a.value + b.value))
-    ensures  (r => r.value === a.value + b.value) = {
+    ensures (r => r.value === a.value + b.value) = {
     Int64(a.value + b.value, prove)
   }
 
   def i64Sub(a: Int64, b: Int64): Int64
     requires (InInt64(a.value - b.value))
-    ensures  (r => r.value === a.value - b.value) = {
+    ensures (r => r.value === a.value - b.value) = {
     Int64(a.value - b.value, prove)
   }
 
   def i64Mul(a: Int64, b: Int64): Int64
     requires (InInt64(a.value * b.value))
-    ensures  (r => r.value === a.value * b.value) = {
+    ensures (r => r.value === a.value * b.value) = {
     Int64(a.value * b.value, prove)
   }
 
   def i64Div(a: Int64, b: Int64): Int64
     requires (b.value != 0z)
     requires (InInt64(a.value / b.value))
-    ensures  (r => r.value === a.value / b.value) = {
+    ensures (r => r.value === a.value / b.value) = {
     Int64(a.value / b.value, prove)
   }
 
@@ -221,19 +221,19 @@ object MachineInt {
 
   def u32(x: BigInt): UInt32
     requires (InUInt32(x))
-    ensures  (r => r.value === x) = {
+    ensures (r => r.value === x) = {
     UInt32(x, prove)
   }
 
   def u32Add(a: UInt32, b: UInt32): UInt32
     requires (InUInt32(a.value + b.value))
-    ensures  (r => r.value === a.value + b.value) = {
+    ensures (r => r.value === a.value + b.value) = {
     UInt32(a.value + b.value, prove)
   }
 
   def u32Sub(a: UInt32, b: UInt32): UInt32
     requires (b.value <= a.value)
-    ensures  (r => r.value === a.value - b.value) = {
+    ensures (r => r.value === a.value - b.value) = {
     UInt32(a.value - b.value, prove)
   }
 
@@ -248,19 +248,19 @@ object MachineInt {
 
   def u64(x: BigInt): UInt64
     requires (InUInt64(x))
-    ensures  (r => r.value === x) = {
+    ensures (r => r.value === x) = {
     UInt64(x, prove)
   }
 
   def u64Add(a: UInt64, b: UInt64): UInt64
     requires (InUInt64(a.value + b.value))
-    ensures  (r => r.value === a.value + b.value) = {
+    ensures (r => r.value === a.value + b.value) = {
     UInt64(a.value + b.value, prove)
   }
 
   def u64Sub(a: UInt64, b: UInt64): UInt64
     requires (b.value <= a.value)
-    ensures  (r => r.value === a.value - b.value) = {
+    ensures (r => r.value === a.value - b.value) = {
     UInt64(a.value - b.value, prove)
   }
 
@@ -285,7 +285,7 @@ object MachineInt {
 
   def i64ToI32(x: Int64): Int32
     requires (InInt32(x.value))
-    ensures  (r => r.value === x.value) = {
+    ensures (r => r.value === x.value) = {
     Int32(x.value, prove)
   }
 
@@ -333,40 +333,40 @@ object MachineInt {
 
   def s8(x: BigInt): SInt8
     requires (InInt8(x))
-    ensures  (r => r.value === x) = { Int8(x, prove) }
+    ensures (r => r.value === x) = { Int8(x, prove) }
 
   def u8(x: BigInt): UInt8
     requires (InUInt8(x))
-    ensures  (r => r.value === x) = { UInt8(x, prove) }
+    ensures (r => r.value === x) = { UInt8(x, prove) }
 
   def s16(x: BigInt): SInt16
     requires (InInt16(x))
-    ensures  (r => r.value === x) = { Int16(x, prove) }
+    ensures (r => r.value === x) = { Int16(x, prove) }
 
   def u16(x: BigInt): UInt16
     requires (InUInt16(x))
-    ensures  (r => r.value === x) = { UInt16(x, prove) }
+    ensures (r => r.value === x) = { UInt16(x, prove) }
 
   def s32(x: BigInt): SInt32
     requires (InInt32(x))
-    ensures  (r => r.value === x) = { Int32(x, prove) }
+    ensures (r => r.value === x) = { Int32(x, prove) }
 
   def s64(x: BigInt): SInt64
     requires (InInt64(x))
-    ensures  (r => r.value === x) = { Int64(x, prove) }
+    ensures (r => r.value === x) = { Int64(x, prove) }
 
   // SInt16 overflow-free, checked, saturating, and wrapping operations
   def s16Add(a: SInt16, b: SInt16): SInt16
     requires (InInt16(a.value + b.value))
-    ensures  (r => r.value === a.value + b.value) = { Int16(a.value + b.value, prove) }
+    ensures (r => r.value === a.value + b.value) = { Int16(a.value + b.value, prove) }
 
   def s16Sub(a: SInt16, b: SInt16): SInt16
     requires (InInt16(a.value - b.value))
-    ensures  (r => r.value === a.value - b.value) = { Int16(a.value - b.value, prove) }
+    ensures (r => r.value === a.value - b.value) = { Int16(a.value - b.value, prove) }
 
   def s16Mul(a: SInt16, b: SInt16): SInt16
     requires (InInt16(a.value * b.value))
-    ensures  (r => r.value === a.value * b.value) = { Int16(a.value * b.value, prove) }
+    ensures (r => r.value === a.value * b.value) = { Int16(a.value * b.value, prove) }
 
   def s16CheckedAdd(a: SInt16, b: SInt16): Option[SInt16] = {
     val sum: BigInt = a.value + b.value
@@ -411,19 +411,19 @@ object MachineInt {
   // SInt32 / SInt64 convenience wrappers
   def s32Add(a: SInt32, b: SInt32): SInt32
     requires (InInt32(a.value + b.value))
-    ensures  (r => r.value === a.value + b.value) = { Int32(a.value + b.value, prove) }
+    ensures (r => r.value === a.value + b.value) = { Int32(a.value + b.value, prove) }
 
   def s32Sub(a: SInt32, b: SInt32): SInt32
     requires (InInt32(a.value - b.value))
-    ensures  (r => r.value === a.value - b.value) = { Int32(a.value - b.value, prove) }
+    ensures (r => r.value === a.value - b.value) = { Int32(a.value - b.value, prove) }
 
   def s64Add(a: SInt64, b: SInt64): SInt64
     requires (InInt64(a.value + b.value))
-    ensures  (r => r.value === a.value + b.value) = { Int64(a.value + b.value, prove) }
+    ensures (r => r.value === a.value + b.value) = { Int64(a.value + b.value, prove) }
 
   def s64Sub(a: SInt64, b: SInt64): SInt64
     requires (InInt64(a.value - b.value))
-    ensures  (r => r.value === a.value - b.value) = { Int64(a.value - b.value, prove) }
+    ensures (r => r.value === a.value - b.value) = { Int64(a.value - b.value, prove) }
 
   // Safe width conversions across SInt8 / SInt16 / SInt32 / SInt64
   def s8ToS16(x: SInt8): SInt16
@@ -456,7 +456,7 @@ object MachineInt {
 
   def s32ToS16(x: SInt32): SInt16
     requires (InInt16(x.value))
-    ensures  (r => r.value === x.value) = { Int16(x.value, prove) }
+    ensures (r => r.value === x.value) = { Int16(x.value, prove) }
 
   def s32TryToS16(x: SInt32): Option[SInt16] = {
     if (x.value < Int16Min) {

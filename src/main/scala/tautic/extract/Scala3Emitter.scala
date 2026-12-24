@@ -201,6 +201,11 @@ object Scala3Emitter {
         val ref = s"${safeIdent(name)}$tStr"
         if (defArities.get(name).exists(_ > 1)) s"($ref).curried" else ref
 
+      case ExtractedExpr.LongNat(count, base) =>
+        val nat = safeIdent("Nat")
+        val from = emitExpr(base, defArities, recordNames, genericEnumNames, indent)
+        s"{ var _n: $nat = $from; var _i = 0; while (_i < $count) { _n = $nat.${safeIdent("Succ")}(_n); _i += 1 }; _n }"
+
       case ExtractedExpr.ECtor(indName, ctorName, typeArgs, args) =>
         val tStr = if (typeArgs.isEmpty) "" else s"[${typeArgs.map(emitType).mkString(", ")}]"
         if (recordNames.contains(indName)) {

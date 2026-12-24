@@ -82,6 +82,7 @@ object Main {
       case "build"                => runBuild(cleanArgs.drop(1), stdlibOpt)
       case "watch"                => runWatch(cleanArgs.drop(1), searchPaths)
       case "surface"              => runSurface(cleanArgs.drop(1), searchPaths)
+      case "fmt"                  => runFormat(cleanArgs.drop(1))
       case "check"                => runCheck(cleanArgs.drop(1), searchPaths)
       case "synth"                => runSynth(cleanArgs.drop(1), searchPaths)
       case "goals"                => runGoals(cleanArgs.drop(1), searchPaths)
@@ -146,6 +147,7 @@ object Main {
          |  tautic test [file.taut|project] [--strict] [--total] [--json]  Execute sibling .test.json scenarios in memory
          |  tautic watch [path] [--strict]      Watch .taut files and re-verify live on save
          |  tautic surface <file.taut> [--json]
+         |  tautic fmt [path...] [--check | --stdin]  Format .taut files in place, or report the ones that would change
          |  tautic check <file.taut> [--strict] [--total] [--json] [--format text|json|ai|sarif|junit]
          |  tautic synth <file.taut> [--json]      Synthesize verified proofs for ?holes (or refute with counterexamples)
          |  tautic verify-project [dir] [--strict] [--total] [--json] [--format text|json|sarif|junit]
@@ -392,7 +394,7 @@ object Main {
     checkedSource match {
       case Left(diag) =>
         if (jsonMode) println(Json.obj("ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(List(diag.toJson))).pretty)
-        else System.err.print(diag.formatHuman(Try(Files.readString(filePath)).toOption))
+        else System.err.print(formatDiagnostic(diag))
         sys.exit(2)
       case Right(env) =>
         replayPath match {
@@ -593,6 +595,56 @@ object Main {
       case Right(surface) =>
         println(if (args.contains("--json")) surface.json.compact else surface.json.pretty)
     }
+  }
+
+  private def runFormat(args: Array[String]): Unit = {
+    import tautic.tooling.{Formatter, ProjectSources}
+    val (options, paths) = args.toList.partition(_.startsWith("--"))
+    val check = options.contains("--check")
+    val stdin = options.contains("--stdin")
+    if (options.exists(o => o != "--check" && o != "--stdin") || (stdin && (check || paths.nonEmpty))) {
+      System.err.println("Usage: tautic fmt [path...] [--check | --stdin]")
+      sys.exit(2)
+    }
+    if (stdin) {
+      val source = new String(System.in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+      Formatter.format("<stdin>", source) match {
+        case Right(text) =>
+          System.out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+          System.out.flush()
+        case Left(d) =>
+          System.err.print(d.formatHuman(Some(source)))
+          sys.exit(1)
+      }
+      return
+    }
+    val roots = (if (paths.isEmpty) List(".") else paths).map(Paths.get(_))
+    roots.filterNot(Files.exists(_)).foreach { p =>
+      System.err.println(s"Error: File not found: $p")
+      sys.exit(1)
+    }
+    var changed = 0
+    var failed = 0
+    val files = ProjectSources.scan(roots)
+    for (file <- files) {
+      val source = Files.readString(file)
+      Formatter.format(file.toString, source) match {
+        case Right(text) if text != source =>
+          changed += 1
+          if (check) println(s"$file needs formatting")
+          else {
+            Files.writeString(file, text)
+            println(s"Formatted $file")
+          }
+        case Right(_) => ()
+        case Left(d) =>
+          failed += 1
+          System.err.print(d.formatHuman(Some(source)))
+      }
+    }
+    if (check) println(if (changed == 0) s"${files.size} file(s) checked" else s"$changed of ${files.size} file(s) need formatting. Run: tautic fmt")
+    else println(s"$changed of ${files.size} file(s) changed")
+    if (failed > 0 || (check && changed > 0)) sys.exit(1)
   }
 
   private def runCheck(args: Array[String], searchPaths: List[Path]): Unit = {

@@ -111,7 +111,7 @@ object String {
   // Repeat a string n times
   def strRepeat(n: Nat, s: String): String = {
     n match {
-      case Nat.Zero    => ""
+      case Nat.Zero => ""
       case Nat.Succ(p) => s ++ strRepeat(p, s)
     }
   }

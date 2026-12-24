@@ -36,8 +36,8 @@ object Effect {
   // Lifts any `HasEff[Cap](Sub)` to `HasEff[Cap](Row)` (0 axioms, 3 lines!)
   def subRowApply[Cap, Sub, Row](sub: SubRow[Sub](Row), ev: HasEff[Cap](Sub)): HasEff[Cap](Row) = {
     sub match {
-      case SubRow.Refl             => ev
-      case SubRow.InLeft(l, r, s)  => HasEff.InLeft[Cap](l, r, subRowApply[Cap, Sub, l](s, ev))
+      case SubRow.Refl => ev
+      case SubRow.InLeft(l, r, s) => HasEff.InLeft[Cap](l, r, subRowApply[Cap, Sub, l](s, ev))
       case SubRow.InRight(l, r, s) => HasEff.InRight[Cap](l, r, subRowApply[Cap, Sub, r](s, ev))
     }
   }
@@ -113,7 +113,7 @@ object Effect {
 
   // The only observable result of the private allocation is an immutable string.
   def localMemory[E](initial: List[String], code: Region): Eff[E, Option[String]] = {
-    Eff.Local[E,Option[String]](initial, code, (r: Option[String]) => pure[E,Option[String]](r))
+    Eff.Local[E, Option[String]](initial, code, (r: Option[String]) => pure[E, Option[String]](r))
   }
 
   def foldLines[E](path: String, seed: String, step: String => String => Option[String]): Eff[E, Option[String]]
@@ -139,11 +139,11 @@ object Effect {
   // Monadic bind — works directly with Tautic's `do { val x <- ... }` notation!
   def bind[E, A, B](program: Eff[E, A], cont: A => Eff[E, B]): Eff[E, B] = {
     program match {
-      case Eff.Pure(v)                   => cont(v)
-      case Eff.PrintLine(ev, s, next)    => Eff.PrintLine[E, B](ev, s, (u: Unit) => bind[E, A, B](next(u), cont))
-      case Eff.Print(ev, s, next)        => Eff.Print[E, B](ev, s, (u: Unit) => bind[E, A, B](next(u), cont))
-      case Eff.ReadLine(ev, next)        => Eff.ReadLine[E, B](ev, (line: String) => bind[E, A, B](next(line), cont))
-      case Eff.ReadFile(ev, p, next)     => Eff.ReadFile[E, B](ev, p, (opt: Option[String]) => bind[E, A, B](next(opt), cont))
+      case Eff.Pure(v) => cont(v)
+      case Eff.PrintLine(ev, s, next) => Eff.PrintLine[E, B](ev, s, (u: Unit) => bind[E, A, B](next(u), cont))
+      case Eff.Print(ev, s, next) => Eff.Print[E, B](ev, s, (u: Unit) => bind[E, A, B](next(u), cont))
+      case Eff.ReadLine(ev, next) => Eff.ReadLine[E, B](ev, (line: String) => bind[E, A, B](next(line), cont))
+      case Eff.ReadFile(ev, p, next) => Eff.ReadFile[E, B](ev, p, (opt: Option[String]) => bind[E, A, B](next(opt), cont))
       case Eff.WriteFile(ev, p, c, next) => Eff.WriteFile[E, B](ev, p, c, (ok: Bool) => bind[E, A, B](next(ok), cont))
       case Eff.ReplaceFile(ev, p, c, next) => Eff.ReplaceFile[E, B](ev, p, c, (ok: Bool) => bind[E, A, B](next(ok), cont))
       case Eff.StreamGroup(fs, ae, xs, width, seed, step, next) =>
@@ -156,8 +156,8 @@ object Effect {
         Eff.FoldLines[E, B](ev, p, seed, step, (r: Option[String]) => bind[E, A, B](next(r), cont))
       case Eff.CompareReplace(ev, p, old, c, next) =>
         Eff.CompareReplace[E, B](ev, p, old, c, (r: Option[Bool]) => bind[E, A, B](next(r), cont))
-      case Eff.GetArgs(ev, next)         => Eff.GetArgs[E, B](ev, (args: List[String]) => bind[E, A, B](next(args), cont))
-      case Eff.Raise(ev, msg)            => Eff.Raise[E, B](ev, msg)
+      case Eff.GetArgs(ev, next) => Eff.GetArgs[E, B](ev, (args: List[String]) => bind[E, A, B](next(args), cont))
+      case Eff.Raise(ev, msg) => Eff.Raise[E, B](ev, msg)
     }
   }
 
@@ -203,12 +203,12 @@ object Effect {
   // Effect handler for `Fail`: catches `Raise(msg)` and recovers with `onError(msg)`
   def handleFail[E, A](program: Eff[E, A], onError: String => Eff[E, A]): Eff[E, A] = {
     program match {
-      case Eff.Pure(v)                   => Eff.Pure[E, A](v)
-      case Eff.Raise(_, msg)             => onError(msg)
-      case Eff.PrintLine(ev, s, next)    => Eff.PrintLine[E, A](ev, s, (u: Unit) => handleFail[E, A](next(u), onError))
-      case Eff.Print(ev, s, next)        => Eff.Print[E, A](ev, s, (u: Unit) => handleFail[E, A](next(u), onError))
-      case Eff.ReadLine(ev, next)        => Eff.ReadLine[E, A](ev, (line: String) => handleFail[E, A](next(line), onError))
-      case Eff.ReadFile(ev, p, next)     => Eff.ReadFile[E, A](ev, p, (opt: Option[String]) => handleFail[E, A](next(opt), onError))
+      case Eff.Pure(v) => Eff.Pure[E, A](v)
+      case Eff.Raise(_, msg) => onError(msg)
+      case Eff.PrintLine(ev, s, next) => Eff.PrintLine[E, A](ev, s, (u: Unit) => handleFail[E, A](next(u), onError))
+      case Eff.Print(ev, s, next) => Eff.Print[E, A](ev, s, (u: Unit) => handleFail[E, A](next(u), onError))
+      case Eff.ReadLine(ev, next) => Eff.ReadLine[E, A](ev, (line: String) => handleFail[E, A](next(line), onError))
+      case Eff.ReadFile(ev, p, next) => Eff.ReadFile[E, A](ev, p, (opt: Option[String]) => handleFail[E, A](next(opt), onError))
       case Eff.WriteFile(ev, p, c, next) => Eff.WriteFile[E, A](ev, p, c, (ok: Bool) => handleFail[E, A](next(ok), onError))
       case Eff.ReplaceFile(ev, p, c, next) => Eff.ReplaceFile[E, A](ev, p, c, (ok: Bool) => handleFail[E, A](next(ok), onError))
       case Eff.StreamGroup(fs, ae, xs, width, seed, step, next) =>
@@ -221,7 +221,7 @@ object Effect {
         Eff.FoldLines[E, A](ev, p, seed, step, (r: Option[String]) => handleFail[E, A](next(r), onError))
       case Eff.CompareReplace(ev, p, old, c, next) =>
         Eff.CompareReplace[E, A](ev, p, old, c, (r: Option[Bool]) => handleFail[E, A](next(r), onError))
-      case Eff.GetArgs(ev, next)         => Eff.GetArgs[E, A](ev, (args: List[String]) => handleFail[E, A](next(args), onError))
+      case Eff.GetArgs(ev, next) => Eff.GetArgs[E, A](ev, (args: List[String]) => handleFail[E, A](next(args), onError))
     }
   }
 

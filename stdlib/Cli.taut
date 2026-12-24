@@ -37,7 +37,7 @@ object Cli {
   def getOptionOr(parsed: CliArgs, key: String, fallback: String): String = {
     strMapGet[String](parsed.options, key) match {
       case Option.Some(v) => v
-      case Option.None    => fallback
+      case Option.None => fallback
     }
   }
 

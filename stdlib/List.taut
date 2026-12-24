@@ -187,6 +187,6 @@ object List {
   }
 
   // Check the receiver before inferring the type of the lambda parameter.
-  def mapListItems[A,B](xs: List[A], f: A => B): List[B] = { map[A,B](f, xs) }
+  def mapListItems[A, B](xs: List[A], f: A => B): List[B] = { map[A, B](f, xs) }
   def filterListItems[A](xs: List[A], f: A => Bool): List[A] = { filter[A](f, xs) }
 }

@@ -47,12 +47,12 @@ object AsyncStreams {
       runTasks[Row](Tasks.Then(Tasks.Batch(["a"]), Tasks.Batch(["missing"])), 2z, "",
         (a: String) => (s: String) => Option.None[String]),
       EffWorld([], [], [], [FileEntry("a", "cancel")])).outcome ===
-      Either.Right[String, Either[String,String]](Either.Left[String,String]("stop:a")) = by { refl }
+      Either.Right[String, Either[String, String]](Either.Left[String, String]("stop:a")) = by { refl }
 
   property nested:
     runEffect[Row, Either[String, String]](
-      runTasks[Row](Tasks.Then(Tasks.Batch(["a","b"]), Tasks.Batch(["c"])), 2z, "",
+      runTasks[Row](Tasks.Then(Tasks.Batch(["a", "b"]), Tasks.Batch(["c"])), 2z, "",
         (a: String) => (s: String) => Option.Some[String](a ++ s)),
       EffWorld([], [], [], [FileEntry("b", "B"), FileEntry("a", "A"), FileEntry("c", "C")])).outcome ===
-      Either.Right[String, Either[String,String]](Either.Right[String,String]("ABC")) = by { refl }
+      Either.Right[String, Either[String, String]](Either.Right[String, String]("ABC")) = by { refl }
 }

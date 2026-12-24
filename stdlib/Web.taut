@@ -17,9 +17,9 @@ object Web {
 
   def methodToString(m: HttpMethod): String = {
     m match {
-      case HttpMethod.Get    => "GET"
-      case HttpMethod.Post   => "POST"
-      case HttpMethod.Put    => "PUT"
+      case HttpMethod.Get => "GET"
+      case HttpMethod.Post => "POST"
+      case HttpMethod.Put => "PUT"
       case HttpMethod.Delete => "DELETE"
     }
   }
@@ -107,7 +107,7 @@ object Web {
   def parseQueryStringBounded(fuel: Nat, qs: String): StrMap[String] = {
     val clean = strStripPrefix("?", qs) match {
       case Option.Some(s) => s
-      case Option.None    => qs
+      case Option.None => qs
     }
     if (isEmpty(clean)) {
       strMapEmpty[String]
@@ -123,14 +123,14 @@ object Web {
   def reqPath(req: HttpRequest): String = {
     strSplitOnce("?", req.path) match {
       case Option.Some(Pair.Mk(p, _)) => p
-      case Option.None                => req.path
+      case Option.None => req.path
     }
   }
 
   def reqQueryBounded(fuel: Nat, req: HttpRequest): StrMap[String] = {
     strSplitOnce("?", req.path) match {
       case Option.Some(Pair.Mk(_, q)) => parseQueryStringBounded(fuel, q)
-      case Option.None                => strMapEmpty[String]
+      case Option.None => strMapEmpty[String]
     }
   }
 
@@ -180,7 +180,7 @@ object Web {
 
   def htmlAll(nodes: List[Html]): Html = {
     nodes match {
-      case List.Nil           => Html.Empty
+      case List.Nil => Html.Empty
       case List.Cons(h, rest) => Html.Seq(h, htmlAll(rest))
     }
   }

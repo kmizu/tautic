@@ -137,25 +137,25 @@ object Resources {
       case Job.Done(text) => pure[ResourceRow, String](text)
       case Job.Stop(reason) => raise[ResourceRow, String](reason)
       case Job.Load(k, tail, next) =>
-        Eff.ReadFile[ResourceRow,String](prove, root ++ k,
+        Eff.ReadFile[ResourceRow, String](prove, root ++ k,
           (v: Option[String]) => runJob(root, tail, next(v)))
       case Job.Save(k, text, tail, next) =>
-        Eff.ReplaceFile[ResourceRow,String](prove, root ++ k, text,
+        Eff.ReplaceFile[ResourceRow, String](prove, root ++ k, text,
           (ok: Bool) => runJob(root, tail, next(ok)))
       case Job.Lines(k, seed, step, tail, next) =>
-        Eff.FoldLines[ResourceRow,String](prove, root ++ k, seed, step,
+        Eff.FoldLines[ResourceRow, String](prove, root ++ k, seed, step,
           (v: Option[String]) => runJob(root, tail, next(v)))
       case Job.Arguments(tail, next) =>
-        Eff.GetArgs[ResourceRow,String](prove, (xs: List[String]) => runJob(root, tail, next(xs)))
+        Eff.GetArgs[ResourceRow, String](prove, (xs: List[String]) => runJob(root, tail, next(xs)))
       case Job.Receive(tail, next) =>
-        Eff.ReadLine[ResourceRow,String](prove, (s: String) => runJob(root, tail, next(s)))
+        Eff.ReadLine[ResourceRow, String](prove, (s: String) => runJob(root, tail, next(s)))
       case Job.Send(text, tail, next) =>
-        Eff.PrintLine[ResourceRow,String](prove, text, (u: Unit) => runJob(root, tail, next))
+        Eff.PrintLine[ResourceRow, String](prove, text, (u: Unit) => runJob(root, tail, next))
       case Job.Skip(_, tail, next) => runJob(root, tail, next)
     }
   }
 
-  def jobs(root: String, uses: List[Claim], group: Group(uses)): List[Unit => Eff[ResourceRow,String]] = {
+  def jobs(root: String, uses: List[Claim], group: Group(uses)): List[Unit => Eff[ResourceRow, String]] = {
     group match {
       case Group.Empty => []
       case Group.Add(mine, rest, job, more, _) =>
@@ -164,7 +164,7 @@ object Resources {
   }
 
   def runGroup(directory: String, width: BigInt, uses: List[Claim], group: Group(uses),
-    finish: Either[String,List[String]] => Eff[ResourceRow,Unit]): Parallel[ResourceRow] = {
+    finish: Either[String, List[String]] => Eff[ResourceRow, Unit]): Parallel[ResourceRow] = {
     parallel[ResourceRow](width, jobs(directory ++ "/", uses, group), finish)
   }
 
@@ -205,9 +205,9 @@ object Resources {
     })
   }
 
-  def printTaskValues(xs: List[String]): Eff[ResourceRow,Unit] = {
+  def printTaskValues(xs: List[String]): Eff[ResourceRow, Unit] = {
     xs match {
-      case List.Nil => pure[ResourceRow,Unit](Unit.Mk)
+      case List.Nil => pure[ResourceRow, Unit](Unit.Mk)
       case List.Cons(text, more) => do {
         val u <- printLine[ResourceRow](text)
         printTaskValues(more)
@@ -215,9 +215,9 @@ object Resources {
     }
   }
 
-  def printTaskResults(result: Either[String,List[String]]): Eff[ResourceRow,Unit] = {
+  def printTaskResults(result: Either[String, List[String]]): Eff[ResourceRow, Unit] = {
     result match {
-      case Either.Left(error) => raise[ResourceRow,Unit](error)
+      case Either.Left(error) => raise[ResourceRow, Unit](error)
       case Either.Right(xs) => printTaskValues(xs)
     }
   }

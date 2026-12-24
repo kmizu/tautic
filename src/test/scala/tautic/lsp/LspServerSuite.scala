@@ -179,4 +179,30 @@ class LspServerSuite extends FunSuite {
     assertEquals(lines("def a: BigInt = { missing }\ndef b: BigInt = { a }\ndef c: BigInt = { absent }\n"), List(0, 2))
     assertEquals(lines("def a: BigInt = 1z\ndef b: BigInt = { 1z }\ndef c: BigInt = 2z\n"), List(0, 2))
   }
+
+  test("formatting, hover and completion handle private names and import aliases") {
+    val server = new LspServer(searchPaths)
+    val uri = "file:///demo/Names.taut"
+    def request(method: String, extra: (String, Json)*): Json = {
+      val doc = "textDocument" -> Json.obj("uri" -> Json.Str(uri))
+      val (out, _) = server.handleMessage(Json.obj("method" -> Json.Str(method), "id" -> Json.Num(1), "params" -> Json.Obj(doc :: extra.toList)))
+      out.flatMap(_.field("result")).head
+    }
+    server.handleMessage(Json.obj("method" -> Json.Str("initialize"), "id" -> Json.Num(1), "params" -> Json.obj()))
+    val text = "import Nat as N\nprivate def secret(x:BigInt): BigInt = { x }\ndef open: BigInt = { add(1, 2) }\n"
+    val (published, _) = server.handleMessage(Json.obj("method" -> Json.Str("textDocument/didOpen"), "params" -> Json.obj(
+      "textDocument" -> Json.obj("uri" -> Json.Str(uri), "version" -> Json.Num(1), "text" -> Json.Str(text)))))
+    assert(published.exists(_.compact.contains("Write 'N.add'")), published.toString)
+
+    val fixed = text.replace("add(1, 2)", "secret(1z)")
+    server.handleMessage(Json.obj("method" -> Json.Str("textDocument/didChange"), "params" -> Json.obj(
+      "textDocument" -> Json.obj("uri" -> Json.Str(uri), "version" -> Json.Num(2)),
+      "contentChanges" -> Json.arr(Json.obj("text" -> Json.Str(fixed))))))
+    val hover = request("textDocument/hover", "position" -> Json.obj("line" -> Json.Num(2), "character" -> Json.Num(23)))
+    assert(hover.compact.contains("def secret : "), hover.compact)
+    val labels = request("textDocument/completion", "position" -> Json.obj("line" -> Json.Num(2), "character" -> Json.Num(23))).compact
+    assert(labels.contains("\"secret\"") && !labels.contains("$private"), labels.take(300))
+    val edit = request("textDocument/formatting").compact
+    assert(edit.contains("secret(x: BigInt)"), edit)
+  }
 }

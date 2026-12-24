@@ -72,9 +72,9 @@ object BookingCore {
   }
 
   def accept(s: BookingState, k: BigInt, next: SeatStatus, totals: BookingTotals,
-             status: BigInt, event: BookingEvent): Decision = {
+    status: BigInt, event: BookingEvent): Decision = {
     Decision(BookingState(totals, idPut[SeatStatus](s.seats, k, next)),
-             BookingReply(status, "ok", totals), event)
+      BookingReply(status, "ok", totals), event)
   }
 
   def transact(s: BookingState, k: BigInt, op: BookingOp): Decision = {
@@ -88,7 +88,7 @@ object BookingCore {
         if ((1z <= t.held) && (TicketPrice <= t.customerBalance))
           accept(s, k, SeatStatus.Confirmed,
             t.copy(held = t.held - 1z, confirmed = t.confirmed + 1z,
-                   customerBalance = t.customerBalance - TicketPrice, venueRevenue = t.venueRevenue + TicketPrice),
+              customerBalance = t.customerBalance - TicketPrice, venueRevenue = t.venueRevenue + TicketPrice),
             201z, BookingEvent.Charge)
         else reject(s, "insufficient-funds")
       case BookingOp.Release =>
@@ -99,7 +99,7 @@ object BookingCore {
         if ((1z <= t.confirmed) && (RefundAmount <= t.venueRevenue))
           accept(s, k, SeatStatus.Cancelled,
             t.copy(available = t.available + 1z, confirmed = t.confirmed - 1z,
-                   customerBalance = t.customerBalance + RefundAmount, venueRevenue = t.venueRevenue - RefundAmount),
+              customerBalance = t.customerBalance + RefundAmount, venueRevenue = t.venueRevenue - RefundAmount),
             200z, BookingEvent.Refund)
         else reject(s, "no-refund")
     }

@@ -103,6 +103,17 @@ Verifies every `.taut` file under `src` with your configured `--strict` and `--t
 
 Project scans for build, watch, verification and editor search skip nested `target`, `dist`, `.git`, `.bloop`, `.metals`, `.idea` and `node_modules` directories. An explicitly selected root is still scanned, even inside a build directory. Both `build` and `verify-project` fail if they find no source files. This catches incorrect CI paths.
 
+### Format Source Files (`tautic fmt`)
+
+```bash
+tautic fmt                  # rewrite every .taut file below the current directory
+tautic fmt src/Main.taut    # rewrite one file
+tautic fmt --check .        # list files that would change and exit with 1, for CI
+tautic fmt --stdin < A.taut # print the formatted source
+```
+
+The formatter sets the indentation to two spaces per open bracket, normalizes spaces around punctuation, reduces runs of blank lines to one and removes trailing spaces. It keeps your line breaks, comments and the spacing around operators, and it has no options. It leaves a file untouched and reports `F001` if the result would not contain the same tokens on the same lines. Files with an unclosed string or comment are reported and left as they are.
+
 ### Live Watch Mode (`tautic watch`)
 
 ```bash

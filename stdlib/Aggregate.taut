@@ -9,7 +9,7 @@ object Aggregate {
 
   def sample(x: BigInt): Summary = { Summary(1z, x, x, x) }
   def combineSummary(a: Summary, b: Summary): Summary = {
-    Summary(a.size + b.size, a.total + b.total, minBigInt(a.low,b.low), maxBigInt(a.high,b.high))
+    Summary(a.size + b.size, a.total + b.total, minBigInt(a.low, b.low), maxBigInt(a.high, b.high))
   }
 
   def summarize(xs: List[BigInt]): Option[Summary] = {
@@ -60,11 +60,11 @@ object Aggregate {
   }
 
   property emptySummary: summarize(List.Nil[BigInt]) === Option.None[Summary] = by { refl }
-  property signedSamples: summarize([-5z,2z,0z]) === Option.Some[Summary](Summary(3z,-3z,-5z,2z)) = by { refl }
-  property stableKeys: distinctStrings(["b","a","b"]) === ["b","a"] = by { refl }
-  property repeatedKey: strMapSize[BigInt](frequencies(["a","b","a"])) === 2z = by { refl }
-  property groupedValues: strMapGet[List[String]](groupByKey[String]((v: String) => strSlice(v,0z,1z),
-    ["a1","b1","a2"]),"a") === Option.Some[List[String]](["a1","a2"]) = by { refl }
-  property repeatedSum: strMapGet[BigInt](sumByKey([Pair.Mk("x",7z),Pair.Mk("x",-2z)]),"x") ===
+  property signedSamples: summarize([-5z, 2z, 0z]) === Option.Some[Summary](Summary(3z, -3z, -5z, 2z)) = by { refl }
+  property stableKeys: distinctStrings(["b", "a", "b"]) === ["b", "a"] = by { refl }
+  property repeatedKey: strMapSize[BigInt](frequencies(["a", "b", "a"])) === 2z = by { refl }
+  property groupedValues: strMapGet[List[String]](groupByKey[String]((v: String) => strSlice(v, 0z, 1z),
+    ["a1", "b1", "a2"]), "a") === Option.Some[List[String]](["a1", "a2"]) = by { refl }
+  property repeatedSum: strMapGet[BigInt](sumByKey([Pair.Mk("x", 7z), Pair.Mk("x", -2z)]), "x") ===
     Option.Some[BigInt](5z) = by { refl }
 }

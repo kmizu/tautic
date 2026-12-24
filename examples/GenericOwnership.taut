@@ -12,10 +12,10 @@ object GenericOwnership {
     val right = measure[A](borrow(y), score)
     if (left < right) {
       discard(x)
-      applyOwned[A,A](move(y), finish)
+      applyOwned[A, A](move(y), finish)
     } else {
       discard(y)
-      applyOwned[A,A](move(x), finish)
+      applyOwned[A, A](move(x), finish)
     }
   }
 
@@ -30,7 +30,7 @@ object GenericOwnership {
   def inlineUse(s: String): String = {
     own (x = s) {
       val n = measure[String](borrow(x), (v: String) => strLen(v))
-      applyOwned[String,String](move(x), (v: String) => release(v))
+      applyOwned[String, String](move(x), (v: String) => release(v))
     }
   }
 

@@ -28,24 +28,24 @@ object LogPeaks {
     }
   }
 
-  def countErrors(path: String): () => Eff[ResourceRow,String] = {
+  def countErrors(path: String): () => Eff[ResourceRow, String] = {
     () => do {
       count <- foldLines(path, "0") { (acc, line) =>
         if (line.contains("ERROR")) Option.Some[String]((strToBigInt(acc) + 1).toString)
         else Option.Some[String](acc)
       }
       count match {
-        case Option.None => raise[ResourceRow,String]("read:" + path)
-        case Option.Some(n) => pure[ResourceRow,String](n)
+        case Option.None => raise[ResourceRow, String]("read:" + path)
+        case Option.Some(n) => pure[ResourceRow, String](n)
       }
     }
   }
 
-  def report(service: String, budget: String, xs: List[String]): Eff[ResourceRow,Unit] = {
+  def report(service: String, budget: String, xs: List[String]): Eff[ResourceRow, Unit] = {
     xs match {
-      case [] => raise[ResourceRow,Unit]("missing current log")
+      case [] => raise[ResourceRow, Unit]("missing current log")
       case now :: rest => rest match {
-        case [] => raise[ResourceRow,Unit]("missing previous log")
+        case [] => raise[ResourceRow, Unit]("missing previous log")
         case prev :: _ => {
           // Both fields share the list root. Parse each counter into an independent value.
           val worst = peakCount(bigIntToString(strToBigInt(now)), bigIntToString(strToBigInt(prev)))
@@ -58,13 +58,13 @@ object LogPeaks {
 
   def logs(service: String, budget: String): Parallel[ResourceRow] = {
     parallel.group(limit = 2, onComplete = r => r match {
-      case Either.Left(err) => raise[ResourceRow,Unit](err)
+      case Either.Left(err) => raise[ResourceRow, Unit](err)
       case Either.Right(xs) => report(service, budget, xs)
     })(countErrors(service + ".log"), countErrors(service + ".log.1"))
   }
 
   // Baseline: the same files and checks, one outer worker per service.
-  def byService(service: String, budget: String): () => Eff[ResourceRow,String] = {
+  def byService(service: String, budget: String): () => Eff[ResourceRow, String] = {
     () => do {
       done <- nested[ResourceRow](logs(service, budget))
       yield service
@@ -73,8 +73,8 @@ object LogPeaks {
 
   def baseline = {
     parallel.group(limit = 4, onComplete = r => r match {
-      case Either.Left(err) => raise[ResourceRow,Unit](err)
-      case Either.Right(_) => pure[ResourceRow,Unit](())
+      case Either.Left(err) => raise[ResourceRow, Unit](err)
+      case Either.Right(_) => pure[ResourceRow, Unit](())
     })(byService("api", "1"), byService("billing", "0"))
   }
 

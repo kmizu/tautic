@@ -29,7 +29,7 @@ object Json {
 
   def jArr(items: List[Json]): Json = {
     items match {
-      case List.Nil             => Json.JArrEmpty
+      case List.Nil => Json.JArrEmpty
       case List.Cons(head, tail) => Json.JArrCons(head, jArr(tail))
     }
   }
@@ -54,21 +54,21 @@ object Json {
   def jGetStr(j: Json, targetKey: String): Option[String] = {
     jGet(j, targetKey) match {
       case Option.Some(Json.JStr(s)) => Option.Some[String](s)
-      case _                         => Option.None[String]
+      case _ => Option.None[String]
     }
   }
 
   def jGetInt(j: Json, targetKey: String): Option[BigInt] = {
     jGet(j, targetKey) match {
       case Option.Some(Json.JInt(n)) => Option.Some[BigInt](n)
-      case _                         => Option.None[BigInt]
+      case _ => Option.None[BigInt]
     }
   }
 
   def jGetBool(j: Json, targetKey: String): Option[Bool] = {
     jGet(j, targetKey) match {
       case Option.Some(Json.JBool(b)) => Option.Some[Bool](b)
-      case _                          => Option.None[Bool]
+      case _ => Option.None[Bool]
     }
   }
 
@@ -83,7 +83,7 @@ object Json {
         case Json.JArrCons(h, t) =>
           t match {
             case Json.JArrEmpty => jsonEncode(h)
-            case _              => jsonEncode(h) ++ "," ++ encodeArrElems(t)
+            case _ => jsonEncode(h) ++ "," ++ encodeArrElems(t)
           }
         case _ => ""
       }
@@ -96,7 +96,7 @@ object Json {
           val pairStr = "\"" ++ jsonEscape(k) ++ "\":" ++ jsonEncode(v)
           r match {
             case Json.JObjEmpty => pairStr
-            case _              => pairStr ++ "," ++ encodeObjFields(r)
+            case _ => pairStr ++ "," ++ encodeObjFields(r)
           }
         }
         case _ => ""
@@ -105,23 +105,23 @@ object Json {
 
     def jsonEncode(j: Json): String = {
       j match {
-        case Json.JNull            => "null"
-        case Json.JBool(true)      => "true"
-        case Json.JBool(false)     => "false"
-        case Json.JInt(n)          => bigIntToString(n)
-        case Json.JStr(s)          => "\"" ++ jsonEscape(s) ++ "\""
-        case Json.JArrEmpty        => "[]"
+        case Json.JNull => "null"
+        case Json.JBool(true) => "true"
+        case Json.JBool(false) => "false"
+        case Json.JInt(n) => bigIntToString(n)
+        case Json.JStr(s) => "\"" ++ jsonEscape(s) ++ "\""
+        case Json.JArrEmpty => "[]"
         case Json.JArrCons(h, t) =>
           t match {
             case Json.JArrEmpty => "[" ++ jsonEncode(h) ++ "]"
-            case _              => "[" ++ jsonEncode(h) ++ "," ++ encodeArrElems(t) ++ "]"
+            case _ => "[" ++ jsonEncode(h) ++ "," ++ encodeArrElems(t) ++ "]"
           }
-        case Json.JObjEmpty        => "{}"
+        case Json.JObjEmpty => "{}"
         case Json.JObjCons(k, v, r) => {
           val pairStr = "\"" ++ jsonEscape(k) ++ "\":" ++ jsonEncode(v)
           r match {
             case Json.JObjEmpty => "{" ++ pairStr ++ "}"
-            case _              => "{" ++ pairStr ++ "," ++ encodeObjFields(r) ++ "}"
+            case _ => "{" ++ pairStr ++ "," ++ encodeObjFields(r) ++ "}"
           }
         }
       }
@@ -135,14 +135,14 @@ object Json {
   def revArrAcc(xs: Json, acc: Json): Json = {
     xs match {
       case Json.JArrCons(h, t) => revArrAcc(t, Json.JArrCons(h, acc))
-      case _                   => acc
+      case _ => acc
     }
   }
 
   def revObjAcc(xs: Json, acc: Json): Json = {
     xs match {
       case Json.JObjCons(k, v, r) => revObjAcc(r, Json.JObjCons(k, v, acc))
-      case _                      => acc
+      case _ => acc
     }
   }
 
@@ -170,11 +170,11 @@ object Json {
             val decoded = escChar match {
               case "\"" => "\""
               case "\\" => "\\"
-              case "n"  => "\n"
-              case "r"  => "\r"
-              case "t"  => "\t"
-              case "/"  => "/"
-              case ch   => ch
+              case "n" => "\n"
+              case "r" => "\r"
+              case "t" => "\t"
+              case "/" => "/"
+              case ch => ch
             }
             parseJsonStrBody(rem, tail, acc ++ before ++ decoded)
           }

@@ -42,7 +42,7 @@ object BeginnerTour {
   def tierLabel(t: Tier): String = {
     t match {
       case Tier.Free => "Free"
-      case Tier.Pro  => "Pro"
+      case Tier.Pro => "Pro"
     }
   }
 
@@ -64,7 +64,7 @@ object BeginnerTour {
     requires (0z <= price)
     requires (0z <= discount)
     requires (discount <= price)
-    ensures  (finalPrice => (0z <= finalPrice) and (finalPrice <= price)) = {
+    ensures (finalPrice => (0z <= finalPrice) and (finalPrice <= price)) = {
     price - discount
   }
 

@@ -42,10 +42,12 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
     }
 
     def visit(d: TopDecl): List[Outline] = d match {
+      case d: TopDecl.DefDecl if (dest eq imported) && LocalNames.isPrivate(d.name) => Nil
+      case d: TopDecl.ValDecl if (dest eq imported) && LocalNames.isPrivate(d.name) => Nil
       case TopDecl.ModuleDecl(n, inner, s) => List(add(n, 2, s, inner.flatMap(visit)))
       case TopDecl.MutualDecl(inner, _) => inner.flatMap(visit)
       case d: TopDecl.DefDecl if !d.isAnonymous =>
-        val item = callable(add(d.name, 12, d.span), d.typeParams, d.valueParams, d.returnType)
+        val item = callable(add(LocalNames.readable(d.name), 12, d.span), d.typeParams, d.valueParams, d.returnType)
         if ((dest eq local) && !source.exists(_.visible.contains(d.name)))
           functions.add(item.selection)
         List(item)
@@ -53,7 +55,7 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
         val fields = d.fields.map(f => entry(f.name, 8, f.span))
         val actions = d.actions.map(a => entry(a.name, 6, a.span))
         List(add(d.name, 5, d.span, fields ++ actions))
-      case d: TopDecl.ValDecl => List(add(d.name, 13, d.span))
+      case d: TopDecl.ValDecl => List(add(LocalNames.readable(d.name), 13, d.span))
       case d: TopDecl.AxiomDecl =>
         List(callable(add(d.name, 14, d.span), d.typeParams, d.valueParams, Some(d.returnType)))
       case d: TopDecl.EnumDecl =>

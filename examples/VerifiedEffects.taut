@@ -20,7 +20,7 @@ object VerifiedEffects {
       val opt <- readFile[EffAdd[FileSys, Fail]](path)
       opt match {
         case Option.Some(content) => pure[EffAdd[FileSys, Fail], String](content)
-        case Option.None          => raise[EffAdd[FileSys, Fail], String]("Missing file: " ++ path)
+        case Option.None => raise[EffAdd[FileSys, Fail], String]("Missing file: " ++ path)
       }
     }
   }
@@ -52,7 +52,7 @@ object VerifiedEffects {
     do {
       val args <- getArgs[EffAdd[Console, Args]]()
       val who: String = args match {
-        case List.Nil        => "World"
+        case List.Nil => "World"
         case List.Cons(h, _) => h
       }
       liftEff[Console, EffAdd[Console, Args], Unit](logBanner("Tautic Effects"))

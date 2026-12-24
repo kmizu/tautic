@@ -22,9 +22,9 @@ object OwnedFiles {
       Group.Add(copyClaims("b.txt"), [], copyTo("b.txt"), Group.Empty, refl), refl)
   }
 
-  def finish(result: Either[String,List[String]]): Eff[ResourceRow,Unit] = {
+  def finish(result: Either[String, List[String]]): Eff[ResourceRow, Unit] = {
     result match {
-      case Either.Left(msg) => raise[ResourceRow,Unit](msg)
+      case Either.Left(msg) => raise[ResourceRow, Unit](msg)
       case Either.Right(xs) => printLine[ResourceRow]("copied")
     }
   }

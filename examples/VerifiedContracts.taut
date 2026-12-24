@@ -24,14 +24,14 @@ object VerifiedContracts {
   // Function with a `requires` precondition (erased to 0 bytes at code extraction!)
   def addBonus(score: Nat, bonus: Nat): Nat
     requires (Le(1, bonus))
-    ensures  (res => Lt(score, res)) = {
+    ensures (res => Lt(score, res)) = {
     score + bonus
   }
 
   // Automatic call-site precondition discharge + inline `assert`!
   def applyDoubleBonus(score: Nat, bonus: Nat): Nat
     requires (Le(1, bonus))
-    ensures  (res => Lt(score, res)) = {
+    ensures (res => Lt(score, res)) = {
     assert(Le(1, bonus + 1))
     addBonus(score, bonus + 1)
   }

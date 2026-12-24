@@ -10,9 +10,9 @@ object VerifiedEscrowApp {
   //    Run live: `./bin/tautic serve-web examples/VerifiedEscrowApp.taut --port 8081 --strict`
   // =========================================================================
 
-  def TotalSupply: BigInt    = { 100_000z }
+  def TotalSupply: BigInt = { 100_000z }
   def TransferAmount: BigInt = { 10_000z }
-  def DailyLimit: BigInt     = { 50_000z }
+  def DailyLimit: BigInt = { 50_000z }
 
   enum EscrowStatus: Type {
     case Idle
@@ -23,9 +23,9 @@ object VerifiedEscrowApp {
 
   def escrowStatusName(st: EscrowStatus): String = {
     st match {
-      case EscrowStatus.Idle      => "Idle"
-      case EscrowStatus.Held      => "Held"
-      case EscrowStatus.Released  => "Released"
+      case EscrowStatus.Idle => "Idle"
+      case EscrowStatus.Held => "Held"
+      case EscrowStatus.Released => "Released"
       case EscrowStatus.Cancelled => "Cancelled"
     }
   }
@@ -141,20 +141,20 @@ object VerifiedEscrowApp {
     req.method match {
       case HttpMethod.Get =>
         req.path match {
-          case "/"          => StepOut[LedgerState](s, okHtml(renderLedgerPage(s)))
+          case "/" => StepOut[LedgerState](s, okHtml(renderLedgerPage(s)))
           case "/api/state" => StepOut[LedgerState](s, okJson(ledgerJson(s)))
-          case _            => StepOut[LedgerState](s, notFound("Route not found"))
+          case _ => StepOut[LedgerState](s, notFound("Route not found"))
         }
       case HttpMethod.Post =>
         req.path match {
-          case "/api/transfer"       => doTransfer(s)
-          case "/api/escrow/hold"    => doHold(s)
+          case "/api/transfer" => doTransfer(s)
+          case "/api/escrow/hold" => doHold(s)
           case "/api/escrow/release" => doRelease(s)
-          case "/api/escrow/cancel"  => doCancelEscrow(s)
-          case "/api/escrow/reset"   => doResetEscrow(s)
-          case _                     => StepOut[LedgerState](s, notFound("Route not found"))
+          case "/api/escrow/cancel" => doCancelEscrow(s)
+          case "/api/escrow/reset" => doResetEscrow(s)
+          case _ => StepOut[LedgerState](s, notFound("Route not found"))
         }
-      case HttpMethod.Put    => StepOut[LedgerState](s, notFound("Method not allowed"))
+      case HttpMethod.Put => StepOut[LedgerState](s, notFound("Method not allowed"))
       case HttpMethod.Delete => StepOut[LedgerState](s, notFound("Method not allowed"))
     }
   }

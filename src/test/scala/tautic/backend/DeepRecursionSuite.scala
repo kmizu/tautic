@@ -59,6 +59,21 @@ class DeepRecursionSuite extends FunSuite {
     }
   }
 
+  test("compiled programs accept a large Nat literal") {
+    withDir { dir =>
+      val file = Files.writeString(dir.resolve("Literal.taut"),
+        repeat + "def main: AppIO[Unit] = { printLine(bigIntToString(sum(fill(20000, [])))) }\n")
+      val native = if (NativeCompiler.detectCCompiler().isDefined) List(CompileBackend.Native) else Nil
+      for (backend <- CompileBackend.Jvm :: native) {
+        val out = dir.resolve(if (backend == CompileBackend.Jvm) "literal.jar" else "literal.exe").toString
+        val (exit, log) = cli("compile", file.toString, "--backend", backend.toString.toLowerCase, "-o", out)
+        assertEquals(exit, 0, log)
+        val cmd = if (backend == CompileBackend.Jvm) List("java", "-jar", out) else List(out)
+        assertEquals(execute(cmd*), (0, "20000"), backend.toString)
+      }
+    }
+  }
+
   test("CLI accepts a large Nat literal") {
     withDir { dir =>
       val file = Files.writeString(dir.resolve("Literal.taut"),

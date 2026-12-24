@@ -114,6 +114,13 @@ object CNativeEmitter {
           case Some(k) => s"taut_mk_clo(taut_wrap_${sanitize(n)}, NULL, 0, $k)"
           case None    => "taut_unit()"
         }
+      case ExtractedExpr.LongNat(count, base) =>
+        val from = emitExpr(base, envMap, out, indent)
+        val resName = freshTmp("_n")
+        out.append(s"${indent}taut_val_t $resName = $from;\n")
+        out.append(s"${indent}for (int i = 0; i < $count; i++) $resName = taut_ctor(${tagOf("Nat", "Succ")}, 1, (taut_val_t[]){ $resName });\n")
+        resName
+
       case ExtractedExpr.ECtor(ind, ctor, _, args) =>
         val tag = tagOf(ind, ctor)
         if (args.isEmpty) {

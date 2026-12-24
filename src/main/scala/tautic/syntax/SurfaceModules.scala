@@ -9,8 +9,24 @@ import tautic.util.{Diagnostic, Json, Span}
 
 final class ModuleSurface private[syntax] (
   val header: ModuleHeader, val visible: Map[String, Operator],
-  file: String, source: String, tokens: Vector[Token], val dependencies: Set[Path]
+  file: String, source: String, tokens: Vector[Token], val dependencies: Set[Path],
+  unopened: Map[String, String]
 ) {
+  private[tautic] val names: LocalNames =
+    if (header.hidden.isEmpty && header.imports.forall(_.alias.isEmpty)) LocalNames.none
+    else LocalNames(SurfaceModules.stem(file), header.hidden, header.imports.flatMap(i => i.alias.map(_ -> i.module)).toMap)
+
+  /** Unqualified uses, by position, of names that this file imports only under an alias. */
+  private[tautic] lazy val qualifiedOnly: Map[(Int, String), String] =
+    if (unopened.isEmpty) Map.empty
+    else tokens.indices.iterator.flatMap { i =>
+      tokens(i).kind match {
+        case TokenKind.Ident(n) if unopened.contains(n) && (i == 0 || tokens(i - 1).kind != TokenKind.Dot) =>
+          Some((tokens(i).span.start.offset, n) -> s"${unopened(n)}.$n")
+        case _ => None
+      }
+    }.toMap
+
   def json: Json = Json.Obj(header.fields :+
     ("visibleOperators" -> Json.Arr(visible.values.toList.sortBy(_.name).map(_.json))))
 
@@ -23,7 +39,7 @@ final class ModuleSurface private[syntax] (
   def parse(): Either[Diagnostic, List[TopDecl]] = parseAll().left.map(_.head)
 
   /** Like `parse`, with one syntax error for each broken declaration. */
-  def parseAll(): Either[List[Diagnostic], List[TopDecl]] = Parser.parseResolved(file, source, resolved, visible)
+  def parseAll(): Either[List[Diagnostic], List[TopDecl]] = Parser.parseResolved(file, source, resolved, visible, names)
 
   /** Editor positions use the same longest match as the parser, including adjacent symbols. */
   def symbolReferences: Vector[(Span, String)] =
@@ -35,6 +51,9 @@ final class ModuleSurface private[syntax] (
 
 /** Resolves syntax without calling the full parser, elaborator or kernel. */
 object SurfaceModules {
+  private[syntax] def stem(file: String): String =
+    file.replace('\\', '/').split('/').lastOption.getOrElse(file).stripSuffix(".taut")
+
   def find(paths: List[Path], name: String, overrides: Map[Path, String] = Map.empty,
            observe: Path => Unit = _ => ()): Option[Path] =
     paths.iterator.flatMap(p => List(p.resolve(s"$name.taut"), p.resolve("stdlib").resolve(s"$name.taut")))
@@ -58,6 +77,10 @@ object SurfaceModules {
               cache: Path = Path.of("target", "interfaces"), overrides: Map[Path, String] = Map.empty,
               onLookup: (Path, Span) => Unit = (_, _) => ()): Either[Diagnostic, ModuleSurface] = boundary {
     val done = mutable.Map.empty[Path, Map[String, Operator]]
+    val declared = mutable.Map.empty[Path, Set[String]]
+    // Names a module brings into scope, including those of its own imports.
+    val exported = mutable.Map.empty[Path, Set[String]]
+    val located = mutable.Map.empty[(List[String], String), Path]
     def fail(code: String, message: String, at: Span): Nothing =
       break(Left(Diagnostic(Diagnostic.Severity.Error, code, message, at)))
     def visit(h: ModuleHeader, dirs: List[Path], stack: List[String],
@@ -79,6 +102,7 @@ object SurfaceModules {
           fail("P086", "Cyclic import: " + (imp.module :: stack).reverse.mkString(" -> "), imp.span)
         val site = origin.getOrElse(imp.span)
         val path = find(dirs, imp.module, overrides, p => onLookup(p, site)).getOrElse(fail("E002", s"Cannot find module '${imp.module}' in search paths: ${dirs.mkString(", ")}", imp.span))
+        located((stack, imp.module)) = path
         val dependency = done.getOrElseUpdate(path, {
           val text = try overrides.getOrElse(path, Files.readString(path)) catch {
             case NonFatal(e) => fail("E001", s"Cannot read $path: ${e.getMessage}", imp.span)
@@ -87,9 +111,13 @@ object SurfaceModules {
           val header = if (overrides.contains(path)) SurfaceHeader.extract(path.toString, text)
                        else InterfaceCache.header(path, text, cache)
           val dep = header.fold(d => break(Left(d)), identity)
-          visit(dep, (path.getParent :: dirs).distinct, imp.module :: stack, Map.empty, Some(site))
+          val ops = visit(dep, (path.getParent :: dirs).distinct, imp.module :: stack, Map.empty, Some(site))
+          declared(path) = dep.declarations.toSet
+          exported(path) = declared(path) ++ dep.imports.flatMap(i =>
+            located.get((imp.module :: stack, i.module)).flatMap(exported.get).getOrElse(Set.empty))
+          ops
         })
-        dependency.values.filter(op => imp.only.forall(ns => ns.contains(op.name) || op.symbol.exists(ns.contains))).foreach(enter)
+        if (imp.alias.isEmpty) dependency.values.filter(op => imp.only.forall(ns => ns.contains(op.name) || op.symbol.exists(ns.contains))).foreach(enter)
       }
       h.operators.foreach(enter)
       table.toMap
@@ -103,6 +131,12 @@ object SurfaceModules {
         InterfaceCache.publish(p, source, own, cache)
     }
     val table = visit(own, searchPaths(file, paths), List(own.module), inherited, None)
-    Right(new ModuleSurface(own, table, file, source, tokens, done.keySet.toSet))
+    val (aliased, opened) = own.imports.partition(_.alias.nonEmpty)
+    val unopened = if (aliased.isEmpty) Map.empty[String, String] else {
+      def target(i: HeaderImport) = located((List(own.module), i.module))
+      val open = opened.flatMap(i => exported(target(i))).toSet ++ own.declarations ++ own.hidden
+      aliased.flatMap(i => (declared(target(i)) -- open).map(_ -> i.alias.get)).toMap
+    }
+    Right(new ModuleSurface(own, table, file, source, tokens, done.keySet.toSet, unopened))
   }
 }

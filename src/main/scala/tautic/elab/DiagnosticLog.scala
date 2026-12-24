@@ -1,7 +1,7 @@
 package tautic.elab
 
 import scala.collection.mutable
-import tautic.syntax.{SurfaceExpr, TopDecl}
+import tautic.syntax.{LocalNames, SurfaceExpr, TopDecl}
 import tautic.util.{Diagnostic, Span}
 
 /**
@@ -16,9 +16,11 @@ final class DiagnosticLog {
 
   def all: List[Diagnostic] = found.toList
 
-  private[elab] def add(diagnostic: Diagnostic): Unit =
+  private[elab] def add(diagnostic: Diagnostic): Unit = {
     // An error inside an object or import reaches the enclosing declaration too.
-    if (!found.exists(_ eq diagnostic)) found += diagnostic
+    val readable = LocalNames.readable(diagnostic)
+    if (!found.contains(readable)) found += readable
+  }
 
   private[elab] def fail(decl: TopDecl): Unit = broken ++= DiagnosticLog.names(decl)
 

@@ -3,6 +3,7 @@ package tautic.lsp
 import scala.util.Try
 import tautic.elab.ElabEnv
 import tautic.kernel.Pretty
+import tautic.syntax.LocalNames
 import tautic.tactic.{ProofGoal, ProofSearch, ProofTrace}
 import tautic.tactic.ProofTrace.{Snapshot, Step}
 import tautic.util.{Diagnostic, Json, Pos, Span}
@@ -118,7 +119,7 @@ private[tautic] final class InfoView(trace: ProofTrace, env: Option[ElabEnv], er
       }
       Json.obj("parent" -> Json.Num(parent), "label" -> Json.Str(goal.label),
         "symbol" -> Json.Str(symbol), "introduced" -> Json.Arr(introduced.map(Json.Str.apply)),
-        "target" -> Json.Str(Pretty.show(goal.targetType, goal.localCtx.names)),
+        "target" -> Json.Str(LocalNames.readable(Pretty.show(goal.targetType, goal.localCtx.names))),
         "rule" -> Json.Str(applied.fold("")(_.rule)), "status" -> Json.Str(status),
         "span" -> applied.map(_.span.toJson).getOrElse(Json.Null))
     }
@@ -134,7 +135,7 @@ private[tautic] final class InfoView(trace: ProofTrace, env: Option[ElabEnv], er
         val context = g.localCtx.entries
         val added = context.take(context.size - old).zipWithIndex.reverse.collect {
           case (entry, i) if !entry.name.startsWith("_") =>
-            entry.name + " : " + Pretty.show(entry.ty, g.localCtx.names.drop(i + 1))
+            entry.name + " : " + LocalNames.readable(Pretty.show(entry.ty, g.localCtx.names.drop(i + 1)))
         }
         nodes += new Node(g, p, added)
       }
@@ -168,7 +169,7 @@ private[tautic] final class InfoView(trace: ProofTrace, env: Option[ElabEnv], er
     val nodes = treeAt(line, col)
     val i = nodes.indexWhere(n => n.applied.exists(s => v.step.exists(_ eq s)))
     if (i < 0) "" else {
-      def formula(n: Node) = Pretty.show(n.goal.targetType, n.goal.localCtx.names)
+      def formula(n: Node) = LocalNames.readable(Pretty.show(n.goal.targetType, n.goal.localCtx.names))
       val premises = nodes.iterator.filter(_.parent == i).map(formula).mkString("    ")
       val conclusion = formula(nodes(i))
       val bar = "─" * math.max(5, math.min(70, math.max(premises.length, conclusion.length)))
@@ -253,13 +254,13 @@ private[tautic] final class InfoView(trace: ProofTrace, env: Option[ElabEnv], er
     val items = steps ++ holes.toList.map((span, state) => (span, "hole", state))
     Json.Arr(items.filter { case (s, _, _) => start <= point(s.end) && point(s.end) <= end }
       .sortBy(_._1.end.offset).distinctBy(_._1.end.offset).map { case (span, label, state) =>
-        val target = state.goals.headOption.fold("")(g => " ⊢ " + Pretty.show(g.targetType, g.localCtx.names))
+        val target = state.goals.headOption.fold("")(g => " ⊢ " + LocalNames.readable(Pretty.show(g.targetType, g.localCtx.names)))
         val short = if (target.length > 64) target.take(61) + "…" else target
         val detail = state.goals.headOption.map { g =>
           val ctx = g.localCtx.entries.reverse
           var names = List.empty[String]
           val lines = ctx.map { h =>
-            val line = h.name + " : " + Pretty.show(h.ty, names)
+            val line = h.name + " : " + LocalNames.readable(Pretty.show(h.ty, names))
             names = h.name :: names
             line
           }

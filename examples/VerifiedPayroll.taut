@@ -77,8 +77,8 @@ object VerifiedPayroll {
 
   def formatEntry(entry: PayEntry): String = {
     val kindLabel: String = entry.kind match {
-      case PayKind.Salary        => "SALARY"
-      case PayKind.Bonus         => "BONUS"
+      case PayKind.Salary => "SALARY"
+      case PayKind.Bonus => "BONUS"
       case PayKind.Reimbursement => "REIMB"
     }
     s"${entry.employee} (${kindLabel}): amount=${entry.amount}, approved=${entry.approved}"
@@ -159,7 +159,7 @@ object VerifiedPayroll {
     ledger: PayrollLedger,
     entry: PayEntry
   ): (processEntry(ledger, entry).processedCount + processEntry(ledger, entry).skippedCount) ===
-     (ledger.processedCount + ledger.skippedCount + 1z) = by {
+    (ledger.processedCount + ledger.skippedCount + 1z) = by {
     auto_cases
   }
 

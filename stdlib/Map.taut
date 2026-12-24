@@ -31,7 +31,7 @@ object Map {
 
   def mapContains[Value](m: Map[Value], key: Nat): Bool = {
     mapGet[Value](m, key) match {
-      case Option.None    => false
+      case Option.None => false
       case Option.Some(_) => true
     }
   }
@@ -50,7 +50,7 @@ object Map {
 
   def mapGetOrElse[Value](m: Map[Value], key: Nat, fallback: Value): Value = {
     mapGet[Value](m, key) match {
-      case Option.None    => fallback
+      case Option.None => fallback
       case Option.Some(v) => v
     }
   }

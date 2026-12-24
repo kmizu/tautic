@@ -10,7 +10,7 @@ import tautic.util.{Diagnostic, Json, Pos, Span}
   * data is a syntax index only. A normal check still parses and checks each module.
   */
 private object InterfaceCache {
-  private val version = 4
+  private val version = 5
   private def hash(s: String): String =
     java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(UTF_8)))
   private def location(path: Path, cache: Path): Path =
@@ -22,7 +22,9 @@ private object InterfaceCache {
       "version" -> Json.Num(version), "source" -> Json.Str(path.toString), "digest" -> Json.Str(digest),
       "module" -> Json.Str(h.module), "declarations" -> Json.Arr(h.declarations.map(Json.Str(_))),
       "imports" -> Json.Arr(h.imports.map(i => Json.obj("module" -> Json.Str(i.module),
-        "only" -> i.only.map(ns => Json.Arr(ns.map(Json.Str(_)))).getOrElse(Json.Null), "at" -> at(i.span)))),
+        "only" -> i.only.map(ns => Json.Arr(ns.map(Json.Str(_)))).getOrElse(Json.Null),
+        "alias" -> i.alias.map(Json.Str(_)).getOrElse(Json.Null), "at" -> at(i.span)))),
+      "hidden" -> Json.Arr(h.hidden.toList.sorted.map(Json.Str(_))),
       "operators" -> Json.Arr(h.operators.map(_.json)), "locations" -> Json.Arr(h.operators.map(o => at(o.span))))
     Json.Obj(fields :+ ("checksum" -> Json.Str(hash(Json.Obj(fields).compact)))).compact
   }
@@ -40,12 +42,13 @@ private object InterfaceCache {
     require(str(obj,"source") == path.toString && str(obj,"digest") == digest)
     val names = list("declarations").map(_.asString.get)
     val imports = list("imports").map(j => HeaderImport(str(j,"module"),
-      j.field("only").flatMap(_.asArr).map(_.map(_.asString.get)), at(j.field("at").get)))
+      j.field("only").flatMap(_.asArr).map(_.map(_.asString.get)), at(j.field("at").get),
+      j.field("alias").flatMap(_.asString)))
     val ops = list("operators").zip(list("locations")).map { case (j, pos) =>
       Operator(str(j,"name"), str(j,"fixity"), j.field("precedence").flatMap(_.asInt).get,
         str(j,"associativity"), str(j,"origin"), at(pos), j.field("symbol").flatMap(_.asString))
     }
-    val h = ModuleHeader(str(obj,"module"), imports, names, ops)
+    val h = ModuleHeader(str(obj,"module"), imports, names, ops, list("hidden").map(_.asString.get).toSet)
     require(encode(h, path, digest) == raw)
     h
   }

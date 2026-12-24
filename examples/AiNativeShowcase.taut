@@ -27,7 +27,7 @@ object AiNativeShowcase {
     requires (0z <= amount)
     requires (0z <= ratePct)
     requires (ratePct <= 10z)
-    ensures  (fee => (0z <= fee) and (fee <= amount)) = {
+    ensures (fee => (0z <= fee) and (fee <= amount)) = {
     val raw = (amount * ratePct) / 100z
     if (amount <= raw) amount else if (raw < 0z) 0z else raw
   }
