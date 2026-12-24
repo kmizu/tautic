@@ -42,7 +42,7 @@ private[lsp] final class Ownership(file: String, env: ElabEnv, sources: => List[
 }
 
 private[lsp] object Ownership {
-  private val Written = Set("own", "borrow", "takes", "observes")
+  private val Written = Set("own", "borrow", "once", "takes", "observes")
 
   def inlay(position: Json, passing: Passing): Json =
     Json.obj("position" -> position, "label" -> Json.Str(passing.toString.toLowerCase), "paddingRight" -> Json.Bool(true),

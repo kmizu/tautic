@@ -9,7 +9,9 @@ final case class ParamBinder(
   typeAnnotation: Option[SurfaceExpr],
   span: Span,
   isBareArrowLeft: Boolean = false,
-  callbackMode: Option[String] = None
+  callbackMode: Option[String] = None,
+  /** `own`, `borrow` or `once` as written, a promise about run-time code that `tautic own` checks. */
+  passing: Option[String] = None
 )
 
 final case class EnumCaseDecl(

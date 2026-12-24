@@ -130,4 +130,39 @@ class OwnershipSuite extends FunSuite {
     val source = "property p(x: String): x.clone ++ \"a\" === x ++ \"a\" = by { simp }\nproperty q[A](x: A): share[A](x.clone).value === x = by { refl }"
     accepts(source)
   }
+
+  test("a written way of passing binds the body and the callers") {
+    rejects("def f(borrow x: String): String = { x }", "'x' is declared 'borrow' and cannot be kept", 1, 37)
+    accepts("def f(borrow x: String): String = { x.clone }")
+    rejects("def f(borrow t: Two): String = { t.a }",
+      "'a' is a part of 't', which is declared 'borrow' and cannot be kept", 1, 34)
+    rejects(
+      """def size(own x: String): BigInt = { strLen(x) }
+        |def f(x: String): Pair[BigInt, String] = { val n = size(x) Pair(n, x) }""",
+      "'x' is used after it was moved", 2, 68)
+    accepts("def f(own n: BigInt): Pair[BigInt, BigInt] = { Pair(n, n) }")
+    rejects("def f(once g: String => String, x: String): String = { g(g(x)) }",
+      "'g' is declared 'once', but it can be called more than once here", 1, 56)
+    // The body calls `g` once, but the signature allows more calls later.
+    rejects(
+      """def call(borrow g: BigInt => String): String = { g(1z) }
+        |def f(x: String): String = { call(n => x) }""",
+      "'x' is moved out of a function that can run more than once", 2, 40)
+    accepts(
+      """def call(once g: BigInt => String): String = { g(1z) }
+        |def f(x: String): String = { call(n => x) }""")
+  }
+
+  test("the ways that a library has not written are listed") {
+    val r = report(
+      """def f(x: String, n: BigInt, own y: String): Two = { Two(x, y) }
+        |private def g(x: String): String = { x }
+        |def size(x: String): BigInt = { strLen(g(x.clone)) }""")
+    assertEquals(r.unwritten.filter(_.span.start.line > offset).map(d => (d.code, d.hint)), List("E121" -> Some("Write 'own x'"), "E121" -> Some("Write 'borrow x'")))
+  }
+
+  test("a property has no way of passing") {
+    val e = tautic.elab.Elaborator.checkSource("P.taut", "property p(own x: String): x === x = by { reflexivity }", tautic.elab.ElabEnv(searchPaths = List(stdlib)))
+    assertEquals(e.left.map(_.code), Left("P092"))
+  }
 }

@@ -165,7 +165,7 @@ object Main {
          |  tautic surface <file.taut> [--json]
          |  tautic fmt [path...] [--check | --stdin]  Format .taut files in place, or report the ones that would change
          |  tautic check <file.taut> [--strict] [--total] [--json] [--format text|json|ai|sarif|junit]
-         |  tautic own <path...> [--signatures] [--json]  Check that run-time values have one owner
+         |  tautic own <path...> [--signatures] [--api] [--json]  Check that run-time values have one owner
          |  tautic synth <file.taut> [--json]      Synthesize verified proofs for ?holes (or refute with counterexamples)
          |  tautic verify-project [dir] [--strict] [--total] [--json] [--format text|json|sarif|junit]
          |  tautic extract <file.taut> [--target scala3|ts|js|haskell|ocaml] [--module Name] [--out <path>] [--strict] [--total] [--json]
@@ -722,8 +722,8 @@ object Main {
   private def runOwn(args: Array[String], searchPaths: List[Path]): Unit = {
     import tautic.own.{OwnershipReport, Passing}
     val (options, paths) = args.toList.partition(_.startsWith("--"))
-    if (paths.isEmpty || options.exists(o => o != "--signatures" && o != "--json")) {
-      System.err.println("Usage: tautic own <path...> [--signatures] [--json]")
+    if (paths.isEmpty || options.exists(o => !Set("--signatures", "--api", "--json")(o))) {
+      System.err.println("Usage: tautic own <path...> [--signatures] [--api] [--json]")
       sys.exit(2)
     }
     paths.filterNot(p => Files.exists(Paths.get(p))).foreach { p =>
@@ -732,7 +732,9 @@ object Main {
     }
     val json = options.contains("--json")
     val files = tautic.tooling.ProjectSources.scan(paths.map(Paths.get(_)))
-    val results = files.map(f => f -> OwnershipReport.of(f, searchPaths))
+    // A library writes down how its public functions receive arguments. Callers then do not depend on the bodies.
+    val results = files.map(f => f -> OwnershipReport.of(f, searchPaths).map(r =>
+      if (options.contains("--api")) r.copy(errors = (r.errors ++ r.unwritten).sortBy(_.span.start.offset)) else r))
     def shown(p: Passing): String = p.toString.toLowerCase
     if (json) println(Json.Arr(results.map {
       case (f, Left(errors)) => Json.obj("file" -> Json.Str(f.toString), "ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(errors.map(_.toJson)))

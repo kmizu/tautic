@@ -16,6 +16,7 @@
 | `E081` | A type argument is unknown | Write it: `[]` as `List.Nil[String]`, `f[BigInt](x)` |
 | `E090` | The statement is false | Read the counterexample. Change the code or the statement |
 | `E120` | Value used after it moved | See `ownership` |
+| `E121` | A public parameter has no written way of passing (`own --api`) | Write the suggested `borrow`, `own` or `once` before the name |
 | `E034` | Checking computes too much | Prove a general fact by induction. Do not `refl` a huge value |
 | `K001` | Name already used by an imported module | Rename it, or `import Module as M` |
 | `K006` | A type occurs in the argument of its own function field, or nested in another type | Use a separate list type |

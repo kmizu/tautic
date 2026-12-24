@@ -291,8 +291,10 @@ def edit: Eff[Pure, Option[String]] = {
 ~~~tautic
 import Prelude.*
 
-def size(borrow text: String): BigInt = { text.length }
-def take(own text: String): String = { release(text) }
+@borrowed(text)
+def size(text: String): BigInt = { text.length }
+@owned(text)
+def take(text: String): String = { release(text) }
 
 def example(value: String): String = {
   own (x = value) {
@@ -302,7 +304,7 @@ def example(value: String): String = {
 }
 ~~~
 
-`borrow(x)` の呼び出し後も `x` を使える。`move(x)` の後にもう一度使うと検査に失敗する。`release` で通常の値に戻すか、`discard` で使い終える。複数の所有者を `own (x = a, y = b) { ... }` で導入できる。引数の `own` と `borrow` は従来の `@owned` と `@borrowed` に対応する。借用だけを受ける観測関数の戻り値は現在 `BigInt` に限られる。所有領域は全経路で `release` または所有権を渡す呼び出しで終える。分岐ごとの消費や別名の扱いは[既存の所有権規則](RESOURCE_OWNERSHIP.md)に従う。
+`borrow(x)` の呼び出し後も `x` を使える。`move(x)` の後にもう一度使うと検査に失敗する。`release` で通常の値に戻すか、`discard` で使い終える。複数の所有者を `own (x = a, y = b) { ... }` で導入できる。この規則を使う関数には `@owned` か `@borrowed` を付ける。`takes` か `observes` の引数を持つ関数では、引数の前に `own` と `borrow` と書いてもよい。それ以外の関数の `own` と `borrow` は、[所有権の検査](OWNERSHIP.md)で使う渡し方の約束になり、`move` や `release` は要らない。借用だけを受ける観測関数の戻り値は現在 `BigInt` に限られる。所有領域は全経路で `release` または所有権を渡す呼び出しで終える。分岐ごとの消費や別名の扱いは[既存の所有権規則](RESOURCE_OWNERSHIP.md)に従う。
 
 ## エディタと生成ツール
 

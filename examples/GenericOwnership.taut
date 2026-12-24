@@ -1,8 +1,10 @@
 object GenericOwnership {
   import Prelude.*
 
-  def pass[A](own x: A): A = { release(x) }
-  def size(borrow text: String): BigInt = { text.length }
+  @owned(x)
+  def pass[A](x: A): A = { release(x) }
+  @borrowed(text)
+  def size(text: String): BigInt = { text.length }
 
   def applyOwned[A, B](own x: A, takes f: A => B): B = { f(move(x)) }
   def measure[A](borrow x: A, observes f: A => BigInt): BigInt = { f(x) }

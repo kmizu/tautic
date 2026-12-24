@@ -7,6 +7,7 @@ The check is separate from `tautic check`. Proof checking, JVM output, the C and
 ```bash
 tautic own src                       # check files and directories
 tautic own src/Main.taut --signatures # also show how each argument is passed
+tautic own src --api                  # require written ways of passing for public functions
 tautic own src --json
 ```
 
@@ -33,6 +34,28 @@ object Owners {
 - **Functions.** A function value that gives away something it captured can run once. Passing it where it may run several times is an error. `once` in a signature means that the callee calls the argument at most once. Clone the captured value inside the function to allow more calls.
 - **Callbacks.** A callback receives its argument as owned, unless the caller uses the argument again or the callback returns a copyable result. In those cases the argument is only lent and the callback has to clone it to keep it.
 - **Effects.** The continuation of an `Eff` or `AppIO` operation runs at most once, so it can give away what it captured.
+
+## Writing down how arguments are passed
+
+Without a mark, the way of passing follows from the body, so a change of the body can break callers. Write it for the public functions of a [package](LANGUAGE.md#packages):
+
+```tautic
+object Titles {
+  import Prelude.*
+
+  def size(borrow text: String): BigInt = { text.length }
+  def wrap(own text: String): String = { "[" ++ text ++ "]" }
+  def label(once make: BigInt => String): String = { make(1z) }
+}
+```
+
+- `borrow`: the caller keeps the value. The body may not return or store it.
+- `own`: the caller gives the value away, even if the body only reads it today.
+- `once`: for functions. The argument is called at most once, so it may give away what it captured. A function marked `borrow` or `own` may be called any number of times.
+
+`tautic own` and LLVM output check these promises in the body and at every call. Copied types need no mark. `tautic own --api` reports every public parameter without one (`E121`) and suggests the inferred word.
+
+How a callback receives its own arguments cannot be written yet and is still inferred. Functions with `@owned`, `@borrowed`, `takes` or `observes` follow separate, stricter rules with explicit `move` and `release`. The type checker enforces those rules, and in such functions `own` and `borrow` belong to them.
 
 ## Sharing
 

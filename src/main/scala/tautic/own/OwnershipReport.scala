@@ -7,12 +7,14 @@ import tautic.platform.Path
 import tautic.syntax.{LocalNames, TopDecl}
 import tautic.util.{Diagnostic, Positions, Span}
 
-/** The result for one file. `imported` names the other files with errors. */
-final case class OwnershipReport(errors: List[Diagnostic], signatures: List[Signature], imported: List[String])
+/** The result for one file. `imported` names the other files with errors, and `unwritten` has
+  * the public parameters whose way of passing is only inferred. */
+final case class OwnershipReport(errors: List[Diagnostic], signatures: List[Signature], imported: List[String],
+                                 unwritten: List[Diagnostic] = Nil)
 
 object OwnershipReport {
   private final class Analysis(val module: ExtractedModule, val check: OwnershipCheck, val positions: Positions,
-                               val sites: mutable.Map[String, Span]) {
+                               val sites: mutable.Map[String, Span], val sources: List[TopDecl]) {
     def file(name: String): String = fileOf(name, sites)
     def show(e: OwnershipError): Diagnostic = diagnostic(e, sites)
   }
@@ -23,14 +25,19 @@ object OwnershipReport {
   private def analyze(path: Path, searchPaths: List[Path], options: Erasure.ExtractionOptions): Either[List[Diagnostic], Analysis] = {
     val sites = mutable.Map.empty[String, Span]
     val positions = new Positions
-    val env = ElabEnv(searchPaths = searchPaths, positions = Some(positions), onSource = Some((_, decls) => decls.foreach(collect(_, sites))))
-    Elaborator.checkFileAll(path, env).flatMap(analyze(_, positions, sites, options))
+    val sources = List.newBuilder[TopDecl]
+    val env = ElabEnv(searchPaths = searchPaths, positions = Some(positions), onSource = Some { (_, decls) =>
+      decls.foreach(collect(_, sites))
+      sources ++= decls
+    })
+    Elaborator.checkFileAll(path, env).flatMap(analyze(_, positions, sites, sources.result(), options))
   }
 
   private def analyze(checked: ElabEnv, positions: Positions, sites: mutable.Map[String, Span],
-                      options: Erasure.ExtractionOptions): Either[List[Diagnostic], Analysis] =
+                      sources: List[TopDecl], options: Erasure.ExtractionOptions): Either[List[Diagnostic], Analysis] =
     Erasure.extract(checked, options).left.map(m => List(Diagnostic(Diagnostic.Severity.Error, "E120", m, Span.synthetic)))
-      .map(module => Analysis(module, new OwnershipCheck(module, fileOf(_, sites), Some(positions)), positions, sites))
+      .map(module => Analysis(module, new OwnershipCheck(module, fileOf(_, sites), Some(positions), contracts(sources)),
+        positions, sites, sources))
 
   /** Checks the program made of `path` and its imports. Fails if the file has ordinary errors. */
   def of(path: Path, searchPaths: List[Path]): Either[List[Diagnostic], OwnershipReport] =
@@ -41,7 +48,7 @@ object OwnershipReport {
   def of(path: Path, checked: ElabEnv, sources: List[TopDecl]): Either[List[Diagnostic], (OwnershipReport, List[Signature])] = {
     val sites = mutable.Map.empty[String, Span]
     sources.foreach(collect(_, sites))
-    analyze(checked, checked.positions.getOrElse(new Positions), sites, Erasure.ExtractionOptions()).map(a => (report(path, a), a.check.signatures))
+    analyze(checked, checked.positions.getOrElse(new Positions), sites, sources, Erasure.ExtractionOptions()).map(a => (report(path, a), a.check.signatures))
   }
 
   private def report(path: Path, a: Analysis): OwnershipReport = {
@@ -50,7 +57,37 @@ object OwnershipReport {
     OwnershipReport(
       own.map(a.show).sortBy(_.span.start.offset),
       a.check.signatures.filter(s => a.file(s.name) == here).map(s => s.copy(name = LocalNames.readable(s.name))),
-      others.map(e => a.file(e.definition)).distinct.sorted)
+      others.map(e => a.file(e.definition)).distinct.sorted,
+      unwritten(a, here))
+  }
+
+  private def definitions(d: TopDecl): List[TopDecl.DefDecl] = d match {
+    case TopDecl.ModuleDecl(_, inner, _) => inner.flatMap(definitions)
+    case TopDecl.MutualDecl(inner, _) => inner.flatMap(definitions)
+    case f: TopDecl.DefDecl if !f.isProperty => List(f)
+    case _ => Nil
+  }
+
+  private def contracts(sources: List[TopDecl]): Map[(String, String), Passing] = (for {
+    f <- sources.flatMap(definitions)
+    p <- f.valueParams
+    way <- p.passing
+  } yield (f.name, p.name) -> (way match {
+    case "own" => Passing.Own
+    case "once" => Passing.Once
+    case _ => Passing.Borrow
+  })).toMap
+
+  private def unwritten(a: Analysis, here: String): List[Diagnostic] = {
+    val inferred = a.check.signatures.map(s => s.name -> s.params.toMap).toMap
+    for {
+      f <- a.sources.flatMap(definitions)
+      if !LocalNames.isPrivate(f.name) && a.file(f.name) == here
+      p <- f.valueParams if p.passing.isEmpty
+      way <- inferred.get(f.name).flatMap(_.get(p.name)) if way != Passing.Copy
+    } yield Diagnostic(Diagnostic.Severity.Error, "E121",
+      s"The way that '${LocalNames.readable(f.name)}' receives '${p.name}' is not written", p.span,
+      hint = Some(s"Write '${way.toString.toLowerCase} ${p.name}'"))
   }
 
   /** The program with explicit moves, ready for a backend without a garbage collector.

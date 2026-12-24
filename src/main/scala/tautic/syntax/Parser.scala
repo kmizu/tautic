@@ -491,8 +491,15 @@ object Parser {
           (expectIdent(if (isProperty) "property name" else "function name")._1, false)
         }
       val typeParams = if (current.kind == TokenKind.LBracket) parseBracketBinders() else Nil
-      val modes = List.newBuilder[SurfaceAnnotation]
-      val valueParams = parseRepeatedParenBinders(Some(a => modes += a))
+      val found = List.newBuilder[SurfaceAnnotation]
+      val params = parseRepeatedParenBinders(Some(a => found += a))
+      // `takes`, `observes` and the annotations select the older rules with explicit `move` and `release`.
+      val explicitMoves = found.result().exists(a => a.name == "takes" || a.name == "observes") ||
+        annotations.exists(a => Set("owned", "borrowed", "takes", "observes")(a.name))
+      for (a <- found.result() if isProperty || explicitMoves && a.name == "once")
+        fail("P092", if (isProperty) "A property has no run-time arguments to pass" else "'once' cannot be combined with 'takes' or 'observes'", a.span)
+      val modes = if (explicitMoves) found.result() else Nil
+      val valueParams = if (explicitMoves) params.map(_.copy(passing = None)) else params
       val returnType =
         if (current.kind == TokenKind.Colon) {
           advance()
@@ -570,7 +577,7 @@ object Parser {
         } else None
 
       new TopDecl.DefDecl(
-        annotations = annotations ++ modes.result(),
+        annotations = annotations ++ modes,
         name = defName,
         typeParams = typeParams,
         valueParams = valueParams,
@@ -713,7 +720,7 @@ object Parser {
         var more = true
         while (more) {
           val modifier = current.kind match {
-            case TokenKind.Ident(m @ ("own" | "borrow" | "takes" | "observes")) if (mode.nonEmpty || (callback && (m == "own" || m == "borrow"))) && peek(1).kind.isInstanceOf[TokenKind.Ident] =>
+            case TokenKind.Ident(m @ ("own" | "borrow" | "once" | "takes" | "observes")) if (mode.nonEmpty || (callback && (m == "own" || m == "borrow"))) && peek(1).kind.isInstanceOf[TokenKind.Ident] =>
               val tok = advance()
               val annotation = m match {
                 case "own" => "owned"
@@ -743,7 +750,8 @@ object Parser {
               (Some(t), t.span)
             } else (None, nameSpan)
           binders += ParamBinder(name, typeAnn, nameSpan.merge(endSpan),
-            callbackMode = if (callback) modifier.map(_._1) else None)
+            callbackMode = if (callback) modifier.map(_._1) else None,
+            passing = modifier.map(_._1).filter(_ => mode.nonEmpty).collect { case "owned" => "own"; case "borrowed" => "borrow"; case "once" => "once" })
           if (current.kind == TokenKind.Comma) { advance(); more = current.kind != TokenKind.RParen }
           else more = false
         }
