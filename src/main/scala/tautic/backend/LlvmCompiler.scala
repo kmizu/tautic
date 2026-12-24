@@ -45,7 +45,8 @@ object LlvmCompiler {
           Files.writeString(ll, ir)
           Files.writeString(c, runtime)
           val (exit, log) = output(cmd ++ (if (windows) Nil else List("-pthread")) ++
-            List("-O2", "-Wno-override-module") ++ flags ++ List(ll.toString, "-x", "c", "-std=c11", "-D_GNU_SOURCE", c.toString, "-o", exe.toString))
+            List("-O2", "-Wno-override-module") ++ flags ++ List(ll.toString, "-x", "c", "-std=c11", "-D_GNU_SOURCE", c.toString, "-o", exe.toString) ++
+            (if (windows) List("-lshell32") else Nil))
           if (exit != 0) Left(s"clang failed (exit $exit):\n$log")
           else Right(CompileResult("llvm", exe, None, module.manifest.verifiedProperties.size,
             module.manifest.erasedPropositions.size, module.manifest.isAxiomFree))

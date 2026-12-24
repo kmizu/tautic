@@ -8,6 +8,9 @@
 #include <io.h>
 #include <process.h>
 #include <shellapi.h>
+/* windows.h defines TEXT for string literals. Restore the accessor from text.c. */
+#undef TEXT
+#define TEXT(v) PTR(taut_text, v)
 typedef HANDLE taut_thread;
 typedef SRWLOCK taut_lock;
 typedef CONDITION_VARIABLE taut_cond;
