@@ -1,0 +1,27 @@
+object Debugging {
+  import Prelude.*
+  import List.*
+  import String.*
+
+  case class User(name: String, age: BigInt)
+
+  private def total(users: List[User]): BigInt = {
+    users match {
+      case [] => 0z
+      case u :: rest => {
+        val age = u.age
+        age + total(rest)
+      }
+    }
+  }
+  def rename(u: User): User = {
+    val upper = u.name ++ "!"
+    User(upper, u.age + 1z)
+  }
+  def main: String = {
+    val users = [User("a", 10z), User("b", 20z)]
+    val older = users.map((u: User) => rename(u))
+    val sum = total(older)
+    if (sum > 5z) { bigIntToString(sum) } else { "small" }
+  }
+}

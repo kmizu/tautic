@@ -103,12 +103,12 @@ class OwnershipSuite extends FunSuite {
       """def f(e: Eff[Console, Unit]): Eff[Console, Unit] = { e match {
         |  case Eff.PrintLine(_, _, k) => bind[Console, Unit, Unit](k(()), (u: Unit) => k(()))
         |  case _ => pure[Console, Unit](())
-        |} }""").errors.map(_.message), List("'k' can be called only once (in 'f')"))
+        |} }""").errors.map(_.message), List("'k' can be called only once"))
   }
 
   test("the content of an Rc stays shared") {
     assertEquals(report("def f(r: Rc[String]): String = { r.value }").errors.map(_.message),
-      List("'value' is shared and cannot be moved out (in 'f')"))
+      List("'value' is shared and cannot be moved out"))
     accepts("def f(r: Rc[String]): Pair[Rc[String], BigInt] = { Pair(r.clone, strLen(r.value)) }")
   }
 
@@ -121,10 +121,9 @@ class OwnershipSuite extends FunSuite {
       Signature("h", List("g" -> Borrow))))
   }
 
-  test("an error is located only when the source shows one candidate") {
-    // Branches are erased in constructor order, so the position has to come from the role.
+  test("an error is located at the use, whatever order the branches are checked in") {
     rejects("def f(o: Option[Two], t: Two): Two = { o match {\n  case Option.Some(u) => u\n  case Option.None => Two(t.a, Two(t.a, t.b).a)\n} }",
-      "'a' is used after it was moved (in 'f')", 1, 1)
+      "'a' is used after it was moved", 3, 27)
   }
 
   test("clone changes nothing in proofs") {

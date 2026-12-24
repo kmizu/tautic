@@ -2,8 +2,6 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
 #include <direct.h>
 #include <io.h>
 #include <process.h>
@@ -20,6 +18,8 @@ typedef CONDITION_VARIABLE taut_cond;
 #define WAIT(c, l) SleepConditionVariableSRW(c, l, INFINITE, 0)
 #define WAKE(c) WakeAllConditionVariable(c)
 #define TAUT_THREAD unsigned __stdcall
+#define GETC(f) _fgetc_nolock(f)
+#define READ(f, to, n) _read(_fileno(f), to, n)
 #else
 #include <pthread.h>
 #include <unistd.h>
@@ -33,6 +33,8 @@ typedef pthread_cond_t taut_cond;
 #define WAIT(c, l) pthread_cond_wait(c, l)
 #define WAKE(c) pthread_cond_broadcast(c)
 #define TAUT_THREAD void *
+#define GETC(f) getc_unlocked(f)
+#define READ(f, to, n) read(fileno(f), to, n)
 #endif
 
 /* Recursion depth follows the size of the data, so every thread that runs the program
@@ -75,14 +77,16 @@ static size_t taut_char(const unsigned char *p, size_t n) {
   return len;
 }
 static int taut_valid(const char *p, size_t n) {
+  if (taut_ascii(p, n)) return 1;
   for (size_t i = 0, k; i < n; i += k) if (!(k = taut_char((const unsigned char *)p + i, n - i))) return 0;
   return 1;
 }
+static int taut_valid_str(taut_str s) { return s.ascii || taut_valid(s.p, s.n); }
 /* Replaces each malformed sequence with U+FFFD. */
 static V taut_lenient(const char *s, size_t n) {
   if (taut_valid(s, n)) return taut_text_of(s, n);
   const unsigned char *p = (const unsigned char *)s;
-  taut_text *t = taut_text_new(3 * n);
+  taut_text *t = taut_text_new(3 * n, 0);
   size_t used = 0;
   for (size_t i = 0; i < n;) {
     size_t k = taut_char(p + i, n - i);
@@ -105,9 +109,10 @@ static V taut_lenient(const char *s, size_t n) {
   return VAL(t);
 }
 static void taut_print(FILE *out, V v) {
-  const char *p = TEXT(v)->bytes;
-  size_t n = TEXT(v)->len;
-  if (taut_valid(p, n)) { fwrite(p, 1, n, out); return; }
+  taut_str s = taut_str_of(v);
+  const char *p = s.p;
+  size_t n = s.n;
+  if (taut_valid_str(s)) { fwrite(p, 1, n, out); return; }
   for (size_t i = 0, k; i < n; i += k) {
     k = taut_char((const unsigned char *)p + i, n - i);
     if (k) fwrite(p + i, 1, k, out);
@@ -130,9 +135,10 @@ typedef char taut_path_char;
 #endif
 /* A path for the system with `suffix` appended, or NULL. */
 static taut_path_char *taut_path(V v, const char *suffix) {
-  const char *p = TEXT(v)->bytes;
-  size_t n = TEXT(v)->len, m = strlen(suffix) + 1;
-  if (!n || memchr(p, 0, n) || !taut_valid(p, n)) return NULL;
+  taut_str s = taut_str_of(v);
+  const char *p = s.p;
+  size_t n = s.n, m = strlen(suffix) + 1;
+  if (!n || memchr(p, 0, n) || !taut_valid_str(s)) return NULL;
 #ifdef _WIN32
   int w = MultiByteToWideChar(CP_UTF8, 0, p, (int)n, NULL, 0);
   wchar_t *out = malloc(((size_t)w + m) * sizeof(wchar_t));
@@ -171,29 +177,34 @@ static FILE *taut_open(V name, int regular) {
 static V taut_slurp(V name, int allow_nul, taut_stop *stop) {
   FILE *f = taut_open(name, 1);
   if (!f) return TAUT_NONE;
-  size_t cap = 8192, n = 0;
-  taut_text *t = malloc(sizeof(*t) + cap);
+  long size = fseek(f, 0, SEEK_END) ? -1 : ftell(f);
+  if (size >= 0) rewind(f);
+  /* One more byte, so that the end of the file is seen without growing. */
+  taut_text *t = taut_text_new(0, size > 0 ? (size_t)size + 1 : 4096);
+  size_t cap = taut_text_room(t), n = 0;
   int ok = 0;
-  while (t && !(stop && *stop) && !taut_cancelled()) {
+  while (!(stop && *stop) && !taut_cancelled()) {
     if (n == cap) {
-      taut_text *more = realloc(t, sizeof(*t) + (cap *= 2));
-      if (!more) break;
+      taut_text *more = taut_text_new(0, cap * 2);
+      memcpy(more->bytes, t->bytes, n);
+      taut_release(t);
       t = more;
+      cap = taut_text_room(t);
     }
     n += fread(t->bytes + n, 1, cap - n, f);
     if (ferror(f)) break;
     if (feof(f)) { ok = 1; break; }
   }
   if (fclose(f)) ok = 0;
-  if (!ok || !taut_valid(t->bytes, n) || (!allow_nul && memchr(t->bytes, 0, n))) { free(t); return TAUT_NONE; }
-  COUNT(1);
-  t->head = (taut_head){ K_TEXT, 0, 0, 0 };
+  if (!ok || !taut_valid(t->bytes, n) || (!allow_nul && memchr(t->bytes, 0, n))) { taut_release(t); return TAUT_NONE; }
   t->len = n;
+  t->head.tag |= (uint16_t)taut_ascii(t->bytes, n);
   return VAL(t);
 }
 static int taut_write(V name, V content) {
   taut_path_char *path = taut_path(name, "");
-  if (!path || !taut_valid(TEXT(content)->bytes, TEXT(content)->len)) { free(path); return 0; }
+  taut_str s = taut_str_of(content);
+  if (!path || !taut_valid_str(s)) { free(path); return 0; }
 #ifdef _WIN32
 #define OPEN_OUTPUT() _wfopen(path, L"wb")
 #else
@@ -216,7 +227,7 @@ static int taut_write(V name, V content) {
   }
   free(path);
   if (!f) return 0;
-  int ok = fwrite(TEXT(content)->bytes, 1, TEXT(content)->len, f) == TEXT(content)->len;
+  int ok = fwrite(s.p, 1, s.n, f) == s.n;
   return fclose(f) == 0 && ok;
 }
 
@@ -244,7 +255,8 @@ static int taut_replace(V name, V content, int locked) {
 #else
   unsigned long pid = (unsigned long)getpid();
 #endif
-  if (!taut_valid(TEXT(content)->bytes, TEXT(content)->len)) return 0;
+  taut_str s = taut_str_of(content);
+  if (!taut_valid_str(s)) return 0;
   taut_path_char *path = taut_path(name, "");
   if (!path) return 0;
   taut_path_char *tmp = NULL;
@@ -268,7 +280,7 @@ static int taut_replace(V name, V content, int locked) {
     FILE *f = fdopen(fd, "wb");
 #endif
     if (f) {
-      ok = fwrite(TEXT(content)->bytes, 1, TEXT(content)->len, f) == TEXT(content)->len;
+      ok = fwrite(s.p, 1, s.n, f) == s.n;
       if (fclose(f)) ok = 0;
     }
     if (ok) {

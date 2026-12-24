@@ -46,16 +46,40 @@ C targets NUL-free UTF-8 text. Native paths and arguments on Windows still depen
 - Each value is freed when its owner goes out of scope. There is no garbage collector.
 - A value is one 64-bit word. Integers that fit in 63 bits, every `Nat` and constructors without fields need no memory. Larger integers use binary multi-word arithmetic.
 - Functions that do not outlive their caller are kept on the stack, and tail calls run in constant stack space.
+- A variable that is used for the last time gives its value away: `s ++ t` then extends `s` in place, and `x.clone` copies nothing. This needs no annotation and never changes a value that is still in use.
+- A recursive call in a constructor, as in `x :: f(rest)`, runs as a loop. `map`, `filter` and `++` on lists therefore need no stack. Builds with `--debug` keep the recursion.
+- `clone` on a `String` shares the text. A long part of a text, as returned by `strSlice` or `strSplitOnce`, shares it too, unless it would keep more than twice its size alive.
 - Text may contain NUL. Results, effects, arguments and recursion depth otherwise match the C output.
 
 | Program | LLVM | C output | JAR |
 | --- | ---: | ---: | ---: |
-| Build, map and sum a 10,000-element list, 200 times | 0.24 s, 13 MB | 1.26 s, 740 MB | 0.62 s, 185 MB |
-| Tree of 300,000 inserts, loops of 3,000,000 steps, 2000! | 1.15 s, 77 MB | out of stack at 5.3 GB | 2.28 s, 608 MB |
+| Build, map and sum a 10,000-element list, 200 times | 0.06 s, 13 MB | 1.26 s, 740 MB | 0.62 s, 185 MB |
+| Tree of 300,000 inserts, loops of 3,000,000 steps, 2000! | 0.32 s, 35 MB | out of stack at 5.3 GB | 2.28 s, 608 MB |
 
 These are medians of three runs on a 4-core Linux container, including startup.
 
-A `main` that returns a data structure prints `<value>`. Function values take at most 8 arguments. The IR has no debug information yet. `native` and `auto` still use the C output. The Windows parts of the LLVM runtime have not been run.
+A `main` that returns a data structure prints `<value>`. Function values take at most 8 arguments. `native` and `auto` still use the C output. The Windows parts of the LLVM runtime have not been run.
+
+---
+
+### Debug information
+
+```bash
+./bin/tautic compile src/Main.taut --backend llvm --debug -o build/app
+lldb build/app -o "b Main.taut:12" -o run
+```
+
+`--debug` builds without optimization and adds DWARF information: the line and column of every expression, functions under their source names, and parameters, `val`s and pattern variables. The program behaves as without `--debug`. The runtime has no line numbers, so a step does not enter it.
+
+A debugger needs the following to show a value:
+
+- Each variable is a 64-bit word. Its type is a typedef with the source notation, such as `List[String]`.
+- If the lowest bit is 1, the other bits are a signed integer, a `Nat`, or the index of a constructor without fields. Otherwise the word points to a block, described in [value.c](../src/main/resources/tautic/llvm/value.c).
+- The string `taut_debug_types` holds JSON with the type parameters, constructors and fields of every data type, in the order of the constructor index.
+- `0x8000000000000001` means that the value was moved out.
+- Variables that the compiler made are marked as artificial.
+
+Tail calls remove the caller from the stack trace.
 
 ---
 

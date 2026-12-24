@@ -61,9 +61,9 @@ static V taut_read_line(void) {
   char *buf = malloc(cap);
   fflush(stdout);
   LOCK(&taut_stdin);
-  int c = fgetc(stdin);
-  if (skip_lf && c == '\n') c = fgetc(stdin);
-  for (skip_lf = 0; buf && c != EOF && c != '\n' && c != '\r'; c = fgetc(stdin)) {
+  int c = GETC(stdin);
+  if (skip_lf && c == '\n') c = GETC(stdin);
+  for (skip_lf = 0; buf && c != EOF && c != '\n' && c != '\r'; c = GETC(stdin)) {
     if (n == cap && !(buf = realloc(buf, cap *= 2))) break;
     buf[n++] = (char)c;
   }
@@ -80,30 +80,40 @@ enum { SCAN_OK, SCAN_READ, SCAN_LONG, SCAN_STOP };
 static int taut_scan(V path, int regular, size_t limit, taut_stop *stop, int (*emit)(void *, V), void *to) {
   FILE *f = taut_open(path, regular);
   if (!f) return SCAN_READ;
-  size_t cap = 256, n = 0;
-  char *line = malloc(cap);
-  int result = SCAN_READ;
-  while (line && !(stop && *stop) && !taut_cancelled()) {
-    int c = fgetc(f);
-    if ((c == EOF && ferror(f)) || !c) break;
-    if (c == EOF && !n) { result = SCAN_OK; break; }
-    if (c != EOF && c != '\n') {
-      if (n == limit) { result = SCAN_LONG; break; }
-      if (n == cap) {
-        char *more = realloc(line, cap *= 2);
+  /* The bytes from `at` to `end` are read but not used yet, `seen` of them have no newline. */
+  size_t cap = 65536, at = 0, end = 0, seen = 0;
+  char *buf = malloc(cap);
+  int result = SCAN_READ, eof = 0;
+  while (buf && !(stop && *stop) && !taut_cancelled()) {
+    char *line = buf + at, *nl = seen < end - at ? memchr(line + seen, '\n', end - at - seen) : NULL;
+    size_t n = nl ? (size_t)(nl - line) : end - at;
+    if (memchr(line + seen, 0, n > limit ? limit + 1 - seen : n - seen)) break;
+    if (n > limit) { result = SCAN_LONG; break; }
+    if (!nl && !eof) {
+      seen = n;
+      if (at) { memmove(buf, line, n); at = 0; end = n; }
+      if (end == cap) {
+        char *more = realloc(buf, cap *= 2);
         if (!more) break;
-        line = more;
+        buf = more;
       }
-      line[n++] = (char)c;
+      size_t room = cap - end;
+      long got;
+      do got = (long)READ(f, buf + end, (unsigned)(room > 1 << 20 ? 1 << 20 : room)); while (got < 0 && errno == EINTR);
+      if (got < 0) break;
+      if (!got) eof = 1;
+      end += (size_t)got;
       continue;
     }
-    if (c == '\n' && n && line[n - 1] == '\r') --n;
-    if (!taut_valid(line, n)) break;
-    if (!emit(to, taut_text_of(line, n))) { result = SCAN_STOP; break; }
-    n = 0;
-    if (c == EOF) { result = SCAN_OK; break; }
+    if (!nl && !n) { result = SCAN_OK; break; }
+    at += n + (nl != NULL);
+    seen = 0;
+    if (nl && n && line[n - 1] == '\r') --n;
+    int ascii = taut_ascii(line, n);
+    if (!ascii && !taut_valid(line, n)) break;
+    if (!emit(to, taut_text_copy(line, n, ascii))) { result = SCAN_STOP; break; }
   }
-  free(line);
+  free(buf);
   if (fclose(f) && result == SCAN_OK) result = SCAN_READ;
   return result;
 }
@@ -140,6 +150,7 @@ static TAUT_THREAD taut_produce(void *p) {
   q->done = 1;
   WAKE(&q->wake);
   UNLOCK(&q->lock);
+  taut_thread_done();
   return 0;
 }
 static int taut_consume(taut_channel *q, taut_fold *fold) {
@@ -372,7 +383,7 @@ static TAUT_THREAD taut_worker(void *p) {
         pool->cursor = (pool->cursor + i + 1) % pool->count;
       }
     }
-    if (!q) { UNLOCK(&pool->lock); return 0; }
+    if (!q) { UNLOCK(&pool->lock); taut_thread_done(); return 0; }
     ++q->active;
     taut_job *job = &pool->jobs[q->next++];
     UNLOCK(&pool->lock);

@@ -88,6 +88,7 @@ final case class ElabEnv(
   sourceOverrides: Map[Path, String] = Map.empty,
   onSource: Option[(ModuleSurface, List[TopDecl]) => Unit] = None,
   log: Option[DiagnosticLog] = None,
+  positions: Option[tautic.util.Positions] = None,
   qualifiedOnly: Map[(Int, String), String] = Map.empty
 ) {
   def callbackModes(name: String): List[List[String]] =
@@ -522,7 +523,7 @@ object Elaborator {
     }
 
     boundary {
-      val metaCtx = new MetaContext()
+      val metaCtx = new MetaContext(env.positions)
       var localCtx = LocalCtx.empty
       val allBinders = List.newBuilder[Binder]
 
@@ -801,7 +802,7 @@ object Elaborator {
     )
     val sigs = List.newBuilder[SigInfo]
     for (d <- defs) {
-      val metaCtx = new MetaContext()
+      val metaCtx = new MetaContext(env.positions)
       var localCtx = LocalCtx.empty
       val allBinders = List.newBuilder[Binder]
       for (tp <- d.typeParams) {
@@ -861,7 +862,7 @@ object Elaborator {
       var collectedDirectives = env.directives
       val checkedEntries = List.newBuilder[(String, Term, Term)]
       for (s <- sigList) {
-        val metaCtx = new MetaContext()
+        val metaCtx = new MetaContext(env.positions)
         val (elabBody, envAfter) = checkExpr(envForBodies, metaCtx, s.localCtx, s.decl.body, s.returnTypeCore) match {
           case Left(err)  => break(Left(err))
           case Right(res) => res
@@ -910,7 +911,7 @@ object Elaborator {
     var currentEnv = env
     val rawLambdas = List.newBuilder[Term]
     for (s <- sigList) {
-      val metaCtx = new MetaContext()
+      val metaCtx = new MetaContext(env.positions)
       val shiftedBinders = s.binders.zipWithIndex.map { case (b, i) =>
         Binder(b.name, Term.shift(b.ty, k, i))
       }
@@ -1043,7 +1044,7 @@ object Elaborator {
     }
 
     val measureExpr = decl.terminationBy.get
-    val metaCtx = new MetaContext()
+    val metaCtx = new MetaContext(env.positions)
     var localCtx = LocalCtx.empty
     val allBinders = List.newBuilder[Binder]
 
@@ -1159,7 +1160,7 @@ object Elaborator {
       wfContext = Some(wfCtx)
     )
 
-    val bodyMetaCtx = new MetaContext()
+    val bodyMetaCtx = new MetaContext(env.positions)
     val (elabBody, envAfterBody) = checkExpr(envForBody, bodyMetaCtx, innerCtx, decl.body, expectedInnerRet) match {
       case Left(err)  => break(Left(err))
       case Right(res) => res
@@ -1464,7 +1465,7 @@ object Elaborator {
   }
 
   private def elaborateVal(env: ElabEnv, decl: TopDecl.ValDecl): Either[Diagnostic, ElabEnv] = {
-    val metaCtx = new MetaContext()
+    val metaCtx = new MetaContext(env.positions)
     decl.typeAnnotation match {
       case Some(typeExpr) =>
         for {
@@ -1859,6 +1860,18 @@ object Elaborator {
   }
 
   def checkExpr(
+    env: ElabEnv,
+    metaCtx: MetaContext,
+    localCtx: LocalCtx,
+    expr: SurfaceExpr,
+    expectedType: Term
+  ): Either[Diagnostic, (Term, ElabEnv)] = {
+    val result = checkExprNode(env, metaCtx, localCtx, expr, expectedType)
+    for (positions <- env.positions; (term, _) <- result) positions.record(term, expr.span)
+    result
+  }
+
+  private def checkExprNode(
     env: ElabEnv,
     metaCtx: MetaContext,
     localCtx: LocalCtx,
@@ -2262,6 +2275,17 @@ object Elaborator {
   }
 
   def inferExpr(
+    env: ElabEnv,
+    metaCtx: MetaContext,
+    localCtx: LocalCtx,
+    expr: SurfaceExpr
+  ): Either[Diagnostic, (Term, Term, ElabEnv)] = {
+    val result = inferExprNode(env, metaCtx, localCtx, expr)
+    for (positions <- env.positions; (term, _, _) <- result) positions.record(term, expr.span)
+    result
+  }
+
+  private def inferExprNode(
     env: ElabEnv,
     metaCtx: MetaContext,
     localCtx: LocalCtx,
@@ -2672,7 +2696,7 @@ object Elaborator {
         case None      => inferExpr(env, metaCtx, localCtx, result)
       }
 
-    case BlockStatement.LocalVal(name, typeAnn, valueExpr, _) :: rest =>
+    case BlockStatement.LocalVal(name, typeAnn, valueExpr, span) :: rest =>
       val valRes: Either[Diagnostic, (Term, Term, ElabEnv)] = typeAnn match {
         case Some(ann) =>
           for {
@@ -2689,11 +2713,11 @@ object Elaborator {
         nextCtx = localCtx.push(name, zValType, Some(zValTerm))
         shiftedExp = expectedType.map(Term.shift(_, 1))
         (bodyTerm, bodyType, env2) <- elaborateBlock(env1, metaCtx, nextCtx, rest, result, shiftedExp)
-      } yield (
-        Term.Let(name, zValType, zValTerm, bodyTerm),
-        Term.subst(bodyType, 0, zValTerm),
-        env2
-      )
+      } yield {
+        val let = Term.Let(name, zValType, zValTerm, bodyTerm)
+        env.positions.foreach(_.record(let, span))
+        (let, Term.subst(bodyType, 0, zValTerm), env2)
+      }
 
     case BlockStatement.AssertStmt(propExpr, proofOpt, span) :: rest =>
       for {

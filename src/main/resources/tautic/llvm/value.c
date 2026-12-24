@@ -4,29 +4,50 @@
  * natural number or the index of a constructor without fields. Otherwise the word points to
  * a block that has exactly one owner. A place whose value was moved out holds TAUT_NONE. */
 #include <errno.h>
+#include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#define taut_yield() SwitchToThread()
+#else
+#include <sched.h>
+#define taut_yield() sched_yield()
+#endif
 
 typedef uint64_t V;
 typedef struct { uint8_t kind, flags; uint16_t tag; uint32_t n; } taut_head;
 typedef struct { taut_head head; V fields[]; } taut_ctor;
-typedef struct { taut_head head; _Atomic uint64_t count; V value; } taut_rc;
+typedef struct { taut_head head; V value; } taut_rc;
+/* `tag` is F_ASCII if every byte is below 128, and `n` counts the owners besides the first. */
 typedef struct { taut_head head; uint64_t len; char bytes[]; } taut_text;
+/* A part of another text, which it keeps alive. */
+typedef struct { taut_head head; uint64_t len; V owner; const char *bytes; } taut_view;
 typedef struct { taut_head head; uint32_t limbs[]; } taut_big;
 /* The first `borrowed` captures of a closure on the stack belong to someone else. Bit i of
  * `lent` says that the function only reads its argument i. */
 typedef struct { taut_head head; void *code; uint32_t lent; uint16_t arity, borrowed; V env[]; } taut_clo;
 
-enum { K_CTOR = 1, K_TEXT = 2, K_BIG = 3, K_CLO = 4, K_RC = 5 };
-enum { F_STATIC = 1, F_STACK = 2 };
+enum { K_CTOR = 1, K_TEXT = 2, K_BIG = 3, K_CLO = 4, K_RC = 5, K_VIEW = 6 };
+/* The other bits of `flags` are the size class of the block. */
+enum { F_STATIC = 1, F_STACK = 2, F_CLASS = 2 };
+enum { F_ASCII = 1 };
 #define TAUT_NONE ((V)1)
 #define IS_WORD(v) ((v) & 1)
 #define PTR(type, v) ((type *)(uintptr_t)(v))
 #define VAL(p) ((V)(uintptr_t)(p))
 #define WORD(n) (((V)(n) << 1) | 1)
+
+/* Rarely called functions save the registers themselves, which makes their callers faster. */
+#if (defined(__x86_64__) || defined(__aarch64__)) && !defined(_WIN32)
+#define SLOW __attribute__((preserve_most, noinline))
+#else
+#define SLOW __attribute__((noinline))
+#endif
 
 _Noreturn void taut_panic(const char *msg) {
   fflush(stdout);
@@ -42,13 +63,113 @@ static _Atomic int64_t taut_blocks;
 #define COUNT(n) ((void)0)
 #endif
 
-void *taut_alloc(size_t bytes) {
+static void *taut_system(size_t bytes) {
   void *p = malloc(bytes);
   if (!p) { fputs("Tautic: out of memory\n", stderr); abort(); }
-  COUNT(1);
   return p;
 }
-static void taut_release(void *p) { COUNT(-1); free(p); }
+
+/* Blocks up to 504 bytes come from lists of free blocks, one for each multiple of 8. Every
+ * thread has its own lists. Long lists give half of their blocks to the other threads, so
+ * that a thread that only frees supplies one that only allocates. */
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define TAUT_SYSTEM
+#endif
+#endif
+#ifdef TAUT_CHECK
+#define TAUT_SYSTEM
+#endif
+#define SIZE_CLASS(bytes) ((bytes) <= 504 ? ((bytes) + 7) / 8 : 0)
+#define INLINE __attribute__((always_inline))
+enum { BATCH = 512, CLASSES = 64 };
+typedef struct taut_spare { struct taut_spare *next, *batch; } taut_spare;
+typedef struct { taut_spare *free; uint32_t count; } taut_bin;
+static _Thread_local taut_bin taut_bins[CLASSES];
+static taut_spare *taut_shared[CLASSES];
+static _Atomic int taut_shared_lock;
+static void taut_shared_enter(void) { while (atomic_exchange_explicit(&taut_shared_lock, 1, memory_order_acquire)) taut_yield(); }
+static void taut_shared_leave(void) { atomic_store_explicit(&taut_shared_lock, 0, memory_order_release); }
+
+static __attribute__((noinline)) void *taut_refill(uint32_t c) {
+  taut_bin *bin = &taut_bins[c];
+  taut_shared_enter();
+  taut_spare *p = taut_shared[c];
+  if (p) taut_shared[c] = p->batch;
+  taut_shared_leave();
+  /* Starts small, so that a program with little data stays small. */
+  uint32_t n = BATCH;
+  if (!p) {
+    n = 64;
+    char *slab = taut_system((size_t)n * 8 * c);
+    p = (taut_spare *)slab;
+    for (uint32_t i = 0; i < n; i++)
+      ((taut_spare *)(slab + (size_t)i * 8 * c))->next = i + 1 < n ? (taut_spare *)(slab + (size_t)(i + 1) * 8 * c) : NULL;
+  }
+  bin->free = p->next;
+  bin->count = n - 1;
+  return p;
+}
+/* Gives `n` blocks of the list to the other threads. */
+static __attribute__((noinline)) void taut_share(uint32_t c, uint32_t n) {
+  taut_bin *bin = &taut_bins[c];
+  taut_spare *first = bin->free, *last = first;
+  for (uint32_t i = 1; i < n; i++) last = last->next;
+  bin->free = last->next;
+  bin->count -= n;
+  last->next = NULL;
+  taut_shared_enter();
+  first->batch = taut_shared[c];
+  taut_shared[c] = first;
+  taut_shared_leave();
+}
+/* Before a thread ends. Shorter lists than a batch are lost to the other threads. */
+static void taut_thread_done(void) {
+  for (uint32_t c = 0; c < CLASSES; c++) while (taut_bins[c].count >= BATCH) taut_share(c, BATCH);
+}
+INLINE void *taut_alloc(size_t bytes) {
+  COUNT(1);
+#ifndef TAUT_SYSTEM
+  uint32_t c = SIZE_CLASS(bytes);
+  if (c) {
+    taut_bin *bin = &taut_bins[c];
+    taut_spare *p = bin->free;
+    if (__builtin_expect(!p, 0)) return taut_refill(c);
+    bin->free = p->next;
+    --bin->count;
+    return p;
+  }
+#endif
+  return taut_system(bytes);
+}
+INLINE void taut_give(void *p, uint32_t c) {
+  COUNT(-1);
+#ifndef TAUT_SYSTEM
+  if (c) {
+    taut_bin *bin = &taut_bins[c];
+    ((taut_spare *)p)->next = bin->free;
+    bin->free = p;
+    if (__builtin_expect(++bin->count >= 2 * BATCH, 0)) taut_share(c, BATCH);
+    return;
+  }
+#endif
+  (void)c;
+  free(p);
+}
+static inline void taut_release(void *p) { taut_give(p, ((taut_head *)p)->flags >> F_CLASS); }
+static inline taut_head taut_header(int kind, size_t bytes, uint32_t tag, uint32_t n) {
+  return (taut_head){ (uint8_t)kind, (uint8_t)(SIZE_CLASS(bytes) << F_CLASS), (uint16_t)tag, n };
+}
+/* Texts and Rc blocks count their owners besides the first, so a block with one owner needs
+ * no atomic write. */
+#define OTHERS(h) ((_Atomic uint32_t *)&(h)->n)
+static inline void taut_retain(taut_head *h) {
+  if (atomic_fetch_add_explicit(OTHERS(h), 1, memory_order_relaxed) == UINT32_MAX) taut_panic("Too many copies");
+}
+static inline int taut_last_owner(taut_head *h) {
+  return !atomic_load_explicit(OTHERS(h), memory_order_acquire) ||
+    !atomic_fetch_sub_explicit(OTHERS(h), 1, memory_order_acq_rel);
+}
 
 /* The last child is handled by the loop, so that a long list needs no stack. */
 void taut_free(V v) {
@@ -60,12 +181,16 @@ void taut_free(V v) {
     switch (h->kind) {
       case K_CTOR: children = PTR(taut_ctor, v)->fields; n = h->n; break;
       case K_RC:
-        if (--PTR(taut_rc, v)->count) return;
+        if (!taut_last_owner(h)) return;
         children = &PTR(taut_rc, v)->value; n = 1; break;
       case K_CLO: {
         taut_clo *c = PTR(taut_clo, v);
         children = c->env + c->borrowed; n = h->n - c->borrowed; break;
       }
+      case K_TEXT: if (!taut_last_owner(h)) return; break;
+      case K_VIEW:
+        if (!taut_last_owner(h)) return;
+        children = &PTR(taut_view, v)->owner; n = 1; break;
       default: break;
     }
     for (uint32_t i = 0; i < n; i++) {
@@ -89,17 +214,16 @@ V taut_clone(V v) {
     if (h->flags & F_STATIC) return result;
     size_t size, first;
     switch (h->kind) {
-      case K_RC: PTR(taut_rc, v)->count++; return result;
-      case K_TEXT: size = sizeof(taut_text) + PTR(taut_text, v)->len; first = 0; break;
+      case K_RC: case K_TEXT: case K_VIEW: taut_retain(h); return result;
       case K_BIG: size = sizeof(taut_big) + 4 * (size_t)h->n; first = 0; break;
       case K_CLO: first = offsetof(taut_clo, env); size = first + 8 * (size_t)h->n; break;
       default: first = offsetof(taut_ctor, fields); size = first + 8 * (size_t)h->n; break;
     }
     char *copy = taut_alloc(size);
     memcpy(copy, h, size);
+    ((taut_head *)copy)->flags = (uint8_t)(SIZE_CLASS(size) << F_CLASS);
     *out = VAL(copy);
     if (h->kind == K_CLO) {
-      ((taut_head *)copy)->flags = 0;
       ((taut_clo *)copy)->borrowed = 0;
     }
     if (!first) return result;
@@ -118,8 +242,9 @@ V taut_clone(V v) {
 static V taut_make(int tag, uint32_t n, const V *fields) {
   if (tag < 0) taut_panic("A constructor required by the runtime is missing");
   if (!n) return WORD(tag);
-  taut_ctor *c = taut_alloc(sizeof(*c) + 8 * (size_t)n);
-  c->head = (taut_head){ K_CTOR, 0, (uint16_t)tag, n };
+  size_t bytes = sizeof(taut_ctor) + 8 * (size_t)n;
+  taut_ctor *c = taut_alloc(bytes);
+  c->head = taut_header(K_CTOR, bytes, (uint32_t)tag, n);
   memcpy(c->fields, fields, 8 * (size_t)n);
   return VAL(c);
 }
@@ -178,8 +303,9 @@ V taut_apply(V function, uint32_t n, const V *args, uint32_t owned) {
   }
   static void *const code[] = { 0, (void *)taut_resume1, (void *)taut_resume2, (void *)taut_resume3,
     (void *)taut_resume4, (void *)taut_resume5, (void *)taut_resume6, (void *)taut_resume7 };
-  taut_clo *c = taut_alloc(sizeof(*c) + 8 * (size_t)(n + 1));
-  c->head = (taut_head){ K_CLO, 0, 0, n + 1 };
+  size_t bytes = sizeof(taut_clo) + 8 * (size_t)(n + 1);
+  taut_clo *c = taut_alloc(bytes);
+  c->head = taut_header(K_CLO, bytes, 0, n + 1);
   c->arity = (uint16_t)(f->arity - n);
   c->code = code[c->arity];
   c->lent = f->lent >> n;

@@ -20,8 +20,9 @@ static void taut_num_of(taut_num *r, V v) {
 }
 static taut_big *taut_big_new(size_t n) {
   if (n > UINT32_MAX) taut_panic("Integer too large");
-  taut_big *b = taut_alloc(sizeof(*b) + 4 * n + 4);
-  b->head = (taut_head){ K_BIG, 0, 0, (uint32_t)n };
+  size_t bytes = sizeof(taut_big) + 4 * n + 4;
+  taut_big *b = taut_alloc(bytes);
+  b->head = taut_header(K_BIG, bytes, 0, (uint32_t)n);
   return b;
 }
 static V taut_big_done(taut_big *b, int neg) {
@@ -38,12 +39,13 @@ static V taut_big_done(taut_big *b, int neg) {
   b->head.tag = neg != 0;
   return VAL(b);
 }
+SLOW void taut_z_free(V v) { taut_free(v); }
 static int taut_mag_cmp(const taut_num *a, const taut_num *b) {
   if (a->n != b->n) return a->n < b->n ? -1 : 1;
   for (size_t i = a->n; i-- > 0;) if (a->d[i] != b->d[i]) return a->d[i] < b->d[i] ? -1 : 1;
   return 0;
 }
-int taut_z_cmp(V x, V y) {
+SLOW int taut_z_cmp(V x, V y) {
   if (IS_WORD(x) && IS_WORD(y)) return ((int64_t)x > (int64_t)y) - ((int64_t)x < (int64_t)y);
   taut_num a, b;
   taut_num_of(&a, x);
@@ -79,22 +81,39 @@ static V taut_z_sum(V x, V y, int subtract) {
   }
   return taut_big_done(r, p->neg);
 }
-V taut_z_add(V a, V b) { return taut_z_sum(a, b, 0); }
-V taut_z_sub(V a, V b) { return taut_z_sum(a, b, 1); }
-V taut_z_mul(V x, V y) {
+SLOW V taut_z_add(V a, V b) { return taut_z_sum(a, b, 0); }
+SLOW V taut_z_sub(V a, V b) { return taut_z_sum(a, b, 1); }
+/* Two limbs at once. A missing high limb is 0. */
+static inline uint64_t taut_pair(const uint32_t *d, size_t n, size_t i) {
+  return d[i] | (i + 1 < n ? (uint64_t)d[i + 1] << 32 : 0);
+}
+static inline void taut_set_pair(uint32_t *d, size_t i, uint64_t v) {
+  d[i] = (uint32_t)v;
+  d[i + 1] = (uint32_t)(v >> 32);
+}
+SLOW V taut_z_mul(V x, V y) {
   taut_num a, b;
   taut_num_of(&a, x);
   taut_num_of(&b, y);
-  taut_big *r = taut_big_new(a.n + b.n);
-  memset(r->limbs, 0, 4 * (a.n + b.n));
-  for (size_t i = 0; i < a.n; i++) {
-    uint64_t carry = 0;
-    for (size_t j = 0; j < b.n; j++) {
-      carry += (uint64_t)a.d[i] * b.d[j] + r->limbs[i + j];
-      r->limbs[i + j] = (uint32_t)carry;
-      carry >>= 32;
+  size_t n = (a.n + 1) / 2 * 2, m = (b.n + 1) / 2 * 2;
+  taut_big *r = taut_big_new(n + m);
+  memset(r->limbs, 0, 4 * (n + m));
+  for (size_t i = 0; i < n; i += 2) {
+    uint64_t f = taut_pair(a.d, a.n, i), carry = 0;
+    uint32_t *to = r->limbs + i;
+    size_t j = 0;
+    for (; j + 1 < b.n; j += 2) {
+      unsigned __int128 t = (unsigned __int128)f * (b.d[j] | (uint64_t)b.d[j + 1] << 32) +
+        (to[j] | (uint64_t)to[j + 1] << 32) + carry;
+      taut_set_pair(to, j, (uint64_t)t);
+      carry = (uint64_t)(t >> 64);
     }
-    r->limbs[i + b.n] = (uint32_t)carry;
+    if (j < b.n) {
+      unsigned __int128 t = (unsigned __int128)f * b.d[j] + (to[j] | (uint64_t)to[j + 1] << 32) + carry;
+      taut_set_pair(to, j, (uint64_t)t);
+      carry = (uint64_t)(t >> 64);
+    }
+    taut_set_pair(r->limbs, i + m, carry);
   }
   return taut_big_done(r, a.neg != b.neg);
 }
@@ -183,6 +202,6 @@ static V taut_z_division(V x, V y, char op) {
   }
   return rem;
 }
-V taut_z_div(V a, V b) { return taut_z_division(a, b, '/'); }
-V taut_z_rem(V a, V b) { return taut_z_division(a, b, '%'); }
-V taut_z_mod(V a, V b) { return taut_z_division(a, b, 'm'); }
+SLOW V taut_z_div(V a, V b) { return taut_z_division(a, b, '/'); }
+SLOW V taut_z_rem(V a, V b) { return taut_z_division(a, b, '%'); }
+SLOW V taut_z_mod(V a, V b) { return taut_z_division(a, b, 'm'); }
