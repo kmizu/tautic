@@ -8,6 +8,8 @@ on:
     secrets:
       VSCE_PAT:
         required: true
+      OVSX_PAT:
+        required: false
   workflow_dispatch:
     inputs:
       tag:
@@ -53,3 +55,11 @@ jobs:
         run: |
           test -n "$VSCE_PAT" || { echo "::error::Configure VSCE_PAT"; exit 1; }
           editors/vscode/node_modules/.bin/vsce publish --packagePath "$VSIX" --skip-duplicate
+      # Open VSX serves Antigravity, Cursor, VSCodium and other editors that cannot use the Marketplace.
+      - name: Publish to Open VSX
+        if: ${{ !cancelled() && env.VSIX != '' }}
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [[ -z "$OVSX_PAT" ]]; then echo "::notice::OVSX_PAT is not set. Skipping Open VSX."; exit 0; fi
+          npx --yes ovsx@1.5.0 publish "$VSIX" --skip-duplicate

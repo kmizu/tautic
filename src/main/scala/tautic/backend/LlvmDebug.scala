@@ -36,10 +36,18 @@ final class LlvmDebug(module: ExtractedModule, val positions: Positions, site: S
   }
   private def file(span: Span): Int = file(Path.of(span.file))
 
+  private val shown = mutable.LinkedHashSet.empty[ExtractedType]
+  private val retained = count // Written by `footer`.
+  count += 1
   private val unit = add(s"distinct !DICompileUnit(language: DW_LANG_C11, file: !${file(source)}, producer: \"tautic\", " +
-    "isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)")
+    s"isOptimized: false, runtimeVersion: 0, retainedTypes: !$retained, emissionKind: FullDebug)")
   private val signature = node(s"!DISubroutineType(types: !${node("!{null}")})")
-  private val word = node("!DIBasicType(name: \"word\", size: 64, encoding: DW_ATE_unsigned)")
+  // A structure and not an integer, because debuggers print an integer beside its summary.
+  private val word = {
+    val bits = node("!DIBasicType(name: \"word\", size: 64, encoding: DW_ATE_unsigned)")
+    val member = node(s"!DIDerivedType(tag: DW_TAG_member, name: \"word\", baseType: !$bits, size: 64)")
+    node(s"!DICompositeType(tag: DW_TAG_structure_type, name: \"value\", size: 64, elements: !${node(s"!{!$member}")})")
+  }
   private val flags = List(node("!{i32 7, !\"Dwarf Version\", i32 4}"), node("!{i32 2, !\"Debug Info Version\", i32 3}"))
 
   /** The name in the source and where the definition is. */
@@ -47,8 +55,8 @@ final class LlvmDebug(module: ExtractedModule, val positions: Positions, site: S
     site(name).map(LocalNames.readable(name) -> _)
       .orElse(Option.when(name.endsWith("_wf"))(name.stripSuffix("_wf")).flatMap(definition))
 
-  def function(name: String, symbol: String, span: Span): Int =
-    add(s"distinct !DISubprogram(name: ${string(name)}, linkageName: ${string(symbol)}, scope: !${file(span)}, file: !${file(span)}, " +
+  def function(name: String, span: Span): Int =
+    add(s"distinct !DISubprogram(name: ${string(name)}, scope: !${file(span)}, file: !${file(span)}, " +
       s"line: ${span.start.line}, type: !$signature, scopeLine: ${span.start.line}, " +
       s"spFlags: DISPFlagLocalToUnit | DISPFlagDefinition, unit: !$unit)")
 
@@ -58,9 +66,28 @@ final class LlvmDebug(module: ExtractedModule, val positions: Positions, site: S
   def location(scope: Int, span: Span): Int =
     node(s"!DILocation(line: ${span.start.line}, column: ${span.start.col}, scope: !$scope)")
 
+  private def typedef(t: ExtractedType): Int =
+    node(s"!DIDerivedType(tag: DW_TAG_typedef, name: ${string(LlvmDebug.show(t))}, baseType: !$word)")
+
+  /** The types of variables and of everything inside them, so that a debugger can name the
+    * type of a field. A type that grows with every step ends the search. */
+  private def reachable: Vector[ExtractedType] = {
+    val decls = module.dataDecls.map(d => d.name -> d).toMap
+    val found = mutable.LinkedHashSet.from(TAny :: shown.toList)
+    val queue = mutable.Queue.from(shown)
+    while (queue.nonEmpty && found.size < 5000) queue.dequeue() match {
+      case TInd(n, args) =>
+        val fields = decls.get(n).toList.flatMap(d => d.constructors.flatMap(_.fields.map((_, t) => fill(t, d.typeParams.zip(args).toMap))))
+        for (t <- args ++ fields if size(t) <= 40 && found.add(t)) queue.enqueue(t)
+      case _ => ()
+    }
+    found.toVector
+  }
+
   /** `argument` counts from 1 and is 0 for other variables. */
   def variable(name: String, t: ExtractedType, scope: Int, span: Span, argument: Int): Int = {
-    val ty = node(s"!DIDerivedType(tag: DW_TAG_typedef, name: ${string(show(t))}, baseType: !$word)")
+    shown += t
+    val ty = typedef(t)
     val arg = if (argument > 0) s"arg: $argument, " else ""
     // The elaborator names its own variables with a leading underscore.
     val hidden = if (name.startsWith("_")) ", flags: DIFlagArtificial" else ""
@@ -78,14 +105,29 @@ final class LlvmDebug(module: ExtractedModule, val positions: Positions, site: S
         "fields" -> Json.Arr(c.fields.map((n, t) => Json.obj("name" -> Json.Str(n), "type" -> Json.Str(show(t))))))))))
     )).compact
 
-  def footer: String =
+  def footer: String = {
+    nodes ++= s"!$retained = !{${reachable.map(t => s"!${typedef(t)}").mkString(", ")}}\n"
     s"!llvm.dbg.cu = !{!$unit}\n!llvm.module.flags = !{${flags.map(f => s"!$f").mkString(", ")}}\n$nodes"
+  }
 }
 
 object LlvmDebug {
   /** Marks a place whose value was moved out. No constructor or integer has this pattern
     * in a variable of a data type, and the runtime frees it like any other word. */
   val Moved = "-9223372036854775807"
+
+  private def fill(t: ExtractedType, names: Map[String, ExtractedType]): ExtractedType = t match {
+    case TVar(n) => names.getOrElse(n, t)
+    case TInd(n, args) => TInd(n, args.map(fill(_, names)))
+    case TFun(a, b) => TFun(fill(a, names), fill(b, names))
+    case _ => t
+  }
+
+  private def size(t: ExtractedType): Int = t match {
+    case TInd(_, args) => 1 + args.map(size).sum
+    case TFun(a, b) => 1 + size(a) + size(b)
+    case _ => 1
+  }
 
   def show(t: ExtractedType): String = t match {
     case TUnit => "Unit"

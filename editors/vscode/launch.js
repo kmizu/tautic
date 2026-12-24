@@ -1,16 +1,21 @@
 const { spawn } = require('node:child_process');
 
-// Use the same CLI for language services and terminal tasks.
-function invocation(path, file, mode = 'lsp') {
-  const action = mode === 'test' ? 'test' : 'run';
-  const args = file ? [action, file] : mode === 'doctor' ? ['doctor'] : ['lsp'];
+const onPath = name => {
+  const paths = require('node:path');
+  return (process.env.PATH || '').split(paths.delimiter)
+    .filter(dir => paths.isAbsolute(dir))
+    .map(dir => paths.join(dir, name))
+    .find(file => require('node:fs').statSync(file, { throwIfNoEntry: false })?.isFile());
+};
+
+// Use the same CLI for language services, terminal tasks and debug builds, which write `output`.
+function invocation(path, file, mode = 'lsp', output) {
+  const action = { test: 'test', debug: 'compile' }[mode] || 'run';
+  const build = output ? ['--backend', 'llvm', '--debug', '-o'] : [];
+  const args = file ? [action, file, ...build, ...(output ? [output] : [])] : mode === 'doctor' ? ['doctor'] : ['lsp'];
   const windows = process.platform === 'win32';
   const paths = require('node:path');
   const fs = require('node:fs');
-  const onPath = name => (process.env.PATH || '').split(paths.delimiter)
-    .filter(dir => paths.isAbsolute(dir))
-    .map(dir => paths.join(dir, name))
-    .find(file => fs.statSync(file, { throwIfNoEntry: false })?.isFile());
   let cli = path || (windows ? onPath('tautic.cmd') || onPath('tautic.exe') : onPath('tautic'));
   if (!cli) {
     // Editors started from the desktop do not see PATH changes made in shell profiles.
@@ -37,17 +42,19 @@ function invocation(path, file, mode = 'lsp') {
       cli = found;
     }
     // Keep paths out of the command string, including spaces and metacharacters.
-    if (file && /["\r\n]/.test(file)) throw Error('Invalid Tautic file path');
+    if ([file, output].some(f => f && /["\r\n]/.test(f))) throw Error('Invalid Tautic file path');
     return {
       command: process.env.ComSpec || 'cmd.exe',
-      args: ['/d', '/v:off', '/c', '%TAUTIC_CLI%', ...(file ? [action, '%TAUTIC_FILE%'] : args)],
-      env: { TAUTIC_CLI: '"' + cli + '"', ...(file ? { TAUTIC_FILE: '"' + file + '"' } : {}) }
+      args: ['/d', '/v:off', '/c', '%TAUTIC_CLI%', ...(file ? [action, '%TAUTIC_FILE%', ...build, ...(output ? ['%TAUTIC_OUTPUT%'] : [])] : args)],
+      env: { TAUTIC_CLI: '"' + cli + '"', ...(file ? { TAUTIC_FILE: '"' + file + '"' } : {}),
+        ...(output ? { TAUTIC_OUTPUT: '"' + output + '"' } : {}) }
     };
   }
   return { command: cli, args, env: {} };
 }
 
 exports.invocation = invocation;
+exports.onPath = onPath;
 exports.launch = function launch(path) {
   const { command, args, env } = invocation(path);
   return spawn(command, args, { windowsHide: true, env: { ...process.env, ...env } });

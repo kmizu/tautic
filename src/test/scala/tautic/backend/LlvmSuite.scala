@@ -173,16 +173,45 @@ class LlvmSuite extends FunSuite {
   llvm("LLDB stops at source lines and sees variables") { dir =>
     assume(NativeCompiler.detect(List(List("lldb"))).isDefined, "requires lldb")
     val exe = build(resources.resolve("Debugging.taut"), dir.resolve("app"), Nil, debug = true).toString
-    val commands = List("b Debugging.taut:12", "b Debugging.taut:19", "b Debugging.taut:24", "run", "frame variable", "bt",
+    val commands = List("command script import editors/lldb/tautic_lldb.py", "b Debugging.taut:12", "b Debugging.taut:19", "b Debugging.taut:24", "run", "frame variable", "bt",
       "c", "c", "frame variable", "c", "frame variable", "p (const char *)&taut_debug_types", "kill")
     val (_, log) = execute("lldb" :: "--no-lldbinit" :: "-b" :: commands.flatMap(List("-o", _)) ::: List(exe)*)
     assert(log.contains("locations = 0") == false && log.contains("no locations") == false, log)
-    for (text <- List("Debugging.taut:19", "(User) u = ", "(String) upper = ", "Debugging.taut:23", "Debugging.taut:24",
+    for (text <- List("Debugging.taut:19", "(User) u = User(\"a\", 10)", "(String) upper = \"a!\"", "Debugging.taut:23", "Debugging.taut:24",
         // `users` was moved into `map`.
-        "(List[User]) users = 9223372036854775809", "(List[User]) older = ", "Debugging.taut:12", "(List[User]) rest = "))
+        "(List[User]) users = <moved or not set>", "(List[User]) older = [User(\"a!\", 11), User(\"b!\", 21)]",
+        "Debugging.taut:12", "(List[User]) rest = [User(\"b!\", 21)]"))
       assert(log.contains(text), s"$text is missing in:\n$log")
     val ir = Files.readString(Path.of(exe + ".ll"))
     assert(ir.contains("DISubprogram(name: \"total\"") && ir.contains("@taut_debug_types"))
+  }
+
+  llvm("LLDB shows every kind of block") { dir =>
+    assume(NativeCompiler.detect(List(List("lldb"))).isDefined, "requires lldb")
+    val file = Files.writeString(dir.resolve("Blocks.taut"),
+      """object Blocks {
+        |  import Prelude.*
+        |  import String.*
+        |  import Rc.*
+        |  def show(part: String, shared: Rc[String], big: BigInt, steps: Nat, pair: Pair[Bool, Option[BigInt]], f: BigInt => BigInt): BigInt = {
+        |    val size = part.length + shared.value.length
+        |    f(size + big)
+        |  }
+        |  def main: String = {
+        |    val text = "a long text that is worth keeping: " ++ "日本 and quite a few more words after it"
+        |    val offset = text.length
+        |    bigIntToString(show(strSlice(text, 2, strLen(text)), share("in" ++ "side"), 0z - 123456789012345678901234567890z, 3,
+        |      Pair(true, Some(0z - 7z)), (n: BigInt) => n + offset))
+        |  }
+        |}""".stripMargin)
+    val exe = build(file, dir.resolve("blocks"), Nil, debug = true).toString
+    val commands = List("command script import editors/lldb/tautic_lldb.py", "b Blocks.taut:7", "run", "frame variable", "kill")
+    val (_, log) = execute("lldb" :: "--no-lldbinit" :: "-b" :: commands.flatMap(List("-o", _)) ::: List(exe)*)
+    for (text <- List("part = \"long text that is worth keeping: 日本 and quite a few more words after it\"", "shared = Rc(\"inside\")",
+        "big = -123456789012345678901234567890", "steps = 3", "pair = Pair(true, Some(-7))", "f = <function>"))
+      assert(log.contains(text), s"$text is missing in:\n$log")
+    val (_, kinds) = execute("lldb" :: "--no-lldbinit" :: "-b" :: List("b Blocks.taut:7", "run", "x/1xb part.word", "kill").flatMap(List("-o", _)) ::: List(exe)*)
+    assert(kinds.contains(": 0x06"), kinds) // `part` shares the bytes of `text`.
   }
 
   llvm("a program that uses a moved value is rejected with its position") { dir =>

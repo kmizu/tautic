@@ -3,18 +3,37 @@
   "license": "MIT",
   "publisher": "kmizu",
   "displayName": "Tautic",
-  "description": "Tautic syntax, interactive proof InfoView, suggestions and language server support",
+  "description": "Programs and proofs in one language: completion, rename, ownership display, InfoView and diagnostics for Tautic",
   "version": "0.1.8",
   "repository": "https://github.com/kmizu/tautic",
+  "homepage": "https://github.com/kmizu/tautic#readme",
+  "bugs": "https://github.com/kmizu/tautic/issues",
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#1b4b7a",
+    "theme": "dark"
+  },
+  "keywords": [
+    "tautic",
+    "proof assistant",
+    "theorem prover",
+    "formal verification",
+    "functional programming",
+    "ownership"
+  ],
   "engines": {
     "vscode": "^1.85.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Debuggers",
+    "Formatters",
+    "Snippets"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onLanguage:tautic"
+    "onLanguage:tautic",
+    "onDebugResolve:tautic"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -37,6 +56,12 @@
         "command": "tautic.run",
         "title": "Tautic: Run Current File",
         "icon": "$(play)",
+        "enablement": "editorLangId == tautic && isWorkspaceTrusted"
+      },
+      {
+        "command": "tautic.debug",
+        "title": "Tautic: Debug Current File",
+        "icon": "$(debug-alt)",
         "enablement": "editorLangId == tautic && isWorkspaceTrusted"
       },
       {
@@ -88,6 +113,34 @@
           "scope": "machine",
           "default": "",
           "description": "Absolute path to tautic or tautic.cmd. Leave empty to try PATH then the bundled CLI. Run Tautic: Restart Language Server after changing."
+        },
+        "tautic.ownership.diagnostics": {
+          "type": "string",
+          "enum": [
+            "off",
+            "information",
+            "warning",
+            "error"
+          ],
+          "default": "information",
+          "enumDescriptions": [
+            "Do not check ownership in the editor.",
+            "Show ownership errors as information.",
+            "Show ownership errors as warnings.",
+            "Show ownership errors as errors."
+          ],
+          "description": "How to show the errors that tautic own reports. They only prevent native builds, not tautic run."
+        },
+        "tautic.ownership.hints": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show how a function takes each parameter: own, borrow or once. Copied parameters have no mark."
+        },
+        "tautic.lldbDapPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Absolute path to lldb-dap, which the debugger uses. Leave empty to search PATH and the usual places."
         }
       }
     },
@@ -97,6 +150,11 @@
           "command": "tautic.run",
           "when": "editorLangId == tautic && resourceScheme == file",
           "group": "navigation@1"
+        },
+        {
+          "command": "tautic.debug",
+          "when": "editorLangId == tautic && resourceScheme == file",
+          "group": "navigation@2"
         },
         {
           "command": "tautic.infoView",
@@ -109,20 +167,120 @@
           "group": "navigation"
         }
       ]
-    }
+    },
+    "breakpoints": [
+      {
+        "language": "tautic"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "tautic",
+        "label": "Tautic",
+        "languages": [
+          "tautic"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "default": "${file}",
+                "description": "The .taut file with def main."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "Arguments of the program."
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Working directory. The workspace folder if empty."
+              },
+              "env": {
+                "type": [
+                  "object",
+                  "array"
+                ],
+                "description": "Environment variables of the program."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "default": false,
+                "description": "Stop before the program starts."
+              },
+              "stopOnPanic": {
+                "type": "boolean",
+                "default": true,
+                "description": "Stop where the program fails at run time."
+              },
+              "stdin": {
+                "type": "string",
+                "description": "A file whose content the program reads as standard input."
+              },
+              "initCommands": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "LLDB commands to run at the start."
+              },
+              "preRunCommands": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "LLDB commands to run before the program starts."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "tautic",
+            "request": "launch",
+            "name": "Debug Tautic file",
+            "program": "${file}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Tautic: Debug file",
+            "description": "Compile a .taut file and debug it",
+            "body": {
+              "type": "tautic",
+              "request": "launch",
+              "name": "Debug Tautic file",
+              "program": "^\"\\${file}\""
+            }
+          }
+        ]
+      }
+    ]
   },
   "scripts": {
-    "vscode:prepublish": "esbuild extension.js --bundle --external:vscode --platform=node --outfile=dist/extension.js",
+    "vscode:prepublish": "esbuild extension.js --bundle --external:vscode --platform=node --outfile=dist/extension.js && node -e \"fs.copyFileSync('../lldb/tautic_lldb.py', 'dist/tautic_lldb.py')\"",
     "package": "vsce package --no-dependencies --allow-missing-repository -o ../../target/tautic.vsix"
   },
   "files": [
     "dist/extension.js",
+    "dist/tautic_lldb.py",
     "language-configuration.json",
     "tautic.tmLanguage.json",
     "snippets.json",
     "dist/runtime/**",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md",
+    "icon.png"
   ],
   "devDependencies": {
     "@vscode/vsce": "4.1.1",

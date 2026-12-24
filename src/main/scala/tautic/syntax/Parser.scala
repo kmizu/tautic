@@ -56,6 +56,10 @@ object Parser {
     }
   }
 
+  /** The declarations that parse on their own, for editor features in unfinished documents. */
+  private[syntax] def parseKnown(tokens: Vector[Token], operators: Map[String, Operator], names: LocalNames): List[TopDecl] =
+    new ParserState(names.resolve(tokens), operators, names).parseKnown()
+
   def parseExprString(file: String, source: String): Either[Diagnostic, SurfaceExpr] =
     parseExprString(file, source, Map.empty)
 
@@ -132,6 +136,11 @@ object Parser {
     /** Parse the whole file. A syntax error skips to the next declaration, so
      *  the list on the left holds the first error of each broken declaration. */
     def parseTopDecls(): Either[List[Diagnostic], List[TopDecl]] = {
+      val decls = parseKnown()
+      if (syntaxErrors.isEmpty) Right(decls) else Left(syntaxErrors.toList)
+    }
+
+    def parseKnown(): List[TopDecl] = {
       val decls = List.newBuilder[TopDecl]
       try {
         skipSemis()
@@ -142,7 +151,7 @@ object Parser {
       } catch {
         case _: LostSync => ()
       }
-      if (syntaxErrors.isEmpty) Right(decls.result()) else Left(syntaxErrors.toList)
+      decls.result()
     }
 
     private def declOrSkip(): Option[TopDecl] = {
