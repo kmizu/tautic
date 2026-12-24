@@ -1,0 +1,107 @@
+object LlvmReuse {
+  import Prelude.*
+  import List.*
+  import String.*
+  import AppIO.*
+
+  enum Tree: Type {
+    case Leaf
+    case Node(left: Tree, name: String, right: Tree)
+  }
+
+  // Calls whose result goes into a field that exists already.
+  def copies(n: Nat, s: String): List[String] = { n match { case Nat.Zero => [] case Nat.Succ(m) => (s ++ "!") :: copies(m, s) } }
+  def label(xs: List[String], prefix: String): List[String] = {
+    xs match { case [] => [] case x :: rest => (prefix ++ x) :: label(rest, prefix) }
+  }
+  partial def merge(xs: List[String], ys: List[String]): List[String] = {
+    xs match {
+      case [] => ys
+      case x :: xr => ys match {
+        case [] => x :: xr
+        case y :: yr => if (strLen(x) <= strLen(y)) x :: merge(xr, y :: yr) else y :: merge(x :: xr, yr)
+      }
+    }
+  }
+  // The variables after the call are read before it.
+  def insert(t: Tree, x: String): Tree = {
+    t match {
+      case Tree.Leaf => Tree.Node(Tree.Leaf, x, Tree.Leaf)
+      case Tree.Node(l, v, r) =>
+        if (strLen(x) < strLen(v)) Tree.Node(insert(l, x), v, r) else Tree.Node(l, v, insert(r, x))
+    }
+  }
+  def plant(xs: List[String], t: Tree): Tree = { xs match { case [] => t case x :: rest => plant(rest, insert(t, x)) } }
+  // Here the call needs the variable that comes after it.
+  def mirror(t: Tree, seen: String): Tree = {
+    t match {
+      case Tree.Leaf => Tree.Leaf
+      case Tree.Node(l, v, r) => Tree.Node(mirror(r, v), v ++ "/" ++ seen, mirror(l, v))
+    }
+  }
+  partial def chain(n: BigInt, s: String): Tree = {
+    if (n == 0) Tree.Leaf else Tree.Node(chain(n - 1, s ++ "c"), s, Tree.Leaf)
+  }
+  def every(xs: List[BigInt], keep: Bool): List[BigInt] = {
+    xs match { case [] => [] case x :: rest => if (keep) x :: every(rest, false) else every(rest, true) }
+  }
+  def show(t: Tree): String = {
+    t match { case Tree.Leaf => "." case Tree.Node(l, v, r) => "(" ++ show(l) ++ v ++ show(r) ++ ")" }
+  }
+
+  // Appending in place must not change what somebody else still sees.
+  def twice(s: String): String = { s ++ s }
+  def fork(s: String): String = {
+    val base = s ++ "-"
+    val a = base ++ "a"
+    val b = base ++ "b"
+    val kept = b.clone
+    val c = b ++ "c"
+    a ++ kept ++ c ++ base
+  }
+  def views(s: String): String = {
+    val part = strSlice(s, 1z, strLen(s) - 1)
+    val inner = strSlice(part, 1z, strLen(part))
+    val more = part.clone ++ "+"
+    val end = strTrim("  " ++ inner ++ "  ")
+    more ++ "|" ++ end ++ "|" ++ part ++ "|" ++ s
+  }
+  def nested(p: Pair[String, String]): String = {
+    p match { case Pair.Mk(a, b) => (a ++ b) ++ (b ++ a) }
+  }
+  def early(s: String): String = {
+    val f = (x: String) => x ++ s
+    f("1") ++ f("2") ++ s
+  }
+  partial def build(i: BigInt, n: BigInt, acc: String): String = {
+    if (i == n) acc else build(i + 1, n, acc ++ bigIntToString(i) ++ (if (i == 700) "é" else ","))
+  }
+  partial def peel(s: String, total: BigInt): BigInt = {
+    strSplitOnce(",", s) match {
+      case Option.None => total * 1000 + strLen(s)
+      case Option.Some(Pair.Mk(head, rest)) => peel(rest, total + strLen(head))
+    }
+  }
+
+  partial def small: String = {
+    val words = ["pear", "fig", "banana", "kiwi", "date"]
+    val tree = plant(words.clone, Tree.Leaf)
+    strJoin("\n", [
+      strJoin(",", copies(3, "x")), strJoin(",", label(words.clone, ">")),
+      strJoin(",", merge(["a", "ccc", "eeeee"], ["bb", "dddd", "ffffff", "ggggggg"])),
+      show(tree), show(mirror(tree, "top")), show(chain(4z, "")),
+      strJoin(",", every([1z, 2z, 3z, 4z, 5z], true).map((n: BigInt) => bigIntToString(n))),
+      twice("ab" ++ "c"), fork("s"), nested(Pair("l" ++ "1", "r")), early("e"),
+      views("0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"),
+      views("0あ23456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456😀89")])
+  }
+  // None of this may use the stack in proportion to the size.
+  partial def numbers(n: BigInt, acc: List[BigInt]): List[BigInt] = { if (n == 0) acc else numbers(n - 1, n :: acc) }
+  partial def sum(xs: List[BigInt], acc: BigInt): BigInt = { xs match { case [] => acc case x :: r => sum(r, acc + x) } }
+  partial def large: String = {
+    val text = build(0z, 3000z, "")
+    val xs = every(numbers(400000z, []), true).map((n: BigInt) => n * 3)
+    bigIntToString(peel(text, 0z)) ++ " " ++ bigIntToString(sum(xs ++ [5z], 0z))
+  }
+  partial def main: String = { small ++ "\n" ++ large }
+}

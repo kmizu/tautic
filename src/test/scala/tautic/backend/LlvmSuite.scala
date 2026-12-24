@@ -45,9 +45,13 @@ class LlvmSuite extends FunSuite {
 
   /** Compares with the evaluator, and checks that every block was freed exactly once. */
   private def compare(file: Path, dir: Path): Unit = {
-    val (exit, out) = execute(build(file, dir.resolve("app")).toString)
-    assertEquals(exit, 0, out.take(2000))
     val expected = reference(file) + System.lineSeparator
+    // Only the version without checks uses the allocator of the runtime.
+    for (flags <- List(checks, Nil)) outputs(build(file, dir.resolve("app"), flags), expected)
+  }
+  private def outputs(exe: Path, expected: String): Unit = {
+    val (exit, out) = execute(exe.toString)
+    assertEquals(exit, 0, out.take(2000))
     val at = out.zip(expected).indexWhere(_ != _)
     assert(out == expected,
       s"differs at $at: ${out.slice(at - 40, at + 40)} instead of ${expected.slice(at - 40, at + 40)}")
@@ -67,6 +71,12 @@ class LlvmSuite extends FunSuite {
   }
 
   llvm("moves, borrows, copies, closures and Rc free every block once")(compare(resources.resolve("LlvmOwnership.taut"), _))
+
+  llvm("reused blocks and texts never change a value that is still in use") { dir =>
+    val expected = Files.readString(resources.resolve("LlvmReuse.out")).replace("\n", System.lineSeparator)
+    for (flags <- List(checks, Nil))
+      assertEquals(execute(build(resources.resolve("LlvmReuse.taut"), dir.resolve("app"), flags).toString), (0, expected))
+  }
 
   test("every backend runs a definition whose body returns a function") {
     withDir { dir =>
