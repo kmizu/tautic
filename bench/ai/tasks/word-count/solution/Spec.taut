@@ -1,0 +1,7 @@
+import Prelude.*
+import Solution.*
+
+property nothing: wordCount("") === 0z = by { refl }
+property blank: wordCount("   ") === 0z = by { refl }
+property one: wordCount("one") === 1z = by { refl }
+property many: wordCount("  to be  or not ") === 4z = by { refl }

@@ -1,0 +1,10 @@
+import Prelude.*
+import Solution.*
+
+property bounded(vault: Vault, valid: Vault_Inv(vault)): (0z <= vault.balance) and (vault.balance <= vault.limit) = verify
+property start: Vault_init === Vault(0z, 100z) = by { refl }
+property accepted: Vault_deposit(Vault_init, 60z) === Vault(60z, 100z) = by { refl }
+property full: Vault_deposit(Vault(60z, 100z), 41z) === Vault(60z, 100z) = by { refl }
+property negative: Vault_withdraw(Vault(60z, 100z), 0z - 5z) === Vault(60z, 100z) = by { refl }
+property empty: Vault_withdraw(Vault(60z, 100z), 61z) === Vault(60z, 100z) = by { refl }
+property all: Vault_withdraw(Vault(60z, 100z), 60z) === Vault(0z, 100z) = by { refl }

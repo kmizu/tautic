@@ -1,0 +1,7 @@
+import Prelude.*
+import Nat.*
+import List.*
+import Solution.*
+
+property splits(xs: List[Nat], ys: List[Nat]): total(xs ++ ys) === total(xs) + total(ys) = by { exact(totalAppend(xs, ys)) }
+property example: total([3, 4, 5]) === 12 = by { refl }

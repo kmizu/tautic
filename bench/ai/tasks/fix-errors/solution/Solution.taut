@@ -1,0 +1,29 @@
+import Prelude.*
+import List.*
+
+enum Shape {
+  case Square(side: BigInt)
+  case Rect(width: BigInt, height: BigInt)
+  case Empty
+}
+
+def area(s: Shape): BigInt = {
+  s match {
+    case Shape.Square(side) => side * side
+    case Shape.Rect(width, height) => width * height
+    case Shape.Empty => 0z
+  }
+}
+
+def totalArea(shapes: List[Shape]): BigInt = {
+  shapes match {
+    case [] => 0z
+    case s :: rest => area(s) + totalArea(rest)
+  }
+}
+
+def describe(s: Shape): String = {
+  if (100z < area(s)) "large" else "small"
+}
+
+property emptyArea: area(Shape.Empty) === 0z = by { refl }

@@ -1,0 +1,23 @@
+import Prelude.*
+
+enum Search {
+  case Leaf
+  case Node(left: Search, key: BigInt, right: Search)
+}
+
+def insert(t: Search, k: BigInt): Search = {
+  t match {
+    case Search.Leaf => Search.Node(Search.Leaf, k, Search.Leaf)
+    case Search.Node(l, x, r) =>
+      if (k < x) Search.Node(insert(l, k), x, r) else Search.Node(l, x, insert(r, k))
+  }
+}
+
+def count(t: Search): BigInt = {
+  t match {
+    case Search.Leaf => 0z
+    case Search.Node(l, _, r) => count(l) + 1z + count(r)
+  }
+}
+
+property insertCount(t: Search, k: BigInt): count(insert(t, k)) === count(t) + 1z = verify { induct(t) }

@@ -46,6 +46,7 @@
   - スタンドアロンの Scala 3（ブレース構文）、TypeScript、JavaScript（ES モジュール）、Haskell（`NoImplicitPrelude`）、OCaml（SCC による `let rec ... and ...` 生成）および JSON 形式の `ExtractionManifest` を出力
 - **ローカル Web IDE と AI 証明サーバ（`tautic.ui`, `tautic.ai`）**
   - **Tautic Studio**（`sbt "run studio"`）: ライブカーネル検証、`?hole` 検査、分岐可能な対話的証明ツリー、コード抽出、日英ドキュメントを備えた Web IDE
+  - **MCPサーバーとプラグイン**（`tautic mcp`）: [Claude Code、Codex、Antigravity の設定](docs/ja/AI_AGENT_GUIDE.md#プラグインとmcpサーバー)
   - **NDJSON 証明サーバ**（`sbt "run serve"`）: 低トークン畳み込みゴール、不変状態分岐（`stateId`）、`proveGoal`、`batchStep`、`inspectHoles`、`listSymbols`、`getProofTrace`
 
 ---
