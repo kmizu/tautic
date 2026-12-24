@@ -1,0 +1,20 @@
+object LineSum {
+  import Prelude.*
+  import List.*
+  import Resources.*
+
+  def path(args: List[String]): String = { args match { case [] => "" case p :: _ => p } }
+  // The state of a fold over lines has to be a string.
+  def main: Eff[ResourceRow, Unit] = {
+    do {
+      args <- getArgs()
+      total <- foldLines(path(args), "0") { (acc, line) =>
+        Option.Some[String](bigIntToString(strToBigInt(acc) + strToBigInt(line)))
+      }
+      total match {
+        case Option.None => printLine[ResourceRow]("cannot read the file")
+        case Option.Some(s) => printLine[ResourceRow](s)
+      }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+object Collatz {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  partial def steps(n: BigInt, count: BigInt): BigInt = {
+    if (n == 1) count
+    else if (n % 2 == 0) steps(n / 2, count + 1)
+    else steps(3 * n + 1, count + 1)
+  }
+  // The start below `limit` with the most steps, as start * 1000 + steps.
+  partial def longest(n: BigInt, limit: BigInt, best: BigInt, most: BigInt): BigInt = {
+    if (n >= limit) best * 1000 + most
+    else {
+      val count = steps(n, 0z)
+      if (count > most) longest(n + 1, limit, n, count) else longest(n + 1, limit, best, most)
+    }
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      printLine(bigIntToString(longest(1z, size(args), 0z, 0z)))
+    }
+  }
+}

@@ -1,0 +1,22 @@
+object Factorial {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  partial def product(k: BigInt, n: BigInt, acc: BigInt): BigInt = {
+    if (k > n) acc else product(k + 1, n, acc * k)
+  }
+  partial def digits(s: String, i: BigInt, total: BigInt): BigInt = {
+    if (i == 200) total else digits(s, i + 1, total + strToBigInt(strSlice(s, i, i + 1)))
+  }
+  // The number of decimal digits and the sum of the first 200.
+  partial def summary(s: String): String = { bigIntToString(strLen(s)) ++ " " ++ bigIntToString(digits(s, 0z, 0z)) }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      printLine(summary(bigIntToString(product(1z, size(args), 1z))))
+    }
+  }
+}

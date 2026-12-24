@@ -1,0 +1,40 @@
+object BinaryTrees {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  enum Tree: Type {
+    case Leaf
+    case Node(left: Tree, right: Tree)
+  }
+  partial def make(depth: BigInt): Tree = {
+    if (depth == 0) Tree.Node(Tree.Leaf, Tree.Leaf) else Tree.Node(make(depth - 1), make(depth - 1))
+  }
+  def nodes(t: Tree): BigInt = {
+    t match {
+      case Tree.Leaf => 0z
+      case Tree.Node(l, r) => nodes(l) + nodes(r) + 1
+    }
+  }
+  partial def repeat(times: BigInt, depth: BigInt, total: BigInt): BigInt = {
+    if (times == 0) total else repeat(times - 1, depth, total + nodes(make(depth)))
+  }
+  partial def power(n: BigInt): BigInt = { if (n <= 0) 1z else 2 * power(n - 1) }
+  // Many small trees, then fewer large ones, while one large tree stays alive.
+  partial def depths(depth: BigInt, max: BigInt, total: BigInt): BigInt = {
+    if (depth > max) total else depths(depth + 4, max, total + repeat(power(max - depth + 4), depth, 0z))
+  }
+  partial def all(max: BigInt): BigInt = {
+    val long = make(max)
+    val total = depths(4z, max, 0z)
+    total + nodes(long)
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      printLine(bigIntToString(all(size(args))))
+    }
+  }
+}

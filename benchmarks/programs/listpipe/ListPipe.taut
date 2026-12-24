@@ -1,0 +1,27 @@
+object ListPipe {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  partial def upto(n: BigInt, acc: List[BigInt]): List[BigInt] = { if (n == 0) acc else upto(n - 1, n :: acc) }
+  partial def sum(xs: List[BigInt], acc: BigInt): BigInt = {
+    xs match {
+      case [] => acc
+      case x :: rest => sum(rest, acc + x)
+    }
+  }
+  partial def round(n: BigInt, k: BigInt): BigInt = {
+    sum(upto(n, []).map((x: BigInt) => x * x + k).filter((x: BigInt) => x % 3 == 0).map((x: BigInt) => x / 3), 0z)
+  }
+  partial def rounds(n: BigInt, k: BigInt, total: BigInt): BigInt = {
+    if (k == 0) total else rounds(n, k - 1, total + round(n, k))
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      printLine(bigIntToString(rounds(size(args), 10z, 0z)))
+    }
+  }
+}

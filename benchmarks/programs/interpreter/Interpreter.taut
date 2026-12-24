@@ -1,0 +1,49 @@
+object Interpreter {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  enum Expr: Type {
+    case Num(value: BigInt)
+    case Var(index: BigInt)
+    case Add(left: Expr, right: Expr)
+    case Mul(left: Expr, right: Expr)
+    case Rem(left: Expr, right: Expr)
+    case Less(left: Expr, right: Expr)
+    case If(test: Expr, yes: Expr, no: Expr)
+  }
+  def lookup(env: List[BigInt], i: BigInt): BigInt = {
+    env match {
+      case [] => 0z
+      case x :: rest => if (i == 0) x else lookup(rest, i - 1)
+    }
+  }
+  def eval(e: Expr, env: List[BigInt]): BigInt = {
+    e match {
+      case Expr.Num(n) => n
+      case Expr.Var(i) => lookup(env, i)
+      case Expr.Add(a, b) => eval(a, env) + eval(b, env)
+      case Expr.Mul(a, b) => eval(a, env) * eval(b, env)
+      case Expr.Rem(a, b) => eval(a, env) % eval(b, env)
+      case Expr.Less(a, b) => if (eval(a, env) < eval(b, env)) 1z else 0z
+      case Expr.If(c, a, b) => if (eval(c, env) == 0) eval(b, env) else eval(a, env)
+    }
+  }
+  // if (x % 7 < 3) (acc + x * x) % 1000003 else (acc * 3 + x) % 1000003
+  def body: Expr = {
+    Expr.If(Expr.Less(Expr.Rem(Expr.Var(0z), Expr.Num(7z)), Expr.Num(3z)),
+      Expr.Rem(Expr.Add(Expr.Var(1z), Expr.Mul(Expr.Var(0z), Expr.Var(0z))), Expr.Num(1000003z)),
+      Expr.Rem(Expr.Add(Expr.Mul(Expr.Var(1z), Expr.Num(3z)), Expr.Var(0z)), Expr.Num(1000003z)))
+  }
+  partial def loop(e: Expr, x: BigInt, n: BigInt, acc: BigInt): BigInt = {
+    if (x == n) acc else loop(e, x + 1, n, eval(e, [x, acc]))
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      printLine(bigIntToString(loop(body, 0z, size(args), 1z)))
+    }
+  }
+}
