@@ -167,6 +167,8 @@ object CNativeEmitter {
           case StrPrimOp.IndexOf    => s"taut_str_index_of(${ev(0)}, ${ev(1)})"
           case StrPrimOp.Replace    => s"taut_str_replace(${ev(0)}, ${ev(1)}, ${ev(2)})"
           case StrPrimOp.Trim       => s"taut_str_trim(${ev(0)})"
+          case StrPrimOp.CodeAt     => s"taut_str_code_at(${ev(0)}, ${ev(1)})"
+          case StrPrimOp.FromCode   => s"taut_str_from_code(${ev(0)})"
           case StrPrimOp.StartsWith => s"taut_str_starts_with(${ev(0)}, ${ev(1)})"
         }
         out.append(s"${indent}taut_val_t $resName = $call;\n")
@@ -429,6 +431,26 @@ object CNativeEmitter {
         |static taut_val_t taut_str_slice(taut_val_t a, taut_val_t st, taut_val_t en) {
         |  const char *lo = taut_at(a.s, st), *hi = taut_at(a.s, en);
         |  return hi <= lo ? taut_str("") : taut_owned(taut_copy(lo, (size_t)(hi - lo)));
+        |}
+        |static taut_val_t taut_str_code_at(taut_val_t a, taut_val_t index) {
+        |  if (taut_z_negative(index)) return taut_int(-1);
+        |  const unsigned char *p = (const unsigned char *)taut_at(a.s, index);
+        |  if (!*p) return taut_int(-1);
+        |  if (*p < 0x80) return taut_int(*p);
+        |  int n = *p < 0xe0 ? 1 : *p < 0xf0 ? 2 : 3;
+        |  int64_t c = *p & (0x3f >> n);
+        |  while (n--) c = c << 6 | (*++p & 0x3f);
+        |  return taut_int(c);
+        |}
+        |static taut_val_t taut_str_from_code(taut_val_t code) {
+        |  if (taut_z_negative(code) || code.s || code.i > 0x10ffff || (code.i >= 0xd800 && code.i <= 0xdfff)) return taut_str("");
+        |  if (!code.i) return taut_panic("C output cannot store the character 0 in a String");
+        |  int64_t c = code.i;
+        |  int n = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+        |  char buf[5] = {0};
+        |  for (int i = n - 1; i > 0; --i, c >>= 6) buf[i] = (char)(0x80 | (c & 0x3f));
+        |  buf[0] = (char)(n == 1 ? c : (0xf00 >> n & 0xff) | c);
+        |  return taut_owned(taut_copy(buf, (size_t)n));
         |}
         |static taut_val_t taut_str_trim(taut_val_t a) {
         |  const char* s = a.s; while (*s && strchr(" \t\r\n", *s)) s++;

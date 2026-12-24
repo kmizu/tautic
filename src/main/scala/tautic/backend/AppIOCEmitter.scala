@@ -155,6 +155,8 @@ private[backend] object AppIOCEmitter {
           case StrPrimOp.IndexOf    => s"taut_str_index_of(${ev(0)}, ${ev(1)})"
           case StrPrimOp.Replace    => s"taut_str_replace(${ev(0)}, ${ev(1)}, ${ev(2)})"
           case StrPrimOp.Trim       => s"taut_str_trim(${ev(0)})"
+          case StrPrimOp.CodeAt     => s"taut_str_code_at(${ev(0)}, ${ev(1)})"
+          case StrPrimOp.FromCode   => s"taut_str_from_code(${ev(0)})"
           case StrPrimOp.StartsWith => s"taut_str_starts_with(${ev(0)}, ${ev(1)})"
         }
         out.append(s"${indent}taut_val_t $resName = $call;\n")

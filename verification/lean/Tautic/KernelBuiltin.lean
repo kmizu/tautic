@@ -34,10 +34,11 @@ def stringOp (op : StrOp) : Operation :=
     | .len | .isZ | .toZ | .trim => [str]
     | .slice => [str,int,int]
     | .replace => [str,str,str]
-    | .fromZ => [int],
+    | .codeAt => [str,int]
+    | .fromZ | .fromCode => [int],
     match op with
-    | .concat | .slice | .fromZ | .replace | .trim => str
-    | .len | .toZ | .indexOf => int
+    | .concat | .slice | .fromZ | .replace | .trim | .fromCode => str
+    | .len | .toZ | .indexOf | .codeAt => int
     | .eq | .contains | .isZ | .startsWith => bool, .inr ⟨op,rfl⟩⟩
 
 def operation : Head → Option Operation

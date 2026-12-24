@@ -167,7 +167,9 @@ class LlvmSuite extends FunSuite {
          |  def one(s: String): String = {
          |    num(strLen(s)) ++ bit(strIsBigInt(s)) ++ num(strToBigInt(s)) ++ "[" ++ strTrim(s) ++ "][" ++ strSlice(s, 1z, 3z) ++
          |      "][" ++ strSlice(s, -1z, 99z) ++ "][" ++ strSlice(s, 2z, 1z) ++ "][" ++
-         |      strSlice(s, 0z, 100000000000000000000z) ++ "]" ++ num(strLen(strTrim(s))) ++ num(strLen(strSlice(s, 1z, 4z)))
+         |      strSlice(s, 0z, 100000000000000000000z) ++ "]" ++ num(strLen(strTrim(s))) ++ num(strLen(strSlice(s, 1z, 4z))) ++
+         |      num(strCodeAt(s, -1z)) ++ num(strCodeAt(s, 0z)) ++ num(strCodeAt(s, 1z)) ++ num(strCodeAt(s, 100000000000000000000z)) ++
+         |      strFromCode(strCodeAt(s, 0z)) ++ num(strLen(strFromCode(strLen(s) + 55295z))) ++ num(strLen(strFromCode(strLen(s) * 100000000000000000000z)))
          |  }
          |  def two(s: String, p: String): String = {
          |    val r = strReplace(s, p, "<é>")

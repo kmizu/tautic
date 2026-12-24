@@ -320,7 +320,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
         val code = Code.Text(op, operands(args, env))
         import tautic.kernel.StrPrimOp as S
         Result(op match {
-          case S.Len | S.ToZ | S.IndexOf => TZ
+          case S.Len | S.ToZ | S.IndexOf | S.CodeAt => TZ
           case S.Eq | S.Contains | S.IsZ | S.StartsWith => TInd("Bool", Nil)
           case _ => TString
         }, code)

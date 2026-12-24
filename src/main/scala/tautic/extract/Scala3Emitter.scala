@@ -167,6 +167,10 @@ object Scala3Emitter {
             s"{ val _s = $s; val _o = $old; if (_o.isEmpty) _s else _s.replace(_o, $rep) }"
           case (tautic.kernel.StrPrimOp.Trim, List(s)) =>
             s"""{ val _s = $s; var _l = 0; var _r = _s.length; while (_l < _r && " \\t\\n\\r".indexOf(_s.charAt(_l)) >= 0) _l += 1; while (_r > _l && " \\t\\n\\r".indexOf(_s.charAt(_r - 1)) >= 0) _r -= 1; _s.substring(_l, _r) }"""
+          case (tautic.kernel.StrPrimOp.CodeAt, List(s, i)) =>
+            s"{ val _s = $s; val _i = $i; scala.BigInt(if (_i < 0 || _i >= _s.length || _i >= _s.codePointCount(0, _s.length)) -1 else _s.codePointAt(_s.offsetByCodePoints(0, _i.toInt))) }"
+          case (tautic.kernel.StrPrimOp.FromCode, List(n)) =>
+            s"{ val _n = $n; if (_n < 0 || _n > 0x10ffff || (_n >= 0xd800 && _n <= 0xdfff)) \"\" else java.lang.Character.toString(_n.toInt) }"
           case (tautic.kernel.StrPrimOp.StartsWith, List(s, pre)) =>
             s"(if (($s).startsWith($pre)) Bool.True else Bool.False)"
           case _ => """throw new AssertionError("Tautic invalid StrOp arity")"""

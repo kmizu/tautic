@@ -2519,6 +2519,21 @@ object Elaborator {
         (Term.StrOp(StrPrimOp.Trim, List(sTerm)), Term.StrType, env1)
       }
 
+    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strCodeAt", _), List(sExpr, indexExpr), _)
+        if isUnboundTermBuiltin(env, localCtx, "strCodeAt") =>
+      for {
+        r1 <- checkExpr(env, metaCtx, localCtx, sExpr, Term.StrType)
+        (sTerm, env1) = r1
+        r2 <- checkExpr(env1, metaCtx, localCtx, indexExpr, Term.ZType)
+        (indexTerm, env2) = r2
+      } yield (Term.StrOp(StrPrimOp.CodeAt, List(sTerm, indexTerm)), Term.ZType, env2)
+
+    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strFromCode", _), List(nExpr), _)
+        if isUnboundTermBuiltin(env, localCtx, "strFromCode") =>
+      checkExpr(env, metaCtx, localCtx, nExpr, Term.ZType).map { case (nTerm, env1) =>
+        (Term.StrOp(StrPrimOp.FromCode, List(nTerm)), Term.StrType, env1)
+      }
+
     case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strStartsWith", _), List(sExpr, preExpr), span)
         if isUnboundTermBuiltin(env, localCtx, "strStartsWith") =>
       for {

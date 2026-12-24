@@ -404,7 +404,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
     private def producesWord(c: Code): Boolean = c match {
       case Code.Integer(op, _) => op.returnsBool
       case Code.Text(op, _) => op match {
-        case StrPrimOp.Eq | StrPrimOp.Contains | StrPrimOp.IsZ | StrPrimOp.StartsWith | StrPrimOp.Len | StrPrimOp.IndexOf => true
+        case StrPrimOp.Eq | StrPrimOp.Contains | StrPrimOp.IsZ | StrPrimOp.StartsWith | StrPrimOp.Len | StrPrimOp.IndexOf | StrPrimOp.CodeAt => true
         case _ => false
       }
       case Code.Construct(ind, _, args) => args.isEmpty || ind == "Nat"
@@ -516,6 +516,8 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
           case StrPrimOp.Contains => test("contains")
           case StrPrimOp.IsZ => test("is_z")
           case StrPrimOp.StartsWith => test("starts_with")
+          case StrPrimOp.CodeAt => value("code_at")
+          case StrPrimOp.FromCode => value("from_code")
         }
       }
       case Code.Let(v, value, alias, body) => scoped(block { bind(v, value, alias); own(body) })
@@ -946,8 +948,8 @@ object LlvmEmitter {
        |declare void @taut_panic(ptr) noreturn
        |declare $Slow i32 @taut_z_cmp(i64, i64)
        |${List("add", "sub", "mul", "div", "rem", "mod").map(o => s"declare $Slow i64 @taut_z_$o(i64, i64)").mkString("\n")}
-       |${List("len", "trim", "from_z", "to_z").map(o => s"declare i64 @taut_str_$o(i64)").mkString("\n")}
-       |${List("concat", "append", "index_of").map(o => s"declare i64 @taut_str_$o(i64, i64)").mkString("\n")}
+       |${List("len", "trim", "from_z", "to_z", "from_code").map(o => s"declare i64 @taut_str_$o(i64)").mkString("\n")}
+       |${List("concat", "append", "index_of", "code_at").map(o => s"declare i64 @taut_str_$o(i64, i64)").mkString("\n")}
        |${List("slice", "replace").map(o => s"declare i64 @taut_str_$o(i64, i64, i64)").mkString("\n")}
        |${List("eq", "contains", "starts_with").map(o => s"declare i32 @taut_str_$o(i64, i64)").mkString("\n")}
        |declare i32 @taut_str_is_z(i64)
