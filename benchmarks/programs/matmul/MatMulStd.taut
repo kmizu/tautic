@@ -1,0 +1,39 @@
+object MatMulStd {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import Array.*
+  import AppIO.*
+
+  // Rows follow each other in one array, because reading a row of an array of arrays copies it.
+  def at(m: Array[BigInt], i: BigInt): BigInt = {
+    arrayGet(m, i) match { case Option.None => 0z case Option.Some(x) => x }
+  }
+  partial def matrix(i: BigInt, n: BigInt, k: BigInt, m: Array[BigInt]): Array[BigInt] = {
+    if (i == n * n) m else matrix(i + 1, n, k, arraySet(m, i, (i / n * k + i % n) % 100))
+  }
+  partial def transpose(i: BigInt, n: BigInt, m: Array[BigInt], result: Array[BigInt]): Array[BigInt] = {
+    if (i == n * n) result else transpose(i + 1, n, m, arraySet(result, i, at(m, i % n * n + i / n)))
+  }
+  partial def dot(a: Array[BigInt], i: BigInt, b: Array[BigInt], j: BigInt, left: BigInt, sum: BigInt): BigInt = {
+    if (left == 0) sum else dot(a, i + 1, b, j + 1, left - 1, sum + at(a, i) * at(b, j))
+  }
+  partial def multiply(a: Array[BigInt], columns: Array[BigInt], n: BigInt, i: BigInt, j: BigInt, h: BigInt): BigInt = {
+    if (i == n) h
+    else if (j == n) multiply(a, columns, n, i + 1, 0z, h)
+    else multiply(a, columns, n, i, j + 1, (h * 31 + dot(a, i * n, columns, j * n, n, 0z)) % 1000000007)
+  }
+  partial def product(n: BigInt): BigInt = {
+    val zero = arrayFill(bigIntToNat(n * n), 0z)
+    val columns = transpose(0z, n, matrix(0z, n, 13z, zero.clone), zero.clone)
+    multiply(matrix(0z, n, 7z, zero), columns, n, 0z, 0z, 0z)
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      printLine(bigIntToString(product(size(args))))
+    }
+  }
+}
