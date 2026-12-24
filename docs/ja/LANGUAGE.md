@@ -205,6 +205,46 @@ mutual {
 }
 ```
 
+### 入れ子と相互の型
+
+コンストラクタは、`List[Rose[A]]` のように、自身の型をほかの型の中に入れて持てる。互いに参照する型は、1 つの `mutual` にまとめる。その上の関数は、型ごとに 1 つずつ、別の `mutual` に書く。
+
+```tautic
+object Folders {
+  import Prelude.*
+  import List.*
+
+  mutual {
+    case class Folder(name: String, items: List[Item])
+
+    enum Item {
+      case File(name: String, bytes: BigInt)
+      case Sub(folder: Folder)
+    }
+  }
+
+  mutual {
+    def total(folder: Folder): BigInt = { totals(folder.items) }
+
+    def totals(items: List[Item]): BigInt = {
+      items match {
+        case Nil => 0z
+        case Cons(File(_, bytes), rest) => bytes + totals(rest)
+        case Cons(Sub(folder), rest) => total(folder) + totals(rest)
+      }
+    }
+  }
+}
+```
+
+こうした型についての性質を帰納法で示すには、型ごとに 1 つの `property` を `mutual` の中に書く。小さい部分についての再帰呼び出しが、帰納法の仮定になる。例は [NestedTypes.taut](../../examples/NestedTypes.taut)。
+
+- 1 つの `mutual` に書く型は、型引数と宇宙が同じでなければならない（`K037`）。
+- 入れ子にできるのは、外側の型が型引数を正の位置だけで使う場合に限る。`List`、`Option`、`Pair` は使える。`A => Nat` のフィールドを持つ型は使えない（`K006`）。
+- 再帰呼び出しには、パターンやフィールドで取り出した部分を渡す。`children.map(size)` は通らないので、リストの上の関数を書く。
+- `induction` が仮定を作るのは、`Expr` のような直接のフィールドだけ。`List[Expr]` の要素や、同じ `mutual` のほかの型については作らない。
+- `mutual` の中では、`requires`、`ensures`、`termination_by` を使えない。
+
 ### 整礎再帰（`termination_by` / `decreasing_by`）
 
 `import WellFounded.*` を読み込むと、構成的到達可能性述語 `Acc[Nat, Lt]`（公理 0）に基づく整礎再帰を記述できます。`fuel: Nat` を引き回すことなくユークリッドの互除法 `gcd`、除算 `divNat`、剰余 `modNat`、クイックソート `quickSort` 等を自然に定義でき、`Acc` と `Lt` の証明項はコード抽出時に完全に消去されます。

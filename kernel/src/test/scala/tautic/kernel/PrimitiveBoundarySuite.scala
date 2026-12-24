@@ -105,7 +105,7 @@ class PrimitiveBoundarySuite extends FunSuite {
 
   test("only a family signature is visible until its constructors are checked") {
     val family = IndEntry("Self", Nil, Nil, zero, List(CtorEntry("S", List(Binder("x", Ind("Self"))),Nil)))
-    val pending = base.withFamilySignature(family)
+    val pending = base.withFamilySignatures(List(family))
     assertEquals(TypeChecker.infer(pending,ctx,Ind("Self")), Right(USort(zero)))
     assert(TypeChecker.infer(pending,ctx,Ctor("Self","S")).isLeft)
     val local = ctx.push("x", Ind("Self"))

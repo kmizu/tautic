@@ -6,8 +6,7 @@ package tautic.extract
  */
 object JsEmitter {
 
-  private def safeIdent(name: String): String =
-    name.replace('\'', '_')
+  private def safeIdent(name: String): String = ScriptNames.identifier(name)
 
   def emit(module: ExtractedModule): String = {
     val sb = new StringBuilder
@@ -21,18 +20,18 @@ object JsEmitter {
     for (data <- module.dataDecls) {
       sb.append(s"export const ${safeIdent(data.name)} = {\n")
       for (ctor <- data.constructors) {
-        val args = ctor.fields.map { case (n, _) => safeIdent(n) }.mkString(", ")
-        val fieldAssigns = (s"""tag: "${ctor.name}"""" :: ctor.fields.map { case (n, _) => safeIdent(n) }).mkString(", ")
+        val args = ctor.fields.map { case (n, _) => ScriptNames.field(n) }.mkString(", ")
+        val fieldAssigns = (s"""tag: "${ctor.name}"""" :: ctor.fields.map { case (n, _) => ScriptNames.field(n) }).mkString(", ")
         sb.append(s"  ${safeIdent(ctor.name)}: ($args) => ({ $fieldAssigns }),\n")
       }
       sb.append("};\n\n")
     }
 
-    val defArities = module.defDecls.map(d => d.name -> d.valueParams.length).toMap
+    val names = new ScriptNames(module)
     for (fn <- module.defDecls) {
       val vParams = fn.valueParams.map { case (n, _) => safeIdent(n) }.mkString(", ")
       sb.append(s"export function ${safeIdent(fn.name)}($vParams) {\n")
-      sb.append(s"  return ${emitExpr(fn.body, defArities, indent = 2)};\n")
+      sb.append(s"  return ${emitExpr(fn.body, names, indent = 2)};\n")
       sb.append("}\n\n")
     }
 
@@ -47,7 +46,7 @@ object JsEmitter {
     loop(expr, Nil)
   }
 
-  private def emitExpr(expr: ExtractedExpr, defArities: Map[String, Int], indent: Int): String = {
+  private def emitExpr(expr: ExtractedExpr, names: ScriptNames, indent: Int): String = {
     val pad = " " * indent
     expr match {
       case ExtractedExpr.EUnit => "undefined"
@@ -56,18 +55,18 @@ object JsEmitter {
         val esc = s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
         s""""$esc""""
       case ExtractedExpr.EStrOp(op, args) =>
-        val es = args.map(emitExpr(_, defArities, indent))
+        val es = args.map(emitExpr(_, names, indent))
         (op, es) match {
           case (tautic.kernel.StrPrimOp.Concat, List(a, b))   => s"(($a) + ($b))"
-          case (tautic.kernel.StrPrimOp.Len, List(a))         => s"BigInt(Array.from($a).length)"
+          case (tautic.kernel.StrPrimOp.Len, List(a))         => s"globalThis.BigInt(globalThis.Array.from($a).length)"
           case (tautic.kernel.StrPrimOp.Eq, List(a, b))       => s"(($a) === ($b) ? Bool.True() : Bool.False())"
           case (tautic.kernel.StrPrimOp.Contains, List(a, b)) => s"(($a).includes($b) ? Bool.True() : Bool.False())"
           case (tautic.kernel.StrPrimOp.Slice, List(s, st, en)) =>
-            s"((_s, _st, _en) => { const _cs = Array.from(_s); const _l = _cs.length; const _i = Math.max(0, Math.min(_l, Number(_st))); const _j = Math.max(_i, Math.min(_l, Number(_en))); return _cs.slice(_i, _j).join(''); })($s, $st, $en)"
+            s"((_s, _st, _en) => { const _cs = globalThis.Array.from(_s); const _l = _cs.length; const _i = globalThis.Math.max(0, globalThis.Math.min(_l, globalThis.Number(_st))); const _j = globalThis.Math.max(_i, globalThis.Math.min(_l, globalThis.Number(_en))); return _cs.slice(_i, _j).join(''); })($s, $st, $en)"
           case (tautic.kernel.StrPrimOp.FromZ, List(n)) => s"($n).toString()"
           case (tautic.kernel.StrPrimOp.IsZ, List(s))   => s"(/^[+-]?\\d+$$/.test(($s).trim()) ? Bool.True() : Bool.False())"
-          case (tautic.kernel.StrPrimOp.ToZ, List(s))   => s"((_t) => /^[+-]?\\d+$$/.test(_t) ? BigInt(_t) : 0n)(($s).trim())"
-          case (tautic.kernel.StrPrimOp.IndexOf, List(s, sub)) => s"((_s, _sub) => { const i = _s.indexOf(_sub); return i < 0 ? -1n : BigInt(Array.from(_s.slice(0, i)).length); })($s, $sub)"
+          case (tautic.kernel.StrPrimOp.ToZ, List(s))   => s"((_t) => /^[+-]?\\d+$$/.test(_t) ? globalThis.BigInt(_t) : 0n)(($s).trim())"
+          case (tautic.kernel.StrPrimOp.IndexOf, List(s, sub)) => s"((_s, _sub) => { const i = _s.indexOf(_sub); return i < 0 ? -1n : globalThis.BigInt(globalThis.Array.from(_s.slice(0, i)).length); })($s, $sub)"
           case (tautic.kernel.StrPrimOp.Replace, List(s, old, rep)) =>
             s"""((_s, _o, _r) => _o === "" ? _s : _s.split(_o).join(_r))($s, $old, $rep)"""
           case (tautic.kernel.StrPrimOp.Trim, List(s)) =>
@@ -77,7 +76,7 @@ object JsEmitter {
           case _ => """(() => { throw new Error("Tautic invalid StrOp arity"); })()"""
         }
       case ExtractedExpr.EZOp(op, args) =>
-        val es = args.map(emitExpr(_, defArities, indent))
+        val es = args.map(emitExpr(_, names, indent))
         (op, es) match {
           case (tautic.kernel.ZPrimOp.Neg, List(a)) => s"(-($a))"
           case (tautic.kernel.ZPrimOp.Add, List(a, b)) => s"(($a) + ($b))"
@@ -98,7 +97,7 @@ object JsEmitter {
         s"""(() => { throw new Error("Tautic unreachable: ${reason.replace("\"", "'")}"); })()"""
       case ExtractedExpr.EVar(name) => safeIdent(name)
       // A definition is a function of all its parameters, also without any. As a value it takes them one by one.
-      case ExtractedExpr.EConst(name, _) => defArities.get(name) match {
+      case ExtractedExpr.EConst(name, _) => names.arities.get(name) match {
         case Some(0) => safeIdent(name) + "()"
         case Some(n) if n > 1 =>
           val params = List.tabulate(n)("$" + _)
@@ -106,33 +105,34 @@ object JsEmitter {
         case _ => safeIdent(name)
       }
       case ExtractedExpr.ECtor(indName, ctorName, _, args) =>
-        s"${safeIdent(indName)}.${safeIdent(ctorName)}(${args.map(emitExpr(_, defArities, indent)).mkString(", ")})"
+        s"${safeIdent(indName)}.${safeIdent(ctorName)}(${args.map(emitExpr(_, names, indent)).mkString(", ")})"
       case ExtractedExpr.ELam(paramName, _, body) =>
-        s"((${safeIdent(paramName)}) => ${emitExpr(body, defArities, indent)})"
+        s"((${safeIdent(paramName)}) => ${emitExpr(body, names, indent)})"
       case app @ ExtractedExpr.EApp(_, _) =>
         val (head, args) = collectApps(app)
         head match {
-          case ExtractedExpr.EConst(fnName, _) if defArities.get(fnName).contains(args.length) =>
-            s"${safeIdent(fnName)}(${args.map(emitExpr(_, defArities, indent)).mkString(", ")})"
-          case ExtractedExpr.EConst(fnName, _) if defArities.get(fnName).exists(n => n > 0 && n < args.length) =>
-            val (own, rest) = args.map(emitExpr(_, defArities, indent)).splitAt(defArities(fnName))
+          case ExtractedExpr.EConst(fnName, _) if names.arities.get(fnName).contains(args.length) =>
+            s"${safeIdent(fnName)}(${args.map(emitExpr(_, names, indent)).mkString(", ")})"
+          case ExtractedExpr.EConst(fnName, _) if names.arities.get(fnName).exists(n => n > 0 && n < args.length) =>
+            val (own, rest) = args.map(emitExpr(_, names, indent)).splitAt(names.arities(fnName))
             s"${safeIdent(fnName)}(${own.mkString(", ")})" + rest.map(a => s"($a)").mkString
           case _ =>
-            val base = emitExpr(head, defArities, indent)
-            args.foldLeft(base)((acc, a) => s"$acc(${emitExpr(a, defArities, indent)})")
+            val base = emitExpr(head, names, indent)
+            args.foldLeft(base)((acc, a) => s"$acc(${emitExpr(a, names, indent)})")
         }
       case ExtractedExpr.ELet(name, value, body) =>
-        s"(() => { const ${safeIdent(name)} = ${emitExpr(value, defArities, indent + 2)}; return ${emitExpr(body, defArities, indent + 2)}; })()"
-      case ExtractedExpr.EMatch(_, scrutinee, branches) =>
-        val sStr = emitExpr(scrutinee, defArities, indent)
+        // The value is outside the function, because it can use an earlier variable with the same name.
+        s"((${safeIdent(name)}) => ${emitExpr(body, names, indent)})(${emitExpr(value, names, indent)})"
+      case ExtractedExpr.EMatch(dataName, scrutinee, branches) =>
+        val sStr = emitExpr(scrutinee, names, indent)
         val sb = new StringBuilder
         sb.append(s"((_scrut) => {\n$pad  switch (_scrut.tag) {\n")
         for ((ctorName, fieldNames, body) <- branches) {
           sb.append(s"""$pad    case "$ctorName": {\n""")
-          for (fName <- fieldNames if fName != "_") {
-            sb.append(s"$pad      const ${safeIdent(fName)} = _scrut.${safeIdent(fName)};\n")
+          for ((variable, field) <- names.bindings(dataName, ctorName, fieldNames)) {
+            sb.append(s"$pad      const ${safeIdent(variable)} = _scrut.${ScriptNames.field(field)};\n")
           }
-          sb.append(s"$pad      return ${emitExpr(body, defArities, indent + 6)};\n")
+          sb.append(s"$pad      return ${emitExpr(body, names, indent + 6)};\n")
           sb.append(s"$pad    }\n")
         }
         sb.append(s"$pad  }\n$pad})($sStr)")

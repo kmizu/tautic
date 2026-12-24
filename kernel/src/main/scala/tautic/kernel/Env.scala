@@ -15,8 +15,14 @@ final case class IndEntry(
   indices: List[Binder],
   sort: Sort,
   constructors: List[CtorEntry],
-  isSubsingleton: Boolean = false
+  isSubsingleton: Boolean = false,
+  /** The types declared together with this one, itself included. Set by the kernel. */
+  block: List[String] = Nil,
+  /** The earlier types through which the block refers to itself, as `List` in `List[Rose[A]]`. Set by the kernel. */
+  containers: Set[String] = Set.empty
 ) {
+  def family: Set[String] = block.toSet + name
+
   def numParams: Int = params.length
   def numIndices: Int = indices.length
 
@@ -106,23 +112,28 @@ final case class KernelEnv(
   axioms: Map[String, AxiomEntry] = Map.empty,
   declOrder: List[String] = Nil,
   private val typeAxioms: Map[String, Set[String]] = Map.empty,
-  private val pendingFamily: Option[(String, Term)] = None
+  private val pendingFamilies: Map[String, Term] = Map.empty
 ) {
-  // A recursive occurrence needs the family signature. No unverified
+  // A recursive occurrence needs the family signatures. No unverified
   // constructors, eliminators, primitive reductions or flags are visible.
-  private[kernel] def withFamilySignature(ind: IndEntry): KernelEnv =
-    copy(pendingFamily = Some(ind.name -> ind.fullType))
+  private[kernel] def withFamilySignatures(block: List[IndEntry]): KernelEnv =
+    copy(pendingFamilies = block.map(d => d.name -> d.fullType).toMap)
 
   private[kernel] def familyType(name: String): Option[Term] =
-    inductives.get(name).map(_.fullType).orElse(pendingFamily.collect { case (`name`, ty) => ty })
+    inductives.get(name).map(_.fullType).orElse(pendingFamilies.get(name))
 
   def contains(name: String): Boolean =
     inductives.contains(name) || defs.contains(name) || axioms.contains(name)
 
-  def addInductive(ind: IndEntry): KernelEnv = {
-    val used = collectAxioms(ind.fullType) ++ ind.constructors.flatMap(c => collectAxioms(ind.ctorType(c)))
-    copy(inductives = inductives + (ind.name -> ind), declOrder = declOrder :+ ind.name,
-      typeAxioms = typeAxioms.updated(ind.name, used))
+  def addInductive(ind: IndEntry): KernelEnv = addInductives(List(ind))
+
+  /** Every type of the block depends on the axioms of all of them. */
+  def addInductives(block: List[IndEntry]): KernelEnv = {
+    val used = block.flatMap { ind =>
+      collectAxioms(ind.fullType) ++ ind.constructors.flatMap(c => collectAxioms(ind.ctorType(c)))
+    }.toSet
+    copy(inductives = inductives ++ block.map(d => d.name -> d), declOrder = declOrder ++ block.map(_.name),
+      typeAxioms = typeAxioms ++ block.map(_.name -> used))
   }
 
   def addDef(entry: DefEntry): KernelEnv =

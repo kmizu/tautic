@@ -60,14 +60,16 @@ class LlvmSuite extends FunSuite {
   private def llvm(name: String)(body: Path => Unit): Unit = test(name) {
     if (sys.env.get("TAUTIC_REQUIRE_NATIVE").contains("true")) assert(LlvmCompiler.clang.isRight, "clang 15 is required")
     assume(LlvmCompiler.clang.isRight, "requires clang")
-    withDir { dir =>
-      // The command line also checks programs on a thread with a large stack.
-      var result: Option[scala.util.Try[Unit]] = None
-      val worker = new Thread(null, () => result = Some(scala.util.Try(body(dir))), name, 1L << 29)
-      worker.start()
-      worker.join()
-      result.get.get
-    }
+    withLargeStack(body)
+  }
+
+  /** The command line also checks programs on a thread with a large stack. */
+  private def withLargeStack(body: Path => Unit): Unit = withDir { dir =>
+    var result: Option[scala.util.Try[Unit]] = None
+    val worker = new Thread(null, () => result = Some(scala.util.Try(body(dir))), "large-stack", 1L << 29)
+    worker.start()
+    worker.join()
+    result.get.get
   }
 
   llvm("moves, borrows, copies, closures and Rc free every block once")(compare(resources.resolve("LlvmOwnership.taut"), _))
@@ -84,6 +86,9 @@ class LlvmSuite extends FunSuite {
 
   llvm("arrays, dictionaries and natural numbers match their definitions")(compare(resources.resolve("LlvmCollections.taut"), _))
 
+  llvm("nested and mutual types free every block once, also in a tree with 100,000 levels")(
+    compare(resources.resolve("NestedValues.taut"), _))
+
   llvm("a program that takes an array apart is rejected") { dir =>
     val file = Files.writeString(dir.resolve("Inside.taut"),
       """object Inside {
@@ -96,9 +101,10 @@ class LlvmSuite extends FunSuite {
     assert(result.left.exists(_.contains("Use the functions of stdlib/Array.taut")), result)
   }
 
-  test("every backend runs a definition whose body returns a function") {
-    withDir { dir =>
-      val file = resources.resolve("FunctionResults.taut")
+  for ((what, name) <- List("a definition whose body returns a function" -> "FunctionResults.taut",
+      "nested and mutual types" -> "NestedValues.taut")) test(s"every backend runs $what") {
+    withLargeStack { dir =>
+      val file = resources.resolve(name)
       val expected = reference(file)
       for (backend <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(file, paths, dir.resolve("app"), backend).fold(e => fail(e), identity).outputPath.toString

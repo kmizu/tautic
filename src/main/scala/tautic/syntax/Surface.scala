@@ -68,6 +68,11 @@ enum TopDecl {
     declarations: List[DefDecl],
     span: Span
   )
+  /** Types that refer to each other. Each declaration is an `EnumDecl` or a `CaseClassDecl`. */
+  case MutualTypes(
+    declarations: List[TopDecl],
+    span: Span
+  )
   case ValDecl(
     annotations: List[SurfaceAnnotation],
     name: String,

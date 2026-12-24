@@ -14,7 +14,61 @@ final case class KernelError(code: String, message: String)
 object TypeChecker {
 
   /** Check and register a new inductive type declaration in `kernelEnv`. */
-  def checkInductive(kernelEnv: KernelEnv, inductive: IndEntry): Either[KernelError, KernelEnv] = boundary {
+  def checkInductive(kernelEnv: KernelEnv, inductive: IndEntry): Either[KernelError, KernelEnv] =
+    checkInductives(kernelEnv, List(inductive))
+
+  /**
+   * Check and register a block of inductive types that may refer to each other.
+   * They share their parameters and their sort, as the types of one family do.
+   */
+  def checkInductives(kernelEnv: KernelEnv, block: List[IndEntry]): Either[KernelError, KernelEnv] = boundary {
+    if (block.isEmpty) break(Left(KernelError("K037", "A block of inductive types cannot be empty")))
+    val names = block.map(_.name)
+    names.diff(names.distinct).headOption.foreach { name =>
+      break(Left(KernelError("K001", s"Duplicate declaration name '$name'")))
+    }
+    // Signatures come first and see only earlier declarations.
+    for (inductive <- block)
+      checkSignature(kernelEnv, inductive) match {
+        case Left(err) => break(Left(err))
+        case Right(()) => ()
+      }
+    for (inductive <- block.tail) {
+      if (inductive.params.map(_.ty) != block.head.params.map(_.ty))
+        break(Left(KernelError("K037", s"'${inductive.name}' and '${block.head.name}' are declared together, so they must have the same type parameters")))
+      if (inductive.sort != block.head.sort)
+        break(Left(KernelError("K037", s"'${inductive.name}' and '${block.head.name}' are declared together, so they must live in the same universe")))
+    }
+
+    // The declarations may refer to their families but cannot eliminate them
+    // or use any of their constructors before verification is complete.
+    val envWithBlock = kernelEnv.withFamilySignatures(block)
+    val checked = block.map { inductive =>
+      checkConstructors(envWithBlock, inductive) match {
+        case Left(err)    => break(Left(err))
+        case Right(ctors) => ctors
+      }
+    }
+
+    // Strict positivity check (using NbE normalization in envWithBlock!)
+    val containers = Positivity.checkBlock(envWithBlock, block) match {
+      case Left(errMsg) => break(Left(KernelError("K006", errMsg)))
+      case Right(found) => found
+    }
+
+    val simple = block.lengthIs == 1 && containers.isEmpty
+    Right(kernelEnv.addInductives(block.zip(checked).map { (inductive, constructors) =>
+      inductive.copy(
+        constructors = constructors,
+        isSubsingleton = simple && isSubsingleton(inductive.sort, constructors),
+        block = if (block.lengthIs == 1) Nil else names,
+        containers = containers
+      )
+    }))
+  }
+
+  /** Check the name, universe, parameters and indices of `inductive`. */
+  private def checkSignature(kernelEnv: KernelEnv, inductive: IndEntry): Either[KernelError, Unit] = boundary {
     if (kernelEnv.contains(inductive.name)) {
       break(Left(KernelError("K001", s"Duplicate declaration name '${inductive.name}'")))
     }
@@ -60,18 +114,20 @@ object TypeChecker {
         case Right(_)  => indexCtx = indexCtx.push(indexBinder.name, indexBinder.ty)
       }
     }
+    Right(())
+  }
 
-    // 3. The declaration may refer to its family but cannot eliminate it
-    // or use any of its constructors before verification is complete.
-    val envWithInd = kernelEnv.withFamilySignature(inductive)
+  /** Check the constructors of one type of a block whose signatures are in `envWithBlock`. */
+  private def checkConstructors(envWithBlock: KernelEnv, inductive: IndEntry): Either[KernelError, List[CtorEntry]] = boundary {
+    val paramCtx = LocalCtx.empty.pushBinders(inductive.params)
 
-    // 4. Check duplicate constructor names
+    // 1. Check duplicate constructor names
     val ctorNames = inductive.constructors.map(_.name)
     if (ctorNames.distinct.length != ctorNames.length) {
       break(Left(KernelError("K003", s"Duplicate constructor names in inductive '${inductive.name}'")))
     }
 
-    // 5. Check every constructor's fields, universe levels, and result indices
+    // 2. Check every constructor's fields, universe levels, and result indices
     val checkedCtors = List.newBuilder[CtorEntry]
     for (constructor <- inductive.constructors) {
       if (constructor.resultIndices.length != inductive.numIndices) {
@@ -89,7 +145,7 @@ object TypeChecker {
       var fieldCtx = paramCtx
       val fieldPropFlags = List.newBuilder[Boolean]
       for (field <- constructor.fields) {
-        inferSort(envWithInd, fieldCtx, field.ty) match {
+        inferSort(envWithBlock, fieldCtx, field.ty) match {
           case Left(err) => break(Left(err))
           case Right(fieldSort) =>
             val isProp = fieldSort == Sort.Prop
@@ -123,7 +179,7 @@ object TypeChecker {
         val prevChecked = checkedIndices.result()
         // Substitute params and previous result indices into `rawIndexTy`
         val expectedIndexTy = Term.substMany(rawIndexTy, shiftedParamVars ++ prevChecked)
-        check(envWithInd, fieldCtx, resultIdxTerm, expectedIndexTy) match {
+        check(envWithBlock, fieldCtx, resultIdxTerm, expectedIndexTy) match {
           case Left(err) => break(Left(err))
           case Right(()) => checkedIndices += resultIdxTerm
         }
@@ -131,35 +187,25 @@ object TypeChecker {
 
       checkedCtors += constructor.copy(fieldIsProp = fieldPropFlags.result())
     }
-
-    // 6. Strict positivity check (using NbE normalization in envWithInd!)
-    Positivity.checkInductive(envWithInd, inductive) match {
-      case Left(errMsg) => break(Left(KernelError("K006", errMsg)))
-      case Right(())    => ()
-    }
-
-    // 7. Compute subsingleton status for Prop -> Type elimination soundness (standard CIC singleton elimination):
-    // A Prop inductive is a subsingleton iff:
-    // - it has 0 constructors (e.g. False), OR
-    // - it has 1 constructor whose every field either lives in Prop OR is forced directly by a result index
-    //   (e.g. Eq.Refl, True.Intro, And.Intro, and Acc.Intro(current, inv): Acc(current)).
-    val checkedCtorList = checkedCtors.result()
-    val isSubsingleton =
-      inductive.sort == Sort.Prop && (
-        checkedCtorList.isEmpty ||
-          (checkedCtorList.length == 1 && {
-            val soleCtor = checkedCtorList.head
-            val numFields = soleCtor.arity
-            soleCtor.fieldIsProp.zipWithIndex.forall { case (isPropField, fieldIdx) =>
-              val fieldVarInResultIndices = Term.Var(numFields - 1 - fieldIdx)
-              LeanPolicy.singletonField(isPropField, soleCtor.resultIndices.contains(fieldVarInResultIndices))
-            }
-          })
-      )
-
-    val verifiedInd = inductive.copy(constructors = checkedCtorList, isSubsingleton = isSubsingleton)
-    Right(kernelEnv.addInductive(verifiedInd))
+    Right(checkedCtors.result())
   }
+
+  /**
+   * Subsingleton status for Prop -> Type elimination soundness (standard CIC singleton elimination).
+   * A Prop inductive that is neither mutual nor nested is a subsingleton iff:
+   * - it has 0 constructors (e.g. False), OR
+   * - it has 1 constructor whose every field either lives in Prop OR is forced directly by a result index
+   *   (e.g. Eq.Refl, True.Intro, And.Intro, and Acc.Intro(current, inv): Acc(current)).
+   */
+  private def isSubsingleton(sort: Sort, constructors: List[CtorEntry]): Boolean =
+    sort == Sort.Prop && (constructors match {
+      case Nil => true
+      case List(sole) =>
+        sole.fieldIsProp.zipWithIndex.forall { case (isPropField, fieldIdx) =>
+          LeanPolicy.singletonField(isPropField, sole.resultIndices.contains(Term.Var(sole.arity - 1 - fieldIdx)))
+        }
+      case _ => false
+    })
 
   private def countLeadingPis(term: Term): Int = term match {
     case Term.Pi(_, _, cod) => 1 + countLeadingPis(cod)

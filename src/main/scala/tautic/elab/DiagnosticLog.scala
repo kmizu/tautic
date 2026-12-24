@@ -35,6 +35,7 @@ private object DiagnosticLog {
   /** Whether the declarations after a failed one can still be checked fairly. */
   def isolated(decl: TopDecl): Boolean = {
     val annotations = decl match {
+      case d: TopDecl.MutualTypes => return d.declarations.forall(isolated)
       case _: (TopDecl.ModuleDecl | TopDecl.ImportDecl | TopDecl.MachineDecl) => return false
       case d: TopDecl.DefDecl => d.annotations
       case d: TopDecl.MutualDecl => d.declarations.flatMap(_.annotations)
@@ -50,6 +51,7 @@ private object DiagnosticLog {
   def names(decl: TopDecl): List[String] = decl match {
     case d: TopDecl.DefDecl => List(d.name)
     case d: TopDecl.MutualDecl => d.declarations.map(_.name)
+    case d: TopDecl.MutualTypes => d.declarations.flatMap(names)
     case d: TopDecl.EnumDecl => d.name :: d.cases.map(_.name)
     case d: TopDecl.CaseClassDecl => d.name :: d.fields.map(_.name)
     case d: TopDecl.ValDecl => List(d.name)

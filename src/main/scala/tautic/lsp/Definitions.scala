@@ -26,6 +26,7 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
     def visit(d: TopDecl): List[(String, List[(String, Span, Option[TokenKind])])] = d match {
       case TopDecl.ModuleDecl(_, inner, _) => inner.flatMap(visit)
       case TopDecl.MutualDecl(inner, _) => inner.flatMap(visit)
+      case TopDecl.MutualTypes(inner, _) => inner.flatMap(visit)
       case d: TopDecl.DefDecl if !d.isProperty => List(LocalNames.readable(d.name) -> d.valueParams.flatMap(p =>
         identifier(tokens, p.name, p.span).map(s => (p.name, s, tokens.lift(tokens.indexWhere(_.span == s) - 1).map(_.kind)))))
       case _ => Nil
@@ -132,6 +133,7 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
       case d: TopDecl.ValDecl if (dest eq imported) && LocalNames.isPrivate(d.name) => Nil
       case TopDecl.ModuleDecl(n, inner, s) => List(add(n, 2, s, inner.flatMap(visit)))
       case TopDecl.MutualDecl(inner, _) => inner.flatMap(visit)
+      case TopDecl.MutualTypes(inner, _) => inner.flatMap(visit)
       case d: TopDecl.DefDecl if !d.isAnonymous =>
         val item = callable(add(d.name, 12, d.span), d.typeParams, d.valueParams, d.returnType)
         List(own(item))

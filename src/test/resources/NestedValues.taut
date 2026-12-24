@@ -1,0 +1,85 @@
+object NestedValues {
+  import Prelude.*
+  import List.*
+  import Nat.*
+  import Option.*
+  import String.*
+
+  mutual {
+    enum Json[T] {
+      case Num(value: T)
+      case Arr(items: List[Json[T]])
+      case Obj(fields: List[Field[T]])
+      case Maybe(inner: Option[Json[T]])
+      case Lazy(run: Unit => Json[T])
+    }
+
+    case class Field[T](name: String, value: Json[T])
+  }
+
+  mutual {
+    def sum(borrow json: Json[BigInt]): BigInt = {
+      json match {
+        case Num(value) => value
+        case Arr(items) => sumAll(items)
+        case Obj(fields) => sumFields(fields)
+        case Maybe(Some(inner)) => sum(inner)
+        case Maybe(None) => 0z
+        case Lazy(run) => sum(run(Unit.Mk))
+      }
+    }
+
+    def sumAll(borrow items: List[Json[BigInt]]): BigInt = {
+      items match {
+        case Nil => 0z
+        case Cons(first, rest) => sum(first) + sumAll(rest)
+      }
+    }
+
+    def sumFields(borrow fields: List[Field[BigInt]]): BigInt = {
+      fields match {
+        case Nil => 0z
+        case Cons(first, rest) => sum(first.value) + sumFields(rest)
+      }
+    }
+  }
+
+  enum Rose {
+    case Node(children: List[Rose])
+  }
+
+  def grow(n: Nat, tree: Rose): Rose = {
+    n match {
+      case Zero => tree
+      case Succ(m) => grow(m, Node(Cons(tree, Nil)))
+    }
+  }
+
+  mutual {
+    def depth(tree: Rose, seen: BigInt): BigInt = {
+      tree match {
+        case Node(children) => depths(children, seen + 1z)
+      }
+    }
+
+    def depths(trees: List[Rose], seen: BigInt): BigInt = {
+      trees match {
+        case Nil => seen
+        case Cons(first, _) => depth(first, seen)
+      }
+    }
+  }
+
+  def report(tree: Rose): String = {
+    val other = clone(tree)
+    bigIntToString(depth(tree, 0z) + depth(other, 0z))
+  }
+
+  def main: String = {
+    val leaf = Num(5z)
+    val copy = clone(leaf)
+    val json = Obj(Cons(Field("a", Arr(Cons(leaf, Cons(copy, Nil)))), Cons(Field("b", Maybe(Some(Lazy(u => Num(7z))))), Nil)))
+    val twice = clone(json)
+    report(grow(100000, Node(Nil))) ++ " " ++ bigIntToString(sum(json) + sum(twice))
+  }
+}

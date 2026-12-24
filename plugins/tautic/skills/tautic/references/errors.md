@@ -19,7 +19,8 @@
 | `E121` | A public parameter has no written way of passing (`own --api`) | Write the suggested `borrow`, `own` or `once` before the name |
 | `E034` | Checking computes too much | Prove a general fact by induction. Do not `refl` a huge value |
 | `K001` | Name already used by an imported module | Rename it, or `import Module as M` |
-| `K006` | A type occurs in the argument of its own function field, or nested in another type | Use a separate list type |
+| `K006` | A type occurs in the argument of its own function field, or inside a type that uses its parameter that way | Return the type instead of taking it. `List[T]`, `Option[T]` and `Pair` are fine |
+| `K037` | Types in one `mutual` block have different type parameters | Give every type the same parameters |
 | `K020` | Recursion not seen to end | Recurse on a part from `match`, or add `termination_by { measure }` with `import WellFounded.*` |
 | `K025` | A program inspects a proof | Use `Either` for `or`, `Subset` for `exists` |
 | `K026`, `E071` | A `match` misses a case | Add it, or `case _ => ...` |

@@ -306,10 +306,13 @@ object Elaborator {
       }
 
     case enumDecl: TopDecl.EnumDecl =>
-      elaborateEnum(env, enumDecl)
+      elaborateTypes(env, List(enumDecl), enumDecl.span)
 
     case caseClassDecl: TopDecl.CaseClassDecl =>
-      elaborateCaseClass(env, caseClassDecl)
+      elaborateTypes(env, List(caseClassDecl), caseClassDecl.span)
+
+    case TopDecl.MutualTypes(declarations, span) =>
+      elaborateTypes(env, declarations, span)
 
     case defDecl: TopDecl.DefDecl if Ownership.annotated(defDecl) =>
       Aliases.check(env, defDecl.valueParams, defDecl.body)
@@ -353,172 +356,191 @@ object Elaborator {
   // Enum & Case Class Elaboration
   // ===========================================================================
 
-  private def elaborateEnum(env: ElabEnv, decl: TopDecl.EnumDecl): Either[Diagnostic, ElabEnv] = {
-    boundary {
-      val metaCtx = new MetaContext()
+  /** Declare enums and case classes together. Each may refer to the others in its constructors. */
+  private def elaborateTypes(env: ElabEnv, decls: List[TopDecl], span: Span): Either[Diagnostic, ElabEnv] = boundary {
+    val enums = decls.collect {
+      case e: TopDecl.EnumDecl => e
+      case c: TopDecl.CaseClassDecl =>
+        new TopDecl.EnumDecl(
+          annotations = c.annotations,
+          name = c.name,
+          typeParams = c.typeParams,
+          indexParams = Nil,
+          sortAnnotation = c.sortAnnotation,
+          cases = List(EnumCaseDecl("Mk", c.fields, None, c.span)),
+          span = c.span
+        )
+    }
+    val signatures = enums.map { e =>
+      elaborateTypeSignature(env, e) match {
+        case Left(err)  => break(Left(err))
+        case Right(ind) => ind
+      }
+    }
+    val paramCounts = signatures.map(ind => ind.name -> ind.numParams)
 
-      // 1. Elaborate type parameters (default type is Type0)
-      var paramCtx = LocalCtx.empty
-      val paramBinders = List.newBuilder[Binder]
-      for (param <- decl.typeParams) {
-        val paramType = param.typeAnnotation match {
-          case Some(ann) =>
-            elaborateType(env, metaCtx, paramCtx, ann) match {
-              case Left(err) => break(Left(err))
-              case Right(t)  => metaCtx.zonk(t, paramCtx.depth)
-            }
-          case None =>
-            Term.USort(Sort.Type(0))
+    // Constructor fields can refer to every type of the block.
+    val tentativeEnv = env.copy(
+      kernelEnv = env.kernelEnv.addInductives(signatures),
+      implicitParamCounts = env.implicitParamCounts ++ paramCounts
+    )
+    val block = enums.zip(signatures).map { (e, ind) =>
+      elaborateConstructors(tentativeEnv, e, ind) match {
+        case Left(err)    => break(Left(err))
+        case Right(ctors) => ind.copy(constructors = ctors)
+      }
+    }
+
+    // Validate through the Trusted Kernel!
+    TypeChecker.checkInductives(env.kernelEnv, block) match {
+      case Left(kErr) =>
+        val at = enums.find(e => kErr.message.contains(s"'${e.name}.")).fold(span)(_.span)
+        Left(Diagnostic(Diagnostic.Severity.Error, kErr.code, kErr.message, at))
+      case Right(checkedKernelEnv) =>
+        var updatedEnv = env.copy(
+          kernelEnv = checkedKernelEnv,
+          implicitParamCounts = env.implicitParamCounts ++ paramCounts,
+          recordFields = env.recordFields ++ decls.collect { case c: TopDecl.CaseClassDecl => c.name -> c.fields.map(_.name) }
+        )
+        for (ind <- block; ctor <- ind.constructors) {
+          updatedEnv = updatedEnv
+            .copy(implicitParamCounts = updatedEnv.implicitParamCounts + (s"${ind.name}.${ctor.name}" -> ind.numParams))
+            .registerShortCtor(ind.name, ctor.name)
         }
-        paramBinders += Binder(param.name, paramType)
-        paramCtx = paramCtx.push(param.name, paramType)
-      }
-      val params = paramBinders.result()
-
-      // 2. Elaborate index parameters under params
-      var indexCtx = paramCtx
-      val indexBinders = List.newBuilder[Binder]
-      for (idxParam <- decl.indexParams) {
-        val idxType = idxParam.typeAnnotation match {
-          case Some(ann) =>
-            elaborateType(env, metaCtx, indexCtx, ann) match {
-              case Left(err) => break(Left(err))
-              case Right(t)  => metaCtx.zonk(t, indexCtx.depth)
-            }
-          case None =>
-            break(Left(Diagnostic(Diagnostic.Severity.Error, "E003", s"Index parameter '${idxParam.name}' requires a type annotation", idxParam.span)))
-        }
-        indexBinders += Binder(idxParam.name, idxType)
-        indexCtx = indexCtx.push(idxParam.name, idxType)
-      }
-      val indices = indexBinders.result()
-
-      // 3. Determine result Sort (defaults to Type(0))
-      val resultSort: Sort = decl.sortAnnotation match {
-        case None => Sort.Type(0)
-        case Some(SurfaceExpr.SortExpr(true, _, _))  => Sort.Prop
-        case Some(SurfaceExpr.SortExpr(false, l, _)) => Sort.Type(l)
-        case Some(other) =>
-          break(Left(Diagnostic(Diagnostic.Severity.Error, "E004", s"Enum sort must be 'Type', 'TypeN', or 'Prop'", other.span)))
-      }
-
-      // 4. Create tentative env so constructor fields can reference `decl.name`
-      val tentativeInd = IndEntry(decl.name, params, indices, resultSort, Nil)
-      val tentativeEnv = env.copy(
-        kernelEnv = env.kernelEnv.addInductive(tentativeInd),
-        implicitParamCounts = env.implicitParamCounts + (decl.name -> params.length)
-      )
-
-      // 5. Elaborate each constructor case
-      val ctorEntries = List.newBuilder[CtorEntry]
-      for (c <- decl.cases) {
-        var fieldCtx = paramCtx
-        val fieldBinders = List.newBuilder[Binder]
-        for (field <- c.fields) {
-          val fieldType = field.typeAnnotation match {
-            case Some(ann) =>
-              elaborateType(tentativeEnv, metaCtx, fieldCtx, ann) match {
-                case Left(err) => break(Left(err))
-                case Right(t)  => metaCtx.zonk(t, fieldCtx.depth)
-              }
-            case None =>
-              break(Left(Diagnostic(Diagnostic.Severity.Error, "E005", s"Constructor field '${field.name}' requires a type annotation", field.span)))
-          }
-          fieldBinders += Binder(field.name, fieldType)
-          fieldCtx = fieldCtx.push(field.name, fieldType)
-        }
-        val fields = fieldBinders.result()
-
-        val resultIndices: List[Term] = c.resultType match {
-          case None =>
-            if (indices.nonEmpty) {
-              break(
-                Left(
-                  Diagnostic(
-                    Diagnostic.Severity.Error,
-                    "E006",
-                    s"Indexed enum constructor '${decl.name}.${c.name}' must specify return type with ${indices.length} index argument(s)",
-                    c.span
-                  )
-                )
-              )
-            } else Nil
-
-          case Some(retExpr) =>
-            val elaboratedRet = elaborateType(tentativeEnv, metaCtx, fieldCtx, retExpr) match {
-              case Left(err) => break(Left(err))
-              case Right(t)  => metaCtx.zonk(t, fieldCtx.depth)
-            }
-            val (head, allArgs) = Term.splitApps(elaboratedRet)
-            if (head != Term.Ind(decl.name)) {
-              break(
-                Left(
-                  Diagnostic(
-                    Diagnostic.Severity.Error,
-                    "E007",
-                    s"Constructor '${decl.name}.${c.name}' must return '${decl.name}', found '${Pretty.show(elaboratedRet, fieldCtx.names)}'",
-                    retExpr.span
-                  )
-                )
-              )
-            }
-            if (allArgs.length != params.length + indices.length) {
-              break(
-                Left(
-                  Diagnostic(
-                    Diagnostic.Severity.Error,
-                    "E008",
-                    s"Constructor '${decl.name}.${c.name}' return type has ${allArgs.length} argument(s), expected ${params.length + indices.length}",
-                    retExpr.span
-                  )
-                )
-              )
-            }
-            allArgs.drop(params.length)
-        }
-
-        ctorEntries += CtorEntry(c.name, fields, resultIndices)
-      }
-
-      val finalInd = IndEntry(decl.name, params, indices, resultSort, ctorEntries.result())
-
-      // 6. Validate through the Trusted Kernel!
-      TypeChecker.checkInductive(env.kernelEnv, finalInd) match {
-        case Left(kErr) =>
-          Left(Diagnostic(Diagnostic.Severity.Error, kErr.code, kErr.message, decl.span))
-        case Right(checkedKernelEnv) =>
-          var updatedEnv = env.copy(
-            kernelEnv = checkedKernelEnv,
-            implicitParamCounts = env.implicitParamCounts + (decl.name -> params.length)
-          )
-          for (ctor <- finalInd.constructors) {
-            updatedEnv = updatedEnv
-              .copy(implicitParamCounts = updatedEnv.implicitParamCounts + (s"${decl.name}.${ctor.name}" -> params.length))
-              .registerShortCtor(decl.name, ctor.name)
-          }
-          if (decl.annotations.exists(_.name == "noextract")) {
-            updatedEnv = updatedEnv.copy(noExtractNames = updatedEnv.noExtractNames + decl.name)
-          }
-          Right(updatedEnv)
-      }
+        val hidden = enums.filter(_.annotations.exists(_.name == "noextract")).map(_.name)
+        Right(updatedEnv.copy(noExtractNames = updatedEnv.noExtractNames ++ hidden))
     }
   }
 
-  private def elaborateCaseClass(env: ElabEnv, decl: TopDecl.CaseClassDecl): Either[Diagnostic, ElabEnv] = {
-    val enumDecl = new TopDecl.EnumDecl(
-      annotations = decl.annotations,
-      name = decl.name,
-      typeParams = decl.typeParams,
-      indexParams = Nil,
-      sortAnnotation = decl.sortAnnotation,
-      cases = List(EnumCaseDecl("Mk", decl.fields, None, decl.span)),
-      span = decl.span
-    )
-    elaborateEnum(env, enumDecl).map { envAfterEnum =>
-      envAfterEnum.copy(
-        recordFields = envAfterEnum.recordFields + (decl.name -> decl.fields.map(_.name))
-      )
+  /** The parameters, indices and sort of a type, without its constructors. */
+  private def elaborateTypeSignature(env: ElabEnv, decl: TopDecl.EnumDecl): Either[Diagnostic, IndEntry] = boundary {
+    val metaCtx = new MetaContext()
+
+    // 1. Elaborate type parameters (default type is Type0)
+    var paramCtx = LocalCtx.empty
+    val paramBinders = List.newBuilder[Binder]
+    for (param <- decl.typeParams) {
+      val paramType = param.typeAnnotation match {
+        case Some(ann) =>
+          elaborateType(env, metaCtx, paramCtx, ann) match {
+            case Left(err) => break(Left(err))
+            case Right(t)  => metaCtx.zonk(t, paramCtx.depth)
+          }
+        case None =>
+          Term.USort(Sort.Type(0))
+      }
+      paramBinders += Binder(param.name, paramType)
+      paramCtx = paramCtx.push(param.name, paramType)
     }
+    val params = paramBinders.result()
+
+    // 2. Elaborate index parameters under params
+    var indexCtx = paramCtx
+    val indexBinders = List.newBuilder[Binder]
+    for (idxParam <- decl.indexParams) {
+      val idxType = idxParam.typeAnnotation match {
+        case Some(ann) =>
+          elaborateType(env, metaCtx, indexCtx, ann) match {
+            case Left(err) => break(Left(err))
+            case Right(t)  => metaCtx.zonk(t, indexCtx.depth)
+          }
+        case None =>
+          break(Left(Diagnostic(Diagnostic.Severity.Error, "E003", s"Index parameter '${idxParam.name}' requires a type annotation", idxParam.span)))
+      }
+      indexBinders += Binder(idxParam.name, idxType)
+      indexCtx = indexCtx.push(idxParam.name, idxType)
+    }
+    val indices = indexBinders.result()
+
+    // 3. Determine result Sort (defaults to Type(0))
+    val resultSort: Sort = decl.sortAnnotation match {
+      case None => Sort.Type(0)
+      case Some(SurfaceExpr.SortExpr(true, _, _))  => Sort.Prop
+      case Some(SurfaceExpr.SortExpr(false, l, _)) => Sort.Type(l)
+      case Some(other) =>
+        break(Left(Diagnostic(Diagnostic.Severity.Error, "E004", s"Enum sort must be 'Type', 'TypeN', or 'Prop'", other.span)))
+    }
+
+    Right(IndEntry(decl.name, params, indices, resultSort, Nil))
+  }
+
+  private def elaborateConstructors(tentativeEnv: ElabEnv, decl: TopDecl.EnumDecl, ind: IndEntry): Either[Diagnostic, List[CtorEntry]] = boundary {
+    val metaCtx = new MetaContext()
+    val params = ind.params
+    val indices = ind.indices
+    val paramCtx = LocalCtx.empty.pushBinders(params)
+
+    // Elaborate each constructor case
+    val ctorEntries = List.newBuilder[CtorEntry]
+    for (c <- decl.cases) {
+      var fieldCtx = paramCtx
+      val fieldBinders = List.newBuilder[Binder]
+      for (field <- c.fields) {
+        val fieldType = field.typeAnnotation match {
+          case Some(ann) =>
+            elaborateType(tentativeEnv, metaCtx, fieldCtx, ann) match {
+              case Left(err) => break(Left(err))
+              case Right(t)  => metaCtx.zonk(t, fieldCtx.depth)
+            }
+          case None =>
+            break(Left(Diagnostic(Diagnostic.Severity.Error, "E005", s"Constructor field '${field.name}' requires a type annotation", field.span)))
+        }
+        fieldBinders += Binder(field.name, fieldType)
+        fieldCtx = fieldCtx.push(field.name, fieldType)
+      }
+      val fields = fieldBinders.result()
+
+      val resultIndices: List[Term] = c.resultType match {
+        case None =>
+          if (indices.nonEmpty) {
+            break(
+              Left(
+                Diagnostic(
+                  Diagnostic.Severity.Error,
+                  "E006",
+                  s"Indexed enum constructor '${decl.name}.${c.name}' must specify return type with ${indices.length} index argument(s)",
+                  c.span
+                )
+              )
+            )
+          } else Nil
+
+        case Some(retExpr) =>
+          val elaboratedRet = elaborateType(tentativeEnv, metaCtx, fieldCtx, retExpr) match {
+            case Left(err) => break(Left(err))
+            case Right(t)  => metaCtx.zonk(t, fieldCtx.depth)
+          }
+          val (head, allArgs) = Term.splitApps(elaboratedRet)
+          if (head != Term.Ind(decl.name)) {
+            break(
+              Left(
+                Diagnostic(
+                  Diagnostic.Severity.Error,
+                  "E007",
+                  s"Constructor '${decl.name}.${c.name}' must return '${decl.name}', found '${Pretty.show(elaboratedRet, fieldCtx.names)}'",
+                  retExpr.span
+                )
+              )
+            )
+          }
+          if (allArgs.length != params.length + indices.length) {
+            break(
+              Left(
+                Diagnostic(
+                  Diagnostic.Severity.Error,
+                  "E008",
+                  s"Constructor '${decl.name}.${c.name}' return type has ${allArgs.length} argument(s), expected ${params.length + indices.length}",
+                  retExpr.span
+                )
+              )
+            )
+          }
+          allArgs.drop(params.length)
+      }
+
+      ctorEntries += CtorEntry(c.name, fields, resultIndices)
+    }
+    Right(ctorEntries.result())
   }
 
   // ===========================================================================
@@ -793,6 +815,12 @@ object Elaborator {
         )
       )
     }
+    if (defs.exists(_.isProperty) && !defs.forall(_.isProperty)) {
+      break(Left(Diagnostic(Diagnostic.Severity.Error, "E017", "Put the functions and the properties in separate 'mutual' blocks", decl.span)))
+    }
+    defs.find(d => d.requiresClauses.nonEmpty || d.ensuresClauses.nonEmpty).foreach { d =>
+      break(Left(Diagnostic(Diagnostic.Severity.Error, "E017", s"'requires' and 'ensures' are not supported inside 'mutual' blocks. State them in a separate property about '${d.name}'", d.span)))
+    }
     if (defs.exists(_.terminationBy.isDefined)) {
       break(
         Left(
@@ -991,7 +1019,7 @@ object Elaborator {
               "K020",
               s"Could not prove mutual structural termination: $lastError",
               decl.span,
-              hint = Some("Ensure every mutual recursive call passes a structurally smaller pattern-matched subterm of the same inductive type")
+              hint = Some("Ensure every mutual recursive call passes a structurally smaller pattern-matched subterm of the same inductive type, or of a type declared or nested together with it")
             )
           )
         )
@@ -1000,7 +1028,7 @@ object Elaborator {
     // Register each function in the Trusted Kernel via TypeChecker.checkDef
     var updatedEnv = currentEnv
     for ((s, idx) <- sigList.zipWithIndex) {
-      val isOpaque = s.decl.annotations.exists(_.name == "opaque")
+      val isOpaque = s.decl.annotations.exists(_.name == "opaque") || s.decl.isProperty
       val mutualTerm = Term.MutualFix(verifiedDefs, idx)
       TypeChecker.checkDef(
         updatedEnv.kernelEnv,
@@ -1008,7 +1036,7 @@ object Elaborator {
         s.fullType,
         mutualTerm,
         transparent = !isOpaque,
-        isProperty = false,
+        isProperty = s.decl.isProperty,
         isPartial = false
       ) match {
         case Left(kErr) =>

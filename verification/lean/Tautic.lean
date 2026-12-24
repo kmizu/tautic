@@ -2,6 +2,7 @@ import Tautic.Rules
 import Tautic.Arithmetic
 import Tautic.Binding
 import Tautic.Guards
+import Tautic.Blocks
 import Tautic.Logic
 import Tautic.Environment
 import Tautic.Reduction

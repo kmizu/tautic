@@ -31,10 +31,14 @@ def structural (out : IO.FS.Handle) : IO Unit := do
       let cs := List.replicate n [Field.mk (f == 0) (f == 1)]
       row out s!"elim {n} {f}" (elimOK prop (type 0) cs)
   for masks in [:64] do
-    for (t,k) in ([.other false, .other true, .selfApp false, .selfApp true] : List FieldTy).zipIdx do
+    for (t,k) in ([.other false, .other true, .selfApp false, .selfApp true,
+        .inst false (.both (.other false) (.both (.selfApp false) (.selfApp false))),
+        .inst false (.pi true (.other false)), .inst true (.other false)] : List FieldTy).zipIdx do
       let ft := (List.range 6).foldl (fun x i => FieldTy.pi (masks.testBit i) x) t
       row out s!"positive {masks} {k}" (positive ft)
-  for (path,p) in ([.root, .child .root true, .aliasOf (.child .root true), .unrelated] : List Path).zipIdx do
+  for (path,p) in ([.root, .child .root true, .aliasOf (.child .root true), .unrelated,
+      .either (.child .root true) (.child .root true), .either (.child .root true) .root,
+      .either (.child .root true) .unrelated] : List Path).zipIdx do
     for i in [:2] do
       row out s!"fix {p} {i}" (guarded [path] i)
   for d in [:6] do

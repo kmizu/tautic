@@ -28,6 +28,12 @@ object LeanReplay {
     IndEntry("Eq", List(Binder("A", USort(u)), Binder("x", x)), List(Binder("y", Var(1))), Sort.Prop, cs)
   private val boolC = List(ctor("True"), ctor("False"))
   private val arith = simple(extend(base, equality(List(refl))), "Bool", u, boolC)
+  private val a = List(Binder("A", USort(u)))
+  private val containers = List(
+    IndEntry("Tree", a, Nil, u, List(ctor("Leaf"), ctor("Node", x, App(Ind("Tree"), Var(1)), App(Ind("Tree"), Var(2))))),
+    IndEntry("Neg", a, Nil, u, List(ctor("C", Pi("_", x, ZType)))),
+    IndEntry("At", a, List(Binder("i", x)), u, Nil)
+  ).foldLeft(base)(extend)
   private def eqT(t: Term, l: Term, r: Term) = apps(Ind("Eq"), List(t, l, r))
   private def le(l: Term, r: Term) =
     eqT(Ind("Bool"), ZOp(ZPrimOp.Le, List(l, r)), Ctor("Bool", "True"))
@@ -103,8 +109,11 @@ object LeanReplay {
     val nat = Ind("N")
     val env = simple(base, "N", u, List(ctor("O"), ctor("S", nat)))
     val typ = (0 to index).foldLeft[Term](nat)((t,_) => Pi("_", nat, t))
+    def either(a: Term, b: Term) = Match("N", Nil, Lam("_", nat, nat), x, List(
+      MatchBranch("O", Nil, a), MatchBranch("S", List("q"), b)))
     // In the successor branch: predecessor #0, root #1, self #(2+index).
-    val call = App(Var(2+index), List(Var(1), x, x, Ctor("N","O"))(path))
+    val call = App(Var(2+index), List(Var(1), x, x, Ctor("N","O"),
+      either(x, Var(1)), either(x, Var(2)), either(x, Ctor("N","O")))(path))
     val branch = if (path == 2) Let("p", nat, x, App(Var(3+index), x)) else call
     val m = Match("N", Nil, Lam("_", nat, nat), x, List(
       MatchBranch("O", Nil, Ctor("N","O")), MatchBranch("S", List("p"), branch)))
@@ -154,9 +163,12 @@ object LeanReplay {
     case List("elim", n, f) => elim(n.toInt, f.toInt)
     case List("positive", m, k) =>
       val d = Ind("D")
-      val leaf = List[Term](ZType, App(Ind("F"), d), d, App(d, d))(k.toInt)
+      // Tree: a nested container. Neg: its parameter is to the left of an arrow. At: its index has the type D.
+      val leaf = List[Term](ZType, App(Ind("F"), d), d, App(d, d), App(Ind("Tree"), d), App(Ind("Neg"), d),
+        apps(Ind("At"), List(d, ZLit(0))))(k.toInt)
       val t = (0 until 6).foldLeft(leaf)((t,i) => Pi("_", if ((m.toInt & (1 << i)) != 0) d else ZType, t))
-      Positivity.checkStrictlyPositive("D", t).isRight
+      val block = List(IndEntry("D", Nil, Nil, u, List(ctor("C", t))))
+      Positivity.checkBlock(containers.withFamilySignatures(block), block).isRight
     case List("fix", p, i) => fix(p.toInt, i.toInt)
     case List("iota", n, i) => indexed(n.toInt, i.toInt)
     case List("inst", i, k, d) =>
@@ -190,7 +202,7 @@ object LeanReplay {
     val rows = Files.readAllLines(Path.of(args.head)).asScala.toVector
     require(rows.lastOption.contains("end"), "incomplete Lean vectors")
     val checks = rows.init.map(_.split(" ").toList)
-    require(checks.size == 4320 && checks.map(_.init).distinct.size == checks.size)
+    require(checks.size == 4518 && checks.map(_.init).distinct.size == checks.size)
     for (row <- checks) {
       val actual = evaluate(row.init)
       require(actual == row.last, s"Disagreement: Lean emitted '${row.mkString(" ")}', Scala gave $actual")

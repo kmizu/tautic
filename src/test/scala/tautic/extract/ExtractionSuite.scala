@@ -711,9 +711,38 @@ class ExtractionSuite extends FunSuite {
         |}""".stripMargin
     val env = Elaborator.checkSource("B.taut", source, ElabEnv(searchPaths = searchPaths)).fold(d => fail(d.formatHuman()), identity)
     val code = JsEmitter.emit(Erasure.extract(env, Erasure.ExtractionOptions(moduleName = "B")).fold(fail(_), identity))
+    assertEquals(runJs(code), "5 6 10 12 7 7 21")
+  }
+
+  private def runJs(code: String): String = {
     assume(tautic.backend.NativeCompiler.detect(List(List("node"))).isDefined, "requires node")
     val file = Files.createTempDirectory("tautic-js").resolve("b.mjs")
     Files.writeString(file, code + "\nconsole.log(main());\n")
-    assertEquals(scala.sys.process.Process(Seq("node", file.toString)).!!.trim, "5 6 10 12 7 7 21")
+    scala.sys.process.Process(Seq("node", file.toString)).!!.trim
+  }
+
+  test("JavaScript reads fields under their own names and leaves the names of JavaScript free") {
+    val source =
+      """object N {
+        |  import Prelude.*
+        |  import List.*
+        |  import String.*
+        |  enum Array[A] { case Of(items: List[A], new: BigInt, tag: String) }
+        |  def total(xs: List[BigInt]): BigInt = { xs match { case Nil => 0z case Cons(first, rest) => first + total(rest) } }
+        |  def delete(function: Array[BigInt]): BigInt = {
+        |    function match { case Of(default, n, _) => { val n = n + 1z  total(default) * n } }
+        |  }
+        |  def main: String = { s"${delete(Of([1z, 2z, 3z], 9z, "t"))} ${strLen("héllo")}" }
+        |}""".stripMargin
+    val env = Elaborator.checkSource("N.taut", source, ElabEnv(searchPaths = searchPaths)).fold(d => fail(d.formatHuman()), identity)
+    val module = Erasure.extract(env, Erasure.ExtractionOptions(moduleName = "N")).fold(fail(_), identity)
+    assertEquals(runJs(JsEmitter.emit(module)), "60 5")
+  }
+
+  test("nested and mutual types run in JavaScript") {
+    val file = Paths.get("examples", "NestedTypes.taut")
+    val env = Elaborator.checkFile(file, ElabEnv(searchPaths = searchPaths)).fold(d => fail(d.formatHuman()), identity)
+    val module = Erasure.extract(env, Erasure.ExtractionOptions(moduleName = "T")).fold(fail(_), identity)
+    assertEquals(runJs(JsEmitter.emit(module)), "size 4, eval 42")
   }
 }

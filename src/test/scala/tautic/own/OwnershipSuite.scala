@@ -153,6 +153,12 @@ class OwnershipSuite extends FunSuite {
         |def f(x: String): String = { call(n => x) }""")
   }
 
+  test("a function inside a borrowed value can be called") {
+    accepts(
+      """enum Job { case Now(n: BigInt) case Later(run: Unit => Job) }
+        |def go(borrow job: Job): BigInt = { job match { case Now(n) => n case Later(run) => go(run(Unit.Mk)) } }""")
+  }
+
   test("the ways that a library has not written are listed") {
     val r = report(
       """def f(x: String, n: BigInt, own y: String): Two = { Two(x, y) }
