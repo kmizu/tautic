@@ -1,0 +1,39 @@
+object WordCount {
+  import Prelude.*
+  import List.*
+  import String.*
+  import StrMap.*
+  import AppIO.*
+
+  def increment(m: StrMap[BigInt], word: String): StrMap[BigInt] = {
+    m match {
+      case StrMap.Empty => StrMap.Bind(word, 1z, StrMap.Empty[BigInt])
+      case StrMap.Bind(k, n, rest) =>
+        if (k == word) StrMap.Bind(k, n + 1, rest) else StrMap.Bind(k, n, increment(rest, word))
+    }
+  }
+  // `strSplit` stops after 128 parts, so the text is split here.
+  partial def words(text: String, counts: StrMap[BigInt]): StrMap[BigInt] = {
+    strSplitOnce(" ", text) match {
+      case Option.None => counts
+      case Option.Some(Pair.Mk(word, rest)) => words(rest, increment(counts, word))
+    }
+  }
+  def summary(m: StrMap[BigInt], distinct: BigInt, most: BigInt): String = {
+    m match {
+      case StrMap.Empty => bigIntToString(distinct) ++ " " ++ bigIntToString(most)
+      case StrMap.Bind(_, n, rest) => summary(rest, distinct + 1, if (n > most) n else most)
+    }
+  }
+  def path(args: List[String]): String = { args match { case [] => "" case p :: _ => p } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      val text <- readFile(path(args))
+      printLine(text match {
+        case Option.None => "cannot read the file"
+        case Option.Some(s) => summary(words(s, StrMap.Empty[BigInt]), 0z, 0z)
+      })
+    }
+  }
+}

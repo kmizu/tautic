@@ -1,0 +1,28 @@
+object Mandelbrot {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  // Fixed point with 24 fractional bits, because the language has no floating point.
+  partial def escape(cx: BigInt, cy: BigInt, x: BigInt, y: BigInt, i: BigInt): BigInt = {
+    val xx = x * x / 16777216
+    val yy = y * y / 16777216
+    if (i == 200 || xx + yy > 67108864) i
+    else escape(cx, cy, xx - yy + cx, 2 * x * y / 16777216 + cy, i + 1)
+  }
+  partial def row(px: BigInt, py: BigInt, n: BigInt, total: BigInt): BigInt = {
+    if (px == n) total
+    else row(px + 1, py, n, total + escape(px * 50331648 / n - 33554432, py * 33554432 / n - 16777216, 0z, 0z, 0z))
+  }
+  partial def rows(py: BigInt, n: BigInt, total: BigInt): BigInt = {
+    if (py == n) total else rows(py + 1, n, row(0z, py, n, total))
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      printLine(bigIntToString(rows(0z, size(args), 0z)))
+    }
+  }
+}

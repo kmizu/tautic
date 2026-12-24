@@ -1,0 +1,15 @@
+object Fib {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  partial def fib(n: BigInt): BigInt = { if (n < 2) n else fib(n - 1) + fib(n - 2) }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      printLine(bigIntToString(fib(size(args))))
+    }
+  }
+}

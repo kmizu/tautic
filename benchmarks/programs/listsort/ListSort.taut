@@ -1,0 +1,51 @@
+object ListSort {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  def random(x: BigInt): BigInt = { (x * 1103515245 + 12345) % 2147483648 }
+  partial def numbers(n: BigInt, x: BigInt, acc: List[BigInt]): List[BigInt] = {
+    if (n == 0) acc else numbers(n - 1, random(x), x :: acc)
+  }
+  partial def split(xs: List[BigInt], a: List[BigInt], b: List[BigInt]): Pair[List[BigInt], List[BigInt]] = {
+    xs match {
+      case [] => Pair(a, b)
+      case x :: rest => split(rest, x :: b, a)
+    }
+  }
+  partial def merge(xs: List[BigInt], ys: List[BigInt]): List[BigInt] = {
+    xs match {
+      case [] => ys
+      case x :: xr => ys match {
+        case [] => x :: xr
+        case y :: yr => if (x <= y) x :: merge(xr, y :: yr) else y :: merge(x :: xr, yr)
+      }
+    }
+  }
+  partial def sort(xs: List[BigInt]): List[BigInt] = {
+    xs match {
+      case [] => []
+      case x :: rest => rest match {
+        case [] => [x]
+        case y :: more => split(more, [x], [y]) match {
+          case Pair.Mk(a, b) => merge(sort(a), sort(b))
+        }
+      }
+    }
+  }
+  // Depends on the order of the elements.
+  partial def checksum(xs: List[BigInt], h: BigInt): BigInt = {
+    xs match {
+      case [] => h
+      case x :: rest => checksum(rest, (h * 31 + x) % 1000000007)
+    }
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      printLine(bigIntToString(checksum(sort(numbers(size(args), 42z, [])), 0z)))
+    }
+  }
+}
