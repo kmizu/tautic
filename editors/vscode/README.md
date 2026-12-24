@@ -1,21 +1,52 @@
 # Tautic for VS Code
 
-Install [JDK 25](https://adoptium.net/temurin/releases/?version=25) once and make sure `java -version` works on PATH. Restart VS Code after installation. The packaged extension includes the [Tautic CLI](https://github.com/kmizu/tautic/releases) and standard library. No sbt or Scala installation is needed.
+[Tautic](https://github.com/kmizu/tautic) is a language for programs and for proofs about them. This extension checks both while you type.
 
-Open a `.taut` file in a trusted folder. A CLI on PATH takes precedence over the bundled version. To override both, set `tautic.executablePath` to the absolute launcher path if Tautic is outside PATH. Run **Tautic: Restart Language Server** after changing it.
+![Completion after a dot](https://raw.githubusercontent.com/kmizu/tautic/main/docs/assets/vscode-completion.png)
 
-Run **Tautic: Check Installation** to see which launcher, Java version and Prelude the extension uses in the **Tautic Doctor** output channel. A C compiler is optional for editor features and running programs.
+- **Completion** that knows the type before a dot, puts names of the expected type first and adds missing imports.
+- **Diagnostics** for types, proofs and contracts, linked to the place that caused them, even in another file.
+- **Go to Definition, Find All References and Rename Symbol** across the workspace, including names inside `${...}` in strings.
+- **Ownership** marks on parameters, and a quick fix for a value that is used after it was moved.
+- **InfoView**, which shows the goals and the proof tree at the cursor.
+- **Debugger** with breakpoints, steps and variables shown as in the source.
+- **Run, Test and Format** for the current file.
 
-The extension uses `tautic lsp` for diagnostics, hover, completions, parameter hints, workspace symbols, references and rename. Syntax highlighting and the object, def, property, do and infix snippets work locally.
+![Ownership marks and a quick fix](https://raw.githubusercontent.com/kmizu/tautic/main/docs/assets/vscode-ownership.png)
 
-Click ▶ or run **Tautic: Run Current File** to save and execute a program with `def main` in the integrated terminal. Only run trusted code.
+## Install
 
-Run **Tautic: Open InfoView** to follow proof goals beside the editor. Pin a snapshot with **Tautic: Pin or Unpin InfoView**. Hover over a tactic to inspect its input state or use Quick Fix on a hole to try a suggestion. Requires an InfoView-capable CLI.
+Install [JDK 25](https://adoptium.net/temurin/releases/?version=25) once and make sure `java -version` works on PATH. Restart VS Code after installation. The extension includes the Tautic CLI and the standard library, so nothing else is needed.
 
-With a CLI that reports derivations, the proof tree shows premises above conclusions. Select a formula to jump to its tactic, use the arrows to step through the proof, or choose **After** to inspect the result. Expand the tree to read long formulas. A pinned view is a snapshot and does not move the source cursor.
+Open a `.taut` file in a trusted folder. If something does not work, run **Tautic: Check Installation**. It shows which launcher, Java version and standard library the extension uses. A C compiler is optional for editor features and for running programs.
 
-The MIT license covers the editor extension. Bundled CLI dependencies have separate notices under dist/runtime/notices.
+## Run and test
 
-## Test a program
+Click ▶ or run **Tautic: Run Current File** to save and run a program with `def main` in the terminal. Only run code that you trust.
 
-Choose **Tautic: Test Current File** from the Command Palette to run sibling `.test.json` cases against the saved file. This requires a CLI with `tautic test` support. See [scenario tests](https://github.com/kmizu/tautic/blob/main/docs/TOOLING.md).
+**Tautic: Test Current File** runs the cases in the `.test.json` file next to the program. See [scenario tests](https://github.com/kmizu/tautic/blob/main/docs/TOOLING.md).
+
+## Debug
+
+Set a breakpoint and press F5. This needs clang 15 or later and LLDB 18 or later. It has been tested on Linux. See [Debugging](https://github.com/kmizu/tautic/blob/main/docs/EDITORS.md#debugging).
+
+![A program stopped at a breakpoint](https://raw.githubusercontent.com/kmizu/tautic/main/docs/assets/vscode-debugger.png)
+
+## Follow a proof
+
+Run **Tautic: Open InfoView** to see the goals beside the editor. The proof tree shows premises above conclusions. Select a formula to jump to its tactic, use the arrows to step through the proof, or choose **After** to see the result. **Tautic: Pin or Unpin InfoView** keeps a snapshot while you move the cursor.
+
+Hover over a tactic to see its input state. On a hole such as `?todo`, Quick Fix offers steps. The preferred one has already been checked.
+
+## Settings
+
+| Setting | Meaning |
+| --- | --- |
+| `tautic.executablePath` | Absolute path of a `tautic` launcher. If empty, a CLI on PATH is used, then the bundled one. Run **Tautic: Restart Language Server** after a change. |
+| `tautic.lldbDapPath` | Absolute path of `lldb-dap` for the debugger. If empty, PATH and the usual places are searched. |
+| `tautic.ownership.diagnostics` | How ownership errors appear: `information` (default), `warning`, `error` or `off`. They only prevent native builds. |
+| `tautic.ownership.hints` | Shows `own`, `borrow` and `once` before parameters. On by default. |
+
+The [editor guide](https://github.com/kmizu/tautic/blob/main/docs/EDITORS.md) describes every feature. It is also available in [Japanese](https://github.com/kmizu/tautic/blob/main/docs/ja/EDITORS.md).
+
+The extension is under the MIT license. The libraries of the bundled CLI have separate notices under `dist/runtime/notices`.

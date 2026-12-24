@@ -536,7 +536,7 @@ enum Term {
   case Pi(name: String, domain: Term, codomain: Term)      // 依存積型 forall (x: A) => B
   case Lam(name: String, domain: Term, body: Term)         // ラムダ抽象 (x: A) => body
   case App(fn: Term, arg: Term)                            // 関数適用 fn(arg)
-  case Let(name: String, ty: Term, value: Term, body: Term)// 局所束縛 val x: T = v; body
+  case Let(name: String, ty: Term, value: Term, body: Term) // 局所束縛 val x: T = v; body
 
   // --- CIC 帰納型拡張（5 種類）---
   case Ind(name: String)                                   // 帰納型名 (Nat, List, Eq, Acc, IO, ...)

@@ -1,0 +1,97 @@
+[package]
+name = "tautic-benchmarks"
+version = "0.0.0"
+edition = "2024"
+publish = false
+autobins = false
+
+[dependencies]
+num-bigint = "0.5"
+
+[[bin]]
+name = "binarytrees"
+path = "programs/binarytrees/binarytrees.rs"
+
+[[bin]]
+name = "collatz"
+path = "programs/collatz/collatz.rs"
+
+[[bin]]
+name = "factorial"
+path = "programs/factorial/factorial.rs"
+
+[[bin]]
+name = "fib"
+path = "programs/fib/fib.rs"
+
+[[bin]]
+name = "interpreter"
+path = "programs/interpreter/interpreter.rs"
+
+[[bin]]
+name = "linesum"
+path = "programs/linesum/linesum.rs"
+
+[[bin]]
+name = "listpipe"
+path = "programs/listpipe/listpipe.rs"
+
+[[bin]]
+name = "listpipe_std"
+path = "programs/listpipe/listpipe_std.rs"
+
+[[bin]]
+name = "listsort"
+path = "programs/listsort/listsort.rs"
+
+[[bin]]
+name = "listsort_std"
+path = "programs/listsort/listsort_std.rs"
+
+[[bin]]
+name = "mandelbrot"
+path = "programs/mandelbrot/mandelbrot.rs"
+
+[[bin]]
+name = "matmul"
+path = "programs/matmul/matmul.rs"
+
+[[bin]]
+name = "matmul_std"
+path = "programs/matmul/matmul_std.rs"
+
+[[bin]]
+name = "primes"
+path = "programs/primes/primes.rs"
+
+[[bin]]
+name = "queens"
+path = "programs/queens/queens.rs"
+
+[[bin]]
+name = "sieve"
+path = "programs/sieve/sieve.rs"
+
+[[bin]]
+name = "sieve_std"
+path = "programs/sieve/sieve_std.rs"
+
+[[bin]]
+name = "strbuild"
+path = "programs/strbuild/strbuild.rs"
+
+[[bin]]
+name = "treeinsert"
+path = "programs/treeinsert/treeinsert.rs"
+
+[[bin]]
+name = "treeinsert_std"
+path = "programs/treeinsert/treeinsert_std.rs"
+
+[[bin]]
+name = "wordcount"
+path = "programs/wordcount/wordcount.rs"
+
+[[bin]]
+name = "wordcount_std"
+path = "programs/wordcount/wordcount_std.rs"

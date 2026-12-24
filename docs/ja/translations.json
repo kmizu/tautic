@@ -1,0 +1,199 @@
+{
+  "AI_AGENT_GUIDE.md": [
+    "efef2b5ddb5e3b04",
+    "216f3ae96c0b1bcd",
+    "96e95b200e076b55",
+    "77379330153d1f30",
+    "f53bf144434bf97b"
+  ],
+  "AI_NATIVE.md": [
+    "8c09cc006c5b8bb1",
+    "2181e0d1e3caf7d0",
+    "27e0e477609086a2",
+    "a65898ce16c6229e",
+    "c02c23ccb9c5e32f",
+    "33f59865b24b03d2",
+    "05310395f9e7130a"
+  ],
+  "AI_PROTOCOL.md": [
+    "1adb58ff50eab9af",
+    "5a3753b10de7331a",
+    "198db726c354083c"
+  ],
+  "COC_CIC.md": [
+    "5989e2dcb2e9e8f0",
+    "1718fff27be217d0",
+    "933b22f20202ceb3",
+    "59d2871c1468f668",
+    "1d52b9badea004a9",
+    "e366e94fee1b73fc",
+    "ff74f326441df756",
+    "fe8f29d918a43ce1",
+    "79f04061fe270598",
+    "74581b457f5a65f2",
+    "fd41d548466a15b0"
+  ],
+  "CONTRACTS.md": [
+    "2daed971a5dbb624",
+    "ba25f6c4e958eaaa",
+    "643e81e74933a114",
+    "2dc31bb5e50535c7",
+    "bd52236c017cba2d",
+    "a739e245aaa4ba9c",
+    "e088be5ef53c9550",
+    "e264936163418349",
+    "930286de1b880294"
+  ],
+  "DATA_LIBRARY.md": [
+    "f6f5958b70530594",
+    "8be353c9e5494443",
+    "a10bc56b5c56a586"
+  ],
+  "EDITORS.md": [
+    "f341b547e1064110",
+    "361794e2b4509eea",
+    "99798c91621bdaae",
+    "3244961ddb42e06e",
+    "5e1372939b47b1ee",
+    "1df6d2e8cb773821",
+    "ac2690f85c6d9f28",
+    "b646103585f5adc6",
+    "edf5cc72b2b7e2f6"
+  ],
+  "EFFECTS.md": [
+    "365a04e05830a6b9",
+    "ca7c0130a0b6f5fa",
+    "4b9210b283422e40",
+    "90dadf4233d08aee",
+    "8932acfe1ec944fd",
+    "42adfb911a0b085e",
+    "dbe48e4064f992e0",
+    "94713c9c6bd73bf5",
+    "e6b563b83d87de22"
+  ],
+  "EXTRACTION.md": [
+    "6cafdf64ad3c962b",
+    "ec003530727a06ac",
+    "4ff4157e59ebbaa2",
+    "670eda61f822eea4",
+    "c3955643359d9268"
+  ],
+  "GETTING_STARTED.md": [
+    "f022c1f89144cc7e",
+    "7987bc53a045bead",
+    "1904b2349099d47c",
+    "7f5271d1c6c91f23",
+    "d1b054472cf65bac",
+    "83d441a4634ccd4d",
+    "dbf7f46c4bf1db93"
+  ],
+  "IO_VERIFICATION.md": [
+    "3606b71a0e52ce06",
+    "166492525d21c9c2",
+    "4315652e7e255686",
+    "eacfc6c7064c9f2b",
+    "50d832460757f7e8",
+    "73334dc57a26a324"
+  ],
+  "KERNEL.md": [
+    "fa420ca14a207e2d",
+    "d6c05651557bcf95",
+    "61856577205a5ae7"
+  ],
+  "LANGUAGE.md": [
+    "4623e87242f00e1c",
+    "121b42fc981dce3f",
+    "a98931674640c094",
+    "03c8b73755841507",
+    "6bd04347acf018e4",
+    "e4691523edbeec15",
+    "bae5de0bf2713ba2",
+    "a7ca9f7c7222a59d",
+    "a9330772ba5ba82e",
+    "3b7f076739c42c58"
+  ],
+  "MATHEMATICS.md": [
+    "7ad700ed33ffc2f5",
+    "83cecca0e35dafd6",
+    "874ea02c8d58e00e",
+    "3518f1bb66436319",
+    "6fd4ba4776a25213",
+    "156ae7c283fe9655"
+  ],
+  "NATIVE_AND_MODEL_CHECKING.md": [
+    "c4de76672e09e26a",
+    "521738a16fcb3fe0",
+    "ebf9c0d58b0307b8",
+    "b0077229dd0813c8",
+    "243e0f1cbc9184d8"
+  ],
+  "OWNERSHIP.md": [
+    "9eef759315ef8c0d",
+    "e060384e04ab8e5a",
+    "cd22cae912699ffa",
+    "e84389e65ba8d949"
+  ],
+  "PROOFS_FOR_PROGRAMMERS.md": [
+    "8a6f8aa28116bdd2",
+    "1072cf56af37d057",
+    "4350ffef847e9bb9",
+    "4aa310294006a0b7",
+    "a33b7b3e8506be28",
+    "fd9170f71a6431be"
+  ],
+  "TACTICS_COOKBOOK.md": [
+    "15083d15a7e7254c",
+    "e0aab7e8fccdc871",
+    "9723354734877b8b",
+    "d9b0bc636ff7a356",
+    "1b752bf5749ff6d4",
+    "a37ac5233e6ec533",
+    "16b49c51e1f94168",
+    "b64ef7fcc72cb7ca",
+    "13f72aa1507b6818"
+  ],
+  "TOOLING.md": [
+    "c8f5874ac4e50a58",
+    "c8e8440f790b2137",
+    "6d4a3209a1888db7",
+    "a31f14a5081dce17",
+    "abf73713243e3853",
+    "142bdad7d6f38231",
+    "e1f1abe0cd207b53"
+  ],
+  "TROUBLESHOOTING.md": [
+    "fac708be86870224",
+    "bca73f2fa9fc9898",
+    "d35f82708956b68e",
+    "cb5dc0bab0c0a375",
+    "a965bf6549cc6081",
+    "0e97f880033bce7a",
+    "7b8aac04191a214f",
+    "9764516adf1627fc",
+    "cb21ec8d63e25da6",
+    "587ddbc80264e06d",
+    "ee51a0968db85474",
+    "688ab43b0235d4b8",
+    "40fcfe5e55916946"
+  ],
+  "TUTORIAL.md": [
+    "bbb5930b4a459564",
+    "0b99b0fb8c0cfd24",
+    "a11e7a4bd52762be",
+    "4dba5465e57728e4",
+    "6917afd12ca94f3e",
+    "60bd6d9506a34866",
+    "988837ff74fe805f",
+    "5d5b7f178294aabb",
+    "a04ca5432827aaf2",
+    "d9176c9811eacfd0"
+  ],
+  "WEB_APPS.md": [
+    "7cb2f4134fe8d8f4",
+    "3693b702ee7240f9",
+    "25f971abc2075aee",
+    "8a658965432d1e69",
+    "87ba99472e64a33a",
+    "00ba2fafc98044e0"
+  ]
+}

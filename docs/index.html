@@ -26,10 +26,7 @@
 
       <div class="header-actions">
         <a class="header-btn" href="./playground/">Playground</a>
-        <div class="lang-switch" role="group" aria-label="Language">
-          <button class="lang-btn active" data-lang="en" aria-pressed="true">English</button>
-          <button class="lang-btn" data-lang="ja" aria-pressed="false">日本語</button>
-        </div>
+        <select id="lang-select" class="header-btn lang-select" aria-label="Language"></select>
         <button id="theme-toggle" class="header-btn" aria-label="Toggle color theme">Dark</button>
         <a class="header-btn" href="https://github.com/kmizu/tautic" target="_blank" rel="noopener">GitHub</a>
       </div>
@@ -57,6 +54,7 @@
           <div class="article-layout">
             <div class="article-main">
               <div id="article-breadcrumb" class="breadcrumb"></div>
+              <div id="translation-notice" class="translation-notice" hidden></div>
               <div id="markdown-container" class="markdown-body"></div>
               <nav id="chapter-nav" class="chapter-nav" aria-label="Chapter navigation"></nav>
             </div>

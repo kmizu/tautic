@@ -77,7 +77,7 @@ class LiveImportsSuite extends FunSuite {
       assertEquals(added.size, 2)
       assertEquals(diagnostics(added, c), Nil, added.map(_.compact).mkString("\n"))
       assert(query("tautic/surface", c).compact.contains("plus"))
-      assert(query("textDocument/completion", c).asArr.get.exists(_.field("label").contains(Json.Str("plus"))))
+      assert(query("textDocument/completion", c).field("items").flatMap(_.asArr).get.exists(_.field("label").contains(Json.Str("plus"))))
       val broken = edit(a, "object Arithmetic {\n\n  def broken = { missing }\n}")
       assert(diagnostics(broken, c).nonEmpty)
       assertEquals(diagnostics(edit(a, s"object Arithmetic { $op }"), c), Nil)

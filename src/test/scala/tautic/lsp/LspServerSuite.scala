@@ -152,7 +152,7 @@ class LspServerSuite extends FunSuite {
     assert(symNames.contains("addSafe") && symNames.contains("demoHole"), s"Missing symbols: $symNames")
 
     // 6. Completions include tactics and verified defs
-    val compLabels = responses(5).field("result").flatMap(_.asArr).getOrElse(Nil).flatMap(_.field("label").flatMap(_.asString))
+    val compLabels = responses(5).field("result").flatMap(_.field("items")).flatMap(_.asArr).getOrElse(Nil).flatMap(_.field("label").flatMap(_.asString))
     assert(List("bigIntToString", "strToBigInt", "strIsBigInt", "bigIntMod").forall(compLabels.contains))
     assert(compLabels.contains("BigInt") && !compLabels.contains("Z"))
     assert(compLabels.contains("omega") && compLabels.contains("requires") && compLabels.contains("addSafe"))

@@ -1,0 +1,42 @@
+object TreeInsert {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  enum Tree: Type {
+    case Leaf
+    case Node(left: Tree, key: BigInt, right: Tree)
+  }
+  // An unbalanced search tree without duplicates.
+  def insert(t: Tree, x: BigInt): Tree = {
+    t match {
+      case Tree.Leaf => Tree.Node(Tree.Leaf, x, Tree.Leaf)
+      case Tree.Node(l, v, r) =>
+        if (x < v) Tree.Node(insert(l, x), v, r)
+        else if (v < x) Tree.Node(l, v, insert(r, x))
+        else Tree.Node(l, v, r)
+    }
+  }
+  def contains(t: Tree, x: BigInt): Bool = {
+    t match {
+      case Tree.Leaf => false
+      case Tree.Node(l, v, r) => if (x < v) contains(l, x) else if (v < x) contains(r, x) else true
+    }
+  }
+  def random(x: BigInt): BigInt = { (x * 1103515245 + 12345) % 2147483648 }
+  partial def build(n: BigInt, x: BigInt, t: Tree): Tree = {
+    if (n == 0) t else build(n - 1, random(x), insert(t, x / 1024))
+  }
+  partial def hits(n: BigInt, t: Tree, found: BigInt): BigInt = {
+    if (n < 0) found else if (contains(t, n)) hits(n - 1, t, found + 1) else hits(n - 1, t, found)
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      val n = size(args)
+      printLine(bigIntToString(hits(n, build(n, 42z, Tree.Leaf), 0z)))
+    }
+  }
+}

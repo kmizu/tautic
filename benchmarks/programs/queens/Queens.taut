@@ -1,0 +1,30 @@
+object Queens {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  // `placed` holds the columns of the rows above, nearest first.
+  def safe(column: BigInt, distance: BigInt, placed: List[BigInt]): Bool = {
+    placed match {
+      case [] => true
+      case c :: rest =>
+        if (c == column || c == column + distance || c == column - distance) false
+        else safe(column, distance + 1, rest)
+    }
+  }
+  partial def solve(row: BigInt, column: BigInt, n: BigInt, placed: List[BigInt]): BigInt = {
+    if (row == n) 1z
+    else if (column == n) 0z
+    else if (safe(column, 1z, placed))
+      solve(row + 1, 0z, n, column :: placed.clone) + solve(row, column + 1, n, placed)
+    else solve(row, column + 1, n, placed)
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      printLine(bigIntToString(solve(0z, 0z, size(args), [])))
+    }
+  }
+}

@@ -148,6 +148,45 @@ class DefinitionSuite extends FunSuite {
     }
   }
 
+  test("rename covers types, constructors, values and names inside interpolated strings") {
+    val dir = Files.createTempDirectory("Tautic types ")
+    val lib = dir.resolve("Shapes.taut")
+    val client = dir.resolve("Client.taut")
+    val u = lib.toUri.toString
+    val source = List("object Shapes {", "  enum Shape { case Round(r: BigInt) case Flat }", "  case class Box(side: BigInt)",
+      "  val unit = Box(1z)", "  def size(s: Shape): BigInt = { s match { case Shape.Round(r) => r case Flat => 0z } }", "}").mkString("\n")
+    val use = "import Shapes.*\ndef area(b: Box): String = { val a = b.side\n s\"é ${a} \\n ${size(Shape.Round(a))}\" }"
+    val session = new LspServer(List(java.nio.file.Path.of("stdlib").toAbsolutePath))
+    def ask(method: String, params: Json) = session.handleMessage(Json.obj("method" -> Json.Str(method), "id" -> Json.Num(1), "params" -> params))._1.head
+    def renamed(at: String, to: String): Map[String, String] = {
+      val offset = source.indexOf(at)
+      val before = source.take(offset)
+      val answer = ask("textDocument/rename", Json.obj("textDocument" -> doc(u), "newName" -> Json.Str(to),
+        "position" -> pos(before.count(_ == '\n'), offset - before.lastIndexOf('\n') - 1)))
+      val changes = answer.field("result").flatMap(_.field("changes")).getOrElse(fail(answer.pretty))
+      Map(u -> source, client.toUri.toString -> use).map { (file, text) =>
+        val lines = text.split("\n", -1)
+        for (e <- changes.field(file).flatMap(_.asArr).getOrElse(Nil).reverse.sortBy(e => -e.field("range").get.field("start").get.field("character").get.asInt.get)) {
+          val (from, until) = (e.field("range").get.field("start").get, e.field("range").get.field("end").get)
+          val row = from.field("line").get.asInt.get
+          lines(row) = lines(row).patch(from.field("character").get.asInt.get, to, until.field("character").get.asInt.get - from.field("character").get.asInt.get)
+        }
+        file -> lines.mkString("\n")
+      }
+    }
+    try {
+      Files.writeString(lib, source)
+      Files.writeString(client, use)
+      ask("initialize", Json.obj("rootUri" -> Json.Str(dir.toUri.toString)))
+      ask("textDocument/didOpen", Json.obj("textDocument" -> Json.obj("uri" -> Json.Str(u), "text" -> Json.Str(source))))
+      for ((name, to) <- List("Shape {" -> "Figure", "Round" -> "Circle", "Box" -> "Square", "unit" -> "one", "size" -> "extent")) {
+        val word = name.takeWhile(_.isLetter)
+        def all(text: String) = text.replaceAll("\\b" + word + "\\b", to)
+        assertEquals(renamed(name, to), Map(u -> all(source), client.toUri.toString -> all(use)), name)
+      }
+    } finally List(lib, client, dir).foreach(Files.deleteIfExists(_))
+  }
+
   test("versioned rename edits just the local binding, preserving its initializer and outer parameter") {
     val dir = Files.createTempDirectory("scope")
     val file = dir.resolve("Scoped.taut")

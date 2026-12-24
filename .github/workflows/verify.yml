@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [tests, sources]
+        check: [tests, sources, benchmarks]
     timeout-minutes: 40
     env:
       TAUTIC_REQUIRE_NATIVE: "true"
@@ -56,3 +56,6 @@ jobs:
               bash bin/tautic check "$source" --strict --total
             fi
           done
+      - name: Compare the results of the Tautic, Go and Rust benchmarks
+        if: matrix.check == 'benchmarks'
+        run: python3 benchmarks/run.py --check
