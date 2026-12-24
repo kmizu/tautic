@@ -7,7 +7,7 @@ import java.nio.file.{Path, Paths}
 import scala.collection.mutable
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.kernel.Pretty
-import tautic.syntax.{LocalNames, Operator, SurfaceModules}
+import tautic.syntax.{LocalNames, Operator, SurfaceModules, TopDecl}
 import tautic.util.{Diagnostic, Json, Span}
 
 /**
@@ -32,7 +32,8 @@ final class LspServer(searchPaths: List[Path]) {
     definitions: Definitions,
     parsed: Boolean,
     infoView: InfoView,
-    names: LocalNames
+    names: LocalNames,
+    ownership: Option[Ownership]
   )
 
   // Include failed lookup candidates so creating a missing module also repairs importers.
@@ -42,6 +43,12 @@ final class LspServer(searchPaths: List[Path]) {
   private var relatedDiagnostics = false
   private var versionedDiagnostics = false
   private val workspace = new Workspace(searchPaths)
+  private val imports = new ImportCache
+  private val probes = mutable.Map.empty[String, Probe]
+  private var snippets = false
+  private var refreshHints = false
+  private var settings = Ownership.Settings()
+  private val complete = mutable.Map.empty[String, (String, Ownership)]
   private val docs = mutable.Map.empty[String, DocState]
   private var shutdownRequested = false
 
@@ -80,6 +87,11 @@ final class LspServer(searchPaths: List[Path]) {
         versionedDiagnostics = publish.flatMap(_.field("versionSupport")).contains(Json.Bool(true))
         documentChanges = params.field("capabilities").flatMap(_.field("workspace"))
           .flatMap(_.field("workspaceEdit")).flatMap(_.field("documentChanges")).contains(Json.Bool(true))
+        params.field("initializationOptions").foreach(o => settings = Ownership.Settings.from(o, settings))
+        refreshHints = params.field("capabilities").flatMap(_.field("workspace")).flatMap(_.field("inlayHint"))
+          .flatMap(_.field("refreshSupport")).contains(Json.Bool(true))
+        snippets = params.field("capabilities").flatMap(_.field("textDocument")).flatMap(_.field("completion"))
+          .flatMap(_.field("completionItem")).flatMap(_.field("snippetSupport")).contains(Json.Bool(true))
         val result = Json.obj(
           "serverInfo" -> Json.obj(
             "name" -> Json.Str("tautic-lsp"),
@@ -100,6 +112,7 @@ final class LspServer(searchPaths: List[Path]) {
             "workspaceSymbolProvider" -> Json.Bool(true),
             "documentSymbolProvider" -> Json.Bool(true),
             "completionProvider" -> Json.obj(
+              "resolveProvider" -> Json.Bool(true),
               "triggerCharacters" -> Json.Arr(List(Json.Str("."), Json.Str("?")))
             )
           )
@@ -158,12 +171,23 @@ final class LspServer(searchPaths: List[Path]) {
         val uri = params.field("textDocument").flatMap(_.field("uri")).flatMap(_.asString).getOrElse("")
         dependencies.remove(uri)
         docs.remove(uri)
+        imports.remove(uri)
+        complete.remove(uri)
+        probes.remove(uri)
         versions.remove(uri)
         val clear = rpcNotification(
           "textDocument/publishDiagnostics",
           Json.obj("uri" -> Json.Str(uri), "diagnostics" -> Json.Arr(Nil))
         )
         (clear :: recheck(filePath(uri).toSet), false)
+
+      case Some("workspace/didChangeConfiguration") =>
+        val next = params.field("settings").flatMap(_.field("tautic")).fold(settings)(Ownership.Settings.from(_, settings))
+        if (next == settings) (Nil, false)
+        else {
+          settings = next
+          (docs.values.toList.sortBy(_.uri).map(d => analyzeAndPublish(d.uri, d.text)) ++ hintRefresh, false)
+        }
 
       case Some("workspace/didChangeWatchedFiles") =>
         val changed = params.field("changes").flatMap(_.asArr).getOrElse(Nil)
@@ -174,12 +198,14 @@ final class LspServer(searchPaths: List[Path]) {
         val uri = params.field("textDocument").flatMap(_.field("uri")).flatMap(_.asString).getOrElse("")
         val range = params.field("range").getOrElse(Json.obj())
         val items = docs.get(uri).map { doc =>
-          if (method == "textDocument/inlayHint") doc.infoView.hints(range)
-          else {
+          if (method == "textDocument/inlayHint") {
+            val own = if (settings.hints) passingHints(doc, range) else Nil
+            Json.Arr(doc.infoView.hints(range).asArr.getOrElse(Nil) ++ own)
+          } else {
             val only = params.field("context").flatMap(_.field("only")).flatMap(_.asArr)
             if (only.exists(kinds => !kinds.contains(Json.Str("quickfix")))) Json.arr()
-            else doc.infoView.actions(uri, range, versions.get(uri).filter(_ => documentChanges),
-              (span, replacement) => validatesFix(doc, span, replacement))
+            else Json.Arr(doc.infoView.actions(uri, range, versions.get(uri).filter(_ => documentChanges),
+              (span, replacement) => validatesFix(doc, span, replacement)).asArr.getOrElse(Nil) ++ cloneFixes(doc, range))
           }
         }
         (idOpt.map(id => rpcResult(id, items.getOrElse(Json.Arr(Nil)))).toList, false)
@@ -205,7 +231,7 @@ final class LspServer(searchPaths: List[Path]) {
         val hoverJson = docs.get(uri).flatMap { doc =>
           scala.util.Try {
             if (method == "tautic/infoview") doc.infoView.info(line0, char0).orElse(computeHover(uri, line0, char0))
-            else doc.infoView.hover(line0, char0).orElse(computeHover(uri, line0, char0))
+            else doc.infoView.hover(line0, char0).orElse(localHover(doc, line0, char0)).orElse(computeHover(uri, line0, char0))
           }.toOption.flatten
         }.getOrElse(Json.Null)
         (idOpt.map(id => rpcResult(id, hoverJson)).toList, false)
@@ -255,8 +281,21 @@ final class LspServer(searchPaths: List[Path]) {
 
       case Some("textDocument/completion") =>
         val uri = params.field("textDocument").flatMap(_.field("uri")).flatMap(_.asString).getOrElse("")
-        val items = computeCompletions(uri)
-        (idOpt.map(id => rpcResult(id, Json.Arr(items))).toList, false)
+        val at = for {
+          pos <- params.field("position")
+          line <- pos.field("line").flatMap(_.asInt)
+          col <- pos.field("character").flatMap(_.asInt)
+          doc <- docs.get(uri)
+          offset <- offsetAt(doc.text, line, col)
+        } yield (doc, offset)
+        val (items, partial) = at.fold(computeCompletions(uri) -> false)((doc, offset) => completions(doc, offset))
+        (idOpt.map(id => rpcResult(id, Json.obj("isIncomplete" -> Json.Bool(partial), "items" -> Json.Arr(items)))).toList, false)
+
+      case Some("completionItem/resolve") =>
+        val item = params match { case Json.Obj(fields) => fields; case _ => Nil }
+        val comment = params.field("data").flatMap(documentation)
+        (idOpt.map(id => rpcResult(id, Json.Obj(item ++ comment.map(c =>
+          "documentation" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(c)))))).toList, false)
 
       case Some(_) =>
         // Unknown request: reply with null if it had an id, ignore notifications
@@ -292,7 +331,7 @@ final class LspServer(searchPaths: List[Path]) {
     if (prepare || rename) {
       val at = doc.definitions.identifierAt(line, col)
       if (!workspace.editable(target._1) || !owner.exists(_.definitions.canRename(name, target._2)) || at.isEmpty)
-        return if (prepare) Right(Json.Null) else Left("Choose a workspace function, property or local binding. Operator declarations cannot be renamed.")
+        return if (prepare) Right(Json.Null) else Left("Choose a function, property, type, constructor, value or local binding of the workspace. Operator declarations cannot be renamed.")
       if (prepare) return Right(spanToLspRange(at.get))
     }
 
@@ -361,7 +400,11 @@ final class LspServer(searchPaths: List[Path]) {
   private def refresh(uri: String, text: String): List[Json] = {
     val changed = !docs.get(uri).exists(_.text == text)
     val first = analyzeAndPublish(uri, text)
-    if (changed) first :: recheck(filePath(uri).toSet, Some(uri)) else List(first)
+    if (!changed) List(first)
+    else recheck(filePath(uri).toSet, Some(uri)) match {
+      case Nil => List(first)
+      case others => (first :: others) ++ hintRefresh
+    }
   }
 
   private def recheck(changed: Set[Path], except: Option[String] = None): List[Json] = {
@@ -373,6 +416,70 @@ final class LspServer(searchPaths: List[Path]) {
     }.toList.sorted
     affected.flatMap(uri => docs.get(uri).map(d => analyzeAndPublish(uri, d.text)))
   }
+
+  private def hintRefresh: List[Json] =
+    Option.when(refreshHints)(Json.obj("jsonrpc" -> Json.Str("2.0"), "id" -> Json.Str("tautic-hints"),
+      "method" -> Json.Str("workspace/inlayHint/refresh"))).toList
+
+  private def overlaps(range: Json, span: Span): Boolean = {
+    import scala.math.Ordering.Implicits.*
+    def point(key: String) = range.field(key).map(p =>
+      (p.field("line").flatMap(_.asInt).getOrElse(0) + 1, p.field("character").flatMap(_.asInt).getOrElse(0) + 1))
+    point("start").forall(_ <= (span.end.line, span.end.col)) && point("end").forall((span.start.line, span.start.col) <= _)
+  }
+
+  /** Offers a `clone` that removes an ownership error, tried out in memory. The nearest place before the error comes first. */
+  private def cloneFixes(doc: DocState, range: Json): List[Json] = for {
+    own <- doc.ownership.filter(_ => settings.severity.nonEmpty).toList
+    errors = own.errors
+    error <- errors if overlaps(range, error.span)
+    name <- error.hint.flatMap("Write '([^'.]+)\\.clone'".r.findFirstMatchIn(_)).map(_.group(1)).toList
+    (before, after) = doc.definitions.usesAround(name, error.span.start.offset).partition(_.start.offset < error.span.start.offset)
+    span <- (after.take(1) ++ before.reverse).filterNot(s => doc.text.startsWith(".clone", s.end.offset)).take(8).find { s =>
+      val source = doc.text.patch(s.end.offset, ".clone", 0)
+      load(doc.uri, doc.fileName, source).exists { l =>
+        Elaborator.elaborateDecls(l.env, l.decls).exists { env =>
+          val next = new Ownership(doc.fileName, env, l.decls ++ l.imported, l.definitions)
+          next.known && next.errors.size < errors.size
+        }
+      }
+    }.toList
+  } yield {
+    val at = spanToLspRange(span).field("end").get
+    val edits = Json.arr(Json.obj("range" -> Json.obj("start" -> at, "end" -> at), "newText" -> Json.Str(".clone")))
+    val edit = versions.get(doc.uri).filter(_ => documentChanges).fold(Json.obj("changes" -> Json.obj(doc.uri -> edits))) { v =>
+      Json.obj("documentChanges" -> Json.arr(Json.obj("textDocument" -> Json.obj("uri" -> Json.Str(doc.uri), "version" -> v), "edits" -> edits)))
+    }
+    Json.obj("title" -> Json.Str(s"Pass a copy: $name.clone (line ${span.start.line})"), "kind" -> Json.Str("quickfix"),
+      "isPreferred" -> Json.Bool(true), "diagnostics" -> Json.arr(diagnosticToLsp(shown(error), None)), "edit" -> edit)
+  }
+
+  /** While the text has an error or a hole, the marks of the last complete version stay, so lines do not jump during typing. */
+  private def passingHints(doc: DocState, range: Json): List[Json] = {
+    doc.ownership.filter(_.known).foreach(own => complete(doc.uri) = doc.text -> own)
+    for {
+      (text, own) <- complete.get(doc.uri).toList
+      (span, passing) <- own.hints
+      offset <- Ownership.moved(text, doc.text, span.start.offset)
+      before = doc.text.take(offset)
+      line = before.count(_ == '\n')
+      character = offset - (before.lastIndexOf('\n') + 1)
+      if within(range, line, character)
+    } yield Ownership.inlay(Json.obj("line" -> Json.Num(line), "character" -> Json.Num(character)), passing)
+  }
+
+  private def within(range: Json, line: Int, character: Int): Boolean = {
+    import scala.math.Ordering.Implicits.*
+    def point(key: String) = range.field(key).map(p =>
+      (p.field("line").flatMap(_.asInt).getOrElse(0), p.field("character").flatMap(_.asInt).getOrElse(0)))
+    point("start").forall(_ <= (line, character)) && point("end").forall((line, character) <= _)
+  }
+
+  private def shown(error: Diagnostic): Diagnostic = error.copy(severity = settings.severity match {
+    case Some(1) => Diagnostic.Severity.Error
+    case Some(2) => Diagnostic.Severity.Warning
+    case _ => Diagnostic.Severity.Info
+  })
 
   private def validatesFix(doc: DocState, span: Span, replacement: String): Boolean = doc.env.exists { before =>
     val start = span.start.offset
@@ -434,15 +541,21 @@ final class LspServer(searchPaths: List[Path]) {
     val parsedDecls = parsed.getOrElse(Nil)
     val trace = new tautic.tactic.ProofTrace(fileName)
     val definitions = new Definitions(surface.toOption, parsedDecls)
+    val imported = mutable.ListBuffer.empty[TopDecl]
     val initEnv = ElabEnv(searchPaths = docPaths.distinct, holeCollectionMode = true,
       sourceOverrides = overrides.filter((path, _) => sites.contains(path)),
-      proofTrace = Some(trace), onSource = Some(definitions.addImport))
+      proofTrace = Some(trace), onSource = Some { (s, ds) => definitions.addImport(s, ds); imported ++= ds })
     val diags = mutable.ListBuffer.empty[Json]
 
-    parsed.flatMap(ds => Elaborator.collectErrors(initEnv.copy(operators = operators,
-      qualifiedOnly = surface.fold(_ => Map.empty, _.qualifiedOnly)))(Elaborator.elaborateDecls(_, ds))) match {
+    val checked = for {
+      module <- surface.left.map(List(_))
+      ds <- parsed
+      env = imports.load(uri, module, ds, initEnv.copy(operators = operators, qualifiedOnly = module.qualifiedOnly))
+      result <- Elaborator.collectErrors(env)(Elaborator.elaborateDecls(_, ds))
+    } yield result
+    checked match {
       case Left(errors) =>
-        docs(uri) = DocState(uri, fileName, text, operators, Vector.empty, None, definitions, parsed.isRight, new InfoView(trace, None, Some(errors.head)), names)
+        docs(uri) = DocState(uri, fileName, text, operators, Vector.empty, None, definitions, parsed.isRight, new InfoView(trace, None, Some(errors.head)), names, None)
         for (diag <- errors) {
           val imported = scala.util.Try(Path.of(diag.span.file).toAbsolutePath.normalize()).toOption
             .filterNot(p => filePath(uri).contains(p)).flatMap(p => sites.get(p).map(site => p -> site))
@@ -458,8 +571,10 @@ final class LspServer(searchPaths: List[Path]) {
 
       case Right(env) =>
         val info = new InfoView(trace, Some(env), None)
+        val ownership = new Ownership(fileName, env, parsedDecls ++ imported, definitions)
         docs(uri) = DocState(uri, fileName, text, operators,
-          surface.toOption.map(_.symbolReferences).getOrElse(Vector.empty), Some(env), definitions, true, info, names)
+          surface.toOption.map(_.symbolReferences).getOrElse(Vector.empty), Some(env), definitions, true, info, names, Some(ownership))
+        if (settings.severity.nonEmpty) diags ++= ownership.errors.map(e => diagnosticToLsp(shown(e), None))
         // Publish informational diagnostics for open `?holes` with tactic suggestions
         for (h <- env.holes if h.span.file == fileName) {
           val sugs = info.suggestionsAt(h.span).take(3).mkString(", ")
@@ -485,6 +600,18 @@ final class LspServer(searchPaths: List[Path]) {
     )
   }
 
+  /** The type of a local value or of a selected field or method. */
+  private def localHover(doc: DocState, line0: Int, char0: Int): Option[Json] = for {
+    span <- doc.definitions.identifierAt(line0, char0)
+    name = doc.text.slice(span.start.offset, span.end.offset)
+    selected = doc.text.take(span.start.offset).reverseIterator.dropWhile(_.isWhitespace).nextOption().contains('.')
+    if selected || !doc.definitions.lookup(line0, char0).exists(d => doc.definitions.find(d.name).contains(d))
+    completion = new Completion(false, new ModuleIndex(Nil, Map.empty))
+    item <- completion.items(probe(doc).at(doc.text, span.start.offset, span.end.offset), doc.text, "", false, Nil)
+      .find(i => i.label == name && (selected || i.kind == Completion.Kind.Variable))
+    if item.detail.nonEmpty && item.symbol.isEmpty
+  } yield Json.obj("contents" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(s"```tautic\n${item.detail}\n```")))
+
   private def computeHover(uri: String, line0: Int, char0: Int): Option[Json] = {
     docs.get(uri).flatMap { doc =>
       doc.env.flatMap { env =>
@@ -503,7 +630,9 @@ final class LspServer(searchPaths: List[Path]) {
               if (entry.axiomsUsed.isEmpty) "axiom-free"
               else s"axioms: ${entry.axiomsUsed.toList.sorted.mkString(", ")}"
             val label = doc.operators.get(word).flatMap(_.symbol).fold(word)(sym => s"$sym alias $word")
-            val md = s"```tautic\n$kw $label : $tyStr\n```\n*Kernel-verified ($axNote)*"
+            val passing = doc.ownership.flatMap(_.describe(LocalNames.readable(word))).fold("")("\n\n" + _)
+            val comment = commentOf(doc, word).fold("")("\n\n" + _)
+            val md = s"```tautic\n$kw $label : $tyStr\n```\n*Kernel-verified ($axNote)*$passing$comment"
             Json.obj("contents" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(md)))
           }.orElse {
             env.kernelEnv.inductives.get(word).map { ind =>
@@ -523,24 +652,92 @@ final class LspServer(searchPaths: List[Path]) {
     Json.Obj(if (item.children.isEmpty) base else base :+ ("children" -> Json.Arr(item.children.map(documentSymbol))))
   }
 
-  private def computeCompletions(uri: String): List[Json] = {
+  /** Names for the cursor at `offset`, and whether typing more can add others. */
+  private def completions(doc: DocState, offset: Int): (List[Json], Boolean) = {
+    def part(c: Char) = c.isLetterOrDigit || c == '_' || c == '\''
+    val before = doc.text.take(offset).reverseIterator.takeWhile(part).size
+    val after = doc.text.drop(offset).takeWhile(part).length
+    val word = doc.text.slice(offset - before, offset)
+    if (word.headOption.exists(_.isDigit)) return (Nil, false)
+    val paths = SurfaceModules.searchPaths(doc.fileName, searchPaths)
+    val completion = new Completion(snippets, new ModuleIndex(paths, openSources))
+    val position = probe(doc).at(doc.text, offset - before, offset + after)
+    val items = completion.items(position, doc.text, word, doc.text.drop(offset + after).startsWith("("), Nil)
+    val general = position match {
+      case Probe.Position.Expression(s) if !s.tactic => computeCompletions(doc.uri, Some(completion.tacticItems(9)))
+      case Probe.Position.Unknown(None) => computeCompletions(doc.uri)
+      case _ => Nil
+    }
+    (items.map(_.json(doc.uri)) ++ general, word.isEmpty)
+  }
+
+  private def probe(doc: DocState): Probe = probes.getOrElseUpdate(doc.uri, new Probe(doc.fileName, load(doc.uri, doc.fileName, _)))
+
+  /** Parses a variant of an open document and loads its imports, without checking the rest. */
+  private def load(uri: String, fileName: String, text: String): Option[Loaded] = {
+    val paths = SurfaceModules.searchPaths(fileName, searchPaths)
+    val overrides = openSources
+    SurfaceModules.resolve(fileName, text, paths, overrides = overrides).toOption.map { surface =>
+      val decls = surface.parseKnown()
+      val definitions = new Definitions(Some(surface), decls)
+      val imported = List.newBuilder[TopDecl]
+      val env = ElabEnv(searchPaths = paths, holeCollectionMode = true, sourceOverrides = overrides,
+        onSource = Some { (s, ds) => definitions.addImport(s, ds); imported ++= ds },
+        operators = surface.visible, qualifiedOnly = surface.qualifiedOnly)
+      val loaded = imports.load(uri, surface, decls, env)
+      Loaded(surface, decls, loaded, definitions, imported.result())
+    }
+  }
+
+  private def offsetAt(text: String, line: Int, col: Int): Option[Int] = {
+    var start = 0
+    var row = 0
+    while (row < line && start >= 0) {
+      val next = text.indexOf('\n', start)
+      start = if (next < 0) -1 else next + 1
+      row += 1
+    }
+    Option.when(start >= 0 && line >= 0 && col >= 0)(start + col).filter { at =>
+      at <= text.length && !text.substring(start, at).contains('\n')
+    }
+  }
+
+  /** The comment above the declaration that a completion item names. */
+  private def documentation(data: Json): Option[String] = for {
+    uri <- data.field("uri").flatMap(_.asString)
+    name <- data.field("name").flatMap(_.asString)
+    doc <- docs.get(uri)
+    comment <- data.field("module").flatMap(_.asString) match {
+      case Some(module) =>
+        val index = new ModuleIndex(SurfaceModules.searchPaths(doc.fileName, searchPaths), openSources)
+        index.text(module).flatMap { text =>
+          val declaration = ("(?m)^.*\\b(?:def|property|enum|class|val|axiom)\\s+" + java.util.regex.Pattern.quote(name) + "\\b").r
+          declaration.findFirstMatchIn(text).flatMap(m => Comments.above(text, text.take(m.end).count(_ == '\n')))
+        }
+      case None => commentOf(doc, name)
+    }
+  } yield comment
+
+  private def commentOf(doc: DocState, name: String): Option[String] =
+    doc.definitions.find(LocalNames.readable(name)).flatMap { d =>
+      val text = if (d.file == doc.fileName) Some(doc.text)
+        else filePath(Path.of(d.file).toUri.toString).flatMap(p => openSources.get(p).orElse(scala.util.Try(java.nio.file.Files.readString(p)).toOption))
+      text.flatMap(Comments.above(_, d.span.start.line - 1))
+    }
+
+  /** Everything that a file can contain. `types` is given if names come from elsewhere. */
+  private def computeCompletions(uri: String, precise: Option[List[Completion.Item]] = None): List[Json] = {
     val keywords = List(
       "def", "property", "enum", "case class", "import", "requires", "ensures",
       "assert", "refine", "prove", "refl", "by", "calc", "match", "if", "else",
       "termination_by", "decreasing_by", "partial def", "private", "mutual", "forall", "exists", "and", "or", "BigInt"
     ).map { kw =>
-      Json.obj("label" -> Json.Str(kw), "kind" -> Json.Num(14)) // Keyword = 14
+      Json.obj("label" -> Json.Str(kw), "kind" -> Json.Num(14), "sortText" -> Json.Str("7" + kw)) // Keyword = 14
     }
 
-    val tactics = List(
-      "omega", "arith", "simp", "cc", "tauto", "decide", "reflexivity", "induction",
-      "cases", "rewrite", "rewriteRev", "obtain", "intros", "exact", "apply", "split",
-      "left", "right", "contradiction", "discriminate", "injection", "revert", "have"
-    ).map { tac =>
-      Json.obj("label" -> Json.Str(tac), "kind" -> Json.Num(15), "detail" -> Json.Str("tactic")) // Snippet/tactic
-    }
+    val tactics = precise.getOrElse(new Completion(snippets, new ModuleIndex(Nil, Map.empty)).tacticItems(8)).map(_.json(uri))
 
-    val envItems = docs.get(uri).flatMap(d => d.env.map(d.names -> _)).toList.flatMap { (names, env) =>
+    val envItems = if (precise.nonEmpty) Nil else docs.get(uri).flatMap(d => d.env.map(d.names -> _)).toList.flatMap { (names, env) =>
       val defs = env.kernelEnv.defs.values.toList.filterNot { d =>
         d.name.startsWith("$") || (LocalNames.isPrivate(d.name) && names.global(LocalNames.readable(d.name)) != d.name)
       }.sortBy(_.name).map { d =>
@@ -564,12 +761,12 @@ final class LspServer(searchPaths: List[Path]) {
     }
 
     val examples = tautic.syntax.SyntaxGuide.templates.map { t =>
-      Json.obj("label" -> Json.Str(t.label), "kind" -> Json.Num(15),
+      Json.obj("label" -> Json.Str(t.label), "kind" -> Json.Num(15), "sortText" -> Json.Str("8" + t.label),
         "insertText" -> Json.Str(t.text), "detail" -> Json.Str(t.detail))
     }
     val operators = docs.get(uri).toList.flatMap(_.operators.values).sortBy(_.name).flatMap { op =>
       (op.name :: op.symbol.toList).map { label =>
-        Json.obj("label" -> Json.Str(label), "kind" -> Json.Num(24),
+        Json.obj("label" -> Json.Str(label), "kind" -> Json.Num(24), "sortText" -> Json.Str("7" + label),
           "detail" -> Json.Str(s"${op.fixity} ${op.precedence} ${op.associativity} (${op.origin}.${op.name})"))
       }
     }

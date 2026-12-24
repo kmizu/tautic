@@ -41,6 +41,10 @@ final class ModuleSurface private[syntax] (
   /** Like `parse`, with one syntax error for each broken declaration. */
   def parseAll(): Either[List[Diagnostic], List[TopDecl]] = Parser.parseResolved(file, source, resolved, visible, names)
 
+  /** The declarations without syntax errors. */
+  private[tautic] def parseKnown(): List[TopDecl] =
+    parseAll().getOrElse(Parser.parseKnown(editorTokens, visible, names))
+
   /** Editor positions use the same longest match as the parser, including adjacent symbols. */
   def symbolReferences: Vector[(Span, String)] =
     if (!visible.valuesIterator.exists(_.symbol.isDefined)) Vector.empty

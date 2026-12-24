@@ -24,7 +24,8 @@ async function restart() {
   const cli = vscode.workspace.getConfiguration('tautic').get('executablePath', '').trim();
   client = new LanguageClient('tautic', 'Tautic', async () => launch(cli), {
     documentSelector: [{ scheme: 'file', language: 'tautic' }],
-    synchronize: { fileEvents: watcher }
+    initializationOptions: { ownership: vscode.workspace.getConfiguration('tautic').get('ownership') },
+    synchronize: { fileEvents: watcher, configurationSection: 'tautic' }
   });
   await client.start();
   refresh();

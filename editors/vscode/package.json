@@ -3,14 +3,31 @@
   "license": "MIT",
   "publisher": "kmizu",
   "displayName": "Tautic",
-  "description": "Tautic syntax, interactive proof InfoView, suggestions and language server support",
+  "description": "Programs and proofs in one language: completion, rename, ownership display, InfoView and diagnostics for Tautic",
   "version": "0.1.8",
   "repository": "https://github.com/kmizu/tautic",
+  "homepage": "https://github.com/kmizu/tautic#readme",
+  "bugs": "https://github.com/kmizu/tautic/issues",
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#1b4b7a",
+    "theme": "dark"
+  },
+  "keywords": [
+    "tautic",
+    "proof assistant",
+    "theorem prover",
+    "formal verification",
+    "functional programming",
+    "ownership"
+  ],
   "engines": {
     "vscode": "^1.85.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Formatters",
+    "Snippets"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
@@ -88,6 +105,28 @@
           "scope": "machine",
           "default": "",
           "description": "Absolute path to tautic or tautic.cmd. Leave empty to try PATH then the bundled CLI. Run Tautic: Restart Language Server after changing."
+        },
+        "tautic.ownership.diagnostics": {
+          "type": "string",
+          "enum": [
+            "off",
+            "information",
+            "warning",
+            "error"
+          ],
+          "default": "information",
+          "enumDescriptions": [
+            "Do not check ownership in the editor.",
+            "Show ownership errors as information.",
+            "Show ownership errors as warnings.",
+            "Show ownership errors as errors."
+          ],
+          "description": "How to show the errors that tautic own reports. They only prevent native builds, not tautic run."
+        },
+        "tautic.ownership.hints": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show how a function takes each parameter: own, borrow or once. Copied parameters have no mark."
         }
       }
     },
@@ -122,7 +161,9 @@
     "snippets.json",
     "dist/runtime/**",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md",
+    "icon.png"
   ],
   "devDependencies": {
     "@vscode/vsce": "4.1.1",

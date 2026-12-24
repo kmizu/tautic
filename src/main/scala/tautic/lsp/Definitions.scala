@@ -2,7 +2,7 @@ package tautic.lsp
 
 import scala.collection.mutable
 import tautic.syntax.*
-import tautic.util.Span
+import tautic.util.{Pos, Span}
 
 private[lsp] final case class Definition(name: String, span: Span) {
   def file: String = span.file
@@ -14,13 +14,89 @@ private[lsp] final case class Outline(name: String, kind: Int, span: Span, selec
 
 /** Source locations only. Nothing from this index participates in checking. */
 private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[TopDecl]) {
-  private val tokens = source.toVector.flatMap(_.editorTokens)
+  // Interpolated expressions whose names have no known position.
+  private val opaque = mutable.ListBuffer.empty[String]
+  private val tokens = source.toVector.flatMap(m => m.editorTokens.flatMap(t => t.kind match {
+    case TokenKind.InterpStr(_) => t +: interpolated(m, t.span)
+    case _ => Vector(t)
+  }))
+
+  /** The name tokens of the parameters of each function in this file, with the token before each. */
+  def parameters: List[(String, List[(String, Span, Option[TokenKind])])] = {
+    def visit(d: TopDecl): List[(String, List[(String, Span, Option[TokenKind])])] = d match {
+      case TopDecl.ModuleDecl(_, inner, _) => inner.flatMap(visit)
+      case TopDecl.MutualDecl(inner, _) => inner.flatMap(visit)
+      case d: TopDecl.DefDecl if !d.isProperty => List(LocalNames.readable(d.name) -> d.valueParams.flatMap(p =>
+        identifier(tokens, p.name, p.span).map(s => (p.name, s, tokens.lift(tokens.indexWhere(_.span == s) - 1).map(_.kind)))))
+      case _ => Nil
+    }
+    decls.flatMap(visit)
+  }
+
+  /** The uses of a name in the declaration around `offset`, in source order. */
+  def usesAround(name: String, offset: Int): List[Span] = {
+    def inner(ds: List[TopDecl]): Option[Span] = ds.find(d => d.span.start.offset <= offset && offset < d.span.end.offset).flatMap {
+      case TopDecl.ModuleDecl(_, more, _) => inner(more)
+      case d => Some(d.span)
+    }
+    inner(decls).toList.flatMap(region => tokens.collect {
+      case Token(TokenKind.Ident(`name`), s) if region.start.offset <= s.start.offset && s.end.offset <= region.end.offset => s
+    })
+  }
+
+  /** The names in the `${...}` parts of a string, at their place in the file. */
+  private def interpolated(module: ModuleSurface, whole: Span): Vector[Token] = {
+    val text = module.spelling(whole)
+    val found = Vector.newBuilder[Token]
+    var i = 0
+    while (i < text.length) {
+      if (text.startsWith("$$", i) || text(i) == '\\') i += 2
+      else if (text.startsWith("${", i)) {
+        var depth = 1
+        var j = i + 2
+        while (j < text.length && depth > 0) {
+          if (text(j) == '{') depth += 1 else if (text(j) == '}') depth -= 1
+          j += 1
+        }
+        val inner = text.slice(i + 2, j - 1)
+        val (line, col, offset) = (whole.start.line, whole.start.col + i + 2, whole.start.offset + i + 2)
+        def at(p: Pos) = Pos(line, col + p.offset, offset + p.offset)
+        // Escapes, line breaks and binders do not fit this simple mapping.
+        val simple = !text.take(j).exists(_ == '\n') && !inner.contains('\\') && !inner.contains("=>")
+        Lexer.tokenize(whole.file, inner).toOption.filter(_ => simple) match {
+          case Some(ts) => found ++= ts.filterNot(_.kind == TokenKind.Eof)
+            .map(t => t.copy(span = Span(whole.file, at(t.span.start), at(t.span.end))))
+          case None => opaque += inner
+        }
+        i = j
+      } else i += 1
+    }
+    found.result()
+  }
   private val local = mutable.Map.empty[String, List[Span]]
-  private val functions = mutable.Set.empty[Span]
+  private val renamable = mutable.Set.empty[Span]
   private val imported = mutable.Map.empty[String, List[Span]]
   private val signatures = mutable.Map.empty[Span, Signature]
   def signature(line: Int, col: Int): Option[Signature] =
     lookup(line, col).flatMap(d => signatures.get(d.span))
+
+  /** The declaration of a global name, if only one is visible. */
+  def find(name: String): Option[Definition] =
+    unique(name).orElse(imported.get(name).collect { case List(s) => s }).map(Definition(name, _))
+  def declares(name: String): Boolean = local.contains(name)
+  /** The module behind a name from `import Module as Name`. */
+  def alias(name: String): Option[String] =
+    source.flatMap(_.header.imports.find(_.alias.contains(name)).map(_.module))
+  def signatureOf(name: String): Option[Signature] = find(name).flatMap(d => signatures.get(d.span))
+
+  /** The span of an expression leaves out a parenthesis at its start or end. */
+  private def spelling(module: ModuleSurface, span: Span): String = {
+    val text = module.spelling(span)
+    var depth = 0
+    var missing = 0
+    text.foreach { case '(' => depth += 1; case ')' => if (depth > 0) depth -= 1 else missing += 1; case _ => () }
+    "(" * missing + text + ")" * depth
+  }
 
   private def index(module: ModuleSurface, ds: List[TopDecl], dest: mutable.Map[String, List[Span]]): List[Outline] = {
     val ts = module.editorTokens
@@ -29,7 +105,7 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
       def label(b: ParamBinder) = b.callbackMode.fold("")(_ + " ") + module.spelling(b.span)
       val suffix = if (types.isEmpty) "" else types.map(label).mkString("[", ", ", "]")
       signatures(item.selection) = Signature(item.name + suffix,
-        params.filterNot(_.name == "$unit").map(label), result.map(e => module.spelling(e.span)))
+        params.filterNot(_.name == "$unit").map(label), result.map(e => spelling(module, e.span)))
       item
     }
     def entry(name: String, kind: Int, region: Span, children: List[Outline] = Nil): Outline =
@@ -41,6 +117,11 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
       item
     }
 
+    def own(item: Outline): Outline = {
+      if ((dest eq local) && !source.exists(_.visible.contains(item.name))) renamable.add(item.selection)
+      item
+    }
+
     def visit(d: TopDecl): List[Outline] = d match {
       case d: TopDecl.DefDecl if (dest eq imported) && LocalNames.isPrivate(d.name) => Nil
       case d: TopDecl.ValDecl if (dest eq imported) && LocalNames.isPrivate(d.name) => Nil
@@ -48,21 +129,19 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
       case TopDecl.MutualDecl(inner, _) => inner.flatMap(visit)
       case d: TopDecl.DefDecl if !d.isAnonymous =>
         val item = callable(add(LocalNames.readable(d.name), 12, d.span), d.typeParams, d.valueParams, d.returnType)
-        if ((dest eq local) && !source.exists(_.visible.contains(d.name)))
-          functions.add(item.selection)
-        List(item)
+        List(own(item))
       case d: TopDecl.MachineDecl =>
         val fields = d.fields.map(f => entry(f.name, 8, f.span))
         val actions = d.actions.map(a => entry(a.name, 6, a.span))
         List(add(d.name, 5, d.span, fields ++ actions))
-      case d: TopDecl.ValDecl => List(add(LocalNames.readable(d.name), 13, d.span))
+      case d: TopDecl.ValDecl => List(own(add(LocalNames.readable(d.name), 13, d.span)))
       case d: TopDecl.AxiomDecl =>
         List(callable(add(d.name, 14, d.span), d.typeParams, d.valueParams, Some(d.returnType)))
       case d: TopDecl.EnumDecl =>
-        List(add(d.name, 10, d.span, d.cases.map(c =>
-          callable(add(c.name, 22, c.span), d.typeParams, c.fields, c.resultType))))
+        List(own(add(d.name, 10, d.span, d.cases.map(c =>
+          callable(own(add(c.name, 22, c.span)), d.typeParams, c.fields, c.resultType)))))
       case d: TopDecl.CaseClassDecl =>
-        List(callable(add(d.name, 23, d.span, d.fields.map(f => entry(f.name, 8, f.span))),
+        List(callable(own(add(d.name, 23, d.span, d.fields.map(f => entry(f.name, 8, f.span)))),
           d.typeParams, d.fields, None))
       case _ => Nil
     }
@@ -142,14 +221,11 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
         d.span.start.offset <= span.start.offset && span.end.offset <= d.span.end.offset
       case _ => false
     }
-    functions.contains(span) || (insideFunction(decls) && binder(name, span.start.offset).contains(span))
+    renamable.contains(span) || (insideFunction(decls) && binder(name, span.start.offset).contains(span))
   }
   def hasName(name: String): Boolean =
     tokens.exists(_.kind == TokenKind.Ident(name)) || imported.contains(name)
-  def hasInterpolation(name: String): Boolean = tokens.exists(_.kind match {
-    case TokenKind.InterpStr(raw) => raw.contains(name)
-    case _ => false
-  })
+  def hasInterpolation(name: String): Boolean = opaque.exists(_.contains(name))
 
   def identifierAt(line: Int, col: Int): Option[Span] = tokens.collectFirst {
     case Token(TokenKind.Ident(_), s) if s.start.line == line + 1 &&

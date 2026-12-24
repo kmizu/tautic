@@ -20,7 +20,37 @@ Open [ScalaStyle.taut](../examples/ScalaStyle.taut) and use **Go to Definition**
 
 **Find All References** searches open buffers and closed `.taut` files below the workspace roots. It skips generated directories such as `target` and `dist`. **Document Highlight** works within the current file. Open the project folder to include closed files.
 
-Use **Rename Symbol** on a workspace function, property, parameter or local value to preview edits across files. Save new files first. The server checks the proposed sources in memory before returning edits. It refuses operator aliases, external libraries and potentially conflicting names. It never writes the source files itself.
+Use **Rename Symbol** on a workspace function, property, type, constructor, parameter or local value to preview edits across files. Names inside `${...}` in strings change too. Save new files first. The server checks the proposed sources in memory before returning edits. It refuses operator aliases, external libraries and potentially conflicting names. It never writes the source files itself.
+
+## Completion
+
+Completion follows the types at the cursor. After a dot it lists the fields and methods of the value, including methods that take the value as their first argument. In other places, names that fit the expected type come first. Each entry shows its signature and the comment above its declaration.
+
+- Completion works while the rest of the declaration is unfinished. An unbalanced bracket earlier in the file can prevent it.
+- Names from modules that are not imported are offered as well. Accepting one adds the `import`.
+- After `case` it lists the constructors that the `match` does not cover yet, and one entry that adds all of them.
+- In a proof it lists tactics and the hypotheses in scope.
+
+## Ownership
+
+Native programs have no garbage collector, so every value has [one owner](OWNERSHIP.md). The editor shows what the checker found.
+
+- **Parameters** are marked `own`, `borrow` or `once`. A parameter without a mark is copied. The marks are inlay hints and not part of the file. They stay while the file has errors and are updated when it checks again.
+- **Hover** on a function shows how it takes each argument.
+- **Diagnostics** report a value that is used after it was moved. The quick fix **Pass a copy** inserts `.clone` at a place where the file then checks with fewer errors.
+
+These errors only prevent native builds, so they appear as information by default. Two VS Code settings change this.
+
+| Setting | Values |
+| --- | --- |
+| `tautic.ownership.diagnostics` | `information` (default), `warning`, `error`, `off` |
+| `tautic.ownership.hints` | `true` (default), `false` |
+
+In Zed, enable inlay hints and pass the same settings to the language server.
+
+```json
+{ "lsp": { "tautic": { "initialization_options": { "ownership": { "diagnostics": "warning", "hints": true } } } } }
+```
 
 ## Parameter hints
 
