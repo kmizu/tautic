@@ -35,8 +35,11 @@
     "colDesc": "Description",
     "footerLeft": "Tautic — vérificateur de programmes à la syntaxe à accolades de Scala 3",
     "footerRight": "Code source et suivi des problèmes sur GitHub",
-    "homeSubtitle": "Un vérificateur de programmes pratique, à types dépendants et conçu pour l'IA, avec la syntaxe à accolades de Scala 3. Il offre des contrats requires/ensures, l'abstraction @ground, des machines à états vérifiées, la recherche immédiate de contre-exemples (E090), des effets algébriques additifs (T + E!), des services HTTP et l'extraction vers 5 langages avec effacement des preuves.",
-    "homeMeta": "Noyau CIC sans axiome · Bibliothèque standard et exemples vérifiés · Vérificateur de modèles BFS intégré · Compilation vers C11 et JDK 25",
+    "homeHeadline": "Écrivez des programmes. Prouvez qu'ils sont corrects.",
+    "homeSubtitle": "Tautic est un langage de programmation doté d'un vérificateur de preuves intégré. Indiquez ce que votre code doit garantir, et un petit noyau le vérifie pour toutes les entrées possibles, pas seulement celles que vous avez testées.",
+    "homeTour": "Commencer la visite de 15 minutes",
+    "homePlayground": "Essayer dans le navigateur",
+    "homeAnswer": "Réponse de Tautic",
     "homeStartTitle": "Vous découvrez Tautic ? Commencez ici",
     "homeStartDesc": "Aucune connaissance en théorie des types n'est nécessaire. Choisissez un point de départ selon ce que vous voulez faire en premier :",
     "trackBeginnerTitle": "01 Visite guidée (15 min)",
@@ -64,7 +67,8 @@
     "languageLabel": "Langue",
     "notTranslated": "Cette page n'est pas encore traduite. L'original en anglais est affiché.",
     "outdated": "L'original en anglais a changé depuis cette traduction. Certains détails peuvent être dépassés.",
-    "viewEnglish": "Voir en anglais"
+    "viewEnglish": "Voir en anglais",
+    "menu": "Menu"
   },
   "chapters": {
     "TUTORIAL.md": {

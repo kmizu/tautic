@@ -35,8 +35,11 @@
     "colDesc": "说明",
     "footerLeft": "Tautic — 采用 Scala 3 花括号语法的程序验证器",
     "footerRight": "在 GitHub 上查看源代码与问题跟踪",
-    "homeSubtitle": "实用的 AI 原生依赖类型程序验证器，采用 Scala 3 花括号语法。提供 requires/ensures 契约、@ground 抽象、经过验证的状态机、即时查找反例（E090）、可叠加的代数效应（T + E!）、HTTP 服务，并可擦除证明后提取为 5 种语言的代码。",
-    "homeMeta": "零公理的 CIC 内核 · 经过验证的标准库与示例 · 内置 BFS 模型检查 · 编译到 C11 和 JDK 25",
+    "homeHeadline": "编写程序，并证明它是正确的。",
+    "homeSubtitle": "Tautic 是一门内置证明检查器的编程语言。写下代码必须满足的性质，小巧的内核就会针对所有可能的输入进行检查，而不只是你测试过的那些。",
+    "homeTour": "开始 15 分钟入门之旅",
+    "homePlayground": "在浏览器中试用",
+    "homeAnswer": "Tautic 的回答",
     "homeStartTitle": "第一次使用 Tautic？从这里开始",
     "homeStartDesc": "不需要类型论背景。请根据你想先做的事选择起点：",
     "trackBeginnerTitle": "01 入门之旅（15 分钟）",
@@ -64,7 +67,8 @@
     "languageLabel": "语言",
     "notTranslated": "本页尚未翻译，现在显示英文原文。",
     "outdated": "本译文完成后，英文原文有更新，部分内容可能已经过时。",
-    "viewEnglish": "查看英文版"
+    "viewEnglish": "查看英文版",
+    "menu": "菜单"
   },
   "chapters": {
     "TUTORIAL.md": {

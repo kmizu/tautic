@@ -35,8 +35,11 @@
     "colDesc": "説明",
     "footerLeft": "Tautic — Scala 3 ブレース構文による依存型プログラム検証器",
     "footerRight": "ソースコード・Issue は GitHub にて公開",
-    "homeSubtitle": "Scala 3 ブレース構文で書ける実用的・AI ネイティブな依存型プログラム検証器です。requires/ensures 契約、@ground 抽象化、第一級 machine 状態機械、E090 反例探索、加算的エフェクト（T + E!）、ライブ HTTP 実行、そして 5 言語への 0 バイト証明消去抽出を備えています。",
-    "homeMeta": "公理 0 の CIC カーネル · 検証済みの標準ライブラリとサンプル · 内蔵 BFS モデル検査 · C11＆JDK 25 直接コンパイル",
+    "homeHeadline": "書いたプログラムの正しさを、証明できる。",
+    "homeSubtitle": "Tautic は、証明の検査器を内蔵したプログラミング言語です。コードが守るべき性質を書くと、テストした入力だけでなく、あり得るすべての入力について小さなカーネルが確かめます。",
+    "homeTour": "15 分の入門ツアーを始める",
+    "homePlayground": "ブラウザで試す",
+    "homeAnswer": "Tautic の答え",
     "homeStartTitle": "初めての方へ：おすすめ入門ルート",
     "homeStartDesc": "型理論の事前知識は不要です。目的に合わせて最初のガイドを選んでください。",
     "trackBeginnerTitle": "01 入門ツアー（最初の 15 分）",
@@ -64,7 +67,8 @@
     "languageLabel": "言語",
     "notTranslated": "このページはまだ翻訳されていません。英語の原文を表示しています。",
     "outdated": "この訳の後に英語の原文が更新されました。一部の内容が古い可能性があります。",
-    "viewEnglish": "英語で見る"
+    "viewEnglish": "英語で見る",
+    "menu": "メニュー"
   },
   "chapters": {}
 }

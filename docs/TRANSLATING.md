@@ -34,6 +34,16 @@ python3 scripts/check_translations.py --accept docs/fr/TUTORIAL.md
 3. Translate the two required pages, then run `--accept` on them.
 4. Add a column to the terms below and a link to the top of both READMEs.
 
+## Previewing the site
+
+```bash
+npm ci --prefix scripts/docs-fonts --ignore-scripts
+npm run build --prefix scripts/docs-fonts
+python3 -m http.server --directory docs
+```
+
+The first two commands copy the web fonts to `docs/assets/fonts/`, which is not committed. Without them the page falls back to system fonts. A language that needs its own font is listed in `loadFont` in `docs/assets/site.js` and in `docs/assets/site.css`.
+
 ## Style
 
 - Write what a programmer would say in that language. Rewrite a sentence rather than follow English word order.
