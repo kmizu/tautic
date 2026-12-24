@@ -10,6 +10,8 @@ Tout le code de ce guide se trouve dans un seul fichier exécutable : `examples/
 
 ## 0. Lancer votre premier programme vérifié
 
+La visite utilise les fichiers du dépôt. Pour écrire vos propres programmes, l'[installation en une commande](GETTING_STARTED.md) suffit.
+
 Installez **JDK 25** et **sbt**, puis lancez la visite depuis la racine du dépôt. Le script de lancement compile Tautic à la première utilisation :
 
 ```bash

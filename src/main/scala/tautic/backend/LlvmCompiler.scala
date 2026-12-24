@@ -47,6 +47,7 @@ object LlvmCompiler {
           Files.writeString(ll, ir)
           Files.writeString(c, runtime)
           val threads = if (windows) Nil else List("-pthread")
+          val libraries = if (windows) List("-lshell32") else Nil
           val runtimeInput = List("-x", "c", "-std=c11", "-D_GNU_SOURCE", "-fno-strict-aliasing", c.toString)
           val (exit, log) =
             if (!debug) {
@@ -56,7 +57,7 @@ object LlvmCompiler {
               try output(cmd ++ List("-O2", "-Xclang", "-disable-llvm-passes", "-Wno-override-module", "-c", "-emit-llvm",
                   ll.toString, "-o", bc.toString)) match {
                 case (0, _) => output(cmd ++ threads ++ List("-O2") ++ flags ++
-                  List("-Xclang", "-mlink-bitcode-file", "-Xclang", bc.toString) ++ runtimeInput ++ List("-o", exe.toString))
+                  List("-Xclang", "-mlink-bitcode-file", "-Xclang", bc.toString) ++ runtimeInput ++ List("-o", exe.toString) ++ libraries)
                 case failed => failed
               } finally Files.deleteIfExists(bc)
             }
@@ -65,7 +66,7 @@ object LlvmCompiler {
               val o = Files.createTempFile("tautic-runtime", ".o")
               try output(cmd ++ threads ++ List("-O2") ++ flags ++ List("-c") ++ runtimeInput ++ List("-o", o.toString)) match {
                 case (0, _) => output(cmd ++ threads ++ List("-O0", "-g", "-Wno-override-module") ++ flags ++
-                  List(ll.toString, o.toString, "-o", exe.toString))
+                  List(ll.toString, o.toString, "-o", exe.toString) ++ libraries)
                 case failed => failed
               } finally Files.deleteIfExists(o)
             }

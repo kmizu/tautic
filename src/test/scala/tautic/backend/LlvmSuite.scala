@@ -73,9 +73,13 @@ class LlvmSuite extends FunSuite {
   llvm("moves, borrows, copies, closures and Rc free every block once")(compare(resources.resolve("LlvmOwnership.taut"), _))
 
   llvm("reused blocks and texts never change a value that is still in use") { dir =>
-    val expected = Files.readString(resources.resolve("LlvmReuse.out")).replace("\n", System.lineSeparator)
-    for (flags <- List(checks, Nil))
-      assertEquals(execute(build(resources.resolve("LlvmReuse.taut"), dir.resolve("app"), flags).toString), (0, expected))
+    // Git may check the file out with CRLF.
+    def lines(text: String) = text.replace("\r\n", "\n")
+    val expected = lines(Files.readString(resources.resolve("LlvmReuse.out")))
+    for (flags <- List(checks, Nil)) {
+      val (exit, out) = execute(build(resources.resolve("LlvmReuse.taut"), dir.resolve("app"), flags).toString)
+      assertEquals((exit, lines(out)), (0, expected))
+    }
   }
 
   llvm("arrays, dictionaries and natural numbers match their definitions")(compare(resources.resolve("LlvmCollections.taut"), _))

@@ -1,5 +1,15 @@
 #!/bin/sh
 set -eu
-root=$(CDPATH= cd -P "$(dirname "$0")/.." && pwd)
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+root=$(CDPATH= cd -P "$(dirname "$self")/.." && pwd)
 export TAUTIC_STDLIB="${TAUTIC_STDLIB:-$root/stdlib}"
-exec java -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "$root/lib/*" tautic.Main "$@"
+java=$root/runtime/bin/java
+[ -x "$java" ] || java=java
+exec "$java" -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "$root/lib/*" tautic.Main "$@"

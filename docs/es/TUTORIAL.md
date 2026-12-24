@@ -10,6 +10,8 @@ Todo el código de esta guía está en un único archivo ejecutable: `examples/B
 
 ## 0. Ejecuta tu primer programa verificado
 
+El recorrido usa los archivos del repositorio. Para escribir tus propios programas basta con la [instalación de un solo comando](GETTING_STARTED.md).
+
 Instala **JDK 25** y **sbt**, y ejecuta el recorrido desde la raíz del repositorio. El script de inicio compila Tautic la primera vez que lo usas:
 
 ```bash

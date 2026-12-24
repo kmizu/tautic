@@ -8,6 +8,36 @@ Scala, TypeScript, Rust, Haskell 중 하나를 기본적으로 알고 있으면 
 
 ## 1. 설치, 명령줄 도구, Tautic Studio
 
+명령 하나로 현재 사용자에게 Tautic을 설치할 수 있습니다. Java가 포함되어 있으므로 미리 설치할 것은 없습니다.
+
+```bash
+# macOS / Linux
+curl -fsSL https://kmizu.github.io/tautic/install.sh | sh
+
+# Windows (PowerShell)
+irm https://kmizu.github.io/tautic/install.ps1 | iex
+```
+
+새 터미널을 열고 첫 프로그램을 만듭니다.
+
+```bash
+tautic init hello
+cd hello
+tautic run
+```
+
+| 하려는 일 | 방법 |
+| --- | --- |
+| 업데이트 | 같은 명령을 다시 실행합니다 |
+| 버전 지정 | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --version X.Y.Z`. PowerShell에서는 먼저 `$env:TAUTIC_VERSION`을 설정합니다 |
+| macOS / Linux에서 제거 | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --uninstall` |
+| Windows에서 제거 | `%USERPROFILE%\.tautic` 폴더를 삭제하고 사용자 PATH에서 그 안의 `bin`을 지웁니다 |
+| Scoop 사용 | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
+
+파일은 `~/.tautic`에 설치되고, 그 안의 `bin` 디렉터리가 PATH에 추가됩니다. 설치 스크립트는 내려받은 파일을 SHA-256으로 확인합니다. Linux(x64, arm64, glibc), macOS(Apple Silicon, Intel), Windows(x64)를 지원합니다. Alpine Linux 같은 다른 시스템에서는 JDK 25를 설치하고 [릴리스 페이지](https://github.com/kmizu/tautic/releases)의 `tautic-cli`를 사용하세요. `tautic doctor`로 설치 상태를 확인할 수 있습니다. 네이티브 실행 파일을 만들려면 C 컴파일러도 필요합니다.
+
+### 소스에서 빌드하기
+
 소스에서 Tautic을 빌드하려면 JDK 25와 `sbt`가 필요합니다. 다음 명령으로 환경을 확인합니다.
 
 ```bash
