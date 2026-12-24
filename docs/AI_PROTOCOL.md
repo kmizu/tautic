@@ -76,6 +76,10 @@ Reconstruct a clean, pasteable Scala 3 `by { ... }` tactic script from any solve
 ```json
 {"id": 7, "method": "getProofTrace", "params": {"stateId": 5}}
 ```
+The results of `step` and `getProofTrace` have a `moves` array. A move says which goal was solved, with which term, and which goals opened. A tactic that runs other tactics gives several moves, and an automatic tactic can give one move with the whole proof:
+```json
+{"goal": 0, "term": "(n: Nat) => ?myProperty", "opened": [1]}
+```
 
 ### `inspectHoles`
 ```json

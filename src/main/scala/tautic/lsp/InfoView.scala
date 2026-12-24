@@ -45,6 +45,7 @@ private[tautic] final class InfoView(trace: ProofTrace, env: Option[ElabEnv], er
       "provisional" -> Json.Bool(state.provisional),
       "goals" -> Json.Arr(state.goals.map(_.toJson(state.env.kernelEnv))),
       "remaining" -> step.flatMap(_.after.toOption).map(s => Json.Num(s.goals.size)).getOrElse(Json.Null),
+      "moves" -> Json.Arr(step.toList.flatMap(_.moves).map(_.toJson)),
       "suggestions" -> Json.Arr(suggestions.map(_.toJson)),
       "diagnostic" -> problem.map(d => Json.Str(diagnostic(d))).getOrElse(Json.Null)
     )

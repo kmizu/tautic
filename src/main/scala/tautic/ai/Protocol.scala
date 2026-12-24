@@ -234,6 +234,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
                           "proofTerm" -> Json.Str(Pretty.show(proofTerm)),
                           "axiomsUsed" -> Json.Arr(defEntry.axiomsUsed.toList.sorted.map(Json.Str(_))),
                           "isAxiomFree" -> Json.Bool(defEntry.axiomsUsed.isEmpty),
+                          "moves" -> Json.Arr(nextState.movesSince(node.proofState).map(_.toJson)),
                           "openGoals" -> Json.Arr(Nil)
                         )
                       )
@@ -247,6 +248,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
                   "parentStateId" -> Json.Num(stateId),
                   "isSolved" -> Json.Bool(false),
                   "kernelVerified" -> Json.Bool(false),
+                  "moves" -> Json.Arr(nextState.movesSince(node.proofState).map(_.toJson)),
                   "openGoals" -> Json.Arr(nextState.openGoals.map(_.toJson(nextEnv.kernelEnv))),
                   "suggestions" -> Json.Arr(suggestions.map(_.toJson))
                 )
@@ -305,7 +307,8 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
         "propertyName" -> Json.Str(leafNode.propertyName),
         "isSolved" -> Json.Bool(leafNode.proofState.isSolved),
         "steps" -> Json.Arr(orderedSteps.map(Json.Str(_))),
-        "script" -> Json.Str(script)
+        "script" -> Json.Str(script),
+        "moves" -> Json.Arr(leafNode.proofState.refinements.reverse.map(_.toJson))
       )
     )
   }

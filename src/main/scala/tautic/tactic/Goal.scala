@@ -17,6 +17,10 @@ final case class ProofGoal(
   def hole: Term =
     Holes.hole(goalId, localCtx.depth, label.drop(label.lastIndexOf(':') + 1).filter(c => c.isLetterOrDigit || c == '_'))
 
+  /** The goals whose holes occur in the statement. */
+  def namedGoals: Set[Int] =
+    (targetType :: localCtx.entries.flatMap(e => e.ty :: e.value.toList)).flatMap(Holes.ids).toSet
+
   /** Apply `f` to the statement: the types and values of the context, and the target. */
   def mapStatement(f: Term => Term): ProofGoal = copy(
     localCtx = LocalCtx(localCtx.entries.map(e => e.copy(ty = f(e.ty), value = e.value.map(f)))),
@@ -98,10 +102,22 @@ final case class ProofGoal(
 }
 
 /**
- * How one goal was solved: `term` is stated in the goal's context, with a hole for each goal it opened.
- * `complete` terms have no hole, so nothing has to be looked for in them.
+ * One move of a proof: `goal` was solved with `term`, which has a hole for each goal in `opened`.
+ * Every tactic is recorded as a sequence of moves, so a proof can be rebuilt without running tactics.
  */
-final case class Refinement(goalId: Int, term: Term, complete: Boolean)
+final case class Refinement(goal: ProofGoal, term: Term, opened: List[ProofGoal]) {
+  /** Most terms that solve a goal have no holes, and nothing has to be filled in them. */
+  private lazy val hasHoles: Boolean = Holes.ids(term).nonEmpty
+
+  private[tactic] def filled(solutions: Map[Int, Term]): Term =
+    if (hasHoles) Holes.fill(term)(solutions.get) else term
+
+  def toJson: Json = Json.obj(
+    "goal" -> Json.Num(goal.goalId),
+    "term" -> Json.Str(Pretty.show(term, goal.localCtx.names)),
+    "opened" -> Json.Arr(opened.map(g => Json.Num(g.goalId)))
+  )
+}
 
 /**
  * Immutable proof state: a proof of `root` with a hole for each open goal.
@@ -131,7 +147,7 @@ final case class ProofState(
   /** The whole proof, with `initialSolutions` in place of the goals that they solve. */
   def reconstruct(initialSolutions: Map[Int, Term]): Term =
     refinements.foldLeft(initialSolutions) { (solutions, step) =>
-      solutions + (step.goalId -> (if (step.complete) step.term else Holes.fill(step.term)(solutions.get)))
+      solutions + (step.goal.goalId -> step.filled(solutions))
     }.getOrElse(root.goalId, root.hole)
 
   /** The proof so far, with a hole for each open goal. */
@@ -171,8 +187,10 @@ final case class ProofState(
         } yield before.addAxiom(AxiomEntry(constant(goal.goalId), closed))
       }
     val statement = root.mapStatement(constants)
+    // Goals outside this proof matter only where it names them.
+    val used = openGoals ++ (root.namedGoals ++ Holes.ids(partialProof)).flatMap(goals.get)
     for {
-      env <- goals.values.foldLeft[Either[KernelError, KernelEnv]](Right(kernelEnv))((e, g) => e.flatMap(add(_, g, Set.empty)))
+      env <- used.foldLeft[Either[KernelError, KernelEnv]](Right(kernelEnv))((e, g) => e.flatMap(add(_, g, Set.empty)))
       _ <- TypeChecker.check(env, statement.localCtx, constants(partialProof), statement.targetType)
     } yield ()
   }
@@ -199,22 +217,65 @@ final case class ProofState(
         else openGoals.tail
       ),
       nextGoalId = newNextGoalId,
-      refinements = Refinement(solved, term, complete = newSubgoals.isEmpty && shared.isEmpty) :: refinements,
+      refinements = Refinement(openGoals.head, term, newSubgoals) :: refinements,
       usedSorry = usedSorry || markSorry,
       shared = (if (named) shared - solved ++ newSubgoals.map(_.goalId) else shared) ++ newShared
     )
   }
 
-  /** Start a separate proof that can later take the place of a goal here. */
-  def subproof(localCtx: LocalCtx, targetType: Term, label: String): ProofState =
-    ProofState.startingAt(nextGoalId, localCtx, targetType, label).copy(enclosing = openGoals ++ enclosing)
-
   /** Start a separate proof of the focused goal. `absorb` puts its result back. */
-  def isolateHead: ProofState = subproof(openGoals.head.localCtx, openGoals.head.targetType, openGoals.head.label)
+  def isolateHead: ProofState =
+    ProofState(openGoals.head, List(openGoals.head), nextGoalId, Nil, enclosing = openGoals.tail ++ enclosing)
 
-  /** Solve the focused goal with a proof from `isolateHead`. Goals that are still open there become goals here. */
-  def absorb(proof: ProofState): ProofState =
-    replaceHead(proof.openGoals, _ => proof.partialProof, proof.nextGoalId, proof.usedSorry, proof.shared)
+  /** Add the moves of a proof from `isolateHead`. Goals that are still open there take the place of the goal here. */
+  def absorb(goalId: Int, proof: ProofState): ProofState = {
+    val named = shared(goalId)
+    lazy val term = proof.partialProof
+    val goals = openGoals.flatMap { g =>
+      if (g.goalId == goalId) proof.openGoals
+      else if (named) List(g.mapStatement(Holes.fill(_)(id => Option.when(id == goalId)(term))))
+      else List(g)
+    }
+    copy(
+      openGoals = goals,
+      nextGoalId = proof.nextGoalId,
+      refinements = proof.refinements ++ refinements,
+      usedSorry = usedSorry || proof.usedSorry,
+      shared = (if (named) shared - goalId ++ proof.openGoals.map(_.goalId) else shared) ++ proof.shared
+    )
+  }
+
+  /** The moves that lead from `before` to this state, oldest first. */
+  def movesSince(before: ProofState): List[Refinement] =
+    refinements.take(refinements.length - before.refinements.length).reverse
+
+  /**
+   * Apply one recorded move. This is the whole meaning of a tactic step: the term must have the type
+   * that the goal states, for any way to solve the goals that it opens.
+   */
+  def play(kernelEnv: KernelEnv, move: Refinement): Either[KernelError, ProofState] = {
+    val id = move.goal.goalId
+    focusGoal(id).toRight(KernelError("T001", s"Goal $id is not open")).flatMap { focused =>
+      val fresh = move.opened.map(_.goalId)
+      if (fresh.exists(_ < nextGoalId) || fresh.distinct.length != fresh.length)
+        Left(KernelError("T001", s"The goals that solve goal $id must be new"))
+      else {
+        val alone = focused.isolateHead
+        val next = alone.replaceHead(move.opened, _ => move.term, (nextGoalId :: fresh.map(_ + 1)).max, newShared = named(move.opened))
+        next.validate(kernelEnv).map(_ => absorb(id, next))
+      }
+    }
+  }
+
+  /** The goals in `among` that a statement in `among` names. */
+  private def named(among: List[ProofGoal]): Set[Int] =
+    among.flatMap(_.namedGoals).toSet.intersect(among.map(_.goalId).toSet)
+
+  /** Rebuild this state from its moves alone, checking each of them. No tactic, search or unification runs. */
+  def replay(kernelEnv: KernelEnv): Either[KernelError, ProofState] =
+    refinements.reverse.foldLeft[Either[KernelError, ProofState]](
+      Right(ProofState(root, List(root), root.goalId + 1, Nil, enclosing = enclosing))
+    )((state, move) => state.flatMap(_.play(kernelEnv, move)))
 
   /** Focus a specific goal by index (for multi-goal tactics or AI selection). */
   def focusGoal(goalId: Int): Option[ProofState] = {
@@ -231,12 +292,9 @@ final case class ProofState(
 object ProofState {
   /** The statement can come from inside another proof, so the new goals must not reuse the ids of its holes. */
   def initial(localCtx: LocalCtx, targetType: Term, label: String = "main"): ProofState = {
-    val named = (targetType :: localCtx.entries.flatMap(e => e.ty :: e.value.toList)).flatMap(Holes.ids)
-    startingAt(named.maxOption.fold(0)(_ + 1), localCtx, targetType, label)
-  }
-
-  private[tactic] def startingAt(firstId: Int, localCtx: LocalCtx, targetType: Term, label: String): ProofState = {
-    val rootGoal = ProofGoal(firstId, label, localCtx, targetType)
+    val goal = ProofGoal(0, label, localCtx, targetType)
+    val firstId = goal.namedGoals.maxOption.fold(0)(_ + 1)
+    val rootGoal = goal.copy(goalId = firstId)
     ProofState(root = rootGoal, openGoals = List(rootGoal), nextGoalId = firstId + 1, refinements = Nil)
   }
 }

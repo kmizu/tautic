@@ -130,6 +130,10 @@ class AiProtocolSuite extends FunSuite {
     assert(script.contains("intros(first, second, proofSecond)"))
     assert(script.contains("right"))
     assert(script.contains("exact(proofSecond)"))
+    val moves = traceRes.field("result").flatMap(_.field("moves")).flatMap(_.asArr).get
+    assertEquals(moves.head.field("goal"), Some(Json.Num(0)))
+    assertEquals(moves.last.field("term"), Some(Json.Str("proofSecond")))
+    assertEquals(moves.last.field("opened"), Some(Json.Arr(Nil)))
 
     // 9. Test batchStep and autoSolve!
     val startAuto = session.handleRequest(

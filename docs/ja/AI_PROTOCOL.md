@@ -92,6 +92,10 @@
 ```json
 {"id": 7, "method": "getProofTrace", "params": {"stateId": 5}}
 ```
+`step` と `getProofTrace` の結果には `moves` 配列があります。1 つの手は、どのゴールをどの項で解き、どのゴールが新しくできたかを表します。ほかのタクティクを動かすタクティクは複数の手になり、自動タクティクは証明全体を 1 つの手にすることがあります。
+```json
+{"goal": 0, "term": "(n: Nat) => ?myProperty", "opened": [1]}
+```
 
 ### `inspectHoles`
 

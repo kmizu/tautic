@@ -21,27 +21,8 @@ object Tactics {
     initialState: ProofState,
     tactics: List[TacticStmt],
     source: Option[Span] = None
-  ): Either[Diagnostic, (ElabEnv, ProofState)] = {
-    boundary {
-      var curEnv = env
-      var curState = initialState
-      val block = env.proofTrace.flatMap(trace => source.flatMap(trace.begin(_, env, initialState)))
-      for (stmt <- tactics) {
-        val result = block match {
-          case Some(b) => env.proofTrace.get.within(b)(step(curEnv, curState, stmt))
-          case None => step(curEnv, curState, stmt)
-        }
-        block.foreach(_.record(stmt, result))
-        result match {
-          case Left(err) => break(Left(err))
-          case Right((nextEnv, nextState)) =>
-            curEnv = nextEnv
-            curState = nextState
-        }
-      }
-      Right((curEnv, curState))
-    }
-  }
+  ): Either[Diagnostic, (ElabEnv, ProofState)] =
+    Machine.run(env, initialState, Machine.script(tactics, source))
 
   /**
    * Term-mode one-word automatic proof expression `prove`.
@@ -190,16 +171,14 @@ object Tactics {
     env: ElabEnv,
     state: ProofState,
     stmt: TacticStmt
-  ): Either[Diagnostic, (ElabEnv, ProofState)] = {
-    if (state.isSolved) {
-      stmt match {
-        case TacticStmt.Try(_, _) | TacticStmt.Repeat(_, _, _) | TacticStmt.AllGoals(_, _) =>
-          return Right((env, state))
-        case _ =>
-          return Left(Diagnostic(Diagnostic.Severity.Error, "T001", s"No open goals remaining for tactic", stmt.span))
-      }
-    }
+  ): Either[Diagnostic, (ElabEnv, ProofState)] = Machine.run(env, state, List(Machine.Instr.Run(stmt)))
 
+  /** Run a tactic that solves the focused goal with a term. `Machine` defines the combinators. */
+  private[tactic] def perform(
+    env: ElabEnv,
+    state: ProofState,
+    stmt: TacticStmt
+  ): Either[Diagnostic, (ElabEnv, ProofState)] = {
     stmt match {
       case TacticStmt.Intro(names, span)                => tacticIntro(env, state, names, span)
       case TacticStmt.Exact(expr, span)                 => tacticExact(env, state, expr, span)
@@ -226,7 +205,7 @@ object Tactics {
       case TacticStmt.Contradiction(span)                        => tacticContradiction(env, state, span)
       case TacticStmt.Discriminate(hypOpt, span)                 => tacticDiscriminate(env, state, hypOpt, span)
       case TacticStmt.Injection(hypExpr, names, span)            => tacticInjection(env, state, hypExpr, names, span)
-      case TacticStmt.Have(name, propTy, proof, span)            => tacticHave(env, state, name, propTy, proof, span)
+      case TacticStmt.Have(name, propTy, proof, span)            => tacticHave(env, state, name, propTy)
       case TacticStmt.Unfold(defName, span)                      => tacticUnfold(env, state, defName, span)
       case TacticStmt.Simp(extras, useLocals, target, span)      => tacticSimpTarget(env, state, extras, useLocals, target, span)
       case TacticStmt.Arith(span)                                => ArithTactic.solve(env, state, span)
@@ -240,14 +219,10 @@ object Tactics {
       case TacticStmt.SmartInduction(target, span)               => tacticSmartInduction(env, state, target, span)
       case TacticStmt.Decide(span)                               => tacticDecide(env, state, span)
       case TacticStmt.Assumption(span)                           => tacticAssumption(env, state, span)
-      case TacticStmt.Try(body, span)                            => tacticTry(env, state, body, span)
-      case TacticStmt.Repeat(body, maxSteps, span)               => tacticRepeat(env, state, body, maxSteps.getOrElse(32), span)
-      case TacticStmt.AllGoals(body, span)                       => tacticAllGoals(env, state, body, span)
-      case TacticStmt.First(branches, span)                      => tacticFirst(env, state, branches, span)
-      case TacticStmt.SeqAll(first, after, span)                 => tacticSeqAll(env, state, first, after, span)
-      case TacticStmt.Block(stmts, span) => runScript(env, state, stmts, Some(span))
       case TacticStmt.Sorry(span)                                => tacticSorry(env, state, span)
       case TacticStmt.Hole(nameOpt, span)                        => tacticHole(env, state, nameOpt, span)
+      case TacticStmt.Try(_, _) | TacticStmt.Repeat(_, _, _) | TacticStmt.AllGoals(_, _) | TacticStmt.First(_, _) |
+          TacticStmt.SeqAll(_, _, _) | TacticStmt.Block(_, _) => step(env, state, stmt)
     }
   }
 
@@ -463,12 +438,11 @@ object Tactics {
       g.copy(localCtx = LocalCtx(entries), targetType = holes(g.targetType, g.localCtx.depth))
     }
     val ids = goals.map(_.goalId).toSet
-    val named = goals.flatMap(g => (g.targetType :: g.localCtx.entries.flatMap(e => e.ty :: e.value.toList)).flatMap(Holes.ids))
     state.replaceHead(
       goals,
       _ => holes(term, state.openGoals.head.localCtx.depth),
       state.nextGoalId + goals.length,
-      newShared = named.toSet.intersect(ids)
+      newShared = goals.flatMap(_.namedGoals).toSet.intersect(ids)
     )
   }
 
@@ -1440,7 +1414,7 @@ object Tactics {
         nextId
       )
 
-      runExplicitCaseBranches(env1, nextState, indEntry.constructors.map(_.name), caseMap, span)
+      Right((env1, nextState))
     } else {
       // `cases(target)` without induction hypotheses
       val instIndices = indEntry.instantiateIndices(paramTerms)
@@ -1510,7 +1484,7 @@ object Tactics {
             nextId
           )
 
-          runExplicitCaseBranches(env1, nextState, indEntry.constructors.map(_.name), caseMap, span)
+          Right((env1, nextState))
 
         case Some(eqHypName) =>
           // Equation-preserving case split: `cases(expr, eqHypName)`
@@ -1563,7 +1537,7 @@ object Tactics {
             nextId
           )
 
-          runExplicitCaseBranches(env1, nextState, indEntry.constructors.map(_.name), caseMap, span)
+          Right((env1, nextState))
       }
     }
   }
@@ -1653,42 +1627,6 @@ object Tactics {
         subId + 1
       )
       (nextEnv, nextState)
-    }
-  }
-
-  private def runExplicitCaseBranches(
-    env: ElabEnv,
-    stateAfterSplit: ProofState,
-    ctorNames: List[String],
-    caseMap: Map[String, TacticCaseBranch],
-    span: Span
-  ): Either[Diagnostic, (ElabEnv, ProofState)] = {
-    if (caseMap.isEmpty) return Right((env, stateAfterSplit))
-    boundary {
-      var curEnv = env
-      var curState = stateAfterSplit
-      val goalIdsForCases = stateAfterSplit.openGoals.take(ctorNames.length).map(_.goalId)
-      for ((ctorName, goalId) <- ctorNames.zip(goalIdsForCases)) {
-        caseMap.get(ctorName).foreach { branch =>
-          curState.focusGoal(goalId) match {
-            case Some(focused) =>
-              val remainingBefore = focused.openGoals.tail.map(_.goalId).toSet
-              runScript(curEnv, focused, branch.body, Some(branch.span)) match {
-                case Left(err) => break(Left(err))
-                case Right((nextEnv, afterBranch)) =>
-                  curEnv = nextEnv
-                  curState = afterBranch
-                  val stillOpen = afterBranch.openGoals.filterNot(g => remainingBefore.contains(g.goalId))
-                  if (stillOpen.nonEmpty) {
-                    val msg = stillOpen.map(_.formatHuman(curEnv.kernelEnv)).mkString("\n")
-                    break(Left(Diagnostic(Diagnostic.Severity.Error, "T023", s"Case '$ctorName' left unsolved goal(s):\n$msg", branch.span)))
-                  }
-              }
-            case None => ()
-          }
-        }
-      }
-      Right((curEnv, curState))
     }
   }
 
@@ -2098,39 +2036,25 @@ object Tactics {
     }
   }
 
+  /** `have(name: T) { ... }` opens a goal for `T`, and the goal after it can use `name`. */
   private def tacticHave(
     env: ElabEnv,
     state: ProofState,
     hypName: String,
-    propTypeExpr: SurfaceExpr,
-    proofStmts: List[TacticStmt],
-    span: Span
+    propTypeExpr: SurfaceExpr
   ): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head
     val metaCtx = new MetaContext()
-    Elaborator.elaborateType(env, metaCtx, goal.localCtx, propTypeExpr).flatMap { rawPropTy =>
+    Elaborator.elaborateType(env, metaCtx, goal.localCtx, propTypeExpr).map { rawPropTy =>
       val propTy = metaCtx.zonk(rawPropTy, goal.localCtx.depth)
-      val haveState = state.subproof(goal.localCtx, propTy, label = s"have:$hypName")
-      runScript(env, haveState, proofStmts, Some(span)).flatMap { case (nextEnv, doneHave) =>
-        if (!doneHave.isSolved) {
-          val msg = doneHave.openGoals.map(_.formatHuman(nextEnv.kernelEnv)).mkString("\n")
-          Left(Diagnostic(Diagnostic.Severity.Error, "T037", s"'have($hypName)' proof incomplete:\n$msg", span))
-        } else {
-          doneHave.buildProofTerm match {
-            case Left(err) => Left(Diagnostic(Diagnostic.Severity.Error, "T037", err, span))
-            case Right(haveProof) =>
-              val subId = state.nextGoalId
-              val subCtx = goal.localCtx.push(hypName, propTy, Some(haveProof))
-              val subGoal = ProofGoal(subId, goal.label, subCtx, Term.shift(goal.targetType, 1))
-              val nextState = state.replaceHead(
-                List(subGoal),
-                holes => Term.Let(hypName, propTy, haveProof, holes(subId)),
-                subId + 1
-              )
-              Right((nextEnv, nextState))
-          }
-        }
-      }
+      val proof = ProofGoal(state.nextGoalId, s"have:$hypName", goal.localCtx, propTy)
+      val rest = ProofGoal(proof.goalId + 1, goal.label, goal.localCtx.push(hypName, propTy, Some(proof.hole)), Term.shift(goal.targetType, 1))
+      (env, state.replaceHead(
+        List(proof, rest),
+        holes => Term.Let(hypName, propTy, holes(proof.goalId), holes(rest.goalId)),
+        rest.goalId + 1,
+        newShared = Set(proof.goalId)
+      ))
     }
   }
 
@@ -2533,125 +2457,6 @@ object Tactics {
     Right((env, state.replaceHead(List(subGoal), holes => holes(subId), subId + 1)))
   }
 
-  private def runOnSelectedGoals(
-    env: ElabEnv,
-    state: ProofState,
-    targetGoalIds: List[Int],
-    body: List[TacticStmt]
-  ): Either[Diagnostic, (ElabEnv, ProofState)] = boundary {
-    var curEnv = env
-    var curState = state
-    val results = scala.collection.mutable.Map.empty[Int, List[Int]]
-    for (gid <- targetGoalIds) {
-      curState.focusGoal(gid) match {
-        case None => ()
-        case Some(focused) =>
-          runScript(curEnv, focused.isolateHead, body) match {
-            case Left(err) => break(Left(err))
-            case Right((nextEnv, singleAfter)) =>
-              env.proofTrace.foreach(_.recordChildren(gid, singleAfter.openGoals))
-              curEnv = nextEnv
-              curState = focused.absorb(singleAfter)
-              results(gid) = singleAfter.openGoals.map(_.goalId)
-          }
-      }
-    }
-    // What is left of each goal stays where the goal was.
-    val order = state.openGoals.flatMap(g => results.getOrElse(g.goalId, List(g.goalId)))
-    val byId = curState.openGoals.map(g => g.goalId -> g).toMap
-    Right((curEnv, curState.copy(openGoals = order.map(byId))))
-  }
-
-  private def tacticSeqAll(
-    env: ElabEnv,
-    state: ProofState,
-    first: TacticStmt,
-    after: TacticStmt,
-    span: Span
-  ): Either[Diagnostic, (ElabEnv, ProofState)] = {
-    val _ = span
-    val tailGoalIds = state.openGoals.tail.map(_.goalId).toSet
-    step(env, state, first).flatMap { case (env1, state1) =>
-      val newSubgoalIds = state1.openGoals.map(_.goalId).filterNot(tailGoalIds.contains)
-      if (newSubgoalIds.isEmpty) Right((env1, state1))
-      else runOnSelectedGoals(env1, state1, newSubgoalIds, List(after))
-    }
-  }
-
-  private def tacticAllGoals(
-    env: ElabEnv,
-    state: ProofState,
-    body: List[TacticStmt],
-    span: Span
-  ): Either[Diagnostic, (ElabEnv, ProofState)] = {
-    val _ = span
-    runOnSelectedGoals(env, state, state.openGoals.map(_.goalId), body)
-  }
-
-  private def tacticTry(
-    env: ElabEnv,
-    state: ProofState,
-    body: List[TacticStmt],
-    span: Span
-  ): Either[Diagnostic, (ElabEnv, ProofState)] = {
-    val _ = span
-    val headId = state.openGoals.head.goalId
-    runOnSelectedGoals(env, state, List(headId), body) match {
-      case Right(res) => Right(res)
-      case Left(_)    => Right((env, state))
-    }
-  }
-
-  private def tacticRepeat(
-    env: ElabEnv,
-    state: ProofState,
-    body: List[TacticStmt],
-    maxSteps: Int,
-    span: Span
-  ): Either[Diagnostic, (ElabEnv, ProofState)] = {
-    val _ = span
-    var curEnv = env
-    var curState = state
-    var steps = 0
-    var continuing = true
-    while (continuing && steps < maxSteps && !curState.isSolved) {
-      val prevGoal = curState.openGoals.head
-      val prevCount = curState.openGoals.length
-      runOnSelectedGoals(curEnv, curState, List(prevGoal.goalId), body) match {
-        case Right((nextEnv, nextState)) =>
-          val unchanged =
-            nextState.openGoals.length == prevCount &&
-              nextState.openGoals.headOption.exists(g => g.targetType == prevGoal.targetType && g.localCtx == prevGoal.localCtx)
-          if (unchanged) {
-            continuing = false
-          } else {
-            curEnv = nextEnv
-            curState = nextState
-            steps += 1
-          }
-        case Left(_) =>
-          continuing = false
-      }
-    }
-    Right((curEnv, curState))
-  }
-
-  private def tacticFirst(
-    env: ElabEnv,
-    state: ProofState,
-    branches: List[List[TacticStmt]],
-    span: Span
-  ): Either[Diagnostic, (ElabEnv, ProofState)] = boundary {
-    val headId = state.openGoals.head.goalId
-    for (br <- branches) {
-      runOnSelectedGoals(env, state, List(headId), br) match {
-        case Right(res) => break(Right(res))
-        case Left(_)    => ()
-      }
-    }
-    Left(Diagnostic(Diagnostic.Severity.Error, "T074", "All branches of 'first { ... }' failed", span))
-  }
-
   /**
    * Complete intuitionistic propositional logic solver (`tauto`) with 0 axioms.
    * Handles `True`, `False`, `And`, `Or`, `Iff`, `Not`, `=>`, hypothesis splitting,
@@ -2661,11 +2466,7 @@ object Tactics {
     val goal = state.openGoals.head
     val single = state.isolateHead
     tautoSearch(env, single, depth = 10, destructedLevels = Set.empty, span) match {
-      case Some((nextEnv, solved)) if solved.isSolved =>
-        solved.buildProofTerm match {
-          case Right(pt) => Right((nextEnv, state.replaceHead(Nil, _ => pt, state.nextGoalId)))
-          case Left(err) => Left(Diagnostic(Diagnostic.Severity.Error, "T076", s"'tauto' proof reconstruction failed: $err", span))
-        }
+      case Some((nextEnv, solved)) if solved.isSolved => Right((nextEnv, state.absorb(goal.goalId, solved)))
       case _ =>
         Left(Diagnostic(Diagnostic.Severity.Error, "T076", s"'tauto' could not prove propositional goal:\n${goal.formatHuman(env.kernelEnv)}", span))
     }
@@ -2686,11 +2487,10 @@ object Tactics {
       var curEnv = env
       var curState = state
       for (g <- state.openGoals) {
-        val focused = curState.focusGoal(g.goalId).get
-        tautoSearch(curEnv, focused.isolateHead, depth, destructedLevels, span) match {
+        tautoSearch(curEnv, curState.focusGoal(g.goalId).get.isolateHead, depth, destructedLevels, span) match {
           case Some((nextEnv, done)) if done.isSolved =>
             curEnv = nextEnv
-            curState = focused.absorb(done)
+            curState = curState.absorb(g.goalId, done)
           case _ => break(None)
         }
       }

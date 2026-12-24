@@ -26,6 +26,14 @@ class ProofStateSuite extends FunSuite {
       }
       checked += 1
     }
+    // The moves alone must rebuild each finished proof, and the kernel must accept every move.
+    for (block <- trace.entries; last <- block.steps.lastOption; snapshot <- last.after) {
+      val state = snapshot.state
+      val replayed = state.replay(snapshot.env.kernelEnv).fold(
+        error => fail(s"$file:${block.span.start.line} cannot be replayed: ${error.code} ${error.message}"), identity)
+      assertEquals(replayed.partialProof, state.partialProof)
+      assertEquals(replayed.openGoals.map(_.goalId).toSet, state.openGoals.map(_.goalId).toSet)
+    }
     assert(checked > 0 || !required, s"No tactic steps recorded in $file")
     trace
   }
@@ -76,6 +84,29 @@ class ProofStateSuite extends FunSuite {
       List(List("A", "B"), List("B"), Nil))
     assertEquals(targets("split\nall { intro(p) }\nexact(ha)\nexact(hb)", "A: Prop, B: Prop, ha: A, hb: B", "(A => A) /\\ (B => B)"),
       List(List("A => A", "B => B"), List("A", "B"), List("B"), Nil))
+  }
+
+  test("a choice keeps the first alternative that succeeds, and undoes the ones that fail") {
+    val either = targets("first { { left; exact(hb) } | { right } }\nexact(hb)", "A: Prop, B: Prop, hb: B", "A \\/ B")
+    assertEquals(either, List(List("B"), Nil))
+    assertEquals(targets("try { split; exact(hb) }\nsplit\nexact(ha)\nexact(hb)", "A: Prop, B: Prop, ha: A, hb: B", "A /\\ B").head,
+      List("A and B"))
+  }
+
+  test("a tactic in one case cannot see the goals of the other cases") {
+    val failed = Elaborator.checkSource("test.taut", """import Prelude.*
+      |property one(b: Bool, P: Prop, p: P): P = by {
+      |  cases(b) {
+      |    case True => { all { exact(p) } }
+      |  }
+      |}""".stripMargin, ElabEnv(searchPaths = List(Paths.get("stdlib"))))
+    assertEquals(failed.left.toOption.map(_.code), Some("E020"))
+  }
+
+  test("a move is checked when it is replayed") {
+    val wrong = opened.copy(refinements = List(Refinement(start.root, Term.Lam("h", p, p), Nil)), openGoals = Nil)
+    assert(wrong.replay(env).isLeft)
+    assertEquals(opened.replay(env).map(_.partialProof), Right(opened.partialProof))
   }
 
   test("refine solves a goal with a term whose holes become goals") {

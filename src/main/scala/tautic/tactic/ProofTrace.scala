@@ -11,12 +11,12 @@ final class ProofTrace(val file: String) {
   private val blocks = ArrayBuffer.empty[Block]
   private var active: Option[Block] = None
 
-  private[tactic] def recordChildren(id: Int, goals: List[ProofGoal]): Unit =
-    active.foreach(_.outputs(id) = goals.map(_.goalId))
+  private[tactic] def recordChildren(block: Option[Block], id: Int, goals: List[ProofGoal]): Unit =
+    block.orElse(active).foreach(_.outputs(id) = goals.map(_.goalId))
 
-  private[tactic] def within[A](b: Block)(run: => A): A = {
+  private[tactic] def within[A](b: Option[Block])(run: => A): A = {
     val outer = active
-    active = Some(b)
+    active = b.orElse(outer)
     try run finally active = outer
   }
 
@@ -27,10 +27,11 @@ final class ProofTrace(val file: String) {
 
   def holes: Vector[(Span, Snapshot)] = termHoles.toVector
 
-  def begin(scope: Span, env: ElabEnv, state: ProofState): Option[Block] = {
+  def begin(scope: Span, env: ElabEnv, state: ProofState, inside: Option[Block]): Option[Block] = {
     Option.when(scope.file == file) {
-      val block = new Block(scope, snapshot(env, state), active)
-      active.foreach(_.nested += block)
+      val parent = inside.orElse(active)
+      val block = new Block(scope, snapshot(env, state), parent)
+      parent.foreach(_.nested += block)
       blocks += block
       block
     }
@@ -66,7 +67,10 @@ object ProofTrace {
     case _ => t.productPrefix.head.toLower.toString + t.productPrefix.tail
   }
   final case class Step(span: Span, before: Snapshot, after: Either[Diagnostic, Snapshot],
-                        rule: String, branches: List[Block], outputs: Map[Int, List[Int]])
+                        rule: String, branches: List[Block], outputs: Map[Int, List[Int]]) {
+    /** What the tactic did to the proof. */
+    def moves: List[Refinement] = after.toOption.toList.flatMap(_.state.movesSince(before.state))
+  }
   final class Block(val span: Span, val initial: Snapshot, val parent: Option[Block]) {
     private[tactic] val nested = ArrayBuffer.empty[Block]
     private[tactic] val outputs = scala.collection.mutable.Map.empty[Int, List[Int]]
