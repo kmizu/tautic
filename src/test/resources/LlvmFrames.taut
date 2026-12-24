@@ -1,0 +1,23 @@
+object LlvmFrames {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import String.*
+
+  // The last call of `through` receives a function that lives in the frame of `through`.
+  def repeated(n: Nat, f: BigInt => BigInt, x: BigInt): BigInt = {
+    n match { case Nat.Zero => x case Nat.Succ(m) => repeated(m, f, f(x)) }
+  }
+  def through(n: Nat, g: BigInt => BigInt, k: BigInt): BigInt = { repeated(n, (x: BigInt) => g(x) + k, k) }
+  def twice(n: Nat, g: BigInt => BigInt, k: BigInt): BigInt = { through(n, (x: BigInt) => g(g(x)) - k, k + 1) }
+  def eachText(xs: List[String], f: String => String): List[String] = {
+    xs match { case [] => [] case x :: rest => f(x) :: eachText(rest, f) }
+  }
+  def marked(xs: List[String], g: String => String, mark: String): List[String] = {
+    eachText(xs, (x: String) => g(x) ++ mark)
+  }
+  def main: String = {
+    val numbers = strJoin(" ", [bigIntToString(through(5, (x: BigInt) => x * 2, 3z)), bigIntToString(twice(4, (x: BigInt) => x * 3 + 1, 100z))])
+    numbers ++ strJoin(",", marked(["a", "b"], (x: String) => "<" ++ x, ">"))
+  }
+}

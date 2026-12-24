@@ -22,6 +22,9 @@ V taut_nat_of_z(V n) {
   taut_panic("Nat too large");
 }
 
+/* `n` as a natural number, or 0 if it is negative. */
+INLINE V taut_nat_of_int(int64_t n) { return n < 0 ? WORD(0) : taut_nat((uint64_t)n, 0); }
+
 static size_t taut_array_bytes(size_t cap) {
   if (cap > SIZE_MAX / 16) taut_panic("Array too large");
   return sizeof(taut_array) + 8 * cap;
@@ -34,12 +37,12 @@ static taut_array *taut_array_new(size_t cap) {
   a->cap = cap;
   return a;
 }
-/* The element at `index`, or NULL. */
-INLINE V *taut_array_find(V a, V index) {
+/* The element at `index`, or NULL. The functions that end in `_at` take a plain number. */
+INLINE V *taut_array_at(V a, int64_t index) {
   taut_array *x = PTR(taut_array, a);
-  int64_t i = IS_WORD(index) ? (int64_t)index >> 1 : -1;
-  return i >= 0 && (uint64_t)i < x->len ? &x->items[i] : NULL;
+  return (uint64_t)index < x->len ? &x->items[index] : NULL;
 }
+INLINE V *taut_array_find(V a, V index) { return taut_array_at(a, IS_WORD(index) ? (int64_t)index >> 1 : -1); }
 V taut_array_push(V v, V value) {
   taut_array *a = PTR(taut_array, v);
   if (a->len == a->cap) {
@@ -87,18 +90,20 @@ V taut_array_fill(V count, V value) {
   return VAL(a);
 }
 V taut_array_size(V a) { return WORD(PTR(taut_array, a)->len); }
-V taut_array_get(V a, V index) {
-  V *at = taut_array_find(a, index);
+static inline V taut_array_copy(V *at) {
   if (!at) return WORD(taut_tag_none);
   V copy = IS_WORD(*at) ? *at : taut_clone(*at);
   return taut_make(taut_tag_some, 1, &copy);
 }
-V taut_array_set(V a, V index, V value) {
-  V *at = taut_array_find(a, index);
+V taut_array_get(V a, V index) { return taut_array_copy(taut_array_find(a, index)); }
+V taut_array_get_at(V a, int64_t index) { return taut_array_copy(taut_array_at(a, index)); }
+static inline V taut_array_put(V a, V *at, V value) {
   if (at) { V old = *at; *at = value; value = old; }
   taut_drop(value);
   return a;
 }
+V taut_array_set(V a, V index, V value) { return taut_array_put(a, taut_array_find(a, index), value); }
+V taut_array_set_at(V a, int64_t index, V value) { return taut_array_put(a, taut_array_at(a, index), value); }
 static void taut_change(V *at, V change) {
   V old = *at;
   *at = TAUT_NONE;
@@ -110,14 +115,94 @@ V taut_array_update(V a, V index, V change) {
   return a;
 }
 
-/* Entries are in the order of insertion. A removed entry has no key. Above 8 entries,
+V taut_array_update_at(V a, int64_t index, V change) {
+  V *at = taut_array_at(a, index);
+  if (at) taut_change(at, change);
+  return a;
+}
+
+V taut_array_pop(V v) {
+  taut_array *a = PTR(taut_array, v);
+  if (a->len) taut_drop(a->items[--a->len]);
+  return v;
+}
+/* Calls a function that reads argument `i` if bit i of `lent` is set, and owns the others. */
+static inline V taut_call2(V function, V a, V b, uint32_t lent) {
+  taut_clo *f = PTR(taut_clo, function);
+  if (!IS_WORD(function) && f->head.kind == K_CLO && f->arity == 2 && !(lent & ~f->lent) && !(~lent & f->lent & 3))
+    return ((V (*)(void *, V, V))f->code)(f, a, b);
+  V args[2] = { lent & ~f->lent & 1 ? taut_clone(a) : a, lent & ~f->lent & 2 ? taut_clone(b) : b };
+  return taut_apply(function, 2, args, (~lent | ~f->lent) & 3);
+}
+V taut_array_fold(V v, V state, V step) {
+  taut_array *a = PTR(taut_array, v);
+  for (size_t i = 0; i < a->len; i++) state = taut_call2(step, state, taut_clone(a->items[i]), 0);
+  return state;
+}
+/* Merges as mergeItems does. `from` holds the first half, which is moved out of the way. */
+static void taut_merge_sort(V *items, V *from, size_t n, V before) {
+  if (n < 2) return;
+  size_t half = n / 2, i = 0, j = half, k = 0;
+  taut_merge_sort(items, from, half, before);
+  taut_merge_sort(items + half, from, n - half, before);
+  memcpy(from, items, 8 * half);
+  while (i < half && j < n)
+    items[k++] = taut_call2(before, items[j], from[i], 3) == WORD(taut_tag_true) ? items[j++] : from[i++];
+  memcpy(items + k, from + i, 8 * (half - i));
+}
+V taut_array_sort(V v, V before) {
+  taut_array *a = PTR(taut_array, v);
+  if (a->len < 2) return v;
+  V *from = taut_system(8 * (a->len / 2));
+  taut_merge_sort(a->items, from, a->len, before);
+  free(from);
+  return v;
+}
+static int taut_compare_integers(const void *a, const void *b) { return taut_z_cmp(*(const V *)a, *(const V *)b); }
+V taut_array_sort_integers(V v) {
+  taut_array *a = PTR(taut_array, v);
+  size_t n = a->len;
+  V all = 1, any = 0, order = 0;
+  for (size_t i = 0; i < n; i++) {
+    all &= a->items[i];
+    any |= a->items[i] ^ a->items[0];
+    order |= i && (int64_t)a->items[i - 1] > (int64_t)a->items[i];
+  }
+  if (!(all & 1)) { qsort(a->items, n, 8, taut_compare_integers); return v; }
+  if (!order) return v;
+  if (n < 64) {
+    for (size_t i = 1; i < n; i++) {
+      V x = a->items[i];
+      size_t j = i;
+      for (; j && (int64_t)a->items[j - 1] > (int64_t)x; j--) a->items[j] = a->items[j - 1];
+      a->items[j] = x;
+    }
+    return v;
+  }
+  /* A radix sort over the bytes that differ. The sign bit is flipped, so that the order is unsigned. */
+  V *from = a->items, *to = taut_system(8 * n), *spare = to;
+  for (int shift = 0; shift < 64; shift += 8) {
+    if (!(any >> shift & 255)) continue;
+    size_t start[256] = {0}, sum = 0;
+    V flip = shift == 56 ? 128 : 0;
+    for (size_t i = 0; i < n; i++) ++start[(from[i] >> shift & 255) ^ flip];
+    for (int b = 0; b < 256; b++) { size_t c = start[b]; start[b] = sum; sum += c; }
+    for (size_t i = 0; i < n; i++) to[start[(from[i] >> shift & 255) ^ flip]++] = from[i];
+    V *t = from; from = to; to = t;
+  }
+  if (from != a->items) memcpy(a->items, from, 8 * n);
+  free(spare);
+  return v;
+}
+
+/* Entries are in the order of insertion. A removed entry has the key TAUT_GONE. Above 8 entries,
  * `index` finds them: a table of positions plus one, in which a free place is 0. */
 static uint64_t taut_mix(uint64_t a, uint64_t b) {
   unsigned __int128 m = (unsigned __int128)a * b;
   return (uint64_t)m ^ (uint64_t)(m >> 64);
 }
-static uint64_t taut_hash(V key) {
-  /* Differs between runs, so that nobody can prepare keys that collide. */
+/* Differs between runs, so that nobody can prepare keys that collide. */
+static inline uint64_t taut_seed(void) {
   static _Atomic uint64_t seed;
   uint64_t h = atomic_load_explicit(&seed, memory_order_relaxed);
   if (!h) {
@@ -125,6 +210,10 @@ static uint64_t taut_hash(V key) {
     h = taut_random() | 1;
     if (!atomic_compare_exchange_strong(&seed, &none, h)) h = none;
   }
+  return h;
+}
+static uint64_t taut_hash(V key) {
+  uint64_t h = taut_seed();
   taut_str s = taut_str_of(key);
   const char *p = s.p;
   size_t n = s.n;
@@ -151,7 +240,7 @@ static void taut_dict_grow(taut_dict *d) {
   size_t cap = d->live < 4 ? 8 : d->live * 2, n = 0;
   if (cap > UINT32_MAX / 4) taut_panic("Dictionary too large");
   taut_entry *entries = taut_system(cap * sizeof(*entries));
-  for (size_t i = 0; i < d->used; i++) if (d->entries[i].key != TAUT_NONE) entries[n++] = d->entries[i];
+  for (size_t i = 0; i < d->used; i++) if (d->entries[i].key != TAUT_GONE) entries[n++] = d->entries[i];
   free(d->entries);
   free(d->index);
   d->entries = entries;
@@ -171,20 +260,25 @@ static void taut_dict_grow(taut_dict *d) {
     d->index[at] = (uint32_t)i + 1;
   }
 }
-static taut_entry *taut_find_entry(taut_dict *d, V key, uint64_t hash) {
+/* `number` says that the keys are integers. A word is equal to nothing but itself. */
+static inline __attribute__((always_inline)) int taut_same_key(V a, V b, int number) {
+  return a == b || (number ? !IS_WORD(a) && !IS_WORD(b) && !taut_z_cmp(a, b) : taut_str_eq(a, b));
+}
+static inline __attribute__((always_inline)) taut_entry *taut_find_key(taut_dict *d, V key, uint64_t hash, int number) {
   if (!d->index) {
     for (size_t i = 0; i < d->used; i++) {
       taut_entry *e = &d->entries[i];
-      if (e->hash == hash && e->key != TAUT_NONE && taut_str_eq(e->key, key)) return e;
+      if (e->hash == hash && e->key != TAUT_GONE && taut_same_key(e->key, key, number)) return e;
     }
     return NULL;
   }
   for (size_t at = hash & d->mask; d->index[at]; at = (at + 1) & d->mask) {
     taut_entry *e = &d->entries[d->index[at] - 1];
-    if (e->hash == hash && e->key != TAUT_NONE && taut_str_eq(e->key, key)) return e;
+    if (e->hash == hash && e->key != TAUT_GONE && taut_same_key(e->key, key, number)) return e;
   }
   return NULL;
 }
+static taut_entry *taut_find_entry(taut_dict *d, V key, uint64_t hash) { return taut_find_key(d, key, hash, 0); }
 static void taut_add_entry(taut_dict *d, V key, uint64_t hash, V value) {
   if (d->used == d->cap) taut_dict_grow(d);
   if (d->index) {
@@ -206,9 +300,7 @@ V taut_dict_get(V d, V key) {
   return taut_make(taut_tag_some, 1, &copy);
 }
 V taut_dict_has(V d, V key) { return taut_bool(taut_find_entry(PTR(taut_dict, d), key, taut_hash(key)) != NULL); }
-V taut_dict_put(V d, V key, V value) {
-  uint64_t hash = taut_hash(key);
-  taut_entry *e = taut_find_entry(PTR(taut_dict, d), key, hash);
+static inline V taut_put_entry(V d, taut_entry *e, V key, uint64_t hash, V value) {
   if (e) {
     V old = e->value;
     e->value = value;
@@ -217,9 +309,7 @@ V taut_dict_put(V d, V key, V value) {
   } else taut_add_entry(PTR(taut_dict, d), key, hash, value);
   return d;
 }
-V taut_dict_update(V d, V key, V first, V change) {
-  uint64_t hash = taut_hash(key);
-  taut_entry *e = taut_find_entry(PTR(taut_dict, d), key, hash);
+static inline V taut_change_entry(V d, taut_entry *e, V key, uint64_t hash, V first, V change) {
   if (e) {
     taut_change(&e->value, change);
     taut_drop(first);
@@ -227,26 +317,87 @@ V taut_dict_update(V d, V key, V first, V change) {
   } else taut_add_entry(PTR(taut_dict, d), key, hash, first);
   return d;
 }
-V taut_dict_remove(V d, V key) {
-  taut_entry *e = taut_find_entry(PTR(taut_dict, d), key, taut_hash(key));
+V taut_dict_put(V d, V key, V value) {
+  uint64_t hash = taut_hash(key);
+  return taut_put_entry(d, taut_find_entry(PTR(taut_dict, d), key, hash), key, hash, value);
+}
+V taut_dict_update(V d, V key, V first, V change) {
+  uint64_t hash = taut_hash(key);
+  return taut_change_entry(d, taut_find_entry(PTR(taut_dict, d), key, hash), key, hash, first, change);
+}
+static V taut_remove_entry(V d, taut_entry *e) {
   if (e) {
     taut_drop(e->key);
     taut_drop(e->value);
-    e->key = e->value = TAUT_NONE;
+    e->key = TAUT_GONE;
+    e->value = TAUT_NONE;
     --PTR(taut_dict, d)->live;
   }
   return d;
 }
+V taut_dict_remove(V d, V key) { return taut_remove_entry(d, taut_find_entry(PTR(taut_dict, d), key, taut_hash(key))); }
 V taut_dict_size(V d) { return WORD(PTR(taut_dict, d)->live); }
 V taut_dict_to_list(V v) {
   taut_dict *d = PTR(taut_dict, v);
   V list = WORD(taut_tag_nil);
   for (size_t i = d->used; i-- > 0;) {
     taut_entry *e = &d->entries[i];
-    if (e->key == TAUT_NONE) continue;
+    if (e->key == TAUT_GONE) continue;
     list = taut_cons(taut_make(taut_tag_pair, 2, (V[]){ e->key, e->value }), list);
   }
   d->used = 0;
   taut_free(v);
   return list;
 }
+
+/* Dictionaries with integers as keys. The functions that end in `_at` take a plain number. */
+static inline uint64_t taut_hash_word(V key) { return taut_mix(key ^ taut_seed(), 0x8ebc6af09c88c6e3u); }
+static uint64_t taut_hash_number(V key) {
+  if (IS_WORD(key)) return taut_hash_word(key);
+  taut_big *b = PTR(taut_big, key);
+  uint64_t h = taut_seed() ^ b->head.tag;
+  for (uint32_t i = 0; i < b->head.n; i++) h = taut_mix(h ^ b->limbs[i], 0xa0761d6478bd642fu);
+  return h;
+}
+static inline taut_entry *taut_find_number(V d, V key, uint64_t hash) { return taut_find_key(PTR(taut_dict, d), key, hash, 1); }
+static inline V taut_found(taut_entry *e) {
+  if (!e) return WORD(taut_tag_none);
+  V copy = taut_clone(e->value);
+  return taut_make(taut_tag_some, 1, &copy);
+}
+V taut_int_dict_empty(void) { return taut_dict_empty(); }
+V *taut_int_dict_find(V d, V key) {
+  taut_entry *e = taut_find_number(d, key, taut_hash_number(key));
+  return e ? &e->value : NULL;
+}
+V taut_int_dict_get(V d, V key) { return taut_found(taut_find_number(d, key, taut_hash_number(key))); }
+V taut_int_dict_has(V d, V key) { return taut_bool(taut_find_number(d, key, taut_hash_number(key)) != NULL); }
+/* These two own the key. */
+static V taut_put_number(V d, V key, V value) {
+  uint64_t hash = taut_hash_number(key);
+  return taut_put_entry(d, taut_find_number(d, key, hash), key, hash, value);
+}
+static V taut_change_number(V d, V key, V first, V change) {
+  uint64_t hash = taut_hash_number(key);
+  return taut_change_entry(d, taut_find_number(d, key, hash), key, hash, first, change);
+}
+V taut_int_dict_put(V d, V key, V value) { return taut_put_number(d, taut_clone(key), value); }
+V taut_int_dict_update(V d, V key, V first, V change) { return taut_change_number(d, taut_clone(key), first, change); }
+V taut_int_dict_remove(V d, V key) { return taut_remove_entry(d, taut_find_number(d, key, taut_hash_number(key))); }
+V taut_int_dict_size(V d) { return taut_dict_size(d); }
+V taut_int_dict_to_list(V d) { return taut_dict_to_list(d); }
+
+/* A plain number as a value that is only read. A large one is stored in `room`. */
+typedef struct { taut_head head; uint32_t limbs[2]; } taut_room;
+static inline V taut_key_at(int64_t n, taut_room *room) {
+  if (n >= -((int64_t)1 << 62) && n < (int64_t)1 << 62) return WORD(n);
+  uint64_t m = n < 0 ? -(uint64_t)n : (uint64_t)n;
+  *room = (taut_room){ { K_BIG, F_STATIC, n < 0, 2 }, { (uint32_t)m, (uint32_t)(m >> 32) } };
+  return VAL(room);
+}
+V *taut_int_dict_find_at(V d, int64_t n) { taut_room room; return taut_int_dict_find(d, taut_key_at(n, &room)); }
+V taut_int_dict_get_at(V d, int64_t n) { taut_room room; return taut_int_dict_get(d, taut_key_at(n, &room)); }
+V taut_int_dict_has_at(V d, int64_t n) { taut_room room; return taut_int_dict_has(d, taut_key_at(n, &room)); }
+V taut_int_dict_remove_at(V d, int64_t n) { taut_room room; return taut_int_dict_remove(d, taut_key_at(n, &room)); }
+V taut_int_dict_put_at(V d, int64_t n, V value) { return taut_put_number(d, taut_z_of(n), value); }
+V taut_int_dict_update_at(V d, int64_t n, V first, V change) { return taut_change_number(d, taut_z_of(n), first, change); }

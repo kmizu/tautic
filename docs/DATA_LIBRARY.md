@@ -44,8 +44,9 @@ Import only what you need, for example `import Calendar.*`.
 |---|---|---|
 | [Sequence](../stdlib/Sequence.taut) | `listTake`, `listDrop`, `listAt`, `listFind`, `listAny`, `listAll`, `listCount`, `listChoose`, `listFlatMap`, `listZip`, `reversed` | Lists use zero-based indices. Negative indices return None. Zip stops at the shorter input. |
 | [Sequence](../stdlib/Sequence.taut) | `listTraverse`, `listFoldResult` | Stop at the first error. Fold combines validation and aggregation without a list of intermediate values. |
-| [Array](../stdlib/Array.taut) | `arrayOf`, `arrayFill`, `arrayGet`, `arraySet`, `arrayUpdate`, `arrayPush`, `arraySize`, `arrayToList` | Elements by zero-based index. An index outside the array reads as None and writes nothing. |
+| [Array](../stdlib/Array.taut) | `arrayOf`, `arrayFill`, `arrayGet`, `arraySet`, `arrayUpdate`, `arrayPush`, `arrayPop`, `arrayFold`, `arraySort`, `arraySortIntegers`, `arraySize`, `arrayToList` | Elements by zero-based index. An index outside the array reads as None and writes nothing. |
 | [Dict](../stdlib/Dict.taut) | `dictEmpty`, `dictGet`, `dictPut`, `dictUpdate`, `dictHas`, `dictRemove`, `dictSize`, `dictToList` | A map from strings that keeps the order in which keys were added. |
+| [IntDict](../stdlib/IntDict.taut) | `intDictEmpty`, `intDictGet`, `intDictPut`, `intDictUpdate`, `intDictHas`, `intDictRemove`, `intDictSize`, `intDictToList` | The same with `BigInt` keys. |
 | [Rc](../stdlib/Rc.taut) | `share`, `Rc` | A shared immutable value for [ownership checking](OWNERSHIP.md). Everywhere else it is a record with one field. |
 | [Aggregate](../stdlib/Aggregate.taut) | `summarize`, `combineSummary`, `sumByKey`, `frequencies`, `distinctStrings`, `groupByKey`, `mapIncrement` | Empty summaries return None. Grouping preserves input order. String maps use linear lookup, best for few distinct keys. |
 | [Decimal](../stdlib/Decimal.taut) | `parseDecimal2`, `formatDecimal2`, `decimalAdd`, `decimalSubtract`, `decimalScale` | Signed decimal with 0–2 fractional digits stored in hundredths as BigInt. Rejects whitespace, exponents and excess precision. No rounding. |
@@ -69,6 +70,7 @@ partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
 ```
 
 - `arrayGet` and `dictGet` return a copy. `arrayUpdate` and `dictUpdate` change a value without copying it.
+- `arraySort(a, (x: A, y: A) => ...)` takes a function that says whether `x` comes before `y`. Equal elements keep their order.
 - Elsewhere, in `run`, JARs and C output, every access takes time in proportion to the size.
 - LLVM output rejects code that uses the constructors or fields of these types.
 

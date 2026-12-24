@@ -41,6 +41,8 @@ enum { K_CTOR = 1, K_TEXT = 2, K_BIG = 3, K_CLO = 4, K_RC = 5, K_VIEW = 6, K_ARR
 enum { F_STATIC = 1, F_STACK = 2, F_CLASS = 2 };
 enum { F_ASCII = 1 };
 #define TAUT_NONE ((V)1)
+/* The key of an entry that was removed from a dictionary. No value is 0. */
+#define TAUT_GONE ((V)0)
 #define IS_WORD(v) ((v) & 1)
 #define PTR(type, v) ((type *)(uintptr_t)(v))
 #define VAL(p) ((V)(uintptr_t)(p))
@@ -200,6 +202,7 @@ void taut_free(V v) {
       case K_DICT: {
         taut_dict *d = PTR(taut_dict, v);
         for (size_t i = 0; i < d->used; i++) {
+          if (d->entries[i].key == TAUT_GONE) continue;
           taut_drop(d->entries[i].key);
           taut_drop(d->entries[i].value);
         }
@@ -245,7 +248,8 @@ V taut_clone(V v) {
         if (!from->cap) return result;
         to->entries = taut_system(from->cap * sizeof(taut_entry));
         for (size_t i = 0; i < from->used; i++)
-          to->entries[i] = (taut_entry){ taut_clone(from->entries[i].key), taut_clone(from->entries[i].value), from->entries[i].hash };
+          to->entries[i] = from->entries[i].key == TAUT_GONE ? from->entries[i] :
+            (taut_entry){ taut_clone(from->entries[i].key), taut_clone(from->entries[i].value), from->entries[i].hash };
         if (from->index) {
           to->index = taut_system((from->mask + 1) * 4);
           memcpy(to->index, from->index, (from->mask + 1) * 4);

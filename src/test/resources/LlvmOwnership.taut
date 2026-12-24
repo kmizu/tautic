@@ -50,6 +50,13 @@ object LlvmOwnership {
   def ints(xs: List[BigInt]): String = { xs match { case [] => "" case x :: r => bigIntToString(x) ++ ";" ++ ints(r) } }
   def mk(a: String): P = { P(a ++ "1", a ++ "2", big) }
 
+  // The last call receives a closure that lives in the stack frame of `keyed`.
+  def twoCalls(borrow f: BigInt => BigInt => Bool, n: BigInt): Bool = { if (f(n)(1z)) f(n)(3z) else f(1z)(n) }
+  def keyed(borrow key: BigInt => BigInt, n: BigInt): Bool = { twoCalls((a: BigInt) => (b: BigInt) => key(a) < key(b), n) }
+  def flip(borrow f: BigInt => BigInt => Bool): BigInt => BigInt => Bool = { (a: BigInt) => (b: BigInt) => f(b)(a) }
+  def flipped: BigInt => BigInt => Bool = { flip((a: BigInt) => (b: BigInt) => a < b) }
+  def bit(b: Bool): String = { if (b) "T" else "F" }
+
   def main: String = {
     val xs = [big, 2z, big * big]
     val e = eat(xs.clone)
@@ -62,6 +69,7 @@ object LlvmOwnership {
     show(mirror(Tree.Node(Tree.Node(Tree.Leaf, "a" ++ "a", Tree.Leaf), "b" ++ "", Tree.Leaf))) ++ "|" ++
     bigIntToString(nested(C(big, 3z), big)) ++ "|" ++ shared(share("s" ++ "h")) ++ "|" ++ drive(5, program("P" ++ "")) ++ "|" ++
     compose(adder("c" ++ "1"), adder("c" ++ "2"))("x" ++ "") ++ "|" ++
-    strJoin("-", fs.map((f: String => String) => f("v" ++ "")))
+    strJoin("-", fs.map((f: String => String) => f("v" ++ ""))) ++ "|" ++
+    bit(keyed((a: BigInt) => a % 3, 5z)) ++ bit(twoCalls(flipped, 2z))
   }
 }
