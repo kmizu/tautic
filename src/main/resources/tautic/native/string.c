@@ -106,8 +106,8 @@ static taut_val_t taut_str_code_at(taut_val_t text, taut_val_t index) {
 
 static taut_val_t taut_str_from_code(taut_val_t code) {
   size_t c = code.z[0] == '-' ? 0x110000 : taut_clamp_index(code, 0x110000);
-  if (c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) return taut_str(NULL, 0);
   uint16_t *units = taut_string_buffer(2);
+  if (c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) return taut_str(units, 0);
   if (c <= 0xffff) {
     units[0] = (uint16_t)c;
     return taut_str(units, 1);
