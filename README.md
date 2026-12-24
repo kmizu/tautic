@@ -1,6 +1,6 @@
 # <img src="docs/favicon.svg" alt="" width="28" height="28" align="absmiddle" /> Tautic (`tautic`)
 
-[English](README.md) | [日本語](README.ja.md) | [Documentation (GitHub Pages)](https://kmizu.github.io/tautic/)
+[English](README.md) | [日本語](README.ja.md) | [简体中文](docs/zh-CN/TUTORIAL.md) | [한국어](docs/ko/TUTORIAL.md) | [Español](docs/es/TUTORIAL.md) | [Français](docs/fr/TUTORIAL.md) | [Deutsch](docs/de/TUTORIAL.md) | [Português (Brasil)](docs/pt-BR/TUTORIAL.md) | [Documentation (GitHub Pages)](https://kmizu.github.io/tautic/)
 
 [Open the Tautic Playground](https://kmizu.github.io/tautic/playground/) to edit proofs, inspect goals and run WebAssembly in your browser. [WebAssembly CLI and browser guide](web/README.md)
 
@@ -133,7 +133,7 @@ sbt "run serve"
 
 ## Documentation
 
-Browse online (English / 日本語) at https://kmizu.github.io/tautic/ or read directly under `docs/` (`docs/ja/` for Japanese):
+Browse online at https://kmizu.github.io/tautic/ or read directly under `docs/` (`docs/ja/` for Japanese). The beginner's tour and Getting Started are available in eight languages. [How translations are maintained](docs/TRANSLATING.md)
 
 - [Getting Started](docs/GETTING_STARTED.md) / [はじめに](docs/ja/GETTING_STARTED.md)
 - [CSV reports, JSON decoding, dates and exact decimals](docs/DATA_LIBRARY.md) / [実用データ処理の標準ライブラリ](docs/ja/DATA_LIBRARY.md)
@@ -170,7 +170,7 @@ The sbt project `root` (CLI, parser, elaborator, tactics and backends) depends o
 - `src/main/scala/tautic/ai/` — Branching NDJSON proof server (`ProofSessionServer`) and multi-line REPL
 - `stdlib/` — Zero-axiom verified standard library (`Prelude`, `Nat`, `Int`, `Map`, `List`, `Vec`, `Tree`, `Option`, `Queue`, `Sorting`, `WellFounded`, `IO`)
 - `examples/` — Runnable examples (`HelloProof`, `VerifiedSort`, `SafeVec`, `Showcase`, `AdvancedRecursion`, `PracticalProving`, `TacticGallery`, `TacticFreeProofs`, `VerifiedContracts`, `VerifiedIO`)
-- `docs/` — English and Japanese (`docs/ja/`) documentation and GitHub Pages site
+- `docs/` — English documentation, translations (`docs/<language>/`) and GitHub Pages site
 
 ## License
 

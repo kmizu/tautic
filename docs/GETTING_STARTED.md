@@ -38,7 +38,7 @@ Files go to `~/.tautic`, and its `bin` directory is added to PATH. The installer
 
 ### Build from source
 
-Building from a checkout requires JDK 25 and `sbt`. Verify your setup with:
+Building Tautic from source requires JDK 25 and `sbt`. Verify your setup with:
 
 ```bash
 sbt test
@@ -85,7 +85,7 @@ def doubleValue(number: Nat): Nat = {
 
 ## 3. Proof Styles
 
-In Tautic, a `property` is not a separate mathematical language: it is an ordinary pure function whose return type is a specification (`Prop`), and a `by { ... }` tactic block is a helper that builds that function body step by step before the kernel type-checks the result. For side-by-side comparisons of the exact same proof written directly as a `def` vs. with tactics, see **How Proofs & Tactics Relate to Ordinary Programs** (Chapter 02).
+In Tautic, a `property` is not a separate mathematical language: it is an ordinary pure function whose return type is a specification (`Prop`), and a `by { ... }` tactic block is a helper that builds that function body step by step before the kernel type-checks the result. For side-by-side comparisons of the exact same proof written directly as a `def` vs. with tactics, see [Proofs, Tactics & Ordinary Code](PROOFS_FOR_PROGRAMMERS.md).
 
 Tautic supports several proof styles depending on the property.
 
@@ -168,8 +168,8 @@ The `--strict` flag ensures that zero axioms and zero `sorry` placeholders appea
 
 ## Next Steps
 
-- Read **How Proofs & Tactics Relate to Ordinary Programs** to see how every tactic maps to ordinary `match`, recursion, and casts, and how proofs connect to runnable code.
-- See the **Language Reference** for full syntax, operators, `mutual`, `termination_by`, `partial def`, and tactic listings.
-- Use the **Tactic Cookbook** to look up tactics by goal shape.
-- Consult the **Error & Troubleshooting Guide** when the kernel rejects a definition or proof.
+- Read [Proofs, Tactics & Ordinary Code](PROOFS_FOR_PROGRAMMERS.md) to see how every tactic maps to ordinary `match`, recursion, and casts, and how proofs connect to runnable code.
+- See the [Language Reference](LANGUAGE.md) for full syntax, operators, `mutual`, `termination_by`, `partial def`, and tactic listings.
+- Use the [Tactic Cookbook](TACTICS_COOKBOOK.md) to look up tactics by goal shape.
+- Consult the [Kernel & Type Error Guide](TROUBLESHOOTING.md) when the kernel rejects a definition or proof.
 - Run `sbt "run verify-project . --strict"` to verify all standard library and example files.
