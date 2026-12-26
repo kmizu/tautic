@@ -59,7 +59,8 @@ Import only what you need, for example `import Calendar.*`.
 | [Rc](../stdlib/Rc.taut) | `share`, `Rc` | A shared immutable value for [ownership checking](OWNERSHIP.md). Everywhere else it is a record with one field. |
 | [Aggregate](../stdlib/Aggregate.taut) | `summarize`, `combineSummary`, `sumByKey`, `frequencies`, `distinctStrings`, `groupByKey`, `mapIncrement` | Empty summaries return None. Grouping preserves input order. String maps use linear lookup, best for few distinct keys. |
 | [Decimal](../stdlib/Decimal.taut) | `parseDecimal2`, `formatDecimal2`, `decimalAdd`, `decimalSubtract`, `decimalScale` | Signed decimal with 0–2 fractional digits stored in hundredths as BigInt. Rejects whitespace, exponents and excess precision. No rounding. |
-| [Calendar](../stdlib/Calendar.taut) | `parseDate`, `checkedDate`, `validDate`, `formatDate`, `daysBetween`, `nextDay`, `isoWeekday` | Gregorian YYYY-MM-DD, years 0001–9999. Use validated dates for arithmetic and formatting. Monday is 1. Day differences are signed. |
+| [Calendar](../stdlib/Calendar.taut) | `parseDate`, `checkedDate`, `validDate`, `formatDate`, `daysBetween`, `nextDay`, `addDays`, `addMonths`, `dayNumber`, `dateOfDay`, `dayOfYear`, `isoWeekday` | Gregorian YYYY-MM-DD, years 0001–9999. Use validated dates for arithmetic and formatting. Monday is 1. Day differences are signed. |
+| [Time](../stdlib/Time.taut) | `utcDateTime`, `dateTimeAt`, `millisOf`, `parseDateTime`, `formatDateTime`, `formatDateTimeAs`, `httpDate`, `parseHttpDate`, `parseDuration`, `formatDuration` | Dates with a time of day, and lengths of time. See [Time](#time). |
 | [Config](../stdlib/Config.taut) | `parseConfig`, `configRequired`, `configInteger`, `configBool` | Trim keys and values. Split on the first =. Skip blank lines and whole-line # comments. Duplicate keys fail. Only true and false are booleans. |
 | [CsvTable](../stdlib/CsvTable.taut) | `parseCsv`, `parseCsvBounded`, `renderCsv` | Commas, escaped double quotes, quoted line breaks, CR/LF/CRLF and empty cells. Always quotes output. Use at least one field per row. |
 | [Records](../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | Exact header names. Empty or duplicate names and uneven row widths fail. Record 1 is the header even when cells span lines. |
@@ -107,6 +108,25 @@ The time of one search grows with the length of the text times the size of the p
 - The flags `(?i)`, `(?m)` and `(?s)` are allowed at the start of the pattern.
 - `\d`, `\w`, `\s`, `\b` and `(?i)` know only ASCII. `$` matches only at the end of the text, or at the end of each line with `(?m)`.
 - The leftmost match wins, and at one place the first choice wins: `a|ab` finds `a` in `ab`. Offsets count code points.
+
+### Time
+
+A point in time is a number of milliseconds since the start of 1970 in UTC. A `DateTime` shows it as a date and a time of day at a distance from UTC in minutes, which is 540 for Japan.
+
+```scala
+def tomorrow(now: BigInt): String = {
+  dateTimeAt(540, now + 86400000) match {
+    case Option.Some(t) => formatDateTimeAs("%Y/%m/%d %H:%M", t)
+    case Option.None => "out of range"
+  }
+}
+```
+
+- `parseDateTime` and `formatDateTime` use RFC 3339, as in `2026-12-26T09:30:00+09:00`. Digits after the milliseconds are dropped.
+- `httpDate` and `parseHttpDate` use the format of HTTP headers.
+- `parseDuration("1h30m")` gives milliseconds, and `formatDuration` writes them. The units are `d`, `h`, `m`, `s` and `ms`.
+- `addMonths` turns the 31st into the last day of a shorter month.
+- Leap seconds and the names of time zones, such as `Asia/Tokyo`, are not supported. The years are 1 to 9999.
 
 ### Arrays and dictionaries
 

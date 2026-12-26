@@ -59,7 +59,8 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [Rc](../../stdlib/Rc.taut) | `share`, `Rc` | [所有権の検査](OWNERSHIP.md)で使う、共有する不変の値。それ以外の場面では 1 フィールドのレコード。 |
 | [Aggregate](../../stdlib/Aggregate.taut) | `summarize`, `combineSummary`, `sumByKey`, `frequencies`, `distinctStrings`, `groupByKey`, `mapIncrement` | 空の要約は None。グループ内の順序を保持する。文字列マップの検索は線形なので、キーの種類が少ない用途向き。 |
 | [Decimal](../../stdlib/Decimal.taut) | `parseDecimal2`, `formatDecimal2`, `decimalAdd`, `decimalSubtract`, `decimalScale` | 符号付き小数を 100 倍した BigInt として保持。小数点の後は 1〜2 桁。整数も可。空白、指数表記、桁超過は拒否し、丸めない。 |
-| [Calendar](../../stdlib/Calendar.taut) | `parseDate`, `checkedDate`, `validDate`, `formatDate`, `daysBetween`, `nextDay`, `isoWeekday` | グレゴリオ暦の YYYY-MM-DD、0001〜9999 年。演算と整形には検査済みの日付を使う。月曜は 1。日数差は符号付き。 |
+| [Calendar](../../stdlib/Calendar.taut) | `parseDate`, `checkedDate`, `validDate`, `formatDate`, `daysBetween`, `nextDay`, `addDays`, `addMonths`, `dayNumber`, `dateOfDay`, `dayOfYear`, `isoWeekday` | グレゴリオ暦の YYYY-MM-DD、0001〜9999 年。演算と整形には検査済みの日付を使う。月曜は 1。日数差は符号付き。 |
+| [Time](../../stdlib/Time.taut) | `utcDateTime`, `dateTimeAt`, `millisOf`, `parseDateTime`, `formatDateTime`, `formatDateTimeAs`, `httpDate`, `parseHttpDate`, `parseDuration`, `formatDuration` | 時刻付きの日付と、時間の長さ。[時刻](#時刻)を参照。 |
 | [Config](../../stdlib/Config.taut) | `parseConfig`, `configRequired`, `configInteger`, `configBool` | 最初の = で分割し前後の空白を除去。空行と # で始まる行を無視。重複キーはエラー。真偽値は true と false のみ。 |
 | [CsvTable](../../stdlib/CsvTable.taut) | `parseCsv`, `parseCsvBounded`, `renderCsv` | カンマ、二重引用符のエスケープ、引用符内の改行、CR・LF・CRLF、空欄に対応。出力は全セルを引用する。各行に少なくとも 1 セル必要。 |
 | [Records](../../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | 列名は完全一致。空の列名、重複、列数の不一致を拒否。引用符内の改行をまたいでもヘッダを 1 件目として数える。 |
@@ -107,6 +108,25 @@ def years(text: String): List[String] = {
 - フラグ `(?i)`、`(?m)`、`(?s)` は、パターンの先頭でだけ使えます。
 - `\d`、`\w`、`\s`、`\b`、`(?i)` はASCII だけを扱います。`$` は文字列の終わりだけに一致し、`(?m)` を付けると各行の終わりにも一致します。
 - 最も左の一致を選びます。同じ位置では先に書いた候補を選ぶので、`a|ab` は `ab` の中の `a` を見つけます。位置はコードポイントで数えます。
+
+### 時刻
+
+時点は、UTC の 1970 年の初めからのミリ秒数で表します。`DateTime` は、それを日付と時刻で表したものです。UTC との差を分で持ち、日本では 540 です。
+
+```scala
+def tomorrow(now: BigInt): String = {
+  dateTimeAt(540, now + 86400000) match {
+    case Option.Some(t) => formatDateTimeAs("%Y/%m/%d %H:%M", t)
+    case Option.None => "out of range"
+  }
+}
+```
+
+- `parseDateTime` と `formatDateTime` は、`2026-12-26T09:30:00+09:00` のような RFC 3339 の形式を使います。ミリ秒より細かい桁は捨てます。
+- `httpDate` と `parseHttpDate` は、HTTP ヘッダーの形式を使います。
+- `parseDuration("1h30m")` はミリ秒数を返し、`formatDuration` はその逆です。単位は `d`、`h`、`m`、`s`、`ms` です。
+- `addMonths` は、31 日を短い月の末日に変えます。
+- うるう秒と、`Asia/Tokyo` のようなタイムゾーンの名前は扱えません。年は 1 から 9999 までです。
 
 ### 配列と辞書
 
