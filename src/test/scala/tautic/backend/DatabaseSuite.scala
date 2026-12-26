@@ -49,12 +49,17 @@ class DatabaseSuite extends FunSuite {
         |printf 'host all open 127.0.0.1/32 trust\nhost all plain 127.0.0.1/32 password\nhost all all 127.0.0.1/32 scram-sha-256\nlocal all all trust\n' > "$1/data/pg_hba.conf"""".stripMargin
       val (exit, out) = execute((user ::: List("sh", "-c", script, "sh", directory, installed.get.toString))*)
       assertEquals(exit, 0, out)
+      // The key belongs to the user of the server.
+      val certificate = "openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost -addext subjectAltName=DNS:localhost" +
+        " -keyout \"$1/data/server.key\" -out \"$1/data/server.crt\" && chmod 755 \"$1\" && cp \"$1/data/server.crt\" \"$1/root.pem\" && chmod 644 \"$1/root.pem\""
+      val (made, log) = execute((user ::: List("sh", "-c", certificate, "sh", directory))*)
+      assertEquals(made, 0, log)
       val free = new java.net.ServerSocket(0)
       port = free.getLocalPort
       free.close()
-      control("-w", "-l", s"$directory/log", "-o", s"-p $port -k $directory -c listen_addresses=127.0.0.1", "start")
+      control("-w", "-l", s"$directory/log", "-o", s"-p $port -k $directory -c listen_addresses=127.0.0.1 -c ssl=on", "start")
       for (name <- List("open", "plain")) {
-        val made = execute(installed.get.resolve("psql").toString, "-h", directory, "-p", port.toString, "-U", "tester", "-c", s"CREATE ROLE $name LOGIN SUPERUSER", "postgres")
+        val made = execute(installed.get.resolve("psql").toString, "-h", directory, "-p", port.toString, "-U", "tester", "-c", s"CREATE ROLE $name LOGIN SUPERUSER PASSWORD 'secret'", "postgres")
         assertEquals(made._1, 0)
       }
     }
@@ -119,18 +124,27 @@ class DatabaseSuite extends FunSuite {
       assertEquals(execute(app, s"postgres://plain:secret@127.0.0.1:$port/postgres"),
         (0, " The server asks for a password without SCRAM-SHA-256, which is not safe without TLS\n"))
       assertEquals(execute(app, s"postgres://open@127.0.0.1:$port/none"), (0, "3D000 database \"none\" does not exist\n"))
-      assertEquals(execute(app, s"postgres://open@127.0.0.1:$port/postgres?sslmode=require"), (0, "TLS is not supported yet\n"))
+      // The certificate is for "localhost" and comes from no known authority.
+      assertEquals(execute(app, s"postgres://open@localhost:$port/postgres?sslmode=require"), (0, " untrusted\n"))
+      assertEquals(execute(app, s"postgres://open@127.0.0.1:$port/postgres", "10", s"$directory/root.pem"), (0, " untrusted\n"))
+      assertEquals(execute(app, s"postgres://tester:s%C3%A9cret%20p@localhost:$port/postgres", "20000", s"$directory/root.pem"), (0, expected(20000)))
+      assertEquals(execute(app, s"postgres://plain:secret@localhost:$port/postgres", "10", s"$directory/root.pem"), (0, expected(10)))
+      assertEquals(execute(app, s"postgres://plain:wrong@localhost:$port/postgres", "10", s"$directory/root.pem"),
+        (0, "28P01 password authentication failed for user \"plain\"\n"))
+      control("-w", "-l", s"$directory/log", "-o", s"-p $port -k $directory -c listen_addresses=127.0.0.1", "restart")
+      assertEquals(execute(app, s"postgres://open@localhost:$port/postgres?sslmode=verify-full"), (0, " The server does not support TLS\n"))
+      control("-w", "-l", s"$directory/log", "-o", s"-p $port -k $directory -c listen_addresses=127.0.0.1 -c ssl=on", "restart")
     }
   }
 
   test("a JAR uses PostgreSQL") {
     assume(installed.isDefined, "requires PostgreSQL")
-    withProgram(CompileBackend.Jvm)(app => assertEquals(execute("java", "-jar", app, s"postgres://open@127.0.0.1:$port/postgres", "600"), (0, expected(600))))
+    withProgram(CompileBackend.Jvm)(app => assertEquals(execute("java", "-jar", app, s"postgres://open@localhost:$port/postgres", "600", s"$directory/root.pem"), (0, expected(600))))
   }
 
   test("the evaluator uses PostgreSQL") {
     assume(installed.isDefined, "requires PostgreSQL")
     assertEquals(execute("java", "-Xss512m", "-cp", sys.props("java.class.path"), "tautic.Main", "run", program.toString, "--",
-      s"postgres://open@127.0.0.1:$port/postgres", "20"), (0, expected(20)))
+      s"postgres://open@localhost:$port/postgres", "20", s"$directory/root.pem"), (0, expected(20)))
   }
 }

@@ -28,7 +28,8 @@ object PostgresWire {
   def noAnswer: PgAnswer = { PgAnswer([], [], 0, "", Option.None) }
 
   enum PgState: Type {
-    case Starting(password: String, nonce: String)
+    // `secure` tells whether the connection is encrypted.
+    case Starting(password: String, nonce: String, secure: Bool)
     case Proving(password: String, nonce: String)
     case Proved(signature: List[BigInt])
     case Verified
@@ -67,6 +68,9 @@ object PostgresWire {
       case Pair.Mk(name, value) :: rest => pgPairs(rest, bytesConcat(bytesConcat(out, pgText(name)), pgText(value)))
     }
   }
+
+  // Asks for TLS. The server answers with one letter.
+  def askTlsBytes: Bytes = { bytesConcat(pgInt(4, 8), pgInt(4, 80877103)) }
 
   def startupBytes(own user: String, own database: String): Bytes = {
     val body = pgPairs([Pair.Mk("user", user), Pair.Mk("database", database), Pair.Mk("client_encoding", "UTF8"),
@@ -304,7 +308,7 @@ object PostgresWire {
     // Notices and the names of supported options.
     else if (kind == 78 || kind == 118) PgStep.Stay(state)
     else state match {
-      case PgState.Starting(password, nonce) =>
+      case PgState.Starting(password, nonce, secure) =>
         if (kind != 82) pgFail("This is not a PostgreSQL server")
         else if (code == 0) PgStep.Stay(PgState.LoggedIn)
         else if (code == 10) {
@@ -316,6 +320,8 @@ object PostgresWire {
               pgMessage(112, bytesConcat(bytesConcat(pgText("SCRAM-SHA-256"), pgInt(4, size)), first)))
           }
         }
+        else if (code == 3 && secure) PgStep.Say(PgState.Verified, pgMessage(112, pgText(password)))
+        else if (code == 5 && secure) pgFail("The server asks for an MD5 password, which is not supported")
         else if (code == 3 || code == 5) pgFail("The server asks for a password without SCRAM-SHA-256, which is not safe without TLS")
         else pgFail("The way to log in is not supported")
       case PgState.Proving(password, nonce) =>
@@ -441,6 +447,6 @@ object PostgresWire {
 
   // A server that skips the proof that it knows the password, or asks for the password itself, is refused.
   property falseServerIsRefused: pgStep(PgState.Proved([1z]), 82, bytesOf([0z, 0z, 0z, 0z])) === pgFail("The server does not know the password") = by { refl }
-  property openPasswordIsRefused: pgStep(PgState.Starting("secret", "n"), 82, bytesOf([0z, 0z, 0z, 3z])) ===
+  property openPasswordIsRefused: pgStep(PgState.Starting("secret", "n", false), 82, bytesOf([0z, 0z, 0z, 3z])) ===
     pgFail("The server asks for a password without SCRAM-SHA-256, which is not safe without TLS") = by { refl }
 }

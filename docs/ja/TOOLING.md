@@ -51,9 +51,9 @@ java -jar dist/Main.jar Alice
 
 `tautic test` はひな形の `src/Main.test.json` を読み込む。ファイル単位なら `tautic test examples/VerifiedNote.taut --strict --total --json` で同じ場所の `VerifiedNote.test.json` を使う。プロジェクト指定は `run` と同じ検査設定を使い、ファイル指定は CLI フラグに従う。
 
-各ケースに重複しない `name` と標準出力全体の `stdout` が必要。改行は LF。任意の `args` と `stdin` は文字列の配列で、入力が尽きると空文字を返す。`files` は仮想パスから内容への辞書、`denyWrites` は書き込みを拒否するパスの配列。`expectFiles` を指定すると最終状態を全件照合する。パスは文字列の完全一致で比較する。各ケースは独立し、実ファイルを読み書きしない。失敗時は終了コード 1。
+各ケースに重複しない `name` と標準出力全体の `stdout` が必要。改行は LF。任意の `args` と `stdin` は文字列の配列で、入力が尽きると空文字を返す。`files` は仮想パスから内容への辞書、`denyWrites` は書き込みを拒否するパスの配列。`expectFiles` を指定すると最終状態を全件照合する。パスは文字列の完全一致で比較する。`stderr` と `exitCode` は、書いた場合だけ照合する。各ケースは独立し、実ファイルを読み書きしない。失敗時は終了コード 1。
 
-`AppTest.simulate` は同じ振る舞いを Tautic の式として記述し、`property` で結果を証明できる。書き込み履歴は新しい順で、`lookupFile` で現在値を取得する。CLI は検査済みの `main` を実行する。対象は AppIO、IO、純粋な値。Eff と並列タスクは対象外。
+`AppTest.simulate` は同じ振る舞いを Tautic の式として記述し、`property` で結果を証明できる。書き込み履歴は新しい順で、`lookupFile` で現在値を取得する。CLI は検査済みの `main` を実行する。対象は AppIO、Eff、IO、純粋な値。並列タスクは対象外。
 
 ```json
 [
@@ -74,6 +74,30 @@ java -jar dist/Main.jar Alice
   }
 ]
 ```
+
+サーバーは `requests` で試す。要求は 1 つずつ順に届き、すべてに応答するとケースが終わる。次は[売上サーバー](../../examples/sales-server/README.ja.md)のケースの 1 つ。
+
+```json
+{
+  "name": "imports sales and adds them up",
+  "args": ["sales.csv"],
+  "now": 1767225600000,
+  "requests": [
+    {"path": "/sales", "body": "date,shop,amount\n2026-12-01,Kyoto,1.20\n", "status": 201},
+    {"path": "/totals", "response": "{\"total\":\"1.20\",\"shops\":[{\"shop\":\"Kyoto\",\"total\":\"1.20\"}]}"}
+  ],
+  "stdout": "listening at http://127.0.0.1:8000/totals\n"
+}
+```
+
+| フィールド | 意味 |
+| --- | --- |
+| `requests` | HTTP の要求。`path` のほか、`method`、`body`、`port` を書ける。メソッドは、`body` があれば `POST`、なければ `GET`。`status` を省略すると 200。`response` は応答の本文全体。 |
+| `clients` | HTTP 以外の接続。`port`、相手が送る `sends`、相手が受け取る内容全体の `receives` |
+| `peers` | プログラムが接続するほかのコンピューター。`host`、`port`、`sends` と、受け取る内容全体の `receives` |
+| `env`、`now` | 環境変数と、1970 年からのミリ秒で表す時刻 |
+
+実際のネットワークには接続しない。規則と、証明の中での使い方は[コンピューター全体のシミュレーション](EFFECTS.md#コンピューター全体のシミュレーション)にある。
 
 ### `tautic.toml` マニフェスト
 

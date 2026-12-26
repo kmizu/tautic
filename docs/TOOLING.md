@@ -57,9 +57,9 @@ With no path, `run` and `compile` use the current directory. A directory selects
 
 `tautic test` reads the starter's `src/Main.test.json`. For a single file, `tautic test examples/VerifiedNote.taut --strict --total --json` selects the adjacent `VerifiedNote.test.json`. As with `run`, project mode applies manifest checks and file mode uses CLI flags.
 
-Each case needs a unique `name` and exact `stdout` with LF newlines. Optional `args` and `stdin` are string arrays. Exhausted input returns an empty string. Supply initial virtual paths and contents in `files`, list blocked paths in `denyWrites`, and use `expectFiles` to compare the entire final map. Paths are literal keys. Each case starts fresh and never accesses live application files. Failures exit with code 1.
+Each case needs a unique `name` and exact `stdout` with LF newlines. Optional `args` and `stdin` are string arrays. Exhausted input returns an empty string. Supply initial virtual paths and contents in `files`, list blocked paths in `denyWrites`, and use `expectFiles` to compare the entire final map. Paths are literal keys. `stderr` and `exitCode` are compared if they are present. Each case starts fresh and never accesses live application files. Failures exit with code 1.
 
-Use `AppTest.simulate` in a property to prove outcomes. The newest file binding comes first and `lookupFile` reads its current value. The CLI independently runs the checked entry point for AppIO, IO and pure values. Eff and parallel programs are unsupported.
+Use `AppTest.simulate` in a property to prove outcomes. The newest file binding comes first and `lookupFile` reads its current value. The CLI independently runs the checked entry point for AppIO, Eff, IO and pure values. Parallel programs are unsupported.
 
 ```json
 [
@@ -80,6 +80,30 @@ Use `AppTest.simulate` in a property to prove outcomes. The newest file binding 
   }
 ]
 ```
+
+A server is tested with `requests`. They arrive one after the other, and the case ends when all have an answer. This is one case of the [sales server](../examples/sales-server/README.md):
+
+```json
+{
+  "name": "imports sales and adds them up",
+  "args": ["sales.csv"],
+  "now": 1767225600000,
+  "requests": [
+    {"path": "/sales", "body": "date,shop,amount\n2026-12-01,Kyoto,1.20\n", "status": 201},
+    {"path": "/totals", "response": "{\"total\":\"1.20\",\"shops\":[{\"shop\":\"Kyoto\",\"total\":\"1.20\"}]}"}
+  ],
+  "stdout": "listening at http://127.0.0.1:8000/totals\n"
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `requests` | HTTP requests with `path` and optionally `method`, `body` and `port`. The method is `GET`, or `POST` if there is a body. `status` is 200 unless it is given. `response` is the exact body of the answer. |
+| `clients` | Connections of other kinds: `port`, the text it `sends`, and the exact text it `receives` |
+| `peers` | Other computers to which the program connects: `host`, `port`, `sends`, and all it `receives` |
+| `env`, `now` | Environment variables, and the clock in milliseconds since 1970 |
+
+Nothing reaches the real network. [Simulating a whole computer](EFFECTS.md#simulating-a-whole-computer) explains the rules and has the same for proofs.
 
 ### `tautic.toml` Manifest
 

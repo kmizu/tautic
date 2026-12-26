@@ -1,0 +1,43 @@
+object SimulateApp {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Host.*
+  import Simulation.*
+  import AppIO.*
+
+  /** Runs a program in a simulated computer. Use it in a proof, or in a program that tests another one. */
+  def simulateApp[A](own program: AppIO[A], own world: SimWorld): SimResult[A] = {
+    program match {
+      case AppIO.Pure(value) => SimResult[A](SimEnd.Returns(value), world)
+      case AppIO.PrintLine(text, next) => {
+        val stdout = world.stdout ++ text ++ "\n"
+        simulateApp(next(()), world.copy(stdout = stdout))
+      }
+      case AppIO.Print(text, next) => {
+        val stdout = world.stdout ++ text
+        simulateApp(next(()), world.copy(stdout = stdout))
+      }
+      case AppIO.ReadLine(next) => world.stdin.clone match {
+        case [] => simulateApp(next(""), world)
+        case line :: rest => simulateApp(next(line), world.copy(stdin = rest))
+      }
+      case AppIO.ReadFile(path, next) => {
+        val text = simFind(world.files, path)
+        simulateApp(next(text), world)
+      }
+      case AppIO.WriteFile(path, text, next) => {
+        val ok = simCanWrite(world, path)
+        simulateApp(next(ok), simWrite(world, path, text))
+      }
+      case AppIO.GetArgs(next) => {
+        val args = world.args.clone
+        simulateApp(next(args), world)
+      }
+      case AppIO.Host(op, next) => simHost(world, op) match {
+        case SimStep.Reply(reply, after) => simulateApp(next(reply), after)
+        case SimStep.Never(after) => SimResult[A](SimEnd.Waits[A], after)
+      }
+    }
+  }
+}

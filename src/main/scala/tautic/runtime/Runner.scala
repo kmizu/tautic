@@ -76,6 +76,7 @@ object RuntimeHost {
 }
 
 object Runner {
+  private[tautic] val unhandledFail = "Unhandled Fail effect: "
 
   /**
    * Verify and execute a `.taut` program's `main` entrypoint directly.
@@ -108,7 +109,7 @@ object Runner {
   }
 
   /** `maxSteps` bounds the main program, and each parallel job separately. */
-  def runEnv(checked: KernelEnv, host: RuntimeHost, appOnly: Boolean = false,
+  def runEnv(checked: KernelEnv, host: RuntimeHost, simulated: Boolean = false,
              maxSteps: Int = Int.MaxValue): Either[String, String] = {
     // Checking never unfolds a `partial def`. Running a checked program has to.
     val kernelEnv = checked.copy(defs = checked.defs.map((name, d) => name -> (if (d.isPartial) d.copy(transparent = true) else d)))
@@ -125,8 +126,8 @@ object Runner {
         case value => value
       }
       mainVal match {
-        case Value.VCtor("Eff" | "Parallel", _, _) if appOnly =>
-          Left("Scenario tests support AppIO, IO and pure programs only")
+        case Value.VCtor("Parallel", _, _) if simulated =>
+          Left("Scenario tests do not support Parallel programs")
         case Value.VCtor("Parallel", "Jobs", fields) =>
           val List(width, children, finish, limits) = (fields.takeRight(4): @unchecked)
           val chunks = new java.util.ArrayList[Array[Int]]()
@@ -211,7 +212,7 @@ object Runner {
 
         case Value.VCtor(`io`, "Raise", args) if args.nonEmpty =>
           val msg = extractString(args.last)
-          result = Left(if (child) msg else s"Unhandled Fail effect: $msg")
+          result = Left(if (child) msg else unhandledFail + msg)
           running = false
 
         case Value.VCtor(`io`, "PrintLine", args) if args.length >= 2 =>

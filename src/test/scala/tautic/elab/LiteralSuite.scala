@@ -22,6 +22,29 @@ class LiteralSuite extends FunSuite {
       |def counts: List[Nat] = { [1, 2] }""".stripMargin)
   }
 
+  test("a named operation is a function value") {
+    accepts("""import String.*
+      |def shown: List[String] = { map(bigIntToString, [1z, 2]) }
+      |def pair(f: String => String => String): String = { f("1", "2") }
+      |def joined: String = { pair(strConcat) }
+      |property once: joined === "12" = by { refl }
+      |def seven: BigInt => BigInt = { bigIntMod(7) }
+      |property rest: seven(4) === 3z = by { refl }
+      |def own(strLen: String => Nat): Nat = { strLen("a") }""".stripMargin)
+    assertEquals(check("def n: BigInt = { strLen(1z) }").left.toOption.get.code, "E042")
+    assertEquals(check("""def n: BigInt = { strLen("a", "b") }""").left.toOption.get.code, "E064")
+  }
+
+  test("a name that is declared later is explained") {
+    def hint(source: String) = check(source).left.toOption.get.hint.getOrElse("")
+    assertEquals(hint("def a: Nat = { b }\nprivate def b: Nat = { 1 }"),
+      "'b' is declared later, on line 5. Move it above this use")
+    assertEquals(hint("def a: Side = { Side.L }\nenum Side { case L }"),
+      "'Side' is declared later, on line 5. Move it above this use")
+    assertEquals(hint("def a(n: Nat): Nat = { b(n) }\ndef b(n: Nat): Nat = { a(n) }"),
+      "'b' is declared later, on line 5. The two use each other, so put them in one 'mutual' block")
+  }
+
   test("an element of the wrong type is reported at the element") {
     val error = check("def xs: List[BigInt] = {\n  [1, \"two\"]\n}").left.toOption.get
     assertEquals((error.code, error.span.start.line, error.span.start.col), ("E042", 5, 7))

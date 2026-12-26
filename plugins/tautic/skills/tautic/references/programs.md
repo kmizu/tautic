@@ -90,7 +90,7 @@ machine Vault {
 tautic init my-app            # project with tautic.toml, src/Main.taut and tests
 tautic check src/Main.taut --strict --total
 tautic run src/Main.taut -- arg1 arg2
-tautic test src/Main.taut     # scenarios in src/Main.test.json
+tautic test src/Main.taut     # scenarios in src/Main.test.json, for a server with "requests": [{"path": "/", "response": "hi"}]
 tautic fmt src
 tautic own src                # ownership, needed for native code without a garbage collector
 tautic compile src/Main.taut -o main   # LLVM; --backend jvm for a JAR

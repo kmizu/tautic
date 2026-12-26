@@ -544,7 +544,10 @@ class LlvmSuite extends FunSuite {
         // The evaluator needs about 0.1 ms for each byte.
         val large = if (backend.isEmpty) 60000 else 1000000
         val other = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
-        other.createContext("/", { exchange =>
+        val tls = new TlsServer(dir, Array("TLSv1.3", "TLSv1.2"))
+        val secret = com.sun.net.httpserver.HttpsServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        secret.setHttpsConfigurator(new com.sun.net.httpserver.HttpsConfigurator(tls.context))
+        for (server <- List(other, secret)) server.createContext("/", { exchange =>
           val body = exchange.getRequestBody.readAllBytes()
           val path = exchange.getRequestURI.getPath
           val answer = if (path == "/large") Array.fill(large)('z'.toByte) else (exchange.getRequestMethod + " ").getBytes(UTF_8) ++ body
@@ -554,12 +557,64 @@ class LlvmSuite extends FunSuite {
           exchange.close()
         })
         other.start()
+        secret.start()
         val port = other.getAddress.getPort
+        val secretPort = secret.getAddress.getPort
         try assertEquals(execute((program ++ List("/a?b=c", "/none", "/echo", "/large").map(p => s"http://127.0.0.1:$port$p")
-            ++ List("https://127.0.0.1/", "ftp://a/", "http://127.0.0.1:1/"))*)._2.replace("\r\n", "\n"),
-          s"200 4 GET \n404 4 GET \n200 11 POST héllo\n200 $large ${"z" * 20}\nhttps is not supported\ninvalid address\nrefused\n")
-        finally other.stop(0)
+            ++ List("ftp://a/", "http://127.0.0.1:1/", s"https://localhost:$secretPort/", s"roots=${tls.authority}", s"https://localhost:$secretPort/a",
+              s"https://localhost:$secretPort/large", s"https://127.0.0.1:$secretPort/", s"https://localhost:$port/", s"http://localhost:$port/"))*)._2.replace("\r\n", "\n"),
+          s"200 4 GET \n404 4 GET \n200 11 POST héllo\n200 $large ${"z" * 20}\ninvalid address\nrefused\nuntrusted\n" +
+            s"200 4 GET \n200 $large ${"z" * 20}\nuntrusted\nfailed\n200 4 GET \n")
+        finally { other.stop(0); secret.stop(0); tls.close() }
       }
+    }
+  }
+
+  llvm("the sales server keeps what it stored and refuses what it cannot store") { dir =>
+    import java.net.URI
+    import java.net.http.{HttpClient, HttpRequest, HttpResponse}
+    val app = build(Path.of("examples", "sales-server", "src", "Main.taut"), dir.resolve("app")).toString
+    val data = Files.createDirectory(dir.resolve("data"))
+    val book = data.resolve("sales.csv")
+
+    def serving[A](use: ((String, Option[String]) => (Int, String)) => A): A = {
+      val server = new ProcessBuilder(app, book.toString, "0").redirectError(ProcessBuilder.Redirect.INHERIT).start()
+      try {
+        val line = CompletableFuture.supplyAsync(() => server.inputReader(UTF_8).readLine()).get(60, TimeUnit.SECONDS)
+        val base = line.stripPrefix("listening at ").stripSuffix("/totals")
+        val client = HttpClient.newHttpClient()
+        use { (path, body) =>
+          val request = HttpRequest.newBuilder(URI.create(base + path)).timeout(java.time.Duration.ofSeconds(60))
+          body.foreach(text => request.POST(HttpRequest.BodyPublishers.ofString(text)))
+          val answer = client.send(request.build(), HttpResponse.BodyHandlers.ofString(UTF_8))
+          (answer.statusCode, answer.body)
+        }
+      } finally {
+        server.destroyForcibly()
+        server.waitFor()
+      }
+    }
+
+    val totals = (200, """{"total":"1.70","shops":[{"shop":"大阪, 北","total":"2.20"},{"shop":"B","total":"-0.50"}]}""")
+    serving { send =>
+      assertEquals(send("/totals", None), (200, """{"total":"0.00","shops":[]}"""))
+      assertEquals(send("/sales", Some("amount,shop,date\n1.20,\"大阪, 北\",2026-12-01\n-0.5,B,2026-12-02\n1,\"大阪, 北\",2026-12-03\n")),
+        (201, """{"added":3}"""))
+      assertEquals(send("/totals", None), totals)
+      // One bad line refuses the whole file.
+      assertEquals(send("/sales", Some("date,shop,amount\n2026-12-01,A,1\n2026-02-29,A,1\n")), (400, """{"error":"record 3: invalid date"}"""))
+      assertEquals(send("/sales", Some("date,shop,amount\n")), (400, """{"error":"no sales"}"""))
+      assertEquals(send("/totals?since=2026-12-02&until=2026-12-02", None), (200, """{"total":"-0.50","shops":[{"shop":"B","total":"-0.50"}]}"""))
+      assertEquals(send("/totals?until=yesterday", None)._1, 400)
+      assertEquals(send("/totals", Some(""))._1, 405)
+      assertEquals(send("/other", None)._1, 404)
+    }
+    serving { send =>
+      assertEquals(send("/totals", None), totals)
+      Files.delete(book)
+      Files.createDirectory(book)
+      assertEquals(send("/sales", Some("date,shop,amount\n2026-12-01,A,1\n")), (500, """{"error":"cannot write the file"}"""))
+      assertEquals(send("/totals", None), totals)
     }
   }
 

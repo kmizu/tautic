@@ -1,0 +1,28 @@
+object SimulatedNote {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Option.*
+  import Result.*
+  import Bytes.*
+  import Simulation.*
+  import SimulateApp.*
+  import AppIO.*
+
+  def note: AppIO[Unit] = {
+    do {
+      val at <- currentMillis
+      val home <- getEnv("HOME")
+      val ok <- appendFile("log.txt", s"${at} ${getOrElse(home, "?")}\n")
+      if (ok) printLine("saved") else printError("cannot write")
+    }
+  }
+
+  // A computer that exists only here. Everything that is not named is empty.
+  def desk: SimWorld = { simWorld.copy(clock = 1000, env = [Pair.Mk("HOME", "/me")]) }
+
+  property noteIsSaved: simFile(simulateApp(note, desk).world, "log.txt") === Option.Some("1000 /me\n") = by { refl }
+  property refusalIsReported: simulateApp(note, desk.copy(denied = ["log.txt"])).world.stderr === "cannot write\n" = by { refl }
+
+  def main: AppIO[Unit] = { note }
+}

@@ -1,0 +1,130 @@
+object Ledger {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Dict.*
+  import Calendar.*
+
+  // The core of the server: sales, their totals, and proofs that no amount is lost or counted twice.
+  // Amounts are whole cents, so sums are exact.
+
+  case class Sale(date: CivilDate, shop: String, cents: BigInt)
+
+  def saleCents(borrow sales: List[Sale]): BigInt = {
+    sales match {
+      case [] => 0z
+      case sale :: rest => sale.cents + saleCents(rest)
+    }
+  }
+
+  def entryCents(borrow entries: List[Pair[String, BigInt]]): BigInt = {
+    entries match {
+      case [] => 0z
+      case Pair.Mk(_, cents) :: rest => cents + entryCents(rest)
+    }
+  }
+
+  def addSale(own totals: Dict[BigInt], borrow sale: Sale): Dict[BigInt] = {
+    val cents = sale.cents
+    dictUpdate(totals, sale.shop.clone, cents, (old: BigInt) => old + cents)
+  }
+
+  /** Adds the sales that `keep` accepts to the totals of their shops. */
+  def addSales(own totals: Dict[BigInt], borrow keep: Sale => Bool, borrow sales: List[Sale]): Dict[BigInt] = {
+    sales match {
+      case [] => totals
+      case sale :: rest =>
+        if (keep(sale)) addSales(addSale(totals, sale), keep, rest) else addSales(totals, keep, rest)
+    }
+  }
+
+  def shopTotals(borrow keep: Sale => Bool, borrow sales: List[Sale]): Dict[BigInt] = {
+    addSales(dictEmpty[BigInt], keep, sales)
+  }
+
+  property changeAddsCents(entries: List[Pair[String, BigInt]], key: String, cents: BigInt):
+    entryCents(changeEntry[BigInt](entries, key, cents, (old: BigInt) => old + cents)) === entryCents(entries) + cents = by {
+    induction(entries) {
+      case Nil => {
+        unfold(changeEntry)
+        unfold(entryCents)
+        omega
+      }
+      case Cons(entry, rest, ih) => {
+        cases(entry) {
+          case Mk(k, v) => {
+            unfold(changeEntry)
+            cases(k == key) {
+              case True => {
+                unfold(entryCents)
+                omega
+              }
+              case False => {
+                unfold(entryCents)
+                omega
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  property addSalesAddsCents(keep: Sale => Bool, sales: List[Sale]): forall (totals: Dict[BigInt]),
+    entryCents(dictToList(addSales(totals, keep, sales))) ===
+      entryCents(dictToList(totals)) + saleCents(filter(keep, sales)) = by {
+    induction(sales) {
+      case Nil => {
+        intro(totals)
+        unfold(addSales)
+        unfold(filter)
+        unfold(saleCents)
+        omega
+      }
+      case Cons(sale, rest, ih) => {
+        intro(totals)
+        unfold(addSales)
+        unfold(filter)
+        cases(keep(sale)) {
+          case True => {
+            unfold(saleCents)
+            have(step: entryCents(dictToList(addSales(addSale(totals, sale), keep, rest))) ===
+              entryCents(dictToList(addSale(totals, sale))) + saleCents(filter(keep, rest))) {
+              exact(ih(addSale(totals, sale)))
+            }
+            have(change: entryCents(dictToList(addSale(totals, sale))) === entryCents(dictToList(totals)) + sale.cents) {
+              exact(changeAddsCents(totals.entries, sale.shop, sale.cents))
+            }
+            omega
+          }
+          case False => { exact(ih(totals)) }
+        }
+      }
+    }
+  }
+
+  /** The totals of the shops add up to exactly the sales that were asked for. */
+  property totalsAreComplete(keep: Sale => Bool, sales: List[Sale]):
+    entryCents(dictToList(shopTotals(keep, sales))) === saleCents(filter(keep, sales)) = by {
+    have(all: entryCents(dictToList(addSales(dictEmpty[BigInt], keep, sales))) === 0z + saleCents(filter(keep, sales))) {
+      exact(addSalesAddsCents(keep, sales, dictEmpty[BigInt]))
+    }
+    omega
+  }
+
+  property saleCentsAppend(left: List[Sale], right: List[Sale]):
+    saleCents(append(left, right)) === saleCents(left) + saleCents(right) = by {
+    induction(left) {
+      case Nil => {
+        unfold(append)
+        unfold(saleCents)
+        omega
+      }
+      case Cons(sale, rest, ih) => {
+        unfold(append)
+        unfold(saleCents)
+        omega
+      }
+    }
+  }
+}

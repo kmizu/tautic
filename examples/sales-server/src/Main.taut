@@ -1,0 +1,102 @@
+object Main {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Option.*
+  import Result.*
+  import AppIO.*
+  import Web.*
+  import Http.*
+  import HttpServer.*
+  import Ledger.*
+  import Import.*
+  import Api.*
+
+  case class Book(file: String, sales: List[Sale])
+
+  def problemAnswer(own book: Book, own problem: HttpProblem): HttpAnswer[Book] = {
+    problem match { case HttpProblem.Mk(status, message) => textAnswer(book, status, "text/plain; charset=utf-8", message) }
+  }
+
+  def responseAnswer(own book: Book, own response: HttpResponse): HttpAnswer[Book] = {
+    response match { case HttpResponse.Mk(status, contentType, body) => textAnswer(book, status, contentType, body) }
+  }
+
+  /** New sales count only after the file has them. */
+  def store(own book: Book, own sales: List[Sale], own response: HttpResponse): AppIO[HttpAnswer[Book]] = {
+    do {
+      val saved <- appendFile(book.file.clone, renderSales(sales))
+      pure(
+        if (saved) book match { case Book.Mk(file, old) => responseAnswer(Book(file, sales ++ old), response) }
+        else responseAnswer(book, HttpResponse(500, "application/json; charset=utf-8", "{\"error\":\"cannot write the file\"}")))
+    }
+  }
+
+  def handle(own book: Book, own call: HttpCall): AppIO[HttpAnswer[Book]] = {
+    webRequest(call.message) match {
+      case Result.Err(problem) => pure(problemAnswer(book, problem))
+      case Result.Ok(request) => decide(book.sales, request) match {
+        case Decision.Reply(response) => pure(responseAnswer(book, response))
+        case Decision.Store(sales, response) => store(book, sales, response)
+      }
+    }
+  }
+
+  /** The file belongs to the server, which adds lines to its end. */
+  def openBook(own file: String): AppIO[Result[String, Book]] = {
+    do {
+      val found <- readFile(file.clone)
+      found match {
+        case Option.None => do {
+          val made <- writeFile(file.clone, csvHeader ++ "\n")
+          pure(if (made) Result.Ok[String, Book](Book(file, [])) else Result.Err[String, Book]("cannot read or create " ++ file))
+        }
+        case Option.Some(text) =>
+          if (!strStartsWith(text, csvHeader ++ "\n")) pure(Result.Err[String, Book](file ++ " must start with the line " ++ csvHeader))
+          else if (!strEndsWith(text, "\n")) pure(Result.Err[String, Book](file ++ " must end with a line feed"))
+          else parseSales(text) match {
+            case Result.Err(problem) => pure(Result.Err[String, Book](file ++ ": " ++ problem))
+            case Result.Ok(sales) => pure(Result.Ok[String, Book](Book(file, sales)))
+          }
+      }
+    }
+  }
+
+  def serve(own book: Book, port: BigInt): AppIO[Unit] = {
+    do {
+      val started <- httpStart(httpOptions(port), book)
+      started match {
+        case Result.Err(reason) => printError("listen: " ++ reason)
+        case Result.Ok(server) => do {
+          printLine(s"listening at http://127.0.0.1:${server.listener.port}/totals")
+          httpServe(server, (now: Book) => (call: HttpCall) => handle(now, call))
+        }
+      }
+    }
+  }
+
+  def open(own file: String, port: BigInt): AppIO[Unit] = {
+    do {
+      val opened <- openBook(file)
+      opened match {
+        case Result.Err(problem) => do {
+          printError(problem)
+          val _ <- setExitCode(1)
+          pure(())
+        }
+        case Result.Ok(book) => serve(book, port)
+      }
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      args match {
+        case file :: port :: _ => open(file, strToBigInt(port))
+        case file :: [] => open(file, 8000)
+        case [] => printError("usage: sales-server FILE.csv [PORT]")
+      }
+    }
+  }
+}

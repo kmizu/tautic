@@ -17,11 +17,12 @@ object HttpClient {
   // =========================================================================
 
   /** A request to send. The functions add Host, Content-Length and Connection. `timeout` is the longest
-    * time in milliseconds for the whole request. */
-  case class HttpFetch(method: String, address: String, headers: List[Pair[String, String]], body: Bytes, timeout: BigInt, limits: HttpLimits)
+    * time in milliseconds for the whole request. `roots` is for an https server with a private authority: a
+    * PEM text with the only certificates to trust. When it is empty, the authorities of this computer count. */
+  case class HttpFetch(method: String, address: String, headers: List[Pair[String, String]], body: Bytes, timeout: BigInt, limits: HttpLimits, roots: String)
 
   def fetchOf(own method: String, own address: String): HttpFetch = {
-    HttpFetch(method, address, [], bytesEmpty, 30000, httpLimits)
+    HttpFetch(method, address, [], bytesEmpty, 30000, httpLimits, "")
   }
 
   /** The status of a response, or 0 for a message that is not a response. */
@@ -81,11 +82,38 @@ object HttpClient {
     }
   }
 
+  // An address writes the numbers of IPv6 in brackets.
+  def plainHost(borrow host: String): String = { strReplace(strReplace(host, "[", ""), "]", "") }
+
+  // Connects, and encrypts the connection for https before anything is sent.
+  def openFetch(own url: HttpUrl, own roots: String, timeout: BigInt): AppIO[Result[String, Connection]] = {
+    do {
+      val start <- currentMillis
+      val connected <- netConnect(plainHost(url.host), url.port, timeout)
+      connected match {
+        case Result.Err(reason) => pure(Result.Err[String, Connection](reason))
+        case Result.Ok(connection) =>
+          if (!url.secure) pure(Result.Ok[String, Connection](connection))
+          else do {
+            val now <- currentMillis
+            val secured <- netStartTlsWith(connection, plainHost(url.host), roots, maxBigInt(1, start + timeout - now))
+            secured match {
+              case Result.Ok(_) => pure(Result.Ok[String, Connection](connection))
+              case Result.Err(reason) => do {
+                netClose(connection)
+                pure(Result.Err[String, Connection](reason))
+              }
+            }
+          }
+      }
+    }
+  }
+
   def sendFetch(own fetch: HttpFetch, own url: HttpUrl, own request: Bytes): AppIO[Result[String, HttpMessage]] = {
     val timeout = fetch.timeout
     do {
       val start <- currentMillis
-      val connected <- netConnect(url.host.clone, url.port, timeout)
+      val connected <- openFetch(url, fetch.roots.clone, timeout)
       connected match {
         case Result.Err(reason) => fetchFailed(reason)
         case Result.Ok(connection) => do {
@@ -104,28 +132,26 @@ object HttpClient {
   }
 
   /** Sends a request and reads the whole response. A status such as 404 is a response and not a failure.
-    * A failure is one of Sockets.taut, "invalid address", "https is not supported", "invalid request" or
-    * starts with "invalid response". Redirects are not followed. */
+    * A failure is one of Sockets.taut, "invalid address", "invalid request" or starts with
+    * "invalid response". It is "untrusted" when the certificate of an https server is not valid for the host. Redirects are not followed. */
   def httpSend(own fetch: HttpFetch): AppIO[Result[String, HttpMessage]] = {
     parseUrl(fetch.address) match {
       case Option.None => fetchFailed("invalid address")
-      case Option.Some(url) =>
-        if (url.secure) fetchFailed("https is not supported")
-        else {
-          val headers = Pair.Mk("Connection", "close") :: fetch.headers.clone
-          requestBytes(fetch.method.clone, url.target.clone, hostText(url), headers, fetch.body) match {
-            case Option.None => fetchFailed("invalid request")
-            case Option.Some(request) => sendFetch(fetch, url, request)
-          }
+      case Option.Some(url) => {
+        val headers = Pair.Mk("Connection", "close") :: fetch.headers.clone
+        requestBytes(fetch.method.clone, url.target.clone, hostText(url), headers, fetch.body) match {
+          case Option.None => fetchFailed("invalid request")
+          case Option.Some(request) => sendFetch(fetch, url, request)
         }
+      }
     }
   }
 
-  /** GET. The address is like "http://example.com/a?b=1". */
+  /** GET. The address is like "https://example.com/a?b=1". */
   def httpGet(own address: String): AppIO[Result[String, HttpMessage]] = { httpSend(fetchOf("GET", address)) }
 
   /** POST with text such as JSON. */
   def httpPost(own address: String, own contentType: String, own text: String): AppIO[Result[String, HttpMessage]] = {
-    httpSend(HttpFetch("POST", address, [Pair.Mk("Content-Type", contentType)], textBytes(text), 30000, httpLimits))
+    httpSend(HttpFetch("POST", address, [Pair.Mk("Content-Type", contentType)], textBytes(text), 30000, httpLimits, ""))
   }
 }

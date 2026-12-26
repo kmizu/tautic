@@ -5,6 +5,7 @@
     python3 benchmarks/run.py --only fib,sieve --runs 3
     python3 benchmarks/run.py --check         # small inputs, compare the output only
     python3 benchmarks/run.py --write         # also update RESULTS.md and results.json
+    python3 benchmarks/run.py --guard         # fail if Tautic got much slower or larger than in results.json
 """
 import argparse
 import json
@@ -150,6 +151,51 @@ def ratios(results, lang, key):
     return [pick(r, "tautic")[key] / pick(r, base)[key] for r in results.values()]
 
 
+# How much worse than in results.json each program and the mean of all may become. A processor of another
+# kind changes the ratio of a single program much more than the mean.
+GUARDS = {"cpu": ("time", 1.6, 1.25), "peak": ("memory", 1.3, 1.1)}
+
+
+def cost(r, key):
+    """Tautic divided by the mean of Go and Rust on the same machine, for each version of the program."""
+    return {lang: r[lang][key] / mean([r[other][key] for other in others]) for lang, others in
+            (("tautic", ("go", "rust")), ("tautic_std", [o for o in ("go_std", "rust_std") if o in r] or ("go", "rust"))) if lang in r}
+
+
+def regressions(results, before):
+    """Texts for the limits that do not hold, and the names of the programs concerned."""
+    found, names = [], set()
+    for key, (what, one, all_of_them) in GUARDS.items():
+        changes = {(name, lang): now / cost(before[name], key)[lang]
+                   for name, r in results.items() if name in before
+                   for lang, now in cost(r, key).items() if lang in before[name]}
+        for (name, lang), change in changes.items():
+            if change > one:
+                found.append(f"{name} ({lang}): {what} {change:.2f} times the recorded ratio, limit {one}")
+                names.add(name)
+        if changes and (change := mean(changes.values())) > all_of_them:
+            found.append(f"all programs: {what} {change:.2f} times the recorded ratio, limit {all_of_them}")
+            names |= {name for (name, _), c in changes.items() if c > 1}
+        if changes:
+            print(f"{what}: {mean(changes.values()):.2f} times the recorded ratios, worst "
+                  + ", ".join(f"{name} {c:.2f}" for (name, _), c in sorted(changes.items(), key=lambda e: -e[1])[:3]))
+    return found, names
+
+
+def guard(chosen, results):
+    before = json.loads((HERE / "results.json").read_text())["results"]
+    found, names = regressions(results, before)
+    if found:
+        # A busy machine can look like a slower compiler, so the programs concerned get a second chance.
+        print("Measuring again: " + ", ".join(sorted(names)))
+        results = results | run([p for p in chosen if p[0] in names], 10, False)
+        found, _ = regressions(results, before)
+    if found:
+        sys.exit("Worse than benchmarks/results.json:\n  " + "\n  ".join(found)
+                 + "\nIf that is intended, measure again with --write and commit the results.")
+    print("No program got much slower or larger.")
+
+
 def environment():
     cpu = platform.processor()
     if Path("/proc/cpuinfo").exists():
@@ -201,6 +247,7 @@ def main():
     parser.add_argument("--only", help="comma-separated program names")
     parser.add_argument("--runs", type=int, default=10)
     parser.add_argument("--check", action="store_true", help="run small inputs once and compare the output only")
+    parser.add_argument("--guard", action="store_true", help="fail if the ratios to Go and Rust are much worse than in results.json")
     parser.add_argument("--write", action="store_true", help="write RESULTS.md and results.json")
     parser.add_argument("--tautic", default=str(ROOT / "bin" / "tautic"), help="the compiler to measure")
     args = parser.parse_args()
@@ -210,6 +257,8 @@ def main():
         parser.error(f"unknown program: {', '.join(sorted(unknown))}")
     if args.write and (args.only or args.check):
         parser.error("--write needs a full measurement")
+    if args.guard and (args.check or args.write):
+        parser.error("--guard cannot be combined with --check or --write")
     if args.runs < 1:
         parser.error("--runs must be positive")
 
@@ -218,6 +267,8 @@ def main():
     if args.check:
         print(f"All languages agree on {len(results)} programs.")
         return
+    if args.guard:
+        return guard(chosen, results)
     print("Tautic relative to the other language (geometric mean, time and memory):")
     for lang in OTHERS:
         print(f"  {lang:9} {mean(ratios(results, lang, 'wall')):.2f}  {mean(ratios(results, lang, 'peak')):.2f}")
