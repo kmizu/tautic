@@ -1,0 +1,455 @@
+object PostgresWire {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import Sequence.*
+  import String.*
+  import Option.*
+  import Result.*
+  import Bits.*
+  import Encoding.*
+  import Hash.*
+  import Host.*
+  import Bytes.*
+
+  // =========================================================================
+  // The messages of PostgreSQL (protocol 3.0), without input and output.
+  // Postgres.taut has the functions for programs.
+  // =========================================================================
+
+  /** A parameter or a field of a row. Numbers with a fraction, dates, JSON and all other types are
+    * SqlText in the notation of PostgreSQL. */
+  enum SqlValue: Type {
+    case SqlNull
+    case SqlInt(value: BigInt)
+    case SqlBool(value: Bool)
+    case SqlText(value: String)
+    case SqlBytes(value: Bytes)
+  }
+
+  /** `code` is the SQLSTATE from the server, such as "23505" for a duplicate key. It is empty when the
+    * connection failed, and then the connection cannot be used any more. */
+  case class DbError(code: String, message: String, detail: String)
+
+  case class DbColumn(name: String, oid: BigInt)
+
+  // `rows` has the last row first. `tag` tells what a statement did, such as "INSERT 0 1".
+  case class PgAnswer(columns: List[DbColumn], rows: List[List[SqlValue]], count: BigInt, tag: String, error: Option[DbError])
+
+  def noAnswer: PgAnswer = { PgAnswer([], [], 0, "", Option.None) }
+
+  enum PgState: Type {
+    case Starting(password: String, nonce: String)
+    case Proving(password: String, nonce: String)
+    case Proved(signature: List[BigInt])
+    case Verified
+    case LoggedIn
+    // Waits for the end of `left` statements, or for the end of the whole exchange if it is 0.
+    case Answering(answer: PgAnswer, left: BigInt)
+    // Only messages that the server sends at any time can follow.
+    case Settled(answer: PgAnswer)
+  }
+
+  enum PgStep: Type {
+    case Stay(state: PgState)
+    case Say(state: PgState, bytes: Bytes)
+    case Fail(error: DbError)
+  }
+
+  def dbFailure(own message: String): DbError = { DbError("", message, "") }
+  def pgFail(own message: String): PgStep = { PgStep.Fail(dbFailure(message)) }
+
+  // =========================================================================
+  // Writing messages
+  // =========================================================================
+
+  def pgInt(size: Nat, n: BigInt): Bytes = { bytesOf(bigEndian(size, n, [])) }
+
+  // A text that ends with the byte 0.
+  def pgText(borrow s: String): Bytes = { bytesConcat(textBytes(s), bytesOf([0z])) }
+
+  def hasZero(borrow s: String): Bool = { 0 <= bytesIndexOf(textBytes(s), bytesOf([0z]), 0) }
+
+  /** A message: its kind as an ASCII code, its size and its content. */
+  def pgMessage(kind: BigInt, borrow body: Bytes): Bytes = {
+    bytesConcat(bytesConcat(bytesOf([kind]), pgInt(4, bytesSize(body) + 4)), body)
+  }
+
+  def pgPairs(own pairs: List[Pair[String, String]], own out: Bytes): Bytes = {
+    pairs match {
+      case [] => bytesConcat(out, bytesOf([0z]))
+      case Pair.Mk(name, value) :: rest => pgPairs(rest, bytesConcat(bytesConcat(out, pgText(name)), pgText(value)))
+    }
+  }
+
+  def startupBytes(own user: String, own database: String): Bytes = {
+    val body = pgPairs([Pair.Mk("user", user), Pair.Mk("database", database), Pair.Mk("client_encoding", "UTF8"),
+      Pair.Mk("DateStyle", "ISO"), Pair.Mk("bytea_output", "hex")], pgInt(4, 196608))
+    bytesConcat(pgInt(4, bytesSize(body) + 4), body)
+  }
+
+  def syncBytes: Bytes = { pgMessage(83, bytesEmpty) }
+  def flushBytes: Bytes = { pgMessage(72, bytesEmpty) }
+  def quitBytes: Bytes = { pgMessage(88, bytesEmpty) }
+
+  /** Several statements without parameters. */
+  def scriptBytes(borrow sql: String): Bytes = { pgMessage(81, pgText(sql)) }
+
+  def parseBytes(borrow sql: String): Bytes = {
+    pgMessage(80, bytesConcat(bytesConcat(bytesOf([0z]), pgText(sql)), pgInt(2, 0)))
+  }
+
+  def parameterText(own value: SqlValue): Option[String] = {
+    value match {
+      case SqlValue.SqlNull => Option.None
+      case SqlValue.SqlInt(n) => Option.Some(s"${n}")
+      case SqlValue.SqlBool(b) => Option.Some(if (b) "t" else "f")
+      case SqlValue.SqlText(s) => Option.Some(s)
+      case SqlValue.SqlBytes(b) => Option.Some("\\x" ++ hexEncode(bytesToList(b)))
+    }
+  }
+
+  def parametersInto(own values: List[SqlValue], own out: Bytes): Bytes = {
+    values match {
+      case [] => out
+      case value :: rest => parameterText(value) match {
+        case Option.None => parametersInto(rest, bytesConcat(out, pgInt(4, 4294967295z)))
+        case Option.Some(s) => {
+          val bytes = textBytes(s)
+          val size = bytesSize(bytes)
+          parametersInto(rest, bytesConcat(bytesConcat(out, pgInt(4, size)), bytes))
+        }
+      }
+    }
+  }
+
+  /** Gives the parameters to the parsed statement. All of them are text. */
+  def bindBytes(own values: List[SqlValue]): Bytes = {
+    val count = listSize[SqlValue](values)
+    pgMessage(66, bytesConcat(parametersInto(values, bytesConcat(bytesOf([0z, 0z, 0z, 0z]), pgInt(2, count))), pgInt(2, 0)))
+  }
+
+  def describeBytes: Bytes = { pgMessage(68, bytesOf([80z, 0z])) }
+  def executeBytes: Bytes = { pgMessage(69, bytesOf([0z, 0z, 0z, 0z, 0z])) }
+
+  // =========================================================================
+  // Reading fields
+  // =========================================================================
+
+  def readNumber(size: Nat, borrow body: Bytes, at: BigInt, value: BigInt): BigInt = {
+    size match {
+      case Nat.Zero => value
+      case Nat.Succ(left) => readNumber(left, body, at + 1, value * 256 + bytesGet(body, at))
+    }
+  }
+
+  // A text that ends with the byte 0, and the place behind it.
+  def readZeroText(borrow body: Bytes, at: BigInt): Option[Pair[String, BigInt]] = {
+    val end = bytesIndexOf(body, bytesOf([0z]), at)
+    if (end < 0) Option.None
+    else bytesText(bytesSlice(body, at, end)) match {
+      case Option.Some(s) => Option.Some(Pair.Mk(s, end + 1))
+      case Option.None => Option.None
+    }
+  }
+
+  def errorField(kind: BigInt, own value: String, own error: DbError): DbError = {
+    error match {
+      case DbError.Mk(code, message, detail) =>
+        if (kind == 67) DbError(value, message, detail)
+        else if (kind == 77) DbError(code, value, detail)
+        else if (kind == 68) DbError(code, message, value)
+        else DbError(code, message, detail)
+    }
+  }
+
+  def readError(steps: Nat, borrow body: Bytes, at: BigInt, own error: DbError): DbError = {
+    val kind = bytesGet(body, at)
+    steps match {
+      case Nat.Zero => error
+      case Nat.Succ(left) =>
+        if (kind <= 0) error
+        else readZeroText(body, at + 1) match {
+          case Option.None => error
+          case Option.Some(Pair.Mk(value, next)) => readError(left, body, next, errorField(kind, value, error))
+        }
+    }
+  }
+
+  def errorOf(borrow body: Bytes): DbError = {
+    readError(bigIntToNat(bytesSize(body)), body, 0, DbError("XX000", "The server gave no reason", ""))
+  }
+
+  def readColumns(count: Nat, borrow body: Bytes, at: BigInt, own done: List[DbColumn]): Option[List[DbColumn]] = {
+    count match {
+      case Nat.Zero => Option.Some(reversed[DbColumn](done))
+      case Nat.Succ(left) => readZeroText(body, at) match {
+        case Option.None => Option.None
+        case Option.Some(Pair.Mk(name, next)) =>
+          if (bytesSize(body) < next + 18) Option.None
+          else readColumns(left, body, next + 18, DbColumn(name, readNumber(4, body, next + 6, 0)) :: done)
+      }
+    }
+  }
+
+  def fieldValue(oid: BigInt, own text: String): Option[SqlValue] = {
+    if (oid == 20 || oid == 21 || oid == 23 || oid == 26) {
+      if (strIsBigInt(text)) Option.Some(SqlValue.SqlInt(strToBigInt(text))) else Option.None
+    }
+    else if (oid == 16) Option.Some(SqlValue.SqlBool(text == "t"))
+    else if (oid == 17) strStripPrefix("\\x", text) match {
+      case Option.None => Option.None
+      case Option.Some(digits) => hexDecode(digits) match {
+        case Option.None => Option.None
+        case Option.Some(items) => Option.Some(SqlValue.SqlBytes(bytesOf(items)))
+      }
+    }
+    else Option.Some(SqlValue.SqlText(text))
+  }
+
+  def readFields(count: Nat, borrow columns: List[DbColumn], borrow body: Bytes, at: BigInt, own done: List[SqlValue]): Option[List[SqlValue]] = {
+    count match {
+      case Nat.Zero => Option.Some(reversed[SqlValue](done))
+      case Nat.Succ(left) => {
+        val size = readNumber(4, body, at, 0)
+        val start = at + 4
+        val end = start + size
+        val oid = columns match { case column :: _ => column.oid case [] => 0z }
+        val others = listDrop[DbColumn](1, columns.clone)
+        if (bytesSize(body) < start) Option.None
+        else if (size == 4294967295z) readFields(left, others, body, start, SqlValue.SqlNull :: done)
+        else if (bytesSize(body) < end) Option.None
+        else bytesText(bytesSlice(body, start, end)) match {
+          case Option.None => Option.None
+          case Option.Some(text) => fieldValue(oid, text) match {
+            case Option.None => Option.None
+            case Option.Some(value) => readFields(left, others, body, end, value :: done)
+          }
+        }
+      }
+    }
+  }
+
+  // The number at the end of a tag such as "UPDATE 3".
+  def tagCount(borrow tag: String): BigInt = {
+    listLast[String](strWords(tag)) match {
+      case Option.Some(word) => if (strIsBigInt(word)) strToBigInt(word) else 0
+      case Option.None => 0
+    }
+  }
+
+  // =========================================================================
+  // Passwords: SCRAM-SHA-256 (RFC 5802 and RFC 7677)
+  // =========================================================================
+
+  def xorBytes(own a: List[BigInt], own b: List[BigInt]): List[BigInt] = {
+    a match {
+      case [] => []
+      case x :: xs => b match {
+        case [] => []
+        case y :: ys => bitXor(x, y) :: xorBytes(xs, ys)
+      }
+    }
+  }
+
+  def saltRounds(rounds: Nat, borrow key: List[BigInt], own last: List[BigInt], own sum: List[BigInt]): List[BigInt] = {
+    rounds match {
+      case Nat.Zero => sum
+      case Nat.Succ(left) => {
+        val next = hmacSha256(key.clone, last)
+        val more = xorBytes(sum, next.clone)
+        saltRounds(left, key, next, more)
+      }
+    }
+  }
+
+  /** PBKDF2 with HMAC-SHA-256: a key of 32 bytes from a password. */
+  @ground
+  def saltedPassword(borrow password: String, own salt: List[BigInt], rounds: BigInt): List[BigInt] = {
+    val key = utf8Bytes(password)
+    val first = hmacSha256(key.clone, salt ++ [0z, 0z, 0z, 1z])
+    saltRounds(bigIntToNat(rounds - 1), key, first.clone, first)
+  }
+
+  def scramStart(borrow nonce: String): String = { "n=,r=" ++ nonce }
+
+  // The part of the server's message at this place, or "" when it is missing.
+  def challengePart(borrow parts: List[String], index: BigInt, borrow name: String): String = {
+    listAt[String](parts, index) match {
+      case Option.None => ""
+      case Option.Some(part) => getOrElse[String](strStripPrefix(name, part), "")
+    }
+  }
+
+  /** What the client sends at the end, and the signature that only the real server can send back. */
+  @ground
+  def scramFinish(borrow password: String, borrow nonce: String, borrow challenge: String): Option[Pair[String, List[BigInt]]] = {
+    val parts = strSplit(",", challenge.clone)
+    val all = challengePart(parts, 0, "r=")
+    val salt = getOrElse[List[BigInt]](base64Decode(challengePart(parts, 1, "s=")), [])
+    val rounds = challengePart(parts, 2, "i=")
+    val number = if (strIsBigInt(rounds)) strToBigInt(rounds) else 0
+    // The limit keeps a false server from occupying the program for hours.
+    if (!strStartsWith(all, nonce) || strLen(all) <= strLen(nonce) || listSize[BigInt](salt) == 0 || number < 1 || 10000000 < number) Option.None
+    else {
+      val salted = saltedPassword(password, salt, number)
+      val last = "c=biws,r=" ++ all
+      val signed = utf8Bytes(scramStart(nonce) ++ "," ++ challenge ++ "," ++ last)
+      val clientKey = hmacSha256(salted.clone, utf8Bytes("Client Key"))
+      val proof = xorBytes(clientKey.clone, hmacSha256(sha256(clientKey), signed.clone))
+      val signature = hmacSha256(hmacSha256(salted, utf8Bytes("Server Key")), signed)
+      Option.Some(Pair.Mk(last ++ ",p=" ++ base64Encode(proof), signature))
+    }
+  }
+
+  // =========================================================================
+  // The next step after a message
+  // =========================================================================
+
+  def loginStep(own state: PgState, kind: BigInt, borrow body: Bytes): PgStep = {
+    val code = readNumber(4, body, 0, 0)
+    val content = bytesSlice(body, 4, bytesSize(body))
+    if (kind == 69) PgStep.Fail(errorOf(body))
+    // Notices and the names of supported options.
+    else if (kind == 78 || kind == 118) PgStep.Stay(state)
+    else state match {
+      case PgState.Starting(password, nonce) =>
+        if (kind != 82) pgFail("This is not a PostgreSQL server")
+        else if (code == 0) PgStep.Stay(PgState.LoggedIn)
+        else if (code == 10) {
+          if (bytesIndexOf(content, pgText("SCRAM-SHA-256"), 0) < 0) pgFail("The server supports no known way to check passwords")
+          else {
+            val first = textBytes("n,," ++ scramStart(nonce))
+            val size = bytesSize(first)
+            PgStep.Say(PgState.Proving(password, nonce),
+              pgMessage(112, bytesConcat(bytesConcat(pgText("SCRAM-SHA-256"), pgInt(4, size)), first)))
+          }
+        }
+        else if (code == 3 || code == 5) pgFail("The server asks for a password without SCRAM-SHA-256, which is not safe without TLS")
+        else pgFail("The way to log in is not supported")
+      case PgState.Proving(password, nonce) =>
+        if (kind != 82 || code != 11) pgFail("Unexpected answer to the password")
+        else bytesText(content) match {
+          case Option.None => pgFail("Unexpected answer to the password")
+          case Option.Some(challenge) => scramFinish(password, nonce, challenge) match {
+            case Option.None => pgFail("Unexpected answer to the password")
+            case Option.Some(Pair.Mk(proof, signature)) => PgStep.Say(PgState.Proved(signature), pgMessage(112, textBytes(proof)))
+          }
+        }
+      case PgState.Proved(signature) => {
+        val given = strStripPrefix("v=", getOrElse[String](bytesText(content), ""))
+        val bytes = getOrElse[List[BigInt]](base64Decode(getOrElse[String](given, "")), [])
+        if (kind == 82 && code == 12 && sameDigest(bytes, signature)) PgStep.Stay(PgState.Verified)
+        else pgFail("The server does not know the password")
+      }
+      case PgState.Verified => if (kind == 82 && code == 0) PgStep.Stay(PgState.LoggedIn) else pgFail("Unexpected answer to the password")
+      case other =>
+        if (kind == 90) PgStep.Stay(PgState.Settled(noAnswer))
+        else if (kind == 83 || kind == 75) PgStep.Stay(other)
+        else pgFail("Unexpected message")
+    }
+  }
+
+  def answerStep(own answer: PgAnswer, left: BigInt, kind: BigInt, borrow body: Bytes): PgStep = {
+    answer match {
+      case PgAnswer.Mk(columns, rows, count, tag, error) =>
+        if (kind == 68) readFields(bigIntToNat(readNumber(2, body, 0, 0)), columns, body, 2, []) match {
+          case Option.None => pgFail("Invalid row")
+          case Option.Some(row) => PgStep.Stay(PgState.Answering(PgAnswer(columns, row :: rows, count, tag, error), left))
+        }
+        else if (kind == 84) readColumns(bigIntToNat(readNumber(2, body, 0, 0)), body, 2, []) match {
+          case Option.None => pgFail("Invalid columns")
+          case Option.Some(found) => PgStep.Stay(PgState.Answering(PgAnswer(found, [], count, tag, error), left))
+        }
+        else if (kind == 67) {
+          val done = readZeroText(body, 0) match { case Option.Some(Pair.Mk(text, _)) => text case Option.None => "" }
+          val more = count + tagCount(done)
+          val next = PgAnswer(columns, rows, more, done, error)
+          PgStep.Stay(if (left == 1) PgState.Settled(next) else PgState.Answering(next, if (left == 0) 0 else left - 1))
+        }
+        else if (kind == 69) {
+          val next = PgAnswer(columns, rows, count, tag, Option.Some(getOrElse[DbError](error, errorOf(body))))
+          PgStep.Stay(if (left == 0) PgState.Answering(next, 0) else PgState.Settled(next))
+        }
+        else if (kind == 90) PgStep.Stay(PgState.Settled(PgAnswer(columns, rows, count, tag, error)))
+        else if (kind == 71 || kind == 72 || kind == 87) pgFail("COPY with data from the program is not supported")
+        // Parsed, bound, closed, no columns, empty statement, suspended, and what a server sends at any time.
+        else if (kind == 49 || kind == 50 || kind == 51 || kind == 110 || kind == 73 || kind == 115 || kind == 116 ||
+          kind == 78 || kind == 83 || kind == 65) PgStep.Stay(PgState.Answering(PgAnswer(columns, rows, count, tag, error), left))
+        else pgFail("Unexpected message")
+    }
+  }
+
+  def pgStep(own state: PgState, kind: BigInt, borrow body: Bytes): PgStep = {
+    state match {
+      case PgState.Answering(answer, left) => answerStep(answer, left, kind, body)
+      case PgState.Settled(answer) =>
+        if (kind == 78 || kind == 83 || kind == 65) PgStep.Stay(PgState.Settled(answer))
+        // The server ends a connection, for example when it stops.
+        else if (kind == 69) PgStep.Fail(dbFailure(errorOf(body).message))
+        else pgFail("Unexpected message")
+      case other => loginStep(other, kind, body)
+    }
+  }
+
+  /** What the bytes from the server led to. */
+  enum PgRead: Type {
+    case Waits(state: PgState, rest: Bytes)
+    case Says(state: PgState, rest: Bytes, bytes: Bytes)
+    case Ends(answer: PgAnswer)
+    case Fails(error: DbError)
+  }
+
+  // Another kind of server would announce a message of any size.
+  def largestMessage(borrow state: PgState): BigInt = {
+    state match {
+      case PgState.Answering(_, _) => 1073741824
+      case _ => 30000
+    }
+  }
+
+  def pgRest(own state: PgState, own rest: Bytes): PgRead = {
+    val empty = bytesSize(rest) == 0
+    state match {
+      case PgState.Settled(answer) => if (empty) PgRead.Ends(answer) else PgRead.Waits(PgState.Settled(answer), rest)
+      case other => PgRead.Waits(other, rest)
+    }
+  }
+
+  // Handles the complete messages from the place `at` on.
+  def pgMessages(steps: Nat, own state: PgState, borrow buffer: Bytes, at: BigInt): PgRead = {
+    val size = bytesSize(buffer)
+    steps match {
+      case Nat.Zero => pgRest(state, bytesSlice(buffer, at, size))
+      case Nat.Succ(fewer) =>
+        if (size < at + 5) pgRest(state, bytesSlice(buffer, at, size))
+        else {
+          val length = readNumber(4, buffer, at + 1, 0)
+          val end = at + 1 + length
+          if (length < 4 || largestMessage(state) < length) PgRead.Fails(dbFailure("This is not a PostgreSQL server"))
+          else if (size < end) pgRest(state, bytesSlice(buffer, at, size))
+          else pgStep(state, bytesGet(buffer, at), bytesSlice(buffer, at + 5, end)) match {
+            case PgStep.Stay(next) => pgMessages(fewer, next, buffer, end)
+            case PgStep.Say(next, bytes) => PgRead.Says(next, bytesSlice(buffer, end, size), bytes)
+            case PgStep.Fail(error) => PgRead.Fails(error)
+          }
+        }
+    }
+  }
+
+  /** How many bytes of the first message in the buffer have not arrived. It is negative or 0 when it is complete. */
+  def pgMissing(borrow buffer: Bytes): BigInt = {
+    val size = bytesSize(buffer)
+    if (size < 5) 5 - size else 1 + readNumber(4, buffer, 1, 0) - size
+  }
+
+  @ground
+  def pgFeed(own state: PgState, borrow buffer: Bytes): PgRead = {
+    pgMessages(bigIntToNat(bytesSize(buffer) + 1), state, buffer, 0)
+  }
+
+  // A server that skips the proof that it knows the password, or asks for the password itself, is refused.
+  property falseServerIsRefused: pgStep(PgState.Proved([1z]), 82, bytesOf([0z, 0z, 0z, 0z])) === pgFail("The server does not know the password") = by { refl }
+  property openPasswordIsRefused: pgStep(PgState.Starting("secret", "n"), 82, bytesOf([0z, 0z, 0z, 3z])) ===
+    pgFail("The server asks for a password without SCRAM-SHA-256, which is not safe without TLS") = by { refl }
+}
