@@ -1,6 +1,6 @@
 package tautic.backend
 
-import java.io.FileOutputStream
+import java.io.{File, FileOutputStream}
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path, Paths}
 import java.util.jar.{Attributes, JarEntry, JarFile, JarOutputStream, Manifest}
@@ -622,8 +622,10 @@ object NativeCompiler {
           finally in.close()
           jos.closeEntry()
         }
-        val runtime = classOf[scala.Option[?]].getProtectionDomain.getCodeSource.getLocation
-        val library = new JarFile(Paths.get(runtime.toURI).toFile)
+        // For classes that Java has cached, the location of a class is not a valid URL if the path has a space.
+        val library = new JarFile(cp.split(File.pathSeparator).map(Paths.get(_).toFile)
+          .find(f => f.getName.startsWith("scala-library") && f.getName.endsWith(".jar"))
+          .getOrElse(Paths.get(classOf[scala.Option[?]].getProtectionDomain.getCodeSource.getLocation.toURI).toFile))
         try {
           library.stream().filter(e => e.getName.startsWith("scala/") && e.getName.endsWith(".class")).forEach { e =>
             jos.putNextEntry(new JarEntry(e.getName))

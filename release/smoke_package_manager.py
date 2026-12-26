@@ -10,6 +10,8 @@ import sys
 import tempfile
 import threading
 
+from cached_classes import check_cached_classes
+
 manager = sys.argv[1]
 version = os.environ["VERSION"]
 
@@ -47,6 +49,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     else:
         run("scoop", "install", str(manifest))
         run("tautic", "doctor")
+        prefix = subprocess.check_output([shutil.which("scoop"), "prefix", "tautic"], text=True)
+        check_cached_classes(prefix.strip())
         run("tautic", "init", "hello", cwd=tmp)
         run("tautic", "run", cwd=Path(tmp) / "hello")
     server.shutdown()
