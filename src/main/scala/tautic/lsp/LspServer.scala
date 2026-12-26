@@ -741,7 +741,7 @@ final class LspServer(searchPaths: List[Path]) {
     val tactics = precise.getOrElse(new Completion(snippets, new ModuleIndex(Nil, Map.empty)).tacticItems(8)).map(_.json(uri))
 
     val envItems = if (precise.nonEmpty) Nil else docs.get(uri).flatMap(d => d.env.map(d.names -> _)).toList.flatMap { (names, env) =>
-      val defs = env.kernelEnv.defs.values.toList.filterNot { d =>
+      val defs = env.declared.defs.values.toList.filterNot { d =>
         d.name.startsWith("$") || (LocalNames.isLocal(d.name) && names.global(LocalNames.readable(d.name)) != d.name)
       }.sortBy(_.name).map { d =>
         Json.obj(
@@ -753,7 +753,7 @@ final class LspServer(searchPaths: List[Path]) {
           })
         )
       }
-      val inds = env.kernelEnv.inductives.values.toList.filter(i => names.sees(i.name)).sortBy(_.name).map { ind =>
+      val inds = env.declared.inductives.values.toList.filter(i => names.sees(i.name)).sortBy(_.name).map { ind =>
         Json.obj(
           "label" -> Json.Str(LocalNames.readable(ind.name)),
           "kind" -> Json.Num(7), // Class = 7

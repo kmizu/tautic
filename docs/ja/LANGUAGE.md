@@ -37,7 +37,7 @@ object Alerts {
 ```
 
 - 宣言は `object 名前 { ... }` にまとめる。`object` は予約語。旧構文の宣言には P090 が出るので、宣言の先頭の `module` を `object` に置き換える。`import` の変更は不要。VS Code と Zed では旧キーワードにカーソルを置いてクイックフィックスで置換できる。引数のない列挙子は `enum Color { case Red, Green, Blue }` のように並べられる。
-- リストの型は `List[A]`、リテラルは `[a, b]` と `[]`。パターンは `case []` と `case x :: xs`。引数やリストの最後のカンマは省略できる。
+- リストの型は `List[A]`、リテラルは `[a, b]` と `[]`。パターンは `case []` と `case x :: xs`。引数やリストの最後のカンマは省略できる。行頭の `[` と `(` は、前の行の続きではなく新しい式になる。
 - 最後の引数が関数なら `choose(a, b) { (x, y) => x.length - y.length }` と書ける。型は `(String, String) => BigInt`。名前付きの `(x: String, y: String) => BigInt` も使える。遅延する関数は `() => A`、その呼び出しは `f()`。値の `()` は `Unit.Mk`。
 - `a + b` は文字列同士の連結にも使える。数値を含める場合は `s"件数=${n}"` または `"件数=" + n.toString`。リスト同士は `xs ++ ys`。
 - 効果の型は `Eff[Console, String]` と書ける。`do { ... yield 値 }` は最初に実行した `yield` でそのブロックを抜ける。群の動的な配分は `parallel.dynamic(groups, limit = 4)`。可変配列は `localMemory(["a"]) { cells => cells(0) }` のように専用のブロックで使う。
@@ -197,6 +197,28 @@ concat([1z, 2z, 3z]) // 6
 
 省いた引数は処理系が普通の引数として補い、書かれた引数と同じようにカーネルが検査する。ネイティブコードでは、`trait` の値を使うたびに複製する。例は [Traits.taut](../../examples/Traits.taut)。
 
+### 値としての型（宇宙）
+
+型は、リストの要素、関数の引数、等式の両辺にもなれる。`Type` に対して書いた定義が、そのまま使える。
+
+```scala
+def columns: List[Type] = { [String, BigInt] ++ [Bool] }
+
+property columnCount: length(columns) === 3 = by { refl }
+
+property sameLists(left: Type, right: Type, same: left === right): List[left] === List[right] = by {
+  rewrite(same)
+  refl
+}
+```
+
+- `Type` 自身の型は `Type1`、その型は `Type2` と続く。型のリストは `Type1` に属する。
+- 大きな宇宙が必要な場所では、定義の宇宙をすべて引き上げた写しを処理系が作り、カーネルが検査する。メッセージやゴールでは `List^1` のように表示する。型は消去されるので、コンパイル後のコードに写しはない。
+- `trait` も同じように使える。`Monoid[List[A]]` の `given` は、型のリストもつなげる。
+- `enum`、`case class`、`trait` は、フィールドが収まる最も低い宇宙に属する。`: Type1` のように明示することもできる。
+
+`List^1[BigInt]` と `List[BigInt]` は別の型になる。そのため、`f[A, B](xs: List[A], y: B)` に `List[BigInt]` と、`y` として型を同時に渡すことはできない。公理は、宣言した宇宙でだけ成り立つ。角括弧に入れない型引数に、後の引数の型が依存する関数は、Scala、JVM、Haskell、OCaml、TypeScript の出力では使えない。例は [Universes.taut](../../examples/Universes.taut)。
+
 ### 再帰関数（`def`）と性質（`property` / `spec`）
 
 - 角括弧の型パラメータ `[A, B]` は呼び出し側で暗黙引数として推論されます。
@@ -335,7 +357,7 @@ partial def collatzSteps(value: Nat): Nat = {
 | `a && b`, `a \|\| b`, `!a` | ブール論理演算（`andBool`, `orBool`, `notBool`） |
 | `h :: t`, `xs ++ ys`, `[1, 2, 3]`, `[]` | `List.Cons`、`append`、リストリテラルおよびリストパターン |
 | `xs.length`, `pair.first` | UFCS 呼び出しおよび `case class` フィールド参照 |
-| `0, 1, 2`, `true, false` | `Nat` リテラルおよび `Bool` リテラル |
+| `0, 1, 2`, `true, false` | `Nat` リテラルおよび `Bool` リテラル。`BigInt` が期待される場所では、リストの中も含めて `1` は `BigInt` になる |
 | `do { val x <- act; ... }` | `bind` へ脱糖されるモナディック `do` 構文（`stdlib/IO.taut` 等） |
 
 ## モナディックな `do { ... }` 構文

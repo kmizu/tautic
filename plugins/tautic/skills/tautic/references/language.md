@@ -42,6 +42,7 @@ object Shop {
 - A definition must come before its first use. Put helpers first, or put mutually recursive functions in `mutual { ... }`.
 - Types that refer to each other also go in `mutual { ... }`, apart from the functions. For `enum Tree { case Node(children: List[Tree]) }`, write one function for `Tree` and one for `List[Tree]` in a `mutual` block. `children.map(f)` with a recursive `f` is rejected.
 - Type classes: `trait Show[A] { def show(x: A): String }`, `given showInt: Show[BigInt] { def show(x) = bigIntToString(x) }` and `def f[A](using Show[A])(x: A): String = { x.show }`. `(using ...)` comes right after the type parameters.
+- Types are values: `def columns: List[Type] = { [String, BigInt] }` and `left === right` for types work with the ordinary definitions. A name such as `List^1` in a message is the compiler's copy for a larger universe; never write it. Leave out the universe of an `enum`, or write `: Type1` when it stores a `Type`.
 - There is no `return`, `var`, `while`, `type` alias, tuple syntax, `Map(...)` or `List(...)` constructor call. `if` always needs `else`.
 - A list is `[1z, 2z]`, `[]` or `x :: rest`. A pair is `Pair(a, b)` with `.first` and `.second`.
 - `case x => ...` patterns allow constructors, literals, `_`, `[]` and `x :: rest`. Matches must cover every case.
@@ -50,7 +51,7 @@ object Shop {
 
 ## Numbers, text and comparison
 
-- `BigInt` is the integer to use in programs. Its literals end in `z`: `0z`, `-3z`. `/` rounds toward zero, `%` takes the sign of the left side, and `bigIntMod` is never negative. Division by zero gives `0z`.
+- `BigInt` is the integer to use in programs. Its literals end in `z`: `0z`, `-3z`. Where a `BigInt` or a `List[BigInt]` is expected, `1` and `[1, 2]` work too. `/` rounds toward zero, `%` takes the sign of the left side, and `bigIntMod` is never negative. Division by zero gives `0z`.
 - `Nat` (`import Nat.*`) has literals `0`, `1` and is for structural recursion and induction. `5 - 7` is `0`. `natToBigInt` and `bigIntToNat` (`import Nat.*`) convert, and a negative number becomes `0`.
 - `==`, `!=`, `<`, `<=` return `Bool`. `==` works on `BigInt`, `Nat` and `String` only. Use `match` for your own types.
 - `===`, `!==`, `and`, `or`, `not`, `forall`, `exists` build propositions for `property`. `a <= b` on `BigInt` can stand for the proposition. On `Nat`, write `Le(a, b)` and `Lt(a, b)` (`import WellFounded.*`).
