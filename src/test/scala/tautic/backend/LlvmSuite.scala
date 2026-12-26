@@ -94,8 +94,8 @@ class LlvmSuite extends FunSuite {
 
   llvm("the list, text and sorting functions free every block once")(compare(resources.resolve("DataLibrary.taut"), _))
 
-  llvm("text formats and digests free every block once") { dir =>
-    for (name <- List("TextFormats", "Hashes")) compare(resources.resolve(s"$name.taut"), dir)
+  llvm("text formats, digests and dates free every block once") { dir =>
+    for (name <- List("TextFormats", "Hashes", "Times")) compare(resources.resolve(s"$name.taut"), dir)
   }
 
   llvm("patterns and places in long texts free every block once")(compare(resources.resolve("Patterns.taut"), _))
@@ -142,6 +142,73 @@ class LlvmSuite extends FunSuite {
     val found = out.stripLineEnd.split("\\|", -1).toList
     assertEquals(found.size, cases.size)
     for (((p, text), (a, b)) <- cases.zip(found.zip(expected))) assertEquals(a, b, s"${p.tautic} in ${quoted(text)}")
+  }
+
+  llvm("every date and random points in time are those of java.time") { dir =>
+    val random = new Random(3)
+    val times = List.fill(400)((random.nextInt(2159) - 1079, random.between(-62000000000000L, 253000000000000L)))
+    val source =
+      s"""object Dates {
+         |  import Prelude.*
+         |  import Nat.*
+         |  import List.*
+         |  import String.*
+         |  import Option.*
+         |  import Calendar.*
+         |  import Time.*
+         |  import Sequence.*
+         |  import AppIO.*
+         |  def days(left: Nat, day: BigInt, sum: BigInt): BigInt = {
+         |    left match {
+         |      case Nat.Zero => sum
+         |      case Nat.Succ(fewer) => dateOfDay(day) match {
+         |        case Option.None => -1
+         |        case Option.Some(d) =>
+         |          if (dayNumber(d) != day || !validDate(d)) -2
+         |          else days(fewer, day + 1, (sum * 31 + d.year * 10000 + d.month * 100 + d.day + dayOfYear(d) * 7 + isoWeekday(d)) % 1000000007)
+         |      }
+         |    }
+         |  }
+         |  def shown(offset: BigInt, millis: BigInt): String = {
+         |    dateTimeAt(offset, millis) match {
+         |      case Option.None => "none"
+         |      case Option.Some(t) => {
+         |        val text = formatDateTime(t)
+         |        val same = parseDateTime(text) match {
+         |          case Option.Some(again) => millisOf(again) == millis
+         |          case Option.None => false
+         |        }
+         |        val http = getOrElse[String](httpDate(millis), "")
+         |        val whole = getOrElse[BigInt](parseHttpDate(http), -1) == millis - millisOf(t) + millisOf(t) / 1000 * 1000
+         |        s"$${text} $${http} $${formatDateTimeAs("%Y %j %L", t)}" ++ (if (same) "" else " differs") ++ (if (whole || millis < 0) "" else " differs")
+         |      }
+         |    }
+         |  }
+         |${times.grouped(50).zipWithIndex.map((g, i) =>
+          s"  def part$i: List[String] = { [${g.map((o, m) => s"shown($o, $m)").mkString(", ")}] }").mkString("\n")}
+         |  // The count depends on the arguments, because checking the program would run a closed loop.
+         |  def main: AppIO[Unit] = {
+         |    do {
+         |      val args <- getArgs
+         |      val sum = days(bigIntToNat(3652059 + listSize[String](args)), 0, 0)
+         |      printLine(strJoin("\\n", bigIntToString(sum) :: ${(0 until 8).map(i => s"part$i").mkString(" ++ ")}))
+         |    }
+         |  }
+         |}""".stripMargin
+    val (exit, out) = execute(build(Files.writeString(dir.resolve("Dates.taut"), source), dir.resolve("app")).toString)
+    assertEquals(exit, 0, out.take(2000))
+    import java.time.*
+    val sum = Iterator.iterate(LocalDate.of(1, 1, 1))(_.plusDays(1)).take(3652059).foldLeft(0L) { (sum, d) =>
+      (sum * 31 + d.getYear * 10000 + d.getMonthValue * 100 + d.getDayOfMonth + d.getDayOfYear * 7 + d.getDayOfWeek.getValue) % 1000000007
+    }
+    def format(pattern: String) = java.time.format.DateTimeFormatter.ofPattern(pattern, java.util.Locale.ENGLISH)
+    val expected = times.map { (offset, millis) =>
+      val t = Instant.ofEpochMilli(millis).atOffset(ZoneOffset.ofTotalSeconds(offset * 60))
+      val http = t.withOffsetSameInstant(ZoneOffset.UTC).format(format("EEE, dd MMM uuuu HH:mm:ss 'GMT'"))
+      val fraction = if (millis % 1000 == 0) "" else ".SSS"
+      s"${t.format(format(s"uuuu-MM-dd'T'HH:mm:ss${fraction}XXX"))} $http ${t.format(format("uuuu DDD SSS"))}"
+    }
+    assertEquals(out.stripLineEnd.linesIterator.toList, sum.toString :: expected)
   }
 
   llvm("values of traits are cloned where they are used")(compare(resources.resolve("TraitValues.taut"), _))
@@ -209,7 +276,8 @@ class LlvmSuite extends FunSuite {
       "nested and mutual types" -> "NestedValues.taut", "values of traits" -> "TraitValues.taut",
       "the list, text and sorting functions" -> "DataLibrary.taut",
       "encodings and text formats of any size" -> "TextFormats.taut",
-      "bit operations and digests" -> "Hashes.taut", "patterns" -> "Patterns.taut")) test(s"every backend runs $what") {
+      "bit operations and digests" -> "Hashes.taut", "patterns" -> "Patterns.taut",
+      "dates and lengths of time" -> "Times.taut")) test(s"every backend runs $what") {
     withLargeStack { dir =>
       val file = resources.resolve(name)
       val expected = reference(file)
