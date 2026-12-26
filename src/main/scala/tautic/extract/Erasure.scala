@@ -114,7 +114,8 @@ object Erasure {
   final case class ExtractionOptions(
     moduleName: String = "ExtractedTautic",
     requireAxiomFree: Boolean = false,
-    requireTotal: Boolean = false
+    requireTotal: Boolean = false,
+    classical: Boolean = false
   )
 
   def extract(
@@ -124,9 +125,10 @@ object Erasure {
     val kernelEnv = elabEnv.kernelEnv
     given Option[Positions] = elabEnv.positions
 
-    if (options.requireAxiomFree && kernelEnv.allAxiomsUsed.nonEmpty) {
+    val rejected = tautic.elab.AxiomPolicy.rejected(kernelEnv, options.requireAxiomFree, options.classical)
+    if (rejected.nonEmpty) {
       return Left(
-        s"Strict extraction rejected: environment uses axiom(s): ${kernelEnv.allAxiomsUsed.toList.sorted.mkString(", ")}"
+        s"Strict extraction rejected: environment uses axiom(s): ${rejected.mkString(", ")}"
       )
     }
     if (options.requireTotal && kernelEnv.allPartialDefs.nonEmpty) {
@@ -267,7 +269,41 @@ object Erasure {
       partialFunctions = partialFunctions.result()
     )
 
-    Right(ExtractedModule(options.moduleName, finalData, finalDefs, manifest))
+    axiomInMain(finalDefs) match {
+      case Some((name, reason)) => Left(s"'main' cannot run, because '$name' computes with an axiom: $reason")
+      case None                 => Right(ExtractedModule(options.moduleName, finalData, finalDefs, manifest))
+    }
+  }
+
+  private val AxiomReason = "no value is known for the axiom "
+
+  /** An axiom says that a value exists, but does not compute it. */
+  private def noValue(axiom: String): ExtractedExpr = ExtractedExpr.EUnreachable(s"$AxiomReason'$axiom'")
+
+  /** The first function that `main` can reach and that needs the value of an axiom, with the reason. */
+  private def axiomInMain(defs: List[ExtractedDefDecl]): Option[(String, String)] = {
+    import ExtractedExpr.*
+    val byName = defs.map(d => d.name -> d).toMap
+    val seen = scala.collection.mutable.Set.empty[String]
+    val queue = scala.collection.mutable.Queue("main")
+    var found = Option.empty[(String, String)]
+    while (queue.nonEmpty && found.isEmpty) {
+      val name = queue.dequeue()
+      def visit(e: ExtractedExpr): Unit = e match {
+        case EUnreachable(reason) => if (reason.startsWith(AxiomReason)) found = found.orElse(Some((name, reason)))
+        case EConst(next, _)      => queue += next
+        case ECtor(_, _, _, args) => args.foreach(visit)
+        case ELam(_, _, body)     => visit(body)
+        case EApp(f, a)           => visit(f); visit(a)
+        case ELet(_, value, body) => visit(value); visit(body)
+        case EMatch(_, value, bs) => visit(value); bs.foreach(b => visit(b._3))
+        case EZOp(_, args)        => args.foreach(visit)
+        case EStrOp(_, args)      => args.foreach(visit)
+        case EUnit | EZLit(_) | EStrLit(_) | EVar(_) => ()
+      }
+      if (seen.add(name)) byName.get(name).foreach(d => visit(d.body))
+    }
+    found
   }
 
   private def isTypeParam(binderTy: Term): Boolean = binderTy match {
@@ -548,6 +584,19 @@ object Erasure {
     result
   }
 
+  /** A function to types or propositions, used as a value: it takes the arguments that remain and returns a unit. */
+  private def typeFunction(kernelEnv: KernelEnv, localCtx: LocalCtx, term: Term, masks: Map[String, List[Boolean]]): ExtractedExpr = {
+    def lambdas(ctx: LocalCtx, ty: Term): ExtractedExpr = ty match {
+      case Term.Pi(_, domain, rest) =>
+        val name = s"_x${ctx.depth}"
+        val body = lambdas(ctx.push(name, domain), rest)
+        if (isPassed(kernelEnv, ctx, domain)) ExtractedExpr.ELam(name, eraseType(kernelEnv, ctx, domain, masks), body) else body
+      case _ => ExtractedExpr.EUnit
+    }
+    TypeChecker.infer(kernelEnv, localCtx, term).fold(_ => ExtractedExpr.EUnit,
+      ty => lambdas(localCtx, NbE.normalize(kernelEnv, localCtx, ty)))
+  }
+
   private def eraseNode(
     kernelEnv: KernelEnv,
     localCtx: LocalCtx,
@@ -576,6 +625,11 @@ object Erasure {
             case None       => ExtractedExpr.EUnit
           }
         } else ExtractedExpr.EUnit
+
+      case Term.Const(axiom) if kernelEnv.axioms.contains(axiom) => noValue(axiom)
+
+      case Term.Const(name) if kernelEnv.defs.get(name).exists(d => isTypeLevelDef(kernelEnv, d.ty)) =>
+        typeFunction(kernelEnv, localCtx, term, indParamKeepMask)
 
       case Term.Const(constName) =>
         asValue(ExtractedExpr.EConst(Universes.base(constName), _), defRoles.getOrElse(constName, Nil), localCtx.depth)
@@ -629,6 +683,11 @@ object Erasure {
                 ExtractedExpr.ECtor(Universes.base(indName), ctorName, keptTypeArgs, keptFieldArgs)
               case None => ExtractedExpr.EUnit
             }
+
+          case Term.Const(axiom) if kernelEnv.axioms.contains(axiom) => noValue(axiom)
+
+          case Term.Const(name) if kernelEnv.defs.get(name).exists(d => isTypeLevelDef(kernelEnv, d.ty)) =>
+            typeFunction(kernelEnv, localCtx, term, indParamKeepMask)
 
           case Term.Const(constName) if defRoles.contains(constName) =>
             applyWithRoles(kernelEnv, localCtx, ExtractedExpr.EConst(Universes.base(constName), Nil), Some(constName), args, defRoles(constName), nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)

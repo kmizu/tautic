@@ -3476,22 +3476,24 @@ object Elaborator {
     val fuel = new NbE.Fuel()
     val evalEnv = NbE.buildEvalEnv(kernelEnv, localCtx, fuel)
 
-    while (remaining > 0) {
-      val tyVal = NbE.evaluate(kernelEnv, evalEnv, metaCtx.zonk(curType, localCtx.depth), fuel)
-      tyVal match {
+    def insert(name: String, domain: Term, rest: Term => Term): Unit = {
+      val meta = metaCtx.freshMeta(localCtx.depth, domain, Some(name))
+      if (Instances.traitOf(env, domain).nonEmpty)
+        metaCtx.wanted = (MetaContext.metaId(meta), localCtx) :: metaCtx.wanted
+      env.universes.foreach(_.argument(baseTerm, metaCtx, env.kernelEnv, localCtx, meta, domain))
+      curTerm = Term.App(curTerm, meta)
+      curType = rest(meta)
+      remaining -= 1
+    }
+
+    while (remaining > 0) metaCtx.zonk(curType, localCtx.depth) match {
+      // The definitions that the type names stay folded, so that a goal can match them by name.
+      case Term.Pi(name, domain, codomain) => insert(name, domain, Term.subst(codomain, 0, _))
+      case zonked => NbE.evaluate(kernelEnv, evalEnv, zonked, fuel) match {
         case Value.VPi(name, domVal, codClosure) =>
-          val domTerm = NbE.quote(kernelEnv, localCtx.depth, domVal, fuel)
-          val meta = metaCtx.freshMeta(localCtx.depth, domTerm, Some(name))
-          if (Instances.traitOf(env, domTerm).nonEmpty)
-            metaCtx.wanted = (MetaContext.metaId(meta), localCtx) :: metaCtx.wanted
-          env.universes.foreach(_.argument(baseTerm, metaCtx, env.kernelEnv, localCtx, meta, domTerm))
-          curTerm = Term.App(curTerm, meta)
-          val metaVal = NbE.evaluate(kernelEnv, evalEnv, meta, fuel)
-          val nextTyVal = NbE.applyClosure(kernelEnv, codClosure, metaVal, fuel)
-          curType = NbE.quote(kernelEnv, localCtx.depth, nextTyVal, fuel)
-          remaining -= 1
-        case _ =>
-          remaining = 0
+          insert(name, NbE.quote(kernelEnv, localCtx.depth, domVal, fuel), meta =>
+            NbE.quote(kernelEnv, localCtx.depth, NbE.applyClosure(kernelEnv, codClosure, NbE.evaluate(kernelEnv, evalEnv, meta, fuel), fuel), fuel))
+        case _ => remaining = 0
       }
     }
     (curTerm, curType)
@@ -3715,13 +3717,14 @@ object Elaborator {
         env1.kernelEnv.inductives.contains("Eq")
       ) {
         val scrutTypeClean = Term.apps(Term.Ind(indName), paramTerms)
+        val (eq, eqEnv) = Universes.equality(env1, localCtx, scrutTypeClean)
         val eqPi = Term.Pi(
           "_wfBranchEq",
-          Term.apps(Term.Ind("Eq"), List(Term.shift(scrutTypeClean, 1), Term.shift(scrutTerm, 1), Term.Var(0))),
+          Term.apps(Term.Ind(eq), List(Term.shift(scrutTypeClean, 1), Term.shift(scrutTerm, 1), Term.Var(0))),
           Term.shift(resultType, 2)
         )
         val eqMotiveTerm = Term.Lam("_wfScrut", scrutTypeClean, eqPi)
-        var curEnv = env1
+        var curEnv = eqEnv
         val kernelBranches = List.newBuilder[MatchBranch]
         for (ctor <- indEntry.constructors) {
           val (fieldBinders, bodyExpr) = expandedCases(ctor.name)
@@ -3735,7 +3738,7 @@ object Elaborator {
             paramTerms.map(Term.shift(_, r)) ++ (0 until r).toList.map(k => Term.Var(r - 1 - k))
           )
           val eqHypName = s"_wf_eq_${localCtx.depth}"
-          val eqHypType = Term.apps(Term.Ind("Eq"), List(Term.shift(scrutTypeClean, r), Term.shift(scrutTerm, r), ctorApp))
+          val eqHypType = Term.apps(Term.Ind(eq), List(Term.shift(scrutTypeClean, r), Term.shift(scrutTerm, r), ctorApp))
           val branchCtxWithEq = branchCtx.push(eqHypName, eqHypType)
           val expectedBranchRet = Term.shift(resultType, r + 1)
           checkExpr(curEnv, metaCtx, branchCtxWithEq, bodyExpr, expectedBranchRet) match {
@@ -3746,7 +3749,7 @@ object Elaborator {
           }
         }
         val matchTerm = Term.Match(indName, paramTerms, eqMotiveTerm, scrutTerm, kernelBranches.result())
-        val reflScrut = Term.apps(Term.Ctor("Eq", "Refl"), List(scrutTypeClean, scrutTerm))
+        val reflScrut = Term.apps(Term.Ctor(eq, "Refl"), List(scrutTypeClean, scrutTerm))
         break(Right((Term.App(matchTerm, reflScrut), resultType, curEnv)))
       }
 
@@ -4804,7 +4807,7 @@ object Elaborator {
     } yield {
       val fnTerm = metaCtx.zonk(fnTermRaw, localCtx.depth)
       val bTerm = metaCtx.zonk(codMeta, localCtx.depth)
-      val resultEq = Universes.equality(env2.kernelEnv, localCtx, bTerm)
+      val (resultEq, env3) = Universes.equality(env2, localCtx, bTerm)
       val a1 = Term.shift(aTerm, 1)
       val lhs1 = Term.shift(lhsTerm, 1)
       val b2 = Term.shift(bTerm, 2)
@@ -4827,7 +4830,7 @@ object Elaborator {
         List(MatchBranch("Refl", Nil, Term.apps(Term.Ctor(resultEq, "Refl"), List(bTerm, Term.App(fnTerm, lhsTerm)))))
       )
       val resultTy = Term.apps(Term.Ind(resultEq), List(bTerm, Term.App(fnTerm, lhsTerm), Term.App(fnTerm, rhsTerm)))
-      (congProof, resultTy, env2)
+      (congProof, resultTy, env3)
     }
   }
 

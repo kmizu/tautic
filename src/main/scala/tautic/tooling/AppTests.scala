@@ -91,7 +91,7 @@ object AppTests {
     cases
   }
 
-  def run(file: Path, paths: List[Path], strict: Boolean, total: Boolean): Either[String, List[Result]] = {
+  def run(file: Path, paths: List[Path], strict: Boolean, total: Boolean, classical: Boolean = false): Either[String, List[Result]] = {
     val suite = file.resolveSibling(file.getFileName.toString.stripSuffix(".taut") + ".test.json")
     try {
       if (!Files.isRegularFile(suite)) Left(s"Missing test cases: $suite")
@@ -101,7 +101,8 @@ object AppTests {
           case Left(d) => Left(d.formatHuman(Some(Files.readString(file))))
           case Right(env) =>
             val kernel = env.kernelEnv
-            if (strict && kernel.allAxiomsUsed.nonEmpty) Left("Strict test rejected axioms: " + kernel.allAxiomsUsed.mkString(", "))
+            val rejected = tautic.elab.AxiomPolicy.rejected(kernel, strict, classical)
+            if (rejected.nonEmpty) Left("Strict test rejected axioms: " + rejected.mkString(", "))
             else if (total && kernel.allPartialDefs.nonEmpty) Left("Total test rejected partial definitions: " + kernel.allPartialDefs.mkString(", "))
             else Right(tests.map(_.run(kernel)))
         }
