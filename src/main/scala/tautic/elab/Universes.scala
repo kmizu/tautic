@@ -216,10 +216,16 @@ private[tautic] object Universes {
     val body = raising.term(entry.body, Nil)
     for {
       ready <- raising.result
-      checked <- TypeChecker.checkDef(ready.kernelEnv, target, ty, body, transparent = entry.transparent,
+      // The proof of an `ensures` unfolds its function, also one that hides its body from everything else.
+      hidden = env.contractPostconditions.collectFirst { case (function, properties) if properties.contains(entry.name) => at(function, by) }
+        .flatMap(ready.kernelEnv.defs.get)
+      open = hidden.fold(ready.kernelEnv)(f => withDef(ready.kernelEnv, f.copy(transparent = true, groundOnly = false)))
+      checked <- TypeChecker.checkDef(open, target, ty, body, transparent = entry.transparent,
         isProperty = entry.isProperty, isPartial = entry.isPartial, groundOnly = entry.groundOnly).left.map(_.message)
-    } yield describe(ready.copy(kernelEnv = checked), entry.name, target)
+    } yield describe(ready.copy(kernelEnv = hidden.fold(checked)(withDef(checked, _))), entry.name, target)
   }
+
+  private def withDef(env: KernelEnv, entry: DefEntry): KernelEnv = env.copy(defs = env.defs.updated(entry.name, entry))
 
   /** What the elaborator knows about a name holds for its copy too. */
   private def describe(env: ElabEnv, name: String, target: String): ElabEnv = {

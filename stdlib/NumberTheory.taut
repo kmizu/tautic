@@ -1,0 +1,495 @@
+object NumberTheory {
+  import Prelude.*
+  import List.*
+  import Nat.*
+  import Divisibility.*
+
+  def Prime(p: Nat): Prop = {
+    Le(2, p) and (forall (d: Nat) => d divides p => (d === 1) \/ (d === p))
+  }
+
+  // Either some number up to `n` passes the test, or none does.
+  property search(test: Nat => Bool, n: Nat):
+    (exists (k: Nat) => Le(k, n) and test(k) === true) \/ (forall (k: Nat) => Le(k, n) => test(k) === false) = by {
+    induction(n) {
+      case Zero => {
+        cases(test(0), at) {
+          case True => { left; exists(0); split; omega; exact(at) }
+          case False => { right; intros(k, h); have(zero: k === 0) { omega } rewrite(zero); exact(at) }
+        }
+      }
+      case Succ(m, ih) => {
+        cases(ih) {
+          case Inl(found) => {
+            left
+            obtain(k, h) = found
+            obtain(small, passes) = h
+            exists(k)
+            split
+            omega
+            exact(passes)
+          }
+          case Inr(none) => {
+            cases(test(Nat.Succ(m)), at) {
+              case True => { left; exists(Nat.Succ(m)); split; omega; exact(at) }
+              case False => {
+                right
+                intros(k, h)
+                cases(beq(k, Nat.Succ(m)), last) {
+                  case True => { rewrite(beqToEq(k, Nat.Succ(m), last)); exact(at) }
+                  case False => { apply(none); omega }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  property dvdMulRight(d: Nat, n: Nat, c: Nat, h: d divides n): d divides (c * n) = by {
+    rewrite(mulComm(c, n))
+    exact(dvdMul(d, n, c, h))
+  }
+
+  // A common divisor of a sum and one part divides the other part.
+  property dvdRest(d: Nat, a: Nat, b: Nat, whole: d divides (a + b), part: d divides a): d divides b = by {
+    obtain(m, hm) = whole
+    obtain(k, hk) = part
+    exists(m - k)
+    omega
+  }
+
+  property dvdAtMost(d: Nat, n: Nat, positive: Le(1, n), h: d divides n): Le(d, n) = by {
+    obtain(k, hk) = h
+    cases(k, value) {
+      case Zero => { exfalso; rewrite(value) in hk; omega }
+      case Succ(j) => { rewrite(value) in hk; omega }
+    }
+  }
+
+  // Whether `d` divides `n` can be found out by trying.
+  property dividesOrNot(d: Nat, n: Nat): (d divides n) \/ ~(d divides n) = by {
+    cases(search(k => beq(n, d * k), n)) {
+      case Inl(found) => {
+        left
+        obtain(k, h) = found
+        obtain(small, same) = h
+        exists(k)
+        omega
+      }
+      case Inr(none) => {
+        right
+        intro(h)
+        obtain(k, hk) = h
+        cases(d, value) {
+          case Zero => {
+            have(differs: beq(n, d * 0) === false) { exact(none(0, zeroLe(n))) }
+            rewrite(value) in hk
+            omega
+          }
+          case Succ(e) => {
+            have(small: Le(k, n)) { rewrite(value) in hk; omega }
+            have(differs: beq(n, d * k) === false) { exact(none(k, small)) }
+            omega
+          }
+        }
+      }
+    }
+  }
+
+  // A number has a divisor between 1 and itself, or only these two divide it.
+  property properDivisor(n: Nat, large: Le(2, n)):
+    (exists (d: Nat) => (Le(2, d) and Le(Nat.Succ(d), n)) and d divides n) \/
+      (forall (d: Nat) => d divides n => (d === 1) \/ (d === n)) = by {
+    have(upTo: forall (limit: Nat) => Le(Nat.Succ(limit), n) =>
+      (exists (d: Nat) => (Le(2, d) and Le(Nat.Succ(d), n)) and d divides n) \/
+        (forall (d: Nat) => Le(d, limit) => Le(2, d) => ~(d divides n))) {
+      intro(limit)
+      induction(limit) {
+        case Zero => { intro(h); right; intros(d, small, two); exfalso; omega }
+        case Succ(m, ih) => {
+          intro(h)
+          have(before: Le(Nat.Succ(m), n)) { omega }
+          cases(ih(before)) {
+            case Inl(found) => { left; exact(found) }
+            case Inr(none) => {
+              cases(dividesOrNot(Nat.Succ(m), n)) {
+                case Inl(divides) => {
+                  cases(m, value) {
+                    case Zero => { right; intros(d, small, two); exfalso; omega }
+                    case Succ(j) => { left; exists(Nat.Succ(Nat.Succ(j))); split; split; omega; omega; rewrite(value) in divides; exact(divides) }
+                  }
+                }
+                case Inr(not) => {
+                  right
+                  intros(d, small, two)
+                  cases(beq(d, Nat.Succ(m)), last) {
+                    case True => { rewrite(beqToEq(d, Nat.Succ(m), last)); exact(not) }
+                    case False => { apply(none); omega; exact(two) }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    have(small: Le(Nat.Succ(n - 1), n)) { omega }
+    cases(upTo(n - 1, small)) {
+      case Inl(found) => { left; exact(found) }
+      case Inr(none) => {
+        right
+        intros(d, divides)
+        have(most: Le(d, n)) { apply(dvdAtMost(d, n)); omega; exact(divides) }
+        cases(beq(d, n), same) {
+          case True => { right; omega }
+          case False => {
+            left
+            cases(ble(2, d), two) {
+              case True => { exfalso; apply(none(d)); omega; omega; exact(divides) }
+              case False => {
+                cases(d, value) {
+                  case Zero => { exfalso; rewrite(value) in divides; obtain(k, hk) = divides; rewrite(mulZeroLeft(k)) in hk; omega }
+                  case Succ(j) => omega
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private property primeDivisorUpTo(limit: Nat): forall (n: Nat) => Le(n, limit) => Le(2, n) =>
+    exists (p: Nat) => Prime(p) and p divides n = by {
+    induction(limit) {
+      case Zero => { intros(n, h, two); exfalso; omega }
+      case Succ(m, ih) => {
+        intros(n, h, two)
+        cases(properDivisor(n, two)) {
+          case Inl(found) => {
+            obtain(d, k) = found
+            obtain(range, divides) = k
+            obtain(large, less) = range
+            have(small: Le(d, m)) { omega }
+            obtain(p, isPrime) = ih(d, small, large)
+            obtain(prime, divisor) = isPrime
+            exists(p)
+            split
+            exact(prime)
+            exact(dvdTrans(p, d, n, divisor, divides))
+          }
+          case Inr(none) => {
+            exists(n)
+            split
+            split
+            exact(two)
+            exact(none)
+            exact(dvdRefl(n))
+          }
+        }
+      }
+    }
+  }
+
+  // Every number from 2 on has a prime divisor.
+  property primeDivisor(n: Nat, large: Le(2, n)): exists (p: Nat) => Prime(p) and p divides n = {
+    primeDivisorUpTo(n, n, leRefl(n), large)
+  }
+
+  def factorial(n: Nat): Nat = {
+    n match {
+      case Nat.Zero => 1
+      case Nat.Succ(before) => n * factorial(before)
+    }
+  }
+
+  property factorialPositive(n: Nat): Le(1, factorial(n)) = by {
+    induction(n) {
+      case Zero => omega
+      case Succ(m, ih) => { have(step: factorial(Nat.Succ(m)) === Nat.Succ(m) * factorial(m)) { refl } omega }
+    }
+  }
+
+  property dividesFactorial(n: Nat): forall (d: Nat) => Le(1, d) => Le(d, n) => d divides factorial(n) = by {
+    induction(n) {
+      case Zero => { intros(d, one, h); exfalso; omega }
+      case Succ(m, ih) => {
+        intros(d, one, h)
+        have(step: factorial(Nat.Succ(m)) === Nat.Succ(m) * factorial(m)) { refl }
+        rewrite(step)
+        cases(beq(d, Nat.Succ(m)), last) {
+          case True => {
+            rewrite(beqToEq(d, Nat.Succ(m), last))
+            exact(dvdMul(Nat.Succ(m), Nat.Succ(m), factorial(m), dvdRefl(Nat.Succ(m))))
+          }
+          case False => {
+            apply(dvdMulRight(d, factorial(m), Nat.Succ(m)))
+            apply(ih(d, one))
+            omega
+          }
+        }
+      }
+    }
+  }
+
+  // Euclid: there is a prime above every number.
+  property infinitelyManyPrimes(n: Nat): exists (p: Nat) => Prime(p) and Le(Nat.Succ(n), p) = by {
+    have(large: Le(2, factorial(n) + 1)) { have(positive: Le(1, factorial(n))) { exact(factorialPositive(n)) } omega }
+    obtain(p, found) = primeDivisor(factorial(n) + 1, large)
+    obtain(prime, factor) = found
+    exists(p)
+    split
+    exact(prime)
+    obtain(two, only) = prime
+    cases(ble(p, n), small) {
+      case False => omega
+      case True => {
+        exfalso
+        have(one: Le(1, p)) { omega }
+        have(below: Le(p, n)) { omega }
+        have(divisor: p divides 1) { exact(dvdRest(p, factorial(n), 1, factor, dividesFactorial(n, p, one, below))) }
+        have(tiny: Le(p, 1)) { exact(dvdAtMost(p, 1, leRefl(1), divisor)) }
+        omega
+      }
+    }
+  }
+
+  private property leToSum(a: Nat, b: Nat, h: Le(a, b)): exists (rest: Nat) => b === a + rest = by {
+    exists(b - a)
+    omega
+  }
+
+  // Bezout: some combination of `a` and `b` is a common divisor.
+  private property bezoutUpTo(limit: Nat): forall (a: Nat, b: Nat) => Le(a + b, limit) =>
+    exists (d: Nat) => (d divides a and d divides b) and
+      (exists (x: Nat) => exists (y: Nat) => (a * x === b * y + d) \/ (b * y === a * x + d)) = by {
+    induction(limit) {
+      case Zero => {
+        intros(a, b, h)
+        have(zeroA: a === 0) { omega }
+        have(zeroB: b === 0) { omega }
+        rewrite(zeroA, zeroB)
+        exists(0)
+        split
+        split
+        exact(dvdRefl(0))
+        exact(dvdRefl(0))
+        exists(0)
+        exists(0)
+        left
+        refl
+      }
+      case Succ(m, ih) => {
+        intros(a, b, h)
+        cases(beq(a, 0), zeroA) {
+          case True => {
+            exists(b)
+            split
+            split
+            rewrite(beqToEq(a, 0, zeroA))
+            exact(dvdZero(b))
+            exact(dvdRefl(b))
+            exists(0)
+            exists(1)
+            right
+            omega
+          }
+          case False => {
+            cases(beq(b, 0), zeroB) {
+              case True => {
+                exists(a)
+                split
+                split
+                exact(dvdRefl(a))
+                rewrite(beqToEq(b, 0, zeroB))
+                exact(dvdZero(a))
+                exists(1)
+                exists(0)
+                left
+                omega
+              }
+              case False => {
+                cases(ble(a, b), order) {
+                  case True => {
+                    obtain(rest, parts) = leToSum(a, b, bleToLe(a, b, order))
+                    have(less: Le(a + rest, m)) { omega }
+                    obtain(d, found) = ih(a, rest, less)
+                    obtain(common, combination) = found
+                    obtain(da, dr) = common
+                    obtain(x, more) = combination
+                    obtain(y, equation) = more
+                    exists(d)
+                    rewrite(parts)
+                    split
+                    split
+                    exact(da)
+                    exact(dvdAdd(d, a, rest, da, dr))
+                    exists(x + y)
+                    exists(y)
+                    cases(equation) {
+                      case Inl(e) => { left; omega }
+                      case Inr(e) => { right; omega }
+                    }
+                  }
+                  case False => {
+                    have(other: Le(b, a)) { omega }
+                    obtain(rest, parts) = leToSum(b, a, other)
+                    have(less: Le(rest + b, m)) { omega }
+                    obtain(d, found) = ih(rest, b, less)
+                    obtain(common, combination) = found
+                    obtain(dr, db) = common
+                    obtain(x, more) = combination
+                    obtain(y, equation) = more
+                    exists(d)
+                    rewrite(parts)
+                    split
+                    split
+                    exact(dvdAdd(d, b, rest, db, dr))
+                    exact(db)
+                    exists(x)
+                    exists(x + y)
+                    cases(equation) {
+                      case Inl(e) => { left; omega }
+                      case Inr(e) => { right; omega }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  property bezout(a: Nat, b: Nat): exists (d: Nat) => (d divides a and d divides b) and
+    (exists (x: Nat) => exists (y: Nat) => (a * x === b * y + d) \/ (b * y === a * x + d)) = {
+    bezoutUpTo(a + b, a, b, leRefl(a + b))
+  }
+
+  // A prime that divides a product divides one of the factors.
+  property euclid(p: Nat, a: Nat, b: Nat, prime: Prime(p), h: p divides (a * b)): (p divides a) \/ (p divides b) = by {
+    obtain(two, only) = prime
+    obtain(d, found) = bezout(p, a)
+    obtain(common, combination) = found
+    obtain(dp, da) = common
+    cases(only(d, dp)) {
+      case Inr(same) => { left; rewrite(same) in da; exact(da) }
+      case Inl(one) => {
+        right
+        obtain(x, more) = combination
+        obtain(y, equation) = more
+        have(inProduct: p divides (a * b * y)) { exact(dvdMul(p, a * b, y, h)) }
+        have(inMultiple: p divides (p * (b * x))) { exact(dvdMul(p, p, b * x, dvdRefl(p))) }
+        cases(equation) {
+          case Inl(e) => {
+            rewrite(one) in e
+            have(scaled: p * (b * x) === a * b * y + b) { have(times: b * (p * x) === b * (a * y + 1)) { rewrite(e); refl } omega }
+            rewrite(scaled) in inMultiple
+            exact(dvdRest(p, a * b * y, b, inMultiple, inProduct))
+          }
+          case Inr(e) => {
+            rewrite(one) in e
+            have(scaled: a * b * y === p * (b * x) + b) { have(times: b * (a * y) === b * (p * x + 1)) { rewrite(e); refl } omega }
+            rewrite(scaled) in inProduct
+            exact(dvdRest(p, p * (b * x), b, inProduct, inMultiple))
+          }
+        }
+      }
+    }
+  }
+
+  private property cancelFactor(p: Nat, x: Nat, y: Nat, positive: Le(1, p), h: p * x === p * y): x === y = by {
+    cases(ble(x, y), below) {
+      case True => {
+        cases(ble(y, x), above) {
+          case True => omega
+          case False => { exfalso; omega }
+        }
+      }
+      case False => { exfalso; omega }
+    }
+  }
+
+  private property squareZero(p: Nat, c: Nat, positive: Le(1, p), h: p * (c * c) === 0): c === 0 = by {
+    cases(beq(c, 0), zero) {
+      case True => omega
+      case False => {
+        have(square: Le(1, c * c)) { have(one: Le(1, c)) { omega } omega }
+        exfalso
+        omega
+      }
+    }
+  }
+
+  private property tooLarge(p: Nat, b: Nat, c: Nat, two: Le(2, p), one: Le(1, b), order: Le(b, c), h: b * b === p * (c * c)): False = by {
+    have(squares: Le(b * b, c * c)) { omega }
+    have(square: Le(1, c * c)) { omega }
+    have(twice: Le(2 * (c * c), p * (c * c))) { omega }
+    omega
+  }
+
+  // No fraction squares to a prime: the square root of a prime is irrational.
+  private property noRootUpTo(p: Nat, prime: Prime(p), limit: Nat): forall (a: Nat, b: Nat) => Le(b, limit) => a * a === p * (b * b) => b === 0 = by {
+    induction(limit) {
+      case Zero => { intros(a, b, h, e); omega }
+      case Succ(m, ih) => {
+        intros(a, b, h, e)
+        obtain(two, only) = prime
+        have(inSquare: p divides (a * a)) { exists(b * b); exact(e) }
+        have(inA: p divides a) { cases(euclid(p, a, a, prime, inSquare)) { case Inl(d) => exact(d) case Inr(d) => exact(d) } }
+        obtain(c, isA) = inA
+        have(smaller: b * b === p * (c * c)) {
+          have(positive: Le(1, p)) { omega }
+          apply(cancelFactor(p, b * b, p * (c * c), positive))
+          rewriteRev(e)
+          rewrite(isA)
+          arith
+        }
+        have(cZero: c === 0) {
+          cases(beq(b, 0), none) {
+            case True => {
+              rewrite(beqToEq(b, 0, none)) in smaller
+              have(positive: Le(1, p)) { omega }
+              have(none: p * (c * c) === 0) { omega }
+              exact(squareZero(p, c, positive, none))
+            }
+            case False => {
+              apply(ih(b, c))
+              cases(ble(b, c), order) {
+                case False => omega
+                case True => { exfalso; have(one: Le(1, b)) { omega } exact(tooLarge(p, b, c, two, one, bleToLe(b, c, order), smaller)) }
+              }
+              exact(smaller)
+            }
+          }
+        }
+        rewrite(cZero) in smaller
+        have(zero: 1 * (b * b) === 0) { omega }
+        exact(squareZero(1, b, leRefl(1), zero))
+      }
+    }
+  }
+
+  property noRootOfPrime(p: Nat, prime: Prime(p), a: Nat, b: Nat, h: a * a === p * (b * b)): b === 0 = {
+    noRootUpTo(p, prime, b, a, b, leRefl(b), h)
+  }
+
+  property primeTwo: Prime(2) = by {
+    split
+    omega
+    intros(d, h)
+    have(small: Le(d, 2)) { apply(dvdAtMost(d, 2)); omega; exact(h) }
+    cases(d, value) {
+      case Zero => { exfalso; obtain(k, hk) = h; rewrite(value, mulZeroLeft(k)) in hk; omega }
+      case Succ(m) => {
+        cases(beq(m, 0), one) {
+          case True => { left; omega }
+          case False => { right; omega }
+        }
+      }
+    }
+  }
+}

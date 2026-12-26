@@ -29,7 +29,7 @@ class UniverseSuite extends FunSuite {
       "httpStart", "closeClient", "sendSome", "feedClient", "stepClient", "acceptClient", "serveClient",
       "serveSockets", "closeSockets", "httpRound", "httpStop", "httpServe")
     // An axiom holds only where it is declared, so what uses one stays there too.
-    val classical = Set("Classical.taut", "Quotient.taut")
+    val classical = Set("Classical.taut", "Quotient.taut", "Rational.taut")
     val files = Files.list(library).iterator.asScala
       .filter(f => f.toString.endsWith(".taut") && !classical(f.getFileName.toString)).toList.sorted
     val problems = files.flatMap { file =>
@@ -93,5 +93,12 @@ class UniverseSuite extends FunSuite {
       |property named(f: Bool => List[Type], b: Bool): isAny(f(b)) === true = by { cases(f(b), h) { case Nil => refl  case Cons(x, y) => refl } }
       |property head(a: Type, b: Type, h: [a] === [b]): a === b = by { injection(h, e)  exact(e) }
       |property apply1(f: Type => Bool, a: Type, b: Type, h: a === b): f(a) === f(b) = by { congr  exact(h) }""".stripMargin)
+  }
+
+  test("an opaque function is copied together with its ensures") {
+    val checked = accepts("@opaque\ndef same[A](x: A): A ensures (r => r === x) = { x }")
+    val copied = Universes.copy(checked, "same_ensures", 1).fold(fail(_), identity)
+    assert(copied.kernelEnv.contains("same_ensures^1"))
+    assert(!copied.kernelEnv.defs("same^1").transparent)
   }
 }

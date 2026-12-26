@@ -69,9 +69,23 @@ property twoSquares[A](using r: CommRing[A])(a: A, b: A, c: A, d: A):
 
 The library proves that the comparison behind `ring` is correct (`byRing`), so the tactic adds nothing to trust. On `BigInt`, `omega` also proves inequalities between polynomials, such as `0 <= x * y` from `0 <= x` and `0 <= y`.
 
+[Field.taut](../stdlib/Field.taut) builds on it with the traits `TotalOrder`, `OrderedRing`, `Field` and `OrderedField`. [Algebra.taut](../stdlib/Algebra.taut) above states the same laws as propositions about given operations. Use the traits for new work, because `ring` and method calls such as `x.plus(y)` depend on them.
+
+## Numbers and matrices
+
+| Module | Contents | Axioms |
+| --- | --- | --- |
+| [NumberTheory.taut](../stdlib/NumberTheory.taut) | Prime divisors, infinitely many primes, Bézout, Euclid's lemma, irrational square roots of primes. All on `Nat` | none |
+| [LinearAlgebra.taut](../stdlib/LinearAlgebra.taut) | Finite sums, products of matrices of any size and their associativity, 2×2 and 3×3 determinants, Cayley–Hamilton and inverses for 2×2, vector spaces, linear maps | none |
+| [Rational.taut](../stdlib/Rational.taut) | The rational numbers as an ordered field | the three classical ones |
+
+A `Fraction` has a `BigInt` numerator and a positive denominator, and programs compute with it. `Rational` is the quotient that makes 1/2 equal to 2/4, and only proofs use it. `rational(x)` goes from one to the other, and `plusOf`, `timesOf`, `inverseOf` and `atMostOf` say what the operations do to fractions. The inverse of zero is zero.
+
+[Numbers.taut](../examples/Numbers.taut) has short examples for all three.
+
 ## Classical logic and quotients
 
-[Classical.taut](../stdlib/Classical.taut) declares three axioms. Nothing else in the standard library uses them, except [Quotient.taut](../stdlib/Quotient.taut).
+[Classical.taut](../stdlib/Classical.taut) declares three axioms. In the standard library, only [Quotient.taut](../stdlib/Quotient.taut) and [Rational.taut](../stdlib/Rational.taut) use them.
 
 | Axiom | Statement |
 | --- | --- |

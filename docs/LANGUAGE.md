@@ -373,6 +373,6 @@ For short tactic-free proofs (see `examples/TacticFreeProofs.taut`), Tautic also
 - **Equality**: `refl`, `symmetry`, `trans(mid)`, `rewrite(h1, ...) [in h | in *]`, `rewriteRev(h1, ...) [in h | in *]`, `subst(eq)`, `congr`
 - **Inductives**: `induction(x) { case ... => { ... } }`, `cases(expr[, eqHyp]) { case ... => { ... } }`, `by_cases(cond[, h])`, `discriminate`, `injection(h, name)`
 - **Logic**: `split`, `left`, `right`, `exists(witness)`, `contradiction`, `exfalso`, `tauto` (complete intuitionistic propositional solver, 0 axioms)
-- **Automation**: `unfold(defName)`, `simp[(lem, *)] [in h | in *]`, `arith` / `ring` (polynomial equalities on `Nat`, `BigInt` and any type with a `CommRing`), `omega` / `lia` (linear facts on `Nat`, polynomial equalities and inequalities on `BigInt`), `cc` (congruence closure + injectivity/disjointness), `trivial`, `decide`, `auto` (or `tautic`)
+- **Automation**: `unfold(defName)`, `simp[(lem, *)] [in h | in *]`, `arith` / `ring` (polynomial equalities on `Nat`, `BigInt` and any type with a `CommRing`), `omega` / `lia` (linear facts on `Nat` with subtraction, polynomial equalities and inequalities on `BigInt`), `cc` (congruence closure + injectivity/disjointness), `trivial`, `decide`, `auto` (or `tautic`)
 - **Combinators**: `t1 <;> t2`, `all { ... }`, `try { ... }`, `repeat { ... }`, `first { t1 | t2 | ... }`
 - **Development**: `?holeName`, `sorry` (explicitly tracked in kernel trust reports!)

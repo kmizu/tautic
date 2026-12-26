@@ -923,4 +923,48 @@ class ElaboratorTacticsSuite extends FunSuite {
     assertEquals(checkFails(sign).code, "T071")
     assertEquals(checkFails("import Prelude.*\nproperty wrong(x: BigInt): x * x === x = by { arith }").code, "T062")
   }
+
+  test("omega proves facts about Nat with subtraction, inequalities and products") {
+    val header = "import Prelude.*\nimport Nat.*\n"
+    val env = checkOk(header + """
+        |property takeBack(k: Nat, m: Nat, h: Le(k, m)): m === k + (m - k) = by { omega }
+        |property twice(a: Nat, b: Nat, c: Nat): (a - b) - c === a - (b + c) = by { omega }
+        |property strict(a: Nat, b: Nat, h: ~(a === b), k: Le(a, b)): Le(Nat.Succ(a), b) = by { omega }
+        |property tested(k: Nat, m: Nat, h: Le(k, Nat.Succ(m)), l: beq(k, Nat.Succ(m)) === false): Le(k, m) = by { omega }
+        |property differs(a: Nat, b: Nat, h: Le(Nat.Succ(a), b)): beq(a, b) === false = by { omega }
+        |property multiple(d: Nat, m: Nat, k: Nat, b: Nat, whole: d * k + b === d * m): b === d * (m - k) = by { omega }
+        |property both(a: Nat, b: Nat, h: a === 3 and b === 4): ~(a === b) = by { omega }
+      """.stripMargin)
+    assertEquals(env.kernelEnv.allAxiomsUsed, Set.empty[String])
+    for (wrong <- List("Le(a - b, 3)", "a - b + b === a", "beq(a, b) === false", "Le(a * b, a + b)"))
+      assertEquals(checkFails(s"${header}property wrong(a: Nat, b: Nat): $wrong = by { omega }").code, "T071", wrong)
+  }
+
+  test("an opaque function shows its ensures and nothing else") {
+    val source = """import Prelude.*
+        |@opaque
+        |def twice(x: BigInt): BigInt ensures (r => r === x + x) = { x + x }
+        |property known(x: BigInt): twice(x) === 2 * x = by { rewrite(twice_ensures(x)); omega }
+      """.stripMargin
+    checkOk(source)
+    assertEquals(checkFails(source + "\nproperty hidden(x: BigInt): twice(x) === x + x = by { refl }").code, "T010")
+    assertEquals(checkFails("import Prelude.*\n@opaque\ndef wrong(x: BigInt): BigInt ensures (r => r === x + 1) = { x + x }").code, "E090")
+  }
+
+  test("a field wins over a function of the same name") {
+    checkOk("""import Prelude.*
+        |import Nat.*
+        |trait Sums[V] { def add(v: V, w: V): V }
+        |given bigs: Sums[BigInt] { def add(v, w) = v + w }
+        |property field[V](s: Sums[V], v: V, h: forall (w: V) => s.add(w, w) === w): s.add(v, v) === v = by { exact(h(v)) }
+        |property function(n: Nat): n.add(0) === n = by { arith }
+      """.stripMargin)
+  }
+
+  test("#eval fills in using arguments") {
+    val header = "import Prelude.*\nimport Ring.*\n"
+    val env = checkOk(header + "def square[A](using r: CommRing[A])(x: A): A = { x.times(x) }\n#eval square(3z)")
+    assertEquals(env.directives.map(_.output), List("9z"))
+    assertEquals(checkFails(header + "def square[A](using r: CommRing[A])(x: A): A = { x.times(x) }\n#eval square(true)").code, "E122")
+  }
 }

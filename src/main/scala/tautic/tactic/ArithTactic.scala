@@ -520,13 +520,13 @@ object ArithTactic {
   // Top-Level Recursive Normalizer from Core Nat Terms
   // ===========================================================================
 
-  private def isAddHead(head: Term): Boolean = head match {
+  private[tactic] def isAddHead(head: Term): Boolean = head match {
     case Term.Const("add")        => true
     case Term.Fix("add", _, _, _) => true
     case _                        => false
   }
 
-  private def isMulHead(head: Term): Boolean = head match {
+  private[tactic] def isMulHead(head: Term): Boolean = head match {
     case Term.Const("mul")        => true
     case Term.Fix("mul", _, _, _) => true
     case _                        => false

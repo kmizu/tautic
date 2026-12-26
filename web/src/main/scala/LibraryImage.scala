@@ -54,7 +54,14 @@ private[tautic] object LibraryImage {
         x => { val row = x.asInstanceOf[Row]; parts(row(0).asInstanceOf[Int]).get(row(1)).asInstanceOf[A] })
     }
   }
-  private given term: Codec[Term] = derived[Term]
+  // Terms share most of their parts. Written out as trees, some proofs would not fit in memory.
+  private given term: Codec[Term] = shared(derived[Term])
+  // Both maps compare by reference and live for one image only.
+  private val written = js.Map[Any, js.Any]()
+  private val known = js.Map[js.Any, Any]()
+  private def shared[A](whole: Codec[A]): Codec[A] = {
+    codec(a => written.getOrElseUpdate(a, whole.put(a)), x => known.getOrElseUpdate(x, whole.get(x)).asInstanceOf[A])
+  }
   private given mode: Codec[Ownership.Mode] = derived[Ownership.Mode]
 
   private case class Image(kernel: KernelEnv, implicits: Map[String,Int],
@@ -67,12 +74,17 @@ private[tautic] object LibraryImage {
   def write(e: ElabEnv): js.Any = {
     require(e.holes.isEmpty && AxiomPolicy.rejected(e.kernelEnv, strict = true, classical = true).isEmpty)
     require(e.wfContext.isEmpty && e.localRecursiveNames.isEmpty && e.directives.isEmpty)
-    format.put(Image(e.kernelEnv, e.implicitParamCounts, e.shortConstructors, e.recordFields,
+    written.clear()
+    val data = format.put(Image(e.kernelEnv, e.implicitParamCounts, e.shortConstructors, e.recordFields,
       e.simpRules, e.hintRules, e.traits, e.givens, e.wfHints, e.noExtractNames, e.loadedModules,
       e.contractPreconditions, e.contractPostconditions, e.ownership, e.consuming))
+    written.clear()
+    data
   }
   def read(data: js.Any, base: ElabEnv): ElabEnv = {
+    known.clear()
     val i = format.get(data)
+    known.clear()
     base.copy(kernelEnv = i.kernel, implicitParamCounts = i.implicits, shortConstructors = i.ctors,
       recordFields = i.records, simpRules = i.simp, hintRules = i.hints, traits = i.traits, givens = i.givens, wfHints = i.wf,
       noExtractNames = i.excluded, loadedModules = base.loadedModules ++ i.loaded,

@@ -70,9 +70,23 @@ property twoSquares[A](using r: CommRing[A])(a: A, b: A, c: A, d: A):
 
 `ring` が使う比較の正しさは、ライブラリの `byRing` が証明している。そのため、信頼する範囲は増えない。`BigInt` では、`omega` が多項式の不等式も証明する。たとえば `0 <= x` と `0 <= y` から `0 <= x * y` を導ける。
 
+[Field.taut](../../stdlib/Field.taut) は、これを土台に `TotalOrder`、`OrderedRing`、`Field`、`OrderedField` の trait を定める。前の節の [Algebra.taut](../../stdlib/Algebra.taut) は、同じ法則を、与えられた演算についての命題として書いたもの。`ring` や `x.plus(y)` のような書き方は trait を使うので、新しく書くときは trait を選ぶ。
+
+## 数と行列
+
+| モジュール | 内容 | 公理 |
+| --- | --- | --- |
+| [NumberTheory.taut](../../stdlib/NumberTheory.taut) | 素因数の存在、素数が無限にあること、ベズーの等式、ユークリッドの補題、素数の平方根が無理数であること。すべて `Nat` の上で証明する | なし |
+| [LinearAlgebra.taut](../../stdlib/LinearAlgebra.taut) | 有限和、任意の大きさの行列の積とその結合法則、2 次と 3 次の行列式、2 次のケイリー・ハミルトンの定理と逆行列、ベクトル空間、線形写像 | なし |
+| [Rational.taut](../../stdlib/Rational.taut) | 順序体としての有理数 | 古典論理の 3 つ |
+
+`Fraction` は `BigInt` の分子と正の分母を持ち、プログラムの計算に使う。`Rational` は 1/2 と 2/4 を等しくした商で、証明だけで使う。`rational(x)` で分数から有理数に移る。`plusOf`、`timesOf`、`inverseOf`、`atMostOf` は、それぞれの演算が分数の上で何をするかを表す。0 の逆数は 0 とする。
+
+[Numbers.taut](../../examples/Numbers.taut) に、3 つのモジュールの短い例がある。
+
 ## 古典論理と商
 
-[Classical.taut](../../stdlib/Classical.taut) は 3 つの公理を宣言する。標準ライブラリでこれを使うのは、ほかに [Quotient.taut](../../stdlib/Quotient.taut) だけ。
+[Classical.taut](../../stdlib/Classical.taut) は 3 つの公理を宣言する。標準ライブラリでこれを使うのは、[Quotient.taut](../../stdlib/Quotient.taut) と [Rational.taut](../../stdlib/Rational.taut) だけ。
 
 | 公理 | 主張 |
 | --- | --- |
