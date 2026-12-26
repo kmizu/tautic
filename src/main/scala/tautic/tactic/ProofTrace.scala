@@ -38,6 +38,15 @@ final class ProofTrace(val file: String) {
   }
 
   def entries: Vector[Block] = blocks.toVector
+
+  /** Returns an action that forgets everything recorded after this call. */
+  def mark(): () => Unit = {
+    val (blockCount, holeCount) = (blocks.size, termHoles.size)
+    () => {
+      blocks.takeInPlace(blockCount)
+      termHoles.takeInPlace(holeCount)
+    }
+  }
 }
 
 object ProofTrace {

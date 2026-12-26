@@ -125,6 +125,7 @@ private[tautic] object Universes {
 
   /** Elaborate with the lowest universe levels that work. */
   def search(env: ElabEnv)(elaborate: ElabEnv => Either[Diagnostic, ElabEnv]): Either[Diagnostic, ElabEnv] = {
+    val forgetAttempt = env.proofTrace.fold(() => ())(_.mark())
     def attempt(levels: Map[Place, Int]): Either[Diagnostic, ElabEnv] = {
       val universes = new Universes(levels)
       val copies = withGivens(levels.foldLeft(env) { case (all, ((_, name), by)) => copy(all, name, by).getOrElse(all) })
@@ -135,7 +136,9 @@ private[tautic] object Universes {
           case Some(higher) =>
             higher.iterator.map { case ((_, name), by) => copy(copies, name, by) }.collectFirst { case Left(reason) => reason } match {
               case Some(reason) => Left(error.copy(hint = Some(reason)))
-              case None         => attempt(higher)
+              case None =>
+                forgetAttempt()
+                attempt(higher)
             }
         }
       }
