@@ -1,0 +1,68 @@
+object FlagWalk {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import String.*
+  import Array.*
+
+  // Arrays whose elements take one byte, next to the same arrays from a generic function, where they take a word.
+  enum Mark { case Empty case Cross case Circle }
+
+  def fillAny[A](count: Nat, value: A): Array[A] = { arrayFill(count, value) }
+  def next(n: BigInt): BigInt = { (n * 1103515245 + 12345) % 2147483648 }
+  def markOf(n: BigInt): Mark = { if (n % 3 == 0) Mark.Empty else if (n % 3 == 1) Mark.Cross else Mark.Circle }
+  def digit(m: Mark): BigInt = { m match { case Empty => 0z case Cross => 1z case Circle => 2z } }
+  def turn(m: Mark): Mark = { m match { case Empty => Mark.Cross case Cross => Mark.Circle case Circle => Mark.Empty } }
+
+  def walk[A](steps: Nat, n: BigInt, own a: Array[A], make: BigInt => A, change: A => A, before: A => A => Bool): Array[A] = {
+    steps match {
+      case Nat.Zero => a
+      case Nat.Succ(rest) => {
+        val at = n / 16 % 23 - 2
+        val op = n / 1024 % 16
+        val more = if (op < 5) arraySet(a, at, make(n / 7))
+          else if (op < 9) arrayUpdate(a, at, change)
+          else if (op < 12) arrayPush(a, make(n / 5))
+          else if (op < 14) arrayPop(a)
+          else if (op == 14 && n % 5 == 0) arraySort(a, before)
+          else a.clone
+        walk(rest, next(n), more, make, change, before)
+      }
+    }
+  }
+  def flags(a: Array[Bool]): String = {
+    strJoin("", map((b: Bool) => if (b) "1" else "0", arrayToList(a.clone))) ++ " " ++
+      bigIntToString(arraySize(a)) ++ " " ++ bigIntToString(arrayFold(a, 7z, (h: BigInt, b: Bool) => h * 3 % 1000003 + (if (b) 1 else 0)))
+  }
+  def marks(a: Array[Mark]): String = {
+    strJoin("", map((m: Mark) => bigIntToString(digit(m)), arrayToList(a.clone))) ++ " " ++
+      (arrayGet(a, 3z) match { case Option.None => "none" case Option.Some(m) => bigIntToString(digit(m)) })
+  }
+  def order(x: Bool, y: Bool): Bool = { if (x) false else y }
+  def bothFlags(seed: BigInt, size: Nat): String = {
+    val one = walk(60, seed, arrayFill(size, true), (n: BigInt) => n % 2 == 0, (b: Bool) => !b, order)
+    val two = walk(60, seed, fillAny(size, true), (n: BigInt) => n % 2 == 0, (b: Bool) => !b, order)
+    val shown = flags(one)
+    if (shown == flags(two)) shown else "different"
+  }
+  def bothMarks(seed: BigInt, size: Nat): String = {
+    val less = (x: Mark, y: Mark) => digit(x) < digit(y)
+    val one = walk(60, seed, arrayFill(size, Mark.Circle), markOf, turn, less)
+    val two = walk(60, seed, fillAny(size, Mark.Circle), markOf, turn, less)
+    val shown = marks(one)
+    if (shown == marks(two)) shown else "different"
+  }
+  // Rows of flags inside another array, which are copied and freed with it.
+  def rows(n: BigInt): String = {
+    val row = arraySet(arrayFill(9, false), n % 9, true)
+    val table = arrayUpdate(arrayFill(4, row), n % 4, (r: Array[Bool]) => arraySet(r, 1z, true))
+    strJoin("|", map((r: Array[Bool]) => flags(r), arrayToList(table.clone))) ++ bigIntToString(arraySize(table))
+  }
+  def all(steps: Nat, seed: BigInt): List[String] = {
+    steps match {
+      case Nat.Zero => []
+      case Nat.Succ(rest) => bothFlags(seed, rest) :: bothMarks(seed + 1, rest) :: rows(seed) :: all(rest, next(seed))
+    }
+  }
+  def main: String = { strJoin("\n", all(16, 2026z)) }
+}
