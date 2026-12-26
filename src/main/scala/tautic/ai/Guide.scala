@@ -8,6 +8,7 @@ object Guide {
     "language" -> "syntax, types, imports and the mistakes to avoid. Read this first",
     "proofs" -> "properties, tactics by goal shape, induction, contracts",
     "programs" -> "console and file programs, tests, JSON, state machines, building",
+    "services" -> "HTTP, TCP, PostgreSQL, SQLite and C libraries",
     "ownership" -> "rules for native code without a garbage collector",
     "errors" -> "error codes with their usual fix")
 

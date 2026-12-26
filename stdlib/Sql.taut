@@ -1,0 +1,112 @@
+object Sql {
+  import Prelude.*
+  import List.*
+  import Sequence.*
+  import String.*
+  import Option.*
+  import Host.*
+  import Bytes.*
+  import Float.*
+  import Result.*
+  import AppIO.*
+
+  // =========================================================================
+  // Values, rows and errors of the databases in Postgres.taut and Sqlite.taut
+  // =========================================================================
+
+  /** A parameter or a field of a row. Dates, JSON, numbers of the type `numeric` and all other types are
+    * SqlText in the notation of the database. */
+  enum SqlValue: Type {
+    case SqlNull
+    case SqlInt(value: BigInt)
+    case SqlFloat(value: Float64)
+    case SqlBool(value: Bool)
+    case SqlText(value: String)
+    case SqlBytes(value: Bytes)
+  }
+
+  /** `code` tells the kind of error: the SQLSTATE of PostgreSQL such as "23505", or the number of SQLite such
+    * as "2067". It is empty when the database cannot be used any more, or when there is none. */
+  case class DbError(code: String, message: String, detail: String)
+
+  /** Rows with one value for each column. `count` is the number of rows that the statement returned or changed. */
+  case class DbTable(columns: List[String], rows: List[List[SqlValue]], count: BigInt)
+
+  /** Goes on with the value of the first action, or stops at its error. */
+  def dbThen[A, B](own first: AppIO[Result[DbError, A]], next: A => AppIO[Result[DbError, B]]): AppIO[Result[DbError, B]] = {
+    bind[Result[DbError, A], Result[DbError, B]](first, (result: Result[DbError, A]) => result match {
+      case Result.Ok(value) => next(value)
+      case Result.Err(error) => pure(Result.Err[DbError, B](error))
+    })
+  }
+
+  enum DbStep[S, A]: Type {
+    case Again(state: S)
+    case Done(value: A)
+  }
+
+  // Performs `step` up to 2 to the power `doublings` times, and `next` with the last state.
+  def dbSteps[S, A](doublings: Nat, own state: S, own step: S => AppIO[Result[DbError, DbStep[S, A]]], next: S => AppIO[Result[DbError, A]]): AppIO[Result[DbError, A]] = {
+    doublings match {
+      case Nat.Zero => dbThen[DbStep[S, A], A](step(state), (result: DbStep[S, A]) => result match {
+        case DbStep.Again(after) => next(after)
+        case DbStep.Done(value) => pure(Result.Ok[DbError, A](value))
+      })
+      case Nat.Succ(fewer) => dbSteps[S, A](fewer, state, step.clone, (after: S) => dbSteps[S, A](fewer, after, step, next))
+    }
+  }
+
+  // Performs 1, 2, 4 and so on steps, which keeps the preparation of short loops short.
+  def dbGrowing[S, A](left: Nat, doublings: Nat, own state: S, own step: S => AppIO[Result[DbError, DbStep[S, A]]]): AppIO[Result[DbError, A]] = {
+    left match {
+      // No program lives long enough for so many steps.
+      case Nat.Zero => pure(Result.Err[DbError, A](DbError("", "Too many steps", "")))
+      case Nat.Succ(fewer) => dbSteps[S, A](doublings, state, step.clone, (after: S) => dbGrowing[S, A](fewer, Nat.Succ(doublings), after, step))
+    }
+  }
+
+  /** Performs `step` with one state after the other, until it gives Done or fails. */
+  def dbLoop[S, A](own start: S, own step: S => AppIO[Result[DbError, DbStep[S, A]]]): AppIO[Result[DbError, A]] = {
+    dbGrowing[S, A](62, 0, start, step)
+  }
+
+  /** Performs `step` for one item after the other, until one fails. */
+  def dbFold[T, S](own items: List[T], own start: S, own step: (S, T) => AppIO[Result[DbError, S]]): AppIO[Result[DbError, S]] = {
+    dbLoop[Pair[List[T], S], S](Pair.Mk(items, start), (work: Pair[List[T], S]) => work match {
+      case Pair.Mk([], state) => pure(Result.Ok[DbError, DbStep[Pair[List[T], S], S]](DbStep.Done(state)))
+      case Pair.Mk(item :: rest, state) => dbThen[S, DbStep[Pair[List[T], S], S]](step(state, item), (after: S) =>
+        pure(Result.Ok[DbError, DbStep[Pair[List[T], S], S]](DbStep.Again(Pair.Mk(rest, after)))))
+    })
+  }
+
+  def dbFailure(own message: String): DbError = { DbError("", message, "") }
+
+  def columnIndex(borrow columns: List[String], borrow name: String, at: BigInt): Option[BigInt] = {
+    columns match {
+      case [] => Option.None
+      case column :: rest => if (column == name) Option.Some(at) else columnIndex(rest, name, at + 1)
+    }
+  }
+
+  /** The value of a row in the column with this name. */
+  def sqlField(borrow table: DbTable, borrow row: List[SqlValue], borrow name: String): Option[SqlValue] = {
+    columnIndex(table.columns, name, 0) match {
+      case Option.None => Option.None
+      case Option.Some(at) => listAt[SqlValue](row, at)
+    }
+  }
+
+  /** The value in the first column of the first row, such as the result of `SELECT count(*)`. */
+  def sqlFirst(borrow table: DbTable): Option[SqlValue] = {
+    table.rows match {
+      case [] => Option.None
+      case row :: _ => listAt[SqlValue](row, 0)
+    }
+  }
+
+  /** A name of a table or column for the text of a statement. Parameters cannot stand for names. */
+  def sqlName(borrow name: String): String = { "\"" ++ strReplace(name, "\"", "\"\"") ++ "\"" }
+
+  /** Whether a text has the character U+0000, which ends a statement too early. */
+  def hasZero(borrow s: String): Bool = { 0 <= bytesIndexOf(textBytes(s), bytesOf([0z]), 0) }
+}

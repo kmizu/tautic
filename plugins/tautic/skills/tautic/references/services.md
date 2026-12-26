@@ -1,0 +1,47 @@
+# Networks, databases and C libraries
+
+Import the module that a line names. Failures are values: match on the `Result`. The tests of `tautic test` have no network, so keep decisions in pure functions.
+
+## Networks
+
+- HTTP server: `HttpServer.*` (`httpStart(httpOptions(port), state)`, then `httpServe(server, handler)`; `webHandler` runs the `handle` of a `WebApp`). Start from `examples/NoteServer.taut`. HTTP client: `HttpClient.*` (`httpGet(address)`, `httpPost(address, contentType, text)`, `httpStatus(message)`). No `https` yet.
+- HTTP/1.1 messages: `Http` (`httpFeed`, `requestBytes`, `responseBytes`, `parseUrl`) on `Bytes`. Send and receive them with `Net.*`.
+- TCP: `Net.*` with `Sockets.*`, `Bytes.*` and `Result.*`: `netConnect(host, port, timeout)`, `netListen(host, port)`, `netAccept(listener, timeout)`, `netRead(connection, limit, timeout)` (empty at the end), `netWrite(connection, bytes, timeout)`, `netClose(connection)`. A server for many connections waits with `netReady(reading, writing, timeout)`, as `examples/EchoServer.taut` does. Its main loop is `loopIO(state, step)`, which needs no `partial def`: `step` returns `Option.Some(next)` to go on and `Option.None` to stop. Timeouts are in milliseconds, 0 for none. Errors are texts such as `"timeout"`. For `Eff` import `NetEffect.*` instead. There is no TLS yet.
+
+## Databases
+
+Both databases share `Sql.*`: `SqlValue` (`SqlNull`, `SqlInt`, `SqlFloat`, `SqlBool`, `SqlText`, `SqlBytes`), `DbTable`, `DbError` and `sqlField(table, row, "name")`. Pass values as parameters and never put them into the text of a statement.
+
+- SQLite: `Sqlite.*` with `Sql.*`: `sqliteOpen(path)`, `sqliteQuery(db, "... WHERE id = ?", [SqlValue.SqlInt(id)])` gives a `DbTable`, `sqliteTransaction(db, action)`, `sqliteRunMany`, `sqliteRun` for scripts, `sqliteClose`. Needs the installed library, and `libsqlite3-dev` for `--backend llvm`.
+- PostgreSQL: `Postgres.*` with `Sql.*`: `dbOpen(dbConfig(user, password, database))`, `dbQuery(db, "... WHERE id = $1", [SqlValue.SqlInt(id)])` gives a `DbTable` with `rows` and `count`, `dbTransaction(db, action)`, `dbRunMany`, `dbClose`. Errors have an SQLSTATE in `code`. Compile with `--backend llvm`: a login with a password is too slow elsewhere. No TLS yet.
+
+```tautic
+import Prelude.*
+import List.*
+import Result.*
+import AppIO.*
+import Sql.*
+import Sqlite.*
+
+def main: AppIO[Unit] = {
+  do {
+    val opened <- sqliteOpen("notes.db")
+    opened match {
+      case Result.Err(error) => printError(error.message.clone)
+      case Result.Ok(db) => do {
+        sqliteRun(db.clone, "CREATE TABLE IF NOT EXISTS note (text TEXT NOT NULL)")
+        val added <- sqliteQuery(db.clone, "INSERT INTO note VALUES (?)", [SqlValue.SqlText("Buy tea")])
+        printLine(added match {
+          case Result.Ok(table) => s"${table.count} added"
+          case Result.Err(error) => error.message.clone
+        })
+        sqliteClose(db)
+      }
+    }
+  }
+}
+```
+
+## C libraries
+
+- C libraries: `foreign "sqlite3" type Db closed by sqlite3_close`, `foreign "sqlite3" def sqlite3_errmsg(borrow db: Db): String`, then `callC(sqlite3_errmsg(db))` returns a `Result[String, ...]` (`Foreign.*`, or `ForeignEffect.*` for `Eff`). Nothing checks the types against the C header. Start from `examples/SqliteNotes.taut`. Only `run`, `--backend jvm` and `--backend llvm` support it.

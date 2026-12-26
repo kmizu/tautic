@@ -21,7 +21,7 @@ The server has five tools. None of them changes a file.
 | `prove` | The first of several proof attempts that the kernel accepts, or where each one stopped. Without attempts it looks for a proof or a counterexample |
 | `run` | The output of `main`. Written files stay in memory and are shown |
 | `search` | Names, signatures and imports from the library and the project |
-| `guide` | One page on the language, proofs, programs, ownership or errors |
+| `guide` | One page on the language, proofs, programs, services such as HTTP and databases, ownership or errors |
 
 Answers are short plain text, and the five definitions take under 4,500 characters of context. The same pages are printed by `tautic guide <page>`. The server speaks the MCP revision 2026-07-28 and the revisions with an `initialize` handshake before it.
 
