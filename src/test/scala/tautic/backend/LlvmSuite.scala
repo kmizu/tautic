@@ -98,6 +98,137 @@ class LlvmSuite extends FunSuite {
     for (name <- List("TextFormats", "Hashes")) compare(resources.resolve(s"$name.taut"), dir)
   }
 
+  llvm("programs with floating point numbers match the evaluator and free every block once") { dir =>
+    compare(resources.resolve("Floats.taut"), dir)
+    outputs(build(resources.resolve("Floats.taut"), dir.resolve("app"), debug = true), reference(resources.resolve("Floats.taut")) + System.lineSeparator)
+  }
+
+  /** The bits of two numbers. Many are special, close to each other or have few digits. */
+  private def floatPair(random: Random): (BigInt, BigInt) = {
+    val special = List(0.0, 1.0, Double.MinPositiveValue, java.lang.Double.MIN_NORMAL, Double.MaxValue,
+      Double.PositiveInfinity, Double.NaN, math.pow(2, 53), math.pow(2, -511), math.pow(2, 513))
+    def one(): Long = random.nextInt(6) match {
+      case 0 => java.lang.Double.doubleToLongBits(special(random.nextInt(special.size))) ^ (random.nextLong() & Long.MinValue)
+      case 1 => random.nextLong()
+      case 2 => java.lang.Double.doubleToLongBits(random.nextInt(1000000) / math.pow(10, random.nextInt(8)))
+      case 3 => java.lang.Double.doubleToLongBits(BigInt(random.nextInt(200) + 1, random).toDouble)
+      case 4 => random.nextLong() & ((1L << (random.nextInt(55) + 1)) - 1)
+      case _ => java.lang.Double.doubleToLongBits(random.nextGaussian())
+    }
+    val a = one()
+    val b = if (random.nextInt(4) == 0) a + random.nextInt(5) - 2 else one()
+    (BigInt(java.lang.Long.toUnsignedString(a)), BigInt(java.lang.Long.toUnsignedString(b)))
+  }
+  /** What the program FloatPairs prints for these numbers, according to Java. */
+  private def javaFloats(a: BigInt, b: BigInt, text: String): String = {
+    val (x, y) = (java.lang.Double.longBitsToDouble(a.toLong), java.lang.Double.longBitsToDouble(b.toLong))
+    def bits(d: Double) = java.lang.Long.toUnsignedString(java.lang.Double.doubleToLongBits(d))
+    def bit(b: Boolean) = if (b) "1" else "0"
+    val finite = !x.isNaN && !x.isInfinite
+    val exact = if (finite) new java.math.BigDecimal(x) else java.math.BigDecimal.ZERO
+    def whole(mode: java.math.RoundingMode) = if (finite) exact.setScale(0, mode).toBigInteger.toString else "none"
+    // Java writes at least two digits, so only the value of its text is compared.
+    if (finite) {
+      assertEquals(text.toDouble.equals(x), true, s"$text instead of $x")
+      val digits = new java.math.BigDecimal(java.lang.Double.toString(x)).stripTrailingZeros.precision
+      assert(new java.math.BigDecimal(text).stripTrailingZeros.precision <= digits, s"$text instead of $x")
+    } else assertEquals(text, x.toString)
+    val fixed = if (!finite) x.toString else
+      (if (a.testBit(63)) "-" else "") + exact.abs.setScale(3, java.math.RoundingMode.HALF_EVEN).toPlainString
+    List(bits(x + y), bits(x - y), bits(x * y), bits(x / y), bits(math.sqrt(x)), bits(-x), bits(math.abs(x)), bit(x == y), bit(x < y),
+      bit(x <= y), bit(x.isNaN), bits(java.lang.Double.parseDouble(a.toString)), bits(java.lang.Double.parseDouble((-(a * b)).toString)),
+      whole(java.math.RoundingMode.DOWN), whole(java.math.RoundingMode.FLOOR), whole(java.math.RoundingMode.CEILING), text, fixed, bits(x),
+      bits(java.lang.Double.parseDouble(s"${a}e${b.mod(700) - 350}"))).mkString(" ")
+  }
+  private def checkFloats(pairs: List[(BigInt, BigInt)], lines: List[String]): Unit = {
+    assertEquals(lines.size, pairs.size + 1, lines.lastOption)
+    for (((a, b), line) <- pairs.zip(lines)) assertEquals(line, javaFloats(a, b, line.split(" ")(16)), s"$a $b")
+  }
+
+  test("the definitions of the floating point operations agree with Java") {
+    val random = new Random(3)
+    val pairs = List.fill(300)(floatPair(random))
+    val input = pairs.map((a, b) => s"$a $b").iterator
+    val out = List.newBuilder[String]
+    withLargeStack { _ =>
+      val env = Elaborator.checkFile(resources.resolve("FloatPairs.taut"), ElabEnv(searchPaths = paths)).fold(d => fail(d.formatHuman()), identity)
+      Runner.runEnv(env.kernelEnv, RuntimeHost.live(Nil).copy(printLine = out += _, readInput = () => input.nextOption())).left.foreach(e => fail(e))
+    }
+    checkFloats(pairs, out.result())
+  }
+
+  llvm("floating point instructions agree with Java") { dir =>
+    val random = new Random(4)
+    val pairs = List.fill(20000)(floatPair(random))
+    val input = Files.writeString(dir.resolve("pairs"), pairs.map((a, b) => s"$a $b\n").mkString)
+    val out = dir.resolve("out")
+    val p = new ProcessBuilder(build(resources.resolve("FloatPairs.taut"), dir.resolve("app")).toString)
+      .redirectInput(input.toFile).redirectOutput(out.toFile).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+    assertEquals(p.waitFor(), 0)
+    checkFloats(pairs, Files.readString(out).linesIterator.toList)
+  }
+
+  private def floatProgram(random: Random, functions: Int): String = {
+    def pick[A](xs: A*): A = xs(random.nextInt(xs.size))
+    val constants = List("0.0", "-0.0", "1.5", "1.0e-310", "3.0e300", "0.1", "floatNaN", "floatInfinity", "7.25", "1.0e-200")
+    var calls = List.empty[(String, String) => String]
+    def number(depth: Int, names: List[String]): String =
+      if (depth == 0) pick((names ::: names ::: constants)*)
+      else {
+        def n = number(depth - 1, names)
+        random.nextInt(10) match {
+          case 0 | 1 | 2 => s"($n ${pick("+", "-", "*", "/")} $n)"
+          case 3 => pick(s"floatSqrt($n)", s"(-$n)", s"floatAbs($n)", s"floatOf(k * k)")
+          case 4 => s"(if ($n ${pick("<", "<=", "==", "!=", ">", ">=")} $n) $n else $n)"
+          case 5 => s"at(arrayPush(arrayOf([$n]), $n), ${pick("0", "1", "2", "k")})"
+          case 6 => s"head(xs, $n)"
+          case 7 => s"{ val v$depth = $n  floatAbs(${number(depth - 1, s"v$depth" :: names)}) }"
+          case _ => if (calls.isEmpty) n else pick(calls*)(n, n)
+        }
+      }
+    val definitions = (0 until functions).toList.map { i =>
+      val names = List("a", "b")
+      def n = number(2, names)
+      def arguments = pick(s"$n, b", s"b, $n", s"$n, $n", "a, b")
+      val text = random.nextInt(5) match {
+        case 0 => s"def f$i(k: BigInt, xs: List[Float64], a: Float64, b: Float64): Float64 = { $n }"
+        case 1 => s"def g$i(m: Nat, k: BigInt, xs: List[Float64], a: Float64, b: Float64): Float64 = { m match { case Nat.Zero => $n case Nat.Succ(l) => " +
+          s"g$i(l, ${pick("k + 1", "k * k + 3", "k")}, xs, $arguments) } }\n  def f$i(k: BigInt, xs: List[Float64], a: Float64, b: Float64): Float64 = { g$i(5, k, xs, $n, $n) }"
+        case 2 => s"def g$i(ys: List[Float64], k: BigInt, xs: List[Float64], b: Float64): List[Float64] = { ys match { case [] => [b] case a :: rest => " +
+          s"${pick(n, "a")} :: g$i(rest, k, xs, ${pick(n, "a", "b")}) } }\n  def f$i(k: BigInt, xs: List[Float64], a: Float64, b: Float64): Float64 = { sum(g$i(xs, k, xs, $n), $n) }"
+        case 3 => s"def g$i(k: BigInt, xs: List[Float64], p: Pair[Float64, Float64], own s: String): Pair[Float64, String] = { p match { case Mk(a, b) => Pair($n, s) } }\n" +
+          s"  def f$i(k: BigInt, xs: List[Float64], a: Float64, b: Float64): Float64 = { val q = g$i(k, xs, Pair($n, $n), \"s\")  if (q.second == \"s\") q.first else $n }"
+        case _ => s"def g$i(f: Float64 => Float64, m: Nat, a: Float64): Float64 = { m match { case Nat.Zero => f(a) case Nat.Succ(l) => g$i(f, l, f(a)) } }\n" +
+          s"  def f$i(k: BigInt, xs: List[Float64], a: Float64, b: Float64): Float64 = { g$i((c: Float64) => ${number(2, "c" :: names).replace("xs", "[a, b]")}, 3, $n) }"
+      }
+      calls ::= ((x, y) => s"f$i(k, xs, $x, $y)")
+      text
+    }
+    val shown = calls.indices.toList.flatMap(i => List.fill(3)(
+      s"floatText(f$i(${pick("0", "2", "4611686018427387905")}, [${pick(constants*)}, ${pick(constants*)}], ${pick(constants*)}, ${pick(constants*)}))"))
+    s"""object FloatProgram {
+       |  import Prelude.*
+       |  import List.*
+       |  import String.*
+       |  import Array.*
+       |  import Float.*
+       |  def at(a: Array[Float64], i: BigInt): Float64 = { arrayGet(a, i) match { case Option.None => 0.5 case Option.Some(x) => x } }
+       |  def head(xs: List[Float64], other: Float64): Float64 = { xs match { case [] => other case x :: _ => x } }
+       |  def sum(xs: List[Float64], a: Float64): Float64 = { xs match { case [] => a case x :: rest => sum(rest, a + x) } }
+       |  ${definitions.mkString("\n  ")}
+       |${shown.zipWithIndex.map((c, i) => s"  def r$i: String = { $c }").mkString("\n")}
+       |  def main: String = { strJoin(" ", [${shown.indices.map(i => s"r$i").mkString(", ")}]) }
+       |}""".stripMargin
+  }
+  llvm("random programs with floating point numbers match the evaluator") { dir =>
+    val seeds = sys.env.get("TAUTIC_SEEDS").fold(1 to 4) { s => val Array(a, b) = s.split("-").map(_.toInt); a to b }
+    for (seed <- seeds) {
+      val file = Files.writeString(dir.resolve("FloatProgram.taut"), floatProgram(new Random(seed), 10))
+      try compare(file, dir)
+      catch { case e: Throwable => fail(s"seed $seed: ${e.getMessage}\n${Files.readString(file)}", e) }
+    }
+  }
+
   llvm("patterns and places in long texts free every block once")(compare(resources.resolve("Patterns.taut"), _))
 
   llvm("matches of random patterns are those of java.util.regex") { dir =>
@@ -211,7 +342,8 @@ class LlvmSuite extends FunSuite {
       "nested and mutual types" -> "NestedValues.taut", "values of traits" -> "TraitValues.taut",
       "the list, text and sorting functions" -> "DataLibrary.taut",
       "encodings and text formats of any size" -> "TextFormats.taut",
-      "bit operations and digests" -> "Hashes.taut", "patterns" -> "Patterns.taut")) test(s"every backend runs $what") {
+      "bit operations and digests" -> "Hashes.taut", "patterns" -> "Patterns.taut",
+      "floating point numbers" -> "Floats.taut")) test(s"every backend runs $what") {
     withLargeStack { dir =>
       val file = resources.resolve(name)
       val expected = reference(file)
@@ -440,24 +572,26 @@ class LlvmSuite extends FunSuite {
         |  import Array.*
         |  import Dict.*
         |  import IntDict.*
-        |  def show(names: Array[String], none: Array[BigInt], ages: Dict[BigInt], years: IntDict[String]): BigInt = {
+        |  import Float.*
+        |  def show(names: Array[String], none: Array[BigInt], ages: Dict[BigInt], years: IntDict[String], reals: Array[Float64]): BigInt = {
         |    val size = arraySize(names)
-        |    size + arraySize(none) + dictSize(ages) + intDictSize(years)
+        |    size + arraySize(none) + arraySize(reals) + dictSize(ages) + intDictSize(years)
         |  }
         |  def main: BigInt = {
         |    val ages = dictPut(dictPut(dictPut(dictEmpty[BigInt], "Ann", 30z), "Bob", 41z), "Eve", 52z)
         |    show(arrayPush(arrayOf(["x", "y"]), "z" ++ "z"), arrayEmpty[BigInt], dictRemove(ages, "Bob"),
-        |      intDictPut(intDictPut(intDictPut(intDictEmpty[String], 0z, "zero"), 7z, "seven"), 9223372036854775808z, "large"))
+        |      intDictPut(intDictPut(intDictPut(intDictEmpty[String], 0z, "zero"), 7z, "seven"), 9223372036854775808z, "large"),
+        |      arrayOf([1.5, -0.1, 0.0, 1.0e300, floatNaN]))
         |  }
         |}""".stripMargin)
     val exe = build(file, dir.resolve("tables"), Nil, debug = true).toString
-    val commands = List("command script import editors/lldb/tautic_lldb.py", "b Tables.taut:10", "run", "frame variable", "frame variable names[2]",
+    val commands = List("command script import editors/lldb/tautic_lldb.py", "b Tables.taut:11", "run", "frame variable", "frame variable names[2]",
       "script v = lldb.frame.FindVariable('names'); print('children', v.GetNumChildren(), v.GetChildAtIndex(2), v.GetChildMemberWithName('[2]').GetSummary())",
       "frame variable -P 1 -T names", "frame variable names[0]", "version", "kill")
     val (_, log) = execute("lldb" :: "--no-lldbinit" :: "-b" :: commands.flatMap(List("-o", _)) ::: List(exe)*)
     for (text <- List("names = Array[\"x\", \"y\", \"zz\"]", "none = Array[]", "ages = Dict(\"Ann\": 30, \"Eve\": 52)",
         "years = IntDict(0: \"zero\", 7: \"seven\", 9223372036854775808: \"large\")", "children 3 (String) [2] = \"zz\" \"zz\"",
-        "names[2] = \"zz\""))
+        "names[2] = \"zz\"", "reals = Array[1.5, -0.1, 0.0, 1e+300, nan]"))
       assert(log.contains(text), s"$text is missing in:\n$log")
   }
 

@@ -339,6 +339,7 @@ partial def collatzSteps(value: Nat): Nat = {
 | `h :: t`, `xs ++ ys`, `[1, 2, 3]`, `[]` | `List.Cons`, `append`, and list literals / list patterns |
 | `xs.length`, `pair.first` | UFCS method calls and `case class` field projections |
 | `0, 1, 2`, `true, false` | `Nat` and `Bool` literals. Where a `BigInt` is expected, `1` is a `BigInt`, also inside a list |
+| `1.5`, `2.0e-7`, `x * y / 2.0`, `x < y` | `Float64` literals, `+ - * /` and comparisons, after `import Float.*`. See [Floating point](DATA_LIBRARY.md#floating-point) |
 | `do { val x <- act; ... }` | Monadic `do`-notation desugared to `bind` (for `stdlib/IO.taut` or any in-scope `bind`) |
 
 ## Monadic `do { ... }` Notation

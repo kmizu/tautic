@@ -58,6 +58,7 @@ Import only what you need, for example `import Calendar.*`.
 | [IntDict](../stdlib/IntDict.taut) | `intDictEmpty`, `intDictGet`, `intDictPut`, `intDictUpdate`, `intDictHas`, `intDictRemove`, `intDictSize`, `intDictToList` | The same with `BigInt` keys. |
 | [Rc](../stdlib/Rc.taut) | `share`, `Rc` | A shared immutable value for [ownership checking](OWNERSHIP.md). Everywhere else it is a record with one field. |
 | [Aggregate](../stdlib/Aggregate.taut) | `summarize`, `combineSummary`, `sumByKey`, `frequencies`, `distinctStrings`, `groupByKey`, `mapIncrement` | Empty summaries return None. Grouping preserves input order. String maps use linear lookup, best for few distinct keys. |
+| [Float](../stdlib/Float.taut) | `floatOf`, `parseFloat`, `floatText`, `floatFixed`, `floatSqrt`, `floatAbs`, `floatFloor`, `floatCeiling`, `floatTruncate`, `floatIsNaN`, `floatBits` | 64-bit floating point numbers, as in other languages. See [Floating point](#floating-point). |
 | [Decimal](../stdlib/Decimal.taut) | `parseDecimal2`, `formatDecimal2`, `decimalAdd`, `decimalSubtract`, `decimalScale` | Signed decimal with 0–2 fractional digits stored in hundredths as BigInt. Rejects whitespace, exponents and excess precision. No rounding. |
 | [Calendar](../stdlib/Calendar.taut) | `parseDate`, `checkedDate`, `validDate`, `formatDate`, `daysBetween`, `nextDay`, `isoWeekday` | Gregorian YYYY-MM-DD, years 0001–9999. Use validated dates for arithmetic and formatting. Monday is 1. Day differences are signed. |
 | [Config](../stdlib/Config.taut) | `parseConfig`, `configRequired`, `configInteger`, `configBool` | Trim keys and values. Split on the first =. Skip blank lines and whole-line # comments. Duplicate keys fail. Only true and false are booleans. |
@@ -125,6 +126,24 @@ partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
 - `arraySort(a, (x: A, y: A) => ...)` takes a function that says whether `x` comes before `y`. Equal elements keep their order.
 - Elsewhere, in `run`, JARs and C output, every access takes time in proportion to the size.
 - LLVM output rejects code that uses the constructors or fields of these types.
+
+## Floating point
+
+`import Float.*` adds the type `Float64`, literals such as `1.5` and `2.0e-7`, and the operators `+ - * / == != < <= > >=` on it.
+
+```scala
+import Float.*
+
+def distance(x: Float64, y: Float64): Float64 = { floatSqrt(x * x + y * y) }
+def half(n: BigInt): Float64 = { floatOf(n) / 2.0 }
+```
+
+- Results are the same as in C, Java, Go or Python: IEEE 754 binary64, rounded to the nearest number. `0.1 + 0.2` is `0.30000000000000004`. Use [Decimal](../stdlib/Decimal.taut) for money.
+- The operations are ordinary definitions on integers, so proofs can compute with them: `property p: 0.5 + 0.25 === 0.75 = by { refl }`. LLVM output uses the instructions of the processor instead. Tests compare both with Java. The other backends run the definitions, which is much slower.
+- `Float64` and `BigInt` do not mix. `floatOf(n)` converts an integer. `floatFloor`, `floatCeiling` and `floatTruncate` return None for NaN and infinity.
+- `floatText` writes the shortest text that `parseFloat` reads as the same number. `floatFixed(x, 2)` writes two digits after the point.
+- As usual, `NaN == NaN` is false and `0.0 == -0.0` is true. The proposition `===` is about the values themselves, so it holds for NaN and itself.
+- There is no `sin`, `exp` or `log`. Their results differ between C libraries, so a definition could not promise what native code computes.
 
 ## Input size and execution
 

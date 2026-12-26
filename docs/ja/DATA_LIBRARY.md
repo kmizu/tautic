@@ -58,6 +58,7 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [IntDict](../../stdlib/IntDict.taut) | `intDictEmpty`、`intDictGet`、`intDictPut`、`intDictUpdate`、`intDictHas`、`intDictRemove`、`intDictSize`、`intDictToList` | `BigInt` をキーとする同じ表。 |
 | [Rc](../../stdlib/Rc.taut) | `share`, `Rc` | [所有権の検査](OWNERSHIP.md)で使う、共有する不変の値。それ以外の場面では 1 フィールドのレコード。 |
 | [Aggregate](../../stdlib/Aggregate.taut) | `summarize`, `combineSummary`, `sumByKey`, `frequencies`, `distinctStrings`, `groupByKey`, `mapIncrement` | 空の要約は None。グループ内の順序を保持する。文字列マップの検索は線形なので、キーの種類が少ない用途向き。 |
+| [Float](../../stdlib/Float.taut) | `floatOf`、`parseFloat`、`floatText`、`floatFixed`、`floatSqrt`、`floatAbs`、`floatFloor`、`floatCeiling`、`floatTruncate`、`floatIsNaN`、`floatBits` | ほかの言語と同じ 64 ビットの浮動小数点数。[浮動小数点数](#浮動小数点数)を参照。 |
 | [Decimal](../../stdlib/Decimal.taut) | `parseDecimal2`, `formatDecimal2`, `decimalAdd`, `decimalSubtract`, `decimalScale` | 符号付き小数を 100 倍した BigInt として保持。小数点の後は 1〜2 桁。整数も可。空白、指数表記、桁超過は拒否し、丸めない。 |
 | [Calendar](../../stdlib/Calendar.taut) | `parseDate`, `checkedDate`, `validDate`, `formatDate`, `daysBetween`, `nextDay`, `isoWeekday` | グレゴリオ暦の YYYY-MM-DD、0001〜9999 年。演算と整形には検査済みの日付を使う。月曜は 1。日数差は符号付き。 |
 | [Config](../../stdlib/Config.taut) | `parseConfig`, `configRequired`, `configInteger`, `configBool` | 最初の = で分割し前後の空白を除去。空行と # で始まる行を無視。重複キーはエラー。真偽値は true と false のみ。 |
@@ -125,6 +126,24 @@ partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
 - `arraySort(a, (x: A, y: A) => ...)` には、`x` が `y` より前に来るかを返す関数を渡します。順序が同じ要素は、元の順のままです。
 - `run`、JAR、C 出力では、1 回の操作に大きさに比例する時間がかかります。
 - LLVM 出力では、これらの型の構築子やフィールドを直接使うコードはエラーになります。
+
+## 浮動小数点数
+
+`import Float.*` を書くと、型 `Float64`、`1.5` や `2.0e-7` のようなリテラル、演算子 `+ - * / == != < <= > >=` が使えます。
+
+```scala
+import Float.*
+
+def distance(x: Float64, y: Float64): Float64 = { floatSqrt(x * x + y * y) }
+def half(n: BigInt): Float64 = { floatOf(n) / 2.0 }
+```
+
+- 結果は C、Java、Go、Python と同じです。IEEE 754 の binary64 で、最も近い数に丸めます。`0.1 + 0.2` は `0.30000000000000004` です。金額には [Decimal](../../stdlib/Decimal.taut) を使ってください。
+- 演算は整数の上の普通の定義なので、証明の中でも計算できます。例: `property p: 0.5 + 0.25 === 0.75 = by { refl }`。LLVM 出力だけは、代わりに CPU の命令を使います。テストで両方を Java と比べています。ほかのバックエンドは定義をそのまま実行するので、ずっと遅くなります。
+- `Float64` と `BigInt` は混ぜられません。整数は `floatOf(n)` で変換します。`floatFloor`、`floatCeiling`、`floatTruncate` は、NaN と無限大に None を返します。
+- `floatText` は、`parseFloat` で同じ数に戻る最も短い文字列を書きます。`floatFixed(x, 2)` は小数点の後に 2 桁を書きます。
+- ほかの言語と同じく、`NaN == NaN` は偽、`0.0 == -0.0` は真です。命題の `===` は値そのものを比べるので、NaN どうしでも成り立ちます。
+- `sin`、`exp`、`log` はありません。C のライブラリによって結果が違うので、ネイティブコードの計算結果を定義で約束できないためです。
 
 ## 入力サイズと実行方法
 

@@ -12,7 +12,7 @@ import struct
 import lldb
 
 NONE = 0x8000000000000001
-CTOR, TEXT, BIG, CLOSURE, SHARED, VIEW, ARRAY, DICT = range(1, 9)
+CTOR, TEXT, BIG, CLOSURE, SHARED, VIEW, ARRAY, DICT, FLOAT = range(1, 10)
 EMPTY = 0        # the key of a removed dictionary entry
 WIDTH = 120      # characters in a summary
 ELEMENTS = 1000  # children of a list
@@ -117,7 +117,7 @@ class Reader:
         if word == 0 or word % 8:
             raise Unreadable()
         kind, _, tag, n = struct.unpack("<BBHI", self.memory(word, 8))
-        if not CTOR <= kind <= DICT:
+        if not CTOR <= kind <= FLOAT:
             raise Unreadable()
         return kind, tag, n
 
@@ -203,6 +203,17 @@ class Reader:
             raise Unreadable()
         return str(int.from_bytes(self.memory(word + 8, 4 * n), "little") * (-1 if tag else 1))
 
+    def real(self, word):
+        """A word holds the bits of the number rotated by three places, with one bit replaced by the mark of a word."""
+        if word & 1:
+            word ^= word >> 1 & 1
+            bits = word >> 3 | word << 61 & (1 << 64) - 1
+        elif self.head(word)[0] == FLOAT:
+            bits = self.word(word + 8)
+        else:
+            raise Unreadable()
+        return repr(struct.unpack("<d", struct.pack("<Q", bits))[0])
+
     def show(self, word, kind, width=WIDTH, depth=4):
         if word == NONE:
             return "<moved or not set>"
@@ -211,6 +222,8 @@ class Reader:
             return "<function>"
         if name == "BigInt":
             return self.integer(word)
+        if name == "Float64":
+            return self.real(word)
         if name == "String":
             return self.text(word)
         if name == "Nat":
@@ -246,6 +259,8 @@ class Reader:
             return self.text(word)
         if kind == BIG:
             return self.integer(word)
+        if kind == FLOAT:
+            return self.real(word)
         return "<function>" if kind == CLOSURE else "<value>"
 
     def join(self, start, parts, end, more, width, depth, named=False):

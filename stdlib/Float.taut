@@ -1,0 +1,457 @@
+object Float {
+  import Prelude.*
+  import Nat.*
+  import String.*
+  import Math.*
+
+  // =========================================================================
+  // 64-bit floating point numbers (IEEE 754 binary64)
+  // =========================================================================
+
+  // The definitions compute with integers and round once, to the nearest number and to the even
+  // one of two that are equally near. LLVM output uses machine instructions, which do the same.
+  // `@ground` keeps the definitions folded in proofs about unknown numbers.
+
+  /** `bits` are the 64 bits of the format as a number that is not negative. There is one NaN. Use
+    * the functions below instead of this field, which compiled programs cannot reach. */
+  case class Float64(bits: BigInt)
+
+  enum FloatParts {
+    case NotNumber
+    case Endless(negative: Bool)
+    /** The number `digits` times a power of two, with a sign. */
+    case Finite(negative: Bool, digits: BigInt, power: BigInt)
+  }
+
+  def floatSign(negative: Bool): BigInt = { if (negative) 9223372036854775808 else 0 }
+  def floatEndless(negative: Bool): Float64 = { Float64(floatSign(negative) + 9218868437227405312) }
+  def floatNaN: Float64 = { Float64(9221120237041090560) }
+  def floatInfinity: Float64 = { Float64(9218868437227405312) }
+
+  def floatParts(x: Float64): FloatParts = {
+    val bits = bigIntMod(x.bits, 18446744073709551616)
+    val negative = 9223372036854775808 <= bits
+    val exponent = bits / 4503599627370496 % 2048
+    val fraction = bits % 4503599627370496
+    if (exponent == 2047) { if (fraction == 0) FloatParts.Endless(negative) else FloatParts.NotNumber }
+    else if (exponent == 0) FloatParts.Finite(negative, fraction, -1074)
+    else FloatParts.Finite(negative, fraction + 4503599627370496, exponent - 1075)
+  }
+
+  /** `base` to the power of `n`, by squaring. `steps` limits the number of squares. */
+  def floatPowerFrom(steps: Nat, base: BigInt, n: BigInt, product: BigInt): BigInt = {
+    steps match {
+      case Nat.Zero => product
+      case Nat.Succ(left) =>
+        if (n <= 0) product
+        else floatPowerFrom(left, base * base, n / 2, if (n % 2 == 1) product * base else product)
+    }
+  }
+  def floatPower(base: BigInt, n: BigInt): BigInt = { floatPowerFrom(64, base, n, 1) }
+
+  case class FloatLength(length: BigInt, rest: BigInt)
+  /** Divides `n` by `unit`, which has `size` zeros in base 2, and by its squares. */
+  def floatLengthFrom(steps: Nat, unit: BigInt, size: BigInt, n: BigInt): FloatLength = {
+    steps match {
+      case Nat.Zero => FloatLength(0, n)
+      case Nat.Succ(left) =>
+        if (n < unit) FloatLength(0, n)
+        else {
+          val high = floatLengthFrom(left, unit * unit, size * 2, n)
+          if (high.rest < unit) high else FloatLength(high.length + size, high.rest / unit)
+        }
+    }
+  }
+  /** How many binary digits `n` has. */
+  def floatLength(n: BigInt): BigInt = {
+    val all = floatLengthFrom(64, 2, 1, n)
+    all.length + all.rest
+  }
+
+  /** The number nearest to `n` times two to the power of `power`. `n` is not negative. */
+  def floatRounded(negative: Bool, n: BigInt, power: BigInt): Float64 = {
+    if (n == 0) Float64(floatSign(negative))
+    else {
+      val length = floatLength(n)
+      val wanted = power + length - 53
+      if (971 < wanted) floatEndless(negative)
+      else {
+        val last = if (wanted < -1074) -1074z else wanted
+        val digits =
+          if (last <= power) n * floatPower(2, power - last)
+          else if (length + 1 < last - power) 0z
+          else {
+            val unit = floatPower(2, last - power)
+            val down = n / unit
+            val twice = 2 * (n % unit)
+            if (unit < twice || (twice == unit && down % 2 == 1)) down + 1 else down
+          }
+        // A carry out of the digits increases the exponent, up to infinity.
+        Float64(floatSign(negative) + (last + 1074) * 4503599627370496 + digits)
+      }
+    }
+  }
+
+  /** The number nearest to `a / b` times a power of two. Both are positive, or `a` is 0. */
+  def floatRatio(negative: Bool, a: BigInt, b: BigInt, power: BigInt): Float64 = {
+    val missing = 66 + floatLength(b) - floatLength(a)
+    val shift = if (missing < 0) 0z else missing
+    val top = a * floatPower(2, shift)
+    // The last digit only says that something was cut off.
+    floatRounded(negative, 2 * (top / b) + (if (top % b == 0) 0z else 1z), power - shift - 1)
+  }
+
+  def floatSigned(n: BigInt, power: BigInt): Float64 = { floatRounded(n < 0, absBigInt(n), power) }
+
+  def sameSign(a: Bool, b: Bool): Bool = { if (a) b else notBool(b) }
+
+  @ground
+  def floatNegate(x: Float64): Float64 = {
+    floatParts(x) match {
+      case FloatParts.NotNumber => floatNaN
+      case FloatParts.Endless(negative) => floatEndless(notBool(negative))
+      case FloatParts.Finite(_, _, _) => {
+        val bits = bigIntMod(x.bits, 18446744073709551616)
+        Float64(if (bits < 9223372036854775808) bits + 9223372036854775808 else bits - 9223372036854775808)
+      }
+    }
+  }
+
+  @ground
+  def floatAbs(x: Float64): Float64 = {
+    floatParts(x) match {
+      case FloatParts.NotNumber => floatNaN
+      case FloatParts.Endless(_) => floatInfinity
+      case FloatParts.Finite(_, _, _) => Float64(bigIntMod(x.bits, 9223372036854775808))
+    }
+  }
+
+  @ground
+  def floatAdd(x: Float64, y: Float64): Float64 = {
+    floatParts(x) match {
+      case FloatParts.NotNumber => floatNaN
+      case FloatParts.Endless(a) =>
+        floatParts(y) match {
+          case FloatParts.NotNumber => floatNaN
+          case FloatParts.Endless(b) => if (sameSign(a, b)) floatEndless(a) else floatNaN
+          case FloatParts.Finite(_, _, _) => floatEndless(a)
+        }
+      case FloatParts.Finite(a, m, i) =>
+        floatParts(y) match {
+          case FloatParts.NotNumber => floatNaN
+          case FloatParts.Endless(b) => floatEndless(b)
+          case FloatParts.Finite(b, n, j) => {
+            val low = if (i < j) i else j
+            val left = m * floatPower(2, i - low)
+            val right = n * floatPower(2, j - low)
+            val sum = (if (a) -left else left) + (if (b) -right else right)
+            if (sum == 0) Float64(floatSign(a && b)) else floatSigned(sum, low)
+          }
+        }
+    }
+  }
+
+  @ground
+  def floatSub(x: Float64, y: Float64): Float64 = { floatAdd(x, floatNegate(y)) }
+
+  @ground
+  def floatMul(x: Float64, y: Float64): Float64 = {
+    floatParts(x) match {
+      case FloatParts.NotNumber => floatNaN
+      case FloatParts.Endless(a) =>
+        floatParts(y) match {
+          case FloatParts.NotNumber => floatNaN
+          case FloatParts.Endless(b) => floatEndless(notBool(sameSign(a, b)))
+          case FloatParts.Finite(b, n, _) => if (n == 0) floatNaN else floatEndless(notBool(sameSign(a, b)))
+        }
+      case FloatParts.Finite(a, m, i) =>
+        floatParts(y) match {
+          case FloatParts.NotNumber => floatNaN
+          case FloatParts.Endless(b) => if (m == 0) floatNaN else floatEndless(notBool(sameSign(a, b)))
+          case FloatParts.Finite(b, n, j) => floatRounded(notBool(sameSign(a, b)), m * n, i + j)
+        }
+    }
+  }
+
+  @ground
+  def floatDiv(x: Float64, y: Float64): Float64 = {
+    floatParts(x) match {
+      case FloatParts.NotNumber => floatNaN
+      case FloatParts.Endless(a) =>
+        floatParts(y) match {
+          case FloatParts.Finite(b, _, _) => floatEndless(notBool(sameSign(a, b)))
+          case _ => floatNaN
+        }
+      case FloatParts.Finite(a, m, i) =>
+        floatParts(y) match {
+          case FloatParts.NotNumber => floatNaN
+          case FloatParts.Endless(b) => Float64(floatSign(notBool(sameSign(a, b))))
+          case FloatParts.Finite(b, n, j) =>
+            if (n == 0) { if (m == 0) floatNaN else floatEndless(notBool(sameSign(a, b))) }
+            else floatRatio(notBool(sameSign(a, b)), m, n, i - j)
+        }
+    }
+  }
+
+  /** Newton's method from above, which stops at the root rounded down. */
+  def floatRootFrom(steps: Nat, n: BigInt, guess: BigInt): BigInt = {
+    steps match {
+      case Nat.Zero => guess
+      case Nat.Succ(left) => {
+        val next = (guess + n / guess) / 2
+        if (guess <= next) guess else floatRootFrom(left, n, next)
+      }
+    }
+  }
+
+  @ground
+  def floatSqrt(x: Float64): Float64 = {
+    floatParts(x) match {
+      case FloatParts.NotNumber => floatNaN
+      case FloatParts.Endless(negative) => if (negative) floatNaN else floatInfinity
+      case FloatParts.Finite(negative, m, i) =>
+        if (m == 0) Float64(floatSign(negative))
+        else if (negative) floatNaN
+        else {
+          // The power has to be even. 120 more digits leave enough for the root of any number.
+          val odd = bigIntMod(i, 2)
+          val n = m * floatPower(2, 120 + odd)
+          val root = floatRootFrom(200, n, floatPower(2, floatLength(n) / 2 + 1))
+          floatRounded(false, 2 * root + (if (root * root == n) 0z else 1z), (i - odd - 120) / 2 - 1)
+        }
+    }
+  }
+
+  /** Finite numbers in the order of their values. */
+  def floatRank(x: Float64): BigInt = {
+    val bits = bigIntMod(x.bits, 18446744073709551616)
+    if (bits < 9223372036854775808) bits else 9223372036854775808 - bits
+  }
+
+  @ground
+  def floatIsNaN(x: Float64): Bool = {
+    floatParts(x) match {
+      case FloatParts.NotNumber => true
+      case _ => false
+    }
+  }
+
+  /** Comparisons with NaN are false. The two zeros are equal. */
+  @ground
+  def floatEquals(x: Float64, y: Float64): Bool = {
+    notBool(floatIsNaN(x) || floatIsNaN(y)) && floatRank(x) == floatRank(y)
+  }
+  @ground
+  def floatLess(x: Float64, y: Float64): Bool = {
+    notBool(floatIsNaN(x) || floatIsNaN(y)) && floatRank(x) < floatRank(y)
+  }
+  @ground
+  def floatAtMost(x: Float64, y: Float64): Bool = {
+    notBool(floatIsNaN(x) || floatIsNaN(y)) && floatRank(x) <= floatRank(y)
+  }
+
+  // -------------------------------------------------------------------------
+  // Conversions
+  // -------------------------------------------------------------------------
+
+  /** The 64 bits of a number. */
+  @ground
+  def floatBits(x: Float64): BigInt = { if (floatIsNaN(x)) 9221120237041090560 else bigIntMod(x.bits, 18446744073709551616) }
+
+  @ground
+  def floatFromBits(bits: BigInt): Float64 = {
+    val x = Float64(bigIntMod(bits, 18446744073709551616))
+    if (floatIsNaN(x)) floatNaN else x
+  }
+
+  /** The number nearest to an integer. */
+  @ground
+  def floatOf(n: BigInt): Float64 = { floatSigned(n, 0) }
+
+  /** The number nearest to `digits` times ten to the power of `power`. The literal `1.25` means
+    * `floatDecimal(125, -2)`. */
+  @ground
+  def floatDecimal(digits: BigInt, power: BigInt): Float64 = {
+    val negative = digits < 0
+    val n = absBigInt(digits)
+    if (n == 0) floatRounded(negative, 0, 0)
+    else if (400 < power) floatEndless(negative)
+    else if (power < -400 - floatLength(n)) Float64(floatSign(negative))
+    else if (0 <= power) floatRounded(negative, n * floatPower(10, power), 0)
+    else floatRatio(negative, n, floatPower(10, -power), 0)
+  }
+
+  /** The integer part, or None for infinity and NaN. */
+  @ground
+  def floatTruncate(x: Float64): Option[BigInt] = {
+    floatParts(x) match {
+      case FloatParts.Finite(negative, m, i) => {
+        val n = if (0 <= i) m * floatPower(2, i) else m / floatPower(2, -i)
+        Option.Some[BigInt](if (negative) -n else n)
+      }
+      case _ => Option.None[BigInt]
+    }
+  }
+
+  /** The largest integer that is not above the number, or None for infinity and NaN. */
+  @ground
+  def floatFloor(x: Float64): Option[BigInt] = {
+    floatParts(x) match {
+      case FloatParts.Finite(negative, m, i) => {
+        val n = if (negative) -m else m
+        Option.Some[BigInt](if (0 <= i) n * floatPower(2, i) else {
+          val unit = floatPower(2, -i)
+          val whole = n - bigIntMod(n, unit)
+          whole / unit
+        })
+      }
+      case _ => Option.None[BigInt]
+    }
+  }
+
+  /** The smallest integer that is not below the number, or None for infinity and NaN. */
+  def floatCeiling(x: Float64): Option[BigInt] = {
+    floatFloor(floatNegate(x)) match {
+      case Option.None => Option.None[BigInt]
+      case Option.Some(n) => Option.Some[BigInt](-n)
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Text
+  // -------------------------------------------------------------------------
+
+  /** `a / b` rounded to an integer, and to the even one of two that are equally near. */
+  def floatNearest(a: BigInt, b: BigInt): BigInt = {
+    val down = a / b
+    val twice = 2 * (a % b)
+    if (b < twice || (twice == b && down % 2 == 1)) down + 1 else down
+  }
+
+  /** `m` times two to the power of `i` and ten to the power of `places`, rounded. */
+  def floatScaled(m: BigInt, i: BigInt, places: BigInt): BigInt = {
+    val top = m * floatPower(2, i) * floatPower(10, places)
+    floatNearest(top, floatPower(2, -i) * floatPower(10, -places))
+  }
+
+  /** The decimal exponent of the first digit of a positive number. */
+  def floatMagnitudeFrom(steps: Nat, m: BigInt, i: BigInt, guess: BigInt): BigInt = {
+    steps match {
+      case Nat.Zero => guess
+      case Nat.Succ(left) =>
+        // Compares the number with ten to the power of `guess`.
+        if (m * floatPower(2, i) * floatPower(10, -guess) < floatPower(2, -i) * floatPower(10, guess)) floatMagnitudeFrom(left, m, i, guess - 1)
+        else guess
+    }
+  }
+  def floatMagnitude(m: BigInt, i: BigInt): BigInt = {
+    floatMagnitudeFrom(4, m, i, (floatLength(m) + i) * 30103 / 100000 + 1)
+  }
+
+  case class FloatDigits(digits: BigInt, power: BigInt)
+  /** `count` decimal digits, of which the last has the weight ten to the power of `power`. */
+  def floatDigits(m: BigInt, i: BigInt, count: BigInt, power: BigInt): FloatDigits = {
+    val digits = floatScaled(m, i, -power)
+    // 9.99 becomes 1, not 10.
+    if (digits == floatPower(10, count)) FloatDigits(1, power + count) else FloatDigits(digits, power)
+  }
+  /** The first `count` or more decimal digits that read back as the same number. */
+  def floatShortestFrom(steps: Nat, m: BigInt, i: BigInt, first: BigInt, count: BigInt): FloatDigits = {
+    val short = floatDigits(m, i, count, first - count + 1)
+    steps match {
+      case Nat.Zero => short
+      case Nat.Succ(left) =>
+        if (floatDecimal(short.digits, short.power).bits == floatRounded(false, m, i).bits) short
+        else floatShortestFrom(left, m, i, first, count + 1)
+    }
+  }
+
+  def floatZeros(n: BigInt): String = { strRepeat(bigIntToNat(n), "0") }
+
+  /** Writes decimal digits with a point, or with an exponent if that is much shorter. */
+  def floatLayout(digits: BigInt, power: BigInt): String = {
+    val all = bigIntToString(digits)
+    val size = strLen(all)
+    val point = size + power
+    if (21 < point || point < -5) {
+      val rest = if (size == 1) "" else "." ++ strSlice(all, 1, size)
+      strSlice(all, 0, 1) ++ rest ++ "e" ++ bigIntToString(point - 1)
+    }
+    else if (point <= 0) "0." ++ floatZeros(-point) ++ all
+    else if (size <= point) all ++ floatZeros(power) ++ ".0"
+    else strSlice(all, 0, point) ++ "." ++ strSlice(all, point, size)
+  }
+
+  /** The shortest decimal number that `parseFloat` reads as the same number, such as `0.1`,
+    * `3.0`, `1.5e300`, `NaN` or `-Infinity`. */
+  @ground
+  def floatText(x: Float64): String = {
+    floatParts(x) match {
+      case FloatParts.NotNumber => "NaN"
+      case FloatParts.Endless(negative) => if (negative) "-Infinity" else "Infinity"
+      case FloatParts.Finite(negative, m, i) =>
+        (if (negative) "-" else "") ++ (if (m == 0) "0.0" else {
+          val short = floatShortestFrom(16, m, i, floatMagnitude(m, i), 1)
+          floatLayout(short.digits, short.power)
+        })
+    }
+  }
+
+  /** The number with exactly `places` digits after the point, rounded from its exact value. */
+  @ground
+  def floatFixed(x: Float64, places: BigInt): String = {
+    floatParts(x) match {
+      case FloatParts.Finite(negative, m, i) => {
+        val count = if (places < 0) 0z else places
+        val digits = strPadLeft(count + 1, "0", bigIntToString(floatScaled(m, i, count)))
+        val point = strLen(digits) - count
+        val sign = if (negative) "-" else ""
+        val fraction = if (count == 0) "" else "." ++ strSlice(digits, point, strLen(digits))
+        sign ++ strSlice(digits, 0, point) ++ fraction
+      }
+      case _ => floatText(x)
+    }
+  }
+
+  def floatDigitsOnly(borrow s: String): Bool = { notBool(strLen(s) == 0) && strIsBigInt("1" ++ s ++ "0") }
+
+  /** Reads what follows the sign. */
+  def floatUnsigned(borrow s: String): Option[Float64] = {
+    val lower = strReplace(s, "E", "e")
+    val split = strIndexOf(lower, "e")
+    val number = if (split < 0) strSlice(lower, 0, strLen(lower)) else strSlice(lower, 0, split)
+    val written = if (split < 0) "0" else strSlice(lower, split + 1, strLen(lower))
+    val exponent = if (strStartsWith(written, "+") || strStartsWith(written, "-")) strSlice(written, 1, strLen(written)) else strSlice(written, 0, strLen(written))
+    val point = strIndexOf(number, ".")
+    val whole = if (point < 0) strSlice(number, 0, strLen(number)) else strSlice(number, 0, point)
+    val fraction = if (point < 0) "0" else strSlice(number, point + 1, strLen(number))
+    if (floatDigitsOnly(whole) && floatDigitsOnly(fraction) && floatDigitsOnly(exponent)) {
+      val power = if (strStartsWith(written, "-")) -strToBigInt(exponent) else strToBigInt(exponent)
+      Option.Some[Float64](floatDecimal(strToBigInt(whole ++ fraction), power - strLen(fraction)))
+    }
+    else Option.None[Float64]
+  }
+
+  /** Reads a decimal number such as `12`, `-0.5` or `1.5e-7`, and the other texts that
+    * `floatText` writes. The result is the nearest number. */
+  def parseFloat(borrow s: String): Option[Float64] = {
+    if (s == "NaN") Option.Some[Float64](floatNaN)
+    else {
+      val negative = strStartsWith(s, "-")
+      val body = if (negative || strStartsWith(s, "+")) strSlice(s, 1, strLen(s)) else strSlice(s, 0, strLen(s))
+      val size = if (body == "Infinity") Option.Some[Float64](floatInfinity) else floatUnsigned(body)
+      size match {
+        case Option.None => Option.None[Float64]
+        case Option.Some(x) => Option.Some[Float64](if (negative) floatNegate(x) else x)
+      }
+    }
+  }
+
+  property floatAddExample: floatText(floatAdd(floatDecimal(1, -1), floatDecimal(2, -1))) === "0.30000000000000004" = by { refl }
+  property floatDivExample: floatText(floatDiv(floatOf(1), floatOf(3))) === "0.3333333333333333" = by { refl }
+  property floatSqrtExample: floatText(floatSqrt(floatOf(2))) === "1.4142135623730951" = by { refl }
+  property floatParseExample: parseFloat("1e23") === Option.Some[Float64](floatFromBits(4950912855330343670)) = by { refl }
+  property floatFixedExample: floatFixed(floatDecimal(1005, -3), 2) === "1.00" = by { refl }
+  property floatSmallestExample: floatText(floatFromBits(1)) === "5e-324" = by { refl }
+  property floatOverflowExample: floatText(floatMul(floatDecimal(1, 200), floatDecimal(1, 200))) === "Infinity" = by { refl }
+}

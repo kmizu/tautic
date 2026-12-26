@@ -1,0 +1,95 @@
+object Floats {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import String.*
+  import Array.*
+  import Dict.*
+  import Float.*
+
+  // Most numbers are words in native code. Zero, infinity, NaN, and very large and very small
+  // numbers are blocks, which have to be freed.
+  case class Point(x: Float64, y: Float64, name: String)
+  enum Shape {
+    case Circle(centre: Point, radius: Float64)
+    case Dot(at: Point)
+    case Nothing
+  }
+
+  def unusual: List[Float64] = {
+    [0.0, -0.0, 1.0e-300, 2.5e300, floatInfinity, -floatInfinity, floatNaN, 5.0e-324, 1.5, -0.1, floatOf(123456789012345678901234567890)]
+  }
+  def shown(xs: List[Float64]): String = {
+    xs match { case [] => "." case x :: rest => floatText(x) ++ " " ++ shown(rest) }
+  }
+  def doubled(own xs: List[Float64]): List[Float64] = {
+    xs match { case [] => [] case x :: rest => x + x :: doubled(rest) }
+  }
+  def total(xs: List[Float64], sum: Float64): Float64 = {
+    xs match { case [] => sum case x :: rest => total(rest, sum + x) }
+  }
+  // Large integers leave the fast version of this function.
+  def grow(n: Nat, k: BigInt, x: Float64): Float64 = {
+    n match { case Nat.Zero => x case Nat.Succ(m) => grow(m, k * k + 1, x / 2.0 + floatOf(k)) }
+  }
+  def fold(f: Float64 => Float64 => Float64, a: Float64, xs: List[Float64]): Float64 = {
+    xs match { case [] => a case x :: rest => fold(f, f(a)(x), rest) }
+  }
+  def scale(factor: Float64): Float64 => Float64 = { (x: Float64) => x * factor }
+  def area(s: Shape): Float64 = {
+    s match {
+      case Shape.Circle(_, r) => 3.141592653589793 * r * r
+      case Shape.Dot(p) => p.x * 0.0
+      case Shape.Nothing => floatNaN
+    }
+  }
+  def moved(p: Point, step: Float64): Point = { Point(p.x + step, p.y, p.name) }
+  def larger(a: Float64, b: Float64): Float64 = { if (a < b) b else a }
+  def same(a: Float64, own s: String): Pair[Float64, String] = { Pair(a, s) }
+  def fill(n: Nat, a: Array[Float64]): Array[Float64] = {
+    n match { case Nat.Zero => a case Nat.Succ(m) => fill(m, arrayPush(a, floatSqrt(floatOf(natToBigInt(n))))) }
+  }
+  def at(a: Array[Float64], i: BigInt): Float64 = { arrayGet(a, i) match { case Option.None => -1.0 case Option.Some(x) => x } }
+  def found(d: Dict[Float64], key: String): Float64 = { dictGet(d, key) match { case Option.None => 0.0 case Option.Some(x) => x } }
+  def flags(xs: List[Float64], y: Float64): String = {
+    xs match {
+      case [] => ""
+      case x :: rest =>
+        (if (x < y) "<" else "") ++ (if (x <= y) "l" else "") ++ (if (x == y) "=" else "") ++ (if (x != y) "!" else "") ++
+          (if (x > y) ">" else "") ++ (if (x >= y) "g" else "") ++ "," ++ flags(rest, y)
+    }
+  }
+  def wholes(xs: List[Float64]): String = {
+    xs match {
+      case [] => ""
+      case x :: rest => (floatFloor(x) match { case Option.None => "none" case Option.Some(n) => bigIntToString(n) }) ++ "," ++ wholes(rest)
+    }
+  }
+  def read(xs: List[String]): String = {
+    xs match {
+      case [] => ""
+      case s :: rest => (parseFloat(s) match { case Option.None => "no" case Option.Some(x) => floatText(x) }) ++ "," ++ read(rest)
+    }
+  }
+
+  def listMapped(f: Float64 => Float64, xs: List[Float64]): List[Float64] = {
+    xs match { case [] => [] case x :: rest => f(x) :: listMapped(f, rest) }
+  }
+  def main: String = {
+    val p = Point(1.0e-310, -2.0, "p")
+    val roots = fill(20, arrayEmpty)
+    val sorted = arraySort(arrayOf([2.5, -1.0, 0.0, 1.0e300, 0.1]), (a: Float64, b: Float64) => a < b)
+    val dict = dictPut(dictPut(dictEmpty[Float64], "a", 0.25), "b", 1.0e-320)
+    val pair = same(total([0.1, 0.2, 0.3], 0.0), "s")
+    strJoin("\n", [
+      shown(unusual), shown(doubled(unusual)), floatText(total(unusual, 1.0)), floatText(grow(8, 3, 0.0)),
+      floatText(fold(floatAdd, 0.0, [1.0, 2.0])), floatText(fold((a: Float64) => (b: Float64) => a * p.x + b, 1.0, [0.5, 4.0e-320])),
+      floatText(scale(0.5)(3.0)), shown(listMapped(scale(0.0), unusual)),
+      floatText(area(Shape.Circle(p.clone, 2.0))), floatText(area(Shape.Dot(p.clone))), floatText(area(Shape.Nothing)),
+      floatText(moved(p.clone, 1.0e-310).x), moved(p, 1.0).name, floatText(larger(0.0, -1.0)), floatText(pair.first),
+      floatFixed(at(roots, 3), 6), floatText(at(roots, 99)), shown(arrayToList(sorted)), floatText(found(dict, "a") + found(dict, "b")),
+      floatText(found(dict, "b")), flags(unusual, 0.0), flags(unusual, 1.5), flags(unusual, floatNaN), wholes(unusual),
+      read(["1", "-2.5e3", "+.5", "1.", "1e", "0x1p3", "NaN", "-Infinity", "1e400", "1E-400", "", "-", "0.1e1", " 1"]),
+      floatFixed(-0.0004, 3), floatFixed(2.5, 0), floatFixed(1.0e22, -4), floatText(1_0.2_5e+1), floatText(-(1.5 - 2.0) * 3.0 / 4.0)])
+  }
+}

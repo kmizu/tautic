@@ -1,0 +1,45 @@
+object Spectral {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import Array.*
+  import Float.*
+  import AppIO.*
+
+  def cell(i: BigInt, j: BigInt): Float64 = { 1.0 / floatOf((i + j) * (i + j + 1) / 2 + i + 1) }
+  def at(v: Array[Float64], i: BigInt): Float64 = {
+    arrayGet(v, i) match { case Option.None => 0.0 case Option.Some(x) => x }
+  }
+  partial def across(i: BigInt, j: BigInt, n: BigInt, v: Array[Float64], sum: Float64): Float64 = {
+    if (j == n) sum else across(i, j + 1, n, v, sum + cell(i, j) * at(v, j))
+  }
+  partial def down(i: BigInt, j: BigInt, n: BigInt, v: Array[Float64], sum: Float64): Float64 = {
+    if (j == n) sum else down(i, j + 1, n, v, sum + cell(j, i) * at(v, j))
+  }
+  partial def times(i: BigInt, n: BigInt, v: Array[Float64], result: Array[Float64]): Array[Float64] = {
+    if (i == n) result else times(i + 1, n, v, arrayPush(result, across(i, 0z, n, v, 0.0)))
+  }
+  partial def transposed(i: BigInt, n: BigInt, v: Array[Float64], result: Array[Float64]): Array[Float64] = {
+    if (i == n) result else transposed(i + 1, n, v, arrayPush(result, down(i, 0z, n, v, 0.0)))
+  }
+  partial def both(n: BigInt, v: Array[Float64]): Array[Float64] = {
+    transposed(0z, n, times(0z, n, v, arrayEmpty), arrayEmpty)
+  }
+  partial def dot(a: Array[Float64], b: Array[Float64], i: BigInt, n: BigInt, sum: Float64): Float64 = {
+    if (i == n) sum else dot(a, b, i + 1, n, sum + at(a, i) * at(b, i))
+  }
+  partial def norm(steps: BigInt, n: BigInt, u: Array[Float64]): Float64 = {
+    val v = both(n, u)
+    if (steps == 1) floatSqrt(dot(u, v, 0z, n, 0.0) / dot(v, v, 0z, n, 0.0))
+    else norm(steps - 1, n, both(n, v))
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      val n = size(args)
+      printLine(floatFixed(1.0 / norm(10z, n, arrayFill(bigIntToNat(n), 1.0)), 9))
+    }
+  }
+}

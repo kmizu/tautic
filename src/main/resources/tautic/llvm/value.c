@@ -4,6 +4,7 @@
  * natural number or the index of a constructor without fields. Otherwise the word points to
  * a block that has exactly one owner. A place whose value was moved out holds TAUT_NONE. */
 #include <errno.h>
+#include <math.h>
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -28,6 +29,7 @@ typedef struct { taut_head head; uint64_t len; char bytes[]; } taut_text;
 /* A part of another text, which it keeps alive. */
 typedef struct { taut_head head; uint64_t len; V owner; const char *bytes; } taut_view;
 typedef struct { taut_head head; uint32_t limbs[]; } taut_big;
+typedef struct { taut_head head; double value; } taut_float;
 /* The first `borrowed` captures of a closure on the stack belong to someone else. Bit i of
  * `lent` says that the function only reads its argument i. */
 typedef struct { taut_head head; void *code; uint32_t lent; uint16_t arity, borrowed; V env[]; } taut_clo;
@@ -36,7 +38,7 @@ typedef struct { taut_head head; uint64_t len, cap; V items[]; } taut_array;
 typedef struct { V key, value; uint64_t hash; } taut_entry;
 typedef struct { taut_head head; size_t live, used, cap, mask; taut_entry *entries; uint32_t *index; } taut_dict;
 
-enum { K_CTOR = 1, K_TEXT = 2, K_BIG = 3, K_CLO = 4, K_RC = 5, K_VIEW = 6, K_ARRAY = 7, K_DICT = 8 };
+enum { K_CTOR = 1, K_TEXT = 2, K_BIG = 3, K_CLO = 4, K_RC = 5, K_VIEW = 6, K_ARRAY = 7, K_DICT = 8, K_FLOAT = 9 };
 /* The other bits of `flags` are the size class of the block. */
 enum { F_STATIC = 1, F_STACK = 2, F_CLASS = 2 };
 enum { F_ASCII = 1 };
@@ -242,6 +244,7 @@ V taut_clone(V v) {
     switch (h->kind) {
       case K_RC: case K_TEXT: case K_VIEW: taut_retain(h); return result;
       case K_BIG: size = sizeof(taut_big) + 4 * (size_t)h->n; first = 0; break;
+      case K_FLOAT: size = sizeof(taut_float); first = 0; break;
       case K_CLO: first = offsetof(taut_clo, env); size = first + 8 * (size_t)h->n; break;
       case K_ARRAY:
         n = PTR(taut_array, v)->len;
