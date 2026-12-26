@@ -228,6 +228,18 @@ WSL の Ubuntu で [C 版の親を遅くした試験](scripts/measure_group.py)�
 
 Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍から 1.1 倍、Rust の 4.1 倍から 1.5 倍になった（同じデータ構造どうし、5 回の中央値）。Go に大差で勝つ `strbuild` は Go 側が文字列を毎回複製するためなので、これを除いた Go との比は 1.6 倍になる。配列やハッシュマップを使う普通の Go、Rust と比べると、まだ 3.8 倍と 4.9 倍かかる。次は、標準ライブラリに配列とハッシュマップを加える。
 
+## 第66段階　HTTPS と PostgreSQL の暗号化
+
+- [HttpClient](stdlib/HttpClient.taut) で `https` のアドレスを使える。[使い方](docs/ja/DATA_LIBRARY.md#http-のサーバーとクライアント)。
+- [Postgres](stdlib/Postgres.taut) は、`sslmode=require` で接続を暗号化する。証明書を必ず確かめ、暗号化できなければ接続しない。[使い方](docs/ja/DATA_LIBRARY.md#postgresql)。
+- `given` のように Scala の予約語と同じ名前を `case` で使うと JAR を作れない不具合を直した。
+
+## 第65段階　SQLite
+
+- [Sqlite](stdlib/Sqlite.taut) は、ファイルに置いたデータベースを使う。C のライブラリを `foreign` で呼び出し、引数のある文、トランザクション、多数の行の一括登録を扱う。[使い方](docs/ja/DATA_LIBRARY.md#sqlite)。
+- 値、行、エラーの型を [Sql](stdlib/Sql.taut) に分け、PostgreSQL と共通にした。
+- 同じプログラムを LLVM 出力、JAR、評価器で動かし、結果がそろうことを確かめる。
+
 ## 第64段階　コンピューター全体のシミュレーション
 
 - [Simulation](stdlib/Simulation.taut) は、ファイル、時計、環境変数、通信を持つコンピューターを値として表す。サーバーも含めてプログラム全体を中で実行し、結果を `property` で証明できる。[使い方](docs/ja/EFFECTS.md#コンピューター全体のシミュレーション)。
@@ -247,12 +259,6 @@ Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍
 - `netStartTls` は、TCP の接続を途中から暗号化する。LLVM 出力はシステムのライブラリ（OpenSSL、Secure Transport、Schannel）を、JAR と `tautic run` は Java の機能を使う。[使い方](docs/ja/EFFECTS.md#tls)。
 - サーバーの証明書を必ず確かめる。検査を止める方法はない。
 - 対応しているのはクライアント側だけ。次は、HTTP と PostgreSQL のクライアントで使えるようにする。
-
-## 第62段階　SQLite
-
-- [Sqlite](stdlib/Sqlite.taut) は、ファイルに置いたデータベースを使う。C のライブラリを `foreign` で呼び出し、引数のある文、トランザクション、多数の行の一括登録を扱う。[使い方](docs/ja/DATA_LIBRARY.md#sqlite)。
-- 値、行、エラーの型を [Sql](stdlib/Sql.taut) に分け、PostgreSQL と共通にした。
-- 同じプログラムを LLVM 出力、JAR、評価器で動かし、結果がそろうことを確かめる。
 
 ## 第61段階　C の関数を呼ぶ
 

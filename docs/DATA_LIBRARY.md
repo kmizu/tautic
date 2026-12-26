@@ -184,7 +184,7 @@ do {
 }
 ```
 
-A status such as 404 is a response, not an error. Redirects are not followed. TLS is not supported yet: `https` addresses give an error, and a public server needs a proxy such as nginx in front of it.
+A status such as 404 is a response, not an error. Redirects are not followed. `https` addresses use [TLS](EFFECTS.md#tls), and the error is `untrusted` when the certificate is not valid for the host. For a server with a private authority, put its certificate as a PEM text into `roots` of `HttpFetch` and call `httpSend`. `HttpServer` has no TLS, so a public server needs a proxy such as nginx in front of it.
 
 ### PostgreSQL
 
@@ -220,9 +220,10 @@ def main: AppIO[Unit] = {
 - `dbTransaction(db, action)` keeps all changes of `action` when it returns `Ok`, and none when it returns `Err`.
 - `dbRunMany(db, sql, rows)` runs one statement for many rows with few round trips. `dbRun` runs a script without parameters.
 - `error.code` is the [SQLSTATE](https://www.postgresql.org/docs/current/errcodes-appendix.html). When it is empty, the connection failed and is closed, also after a timeout.
-- `dbConfigOf` reads an address such as `postgres://user:password@host:5432/shop`.
+- `dbConfigOf` reads an address such as `postgres://user:password@host:5432/shop?sslmode=require`.
+- `sslmode=require` in the address, or `DbTls.SystemTls` in `DbConfig`, encrypts the connection with [TLS](EFFECTS.md#tls). The certificate has to be valid for the host, as with `verify-full` in other programs. `DbTls.PrivateTls(pem)` trusts only the certificates in a PEM text, such as those that a cloud provider gives you.
 
-Passwords need SCRAM-SHA-256, the default since PostgreSQL 14. TLS is not supported yet, so use a server on the same computer or in a private network. A login with a password takes about 0.1 seconds in LLVM output, but it does not finish before the timeout in a JAR and with `tautic run`, where the digests are slow. Use a test server without a password there. A result is read into memory as a whole. `COPY` and `LISTEN` are not supported.
+Without TLS, others can read the data on its way, so use that only on the same computer or in a private network. Passwords then need SCRAM-SHA-256, the default since PostgreSQL 14. A login with a password takes about 0.1 seconds in LLVM output, but it does not finish before the timeout in a JAR and with `tautic run`, where the digests are slow. Use a test server without a password there. A result is read into memory as a whole. `COPY` and `LISTEN` are not supported.
 
 ### SQLite
 

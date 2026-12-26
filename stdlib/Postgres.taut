@@ -19,12 +19,22 @@ object Postgres {
   // A client for PostgreSQL
   // =========================================================================
 
-  /** `timeout` is the longest time in milliseconds for logging in and for each call. */
-  case class DbConfig(host: String, port: BigInt, user: String, password: String, database: String, timeout: BigInt)
+  /** How to protect the connection. TLS needs a certificate that is valid for the host, and there is no way
+    * to go on without one. */
+  enum DbTls: Type {
+    case NoTls
+    // Trusts the authorities of this computer.
+    case SystemTls
+    // Trusts only the certificates in a PEM text.
+    case PrivateTls(roots: String)
+  }
 
-  /** A database on this computer at the usual port. */
+  /** `timeout` is the longest time in milliseconds for logging in and for each call. */
+  case class DbConfig(host: String, port: BigInt, user: String, password: String, database: String, timeout: BigInt, tls: DbTls)
+
+  /** A database on this computer at the usual port, without TLS. */
   def dbConfig(own user: String, own password: String, own database: String): DbConfig = {
-    DbConfig("127.0.0.1", 5432, user, password, database, 30000)
+    DbConfig("127.0.0.1", 5432, user, password, database, 30000, DbTls.NoTls)
   }
 
   def urlPart(borrow s: String): Result[String, String] = {
@@ -32,17 +42,18 @@ object Postgres {
   }
 
   // Ignoring an option such as sslmode=require would be dangerous.
-  def dbOptions(own options: List[String]): Result[String, Unit] = {
+  def dbOptions(own options: List[String], own tls: DbTls): Result[String, DbTls] = {
     options match {
-      case [] => Result.Ok(Unit.Mk)
+      case [] => Result.Ok(tls)
       case option :: rest =>
-        if (option == "" || option == "sslmode=disable" || option == "sslmode=allow" || option == "sslmode=prefer") dbOptions(rest)
-        else if (strStartsWith(option, "sslmode=")) Result.Err("TLS is not supported yet")
+        if (option == "" || option == "sslmode=disable" || option == "sslmode=allow" || option == "sslmode=prefer") dbOptions(rest, tls)
+        else if (option == "sslmode=require" || option == "sslmode=verify-ca" || option == "sslmode=verify-full") dbOptions(rest, DbTls.SystemTls)
         else Result.Err("The option is not supported: " ++ option)
     }
   }
 
-  /** The configuration in an address such as "postgres://user:password@host:5432/database". */
+  /** The configuration in an address such as "postgres://user:password@host:5432/database?sslmode=require".
+    * With "require", the certificate is checked too, like with "verify-full". */
   def dbConfigOf(borrow address: String): Result[String, DbConfig] = {
     val rest = getOrElse[String](strStripPrefix("postgres://", address), getOrElse[String](strStripPrefix("postgresql://", address), ""))
     val question = getOrElse[Pair[String, String]](strSplitOnce("?", rest), Pair.Mk(rest.clone, ""))
@@ -52,9 +63,9 @@ object Postgres {
     val place = getOrElse[Pair[String, String]](strSplitOnce(":", at.second), Pair.Mk(at.second.clone, "5432"))
     val port = if (strIsBigInt(place.second)) strToBigInt(place.second) else 0
     if (login.first == "" || place.first == "" || port < 1 || 65535 < port) Result.Err("The address is not like postgres://user:password@host:5432/database")
-    else dbOptions(strSplit("&", question.second.clone)) match {
+    else dbOptions(strSplit("&", question.second.clone), DbTls.NoTls) match {
       case Result.Err(reason) => Result.Err(reason)
-      case Result.Ok(_) => urlPart(login.first) match {
+      case Result.Ok(tls) => urlPart(login.first) match {
         case Result.Err(reason) => Result.Err(reason)
         case Result.Ok(user) => urlPart(login.second) match {
           case Result.Err(reason) => Result.Err(reason)
@@ -62,7 +73,7 @@ object Postgres {
             case Result.Err(reason) => Result.Err(reason)
             case Result.Ok(name) => {
               val database = if (name == "") user.clone else name
-              Result.Ok(DbConfig(place.first.clone, port, user, password, database, 30000))
+              Result.Ok(DbConfig(place.first.clone, port, user, password, database, 30000, tls))
             }
           }
         }
@@ -171,20 +182,62 @@ object Postgres {
     }
   }
 
-  /** Connects and logs in. Passwords are checked with SCRAM-SHA-256, so they never leave the program.
-    * The data is not encrypted, because TLS is not supported yet. */
+  // Asks the server to start TLS, and checks its certificate.
+  def startPgTls(own connection: Connection, own host: String, own roots: String, timeout: BigInt): AppIO[Result[String, Unit]] = {
+    do {
+      val start <- currentMillis
+      netWrite(connection, askTlsBytes, timeout)
+      // Reads one byte only. Whatever follows it has to be a part of TLS.
+      val answer <- netRead(connection, 1, timeout)
+      val now <- currentMillis
+      answer match {
+        case Result.Err(reason) => pure(Result.Err[String, Unit](reason))
+        case Result.Ok(letter) =>
+          if (bytesGet(letter, 0) == 83) netStartTlsWith(connection, host, roots, maxBigInt(1, start + timeout - now))
+          else pure(Result.Err[String, Unit]("The server does not support TLS"))
+      }
+    }
+  }
+
+  // Connects, and encrypts the connection if the configuration says so.
+  def connectPg(own config: DbConfig): AppIO[Result[String, Connection]] = {
+    do {
+      val connected <- netConnect(config.host.clone, config.port, config.timeout)
+      connected match {
+        case Result.Err(reason) => pure(Result.Err[String, Connection](reason))
+        case Result.Ok(connection) => do {
+          val secured <- (config.tls.clone match {
+            case DbTls.NoTls => pure(Result.Ok[String, Unit](Unit.Mk))
+            case DbTls.SystemTls => startPgTls(connection.clone, config.host.clone, "", config.timeout)
+            case DbTls.PrivateTls(roots) => startPgTls(connection.clone, config.host.clone, roots, config.timeout)
+          })
+          secured match {
+            case Result.Ok(_) => pure(Result.Ok[String, Connection](connection))
+            case Result.Err(reason) => do {
+              netClose(connection)
+              pure(Result.Err[String, Connection](reason))
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** Connects and logs in. Without TLS, only SCRAM-SHA-256 is accepted, where the password never leaves the
+    * program, and others can read the data on its way. */
   def dbOpen(own config: DbConfig): AppIO[Result[DbError, Database]] = {
     if (hasZero(config.user) || hasZero(config.database)) pure(Result.Err[DbError, Database](dbFailure("Invalid name")))
     else do {
       val random <- randomBytes(18)
-      val connected <- netConnect(config.host.clone, config.port, config.timeout)
+      val connected <- connectPg(config.clone)
       random match {
         case Option.None => pure(Result.Err[DbError, Database](dbFailure("The system gives no random numbers")))
         case Option.Some(nonce) => connected match {
           case Result.Err(reason) => pure(Result.Err[DbError, Database](dbFailure(reason)))
           case Result.Ok(connection) => {
             val db = Database(connection, config.timeout)
-            val state = PgState.Starting(config.password.clone, base64Encode(bytesToList(nonce)))
+            val secure = config.tls match { case DbTls.NoTls => false case _ => true }
+            val state = PgState.Starting(config.password.clone, base64Encode(bytesToList(nonce)), secure)
             do {
               val answer <- pgAsk(db.clone, state, startupBytes(config.user.clone, config.database.clone))
               pure(answer match {

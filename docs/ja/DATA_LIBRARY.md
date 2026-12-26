@@ -184,7 +184,7 @@ do {
 }
 ```
 
-404 のような状態コードはエラーではなく、応答として返ります。リダイレクトは追いません。TLS にはまだ対応していないので、`https` のアドレスはエラーになります。外部に公開するサーバーでは、手前に nginx などのプロキシを置いてください。
+404 のような状態コードはエラーではなく、応答として返ります。リダイレクトは追いません。`https` のアドレスでは [TLS](EFFECTS.md#tls) を使います。証明書がそのホストのものでなければ、エラーは `untrusted` です。独自の認証局を使うサーバーには、その証明書を PEM 形式の文字列で `HttpFetch` の `roots` に入れ、`httpSend` を呼びます。`HttpServer` は TLS に対応していないので、外部に公開するときは、手前に nginx などのプロキシを置いてください。
 
 ### PostgreSQL
 
@@ -220,9 +220,10 @@ def main: AppIO[Unit] = {
 - `dbTransaction(db, action)` は、`action` が `Ok` を返せばすべての変更を残し、`Err` を返せばすべて取り消します。
 - `dbRunMany(db, sql, rows)` は、1 つの文を多数の行に対して、少ない往復で実行します。`dbRun` は、引数のない文をまとめて実行します。
 - `error.code` は [SQLSTATE](https://www.postgresql.org/docs/current/errcodes-appendix.html) です。空のときは接続の失敗で、その接続は閉じています。時間切れの後も同じです。
-- `dbConfigOf` は、`postgres://user:password@host:5432/shop` のようなアドレスを読みます。
+- `dbConfigOf` は、`postgres://user:password@host:5432/shop?sslmode=require` のようなアドレスを読みます。
+- アドレスに `sslmode=require` を付けるか、`DbConfig` に `DbTls.SystemTls` を指定すると、接続を [TLS](EFFECTS.md#tls) で暗号化します。証明書がそのホストのものかどうかを必ず確かめるので、ほかのプログラムの `verify-full` と同じ動作です。`DbTls.PrivateTls(pem)` は、PEM 形式の文字列に入れた証明書だけを信頼します。クラウドの事業者が配る証明書などに使います。
 
-パスワードの確認には SCRAM-SHA-256 が必要です。PostgreSQL 14 以降では、これが標準の設定です。TLS にはまだ対応していないので、同じコンピューターか、閉じたネットワークの中のサーバーで使ってください。パスワードを使うログインは、LLVM 出力では 0.1 秒ほどですが、JAR と `tautic run` ではハッシュの計算が遅く、制限時間までに終わりません。そこでは、パスワードのない試験用のサーバーを使ってください。結果は全体をメモリに読み込みます。`COPY` と `LISTEN` は扱えません。
+TLS を使わないと、通信の途中でデータを読まれるおそれがあります。同じコンピューターか、閉じたネットワークの中だけで使ってください。その場合、パスワードの確認には SCRAM-SHA-256 が必要です。PostgreSQL 14 以降では、これが標準の設定です。パスワードを使うログインは、LLVM 出力では 0.1 秒ほどですが、JAR と `tautic run` ではハッシュの計算が遅く、制限時間までに終わりません。そこでは、パスワードのない試験用のサーバーを使ってください。結果は全体をメモリに読み込みます。`COPY` と `LISTEN` は扱えません。
 
 ### SQLite
 
