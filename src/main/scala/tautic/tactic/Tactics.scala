@@ -1142,7 +1142,7 @@ object Tactics {
           case Left(e)  => return Left(Diagnostic(Diagnostic.Severity.Error, "T016", s"Cannot infer argument type for congr: ${e.message}", span))
         }
 
-        val argEq = Universes.equality(env.kernelEnv, goal.localCtx, aType)
+        val (argEq, env1) = Universes.equality(env, goal.localCtx, aType)
 
         // Intermediate term has `aRight` at `diffIdx` and remaining `lArgs` elsewhere
         val midArgs = lArgs.updated(diffIdx, aRight)
@@ -1182,7 +1182,7 @@ object Tactics {
               ),
             argSubId + 1
           )
-          Right((env, nextState))
+          Right((env1, nextState))
         } else {
           // Chain remaining differing arguments via transitivity!
           val restSubId = argSubId + 1
@@ -1212,7 +1212,7 @@ object Tactics {
             },
             restSubId + 1
           )
-          Right((env, nextState))
+          Right((env1, nextState))
         }
 
       case None =>
@@ -1268,10 +1268,11 @@ object Tactics {
   ): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head
     val metaCtx = new MetaContext()
-    val (targetTerm, targetTyRaw, env1) = Elaborator.inferExpr(env, metaCtx, goal.localCtx, targetExpr) match {
+    val (targetRaw, targetTyRaw, env1) = Elaborator.inferExpr(env, metaCtx, goal.localCtx, targetExpr) match {
       case Left(err) => return Left(err)
       case Right(r)  => r
     }
+    val targetTerm = metaCtx.zonk(targetRaw, goal.localCtx.depth)
     val fuel = new NbE.Fuel()
     val evalEnv = NbE.buildEvalEnv(env1.kernelEnv, goal.localCtx, fuel)
     val targetTyVal = NbE.evaluate(env1.kernelEnv, evalEnv, metaCtx.zonk(targetTyRaw, goal.localCtx.depth), fuel)
@@ -1500,7 +1501,7 @@ object Tactics {
             return Left(Diagnostic(Diagnostic.Severity.Error, "T024", s"'cases(expr, $eqHypName)' currently requires a non-indexed inductive type", span))
           }
           val indTy = scrutBinderTy
-          val eq = Universes.equality(env1.kernelEnv, goal.localCtx, indTy)
+          val (eq, env2) = Universes.equality(env1, goal.localCtx, indTy)
           val eqBinderTy = Term.apps(Term.Ind(eq), List(Term.shift(indTy, 1), Term.shift(targetTerm, 1), Term.Var(0)))
           val eqMotive = Term.Lam("_scrut", indTy, Term.Pi(eqHypName, eqBinderTy, Term.shift(motiveBody, 1, 0)))
 
@@ -1525,7 +1526,7 @@ object Tactics {
             val branchCtx = fieldCtx.push(eqHypName, eqHypTy)
 
             val rawBranchGoal = Term.shift(indEntry.branchBodyType(ctor, paramTerms, baseMotive), 1)
-            val expectedBranchTy = NbE.normalize(env1.kernelEnv, branchCtx, rawBranchGoal)
+            val expectedBranchTy = NbE.normalize(env2.kernelEnv, branchCtx, rawBranchGoal)
             val subId = nextId
             nextId += 1
             subgoals += ProofGoal(subId, s"case ${ctor.name}", branchCtx, expectedBranchTy)
@@ -1545,7 +1546,7 @@ object Tactics {
             nextId
           )
 
-          Right((env1, nextState))
+          Right((env2, nextState))
       }
     }
   }
@@ -1949,10 +1950,11 @@ object Tactics {
   ): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head
     val metaCtx = new MetaContext()
-    val (hypTerm, hypTy, env1) = Elaborator.inferExpr(env, metaCtx, goal.localCtx, hypExpr) match {
+    val (hypRaw, hypTy, env1) = Elaborator.inferExpr(env, metaCtx, goal.localCtx, hypExpr) match {
       case Left(err) => return Left(err)
       case Right(r)  => r
     }
+    val hypTerm = metaCtx.zonk(hypRaw, goal.localCtx.depth)
     extractEquality(env1.kernelEnv, goal.localCtx, metaCtx.zonk(hypTy, goal.localCtx.depth)) match {
       case Some((eq, eqType, lhs, rhs)) =>
         val (lHead, lArgs) = Term.splitApps(lhs)
@@ -1966,6 +1968,7 @@ object Tactics {
             val rFields = rArgs.drop(indEntry.numParams)
             val instFields = indEntry.instantiateFields(ctor, indParams)
 
+            var curEnv = env1
             var curCtx = goal.localCtx
             val letBindings = List.newBuilder[(String, Term, Term)]
             var shiftCount = 0
@@ -1975,7 +1978,8 @@ object Tactics {
               val rawFieldTy = instFields(fieldPos).ty
               if (!(0 until fieldPos).exists(j => Term.freeVarOccurs(rawFieldTy, j))) {
                 val fieldTy = Term.shift(rawFieldTy, -fieldPos, fieldPos)
-                val fieldEq = Universes.equality(env1.kernelEnv, goal.localCtx, fieldTy)
+                val (fieldEq, nextEnv) = Universes.equality(curEnv, goal.localCtx, fieldTy)
+                curEnv = nextEnv
                 val aVal = lFields(fieldPos)
                 val bVal = rFields(fieldPos)
                 val injName = if (fieldPos < names.length) names(fieldPos) else s"inj_${fieldPos}"
@@ -2035,7 +2039,7 @@ object Tactics {
               holes => lets.foldRight(holes(subId)) { case ((n, ty, pf), acc) => Term.Let(n, ty, pf, acc) },
               subId + 1
             )
-            Right((env1, nextState))
+            Right((curEnv, nextState))
 
           case _ =>
             Left(Diagnostic(Diagnostic.Severity.Error, "T036", "'injection' requires equality between identical constructors", span))
@@ -2780,8 +2784,8 @@ object Tactics {
 
         case Some(eqHypName) =>
           val indTy = scrutBinderTy
-          val eq = Universes.equality(env.kernelEnv, goal.localCtx, indTy)
-          val eqBinderTy = Term.apps(Term.Ind("Eq"), List(Term.shift(indTy, 1), Term.shift(targetTerm, 1), Term.Var(0)))
+          val (eq, eqEnv) = Universes.equality(curEnv, goal.localCtx, indTy)
+          val eqBinderTy = Term.apps(Term.Ind(eq), List(Term.shift(indTy, 1), Term.shift(targetTerm, 1), Term.Var(0)))
           val eqMotive = Term.Lam("_scrut", indTy, Term.Pi(eqHypName, eqBinderTy, Term.shift(motiveBody, 1, 0)))
           val subgoals = List.newBuilder[ProofGoal]
           val branchBuilders = List.newBuilder[(CtorEntry, List[String], Term, Int)]
@@ -2798,17 +2802,17 @@ object Tactics {
             val r = ctor.arity
             val fieldVars = (0 until r).toList.map(k => Term.Var(r - 1 - k))
             val ctorApp = Term.apps(Term.Ctor(indName, ctor.name), paramTerms.map(Term.shift(_, r)) ++ fieldVars)
-            val eqHypTy = Term.apps(Term.Ind("Eq"), List(Term.shift(indTy, r), Term.shift(targetTerm, r), ctorApp))
+            val eqHypTy = Term.apps(Term.Ind(eq), List(Term.shift(indTy, r), Term.shift(targetTerm, r), ctorApp))
             val branchCtx = fieldCtx.push(eqHypName, eqHypTy)
             val rawBranchGoal = Term.shift(indEntry.branchBodyType(ctor, paramTerms, baseMotive), 1)
-            val expectedBranchTy = NbE.normalize(curEnv.kernelEnv, branchCtx, rawBranchGoal)
+            val expectedBranchTy = NbE.normalize(eqEnv.kernelEnv, branchCtx, rawBranchGoal)
             val subId = nextId
             nextId += 1
             subgoals += ProofGoal(subId, s"case ${ctor.name}", branchCtx, expectedBranchTy)
             branchBuilders += ((ctor, fieldNames, eqHypTy, subId))
           }
           val buildersList = branchBuilders.result()
-          val reflArg = Term.apps(Term.Ctor("Eq", "Refl"), List(indTy, targetTerm))
+          val reflArg = Term.apps(Term.Ctor(eq, "Refl"), List(indTy, targetTerm))
           val nextState = curState.replaceHead(
             subgoals.result(),
             holes => {
@@ -2819,7 +2823,7 @@ object Tactics {
             },
             nextId
           )
-          Right((curEnv, nextState))
+          Right((eqEnv, nextState))
       }
     }
 

@@ -101,12 +101,12 @@ private[tautic] object Universes {
     case _                        => false
   }
 
-  /** The name of the equality for values of the type `ty`. */
-  def equality(kernelEnv: KernelEnv, ctx: LocalCtx, ty: Term): String =
-    if (!kernelEnv.contains(at("Eq", 1))) "Eq"
-    else TypeChecker.inferSort(kernelEnv, ctx, ty) match {
-      case Right(Sort.Type(level)) if kernelEnv.contains(at("Eq", level)) => at("Eq", level)
-      case _ => "Eq"
+  /** The name of the equality for values of the type `ty`, and the environment that holds it. */
+  def equality(env: ElabEnv, ctx: LocalCtx, ty: Term): (String, ElabEnv) =
+    TypeChecker.inferSort(env.kernelEnv, ctx, ty) match {
+      case Right(Sort.Type(level)) if level > 0 && env.kernelEnv.contains("Eq") =>
+        copy(env, "Eq", level).fold(_ => ("Eq", env), (at("Eq", level), _))
+      case _ => ("Eq", env)
     }
 
   /** How much higher the universes of `found` are, at the first place where the two terms differ in this. */

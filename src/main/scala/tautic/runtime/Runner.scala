@@ -85,17 +85,21 @@ object Runner {
     searchPaths: List[Path],
     host: RuntimeHost,
     strict: Boolean = false,
-    total: Boolean = false
+    total: Boolean = false,
+    classical: Boolean = false
   ): Either[String, String] = {
     val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
     Elaborator.checkFile(filePath, ElabEnv(searchPaths = searchPaths)) match {
       case Left(diag) =>
         Left(diag.formatHuman(sourceOpt))
       case Right(env) =>
-        if (strict && env.kernelEnv.allAxiomsUsed.nonEmpty) {
-          Left(s"Strict run rejected: '${filePath}' uses axiom(s): ${env.kernelEnv.allAxiomsUsed.toList.sorted.mkString(", ")}")
+        val rejected = tautic.elab.AxiomPolicy.rejected(env.kernelEnv, strict, classical)
+        if (rejected.nonEmpty) {
+          Left(s"Strict run rejected: '${filePath}' uses axiom(s): ${rejected.mkString(", ")}")
         } else if (total && env.kernelEnv.allPartialDefs.nonEmpty) {
           Left(s"Total run rejected: partial definitions: ${env.kernelEnv.allPartialDefs.toList.sorted.mkString(", ")}")
+        } else if (env.kernelEnv.allAxiomsUsed.nonEmpty) {
+          tautic.extract.Erasure.extract(env).flatMap(_ => runEnv(env.kernelEnv, host))
         } else {
           runEnv(env.kernelEnv, host)
         }

@@ -55,3 +55,4 @@ Run `sbt verifyLean` to check the [Lean 4 proofs, kernel replay and environment 
 7. **Explicit Axiom & `sorry` Tracking (`Env.scala`)**
    - `KernelEnv` transitively tracks `axiomsUsed` for every checked definition and property.
    - `--strict` checking and strict code extraction fail if any axiom or `sorry` is used anywhere in the dependency cone.
+   - `--strict --classical` accepts the three axioms of [Classical](../stdlib/Classical.taut) and no others. They are compared by their statements, so another axiom with the same name fails.

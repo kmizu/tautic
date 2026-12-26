@@ -172,4 +172,4 @@ Die Option `--strict` stellt sicher, dass in der gesamten Abhängigkeitskette ke
 - Die vollständige Syntax, Operatoren, `mutual`, `termination_by`, `partial def` und eine Liste der Taktiken finden Sie in der [Sprachreferenz](../LANGUAGE.md) (auf Englisch).
 - Im [Taktik-Kochbuch](../TACTICS_COOKBOOK.md) (auf Englisch) schlagen Sie Taktiken nach der Form des Ziels nach.
 - Lehnt der Kernel eine Definition oder einen Beweis ab, hilft die [Anleitung zu Kernel- und Typfehlern](../TROUBLESHOOTING.md) (auf Englisch).
-- Mit `sbt "run verify-project . --strict"` verifizieren Sie alle Dateien der Standardbibliothek und der Beispiele.
+- Mit `sbt "run verify-project . --strict --classical"` verifizieren Sie alle Dateien der Standardbibliothek und der Beispiele.

@@ -165,7 +165,9 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None, val hol
    *  4. `?m(x1, ..., xn)` with distinct variables is solved with a function that abstracts every
    *     occurrence of the variables in the other side.
    *  5. Any other equation whose head is a metavariable waits until the rest is solved, and is then
-   *     tried again. If equations still wait when no solution was added, unification fails.
+   *     tried again. In rule 1 the rest is the other arguments, and otherwise the whole unification.
+   *     If equations still wait when no solution was added, the guess of rule 1 is undone and rule 2
+   *     follows, or the unification fails.
    */
   def unify(
     kernelEnv: KernelEnv,
@@ -249,8 +251,14 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None, val hol
             case Left(_)   => break(false)
           }
         }
+        // An argument that waits may be solved by a later one, as the type of an equality is by its sides.
         // Prefer unfolding to a guess that is not settled yet.
-        postponed eq waitingBefore
+        (postponed eq waitingBefore) || {
+          postponed = postponed.dropRight(waitingBefore.length)
+          val settled = solvePostponed(kernelEnv).isRight
+          postponed = waitingBefore
+          settled
+        }
       })
       if (allMatched) return Right(())
     }
