@@ -510,7 +510,7 @@ class LlvmSuite extends FunSuite {
              |error: no directory
              |ok <>
              |exit 7: no luck
-             |""".stripMargin))
+             |""".stripMargin.replace("\r\n", "\n")))
       }
     }
 

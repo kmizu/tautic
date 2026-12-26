@@ -46,6 +46,35 @@ final class Programs {
     throw new Failure(reason);
   }
 
+  /** An argument so that a Windows program reads it back unchanged. Java adds quotation marks only for spaces,
+   * and leaves an argument alone that already has them around it. */
+  static String quoted(String s) {
+    if (!s.isEmpty() && s.chars().noneMatch(c -> c == '"' || Character.isWhitespace(c) || Character.isSpaceChar(c))) return s;
+    StringBuilder to = new StringBuilder("\"");
+    int slashes = 0;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      // Backslashes are special only before a quotation mark.
+      if (c == '"') to.repeat('\\', slashes + 1);
+      slashes = c == '\\' ? slashes + 1 : 0;
+      to.append(c);
+    }
+    return to.repeat('\\', slashes).append('"').toString();
+  }
+
+  /** The arguments for {@link ProcessBuilder}. */
+  private static List<String> arguments(String[] args) throws Failure {
+    if (!WINDOWS) return List.of(args);
+    // With this setting, Java escapes everything except arguments that have quotation marks around them.
+    boolean strict = "false".equalsIgnoreCase(System.getProperty("jdk.lang.Process.allowAmbiguousCommands"));
+    List<String> all = new ArrayList<>();
+    for (String arg : args) {
+      if (strict && arg.length() > 1 && arg.startsWith("\"") && arg.endsWith("\"")) throw new Failure("invalid");
+      all.add(strict ? arg : quoted(arg));
+    }
+    return all;
+  }
+
   private static final Pattern CODE = Pattern.compile("error[=:] ?(\\d+)");
 
   /** Java gives the code of the system only in the text, after the name of the program. */
@@ -96,7 +125,8 @@ final class Programs {
     // cmd.exe reads the arguments of a script again, with rules of its own that let them run commands.
     String name = file.toLowerCase(Locale.ROOT).replaceAll("[ .]+$", "");
     if (WINDOWS && (name.endsWith(".bat") || name.endsWith(".cmd"))) throw new Failure(new File(file).isFile() ? "invalid" : "not found");
-    command.set(0, file);
+    command = new ArrayList<>(arguments(args));
+    command.add(0, file);
 
     ProcessBuilder builder = new ProcessBuilder(command);
     if (!directory.isEmpty()) builder.directory(new File(directory));
