@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicLong;
 final class Sockets {
   private static final int ROOM = 65536;
   private static final ConcurrentHashMap<Long, SelectableChannel> OPEN = new ConcurrentHashMap<>();
+  private static final ConcurrentHashMap<Long, Tls> PRIVATE = new ConcurrentHashMap<>();
   private static final AtomicLong NEXT = new AtomicLong(1);
 
   private Sockets() {}
@@ -148,6 +149,15 @@ final class Sockets {
     long until = until(wait);
     if (limit < 1) throw new Failure("invalid");
     SocketChannel channel = find(id, SocketChannel.class);
+    Tls tls = PRIVATE.get(id);
+    if (tls != null) {
+      byte[] bytes = tls.receive((int) Math.min(limit, ROOM));
+      if (bytes == null) try (Selector selector = Selector.open()) {
+        channel.register(selector, SelectionKey.OP_READ);
+        while ((bytes = tls.receive((int) Math.min(limit, ROOM))) == null) await(selector, until);
+      }
+      return bytes;
+    }
     ByteBuffer room = ByteBuffer.allocate((int) Math.min(limit, ROOM));
     int n = channel.read(room);
     if (n == 0) try (Selector selector = Selector.open()) {
@@ -160,6 +170,15 @@ final class Sockets {
   static void send(long id, byte[] bytes, long wait) throws IOException, Failure {
     long until = until(wait);
     SocketChannel channel = find(id, SocketChannel.class);
+    Tls tls = PRIVATE.get(id);
+    if (tls != null) {
+      int at = tls.send(bytes, 0);
+      if (at < bytes.length) try (Selector selector = Selector.open()) {
+        channel.register(selector, SelectionKey.OP_WRITE);
+        while ((at += tls.send(bytes, at)) < bytes.length) await(selector, until);
+      }
+      return;
+    }
     ByteBuffer rest = ByteBuffer.wrap(bytes);
     channel.write(rest);
     if (rest.hasRemaining()) try (Selector selector = Selector.open()) {
@@ -173,7 +192,29 @@ final class Sockets {
   }
 
   static int sendSome(long id, byte[] bytes) throws IOException, Failure {
-    return find(id, SocketChannel.class).write(ByteBuffer.wrap(bytes));
+    SocketChannel channel = find(id, SocketChannel.class);
+    Tls tls = PRIVATE.get(id);
+    return tls != null ? tls.send(bytes, 0) : channel.write(ByteBuffer.wrap(bytes));
+  }
+
+  /** Makes a connection private. */
+  static void startTls(long id, String host, String roots, long wait) throws IOException, Failure {
+    long until = until(wait);
+    if (host.isEmpty() || host.length() >= 256 || !host.chars().allMatch(c -> c > 0 && c < 128)) throw new Failure("invalid");
+    SocketChannel channel = find(id, SocketChannel.class);
+    if (PRIVATE.containsKey(id)) throw new Failure("invalid");
+    Tls tls = new Tls(channel, host, roots);
+    try (Selector selector = Selector.open()) {
+      SelectionKey key = channel.register(selector, 0);
+      for (int op; (op = tls.handshake()) != 0;) {
+        key.interestOps(op);
+        await(selector, until);
+      }
+    } catch (java.nio.channels.CancelledKeyException e) {
+      throw new Failure("closed");
+    }
+    if (PRIVATE.putIfAbsent(id, tls) != null) throw new Failure("invalid");
+    if (!OPEN.containsKey(id)) PRIVATE.remove(id);
   }
 
   /** The sockets that are ready, in the order of the arguments. */
@@ -195,11 +236,18 @@ final class Sockets {
       while (true) {
         boolean now = false;
         for (String[] some : ids) for (String id : some) now |= channel(id) == null;
+        // The bytes can be a part of a record, which is of no use to the program yet.
+        java.util.HashSet<String> arrived = new java.util.HashSet<>();
+        for (String id : ids[0]) if (channel(id) != null && secure(id) != null && secure(id).arrived()) now |= arrived.add(id);
         long left = until == Long.MAX_VALUE ? 0 : until - System.nanoTime() / 1_000_000;
         if (now || (until != Long.MAX_VALUE && left <= 0)) selector.selectNow();
         else selector.select(left);
         for (int w = 0; w < 2; w++) for (String id : ids[w]) {
           SelectableChannel channel = channel(id);
+          if (w == 0 && channel != null && secure(id) != null) {
+            if (arrived.contains(id)) ready.add(id);
+            continue;
+          }
           SelectionKey key = channel == null ? null : channel.keyFor(selector);
           if (key == null || !key.isValid() || (key.readyOps() & (w == 0 ? SelectionKey.OP_READ | SelectionKey.OP_ACCEPT : SelectionKey.OP_WRITE)) != 0) ready.add(id);
         }
@@ -214,9 +262,13 @@ final class Sockets {
     try { return OPEN.get(Long.parseLong(id)); } catch (NumberFormatException e) { return null; }
   }
 
+  private static Tls secure(String id) { return PRIVATE.get(Long.parseLong(id)); }
+
   static void close(long id) throws IOException, Failure {
     SelectableChannel channel = OPEN.remove(id);
     if (channel == null) throw new Failure("closed");
+    Tls tls = PRIVATE.remove(id);
+    if (tls != null) tls.goodbye();
     channel.close();
   }
 }

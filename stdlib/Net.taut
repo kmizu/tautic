@@ -49,6 +49,19 @@ object Net {
     AppIO.Host[Result[String, List[BigInt]]](HostOp.Ready(reading, writing, timeout), (r: HostReply) => AppIO.Pure[Result[String, List[BigInt]]](socketsReply(r)))
   }
 
+  /** `netStartTls` below for a server with a private authority. `roots` is a PEM text with the only certificates
+   *  to trust. */
+  def netStartTlsWith(borrow connection: Connection, own host: String, own roots: String, timeout: BigInt): AppIO[Result[String, Unit]] = {
+    AppIO.Host[Result[String, Unit]](HostOp.StartTls(connection.socket, host, roots, timeout), (r: HostReply) => AppIO.Pure[Result[String, Unit]](doneReply(r)))
+  }
+
+  /** Makes a connection private with TLS 1.2 or later. After this, the other functions encrypt what they send
+   *  and decrypt what they read. The certificate of the server has to name `host` and to come from an authority
+   *  that this computer trusts, or else the failure is "untrusted". After a failure, close the connection. */
+  def netStartTls(borrow connection: Connection, own host: String, timeout: BigInt): AppIO[Result[String, Unit]] = {
+    netStartTlsWith(connection, host, "", timeout)
+  }
+
   /** Ends a connection after the bytes that were sent. */
   def netClose(own connection: Connection): AppIO[Unit] = {
     AppIO.Host[Unit](HostOp.Close(connection.socket), (r: HostReply) => AppIO.Pure[Unit](Unit.Mk))

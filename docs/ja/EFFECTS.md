@@ -190,11 +190,50 @@ C のライブラリの関数も操作として呼び出せます。[C の関数
 | `netWrite(connection, bytes, timeout)` | `Unit`。すべてのバイトをシステムに渡してから返る |
 | `netWriteSome(connection, bytes)` | `BigInt`。待たずに送れたバイト数 |
 | `netReady(reading, writing, timeout)` | `List[BigInt]`。`connection.socket` と `listener.socket` の 2 つのリストのうち、待たずに使えるもの |
+| `netStartTls(connection, host, timeout)` | `Unit`。接続を暗号化してから返る。[TLS](#tls) を参照 |
 | `netClose(connection)`、`netStop(listener)` | 結果はない |
 
-`timeout` の単位はミリ秒で、0 なら制限しません。結果はどれも `Result[String, ...]` です。エラーは、どのシステムでも次のどれかの文字列になります。`timeout`、`refused`、`unknown host`、`unreachable`、`in use`、`denied`、`closed`、`invalid`、`unavailable`、`failed`。意味は [Sockets.taut](../../stdlib/Sockets.taut) にあります。
+`timeout` の単位はミリ秒で、0 なら制限しません。結果はどれも `Result[String, ...]` です。エラーは、どのシステムでも次のどれかの文字列になります。`timeout`、`refused`、`unknown host`、`unreachable`、`in use`、`denied`、`closed`、`invalid`、`untrusted`、`unavailable`、`failed`。意味は [Sockets.taut](../../stdlib/Sockets.taut) にあります。
 
-[EchoServer](../../examples/EchoServer.taut) は、`netReady` と `loopIO` を使って多数の接続を同時に扱うサーバーの例です。`tautic test` とシミュレーションにはネットワークがなく、`unavailable` を返します。TLS にはまだ対応していません。
+[EchoServer](../../examples/EchoServer.taut) は、`netReady` と `loopIO` を使って多数の接続を同時に扱うサーバーの例です。`tautic test` とシミュレーションにはネットワークがなく、`unavailable` を返します。
+
+### TLS
+
+`netStartTls` は、`netConnect` で作った接続を暗号化します。その後も `netRead`、`netWrite`、`netWriteSome`、`netReady` を同じように使え、送受信する内容はすべて暗号化されます。
+
+```tautic
+do {
+  val opened <- netConnect("example.com", 443, 5000)
+  opened match {
+    case Result.Ok(connection) => do {
+      val secured <- netStartTls(connection, "example.com", 5000)
+      printLine(secured match {
+        case Result.Ok(_) => "The connection is private."
+        case Result.Err(reason) => reason
+      })
+      netClose(connection)
+    }
+    case Result.Err(reason) => printLine(reason)
+  }
+}
+```
+
+- サーバーの証明書は、`host` のもので、コンピューターが信頼する認証局が発行したものでなければなりません。そうでなければ `untrusted` になります。この検査を止める方法はありません。
+- 独自の認証局を使うサーバーには `netStartTlsWith(connection, host, roots, timeout)` を使います。`roots` は PEM 形式の文字列で、ここに含まれる証明書だけを信頼します。
+- 失敗したら、接続を閉じてください。
+- サーバーが終わりを知らせずに接続が切れたときは、空の `Bytes` ではなく `closed` になります。第三者が接続を切った可能性があるためです。
+- 通信の途中から TLS を始めることもできます。データベースやメールサーバーのプロトコルで必要になります。
+
+プログラムはシステムの TLS を使うので、システムを更新すればプログラムも守られます。使うのは TLS 1.2 以降です。
+
+| プログラム | ライブラリ | 信頼する認証局 |
+|---|---|---|
+| Linux の LLVM 出力 | OpenSSL 3 か 1.1。ほとんどのシステムに入っている。なければ `unavailable` になる | OpenSSL の設定 |
+| macOS の LLVM 出力 | Secure Transport。TLS 1.2 まで | システムの設定 |
+| Windows の LLVM 出力 | Schannel | システムの設定 |
+| JAR と `tautic run` | Java | Java の設定 |
+
+対応しているのはクライアント側だけです。外部に公開するサーバーでは、手前に nginx などのプロキシを置いてください。
 
 ## 7. ファイルを一行ずつ集計する
 

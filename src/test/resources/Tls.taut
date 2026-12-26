@@ -1,0 +1,175 @@
+object Tls {
+  import Prelude.*
+  import List.*
+  import Nat.*
+  import Result.*
+  import Bytes.*
+  import Sockets.*
+  import AppIO.*
+  import Net.*
+
+  // TlsServer.scala is the other side. The arguments are its two ports, the file with the certificate of its
+  // authority and how often the long message is doubled.
+
+  def shown(own result: Result[String, Bytes]): String = {
+    result match {
+      case Result.Ok(bytes) => bytesText(bytes) match {
+        case Option.Some(s) => "<" ++ s ++ ">"
+        case Option.None => "binary"
+      }
+      case Result.Err(reason) => "error: " ++ reason
+    }
+  }
+
+  def ok(own result: Result[String, Unit]): String = {
+    result match {
+      case Result.Ok(_) => "ok"
+      case Result.Err(reason) => "error: " ++ reason
+    }
+  }
+
+  def count(own result: Result[String, List[BigInt]]): String = {
+    result match {
+      case Result.Ok(ready) => s"${listSize[BigInt](ready)} ready"
+      case Result.Err(reason) => "error: " ++ reason
+    }
+  }
+
+  // Connects and prints how the handshake ends.
+  def start(port: BigInt, own host: String, own roots: String, own first: String, timeout: BigInt, talk: Connection => AppIO[Unit]): AppIO[Unit] = {
+    do {
+      val connected <- netConnect("127.0.0.1", port, 5000)
+      connected match {
+        case Result.Err(reason) => printLine("connect: " ++ reason)
+        case Result.Ok(c) => do {
+          val _ <- netWrite(c, textBytes(first), 1000)
+          val done <- if (strLen(roots) == 0) netStartTls(c, host, timeout) else netStartTlsWith(c, host, roots, timeout)
+          val _ <- printLine(ok(done.clone))
+          val _ <- done match {
+            case Result.Ok(_) => talk(c.clone)
+            case Result.Err(_) => pure[Unit](Unit.Mk)
+          }
+          netClose(c)
+        }
+      }
+    }
+  }
+
+  def echo(own c: Connection): AppIO[Unit] = {
+    do {
+      val again <- netStartTls(c, "localhost", 1000)
+      val _ <- printLine(ok(again))
+      val _ <- netWrite(c, textBytes("echo\n"), 1000)
+      val quiet <- netReady([c.socket], [], 100)
+      val _ <- printLine(count(quiet))
+      val early <- netRead(c, 10, 30)
+      val _ <- printLine(shown(early))
+      val _ <- netWrite(c, textBytes("héllo"), 1000)
+      val ready <- netReady([c.socket], [], 5000)
+      val _ <- printLine(count(ready))
+      val a <- netRead(c, 3, 5000)
+      val _ <- printLine(shown(a))
+      // The rest has left the socket, but the program has not read it.
+      val rest <- netReady([c.socket], [], 5000)
+      val _ <- printLine(count(rest))
+      val b <- netRead(c, 100, 5000)
+      val _ <- printLine(shown(b))
+      val after <- netReady([c.socket], [], 30)
+      val _ <- printLine(count(after))
+      val both <- netReady([], [c.socket], 1000)
+      printLine(count(both))
+    }
+  }
+
+  @ground
+  def countUp(n: Nat, own acc: List[BigInt]): List[BigInt] = {
+    n match {
+      case Nat.Zero => acc
+      case Nat.Succ(m) => {
+        val i = natToBigInt(m.clone)
+        countUp(m, (i * i % 251) :: acc)
+      }
+    }
+  }
+
+  // Bytes that have to arrive in this order.
+  def message(doublings: Nat): Bytes = {
+    doublings match {
+      case Nat.Zero => bytesOf(countUp(100, []))
+      case Nat.Succ(fewer) => {
+        val half = message(fewer)
+        bytesConcat(half.clone, half)
+      }
+    }
+  }
+
+  // Sends what the connection takes and waits when it is full.
+  def sendSome(own c: Connection, own rest: Bytes): AppIO[Option[Bytes]] = {
+    if (bytesSize(rest) == 0) pure(Option.None[Bytes]) else do {
+      val _ <- netReady([], [c.socket], 5000)
+      val sent <- netWriteSome(c, rest.clone)
+      sent match {
+        case Result.Ok(n) => pure(Option.Some(bytesSlice(rest, n, bytesSize(rest))))
+        case Result.Err(reason) => do {
+          printLine("error: " ++ reason)
+          pure(Option.None[Bytes])
+        }
+      }
+    }
+  }
+
+  def ending(own c: Connection): AppIO[Unit] = {
+    do {
+      val a <- netRead(c, 100, 20000)
+      val _ <- printLine(shown(a))
+      val b <- netRead(c, 100, 5000)
+      val _ <- printLine(shown(b))
+      val ready <- netReady([c.socket], [], 5000)
+      printLine(count(ready))
+    }
+  }
+
+  def nothing(own c: Connection): AppIO[Unit] = { printLine("connected") }
+
+  def run(port: BigInt, open: BigInt, own roots: String, doublings: Nat): AppIO[Unit] = {
+    do {
+      val _ <- start(port, "localhost", "", "", 5000, (c: Connection) => nothing(c))
+      val _ <- start(port, "example.com", roots.clone, "", 5000, (c: Connection) => nothing(c))
+      val _ <- start(port, "localhost", "no certificate", "", 5000, (c: Connection) => nothing(c))
+      val _ <- start(port, "", roots.clone, "", 5000, (c: Connection) => nothing(c))
+      val _ <- start(open, "localhost", roots.clone, "", 5000, (c: Connection) => nothing(c))
+      val _ <- start(open, "localhost", roots.clone, "x", 100, (c: Connection) => nothing(c))
+      val _ <- start(port, "localhost", roots.clone, "", 5000, (c: Connection) => echo(c))
+      val _ <- start(port, "localhost", roots.clone, "", 5000, (c: Connection) => do {
+        val _ <- netWrite(c, textBytes(s"take ${bytesSize(message(doublings))}\n"), 1000)
+        val same = c.clone
+        val _ <- loopIO(message(doublings), (rest: Bytes) => sendSome(same.clone, rest))
+        ending(c)
+      })
+      val _ <- start(port, "localhost", roots.clone, "", 5000, (c: Connection) => do {
+        val _ <- netWrite(c, textBytes(s"take ${bytesSize(message(doublings))}\n"), 1000)
+        val sent <- netWrite(c, message(doublings), 20000)
+        val _ <- printLine(ok(sent))
+        ending(c)
+      })
+      start(port, "localhost", roots.clone, "", 5000, (c: Connection) => do {
+        val _ <- netWrite(c, textBytes("drop\n"), 1000)
+        ending(c)
+      })
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      args match {
+        case port :: open :: file :: doublings :: _ => do {
+          val text <- readFile(file)
+          val roots = text match { case Option.Some(t) => t case Option.None => "" }
+          run(strToBigInt(port), strToBigInt(open), roots, bigIntToNat(strToBigInt(doublings)))
+        }
+        case _ => printLine("usage: PORT PORT FILE DOUBLINGS")
+      }
+    }
+  }
+}

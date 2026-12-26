@@ -53,10 +53,81 @@ static int taut_net_later(int e) {
 #endif
 }
 
+/* Sends encrypted bytes without waiting. Returns whether all have left. */
+static int taut_tls_flush(taut_tls *t, taut_fd fd) {
+  while (taut_buffer_size(&t->out)) {
+    size_t left = taut_buffer_size(&t->out);
+    int64_t n = send(fd, (const char *)t->out.p + t->out.at, left > 1 << 30 ? 1 << 30 : (int)left, MSG_NOSIGNAL);
+    if (n < 0) {
+      if (!taut_net_later(NET_ERROR())) taut_tls_fail(t, taut_net_reason(NET_ERROR()));
+      return 0;
+    }
+    t->out.at += (size_t)n;
+  }
+  t->out.at = t->out.n = 0;
+  return 1;
+}
+/* Receives encrypted bytes without waiting. Returns whether there were any. */
+static int taut_tls_fill(taut_tls *t, taut_fd fd) {
+  enum { ROOM = 32768 };
+  int64_t n = recv(fd, (char *)taut_buffer_room(&t->in, ROOM), ROOM, 0);
+  if (n > 0) { t->in.n += (size_t)n; return 1; }
+  /* An end that TLS does not announce can be the work of a third party. */
+  if (!n || !taut_net_later(NET_ERROR())) taut_tls_fail(t, n ? taut_net_reason(NET_ERROR()) : "closed");
+  return 0;
+}
+/* Decrypts what has arrived. Returns whether the program has something to read: bytes, the end or a failure. */
+static int taut_tls_arrived(taut_tls *t, taut_fd fd) {
+  while (!taut_buffer_size(&t->plain) && !t->ended && !t->broken) {
+    int r = taut_tls_open(t);
+    if (r == TLS_ENDED) t->ended = 1;
+    /* Answers to the server. If they do not leave now, they leave with the next bytes. */
+    if (r != TLS_FAILED) taut_tls_flush(t, fd);
+    if (r == TLS_MORE && !taut_tls_fill(t, fd)) break;
+  }
+  return taut_buffer_size(&t->plain) || t->ended || t->broken;
+}
+/* Encrypts and sends bytes without waiting. Returns how many the program must not send again.
+ * If encrypted bytes have to stay behind, the last plain byte is not counted. The program then
+ * sends it again, which sends the rest instead, so that "all sent" means the same as without TLS. */
+static size_t taut_tls_send(taut_tls *t, taut_fd fd, const char *text, size_t n) {
+  const uint8_t *p = (const uint8_t *)text;
+  size_t done = 0;
+  if (t->broken || !taut_tls_flush(t, fd) || !n) return 0;
+  if (t->owed) {
+    if (*p != t->last) { taut_tls_fail(t, "failed"); return 0; }
+    t->owed = 0;
+    done = 1;
+  }
+  while (done < n) {
+    size_t part = n - done < TLS_RECORD ? n - done : TLS_RECORD;
+    if (taut_tls_seal(t, p + done, part) != TLS_DONE) return 0;
+    done += part;
+    if (!taut_tls_flush(t, fd)) {
+      t->owed = 1;
+      t->last = p[--done];
+      break;
+    }
+  }
+  return done;
+}
+/* Tells the server that the connection ends. Bytes that nobody has read would make the system
+ * reset the connection, and the server could lose the last ones that were sent. */
+static void taut_tls_goodbye(taut_tls *t, taut_fd fd) {
+  if (!t->broken && t->ready && !taut_buffer_size(&t->out)) {
+    taut_tls_finish(t);
+    taut_tls_flush(t, fd);
+  }
+  for (int i = 0; i < 16 && !t->broken; i++) {
+    t->in.at = t->in.n = 0;
+    if (!taut_tls_fill(t, fd)) break;
+  }
+}
+
 /* A socket has the number `turn * SOCKETS + slot`, so that the number of a closed socket never
  * means a later one. A thread that uses a socket counts in `users`, and the last one closes it. */
 enum { SOCKETS = 1 << 20 };
-typedef struct { taut_fd fd; int64_t turn; uint32_t users; uint8_t open, closing; } taut_socket;
+typedef struct { taut_fd fd; taut_tls *tls; int64_t turn; uint32_t users; uint8_t open, closing; } taut_socket;
 static taut_lock taut_net = TAUT_LOCK_INIT;
 static taut_socket *taut_sockets;
 static uint32_t *taut_free_sockets;
@@ -94,15 +165,20 @@ static taut_socket *taut_net_find(V v) {
   return s->open && s->turn == id / SOCKETS ? s : NULL;
 }
 static void taut_net_free(taut_socket *s) {
+  if (s->tls) {
+    taut_tls_goodbye(s->tls, s->fd);
+    taut_tls_free(s->tls);
+  }
   close_fd(s->fd);
   s->closing = 0;
   taut_free_sockets[taut_free_count++] = (uint32_t)(s - taut_sockets);
 }
-static taut_fd taut_net_enter(V id) {
+static taut_fd taut_net_enter(V id, taut_tls **tls) {
   LOCK(&taut_net);
   taut_socket *s = taut_net_find(id);
   if (s) ++s->users;
   taut_fd fd = s ? s->fd : INVALID_SOCKET;
+  *tls = s ? s->tls : NULL;
   UNLOCK(&taut_net);
   return fd;
 }
@@ -292,7 +368,8 @@ static const char *taut_net_listen(V host, V port, V *out) {
 }
 static const char *taut_net_accept(V id, V wait, V *out) {
   int64_t until = taut_net_until(wait);
-  taut_fd fd = taut_net_enter(id), got = INVALID_SOCKET;
+  taut_tls *tls;
+  taut_fd fd = taut_net_enter(id, &tls), got = INVALID_SOCKET;
   if (fd == INVALID_SOCKET) return "closed";
   const char *reason = NULL;
   while (!reason && got == INVALID_SOCKET) {
@@ -314,11 +391,25 @@ static const char *taut_net_receive(V id, V limit, V wait, V *out) {
   int64_t until = taut_net_until(wait), n = -1;
   if (IS_WORD(limit) ? (int64_t)limit >> 1 < 1 : PTR(taut_head, limit)->tag) return "invalid";
   size_t most = IS_WORD(limit) && limit >> 1 < ROOM ? (size_t)(limit >> 1) : ROOM;
-  taut_fd fd = taut_net_enter(id);
+  taut_tls *tls;
+  taut_fd fd = taut_net_enter(id, &tls);
   if (fd == INVALID_SOCKET) return "closed";
   const char *reason = NULL;
+  while (tls && !reason && n < 0) {
+    LOCK(&tls->lock);
+    int arrived = taut_tls_arrived(tls, fd);
+    size_t have = taut_buffer_size(&tls->plain);
+    if (arrived && !have) reason = tls->ended ? NULL : tls->broken;
+    if (arrived && !reason) {
+      n = (int64_t)(have < most ? have : most);
+      if (n) memcpy(room, tls->plain.p + tls->plain.at, (size_t)n);
+      tls->plain.at += (size_t)n;
+    }
+    UNLOCK(&tls->lock);
+    if (!arrived) reason = taut_net_wait(fd, POLLIN, until, id);
+  }
   /* The bytes are often here already, so it only waits if they are not. */
-  while (!reason && (n = recv(fd, room, (int)most, 0)) < 0) {
+  while (!tls && !reason && (n = recv(fd, room, (int)most, 0)) < 0) {
     int e = NET_ERROR();
     reason = taut_net_later(e) ? taut_net_wait(fd, POLLIN, until, id) : taut_net_reason(e);
   }
@@ -330,9 +421,19 @@ static const char *taut_net_receive(V id, V limit, V wait, V *out) {
 static const char *taut_net_send(V id, V bytes, V wait) {
   int64_t until = taut_net_until(wait);
   taut_str s = taut_str_of(bytes);
-  taut_fd fd = taut_net_enter(id);
+  taut_tls *tls;
+  taut_fd fd = taut_net_enter(id, &tls);
   if (fd == INVALID_SOCKET) return "closed";
   const char *reason = NULL;
+  while (tls && !reason && s.n) {
+    LOCK(&tls->lock);
+    size_t n = taut_tls_send(tls, fd, s.p, s.n);
+    reason = tls->broken;
+    UNLOCK(&tls->lock);
+    s.p += n;
+    s.n -= n;
+    if (!reason && s.n) reason = taut_net_wait(fd, POLLOUT, until, id);
+  }
   while (!reason && s.n) {
     int64_t n = send(fd, s.p, s.n > 1 << 30 ? 1 << 30 : (int)s.n, MSG_NOSIGNAL);
     if (n >= 0) { s.p += n; s.n -= (size_t)n; continue; }
@@ -345,21 +446,72 @@ static const char *taut_net_send(V id, V bytes, V wait) {
 
 static const char *taut_net_send_some(V id, V bytes, V *out) {
   taut_str s = taut_str_of(bytes);
-  taut_fd fd = taut_net_enter(id);
+  taut_tls *tls;
+  taut_fd fd = taut_net_enter(id, &tls);
   if (fd == INVALID_SOCKET) return "closed";
-  int64_t n = s.n ? send(fd, s.p, s.n > 1 << 30 ? 1 << 30 : (int)s.n, MSG_NOSIGNAL) : 0;
+  const char *reason = NULL;
+  int64_t n = 0;
+  if (tls) {
+    LOCK(&tls->lock);
+    n = (int64_t)taut_tls_send(tls, fd, s.p, s.n);
+    reason = tls->broken;
+    UNLOCK(&tls->lock);
+  } else if (s.n) n = send(fd, s.p, s.n > 1 << 30 ? 1 << 30 : (int)s.n, MSG_NOSIGNAL);
   int e = n < 0 ? NET_ERROR() : 0;
   taut_net_leave(id);
+  if (reason) return reason;
   if (n < 0 && !taut_net_later(e)) return taut_net_reason(e);
   *out = taut_cons(taut_str_from_z(WORD(n < 0 ? 0 : n)), WORD(taut_tag_nil));
   return NULL;
 }
-static size_t taut_net_gather(V list, int events, struct pollfd *to, V *ids, size_t n) {
+/* Makes a connection private. `host` is the name in the certificate. `roots` are the certificates to trust
+ * as a PEM text, or empty for those of the system. */
+static const char *taut_net_start_tls(V id, V host, V roots, V wait) {
+  int64_t until = taut_net_until(wait);
+  taut_str h = taut_str_of(host), r = taut_str_of(roots);
+  if (!h.n || h.n >= sizeof((taut_tls *)NULL)->host || !h.ascii || memchr(h.p, 0, h.n)) return "invalid";
+  taut_tls *before;
+  taut_fd fd = taut_net_enter(id, &before);
+  if (fd == INVALID_SOCKET) return "closed";
+  taut_tls *t = calloc(1, sizeof *t);
+  if (!t) abort();
+  t->lock = (taut_lock)TAUT_LOCK_INIT;
+  memcpy(t->host, h.p, h.n);
+  const char *reason = before ? "invalid" : taut_tls_start(t, (const char *)r.p, r.n);
+  while (!reason) {
+    int step = t->ready ? TLS_DONE : taut_tls_handshake(t);
+    /* After a failure, these bytes tell the server about it. */
+    int sent = taut_tls_flush(t, fd);
+    if ((reason = t->broken) || (sent && step == TLS_DONE)) break;
+    if (!sent) reason = taut_net_wait(fd, POLLOUT, until, id);
+    else if (!taut_tls_fill(t, fd) && !(reason = t->broken)) reason = taut_net_wait(fd, POLLIN, until, id);
+  }
+  if (!reason) {
+    LOCK(&taut_net);
+    taut_socket *s = taut_net_find(id);
+    if (!s) reason = "closed";
+    else if (s->tls) reason = "invalid";
+    else s->tls = t;
+    UNLOCK(&taut_net);
+  }
+  if (reason) taut_tls_free(t);
+  taut_net_leave(id);
+  return reason;
+}
+static size_t taut_net_gather(V list, int events, struct pollfd *to, taut_tls **tls, V *ids, size_t n) {
   for (V p = list; !IS_WORD(p); p = PTR(taut_ctor, p)->fields[1], n++) {
     ids[n] = PTR(taut_ctor, p)->fields[0];
-    to[n] = (struct pollfd){ .fd = taut_net_enter(ids[n]), .events = (short)events };
+    to[n] = (struct pollfd){ .fd = taut_net_enter(ids[n], &tls[n]), .events = (short)events };
+    if (events != POLLIN) tls[n] = NULL;
   }
   return n;
+}
+static int taut_net_arrived(taut_tls *t, taut_fd fd) {
+  if (!t) return 0;
+  LOCK(&t->lock);
+  int arrived = taut_tls_arrived(t, fd);
+  UNLOCK(&t->lock);
+  return arrived;
 }
 static void taut_net_ready(V reading, V writing, V timeout, V *out) {
   fflush(stdout);
@@ -369,11 +521,17 @@ static void taut_net_ready(V reading, V writing, V timeout, V *out) {
   for (V p = writing; !IS_WORD(p); p = PTR(taut_ctor, p)->fields[1]) ++cap;
   struct pollfd *all = taut_system(cap * sizeof(*all));
   V *ids = taut_system(cap * sizeof(*ids));
-  n = taut_net_gather(writing, POLLOUT, all, ids, taut_net_gather(reading, POLLIN, all, ids, 0));
-  int closed = 0;
-  for (size_t i = 0; i < n; i++) closed |= all[i].fd == INVALID_SOCKET;
+  /* The TLS of a connection to read, or NULL. */
+  taut_tls **tls = taut_system(cap * sizeof(*tls));
+  uint8_t *arrived = taut_system(cap);
+  n = taut_net_gather(writing, POLLOUT, all, tls, ids, taut_net_gather(reading, POLLIN, all, tls, ids, 0));
+  int now = 0;
+  for (size_t i = 0; i < n; i++) {
+    arrived[i] = (uint8_t)taut_net_arrived(tls[i], all[i].fd);
+    now |= arrived[i] || all[i].fd == INVALID_SOCKET;
+  }
   while (!ready && !taut_cancelled()) {
-    int64_t left = closed ? 0 : until == INT64_MAX ? 100 : until - taut_ticks();
+    int64_t left = now ? 0 : until == INT64_MAX ? 100 : until - taut_ticks();
     left = left < 0 ? 0 : left < 100 ? left : 100;
     int count = 0;
 #ifdef _WIN32
@@ -385,6 +543,8 @@ static void taut_net_ready(V reading, V writing, V timeout, V *out) {
     for (size_t i = 0; i < n; i++) {
       /* Another thread can close a socket during the wait. */
       if (!count && all[i].fd != INVALID_SOCKET && !taut_net_is_open(ids[i])) all[i].revents = POLLHUP;
+      /* The bytes can be a part of a record, which is of no use to the program yet. */
+      else if (tls[i] && (arrived[i] || all[i].revents)) all[i].revents = taut_net_arrived(tls[i], all[i].fd) ? POLLIN : 0;
       ready += all[i].revents || all[i].fd == INVALID_SOCKET;
     }
     if (until != INT64_MAX && taut_ticks() >= until) break;
@@ -395,6 +555,8 @@ static void taut_net_ready(V reading, V writing, V timeout, V *out) {
   }
   free(all);
   free(ids);
+  free(tls);
+  free(arrived);
 }
 
 static const char *taut_random_bytes(V count, V *out) {

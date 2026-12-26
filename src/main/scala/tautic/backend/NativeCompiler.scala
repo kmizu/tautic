@@ -359,6 +359,7 @@ object NativeCompiler {
              |        case HostOp.SendSome(socket, bytes) => ask("SendSome", socket.toString, raw(bytes))
              |        case HostOp.Ready(reading, writing, timeout) => ask("Ready", numbers(reading), numbers(writing), timeout.toString)
              |        case HostOp.Close(socket) => ask("Close", socket.toString)
+             |        case HostOp.StartTls(socket, host, roots, wait) => ask("StartTls", socket.toString, host, roots, wait.toString)
              |        case HostOp.CallC(function, list) =>
              |          val out = new java.util.ArrayList[AnyRef]()
              |          var rest = list
@@ -612,7 +613,7 @@ object NativeCompiler {
       try {
         // Include only the host primitive needed by this driver, without the compiler.
         val helpers = (if (usesAtomicFiles(extracted)) List("AtomicFiles") else Nil) ++
-          (if (hasRequests(extracted)) List("HostOps", "HostOps$Reply", "Sockets", "Sockets$Failure",
+          (if (hasRequests(extracted)) List("HostOps", "HostOps$Reply", "Sockets", "Sockets$Failure", "Tls", "Tls$1",
             "ForeignCalls", "ForeignCalls$Refused", "ForeignCalls$Handle", "ForeignCalls$1Out") else Nil)
         for (helper <- helpers) {
           val entry = s"tautic/runtime/$helper.class"
