@@ -36,6 +36,7 @@ object OwnershipReport {
   private def analyze(checked: ElabEnv, positions: Positions, sites: mutable.Map[String, Span],
                       sources: List[TopDecl], options: Erasure.ExtractionOptions): Either[List[Diagnostic], Analysis] =
     Erasure.extract(checked, options).left.map(m => List(Diagnostic(Diagnostic.Severity.Error, "E120", m, Span.synthetic)))
+      .map(TraitValues.share(_, checked.traits, positions))
       .map(module => Analysis(module, new OwnershipCheck(module, fileOf(_, sites), Some(positions), contracts(sources)),
         positions, sites, sources))
 

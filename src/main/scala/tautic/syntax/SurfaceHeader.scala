@@ -170,7 +170,7 @@ object SurfaceHeader {
             imports += HeaderImport(target, only, tokens(start).span, alias)
           case Ident(f @ ("prefix" | "infix")) if kind(i + 1) == LParen && kind(close(i + 1) + 1) == KwDef =>
             i = operator(i, f)
-          case KwEnum | KwClass | KwDef | KwProperty | KwSpec | KwVal | KwAxiom | Ident("machine")
+          case KwEnum | KwClass | KwDef | KwProperty | KwSpec | KwVal | KwAxiom | Ident("machine" | "trait" | "given")
               if kind(i + 1).isInstanceOf[Ident] =>
             // `partial` may stand between `private` and `def`.
             val before = if (i > 0 && kind(i - 1) == KwPartial) i - 2 else i - 1

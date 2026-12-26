@@ -84,6 +84,12 @@ case List.Cons(head, tail) =>
 
 `'x' is private to the file that declares it` は、別のファイルが `x` を `private` で宣言しているという意味です。そちらの `private` を外すか、そのファイルの公開関数を使います。`Write 'L.x'` は、`import Module as L` で読み込んだ名前だという意味です。前に `L.` を付けるか、`import Module.*` を追加します。
 
+## `E122` / `E123` — 使える `given` がない、または複数ある
+
+**原因:** 省いた `using` の引数の型に合う値が、スコープにも `given` にもありません（`E122`）。または、合う `given` が複数あります（`E123`）。
+
+**対処法:** メッセージにある型の `given` を import するか宣言してください。呼び出し元の関数に `(using ...)` の引数を加えても解決します。複数ある場合は、`concat[BigInt, sum](items)` のように型引数の後に名前を書いて選びます。
+
 ## `E120` — 所有権のエラー
 
 `tautic own` が、移動した後に使われている値か、捕捉した値を外へ移すのに何度も呼ばれる可能性のある関数を見つけました。`clone` を付ける値はヒントに出ます。[所有権](OWNERSHIP.md)を参照してください。

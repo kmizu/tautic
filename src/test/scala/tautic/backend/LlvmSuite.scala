@@ -93,6 +93,8 @@ class LlvmSuite extends FunSuite {
 
   llvm("the list, text and sorting functions free every block once")(compare(resources.resolve("DataLibrary.taut"), _))
 
+  llvm("values of traits are cloned where they are used")(compare(resources.resolve("TraitValues.taut"), _))
+
   llvm("a function on the stack outlives the last call that uses it")(compare(resources.resolve("LlvmFrames.taut"), _))
 
   llvm("a program that takes an array apart is rejected") { dir =>
@@ -108,7 +110,7 @@ class LlvmSuite extends FunSuite {
   }
 
   for ((what, name) <- List("a definition whose body returns a function" -> "FunctionResults.taut",
-      "nested and mutual types" -> "NestedValues.taut",
+      "nested and mutual types" -> "NestedValues.taut", "values of traits" -> "TraitValues.taut",
       "the list, text and sorting functions" -> "DataLibrary.taut")) test(s"every backend runs $what") {
     withLargeStack { dir =>
       val file = resources.resolve(name)

@@ -17,6 +17,8 @@
 | `E090` | The statement is false | Read the counterexample. Change the code or the statement |
 | `E120` | Value used after it moved | See `ownership` |
 | `E121` | A public parameter has no written way of passing (`own --api`) | Write the suggested `borrow`, `own` or `once` before the name |
+| `E122` | No `given` has the type of a `using` parameter | Import or declare one, or add `(using Name[A])` to the calling function |
+| `E123` | Several `given`s fit | Name one after the type arguments: `f[BigInt, sum](x)` |
 | `E034` | Checking computes too much | Prove a general fact by induction. Do not `refl` a huge value |
 | `K001` | Name already used by an imported module | Rename it, or `import Module as M` |
 | `K006` | A type occurs in the argument of its own function field, or inside a type that uses its parameter that way | Return the type instead of taking it. `List[T]`, `Option[T]` and `Pair` are fine |

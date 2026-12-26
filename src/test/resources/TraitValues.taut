@@ -1,0 +1,24 @@
+object TraitValues {
+  import Prelude.*
+  import List.*
+  import Nat.*
+  import String.*
+  trait Show[A] { def show(x: A): String }
+  trait Eql[A] { def same(x: A, y: A): Bool }
+  trait Order[A] {
+    def equality: Eql[A]
+    def less(x: A, y: A): Bool
+  }
+  def strJoinAll(xs: List[String]): String = { xs match { case Nil => "" case Cons(x, rest) => x ++ ";" ++ strJoinAll(rest) } }
+  given showInt: Show[BigInt] { def show(x) = bigIntToString(x) }
+  given showList[A](using Show[A]): Show[List[A]] { def show(xs) = strJoinAll(xs.map(x => x.show)) }
+  given eqInt: Eql[BigInt] { def same(x, y) = x == y }
+  given orderInt: Order[BigInt] { def equality = eqInt def less(x, y) = x < y }
+  def member[A](using Order[A])(x: A, xs: List[A]): Bool = { xs match { case Nil => false case Cons(y, rest) => if (Eql.same(x.clone, y)) true else member(x, rest) } }
+  trait Zero[A] { def zero: A }
+  given zeroText: Zero[String] { def zero = "none" }
+  given zeroPair[A, B](using Zero[A], Zero[B]): Zero[Pair[A, B]] { def zero = Pair(Zero.zero, Zero.zero) }
+  def fill[A](using Zero[A])(count: Nat): List[A] = { count match { case Nat.Zero => [] case Nat.Succ(n) => Zero.zero :: fill(n) } }
+  def firsts(xs: List[Pair[String, String]]): List[String] = { xs match { case [] => [] case x :: rest => x.first :: firsts(rest) } }
+  def main: String = { s"${[[1z, 2z], [3z]].show} ${member(2z, [1z, 2z])} ${strJoinAll(firsts(fill(3)))}" }
+}

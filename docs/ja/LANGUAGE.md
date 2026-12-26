@@ -162,6 +162,41 @@ def swap[A, B](pair: Pair[A, B]): Pair[B, A] = {
 }
 ```
 
+### 型クラス（`trait`、`given`、`using`）
+
+`trait` は、型が持つ演算と法則に名前を付ける。`given` は、ある型についてそれらを与える。`using` の引数はその値を受け取り、呼び出し側では省ける。
+
+```scala
+trait Monoid[A] {
+  def combine(x: A, y: A): A
+  def empty: A
+  property left(x: A): combine(empty, x) === x
+}
+
+given sum: Monoid[BigInt] {
+  def combine(x, y) = x + y
+  def empty = 0z
+  property left(x) = by { omega }
+}
+
+def concat[A](using Monoid[A])(items: List[A]): A = {
+  items match {
+    case [] => Monoid.empty
+    case item :: rest => item.combine(concat(rest))
+  }
+}
+
+concat([1z, 2z, 3z]) // 6
+```
+
+- `Monoid.combine(x, y)` と `x.combine(y)` は、型に合う値を使う。`Monoid.empty[BigInt]` のように型を書くこともできる。
+- `(using ...)` は型引数のすぐ後に書く。`(using m: Monoid[A])` と名前を付けると、法則を `m.left(x)` として使える。
+- `given both[A, B](using Monoid[A], Monoid[B]): Monoid[Pair[A, B]]` のように、`given` にも引数を付けられる。
+- 別の `trait` を型とするフィールドも持てる。`Monoid` のフィールドを持つ `Group` は、`Monoid` が必要な場所でも使える。
+- スコープ内の値は `given` より優先される。合う `given` が複数あるとエラーになる（`E123`）。使うものを `concat[BigInt, sum](items)` のように、型引数の後に書く。
+
+省いた引数は処理系が普通の引数として補い、書かれた引数と同じようにカーネルが検査する。ネイティブコードでは、`trait` の値を使うたびに複製する。例は [Traits.taut](../../examples/Traits.taut)。
+
 ### 再帰関数（`def`）と性質（`property` / `spec`）
 
 - 角括弧の型パラメータ `[A, B]` は呼び出し側で暗黙引数として推論されます。

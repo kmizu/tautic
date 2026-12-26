@@ -1,0 +1,68 @@
+// A trait names operations and their laws. A given provides them for one type.
+object Traits {
+  import Prelude.*
+  import List.*
+  import String.*
+
+  trait Monoid[A] {
+    def combine(x: A, y: A): A
+    def empty: A
+    property assoc(x: A, y: A, z: A): combine(combine(x, y), z) === combine(x, combine(y, z))
+    property left(x: A): combine(empty, x) === x
+  }
+
+  given sum: Monoid[BigInt] {
+    def combine(x, y) = x + y
+    def empty = 0z
+    property assoc(x, y, z) = by { omega }
+    property left(x) = by { omega }
+  }
+
+  // Two monoids make a monoid of pairs, with a proof of its laws.
+  given both[A, B](using a: Monoid[A], b: Monoid[B]): Monoid[Pair[A, B]] {
+    def combine(x, y) = Pair(x.first.combine(y.first), x.second.combine(y.second))
+    def empty = Pair(Monoid.empty, Monoid.empty)
+    property assoc(x, y, z) = by {
+      rewrite(a.assoc(x.first, y.first, z.first), b.assoc(x.second, y.second, z.second))
+      refl
+    }
+    property left(x) = by {
+      cases(x) {
+        case Mk(p, q) => {
+          rewrite(a.left(p), b.left(q))
+          refl
+        }
+      }
+    }
+  }
+
+  def concat[A](using Monoid[A])(items: List[A]): A = {
+    items match {
+      case [] => Monoid.empty
+      case item :: rest => item.combine(concat(rest))
+    }
+  }
+
+  // The proof holds for every monoid, so it holds for sums and pairs too.
+  property concatAppend[A](using m: Monoid[A])(xs: List[A], ys: List[A]):
+    concat(xs ++ ys) === concat(xs).combine(concat(ys)) = by {
+    induction(xs) {
+      case Nil => {
+        symmetry
+        exact(m.left(concat(ys)))
+      }
+      case Cons(x, rest, ih) => {
+        trans(x.combine(concat(rest).combine(concat(ys))))
+        rewrite(ih)
+        refl
+        symmetry
+        exact(m.assoc(x, concat(rest), concat(ys)))
+      }
+    }
+  }
+
+  def main: String = {
+    val total = concat([Pair(1z, 10z), Pair(2z, 20z), Pair(3z, 30z)])
+    s"${concat([1z, 2z, 3z])}, ${total.first} and ${total.second}"
+  }
+}
