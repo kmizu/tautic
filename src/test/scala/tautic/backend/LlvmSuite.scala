@@ -490,11 +490,13 @@ class LlvmSuite extends FunSuite {
           assertEquals(server.waitFor(), 0)
         } finally server.destroyForcibly()
 
+        // The evaluator needs about 0.1 ms for each byte.
+        val large = if (backend.isEmpty) 60000 else 1000000
         val other = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
         other.createContext("/", { exchange =>
           val body = exchange.getRequestBody.readAllBytes()
           val path = exchange.getRequestURI.getPath
-          val answer = if (path == "/large") Array.fill(300000)('z'.toByte) else (exchange.getRequestMethod + " ").getBytes(UTF_8) ++ body
+          val answer = if (path == "/large") Array.fill(large)('z'.toByte) else (exchange.getRequestMethod + " ").getBytes(UTF_8) ++ body
           // The size 0 makes Java send chunks.
           exchange.sendResponseHeaders(if (path == "/none") 404 else 200, if (path == "/large") 0 else answer.length)
           exchange.getResponseBody.write(answer)
@@ -504,7 +506,7 @@ class LlvmSuite extends FunSuite {
         val port = other.getAddress.getPort
         try assertEquals(execute((program ++ List("/a?b=c", "/none", "/echo", "/large").map(p => s"http://127.0.0.1:$port$p")
             ++ List("https://127.0.0.1/", "ftp://a/", "http://127.0.0.1:1/"))*)._2.replace("\r\n", "\n"),
-          s"200 4 GET \n404 4 GET \n200 11 POST héllo\n200 300000 ${"z" * 20}\nhttps is not supported\ninvalid address\nrefused\n")
+          s"200 4 GET \n404 4 GET \n200 11 POST héllo\n200 $large ${"z" * 20}\nhttps is not supported\ninvalid address\nrefused\n")
         finally other.stop(0)
       }
     }
