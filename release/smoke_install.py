@@ -16,6 +16,8 @@ import tempfile
 import threading
 import time
 
+from cached_classes import check_cached_classes
+
 version = os.environ["VERSION"]
 windows = os.name == "nt"
 repo = Path(__file__).resolve().parent.parent
@@ -119,6 +121,7 @@ with tempfile.TemporaryDirectory(prefix=f"Tautic {user} ", ignore_cleanup_errors
     java = next(c for c in health["checks"] if c["name"] == "java")
     if not health["ok"] or health["version"] != version or "runtime" not in java["detail"]:
         raise RuntimeError(health)
+    check_cached_classes(root / "versions" / version)
     run(cli, "init", "hello")
     app = tmp / "hello"
     if run(cli, "run", cwd=app) != "Total: 5000":

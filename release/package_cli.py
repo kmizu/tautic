@@ -30,8 +30,15 @@ files["README.txt"] = (
     .replace("@version@", version)
     .encode()
 )
+# The cached classes of package_runtime.py need the same order on every system, which `lib/*` does not give.
+jars = sorted(name for name in files if name.startswith("lib/"))
+classpath = {
+    "tautic": ":".join("$root/" + jar for jar in jars),
+    "tautic.cmd": ";".join("%~dp0..\\" + jar.replace("/", "\\") for jar in jars),
+}
 for name in ("tautic", "tautic.cmd"):
     data = Path("release", name).read_text(encoding="utf8")
+    data = data.replace("@classpath@", classpath[name])
     files["bin/" + name] = (
         data.replace("\n", "\r\n") if name.endswith(".cmd") else data
     ).encode()

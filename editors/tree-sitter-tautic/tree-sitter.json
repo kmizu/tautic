@@ -1,0 +1,11 @@
+{
+  "grammars": [
+    { "name": "tautic", "camelcase": "Tautic", "scope": "source.tautic", "path": ".", "file-types": ["taut"] }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "Tautic grammar for editors",
+    "links": { "repository": "https://github.com/kmizu/tautic" }
+  }
+}

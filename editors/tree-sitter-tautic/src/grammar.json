@@ -399,6 +399,17 @@
                 "name": "block_comment"
               },
               {
+                "type": "TOKEN",
+                "content": {
+                  "type": "PREC",
+                  "value": 4,
+                  "content": {
+                    "type": "STRING",
+                    "value": "//"
+                  }
+                }
+              },
+              {
                 "type": "PATTERN",
                 "value": "[^*/]+"
               },
