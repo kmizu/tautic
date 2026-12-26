@@ -24,10 +24,12 @@
     { num: "22", file: "DATA_LIBRARY.md", group: "manual", title: { en: "Data library", ja: "実用データ処理の標準ライブラリ" }, desc: { en: "CSV reports, JSON decoding, dates and exact decimals.", ja: "CSV の集計、JSON の読み取り、日付、誤差のない小数。" } },
     { num: "23", file: "EXAMPLES.md", group: "manual", title: { en: "Examples by topic", ja: "目的別のサンプル" }, desc: { en: "Every program in the examples directory, from first proofs to parallel tasks and web applications.", ja: "最初の証明から並行処理、Web アプリまで、examples にあるすべてのプログラム。" } },
     { num: "24", file: "DEVELOPMENT.md", group: "internals", title: { en: "Working on Tautic itself", ja: "Tautic 本体の開発" }, desc: { en: "Building from source, tests, the directories of the repository, benchmarks and the roadmap.", ja: "ソースからのビルド、テスト、ディレクトリ構成、速度比較、ロードマップ。" } },
-    { num: "25", file: "TACTIC_SEMANTICS.md", group: "internals", title: { en: "Operational Semantics of Tactics", ja: "タクティクの操作的意味論" }, desc: { en: "Proof states, moves, the machine that runs tactics, and the rules of unification.", ja: "証明の状態、手、タクティクを動かす機械、単一化の規則。" } }
+    { num: "25", file: "TACTIC_SEMANTICS.md", group: "internals", title: { en: "Operational Semantics of Tactics", ja: "タクティクの操作的意味論" }, desc: { en: "Proof states, moves, the machine that runs tactics, and the rules of unification.", ja: "証明の状態、手、タクティクを動かす機械、単一化の規則。" } },
+    { num: "26", file: "C_FUNCTIONS.md", group: "manual", title: { en: "Calling C functions", ja: "C の関数を呼ぶ" }, desc: { en: "Use C libraries such as SQLite, with pointers that cannot be used after they are closed.", ja: "SQLite などの C のライブラリを使う。閉じたポインタを誤って使うことはない。" } }
   ];
 
   const STDLIB_MODULES = [
+    { mod: "stdlib/Foreign.taut", en: "Calls functions of C libraries that a program declares with foreign", ja: "foreign で宣言した C のライブラリの関数を呼ぶ" },
     { mod: "stdlib/Rc.taut", en: "Shared immutable values for ownership checking", ja: "所有権の検査で使う、共有する不変の値" },
     { mod: "stdlib/Algebra.taut", en: "Monoids, groups, rings and fields with cancellation and inverse laws", ja: "モノイド・群・環・体と消去則・逆元の法則" },
     { mod: "stdlib/Diagonal.taut", en: "Lawvere’s fixed-point theorem and Cantor’s diagonal argument", ja: "Lawvere の不動点定理とカントールの対角線論法" },

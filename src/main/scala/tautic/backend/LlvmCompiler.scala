@@ -7,7 +7,7 @@ import tautic.own.OwnershipReport
 
 /** Compiles to a native executable through LLVM IR. The program has to pass the ownership check. */
 object LlvmCompiler {
-  private val Runtime = List("value", "integer", "text", "system", "io", "net", "collections", "bytes", "float")
+  private val Runtime = List("value", "integer", "text", "system", "io", "net", "collections", "bytes", "float", "foreign")
 
   def runtime: String = Runtime.map { n =>
     scala.util.Using.resource(getClass.getResourceAsStream(s"/tautic/llvm/$n.c"))(in => new String(in.readAllBytes(), StandardCharsets.UTF_8))
@@ -67,12 +67,14 @@ object LlvmCompiler {
           d.formatHuman(scala.util.Try(Files.readString(Path.of(d.span.file))).toOption)).mkString("\n"))
         module = program.module
         info = Option.when(debug)(new LlvmDebug(module, program.positions, program.site, file))
-        ir <- try Right(new LlvmEmitter(module, program.defs, program.site, info, narrow).emit()) catch { case e: LlvmEmitter.Unsupported => Left(e.getMessage) }
+        emitter = new LlvmEmitter(module, program.defs, program.site, info, narrow)
+        ir <- try Right(emitter.emit()) catch { case e: LlvmEmitter.Unsupported => Left(e.getMessage) }
         result <- {
           val exe = if (windows && !out.toString.toLowerCase.endsWith(".exe")) Paths.get(s"$out.exe") else out
           val ll = Paths.get(s"$out.ll")
           Files.writeString(ll, ir)
-          val link = List("-Wno-override-module", ll.toString, "-o", exe.toString) ++ (if (windows) List("-lshell32", "-lws2_32", "-ladvapi32") else Nil)
+          val link = List("-Wno-override-module", ll.toString, "-o", exe.toString) ++ (if (windows) List("-lshell32", "-lws2_32", "-ladvapi32") else Nil) ++
+            emitter.foreign.flags(windows)
           val (exit, log) = runtime.await() match {
             case (o, (0, _)) =>
               // The functions of the runtime that the program needs join its module before the
@@ -80,7 +82,10 @@ object LlvmCompiler {
               output(base ++ (if (debug) List("-O0", "-g", o.toString) else List("-O2", "-Xclang", "-mlink-builtin-bitcode", "-Xclang", o.toString)) ++ link)
             case (_, failed) => failed
           }
-          if (exit != 0) Left(s"clang failed (exit $exit):\n$log")
+          val called = emitter.foreign.flags(windows)
+          val hint = if (called.isEmpty) "" else s"\nThe program calls C functions, so the linker needs ${called.mkString(" ")}. " +
+            "Install the development files of a missing library, or name their folder in LIBRARY_PATH."
+          if (exit != 0) Left(s"clang failed (exit $exit):\n$log$hint")
           else Right(CompileResult("llvm", exe, None, module.manifest.verifiedProperties.size,
             module.manifest.erasedPropositions.size, module.manifest.isAxiomFree))
         }

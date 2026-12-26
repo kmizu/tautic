@@ -18,4 +18,4 @@ fi
 
 CP="$(cat "$CP_CACHE")"
 export TAUTIC_STDLIB="${TAUTIC_STDLIB:-$ROOT_DIR/stdlib}"
-exec java -cp "$CP" tautic.Main "$@"
+exec java --enable-native-access=ALL-UNNAMED -cp "$CP" tautic.Main "$@"

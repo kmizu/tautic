@@ -1,0 +1,108 @@
+object SqliteNotes {
+  import Prelude.*
+  import List.*
+  import Option.*
+  import String.*
+  import Result.*
+  import Effect.*
+  import ForeignEffect.*
+
+  // Calls the C library SQLite. The declarations follow sqlite3.h.
+  //   tautic run examples/SqliteNotes.taut
+  // Compiling with LLVM needs the development files, such as the package libsqlite3-dev.
+
+  foreign "sqlite3" type Db closed by sqlite3_close
+  foreign "sqlite3" type Stmt closed by sqlite3_finalize
+
+  // The flags 6 mean "read and write, and create the file if needed".
+  foreign "sqlite3" def sqlite3_open_v2(path: String, out db: Option[Db], flags: CInt = 6, vfs: CPointer = 0): CInt
+  foreign "sqlite3" def sqlite3_errmsg(borrow db: Db): String
+  foreign "sqlite3" def sqlite3_prepare_v2(borrow db: Db, sql: Sized[String, CInt], out stmt: Option[Stmt], tail: CPointer = 0): CInt
+  // The constant -1 tells SQLite to copy the text.
+  foreign "sqlite3" def sqlite3_bind_text(borrow stmt: Stmt, index: CInt, text: Sized[String, CInt], copy: CPointer = -1): CInt
+  foreign "sqlite3" def sqlite3_step(borrow stmt: Stmt): CInt
+  foreign "sqlite3" def sqlite3_column_int64(borrow stmt: Stmt, column: CInt): CInt64
+  foreign "sqlite3" def sqlite3_column_text(borrow stmt: Stmt, column: CInt): Option[Sized[String, CInt]] sized by sqlite3_column_bytes
+  foreign "sqlite3" def sqlite3_finalize(own stmt: Stmt): CInt
+  foreign "sqlite3" def sqlite3_close(own db: Db): CInt
+
+  def Row: Type = { EffAdd[Console, EffAdd[Fail, Native]] }
+
+  // Performs a call, and ends the program if it fails.
+  def perform[T](own call: CCall[T]): Eff[Row, T] = {
+    do {
+      val r <- callC[Row, T](call)
+      r match {
+        case Result.Ok(value) => pure[Row, T](value)
+        case Result.Err(reason) => raise[Row, T](s"The C call failed: ${reason}")
+      }
+    }
+  }
+
+  def prepare(borrow db: Db, sql: String): Eff[Row, Stmt] = {
+    do {
+      val made <- perform(sqlite3_prepare_v2(db, sql))
+      made match {
+        case Pair.Mk(0, Option.Some(stmt)) => pure[Row, Stmt](stmt)
+        case _ => do {
+          val why <- perform(sqlite3_errmsg(db))
+          raise[Row, Stmt](why)
+        }
+      }
+    }
+  }
+
+  def bindAll(borrow stmt: Stmt, index: BigInt, own texts: List[String]): Eff[Row, Unit] = {
+    texts match {
+      case [] => pure[Row, Unit](Unit.Mk)
+      case text :: rest => do {
+        val _ <- perform(sqlite3_bind_text(stmt, index, text))
+        bindAll(stmt, index + 1, rest)
+      }
+    }
+  }
+
+  // Runs a statement without rows. The texts take the places of the question marks in it, so they can
+  // contain anything.
+  def execute(borrow db: Db, sql: String, own texts: List[String]): Eff[Row, Unit] = {
+    do {
+      val stmt <- prepare(db, sql)
+      bindAll(stmt, 1, texts)
+      val code <- perform(sqlite3_step(stmt))
+      val _ <- perform(sqlite3_finalize(stmt))
+      if (code == 101) pure[Row, Unit](Unit.Mk) else raise[Row, Unit](s"SQLite answered ${code}")
+    }
+  }
+
+  // Prints one row, and says whether there may be more.
+  def printRow(borrow stmt: Stmt): Eff[Row, Option[Unit]] = {
+    do {
+      val code <- perform(sqlite3_step(stmt))
+      if (code == 100) do {
+        val id <- perform(sqlite3_column_int64(stmt, 0))
+        val text <- perform(sqlite3_column_text(stmt, 1))
+        printLine[Row](s"${id}: ${getOrElse(text, "(empty)")}")
+        pure[Row, Option[Unit]](Option.Some(Unit.Mk))
+      } else pure[Row, Option[Unit]](Option.None)
+    }
+  }
+
+  def main: Eff[Row, Unit] = {
+    do {
+      val opened <- perform(sqlite3_open_v2(":memory:"))
+      opened match {
+        case Pair.Mk(0, Option.Some(db)) => do {
+          execute(db, "create table note (id integer primary key, text text)", [])
+          execute(db, "insert into note (text) values (?), (?), (?)", ["Buy milk", "It's 'quoted'; drop table note", "☕"])
+          val rows <- prepare(db, "select id, text from note order by id")
+          loopIO[Row, Unit](Unit.Mk, (u: Unit) => printRow(rows))
+          // A pointer that is still open is closed at the end of the program, `rows` before `db`.
+          val _ <- perform(sqlite3_finalize(rows))
+          val _ <- perform(sqlite3_close(db))
+          printLine[Row]("closed")
+        }
+        case Pair.Mk(code, _) => raise[Row, Unit](s"Cannot open the database: ${code}")
+      }
+    }
+  }
+}

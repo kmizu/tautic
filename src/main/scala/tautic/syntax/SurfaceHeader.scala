@@ -177,6 +177,9 @@ object SurfaceHeader {
             if (before >= 0 && kind(before) == Ident("private")) hidden += name(i + 1)
             else declarations += name(i + 1)
             i += 2
+          case Ident("foreign") if kind(i + 1).isInstanceOf[StrLit] && kind(i + 2) == Ident("type") =>
+            declarations += name(i + 3)
+            i += 4
           case _ => i = if (close(i) >= 0) close(i) + 1 else i + 1
         }
       }

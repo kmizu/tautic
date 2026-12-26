@@ -28,7 +28,7 @@ function invocation(path, file, mode = 'lsp', output) {
     if (!fs.existsSync(paths.join(root, 'lib'))) throw Error('No bundled runtime. Set tautic.executablePath.');
     const java = onPath(windows ? 'java.exe' : 'java');
     if (!java) throw Error('Install Tautic (https://kmizu.github.io/tautic/) or JDK 25 and restart VS Code.');
-    return { command: java, args: ['-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8',
+    return { command: java, args: ['--enable-native-access=ALL-UNNAMED', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8',
       '-cp', paths.join(root, 'lib', '*'), 'tautic.Main', ...args],
       env: { TAUTIC_STDLIB: paths.join(root, 'stdlib') }
     };

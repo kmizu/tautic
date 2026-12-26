@@ -333,12 +333,17 @@ object Runner {
             case Some((op, fields)) => host.request(op, fields.map {
               case Value.VZLit(n) => n.toString
               case Value.VCtor("Bytes", "Mk", List(items)) =>
-                val bytes = Array.newBuilder[Byte]
-                foreachList(items) {
-                  case Value.VZLit(n) => bytes += n.toByte
-                  case _ => throw new IllegalStateException("invalid byte")
+                bytesOf(items)
+              case values @ Value.VCtor("List", _, _) if op == "CallC" =>
+                val out = Array.newBuilder[AnyRef]
+                foreachList(values) {
+                  case Value.VCtor("CValue", "Null", _) => out += null
+                  case Value.VCtor("CValue", "Number", List(Value.VZLit(n))) => out += n.bigInteger
+                  case Value.VCtor("CValue", "Data", List(Value.VCtor("Bytes", "Mk", List(items)))) => out += bytesOf(items)
+                  case Value.VCtor("CValue", "Text", List(text)) => out += extractString(text)
+                  case _ => throw new IllegalStateException("invalid argument")
                 }
-                bytes.result()
+                out.result()
               case numbers @ Value.VCtor("List", _, _) =>
                 val out = List.newBuilder[String]
                 foreachList(numbers) {
@@ -352,8 +357,13 @@ object Runner {
           }
           val reply =
             if (answer.failure != null) Value.VCtor("HostReply", "Failed", List(Value.VStrLit(answer.failure)))
-            else if (answer.data != null) Value.VCtor("HostReply", "Data", List(Value.VCtor("Bytes", "Mk", List(
-              encodeList(Value.VZType, answer.data.toList.map(b => Value.VZLit(BigInt(b & 255))))))))
+            else if (answer.data != null) Value.VCtor("HostReply", "Data", List(encodeBytes(answer.data)))
+            else if (answer.values != null) Value.VCtor("HostReply", "Values", List(encodeList(Value.VInd("CValue", Nil), answer.values.toList.map {
+              case null => Value.VCtor("CValue", "Null", Nil)
+              case n: java.math.BigInteger => Value.VCtor("CValue", "Number", List(Value.VZLit(BigInt(n))))
+              case b: Array[Byte] => Value.VCtor("CValue", "Data", List(encodeBytes(b)))
+              case s => Value.VCtor("CValue", "Text", List(Value.VStrLit(s.toString)))
+            })))
             else Value.VCtor("HostReply", "Texts", List(encodeStringList(answer.texts.toList)))
           cur = NbE.applyValue(kernelEnv, args.last, reply, fuel)
 
@@ -368,6 +378,17 @@ object Runner {
     }
     result
   }
+
+  private def bytesOf(items: Value): Array[Byte] = {
+    val bytes = Array.newBuilder[Byte]
+    foreachList(items) {
+      case Value.VZLit(n) => bytes += n.toByte
+      case _ => throw new IllegalStateException("invalid byte")
+    }
+    bytes.result()
+  }
+  private def encodeBytes(bytes: Array[Byte]): Value =
+    Value.VCtor("Bytes", "Mk", List(encodeList(Value.VZType, bytes.toList.map(b => Value.VZLit(BigInt(b & 255))))))
 
   private def optionValue(ty: Value, value: Option[Value]): Value = value match {
     case Some(v) => Value.VCtor("Option", "Some", List(ty, v))

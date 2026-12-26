@@ -27,6 +27,14 @@ class LiteralSuite extends FunSuite {
     assertEquals((error.code, error.span.start.line, error.span.start.col), ("E042", 5, 7))
   }
 
+  test("a match reports the missing case when several parts are tested at once") {
+    val d = check("""def f(p: Pair[Option[Nat], Bool]): Nat = {
+      |  p match { case Pair.Mk(Option.Some(x), true) => x  case Pair.Mk(Option.None, _) => 1 }
+      |}""".stripMargin).left.toOption.get
+    assertEquals(d.code, "E071")
+    assert(d.message.contains("False"), d.message)
+  }
+
   test("a literal that is too large for Nat is an error, not a crash") {
     assertEquals(check("def n: Nat = { 2000000000 }").left.toOption.map(_.code), Some("E050"))
   }

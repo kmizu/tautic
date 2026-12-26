@@ -1,0 +1,18 @@
+object ForeignEffect {
+  import Prelude.*
+  import Result.*
+  import Host.*
+  import CTypes.*
+  import Effect.*
+
+  // Functions of C libraries for Eff. CTypes.taut explains the declarations.
+
+  /** Calls the C function. */
+  def callC[E, T](own call: CCall[T]): Eff[E, Result[String, T]]
+    requires (HasEff[Native](E)) = {
+    call match {
+      case CCall.Mk(function, args, reply) =>
+        Eff.Host[E, Result[String, T]](HostOp.CallC(function, args), prove, (r: HostReply) => Eff.Pure[E, Result[String, T]](reply(r)))
+    }
+  }
+}

@@ -329,6 +329,16 @@ object Elaborator {
     case enumDecl: TopDecl.EnumDecl =>
       elaborateTypes(env, List(enumDecl), enumDecl.span)
 
+    case foreign: TopDecl.CaseClassDecl if Foreign.declared(foreign) =>
+      for {
+        closer <- Foreign.closer(foreign)
+        typed <- elaborateTypes(env, List(foreign), foreign.span)
+        next <- elaborateDef(typed, closer)
+      } yield next
+
+    case foreign: TopDecl.DefDecl if Foreign.declared(foreign) =>
+      Foreign.expand(env, foreign).flatMap(elaborateDef(env, _))
+
     case caseClassDecl: TopDecl.CaseClassDecl =>
       elaborateTypes(env, List(caseClassDecl), caseClassDecl.span)
 
@@ -4259,6 +4269,11 @@ object Elaborator {
     } else {
       val scrutVarName = colVarNames(nestedColIdx)
       val remainingCols = colVarNames.patch(nestedColIdx, Nil, 1)
+      // When a row can still fail in another column, the rows after it have to stay in reach.
+      if (rows.length > 1 && rows.exists(_._1.patch(nestedColIdx, Nil, 1).exists {
+          case Pattern.Var(_, _) | Pattern.Wildcard(_) => false
+          case _                                       => true
+        })) return splitColumn(nestedColIdx, colVarNames, rows, span)
       val innerCasesEither = rows.foldRight[Either[Diagnostic, List[MatchCase]]](Right(Nil)) {
         case ((pats, guardOpt, body), accEither) =>
           accEither.flatMap { acc =>
@@ -4274,6 +4289,62 @@ object Elaborator {
         SurfaceExpr.MatchExpr(SurfaceExpr.VarExpr(scrutVarName, span), None, innerCases, span)
       }
     }
+  }
+
+  /** Matches one column. Each constructor or literal in it keeps, in order, the rows that agree with it, and
+   *  `case _` keeps those that accept everything. */
+  private def splitColumn(
+    col: Int,
+    colVarNames: List[String],
+    rows: List[(List[Pattern], Option[SurfaceExpr], SurfaceExpr)],
+    span: Span
+  ): Either[Diagnostic, SurfaceExpr] = {
+    val name = colVarNames(col)
+    val others = colVarNames.patch(col, Nil, 1)
+    // In a column with `Succ`, numbers are constructors too. Otherwise they may be of type BigInt.
+    val written = rows.map(_._1(col))
+    val isNat = written.exists { case Pattern.Ctor(_, "Zero" | "Succ", _, _) => true; case _ => false }
+    val column = written.map {
+      case n: Pattern.NatLit if !isNat => n
+      case other => normalizePattern("", other)
+    }
+    /** What tells two patterns apart, and nothing for a pattern that accepts everything. */
+    def head(p: Pattern): Option[Any] = p match {
+      case Pattern.Wildcard(_) | Pattern.Var(_, _) => None
+      case Pattern.Ctor(_, c, subs, _)             => Some((c, subs.length))
+      case Pattern.NatLit(n, _)                    => Some(BigInt(n))
+      case Pattern.ZLit(n, _)                      => Some(n)
+      case Pattern.StrLit(text, _)                 => Some(text)
+      case other                                   => Some(other)
+    }
+    def bound(p: Pattern, body: SurfaceExpr): SurfaceExpr = p match {
+      case Pattern.Var(user, at) if user != name =>
+        SurfaceExpr.BlockExpr(List(BlockStatement.LocalVal(user, None, SurfaceExpr.VarExpr(name, at), at)), body, at)
+      case _ => body
+    }
+    val all = column.zip(rows)
+    val firsts = column.filter(head(_).nonEmpty).distinctBy(head)
+    val split = firsts.map { first =>
+      val (fields, pattern) = first match {
+        case Pattern.Ctor(owner, c, subs, at) =>
+          val names = subs.indices.toList.map(i => s"${name}_$i")
+          (names, Pattern.Ctor(owner, c, names.map(Pattern.Var(_, at)), at))
+        case literal => (Nil, literal)
+      }
+      val kept = all.collect {
+        case (p, (pats, guard, body)) if head(p).forall(head(first).contains) =>
+          val subs = p match {
+            case Pattern.Ctor(_, _, subs, _) => subs
+            case _                           => fields.map(_ => Pattern.Wildcard(p.span))
+          }
+          (subs ++ pats.patch(col, Nil, 1), guard, bound(p, body))
+      }
+      compileSubpatternMatrix(fields ++ others, kept, span).map(MatchCase(pattern, _, first.span))
+    }
+    val rest = all.collect { case (p, (pats, guard, body)) if head(p).isEmpty => (pats.patch(col, Nil, 1), guard, bound(p, body)) }
+    val default = Option.when(rest.nonEmpty)(compileSubpatternMatrix(others, rest, span).map(MatchCase(Pattern.Wildcard(span), _, span)))
+    (split ++ default).foldRight[Either[Diagnostic, List[MatchCase]]](Right(Nil))((c, acc) => c.flatMap(x => acc.map(x :: _)))
+      .map(SurfaceExpr.MatchExpr(SurfaceExpr.VarExpr(name, span), None, _, span))
   }
 
   private def normalizePattern(indName: String, pat: Pattern): Pattern = pat match {
