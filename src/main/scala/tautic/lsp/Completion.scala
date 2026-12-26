@@ -222,7 +222,7 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
   }
 
   private def declarations: List[Item] =
-    List("def", "property", "enum", "case class", "object", "import", "val", "partial def", "private def", "mutual", "machine", "axiom")
+    List("def", "property", "enum", "case class", "object", "import", "val", "partial def", "private def", "mutual", "machine", "axiom", "trait", "given")
       .map(Item(_, Kind.Keyword)) ++
       SyntaxGuide.templates.filter(t => DeclarationTemplates(t.label)).map(t => Item(t.label, Kind.Snippet, t.detail, t.text, rank = 1))
 

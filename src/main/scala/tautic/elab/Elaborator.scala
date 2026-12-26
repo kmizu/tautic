@@ -69,6 +69,8 @@ final case class ElabEnv(
   recordFields: Map[String, List[String]] = Map.empty,
   simpRules: List[String] = Nil,
   hintRules: List[String] = Nil,
+  traits: Set[String] = Set.empty,
+  givens: List[String] = Nil,
   wfHints: List[String] = Nil,
   noExtractNames: Set[String] = Set.empty,
   loadedModules: Set[String] = Set.empty,
@@ -400,7 +402,8 @@ object Elaborator {
         var updatedEnv = env.copy(
           kernelEnv = checkedKernelEnv,
           implicitParamCounts = env.implicitParamCounts ++ paramCounts,
-          recordFields = env.recordFields ++ decls.collect { case c: TopDecl.CaseClassDecl => c.name -> c.fields.map(_.name) }
+          recordFields = env.recordFields ++ decls.collect { case c: TopDecl.CaseClassDecl => c.name -> c.fields.map(_.name) },
+          traits = env.traits ++ enums.filter(_.annotations.exists(_.name == "trait")).map(_.name)
         )
         for (ind <- block; ctor <- ind.constructors) {
           updatedEnv = updatedEnv
@@ -641,7 +644,7 @@ object Elaborator {
             directives = envAfterBody.directives
           )
           val zonkedBody = metaCtx.zonk(elabBody, localCtx.depth)
-          checkAllMetasSolved(metaCtx, decl.span) match {
+          checkAllMetasSolved(env, metaCtx, decl.span) match {
             case Left(err) => break(Left(err))
             case Right(()) => ()
           }
@@ -681,7 +684,7 @@ object Elaborator {
             }
             currentEnv = envAfterBody
             val zonkedBody = metaCtx.zonk(elabBody, localCtx.depth)
-            checkAllMetasSolved(metaCtx, decl.span) match {
+            checkAllMetasSolved(env, metaCtx, decl.span) match {
               case Left(err) => break(Left(err))
               case Right(()) => ()
             }
@@ -706,7 +709,7 @@ object Elaborator {
             }
             currentEnv = envAfterBody.copy(localRecursiveNames = currentEnv.localRecursiveNames)
             val zonkedBody = metaCtx.zonk(elabBody, recCtx.depth)
-            checkAllMetasSolved(metaCtx, decl.span) match {
+            checkAllMetasSolved(env, metaCtx, decl.span) match {
               case Left(err) => break(Left(err))
               case Right(()) => ()
             }
@@ -756,6 +759,9 @@ object Elaborator {
             }
             if (decl.annotations.exists(_.name == "hint")) {
               updated = updated.copy(hintRules = decl.name :: updated.hintRules)
+            }
+            if (decl.annotations.exists(_.name == "given")) {
+              updated = updated.copy(givens = decl.name :: updated.givens)
             }
             if (decl.annotations.exists(_.name == "wf")) {
               updated = updated.copy(wfHints = decl.name :: updated.wfHints)
@@ -912,7 +918,7 @@ object Elaborator {
         collectedHoles = envAfter.holes
         collectedDirectives = envAfter.directives
         val zonkedBody = metaCtx.zonk(elabBody, s.localCtx.depth)
-        checkAllMetasSolved(metaCtx, s.decl.span) match {
+        checkAllMetasSolved(env, metaCtx, s.decl.span) match {
           case Left(err) => break(Left(err))
           case Right(()) => ()
         }
@@ -965,7 +971,7 @@ object Elaborator {
       }
       currentEnv = currentEnv.copy(holes = envAfter.holes, directives = envAfter.directives)
       val zonkedBody = metaCtx.zonk(elabBody, recCtx.depth)
-      checkAllMetasSolved(metaCtx, s.decl.span) match {
+      checkAllMetasSolved(env, metaCtx, s.decl.span) match {
         case Left(err) => break(Left(err))
         case Right(()) => ()
       }
@@ -1134,7 +1140,7 @@ object Elaborator {
       case Right(res) => res
     }
     val measureCore = metaCtx.zonk(measureRaw, m)
-    checkAllMetasSolved(metaCtx, measureExpr.span) match {
+    checkAllMetasSolved(env, metaCtx, measureExpr.span) match {
       case Left(err) => break(Left(err))
       case Right(()) => ()
     }
@@ -1208,7 +1214,7 @@ object Elaborator {
       case Right(res) => res
     }
     val zonkedBody = bodyMetaCtx.zonk(elabBody, innerCtx.depth)
-    checkAllMetasSolved(bodyMetaCtx, decl.span) match {
+    checkAllMetasSolved(env, bodyMetaCtx, decl.span) match {
       case Left(err) => break(Left(err))
       case Right(()) => ()
     }
@@ -1516,7 +1522,7 @@ object Elaborator {
           res <- checkExpr(env, metaCtx, LocalCtx.empty, decl.value, valType)
           (bodyRaw, envAfter) = res
           body = metaCtx.zonk(bodyRaw, 0)
-          _ <- checkAllMetasSolved(metaCtx, decl.span)
+          _ <- checkAllMetasSolved(env, metaCtx, decl.span)
           checkedKernel <- TypeChecker
             .checkDef(envAfter.kernelEnv, decl.name, valType, body, transparent = true, isProperty = false)
             .left
@@ -1529,7 +1535,7 @@ object Elaborator {
           (bodyRaw, inferredTyRaw, envAfter) = res
           body = metaCtx.zonk(bodyRaw, 0)
           valType = metaCtx.zonk(inferredTyRaw, 0)
-          _ <- checkAllMetasSolved(metaCtx, decl.span)
+          _ <- checkAllMetasSolved(env, metaCtx, decl.span)
           checkedKernel <- TypeChecker
             .checkDef(envAfter.kernelEnv, decl.name, valType, body, transparent = true, isProperty = false)
             .left
@@ -1732,7 +1738,7 @@ object Elaborator {
             if kind == "reach" || kind == "always" =>
           val metaCtx = new MetaContext()
           inferExpr(env, metaCtx, LocalCtx.empty, predExpr).flatMap { case (pRaw, _, nextEnv) =>
-            checkAllMetasSolved(metaCtx, predExpr.span).map { _ =>
+            checkAllMetasSolved(env, metaCtx, predExpr.span).map { _ =>
               val predicate = metaCtx.zonk(pRaw, 0)
               val mode = if (kind == "reach") ModelCheckMode.Reach(predicate) else ModelCheckMode.Always(predicate)
               (mName, mode, nextEnv)
@@ -1909,6 +1915,7 @@ object Elaborator {
     expectedType: Term
   ): Either[Diagnostic, (Term, ElabEnv)] = {
     val result = checkExprNode(env, metaCtx, localCtx, expr, expectedType)
+    if (result.isRight) Instances.solveKnown(env, metaCtx)
     for (positions <- env.positions; (term, _) <- result) positions.record(term, expr.span)
     result
   }
@@ -1924,6 +1931,31 @@ object Elaborator {
     val expectedVal = evalToValue(env.kernelEnv, localCtx, zonkedExpected)
 
     expr match {
+      // The members of a `given`, in any order.
+      case SurfaceExpr.RecordCopyExpr(SurfaceExpr.VarExpr(tautic.syntax.Parser.`givenMembers`, _), members, span) =>
+        expectedVal match {
+          case Value.VInd(name, args) if env.traits(name) =>
+            val wanted = env.recordFields(name)
+            val missing = wanted.filterNot(members.map(_._1).contains)
+            val unknown = members.map(_._1).filterNot(wanted.contains)
+            val repeated = members.map(_._1).diff(wanted)
+            if (missing.nonEmpty || unknown.nonEmpty || repeated.nonEmpty) {
+              val problems = List("is missing" -> missing, "does not have" -> unknown, "repeats" -> repeated.diff(unknown))
+              Left(Diagnostic(Diagnostic.Severity.Error, "E073", problems.collect { case (what, names) if names.nonEmpty =>
+                if (what == "does not have") s"'$name' does not have ${names.mkString(", ")}" else s"This given $what ${names.mkString(", ")}" }.mkString(". "), span))
+            } else {
+              val ind = env.kernelEnv.inductives(name)
+              val params = args.map(NbE.quote(env.kernelEnv, localCtx.depth, _, new NbE.Fuel()))
+              val ctor = ind.constructors.head
+              val ctorType = Term.pis(ind.instantiateFields(ctor, params), Term.shift(Term.apps(Term.Ind(name), params), ctor.arity))
+              applyArgsList(env, metaCtx, localCtx, Term.apps(Term.Ctor(name, ctor.name), params), ctorType,
+                wanted.map(members.toMap), span).map((term, _, next) => (term, next))
+            }
+          case _ =>
+            Left(Diagnostic(Diagnostic.Severity.Error, "E073",
+              s"A given with members needs a trait as its type, found '${Pretty.show(zonkedExpected, localCtx.names)}'", span))
+        }
+
       case SurfaceExpr.HoleExpr(nameOpt, _) if metaCtx.holesAreGoals =>
         Right((metaCtx.freshGoal(localCtx, zonkedExpected, nameOpt), env))
 
@@ -2326,6 +2358,8 @@ object Elaborator {
     expr: SurfaceExpr
   ): Either[Diagnostic, (Term, Term, ElabEnv)] = {
     val result = inferExprNode(env, metaCtx, localCtx, expr)
+    Instances.locate(metaCtx, expr.span)
+    if (result.isRight) Instances.solveKnown(env, metaCtx)
     for (positions <- env.positions; (term, _, _) <- result) positions.record(term, expr.span)
     result
   }
@@ -2834,7 +2868,7 @@ object Elaborator {
         val impCount = env.implicitParamCounts.getOrElse(name, 0)
         val (applied, appliedTy) =
           if (impCount > 0 && env.localRecursiveNames.contains(name))
-            insertImplicitMetas(env.kernelEnv, metaCtx, localCtx, baseTerm, varType, impCount)
+            insertImplicitMetas(env, metaCtx, localCtx, baseTerm, varType, impCount)
           else (baseTerm, varType)
         return Right((applied, appliedTy, env))
       } else {
@@ -2859,7 +2893,7 @@ object Elaborator {
       if (env.ownership.get(callee).exists(_.restricted)) {
         val ty = env.kernelEnv.lookupConstType(callee).get
         val (term, result) = if (insertImplicits)
-          insertImplicitMetas(env.kernelEnv, metaCtx, localCtx, Term.Const(callee), ty,
+          insertImplicitMetas(env, metaCtx, localCtx, Term.Const(callee), ty,
             env.implicitParamCounts.getOrElse(callee, 0))
         else (Term.Const(callee), ty)
         return Right((term, result, env))
@@ -2872,7 +2906,7 @@ object Elaborator {
         val baseTerm = Term.Const(name)
         val (term, ty) =
           if (insertImplicits)
-            insertImplicitMetas(env.kernelEnv, metaCtx, localCtx, baseTerm, constTy, env.implicitParamCounts.getOrElse(name, 0))
+            insertImplicitMetas(env, metaCtx, localCtx, baseTerm, constTy, env.implicitParamCounts.getOrElse(name, 0))
           else (baseTerm, constTy)
         return Right((term, ty, env))
       case None => ()
@@ -2902,7 +2936,7 @@ object Elaborator {
         val ctorTy = ind.ctorType(ctor)
         val (term, ty) =
           if (insertImplicits)
-            insertImplicitMetas(env.kernelEnv, metaCtx, localCtx, baseTerm, ctorTy, ind.numParams)
+            insertImplicitMetas(env, metaCtx, localCtx, baseTerm, ctorTy, ind.numParams)
           else (baseTerm, ctorTy)
         return Right((term, ty, env))
       case Some(multiple) if multiple.length > 1 =>
@@ -2976,9 +3010,11 @@ object Elaborator {
             val baseTerm = Term.Ctor(qualName, member)
             val ctorTy = ind.ctorType(ctor)
             val (term, ty) =
-              if (insertImplicits) insertImplicitMetas(env.kernelEnv, metaCtx, localCtx, baseTerm, ctorTy, ind.numParams)
+              if (insertImplicits) insertImplicitMetas(env, metaCtx, localCtx, baseTerm, ctorTy, ind.numParams)
               else (baseTerm, ctorTy)
             return Right((term, ty, env))
+          case None if env.traits(qualName) && env.recordFields(qualName).contains(member) =>
+            return elaborateTraitMember(env, metaCtx, localCtx, qualName, Nil, member, span)
           case None if env.loadedModules.contains(qualName) && env.kernelEnv.contains(member) =>
             return resolveIdentifier(env, metaCtx, localCtx, member, insertImplicits, span)
           case None =>
@@ -3004,40 +3040,9 @@ object Elaborator {
       normRecvType match {
         case Value.VInd(indName, allArgs) if env1.recordFields.contains(indName) =>
           val fields = env1.recordFields(indName)
-          val fieldIdx = fields.indexOf(member)
-          if (fieldIdx >= 0) {
-            val ind = env1.kernelEnv.inductives(indName)
-            val ctor = ind.constructors.head
-            val params = allArgs.take(ind.numParams).map(NbE.quote(env1.kernelEnv, localCtx.depth, _, fuel))
-            val instFields = ind.instantiateFields(ctor, params)
-            val fieldTy = instFields(fieldIdx).ty
-            // Check non-dependent field type (or simple projection)
-            val resultTy =
-              if ((0 until fieldIdx).exists(i => Term.freeVarOccurs(fieldTy, i))) {
-                // Substitute earlier fields via projections!
-                val earlierProjs = (0 until fieldIdx).toList.map { prevIdx =>
-                  val prevMotive = Term.Lam("_s", Term.apps(Term.Ind(indName), params), Term.shift(instFields(prevIdx).ty, 1))
-                  Term.Match(
-                    indName,
-                    params,
-                    prevMotive,
-                    recvTerm,
-                    List(MatchBranch(ctor.name, fields, Term.Var(fields.length - 1 - prevIdx)))
-                  )
-                }
-                Term.substMany(fieldTy, earlierProjs)
-              } else {
-                Term.shift(fieldTy, -fieldIdx, fieldIdx)
-              }
-            val motive = Term.Lam("_s", Term.apps(Term.Ind(indName), params), Term.shift(resultTy, 1))
-            val projMatch = Term.Match(
-              indName,
-              params,
-              motive,
-              recvTerm,
-              List(MatchBranch(ctor.name, fields, Term.Var(fields.length - 1 - fieldIdx)))
-            )
-            projMatchOpt = Some((projMatch, resultTy))
+          if (fields.contains(member)) {
+            val params = allArgs.take(env1.kernelEnv.inductives(indName).numParams).map(NbE.quote(env1.kernelEnv, localCtx.depth, _, fuel))
+            projMatchOpt = Records.project(env1, recvTerm, indName, params, member)
           }
         case _ => ()
       }
@@ -3055,17 +3060,46 @@ object Elaborator {
           val function = env1.names.global(member)
           if (env1.kernelEnv.lookupConstType(function).isDefined) {
             elaborateCall(env1, metaCtx, localCtx, SurfaceExpr.VarExpr(function, span), List(receiver), span)
-          } else {
-            Left(
+          } else env1.traits.filter(t => env1.recordFields(t).contains(member)).toList.sorted match {
+            // `x.combine(y)` for a method of a trait: `Monoid.combine(x, y)`
+            case List(name) =>
+              elaborateCall(env1, metaCtx, localCtx,
+                SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr(name, span), member, span), List(receiver), span)
+            case several => Left(
               Diagnostic(
                 Diagnostic.Severity.Error,
                 "E063",
                 s"No field or function '$member' applicable to value of type '${Pretty.show(metaCtx.zonk(recvType, localCtx.depth), localCtx.names)}'",
-                span
+                span,
+                hint = Option.when(several.nonEmpty)(s"Several traits have it. Write ${several.map(t => s"$t.$member").mkString(" or ")}")
               )
             )
           }
       }
+    }
+  }
+
+  /** `Monoid.combine` with the instance left out, as if it were a function with a `using` parameter. */
+  private def elaborateTraitMember(
+    env: ElabEnv,
+    metaCtx: MetaContext,
+    localCtx: LocalCtx,
+    name: String,
+    typeArgs: List[SurfaceExpr],
+    member: String,
+    span: Span
+  ): Either[Diagnostic, (Term, Term, ElabEnv)] = {
+    val ind = env.kernelEnv.inductives(name)
+    val applied =
+      if (typeArgs.isEmpty) Right(insertImplicitMetas(env, metaCtx, localCtx, Term.Ind(name), ind.fullType, ind.numParams) -> env)
+      else if (typeArgs.length != ind.numParams)
+        Left(Diagnostic(Diagnostic.Severity.Error, "E065", s"'$name' has ${ind.numParams} type parameter(s), got ${typeArgs.length}", span))
+      else applyArgsList(env, metaCtx, localCtx, Term.Ind(name), ind.fullType, typeArgs, span).map((t, ty, next) => (t, ty) -> next)
+    applied.map { case ((self, _), next) =>
+      val instance = metaCtx.freshMeta(localCtx.depth, self, Some(name))
+      metaCtx.wanted = (MetaContext.metaId(instance), localCtx) :: metaCtx.wanted
+      val (term, ty) = Records.project(next, instance, name, Term.splitApps(self)._2, member).get
+      (term, ty, next)
     }
   }
 
@@ -3077,6 +3111,12 @@ object Elaborator {
     typeArgs: List[SurfaceExpr],
     span: Span
   ): Either[Diagnostic, (Term, Term, ElabEnv)] = {
+    callee match {
+      case SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr(name, _), member, s)
+          if env.traits(name) && env.recordFields(name).contains(member) && !localCtx.entries.exists(_.name == name) =>
+        return elaborateTraitMember(env, metaCtx, localCtx, name, typeArgs, member, s)
+      case _ => ()
+    }
     val headRes: Either[Diagnostic, (Term, Term, ElabEnv)] = callee match {
       case SurfaceExpr.VarExpr(name, s) =>
         resolveIdentifier(env, metaCtx, localCtx, name, insertImplicits = false, s)
@@ -3126,7 +3166,7 @@ object Elaborator {
                 case _                                => env.implicitParamCounts.getOrElse(wf.fnName, 0)
               }
             val (fnWithImplicits, tyAfterImplicits) =
-              if (impCount > 0) insertImplicitMetas(env.kernelEnv, metaCtx, localCtx, wfSelfBase, wfSelfType, impCount)
+              if (impCount > 0) insertImplicitMetas(env, metaCtx, localCtx, wfSelfBase, wfSelfType, impCount)
               else (wfSelfBase, wfSelfType)
 
             return applyArgsList(env, metaCtx, localCtx, fnWithImplicits, tyAfterImplicits, allSurfaceArgs, span).flatMap {
@@ -3315,7 +3355,7 @@ object Elaborator {
   }
 
   private def insertImplicitMetas(
-    kernelEnv: KernelEnv,
+    env: ElabEnv,
     metaCtx: MetaContext,
     localCtx: LocalCtx,
     baseTerm: Term,
@@ -3324,6 +3364,7 @@ object Elaborator {
   ): (Term, Term) = {
     var curTerm = baseTerm
     var curType = baseType
+    val kernelEnv = env.kernelEnv
     var remaining = count
     val fuel = new NbE.Fuel()
     val evalEnv = NbE.buildEvalEnv(kernelEnv, localCtx, fuel)
@@ -3334,6 +3375,8 @@ object Elaborator {
         case Value.VPi(name, domVal, codClosure) =>
           val domTerm = NbE.quote(kernelEnv, localCtx.depth, domVal, fuel)
           val meta = metaCtx.freshMeta(localCtx.depth, domTerm, Some(name))
+          if (Instances.traitOf(env, domTerm).nonEmpty)
+            metaCtx.wanted = (MetaContext.metaId(meta), localCtx) :: metaCtx.wanted
           curTerm = Term.App(curTerm, meta)
           val metaVal = NbE.evaluate(kernelEnv, evalEnv, meta, fuel)
           val nextTyVal = NbE.applyClosure(kernelEnv, codClosure, metaVal, fuel)
@@ -4126,7 +4169,7 @@ object Elaborator {
     if (env.kernelEnv.contains(name)) Right(())
     else Left(Diagnostic(Diagnostic.Severity.Error, "E080", s"Operator requires '$name' to be in scope (try 'import Prelude.*')", span))
 
-  private def checkAllMetasSolved(metaCtx: MetaContext, span: Span): Either[Diagnostic, Unit] = {
+  private def checkAllMetasSolved(env: ElabEnv, metaCtx: MetaContext, span: Span): Either[Diagnostic, Unit] = Instances.solveAll(env, metaCtx, span).flatMap { _ =>
     val unsolved = metaCtx.unsolvedEntries
     if (unsolved.isEmpty) Right(())
     else {
