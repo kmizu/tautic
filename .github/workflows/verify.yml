@@ -42,6 +42,11 @@ jobs:
       - name: Check formatting
         if: matrix.check == 'sources'
         run: sbt -batch "run fmt --check ."
+      # The release tests the grammar too, but a pull request that only adds a source does not run it.
+      - name: Check that the grammar for editors reads every source
+        if: matrix.check == 'sources'
+        working-directory: editors/tree-sitter-tautic
+        run: npx --yes tree-sitter-cli@0.27.3 parse --quiet ../../stdlib/*.taut ../../examples/*.taut
       - name: Check ownership of run-time values
         if: matrix.check == 'sources'
         run: sbt -batch "run own stdlib examples web/Welcome.taut"
