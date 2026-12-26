@@ -228,6 +228,12 @@ WSL の Ubuntu で [C 版の親を遅くした試験](scripts/measure_group.py)�
 
 Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍から 1.1 倍、Rust の 4.1 倍から 1.5 倍になった（同じデータ構造どうし、5 回の中央値）。Go に大差で勝つ `strbuild` は Go 側が文字列を毎回複製するためなので、これを除いた Go との比は 1.6 倍になる。配列やハッシュマップを使う普通の Go、Rust と比べると、まだ 3.8 倍と 4.9 倍かかる。次は、標準ライブラリに配列とハッシュマップを加える。
 
+## 第61段階　TLS
+
+- `netStartTls` は、TCP の接続を途中から暗号化する。LLVM 出力はシステムのライブラリ（OpenSSL、Secure Transport、Schannel）を、JAR と `tautic run` は Java の機能を使う。[使い方](docs/ja/EFFECTS.md#tls)。
+- サーバーの証明書を必ず確かめる。検査を止める方法はない。
+- 対応しているのはクライアント側だけ。次は、HTTP と PostgreSQL のクライアントで使えるようにする。
+
 ## 第60段階　PostgreSQL
 
 - [Postgres](stdlib/Postgres.taut) は、C のライブラリを使わずに PostgreSQL と通信する。引数のある文、トランザクション、多数の行の一括登録を扱う。[使い方](docs/ja/DATA_LIBRARY.md#postgresql)。

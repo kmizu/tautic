@@ -9,7 +9,7 @@ extern const int32_t taut_main_kind,
   taut_tag_io_Host, taut_tag_host_ReadInput, taut_tag_host_PrintError, taut_tag_host_SetExitCode, taut_tag_host_GetEnv,
   taut_tag_host_Now, taut_tag_host_AppendFile, taut_tag_host_DeleteFile, taut_tag_host_ListFiles,
   taut_tag_host_ReadBytes, taut_tag_host_WriteBytes, taut_tag_host_RandomBytes, taut_tag_host_Connect,
-  taut_tag_host_Listen, taut_tag_host_Accept, taut_tag_host_Receive, taut_tag_host_Send, taut_tag_host_SendSome, taut_tag_host_Ready, taut_tag_host_Close,
+  taut_tag_host_Listen, taut_tag_host_Accept, taut_tag_host_Receive, taut_tag_host_Send, taut_tag_host_SendSome, taut_tag_host_Ready, taut_tag_host_Close, taut_tag_host_StartTls,
   taut_tag_reply_Failed, taut_tag_reply_Texts, taut_tag_reply_Data;
 
 static int taut_argc;
@@ -300,13 +300,14 @@ static const char *taut_net_send(V id, V bytes, V wait);
 static const char *taut_net_send_some(V id, V bytes, V *out);
 static void taut_net_ready(V reading, V writing, V timeout, V *out);
 static int taut_net_close(V id);
+static const char *taut_net_start_tls(V id, V host, V roots, V wait);
 static const char *taut_random_bytes(V count, V *out);
 
 /* Answers a request of `Host.taut`. */
 static V taut_request(V op) {
   int tag = IS_WORD(op) ? (int)(op >> 1) : PTR(taut_head, op)->tag;
   /* The reply is a text, a list of texts, bytes or the reason for a failure. */
-  V f[3], text = TAUT_NONE, data = TAUT_NONE, list = WORD(taut_tag_nil);
+  V f[4], text = TAUT_NONE, data = TAUT_NONE, list = WORD(taut_tag_nil);
   const char *failure = NULL;
   int ok = 1;
   uint32_t n = IS_WORD(op) ? 0 : PTR(taut_head, op)->n;
@@ -364,6 +365,7 @@ static V taut_request(V op) {
   else if (tag == taut_tag_host_SendSome) failure = taut_net_send_some(f[0], f[1], &list);
   else if (tag == taut_tag_host_Ready) taut_net_ready(f[0], f[1], f[2], &list);
   else if (tag == taut_tag_host_Close) failure = taut_net_close(f[0]) ? NULL : "closed";
+  else if (tag == taut_tag_host_StartTls) failure = taut_net_start_tls(f[0], f[1], f[2], f[3]);
   else taut_panic("Unknown request");
   for (uint32_t i = 0; i < n; i++) taut_drop(f[i]);
   if (!ok && !failure) failure = "failed";

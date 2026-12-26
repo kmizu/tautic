@@ -1501,7 +1501,7 @@ object LlvmEmitter {
     List("Pure", "Raise", "Print", "PrintLine", "ReadLine", "ReadFile", "WriteFile", "GetArgs", "ReplaceFile",
       "CompareReplace", "FoldLines", "ReadBoth", "StreamGroup", "Local", "Host").map(c => (s"io_$c", "IO", c)) ++
     List("ReadInput", "PrintError", "SetExitCode", "GetEnv", "Now", "AppendFile", "DeleteFile", "ListFiles", "ReadBytes", "WriteBytes",
-      "RandomBytes", "Connect", "Listen", "Accept", "Receive", "Send", "SendSome", "Ready", "Close").map(c => (s"host_$c", "HostOp", c)) ++
+      "RandomBytes", "Connect", "Listen", "Accept", "Receive", "Send", "SendSome", "Ready", "Close", "StartTls").map(c => (s"host_$c", "HostOp", c)) ++
     List("Failed", "Texts", "Data").map(c => (s"reply_$c", "HostReply", c))
 
   /** The calling convention of `SLOW` functions in `value.c`. */

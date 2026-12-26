@@ -71,6 +71,7 @@ object Effect {
       case HostOp.SendSome(_, _) => Network
       case HostOp.Ready(_, _, _) => Network
       case HostOp.Close(_) => Network
+      case HostOp.StartTls(_, _, _, _) => Network
     }
   }
 

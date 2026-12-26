@@ -30,6 +30,7 @@ object Host {
     case SendSome(connection: BigInt, bytes: Bytes)
     case Ready(reading: List[BigInt], writing: List[BigInt], timeout: BigInt)
     case Close(socket: BigInt)
+    case StartTls(connection: BigInt, host: String, roots: String, timeout: BigInt)
   }
 
   /** The answer to a request. `reason` is one word or two, such as "refused". */

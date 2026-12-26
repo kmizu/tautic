@@ -40,7 +40,7 @@ public final class HostOps {
   /** Whether a request can wait for another thread of the program, so that it must not hold a lock. */
   public static boolean waits(String op) {
     return switch (op) {
-      case "Connect", "Listen", "Accept", "Receive", "Send", "SendSome", "Ready", "Close" -> true;
+      case "Connect", "Listen", "Accept", "Receive", "Send", "SendSome", "Ready", "Close", "StartTls" -> true;
       default -> false;
     };
   }
@@ -127,6 +127,9 @@ public final class HostOps {
           return Reply.of(Sockets.ready((String) args[0], (String) args[1], number(args[2])));
         case "Close":
           Sockets.close(number(args[0]));
+          return Reply.of();
+        case "StartTls":
+          Sockets.startTls(number(args[0]), (String) args[1], (String) args[2], number(args[3]));
           return Reply.of();
         default:
           return Reply.failed("unavailable");

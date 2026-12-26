@@ -431,6 +431,55 @@ class LlvmSuite extends FunSuite {
     }
   }
 
+  private def tlsOutput(sum: Int) = s"""error: untrusted
+    |error: untrusted
+    |error: invalid
+    |error: invalid
+    |error: failed
+    |error: timeout
+    |ok
+    |error: invalid
+    |0 ready
+    |error: timeout
+    |1 ready
+    |<hé>
+    |1 ready
+    |<llo>
+    |0 ready
+    |1 ready
+    |ok
+    |<sum $sum>
+    |<>
+    |1 ready
+    |ok
+    |ok
+    |<sum $sum>
+    |<>
+    |1 ready
+    |ok
+    |<cut>
+    |error: closed
+    |1 ready
+    |""".stripMargin.replace("\r\n", "\n")
+
+  for ((name, backend) <- List("LLVM" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None))
+    test(s"programs use TLS with $name") {
+      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      withDir { dir =>
+        val program = command(resources.resolve("Tls.taut"), dir, backend)
+        // Without a slow evaluator, the long message is larger than what the system takes at once.
+        val doublings = if (backend.isEmpty) 3 else 15
+        val sum = (0 until (100 << doublings)).foldLeft(0L)((s, n) => (s * 31 + (n % 100) * (n % 100) % 251) % 1000003).toInt
+        for (protocols <- List(Array("TLSv1.3", "TLSv1.2"), Array("TLSv1.2"))) {
+          val server = new TlsServer(dir, protocols)
+          try {
+            val (exit, text) = execute((program ++ List(server.port.toString, server.openPort.toString, server.authority.toString, doublings.toString))*)
+            assertEquals((exit, text.replace("\r\n", "\n")), (0, tlsOutput(sum)), protocols.mkString(", "))
+          } finally server.close()
+        }
+      }
+    }
+
   /** The command that runs a program with this backend, or with the evaluator. */
   private def command(file: Path, dir: Path, backend: Option[CompileBackend]): List[String] = backend match {
     case Some(CompileBackend.Llvm) => List(build(file, dir.resolve("app")).toString)

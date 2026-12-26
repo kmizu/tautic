@@ -196,11 +196,50 @@ They work in `tautic run`, LLVM output and JARs. `tautic compile` refuses a prog
 | `netWrite(connection, bytes, timeout)` | `Unit`, after all the bytes were handed to the system |
 | `netWriteSome(connection, bytes)` | `BigInt`: how many bytes were sent without waiting |
 | `netReady(reading, writing, timeout)` | `List[BigInt]`: the sockets that can be used without waiting, among two lists of `connection.socket` and `listener.socket` |
+| `netStartTls(connection, host, timeout)` | `Unit`, after the connection became private. See [TLS](#tls). |
 | `netClose(connection)`, `netStop(listener)` | No result |
 
-A timeout is in milliseconds, and 0 sets no limit. Every result is a `Result[String, ...]` whose error is one of these texts on every system: `timeout`, `refused`, `unknown host`, `unreachable`, `in use`, `denied`, `closed`, `invalid`, `unavailable`, `failed`. [Sockets.taut](../stdlib/Sockets.taut) explains them.
+A timeout is in milliseconds, and 0 sets no limit. Every result is a `Result[String, ...]` whose error is one of these texts on every system: `timeout`, `refused`, `unknown host`, `unreachable`, `in use`, `denied`, `closed`, `invalid`, `untrusted`, `unavailable`, `failed`. [Sockets.taut](../stdlib/Sockets.taut) explains them.
 
-[EchoServer](../examples/EchoServer.taut) serves many connections at a time with `netReady` and `loopIO`. `tautic test` and the simulated system have no network and answer with `unavailable`. TLS is not supported yet.
+[EchoServer](../examples/EchoServer.taut) serves many connections at a time with `netReady` and `loopIO`. `tautic test` and the simulated system have no network and answer with `unavailable`.
+
+### TLS
+
+`netStartTls` turns a connection from `netConnect` into a private one. After it, `netRead`, `netWrite`, `netWriteSome` and `netReady` work as before, and everything they send and receive is encrypted.
+
+```tautic
+do {
+  val opened <- netConnect("example.com", 443, 5000)
+  opened match {
+    case Result.Ok(connection) => do {
+      val secured <- netStartTls(connection, "example.com", 5000)
+      printLine(secured match {
+        case Result.Ok(_) => "The connection is private."
+        case Result.Err(reason) => reason
+      })
+      netClose(connection)
+    }
+    case Result.Err(reason) => printLine(reason)
+  }
+}
+```
+
+- The certificate of the server has to be valid for `host` and come from an authority that the computer trusts. If not, the result is `untrusted`. There is no way to turn this check off.
+- `netStartTlsWith(connection, host, roots, timeout)` is for a server with a private authority. `roots` is a PEM text with the only certificates to trust.
+- After a failure, close the connection.
+- An end of the connection that the server did not announce gives `closed` and not an empty `Bytes`, because somebody else can have cut the connection.
+- A program can start TLS in the middle of a conversation, as the protocols of databases and mail servers need.
+
+Programs use the TLS of the system, so its updates also protect them. TLS 1.2 is the oldest version.
+
+| Program | Library | Trusted authorities |
+|---|---|---|
+| LLVM on Linux | OpenSSL 3 or 1.1, which most systems have. Without it, the result is `unavailable`. | Those of OpenSSL |
+| LLVM on macOS | Secure Transport, up to TLS 1.2 | Those of the system |
+| LLVM on Windows | Schannel | Those of the system |
+| JAR and `tautic run` | Java | Those of Java |
+
+Only the client side is supported. A public server needs a proxy such as nginx in front of it.
 
 ## Streaming and cooperative updates
 

@@ -16,7 +16,8 @@ object Sockets {
   //   "denied"        the system does not allow it
   //   "closed"        the socket is closed, or the other side ended the connection early
   //   "invalid"       an argument is outside its range
-  //   "unavailable"   this program runs without a network, as in a simulation
+  //   "untrusted"     the certificate of the server is not valid for the host
+  //   "unavailable"   this program runs without a network, as in a simulation, or the system has no TLS
   //   "failed"        anything else
   // =========================================================================
 

@@ -358,6 +358,7 @@ object NativeCompiler {
              |        case HostOp.SendSome(socket, bytes) => ask("SendSome", socket.toString, raw(bytes))
              |        case HostOp.Ready(reading, writing, timeout) => ask("Ready", numbers(reading), numbers(writing), timeout.toString)
              |        case HostOp.Close(socket) => ask("Close", socket.toString)
+             |        case HostOp.StartTls(socket, host, roots, wait) => ask("StartTls", socket.toString, host, roots, wait.toString)
              |      }
              |      drive(next(if (reply.failure != null) HostReply.Failed(reply.failure)
              |        else if (reply.data != null) HostReply.Data(Bytes(reply.data.foldRight[List[BigInt]](List.Nil[BigInt]())((h, t) => List.Cons[BigInt](BigInt(h & 255), t))))
@@ -587,7 +588,7 @@ object NativeCompiler {
       try {
         // Include only the host primitive needed by this driver, without the compiler.
         val helpers = (if (usesAtomicFiles(extracted)) List("AtomicFiles") else Nil) ++
-          (if (hasRequests(extracted)) List("HostOps", "HostOps$Reply", "Sockets", "Sockets$Failure") else Nil)
+          (if (hasRequests(extracted)) List("HostOps", "HostOps$Reply", "Sockets", "Sockets$Failure", "Tls", "Tls$1") else Nil)
         for (helper <- helpers) {
           val entry = s"tautic/runtime/$helper.class"
           jos.putNextEntry(new JarEntry(entry))

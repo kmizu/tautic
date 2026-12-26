@@ -56,6 +56,21 @@ object NetEffect {
     Eff.Host[E, Result[String, List[BigInt]]](HostOp.Ready(reading, writing, timeout), prove, (r: HostReply) => Eff.Pure[E, Result[String, List[BigInt]]](socketsReply(r)))
   }
 
+  /** Makes a connection private with TLS 1.2 or later. After this, the other functions encrypt what they send
+   *  and decrypt what they read. The certificate of the server has to name `host` and to come from an authority
+   *  that this computer trusts, or else the failure is "untrusted". After a failure, close the connection. */
+  def netStartTls[E](borrow connection: Connection, own host: String, timeout: BigInt): Eff[E, Result[String, Unit]]
+    requires (HasEff[Network](E)) = {
+    Eff.Host[E, Result[String, Unit]](HostOp.StartTls(connection.socket, host, "", timeout), prove, (r: HostReply) => Eff.Pure[E, Result[String, Unit]](doneReply(r)))
+  }
+
+  /** `netStartTls` for a server with a private authority. `roots` is a PEM text with the only certificates to
+   *  trust. */
+  def netStartTlsWith[E](borrow connection: Connection, own host: String, own roots: String, timeout: BigInt): Eff[E, Result[String, Unit]]
+    requires (HasEff[Network](E)) = {
+    Eff.Host[E, Result[String, Unit]](HostOp.StartTls(connection.socket, host, roots, timeout), prove, (r: HostReply) => Eff.Pure[E, Result[String, Unit]](doneReply(r)))
+  }
+
   /** Ends a connection after the bytes that were sent. */
   def netClose[E](own connection: Connection): Eff[E, Unit]
     requires (HasEff[Network](E)) = {
