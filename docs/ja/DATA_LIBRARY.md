@@ -63,6 +63,8 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [Time](../../stdlib/Time.taut) | `utcDateTime`, `dateTimeAt`, `millisOf`, `parseDateTime`, `formatDateTime`, `formatDateTimeAs`, `httpDate`, `parseHttpDate`, `parseDuration`, `formatDuration` | 時刻付きの日付と、時間の長さ。[時刻](#時刻)を参照。 |
 | [Config](../../stdlib/Config.taut) | `parseConfig`, `configRequired`, `configInteger`, `configBool` | 最初の = で分割し前後の空白を除去。空行と # で始まる行を無視。重複キーはエラー。真偽値は true と false のみ。 |
 | [CsvTable](../../stdlib/CsvTable.taut) | `parseCsv`, `parseCsvBounded`, `renderCsv` | カンマ、二重引用符のエスケープ、引用符内の改行、CR・LF・CRLF、空欄に対応。出力は全セルを引用する。各行に少なくとも 1 セル必要。 |
+| [Bytes](../../stdlib/Bytes.taut) | `bytesOf`, `bytesSize`, `bytesGet`, `bytesSlice`, `bytesConcat`, `bytesIndexOf`, `textBytes`, `bytesText` | 通信の内容などを表す、0 から 255 までの数の列。`bytesGet` は範囲外で -1 を返す。 |
+| [Http](../../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 のメッセージ。[HTTP](#http)を参照。 |
 | [Records](../../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | 列名は完全一致。空の列名、重複、列数の不一致を拒否。引用符内の改行をまたいでもヘッダを 1 件目として数える。 |
 | [Json](../../stdlib/Json.taut) | `jsonParse`、`jsonParseBounded`、`jsonEncode`、`jObj`、`jArr`、`jDecimal`、`jScaled` | JSON を読み書きする。[JSON](#json)を参照。 |
 | [JsonDecode](../../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | JSON を自分の型に変換する。取得対象のキーの重複を拒否し、欠落と null を区別。エラー箇所は JSON Pointer で表示。 |
@@ -127,6 +129,20 @@ def tomorrow(now: BigInt): String = {
 - `parseDuration("1h30m")` はミリ秒数を返し、`formatDuration` はその逆です。単位は `d`、`h`、`m`、`s`、`ms` です。
 - `addMonths` は、31 日を短い月の末日に変えます。
 - うるう秒と、`Asia/Tokyo` のようなタイムゾーンの名前は扱えません。年は 1 から 9999 までです。
+
+### HTTP
+
+`Http` は、バイト列を要求や応答に変換し、その逆も行います。接続を開く機能はなく、標準ライブラリにはまだソケットがありません。
+
+リーダーは、接続から届いたバイト列を順に受け取ります。サーバーでは `requestReader(httpLimits)`、クライアントでは `responseReader("GET", httpLimits)` を使います。`httpFeed(reader, bytes)` の結果は次の 3 つです。
+
+- `More(reader)`: メッセージが途中です。続きのバイト列を、新しいリーダーに渡します。
+- `Whole(message, rest)`: 1 つのメッセージと、次のメッセージのバイト列です。
+- `Rejected(problem)`: 入力が正しくないか、上限を超えています。サーバーは `problem.status` で応答します。
+
+`Content-Length` と `Transfer-Encoding` の両方がある要求のように、サーバーによって読み方が変わるものは拒否します。`requestBytes` と `responseBytes` は本文の大きさを書き加え、ヘッダーに改行があると None を返します。
+
+`webRequest` と `webResponseBytes` は、メッセージを `WebApp` の `handle` 関数につなぎます。HTTP/2、圧縮した本文、`chunked` 以外の転送符号化は扱えません。
 
 ### 配列と辞書
 

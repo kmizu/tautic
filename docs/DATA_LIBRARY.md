@@ -63,6 +63,8 @@ Import only what you need, for example `import Calendar.*`.
 | [Time](../stdlib/Time.taut) | `utcDateTime`, `dateTimeAt`, `millisOf`, `parseDateTime`, `formatDateTime`, `formatDateTimeAs`, `httpDate`, `parseHttpDate`, `parseDuration`, `formatDuration` | Dates with a time of day, and lengths of time. See [Time](#time). |
 | [Config](../stdlib/Config.taut) | `parseConfig`, `configRequired`, `configInteger`, `configBool` | Trim keys and values. Split on the first =. Skip blank lines and whole-line # comments. Duplicate keys fail. Only true and false are booleans. |
 | [CsvTable](../stdlib/CsvTable.taut) | `parseCsv`, `parseCsvBounded`, `renderCsv` | Commas, escaped double quotes, quoted line breaks, CR/LF/CRLF and empty cells. Always quotes output. Use at least one field per row. |
+| [Bytes](../stdlib/Bytes.taut) | `bytesOf`, `bytesSize`, `bytesGet`, `bytesSlice`, `bytesConcat`, `bytesIndexOf`, `textBytes`, `bytesText` | Numbers from 0 to 255, such as the content of a message. `bytesGet` gives -1 outside. |
+| [Http](../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 messages. See [HTTP](#http). |
 | [Records](../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | Exact header names. Empty or duplicate names and uneven row widths fail. Record 1 is the header even when cells span lines. |
 | [Json](../stdlib/Json.taut) | `jsonParse`, `jsonParseBounded`, `jsonEncode`, `jObj`, `jArr`, `jDecimal`, `jScaled` | Reads and writes JSON. See [JSON](#json). |
 | [JsonDecode](../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | Turns JSON into your own types. Rejects duplicates for requested keys. Missing fields differ from explicit null. Reports JSON Pointer paths. |
@@ -127,6 +129,20 @@ def tomorrow(now: BigInt): String = {
 - `parseDuration("1h30m")` gives milliseconds, and `formatDuration` writes them. The units are `d`, `h`, `m`, `s` and `ms`.
 - `addMonths` turns the 31st into the last day of a shorter month.
 - Leap seconds and the names of time zones, such as `Asia/Tokyo`, are not supported. The years are 1 to 9999.
+
+### HTTP
+
+`Http` turns bytes into requests and responses and back. It does not open connections, and the library has no sockets yet.
+
+A reader takes the bytes of a connection as they arrive. `requestReader(httpLimits)` is for a server and `responseReader("GET", httpLimits)` is for a client. `httpFeed(reader, bytes)` gives one of three results:
+
+- `More(reader)`: the message is not complete. Pass the next bytes to the new reader.
+- `Whole(message, rest)`: a message, and the bytes of the next one.
+- `Rejected(problem)`: the input is not valid or is above a limit. A server answers with `problem.status`.
+
+Requests that two servers could read in different ways are rejected, for example with both `Content-Length` and `Transfer-Encoding`. `requestBytes` and `responseBytes` add the size of the body, and give None when a header has a line break.
+
+`webRequest` and `webResponseBytes` connect a message with the `handle` function of a `WebApp`. HTTP/2, compressed bodies and other transfer encodings than `chunked` are not supported.
 
 ### Arrays and dictionaries
 

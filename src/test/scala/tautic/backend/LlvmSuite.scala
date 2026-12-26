@@ -94,8 +94,8 @@ class LlvmSuite extends FunSuite {
 
   llvm("the list, text and sorting functions free every block once")(compare(resources.resolve("DataLibrary.taut"), _))
 
-  llvm("text formats, digests and dates free every block once") { dir =>
-    for (name <- List("TextFormats", "Hashes", "Times")) compare(resources.resolve(s"$name.taut"), dir)
+  llvm("text formats, digests, dates and HTTP messages free every block once") { dir =>
+    for (name <- List("TextFormats", "Hashes", "Times", "Messages")) compare(resources.resolve(s"$name.taut"), dir)
   }
 
   llvm("patterns and places in long texts free every block once")(compare(resources.resolve("Patterns.taut"), _))
@@ -279,7 +279,7 @@ class LlvmSuite extends FunSuite {
       "the list, text and sorting functions" -> "DataLibrary.taut",
       "encodings and text formats of any size" -> "TextFormats.taut",
       "bit operations and digests" -> "Hashes.taut", "patterns" -> "Patterns.taut",
-      "dates and lengths of time" -> "Times.taut")) test(s"every backend runs $what") {
+      "dates and lengths of time" -> "Times.taut", "HTTP messages" -> "Messages.taut")) test(s"every backend runs $what") {
     withLargeStack { dir =>
       val file = resources.resolve(name)
       val expected = reference(file)
