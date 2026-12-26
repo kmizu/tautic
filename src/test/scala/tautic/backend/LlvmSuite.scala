@@ -40,14 +40,16 @@ class LlvmSuite extends FunSuite {
     Runner.runEnv(env.kernelEnv, RuntimeHost.live(Nil).copy(printLine = _ => ())).fold(e => fail(e), identity)
   }
 
-  private def build(file: Path, out: Path, flags: List[String] = checks, debug: Boolean = false): Path =
-    LlvmCompiler.compile(file, paths, out, Erasure.ExtractionOptions(), flags, debug).fold(e => fail(e), identity).outputPath
+  private def build(file: Path, out: Path, flags: List[String] = checks, debug: Boolean = false, narrow: Boolean = false): Path =
+    LlvmCompiler.compile(file, paths, out, Erasure.ExtractionOptions(), flags, debug, narrow).fold(e => fail(e), identity).outputPath
 
   /** Compares with the evaluator, and checks that every block was freed exactly once. */
   private def compare(file: Path, dir: Path): Unit = {
     val expected = reference(file) + System.lineSeparator
     // Only the version without checks uses the allocator of the runtime.
     for (flags <- List(checks, Nil)) outputs(build(file, dir.resolve("app"), flags), expected)
+    // Leaves the fast versions of the functions at every opportunity.
+    outputs(build(file, dir.resolve("app"), narrow = true), expected)
   }
   private def outputs(exe: Path, expected: String): Unit = {
     val (exit, out) = execute(exe.toString)
@@ -90,6 +92,8 @@ class LlvmSuite extends FunSuite {
     compare(resources.resolve("NestedValues.taut"), _))
 
   llvm("the list, text and sorting functions free every block once")(compare(resources.resolve("DataLibrary.taut"), _))
+
+  llvm("a function on the stack outlives the last call that uses it")(compare(resources.resolve("LlvmFrames.taut"), _))
 
   llvm("a program that takes an array apart is rejected") { dir =>
     val file = Files.writeString(dir.resolve("Inside.taut"),
@@ -149,6 +153,91 @@ class LlvmSuite extends FunSuite {
          |  def main: String = { ${calls.map((_, i) => s"lines(part$i)").mkString(" ++ ")} }
          |}""".stripMargin
     compare(Files.writeString(dir.resolve("Integers.taut"), source), dir)
+  }
+
+  /** Definitions that call themselves and earlier ones, and mix numbers, lists, arrays and moves. */
+  private def arithmeticProgram(random: Random, functions: Int): String = {
+    def pick[A](xs: A*): A = xs(random.nextInt(xs.size))
+    // `calls` are ways to get a number from other functions.
+    def number(depth: Int, names: List[String], calls: List[() => String]): String =
+      if (depth == 0 || random.nextInt(6) == 0) pick(names(random.nextInt(names.size)), names(random.nextInt(names.size)),
+        pick("0z", "1z", "2z", "7z", "(-3z)", "1000003z", "4611686018427387903z", "(-4611686018427387904z)", "9223372036854775807z", "12345678901234567890z"))
+      else {
+        def n = number(depth - 1, names, calls)
+        pick(0, 0, 0, 0, 1, 2, 3, 4) match {
+          case 0 => s"($n ${pick("+", "-", "*", "+", "-", "/", "%")} $n)"
+          case 1 => s"(if (${test(depth - 1, names, calls)}) $n else $n)"
+          case 2 => s"($n % 1009)"
+          case 3 => s"{ val t$depth = $n  t$depth + $n }"
+          case _ => if (calls.isEmpty) n else calls(random.nextInt(calls.size))()
+        }
+      }
+    def test(depth: Int, names: List[String], calls: List[() => String]): String = {
+      def n = number(depth, names, calls)
+      pick(s"$n < $n", s"$n <= $n", s"$n == $n", s"$n % 3 == 0", s"$n < $n && $n < 50")
+    }
+    var calls = List.empty[() => String]
+    val vars = List("a", "b")
+    val definitions = (0 until functions).map { i =>
+      def n = number(2, vars, calls)
+      def small = s"(${number(2, vars, calls)} % 10007)"
+      def withItem(name: String) = number(2, name :: vars, calls)
+      def arguments = pick(s"a + 1, $n", s"$small, b", s"b, a", s"$n, $n")
+      val (text, call) = pick(0, 1, 2, 3, 4, 5, 6, 7, 8, 9) match {
+        case 0 => (s"def f$i(a: BigInt, b: BigInt): BigInt = { $n }", s"f$i(%s, %s)")
+        case 1 => (s"def f$i(k: Nat, a: BigInt, b: BigInt): BigInt = { k match { case Nat.Zero => $n case Nat.Succ(m) => " +
+          s"if (${test(1, vars, calls)}) f$i(m, $arguments) else ${pick(s"f$i(m, $arguments)", s"$small + f$i(m, $arguments)", s"{ val r = f$i(m, $arguments)  r - $n }")} } }", s"f$i(4, %s, %s)")
+        case 2 => (s"def g$i(k: Nat, a: BigInt, b: BigInt): List[BigInt] = { k match { case Nat.Zero => [$n] case Nat.Succ(m) => $n :: g$i(m, $arguments) } }\n" +
+          s"  def f$i(xs: List[BigInt], a: BigInt, b: BigInt): BigInt = { xs match { case [] => $n case x :: rest => " +
+          pick(s"f$i(rest, ${withItem("x")}, b)", s"${withItem("x")} + f$i(rest, x, a)", s"if (x < a) f$i(rest, b, x) else x * 2") + " } }", s"f$i(g$i(3, %s, 5z), %s, 1z)")
+        case 3 => (s"def g$i(k: Nat, xs: Array[BigInt], a: BigInt, b: BigInt): Array[BigInt] = { k match { case Nat.Zero => xs case Nat.Succ(m) => " +
+          pick(s"g$i(m, arraySet(xs, a % 5, $n), $arguments)", s"g$i(m, arrayUpdate(xs, $small, (y: BigInt) => y * 3 + a), $arguments)",
+            s"{ val ys = arrayPush(xs, $n)  g$i(m, arraySet(ys, b % 7, a), $arguments) }") + " } }\n" +
+          s"  def f$i(a: BigInt, b: BigInt): BigInt = { val xs = g$i(5, arrayOf([1z, 2z, a, b, 5z]), a, b)  " +
+          s"arraySize(xs) + (arrayGet(xs, a % 6) match { case Option.None => $n case Option.Some(x) => ${withItem("x")} }) }", s"f$i(%s, %s)")
+        case 8 => (s"def g$i(k: Nat, d: IntDict[BigInt], a: BigInt, b: BigInt): IntDict[BigInt] = { k match { case Nat.Zero => d case Nat.Succ(m) => " +
+          pick(s"g$i(m, intDictPut(d, a % 5, $n), $arguments)", s"g$i(m, intDictUpdate(d, $n, b, (y: BigInt) => y * 3 + a), $arguments)",
+            s"g$i(m, if (intDictHas(d, $n)) intDictRemove(d, b) else intDictPut(d, b, $n), $arguments)") + " } }\n" +
+          s"  def f$i(a: BigInt, b: BigInt): BigInt = { val d = g$i(5, intDictPut(intDictEmpty[BigInt], $n, a), a, b)  " +
+          s"intDictSize(d) + (intDictGet(d, ${pick("a", "b", "a % 5")}) match { case Option.None => $n case Option.Some(x) => ${withItem("x")} }) }", s"f$i(%s, %s)")
+        case 9 => (s"def f$i(a: BigInt, b: BigInt): BigInt = { val xs = arraySort(arrayOf([a, $n, b, $n, 3z, $n]), (x: BigInt, y: BigInt) => ${pick("x < y", "y % 7 < x % 7", s"x * 3 < y + a", "true")})  " +
+          s"arrayFold(${pick("xs", "arraySortIntegers(xs)", "arrayPop(xs)")}, $n, (h: BigInt, x: BigInt) => (h * 31 + ${withItem("x")}) % 1000003) }", s"f$i(%s, %s)")
+        case 4 => (s"def g$i(a: BigInt, b: BigInt): Pair[BigInt, String] = { Pair($n, bigIntToString($small)) }\n" +
+          s"  def f$i(a: BigInt, b: BigInt): BigInt = { val p = g$i(a, $n)  p.first + strLen(p.second) * $small }", s"f$i(%s, %s)")
+        case 5 => (s"def g$i(f: BigInt => BigInt, k: Nat, a: BigInt): BigInt = { k match { case Nat.Zero => f(a) case Nat.Succ(m) => g$i(f, m, f(a) + 1) } }\n" +
+          s"  def f$i(a: BigInt, b: BigInt): BigInt = { g$i((c: BigInt) => ${number(2, "c" :: vars, calls)} % 100003, 3, $n) }", s"f$i(%s, %s)")
+        case 6 => (s"def g$i(k: Nat, s: String, a: BigInt, b: BigInt): String = { k match { case Nat.Zero => s case Nat.Succ(m) => " +
+          s"g$i(m, s ++ bigIntToString($small), $arguments) } }\n  def f$i(a: BigInt, b: BigInt): BigInt = { strLen(g$i(4, \"x\", $n, b)) + $n }", s"f$i(%s, %s)")
+        case _ => (s"def g$i(o: Option[BigInt], a: BigInt): Option[BigInt] = { o match { case Option.None => Option.Some(a * 3) case Option.Some(b) => " +
+          s"if (${test(1, vars, calls)}) Option.None else Option.Some($n) } }\n" +
+          s"  def f$i(a: BigInt, b: BigInt): BigInt = { g$i(g$i(Option.Some($n), a), b) match { case Option.None => $n case Option.Some(x) => ${withItem("x")} } }", s"f$i(%s, %s)")
+      }
+      calls ::= (() => { def v = number(1, List("a", "b"), Nil); String.format(call, v, v) })
+      text
+    }
+    val inputs = List("0z", "1z", "(-5z)", "17z", "3037000500z", "(-4611686018427387905z)", "98765432109876543210z")
+    val shown = calls.flatMap(c => List.fill(3)(c().replaceAll("\\ba\\b", inputs(random.nextInt(inputs.size))).replaceAll("\\bb\\b", inputs(random.nextInt(inputs.size)))))
+    s"""object Arithmetic {
+       |  import Prelude.*
+       |  import Nat.*
+       |  import List.*
+       |  import String.*
+       |  import Array.*
+       |  import IntDict.*
+       |  ${definitions.mkString("\n  ")}
+       |${shown.zipWithIndex.map((c, i) => s"  def r$i: String = { bigIntToString($c % 1000000007) }").mkString("\n")}
+       |  def main: String = { strJoin(" ", [${shown.indices.map(i => s"r$i").mkString(", ")}]) }
+       |}""".stripMargin
+  }
+  llvm("random programs with numbers of any size match the evaluator") { dir =>
+    val seeds = sys.env.get("TAUTIC_SEEDS").fold(1 to 6) { s => val Array(a, b) = s.split("-").map(_.toInt); a to b }
+    for (seed <- seeds) {
+      val file = Files.writeString(dir.resolve("Arithmetic.taut"), arithmeticProgram(new Random(seed), 14))
+      // A program may be too much work for the evaluator.
+      def heavy = sys.env.contains("TAUTIC_SEEDS") && Elaborator.checkFile(file, ElabEnv(searchPaths = paths)).left.exists(e => Set("K099", "E034")(e.code))
+      try if (!heavy) compare(file, dir)
+      catch { case e: Throwable => fail(s"seed $seed: ${e.getMessage}\n${Files.readString(file)}", e) }
+    }
   }
 
   llvm("string operations match the evaluator on Unicode text and NUL") { dir =>
@@ -248,21 +337,24 @@ class LlvmSuite extends FunSuite {
         |  import String.*
         |  import Array.*
         |  import Dict.*
-        |  def show(names: Array[String], none: Array[BigInt], ages: Dict[BigInt]): BigInt = {
+        |  import IntDict.*
+        |  def show(names: Array[String], none: Array[BigInt], ages: Dict[BigInt], years: IntDict[String]): BigInt = {
         |    val size = arraySize(names)
-        |    size + arraySize(none) + dictSize(ages)
+        |    size + arraySize(none) + dictSize(ages) + intDictSize(years)
         |  }
         |  def main: BigInt = {
         |    val ages = dictPut(dictPut(dictPut(dictEmpty[BigInt], "Ann", 30z), "Bob", 41z), "Eve", 52z)
-        |    show(arrayPush(arrayOf(["x", "y"]), "z" ++ "z"), arrayEmpty[BigInt], dictRemove(ages, "Bob"))
+        |    show(arrayPush(arrayOf(["x", "y"]), "z" ++ "z"), arrayEmpty[BigInt], dictRemove(ages, "Bob"),
+        |      intDictPut(intDictPut(intDictPut(intDictEmpty[String], 0z, "zero"), 7z, "seven"), 9223372036854775808z, "large"))
         |  }
         |}""".stripMargin)
     val exe = build(file, dir.resolve("tables"), Nil, debug = true).toString
-    val commands = List("command script import editors/lldb/tautic_lldb.py", "b Tables.taut:9", "run", "frame variable", "frame variable names[2]",
+    val commands = List("command script import editors/lldb/tautic_lldb.py", "b Tables.taut:10", "run", "frame variable", "frame variable names[2]",
       "script v = lldb.frame.FindVariable('names'); print('children', v.GetNumChildren(), v.GetChildAtIndex(2), v.GetChildMemberWithName('[2]').GetSummary())",
       "frame variable -P 1 -T names", "frame variable names[0]", "version", "kill")
     val (_, log) = execute("lldb" :: "--no-lldbinit" :: "-b" :: commands.flatMap(List("-o", _)) ::: List(exe)*)
-    for (text <- List("names = Array[\"x\", \"y\", \"zz\"]", "none = Array[]", "ages = Dict(\"Ann\": 30, \"Eve\": 52)", "children 3 (String) [2] = \"zz\" \"zz\"",
+    for (text <- List("names = Array[\"x\", \"y\", \"zz\"]", "none = Array[]", "ages = Dict(\"Ann\": 30, \"Eve\": 52)",
+        "years = IntDict(0: \"zero\", 7: \"seven\", 9223372036854775808: \"large\")", "children 3 (String) [2] = \"zz\" \"zz\"",
         "names[2] = \"zz\""))
       assert(log.contains(text), s"$text is missing in:\n$log")
   }

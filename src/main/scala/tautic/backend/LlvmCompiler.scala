@@ -30,16 +30,17 @@ object LlvmCompiler {
   }
 
   /** `flags` are passed to clang, for example to count blocks with `-DTAUT_CHECK`.
-    * `debug` keeps the code as written and adds the information for a debugger. */
+    * `debug` keeps the code as written and adds the information for a debugger.
+    * `narrow` is for tests, see [[LlvmEmitter]]. */
   def compile(file: Path, searchPaths: List[Path], out: Path, options: Erasure.ExtractionOptions,
-              flags: List[String] = Nil, debug: Boolean = false): Either[String, CompileResult] =
+              flags: List[String] = Nil, debug: Boolean = false, narrow: Boolean = false): Either[String, CompileResult] =
     for {
       cmd <- clang
       program <- OwnershipReport.compile(file, searchPaths, options).left.map(_.map(d =>
         d.formatHuman(scala.util.Try(Files.readString(Path.of(d.span.file))).toOption)).mkString("\n"))
       module = program.module
       info = Option.when(debug)(new LlvmDebug(module, program.positions, program.site, file))
-      ir <- try Right(new LlvmEmitter(module, program.defs, program.site, info).emit()) catch { case e: LlvmEmitter.Unsupported => Left(e.getMessage) }
+      ir <- try Right(new LlvmEmitter(module, program.defs, program.site, info, narrow).emit()) catch { case e: LlvmEmitter.Unsupported => Left(e.getMessage) }
       result <- {
         val windows = System.getProperty("os.name", "").toLowerCase.contains("win")
         val exe = if (windows && !out.toString.toLowerCase.endsWith(".exe")) Paths.get(s"$out.exe") else out

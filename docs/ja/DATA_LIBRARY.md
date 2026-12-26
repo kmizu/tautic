@@ -49,8 +49,9 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [Division](../../stdlib/Division.taut) | `divMod`、`divModSound`、`wholeFromParts` | 切り下げた商と、負にならない余り。割り算の法則を証明に使える。除数が正でなければ None。 |
 | [String](../../stdlib/String.taut) | `strSplit`、`strLines`、`strWords`、`strChars`、`strJoin`、`strPadLeft`、`strPadRight`、`strCount`、`strStripPrefix`、`strStripSuffix`、`parseBigInt` | 位置と幅は Unicode コードポイントで数える。`strLines` は LF と CRLF を受け付ける。 |
 | [Option](../../stdlib/Option.taut) | `mapOption`、`flatMapOption`、`getOrElse`、`orElse`、`filterOption`、`zipOption`、`isSome`、`isNone` | ないかもしれない値を扱う。 |
-| [Array](../../stdlib/Array.taut) | `arrayOf`、`arrayFill`、`arrayGet`、`arraySet`、`arrayUpdate`、`arrayPush`、`arraySize`、`arrayToList` | 0 から数える位置で要素を扱う。範囲外の位置は、読むと None になり、書いても何も変わらない。 |
+| [Array](../../stdlib/Array.taut) | `arrayOf`、`arrayFill`、`arrayGet`、`arraySet`、`arrayUpdate`、`arrayPush`、`arrayPop`、`arrayFold`、`arraySort`、`arraySortIntegers`、`arraySize`、`arrayToList` | 0 から数える位置で要素を扱う。範囲外の位置は、読むと None になり、書いても何も変わらない。 |
 | [Dict](../../stdlib/Dict.taut) | `dictEmpty`、`dictGet`、`dictPut`、`dictUpdate`、`dictHas`、`dictRemove`、`dictSize`、`dictToList` | 文字列をキーとする表。キーを加えた順序を保つ。 |
+| [IntDict](../../stdlib/IntDict.taut) | `intDictEmpty`、`intDictGet`、`intDictPut`、`intDictUpdate`、`intDictHas`、`intDictRemove`、`intDictSize`、`intDictToList` | `BigInt` をキーとする同じ表。 |
 | [Rc](../../stdlib/Rc.taut) | `share`, `Rc` | [所有権の検査](OWNERSHIP.md)で使う、共有する不変の値。それ以外の場面では 1 フィールドのレコード。 |
 | [Aggregate](../../stdlib/Aggregate.taut) | `summarize`, `combineSummary`, `sumByKey`, `frequencies`, `distinctStrings`, `groupByKey`, `mapIncrement` | 空の要約は None。グループ内の順序を保持する。文字列マップの検索は線形なので、キーの種類が少ない用途向き。 |
 | [Decimal](../../stdlib/Decimal.taut) | `parseDecimal2`, `formatDecimal2`, `decimalAdd`, `decimalSubtract`, `decimalScale` | 符号付き小数を 100 倍した BigInt として保持。小数点の後は 1〜2 桁。整数も可。空白、指数表記、桁超過は拒否し、丸めない。 |
@@ -88,6 +89,7 @@ partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
 ```
 
 - `arrayGet` と `dictGet` は複製を返します。`arrayUpdate` と `dictUpdate` は、複製せずに値を変えます。
+- `arraySort(a, (x: A, y: A) => ...)` には、`x` が `y` より前に来るかを返す関数を渡します。順序が同じ要素は、元の順のままです。
 - `run`、JAR、C 出力では、1 回の操作に大きさに比例する時間がかかります。
 - LLVM 出力では、これらの型の構築子やフィールドを直接使うコードはエラーになります。
 

@@ -1,5 +1,6 @@
 object Array {
   import Prelude.*
+  import Nat.*
   import List.*
 
   // A sequence with fast access by index. The definitions below use a list, which is what
@@ -45,6 +46,63 @@ object Array {
     }
   }
 
+  def dropLast[A](items: List[A]): List[A] = {
+    items match {
+      case [] => []
+      case x :: rest => rest match { case [] => [] case _ :: _ => x :: dropLast[A](rest) }
+    }
+  }
+
+  def foldItems[A, B](items: List[A], state: B, step: B => A => B): B = {
+    items match {
+      case [] => state
+      case x :: rest => foldItems[A, B](rest, step(state, x.clone), step)
+    }
+  }
+
+  // A merge sort that cuts a list in the middle. Native code makes the same choices, so
+  // both agree for every `before`, even one that is not an order. `steps` is at least the
+  // number of elements.
+  def mergeItems[A](steps: Nat, xs: List[A], ys: List[A], before: A => A => Bool): List[A] = {
+    steps match {
+      case Nat.Zero => xs ++ ys
+      case Nat.Succ(left) => xs match {
+        case [] => ys
+        case x :: xr => ys match {
+          case [] => x :: xr
+          case y :: yr =>
+            if (before(y, x)) y :: mergeItems[A](left, x :: xr, yr, before) else x :: mergeItems[A](left, xr, y :: yr, before)
+        }
+      }
+    }
+  }
+  def firstItems[A](items: List[A], count: BigInt): List[A] = {
+    items match {
+      case [] => []
+      case x :: rest => if (count <= 0) [] else x.clone :: firstItems[A](rest, count - 1)
+    }
+  }
+  def itemsAfter[A](items: List[A], count: BigInt): List[A] = {
+    items match {
+      case [] => []
+      case x :: rest => if (count <= 0) x :: rest else itemsAfter[A](rest, count - 1)
+    }
+  }
+  def sortItems[A](steps: Nat, items: List[A], before: A => A => Bool): List[A] = {
+    steps match {
+      case Nat.Zero => items
+      case Nat.Succ(left) => {
+        val count = countItems[A](items)
+        if (count < 2) items
+        else {
+          val first = firstItems[A](items, count / 2)
+          val second = itemsAfter[A](items, count / 2)
+          mergeItems[A](Nat.Succ(left), sortItems[A](left, first, before), sortItems[A](left, second, before), before)
+        }
+      }
+    }
+  }
+
   def arrayOf[A](items: List[A]): Array[A] = { Array[A](items) }
   def arrayToList[A](a: Array[A]): List[A] = { a.items }
   def arrayEmpty[A]: Array[A] = { arrayOf[A]([]) }
@@ -65,6 +123,22 @@ object Array {
 
   /** Adds an element at the end. */
   def arrayPush[A](a: Array[A], value: A): Array[A] = { Array[A](a.items ++ [value]) }
+
+  /** Removes the last element. */
+  def arrayPop[A](a: Array[A]): Array[A] = { Array[A](dropLast[A](a.items)) }
+
+  /** Combines all elements from the first to the last, starting with `state`. */
+  def arrayFold[A, B](a: Array[A], state: B, step: B => A => B): B = { foldItems[A, B](a.items, state, step) }
+
+  /** Sorts so that `before(y, x)` is false for an `x` in front of `y`. Elements that are
+    * equal in this order keep their positions. */
+  def arraySort[A](a: Array[A], before: A => A => Bool): Array[A] = {
+    val steps = bigIntToNat(countItems[A](a.items))
+    Array[A](sortItems[A](steps, a.items, before))
+  }
+
+  /** Sorts integers in increasing order. Faster than `arraySort`. */
+  def arraySortIntegers(a: Array[BigInt]): Array[BigInt] = { arraySort[BigInt](a, (x: BigInt, y: BigInt) => x < y) }
 
   @simp
   property arrayRoundTrip[A](items: List[A]): arrayToList[A](arrayOf[A](items)) === items = by { refl }
@@ -156,6 +230,23 @@ object Array {
   property arraySizePush[A](a: Array[A], value: A): arraySize[A](arrayPush[A](a, value)) === arraySize[A](a) + 1 = by {
     exact(countAppended[A](a.items, value))
   }
+
+  property countJoined[A](xs: List[A], ys: List[A]): countItems[A](xs ++ ys) === countItems[A](xs) + countItems[A](ys) = by {
+    induction(xs) {
+      case Nil => {
+        unfold(countItems)
+        omega
+      }
+      case Cons(x, rest, ih) => {
+        unfold(countItems)
+        rewrite(ih)
+        omega
+      }
+    }
+  }
+
+  property arraySortExample:
+    arrayToList[BigInt](arraySortIntegers(arrayOf[BigInt]([5z, 1z, 4z, 1z, 3z]))) === [1z, 1z, 3z, 4z, 5z] = by { refl }
 
   property arrayExample:
     arrayToList[BigInt](arrayUpdate[BigInt](arraySet[BigInt](arrayPush[BigInt](arrayFill[BigInt](2, 0z), 7z), 1z, 5z), 2z,

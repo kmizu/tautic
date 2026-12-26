@@ -90,9 +90,7 @@ object Ordering {
 
   /** Sorts by an integer computed from each element, smallest first. */
   def listSortOn[A](borrow key: A => BigInt, own items: List[A]): List[A] = {
-    // Without the name, LLVM output would make a tail call and lose the function on the stack.
-    val sorted = listSortBy[A]((a: A) => (b: A) => key(a) < key(b), items)
-    sorted
+    listSortBy[A]((a: A) => (b: A) => key(a) < key(b), items)
   }
 
   def listSortIntegers(own items: List[BigInt]): List[BigInt] = {
