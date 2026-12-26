@@ -12,7 +12,7 @@ object Aggregate {
     Summary(a.size + b.size, a.total + b.total, minBigInt(a.low, b.low), maxBigInt(a.high, b.high))
   }
 
-  def summarize(xs: List[BigInt]): Option[Summary] = {
+  def summarize(borrow xs: List[BigInt]): Option[Summary] = {
     xs match {
       case List.Nil => Option.None[Summary]
       case List.Cons(x, tail) => summarize(tail) match {
@@ -23,31 +23,31 @@ object Aggregate {
   }
 
   // Replace previous bindings so iteration and size see one entry per key.
-  def mapSet[V](m: StrMap[V], key: String, v: V): StrMap[V] = {
+  def mapSet[V](own m: StrMap[V], own key: String, own v: V): StrMap[V] = {
     strMapPut[V](strMapRemove[V](m, key), key, v)
   }
 
-  def mapIncrement(m: StrMap[BigInt], key: String, delta: BigInt): StrMap[BigInt] = {
+  def mapIncrement(own m: StrMap[BigInt], own key: String, delta: BigInt): StrMap[BigInt] = {
     mapSet[BigInt](m, key, strMapGetOrElse[BigInt](m, key, 0z) + delta)
   }
 
-  def sumByKey(xs: List[Pair[String, BigInt]]): StrMap[BigInt] = {
+  def sumByKey(own xs: List[Pair[String, BigInt]]): StrMap[BigInt] = {
     xs match {
       case List.Nil => strMapEmpty[BigInt]
       case List.Cons(h, t) => mapIncrement(sumByKey(t), h.first, h.second)
     }
   }
 
-  def frequencies(xs: List[String]): StrMap[BigInt] = {
+  def frequencies(own xs: List[String]): StrMap[BigInt] = {
     xs match {
       case List.Nil => strMapEmpty[BigInt]
       case List.Cons(h, t) => mapIncrement(frequencies(t), h, 1z)
     }
   }
 
-  def distinctStrings(xs: List[String]): List[String] = { strMapKeys[BigInt](frequencies(xs)) }
+  def distinctStrings(own xs: List[String]): List[String] = { strMapKeys[BigInt](frequencies(xs)) }
 
-  def groupByKey[A](key: A => String, xs: List[A]): StrMap[List[A]] = {
+  def groupByKey[A](borrow key: A => String, own xs: List[A]): StrMap[List[A]] = {
     xs match {
       case List.Nil => strMapEmpty[List[A]]
       case List.Cons(h, t) => {

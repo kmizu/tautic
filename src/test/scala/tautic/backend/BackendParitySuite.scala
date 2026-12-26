@@ -72,6 +72,7 @@ class BackendParitySuite extends FunSuite {
     assert(output.startsWith("Z=9223372036854775808 9223372036854775808 -9223372036854775809"))
     assert(output.contains("9223372036854775808,0,0 2,-1,2 -2,-1,2 -2,1,1 0,0,0"))
     assert(output.contains("4|2|😀|日😀本A|A\u0000B|true|4205|中x"))
+    assert(output.contains("97,233,28450,128512,0,|-1,-1,-1,-1,-1,|a漢"), output)
     assert(output.contains("missing true false missing"))
     bytes.toByteArray
   }

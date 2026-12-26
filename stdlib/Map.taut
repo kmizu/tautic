@@ -13,11 +13,11 @@ object Map {
 
   def mapEmpty[Value]: Map[Value] = { Map.Empty[Value] }
 
-  def mapPut[Value](m: Map[Value], key: Nat, value: Value): Map[Value] = {
+  def mapPut[Value](own m: Map[Value], key: Nat, own value: Value): Map[Value] = {
     Map.Bind[Value](key, value, m)
   }
 
-  def mapGet[Value](m: Map[Value], key: Nat): Option[Value] = {
+  def mapGet[Value](borrow m: Map[Value], key: Nat): Option[Value] = {
     m match {
       case Map.Empty => Option.None[Value]
       case Map.Bind(k, v, rest) =>
@@ -29,14 +29,14 @@ object Map {
     }
   }
 
-  def mapContains[Value](m: Map[Value], key: Nat): Bool = {
+  def mapContains[Value](borrow m: Map[Value], key: Nat): Bool = {
     mapGet[Value](m, key) match {
       case Option.None => false
       case Option.Some(_) => true
     }
   }
 
-  def mapRemove[Value](m: Map[Value], key: Nat): Map[Value] = {
+  def mapRemove[Value](own m: Map[Value], key: Nat): Map[Value] = {
     m match {
       case Map.Empty => Map.Empty[Value]
       case Map.Bind(k, v, rest) =>
@@ -48,7 +48,7 @@ object Map {
     }
   }
 
-  def mapGetOrElse[Value](m: Map[Value], key: Nat, fallback: Value): Value = {
+  def mapGetOrElse[Value](borrow m: Map[Value], key: Nat, own fallback: Value): Value = {
     mapGet[Value](m, key) match {
       case Option.None => fallback
       case Option.Some(v) => v

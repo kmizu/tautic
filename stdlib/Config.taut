@@ -5,7 +5,7 @@ object Config {
   import Result.*
   import StrMap.*
 
-  def configLine(line: String, acc: StrMap[String]): Result[String, StrMap[String]] = {
+  def configLine(borrow line: String, own acc: StrMap[String]): Result[String, StrMap[String]] = {
     val text = strTrim(line)
     if (isEmpty(text) || strStartsWith(text, "#")) {
       Result.Ok[String, StrMap[String]](acc)
@@ -22,7 +22,7 @@ object Config {
     }
   }
 
-  def configLines(lines: List[String], n: BigInt, acc: StrMap[String]): Result[String, StrMap[String]] = {
+  def configLines(borrow lines: List[String], n: BigInt, own acc: StrMap[String]): Result[String, StrMap[String]] = {
     lines match {
       case List.Nil => Result.Ok[String, StrMap[String]](acc)
       case List.Cons(line, tail) =>
@@ -37,20 +37,20 @@ object Config {
     }
   }
 
-  def parseConfigBounded(n: Nat, s: String): Result[String, StrMap[String]] = {
+  def parseConfigBounded(n: Nat, own s: String): Result[String, StrMap[String]] = {
     configLines(strSplitBounded(n, "\n", s), 1z, strMapEmpty[String])
   }
 
-  def parseConfig(s: String): Result[String, StrMap[String]] = { parseConfigBounded(128, s) }
+  def parseConfig(own s: String): Result[String, StrMap[String]] = { parseConfigBounded(128, s) }
 
-  def configRequired(m: StrMap[String], key: String): Result[String, String] = {
+  def configRequired(borrow m: StrMap[String], borrow key: String): Result[String, String] = {
     strMapGet[String](m, key) match {
       case Option.None => Result.Err[String, String]("missing key: " ++ key)
       case Option.Some(v) => Result.Ok[String, String](v)
     }
   }
 
-  def configInteger(m: StrMap[String], key: String): Result[String, BigInt] = {
+  def configInteger(borrow m: StrMap[String], borrow key: String): Result[String, BigInt] = {
     configRequired(m, key) match {
       case Result.Err(e) => Result.Err[String, BigInt](e)
       case Result.Ok(s) => parseBigInt(s) match {
@@ -60,7 +60,7 @@ object Config {
     }
   }
 
-  def configBool(m: StrMap[String], key: String): Result[String, Bool] = {
+  def configBool(borrow m: StrMap[String], borrow key: String): Result[String, Bool] = {
     configRequired(m, key) match {
       case Result.Err(e) => Result.Err[String, Bool](e)
       case Result.Ok(s) =>

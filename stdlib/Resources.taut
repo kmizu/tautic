@@ -5,7 +5,7 @@ object Resources {
   import Parallel.*
 
   // Keys are single, portable names relative to one trusted directory.
-  def validKeyAt(key: String, pos: BigInt, fuel: Nat): Bool = {
+  def validKeyAt(borrow key: String, pos: BigInt, fuel: Nat): Bool = {
     fuel match {
       case Nat.Zero => pos == strLen(key)
       case Nat.Succ(n) =>
@@ -17,7 +17,7 @@ object Resources {
   }
 
   // Win32 reserves these device names even when they have an extension.
-  def deviceName(key: String): Bool = {
+  def deviceName(borrow key: String): Bool = {
     val head = strSlice(key, 0z, 3z)
     val suffix = strSlice(key, 3z, 4z)
     if ((head == "con") || (head == "prn") || (head == "aux") || (head == "nul"))
@@ -28,7 +28,7 @@ object Resources {
     else false
   }
 
-  def validKey(key: String): Bool = {
+  def validKey(borrow key: String): Bool = {
     if ((key == "") || strContains(key, ".tautic-")) false
     else if (strSlice(key, strLen(key) - 1z, strLen(key)) == ".") false
     else if (deviceName(key)) false
@@ -42,7 +42,7 @@ object Resources {
     case Output
   }
 
-  def admissible(c: Claim): Bool = {
+  def admissible(borrow c: Claim): Bool = {
     c match {
       case Claim.Read(k) => validKey(k)
       case Claim.Own(k) => validKey(k)
@@ -51,7 +51,7 @@ object Resources {
     }
   }
 
-  def disjoint(a: Claim, b: Claim): Bool = {
+  def disjoint(borrow a: Claim, borrow b: Claim): Bool = {
     a match {
       case Claim.Read(k) => b match {
         case Claim.Own(p) => k != p
@@ -80,7 +80,7 @@ object Resources {
     case Conflict(left: Claim, right: Claim)
   }
 
-  def checkAgainst(c: Claim, others: List[Claim]): AccessCheck = {
+  def checkAgainst(borrow c: Claim, borrow others: List[Claim]): AccessCheck = {
     others match {
       case List.Nil => AccessCheck.Clear
       case List.Cons(h, t) =>
@@ -88,7 +88,7 @@ object Resources {
     }
   }
 
-  def checkClaims(mine: List[Claim], others: List[Claim]): AccessCheck = {
+  def checkClaims(borrow mine: List[Claim], borrow others: List[Claim]): AccessCheck = {
     mine match {
       case List.Nil => AccessCheck.Clear
       case List.Cons(h, t) =>
@@ -100,7 +100,7 @@ object Resources {
     }
   }
 
-  def compatible(mine: List[Claim], others: List[Claim]): Bool = {
+  def compatible(borrow mine: List[Claim], borrow others: List[Claim]): Bool = {
     checkClaims(mine, others) match {
       case AccessCheck.Clear => true
       case _ => false
@@ -132,7 +132,7 @@ object Resources {
 
   def ResourceRow: Type = { EffAdd[Async, EffAdd[SharedIO, EffAdd[Console, EffAdd[Args, EffAdd[Fail, FileSys]]]]] }
 
-  def runJob(root: String, uses: List[Claim], job: Job(uses)): Eff[ResourceRow, String] = {
+  def runJob(own root: String, borrow uses: List[Claim], own job: Job(uses)): Eff[ResourceRow, String] = {
     job match {
       case Job.Done(text) => pure[ResourceRow, String](text)
       case Job.Stop(reason) => raise[ResourceRow, String](reason)
@@ -155,7 +155,7 @@ object Resources {
     }
   }
 
-  def jobs(root: String, uses: List[Claim], group: Group(uses)): List[Unit => Eff[ResourceRow, String]] = {
+  def jobs(borrow root: String, borrow uses: List[Claim], own group: Group(uses)): List[Unit => Eff[ResourceRow, String]] = {
     group match {
       case Group.Empty => []
       case Group.Add(mine, rest, job, more, _) => {
@@ -166,12 +166,12 @@ object Resources {
     }
   }
 
-  def runGroup(directory: String, width: BigInt, uses: List[Claim], group: Group(uses),
-    finish: Either[String, List[String]] => Eff[ResourceRow, Unit]): Parallel[ResourceRow] = {
+  def runGroup(borrow directory: String, width: BigInt, borrow uses: List[Claim], own group: Group(uses),
+    own finish: Either[String, List[String]] => Eff[ResourceRow, Unit]): Parallel[ResourceRow] = {
     parallel[ResourceRow](width, jobs(directory ++ "/", uses, group), finish)
   }
 
-  def yieldJob(rest: List[Claim], text: String): Job(rest) = {
+  def yieldJob(own rest: List[Claim], own text: String): Job(rest) = {
     rest match {
       case List.Nil => Job.Done(text)
       case List.Cons(c, tail) => Job.Skip(c, tail.clone, yieldJob(tail, text))
@@ -179,14 +179,14 @@ object Resources {
   }
 
   // Fail-fast operations preserve all later claims even on the error path.
-  def stopJob(rest: List[Claim], reason: String): Job(rest) = {
+  def stopJob(own rest: List[Claim], own reason: String): Job(rest) = {
     rest match {
       case List.Nil => Job.Stop(reason)
       case List.Cons(c, tail) => Job.Skip(c, tail.clone, stopJob(tail, reason))
     }
   }
 
-  def taskLoad(key: String, rest: List[Claim], next: String => Job(rest)):
+  def taskLoad(own key: String, own rest: List[Claim], next: String => Job(rest)):
     Job(Claim.Read(key) :: rest) = {
     Job.Load(key.clone, rest.clone, (data: Option[String]) => data match {
       case Option.None => stopJob(rest, "load failed: " ++ key)
@@ -194,21 +194,21 @@ object Resources {
     })
   }
 
-  def taskSave(key: String, text: String, rest: List[Claim], next: Unit => Job(rest)):
+  def taskSave(own key: String, own text: String, own rest: List[Claim], next: Unit => Job(rest)):
     Job(Claim.Own(key) :: rest) = {
     Job.Save(key.clone, text, rest.clone, (ok: Bool) =>
       if (ok) next(Unit.Mk) else stopJob(rest, "save failed: " ++ key))
   }
 
-  def taskLines(key: String, seed: String, step: String => String => Option[String],
-    rest: List[Claim], next: String => Job(rest)): Job(Claim.Read(key) :: rest) = {
+  def taskLines(own key: String, own seed: String, own step: String => String => Option[String],
+    own rest: List[Claim], next: String => Job(rest)): Job(Claim.Read(key) :: rest) = {
     Job.Lines(key.clone, seed, step, rest.clone, (data: Option[String]) => data match {
       case Option.None => stopJob(rest, "lines failed: " ++ key)
       case Option.Some(text) => next(text)
     })
   }
 
-  def printTaskValues(xs: List[String]): Eff[ResourceRow, Unit] = {
+  def printTaskValues(own xs: List[String]): Eff[ResourceRow, Unit] = {
     xs match {
       case List.Nil => pure[ResourceRow, Unit](Unit.Mk)
       case List.Cons(text, more) => do {
@@ -218,7 +218,7 @@ object Resources {
     }
   }
 
-  def printTaskResults(result: Either[String, List[String]]): Eff[ResourceRow, Unit] = {
+  def printTaskResults(own result: Either[String, List[String]]): Eff[ResourceRow, Unit] = {
     result match {
       case Either.Left(error) => raise[ResourceRow, Unit](error)
       case Either.Right(xs) => printTaskValues(xs)

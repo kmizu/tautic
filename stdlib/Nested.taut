@@ -3,7 +3,7 @@ object Nested {
 
   // Interpret one child at a time on the caller's slot. Catch only this
   // child's failure, never the parent's finish or a later sibling.
-  def nestedChildren[E](children: List[Unit => Eff[E, String]], index: BigInt, acc: List[String]):
+  def nestedChildren[E](own children: List[Unit => Eff[E, String]], index: BigInt, own acc: List[String]):
     Eff[E, Either[String, List[String]]] = {
     children match {
       case List.Nil =>
@@ -23,7 +23,7 @@ object Nested {
     }
   }
 
-  def nested[E](group: Parallel[E]): Eff[E, Unit] = {
+  def nested[E](own group: Parallel[E]): Eff[E, Unit] = {
     group match {
       case Parallel.Jobs(_, _, width, children, finish, limits) =>
         if (width < 1z || width > 64z || !validLimits(limits, jobCount[E](children))) finish(Either.Left[String, List[String]]("width"))

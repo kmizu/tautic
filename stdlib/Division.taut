@@ -1,0 +1,76 @@
+object Division {
+  import Prelude.*
+
+  // The kernel computes `/` and `%` for known numbers and has no laws about unknown ones.
+  // `divMod` checks its own result, so the laws can be used for every result it returns.
+
+  def divisionHolds(whole: BigInt, divisor: BigInt, quotient: BigInt, rest: BigInt): Bool = {
+    whole == quotient * divisor + rest && 0 <= rest && rest < divisor
+  }
+
+  def checkedDivMod(whole: BigInt, divisor: BigInt, quotient: BigInt, rest: BigInt): Option[Pair[BigInt, BigInt]] = {
+    if (divisionHolds(whole, divisor, quotient, rest)) Option.Some(Pair(quotient, rest)) else Option.None
+  }
+
+  /** The quotient rounded down and the rest, which is never negative. The divisor has to be positive. */
+  def divMod(whole: BigInt, divisor: BigInt): Option[Pair[BigInt, BigInt]] = {
+    if (0 < divisor) checkedDivMod(whole, divisor, (whole - bigIntMod(whole, divisor)) / divisor, bigIntMod(whole, divisor))
+    else Option.None
+  }
+
+  property checkedDivModSound(whole: BigInt, divisor: BigInt, q: BigInt, r: BigInt, quotient: BigInt, rest: BigInt,
+    result: checkedDivMod(whole, divisor, q, r) === Option.Some[Pair[BigInt, BigInt]](Pair.Mk(quotient, rest))):
+    divisionHolds(whole, divisor, quotient, rest) === true = by {
+    revert(result)
+    unfold(checkedDivMod)
+    cases(divisionHolds(whole, divisor, q, r), holds) {
+      case True => {
+        intro(same)
+        injection(same, pair)
+        injection(pair, sameQuotient, sameRest)
+        rewriteRev(sameQuotient)
+        rewriteRev(sameRest)
+        exact(holds)
+      }
+      case False => { intro(same); discriminate(same) }
+    }
+  }
+
+  /** Every result of `divMod` satisfies the laws of division. */
+  property divModSound(whole: BigInt, divisor: BigInt, quotient: BigInt, rest: BigInt,
+    result: divMod(whole, divisor) === Option.Some[Pair[BigInt, BigInt]](Pair.Mk(quotient, rest))):
+    divisionHolds(whole, divisor, quotient, rest) === true = by {
+    revert(result)
+    unfold(divMod)
+    cases(0 < divisor) {
+      case True => {
+        exact(checkedDivModSound(whole, divisor, (whole - bigIntMod(whole, divisor)) / divisor, bigIntMod(whole, divisor),
+          quotient, rest))
+      }
+      case False => { intro(same); discriminate(same) }
+    }
+  }
+
+  property divisionParts(whole: BigInt, divisor: BigInt, quotient: BigInt, rest: BigInt,
+    holds: divisionHolds(whole, divisor, quotient, rest) === true):
+    ((whole == quotient * divisor + rest) === true) and ((0 <= rest) === true) and ((rest < divisor) === true) = by {
+    have(front: (whole == quotient * divisor + rest && 0 <= rest) === true) {
+      exact(andBoolEqTrueLeft(whole == quotient * divisor + rest && 0 <= rest, rest < divisor, holds))
+    }
+    split
+    split
+    exact(andBoolEqTrueLeft(whole == quotient * divisor + rest, 0 <= rest, front))
+    exact(andBoolEqTrueRight(whole == quotient * divisor + rest, 0 <= rest, front))
+    exact(andBoolEqTrueRight(whole == quotient * divisor + rest && 0 <= rest, rest < divisor, holds))
+  }
+
+  property wholeFromParts(whole: BigInt, divisor: BigInt, quotient: BigInt, rest: BigInt,
+    holds: divisionHolds(whole, divisor, quotient, rest) === true): whole === quotient * divisor + rest = by {
+    obtain(front, below) = divisionParts(whole, divisor, quotient, rest, holds)
+    obtain(same, notNegative) = front
+    auto_verify
+  }
+
+  property divModExample: divMod(-7z, 3z) === Option.Some[Pair[BigInt, BigInt]](Pair.Mk(-3z, 2z)) = by { refl }
+  property divModZero: divMod(7z, 0z) === Option.None[Pair[BigInt, BigInt]] = by { refl }
+}

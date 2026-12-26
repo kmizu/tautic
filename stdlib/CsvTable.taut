@@ -21,16 +21,16 @@ object CsvTable {
     CsvCursor(0z, CellMode.Start, "", List.Nil[String], List.Nil[List[String]])
   }
 
-  def csvEndRow(c: CsvCursor, pos: BigInt): CsvCursor = {
+  def csvEndRow(own c: CsvCursor, pos: BigInt): CsvCursor = {
     val row = reversed[String](List.Cons[String](c.field, c.cells))
     CsvCursor(pos, CellMode.Start, "", List.Nil[String], List.Cons[List[String]](row, c.rows))
   }
 
-  def csvData(c: CsvCursor, ch: String, mode: CellMode): CsvCursor = {
+  def csvData(own c: CsvCursor, borrow ch: String, mode: CellMode): CsvCursor = {
     CsvCursor(c.pos + 1z, mode, c.field ++ ch, c.cells, c.rows)
   }
 
-  def csvUnquoted(c: CsvCursor, ch: String, width: BigInt): CsvCursor = {
+  def csvUnquoted(own c: CsvCursor, borrow ch: String, width: BigInt): CsvCursor = {
     if (ch == ",") {
       CsvCursor(c.pos + 1z, CellMode.Start, "", List.Cons[String](c.field, c.cells), c.rows)
     } else if ((ch == "\r") || (ch == "\n")) {
@@ -48,7 +48,7 @@ object CsvTable {
     }
   }
 
-  def csvStep(s: String, c: CsvCursor): CsvCursor = {
+  def csvStep(borrow s: String, own c: CsvCursor): CsvCursor = {
     val ch = strSlice(s, c.pos, c.pos + 1z)
     c.mode match {
       case CellMode.Quoted =>
@@ -57,28 +57,28 @@ object CsvTable {
     }
   }
 
-  def csvDone(s: String, c: CsvCursor): Bool = {
+  def csvDone(borrow s: String, borrow c: CsvCursor): Bool = {
     c.mode match {
       case CellMode.Invalid => true
       case _ => strLen(s) <= c.pos
     }
   }
 
-  def csvBlock(n: Nat, s: String, c: CsvCursor): CsvCursor = {
+  def csvBlock(n: Nat, borrow s: String, own c: CsvCursor): CsvCursor = {
     n match {
       case Nat.Zero => c
       case Nat.Succ(k) => if (csvDone(s, c)) c else csvBlock(k, s, csvStep(s, c))
     }
   }
 
-  def csvBlocks(n: Nat, s: String, c: CsvCursor): CsvCursor = {
+  def csvBlocks(n: Nat, borrow s: String, own c: CsvCursor): CsvCursor = {
     n match {
       case Nat.Zero => c
       case Nat.Succ(k) => if (csvDone(s, c)) c else csvBlocks(k, s, csvBlock(64, s, c))
     }
   }
 
-  def csvFinish(s: String, c: CsvCursor): Result[String, List[List[String]]] = {
+  def csvFinish(borrow s: String, own c: CsvCursor): Result[String, List[List[String]]] = {
     c.mode match {
       case CellMode.Invalid => Result.Err[String, List[List[String]]]("invalid CSV quote at offset " ++ bigIntToString(c.pos))
       case _ =>
@@ -97,13 +97,13 @@ object CsvTable {
     }
   }
 
-  def parseCsvBounded(blocks: Nat, s: String): Result[String, List[List[String]]] = {
+  def parseCsvBounded(blocks: Nat, borrow s: String): Result[String, List[List[String]]] = {
     csvFinish(s, csvBlocks(blocks, s, csvStart))
   }
 
   // Scan short windows so Unicode slicing does not rescan the entire input
   // for each character. Never cut a CRLF pair between windows.
-  def csvWindow(s: String, c: CsvCursor): CsvCursor = {
+  def csvWindow(borrow s: String, own c: CsvCursor): CsvCursor = {
     val boundary = c.pos + 2048z
     val pair = strSlice(s, boundary - 1z, boundary + 1z)
     val stop = if (pair == "\r\n") boundary + 1z else boundary
@@ -113,20 +113,20 @@ object CsvTable {
     CsvCursor(c.pos + out.pos, out.mode, out.field, out.cells, out.rows)
   }
 
-  def csvPages(n: Nat, s: String, c: CsvCursor): CsvCursor = {
+  def csvPages(n: Nat, borrow s: String, own c: CsvCursor): CsvCursor = {
     n match {
       case Nat.Zero => c
       case Nat.Succ(k) => if (csvDone(s, c)) c else csvPages(k, s, csvWindow(s, c))
     }
   }
 
-  def parseCsv(s: String): Result[String, List[List[String]]] = { csvFinish(s, csvPages(128, s, csvStart)) }
+  def parseCsv(borrow s: String): Result[String, List[List[String]]] = { csvFinish(s, csvPages(128, s, csvStart)) }
 
-  def quoteCsvCell(s: String): String = { "\"" ++ strReplace(s, "\"", "\"\"") ++ "\"" }
+  def quoteCsvCell(borrow s: String): String = { "\"" ++ strReplace(s, "\"", "\"\"") ++ "\"" }
 
-  def renderCsvRow(row: List[String]): String = { strJoin(",", map[String, String](quoteCsvCell, row)) }
+  def renderCsvRow(own row: List[String]): String = { strJoin(",", map[String, String](quoteCsvCell, row)) }
 
-  def renderCsv(rows: List[List[String]]): String = {
+  def renderCsv(own rows: List[List[String]]): String = {
     strJoin("\r\n", map[List[String], String](renderCsvRow, rows))
   }
 

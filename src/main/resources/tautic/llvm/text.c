@@ -155,6 +155,28 @@ V taut_str_slice(V a, V from, V to) {
   size_t lo = taut_offset(s, from), hi = taut_offset(s, to);
   return taut_part(a, s, s.p + lo, hi > lo ? hi - lo : 0);
 }
+V taut_str_code_at(V a, V index) {
+  taut_str s = taut_str_of(a);
+  if (IS_WORD(index) ? (int64_t)index < 0 : PTR(taut_head, index)->tag) return WORD(-1);
+  size_t i = taut_offset(s, index);
+  if (i >= s.n) return WORD(-1);
+  const unsigned char *p = (const unsigned char *)s.p + i;
+  if (*p < 0x80) return WORD(*p);
+  int more = *p < 0xe0 ? 1 : *p < 0xf0 ? 2 : 3;
+  int64_t c = *p & (0x3f >> more);
+  while (more--) c = c << 6 | (*++p & 0x3f);
+  return WORD(c);
+}
+/* Anything but a Unicode scalar value gives an empty text. */
+V taut_str_from_code(V code) {
+  int64_t c = IS_WORD(code) ? (int64_t)code >> 1 : -1;
+  if (c < 0 || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) return taut_text_copy("", 0, 1);
+  int n = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+  char bytes[4];
+  for (int i = n - 1; i > 0; --i, c >>= 6) bytes[i] = (char)(0x80 | (c & 0x3f));
+  bytes[0] = (char)(n == 1 ? c : (0xf00 >> n & 0xff) | c);
+  return taut_text_copy(bytes, (size_t)n, n == 1);
+}
 V taut_str_trim(V a) {
   taut_str s = taut_str_of(a);
   const char *p = s.p, *q = p + s.n;

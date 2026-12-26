@@ -9,11 +9,11 @@ object String {
 
   def strEmpty: String = { "" }
 
-  def isEmpty(s: String): Bool = { s == "" }
+  def isEmpty(borrow s: String): Bool = { s == "" }
 
-  def nonEmpty(s: String): Bool = { s != "" }
+  def nonEmpty(borrow s: String): Bool = { s != "" }
 
-  def strEndsWith(s: String, suffix: String): Bool = {
+  def strEndsWith(borrow s: String, borrow suffix: String): Bool = {
     val ls = strLen(s)
     val lp = strLen(suffix)
     if (lp <= ls) {
@@ -23,7 +23,7 @@ object String {
     }
   }
 
-  def strStripPrefix(prefix: String, s: String): Option[String] = {
+  def strStripPrefix(borrow prefix: String, borrow s: String): Option[String] = {
     if (strStartsWith(s, prefix)) {
       Option.Some[String](strSlice(s, strLen(prefix), strLen(s)))
     } else {
@@ -31,7 +31,7 @@ object String {
     }
   }
 
-  def strSplitOnce(sep: String, s: String): Option[Pair[String, String]] = {
+  def strSplitOnce(borrow sep: String, borrow s: String): Option[Pair[String, String]] = {
     if (isEmpty(sep)) {
       Option.None[Pair[String, String]]
     } else {
@@ -46,7 +46,7 @@ object String {
     }
   }
 
-  def strSplitBounded(fuel: Nat, sep: String, s: String): List[String] = {
+  def strSplitBounded(fuel: Nat, borrow sep: String, own s: String): List[String] = {
     fuel match {
       case Nat.Zero => [s]
       case Nat.Succ(rem) =>
@@ -58,7 +58,7 @@ object String {
     }
   }
 
-  def strSplit(sep: String, s: String): List[String] = {
+  def strSplit(borrow sep: String, own s: String): List[String] = {
     if (isEmpty(s)) {
       List.Nil[String]
     } else if (isEmpty(sep)) {
@@ -71,7 +71,7 @@ object String {
   }
 
   /** Escape HTML special characters to prevent XSS in dynamic Web UIs. */
-  def htmlEscape(s: String): String = {
+  def htmlEscape(borrow s: String): String = {
     s |> ((x: String) => strReplace(x, "&", "&amp;"))
       |> ((x: String) => strReplace(x, "<", "&lt;"))
       |> ((x: String) => strReplace(x, ">", "&gt;"))
@@ -80,7 +80,7 @@ object String {
   }
 
   /** Escape JSON string contents according to RFC 8259. */
-  def jsonEscape(s: String): String = {
+  def jsonEscape(borrow s: String): String = {
     s |> ((x: String) => strReplace(x, "\\", "\\\\"))
       |> ((x: String) => strReplace(x, "\"", "\\\""))
       |> ((x: String) => strReplace(x, "\n", "\\n"))
@@ -89,7 +89,7 @@ object String {
   }
 
   // Safe integer parsing into Option[BigInt] (never throws!)
-  def parseBigInt(s: String): Option[BigInt] = {
+  def parseBigInt(borrow s: String): Option[BigInt] = {
     val trimmed = strTrim(s)
     if (strIsBigInt(trimmed)) {
       Option.Some[BigInt](strToBigInt(trimmed))
@@ -98,24 +98,75 @@ object String {
     }
   }
 
-  // Join a list of strings with a separator
-  def strJoin(sep: String, items: List[String]): String = {
-    items match {
-      case List.Nil => ""
-      case List.Cons(head, tail) =>
-        tail match {
-          case List.Nil => head
-          case List.Cons(_, _) => head ++ sep ++ strJoin(sep, tail)
-        }
-    }
-  }
-
   // Repeat a string n times
-  def strRepeat(n: Nat, s: String): String = {
+  def strRepeat(n: Nat, borrow s: String): String = {
     n match {
       case Nat.Zero => ""
       case Nat.Succ(p) => s ++ strRepeat(p, s)
     }
+  }
+
+  def joinInto(borrow sep: String, borrow items: List[String], own text: String): String = {
+    items match {
+      case List.Nil => text
+      case List.Cons(head, tail) => joinInto(sep, tail, text ++ sep ++ head)
+    }
+  }
+
+  // Join a list of strings with a separator
+  def strJoin(borrow sep: String, own items: List[String]): String = {
+    items match {
+      case List.Nil => ""
+      case List.Cons(head, tail) => joinInto(sep, tail, head)
+    }
+  }
+
+  /** Lines without their line breaks. A final line break does not start another line. */
+  def strLines(borrow s: String): List[String] = {
+    val text = strReplace(s, "\r\n", "\n")
+    if (text == "\n") [""]
+    else if (strEndsWith(text, "\n")) strSplit("\n", strSlice(text, 0z, strLen(text) - 1))
+    else strSplit("\n", text)
+  }
+
+  def keepNonEmpty(own parts: List[String]): List[String] = {
+    parts match {
+      case List.Nil => List.Nil[String]
+      case List.Cons(head, tail) => if (isEmpty(head)) keepNonEmpty(tail) else List.Cons[String](head, keepNonEmpty(tail))
+    }
+  }
+
+  /** The parts between spaces, tabs and line breaks. */
+  def strWords(borrow s: String): List[String] = {
+    keepNonEmpty(strSplit(" ", strReplace(strReplace(strReplace(s, "\t", " "), "\n", " "), "\r", " ")))
+  }
+
+  /** How often `part` occurs without overlapping. An empty part occurs 0 times. */
+  def strCount(borrow part: String, borrow s: String): BigInt = {
+    if (isEmpty(part)) 0z else (strLen(s) - strLen(strReplace(s, part, ""))) / strLen(part)
+  }
+
+  def charsFrom(count: Nat, i: BigInt, borrow s: String): List[String] = {
+    count match {
+      case Nat.Zero => List.Nil[String]
+      case Nat.Succ(left) => List.Cons[String](strSlice(s, i, i + 1), charsFrom(left, i + 1, s))
+    }
+  }
+
+  /** One string for each Unicode code point. */
+  def strChars(borrow s: String): List[String] = { charsFrom(bigIntToNat(strLen(s)), 0z, s) }
+
+  /** Adds `fill` in front until the text has `width` code points. `fill` should be one character. */
+  def strPadLeft(width: BigInt, borrow fill: String, borrow s: String): String = {
+    strRepeat(bigIntToNat(width - strLen(s)), fill) ++ s
+  }
+
+  def strPadRight(width: BigInt, borrow fill: String, borrow s: String): String = {
+    s ++ strRepeat(bigIntToNat(width - strLen(s)), fill)
+  }
+
+  def strStripSuffix(borrow suffix: String, borrow s: String): Option[String] = {
+    if (strEndsWith(s, suffix)) Option.Some[String](strSlice(s, 0z, strLen(s) - strLen(suffix))) else Option.None[String]
   }
 
   // =========================================================================
@@ -164,4 +215,15 @@ object String {
     jsonEscape("a\"b\\c\nd") === "a\\\"b\\\\c\\nd" = by {
     reflexivity
   }
+
+  property linesExample: strLines("a\r\nb\n\nc\n") === ["a", "b", "", "c"] = by { refl }
+  property linesEmpty: strLines("") === [] = by { refl }
+  property linesOneBreak: strLines("\n") === [""] = by { refl }
+  property wordsExample: strWords("  one\ttwo \n three") === ["one", "two", "three"] = by { refl }
+  property countExample: strCount("aa", "aaaaa") === 2z = by { refl }
+  property charsExample: strChars("a😀b") === ["a", "😀", "b"] = by { refl }
+  property padExample: strPadLeft(4z, "0", "42") === "0042" = by { refl }
+  property padRightExample: strPadRight(4z, ".", "ab") === "ab.." = by { refl }
+  property padLong: strPadLeft(1z, "0", "42") === "42" = by { refl }
+  property suffixExample: strStripSuffix(".taut", "Main.taut") === Option.Some[String]("Main") = by { refl }
 }

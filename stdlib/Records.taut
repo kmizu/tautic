@@ -8,9 +8,9 @@ object Records {
 
   case class DataRow(number: BigInt, columns: StrMap[String])
 
-  def rowError(n: BigInt, msg: String): String = { "record " ++ bigIntToString(n) ++ ": " ++ msg }
+  def rowError(n: BigInt, borrow msg: String): String = { "record " ++ bigIntToString(n) ++ ": " ++ msg }
 
-  def validateHeader(names: List[String], seen: StrMap[Bool]): Result[String, Bool] = {
+  def validateHeader(borrow names: List[String], own seen: StrMap[Bool]): Result[String, Bool] = {
     names match {
       case List.Nil => Result.Ok[String, Bool](true)
       case List.Cons(k, rest) =>
@@ -20,7 +20,7 @@ object Records {
     }
   }
 
-  def bindColumns(names: List[String], values: List[String], acc: StrMap[String]): Result[String, StrMap[String]] = {
+  def bindColumns(own names: List[String], own values: List[String], own acc: StrMap[String]): Result[String, StrMap[String]] = {
     names match {
       case List.Nil => values match {
         case List.Nil => Result.Ok[String, StrMap[String]](acc)
@@ -33,8 +33,8 @@ object Records {
     }
   }
 
-  def collectRecords(names: List[String], rows: List[List[String]], n: BigInt,
-    acc: List[DataRow]): Result[String, List[DataRow]] = {
+  def collectRecords(borrow names: List[String], own rows: List[List[String]], n: BigInt,
+    own acc: List[DataRow]): Result[String, List[DataRow]] = {
     rows match {
       case List.Nil => Result.Ok[String, List[DataRow]](reversed[DataRow](acc))
       case List.Cons(row, tail) => bindColumns(names.clone, row, strMapEmpty[String]) match {
@@ -44,7 +44,7 @@ object Records {
     }
   }
 
-  def recordsFromRows(rows: List[List[String]]): Result[String, List[DataRow]] = {
+  def recordsFromRows(own rows: List[List[String]]): Result[String, List[DataRow]] = {
     rows match {
       case List.Nil => Result.Err[String, List[DataRow]]("missing header")
       case List.Cons(names, rest) => names match {
@@ -57,19 +57,19 @@ object Records {
     }
   }
 
-  def parseRecords(s: String): Result[String, List[DataRow]] = {
+  def parseRecords(borrow s: String): Result[String, List[DataRow]] = {
     parseCsv(s) match {
       case Result.Err(e) => Result.Err[String, List[DataRow]](e)
       case Result.Ok(rows) => recordsFromRows(rows)
     }
   }
 
-  def column(row: DataRow, name: String): Option[String] = { strMapGet[String](row.columns, name) }
-  def columnOr(row: DataRow, name: String, fallback: String): String = {
+  def column(borrow row: DataRow, borrow name: String): Option[String] = { strMapGet[String](row.columns, name) }
+  def columnOr(borrow row: DataRow, borrow name: String, own fallback: String): String = {
     strMapGetOrElse[String](row.columns, name, fallback)
   }
 
-  def requiredColumn(row: DataRow, name: String): Result[String, String] = {
+  def requiredColumn(borrow row: DataRow, borrow name: String): Result[String, String] = {
     column(row, name) match {
       case Option.None => Result.Err[String, String](rowError(row.number, "missing column: " ++ name))
       case Option.Some(v) => Result.Ok[String, String](v)

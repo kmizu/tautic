@@ -1,24 +1,59 @@
 object Option {
   import Prelude.*
 
-  def mapOption[Input, Output](transform: Input => Output, option: Option[Input]): Option[Output] = {
+  def mapOption[Input, Output](once transform: Input => Output, own option: Option[Input]): Option[Output] = {
     option match {
       case Option.None => Option.None[Output]
       case Option.Some(value) => Option.Some(transform(value))
     }
   }
 
-  def flatMapOption[Input, Output](transform: Input => Option[Output], option: Option[Input]): Option[Output] = {
+  def flatMapOption[Input, Output](once transform: Input => Option[Output], own option: Option[Input]): Option[Output] = {
     option match {
       case Option.None => Option.None[Output]
       case Option.Some(value) => transform(value)
     }
   }
 
-  def getOrElse[Element](option: Option[Element], defaultValue: Element): Element = {
+  def getOrElse[Element](own option: Option[Element], own defaultValue: Element): Element = {
     option match {
       case Option.None => defaultValue
       case Option.Some(value) => value
+    }
+  }
+
+  /** The first option unless it is empty. */
+  def orElse[Element](own option: Option[Element], own other: Option[Element]): Option[Element] = {
+    option match {
+      case Option.None => other
+      case Option.Some(value) => Option.Some(value)
+    }
+  }
+
+  def filterOption[Element](once test: Element => Bool, own option: Option[Element]): Option[Element] = {
+    option match {
+      case Option.None => Option.None[Element]
+      case Option.Some(value) => if (test(value)) Option.Some(value) else Option.None[Element]
+    }
+  }
+
+  def isSome[Element](borrow option: Option[Element]): Bool = {
+    option match {
+      case Option.None => false
+      case Option.Some(_) => true
+    }
+  }
+
+  def isNone[Element](borrow option: Option[Element]): Bool = { !isSome[Element](option) }
+
+  /** Both values, or nothing if one is missing. */
+  def zipOption[First, Second](own first: Option[First], own second: Option[Second]): Option[Pair[First, Second]] = {
+    first match {
+      case Option.None => Option.None[Pair[First, Second]]
+      case Option.Some(a) => second match {
+        case Option.None => Option.None[Pair[First, Second]]
+        case Option.Some(b) => Option.Some(Pair(a, b))
+      }
     }
   }
 

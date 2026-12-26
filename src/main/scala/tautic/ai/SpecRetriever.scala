@@ -40,6 +40,8 @@ object SpecRetriever {
     "strReplace" -> "String => String => String => String",
     "strTrim" -> "String => String",
     "strStartsWith" -> "String => String => Bool",
+    "strCodeAt" -> "String => BigInt => BigInt",
+    "strFromCode" -> "BigInt => String",
     "bigIntToString" -> "BigInt => String",
     "strIsBigInt" -> "String => Bool",
     "strToBigInt" -> "String => BigInt",

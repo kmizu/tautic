@@ -10,8 +10,8 @@ object TaskGroup {
     case Then(first: Tasks, second: Tasks)
   }
 
-  def runTasks[E](tasks: Tasks, width: BigInt, seed: String,
-    step: String => String => Option[String]): Eff[E, Either[String, String]]
+  def runTasks[E](own tasks: Tasks, width: BigInt, own seed: String,
+    own step: String => String => Option[String]): Eff[E, Either[String, String]]
     requires (HasEff[Async](E))
     requires (HasEff[FileSys](E)) = {
     tasks match {

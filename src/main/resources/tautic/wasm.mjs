@@ -34,6 +34,9 @@ const ops = new Map(
     's:Replace': (s, t, u) => (t === '' ? s : s.split(t).join(u)),
     's:Trim': (s) => s.replace(/^[ \t\n\r]+|[ \t\n\r]+$/g, ''),
     's:StartsWith': (s, t) => bool(s.startsWith(t)),
+    's:CodeAt': (s, i) => BigInt((i < 0n ? undefined : [...s][Number(i)])?.codePointAt(0) ?? -1),
+    's:FromCode': (n) =>
+      n < 0n || n > 0x10ffffn || (n >= 0xd800n && n <= 0xdfffn) ? '' : String.fromCodePoint(Number(n)),
   }),
 );
 

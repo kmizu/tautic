@@ -10,7 +10,7 @@ object Set {
 
   def strSetEmpty: StrSet = { List.Nil[String] }
 
-  def strSetContains(s: List[String], elem: String): Bool = {
+  def strSetContains(borrow s: List[String], borrow elem: String): Bool = {
     s match {
       case List.Nil => false
       case List.Cons(h, t) =>
@@ -18,11 +18,11 @@ object Set {
     }
   }
 
-  def strSetInsert(s: List[String], elem: String): List[String] = {
+  def strSetInsert(own s: List[String], own elem: String): List[String] = {
     if (strSetContains(s, elem)) s else List.Cons[String](elem, s)
   }
 
-  def strSetRemove(s: List[String], elem: String): List[String] = {
+  def strSetRemove(own s: List[String], borrow elem: String): List[String] = {
     s match {
       case List.Nil => List.Nil[String]
       case List.Cons(h, t) =>
@@ -30,14 +30,14 @@ object Set {
     }
   }
 
-  def strSetUnion(a: List[String], b: List[String]): List[String] = {
+  def strSetUnion(own a: List[String], own b: List[String]): List[String] = {
     a match {
       case List.Nil => b
       case List.Cons(h, t) => strSetInsert(strSetUnion(t, b), h)
     }
   }
 
-  def strSetSize(s: List[String]): BigInt = {
+  def strSetSize(borrow s: List[String]): BigInt = {
     s match {
       case List.Nil => 0z
       case List.Cons(_, t) => 1z + strSetSize(t)

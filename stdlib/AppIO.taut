@@ -16,13 +16,13 @@ object AppIO {
     case GetArgs(next: List[String] => AppIO[Result])
   }
 
-  def pure[A](value: A): AppIO[A] = { AppIO.Pure[A](value) }
+  def pure[A](own value: A): AppIO[A] = { AppIO.Pure[A](value) }
 
-  def printLine(text: String): AppIO[Unit] = {
+  def printLine(own text: String): AppIO[Unit] = {
     AppIO.PrintLine[Unit](text, (u: Unit) => AppIO.Pure[Unit](u))
   }
 
-  def print(text: String): AppIO[Unit] = {
+  def print(own text: String): AppIO[Unit] = {
     AppIO.Print[Unit](text, (u: Unit) => AppIO.Pure[Unit](u))
   }
 
@@ -30,11 +30,11 @@ object AppIO {
     AppIO.ReadLine[String]((line: String) => AppIO.Pure[String](line))
   }
 
-  def readFile(path: String): AppIO[Option[String]] = {
+  def readFile(own path: String): AppIO[Option[String]] = {
     AppIO.ReadFile[Option[String]](path, (content: Option[String]) => AppIO.Pure[Option[String]](content))
   }
 
-  def writeFile(path: String, content: String): AppIO[Bool] = {
+  def writeFile(own path: String, own content: String): AppIO[Bool] = {
     AppIO.WriteFile[Bool](path, content, (ok: Bool) => AppIO.Pure[Bool](ok))
   }
 
@@ -43,7 +43,7 @@ object AppIO {
   }
 
   // Monadic bind — integrates directly with Tautic's `do { ... }` notation!
-  def bind[A, B](program: AppIO[A], cont: A => AppIO[B]): AppIO[B] = {
+  def bind[A, B](own program: AppIO[A], cont: A => AppIO[B]): AppIO[B] = {
     program match {
       case AppIO.Pure(v) => cont(v)
       case AppIO.PrintLine(s, next) => AppIO.PrintLine[B](s, (u: Unit) => bind[A, B](next(u), cont))
@@ -67,7 +67,7 @@ object AppIO {
 
   case class AppResult[A](value: A, world: AppWorld)
 
-  def runAppIO[A](program: AppIO[A], world: AppWorld): AppResult[A] = {
+  def runAppIO[A](own program: AppIO[A], own world: AppWorld): AppResult[A] = {
     program match {
       case AppIO.Pure(v) =>
         AppResult[A](v, world)

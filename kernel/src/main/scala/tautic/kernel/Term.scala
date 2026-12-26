@@ -65,19 +65,22 @@ enum StrPrimOp {
   case Replace    // (String, String, String) -> String
   case Trim       // (String) -> String
   case StartsWith // (String, String) -> Bool
+  case CodeAt     // (String, BigInt) -> BigInt, -1 outside the string
+  case FromCode   // (BigInt) -> String, empty unless a Unicode scalar value
 
   def paramTypes: List[Term] = this match {
     case Concat | Eq | Contains | IndexOf | StartsWith => List(Term.StrType, Term.StrType)
     case Len | IsZ | ToZ | Trim                        => List(Term.StrType)
     case Slice                                         => List(Term.StrType, Term.ZType, Term.ZType)
     case Replace                                       => List(Term.StrType, Term.StrType, Term.StrType)
-    case FromZ                                         => List(Term.ZType)
+    case FromZ | FromCode                              => List(Term.ZType)
+    case CodeAt                                        => List(Term.StrType, Term.ZType)
   }
 
   def returnType: Term = this match {
-    case Concat | Slice | FromZ | Replace | Trim => Term.StrType
-    case Len | ToZ | IndexOf                     => Term.ZType
-    case Eq | Contains | IsZ | StartsWith        => Term.Ind("Bool")
+    case Concat | Slice | FromZ | Replace | Trim | FromCode => Term.StrType
+    case Len | ToZ | IndexOf | CodeAt                       => Term.ZType
+    case Eq | Contains | IsZ | StartsWith                   => Term.Ind("Bool")
   }
 
   def needsBool: Boolean = this match {

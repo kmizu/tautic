@@ -107,6 +107,10 @@ object TsEmitter {
             s"""((_s: string, _o: string, _r: string) => _o === "" ? _s : _s.split(_o).join(_r))($s, $old, $rep)"""
           case (tautic.kernel.StrPrimOp.Trim, List(s)) =>
             s"""($s).replace(/^[ \\t\\n\\r]+|[ \\t\\n\\r]+$$/g, "")"""
+          case (tautic.kernel.StrPrimOp.CodeAt, List(s, i)) =>
+            s"((_s: string, _i: bigint) => _i < 0n ? -1n : globalThis.BigInt(globalThis.Array.from(_s)[globalThis.Number(_i)]?.codePointAt(0) ?? -1))($s, $i)"
+          case (tautic.kernel.StrPrimOp.FromCode, List(n)) =>
+            s"((_n: bigint) => _n < 0n || _n > 0x10ffffn || (_n >= 0xd800n && _n <= 0xdfffn) ? '' : globalThis.String.fromCodePoint(globalThis.Number(_n)))($n)"
           case (tautic.kernel.StrPrimOp.StartsWith, List(s, pre)) =>
             s"(($s).startsWith($pre) ? Bool.True() : Bool.False())"
           case _ => """(() => { throw new Error("Tautic invalid StrOp arity"); })()"""

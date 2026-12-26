@@ -8,21 +8,21 @@ object Tree {
     case Node(left: Tree[Element], value: Element, right: Tree[Element])
   }
 
-  def treeSize[Element](tree: Tree[Element]): Nat = {
+  def treeSize[Element](borrow tree: Tree[Element]): Nat = {
     tree match {
       case Tree.Leaf => Nat.Zero
       case Tree.Node(left, _, right) => Nat.Succ(treeSize(left) + treeSize(right))
     }
   }
 
-  def mirror[Element](tree: Tree[Element]): Tree[Element] = {
+  def mirror[Element](own tree: Tree[Element]): Tree[Element] = {
     tree match {
       case Tree.Leaf => Tree.Leaf[Element]
       case Tree.Node(left, value, right) => Tree.Node(mirror(right), value, mirror(left))
     }
   }
 
-  def flatten[Element](tree: Tree[Element]): List[Element] = {
+  def flatten[Element](own tree: Tree[Element]): List[Element] = {
     tree match {
       case Tree.Leaf => List.Nil[Element]
       case Tree.Node(left, value, right) =>

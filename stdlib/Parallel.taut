@@ -13,14 +13,14 @@ object Parallel {
       finish: Either[String, List[String]] => Eff[E, Unit], limits: List[Pair[BigInt, BigInt]])
   }
 
-  def parallel[E](width: BigInt, children: List[Unit => Eff[E, String]],
-    finish: Either[String, List[String]] => Eff[E, Unit]): Parallel[E]
+  def parallel[E](width: BigInt, own children: List[Unit => Eff[E, String]],
+    own finish: Either[String, List[String]] => Eff[E, Unit]): Parallel[E]
     requires (HasEff[Async](E))
     requires (HasEff[SharedIO](E)) = {
     Parallel.Jobs[E](prove, prove, width, children, finish, [])
   }
 
-  def jobCount[E](jobs: List[Unit => Eff[E, String]]): BigInt = {
+  def jobCount[E](borrow jobs: List[Unit => Eff[E, String]]): BigInt = {
     jobs match {
       case List.Nil => 0z
       case List.Cons(_, tail) => 1z + jobCount[E](tail)
@@ -28,7 +28,7 @@ object Parallel {
   }
 
   // An empty descriptor selects the original barrier scheduler.
-  def validChunks(chunks: List[Pair[BigInt, BigInt]], remaining: BigInt): Bool = {
+  def validChunks(borrow chunks: List[Pair[BigInt, BigInt]], remaining: BigInt): Bool = {
     chunks match {
       case List.Nil => remaining == 0z
       case List.Cons(c, tail) =>
@@ -37,7 +37,7 @@ object Parallel {
     }
   }
 
-  def validLimits(limits: List[Pair[BigInt, BigInt]], size: BigInt): Bool = {
+  def validLimits(borrow limits: List[Pair[BigInt, BigInt]], size: BigInt): Bool = {
     limits match {
       case List.Nil => true
       case List.Cons(_, _) => validChunks(limits, size)
@@ -45,8 +45,8 @@ object Parallel {
   }
 
   // One legal schedule for proofs: run each child to completion in order.
-  def serialChildren[E](children: List[Unit => Eff[E, String]], world: EffWorld,
-    index: BigInt, pending: List[String]): EffResult[List[String]] = {
+  def serialChildren[E](borrow children: List[Unit => Eff[E, String]], own world: EffWorld,
+    index: BigInt, own pending: List[String]): EffResult[List[String]] = {
     children match {
       case List.Nil =>
         EffResult[List[String]](Either.Right[String, List[String]](reverseOutput(pending, [])), world)
@@ -61,7 +61,7 @@ object Parallel {
     }
   }
 
-  def serialSchedule[E](group: Parallel[E], world: EffWorld): EffResult[Unit] = {
+  def serialSchedule[E](borrow group: Parallel[E], own world: EffWorld): EffResult[Unit] = {
     group match {
       case Parallel.Jobs(_, _, width, children, finish, limits) =>
         if (width < 1z || width > 64z || !validLimits(limits, jobCount[E](children)))
