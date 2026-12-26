@@ -39,7 +39,7 @@ class ClassicalSuite extends FunSuite {
     val found = try files.iterator.asScala.filter(_.toString.endsWith(".taut")).filter { file =>
       Files.readAllLines(file).asScala.exists(line => line.trim.startsWith("axiom ") || line.contains("import Classical") || line.contains("import Quotient"))
     }.map(_.getFileName.toString).toSet finally files.close()
-    assertEquals(found, Set("Classical.taut", "Quotient.taut"))
+    assertEquals(found, Set("Classical.taut", "Quotient.taut", "Rational.taut"))
   }
 
   test("a project allows the classical axioms in its manifest") {

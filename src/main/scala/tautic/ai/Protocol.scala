@@ -647,7 +647,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
       case Left(diag) => Left((diag.code, diag.message))
       case Right(surfaceExpr) =>
         val metaCtx = new MetaContext()
-        Elaborator.inferExpr(currentEnv, metaCtx, LocalCtx.empty, surfaceExpr) match {
+        Elaborator.inferWithInstances(currentEnv, metaCtx, surfaceExpr, surfaceExpr.span) match {
           case Left(diag) => Left((diag.code, diag.message))
           case Right((termRaw, tyRaw, nextEnv)) =>
             val zTerm = metaCtx.zonk(termRaw, 0)
