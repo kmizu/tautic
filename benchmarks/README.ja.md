@@ -9,7 +9,10 @@ python3 benchmarks/run.py                      # 全プログラムを10回ず�
 python3 benchmarks/run.py --only fib,sieve --runs 3
 python3 benchmarks/run.py --check              # 小さな入力で出力だけを照合
 python3 benchmarks/run.py --write              # RESULTS.md と results.json も更新
+python3 benchmarks/run.py --guard              # Tautic が大きく遅くなるか、メモリを大きく使えば失敗
 ```
+
+プルリクエストのたびに `--guard` を実行します。同じマシンで Tautic を Go、Rust と比べ、比が `results.json` よりも大きく悪くなると失敗します。上限は、1 つのプログラムで CPU 時間が 1.6 倍、メモリが 1.3 倍、全体の平均で 1.25 倍と 1.1 倍です。マシンによる違いがあるので、これより小さな悪化は見逃すことがあります。
 
 LinuxかmacOSで、Python 3.9、JDK 25、clang 15、Go 1.22、Rust 1.85（いずれもそれ以降）が必要です。階乗のプログラムのために、Cargoが `num-bigint` をダウンロードします。
 

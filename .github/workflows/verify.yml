@@ -64,3 +64,6 @@ jobs:
       - name: Compare the results of the Tautic, Go and Rust benchmarks
         if: matrix.check == 'benchmarks'
         run: python3 benchmarks/run.py --check
+      - name: Compare speed and memory with the recorded results
+        if: matrix.check == 'benchmarks'
+        run: python3 benchmarks/run.py --guard --runs 3
