@@ -1,12 +1,12 @@
 # Networks, databases and C libraries
 
-Import the module that a line names. Failures are values: match on the `Result`. The tests of `tautic test` have no network, so keep decisions in pure functions.
+Import the module that a line names. Failures are values: match on the `Result`. `tautic test` answers TCP requests and HTTP requests from the test file, without TLS and C libraries. Keep decisions in pure functions.
 
 ## Networks
 
 - HTTP server: `HttpServer.*` (`httpStart(httpOptions(port), state)`, then `httpServe(server, handler)`; `webHandler` runs the `handle` of a `WebApp`). Start from `examples/NoteServer.taut`. HTTP client: `HttpClient.*` (`httpGet(address)`, `httpPost(address, contentType, text)`, `httpStatus(message)`). No `https` yet.
 - HTTP/1.1 messages: `Http` (`httpFeed`, `requestBytes`, `responseBytes`, `parseUrl`) on `Bytes`. Send and receive them with `Net.*`.
-- TCP: `Net.*` with `Sockets.*`, `Bytes.*` and `Result.*`: `netConnect(host, port, timeout)`, `netListen(host, port)`, `netAccept(listener, timeout)`, `netRead(connection, limit, timeout)` (empty at the end), `netWrite(connection, bytes, timeout)`, `netClose(connection)`. A server for many connections waits with `netReady(reading, writing, timeout)`, as `examples/EchoServer.taut` does. Its main loop is `loopIO(state, step)`, which needs no `partial def`: `step` returns `Option.Some(next)` to go on and `Option.None` to stop. Timeouts are in milliseconds, 0 for none. Errors are texts such as `"timeout"`. For `Eff` import `NetEffect.*` instead. There is no TLS yet.
+- TCP: `Net.*` with `Sockets.*`, `Bytes.*` and `Result.*`: `netConnect(host, port, timeout)`, `netListen(host, port)`, `netAccept(listener, timeout)`, `netRead(connection, limit, timeout)` (empty at the end), `netWrite(connection, bytes, timeout)`, `netClose(connection)`. A server for many connections waits with `netReady(reading, writing, timeout)`, as `examples/EchoServer.taut` does. Its main loop is `loopIO(state, step)`, which needs no `partial def`: `step` returns `Option.Some(next)` to go on and `Option.None` to stop. Timeouts are in milliseconds, 0 for none. Errors are texts such as `"timeout"`. For `Eff` import `NetEffect.*` instead. `netStartTls(connection, host, timeout)` after `netConnect` encrypts the connection as a client. Servers have no TLS.
 
 ## Databases
 

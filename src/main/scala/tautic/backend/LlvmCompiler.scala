@@ -7,7 +7,7 @@ import tautic.own.OwnershipReport
 
 /** Compiles to a native executable through LLVM IR. The program has to pass the ownership check. */
 object LlvmCompiler {
-  private val Runtime = List("value", "integer", "text", "system", "io", "net", "collections", "bytes", "float", "foreign")
+  private val Runtime = List("value", "integer", "text", "system", "io", "tls", "net", "collections", "bytes", "float", "foreign")
 
   def runtime: String = Runtime.map { n =>
     scala.util.Using.resource(getClass.getResourceAsStream(s"/tautic/llvm/$n.c"))(in => new String(in.readAllBytes(), StandardCharsets.UTF_8))
@@ -58,6 +58,7 @@ object LlvmCompiler {
               flags: List[String] = Nil, debug: Boolean = false, narrow: Boolean = false): Either[String, CompileResult] =
     clang.flatMap { cmd =>
       val windows = System.getProperty("os.name", "").toLowerCase.contains("win")
+      val mac = System.getProperty("os.name", "").toLowerCase.contains("mac")
       val base = cmd ++ (if (windows) Nil else List("-pthread")) ++ flags
       // With `debug`, the runtime is optimized and has no line numbers, so that a debugger steps over it.
       val runtime = new RuntimeObject(base ++ List("-O2") ++
@@ -73,7 +74,7 @@ object LlvmCompiler {
           val exe = if (windows && !out.toString.toLowerCase.endsWith(".exe")) Paths.get(s"$out.exe") else out
           val ll = Paths.get(s"$out.ll")
           Files.writeString(ll, ir)
-          val link = List("-Wno-override-module", ll.toString, "-o", exe.toString) ++ (if (windows) List("-lshell32", "-lws2_32", "-ladvapi32") else Nil) ++
+          val link = List("-Wno-override-module", ll.toString, "-o", exe.toString) ++ (if (windows) List("-lshell32", "-lws2_32", "-ladvapi32", "-lsecur32", "-lcrypt32") else if (mac) Nil else List("-ldl")) ++
             emitter.foreign.flags(windows)
           val (exit, log) = runtime.await() match {
             case (o, (0, _)) =>
