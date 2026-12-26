@@ -164,10 +164,10 @@ object Main {
          |  tautic watch [path] [--strict]      Watch .taut files and re-verify live on save
          |  tautic surface <file.taut> [--json]
          |  tautic fmt [path...] [--check | --stdin]  Format .taut files in place, or report the ones that would change
-         |  tautic check <file.taut> [--strict] [--total] [--json] [--format text|json|ai|sarif|junit]
+         |  tautic check <file.taut> [--strict [--classical]] [--total] [--json] [--format text|json|ai|sarif|junit]
          |  tautic own <path...> [--signatures] [--api] [--json]  Check that run-time values have one owner
          |  tautic synth <file.taut> [--json]      Synthesize verified proofs for ?holes (or refute with counterexamples)
-         |  tautic verify-project [dir] [--strict] [--total] [--json] [--format text|json|sarif|junit]
+         |  tautic verify-project [dir] [--strict [--classical]] [--total] [--json] [--format text|json|sarif|junit]
          |  tautic extract <file.taut> [--target scala3|ts|js|haskell|ocaml] [--module Name] [--out <path>] [--strict] [--total] [--json]
          |  tautic doc <file.taut> [--out <path>]  Generate Markdown API & specification documentation
          |  tautic goals <file.taut> [--json]      Inspect open ?holes with goal states and tactic suggestions
@@ -203,7 +203,7 @@ object Main {
       sys.exit(2)
   }
 
-  private case class Program(file: Path, paths: List[Path], strict: Boolean, total: Boolean, output: Path)
+  private case class Program(file: Path, paths: List[Path], strict: Boolean, total: Boolean, output: Path, classical: Boolean)
 
   private def resolveProgram(args: Array[String], pos: List[String], stdlib: Option[Path]): Program = {
     def fail(message: String): Nothing = {
@@ -215,6 +215,7 @@ object Main {
     val input = Paths.get(pos.headOption.getOrElse("."))
     val strict = args.contains("--strict")
     val total = args.contains("--total")
+    val classical = args.contains("--classical")
     if (Files.isDirectory(input)) {
       val root = input.toAbsolutePath.normalize()
       if (!Files.isRegularFile(root.resolve("tautic.toml")))
@@ -224,11 +225,11 @@ object Main {
       val entry = src.resolve("Main.taut")
       if (!Files.isRegularFile(entry)) fail(s"Missing project entry point '$entry'")
       val paths = ProjectTooling.resolveSearchPaths(root, stdlib, src :: cfg.extraSearchPaths.map(p => root.resolve(p)))
-      Program(entry, paths, strict || cfg.strict, total || cfg.total, root.resolve(cfg.outDir).resolve("Main"))
+      Program(entry, paths, strict || cfg.strict, total || cfg.total, root.resolve(cfg.outDir).resolve("Main"), classical || cfg.classical)
     } else {
       if (!Files.isRegularFile(input)) fail(s"Missing source file '$input'")
       Program(input, ProjectTooling.resolveSearchPaths(Paths.get("."), stdlib), strict, total,
-        Paths.get("target", "tautic-bin", input.getFileName.toString.stripSuffix(".taut")))
+        Paths.get("target", "tautic-bin", input.getFileName.toString.stripSuffix(".taut")), classical)
     }
   }
 
@@ -270,7 +271,7 @@ object Main {
 
   private def runTests(args: Array[String], stdlib: Option[Path]): Unit = {
     val json = args.contains("--json")
-    if (args.exists(a => a.startsWith("-") && !Set("--strict", "--total", "--json").contains(a))) {
+    if (args.exists(a => a.startsWith("-") && !Set("--strict", "--classical", "--total", "--json").contains(a))) {
       val usage = "Usage: tautic test [file.taut|project] [--strict] [--total] [--json]"
       if (args.contains("--help")) { println(usage); return }
       if (json) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(usage)).pretty)
@@ -278,7 +279,7 @@ object Main {
       sys.exit(2)
     }
     val app = resolveProgram(args, positionalArgs(args, Set.empty), stdlib)
-    tautic.tooling.AppTests.run(app.file, app.paths, app.strict, app.total) match {
+    tautic.tooling.AppTests.run(app.file, app.paths, app.strict, app.total, app.classical) match {
       case Left(error) =>
         if (json) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(error)).pretty)
         else System.err.println(error)
@@ -308,12 +309,12 @@ object Main {
       println(usage)
       return
     }
-    if (tauticArgs.exists(a => a.startsWith("-") && a != "--strict" && a != "--total")) {
+    if (tauticArgs.exists(a => a.startsWith("-") && !Set("--strict", "--classical", "--total").contains(a))) {
       System.err.println(usage)
       sys.exit(2)
     }
     val app = resolveProgram(tauticArgs, positionalArgs(tauticArgs, Set.empty), stdlib)
-    Runner.runFile(app.file, app.paths, RuntimeHost.live(progArgs), app.strict, app.total) match {
+    Runner.runFile(app.file, app.paths, RuntimeHost.live(progArgs), app.strict, app.total, app.classical) match {
       case Left(err) =>
         System.err.println(err)
         sys.exit(1)
@@ -336,7 +337,7 @@ object Main {
     for ((arg, i) <- args.zipWithIndex) {
       if (valueFlags.contains(arg)) {
         if (args.lift(i + 1).forall(_.startsWith("-"))) invalid(s"Missing value for $arg")
-      } else if (arg.startsWith("-") && !Set("--strict", "--total", "--json", "--debug").contains(arg))
+      } else if (arg.startsWith("-") && !Set("--strict", "--classical", "--total", "--json", "--debug").contains(arg))
         invalid(s"Unknown compile option '$arg'")
     }
     val outOpt = flagValue(args, "-o").orElse(flagValue(args, "--out"))
@@ -353,7 +354,7 @@ object Main {
     val pos = positionalArgs(args, valueFlags)
     val app = resolveProgram(args, pos, stdlib)
     val outPath = outOpt.map(Paths.get(_)).getOrElse(app.output)
-    tautic.backend.NativeCompiler.compile(app.file, app.paths, outPath, backend, app.strict, app.total, args.contains("--debug")) match {
+    tautic.backend.NativeCompiler.compile(app.file, app.paths, outPath, backend, app.strict, app.total, args.contains("--debug"), app.classical) match {
       case Left(err) =>
         if (jsonMode) println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(err)).pretty)
         else System.err.println(err)
@@ -772,7 +773,7 @@ object Main {
     }
 
     if (format == "sarif" || format == "junit") {
-      val outcome = ProjectTooling.checkOne(filePath, searchPaths, strictMode, totalMode)
+      val outcome = ProjectTooling.checkOne(filePath, searchPaths, strictMode, totalMode, classical = args.contains("--classical"))
       if (format == "sarif") println(CiReporters.toSarif(List(outcome)).pretty)
       else print(CiReporters.toJunitXml(filePath.toString, List(outcome)))
       if (!outcome.ok) sys.exit(1)
@@ -805,7 +806,8 @@ object Main {
       case Right(env) =>
         val axioms = env.kernelEnv.allAxiomsUsed
         val partials = env.kernelEnv.allPartialDefs
-        val strictFailed = strictMode && axioms.nonEmpty
+        val rejected = tautic.elab.AxiomPolicy.rejected(env.kernelEnv, strictMode, args.contains("--classical"))
+        val strictFailed = rejected.nonEmpty
         val totalFailed = totalMode && partials.nonEmpty
         val failed = strictFailed || totalFailed
         val propertiesCount = env.declared.defs.values.count(_.isProperty)
@@ -848,7 +850,7 @@ object Main {
           env.directives.foreach(d => println(s"[#${d.directive}] ${d.output}"))
           if (strictFailed) {
             System.err.println(
-              s"STRICT CHECK FAILED: '${filePath}' uses axiom(s): ${axioms.toList.sorted.mkString(", ")}"
+              s"STRICT CHECK FAILED: '${filePath}' uses axiom(s): ${rejected.mkString(", ")}"
             )
           } else if (totalFailed) {
             System.err.println(
@@ -895,7 +897,7 @@ object Main {
         sys.exit(1)
 
       case Right(env) =>
-        Erasure.extract(env, Erasure.ExtractionOptions(moduleName, requireAxiomFree = strictMode, requireTotal = totalMode)) match {
+        Erasure.extract(env, Erasure.ExtractionOptions(moduleName, requireAxiomFree = strictMode, requireTotal = totalMode, classical = args.contains("--classical"))) match {
           case Left(err) =>
             if (jsonMode) {
               println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(err)).pretty)
@@ -1080,7 +1082,7 @@ object Main {
 
     val files = ProjectTooling.discoverTautFiles(dirPath)
     val outcomes = if (files.isEmpty) List(ProjectTooling.noSources(dirPath))
-                   else files.map(f => ProjectTooling.checkOne(f, searchPaths, strictMode, totalMode))
+                   else files.map(f => ProjectTooling.checkOne(f, searchPaths, strictMode, totalMode, classical = args.contains("--classical")))
     val allPassed = outcomes.forall(_.ok)
 
     format match {

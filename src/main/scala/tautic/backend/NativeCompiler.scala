@@ -166,12 +166,13 @@ object NativeCompiler {
     backend: CompileBackend = CompileBackend.Auto,
     strict: Boolean = true,
     total: Boolean = false,
-    debug: Boolean = false
+    debug: Boolean = false,
+    classical: Boolean = false
   ): Either[String, CompileResult] = if (backend == CompileBackend.Llvm) {
     val name = filePath.getFileName.toString.stripSuffix(".taut").replaceAll("[^A-Za-z0-9_]", "_")
     Option(outputPath.getParent).foreach(Files.createDirectories(_))
     LlvmCompiler.compile(filePath, searchPaths, outputPath,
-      Erasure.ExtractionOptions(moduleName = name, requireAxiomFree = strict, requireTotal = total), debug = debug)
+      Erasure.ExtractionOptions(moduleName = name, requireAxiomFree = strict, requireTotal = total, classical = classical), debug = debug)
   } else if (debug) {
     Left("Debug information needs --backend llvm.")
   } else {
@@ -180,7 +181,7 @@ object NativeCompiler {
       case Left(diag) => Left(diag.formatHuman(Try(Files.readString(Path.of(diag.span.file))).toOption.orElse(sourceOpt)))
       case Right(env) =>
         val modName = filePath.getFileName.toString.stripSuffix(".taut").replaceAll("[^A-Za-z0-9_]", "_")
-        Erasure.extract(env, Erasure.ExtractionOptions(moduleName = modName, requireAxiomFree = strict, requireTotal = total)) match {
+        Erasure.extract(env, Erasure.ExtractionOptions(moduleName = modName, requireAxiomFree = strict, requireTotal = total, classical = classical)) match {
           case Left(err) => Left(err)
           case Right(extracted) if extracted.defDecls.exists { d =>
             d.name == "main" && (d.returnType match {
@@ -206,7 +207,7 @@ object NativeCompiler {
             if (Set("c", "native", "wasm")(chosen) && requests)
               Left("readInput, printError, setExitCode, getEnv, currentMillis, appendFile, deleteFile and listFiles need --backend llvm or --backend jvm.")
             else chosen match {
-              case "llvm" => compile(filePath, searchPaths, outputPath, CompileBackend.Llvm, strict, total)
+              case "llvm" => compile(filePath, searchPaths, outputPath, CompileBackend.Llvm, strict, total, classical = classical)
               case "wasm" =>
                 val base = outputPath.toString.stripSuffix(".wasm")
                 val wasm = Paths.get(base + ".wasm")

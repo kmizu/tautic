@@ -55,4 +55,34 @@ class UnificationSuite extends FunSuite {
     assert(metas.unify(kernel, ctx, Term.App(m, x), Term.App(f, Term.App(m, y))).isLeft)
     assertEquals(metas.unify(kernel, ctx, n, y), Right(()))
   }
+
+  /** `name(u, v)`, which unfolds to `body`. */
+  private def folded(name: String, body: Term): (KernelEnv, Term) = {
+    val entry = DefEntry(name, Term.Pi("u", a, Term.Pi("v", a, a)), Term.Lam("u", a, Term.Lam("v", a, body)),
+      transparent = true, isProperty = false, axiomsUsed = Set.empty)
+    (kernel.addDef(entry), Term.Const(name))
+  }
+
+  test("an argument that waits is tried again after the other arguments, before the name is unfolded") {
+    val (env, second) = folded("second", Term.Var(0))
+    val metas = new MetaContext()
+    val m = function(metas, 1)
+    val n = metas.freshMeta(2, a)
+    // Unfolding would compare only the second arguments, and lose ?m.
+    val left = Term.apps(second, List(Term.App(m, n), n))
+    assertEquals(metas.unify(env, ctx, left, Term.apps(second, List(Term.App(f, x), x))), Right(()))
+    assertEquals(metas.zonk(m, 2), f)
+  }
+
+  test("arguments that stay undetermined are undone, and the name is unfolded") {
+    val (env, constant) = folded("constant", Term.Const("A0"))
+    val withConstant = env.addAxiom(AxiomEntry("A0", a))
+    val metas = new MetaContext()
+    val m = function(metas, 1)
+    val n = metas.freshMeta(2, a)
+    val left = Term.apps(constant, List(Term.App(m, Term.App(f, x)), n))
+    assertEquals(metas.unify(withConstant, ctx, left, Term.apps(constant, List(y, x))), Right(()))
+    assertEquals(metas.unsolvedEntries.length, 2)
+    assertEquals(metas.unify(withConstant, ctx, n, y), Right(()))
+  }
 }

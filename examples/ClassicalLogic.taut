@@ -1,0 +1,72 @@
+object ClassicalLogic {
+  import Classical.*
+  import Quotient.*
+
+  // In every pub there is someone such that, if they drink, then everyone drinks.
+  property drinker[Person: Type](drinks: Person => Prop, someone: Person):
+    exists (x: Person) => drinks(x) => forall (y: Person) => drinks(y) = by {
+    cases(excludedMiddle(exists (x: Person) => ~drinks(x))) {
+      case Inl(sober) => {
+        obtain(x, no) = sober
+        exists(x)
+        intro(yes)
+        exfalso
+        exact(no(yes))
+      }
+      case Inr(none) => {
+        exists(someone)
+        intro(yes, y)
+        apply(byContradiction)
+        intro(no)
+        apply(none)
+        exists(y)
+        exact(no)
+      }
+    }
+  }
+
+  // Pairs that differ only in their order are the same.
+  given unordered: Setoid[Pair[BigInt, BigInt]] {
+    def same(p, q) = (p === q) \/ (p === Pair(q.second, q.first))
+    property reflexive(p) = by { left; refl }
+    property symmetric(p, q, h) = by {
+      cases(h) {
+        case Inl(e) => { left; symmetry; exact(e) }
+        case Inr(e) => { right; rewrite(e); cases(q) { case Mk(a, b) => refl } }
+      }
+    }
+    property transitive(p, q, r, h, k) = by {
+      cases(h) {
+        case Inl(e) => { rewrite(e); exact(k) }
+        case Inr(e) => {
+          cases(k) {
+            case Inl(f) => { right; rewrite(e); rewrite(f); refl }
+            case Inr(f) => { left; rewrite(e); rewrite(f); cases(r) { case Mk(a, b) => refl } }
+          }
+        }
+      }
+    }
+  }
+
+  property swapped(a: BigInt, b: BigInt): quotient(unordered, Pair(a, b)) === quotient(unordered, Pair(b, a)) = by {
+    apply(quotientEqual)
+    right
+    refl
+  }
+
+  property sameSum(p: Pair[BigInt, BigInt], q: Pair[BigInt, BigInt], h: unordered.same(p, q)): p.first + p.second === q.first + q.second = by {
+    cases(h) {
+      case Inl(e) => { rewrite(e); refl }
+      case Inr(e) => { rewrite(e); omega }
+    }
+  }
+
+  def sum(q: Quotient(unordered)): BigInt = {
+    lift(unordered, p => p.first + p.second, sameSum, q)
+  }
+
+  property sumOf(a: BigInt, b: BigInt): sum(quotient(unordered, Pair(a, b))) === a + b = by {
+    exact(liftOf(unordered, p => p.first + p.second, sameSum, Pair(a, b)))
+  }
+  #axioms(sumOf)
+}

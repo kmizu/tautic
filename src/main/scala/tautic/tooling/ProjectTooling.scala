@@ -15,7 +15,9 @@ final case class ProjectConfig(
   total: Boolean = true,
   extractTargets: List[String] = List("scala3"),
   outDir: String = "dist",
-  extraSearchPaths: List[String] = Nil
+  extraSearchPaths: List[String] = Nil,
+  /** Let a strict check accept the axioms of `Classical`. */
+  classical: Boolean = false
 )
 
 final case class FileCheckOutcome(
@@ -164,6 +166,7 @@ object ProjectTooling {
               // Only an explicit false may relax verification.
               case ("project" | "", "strict")     => cfg = cfg.copy(strict = !rawVal.equalsIgnoreCase("false"))
               case ("project" | "", "total")      => cfg = cfg.copy(total = !rawVal.equalsIgnoreCase("false"))
+              case ("project" | "", "classical")  => cfg = cfg.copy(classical = rawVal.equalsIgnoreCase("true"))
               case ("project" | "", "paths")      => cfg = cfg.copy(extraSearchPaths = parseStringList(rawVal))
               case ("extract", "targets")         => cfg = cfg.copy(extractTargets = parseStringList(rawVal).map(_.toLowerCase))
               case ("extract", "out_dir" | "out") => cfg = cfg.copy(outDir = unquote(rawVal))
@@ -324,7 +327,8 @@ object ProjectTooling {
     searchPaths: List[Path],
     strict: Boolean,
     total: Boolean = false,
-    onLookup: (Path, Span) => Unit = (_, _) => ()
+    onLookup: (Path, Span) => Unit = (_, _) => (),
+    classical: Boolean = false
   ): FileCheckOutcome = {
     val started = System.nanoTime()
     val res = Elaborator.checkFileAll(file, ElabEnv(searchPaths = searchPaths), onLookup)
@@ -333,12 +337,13 @@ object ProjectTooling {
       case Right(env) =>
         val axioms = env.kernelEnv.allAxiomsUsed
         val partials = env.kernelEnv.allPartialDefs
-        val strictOk = !(strict && axioms.nonEmpty)
+        val rejected = tautic.elab.AxiomPolicy.rejected(env.kernelEnv, strict, classical)
+        val strictOk = rejected.isEmpty
         val totalOk = !(total && partials.nonEmpty)
         val ok = strictOk && totalOk
         val diagOpt =
           if (!strictOk)
-            Some(Diagnostic(Diagnostic.Severity.Error, "S001", s"Strict check failed: uses axiom(s): ${axioms.toList.sorted.mkString(", ")}", Span.synthetic.copy(file = file.toString)))
+            Some(Diagnostic(Diagnostic.Severity.Error, "S001", s"Strict check failed: uses axiom(s): ${rejected.mkString(", ")}", Span.synthetic.copy(file = file.toString)))
           else if (!totalOk)
             Some(Diagnostic(Diagnostic.Severity.Error, "S002", s"Total check failed: contains partial function(s): ${partials.toList.sorted.mkString(", ")}", Span.synthetic.copy(file = file.toString)))
           else None
@@ -403,7 +408,7 @@ object ProjectTooling {
         case Right(env) =>
           val axioms = env.kernelEnv.allAxiomsUsed
           val partials = env.kernelEnv.allPartialDefs
-          val strictOk = !(cfg.strict && axioms.nonEmpty)
+          val strictOk = tautic.elab.AxiomPolicy.rejected(env.kernelEnv, cfg.strict, cfg.classical).isEmpty
           val totalOk = !(cfg.total && partials.nonEmpty)
           val ok = strictOk && totalOk
           val elapsedMs = (System.nanoTime() - started) / 1_000_000L
@@ -426,7 +431,7 @@ object ProjectTooling {
             val modName = baseName.replaceAll("[^A-Za-z0-9_]", "_")
             Erasure.extract(
               env,
-              Erasure.ExtractionOptions(moduleName = modName, requireAxiomFree = cfg.strict, requireTotal = cfg.total)
+              Erasure.ExtractionOptions(moduleName = modName, requireAxiomFree = cfg.strict, requireTotal = cfg.total, classical = cfg.classical)
             ) match {
               case Right(extracted) =>
                 for (target <- cfg.extractTargets) {

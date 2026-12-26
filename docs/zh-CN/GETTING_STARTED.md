@@ -172,4 +172,4 @@ sbt "run extract stdlib/Sorting.taut --target scala3 --module VerifiedSorting --
 - 完整的语法、运算符、`mutual`、`termination_by`、`partial def` 和策略列表，请参阅[语言参考](../LANGUAGE.md)（英文）。
 - 想根据目标的形状查找策略，请使用[策略手册](../TACTICS_COOKBOOK.md)（英文）。
 - 当内核拒绝某个定义或证明时，请查阅[内核与类型错误指南](../TROUBLESHOOTING.md)（英文）。
-- 运行 `sbt "run verify-project . --strict"`，可以验证标准库和示例的所有文件。
+- 运行 `sbt "run verify-project . --strict --classical"`，可以验证标准库和示例的所有文件。

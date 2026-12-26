@@ -110,7 +110,7 @@ tautic synth draft.taut --json
 sbt "run check examples/Showcase.taut --strict --json"
 sbt "run goals draft.taut --json"
 sbt "run search stdlib/Sorting.taut sort --json"
-sbt "run verify-project . --strict --json"
+sbt "run verify-project . --strict --classical --json"
 ```
 
 > `@ground` 契約の自動伝播、`CounterexampleFinder`（`E090`）、`verify { ... }`、`machine` 状態機械、および `falsify` / `autoVerify` / `diagnose` RPC の詳細は [AI ネイティブ検証言語設計](AI_NATIVE.md) を参照してください。

@@ -52,6 +52,28 @@ Both distributive laws connect the two operations. Follow `fieldZeroProduct` bac
 
 [BinaryField.taut](https://kmizu.github.io/tautic/playground/?file=examples/BinaryField.taut) constructs the two-element field with XOR and AND. Its final proof specializes the abstract zero-product lemma. Try changing the else branch of XOR to x. The identity law fails before the field can be constructed.
 
+## Classical logic and quotients
+
+[Classical.taut](../stdlib/Classical.taut) declares three axioms. Nothing else in the standard library uses them, except [Quotient.taut](../stdlib/Quotient.taut).
+
+| Axiom | Statement |
+| --- | --- |
+| `funext` | Functions that agree everywhere are equal |
+| `propext` | Propositions that imply each other are equal |
+| `choice` | A value can be chosen when one is known to exist |
+
+Excluded middle is a theorem here, as in Lean: `excludedMiddle(P)` proves `P \/ ~P`. `byContradiction`, `notForall` and `choiceFunction` follow from it.
+
+A quotient makes related values equal. State the relation as a `Setoid`:
+
+- `quotient(s, a)` is the value that stands for `a`.
+- `quotientEqual` turns related values into equal ones, and `quotientExact` goes back.
+- `lift(s, f, respects, q)` applies a function that gives related values the same result. `liftOf` says that it computes `f`.
+
+[ClassicalLogic.taut](../examples/ClassicalLogic.taut) defines unordered pairs this way and proves the drinker paradox.
+
+`--strict` rejects these axioms. Add `--classical` to accept exactly these three, or write `classical = true` under `[project]` in `tautic.toml`. `#axioms(name)` prints the ones that a theorem uses. Proofs may use them freely, but a program cannot compute with them: when `main` needs a chosen value, `run` and `compile` report an error. The kernel has no rule for quotients, so `liftOf` is an equation to rewrite with and not a computation.
+
 ## Reading a proof tree
 
 In the Playground or VS Code InfoView, select `split` in `swapProof` in [Welcome.taut](https://kmizu.github.io/tautic/playground/?file=Welcome.taut&step=6). Read upwards from the conclusion to the two premises. Select a formula to jump to its tactic. The arrows step within a proof and After shows the resulting state. Zoom or expand the diagram to inspect longer formulas. Brackets show new local assumptions. A check marks a tactic already passed at the cursor, not certification of the whole theorem. Failed and provisional steps are marked separately.

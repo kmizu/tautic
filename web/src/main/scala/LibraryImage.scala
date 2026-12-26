@@ -59,22 +59,22 @@ private[tautic] object LibraryImage {
 
   private case class Image(kernel: KernelEnv, implicits: Map[String,Int],
     ctors: Map[String,List[(String,String)]], records: Map[String,List[String]],
-    simp: List[String], hints: List[String], wf: List[String], excluded: Set[String],
+    simp: List[String], hints: List[String], traits: Set[String], givens: List[String], wf: List[String], excluded: Set[String],
     loaded: Set[String], pre: Map[String,Int], post: Map[String,List[String]],
     ownership: Map[String,Ownership.Contract], consuming: Map[String,List[Boolean]])
   private val format = derived[Image]
 
   def write(e: ElabEnv): js.Any = {
-    require(e.holes.isEmpty && e.kernelEnv.allAxiomsUsed.isEmpty && e.kernelEnv.axioms.isEmpty)
+    require(e.holes.isEmpty && AxiomPolicy.rejected(e.kernelEnv, strict = true, classical = true).isEmpty)
     require(e.wfContext.isEmpty && e.localRecursiveNames.isEmpty && e.directives.isEmpty)
     format.put(Image(e.kernelEnv, e.implicitParamCounts, e.shortConstructors, e.recordFields,
-      e.simpRules, e.hintRules, e.wfHints, e.noExtractNames, e.loadedModules,
+      e.simpRules, e.hintRules, e.traits, e.givens, e.wfHints, e.noExtractNames, e.loadedModules,
       e.contractPreconditions, e.contractPostconditions, e.ownership, e.consuming))
   }
   def read(data: js.Any, base: ElabEnv): ElabEnv = {
     val i = format.get(data)
     base.copy(kernelEnv = i.kernel, implicitParamCounts = i.implicits, shortConstructors = i.ctors,
-      recordFields = i.records, simpRules = i.simp, hintRules = i.hints, wfHints = i.wf,
+      recordFields = i.records, simpRules = i.simp, hintRules = i.hints, traits = i.traits, givens = i.givens, wfHints = i.wf,
       noExtractNames = i.excluded, loadedModules = base.loadedModules ++ i.loaded,
       contractPreconditions = i.pre, contractPostconditions = i.post,
       ownership = i.ownership, consuming = i.consuming)

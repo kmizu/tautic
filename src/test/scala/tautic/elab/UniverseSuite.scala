@@ -25,7 +25,10 @@ class UniverseSuite extends FunSuite {
   test("the library also holds one universe higher") {
     // These use one name both with a type that is raised and with one that is not.
     val mixed = Set("serialChildren", "serialSchedule", "dynamicPool")
-    val files = Files.list(library).iterator.asScala.filter(_.toString.endsWith(".taut")).toList.sorted
+    // An axiom holds only where it is declared, so what uses one stays there too.
+    val classical = Set("Classical.taut", "Quotient.taut")
+    val files = Files.list(library).iterator.asScala
+      .filter(f => f.toString.endsWith(".taut") && !classical(f.getFileName.toString)).toList.sorted
     val problems = files.flatMap { file =>
       val checked = Elaborator.checkFile(file, env).fold(d => fail(d.formatHuman()), identity)
       checked.declared.declOrder.filterNot(n => checked.kernelEnv.axioms.contains(n) || mixed(n)).flatMap { name =>
@@ -79,5 +82,13 @@ class UniverseSuite extends FunSuite {
     val error = rejects("def f(xs: List[BigInt]): List[Type] = { xs }")
     assertEquals(error.code, "E042")
     assert(error.hint.exists(_.contains("'List^1' is 'List' for types in a larger universe")), error.formatHuman())
+  }
+
+  test("tactics that need an equality in a larger universe make it") {
+    accepts("""def isAny(xs: List[Type]): Bool = { xs match { case Nil => true  case Cons(h, t) => true } }
+      |property split(f: Bool => List[Type], b: Bool): isAny(f(b)) === true = by { auto_cases }
+      |property named(f: Bool => List[Type], b: Bool): isAny(f(b)) === true = by { cases(f(b), h) { case Nil => refl  case Cons(x, y) => refl } }
+      |property head(a: Type, b: Type, h: [a] === [b]): a === b = by { injection(h, e)  exact(e) }
+      |property apply1(f: Type => Bool, a: Type, b: Type, h: a === b): f(a) === f(b) = by { congr  exact(h) }""".stripMargin)
   }
 }

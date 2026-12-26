@@ -172,4 +172,4 @@ sbt "run extract stdlib/Sorting.taut --target scala3 --module VerifiedSorting --
 - 言語構文の詳細（`mutual`・`termination_by`・`partial def` を含む）については[言語リファレンス](LANGUAGE.md)を参照してください。
 - ゴールの形からタクティクを引くには[タクティク・クックブック](TACTICS_COOKBOOK.md)が便利です。
 - カーネルエラーの意味と修正例については[カーネル・型エラー解決ガイド](TROUBLESHOOTING.md)を参照してください。
-- リポジトリ内の全 `.taut` ファイルを一括検証するには `sbt "run verify-project . --strict"` を実行します。
+- リポジトリ内の全 `.taut` ファイルを一括検証するには `sbt "run verify-project . --strict --classical"` を実行します。

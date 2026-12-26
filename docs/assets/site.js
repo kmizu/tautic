@@ -521,9 +521,9 @@ object BeginnerTour {
           <div class="cmd-box">
             <div class="cmd-box-head">
               <span>${escapeHtml(ui.cmdVerify)}</span>
-              <button class="copy-btn" data-copy='sbt "run verify-project . --strict"'>${escapeHtml(ui.copy)}</button>
+              <button class="copy-btn" data-copy='sbt "run verify-project . --strict --classical"'>${escapeHtml(ui.copy)}</button>
             </div>
-            <code>${commandHtml('sbt "run verify-project . --strict"')}</code>
+            <code>${commandHtml('sbt "run verify-project . --strict --classical"')}</code>
           </div>
           <div class="cmd-box">
             <div class="cmd-box-head">

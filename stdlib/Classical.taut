@@ -1,0 +1,128 @@
+object Classical {
+  import Prelude.*
+
+  // Functions that agree everywhere are equal.
+  axiom funext[A: Type, B: Type](f: A => B, g: A => B, same: forall (x: A) => f(x) === g(x)): f === g
+
+  // Propositions that imply each other are equal.
+  axiom propext(P: Prop, Q: Prop, there: P => Q, back: Q => P): P === Q
+
+  // A value with a property that some value is known to have.
+  axiom choice[A: Type](P: A => Prop, some: exists (x: A) => P(x)): { x: A | P(x) }
+
+  private def valueOf[A: Type, P: A => Prop](found: Subset[A, P]): A = {
+    found match { case Subset.Mk(value, proof) => value }
+  }
+
+  private property holds[A: Type](P: A => Prop, found: Subset[A, P]): P(valueOf(found)) = by {
+    cases(found) { case Mk(value, proof) => exact(proof) }
+  }
+
+  def choose[A: Type](P: A => Prop, some: exists (x: A) => P(x)): A = {
+    choice(P, some) match { case Subset.Mk(value, proof) => value }
+  }
+
+  property chosen[A: Type](P: A => Prop, some: exists (x: A) => P(x)): P(choose(P, some)) = {
+    holds(P, choice(P, some))
+  }
+
+  property predicatesEqual[A: Type](P: A => Prop, Q: A => Prop, there: forall (x: A) => P(x) => Q(x),
+    back: forall (x: A) => Q(x) => P(x)): P === Q = by {
+    apply(funext)
+    intro(x)
+    apply(propext)
+    exact(there(x))
+    exact(back(x))
+  }
+
+  // A function gives the same result for every proof of a proposition.
+  property sameProof[B: Type](P: Prop, f: P => B, a: P, b: P): f(a) === f(b) = by {
+    have(isTrue: P === True) {
+      apply(propext)
+      intro(p)
+      trivial
+      intro(t)
+      exact(a)
+    }
+    have(all: forall (g: P => B) => forall (x: P) => forall (y: P) => g(x) === g(y)) {
+      rewrite(isTrue)
+      intro(g, x, y)
+      cases(x) {
+        case Intro => cases(y) { case Intro => refl }
+      }
+    }
+    exact(all(f, a, b))
+  }
+
+  property sameChoice[A: Type](P: A => Prop, Q: A => Prop, same: P === Q):
+    forall (a: exists (x: A) => P(x)) => forall (b: exists (x: A) => Q(x)) => choose(P, a) === choose(Q, b) = by {
+    rewrite(same)
+    intro(a, b)
+    exact(sameProof(exists (x: A) => Q(x), some => choose(Q, some), a, b))
+  }
+
+  private def trueOr(P: Prop): Bool => Prop = { b => (b === true) \/ P }
+  private def falseOr(P: Prop): Bool => Prop = { b => (b === false) \/ P }
+
+  // Diaconescu's theorem: the axioms above decide every proposition.
+  property excludedMiddle(P: Prop): P \/ ~P = by {
+    have(first: exists (b: Bool) => trueOr(P)(b)) { exists(true); left; refl }
+    have(second: exists (b: Bool) => falseOr(P)(b)) { exists(false); left; refl }
+    cases(chosen(trueOr(P), first)) {
+      case Inr(p) => { left; exact(p) }
+      case Inl(isTrue) => cases(chosen(falseOr(P), second)) {
+        case Inr(p) => { left; exact(p) }
+        case Inl(isFalse) => {
+          right
+          intro(p)
+          have(same: trueOr(P) === falseOr(P)) {
+            apply(predicatesEqual)
+            intro(b, h)
+            right
+            exact(p)
+            intro(b, h)
+            right
+            exact(p)
+          }
+          have(equal: true === false) {
+            trans(choose(trueOr(P), first))
+            symmetry
+            exact(isTrue)
+            trans(choose(falseOr(P), second))
+            exact(sameChoice(trueOr(P), falseOr(P), same, first, second))
+            exact(isFalse)
+          }
+          discriminate(equal)
+        }
+      }
+    }
+  }
+
+  property byContradiction(P: Prop, h: ~~P): P = by {
+    cases(excludedMiddle(P)) {
+      case Inl(p) => exact(p)
+      case Inr(no) => { exfalso; exact(h(no)) }
+    }
+  }
+
+  property notForall[A: Type](P: A => Prop, h: ~(forall (x: A) => P(x))): exists (x: A) => ~P(x) = by {
+    apply(byContradiction)
+    intro(none)
+    apply(h)
+    intro(x)
+    apply(byContradiction)
+    intro(no)
+    apply(none)
+    exists(x)
+    exact(no)
+  }
+
+  // Choose a value for each input.
+  property choiceFunction[A: Type, B: Type](R: A => B => Prop, total: forall (x: A) => exists (y: B) => R(x)(y)):
+    exists (f: A => B) => forall (x: A) => R(x)(f(x)) = by {
+    exists(x => choose(R(x), total(x)))
+    intro(x)
+    exact(chosen(R(x), total(x)))
+  }
+
+}

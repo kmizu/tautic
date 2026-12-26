@@ -9,7 +9,7 @@ Building from a checkout needs JDK 25 and sbt.
 ```bash
 sbt test                             # all tests, kernel included
 sbt kernel/test                      # soundness tests of the kernel alone
-sbt "run verify-project . --strict"  # every .taut file, zero axioms
+sbt "run verify-project . --strict --classical"  # every .taut file
 sbt verifyLean                       # compare the kernel with its Lean 4 model
 ```
 
