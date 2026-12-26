@@ -59,6 +59,24 @@ private object DiagnosticLog {
     case _ => Nil
   }
 
+  private val Undefined = "Undefined identifier '(.+)'".r
+
+  /** Says how to use a name that the file declares further down. */
+  def withLaterDeclaration(error: Diagnostic, user: TopDecl, later: List[TopDecl]): Diagnostic = {
+    val hint = LocalNames.readable(error).message match {
+      case Undefined(name) =>
+        later.find(names(_).exists(LocalNames.readable(_) == name)).map { found =>
+          val users = names(user).toSet
+          val change =
+            if (mentions(found, users)) "The two use each other, so put them in one 'mutual' block"
+            else "Move it above this use"
+          s"'$name' is declared later, on line ${found.span.start.line}. $change"
+        }
+      case _ => None
+    }
+    hint.fold(error)(text => error.copy(hint = Some(text)))
+  }
+
   // Names occur in expressions, patterns, tactics and selections. A local variable
   // with the same name only postpones that declaration to the next check.
   def mentions(value: Any, names: String => Boolean): Boolean = value match {
