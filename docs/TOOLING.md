@@ -47,7 +47,7 @@ java -jar dist/Main.jar Alice
 This creates:
 - `tautic.toml` — declarative project manifest
 - `src/Main.taut` — verified starter module using `MachineInt` (`Int32`) and `requires`/`ensures`
-- `.github/workflows/tautic.yml` checks the SHA-256 of the pinned v0.1.5 CLI and archives SARIF and the compiled JAR as Actions artifacts. Update its source paths if you move the entry point.
+- `.github/workflows/tautic.yml` installs the Tautic version that created the project, runs the checks and scenarios, and archives SARIF and the compiled JAR as Actions artifacts. Update its source paths if you move the entry point.
 
 The starter proves the single output line `Alice: 5000` in `receiptForAlice`. Without arguments it prints `Total: 5000`.
 
@@ -55,7 +55,7 @@ With no path, `run` and `compile` use the current directory. A directory selects
 
 ### Scenario tests (development CLI)
 
-`tautic test` reads the starter's `src/Main.test.json`. For a single file, `tautic test examples/VerifiedNote.taut --strict --total --json` selects the adjacent `VerifiedNote.test.json`. As with `run`, project mode applies manifest checks and file mode uses CLI flags. The generated workflow still pins v0.1.5, so run scenarios separately with the development CLI.
+`tautic test` reads the starter's `src/Main.test.json`. For a single file, `tautic test examples/VerifiedNote.taut --strict --total --json` selects the adjacent `VerifiedNote.test.json`. As with `run`, project mode applies manifest checks and file mode uses CLI flags.
 
 Each case needs a unique `name` and exact `stdout` with LF newlines. Optional `args` and `stdin` are string arrays. Exhausted input returns an empty string. Supply initial virtual paths and contents in `files`, list blocked paths in `denyWrites`, and use `expectFiles` to compare the entire final map. Paths are literal keys. Each case starts fresh and never accesses live application files. Failures exit with code 1.
 

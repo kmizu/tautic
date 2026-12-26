@@ -110,7 +110,8 @@ class ToolingSuite extends FunSuite {
     assertEquals(created.length, 4)
     assert(Files.exists(tmpDir.resolve("tautic.toml")))
     assert(Files.exists(tmpDir.resolve("src/Main.taut")))
-    assert(Files.exists(tmpDir.resolve(".github/workflows/tautic.yml")))
+    val workflow = Files.readString(tmpDir.resolve(".github/workflows/tautic.yml"))
+    assert(workflow.contains(s"--version ${tautic.Main.Version} "), workflow)
 
     // Duplicate init is rejected cleanly
     assert(ProjectTooling.initProject(tmpDir, Some("demo-app")).isLeft)

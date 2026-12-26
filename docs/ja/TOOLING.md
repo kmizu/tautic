@@ -41,7 +41,7 @@ java -jar dist/Main.jar Alice
 以下のファイルが自動生成されます。
 - `tautic.toml` — プロジェクト設定マニフェスト
 - `src/Main.taut` — `MachineInt`（`Int32`）と `requires`/`ensures` を使った検証済みサンプル
-- `.github/workflows/tautic.yml` — SHA-256 で配布版 v0.1.5 を確認し、検証結果の SARIF と生成した JAR を Actions の成果物に保存する。ソースの配置を変えた場合はワークフロー内のパスも更新する。
+- `.github/workflows/tautic.yml` — プロジェクトを作った版の Tautic を入れ、検証とシナリオを実行し、検証結果の SARIF と生成した JAR を Actions の成果物に保存する。ソースの配置を変えた場合はワークフロー内のパスも更新する。
 
 ひな形の `receiptForAlice` は標準出力が `Alice: 5000` の 1 行になることを証明する。引数なしでは `Total: 5000` と表示する。
 
@@ -49,7 +49,7 @@ java -jar dist/Main.jar Alice
 
 ### 入出力のテスト（開発版）
 
-`tautic test` はひな形の `src/Main.test.json` を読み込む。ファイル単位なら `tautic test examples/VerifiedNote.taut --strict --total --json` で同じ場所の `VerifiedNote.test.json` を使う。プロジェクト指定は `run` と同じ検査設定を使い、ファイル指定は CLI フラグに従う。生成 CI は v0.1.5 に固定しているため、シナリオは開発版で別途実行する。
+`tautic test` はひな形の `src/Main.test.json` を読み込む。ファイル単位なら `tautic test examples/VerifiedNote.taut --strict --total --json` で同じ場所の `VerifiedNote.test.json` を使う。プロジェクト指定は `run` と同じ検査設定を使い、ファイル指定は CLI フラグに従う。
 
 各ケースに重複しない `name` と標準出力全体の `stdout` が必要。改行は LF。任意の `args` と `stdin` は文字列の配列で、入力が尽きると空文字を返す。`files` は仮想パスから内容への辞書、`denyWrites` は書き込みを拒否するパスの配列。`expectFiles` を指定すると最終状態を全件照合する。パスは文字列の完全一致で比較する。各ケースは独立し、実ファイルを読み書きしない。失敗時は終了コード 1。
 

@@ -34,7 +34,7 @@ impl zed::Extension for Tautic {
             .which("java")
             .or_else(|| worktree.which("java.exe"))
             .ok_or("Install JDK 25 on PATH and restart Zed")?;
-        let version = option_env!("TAUTIC_CLI_VERSION").unwrap_or("0.1.9");
+        let version = option_env!("TAUTIC_CLI_VERSION").unwrap_or("0.1.10");
         let cache = runtime::ensure(Path::new(""), version, |staging| {
             zed::set_language_server_installation_status(
                 id,
