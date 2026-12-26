@@ -178,6 +178,10 @@ static inline int taut_last_owner(taut_head *h) {
 }
 
 static inline void taut_drop(V v);
+/* Threads remember places in long texts by address. This counts the long texts that were freed,
+ * because another text can get the address of a freed one. */
+enum { LONG_TEXT = 4096 };
+static _Atomic uint64_t taut_long_freed;
 /* The last child is handled by the loop, so that a long list needs no stack. */
 void taut_free(V v) {
   while (!IS_WORD(v)) {
@@ -194,7 +198,10 @@ void taut_free(V v) {
         taut_clo *c = PTR(taut_clo, v);
         children = c->env + c->borrowed; n = h->n - c->borrowed; break;
       }
-      case K_TEXT: if (!taut_last_owner(h)) return; break;
+      case K_TEXT:
+        if (!taut_last_owner(h)) return;
+        if (PTR(taut_text, v)->len >= LONG_TEXT) atomic_fetch_add_explicit(&taut_long_freed, 1, memory_order_relaxed);
+        break;
       case K_VIEW:
         if (!taut_last_owner(h)) return;
         children = &PTR(taut_view, v)->owner; n = 1; break;

@@ -1,0 +1,950 @@
+object Regex {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import Array.*
+  import String.*
+  import Option.*
+  import Result.*
+  import Ordering.*
+  import Sequence.*
+  import CodePoints.*
+  import Encoding.*
+
+  // =========================================================================
+  // Sets of code points
+  // =========================================================================
+
+  /** The code points from `first` to `last`, both included. */
+  case class CodeRange(first: BigInt, last: BigInt)
+
+  def lastCode: BigInt = { 1114111 }
+
+  def inRanges(borrow ranges: List[CodeRange], code: BigInt): Bool = {
+    ranges match {
+      case [] => false
+      case CodeRange.Mk(first, last) :: rest => if (first <= code && code <= last) true else inRanges(rest, code)
+    }
+  }
+
+  def gapsFrom(next: BigInt, own ranges: List[CodeRange]): List[CodeRange] = {
+    ranges match {
+      case [] => if (next <= lastCode) [CodeRange(next, lastCode)] else []
+      case CodeRange.Mk(first, last) :: rest => {
+        val after = if (last < next) next else last + 1
+        if (next < first) CodeRange(next, first - 1) :: gapsFrom(after, rest) else gapsFrom(after, rest)
+      }
+    }
+  }
+
+  /** Every code point outside the ranges. */
+  def otherCodes(own ranges: List[CodeRange]): List[CodeRange] = {
+    gapsFrom(0, listSortBy[CodeRange]((a: CodeRange) => (b: CodeRange) => a.first < b.first, ranges))
+  }
+
+  // The part of a range between `low` and `high`, moved by `shift`.
+  def movedPart(borrow range: CodeRange, low: BigInt, high: BigInt, shift: BigInt): List[CodeRange] = {
+    val first = if (range.first < low) low else range.first
+    val last = if (high < range.last) high else range.last
+    if (first <= last) [CodeRange(first + shift, last + shift)] else []
+  }
+
+  // Adds the other case of the ASCII letters.
+  def bothCases(own ranges: List[CodeRange]): List[CodeRange] = {
+    val more = listFlatMap[CodeRange, CodeRange](
+      (r: CodeRange) => movedPart(r, 65, 90, 32) ++ movedPart(r, 97, 122, -32), ranges.clone)
+    ranges ++ more
+  }
+
+  def digitCodes: List[CodeRange] = { [CodeRange(48, 57)] }
+  def wordCodes: List[CodeRange] = { [CodeRange(97, 122), CodeRange(65, 90), CodeRange(48, 57), CodeRange(95, 95)] }
+  def spaceCodes: List[CodeRange] = { [CodeRange(32, 32), CodeRange(9, 13)] }
+  def isWordCode(code: BigInt): Bool = { inRanges(wordCodes, code) }
+
+  // =========================================================================
+  // Patterns
+  // =========================================================================
+
+  /** A condition on the place between two characters. */
+  enum RegexEdge: Type {
+    case TextStart
+    case TextEnd
+    case LineStart
+    case LineEnd
+    case WordEdge
+    case NotWordEdge
+  }
+
+  enum RegexNode: Type {
+    case Empty
+    case One(codes: List[CodeRange])
+    case Edge(kind: RegexEdge)
+    case Then(first: RegexNode, second: RegexNode)
+    case Or(first: RegexNode, second: RegexNode)
+    case Maybe(body: RegexNode, greedy: Bool)
+    case Many(body: RegexNode, greedy: Bool)
+    case Group(index: BigInt, body: RegexNode)
+  }
+
+  def nodeSize(borrow node: RegexNode): BigInt = {
+    node match {
+      case RegexNode.Empty => 0
+      case RegexNode.One(_) => 1
+      case RegexNode.Edge(_) => 1
+      case RegexNode.Then(a, b) => nodeSize(a) + nodeSize(b)
+      case RegexNode.Or(a, b) => nodeSize(a) + nodeSize(b) + 1
+      case RegexNode.Maybe(body, _) => nodeSize(body) + 1
+      case RegexNode.Many(body, _) => nodeSize(body) + 1
+      case RegexNode.Group(_, body) => nodeSize(body) + 2
+    }
+  }
+
+  /** Whether the pattern can match without reading a character. */
+  def canBeEmpty(borrow node: RegexNode): Bool = {
+    node match {
+      case RegexNode.Empty => true
+      case RegexNode.One(_) => false
+      case RegexNode.Edge(_) => true
+      case RegexNode.Then(a, b) => canBeEmpty(a) && canBeEmpty(b)
+      case RegexNode.Or(a, b) => canBeEmpty(a) || canBeEmpty(b)
+      case RegexNode.Maybe(_, _) => true
+      case RegexNode.Many(body, _) => canBeEmpty(body)
+      case RegexNode.Group(_, body) => canBeEmpty(body)
+    }
+  }
+
+  /** The characters that a match can begin with. For a pattern that can be empty this is not enough. */
+  def firstCodes(borrow node: RegexNode): List[CodeRange] = {
+    node match {
+      case RegexNode.Empty => []
+      case RegexNode.One(codes) => codes.clone
+      case RegexNode.Edge(_) => []
+      case RegexNode.Then(a, b) => if (canBeEmpty(a)) firstCodes(a) ++ firstCodes(b) else firstCodes(a)
+      case RegexNode.Or(a, b) => firstCodes(a) ++ firstCodes(b)
+      case RegexNode.Maybe(body, _) => firstCodes(body)
+      case RegexNode.Many(body, _) => firstCodes(body)
+      case RegexNode.Group(_, body) => firstCodes(body)
+    }
+  }
+
+  /** Whether every match starts at the beginning of the text. */
+  def startsText(borrow node: RegexNode): Bool = {
+    node match {
+      case RegexNode.Edge(RegexEdge.TextStart) => true
+      case RegexNode.Then(a, _) => startsText(a)
+      case RegexNode.Or(a, b) => startsText(a) && startsText(b)
+      case RegexNode.Many(body, _) => startsText(body)
+      case RegexNode.Group(_, body) => startsText(body)
+      case _ => false
+    }
+  }
+
+  def copiesThen(count: Nat, borrow body: RegexNode, own last: RegexNode): RegexNode = {
+    count match {
+      case Nat.Zero => last
+      case Nat.Succ(left) => copiesThen(left, body, RegexNode.Then(body.clone, last))
+    }
+  }
+
+  // x{0,3} is (x(x(x)?)?)?
+  def optionalCopies(count: Nat, borrow body: RegexNode, greedy: Bool, own last: RegexNode): RegexNode = {
+    count match {
+      case Nat.Zero => last
+      case Nat.Succ(left) =>
+        optionalCopies(left, body, greedy, RegexNode.Maybe(RegexNode.Then(body.clone, last), greedy))
+    }
+  }
+
+  /** `most` is -1 when there is no upper limit. */
+  def repeated(own body: RegexNode, least: BigInt, most: BigInt, greedy: Bool): RegexNode = {
+    if (0 <= most) copiesThen(bigIntToNat(least), body, optionalCopies(bigIntToNat(most - least), body, greedy, RegexNode.Empty))
+    else if (least == 0) RegexNode.Maybe(RegexNode.Many(body, greedy), greedy)
+    else copiesThen(bigIntToNat(least - 1), body, RegexNode.Many(body.clone, greedy))
+  }
+
+  // =========================================================================
+  // Reading a pattern
+  // =========================================================================
+
+  case class RegexFlags(anyCase: Bool, lines: Bool, dotAll: Bool)
+
+  // An open group. `parts` and `choices` are in reverse order. `index` is -1 for a group without a number.
+  case class RegexFrame(index: BigInt, at: BigInt, choices: List[RegexNode], parts: List[RegexNode])
+
+  case class RegexReader(flags: RegexFlags, open: List[RegexFrame], groups: BigInt, names: List[Pair[String, BigInt]])
+
+  // A value that ends before the offset `next` of the pattern.
+  case class RegexPart[A](value: A, next: BigInt)
+
+  def regexError[A](message: String, at: BigInt): Result[String, A] = { Result.Err(s"${message} at offset ${at}") }
+
+  def oneOf(borrow flags: RegexFlags, own codes: List[CodeRange]): RegexNode = {
+    RegexNode.One(if (flags.anyCase) bothCases(codes) else codes)
+  }
+
+  def sequenceOf(own parts: List[RegexNode], own node: RegexNode): RegexNode = {
+    parts match {
+      case [] => node
+      case part :: rest => sequenceOf(rest, node match {
+        case RegexNode.Empty => part
+        case other => RegexNode.Then(part, other)
+      })
+    }
+  }
+
+  def choiceOf(own choices: List[RegexNode], own node: RegexNode): RegexNode = {
+    choices match {
+      case [] => node
+      case choice :: rest => choiceOf(rest, RegexNode.Or(choice, node))
+    }
+  }
+
+  def closeFrame(own frame: RegexFrame): RegexNode = {
+    frame match {
+      case RegexFrame.Mk(index, _, choices, parts) => {
+        val body = choiceOf(choices, sequenceOf(parts, RegexNode.Empty))
+        if (index < 0) body else RegexNode.Group(index, body)
+      }
+    }
+  }
+
+  def numberEnd(steps: Nat, borrow p: String, i: BigInt): BigInt = {
+    steps match {
+      case Nat.Zero => i
+      case Nat.Succ(left) => if (isAsciiDigit(strCodeAt(p, i))) numberEnd(left, p, i + 1) else i
+    }
+  }
+
+  def hexIn(steps: Nat, borrow p: String, i: BigInt, value: BigInt): BigInt = {
+    steps match {
+      case Nat.Zero => value
+      case Nat.Succ(left) => {
+        val digit = hexValue(strCodeAt(p, i))
+        if (digit < 0 || value < 0) -1 else hexIn(left, p, i + 1, value * 16 + digit)
+      }
+    }
+  }
+
+  // An escape that stands for characters. `i` is the offset of the letter after the backslash.
+  def escapedCodes(borrow p: String, i: BigInt): Result[String, RegexPart[List[CodeRange]]] = {
+    val code = strCodeAt(p, i)
+    val control =
+      if (code == 110) 10z else if (code == 116) 9z else if (code == 114) 13z
+      else if (code == 102) 12z else if (code == 118) 11z else -1z
+    if (code < 0) regexError("A backslash needs a character after it", i - 1)
+    else if (code == 100) Result.Ok(RegexPart(digitCodes, i + 1))
+    else if (code == 68) Result.Ok(RegexPart(otherCodes(digitCodes), i + 1))
+    else if (code == 119) Result.Ok(RegexPart(wordCodes, i + 1))
+    else if (code == 87) Result.Ok(RegexPart(otherCodes(wordCodes), i + 1))
+    else if (code == 115) Result.Ok(RegexPart(spaceCodes, i + 1))
+    else if (code == 83) Result.Ok(RegexPart(otherCodes(spaceCodes), i + 1))
+    else if (0 <= control) Result.Ok(RegexPart([CodeRange(control, control)], i + 1))
+    else if (code == 120 && strCodeAt(p, i + 1) == 123) {
+      val size = strIndexOf(strSlice(p, i + 2, i + 9), "}")
+      val value = if (size < 1) -1z else hexIn(bigIntToNat(size), p, i + 2, 0)
+      if (value < 0 || lastCode < value) regexError("Invalid character number", i - 1)
+      else Result.Ok(RegexPart([CodeRange(value, value)], i + 3 + size))
+    }
+    else if (code == 120 || code == 117) {
+      val size = if (code == 120) 2z else 4z
+      val value = hexIn(bigIntToNat(size), p, i + 1, 0)
+      if (value < 0) regexError("Invalid character number", i - 1)
+      else Result.Ok(RegexPart([CodeRange(value, value)], i + 1 + size))
+    }
+    else if (code == 112 || code == 80) regexError("Unicode properties are not supported", i - 1)
+    else if (49 <= code && code <= 57) regexError("References to groups are not supported", i - 1)
+    else if (isWordCode(code)) regexError("Unknown escape sequence", i - 1)
+    else Result.Ok(RegexPart([CodeRange(code, code)], i + 1))
+  }
+
+  // One character or escape inside [ and ].
+  def classItem(borrow p: String, i: BigInt): Result[String, RegexPart[List[CodeRange]]] = {
+    val code = strCodeAt(p, i)
+    if (code < 0) regexError("Missing ]", i)
+    else if (code == 92) escapedCodes(p, i + 1)
+    else if (code == 91 && strCodeAt(p, i + 1) == 58) regexError("Classes such as [:alpha:] are not supported", i)
+    else Result.Ok(RegexPart([CodeRange(code, code)], i + 1))
+  }
+
+  // The number when the set has one character, or -1.
+  def singleCode(borrow codes: List[CodeRange]): BigInt = {
+    codes match {
+      case CodeRange.Mk(first, last) :: rest => rest match {
+        case [] => if (first == last) first else -1
+        case _ => -1
+      }
+      case [] => -1
+    }
+  }
+
+  // `start` is the offset of the first item, where ] is an ordinary character.
+  def classItems(steps: Nat, borrow p: String, start: BigInt, i: BigInt, own codes: List[CodeRange]): Result[String, RegexPart[List[CodeRange]]] = {
+    steps match {
+      case Nat.Zero => regexError("Missing ]", i)
+      case Nat.Succ(left) => {
+        if (strCodeAt(p, i) == 93 && start < i) Result.Ok(RegexPart(codes, i + 1))
+        else classItem(p, i) match {
+          case Result.Err(e) => Result.Err(e)
+          case Result.Ok(RegexPart.Mk(item, next)) => {
+            val first = singleCode(item)
+            val more = strCodeAt(p, next + 1)
+            if (strCodeAt(p, next) == 45 && 0 <= first && 0 <= more && more != 93) {
+              classItem(p, next + 1) match {
+                case Result.Err(e) => Result.Err(e)
+                case Result.Ok(RegexPart.Mk(other, end)) => {
+                  val last = singleCode(other)
+                  if (last < first) regexError("Invalid range of characters", i)
+                  else classItems(left, p, start, end, CodeRange(first, last) :: codes)
+                }
+              }
+            } else {
+              classItems(left, p, start, next, item ++ codes)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // `i` is the offset after [.
+  def classAt(borrow flags: RegexFlags, borrow p: String, i: BigInt): Result[String, RegexPart[RegexNode]] = {
+    val negated = strCodeAt(p, i) == 94
+    val start = if (negated) i + 1 else i
+    classItems(bigIntToNat(strLen(p)), p, start, start, []) match {
+      case Result.Err(e) => Result.Err(e)
+      case Result.Ok(RegexPart.Mk(codes, next)) => {
+        val all = if (flags.anyCase) bothCases(codes) else codes
+        Result.Ok(RegexPart(RegexNode.One(if (negated) otherCodes(all) else all), next))
+      }
+    }
+  }
+
+  // An escape outside [ and ].
+  def escapeAt(borrow flags: RegexFlags, borrow p: String, i: BigInt): Result[String, RegexPart[RegexNode]] = {
+    val code = strCodeAt(p, i)
+    if (code == 98) Result.Ok(RegexPart(RegexNode.Edge(RegexEdge.WordEdge), i + 1))
+    else if (code == 66) Result.Ok(RegexPart(RegexNode.Edge(RegexEdge.NotWordEdge), i + 1))
+    else if (code == 65) Result.Ok(RegexPart(RegexNode.Edge(RegexEdge.TextStart), i + 1))
+    else if (code == 122) Result.Ok(RegexPart(RegexNode.Edge(RegexEdge.TextEnd), i + 1))
+    else escapedCodes(p, i) match {
+      case Result.Err(e) => Result.Err(e)
+      case Result.Ok(RegexPart.Mk(codes, next)) => Result.Ok(RegexPart(oneOf(flags, codes), next))
+    }
+  }
+
+  case class RegexCount(least: BigInt, most: BigInt)
+
+  // The counts of {2}, {2,} and {2,5}. Other text after { is ordinary.
+  def countsAt(borrow p: String, i: BigInt): Option[RegexPart[RegexCount]] = {
+    val steps = bigIntToNat(strLen(p))
+    val end = numberEnd(steps, p, i)
+    val after = strCodeAt(p, end)
+    if (end == i) Option.None
+    else {
+      val least = strToBigInt(strSlice(p, i, end))
+      if (after == 125) Option.Some(RegexPart(RegexCount(least, least), end + 1))
+      else if (after == 44) {
+        val last = numberEnd(steps, p, end + 1)
+        if (strCodeAt(p, last) != 125) Option.None
+        else {
+          val most = if (last == end + 1) -1z else strToBigInt(strSlice(p, end + 1, last))
+          Option.Some(RegexPart(RegexCount(least, most), last + 1))
+        }
+      }
+      else Option.None
+    }
+  }
+
+  def repeatAt(borrow p: String, i: BigInt): Option[RegexPart[RegexCount]] = {
+    val code = strCodeAt(p, i)
+    if (code == 42) Option.Some(RegexPart(RegexCount(0, -1), i + 1))
+    else if (code == 43) Option.Some(RegexPart(RegexCount(1, -1), i + 1))
+    else if (code == 63) Option.Some(RegexPart(RegexCount(0, 1), i + 1))
+    else if (code == 123) countsAt(p, i + 1)
+    else Option.None
+  }
+
+  /** The largest number of steps in a pattern. Repeated parts count once for each copy. */
+  def regexSizeLimit: BigInt = { 20000 }
+
+  def repeatLast(own reader: RegexReader, borrow p: String, at: BigInt, own counts: RegexCount, end: BigInt): Result[String, RegexPart[RegexReader]] = {
+    reader match {
+      case RegexReader.Mk(flags, RegexFrame.Mk(index, start, choices, body :: parts) :: open, groups, names) => {
+        val greedy = strCodeAt(p, end) != 63
+        val next = if (greedy) end else end + 1
+        val copies = if (counts.most < counts.least) counts.least + 1 else counts.most
+        val again = strCodeAt(p, next)
+        if (0 <= counts.most && counts.most < counts.least) regexError("The counts are in the wrong order", at)
+        else if (regexSizeLimit < copies * (nodeSize(body) + 1)) regexError("The pattern is too large", at)
+        else if (again == 42 || again == 43 || again == 63) regexError("Nothing to repeat", next)
+        else {
+          val node = repeated(body, counts.least, counts.most, greedy)
+          Result.Ok(RegexPart(RegexReader(flags, RegexFrame(index, start, choices, node :: parts) :: open, groups, names), next))
+        }
+      }
+      case _ => regexError("Nothing to repeat", at)
+    }
+  }
+
+  def addNode(own reader: RegexReader, own node: RegexNode): RegexReader = {
+    reader match {
+      case RegexReader.Mk(flags, RegexFrame.Mk(index, at, choices, parts) :: open, groups, names) =>
+        RegexReader(flags, RegexFrame(index, at, choices, node :: parts) :: open, groups, names)
+      case other => other
+    }
+  }
+
+  def nextChoice(own reader: RegexReader): RegexReader = {
+    reader match {
+      case RegexReader.Mk(flags, RegexFrame.Mk(index, at, choices, parts) :: open, groups, names) =>
+        RegexReader(flags, RegexFrame(index, at, sequenceOf(parts, RegexNode.Empty) :: choices, []) :: open, groups, names)
+      case other => other
+    }
+  }
+
+  def openPlain(own reader: RegexReader, at: BigInt): RegexReader = {
+    reader match {
+      case RegexReader.Mk(flags, open, groups, names) => RegexReader(flags, RegexFrame(-1, at, [], []) :: open, groups, names)
+    }
+  }
+
+  def openNumbered(own reader: RegexReader, at: BigInt, own name: Option[String]): RegexReader = {
+    reader match {
+      case RegexReader.Mk(flags, open, groups, names) => {
+        val index = groups + 1
+        val all = name match {
+          case Option.Some(text) => Pair.Mk(text, index) :: names
+          case Option.None => names
+        }
+        RegexReader(flags, RegexFrame(index, at, [], []) :: open, index, all)
+      }
+    }
+  }
+
+  def hasName(borrow names: List[Pair[String, BigInt]], borrow name: String): Bool = {
+    names match {
+      case [] => false
+      case Pair.Mk(other, _) :: rest => if (other == name) true else hasName(rest, name)
+    }
+  }
+
+  // `i` is the offset after (.
+  def openGroup(own reader: RegexReader, borrow p: String, i: BigInt): Result[String, RegexPart[RegexReader]] = {
+    val head = strSlice(p, i, i + 3)
+    if (strCodeAt(p, i) != 63) Result.Ok(RegexPart(openNumbered(reader, i - 1, Option.None), i))
+    else if (strStartsWith(head, "?:")) Result.Ok(RegexPart(openPlain(reader, i - 1), i + 2))
+    else if (strStartsWith(head, "?=") || strStartsWith(head, "?!") || head == "?<=" || head == "?<!") {
+      regexError("Conditions on the text around a match are not supported", i - 1)
+    }
+    else if (strStartsWith(head, "?<") || head == "?P<") {
+      val start = if (head == "?P<") i + 3 else i + 2
+      val rest = strSlice(p, start, strLen(p))
+      val size = strIndexOf(rest, ">")
+      val name = strSlice(rest, 0, size)
+      if (size < 1 || isAsciiDigit(strCodeAt(name, 0)) || !listAll[BigInt]((code: BigInt) => isWordCode(code), strCodes(name))) {
+        regexError("Invalid group name", i - 1)
+      }
+      else if (hasName(reader.names, name)) regexError("Two groups have the same name", i - 1)
+      else Result.Ok(RegexPart(openNumbered(reader, i - 1, Option.Some(name)), start + size + 1))
+    }
+    else regexError("Flags are allowed only at the start of the pattern", i - 1)
+  }
+
+  def closeGroup(own reader: RegexReader, at: BigInt): Result[String, RegexReader] = {
+    reader match {
+      case RegexReader.Mk(flags, frame :: (outer :: open), groups, names) =>
+        Result.Ok(addNode(RegexReader(flags, outer :: open, groups, names), closeFrame(frame)))
+      case _ => regexError("Unexpected )", at)
+    }
+  }
+
+  def edgeFor(lines: Bool, start: Bool): RegexNode = {
+    RegexNode.Edge(if (lines) (if (start) RegexEdge.LineStart else RegexEdge.LineEnd)
+      else (if (start) RegexEdge.TextStart else RegexEdge.TextEnd))
+  }
+
+  // Reads one part of the pattern.
+  def regexPartAt(own reader: RegexReader, borrow p: String, i: BigInt, code: BigInt): Result[String, RegexPart[RegexReader]] = {
+    repeatAt(p, i) match {
+      case Option.Some(RegexPart.Mk(counts, end)) => repeatLast(reader, p, i, counts, end)
+      case Option.None => {
+        val flags = reader.flags.clone
+        if (code == 40) openGroup(reader, p, i + 1)
+        else if (code == 41) (closeGroup(reader, i) match {
+          case Result.Ok(next) => Result.Ok(RegexPart(next, i + 1))
+          case Result.Err(e) => Result.Err(e)
+        })
+        else if (code == 124) Result.Ok(RegexPart(nextChoice(reader), i + 1))
+        else {
+          val part: Result[String, RegexPart[RegexNode]] =
+            if (code == 91) classAt(flags, p, i + 1)
+            else if (code == 92) escapeAt(flags, p, i + 1)
+            else if (code == 94) Result.Ok(RegexPart(edgeFor(flags.lines, true), i + 1))
+            else if (code == 36) Result.Ok(RegexPart(edgeFor(flags.lines, false), i + 1))
+            else if (code == 46) {
+              Result.Ok(RegexPart(RegexNode.One(if (flags.dotAll) [CodeRange(0, lastCode)] else otherCodes([CodeRange(10, 10)])), i + 1))
+            }
+            else Result.Ok(RegexPart(oneOf(flags, [CodeRange(code, code)]), i + 1))
+          part match {
+            case Result.Err(e) => Result.Err(e)
+            case Result.Ok(RegexPart.Mk(node, next)) => Result.Ok(RegexPart(addNode(reader, node), next))
+          }
+        }
+      }
+    }
+  }
+
+  // Every step reads at least one character.
+  def regexParts(steps: Nat, own reader: RegexReader, borrow p: String, i: BigInt): Result[String, RegexReader] = {
+    steps match {
+      case Nat.Zero => Result.Ok(reader)
+      case Nat.Succ(left) => {
+        val code = strCodeAt(p, i)
+        if (code < 0) Result.Ok(reader)
+        else regexPartAt(reader, p, i, code) match {
+          case Result.Ok(RegexPart.Mk(next, end)) => regexParts(left, next, p, end)
+          case Result.Err(e) => Result.Err(e)
+        }
+      }
+    }
+  }
+
+  // The flags of a pattern that starts with (?i), (?m), (?s) or several of these letters.
+  def flagsOf(borrow p: String): RegexPart[RegexFlags] = {
+    val size = strIndexOf(p, ")")
+    val letters = if (strStartsWith(p, "(?") && 3 <= size) strSlice(p, 2, size) else ""
+    val known = !isEmpty(letters) && listAll[BigInt]((c: BigInt) => c == 105 || c == 109 || c == 115, strCodes(letters))
+    if (known) RegexPart(RegexFlags(strContains(letters, "i"), strContains(letters, "m"), strContains(letters, "s")), size + 1)
+    else RegexPart(RegexFlags(false, false, false), 0)
+  }
+
+  // =========================================================================
+  // Steps of a pattern
+  // =========================================================================
+
+  /** One step of a pattern. The numbers are positions of other steps. */
+  enum RegexStep: Type {
+    case Read(codes: List[CodeRange], next: BigInt)
+    case Fork(first: BigInt, second: BigInt)
+    case Save(slot: BigInt, next: BigInt)
+    case Check(kind: RegexEdge, next: BigInt)
+    case Finish
+  }
+
+  // The steps so far and the position of the first step of the part.
+  case class RegexSteps(steps: Array[RegexStep], entry: BigInt)
+
+  def addStep(own steps: Array[RegexStep], own step: RegexStep): RegexSteps = {
+    val at = arraySize[RegexStep](steps)
+    RegexSteps(arrayPush[RegexStep](steps, step), at)
+  }
+
+  def fork(greedy: Bool, body: BigInt, after: BigInt): RegexStep = {
+    if (greedy) RegexStep.Fork(body, after) else RegexStep.Fork(after, body)
+  }
+
+  // Adds the steps of a part. After the part, matching goes on at `next`.
+  def stepsOf(borrow node: RegexNode, own steps: Array[RegexStep], next: BigInt): RegexSteps = {
+    node match {
+      case RegexNode.Empty => RegexSteps(steps, next)
+      case RegexNode.One(codes) => addStep(steps, RegexStep.Read(codes.clone, next))
+      case RegexNode.Edge(kind) => addStep(steps, RegexStep.Check(kind.clone, next))
+      case RegexNode.Then(a, b) => stepsOf(b, steps, next) match {
+        case RegexSteps.Mk(more, entry) => stepsOf(a, more, entry)
+      }
+      case RegexNode.Or(a, b) => stepsOf(b, steps, next) match {
+        case RegexSteps.Mk(more, second) => stepsOf(a, more, next) match {
+          case RegexSteps.Mk(all, first) => addStep(all, RegexStep.Fork(first, second))
+        }
+      }
+      case RegexNode.Maybe(body, greedy) => stepsOf(body, steps, next) match {
+        case RegexSteps.Mk(more, entry) => addStep(more, fork(greedy, entry, next))
+      }
+      case RegexNode.Many(body, greedy) => addStep(steps, RegexStep.Finish) match {
+        case RegexSteps.Mk(more, loop) => stepsOf(body, more, loop) match {
+          case RegexSteps.Mk(all, entry) => RegexSteps(arraySet[RegexStep](all, loop, fork(greedy, entry, next)), entry)
+        }
+      }
+      case RegexNode.Group(index, body) => addStep(steps, RegexStep.Save(index * 2 - 1, next)) match {
+        case RegexSteps.Mk(more, end) => stepsOf(body, more, end) match {
+          case RegexSteps.Mk(all, entry) => addStep(all, RegexStep.Save(index * 2 - 2, entry))
+        }
+      }
+    }
+  }
+
+  /** A pattern that is ready to match. `starts` are the characters that a match can begin with, when
+    * the pattern cannot match the empty text. `anchored` allows a match only at the start of the text. */
+  case class Regex(
+    steps: Array[RegexStep],
+    entry: BigInt,
+    starts: Option[List[CodeRange]],
+    anchored: Bool,
+    groups: BigInt,
+    names: List[Pair[String, BigInt]]
+  )
+
+  def regexFrom(own node: RegexNode, groups: BigInt, own names: List[Pair[String, BigInt]]): Regex = {
+    val starts = if (canBeEmpty(node)) Option.None[List[CodeRange]] else Option.Some(firstCodes(node))
+    val anchored = startsText(node)
+    stepsOf(node, arrayPush[RegexStep](arrayEmpty[RegexStep], RegexStep.Finish), 0) match {
+      case RegexSteps.Mk(steps, entry) => Regex(steps, entry, starts, anchored, groups, names)
+    }
+  }
+
+  def readPattern(borrow pattern: String, whole: Bool): Result[String, Regex] = {
+    flagsOf(pattern) match {
+      case RegexPart.Mk(flags, start) =>
+        regexParts(bigIntToNat(strLen(pattern)), RegexReader(flags, [RegexFrame(-1, 0, [], [])], 0, []), pattern, start) match {
+          case Result.Err(e) => Result.Err(e)
+          case Result.Ok(RegexReader.Mk(_, open, groups, names)) => open match {
+            case [frame] => {
+              val body = closeFrame(frame)
+              val node =
+                if (whole) RegexNode.Then(RegexNode.Edge(RegexEdge.TextStart), RegexNode.Then(body, RegexNode.Edge(RegexEdge.TextEnd)))
+                else body
+              if (regexSizeLimit < nodeSize(node)) Result.Err("The pattern is too large")
+              else Result.Ok(regexFrom(node, groups, names))
+            }
+            case frame :: _ => regexError("Missing ) for the group", frame.at)
+            case [] => Result.Err("Unexpected )")
+          }
+        }
+    }
+  }
+
+  /** Reads a pattern. An error names the offset in the pattern. */
+  @ground
+  def regexOf(borrow pattern: String): Result[String, Regex] = { readPattern(pattern, false) }
+
+  /** Reads a pattern that must match the whole text. */
+  @ground
+  def regexWholeOf(borrow pattern: String): Result[String, Regex] = { readPattern(pattern, true) }
+
+  /** A pattern that is checked before the program runs: regexChecked("[a-z]+", by { refl }). */
+  def regexChecked(borrow pattern: String, valid: resIsOk[String, Regex](regexOf(pattern)) === true): Regex = {
+    resValue[String, Regex](regexOf(pattern))(valid)
+  }
+
+  // =========================================================================
+  // Reading the text
+  // =========================================================================
+
+  // Finding a position in non-ASCII text can take time in proportion to the position, so the text is
+  // read in pages.
+  case class TextWindow(page: String, at: BigInt)
+
+  def windowAt(borrow text: String, i: BigInt): TextWindow = { TextWindow(strSlice(text, i, i + 256), i) }
+
+  // `i` is in the window or directly after it.
+  def windowFor(own window: TextWindow, borrow text: String, i: BigInt): TextWindow = {
+    if (i < window.at + 256) window else windowAt(text, i)
+  }
+
+  def windowCode(borrow window: TextWindow, i: BigInt): BigInt = { strCodeAt(window.page, i - window.at) }
+
+  // =========================================================================
+  // Matching
+  // =========================================================================
+
+  // A way to match that waits for a character. `next` is -1 when the match is complete.
+  // `slots` holds the start and the end of each group, or -1.
+  case class RegexThread(codes: List[CodeRange], next: BigInt, start: BigInt, slots: List[BigInt])
+
+  // A way to match that has reached the step `at`.
+  case class RegexPending(at: BigInt, start: BigInt, slots: List[BigInt])
+
+  // `marks` holds the last offset at which each step was reached. `threads` is in reverse order.
+  case class RegexReached(marks: Array[BigInt], threads: List[RegexThread])
+
+  def setSlot(own slots: List[BigInt], slot: BigInt, value: BigInt): List[BigInt] = {
+    slots match {
+      case [] => []
+      case old :: rest => if (slot == 0) value :: rest else old :: setSlot(rest, slot - 1, value)
+    }
+  }
+
+  def sameTruth(a: Bool, b: Bool): Bool = { if (a) b else !b }
+
+  // The characters before and after an offset, or -1.
+  def edgeHolds(borrow kind: RegexEdge, before: BigInt, after: BigInt): Bool = {
+    kind match {
+      case RegexEdge.TextStart => before < 0
+      case RegexEdge.TextEnd => after < 0
+      case RegexEdge.LineStart => before < 0 || before == 10
+      case RegexEdge.LineEnd => after < 0 || after == 10
+      case RegexEdge.WordEdge => !sameTruth(isWordCode(before), isWordCode(after))
+      case RegexEdge.NotWordEdge => sameTruth(isWordCode(before), isWordCode(after))
+    }
+  }
+
+  // Follows every step that reads no character. Each step counts once at each offset, because a later
+  // way to the same step has a lower priority. So `fuel` need not be larger than twice the steps.
+  def reach(fuel: Nat, borrow steps: Array[RegexStep], i: BigInt, before: BigInt, after: BigInt,
+    own pending: List[RegexPending], own reached: RegexReached): RegexReached = {
+    fuel match {
+      case Nat.Zero => reached
+      case Nat.Succ(left) => pending match {
+        case [] => reached
+        case RegexPending.Mk(at, start, slots) :: rest => {
+          reached match {
+            case RegexReached.Mk(marks, threads) => {
+              if (getOrElse[BigInt](arrayGet[BigInt](marks, at), i) == i) {
+                reach(left, steps, i, before, after, rest, RegexReached(marks, threads))
+              } else {
+                val marked = arraySet[BigInt](marks, at, i)
+                arrayGet[RegexStep](steps, at) match {
+                  case Option.Some(RegexStep.Fork(first, second)) =>
+                    reach(left, steps, i, before, after,
+                      RegexPending(first, start, slots.clone) :: (RegexPending(second, start, slots) :: rest),
+                      RegexReached(marked, threads))
+                  case Option.Some(RegexStep.Save(slot, next)) =>
+                    reach(left, steps, i, before, after, RegexPending(next, start, setSlot(slots, slot, i)) :: rest,
+                      RegexReached(marked, threads))
+                  case Option.Some(RegexStep.Check(kind, next)) =>
+                    if (edgeHolds(kind, before, after)) {
+                      reach(left, steps, i, before, after, RegexPending(next, start, slots) :: rest, RegexReached(marked, threads))
+                    } else {
+                      reach(left, steps, i, before, after, rest, RegexReached(marked, threads))
+                    }
+                  case Option.Some(RegexStep.Read(codes, next)) =>
+                    reach(left, steps, i, before, after, rest, RegexReached(marked, RegexThread(codes, next, start, slots) :: threads))
+                  case Option.Some(RegexStep.Finish) =>
+                    reach(left, steps, i, before, after, rest, RegexReached(marked, RegexThread([], -1, start, slots) :: threads))
+                  case Option.None => reach(left, steps, i, before, after, rest, RegexReached(marked, threads))
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // The start, the end and the slots of a match.
+  case class RegexSpan(start: BigInt, end: BigInt, slots: List[BigInt])
+
+  case class RegexMoved(reached: RegexReached, found: Option[RegexSpan])
+
+  // Moves the threads over the character `code` at the offset `i`. A complete match ends the threads
+  // after it, because they have a lower priority.
+  def moveThreads(fuel: Nat, borrow steps: Array[RegexStep], i: BigInt, code: BigInt, after: BigInt,
+    own threads: List[RegexThread], own reached: RegexReached): RegexMoved = {
+    threads match {
+      case [] => RegexMoved(reached, Option.None)
+      case RegexThread.Mk(codes, next, start, slots) :: rest =>
+        if (next < 0) RegexMoved(reached, Option.Some(RegexSpan(start, i, slots)))
+        else if (inRanges(codes, code)) {
+          moveThreads(fuel, steps, i, code, after, rest,
+            reach(fuel, steps, i + 1, code, after, [RegexPending(next, start, slots)], reached))
+        }
+        else moveThreads(fuel, steps, i, code, after, rest, reached)
+    }
+  }
+
+  // Whether a match can begin with the character.
+  def canStart(borrow re: Regex, code: BigInt): Bool = {
+    re.starts match {
+      case Option.Some(codes) => inRanges(codes, code)
+      case Option.None => true
+    }
+  }
+
+  // Starts a match at the offset `i`, after the threads that started earlier.
+  def seed(fuel: Nat, borrow re: Regex, wanted: Bool, i: BigInt, before: BigInt, after: BigInt,
+    borrow blank: List[BigInt], own reached: RegexReached): RegexReached = {
+    if (wanted && canStart(re, after)) {
+      reach(fuel, re.steps, i, before, after, [RegexPending(re.entry, i, blank.clone)], reached)
+    } else {
+      reached
+    }
+  }
+
+  def isEmptyList(borrow threads: List[RegexThread]): Bool = {
+    threads match {
+      case [] => true
+      case _ => false
+    }
+  }
+
+  // `code` is the character at the offset `i`, or -1.
+  def matchFrom(left: Nat, fuel: Nat, borrow re: Regex, borrow text: String, own window: TextWindow,
+    i: BigInt, code: BigInt, borrow blank: List[BigInt], own threads: List[RegexThread], own marks: Array[BigInt],
+    own best: Option[RegexSpan]): Option[RegexSpan] = {
+    left match {
+      case Nat.Zero => best
+      case Nat.Succ(fewer) => {
+        val ahead = windowFor(window, text, i + 1)
+        val after = if (code < 0) -1 else windowCode(ahead, i + 1)
+        moveThreads(fuel, re.steps, i, code, after, threads, RegexReached(marks, [])) match {
+          case RegexMoved.Mk(reached, found) => {
+            val better = orElse[RegexSpan](found, best)
+            val searching = !re.anchored && isNone[RegexSpan](better)
+            seed(fuel, re, searching && 0 <= code, i + 1, code, after, blank, reached) match {
+              case RegexReached.Mk(marked, next) =>
+                if (code < 0 || (isEmptyList(next) && !searching)) better
+                else matchFrom(fewer, fuel, re, text, ahead, i + 1, after, blank, reversed[RegexThread](next), marked, better)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  def spanFrom(borrow re: Regex, borrow text: String, from: BigInt, borrow blank: List[BigInt]): Option[RegexSpan] = {
+    val size = arraySize[RegexStep](re.steps)
+    val fuel = bigIntToNat(size * 2 + 2)
+    val window = windowAt(text, from)
+    val code = windowCode(window, from)
+    val before = if (from == 0) -1 else strCodeAt(text, from - 1)
+    val none = RegexReached(arrayFill[BigInt](bigIntToNat(size), -1), [])
+    seed(fuel, re, true, from, before, code, blank, none) match {
+      case RegexReached.Mk(marks, threads) =>
+        matchFrom(bigIntToNat(strLen(text) - from + 1), fuel, re, text, window, from, code, blank,
+          reversed[RegexThread](threads), marks, Option.None)
+    }
+  }
+
+  // =========================================================================
+  // Results
+  // =========================================================================
+
+  /** A match from the offset `start` to `end`, which is not included. `groups` holds the text of each
+    * group, or None for a group that took no part in the match. */
+  case class RegexMatch(start: BigInt, end: BigInt, text: String, groups: List[Option[String]])
+
+  def groupTexts(borrow text: String, own slots: List[BigInt]): List[Option[String]] = {
+    slots match {
+      case start :: (end :: rest) =>
+        (if (start < 0 || end < 0) Option.None else Option.Some(strSlice(text, start, end))) :: groupTexts(text, rest)
+      case _ => []
+    }
+  }
+
+  def matchOf(borrow text: String, own span: RegexSpan): RegexMatch = {
+    span match {
+      case RegexSpan.Mk(start, end, slots) => RegexMatch(start, end, strSlice(text, start, end), groupTexts(text, slots))
+    }
+  }
+
+  def blankSlots(borrow re: Regex): List[BigInt] = { copiesOf[BigInt](bigIntToNat(re.groups * 2), -1) }
+
+  /** The first match that starts at `from` or later. */
+  @ground
+  def regexFindFrom(borrow re: Regex, borrow text: String, from: BigInt): Option[RegexMatch] = {
+    if (from < 0 || strLen(text) < from) Option.None
+    else spanFrom(re, text, from, blankSlots(re)) match {
+      case Option.Some(span) => Option.Some(matchOf(text, span))
+      case Option.None => Option.None
+    }
+  }
+
+  /** The first match in the text. */
+  def regexFind(borrow re: Regex, borrow text: String): Option[RegexMatch] = { regexFindFrom(re, text, 0) }
+
+  /** Whether the pattern matches somewhere in the text. */
+  @ground
+  def regexTest(borrow re: Regex, borrow text: String): Bool = { isSome[RegexSpan](spanFrom(re, text, 0, [])) }
+
+  // The matches from `from` on, in reverse order. After an empty match the search goes on one character later.
+  def spansFrom(left: Nat, borrow re: Regex, borrow text: String, from: BigInt, borrow blank: List[BigInt], own done: List[RegexMatch]): List[RegexMatch] = {
+    left match {
+      case Nat.Zero => done
+      case Nat.Succ(fewer) =>
+        if (strLen(text) < from) done
+        else spanFrom(re, text, from, blank) match {
+          case Option.None => done
+          case Option.Some(span) => {
+            val next = if (span.end == span.start) span.end + 1 else span.end
+            spansFrom(fewer, re, text, next, blank, matchOf(text, span) :: done)
+          }
+        }
+    }
+  }
+
+  /** Every match, from left to right. Matches do not overlap. */
+  @ground
+  def regexFindAll(borrow re: Regex, borrow text: String): List[RegexMatch] = {
+    reversed[RegexMatch](spansFrom(bigIntToNat(strLen(text) + 1), re, text, 0, blankSlots(re), []))
+  }
+
+  /** The text of a group: 0 is the whole match, 1 the first group. None when the group took no part. */
+  def regexGroup(borrow m: RegexMatch, index: BigInt): Option[String] = {
+    if (index == 0) Option.Some(m.text.clone)
+    else listAt[Option[String]](m.groups, index - 1) match {
+      case Option.Some(group) => group
+      case Option.None => Option.None
+    }
+  }
+
+  def indexOfName(borrow names: List[Pair[String, BigInt]], borrow name: String): BigInt = {
+    names match {
+      case [] => -1
+      case Pair.Mk(other, index) :: rest => if (other == name) index else indexOfName(rest, name)
+    }
+  }
+
+  /** The text of a group with a name, such as `year` in (?<year>\d+). */
+  def regexNamed(borrow re: Regex, borrow m: RegexMatch, borrow name: String): Option[String] = {
+    regexGroup(m, indexOfName(re.names, name))
+  }
+
+  def replaceSpans(borrow text: String, borrow change: RegexMatch => String, own matches: List[RegexMatch], at: BigInt, own out: String): String = {
+    matches match {
+      case [] => out ++ strSlice(text, at, strLen(text))
+      case m :: rest => {
+        val start = m.start
+        val end = m.end
+        replaceSpans(text, change, rest, end, out ++ strSlice(text, at, start) ++ change(m))
+      }
+    }
+  }
+
+  /** Replaces each match with the result of `change`. */
+  def regexReplace(borrow re: Regex, borrow change: RegexMatch => String, borrow text: String): String = {
+    replaceSpans(text, change, regexFindAll(re, text), 0, "")
+  }
+
+  def splitSpans(borrow text: String, own matches: List[RegexMatch], at: BigInt): List[String] = {
+    matches match {
+      case [] => [strSlice(text, at, strLen(text))]
+      case m :: rest => strSlice(text, at, m.start) :: splitSpans(text, rest, m.end)
+    }
+  }
+
+  /** The parts of the text between the matches. */
+  @ground
+  def regexSplit(borrow re: Regex, borrow text: String): List[String] = { splitSpans(text, regexFindAll(re, text), 0) }
+
+  def escapeCode(code: BigInt): String = {
+    if (strContains("\\^$.|?*+()[]{}", strFromCode(code))) "\\" ++ strFromCode(code) else strFromCode(code)
+  }
+
+  /** A pattern that matches exactly this text. */
+  @ground
+  def regexEscape(borrow text: String): String = {
+    strJoin("", map[BigInt, String]((code: BigInt) => escapeCode(code), strCodes(text)))
+  }
+
+  // =========================================================================
+  // Examples that are checked with the library
+  // =========================================================================
+
+  def regexTexts(borrow pattern: String, borrow text: String): List[String] = {
+    regexOf(pattern) match {
+      case Result.Ok(re) => map[RegexMatch, String]((m: RegexMatch) => m.text.clone, regexFindAll(re, text))
+      case Result.Err(e) => [e]
+    }
+  }
+
+  property regexFindsFirstChoice: regexTexts("a|ab", "abab") === ["a", "a"] = by { refl }
+  property regexFindsLongest: regexTexts("a+b?", "aab a b") === ["aab", "a"] = by { refl }
+  property regexFindsShortest: regexTexts("a+?", "aa") === ["a", "a"] = by { refl }
+  property regexFindsEmpty: regexTexts("x*", "ax") === ["", "x", ""] = by { refl }
+  property regexNoCatastrophe: regexTexts("(a*)*b", "aaaaaaaaaaaaaaaaaaaaaaaa") === [] = by { refl }
+  property regexNamesOffset: regexTexts("a(b", "") === ["Missing ) for the group at offset 1"] = by { refl }
+  property regexSplits: regexSplit(regexChecked(",\\s*", by { refl }), "a, b,c") === ["a", "b", "c"] = by { refl }
+  property regexWhole: map[String, Bool](
+    (s: String) => regexTest(resValue[String, Regex](regexWholeOf("a|ab"))(by { refl }), s), ["ab", "a", "b", "abc"]) ===
+    [true, true, false, false] = by { refl }
+}

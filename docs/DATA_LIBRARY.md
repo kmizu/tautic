@@ -65,6 +65,7 @@ Import only what you need, for example `import Calendar.*`.
 | [Records](../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | Exact header names. Empty or duplicate names and uneven row widths fail. Record 1 is the header even when cells span lines. |
 | [Json](../stdlib/Json.taut) | `jsonParse`, `jsonParseBounded`, `jsonEncode`, `jObj`, `jArr`, `jDecimal`, `jScaled` | Reads and writes JSON. See [JSON](#json). |
 | [JsonDecode](../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | Turns JSON into your own types. Rejects duplicates for requested keys. Missing fields differ from explicit null. Reports JSON Pointer paths. |
+| [Regex](../stdlib/Regex.taut) | `regexChecked`, `regexOf`, `regexWholeOf`, `regexTest`, `regexFind`, `regexFindAll`, `regexReplace`, `regexSplit`, `regexGroup`, `regexNamed`, `regexEscape` | Finds and replaces text by pattern. See [Regular expressions](#regular-expressions). |
 
 ### Sorting
 
@@ -87,6 +88,25 @@ Two properties hold for every element type. `listSortByInOrder` says that the re
 Numbers are exact. `12` is `JInt(12)`, and `1.50` is `JDecimal(150, -2)`, which is written as `1.50` again. `jScaled(2, value)` and `decodeScaled(2, value)` read an amount such as `12.5` as `1250`, and fail instead of rounding.
 
 A string with half a surrogate pair, such as `"\ud83d"`, is an error. Line breaks and other control characters inside strings are accepted, although RFC 8259 forbids them.
+
+### Regular expressions
+
+```scala
+def date: Regex = { regexChecked("(?<year>\\d{4})-(?<month>\\d\\d)", by { refl }) }
+
+def years(text: String): List[String] = {
+  map[RegexMatch, String]((m: RegexMatch) => getOrElse(regexNamed(date, m, "year"), ""), regexFindAll(date, text))
+}
+```
+
+`regexChecked` reads a pattern while the program is checked, so a mistake in it is a compile error. `regexOf` reads a pattern that is known only at run time, and an error names the offset. `regexWholeOf` makes a pattern that must match the whole text.
+
+The time of one search grows with the length of the text times the size of the pattern, for every pattern. `regexFindAll`, `regexReplace` and `regexSplit` search once for each match. References to groups (`\1`) and conditions around a match (`(?=...)`) would break this promise, so they are errors.
+
+- Supported: `.`, `[a-z]`, `[^a-z]`, `\d \w \s` and `\D \W \S`, `* + ? {2} {2,} {2,5}` and their short forms with `?`, `|`, `(...)`, `(?:...)`, `(?<name>...)`, `^ $ \A \z \b \B`, `\n \r \t \f \v`, `\x41`, `\u00e9` and `\x{1F600}`.
+- The flags `(?i)`, `(?m)` and `(?s)` are allowed at the start of the pattern.
+- `\d`, `\w`, `\s`, `\b` and `(?i)` know only ASCII. `$` matches only at the end of the text, or at the end of each line with `(?m)`.
+- The leftmost match wins, and at one place the first choice wins: `a|ab` finds `a` in `ab`. Offsets count code points.
 
 ### Arrays and dictionaries
 

@@ -3,6 +3,7 @@ package tautic.backend
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
 import scala.concurrent.duration.*
+import scala.jdk.CollectionConverters.*
 import scala.util.Random
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
@@ -97,6 +98,52 @@ class LlvmSuite extends FunSuite {
     for (name <- List("TextFormats", "Hashes")) compare(resources.resolve(s"$name.taut"), dir)
   }
 
+  llvm("patterns and places in long texts free every block once")(compare(resources.resolve("Patterns.taut"), _))
+
+  llvm("matches of random patterns are those of java.util.regex") { dir =>
+    val random = new Random(11)
+    def pick[A](items: A*): A = items(random.nextInt(items.size))
+    case class Pattern(tautic: String, java: String, empty: Boolean)
+    def same(s: String, empty: Boolean = false) = Pattern(s, s, empty)
+    // In Java, `$` also matches before a last line break, and (?m)^ does not match at the end.
+    def pattern(depth: Int): Pattern =
+      if (depth == 0) pick(same("a"), same("b"), same("é"), same("[^a]"), same("[ab]"), same("\\w"), same("\\W"), Pattern(".", "[^\n]", false),
+        same("\\b", true), same("\\B", true), Pattern("^", "(?<![^\n])", true), Pattern("$", "(?![^\n])", true))
+      else {
+        val a = pattern(depth - 1)
+        def b = pattern(random.nextInt(depth))
+        random.nextInt(5) match {
+          case 0 => val c = b; Pattern(s"(?:${a.tautic}|${c.tautic})", s"(?:${a.java}|${c.java})", a.empty || c.empty)
+          case 1 | 2 => val c = b; Pattern(a.tautic + c.tautic, a.java + c.java, a.empty && c.empty)
+          case 3 => Pattern(s"(${a.tautic})", s"(${a.java})", a.empty)
+          case _ if a.empty => a
+          case _ =>
+            val (count, empty) = pick("*" -> true, "+" -> false, "?" -> true, "{2}" -> false, "{1,2}" -> false, "{2,}" -> false)
+            val all = count + pick("", "?")
+            // Java keeps the groups of a repetition that failed, so repeated parts have no groups here.
+            def plain(p: String) = p.replaceAll("\\((?!\\?)", "(?:")
+            Pattern(s"(?:${plain(a.tautic)})$all", s"(?:${plain(a.java)})$all", empty)
+        }
+      }
+    val cases = List.fill(600)((pattern(random.nextInt(5)), List.fill(random.nextInt(9))(pick("a", "a", "b", "é", "\n", " ")).mkString))
+    val expected = cases.map { (p, text) =>
+      java.util.regex.Pattern.compile(p.java).matcher(text).results().toList.asScala.map { m =>
+        s"${m.start}:${m.end}" + (1 to m.groupCount).map(i => Option(m.group(i)).fold("-")(g => s"<$g>")).mkString
+      }.mkString(" ")
+    }
+    def quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\n", "\\n") + "\""
+    val parts = cases.map((p, text) => s"all(${quoted("(?m)" + p.tautic)}, ${quoted(text)})").grouped(50).toList
+    val source = Files.readString(resources.resolve("Patterns.taut")).linesIterator.takeWhile(!_.contains("def date")).toList :::
+      parts.zipWithIndex.map((g, i) => s"  def part$i: List[String] = { [${g.mkString(", ")}] }") :::
+      List(s"  def main: String = { strJoin(\"|\", ${parts.indices.map(i => s"part$i").mkString(" ++ ")}) }", "}")
+    val exe = build(Files.writeString(dir.resolve("Patterns.taut"), source.mkString("\n")), dir.resolve("app"))
+    val (exit, out) = execute(exe.toString)
+    assertEquals(exit, 0, out.take(2000))
+    val found = out.stripLineEnd.split("\\|", -1).toList
+    assertEquals(found.size, cases.size)
+    for (((p, text), (a, b)) <- cases.zip(found.zip(expected))) assertEquals(a, b, s"${p.tautic} in ${quoted(text)}")
+  }
+
   llvm("values of traits are cloned where they are used")(compare(resources.resolve("TraitValues.taut"), _))
 
   llvm("a function on the stack outlives the last call that uses it")(compare(resources.resolve("LlvmFrames.taut"), _))
@@ -162,7 +209,7 @@ class LlvmSuite extends FunSuite {
       "nested and mutual types" -> "NestedValues.taut", "values of traits" -> "TraitValues.taut",
       "the list, text and sorting functions" -> "DataLibrary.taut",
       "encodings and text formats of any size" -> "TextFormats.taut",
-      "bit operations and digests" -> "Hashes.taut")) test(s"every backend runs $what") {
+      "bit operations and digests" -> "Hashes.taut", "patterns" -> "Patterns.taut")) test(s"every backend runs $what") {
     withLargeStack { dir =>
       val file = resources.resolve(name)
       val expected = reference(file)
