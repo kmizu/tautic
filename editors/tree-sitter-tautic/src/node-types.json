@@ -358,6 +358,10 @@
     "named": false
   },
   {
+    "type": "given",
+    "named": false
+  },
+  {
     "type": "hole",
     "named": true
   },
@@ -492,6 +496,10 @@
   },
   {
     "type": "termination_by",
+    "named": false
+  },
+  {
+    "type": "trait",
     "named": false
   },
   {

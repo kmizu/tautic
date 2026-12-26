@@ -53,6 +53,8 @@ private[ai] final class LibraryIndex {
         entry(d.name, d.isProperty, d.span.start.offset, d.body.span.start.offset)
       case d: TopDecl.ValDecl => entry(d.name, false, d.span.start.offset, d.value.span.start.offset)
       case d: TopDecl.EnumDecl => entry(d.name, false, d.span.start.offset, d.span.end.offset)
+      case d: TopDecl.CaseClassDecl if d.annotations.exists(_.name == "trait") =>
+        entry(d.name, false, d.span.start.offset, d.span.end.offset)
       // The span of a `case class` ends before its closing parenthesis.
       case d: TopDecl.CaseClassDecl => entry(d.name, false, d.span.start.offset, source.indexOf(')', d.span.end.offset - 1) + 1)
       case d: TopDecl.AxiomDecl => entry(d.name, true, d.span.start.offset, d.span.end.offset)

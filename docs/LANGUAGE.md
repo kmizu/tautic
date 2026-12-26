@@ -150,6 +150,41 @@ def swap[A, B](pair: Pair[A, B]): Pair[B, A] = {
 }
 ```
 
+### Traits and given values (`trait`, `given`, `using`)
+
+A `trait` names operations and laws that a type can have. A `given` provides them for one type. A `using` parameter receives such a value, and callers leave it out.
+
+```scala
+trait Monoid[A] {
+  def combine(x: A, y: A): A
+  def empty: A
+  property left(x: A): combine(empty, x) === x
+}
+
+given sum: Monoid[BigInt] {
+  def combine(x, y) = x + y
+  def empty = 0z
+  property left(x) = by { omega }
+}
+
+def concat[A](using Monoid[A])(items: List[A]): A = {
+  items match {
+    case [] => Monoid.empty
+    case item :: rest => item.combine(concat(rest))
+  }
+}
+
+concat([1z, 2z, 3z]) // 6
+```
+
+- `Monoid.combine(x, y)` and `x.combine(y)` use the value that fits the type. `Monoid.empty[BigInt]` states the type.
+- Put `(using ...)` right after the type parameters. Write `(using m: Monoid[A])` to refer to a law as `m.left(x)`.
+- A `given` can have parameters of its own, as in `given both[A, B](using Monoid[A], Monoid[B]): Monoid[Pair[A, B]]`.
+- A trait can have a field whose type is another trait. A `Group` with a `Monoid` field also serves where a `Monoid` is needed.
+- A value in scope wins over a `given`. If several `given`s fit, the call is an error (`E123`). Name one in brackets after the type arguments: `concat[BigInt, sum](items)`.
+
+The compiler fills in an ordinary argument, and the kernel checks it like one that is written down. Native code clones the value of a trait at each use. See [Traits.taut](../examples/Traits.taut).
+
 ### Recursive Functions (`def`) & Properties (`property` / `spec`)
 - Implicit type parameters `[A, B]` are inferred automatically at call sites.
 - Decreasing inductive parameters are detected automatically (or specified with `@decreasing(paramName)`).

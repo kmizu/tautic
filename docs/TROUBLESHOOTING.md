@@ -84,6 +84,12 @@ A type may also occur inside another type, as in `case Node(children: List[Rose[
 
 `'x' is private to the file that declares it` means that another file declares `x` with `private`. Remove `private` there, or use a public function from that file. `Write 'L.x'` means that the module was imported with `import Module as L`. Write the prefix, or add `import Module.*`.
 
+## `E122` / `E123` — No given value, or several
+
+**Cause:** A `using` parameter was left out, and no value in scope or `given` has its type (`E122`), or more than one `given` has it (`E123`).
+
+**Fix:** Import or declare a `given` of the type in the message, or add a `(using ...)` parameter to the function that makes the call. To choose between several, write the name after the type arguments: `concat[BigInt, sum](items)`.
+
 ## `E120` — Ownership Error
 
 `tautic own` found a value that is used after it was moved, or a function that gives away a captured value and may run again. The hint names the value to `clone`. See [Ownership](OWNERSHIP.md).

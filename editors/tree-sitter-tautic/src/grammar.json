@@ -180,6 +180,18 @@
         },
         {
           "type": "STRING",
+          "value": "trait"
+        },
+        {
+          "type": "STRING",
+          "value": "given"
+        },
+        {
+          "type": "STRING",
+          "value": "using"
+        },
+        {
+          "type": "STRING",
           "value": "match"
         },
         {

@@ -86,6 +86,9 @@ object Parser {
       state.parseTacticListUntil(TokenKind.Eof)
     }
 
+  /** Stands for the record in the body of a `given` that lists its members. */
+  private[tautic] val givenMembers = "$given"
+
   private final class LostSync extends RuntimeException
   private final class ParseAbort(val diagnostic: Diagnostic) extends RuntimeException(diagnostic.message)
 
@@ -207,7 +210,7 @@ object Parser {
         case TokenKind.KwObject | TokenKind.KwImport | TokenKind.KwEnum | TokenKind.KwDef | TokenKind.KwPartial |
              TokenKind.KwMutual | TokenKind.KwProperty | TokenKind.KwSpec | TokenKind.KwVal | TokenKind.KwAxiom |
              TokenKind.Annotation(_) | TokenKind.Directive(_) |
-             TokenKind.Ident("prefix" | "infix" | "machine" | "private") => true
+             TokenKind.Ident("prefix" | "infix" | "machine" | "private" | "trait" | "given") => true
         case TokenKind.KwCase => tokens(math.min(i + 1, tokens.length - 1)).kind == TokenKind.KwClass
         case _ => false
       })
@@ -272,6 +275,8 @@ object Parser {
         case TokenKind.KwCase =>
           parseCaseClassDecl(annotations)
         case TokenKind.Ident("prefix" | "infix") => parseOperator(annotations)
+        case TokenKind.Ident("trait") => parseTrait(annotations)
+        case TokenKind.Ident("given") => parseGiven(annotations)
         case TokenKind.Ident("private") =>
           val at = advance()
           current.kind match {
@@ -443,6 +448,86 @@ object Parser {
         fail("P091", s"Rename the field '${LocalNames.readable(name)}'. This file has a private declaration with the same name", at)
       }
 
+    /** A trait is a case class whose values can be left out where a parameter says `using`. */
+    private def parseTrait(annotations: List[SurfaceAnnotation]): TopDecl.CaseClassDecl = {
+      val start = advance()
+      val (name, _) = expectIdent("trait name")
+      val typeParams = if (current.kind == TokenKind.LBracket) parseBracketBinders() else Nil
+      val sort = if (current.kind == TokenKind.Colon) { advance(); Some(expr()) } else None
+      val (members, end) = parseMembers { at =>
+        val (member, params, _) = memberHead(at)
+        expect(TokenKind.Colon, "':' and the type of the member")
+        val ty = expr()
+        val span = at.span.merge(ty.span)
+        ParamBinder(member, Some(if (params.isEmpty) ty else SurfaceExpr.ArrowExpr(params, ty, alwaysPi = true, span)), span)
+      }
+      rejectPrivateFields(members.map(m => m.name -> m.span))
+      TopDecl.CaseClassDecl(SurfaceAnnotation("trait", Nil, start.span) :: annotations, name, typeParams, members, sort, start.span.merge(end))
+    }
+
+    private def parseGiven(annotations: List[SurfaceAnnotation]): TopDecl.DefDecl = {
+      val start = advance()
+      val (name, _) = expectIdent("name of the given value")
+      val typeParams = (if (current.kind == TokenKind.LBracket) parseBracketBinders() else Nil) ++ parseUsing()
+      expect(TokenKind.Colon, "':' and the type of the given value")
+      val ty = expr()
+      val body = if (current.kind == TokenKind.Eq) {
+        advance()
+        if (current.kind != TokenKind.LBrace) fail("P082", s"Expected '{' after '=' in given $name")
+        parseBlockContents(advance())
+      } else {
+        val open = current.span
+        val (members, end) = parseMembers { at =>
+          val (member, params, property) = memberHead(at)
+          val result = if (current.kind == TokenKind.Colon) { advance(); Some(expr()) } else None
+          expect(TokenKind.Eq, "'='")
+          val value = if (property || current.kind != TokenKind.LBrace) expr() else parseBlockContents(advance())
+          val typed = result.fold(value)(SurfaceExpr.AscribeExpr(value, _, value.span))
+          member -> (if (params.isEmpty) typed else SurfaceExpr.ArrowExpr(params, typed, alwaysPi = false, at.span.merge(value.span)))
+        }
+        SurfaceExpr.RecordCopyExpr(SurfaceExpr.VarExpr(givenMembers, open), members, open.merge(end))
+      }
+      new TopDecl.DefDecl(SurfaceAnnotation("given", Nil, start.span) :: annotations, name, typeParams, Nil, Some(ty), body,
+        isProperty = false, span = start.span.merge(tokens(position - 1).span))
+    }
+
+    private def parseMembers[A](member: Token => A): (List[A], Span) = {
+      expect(TokenKind.LBrace, "'{'")
+      val all = List.newBuilder[A]
+      skipSemis()
+      while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
+        current.kind match {
+          case TokenKind.KwDef | TokenKind.KwProperty | TokenKind.KwSpec => all += member(advance())
+          case other => fail("P005", s"Expected 'def' or 'property', found $other")
+        }
+        skipSemis()
+      }
+      (all.result(), expect(TokenKind.RBrace, "'}'").span)
+    }
+
+    private def memberHead(at: Token): (String, List[ParamBinder], Boolean) =
+      (expectMember("member name")._1, parseRepeatedParenBinders(), at.kind != TokenKind.KwDef)
+
+    /** `(using m: Monoid[A])` or `(using Monoid[A])`. The parameters join the ones in brackets. */
+    private def parseUsing(): List[ParamBinder] = {
+      val all = List.newBuilder[ParamBinder]
+      while (current.kind == TokenKind.LParen && peek(1).kind == TokenKind.Ident("using") && peek(2).kind != TokenKind.Colon) {
+        advance()
+        advance()
+        var more = true
+        while (more) {
+          val at = current.span
+          val named = current.kind.isInstanceOf[TokenKind.Ident] && peek(1).kind == TokenKind.Colon
+          val name = if (named) { val n = expectIdent("parameter name")._1; advance(); n } else s"_using_${at.start.offset}"
+          val ty = expr()
+          all += ParamBinder(name, Some(ty), at.merge(ty.span))
+          if (current.kind == TokenKind.Comma) advance() else more = false
+        }
+        expect(TokenKind.RParen, "')'")
+      }
+      all.result()
+    }
+
     private def parseMutualDecl(): TopDecl = {
       val start = expect(TokenKind.KwMutual, "'mutual'")
       expect(TokenKind.LBrace, "'{' to open mutual block")
@@ -500,7 +585,7 @@ object Parser {
         } else {
           (expectIdent(if (isProperty) "property name" else "function name")._1, false)
         }
-      val typeParams = if (current.kind == TokenKind.LBracket) parseBracketBinders() else Nil
+      val typeParams = (if (current.kind == TokenKind.LBracket) parseBracketBinders() else Nil) ++ parseUsing()
       val found = List.newBuilder[SurfaceAnnotation]
       val params = parseRepeatedParenBinders(Some(a => found += a))
       // `takes`, `observes` and the annotations select the older rules with explicit `move` and `release`.
@@ -725,6 +810,8 @@ object Parser {
 
     private def parseParenBinders(mode: Option[SurfaceAnnotation => Unit] = None, callback: Boolean = false): List[ParamBinder] = {
       expect(TokenKind.LParen, "'('")
+      if (current.kind == TokenKind.Ident("using") && peek(1).kind != TokenKind.Colon)
+        fail("P093", "Put '(using ...)' right after the type parameters, before the other parameters")
       val binders = List.newBuilder[ParamBinder]
       if (current.kind != TokenKind.RParen) {
         var more = true
