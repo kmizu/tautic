@@ -1,0 +1,58 @@
+object Bits {
+  import Prelude.*
+  import Nat.*
+
+  // =========================================================================
+  // Bit operations on 64-bit words
+  // =========================================================================
+
+  // An argument stands for its lowest 64 bits in two's complement, and a result is never negative.
+  // LLVM output uses machine instructions. `@ground` keeps the definitions folded in proofs about
+  // unknown numbers.
+
+  def low64(n: BigInt): BigInt = { bigIntMod(n, 18446744073709551616) }
+
+  def commonBits(steps: Nat, a: BigInt, b: BigInt, unit: BigInt, sum: BigInt): BigInt = {
+    steps match {
+      case Nat.Zero => sum
+      case Nat.Succ(left) =>
+        if (a == 0 || b == 0) sum
+        else commonBits(left, a / 2, b / 2, unit * 2, if (a % 2 == 1 && b % 2 == 1) sum + unit else sum)
+    }
+  }
+
+  @ground
+  def bitAnd(a: BigInt, b: BigInt): BigInt = { commonBits(64, low64(a), low64(b), 1, 0) }
+
+  @ground
+  def bitOr(a: BigInt, b: BigInt): BigInt = { low64(a) + low64(b) - bitAnd(a, b) }
+
+  @ground
+  def bitXor(a: BigInt, b: BigInt): BigInt = { low64(a) + low64(b) - 2 * bitAnd(a, b) }
+
+  def powerOfTwo(n: Nat): BigInt = {
+    n match {
+      case Nat.Zero => 1
+      case Nat.Succ(m) => 2 * powerOfTwo(m)
+    }
+  }
+
+  /** Shifts out of the word are lost. Shifting by less than 0 or more than 63 places gives 0. */
+  @ground
+  def shiftLeft(a: BigInt, places: BigInt): BigInt = {
+    if (places < 0 || 63 < places) 0 else low64(a * powerOfTwo(bigIntToNat(places)))
+  }
+
+  /** Fills with zeros from the left. Shifting by less than 0 or more than 63 places gives 0. */
+  @ground
+  def shiftRight(a: BigInt, places: BigInt): BigInt = {
+    if (places < 0 || 63 < places) 0 else low64(a) / powerOfTwo(bigIntToNat(places))
+  }
+
+  property bitAndExample: bitAnd(12, 10) === 8z = by { refl }
+  property bitOrExample: bitOr(12, 10) === 14z = by { refl }
+  property bitXorExample: bitXor(12, 10) === 6z = by { refl }
+  property bitNotExample: bitXor(5, -1) === 18446744073709551610z = by { refl }
+  property shiftLeftExample: shiftLeft(3, 63) === 9223372036854775808z = by { refl }
+  property shiftRightExample: shiftRight(-1, 60) === 15z = by { refl }
+}

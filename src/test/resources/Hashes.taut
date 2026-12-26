@@ -1,0 +1,41 @@
+object Hashes {
+  import Prelude.*
+  import List.*
+  import Nat.*
+  import String.*
+  import Sequence.*
+  import Encoding.*
+  import Bits.*
+  import Hash.*
+
+  def shown(n: BigInt): String = { bigIntToString(n) }
+
+  // Words around the limits of 62, 63 and 64 bits, and numbers outside them.
+  def words(size: BigInt): List[BigInt] = {
+    val top = size * 4611686018427387904;
+    [0z, 1z, 5z, -1z, -6z, top - 1, top, -top, 2 * top - 1, 2 * top, 4 * top - 1, 4 * top, 4 * top + 9, -4 * top - 3, 12 * top * top + 7]
+  }
+
+  def pairs(a: BigInt, items: List[BigInt]): List[String] = {
+    map[BigInt, String]((b: BigInt) =>
+      s"${bitAnd(a, b)} ${bitOr(a, b)} ${bitXor(a, b)} ${shiftLeft(a, b)} ${shiftRight(a, b)}", items)
+  }
+
+  def bitRows(size: BigInt): String = {
+    val all = words(size)
+    val more = all.clone ++ [31z, 62z, 63z, 64z]
+    strJoin("\n", listFlatMap[BigInt, String]((a: BigInt) => pairs(a, more.clone), all))
+  }
+
+  def report(abc: String): String = {
+    strJoin("\n", [
+      bitRows(strLen(abc) - 2), sha256Text(""), sha256Text(abc), sha256Text(strRepeat(20, "漢😀")),
+      hexEncode(hmacSha256(utf8Bytes("Jefe"), utf8Bytes("what do ya want for nothing?"))),
+      hexEncode(hmacSha256(utf8Bytes(strRepeat(70, "k")), utf8Bytes(abc))),
+      shown(crc32(utf8Bytes("123456789"))),
+      if (sameDigest(sha256(utf8Bytes(abc)), sha256(utf8Bytes(abc))) && !sameDigest(sha256(utf8Bytes(abc)), sha256(utf8Bytes(abc ++ "x")))) "same" else "different"
+    ])
+  }
+
+  def main: String = { report("abc") }
+}

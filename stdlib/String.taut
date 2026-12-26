@@ -79,7 +79,8 @@ object String {
       |> ((x: String) => strReplace(x, "'", "&#39;"))
   }
 
-  /** Escape JSON string contents according to RFC 8259. */
+  /** Escapes backslashes, quotation marks, line breaks and tabs for JSON. `jsonEncode` also escapes the
+    * other control characters. */
   def jsonEscape(borrow s: String): String = {
     s |> ((x: String) => strReplace(x, "\\", "\\\\"))
       |> ((x: String) => strReplace(x, "\"", "\\\""))

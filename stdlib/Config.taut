@@ -41,7 +41,9 @@ object Config {
     configLines(strSplitBounded(n, "\n", s), 1z, strMapEmpty[String])
   }
 
-  def parseConfig(own s: String): Result[String, StrMap[String]] = { parseConfigBounded(128, s) }
+  def parseConfig(own s: String): Result[String, StrMap[String]] = {
+    configLines(strSplit("\n", s), 1z, strMapEmpty[String])
+  }
 
   def configRequired(borrow m: StrMap[String], borrow key: String): Result[String, String] = {
     strMapGet[String](m, key) match {
