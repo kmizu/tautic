@@ -24,7 +24,10 @@ class UniverseSuite extends FunSuite {
 
   test("the library also holds one universe higher") {
     // These use one name both with a type that is raised and with one that is not.
-    val mixed = Set("serialChildren", "serialSchedule", "dynamicPool")
+    val mixed = Set("serialChildren", "serialSchedule", "dynamicPool",
+      // Actions on sockets beside actions with the state of the server.
+      "httpStart", "closeClient", "sendSome", "feedClient", "stepClient", "acceptClient", "serveClient",
+      "serveSockets", "closeSockets", "httpRound", "httpStop", "httpServe")
     // An axiom holds only where it is declared, so what uses one stays there too.
     val classical = Set("Classical.taut", "Quotient.taut")
     val files = Files.list(library).iterator.asScala

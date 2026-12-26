@@ -38,6 +38,7 @@ tautic check examples/VerifiedSort.taut --strict
 | --- | --- |
 | [HelloApp](../../examples/HelloApp.taut)、[BatteriesIncludedApp](../../examples/BatteriesIncludedApp.taut) | ネイティブ実行ファイルや JAR にできるプログラム |
 | [SalesReport](../../examples/SalesReport.taut)、[StockCheck](../../examples/StockCheck.taut) | [標準ライブラリ](DATA_LIBRARY.md)によるデータ処理とシナリオテスト |
+| [NoteServer](../../examples/NoteServer.taut) | ネイティブの実行ファイルになる [HTTP サーバー](DATA_LIBRARY.md#http-のサーバーとクライアント) |
 | [VerifiedNote](../../examples/VerifiedNote.taut) | 書き込みを拒否された場合も扱うファイル保存 |
 | [VerifiedQuota](../../examples/VerifiedQuota.taut) | 使用量が上限を超えないことの証明、[モデル検査](NATIVE_AND_MODEL_CHECKING.md)、ファイル出力（[設計と検証範囲](VERIFIED_EFFECTS.md)） |
 | [StreamSum](../../examples/StreamSum.taut)、[VerifiedCheckpoint](../../examples/VerifiedCheckpoint.taut) | 1 行ずつの読み取りと、中断した処理の再開 |

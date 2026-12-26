@@ -228,6 +228,14 @@ WSL の Ubuntu で [C 版の親を遅くした試験](scripts/measure_group.py)�
 
 Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍から 1.1 倍、Rust の 4.1 倍から 1.5 倍になった（同じデータ構造どうし、5 回の中央値）。Go に大差で勝つ `strbuild` は Go 側が文字列を毎回複製するためなので、これを除いた Go との比は 1.6 倍になる。配列やハッシュマップを使う普通の Go、Rust と比べると、まだ 3.8 倍と 4.9 倍かかる。次は、標準ライブラリに配列とハッシュマップを加える。
 
+## 第57段階　HTTP のサーバーとクライアント
+
+- [HttpServer](stdlib/HttpServer.taut) は、1 つのスレッドで多数の接続を扱う。`WebApp` の `handle` 関数を、ネイティブの実行ファイルのサーバーとして動かせる。[使い方](docs/ja/DATA_LIBRARY.md#http-のサーバーとクライアント)と[例](examples/NoteServer.taut)。
+- 接続の数、待ち時間、要求の大きさに上限がある。遅いクライアントがいても、ほかの接続は止まらない。
+- [HttpClient](stdlib/HttpClient.taut) は、要求を送って応答を読む。
+
+次は TLS。
+
 ## 第56段階　TCP の通信
 
 - [Net](stdlib/Net.taut) は、TCP で接続し、待ち受け、バイト列を読み書きする。LLVM 出力、JAR、`tautic run` で動く。[使い方](docs/ja/EFFECTS.md#tcp-の接続)。

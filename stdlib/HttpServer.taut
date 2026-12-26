@@ -1,0 +1,407 @@
+object HttpServer {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Option.*
+  import Result.*
+  import Host.*
+  import Bytes.*
+  import IntDict.*
+  import Sockets.*
+  import AppIO.*
+  import Net.*
+  import Math.*
+  import Time.*
+  import Web.*
+  import Http.*
+
+  // =========================================================================
+  // An HTTP/1.1 server for many connections at a time
+  // =========================================================================
+
+  /** `timeout` is the longest time in milliseconds for the head of a request to arrive, for a body or a
+    * response to make progress, and for a connection to stay open without a request. `clients` is the
+    * largest number of connections, which has to be below the limit of open files. */
+  case class HttpOptions(host: String, port: BigInt, clients: BigInt, timeout: BigInt, limits: HttpLimits)
+
+  /** Accepts programs on this computer. Use the host "0.0.0.0" to accept everybody. */
+  def httpOptions(port: BigInt): HttpOptions = { HttpOptions("127.0.0.1", port, 1000, 30000, httpLimits) }
+
+  /** A request and the numeric address of the client. */
+  case class HttpCall(message: HttpMessage, peer: String)
+
+  /** The new state of the program and the response. The server adds the size of the body and the date. */
+  case class HttpAnswer[State](state: State, status: BigInt, headers: List[Pair[String, String]], body: Bytes)
+
+  /** An answer with text such as HTML or JSON. */
+  def textAnswer[State](own state: State, status: BigInt, own contentType: String, own text: String): HttpAnswer[State] = {
+    HttpAnswer[State](state, status, [Pair.Mk("Content-Type", contentType)], textBytes(text))
+  }
+
+  // What happens to a connection after the bytes in `leaving`.
+  enum HttpEnd: Type {
+    case Stay
+    case Leave
+    // Reads and drops what still arrives, and then closes. Closing at once can destroy the response to a
+    // client that is still sending.
+    case Drain
+  }
+
+  // `arrived` holds bytes that were not read yet, and `leaving` the bytes of a response that were not
+  // sent yet.
+  case class HttpClient(connection: Connection, reader: HttpReader, arrived: Bytes, leaving: Bytes, end: HttpEnd, continued: Bool)
+
+  // What a connection waits for, in a small value that is cheap to copy.
+  enum HttpWait: Type {
+    case ToRead(deadline: BigInt)
+    case ToWrite(deadline: BigInt)
+    // More bytes are here already.
+    case ToGoOn(deadline: BigInt)
+  }
+
+  case class HttpServer[State](
+    state: State,
+    options: HttpOptions,
+    listener: Listener,
+    clients: IntDict[HttpClient],
+    waits: IntDict[HttpWait]
+  )
+
+  /** Starts to listen. The port 0 picks a free one, which is then `server.listener.port`. */
+  def httpStart[State](own options: HttpOptions, own state: State): AppIO[Result[String, HttpServer[State]]] = {
+    do {
+      val started <- netListen(options.host.clone, options.port)
+      pure(started match {
+        case Result.Err(reason) => Result.Err[String, HttpServer[State]](reason)
+        case Result.Ok(listener) => Result.Ok[String, HttpServer[State]](
+          HttpServer[State](state, options, listener, intDictEmpty[HttpClient], intDictEmpty[HttpWait]))
+      })
+    }
+  }
+
+  // =========================================================================
+  // One client
+  // =========================================================================
+
+  // The client after a step, or None when its connection was closed.
+  case class HttpStepped[State](state: State, client: Option[HttpClient])
+
+  def closeClient[State](own state: State, own client: HttpClient): AppIO[HttpStepped[State]] = {
+    do {
+      netClose(client.connection)
+      pure(HttpStepped[State](state, Option.None[HttpClient]))
+    }
+  }
+
+  def keepClient[State](own state: State, own client: HttpClient): AppIO[HttpStepped[State]] = {
+    pure(HttpStepped[State](state, Option.Some[HttpClient](client)))
+  }
+
+  def leavesNow(borrow client: HttpClient): Bool = { client.end match { case HttpEnd.Leave => true case _ => false } }
+
+  // Whether only the end of the connection is left to wait for.
+  def drains(borrow client: HttpClient): Bool = {
+    client.end match {
+      case HttpEnd.Drain => bytesSize(client.leaving) == 0
+      case _ => false
+    }
+  }
+
+  // Sends what the system takes without waiting.
+  def sendSome[State](own state: State, own client: HttpClient): AppIO[HttpStepped[State]] = {
+    do {
+      val sent <- netWriteSome(client.connection, client.leaving.clone)
+      sent match {
+        case Result.Err(_) => closeClient[State](state, client)
+        case Result.Ok(count) => client match {
+          case HttpClient.Mk(connection, reader, arrived, leaving, end, continued) => {
+            val rest = bytesSlice(leaving, count, bytesSize(leaving))
+            val done = bytesSize(rest) == 0
+            val next = HttpClient(connection, reader, arrived, rest, end, continued)
+            if (done && leavesNow(next)) closeClient[State](state, next) else keepClient[State](state, next)
+          }
+        }
+      }
+    }
+  }
+
+  def answerHeaders(now: BigInt, keep: Bool, own headers: List[Pair[String, String]]): List[Pair[String, String]] = {
+    val connection = Pair.Mk("Connection", if (keep) "keep-alive" else "close")
+    httpDate(now) match {
+      case Option.Some(date) => Pair.Mk("Date", date) :: (connection :: headers)
+      case Option.None => connection :: headers
+    }
+  }
+
+  // The bytes of a response. The answer to HEAD has the size of the body, but not the body.
+  def answerBytes(now: BigInt, keep: Bool, borrow method: String, status: BigInt, own headers: List[Pair[String, String]], own body: Bytes): Bytes = {
+    val size = bytesSize(body)
+    responseBytes(status, answerHeaders(now, keep, headers), body) match {
+      case Option.Some(bytes) =>
+        if (method == "HEAD" && 200 <= status && status != 204 && status != 304) bytesSlice(bytes, 0, bytesSize(bytes) - size) else bytes
+      case Option.None => problemBytes(HttpProblem(500, "The program gave an invalid response"), answerHeaders(now, keep, []))
+    }
+  }
+
+  def methodOf(borrow head: HttpHead): String = {
+    head.start match {
+      case HttpStart.Asks(method, _) => method.clone
+      case _ => ""
+    }
+  }
+
+  // Passes new bytes to the reader of the client and answers a complete request.
+  def feedClient[State](own state: State, borrow options: HttpOptions, now: BigInt, own client: HttpClient, own data: Bytes,
+    borrow handle: State => HttpCall => AppIO[HttpAnswer[State]]): AppIO[HttpStepped[State]] = {
+    client match {
+      case HttpClient.Mk(connection, reader, _, _, _, continued) => httpFeed(reader, data) match {
+        case HttpRead.More(next) =>
+          if (!continued && httpWantsContinue(next)) {
+            sendSome[State](state, HttpClient(connection, next, bytesEmpty, textBytes("HTTP/1.1 100 Continue\r\n\r\n"), HttpEnd.Stay, true))
+          } else {
+            keepClient[State](state, HttpClient(connection, next, bytesEmpty, bytesEmpty, HttpEnd.Stay, continued))
+          }
+        case HttpRead.Rejected(problem) =>
+          sendSome[State](state, HttpClient(connection, requestReader(options.limits.clone), bytesEmpty,
+            problemBytes(problem, answerHeaders(now, false, [])), HttpEnd.Drain, false))
+        case HttpRead.Whole(message, rest) => {
+          val keep = httpKeepAlive(message.head)
+          val method = methodOf(message.head)
+          val fresh = requestReader(options.limits.clone)
+          val peer = connection.peer.clone
+          do {
+            val answer <- handle(state)(HttpCall(message, peer))
+            answer match {
+              case HttpAnswer.Mk(after, status, headers, body) =>
+                sendSome[State](after, HttpClient(connection, fresh, rest, answerBytes(now, keep, method, status, headers, body),
+                  if (keep) HttpEnd.Stay else HttpEnd.Leave, false))
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // The next step of a client that is ready.
+  def stepClient[State](own state: State, own options: HttpOptions, now: BigInt, own client: HttpClient,
+    own handle: State => HttpCall => AppIO[HttpAnswer[State]]): AppIO[HttpStepped[State]] = {
+    if (0 < bytesSize(client.leaving)) sendSome[State](state, client)
+    else if (0 < bytesSize(client.arrived)) {
+      val data = client.arrived.clone
+      feedClient[State](state, options, now, client, data, handle)
+    }
+    else do {
+      val part <- netRead(client.connection, 65536, 1)
+      part match {
+        case Result.Err(reason) => if (reason == "timeout") keepClient[State](state, client) else closeClient[State](state, client)
+        case Result.Ok(data) =>
+          if (bytesSize(data) == 0) closeClient[State](state, client)
+          else if (drains(client)) keepClient[State](state, client)
+          else feedClient[State](state, options, now, client, data, handle)
+      }
+    }
+  }
+
+  // =========================================================================
+  // All clients
+  // =========================================================================
+
+  // Whether a part of the head of a request has arrived.
+  def startedHead(borrow client: HttpClient): Bool = {
+    client.reader match {
+      case HttpReader.InHead(_, _, _, _, buffer) => 0 < bytesSize(buffer)
+      case _ => false
+    }
+  }
+
+  def waitOf(borrow client: HttpClient, deadline: BigInt): HttpWait = {
+    if (0 < bytesSize(client.leaving)) HttpWait.ToWrite(deadline)
+    else if (0 < bytesSize(client.arrived)) HttpWait.ToGoOn(deadline)
+    else HttpWait.ToRead(deadline)
+  }
+
+  def deadlineOf(borrow wait: HttpWait): BigInt = {
+    wait match {
+      case HttpWait.ToRead(at) => at
+      case HttpWait.ToWrite(at) => at
+      case HttpWait.ToGoOn(at) => at
+    }
+  }
+
+  // `started` and `drained` tell about the client before its step. A head that arrives slowly keeps its
+  // deadline, so that a client cannot hold a connection by sending a byte now and then.
+  def nextDeadline(borrow old: HttpWait, started: Bool, drained: Bool, borrow client: HttpClient, borrow options: HttpOptions, now: BigInt): BigInt = {
+    if (drains(client)) { if (drained) deadlineOf(old) else now + minBigInt(options.timeout, 2000) }
+    else if (started && startedHead(client)) deadlineOf(old)
+    else now + options.timeout
+  }
+
+  def acceptClient[State](own server: HttpServer[State], now: BigInt): AppIO[HttpServer[State]] = {
+    do {
+      val next <- netAccept(server.listener, 1)
+      next match {
+        case Result.Err(_) => pure(server)
+        case Result.Ok(connection) => server match {
+          case HttpServer.Mk(state, options, listener, clients, waits) => {
+            val socket = connection.socket
+            val client = HttpClient(connection, requestReader(options.limits.clone), bytesEmpty, bytesEmpty, HttpEnd.Stay, false)
+            val deadline = now + options.timeout
+            pure(HttpServer[State](state, options, listener, intDictPut[HttpClient](clients, socket, client),
+              intDictPut[HttpWait](waits, socket, HttpWait.ToRead(deadline))))
+          }
+        }
+      }
+    }
+  }
+
+  def serveClient[State](own server: HttpServer[State], now: BigInt, socket: BigInt, own client: HttpClient, own wait: HttpWait,
+    borrow handle: State => HttpCall => AppIO[HttpAnswer[State]]): AppIO[HttpServer[State]] = {
+    server match {
+      case HttpServer.Mk(state, options, listener, clients, waits) => {
+        // Taking the client out makes this function its only owner, so its bytes can grow in place.
+        val started = startedHead(client)
+        val drained = drains(client)
+        val others = intDictRemove[HttpClient](clients, socket)
+        do {
+          val stepped <- stepClient[State](state, options.clone, now, client, handle.clone)
+          // A slow handler must not use up the time of the client.
+          val later <- currentMillis
+          pure(stepped match {
+            case HttpStepped.Mk(after, Option.None) =>
+              HttpServer[State](after, options, listener, others, intDictRemove[HttpWait](waits, socket))
+            case HttpStepped.Mk(after, Option.Some(next)) => {
+              val waiting = waitOf(next, nextDeadline(wait, started, drained, next, options, later))
+              HttpServer[State](after, options, listener, intDictPut[HttpClient](others, socket, next), intDictPut[HttpWait](waits, socket, waiting))
+            }
+          })
+        }
+      }
+    }
+  }
+
+  def serveSockets[State](own sockets: List[BigInt], own server: HttpServer[State], now: BigInt,
+    own handle: State => HttpCall => AppIO[HttpAnswer[State]]): AppIO[HttpServer[State]] = {
+    sockets match {
+      case [] => pure(server)
+      case socket :: rest => do {
+        val next <- (if (socket == server.listener.socket) acceptClient[State](server, now)
+          else intDictGet[HttpClient](server.clients, socket) match {
+            case Option.None => pure(server)
+            case Option.Some(client) => {
+              val wait = getOrElse[HttpWait](intDictGet[HttpWait](server.waits, socket), HttpWait.ToRead(now))
+              serveClient[State](server, now, socket, client, wait, handle)
+            }
+          })
+        serveSockets[State](rest, next, now, handle.clone)
+      }
+    }
+  }
+
+  // The sockets by what they wait for.
+  case class HttpSockets(reading: List[BigInt], writing: List[BigInt], going: List[BigInt])
+
+  def sortSockets(own waits: List[Pair[BigInt, HttpWait]], own sorted: HttpSockets): HttpSockets = {
+    waits match {
+      case [] => sorted
+      case Pair.Mk(socket, wait) :: rest => sorted match {
+        case HttpSockets.Mk(reading, writing, going) =>
+          sortSockets(rest, wait match {
+            case HttpWait.ToRead(_) => HttpSockets(socket :: reading, writing, going)
+            case HttpWait.ToWrite(_) => HttpSockets(reading, socket :: writing, going)
+            case HttpWait.ToGoOn(_) => HttpSockets(reading, writing, socket :: going)
+          })
+      }
+    }
+  }
+
+  def lateSockets(own waits: List[Pair[BigInt, HttpWait]], now: BigInt): List[BigInt] = {
+    waits match {
+      case [] => []
+      case Pair.Mk(socket, wait) :: rest => if (deadlineOf(wait) < now) socket :: lateSockets(rest, now) else lateSockets(rest, now)
+    }
+  }
+
+  def closeSockets[State](own sockets: List[BigInt], own server: HttpServer[State]): AppIO[HttpServer[State]] = {
+    sockets match {
+      case [] => pure(server)
+      case socket :: rest => server match {
+        case HttpServer.Mk(state, options, listener, clients, waits) => {
+          val found = intDictGet[HttpClient](clients, socket)
+          val next = HttpServer[State](state, options, listener, intDictRemove[HttpClient](clients, socket), intDictRemove[HttpWait](waits, socket))
+          found match {
+            case Option.None => closeSockets[State](rest, next)
+            case Option.Some(client) => do {
+              netClose(client.connection)
+              closeSockets[State](rest, next)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // Running a server
+  // =========================================================================
+
+  /** Waits until something happens and serves every client that is ready. Without clients it waits for
+    * the first one, and otherwise for at most one second. */
+  def httpRound[State](own server: HttpServer[State], own handle: State => HttpCall => AppIO[HttpAnswer[State]]): AppIO[HttpServer[State]] = {
+    val count = intDictSize[HttpWait](server.waits)
+    val listening = server.listener.socket
+    val room = count < server.options.clients
+    sortSockets(intDictToList[HttpWait](server.waits.clone), HttpSockets([], [], [])) match {
+      case HttpSockets.Mk(reading, writing, going) => {
+        val patience = going match { case _ :: _ => 1z case [] => if (count == 0) 0z else 1000z }
+        do {
+          val ready <- netReady(if (room) listening :: reading else reading, writing, patience)
+          val now <- currentMillis
+          val served <- serveSockets[State](going ++ resGetOrElse[String, List[BigInt]](ready, []), server, now, handle)
+          // Closes only clients that were late when nothing had arrived from them, also after a slow handler.
+          closeSockets[State](lateSockets(intDictToList[HttpWait](served.waits.clone), now), served)
+        }
+      }
+    }
+  }
+
+  def socketsIn(own waits: List[Pair[BigInt, HttpWait]]): List[BigInt] = {
+    waits match {
+      case [] => []
+      case Pair.Mk(socket, _) :: rest => socket :: socketsIn(rest)
+    }
+  }
+
+  /** Closes every connection, stops listening and gives back the state. */
+  def httpStop[State](own server: HttpServer[State]): AppIO[State] = {
+    val sockets = socketsIn(intDictToList[HttpWait](server.waits.clone))
+    do {
+      val empty <- closeSockets[State](sockets, server)
+      empty match {
+        case HttpServer.Mk(state, _, listener, _, _) => do {
+          netStop(listener)
+          pure(state)
+        }
+      }
+    }
+  }
+
+  /** Serves clients until the program is stopped. To stop in another way, repeat `httpRound` with `loopIO`. */
+  def httpServe[State](own server: HttpServer[State], own handle: State => HttpCall => AppIO[HttpAnswer[State]]): AppIO[Unit] = {
+    loopIO[HttpServer[State]](server, (now: HttpServer[State]) => bind[HttpServer[State], Option[HttpServer[State]]](
+      httpRound[State](now, handle.clone), (next: HttpServer[State]) => pure(Option.Some[HttpServer[State]](next))))
+  }
+
+  /** The `handle` function of a `WebApp` for `httpServe`. */
+  def webHandler[State](borrow handle: State => HttpRequest => StepOut[State], own state: State, own call: HttpCall): AppIO[HttpAnswer[State]] = {
+    pure(webRequest(call.message) match {
+      case Result.Err(HttpProblem.Mk(status, message)) => textAnswer[State](state, status, "text/plain; charset=utf-8", message)
+      case Result.Ok(request) => handle(state)(request) match {
+        case StepOut.Mk(after, HttpResponse.Mk(status, contentType, body)) =>
+          strStripPrefix("redirect:", contentType.clone) match {
+            case Option.Some(location) => HttpAnswer[State](after, status, [Pair.Mk("Location", location)], textBytes(body))
+            case Option.None => textAnswer[State](after, status, contentType, body)
+          }
+      }
+    })
+  }
+}

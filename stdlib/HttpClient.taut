@@ -1,0 +1,131 @@
+object HttpClient {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Option.*
+  import Result.*
+  import Host.*
+  import Bytes.*
+  import Sockets.*
+  import AppIO.*
+  import Net.*
+  import Math.*
+  import Http.*
+
+  // =========================================================================
+  // Requests to an HTTP/1.1 server, one connection for each request
+  // =========================================================================
+
+  /** A request to send. The functions add Host, Content-Length and Connection. `timeout` is the longest
+    * time in milliseconds for the whole request. */
+  case class HttpFetch(method: String, address: String, headers: List[Pair[String, String]], body: Bytes, timeout: BigInt, limits: HttpLimits)
+
+  def fetchOf(own method: String, own address: String): HttpFetch = {
+    HttpFetch(method, address, [], bytesEmpty, 30000, httpLimits)
+  }
+
+  /** The status of a response, or 0 for a message that is not a response. */
+  def httpStatus(borrow message: HttpMessage): BigInt = {
+    message.head.start match {
+      case HttpStart.Answers(status, _) => status
+      case _ => 0
+    }
+  }
+
+  def fetchFailed(own reason: String): AppIO[Result[String, HttpMessage]] = {
+    pure(Result.Err[String, HttpMessage](reason))
+  }
+
+  enum HttpReceived: Type {
+    case Partial(reader: HttpReader)
+    case Finished(result: Result[String, HttpMessage])
+  }
+
+  def received(own reason: String): HttpReceived = { HttpReceived.Finished(Result.Err[String, HttpMessage](reason)) }
+
+  def receivePart(borrow connection: Connection, own reader: HttpReader, deadline: BigInt): AppIO[HttpReceived] = {
+    val socket = connection.clone
+    do {
+      val now <- currentMillis
+      if (deadline <= now) pure(received("timeout"))
+      else do {
+        val part <- netRead(socket, 65536, deadline - now)
+        pure(part match {
+          case Result.Err(reason) => received(reason)
+          case Result.Ok(data) =>
+            if (bytesSize(data) == 0) httpClosed(reader) match {
+              case Option.Some(message) => HttpReceived.Finished(Result.Ok[String, HttpMessage](message))
+              case Option.None => received("closed")
+            }
+            else httpFeed(reader, data) match {
+              case HttpRead.More(next) => HttpReceived.Partial(next)
+              case HttpRead.Whole(message, _) => HttpReceived.Finished(Result.Ok[String, HttpMessage](message))
+              case HttpRead.Rejected(problem) => received("invalid response: " ++ problem.message)
+            }
+        })
+      }
+    }
+  }
+
+  // Reads up to 2 to the power `doublings` parts, so that a small number is enough for every response.
+  def receiveParts(doublings: Nat, own connection: Connection, own reader: HttpReader, deadline: BigInt): AppIO[HttpReceived] = {
+    doublings match {
+      case Zero => receivePart(connection, reader, deadline)
+      case Succ(fewer) => do {
+        val first <- receiveParts(fewer, connection.clone, reader, deadline)
+        first match {
+          case HttpReceived.Partial(next) => receiveParts(fewer, connection, next, deadline)
+          case HttpReceived.Finished(result) => pure(HttpReceived.Finished(result))
+        }
+      }
+    }
+  }
+
+  def sendFetch(own fetch: HttpFetch, own url: HttpUrl, own request: Bytes): AppIO[Result[String, HttpMessage]] = {
+    val timeout = fetch.timeout
+    do {
+      val start <- currentMillis
+      val connected <- netConnect(url.host.clone, url.port, timeout)
+      connected match {
+        case Result.Err(reason) => fetchFailed(reason)
+        case Result.Ok(connection) => do {
+          val now <- currentMillis
+          // A server may answer, for example with 413, before it has read everything.
+          netWrite(connection, request, maxBigInt(1, start + timeout - now))
+          val answer <- receiveParts(64, connection.clone, responseReader(fetch.method.clone, fetch.limits.clone), start + timeout)
+          netClose(connection)
+          pure(answer match {
+            case HttpReceived.Finished(result) => result
+            case HttpReceived.Partial(_) => Result.Err[String, HttpMessage]("timeout")
+          })
+        }
+      }
+    }
+  }
+
+  /** Sends a request and reads the whole response. A status such as 404 is a response and not a failure.
+    * A failure is one of Sockets.taut, "invalid address", "https is not supported", "invalid request" or
+    * starts with "invalid response". Redirects are not followed. */
+  def httpSend(own fetch: HttpFetch): AppIO[Result[String, HttpMessage]] = {
+    parseUrl(fetch.address) match {
+      case Option.None => fetchFailed("invalid address")
+      case Option.Some(url) =>
+        if (url.secure) fetchFailed("https is not supported")
+        else {
+          val headers = Pair.Mk("Connection", "close") :: fetch.headers.clone
+          requestBytes(fetch.method.clone, url.target.clone, hostText(url), headers, fetch.body) match {
+            case Option.None => fetchFailed("invalid request")
+            case Option.Some(request) => sendFetch(fetch, url, request)
+          }
+        }
+    }
+  }
+
+  /** GET. The address is like "http://example.com/a?b=1". */
+  def httpGet(own address: String): AppIO[Result[String, HttpMessage]] = { httpSend(fetchOf("GET", address)) }
+
+  /** POST with text such as JSON. */
+  def httpPost(own address: String, own contentType: String, own text: String): AppIO[Result[String, HttpMessage]] = {
+    httpSend(HttpFetch("POST", address, [Pair.Mk("Content-Type", contentType)], textBytes(text), 30000, httpLimits))
+  }
+}
