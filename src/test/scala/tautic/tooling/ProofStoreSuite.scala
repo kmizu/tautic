@@ -70,7 +70,7 @@ class ProofStoreSuite extends FunSuite {
   test("a check that recalls proofs gives the same environment") {
     withDir { dir =>
       val files = List("EchoServer", "NestedTypes", "VerifiedQuota").map(n => Path.of("examples", s"$n.taut")) ++
-        List("Effect", "Json", "Ring", "WellFounded").map(n => stdlib.resolve(s"$n.taut"))
+        List("Effect", "Json", "Rational", "Ring", "WellFounded").map(n => stdlib.resolve(s"$n.taut"))
       for (file <- files) {
         val full = checked(file, None)
         checked(file, Some(dir))

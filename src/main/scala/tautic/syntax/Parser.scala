@@ -2593,7 +2593,7 @@ object Parser {
 
           case "omega" | "lia" =>
             if (current.kind == TokenKind.LParen) { advance(); expect(TokenKind.RParen, "')'") }
-            TacticStmt.Omega(start.span)
+            TacticStmt.Omega(start.span, written = true)
 
           case "cc" | "congruence_closure" =>
             if (current.kind == TokenKind.LParen) { advance(); expect(TokenKind.RParen, "')'") }

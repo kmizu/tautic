@@ -766,11 +766,11 @@ object Elaborator {
       val fullTypeFinal = metaCtx.zonk(fullTypeRaw, 0)
 
       // 5. Verify completely from scratch with the Trusted Kernel!
-      // For `@ground`, temporarily keep `groundOnly = false` while proving the definition's own
-      // `ensures` clauses so the postcondition verifier and kernel check can unfold the body,
-      // then seal `groundOnly = true` for all downstream callers.
+      // `@ground` and `@opaque` hide the body only after the definition's own `ensures` clauses are
+      // proved, because those proofs have to unfold it.
       val isOpaque = decl.annotations.exists(_.name == "opaque") || decl.isProperty || decl.isPartial
       val isGround = decl.annotations.exists(_.name == "ground")
+      val sealedLater = isOpaque && !decl.isProperty && !decl.isPartial && decl.ensuresClauses.nonEmpty
       val registered = recalled match {
         case Some(axioms) => TypeChecker.admitRecalledProperty(currentEnv.kernelEnv, decl.name, fullTypeFinal, axioms)
         case None => TypeChecker.checkDef(
@@ -778,7 +778,7 @@ object Elaborator {
           decl.name,
           fullTypeFinal,
           finalBodyTerm,
-          transparent = !isOpaque,
+          transparent = !isOpaque || sealedLater,
           isProperty = decl.isProperty,
           isPartial = decl.isPartial,
           groundOnly = false
@@ -824,12 +824,13 @@ object Elaborator {
                 Right(updated)
               }
             afterEnsures.map { finalEnv =>
-              if (isGround && !isOpaque) {
+              if (sealedLater || (isGround && !isOpaque)) {
                 finalEnv.kernelEnv.defs.get(decl.name) match {
                   case Some(entry) =>
+                    val hidden = if (sealedLater) entry.copy(transparent = false) else entry.copy(groundOnly = true)
                     finalEnv.copy(
                       kernelEnv = finalEnv.kernelEnv.copy(
-                        defs = finalEnv.kernelEnv.defs.updated(decl.name, entry.copy(groundOnly = true))
+                        defs = finalEnv.kernelEnv.defs.updated(decl.name, hidden)
                       )
                     )
                   case None => finalEnv
@@ -1637,6 +1638,10 @@ object Elaborator {
     }
   }
 
+  /** Infer a closed expression and fill in its `using` arguments. */
+  def inferWithInstances(env: ElabEnv, metaCtx: MetaContext, expr: SurfaceExpr, span: Span): Either[Diagnostic, (Term, Term, ElabEnv)] =
+    inferExpr(env, metaCtx, LocalCtx.empty, expr).flatMap(result => Instances.solveAll(result._3, metaCtx, span).map(_ => result))
+
   private def elaborateDirective(
     env: ElabEnv,
     dirName: String,
@@ -1645,7 +1650,7 @@ object Elaborator {
   ): Either[Diagnostic, ElabEnv] = dirName match {
     case "check" =>
       val metaCtx = new MetaContext()
-      inferExpr(env, metaCtx, LocalCtx.empty, target).map { case (term, termType, nextEnv) =>
+      inferWithInstances(env, metaCtx, target, span).map { case (term, termType, nextEnv) =>
         val zTerm = metaCtx.zonk(term, 0)
         val zType = NbE.normalize(nextEnv.kernelEnv, LocalCtx.empty, metaCtx.zonk(termType, 0))
         val msg = s"${Pretty.show(zTerm)} : ${Pretty.show(zType)}"
@@ -1654,7 +1659,7 @@ object Elaborator {
 
     case "eval" =>
       val metaCtx = new MetaContext()
-      inferExpr(env, metaCtx, LocalCtx.empty, target).flatMap { case (term, _, nextEnv) =>
+      inferWithInstances(env, metaCtx, target, span).flatMap { case (term, _, nextEnv) =>
         val zTerm = metaCtx.zonk(term, 0)
         NbE.normalizeAllowPartial(nextEnv.kernelEnv, LocalCtx.empty, zTerm) match {
           case Right(normalized) =>
@@ -3112,6 +3117,24 @@ object Elaborator {
     case _ => e
   }
 
+  /** Whether `receiver`, a name or a path of names, has the field `name`. A field wins over a function of the same name. */
+  private def hasField(env: ElabEnv, metaCtx: MetaContext, localCtx: LocalCtx, receiver: SurfaceExpr, name: String): Boolean = {
+    def isPath(expr: SurfaceExpr): Boolean = expr match {
+      case SurfaceExpr.VarExpr(_, _) => true
+      case SurfaceExpr.SelectExpr(inner, _, _) => isPath(inner)
+      case _ => false
+    }
+    env.recordFields.values.exists(_.contains(name)) && isPath(receiver) &&
+      metaCtx.attempt[Boolean](_ => false)(inferExpr(env, metaCtx, localCtx, receiver) match {
+        case Right((_, ty, env1)) =>
+          Term.splitApps(NbE.normalize(env1.kernelEnv, localCtx, metaCtx.zonk(ty, localCtx.depth)))._1 match {
+            case Term.Ind(record) => env1.recordFields.get(record).exists(_.contains(name))
+            case _ => false
+          }
+        case Left(_) => false
+      })
+  }
+
   private def elaborateSelect(
     env: ElabEnv,
     metaCtx: MetaContext,
@@ -3365,7 +3388,8 @@ object Elaborator {
             return inferExpr(env, metaCtx, localCtx, SurfaceExpr.CallExpr(
               SurfaceExpr.VarExpr(builtin, selSpan), receiver :: args, span))
         }
-        if (!isEnumOrModule && env.kernelEnv.lookupConstType(methodName).isDefined) {
+        if (!isEnumOrModule && env.kernelEnv.lookupConstType(methodName).isDefined &&
+            !hasField(env, metaCtx, localCtx, receiver, methodName)) {
           return elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr(methodName, selSpan), receiver :: args, span)
         }
       // 2. Check case class constructor sugar: `Pair(a, b)` -> `Pair.Mk(a, b)` (when NOT applied to Type args!)

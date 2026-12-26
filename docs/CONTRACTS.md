@@ -30,6 +30,7 @@ def addBonus(score: Nat, bonus: Nat): Nat
 ### How It Works Under the Hood (0 Axioms, 0-Byte Runtime Cost)
 - **Preconditions (`requires`)**: appended as `Prop` arguments to the core function. At every call site (`addBonus(score, bonus + 1)`), Tautic **automatically verifies the precondition** via its 0-axiom solvers (`prove`). If a caller violates the precondition (e.g., `addBonus(10, 0)`), compilation fails immediately with **`E066`**.
 - **Postconditions (`ensures`)**: Tautic automatically synthesizes and kernel-verifies a `<fn>_ensures` property (splitting automatically on top-level `if` branches when needed). If a postcondition is complex and needs induction, attach an explicit `by { ... }` or `using expr` right after `ensures (...)`. If false, compilation fails with **`E069`**.
+- **Hidden bodies (`@opaque`)**: write `@opaque` above a `def` to keep its body out of later proofs, which then only know its `ensures`. Goals stay short, and checking stays fast. `quotient` in [Quotient.taut](../stdlib/Quotient.taut) is an example.
 - **Zero-byte extraction**: When extracted to Scala 3, TypeScript, JavaScript, Haskell, or OCaml, all `requires` parameters and `<fn>_ensures` properties vanish completely — `addBonus(score, bonus)` has a clean 2-argument runtime signature!
 
 ---

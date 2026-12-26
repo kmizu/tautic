@@ -209,7 +209,8 @@ object Tactics {
       case TacticStmt.Unfold(defName, span)                      => tacticUnfold(env, state, defName, span)
       case TacticStmt.Simp(extras, useLocals, target, span)      => tacticSimpTarget(env, state, extras, useLocals, target, span)
       case TacticStmt.Arith(span)                                => ArithTactic.solve(env, state, span)
-      case TacticStmt.Omega(span)                                => OmegaTactic.solve(env, state, span)
+      case TacticStmt.Omega(span, true)                          => OmegaTactic.solveWritten(env, state, span)
+      case TacticStmt.Omega(span, false)                         => OmegaTactic.solve(env, state, span)
       case TacticStmt.CongruenceClosure(span)                    => CongruenceClosure.solve(env, state, span)
       case TacticStmt.Tauto(span)                                => tacticTauto(env, state, span)
       case TacticStmt.Trivial(span)                              => tacticTrivial(env, state, span)
@@ -1045,9 +1046,23 @@ object Tactics {
   ): (Term, Int) = {
     val needleNorm = NbE.normalize(kernelEnv, localCtx, needle)
 
+    // Normal forms share most of their parts, so each part is visited once at each depth.
+    val shiftedNeedles = scala.collection.mutable.HashMap.empty[Int, Term]
+    val visited = scala.collection.mutable.HashMap.empty[Int, java.util.IdentityHashMap[Term, (Term, Int)]]
+
     def go(cur: Term, bindDepth: Int): (Term, Int) = {
-      val shiftedNeedle = Term.shift(needleNorm, bindDepth)
-      if (Term.alphaEq(cur, shiftedNeedle)) {
+      val atDepth = visited.getOrElseUpdate(bindDepth, new java.util.IdentityHashMap())
+      val known = atDepth.get(cur)
+      if (known != null) known
+      else {
+        val result = visit(cur, bindDepth)
+        atDepth.put(cur, result)
+        result
+      }
+    }
+
+    def visit(cur: Term, bindDepth: Int): (Term, Int) = {
+      if (Term.alphaEq(cur, shiftedNeedles.getOrElseUpdate(bindDepth, Term.shift(needleNorm, bindDepth)))) {
         return (Term.Var(replacementVarIdx + bindDepth), 1)
       }
       cur match {

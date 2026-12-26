@@ -30,6 +30,7 @@ def addBonus(score: Nat, bonus: Nat): Nat
 ### 裏側の仕組み（公理 0・実行時コスト 0 バイト）
 - **事前条件（`requires`）**: カーネル内部では `Prop` 引数として付与されます。呼び出し側（例：`addBonus(score, bonus + 1)`）では、Tautic が公理 0 のソルバ（`prove`）で**事前条件を自動検証**します。満たせない呼び出し（例：`addBonus(10, 0)`）はコンパイル時に **`E066`** で拒否されます。
 - **事後条件（`ensures`）**: `<関数名>_ensures` という性質を自動生成し、カーネルで検証します（トップレベルが `if` の場合は自動で分岐条件を注入して検証）。帰納法が必要な複雑な事後条件には `ensures (...) by { ... }` または `ensures (...) using 式` で明示的根拠を付けられます。偽の事後条件は **`E069`** で拒否されます。
+- **本体を隠す（`@opaque`）**: `def` の上に `@opaque` と書くと、後の証明は本体を見ず、`ensures` だけを使います。ゴールが短くなり、検査も速くなります。[Quotient.taut](../../stdlib/Quotient.taut) の `quotient` が例です。
 - **0 バイト消去**: Scala 3 / TypeScript / JavaScript / Haskell / OCaml へ抽出すると、`requires` 引数も `<関数名>_ensures` も完全に消去され、`addBonus(score, bonus)` は純粋な 2 引数関数になります。
 
 ---

@@ -29,16 +29,17 @@ object Browser {
   @JSExportTopLevel("usedLibrary")
   def usedLibrary(): Boolean = hit
 
-  // Called by the static site builder with only stdlib files in scope.
+  // Called by the static site builder with only stdlib files in scope. Hands over one image at
+  // a time, because all of them together do not fit in memory. The second copy went through
+  // `read`, and the builder checks that it equals the first.
   @JSExportTopLevel("buildLibrary")
-  def buildLibrary(files: js.Dictionary[String]): js.Dictionary[js.Any] = {
+  def buildLibrary(files: js.Dictionary[String], emit: js.Function3[String, js.Any, js.Any, Unit]): Unit = {
     val lib = files.iterator.collect { case (n, s) if n.startsWith("stdlib/") => Path.of(n) -> s }.toMap
     val names = lib.keys.map(_.value.stripPrefix("/stdlib/").stripSuffix(".taut")).toSet
     val groups = files.iterator.map { case (n, s) =>
       SurfaceHeader.extract(n, s).toOption.toList.flatMap(_.imports.map(_.module)).takeWhile(names)
     }.filter(_.nonEmpty).toSet ++ names.map(List(_))
     val base = ElabEnv(sourceOverrides = lib, searchPaths = List(Path.of("stdlib")), holeCollectionMode = true)
-    val results = js.Dictionary.empty[js.Any]
     val prefixes = scala.collection.mutable.Map(List.empty[String] -> base)
     def verify(group: List[String]): ElabEnv = prefixes.getOrElseUpdate(group, {
       val prior = verify(group.init)
@@ -48,10 +49,8 @@ object Browser {
     groups.toList.sortBy(_.mkString(",")).foreach { group =>
       val env = verify(group)
       val raw = LibraryImage.write(env)
-      require(LibraryImage.read(js.JSON.parse(js.JSON.stringify(raw)), base) == env, group.mkString(","))
-      results(group.mkString(",")) = raw
+      emit(group.mkString(","), raw, LibraryImage.write(LibraryImage.read(raw, base)))
     }
-    results
   }
 
   @JSExportTopLevel("installLibrary")

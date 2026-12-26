@@ -231,7 +231,8 @@ enum TacticStmt {
   case Unfold(name: String, span: Span)
   case Simp(extraRules: List[SurfaceExpr], includeLocalHyps: Boolean, target: Option[String], span: Span)
   case Arith(span: Span)
-  case Omega(span: Span)
+  /** `written` is false where the elaborator runs the tactic by itself. */
+  case Omega(span: Span, written: Boolean = false)
   case CongruenceClosure(span: Span)
   case Tauto(span: Span)
   case Trivial(span: Span)

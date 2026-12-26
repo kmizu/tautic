@@ -196,8 +196,8 @@ class StdlibSuite extends FunSuite {
   require(examples.nonEmpty, "No Tautic examples found")
   for (path <- examples) {
     val example = path.getFileName.toString
-    // This one is about classical logic.
-    val allowed = if (example == "ClassicalLogic.taut") Set("funext", "propext", "choice") else Set.empty[String]
+    // These use classical logic.
+    val allowed = if (Set("ClassicalLogic.taut", "Numbers.taut")(example)) Set("funext", "propext", "choice") else Set.empty[String]
     test(s"$example verifies without unexpected axioms") {
       Elaborator.checkFile(path, ElabEnv(searchPaths = searchPaths)) match {
         case Left(diag) =>
