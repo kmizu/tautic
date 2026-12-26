@@ -66,6 +66,8 @@ Import only what you need, for example `import Calendar.*`.
 | [CsvTable](../stdlib/CsvTable.taut) | `parseCsv`, `parseCsvBounded`, `renderCsv` | Commas, escaped double quotes, quoted line breaks, CR/LF/CRLF and empty cells. Always quotes output. Use at least one field per row. |
 | [Bytes](../stdlib/Bytes.taut) | `bytesOf`, `bytesSize`, `bytesGet`, `bytesSlice`, `bytesConcat`, `bytesIndexOf`, `textBytes`, `bytesText` | Numbers from 0 to 255, such as the content of a message. `bytesGet` gives -1 outside. |
 | [Http](../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 messages. See [HTTP](#http). |
+| [HttpServer](../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | A [server](#http-servers-and-clients) for many connections |
+| [HttpClient](../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpStatus` | [Requests](#http-servers-and-clients) to a server |
 | [Records](../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | Exact header names. Empty or duplicate names and uneven row widths fail. Record 1 is the header even when cells span lines. |
 | [Json](../stdlib/Json.taut) | `jsonParse`, `jsonParseBounded`, `jsonEncode`, `jObj`, `jArr`, `jDecimal`, `jScaled` | Reads and writes JSON. See [JSON](#json). |
 | [JsonDecode](../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | Turns JSON into your own types. Rejects duplicates for requested keys. Missing fields differ from explicit null. Reports JSON Pointer paths. |
@@ -144,6 +146,42 @@ A reader takes the bytes of a connection as they arrive. `requestReader(httpLimi
 Requests that two servers could read in different ways are rejected, for example with both `Content-Length` and `Transfer-Encoding`. `requestBytes` and `responseBytes` add the size of the body, and give None when a header has a line break.
 
 `webRequest` and `webResponseBytes` connect a message with the `handle` function of a `WebApp`. HTTP/2, compressed bodies and other transfer encodings than `chunked` are not supported.
+
+### HTTP servers and clients
+
+`HttpServer` serves many connections in one thread. It works in LLVM output, in a JAR and with `tautic run`. `httpServe` calls a function with the state of the program and each request, and gets the new state and the answer:
+
+```scala
+def main: AppIO[Unit] = {
+  do {
+    val started <- httpStart(httpOptions(8000), 0z)
+    started match {
+      case Result.Ok(server) => httpServe(server, (seen: BigInt) => (call: HttpCall) =>
+        pure(textAnswer(seen + 1, 200, "text/plain", s"Visitor ${seen + 1}")))
+      case Result.Err(reason) => printError(reason)
+    }
+  }
+}
+```
+
+- The function gets an `HttpCall` with the message and the address of the client, and may do input and output. All other clients wait until it returns.
+- `httpOptions` accepts only programs on the same computer, 1000 connections, 30 seconds of waiting and 10 MB for a body. Change this with `HttpOptions`.
+- `httpServe` runs until the program is stopped. To stop in another way, repeat `httpRound` with [`loopIO`](EFFECTS.md) and call `httpStop`.
+- `webHandler` runs the `handle` function of a [`WebApp`](WEB_APPS.md), so that its proofs also cover the program. [NoteServer](../examples/NoteServer.taut) is an example.
+
+`HttpClient` sends one request on each connection:
+
+```scala
+do {
+  val got <- httpGet("http://127.0.0.1:8000/")
+  got match {
+    case Result.Ok(message) => printLine(s"${httpStatus(message)}: ${getOrElse(bytesText(message.body), "not text")}")
+    case Result.Err(reason) => printError(reason)
+  }
+}
+```
+
+A status such as 404 is a response, not an error. Redirects are not followed. TLS is not supported yet: `https` addresses give an error, and a public server needs a proxy such as nginx in front of it.
 
 ### Arrays and dictionaries
 

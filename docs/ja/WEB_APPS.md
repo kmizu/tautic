@@ -71,6 +71,8 @@ curl -X POST http://localhost:8080/api/login                      # -> 200
 curl -X POST http://localhost:8080/api/tasks -d "Ship Tautic Web" # -> 201
 ```
 
+Tautic なしで動くサーバーを作るには、同じ `handle` 関数を [HttpServer](DATA_LIBRARY.md#http-のサーバーとクライアント) で使います。
+
 ---
 
 ## 4. 実務業務ロジック保証済み Web アプリ集（すべてブラウザでそのまま起動可能！）
