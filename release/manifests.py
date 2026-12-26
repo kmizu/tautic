@@ -64,7 +64,7 @@ scoop = {
     },
     "extract_dir": f"tautic-{version}",
     "post_install": "Get-ChildItem \"$dir\\lib\\*.jar\" | ForEach-Object "
-    "{ $_.LastWriteTimeUtc = [DateTime]::new(2000, 1, 1, 0, 0, 0, 'Utc') }",
+    "{ $_.LastWriteTimeUtc = [DateTime]::new(2000, 1, 1, 0, 0, 0, [DateTimeKind]::Utc) }",
     "bin": "bin\\tautic.cmd",
     "checkver": {"github": REPO},
     "autoupdate": {
