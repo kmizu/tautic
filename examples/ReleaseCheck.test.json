@@ -1,0 +1,19 @@
+[
+  {
+    "name": "publishes after the tests",
+    "programs": [
+      {"program": "git", "args": ["status", "--porcelain"]},
+      {"program": "make", "args": ["test"], "stdout": "42 tests passed\n"},
+      {"program": "git", "args": ["push"]}
+    ],
+    "stdout": "published\n",
+    "expectCommands": [["git", "status", "--porcelain"], ["make", "test"], ["git", "push"]]
+  },
+  {
+    "name": "says why it stops",
+    "programs": [{"program": "git", "exitCode": 128, "stderr": "fatal: not a git repository\n"}],
+    "stdout": "",
+    "stderr": "git status: exit 128: fatal: not a git repository\n",
+    "exitCode": 1
+  }
+]

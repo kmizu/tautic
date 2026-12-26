@@ -1,0 +1,25 @@
+object RunCommandEffect {
+  import Prelude.*
+  import List.*
+  import Result.*
+  import Host.*
+  import Command.*
+  import Effect.*
+
+  // Other programs for Eff. Command.taut explains commands and failures.
+  //
+  // The capability is Execute. Another program can do everything that the user can, so a function
+  // with Execute is not limited by the other capabilities in its type.
+
+  /** Runs a program and waits for its end. */
+  def runCommand[E](own c: Command): Eff[E, Result[String, CommandResult]]
+    requires (HasEff[Execute](E)) = {
+    Eff.Host[E, Result[String, CommandResult]](commandRequest(c), prove, (r: HostReply) => Eff.Pure[E, Result[String, CommandResult]](commandReply(r)))
+  }
+
+  /** The output of a program as text. An exit code other than 0 is a failure here. */
+  def runText[E](own program: String, own args: List[String]): Eff[E, Result[String, String]]
+    requires (HasEff[Execute](E)) = {
+    Eff.Host[E, Result[String, String]](commandRequest(command(program, args)), prove, (r: HostReply) => Eff.Pure[E, Result[String, String]](commandText(commandReply(r))))
+  }
+}
