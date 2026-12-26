@@ -41,6 +41,7 @@ tautic check examples/VerifiedSort.taut --strict
 | [SqliteNotes](../../examples/SqliteNotes.taut) | [C のライブラリ](C_FUNCTIONS.md) SQLite によるデータベース |
 | [NoteServer](../../examples/NoteServer.taut) | ネイティブの実行ファイルになる [HTTP サーバー](DATA_LIBRARY.md#http-のサーバーとクライアント) |
 | [SimulatedNote](../../examples/SimulatedNote.taut) | 時計とファイルを使うプログラムを、[シミュレーションの中](EFFECTS.md#コンピューター全体のシミュレーション)で証明 |
+| [ReleaseCheck](../../examples/ReleaseCheck.taut) | ほかのプログラムを実行するスクリプト。テストが失敗したときに公開しないことを、シミュレーションの中で証明 |
 | [VerifiedNote](../../examples/VerifiedNote.taut) | 書き込みを拒否された場合も扱うファイル保存 |
 | [VerifiedQuota](../../examples/VerifiedQuota.taut) | 使用量が上限を超えないことの証明、[モデル検査](NATIVE_AND_MODEL_CHECKING.md)、ファイル出力（[設計と検証範囲](VERIFIED_EFFECTS.md)） |
 | [StreamSum](../../examples/StreamSum.taut)、[VerifiedCheckpoint](../../examples/VerifiedCheckpoint.taut) | 1 行ずつの読み取りと、中断した処理の再開 |

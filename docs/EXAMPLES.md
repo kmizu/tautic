@@ -41,6 +41,7 @@ tautic check examples/VerifiedSort.taut --strict
 | [SqliteNotes](../examples/SqliteNotes.taut) | A database through the [C library](C_FUNCTIONS.md) SQLite |
 | [NoteServer](../examples/NoteServer.taut) | An [HTTP server](DATA_LIBRARY.md#http-servers-and-clients) that compiles to a native executable |
 | [SimulatedNote](../examples/SimulatedNote.taut) | A program that uses the clock and a file, proved in a [simulated computer](EFFECTS.md#simulating-a-whole-computer) |
+| [ReleaseCheck](../examples/ReleaseCheck.taut) | A script that runs other programs, with proofs in a simulated computer that it does not publish when the tests fail |
 | [VerifiedNote](../examples/VerifiedNote.taut) | A file write that handles a refused write |
 | [VerifiedQuota](../examples/VerifiedQuota.taut) | A quota proved never to be exceeded, with a [model check](NATIVE_AND_MODEL_CHECKING.md) and file output |
 | [StreamSum](../examples/StreamSum.taut), [VerifiedCheckpoint](../examples/VerifiedCheckpoint.taut) | Reading line by line, and resuming after an interruption |

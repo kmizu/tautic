@@ -8,6 +8,8 @@ object HostTalk {
   import Sockets.*
   import AppIO.*
   import Net.*
+  import Command.*
+  import RunCommand.*
 
   // Uses every request of AppIO that a simulated computer answers.
 
@@ -111,12 +113,32 @@ object HostTalk {
     }
   }
 
+  def left(own result: Result[String, CommandResult]): String = {
+    result match {
+      case Result.Err(e) => e
+      case Result.Ok(done) => s"${done.code} ${maybe(bytesText(done.output))} ${maybe(bytesText(done.errors))}"
+    }
+  }
+
+  def others: AppIO[Unit] = {
+    do {
+      val one <- runCommand(command("git", ["status"]).copy(env = [Pair.Mk("LANG", "C")], directory = "log", timeout = 5))
+      val two <- runCommand(command("make", []).copy(input = textBytes("x")))
+      val none <- runCommand(command("gcc", ["a.c"]))
+      val wrong <- runCommand(command("git", []).copy(env = [Pair.Mk("", "C")]))
+      val text <- runText("git", ["log", "-1"])
+      printLine(left(one) ++ "," ++ left(two) ++ "," ++ left(none) ++ "," ++ left(wrong) ++ "," ++
+        (text match { case Result.Err(e) => e case Result.Ok(t) => "<" ++ t ++ ">" }))
+    }
+  }
+
   def everything: AppIO[Unit] = {
     do {
       files
       machine
       ask
       serve
+      others
     }
   }
 }

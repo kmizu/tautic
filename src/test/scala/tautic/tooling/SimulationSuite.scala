@@ -51,10 +51,13 @@ class SimulationSuite extends FunSuite {
   test("the library and scenario tests simulate the same files, clock and connections") {
     val end = both("HostTalk", "SimulateApp", "simulateApp",
       """simWorld.copy(stdin = ["typed"], env = [Pair.Mk("HOME", "/me")], clock = 5000, denied = ["locked"],
-           clients = [simClient(9000, "héllo")], peers = [simPeer("db", 5432, "welcome")])""",
+           clients = [simClient(9000, "héllo")], peers = [simPeer("db", 5432, "welcome")],
+           programs = [simProgram("git", "cleän", 0), simProgram("make", "stop", 2)])""",
       """"stdin":["typed"],"env":{"HOME":"/me"},"now":5000,"denyWrites":["locked"],
          "clients":[{"port":9000,"sends":"héllo","receives":"bye"}],
          "peers":[{"host":"db","port":5432,"sends":"welcome","receives":"hello!"}],
+         "programs":[{"program":"git","stdout":"cleän"},{"program":"make","args":["all"]},{"program":"make","args":[],"stdout":"stop","exitCode":2}],
+         "expectCommands":[["git","status"],["make"],["git","log","-1"]],
          "stderr":"trouble\n","exitCode":3,"expectFiles":{"log/a.txt":"one two","log/deep/b.txt":"é"}""")
     assertEquals(end, List(
       "yesnoyesyesyesno",
@@ -67,6 +70,7 @@ class SimulationSuite extends FunSuite {
       "in use",
       "2;timeout;;6250",
       "127.0.0.1 3,3 héllo error closed",
+      "0 cleän ,2 stop ,not found,invalid,<cleän>",
       "END returns|trouble",
       "|3|log/deep/b.txt=é;log/a.txt=one two;"
     ))
@@ -103,7 +107,8 @@ class SimulationSuite extends FunSuite {
       "GET /other: status expected 200, got 404: \"Not found\\n\"", "GET /notes: response expected \"?\", got \"[]\"")))
     assert(errors(out).exists(_.nonEmpty))
     for (bad <- List(""""requests":{}""", """"requests":[{}]""", """"requests":[{"path":"a b"}]""", """"requests":[{"path":"/","port":0}]""",
-        """"clients":[{"port":1}]""", """"peers":[{"host":"a","sends":""}]""", """"exitCode":300""", """"now":1.5""", """"requests":[{"path":"/","typo":1}]"""))
+        """"clients":[{"port":1}]""", """"peers":[{"host":"a","sends":""}]""", """"exitCode":300""", """"now":1.5""", """"requests":[{"path":"/","typo":1}]""",
+        """"programs":[{"args":[]}]""", """"expectCommands":["git"]"""))
       assert(errors(s"$out,$bad").isLeft, bad)
   }
 }

@@ -2537,7 +2537,18 @@ object Elaborator {
       elaborateInterpString(env, metaCtx, localCtx, parts, span)
 
     case SurfaceExpr.RecordCopyExpr(receiver, updates, span) =>
-      elaborateRecordCopy(env, metaCtx, localCtx, receiver, updates, span)
+      def isPlace(e: SurfaceExpr): Boolean = e match {
+        case SurfaceExpr.SelectExpr(inner, _, _) => isPlace(inner)
+        case _ => e.isInstanceOf[SurfaceExpr.VarExpr]
+      }
+      if (isPlace(receiver)) elaborateRecordCopy(env, metaCtx, localCtx, receiver, updates, span)
+      else {
+        // The copy reads several fields, but the receiver is computed only once.
+        val name = Iterator.iterate("copied")(_ + "1").find(n => !DiagnosticLog.mentions(updates, _ == n)).get
+        val copy = SurfaceExpr.RecordCopyExpr(SurfaceExpr.VarExpr(name, receiver.span), updates, span)
+        inferExpr(env, metaCtx, localCtx,
+          SurfaceExpr.BlockExpr(List(BlockStatement.LocalVal(name, None, receiver, receiver.span)), copy, span))
+      }
 
     case SurfaceExpr.BoolLitExpr(value, span) =>
       if (!env.kernelEnv.inductives.contains("Bool")) {

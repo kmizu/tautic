@@ -185,6 +185,53 @@ They work in `tautic run`, LLVM output and JARs. `tautic compile` refuses a prog
 
 Functions of C libraries are operations too. See [Calling C functions](C_FUNCTIONS.md).
 
+## Running other programs
+
+`RunCommand.taut` runs programs from `AppIO`. `RunCommandEffect.taut` does the same from `Eff`, with the capability `Execute`. Another program can do everything that the user can, so the other capabilities do not limit a function that has `Execute`.
+
+```tautic
+import Prelude.*
+import List.*
+import String.*
+import Result.*
+import Bytes.*
+import Command.*
+import RunCommand.*
+import AppIO.*
+
+def main: AppIO[Unit] = {
+  do {
+    val version <- runText("git", ["--version"])
+    printLine(version match {
+      case Result.Ok(text) => strTrim(text)
+      case Result.Err(reason) => reason
+    })
+    val sorted <- runCommand(command("sort", ["-r"]).copy(input = textBytes("a\nb\n"), timeout = 5000))
+    sorted match {
+      case Result.Ok(done) => printLine(s"exit code ${done.code}, ${bytesSize(done.output)} bytes")
+      case Result.Err(reason) => printError(reason)
+    }
+  }
+}
+```
+
+`runText(program, args)` gives the output as text, and an exit code other than 0 is a failure. `runCommand(command)` gives a `CommandResult` with `code`, `output` and `errors`. Change what a command needs with `copy`:
+
+| Field | Meaning |
+|---|---|
+| `program`, `args` | A path, or a name to look for in `PATH`, and its arguments |
+| `input` | The bytes for its standard input. It never reads from the terminal. |
+| `env` | Variables to set, as `Pair.Mk(name, value)`. The others stay as they are. |
+| `directory` | Where it runs. Use absolute paths together with this. |
+| `timeout` | The longest time in milliseconds. After it, the program is stopped, but not the programs that it started. |
+
+- No shell takes part. A space, a quotation mark or a `*` in an argument has no special meaning, so text from a user cannot become another command. For a pipe, run the shell: `command("sh", ["-c", "ls | wc -l"])`.
+- A failure is one of `not found`, `denied`, `no directory`, `timeout`, `invalid`, `unavailable` and `failed`. [Command.taut](../stdlib/Command.taut) explains them.
+- On Windows, `.bat` and `.cmd` files are `invalid`, because `cmd.exe` would read their arguments as commands.
+- `tautic run`, LLVM output and JARs support this.
+
+[ReleaseCheck](../examples/ReleaseCheck.taut) is a script with proofs about the commands that it runs in simulated computers.
+
 ## TCP connections
 
 `Net.taut` has the operations for `AppIO`. `NetEffect.taut` has the same ones for `Eff`, where they need the capability `Network`. A program imports one of the two, and `Bytes.taut` for the data.
@@ -281,9 +328,10 @@ Start with `simWorld` and change what matters with `copy`:
 | `args`, `stdin`, `env`, `clock` | What the program finds |
 | `files`, `denied` | Files with their text, and files that cannot be changed |
 | `clients` | `simClient(port, text)` connects to a port on which the program listens |
+| `programs` | `simProgram(name, output, code)` is another program with a fixed result. `SimProgram` takes a function from its arguments and its input. |
 | `peers` | `simPeer(host, port, text)` is another computer with a fixed answer. `SimPeer` takes a function from what it received to what it sends. |
 
-The result has the `end` of the program and the `world` after it, with `stdout`, `stderr`, `exitCode` and the files. `simFile(world, path)` gives one file and `simSent(world.closed)` what the program sent on each connection. A server ends with `SimEnd.Waits` once every client was served.
+The result has the `end` of the program and the `world` after it, with `stdout`, `stderr`, `exitCode` and the files. `simFile(world, path)` gives one file, `world.ran` the commands that ran, and `simSent(world.closed)` what the program sent on each connection. A server ends with `SimEnd.Waits` once every client was served.
 
 The same start always gives the same result. The clock moves only when the program waits, clients connect one after the other, and random bytes are 0, 1, 2 and so on. There are no C functions and no TLS, and files contain text.
 

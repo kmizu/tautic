@@ -101,6 +101,8 @@ A server is tested with `requests`. They arrive one after the other, and the cas
 | `requests` | HTTP requests with `path` and optionally `method`, `body` and `port`. The method is `GET`, or `POST` if there is a body. `status` is 200 unless it is given. `response` is the exact body of the answer. |
 | `clients` | Connections of other kinds: `port`, the text it `sends`, and the exact text it `receives` |
 | `peers` | Other computers to which the program connects: `host`, `port`, `sends`, and all it `receives` |
+| `programs` | Other programs: `program`, and optionally `args`, `stdout`, `stderr` and `exitCode`. Without `args`, it answers any arguments. |
+| `expectCommands` | The exact commands that ran, such as `[["git", "push"]]` |
 | `env`, `now` | Environment variables, and the clock in milliseconds since 1970 |
 
 Nothing reaches the real network. [Simulating a whole computer](EFFECTS.md#simulating-a-whole-computer) explains the rules and has the same for proofs.

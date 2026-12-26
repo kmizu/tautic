@@ -26,7 +26,7 @@ final case class RuntimeHost(
     (_, _, _, _) => Left("unsupported"),
   /** The next line of standard input, or None at its end. */
   readInput: () => Option[String] = () => None,
-  /** The other requests of `Host.taut`: the name, then the arguments as `String` or `Array[Byte]`. */
+  /** The other requests of `Host.taut`: the name, then the arguments as `HostOps.request` takes them. */
   request: (String, List[Any]) => HostOps.Reply = (_, _) => HostOps.Reply.failed("unavailable")
 )
 
@@ -345,6 +345,10 @@ object Runner {
                   case Value.VCtor("CValue", "Text", List(text)) => out += extractString(text)
                   case _ => throw new IllegalStateException("invalid argument")
                 }
+                out.result()
+              case texts @ Value.VCtor("List", _, _) if op == "Run" =>
+                val out = Array.newBuilder[String]
+                foreachList(texts)(text => out += extractString(text))
                 out.result()
               case numbers @ Value.VCtor("List", _, _) =>
                 val out = List.newBuilder[String]
