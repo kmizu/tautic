@@ -157,32 +157,30 @@ GUARDS = {"cpu": ("time", 1.6, 1.25), "peak": ("memory", 1.3, 1.1)}
 
 
 def cost(r, key):
-    """Tautic divided by Go and by Rust on the same machine, for each version of the program."""
-    return {lang: [r[lang][key] / r[other][key] for other in others] for lang, others in
-            (("tautic", ("go", "rust")), ("tautic_std", [o for o in ("go_std", "rust_std") if o in r] or ("go", "rust"))) if lang in r}
+    """Tautic divided by the mean of Go and Rust on the same machine, for each version of the program.
 
-
-def change(key, now, recorded):
-    """How much worse the ratios to the other languages became."""
-    worse = [a / b for a, b in zip(now, recorded)]
-    # Go collects garbage while the program runs, so its own peak can differ by a factor of three between
-    # runs. If Tautic needs more memory, it does so compared with every language.
-    return min(worse) if key == "peak" else mean(worse)
+    Memory counts against Rust alone. The peak of a Go program depends on when its collector runs: the same
+    executable of strbuild takes from 18 to 30 MB.
+    """
+    languages = ("rust",) if key == "peak" else ("go", "rust")
+    return {lang: r[lang][key] / mean([r[other][key] for other in others]) for lang, others in
+            (("tautic", languages), ("tautic_std", [o + "_std" for o in languages if o + "_std" in r] or languages)) if lang in r}
 
 
 def regressions(results, before):
     """Texts for the limits that do not hold, and the names of the programs concerned."""
     found, names = [], set()
     for key, (what, one, all_of_them) in GUARDS.items():
-        changes = {(name, lang): change(key, now, cost(before[name], key)[lang])
+        changes = {(name, lang): now / cost(before[name], key)[lang]
                    for name, r in results.items() if name in before
                    for lang, now in cost(r, key).items() if lang in before[name]}
-        for (name, lang), ratio in changes.items():
-            if ratio > one:
-                found.append(f"{name} ({lang}): {what} {ratio:.2f} times the recorded ratio, limit {one}")
+        for (name, lang), change in changes.items():
+            if change > one:
+                measured = ", ".join(f"{l} {r[key]:g}" for l, r in results[name].items())
+                found.append(f"{name} ({lang}): {what} {change:.2f} times the recorded ratio, limit {one} ({key}: {measured})")
                 names.add(name)
-        if changes and (ratio := mean(changes.values())) > all_of_them:
-            found.append(f"all programs: {what} {ratio:.2f} times the recorded ratio, limit {all_of_them}")
+        if changes and (change := mean(changes.values())) > all_of_them:
+            found.append(f"all programs: {what} {change:.2f} times the recorded ratio, limit {all_of_them}")
             names |= {name for (name, _), c in changes.items() if c > 1}
         if changes:
             print(f"{what}: {mean(changes.values()):.2f} times the recorded ratios, worst "
