@@ -399,6 +399,7 @@ static void taut_tls_release(taut_tls *t) {
   X(int, SSL_do_handshake, (void *)) \
   X(long, SSL_get_verify_result, (void *)) \
   X(int, SSL_get_error, (void *, int)) \
+  X(int, SSL_get_shutdown, (const void *)) \
   X(int, SSL_read, (void *, void *, int)) \
   X(int, SSL_write, (void *, const void *, int)) \
   X(int, SSL_shutdown, (void *)) \
@@ -418,7 +419,7 @@ static struct { SSL_FUNCTIONS(MEMBER) } taut_ssl;
 static const char *const taut_ssl_names[] = { SSL_FUNCTIONS(NAME) };
 /* With the roots of the system. Reading them takes a while, so all connections share it. */
 static void *taut_ssl_system;
-enum { SSL_WANT_READ = 2, SSL_ZERO_RETURN = 6 };
+enum { SSL_WANT_READ = 2, SSL_SYSCALL = 5, SSL_ZERO_RETURN = 6, SSL_ENDED = 2 };
 
 static void *taut_ssl_context(void) {
   void *c = taut_ssl.SSL_CTX_new(taut_ssl.TLS_client_method());
@@ -474,6 +475,9 @@ static int taut_tls_result(taut_tls *t, int result) {
   if (!error) return TLS_DONE;
   if (error == SSL_WANT_READ) return TLS_MORE;
   if (error == SSL_ZERO_RETURN) return TLS_ENDED;
+  /* OpenSSL 3.5 reports this if the server, such as one in Java, says "canceled" before it announces the end.
+   * The flag is only set by the announcement. After a fatal message, the error is another one. */
+  if (error == SSL_SYSCALL && taut_ssl.SSL_get_shutdown(t->ssl) & SSL_ENDED) return TLS_ENDED;
   return taut_tls_fail(t, taut_ssl.SSL_get_verify_result(t->ssl) ? "untrusted" : "failed");
 }
 static void taut_tls_feed(taut_tls *t) {
