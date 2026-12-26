@@ -22,6 +22,7 @@ Run `sbt verifyLean` to check the [Lean 4 proofs, kernel replay and environment 
    - `Prop : Type(0)` and `Type(i) : Type(i + 1)` with cumulative subtyping `Type(i) <= Type(j)` for `i <= j`.
    - `Type(i) : Type(i)` is rejected, preventing Girard's / Russell's paradox.
    - Predicativity of `Type(k)` inductives: constructor fields of a `Type(k)` inductive cannot live in `Type(j)` for `j > k`.
+   - The kernel has no universe variables. The elaborator makes a copy such as `List^1` for a larger universe, and the kernel checks it like any other declaration. Axioms are never copied.
 
 2. **Strict Positivity (`Positivity.scala`)**
    - Inductive types cannot appear to the left of an arrow (`=>`) in any constructor field, nor inside arbitrary applications or their own result indices.
@@ -41,7 +42,7 @@ Run `sbt verifyLean` to check the [Lean 4 proofs, kernel replay and environment 
    - Lean proves that values of a block of types, including the types it is nested in, have no infinite descent ([`Blocks.calls_wf`](../verification/lean/Tautic/Blocks.lean)). That the Scala checker follows this model is tested, not proved.
    - Unapplied or non-decreasing recursive references are rejected (`K020`), preventing `def loop(n: Nat): False = { loop(n) }` and mutual non-terminating cycles.
    - During NbE (`NbE.scala`), `Fix` and `MutualFix` only unfold when their decreasing argument is a constructor value (`VCtor`). Termination of the full normalizer remains unproved.
-   - Application typing always checks the argument, but evaluates it only when the result type mentions the bound variable. Lean proves that the type is otherwise the same for any argument ([`Binding.inst_unused`](../verification/lean/Tautic/Binding.lean)).
+   - Application typing always checks the argument, but evaluates it only when the result type mentions the bound variable. The same holds for the scrutinee of a `match`. Lean proves that the type is otherwise the same for any argument ([`Binding.inst_unused`](../verification/lean/Tautic/Binding.lean)).
 
 5. **Total / Partial Isolation (`TypeChecker.scala`, `Env.scala`)**
    - `partial def` declarations may use unrestricted recursion, but cannot return a `Prop` type or universe sort (`K030`), are stored opaque in `KernelEnv` (never unfolded during type checking), and cannot be referenced by any total `def`, `property`, `enum`, or `axiom` (`K031`).

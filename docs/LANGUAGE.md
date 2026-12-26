@@ -185,6 +185,28 @@ concat([1z, 2z, 3z]) // 6
 
 The compiler fills in an ordinary argument, and the kernel checks it like one that is written down. Native code clones the value of a trait at each use. See [Traits.taut](../examples/Traits.taut).
 
+### Types as values (universes)
+
+Types can be elements of a list, arguments of a function and sides of an equation. Definitions written for `Type` work there without changes.
+
+```scala
+def columns: List[Type] = { [String, BigInt] ++ [Bool] }
+
+property columnCount: length(columns) === 3 = by { refl }
+
+property sameLists(left: Type, right: Type, same: left === right): List[left] === List[right] = by {
+  rewrite(same)
+  refl
+}
+```
+
+- `Type` itself has the type `Type1`, which has the type `Type2`, and so on. A list of types lives in `Type1`.
+- When a use needs a larger universe, the compiler makes a copy of the definition with every universe raised, and the kernel checks it. Messages and goals show the copy as `List^1`. Compiled code has no copies, because types are erased.
+- Traits work the same way. A `given` for `Monoid[List[A]]` also joins lists of types.
+- `enum`, `case class` and `trait` live in the lowest universe that holds their fields. Write `: Type1` to state it.
+
+`List^1[BigInt]` and `List[BigInt]` are different types. A function such as `f[A, B](xs: List[A], y: B)` therefore cannot take a `List[BigInt]` together with a type for `y`. An axiom holds only in the universe where it was declared. Scala, JVM, Haskell, OCaml and TypeScript output does not support functions whose later argument types depend on a type argument that is not in brackets. See [Universes.taut](../examples/Universes.taut).
+
 ### Recursive Functions (`def`) & Properties (`property` / `spec`)
 - Implicit type parameters `[A, B]` are inferred automatically at call sites.
 - Decreasing inductive parameters are detected automatically (or specified with `@decreasing(paramName)`).
@@ -316,7 +338,7 @@ partial def collatzSteps(value: Nat): Nat = {
 | `a && b`, `a \|\| b`, `!a` | Boolean operations (`andBool`, `orBool`, `notBool`) |
 | `h :: t`, `xs ++ ys`, `[1, 2, 3]`, `[]` | `List.Cons`, `append`, and list literals / list patterns |
 | `xs.length`, `pair.first` | UFCS method calls and `case class` field projections |
-| `0, 1, 2`, `true, false` | `Nat` and `Bool` literals |
+| `0, 1, 2`, `true, false` | `Nat` and `Bool` literals. Where a `BigInt` is expected, `1` is a `BigInt`, also inside a list |
 | `1.5`, `2.0e-7`, `x * y / 2.0`, `x < y` | `Float64` literals, `+ - * /` and comparisons, after `import Float.*`. See [Floating point](DATA_LIBRARY.md#floating-point) |
 | `do { val x <- act; ... }` | Monadic `do`-notation desugared to `bind` (for `stdlib/IO.taut` or any in-scope `bind`) |
 
