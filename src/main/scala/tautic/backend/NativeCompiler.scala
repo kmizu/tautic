@@ -333,7 +333,7 @@ object NativeCompiler {
         val entry = if (!parallel) s"drive($modName.main, argv)" else
           s"""def launch[E](job: Parallel[E]): scala.Unit = job match {
              |      case Parallel.Jobs(width, children, finish, limits) =>
-             |        val chunks = new java.util.ArrayList[Array[Int]]()
+             |        val chunks = new java.util.ArrayList[scala.Array[Int]]()
              |        var specs = limits
              |        var reading = true
              |        while (reading) specs match {
@@ -404,7 +404,7 @@ object NativeCompiler {
            |    $failCase
            |  }
            |
-           |  private def start(args: Array[String]): scala.Unit = {
+           |  private def start(args: scala.Array[String]): scala.Unit = {
            |    val argv = args.foldRight[List[String]](List.Nil[String]())((h, t) => List.Cons[String](h, t))
            |    try {
            |      $entry
@@ -413,11 +413,11 @@ object NativeCompiler {
            |    }
            |  }""".stripMargin
       } else if (mainDeclOpt.isDefined) {
-        s"""  private def start(args: Array[String]): scala.Unit = {
+        s"""  private def start(args: scala.Array[String]): scala.Unit = {
            |    utfOut.println($modName.main)
            |  }""".stripMargin
       } else {
-        s"""  private def start(args: Array[String]): scala.Unit = {
+        s"""  private def start(args: scala.Array[String]): scala.Unit = {
            |    println("Compiled verified Tautic module '$modName' (0 axioms).")
            |  }""".stripMargin
       }
@@ -433,7 +433,7 @@ object NativeCompiler {
          |$driverBody
          |
          |  // Recursion depth follows the size of the data, so use a large reserved stack.
-         |  def main(args: Array[String]): scala.Unit = {
+         |  def main(args: scala.Array[String]): scala.Unit = {
          |    val worker = new Thread(null, () => {
          |      try start(args) catch {
          |        case _: StackOverflowError =>

@@ -127,7 +127,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
     * letters say how it takes each argument: `o`wned or `r`ead. */
   private def runtimeVersion(d: OwnedDef): Option[String] =
     for {
-      (ind, function, passing) <- RuntimeVersions.get(d.name) if (ind == "Nat" || builtIn(ind)) && from(d.name, s"$ind.taut")
+      (ind, function, passing) <- RuntimeVersions.get(d.name) if (Set("Nat", "Bits")(ind) || builtIn(ind)) && from(d.name, s"$ind.taut")
       _ = if (passing != d.params.map((_, own) => if (own) 'o' else 'r').mkString)
         throw IllegalStateException(s"'${d.name}' passes its arguments in an unexpected way")
     } yield s"@taut_$function"
@@ -1353,7 +1353,9 @@ object LlvmEmitter {
       s"intD${n.tail}" -> ("IntDict", s"int_dict_$f", if (passing.startsWith("oo")) "or" + passing.drop(2) else passing))) ++ List(
     ("add", "add", "rr"), ("mul", "mul", "rr"), ("sub", "sub", "rr"), ("beq", "eq", "rr"), ("ble", "le", "rr"),
     ("blt", "lt", "rr"), ("natToBigInt", "to_z", "r"), ("bigIntToNat", "of_z", "r"))
-    .map((n, f, passing) => n -> ("Nat", s"nat_$f", passing))).toMap
+    .map((n, f, passing) => n -> ("Nat", s"nat_$f", passing)) ++
+    List("bitAnd" -> "and", "bitOr" -> "or", "bitXor" -> "xor", "shiftLeft" -> "shl", "shiftRight" -> "shr")
+      .map((n, f) => n -> ("Bits", s"bits_$f", "rr"))).toMap
 
   /** Runtime functions that take their integers as plain numbers. */
   private val RawRuntimeVersions: Map[String, String] = Map("arrayGet" -> "array_get_at", "arraySet" -> "array_set_at", "arrayUpdate" -> "array_update_at") ++

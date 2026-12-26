@@ -1,0 +1,175 @@
+object Hash {
+  import Prelude.*
+  import List.*
+  import Nat.*
+  import Array.*
+  import Bits.*
+  import Encoding.*
+  import Sequence.*
+
+  // =========================================================================
+  // SHA-256 (FIPS 180-4) and HMAC (RFC 2104). A byte is a BigInt from 0 to 255.
+  // =========================================================================
+
+  case class Sha256State(a: BigInt, b: BigInt, c: BigInt, d: BigInt, e: BigInt, f: BigInt, g: BigInt, h: BigInt)
+
+  def sha256Start: Sha256State = {
+    Sha256State(1779033703z, 3144134277z, 1013904242z, 2773480762z, 1359893119z, 2600822924z, 528734635z, 1541459225z)
+  }
+
+  def sha256Constants: List[BigInt] = {
+    [1116352408z, 1899447441z, 3049323471z, 3921009573z, 961987163z, 1508970993z, 2453635748z, 2870763221z,
+      3624381080z, 310598401z, 607225278z, 1426881987z, 1925078388z, 2162078206z, 2614888103z, 3248222580z,
+      3835390401z, 4022224774z, 264347078z, 604807628z, 770255983z, 1249150122z, 1555081692z, 1996064986z,
+      2554220882z, 2821834349z, 2952996808z, 3210313671z, 3336571891z, 3584528711z, 113926993z, 338241895z,
+      666307205z, 773529912z, 1294757372z, 1396182291z, 1695183700z, 1986661051z, 2177026350z, 2456956037z,
+      2730485921z, 2820302411z, 3259730800z, 3345764771z, 3516065817z, 3600352804z, 4094571909z, 275423344z,
+      430227734z, 506948616z, 659060556z, 883997877z, 958139571z, 1322822218z, 1537002063z, 1747873779z,
+      1955562222z, 2024104815z, 2227730452z, 2361852424z, 2428436474z, 2756734187z, 3204031479z, 3329325298z]
+  }
+
+  def low32(n: BigInt): BigInt = { n % 4294967296z }
+
+  def rotateRight32(x: BigInt, places: BigInt): BigInt = {
+    bitOr(shiftRight(x, places), low32(shiftLeft(x, 32 - places)))
+  }
+
+  def wordAt(borrow words: Array[BigInt], i: BigInt): BigInt = {
+    arrayGet[BigInt](words, i) match {
+      case Option.Some(w) => w
+      case Option.None => 0
+    }
+  }
+
+  // Extends the 16 words of a block to 64.
+  def sha256Schedule(steps: Nat, i: BigInt, own words: Array[BigInt]): Array[BigInt] = {
+    steps match {
+      case Nat.Zero => words
+      case Nat.Succ(left) => {
+        val x = wordAt(words, i - 15)
+        val y = wordAt(words, i - 2)
+        val s0 = bitXor(bitXor(rotateRight32(x, 7), rotateRight32(x, 18)), shiftRight(x, 3))
+        val s1 = bitXor(bitXor(rotateRight32(y, 17), rotateRight32(y, 19)), shiftRight(y, 10))
+        val next = low32(wordAt(words, i - 16) + s0 + wordAt(words, i - 7) + s1)
+        sha256Schedule(left, i + 1, arrayPush[BigInt](words, next))
+      }
+    }
+  }
+
+  def sha256Rounds(steps: Nat, i: BigInt, borrow constants: Array[BigInt], borrow words: Array[BigInt],
+    a: BigInt, b: BigInt, c: BigInt, d: BigInt, e: BigInt, f: BigInt, g: BigInt, h: BigInt): Sha256State = {
+    steps match {
+      case Nat.Zero => Sha256State(a, b, c, d, e, f, g, h)
+      case Nat.Succ(left) => {
+        val s1 = bitXor(bitXor(rotateRight32(e, 6), rotateRight32(e, 11)), rotateRight32(e, 25))
+        val choice = bitXor(g, bitAnd(e, bitXor(f, g)))
+        val t1 = h + s1 + choice + wordAt(constants, i) + wordAt(words, i)
+        val s0 = bitXor(bitXor(rotateRight32(a, 2), rotateRight32(a, 13)), rotateRight32(a, 22))
+        val majority = bitOr(bitAnd(a, b), bitAnd(c, bitOr(a, b)))
+        sha256Rounds(left, i + 1, constants, words, low32(t1 + s0 + majority), a, b, c, low32(d + t1), e, f, g)
+      }
+    }
+  }
+
+  def sha256Block(borrow constants: Array[BigInt], own block: Array[BigInt], borrow s: Sha256State): Sha256State = {
+    val words = sha256Schedule(48, 16, block)
+    val r = sha256Rounds(64, 0, constants, words, s.a, s.b, s.c, s.d, s.e, s.f, s.g, s.h)
+    Sha256State(low32(s.a + r.a), low32(s.b + r.b), low32(s.c + r.c), low32(s.d + r.d),
+      low32(s.e + r.e), low32(s.f + r.f), low32(s.g + r.g), low32(s.h + r.h))
+  }
+
+  // `value` holds the last bytes of a word that is not complete, and `count` says how many bytes of
+  // the block have been read.
+  def sha256Bytes(own bytes: List[BigInt], borrow constants: Array[BigInt], count: BigInt, value: BigInt,
+    own block: Array[BigInt], own state: Sha256State): Sha256State = {
+    bytes match {
+      case [] => state
+      case byte :: rest => {
+        val next = value * 256 + bigIntMod(byte, 256)
+        if (count % 4 != 3) sha256Bytes(rest, constants, count + 1, next, block, state)
+        else if (count < 63) sha256Bytes(rest, constants, count + 1, 0, arrayPush[BigInt](block, next), state)
+        else sha256Bytes(rest, constants, 0, 0, arrayEmpty[BigInt], sha256Block(constants, arrayPush[BigInt](block, next), state))
+      }
+    }
+  }
+
+  // The bytes of `n` from the most significant one, added in front of `rest`.
+  def bigEndian(count: Nat, n: BigInt, own rest: List[BigInt]): List[BigInt] = {
+    count match {
+      case Nat.Zero => rest
+      case Nat.Succ(left) => bigEndian(left, n / 256, n % 256 :: rest)
+    }
+  }
+
+  // A byte 128, zeros and the number of bits fill the last block.
+  def sha256Padding(size: BigInt): List[BigInt] = {
+    128z :: listFold[BigInt, List[BigInt]]((rest: List[BigInt]) => (_: BigInt) => 0z :: rest,
+      bigEndian(8, size * 8, []), listRange(0, bigIntMod(55 - size, 64)))
+  }
+
+  /** The SHA-256 digest: 32 bytes. */
+  @ground
+  def sha256(own bytes: List[BigInt]): List[BigInt] = {
+    val padding = sha256Padding(listSize[BigInt](bytes))
+    val constants = arrayOf[BigInt](sha256Constants)
+    val first = sha256Start
+    val s = sha256Bytes(bytes ++ padding, constants, 0, 0, arrayEmpty[BigInt], first)
+    bigEndian(4, s.a, bigEndian(4, s.b, bigEndian(4, s.c, bigEndian(4, s.d,
+      bigEndian(4, s.e, bigEndian(4, s.f, bigEndian(4, s.g, bigEndian(4, s.h, []))))))))
+  }
+
+  /** The SHA-256 digest of a text in UTF-8, as 64 hexadecimal digits. */
+  def sha256Text(borrow s: String): String = { hexEncode(sha256(utf8Bytes(s))) }
+
+  /** HMAC with SHA-256: 32 bytes that only someone who knows the key can compute. */
+  @ground
+  def hmacSha256(own key: List[BigInt], own message: List[BigInt]): List[BigInt] = {
+    val short = if (64 < listSize[BigInt](key)) sha256(key) else key
+    val missing = 64 - listSize[BigInt](short)
+    val block = short ++ map[BigInt, BigInt]((_: BigInt) => 0z, listRange(0, missing))
+    val inner = map[BigInt, BigInt]((b: BigInt) => bitXor(b, 54), block.clone)
+    val outer = map[BigInt, BigInt]((b: BigInt) => bitXor(b, 92), block)
+    sha256(outer ++ sha256(inner ++ message))
+  }
+
+  def bytesDiffer(own a: List[BigInt], own b: List[BigInt], different: BigInt): BigInt = {
+    a match {
+      case [] => b match {
+        case [] => different
+        case _ => 1
+      }
+      case x :: xs => b match {
+        case [] => 1
+        case y :: ys => bytesDiffer(xs, ys, bitOr(different, bitXor(x, y)))
+      }
+    }
+  }
+
+  /** Compares digests of the same length without stopping at the first difference. */
+  def sameDigest(own a: List[BigInt], own b: List[BigInt]): Bool = { bytesDiffer(a, b, 0) == 0 }
+
+  // =========================================================================
+  // CRC-32, a checksum against accidental changes. It does not protect against attacks.
+  // =========================================================================
+
+  def crc32Bits(steps: Nat, value: BigInt): BigInt = {
+    steps match {
+      case Nat.Zero => value
+      case Nat.Succ(left) =>
+        crc32Bits(left, if (value % 2 == 1) bitXor(value / 2, 3988292384z) else value / 2)
+    }
+  }
+
+  def crc32From(own bytes: List[BigInt], value: BigInt): BigInt = {
+    bytes match {
+      case [] => bitXor(value, 4294967295z)
+      case byte :: rest => crc32From(rest, crc32Bits(8, bitXor(value, bigIntMod(byte, 256))))
+    }
+  }
+
+  /** The CRC-32 checksum that gzip, zip and PNG use. */
+  @ground
+  def crc32(own bytes: List[BigInt]): BigInt = { crc32From(bytes, 4294967295z) }
+
+  property crc32Example: crc32([49z, 50z, 51z]) === 2286445522z = by { refl }
+}

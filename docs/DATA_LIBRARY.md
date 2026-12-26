@@ -48,6 +48,10 @@ Import only what you need, for example `import Calendar.*`.
 | [Ordering](../stdlib/Ordering.taut) | `listSortBy`, `listSortOn`, `listSortIntegers`, `listFirstBy`, `descending`, `thenBefore` | Sorts lists of any type. Equal elements keep their order. See [Sorting](#sorting). |
 | [Division](../stdlib/Division.taut) | `divMod`, `divModSound`, `wholeFromParts` | Quotient rounded down and a rest that is never negative, with the laws as properties. None unless the divisor is positive. |
 | [String](../stdlib/String.taut) | `strSplit`, `strLines`, `strWords`, `strChars`, `strJoin`, `strPadLeft`, `strPadRight`, `strCount`, `strStripPrefix`, `strStripSuffix`, `parseBigInt` | Positions and widths count Unicode code points. `strLines` accepts LF and CRLF. |
+| [CodePoints](../stdlib/CodePoints.taut) | `strLess`, `listSortStrings`, `asciiLower`, `asciiUpper`, `strCodes`, `strFromCodes`, `strMapCodes` | Compares texts by Unicode code point. The case functions change only A to Z and a to z. |
+| [Encoding](../stdlib/Encoding.taut) | `utf8Bytes`, `utf8Text`, `hexEncode`, `hexDecode`, `base64Encode`, `base64Decode`, `base64UrlEncode`, `base64UrlDecode`, `percentEncode`, `percentDecode` | Bytes are a list of integers from 0 to 255. Reading returns None for text or bytes that are not valid. |
+| [Hash](../stdlib/Hash.taut) | `sha256`, `sha256Text`, `hmacSha256`, `sameDigest`, `crc32` | Digests of a list of bytes. `sha256Text("abc")` gives 64 hexadecimal digits. Compile with LLVM for more than a few kilobytes. |
+| [Bits](../stdlib/Bits.taut) | `bitAnd`, `bitOr`, `bitXor`, `shiftLeft`, `shiftRight` | Operations on 64-bit words. Negative arguments count as two's complement, and results are never negative. |
 | [Option](../stdlib/Option.taut) | `mapOption`, `flatMapOption`, `getOrElse`, `orElse`, `filterOption`, `zipOption`, `isSome`, `isNone` | Work with values that may be missing. |
 | [Array](../stdlib/Array.taut) | `arrayOf`, `arrayFill`, `arrayGet`, `arraySet`, `arrayUpdate`, `arrayPush`, `arrayPop`, `arrayFold`, `arraySort`, `arraySortIntegers`, `arraySize`, `arrayToList` | Elements by zero-based index. An index outside the array reads as None and writes nothing. |
 | [Dict](../stdlib/Dict.taut) | `dictEmpty`, `dictGet`, `dictPut`, `dictUpdate`, `dictHas`, `dictRemove`, `dictSize`, `dictToList` | A map from strings that keeps the order in which keys were added. |
@@ -56,10 +60,11 @@ Import only what you need, for example `import Calendar.*`.
 | [Aggregate](../stdlib/Aggregate.taut) | `summarize`, `combineSummary`, `sumByKey`, `frequencies`, `distinctStrings`, `groupByKey`, `mapIncrement` | Empty summaries return None. Grouping preserves input order. String maps use linear lookup, best for few distinct keys. |
 | [Decimal](../stdlib/Decimal.taut) | `parseDecimal2`, `formatDecimal2`, `decimalAdd`, `decimalSubtract`, `decimalScale` | Signed decimal with 0–2 fractional digits stored in hundredths as BigInt. Rejects whitespace, exponents and excess precision. No rounding. |
 | [Calendar](../stdlib/Calendar.taut) | `parseDate`, `checkedDate`, `validDate`, `formatDate`, `daysBetween`, `nextDay`, `isoWeekday` | Gregorian YYYY-MM-DD, years 0001–9999. Use validated dates for arithmetic and formatting. Monday is 1. Day differences are signed. |
-| [Config](../stdlib/Config.taut) | `parseConfig`, `configRequired`, `configInteger`, `configBool` | Trim keys and values. Split on the first =. Skip blank lines and whole-line # comments. Duplicate keys fail. Only true and false are booleans. Default limit 128 line breaks. |
+| [Config](../stdlib/Config.taut) | `parseConfig`, `configRequired`, `configInteger`, `configBool` | Trim keys and values. Split on the first =. Skip blank lines and whole-line # comments. Duplicate keys fail. Only true and false are booleans. |
 | [CsvTable](../stdlib/CsvTable.taut) | `parseCsv`, `parseCsvBounded`, `renderCsv` | Commas, escaped double quotes, quoted line breaks, CR/LF/CRLF and empty cells. Always quotes output. Use at least one field per row. |
 | [Records](../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | Exact header names. Empty or duplicate names and uneven row widths fail. Record 1 is the header even when cells span lines. |
-| [JsonDecode](../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger` | Uses the existing bounded Json parser with integer numbers. Rejects duplicates for requested keys. Missing fields differ from explicit null. Reports JSON Pointer paths. |
+| [Json](../stdlib/Json.taut) | `jsonParse`, `jsonParseBounded`, `jsonEncode`, `jObj`, `jArr`, `jDecimal`, `jScaled` | Reads and writes JSON. See [JSON](#json). |
+| [JsonDecode](../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | Turns JSON into your own types. Rejects duplicates for requested keys. Missing fields differ from explicit null. Reports JSON Pointer paths. |
 
 ### Sorting
 
@@ -71,9 +76,17 @@ def ranking(players: List[Player]): List[Player] = {
 }
 ```
 
-`listSortOn(key, items)` sorts by one integer, smallest first. `descending` turns an order around. Texts cannot be compared by size yet.
+`listSortOn(key, items)` sorts by one integer, smallest first. `descending` turns an order around. `listSortStrings` sorts texts by `strLess`.
 
 Two properties hold for every element type. `listSortByInOrder` says that the result is in order, and requires that no two elements come before each other. `listSortBySameElements` says that any test accepts as many elements of the result as of the input.
+
+### JSON
+
+`jsonParse` reads input of any size and depth. An error names the offset in code points, as in `Expected ':' after JSON object key at offset 8`. `jsonParseBounded(limit, text)` rejects input with more than `limit` tokens.
+
+Numbers are exact. `12` is `JInt(12)`, and `1.50` is `JDecimal(150, -2)`, which is written as `1.50` again. `jScaled(2, value)` and `decodeScaled(2, value)` read an amount such as `12.5` as `1250`, and fail instead of rounding.
+
+A string with half a surrogate pair, such as `"\ud83d"`, is an error. Line breaks and other control characters inside strings are accepted, although RFC 8259 forbids them.
 
 ### Arrays and dictionaries
 
@@ -95,4 +108,6 @@ partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
 
 ## Input size and execution
 
-Legacy `Csv` handles simple delimiters. `CsvTable` reads a document into memory and scans up to 128 windows of 2,048 characters each by default, consuming a boundary CRLF together. `parseCsvBounded(n, s)` specifies a budget in blocks of 64 characters. Unconsumed input is an error. Evaluation and recursion limits still apply within this budget. In the single-shop 5,000-row test the interpreter reached its evaluation limit and the JVM build completed. Prefer the JAR for larger inputs.
+Legacy `Csv` handles simple delimiters. `CsvTable`, `Json`, `Config` and the query strings and forms of `Web` read a text of any size that fits in memory. `parseCsvBounded(n, s)` reads at most `n` blocks of 64 characters, and unread input is an error. `parseConfigBounded` and `parseQueryStringBounded` limit the number of separators.
+
+`tautic run` interprets the program and stops at an evaluation limit. In the single-shop 5,000-row test it reached that limit, and the JVM build completed. For large inputs, compile with `--backend llvm` or `--backend jvm`.

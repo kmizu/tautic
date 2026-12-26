@@ -48,6 +48,10 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [Ordering](../../stdlib/Ordering.taut) | `listSortBy`、`listSortOn`、`listSortIntegers`、`listFirstBy`、`descending`、`thenBefore` | どの型のリストも整列できる。同じ順位の要素は元の順序を保つ。[整列](#整列)を参照。 |
 | [Division](../../stdlib/Division.taut) | `divMod`、`divModSound`、`wholeFromParts` | 切り下げた商と、負にならない余り。割り算の法則を証明に使える。除数が正でなければ None。 |
 | [String](../../stdlib/String.taut) | `strSplit`、`strLines`、`strWords`、`strChars`、`strJoin`、`strPadLeft`、`strPadRight`、`strCount`、`strStripPrefix`、`strStripSuffix`、`parseBigInt` | 位置と幅は Unicode コードポイントで数える。`strLines` は LF と CRLF を受け付ける。 |
+| [CodePoints](../../stdlib/CodePoints.taut) | `strLess`、`listSortStrings`、`asciiLower`、`asciiUpper`、`strCodes`、`strFromCodes`、`strMapCodes` | 文字列を Unicode コードポイントの順に比べる。大文字と小文字の変換は A〜Z と a〜z だけが対象。 |
+| [Encoding](../../stdlib/Encoding.taut) | `utf8Bytes`、`utf8Text`、`hexEncode`、`hexDecode`、`base64Encode`、`base64Decode`、`base64UrlEncode`、`base64UrlDecode`、`percentEncode`、`percentDecode` | バイト列は 0〜255 の整数のリスト。正しくない文字列やバイト列を読むと None になる。 |
+| [Hash](../../stdlib/Hash.taut) | `sha256`、`sha256Text`、`hmacSha256`、`sameDigest`、`crc32` | バイト列の要約値。`sha256Text("abc")` は 16 進数 64 桁を返す。数キロバイトを超える入力には LLVM でコンパイルする。 |
+| [Bits](../../stdlib/Bits.taut) | `bitAnd`、`bitOr`、`bitXor`、`shiftLeft`、`shiftRight` | 64 ビットの語の演算。負の引数は 2 の補数とみなし、結果は負にならない。 |
 | [Option](../../stdlib/Option.taut) | `mapOption`、`flatMapOption`、`getOrElse`、`orElse`、`filterOption`、`zipOption`、`isSome`、`isNone` | ないかもしれない値を扱う。 |
 | [Array](../../stdlib/Array.taut) | `arrayOf`、`arrayFill`、`arrayGet`、`arraySet`、`arrayUpdate`、`arrayPush`、`arrayPop`、`arrayFold`、`arraySort`、`arraySortIntegers`、`arraySize`、`arrayToList` | 0 から数える位置で要素を扱う。範囲外の位置は、読むと None になり、書いても何も変わらない。 |
 | [Dict](../../stdlib/Dict.taut) | `dictEmpty`、`dictGet`、`dictPut`、`dictUpdate`、`dictHas`、`dictRemove`、`dictSize`、`dictToList` | 文字列をキーとする表。キーを加えた順序を保つ。 |
@@ -56,10 +60,11 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [Aggregate](../../stdlib/Aggregate.taut) | `summarize`, `combineSummary`, `sumByKey`, `frequencies`, `distinctStrings`, `groupByKey`, `mapIncrement` | 空の要約は None。グループ内の順序を保持する。文字列マップの検索は線形なので、キーの種類が少ない用途向き。 |
 | [Decimal](../../stdlib/Decimal.taut) | `parseDecimal2`, `formatDecimal2`, `decimalAdd`, `decimalSubtract`, `decimalScale` | 符号付き小数を 100 倍した BigInt として保持。小数点の後は 1〜2 桁。整数も可。空白、指数表記、桁超過は拒否し、丸めない。 |
 | [Calendar](../../stdlib/Calendar.taut) | `parseDate`, `checkedDate`, `validDate`, `formatDate`, `daysBetween`, `nextDay`, `isoWeekday` | グレゴリオ暦の YYYY-MM-DD、0001〜9999 年。演算と整形には検査済みの日付を使う。月曜は 1。日数差は符号付き。 |
-| [Config](../../stdlib/Config.taut) | `parseConfig`, `configRequired`, `configInteger`, `configBool` | 最初の = で分割し前後の空白を除去。空行と # で始まる行を無視。重複キーはエラー。真偽値は true と false のみ。既定の改行上限は 128。 |
+| [Config](../../stdlib/Config.taut) | `parseConfig`, `configRequired`, `configInteger`, `configBool` | 最初の = で分割し前後の空白を除去。空行と # で始まる行を無視。重複キーはエラー。真偽値は true と false のみ。 |
 | [CsvTable](../../stdlib/CsvTable.taut) | `parseCsv`, `parseCsvBounded`, `renderCsv` | カンマ、二重引用符のエスケープ、引用符内の改行、CR・LF・CRLF、空欄に対応。出力は全セルを引用する。各行に少なくとも 1 セル必要。 |
 | [Records](../../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | 列名は完全一致。空の列名、重複、列数の不一致を拒否。引用符内の改行をまたいでもヘッダを 1 件目として数える。 |
-| [JsonDecode](../../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger` | 既存の探索上限付き Json パーサーを利用。数値は整数。取得対象のキーの重複を拒否し、欠落と null を区別。エラー箇所は JSON Pointer で表示。 |
+| [Json](../../stdlib/Json.taut) | `jsonParse`、`jsonParseBounded`、`jsonEncode`、`jObj`、`jArr`、`jDecimal`、`jScaled` | JSON を読み書きする。[JSON](#json)を参照。 |
+| [JsonDecode](../../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | JSON を自分の型に変換する。取得対象のキーの重複を拒否し、欠落と null を区別。エラー箇所は JSON Pointer で表示。 |
 
 ### 整列
 
@@ -71,9 +76,17 @@ def ranking(players: List[Player]): List[Player] = {
 }
 ```
 
-`listSortOn(key, items)` は、1 つの整数を基準に小さい順に並べます。`descending` は順序を逆にします。文字列の大小はまだ比べられません。
+`listSortOn(key, items)` は、1 つの整数を基準に小さい順に並べます。`descending` は順序を逆にします。`listSortStrings` は、文字列を `strLess` の順に並べます。
 
 次の 2 つの性質は、どの要素の型でも成り立ちます。`listSortByInOrder` は、結果が順序どおりに並ぶことを表します。2 つの要素が互いに相手より前に来ることはない、という条件が必要です。`listSortBySameElements` は、どんな条件で数えても、当てはまる要素の数が整列の前後で変わらないことを表します。
+
+### JSON
+
+`jsonParse` は、どんな大きさと深さの入力でも読めます。エラーには `Expected ':' after JSON object key at offset 8` のように、コードポイントで数えた位置が付きます。`jsonParseBounded(limit, text)` は、トークンが `limit` 個を超える入力を拒否します。
+
+数値は正確に扱います。`12` は `JInt(12)`、`1.50` は `JDecimal(150, -2)` になり、書き出すと `1.50` に戻ります。`jScaled(2, value)` と `decodeScaled(2, value)` は、`12.5` のような金額を `1250` として読みます。割り切れないときは、丸めずに失敗します。
+
+`"\ud83d"` のような、サロゲートペアの片方だけの文字列はエラーです。文字列の中の改行などの制御文字は、RFC 8259 では禁止されていますが、受け付けます。
 
 ### 配列と辞書
 
@@ -95,4 +108,6 @@ partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
 
 ## 入力サイズと実行方法
 
-従来の `Csv` は単純な区切り専用。`CsvTable` は文書をメモリに読み込み、既定で 2,048 文字の範囲を 128 回まで走査する。境界上の CRLF は一緒に消費する。`parseCsvBounded(n, s)` は 64 文字単位で上限を指定できる。未処理の文字が残ればエラーを返す。走査上限以内でも計算量や再帰の上限に達することがある。単一店舗 5,000 行のテストでは `tautic run` は評価上限に達し、JVM 版は完走した。大きな入力には JAR を使う。
+従来の `Csv` は単純な区切り専用。`CsvTable`、`Json`、`Config` と、`Web` の問い合わせ文字列とフォームは、メモリに収まるどんな大きさの文字列も読める。`parseCsvBounded(n, s)` は 64 文字ずつ `n` 回まで読み、未処理の文字が残ればエラーを返す。`parseConfigBounded` と `parseQueryStringBounded` は区切りの個数を制限する。
+
+`tautic run` はプログラムを解釈実行し、評価の上限で止まる。単一店舗 5,000 行のテストでは上限に達し、JVM 版は完走した。大きな入力には `--backend llvm` か `--backend jvm` でコンパイルする。

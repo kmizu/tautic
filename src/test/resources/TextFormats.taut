@@ -1,0 +1,82 @@
+object TextFormats {
+  import Prelude.*
+  import List.*
+  import Nat.*
+  import String.*
+  import Result.*
+  import Option.*
+  import Sequence.*
+  import CodePoints.*
+  import Encoding.*
+  import Json.*
+  import Config.*
+  import CsvTable.*
+  import StrMap.*
+  import Web.*
+
+  def yes(b: Bool): String = { if (b) "y" else "n" }
+
+  def again(text: String): String = {
+    jsonParse(text) match {
+      case Result.Ok(j) => jsonEncode(j)
+      case Result.Err(e) => e
+    }
+  }
+
+  def numbers(count: BigInt): List[String] = { map[BigInt, String]((n: BigInt) => bigIntToString(n), listRange(0, count)) }
+
+  def size(j: Json): BigInt = {
+    j match {
+      case Json.JArrCons(_, rest) => 1 + size(rest)
+      case _ => 0
+    }
+  }
+
+  // More items than the readers once allowed.
+  def many(count: BigInt): String = {
+    val items = numbers(count)
+    val json = jsonParse("[" ++ strJoin(", ", items.clone) ++ "]") match {
+      case Result.Ok(j) => bigIntToString(size(j))
+      case Result.Err(e) => e
+    }
+    val quotes = again("\"" ++ strRepeat(bigIntToNat(count), "\\\"\\\\") ++ "\"")
+    val settings = map[String, String]((n: String) => s"k${n}=${n}", items.clone)
+    val config = parseConfig(strJoin("\n", settings.clone)) match {
+      case Result.Ok(m) => strMapGetOrElse[String](m, "k299", "missing")
+      case Result.Err(e) => e
+    }
+    val query = strMapGetOrElse[String](parseQueryString("?" ++ strJoin("&", settings)), "k298", "missing")
+    val table = parseCsv(strJoin("\n", map[String, String]((n: String) => strRepeat(1000, "é") ++ "," ++ n, items))) match {
+      case Result.Ok(rows) => bigIntToString(listSize[List[String]](rows))
+      case Result.Err(e) => e
+    }
+    s"${json} ${strLen(quotes)} ${config} ${query} ${table}"
+  }
+
+  def texts(line: String): String = {
+    val bytes = utf8Bytes(line)
+    val back = List.Cons(utf8Text(bytes.clone), [hexDecode(hexEncode(bytes.clone)) match {
+      case Option.Some(b) => utf8Text(b)
+      case Option.None => Option.None
+    }, base64Decode(base64Encode(bytes.clone)) match {
+      case Option.Some(b) => utf8Text(b)
+      case Option.None => Option.None
+    }, base64UrlDecode(base64UrlEncode(bytes.clone)) match {
+      case Option.Some(b) => utf8Text(b)
+      case Option.None => Option.None
+    }, percentDecode(percentEncode(line))])
+    val same = map[Option[String], String]((o: Option[String]) => yes(getOrElse[String](o, "?") == line), back)
+    s"${strJoin("", same)} ${hexEncode(bytes.clone)} ${base64Encode(bytes.clone)} ${base64UrlEncode(bytes)} ${percentEncode(line)} ${asciiUpper(line)} ${asciiLower(line)}"
+  }
+
+  def main: String = {
+    val line = "Az é漢😀?~"
+    strJoin("|", [
+      texts(line), texts(""), texts(strRepeat(100, "aé漢😀")),
+      strJoin(",", listSortStrings(["b", "", "ab", "é", "B", "a", "ab", "😀"])),
+      again("{\"a\\u00e9\\ud83d\\ude00\\\\\\\"\\n\": [1, -2.50, 1E+3, true, null, {}, []], \"b\\u0001\": \"\\/\"}"),
+      again("[1,\"\\q\"]"), again("[\"é\", 1 2]"), again("[01]"), again("[\"abc"), again(""),
+      many(300)
+    ])
+  }
+}

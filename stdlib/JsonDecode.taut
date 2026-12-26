@@ -40,6 +40,15 @@ object JsonDecode {
     }
   }
 
+  /** A number times 10 to the power `places`, as in amounts of money: with 2 places, 12.5 gives 1250. */
+  def decodeScaled(places: BigInt, borrow j: Json): Result[DecodeError, BigInt] = {
+    jScaled(places, j) match {
+      case Option.Some(n) => Result.Ok[DecodeError, BigInt](n)
+      case Option.None =>
+        Result.Err[DecodeError, BigInt](DecodeError("", s"expected a number with at most ${places} decimal places"))
+    }
+  }
+
   def decodeNullable[A](once read: Json => Result[DecodeError, A], own j: Json): Result[DecodeError, Option[A]] = {
     j match {
       case Json.JNull => Result.Ok[DecodeError, Option[A]](Option.None[A])
@@ -103,4 +112,8 @@ object JsonDecode {
   property rejectDuplicateField: decodeField[Bool]("ok", decodeBool, jObj([jField("ok", jBool(true)), jField("ok", jBool(false))])) ===
     Result.Err[DecodeError, Bool](DecodeError("/ok", "duplicate field")) = by { refl }
   property nullValue: decodeNullable[String](decodeString, jNull) === Result.Ok[DecodeError, Option[String]](Option.None[String]) = by { refl }
+
+  property decodeScaledExample: decodeDocument[BigInt]((j: Json) => decodeScaled(2, j), "12.5") === Result.Ok[String, BigInt](1250z) = by { refl }
+  property decodeScaledTooFine: decodeDocument[BigInt]((j: Json) => decodeScaled(2, j), "0.125") ===
+    Result.Err[String, BigInt]("<root>: expected a number with at most 2 decimal places") = by { refl }
 }

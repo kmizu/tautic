@@ -1,5 +1,5 @@
-/* Natural numbers, arrays and dictionaries. Each function does what the definition with the same name in
- * stdlib/Nat.taut, stdlib/Array.taut or stdlib/Dict.taut does. It takes over the arguments that the ownership
+/* Natural numbers, bits, arrays and dictionaries. Each function does what the definition with the same name in
+ * stdlib/Nat.taut, stdlib/Bits.taut, stdlib/Array.taut or stdlib/Dict.taut does. It takes over the arguments that the ownership
  * check calls `own` and only reads the others. */
 static V taut_nat(uint64_t n, int over) {
   if (over || n >> 62) taut_panic("Nat too large");
@@ -21,6 +21,26 @@ V taut_nat_of_z(V n) {
   if (PTR(taut_head, n)->tag) return WORD(0);
   taut_panic("Nat too large");
 }
+
+/* Bits.taut: words of 64 bits. */
+static uint64_t taut_low64(V v) {
+  if (IS_WORD(v)) return (uint64_t)((int64_t)v >> 1);
+  taut_big *b = PTR(taut_big, v);
+  uint64_t m = (b->head.n > 1 ? (uint64_t)b->limbs[1] << 32 : 0) | b->limbs[0];
+  return b->head.tag ? -m : m;
+}
+static V taut_unsigned(uint64_t m) {
+  if (!(m >> 62)) return WORD(m);
+  taut_big *b = taut_big_new(2);
+  b->limbs[0] = (uint32_t)m;
+  b->limbs[1] = (uint32_t)(m >> 32);
+  return VAL(b);
+}
+V taut_bits_and(V a, V b) { return taut_unsigned(taut_low64(a) & taut_low64(b)); }
+V taut_bits_or(V a, V b) { return taut_unsigned(taut_low64(a) | taut_low64(b)); }
+V taut_bits_xor(V a, V b) { return taut_unsigned(taut_low64(a) ^ taut_low64(b)); }
+V taut_bits_shl(V a, V n) { return IS_WORD(n) && n >> 1 < 64 ? taut_unsigned(taut_low64(a) << (n >> 1)) : WORD(0); }
+V taut_bits_shr(V a, V n) { return IS_WORD(n) && n >> 1 < 64 ? taut_unsigned(taut_low64(a) >> (n >> 1)) : WORD(0); }
 
 /* `n` as a natural number, or 0 if it is negative. */
 INLINE V taut_nat_of_int(int64_t n) { return n < 0 ? WORD(0) : taut_nat((uint64_t)n, 0); }

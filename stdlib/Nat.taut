@@ -697,7 +697,11 @@ object Nat {
   }
 
   /** A negative number gives 0. No memory can hold a `Nat` of more than 64 bits. */
-  def bigIntToNat(n: BigInt): Nat = { bitsToNat(64, n) }
+  def bigIntToNat(n: BigInt): Nat = {
+    // The condition is in the first argument, so that an unknown number is not unfolded 64 times.
+    val bits: Nat = if (n <= 0) 0 else 64
+    bitsToNat(bits, n)
+  }
 
   @simp
   property natToBigIntSucc(n: Nat): natToBigInt(Nat.Succ(n)) === natToBigInt(n) + 1 = by { refl }

@@ -120,7 +120,10 @@ object CsvTable {
     }
   }
 
-  def parseCsv(borrow s: String): Result[String, List[List[String]]] = { csvFinish(s, csvPages(128, s, csvStart)) }
+  def parseCsv(borrow s: String): Result[String, List[List[String]]] = {
+    // Each page reads at least 2048 characters.
+    csvFinish(s, csvPages(bigIntToNat(strLen(s) / 2048 + 1), s, csvStart))
+  }
 
   def quoteCsvCell(borrow s: String): String = { "\"" ++ strReplace(s, "\"", "\"\"") ++ "\"" }
 
