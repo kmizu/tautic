@@ -11,7 +11,8 @@ object HttpTalk {
   import HttpServer.*
   import HttpClient.*
 
-  // "serve" answers requests until one asks for /stop. Other arguments are addresses to read.
+  // "serve" answers requests until one asks for /stop. Other arguments are addresses to read. An argument
+  // like "roots=ca.pem" names a file with the only certificates to trust after it.
 
   def respond(seen: BigInt, own request: HttpRequest): StepOut[BigInt] = {
     val next = seen + 1
@@ -46,16 +47,21 @@ object HttpTalk {
     }
   }
 
-  def fetchAll(own addresses: List[String]): AppIO[Unit] = {
+  def fetchAll(own addresses: List[String], own roots: String): AppIO[Unit] = {
     addresses match {
       case [] => pure(Unit.Mk)
-      case address :: rest => do {
-        val got <- if (strEndsWith(address, "/echo")) httpPost(address, "text/plain", "héllo") else httpGet(address)
+      case address :: rest => if (strStartsWith(address, "roots=")) do {
+        val pem <- readFile(getOrElse[String](strStripPrefix("roots=", address), ""))
+        fetchAll(rest, getOrElse[String](pem, "missing"))
+      }
+      else do {
+        val got <- (if (roots != "") httpSend(HttpFetch("GET", address, [], bytesEmpty, 30000, httpLimits, roots.clone))
+          else if (strEndsWith(address, "/echo")) httpPost(address, "text/plain", "héllo") else httpGet(address))
         printLine(got match {
           case Result.Err(reason) => reason
           case Result.Ok(m) => s"${httpStatus(m)} ${bytesSize(m.body)} ${getOrElse(bytesText(bytesSlice(m.body, 0, 20)), "?")}"
         })
-        fetchAll(rest)
+        fetchAll(rest, roots)
       }
     }
   }
@@ -75,7 +81,7 @@ object HttpTalk {
             }
           }
         }
-        case _ => fetchAll(args)
+        case _ => fetchAll(args, "")
       }
     }
   }

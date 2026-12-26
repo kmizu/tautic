@@ -544,7 +544,10 @@ class LlvmSuite extends FunSuite {
         // The evaluator needs about 0.1 ms for each byte.
         val large = if (backend.isEmpty) 60000 else 1000000
         val other = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
-        other.createContext("/", { exchange =>
+        val tls = new TlsServer(dir, Array("TLSv1.3", "TLSv1.2"))
+        val secret = com.sun.net.httpserver.HttpsServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        secret.setHttpsConfigurator(new com.sun.net.httpserver.HttpsConfigurator(tls.context))
+        for (server <- List(other, secret)) server.createContext("/", { exchange =>
           val body = exchange.getRequestBody.readAllBytes()
           val path = exchange.getRequestURI.getPath
           val answer = if (path == "/large") Array.fill(large)('z'.toByte) else (exchange.getRequestMethod + " ").getBytes(UTF_8) ++ body
@@ -554,11 +557,15 @@ class LlvmSuite extends FunSuite {
           exchange.close()
         })
         other.start()
+        secret.start()
         val port = other.getAddress.getPort
+        val secretPort = secret.getAddress.getPort
         try assertEquals(execute((program ++ List("/a?b=c", "/none", "/echo", "/large").map(p => s"http://127.0.0.1:$port$p")
-            ++ List("https://127.0.0.1/", "ftp://a/", "http://127.0.0.1:1/"))*)._2.replace("\r\n", "\n"),
-          s"200 4 GET \n404 4 GET \n200 11 POST héllo\n200 $large ${"z" * 20}\nhttps is not supported\ninvalid address\nrefused\n")
-        finally other.stop(0)
+            ++ List("ftp://a/", "http://127.0.0.1:1/", s"https://localhost:$secretPort/", s"roots=${tls.authority}", s"https://localhost:$secretPort/a",
+              s"https://localhost:$secretPort/large", s"https://127.0.0.1:$secretPort/", s"https://localhost:$port/", s"http://localhost:$port/"))*)._2.replace("\r\n", "\n"),
+          s"200 4 GET \n404 4 GET \n200 11 POST héllo\n200 $large ${"z" * 20}\ninvalid address\nrefused\nuntrusted\n" +
+            s"200 4 GET \n200 $large ${"z" * 20}\nuntrusted\nfailed\n200 4 GET \n")
+        finally { other.stop(0); secret.stop(0); tls.close() }
       }
     }
   }

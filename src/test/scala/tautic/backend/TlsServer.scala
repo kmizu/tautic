@@ -31,7 +31,7 @@ final class TlsServer(dir: Path, protocols: Array[String]) extends AutoCloseable
   val authority: Path = Files.writeString(dir.resolve("ca.pem"), "-----BEGIN CERTIFICATE-----\n" +
     Base64.getMimeEncoder(64, "\n".getBytes).encodeToString(keys.getCertificate("ca").getEncoded) + "\n-----END CERTIFICATE-----\n")
 
-  private val context = {
+  val context: SSLContext = {
     val only = KeyStore.getInstance("PKCS12")
     only.load(null, null)
     only.setKeyEntry("server", keys.getKey("server", "secret".toCharArray), "secret".toCharArray, keys.getCertificateChain("server"))

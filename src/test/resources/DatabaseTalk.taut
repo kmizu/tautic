@@ -138,7 +138,11 @@ object DatabaseTalk {
       val size = strToBigInt(getOrElse[String](listAt[String](args, 1), "10"))
       dbConfigOf(address) match {
         case Result.Err(reason) => printLine(reason)
-        case Result.Ok(config) => do {
+        case Result.Ok(given) => do {
+          // The third argument is a file with the certificate to trust.
+          val roots <- readFile(getOrElse[String](listAt[String](args, 2), ""))
+          val config = DbConfig(given.host.clone, given.port, given.user.clone, given.password.clone, given.database.clone, given.timeout,
+            roots match { case Option.Some(pem) => DbTls.PrivateTls(pem) case Option.None => given.tls.clone })
           val opened <- dbOpen(config.clone)
           opened match {
             case Result.Err(error) => printLine(shownError(error))
