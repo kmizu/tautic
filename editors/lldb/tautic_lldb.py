@@ -117,7 +117,7 @@ class Reader:
         if word == 0 or word % 8:
             raise Unreadable()
         kind, _, tag, n = struct.unpack("<BBHI", self.memory(word, 8))
-        if not CTOR <= kind <= DICT:
+        if not CTOR <= kind <= FLOAT:
             raise Unreadable()
         return kind, tag, n
 
