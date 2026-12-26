@@ -50,7 +50,7 @@ private[backend] final class PureCode(defs: Map[String, OwnedDef], isWord: Extra
   /** A value that exists already and is only read. */
   private def borrowed(c: Code): Boolean = c match {
     case Code.Literal(ExtractedExpr.EStrLit(_)) => true
-    case Code.Use(v, How.Borrow | How.Copy) => v.ty != TZ
+    case Code.Use(v, How.Borrow | How.Copy) => v.ty != TZ && v.ty != ExtractedType.TInd("Float64", Nil) // Plain numbers, too.
     case Code.Match(ind, s, branches @ List((_, _, Code.Use(_, _)))) => matched(ind, s, branches) && borrowed(branches.head._3)
     case _ => false
   }

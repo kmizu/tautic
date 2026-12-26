@@ -1,0 +1,71 @@
+object NBody {
+  import Prelude.*
+  import List.*
+  import Float.*
+  import AppIO.*
+
+  case class Body(x: Float64, y: Float64, z: Float64, vx: Float64, vy: Float64, vz: Float64, mass: Float64)
+
+  def pull(b: Body, others: List[Body], vx: Float64, vy: Float64, vz: Float64): Body = {
+    others match {
+      case [] => Body(b.x + 0.01 * vx, b.y + 0.01 * vy, b.z + 0.01 * vz, vx, vy, vz, b.mass)
+      case o :: rest => {
+        val dx = o.x - b.x
+        val dy = o.y - b.y
+        val dz = o.z - b.z
+        val square = dx * dx + dy * dy + dz * dz
+        if (square == 0.0) pull(b, rest, vx, vy, vz)
+        else {
+          val force = 0.01 * o.mass / (square * floatSqrt(square))
+          pull(b, rest, vx + dx * force, vy + dy * force, vz + dz * force)
+        }
+      }
+    }
+  }
+  // Every body is rebuilt in each step from the positions before the step.
+  def step(bodies: List[Body], all: List[Body]): List[Body] = {
+    bodies match {
+      case [] => []
+      case b :: rest => pull(b, all, b.vx, b.vy, b.vz) :: step(rest, all)
+    }
+  }
+  partial def run(steps: BigInt, bodies: List[Body]): List[Body] = {
+    if (steps == 0) bodies else run(steps - 1, step(bodies, bodies))
+  }
+
+  def potential(b: Body, others: List[Body], sum: Float64): Float64 = {
+    others match {
+      case [] => sum
+      case o :: rest => {
+        val dx = b.x - o.x
+        val dy = b.y - o.y
+        val dz = b.z - o.z
+        potential(b, rest, sum - b.mass * o.mass / floatSqrt(dx * dx + dy * dy + dz * dz))
+      }
+    }
+  }
+  def energy(bodies: List[Body], sum: Float64): Float64 = {
+    bodies match {
+      case [] => sum
+      case b :: rest =>
+        energy(rest, potential(b, rest, sum + 0.5 * b.mass * (b.vx * b.vx + b.vy * b.vy + b.vz * b.vz)))
+    }
+  }
+
+  // The sun and the four largest planets.
+  def bodies: List[Body] = {
+    [Body(0.0, 0.0, 0.0, -0.000387663, -0.003265898, 0.0000240100, 39.47841760435743),
+      Body(4.841431442, -1.160320044, -0.103622044, 0.606326393, 2.811986845, -0.025218361, 0.037693675),
+      Body(8.343366718, 4.124798564, -0.403523417, -1.010774346, 1.825662371, 0.008415761, 0.011286326),
+      Body(12.894369562, -15.111151402, -0.223307579, 1.082791006, 0.868713018, -0.010832637, 0.001723724),
+      Body(15.379697115, -25.919314610, 0.179258773, 0.979090732, 0.594698999, -0.034755956, 0.002033687)]
+  }
+
+  def size(args: List[String]): BigInt = { args match { case [] => 0z case n :: _ => strToBigInt(n) } }
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      printLine(floatFixed(energy(run(size(args), bodies), 0.0), 9))
+    }
+  }
+}

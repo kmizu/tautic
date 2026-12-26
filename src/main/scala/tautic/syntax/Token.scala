@@ -37,6 +37,8 @@ enum TokenKind {
   case TypeLevel(level: Int) // Type0, Type1, Type2, ...
   case IntLit(value: Int)
   case ZLit(value: BigInt)
+  /** `1.25` is 125 times ten to the power of -2. */
+  case FloatLit(digits: BigInt, power: Int)
   case StrLit(value: String)
   case InterpStr(raw: String)
   case Hole(name: Option[String]) // ? or ?goalName

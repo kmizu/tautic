@@ -1065,7 +1065,7 @@ object Parser {
     }
 
     private def canStartOperand(k: TokenKind): Boolean = k match {
-      case TokenKind.Ident(_) | TokenKind.SymbolRef(_) | TokenKind.IntLit(_) | TokenKind.ZLit(_) | TokenKind.StrLit(_) |
+      case TokenKind.Ident(_) | TokenKind.SymbolRef(_) | TokenKind.IntLit(_) | TokenKind.ZLit(_) | TokenKind.FloatLit(_, _) | TokenKind.StrLit(_) |
            TokenKind.InterpStr(_) | TokenKind.Hole(_) | TokenKind.TypeLevel(_) | TokenKind.KwTrue |
            TokenKind.KwFalse | TokenKind.KwProp | TokenKind.KwType | TokenKind.KwIf |
            TokenKind.KwForall | TokenKind.KwExists | TokenKind.LBrace | TokenKind.Minus |
@@ -1366,6 +1366,11 @@ object Parser {
       case TokenKind.ZLit(v) =>
         val tok = advance()
         SurfaceExpr.ZLitExpr(v, tok.span)
+
+      case TokenKind.FloatLit(digits, power) =>
+        val at = advance().span
+        SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("floatDecimal", at),
+          List(SurfaceExpr.ZLitExpr(digits, at), SurfaceExpr.ZLitExpr(BigInt(power), at)), at)
 
       case TokenKind.StrLit(s) =>
         val tok = advance()

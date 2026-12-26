@@ -2269,7 +2269,10 @@ object Elaborator {
           val expCompact = tautic.ai.AiDiagnostics.compactShow(normExp, localCtx.names, 360)
           val infCompact = tautic.ai.AiDiagnostics.compactShow(normInf, localCtx.names, 360)
           val diffOpt = tautic.ai.AiDiagnostics.minimalDiff(normExp, normInf, localCtx.names)
-          val diffHint = diffOpt.map { case (ed, fd) => s"First difference: expected '$ed' vs found '$fd'" }
+          val diffHint = diffOpt.map {
+            case ("Float64", "BigInt" | "Nat") => "Write a literal with a point, such as '2.0', or convert a BigInt with 'floatOf(n)'"
+            case (ed, fd) => s"First difference: expected '$ed' vs found '$fd'"
+          }
           val aiJson = diffOpt.map { case (ed, fd) =>
             Json.obj(
               "diffExpected" -> Json.Str(ed),
@@ -2588,6 +2591,8 @@ object Elaborator {
           operand match {
             case SurfaceExpr.IntLitExpr(n, _) => Right((Term.ZLit(BigInt(-n)), Term.ZType, env))
             case SurfaceExpr.ZLitExpr(n, _)   => Right((Term.ZLit(-n), Term.ZType, env))
+            case _ if isFloatOperand(env, localCtx, operand) =>
+              elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("floatNegate", span), List(operand), span)
             case _ =>
               checkExpr(env, metaCtx, localCtx, operand, Term.ZType).map { case (t, env1) =>
                 (Term.ZOp(ZPrimOp.Neg, List(t)), Term.ZType, env1)
@@ -2628,6 +2633,8 @@ object Elaborator {
         case "+"  => elaborateNumOp(env, metaCtx, localCtx, left, right, "add", ZPrimOp.Add, flip = false, invert = false, span)
         case "-"  => elaborateNumOp(env, metaCtx, localCtx, left, right, "sub", ZPrimOp.Sub, flip = false, invert = false, span)
         case "*"  => elaborateNumOp(env, metaCtx, localCtx, left, right, "mul", ZPrimOp.Mul, flip = false, invert = false, span)
+        case "/" if isFloatOperand(env, localCtx, left) || isFloatOperand(env, localCtx, right) =>
+          elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("floatDiv", span), List(left, right), span)
         case "/"  =>
           for {
             r1 <- checkExpr(env, metaCtx, localCtx, left, Term.ZType)
@@ -2992,7 +2999,10 @@ object Elaborator {
             )
           )
         )
-    Left(Diagnostic(Diagnostic.Severity.Error, "E061", s"Undefined identifier '$name'", span, hint = hintOpt, aiPayload = aiJsonOpt))
+    if (name == "floatDecimal") // The parser turns `1.5` into a call of this function.
+      Left(Diagnostic(Diagnostic.Severity.Error, "E061", "A number with a decimal point needs the floating point library", span,
+        hint = Some("Add 'import Float.*'")))
+    else Left(Diagnostic(Diagnostic.Severity.Error, "E061", s"Undefined identifier '$name'", span, hint = hintOpt, aiPayload = aiJsonOpt))
   }
 
   /** `Module.name` as the name alone, so that types and constructors work after a module too. */
@@ -4443,6 +4453,23 @@ object Elaborator {
       }
   }
 
+  /** Whether an expression is a `Float64` of stdlib/Float.taut. Costs nothing in files that do not import it. */
+  private def isFloatOperand(env: ElabEnv, localCtx: LocalCtx, e: SurfaceExpr): Boolean =
+    FloatOperators.values.forall(env.kernelEnv.contains) && (e match {
+      case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("floatDecimal", _), _, _) => true
+      case SurfaceExpr.IntLitExpr(_, _) | SurfaceExpr.ZLitExpr(_, _) | SurfaceExpr.StrLitExpr(_, _) => false
+      // Both sides have the same type, so one that is easy to see saves the work for the other.
+      case SurfaceExpr.BinaryOpExpr("+" | "-" | "*" | "/", left, right, _) => isFloatOperand(env, localCtx, left) || isFloatOperand(env, localCtx, right)
+      case SurfaceExpr.BinaryOpExpr(_, _, _, _) => false
+      case SurfaceExpr.UnaryOpExpr("-", operand, _) => isFloatOperand(env, localCtx, operand)
+      case _ =>
+        val probe = new MetaContext()
+        inferExpr(env, probe, localCtx, e).exists((_, ty, _) =>
+          evalToValue(env.kernelEnv, localCtx, probe.zonk(ty, localCtx.depth)) == Value.VInd("Float64", Nil))
+    })
+  private val FloatOperators = Map("add" -> "floatAdd", "sub" -> "floatSub", "mul" -> "floatMul", "beq" -> "floatEquals",
+    "ble" -> "floatAtMost", "blt" -> "floatLess")
+
   /**
    * Dispatches `+`, `-`, `*`, `<=`, `<`, `>=`, `>`, `==`, `!=` cleanly to primitive `BigInt`
    * when either operand is `BigInt`, otherwise to `Nat` stdlib functions (100% backwards-compatible).
@@ -4459,7 +4486,11 @@ object Elaborator {
     invert: Boolean,
     span: Span
   ): Either[Diagnostic, (Term, Term, ElabEnv)] = {
-    if (isZOperandHint(env, metaCtx, localCtx, left) || isZOperandHint(env, metaCtx, localCtx, right)) {
+    if (isFloatOperand(env, localCtx, left) || isFloatOperand(env, localCtx, right)) {
+      val call = SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(FloatOperators(natFnName), span), if (flip) List(right, left) else List(left, right), span)
+      if (invert) elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("notBool", span), List(call), span)
+      else inferExpr(env, metaCtx, localCtx, call)
+    } else if (isZOperandHint(env, metaCtx, localCtx, left) || isZOperandHint(env, metaCtx, localCtx, right)) {
       val (lhsExpr, rhsExpr) = if (flip) (right, left) else (left, right)
       for {
         r1 <- checkExpr(env, metaCtx, localCtx, lhsExpr, Term.ZType)

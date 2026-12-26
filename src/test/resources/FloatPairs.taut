@@ -1,0 +1,40 @@
+object FloatPairs {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Host.*
+  import Effect.*
+  import Float.*
+
+  def yes(b: Bool): String = { if (b) "1" else "0" }
+  def whole(n: Option[BigInt]): String = { n match { case Option.None => "none" case Option.Some(k) => bigIntToString(k) } }
+  def back(x: Option[Float64]): String = { x match { case Option.None => "none" case Option.Some(k) => bigIntToString(floatBits(k)) } }
+  def bitsOf(x: Float64): String = { bigIntToString(floatBits(x)) }
+  def row(a: BigInt, b: BigInt): String = {
+    val x = floatFromBits(a)
+    val y = floatFromBits(b)
+    strJoin(" ", [bitsOf(floatAdd(x, y)), bitsOf(floatSub(x, y)), bitsOf(floatMul(x, y)), bitsOf(floatDiv(x, y)), bitsOf(floatSqrt(x)),
+      bitsOf(floatNegate(x)), bitsOf(floatAbs(x)), yes(floatEquals(x, y)), yes(floatLess(x, y)), yes(floatAtMost(x, y)), yes(floatIsNaN(x)),
+      bitsOf(floatOf(a)), bitsOf(floatOf(-(a * b))), whole(floatTruncate(x)), whole(floatFloor(x)), whole(floatCeiling(x)),
+      floatText(x), floatFixed(x, 3), back(parseFloat(floatText(x))), bitsOf(floatDecimal(a, bigIntMod(b, 700) - 350))])
+  }
+  // Reads two numbers from each line.
+  partial def rows: Eff[Console, Unit] = {
+    do {
+      val line <- readInput[Console]()
+      line match {
+        case Option.None => printLine[Console]("end")
+        case Option.Some(s) => {
+          strSplitOnce(" ", s) match {
+            case Option.None => printLine[Console]("Two numbers expected")
+            case Option.Some(p) => do {
+              printLine[Console](row(strToBigInt(p.first), strToBigInt(p.second)))
+              rows
+            }
+          }
+        }
+      }
+    }
+  }
+  partial def main: Eff[Console, Unit] = { rows }
+}

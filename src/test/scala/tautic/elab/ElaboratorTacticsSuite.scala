@@ -54,6 +54,22 @@ class ElaboratorTacticsSuite extends FunSuite {
     assert(env.directives.exists(d => d.directive == "axioms" && d.output.contains("100% axiom-free")))
   }
 
+  test("floating point literals and operators") {
+    val source =
+      """import Prelude.*
+        |import Float.*
+        |def average(a: Float64, b: Float64): Float64 = { -(-(a + b) / 2.0) }
+        |property exact: average(1.5, 1_0.25e-1) === 1.2625 = by { refl }
+        |property order: (1.0 < 1.5 && 2.0 >= 2.0 && 0.1 + 0.2 != 0.3) === true = by { refl }
+        |property integers(n: BigInt): 1 + n === n + 1 = by { omega }
+      """.stripMargin
+    checkOk(source)
+    def error(text: String) = Elaborator.checkSource("test.taut", text, baseEnv).swap.getOrElse(fail(s"accepted: $text"))
+    assertEquals(error("import Prelude.*\ndef a: BigInt = { 1.5 }").hint, Some("Add 'import Float.*'"))
+    val mixed = error("import Prelude.*\nimport Float.*\ndef twice(x: Float64): Float64 = { x * 2 }")
+    assert(mixed.hint.exists(_.contains("'2.0'")), mixed)
+  }
+
   test("tactics: have, trans, congr, exists, auto, and sorry tracking") {
     val source =
       """
