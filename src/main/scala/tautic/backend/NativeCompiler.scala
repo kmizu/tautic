@@ -7,6 +7,7 @@ import java.util.jar.{Attributes, JarEntry, JarFile, JarOutputStream, Manifest}
 import scala.util.Try
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.{Erasure, ExtractedType, Scala3Emitter}
+import tautic.tooling.ProofStore
 
 enum CompileBackend {
   case Auto, Native, C, Jvm, Wasm, Llvm
@@ -177,7 +178,7 @@ object NativeCompiler {
     Left("Debug information needs --backend llvm.")
   } else {
     val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath, StandardCharsets.UTF_8)) else None
-    Elaborator.checkFile(filePath, ElabEnv(searchPaths = searchPaths)) match {
+    ProofStore.reuse(ElabEnv(searchPaths = searchPaths), strict)(Elaborator.checkFile(filePath, _)) match {
       case Left(diag) => Left(diag.formatHuman(Try(Files.readString(Path.of(diag.span.file))).toOption.orElse(sourceOpt)))
       case Right(env) =>
         val modName = filePath.getFileName.toString.stripSuffix(".taut").replaceAll("[^A-Za-z0-9_]", "_")

@@ -149,6 +149,14 @@ tautic fmt --stdin < A.taut # 整形結果を標準出力に書く
 
 VS Code の **Tautic: Check Installation** は拡張が使うランチャーで同じ診断を実行し、出力パネルの **Tautic Doctor** に結果を表示します。
 
+### 一度通った証明の省略
+
+`check`、`run`、`compile`、`test`、`own` は、import したファイルのどの性質が証明できたかを記録します。同じ import を使う次のコマンドはその証明を省くので、多くのプログラムで時間が半分ほどになります。性質の文、すべての定義、自分のファイルの内容は毎回検査します。
+
+- 証明を省くのは、tautic 自身と、それまでに読んだすべてのソースが、順番も含めて同じ場合だけです。import が少しでも変わると、証明し直します。
+- `--strict` と `tautic verify-project` は、すべての証明を必ず検査します。CI とリリースの前にはこちらを使ってください。
+- 記録は `~/.tautic/proofs` にあります。`TAUTIC_HOME` を設定した場合はその下です。tautic 本体と同じだけ信頼するファイルです。いつ消しても構いません。`TAUTIC_PROOFS=off` で使わない設定になります。
+
 ### ライブ監視モード（`tautic watch`）
 
 ```bash

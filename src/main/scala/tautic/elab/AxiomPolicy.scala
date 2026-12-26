@@ -7,9 +7,9 @@ import tautic.kernel.*
  * `classical` accepts the three axioms of `stdlib/Classical.taut`, by their statement and not only by their name.
  */
 object AxiomPolicy {
-  /** The axioms of `env` that a strict check rejects. */
+  /** The axioms of `env` that a strict check rejects, and the properties that were not proved in this run. */
   def rejected(env: KernelEnv, strict: Boolean, classical: Boolean): List[String] =
-    if (!strict) Nil else env.allAxiomsUsed.filterNot(classical && isClassical(env, _)).toList.sorted
+    if (!strict) Nil else env.allAxiomsUsed.filterNot(classical && isClassical(env, _)).toList.sorted ++ env.recalled
 
   private val statements = Map(
     "funext" -> 

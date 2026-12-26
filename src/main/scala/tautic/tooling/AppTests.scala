@@ -97,7 +97,7 @@ object AppTests {
       if (!Files.isRegularFile(suite)) Left(s"Missing test cases: $suite")
       else Json.parse(Files.readString(suite)).left.map(e => s"$suite: $e").flatMap { data =>
         val tests = decode(data)
-        Elaborator.checkFile(file, ElabEnv(searchPaths = paths)) match {
+        ProofStore.reuse(ElabEnv(searchPaths = paths), strict)(Elaborator.checkFile(file, _)) match {
           case Left(d) => Left(d.formatHuman(Some(Files.readString(file))))
           case Right(env) =>
             val kernel = env.kernelEnv

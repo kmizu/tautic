@@ -95,7 +95,10 @@ final case class DefEntry(
   isPartial: Boolean = false,
   groundOnly: Boolean = false,
   paramArity: Int = 0
-)
+) {
+  /** Whether this is a property whose proof was checked in an earlier run and is not here. */
+  def isRecalled: Boolean = isProperty && body == Term.Const(name)
+}
 
 final case class AxiomEntry(
   name: String,
@@ -189,6 +192,9 @@ final case class KernelEnv(
   }
 
   def allAxiomsUsed: Set[String] = axioms.keySet
+
+  /** The properties whose proofs were checked in an earlier run and not in this one. */
+  def recalled: List[String] = declOrder.filter(n => defs.get(n).exists(_.isRecalled))
 
   def allPartialDefs: Set[String] = defs.collect { case (name, entry) if entry.isPartial => name }.toSet
 }

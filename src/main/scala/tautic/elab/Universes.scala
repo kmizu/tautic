@@ -210,6 +210,7 @@ private[tautic] object Universes {
   }
 
   private def copyDef(env: ElabEnv, entry: DefEntry, by: Int): Either[String, ElabEnv] = either { everywhere =>
+    if (entry.isRecalled) throw ProofMemory.ProofNeeded
     val raising = new Raising(env, by, Set(entry.name), everywhere)
     val target = at(entry.name, by)
     val ty = raising.term(entry.ty, Nil)
