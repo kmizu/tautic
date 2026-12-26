@@ -183,6 +183,8 @@ A loop without a known end needs no `partial def` if it uses `loopIO(state, step
 
 They work in `tautic run`, LLVM output and JARs. `tautic compile` refuses a program that uses them with `--backend native`, `c` or `wasm`. In proofs, `effWP` covers every possible reply. The simulated system has no environment variables and no directories, its clock stays at 0, and it does not record standard error or the exit status.
 
+Functions of C libraries are operations too. See [Calling C functions](C_FUNCTIONS.md).
+
 ## TCP connections
 
 `Net.taut` has the operations for `AppIO`. `NetEffect.taut` has the same ones for `Eff`, where they need the capability `Network`. A program imports one of the two, and `Bytes.taut` for the data.

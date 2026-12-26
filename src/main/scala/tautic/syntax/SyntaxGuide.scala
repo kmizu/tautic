@@ -26,6 +26,7 @@ object SyntaxGuide {
         |  printLine(name)
         |  yield name
         |}""".stripMargin),
+    Template("foreign", "A function of a C library (import Foreign.*)", "foreign \"m\" def cosine(x: Float64): Float64 = \"cos\""),
     Template("parallel", "One concurrent job per argument (import Resources.*)",
       """parallel(limit = 2)(
         |  do { a <- load("a.txt") yield a },

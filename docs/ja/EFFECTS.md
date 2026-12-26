@@ -175,6 +175,8 @@ partial def main: AppIO[Unit] = {
 
 `tautic run`、LLVM 出力、JAR で動きます。`--backend native`、`c`、`wasm` では、これらを使うプログラムのコンパイルを断ります。証明では、`effWP` があらゆる返答を扱います。シミュレーションのシステムには環境変数もディレクトリーもなく、時計は0のままです。標準エラー出力と終了コードは記録しません。
 
+C のライブラリの関数も操作として呼び出せます。[C の関数を呼ぶ](C_FUNCTIONS.md)を参照してください。
+
 ## TCP の接続
 
 `Net.taut` に `AppIO` 用の操作があります。`NetEffect.taut` には同じ操作の `Eff` 用があり、権限 `Network` が必要です。プログラムはどちらか一方と、データを扱う `Bytes.taut` をインポートします。

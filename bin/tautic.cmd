@@ -27,5 +27,5 @@ popd
 rem SET /P truncates long compiler classpaths at 1023 characters.
 for /f "usebackq delims=" %%L in ("%CP_CACHE%") do set "CP=%%L"
 if "%TAUTIC_STDLIB%"=="" set "TAUTIC_STDLIB=%ROOT_DIR%\stdlib"
-java -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%CP%" tautic.Main %*
+java --enable-native-access=ALL-UNNAMED -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%CP%" tautic.Main %*
 exit /b %ERRORLEVEL%

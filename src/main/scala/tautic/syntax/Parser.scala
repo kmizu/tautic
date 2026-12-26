@@ -210,7 +210,7 @@ object Parser {
         case TokenKind.KwObject | TokenKind.KwImport | TokenKind.KwEnum | TokenKind.KwDef | TokenKind.KwPartial |
              TokenKind.KwMutual | TokenKind.KwProperty | TokenKind.KwSpec | TokenKind.KwVal | TokenKind.KwAxiom |
              TokenKind.Annotation(_) | TokenKind.Directive(_) |
-             TokenKind.Ident("prefix" | "infix" | "machine" | "private" | "trait" | "given") => true
+             TokenKind.Ident("prefix" | "infix" | "machine" | "private" | "trait" | "given" | "foreign") => true
         case TokenKind.KwCase => tokens(math.min(i + 1, tokens.length - 1)).kind == TokenKind.KwClass
         case _ => false
       })
@@ -277,6 +277,7 @@ object Parser {
         case TokenKind.Ident("prefix" | "infix") => parseOperator(annotations)
         case TokenKind.Ident("trait") => parseTrait(annotations)
         case TokenKind.Ident("given") => parseGiven(annotations)
+        case TokenKind.Ident("foreign") => parseForeign(annotations)
         case TokenKind.Ident("private") =>
           val at = advance()
           current.kind match {
@@ -463,6 +464,77 @@ object Parser {
       }
       rejectPrivateFields(members.map(m => m.name -> m.span))
       TopDecl.CaseClassDecl(SurfaceAnnotation("trait", Nil, start.span) :: annotations, name, typeParams, members, sort, start.span.merge(end))
+    }
+
+    /** `foreign "lib" type T closed by f` or `foreign "lib" def f(...): T`. Foreign.scala gives them their meaning. */
+    private def parseForeign(annotations: List[SurfaceAnnotation]): TopDecl = {
+      val start = advance()
+      def word(w: String): Boolean = current.kind == TokenKind.Ident(w)
+      def clause(w: String): Option[SurfaceExpr] = Option.when(word(w)) {
+        advance()
+        expect(TokenKind.KwBy, s"'by' after '$w'")
+        val (name, at) = expectIdent("name of a C function")
+        SurfaceExpr.StrLitExpr(LocalNames.readable(name), at)
+      }
+      val library = current.kind match {
+        case TokenKind.StrLit(name) => SurfaceExpr.StrLitExpr(name, advance().span)
+        case _ => fail("P094", "Expected the name of a C library in quotes, such as foreign \"sqlite3\"")
+      }
+      if (word("type")) {
+        advance()
+        val (name, nameSpan) = expectIdent("type name")
+        val closer = clause("closed")
+        val span = start.span.merge(closer.fold(nameSpan)(_.span))
+        val number = ParamBinder("handle", Some(SurfaceExpr.VarExpr("BigInt", nameSpan)), nameSpan)
+        TopDecl.CaseClassDecl(SurfaceAnnotation("foreign", library :: closer.toList, span) :: annotations, name, Nil, List(number), None, span)
+      } else {
+        expect(TokenKind.KwDef, "'def' or 'type' after the library")
+        val (name, nameSpan) = expectIdent("function name")
+        val (params, roles) = parseForeignParams().unzip
+        expect(TokenKind.Colon, "':' and the type of the result")
+        val result = expr()
+        val sized = clause("sized")
+        // The name in C, where the function has another one here.
+        val symbol = if (current.kind != TokenKind.Eq) SurfaceExpr.StrLitExpr(LocalNames.readable(name), nameSpan) else {
+          advance()
+          current.kind match {
+            case TokenKind.StrLit(s) => SurfaceExpr.StrLitExpr(s, advance().span)
+            case _ => fail("P094", "Expected the name of the C function in quotes")
+          }
+        }
+        val span = start.span.merge(sized.fold(result.span)(_.span)).merge(symbol.span)
+        val size = sized.getOrElse(SurfaceExpr.StrLitExpr("", span))
+        new TopDecl.DefDecl(SurfaceAnnotation("foreign", library :: size :: roles, span) :: annotations, name, Nil, params, Some(result),
+          symbol, isProperty = false, span = span)
+      }
+    }
+
+    /** The parameters of a C function and the role of each: `in`, `out` or a constant. */
+    private def parseForeignParams(): List[(ParamBinder, SurfaceExpr)] = {
+      expect(TokenKind.LParen, "'('")
+      val params = List.newBuilder[(ParamBinder, SurfaceExpr)]
+      var more = current.kind != TokenKind.RParen
+      while (more) {
+        val at = current.span
+        val mode = current.kind match {
+          case TokenKind.Ident(m @ ("out" | "own" | "borrow")) if peek(1).kind.isInstanceOf[TokenKind.Ident] => advance(); Some(m)
+          case _ => None
+        }
+        val (name, _) = expectIdent("parameter name")
+        expect(TokenKind.Colon, "':' and the type of the parameter")
+        val ty = expr()
+        val role =
+          if (current.kind == TokenKind.Eq) {
+            if (mode.nonEmpty) fail("P094", "A parameter with a constant has no 'own', 'borrow' or 'out'")
+            advance()
+            expr()
+          } else SurfaceExpr.VarExpr(if (mode.contains("out")) "out" else "in", at)
+        params += ParamBinder(name, Some(ty), at.merge(ty.span), passing = mode.filter(_ != "out")) -> role
+        more = current.kind == TokenKind.Comma
+        if (more) { advance(); more = current.kind != TokenKind.RParen }
+      }
+      expect(TokenKind.RParen, "')'")
+      params.result()
     }
 
     private def parseGiven(annotations: List[SurfaceAnnotation]): TopDecl.DefDecl = {

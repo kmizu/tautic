@@ -9,8 +9,9 @@ extern const int32_t taut_main_kind,
   taut_tag_io_Host, taut_tag_host_ReadInput, taut_tag_host_PrintError, taut_tag_host_SetExitCode, taut_tag_host_GetEnv,
   taut_tag_host_Now, taut_tag_host_AppendFile, taut_tag_host_DeleteFile, taut_tag_host_ListFiles,
   taut_tag_host_ReadBytes, taut_tag_host_WriteBytes, taut_tag_host_RandomBytes, taut_tag_host_Connect,
-  taut_tag_host_Listen, taut_tag_host_Accept, taut_tag_host_Receive, taut_tag_host_Send, taut_tag_host_SendSome, taut_tag_host_Ready, taut_tag_host_Close,
-  taut_tag_reply_Failed, taut_tag_reply_Texts, taut_tag_reply_Data;
+  taut_tag_host_Listen, taut_tag_host_Accept, taut_tag_host_Receive, taut_tag_host_Send, taut_tag_host_SendSome, taut_tag_host_Ready, taut_tag_host_Close, taut_tag_host_CallC,
+  taut_tag_reply_Failed, taut_tag_reply_Texts, taut_tag_reply_Data, taut_tag_reply_Values,
+  taut_tag_value_Number, taut_tag_value_Text, taut_tag_value_Data, taut_tag_value_Null;
 
 static int taut_argc;
 static char **taut_argv;
@@ -301,6 +302,8 @@ static const char *taut_net_send_some(V id, V bytes, V *out);
 static void taut_net_ready(V reading, V writing, V timeout, V *out);
 static int taut_net_close(V id);
 static const char *taut_random_bytes(V count, V *out);
+static const char *taut_foreign_call(V signature, V values, V *out);
+static void taut_close_foreign(void);
 
 /* Answers a request of `Host.taut`. */
 static V taut_request(V op) {
@@ -364,6 +367,7 @@ static V taut_request(V op) {
   else if (tag == taut_tag_host_SendSome) failure = taut_net_send_some(f[0], f[1], &list);
   else if (tag == taut_tag_host_Ready) taut_net_ready(f[0], f[1], f[2], &list);
   else if (tag == taut_tag_host_Close) failure = taut_net_close(f[0]) ? NULL : "closed";
+  else if (tag == taut_tag_host_CallC) failure = taut_foreign_call(f[0], f[1], &list);
   else taut_panic("Unknown request");
   for (uint32_t i = 0; i < n; i++) taut_drop(f[i]);
   if (!ok && !failure) failure = "failed";
@@ -371,6 +375,7 @@ static V taut_request(V op) {
     V reason = taut_text_of(failure, strlen(failure));
     return taut_make(taut_tag_reply_Failed, 1, &reason);
   }
+  if (tag == taut_tag_host_CallC) return taut_make(taut_tag_reply_Values, 1, &list);
   if (data != TAUT_NONE) return taut_make(taut_tag_reply_Data, 1, &data);
   if (text != TAUT_NONE) list = taut_cons(text, list);
   return taut_make(taut_tag_reply_Texts, 1, &list);
@@ -593,6 +598,7 @@ static int taut_main(int argc, char **argv) {
     else taut_show(v);
     taut_drop(v);
   }
+  taut_close_foreign();
   int bad = fflush(stdout) != 0;
 #ifdef TAUT_CHECK
   if (taut_blocks) { fprintf(stderr, "%lld blocks were not freed\n", (long long)taut_blocks); return 3; }

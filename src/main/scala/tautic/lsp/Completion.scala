@@ -222,7 +222,7 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
   }
 
   private def declarations: List[Item] =
-    List("def", "property", "enum", "case class", "object", "import", "val", "partial def", "private def", "mutual", "machine", "axiom", "trait", "given")
+    List("def", "property", "enum", "case class", "object", "import", "val", "partial def", "private def", "mutual", "machine", "axiom", "trait", "given", "foreign")
       .map(Item(_, Kind.Keyword)) ++
       SyntaxGuide.templates.filter(t => DeclarationTemplates(t.label)).map(t => Item(t.label, Kind.Snippet, t.detail, t.text, rank = 1))
 
@@ -288,7 +288,7 @@ private[lsp] object Completion {
     List("intro", "intros", "exact", "apply", "refine", "rewrite", "rewriteRev", "induct", "induction", "cases", "by_cases", "obtain", "have",
       "exists", "discriminate", "injection", "revert", "subst", "specialize", "trans", "unfold", "rename").map(_ -> true)
 
-  private val DeclarationTemplates = Set("def", "prefix", "infix", "alias", "object")
+  private val DeclarationTemplates = Set("def", "prefix", "infix", "alias", "object", "foreign")
   private val arrow = "[^:]*:.*=>.*".r
 
   extension [A](xs: List[A]) private def orElseNil(other: => List[A]): List[A] = if (xs.nonEmpty) xs else other

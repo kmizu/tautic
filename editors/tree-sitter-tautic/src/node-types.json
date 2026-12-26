@@ -362,6 +362,10 @@
     "named": false
   },
   {
+    "type": "foreign",
+    "named": false
+  },
+  {
     "type": "given",
     "named": false
   },

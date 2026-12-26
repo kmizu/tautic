@@ -20,11 +20,13 @@ public final class HostOps {
 
   public static int exitCode() { return exitCode; }
 
-  /** The reason for a failure, a list of texts or bytes. The other two are null. */
-  public record Reply(String failure, String[] texts, byte[] data) {
-    public static Reply failed(String reason) { return new Reply(reason, null, null); }
-    public static Reply of(String... texts) { return new Reply(null, texts, null); }
-    public static Reply of(byte[] data) { return new Reply(null, null, data); }
+  /** The reason for a failure, a list of texts, bytes or the results of a C function. The others are null.
+   *  Such a result is a {@code BigInteger}, a {@code String}, a {@code byte[]} or null. */
+  public record Reply(String failure, String[] texts, byte[] data, Object[] values) {
+    public static Reply failed(String reason) { return new Reply(reason, null, null, null); }
+    public static Reply of(String... texts) { return new Reply(null, texts, null, null); }
+    public static Reply of(byte[] data) { return new Reply(null, null, data, null); }
+    public static Reply values(Object[] values) { return new Reply(null, null, null, values); }
     public static Reply when(boolean ok) { return ok ? of() : failed("failed"); }
   }
 
@@ -40,7 +42,7 @@ public final class HostOps {
   /** Whether a request can wait for another thread of the program, so that it must not hold a lock. */
   public static boolean waits(String op) {
     return switch (op) {
-      case "Connect", "Listen", "Accept", "Receive", "Send", "SendSome", "Ready", "Close" -> true;
+      case "Connect", "Listen", "Accept", "Receive", "Send", "SendSome", "Ready", "Close", "CallC" -> true;
       default -> false;
     };
   }
@@ -60,7 +62,8 @@ public final class HostOps {
     return path;
   }
 
-  /** The caller reads standard input itself. An argument is a {@code String} or a {@code byte[]}. A list has commas. */
+  /** The caller reads standard input itself. An argument is a {@code String} or a {@code byte[]}. A list has commas.
+   *  The values for a C function are an {@code Object[]} with the elements of a {@link Reply}. */
   public static Reply request(String op, Object... args) {
     try {
       switch (op) {
@@ -125,6 +128,8 @@ public final class HostOps {
           return Reply.of(Integer.toString(Sockets.sendSome(number(args[0]), (byte[]) args[1])));
         case "Ready":
           return Reply.of(Sockets.ready((String) args[0], (String) args[1], number(args[2])));
+        case "CallC":
+          return ForeignCalls.call((String) args[0], (Object[]) args[1]);
         case "Close":
           Sockets.close(number(args[0]));
           return Reply.of();

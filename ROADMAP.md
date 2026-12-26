@@ -228,6 +228,13 @@ WSL の Ubuntu で [C 版の親を遅くした試験](scripts/measure_group.py)�
 
 Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍から 1.1 倍、Rust の 4.1 倍から 1.5 倍になった（同じデータ構造どうし、5 回の中央値）。Go に大差で勝つ `strbuild` は Go 側が文字列を毎回複製するためなので、これを除いた Go との比は 1.6 倍になる。配列やハッシュマップを使う普通の Go、Rust と比べると、まだ 3.8 倍と 4.9 倍かかる。次は、標準ライブラリに配列とハッシュマップを加える。
 
+## 第61段階　C の関数を呼ぶ
+
+- `foreign` で宣言すると、SQLite のような C のライブラリを呼び出せる。`tautic run`、JAR、LLVM 出力で結果がそろう。[使い方](docs/ja/C_FUNCTIONS.md)と[例](examples/SqliteNotes.taut)。
+- プログラムはアドレスを持たない。閉じたポインタの使用は失敗の値になり、終了時に開いているものは自動で閉じる。
+- カーネルは変えず、公理も増やさない。
+- `match` で、複数の部分を同時に調べる `case` の後に、残りを受ける `case` を書けるようにした。以前は `E071` で拒否された。
+
 ## 第60段階　PostgreSQL
 
 - [Postgres](stdlib/Postgres.taut) は、C のライブラリを使わずに PostgreSQL と通信する。引数のある文、トランザクション、多数の行の一括登録を扱う。[使い方](docs/ja/DATA_LIBRARY.md#postgresql)。

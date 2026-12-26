@@ -16,4 +16,4 @@ aot=$root/lib/tautic.aot
 [ -x "$java" ] || java=java
 [ "$java" != java ] && [ -f "$aot" ] || aot=
 exec "$java" ${aot:+"-XX:AOTCache=$aot" -Xlog:disable} \
-  -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "@classpath@" tautic.Main "$@"
+  --enable-native-access=ALL-UNNAMED -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "@classpath@" tautic.Main "$@"
