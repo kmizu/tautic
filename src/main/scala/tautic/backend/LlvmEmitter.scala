@@ -1371,7 +1371,8 @@ object LlvmEmitter {
     ("left", "Either", "Left"), ("right", "Either", "Right"), ("pair", "Pair", "Mk"),
     ("done", "Region", "Done"), ("cell_read", "Region", "Read"), ("cell_write", "Region", "Write")) ++
     List("Pure", "Raise", "Print", "PrintLine", "ReadLine", "ReadFile", "WriteFile", "GetArgs", "ReplaceFile",
-      "CompareReplace", "FoldLines", "ReadBoth", "StreamGroup", "Local").map(c => (s"io_$c", "IO", c))
+      "CompareReplace", "FoldLines", "ReadBoth", "StreamGroup", "Local", "Host").map(c => (s"io_$c", "IO", c)) ++
+    List("ReadInput", "PrintError", "SetExitCode", "GetEnv", "Now", "AppendFile", "DeleteFile", "ListFiles").map(c => (s"host_$c", "HostOp", c))
 
   /** The calling convention of `SLOW` functions in `value.c`. */
   private val Slow = {

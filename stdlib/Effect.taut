@@ -2,6 +2,7 @@ object Effect {
   import Prelude.*
   import List.*
   import Region.*
+  import Host.*
 
   // =========================================================================
   // Algebraic Effect Capabilities & Additive Effect Rows (`T + (E1, E2)!`)
@@ -15,6 +16,7 @@ object Effect {
   enum Async: Type { case Mk }
   enum FileSys: Type { case Mk }
   enum Args: Type { case Mk }
+  enum Process: Type { case Mk }
   enum Fail: Type { case Mk }
 
   enum EffAdd[Left, Right]: Type { case Mk }
@@ -46,6 +48,20 @@ object Effect {
   // Capability-Indexed Algebraic Effect Tree (Type0, 0-byte Proof Erasure!)
   // =========================================================================
 
+  // The capability that each request to the system needs.
+  def hostCapability(op: HostOp): Type = {
+    op match {
+      case HostOp.ReadInput => Console
+      case HostOp.PrintError(_) => Console
+      case HostOp.SetExitCode(_) => Process
+      case HostOp.GetEnv(_) => Process
+      case HostOp.Now => Process
+      case HostOp.AppendFile(_, _) => FileSys
+      case HostOp.DeleteFile(_) => FileSys
+      case HostOp.ListFiles(_) => FileSys
+    }
+  }
+
   enum Eff[E, Result]: Type {
     case Pure(value: Result)
     case PrintLine(ev: HasEff[Console](E), text: String, next: Unit => Eff[E, Result])
@@ -61,6 +77,7 @@ object Effect {
     case CompareReplace(ev: HasEff[FileSys](E), path: String, expected: String, content: String, next: Option[Bool] => Eff[E, Result])
     case GetArgs(ev: HasEff[Args](E), next: List[String] => Eff[E, Result])
     case Raise(ev: HasEff[Fail](E), message: String)
+    case Host(op: HostOp, ev: HasEff[hostCapability(op)](E), next: Option[List[String]] => Eff[E, Result])
   }
 
   // Smart constructors — `HasEff` evidence is synthesized automatically!
@@ -136,6 +153,54 @@ object Effect {
     Eff.Raise[E, A](prove, message)
   }
 
+  // The next line of standard input, or None at the end. `readLine` returns "" there.
+  def readInput[E]: Eff[E, Option[String]]
+    requires (HasEff[Console](E)) = {
+    Eff.Host[E, Option[String]](HostOp.ReadInput, prove, (r: Option[List[String]]) => Eff.Pure[E, Option[String]](replyText(r)))
+  }
+
+  // Writes a line to standard error.
+  def printError[E](own text: String): Eff[E, Unit]
+    requires (HasEff[Console](E)) = {
+    Eff.Host[E, Unit](HostOp.PrintError(text), prove, (r: Option[List[String]]) => Eff.Pure[E, Unit](Unit.Mk))
+  }
+
+  // The exit status when the program ends normally. False if it is not from 0 to 255.
+  def setExitCode[E](code: BigInt): Eff[E, Bool]
+    requires (HasEff[Process](E)) = {
+    Eff.Host[E, Bool](HostOp.SetExitCode(code), prove, (r: Option[List[String]]) => Eff.Pure[E, Bool](replyOk(r)))
+  }
+
+  // An environment variable.
+  def getEnv[E](own name: String): Eff[E, Option[String]]
+    requires (HasEff[Process](E)) = {
+    Eff.Host[E, Option[String]](HostOp.GetEnv(name), prove, (r: Option[List[String]]) => Eff.Pure[E, Option[String]](replyText(r)))
+  }
+
+  // Milliseconds since the start of 1970 in UTC.
+  def currentMillis[E]: Eff[E, BigInt]
+    requires (HasEff[Process](E)) = {
+    Eff.Host[E, BigInt](HostOp.Now, prove, (r: Option[List[String]]) => Eff.Pure[E, BigInt](replyNumber(r)))
+  }
+
+  // Adds text to the end of a file and creates the file if needed.
+  def appendFile[E](own path: String, own text: String): Eff[E, Bool]
+    requires (HasEff[FileSys](E)) = {
+    Eff.Host[E, Bool](HostOp.AppendFile(path, text), prove, (r: Option[List[String]]) => Eff.Pure[E, Bool](replyOk(r)))
+  }
+
+  // Deletes a file or an empty directory.
+  def deleteFile[E](own path: String): Eff[E, Bool]
+    requires (HasEff[FileSys](E)) = {
+    Eff.Host[E, Bool](HostOp.DeleteFile(path), prove, (r: Option[List[String]]) => Eff.Pure[E, Bool](replyOk(r)))
+  }
+
+  // The sorted names in a directory, or None if it cannot be read.
+  def listFiles[E](own path: String): Eff[E, Option[List[String]]]
+    requires (HasEff[FileSys](E)) = {
+    Eff.Host[E, Option[List[String]]](HostOp.ListFiles(path), prove, (r: Option[List[String]]) => Eff.Pure[E, Option[List[String]]](r))
+  }
+
   // Monadic bind — works directly with Tautic's `do { val x <- ... }` notation!
   def bind[E, A, B](own program: Eff[E, A], cont: A => Eff[E, B]): Eff[E, B] = {
     program match {
@@ -158,6 +223,8 @@ object Effect {
         Eff.CompareReplace[E, B](ev, p, old, c, (r: Option[Bool]) => bind[E, A, B](next(r), cont))
       case Eff.GetArgs(ev, next) => Eff.GetArgs[E, B](ev, (args: List[String]) => bind[E, A, B](next(args), cont))
       case Eff.Raise(ev, msg) => Eff.Raise[E, B](ev, msg)
+      case Eff.Host(op, ev, next) =>
+        Eff.Host[E, B](op, ev, (r: Option[List[String]]) => bind[E, A, B](next(r), cont))
     }
   }
 
@@ -192,6 +259,8 @@ object Effect {
         Eff.GetArgs[Row, A](subRowApply[Args, Sub, Row](sub, ev), (args: List[String]) => liftEffWith[Sub, Row, A](next(args), sub))
       case Eff.Raise(ev, msg) =>
         Eff.Raise[Row, A](subRowApply[Fail, Sub, Row](sub, ev), msg)
+      case Eff.Host(op, ev, next) =>
+        Eff.Host[Row, A](op, subRowApply[hostCapability(op), Sub, Row](sub, ev), (r: Option[List[String]]) => liftEffWith[Sub, Row, A](next(r), sub))
     }
   }
 
@@ -222,6 +291,8 @@ object Effect {
       case Eff.CompareReplace(ev, p, old, c, next) =>
         Eff.CompareReplace[E, A](ev, p, old, c, (r: Option[Bool]) => handleFail[E, A](next(r), onError))
       case Eff.GetArgs(ev, next) => Eff.GetArgs[E, A](ev, (args: List[String]) => handleFail[E, A](next(args), onError))
+      case Eff.Host(op, ev, next) =>
+        Eff.Host[E, A](op, ev, (r: Option[List[String]]) => handleFail[E, A](next(r), onError))
     }
   }
 
@@ -272,6 +343,8 @@ object Effect {
         forall (r: Option[Bool]) => effWP[E, A](k(r), success, failure)
       case Eff.GetArgs(_, k) =>
         forall (args: List[String]) => effWP[E, A](k(args), success, failure)
+      case Eff.Host(_, _, k) =>
+        forall (r: Option[List[String]]) => effWP[E, A](k(r), success, failure)
     }
   }
 
@@ -329,6 +402,10 @@ object Effect {
       case GetArgs(ev, k, ih) => {
         intros(h, args)
         exact(ih(args, h(args)))
+      }
+      case Host(op, ev, k, ih) => {
+        intros(h, r)
+        exact(ih(r, h(r)))
       }
     }
   }
@@ -467,6 +544,62 @@ object Effect {
     }
   }
 
+  def withoutFile(own files: List[FileEntry], borrow path: String): List[FileEntry] = {
+    files match {
+      case List.Nil => []
+      case List.Cons(entry, rest) =>
+        if (entry.path == path) withoutFile(rest, path) else List.Cons[FileEntry](entry, withoutFile(rest, path))
+    }
+  }
+
+  def existing(own content: Option[String]): String = {
+    content match {
+      case Option.None => ""
+      case Option.Some(text) => text
+    }
+  }
+
+  def fileExists(borrow content: Option[String]): Bool = {
+    content match {
+      case Option.None => false
+      case Option.Some(_) => true
+    }
+  }
+
+  // The simulated system has no environment variables and no directories. Its clock stays at 0.
+  def hostReply(borrow world: EffWorld, borrow op: HostOp, borrow canWrite: String => Bool): Option[List[String]] = {
+    op match {
+      case HostOp.ReadInput =>
+        world.stdin match {
+          case List.Nil => Option.None[List[String]]
+          case List.Cons(line, _) => Option.Some[List[String]]([line.clone])
+        }
+      case HostOp.PrintError(_) => Option.Some[List[String]]([])
+      case HostOp.SetExitCode(code) => if (exitCodeAllowed(code)) Option.Some[List[String]]([]) else Option.None[List[String]]
+      case HostOp.GetEnv(_) => Option.None[List[String]]
+      case HostOp.Now => Option.Some[List[String]](["0"])
+      case HostOp.AppendFile(p, _) => if (canWrite(p)) Option.Some[List[String]]([]) else Option.None[List[String]]
+      case HostOp.DeleteFile(p) =>
+        if (canWrite(p) && fileExists(fsRead(world.files, p))) Option.Some[List[String]]([]) else Option.None[List[String]]
+      case HostOp.ListFiles(_) => Option.None[List[String]]
+    }
+  }
+
+  def hostWorld(own world: EffWorld, own op: HostOp, borrow canWrite: String => Bool): EffWorld = {
+    op match {
+      case HostOp.ReadInput =>
+        world.stdin match {
+          case List.Nil => world
+          case List.Cons(_, rest) => EffWorld(world.args, rest, world.stdout, world.files)
+        }
+      case HostOp.AppendFile(p, text) =>
+        afterWrite(world, p, existing(fsRead(world.files, p)) ++ text, canWrite(p))
+      case HostOp.DeleteFile(p) =>
+        if (canWrite(p)) EffWorld(world.args, world.stdin, world.stdout, withoutFile(world.files, p)) else world
+      case _ => world
+    }
+  }
+
   def simulateBounded[E, A](own program: Eff[E, A], own world: EffWorld, own pending: List[String],
     borrow canRead: String => Bool, borrow canWrite: String => Bool, limit: Nat): EffResult[A] = {
     program match {
@@ -513,6 +646,8 @@ object Effect {
       }
       case Eff.GetArgs(_, k) =>
         simulateBounded[E, A](k(world.args.clone), world, pending, canRead, canWrite, limit)
+      case Eff.Host(op, _, k) =>
+        simulateBounded[E, A](k(hostReply(world, op, canWrite)), hostWorld(world, op, canWrite), pending, canRead, canWrite, limit)
     }
   }
 
@@ -612,6 +747,10 @@ object Effect {
         intros(w, acc, h)
         exact(ih(w.args, w, acc, h(w.args)))
       }
+      case Host(op, ev, k, ih) => {
+        intros(w, acc, h)
+        exact(ih(hostReply(w, op, canWrite), hostWorld(w, op, canWrite), acc, h(hostReply(w, op, canWrite))))
+      }
     }
   }
 
@@ -634,6 +773,15 @@ object Effect {
       (_: String) => true, (_: String) => false
     ) === EffResult[Unit](Either.Left[String, Unit]("Replace failed: " ++ path), world) = by {
     refl
+  }
+
+  property appendAddsText:
+    runEffect[EffAdd[Console, FileSys], Option[String]](do {
+      val a <- appendFile[EffAdd[Console, FileSys]]("log", "one ")
+      val b <- appendFile[EffAdd[Console, FileSys]]("log", "two")
+      readFile[EffAdd[Console, FileSys]]("log")
+    }, emptyWorld).outcome === Either.Right[String, Option[String]](Option.Some[String]("one two")) = by {
+    reflexivity
   }
 
   property fsWriteThenRead(files: List[FileEntry], content: String):

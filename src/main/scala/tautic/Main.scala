@@ -8,7 +8,7 @@ import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
 import tautic.kernel.Pretty
 import tautic.lsp.LspServer
-import tautic.runtime.{Runner, RuntimeHost, WebServer}
+import tautic.runtime.{HostOps, Runner, RuntimeHost, WebServer}
 import tautic.tactic.{ProofGoal, ProofSearch}
 import tautic.tooling.{CiReporters, DocGenerator, ProjectTooling}
 import tautic.ui.StudioServer
@@ -317,7 +317,7 @@ object Main {
       case Left(err) =>
         System.err.println(err)
         sys.exit(1)
-      case Right(_) => ()
+      case Right(_) => if (HostOps.exitCode != 0) sys.exit(HostOps.exitCode)
     }
   }
 

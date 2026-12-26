@@ -22,7 +22,11 @@ final case class RuntimeHost(
   readBoth: (String, String) => Option[(String, String)] = (_, _) => None,
   compareReplace: (String, String, String) => Option[Boolean] = (_, _, _) => None,
   streamGroup: (List[String], Int, String, (String, String) => Option[String]) => Either[String,String] =
-    (_, _, _, _) => Left("unsupported")
+    (_, _, _, _) => Left("unsupported"),
+  /** The next line of standard input, or None at its end. */
+  readInput: () => Option[String] = () => None,
+  /** The other requests of `Host.taut`: the name, then the arguments as text. */
+  request: (String, List[String]) => Option[List[String]] = (_, _) => None
 )
 
 object RuntimeHost {
@@ -33,6 +37,8 @@ object RuntimeHost {
     RuntimeHost(
       args = args,
       readLine = () => Option(stdinReader.readLine()).getOrElse(""),
+      readInput = () => Option(stdinReader.readLine()),
+      request = (op, args) => Option(HostOps.request(op, args*)).map(_.toList),
       print = s => { stdout.print(s); stdout.flush() },
       printLine = s => stdout.println(s),
       readFile = path =>
@@ -134,6 +140,10 @@ object Runner {
           val output = new Object
           val shared = host.copy(
             readLine = () => input.synchronized(host.readLine()),
+            readInput = () => input.synchronized(host.readInput()),
+            request = (op,args) => if (op.endsWith("File") || op == "ListFiles")
+                AtomicFiles.access(op != "ListFiles", () => host.request(op,args))
+              else output.synchronized(host.request(op,args)),
             print = s => output.synchronized(host.print(s)),
             printLine = s => output.synchronized(host.printLine(s)),
             readFile = p => AtomicFiles.access(false, () => host.readFile(p)),
@@ -312,6 +322,18 @@ object Runner {
           val ok = host.compareReplace(extractString(path), extractString(old), extractString(text))
           val reply = optionValue(Value.VInd("Bool", Nil), ok.map(b => Value.VCtor("Bool", if (b) "True" else "False", Nil)))
           cur = NbE.applyValue(kernelEnv, next, reply, fuel)
+
+        case Value.VCtor(`io`, "Host", args) if args.length >= 2 =>
+          val answer = args.collectFirst { case Value.VCtor("HostOp", op, fields) => (op, fields) } match {
+            case Some(("ReadInput", _)) => host.readInput().map(List(_))
+            case Some((op, fields)) => host.request(op, fields.map {
+              case Value.VZLit(n) => n.toString
+              case v => extractString(v)
+            })
+            case None => throw new IllegalStateException("invalid host request")
+          }
+          val reply = optionValue(Value.VInd("List", List(Value.VStrType)), answer.map(encodeStringList))
+          cur = NbE.applyValue(kernelEnv, args.last, reply, fuel)
 
         case Value.VCtor(`io`, "GetArgs", args) if args.nonEmpty =>
           val nextFn = args.last
