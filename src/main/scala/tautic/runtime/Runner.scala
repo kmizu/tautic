@@ -101,23 +101,23 @@ object Runner {
         } else if (total && env.kernelEnv.allPartialDefs.nonEmpty) {
           Left(s"Total run rejected: partial definitions: ${env.kernelEnv.allPartialDefs.toList.sorted.mkString(", ")}")
         } else if (env.kernelEnv.allAxiomsUsed.nonEmpty) {
-          tautic.extract.Erasure.extract(env).flatMap(_ => runEnv(env.kernelEnv, host))
+          tautic.extract.Erasure.extract(env).flatMap(_ => runEnv(env.kernelEnv, host, natives = FastDefinitions.evaluator(env)))
         } else {
-          runEnv(env.kernelEnv, host)
+          runEnv(env.kernelEnv, host, natives = FastDefinitions.evaluator(env))
         }
     }
   }
 
   /** `maxSteps` bounds the main program, and each parallel job separately. */
   def runEnv(checked: KernelEnv, host: RuntimeHost, simulated: Boolean = false,
-             maxSteps: Int = Int.MaxValue): Either[String, String] = {
+             maxSteps: Int = Int.MaxValue, natives: NbE.Natives = Map.empty): Either[String, String] = {
     // Checking never unfolds a `partial def`. Running a checked program has to.
     val kernelEnv = checked.copy(defs = checked.defs.map((name, d) => name -> (if (d.isPartial) d.copy(transparent = true) else d)))
     if (!kernelEnv.defs.contains("main")) {
       return Left("No `main` definition found. Define `def main: AppIO[Unit] = { ... }` (or any pure `def main = { ... }`).")
     }
     try {
-      val fuel = new NbE.Fuel(maxSteps)
+      val fuel = new NbE.Fuel(maxSteps, natives)
       val mainVal = NbE.evaluate(kernelEnv, Nil, Term.Const("main"), fuel) match {
         case Value.VCtor("Launch", "WithArgs", List(_, _, build))
             if kernelEnv.inductives.contains("Parallel") &&
@@ -161,7 +161,7 @@ object Runner {
               else (p,c) => AtomicFiles.access(true, () => host.replaceFile(p,c)),
             compareReplace = (p,a,b) => AtomicFiles.access(true, () => host.compareReplace(p,a,b)))
           val results = AtomicFiles.dispatch(limit, tasks, chunks, task => {
-            val budget = new NbE.Fuel(maxSteps)
+            val budget = new NbE.Fuel(maxSteps, natives)
             val action = NbE.applyValue(kernelEnv, task, Value.VCtor("Unit","Mk",Nil), budget)
             execEffect(kernelEnv, "Eff", action, shared, budget, child = true)
               .fold(msg => throw new RuntimeException(msg), extractString)

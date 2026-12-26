@@ -61,7 +61,10 @@ final case class FuelExceededException(message: String) extends RuntimeException
 object NbE {
   private val DefaultMaxSteps: Int = 2_000_000
 
-  final class Fuel(var remaining: Int = DefaultMaxSteps) {
+  /** Faster versions of `@ground` definitions for running a program. Checking never has any. */
+  type Natives = Map[String, List[Value] => Option[Value]]
+
+  final class Fuel(var remaining: Int = DefaultMaxSteps, val natives: Natives = Map.empty) {
     def consume(): Unit = {
       remaining -= 1
       if (remaining <= 0) {
@@ -320,8 +323,13 @@ object NbE {
                   case Eliminator.EApp(arg) => isGroundValue(arg)
                   case _                    => false
                 } =>
-            val unfoldedBody = evaluate(kernelEnv, Nil, d.body, fuel)
-            applySpine(kernelEnv, unfoldedBody, extendedSpine, fuel)
+            val native =
+              if (fuel.natives.isEmpty) None
+              else fuel.natives.get(constName).flatMap(f => f(extendedSpine.collect { case Eliminator.EApp(arg) => arg }))
+            native.getOrElse {
+              val unfoldedBody = evaluate(kernelEnv, Nil, d.body, fuel)
+              applySpine(kernelEnv, unfoldedBody, extendedSpine, fuel)
+            }
           case _ =>
             Value.VNeutral(NeutralHead.NConst(constName), extendedSpine)
         }
