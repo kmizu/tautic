@@ -107,6 +107,11 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
        |$functions
        |define i64 @taut_program() {
        |$entry}
+       |declare i32 @taut_main_entry(i32, ptr)
+       |define i32 @main(i32 %argc, ptr %argv) {
+       |  %r = call i32 @taut_main_entry(i32 %argc, ptr %argv)
+       |  ret i32 %r
+       |}
        |""".stripMargin + debug.fold("") { d =>
       val table = utf8(d.types) :+ 0.toByte
       s"""@taut_debug_types = constant [${table.length} x i8] c"${table.map(b => f"\\${b & 0xff}%02X").mkString}", !dbg !${d.table}
@@ -1368,7 +1373,8 @@ object LlvmEmitter {
     ("left", "Either", "Left"), ("right", "Either", "Right"), ("pair", "Pair", "Mk"),
     ("done", "Region", "Done"), ("cell_read", "Region", "Read"), ("cell_write", "Region", "Write")) ++
     List("Pure", "Raise", "Print", "PrintLine", "ReadLine", "ReadFile", "WriteFile", "GetArgs", "ReplaceFile",
-      "CompareReplace", "FoldLines", "ReadBoth", "StreamGroup", "Local").map(c => (s"io_$c", "IO", c))
+      "CompareReplace", "FoldLines", "ReadBoth", "StreamGroup", "Local", "Host").map(c => (s"io_$c", "IO", c)) ++
+    List("ReadInput", "PrintError", "SetExitCode", "GetEnv", "Now", "AppendFile", "DeleteFile", "ListFiles").map(c => (s"host_$c", "HostOp", c))
 
   /** The calling convention of `SLOW` functions in `value.c`. */
   private val Slow = {

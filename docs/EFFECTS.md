@@ -133,6 +133,51 @@ Use a trusted, existing local directory and a single writer. The host uses JVM `
 
 Simulation uses `canWrite` for the replacement decision. `replaceRejected` proves that denial leaves the simulated world unchanged. Custom `RuntimeHost` implementations must explicitly supply `replaceFile`, which otherwise returns false.
 
+## Requests to the system
+
+These operations exist in `Effect.taut` and, without the type argument, in `AppIO.taut`:
+
+| Operation | Capability | Result |
+|---|---|---|
+| `readInput[E]()` | `Console` | `Option[String]`: the next line, or None at the end of input. `readLine` returns an empty string there, like for a blank line. |
+| `printError[E](text)` | `Console` | Writes a line to standard error. |
+| `setExitCode[E](code)` | `Process` | The exit status when the program ends normally. Returns `false` if `code` is not from 0 to 255. |
+| `getEnv[E](name)` | `Process` | `Option[String]` |
+| `currentMillis[E]()` | `Process` | Milliseconds since the start of 1970 in UTC |
+| `appendFile[E](path, text)` | `FileSys` | Adds text to the end of a file. Creates the file and its directories if needed. |
+| `deleteFile[E](path)` | `FileSys` | Deletes a file or an empty directory. |
+| `listFiles[E](path)` | `FileSys` | `Option[List[String]]`: the names in a directory, sorted |
+
+```tautic
+import Prelude.*
+import AppIO.*
+
+partial def countLines(n: BigInt): AppIO[BigInt] = {
+  do {
+    val line <- readInput
+    line match {
+      case Option.None => pure[BigInt](n)
+      case Option.Some(_) => countLines(n + 1z)
+    }
+  }
+}
+
+partial def main: AppIO[Unit] = {
+  do {
+    val n <- countLines(0z)
+    if (n == 0z) {
+      do {
+        printError("no input")
+        val _ <- setExitCode(1z)
+        pure[Unit](Unit.Mk)
+      }
+    } else printLine(bigIntToString(n))
+  }
+}
+```
+
+They work in `tautic run`, LLVM output and JARs. `tautic compile` refuses a program that uses them with `--backend native`, `c` or `wasm`. In proofs, `effWP` covers every possible reply. The simulated system has no environment variables and no directories, its clock stays at 0, and it does not record standard error or the exit status.
+
 ## Streaming and cooperative updates
 
 `foldLines[E](path, seed, step)` requires `FileSys`. Each call to `step: String => String => Option[String]` receives the accumulator and the next line. `Some` continues, `None` cancels. The runtime closes the reader before the continuation runs. Cancellation and read failures both return `None`. An empty file returns `Some(seed)`. Use NUL-free UTF-8 with LF or CRLF. The final line can be unterminated. Memory depends on the longest line and the accumulator. See [StreamSum](../examples/StreamSum.taut).

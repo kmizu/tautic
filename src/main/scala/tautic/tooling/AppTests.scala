@@ -29,7 +29,14 @@ object AppTests {
         }
       }
       val host = RuntimeHost(args, () => input.nextOption().getOrElse(""),
-        s => output.append(s), s => output.append(s).append('\n'), p => files.get(p), write)
+        s => output.append(s), s => output.append(s).append('\n'), p => files.get(p), write,
+        readInput = () => input.nextOption(),
+        request = {
+          case ("PrintError", _) => Some(Nil)
+          case ("SetExitCode", List(code)) => Option.when(code.toIntOption.exists(n => n >= 0 && n <= 255))(Nil)
+          case ("AppendFile", List(p, text)) => Option.when(write(p, files.getOrElse(p, "") + text))(Nil)
+          case _ => None
+        })
       val errors = List.newBuilder[String]
       Runner.runEnv(kernel, host, appOnly = true) match {
         case Left(err) => errors += err

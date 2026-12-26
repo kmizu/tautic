@@ -1,0 +1,56 @@
+object Host {
+  import Prelude.*
+  import List.*
+
+  // =========================================================================
+  // Requests to the Operating System, shared by AppIO and Eff
+  // =========================================================================
+
+  enum HostOp: Type {
+    case ReadInput
+    case PrintError(text: String)
+    case SetExitCode(code: BigInt)
+    case GetEnv(name: String)
+    case Now
+    case AppendFile(path: String, text: String)
+    case DeleteFile(path: String)
+    case ListFiles(path: String)
+  }
+
+  // Every request is answered with None for a failure or with a list of strings.
+  def replyText(own reply: Option[List[String]]): Option[String] = {
+    reply match {
+      case Option.None => Option.None[String]
+      case Option.Some(values) =>
+        values match {
+          case List.Nil => Option.None[String]
+          case List.Cons(text, _) => Option.Some[String](text)
+        }
+    }
+  }
+
+  def replyOk(borrow reply: Option[List[String]]): Bool = {
+    reply match {
+      case Option.None => false
+      case Option.Some(_) => true
+    }
+  }
+
+  def replyNumber(own reply: Option[List[String]]): BigInt = {
+    replyText(reply) match {
+      case Option.None => 0z
+      case Option.Some(text) => strToBigInt(text)
+    }
+  }
+
+  def exitCodeAllowed(code: BigInt): Bool = { (0z <= code) && (code <= 255z) }
+
+  // =========================================================================
+  // Verified Properties (100% Axiom-Free)
+  // =========================================================================
+
+  property replyTextOfOne(text: String):
+    replyText(Option.Some[List[String]]([text])) === Option.Some[String](text) = by { refl }
+
+  property emptyReplySucceeds: replyOk(Option.Some[List[String]]([])) === true = by { refl }
+}
