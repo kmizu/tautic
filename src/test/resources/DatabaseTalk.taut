@@ -7,7 +7,8 @@ object DatabaseTalk {
   import Result.*
   import Bytes.*
   import AppIO.*
-  import PostgresWire.*
+  import Float.*
+  import Sql.*
   import Postgres.*
 
   // Talks to a real server. The arguments are its address and the size of a large result.
@@ -16,6 +17,7 @@ object DatabaseTalk {
     value match {
       case SqlValue.SqlNull => "null"
       case SqlValue.SqlInt(n) => s"${n}"
+      case SqlValue.SqlFloat(x) => floatText(x)
       case SqlValue.SqlBool(b) => if (b) "yes" else "no"
       case SqlValue.SqlText(s) => "'" ++ s ++ "'"
       case SqlValue.SqlBytes(b) => s"${bytesSize(b)} bytes"
@@ -31,7 +33,7 @@ object DatabaseTalk {
     result match {
       case Result.Err(error) => shownError(error)
       case Result.Ok(table) => {
-        val names = strJoin(",", map[DbColumn, String]((c: DbColumn) => c.name.clone, table.columns.clone))
+        val names = strJoin(",", table.columns.clone)
         val rows = map[List[SqlValue], String]((row: List[SqlValue]) => strJoin(",", map[SqlValue, String]((v: SqlValue) => shownValue(v), row)), table.rows.clone)
         s"${table.count} [${names}] " ++ strJoin(" | ", rows)
       }
@@ -88,6 +90,7 @@ object DatabaseTalk {
       ask(db.clone, "SELECT $1::text AS t, $2::bigint AS n, $3::bool AS b, $4::text AS none, $5::bytea AS raw, 1.50 AS dec, DATE '2026-12-26' AS day",
         [SqlValue.SqlText("'; DROP TABLE account; -- é😀"), SqlValue.SqlInt(-9007199254740993), SqlValue.SqlBool(true), SqlValue.SqlNull, SqlValue.SqlBytes(bytesOf([0z, 255z, 92z]))])
       ask(db.clone, "SELECT $1::bytea = decode('00ff5c', 'hex')", [SqlValue.SqlBytes(bytesOf([0z, 255z, 92z]))])
+      ask(db.clone, "SELECT $1::float8 AS a, -1.5e300::float8 AS b, 'NaN'::float4 AS c, '-Infinity'::float8 AS d", [SqlValue.SqlFloat(0.1)])
       ask(db.clone, "SELECT * FROM account ORDER BY name", [])
       ask(db.clone, "INSERT INTO account VALUES ($1, $2)", [SqlValue.SqlText("a"), SqlValue.SqlInt(1)])
       ask(db.clone, "SELEC 1", [])

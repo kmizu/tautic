@@ -69,6 +69,7 @@ class DatabaseSuite extends FunSuite {
     s"""done
       |1 [t,n,b,none,raw,dec,day] ''; DROP TABLE account; -- é😀',-9007199254740993,yes,null,3 bytes,'1.50','2026-12-26'
       |1 [?column?] yes
+      |1 [a,b,c,d] 0.1,-1.5e300,NaN,-Infinity
       |2 [name,money] 'a',100 | 'b',0
       |23505 duplicate key value violates unique constraint "account_pkey" (Key (name)=(a) already exists.)
       |42601 syntax error at or near "SELEC"
