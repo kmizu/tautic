@@ -9,7 +9,7 @@
 ```bash
 sbt test                             # カーネルを含むすべてのテスト
 sbt kernel/test                      # カーネル単体の健全性テスト
-sbt "run verify-project . --strict"  # すべての .taut ファイルを公理 0 で検証
+sbt "run verify-project . --strict --classical"  # すべての .taut ファイルを検証
 sbt verifyLean                       # カーネルを Lean 4 のモデルと照合
 ```
 

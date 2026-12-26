@@ -102,7 +102,7 @@ try {
 
 ~~~powershell
 sbt "testOnly tautic.backend.CheckedTasksSuite"
-.\bin\tautic.cmd verify-project . --strict
+.\bin\tautic.cmd verify-project . --strict --classical
 ~~~
 
 テストはインタープリタで読み書きの呼び出し回数を確認し、JVM と C コンパイラがある環境のネイティブ版では一時ディレクトリのファイル内容と終了コードを照合する。

@@ -36,9 +36,9 @@ jobs:
       - name: Run tests including LLVM, native C and standalone JAR parity
         if: matrix.check == 'tests'
         run: sbt -batch test
-      - name: Check the entire project without axioms
+      - name: Check the entire project without unexpected axioms
         if: matrix.check == 'sources'
-        run: sbt -batch "run verify-project . --strict"
+        run: sbt -batch "run verify-project . --strict --classical"
       - name: Check formatting
         if: matrix.check == 'sources'
         run: sbt -batch "run fmt --check ."
@@ -49,11 +49,11 @@ jobs:
         if: matrix.check == 'sources'
         shell: bash
         run: |
-          bash bin/tautic verify-project stdlib --strict --total
+          bash bin/tautic verify-project stdlib --strict --classical --total
           for source in examples/*.taut; do
             # This tutorial intentionally demonstrates partial def.
             if [[ "$source" != examples/AdvancedRecursion.taut ]]; then
-              bash bin/tautic check "$source" --strict --total
+              bash bin/tautic check "$source" --strict --classical --total
             fi
           done
       - name: Compare the results of the Tautic, Go and Rust benchmarks

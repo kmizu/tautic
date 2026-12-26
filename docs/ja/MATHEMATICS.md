@@ -53,6 +53,28 @@ Monoid ────────────────────────�
 
 [BinaryField.taut](https://kmizu.github.io/tautic/playground/?file=examples/BinaryField.taut) では XOR と AND を演算とする二元体を構成し、最後に体の一般定理を適用する。XOR の else 節を x に書き換えると、単位元の法則が崩れるのを確認できる。
 
+## 古典論理と商
+
+[Classical.taut](../../stdlib/Classical.taut) は 3 つの公理を宣言する。標準ライブラリでこれを使うのは、ほかに [Quotient.taut](../../stdlib/Quotient.taut) だけ。
+
+| 公理 | 主張 |
+| --- | --- |
+| `funext` | すべての点で一致する関数は等しい |
+| `propext` | 互いに含意する命題は等しい |
+| `choice` | 存在すると分かっている値を一つ選べる |
+
+排中律は Lean と同じく定理になる。`excludedMiddle(P)` が `P \/ ~P` を証明し、`byContradiction`、`notForall`、`choiceFunction` がそこから導かれる。
+
+商は、関係する値どうしを等しくする。関係は `Setoid` として書く。
+
+- `quotient(s, a)` は `a` を代表とする値。
+- `quotientEqual` は関係する値を等しい値に変え、`quotientExact` はその逆を示す。
+- `lift(s, f, respects, q)` は、関係する値に同じ結果を返す関数を商に適用する。`liftOf` は、その結果が `f` と一致することを示す。
+
+[ClassicalLogic.taut](../../examples/ClassicalLogic.taut) では、この方法で順序のない対を定義し、「酒飲みの逆説」も証明する。
+
+`--strict` はこれらの公理を拒否する。`--classical` を付けるか、`tautic.toml` の `[project]` に `classical = true` と書くと、この 3 つだけを許可する。`#axioms(name)` は、定理が使う公理を表示する。証明では自由に使えるが、プログラムの計算には使えない。`main` が選択した値を必要とすると、`run` と `compile` はエラーになる。カーネルに商の計算規則はないので、`liftOf` は計算ではなく、書き換えに使う等式になる。
+
 ## 証明図の読み方
 
 Playground または VS Code の InfoView で [Welcome.taut](https://kmizu.github.io/tautic/playground/?file=Welcome.taut&step=6) の `swapProof` にある `split` を選ぶ。下の結論から上の二つの前提に向かって読もう。式を選ぶと対応するタクティクに移動する。図の矢印で証明内を前後に移動し、「適用後」でその手の結果を確認できる。長い式は図を広げて読む。角括弧は新しく導入した仮定を示す。チェックはカーソルが通過した手を表す。定理全体の検証状態は別に表示される。

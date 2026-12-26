@@ -55,3 +55,4 @@ Tautic は **de Bruijn 基準（de Bruijn criterion）** に基づいて設計�
 7. **公理・`sorry` の推移的追跡（`Env.scala`）**
    - `KernelEnv` は検証済みのすべての定義・性質について `axiomsUsed` を推移的に追跡します。
    - `--strict` チェックおよび厳密コード抽出は、依存関係内のどこかに `axiom` または `sorry` が含まれていた場合に失敗します。
+   - `--strict --classical` は、[Classical](../../stdlib/Classical.taut) の 3 つの公理だけを許可します。名前だけでなく主張も比べるので、同じ名前の別の公理は失敗します。
