@@ -49,8 +49,7 @@ object LineCount {
 - Keep decisions in pure functions and leave only input and output in `AppIO`. Then the pure part can have properties.
 - For streams, atomic file replacement and parallel jobs, use `Effect.*`, `Resources.*` and `CheckedTasks.*`. Look at them with `search` and `module`.
 - Files that are not text: `readBytes(path): AppIO[Option[Bytes]]`, `writeBytes(path, bytes): AppIO[Bool]`. Also `randomBytes(count)`. Import `Bytes.*` for `bytesSize`, `bytesGet`, `bytesSlice`, `textBytes`, `bytesText`.
-- TCP: `Net.*` with `Sockets.*`, `Bytes.*` and `Result.*`: `netConnect(host, port, timeout)`, `netListen(host, port)`, `netAccept(listener, timeout)`, `netRead(connection, limit, timeout)` (empty at the end), `netWrite(connection, bytes, timeout)`, `netClose(connection)`. A server for many connections waits with `netReady(reading, writing, timeout)`, as `examples/EchoServer.taut` does. Its main loop is `loopIO(state, step)`, which needs no `partial def`: `step` returns `Option.Some(next)` to go on and `Option.None` to stop. Timeouts are in milliseconds, 0 for none. Errors are texts such as `"timeout"`. For `Eff` import `NetEffect.*` instead. There is no TLS yet.
-- C libraries: `foreign "sqlite3" type Db closed by sqlite3_close`, `foreign "sqlite3" def sqlite3_errmsg(borrow db: Db): String`, then `callC(sqlite3_errmsg(db))` returns a `Result[String, ...]` (`Foreign.*`, or `ForeignEffect.*` for `Eff`). Nothing checks the types against the C header. Start from `examples/SqliteNotes.taut`. Only `run`, `--backend jvm` and `--backend llvm` support it.
+- TCP, HTTP, PostgreSQL, SQLite and C libraries: see the page `services`.
 
 ## Data
 
@@ -59,10 +58,6 @@ object LineCount {
 - Patterns: `Regex` (`regexChecked("\\d+", by { refl })`, `regexFind`, `regexFindAll`, `regexReplace`, `regexSplit`). No lookaround and no back-references.
 - Floating point: `Float` (`Float64`, `1.5`, `+ - * /`, `<`, `floatOf`, `parseFloat`, `floatText`, `floatFixed`, `floatSqrt`). There is no `sin`, `exp` or `log`. Convert integers with `floatOf(n)`. `BigInt` and `Float64` do not mix.
 - Dates and times: `Calendar`, `Time` (`parseDateTime`, `formatDateTimeAs`, `httpDate`, `parseDuration`). A point in time is milliseconds since 1970 in UTC.
-- HTTP/1.1 messages: `Http` (`httpFeed`, `requestBytes`, `responseBytes`, `parseUrl`) on `Bytes`. Send and receive them with `Net.*`.
-- HTTP server: `HttpServer.*` (`httpStart(httpOptions(port), state)`, then `httpServe(server, handler)`; `webHandler` runs the `handle` of a `WebApp`). Start from `examples/NoteServer.taut`. HTTP client: `HttpClient.*` (`httpGet(address)`, `httpPost(address, contentType, text)`, `httpStatus(message)`). No `https` yet.
-- PostgreSQL: `Postgres.*` with `Sql.*`: `dbOpen(dbConfig(user, password, database))`, `dbQuery(db, "... WHERE id = $1", [SqlValue.SqlInt(id)])` gives a `DbTable` with `rows` and `count`, `dbTransaction(db, action)`, `dbRunMany`, `dbClose`. Errors have an SQLSTATE in `code`. Compile with `--backend llvm`: a login with a password is too slow elsewhere. No TLS yet.
-- SQLite: `Sqlite.*` with `Sql.*`: `sqliteOpen(path)`, `sqliteQuery(db, "... WHERE id = ?", [SqlValue.SqlInt(id)])` gives a `DbTable`, `sqliteTransaction(db, action)`, `sqliteRunMany`, `sqliteRun` for scripts, `sqliteClose`. Needs the installed library, and `libsqlite3-dev` for `--backend llvm`.
 - Digests: `Hash` (`sha256Text`, `hmacSha256`, `crc32`), and `Bits` for 64-bit words.
 - Also `Csv`, `CsvTable`, `StrMap` (map with string keys), `IdMap`, `Decimal`, `Calendar`, `Config`, `Sequence` (more list functions), `Ordering` (`listSortBy`, `listSortOn`, `thenBefore`), `Division` (`divMod` with its laws).
 
