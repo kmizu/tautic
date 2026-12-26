@@ -431,6 +431,85 @@ class LlvmSuite extends FunSuite {
     }
   }
 
+  /** The command that runs a program with this backend, or with the evaluator. */
+  private def command(file: Path, dir: Path, backend: Option[CompileBackend]): List[String] = backend match {
+    case Some(CompileBackend.Llvm) => List(build(file, dir.resolve("app")).toString)
+    case Some(other) =>
+      List("java", "-jar", NativeCompiler.compile(file, paths, dir.resolve("app"), other).fold(e => fail(e), identity).outputPath.toString)
+    case None => List("java", "-Xss512m", "-cp", sys.props("java.class.path"), "tautic.Main", "run", file.toString, "--")
+  }
+
+  private def talkHttp(port: Int): Unit = {
+    import java.net.http.{HttpClient, HttpRequest, HttpResponse}
+    val client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()
+    def ask(method: String, path: String, body: String = "", expect: Boolean = false): HttpResponse[String] =
+      client.send(HttpRequest.newBuilder(java.net.URI.create(s"http://127.0.0.1:$port$path")).expectContinue(expect)
+        .timeout(java.time.Duration.ofSeconds(30)).method(method, HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString())
+    /** Sends text on a new connection and returns everything until the server closes it. */
+    def raw(parts: String*): String = {
+      val socket = new java.net.Socket("127.0.0.1", port)
+      try {
+        socket.setSoTimeout(30000)
+        for (part <- parts) { socket.getOutputStream.write(part.getBytes(UTF_8)); socket.getOutputStream.flush(); Thread.sleep(20) }
+        new String(socket.getInputStream.readAllBytes(), UTF_8)
+      } finally socket.close()
+    }
+    val first = ask("GET", "/count")
+    assertEquals((first.statusCode, first.body), (200, "1"))
+    assert(first.headers.firstValue("date").isPresent)
+    val echo = ask("POST", "/echo", "héllo" * 10000, expect = true)
+    assertEquals((echo.statusCode, echo.body), (201, "POST " + "héllo" * 10000))
+    val head = ask("HEAD", "/count")
+    assertEquals((head.statusCode, head.body, head.headers.firstValue("content-length").get), (200, "", "1"))
+    val moved = ask("GET", "/move")
+    assertEquals((moved.statusCode, moved.headers.firstValue("location").get), (303, "/count"))
+    assertEquals(ask("GET", "/wrong").statusCode, 500)
+    assertEquals(ask("POST", "/echo", "x" * 100001).statusCode, 413)
+    // Two requests at once, and the second one in pieces.
+    val both = raw("GET /count HTTP/1.1\r\nHost: a\r\n\r\nGET /none HT", "TP/1.1\r\nHost: a\r\nConnec", "tion: close\r\n\r\n")
+    assertEquals("HTTP/1\\.1 (\\d+)".r.findAllMatchIn(both).map(_.group(1)).toList, List("200", "404"), both)
+    // An idle connection is closed after a second, and invalid input gets an answer.
+    assertEquals(raw(), "")
+    assert(raw("GET /count HTTP/1.1\r\n\r\n").startsWith("HTTP/1.1 400 "))
+    // More connections than the server has places for: the idle ones make room.
+    val idle = List.fill(6)(new java.net.Socket("127.0.0.1", port))
+    try assertEquals(ask("GET", "/count").statusCode, 200) finally idle.foreach(_.close())
+    assertEquals(ask("GET", "/stop").body, "bye")
+  }
+
+  for ((name, backend) <- List("LLVM output" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None)) {
+    test(s"an HTTP server and client in $name work with those of Java") {
+      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      withLargeStack { dir =>
+        val program = command(resources.resolve("HttpTalk.taut"), dir, backend)
+        val server = new ProcessBuilder((program :+ "serve")*).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        try {
+          val lines = server.inputReader(UTF_8)
+          talkHttp(CompletableFuture.supplyAsync(() => lines.readLine()).get(60, TimeUnit.SECONDS).trim.toInt)
+          assertEquals(lines.readLine(), "9 requests")
+          assertEquals(server.waitFor(), 0)
+        } finally server.destroyForcibly()
+
+        val other = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        other.createContext("/", { exchange =>
+          val body = exchange.getRequestBody.readAllBytes()
+          val path = exchange.getRequestURI.getPath
+          val answer = if (path == "/large") Array.fill(300000)('z'.toByte) else (exchange.getRequestMethod + " ").getBytes(UTF_8) ++ body
+          // The size 0 makes Java send chunks.
+          exchange.sendResponseHeaders(if (path == "/none") 404 else 200, if (path == "/large") 0 else answer.length)
+          exchange.getResponseBody.write(answer)
+          exchange.close()
+        })
+        other.start()
+        val port = other.getAddress.getPort
+        try assertEquals(execute((program ++ List("/a?b=c", "/none", "/echo", "/large").map(p => s"http://127.0.0.1:$port$p")
+            ++ List("https://127.0.0.1/", "ftp://a/", "http://127.0.0.1:1/"))*)._2.replace("\r\n", "\n"),
+          s"200 4 GET \n404 4 GET \n200 11 POST héllo\n200 300000 ${"z" * 20}\nhttps is not supported\ninvalid address\nrefused\n")
+        finally other.stop(0)
+      }
+    }
+  }
+
   llvm("a server shows its output through a pipe and answers several connections") { dir =>
     val server = new ProcessBuilder(build(Path.of("examples", "EchoServer.taut"), dir.resolve("app")).toString).start()
     try {

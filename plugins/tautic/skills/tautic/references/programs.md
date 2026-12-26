@@ -59,6 +59,7 @@ object LineCount {
 - Floating point: `Float` (`Float64`, `1.5`, `+ - * /`, `<`, `floatOf`, `parseFloat`, `floatText`, `floatFixed`, `floatSqrt`). There is no `sin`, `exp` or `log`. Convert integers with `floatOf(n)`. `BigInt` and `Float64` do not mix.
 - Dates and times: `Calendar`, `Time` (`parseDateTime`, `formatDateTimeAs`, `httpDate`, `parseDuration`). A point in time is milliseconds since 1970 in UTC.
 - HTTP/1.1 messages: `Http` (`httpFeed`, `requestBytes`, `responseBytes`, `parseUrl`) on `Bytes`. Send and receive them with `Net.*`.
+- HTTP server: `HttpServer.*` (`httpStart(httpOptions(port), state)`, then `httpServe(server, handler)`; `webHandler` runs the `handle` of a `WebApp`). Start from `examples/NoteServer.taut`. HTTP client: `HttpClient.*` (`httpGet(address)`, `httpPost(address, contentType, text)`, `httpStatus(message)`). No `https` yet.
 - Digests: `Hash` (`sha256Text`, `hmacSha256`, `crc32`), and `Bits` for 64-bit words.
 - Also `Csv`, `CsvTable`, `StrMap` (map with string keys), `IdMap`, `Decimal`, `Calendar`, `Config`, `Sequence` (more list functions), `Ordering` (`listSortBy`, `listSortOn`, `thenBefore`), `Division` (`divMod` with its laws).
 

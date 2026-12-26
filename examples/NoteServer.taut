@@ -1,0 +1,53 @@
+object NoteServer {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Option.*
+  import Result.*
+  import Bytes.*
+  import Json.*
+  import AppIO.*
+  import Web.*
+  import Http.*
+  import HttpServer.*
+
+  // Notes in memory, served over HTTP until the program is stopped:
+  //   tautic compile examples/NoteServer.taut --backend llvm -o notes && ./notes 8000
+  //   curl http://127.0.0.1:8000/notes
+  //   curl -d 'Buy milk' http://127.0.0.1:8000/notes
+
+  def notesJson(borrow notes: List[String]): String = {
+    jsonEncode(jArr(map[String, Json]((note: String) => Json.JStr(note), notes.clone)))
+  }
+
+  def answerNotes(own notes: List[String], own request: HttpRequest): StepOut[List[String]] = {
+    if (request.path != "/notes") StepOut(notes, HttpResponse(404, "text/plain; charset=utf-8", "Not found\n"))
+    else request.method match {
+      case HttpMethod.Post => {
+        val more = notes ++ [request.body.clone]
+        val text = notesJson(more)
+        StepOut(more, HttpResponse(201, "application/json", text))
+      }
+      case _ => {
+        val text = notesJson(notes)
+        StepOut(notes, HttpResponse(200, "application/json", text))
+      }
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      val port = args match { case text :: _ => strToBigInt(text) case [] => 8000z }
+      val started <- httpStart(httpOptions(port), [])
+      started match {
+        case Result.Err(reason) => printError("listen: " ++ reason)
+        case Result.Ok(server) => do {
+          printLine(s"listening at http://127.0.0.1:${server.listener.port}/notes")
+          httpServe(server, (state: List[String]) => (call: HttpCall) =>
+            webHandler((notes: List[String]) => (request: HttpRequest) => answerNotes(notes, request), state, call))
+        }
+      }
+    }
+  }
+}

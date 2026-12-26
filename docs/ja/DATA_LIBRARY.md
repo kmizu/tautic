@@ -66,6 +66,8 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [CsvTable](../../stdlib/CsvTable.taut) | `parseCsv`, `parseCsvBounded`, `renderCsv` | カンマ、二重引用符のエスケープ、引用符内の改行、CR・LF・CRLF、空欄に対応。出力は全セルを引用する。各行に少なくとも 1 セル必要。 |
 | [Bytes](../../stdlib/Bytes.taut) | `bytesOf`, `bytesSize`, `bytesGet`, `bytesSlice`, `bytesConcat`, `bytesIndexOf`, `textBytes`, `bytesText` | 通信の内容などを表す、0 から 255 までの数の列。`bytesGet` は範囲外で -1 を返す。 |
 | [Http](../../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 のメッセージ。[HTTP](#http)を参照。 |
+| [HttpServer](../../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | 多数の接続を扱う[サーバー](#http-のサーバーとクライアント) |
+| [HttpClient](../../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpStatus` | サーバーへの[要求](#http-のサーバーとクライアント) |
 | [Records](../../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | 列名は完全一致。空の列名、重複、列数の不一致を拒否。引用符内の改行をまたいでもヘッダを 1 件目として数える。 |
 | [Json](../../stdlib/Json.taut) | `jsonParse`、`jsonParseBounded`、`jsonEncode`、`jObj`、`jArr`、`jDecimal`、`jScaled` | JSON を読み書きする。[JSON](#json)を参照。 |
 | [JsonDecode](../../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | JSON を自分の型に変換する。取得対象のキーの重複を拒否し、欠落と null を区別。エラー箇所は JSON Pointer で表示。 |
@@ -144,6 +146,42 @@ def tomorrow(now: BigInt): String = {
 `Content-Length` と `Transfer-Encoding` の両方がある要求のように、サーバーによって読み方が変わるものは拒否します。`requestBytes` と `responseBytes` は本文の大きさを書き加え、ヘッダーに改行があると None を返します。
 
 `webRequest` と `webResponseBytes` は、メッセージを `WebApp` の `handle` 関数につなぎます。HTTP/2、圧縮した本文、`chunked` 以外の転送符号化は扱えません。
+
+### HTTP のサーバーとクライアント
+
+`HttpServer` は、1 つのスレッドで多数の接続を扱います。LLVM 出力、JAR、`tautic run` で動きます。`httpServe` に渡す関数は、プログラムの状態と要求を受け取り、新しい状態と応答を返します。
+
+```scala
+def main: AppIO[Unit] = {
+  do {
+    val started <- httpStart(httpOptions(8000), 0z)
+    started match {
+      case Result.Ok(server) => httpServe(server, (seen: BigInt) => (call: HttpCall) =>
+        pure(textAnswer(seen + 1, 200, "text/plain", s"Visitor ${seen + 1}")))
+      case Result.Err(reason) => printError(reason)
+    }
+  }
+}
+```
+
+- 関数は、メッセージとクライアントのアドレスを持つ `HttpCall` を受け取ります。中で入出力もできます。関数が終わるまで、ほかのクライアントは待ちます。
+- `httpOptions` の設定では、同じコンピューターからの接続だけを受け付けます。上限は接続 1000 本、待ち時間 30 秒、本文 10 MB です。`HttpOptions` で変えられます。
+- `httpServe` は、プログラムが止められるまで動き続けます。ほかの条件で終わるには、`httpRound` を [`loopIO`](EFFECTS.md) で繰り返し、最後に `httpStop` を呼びます。
+- `webHandler` は [`WebApp`](WEB_APPS.md) の `handle` 関数を動かします。`handle` についての証明は、このサーバーでもそのまま成り立ちます。例は [NoteServer](../../examples/NoteServer.taut) です。
+
+`HttpClient` は、要求ごとに 1 つの接続を使います。
+
+```scala
+do {
+  val got <- httpGet("http://127.0.0.1:8000/")
+  got match {
+    case Result.Ok(message) => printLine(s"${httpStatus(message)}: ${getOrElse(bytesText(message.body), "not text")}")
+    case Result.Err(reason) => printError(reason)
+  }
+}
+```
+
+404 のような状態コードはエラーではなく、応答として返ります。リダイレクトは追いません。TLS にはまだ対応していないので、`https` のアドレスはエラーになります。外部に公開するサーバーでは、手前に nginx などのプロキシを置いてください。
 
 ### 配列と辞書
 
