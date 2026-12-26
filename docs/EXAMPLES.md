@@ -40,6 +40,7 @@ tautic check examples/VerifiedSort.taut --strict
 | [SalesReport](../examples/SalesReport.taut), [StockCheck](../examples/StockCheck.taut) | Data processing with test scenarios and the [data library](DATA_LIBRARY.md) |
 | [SqliteNotes](../examples/SqliteNotes.taut) | A database through the [C library](C_FUNCTIONS.md) SQLite |
 | [NoteServer](../examples/NoteServer.taut) | An [HTTP server](DATA_LIBRARY.md#http-servers-and-clients) that compiles to a native executable |
+| [SimulatedNote](../examples/SimulatedNote.taut) | A program that uses the clock and a file, proved in a [simulated computer](EFFECTS.md#simulating-a-whole-computer) |
 | [VerifiedNote](../examples/VerifiedNote.taut) | A file write that handles a refused write |
 | [VerifiedQuota](../examples/VerifiedQuota.taut) | A quota proved never to be exceeded, with a [model check](NATIVE_AND_MODEL_CHECKING.md) and file output |
 | [StreamSum](../examples/StreamSum.taut), [VerifiedCheckpoint](../examples/VerifiedCheckpoint.taut) | Reading line by line, and resuming after an interruption |
@@ -60,6 +61,7 @@ tautic check examples/VerifiedSort.taut --strict
 
 | Example | What it shows |
 | --- | --- |
+| [Sales server](../examples/sales-server/README.md) | A project that imports CSV and answers over HTTP, with a proof that its totals are complete |
 | [VerifiedWebApp](../examples/VerifiedWebApp.taut), [VerifiedTaskTrackerApp](../examples/VerifiedTaskTrackerApp.taut) | [Web applications](WEB_APPS.md) served with `tautic serve-web` |
 | [VerifiedBookingApp](../examples/VerifiedBookingApp.taut) | Bookings and payments that survive retries, split over [Core](../examples/BookingCore.taut), [Replay](../examples/BookingReplay.taut), [Accounting](../examples/BookingAccounting.taut) and [Payments](../examples/BookingPayments.taut) |
 | [VerifiedEcommerceApp](../examples/VerifiedEcommerceApp.taut), [VerifiedEscrowApp](../examples/VerifiedEscrowApp.taut), [VerifiedPayroll](../examples/VerifiedPayroll.taut) | Business rules with proofs |

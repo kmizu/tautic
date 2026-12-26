@@ -173,7 +173,7 @@ partial def main: AppIO[Unit] = {
 
 終わる時が決まっていない繰り返しも、`loopIO(state, step)` を使えば `partial def` なしで書けます。`step` は状態を受け取り、続けるなら `Option.Some(次の状態)`、やめるなら `Option.None` を返す処理です。繰り返しは最大でも 2^62 回で終わるので、`--total` の検査に通ります。実際のプログラムがこの回数に届くことはありません。
 
-`tautic run`、LLVM 出力、JAR で動きます。`--backend native`、`c`、`wasm` では、これらを使うプログラムのコンパイルを断ります。証明では、`effWP` があらゆる返答を扱います。シミュレーションのシステムには環境変数もディレクトリーもなく、時計は0のままです。標準エラー出力と終了コードは記録しません。
+`tautic run`、LLVM 出力、JAR で動きます。`--backend native`、`c`、`wasm` では、これらを使うプログラムのコンパイルを断ります。証明では、`effWP` があらゆる返答を扱います。`runEffect` には環境変数も時計もディレクトリーもありません。これらを使うプログラムには、[コンピューター全体のシミュレーション](#コンピューター全体のシミュレーション)を使います。
 
 C のライブラリの関数も操作として呼び出せます。[C の関数を呼ぶ](C_FUNCTIONS.md)を参照してください。
 
@@ -195,7 +195,7 @@ C のライブラリの関数も操作として呼び出せます。[C の関数
 
 `timeout` の単位はミリ秒で、0 なら制限しません。結果はどれも `Result[String, ...]` です。エラーは、どのシステムでも次のどれかの文字列になります。`timeout`、`refused`、`unknown host`、`unreachable`、`in use`、`denied`、`closed`、`invalid`、`untrusted`、`unavailable`、`failed`。意味は [Sockets.taut](../../stdlib/Sockets.taut) にあります。
 
-[EchoServer](../../examples/EchoServer.taut) は、`netReady` と `loopIO` を使って多数の接続を同時に扱うサーバーの例です。`tautic test` とシミュレーションにはネットワークがなく、`unavailable` を返します。
+[EchoServer](../../examples/EchoServer.taut) は、`netReady` と `loopIO` を使って多数の接続を同時に扱うサーバーの例です。ネットワークなしで試すには、[シミュレーション](#コンピューター全体のシミュレーション)を使います。
 
 ### TLS
 
@@ -234,6 +234,52 @@ do {
 | JAR と `tautic run` | Java | Java の設定 |
 
 対応しているのはクライアント側だけです。外部に公開するサーバーでは、手前に nginx などのプロキシを置いてください。
+
+## コンピューター全体のシミュレーション
+
+シミュレーションの中のコンピューターは、ファイル、時計、環境変数、通信を持ちます。サーバーも含めてプログラム全体をその中で実行でき、結果は値になります。`AppIO` のプログラムは `SimulateApp.taut` の `simulateApp(program, world)`、`Eff` のプログラムは `SimulateEffect.taut` の `simulateEffect[E, A](program, world)` で実行します。
+
+```scala
+import Prelude.*
+import List.*
+import String.*
+import Option.*
+import Result.*
+import Bytes.*
+import Simulation.*
+import SimulateApp.*
+import AppIO.*
+
+def note: AppIO[Unit] = {
+  do {
+    val at <- currentMillis
+    val home <- getEnv("HOME")
+    val ok <- appendFile("log.txt", s"${at} ${getOrElse(home, "?")}\n")
+    if (ok) printLine("saved") else printError("cannot write")
+  }
+}
+
+// A computer that exists only here. Everything that is not named is empty.
+def desk: SimWorld = { simWorld.copy(clock = 1000, env = [Pair.Mk("HOME", "/me")]) }
+
+property noteIsSaved: simFile(simulateApp(note, desk).world, "log.txt") === Option.Some("1000 /me\n") = by { refl }
+property refusalIsReported: simulateApp(note, desk.copy(denied = ["log.txt"])).world.stderr === "cannot write\n" = by { refl }
+```
+
+`simWorld` から始めて、必要なところだけ `copy` で変えます。
+
+| フィールド | 意味 |
+|---|---|
+| `args`、`stdin`、`env`、`clock` | プログラムが受け取るもの |
+| `files`、`denied` | ファイルとその内容、変更できないファイル |
+| `clients` | `simClient(port, text)` は、プログラムが待ち受けるポートに接続する相手 |
+| `peers` | `simPeer(host, port, text)` は、決まった返事をするほかのコンピューター。`SimPeer` には、受け取ったものから送るものを決める関数を渡せます。 |
+
+結果は、プログラムの終わり方 `end` と、終わった後の `world` です。`world` には `stdout`、`stderr`、`exitCode` とファイルがあります。`simFile(world, path)` で 1 つのファイルを、`simSent(world.closed)` で接続ごとに送った内容を取り出せます。サーバーは、すべての相手に応答すると `SimEnd.Waits` で終わります。
+
+同じ状態から始めれば、結果はいつも同じです。時計はプログラムが待つときだけ進み、相手は 1 つずつ順に接続し、乱数は 0、1、2 と続きます。C の関数と TLS はなく、ファイルの内容はテキストだけです。
+
+`effWP` があらゆるコンピューターについて保証することは、どのシミュレーションでも成り立ちます。これは `simulationKeepsOutcome` で証明しています。シミュレーションは 1 回の実行なので、すべての入力についての証明の代わりにはなりません。[入出力のテスト](TOOLING.md#入出力のテスト開発版)では、同じ規則を JSON ファイルから使えます。
 
 ## 7. ファイルを一行ずつ集計する
 

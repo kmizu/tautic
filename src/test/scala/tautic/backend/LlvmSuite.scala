@@ -570,6 +570,54 @@ class LlvmSuite extends FunSuite {
     }
   }
 
+  llvm("the sales server keeps what it stored and refuses what it cannot store") { dir =>
+    import java.net.URI
+    import java.net.http.{HttpClient, HttpRequest, HttpResponse}
+    val app = build(Path.of("examples", "sales-server", "src", "Main.taut"), dir.resolve("app")).toString
+    val data = Files.createDirectory(dir.resolve("data"))
+    val book = data.resolve("sales.csv")
+
+    def serving[A](use: ((String, Option[String]) => (Int, String)) => A): A = {
+      val server = new ProcessBuilder(app, book.toString, "0").redirectError(ProcessBuilder.Redirect.INHERIT).start()
+      try {
+        val line = CompletableFuture.supplyAsync(() => server.inputReader(UTF_8).readLine()).get(60, TimeUnit.SECONDS)
+        val base = line.stripPrefix("listening at ").stripSuffix("/totals")
+        val client = HttpClient.newHttpClient()
+        use { (path, body) =>
+          val request = HttpRequest.newBuilder(URI.create(base + path)).timeout(java.time.Duration.ofSeconds(60))
+          body.foreach(text => request.POST(HttpRequest.BodyPublishers.ofString(text)))
+          val answer = client.send(request.build(), HttpResponse.BodyHandlers.ofString(UTF_8))
+          (answer.statusCode, answer.body)
+        }
+      } finally {
+        server.destroyForcibly()
+        server.waitFor()
+      }
+    }
+
+    val totals = (200, """{"total":"1.70","shops":[{"shop":"大阪, 北","total":"2.20"},{"shop":"B","total":"-0.50"}]}""")
+    serving { send =>
+      assertEquals(send("/totals", None), (200, """{"total":"0.00","shops":[]}"""))
+      assertEquals(send("/sales", Some("amount,shop,date\n1.20,\"大阪, 北\",2026-12-01\n-0.5,B,2026-12-02\n1,\"大阪, 北\",2026-12-03\n")),
+        (201, """{"added":3}"""))
+      assertEquals(send("/totals", None), totals)
+      // One bad line refuses the whole file.
+      assertEquals(send("/sales", Some("date,shop,amount\n2026-12-01,A,1\n2026-02-29,A,1\n")), (400, """{"error":"record 3: invalid date"}"""))
+      assertEquals(send("/sales", Some("date,shop,amount\n")), (400, """{"error":"no sales"}"""))
+      assertEquals(send("/totals?since=2026-12-02&until=2026-12-02", None), (200, """{"total":"-0.50","shops":[{"shop":"B","total":"-0.50"}]}"""))
+      assertEquals(send("/totals?until=yesterday", None)._1, 400)
+      assertEquals(send("/totals", Some(""))._1, 405)
+      assertEquals(send("/other", None)._1, 404)
+    }
+    serving { send =>
+      assertEquals(send("/totals", None), totals)
+      Files.delete(book)
+      Files.createDirectory(book)
+      assertEquals(send("/sales", Some("date,shop,amount\n2026-12-01,A,1\n")), (500, """{"error":"cannot write the file"}"""))
+      assertEquals(send("/totals", None), totals)
+    }
+  }
+
   llvm("a server shows its output through a pipe and answers several connections") { dir =>
     val server = new ProcessBuilder(build(Path.of("examples", "EchoServer.taut"), dir.resolve("app")).toString).start()
     try {

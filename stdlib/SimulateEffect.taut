@@ -1,0 +1,173 @@
+object SimulateEffect {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import String.*
+  import Host.*
+  import Region.*
+  import Simulation.*
+  import Effect.*
+
+  def simEntries(own files: List[Pair[String, String]]): List[FileEntry] = {
+    files match {
+      case [] => []
+      case Pair.Mk(path, text) :: rest => FileEntry(path, text) :: simEntries(rest)
+    }
+  }
+
+  // The operations that read whole files at once use the rules of Effect.taut.
+  def simFiles(borrow world: SimWorld): EffWorld = { EffWorld([], [], [], simEntries(world.files.clone)) }
+
+  /** Runs a program in a simulated computer, where `foldLines` and `streamGroup` fail if a file has more
+   *  lines than `limit`. */
+  def simulateLines[E, A](limit: Nat, own program: Eff[E, A], own world: SimWorld): SimResult[A] = {
+    program match {
+      case Eff.Pure(value) => SimResult[A](SimEnd.Returns(value), world)
+      case Eff.Raise(_, message) => SimResult[A](SimEnd.Raises[A](message), world)
+      case Eff.PrintLine(_, text, next) => {
+        val stdout = world.stdout ++ text ++ "\n"
+        simulateLines[E, A](limit, next(()), world.copy(stdout = stdout))
+      }
+      case Eff.Print(_, text, next) => {
+        val stdout = world.stdout ++ text
+        simulateLines[E, A](limit, next(()), world.copy(stdout = stdout))
+      }
+      case Eff.ReadLine(_, next) => world.stdin.clone match {
+        case [] => simulateLines[E, A](limit, next(""), world)
+        case line :: rest => simulateLines[E, A](limit, next(line), world.copy(stdin = rest))
+      }
+      case Eff.ReadFile(_, path, next) => {
+        val text = simFind(world.files, path)
+        simulateLines[E, A](limit, next(text), world)
+      }
+      case Eff.WriteFile(_, path, text, next) => {
+        val ok = simCanWrite(world, path)
+        simulateLines[E, A](limit, next(ok), simWrite(world, path, text))
+      }
+      case Eff.ReplaceFile(_, path, text, next) => {
+        val ok = simCanWrite(world, path)
+        simulateLines[E, A](limit, next(ok), simWrite(world, path, text))
+      }
+      case Eff.StreamGroup(_, _, paths, width, seed, step, next) => {
+        val reply = groupReply(limit, simFiles(world), paths, width, seed, step, (_: String) => true)
+        simulateLines[E, A](limit, next(reply), world)
+      }
+      case Eff.ReadBoth(_, _, left, right, next) => {
+        val reply = bothReply(simFiles(world), left, right, (_: String) => true)
+        simulateLines[E, A](limit, next(reply), world)
+      }
+      case Eff.Local(initial, code, next) => simulateLines[E, A](limit, next(simulateRegion(code, initial)), world)
+      case Eff.FoldLines(_, path, seed, step, next) => {
+        val reply = foldReply(limit, simFind(world.files, path), seed, step)
+        simulateLines[E, A](limit, next(reply), world)
+      }
+      case Eff.CompareReplace(_, path, old, text, next) => {
+        val reply = compareReply(simFind(world.files, path), old, simCanWrite(world, path))
+        val after = if (committed(reply)) simWrite(world, path, text) else world
+        simulateLines[E, A](limit, next(reply), after)
+      }
+      case Eff.GetArgs(_, next) => {
+        val args = world.args.clone
+        simulateLines[E, A](limit, next(args), world)
+      }
+      case Eff.Host(op, _, next) => simHost(world, op) match {
+        case SimStep.Reply(reply, after) => simulateLines[E, A](limit, next(reply), after)
+        case SimStep.Never(after) => SimResult[A](SimEnd.Waits[A], after)
+      }
+    }
+  }
+
+  /** Runs a program in a simulated computer. Use it in a proof, or in a program that tests another one. */
+  def simulateEffect[E, A](own program: Eff[E, A], own world: SimWorld): SimResult[A] = {
+    simulateLines[E, A](mul(64, 64), program, world)
+  }
+
+  def simEndHolds[A](end: SimEnd[A], success: A => Prop, failure: String => Prop): Prop = {
+    end match {
+      case SimEnd.Returns(value) => success(value)
+      case SimEnd.Raises(message) => failure(message)
+      case SimEnd.Waits => True
+    }
+  }
+
+  /** What `effWP` proves for every computer holds in every simulated one. */
+  property simulationKeepsOutcome[E, A](limit: Nat, program: Eff[E, A], success: A => Prop, failure: String => Prop):
+    forall (world: SimWorld) => effWP[E, A](program, success, failure) =>
+      simEndHolds[A](simulateLines[E, A](limit, program, world).end, success, failure) = by {
+    induction(program) {
+      case Pure(v) => {
+        intros(w, h)
+        exact(h)
+      }
+      case Raise(ev, m) => {
+        intros(w, h)
+        exact(h)
+      }
+      case PrintLine(ev, s, k, ih) => {
+        intros(w, h)
+        exact(ih((), w.copy(stdout = w.stdout ++ s ++ "\n"), h))
+      }
+      case Print(ev, s, k, ih) => {
+        intros(w, h)
+        exact(ih((), w.copy(stdout = w.stdout ++ s), h))
+      }
+      case ReadLine(ev, k, ih) => {
+        intros(w, h)
+        unfold(simulateLines)
+        cases(w.stdin) {
+          case Nil => { exact(ih("", w, h(""))) }
+          case Cons(line, rest) => { exact(ih(line, w.copy(stdin = rest), h(line))) }
+        }
+      }
+      case ReadFile(ev, p, k, ih) => {
+        intros(w, h)
+        exact(ih(simFind(w.files, p), w, h(simFind(w.files, p))))
+      }
+      case WriteFile(ev, p, c, k, ih) => {
+        intros(w, h)
+        exact(ih(simCanWrite(w, p), simWrite(w, p, c), h(simCanWrite(w, p))))
+      }
+      case ReplaceFile(ev, p, c, k, ih) => {
+        intros(w, h)
+        exact(ih(simCanWrite(w, p), simWrite(w, p, c), h(simCanWrite(w, p))))
+      }
+      case StreamGroup(fs, ae, xs, width, seed, step, k, ih) => {
+        intros(w, h)
+        exact(ih(groupReply(limit, simFiles(w), xs, width, seed, step, (_: String) => true), w,
+          h(groupReply(limit, simFiles(w), xs, width, seed, step, (_: String) => true))))
+      }
+      case ReadBoth(fs, ae, x, y, k, ih) => {
+        intros(w, h)
+        exact(ih(bothReply(simFiles(w), x, y, (_: String) => true), w,
+          h(bothReply(simFiles(w), x, y, (_: String) => true))))
+      }
+      case Local(initial, code, k, ih) => {
+        intros(w, h)
+        exact(ih(simulateRegion(code, initial), w, h))
+      }
+      case FoldLines(ev, p, seed, step, k, ih) => {
+        intros(w, h)
+        exact(ih(foldReply(limit, simFind(w.files, p), seed, step), w,
+          h(foldReply(limit, simFind(w.files, p), seed, step))))
+      }
+      case CompareReplace(ev, p, old, c, k, ih) => {
+        intros(w, h)
+        exact(ih(compareReply(simFind(w.files, p), old, simCanWrite(w, p)),
+          if (committed(compareReply(simFind(w.files, p), old, simCanWrite(w, p)))) simWrite(w, p, c) else w,
+          h(compareReply(simFind(w.files, p), old, simCanWrite(w, p)))))
+      }
+      case GetArgs(ev, k, ih) => {
+        intros(w, h)
+        exact(ih(w.args, w, h(w.args)))
+      }
+      case Host(op, ev, k, ih) => {
+        intros(w, h)
+        unfold(simulateLines)
+        cases(simHost(w, op)) {
+          case Reply(reply, after) => { exact(ih(reply, after, h(reply))) }
+          case Never(after) => { trivial }
+        }
+      }
+    }
+  }
+}

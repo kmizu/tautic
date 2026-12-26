@@ -170,6 +170,29 @@ object Elaborator {
   /** A literal of type Nat becomes a term with this many constructors. */
   private val LargestNatLiteral = 1_000_000
 
+  /** An operation of the kernel with a name. No module declares it. */
+  private final case class Primitive(params: List[Term], result: Term, build: List[Term] => Term) {
+    def scope(env: ElabEnv, span: Span): Either[Diagnostic, Unit] =
+      if (result == Term.Ind("Bool")) requireSymbol(env, "Bool", span) else Right(())
+
+    /** The operation as a function value. */
+    def function: (Term, Term) = {
+      val binders = params.zipWithIndex.map((ty, i) => Binder(s"x${i + 1}", ty))
+      (Term.lams(binders, build(params.indices.reverse.map(Term.Var(_)).toList)), Term.pis(binders, result))
+    }
+  }
+
+  private val primitives: Map[String, Primitive] = {
+    val strings = List(
+      "strLen" -> StrPrimOp.Len, "strConcat" -> StrPrimOp.Concat, "strContains" -> StrPrimOp.Contains,
+      "strSlice" -> StrPrimOp.Slice, "bigIntToString" -> StrPrimOp.FromZ, "strIsBigInt" -> StrPrimOp.IsZ,
+      "strToBigInt" -> StrPrimOp.ToZ, "strIndexOf" -> StrPrimOp.IndexOf, "strReplace" -> StrPrimOp.Replace,
+      "strTrim" -> StrPrimOp.Trim, "strCodeAt" -> StrPrimOp.CodeAt, "strFromCode" -> StrPrimOp.FromCode,
+      "strStartsWith" -> StrPrimOp.StartsWith
+    ).map((name, op) => name -> Primitive(op.paramTypes, op.returnType, Term.StrOp(op, _)))
+    strings.toMap + ("bigIntMod" -> Primitive(List(Term.ZType, Term.ZType), Term.ZType, Term.ZOp(ZPrimOp.Mod, _)))
+  }
+
   // Offer migration hints only after ordinary name resolution has failed.
   private val renamedIntegers = Map(
     "Z" -> "BigInt", "strToZ" -> "strToBigInt", "strIsZ" -> "strIsBigInt",
@@ -273,11 +296,13 @@ object Elaborator {
     boundary {
       var currentEnv = initialEnv
       var first: Option[Diagnostic] = None
-      for (decl <- orderOperators(initialEnv, decls)) {
+      val ordered = orderOperators(initialEnv, decls)
+      for ((decl, position) <- ordered.zipWithIndex) {
         if (initialEnv.log.exists(_.follows(decl))) initialEnv.log.foreach(_.fail(decl))
         else elaborateWithinLimits(currentEnv, decl) match {
           case Right(nextEnv) => currentEnv = nextEnv
-          case Left(err) =>
+          case Left(problem) =>
+            val err = DiagnosticLog.withLaterDeclaration(problem, decl, ordered.drop(position + 1))
             first = first.orElse(Some(err))
             initialEnv.log match {
               case Some(log) if DiagnosticLog.isolated(decl) =>
@@ -2579,112 +2604,14 @@ object Elaborator {
         if isUnboundTermBuiltin(env, localCtx, "cong") =>
       elaborateTermCong(env, metaCtx, localCtx, fnExpr, eqExpr, span)
 
-    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("bigIntMod", _), List(aExpr, bExpr), _)
-        if isUnboundTermBuiltin(env, localCtx, "bigIntMod") =>
-      for {
-        r1 <- checkExpr(env, metaCtx, localCtx, aExpr, Term.ZType)
-        (aTerm, env1) = r1
-        r2 <- checkExpr(env1, metaCtx, localCtx, bExpr, Term.ZType)
-        (bTerm, env2) = r2
-      } yield (Term.ZOp(ZPrimOp.Mod, List(aTerm, bTerm)), Term.ZType, env2)
-
-    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strLen", _), List(sExpr), _)
-        if isUnboundTermBuiltin(env, localCtx, "strLen") =>
-      checkExpr(env, metaCtx, localCtx, sExpr, Term.StrType).map { case (sTerm, env1) =>
-        (Term.StrOp(StrPrimOp.Len, List(sTerm)), Term.ZType, env1)
-      }
-
-    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strContains", _), List(sExpr, subExpr), span)
-        if isUnboundTermBuiltin(env, localCtx, "strContains") =>
-      for {
-        _ <- requireSymbol(env, "Bool", span)
-        r1 <- checkExpr(env, metaCtx, localCtx, sExpr, Term.StrType)
-        (sTerm, env1) = r1
-        r2 <- checkExpr(env1, metaCtx, localCtx, subExpr, Term.StrType)
-        (subTerm, env2) = r2
-      } yield (Term.StrOp(StrPrimOp.Contains, List(sTerm, subTerm)), Term.Ind("Bool"), env2)
-
-    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strSlice", _), List(sExpr, startExpr, endExpr), _)
-        if isUnboundTermBuiltin(env, localCtx, "strSlice") =>
-      for {
-        r1 <- checkExpr(env, metaCtx, localCtx, sExpr, Term.StrType)
-        (sTerm, env1) = r1
-        r2 <- checkExpr(env1, metaCtx, localCtx, startExpr, Term.ZType)
-        (stTerm, env2) = r2
-        r3 <- checkExpr(env2, metaCtx, localCtx, endExpr, Term.ZType)
-        (enTerm, env3) = r3
-      } yield (Term.StrOp(StrPrimOp.Slice, List(sTerm, stTerm, enTerm)), Term.StrType, env3)
-
-    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("bigIntToString", _), List(nExpr), _)
-        if isUnboundTermBuiltin(env, localCtx, "bigIntToString") =>
-      checkExpr(env, metaCtx, localCtx, nExpr, Term.ZType).map { case (nTerm, env1) =>
-        (Term.StrOp(StrPrimOp.FromZ, List(nTerm)), Term.StrType, env1)
-      }
-
-    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strIsBigInt", _), List(sExpr), span)
-        if isUnboundTermBuiltin(env, localCtx, "strIsBigInt") =>
-      for {
-        _ <- requireSymbol(env, "Bool", span)
-        r1 <- checkExpr(env, metaCtx, localCtx, sExpr, Term.StrType)
-        (sTerm, env1) = r1
-      } yield (Term.StrOp(StrPrimOp.IsZ, List(sTerm)), Term.Ind("Bool"), env1)
-
-    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strToBigInt", _), List(sExpr), _)
-        if isUnboundTermBuiltin(env, localCtx, "strToBigInt") =>
-      checkExpr(env, metaCtx, localCtx, sExpr, Term.StrType).map { case (sTerm, env1) =>
-        (Term.StrOp(StrPrimOp.ToZ, List(sTerm)), Term.ZType, env1)
-      }
-
-    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strIndexOf", _), List(sExpr, subExpr), _)
-        if isUnboundTermBuiltin(env, localCtx, "strIndexOf") =>
-      for {
-        r1 <- checkExpr(env, metaCtx, localCtx, sExpr, Term.StrType)
-        (sTerm, env1) = r1
-        r2 <- checkExpr(env1, metaCtx, localCtx, subExpr, Term.StrType)
-        (subTerm, env2) = r2
-      } yield (Term.StrOp(StrPrimOp.IndexOf, List(sTerm, subTerm)), Term.ZType, env2)
-
-    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strReplace", _), List(sExpr, oldExpr, repExpr), _)
-        if isUnboundTermBuiltin(env, localCtx, "strReplace") =>
-      for {
-        r1 <- checkExpr(env, metaCtx, localCtx, sExpr, Term.StrType)
-        (sTerm, env1) = r1
-        r2 <- checkExpr(env1, metaCtx, localCtx, oldExpr, Term.StrType)
-        (oldTerm, env2) = r2
-        r3 <- checkExpr(env2, metaCtx, localCtx, repExpr, Term.StrType)
-        (repTerm, env3) = r3
-      } yield (Term.StrOp(StrPrimOp.Replace, List(sTerm, oldTerm, repTerm)), Term.StrType, env3)
-
-    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strTrim", _), List(sExpr), _)
-        if isUnboundTermBuiltin(env, localCtx, "strTrim") =>
-      checkExpr(env, metaCtx, localCtx, sExpr, Term.StrType).map { case (sTerm, env1) =>
-        (Term.StrOp(StrPrimOp.Trim, List(sTerm)), Term.StrType, env1)
-      }
-
-    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strCodeAt", _), List(sExpr, indexExpr), _)
-        if isUnboundTermBuiltin(env, localCtx, "strCodeAt") =>
-      for {
-        r1 <- checkExpr(env, metaCtx, localCtx, sExpr, Term.StrType)
-        (sTerm, env1) = r1
-        r2 <- checkExpr(env1, metaCtx, localCtx, indexExpr, Term.ZType)
-        (indexTerm, env2) = r2
-      } yield (Term.StrOp(StrPrimOp.CodeAt, List(sTerm, indexTerm)), Term.ZType, env2)
-
-    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strFromCode", _), List(nExpr), _)
-        if isUnboundTermBuiltin(env, localCtx, "strFromCode") =>
-      checkExpr(env, metaCtx, localCtx, nExpr, Term.ZType).map { case (nTerm, env1) =>
-        (Term.StrOp(StrPrimOp.FromCode, List(nTerm)), Term.StrType, env1)
-      }
-
-    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("strStartsWith", _), List(sExpr, preExpr), span)
-        if isUnboundTermBuiltin(env, localCtx, "strStartsWith") =>
-      for {
-        _ <- requireSymbol(env, "Bool", span)
-        r1 <- checkExpr(env, metaCtx, localCtx, sExpr, Term.StrType)
-        (sTerm, env1) = r1
-        r2 <- checkExpr(env1, metaCtx, localCtx, preExpr, Term.StrType)
-        (preTerm, env2) = r2
-      } yield (Term.StrOp(StrPrimOp.StartsWith, List(sTerm, preTerm)), Term.Ind("Bool"), env2)
+    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(name, _), args, span)
+        if primitives.get(name).exists(_.params.length == args.length) && isUnboundTermBuiltin(env, localCtx, name) =>
+      val primitive = primitives(name)
+      val start: Either[Diagnostic, (List[Term], ElabEnv)] = primitive.scope(env, span).map(_ => (Nil, env))
+      args.zip(primitive.params).foldLeft(start) { case (done, (arg, ty)) =>
+        done.flatMap((terms, current) =>
+          checkExpr(current, metaCtx, localCtx, arg, ty).map((term, next) => (terms :+ term, next)))
+      }.map((terms, last) => (primitive.build(terms), primitive.result, last))
 
     case SurfaceExpr.CallExpr(callee, args, span) =>
       elaborateCall(env, metaCtx, localCtx, callee, args, span)
@@ -3056,6 +2983,16 @@ object Elaborator {
     }
     if (name == "String" && !localCtx.entries.exists(_.name == "String") && !env.kernelEnv.contains("String")) {
       return Right((Term.StrType, Term.USort(Sort.Type(0)), env))
+    }
+
+    // A named operation without its arguments, as in `map(bigIntToString, ns)`
+    primitives.get(name) match {
+      case Some(primitive) if isUnboundTermBuiltin(env, localCtx, name) =>
+        return primitive.scope(env, span).map { _ =>
+          val (term, ty) = primitive.function
+          (term, ty, env)
+        }
+      case _ => ()
     }
 
     // 5. Unqualified constructor name (if unambiguous!)

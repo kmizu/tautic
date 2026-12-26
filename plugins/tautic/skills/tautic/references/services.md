@@ -1,6 +1,6 @@
 # Networks, databases and C libraries
 
-Import the module that a line names. Failures are values: match on the `Result`. The tests of `tautic test` have no network, so keep decisions in pure functions.
+Import the module that a line names. Failures are values: match on the `Result`. `tautic test` answers TCP requests and HTTP requests from the test file, without TLS and C libraries. Keep decisions in pure functions.
 
 ## Networks
 

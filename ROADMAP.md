@@ -240,6 +240,20 @@ Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍
 - 値、行、エラーの型を [Sql](stdlib/Sql.taut) に分け、PostgreSQL と共通にした。
 - 同じプログラムを LLVM 出力、JAR、評価器で動かし、結果がそろうことを確かめる。
 
+## 第64段階　コンピューター全体のシミュレーション
+
+- [Simulation](stdlib/Simulation.taut) は、ファイル、時計、環境変数、通信を持つコンピューターを値として表す。サーバーも含めてプログラム全体を中で実行し、結果を `property` で証明できる。[使い方](docs/ja/EFFECTS.md#コンピューター全体のシミュレーション)。
+- `effWP` で証明した条件がどのシミュレーションでも成り立つことを、`simulationKeepsOutcome` で証明した。
+- `tautic test` で、`Eff` のプログラムと、HTTP の要求と応答を試せる。実際のネットワークには接続しない。[書き方](docs/ja/TOOLING.md#入出力のテスト開発版)。
+- 同じプログラムをライブラリと `tautic test` の両方で実行し、結果が一致することをテストで確かめる。
+- CI は、Tautic の速さとメモリを同じマシンの Go、Rust と比べ、記録した比より大きく悪くなると失敗する。[上限](benchmarks/README.ja.md)。
+
+## 第63段階　売上サーバー
+
+- [売上サーバー](examples/sales-server/README.ja.md) は、CSV を取り込み、集計を HTTP で返す。ファイルに保存し、起動し直しても続きから動く。配布物の `examples` に入る。
+- 店ごとの合計の和が期間内の売上の合計と一致することを、任意のリストと期間について証明した。
+- LLVM 出力では、10 万件の売上を約 0.2 秒と約 30 MB で読み込んで起動する。1 回の集計は約 5 ミリ秒。
+
 ## 第62段階　TLS
 
 - `netStartTls` は、TCP の接続を途中から暗号化する。LLVM 出力はシステムのライブラリ（OpenSSL、Secure Transport、Schannel）を、JAR と `tautic run` は Java の機能を使う。[使い方](docs/ja/EFFECTS.md#tls)。
