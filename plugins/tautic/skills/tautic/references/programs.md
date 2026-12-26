@@ -53,6 +53,7 @@ object LineCount {
 
 - JSON: `Json.*` builds and prints (`jStr`, `jArr`, `jsonEncode`), `JsonDecode.*` reads with error positions.
 - Text: `Encoding` (UTF-8, hex, Base64, percent-encoding), `CodePoints` (`strLess`, `listSortStrings`, `asciiLower`, `strCodes`).
+- Patterns: `Regex` (`regexChecked("\\d+", by { refl })`, `regexFind`, `regexFindAll`, `regexReplace`, `regexSplit`). No lookaround and no back-references.
 - Digests: `Hash` (`sha256Text`, `hmacSha256`, `crc32`), and `Bits` for 64-bit words.
 - Also `Csv`, `CsvTable`, `StrMap` (map with string keys), `IdMap`, `Decimal`, `Calendar`, `Config`, `Sequence` (more list functions), `Ordering` (`listSortBy`, `listSortOn`, `thenBefore`), `Division` (`divMod` with its laws).
 
