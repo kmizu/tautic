@@ -95,6 +95,8 @@ java -jar dist/Main.jar Alice
 | `requests` | HTTP の要求。`path` のほか、`method`、`body`、`port` を書ける。メソッドは、`body` があれば `POST`、なければ `GET`。`status` を省略すると 200。`response` は応答の本文全体。 |
 | `clients` | HTTP 以外の接続。`port`、相手が送る `sends`、相手が受け取る内容全体の `receives` |
 | `peers` | プログラムが接続するほかのコンピューター。`host`、`port`、`sends` と、受け取る内容全体の `receives` |
+| `programs` | ほかのプログラム。`program` のほか、`args`、`stdout`、`stderr`、`exitCode` を指定できる。`args` がなければ、どの引数にも応答する |
+| `expectCommands` | 実行したコマンドの一覧。`[["git", "push"]]` のように書き、完全に一致する必要がある |
 | `env`、`now` | 環境変数と、1970 年からのミリ秒で表す時刻 |
 
 実際のネットワークには接続しない。規則と、証明の中での使い方は[コンピューター全体のシミュレーション](EFFECTS.md#コンピューター全体のシミュレーション)にある。

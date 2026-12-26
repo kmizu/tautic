@@ -1529,7 +1529,7 @@ object LlvmEmitter {
     List("Pure", "Raise", "Print", "PrintLine", "ReadLine", "ReadFile", "WriteFile", "GetArgs", "ReplaceFile",
       "CompareReplace", "FoldLines", "ReadBoth", "StreamGroup", "Local", "Host").map(c => (s"io_$c", "IO", c)) ++
     List("ReadInput", "PrintError", "SetExitCode", "GetEnv", "Now", "AppendFile", "DeleteFile", "ListFiles", "ReadBytes", "WriteBytes",
-      "RandomBytes", "Connect", "Listen", "Accept", "Receive", "Send", "SendSome", "Ready", "Close", "StartTls", "CallC").map(c => (s"host_$c", "HostOp", c)) ++
+      "RandomBytes", "Connect", "Listen", "Accept", "Receive", "Send", "SendSome", "Ready", "Close", "StartTls", "Run", "CallC").map(c => (s"host_$c", "HostOp", c)) ++
     List("Failed", "Texts", "Data", "Values").map(c => (s"reply_$c", "HostReply", c)) ++
     List("Number", "Text", "Data", "Null").map(c => (s"value_$c", "CValue", c))
 

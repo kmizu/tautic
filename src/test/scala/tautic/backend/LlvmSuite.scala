@@ -484,6 +484,38 @@ class LlvmSuite extends FunSuite {
       }
     }
 
+  for ((name, backend) <- List("LLVM" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None))
+    test(s"programs run other programs with $name") {
+      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      withDir { dir =>
+        Files.createDirectory(dir.resolve("work"))
+        val javaCommand = Path.of(sys.props("java.home"), "bin", if (java.io.File.separatorChar == '\\') "java.exe" else "java")
+        val classes = Path.of(classOf[tautic.ChildProgram].getProtectionDomain.getCodeSource.getLocation.toURI)
+        val doublings = if (backend.isEmpty) 6 else 17
+        val (exit, text) = execute((command(resources.resolve("Commands.taut"), dir, backend) ++
+          List(javaCommand.toString, classes.toString, dir.toString, doublings.toString))*)
+        assertEquals((exit, text.replace("\r\n", "\n")), (0,
+          s"""first 0 [<a b><><q"uote><back\\><sp ace\\><\\"><$$HOME %PATH% *><é> a=b ö work] 67 0
+             |0 [text
+             |] 5 0
+             |0 [long] ${4 << doublings} 0
+             |0 [] 0 0
+             |0 [long] 400000 200000
+             |0 [not text] 3 0
+             |7 [] 0 7
+             |error: timeout
+             |error: not found
+             |error: not found
+             |error: invalid
+             |error: invalid
+             |error: invalid
+             |error: no directory
+             |ok <>
+             |exit 7: no luck
+             |""".stripMargin.replace("\r\n", "\n")))
+      }
+    }
+
   /** The command that runs a program with this backend, or with the evaluator. */
   private def command(file: Path, dir: Path, backend: Option[CompileBackend]): List[String] = backend match {
     case Some(CompileBackend.Llvm) => List(build(file, dir.resolve("app")).toString)

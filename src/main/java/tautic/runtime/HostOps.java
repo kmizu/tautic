@@ -42,7 +42,7 @@ public final class HostOps {
   /** Whether a request can wait for another thread of the program, so that it must not hold a lock. */
   public static boolean waits(String op) {
     return switch (op) {
-      case "Connect", "Listen", "Accept", "Receive", "Send", "SendSome", "Ready", "Close", "StartTls", "CallC" -> true;
+      case "Connect", "Listen", "Accept", "Receive", "Send", "SendSome", "Ready", "Close", "StartTls", "Run", "CallC" -> true;
       default -> false;
     };
   }
@@ -62,7 +62,8 @@ public final class HostOps {
     return path;
   }
 
-  /** The caller reads standard input itself. An argument is a {@code String} or a {@code byte[]}. A list has commas.
+  /** The caller reads standard input itself. An argument is a {@code String} or a {@code byte[]}. A list of numbers has commas
+   *  and a list of texts is a {@code String[]}.
    *  The values for a C function are an {@code Object[]} with the elements of a {@link Reply}. */
   public static Reply request(String op, Object... args) {
     try {
@@ -128,6 +129,8 @@ public final class HostOps {
           return Reply.of(Integer.toString(Sockets.sendSome(number(args[0]), (byte[]) args[1])));
         case "Ready":
           return Reply.of(Sockets.ready((String) args[0], (String) args[1], number(args[2])));
+        case "Run":
+          return Programs.run((String) args[0], (String[]) args[1], (byte[]) args[2], (String[]) args[3], (String) args[4], number(args[5]));
         case "CallC":
           return ForeignCalls.call((String) args[0], (Object[]) args[1]);
         case "Close":

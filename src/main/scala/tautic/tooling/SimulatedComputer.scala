@@ -8,7 +8,7 @@ import tautic.runtime.RuntimeHost
 /** A computer in memory for `tautic test`, with the rules of `stdlib/Simulation.taut`. */
 private[tooling] final class SimulatedComputer(args: List[String], stdin: List[String], env: Map[String, String],
     now: BigInt, initial: Map[String, String], denied: Set[String], clients: List[SimulatedComputer.Client],
-    peers: List[SimulatedComputer.Peer]) {
+    peers: List[SimulatedComputer.Peer], programs: List[SimulatedComputer.Program] = Nil) {
   import SimulatedComputer.*
 
   private val input = stdin.iterator
@@ -20,12 +20,15 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
   private var next = 1
   private val listeners = mutable.LinkedHashMap.empty[Int, Int]
   private val talks = mutable.LinkedHashMap.empty[Int, Talk]
+  private val commands = mutable.ListBuffer.empty[List[String]]
   private val arriving = clients.to(mutable.ListBuffer)
 
   def stdout: String = output.result()
   def stderr: String = errors.result()
   def exitCode: Int = code
   def files: Map[String, String] = current
+  /** The other programs that ran, each with its arguments. */
+  def ran: List[List[String]] = commands.toList
   /** Whether the program waited for something that never happens. */
   def endedWaiting: Boolean = waits
   def notServed: List[Client] = arriving.toList
@@ -88,6 +91,12 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
     case ("RandomBytes", List(n: String)) =>
       val count = BigInt(n)
       if (count < 0 || count > 65536) Reply.failed("invalid") else Reply.of(Array.tabulate(count.toInt)(_.toByte))
+    case ("Run", List(program: String, args: Array[String], _: Array[Byte], env: Array[String], _, _)) =>
+      if (program.isEmpty || env.exists(_.indexOf('=') < 1)) Reply.failed("invalid")
+      else programs.find(p => p.name == program && p.args.forall(_ == args.toList)).fold(Reply.failed("not found")) { p =>
+        commands += program :: args.toList
+        Reply.values(Array[AnyRef](java.math.BigInteger.valueOf(p.exitCode), p.stdout.getBytes(UTF_8), p.stderr.getBytes(UTF_8)))
+      }
     case ("Connect", List(host: String, port: String, _)) =>
       if (BigInt(port) == 0 || !portAllowed(host, BigInt(port))) Reply.failed("invalid")
       else peers.find(p => p.host == host && p.port == BigInt(port)).fold(Reply.failed("refused")) { peer =>
@@ -182,6 +191,8 @@ private[tooling] object SimulatedComputer {
   final class Peer(val host: String, val port: Int, val sends: Array[Byte]) {
     val received = new java.io.ByteArrayOutputStream
   }
+  /** Another program. Without `args`, it answers whatever its arguments are. */
+  final case class Program(name: String, args: Option[List[String]], stdout: String, stderr: String, exitCode: Int)
   private final class Talk(val sends: Array[Byte], val received: java.io.ByteArrayOutputStream) {
     var taken = 0
   }

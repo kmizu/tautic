@@ -1,0 +1,67 @@
+object ReleaseCheck {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Result.*
+  import Bytes.*
+  import Host.*
+  import Command.*
+  import RunCommand.*
+  import Simulation.*
+  import SimulateApp.*
+  import AppIO.*
+
+  // Publishes a Git repository, but only if everything is committed and the tests pass.
+  // The properties below run the script on simulated computers.
+
+  def stop(own reason: String): AppIO[Unit] = {
+    do {
+      printError(reason)
+      val _ <- setExitCode(1)
+      pure(Unit.Mk)
+    }
+  }
+
+  def publish: AppIO[Unit] = {
+    do {
+      val pushed <- runText("git", ["push"])
+      pushed match {
+        case Result.Ok(_) => printLine("published")
+        case Result.Err(reason) => stop("git push: " ++ reason)
+      }
+    }
+  }
+
+  def test: AppIO[Unit] = {
+    do {
+      val tested <- runCommand(command("make", ["test"]).copy(timeout = 600_000))
+      tested match {
+        case Result.Ok(done) => if (done.code == 0) publish else stop("The tests fail.")
+        case Result.Err(reason) => stop("make: " ++ reason)
+      }
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val changes <- runText("git", ["status", "--porcelain"])
+      changes match {
+        case Result.Ok(text) => if (text == "") test else stop("Commit your changes first.")
+        case Result.Err(reason) => stop("git status: " ++ reason)
+      }
+    }
+  }
+
+  def computer(borrow changes: String, tests: BigInt): SimWorld = {
+    simulateApp(main, simWorld.copy(programs = [simProgram("git", changes, 0), simProgram("make", "", tests)])).world
+  }
+
+  property publishesAfterTests:
+    computer("", 0).ran === [["git", "status", "--porcelain"], ["make", "test"], ["git", "push"]] = by { refl }
+
+  property failingTestsStop: computer("", 2).ran === [["git", "status", "--porcelain"], ["make", "test"]] = by { refl }
+
+  property changesStop: computer(" M a.txt\n", 0).ran === [["git", "status", "--porcelain"]] = by { refl }
+
+  property failureIsReported: computer("", 2).exitCode === 1z = by { refl }
+}

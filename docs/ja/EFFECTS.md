@@ -177,6 +177,53 @@ partial def main: AppIO[Unit] = {
 
 C のライブラリの関数も操作として呼び出せます。[C の関数を呼ぶ](C_FUNCTIONS.md)を参照してください。
 
+## ほかのプログラムの実行
+
+`RunCommand.taut` は、`AppIO` からほかのプログラムを実行します。`Eff` では `RunCommandEffect.taut` を使い、権限 `Execute` が必要です。実行したプログラムは、利用者にできることをすべて行えます。そのため `Execute` を持つ関数は、ほかの権限では制限されません。
+
+```tautic
+import Prelude.*
+import List.*
+import String.*
+import Result.*
+import Bytes.*
+import Command.*
+import RunCommand.*
+import AppIO.*
+
+def main: AppIO[Unit] = {
+  do {
+    val version <- runText("git", ["--version"])
+    printLine(version match {
+      case Result.Ok(text) => strTrim(text)
+      case Result.Err(reason) => reason
+    })
+    val sorted <- runCommand(command("sort", ["-r"]).copy(input = textBytes("a\nb\n"), timeout = 5000))
+    sorted match {
+      case Result.Ok(done) => printLine(s"exit code ${done.code}, ${bytesSize(done.output)} bytes")
+      case Result.Err(reason) => printError(reason)
+    }
+  }
+}
+```
+
+`runText(program, args)` は出力を文字列で返し、終了コードが 0 でなければ失敗になります。`runCommand(command)` は、`code`、`output`、`errors` を持つ `CommandResult` を返します。必要な項目は `copy` で変えます。
+
+| フィールド | 意味 |
+|---|---|
+| `program`、`args` | パス、または `PATH` から探す名前と、その引数 |
+| `input` | 標準入力に渡すバイト列。端末からは読みません。 |
+| `env` | 設定する変数。`Pair.Mk(name, value)` で書きます。ほかの変数はそのままです。 |
+| `directory` | 実行するフォルダー。指定するときは、ほかのパスを絶対パスで書いてください。 |
+| `timeout` | ミリ秒単位の制限時間。過ぎるとプログラムを止めますが、そこから起動されたプログラムは止めません。 |
+
+- シェルは使いません。引数の空白、引用符、`*` に特別な意味はないので、利用者の入力が別のコマンドになることはありません。パイプを使うときは、シェルを実行します。`command("sh", ["-c", "ls | wc -l"])`
+- 失敗は `not found`、`denied`、`no directory`、`timeout`、`invalid`、`unavailable`、`failed` のどれかです。意味は [Command.taut](../../stdlib/Command.taut) にあります。
+- Windows の `.bat` と `.cmd` は `invalid` になります。`cmd.exe` が引数をコマンドとして解釈するためです。
+- `tautic run`、LLVM 出力、JAR で使えます。
+
+[ReleaseCheck](../../examples/ReleaseCheck.taut) は、シミュレーションの中でどのコマンドを実行するかを証明したスクリプトです。
+
 ## TCP の接続
 
 `Net.taut` に `AppIO` 用の操作があります。`NetEffect.taut` には同じ操作の `Eff` 用があり、権限 `Network` が必要です。プログラムはどちらか一方と、データを扱う `Bytes.taut` をインポートします。
@@ -273,9 +320,10 @@ property refusalIsReported: simulateApp(note, desk.copy(denied = ["log.txt"])).w
 | `args`、`stdin`、`env`、`clock` | プログラムが受け取るもの |
 | `files`、`denied` | ファイルとその内容、変更できないファイル |
 | `clients` | `simClient(port, text)` は、プログラムが待ち受けるポートに接続する相手 |
+| `programs` | `simProgram(name, output, code)` は、決まった結果を返すほかのプログラム。`SimProgram` には、引数と入力から結果を決める関数を渡せます。 |
 | `peers` | `simPeer(host, port, text)` は、決まった返事をするほかのコンピューター。`SimPeer` には、受け取ったものから送るものを決める関数を渡せます。 |
 
-結果は、プログラムの終わり方 `end` と、終わった後の `world` です。`world` には `stdout`、`stderr`、`exitCode` とファイルがあります。`simFile(world, path)` で 1 つのファイルを、`simSent(world.closed)` で接続ごとに送った内容を取り出せます。サーバーは、すべての相手に応答すると `SimEnd.Waits` で終わります。
+結果は、プログラムの終わり方 `end` と、終わった後の `world` です。`world` には `stdout`、`stderr`、`exitCode` とファイルがあります。`simFile(world, path)` で 1 つのファイルを、`world.ran` で実行したコマンドを、`simSent(world.closed)` で接続ごとに送った内容を取り出せます。サーバーは、すべての相手に応答すると `SimEnd.Waits` で終わります。
 
 同じ状態から始めれば、結果はいつも同じです。時計はプログラムが待つときだけ進み、相手は 1 つずつ順に接続し、乱数は 0、1、2 と続きます。C の関数と TLS はなく、ファイルの内容はテキストだけです。
 
