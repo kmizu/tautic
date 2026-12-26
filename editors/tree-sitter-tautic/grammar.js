@@ -18,7 +18,8 @@ module.exports = grammar({
     hole: _ => /\?[a-zA-Z_0-9]*/,
     string: _ => /"([^"\\\n]|\\.)*"/,
     line_comment: _ => token(prec(3, /\/\/[^\n]*/)),
-    block_comment: $ => seq(token(prec(3, '/*')), repeat(choice($.block_comment, /[^*/]+/, '*', '/')), '*/'),
+    // An address such as http://example.com does not start a line comment here.
+    block_comment: $ => seq(token(prec(3, '/*')), repeat(choice($.block_comment, /[^*/]+/, '*', '/', token.immediate(prec(4, '//')))), '*/'),
     punctuation: _ => /[.,;]/,
     operator: _ => token(prec(-1, /[^\sA-Za-z_0-9"'.,;(){}\[\]]+/))
   }

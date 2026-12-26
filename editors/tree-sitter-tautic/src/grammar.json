@@ -413,6 +413,17 @@
               {
                 "type": "STRING",
                 "value": "/"
+              },
+              {
+                "type": "IMMEDIATE_TOKEN",
+                "content": {
+                  "type": "PREC",
+                  "value": 4,
+                  "content": {
+                    "type": "STRING",
+                    "value": "//"
+                  }
+                }
               }
             ]
           }
