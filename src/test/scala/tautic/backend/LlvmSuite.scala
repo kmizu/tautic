@@ -584,6 +584,22 @@ class LlvmSuite extends FunSuite {
     }
   }
 
+  test("the default backend is LLVM, and explains a failure of the ownership check") {
+    assume(LlvmCompiler.clang.isRight, "requires clang")
+    withDir { dir =>
+      def compile(body: String, debug: Boolean = false) = {
+        val file = Files.writeString(dir.resolve("App.taut"), s"object App {\n  import AppIO.*\n  def twice(own s: String): String = { s ++ s.clone }\n" +
+          s"  def main: AppIO[Unit] = { val s = \"a\" ++ \"b\" $body }\n}\n")
+        NativeCompiler.compile(file, paths, dir.resolve("app"), debug = debug)
+      }
+      for (debug <- List(false, true)) assertEquals(compile("printLine(twice(s))", debug).map(_.backendUsed), Right("llvm"))
+      val moved = compile("do { printLine(twice(s)) printLine(s) }")
+      assert(moved.left.exists(e => e.contains("E120") && e.contains("--backend native")), moved)
+      val wrong = compile("printLine(1)")
+      assert(wrong.left.exists(e => e.contains("error[") && !e.contains("--backend native")), wrong)
+    }
+  }
+
   test("the C backends refuse requests that they cannot answer") {
     withDir { dir =>
       val result = NativeCompiler.compile(resources.resolve("HostRequests.taut"), paths, dir.resolve("app"), CompileBackend.C)

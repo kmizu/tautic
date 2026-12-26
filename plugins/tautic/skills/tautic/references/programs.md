@@ -93,7 +93,7 @@ tautic run src/Main.taut -- arg1 arg2
 tautic test src/Main.taut     # scenarios in src/Main.test.json
 tautic fmt src
 tautic own src                # ownership, needed for native code without a garbage collector
-tautic compile src/Main.taut -o main
+tautic compile src/Main.taut -o main   # LLVM; --backend jvm for a JAR
 tautic add https://github.com/someone/csvkit --tag v1.2.0   # then: import csvkit.Table.*
 ```
 

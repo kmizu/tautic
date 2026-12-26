@@ -9,7 +9,7 @@ object EchoServer {
   import Net.*
 
   // Sends everything back, to many connections at a time, until the program is stopped:
-  //   tautic compile examples/EchoServer.taut --backend llvm -o echo && ./echo 7000
+  //   tautic compile examples/EchoServer.taut -o echo && ./echo 7000
   //   echo hello | nc -N 127.0.0.1 7000
 
   def without(own clients: IntDict[Connection], own client: Connection): AppIO[IntDict[Connection]] = {
