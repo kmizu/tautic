@@ -35,6 +35,13 @@ class LiteralSuite extends FunSuite {
     assert(d.message.contains("False"), d.message)
   }
 
+  test("a function can call itself inside a text or a changed record") {
+    accepts("""def dots(n: Nat): String = { n match { case Nat.Zero => ""  case Nat.Succ(m) => s".${dots(m)}" } }
+      |case class Box(size: Nat, name: String)
+      |def boxed(n: Nat): Box = { n match { case Nat.Zero => Box(0, "")  case Nat.Succ(m) => Box(n, "x").copy(size = boxed(m).size) } }
+      |property three: dots(3) === "..." = by { refl }""".stripMargin)
+  }
+
   test("a literal that is too large for Nat is an error, not a crash") {
     assertEquals(check("def n: Nat = { 2000000000 }").left.toOption.map(_.code), Some("E050"))
   }

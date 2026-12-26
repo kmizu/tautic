@@ -1,6 +1,7 @@
 object NestedPatterns {
   import Prelude.*
   import List.*
+  import Nat.*
   def both(a: Option[Nat], b: Option[Nat]): Nat = {
     Pair(a, b) match { case Pair.Mk(Option.Some(x), Option.Some(y)) => x + y case Pair.Mk(_, Option.Some(y)) => y case _ => 100 }
   }
@@ -35,4 +36,14 @@ object NestedPatterns {
   property d2: deep(Pair(Option.Some(Pair(6, false)), [2])) === 6 = by { refl }
   property d3: deep(Pair(Option.Some(Pair(6, true)), [2])) === 2 = by { refl }
   property d4: deep(Pair(Option.None, [])) === 9 = by { refl }
+
+  def shown(ns: List[Nat]): String = {
+    ns match { case [] => "" case n :: rest => s"${natToBigInt(n)} ${shown(rest)}" }
+  }
+
+  def main: String = {
+    shown([both(Option.None, Option.Some(2)), both(Option.Some(1), Option.None), code(Pair(0, Option.None)),
+      code(Pair(2, Option.Some(5))), zipped(Pair([3, 1], [4])), zipped(Pair([], [4])), nats(Pair(4, 0)), nats(Pair(7, 3)),
+      nats(Pair(0, 0)), words(Pair("a", false)), words(Pair("b", true)), deep(Pair(Option.Some(Pair(6, true)), [2]))])
+  }
 }

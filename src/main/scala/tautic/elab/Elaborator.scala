@@ -4435,6 +4435,8 @@ object Elaborator {
       mentionsIdent(s, targetName) || m.exists(mentionsIdent(_, targetName)) || cs.exists(c => c.guard.exists(mentionsIdent(_, targetName)) || mentionsIdent(c.body, targetName))
     case SurfaceExpr.AscribeExpr(e, t, _)          => mentionsIdent(e, targetName) || mentionsIdent(t, targetName)
     case SurfaceExpr.ListLitExpr(elems, _)         => elems.exists(mentionsIdent(_, targetName))
+    case SurfaceExpr.InterpStrExpr(parts, _)       => parts.exists(_.exists(mentionsIdent(_, targetName)))
+    case SurfaceExpr.RecordCopyExpr(r, updates, _) => mentionsIdent(r, targetName) || updates.exists(u => mentionsIdent(u._2, targetName))
     case SurfaceExpr.CalcExpr(start, steps, _) =>
       mentionsIdent(start, targetName) || steps.exists(s => mentionsIdent(s.rhs, targetName) || mentionsIdent(s.proof, targetName))
     case _                                         => false
