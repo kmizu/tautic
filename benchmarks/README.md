@@ -59,7 +59,7 @@ The first row is a median of five runs, the others the fastest of ten. Tautic ha
 
 ## What is not measured
 
-Floating point is missing because Tautic has none. Parallel programs, servers and build time are not covered. There is no check in CI that fails when a program becomes slower, because timings on shared machines vary too much. CI only runs `--check`.
+Parallel programs, servers and build time are not covered. There is no check in CI that fails when a program becomes slower, because timings on shared machines vary too much. CI only runs `--check`.
 
 ## Adding a program
 

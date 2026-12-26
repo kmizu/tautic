@@ -267,7 +267,24 @@ object Lexer {
             val isZSuffix =
               offset < length && (peek() == 'z' || peek() == 'Z') &&
                 (offset + 1 >= length || !isIdentPart(source.charAt(offset + 1)))
-            if (isZSuffix) {
+            if (peek() == '.' && offset + 1 < length && source.charAt(offset + 1).isDigit) {
+              advance()
+              var power = 0
+              while (offset < length && (peek().isDigit || peek() == '_')) {
+                val c = advance()
+                if (c != '_') { sb.append(c); power -= 1 }
+              }
+              val sign = if (peek() == 'e' && (peek(1) == '-' || peek(1) == '+')) 1 else 0
+              if (peek() == 'e' && peek(1 + sign).isDigit) {
+                advance()
+                val negative = sign == 1 && advance() == '-'
+                val exponent = new StringBuilder
+                while (offset < length && peek().isDigit) exponent.append(advance())
+                val n = BigInt(exponent.toString).min(100000).toInt
+                power += (if (negative) -n else n)
+              }
+              Right(TokenKind.FloatLit(BigInt(sb.toString), power))
+            } else if (isZSuffix) {
               advance()
               Right(TokenKind.ZLit(BigInt(sb.toString)))
             } else {
