@@ -64,14 +64,14 @@ object Effect {
   }
 
   // Smart constructors — `HasEff` evidence is synthesized automatically!
-  def pure[E, A](value: A): Eff[E, A] = { Eff.Pure[E, A](value) }
+  def pure[E, A](own value: A): Eff[E, A] = { Eff.Pure[E, A](value) }
 
-  def printLine[E](text: String): Eff[E, Unit]
+  def printLine[E](own text: String): Eff[E, Unit]
     requires (HasEff[Console](E)) = {
     Eff.PrintLine[E, Unit](prove, text, (u: Unit) => Eff.Pure[E, Unit](u))
   }
 
-  def print[E](text: String): Eff[E, Unit]
+  def print[E](own text: String): Eff[E, Unit]
     requires (HasEff[Console](E)) = {
     Eff.Print[E, Unit](prove, text, (u: Unit) => Eff.Pure[E, Unit](u))
   }
@@ -81,30 +81,30 @@ object Effect {
     Eff.ReadLine[E, String](prove, (line: String) => Eff.Pure[E, String](line))
   }
 
-  def readFile[E](path: String): Eff[E, Option[String]]
+  def readFile[E](own path: String): Eff[E, Option[String]]
     requires (HasEff[FileSys](E)) = {
     Eff.ReadFile[E, Option[String]](prove, path, (opt: Option[String]) => Eff.Pure[E, Option[String]](opt))
   }
 
-  def writeFile[E](path: String, content: String): Eff[E, Bool]
+  def writeFile[E](own path: String, own content: String): Eff[E, Bool]
     requires (HasEff[FileSys](E)) = {
     Eff.WriteFile[E, Bool](prove, path, content, (ok: Bool) => Eff.Pure[E, Bool](ok))
   }
 
   // Atomically publish a complete new file in an existing directory.
-  def replaceFile[E](path: String, content: String): Eff[E, Bool]
+  def replaceFile[E](own path: String, own content: String): Eff[E, Bool]
     requires (HasEff[FileSys](E)) = {
     Eff.ReplaceFile[E, Bool](prove, path, content, (ok: Bool) => Eff.Pure[E, Bool](ok))
   }
 
-  def streamGroup[E](files: List[String], width: BigInt, seed: String, step: String => String => Option[String]): Eff[E, Either[String, String]]
+  def streamGroup[E](own files: List[String], width: BigInt, own seed: String, own step: String => String => Option[String]): Eff[E, Either[String, String]]
     requires (HasEff[FileSys](E))
     requires (HasEff[Async](E)) = {
     Eff.StreamGroup[E, Either[String, String]](prove, prove, files, width, seed, step,
       (r: Either[String, String]) => Eff.Pure[E, Either[String, String]](r))
   }
 
-  def readBoth[E](left: String, right: String): Eff[E, Option[Pair[String, String]]]
+  def readBoth[E](own left: String, own right: String): Eff[E, Option[Pair[String, String]]]
     requires (HasEff[FileSys](E))
     requires (HasEff[Async](E)) = {
     Eff.ReadBoth[E, Option[Pair[String, String]]](prove, prove, left, right,
@@ -112,16 +112,16 @@ object Effect {
   }
 
   // The only observable result of the private allocation is an immutable string.
-  def localMemory[E](initial: List[String], code: Region): Eff[E, Option[String]] = {
+  def localMemory[E](own initial: List[String], own code: Region): Eff[E, Option[String]] = {
     Eff.Local[E, Option[String]](initial, code, (r: Option[String]) => pure[E, Option[String]](r))
   }
 
-  def foldLines[E](path: String, seed: String, step: String => String => Option[String]): Eff[E, Option[String]]
+  def foldLines[E](own path: String, own seed: String, own step: String => String => Option[String]): Eff[E, Option[String]]
     requires (HasEff[FileSys](E)) = {
     Eff.FoldLines[E, Option[String]](prove, path, seed, step, (r: Option[String]) => Eff.Pure[E, Option[String]](r))
   }
 
-  def compareReplace[E](path: String, expected: String, content: String): Eff[E, Option[Bool]]
+  def compareReplace[E](own path: String, own expected: String, own content: String): Eff[E, Option[Bool]]
     requires (HasEff[FileSys](E)) = {
     Eff.CompareReplace[E, Option[Bool]](prove, path, expected, content, (r: Option[Bool]) => Eff.Pure[E, Option[Bool]](r))
   }
@@ -131,13 +131,13 @@ object Effect {
     Eff.GetArgs[E, List[String]](prove, (args: List[String]) => Eff.Pure[E, List[String]](args))
   }
 
-  def raise[E, A](message: String): Eff[E, A]
+  def raise[E, A](own message: String): Eff[E, A]
     requires (HasEff[Fail](E)) = {
     Eff.Raise[E, A](prove, message)
   }
 
   // Monadic bind — works directly with Tautic's `do { val x <- ... }` notation!
-  def bind[E, A, B](program: Eff[E, A], cont: A => Eff[E, B]): Eff[E, B] = {
+  def bind[E, A, B](own program: Eff[E, A], cont: A => Eff[E, B]): Eff[E, B] = {
     program match {
       case Eff.Pure(v) => cont(v)
       case Eff.PrintLine(ev, s, next) => Eff.PrintLine[E, B](ev, s, (u: Unit) => bind[E, A, B](next(u), cont))
@@ -162,7 +162,7 @@ object Effect {
   }
 
   // Lift a computation with smaller effect set `Sub` into a larger effect row `Row`!
-  def liftEffWith[Sub, Row, A](program: Eff[Sub, A], sub: SubRow[Sub](Row)): Eff[Row, A] = {
+  def liftEffWith[Sub, Row, A](own program: Eff[Sub, A], sub: SubRow[Sub](Row)): Eff[Row, A] = {
     program match {
       case Eff.Pure(v) =>
         Eff.Pure[Row, A](v)
@@ -195,13 +195,13 @@ object Effect {
     }
   }
 
-  def liftEff[Sub, Row, A](program: Eff[Sub, A]): Eff[Row, A]
+  def liftEff[Sub, Row, A](own program: Eff[Sub, A]): Eff[Row, A]
     requires (SubRow[Sub](Row)) = {
     liftEffWith[Sub, Row, A](program, prove)
   }
 
   // Effect handler for `Fail`: catches `Raise(msg)` and recovers with `onError(msg)`
-  def handleFail[E, A](program: Eff[E, A], onError: String => Eff[E, A]): Eff[E, A] = {
+  def handleFail[E, A](own program: Eff[E, A], onError: String => Eff[E, A]): Eff[E, A] = {
     program match {
       case Eff.Pure(v) => Eff.Pure[E, A](v)
       case Eff.Raise(_, msg) => onError(msg)
@@ -226,7 +226,7 @@ object Effect {
   }
 
   // Turn a negative host acknowledgement into an explicit Fail before continuing.
-  def writeChecked[E](path: String, content: String): Eff[E, Unit]
+  def writeChecked[E](own path: String, own content: String): Eff[E, Unit]
     requires (HasEff[FileSys](E))
     requires (HasEff[Fail](E)) = {
     do {
@@ -235,7 +235,7 @@ object Effect {
     }
   }
 
-  def replaceChecked[E](path: String, content: String): Eff[E, Unit]
+  def replaceChecked[E](own path: String, own content: String): Eff[E, Unit]
     requires (HasEff[FileSys](E))
     requires (HasEff[Fail](E)) = {
     do {
@@ -339,7 +339,7 @@ object Effect {
 
   case class FileEntry(path: String, content: String)
 
-  def fsRead(files: List[FileEntry], path: String): Option[String] = {
+  def fsRead(borrow files: List[FileEntry], borrow path: String): Option[String] = {
     files match {
       case List.Nil => Option.None[String]
       case List.Cons(entry, rest) =>
@@ -351,7 +351,7 @@ object Effect {
     }
   }
 
-  def fsWrite(files: List[FileEntry], path: String, content: String): List[FileEntry] = {
+  def fsWrite(own files: List[FileEntry], own path: String, own content: String): List[FileEntry] = {
     List.Cons[FileEntry](FileEntry(path, content), files)
   }
 
@@ -369,14 +369,14 @@ object Effect {
   }
 
   // Keep output in reverse order until termination. Each new output is O(1).
-  def reverseOutput(xs: List[String], acc: List[String]): List[String] = {
+  def reverseOutput(own xs: List[String], own acc: List[String]): List[String] = {
     xs match {
       case List.Nil => acc
       case List.Cons(h, t) => reverseOutput(t, h :: acc)
     }
   }
 
-  def finishOutput(world: EffWorld, pending: List[String]): EffWorld = {
+  def finishOutput(own world: EffWorld, own pending: List[String]): EffWorld = {
     pending match {
       case List.Nil => world
       case List.Cons(_, _) =>
@@ -384,16 +384,16 @@ object Effect {
     }
   }
 
-  def readReply(world: EffWorld, path: String, ok: Bool): Option[String] = {
+  def readReply(borrow world: EffWorld, borrow path: String, ok: Bool): Option[String] = {
     if (ok) fsRead(world.files, path) else Option.None[String]
   }
 
-  def afterWrite(world: EffWorld, path: String, content: String, ok: Bool): EffWorld = {
+  def afterWrite(own world: EffWorld, own path: String, own content: String, ok: Bool): EffWorld = {
     if (ok) EffWorld(world.args, world.stdin, world.stdout, fsWrite(world.files, path, content)) else world
   }
 
   // Model a bounded file reader. Exhausting the simulation budget is a read failure.
-  def foldText(fuel: Nat, text: String, acc: String, step: String => String => Option[String]): Option[String] = {
+  def foldText(fuel: Nat, own text: String, own acc: String, borrow step: String => String => Option[String]): Option[String] = {
     fuel match {
       case Nat.Zero => if (text == "") Option.Some[String](acc) else Option.None[String]
       case Nat.Succ(rest) =>
@@ -413,7 +413,7 @@ object Effect {
     }
   }
 
-  def bothReply(w: EffWorld, x: String, y: String, allow: String => Bool): Option[Pair[String, String]] = {
+  def bothReply(borrow w: EffWorld, borrow x: String, borrow y: String, borrow allow: String => Bool): Option[Pair[String, String]] = {
     readReply(w, x, allow(x)) match {
       case Option.None => Option.None[Pair[String, String]]
       case Option.Some(a) =>
@@ -424,15 +424,15 @@ object Effect {
     }
   }
 
-  def foldReply(limit: Nat, input: Option[String], seed: String, step: String => String => Option[String]): Option[String] = {
+  def foldReply(limit: Nat, own input: Option[String], own seed: String, borrow step: String => String => Option[String]): Option[String] = {
     input match {
       case Option.None => Option.None[String]
       case Option.Some(text) => foldText(limit, text, seed, step)
     }
   }
 
-  def groupReply(limit: Nat, w: EffWorld, xs: List[String], width: BigInt, seed: String,
-    step: String => String => Option[String], allow: String => Bool): Either[String, String] = {
+  def groupReply(limit: Nat, borrow w: EffWorld, borrow xs: List[String], width: BigInt, own seed: String,
+    borrow step: String => String => Option[String], borrow allow: String => Bool): Either[String, String] = {
     xs match {
       case List.Nil =>
         if ((1z <= width) && (width <= 64z)) Either.Right[String, String](seed)
@@ -450,7 +450,7 @@ object Effect {
     }
   }
 
-  def compareReply(input: Option[String], old: String, permit: Bool): Option[Bool] = {
+  def compareReply(borrow input: Option[String], borrow old: String, permit: Bool): Option[Bool] = {
     input match {
       case Option.None => Option.None[Bool]
       case Option.Some(s) =>
@@ -467,8 +467,8 @@ object Effect {
     }
   }
 
-  def simulateBounded[E, A](program: Eff[E, A], world: EffWorld, pending: List[String],
-    canRead: String => Bool, canWrite: String => Bool, limit: Nat): EffResult[A] = {
+  def simulateBounded[E, A](own program: Eff[E, A], own world: EffWorld, own pending: List[String],
+    borrow canRead: String => Bool, borrow canWrite: String => Bool, limit: Nat): EffResult[A] = {
     program match {
       case Eff.Pure(v) =>
         EffResult[A](Either.Right[String, A](v), finishOutput(world, pending))
@@ -516,17 +516,17 @@ object Effect {
     }
   }
 
-  def simulateEff[E, A](program: Eff[E, A], world: EffWorld, pending: List[String],
-    canRead: String => Bool, canWrite: String => Bool): EffResult[A] = {
+  def simulateEff[E, A](own program: Eff[E, A], own world: EffWorld, own pending: List[String],
+    borrow canRead: String => Bool, borrow canWrite: String => Bool): EffResult[A] = {
     simulateBounded[E, A](program, world, pending, canRead, canWrite, mul(8, 16))
   }
 
-  def runEffectWith[E, A](program: Eff[E, A], world: EffWorld,
-    canRead: String => Bool, canWrite: String => Bool): EffResult[A] = {
+  def runEffectWith[E, A](own program: Eff[E, A], own world: EffWorld,
+    borrow canRead: String => Bool, borrow canWrite: String => Bool): EffResult[A] = {
     simulateEff[E, A](program, world, [], canRead, canWrite)
   }
 
-  def runEffect[E, A](program: Eff[E, A], world: EffWorld): EffResult[A] = {
+  def runEffect[E, A](own program: Eff[E, A], own world: EffWorld): EffResult[A] = {
     runEffectWith[E, A](program, world, (_: String) => true, (_: String) => true)
   }
 

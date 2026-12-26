@@ -248,6 +248,14 @@ object NbE {
         Value.VStrLit(s.substring(lo, hi))
       case (StrPrimOp.StartsWith, List(Value.VStrLit(s), Value.VStrLit(prefix))) =>
         mkBool(s.startsWith(prefix))
+      case (StrPrimOp.CodeAt, List(Value.VStrLit(s), Value.VZLit(i))) =>
+        // A string has at least as many UTF-16 units as code points.
+        Value.VZLit(BigInt(
+          if (i < 0 || i >= s.length || i >= s.codePointCount(0, s.length)) -1
+          else s.codePointAt(s.offsetByCodePoints(0, i.toInt))))
+      case (StrPrimOp.FromCode, List(Value.VZLit(n))) =>
+        val scalar = n >= 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff)
+        Value.VStrLit(if (scalar) Character.toString(n.toInt) else "")
       case _ =>
         Value.VNeutral(NeutralHead.NStrOp(op, args), Nil)
     }

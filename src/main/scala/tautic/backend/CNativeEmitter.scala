@@ -167,6 +167,8 @@ object CNativeEmitter {
           case StrPrimOp.IndexOf    => s"taut_str_index_of(${ev(0)}, ${ev(1)})"
           case StrPrimOp.Replace    => s"taut_str_replace(${ev(0)}, ${ev(1)}, ${ev(2)})"
           case StrPrimOp.Trim       => s"taut_str_trim(${ev(0)})"
+          case StrPrimOp.CodeAt     => s"taut_str_code_at(${ev(0)}, ${ev(1)})"
+          case StrPrimOp.FromCode   => s"taut_str_from_code(${ev(0)})"
           case StrPrimOp.StartsWith => s"taut_str_starts_with(${ev(0)}, ${ev(1)})"
         }
         out.append(s"${indent}taut_val_t $resName = $call;\n")
@@ -293,6 +295,7 @@ object CNativeEmitter {
           "prog = taut_apply(prog.fields[0], taut_arguments(argc, argv));" else ""
         val start = if (NativeCompiler.parallelMain(module)) "prog = taut_parallel(prog, argc, argv);" else ""
         s"""static int taut_main(int argc, char** argv) {
+          |  taut_init_stdio();
           |  atexit(taut_sweep);
           |  taut_val_t prog = taut_def_t_main();
           |  $prepare
@@ -303,25 +306,41 @@ object CNativeEmitter {
           |""".stripMargin
       } else if (main.isDefined) {
         """static int taut_main(int argc, char** argv) {
+          |  taut_init_stdio();
           |  (void)argc; (void)argv;
           |  atexit(taut_sweep);
           |  taut_val_t res = taut_def_t_main();
           |  taut_print_val(res);
-          |  putchar('\n');
+          |  taut_newline();
           |  return 0;
           |}
           |""".stripMargin
       } else {
         """static int taut_main(int argc, char** argv) {
+          |  taut_init_stdio();
           |  (void)argc; (void)argv;
-          |  printf("Tautic native module compiled cleanly (0 axioms).\n");
+          |  printf("Tautic native module compiled cleanly (0 axioms).");
+          |  taut_newline();
           |  return 0;
           |}
           |""".stripMargin
       }
 
     val runtimeHeader =
-      """static taut_val_t taut_unit(void) {
+      """/* Text is written as it is. Only a finished line gets the line ending of the system. */
+        |static void taut_init_stdio(void) {
+        |#ifdef _WIN32
+        |  _setmode(_fileno(stdin), _O_BINARY);
+        |  _setmode(_fileno(stdout), _O_BINARY);
+        |#endif
+        |}
+        |static void taut_newline(void) {
+        |#ifdef _WIN32
+        |  putchar('\r');
+        |#endif
+        |  putchar('\n');
+        |}
+        |static taut_val_t taut_unit(void) {
         |  taut_val_t v; memset(&v, 0, sizeof(v)); v.kind = TAUT_K_UNIT; return v;
         |}
         |static taut_val_t taut_int(int64_t n) {
@@ -412,6 +431,26 @@ object CNativeEmitter {
         |static taut_val_t taut_str_slice(taut_val_t a, taut_val_t st, taut_val_t en) {
         |  const char *lo = taut_at(a.s, st), *hi = taut_at(a.s, en);
         |  return hi <= lo ? taut_str("") : taut_owned(taut_copy(lo, (size_t)(hi - lo)));
+        |}
+        |static taut_val_t taut_str_code_at(taut_val_t a, taut_val_t index) {
+        |  if (taut_z_negative(index)) return taut_int(-1);
+        |  const unsigned char *p = (const unsigned char *)taut_at(a.s, index);
+        |  if (!*p) return taut_int(-1);
+        |  if (*p < 0x80) return taut_int(*p);
+        |  int n = *p < 0xe0 ? 1 : *p < 0xf0 ? 2 : 3;
+        |  int64_t c = *p & (0x3f >> n);
+        |  while (n--) c = c << 6 | (*++p & 0x3f);
+        |  return taut_int(c);
+        |}
+        |static taut_val_t taut_str_from_code(taut_val_t code) {
+        |  if (taut_z_negative(code) || code.s || code.i > 0x10ffff || (code.i >= 0xd800 && code.i <= 0xdfff)) return taut_str("");
+        |  if (!code.i) return taut_panic("C output cannot store the character 0 in a String");
+        |  int64_t c = code.i;
+        |  int n = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+        |  char buf[5] = {0};
+        |  for (int i = n - 1; i > 0; --i, c >>= 6) buf[i] = (char)(0x80 | (c & 0x3f));
+        |  buf[0] = (char)(n == 1 ? c : (0xf00 >> n & 0xff) | c);
+        |  return taut_owned(taut_copy(buf, (size_t)n));
         |}
         |static taut_val_t taut_str_trim(taut_val_t a) {
         |  const char* s = a.s; while (*s && strchr(" \t\r\n", *s)) s++;
@@ -547,7 +586,7 @@ object CNativeEmitter {
         |    if (io.tag == TAUT_TAG_APPIO_PRINT || io.tag == TAUT_TAG_APPIO_PUT) {
         |      if (taut_cancel) WRITE_LOCK(taut_stdout);
         |      fputs(io.fields[0].s, stdout);
-        |      if (io.tag == TAUT_TAG_APPIO_PRINT) putchar('\n');
+        |      if (io.tag == TAUT_TAG_APPIO_PRINT) taut_newline();
         |      else fflush(stdout);
         |      if (taut_cancel) WRITE_UNLOCK(taut_stdout);
         |      io = taut_apply(io.fields[1], taut_ctor0(TAUT_TAG_UNIT));

@@ -11,6 +11,7 @@ inductive ZOp where
 
 inductive StrOp where
   | concat | len | eq | contains | slice | fromZ | isZ | toZ | indexOf | replace | trim | startsWith
+  | codeAt | fromCode
   deriving DecidableEq, Repr
 
 inductive Head where

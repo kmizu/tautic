@@ -7,7 +7,7 @@ object CheckedTasks {
     case Add(name: String, mine: List[Claim], job: Job(mine), more: Plan)
   }
 
-  def expandTasks(keys: List[String], build: String => Plan => Plan, tail: Plan): Plan = {
+  def expandTasks(own keys: List[String], borrow build: String => Plan => Plan, own tail: Plan): Plan = {
     keys match {
       case List.Nil => tail
       case List.Cons(key, rest) => build(key)(expandTasks(rest, build, tail))
@@ -19,7 +19,7 @@ object CheckedTasks {
     case Rejected(reason: String)
   }
 
-  def keyOf(claim: Claim): String = {
+  def keyOf(own claim: Claim): String = {
     claim match {
       case Claim.Read(key) => key
       case Claim.Own(key) => key
@@ -30,8 +30,8 @@ object CheckedTasks {
 
   // The equality is supplied by refl at the call site. Only the Clear branch
   // can pass this witness to Group.Add. The other branches retain the bad key.
-  def admit(name: String, mine: List[Claim], job: Job(mine), rest: List[Claim], group: Group(rest),
-    status: AccessCheck): (checkClaims(mine, rest) === status) => Prepared = {
+  def admit(borrow name: String, own mine: List[Claim], own job: Job(mine), own rest: List[Claim], own group: Group(rest),
+    own status: AccessCheck): (checkClaims(mine, rest) === status) => Prepared = {
     status match returning (result: AccessCheck) => (checkClaims(mine, rest) === result) => Prepared {
       case AccessCheck.Clear =>
         (safe: checkClaims(mine, rest) === AccessCheck.Clear) =>
@@ -45,7 +45,7 @@ object CheckedTasks {
     }
   }
 
-  def prepare(plan: Plan): Prepared = {
+  def prepare(own plan: Plan): Prepared = {
     plan match {
       case Plan.Empty => Prepared.Ready([], Group.Empty)
       case Plan.Add(name, mine, job, more) => prepare(more) match {
@@ -56,8 +56,8 @@ object CheckedTasks {
     }
   }
 
-  def runPrepared(directory: String, width: BigInt, ready: Prepared,
-    finish: Either[String, List[String]] => Eff[ResourceRow, Unit]): Parallel[ResourceRow] = {
+  def runPrepared(borrow directory: String, width: BigInt, own ready: Prepared,
+    own finish: Either[String, List[String]] => Eff[ResourceRow, Unit]): Parallel[ResourceRow] = {
     ready match {
       case Prepared.Ready(uses, group) => runGroup(directory, width, uses, group, finish)
       // No child can run. Deliver the error to the parent exactly once.
@@ -67,8 +67,8 @@ object CheckedTasks {
     }
   }
 
-  def runChecked(directory: String, width: BigInt, plan: Plan,
-    finish: Either[String, List[String]] => Eff[ResourceRow, Unit]): Parallel[ResourceRow] = {
+  def runChecked(borrow directory: String, width: BigInt, own plan: Plan,
+    own finish: Either[String, List[String]] => Eff[ResourceRow, Unit]): Parallel[ResourceRow] = {
     runPrepared(directory, width, prepare(plan), finish)
   }
 
@@ -81,7 +81,7 @@ object CheckedTasks {
     case WithArgs(ev: HasEff[Args](E), build: List[String] => Parallel[E])
   }
 
-  def withArguments(build: List[String] => Parallel[ResourceRow]): Launch[ResourceRow] = {
+  def withArguments(own build: List[String] => Parallel[ResourceRow]): Launch[ResourceRow] = {
     Launch.WithArgs[ResourceRow](prove, build)
   }
 }

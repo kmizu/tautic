@@ -52,7 +52,7 @@ object LineCount {
 ## Data
 
 - JSON: `Json.*` builds and prints (`jStr`, `jArr`, `jsonEncode`), `JsonDecode.*` reads with error positions.
-- Also `Csv`, `CsvTable`, `StrMap` (map with string keys), `IdMap`, `Decimal`, `Calendar`, `Config`, `Sequence` (more list functions), `Sorting`.
+- Also `Csv`, `CsvTable`, `StrMap` (map with string keys), `IdMap`, `Decimal`, `Calendar`, `Config`, `Sequence` (more list functions), `Ordering` (`listSortBy`, `listSortOn`, `thenBefore`), `Division` (`divMod` with its laws).
 
 ## State machines
 

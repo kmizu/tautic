@@ -91,6 +91,8 @@ class LlvmSuite extends FunSuite {
   llvm("nested and mutual types free every block once, also in a tree with 100,000 levels")(
     compare(resources.resolve("NestedValues.taut"), _))
 
+  llvm("the list, text and sorting functions free every block once")(compare(resources.resolve("DataLibrary.taut"), _))
+
   llvm("values of traits are cloned where they are used")(compare(resources.resolve("TraitValues.taut"), _))
 
   llvm("functions that take types and lists of types run")(d => List(resources.resolve("TypesAsValues.taut"), Path.of("examples", "Universes.taut")).foreach(compare(_, d)))
@@ -110,14 +112,15 @@ class LlvmSuite extends FunSuite {
   }
 
   for ((what, name) <- List("a definition whose body returns a function" -> "FunctionResults.taut",
-      "nested and mutual types" -> "NestedValues.taut", "values of traits" -> "TraitValues.taut")) test(s"every backend runs $what") {
+      "nested and mutual types" -> "NestedValues.taut", "values of traits" -> "TraitValues.taut",
+      "the list, text and sorting functions" -> "DataLibrary.taut")) test(s"every backend runs $what") {
     withLargeStack { dir =>
       val file = resources.resolve(name)
       val expected = reference(file)
       for (backend <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(file, paths, dir.resolve("app"), backend).fold(e => fail(e), identity).outputPath.toString
         val cmd = if (backend == CompileBackend.Jvm) List("java", "-jar", exe) else List(exe)
-        assertEquals(execute(cmd*), (0, expected + System.lineSeparator), backend.toString)
+        assertEquals(execute(cmd*), (0, expected + System.lineSeparator), s"$backend $name")
       }
     }
   }
@@ -257,7 +260,9 @@ class LlvmSuite extends FunSuite {
          |  def one(s: String): String = {
          |    num(strLen(s)) ++ bit(strIsBigInt(s)) ++ num(strToBigInt(s)) ++ "[" ++ strTrim(s) ++ "][" ++ strSlice(s, 1z, 3z) ++
          |      "][" ++ strSlice(s, -1z, 99z) ++ "][" ++ strSlice(s, 2z, 1z) ++ "][" ++
-         |      strSlice(s, 0z, 100000000000000000000z) ++ "]" ++ num(strLen(strTrim(s))) ++ num(strLen(strSlice(s, 1z, 4z)))
+         |      strSlice(s, 0z, 100000000000000000000z) ++ "]" ++ num(strLen(strTrim(s))) ++ num(strLen(strSlice(s, 1z, 4z))) ++
+         |      num(strCodeAt(s, -1z)) ++ num(strCodeAt(s, 0z)) ++ num(strCodeAt(s, 1z)) ++ num(strCodeAt(s, 100000000000000000000z)) ++
+         |      strFromCode(strCodeAt(s, 0z)) ++ num(strLen(strFromCode(strLen(s) + 55295z))) ++ num(strLen(strFromCode(strLen(s) * 100000000000000000000z)))
          |  }
          |  def two(s: String, p: String): String = {
          |    val r = strReplace(s, p, "<é>")

@@ -5,7 +5,7 @@ object Rc {
   // leaves the content alone. The content can be read but not moved out.
   case class Rc[A](value: A)
 
-  def share[A](value: A): Rc[A] = {
+  def share[A](own value: A): Rc[A] = {
     Rc[A](value)
   }
 

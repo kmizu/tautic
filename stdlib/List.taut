@@ -7,35 +7,35 @@ object List {
     case Cons(head: Element, tail: List[Element])
   }
 
-  def length[Element](items: List[Element]): Nat = {
+  def length[Element](borrow items: List[Element]): Nat = {
     items match {
       case List.Nil => Nat.Zero
       case List.Cons(_, tail) => Nat.Succ(length(tail))
     }
   }
 
-  def append[Element](left: List[Element], right: List[Element]): List[Element] = {
+  def append[Element](own left: List[Element], own right: List[Element]): List[Element] = {
     left match {
       case List.Nil => right
       case List.Cons(head, tail) => List.Cons(head, append(tail, right))
     }
   }
 
-  def reverse[Element](items: List[Element]): List[Element] = {
+  def reverse[Element](own items: List[Element]): List[Element] = {
     items match {
       case List.Nil => List.Nil[Element]
       case List.Cons(head, tail) => append(reverse(tail), List.Cons(head, List.Nil[Element]))
     }
   }
 
-  def map[Input, Output](transform: Input => Output, items: List[Input]): List[Output] = {
+  def map[Input, Output](borrow transform: Input => Output, own items: List[Input]): List[Output] = {
     items match {
       case List.Nil => List.Nil[Output]
       case List.Cons(head, tail) => List.Cons(transform(head), map(transform, tail))
     }
   }
 
-  def filter[Element](predicate: Element => Bool, items: List[Element]): List[Element] = {
+  def filter[Element](borrow predicate: Element => Bool, own items: List[Element]): List[Element] = {
     items match {
       case List.Nil => List.Nil[Element]
       case List.Cons(head, tail) =>
@@ -187,6 +187,6 @@ object List {
   }
 
   // Check the receiver before inferring the type of the lambda parameter.
-  def mapListItems[A, B](xs: List[A], f: A => B): List[B] = { map[A, B](f, xs) }
-  def filterListItems[A](xs: List[A], f: A => Bool): List[A] = { filter[A](f, xs) }
+  def mapListItems[A, B](own xs: List[A], borrow f: A => B): List[B] = { map[A, B](f, xs) }
+  def filterListItems[A](own xs: List[A], borrow f: A => Bool): List[A] = { filter[A](f, xs) }
 }

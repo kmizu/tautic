@@ -265,6 +265,10 @@ object HaskellEmitter {
             s"(if P.null $old then $s else let _n = P.length $old; _go [] = []; _go xs@(y:ys) = if P.take _n xs P.== $old then $rep P.++ _go (P.drop _n xs) else y : _go ys in _go $s)"
           case (tautic.kernel.StrPrimOp.Trim, List(s)) =>
             s"(let _ws c = c P.== ' ' P.|| c P.== '\\t' P.|| c P.== '\\n' P.|| c P.== '\\r' in P.reverse (P.dropWhile _ws (P.reverse (P.dropWhile _ws $s))))"
+          case (tautic.kernel.StrPrimOp.CodeAt, List(s, i)) =>
+            s"(if $i P.< 0 then (-1 :: P.Integer) else case P.drop (P.fromInteger $i) $s of { (c:_) -> P.toInteger (P.fromEnum c); [] -> -1 })"
+          case (tautic.kernel.StrPrimOp.FromCode, List(n)) =>
+            s"(if $n P.< 0 P.|| $n P.> 0x10ffff P.|| ($n P.>= 0xd800 P.&& $n P.<= 0xdfff) then \"\" else [P.toEnum (P.fromInteger $n) :: P.Char])"
           case (tautic.kernel.StrPrimOp.StartsWith, List(s, pre)) =>
             s"(if P.take (P.length $pre) $s P.== $pre then $trueCtor else $falseCtor)"
           case _ => """P.error "Tautic invalid StrOp arity""""

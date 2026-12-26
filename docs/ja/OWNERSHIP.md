@@ -55,7 +55,7 @@ object Titles {
 
 `tautic own` と LLVM 出力は、この約束を本体とすべての呼び出しで検査する。自動で複製される型には書かなくてよい。`tautic own --api` は、渡し方を書いていない公開の引数をすべて報告し（`E121`）、推論した語を示す。
 
-コールバックが自分の引数をどう受け取るかは、まだ書けず、推論で決まる。`@owned`、`@borrowed`、`takes`、`observes` を使う関数は、`move` と `release` を明示する、より厳しい[別の規則](RESOURCE_OWNERSHIP.md)に従う。こちらは型検査器が検査し、その中の `own` と `borrow` もこの規則のものになる。
+コールバックが自分の引数をどう受け取るかは、まだ書けず、推論で決まる。`bind` の継続のように、格納して後で 1 回だけ呼ぶ関数も同じで、`--api` は報告しない。`@owned`、`@borrowed`、`takes`、`observes` を使う関数は、`move` と `release` を明示する、より厳しい[別の規則](RESOURCE_OWNERSHIP.md)に従う。こちらは型検査器が検査し、その中の `own` と `borrow` もこの規則のものになる。
 
 ## 共有
 

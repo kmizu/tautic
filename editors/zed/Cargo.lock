@@ -537,7 +537,7 @@ dependencies = [
 
 [[package]]
 name = "tautic-zed"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "zed_extension_api",
 ]

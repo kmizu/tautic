@@ -1,0 +1,67 @@
+object DataLibrary {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Option.*
+  import Sequence.*
+  import Ordering.*
+  import Division.*
+
+  def number(n: BigInt): String = { bigIntToString(n) }
+  def numbers(xs: List[BigInt]): String = { strJoin(",", xs.map((n: BigInt) => number(n))) }
+  def groups(xs: List[List[String]]): String = { strJoin("|", xs.map((g: List[String]) => strJoin(",", g))) }
+
+  def scrambled(count: BigInt): List[BigInt] = { listRange(1z, count).map((n: BigInt) => (n * 7919 + 13) % 101) }
+
+  // Pairs of a key and the original position, so that the output shows whether equal keys keep their order.
+  def tagged(xs: List[BigInt]): String = {
+    strJoin(" ", listSortOn((p: Pair[BigInt, BigInt]) => p.second % 5, listIndexed(xs)).map(
+      (p: Pair[BigInt, BigInt]) => number(p.first) ++ ":" ++ number(p.second)))
+  }
+
+  def byLengthThenFirst: String => String => Bool = {
+    thenBefore((a: String) => (b: String) => strLen(a) < strLen(b), (a: String) => (b: String) => strIndexOf("abcxyz", a) < strIndexOf("abcxyz", b))
+  }
+
+  def divided(whole: BigInt, divisor: BigInt): String = {
+    divMod(whole, divisor) match {
+      case Option.None => "none"
+      case Option.Some(Pair.Mk(q, r)) => number(q) ++ "r" ++ number(r)
+    }
+  }
+
+  def halves(xs: List[BigInt]): String = {
+    listPartition((n: BigInt) => n < 50, xs) match { case Pair.Mk(low, high) => numbers(low) ++ "/" ++ numbers(high) }
+  }
+
+  def unzipped: String = {
+    listUnzip([Pair("a", 1z), Pair("b", 2z)]) match { case Pair.Mk(names, ns) => strJoin("", names) ++ numbers(ns) }
+  }
+
+  def main: String = {
+    strJoin("\n", [
+      numbers(listSortIntegers(scrambled(150z))),
+      numbers(listSortIntegers([])) ++ numbers(listSortIntegers([5z])),
+      numbers(listSortBy(descending((a: BigInt) => (b: BigInt) => a < b), scrambled(20z))),
+      tagged(scrambled(40z)),
+      strJoin(",", listSortBy(byLengthThenFirst, ["yz", "c", "abc", "a", "xy", "b", "ab"])),
+      getOrElse(listFirstBy(byLengthThenFirst, ["yz", "c", "abc", "a"]), "none"),
+      number(listSum(scrambled(100z))) ++ " " ++ number(listSize(scrambled(100z))),
+      number(listFold((a: BigInt) => (n: BigInt) => a * 3 + n, 1z, scrambled(30z))),
+      groups(listChunks(3z, ["a", "b", "c", "d", "e", "f", "g"])),
+      groups(listRuns((a: String) => (b: String) => strLen(a) == strLen(b), ["a", "b", "cc", "dd", "e"])),
+      numbers(listTakeWhile((n: BigInt) => n < 90, scrambled(30z))) ++ "/" ++ numbers(listDropWhile((n: BigInt) => n < 90, scrambled(30z))),
+      halves(scrambled(12z)),
+      unzipped,
+      number(getOrElse(listIndexWhere((n: BigInt) => n == 13, scrambled(150z)), -1z)),
+      getOrElse(listLast(["x", "y"]), "none") ++ getOrElse(listLast(List.Nil[String]), "none"),
+      strJoin("|", strLines("one\r\n\ntwo\n")),
+      strJoin("|", strWords("  one\ttwo \r\n あ😀 ")),
+      strJoin("|", strChars("aあ😀")) ++ number(strCount("あ", "ああxあ")),
+      strPadLeft(6z, "0", "あ7") ++ strPadRight(5z, ".", "ab") ++ "|",
+      getOrElse(strStripSuffix(".taut", "Main.taut"), "none") ++ getOrElse(strStripSuffix("x", ""), "none"),
+      divided(-7z, 3z) ++ " " ++ divided(123456789012345678901234567890z, 97z) ++ " " ++ divided(5z, 0z),
+      getOrElse(orElse(filterOption((s: String) => isEmpty(s), Option.Some("a")), Option.Some("b")), "none")
+    ])
+  }
+}

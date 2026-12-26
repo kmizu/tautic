@@ -24,7 +24,7 @@ object Prelude {
   }
 
   // Native code copies the value. Everywhere else `clone` is the identity.
-  def clone[A](value: A): A = {
+  def clone[A](borrow value: A): A = {
     value
   }
 

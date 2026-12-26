@@ -10,15 +10,15 @@ object Queue {
     Queue[Element](List.Nil[Element], List.Nil[Element])
   }
 
-  def enqueue[Element](item: Element, queue: Queue[Element]): Queue[Element] = {
+  def enqueue[Element](own item: Element, own queue: Queue[Element]): Queue[Element] = {
     Queue(queue.front, item :: queue.back)
   }
 
-  def toList[Element](queue: Queue[Element]): List[Element] = {
+  def toList[Element](own queue: Queue[Element]): List[Element] = {
     queue.front ++ reverse(queue.back)
   }
 
-  def dequeue[Element](queue: Queue[Element]): Option[Pair[Element, Queue[Element]]] = {
+  def dequeue[Element](own queue: Queue[Element]): Option[Pair[Element, Queue[Element]]] = {
     queue.front match {
       case List.Cons(head, tail) =>
         Option.Some(Pair(head, Queue(tail, queue.back)))

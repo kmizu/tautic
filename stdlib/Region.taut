@@ -8,16 +8,16 @@ object Region {
     case Write(index: BigInt, value: String, more: Region)
   }
 
-  def modifyCell(index: BigInt, update: String => String, more: Region): Region = {
+  def modifyCell(index: BigInt, update: String => String, own more: Region): Region = {
     Region.Read(index, (old: String) => Region.Write(index, update(old), more))
   }
 
-  def swapCells(i: BigInt, j: BigInt, more: Region): Region = {
+  def swapCells(i: BigInt, j: BigInt, own more: Region): Region = {
     Region.Read(i, (left: String) => Region.Read(j, (right: String) =>
       Region.Write(i, right, Region.Write(j, left, more))))
   }
 
-  def cellAt(cells: List[String], i: BigInt): Option[String] = {
+  def cellAt(borrow cells: List[String], i: BigInt): Option[String] = {
     cells match {
       case List.Nil => Option.None[String]
       case List.Cons(s, tail) =>
@@ -25,7 +25,7 @@ object Region {
     }
   }
 
-  def cellSet(cells: List[String], i: BigInt, value: String): List[String] = {
+  def cellSet(own cells: List[String], i: BigInt, own value: String): List[String] = {
     cells match {
       case List.Nil => []
       case List.Cons(s, tail) =>
@@ -33,7 +33,7 @@ object Region {
     }
   }
 
-  def simulateRegion(program: Region, cells: List[String]): Option[String] = {
+  def simulateRegion(own program: Region, own cells: List[String]): Option[String] = {
     program match {
       case Region.Done(s) => Option.Some[String](s)
       case Region.Read(i, k) => cellAt(cells, i) match {

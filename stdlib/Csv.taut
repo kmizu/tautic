@@ -7,15 +7,15 @@ object Csv {
   // Verified Practical CSV Parser & Encoder (100% Axiom-Free!)
   // =========================================================================
 
-  def csvParseRow(line: String): List[String] = {
+  def csvParseRow(own line: String): List[String] = {
     strSplit(",", line)
   }
 
-  def csvEncodeRow(cols: List[String]): String = {
+  def csvEncodeRow(own cols: List[String]): String = {
     strJoin(",", cols)
   }
 
-  def csvParse(doc: String): List[List[String]] = {
+  def csvParse(borrow doc: String): List[List[String]] = {
     val trimmed = strTrim(doc)
     if (isEmpty(trimmed)) {
       List.Nil[List[String]]
@@ -24,7 +24,7 @@ object Csv {
     }
   }
 
-  def csvEncode(rows: List[List[String]]): String = {
+  def csvEncode(own rows: List[List[String]]): String = {
     strJoin("\n", map[List[String], String](csvEncodeRow, rows))
   }
 

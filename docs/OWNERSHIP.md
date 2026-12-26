@@ -55,7 +55,7 @@ object Titles {
 
 `tautic own` and LLVM output check these promises in the body and at every call. Copied types need no mark. `tautic own --api` reports every public parameter without one (`E121`) and suggests the inferred word.
 
-How a callback receives its own arguments cannot be written yet and is still inferred. Functions with `@owned`, `@borrowed`, `takes` or `observes` follow separate, stricter rules with explicit `move` and `release`. The type checker enforces those rules, and in such functions `own` and `borrow` belong to them.
+How a callback receives its own arguments cannot be written yet and is still inferred. The same is true for a function that is kept for a single later call, such as the continuation of `bind`. `--api` leaves it out. Functions with `@owned`, `@borrowed`, `takes` or `observes` follow separate, stricter rules with explicit `move` and `release`. The type checker enforces those rules, and in such functions `own` and `borrow` belong to them.
 
 ## Sharing
 

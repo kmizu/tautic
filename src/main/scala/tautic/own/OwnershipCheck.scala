@@ -121,6 +121,15 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
     }
   }
 
+  /** Whether a function argument is kept and then called at most once. No written word says this. */
+  def keptForOneCall(definition: String, param: String): Boolean = {
+    run
+    module.defDecls.filter(_.name == definition).exists { d =>
+      val i = d.valueParams.indexWhere(_._1 == param)
+      owned((definition, i)) && paramUses.get((definition, i)).exists(!_.many)
+    }
+  }
+
   lazy val run: List[OwnershipError] = {
     while ({
       changed = false
@@ -311,7 +320,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
         val code = Code.Text(op, operands(args, env))
         import tautic.kernel.StrPrimOp as S
         Result(op match {
-          case S.Len | S.ToZ | S.IndexOf => TZ
+          case S.Len | S.ToZ | S.IndexOf | S.CodeAt => TZ
           case S.Eq | S.Contains | S.IsZ | S.StartsWith => TInd("Bool", Nil)
           case _ => TString
         }, code)

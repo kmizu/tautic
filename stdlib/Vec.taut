@@ -9,7 +9,7 @@ object Vec {
   }
 
   // Total safe head: impossible Nil case is automatically discharged by the kernel!
-  def vecHead[Element](tailSize: Nat, nonEmpty: Vec[Element](Nat.Succ(tailSize))): Element = {
+  def vecHead[Element](tailSize: Nat, own nonEmpty: Vec[Element](Nat.Succ(tailSize))): Element = {
     nonEmpty match {
       case Vec.Cons(_, head, _) => head
     }
@@ -17,8 +17,8 @@ object Vec {
 
   def vecMap[Input, Output](
     size: Nat,
-    transform: Input => Output,
-    items: Vec[Input](size)
+    borrow transform: Input => Output,
+    own items: Vec[Input](size)
   ): Vec[Output](size) = {
     items match {
       case Vec.Nil => Vec.Nil[Output]
@@ -30,8 +30,8 @@ object Vec {
   def vecAppend[Element](
     leftSize: Nat,
     rightSize: Nat,
-    left: Vec[Element](leftSize),
-    right: Vec[Element](rightSize)
+    own left: Vec[Element](leftSize),
+    own right: Vec[Element](rightSize)
   ): Vec[Element](add(leftSize, rightSize)) = {
     left match {
       case Vec.Nil => right

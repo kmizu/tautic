@@ -97,6 +97,26 @@ static taut_val_t taut_str_slice(taut_val_t text, taut_val_t start, taut_val_t e
   return taut_str(text.s + lo, hi > lo ? hi - lo : 0);
 }
 
+static taut_val_t taut_str_code_at(taut_val_t text, taut_val_t index) {
+  size_t i = index.z[0] == '-' ? text.len : taut_units(text, taut_clamp_index(index, text.len));
+  if (i >= text.len) return taut_z("-1");
+  if (taut_next_point(text, i) == i + 1) return taut_size_z(text.s[i]);
+  return taut_size_z(0x10000 + ((size_t)(text.s[i] - 0xd800) << 10) + (text.s[i + 1] - 0xdc00));
+}
+
+static taut_val_t taut_str_from_code(taut_val_t code) {
+  size_t c = code.z[0] == '-' ? 0x110000 : taut_clamp_index(code, 0x110000);
+  uint16_t *units = taut_string_buffer(2);
+  if (c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) return taut_str(units, 0);
+  if (c <= 0xffff) {
+    units[0] = (uint16_t)c;
+    return taut_str(units, 1);
+  }
+  units[0] = (uint16_t)(0xd800 + ((c - 0x10000) >> 10));
+  units[1] = (uint16_t)(0xdc00 + ((c - 0x10000) & 0x3ff));
+  return taut_str(units, 2);
+}
+
 static int taut_is_trim_space(uint16_t ch) {
   return ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t';
 }

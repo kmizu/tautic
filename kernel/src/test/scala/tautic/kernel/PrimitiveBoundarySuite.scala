@@ -33,6 +33,21 @@ class PrimitiveBoundarySuite extends FunSuite {
     assert(TypeChecker.infer(extend(base, eq), ctx, reflCert).isRight)
   }
 
+  test("strCodeAt and strFromCode count code points and are total") {
+    def run(op: StrPrimOp, args: Term*) = NbE.normalize(base, ctx, StrOp(op, args.toList))
+    val text = StrLit("a漢😀")
+    for ((index, code) <- List[(BigInt, Int)](BigInt(0) -> 97, BigInt(1) -> 0x6f22, BigInt(2) -> 0x1f600, BigInt(3) -> -1, BigInt(-1) -> -1, BigInt(2).pow(64) -> -1))
+      assertEquals(run(StrPrimOp.CodeAt, text, ZLit(index)), ZLit(code), index.toString)
+    for ((code, made) <- List[(BigInt, String)](BigInt(0) -> "\u0000", BigInt(97) -> "a", BigInt(0x1f600) -> "😀", BigInt(-1) -> "", BigInt(0xd7ff) -> "\ud7ff",
+        BigInt(0xd800) -> "", BigInt(0xdfff) -> "", BigInt(0xe000) -> "\ue000", BigInt(0x110000) -> "", BigInt(2).pow(64) + 97 -> ""))
+      assertEquals(run(StrPrimOp.FromCode, ZLit(code)), StrLit(made), code.toString)
+    val open = StrOp(StrPrimOp.CodeAt, List(text, Var(0)))
+    assertEquals(NbE.normalize(base, ctx.push("i", ZType), open), open)
+    assertEquals(TypeChecker.infer(base, ctx, StrOp(StrPrimOp.CodeAt, List(text, ZLit(0)))), Right(ZType))
+    assertEquals(TypeChecker.infer(base, ctx, StrOp(StrPrimOp.FromCode, List(ZLit(0)))), Right(StrType))
+    assert(TypeChecker.infer(base, ctx, StrOp(StrPrimOp.CodeAt, List(ZLit(0), text))).isLeft)
+  }
+
   test("a counterfeit equality witness cannot certify False") {
     val anyEq = eq.copy(constructors = List(CtorEntry("Any", List(Binder("z", Var(1))), List(Var(0)))))
     val env = extend(base, anyEq)

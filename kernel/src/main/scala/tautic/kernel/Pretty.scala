@@ -129,6 +129,8 @@ object Pretty {
           case (StrPrimOp.IndexOf, List(a, b)) => s"strIndexOf(${showPrec(a, names, 0, expandFix)}, ${showPrec(b, names, 0, expandFix)})"
           case (StrPrimOp.Replace, List(a, b, c)) => s"strReplace(${showPrec(a, names, 0, expandFix)}, ${showPrec(b, names, 0, expandFix)}, ${showPrec(c, names, 0, expandFix)})"
           case (StrPrimOp.Trim, List(a)) => s"strTrim(${showPrec(a, names, 0, expandFix)})"
+          case (StrPrimOp.CodeAt, List(a, b)) => s"strCodeAt(${showPrec(a, names, 0, expandFix)}, ${showPrec(b, names, 0, expandFix)})"
+          case (StrPrimOp.FromCode, List(a)) => s"strFromCode(${showPrec(a, names, 0, expandFix)})"
           case (StrPrimOp.StartsWith, List(a, b)) => s"strStartsWith(${showPrec(a, names, 0, expandFix)}, ${showPrec(b, names, 0, expandFix)})"
           case _ => s"strOp($op, ${args.map(showPrec(_, names, 0, expandFix)).mkString(", ")})"
         }

@@ -4,7 +4,7 @@
   "publisher": "kmizu",
   "displayName": "Tautic",
   "description": "Programs and proofs in one language: completion, rename, ownership display, InfoView and diagnostics for Tautic",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "repository": "https://github.com/kmizu/tautic",
   "homepage": "https://github.com/kmizu/tautic#readme",
   "bugs": "https://github.com/kmizu/tautic/issues",

@@ -28,6 +28,22 @@ object BackendParity {
     s"${strLen(label)}|${strIndexOf(label, "本")}|${emoji}|${clipped}|${cleaned}|${contains}|${strLen(line)}|${strSlice(replaced, 0z, 2z)}"
   }
 
+  def codeAt(text: String, index: BigInt): String = { s"${strCodeAt(text, index)}," }
+
+  def codes(line: String): String = {
+    val text = "aé漢😀" ++ strSlice(line, 1z, 2z)
+    val far = 9223372036854775808z
+    val size = strLen(line)
+    val inside = codeAt(text, 0z) ++ codeAt(text, 1z) ++ codeAt(text, 2z) ++ codeAt(text, 3z) ++ codeAt(text, 4z)
+    val outside = codeAt(text, 5z) ++ codeAt(text, -1z) ++ codeAt(text, far) ++ codeAt(text, -far) ++ codeAt("", 0z)
+    val made = strFromCode(size - 4108z) ++ strFromCode(size + 24245z) ++ strFromCode(size + 124307z)
+    val none = strFromCode(-size) ++ strFromCode(size + 51091z) ++ strFromCode(size + 1109907z) ++
+      strFromCode(size * far) ++ strFromCode(-size * far)
+    val edges = codeAt(strFromCode(size + 1109906z), 0z) ++ codeAt(strFromCode(size + 61331z), 0z) ++
+      codeAt(strFromCode(size - 2157z), 0z)
+    s"${inside}|${outside}|${made}|${none}|${edges}"
+  }
+
   def readResult(content: Option[String]): String = { content match {
     case Option.None => "missing"
     case Option.Some(text) => text
@@ -56,6 +72,7 @@ object BackendParity {
       " " ++ division(-value, -9223372036854775808z))
     val _parse <- printLine(parseNumber(number) ++ " " ++ parseNumber("12x") ++ " " ++ parseNumber(" +00012 "))
     val _str <- printLine(strings(line))
+    val _codes <- printLine(codes(line))
     val _io <- printLine(s"${readResult(before)} ${saved} ${rejected} ${readResult(directory)}")
     printLine(readResult(loaded))
   }
