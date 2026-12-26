@@ -10,7 +10,7 @@ import tautic.kernel.Pretty
 import tautic.lsp.LspServer
 import tautic.runtime.{HostOps, Runner, RuntimeHost, WebServer}
 import tautic.tactic.{ProofGoal, ProofSearch}
-import tautic.tooling.{CiReporters, DocGenerator, ProjectTooling}
+import tautic.tooling.{CiReporters, DocGenerator, ProjectTooling, ProofStore}
 import tautic.ui.StudioServer
 import tautic.util.Json
 import tautic.verify.{ModelChecker, ModelCheckMode, ModelCheckStatus, ModelCheckStep}
@@ -784,7 +784,7 @@ object Main {
     val jsonMode = format == "json" || aiMode
     val initialEnv = ElabEnv(searchPaths = searchPaths)
 
-    Elaborator.checkFileAll(filePath, initialEnv) match {
+    ProofStore.reuse(initialEnv, strictMode)(Elaborator.checkFileAll(filePath, _)) match {
       case Left(errors) =>
         if (aiMode) {
           val status = if (errors.head.code == "E090") "REFUTED" else "ERROR"

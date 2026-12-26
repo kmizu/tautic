@@ -95,7 +95,8 @@ final case class ElabEnv(
   names: LocalNames = LocalNames.none,
   targets: Map[String, ImportTarget] = Map.empty,
   packages: Option[Packages] = None,
-  universes: Option[Universes] = None
+  universes: Option[Universes] = None,
+  proofs: Option[ProofMemory.At] = None
 ) {
   /** The kernel environment as the source declares it, without the copies for larger universes. Only for display. */
   lazy val declared: KernelEnv =
@@ -110,7 +111,8 @@ final case class ElabEnv(
   /** What only holds for the file that is being checked. */
   private[tautic] def forFile(other: ElabEnv): ElabEnv =
     copy(operators = other.operators, searchPaths = other.searchPaths, qualifiedOnly = other.qualifiedOnly,
-      names = other.names, targets = other.targets, packages = other.packages)
+      names = other.names, targets = other.targets, packages = other.packages,
+      proofs = proofs.map(_.copy(imported = other.proofs.exists(_.imported))))
 
   private[tautic] def in(surface: ModuleSurface, paths: List[Path]): ElabEnv =
     copy(operators = surface.visible, searchPaths = paths, qualifiedOnly = surface.qualifiedOnly,
@@ -207,12 +209,18 @@ object Elaborator {
     checkFile(path, initialEnv, (_, _) => ())
 
   private[tautic] def checkFile(path: Path, initialEnv: ElabEnv,
-                                onLookup: (Path, Span) => Unit): Either[Diagnostic, ElabEnv] = {
+                                onLookup: (Path, Span) => Unit): Either[Diagnostic, ElabEnv] =
+    checkFile(path, initialEnv, onLookup, None)
+
+  /** `imported` is the name that an import gives to the file. */
+  private def checkFile(path: Path, initialEnv: ElabEnv, onLookup: (Path, Span) => Unit,
+                        imported: Option[String]): Either[Diagnostic, ElabEnv] = {
     if (!initialEnv.sourceOverrides.contains(path.toAbsolutePath.normalize()) && !Files.exists(path)) {
       Left(Diagnostic(Diagnostic.Severity.Error, "E001", s"File not found: $path", Span.synthetic))
     } else {
       val content = initialEnv.sourceOverrides.getOrElse(path.toAbsolutePath.normalize(), Files.readString(path))
-      checkSource(path.toString, content, initialEnv, onLookup)
+      val env = imported.fold(initialEnv)(key => initialEnv.copy(proofs = initialEnv.proofs.map(_.enter(key, content))))
+      checkSource(path.toString, content, env, onLookup)
     }
   }
 
@@ -297,7 +305,8 @@ object Elaborator {
 
   def elaborateDecl(env: ElabEnv, decl: TopDecl): Either[Diagnostic, ElabEnv] = decl match {
     case _: TopDecl.ModuleDecl | _: TopDecl.ImportDecl | _: TopDecl.DirectiveDecl => elaborateDeclAt(env, decl)
-    case _ => Universes.search(env)(elaborateDeclAt(_, decl))
+    // The history does not cover the declarations of the main file.
+    case _ => Universes.search(env.copy(proofs = env.proofs.filter(_.imported)))(elaborateDeclAt(_, decl))
   }
 
   private def elaborateDeclAt(env: ElabEnv, decl: TopDecl): Either[Diagnostic, ElabEnv] = decl match {
@@ -312,7 +321,7 @@ object Elaborator {
       } else {
         target.map(_.path).orElse(SurfaceModules.find(env.searchPaths, moduleName, env.sourceOverrides)) match {
           case Some(filePath) =>
-            checkFile(filePath, env.copy(loadedModules = env.loadedModules + key, operators = Map.empty)).map(_.forFile(env))
+            checkFile(filePath, env.copy(loadedModules = env.loadedModules + key, operators = Map.empty), (_, _) => (), Some(key)).map(_.forFile(env))
           case None =>
             Left(
               Diagnostic(
@@ -641,10 +650,16 @@ object Elaborator {
 
       val fullTypeRaw = Term.pis(binders, returnTypeCore)
 
+      // An imported property that was proved before keeps only its statement and its axioms.
+      val statement = if (decl.isProperty && env.proofs.isDefined && checkAllMetasSolved(env, metaCtx, decl.span).isRight)
+        Some(metaCtx.zonk(fullTypeRaw, 0)) else None
+      val recalled = for { s <- statement; p <- env.proofs; axioms <- p.recall(decl.span.start.offset, s) } yield axioms
+
       // 4. Elaborate body (partial def, tactic block, non-recursive, or structural Fix)
       var currentEnv = env
       val finalBodyTerm: Term =
-        if (decl.isPartial) {
+        if (recalled.isDefined) Term.Const(decl.name)
+        else if (decl.isPartial) {
           val fullTypeZonked = metaCtx.zonk(fullTypeRaw, 0)
           val tentativeSelf = DefEntry(
             name = decl.name,
@@ -756,19 +771,25 @@ object Elaborator {
       val isOpaque = decl.annotations.exists(_.name == "opaque") || decl.isProperty || decl.isPartial
       val isGround = decl.annotations.exists(_.name == "ground")
       val sealedLater = isOpaque && !decl.isProperty && !decl.isPartial && decl.ensuresClauses.nonEmpty
-      TypeChecker.checkDef(
-        currentEnv.kernelEnv,
-        decl.name,
-        fullTypeFinal,
-        finalBodyTerm,
-        transparent = !isOpaque || sealedLater,
-        isProperty = decl.isProperty,
-        isPartial = decl.isPartial,
-        groundOnly = false
-      ) match {
+      val registered = recalled match {
+        case Some(axioms) => TypeChecker.admitRecalledProperty(currentEnv.kernelEnv, decl.name, fullTypeFinal, axioms)
+        case None => TypeChecker.checkDef(
+          currentEnv.kernelEnv,
+          decl.name,
+          fullTypeFinal,
+          finalBodyTerm,
+          transparent = !isOpaque || sealedLater,
+          isProperty = decl.isProperty,
+          isPartial = decl.isPartial,
+          groundOnly = false
+        )
+      }
+      registered match {
         case Left(kErr) =>
           Left(Diagnostic(Diagnostic.Severity.Error, kErr.code, kErr.message, decl.span))
         case Right(checkedKernelEnv) =>
+          if (recalled.isEmpty) for (s <- statement if s == fullTypeFinal; p <- env.proofs)
+            p.remember(decl.span.start.offset, s, checkedKernelEnv.defs(decl.name).axiomsUsed)
           if (decl.isAnonymous) {
             // Verified by the Trusted Kernel (axioms & holes preserved), without polluting exported namespace!
             // Keep the pre-registration environment, including its declaration order.
@@ -1653,6 +1674,7 @@ object Elaborator {
         case SurfaceExpr.VarExpr(name, _) =>
           val output = env.kernelEnv.defs.get(name) match {
             case Some(defEntry) =>
+              if (defEntry.isRecalled) throw ProofMemory.ProofNeeded
               val kind =
                 if (defEntry.isProperty) "property"
                 else if (defEntry.isPartial) "partial def"

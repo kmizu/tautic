@@ -4,6 +4,7 @@ import java.io.{BufferedReader, InputStreamReader}
 import java.nio.file.{Files, Path, Paths}
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.kernel.{KernelEnv, NbE, Pretty, Term, Value}
+import tautic.tooling.ProofStore
 
 /**
  * Host I/O interface for executing verified Tautic programs (`tautic run`).
@@ -89,7 +90,7 @@ object Runner {
     classical: Boolean = false
   ): Either[String, String] = {
     val sourceOpt = if (Files.exists(filePath)) Some(Files.readString(filePath)) else None
-    Elaborator.checkFile(filePath, ElabEnv(searchPaths = searchPaths)) match {
+    ProofStore.reuse(ElabEnv(searchPaths = searchPaths), strict)(Elaborator.checkFile(filePath, _)) match {
       case Left(diag) =>
         Left(diag.formatHuman(sourceOpt))
       case Right(env) =>
