@@ -149,6 +149,14 @@ The formatter sets the indentation to two spaces per open bracket, normalizes sp
 
 `tautic own src` checks that native code can free every run-time value without a garbage collector. See [Ownership](OWNERSHIP.md).
 
+### Proofs That Are Checked Once
+
+`check`, `run`, `compile`, `test` and `own` remember which properties of imported files were proved. The next command with the same imports skips those proofs, which halves its time for most programs. The statements, all definitions and everything in your own file are checked every time.
+
+- A proof is skipped only if Tautic itself and every source that was read before it are the same, in the same order. Any change to an import checks it again.
+- `--strict` and `tautic verify-project` always check every proof. Use them in CI and before a release.
+- The records are in `~/.tautic/proofs`, or under `TAUTIC_HOME`. They are as trusted as the program itself. You can delete them at any time, and `TAUTIC_PROOFS=off` turns them off.
+
 ### Live Watch Mode (`tautic watch`)
 
 ```bash

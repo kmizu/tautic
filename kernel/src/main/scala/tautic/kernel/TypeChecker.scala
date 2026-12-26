@@ -293,6 +293,19 @@ object TypeChecker {
     }
   }
 
+  /**
+   * Register a property without its proof. The caller vouches that `checkDef` accepted a proof of the same statement
+   * in the same environment before, and that it used `axioms`. `KernelEnv.recalled` lists such properties, and a strict
+   * check rejects them.
+   */
+  def admitRecalledProperty(kernelEnv: KernelEnv, name: String, declaredType: Term, axioms: Set[String]): Either[KernelError, KernelEnv] = {
+    if (kernelEnv.contains(name)) Left(KernelError("K001", s"Duplicate declaration name '$name'"))
+    else inferSort(kernelEnv, LocalCtx.empty, declaredType).map { _ =>
+      kernelEnv.addDef(DefEntry(name, declaredType, Term.Const(name), transparent = false, isProperty = true,
+        axiomsUsed = kernelEnv.collectAxioms(declaredType) ++ axioms, paramArity = countLeadingPis(declaredType)))
+    }
+  }
+
   /** Check and register a mutually recursive group of `partial def`s (all isolated from total code and Prop). */
   def checkMutualPartialDefs(
     kernelEnv: KernelEnv,
