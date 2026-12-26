@@ -2,7 +2,7 @@ package tautic.tactic
 
 import scala.util.boundary
 import scala.util.boundary.break
-import tautic.elab.{ElabEnv, Elaborator, HoleInfo, MetaContext}
+import tautic.elab.{ElabEnv, Elaborator, HoleInfo, MetaContext, Universes}
 import tautic.kernel.*
 import tautic.syntax.*
 import tautic.util.{Diagnostic, Span}
@@ -482,12 +482,17 @@ object Tactics {
   // Equality Tactics: refl, symmetry, trans, rewrite, congr
   // ===========================================================================
 
-  def extractEqGoal(kernelEnv: KernelEnv, localCtx: LocalCtx, term: Term): Option[(Term, Term, Term)] = {
+  def extractEqGoal(kernelEnv: KernelEnv, localCtx: LocalCtx, term: Term): Option[(Term, Term, Term)] =
+    extractEquality(kernelEnv, localCtx, term).map((_, eqType, lhs, rhs) => (eqType, lhs, rhs))
+
+  /** The name of the equality type, which is a copy of `Eq` in a larger universe, its type argument and both sides. */
+  def extractEquality(kernelEnv: KernelEnv, localCtx: LocalCtx, term: Term): Option[(String, Term, Term, Term)] = {
     val fuel = new NbE.Fuel()
     val evalEnv = NbE.buildEvalEnv(kernelEnv, localCtx, fuel)
     NbE.evaluate(kernelEnv, evalEnv, term, fuel) match {
-      case Value.VInd("Eq", List(eqTyVal, lhsVal, rhsVal)) =>
+      case Value.VInd(name, List(eqTyVal, lhsVal, rhsVal)) if Universes.base(name) == "Eq" =>
         Some((
+          name,
           NbE.quote(kernelEnv, localCtx.depth, eqTyVal, fuel),
           NbE.quote(kernelEnv, localCtx.depth, lhsVal, fuel),
           NbE.quote(kernelEnv, localCtx.depth, rhsVal, fuel)
@@ -498,14 +503,14 @@ object Tactics {
 
   private def tacticRefl(env: ElabEnv, state: ProofState, span: Span): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head
-    extractEqGoal(env.kernelEnv, goal.localCtx, goal.targetType) match {
-      case Some((eqType, lhs, rhs)) =>
+    extractEquality(env.kernelEnv, goal.localCtx, goal.targetType) match {
+      case Some((eq, eqType, lhs, rhs)) =>
         val fuel = new NbE.Fuel()
         val evalEnv = NbE.buildEvalEnv(env.kernelEnv, goal.localCtx, fuel)
         val lVal = NbE.evaluate(env.kernelEnv, evalEnv, lhs, fuel)
         val rVal = NbE.evaluate(env.kernelEnv, evalEnv, rhs, fuel)
         if (NbE.areConvertible(env.kernelEnv, goal.localCtx.depth, lVal, rVal, fuel)) {
-          val reflProof = Term.apps(Term.Ctor("Eq", "Refl"), List(eqType, lhs))
+          val reflProof = Term.apps(Term.Ctor(eq, "Refl"), List(eqType, lhs))
           Right((env, state.replaceHead(Nil, _ => reflProof, state.nextGoalId)))
         } else {
           Left(
@@ -522,7 +527,7 @@ object Tactics {
     }
   }
 
-  private def buildSymProof(eqType: Term, lhs: Term, rhs: Term, proof: Term): Term = {
+  private def buildSymProof(eq: String, eqType: Term, lhs: Term, rhs: Term, proof: Term): Term = {
     val eqType1 = Term.shift(eqType, 1)
     val lhs1 = Term.shift(lhs, 1)
     val eqType2 = Term.shift(eqType, 2)
@@ -532,29 +537,29 @@ object Tactics {
       eqType,
       Term.Lam(
         "_q",
-        Term.apps(Term.Ind("Eq"), List(eqType1, lhs1, Term.Var(0))),
-        Term.apps(Term.Ind("Eq"), List(eqType2, Term.Var(1), lhs2))
+        Term.apps(Term.Ind(eq), List(eqType1, lhs1, Term.Var(0))),
+        Term.apps(Term.Ind(eq), List(eqType2, Term.Var(1), lhs2))
       )
     )
     Term.Match(
-      "Eq",
+      eq,
       List(eqType, lhs),
       symMotive,
       proof,
-      List(MatchBranch("Refl", Nil, Term.apps(Term.Ctor("Eq", "Refl"), List(eqType, lhs))))
+      List(MatchBranch("Refl", Nil, Term.apps(Term.Ctor(eq, "Refl"), List(eqType, lhs))))
     )
   }
 
   private def tacticSymmetry(env: ElabEnv, state: ProofState, span: Span): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head
-    extractEqGoal(env.kernelEnv, goal.localCtx, goal.targetType) match {
-      case Some((eqType, lhs, rhs)) =>
+    extractEquality(env.kernelEnv, goal.localCtx, goal.targetType) match {
+      case Some((eq, eqType, lhs, rhs)) =>
         val subId = state.nextGoalId
-        val swappedTarget = Term.apps(Term.Ind("Eq"), List(eqType, rhs, lhs))
+        val swappedTarget = Term.apps(Term.Ind(eq), List(eqType, rhs, lhs))
         val subGoal = ProofGoal(subId, goal.label, goal.localCtx, swappedTarget)
         val nextState = state.replaceHead(
           List(subGoal),
-          holes => buildSymProof(eqType, rhs, lhs, holes(subId)),
+          holes => buildSymProof(eq, eqType, rhs, lhs, holes(subId)),
           subId + 1
         )
         Right((env, nextState))
@@ -570,15 +575,15 @@ object Tactics {
     span: Span
   ): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head
-    extractEqGoal(env.kernelEnv, goal.localCtx, goal.targetType) match {
-      case Some((eqType, lhs, rhs)) =>
+    extractEquality(env.kernelEnv, goal.localCtx, goal.targetType) match {
+      case Some((eq, eqType, lhs, rhs)) =>
         val metaCtx = new MetaContext()
         Elaborator.checkExpr(env, metaCtx, goal.localCtx, midExpr, eqType).map { case (midRaw, nextEnv) =>
           val mid = metaCtx.zonk(midRaw, goal.localCtx.depth)
           val id1 = state.nextGoalId
           val id2 = state.nextGoalId + 1
-          val g1 = ProofGoal(id1, "trans:left", goal.localCtx, Term.apps(Term.Ind("Eq"), List(eqType, lhs, mid)))
-          val g2 = ProofGoal(id2, "trans:right", goal.localCtx, Term.apps(Term.Ind("Eq"), List(eqType, mid, rhs)))
+          val g1 = ProofGoal(id1, "trans:left", goal.localCtx, Term.apps(Term.Ind(eq), List(eqType, lhs, mid)))
+          val g2 = ProofGoal(id2, "trans:right", goal.localCtx, Term.apps(Term.Ind(eq), List(eqType, mid, rhs)))
           val eqType1 = Term.shift(eqType, 1)
           val mid1 = Term.shift(mid, 1)
           val eqType2 = Term.shift(eqType, 2)
@@ -588,15 +593,15 @@ object Tactics {
             eqType,
             Term.Lam(
               "_q",
-              Term.apps(Term.Ind("Eq"), List(eqType1, mid1, Term.Var(0))),
-              Term.apps(Term.Ind("Eq"), List(eqType2, lhs2, Term.Var(1)))
+              Term.apps(Term.Ind(eq), List(eqType1, mid1, Term.Var(0))),
+              Term.apps(Term.Ind(eq), List(eqType2, lhs2, Term.Var(1)))
             )
           )
           val nextState = state.replaceHead(
             List(g1, g2),
             holes =>
               Term.Match(
-                "Eq",
+                eq,
                 List(eqType, mid),
                 transMotive,
                 holes(id2),
@@ -722,8 +727,8 @@ object Tactics {
       }
     }
 
-    val (eqTypeRaw, lhsRaw, rhsRaw) = extractEqGoal(env.kernelEnv, goal.localCtx, curType) match {
-      case Some(triple) => triple
+    val (eq, eqTypeRaw, lhsRaw, rhsRaw) = extractEquality(env.kernelEnv, goal.localCtx, curType) match {
+      case Some(equality) => equality
       case None =>
         return Left(
           Diagnostic(
@@ -771,7 +776,7 @@ object Tactics {
     // Forward transport on hypothesis `h : P(fromTerm)` using `fwdProof : fromTerm === toTerm` -> `P(toTerm)`!
     val (fromTerm, toTerm, fwdProof) =
       if (!reverse) (lhs, rhs, ruleProof)
-      else (rhs, lhs, buildSymProof(eqType, lhs, rhs, ruleProof))
+      else (rhs, lhs, buildSymProof(eq, eqType, lhs, rhs, ruleProof))
 
     val (motiveBody, replacedCount) = abstractSubterm(
       env.kernelEnv,
@@ -800,7 +805,7 @@ object Tactics {
       eqType,
       Term.Lam(
         "_p",
-        Term.apps(Term.Ind("Eq"), List(eqType1, fromTerm1, Term.Var(0))),
+        Term.apps(Term.Ind(eq), List(eqType1, fromTerm1, Term.Var(0))),
         motiveBody
       )
     )
@@ -811,7 +816,7 @@ object Tactics {
       Term.apps(motive, List(toTerm, fwdProof))
     )
     val newHypProof = Term.Match(
-      "Eq",
+      eq,
       List(eqType, fromTerm),
       motive,
       fwdProof,
@@ -893,8 +898,8 @@ object Tactics {
       }
     }
 
-    val (eqTypeRaw, lhsRaw, rhsRaw) = extractEqGoal(env.kernelEnv, goal.localCtx, curType) match {
-      case Some(triple) => triple
+    val (eq, eqTypeRaw, lhsRaw, rhsRaw) = extractEquality(env.kernelEnv, goal.localCtx, curType) match {
+      case Some(equality) => equality
       case None =>
         return Left(
           Diagnostic(
@@ -942,7 +947,7 @@ object Tactics {
     }
 
     val (fromTerm, toTerm, transportProof) =
-      if (!reverse) (lhs, rhs, buildSymProof(eqType, lhs, rhs, ruleProof))
+      if (!reverse) (lhs, rhs, buildSymProof(eq, eqType, lhs, rhs, ruleProof))
       else (rhs, lhs, ruleProof)
 
     // Abstract all occurrences of `fromTerm` in `normalizedTarget` -> Var(1) inside motive (z: eqType) => (_p: Eq(eqType, toTerm, z)) => ...
@@ -973,7 +978,7 @@ object Tactics {
       eqType,
       Term.Lam(
         "_p",
-        Term.apps(Term.Ind("Eq"), List(eqType1, toTerm1, Term.Var(0))),
+        Term.apps(Term.Ind(eq), List(eqType1, toTerm1, Term.Var(0))),
         motiveBody
       )
     )
@@ -982,7 +987,7 @@ object Tactics {
     val newTarget = NbE.normalize(
       env.kernelEnv,
       goal.localCtx,
-      Term.apps(motive, List(toTerm, Term.apps(Term.Ctor("Eq", "Refl"), List(eqType, toTerm))))
+      Term.apps(motive, List(toTerm, Term.apps(Term.Ctor(eq, "Refl"), List(eqType, toTerm))))
     )
 
     val subId = state.nextGoalId
@@ -991,7 +996,7 @@ object Tactics {
       List(subGoal),
       holes =>
         Term.Match(
-          "Eq",
+          eq,
           List(eqType, toTerm),
           motive,
           transportProof,
@@ -1114,8 +1119,8 @@ object Tactics {
 
   private def tacticCongr(env: ElabEnv, state: ProofState, span: Span): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head
-    extractEqGoal(env.kernelEnv, goal.localCtx, goal.targetType) match {
-      case Some((eqType, lhs, rhs)) =>
+    extractEquality(env.kernelEnv, goal.localCtx, goal.targetType) match {
+      case Some((eq, eqType, lhs, rhs)) =>
         val (lHead, lArgs) = Term.splitApps(lhs)
         val (rHead, rArgs) = Term.splitApps(rhs)
         if (lHead != rHead || lArgs.length != rArgs.length || lArgs.isEmpty) {
@@ -1125,7 +1130,7 @@ object Tactics {
           case ((la, ra), idx) if la != ra => idx
         }
         if (diffIndices.isEmpty) {
-          val reflProof = Term.apps(Term.Ctor("Eq", "Refl"), List(eqType, lhs))
+          val reflProof = Term.apps(Term.Ctor(eq, "Refl"), List(eqType, lhs))
           return Right((env, state.replaceHead(Nil, _ => reflProof, state.nextGoalId)))
         }
         // Handle single differing argument directly via J-elimination (multi-arg chains via first diff!)
@@ -1136,6 +1141,8 @@ object Tactics {
           case Right(t) => t
           case Left(e)  => return Left(Diagnostic(Diagnostic.Severity.Error, "T016", s"Cannot infer argument type for congr: ${e.message}", span))
         }
+
+        val argEq = Universes.equality(env.kernelEnv, goal.localCtx, aType)
 
         // Intermediate term has `aRight` at `diffIdx` and remaining `lArgs` elsewhere
         val midArgs = lArgs.updated(diffIdx, aRight)
@@ -1154,24 +1161,24 @@ object Tactics {
           aType,
           Term.Lam(
             "_q",
-            Term.apps(Term.Ind("Eq"), List(aType1, aLeft1, Term.Var(0))),
-            Term.apps(Term.Ind("Eq"), List(eqType2, lhs2, ctxAppWithY))
+            Term.apps(Term.Ind(argEq), List(aType1, aLeft1, Term.Var(0))),
+            Term.apps(Term.Ind(eq), List(eqType2, lhs2, ctxAppWithY))
           )
         )
 
         val argSubId = state.nextGoalId
-        val argSubGoal = ProofGoal(argSubId, "congr:arg", goal.localCtx, Term.apps(Term.Ind("Eq"), List(aType, aLeft, aRight)))
+        val argSubGoal = ProofGoal(argSubId, "congr:arg", goal.localCtx, Term.apps(Term.Ind(argEq), List(aType, aLeft, aRight)))
 
         if (diffIndices.length == 1) {
           val nextState = state.replaceHead(
             List(argSubGoal),
             holes =>
               Term.Match(
-                "Eq",
+                argEq,
                 List(aType, aLeft),
                 congrMotive,
                 holes(argSubId),
-                List(MatchBranch("Refl", Nil, Term.apps(Term.Ctor("Eq", "Refl"), List(eqType, lhs))))
+                List(MatchBranch("Refl", Nil, Term.apps(Term.Ctor(eq, "Refl"), List(eqType, lhs))))
               ),
             argSubId + 1
           )
@@ -1179,7 +1186,7 @@ object Tactics {
         } else {
           // Chain remaining differing arguments via transitivity!
           val restSubId = argSubId + 1
-          val restSubGoal = ProofGoal(restSubId, "congr:rest", goal.localCtx, Term.apps(Term.Ind("Eq"), List(eqType, midTerm, rhs)))
+          val restSubGoal = ProofGoal(restSubId, "congr:rest", goal.localCtx, Term.apps(Term.Ind(eq), List(eqType, midTerm, rhs)))
           val eqType1 = Term.shift(eqType, 1)
           val mid1 = Term.shift(midTerm, 1)
           val transMotive = Term.Lam(
@@ -1187,21 +1194,21 @@ object Tactics {
             eqType,
             Term.Lam(
               "_p",
-              Term.apps(Term.Ind("Eq"), List(eqType1, mid1, Term.Var(0))),
-              Term.apps(Term.Ind("Eq"), List(eqType2, lhs2, Term.Var(1)))
+              Term.apps(Term.Ind(eq), List(eqType1, mid1, Term.Var(0))),
+              Term.apps(Term.Ind(eq), List(eqType2, lhs2, Term.Var(1)))
             )
           )
           val nextState = state.replaceHead(
             List(argSubGoal, restSubGoal),
             holes => {
               val firstEq = Term.Match(
-                "Eq",
+                argEq,
                 List(aType, aLeft),
                 congrMotive,
                 holes(argSubId),
-                List(MatchBranch("Refl", Nil, Term.apps(Term.Ctor("Eq", "Refl"), List(eqType, lhs))))
+                List(MatchBranch("Refl", Nil, Term.apps(Term.Ctor(eq, "Refl"), List(eqType, lhs))))
               )
-              Term.Match("Eq", List(eqType, midTerm), transMotive, holes(restSubId), List(MatchBranch("Refl", Nil, firstEq)))
+              Term.Match(eq, List(eqType, midTerm), transMotive, holes(restSubId), List(MatchBranch("Refl", Nil, firstEq)))
             },
             restSubId + 1
           )
@@ -1493,7 +1500,8 @@ object Tactics {
             return Left(Diagnostic(Diagnostic.Severity.Error, "T024", s"'cases(expr, $eqHypName)' currently requires a non-indexed inductive type", span))
           }
           val indTy = scrutBinderTy
-          val eqBinderTy = Term.apps(Term.Ind("Eq"), List(Term.shift(indTy, 1), Term.shift(targetTerm, 1), Term.Var(0)))
+          val eq = Universes.equality(env1.kernelEnv, goal.localCtx, indTy)
+          val eqBinderTy = Term.apps(Term.Ind(eq), List(Term.shift(indTy, 1), Term.shift(targetTerm, 1), Term.Var(0)))
           val eqMotive = Term.Lam("_scrut", indTy, Term.Pi(eqHypName, eqBinderTy, Term.shift(motiveBody, 1, 0)))
 
           val subgoals = List.newBuilder[ProofGoal]
@@ -1513,7 +1521,7 @@ object Tactics {
             val r = ctor.arity
             val fieldVars = (0 until r).toList.map(k => Term.Var(r - 1 - k))
             val ctorApp = Term.apps(Term.Ctor(indName, ctor.name), paramTerms.map(Term.shift(_, r)) ++ fieldVars)
-            val eqHypTy = Term.apps(Term.Ind("Eq"), List(Term.shift(indTy, r), Term.shift(targetTerm, r), ctorApp))
+            val eqHypTy = Term.apps(Term.Ind(eq), List(Term.shift(indTy, r), Term.shift(targetTerm, r), ctorApp))
             val branchCtx = fieldCtx.push(eqHypName, eqHypTy)
 
             val rawBranchGoal = Term.shift(indEntry.branchBodyType(ctor, paramTerms, baseMotive), 1)
@@ -1525,7 +1533,7 @@ object Tactics {
           }
 
           val buildersList = branchBuilders.result()
-          val reflArg = Term.apps(Term.Ctor("Eq", "Refl"), List(indTy, targetTerm))
+          val reflArg = Term.apps(Term.Ctor(eq, "Refl"), List(indTy, targetTerm))
           val nextState = state.replaceHead(
             subgoals.result(),
             holes => {
@@ -1882,7 +1890,7 @@ object Tactics {
     }
 
     for ((hypTerm, hypTy) <- candidates) {
-      extractEqGoal(env.kernelEnv, goal.localCtx, hypTy).foreach { case (eqType, lhs, rhs) =>
+      extractEquality(env.kernelEnv, goal.localCtx, hypTy).foreach { case (eq, eqType, lhs, rhs) =>
         val (lHead, _) = Term.splitApps(lhs)
         val (rHead, _) = Term.splitApps(rhs)
         (lHead, rHead) match {
@@ -1911,12 +1919,12 @@ object Tactics {
               eqType,
               Term.Lam(
                 "_q",
-                Term.apps(Term.Ind("Eq"), List(eqType1, lhs1, Term.Var(0))),
+                Term.apps(Term.Ind(eq), List(eqType1, lhs1, Term.Var(0))),
                 discBody
               )
             )
             val falseProof = Term.Match(
-              "Eq",
+              eq,
               List(eqType, lhs),
               eqMotive,
               hypTerm,
@@ -1945,8 +1953,8 @@ object Tactics {
       case Left(err) => return Left(err)
       case Right(r)  => r
     }
-    extractEqGoal(env1.kernelEnv, goal.localCtx, metaCtx.zonk(hypTy, goal.localCtx.depth)) match {
-      case Some((eqType, lhs, rhs)) =>
+    extractEquality(env1.kernelEnv, goal.localCtx, metaCtx.zonk(hypTy, goal.localCtx.depth)) match {
+      case Some((eq, eqType, lhs, rhs)) =>
         val (lHead, lArgs) = Term.splitApps(lhs)
         val (rHead, rArgs) = Term.splitApps(rhs)
         (lHead, rHead) match {
@@ -1967,6 +1975,7 @@ object Tactics {
               val rawFieldTy = instFields(fieldPos).ty
               if (!(0 until fieldPos).exists(j => Term.freeVarOccurs(rawFieldTy, j))) {
                 val fieldTy = Term.shift(rawFieldTy, -fieldPos, fieldPos)
+                val fieldEq = Universes.equality(env1.kernelEnv, goal.localCtx, fieldTy)
                 val aVal = lFields(fieldPos)
                 val bVal = rFields(fieldPos)
                 val injName = if (fieldPos < names.length) names(fieldPos) else s"inj_${fieldPos}"
@@ -1997,18 +2006,18 @@ object Tactics {
                   eqType,
                   Term.Lam(
                     "_q",
-                    Term.apps(Term.Ind("Eq"), List(Term.shift(eqType, 1), Term.shift(lhs, 1), Term.Var(0))),
-                    Term.apps(Term.Ind("Eq"), List(Term.shift(fieldTy, 2), Term.shift(aVal, 2), projOf(Term.Var(1), 2)))
+                    Term.apps(Term.Ind(eq), List(Term.shift(eqType, 1), Term.shift(lhs, 1), Term.Var(0))),
+                    Term.apps(Term.Ind(fieldEq), List(Term.shift(fieldTy, 2), Term.shift(aVal, 2), projOf(Term.Var(1), 2)))
                   )
                 )
                 val fieldEqProof = Term.Match(
-                  "Eq",
+                  eq,
                   List(eqType, lhs),
                   eqMotive,
                   hypTerm,
-                  List(MatchBranch("Refl", Nil, Term.apps(Term.Ctor("Eq", "Refl"), List(fieldTy, aVal))))
+                  List(MatchBranch("Refl", Nil, Term.apps(Term.Ctor(fieldEq, "Refl"), List(fieldTy, aVal))))
                 )
-                val fieldEqType = Term.apps(Term.Ind("Eq"), List(fieldTy, aVal, bVal))
+                val fieldEqType = Term.apps(Term.Ind(fieldEq), List(fieldTy, aVal, bVal))
 
                 val shiftedTy = Term.shift(fieldEqType, shiftCount)
                 val shiftedPf = Term.shift(fieldEqProof, shiftCount)
@@ -2308,13 +2317,13 @@ object Tactics {
       case Term.Ind("True") =>
         Some(Term.Ctor("True", "Intro"))
 
-      case Term.Ind("Eq") if args.length == 3 =>
+      case Term.Ind(eq) if Universes.base(eq) == "Eq" && args.length == 3 =>
         val fuel = new NbE.Fuel()
         val evalEnv = NbE.buildEvalEnv(kernelEnv, localCtx, fuel)
         val v1 = NbE.evaluate(kernelEnv, evalEnv, args(1), fuel)
         val v2 = NbE.evaluate(kernelEnv, evalEnv, args(2), fuel)
         if (NbE.areConvertible(kernelEnv, localCtx.depth, v1, v2, fuel)) {
-          Some(Term.apps(Term.Ctor("Eq", "Refl"), List(args(0), args(1))))
+          Some(Term.apps(Term.Ctor(eq, "Refl"), List(args(0), args(1))))
         } else None
 
       case Term.Ind("And") if args.length == 2 =>
@@ -2771,6 +2780,7 @@ object Tactics {
 
         case Some(eqHypName) =>
           val indTy = scrutBinderTy
+          val eq = Universes.equality(env.kernelEnv, goal.localCtx, indTy)
           val eqBinderTy = Term.apps(Term.Ind("Eq"), List(Term.shift(indTy, 1), Term.shift(targetTerm, 1), Term.Var(0)))
           val eqMotive = Term.Lam("_scrut", indTy, Term.Pi(eqHypName, eqBinderTy, Term.shift(motiveBody, 1, 0)))
           val subgoals = List.newBuilder[ProofGoal]

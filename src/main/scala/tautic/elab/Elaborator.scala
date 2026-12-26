@@ -94,8 +94,19 @@ final case class ElabEnv(
   qualifiedOnly: Map[(Int, String), List[String]] = Map.empty,
   names: LocalNames = LocalNames.none,
   targets: Map[String, ImportTarget] = Map.empty,
-  packages: Option[Packages] = None
+  packages: Option[Packages] = None,
+  universes: Option[Universes] = None
 ) {
+  /** The kernel environment as the source declares it, without the copies for larger universes. Only for display. */
+  lazy val declared: KernelEnv =
+    if (!kernelEnv.declOrder.exists(Universes.isCopy)) kernelEnv
+    else kernelEnv.copy(inductives = kernelEnv.inductives.filterNot((n, _) => Universes.isCopy(n)),
+      defs = kernelEnv.defs.filterNot((n, _) => Universes.isCopy(n)), declOrder = kernelEnv.declOrder.filterNot(Universes.isCopy))
+
+  /** `name`, or its copy for larger universes if this use needs one. */
+  private[elab] def leveled(name: String, span: Span): String =
+    universes.flatMap(_.levels.get(Universes.place(name, span))).fold(name)(Universes.at(name, _))
+
   /** What only holds for the file that is being checked. */
   private[tautic] def forFile(other: ElabEnv): ElabEnv =
     copy(operators = other.operators, searchPaths = other.searchPaths, qualifiedOnly = other.qualifiedOnly,
@@ -282,6 +293,11 @@ object Elaborator {
   }
 
   def elaborateDecl(env: ElabEnv, decl: TopDecl): Either[Diagnostic, ElabEnv] = decl match {
+    case _: TopDecl.ModuleDecl | _: TopDecl.ImportDecl | _: TopDecl.DirectiveDecl => elaborateDeclAt(env, decl)
+    case _ => Universes.search(env)(elaborateDeclAt(_, decl))
+  }
+
+  private def elaborateDeclAt(env: ElabEnv, decl: TopDecl): Either[Diagnostic, ElabEnv] = decl match {
     case TopDecl.ModuleDecl(moduleName, innerDecls, _) =>
       elaborateDecls(env.copy(loadedModules = env.loadedModules + Packages.key(env.names.pkg, moduleName)), innerDecls)
 
@@ -358,8 +374,11 @@ object Elaborator {
   // Enum & Case Class Elaboration
   // ===========================================================================
 
-  /** Declare enums and case classes together. Each may refer to the others in its constructors. */
-  private def elaborateTypes(env: ElabEnv, decls: List[TopDecl], span: Span): Either[Diagnostic, ElabEnv] = boundary {
+  /**
+   * Declare enums and case classes together. Each may refer to the others in its constructors.
+   * Types without a written universe live in `Type(level)`, the lowest one that holds their fields.
+   */
+  private def elaborateTypes(env: ElabEnv, decls: List[TopDecl], span: Span, level: Int = 0): Either[Diagnostic, ElabEnv] = boundary {
     val enums = decls.collect {
       case e: TopDecl.EnumDecl => e
       case c: TopDecl.CaseClassDecl =>
@@ -374,7 +393,7 @@ object Elaborator {
         )
     }
     val signatures = enums.map { e =>
-      elaborateTypeSignature(env, e) match {
+      elaborateTypeSignature(env, e, level) match {
         case Left(err)  => break(Left(err))
         case Right(ind) => ind
       }
@@ -395,6 +414,8 @@ object Elaborator {
 
     // Validate through the Trusted Kernel!
     TypeChecker.checkInductives(env.kernelEnv, block) match {
+      case Left(kErr) if kErr.code == "K005" && level < Universes.highest && enums.exists(e => e.sortAnnotation.isEmpty && kErr.message.contains(s"'${e.name}.")) =>
+        elaborateTypes(env, decls, span, level + 1)
       case Left(kErr) =>
         val at = enums.find(e => kErr.message.contains(s"'${e.name}.")).fold(span)(_.span)
         Left(Diagnostic(Diagnostic.Severity.Error, kErr.code, kErr.message, at))
@@ -416,7 +437,7 @@ object Elaborator {
   }
 
   /** The parameters, indices and sort of a type, without its constructors. */
-  private def elaborateTypeSignature(env: ElabEnv, decl: TopDecl.EnumDecl): Either[Diagnostic, IndEntry] = boundary {
+  private def elaborateTypeSignature(env: ElabEnv, decl: TopDecl.EnumDecl, level: Int): Either[Diagnostic, IndEntry] = boundary {
     val metaCtx = new MetaContext()
 
     // 1. Elaborate type parameters (default type is Type0)
@@ -457,7 +478,7 @@ object Elaborator {
 
     // 3. Determine result Sort (defaults to Type(0))
     val resultSort: Sort = decl.sortAnnotation match {
-      case None => Sort.Type(0)
+      case None => Sort.Type(level)
       case Some(SurfaceExpr.SortExpr(true, _, _))  => Sort.Prop
       case Some(SurfaceExpr.SortExpr(false, l, _)) => Sort.Type(l)
       case Some(other) =>
@@ -1797,7 +1818,7 @@ object Elaborator {
         _ <- requireSymbol(env, "Subset", span)
         dom <- elaborateType(env, metaCtx, localCtx, baseType)
         predBody <- elaborateType(env, metaCtx, localCtx.push(binderName, dom), pred)
-      } yield Term.apps(Term.Ind("Subset"), List(dom, Term.Lam(binderName, dom, predBody)))
+      } yield Term.apps(typeOperator(env, metaCtx, localCtx, "Subset", span, dom), List(dom, Term.Lam(binderName, dom, predBody)))
 
     case SurfaceExpr.BinaryOpExpr("/\\", left, right, span) =>
       for {
@@ -1887,7 +1908,18 @@ object Elaborator {
             Left(Diagnostic(Diagnostic.Severity.Error, "E041", s"Exists binder '${head.name}' requires a type annotation", head.span))
         }
         predBody <- elaborateExists(env, metaCtx, localCtx.push(head.name, dom), tail, body, span)
-      } yield Term.apps(Term.Ind("Exists"), List(dom, Term.Lam(head.name, dom, predBody)))
+      } yield Term.apps(typeOperator(env, metaCtx, localCtx, "Exists", span, dom), List(dom, Term.Lam(head.name, dom, predBody)))
+  }
+
+  /** The type `name` behind an operator, with `argument` as its first type argument. */
+  private def typeOperator(env: ElabEnv, metaCtx: MetaContext, localCtx: LocalCtx, name: String, span: Span, argument: Term): Term.Ind = {
+    val leveled = env.leveled(name, span)
+    val head = new Term.Ind(leveled)
+    for (universes <- env.universes; param <- env.kernelEnv.inductives(leveled).params.headOption) {
+      universes.written(head, leveled, span)
+      universes.argument(head, metaCtx, env.kernelEnv, localCtx, argument, param.ty)
+    }
+    head
   }
 
   private def elaborateEq(
@@ -1904,7 +1936,7 @@ object Elaborator {
       (lTerm, lType, env1) = lRes
       rRes <- checkExpr(env1, metaCtx, localCtx, right, lType)
       (rTerm, env2) = rRes
-    } yield (Term.apps(Term.Ind("Eq"), List(metaCtx.zonk(lType, localCtx.depth), lTerm, rTerm)), env2)
+    } yield (Term.apps(typeOperator(env, metaCtx, localCtx, "Eq", span, lType), List(metaCtx.zonk(lType, localCtx.depth), lTerm, rTerm)), env2)
   }
 
   def checkExpr(
@@ -2006,7 +2038,7 @@ object Elaborator {
 
       case SurfaceExpr.VarExpr("refl", span) if isUnboundTermBuiltin(env, localCtx, "refl") =>
         expectedVal match {
-          case Value.VInd("Eq", List(eqTyVal, lhsVal, rhsVal)) =>
+          case Value.VInd(eq, List(eqTyVal, lhsVal, rhsVal)) if Universes.base(eq) == "Eq" =>
             val fuel = new NbE.Fuel()
             val eqTyTerm = NbE.quote(env.kernelEnv, localCtx.depth, eqTyVal, fuel)
             val lhsTerm = NbE.quote(env.kernelEnv, localCtx.depth, lhsVal, fuel)
@@ -2015,7 +2047,7 @@ object Elaborator {
               case Right(()) =>
                 val zonkedTy = metaCtx.zonk(eqTyTerm, localCtx.depth)
                 val zonkedLhs = metaCtx.zonk(lhsTerm, localCtx.depth)
-                Right((Term.apps(Term.Ctor("Eq", "Refl"), List(zonkedTy, zonkedLhs)), env))
+                Right((Term.apps(Term.Ctor(eq, "Refl"), List(zonkedTy, zonkedLhs)), env))
               case Left(_) =>
                 val normLhs = NbE.normalize(env.kernelEnv, localCtx, metaCtx.zonk(lhsTerm, localCtx.depth))
                 val normRhs = NbE.normalize(env.kernelEnv, localCtx, metaCtx.zonk(rhsTerm, localCtx.depth))
@@ -2177,13 +2209,13 @@ object Elaborator {
           if (ind.numParams <= 0 || allArgs.length < ind.numParams) None
           else {
             val matched: Option[(CtorEntry, List[SurfaceExpr], Span)] = expr match {
-              case SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr(q, _), ctorName, sp) if q == indName =>
+              case SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr(q, _), ctorName, sp) if q == Universes.base(indName) =>
                 ind.ctor(ctorName).filter(_.arity == 0).map(c => (c, Nil, sp))
               case SurfaceExpr.CallExpr(SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr(q, _), ctorName, _), args, sp)
-                  if q == indName =>
+                  if q == Universes.base(indName) =>
                 ind.ctor(ctorName).filter(_.arity == args.length).map(c => (c, args, sp))
               case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(cls, _), args, sp)
-                  if cls == indName && env.recordFields.contains(indName) =>
+                  if cls == Universes.base(indName) && env.recordFields.contains(indName) =>
                 ind.ctor("Mk").filter(_.arity == args.length).map(c => (c, args, sp))
               case SurfaceExpr.VarExpr(ctorName, sp) if isUnboundTermBuiltin(env, localCtx, ctorName) =>
                 ind.ctor(ctorName).filter(_.arity == 0).map(c => (c, Nil, sp))
@@ -2208,16 +2240,16 @@ object Elaborator {
                     case Left(_) =>
                       val normExp = NbE.normalize(env1.kernelEnv, localCtx, metaCtx.zonk(zonkedExpected, localCtx.depth))
                       val normInf = NbE.normalize(env1.kernelEnv, localCtx, metaCtx.zonk(fullTy, localCtx.depth))
-                      Left(
-                        Diagnostic(
-                          Diagnostic.Severity.Error,
-                          "E042",
-                          "Type mismatch",
-                          sp,
-                          expected = Some(tautic.ai.AiDiagnostics.compactShow(normExp, localCtx.names)),
-                          found = Some(tautic.ai.AiDiagnostics.compactShow(normInf, localCtx.names))
-                        )
+                      val error = Diagnostic(
+                        Diagnostic.Severity.Error,
+                        "E042",
+                        "Type mismatch",
+                        sp,
+                        expected = Some(tautic.ai.AiDiagnostics.compactShow(normExp, localCtx.names)),
+                        found = Some(tautic.ai.AiDiagnostics.compactShow(normInf, localCtx.names))
                       )
+                      env1.universes.foreach(_.mismatch(error, fullTerm, normExp, normInf))
+                      Left(error)
                   }
               }
             }
@@ -2276,18 +2308,18 @@ object Elaborator {
               "diffFound" -> Json.Str(fd)
             )
           }
-          Left(
-            Diagnostic(
-              Diagnostic.Severity.Error,
-              "E042",
-              "Type mismatch",
-              expr.span,
-              hint = diffHint,
-              expected = Some(expCompact),
-              found = Some(infCompact),
-              aiPayload = aiJson
-            )
+          val error = Diagnostic(
+            Diagnostic.Severity.Error,
+            "E042",
+            "Type mismatch",
+            expr.span,
+            hint = diffHint,
+            expected = Some(expCompact),
+            found = Some(infCompact),
+            aiPayload = aiJson
           )
+          nextEnv.universes.foreach(_.mismatch(error, term, normExp, normInf))
+          Left(error)
       }
     }
   }
@@ -2855,19 +2887,19 @@ object Elaborator {
     env: ElabEnv,
     metaCtx: MetaContext,
     localCtx: LocalCtx,
-    name: String,
+    written: String,
     insertImplicits: Boolean,
     span: Span
   ): Either[Diagnostic, (Term, Term, ElabEnv)] = {
     // 1. Local variable (De Bruijn lookup)
-    val localIdx = localCtx.entries.indexWhere(_.name == name)
+    val localIdx = localCtx.entries.indexWhere(_.name == written)
     if (localIdx >= 0) {
       val varType = localCtx.lookupType(localIdx).get
       val baseTerm = Term.Var(localIdx)
       if (insertImplicits) {
-        val impCount = env.implicitParamCounts.getOrElse(name, 0)
+        val impCount = env.implicitParamCounts.getOrElse(written, 0)
         val (applied, appliedTy) =
-          if (impCount > 0 && env.localRecursiveNames.contains(name))
+          if (impCount > 0 && env.localRecursiveNames.contains(written))
             insertImplicitMetas(env, metaCtx, localCtx, baseTerm, varType, impCount)
           else (baseTerm, varType)
         return Right((applied, appliedTy, env))
@@ -2876,6 +2908,7 @@ object Elaborator {
       }
     }
 
+    val name = env.leveled(written, span)
     val unclear = env.qualifiedOnly.getOrElse((span.start.offset, name), Nil)
     if (unclear.nonEmpty) {
       val (problem, hint) = unclear match {
@@ -2904,6 +2937,7 @@ object Elaborator {
     env.kernelEnv.lookupConstType(name) match {
       case Some(constTy) =>
         val baseTerm = Term.Const(name)
+        env.universes.foreach(_.written(baseTerm, name, span))
         val (term, ty) =
           if (insertImplicits)
             insertImplicitMetas(env, metaCtx, localCtx, baseTerm, constTy, env.implicitParamCounts.getOrElse(name, 0))
@@ -2915,7 +2949,9 @@ object Elaborator {
     // 3. Inductive type name
     env.kernelEnv.inductives.get(name) match {
       case Some(ind) =>
-        return Right((Term.Ind(name), ind.fullType, env))
+        val baseTerm = Term.Ind(name)
+        env.universes.foreach(_.written(baseTerm, name, span))
+        return Right((baseTerm, ind.fullType, env))
       case None => ()
     }
 
@@ -2929,10 +2965,12 @@ object Elaborator {
 
     // 5. Unqualified constructor name (if unambiguous!)
     env.shortConstructors.get(name).map(_.filter(c => env.names.sees(c._1))) match {
-      case Some(List((indName, ctorName))) =>
+      case Some(List((declared, ctorName))) =>
+        val indName = env.leveled(declared, span)
         val ind = env.kernelEnv.inductives(indName)
         val ctor = ind.ctor(ctorName).get
         val baseTerm = Term.Ctor(indName, ctorName)
+        env.universes.foreach(_.written(baseTerm, indName, span))
         val ctorTy = ind.ctorType(ctor)
         val (term, ty) =
           if (insertImplicits)
@@ -3004,10 +3042,12 @@ object Elaborator {
     // 1. Enum constructor access (`EnumName.CtorName`) OR qualified module member (`ModuleName.defName`)
     receiver match {
       case SurfaceExpr.VarExpr(qualName, _) if env.kernelEnv.inductives.contains(qualName) =>
-        val ind = env.kernelEnv.inductives(qualName)
+        val indName = env.leveled(qualName, span)
+        val ind = env.kernelEnv.inductives(indName)
         ind.ctor(member) match {
           case Some(ctor) =>
-            val baseTerm = Term.Ctor(qualName, member)
+            val baseTerm = Term.Ctor(indName, member)
+            env.universes.foreach(_.written(baseTerm, indName, span))
             val ctorTy = ind.ctorType(ctor)
             val (term, ty) =
               if (insertImplicits) insertImplicitMetas(env, metaCtx, localCtx, baseTerm, ctorTy, ind.numParams)
@@ -3089,16 +3129,19 @@ object Elaborator {
     member: String,
     span: Span
   ): Either[Diagnostic, (Term, Term, ElabEnv)] = {
-    val ind = env.kernelEnv.inductives(name)
+    val traitName = env.leveled(name, span)
+    val ind = env.kernelEnv.inductives(traitName)
+    val head = Term.Ind(traitName)
+    env.universes.foreach(_.written(head, traitName, span))
     val applied =
-      if (typeArgs.isEmpty) Right(insertImplicitMetas(env, metaCtx, localCtx, Term.Ind(name), ind.fullType, ind.numParams) -> env)
+      if (typeArgs.isEmpty) Right(insertImplicitMetas(env, metaCtx, localCtx, head, ind.fullType, ind.numParams) -> env)
       else if (typeArgs.length != ind.numParams)
         Left(Diagnostic(Diagnostic.Severity.Error, "E065", s"'$name' has ${ind.numParams} type parameter(s), got ${typeArgs.length}", span))
-      else applyArgsList(env, metaCtx, localCtx, Term.Ind(name), ind.fullType, typeArgs, span).map((t, ty, next) => (t, ty) -> next)
+      else applyArgsList(env, metaCtx, localCtx, head, ind.fullType, typeArgs, span).map((t, ty, next) => (t, ty) -> next)
     applied.map { case ((self, _), next) =>
       val instance = metaCtx.freshMeta(localCtx.depth, self, Some(name))
       metaCtx.wanted = (MetaContext.metaId(instance), localCtx) :: metaCtx.wanted
-      val (term, ty) = Records.project(next, instance, name, Term.splitApps(self)._2, member).get
+      val (term, ty) = Records.project(next, instance, traitName, Term.splitApps(self)._2, member).get
       (term, ty, next)
     }
   }
@@ -3323,8 +3366,11 @@ object Elaborator {
           case Value.VPi(_, domVal, codClosure) =>
             val domTerm = NbE.quote(curEnv.kernelEnv, localCtx.depth, domVal, fuel)
             checkExpr(curEnv, metaCtx, localCtx, argExpr, domTerm) match {
-              case Left(err) => break(Left(err))
+              case Left(err) =>
+                env.universes.foreach(_.argumentFailed(err, initialFn))
+                break(Left(err))
               case Right((argTerm, nextEnv)) =>
+                env.universes.foreach(_.argument(initialFn, metaCtx, nextEnv.kernelEnv, localCtx, argTerm, domTerm))
                 curEnv = nextEnv
                 curFn = Term.App(curFn, argTerm)
                 // Only a dependent result needs the value. Running a closed argument
@@ -3377,6 +3423,7 @@ object Elaborator {
           val meta = metaCtx.freshMeta(localCtx.depth, domTerm, Some(name))
           if (Instances.traitOf(env, domTerm).nonEmpty)
             metaCtx.wanted = (MetaContext.metaId(meta), localCtx) :: metaCtx.wanted
+          env.universes.foreach(_.argument(baseTerm, metaCtx, env.kernelEnv, localCtx, meta, domTerm))
           curTerm = Term.App(curTerm, meta)
           val metaVal = NbE.evaluate(kernelEnv, evalEnv, meta, fuel)
           val nextTyVal = NbE.applyClosure(kernelEnv, codClosure, metaVal, fuel)
@@ -3918,7 +3965,7 @@ object Elaborator {
   ): Either[Diagnostic, Map[String, (List[String], SurfaceExpr)]] = {
     boundary {
       val normalizedRows: List[(Pattern, Option[SurfaceExpr], SurfaceExpr)] = cases.map { mc =>
-        (normalizePattern(indEntry.name, mc.pattern), mc.guard, mc.body)
+        (normalizePattern(Universes.base(indEntry.name), mc.pattern), mc.guard, mc.body)
       }
 
       // Validate all top-level constructor patterns belong to `indEntry` and have right arity
@@ -3926,7 +3973,7 @@ object Elaborator {
         pat match {
           case Pattern.Ctor(qualOpt, ctorName, subPats, patSpan) =>
             qualOpt.foreach { q =>
-              if (q != indEntry.name) {
+              if (q != Universes.base(indEntry.name)) {
                 break(Left(Diagnostic(Diagnostic.Severity.Error, "E072", s"Pattern constructor '$q.$ctorName' does not match type '${indEntry.name}'", patSpan)))
               }
             }
@@ -3969,9 +4016,9 @@ object Elaborator {
               specializedRows += ((List.fill(ctor.arity)(Pattern.Wildcard(pSpan)), guardOpt, body))
             case Pattern.Var(boundName, pSpan) =>
               val ctorExpr =
-                if (defaultFieldNames.isEmpty) SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr(indEntry.name, pSpan), ctor.name, pSpan)
+                if (defaultFieldNames.isEmpty) SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr(Universes.base(indEntry.name), pSpan), ctor.name, pSpan)
                 else SurfaceExpr.CallExpr(
-                  SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr(indEntry.name, pSpan), ctor.name, pSpan),
+                  SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr(Universes.base(indEntry.name), pSpan), ctor.name, pSpan),
                   defaultFieldNames.map(SurfaceExpr.VarExpr(_, pSpan)),
                   pSpan
                 )
@@ -4233,6 +4280,8 @@ object Elaborator {
       case Right(r)  => r
     }
     val eqType = metaCtx.zonk(eqTypeRaw, localCtx.depth)
+    val head = typeOperator(env0, metaCtx, localCtx, "Eq", span, eqType)
+    val eq = head.name
     var curEnv = env0
     var curTerm = startTerm
     var accProofOpt: Option[Term] = None
@@ -4242,7 +4291,7 @@ object Elaborator {
         case Left(err) => break(Left(err))
         case Right(r)  => r
       }
-      val stepEqType = Term.apps(Term.Ind("Eq"), List(eqType, curTerm, nextTerm))
+      val stepEqType = Term.apps(head, List(eqType, curTerm, nextTerm))
       val (stepProof, env2) = checkExpr(env1, metaCtx, localCtx, step.proof, stepEqType) match {
         case Left(err) => break(Left(err))
         case Right(r)  => r
@@ -4260,18 +4309,18 @@ object Elaborator {
             eqType,
             Term.Lam(
               "_q",
-              Term.apps(Term.Ind("Eq"), List(eqType1, cur1, Term.Var(0))),
-              Term.apps(Term.Ind("Eq"), List(eqType2, start2, Term.Var(1)))
+              Term.apps(head, List(eqType1, cur1, Term.Var(0))),
+              Term.apps(head, List(eqType2, start2, Term.Var(1)))
             )
           )
-          Term.Match("Eq", List(eqType, curTerm), transMotive, stepProof, List(MatchBranch("Refl", Nil, prevProof)))
+          Term.Match(eq, List(eqType, curTerm), transMotive, stepProof, List(MatchBranch("Refl", Nil, prevProof)))
       })
       curTerm = nextTerm
       curEnv = env2
     }
 
     val finalProof = accProofOpt.get
-    val finalType = Term.apps(Term.Ind("Eq"), List(eqType, startTerm, curTerm))
+    val finalType = Term.apps(head, List(eqType, startTerm, curTerm))
     Right((finalProof, finalType, curEnv))
   }
 
@@ -4531,13 +4580,14 @@ object Elaborator {
     tyTerm: Term,
     helperName: String,
     span: Span
-  ): Either[Diagnostic, (Term, Term, Term)] = {
+  ): Either[Diagnostic, (String, Term, Term, Term)] = {
     val fuel = new NbE.Fuel()
     val evalEnv = NbE.buildEvalEnv(env.kernelEnv, localCtx, fuel)
     NbE.evaluate(env.kernelEnv, evalEnv, metaCtx.zonk(tyTerm, localCtx.depth), fuel) match {
-      case Value.VInd("Eq", List(aVal, lhsVal, rhsVal)) =>
+      case Value.VInd(name, List(aVal, lhsVal, rhsVal)) if Universes.base(name) == "Eq" =>
         Right(
           (
+            name,
             NbE.quote(env.kernelEnv, localCtx.depth, aVal, fuel),
             NbE.quote(env.kernelEnv, localCtx.depth, lhsVal, fuel),
             NbE.quote(env.kernelEnv, localCtx.depth, rhsVal, fuel)
@@ -4568,7 +4618,7 @@ object Elaborator {
       eqRes <- inferExpr(env, metaCtx, localCtx, eqExpr)
       (eqTerm, eqTyRaw, env1) = eqRes
       eqParts <- extractInferredEq(env1, metaCtx, localCtx, eqTyRaw, "sym", eqExpr.span)
-      (aTerm, lhsTerm, rhsTerm) = eqParts
+      (eq, aTerm, lhsTerm, rhsTerm) = eqParts
     } yield {
       val a1 = Term.shift(aTerm, 1)
       val lhs1 = Term.shift(lhsTerm, 1)
@@ -4579,18 +4629,18 @@ object Elaborator {
         aTerm,
         Term.Lam(
           "_q",
-          Term.apps(Term.Ind("Eq"), List(a1, lhs1, Term.Var(0))),
-          Term.apps(Term.Ind("Eq"), List(a2, Term.Var(1), lhs2))
+          Term.apps(Term.Ind(eq), List(a1, lhs1, Term.Var(0))),
+          Term.apps(Term.Ind(eq), List(a2, Term.Var(1), lhs2))
         )
       )
       val symProof = Term.Match(
-        "Eq",
+        eq,
         List(aTerm, lhsTerm),
         symMotive,
         eqTerm,
-        List(MatchBranch("Refl", Nil, Term.apps(Term.Ctor("Eq", "Refl"), List(aTerm, lhsTerm))))
+        List(MatchBranch("Refl", Nil, Term.apps(Term.Ctor(eq, "Refl"), List(aTerm, lhsTerm))))
       )
-      val resultTy = Term.apps(Term.Ind("Eq"), List(aTerm, rhsTerm, lhsTerm))
+      val resultTy = Term.apps(Term.Ind(eq), List(aTerm, rhsTerm, lhsTerm))
       (symProof, resultTy, env1)
     }
   }
@@ -4609,11 +4659,11 @@ object Elaborator {
       r1 <- inferExpr(env, metaCtx, localCtx, eq1Expr)
       (eq1Term, eq1TyRaw, env1) = r1
       p1 <- extractInferredEq(env1, metaCtx, localCtx, eq1TyRaw, "trans", eq1Expr.span)
-      (a1Term, xTerm, y1Term) = p1
+      (eq, a1Term, xTerm, y1Term) = p1
       r2 <- inferExpr(env1, metaCtx, localCtx, eq2Expr)
       (eq2Term, eq2TyRaw, env2) = r2
       p2 <- extractInferredEq(env2, metaCtx, localCtx, eq2TyRaw, "trans", eq2Expr.span)
-      (a2Term, y2Term, zTerm) = p2
+      (_, a2Term, y2Term, zTerm) = p2
       _ <- metaCtx.unify(env2.kernelEnv, localCtx, a1Term, a2Term).left.map(err =>
         Diagnostic(Diagnostic.Severity.Error, "E059", s"'trans' type mismatch: $err", span)
       )
@@ -4634,18 +4684,18 @@ object Elaborator {
         aTerm,
         Term.Lam(
           "_q",
-          Term.apps(Term.Ind("Eq"), List(a1, y1, Term.Var(0))),
-          Term.apps(Term.Ind("Eq"), List(a2, x2, Term.Var(1)))
+          Term.apps(Term.Ind(eq), List(a1, y1, Term.Var(0))),
+          Term.apps(Term.Ind(eq), List(a2, x2, Term.Var(1)))
         )
       )
       val transProof = Term.Match(
-        "Eq",
+        eq,
         List(aTerm, yZ),
         transMotive,
         eq2Term,
         List(MatchBranch("Refl", Nil, eq1Term))
       )
-      val resultTy = Term.apps(Term.Ind("Eq"), List(aTerm, xZ, zZ))
+      val resultTy = Term.apps(Term.Ind(eq), List(aTerm, xZ, zZ))
       (transProof, resultTy, env2)
     }
   }
@@ -4664,7 +4714,7 @@ object Elaborator {
       eqRes <- inferExpr(env, metaCtx, localCtx, eqExpr)
       (eqTerm, eqTyRaw, env1) = eqRes
       eqParts <- extractInferredEq(env1, metaCtx, localCtx, eqTyRaw, "cong", eqExpr.span)
-      (aTerm, lhsTerm, rhsTerm) = eqParts
+      (eq, aTerm, lhsTerm, rhsTerm) = eqParts
       codMeta = metaCtx.freshMeta(localCtx.depth, Term.USort(Sort.Type(0)), Some("congCodomain"))
       expectedFnTy = Term.Pi("_x", aTerm, Term.shift(codMeta, 1))
       fnRes <- checkExpr(env1, metaCtx, localCtx, fnExpr, expectedFnTy)
@@ -4672,6 +4722,7 @@ object Elaborator {
     } yield {
       val fnTerm = metaCtx.zonk(fnTermRaw, localCtx.depth)
       val bTerm = metaCtx.zonk(codMeta, localCtx.depth)
+      val resultEq = Universes.equality(env2.kernelEnv, localCtx, bTerm)
       val a1 = Term.shift(aTerm, 1)
       val lhs1 = Term.shift(lhsTerm, 1)
       val b2 = Term.shift(bTerm, 2)
@@ -4682,18 +4733,18 @@ object Elaborator {
         aTerm,
         Term.Lam(
           "_q",
-          Term.apps(Term.Ind("Eq"), List(a1, lhs1, Term.Var(0))),
-          Term.apps(Term.Ind("Eq"), List(b2, Term.App(fn2, lhs2), Term.App(fn2, Term.Var(1))))
+          Term.apps(Term.Ind(eq), List(a1, lhs1, Term.Var(0))),
+          Term.apps(Term.Ind(resultEq), List(b2, Term.App(fn2, lhs2), Term.App(fn2, Term.Var(1))))
         )
       )
       val congProof = Term.Match(
-        "Eq",
+        eq,
         List(aTerm, lhsTerm),
         congMotive,
         eqTerm,
-        List(MatchBranch("Refl", Nil, Term.apps(Term.Ctor("Eq", "Refl"), List(bTerm, Term.App(fnTerm, lhsTerm)))))
+        List(MatchBranch("Refl", Nil, Term.apps(Term.Ctor(resultEq, "Refl"), List(bTerm, Term.App(fnTerm, lhsTerm)))))
       )
-      val resultTy = Term.apps(Term.Ind("Eq"), List(bTerm, Term.App(fnTerm, lhsTerm), Term.App(fnTerm, rhsTerm)))
+      val resultTy = Term.apps(Term.Ind(resultEq), List(bTerm, Term.App(fnTerm, lhsTerm), Term.App(fnTerm, rhsTerm)))
       (congProof, resultTy, env2)
     }
   }

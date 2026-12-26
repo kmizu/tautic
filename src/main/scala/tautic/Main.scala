@@ -808,9 +808,9 @@ object Main {
         val strictFailed = strictMode && axioms.nonEmpty
         val totalFailed = totalMode && partials.nonEmpty
         val failed = strictFailed || totalFailed
-        val propertiesCount = env.kernelEnv.defs.values.count(_.isProperty)
-        val defsCount = env.kernelEnv.defs.values.count(!_.isProperty)
-        val indsCount = env.kernelEnv.inductives.size
+        val propertiesCount = env.declared.defs.values.count(_.isProperty)
+        val defsCount = env.declared.defs.values.count(!_.isProperty)
+        val indsCount = env.declared.inductives.size
 
         if (aiMode) {
           val out = Json.obj(
@@ -948,7 +948,7 @@ object Main {
         System.err.print(diag.formatHuman())
         sys.exit(1)
       case Right(env) =>
-        val matches = env.kernelEnv.defs.toList.collect {
+        val matches = env.declared.defs.toList.collect {
           case (name, entry)
               if name.toLowerCase.contains(query) || Pretty.show(entry.ty).toLowerCase.contains(query) =>
             (name, if (entry.isProperty) "property" else "def", Pretty.show(entry.ty))

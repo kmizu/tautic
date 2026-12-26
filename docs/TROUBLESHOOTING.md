@@ -52,7 +52,7 @@ A type may also occur inside another type, as in `case Node(children: List[Rose[
 
 **Cause:** A `Type` (`Type0`) inductive cannot store arbitrary `Type0` types inside a field, as that would violate predicativity and allow Girard's paradox.
 
-**Fix:** Annotate the container enum as `: Type1` (for example, `enum TypeBox: Type1 { case Mk(inner: Type) }`).
+**Fix:** Leave out the universe, so that the compiler picks the lowest one that works, or write a larger one: `enum TypeBox: Type1 { case Mk(inner: Type) }`. A message with a name such as `List^1` is about a [copy for a larger universe](LANGUAGE.md#types-as-values-universes).
 
 ## `K026` / `E071` — Non-Exhaustive `match`
 

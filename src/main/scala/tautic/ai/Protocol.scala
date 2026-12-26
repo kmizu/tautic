@@ -123,7 +123,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
         currentEnv = nextEnv
         Right(
           Json.obj(
-            "declarations" -> Json.Arr(currentEnv.kernelEnv.declOrder.map(Json.Str(_))),
+            "declarations" -> Json.Arr(currentEnv.declared.declOrder.map(Json.Str(_))),
             "directives" -> Json.Arr(newDirectives.map(_.toJson)),
             "holes" -> Json.Arr(newHoles.map(_.toJson(currentEnv.kernelEnv))),
             "axiomsUsed" -> Json.Arr(currentEnv.kernelEnv.allAxiomsUsed.toList.sorted.map(Json.Str(_))),
@@ -510,7 +510,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
         }
       case None =>
         val qLower = query.getOrElse("").toLowerCase
-        currentEnv.kernelEnv.defs.toList
+        currentEnv.declared.defs.toList
           .collect {
             case (name, entry)
                 if qLower.isEmpty || name.toLowerCase.contains(qLower) || Pretty.show(entry.ty).toLowerCase.contains(qLower) =>

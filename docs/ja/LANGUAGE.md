@@ -197,6 +197,28 @@ concat([1z, 2z, 3z]) // 6
 
 省いた引数は処理系が普通の引数として補い、書かれた引数と同じようにカーネルが検査する。ネイティブコードでは、`trait` の値を使うたびに複製する。例は [Traits.taut](../../examples/Traits.taut)。
 
+### 値としての型（宇宙）
+
+型は、リストの要素、関数の引数、等式の両辺にもなれる。`Type` に対して書いた定義が、そのまま使える。
+
+```scala
+def columns: List[Type] = { [String, BigInt] ++ [Bool] }
+
+property columnCount: length(columns) === 3 = by { refl }
+
+property sameLists(left: Type, right: Type, same: left === right): List[left] === List[right] = by {
+  rewrite(same)
+  refl
+}
+```
+
+- `Type` 自身の型は `Type1`、その型は `Type2` と続く。型のリストは `Type1` に属する。
+- 大きな宇宙が必要な場所では、定義の宇宙をすべて引き上げた写しを処理系が作り、カーネルが検査する。メッセージやゴールでは `List^1` のように表示する。型は消去されるので、コンパイル後のコードに写しはない。
+- `trait` も同じように使える。`Monoid[List[A]]` の `given` は、型のリストもつなげる。
+- `enum`、`case class`、`trait` は、フィールドが収まる最も低い宇宙に属する。`: Type1` のように明示することもできる。
+
+`List^1[BigInt]` と `List[BigInt]` は別の型になる。そのため、`f[A, B](xs: List[A], y: B)` に `List[BigInt]` と、`y` として型を同時に渡すことはできない。公理は、宣言した宇宙でだけ成り立つ。角括弧に入れない型引数に、後の引数の型が依存する関数は、Scala、JVM、Haskell、OCaml、TypeScript の出力では使えない。例は [Universes.taut](../../examples/Universes.taut)。
+
 ### 再帰関数（`def`）と性質（`property` / `spec`）
 
 - 角括弧の型パラメータ `[A, B]` は呼び出し側で暗黙引数として推論されます。

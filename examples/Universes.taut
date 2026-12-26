@@ -1,0 +1,100 @@
+object Universes {
+  import Prelude.*
+  import List.*
+
+  // `List`, `===` and the functions on lists also work when the elements are types.
+  // The checker makes a copy such as `List^1`, one universe higher, and the kernel checks it.
+  def columns: List[Type] = {
+    [String, BigInt] ++ [Bool]
+  }
+
+  property columnCount: length(columns) === 3 = by {
+    refl
+  }
+
+  // A row has one value for each column.
+  def Row(types: List[Type]): Type = {
+    types match {
+      case [] => Unit
+      case head :: rest => Pair[head, Row(rest)]
+    }
+  }
+
+  def sample: Row(columns) = {
+    Pair("apples", Pair(12z, Pair(true, Unit.Mk)))
+  }
+
+  // Facts about types are proved like facts about values.
+  property sameLists(left: Type, right: Type, same: left === right): List[left] === List[right] = by {
+    rewrite(same)
+    refl
+  }
+
+  property regroup(first: List[Type], second: List[Type], third: List[Type]):
+    (first ++ second) ++ third === first ++ (second ++ third) = by {
+    exact(appendAssoc(first, second, third))
+  }
+
+  trait Monoid[A] {
+    def combine(x: A, y: A): A
+    def empty: A
+    property left(x: A): combine(empty, x) === x
+  }
+
+  given lists[A]: Monoid[List[A]] {
+    def combine(x, y) = x ++ y
+    def empty = []
+    property left(x) = by { refl }
+  }
+
+  given wrappers[A]: Monoid[A => A] {
+    def combine(outer, inner) = x => outer(inner(x))
+    def empty = x => x
+    property left(x) = by { refl }
+  }
+
+  def concat[A](using Monoid[A])(items: List[A]): A = {
+    items match {
+      case [] => Monoid.empty
+      case item :: rest => item.combine(concat(rest))
+    }
+  }
+
+  // The same `concat` joins lists of types and composes functions from types to types.
+  property joined: concat([[String, BigInt], [Bool]]) === columns = by {
+    refl
+  }
+
+  def wrap: Type => Type = {
+    concat([(item: Type) => List[item], (item: Type) => Option[item]])
+  }
+
+  def readings: wrap(BigInt) = {
+    [Option.Some(3z), Option.None, Option.Some(4z)]
+  }
+
+  // The objects of a category may be all types. The trait then lives in a larger universe by itself.
+  trait Category[Obj: Type1, Hom: Obj => Obj => Type] {
+    def id(a: Obj): Hom(a, a)
+    def compose(a: Obj, b: Obj, c: Obj, f: Hom(b, c), g: Hom(a, b)): Hom(a, c)
+    property idLeft(a: Obj, b: Obj, f: Hom(a, b)): compose(a, b, b, id(b), f) === f
+  }
+
+  given functions: Category[Type, (a: Type) => (b: Type) => (a => b)] {
+    def id(a) = x => x
+    def compose(a, b, c, f, g) = x => f(g(x))
+    property idLeft(a, b, f) = by { refl }
+  }
+
+  def total(items: List[Option[BigInt]]): BigInt = {
+    items match {
+      case [] => 0z
+      case Option.None :: rest => total(rest)
+      case Option.Some(value) :: rest => value + total(rest)
+    }
+  }
+
+  def main: String = {
+    s"${sample.first}: ${sample.second.first}, total ${total(readings)}"
+  }
+}

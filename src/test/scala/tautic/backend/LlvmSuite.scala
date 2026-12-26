@@ -93,6 +93,8 @@ class LlvmSuite extends FunSuite {
 
   llvm("values of traits are cloned where they are used")(compare(resources.resolve("TraitValues.taut"), _))
 
+  llvm("functions that take types and lists of types run")(d => List(resources.resolve("TypesAsValues.taut"), Path.of("examples", "Universes.taut")).foreach(compare(_, d)))
+
   llvm("a function on the stack outlives the last call that uses it")(compare(resources.resolve("LlvmFrames.taut"), _))
 
   llvm("a program that takes an array apart is rejected") { dir =>

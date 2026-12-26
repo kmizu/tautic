@@ -22,6 +22,7 @@ Run `sbt verifyLean` to check the [Lean 4 proofs, kernel replay and environment 
    - `Prop : Type(0)` and `Type(i) : Type(i + 1)` with cumulative subtyping `Type(i) <= Type(j)` for `i <= j`.
    - `Type(i) : Type(i)` is rejected, preventing Girard's / Russell's paradox.
    - Predicativity of `Type(k)` inductives: constructor fields of a `Type(k)` inductive cannot live in `Type(j)` for `j > k`.
+   - The kernel has no universe variables. The elaborator makes a copy such as `List^1` for a larger universe, and the kernel checks it like any other declaration. Axioms are never copied.
 
 2. **Strict Positivity (`Positivity.scala`)**
    - Inductive types cannot appear to the left of an arrow (`=>`) in any constructor field, nor inside arbitrary applications or their own result indices.
