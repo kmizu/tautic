@@ -60,6 +60,42 @@ object Calendar {
     else checkedDate(d.year + 1z, 1z, 1z)
   }
 
+  /** The date with this `dayNumber`, for the years 1 to 9999. */
+  def dateOfDay(number: BigInt): Option[CivilDate] = {
+    if (number < 0 || 3652058 < number) Option.None
+    else {
+      // Counts from 0000-03-01, so that a leap day is the last day of a year. 400 years have 146097 days.
+      val days = number + 306
+      val inEra = days % 146097
+      val yearOfEra = (inEra - inEra / 1460 + inEra / 36524 - inEra / 146096) / 365
+      val inYear = inEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
+      val month = (5 * inYear + 2) / 153
+      val year = days / 146097 * 400 + yearOfEra
+      val day = inYear - (153 * month + 2) / 5 + 1
+      Option.Some(if (month < 10) CivilDate(year, month + 3, day) else CivilDate(year + 1, month - 9, day))
+    }
+  }
+
+  /** The date some days later, or earlier when `days` is negative. */
+  def addDays(d: CivilDate, days: BigInt): Option[CivilDate] = {
+    if (validDate(d)) dateOfDay(dayNumber(d) + days) else Option.None
+  }
+
+  /** The same day some months later. The 31st becomes the last day of a shorter month. */
+  def addMonths(d: CivilDate, months: BigInt): Option[CivilDate] = {
+    val count = d.year * 12 + d.month - 1 + months
+    if (!validDate(d) || count < 12) Option.None
+    else {
+      val year = count / 12
+      val month = count % 12 + 1
+      val last = daysInMonth(year, month)
+      checkedDate(year, month, if (last < d.day) last else d.day)
+    }
+  }
+
+  /** 1 for January 1. */
+  def dayOfYear(d: CivilDate): BigInt = { dayNumber(d) - dayNumber(CivilDate(d.year, 1, 1)) + 1 }
+
   property leapCentury: parseDate("2000-02-29") === Option.Some[CivilDate](CivilDate(2000z, 2z, 29z)) = by { refl }
   property commonCentury: parseDate("1900-02-29") === Option.None[CivilDate] = by { refl }
   property leapSpan: daysBetween(CivilDate(2024z, 2z, 28z), CivilDate(2024z, 3z, 1z)) === 2z = by { refl }
@@ -67,4 +103,8 @@ object Calendar {
   property epochThursday: isoWeekday(CivilDate(1970z, 1z, 1z)) === 4z = by { refl }
   property lastDay: nextDay(CivilDate(9999z, 12z, 31z)) === Option.None[CivilDate] = by { refl }
   property earlyDate: formatDate(CivilDate(1z, 1z, 1z)) === "0001-01-01" = by { refl }
+  property dayOfLastDate: dateOfDay(dayNumber(CivilDate(9999, 12, 31))) === Option.Some(CivilDate(9999, 12, 31)) = by { refl }
+  property dayAfterLeapDay: addDays(CivilDate(2024, 2, 29), 1) === Option.Some(CivilDate(2024, 3, 1)) = by { refl }
+  property monthAfterJanuary: addMonths(CivilDate(2025, 1, 31), 1) === Option.Some(CivilDate(2025, 2, 28)) = by { refl }
+  property monthsBack: addMonths(CivilDate(2025, 1, 31), -14) === Option.Some(CivilDate(2023, 11, 30)) = by { refl }
 }

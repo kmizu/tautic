@@ -1,0 +1,297 @@
+object Time {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import String.*
+  import Option.*
+  import Sequence.*
+  import CodePoints.*
+  import Decimal.*
+  import Calendar.*
+
+  // =========================================================================
+  // Points in time
+  //
+  // A point in time is a number of milliseconds since the start of 1970 in UTC, like the
+  // result of `currentMillis`. As in Unix time, every day has 86,400 seconds.
+  // =========================================================================
+
+  /** A date and time of day with its distance from UTC. 09:00 in Japan has `offset` 540. */
+  case class DateTime(date: CivilDate, hour: BigInt, minute: BigInt, second: BigInt, milli: BigInt, offset: BigInt)
+
+  def validDateTime(t: DateTime): Bool = {
+    validDate(t.date) && 0 <= t.hour && t.hour < 24 && 0 <= t.minute && t.minute < 60 && 0 <= t.second && t.second < 60 &&
+      0 <= t.milli && t.milli < 1000 && -1440 < t.offset && t.offset < 1440
+  }
+
+  def checkedDateTime(t: DateTime): Option[DateTime] = { if (validDateTime(t)) Option.Some(t) else Option.None }
+
+  // Milliseconds from the start of the year 1 to the start of 1970.
+  def millisBefore1970: BigInt = { 62135596800000 }
+
+  /** The point in time in milliseconds since 1970. */
+  def millisOf(t: DateTime): BigInt = {
+    (((dayNumber(t.date) * 24 + t.hour) * 60 + t.minute - t.offset) * 60 + t.second) * 1000 + t.milli - millisBefore1970
+  }
+
+  /** The date and time of a point in time at a distance of `offset` minutes from UTC. None outside the
+    * years 1 to 9999. */
+  def dateTimeAt(offset: BigInt, millis: BigInt): Option[DateTime] = {
+    val local = millis + offset * 60000 + millisBefore1970
+    if (local < 0 || offset <= -1440 || 1440 <= offset) Option.None
+    else {
+      val day = local % 86400000
+      mapOption[CivilDate, DateTime](
+        (date: CivilDate) => DateTime(date, day / 3600000, day / 60000 % 60, day / 1000 % 60, day % 1000, offset),
+        dateOfDay(local / 86400000))
+    }
+  }
+
+  def utcDateTime(millis: BigInt): Option[DateTime] = { dateTimeAt(0, millis) }
+
+  // =========================================================================
+  // RFC 3339, the format of dates in JSON and logs
+  // =========================================================================
+
+  def threeDigits(n: BigInt): String = { strPadLeft(3, "0", bigIntToString(n)) }
+
+  /** The distance from UTC as in +09:00. */
+  def offsetText(offset: BigInt): String = {
+    val size = if (offset < 0) -offset else offset
+    val sign = if (offset < 0) "-" else "+"
+    sign ++ twoDigits(size / 60) ++ ":" ++ twoDigits(size % 60)
+  }
+
+  def clockText(t: DateTime): String = { twoDigits(t.hour) ++ ":" ++ twoDigits(t.minute) ++ ":" ++ twoDigits(t.second) }
+
+  /** Text such as 2026-12-26T09:30:00+09:00 or 2026-12-26T00:30:00.250Z. */
+  def formatDateTime(t: DateTime): String = {
+    val fraction = if (t.milli == 0) "" else "." ++ threeDigits(t.milli)
+    formatDate(t.date) ++ "T" ++ clockText(t) ++ fraction ++ (if (t.offset == 0) "Z" else offsetText(t.offset))
+  }
+
+  // The number of two digits at the offset `i`, or -1.
+  def twoAt(borrow s: String, i: BigInt): BigInt = {
+    val a = strCodeAt(s, i)
+    val b = strCodeAt(s, i + 1)
+    if (isAsciiDigit(a) && isAsciiDigit(b)) (a - 48) * 10 + b - 48 else -1
+  }
+
+  def parseOffset(borrow s: String): Option[BigInt] = {
+    if (s == "Z" || s == "z") Option.Some(0z)
+    else {
+      val hours = twoAt(s, 1)
+      val minutes = twoAt(s, 4)
+      val sign = strCodeAt(s, 0)
+      if (strLen(s) != 6 || strCodeAt(s, 3) != 58 || hours < 0 || 23 < hours || minutes < 0 || 59 < minutes) Option.None
+      else if (sign == 43) Option.Some(hours * 60 + minutes)
+      else if (sign == 45) Option.Some(-(hours * 60 + minutes))
+      else Option.None
+    }
+  }
+
+  def digitsEnd(steps: Nat, borrow s: String, i: BigInt): BigInt = {
+    steps match {
+      case Nat.Zero => i
+      case Nat.Succ(left) => if (isAsciiDigit(strCodeAt(s, i))) digitsEnd(left, s, i + 1) else i
+    }
+  }
+
+  /** Reads a date and time in the format of RFC 3339. Digits after the milliseconds are dropped. A leap
+    * second such as 23:59:60 gives None. */
+  @ground
+  def parseDateTime(borrow s: String): Option[DateTime] = {
+    val between = strCodeAt(s, 10)
+    val fraction = strCodeAt(s, 19) == 46
+    val end = if (fraction) digitsEnd(bigIntToNat(strLen(s)), s, 20) else 19z
+    val milli = if (fraction) strToBigInt(strSlice(strSlice(s, 20, end) ++ "00", 0, 3)) else 0z
+    if (strCodeAt(s, 13) != 58 || strCodeAt(s, 16) != 58 || (fraction && end == 20)) Option.None
+    else if (between != 84 && between != 116 && between != 32) Option.None
+    else {
+      parseDate(strSlice(s, 0, 10)) match {
+        case Option.None => Option.None
+        case Option.Some(date) => parseOffset(strSlice(s, end, strLen(s))) match {
+          case Option.None => Option.None
+          case Option.Some(offset) =>
+            checkedDateTime(DateTime(date, twoAt(s, 11), twoAt(s, 14), twoAt(s, 17), milli, offset))
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // Dates in HTTP headers
+  // =========================================================================
+
+  def weekdayNames: String = { "MonTueWedThuFriSatSun" }
+  def monthNames: String = { "JanFebMarAprMayJunJulAugSepOctNovDec" }
+
+  /** The first three letters of the English name. */
+  def weekdayName(d: CivilDate): String = {
+    val at = (isoWeekday(d) - 1) * 3
+    strSlice(weekdayNames, at, at + 3)
+  }
+
+  def monthName(month: BigInt): String = { strSlice(monthNames, month * 3 - 3, month * 3) }
+
+  /** Text such as Sat, 26 Dec 2026 09:30:00 GMT. None outside the years 1 to 9999. */
+  def httpDate(millis: BigInt): Option[String] = {
+    mapOption[DateTime, String]((t: DateTime) => {
+      val d = t.date
+      val year = strPadLeft(4, "0", bigIntToString(d.year))
+      weekdayName(d) ++ ", " ++ twoDigits(d.day) ++ " " ++ monthName(d.month) ++ " " ++ year ++ " " ++ clockText(t) ++ " GMT"
+    }, utcDateTime(millis))
+  }
+
+  /** Reads the text that `httpDate` writes, and gives the milliseconds since 1970. */
+  @ground
+  def parseHttpDate(borrow s: String): Option[BigInt] = {
+    val month = strIndexOf(monthNames, strSlice(s, 8, 11)) / 3 + 1
+    val day = twoAt(s, 5)
+    val year = twoAt(s, 12) * 100 + twoAt(s, 14)
+    if (strLen(s) != 29 || day < 0 || year < 1) Option.None
+    else {
+      val t = DateTime(CivilDate(year, month, day), twoAt(s, 17), twoAt(s, 20), twoAt(s, 23), 0, 0)
+      if (!validDateTime(t)) Option.None
+      else {
+        val millis = millisOf(t)
+        // Writing the date again checks the names and the punctuation.
+        if (getOrElse[String](httpDate(millis), "") == s) Option.Some(millis) else Option.None
+      }
+    }
+  }
+
+  // =========================================================================
+  // Other formats
+  // =========================================================================
+
+  def timeFieldText(code: BigInt, t: DateTime): String = {
+    val d = t.date
+    if (code == 89) strPadLeft(4, "0", bigIntToString(d.year))
+    else if (code == 109) twoDigits(d.month)
+    else if (code == 100) twoDigits(d.day)
+    else if (code == 72) twoDigits(t.hour)
+    else if (code == 77) twoDigits(t.minute)
+    else if (code == 83) twoDigits(t.second)
+    else if (code == 76) threeDigits(t.milli)
+    else if (code == 106) strPadLeft(3, "0", bigIntToString(dayOfYear(d)))
+    else if (code == 97) weekdayName(d)
+    else if (code == 98) monthName(d.month)
+    else if (code == 122) offsetText(t.offset)
+    else "%" ++ strFromCode(code)
+  }
+
+  // `parts` are the pieces after each percent sign.
+  def timeFieldsInto(own parts: List[String], t: DateTime, own out: String): String = {
+    parts match {
+      case [] => out
+      case part :: rest =>
+        if (isEmpty(part)) {
+          rest match {
+            case [] => out ++ "%"
+            case plain :: more => timeFieldsInto(more, t, out ++ "%" ++ plain)
+          }
+        } else {
+          timeFieldsInto(rest, t, out ++ timeFieldText(strCodeAt(part, 0), t) ++ strSlice(part, 1, strLen(part)))
+        }
+    }
+  }
+
+  /** Writes a date and time as in "%Y/%m/%d %H:%M:%S". Also: %L milliseconds, %j day of the year, %a and
+    * %b short English names, %z distance from UTC, %% a percent sign. */
+  def formatDateTimeAs(borrow format: String, t: DateTime): String = {
+    strSplit("%", format.clone) match {
+      case [] => ""
+      case first :: rest => timeFieldsInto(rest, t, first)
+    }
+  }
+
+  // =========================================================================
+  // Lengths of time
+  // =========================================================================
+
+  def durationPart(amount: BigInt, borrow unit: String): String = {
+    if (amount == 0) "" else bigIntToString(amount) ++ unit
+  }
+
+  /** A length of time in milliseconds as in 1h30m, 2d4h or 1s250ms. */
+  def formatDuration(millis: BigInt): String = {
+    val size = if (millis < 0) -millis else millis
+    val sign = if (millis < 0) "-" else ""
+    if (size == 0) "0s"
+    else sign ++ durationPart(size / 86400000, "d") ++ durationPart(size / 3600000 % 24, "h") ++
+      durationPart(size / 60000 % 60, "m") ++ durationPart(size / 1000 % 60, "s") ++ durationPart(size % 1000, "ms")
+  }
+
+  def unitMillis(borrow unit: String): BigInt = {
+    if (unit == "ms") 1
+    else if (unit == "s") 1000
+    else if (unit == "m") 60000
+    else if (unit == "h") 3600000
+    else if (unit == "d") 86400000
+    else -1
+  }
+
+  def lettersEnd(steps: Nat, borrow s: String, i: BigInt): BigInt = {
+    steps match {
+      case Nat.Zero => i
+      case Nat.Succ(left) => if (isAsciiLetter(strCodeAt(s, i))) lettersEnd(left, s, i + 1) else i
+    }
+  }
+
+  // Units become smaller from left to right. `limit` is the previous unit.
+  def durationFrom(steps: Nat, borrow s: String, i: BigInt, limit: BigInt, total: BigInt): Option[BigInt] = {
+    steps match {
+      case Nat.Zero => Option.None
+      case Nat.Succ(left) => {
+        val all = bigIntToNat(strLen(s))
+        val middle = digitsEnd(all, s, i)
+        val end = lettersEnd(all, s, middle)
+        val unit = unitMillis(strSlice(s, middle, end))
+        if (middle == i || unit < 0 || limit <= unit) Option.None
+        else {
+          val sum = total + strToBigInt(strSlice(s, i, middle)) * unit
+          if (end == strLen(s)) Option.Some(sum) else durationFrom(left, s, end, unit, sum)
+        }
+      }
+    }
+  }
+
+  /** Reads a length of time such as 30s, 1h30m or 250ms and gives milliseconds. */
+  @ground
+  def parseDuration(borrow s: String): Option[BigInt] = {
+    if (s == "0") Option.Some(0z)
+    else if (strStartsWith(s, "-")) mapOption[BigInt, BigInt]((n: BigInt) => -n, durationFrom(5, s, 1, 86400001, 0))
+    else durationFrom(5, s, 0, 86400001, 0)
+  }
+
+  // =========================================================================
+  // Examples that are checked with the library
+  // =========================================================================
+
+  def dateTimeAgain(s: String): String = {
+    parseDateTime(s) match {
+      case Option.Some(t) => formatDateTime(t)
+      case Option.None => "none"
+    }
+  }
+
+  property timeOf1970: formatDateTime(getOrElse[DateTime](utcDateTime(0), DateTime(CivilDate(1, 1, 1), 0, 0, 0, 0, 0))) ===
+    "1970-01-01T00:00:00Z" = by { refl }
+  property timeBefore1970: mapOption[DateTime, String]((t: DateTime) => formatDateTime(t), dateTimeAt(-90, -1)) ===
+    Option.Some("1969-12-31T22:29:59.999-01:30") = by { refl }
+  property timesRead: map[String, String](dateTimeAgain,
+    ["2026-12-26T09:30:00+09:00", "2024-02-29 23:59:59.5Z", "2026-12-26t09:30:00.123999z", "2025-02-29T00:00:00Z",
+      "2026-12-26T24:00:00Z", "2026-12-26T23:59:60Z", "2026-12-26T09:30:00", "2026-12-26T09:30:00.Z", "2026-12-26T0930:00Z",
+      "2026-12-26T09:30:00+0900", ""]) ===
+    ["2026-12-26T09:30:00+09:00", "2024-02-29T23:59:59.500Z", "2026-12-26T09:30:00.123Z", "none", "none", "none", "none", "none",
+      "none", "none", "none"] = by { refl }
+  property httpDateExample: parseHttpDate("Sun, 06 Nov 1994 08:49:37 GMT") === Option.Some(784111777000z) = by { refl }
+  property httpDateWrongDay: parseHttpDate("Mon, 06 Nov 1994 08:49:37 GMT") === Option.None = by { refl }
+  property durationsRead: map[String, Option[BigInt]]((s: String) => parseDuration(s),
+    ["1h30m", "250ms", "-2d1ms", "0", "1m1h", "5", "h", "1h ", ""]) ===
+    [Option.Some(5400000z), Option.Some(250z), Option.Some(-172800001z), Option.Some(0z), Option.None, Option.None, Option.None,
+      Option.None, Option.None] = by { refl }
+  property durationsWritten: map[BigInt, String]((n: BigInt) => formatDuration(n), [5400000z, 0z, -172800001z, 61250z]) ===
+    ["1h30m", "0s", "-2d1ms", "1m1s250ms"] = by { refl }
+}

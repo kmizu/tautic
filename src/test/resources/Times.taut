@@ -1,0 +1,33 @@
+object Times {
+  import Prelude.*
+  import List.*
+  import Nat.*
+  import String.*
+  import Option.*
+  import Calendar.*
+  import Time.*
+
+  def shown(text: String): String = {
+    parseDateTime(text) match {
+      case Option.None => "none"
+      case Option.Some(t) => {
+        val later = mapOption[CivilDate, String]((d: CivilDate) => formatDate(d), addMonths(t.date, 13))
+        s"${formatDateTime(t)} ${millisOf(t)} ${getOrElse[String](later, "none")} ${getOrElse[String](httpDate(millisOf(t)), "none")}"
+          ++ formatDateTimeAs(" %a %d %b %Y %H:%M:%S.%L %z %j %% %q %", t)
+      }
+    }
+  }
+
+  def lengthShown(text: String): String = {
+    parseDuration(text) match {
+      case Option.None => "none"
+      case Option.Some(millis) => s"${millis} ${formatDuration(millis)}"
+    }
+  }
+
+  def main: String = {
+    strJoin("\n", map[String, String]((s: String) => shown(s), ["2024-01-31T23:59:59.5+09:00", "0001-01-01T00:00:00+14:00",
+      "9999-12-31T23:59:59Z", "2026-02-30T00:00:00Z", "２026-01-01T00:00:00Z"])
+      ++ map[String, String]((s: String) => lengthShown(s), ["90m", "1d2h3m4s5ms", "-1h", "1.5h", "99999999999999999999d"]))
+  }
+}
