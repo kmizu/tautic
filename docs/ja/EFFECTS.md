@@ -184,11 +184,13 @@ partial def main: AppIO[Unit] = {
 | `netAccept(listener, timeout)` | 次の `Connection`。`connection.peer` は相手のアドレス |
 | `netRead(connection, limit, timeout)` | `Bytes`。届いた分を、最大 `limit` バイトまで返す。相手がすべて送り終えていれば空になる |
 | `netWrite(connection, bytes, timeout)` | `Unit`。すべてのバイトをシステムに渡してから返る |
+| `netWriteSome(connection, bytes)` | `BigInt`。待たずに送れたバイト数 |
+| `netReady(reading, writing, timeout)` | `List[BigInt]`。`connection.socket` と `listener.socket` の 2 つのリストのうち、待たずに使えるもの |
 | `netClose(connection)`、`netStop(listener)` | 結果はない |
 
 `timeout` の単位はミリ秒で、0 なら制限しません。結果はどれも `Result[String, ...]` です。エラーは、どのシステムでも次のどれかの文字列になります。`timeout`、`refused`、`unknown host`、`unreachable`、`in use`、`denied`、`closed`、`invalid`、`unavailable`、`failed`。意味は [Sockets.taut](../../stdlib/Sockets.taut) にあります。
 
-[EchoServer](../../examples/EchoServer.taut) は小さなサーバーの例です。`tautic test` とシミュレーションにはネットワークがなく、`unavailable` を返します。TLS にはまだ対応していません。接続は 1 つずつ順に処理します。
+[EchoServer](../../examples/EchoServer.taut) は、`netReady` を使って多数の接続を同時に扱うサーバーの例です。`tautic test` とシミュレーションにはネットワークがなく、`unavailable` を返します。TLS にはまだ対応していません。
 
 ## 7. ファイルを一行ずつ集計する
 

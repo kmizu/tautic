@@ -3,42 +3,83 @@ object EchoServer {
   import List.*
   import Result.*
   import Bytes.*
+  import IntDict.*
   import Sockets.*
   import AppIO.*
   import Net.*
 
-  // Sends everything back. Serves one connection after the other until the program is stopped:
+  // Sends everything back, to many connections at a time, until the program is stopped:
   //   tautic compile examples/EchoServer.taut --backend llvm -o echo && ./echo 7000
   //   echo hello | nc -N 127.0.0.1 7000
 
-  def seconds(n: BigInt): BigInt = { n * 1000 }
-
-  partial def echo(own client: Connection): AppIO[Unit] = {
+  def without(own clients: IntDict[Connection], own client: Connection): AppIO[IntDict[Connection]] = {
+    val rest = intDictRemove(clients, client.socket)
     do {
-      val part <- netRead(client, 65536, seconds(30))
+      netClose(client)
+      pure(rest)
+    }
+  }
+
+  // Never waits long, because one slow client would stop all the others.
+  def answer(own clients: IntDict[Connection], own client: Connection): AppIO[IntDict[Connection]] = {
+    do {
+      val part <- netRead(client, 65536, 1000)
       part match {
-        case Result.Err(reason) => do {
-          printError(client.peer ++ ": " ++ reason)
-          netClose(client)
-        }
+        case Result.Err(_) => without(clients, client)
         case Result.Ok(bytes) =>
-          if (bytesSize(bytes) == 0) netClose(client)
+          if (bytesSize(bytes) == 0) without(clients, client)
           else do {
-            val _ <- netWrite(client, bytes, seconds(30))
-            echo(client)
+            val sent <- netWrite(client, bytes, 1000)
+            sent match {
+              case Result.Err(_) => without(clients, client)
+              case Result.Ok(_) => pure(clients)
+            }
           }
       }
     }
   }
 
-  partial def serve(own listener: Listener): AppIO[Unit] = {
+  def welcome(own clients: IntDict[Connection], borrow listener: Listener): AppIO[IntDict[Connection]] = {
     do {
-      val next <- netAccept(listener, 0)
+      val next <- netAccept(listener, 1000)
       next match {
-        case Result.Err(reason) => printError("accept: " ++ reason)
-        case Result.Ok(client) => do {
-          echo(client)
-          serve(listener)
+        case Result.Ok(client) => {
+          val socket = client.socket
+          pure(intDictPut(clients, socket, client))
+        }
+        case Result.Err(_) => pure(clients)
+      }
+    }
+  }
+
+  def serveReady(own ready: List[BigInt], own clients: IntDict[Connection], own listener: Listener): AppIO[IntDict[Connection]] = {
+    ready match {
+      case [] => pure(clients)
+      case socket :: rest => do {
+        val now <- intDictGet(clients, socket) match {
+          case Option.Some(client) => answer(clients, client)
+          case Option.None => welcome(clients, listener)
+        }
+        serveReady(rest, now, listener)
+      }
+    }
+  }
+
+  def socketsOf(own clients: List[Pair[BigInt, Connection]]): List[BigInt] = {
+    clients match {
+      case [] => []
+      case Pair.Mk(socket, _) :: rest => socket :: socketsOf(rest)
+    }
+  }
+
+  partial def serve(own clients: IntDict[Connection], own listener: Listener): AppIO[Unit] = {
+    do {
+      val ready <- netReady(listener.socket :: socketsOf(intDictToList(clients.clone)), [], 0)
+      ready match {
+        case Result.Err(reason) => printError(reason)
+        case Result.Ok(sockets) => do {
+          val now <- serveReady(sockets, clients, listener.clone)
+          serve(now, listener)
         }
       }
     }
@@ -53,7 +94,7 @@ object EchoServer {
         case Result.Err(reason) => printError("listen: " ++ reason)
         case Result.Ok(listener) => do {
           printLine(s"listening at port ${listener.port}")
-          serve(listener)
+          serve(intDictEmpty, listener)
         }
       }
     }

@@ -68,6 +68,8 @@ object Effect {
       case HostOp.Accept(_, _) => Network
       case HostOp.Receive(_, _, _) => Network
       case HostOp.Send(_, _, _) => Network
+      case HostOp.SendSome(_, _) => Network
+      case HostOp.Ready(_, _, _) => Network
       case HostOp.Close(_) => Network
     }
   }

@@ -341,6 +341,59 @@ static const char *taut_net_send(V id, V bytes, V wait) {
   return reason;
 }
 
+static const char *taut_net_send_some(V id, V bytes, V *out) {
+  taut_str s = taut_str_of(bytes);
+  taut_fd fd = taut_net_enter(id);
+  if (fd == INVALID_SOCKET) return "closed";
+  int64_t n = s.n ? send(fd, s.p, s.n > 1 << 30 ? 1 << 30 : (int)s.n, MSG_NOSIGNAL) : 0;
+  int e = n < 0 ? NET_ERROR() : 0;
+  taut_net_leave(id);
+  if (n < 0 && !taut_net_later(e)) return taut_net_reason(e);
+  *out = taut_cons(taut_str_from_z(WORD(n < 0 ? 0 : n)), WORD(taut_tag_nil));
+  return NULL;
+}
+static size_t taut_net_gather(V list, int events, struct pollfd *to, V *ids, size_t n) {
+  for (V p = list; !IS_WORD(p); p = PTR(taut_ctor, p)->fields[1], n++) {
+    ids[n] = PTR(taut_ctor, p)->fields[0];
+    to[n] = (struct pollfd){ .fd = taut_net_enter(ids[n]), .events = (short)events };
+  }
+  return n;
+}
+static void taut_net_ready(V reading, V writing, V timeout, V *out) {
+  int64_t until = taut_net_until(timeout);
+  size_t cap = 1, n, ready = 0;
+  for (V p = reading; !IS_WORD(p); p = PTR(taut_ctor, p)->fields[1]) ++cap;
+  for (V p = writing; !IS_WORD(p); p = PTR(taut_ctor, p)->fields[1]) ++cap;
+  struct pollfd *all = taut_system(cap * sizeof(*all));
+  V *ids = taut_system(cap * sizeof(*ids));
+  n = taut_net_gather(writing, POLLOUT, all, ids, taut_net_gather(reading, POLLIN, all, ids, 0));
+  int closed = 0;
+  for (size_t i = 0; i < n; i++) closed |= all[i].fd == INVALID_SOCKET;
+  while (!ready && !taut_cancelled()) {
+    int64_t left = closed ? 0 : until == INT64_MAX ? 100 : until - taut_ticks();
+    left = left < 0 ? 0 : left < 100 ? left : 100;
+    int count = 0;
+#ifdef _WIN32
+    /* WSAPoll does not take an empty set. */
+    if (!n) Sleep((DWORD)left);
+    else
+#endif
+    if ((count = poll(all, (unsigned)n, (int)left)) < 0) for (size_t i = 0; i < n; i++) all[i].revents = 0;
+    for (size_t i = 0; i < n; i++) {
+      /* Another thread can close a socket during the wait. */
+      if (!count && all[i].fd != INVALID_SOCKET && !taut_net_is_open(ids[i])) all[i].revents = POLLHUP;
+      ready += all[i].revents || all[i].fd == INVALID_SOCKET;
+    }
+    if (until != INT64_MAX && taut_ticks() >= until) break;
+  }
+  for (size_t i = n; i-- > 0;) {
+    if (ready && (all[i].revents || all[i].fd == INVALID_SOCKET)) *out = taut_cons(taut_str_from_z(ids[i]), *out);
+    if (all[i].fd != INVALID_SOCKET) taut_net_leave(ids[i]);
+  }
+  free(all);
+  free(ids);
+}
+
 static const char *taut_random_bytes(V count, V *out) {
   if (!IS_WORD(count) || (int64_t)count < 0 || count >> 1 > 65536) return "invalid";
   size_t n = count >> 1;

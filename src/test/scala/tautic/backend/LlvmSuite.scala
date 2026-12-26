@@ -392,7 +392,10 @@ class LlvmSuite extends FunSuite {
     |error: timeout
     |error: invalid
     |5 bytes, 255 200
-    |<last>
+    |3 ready
+    |0 ready
+    |1 sent
+    |<last!>
     |error: closed
     |error: timeout
     |error: closed

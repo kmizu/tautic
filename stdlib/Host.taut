@@ -27,6 +27,8 @@ object Host {
     case Accept(listener: BigInt, timeout: BigInt)
     case Receive(connection: BigInt, limit: BigInt, timeout: BigInt)
     case Send(connection: BigInt, bytes: Bytes, timeout: BigInt)
+    case SendSome(connection: BigInt, bytes: Bytes)
+    case Ready(reading: List[BigInt], writing: List[BigInt], timeout: BigInt)
     case Close(socket: BigInt)
   }
 

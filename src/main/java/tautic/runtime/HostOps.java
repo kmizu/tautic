@@ -40,7 +40,7 @@ public final class HostOps {
   /** Whether a request can wait for another thread of the program, so that it must not hold a lock. */
   public static boolean waits(String op) {
     return switch (op) {
-      case "Connect", "Listen", "Accept", "Receive", "Send", "Close" -> true;
+      case "Connect", "Listen", "Accept", "Receive", "Send", "SendSome", "Ready", "Close" -> true;
       default -> false;
     };
   }
@@ -60,7 +60,7 @@ public final class HostOps {
     return path;
   }
 
-  /** The caller reads standard input itself. An argument is a {@code String} or a {@code byte[]}. */
+  /** The caller reads standard input itself. An argument is a {@code String} or a {@code byte[]}. A list has commas. */
   public static Reply request(String op, Object... args) {
     try {
       switch (op) {
@@ -121,6 +121,10 @@ public final class HostOps {
         case "Send":
           Sockets.send(number(args[0]), (byte[]) args[1], number(args[2]));
           return Reply.of();
+        case "SendSome":
+          return Reply.of(Integer.toString(Sockets.sendSome(number(args[0]), (byte[]) args[1])));
+        case "Ready":
+          return Reply.of(Sockets.ready((String) args[0], (String) args[1], number(args[2])));
         case "Close":
           Sockets.close(number(args[0]));
           return Reply.of();

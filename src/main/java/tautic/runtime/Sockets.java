@@ -17,6 +17,7 @@ import java.nio.channels.SelectionKey;
 import java.nio.channels.Selector;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -169,6 +170,48 @@ final class Sockets {
         await(selector, until);
       }
     }
+  }
+
+  static int sendSome(long id, byte[] bytes) throws IOException, Failure {
+    return find(id, SocketChannel.class).write(ByteBuffer.wrap(bytes));
+  }
+
+  /** The sockets that are ready, in the order of the arguments. */
+  static String[] ready(String reading, String writing, long timeout) throws IOException {
+    long until = until(timeout);
+    ArrayList<String> ready = new ArrayList<>();
+    String[][] ids = { split(reading), split(writing) };
+    try (Selector selector = Selector.open()) {
+      for (int w = 0; w < 2; w++) for (String id : ids[w]) {
+        SelectableChannel channel = channel(id);
+        if (channel == null) continue;
+        int op = channel instanceof ServerSocketChannel ? SelectionKey.OP_ACCEPT : w == 0 ? SelectionKey.OP_READ : SelectionKey.OP_WRITE;
+        try {
+          SelectionKey key = channel.keyFor(selector);
+          if (key == null) channel.register(selector, op);
+          else key.interestOpsOr(op);
+        } catch (ClosedChannelException e) { /* It counts as ready below. */ }
+      }
+      while (true) {
+        boolean now = false;
+        for (String[] some : ids) for (String id : some) now |= channel(id) == null;
+        long left = until == Long.MAX_VALUE ? 0 : until - System.nanoTime() / 1_000_000;
+        if (now || (until != Long.MAX_VALUE && left <= 0)) selector.selectNow();
+        else selector.select(left);
+        for (int w = 0; w < 2; w++) for (String id : ids[w]) {
+          SelectableChannel channel = channel(id);
+          SelectionKey key = channel == null ? null : channel.keyFor(selector);
+          if (key == null || !key.isValid() || (key.readyOps() & (w == 0 ? SelectionKey.OP_READ | SelectionKey.OP_ACCEPT : SelectionKey.OP_WRITE)) != 0) ready.add(id);
+        }
+        if (!ready.isEmpty() || Thread.currentThread().isInterrupted() ||
+            (until != Long.MAX_VALUE && System.nanoTime() / 1_000_000 >= until)) return ready.toArray(String[]::new);
+        selector.selectedKeys().clear();
+      }
+    }
+  }
+  private static String[] split(String ids) { return ids.isEmpty() ? new String[0] : ids.split(","); }
+  private static SelectableChannel channel(String id) {
+    try { return OPEN.get(Long.parseLong(id)); } catch (NumberFormatException e) { return null; }
   }
 
   static void close(long id) throws IOException, Failure {

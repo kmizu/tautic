@@ -192,11 +192,13 @@ They work in `tautic run`, LLVM output and JARs. `tautic compile` refuses a prog
 | `netAccept(listener, timeout)` | The next `Connection`. `connection.peer` is the address of the other side. |
 | `netRead(connection, limit, timeout)` | `Bytes`: what has arrived, at most `limit` bytes. It is empty when the other side has sent everything. |
 | `netWrite(connection, bytes, timeout)` | `Unit`, after all the bytes were handed to the system |
+| `netWriteSome(connection, bytes)` | `BigInt`: how many bytes were sent without waiting |
+| `netReady(reading, writing, timeout)` | `List[BigInt]`: the sockets that can be used without waiting, among two lists of `connection.socket` and `listener.socket` |
 | `netClose(connection)`, `netStop(listener)` | No result |
 
 A timeout is in milliseconds, and 0 sets no limit. Every result is a `Result[String, ...]` whose error is one of these texts on every system: `timeout`, `refused`, `unknown host`, `unreachable`, `in use`, `denied`, `closed`, `invalid`, `unavailable`, `failed`. [Sockets.taut](../stdlib/Sockets.taut) explains them.
 
-[EchoServer](../examples/EchoServer.taut) is a small server. `tautic test` and the simulated system have no network and answer with `unavailable`. TLS is not supported yet, and a program serves its connections one after the other.
+[EchoServer](../examples/EchoServer.taut) serves many connections at a time with `netReady`. `tautic test` and the simulated system have no network and answer with `unavailable`. TLS is not supported yet.
 
 ## Streaming and cooperative updates
 

@@ -335,6 +335,13 @@ object Runner {
                   case _ => throw new IllegalStateException("invalid byte")
                 }
                 bytes.result()
+              case numbers @ Value.VCtor("List", _, _) =>
+                val out = List.newBuilder[String]
+                foreachList(numbers) {
+                  case Value.VZLit(n) => out += n.toString
+                  case _ => throw new IllegalStateException("invalid number")
+                }
+                out.result().mkString(",")
               case v => extractString(v)
             })
             case None => throw new IllegalStateException("invalid host request")

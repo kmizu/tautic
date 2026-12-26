@@ -324,6 +324,16 @@ object NativeCompiler {
              |        }
              |        out.toByteArray
              |      }
+             |      def numbers(list: List[BigInt]): String = {
+             |        val out = new java.util.StringJoiner(",")
+             |        var rest = list
+             |        var more = true
+             |        while (more) rest match {
+             |          case List.Cons(n, tail) => out.add(n.toString); rest = tail
+             |          case List.Nil() => more = false
+             |        }
+             |        out.toString
+             |      }
              |      val reply: Reply = op match {
              |        case HostOp.ReadInput =>
              |          val line = utfIn.readLine()
@@ -343,6 +353,8 @@ object NativeCompiler {
              |        case HostOp.Accept(socket, wait) => ask("Accept", socket.toString, wait.toString)
              |        case HostOp.Receive(socket, limit, wait) => ask("Receive", socket.toString, limit.toString, wait.toString)
              |        case HostOp.Send(socket, bytes, wait) => ask("Send", socket.toString, raw(bytes), wait.toString)
+             |        case HostOp.SendSome(socket, bytes) => ask("SendSome", socket.toString, raw(bytes))
+             |        case HostOp.Ready(reading, writing, timeout) => ask("Ready", numbers(reading), numbers(writing), timeout.toString)
              |        case HostOp.Close(socket) => ask("Close", socket.toString)
              |      }
              |      drive(next(if (reply.failure != null) HostReply.Failed(reply.failure)
