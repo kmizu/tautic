@@ -5,10 +5,13 @@ extern const int32_t taut_main_kind,
   taut_tag_left, taut_tag_right, taut_tag_pair, taut_tag_done, taut_tag_cell_read, taut_tag_cell_write,
   taut_tag_io_Pure, taut_tag_io_Raise, taut_tag_io_Print, taut_tag_io_PrintLine, taut_tag_io_ReadLine,
   taut_tag_io_ReadFile, taut_tag_io_WriteFile, taut_tag_io_GetArgs, taut_tag_io_ReplaceFile,
-  taut_tag_io_CompareReplace, taut_tag_io_FoldLines, taut_tag_io_ReadBoth, taut_tag_io_StreamGroup, taut_tag_io_Local;
+  taut_tag_io_CompareReplace, taut_tag_io_FoldLines, taut_tag_io_ReadBoth, taut_tag_io_StreamGroup, taut_tag_io_Local,
+  taut_tag_io_Host, taut_tag_host_ReadInput, taut_tag_host_PrintError, taut_tag_host_SetExitCode, taut_tag_host_GetEnv,
+  taut_tag_host_Now, taut_tag_host_AppendFile, taut_tag_host_DeleteFile, taut_tag_host_ListFiles;
 
 static int taut_argc;
 static char **taut_argv;
+static _Atomic int taut_exit_code;
 static _Thread_local V taut_failure = TAUT_NONE;
 static taut_lock taut_stdin = TAUT_LOCK_INIT, taut_stdout = TAUT_LOCK_INIT;
 
@@ -55,6 +58,7 @@ static V taut_arguments(void) {
 #endif
   return list;
 }
+/* A line without its end, or TAUT_NONE at the end of the input. */
 static V taut_read_line(void) {
   static int skip_lf;
   size_t cap = 256, n = 0;
@@ -70,7 +74,7 @@ static V taut_read_line(void) {
   skip_lf = c == '\r';
   UNLOCK(&taut_stdin);
   if (!buf) abort();
-  V line = taut_lenient(buf, n);
+  V line = c == EOF && !n ? TAUT_NONE : taut_lenient(buf, n);
   free(buf);
   return line;
 }
@@ -277,11 +281,60 @@ static V taut_local(V initial, V op) {
 }
 
 /* Ends a line as the JVM does on this system. */
-static void taut_newline(void) {
+static void taut_end_line(FILE *out) {
 #ifdef _WIN32
-  putchar('\r');
+  putc('\r', out);
 #endif
-  putchar('\n');
+  putc('\n', out);
+}
+static void taut_newline(void) { taut_end_line(stdout); }
+
+/* Answers a request of `Host.taut`. The reply holds a list of strings, or is empty after a failure. */
+static V taut_request(V op) {
+  int tag = IS_WORD(op) ? (int)(op >> 1) : PTR(taut_head, op)->tag;
+  V f[2], text = TAUT_NONE, list = WORD(taut_tag_nil);
+  int ok = 0;
+  uint32_t n = IS_WORD(op) ? 0 : PTR(taut_head, op)->n;
+  if (n) taut_open_up(op, n, f);
+  if (tag == taut_tag_host_ReadInput) text = taut_read_line();
+  else if (tag == taut_tag_host_PrintError) {
+    LOCK(&taut_stdout);
+    fflush(stdout);
+    taut_print(stderr, f[0]);
+    taut_end_line(stderr);
+    UNLOCK(&taut_stdout);
+    ok = 1;
+  } else if (tag == taut_tag_host_SetExitCode) {
+    int64_t code = IS_WORD(f[0]) ? (int64_t)f[0] >> 1 : -1;
+    ok = code >= 0 && code <= 255;
+    if (ok) taut_exit_code = (int)code;
+  } else if (tag == taut_tag_host_GetEnv) text = taut_get_env(f[0]);
+  else if (tag == taut_tag_host_Now) text = taut_str_from_z(WORD(taut_now()));
+  else if (tag == taut_tag_host_AppendFile) {
+    FILES_WRITE();
+    ok = taut_write(f[0], f[1], 1);
+    FILES_WRITE_END();
+  } else if (tag == taut_tag_host_DeleteFile) {
+    FILES_WRITE();
+    ok = taut_delete(f[0]);
+    FILES_WRITE_END();
+  } else if (tag == taut_tag_host_ListFiles) {
+    FILES_READ();
+    size_t count = 0;
+    char **names = taut_names(f[0], &count);
+    FILES_READ_END();
+    ok = names != NULL;
+    if (ok) {
+      while (count--) {
+        list = taut_cons(taut_lenient(names[count], strlen(names[count])), list);
+        free(names[count]);
+      }
+      free(names);
+    }
+  } else taut_panic("Unknown request");
+  for (uint32_t i = 0; i < n; i++) taut_drop(f[i]);
+  if (text != TAUT_NONE) return taut_option(taut_cons(text, list));
+  return ok ? taut_make(taut_tag_some, 1, &list) : WORD(taut_tag_none);
 }
 
 /* The result of the program, or TAUT_NONE with taut_failure set or after a cancellation. */
@@ -301,7 +354,7 @@ static V taut_run(V io) {
       fflush(stdout);
       fputs("Unhandled Fail effect: ", stderr);
       taut_print(stderr, f[0]);
-      fputc('\n', stderr);
+      taut_end_line(stderr);
       exit(1);
     }
     if (tag == taut_tag_io_PrintLine || tag == taut_tag_io_Print) {
@@ -312,7 +365,10 @@ static V taut_run(V io) {
       UNLOCK(&taut_stdout);
       taut_drop(f[0]);
       io = taut_call(f[1], WORD(taut_tag_unit));
-    } else if (tag == taut_tag_io_ReadLine) io = taut_call(f[0], taut_read_line());
+    } else if (tag == taut_tag_io_ReadLine) {
+      V line = taut_read_line();
+      io = taut_call(f[0], line == TAUT_NONE ? taut_text_of("", 0) : line);
+    } else if (tag == taut_tag_io_Host) io = taut_call(f[1], taut_request(f[0]));
     else if (tag == taut_tag_io_GetArgs) io = taut_call(f[0], taut_arguments());
     else if (tag == taut_tag_io_ReadFile) {
       FILES_READ();
@@ -324,7 +380,7 @@ static V taut_run(V io) {
       int ok;
       if (tag == taut_tag_io_WriteFile) {
         FILES_WRITE();
-        ok = taut_write(f[0], f[1]);
+        ok = taut_write(f[0], f[1], 0);
         FILES_WRITE_END();
       } else ok = taut_replace(f[0], f[1], 0);
       taut_drop(f[0]);
@@ -483,6 +539,7 @@ static int taut_main(int argc, char **argv) {
 #ifdef _WIN32
   _setmode(_fileno(stdin), _O_BINARY);
   _setmode(_fileno(stdout), _O_BINARY);
+  _setmode(_fileno(stderr), _O_BINARY);
 #endif
   if (taut_main_kind < 0) puts("Tautic native module compiled cleanly (0 axioms).");
   else {
@@ -501,14 +558,15 @@ static int taut_main(int argc, char **argv) {
 #ifdef TAUT_CHECK
   if (taut_blocks) { fprintf(stderr, "%lld blocks were not freed\n", (long long)taut_blocks); return 3; }
 #endif
-  return bad;
+  return bad ? 1 : taut_exit_code;
 }
 typedef struct { int argc; char **argv; } taut_launch;
 static TAUT_THREAD taut_start(void *p) {
   taut_launch *a = p;
   exit(taut_main(a->argc, a->argv));
 }
-int main(int argc, char **argv) {
+/* The program defines `main`, which calls this. */
+int taut_main_entry(int argc, char **argv) {
   taut_launch a = { argc, argv };
   taut_thread t;
   size_t size = (size_t)(sizeof(void *) >= 8 ? 1024 : 128) << 20;

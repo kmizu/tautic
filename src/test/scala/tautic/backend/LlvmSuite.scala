@@ -103,6 +103,51 @@ class LlvmSuite extends FunSuite {
 
   llvm("a function on the stack outlives the last call that uses it")(compare(resources.resolve("LlvmFrames.taut"), _))
 
+  for (backend <- List(CompileBackend.Llvm, CompileBackend.Jvm)) test(s"requests to the system work with $backend") {
+    if (backend == CompileBackend.Llvm) assume(LlvmCompiler.clang.isRight, "requires clang")
+    withDir { dir =>
+      val file = resources.resolve("HostRequests.taut")
+      val out = if (backend == CompileBackend.Llvm) build(file, dir.resolve("app")) else
+        NativeCompiler.compile(file, paths, dir.resolve("app"), backend).fold(e => fail(e), identity).outputPath
+      val command = if (backend == CompileBackend.Jvm) List("java", "-jar", out.toString) else List(out.toString)
+      val builder = new ProcessBuilder((command :+ dir.toString)*)
+      builder.environment().put("TAUTIC_TEST_VALUE", "value")
+      builder.redirectError(dir.resolve("errors").toFile)
+      val p = builder.start()
+      p.getOutputStream.write("a\n\nb".getBytes(UTF_8))
+      p.getOutputStream.close()
+      val text = new String(p.getInputStream.readAllBytes(), UTF_8).replace("\r\n", "\n")
+      // Git may check this file out with CRLF.
+      assertEquals(text, """3 lines, 1 blank
+        |yes some one 二
+        |
+        |Z,log.txt,é
+        |noyesno
+        |none
+        |none
+        |some value, none
+        |yes
+        |noyes
+        |""".stripMargin.replace("\r\n", "\n"))
+      assertEquals(p.waitFor(), 3)
+      assertEquals(Files.readString(dir.resolve("errors")).trim, "problem: 日本")
+    }
+  }
+
+  test("the default backend can answer requests") {
+    withDir { dir =>
+      val result = NativeCompiler.compile(resources.resolve("HostRequests.taut"), paths, dir.resolve("app"), CompileBackend.Auto)
+      assert(result.exists(r => Set("llvm", "jvm")(r.backendUsed)), result)
+    }
+  }
+
+  test("the C backends refuse requests that they cannot answer") {
+    withDir { dir =>
+      val result = NativeCompiler.compile(resources.resolve("HostRequests.taut"), paths, dir.resolve("app"), CompileBackend.C)
+      assert(result.left.exists(_.contains("need --backend llvm")), result)
+    }
+  }
+
   llvm("a program that takes an array apart is rejected") { dir =>
     val file = Files.writeString(dir.resolve("Inside.taut"),
       """object Inside {
