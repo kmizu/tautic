@@ -107,6 +107,7 @@ class LlvmSuite extends FunSuite {
       p.getOutputStream.write("a\n\nb".getBytes(UTF_8))
       p.getOutputStream.close()
       val text = new String(p.getInputStream.readAllBytes(), UTF_8).replace("\r\n", "\n")
+      // Git may check this file out with CRLF.
       assertEquals(text, """3 lines, 1 blank
         |yes some one 二
         |
@@ -117,7 +118,7 @@ class LlvmSuite extends FunSuite {
         |some value, none
         |yes
         |noyes
-        |""".stripMargin)
+        |""".stripMargin.replace("\r\n", "\n"))
       assertEquals(p.waitFor(), 3)
       assertEquals(Files.readString(dir.resolve("errors")).trim, "problem: 日本")
     }
