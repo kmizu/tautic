@@ -393,6 +393,6 @@ property calcExample[Element](first: List[Element], second: List[Element], third
 - **等式操作**: `refl`, `symmetry`, `trans(mid)`, `rewrite(h1, ...) [in h | in *]`, `rewriteRev(h1, ...) [in h | in *]`, `subst(eq)`, `congr`
 - **帰納型**: `induction(x) { case ... => { ... } }`, `cases(expr[, eqHyp]) { case ... => { ... } }`, `by_cases(cond[, h])`, `discriminate`, `injection(h, name)`
 - **命題論理**: `split`, `left`, `right`, `exists(witness)`, `contradiction`, `exfalso`, `tauto`（公理 0 の直観主義命題論理ソルバ）
-- **自動化**: `unfold(defName)`, `simp[(lem, *)] [in h | in *]`, `arith` / `ring`（公理 0 の `Nat` 可換半環ソルバ）, `omega` / `lia`（公理 0 の線形 `Nat` 算術・不等式ソルバ）, `cc`（公理 0 の合同閉包ソルバ）, `trivial`, `decide`, `auto`（別名 `tautic`）
+- **自動化**: `unfold(defName)`, `simp[(lem, *)] [in h | in *]`, `arith` / `ring`（`Nat`、`BigInt`、`CommRing` を持つ型の多項式の等式）, `omega` / `lia`（`Nat` の線形な事実、`BigInt` の多項式の等式と不等式）, `cc`（公理 0 の合同閉包ソルバ）, `trivial`, `decide`, `auto`（別名 `tautic`）
 - **コンビネータ**: `t1 <;> t2`, `all { ... }`, `try { ... }`, `repeat { ... }`, `first { t1 | t2 | ... }`
 - **開発支援**: `?holeName`（未完ゴール検査）, `sorry`（カーネルの信頼レポートで明示的に追跡される）

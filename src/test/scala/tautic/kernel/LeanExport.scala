@@ -2,7 +2,7 @@ package tautic.kernel
 
 import java.io.BufferedWriter
 import java.nio.file.{Files, Path}
-import tautic.elab.{ElabEnv, Elaborator}
+import tautic.elab.{AxiomPolicy, ElabEnv, Elaborator}
 import tautic.tooling.ProjectTooling
 
 /** Independent traversal: do not ask the code under test for the dependency edges. */
@@ -165,8 +165,8 @@ object LeanExport {
       val init = ElabEnv(searchPaths = List(Path.of("."), Path.of("stdlib")))
       for (file <- files) {
         val env = Elaborator.checkFile(file, init).fold(d => sys.error(d.formatHuman()), _.kernelEnv)
-        require(env.axioms.isEmpty, s"Unexpected axiom in $file")
-        write(out, file.toString, env)
+        require(AxiomPolicy.rejected(env, strict = true, classical = true).isEmpty, s"Unexpected axiom in $file")
+        write(out, (if (env.axioms.isEmpty) "" else "classical:") + file, env)
       }
       // Also exercise nonempty axiom sets and a cycle, absent from strict examples.
       import Term.*

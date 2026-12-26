@@ -46,6 +46,17 @@ object LeanReplay {
     TypeChecker.check(arith, ctx, cert, target).isRight
   }
 
+  private val conjunction = extend(arith, IndEntry("And",
+    List(Binder("A", USort(Sort.Prop)), Binder("B", USort(Sort.Prop))), Nil, Sort.Prop, List(ctor("Intro", Var(1), Var(1)))))
+
+  private def product(s: BigInt, t: BigInt, w: BigInt, u: BigInt, c: BigInt): Boolean = {
+    def times(a: Term, b: Term) = ZOp(ZPrimOp.Mul, List(a, b))
+    val bounds = apps(Ind("And"), List(le(times(ZLit(s), Var(1)), ZLit(0)), le(times(ZLit(t), Var(0)), ZLit(0))))
+    val goal = le(times(ZLit(u), times(Var(1), Var(2))), ZLit(c))
+    TypeChecker.check(conjunction, empty.push("x", ZType).push("y", ZType).push("h", bounds),
+      ZFarkas(goal, List(ZFarkasTerm(Var(0), w))), goal).isRight
+  }
+
   private val props = {
     val p = simple(simple(base, "P", Sort.Prop, Nil), "Q", Sort.Prop, Nil)
     val ps = List(Binder("A", USort(Sort.Prop)), Binder("B", USort(Sort.Prop)))
@@ -194,6 +205,7 @@ object LeanReplay {
       val test = ZOp(List(ZPrimOp.Le, ZPrimOp.Lt, ZPrimOp.Eq)(op.toInt), List(a,b))
       val target = eqT(Ind("Bool"), test, Ctor("Bool", if (expected.toBoolean) "True" else "False"))
       TypeChecker.check(arith, empty.push("x", ZType), ZFarkas(target, Nil), target).isRight
+    case List("prod", s, t, w, u, c) => product(BigInt(s), BigInt(t), BigInt(w), BigInt(u), BigInt(c))
     case List("logic", i, j, k, l) => logic(i.toInt,j.toInt,k.toInt,l.toInt)
     case _ => sys.error("Unknown Lean vector: " + row)
   }).toString
@@ -202,7 +214,7 @@ object LeanReplay {
     val rows = Files.readAllLines(Path.of(args.head)).asScala.toVector
     require(rows.lastOption.contains("end"), "incomplete Lean vectors")
     val checks = rows.init.map(_.split(" ").toList)
-    require(checks.size == 4518 && checks.map(_.init).distinct.size == checks.size)
+    require(checks.size == 4734 && checks.map(_.init).distinct.size == checks.size)
     for (row <- checks) {
       val actual = evaluate(row.init)
       require(actual == row.last, s"Disagreement: Lean emitted '${row.mkString(" ")}', Scala gave $actual")

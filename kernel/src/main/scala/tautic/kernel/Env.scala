@@ -169,6 +169,15 @@ final case class KernelEnv(
       })
   }
 
+  /** `And[P: Prop, Q: Prop]: Prop` with only `Intro(left: P, right: Q)`. */
+  private[kernel] lazy val primitiveAnd: Boolean = inductives.get("And").exists { d =>
+    d.sort == Sort.Prop && d.params.map(_.ty) == List(Term.USort(Sort.Prop), Term.USort(Sort.Prop)) && d.indices.isEmpty &&
+      (d.constructors match {
+        case List(c) => c.name == "Intro" && c.fields.map(_.ty) == List(Term.Var(1), Term.Var(1))
+        case _ => false
+      })
+  }
+
   def collectAxioms(t: Term): Set[String] =
     Term.references(t, includeTypes = true).flatMap { c =>
       typeAxioms.getOrElse(c, if (axioms.contains(c)) Set(c) else defs.get(c).map(_.axiomsUsed).getOrElse(Set.empty))

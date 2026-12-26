@@ -31,4 +31,4 @@
 | `T010` | `refl` sides differ | `simp`, `omega` or induction. For variables, `refl` is rarely enough |
 | `T015` | Nothing to rewrite | `simp` or `unfold(f)` first, or `rewriteRev` |
 | `T030` | `verify` gave up | Put `?goal` there to see the goal. See `proofs` |
-| `T061` | `arith` used on `BigInt` | `omega` for linear facts |
+| `T061` | `arith` used on something else than an equality of `Nat` or `BigInt` | `omega` for inequalities |

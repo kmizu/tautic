@@ -69,6 +69,7 @@ def main (args : List String) : IO Unit := do
   let [file] := args | throw (IO.userError "expected graph file")
   let lines ← IO.FS.lines file
   let mut modules := 0
+  let mut classical := 0
   let mut count := 0
   let mut i := 0
   let mut control := false
@@ -83,7 +84,7 @@ def main (args : List String) : IO Unit := do
         throw (IO.userError "truncated graph or missing positive control")
       unless matchCount > 0 && inductives > 0 && vars > 0 do throw (IO.userError "missing structural data")
       IO.println s!"Lean structures: {inductives} inductives, {matchCount} matches and {vars} variable occurrences"
-      IO.println s!"Lean audit: {modules - 1} strict environments and one axiom control, {count} entries"
+      IO.println s!"Lean audit: {modules - 1 - classical} strict environments, {classical} with classical axioms and one axiom control, {count} entries"
       return
     let "module" :: rest := header | throw (IO.userError "expected module")
     let some len := rest.getLast? | throw (IO.userError "missing count")
@@ -111,6 +112,10 @@ def main (args : List String) : IO Unit := do
       unless !control && graph.all (fun e => !e.axioms.isEmpty) && graph.any (·.isAxiom) do
         throw (IO.userError "vacuous axiom control")
       control := true
+    else if label.startsWith "classical:" then
+      -- The exporter compares the statements. Each entry lists the axioms that it reaches, as checked above.
+      unless (graph.filter (·.isAxiom)).size == 3 do throw (IO.userError s!"unexpected axiom in {label}")
+      classical := classical + 1
     else if graph.any (fun e => e.isAxiom || !e.axioms.isEmpty) then
       throw (IO.userError s!"unexpected axiom in {label}")
     let some marker := lines[i]? | throw (IO.userError "missing structures")

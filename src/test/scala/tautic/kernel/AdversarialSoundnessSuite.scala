@@ -565,4 +565,48 @@ class AdversarialSoundnessSuite extends FunSuite {
     assert(TypeChecker.check(env, ctx, validCert, leX11).isRight, "Valid Farkas certificate must be accepted")
     val _ = leX10
   }
+
+  test("a certificate multiplies out both sides, and a product needs two bounds") {
+    val env = checkOkAxiomFree("import Prelude.*").kernelEnv
+    val (x, y) = (Term.Var(1), Term.Var(0))
+    val ctx = LocalCtx.empty.push("x", Term.ZType).push("y", Term.ZType)
+    def op(o: ZPrimOp, a: Term, b: Term) = Term.ZOp(o, List(a, b))
+    def times(a: Term, b: Term) = op(ZPrimOp.Mul, a, b)
+    def eqZ(a: Term, b: Term) = Term.apps(Term.Ind("Eq"), List(Term.ZType, a, b))
+    def holds(o: ZPrimOp, a: Term, b: Term) = Term.apps(Term.Ind("Eq"), List(Term.Ind("Bool"), op(o, a, b), Term.Ctor("Bool", "True")))
+    def accepts(kernel: KernelEnv, scope: LocalCtx, goal: Term, witnesses: ZFarkasTerm*) =
+      TypeChecker.check(kernel, scope, Term.ZFarkas(goal, witnesses.toList), goal).isRight
+
+    assert(accepts(env, ctx, eqZ(times(x, y), times(y, x))))
+    assert(accepts(env, ctx, eqZ(times(op(ZPrimOp.Add, x, y), op(ZPrimOp.Sub, x, y)), op(ZPrimOp.Sub, times(x, x), times(y, y)))))
+    assert(!accepts(env, ctx, eqZ(times(x, x), x)))
+    assert(!accepts(env, ctx, eqZ(times(x, y), times(x, x))))
+    assert(!accepts(env, ctx, eqZ(op(ZPrimOp.Div, times(x, y), y), x)))
+
+    val zero = Term.ZLit(0)
+    val both = Term.apps(Term.Ind("And"), List(holds(ZPrimOp.Le, zero, x), holds(ZPrimOp.Le, zero, y)))
+    val either = Term.apps(Term.Ind("Or"), List(holds(ZPrimOp.Le, zero, x), holds(ZPrimOp.Le, zero, y)))
+    val equal = Term.apps(Term.Ind("And"), List(eqZ(x, zero), holds(ZPrimOp.Le, zero, y)))
+    val notNegative = holds(ZPrimOp.Le, zero, times(Term.Var(1), Term.Var(2)))
+    val notPositive = holds(ZPrimOp.Le, times(Term.Var(1), Term.Var(2)), zero)
+    val h = Term.Var(0)
+    assert(accepts(env, ctx.push("h", both), notNegative, ZFarkasTerm(h, 1)))
+    assert(!accepts(env, ctx.push("h", both), notPositive, ZFarkasTerm(h, 1)))
+    assert(!accepts(env, ctx.push("h", both), notPositive, ZFarkasTerm(h, -1)))
+    assert(!accepts(env, ctx.push("h", either), notNegative, ZFarkasTerm(h, 1)))
+    assert(!accepts(env, ctx.push("h", equal), notNegative, ZFarkasTerm(h, 1)))
+
+    // An `And` that can be built from one side proves nothing about the other.
+    val and = env.inductives("And")
+    val intro = and.constructors.head
+    val weak = env.copy(inductives = env.inductives.updated("And",
+      and.copy(constructors = List(intro, intro.copy(name = "Left", fields = intro.fields.take(1))))))
+    assert(!accepts(weak, ctx.push("h", both), notNegative, ZFarkasTerm(h, 1)))
+
+    // Multiplying this out would give 2^40 terms.
+    val large = (1 to 40).foldLeft(Term.ZLit(1): Term)((product, i) =>
+      times(product, op(ZPrimOp.Add, Term.App(Term.Var(0), Term.ZLit(i)), Term.ZLit(1))))
+    val function = LocalCtx.empty.push("f", Term.Pi("_", Term.ZType, Term.ZType))
+    assert(!accepts(env, function, eqZ(large, large)))
+  }
 }

@@ -82,6 +82,6 @@ root / verifyLean := {
   val graph = (lean / ".lake" / "graph.txt").getAbsolutePath
   run(lean, "lake", "env", "lean", "--run", "Replay.lean", vectors)
   run(repo, jvm, "-cp", kernelCP, "tautic.kernel.LeanReplay", vectors)
-  run(repo, jvm, "-cp", rootCP, "tautic.kernel.LeanExport", graph)
+  run(repo, jvm, "-Xss64m", "-cp", rootCP, "tautic.kernel.LeanExport", graph)
   run(lean, "lake", "env", "lean", "--run", "Audit.lean", graph)
 }

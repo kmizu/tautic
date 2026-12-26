@@ -53,6 +53,23 @@ Monoid ────────────────────────�
 
 [BinaryField.taut](https://kmizu.github.io/tautic/playground/?file=examples/BinaryField.taut) では XOR と AND を演算とする二元体を構成し、最後に体の一般定理を適用する。XOR の else 節を x に書き換えると、単位元の法則が崩れるのを確認できる。
 
+## 環と `ring`
+
+[Ring.taut](../../stdlib/Ring.taut) の `CommRing[A]` は、普通の法則に従う足し算と掛け算を表す trait。`BigInt` 用の `given` も入っている。`CommRing` を持つ型なら、タクティック `ring` が、この法則だけから導ける等式を証明する。
+
+```scala
+import Ring.*
+
+property twoSquares[A](using r: CommRing[A])(a: A, b: A, c: A, d: A):
+  a.times(a).plus(b.times(b)).times(c.times(c).plus(d.times(d))) ===
+    a.times(c).plus(b.times(d).negate).times(a.times(c).plus(b.times(d).negate))
+      .plus(a.times(d).plus(b.times(c)).times(a.times(d).plus(b.times(c)))) = by {
+  ring
+}
+```
+
+`ring` が使う比較の正しさは、ライブラリの `byRing` が証明している。そのため、信頼する範囲は増えない。`BigInt` では、`omega` が多項式の不等式も証明する。たとえば `0 <= x` と `0 <= y` から `0 <= x * y` を導ける。
+
 ## 古典論理と商
 
 [Classical.taut](../../stdlib/Classical.taut) は 3 つの公理を宣言する。標準ライブラリでこれを使うのは、ほかに [Quotient.taut](../../stdlib/Quotient.taut) だけ。
