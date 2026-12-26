@@ -416,7 +416,8 @@ object Simulation {
       }
       case HostOp.Ready(reading, writing, timeout) => simReady(world, reading, writing, timeout)
       case HostOp.Close(socket) => simClose(world, socket)
-      case HostOp.CallC(_, _) => simFails(world, "unavailable")
+      // Functions of C and anything else outside this model.
+      case _ => simFails(world, "unavailable")
     }
   }
 
