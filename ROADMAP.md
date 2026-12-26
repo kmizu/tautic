@@ -234,6 +234,11 @@ Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍
 - シミュレーションと `tautic test` でも、ほかのプログラムの結果を用意し、実行したコマンドを確かめられる。[ReleaseCheck](examples/ReleaseCheck.taut) は、テストが失敗したときに公開しないことを、シミュレーションの中で証明する。
 - `f(x).copy(...)` が `f(x)` を項目ごとに計算していたのを、1 回にした。
 
+## 第67段階　既定の出力を LLVM に
+
+- `tautic compile` は、`--backend` を省くと LLVM で実行ファイルを作る。clang 15 以降がないときは、今までどおり C か JAR を選ぶ。[詳細](docs/ja/NATIVE_AND_MODEL_CHECKING.md)。
+- 所有権の検査に通らないときは、直す箇所と、検査の要らない出力の選び方を示す。
+
 ## 第66段階　HTTPS と PostgreSQL の暗号化
 
 - [HttpClient](stdlib/HttpClient.taut) で `https` のアドレスを使える。[使い方](docs/ja/DATA_LIBRARY.md#http-のサーバーとクライアント)。

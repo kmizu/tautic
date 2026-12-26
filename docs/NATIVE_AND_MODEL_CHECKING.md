@@ -11,19 +11,23 @@ While `tautic extract` remains available for embedding verified modules into exi
 `tautic compile` verifies your `.taut` source through the Trusted Kernel, erases 100% of `Prop` proofs, and compiles directly to a standalone executable:
 
 ```bash
-# Auto-selects native C11 binary if clang/gcc/cc/zig is installed, else standalone JDK 25 JAR
+# A native executable through LLVM
 ./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict
 
 # Emit standalone zero-dependency C11 source (`build/app.c`)
 ./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --backend c --strict
 
-# Compile to a standalone native machine-code binary (requires clang/gcc/cc/zig cc)
+# Compile to a native executable through C, with a garbage collector (requires clang/gcc/cc/zig cc)
 ./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --backend native --strict
 
 # Compile directly to a standalone executable JAR targeting JDK 25
 ./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app.jar --backend jvm --strict
 java -jar build/app.jar --label=demo
 ```
+
+Without `--backend`, the output is LLVM if clang 15 or later is installed. Otherwise it is C if another C compiler is there, and a JAR if none is. The line `[COMPILED] backend=...` names the choice.
+
+LLVM output needs the [ownership check](OWNERSHIP.md). If a program does not pass it, correct the reported places or use `--backend native` or `--backend jvm`, which do not need it.
 
 `tautic toolchain install` downloads a compiler for `native` and `llvm` to `~/.tautic/toolchain` (or under `TAUTIC_HOME`), so no Visual Studio, Xcode or package manager is needed. It is [Zig](https://ziglang.org) 0.17.1 with clang 22 and the C libraries, about 100 MB to download and 410 MB on disk, checked against a fixed SHA-256 digest. Once installed it is used before any compiler on PATH; `tautic toolchain remove` deletes it.
 
@@ -39,10 +43,10 @@ C targets NUL-free UTF-8 text. Native paths and arguments on Windows still depen
 
 ### LLVM output without a garbage collector
 
-`--backend llvm` writes LLVM IR (`<out>.ll`) and builds it with clang 15 or later. The program has to pass the [ownership check](OWNERSHIP.md); otherwise the errors are reported and nothing is built.
+This is the default. It writes LLVM IR (`<out>.ll`) and builds it with clang 15 or later. The program has to pass the [ownership check](OWNERSHIP.md); otherwise the errors are reported and nothing is built.
 
 ```bash
-./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --backend llvm --strict
+./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict
 ```
 
 - Each value is freed when its owner goes out of scope. There is no garbage collector.
@@ -60,7 +64,7 @@ C targets NUL-free UTF-8 text. Native paths and arguments on Windows still depen
 
 These are medians of three runs on a 4-core Linux container, including startup.
 
-A `main` that returns a data structure prints `<value>`. Function values take at most 8 arguments. `native` and `auto` still use the C output. The Windows parts of the LLVM runtime have not been run.
+A `main` that returns a data structure prints `<value>`. Function values take at most 8 arguments.
 
 ---
 

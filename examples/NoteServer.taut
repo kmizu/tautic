@@ -12,7 +12,7 @@ object NoteServer {
   import HttpServer.*
 
   // Notes in memory, served over HTTP until the program is stopped:
-  //   tautic compile examples/NoteServer.taut --backend llvm -o notes && ./notes 8000
+  //   tautic compile examples/NoteServer.taut -o notes && ./notes 8000
   //   curl http://127.0.0.1:8000/notes
   //   curl -d 'Buy milk' http://127.0.0.1:8000/notes
 

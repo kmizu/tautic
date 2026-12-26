@@ -23,7 +23,7 @@ final case class CompileResult(
 )
 
 /**
- * Direct compiler for Tautic (`tautic compile <file.taut> [-o out] [--backend auto|native|c|jvm|wasm]`).
+ * Direct compiler for Tautic (`tautic compile <file.taut> [-o out] [--backend auto|native|llvm|c|jvm|wasm]`).
  *
  * Eliminates manual `extract` steps: verifies the `.taut` source through the Trusted Kernel,
  * erases 100% of `Prop` proofs, and compiles directly to:
@@ -124,6 +124,9 @@ object NativeCompiler {
     ioEntryPoint(module).contains("Eff") &&
       module.dataDecls.exists(d => d.name == "Eff" && d.constructors.exists(_.name == "ReplaceFile"))
 
+  /** Where the installer of LLVM puts it, which is not on PATH by default. */
+  private[backend] val LlvmOnWindows = List("C:\\Program Files\\LLVM\\bin\\clang.exe")
+
   def detectCCompiler(): Option[List[String]] = {
     val pathCandidates = List(
       List("clang"),
@@ -135,7 +138,7 @@ object NativeCompiler {
     val absoluteCandidates: List[List[String]] =
       if (osIsWin)
         List(
-          List("C:\\Program Files\\LLVM\\bin\\clang.exe"),
+          LlvmOnWindows,
           List("C:\\msys64\\ucrt64\\bin\\gcc.exe"),
           List("C:\\msys64\\mingw64\\bin\\gcc.exe"),
           List("C:\\MinGW\\bin\\gcc.exe")
@@ -169,7 +172,14 @@ object NativeCompiler {
     total: Boolean = false,
     debug: Boolean = false,
     classical: Boolean = false
-  ): Either[String, CompileResult] = if (backend == CompileBackend.Llvm) {
+  ): Either[String, CompileResult] = if (backend == CompileBackend.Auto && (debug || LlvmCompiler.clang.isRight)) {
+    compile(filePath, searchPaths, outputPath, CompileBackend.Llvm, strict, total, debug, classical).left.map { error =>
+      if (error.contains("error[E120]") || error.contains("error[E121]"))
+        error.stripTrailing + "\n\nThe default, LLVM output, frees memory without a garbage collector and needs these rules. " +
+          "`--backend native` and `--backend jvm` compile without them."
+      else error
+    }
+  } else if (backend == CompileBackend.Llvm) {
     val name = filePath.getFileName.toString.stripSuffix(".taut").replaceAll("[^A-Za-z0-9_]", "_")
     Option(outputPath.getParent).foreach(Files.createDirectories(_))
     LlvmCompiler.compile(filePath, searchPaths, outputPath,
@@ -201,14 +211,13 @@ object NativeCompiler {
               case CompileBackend.Wasm   => "wasm"
               case CompileBackend.Jvm    => "jvm"
               case CompileBackend.Native | CompileBackend.Llvm => "native"
-              case CompileBackend.Auto if requests => if (LlvmCompiler.clang.isRight) "llvm" else "jvm"
-              case CompileBackend.Auto   => if (detectCCompiler().isDefined) "native" else "jvm"
+              // There is no clang for LLVM output here.
+              case CompileBackend.Auto   => if (!requests && detectCCompiler().isDefined) "native" else "jvm"
             }
 
             if (Set("c", "native", "wasm")(chosen) && requests)
               Left("readInput, printError, setExitCode, getEnv, currentMillis, appendFile, deleteFile, listFiles, runCommand and callC need --backend llvm or --backend jvm.")
             else chosen match {
-              case "llvm" => compile(filePath, searchPaths, outputPath, CompileBackend.Llvm, strict, total, classical = classical)
               case "wasm" =>
                 val base = outputPath.toString.stripSuffix(".wasm")
                 val wasm = Paths.get(base + ".wasm")
