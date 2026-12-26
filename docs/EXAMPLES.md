@@ -60,6 +60,7 @@ tautic check examples/VerifiedSort.taut --strict
 
 | Example | What it shows |
 | --- | --- |
+| [Sales server](../examples/sales-server/README.md) | A project that imports CSV and answers over HTTP, with a proof that its totals are complete |
 | [VerifiedWebApp](../examples/VerifiedWebApp.taut), [VerifiedTaskTrackerApp](../examples/VerifiedTaskTrackerApp.taut) | [Web applications](WEB_APPS.md) served with `tautic serve-web` |
 | [VerifiedBookingApp](../examples/VerifiedBookingApp.taut) | Bookings and payments that survive retries, split over [Core](../examples/BookingCore.taut), [Replay](../examples/BookingReplay.taut), [Accounting](../examples/BookingAccounting.taut) and [Payments](../examples/BookingPayments.taut) |
 | [VerifiedEcommerceApp](../examples/VerifiedEcommerceApp.taut), [VerifiedEscrowApp](../examples/VerifiedEscrowApp.taut), [VerifiedPayroll](../examples/VerifiedPayroll.taut) | Business rules with proofs |

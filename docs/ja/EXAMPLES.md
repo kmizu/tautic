@@ -60,6 +60,7 @@ tautic check examples/VerifiedSort.taut --strict
 
 | サンプル | 内容 |
 | --- | --- |
+| [売上サーバー](../../examples/sales-server/README.ja.md) | CSV を取り込み、HTTP で集計を返すプロジェクト。合計に漏れがないことの証明付き |
 | [VerifiedWebApp](../../examples/VerifiedWebApp.taut)、[VerifiedTaskTrackerApp](../../examples/VerifiedTaskTrackerApp.taut) | `tautic serve-web` で動く [Web アプリ](WEB_APPS.md) |
 | [VerifiedBookingApp](../../examples/VerifiedBookingApp.taut) | 再試行に耐える予約と支払い。[Core](../../examples/BookingCore.taut)、[Replay](../../examples/BookingReplay.taut)、[Accounting](../../examples/BookingAccounting.taut)、[Payments](../../examples/BookingPayments.taut) に分割 |
 | [VerifiedEcommerceApp](../../examples/VerifiedEcommerceApp.taut)、[VerifiedEscrowApp](../../examples/VerifiedEscrowApp.taut)、[VerifiedPayroll](../../examples/VerifiedPayroll.taut) | 証明付きの業務ルール |
