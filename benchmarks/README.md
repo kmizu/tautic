@@ -12,7 +12,7 @@ python3 benchmarks/run.py --write              # also update RESULTS.md and resu
 python3 benchmarks/run.py --guard              # fail if Tautic got much slower or larger
 ```
 
-Every pull request runs `--guard`. It compares Tautic with Go and Rust on the same machine and fails if a ratio is much worse than in `results.json`: 1.6 times the CPU time or 1.3 times the memory for one program, 1.25 and 1.1 times for the mean of all. Smaller losses can go unnoticed, because machines differ.
+Every pull request runs `--guard`. It compares Tautic with Go and Rust on the same machine and fails if a ratio is much worse than in `results.json`: 1.6 times the CPU time or 1.3 times the memory for one program, 1.25 and 1.1 times for the mean of all. More memory counts only if it is more compared with both languages, because the peak of a Go program depends on when it collects garbage. Smaller losses can go unnoticed, because machines differ.
 
 It needs Python 3.9, JDK 25, clang 15, Go 1.22 and Rust 1.85, or later versions of them, on Linux or macOS. Cargo downloads `num-bigint` for the factorial program.
 
