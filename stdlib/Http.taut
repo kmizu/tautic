@@ -1,0 +1,663 @@
+object Http {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import String.*
+  import Option.*
+  import Sequence.*
+  import CodePoints.*
+  import Encoding.*
+  import Bytes.*
+  import Web.*
+
+  // =========================================================================
+  // HTTP/1.1 messages (RFC 9110 and RFC 9112)
+  //
+  // Everything here is a function from bytes to values and back, so it works with any
+  // connection and can be tested without one.
+  // =========================================================================
+
+  /** The first line of a message. */
+  enum HttpStart: Type {
+    case Asks(method: String, target: String)
+    case Answers(status: BigInt, reason: String)
+  }
+
+  /** `minor` is 1 for HTTP/1.1 and 0 for HTTP/1.0. The names of the headers are in lower case. */
+  case class HttpHead(start: HttpStart, minor: BigInt, headers: List[Pair[String, String]])
+
+  case class HttpMessage(head: HttpHead, body: Bytes)
+
+  /** Why a message was rejected. A server answers with this status. */
+  case class HttpProblem(status: BigInt, message: String)
+
+  /** Limits in bytes. A message above a limit is rejected. */
+  case class HttpLimits(head: BigInt, body: BigInt)
+
+  /** 64 KB for the first line and the headers, and 10 MB for the body. */
+  def httpLimits: HttpLimits = { HttpLimits(65536, 10485760) }
+
+  // =========================================================================
+  // Headers
+  // =========================================================================
+
+  def headerIn(borrow headers: List[Pair[String, String]], borrow lower: String): Option[String] = {
+    headers match {
+      case [] => Option.None
+      case Pair.Mk(name, value) :: rest => if (name == lower) Option.Some(value.clone) else headerIn(rest, lower)
+    }
+  }
+
+  /** The value of the first header with this name. Upper and lower case count as equal. */
+  def httpHeader(borrow head: HttpHead, borrow name: String): Option[String] = { headerIn(head.headers, asciiLower(name)) }
+
+  def headersIn(borrow headers: List[Pair[String, String]], borrow lower: String): List[String] = {
+    headers match {
+      case [] => []
+      case Pair.Mk(name, value) :: rest =>
+        if (name == lower) value.clone :: headersIn(rest, lower) else headersIn(rest, lower)
+    }
+  }
+
+  /** The values of every header with this name. */
+  def httpHeaders(borrow head: HttpHead, borrow name: String): List[String] = { headersIn(head.headers, asciiLower(name)) }
+
+  // The characters of a method or of the name of a header.
+  def isTokenCode(code: BigInt): Bool = {
+    isAsciiLetter(code) || isAsciiDigit(code) || strContains("!#$%&'*+-.^_`|~", strFromCode(code))
+  }
+
+  def isToken(borrow s: String): Bool = { !isEmpty(s) && listAll[BigInt]((code: BigInt) => isTokenCode(code), strCodes(s)) }
+
+  // Whether a control character other than the tab is in the text.
+  def hasControl(borrow s: String): Bool = {
+    listAny[BigInt]((code: BigInt) => (code < 32 && code != 9) || code == 127, strCodes(s))
+  }
+
+  // The items of a header such as `Connection: keep-alive, Upgrade`, in lower case.
+  def listedIn(borrow head: HttpHead, borrow name: String): List[String] = {
+    map[String, String]((item: String) => asciiLower(strTrim(item)), strSplit(",", strJoin(",", httpHeaders(head, name))))
+  }
+
+  def hasText(borrow items: List[String], borrow wanted: String): Bool = {
+    items match {
+      case [] => false
+      case item :: rest => if (item == wanted) true else hasText(rest, wanted)
+    }
+  }
+
+  /** Whether the connection stays open after this message. */
+  def httpKeepAlive(borrow head: HttpHead): Bool = {
+    val options = listedIn(head, "connection")
+    if (hasText(options, "close")) false else if (head.minor == 0) hasText(options, "keep-alive") else true
+  }
+
+  // =========================================================================
+  // Reading the first line and the headers
+  // =========================================================================
+
+  def httpBad[A](message: String): Result[HttpProblem, A] = { Result.Err(HttpProblem(400, message)) }
+
+  def httpMinor(borrow version: String): Result[HttpProblem, BigInt] = {
+    if (version == "HTTP/1.1") Result.Ok(1z)
+    else if (version == "HTTP/1.0") Result.Ok(0z)
+    else if (strStartsWith(version, "HTTP/")) Result.Err(HttpProblem(505, "Only HTTP/1.0 and HTTP/1.1 are supported"))
+    else httpBad("The first line has no HTTP version")
+  }
+
+  def asciiDigits(borrow s: String): Bool = { !isEmpty(s) && listAll[BigInt]((code: BigInt) => isAsciiDigit(code), strCodes(s)) }
+
+  def requestStart(borrow line: String): Result[HttpProblem, Pair[HttpStart, BigInt]] = {
+    strSplit(" ", line.clone) match {
+      case method :: (target :: (version :: [])) =>
+        if (!isToken(method)) httpBad("Invalid method")
+        else if (isEmpty(target)) httpBad("Invalid request target")
+        else httpMinor(version) match {
+          case Result.Ok(minor) => Result.Ok(Pair.Mk(HttpStart.Asks(method, target), minor))
+          case Result.Err(problem) => Result.Err(problem)
+        }
+      case _ => httpBad("Invalid request line")
+    }
+  }
+
+  def responseStart(borrow line: String): Result[HttpProblem, Pair[HttpStart, BigInt]] = {
+    val status = strSlice(line, 9, 12)
+    val after = strCodeAt(line, 12)
+    if (strCodeAt(line, 8) != 32 || strLen(status) != 3 || !asciiDigits(status) || (0 <= after && after != 32)) {
+      httpBad("Invalid status line")
+    }
+    else httpMinor(strSlice(line, 0, 8)) match {
+      case Result.Ok(minor) => Result.Ok(Pair.Mk(HttpStart.Answers(strToBigInt(status), strSlice(line, 13, strLen(line))), minor))
+      case Result.Err(problem) => Result.Err(problem)
+    }
+  }
+
+  // Spaces before the colon and lines that continue the previous one are errors, because servers
+  // that read them differently can be tricked.
+  def headerLine(borrow line: String): Result[HttpProblem, Pair[String, String]] = {
+    strSplitOnce(":", line) match {
+      case Option.Some(Pair.Mk(name, value)) =>
+        if (isToken(name)) Result.Ok(Pair.Mk(asciiLower(name), strTrim(value))) else httpBad("Invalid header name")
+      case Option.None => httpBad("A header line has no colon")
+    }
+  }
+
+  // The bytes as text. Old programs send ISO 8859-1, where each byte is one character.
+  def headText(borrow bytes: Bytes): String = {
+    bytesText(bytes) match {
+      case Option.Some(text) => text
+      case Option.None => strFromCodes(bytesToList(bytes.clone))
+    }
+  }
+
+  def headOf(request: Bool, borrow bytes: Bytes): Result[HttpProblem, HttpHead] = {
+    strSplit("\r\n", headText(bytes)) match {
+      case [] => httpBad("Empty message")
+      case first :: lines => {
+        if (hasControl(first) || listAny[String]((line: String) => hasControl(line), lines.clone)) {
+          httpBad("A control character is in the headers")
+        }
+        else (if (request) requestStart(first) else responseStart(first)) match {
+          case Result.Err(problem) => Result.Err(problem)
+          case Result.Ok(Pair.Mk(start, minor)) =>
+            listTraverse[HttpProblem, String, Pair[String, String]]((line: String) => headerLine(line), lines) match {
+              case Result.Ok(headers) => Result.Ok(HttpHead(start, minor, headers))
+              case Result.Err(problem) => Result.Err(problem)
+            }
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // Reading the body
+  // =========================================================================
+
+  /** What comes next in the body. */
+  enum HttpBody: Type {
+    case Sized(left: BigInt)
+    case ChunkSize
+    case ChunkData(left: BigInt)
+    case ChunkEnd
+    case Trailers
+    case UntilClose
+    case Complete
+  }
+
+  def isEmptyTexts(borrow items: List[String]): Bool = {
+    items match {
+      case [] => true
+      case _ => false
+    }
+  }
+
+  // Two different ideas of where a body ends let an attacker hide a second request, so every
+  // doubtful combination is an error.
+  def bodyFrom(borrow head: HttpHead, own otherwise: HttpBody): Result[HttpProblem, HttpBody] = {
+    val codings = httpHeaders(head, "transfer-encoding")
+    val sizes = httpHeaders(head, "content-length")
+    codings match {
+      case coding :: more =>
+        if (!isEmptyTexts(sizes)) httpBad("Both Transfer-Encoding and Content-Length are present")
+        else if (head.minor == 0) httpBad("HTTP/1.0 has no Transfer-Encoding")
+        else if (isEmptyTexts(more) && asciiLower(coding) == "chunked") Result.Ok(HttpBody.ChunkSize)
+        else Result.Err(HttpProblem(501, "Only the transfer encoding chunked is supported"))
+      case [] => sizes match {
+        case [] => Result.Ok(otherwise)
+        case size :: more =>
+          if (isEmptyTexts(more) && asciiDigits(size)) {
+            val count = strToBigInt(size)
+            Result.Ok(if (count == 0) HttpBody.Complete else HttpBody.Sized(count))
+          } else {
+            httpBad("Invalid Content-Length")
+          }
+      }
+    }
+  }
+
+  /** How the body of a message is sent. `method` is the method of the request, also for a response. */
+  def httpBodyOf(borrow head: HttpHead, borrow method: String): Result[HttpProblem, HttpBody] = {
+    head.start match {
+      case HttpStart.Asks(_, _) =>
+        if (head.minor == 1 && listSize[String](httpHeaders(head, "host")) != 1) httpBad("A request needs exactly one Host header")
+        else bodyFrom(head, HttpBody.Complete)
+      case HttpStart.Answers(status, _) =>
+        if (method == "HEAD" || status < 200 || status == 204 || status == 304) Result.Ok(HttpBody.Complete)
+        else bodyFrom(head, HttpBody.UntilClose)
+    }
+  }
+
+  def lineEnd: Bytes = { textBytes("\r\n") }
+
+  def hexNumber(own codes: List[BigInt], value: BigInt): BigInt = {
+    codes match {
+      case [] => value
+      case code :: rest => {
+        val digit = hexValue(code)
+        if (digit < 0) -1 else hexNumber(rest, value * 16 + digit)
+      }
+    }
+  }
+
+  // The size in a line such as `1a2b;name=value`, or -1.
+  def chunkSizeOf(borrow line: Bytes): BigInt = {
+    val text = headText(line)
+    val digits = strTrim(strSplitOnce(";", text) match {
+      case Option.Some(Pair.Mk(before, _)) => before
+      case Option.None => text.clone
+    })
+    if (isEmpty(digits) || 15 < strLen(digits) || hasControl(text)) -1 else hexNumber(strCodes(digits), 0)
+  }
+
+  // The longest line with the size of a chunk or a trailer.
+  def chunkLineLimit: BigInt = { 8192 }
+
+  /** The body so far, the place in the buffer up to which it was read, and what comes next. */
+  case class HttpProgress(body: Bytes, at: BigInt, next: HttpBody)
+
+  def withinLimit(limit: BigInt, own progress: HttpProgress): Result[HttpProblem, HttpProgress] = {
+    if (limit < bytesSize(progress.body)) Result.Err(HttpProblem(413, "The body is too large")) else Result.Ok(progress)
+  }
+
+  def lineOrWait(waiting: BigInt, own progress: HttpProgress): Result[HttpProblem, HttpProgress] = {
+    if (chunkLineLimit < waiting) httpBad("A line in the body is too long") else Result.Ok(progress)
+  }
+
+  // Reads as much of the body as is in the buffer. Each step reads at least one byte.
+  def bodyFromBuffer(steps: Nat, limit: BigInt, borrow buffer: Bytes, size: BigInt, own progress: HttpProgress): Result[HttpProblem, HttpProgress] = {
+    steps match {
+      case Nat.Zero => Result.Ok(progress)
+      case Nat.Succ(left) => {
+        progress match {
+          case HttpProgress.Mk(body, at, next) => {
+            if (at == size) Result.Ok(HttpProgress(body, at, next))
+            else next match {
+              case HttpBody.Complete => Result.Ok(HttpProgress(body, at, HttpBody.Complete))
+              case HttpBody.UntilClose => withinLimit(limit, HttpProgress(bytesConcat(body, bytesSlice(buffer, at, size)), size, HttpBody.UntilClose))
+              case HttpBody.Sized(count) => {
+                val end = if (size - at < count) size else at + count
+                val more = count - (end - at)
+                withinLimit(limit, HttpProgress(bytesConcat(body, bytesSlice(buffer, at, end)), end,
+                  if (more == 0) HttpBody.Complete else HttpBody.Sized(more)))
+              }
+              case HttpBody.ChunkData(count) => {
+                val end = if (size - at < count) size else at + count
+                val more = count - (end - at)
+                withinLimit(limit, HttpProgress(bytesConcat(body, bytesSlice(buffer, at, end)), end,
+                  if (more == 0) HttpBody.ChunkEnd else HttpBody.ChunkData(more))) match {
+                  case Result.Ok(progressed) => bodyFromBuffer(left, limit, buffer, size, progressed)
+                  case Result.Err(problem) => Result.Err(problem)
+                }
+              }
+              case HttpBody.ChunkEnd =>
+                if (size < at + 2) Result.Ok(HttpProgress(body, at, HttpBody.ChunkEnd))
+                else if (bytesGet(buffer, at) == 13 && bytesGet(buffer, at + 1) == 10) {
+                  bodyFromBuffer(left, limit, buffer, size, HttpProgress(body, at + 2, HttpBody.ChunkSize))
+                }
+                else httpBad("A chunk is longer than its size")
+              case HttpBody.ChunkSize => {
+                val end = bytesIndexOf(buffer, lineEnd, at)
+                if (end < 0) lineOrWait(size - at, HttpProgress(body, at, HttpBody.ChunkSize))
+                else {
+                  val count = chunkSizeOf(bytesSlice(buffer, at, end))
+                  if (count < 0) httpBad("Invalid chunk size")
+                  else bodyFromBuffer(left, limit, buffer, size,
+                    HttpProgress(body, end + 2, if (count == 0) HttpBody.Trailers else HttpBody.ChunkData(count)))
+                }
+              }
+              case HttpBody.Trailers => {
+                val end = bytesIndexOf(buffer, lineEnd, at)
+                if (end < 0) lineOrWait(size - at, HttpProgress(body, at, HttpBody.Trailers))
+                else if (end == at) Result.Ok(HttpProgress(body, end + 2, HttpBody.Complete))
+                else bodyFromBuffer(left, limit, buffer, size, HttpProgress(body, end + 2, HttpBody.Trailers))
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // Reading whole messages from a connection
+  // =========================================================================
+
+  /** A message of which a part has arrived. */
+  enum HttpReader: Type {
+    // `searched` bytes of the buffer do not hold the end of the headers.
+    case InHead(request: Bool, method: String, limits: HttpLimits, searched: BigInt, buffer: Bytes)
+    case InBody(head: HttpHead, limit: BigInt, body: Bytes, next: HttpBody, buffer: Bytes)
+  }
+
+  enum HttpRead: Type {
+    /** The message is not complete. Pass the next bytes to this reader. */
+    case More(reader: HttpReader)
+    /** A complete message and the bytes after it, which belong to the next message. */
+    case Whole(message: HttpMessage, rest: Bytes)
+    case Rejected(problem: HttpProblem)
+  }
+
+  /** Reads requests, for a server. */
+  def requestReader(own limits: HttpLimits): HttpReader = { HttpReader.InHead(true, "", limits, 0, bytesEmpty) }
+
+  /** Reads the response to a request with this method, for a client. */
+  def responseReader(own method: String, own limits: HttpLimits): HttpReader = {
+    HttpReader.InHead(false, method, limits, 0, bytesEmpty)
+  }
+
+  def readBody(own head: HttpHead, limit: BigInt, own body: Bytes, own next: HttpBody, own buffer: Bytes, at: BigInt): HttpRead = {
+    val size = bytesSize(buffer)
+    bodyFromBuffer(bigIntToNat(size - at + 1), limit, buffer, size, HttpProgress(body, at, next)) match {
+      case Result.Err(problem) => HttpRead.Rejected(problem)
+      case Result.Ok(HttpProgress.Mk(done, end, HttpBody.Complete)) =>
+        HttpRead.Whole(HttpMessage(head, done), bytesSlice(buffer, end, size))
+      case Result.Ok(HttpProgress.Mk(done, end, other)) =>
+        HttpRead.More(HttpReader.InBody(head, limit, done, other, bytesSlice(buffer, end, size)))
+    }
+  }
+
+  // Skips interim responses such as 100 Continue, which come before the real one.
+  def isInterim(borrow head: HttpHead): Bool = {
+    head.start match {
+      case HttpStart.Answers(status, _) => status < 200 && status != 101
+      case _ => false
+    }
+  }
+
+  // Rejects a large body before it arrives.
+  def sizeProblem(limit: BigInt, borrow next: HttpBody): Option[HttpProblem] = {
+    next match {
+      case HttpBody.Sized(size) => if (limit < size) Option.Some(HttpProblem(413, "The body is too large")) else Option.None
+      case _ => Option.None
+    }
+  }
+
+  def readHead(steps: Nat, request: Bool, own method: String, own limits: HttpLimits, searched: BigInt, own buffer: Bytes): HttpRead = {
+    val size = bytesSize(buffer)
+    val blank = bytesGet(buffer, 0) == 13 && bytesGet(buffer, 1) == 10
+    val end = bytesIndexOf(buffer, textBytes("\r\n\r\n"), searched - 3)
+    steps match {
+      case Nat.Zero => HttpRead.More(HttpReader.InHead(request, method, limits, 0, buffer))
+      case Nat.Succ(left) => {
+        // Some clients send an empty line after a body.
+        if (request && blank) readHead(left, request, method, limits, 0, bytesSlice(buffer, 2, size))
+        else if (limits.head < (if (end < 0) size else end)) HttpRead.Rejected(HttpProblem(431, "The headers are too large"))
+        else if (end < 0) HttpRead.More(HttpReader.InHead(request, method, limits, size, buffer))
+        else headOf(request, bytesSlice(buffer, 0, end)) match {
+          case Result.Err(problem) => HttpRead.Rejected(problem)
+          case Result.Ok(head) =>
+            if (isInterim(head)) readHead(left, request, method, limits, 0, bytesSlice(buffer, end + 4, size))
+            else httpBodyOf(head, method) match {
+              case Result.Err(problem) => HttpRead.Rejected(problem)
+              case Result.Ok(next) => sizeProblem(limits.body, next) match {
+                case Option.Some(problem) => HttpRead.Rejected(problem)
+                case Option.None => readBody(head, limits.body, bytesEmpty, next, buffer, end + 4)
+              }
+            }
+        }
+      }
+    }
+  }
+
+  /** Passes the next bytes of a connection to a reader. */
+  @ground
+  def httpFeed(own reader: HttpReader, borrow data: Bytes): HttpRead = {
+    reader match {
+      case HttpReader.InHead(request, method, limits, searched, buffer) => {
+        val all = bytesConcat(buffer, data)
+        readHead(bigIntToNat(bytesSize(all) + 1), request, method, limits, searched, all)
+      }
+      case HttpReader.InBody(head, limit, body, next, buffer) => readBody(head, limit, body, next, bytesConcat(buffer, data), 0)
+    }
+  }
+
+  /** The message when the connection was closed. None when a part of it is missing. */
+  def httpClosed(own reader: HttpReader): Option[HttpMessage] = {
+    reader match {
+      case HttpReader.InBody(head, _, body, HttpBody.UntilClose, _) => Option.Some(HttpMessage(head, body))
+      case _ => Option.None
+    }
+  }
+
+  /** Whether the client waits for `100 Continue` before it sends the body. */
+  def httpWantsContinue(borrow reader: HttpReader): Bool = {
+    reader match {
+      case HttpReader.InBody(head, _, _, _, _) => head.minor == 1 && hasText(listedIn(head, "expect"), "100-continue")
+      case _ => false
+    }
+  }
+
+  // =========================================================================
+  // Writing messages
+  // =========================================================================
+
+  /** The usual text for a status. */
+  def statusText(status: BigInt): String = {
+    if (status == 100) "Continue"
+    else if (status == 101) "Switching Protocols"
+    else if (status == 200) "OK"
+    else if (status == 201) "Created"
+    else if (status == 202) "Accepted"
+    else if (status == 204) "No Content"
+    else if (status == 206) "Partial Content"
+    else if (status == 301) "Moved Permanently"
+    else if (status == 302) "Found"
+    else if (status == 303) "See Other"
+    else if (status == 304) "Not Modified"
+    else if (status == 307) "Temporary Redirect"
+    else if (status == 308) "Permanent Redirect"
+    else if (status == 400) "Bad Request"
+    else if (status == 401) "Unauthorized"
+    else if (status == 403) "Forbidden"
+    else if (status == 404) "Not Found"
+    else if (status == 405) "Method Not Allowed"
+    else if (status == 409) "Conflict"
+    else if (status == 413) "Content Too Large"
+    else if (status == 415) "Unsupported Media Type"
+    else if (status == 422) "Unprocessable Content"
+    else if (status == 429) "Too Many Requests"
+    else if (status == 431) "Request Header Fields Too Large"
+    else if (status == 500) "Internal Server Error"
+    else if (status == 501) "Not Implemented"
+    else if (status == 502) "Bad Gateway"
+    else if (status == 503) "Service Unavailable"
+    else if (status == 504) "Gateway Timeout"
+    else if (status == 505) "HTTP Version Not Supported"
+    else ""
+  }
+
+  // The size of the body is written by this library, never by the caller.
+  def headerAllowed(borrow name: String, borrow value: String): Bool = {
+    val lower = asciiLower(name)
+    isToken(name) && !hasControl(value) && lower != "content-length" && lower != "transfer-encoding"
+  }
+
+  def headerLines(own headers: List[Pair[String, String]], own out: String): Option[String] = {
+    headers match {
+      case [] => Option.Some(out)
+      case Pair.Mk(name, value) :: rest =>
+        if (headerAllowed(name, value)) headerLines(rest, out ++ name ++ ": " ++ value ++ "\r\n") else Option.None
+    }
+  }
+
+  def messageBytes(own first: String, own headers: List[Pair[String, String]], borrow size: String, borrow body: Bytes): Option[Bytes] = {
+    headerLines(headers, first ++ "\r\n") match {
+      case Option.Some(text) => Option.Some(bytesConcat(textBytes(text ++ size ++ "\r\n"), body))
+      case Option.None => Option.None
+    }
+  }
+
+  def sizeLine(borrow body: Bytes): String = { s"Content-Length: ${bytesSize(body)}\r\n" }
+
+  /** The bytes of a response. None when a header has a line break or an invalid name, or sets the size
+    * of the body, which is added here. */
+  def responseBytes(status: BigInt, own headers: List[Pair[String, String]], borrow body: Bytes): Option[Bytes] = {
+    val noBody = status < 200 || status == 204 || status == 304
+    if (status < 100 || 999 < status) Option.None
+    else messageBytes(s"HTTP/1.1 ${status} ${statusText(status)}", headers, if (noBody) "" else sizeLine(body),
+      if (noBody) bytesEmpty else body.clone)
+  }
+
+  // Whether every character is a visible ASCII character.
+  def visibleText(borrow s: String): Bool = { listAll[BigInt]((code: BigInt) => 32 < code && code < 127, strCodes(s)) }
+
+  /** The bytes of a request to a host such as `example.com:8080`. None under the conditions of
+    * `responseBytes`, and when the method or the target is not valid. */
+  def requestBytes(own method: String, own target: String, own host: String, own headers: List[Pair[String, String]], borrow body: Bytes): Option[Bytes] = {
+    if (!isToken(method) || isEmpty(target) || !visibleText(target) || !visibleText(host)) Option.None
+    else {
+      val size = if (bytesSize(body) == 0 && (method == "GET" || method == "HEAD")) "" else sizeLine(body)
+      messageBytes(method ++ " " ++ target ++ " HTTP/1.1\r\nHost: " ++ host, headers, size, body)
+    }
+  }
+
+  // =========================================================================
+  // Addresses
+  // =========================================================================
+
+  /** `target` is the path with the query, ready for `requestBytes`. */
+  case class HttpUrl(secure: Bool, host: String, port: BigInt, target: String)
+
+  // Encodes characters that may not stand in a request.
+  def targetText(borrow s: String): String = {
+    strJoin("", map[BigInt, String]((code: BigInt) => {
+      val char = strFromCode(code)
+      if (32 < code && code < 127 && code != 34 && code != 60 && code != 62) char else percentEncode(char)
+    }, strCodes(s)))
+  }
+
+  def portOf(borrow s: String, otherwise: BigInt): Option[BigInt] = {
+    if (isEmpty(s)) Option.Some(otherwise)
+    else if (asciiDigits(s) && strLen(s) <= 5 && 0 < strToBigInt(s) && strToBigInt(s) <= 65535) Option.Some(strToBigInt(s))
+    else Option.None
+  }
+
+  def isHostName(borrow s: String): Bool = {
+    !isEmpty(s) && listAll[BigInt]((code: BigInt) => isAsciiLetter(code) || isAsciiDigit(code) || code == 45 || code == 46 || code == 95, strCodes(s))
+  }
+
+  // The first place of one of the characters, or the length of the text.
+  def firstMark(borrow marks: List[String], borrow s: String, end: BigInt): BigInt = {
+    marks match {
+      case [] => end
+      case mark :: rest => {
+        val at = strIndexOf(s, mark)
+        firstMark(rest, s, if (0 <= at && at < end) at else end)
+      }
+    }
+  }
+
+  // The address of an IPv6 host has colons and stands in brackets.
+  def isNumericHost(borrow s: String): Bool = {
+    2 < strLen(s) && strEndsWith(s, "]") && listAll[BigInt](
+      (code: BigInt) => 0 <= hexValue(code) || code == 58 || code == 46, strCodes(strSlice(s, 1, strLen(s) - 1)))
+  }
+
+  def urlAt(secure: Bool, borrow authority: String, own target: String): Option[HttpUrl] = {
+    val numeric = strStartsWith(authority, "[")
+    val end = if (numeric) strIndexOf(authority, "]") + 1 else firstMark([":"], authority, strLen(authority))
+    val host = asciiLower(strSlice(authority, 0, end))
+    val mark = strCodeAt(authority, end)
+    if ((0 <= mark && mark != 58) || !(if (numeric) isNumericHost(host) else isHostName(host))) Option.None
+    else portOf(strSlice(authority, end + 1, strLen(authority)), if (secure) 443z else 80z) match {
+      case Option.Some(port) => Option.Some(HttpUrl(secure, host, port, target))
+      case Option.None => Option.None
+    }
+  }
+
+  // The part of an address after the slashes.
+  def urlRest(secure: Bool, borrow rest: String): Option[HttpUrl] = {
+    val hostEnd = firstMark(["/", "?", "#"], rest, strLen(rest))
+    val more = strSlice(rest, hostEnd, strLen(rest))
+    val path = strSlice(more, 0, firstMark(["#"], more, strLen(more)))
+    urlAt(secure, strSlice(rest, 0, hostEnd), targetText(if (strStartsWith(path, "/")) path else "/" ++ path))
+  }
+
+  /** Reads an address such as https://example.com:8443/search?q=a. The part after # is dropped. User
+    * names in addresses give None. */
+  @ground
+  def parseUrl(borrow address: String): Option[HttpUrl] = {
+    val lower = asciiLower(strSlice(address, 0, 8))
+    if (strStartsWith(lower, "https://")) urlRest(true, strSlice(address, 8, strLen(address)))
+    else if (strStartsWith(lower, "http://")) urlRest(false, strSlice(address, 7, strLen(address)))
+    else Option.None
+  }
+
+  /** The value of the Host header: the port is left out when it is the usual one. */
+  def hostText(borrow url: HttpUrl): String = {
+    if (url.port == (if (url.secure) 443 else 80)) url.host.clone else s"${url.host}:${url.port}"
+  }
+
+  // =========================================================================
+  // Applications of Web.taut
+  // =========================================================================
+
+  /** The request for the `handle` function of a `WebApp`, or the reason why there is none. */
+  def webRequest(own message: HttpMessage): Result[HttpProblem, HttpRequest] = {
+    message match {
+      case HttpMessage.Mk(head, body) => head.start match {
+        case HttpStart.Answers(_, _) => httpBad("A response is not a request")
+        case HttpStart.Asks(name, target) => {
+          val method =
+            if (name == "GET" || name == "HEAD") Option.Some(HttpMethod.Get)
+            else if (name == "POST") Option.Some(HttpMethod.Post)
+            else if (name == "PUT") Option.Some(HttpMethod.Put)
+            else if (name == "DELETE") Option.Some(HttpMethod.Delete)
+            else Option.None[HttpMethod]
+          method match {
+            case Option.None => Result.Err(HttpProblem(501, "The method is not supported"))
+            case Option.Some(known) => bytesText(body) match {
+              case Option.Some(text) => Result.Ok(HttpRequest(known, target, text))
+              case Option.None => httpBad("The body is not UTF-8")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // An answer that is always valid.
+  def problemBytes(own problem: HttpProblem, own headers: List[Pair[String, String]]): Bytes = {
+    problem match {
+      case HttpProblem.Mk(status, message) =>
+        getOrElse[Bytes](responseBytes(status, Pair.Mk("Content-Type", "text/plain; charset=utf-8") :: headers, textBytes(message)), bytesEmpty)
+    }
+  }
+
+  /** The bytes of a response of a `WebApp`. `headers` are added to its own headers. The answer to the
+    * `method` HEAD has the size of the body, but not the body. */
+  def webResponseBytes(borrow method: String, own response: HttpResponse, own headers: List[Pair[String, String]]): Bytes = {
+    response match {
+      case HttpResponse.Mk(status, contentType, body) => {
+        val first = strStripPrefix("redirect:", contentType.clone) match {
+          case Option.Some(location) => Pair.Mk("Location", location)
+          case Option.None => Pair.Mk("Content-Type", contentType)
+        }
+        val content = textBytes(body)
+        val noBody = status < 200 || status == 204 || status == 304
+        val skipped = if (method == "HEAD" && !noBody) bytesSize(content) else 0z
+        responseBytes(status, first :: headers.clone, content) match {
+          case Option.Some(bytes) => bytesSlice(bytes, 0, bytesSize(bytes) - skipped)
+          case Option.None => problemBytes(HttpProblem(500, "The application gave an invalid response"), headers)
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // Examples that are checked with the library
+  // =========================================================================
+
+  def problemOf(borrow request: String): Option[HttpProblem] = {
+    httpFeed(requestReader(httpLimits), textBytes(request)) match {
+      case HttpRead.Rejected(problem) => Option.Some(problem)
+      case _ => Option.None
+    }
+  }
+
+  property httpTwoSizes:
+    problemOf("POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n") ===
+      Option.Some(HttpProblem(400, "Both Transfer-Encoding and Content-Length are present")) = by { refl }
+  property httpNoSplitResponse: responseBytes(200, [Pair.Mk("X-Name", "a\r\nSet-Cookie: b")], bytesEmpty) === Option.None = by { refl }
+  property httpUrlRead: parseUrl("https://Example.com/a?b=c#d") === Option.Some(HttpUrl(true, "example.com", 443, "/a?b=c")) = by { refl }
+}
