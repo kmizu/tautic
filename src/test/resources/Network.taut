@@ -57,6 +57,8 @@ object Network {
       val f <- netRead(client, 100, 1000)
       val _ <- printLine(shown[Bytes](f, (x: Bytes) => s"${bytesSize(x)} bytes, ${bytesGet(x, 1)} ${bytesGet(x, 4)}"))
       val _ <- netWrite(server, textBytes("last"), 1000)
+      // A system can deliver the bytes a little later. The closed socket below ends the next wait at once.
+      val _ <- netReady([client.socket], [], 5000)
       val ready <- netReady([server.socket, client.socket, listener.socket, 12345z], [client.socket], 1000)
       val _ <- printLine(shown[List[BigInt]](ready, (x: List[BigInt]) => s"${listSize[BigInt](x)} ready"))
       val quiet <- netReady([server.socket, listener.socket], [], 30)
