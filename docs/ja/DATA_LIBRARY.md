@@ -68,6 +68,7 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [Http](../../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 のメッセージ。[HTTP](#http)を参照。 |
 | [HttpServer](../../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | 多数の接続を扱う[サーバー](#http-のサーバーとクライアント) |
 | [HttpClient](../../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpStatus` | サーバーへの[要求](#http-のサーバーとクライアント) |
+| [Postgres](../../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `sqlField`, `dbClose` | [PostgreSQL](#postgresql) のクライアント |
 | [Records](../../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | 列名は完全一致。空の列名、重複、列数の不一致を拒否。引用符内の改行をまたいでもヘッダを 1 件目として数える。 |
 | [Json](../../stdlib/Json.taut) | `jsonParse`、`jsonParseBounded`、`jsonEncode`、`jObj`、`jArr`、`jDecimal`、`jScaled` | JSON を読み書きする。[JSON](#json)を参照。 |
 | [JsonDecode](../../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | JSON を自分の型に変換する。取得対象のキーの重複を拒否し、欠落と null を区別。エラー箇所は JSON Pointer で表示。 |
@@ -182,6 +183,44 @@ do {
 ```
 
 404 のような状態コードはエラーではなく、応答として返ります。リダイレクトは追いません。TLS にはまだ対応していないので、`https` のアドレスはエラーになります。外部に公開するサーバーでは、手前に nginx などのプロキシを置いてください。
+
+### PostgreSQL
+
+`Postgres` は、ほかのライブラリを使わずにサーバーと直接通信します。型を使うために `PostgresWire` もインポートします。
+
+```scala
+def rename(own db: Database, id: BigInt, own name: String): AppIO[Unit] = {
+  do {
+    val changed <- dbQuery(db, "UPDATE item SET name = $1 WHERE id = $2 RETURNING name", [SqlValue.SqlText(name), SqlValue.SqlInt(id)])
+    changed match {
+      case Result.Ok(table) => printLine(s"${table.count} changed")
+      case Result.Err(error) => printError(if (error.code == "23505") "This name is taken" else error.message.clone)
+    }
+  }
+}
+
+def main: AppIO[Unit] = {
+  do {
+    val opened <- dbOpen(dbConfig("user", "password", "shop"))
+    opened match {
+      case Result.Ok(db) => do {
+        rename(db.clone, 7, "Tea")
+        dbClose(db)
+      }
+      case Result.Err(error) => printError(error.message.clone)
+    }
+  }
+}
+```
+
+- `$1` や `$2` の位置に引数の値が入ります。値は文とは別に送られるので、外から来た文字列が文を書き換えることはありません。表や列の名前は `sqlName` で囲みます。
+- 整数、真偽値、`bytea` には、`SqlValue` に専用の構築子があります。`numeric`、`timestamptz`、`jsonb` などのほかの型は、PostgreSQL の書き方のまま `SqlText` になります。`sqlField(table, row, "name")` は、列の名前で値を取り出します。
+- `dbTransaction(db, action)` は、`action` が `Ok` を返せばすべての変更を残し、`Err` を返せばすべて取り消します。
+- `dbRunMany(db, sql, rows)` は、1 つの文を多数の行に対して、少ない往復で実行します。`dbRun` は、引数のない文をまとめて実行します。
+- `error.code` は [SQLSTATE](https://www.postgresql.org/docs/current/errcodes-appendix.html) です。空のときは接続の失敗で、その接続は閉じています。時間切れの後も同じです。
+- `dbConfigOf` は、`postgres://user:password@host:5432/shop` のようなアドレスを読みます。
+
+パスワードの確認には SCRAM-SHA-256 が必要です。PostgreSQL 14 以降では、これが標準の設定です。TLS にはまだ対応していないので、同じコンピューターか、閉じたネットワークの中のサーバーで使ってください。パスワードを使うログインは、LLVM 出力では 0.1 秒ほどですが、JAR と `tautic run` ではハッシュの計算が遅く、制限時間までに終わりません。そこでは、パスワードのない試験用のサーバーを使ってください。結果は全体をメモリに読み込みます。`COPY` と `LISTEN` は扱えません。
 
 ### 配列と辞書
 
