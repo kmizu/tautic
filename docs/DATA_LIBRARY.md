@@ -68,6 +68,7 @@ Import only what you need, for example `import Calendar.*`.
 | [Http](../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 messages. See [HTTP](#http). |
 | [HttpServer](../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | A [server](#http-servers-and-clients) for many connections |
 | [HttpClient](../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpStatus` | [Requests](#http-servers-and-clients) to a server |
+| [Postgres](../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `sqlField`, `dbClose` | A client for [PostgreSQL](#postgresql) |
 | [Records](../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | Exact header names. Empty or duplicate names and uneven row widths fail. Record 1 is the header even when cells span lines. |
 | [Json](../stdlib/Json.taut) | `jsonParse`, `jsonParseBounded`, `jsonEncode`, `jObj`, `jArr`, `jDecimal`, `jScaled` | Reads and writes JSON. See [JSON](#json). |
 | [JsonDecode](../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | Turns JSON into your own types. Rejects duplicates for requested keys. Missing fields differ from explicit null. Reports JSON Pointer paths. |
@@ -182,6 +183,44 @@ do {
 ```
 
 A status such as 404 is a response, not an error. Redirects are not followed. TLS is not supported yet: `https` addresses give an error, and a public server needs a proxy such as nginx in front of it.
+
+### PostgreSQL
+
+`Postgres` talks to a server directly and needs no other library. Import `PostgresWire` for the types.
+
+```scala
+def rename(own db: Database, id: BigInt, own name: String): AppIO[Unit] = {
+  do {
+    val changed <- dbQuery(db, "UPDATE item SET name = $1 WHERE id = $2 RETURNING name", [SqlValue.SqlText(name), SqlValue.SqlInt(id)])
+    changed match {
+      case Result.Ok(table) => printLine(s"${table.count} changed")
+      case Result.Err(error) => printError(if (error.code == "23505") "This name is taken" else error.message.clone)
+    }
+  }
+}
+
+def main: AppIO[Unit] = {
+  do {
+    val opened <- dbOpen(dbConfig("user", "password", "shop"))
+    opened match {
+      case Result.Ok(db) => do {
+        rename(db.clone, 7, "Tea")
+        dbClose(db)
+      }
+      case Result.Err(error) => printError(error.message.clone)
+    }
+  }
+}
+```
+
+- `$1` and `$2` stand for the parameters. They travel apart from the statement, so that a text from outside cannot change it. `sqlName` quotes the name of a table or column.
+- Integers, booleans and `bytea` have their own cases of `SqlValue`. All other types, such as `numeric`, `timestamptz` and `jsonb`, are `SqlText` in the notation of PostgreSQL. `sqlField(table, row, "name")` finds a value by its column.
+- `dbTransaction(db, action)` keeps all changes of `action` when it returns `Ok`, and none when it returns `Err`.
+- `dbRunMany(db, sql, rows)` runs one statement for many rows with few round trips. `dbRun` runs a script without parameters.
+- `error.code` is the [SQLSTATE](https://www.postgresql.org/docs/current/errcodes-appendix.html). When it is empty, the connection failed and is closed, also after a timeout.
+- `dbConfigOf` reads an address such as `postgres://user:password@host:5432/shop`.
+
+Passwords need SCRAM-SHA-256, the default since PostgreSQL 14. TLS is not supported yet, so use a server on the same computer or in a private network. A login with a password takes about 0.1 seconds in LLVM output, but it does not finish before the timeout in a JAR and with `tautic run`, where the digests are slow. Use a test server without a password there. A result is read into memory as a whole. `COPY` and `LISTEN` are not supported.
 
 ### Arrays and dictionaries
 
