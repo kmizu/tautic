@@ -290,19 +290,14 @@ object ProjectTooling {
         |    runs-on: ubuntu-latest
         |    steps:
         |      - uses: actions/checkout@v4
-        |      - uses: actions/setup-java@v4
-        |        with:
-        |          distribution: temurin
-        |          java-version: 25
         |      - name: Install Tautic
-        |        working-directory: ${{ runner.temp }}
         |        run: |
-        |          curl -fsSLO https://github.com/kmizu/tautic/releases/download/v0.1.5/tautic-cli-0.1.5.tar.gz
-        |          echo "5873227bb836505eaf9c6b191c2c569152a875e2db5fda0ae851453db1d243a9  tautic-cli-0.1.5.tar.gz" | sha256sum -c -
-        |          tar xzf tautic-cli-0.1.5.tar.gz
-        |          echo "$RUNNER_TEMP/tautic-0.1.5/bin" >> "$GITHUB_PATH"
+        |          curl -fsSL https://kmizu.github.io/tautic/install.sh | sh -s -- --version @version@ --no-modify-path
+        |          echo "$HOME/.tautic/bin" >> "$GITHUB_PATH"
         |      - name: Verify all Tautic specifications
         |        run: tautic verify-project src --strict --total --format sarif > tautic.sarif
+        |      - name: Run the scenarios
+        |        run: tautic test
         |      - name: Package verified application
         |        run: tautic compile src/Main.taut --strict --backend jvm -o dist/Main.jar
         |      - name: Upload SARIF report
@@ -313,7 +308,7 @@ object ProjectTooling {
         |          path: |
         |            tautic.sarif
         |            dist/Main.jar
-        |""".stripMargin
+        |""".stripMargin.replace("@version@", tautic.Main.Version)
 
     Files.writeString(manifestPath, tomlContent, java.nio.file.StandardOpenOption.CREATE_NEW)
     Files.writeString(mainTautPath, mainTautContent, java.nio.file.StandardOpenOption.CREATE_NEW)

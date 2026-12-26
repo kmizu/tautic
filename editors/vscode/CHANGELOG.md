@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.10
+
+- Completion, hover and Go to Definition know the libraries that a project uses from other Git repositories (`tautic add`).
+- The debugger shows the elements of arrays and dictionaries.
+- The proof view returns the moves of a step, which rebuild the proof without tactics.
+- The bundled Tautic adds traits (`trait`, `given`, `using`), arrays, dictionaries, mutual and nested data types, faster integers in LLVM output, `tautic mcp` for AI agents and `tautic toolchain install`, which downloads a compiler for native programs.
+
 ## 0.1.9
 
 - Debugger: press F5 to stop at breakpoints, step through a program and see its variables as in the source. It needs clang and LLDB 18 or later.
