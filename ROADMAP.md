@@ -228,10 +228,15 @@ WSL の Ubuntu で [C 版の親を遅くした試験](scripts/measure_group.py)�
 
 Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍から 1.1 倍、Rust の 4.1 倍から 1.5 倍になった（同じデータ構造どうし、5 回の中央値）。Go に大差で勝つ `strbuild` は Go 側が文字列を毎回複製するためなので、これを除いた Go との比は 1.6 倍になる。配列やハッシュマップを使う普通の Go、Rust と比べると、まだ 3.8 倍と 4.9 倍かかる。次は、標準ライブラリに配列とハッシュマップを加える。
 
-## 第67段階　実行時のハッシュ計算
+## 第68段階　実行時のハッシュ計算
 
 - `tautic run`、`tautic test`、JAR で、[Hash](stdlib/Hash.taut) の `sha256`、`hmacSha256`、`pbkdf2Sha256` を Java の機能で計算する。証明の検査では、これまでどおり Tautic の定義を使う。結果が定義と一致することは、テストで確かめる。
 - これまで制限時間に間に合わなかった、パスワードを使う PostgreSQL へのログインが、JAR と `tautic run` でも終わる。
+
+## 第67段階　既定の出力を LLVM に
+
+- `tautic compile` は、`--backend` を省くと LLVM で実行ファイルを作る。clang 15 以降がないときは、今までどおり C か JAR を選ぶ。[詳細](docs/ja/NATIVE_AND_MODEL_CHECKING.md)。
+- 所有権の検査に通らないときは、直す箇所と、検査の要らない出力の選び方を示す。
 
 ## 第66段階　HTTPS と PostgreSQL の暗号化
 

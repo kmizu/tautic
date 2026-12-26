@@ -11,19 +11,23 @@ Tautic は「既存の言語に後から外部検証ツールを継ぎ足す」�
 `tautic compile` は信頼カーネルで検証・`Prop` の 100% 消去を行った上で、直接実行可能な成果物を生成します。
 
 ```bash
-# clang/gcc/cc/zig があればネイティブバイナリ、なければ JDK 25 スタンドアロン JAR を自動選択
+# LLVM でネイティブの実行ファイルを作る
 ./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict
 
 # 外部依存ゼロのスタンドアロン C11 ソース（build/app.c）を出力
 ./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --backend c --strict
 
-# ネイティブ機械語バイナリへ直接コンパイル（clang / gcc / cc / zig cc 利用時）
+# C を経由し、GC を使う実行ファイルを作る（clang / gcc / cc / zig cc が必要）
 ./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --backend native --strict
 
 # JDK 25 向けスタンドアロン実行可能 JAR へ直接コンパイル
 ./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app.jar --backend jvm --strict
 java -jar build/app.jar --label=demo
 ```
+
+`--backend` を省くと、clang 15 以降があれば LLVM で出力します。なければ、ほかの C コンパイラがあるときは C、ないときは JAR になります。どれを選んだかは `[COMPILED] backend=...` の行に出ます。
+
+LLVM 出力には[所有権の検査](OWNERSHIP.md)が必要です。検査に通らないときは、示された箇所を直すか、検査の要らない `--backend native` か `--backend jvm` を使ってください。
 
 `tautic toolchain install` は、`native` と `llvm` に使うコンパイラを `~/.tautic/toolchain`（`TAUTIC_HOME` を指定した場合はその中）にダウンロードします。Visual Studio、Xcode、パッケージマネージャーは要りません。中身は clang 22 と C ライブラリを含む [Zig](https://ziglang.org) 0.17.1 で、ダウンロードは約 100 MB、展開後は約 410 MB です。SHA-256 は決まった値と照合します。インストールすると PATH にあるコンパイラより優先して使います。`tautic toolchain remove` で削除できます。
 
@@ -39,10 +43,10 @@ C 版は NUL を含まない UTF-8 テキストを対象とします。Windows �
 
 ### GC を使わない LLVM 出力
 
-`--backend llvm` は LLVM IR（`<出力名>.ll`）を書き出し、clang 15 以降で実行ファイルにします。プログラムは[所有権の検査](OWNERSHIP.md)に通る必要があります。通らなければエラーを表示し、何も生成しません。
+既定の出力です。LLVM IR（`<出力名>.ll`）を書き出し、clang 15 以降で実行ファイルにします。プログラムは[所有権の検査](OWNERSHIP.md)に通る必要があります。通らなければエラーを表示し、何も生成しません。
 
 ```bash
-./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --backend llvm --strict
+./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict
 ```
 
 - 値は、所有者のスコープが終わる時点で解放します。GC はありません。
@@ -60,7 +64,7 @@ C 版は NUL を含まない UTF-8 テキストを対象とします。Windows �
 
 4 コアの Linux コンテナで、起動時間を含めて 3 回測った中央値です。
 
-`main` がデータ構造を返す場合は `<value>` とだけ表示します。関数の値が取れる引数は 8 個までです。`native` と `auto` は今も C 出力を使います。LLVM 用ランタイムの Windows 向けの部分は、まだ実行していません。
+`main` がデータ構造を返す場合は `<value>` とだけ表示します。関数の値が取れる引数は 8 個までです。
 
 ---
 

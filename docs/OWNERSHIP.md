@@ -1,6 +1,6 @@
 # Ownership of run-time values
 
-`tautic own` checks that every value in a program has one owner, so that native code can free it at a point known before the program runs. `tautic compile --backend llvm` requires this check and has no garbage collector.
+`tautic own` checks that every value in a program has one owner, so that native code can free it at a point known before the program runs. `tautic compile` requires this check for LLVM output, its default, which has no garbage collector.
 
 The check is separate from `tautic check`. Proof checking, JVM output, the C and Wasm output and extraction to other languages do not need it.
 
