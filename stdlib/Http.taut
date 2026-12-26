@@ -252,11 +252,41 @@ object Http {
   // The longest line with the size of a chunk or a trailer.
   def chunkLineLimit: BigInt = { 8192 }
 
+  case class HttpPart(size: BigInt, bytes: Bytes)
+
+  /** The body so far. The last part comes first, and is smaller than the one before it. Appending to one
+    * list of bytes would copy all of them for each chunk. */
+  case class HttpParts(size: BigInt, parts: List[HttpPart])
+
+  def noParts: HttpParts = { HttpParts(0, []) }
+
+  // Each byte is copied only when its part doubles in size.
+  def addPart(own parts: List[HttpPart], size: BigInt, own bytes: Bytes): List[HttpPart] = {
+    parts match {
+      case [] => [HttpPart(size, bytes)]
+      case HttpPart.Mk(last, before) :: rest =>
+        if (last <= size) addPart(rest, last + size, bytesConcat(before, bytes)) else HttpPart(size, bytes) :: (HttpPart(last, before) :: rest)
+    }
+  }
+
+  def withPart(own body: HttpParts, size: BigInt, own bytes: Bytes): HttpParts = {
+    body match { case HttpParts.Mk(before, parts) => HttpParts(before + size, addPart(parts, size, bytes)) }
+  }
+
+  def joinParts(own parts: List[HttpPart], own after: Bytes): Bytes = {
+    parts match {
+      case [] => after
+      case HttpPart.Mk(_, bytes) :: rest => joinParts(rest, bytesConcat(bytes, after))
+    }
+  }
+
+  def wholeBody(own body: HttpParts): Bytes = { body match { case HttpParts.Mk(_, parts) => joinParts(parts, bytesEmpty) } }
+
   /** The body so far, the place in the buffer up to which it was read, and what comes next. */
-  case class HttpProgress(body: Bytes, at: BigInt, next: HttpBody)
+  case class HttpProgress(body: HttpParts, at: BigInt, next: HttpBody)
 
   def withinLimit(limit: BigInt, own progress: HttpProgress): Result[HttpProblem, HttpProgress] = {
-    if (limit < bytesSize(progress.body)) Result.Err(HttpProblem(413, "The body is too large")) else Result.Ok(progress)
+    if (limit < progress.body.size) Result.Err(HttpProblem(413, "The body is too large")) else Result.Ok(progress)
   }
 
   def lineOrWait(waiting: BigInt, own progress: HttpProgress): Result[HttpProblem, HttpProgress] = {
@@ -273,17 +303,17 @@ object Http {
             if (at == size) Result.Ok(HttpProgress(body, at, next))
             else next match {
               case HttpBody.Complete => Result.Ok(HttpProgress(body, at, HttpBody.Complete))
-              case HttpBody.UntilClose => withinLimit(limit, HttpProgress(bytesConcat(body, bytesSlice(buffer, at, size)), size, HttpBody.UntilClose))
+              case HttpBody.UntilClose => withinLimit(limit, HttpProgress(withPart(body, size - at, bytesSlice(buffer, at, size)), size, HttpBody.UntilClose))
               case HttpBody.Sized(count) => {
                 val end = if (size - at < count) size else at + count
                 val more = count - (end - at)
-                withinLimit(limit, HttpProgress(bytesConcat(body, bytesSlice(buffer, at, end)), end,
+                withinLimit(limit, HttpProgress(withPart(body, end - at, bytesSlice(buffer, at, end)), end,
                   if (more == 0) HttpBody.Complete else HttpBody.Sized(more)))
               }
               case HttpBody.ChunkData(count) => {
                 val end = if (size - at < count) size else at + count
                 val more = count - (end - at)
-                withinLimit(limit, HttpProgress(bytesConcat(body, bytesSlice(buffer, at, end)), end,
+                withinLimit(limit, HttpProgress(withPart(body, end - at, bytesSlice(buffer, at, end)), end,
                   if (more == 0) HttpBody.ChunkEnd else HttpBody.ChunkData(more))) match {
                   case Result.Ok(progressed) => bodyFromBuffer(left, limit, buffer, size, progressed)
                   case Result.Err(problem) => Result.Err(problem)
@@ -326,7 +356,7 @@ object Http {
   enum HttpReader: Type {
     // `searched` bytes of the buffer do not hold the end of the headers.
     case InHead(request: Bool, method: String, limits: HttpLimits, searched: BigInt, buffer: Bytes)
-    case InBody(head: HttpHead, limit: BigInt, body: Bytes, next: HttpBody, buffer: Bytes)
+    case InBody(head: HttpHead, limit: BigInt, body: HttpParts, next: HttpBody, buffer: Bytes)
   }
 
   enum HttpRead: Type {
@@ -345,12 +375,12 @@ object Http {
     HttpReader.InHead(false, method, limits, 0, bytesEmpty)
   }
 
-  def readBody(own head: HttpHead, limit: BigInt, own body: Bytes, own next: HttpBody, own buffer: Bytes, at: BigInt): HttpRead = {
+  def readBody(own head: HttpHead, limit: BigInt, own body: HttpParts, own next: HttpBody, own buffer: Bytes, at: BigInt): HttpRead = {
     val size = bytesSize(buffer)
     bodyFromBuffer(bigIntToNat(size - at + 1), limit, buffer, size, HttpProgress(body, at, next)) match {
       case Result.Err(problem) => HttpRead.Rejected(problem)
       case Result.Ok(HttpProgress.Mk(done, end, HttpBody.Complete)) =>
-        HttpRead.Whole(HttpMessage(head, done), bytesSlice(buffer, end, size))
+        HttpRead.Whole(HttpMessage(head, wholeBody(done)), bytesSlice(buffer, end, size))
       case Result.Ok(HttpProgress.Mk(done, end, other)) =>
         HttpRead.More(HttpReader.InBody(head, limit, done, other, bytesSlice(buffer, end, size)))
     }
@@ -391,7 +421,7 @@ object Http {
               case Result.Err(problem) => HttpRead.Rejected(problem)
               case Result.Ok(next) => sizeProblem(limits.body, next) match {
                 case Option.Some(problem) => HttpRead.Rejected(problem)
-                case Option.None => readBody(head, limits.body, bytesEmpty, next, buffer, end + 4)
+                case Option.None => readBody(head, limits.body, noParts, next, buffer, end + 4)
               }
             }
         }
@@ -414,7 +444,7 @@ object Http {
   /** The message when the connection was closed. None when a part of it is missing. */
   def httpClosed(own reader: HttpReader): Option[HttpMessage] = {
     reader match {
-      case HttpReader.InBody(head, _, body, HttpBody.UntilClose, _) => Option.Some(HttpMessage(head, body))
+      case HttpReader.InBody(head, _, body, HttpBody.UntilClose, _) => Option.Some(HttpMessage(head, wholeBody(body)))
       case _ => Option.None
     }
   }
