@@ -1,0 +1,74 @@
+object Bytes {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import Sequence.*
+  import Encoding.*
+  import Host.*
+
+  // A sequence of numbers from 0 to 255, such as the content of a file or of a network message.
+  // The definitions below use a list, which is what proofs and the evaluator see. Compiled
+  // programs store the bytes next to each other. The type itself is in Host.taut:
+  // case class Bytes(items: List[BigInt])
+
+  /** Bytes from numbers. A number outside 0 to 255 counts as its remainder after division by 256. */
+  def bytesOf(own items: List[BigInt]): Bytes = { Bytes(map[BigInt, BigInt]((n: BigInt) => (n % 256 + 256) % 256, items)) }
+
+  def bytesToList(own b: Bytes): List[BigInt] = { b match { case Bytes.Mk(items) => items } }
+
+  def bytesEmpty: Bytes = { Bytes([]) }
+
+  def bytesSize(borrow b: Bytes): BigInt = { listSize[BigInt](b.items) }
+
+  def byteIn(borrow items: List[BigInt], index: BigInt): BigInt = {
+    items match {
+      case [] => -1
+      case x :: rest => if (index == 0) x else byteIn(rest, index - 1)
+    }
+  }
+
+  /** The byte at a zero-based index, or -1 outside the bytes. */
+  def bytesGet(borrow b: Bytes, index: BigInt): BigInt = { byteIn(b.items, index) }
+
+  /** The bytes from the index `from` to `to`, which is not included. */
+  def bytesSlice(borrow b: Bytes, from: BigInt, to: BigInt): Bytes = {
+    val start = if (from < 0) 0z else from
+    Bytes(listTake[BigInt](to - start, listDrop[BigInt](start, b.items.clone)))
+  }
+
+  def bytesConcat(own a: Bytes, borrow b: Bytes): Bytes = { Bytes(bytesToList(a) ++ b.items.clone) }
+
+  def bytesStart(borrow items: List[BigInt], borrow part: List[BigInt]): Bool = {
+    part match {
+      case [] => true
+      case y :: ys => items match {
+        case [] => false
+        case x :: xs => if (x == y) bytesStart(xs, ys) else false
+      }
+    }
+  }
+
+  def bytesFound(borrow items: List[BigInt], borrow part: List[BigInt], at: BigInt, from: BigInt): BigInt = {
+    if (from <= at && bytesStart(items, part)) at
+    else items match {
+      case [] => -1
+      case _ :: rest => bytesFound(rest, part, at + 1, from)
+    }
+  }
+
+  /** The first index from `from` on where `part` begins, or -1. */
+  def bytesIndexOf(borrow b: Bytes, borrow part: Bytes, from: BigInt): BigInt = { bytesFound(b.items, part.items, 0, from) }
+
+  /** The UTF-8 bytes of a text. */
+  def textBytes(borrow s: String): Bytes = { Bytes(utf8Bytes(s)) }
+
+  /** The text with these UTF-8 bytes, or None when they are not valid UTF-8. */
+  def bytesText(borrow b: Bytes): Option[String] = { utf8Text(b.items.clone) }
+
+  property bytesOfNumbers: bytesToList(bytesOf([1z, 256z, -1z, 255z])) === [1z, 0z, 255z, 255z] = by { refl }
+  property bytesSlices: bytesToList(bytesSlice(bytesOf([1z, 2z, 3z, 4z]), 1, 3)) === [2z, 3z] = by { refl }
+  property bytesSlicesOutside: bytesToList(bytesSlice(bytesOf([1z, 2z]), -5, 9)) === [1z, 2z] = by { refl }
+  property bytesFindsLater: bytesIndexOf(textBytes("abcab"), textBytes("ab"), 1) === 3 = by { refl }
+  property bytesFindsNothing: bytesIndexOf(textBytes("abc"), textBytes("cd"), 0) === -1 = by { refl }
+  property bytesOfText: bytesText(textBytes("é漢")) === Option.Some("é漢") = by { refl }
+}

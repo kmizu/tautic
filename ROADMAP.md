@@ -228,6 +228,20 @@ WSL の Ubuntu で [C 版の親を遅くした試験](scripts/measure_group.py)�
 
 Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍から 1.1 倍、Rust の 4.1 倍から 1.5 倍になった（同じデータ構造どうし、5 回の中央値）。Go に大差で勝つ `strbuild` は Go 側が文字列を毎回複製するためなので、これを除いた Go との比は 1.6 倍になる。配列やハッシュマップを使う普通の Go、Rust と比べると、まだ 3.8 倍と 4.9 倍かかる。次は、標準ライブラリに配列とハッシュマップを加える。
 
+## 第55段階　TCP の通信
+
+- [Net](stdlib/Net.taut) は、TCP で接続し、待ち受け、バイト列を読み書きする。LLVM 出力、JAR、`tautic run` で動く。[使い方](docs/ja/EFFECTS.md#tcp-の接続)。
+- `netReady` を使うと、1 つのプログラムで多数の接続を同時に扱える。例は [EchoServer](examples/EchoServer.taut)。
+- LLVM 出力の `Bytes` は連続したメモリになり、ほかに参照がなければその場で伸びる。
+
+次は、この上で HTTP のサーバーを動かす。TLS は未対応。
+
+## 第54段階　HTTP のメッセージ
+
+- [Http](stdlib/Http.taut) は、HTTP/1.1 の要求と応答をバイト列から読み、バイト列に書く。[使い方](docs/ja/DATA_LIBRARY.md#http)。
+- 途中で切れて届く入力、`chunked` の本文、大きさの上限に対応する。読み方があいまいな要求は拒否する。
+- [Bytes](stdlib/Bytes.taut) はバイト列の型で、どの出力でもリストとして動く。
+
 ## 第53段階　古典論理と商
 
 - [Classical](stdlib/Classical.taut) は、関数の外延性、命題の外延性、選択の 3 つの公理を宣言し、排中律を証明する。[Quotient](stdlib/Quotient.taut) は、その上に商を作る。カーネルは変えていない。[使い方](docs/ja/MATHEMATICS.md#古典論理と商)と[例](examples/ClassicalLogic.taut)。
@@ -242,7 +256,7 @@ Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍
 - [Time](stdlib/Time.taut) は、時刻付きの日付、RFC 3339 と HTTP の日付、`1h30m` のような時間の長さを読み書きする。[使い方](docs/ja/DATA_LIBRARY.md#時刻)。
 - [Calendar](stdlib/Calendar.taut) に、日数や月数を足す関数と、通し番号から日付を求める関数を加えた。1 年から 9999 年までのすべての日付が `java.time` と一致する。
 
-タイムゾーンの名前は扱わない。次は HTTP を加える。
+タイムゾーンの名前は扱わない。
 
 ## 第51段階　宇宙多相
 
