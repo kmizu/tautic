@@ -173,7 +173,7 @@ class ProofStoreSuite extends FunSuite {
       checked(file, Some(dir))
       same(checked(file, None).kernelEnv, checked(file, Some(dir)).kernelEnv, "Universes")
     }
-    project(program = main.stripSuffix("}\n") + "  #print twiceTwo\n}\n") { (_, _, again) =>
+    project(program = main.stripTrailing.stripSuffix("}") + "  #print twiceTwo\n}\n") { (_, _, again) =>
       val env = again().fold(d => fail(d.formatHuman()), identity)
       assert(env.directives.head.output.contains("Refl"), env.directives.head.output)
       assertEquals(env.kernelEnv.recalled, Nil)
