@@ -15,7 +15,7 @@ object AppIO {
     case ReadFile(path: String, next: Option[String] => AppIO[Result])
     case WriteFile(path: String, content: String, next: Bool => AppIO[Result])
     case GetArgs(next: List[String] => AppIO[Result])
-    case Host(op: HostOp, next: Option[List[String]] => AppIO[Result])
+    case Host(op: HostOp, next: HostReply => AppIO[Result])
   }
 
   def pure[A](own value: A): AppIO[A] = { AppIO.Pure[A](value) }
@@ -46,42 +46,57 @@ object AppIO {
 
   // The next line of standard input, or None at the end. `readLine` returns "" there.
   def readInput: AppIO[Option[String]] = {
-    AppIO.Host[Option[String]](HostOp.ReadInput, (r: Option[List[String]]) => AppIO.Pure[Option[String]](replyText(r)))
+    AppIO.Host[Option[String]](HostOp.ReadInput, (r: HostReply) => AppIO.Pure[Option[String]](replyText(r)))
   }
 
   // Writes a line to standard error.
   def printError(own text: String): AppIO[Unit] = {
-    AppIO.Host[Unit](HostOp.PrintError(text), (r: Option[List[String]]) => AppIO.Pure[Unit](Unit.Mk))
+    AppIO.Host[Unit](HostOp.PrintError(text), (r: HostReply) => AppIO.Pure[Unit](Unit.Mk))
   }
 
   // The exit status when the program ends normally. False if it is not from 0 to 255.
   def setExitCode(code: BigInt): AppIO[Bool] = {
-    AppIO.Host[Bool](HostOp.SetExitCode(code), (r: Option[List[String]]) => AppIO.Pure[Bool](replyOk(r)))
+    AppIO.Host[Bool](HostOp.SetExitCode(code), (r: HostReply) => AppIO.Pure[Bool](replyOk(r)))
   }
 
   // An environment variable.
   def getEnv(own name: String): AppIO[Option[String]] = {
-    AppIO.Host[Option[String]](HostOp.GetEnv(name), (r: Option[List[String]]) => AppIO.Pure[Option[String]](replyText(r)))
+    AppIO.Host[Option[String]](HostOp.GetEnv(name), (r: HostReply) => AppIO.Pure[Option[String]](replyText(r)))
   }
 
   // Milliseconds since the start of 1970 in UTC.
   def currentMillis: AppIO[BigInt] = {
-    AppIO.Host[BigInt](HostOp.Now, (r: Option[List[String]]) => AppIO.Pure[BigInt](replyNumber(r)))
+    AppIO.Host[BigInt](HostOp.Now, (r: HostReply) => AppIO.Pure[BigInt](replyNumber(r)))
   }
 
   // Adds text to the end of a file and creates the file if needed.
   def appendFile(own path: String, own text: String): AppIO[Bool] = {
-    AppIO.Host[Bool](HostOp.AppendFile(path, text), (r: Option[List[String]]) => AppIO.Pure[Bool](replyOk(r)))
+    AppIO.Host[Bool](HostOp.AppendFile(path, text), (r: HostReply) => AppIO.Pure[Bool](replyOk(r)))
   }
 
   // Deletes a file or an empty directory.
   def deleteFile(own path: String): AppIO[Bool] = {
-    AppIO.Host[Bool](HostOp.DeleteFile(path), (r: Option[List[String]]) => AppIO.Pure[Bool](replyOk(r)))
+    AppIO.Host[Bool](HostOp.DeleteFile(path), (r: HostReply) => AppIO.Pure[Bool](replyOk(r)))
   }
 
   // The sorted names in a directory, or None if it cannot be read.
   def listFiles(own path: String): AppIO[Option[List[String]]] = {
-    AppIO.Host[Option[List[String]]](HostOp.ListFiles(path), (r: Option[List[String]]) => AppIO.Pure[Option[List[String]]](r))
+    AppIO.Host[Option[List[String]]](HostOp.ListFiles(path), (r: HostReply) => AppIO.Pure[Option[List[String]]](replyTexts(r)))
+  }
+
+  // The content of a file, or None if it cannot be read. Bytes.taut has the functions for bytes.
+  def readBytes(own path: String): AppIO[Option[Bytes]] = {
+    AppIO.Host[Option[Bytes]](HostOp.ReadBytes(path), (r: HostReply) => AppIO.Pure[Option[Bytes]](replyBytes(r)))
+  }
+
+  // Replaces the content of a file, or creates the file.
+  def writeBytes(own path: String, own bytes: Bytes): AppIO[Bool] = {
+    AppIO.Host[Bool](HostOp.WriteBytes(path, bytes), (r: HostReply) => AppIO.Pure[Bool](replyOk(r)))
+  }
+
+  // Unpredictable bytes from the system, fit for keys and passwords. At most 65536 at a time.
+  def randomBytes(count: BigInt): AppIO[Option[Bytes]] = {
+    AppIO.Host[Option[Bytes]](HostOp.RandomBytes(count), (r: HostReply) => AppIO.Pure[Option[Bytes]](replyBytes(r)))
   }
 
   // Monadic bind — integrates directly with Tautic's `do { ... }` notation!
@@ -94,8 +109,28 @@ object AppIO {
       case AppIO.ReadFile(p, next) => AppIO.ReadFile[B](p, (opt: Option[String]) => bind[A, B](next(opt), cont))
       case AppIO.WriteFile(p, c, next) => AppIO.WriteFile[B](p, c, (ok: Bool) => bind[A, B](next(ok), cont))
       case AppIO.GetArgs(next) => AppIO.GetArgs[B]((args: List[String]) => bind[A, B](next(args), cont))
-      case AppIO.Host(op, next) => AppIO.Host[B](op, (r: Option[List[String]]) => bind[A, B](next(r), cont))
+      case AppIO.Host(op, next) => AppIO.Host[B](op, (r: HostReply) => bind[A, B](next(r), cont))
     }
+  }
+
+  // Runs `step` up to 2^level times. `next` receives the last state, unless a step gave None.
+  def loopTimes[S](level: Nat, own state: S, step: S => AppIO[Option[S]], next: S => AppIO[Option[S]]): AppIO[Option[S]] = {
+    level match {
+      case Nat.Zero => bind[Option[S], Option[S]](step(state), (result: Option[S]) => result match {
+        case Option.None => AppIO.Pure[Option[S]](Option.None[S])
+        case Option.Some(after) => next(after)
+      })
+      case Nat.Succ(less) => loopTimes[S](less, state, step.clone, (after: S) => loopTimes[S](less, after, step, next))
+    }
+  }
+
+  // Runs `step` with one state after the other until it gives None. A server can use it for its
+  // main loop without `partial`: it ends after 2^62 steps, which takes longer than a thousand years.
+  def loopIO[S](own state: S, step: S => AppIO[Option[S]]): AppIO[Unit] = {
+    bind[Option[S], Unit](
+      loopTimes[S](62, state, step, (last: S) => AppIO.Pure[Option[S]](Option.Some[S](last))),
+      (end: Option[S]) => AppIO.Pure[Unit](Unit.Mk)
+    )
   }
 
   // =========================================================================
@@ -135,14 +170,14 @@ object AppIO {
         op match {
           case HostOp.ReadInput =>
             world.stdin match {
-              case List.Nil => runAppIO[A](next(Option.None[List[String]]), world)
+              case List.Nil => runAppIO[A](next(HostReply.Failed("unavailable")), world)
               case List.Cons(line, rest) =>
-                runAppIO[A](next(Option.Some[List[String]]([line])), AppWorld(world.args, rest, world.stdout))
+                runAppIO[A](next(HostReply.Texts([line])), AppWorld(world.args, rest, world.stdout))
             }
-          case HostOp.PrintError(_) => runAppIO[A](next(Option.Some[List[String]]([])), world)
+          case HostOp.PrintError(_) => runAppIO[A](next(replyDone), world)
           case HostOp.SetExitCode(code) =>
-            runAppIO[A](next(if (exitCodeAllowed(code)) Option.Some[List[String]]([]) else Option.None[List[String]]), world)
-          case _ => runAppIO[A](next(Option.None[List[String]]), world)
+            runAppIO[A](next(replyIf(exitCodeAllowed(code))), world)
+          case _ => runAppIO[A](next(HostReply.Failed("unavailable")), world)
         }
     }
   }

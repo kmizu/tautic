@@ -133,7 +133,7 @@ def tomorrow(now: BigInt): String = {
 
 ### HTTP
 
-`Http` turns bytes into requests and responses and back. It does not open connections, and the library has no sockets yet.
+`Http` turns bytes into requests and responses and back. It does not open connections. [Net.taut](EFFECTS.md#tcp-connections) does that.
 
 A reader takes the bytes of a connection as they arrive. `requestReader(httpLimits)` is for a server and `responseReader("GET", httpLimits)` is for a client. `httpFeed(reader, bytes)` gives one of three results:
 

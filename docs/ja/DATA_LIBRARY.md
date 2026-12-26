@@ -133,7 +133,7 @@ def tomorrow(now: BigInt): String = {
 
 ### HTTP
 
-`Http` は、バイト列を要求や応答に変換し、その逆も行います。接続を開く機能はなく、標準ライブラリにはまだソケットがありません。
+`Http` は、バイト列を要求や応答に変換し、その逆も行います。接続を開く操作は [Net.taut](EFFECTS.md#tcp-の接続) にあります。
 
 リーダーは、接続から届いたバイト列を順に受け取ります。サーバーでは `requestReader(httpLimits)`、クライアントでは `responseReader("GET", httpLimits)` を使います。`httpFeed(reader, bytes)` の結果は次の 3 つです。
 

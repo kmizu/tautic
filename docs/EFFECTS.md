@@ -147,6 +147,9 @@ These operations exist in `Effect.taut` and, without the type argument, in `AppI
 | `appendFile[E](path, text)` | `FileSys` | Adds text to the end of a file. Creates the file and its directories if needed. |
 | `deleteFile[E](path)` | `FileSys` | Deletes a file or an empty directory. |
 | `listFiles[E](path)` | `FileSys` | `Option[List[String]]`: the names in a directory, sorted |
+| `readBytes[E](path)` | `FileSys` | `Option[Bytes]`: the content of a file that need not be text |
+| `writeBytes[E](path, bytes)` | `FileSys` | Replaces the content of a file. Creates the file and its directories if needed. |
+| `randomBytes[E](count)` | `Process` | `Option[Bytes]`: up to 65536 unpredictable bytes, fit for keys |
 
 ```tautic
 import Prelude.*
@@ -176,7 +179,28 @@ partial def main: AppIO[Unit] = {
 }
 ```
 
+A loop without a known end needs no `partial def` if it uses `loopIO(state, step)`. `step` gets the state and returns an action with `Option.Some(next)` to go on, or `Option.None` to stop. The loop ends after at most 2^62 steps, so `--total` accepts it, and no program lives long enough to reach that limit.
+
 They work in `tautic run`, LLVM output and JARs. `tautic compile` refuses a program that uses them with `--backend native`, `c` or `wasm`. In proofs, `effWP` covers every possible reply. The simulated system has no environment variables and no directories, its clock stays at 0, and it does not record standard error or the exit status.
+
+## TCP connections
+
+`Net.taut` has the operations for `AppIO`. `NetEffect.taut` has the same ones for `Eff`, where they need the capability `Network`. A program imports one of the two, and `Bytes.taut` for the data.
+
+| Operation | Result |
+|---|---|
+| `netConnect(host, port, timeout)` | `Connection`. `host` is a name or a numeric address. |
+| `netListen(host, port)` | `Listener`. `"127.0.0.1"` accepts programs on the same computer and `"0.0.0.0"` accepts everybody. The port 0 picks a free one, which is in `listener.port`. |
+| `netAccept(listener, timeout)` | The next `Connection`. `connection.peer` is the address of the other side. |
+| `netRead(connection, limit, timeout)` | `Bytes`: what has arrived, at most `limit` bytes. It is empty when the other side has sent everything. |
+| `netWrite(connection, bytes, timeout)` | `Unit`, after all the bytes were handed to the system |
+| `netWriteSome(connection, bytes)` | `BigInt`: how many bytes were sent without waiting |
+| `netReady(reading, writing, timeout)` | `List[BigInt]`: the sockets that can be used without waiting, among two lists of `connection.socket` and `listener.socket` |
+| `netClose(connection)`, `netStop(listener)` | No result |
+
+A timeout is in milliseconds, and 0 sets no limit. Every result is a `Result[String, ...]` whose error is one of these texts on every system: `timeout`, `refused`, `unknown host`, `unreachable`, `in use`, `denied`, `closed`, `invalid`, `unavailable`, `failed`. [Sockets.taut](../stdlib/Sockets.taut) explains them.
+
+[EchoServer](../examples/EchoServer.taut) serves many connections at a time with `netReady` and `loopIO`. `tautic test` and the simulated system have no network and answer with `unavailable`. TLS is not supported yet.
 
 ## Streaming and cooperative updates
 

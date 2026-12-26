@@ -17,6 +17,7 @@ object Effect {
   enum FileSys: Type { case Mk }
   enum Args: Type { case Mk }
   enum Process: Type { case Mk }
+  enum Network: Type { case Mk }
   enum Fail: Type { case Mk }
 
   enum EffAdd[Left, Right]: Type { case Mk }
@@ -59,6 +60,17 @@ object Effect {
       case HostOp.AppendFile(_, _) => FileSys
       case HostOp.DeleteFile(_) => FileSys
       case HostOp.ListFiles(_) => FileSys
+      case HostOp.ReadBytes(_) => FileSys
+      case HostOp.WriteBytes(_, _) => FileSys
+      case HostOp.RandomBytes(_) => Process
+      case HostOp.Connect(_, _, _) => Network
+      case HostOp.Listen(_, _) => Network
+      case HostOp.Accept(_, _) => Network
+      case HostOp.Receive(_, _, _) => Network
+      case HostOp.Send(_, _, _) => Network
+      case HostOp.SendSome(_, _) => Network
+      case HostOp.Ready(_, _, _) => Network
+      case HostOp.Close(_) => Network
     }
   }
 
@@ -77,7 +89,7 @@ object Effect {
     case CompareReplace(ev: HasEff[FileSys](E), path: String, expected: String, content: String, next: Option[Bool] => Eff[E, Result])
     case GetArgs(ev: HasEff[Args](E), next: List[String] => Eff[E, Result])
     case Raise(ev: HasEff[Fail](E), message: String)
-    case Host(op: HostOp, ev: HasEff[hostCapability(op)](E), next: Option[List[String]] => Eff[E, Result])
+    case Host(op: HostOp, ev: HasEff[hostCapability(op)](E), next: HostReply => Eff[E, Result])
   }
 
   // Smart constructors — `HasEff` evidence is synthesized automatically!
@@ -156,49 +168,67 @@ object Effect {
   // The next line of standard input, or None at the end. `readLine` returns "" there.
   def readInput[E]: Eff[E, Option[String]]
     requires (HasEff[Console](E)) = {
-    Eff.Host[E, Option[String]](HostOp.ReadInput, prove, (r: Option[List[String]]) => Eff.Pure[E, Option[String]](replyText(r)))
+    Eff.Host[E, Option[String]](HostOp.ReadInput, prove, (r: HostReply) => Eff.Pure[E, Option[String]](replyText(r)))
   }
 
   // Writes a line to standard error.
   def printError[E](own text: String): Eff[E, Unit]
     requires (HasEff[Console](E)) = {
-    Eff.Host[E, Unit](HostOp.PrintError(text), prove, (r: Option[List[String]]) => Eff.Pure[E, Unit](Unit.Mk))
+    Eff.Host[E, Unit](HostOp.PrintError(text), prove, (r: HostReply) => Eff.Pure[E, Unit](Unit.Mk))
   }
 
   // The exit status when the program ends normally. False if it is not from 0 to 255.
   def setExitCode[E](code: BigInt): Eff[E, Bool]
     requires (HasEff[Process](E)) = {
-    Eff.Host[E, Bool](HostOp.SetExitCode(code), prove, (r: Option[List[String]]) => Eff.Pure[E, Bool](replyOk(r)))
+    Eff.Host[E, Bool](HostOp.SetExitCode(code), prove, (r: HostReply) => Eff.Pure[E, Bool](replyOk(r)))
   }
 
   // An environment variable.
   def getEnv[E](own name: String): Eff[E, Option[String]]
     requires (HasEff[Process](E)) = {
-    Eff.Host[E, Option[String]](HostOp.GetEnv(name), prove, (r: Option[List[String]]) => Eff.Pure[E, Option[String]](replyText(r)))
+    Eff.Host[E, Option[String]](HostOp.GetEnv(name), prove, (r: HostReply) => Eff.Pure[E, Option[String]](replyText(r)))
   }
 
   // Milliseconds since the start of 1970 in UTC.
   def currentMillis[E]: Eff[E, BigInt]
     requires (HasEff[Process](E)) = {
-    Eff.Host[E, BigInt](HostOp.Now, prove, (r: Option[List[String]]) => Eff.Pure[E, BigInt](replyNumber(r)))
+    Eff.Host[E, BigInt](HostOp.Now, prove, (r: HostReply) => Eff.Pure[E, BigInt](replyNumber(r)))
   }
 
   // Adds text to the end of a file and creates the file if needed.
   def appendFile[E](own path: String, own text: String): Eff[E, Bool]
     requires (HasEff[FileSys](E)) = {
-    Eff.Host[E, Bool](HostOp.AppendFile(path, text), prove, (r: Option[List[String]]) => Eff.Pure[E, Bool](replyOk(r)))
+    Eff.Host[E, Bool](HostOp.AppendFile(path, text), prove, (r: HostReply) => Eff.Pure[E, Bool](replyOk(r)))
   }
 
   // Deletes a file or an empty directory.
   def deleteFile[E](own path: String): Eff[E, Bool]
     requires (HasEff[FileSys](E)) = {
-    Eff.Host[E, Bool](HostOp.DeleteFile(path), prove, (r: Option[List[String]]) => Eff.Pure[E, Bool](replyOk(r)))
+    Eff.Host[E, Bool](HostOp.DeleteFile(path), prove, (r: HostReply) => Eff.Pure[E, Bool](replyOk(r)))
   }
 
   // The sorted names in a directory, or None if it cannot be read.
   def listFiles[E](own path: String): Eff[E, Option[List[String]]]
     requires (HasEff[FileSys](E)) = {
-    Eff.Host[E, Option[List[String]]](HostOp.ListFiles(path), prove, (r: Option[List[String]]) => Eff.Pure[E, Option[List[String]]](r))
+    Eff.Host[E, Option[List[String]]](HostOp.ListFiles(path), prove, (r: HostReply) => Eff.Pure[E, Option[List[String]]](replyTexts(r)))
+  }
+
+  // The content of a file, or None if it cannot be read. Bytes.taut has the functions for bytes.
+  def readBytes[E](own path: String): Eff[E, Option[Bytes]]
+    requires (HasEff[FileSys](E)) = {
+    Eff.Host[E, Option[Bytes]](HostOp.ReadBytes(path), prove, (r: HostReply) => Eff.Pure[E, Option[Bytes]](replyBytes(r)))
+  }
+
+  // Replaces the content of a file, or creates the file.
+  def writeBytes[E](own path: String, own bytes: Bytes): Eff[E, Bool]
+    requires (HasEff[FileSys](E)) = {
+    Eff.Host[E, Bool](HostOp.WriteBytes(path, bytes), prove, (r: HostReply) => Eff.Pure[E, Bool](replyOk(r)))
+  }
+
+  // Unpredictable bytes from the system, fit for keys and passwords. At most 65536 at a time.
+  def randomBytes[E](count: BigInt): Eff[E, Option[Bytes]]
+    requires (HasEff[Process](E)) = {
+    Eff.Host[E, Option[Bytes]](HostOp.RandomBytes(count), prove, (r: HostReply) => Eff.Pure[E, Option[Bytes]](replyBytes(r)))
   }
 
   // Monadic bind — works directly with Tautic's `do { val x <- ... }` notation!
@@ -224,7 +254,7 @@ object Effect {
       case Eff.GetArgs(ev, next) => Eff.GetArgs[E, B](ev, (args: List[String]) => bind[E, A, B](next(args), cont))
       case Eff.Raise(ev, msg) => Eff.Raise[E, B](ev, msg)
       case Eff.Host(op, ev, next) =>
-        Eff.Host[E, B](op, ev, (r: Option[List[String]]) => bind[E, A, B](next(r), cont))
+        Eff.Host[E, B](op, ev, (r: HostReply) => bind[E, A, B](next(r), cont))
     }
   }
 
@@ -260,7 +290,7 @@ object Effect {
       case Eff.Raise(ev, msg) =>
         Eff.Raise[Row, A](subRowApply[Fail, Sub, Row](sub, ev), msg)
       case Eff.Host(op, ev, next) =>
-        Eff.Host[Row, A](op, subRowApply[hostCapability(op), Sub, Row](sub, ev), (r: Option[List[String]]) => liftEffWith[Sub, Row, A](next(r), sub))
+        Eff.Host[Row, A](op, subRowApply[hostCapability(op), Sub, Row](sub, ev), (r: HostReply) => liftEffWith[Sub, Row, A](next(r), sub))
     }
   }
 
@@ -292,7 +322,7 @@ object Effect {
         Eff.CompareReplace[E, A](ev, p, old, c, (r: Option[Bool]) => handleFail[E, A](next(r), onError))
       case Eff.GetArgs(ev, next) => Eff.GetArgs[E, A](ev, (args: List[String]) => handleFail[E, A](next(args), onError))
       case Eff.Host(op, ev, next) =>
-        Eff.Host[E, A](op, ev, (r: Option[List[String]]) => handleFail[E, A](next(r), onError))
+        Eff.Host[E, A](op, ev, (r: HostReply) => handleFail[E, A](next(r), onError))
     }
   }
 
@@ -344,7 +374,7 @@ object Effect {
       case Eff.GetArgs(_, k) =>
         forall (args: List[String]) => effWP[E, A](k(args), success, failure)
       case Eff.Host(_, _, k) =>
-        forall (r: Option[List[String]]) => effWP[E, A](k(r), success, failure)
+        forall (r: HostReply) => effWP[E, A](k(r), success, failure)
     }
   }
 
@@ -408,6 +438,26 @@ object Effect {
         exact(ih(r, h(r)))
       }
     }
+  }
+
+  // Runs `step` up to 2^level times. `next` receives the last state, unless a step gave None.
+  def loopTimes[E, S](level: Nat, own state: S, step: S => Eff[E, Option[S]], next: S => Eff[E, Option[S]]): Eff[E, Option[S]] = {
+    level match {
+      case Nat.Zero => bind[E, Option[S], Option[S]](step(state), (result: Option[S]) => result match {
+        case Option.None => Eff.Pure[E, Option[S]](Option.None[S])
+        case Option.Some(after) => next(after)
+      })
+      case Nat.Succ(less) => loopTimes[E, S](less, state, step.clone, (after: S) => loopTimes[E, S](less, after, step, next))
+    }
+  }
+
+  // Runs `step` with one state after the other until it gives None. A server can use it for its
+  // main loop without `partial`: it ends after 2^62 steps, which takes longer than a thousand years.
+  def loopIO[E, S](own state: S, step: S => Eff[E, Option[S]]): Eff[E, Unit] = {
+    bind[E, Option[S], Unit](
+      loopTimes[E, S](62, state, step, (last: S) => Eff.Pure[E, Option[S]](Option.Some[S](last))),
+      (end: Option[S]) => Eff.Pure[E, Unit](Unit.Mk)
+    )
   }
 
   // =========================================================================
@@ -567,21 +617,21 @@ object Effect {
   }
 
   // The simulated system has no environment variables and no directories. Its clock stays at 0.
-  def hostReply(borrow world: EffWorld, borrow op: HostOp, borrow canWrite: String => Bool): Option[List[String]] = {
+  def hostReply(borrow world: EffWorld, borrow op: HostOp, borrow canWrite: String => Bool): HostReply = {
     op match {
       case HostOp.ReadInput =>
         world.stdin match {
-          case List.Nil => Option.None[List[String]]
-          case List.Cons(line, _) => Option.Some[List[String]]([line.clone])
+          case List.Nil => HostReply.Failed("unavailable")
+          case List.Cons(line, _) => HostReply.Texts([line.clone])
         }
-      case HostOp.PrintError(_) => Option.Some[List[String]]([])
-      case HostOp.SetExitCode(code) => if (exitCodeAllowed(code)) Option.Some[List[String]]([]) else Option.None[List[String]]
-      case HostOp.GetEnv(_) => Option.None[List[String]]
-      case HostOp.Now => Option.Some[List[String]](["0"])
-      case HostOp.AppendFile(p, _) => if (canWrite(p)) Option.Some[List[String]]([]) else Option.None[List[String]]
+      case HostOp.PrintError(_) => replyDone
+      case HostOp.SetExitCode(code) => replyIf(exitCodeAllowed(code))
+      case HostOp.GetEnv(_) => HostReply.Failed("unavailable")
+      case HostOp.Now => HostReply.Texts(["0"])
+      case HostOp.AppendFile(p, _) => replyIf(canWrite(p))
       case HostOp.DeleteFile(p) =>
-        if (canWrite(p) && fileExists(fsRead(world.files, p))) Option.Some[List[String]]([]) else Option.None[List[String]]
-      case HostOp.ListFiles(_) => Option.None[List[String]]
+        replyIf(canWrite(p) && fileExists(fsRead(world.files, p)))
+      case _ => HostReply.Failed("unavailable")
     }
   }
 

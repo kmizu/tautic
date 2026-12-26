@@ -5,6 +5,7 @@ import scala.util.control.NonFatal
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.kernel.KernelEnv
 import tautic.runtime.{RuntimeHost, Runner}
+import tautic.runtime.HostOps.Reply
 import tautic.util.Json
 
 /** Each scenario gets a fresh world. Only the checked definitions are shared. */
@@ -32,10 +33,10 @@ object AppTests {
         s => output.append(s), s => output.append(s).append('\n'), p => files.get(p), write,
         readInput = () => input.nextOption(),
         request = {
-          case ("PrintError", _) => Some(Nil)
-          case ("SetExitCode", List(code)) => Option.when(code.toIntOption.exists(n => n >= 0 && n <= 255))(Nil)
-          case ("AppendFile", List(p, text)) => Option.when(write(p, files.getOrElse(p, "") + text))(Nil)
-          case _ => None
+          case ("PrintError", _) => Reply.of()
+          case ("SetExitCode", List(code: String)) => Reply.when(code.toIntOption.exists(n => n >= 0 && n <= 255))
+          case ("AppendFile", List(p: String, text: String)) => Reply.when(write(p, files.getOrElse(p, "") + text))
+          case _ => Reply.failed("unavailable")
         })
       val errors = List.newBuilder[String]
       Runner.runEnv(kernel, host, appOnly = true) match {

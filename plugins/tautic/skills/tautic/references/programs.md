@@ -48,7 +48,8 @@ object LineCount {
 - Also `readInput: AppIO[Option[String]]` (None at the end of input), `printError(text)`, `setExitCode(code)`, `getEnv(name)`, `currentMillis`, `appendFile(path, text)`, `deleteFile(path)`, `listFiles(path): AppIO[Option[List[String]]]`. They need `--backend llvm` or `jvm`, or the default backend.
 - Keep decisions in pure functions and leave only input and output in `AppIO`. Then the pure part can have properties.
 - For streams, atomic file replacement and parallel jobs, use `Effect.*`, `Resources.*` and `CheckedTasks.*`. Look at them with `search` and `module`.
-- There is no network access yet.
+- Files that are not text: `readBytes(path): AppIO[Option[Bytes]]`, `writeBytes(path, bytes): AppIO[Bool]`. Also `randomBytes(count)`. Import `Bytes.*` for `bytesSize`, `bytesGet`, `bytesSlice`, `textBytes`, `bytesText`.
+- TCP: `Net.*` with `Sockets.*`, `Bytes.*` and `Result.*`: `netConnect(host, port, timeout)`, `netListen(host, port)`, `netAccept(listener, timeout)`, `netRead(connection, limit, timeout)` (empty at the end), `netWrite(connection, bytes, timeout)`, `netClose(connection)`. A server for many connections waits with `netReady(reading, writing, timeout)`, as `examples/EchoServer.taut` does. Its main loop is `loopIO(state, step)`, which needs no `partial def`: `step` returns `Option.Some(next)` to go on and `Option.None` to stop. Timeouts are in milliseconds, 0 for none. Errors are texts such as `"timeout"`. For `Eff` import `NetEffect.*` instead. There is no TLS yet.
 
 ## Data
 
@@ -57,7 +58,7 @@ object LineCount {
 - Patterns: `Regex` (`regexChecked("\\d+", by { refl })`, `regexFind`, `regexFindAll`, `regexReplace`, `regexSplit`). No lookaround and no back-references.
 - Floating point: `Float` (`Float64`, `1.5`, `+ - * /`, `<`, `floatOf`, `parseFloat`, `floatText`, `floatFixed`, `floatSqrt`). There is no `sin`, `exp` or `log`. Convert integers with `floatOf(n)`. `BigInt` and `Float64` do not mix.
 - Dates and times: `Calendar`, `Time` (`parseDateTime`, `formatDateTimeAs`, `httpDate`, `parseDuration`). A point in time is milliseconds since 1970 in UTC.
-- HTTP/1.1 messages: `Http` (`httpFeed`, `requestBytes`, `responseBytes`, `parseUrl`) on `Bytes`. There are no sockets yet.
+- HTTP/1.1 messages: `Http` (`httpFeed`, `requestBytes`, `responseBytes`, `parseUrl`) on `Bytes`. Send and receive them with `Net.*`.
 - Digests: `Hash` (`sha256Text`, `hmacSha256`, `crc32`), and `Bits` for 64-bit words.
 - Also `Csv`, `CsvTable`, `StrMap` (map with string keys), `IdMap`, `Decimal`, `Calendar`, `Config`, `Sequence` (more list functions), `Ordering` (`listSortBy`, `listSortOn`, `thenBefore`), `Division` (`divMod` with its laws).
 

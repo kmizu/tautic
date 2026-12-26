@@ -1,0 +1,83 @@
+object Sockets {
+  import Prelude.*
+  import List.*
+  import Result.*
+  import Host.*
+
+  // =========================================================================
+  // TCP connections. Net.taut has the operations for AppIO and NetEffect.taut those for Eff.
+  //
+  // A failure is one of these texts, which are the same on every system:
+  //   "timeout"       nothing happened in the given time
+  //   "refused"       nobody listens at the address
+  //   "unknown host"  the name has no address
+  //   "unreachable"   there is no way to the address
+  //   "in use"        another program listens at the port
+  //   "denied"        the system does not allow it
+  //   "closed"        the socket is closed, or the other side ended the connection early
+  //   "invalid"       an argument is outside its range
+  //   "unavailable"   this program runs without a network, as in a simulation
+  //   "failed"        anything else
+  // =========================================================================
+
+  /** A connection. `peer` is the numeric address of the other side. */
+  case class Connection(socket: BigInt, peer: String)
+
+  /** Waits for connections at a port. */
+  case class Listener(socket: BigInt, port: BigInt)
+
+  def netReply[A](own reply: HostReply, own read: HostReply => Option[A]): Result[String, A] = {
+    reply match {
+      case HostReply.Failed(reason) => Result.Err[String, A](reason)
+      case other => read(other) match {
+        case Option.Some(value) => Result.Ok[String, A](value)
+        case Option.None => Result.Err[String, A]("failed")
+      }
+    }
+  }
+
+  def connectionReply(own reply: HostReply): Result[String, Connection] = {
+    netReply[Connection](reply, (r: HostReply) => r match {
+      case HostReply.Texts(List.Cons(socket, List.Cons(peer, _))) => Option.Some[Connection](Connection(strToBigInt(socket), peer))
+      case _ => Option.None[Connection]
+    })
+  }
+
+  def listenerReply(own reply: HostReply): Result[String, Listener] = {
+    netReply[Listener](reply, (r: HostReply) => r match {
+      case HostReply.Texts(List.Cons(socket, List.Cons(port, _))) => Option.Some[Listener](Listener(strToBigInt(socket), strToBigInt(port)))
+      case _ => Option.None[Listener]
+    })
+  }
+
+  def bytesReply(own reply: HostReply): Result[String, Bytes] = {
+    netReply[Bytes](reply, (r: HostReply) => replyBytes(r))
+  }
+
+  def doneReply(own reply: HostReply): Result[String, Unit] = {
+    netReply[Unit](reply, (r: HostReply) => Option.Some[Unit](Unit.Mk))
+  }
+
+  def countReply(own reply: HostReply): Result[String, BigInt] = {
+    netReply[BigInt](reply, (r: HostReply) => replyText(r) match {
+      case Option.Some(count) => Option.Some[BigInt](strToBigInt(count))
+      case Option.None => Option.None[BigInt]
+    })
+  }
+
+  def numbersOf(own texts: List[String]): List[BigInt] = {
+    texts match {
+      case List.Nil => []
+      case List.Cons(text, rest) => List.Cons[BigInt](strToBigInt(text), numbersOf(rest))
+    }
+  }
+
+  def socketsReply(own reply: HostReply): Result[String, List[BigInt]] = {
+    netReply[List[BigInt]](reply, (r: HostReply) => replyTexts(r) match {
+      case Option.Some(texts) => Option.Some[List[BigInt]](numbersOf(texts))
+      case Option.None => Option.None[List[BigInt]]
+    })
+  }
+
+  property failedReplyKeepsReason(reason: String): doneReply(HostReply.Failed(reason)) === Result.Err[String, Unit](reason) = by { refl }
+}

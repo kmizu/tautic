@@ -313,11 +313,32 @@ object NativeCompiler {
         else ""
         val requestCase = if (hasRequests(extracted))
           s"""case $io.Host(op, next) =>
-             |      def ask(name: String, args: String*) = _root_.tautic.runtime.HostOps.request(name, args*)
-             |      val reply: Array[String] = op match {
+             |      type Reply = _root_.tautic.runtime.HostOps.Reply
+             |      def ask(name: String, args: AnyRef*): Reply = _root_.tautic.runtime.HostOps.request(name, args*)
+             |      def raw(bytes: Bytes): scala.Array[scala.Byte] = {
+             |        val out = new java.io.ByteArrayOutputStream()
+             |        var rest = bytes.items
+             |        var more = true
+             |        while (more) rest match {
+             |          case List.Cons(b, tail) => out.write(b.toInt); rest = tail
+             |          case List.Nil() => more = false
+             |        }
+             |        out.toByteArray
+             |      }
+             |      def numbers(list: List[BigInt]): String = {
+             |        val out = new java.util.StringJoiner(",")
+             |        var rest = list
+             |        var more = true
+             |        while (more) rest match {
+             |          case List.Cons(n, tail) => out.add(n.toString); rest = tail
+             |          case List.Nil() => more = false
+             |        }
+             |        out.toString
+             |      }
+             |      val reply: Reply = op match {
              |        case HostOp.ReadInput =>
              |          val line = utfIn.readLine()
-             |          if (line == null) null else Array(line)
+             |          if (line == null) _root_.tautic.runtime.HostOps.Reply.failed("failed") else _root_.tautic.runtime.HostOps.Reply.of(line)
              |        case HostOp.PrintError(text) => ask("PrintError", text)
              |        case HostOp.SetExitCode(code) => ask("SetExitCode", code.toString)
              |        case HostOp.GetEnv(name) => ask("GetEnv", name)
@@ -325,9 +346,21 @@ object NativeCompiler {
              |        case HostOp.AppendFile(p, text) => access(true)(ask("AppendFile", p, text))
              |        case HostOp.DeleteFile(p) => access(true)(ask("DeleteFile", p))
              |        case HostOp.ListFiles(p) => access(false)(ask("ListFiles", p))
+             |        case HostOp.ReadBytes(p) => access(false)(ask("ReadBytes", p))
+             |        case HostOp.WriteBytes(p, bytes) => access(true)(ask("WriteBytes", p, raw(bytes)))
+             |        case HostOp.RandomBytes(count) => ask("RandomBytes", count.toString)
+             |        case HostOp.Connect(host, port, wait) => ask("Connect", host, port.toString, wait.toString)
+             |        case HostOp.Listen(host, port) => ask("Listen", host, port.toString)
+             |        case HostOp.Accept(socket, wait) => ask("Accept", socket.toString, wait.toString)
+             |        case HostOp.Receive(socket, limit, wait) => ask("Receive", socket.toString, limit.toString, wait.toString)
+             |        case HostOp.Send(socket, bytes, wait) => ask("Send", socket.toString, raw(bytes), wait.toString)
+             |        case HostOp.SendSome(socket, bytes) => ask("SendSome", socket.toString, raw(bytes))
+             |        case HostOp.Ready(reading, writing, timeout) => ask("Ready", numbers(reading), numbers(writing), timeout.toString)
+             |        case HostOp.Close(socket) => ask("Close", socket.toString)
              |      }
-             |      drive(next(if (reply == null) Option.None[List[String]]()
-             |        else Option.Some[List[String]](reply.foldRight[List[String]](List.Nil[String]())((h, t) => List.Cons[String](h, t)))), args)""".stripMargin
+             |      drive(next(if (reply.failure != null) HostReply.Failed(reply.failure)
+             |        else if (reply.data != null) HostReply.Data(Bytes(reply.data.foldRight[List[BigInt]](List.Nil[BigInt]())((h, t) => List.Cons[BigInt](BigInt(h & 255), t))))
+             |        else HostReply.Texts(reply.texts.foldRight[List[String]](List.Nil[String]())((h, t) => List.Cons[String](h, t)))), args)""".stripMargin
         else ""
         val asyncCase = if (io == "Eff" && extracted.dataDecls.exists(d =>
           d.name == "Eff" && d.constructors.exists(_.name == "ReadBoth")))
@@ -552,12 +585,12 @@ object NativeCompiler {
       val jos = new JarOutputStream(new FileOutputStream(jarPath.toFile), manifest)
       try {
         // Include only the host primitive needed by this driver, without the compiler.
-        val helpers = (if (usesAtomicFiles(extracted)) List(classOf[tautic.runtime.AtomicFiles]) else Nil) ++
-          (if (hasRequests(extracted)) List(classOf[tautic.runtime.HostOps]) else Nil)
+        val helpers = (if (usesAtomicFiles(extracted)) List("AtomicFiles") else Nil) ++
+          (if (hasRequests(extracted)) List("HostOps", "HostOps$Reply", "Sockets", "Sockets$Failure") else Nil)
         for (helper <- helpers) {
-          val entry = helper.getName.replace('.', '/') + ".class"
+          val entry = s"tautic/runtime/$helper.class"
           jos.putNextEntry(new JarEntry(entry))
-          val in = helper.getResourceAsStream("/" + entry)
+          val in = classOf[tautic.runtime.HostOps].getResourceAsStream("/" + entry)
           try in.transferTo(jos)
           finally in.close()
           jos.closeEntry()

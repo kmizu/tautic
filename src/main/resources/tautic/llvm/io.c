@@ -7,7 +7,10 @@ extern const int32_t taut_main_kind,
   taut_tag_io_ReadFile, taut_tag_io_WriteFile, taut_tag_io_GetArgs, taut_tag_io_ReplaceFile,
   taut_tag_io_CompareReplace, taut_tag_io_FoldLines, taut_tag_io_ReadBoth, taut_tag_io_StreamGroup, taut_tag_io_Local,
   taut_tag_io_Host, taut_tag_host_ReadInput, taut_tag_host_PrintError, taut_tag_host_SetExitCode, taut_tag_host_GetEnv,
-  taut_tag_host_Now, taut_tag_host_AppendFile, taut_tag_host_DeleteFile, taut_tag_host_ListFiles;
+  taut_tag_host_Now, taut_tag_host_AppendFile, taut_tag_host_DeleteFile, taut_tag_host_ListFiles,
+  taut_tag_host_ReadBytes, taut_tag_host_WriteBytes, taut_tag_host_RandomBytes, taut_tag_host_Connect,
+  taut_tag_host_Listen, taut_tag_host_Accept, taut_tag_host_Receive, taut_tag_host_Send, taut_tag_host_SendSome, taut_tag_host_Ready, taut_tag_host_Close,
+  taut_tag_reply_Failed, taut_tag_reply_Texts, taut_tag_reply_Data;
 
 static int taut_argc;
 static char **taut_argv;
@@ -289,31 +292,52 @@ static void taut_end_line(FILE *out) {
 }
 static void taut_newline(void) { taut_end_line(stdout); }
 
-/* Answers a request of `Host.taut`. The reply holds a list of strings, or is empty after a failure. */
+static const char *taut_net_connect(V host, V port, V wait, V *out);
+static const char *taut_net_listen(V host, V port, V *out);
+static const char *taut_net_accept(V id, V wait, V *out);
+static const char *taut_net_receive(V id, V limit, V wait, V *out);
+static const char *taut_net_send(V id, V bytes, V wait);
+static const char *taut_net_send_some(V id, V bytes, V *out);
+static void taut_net_ready(V reading, V writing, V timeout, V *out);
+static int taut_net_close(V id);
+static const char *taut_random_bytes(V count, V *out);
+
+/* Answers a request of `Host.taut`. */
 static V taut_request(V op) {
   int tag = IS_WORD(op) ? (int)(op >> 1) : PTR(taut_head, op)->tag;
-  V f[2], text = TAUT_NONE, list = WORD(taut_tag_nil);
-  int ok = 0;
+  /* The reply is a text, a list of texts, bytes or the reason for a failure. */
+  V f[3], text = TAUT_NONE, data = TAUT_NONE, list = WORD(taut_tag_nil);
+  const char *failure = NULL;
+  int ok = 1;
   uint32_t n = IS_WORD(op) ? 0 : PTR(taut_head, op)->n;
   if (n) taut_open_up(op, n, f);
-  if (tag == taut_tag_host_ReadInput) text = taut_read_line();
+  if (tag == taut_tag_host_ReadInput) ok = (text = taut_read_line()) != TAUT_NONE;
   else if (tag == taut_tag_host_PrintError) {
     LOCK(&taut_stdout);
     fflush(stdout);
     taut_print(stderr, f[0]);
     taut_end_line(stderr);
     UNLOCK(&taut_stdout);
-    ok = 1;
   } else if (tag == taut_tag_host_SetExitCode) {
     int64_t code = IS_WORD(f[0]) ? (int64_t)f[0] >> 1 : -1;
     ok = code >= 0 && code <= 255;
     if (ok) taut_exit_code = (int)code;
-  } else if (tag == taut_tag_host_GetEnv) text = taut_get_env(f[0]);
+  } else if (tag == taut_tag_host_GetEnv) ok = (text = taut_get_env(f[0])) != TAUT_NONE;
   else if (tag == taut_tag_host_Now) text = taut_str_from_z(WORD(taut_now()));
   else if (tag == taut_tag_host_AppendFile) {
     FILES_WRITE();
     ok = taut_write(f[0], f[1], 1);
     FILES_WRITE_END();
+  } else if (tag == taut_tag_host_WriteBytes) {
+    FILES_WRITE();
+    ok = taut_store(f[0], taut_str_of(f[1]), 0);
+    FILES_WRITE_END();
+  } else if (tag == taut_tag_host_ReadBytes) {
+    FILES_READ();
+    taut_text *t = taut_load(f[0], NULL);
+    FILES_READ_END();
+    ok = t != NULL;
+    if (ok) data = VAL(t);
   } else if (tag == taut_tag_host_DeleteFile) {
     FILES_WRITE();
     ok = taut_delete(f[0]);
@@ -331,10 +355,25 @@ static V taut_request(V op) {
       }
       free(names);
     }
-  } else taut_panic("Unknown request");
+  } else if (tag == taut_tag_host_RandomBytes) failure = taut_random_bytes(f[0], &data);
+  else if (tag == taut_tag_host_Connect) failure = taut_net_connect(f[0], f[1], f[2], &list);
+  else if (tag == taut_tag_host_Listen) failure = taut_net_listen(f[0], f[1], &list);
+  else if (tag == taut_tag_host_Accept) failure = taut_net_accept(f[0], f[1], &list);
+  else if (tag == taut_tag_host_Receive) failure = taut_net_receive(f[0], f[1], f[2], &data);
+  else if (tag == taut_tag_host_Send) failure = taut_net_send(f[0], f[1], f[2]);
+  else if (tag == taut_tag_host_SendSome) failure = taut_net_send_some(f[0], f[1], &list);
+  else if (tag == taut_tag_host_Ready) taut_net_ready(f[0], f[1], f[2], &list);
+  else if (tag == taut_tag_host_Close) failure = taut_net_close(f[0]) ? NULL : "closed";
+  else taut_panic("Unknown request");
   for (uint32_t i = 0; i < n; i++) taut_drop(f[i]);
-  if (text != TAUT_NONE) return taut_option(taut_cons(text, list));
-  return ok ? taut_make(taut_tag_some, 1, &list) : WORD(taut_tag_none);
+  if (!ok && !failure) failure = "failed";
+  if (failure) {
+    V reason = taut_text_of(failure, strlen(failure));
+    return taut_make(taut_tag_reply_Failed, 1, &reason);
+  }
+  if (data != TAUT_NONE) return taut_make(taut_tag_reply_Data, 1, &data);
+  if (text != TAUT_NONE) list = taut_cons(text, list);
+  return taut_make(taut_tag_reply_Texts, 1, &list);
 }
 
 /* The result of the program, or TAUT_NONE with taut_failure set or after a cancellation. */

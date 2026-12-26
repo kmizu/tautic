@@ -4,11 +4,12 @@ object Bytes {
   import List.*
   import Sequence.*
   import Encoding.*
+  import Host.*
 
   // A sequence of numbers from 0 to 255, such as the content of a file or of a network message.
-  // The definitions below use a list, which is what proofs and the evaluator see.
-  // Use the functions of this file instead of the constructor.
-  case class Bytes(items: List[BigInt])
+  // The definitions below use a list, which is what proofs and the evaluator see. Compiled
+  // programs store the bytes next to each other. The type itself is in Host.taut:
+  // case class Bytes(items: List[BigInt])
 
   /** Bytes from numbers. A number outside 0 to 255 counts as its remainder after division by 256. */
   def bytesOf(own items: List[BigInt]): Bytes = { Bytes(map[BigInt, BigInt]((n: BigInt) => (n % 256 + 256) % 256, items)) }

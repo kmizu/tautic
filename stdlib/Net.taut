@@ -1,0 +1,61 @@
+object Net {
+  import Prelude.*
+  import List.*
+  import Result.*
+  import Host.*
+  import Sockets.*
+  import AppIO.*
+
+  // TCP connections for AppIO. Sockets.taut explains the failures.
+
+  /** Connects to a port of a host, which is a name or a numeric address. `timeout` is the longest time in
+   *  milliseconds, and 0 sets no limit. */
+  def netConnect(own host: String, port: BigInt, timeout: BigInt): AppIO[Result[String, Connection]] = {
+    AppIO.Host[Result[String, Connection]](HostOp.Connect(host, port, timeout), (r: HostReply) => AppIO.Pure[Result[String, Connection]](connectionReply(r)))
+  }
+
+  /** Waits for connections at a port of this computer. The host "127.0.0.1" accepts only programs on this
+   *  computer and "0.0.0.0" accepts everybody. The port 0 picks a free one. */
+  def netListen(own host: String, port: BigInt): AppIO[Result[String, Listener]] = {
+    AppIO.Host[Result[String, Listener]](HostOp.Listen(host, port), (r: HostReply) => AppIO.Pure[Result[String, Listener]](listenerReply(r)))
+  }
+
+  /** The next connection. */
+  def netAccept(borrow listener: Listener, timeout: BigInt): AppIO[Result[String, Connection]] = {
+    AppIO.Host[Result[String, Connection]](HostOp.Accept(listener.socket, timeout), (r: HostReply) => AppIO.Pure[Result[String, Connection]](connectionReply(r)))
+  }
+
+  /** Waits for bytes and returns those that have arrived, up to `limit`. No bytes mean that the other side
+   *  has sent everything. */
+  def netRead(borrow connection: Connection, limit: BigInt, timeout: BigInt): AppIO[Result[String, Bytes]] = {
+    AppIO.Host[Result[String, Bytes]](HostOp.Receive(connection.socket, limit, timeout), (r: HostReply) => AppIO.Pure[Result[String, Bytes]](bytesReply(r)))
+  }
+
+  /** Sends all the bytes. */
+  def netWrite(borrow connection: Connection, own bytes: Bytes, timeout: BigInt): AppIO[Result[String, Unit]] = {
+    AppIO.Host[Result[String, Unit]](HostOp.Send(connection.socket, bytes, timeout), (r: HostReply) => AppIO.Pure[Result[String, Unit]](doneReply(r)))
+  }
+
+  /** Sends as many of the bytes as possible without waiting, and returns their number. It can be 0. */
+  def netWriteSome(borrow connection: Connection, own bytes: Bytes): AppIO[Result[String, BigInt]] = {
+    AppIO.Host[Result[String, BigInt]](HostOp.SendSome(connection.socket, bytes), (r: HostReply) => AppIO.Pure[Result[String, BigInt]](countReply(r)))
+  }
+
+  /** Waits until one of the sockets is ready and returns all that are. A listener in `reading` is ready when
+   *  a connection waits, and a connection when bytes or the end have arrived. A connection in `writing` is
+   *  ready when it takes more bytes. A closed socket is always ready. After the timeout the list is empty.
+   *  With this, one program serves many connections at a time. */
+  def netReady(own reading: List[BigInt], own writing: List[BigInt], timeout: BigInt): AppIO[Result[String, List[BigInt]]] = {
+    AppIO.Host[Result[String, List[BigInt]]](HostOp.Ready(reading, writing, timeout), (r: HostReply) => AppIO.Pure[Result[String, List[BigInt]]](socketsReply(r)))
+  }
+
+  /** Ends a connection after the bytes that were sent. */
+  def netClose(own connection: Connection): AppIO[Unit] = {
+    AppIO.Host[Unit](HostOp.Close(connection.socket), (r: HostReply) => AppIO.Pure[Unit](Unit.Mk))
+  }
+
+  /** Stops waiting for connections. */
+  def netStop(own listener: Listener): AppIO[Unit] = {
+    AppIO.Host[Unit](HostOp.Close(listener.socket), (r: HostReply) => AppIO.Pure[Unit](Unit.Mk))
+  }
+}

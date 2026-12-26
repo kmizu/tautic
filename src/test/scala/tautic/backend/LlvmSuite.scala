@@ -1,7 +1,9 @@
 package tautic.backend
 
+import java.net.Socket
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
+import java.util.concurrent.{CompletableFuture, TimeUnit}
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
 import scala.util.Random
@@ -97,6 +99,8 @@ class LlvmSuite extends FunSuite {
   llvm("text formats, digests, dates and HTTP messages free every block once") { dir =>
     for (name <- List("TextFormats", "Hashes", "Times", "Messages")) compare(resources.resolve(s"$name.taut"), dir)
   }
+
+  llvm("bytes that share or extend their block match their definitions")(compare(resources.resolve("ByteWalk.taut"), _))
 
   llvm("programs with floating point numbers match the evaluator and free every block once") { dir =>
     compare(resources.resolve("Floats.taut"), dir)
@@ -381,6 +385,66 @@ class LlvmSuite extends FunSuite {
     }
   }
 
+  private val networkOutput = """40 rounds
+    |written 3 255 not text 32 random refused
+    |error: in use
+    |peers 127.0.0.1 127.0.0.1
+    |ok
+    |<héllo>
+    |< wörld>
+    |error: timeout
+    |error: invalid
+    |5 bytes, 255 200
+    |3 ready
+    |0 ready
+    |1 sent
+    |<last!>
+    |error: closed
+    |error: timeout
+    |error: closed
+    |error: refused
+    |error: invalid
+    |error: unknown host
+    |""".stripMargin.replace("\r\n", "\n")
+
+  for (backend <- List(CompileBackend.Llvm, CompileBackend.Jvm)) test(s"programs exchange bytes over TCP with $backend") {
+    if (backend == CompileBackend.Llvm) assume(LlvmCompiler.clang.isRight, "requires clang")
+    withDir { dir =>
+      for ((name, expected) <- List("Network" -> networkOutput, "NetworkEffect" -> "2\n1\nok\n4 bytes\n")) {
+        val file = resources.resolve(s"$name.taut")
+        val out = if (backend == CompileBackend.Llvm) build(file, dir.resolve(name)) else
+          NativeCompiler.compile(file, paths, dir.resolve(name), backend).fold(e => fail(e), identity).outputPath
+        val command = if (backend == CompileBackend.Jvm) List("java", "-jar", out.toString) else List(out.toString)
+        val (exit, text) = execute((command :+ dir.resolve("data").toString)*)
+        assertEquals((exit, text.replace("\r\n", "\n")), (0, expected), name)
+      }
+    }
+  }
+
+  test("programs exchange bytes over TCP in the evaluator") {
+    withDir { dir =>
+      val env = Elaborator.checkFile(resources.resolve("Network.taut"), ElabEnv(searchPaths = paths)).fold(d => fail(d.formatHuman()), identity)
+      val out = new StringBuilder
+      val host = RuntimeHost.live(List(dir.resolve("data").toString)).copy(printLine = s => out.append(s).append('\n'))
+      assert(Runner.runEnv(env.kernelEnv, host).isRight)
+      assertEquals(out.result(), networkOutput)
+    }
+  }
+
+  llvm("a server shows its output through a pipe and answers several connections") { dir =>
+    val server = new ProcessBuilder(build(Path.of("examples", "EchoServer.taut"), dir.resolve("app")).toString).start()
+    try {
+      val line = CompletableFuture.supplyAsync(() => server.inputReader(UTF_8).readLine()).get(60, TimeUnit.SECONDS)
+      val clients = List.fill(3)(new Socket("127.0.0.1", line.stripPrefix("listening at port ").toInt))
+      for ((client, i) <- clients.zipWithIndex.reverse) {
+        client.setSoTimeout(60000)
+        client.getOutputStream.write(Array[Byte](i.toByte, -1))
+        assertEquals(client.getInputStream.readNBytes(2).toList, List[Byte](i.toByte, -1))
+      }
+      clients.foreach(_.close())
+    } finally server.destroyForcibly().waitFor()
+  }
+
   test("the default backend can answer requests") {
     withDir { dir =>
       val result = NativeCompiler.compile(resources.resolve("HostRequests.taut"), paths, dir.resolve("app"), CompileBackend.Auto)
@@ -413,7 +477,7 @@ class LlvmSuite extends FunSuite {
       "encodings and text formats of any size" -> "TextFormats.taut",
       "bit operations and digests" -> "Hashes.taut", "patterns" -> "Patterns.taut",
       "dates and lengths of time" -> "Times.taut", "HTTP messages" -> "Messages.taut",
-      "floating point numbers" -> "Floats.taut")) test(s"every backend runs $what") {
+      "floating point numbers" -> "Floats.taut", "operations on bytes" -> "ByteWalk.taut")) test(s"every backend runs $what") {
     withLargeStack { dir =>
       val file = resources.resolve(name)
       val expected = reference(file)
@@ -643,25 +707,26 @@ class LlvmSuite extends FunSuite {
         |  import Dict.*
         |  import IntDict.*
         |  import Float.*
-        |  def show(names: Array[String], none: Array[BigInt], ages: Dict[BigInt], years: IntDict[String], reals: Array[Float64]): BigInt = {
+        |  import Bytes.*
+        |  def show(names: Array[String], none: Array[BigInt], ages: Dict[BigInt], years: IntDict[String], reals: Array[Float64], data: Bytes): BigInt = {
         |    val size = arraySize(names)
-        |    size + arraySize(none) + arraySize(reals) + dictSize(ages) + intDictSize(years)
+        |    size + bytesSize(data) + arraySize(none) + arraySize(reals) + dictSize(ages) + intDictSize(years)
         |  }
         |  def main: BigInt = {
         |    val ages = dictPut(dictPut(dictPut(dictEmpty[BigInt], "Ann", 30z), "Bob", 41z), "Eve", 52z)
         |    show(arrayPush(arrayOf(["x", "y"]), "z" ++ "z"), arrayEmpty[BigInt], dictRemove(ages, "Bob"),
         |      intDictPut(intDictPut(intDictPut(intDictEmpty[String], 0z, "zero"), 7z, "seven"), 9223372036854775808z, "large"),
-        |      arrayOf([1.5, -0.1, 0.0, 1.0e300, floatNaN]))
+        |      arrayOf([1.5, -0.1, 0.0, 1.0e300, floatNaN]), textBytes("hé"))
         |  }
         |}""".stripMargin)
     val exe = build(file, dir.resolve("tables"), Nil, debug = true).toString
-    val commands = List("command script import editors/lldb/tautic_lldb.py", "b Tables.taut:11", "run", "frame variable", "frame variable names[2]",
+    val commands = List("command script import editors/lldb/tautic_lldb.py", "b Tables.taut:12", "run", "frame variable", "frame variable names[2]",
       "script v = lldb.frame.FindVariable('names'); print('children', v.GetNumChildren(), v.GetChildAtIndex(2), v.GetChildMemberWithName('[2]').GetSummary())",
       "frame variable -P 1 -T names", "frame variable names[0]", "version", "kill")
     val (_, log) = execute("lldb" :: "--no-lldbinit" :: "-b" :: commands.flatMap(List("-o", _)) ::: List(exe)*)
     for (text <- List("names = Array[\"x\", \"y\", \"zz\"]", "none = Array[]", "ages = Dict(\"Ann\": 30, \"Eve\": 52)",
         "years = IntDict(0: \"zero\", 7: \"seven\", 9223372036854775808: \"large\")", "children 3 (String) [2] = \"zz\" \"zz\"",
-        "names[2] = \"zz\"", "reals = Array[1.5, -0.1, 0.0, 1e+300, nan]"))
+        "names[2] = \"zz\"", "reals = Array[1.5, -0.1, 0.0, 1e+300, nan]", "data = Bytes[68 c3 a9]"))
       assert(log.contains(text), s"$text is missing in:\n$log")
   }
 

@@ -6,6 +6,10 @@ object Host {
   // Requests to the Operating System, shared by AppIO and Eff
   // =========================================================================
 
+  // The type of Bytes.taut. It is here so that programs that do not need the functions of that
+  // file need not load them. Use those functions instead of the constructor.
+  case class Bytes(items: List[BigInt])
+
   enum HostOp: Type {
     case ReadInput
     case PrintError(text: String)
@@ -15,28 +19,60 @@ object Host {
     case AppendFile(path: String, text: String)
     case DeleteFile(path: String)
     case ListFiles(path: String)
+    case ReadBytes(path: String)
+    case WriteBytes(path: String, bytes: Bytes)
+    case RandomBytes(count: BigInt)
+    case Connect(host: String, port: BigInt, timeout: BigInt)
+    case Listen(host: String, port: BigInt)
+    case Accept(listener: BigInt, timeout: BigInt)
+    case Receive(connection: BigInt, limit: BigInt, timeout: BigInt)
+    case Send(connection: BigInt, bytes: Bytes, timeout: BigInt)
+    case SendSome(connection: BigInt, bytes: Bytes)
+    case Ready(reading: List[BigInt], writing: List[BigInt], timeout: BigInt)
+    case Close(socket: BigInt)
   }
 
-  // Every request is answered with None for a failure or with a list of strings.
-  def replyText(own reply: Option[List[String]]): Option[String] = {
+  /** The answer to a request. `reason` is one word or two, such as "refused". */
+  enum HostReply: Type {
+    case Failed(reason: String)
+    case Texts(values: List[String])
+    case Data(bytes: Bytes)
+  }
+
+  // The answer of a request that succeeds without a value.
+  def replyDone: HostReply = { HostReply.Texts([]) }
+
+  def replyIf(ok: Bool): HostReply = { if (ok) replyDone else HostReply.Failed("failed") }
+
+  def replyTexts(own reply: HostReply): Option[List[String]] = {
     reply match {
-      case Option.None => Option.None[String]
-      case Option.Some(values) =>
-        values match {
-          case List.Nil => Option.None[String]
-          case List.Cons(text, _) => Option.Some[String](text)
-        }
+      case HostReply.Texts(values) => Option.Some[List[String]](values)
+      case _ => Option.None[List[String]]
     }
   }
 
-  def replyOk(borrow reply: Option[List[String]]): Bool = {
+  def replyText(own reply: HostReply): Option[String] = {
     reply match {
-      case Option.None => false
-      case Option.Some(_) => true
+      case HostReply.Texts(List.Cons(text, _)) => Option.Some[String](text)
+      case _ => Option.None[String]
     }
   }
 
-  def replyNumber(own reply: Option[List[String]]): BigInt = {
+  def replyBytes(own reply: HostReply): Option[Bytes] = {
+    reply match {
+      case HostReply.Data(bytes) => Option.Some[Bytes](bytes)
+      case _ => Option.None[Bytes]
+    }
+  }
+
+  def replyOk(borrow reply: HostReply): Bool = {
+    reply match {
+      case HostReply.Failed(_) => false
+      case _ => true
+    }
+  }
+
+  def replyNumber(own reply: HostReply): BigInt = {
     replyText(reply) match {
       case Option.None => 0z
       case Option.Some(text) => strToBigInt(text)
@@ -50,7 +86,7 @@ object Host {
   // =========================================================================
 
   property replyTextOfOne(text: String):
-    replyText(Option.Some[List[String]]([text])) === Option.Some[String](text) = by { refl }
+    replyText(HostReply.Texts([text])) === Option.Some[String](text) = by { refl }
 
-  property emptyReplySucceeds: replyOk(Option.Some[List[String]]([])) === true = by { refl }
+  property emptyReplySucceeds: replyOk(replyDone) === true = by { refl }
 }

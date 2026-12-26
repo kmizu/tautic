@@ -1,70 +1,142 @@
 package tautic.runtime;
 
+import java.io.IOException;
 import java.io.PrintStream;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 
 /** The requests of {@code Host.taut}, shared by {@code tautic run} and compiled JARs. */
 public final class HostOps {
-  private static final String[] DONE = {};
   private static volatile int exitCode;
 
   private HostOps() {}
 
   public static int exitCode() { return exitCode; }
 
-  /** The strings of the reply, or null for a failure. The caller reads standard input itself. */
-  public static String[] request(String op, String... args) {
+  /** The reason for a failure, a list of texts or bytes. The other two are null. */
+  public record Reply(String failure, String[] texts, byte[] data) {
+    public static Reply failed(String reason) { return new Reply(reason, null, null); }
+    public static Reply of(String... texts) { return new Reply(null, texts, null); }
+    public static Reply of(byte[] data) { return new Reply(null, null, data); }
+    public static Reply when(boolean ok) { return ok ? of() : failed("failed"); }
+  }
+
+  /** Whether a request reads (1) or changes (2) files, or neither (0). */
+  public static int files(String op) {
+    return switch (op) {
+      case "ListFiles", "ReadBytes" -> 1;
+      case "AppendFile", "DeleteFile", "WriteBytes" -> 2;
+      default -> 0;
+    };
+  }
+
+  /** Whether a request can wait for another thread of the program, so that it must not hold a lock. */
+  public static boolean waits(String op) {
+    return switch (op) {
+      case "Connect", "Listen", "Accept", "Receive", "Send", "SendSome", "Ready", "Close" -> true;
+      default -> false;
+    };
+  }
+
+  // Integers arrive as text. One that does not fit has the same effect as the largest or the smallest.
+  private static long number(Object arg) {
+    BigInteger n = new BigInteger((String) arg);
+    return n.bitLength() < 64 ? n.longValue() : n.signum() < 0 ? Long.MIN_VALUE : Long.MAX_VALUE;
+  }
+  private static Path path(Object arg) throws IOException {
+    if (((String) arg).isEmpty()) throw new IOException("empty path");
+    return Path.of((String) arg);
+  }
+  private static Path newFile(Object arg) throws IOException {
+    Path path = path(arg), parent = path.toAbsolutePath().getParent();
+    if (parent != null) Files.createDirectories(parent);
+    return path;
+  }
+
+  /** The caller reads standard input itself. An argument is a {@code String} or a {@code byte[]}. A list has commas. */
+  public static Reply request(String op, Object... args) {
     try {
       switch (op) {
         case "PrintError": {
           System.out.flush();
           new PrintStream(System.err, true, StandardCharsets.UTF_8).println(args[0]);
-          return DONE;
+          return Reply.of();
         }
         case "SetExitCode": {
-          int code = Integer.parseInt(args[0]);
-          if (code < 0 || code > 255) return null;
-          exitCode = code;
-          return DONE;
+          long code = number(args[0]);
+          if (code < 0 || code > 255) return Reply.failed("failed");
+          exitCode = (int) code;
+          return Reply.of();
         }
         case "GetEnv": {
-          String value = System.getenv(args[0]);
-          return value == null ? null : new String[] { value };
+          String value = System.getenv((String) args[0]);
+          return value == null ? Reply.failed("failed") : Reply.of(value);
         }
         case "Now":
-          return new String[] { Long.toString(System.currentTimeMillis()) };
-        case "AppendFile": {
-          Path path = Path.of(args[0]);
-          Path parent = path.toAbsolutePath().getParent();
-          if (parent != null) Files.createDirectories(parent);
-          Files.writeString(path, args[1], StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-          return DONE;
-        }
+          return Reply.of(Long.toString(System.currentTimeMillis()));
+        case "AppendFile":
+          Files.writeString(newFile(args[0]), (String) args[1], StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+          return Reply.of();
         case "DeleteFile":
-          if (args[0].isEmpty()) return null;
-          Files.delete(Path.of(args[0]));
-          return DONE;
+          Files.delete(path(args[0]));
+          return Reply.of();
         case "ListFiles": {
-          if (args[0].isEmpty()) return null;
           ArrayList<byte[]> names = new ArrayList<>();
-          try (DirectoryStream<Path> entries = Files.newDirectoryStream(Path.of(args[0]))) {
+          try (DirectoryStream<Path> entries = Files.newDirectoryStream(path(args[0]))) {
             for (Path p : entries) names.add(p.getFileName().toString().getBytes(StandardCharsets.UTF_8));
           }
           // The order of the UTF-8 bytes, as in native programs.
           Collections.sort(names, java.util.Arrays::compareUnsigned);
-          return names.stream().map(b -> new String(b, StandardCharsets.UTF_8)).toArray(String[]::new);
+          return Reply.of(names.stream().map(b -> new String(b, StandardCharsets.UTF_8)).toArray(String[]::new));
         }
+        case "ReadBytes": {
+          Path file = path(args[0]);
+          return Files.isRegularFile(file) ? Reply.of(Files.readAllBytes(file)) : Reply.failed("failed");
+        }
+        case "WriteBytes":
+          Files.write(newFile(args[0]), (byte[]) args[1]);
+          return Reply.of();
+        case "RandomBytes": {
+          long count = number(args[0]);
+          if (count < 0 || count > 65536) return Reply.failed("invalid");
+          byte[] bytes = new byte[(int) count];
+          new SecureRandom().nextBytes(bytes);
+          return Reply.of(bytes);
+        }
+        case "Connect":
+          return Reply.of(Sockets.connect((String) args[0], number(args[1]), number(args[2])));
+        case "Listen":
+          return Reply.of(Sockets.listen((String) args[0], number(args[1])));
+        case "Accept":
+          return Reply.of(Sockets.accept(number(args[0]), number(args[1])));
+        case "Receive":
+          return Reply.of(Sockets.receive(number(args[0]), number(args[1]), number(args[2])));
+        case "Send":
+          Sockets.send(number(args[0]), (byte[]) args[1], number(args[2]));
+          return Reply.of();
+        case "SendSome":
+          return Reply.of(Integer.toString(Sockets.sendSome(number(args[0]), (byte[]) args[1])));
+        case "Ready":
+          return Reply.of(Sockets.ready((String) args[0], (String) args[1], number(args[2])));
+        case "Close":
+          Sockets.close(number(args[0]));
+          return Reply.of();
         default:
-          return null;
+          return Reply.failed("unavailable");
       }
+    } catch (Sockets.Failure e) {
+      return Reply.failed(e.reason);
+    } catch (IOException e) {
+      return Reply.failed(waits(op) ? Sockets.reason(e) : "failed");
     } catch (Exception e) {
-      return null;
+      return Reply.failed("failed");
     }
   }
 }

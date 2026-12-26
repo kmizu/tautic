@@ -228,6 +228,15 @@ WSL の Ubuntu で [C 版の親を遅くした試験](scripts/measure_group.py)�
 
 Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍から 1.1 倍、Rust の 4.1 倍から 1.5 倍になった（同じデータ構造どうし、5 回の中央値）。Go に大差で勝つ `strbuild` は Go 側が文字列を毎回複製するためなので、これを除いた Go との比は 1.6 倍になる。配列やハッシュマップを使う普通の Go、Rust と比べると、まだ 3.8 倍と 4.9 倍かかる。次は、標準ライブラリに配列とハッシュマップを加える。
 
+## 第56段階　TCP の通信
+
+- [Net](stdlib/Net.taut) は、TCP で接続し、待ち受け、バイト列を読み書きする。LLVM 出力、JAR、`tautic run` で動く。[使い方](docs/ja/EFFECTS.md#tcp-の接続)。
+- `netReady` を使うと、1 つのプログラムで多数の接続を同時に扱える。例は [EchoServer](examples/EchoServer.taut)。
+- `loopIO` を使うと、待ち受けを続けるサーバーも `partial def` なしで書ける。
+- LLVM 出力の `Bytes` は連続したメモリになり、ほかに参照がなければその場で伸びる。
+
+次は、この上で HTTP のサーバーを動かす。TLS は未対応。
+
 ## 第55段階　多項式と環
 
 - `omega` は、`BigInt` の多項式の等式と、2 つの不等式の積を使う不等式を証明する。カーネルの `ZFarkas` の判定を、項を多項式に展開してから線形に組み合わせる形に広げた。展開で値が変わらないことと、受理した主張が成り立つことは [Lean](verification/lean/Tautic/KernelLinear.lean) で証明した。
@@ -240,8 +249,6 @@ Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍
 - [Http](stdlib/Http.taut) は、HTTP/1.1 の要求と応答をバイト列から読み、バイト列に書く。[使い方](docs/ja/DATA_LIBRARY.md#http)。
 - 途中で切れて届く入力、`chunked` の本文、大きさの上限に対応する。読み方があいまいな要求は拒否する。
 - [Bytes](stdlib/Bytes.taut) はバイト列の型で、どの出力でもリストとして動く。
-
-次は、LLVM 出力でのバイト列の専用の表現と、ソケットを加える。
 
 ## 第53段階　古典論理と商
 
