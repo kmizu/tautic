@@ -1,4 +1,4 @@
-# Networks, databases and C libraries
+# Networks, databases, other programs and C libraries
 
 Import the module that a line names. Failures are values: match on the `Result`. `tautic test` answers TCP requests and HTTP requests from the test file, without TLS and C libraries. Keep decisions in pure functions.
 
@@ -41,6 +41,10 @@ def main: AppIO[Unit] = {
   }
 }
 ```
+
+## Other programs
+
+- `RunCommand.*` with `Command.*`: `runText("git", ["status"])` returns the output or an error text. `runCommand(command("make", ["test"]).copy(timeout = 60000))` returns `code`, `output` and `errors`. There is no shell. For `Eff` import `RunCommandEffect.*`, with the capability `Execute`. Start from `examples/ReleaseCheck.taut`. Only `run`, `--backend jvm` and `--backend llvm` support it.
 
 ## C libraries
 

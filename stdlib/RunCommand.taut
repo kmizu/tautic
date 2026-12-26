@@ -1,0 +1,20 @@
+object RunCommand {
+  import Prelude.*
+  import List.*
+  import Result.*
+  import Host.*
+  import Command.*
+  import AppIO.*
+
+  // Other programs for AppIO. Command.taut explains commands and failures.
+
+  /** Runs a program and waits for its end. */
+  def runCommand(own c: Command): AppIO[Result[String, CommandResult]] = {
+    AppIO.Host[Result[String, CommandResult]](commandRequest(c), (r: HostReply) => AppIO.Pure[Result[String, CommandResult]](commandReply(r)))
+  }
+
+  /** The output of a program as text. An exit code other than 0 is a failure here. */
+  def runText(own program: String, own args: List[String]): AppIO[Result[String, String]] = {
+    AppIO.Host[Result[String, String]](commandRequest(command(program, args)), (r: HostReply) => AppIO.Pure[Result[String, String]](commandText(commandReply(r))))
+  }
+}

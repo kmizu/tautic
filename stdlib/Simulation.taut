@@ -10,6 +10,7 @@ object Simulation {
   import Host.*
   import Bytes.*
   import Sockets.*
+  import Command.*
 
   // =========================================================================
   // A computer that exists only in a value. SimulateApp.taut runs AppIO programs in it and
@@ -25,6 +26,9 @@ object Simulation {
   /** Another computer. `answer` gives everything it has sent, from everything it has received. */
   case class SimPeer(host: String, port: BigInt, answer: Bytes => Bytes)
 
+  /** Another program. `answer` gives what it leaves, from its arguments and its input. */
+  case class SimProgram(program: String, answer: List[String] => Bytes => CommandResult)
+
   /** One connection, seen from the program. `taken` counts the bytes that the program has read. */
   case class SimTalk(socket: BigInt, peer: String, answer: Bytes => Bytes, sent: Bytes, taken: BigInt)
 
@@ -37,6 +41,8 @@ object Simulation {
     denied: List[String],
     clients: List[SimClient],
     peers: List[SimPeer],
+    programs: List[SimProgram],
+    ran: List[List[String]],
     stdout: String,
     stderr: String,
     exitCode: BigInt,
@@ -47,7 +53,7 @@ object Simulation {
   )
 
   /** Without arguments, input, files or other computers. Change what a test needs with `copy`. */
-  def simWorld: SimWorld = { SimWorld([], [], [], 0, [], [], [], [], "", "", 0, [], [], [], 1) }
+  def simWorld: SimWorld = { SimWorld([], [], [], 0, [], [], [], [], [], [], "", "", 0, [], [], [], 1) }
 
   /** A client that sends a text and then nothing more. */
   def simClient(port: BigInt, borrow text: String): SimClient = { SimClient(port, textBytes(text)) }
@@ -56,6 +62,12 @@ object Simulation {
   def simPeer(own host: String, port: BigInt, borrow text: String): SimPeer = {
     val bytes = textBytes(text)
     SimPeer(host, port, (_: Bytes) => bytes.clone)
+  }
+
+  /** Another program that writes a text and ends with a code, whatever its arguments are. */
+  def simProgram(own program: String, borrow text: String, code: BigInt): SimProgram = {
+    val bytes = textBytes(text)
+    SimProgram(program, (_: List[String]) => (_: Bytes) => CommandResult(code, bytes.clone, bytesEmpty))
   }
 
   /** The end of a program. `Waits` means that it waits for something that never happens, as a server does
@@ -359,6 +371,33 @@ object Simulation {
     else SimStep.Reply(replyDone, simWrite(world, path, text))
   }
 
+  def simProgramNamed(borrow programs: List[SimProgram], borrow name: String): Option[SimProgram] = {
+    programs match {
+      case [] => Option.None[SimProgram]
+      case first :: rest => if (first.program == name) Option.Some[SimProgram](first.clone) else simProgramNamed(rest, name)
+    }
+  }
+
+  def simVariablesNamed(borrow env: List[String]): Bool = {
+    env match {
+      case [] => true
+      case first :: rest => 0 < strIndexOf(first, "=") && simVariablesNamed(rest)
+    }
+  }
+
+  // `ran` keeps the commands in their order. Directories and timeouts have no effect.
+  def simRun(own world: SimWorld, own program: String, own args: List[String], own input: Bytes, borrow env: List[String]): SimStep = {
+    if (isEmpty(program) || !simVariablesNamed(env)) simFails(world, "invalid")
+    else simProgramNamed(world.programs, program) match {
+      case Option.None => simFails(world, "not found")
+      case Option.Some(found) => {
+        val ran = world.ran.clone ++ [program :: args.clone]
+        val left = found.answer(args)(input)
+        SimStep.Reply(HostReply.Values([CValue.Number(left.code), CValue.Data(left.output), CValue.Data(left.errors)]), world.copy(ran = ran))
+      }
+    }
+  }
+
   /** What the simulated computer answers. It has no C functions, and its files contain text. */
   def simHost(own world: SimWorld, own op: HostOp): SimStep = {
     op match {
@@ -414,6 +453,7 @@ object Simulation {
         val count = bigIntToString(bytesSize(bytes))
         simSend(world, socket, bytes, HostReply.Texts([count]))
       }
+      case HostOp.Run(program, args, input, env, _, _) => simRun(world, program, args, input, env)
       case HostOp.Ready(reading, writing, timeout) => simReady(world, reading, writing, timeout)
       case HostOp.Close(socket) => simClose(world, socket)
       // Functions of C and anything else outside this model.

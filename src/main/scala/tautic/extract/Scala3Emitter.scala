@@ -14,8 +14,13 @@ object Scala3Emitter {
     "trait", "true", "try", "type", "val", "var", "while", "with", "yield"
   )
 
+  /** The generated code names packages of Java and Scala, which a variable would hide. */
+  private val Packages = Set("java", "scala")
+
   private def safeIdent(name: String): String =
     if (name == "_") "_"
+    // Scala reads the colon after a final underscore as a part of the name.
+    else if (Packages.contains(name) || name.endsWith("_")) name + "0"
     else if (ScalaReserved.contains(name)) s"`$name`"
     else name.replace('\'', '_')
 

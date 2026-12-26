@@ -216,7 +216,7 @@ object NativeCompiler {
             }
 
             if (Set("c", "native", "wasm")(chosen) && requests)
-              Left("readInput, printError, setExitCode, getEnv, currentMillis, appendFile, deleteFile, listFiles and callC need --backend llvm or --backend jvm.")
+              Left("readInput, printError, setExitCode, getEnv, currentMillis, appendFile, deleteFile, listFiles, runCommand and callC need --backend llvm or --backend jvm.")
             else chosen match {
               case "wasm" =>
                 val base = outputPath.toString.stripSuffix(".wasm")
@@ -348,6 +348,16 @@ object NativeCompiler {
              |        }
              |        out.toString
              |      }
+             |      def texts(list: List[String]): scala.Array[String] = {
+             |        val out = new java.util.ArrayList[String]()
+             |        var rest = list
+             |        var more = true
+             |        while (more) rest match {
+             |          case List.Cons(s, tail) => out.add(s); rest = tail
+             |          case List.Nil() => more = false
+             |        }
+             |        out.toArray(new scala.Array[String](0))
+             |      }
              |      val reply: Reply = op match {
              |        case HostOp.ReadInput =>
              |          val line = utfIn.readLine()
@@ -371,6 +381,8 @@ object NativeCompiler {
              |        case HostOp.Ready(reading, writing, timeout) => ask("Ready", numbers(reading), numbers(writing), timeout.toString)
              |        case HostOp.Close(socket) => ask("Close", socket.toString)
              |        case HostOp.StartTls(socket, host, roots, wait) => ask("StartTls", socket.toString, host, roots, wait.toString)
+             |        case HostOp.Run(program, list, input, env, directory, wait) =>
+             |          ask("Run", program, texts(list), raw(input), texts(env), directory, wait.toString)
              |        case HostOp.CallC(function, list) =>
              |          val out = new java.util.ArrayList[AnyRef]()
              |          var rest = list
@@ -625,7 +637,7 @@ object NativeCompiler {
       try {
         // Include only the host primitive needed by this driver, without the compiler.
         val helpers = (if (usesAtomicFiles(extracted)) List("AtomicFiles") else Nil) ++
-          (if (hasRequests(extracted)) List("HostOps", "HostOps$Reply", "Sockets", "Sockets$Failure", "Tls", "Tls$1",
+          (if (hasRequests(extracted)) List("HostOps", "HostOps$Reply", "Sockets", "Sockets$Failure", "Programs", "Programs$Failure", "Programs$Reader", "Tls", "Tls$1",
             "ForeignCalls", "ForeignCalls$Refused", "ForeignCalls$Handle", "ForeignCalls$1Out") else Nil) ++
           (if (digests) List("Digests", "Digests$Keyed") else Nil)
         for (helper <- helpers) {

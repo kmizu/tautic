@@ -21,12 +21,13 @@ object AppTests {
 
   private case class Scenario(name: String, args: List[String], stdin: List[String], env: Map[String, String], now: BigInt,
     initial: Map[String, String], denied: Set[String], clients: List[Exchange], peers: List[Peer],
+    programs: List[SimulatedComputer.Program], commands: Option[List[List[String]]],
     stdout: String, stderr: Option[String], exitCode: Option[Int], expected: Option[Map[String, String]]) {
 
     def run(kernel: KernelEnv, natives: NbE.Natives): Result = {
       val connecting = clients.map(_.client())
       val others = peers.map(p => new SimulatedComputer.Peer(p.host, p.port, p.sends.getBytes(UTF_8)))
-      val computer = new SimulatedComputer(args, stdin, env, now, initial, denied, connecting, others)
+      val computer = new SimulatedComputer(args, stdin, env, now, initial, denied, connecting, others, programs)
       val errors = List.newBuilder[String]
       def compare(what: String, wanted: String, got: String): Unit =
         if (wanted != got) errors += s"$what expected ${Json.Str(wanted).compact}, got ${Json.Str(got).compact}"
@@ -47,6 +48,10 @@ object AppTests {
         else errors ++= exchange.check(client.received.toByteArray).map(e => s"${exchange.label}: $e")
       }
       peers.zip(others).foreach((peer, other) => peer.receives.foreach(compare(s"data for ${peer.host}:${peer.port}", _, other.received.toString(UTF_8))))
+      commands.foreach { wanted =>
+        def show(all: List[List[String]]) = Json.Arr(all.map(c => Json.Arr(c.map(Json.Str.apply)))).compact
+        if (wanted != computer.ran) errors += s"commands expected ${show(wanted)}, got ${show(computer.ran)}"
+      }
       expected.foreach { wanted =>
         val files = computer.files
         (wanted.keySet ++ files.keySet).toList.sorted.foreach { key =>
@@ -78,7 +83,7 @@ object AppTests {
       case Json.Arr(xs) if xs.nonEmpty => xs
       case _ => invalid("Expected a non-empty array of test cases")
     }
-    val keys = Set("name", "args", "stdin", "env", "now", "files", "denyWrites", "requests", "clients", "peers",
+    val keys = Set("name", "args", "stdin", "env", "now", "files", "denyWrites", "requests", "clients", "peers", "programs", "expectCommands",
       "stdout", "stderr", "exitCode", "expectFiles")
     val cases = items.zipWithIndex.map { (item, index) =>
       val at = s"Case ${index + 1}"
@@ -88,10 +93,11 @@ object AppTests {
         case Json.Str(s) => s
         case _ => invalid(s"$at requires a string for '$key'")
       }
-      def strings(key: String) = obj.getOrElse(key, Json.Arr(Nil)) match {
+      def texts(key: String, j: Json): List[String] = j match {
         case Json.Arr(xs) => xs.map(str(key, _))
         case _ => invalid(s"$at '$key' must be a string array")
       }
+      def strings(key: String) = texts(key, obj.getOrElse(key, Json.Arr(Nil)))
       def files(key: String) = obj.get(key).map(j =>
         fields(j, s"$at $key").map((p, v) => p -> str(key, v)))
       val name = str("name", obj.getOrElse("name", Json.Null))
@@ -142,9 +148,19 @@ object AppTests {
         peers += Peer(needed(where, some, "host"), port(where, some).getOrElse(invalid(s"$where needs 'port'")),
           needed(where, some, "sends"), some.get("receives").map(str("receives", _)))
       }
+      val programs = List.newBuilder[SimulatedComputer.Program]
+      records("programs", Set("program", "args", "stdout", "stderr", "exitCode")) { (where, some) =>
+        programs += SimulatedComputer.Program(needed(where, some, "program"), some.get("args").map(texts("args", _)),
+          some.get("stdout").fold("")(str("stdout", _)), some.get("stderr").fold("")(str("stderr", _)),
+          some.get("exitCode").fold(0)(integer(s"$where exitCode", _, 0, 255).toInt))
+      }
+      val commands = obj.get("expectCommands").map {
+        case Json.Arr(xs) => xs.map(texts("expectCommands", _))
+        case _ => invalid(s"$at 'expectCommands' must be an array of string arrays")
+      }
       Scenario(name, strings("args"), strings("stdin"), files("env").getOrElse(Map.empty),
         obj.get("now").fold(0L)(integer(s"$at now", _, 0, 1L << 52)), files("files").getOrElse(Map.empty),
-        strings("denyWrites").toSet, clients.result(), peers.result(), str("stdout", obj.getOrElse("stdout", Json.Null)),
+        strings("denyWrites").toSet, clients.result(), peers.result(), programs.result(), commands, str("stdout", obj.getOrElse("stdout", Json.Null)),
         obj.get("stderr").map(str("stderr", _)), obj.get("exitCode").map(integer(s"$at exitCode", _, 0, 255).toInt), files("expectFiles"))
     }
     if (cases.map(_.name).distinct.size != cases.size) invalid("Duplicate test names")
