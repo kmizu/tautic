@@ -84,7 +84,7 @@ class ForeignSuite extends FunSuite {
     withLibrary { dir =>
       val file = Paths.get("examples/SqliteNotes.taut")
       val (exe, all) = LlvmCompiler.compile(file, paths, dir.resolve("notes"), Erasure.ExtractionOptions(), checks, false, false) match {
-        case Left(log) => assume(!"(?i)cannot find|not found|unable to find|could not open".r.findFirstIn(log).isDefined, "requires libsqlite3-dev"); fail(log)
+        case Left(log) => assume(!"(?i)cannot find|cannot open|not found|unable to find|could not open".r.findFirstIn(log).isDefined, "requires libsqlite3-dev"); fail(log)
         case Right(r) => (r.outputPath, "1: Buy milk\n2: It's 'quoted'; drop table note\n3: \u2615\nclosed\n")
       }
       assertEquals(execute(dir, exe.toString)._1, all)

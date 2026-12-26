@@ -84,7 +84,7 @@ object LlvmCompiler {
           }
           val called = emitter.foreign.flags(windows)
           val hint = if (called.isEmpty) "" else s"\nThe program calls C functions, so the linker needs ${called.mkString(" ")}. " +
-            "Install the development files of a missing library, or name their folder in LIBRARY_PATH."
+            s"Install the development files of a missing library, or name their folder in ${if (windows) "LIB" else "LIBRARY_PATH"}."
           if (exit != 0) Left(s"clang failed (exit $exit):\n$log$hint")
           else Right(CompileResult("llvm", exe, None, module.manifest.verifiedProperties.size,
             module.manifest.erasedPropositions.size, module.manifest.isAxiomFree))
