@@ -2,6 +2,7 @@ package tautic.ai
 
 import java.nio.file.{Files, Path}
 import scala.util.Try
+import tautic.runtime.HostOps.Reply
 import tautic.runtime.RuntimeHost
 
 /** Runs a program without side effects. It can read real files, but its writes stay in memory. */
@@ -38,13 +39,13 @@ private[ai] final class VirtualHost(args: List[String], stdin: String, outputLim
   private def fold(name: String, seed: String, step: (String, String) => Option[String]): Option[String] =
     read(name).flatMap(_.linesIterator.foldLeft(Option(seed))((acc, line) => acc.flatMap(step(_, line))))
 
-  private def request(op: String, args: List[String]): Option[List[String]] = synchronized {
+  private def request(op: String, args: List[Any]): Reply = synchronized {
     (op, args) match {
-      case ("PrintError", List(text)) => print(text + "\n"); Some(Nil)
-      case ("SetExitCode", List(code)) => Option.when(code.toIntOption.exists(n => n >= 0 && n <= 255))(Nil)
-      case ("Now", _) => Some(List(System.currentTimeMillis.toString))
-      case ("AppendFile", List(name, text)) => Option.when(write(name, read(name).getOrElse("") + text))(Nil)
-      case _ => None
+      case ("PrintError", List(text)) => print(s"$text\n"); Reply.of()
+      case ("SetExitCode", List(code: String)) => Reply.when(code.toIntOption.exists(n => n >= 0 && n <= 255))
+      case ("Now", _) => Reply.of(System.currentTimeMillis.toString)
+      case ("AppendFile", List(name: String, text: String)) => Reply.when(write(name, read(name).getOrElse("") + text))
+      case _ => Reply.failed("unavailable")
     }
   }
 

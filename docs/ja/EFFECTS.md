@@ -139,6 +139,9 @@ java -jar target/checkpoint.jar target/demo.stage
 | `appendFile[E](path, text)` | `FileSys` | ファイルの末尾に書き足す。ファイルとディレクトリーがなければ作る |
 | `deleteFile[E](path)` | `FileSys` | ファイルか空のディレクトリーを消す |
 | `listFiles[E](path)` | `FileSys` | `Option[List[String]]`。ディレクトリーにある名前を整列したもの |
+| `readBytes[E](path)` | `FileSys` | `Option[Bytes]`。ファイルの内容。文字列でなくてもよい |
+| `writeBytes[E](path, bytes)` | `FileSys` | ファイルの内容を置き換える。ファイルとディレクトリーがなければ作る |
+| `randomBytes[E](count)` | `Process` | `Option[Bytes]`。予測できないバイト列。鍵にも使える。一度に65536バイトまで |
 
 ```tautic
 import Prelude.*
@@ -169,6 +172,23 @@ partial def main: AppIO[Unit] = {
 ```
 
 `tautic run`、LLVM 出力、JAR で動きます。`--backend native`、`c`、`wasm` では、これらを使うプログラムのコンパイルを断ります。証明では、`effWP` があらゆる返答を扱います。シミュレーションのシステムには環境変数もディレクトリーもなく、時計は0のままです。標準エラー出力と終了コードは記録しません。
+
+## TCP の接続
+
+`Net.taut` に `AppIO` 用の操作があります。`NetEffect.taut` には同じ操作の `Eff` 用があり、権限 `Network` が必要です。プログラムはどちらか一方と、データを扱う `Bytes.taut` をインポートします。
+
+| 操作 | 結果 |
+|---|---|
+| `netConnect(host, port, timeout)` | `Connection`。`host` は名前か、数字のアドレス |
+| `netListen(host, port)` | `Listener`。`"127.0.0.1"` は同じコンピューターのプログラムだけ、`"0.0.0.0"` は誰からの接続も受け付ける。ポート 0 では空いているポートを選び、番号は `listener.port` に入る |
+| `netAccept(listener, timeout)` | 次の `Connection`。`connection.peer` は相手のアドレス |
+| `netRead(connection, limit, timeout)` | `Bytes`。届いた分を、最大 `limit` バイトまで返す。相手がすべて送り終えていれば空になる |
+| `netWrite(connection, bytes, timeout)` | `Unit`。すべてのバイトをシステムに渡してから返る |
+| `netClose(connection)`、`netStop(listener)` | 結果はない |
+
+`timeout` の単位はミリ秒で、0 なら制限しません。結果はどれも `Result[String, ...]` です。エラーは、どのシステムでも次のどれかの文字列になります。`timeout`、`refused`、`unknown host`、`unreachable`、`in use`、`denied`、`closed`、`invalid`、`unavailable`、`failed`。意味は [Sockets.taut](../../stdlib/Sockets.taut) にあります。
+
+[EchoServer](../../examples/EchoServer.taut) は小さなサーバーの例です。`tautic test` とシミュレーションにはネットワークがなく、`unavailable` を返します。TLS にはまだ対応していません。接続は 1 つずつ順に処理します。
 
 ## 7. ファイルを一行ずつ集計する
 

@@ -25,8 +25,8 @@ final case class RuntimeHost(
     (_, _, _, _) => Left("unsupported"),
   /** The next line of standard input, or None at its end. */
   readInput: () => Option[String] = () => None,
-  /** The other requests of `Host.taut`: the name, then the arguments as text. */
-  request: (String, List[String]) => Option[List[String]] = (_, _) => None
+  /** The other requests of `Host.taut`: the name, then the arguments as `String` or `Array[Byte]`. */
+  request: (String, List[Any]) => HostOps.Reply = (_, _) => HostOps.Reply.failed("unavailable")
 )
 
 object RuntimeHost {
@@ -38,7 +38,7 @@ object RuntimeHost {
       args = args,
       readLine = () => Option(stdinReader.readLine()).getOrElse(""),
       readInput = () => Option(stdinReader.readLine()),
-      request = (op, args) => Option(HostOps.request(op, args*)).map(_.toList),
+      request = (op, args) => HostOps.request(op, args.map(_.asInstanceOf[AnyRef])*),
       print = s => { stdout.print(s); stdout.flush() },
       printLine = s => stdout.println(s),
       readFile = path =>
@@ -141,8 +141,8 @@ object Runner {
           val shared = host.copy(
             readLine = () => input.synchronized(host.readLine()),
             readInput = () => input.synchronized(host.readInput()),
-            request = (op,args) => if (op.endsWith("File") || op == "ListFiles")
-                AtomicFiles.access(op != "ListFiles", () => host.request(op,args))
+            request = (op,args) => if (HostOps.files(op) != 0) AtomicFiles.access(HostOps.files(op) == 2, () => host.request(op,args))
+              else if (HostOps.waits(op)) host.request(op,args)
               else output.synchronized(host.request(op,args)),
             print = s => output.synchronized(host.print(s)),
             printLine = s => output.synchronized(host.printLine(s)),
@@ -325,14 +325,25 @@ object Runner {
 
         case Value.VCtor(`io`, "Host", args) if args.length >= 2 =>
           val answer = args.collectFirst { case Value.VCtor("HostOp", op, fields) => (op, fields) } match {
-            case Some(("ReadInput", _)) => host.readInput().map(List(_))
+            case Some(("ReadInput", _)) => host.readInput().fold(HostOps.Reply.failed("failed"))(HostOps.Reply.of(_))
             case Some((op, fields)) => host.request(op, fields.map {
               case Value.VZLit(n) => n.toString
+              case Value.VCtor("Bytes", "Mk", List(items)) =>
+                val bytes = Array.newBuilder[Byte]
+                foreachList(items) {
+                  case Value.VZLit(n) => bytes += n.toByte
+                  case _ => throw new IllegalStateException("invalid byte")
+                }
+                bytes.result()
               case v => extractString(v)
             })
             case None => throw new IllegalStateException("invalid host request")
           }
-          val reply = optionValue(Value.VInd("List", List(Value.VStrType)), answer.map(encodeStringList))
+          val reply =
+            if (answer.failure != null) Value.VCtor("HostReply", "Failed", List(Value.VStrLit(answer.failure)))
+            else if (answer.data != null) Value.VCtor("HostReply", "Data", List(Value.VCtor("Bytes", "Mk", List(
+              encodeList(Value.VZType, answer.data.toList.map(b => Value.VZLit(BigInt(b & 255))))))))
+            else Value.VCtor("HostReply", "Texts", List(encodeStringList(answer.texts.toList)))
           cur = NbE.applyValue(kernelEnv, args.last, reply, fuel)
 
         case Value.VCtor(`io`, "GetArgs", args) if args.nonEmpty =>
@@ -410,10 +421,9 @@ object Runner {
     }
   }
 
-  private def encodeStringList(items: List[String]): Value =
-    items.foldRight[Value](Value.VCtor("List", "Nil", List(Value.VStrType))) { (h, tail) =>
-      Value.VCtor("List", "Cons", List(Value.VStrType, Value.VStrLit(h), tail))
-    }
+  private def encodeList(ty: Value, items: List[Value]): Value =
+    items.foldRight[Value](Value.VCtor("List", "Nil", List(ty)))((h, tail) => Value.VCtor("List", "Cons", List(ty, h, tail)))
+  private def encodeStringList(items: List[String]): Value = encodeList(Value.VStrType, items.map(Value.VStrLit(_)))
 
   private def encodeNat(n: Int): Value = {
     var acc: Value = Value.VCtor("Nat", "Zero", Nil)

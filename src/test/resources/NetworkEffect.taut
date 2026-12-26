@@ -1,0 +1,57 @@
+object NetworkEffect {
+  import Prelude.*
+  import List.*
+  import Result.*
+  import Bytes.*
+  import Sockets.*
+  import Effect.*
+  import NetEffect.*
+
+  def Row: Type = { EffAdd[Console, Network] }
+
+  def fail[A](own result: Result[String, A]): Eff[Row, Unit] = {
+    result match {
+      case Result.Ok(_) => printLine[Row]("ok")
+      case Result.Err(reason) => printLine[Row](reason)
+    }
+  }
+
+  def talk(own client: Connection, own server: Connection): Eff[Row, Unit] = {
+    do {
+      val sent <- netWrite[Row](client.clone, textBytes("ping"), 1000)
+      val _ <- fail[Unit](sent)
+      val got <- netRead[Row](server.clone, 100, 1000)
+      val _ <- got match {
+        case Result.Ok(bytes) => printLine[Row](s"${bytesSize(bytes)} bytes")
+        case Result.Err(reason) => printLine[Row](reason)
+      }
+      val _ <- netClose[Row](client)
+      netClose[Row](server)
+    }
+  }
+
+  def meet(own listener: Listener): Eff[Row, Unit] = {
+    do {
+      val client <- netConnect[Row]("localhost", listener.port, 5000)
+      val server <- netAccept[Row](listener.clone, 5000)
+      val _ <- client match {
+        case Result.Ok(c) => server match {
+          case Result.Ok(s) => talk(c, s)
+          case Result.Err(reason) => printLine[Row](reason)
+        }
+        case Result.Err(reason) => printLine[Row](reason)
+      }
+      netStop[Row](listener)
+    }
+  }
+
+  def main: Eff[Row, Unit] = {
+    do {
+      val listener <- netListen[Row]("localhost", 0)
+      listener match {
+        case Result.Ok(l) => meet(l)
+        case Result.Err(reason) => printLine[Row](reason)
+      }
+    }
+  }
+}

@@ -48,7 +48,8 @@ object LineCount {
 - Also `readInput: AppIO[Option[String]]` (None at the end of input), `printError(text)`, `setExitCode(code)`, `getEnv(name)`, `currentMillis`, `appendFile(path, text)`, `deleteFile(path)`, `listFiles(path): AppIO[Option[List[String]]]`. They need `--backend llvm` or `jvm`, or the default backend.
 - Keep decisions in pure functions and leave only input and output in `AppIO`. Then the pure part can have properties.
 - For streams, atomic file replacement and parallel jobs, use `Effect.*`, `Resources.*` and `CheckedTasks.*`. Look at them with `search` and `module`.
-- There is no network access yet.
+- Files that are not text: `readBytes(path): AppIO[Option[Bytes]]`, `writeBytes(path, bytes): AppIO[Bool]`. Also `randomBytes(count)`. Import `Bytes.*` for `bytesSize`, `bytesGet`, `bytesSlice`, `textBytes`, `bytesText`.
+- TCP: `Net.*` with `Sockets.*`, `Bytes.*` and `Result.*`: `netConnect(host, port, timeout)`, `netListen(host, port)`, `netAccept(listener, timeout)`, `netRead(connection, limit, timeout)` (empty at the end), `netWrite(connection, bytes, timeout)`, `netClose(connection)`. Timeouts are in milliseconds, 0 for none. Errors are texts such as `"timeout"`. For `Eff` import `NetEffect.*` instead. There is no TLS yet.
 
 ## Data
 

@@ -1,0 +1,61 @@
+object EchoServer {
+  import Prelude.*
+  import List.*
+  import Result.*
+  import Bytes.*
+  import Sockets.*
+  import AppIO.*
+  import Net.*
+
+  // Sends everything back. Serves one connection after the other until the program is stopped:
+  //   tautic compile examples/EchoServer.taut --backend llvm -o echo && ./echo 7000
+  //   echo hello | nc -N 127.0.0.1 7000
+
+  def seconds(n: BigInt): BigInt = { n * 1000 }
+
+  partial def echo(own client: Connection): AppIO[Unit] = {
+    do {
+      val part <- netRead(client, 65536, seconds(30))
+      part match {
+        case Result.Err(reason) => do {
+          printError(client.peer ++ ": " ++ reason)
+          netClose(client)
+        }
+        case Result.Ok(bytes) =>
+          if (bytesSize(bytes) == 0) netClose(client)
+          else do {
+            val _ <- netWrite(client, bytes, seconds(30))
+            echo(client)
+          }
+      }
+    }
+  }
+
+  partial def serve(own listener: Listener): AppIO[Unit] = {
+    do {
+      val next <- netAccept(listener, 0)
+      next match {
+        case Result.Err(reason) => printError("accept: " ++ reason)
+        case Result.Ok(client) => do {
+          echo(client)
+          serve(listener)
+        }
+      }
+    }
+  }
+
+  partial def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      val port = args match { case text :: _ => strToBigInt(text) case [] => 0z }
+      val started <- netListen("127.0.0.1", port)
+      started match {
+        case Result.Err(reason) => printError("listen: " ++ reason)
+        case Result.Ok(listener) => do {
+          printLine(s"listening at port ${listener.port}")
+          serve(listener)
+        }
+      }
+    }
+  }
+}

@@ -124,7 +124,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
   private def from(name: String, file: String): Boolean =
     site(name).exists(s => s.file.split("[/\\\\]").lastOption.contains(file))
   /** Types whose values the runtime represents in its own way. */
-  private val builtIn: Set[String] = List("Array" -> "Array", "Dict" -> "Dict", "IntDict" -> "IntDict", "Float64" -> "Float")
+  private val builtIn: Set[String] = List("Array" -> "Array", "Dict" -> "Dict", "IntDict" -> "IntDict", "Float64" -> "Float", "Bytes" -> "Host")
     .collect { case (n, file) if from(n, s"$file.taut") => n }.toSet
   private def isFloat(t: ExtractedType): Boolean = t match { case TInd("Float64", _) => builtIn("Float64"); case _ => false }
   /** Whether a definition takes and returns `Float64` as the bits of a `double`, which have no
@@ -1464,6 +1464,10 @@ object LlvmEmitter {
     ("dictUpdate", "update", "ooor"), ("dictRemove", "remove", "or"), ("dictSize", "size", "r"),
     ("dictToList", "to_list", "o")).flatMap((n, f, passing) => List(n -> ("Dict", s"dict_$f", passing),
       s"intD${n.tail}" -> ("IntDict", s"int_dict_$f", if (passing.startsWith("oo")) "or" + passing.drop(2) else passing))) ++ List(
+    ("bytesOf", "bytes_of", "o"), ("bytesToList", "bytes_to_list", "o"), ("bytesEmpty", "bytes_empty", ""), ("bytesSize", "bytes_size", "r"),
+    ("bytesGet", "bytes_get", "rr"), ("bytesSlice", "bytes_slice", "rrr"), ("bytesConcat", "bytes_concat", "or"),
+    ("bytesIndexOf", "bytes_index_of", "rrr"), ("textBytes", "text_bytes_of", "r"), ("bytesText", "bytes_text", "r"))
+    .map((n, f, passing) => n -> ("Bytes", f, passing)) ++ List(
     ("add", "add", "rr"), ("mul", "mul", "rr"), ("sub", "sub", "rr"), ("beq", "eq", "rr"), ("ble", "le", "rr"),
     ("blt", "lt", "rr"), ("natToBigInt", "to_z", "r"), ("bigIntToNat", "of_z", "r"))
     .map((n, f, passing) => n -> ("Nat", s"nat_$f", passing)) ++
@@ -1485,7 +1489,7 @@ object LlvmEmitter {
   private def double(d: Double): String = f"0x${java.lang.Double.doubleToLongBits(d)}%016X"
 
   /** Runtime functions that take their integers as plain numbers. */
-  private val RawRuntimeVersions: Map[String, String] = Map("arrayGet" -> "array_get_at", "arraySet" -> "array_set_at", "arrayUpdate" -> "array_update_at") ++
+  private val RawRuntimeVersions: Map[String, String] = Map("arrayGet" -> "array_get_at", "arraySet" -> "array_set_at", "arrayUpdate" -> "array_update_at", "bytesGet" -> "bytes_get_at") ++
     List("Get", "Has", "Put", "Update", "Remove").map(f => s"intDict$f" -> s"int_dict_${f.toLowerCase}_at")
 
   /** Constructors that the C runtime builds or inspects. */
@@ -1496,7 +1500,9 @@ object LlvmEmitter {
     ("done", "Region", "Done"), ("cell_read", "Region", "Read"), ("cell_write", "Region", "Write")) ++
     List("Pure", "Raise", "Print", "PrintLine", "ReadLine", "ReadFile", "WriteFile", "GetArgs", "ReplaceFile",
       "CompareReplace", "FoldLines", "ReadBoth", "StreamGroup", "Local", "Host").map(c => (s"io_$c", "IO", c)) ++
-    List("ReadInput", "PrintError", "SetExitCode", "GetEnv", "Now", "AppendFile", "DeleteFile", "ListFiles").map(c => (s"host_$c", "HostOp", c))
+    List("ReadInput", "PrintError", "SetExitCode", "GetEnv", "Now", "AppendFile", "DeleteFile", "ListFiles", "ReadBytes", "WriteBytes",
+      "RandomBytes", "Connect", "Listen", "Accept", "Receive", "Send", "Close").map(c => (s"host_$c", "HostOp", c)) ++
+    List("Failed", "Texts", "Data").map(c => (s"reply_$c", "HostReply", c))
 
   /** The calling convention of `SLOW` functions in `value.c`. */
   private val Slow = {

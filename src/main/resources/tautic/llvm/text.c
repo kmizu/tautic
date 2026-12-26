@@ -89,20 +89,29 @@ V taut_str_concat(V a, V b) {
   taut_str x = taut_str_of(a), y = taut_str_of(b);
   return taut_halves(x, y) ? taut_join_halves(x, y) : taut_concat_room(x, y, 0);
 }
-/* Like taut_str_concat, but takes `a` and extends it in place if nothing else refers to it. */
+/* Adds `y` to `a`, whose content is `x`. It takes `a` and extends it in place if nothing else
+ * refers to it. */
+static V taut_extend(V a, taut_str x, taut_str y) {
+  taut_text *t = PTR(taut_text, a);
+  size_t n = x.n + y.n, room = 0;
+  if (t->head.kind == K_TEXT && !(t->head.flags & F_STATIC) && !atomic_load_explicit(OTHERS(&t->head), memory_order_acquire)) {
+    if (y.n <= taut_text_room(t) - x.n) {
+      memcpy(t->bytes + x.n, y.p, y.n);
+      t->len = n;
+      if (!y.ascii) t->head.tag &= (uint16_t)~F_ASCII;
+      return a;
+    }
+    room = n + n / 2;
+  }
+  V r = taut_concat_room(x, y, room);
+  taut_free(a);
+  return r;
+}
+/* Like taut_str_concat, but takes `a`. */
 V taut_str_append(V a, V b) {
   taut_str x = taut_str_of(a), y = taut_str_of(b);
-  taut_text *t = PTR(taut_text, a);
-  V r;
-  if (taut_halves(x, y)) r = taut_join_halves(x, y);
-  else if (t->head.kind == K_VIEW || t->head.flags & F_STATIC || atomic_load_explicit(OTHERS(&t->head), memory_order_acquire))
-    r = taut_concat_room(x, y, 0);
-  else if (y.n <= taut_text_room(t) - x.n) {
-    memcpy(t->bytes + x.n, y.p, y.n);
-    t->len = x.n + y.n;
-    if (!y.ascii) t->head.tag &= (uint16_t)~F_ASCII;
-    return a;
-  } else r = taut_concat_room(x, y, x.n + y.n + (x.n + y.n) / 2);
+  if (!taut_halves(x, y)) return taut_extend(a, x, y);
+  V r = taut_join_halves(x, y);
   taut_free(a);
   return r;
 }

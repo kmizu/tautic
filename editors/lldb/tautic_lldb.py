@@ -195,6 +195,17 @@ class Reader:
         data = self.memory(start, min(size, TEXT_LIMIT)) if size else b""
         return json.dumps(data.decode("utf-8", "replace"), ensure_ascii=False) + ("…" if size > TEXT_LIMIT else "")
 
+    def raw(self, word, width):
+        """Bytes are stored like a text. They are shown in hexadecimal, as in `Bytes[68 69]`."""
+        kind, _, _ = self.head(word)
+        if kind not in (TEXT, VIEW):
+            raise Unreadable()
+        size = self.word(word + 8)
+        start = word + 16 if kind == TEXT else self.word(word + 24)
+        count = min(size, max(width - 7, 3) // 3)
+        data = self.memory(start, count) if count else b""
+        return "Bytes[" + data.hex(" ") + (" …" if size > count else "") + "]"
+
     def integer(self, word):
         if word & 1:
             return str(signed(word) >> 1)
@@ -226,6 +237,8 @@ class Reader:
             return self.real(word)
         if name == "String":
             return self.text(word)
+        if name == "Bytes" and not word & 1 and self.head(word)[0] != CTOR:
+            return self.raw(word, width)
         if name == "Nat":
             return str(self.natural(word))
         if name == "Unit":

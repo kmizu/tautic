@@ -203,10 +203,10 @@ static FILE *taut_open(V name, int regular) {
   free(path);
   return f;
 }
-/* The whole file as text, or TAUT_NONE. */
-static V taut_slurp(V name, int allow_nul, taut_stop *stop) {
+/* The bytes of a file, or NULL. */
+static taut_text *taut_load(V name, taut_stop *stop) {
   FILE *f = taut_open(name, 1);
-  if (!f) return TAUT_NONE;
+  if (!f) return NULL;
   long size = fseek(f, 0, SEEK_END) ? -1 : ftell(f);
   if (size >= 0) rewind(f);
   /* One more byte, so that the end of the file is seen without growing. */
@@ -226,15 +226,22 @@ static V taut_slurp(V name, int allow_nul, taut_stop *stop) {
     if (feof(f)) { ok = 1; break; }
   }
   if (fclose(f)) ok = 0;
-  if (!ok || !taut_valid(t->bytes, n) || (!allow_nul && memchr(t->bytes, 0, n))) { taut_release(t); return TAUT_NONE; }
+  if (!ok) { taut_release(t); return NULL; }
   t->len = n;
   t->head.tag |= (uint16_t)taut_ascii(t->bytes, n);
-  return VAL(t);
+  return t;
 }
-static int taut_write(V name, V content, int append) {
+/* The whole file as text, or TAUT_NONE. */
+static V taut_slurp(V name, int allow_nul, taut_stop *stop) {
+  taut_text *t = taut_load(name, stop);
+  if (!t) return TAUT_NONE;
+  if (taut_valid(t->bytes, t->len) && (allow_nul || !memchr(t->bytes, 0, t->len))) return VAL(t);
+  taut_release(t);
+  return TAUT_NONE;
+}
+static int taut_store(V name, taut_str s, int append) {
   taut_path_char *path = taut_path(name, "");
-  taut_str s = taut_str_of(content);
-  if (!path || !taut_valid_str(s)) { free(path); return 0; }
+  if (!path) return 0;
 #ifdef _WIN32
 #define OPEN_OUTPUT() _wfopen(path, append ? L"ab" : L"wb")
 #else
@@ -259,6 +266,10 @@ static int taut_write(V name, V content, int append) {
   if (!f) return 0;
   int ok = fwrite(s.p, 1, s.n, f) == s.n;
   return fclose(f) == 0 && ok;
+}
+static int taut_write(V name, V content, int append) {
+  taut_str s = taut_str_of(content);
+  return taut_valid_str(s) && taut_store(name, s, append);
 }
 
 /* Deletes a file or an empty directory. */
