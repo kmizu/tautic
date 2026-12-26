@@ -27,7 +27,7 @@ class UniverseSuite extends FunSuite {
     val mixed = Set("serialChildren", "serialSchedule", "dynamicPool",
       // Actions on sockets beside actions with the state of the server.
       "httpStart", "closeClient", "sendSome", "feedClient", "stepClient", "acceptClient", "serveClient",
-      "serveSockets", "closeSockets", "httpRound", "httpStop", "httpServe")
+      "serveSockets", "closeSockets", "httpRound", "httpStop", "httpServe", "dbTransaction")
     // An axiom holds only where it is declared, so what uses one stays there too.
     val classical = Set("Classical.taut", "Quotient.taut", "Rational.taut")
     val files = Files.list(library).iterator.asScala

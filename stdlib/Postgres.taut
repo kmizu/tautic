@@ -1,0 +1,380 @@
+object Postgres {
+  import Prelude.*
+  import List.*
+  import Sequence.*
+  import String.*
+  import Option.*
+  import Result.*
+  import Math.*
+  import Encoding.*
+  import Host.*
+  import Bytes.*
+  import Sockets.*
+  import AppIO.*
+  import Net.*
+  import PostgresWire.*
+
+  // =========================================================================
+  // A client for PostgreSQL
+  // =========================================================================
+
+  /** `timeout` is the longest time in milliseconds for logging in and for each call. */
+  case class DbConfig(host: String, port: BigInt, user: String, password: String, database: String, timeout: BigInt)
+
+  /** A database on this computer at the usual port. */
+  def dbConfig(own user: String, own password: String, own database: String): DbConfig = {
+    DbConfig("127.0.0.1", 5432, user, password, database, 30000)
+  }
+
+  def urlPart(borrow s: String): Result[String, String] = {
+    resFromOption[String, String](percentDecode(s), "Invalid % in the address")
+  }
+
+  // Ignoring an option such as sslmode=require would be dangerous.
+  def dbOptions(own options: List[String]): Result[String, Unit] = {
+    options match {
+      case [] => Result.Ok(Unit.Mk)
+      case option :: rest =>
+        if (option == "" || option == "sslmode=disable" || option == "sslmode=allow" || option == "sslmode=prefer") dbOptions(rest)
+        else if (strStartsWith(option, "sslmode=")) Result.Err("TLS is not supported yet")
+        else Result.Err("The option is not supported: " ++ option)
+    }
+  }
+
+  /** The configuration in an address such as "postgres://user:password@host:5432/database". */
+  def dbConfigOf(borrow address: String): Result[String, DbConfig] = {
+    val rest = getOrElse[String](strStripPrefix("postgres://", address), getOrElse[String](strStripPrefix("postgresql://", address), ""))
+    val question = getOrElse[Pair[String, String]](strSplitOnce("?", rest), Pair.Mk(rest.clone, ""))
+    val slash = getOrElse[Pair[String, String]](strSplitOnce("/", question.first), Pair.Mk(question.first.clone, ""))
+    val at = getOrElse[Pair[String, String]](strSplitOnce("@", slash.first), Pair.Mk("", slash.first.clone))
+    val login = getOrElse[Pair[String, String]](strSplitOnce(":", at.first), Pair.Mk(at.first.clone, ""))
+    val place = getOrElse[Pair[String, String]](strSplitOnce(":", at.second), Pair.Mk(at.second.clone, "5432"))
+    val port = if (strIsBigInt(place.second)) strToBigInt(place.second) else 0
+    if (login.first == "" || place.first == "" || port < 1 || 65535 < port) Result.Err("The address is not like postgres://user:password@host:5432/database")
+    else dbOptions(strSplit("&", question.second.clone)) match {
+      case Result.Err(reason) => Result.Err(reason)
+      case Result.Ok(_) => urlPart(login.first) match {
+        case Result.Err(reason) => Result.Err(reason)
+        case Result.Ok(user) => urlPart(login.second) match {
+          case Result.Err(reason) => Result.Err(reason)
+          case Result.Ok(password) => urlPart(slash.second) match {
+            case Result.Err(reason) => Result.Err(reason)
+            case Result.Ok(name) => {
+              val database = if (name == "") user.clone else name
+              Result.Ok(DbConfig(place.first.clone, port, user, password, database, 30000))
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** An open connection. Use it for one call at a time. After an error with an empty `code` it is closed. */
+  case class Database(connection: Connection, timeout: BigInt)
+
+  /** Rows with one value for each column. `count` is the number of rows that the statement returned or changed. */
+  case class DbTable(columns: List[DbColumn], rows: List[List[SqlValue]], count: BigInt)
+
+  // =========================================================================
+  // Talking to the server
+  // =========================================================================
+
+  enum PgHeard: Type {
+    case Partial(state: PgState, rest: Bytes)
+    case Finished(result: Result[DbError, PgAnswer])
+  }
+
+  def pgBroken(own error: DbError): PgHeard = { PgHeard.Finished(Result.Err[DbError, PgAnswer](error)) }
+
+  // A server that ends the connection often told why before that.
+  def closedReason(borrow state: PgState, own reason: String): DbError = {
+    state match {
+      case PgState.Answering(answer, _) => answer.error match {
+        case Option.Some(error) => dbFailure(error.message.clone)
+        case Option.None => dbFailure(reason)
+      }
+      case _ => dbFailure(reason)
+    }
+  }
+
+  // Leaves the bytes of an incomplete message as they are, so that the next ones can be added in place.
+  def heardBytes(own state: PgState, own buffer: Bytes): PgRead = {
+    // A false size in the first five bytes is left to `pgFeed`.
+    if (5 < bytesSize(buffer) && 0 < pgMissing(buffer) && pgMissing(buffer) < largestMessage(state)) PgRead.Waits(state, buffer)
+    else pgFeed(state, buffer)
+  }
+
+  def pgHear(borrow connection: Connection, own state: PgState, own before: Bytes, deadline: BigInt): AppIO[PgHeard] = {
+    val socket = connection.clone
+    do {
+      val now <- currentMillis
+      if (deadline <= now) pure(pgBroken(dbFailure("timeout")))
+      else do {
+        // Asks for all of a large message, because every part costs time.
+        val part <- netRead(socket, minBigInt(1048576, maxBigInt(8192, pgMissing(before))), deadline - now)
+        part match {
+          case Result.Err(reason) => pure(pgBroken(closedReason(state, reason)))
+          case Result.Ok(data) =>
+            if (bytesSize(data) == 0) pure(pgBroken(closedReason(state, "closed")))
+            else heardBytes(state, bytesConcat(before, data)) match {
+              case PgRead.Waits(next, rest) => pure(PgHeard.Partial(next, rest))
+              case PgRead.Ends(answer) => pure(PgHeard.Finished(Result.Ok[DbError, PgAnswer](answer)))
+              case PgRead.Fails(error) => pure(pgBroken(error))
+              case PgRead.Says(next, rest, bytes) => do {
+                val sent <- netWrite(socket, bytes, maxBigInt(1, deadline - now))
+                pure(sent match {
+                  case Result.Err(reason) => pgBroken(dbFailure(reason))
+                  case Result.Ok(_) => PgHeard.Partial(next, rest)
+                })
+              }
+            }
+        }
+      }
+    }
+  }
+
+  // Reads up to 2 to the power `doublings` parts.
+  def pgListen(doublings: Nat, own connection: Connection, own state: PgState, own rest: Bytes, deadline: BigInt): AppIO[PgHeard] = {
+    doublings match {
+      case Zero => pgHear(connection, state, rest, deadline)
+      case Succ(fewer) => do {
+        val first <- pgListen(fewer, connection.clone, state, rest, deadline)
+        first match {
+          case PgHeard.Partial(next, more) => pgListen(fewer, connection, next, more, deadline)
+          case PgHeard.Finished(result) => pure(PgHeard.Finished(result))
+        }
+      }
+    }
+  }
+
+  // Sends messages and reads the answer. Closes the connection when both sides may not agree any more.
+  def pgAsk(own db: Database, own state: PgState, own bytes: Bytes): AppIO[Result[DbError, PgAnswer]] = {
+    val timeout = db.timeout
+    val connection = db.connection.clone
+    do {
+      val now <- currentMillis
+      val sent <- netWrite(connection, bytes, timeout)
+      val heard <- (sent match {
+        // The server may have said why it closed the connection, so its messages count more.
+        case Result.Err("timeout") => pure(pgBroken(dbFailure("timeout")))
+        case _ => pgListen(62, connection.clone, state, bytesEmpty, now + timeout)
+      })
+      heard match {
+        case PgHeard.Finished(Result.Ok(answer)) => pure(Result.Ok[DbError, PgAnswer](answer))
+        case PgHeard.Finished(Result.Err(error)) => do {
+          netClose(connection)
+          pure(Result.Err[DbError, PgAnswer](error))
+        }
+        case PgHeard.Partial(_, _) => do {
+          netClose(connection)
+          pure(Result.Err[DbError, PgAnswer](dbFailure("timeout")))
+        }
+      }
+    }
+  }
+
+  /** Connects and logs in. Passwords are checked with SCRAM-SHA-256, so they never leave the program.
+    * The data is not encrypted, because TLS is not supported yet. */
+  def dbOpen(own config: DbConfig): AppIO[Result[DbError, Database]] = {
+    if (hasZero(config.user) || hasZero(config.database)) pure(Result.Err[DbError, Database](dbFailure("Invalid name")))
+    else do {
+      val random <- randomBytes(18)
+      val connected <- netConnect(config.host.clone, config.port, config.timeout)
+      random match {
+        case Option.None => pure(Result.Err[DbError, Database](dbFailure("The system gives no random numbers")))
+        case Option.Some(nonce) => connected match {
+          case Result.Err(reason) => pure(Result.Err[DbError, Database](dbFailure(reason)))
+          case Result.Ok(connection) => {
+            val db = Database(connection, config.timeout)
+            val state = PgState.Starting(config.password.clone, base64Encode(bytesToList(nonce)))
+            do {
+              val answer <- pgAsk(db.clone, state, startupBytes(config.user.clone, config.database.clone))
+              pure(answer match {
+                case Result.Err(error) => Result.Err[DbError, Database](error)
+                case Result.Ok(_) => Result.Ok[DbError, Database](db)
+              })
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** Says goodbye and closes the connection. */
+  def dbClose(own db: Database): AppIO[Unit] = {
+    do {
+      netWrite(db.connection, quitBytes, 1000)
+      netClose(db.connection)
+    }
+  }
+
+  // =========================================================================
+  // Statements
+  // =========================================================================
+
+  def answerError(own answer: PgAnswer): Result[DbError, PgAnswer] = {
+    answer.error.clone match {
+      case Option.Some(error) => Result.Err(error)
+      case Option.None => Result.Ok(answer)
+    }
+  }
+
+  def tableOf(own answer: PgAnswer): DbTable = {
+    answer match {
+      case PgAnswer.Mk(columns, rows, count, _, _) => DbTable(columns, reversed[List[SqlValue]](rows), count)
+    }
+  }
+
+  def tableResult(own asked: Result[DbError, PgAnswer]): Result[DbError, DbTable] = {
+    asked match {
+      case Result.Err(error) => Result.Err(error)
+      case Result.Ok(answer) => answerError(answer) match {
+        case Result.Err(error) => Result.Err(error)
+        case Result.Ok(good) => Result.Ok(tableOf(good))
+      }
+    }
+  }
+
+  def wrongCall(own message: String): Result[DbError, DbTable] = { Result.Err(DbError("22023", message, "")) }
+
+  /** Runs one statement. `$1`, `$2` and so on in the text stand for the parameters. Never put values from
+    * outside into the text itself. */
+  def dbQuery(own db: Database, own sql: String, own parameters: List[SqlValue]): AppIO[Result[DbError, DbTable]] = {
+    if (hasZero(sql)) pure(wrongCall("The statement contains the character U+0000"))
+    else if (65535 < listSize[SqlValue](parameters)) pure(wrongCall("More than 65535 parameters"))
+    else {
+      val bound = bytesConcat(parseBytes(sql), bindBytes(parameters))
+      val whole = bytesConcat(bytesConcat(bytesConcat(bound, describeBytes), executeBytes), syncBytes)
+      do {
+        val asked <- pgAsk(db, PgState.Answering(noAnswer, 0), whole)
+        pure(tableResult(asked))
+      }
+    }
+  }
+
+  // The rows of the last statement that has some, and the tag of the last statement.
+  def pgScript(own db: Database, own sql: String): AppIO[Result[DbError, PgAnswer]] = {
+    do {
+      val asked <- pgAsk(db, PgState.Answering(noAnswer, 0), scriptBytes(sql))
+      pure(resFlatMap[DbError, PgAnswer, PgAnswer](asked, (answer: PgAnswer) => answerError(answer)))
+    }
+  }
+
+  /** Runs statements without parameters, separated by semicolons, such as the definitions of tables.
+    * When one fails, the ones before it are undone too, unless the text has its own BEGIN and COMMIT. */
+  def dbRun(own db: Database, own sql: String): AppIO[Result[DbError, Unit]] = {
+    if (hasZero(sql)) pure(Result.Err[DbError, Unit](DbError("22023", "The statement contains the character U+0000", "")))
+    else do {
+      val asked <- pgScript(db, sql)
+      pure(resMap[DbError, PgAnswer, Unit]((_: PgAnswer) => Unit.Mk, asked))
+    }
+  }
+
+  def bindAll(own rows: List[List[SqlValue]], own out: Bytes): Bytes = {
+    rows match {
+      case [] => bytesConcat(out, flushBytes)
+      case row :: rest => bindAll(rest, bytesConcat(bytesConcat(out, bindBytes(row)), executeBytes))
+    }
+  }
+
+  // The server answers after each group, so that neither side waits for the other with full buffers.
+  def runGroups(own db: Database, own groups: List[List[List[SqlValue]]], own start: Bytes, count: BigInt): AppIO[Result[DbError, BigInt]] = {
+    groups match {
+      case [] => do {
+        val asked <- pgAsk(db, PgState.Answering(noAnswer, 0), bytesConcat(start, syncBytes))
+        pure(tableResult(asked) match {
+          case Result.Err(error) => Result.Err[DbError, BigInt](error)
+          case Result.Ok(_) => Result.Ok[DbError, BigInt](count)
+        })
+      }
+      case group :: rest => {
+        val size = listSize[List[SqlValue]](group)
+        do {
+          val asked <- pgAsk(db.clone, PgState.Answering(noAnswer, size), bindAll(group, start))
+          asked match {
+            case Result.Err(error) => pure(Result.Err[DbError, BigInt](error))
+            case Result.Ok(answer) => answer.error.clone match {
+              case Option.None => runGroups(db, rest, bytesEmpty, count + answer.count)
+              case Option.Some(error) => do {
+                // The server ignores everything up to this message.
+                val synced <- pgAsk(db, PgState.Answering(noAnswer, 0), syncBytes)
+                pure(synced match {
+                  case Result.Err(broken) => Result.Err[DbError, BigInt](broken)
+                  case Result.Ok(_) => Result.Err[DbError, BigInt](error)
+                })
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** Runs one statement for each list of parameters, and returns the number of changed rows. This is much
+    * faster than one call for each. When one fails, all are undone. */
+  def dbRunMany(own db: Database, own sql: String, own rows: List[List[SqlValue]]): AppIO[Result[DbError, BigInt]] = {
+    if (hasZero(sql)) pure(Result.Err[DbError, BigInt](DbError("22023", "The statement contains the character U+0000", "")))
+    else if (listAny[List[SqlValue]]((row: List[SqlValue]) => 65535 < listSize[SqlValue](row), rows.clone)) pure(Result.Err[DbError, BigInt](DbError("22023", "More than 65535 parameters", "")))
+    else runGroups(db, listChunks[List[SqlValue]](500, rows), parseBytes(sql), 0)
+  }
+
+  /** Runs `action` in a transaction. All its changes become visible together when it returns Ok, and are
+    * undone when it returns Err. Do not start another transaction inside. */
+  def dbTransaction[A](own db: Database, own action: Database => AppIO[Result[DbError, A]]): AppIO[Result[DbError, A]] = {
+    do {
+      val begun <- pgScript(db.clone, "BEGIN")
+      begun match {
+        case Result.Err(error) => pure(Result.Err[DbError, A](error))
+        case Result.Ok(_) => do {
+          val result <- action(db.clone)
+          result match {
+            case Result.Err(error) => do {
+              pgScript(db, "ROLLBACK")
+              pure(Result.Err[DbError, A](error))
+            }
+            case Result.Ok(value) => do {
+              val ended <- pgScript(db, "COMMIT")
+              pure(ended match {
+                case Result.Err(error) => Result.Err[DbError, A](error)
+                // This is how the server answers after a statement that failed.
+                case Result.Ok(answer) =>
+                  if (answer.tag == "COMMIT") Result.Ok[DbError, A](value)
+                  else Result.Err[DbError, A](DbError("25P02", "The transaction was undone, because a statement in it had failed", ""))
+              })
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // Values
+  // =========================================================================
+
+  def columnIndex(borrow columns: List[DbColumn], borrow name: String, at: BigInt): Option[BigInt] = {
+    columns match {
+      case [] => Option.None
+      case column :: rest => if (column.name == name) Option.Some(at) else columnIndex(rest, name, at + 1)
+    }
+  }
+
+  /** The value of a row in the column with this name. */
+  def sqlField(borrow table: DbTable, borrow row: List[SqlValue], borrow name: String): Option[SqlValue] = {
+    columnIndex(table.columns, name, 0) match {
+      case Option.None => Option.None
+      case Option.Some(at) => listAt[SqlValue](row, at)
+    }
+  }
+
+  /** The value in the first column of the first row, such as the result of `SELECT count(*)`. */
+  def sqlFirst(borrow table: DbTable): Option[SqlValue] = {
+    table.rows match {
+      case [] => Option.None
+      case row :: _ => listAt[SqlValue](row, 0)
+    }
+  }
+
+  /** A name of a table or column for the text of a statement. Parameters cannot stand for names. */
+  def sqlName(borrow name: String): String = { "\"" ++ strReplace(name, "\"", "\"\"") ++ "\"" }
+}
