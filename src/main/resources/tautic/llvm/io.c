@@ -508,7 +508,8 @@ static TAUT_THREAD taut_start(void *p) {
   taut_launch *a = p;
   exit(taut_main(a->argc, a->argv));
 }
-int main(int argc, char **argv) {
+/* The program defines `main`, which calls this. */
+int taut_main_entry(int argc, char **argv) {
   taut_launch a = { argc, argv };
   taut_thread t;
   size_t size = (size_t)(sizeof(void *) >= 8 ? 1024 : 128) << 20;

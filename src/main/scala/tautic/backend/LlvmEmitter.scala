@@ -107,6 +107,11 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
        |$functions
        |define i64 @taut_program() {
        |$entry}
+       |declare i32 @taut_main_entry(i32, ptr)
+       |define i32 @main(i32 %argc, ptr %argv) {
+       |  %r = call i32 @taut_main_entry(i32 %argc, ptr %argv)
+       |  ret i32 %r
+       |}
        |""".stripMargin + debug.fold("") { d =>
       val table = utf8(d.types) :+ 0.toByte
       s"""@taut_debug_types = constant [${table.length} x i8] c"${table.map(b => f"\\${b & 0xff}%02X").mkString}", !dbg !${d.table}
