@@ -61,6 +61,14 @@ name = "matmul_std"
 path = "programs/matmul/matmul_std.rs"
 
 [[bin]]
+name = "nbody"
+path = "programs/nbody/nbody.rs"
+
+[[bin]]
+name = "nbody_std"
+path = "programs/nbody/nbody_std.rs"
+
+[[bin]]
 name = "primes"
 path = "programs/primes/primes.rs"
 
@@ -75,6 +83,10 @@ path = "programs/sieve/sieve.rs"
 [[bin]]
 name = "sieve_std"
 path = "programs/sieve/sieve_std.rs"
+
+[[bin]]
+name = "spectral"
+path = "programs/spectral/spectral.rs"
 
 [[bin]]
 name = "strbuild"

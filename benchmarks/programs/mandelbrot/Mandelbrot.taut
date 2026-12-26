@@ -3,7 +3,7 @@ object Mandelbrot {
   import List.*
   import AppIO.*
 
-  // Fixed point with 24 fractional bits, because the language has no floating point.
+  // Fixed point with 24 fractional bits. The programs nbody and spectral measure floating point.
   partial def escape(cx: BigInt, cy: BigInt, x: BigInt, y: BigInt, i: BigInt): BigInt = {
     val xx = x * x / 16777216
     val yy = y * y / 16777216

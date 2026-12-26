@@ -35,6 +35,8 @@ PROGRAMS = [
     ("queens", "Queens", 12, 6, "Backtracking"),
     ("interpreter", "Interpreter", 10_000_000, 1_000, "Evaluating a syntax tree"),
     ("matmul", "MatMul", 300, 20, "Matrix product"),
+    ("nbody", "NBody", 1_000_000, 1_000, "Floating point numbers in records"),
+    ("spectral", "Spectral", 1500, 40, "Floating point numbers in arrays"),
     ("sieve", "Sieve", 20, 10, "Updating flags by index"),
     ("strbuild", "StrBuild", 50_000, 500, "Appending to a string"),
     ("linesum", "LineSum", "numbers", "numbers-small", "Reading a file line by line"),

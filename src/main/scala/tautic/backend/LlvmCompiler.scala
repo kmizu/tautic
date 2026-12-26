@@ -7,7 +7,7 @@ import tautic.own.OwnershipReport
 
 /** Compiles to a native executable through LLVM IR. The program has to pass the ownership check. */
 object LlvmCompiler {
-  private val Runtime = List("value", "integer", "text", "system", "io", "collections")
+  private val Runtime = List("value", "integer", "text", "system", "io", "collections", "float")
 
   def runtime: String = Runtime.map { n =>
     scala.util.Using.resource(getClass.getResourceAsStream(s"/tautic/llvm/$n.c"))(in => new String(in.readAllBytes(), StandardCharsets.UTF_8))

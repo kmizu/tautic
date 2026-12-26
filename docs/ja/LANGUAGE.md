@@ -358,6 +358,7 @@ partial def collatzSteps(value: Nat): Nat = {
 | `h :: t`, `xs ++ ys`, `[1, 2, 3]`, `[]` | `List.Cons`、`append`、リストリテラルおよびリストパターン |
 | `xs.length`, `pair.first` | UFCS 呼び出しおよび `case class` フィールド参照 |
 | `0, 1, 2`, `true, false` | `Nat` リテラルおよび `Bool` リテラル。`BigInt` が期待される場所では、リストの中も含めて `1` は `BigInt` になる |
+| `1.5`, `2.0e-7`, `x * y / 2.0`, `x < y` | `import Float.*` の後で使える `Float64` のリテラル、四則演算、比較。[浮動小数点数](DATA_LIBRARY.md#浮動小数点数)を参照 |
 | `do { val x <- act; ... }` | `bind` へ脱糖されるモナディック `do` 構文（`stdlib/IO.taut` 等） |
 
 ## モナディックな `do { ... }` 構文
