@@ -123,9 +123,47 @@ static const char *taut_find(const char *p, size_t n, const char *q, size_t m) {
   return NULL;
 }
 static inline const char *taut_find_in(taut_str a, taut_str b) { return taut_find(a.p, a.n, b.p, b.n); }
+/* The last place that this thread used in a long text that is not ASCII, and the length of the
+ * text. The next place is often near it, so programs can walk through a text by index. Text is
+ * only added at the end, so a place stays right while the block lives. */
+typedef struct { const char *p; uint64_t freed; size_t at, points_n; int64_t index, points; } taut_place;
+static _Thread_local taut_place taut_last_place;
+static taut_place *taut_place_in(taut_str s) {
+  taut_place *l = &taut_last_place;
+  uint64_t freed = atomic_load_explicit(&taut_long_freed, memory_order_relaxed);
+  if (l->p != s.p || l->freed != freed || l->at > s.n) *l = (taut_place){ .p = s.p, .freed = freed };
+  return l;
+}
+static inline int taut_inside(taut_str s, size_t i) { return ((unsigned char)s.p[i] & 0xc0) == 0x80; }
+/* The byte offset of the character `index`, which is not negative, or the size of the text. */
+static size_t taut_seek(taut_str s, int64_t index) {
+  size_t i = 0;
+  int64_t left = index;
+  taut_place *l = s.n >= LONG_TEXT ? taut_place_in(s) : NULL;
+  if (l && index > l->index / 2) { i = l->at; left = index - l->index; }
+  for (; left < 0; left++) do --i; while (i && taut_inside(s, i));
+  for (; left > 0 && i < s.n; left--) do ++i; while (i < s.n && taut_inside(s, i));
+  if (l) { l->at = i; l->index = index - left; }
+  return i;
+}
+/* The number of characters before a byte offset where a character starts. */
+static int64_t taut_index_at(taut_str s, size_t i) {
+  if (s.n < LONG_TEXT) return taut_points(s.p, i);
+  taut_place *l = taut_place_in(s);
+  l->index = i >= l->at ? l->index + taut_points(s.p + l->at, i - l->at)
+    : i > l->at / 2 ? l->index - taut_points(s.p + i, l->at - i) : taut_points(s.p, i);
+  l->at = i;
+  return l->index;
+}
+static int64_t taut_count(taut_str s) {
+  if (s.n < LONG_TEXT) return taut_points(s.p, s.n);
+  taut_place *l = taut_place_in(s);
+  if (l->points_n != s.n) { l->points = taut_points(s.p, s.n); l->points_n = s.n; }
+  return l->points;
+}
 V taut_str_len(V a) {
   taut_str s = taut_str_of(a);
-  return WORD(s.ascii ? (int64_t)s.n : taut_points(s.p, s.n));
+  return WORD(s.ascii ? (int64_t)s.n : taut_count(s));
 }
 int taut_str_eq(V a, V b) {
   taut_str x = taut_str_of(a), y = taut_str_of(b);
@@ -139,16 +177,14 @@ int taut_str_starts_with(V a, V b) {
 V taut_str_index_of(V a, V b) {
   taut_str s = taut_str_of(a);
   const char *hit = taut_find_in(s, taut_str_of(b));
-  return WORD(!hit ? -1 : s.ascii ? hit - s.p : taut_points(s.p, (size_t)(hit - s.p)));
+  return WORD(!hit ? -1 : s.ascii ? hit - s.p : taut_index_at(s, (size_t)(hit - s.p)));
 }
 static size_t taut_offset(taut_str s, V index) {
   if (!IS_WORD(index)) return PTR(taut_head, index)->tag ? 0 : s.n;
   int64_t left = (int64_t)index >> 1;
   if (left <= 0) return 0;
   if (s.ascii) return (uint64_t)left < s.n ? (size_t)left : s.n;
-  size_t i = 0;
-  for (; left > 0 && i < s.n; left--) do ++i; while (i < s.n && ((unsigned char)s.p[i] & 0xc0) == 0x80);
-  return i;
+  return taut_seek(s, left);
 }
 V taut_str_slice(V a, V from, V to) {
   taut_str s = taut_str_of(a);

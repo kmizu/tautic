@@ -65,6 +65,7 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [Records](../../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | 列名は完全一致。空の列名、重複、列数の不一致を拒否。引用符内の改行をまたいでもヘッダを 1 件目として数える。 |
 | [Json](../../stdlib/Json.taut) | `jsonParse`、`jsonParseBounded`、`jsonEncode`、`jObj`、`jArr`、`jDecimal`、`jScaled` | JSON を読み書きする。[JSON](#json)を参照。 |
 | [JsonDecode](../../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | JSON を自分の型に変換する。取得対象のキーの重複を拒否し、欠落と null を区別。エラー箇所は JSON Pointer で表示。 |
+| [Regex](../../stdlib/Regex.taut) | `regexChecked`、`regexOf`、`regexWholeOf`、`regexTest`、`regexFind`、`regexFindAll`、`regexReplace`、`regexSplit`、`regexGroup`、`regexNamed`、`regexEscape` | パターンで文字列を検索し、置き換える。[正規表現](#正規表現)を参照。 |
 
 ### 整列
 
@@ -87,6 +88,25 @@ def ranking(players: List[Player]): List[Player] = {
 数値は正確に扱います。`12` は `JInt(12)`、`1.50` は `JDecimal(150, -2)` になり、書き出すと `1.50` に戻ります。`jScaled(2, value)` と `decodeScaled(2, value)` は、`12.5` のような金額を `1250` として読みます。割り切れないときは、丸めずに失敗します。
 
 `"\ud83d"` のような、サロゲートペアの片方だけの文字列はエラーです。文字列の中の改行などの制御文字は、RFC 8259 では禁止されていますが、受け付けます。
+
+### 正規表現
+
+```scala
+def date: Regex = { regexChecked("(?<year>\\d{4})-(?<month>\\d\\d)", by { refl }) }
+
+def years(text: String): List[String] = {
+  map[RegexMatch, String]((m: RegexMatch) => getOrElse(regexNamed(date, m, "year"), ""), regexFindAll(date, text))
+}
+```
+
+`regexChecked` は、プログラムの検査中にパターンを読みます。パターンの間違いはコンパイルエラーになります。実行時に決まるパターンは `regexOf` で読みます。エラーには位置が入ります。`regexWholeOf` は、文字列全体と一致するパターンを作ります。
+
+1 回の検索にかかる時間は、どのパターンでも、文字列の長さとパターンの大きさの積に比例します。すべての一致を探す `regexFindAll`、`regexReplace`、`regexSplit` は、一致のたびに検索を 1 回行います。グループの参照（`\1`）と前後の条件（`(?=...)`）は、この性質を壊すのでエラーになります。
+
+- 使える書き方: `.`、`[a-z]`、`[^a-z]`、`\d \w \s` と `\D \W \S`、`* + ? {2} {2,} {2,5}` と `?` を付けた最短一致、`|`、`(...)`、`(?:...)`、`(?<name>...)`、`^ $ \A \z \b \B`、`\n \r \t \f \v`、`\x41`、`\u00e9`、`\x{1F600}`。
+- フラグ `(?i)`、`(?m)`、`(?s)` は、パターンの先頭でだけ使えます。
+- `\d`、`\w`、`\s`、`\b`、`(?i)` はASCII だけを扱います。`$` は文字列の終わりだけに一致し、`(?m)` を付けると各行の終わりにも一致します。
+- 最も左の一致を選びます。同じ位置では先に書いた候補を選ぶので、`a|ab` は `ab` の中の `a` を見つけます。位置はコードポイントで数えます。
 
 ### 配列と辞書
 

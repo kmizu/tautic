@@ -52,6 +52,14 @@ object Result {
     }
   }
 
+  /** The value of a result that is known to be Ok: resValue(r)(by { refl }). */
+  def resValue[E: Type, A: Type](own r: Result[E, A]): (resIsOk[E, A](r) === true) => A = {
+    r match {
+      case Result.Ok(v) => (valid: true === true) => v
+      case Result.Err(_) => (valid: false === true) => absurd[A](by { discriminate(valid) })
+    }
+  }
+
   def resOrElse[E: Type, A: Type](own r: Result[E, A], own fallback: Result[E, A]): Result[E, A] = {
     r match {
       case Result.Ok(v) => Result.Ok[E, A](v)

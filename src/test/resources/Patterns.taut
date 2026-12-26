@@ -1,0 +1,70 @@
+object Patterns {
+  import Prelude.*
+  import List.*
+  import Nat.*
+  import String.*
+  import Result.*
+  import Option.*
+  import Sequence.*
+  import CodePoints.*
+  import Regex.*
+
+  def groupText(group: Option[String]): String = {
+    group match {
+      case Option.Some(text) => s"<${text}>"
+      case Option.None => "-"
+    }
+  }
+
+  def shown(m: RegexMatch): String = {
+    s"${m.start}:${m.end}" ++ strJoin("", map[Option[String], String]((g: Option[String]) => groupText(g), m.groups))
+  }
+
+  def all(pattern: String, text: String): String = {
+    regexOf(pattern) match {
+      case Result.Err(e) => e
+      case Result.Ok(re) => strJoin(" ", map[RegexMatch, String]((m: RegexMatch) => shown(m), regexFindAll(re, text)))
+    }
+  }
+
+  def date: Regex = { regexChecked("(?<year>\\d{4})-(?P<month>\\d\\d?)", by { refl }) }
+
+  def month(m: RegexMatch): String = {
+    getOrElse[String](regexNamed(date, m, "month"), "?") ++ "/" ++ getOrElse[String](regexNamed(date, m, "year"), "?")
+  }
+
+  def errors: List[String] = {
+    map[String, String]((p: String) => all(p, ""), ["(a", "a)", "*a", "a**", "[a", "[z-a]", "[[:alpha:]]", "\\q", "\\1", "\\p{L}",
+      "a{3,2}", "(?=a)", "(?<!a)", "a(?i)", "(?<1>a)", "(?<n>a)(?<n>b)", "\\", "\\x{110000}", "\\xg0", "(a{1000}){1000}"])
+  }
+
+  // Numbers that look random but are the same in every run.
+  def nextNumber(n: BigInt): BigInt = { (n * 1103515245 + 12345) % 2147483648 }
+
+  // Reads long texts at many places, while each text grows and its predecessors are freed.
+  def walk(steps: Nat, seed: BigInt, own text: String, sum: BigInt): BigInt = {
+    steps match {
+      case Nat.Zero => sum
+      case Nat.Succ(left) => {
+        val at = seed / 7 % (strLen(text) + 2)
+        val part = strSlice(text, at, at + seed % 5)
+        val near = strCodeAt(text, at + 3) + strCodeAt(text, at) + strIndexOf(text, part) + strLen(part)
+        val longer = if (seed % 11 == 0) strSlice(text, seed % 90, strLen(text)) ++ "ü" else text ++ part
+        walk(left, nextNumber(seed), longer, (sum * 31 + near) % 1000000007)
+      }
+    }
+  }
+
+  def main: String = {
+    val long = strRepeat(400, "aé漢😀x\n")
+    strJoin("\n", errors ++ [
+      all("(a|ab)(c|bcd)(d*)", "abcd"), all("(?i)[a-c]+É", "xABcÉ"), all("(?m)^.*$", "é\n\ncd"), all("(?s)a.b", "a\nb"),
+      all("[^\\d\\s]+?x|[\\]a-]", "12 abxx a-]"), all("\\bfoo\\B|\\x41\\x{1F600}\\u00e9", "foo food A😀é"), all("a{,2}{1}{", "a{,2}{"),
+      regexReplace(date, (m: RegexMatch) => month(m), "from 2025-12 to 2026-1."),
+      strJoin("|", regexSplit(regexChecked("\\s*;\\s*", by { refl }), "a ; b;;c")),
+      all(regexEscape("1+1=(2)?"), "is 1+1=(2)?"),
+      s"${listSize[RegexMatch](regexFindAll(regexChecked("(?m)[漢é]😀?.$", by { refl }), long.clone))}",
+      s"${walk(300, 17, long, 0)}"
+    ])
+  }
+}
