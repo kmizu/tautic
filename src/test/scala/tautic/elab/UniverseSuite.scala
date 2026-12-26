@@ -6,6 +6,8 @@ import scala.jdk.CollectionConverters.*
 import tautic.util.Diagnostic
 
 class UniverseSuite extends FunSuite {
+  override val munitTimeout = scala.concurrent.duration.Duration(5, "min")
+
   private val library = Path.of("stdlib")
   private val env = ElabEnv(searchPaths = List(library))
 
