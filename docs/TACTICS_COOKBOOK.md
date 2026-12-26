@@ -265,6 +265,11 @@ property windowBound(x: Nat, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = by {
   omega
 }
 
+// On `BigInt`, `omega` also multiplies out and uses products of two inequalities.
+property scaled(rate: BigInt, low: BigInt, high: BigInt, positive: 0 <= rate, order: low <= high): rate * low <= rate * high = by {
+  omega
+}
+
 property congruenceChain(f: Nat => Nat, a: Nat, b: Nat, c: Nat, h1: a === b, h2: f(b) === c):
   f(f(a)) === f(c) = by {
   cc

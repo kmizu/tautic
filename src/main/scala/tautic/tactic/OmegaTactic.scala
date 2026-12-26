@@ -50,6 +50,9 @@ object OmegaTactic {
         return Right((env, state.replaceHead(Nil, _ => zProof, state.nextGoalId)))
       case None => ()
     }
+    def unproved = Left(Diagnostic(Diagnostic.Severity.Error, "T071", s"'omega' could not prove goal:\n${goal.formatHuman(env.kernelEnv)}", span))
+    if (!ArithTactic.hasRequiredProperties(env.kernelEnv) && ZOmegaTactic.isAboutIntegers(env.kernelEnv, goal.localCtx, goal.targetType))
+      return unproved
     if (!ArithTactic.hasRequiredProperties(env.kernelEnv)) {
       return Left(Diagnostic(Diagnostic.Severity.Error, "T070", "'omega' requires Nat algebra rules (import Nat.*)", span))
     }
@@ -69,14 +72,7 @@ object OmegaTactic {
       case Some(proof) =>
         Right((env, state.replaceHead(Nil, _ => proof, state.nextGoalId)))
       case None =>
-        Left(
-          Diagnostic(
-            Diagnostic.Severity.Error,
-            "T071",
-            s"'omega' could not prove goal:\n${goal.formatHuman(env.kernelEnv)}",
-            span
-          )
-        )
+        unproved
     }
   }
 

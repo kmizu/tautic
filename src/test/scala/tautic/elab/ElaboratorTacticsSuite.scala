@@ -901,4 +901,26 @@ class ElaboratorTacticsSuite extends FunSuite {
       """.stripMargin)
     assert(!named.code.startsWith("K"), named.code)
   }
+
+  test("omega proves facts about products of BigInt, also without Nat") {
+    val env = checkOk("""
+        |import Prelude.*
+        |
+        |property commute(x: BigInt, y: BigInt): x * y === y * x = by { arith }
+        |property twoSquares(a: BigInt, b: BigInt, c: BigInt, d: BigInt):
+        |  (a * a + b * b) * (c * c + d * d) === (a * c - b * d) * (a * c - b * d) + (a * d + b * c) * (a * d + b * c) = by { omega }
+        |property positive(x: BigInt, y: BigInt, h: 0 < x, k: 0 < y): 0 < x * y = by { omega }
+        |property square(x: BigInt): 0 <= x * x = by {
+        |  cases(0 <= x, h) { case True => omega  case False => omega }
+        |}
+        |property means(x: BigInt, y: BigInt): 2 * x * y <= x * x + y * y = by {
+        |  have(h: 0 <= (x - y) * (x - y)) { exact(square(x - y)) }
+        |  omega
+        |}
+      """.stripMargin)
+    assertEquals(env.kernelEnv.allAxiomsUsed, Set.empty[String])
+    val sign = "import Prelude.*\nproperty wrong(x: BigInt, y: BigInt, h: x < 0, k: 0 < y): 0 < x * y = by { omega }"
+    assertEquals(checkFails(sign).code, "T071")
+    assertEquals(checkFails("import Prelude.*\nproperty wrong(x: BigInt): x * x === x = by { arith }").code, "T062")
+  }
 }

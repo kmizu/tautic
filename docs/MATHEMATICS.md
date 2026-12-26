@@ -52,6 +52,23 @@ Both distributive laws connect the two operations. Follow `fieldZeroProduct` bac
 
 [BinaryField.taut](https://kmizu.github.io/tautic/playground/?file=examples/BinaryField.taut) constructs the two-element field with XOR and AND. Its final proof specializes the abstract zero-product lemma. Try changing the else branch of XOR to x. The identity law fails before the field can be constructed.
 
+## Rings and `ring`
+
+[Ring.taut](../stdlib/Ring.taut) declares `CommRing[A]`, a trait for addition and multiplication that follow the usual laws, with a `given` for `BigInt`. The tactic `ring` proves every equation that follows from these laws, for any type with a `CommRing`:
+
+```scala
+import Ring.*
+
+property twoSquares[A](using r: CommRing[A])(a: A, b: A, c: A, d: A):
+  a.times(a).plus(b.times(b)).times(c.times(c).plus(d.times(d))) ===
+    a.times(c).plus(b.times(d).negate).times(a.times(c).plus(b.times(d).negate))
+      .plus(a.times(d).plus(b.times(c)).times(a.times(d).plus(b.times(c)))) = by {
+  ring
+}
+```
+
+The library proves that the comparison behind `ring` is correct (`byRing`), so the tactic adds nothing to trust. On `BigInt`, `omega` also proves inequalities between polynomials, such as `0 <= x * y` from `0 <= x` and `0 <= y`.
+
 ## Classical logic and quotients
 
 [Classical.taut](../stdlib/Classical.taut) declares three axioms. Nothing else in the standard library uses them, except [Quotient.taut](../stdlib/Quotient.taut).

@@ -88,7 +88,29 @@ def comparison (factor c : Int) (op : Cmp) (b : Bool) : Bool :=
   let cert := farkas t [] []
   simple cert && Linear.infer (fun _ => none) 1 cert == some t
 
+-- From s·x ≤ 0 and t·y ≤ 0 to u·(y·x) ≤ c, with the factors in the other order.
+def product (s t w u c : Int) : Bool :=
+  let x := Term.var 2
+  let y := Term.var 1
+  let times (a b : Term) := intOp .mul [a,b]
+  let h := apps (ind "And") [leT (times (intLit s) x) (intLit 0),leT (times (intLit t) y) (intLit 0)]
+  let goal := leT (times (intLit u) (times y x)) (intLit c)
+  let cert := farkas goal [(.var 0,w)] []
+  let Γ : Linear.Context := fun i => if i == 0 then some h else none
+  simple cert && Linear.infer Γ 2 cert == some goal
+
 end RawArithmetic
+
+def products (out : IO.FS.Handle) : IO Unit := do
+  for s in ([-1,2] : List Int) do
+    for t in ([-1,2] : List Int) do
+      for w in ([-1,0,1] : List Int) do
+        for u in ([-4,-2,-1,1,2,4] : List Int) do
+          for c in ([-1,0,1] : List Int) do
+            let answer := RawArithmetic.product s t w u c
+            unless answer == (w == 1 && u == -(s*t) && c ≥ 0) do
+              throw (IO.userError s!"Raw product disagreement at {s} {t} {w} {u} {c}")
+            row out s!"prod {s} {t} {w} {u} {c}" answer
 
 def linear (out : IO.FS.Handle) : IO Unit := do
   let x : Lin 1 := .term 1 (.const 0)
@@ -144,6 +166,7 @@ def main (args : List String) : IO Unit := do
   primitives out
   linear out
   comparisons out
+  products out
   logical out
   out.putStrLn "end"
   out.flush
