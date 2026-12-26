@@ -4,11 +4,15 @@ import scala.util.boundary
 import scala.util.boundary.break
 
 /**
- * Minimal, self-contained Trusted Kernel verifier for Farkas linear integer certificates (`Term.ZFarkas`).
+ * Minimal, self-contained Trusted Kernel verifier for Farkas integer certificates (`Term.ZFarkas`).
+ *
+ * Both sides of a comparison are read as polynomials, and a certificate combines them linearly.
+ * `verification/lean/Tautic/KernelLinear.lean` proves that reading a term this way keeps its value.
  *
  * Soundness guarantee:
  * - Every hypothesis proof in `witnesses` is independently type-checked by `TypeChecker`.
  * - Every inequality witness (`L <= R`) MUST have a non-negative `BigInt` multiplier (`weight >= 0`).
+ * - A witness may also prove two inequalities `P and Q`. It then stands for the product of `P` and `Q`.
  * - Exact `BigInt` linear combination proves `sum <= 0`, which soundly implies:
  *     * `False` when `sum` is a positive constant `c > 0` (`c <= 0` contradiction);
  *     * `target <= 0` when `sum.coeffs == target.coeffs && sum.constVal >= target.constVal`;
@@ -18,7 +22,13 @@ import scala.util.boundary.break
  */
 object ZFarkasVerifier {
 
-  final case class LinExpr(constVal: BigInt, coeffs: Map[Term, BigInt]) {
+  /** A product of terms: how often each term occurs in it. It is never empty. */
+  type Monomial = Map[Term, Int]
+
+  /** A product with more terms than this is not multiplied out, and the certificate is rejected. */
+  private val maxTerms = 4096
+
+  final case class LinExpr(constVal: BigInt, coeffs: Map[Monomial, BigInt]) {
     def isZeroCoeffs: Boolean = coeffs.isEmpty
 
     def unary_- : LinExpr =
@@ -38,12 +48,20 @@ object ZFarkasVerifier {
     def scale(factor: BigInt): LinExpr =
       if (factor == 0) LinExpr.Zero
       else LinExpr(constVal * factor, coeffs.view.mapValues(_ * factor).toMap)
+
+    /** The product, unless it is too large. */
+    def *(other: LinExpr): Option[LinExpr] =
+      Option.when(coeffs.size.toLong * other.coeffs.size <= maxTerms) {
+        val products = for ((a, x) <- coeffs.iterator; (b, y) <- other.coeffs.iterator)
+          yield LinExpr(BigInt(0), Map(b.foldLeft(a) { case (all, (t, n)) => all.updated(t, all.getOrElse(t, 0) + n) } -> x * y))
+        products.foldLeft(scale(other.constVal) + LinExpr(BigInt(0), other.coeffs).scale(constVal))(_ + _)
+      }
   }
 
   object LinExpr {
     val Zero: LinExpr = LinExpr(BigInt(0), Map.empty)
     def const(v: BigInt): LinExpr = LinExpr(v, Map.empty)
-    def atom(t: Term): LinExpr = LinExpr(BigInt(0), Map(stripNames(t) -> BigInt(1)))
+    def atom(t: Term): LinExpr = LinExpr(BigInt(0), Map(Map(stripNames(t) -> 1) -> BigInt(1)))
   }
 
   private enum LinConstraint {
@@ -88,15 +106,30 @@ object ZFarkasVerifier {
       )
   }
 
-  def linearize(term: Term): LinExpr = term match {
-    case Term.ZLit(c)                       => LinExpr.const(c)
-    case Term.ZOp(ZPrimOp.Neg, List(a))     => -linearize(a)
-    case Term.ZOp(ZPrimOp.Add, List(a, b))  => linearize(a) + linearize(b)
-    case Term.ZOp(ZPrimOp.Sub, List(a, b))  => linearize(a) - linearize(b)
-    case Term.ZOp(ZPrimOp.Mul, List(Term.ZLit(c), b)) => linearize(b).scale(c)
-    case Term.ZOp(ZPrimOp.Mul, List(a, Term.ZLit(c))) => linearize(a).scale(c)
-    case other                              => LinExpr.atom(other)
+  /** `term` as a polynomial. There is none if multiplying it out gives too many terms. */
+  def linearize(term: Term): Option[LinExpr] = term match {
+    case Term.ZLit(c)                      => Some(LinExpr.const(c))
+    case Term.ZOp(ZPrimOp.Neg, List(a))    => linearize(a).map(-_)
+    case Term.ZOp(ZPrimOp.Add, List(a, b)) => both(a, b).map(_ + _)
+    case Term.ZOp(ZPrimOp.Sub, List(a, b)) => both(a, b).map(_ - _)
+    case Term.ZOp(ZPrimOp.Mul, List(a, b)) => both(a, b).flatMap(_ * _)
+    case other                             => Some(LinExpr.atom(other))
   }
+
+  private def both(a: Term, b: Term): Option[(LinExpr, LinExpr)] =
+    for (x <- linearize(a); y <- linearize(b)) yield (x, y)
+
+  /** A comparison `op(a, b)` that is true or false, as an expression that is at most zero. */
+  def bound(op: ZPrimOp, a: Term, b: Term, expected: Boolean): Option[LinExpr] =
+    both(a, b).flatMap { (x, y) =>
+      (op, expected) match {
+        case (ZPrimOp.Le, true)  => Some(x - y)
+        case (ZPrimOp.Le, false) => Some(y - x + LinExpr.const(1))
+        case (ZPrimOp.Lt, true)  => Some(x - y + LinExpr.const(1))
+        case (ZPrimOp.Lt, false) => Some(y - x)
+        case _                   => None
+      }
+    }
 
   private val TrueCtor: Term = Term.Ctor("Bool", "True")
   private val FalseCtor: Term = Term.Ctor("Bool", "False")
@@ -112,25 +145,30 @@ object ZFarkasVerifier {
 
   private def classifyHypothesis(kernelEnv: KernelEnv, localCtx: LocalCtx, rawTy: Term): Option[LinConstraint] = {
     val norm = NbE.normalize(kernelEnv, localCtx, rawTy)
-    val (head, args) = Term.splitApps(norm)
-    head match {
-      case Term.Ind("Eq") if args.length == 3 =>
-        val eqTy = NbE.normalize(kernelEnv, localCtx, args(0))
-        if (eqTy == Term.ZType) {
-          Some(LinConstraint.EqZero(linearize(args(1)) - linearize(args(2))))
-        } else if (eqTy == Term.Ind("Bool")) {
-          parseBoolOpEq(args(1), args(2)).orElse(parseBoolOpEq(args(2), args(1))).flatMap {
-            case (ZPrimOp.Le, a, b, true)  => Some(LinConstraint.LeZero(linearize(a) - linearize(b)))
-            case (ZPrimOp.Le, a, b, false) => Some(LinConstraint.LeZero(linearize(b) - linearize(a) + LinExpr.const(1)))
-            case (ZPrimOp.Lt, a, b, true)  => Some(LinConstraint.LeZero(linearize(a) - linearize(b) + LinExpr.const(1)))
-            case (ZPrimOp.Lt, a, b, false) => Some(LinConstraint.LeZero(linearize(b) - linearize(a)))
-            case (ZPrimOp.Eq, a, b, true)  => Some(LinConstraint.EqZero(linearize(a) - linearize(b)))
-            case _                         => None
-          }
-        } else None
-      case _ => None
+    Term.splitApps(norm) match {
+      case (Term.Ind("And"), List(left, right)) if kernelEnv.primitiveAnd =>
+        // Two expressions that are at most zero have a product that is at least zero.
+        (classifyComparison(kernelEnv, localCtx, left), classifyComparison(kernelEnv, localCtx, right)) match {
+          case (Some(LinConstraint.LeZero(x)), Some(LinConstraint.LeZero(y))) => (x * y).map(p => LinConstraint.LeZero(-p))
+          case _ => None
+        }
+      case _ => classifyComparison(kernelEnv, localCtx, norm)
     }
   }
+
+  private def classifyComparison(kernelEnv: KernelEnv, localCtx: LocalCtx, norm: Term): Option[LinConstraint] =
+    Term.splitApps(norm) match {
+      case (Term.Ind("Eq"), List(ty, left, right)) =>
+        val eqTy = NbE.normalize(kernelEnv, localCtx, ty)
+        if (eqTy == Term.ZType) both(left, right).map((x, y) => LinConstraint.EqZero(x - y))
+        else if (eqTy == Term.Ind("Bool"))
+          parseBoolOpEq(left, right).orElse(parseBoolOpEq(right, left)).flatMap {
+            case (ZPrimOp.Eq, a, b, true) => both(a, b).map((x, y) => LinConstraint.EqZero(x - y))
+            case (op, a, b, expected)     => bound(op, a, b, expected).map(LinConstraint.LeZero(_))
+          }
+        else None
+      case _ => None
+    }
 
   private def classifyTarget(kernelEnv: KernelEnv, localCtx: LocalCtx, rawTarget: Term): Option[TargetKind] = {
     val norm = NbE.normalize(kernelEnv, localCtx, rawTarget)
@@ -138,30 +176,23 @@ object ZFarkasVerifier {
       case Term.Ind("False") => Some(TargetKind.TFalse)
       case Term.Pi(_, dom, Term.Ind("False")) =>
         // `Not(Eq[BigInt, A](B))` after unfolding `Not`
-        val (h, as) = Term.splitApps(NbE.normalize(kernelEnv, localCtx, dom))
-        h match {
-          case Term.Ind("Eq") if as.length == 3 && NbE.normalize(kernelEnv, localCtx, as(0)) == Term.ZType =>
-            Some(TargetKind.TNeq(linearize(as(1)), linearize(as(2))))
+        Term.splitApps(NbE.normalize(kernelEnv, localCtx, dom)) match {
+          case (Term.Ind("Eq"), List(ty, a, b)) if NbE.normalize(kernelEnv, localCtx, ty) == Term.ZType =>
+            both(a, b).map(TargetKind.TNeq(_, _))
           case _ => None
         }
       case _ =>
-        val (head, args) = Term.splitApps(norm)
-        head match {
-          case Term.Ind("Eq") if args.length == 3 =>
-            val eqTy = NbE.normalize(kernelEnv, localCtx, args(0))
-            if (eqTy == Term.ZType) {
-              Some(TargetKind.TEq(linearize(args(1)), linearize(args(2))))
-            } else if (eqTy == Term.Ind("Bool")) {
-              parseBoolOpEq(args(1), args(2)).orElse(parseBoolOpEq(args(2), args(1))).map {
-                case (ZPrimOp.Le, a, b, true)  => TargetKind.TLeZero(linearize(a) - linearize(b))
-                case (ZPrimOp.Le, a, b, false) => TargetKind.TLeZero(linearize(b) - linearize(a) + LinExpr.const(1))
-                case (ZPrimOp.Lt, a, b, true)  => TargetKind.TLeZero(linearize(a) - linearize(b) + LinExpr.const(1))
-                case (ZPrimOp.Lt, a, b, false) => TargetKind.TLeZero(linearize(b) - linearize(a))
-                case (ZPrimOp.Eq, a, b, true)  => TargetKind.TEq(linearize(a), linearize(b))
-                case (ZPrimOp.Eq, a, b, false) => TargetKind.TNeq(linearize(a), linearize(b))
-                case _                         => TargetKind.TFalse // unreachable for returnsBool
+        Term.splitApps(norm) match {
+          case (Term.Ind("Eq"), List(ty, left, right)) =>
+            val eqTy = NbE.normalize(kernelEnv, localCtx, ty)
+            if (eqTy == Term.ZType) both(left, right).map(TargetKind.TEq(_, _))
+            else if (eqTy == Term.Ind("Bool"))
+              parseBoolOpEq(left, right).orElse(parseBoolOpEq(right, left)).flatMap {
+                case (ZPrimOp.Eq, a, b, true)  => both(a, b).map(TargetKind.TEq(_, _))
+                case (ZPrimOp.Eq, a, b, false) => both(a, b).map(TargetKind.TNeq(_, _))
+                case (op, a, b, expected)      => bound(op, a, b, expected).map(TargetKind.TLeZero(_))
               }
-            } else None
+            else None
           case _ => None
         }
     }
@@ -191,7 +222,7 @@ object ZFarkasVerifier {
             Left(
               KernelError(
                 "K035",
-                s"Invalid ZFarkas certificate: witness does not have a linear BigInt constraint type: '${Pretty.show(hypTy, localCtx.names)}'"
+                s"Invalid ZFarkas certificate: witness does not have a BigInt constraint type: '${Pretty.show(hypTy, localCtx.names)}'"
               )
             )
           )
@@ -224,7 +255,7 @@ object ZFarkasVerifier {
           Left(
             KernelError(
               "K035",
-              s"ZFarkas target is not a recognized linear BigInt proposition: '${Pretty.show(targetProp, localCtx.names)}'"
+              s"ZFarkas target is not a recognized BigInt proposition: '${Pretty.show(targetProp, localCtx.names)}'"
             )
           )
       }

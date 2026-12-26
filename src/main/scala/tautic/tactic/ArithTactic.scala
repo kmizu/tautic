@@ -40,6 +40,30 @@ object ArithTactic {
 
   def solve(env: ElabEnv, state: ProofState, span: Span): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head
+    val equation = Tactics.extractEqGoal(env.kernelEnv, goal.localCtx, goal.targetType)
+      .map { case (ty, left, right) => (NbE.normalize(env.kernelEnv, goal.localCtx, ty), left, right) }
+    def finish(proof: Option[Term], otherwise: String) =
+      proof.map(p => (env, state.replaceHead(Nil, _ => p, state.nextGoalId)))
+        .toRight(Diagnostic(Diagnostic.Severity.Error, "T062", otherwise, span))
+    equation match {
+      case Some((Term.ZType, _, _)) =>
+        return finish(ZOmegaTactic.solveGoal(env.kernelEnv, goal.localCtx, goal.targetType),
+          "'arith' could not prove this equality of BigInt polynomials")
+      case Some((ty, left, right)) if ty != NatType =>
+        // The operations of a given are visible only as long as nothing is computed.
+        val (written, l, r) = Term.splitApps(goal.targetType) match {
+          case (Term.Ind("Eq"), List(t, a, b)) => (t, a, b)
+          case _ => (ty, left, right)
+        }
+        val ring = if (RingTactic.isAvailable(env)) RingTactic.ringOf(env, goal.localCtx, written) else None
+        ring match {
+          case Some(laws) =>
+            return finish(RingTactic.prove(env, goal.localCtx, goal.targetType, laws, written, l, r),
+              "'ring' could not prove this equation. It has to follow from the laws of a commutative ring alone")
+          case None => ()
+        }
+      case _ => ()
+    }
     val missing = RequiredProperties.filterNot(env.kernelEnv.contains)
     if (missing.nonEmpty) {
       return Left(
@@ -60,8 +84,9 @@ object ArithTactic {
             Diagnostic(
               Diagnostic.Severity.Error,
               "T061",
-              s"'arith' applies to Nat equalities, found equality on '${Pretty.show(eqTypeNorm, goal.localCtx.names)}'",
-              span
+              s"'arith' applies to equalities of Nat, BigInt and types with a given CommRing, found equality on '${Pretty.show(eqTypeNorm, goal.localCtx.names)}'",
+              span,
+              hint = Some("Import Ring.* and declare a 'given' of CommRing for the type")
             )
           )
         }
@@ -85,7 +110,7 @@ object ArithTactic {
         }
 
       case None =>
-        Left(Diagnostic(Diagnostic.Severity.Error, "T061", "'arith' requires a Nat equality goal ('===')", span))
+        Left(Diagnostic(Diagnostic.Severity.Error, "T061", "'arith' requires an equality of Nat or BigInt ('===')", span))
     }
   }
 

@@ -111,7 +111,7 @@ Real production programs use fixed-width machine integers (`Int32`, `Int64`, `UI
 Tautic supports them with **Approach B (Minimal Kernel `BigInt` + Zero-Axiom `stdlib/MachineInt.taut`)**:
 
 1. **Primitive arbitrary-precision integer `BigInt`**: O(1) kernel evaluation (`BigInt`), signed literals with `_` separators (`2_147_483_647z`, `-2_147_483_648z`), unary `-`, `+`, `-`, `*`, `/`, `%`, `bigIntMod`, and comparisons (`<=`, `<`, `>=`, `>`, `==`, `!=`).
-2. **Sound Farkas Certificate Verifier (`ZFarkasVerifier`)**: `omega` synthesizes linear arithmetic Farkas certificates over `BigInt` and the trusted kernel verifies the exact `BigInt` combination with **0 axioms** (forged certificates are rejected with `K035`).
+2. **Sound Farkas Certificate Verifier (`ZFarkasVerifier`)**: `omega` proves equalities and inequalities of `BigInt` polynomials. It multiplies both sides out and combines the hypotheses, or products of two of them, linearly. The trusted kernel verifies the exact combination with **0 axioms** (forged certificates are rejected with `K035`).
 3. **Bounded Machine Integer Library (`stdlib/MachineInt.taut`)**:
    - `Int32` (`[-2^31, 2^31 - 1]`), `Int64` (`[-2^63, 2^63 - 1]`), `UInt32` (`[0, 2^32 - 1]`), `UInt64` (`[0, 2^64 - 1]`)
    - Overflow-free contract ops: `i32Add`, `i32Sub`, `i32Mul`, `i32Div`, `i64Add`, `i64Sub`, `i64Div`, `u32Add`, `u32Sub`, `u64Add`, `u64Sub` (overflow or division by zero is rejected at compile time with `E066`)

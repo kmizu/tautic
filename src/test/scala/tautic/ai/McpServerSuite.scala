@@ -106,8 +106,9 @@ class McpServerSuite extends FunSuite {
     def ask(text: String) = call("prove", "statement" -> Json.Str(text))
     assertEquals(ask("forall (x: Nat) => x + 0 === x"), "PROVED\n= verify")
     assert(ask("forall (x: BigInt) => (x <= 0z) === true").startsWith("FALSE."))
-    val open = ask("forall (a: BigInt, b: BigInt) => a * b === b * a")
-    assert(open.startsWith("NOT PROVED automatically") && open.contains("⊢ a * b === b * a"), open)
+    assertEquals(ask("forall (a: BigInt, b: BigInt) => a * b === b * a"), "PROVED\n= verify")
+    val open = ask("forall (a: BigInt, b: BigInt) => (a + b) % 1 === a % 1")
+    assert(open.startsWith("NOT PROVED automatically") && open.contains("⊢ (a + b) % 1z === a % 1z"), open)
     assert(ask("forall (x: Missing) => x === x").startsWith("The statement is not valid"))
   }
 

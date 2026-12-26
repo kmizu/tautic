@@ -4,26 +4,17 @@ import Tautic.KernelInduction
 namespace Tautic.Kernel.Linear
 open Term Arithmetic
 
-variable {x y z t : Term} {xs ys : Terms} {v : Term → Int}
+variable {x y z t : Term} {xs ys : List Terms} {v : Term → Int}
 
 abbrev Row := Term × Int
-def support (w : Row) : Terms := ((equation w.1).map atoms).getD []
-def valid (v : Term → Int) (w : Row) := ∃ c, equation w.1 = some c ∧ truth v c
+def read? (w : Row) : Option (Form × Bool) := (fact w.1).bind known
+def support (w : Row) : List Terms := ((read? w).map (keys ·.1)).getD []
+def valid (v : Term → Int) (w : Row) := ∃ c, fact w.1 = some c ∧ truth v c
 
-def witness {n : Nat} (k : Int) : Target n → Option (Witness n)
-  | .le a => some ⟨a,false,k⟩
-  | .eq a b => some ⟨sub a b,true,k⟩
-  | _ => none
-
-theorem witness_valid {n : Nat} {ρ} {k : Int} {a : Target n} {w : Witness n}
-    (p : witness k a = some w) (h : trueAt ρ a) : holds ρ w := by
-  cases a <;> simp [witness] at p
-  all_goals subst w; simp [holds,trueAt] at *; omega
-
-def row (xs : Terms) (w : Row) (h : support w ⊆ xs) : Option (Witness xs.length) :=
-  match e : equation w.1 with
+def row (xs : List Terms) (w : Row) (h : support w ⊆ xs) : Option (Witness xs.length) :=
+  match e : read? w with
   | none => none
-  | some c => witness w.2 (goal xs c (by simpa [support,e] using h))
+  | some (f,eq) => some ⟨compile xs f (by simpa [support,e] using h),eq,w.2⟩
 
 theorem row_valid {w : Row} {h} {a : Witness xs.length}
     (p : row xs w h = some a) (q : valid v w) : holds (valuation v xs) a := by
@@ -31,12 +22,12 @@ theorem row_valid {w : Row} {h} {a : Witness xs.length}
   unfold row at p
   split at p
   · contradiction
-  · rename_i k eq
-    rw [e] at eq
-    cases eq
-    exact witness_valid p ((goal_exact _ _).mpr g)
+  · rename_i f eq h
+    cases p
+    have k : known c = some (f,eq) := by simpa [read?,e] using h
+    simpa [holds,compile_exact] using known_exact k g
 
-def rows (xs : Terms) : (ws : List Row) → ws.flatMap support ⊆ xs →
+def rows (xs : List Terms) : (ws : List Row) → ws.flatMap support ⊆ xs →
     Option (List (Witness xs.length))
   | [], _ => some []
   | w::ws, h => do
@@ -72,20 +63,20 @@ def check (t : Term) (ws aux : List Row) : Bool :=
   | some c => accept c ws aux
   | none => false
 
-def proves (v : Term → Int) (t : Term) := ∃ c, target t = some c ∧ truth v c
+def proves (v : Term → Int) (t : Term) := ∃ c, statement t = some c ∧ truth v c
 
 theorem sound {ws aux : List Row} (p : check t ws aux) (v : Term → Int)
     (q : ∀ w ∈ ws ++ aux, valid v w) : proves v t := by
   unfold check at p
   split at p
   · rename_i c e
-    refine ⟨c,e,?_⟩
+    refine ⟨c,target_statement e,?_⟩
     unfold accept at p
     dsimp only at p
     split at p
     · rename_i _ _ l g
       rw [List.forall_mem_append] at q
-      apply (goal_exact _ _).mp
+      apply goal_exact _ _
       apply Arithmetic.certificate_sound p
       exact List.forall_mem_append.mpr ⟨rows_valid l q.1,rows_valid g q.2⟩
     · contradiction

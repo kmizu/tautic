@@ -17,7 +17,8 @@ object ZOmegaTactic {
   private final case class BaseConstraint(
     proof: Term,
     expr: LinExpr, // expr <= 0 (or == 0 if isEq)
-    isEq: Boolean
+    isEq: Boolean,
+    prop: Term // what `proof` proves
   )
 
   private final case class FmRow(
@@ -113,21 +114,11 @@ object ZOmegaTactic {
 
       case Term.Ind("Eq") if args.length == 3 =>
         val eqTy = NbE.normalize(kernelEnv, localCtx, args(0))
-        if (eqTy == Term.ZType) {
-          out += BaseConstraint(proof, ZFarkasVerifier.linearize(args(1)) - ZFarkasVerifier.linearize(args(2)), isEq = true)
-        } else if (eqTy == Term.Ind("Bool")) {
+        if (eqTy == Term.ZType) difference(args(1), args(2)).foreach(out += BaseConstraint(proof, _, isEq = true, norm))
+        else if (eqTy == Term.Ind("Bool")) {
           parseBoolOpEq(args(1), args(2)).orElse(parseBoolOpEq(args(2), args(1))).foreach {
-            case (ZPrimOp.Le, a, b, true) =>
-              out += BaseConstraint(proof, ZFarkasVerifier.linearize(a) - ZFarkasVerifier.linearize(b), isEq = false)
-            case (ZPrimOp.Le, a, b, false) =>
-              out += BaseConstraint(proof, ZFarkasVerifier.linearize(b) - ZFarkasVerifier.linearize(a) + LinExpr.const(1), isEq = false)
-            case (ZPrimOp.Lt, a, b, true) =>
-              out += BaseConstraint(proof, ZFarkasVerifier.linearize(a) - ZFarkasVerifier.linearize(b) + LinExpr.const(1), isEq = false)
-            case (ZPrimOp.Lt, a, b, false) =>
-              out += BaseConstraint(proof, ZFarkasVerifier.linearize(b) - ZFarkasVerifier.linearize(a), isEq = false)
-            case (ZPrimOp.Eq, a, b, true) =>
-              out += BaseConstraint(proof, ZFarkasVerifier.linearize(a) - ZFarkasVerifier.linearize(b), isEq = true)
-            case _ => ()
+            case (ZPrimOp.Eq, a, b, true) => difference(a, b).foreach(out += BaseConstraint(proof, _, isEq = true, norm))
+            case (op, a, b, expected) => ZFarkasVerifier.bound(op, a, b, expected).foreach(out += BaseConstraint(proof, _, isEq = false, norm))
           }
         }
 
@@ -145,11 +136,37 @@ object ZOmegaTactic {
     buf.toVector
   }
 
+  private def isProduct(monomial: ZFarkasVerifier.Monomial): Boolean = monomial.values.sum > 1
+
+  /** The products of two inequalities that share a product of variables with the problem. */
+  private def products(bases: Vector[BaseConstraint], target: Option[LinExpr]): Vector[BaseConstraint] = {
+    val wanted = (target ++ bases.map(_.expr)).flatMap(_.coeffs.keys).filter(isProduct).toSet
+    val bounds = bases.filter(b => !b.isEq && !b.expr.isZeroCoeffs).distinctBy(_.expr)
+    if (wanted.isEmpty || bounds.length > 16) Vector.empty
+    else
+      for {
+        (a, i) <- bounds.zipWithIndex
+        b <- bounds.drop(i)
+        product <- a.expr * b.expr
+        if product.coeffs.keys.exists(wanted)
+      } yield {
+        val both = List(a.prop, b.prop)
+        BaseConstraint(Term.apps(Term.Ctor("And", "Intro"), both ++ List(a.proof, b.proof)), -product, isEq = false,
+          Term.apps(Term.Ind("And"), both))
+      }
+  }
+
+  private def findFarkasWitnesses(bases: Vector[BaseConstraint], target: Option[LinExpr]): Option[List[ZFarkasTerm]] =
+    combine(bases, target).orElse {
+      val more = products(bases, target)
+      if (more.isEmpty) None else combine(bases ++ more, target)
+    }
+
   /**
    * Find non-negative Farkas multipliers on `bases` (any sign for `isEq`) proving `target <= 0`
    * (or pure contradiction if `targetOpt` is None).
    */
-  private def findFarkasWitnesses(
+  private def combine(
     bases: Vector[BaseConstraint],
     targetOpt: Option[LinExpr]
   ): Option[List[ZFarkasTerm]] = boundary {
@@ -242,6 +259,29 @@ object ZOmegaTactic {
     None
   }
 
+  private def difference(a: Term, b: Term): Option[LinExpr] =
+    for (x <- ZFarkasVerifier.linearize(a); y <- ZFarkasVerifier.linearize(b)) yield x - y
+
+  private def same(bases: Vector[BaseConstraint], a: Term, b: Term): Option[(List[ZFarkasTerm], List[ZFarkasTerm])] =
+    for {
+      d <- difference(a, b)
+      w1 <- findFarkasWitnesses(bases, Some(d))
+      w2 <- findFarkasWitnesses(bases, Some(-d))
+    } yield (w1, w2)
+
+  private def different(bases: Vector[BaseConstraint], a: Term, b: Term): Option[List[ZFarkasTerm]] =
+    difference(a, b).flatMap { d =>
+      findFarkasWitnesses(bases, Some(d + LinExpr.const(1))).orElse(findFarkasWitnesses(bases, Some(-d + LinExpr.const(1))))
+    }
+
+  /** Whether `targetType` compares integers. */
+  def isAboutIntegers(kernelEnv: KernelEnv, localCtx: LocalCtx, targetType: Term): Boolean =
+    Term.splitApps(NbE.normalize(kernelEnv, localCtx, targetType)) match {
+      case (Term.Ind("Eq"), List(ty, a, b)) =>
+        NbE.normalize(kernelEnv, localCtx, ty) == Term.ZType || parseBoolOpEq(a, b).orElse(parseBoolOpEq(b, a)).nonEmpty
+      case _ => false
+    }
+
   /** Entry point called from `OmegaTactic` and `Tactics.tryAutoProve`. */
   def solveGoal(kernelEnv: KernelEnv, localCtx: LocalCtx, targetType: Term): Option[Term] = {
     val norm = NbE.normalize(kernelEnv, localCtx, targetType)
@@ -263,11 +303,7 @@ object ZOmegaTactic {
           val (h, as) = Term.splitApps(NbE.normalize(kernelEnv, localCtx, dom))
           h match {
             case Term.Ind("Eq") if as.length == 3 && NbE.normalize(kernelEnv, localCtx, as(0)) == Term.ZType =>
-              val lhs = ZFarkasVerifier.linearize(as(1))
-              val rhs = ZFarkasVerifier.linearize(as(2))
-              findFarkasWitnesses(bases, Some(lhs - rhs + LinExpr.const(1)))
-                .orElse(findFarkasWitnesses(bases, Some(rhs - lhs + LinExpr.const(1))))
-                .map(ws => Term.ZFarkas(targetType, ws))
+              different(bases, as(1), as(2)).map(ws => Term.ZFarkas(targetType, ws))
             case _ => None
           }
 
@@ -275,41 +311,14 @@ object ZOmegaTactic {
           head match {
             case Term.Ind("Eq") if args.length == 3 =>
               val eqTy = NbE.normalize(kernelEnv, localCtx, args(0))
-              if (eqTy == Term.ZType) {
-                val lhs = ZFarkasVerifier.linearize(args(1))
-                val rhs = ZFarkasVerifier.linearize(args(2))
-                for {
-                  w1 <- findFarkasWitnesses(bases, Some(lhs - rhs))
-                  w2 <- findFarkasWitnesses(bases, Some(rhs - lhs))
-                } yield Term.ZFarkas(targetType, w1, w2)
-              } else if (eqTy == Term.Ind("Bool")) {
+              if (eqTy == Term.ZType) same(bases, args(1), args(2)).map((w1, w2) => Term.ZFarkas(targetType, w1, w2))
+              else if (eqTy == Term.Ind("Bool")) {
                 parseBoolOpEq(args(1), args(2)).orElse(parseBoolOpEq(args(2), args(1))).flatMap {
-                  case (ZPrimOp.Le, a, b, true) =>
-                    findFarkasWitnesses(bases, Some(ZFarkasVerifier.linearize(a) - ZFarkasVerifier.linearize(b)))
+                  case (ZPrimOp.Eq, a, b, true)  => same(bases, a, b).map((w1, w2) => Term.ZFarkas(targetType, w1, w2))
+                  case (ZPrimOp.Eq, a, b, false) => different(bases, a, b).map(ws => Term.ZFarkas(targetType, ws))
+                  case (op, a, b, expected) =>
+                    ZFarkasVerifier.bound(op, a, b, expected).flatMap(t => findFarkasWitnesses(bases, Some(t)))
                       .map(ws => Term.ZFarkas(targetType, ws))
-                  case (ZPrimOp.Le, a, b, false) =>
-                    findFarkasWitnesses(bases, Some(ZFarkasVerifier.linearize(b) - ZFarkasVerifier.linearize(a) + LinExpr.const(1)))
-                      .map(ws => Term.ZFarkas(targetType, ws))
-                  case (ZPrimOp.Lt, a, b, true) =>
-                    findFarkasWitnesses(bases, Some(ZFarkasVerifier.linearize(a) - ZFarkasVerifier.linearize(b) + LinExpr.const(1)))
-                      .map(ws => Term.ZFarkas(targetType, ws))
-                  case (ZPrimOp.Lt, a, b, false) =>
-                    findFarkasWitnesses(bases, Some(ZFarkasVerifier.linearize(b) - ZFarkasVerifier.linearize(a)))
-                      .map(ws => Term.ZFarkas(targetType, ws))
-                  case (ZPrimOp.Eq, a, b, true) =>
-                    val lhs = ZFarkasVerifier.linearize(a)
-                    val rhs = ZFarkasVerifier.linearize(b)
-                    for {
-                      w1 <- findFarkasWitnesses(bases, Some(lhs - rhs))
-                      w2 <- findFarkasWitnesses(bases, Some(rhs - lhs))
-                    } yield Term.ZFarkas(targetType, w1, w2)
-                  case (ZPrimOp.Eq, a, b, false) =>
-                    val lhs = ZFarkasVerifier.linearize(a)
-                    val rhs = ZFarkasVerifier.linearize(b)
-                    findFarkasWitnesses(bases, Some(lhs - rhs + LinExpr.const(1)))
-                      .orElse(findFarkasWitnesses(bases, Some(rhs - lhs + LinExpr.const(1))))
-                      .map(ws => Term.ZFarkas(targetType, ws))
-                  case _ => None
                 }
               } else None
             case _ => None

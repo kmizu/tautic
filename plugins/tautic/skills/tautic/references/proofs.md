@@ -46,8 +46,9 @@ property sumAppend(xs: List[Nat], ys: List[Nat]): sum(xs ++ ys) === sum(xs) + su
 |---|---|
 | Both sides compute to the same value | `refl` |
 | `forall`, `P => Q` | `intros(x, h)` |
-| Linear facts on `Nat` or `BigInt`, including `Le`, `Lt`, `<=` | `omega` |
-| Polynomial equality on `Nat` | `arith` |
+| Linear facts on `Nat`, including `Le`, `Lt` | `omega` |
+| Polynomial equality or `<=`, `<` on `BigInt` | `omega`. For `0 <= x * x`, first `cases(0 <= x, h)` |
+| Polynomial equality on `Nat`, or on a type with a `CommRing` (`import Ring.*`) | `arith`, `ring` |
 | Unfold and apply `@simp` rules | `simp`, `simp(rule)`, `simp(*)`, `unfold(f)`, `simp in h` |
 | Replace by an equality | `rewrite(h)`, `rewriteRev(h)`, `rewrite(h) in k` |
 | Equalities between calls | `cc` |
@@ -105,6 +106,6 @@ An `if` makes its condition available to `requires` in the branches only when th
 
 ## Limits to know
 
-- There is no automatic proof of facts about `/`, `%` or a product of two `BigInt` variables. Use `Nat` and `arith` for polynomial facts.
+- There is no automatic proof of facts about `/` and `%`. `BigInt` has no induction, so use `Nat` for a proof by induction.
 - Give a closing tactic every variable and premise first: `intros(a, b, h)` when the statement starts with `forall`.
 - `sorry` and `axiom` make `check` answer "not fully proved". They are placeholders, never a result. Do not weaken a statement to make it provable without saying so.

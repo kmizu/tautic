@@ -16,7 +16,7 @@ def read (next : Infer) : List Int → Edges → Option (List Row × Edges)
   | [], es => some ([],es)
   | k::ks, (0,t)::es => do
     let a ← next t
-    if (equation a).isSome then
+    if (fact a).isSome then
       let (ws,rest) ← read next ks es
       some ((a,k)::ws,rest)
     else none
@@ -37,12 +37,6 @@ def infer (Γ : Context) : Nat → Infer
 
 def SoundAt (v : Term → Int) (next : Infer) :=
   ∀ t a, next t = some a → proves v a
-
-theorem equation_target {c} (e : equation t = some c) : target t = some c := by
-  unfold equation at e
-  split at e
-  · exact e
-  · contradiction
 
 theorem read_sound {next : Infer} {ks : List Int} {es rest : Edges} {ws : List Row}
     (ih : ∀ t, (0,t) ∈ es → ∀ a, next t = some a → proves v a)
@@ -68,7 +62,7 @@ theorem read_sound {next : Infer} {ks : List Int} {es rest : Edges} {ws : List R
           dsimp only at g
           cases g
           obtain ⟨d,hd,z⟩ := ih x (by simp) _ e
-          rw [equation_target eq] at hd
+          rw [fact_statement eq] at hd
           cases hd
           obtain ⟨m,l⟩ := ihs (fun t h => ih t (by simp [h])) f
           exact ⟨List.forall_mem_cons.mpr ⟨⟨_,eq,z⟩,m⟩,fun _ h => List.mem_cons_of_mem _ (l h)⟩

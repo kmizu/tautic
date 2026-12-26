@@ -10,7 +10,7 @@ import tautic.util.{Diagnostic, Span}
  * A value in scope wins over a `given`, and the innermost one wins. A field of a value in scope
  * counts too, so that a `Group` provides its `Monoid`. Two matching `given`s are an error.
  */
-private[elab] object Instances {
+private[tautic] object Instances {
   private val maxDepth = 12
 
   private enum Found {
@@ -25,6 +25,13 @@ private[elab] object Instances {
     case Term.Ind(name) if env.traits(name) => Some(name)
     case _ => None
   }
+
+  /** The value that a `using` parameter of type `goal` gets in `ctx`. */
+  def summon(env: ElabEnv, ctx: LocalCtx, goal: Term): Option[Term] =
+    find(env, new MetaContext(), ctx, goal, 0) match {
+      case Found.One(term) => Some(term)
+      case _ => None
+    }
 
   /** Remember that `expr`, which has just been read, left arguments out. */
   def locate(metas: MetaContext, span: Span): Unit =
@@ -136,7 +143,7 @@ private[elab] object Instances {
     }
 }
 
-private[elab] object Records {
+private[tautic] object Records {
   /** `value.field` and its type, for a value of the record `name` with these type arguments. */
   def project(env: ElabEnv, value: Term, name: String, params: List[Term], field: String): Option[(Term, Term)] = {
     val fields = env.recordFields.getOrElse(name, Nil)

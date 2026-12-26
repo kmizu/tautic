@@ -37,7 +37,7 @@ sbt test
 
 - [正性の判定](../../verification/lean/Tautic/Guards.lean)に、外側の型のコンストラクタへ引数を代入した形を加え、禁止する出現がないことと同値であると証明した。
 - [型の組のモデル](../../verification/lean/Tautic/Blocks.lean)で、組のどの型から始めても、フィールドを無限にたどれないことを証明した。組をまたぐ相互再帰の呼び出しも必ず止まる。
-- Lean と Scala の判定の照合は 4,518 件になった。環境の監査は、各型の入れ子の形も Lean で判定し直す。
+- Lean と Scala の判定の照合は 4,734 件になった。環境の監査は、各型の入れ子の形も Lean で判定し直す。
 
 下の強正規化の証明が扱うのは、入れ子も相互参照もない帰納型である。新しい型を含む体系全体の強正規化と、Scala の実装がこのモデルに従うことは証明していない。
 
@@ -128,7 +128,7 @@ sbt test
 
 ### 算術証明
 
-[項の比較](../../verification/lean/Tautic/KernelEquality.lean)と[係数表の生成](../../verification/lean/Tautic/KernelLinear.lean)は、同じ名前なし項に同じ番号を使い、異なる項が同じ番号に混ざらないことを保証する。非線形な積は一つの原子として扱う。[命題の分類](../../verification/lean/Tautic/KernelClaims.lean)と[証明書の判定](../../verification/lean/Tautic/KernelFarkas.lean)を整数係数の定理に結び付けた。照合では線形制約2,400件と比較150件を、カーネル項からの判定と独立に組んだ係数ベクトルからの判定の両方に通す。
+[項の比較](../../verification/lean/Tautic/KernelEquality.lean)と[係数表の生成](../../verification/lean/Tautic/KernelLinear.lean)は、項を多項式に展開し、因子が同じ単項式に順序によらず同じ番号を使っても、値が変わらないことを保証する。二つの上界 `p ≤ 0` と `q ≤ 0` の論理積は `-(p * q) ≤ 0` として使える。Scala は、展開した項が 4,096 を超える積を拒否する。[命題の分類](../../verification/lean/Tautic/KernelClaims.lean)と[証明書の判定](../../verification/lean/Tautic/KernelFarkas.lean)を整数係数の定理に結び付けた。照合では線形制約2,400件、比較150件と上界の積216件を、カーネル項からの判定と独立に組んだ係数ベクトルからの判定の両方に通す。
 
 [算術証明項の検査器](../../verification/lean/Tautic/KernelProofTerms.lean)は、仮定の参照と入れ子の `ZFarkas` を扱う。仮定が真なら受理した目標が真であり、空の文脈で `False` を受理することはない。[候補への所属](../../verification/lean/Tautic/KernelEvidence.lean)は、簡約で閉じた証明になる可能性があるときだけ目標の真偽を要求する。強正規化の検査には [simple](../../verification/lean/Tautic/KernelSimple.lean) の構文条件を使う。[具体例](../../verification/lean/Tautic/KernelLinearExample.lean)では `x ≤ 0` から `x + 1 ≤ 1` を導き、さらに `0 < x` と合わせて矛盾を導いた。後者の仮定を使わない証明は Scala と Lean の両方で拒否される。任意の証明項の型推論および NbE を通した目標の正規化との接続は残る。
 
@@ -258,7 +258,7 @@ JVM では10項について、成功する最小予算とその一つ手前の�
 
 - [Policy.lean](../../verification/lean/Tautic/Policy.lean) の判定を Lean では真偽値、[生成器](../../verification/lean/Generate.lean)では Scala の式として解釈する。[Bridge.lean](../../verification/lean/Tautic/Bridge.lean) はこの判定と仕様の対応を示す。カーネルは [LeanPolicy.scala](../../kernel/src/main/scala/tautic/kernel/LeanPolicy.scala) を利用する。意図して規則を変更したときは `verification/lean` で `lake env lean --run Generate.lean --write` を実行して差分を確認する。通常の検証はファイルを上書きしない。
 - [Replay.lean](../../verification/lean/Replay.lean) と [LeanReplay.scala](../../kernel/src/test/scala/tautic/kernel/LeanReplay.scala) が15系統、4,320件を照合する。命題論理で受理された項は実装の NbE で正規化し、元の型での再検査と、もう一度正規化した結果の α 同値性も調べる。添字付き帰納型では1〜8個のフィールドを用意し、どのフィールドを結果添字に使っても、分解後の証明が正しい値と型を持つことを照合する。
-- [LeanExport.scala](../../src/test/scala/tautic/kernel/LeanExport.scala) はプロジェクトの各ファイルを検査し、カーネルの依存収集関数とは別の走査で型・項・証明書から辺を収集する。[Audit.lean](../../verification/lean/Audit.lean) が各グラフ、変数の束縛の深さと添字、帰納型のフィールド・正性・添字・単一性、match の分岐列を検査する。公理を含む対照環境を加え、厳密検証で公理集合が空になる場合以外も試す。集計は import や同じ部分項の出現を含む延べ件数。
+- [LeanExport.scala](../../src/test/scala/tautic/kernel/LeanExport.scala) はプロジェクトの各ファイルを検査し、カーネルの依存収集関数とは別の走査で型・項・証明書から辺を収集する。[Audit.lean](../../verification/lean/Audit.lean) が各グラフ、変数の束縛の深さと添字、帰納型のフィールド・正性・添字・単一性、match の分岐列を検査する。`Classical` を使うファイルには、その 3 つの公理だけを許す。公理を含む対照環境を加え、厳密検証で公理集合が空になる場合以外も試す。集計は import や同じ部分項の出現を含む延べ件数。
 - [Assumptions.lean](../../verification/lean/Assumptions.lean) はコンパイルした定理の公理依存を調べる。Lean 標準の `propext`、`Quot.sound`、`Classical.choice` だけを許可し、独自公理と `sorryAx` への間接依存も拒否する。
 
 ## 残る検証境界
