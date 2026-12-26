@@ -3,6 +3,7 @@ object Web {
   import List.*
   import String.*
   import StrMap.*
+  import Encoding.*
 
   // =========================================================================
   // Core HTTP Types & Response Helpers (0 Axioms, 5-Language Extractable)
@@ -53,11 +54,11 @@ object Web {
   }
 
   def badRequest(borrow msg: String): HttpResponse = {
-    HttpResponse(400z, "application/json; charset=utf-8", "{\"error\":\"" ++ msg ++ "\"}")
+    HttpResponse(400z, "application/json; charset=utf-8", "{\"error\":\"" ++ jsonEscape(msg) ++ "\"}")
   }
 
   def unauthorized(borrow msg: String): HttpResponse = {
-    HttpResponse(401z, "application/json; charset=utf-8", "{\"error\":\"" ++ msg ++ "\"}")
+    HttpResponse(401z, "application/json; charset=utf-8", "{\"error\":\"" ++ jsonEscape(msg) ++ "\"}")
   }
 
   def notFound(borrow msg: String): HttpResponse = {
@@ -72,21 +73,13 @@ object Web {
   // URL Decoding, Query Parameters, and Form Parsing (0 Axioms)
   // =========================================================================
 
+  /** Reads a form or query value. Text that is not valid percent-encoding stays as it is. */
   def urlDecode(borrow s: String): String = {
-    s |> ((x: String) => strReplace(x, "+", " "))
-      |> ((x: String) => strReplace(x, "%20", " "))
-      |> ((x: String) => strReplace(x, "%2F", "/"))
-      |> ((x: String) => strReplace(x, "%2f", "/"))
-      |> ((x: String) => strReplace(x, "%3A", ":"))
-      |> ((x: String) => strReplace(x, "%3a", ":"))
-      |> ((x: String) => strReplace(x, "%3D", "="))
-      |> ((x: String) => strReplace(x, "%3d", "="))
-      |> ((x: String) => strReplace(x, "%26", "&"))
-      |> ((x: String) => strReplace(x, "%2B", "+"))
-      |> ((x: String) => strReplace(x, "%2b", "+"))
-      |> ((x: String) => strReplace(x, "%3F", "?"))
-      |> ((x: String) => strReplace(x, "%3f", "?"))
-      |> ((x: String) => strReplace(x, "%25", "%"))
+    val text = strReplace(s, "+", " ")
+    percentDecode(text) match {
+      case Option.Some(decoded) => decoded
+      case Option.None => text
+    }
   }
 
   def parseKvList(borrow items: List[String]): StrMap[String] = {
@@ -104,21 +97,19 @@ object Web {
     }
   }
 
-  def parseQueryStringBounded(fuel: Nat, own qs: String): StrMap[String] = {
-    val clean = strStripPrefix("?", qs) match {
+  def queryText(own qs: String): String = {
+    strStripPrefix("?", qs) match {
       case Option.Some(s) => s
       case Option.None => qs
     }
-    if (isEmpty(clean)) {
-      strMapEmpty[String]
-    } else {
-      parseKvList(strSplitBounded(fuel, "&", clean))
-    }
   }
 
-  def parseQueryString(own qs: String): StrMap[String] = {
-    parseQueryStringBounded(128, qs)
+  def parseQueryStringBounded(fuel: Nat, own qs: String): StrMap[String] = {
+    val clean = queryText(qs)
+    if (isEmpty(clean)) strMapEmpty[String] else parseKvList(strSplitBounded(fuel, "&", clean))
   }
+
+  def parseQueryString(own qs: String): StrMap[String] = { parseKvList(strSplit("&", queryText(qs))) }
 
   def reqPath(borrow req: HttpRequest): String = {
     strSplitOnce("?", req.path) match {
@@ -135,7 +126,10 @@ object Web {
   }
 
   def reqQuery(borrow req: HttpRequest): StrMap[String] = {
-    reqQueryBounded(128, req)
+    strSplitOnce("?", req.path) match {
+      case Option.Some(Pair.Mk(_, q)) => parseQueryString(q)
+      case Option.None => strMapEmpty[String]
+    }
   }
 
   def parseFormBodyBounded(fuel: Nat, own body: String): StrMap[String] = {
@@ -143,7 +137,7 @@ object Web {
   }
 
   def parseFormBody(own body: String): StrMap[String] = {
-    parseFormBodyBounded(128, body)
+    parseQueryString(body)
   }
 
   // =========================================================================
@@ -324,4 +318,6 @@ object Web {
     renderHtml(safeLi("<script>bad</script>")) === "<li>&lt;script&gt;bad&lt;/script&gt;</li>" = by {
     reflexivity
   }
+
+  property urlDecodeOnce: map[String, String](urlDecode, ["a+b%2525", "%E3%81%82", "100%"]) === ["a b%25", "あ", "100%"] = by { refl }
 }
