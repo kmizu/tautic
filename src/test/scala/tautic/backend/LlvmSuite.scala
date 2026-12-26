@@ -107,12 +107,14 @@ class LlvmSuite extends FunSuite {
   private def floatPair(random: Random): (BigInt, BigInt) = {
     val special = List(0.0, 1.0, Double.MinPositiveValue, java.lang.Double.MIN_NORMAL, Double.MaxValue,
       Double.PositiveInfinity, Double.NaN, math.pow(2, 53), math.pow(2, -511), math.pow(2, 513))
-    def one(): Long = random.nextInt(6) match {
+    def one(): Long = random.nextInt(7) match {
       case 0 => java.lang.Double.doubleToLongBits(special(random.nextInt(special.size))) ^ (random.nextLong() & Long.MinValue)
       case 1 => random.nextLong()
       case 2 => java.lang.Double.doubleToLongBits(random.nextInt(1000000) / math.pow(10, random.nextInt(8)))
       case 3 => java.lang.Double.doubleToLongBits(BigInt(random.nextInt(200) + 1, random).toDouble)
-      case 4 => random.nextLong() & ((1L << (random.nextInt(55) + 1)) - 1)
+      // Often halfway between two numbers with three places.
+      case 4 => java.lang.Double.doubleToLongBits((random.nextInt(40000) - 20000) / 16.0)
+      case 5 => random.nextLong() & ((1L << (random.nextInt(55) + 1)) - 1)
       case _ => java.lang.Double.doubleToLongBits(random.nextGaussian())
     }
     val a = one()

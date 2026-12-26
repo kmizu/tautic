@@ -170,13 +170,31 @@ V taut_float_fixed(V x, V places) {
   int64_t n = (int64_t)places < 0 && IS_WORD(places) ? 0 : (int64_t)places >> 1;
   if (!IS_WORD(places)) n = PTR(taut_big, places)->head.tag ? 0 : INT64_MAX;
   if (n > 1 << 30) taut_panic("Too many digits");
-  char small[64];
-  int size = snprintf(small, sizeof small, "%.*f", (int)n, d);
+  /* Windows does not round a number halfway between two others to the even one. It has exactly
+   * one binary digit more than the places asked for, so its last decimal digit is a 5. */
+  double odd = n < 1074 ? ldexp(d, (int)n + 1) : 0;
+  int tie = odd > -0x1p53 && odd < 0x1p53 && (double)(int64_t)odd == odd && ((int64_t)odd & 1);
+  int digits = (int)n + tie;
+  int size = snprintf(NULL, 0, "%.*f", digits, d);
   if (size < 0) taut_panic("Too many digits");
-  if ((size_t)size < sizeof small) return taut_text_copy(small, (size_t)size, 1);
-  char *s = taut_system((size_t)size + 1);
-  snprintf(s, (size_t)size + 1, "%.*f", (int)n, d);
-  V r = taut_text_copy(s, (size_t)size, 1);
+  /* One place in front, for a carry. */
+  char *s = taut_system((size_t)size + 2), *from = s + 1;
+  snprintf(from, (size_t)size + 1, "%.*f", digits, d);
+  if (tie) {
+    /* Without the 5, and without the point if nothing follows it. */
+    size -= n ? 1 : 2;
+    char *at = from + size - 1, *first = from + (*from == '-');
+    if ((*at - '0') & 1) {
+      for (; at >= first && (*at == '9' || *at == '.'); at--) if (*at == '9') *at = '0';
+      if (at >= first) ++*at;
+      else {
+        if (first > from) { s[0] = '-'; s[1] = '1'; } else s[0] = '1';
+        from = s;
+        size++;
+      }
+    }
+  }
+  V r = taut_text_copy(from, (size_t)size, 1);
   free(s);
   return r;
 }

@@ -90,6 +90,6 @@ object Floats {
       floatFixed(at(roots, 3), 6), floatText(at(roots, 99)), shown(arrayToList(sorted)), floatText(found(dict, "a") + found(dict, "b")),
       floatText(found(dict, "b")), flags(unusual, 0.0), flags(unusual, 1.5), flags(unusual, floatNaN), wholes(unusual),
       read(["1", "-2.5e3", "+.5", "1.", "1e", "0x1p3", "NaN", "-Infinity", "1e400", "1E-400", "", "-", "0.1e1", " 1"]),
-      floatFixed(-0.0004, 3), floatFixed(2.5, 0), floatFixed(1.0e22, -4), floatText(1_0.2_5e+1), floatText(-(1.5 - 2.0) * 3.0 / 4.0)])
+      floatFixed(-0.0004, 3), floatFixed(2.5, 0), floatFixed(-99.5, 0), floatFixed(9.9375, 3), floatFixed(-999.96875, 4), floatFixed(0.5, 0), floatFixed(1.0e22, -4), floatText(1_0.2_5e+1), floatText(-(1.5 - 2.0) * 3.0 / 4.0)])
   }
 }
