@@ -26,7 +26,7 @@ An import needs the columns `date`, `shop` and `amount` in any order. One bad li
 
 > The totals of the shops add up to exactly the sales in the period.
 
-So no sale is lost or counted twice between the list and the answer. `tautic check` verifies the proof without axioms. The proof does not cover reading the CSV, the file or HTTP. A test covers those by importing sales, stopping the server and starting it again.
+So no sale is lost or counted twice between the list and the answer. `tautic check` verifies the proof without axioms. The proof does not cover reading the CSV, the file or HTTP. Two tests cover those. `tautic test examples/sales-server` sends the requests of [Main.test.json](src/Main.test.json) to a server in a simulated computer. The tests of Tautic start the real one, import sales and start it again.
 
 ## Files
 

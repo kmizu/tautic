@@ -181,7 +181,7 @@ partial def main: AppIO[Unit] = {
 
 A loop without a known end needs no `partial def` if it uses `loopIO(state, step)`. `step` gets the state and returns an action with `Option.Some(next)` to go on, or `Option.None` to stop. The loop ends after at most 2^62 steps, so `--total` accepts it, and no program lives long enough to reach that limit.
 
-They work in `tautic run`, LLVM output and JARs. `tautic compile` refuses a program that uses them with `--backend native`, `c` or `wasm`. In proofs, `effWP` covers every possible reply. The simulated system has no environment variables and no directories, its clock stays at 0, and it does not record standard error or the exit status.
+They work in `tautic run`, LLVM output and JARs. `tautic compile` refuses a program that uses them with `--backend native`, `c` or `wasm`. In proofs, `effWP` covers every possible reply. `runEffect` knows no environment variables, clock or directories. Use [a simulated computer](#simulating-a-whole-computer) for programs that need them.
 
 Functions of C libraries are operations too. See [Calling C functions](C_FUNCTIONS.md).
 
@@ -202,7 +202,53 @@ Functions of C libraries are operations too. See [Calling C functions](C_FUNCTIO
 
 A timeout is in milliseconds, and 0 sets no limit. Every result is a `Result[String, ...]` whose error is one of these texts on every system: `timeout`, `refused`, `unknown host`, `unreachable`, `in use`, `denied`, `closed`, `invalid`, `unavailable`, `failed`. [Sockets.taut](../stdlib/Sockets.taut) explains them.
 
-[EchoServer](../examples/EchoServer.taut) serves many connections at a time with `netReady` and `loopIO`. `tautic test` and the simulated system have no network and answer with `unavailable`. TLS is not supported yet.
+[EchoServer](../examples/EchoServer.taut) serves many connections at a time with `netReady` and `loopIO`. To test a server without a network, [simulate it](#simulating-a-whole-computer). TLS is not supported yet.
+
+## Simulating a whole computer
+
+A simulated computer has files, a clock, environment variables and connections. A whole program runs in it, also a server, and the result is a value. `simulateApp(program, world)` in `SimulateApp.taut` runs `AppIO` programs and `simulateEffect[E, A](program, world)` in `SimulateEffect.taut` runs `Eff` programs.
+
+```scala
+import Prelude.*
+import List.*
+import String.*
+import Option.*
+import Result.*
+import Bytes.*
+import Simulation.*
+import SimulateApp.*
+import AppIO.*
+
+def note: AppIO[Unit] = {
+  do {
+    val at <- currentMillis
+    val home <- getEnv("HOME")
+    val ok <- appendFile("log.txt", s"${at} ${getOrElse(home, "?")}\n")
+    if (ok) printLine("saved") else printError("cannot write")
+  }
+}
+
+// A computer that exists only here. Everything that is not named is empty.
+def desk: SimWorld = { simWorld.copy(clock = 1000, env = [Pair.Mk("HOME", "/me")]) }
+
+property noteIsSaved: simFile(simulateApp(note, desk).world, "log.txt") === Option.Some("1000 /me\n") = by { refl }
+property refusalIsReported: simulateApp(note, desk.copy(denied = ["log.txt"])).world.stderr === "cannot write\n" = by { refl }
+```
+
+Start with `simWorld` and change what matters with `copy`:
+
+| Field | Meaning |
+|---|---|
+| `args`, `stdin`, `env`, `clock` | What the program finds |
+| `files`, `denied` | Files with their text, and files that cannot be changed |
+| `clients` | `simClient(port, text)` connects to a port on which the program listens |
+| `peers` | `simPeer(host, port, text)` is another computer with a fixed answer. `SimPeer` takes a function from what it received to what it sends. |
+
+The result has the `end` of the program and the `world` after it, with `stdout`, `stderr`, `exitCode` and the files. `simFile(world, path)` gives one file and `simSent(world.closed)` what the program sent on each connection. A server ends with `SimEnd.Waits` once every client was served.
+
+The same start always gives the same result. The clock moves only when the program waits, clients connect one after the other, and random bytes are 0, 1, 2 and so on. There are no C functions, and files contain text.
+
+`simulationKeepsOutcome` proves that what `effWP` promises for every computer holds in each simulated one. A simulation is one run, so it does not replace a proof about all inputs. [Scenario tests](TOOLING.md#scenario-tests-development-cli) use the same rules from a JSON file.
 
 ## Streaming and cooperative updates
 

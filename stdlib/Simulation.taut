@@ -1,0 +1,429 @@
+object Simulation {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import String.*
+  import Option.*
+  import Math.*
+  import Sequence.*
+  import CodePoints.*
+  import Host.*
+  import Bytes.*
+  import Sockets.*
+
+  // =========================================================================
+  // A computer that exists only in a value. SimulateApp.taut runs AppIO programs in it and
+  // SimulateEffect.taut runs Eff programs. `tautic test` follows the same rules.
+  //
+  // Nothing here depends on real time or on chance: the clock moves only when the program waits,
+  // and clients connect one after the other, each when nobody else has anything to say.
+  // =========================================================================
+
+  /** Somebody who connects to a port on which the program listens, and sends these bytes. */
+  case class SimClient(port: BigInt, sends: Bytes)
+
+  /** Another computer. `answer` gives everything it has sent, from everything it has received. */
+  case class SimPeer(host: String, port: BigInt, answer: Bytes => Bytes)
+
+  /** One connection, seen from the program. `taken` counts the bytes that the program has read. */
+  case class SimTalk(socket: BigInt, peer: String, answer: Bytes => Bytes, sent: Bytes, taken: BigInt)
+
+  case class SimWorld(
+    args: List[String],
+    stdin: List[String],
+    env: List[Pair[String, String]],
+    clock: BigInt,
+    files: List[Pair[String, String]],
+    denied: List[String],
+    clients: List[SimClient],
+    peers: List[SimPeer],
+    stdout: String,
+    stderr: String,
+    exitCode: BigInt,
+    listeners: List[Listener],
+    open: List[SimTalk],
+    closed: List[SimTalk],
+    nextSocket: BigInt
+  )
+
+  /** Without arguments, input, files or other computers. Change what a test needs with `copy`. */
+  def simWorld: SimWorld = { SimWorld([], [], [], 0, [], [], [], [], "", "", 0, [], [], [], 1) }
+
+  /** A client that sends a text and then nothing more. */
+  def simClient(port: BigInt, borrow text: String): SimClient = { SimClient(port, textBytes(text)) }
+
+  /** Another computer that sends the same text whatever it receives. */
+  def simPeer(own host: String, port: BigInt, borrow text: String): SimPeer = {
+    val bytes = textBytes(text)
+    SimPeer(host, port, (_: Bytes) => bytes.clone)
+  }
+
+  /** The end of a program. `Waits` means that it waits for something that never happens, as a server does
+   *  after its last client. */
+  enum SimEnd[A]: Type {
+    case Returns(value: A)
+    case Raises(message: String)
+    case Waits
+  }
+
+  case class SimResult[A](end: SimEnd[A], world: SimWorld)
+
+  // =========================================================================
+  // Files
+  // =========================================================================
+
+  def simFind(borrow entries: List[Pair[String, String]], borrow name: String): Option[String] = {
+    entries match {
+      case [] => Option.None
+      case Pair.Mk(key, value) :: rest => if (key == name) Option.Some(value.clone) else simFind(rest, name)
+    }
+  }
+
+  def simWithout(own entries: List[Pair[String, String]], borrow name: String): List[Pair[String, String]] = {
+    entries match {
+      case [] => []
+      case Pair.Mk(key, value) :: rest => if (key == name) simWithout(rest, name) else Pair.Mk(key, value) :: simWithout(rest, name)
+    }
+  }
+
+  def simHas(borrow names: List[String], borrow name: String): Bool = {
+    names match {
+      case [] => false
+      case first :: rest => (first == name) || simHas(rest, name)
+    }
+  }
+
+  def simCanWrite(borrow world: SimWorld, borrow path: String): Bool = { !simHas(world.denied, path) }
+
+  /** The text of a file at the end, for example. */
+  def simFile(borrow world: SimWorld, borrow path: String): Option[String] = { simFind(world.files, path) }
+
+  /** Leaves a denied file as it was. */
+  def simWrite(own world: SimWorld, own path: String, own text: String): SimWorld = {
+    if (!simCanWrite(world, path)) world
+    else {
+      val files = simWithout(world.files.clone, path)
+      world.copy(files = Pair.Mk(path, text) :: files)
+    }
+  }
+
+  // The first part of what follows the directory, as in "a/b.txt" for the directory "a".
+  def simNames(borrow files: List[Pair[String, String]], borrow prefix: String): List[String] = {
+    files match {
+      case [] => []
+      case Pair.Mk(path, _) :: rest => {
+        val names = simNames(rest, prefix)
+        strStripPrefix(prefix, path.clone) match {
+          case Option.None => names
+          case Option.Some(inside) => {
+            val name = strSplitOnce("/", inside) match { case Option.Some(Pair.Mk(first, _)) => first case Option.None => inside }
+            if (simHas(names, name)) names else name :: names
+          }
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // Connections
+  // =========================================================================
+
+  def simTalkOf(borrow talks: List[SimTalk], socket: BigInt): Option[SimTalk] = {
+    talks match {
+      case [] => Option.None
+      case talk :: rest => if (talk.socket == socket) Option.Some(talk.clone) else simTalkOf(rest, socket)
+    }
+  }
+
+  def simWithoutTalk(own talks: List[SimTalk], socket: BigInt): List[SimTalk] = {
+    talks match {
+      case [] => []
+      case talk :: rest => if (talk.socket == socket) rest else talk :: simWithoutTalk(rest, socket)
+    }
+  }
+
+  def simChangeTalk(own talks: List[SimTalk], own changed: SimTalk): List[SimTalk] = {
+    talks match {
+      case [] => []
+      case talk :: rest => if (talk.socket == changed.socket) changed :: rest else talk :: simChangeTalk(rest, changed)
+    }
+  }
+
+  def simListenerOf(borrow listeners: List[Listener], socket: BigInt): Option[BigInt] = {
+    listeners match {
+      case [] => Option.None
+      case Listener.Mk(id, port) :: rest => if (id == socket) Option.Some(port) else simListenerOf(rest, socket)
+    }
+  }
+
+  def simPortInUse(borrow listeners: List[Listener], port: BigInt): Bool = {
+    listeners match {
+      case [] => false
+      case listener :: rest => (listener.port == port) || simPortInUse(rest, port)
+    }
+  }
+
+  def simWithoutListener(own listeners: List[Listener], socket: BigInt): List[Listener] = {
+    listeners match {
+      case [] => []
+      case listener :: rest => if (listener.socket == socket) rest else listener :: simWithoutListener(rest, socket)
+    }
+  }
+
+  def simClientFor(borrow clients: List[SimClient], port: BigInt): Option[SimClient] = {
+    clients match {
+      case [] => Option.None
+      case client :: rest => if (client.port == port) Option.Some(client.clone) else simClientFor(rest, port)
+    }
+  }
+
+  def simWithoutClient(own clients: List[SimClient], port: BigInt): List[SimClient] = {
+    clients match {
+      case [] => []
+      case client :: rest => if (client.port == port) rest else client :: simWithoutClient(rest, port)
+    }
+  }
+
+  def simPeerAt(borrow peers: List[SimPeer], borrow host: String, port: BigInt): Option[SimPeer] = {
+    peers match {
+      case [] => Option.None
+      case peer :: rest => if (peer.port == port && peer.host == host) Option.Some(peer.clone) else simPeerAt(rest, host, port)
+    }
+  }
+
+  /** What the program sent on all its connections, in the order in which they ended. */
+  def simSent(borrow talks: List[SimTalk]): List[Option[String]] = {
+    talks match {
+      case [] => []
+      case talk :: rest => bytesText(talk.sent) :: simSent(rest)
+    }
+  }
+
+  // =========================================================================
+  // Answers to requests
+  // =========================================================================
+
+  /** `Never` is the answer to a request that waits for ever. */
+  enum SimStep: Type {
+    case Reply(reply: HostReply, world: SimWorld)
+    case Never(world: SimWorld)
+  }
+
+  def simFails(own world: SimWorld, own reason: String): SimStep = { SimStep.Reply(HostReply.Failed(reason), world) }
+
+  // Nothing will happen, so the program waits for the whole time. Zero and very long times have no end.
+  def simWait(own world: SimWorld, timeout: BigInt, own reply: HostReply): SimStep = {
+    if (0 < timeout && timeout < 1125899906842624)
+      SimStep.Reply(reply, world.copy(clock = world.clock + timeout))
+    else SimStep.Never(world)
+  }
+
+  def simOpen(own world: SimWorld, own peer: String, own answer: Bytes => Bytes): SimStep = {
+    val socket = world.nextSocket
+    val reply = HostReply.Texts([bigIntToString(socket), peer.clone])
+    val talks = world.open.clone ++ [SimTalk(socket, peer, answer, bytesEmpty, 0)]
+    SimStep.Reply(reply, world.copy(open = talks, nextSocket = socket + 1))
+  }
+
+  def simPortAllowed(borrow host: String, port: BigInt): Bool = { 0 <= port && port <= 65535 && nonEmpty(host) }
+
+  def simConnect(own world: SimWorld, borrow host: String, port: BigInt): SimStep = {
+    if (port == 0 || !simPortAllowed(host, port)) simFails(world, "invalid")
+    else simPeerAt(world.peers, host, port) match {
+      case Option.None => simFails(world, "refused")
+      case Option.Some(SimPeer.Mk(name, _, answer)) => simOpen(world, name, answer)
+    }
+  }
+
+  def simListen(own world: SimWorld, borrow host: String, port: BigInt): SimStep = {
+    val socket = world.nextSocket
+    val chosen = if (port == 0) 49151 + socket else port
+    if (!simPortAllowed(host, port)) simFails(world, "invalid")
+    else if (simPortInUse(world.listeners, chosen)) simFails(world, "in use")
+    else {
+      val listeners = Listener(socket, chosen) :: world.listeners.clone
+      SimStep.Reply(HostReply.Texts([bigIntToString(socket), bigIntToString(chosen)]), world.copy(listeners = listeners, nextSocket = socket + 1))
+    }
+  }
+
+  def simAccept(own world: SimWorld, socket: BigInt, timeout: BigInt): SimStep = {
+    simListenerOf(world.listeners, socket) match {
+      case Option.None => simFails(world, "closed")
+      case Option.Some(port) => simClientFor(world.clients, port) match {
+        case Option.None => simWait(world, timeout, HostReply.Failed("timeout"))
+        case Option.Some(SimClient.Mk(_, sends)) => {
+          val clients = simWithoutClient(world.clients.clone, port)
+          simOpen(world.copy(clients = clients), "127.0.0.1", (_: Bytes) => sends.clone)
+        }
+      }
+    }
+  }
+
+  // At the end of what the other side sends, a program reads no bytes.
+  def simReceive(own world: SimWorld, socket: BigInt, limit: BigInt): SimStep = {
+    if (limit < 1) simFails(world, "invalid")
+    else simTalkOf(world.open, socket) match {
+      case Option.None => simFails(world, "closed")
+      case Option.Some(SimTalk.Mk(id, peer, answer, sent, taken)) => {
+        val part = bytesSlice(answer(sent.clone), taken, taken + minBigInt(limit, 65536))
+        val count = bytesSize(part)
+        val talks = simChangeTalk(world.open.clone, SimTalk(id, peer, answer, sent, taken + count))
+        SimStep.Reply(HostReply.Data(part), world.copy(open = talks))
+      }
+    }
+  }
+
+  def simSend(own world: SimWorld, socket: BigInt, borrow bytes: Bytes, own reply: HostReply): SimStep = {
+    simTalkOf(world.open, socket) match {
+      case Option.None => simFails(world, "closed")
+      case Option.Some(SimTalk.Mk(id, peer, answer, sent, taken)) => {
+        val talks = simChangeTalk(world.open.clone, SimTalk(id, peer, answer, bytesConcat(sent, bytes), taken))
+        SimStep.Reply(reply, world.copy(open = talks))
+      }
+    }
+  }
+
+  def simClose(own world: SimWorld, socket: BigInt): SimStep = {
+    simTalkOf(world.open, socket) match {
+      case Option.Some(talk) => {
+        val open = simWithoutTalk(world.open.clone, socket)
+        val closed = world.closed.clone ++ [talk]
+        SimStep.Reply(replyDone, world.copy(open = open, closed = closed))
+      }
+      case Option.None => simListenerOf(world.listeners, socket) match {
+        case Option.None => simFails(world, "closed")
+        case Option.Some(_) => {
+          val listeners = simWithoutListener(world.listeners.clone, socket)
+          SimStep.Reply(replyDone, world.copy(listeners = listeners))
+        }
+      }
+    }
+  }
+
+  // A connection always has bytes or its end to give, and takes everything. A closed socket is ready too.
+  def simReadyTalks(borrow world: SimWorld, own sockets: List[BigInt]): List[String] = {
+    sockets match {
+      case [] => []
+      case socket :: rest => simListenerOf(world.listeners, socket) match {
+        case Option.None => bigIntToString(socket) :: simReadyTalks(world, rest)
+        case Option.Some(_) => simReadyTalks(world, rest)
+      }
+    }
+  }
+
+  def simReadyListeners(borrow world: SimWorld, own sockets: List[BigInt]): List[String] = {
+    sockets match {
+      case [] => []
+      case socket :: rest => {
+        val more = simReadyListeners(world, rest)
+        simListenerOf(world.listeners, socket) match {
+          case Option.None => more
+          case Option.Some(port) => simClientFor(world.clients, port) match {
+            case Option.None => more
+            case Option.Some(_) => bigIntToString(socket) :: more
+          }
+        }
+      }
+    }
+  }
+
+  def simReady(own world: SimWorld, own reading: List[BigInt], own writing: List[BigInt], timeout: BigInt): SimStep = {
+    val listeners = simReadyListeners(world, reading.clone)
+    val talks = simReadyTalks(world, reading) ++ simReadyTalks(world, writing)
+    talks match {
+      case [] => listeners match {
+        case [] => simWait(world, timeout, HostReply.Texts([]))
+        case some => SimStep.Reply(HostReply.Texts(some), world)
+      }
+      case some => SimStep.Reply(HostReply.Texts(some), world)
+    }
+  }
+
+  def simListFiles(own world: SimWorld, borrow path: String): SimStep = {
+    val prefix = if (path == ".") "" else if (strEndsWith(path, "/")) path.clone else path ++ "/"
+    val names = listSortStrings(simNames(world.files, prefix))
+    if (isEmpty(path) || (listSize(names) == 0 && path != ".")) simFails(world, "failed")
+    else SimStep.Reply(HostReply.Texts(names), world)
+  }
+
+  // Always the same bytes: 0, 1, 2 and so on.
+  def simCounting(n: Nat, own bytes: List[BigInt]): List[BigInt] = {
+    n match {
+      case Nat.Zero => bytes
+      case Nat.Succ(less) => simCounting(less, natToBigInt(less) :: bytes)
+    }
+  }
+
+  def simWrites(own world: SimWorld, own path: String, own text: String): SimStep = {
+    if (isEmpty(path) || !simCanWrite(world, path)) simFails(world, "failed")
+    else SimStep.Reply(replyDone, simWrite(world, path, text))
+  }
+
+  /** What the simulated computer answers. It has no C functions, and its files contain text. */
+  def simHost(own world: SimWorld, own op: HostOp): SimStep = {
+    op match {
+      case HostOp.ReadInput => world.stdin.clone match {
+        case [] => simFails(world, "unavailable")
+        case line :: rest => SimStep.Reply(HostReply.Texts([line]), world.copy(stdin = rest))
+      }
+      case HostOp.PrintError(text) => {
+        val stderr = world.stderr ++ text ++ "\n"
+        SimStep.Reply(replyDone, world.copy(stderr = stderr))
+      }
+      case HostOp.SetExitCode(code) =>
+        if (exitCodeAllowed(code)) SimStep.Reply(replyDone, world.copy(exitCode = code)) else simFails(world, "failed")
+      case HostOp.GetEnv(name) => simFind(world.env, name) match {
+        case Option.None => simFails(world, "failed")
+        case Option.Some(value) => SimStep.Reply(HostReply.Texts([value]), world)
+      }
+      case HostOp.Now => {
+        val now = bigIntToString(world.clock)
+        SimStep.Reply(HostReply.Texts([now]), world)
+      }
+      case HostOp.AppendFile(path, text) => {
+        val old = simFind(world.files, path) match { case Option.None => "" case Option.Some(found) => found }
+        simWrites(world, path, old ++ text)
+      }
+      case HostOp.DeleteFile(path) => simFind(world.files, path) match {
+        case Option.None => simFails(world, "failed")
+        case Option.Some(_) =>
+          if (!simCanWrite(world, path)) simFails(world, "failed")
+          else {
+            val files = simWithout(world.files.clone, path)
+            SimStep.Reply(replyDone, world.copy(files = files))
+          }
+      }
+      case HostOp.ListFiles(path) => simListFiles(world, path)
+      case HostOp.ReadBytes(path) => simFind(world.files, path) match {
+        case Option.None => simFails(world, "failed")
+        case Option.Some(text) => SimStep.Reply(HostReply.Data(textBytes(text)), world)
+      }
+      case HostOp.WriteBytes(path, bytes) => bytesText(bytes) match {
+        case Option.None => simFails(world, "unavailable")
+        case Option.Some(text) => simWrites(world, path, text)
+      }
+      case HostOp.RandomBytes(count) =>
+        if (count < 0 || 65536 < count) simFails(world, "invalid")
+        else SimStep.Reply(HostReply.Data(bytesOf(simCounting(bigIntToNat(count), []))), world)
+      case HostOp.Connect(host, port, _) => simConnect(world, host, port)
+      case HostOp.Listen(host, port) => simListen(world, host, port)
+      case HostOp.Accept(socket, timeout) => simAccept(world, socket, timeout)
+      case HostOp.Receive(socket, limit, _) => simReceive(world, socket, limit)
+      case HostOp.Send(socket, bytes, _) => simSend(world, socket, bytes, replyDone)
+      case HostOp.SendSome(socket, bytes) => {
+        val count = bigIntToString(bytesSize(bytes))
+        simSend(world, socket, bytes, HostReply.Texts([count]))
+      }
+      case HostOp.Ready(reading, writing, timeout) => simReady(world, reading, writing, timeout)
+      case HostOp.Close(socket) => simClose(world, socket)
+      case HostOp.CallC(_, _) => simFails(world, "unavailable")
+    }
+  }
+
+  property deniedFileStays(world: SimWorld, path: String, text: String, denied: simCanWrite(world, path) === false):
+    simWrite(world, path, text) === world = by {
+    unfold(simWrite)
+    rewrite(denied)
+    refl
+  }
+}

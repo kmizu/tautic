@@ -1,11 +1,11 @@
 package tautic.tooling
 
+import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path}
 import scala.util.control.NonFatal
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.kernel.KernelEnv
-import tautic.runtime.{RuntimeHost, Runner}
-import tautic.runtime.HostOps.Reply
+import tautic.runtime.Runner
 import tautic.util.Json
 
 /** Each scenario gets a fresh world. Only the checked definitions are shared. */
@@ -15,45 +15,56 @@ object AppTests {
       "errors" -> Json.Arr(errors.map(Json.Str.apply)))
   }
 
-  private case class Scenario(name: String, args: List[String], stdin: List[String],
-    initial: Map[String, String], denied: Set[String], stdout: String, expected: Option[Map[String, String]]) {
+  /** An HTTP request to the program and what the program must answer. */
+  private case class Exchange(label: String, client: () => SimulatedComputer.Client, check: Array[Byte] => List[String])
+  private case class Peer(host: String, port: Int, sends: String, receives: Option[String])
+
+  private case class Scenario(name: String, args: List[String], stdin: List[String], env: Map[String, String], now: BigInt,
+    initial: Map[String, String], denied: Set[String], clients: List[Exchange], peers: List[Peer],
+    stdout: String, stderr: Option[String], exitCode: Option[Int], expected: Option[Map[String, String]]) {
 
     def run(kernel: KernelEnv): Result = {
-      val input = stdin.iterator
-      val output = new StringBuilder
-      var files = initial
-      def write(path: String, text: String): Boolean = {
-        if (denied(path)) false
-        else {
-          files = files.updated(path, text)
-          true
-        }
-      }
-      val host = RuntimeHost(args, () => input.nextOption().getOrElse(""),
-        s => output.append(s), s => output.append(s).append('\n'), p => files.get(p), write,
-        readInput = () => input.nextOption(),
-        request = {
-          case ("PrintError", _) => Reply.of()
-          case ("SetExitCode", List(code: String)) => Reply.when(code.toIntOption.exists(n => n >= 0 && n <= 255))
-          case ("AppendFile", List(p: String, text: String)) => Reply.when(write(p, files.getOrElse(p, "") + text))
-          case _ => Reply.failed("unavailable")
-        })
+      val connecting = clients.map(_.client())
+      val others = peers.map(p => new SimulatedComputer.Peer(p.host, p.port, p.sends.getBytes(UTF_8)))
+      val computer = new SimulatedComputer(args, stdin, env, now, initial, denied, connecting, others)
       val errors = List.newBuilder[String]
-      Runner.runEnv(kernel, host, appOnly = true) match {
-        case Left(err) => errors += err
-        case Right(_) =>
-          if (output.result() != stdout)
-            errors += s"stdout expected ${Json.Str(stdout).compact}, got ${Json.Str(output.result()).compact}"
-          expected.foreach { wanted =>
-            (wanted.keySet ++ files.keySet).toList.sorted.foreach { key =>
-              def show(m: Map[String, String]) = m.get(key).map(s => Json.Str(s).compact).getOrElse("<absent>")
-              if (wanted.get(key) != files.get(key))
-                errors += s"file ${Json.Str(key).compact} expected ${show(wanted)}, got ${show(files)}"
-            }
-          }
+      def compare(what: String, wanted: String, got: String): Unit =
+        if (wanted != got) errors += s"$what expected ${Json.Str(wanted).compact}, got ${Json.Str(got).compact}"
+
+      val raised = Runner.runEnv(kernel, computer.host, simulated = true) match {
+        case Left(err) if err.startsWith(Runner.unhandledFail) => Some(err)
+        // A server never ends. It has done its work when every client was served.
+        case Left(_) if computer.endedWaiting && clients.nonEmpty && computer.notServed.isEmpty => None
+        case Left(err) => return Result(name, List(err))
+        case Right(_) => None
+      }
+      if (raised.nonEmpty && !exitCode.contains(1)) errors ++= raised
+      compare("stdout", stdout, computer.stdout)
+      stderr.foreach(compare("stderr", _, computer.stderr + raised.fold("")(_ + "\n")))
+      exitCode.foreach(code => compare("exitCode", code.toString, (if (raised.nonEmpty) 1 else computer.exitCode).toString))
+      clients.zip(connecting).foreach { (exchange, client) =>
+        if (computer.notServed.contains(client)) errors += s"${exchange.label}: the program ended before it connected"
+        else errors ++= exchange.check(client.received.toByteArray).map(e => s"${exchange.label}: $e")
+      }
+      peers.zip(others).foreach((peer, other) => peer.receives.foreach(compare(s"data for ${peer.host}:${peer.port}", _, other.received.toString(UTF_8))))
+      expected.foreach { wanted =>
+        val files = computer.files
+        (wanted.keySet ++ files.keySet).toList.sorted.foreach { key =>
+          def show(m: Map[String, String]) = m.get(key).map(s => Json.Str(s).compact).getOrElse("<absent>")
+          if (wanted.get(key) != files.get(key))
+            errors += s"file ${Json.Str(key).compact} expected ${show(wanted)}, got ${show(files)}"
+        }
       }
       Result(name, errors.result())
     }
+  }
+
+  /** The status and the text after the head of an HTTP response. */
+  private def httpAnswer(bytes: Array[Byte]): Option[(Int, String)] = {
+    val text = new String(bytes, UTF_8)
+    val head = text.indexOf("\r\n\r\n")
+    if (head < 0) None
+    else text.takeWhile(_ != '\r').split(' ').lift(1).flatMap(_.toIntOption).map(_ -> text.drop(head + 4))
   }
 
   private def decode(data: Json): List[Scenario] = {
@@ -67,7 +78,8 @@ object AppTests {
       case Json.Arr(xs) if xs.nonEmpty => xs
       case _ => invalid("Expected a non-empty array of test cases")
     }
-    val keys = Set("name", "args", "stdin", "files", "denyWrites", "stdout", "expectFiles")
+    val keys = Set("name", "args", "stdin", "env", "now", "files", "denyWrites", "requests", "clients", "peers",
+      "stdout", "stderr", "exitCode", "expectFiles")
     val cases = items.zipWithIndex.map { (item, index) =>
       val at = s"Case ${index + 1}"
       val obj = fields(item, at)
@@ -84,8 +96,56 @@ object AppTests {
         fields(j, s"$at $key").map((p, v) => p -> str(key, v)))
       val name = str("name", obj.getOrElse("name", Json.Null))
       if (name.trim.isEmpty) invalid(s"$at needs a name")
-      Scenario(name, strings("args"), strings("stdin"), files("files").getOrElse(Map.empty),
-        strings("denyWrites").toSet, str("stdout", obj.getOrElse("stdout", Json.Null)), files("expectFiles"))
+
+      def integer(where: String, j: Json, low: Long, high: Long): Long = j match {
+        case Json.Num(n) if n >= low && n <= high && n == n.toLong => n.toLong
+        case _ => invalid(s"$where must be an integer from $low to $high")
+      }
+      def records(key: String, allowed: Set[String])(read: (String, Map[String, Json]) => Unit): Unit = obj.get(key).foreach {
+        case Json.Arr(xs) => xs.zipWithIndex.foreach { (item, i) =>
+          val where = s"$at $key ${i + 1}"
+          val some = fields(item, where)
+          (some.keySet -- allowed).foreach(k => invalid(s"$where unknown field '$k'"))
+          read(where, some)
+        }
+        case _ => invalid(s"$at '$key' must be an array of objects")
+      }
+      def port(where: String, some: Map[String, Json]) = some.get("port").map(integer(s"$where port", _, 1, 65535).toInt)
+      def needed(where: String, some: Map[String, Json], key: String) = str(key, some.getOrElse(key, invalid(s"$where needs '$key'")))
+
+      val clients = List.newBuilder[Exchange]
+      records("clients", Set("port", "sends", "receives")) { (where, some) =>
+        val sends = needed(where, some, "sends").getBytes(UTF_8)
+        val receives = some.get("receives").map(str("receives", _))
+        clients += Exchange(where.drop(at.length + 1), () => new SimulatedComputer.Client(port(where, some), sends), bytes => {
+          val got = new String(bytes, UTF_8)
+          receives.filter(_ != got).map(wanted => s"expected ${Json.Str(wanted).compact}, got ${Json.Str(got).compact}").toList
+        })
+      }
+      records("requests", Set("port", "method", "path", "body", "status", "response")) { (where, some) =>
+        val method = some.get("method").fold(if (some.contains("body")) "POST" else "GET")(str("method", _))
+        val path = needed(where, some, "path")
+        if (!method.matches("[A-Z]+") || !path.matches("[!-~]+")) invalid(s"$where needs a method in capital letters and a path without spaces")
+        val body = some.get("body").fold("")(str("body", _)).getBytes(UTF_8)
+        val head = s"$method $path HTTP/1.1\r\nHost: localhost\r\nContent-Length: ${body.length}\r\n\r\n".getBytes(UTF_8)
+        val status = some.get("status").fold(200)(integer(s"$where status", _, 100, 599).toInt)
+        val response = some.get("response").map(str("response", _))
+        clients += Exchange(s"$method $path", () => new SimulatedComputer.Client(port(where, some), head ++ body), bytes => httpAnswer(bytes) match {
+          case None => List("no HTTP response")
+          case Some((code, text)) =>
+            Option.when(code != status)(s"status expected $status, got $code: ${Json.Str(text).compact}").toList ++
+              response.filter(_ != text && code == status).map(wanted => s"response expected ${Json.Str(wanted).compact}, got ${Json.Str(text).compact}")
+        })
+      }
+      val peers = List.newBuilder[Peer]
+      records("peers", Set("host", "port", "sends", "receives")) { (where, some) =>
+        peers += Peer(needed(where, some, "host"), port(where, some).getOrElse(invalid(s"$where needs 'port'")),
+          needed(where, some, "sends"), some.get("receives").map(str("receives", _)))
+      }
+      Scenario(name, strings("args"), strings("stdin"), files("env").getOrElse(Map.empty),
+        obj.get("now").fold(0L)(integer(s"$at now", _, 0, 1L << 52)), files("files").getOrElse(Map.empty),
+        strings("denyWrites").toSet, clients.result(), peers.result(), str("stdout", obj.getOrElse("stdout", Json.Null)),
+        obj.get("stderr").map(str("stderr", _)), obj.get("exitCode").map(integer(s"$at exitCode", _, 0, 255).toInt), files("expectFiles"))
     }
     if (cases.map(_.name).distinct.size != cases.size) invalid("Duplicate test names")
     cases

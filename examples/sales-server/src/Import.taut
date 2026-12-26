@@ -49,7 +49,7 @@ object Import {
   def renderSales(borrow sales: List[Sale]): String = {
     sales match {
       case [] => ""
-      case _ => renderCsv(map((sale: Sale) => saleRow(sale), sales.clone)) ++ "\n"
+      case sale :: rest => renderCsvRow(saleRow(sale)) ++ "\n" ++ renderSales(rest)
     }
   }
 

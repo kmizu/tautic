@@ -1,0 +1,34 @@
+[
+  {
+    "name": "imports sales and adds them up",
+    "args": ["sales.csv"],
+    "requests": [
+      {"path": "/sales", "body": "amount,shop,date\n1.20,Kyoto,2026-12-01\n-0.5,Osaka,2026-12-02\n", "status": 201, "response": "{\"added\":2}"},
+      {"path": "/totals", "response": "{\"total\":\"0.70\",\"shops\":[{\"shop\":\"Kyoto\",\"total\":\"1.20\"},{\"shop\":\"Osaka\",\"total\":\"-0.50\"}]}"},
+      {"path": "/totals?since=2026-12-02", "response": "{\"total\":\"-0.50\",\"shops\":[{\"shop\":\"Osaka\",\"total\":\"-0.50\"}]}"},
+      {"path": "/totals?since=today", "status": 400}
+    ],
+    "stdout": "listening at http://127.0.0.1:8000/totals\n",
+    "expectFiles": {"sales.csv": "date,shop,amount\n\"2026-12-01\",\"Kyoto\",\"1.20\"\n\"2026-12-02\",\"Osaka\",\"-0.50\"\n"}
+  },
+  {
+    "name": "keeps nothing that it cannot store",
+    "args": ["sales.csv"],
+    "files": {"sales.csv": "date,shop,amount\n2026-12-01,Kyoto,1\n"},
+    "denyWrites": ["sales.csv"],
+    "requests": [
+      {"path": "/sales", "body": "date,shop,amount\n2026-12-02,Kyoto,1\n", "status": 500, "response": "{\"error\":\"cannot write the file\"}"},
+      {"path": "/totals", "response": "{\"total\":\"1.00\",\"shops\":[{\"shop\":\"Kyoto\",\"total\":\"1.00\"}]}"}
+    ],
+    "stdout": "listening at http://127.0.0.1:8000/totals\n"
+  },
+  {
+    "name": "does not touch a file of somebody else",
+    "args": ["notes.txt"],
+    "files": {"notes.txt": "hello\n"},
+    "stdout": "",
+    "stderr": "notes.txt must start with the line date,shop,amount\n",
+    "exitCode": 1,
+    "expectFiles": {"notes.txt": "hello\n"}
+  }
+]
