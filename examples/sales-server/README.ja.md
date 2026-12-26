@@ -3,7 +3,7 @@
 売上を集計する小さなサーバーです。CSV を取り込んでファイルに保存し、集計を HTTP で JSON として返します。
 
 ```bash
-tautic compile examples/sales-server --backend llvm -o sales-server
+tautic compile examples/sales-server -o sales-server
 ./sales-server sales.csv 8000
 ```
 

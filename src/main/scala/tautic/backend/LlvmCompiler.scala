@@ -16,7 +16,7 @@ object LlvmCompiler {
   private val Hint = "Run `tautic toolchain install` to download one."
 
   /** The version of a clang that reads the IR, which uses opaque pointers. */
-  private[backend] lazy val clang: Either[String, List[String]] = NativeCompiler.detect(NativeToolchain.command.toList :+ List("clang")) match {
+  private[backend] lazy val clang: Either[String, List[String]] = NativeCompiler.detect(NativeToolchain.command.toList ++ List(List("clang"), NativeCompiler.LlvmOnWindows)) match {
     case Some(cmd) =>
       val version = "version (\\d+)".r.findFirstMatchIn(output(cmd :+ "--version")._2).map(_.group(1).toInt)
       if (version.exists(_ >= 15)) Right(cmd) else Left(s"The LLVM backend needs clang 15 or later. $Hint")

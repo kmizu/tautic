@@ -3,7 +3,7 @@
 A small service that adds up sales. It imports CSV, keeps the sales in a file and answers questions about them as JSON over HTTP.
 
 ```bash
-tautic compile examples/sales-server --backend llvm -o sales-server
+tautic compile examples/sales-server -o sales-server
 ./sales-server sales.csv 8000
 ```
 
