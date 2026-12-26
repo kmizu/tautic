@@ -5,6 +5,7 @@ import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.{Erasure, ExtractedModule}
 import tautic.platform.Path
 import tautic.syntax.{LocalNames, TopDecl}
+import tautic.tooling.ProofStore
 import tautic.util.{Diagnostic, Positions, Span}
 
 /** The result for one file. `imported` names the other files with errors, and `unwritten` has
@@ -22,11 +23,12 @@ object OwnershipReport {
   private def fileOf(name: String, sites: mutable.Map[String, Span]): String =
     site(name, sites).fold("")(s => Path.of(s.file).toAbsolutePath.normalize().toString)
 
-  private def analyze(path: Path, searchPaths: List[Path], options: Erasure.ExtractionOptions): Either[List[Diagnostic], Analysis] = {
+  private def analyze(path: Path, searchPaths: List[Path], options: Erasure.ExtractionOptions): Either[List[Diagnostic], Analysis] =
+    ProofStore.reuse(ElabEnv(searchPaths = searchPaths), options.requireAxiomFree) { start =>
     val sites = mutable.Map.empty[String, Span]
     val positions = new Positions
     val sources = List.newBuilder[TopDecl]
-    val env = ElabEnv(searchPaths = searchPaths, positions = Some(positions), onSource = Some { (_, decls) =>
+    val env = start.copy(positions = Some(positions), onSource = Some { (_, decls) =>
       decls.foreach(collect(_, sites))
       sources ++= decls
     })
