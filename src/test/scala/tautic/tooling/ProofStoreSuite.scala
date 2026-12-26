@@ -116,6 +116,19 @@ class ProofStoreSuite extends FunSuite {
     }
   }
 
+  test("nothing is recalled after a declaration of the main file") {
+    withDir { dir =>
+      val base = "object Main {\n  import Nat.*\n  def size: Nat = { 0 }\n  import Lib.*\n}\n"
+      Files.writeString(dir.resolve("Lib.taut"), "object Lib {\n  import Nat.*\n  property small: size === 0 = by { refl }\n}\n")
+      def again(text: String) = {
+        Files.writeString(dir.resolve("Main.taut"), text)
+        check(dir.resolve("Main.taut"), Some(dir.resolve("proofs")), List(dir))
+      }
+      for (_ <- 1 to 2) assertEquals(again(base).map(_.kernelEnv.recalled.contains("small")), Right(false))
+      assert(again(base.replace("{ 0 }", "{ 1 }")).isLeft)
+    }
+  }
+
   test("an import with sorry or an axiom reports it every time") {
     project(lib.replace("by { refl }", "by { sorry }")) { (_, _, again) =>
       val env = again().fold(d => fail(d.formatHuman()), identity)

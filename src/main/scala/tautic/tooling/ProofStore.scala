@@ -9,7 +9,7 @@ import scala.util.Try
 import scala.util.control.NonFatal
 import tautic.backend.NativeToolchain
 import tautic.elab.{ElabEnv, ProofMemory}
-import tautic.kernel.{Term, TypeChecker}
+import tautic.kernel.Term
 
 /**
  * Keeps which properties of imported files were proved, in one small file for each history.
@@ -71,13 +71,15 @@ object ProofStore {
   /** The directory for this build of the compiler. TAUTIC_PROOFS=off turns the store off. */
   private lazy val directory: Option[Path] =
     if (sys.env.get("TAUTIC_PROOFS").contains("off")) None
-    else Try(NativeToolchain.home.resolveSibling("proofs").resolve(build)).toOption
+    else Try(build.map(NativeToolchain.home.resolveSibling("proofs").resolve(_))).toOption.flatten
 
-  /** Another compiler can elaborate the same source in another way, so each one has its own directory. */
-  private def build: String = {
+  /** Another compiler can elaborate the same source in another way, so each one has its own directory.
+    * The class path is more reliable than the place of a class, which can be a malformed URL for cached classes. */
+  private def build: Option[String] = {
+    val parts = sys.props("java.class.path").split(java.io.File.pathSeparator).toList.filter(_.nonEmpty).map(Path.of(_))
+      .filter(p => Files.isDirectory(p) || p.getFileName.toString.matches("tautic.*\\.jar") && Files.isRegularFile(p))
     val sha = MessageDigest.getInstance("SHA-256")
-    for (c <- List(classOf[ProofStore], TypeChecker.getClass)) {
-      val at = Path.of(c.getProtectionDomain.getCodeSource.getLocation.toURI)
+    for (at <- parts) {
       if (Files.isRegularFile(at)) sha.update(Files.readAllBytes(at))
       else {
         val files = Files.walk(at)
@@ -86,7 +88,8 @@ object ProofStore {
         finally files.close()
       }
     }
-    java.util.HexFormat.of().formatHex(sha.digest()).take(32)
+    // The compiler and the kernel are two entries. Started in another way, it does without the store.
+    Option.when(parts.size >= 2)(java.util.HexFormat.of().formatHex(sha.digest()).take(32))
   }
 
   private def digest(s: String): String =
