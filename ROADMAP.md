@@ -234,6 +234,7 @@ Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍
 - `effWP` で証明した条件がどのシミュレーションでも成り立つことを、`simulationKeepsOutcome` で証明した。
 - `tautic test` で、`Eff` のプログラムと、HTTP の要求と応答を試せる。実際のネットワークには接続しない。[書き方](docs/ja/TOOLING.md#入出力のテスト開発版)。
 - 同じプログラムをライブラリと `tautic test` の両方で実行し、結果が一致することをテストで確かめる。
+- CI は、Tautic の速さとメモリを同じマシンの Go、Rust と比べ、記録した比より大きく悪くなると失敗する。[上限](benchmarks/README.ja.md)。
 
 ## 第63段階　売上サーバー
 
