@@ -1,0 +1,131 @@
+object CTypes {
+  import Prelude.*
+  import List.*
+  import Result.*
+  import Host.*
+
+  // =========================================================================
+  // Functions of C libraries
+  //
+  //   foreign "sqlite3" type Db closed by sqlite3_close
+  //   foreign "sqlite3" def sqlite3_errmsg(borrow db: Db): String
+  //
+  // The first line declares a pointer to something of C, and the second a function. Calling the
+  // function only describes the call. `callC` performs it: the one of Foreign.taut in AppIO, and the one
+  // of ForeignEffect.taut in Eff. A program imports one of the two.
+  //
+  // A program never holds the address behind a `Db`. It holds a number that the runtime looks up,
+  // so a pointer that was closed, or never opened, is a failure and not a crash. What the C
+  // function does with its arguments is up to C: the declaration has to match the header.
+  //
+  // A failure is one of these texts:
+  //   "closed"       the pointer was closed
+  //   "null"         C returned NULL where the type has no Option
+  //   "range"        a number does not fit the C type
+  //   "text"         a text contains the character 0, which ends a text in C
+  //   "missing"      there is no such library or function
+  //   "unavailable"  this program runs without C, as in a simulation
+  // =========================================================================
+
+  // The integer types of C. In a program they are all BigInt.
+  def CInt: Type = { BigInt }
+  def CUInt: Type = { BigInt }
+  def CInt64: Type = { BigInt }
+  def CUInt64: Type = { BigInt }
+  def CLong: Type = { BigInt }
+  def CULong: Type = { BigInt }
+  def CSize: Type = { BigInt }
+
+  /** An address, only for constants such as `= 0`. */
+  def CPointer: Type = { BigInt }
+
+  /** A text or bytes that C takes as an address and a length of the type `N`. */
+  def Sized[A, N]: Type = { A }
+
+  /** For `out` parameters: memory that C fills. The program passes its size, and C an address and the
+   *  address of the length, which it changes to the number of bytes it wrote. */
+  def Room[N]: Type = { Bytes }
+
+  /** A call of a C function that has not happened yet. */
+  case class CCall[T](function: String, args: List[CValue], reply: HostReply => Result[String, T])
+
+  // =========================================================================
+  // What a declaration expands to
+  // =========================================================================
+
+  def cReply[T](own reply: HostReply, read: List[CValue] => Option[T]): Result[String, T] = {
+    reply match {
+      case HostReply.Failed(reason) => Result.Err[String, T](reason)
+      case HostReply.Values(values) => read(values) match {
+        case Option.Some(value) => Result.Ok[String, T](value)
+        case Option.None => Result.Err[String, T]("null")
+      }
+      case _ => Result.Err[String, T]("unavailable")
+    }
+  }
+
+  def cNothing(own values: List[CValue]): Option[Unit] = { Option.Some[Unit](Unit.Mk) }
+
+  def cLast[A](own values: List[CValue], read: CValue => Option[A]): Option[A] = {
+    values match {
+      case List.Nil => Option.None[A]
+      case List.Cons(value, _) => read(value)
+    }
+  }
+
+  def cAnd[A, B](own values: List[CValue], first: CValue => Option[A], others: List[CValue] => Option[B]): Option[Pair[A, B]] = {
+    values match {
+      case List.Nil => Option.None[Pair[A, B]]
+      case List.Cons(value, rest) => first(value) match {
+        case Option.None => Option.None[Pair[A, B]]
+        case Option.Some(a) => others(rest) match {
+          case Option.None => Option.None[Pair[A, B]]
+          case Option.Some(b) => Option.Some[Pair[A, B]](Pair(a, b))
+        }
+      }
+    }
+  }
+
+  def cNumber[A](own value: CValue, make: BigInt => A): Option[A] = {
+    value match {
+      case CValue.Number(n) => Option.Some[A](make(n))
+      case _ => Option.None[A]
+    }
+  }
+
+  def cText(own value: CValue): Option[String] = {
+    value match {
+      case CValue.Text(text) => Option.Some[String](text)
+      case _ => Option.None[String]
+    }
+  }
+
+  def cData(own value: CValue): Option[Bytes] = {
+    value match {
+      case CValue.Data(bytes) => Option.Some[Bytes](bytes)
+      case _ => Option.None[Bytes]
+    }
+  }
+
+  // NULL is an answer where the declaration has an Option.
+  def cOptional[A](own value: CValue, read: CValue => Option[A]): Option[Option[A]] = {
+    value match {
+      case CValue.Null => Option.Some[Option[A]](Option.None[A])
+      case other => read(other) match {
+        case Option.None => Option.None[Option[A]]
+        case found => Option.Some[Option[A]](found)
+      }
+    }
+  }
+
+  // The result has a type parameter because a function from `A` to a fixed type only borrows its argument.
+  def cMaybe[A, V](own value: Option[A], own nothing: V, once make: A => V): V = {
+    value match {
+      case Option.None => nothing
+      case Option.Some(a) => make(a)
+    }
+  }
+
+  property failedCallKeepsReason[T](reason: String, read: List[CValue] => Option[T]):
+    cReply[T](HostReply.Failed(reason), read) === Result.Err[String, T](reason) = by { refl }
+}

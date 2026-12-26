@@ -18,6 +18,7 @@ object Effect {
   enum Args: Type { case Mk }
   enum Process: Type { case Mk }
   enum Network: Type { case Mk }
+  enum Native: Type { case Mk }
   enum Fail: Type { case Mk }
 
   enum EffAdd[Left, Right]: Type { case Mk }
@@ -72,6 +73,7 @@ object Effect {
       case HostOp.Ready(_, _, _) => Network
       case HostOp.Close(_) => Network
       case HostOp.StartTls(_, _, _, _) => Network
+      case HostOp.CallC(_, _) => Native
     }
   }
 

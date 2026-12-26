@@ -38,6 +38,7 @@ tautic check examples/VerifiedSort.taut --strict
 | --- | --- |
 | [HelloApp](../examples/HelloApp.taut), [BatteriesIncludedApp](../examples/BatteriesIncludedApp.taut) | Programs that compile to a native executable or a JAR |
 | [SalesReport](../examples/SalesReport.taut), [StockCheck](../examples/StockCheck.taut) | Data processing with test scenarios and the [data library](DATA_LIBRARY.md) |
+| [SqliteNotes](../examples/SqliteNotes.taut) | A database through the [C library](C_FUNCTIONS.md) SQLite |
 | [NoteServer](../examples/NoteServer.taut) | An [HTTP server](DATA_LIBRARY.md#http-servers-and-clients) that compiles to a native executable |
 | [VerifiedNote](../examples/VerifiedNote.taut) | A file write that handles a refused write |
 | [VerifiedQuota](../examples/VerifiedQuota.taut) | A quota proved never to be exceeded, with a [model check](NATIVE_AND_MODEL_CHECKING.md) and file output |

@@ -94,6 +94,8 @@ class LlvmSuite extends FunSuite {
   llvm("nested and mutual types free every block once, also in a tree with 100,000 levels")(
     compare(resources.resolve("NestedValues.taut"), _))
 
+  llvm("patterns that test several parts at once match the evaluator")(compare(resources.resolve("NestedPatterns.taut"), _))
+
   llvm("the list, text and sorting functions free every block once")(compare(resources.resolve("DataLibrary.taut"), _))
 
   llvm("text formats, digests, dates and HTTP messages free every block once") { dir =>

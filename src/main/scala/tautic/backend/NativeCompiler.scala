@@ -206,7 +206,7 @@ object NativeCompiler {
             }
 
             if (Set("c", "native", "wasm")(chosen) && requests)
-              Left("readInput, printError, setExitCode, getEnv, currentMillis, appendFile, deleteFile and listFiles need --backend llvm or --backend jvm.")
+              Left("readInput, printError, setExitCode, getEnv, currentMillis, appendFile, deleteFile, listFiles and callC need --backend llvm or --backend jvm.")
             else chosen match {
               case "llvm" => compile(filePath, searchPaths, outputPath, CompileBackend.Llvm, strict, total, classical = classical)
               case "wasm" =>
@@ -326,6 +326,7 @@ object NativeCompiler {
              |        }
              |        out.toByteArray
              |      }
+             |      def bytesOf(b: scala.Array[scala.Byte]): Bytes = Bytes(b.foldRight[List[BigInt]](List.Nil[BigInt]())((h, t) => List.Cons[BigInt](BigInt(h & 255), t)))
              |      def numbers(list: List[BigInt]): String = {
              |        val out = new java.util.StringJoiner(",")
              |        var rest = list
@@ -359,9 +360,31 @@ object NativeCompiler {
              |        case HostOp.Ready(reading, writing, timeout) => ask("Ready", numbers(reading), numbers(writing), timeout.toString)
              |        case HostOp.Close(socket) => ask("Close", socket.toString)
              |        case HostOp.StartTls(socket, host, roots, wait) => ask("StartTls", socket.toString, host, roots, wait.toString)
+             |        case HostOp.CallC(function, list) =>
+             |          val out = new java.util.ArrayList[AnyRef]()
+             |          var rest = list
+             |          var more = true
+             |          while (more) rest match {
+             |            case List.Cons(v, tail) =>
+             |              out.add(v match {
+             |                case CValue.Number(n) => n.bigInteger
+             |                case CValue.Text(s) => s
+             |                case CValue.Data(b) => raw(b)
+             |                case CValue.Null => null
+             |              })
+             |              rest = tail
+             |            case List.Nil() => more = false
+             |          }
+             |          ask("CallC", function, out.toArray)
              |      }
              |      drive(next(if (reply.failure != null) HostReply.Failed(reply.failure)
-             |        else if (reply.data != null) HostReply.Data(Bytes(reply.data.foldRight[List[BigInt]](List.Nil[BigInt]())((h, t) => List.Cons[BigInt](BigInt(h & 255), t))))
+             |        else if (reply.data != null) HostReply.Data(bytesOf(reply.data))
+             |        else if (reply.values != null) HostReply.Values(reply.values.foldRight[List[CValue]](List.Nil[CValue]())((h, t) => List.Cons[CValue](h match {
+             |          case null => CValue.Null
+             |          case n: java.math.BigInteger => CValue.Number(BigInt(n))
+             |          case b: scala.Array[scala.Byte] => CValue.Data(bytesOf(b))
+             |          case s => CValue.Text(s.toString)
+             |        }, t)))
              |        else HostReply.Texts(reply.texts.foldRight[List[String]](List.Nil[String]())((h, t) => List.Cons[String](h, t)))), args)""".stripMargin
         else ""
         val asyncCase = if (io == "Eff" && extracted.dataDecls.exists(d =>
@@ -584,11 +607,14 @@ object NativeCompiler {
       val manifest = new Manifest()
       manifest.getMainAttributes.put(Attributes.Name.MANIFEST_VERSION, "1.0")
       manifest.getMainAttributes.put(Attributes.Name.MAIN_CLASS, "TauticStandaloneMain")
+      // For C functions.
+      manifest.getMainAttributes.put(new Attributes.Name("Enable-Native-Access"), "ALL-UNNAMED")
       val jos = new JarOutputStream(new FileOutputStream(jarPath.toFile), manifest)
       try {
         // Include only the host primitive needed by this driver, without the compiler.
         val helpers = (if (usesAtomicFiles(extracted)) List("AtomicFiles") else Nil) ++
-          (if (hasRequests(extracted)) List("HostOps", "HostOps$Reply", "Sockets", "Sockets$Failure", "Tls", "Tls$1") else Nil)
+          (if (hasRequests(extracted)) List("HostOps", "HostOps$Reply", "Sockets", "Sockets$Failure", "Tls", "Tls$1",
+            "ForeignCalls", "ForeignCalls$Refused", "ForeignCalls$Handle", "ForeignCalls$1Out") else Nil)
         for (helper <- helpers) {
           val entry = s"tautic/runtime/$helper.class"
           jos.putNextEntry(new JarEntry(entry))

@@ -36,4 +36,5 @@ def java(root, *options):
     program = root / "runtime/bin" / ("java.exe" if os.name == "nt" else "java")
     jars = sorted((root / "lib").glob("*.jar"), key=lambda jar: jar.name)
     classpath = os.pathsep.join(str(jar) for jar in jars)
-    return [program, *options, "-cp", classpath, "tautic.Main"]
+    # Java refuses the file if this option differs from the one in the launchers.
+    return [program, *options, "--enable-native-access=ALL-UNNAMED", "-cp", classpath, "tautic.Main"]

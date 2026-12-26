@@ -10,6 +10,14 @@ object Host {
   // file need not load them. Use those functions instead of the constructor.
   case class Bytes(items: List[BigInt])
 
+  /** An argument or a result of a C function. An open C pointer is the number that the runtime gave it. */
+  enum CValue: Type {
+    case Number(value: BigInt)
+    case Text(value: String)
+    case Data(value: Bytes)
+    case Null
+  }
+
   enum HostOp: Type {
     case ReadInput
     case PrintError(text: String)
@@ -31,6 +39,7 @@ object Host {
     case Ready(reading: List[BigInt], writing: List[BigInt], timeout: BigInt)
     case Close(socket: BigInt)
     case StartTls(connection: BigInt, host: String, roots: String, timeout: BigInt)
+    case CallC(function: String, args: List[CValue])
   }
 
   /** The answer to a request. `reason` is one word or two, such as "refused". */
@@ -38,6 +47,7 @@ object Host {
     case Failed(reason: String)
     case Texts(values: List[String])
     case Data(bytes: Bytes)
+    case Values(values: List[CValue])
   }
 
   // The answer of a request that succeeds without a value.
