@@ -157,9 +157,14 @@ GUARDS = {"cpu": ("time", 1.6, 1.25), "peak": ("memory", 1.3, 1.1)}
 
 
 def cost(r, key):
-    """Tautic divided by the mean of Go and Rust on the same machine, for each version of the program."""
+    """Tautic divided by the mean of Go and Rust on the same machine, for each version of the program.
+
+    Memory counts against Rust alone. The peak of a Go program depends on when its collector runs: the same
+    executable of strbuild takes from 18 to 30 MB.
+    """
+    languages = ("rust",) if key == "peak" else ("go", "rust")
     return {lang: r[lang][key] / mean([r[other][key] for other in others]) for lang, others in
-            (("tautic", ("go", "rust")), ("tautic_std", [o for o in ("go_std", "rust_std") if o in r] or ("go", "rust"))) if lang in r}
+            (("tautic", languages), ("tautic_std", [o + "_std" for o in languages if o + "_std" in r] or languages)) if lang in r}
 
 
 def regressions(results, before):
@@ -171,7 +176,8 @@ def regressions(results, before):
                    for lang, now in cost(r, key).items() if lang in before[name]}
         for (name, lang), change in changes.items():
             if change > one:
-                found.append(f"{name} ({lang}): {what} {change:.2f} times the recorded ratio, limit {one}")
+                measured = ", ".join(f"{l} {r[key]:g}" for l, r in results[name].items())
+                found.append(f"{name} ({lang}): {what} {change:.2f} times the recorded ratio, limit {one} ({key}: {measured})")
                 names.add(name)
         if changes and (change := mean(changes.values())) > all_of_them:
             found.append(f"all programs: {what} {change:.2f} times the recorded ratio, limit {all_of_them}")
