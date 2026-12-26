@@ -46,7 +46,7 @@ property sumAppend(xs: List[Nat], ys: List[Nat]): sum(xs ++ ys) === sum(xs) + su
 |---|---|
 | Both sides compute to the same value | `refl` |
 | `forall`, `P => Q` | `intros(x, h)` |
-| Linear facts on `Nat`, including `Le`, `Lt` | `omega` |
+| Linear facts on `Nat`, including `Le`, `Lt`, `a - b` and `~(a === b)` | `omega` |
 | Polynomial equality or `<=`, `<` on `BigInt` | `omega`. For `0 <= x * x`, first `cases(0 <= x, h)` |
 | Polynomial equality on `Nat`, or on a type with a `CommRing` (`import Ring.*`) | `arith`, `ring` |
 | Unfold and apply `@simp` rules | `simp`, `simp(rule)`, `simp(*)`, `unfold(f)`, `simp in h` |

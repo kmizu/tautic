@@ -1,0 +1,136 @@
+object Field {
+  import Prelude.*
+  import Ring.*
+
+  // A relation that puts all values in one line, as `<=` does for the integers.
+  trait TotalOrder[A] {
+    def atMost(x: A, y: A): Prop
+    property reflexive(x: A): atMost(x, x)
+    property transitive(x: A, y: A, z: A, h: atMost(x, y), k: atMost(y, z)): atMost(x, z)
+    property antisymmetric(x: A, y: A, h: atMost(x, y), k: atMost(y, x)): x === y
+    property total(x: A, y: A): atMost(x, y) \/ atMost(y, x)
+  }
+
+  // A commutative ring with an order that addition and multiplication respect.
+  trait OrderedRing[A] {
+    def ring: CommRing[A]
+    def order: TotalOrder[A]
+    property plusKeeps(x: A, y: A, z: A, h: order.atMost(x, y)): order.atMost(ring.plus(x, z), ring.plus(y, z))
+    property timesKeeps(x: A, y: A, h: order.atMost(ring.zero, x), k: order.atMost(ring.zero, y)): order.atMost(ring.zero, ring.times(x, y))
+  }
+
+  // A commutative ring where every value but zero has an inverse. The inverse of zero may be anything.
+  trait Field[A] {
+    def ring: CommRing[A]
+    def inverse(x: A): A
+    property distinct: ~(ring.zero === ring.one)
+    property timesInverse(x: A, h: ~(x === ring.zero)): ring.times(x, inverse(x)) === ring.one
+  }
+
+  trait OrderedField[A] {
+    def field: Field[A]
+    def order: TotalOrder[A]
+    property plusKeeps(x: A, y: A, z: A, h: order.atMost(x, y)): order.atMost(field.ring.plus(x, z), field.ring.plus(y, z))
+    property timesKeeps(x: A, y: A, h: order.atMost(field.ring.zero, x), k: order.atMost(field.ring.zero, y)):
+      order.atMost(field.ring.zero, field.ring.times(x, y))
+  }
+
+  given integerOrder: TotalOrder[BigInt] {
+    def atMost(x, y) = x <= y
+    property reflexive(x) = by { omega }
+    property transitive(x, y, z, h, k) = by { omega }
+    property antisymmetric(x, y, h, k) = by { omega }
+    property total(x, y) = by {
+      cases(x <= y, h) {
+        case True => { left; refl }
+        case False => { right; omega }
+      }
+    }
+  }
+
+  given orderedIntegers: OrderedRing[BigInt] {
+    def ring = integers
+    def order = integerOrder
+    property plusKeeps(x, y, z, h) = by { omega }
+    property timesKeeps(x, y, h, k) = by { omega }
+  }
+
+  def orderedRing[A](f: OrderedField[A]): OrderedRing[A] = {
+    OrderedRing(f.field.ring, f.order, f.plusKeeps, f.timesKeeps)
+  }
+
+  // Dividing by a value other than zero.
+  property timesCancel[A](using f: Field[A])(x: A, y: A, z: A, nonzero: ~(z === f.ring.zero), h: x.times(z) === y.times(z)): x === y = by {
+    have(back: forall (w: A) => w.times(z).times(f.inverse(z)) === w) {
+      intro(w)
+      rewrite(f.ring.timesAssoc(w, z, f.inverse(z)), f.timesInverse(z, nonzero))
+      exact(f.ring.timesOne(w))
+    }
+    trans(x.times(z).times(f.inverse(z)))
+    symmetry
+    exact(back(x))
+    rewrite(h)
+    exact(back(y))
+  }
+
+  property inverseUnique[A](using f: Field[A])(x: A, y: A, h: x.times(y) === f.ring.one): y === f.inverse(x) = by {
+    have(nonzero: ~(x === f.ring.zero)) {
+      intro(e)
+      apply(f.distinct)
+      rewriteRev(h)
+      rewrite(e)
+      ring
+    }
+    apply(timesCancel[A, f](y, f.inverse(x), x, nonzero))
+    rewrite(f.ring.timesComm(y, x), f.ring.timesComm(f.inverse(x), x), h, f.timesInverse(x, nonzero))
+    refl
+  }
+
+  property inverseInverse[A](using f: Field[A])(x: A, nonzero: ~(x === f.ring.zero)): f.inverse(f.inverse(x)) === x = by {
+    symmetry
+    apply(inverseUnique[A, f](f.inverse(x), x))
+    rewrite(f.ring.timesComm(f.inverse(x), x))
+    exact(f.timesInverse(x, nonzero))
+  }
+
+  // A product is zero only if a factor is.
+  property noZeroDivisors[A](using f: Field[A])(x: A, y: A, nonzero: ~(x === f.ring.zero), h: x.times(y) === f.ring.zero): y === f.ring.zero = by {
+    apply(timesCancel[A, f](y, f.ring.zero, x, nonzero))
+    rewrite(f.ring.timesComm(y, x), h)
+    ring
+  }
+
+  property plusBoth[A](using r: OrderedRing[A])(a: A, b: A, c: A, d: A, h: r.order.atMost(a, b), k: r.order.atMost(c, d)):
+    r.order.atMost(a.plus(c), b.plus(d)) = by {
+    apply(r.order.transitive(a.plus(c), b.plus(c), b.plus(d), r.plusKeeps(a, b, c, h)))
+    rewrite(r.ring.plusComm(b, c), r.ring.plusComm(b, d))
+    exact(r.plusKeeps(c, d, b, k))
+  }
+
+  property negateFlips[A](using r: OrderedRing[A])(x: A, y: A, h: r.order.atMost(x, y)): r.order.atMost(y.negate, x.negate) = by {
+    have(left: x.plus(x.negate.plus(y.negate)) === y.negate) { ring }
+    have(right: y.plus(x.negate.plus(y.negate)) === x.negate) { ring }
+    have(moved: r.order.atMost(x.plus(x.negate.plus(y.negate)), y.plus(x.negate.plus(y.negate)))) {
+      exact(r.plusKeeps(x, y, x.negate.plus(y.negate), h))
+    }
+    revert(moved)
+    rewrite(left, right)
+    intro(moved)
+    exact(moved)
+  }
+
+  property squareAtLeastZero[A](using r: OrderedRing[A])(x: A): r.order.atMost(r.ring.zero, x.times(x)) = by {
+    cases(r.order.total(r.ring.zero, x)) {
+      case Inl(h) => exact(r.timesKeeps(x, x, h, h))
+      case Inr(h) => {
+        have(flipped: r.order.atMost(r.ring.zero, x.negate)) {
+          rewriteRev(negateZero[A, r.ring])
+          exact(negateFlips[A, r](x, r.ring.zero, h))
+        }
+        have(same: x.negate.times(x.negate) === x.times(x)) { ring }
+        rewriteRev(same)
+        exact(r.timesKeeps(x.negate, x.negate, flipped, flipped))
+      }
+    }
+  }
+}

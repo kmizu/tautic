@@ -51,13 +51,19 @@ private[tactic] object RingTactic {
         formula("RingAtom", ArithTactic.natLit(if (known < 0) found.size - 1 else known))
       }
 
-    /** Replace the function that `term` calls by its body. */
+    /** Replace the function that `term` calls by its body, or read a field of a record that is written out. */
     private def unfold(term: Term): Option[Term] = Term.splitApps(term) match {
       case (Term.Const(name), args) =>
         env.kernelEnv.defs.get(name).filter(_.transparent).map(d => args.foldLeft(d.body) {
           case (Term.Lam(_, _, body), arg) => Term.subst(body, 0, arg)
           case (function, arg) => Term.App(function, arg)
         })
+      case (Term.Match(ind, params, motive, record, branches), args) =>
+        val written = Iterator.iterate(Option(record))(_.flatMap(unfold)).takeWhile(_.nonEmpty).flatten.map(Term.splitApps).collectFirst {
+          case (Term.Ctor(_, name), values) if values.size >= params.size => (name, values.drop(params.size))
+        }
+        for { (name, fields) <- written; branch <- branches.find(b => b.ctorName == name && b.arity == fields.size) }
+          yield Term.apps(Term.substMany(branch.body, fields), args)
       case _ => None
     }
 

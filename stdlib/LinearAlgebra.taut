@@ -1,0 +1,254 @@
+object LinearAlgebra {
+  import Prelude.*
+  import List.*
+  import Nat.*
+  import Ring.*
+  import Field.*
+
+  // Sums over the indices below `n`.
+  def sumBelow[A](using r: CommRing[A])(n: Nat, f: Nat => A): A = {
+    n match {
+      case Nat.Zero => r.zero
+      case Nat.Succ(before) => sumBelow(before, f).plus(f(before))
+    }
+  }
+
+  property sumSame[A](using r: CommRing[A])(n: Nat, f: Nat => A, g: Nat => A, same: forall (i: Nat) => f(i) === g(i)): sumBelow(n, f) === sumBelow(n, g) = by {
+    induction(n) {
+      case Zero => refl
+      case Succ(m, ih) => {
+        trans(sumBelow(m, f).plus(f(m)))
+        refl
+        rewrite(ih, same(m))
+        refl
+      }
+    }
+  }
+
+  property sumZero[A](using r: CommRing[A])(n: Nat): sumBelow(n, i => r.zero) === r.zero = by {
+    induction(n) {
+      case Zero => refl
+      case Succ(m, ih) => {
+        trans(sumBelow(m, i => r.zero).plus(r.zero))
+        refl
+        rewrite(ih)
+        ring
+      }
+    }
+  }
+
+  property sumPlus[A](using r: CommRing[A])(n: Nat, f: Nat => A, g: Nat => A):
+    sumBelow(n, i => f(i).plus(g(i))) === sumBelow(n, f).plus(sumBelow(n, g)) = by {
+    induction(n) {
+      case Zero => ring
+      case Succ(m, ih) => {
+        trans(sumBelow(m, i => f(i).plus(g(i))).plus(f(m).plus(g(m))))
+        refl
+        rewrite(ih)
+        trans(sumBelow(m, f).plus(f(m)).plus(sumBelow(m, g).plus(g(m))))
+        ring
+        refl
+      }
+    }
+  }
+
+  property sumTimes[A](using r: CommRing[A])(n: Nat, c: A, f: Nat => A):
+    sumBelow(n, i => c.times(f(i))) === c.times(sumBelow(n, f)) = by {
+    induction(n) {
+      case Zero => ring
+      case Succ(m, ih) => {
+        trans(sumBelow(m, i => c.times(f(i))).plus(c.times(f(m))))
+        refl
+        rewrite(ih)
+        trans(c.times(sumBelow(m, f).plus(f(m))))
+        ring
+        refl
+      }
+    }
+  }
+
+  // The order of two sums does not matter.
+  property sumSwap[A](using r: CommRing[A])(n: Nat, k: Nat, f: Nat => Nat => A):
+    sumBelow(n, i => sumBelow(k, j => f(i)(j))) === sumBelow(k, j => sumBelow(n, i => f(i)(j))) = by {
+    induction(n) {
+      case Zero => { symmetry; exact(sumZero(k)) }
+      case Succ(m, ih) => {
+        trans(sumBelow(m, i => sumBelow(k, j => f(i)(j))).plus(sumBelow(k, j => f(m)(j))))
+        refl
+        rewrite(ih)
+        symmetry
+        exact(sumPlus(k, j => sumBelow(m, i => f(i)(j)), j => f(m)(j)))
+      }
+    }
+  }
+
+  // The entry in row `i` and column `j` of a product. `n` is the number of columns of the left matrix.
+  def product[A](using r: CommRing[A])(n: Nat, a: Nat => Nat => A, b: Nat => Nat => A): Nat => Nat => A = {
+    i => j => sumBelow(n, k => a(i)(k).times(b(k)(j)))
+  }
+
+  property productAssoc[A](using r: CommRing[A])(n: Nat, m: Nat, a: Nat => Nat => A, b: Nat => Nat => A, c: Nat => Nat => A, i: Nat, j: Nat):
+    product(m, product(n, a, b), c)(i)(j) === product(n, a, product(m, b, c))(i)(j) = by {
+    trans(sumBelow(m, l => sumBelow(n, k => a(i)(k).times(b(k)(l)).times(c(l)(j)))))
+    apply(sumSame(m, l => product(n, a, b)(i)(l).times(c(l)(j)), l => sumBelow(n, k => a(i)(k).times(b(k)(l)).times(c(l)(j)))))
+    intro(l)
+    trans(c(l)(j).times(sumBelow(n, k => a(i)(k).times(b(k)(l)))))
+    exact(r.timesComm(sumBelow(n, k => a(i)(k).times(b(k)(l))), c(l)(j)))
+    rewriteRev(sumTimes(n, c(l)(j), k => a(i)(k).times(b(k)(l))))
+    apply(sumSame(n, k => c(l)(j).times(a(i)(k).times(b(k)(l))), k => a(i)(k).times(b(k)(l)).times(c(l)(j))))
+    intro(k)
+    ring
+    rewrite(sumSwap(m, n, l => k => a(i)(k).times(b(k)(l)).times(c(l)(j))))
+    apply(sumSame(n, k => sumBelow(m, l => a(i)(k).times(b(k)(l)).times(c(l)(j))), k => a(i)(k).times(product(m, b, c)(k)(j))))
+    intro(k)
+    trans(sumBelow(m, l => a(i)(k).times(b(k)(l).times(c(l)(j)))))
+    apply(sumSame(m, l => a(i)(k).times(b(k)(l)).times(c(l)(j)), l => a(i)(k).times(b(k)(l).times(c(l)(j)))))
+    intro(l)
+    ring
+    exact(sumTimes(m, a(i)(k), l => b(k)(l).times(c(l)(j))))
+  }
+
+  // Matrices with two rows and two columns, written row by row.
+  case class Matrix2[A](a: A, b: A, c: A, d: A)
+
+  def times2[A](using r: CommRing[A])(m: Matrix2[A], n: Matrix2[A]): Matrix2[A] = {
+    Matrix2(m.a.clone.times(n.a.clone).plus(m.b.clone.times(n.c.clone)), m.a.clone.times(n.b.clone).plus(m.b.clone.times(n.d.clone)),
+      m.c.clone.times(n.a.clone).plus(m.d.clone.times(n.c.clone)), m.c.clone.times(n.b.clone).plus(m.d.clone.times(n.d.clone)))
+  }
+
+  def plus2[A](using r: CommRing[A])(m: Matrix2[A], n: Matrix2[A]): Matrix2[A] = {
+    Matrix2(m.a.plus(n.a), m.b.plus(n.b), m.c.plus(n.c), m.d.plus(n.d))
+  }
+
+  // The matrix with `x` on the diagonal.
+  def scalar2[A](using r: CommRing[A])(x: A): Matrix2[A] = { Matrix2(x.clone, r.zero, r.zero, x) }
+
+  def determinant2[A](using r: CommRing[A])(m: Matrix2[A]): A = { m.a.clone.times(m.d.clone).plus(m.b.clone.times(m.c.clone).negate) }
+
+  def trace2[A](using r: CommRing[A])(m: Matrix2[A]): A = { m.a.plus(m.d) }
+
+  property sameMatrix2[A](a: A, b: A, c: A, d: A, e: A, f: A, g: A, h: A, p: a === e, q: b === f, s: c === g, t: d === h):
+    Matrix2(a, b, c, d) === Matrix2(e, f, g, h) = by {
+    rewrite(p, q, s, t)
+    refl
+  }
+
+  property determinantTimes2[A](using r: CommRing[A])(m: Matrix2[A], n: Matrix2[A]):
+    determinant2(times2(m, n)) === determinant2(m).times(determinant2(n)) = by { ring }
+
+  // Cayley-Hamilton: a matrix solves its own characteristic equation.
+  property cayleyHamilton2[A](using r: CommRing[A])(m: Matrix2[A]):
+    plus2(times2(m, m), plus2(times2(scalar2(trace2(m).negate), m), scalar2(determinant2(m)))) === scalar2(r.zero) = by {
+    apply(sameMatrix2) <;> ring
+  }
+
+  // The inverse of a matrix whose determinant is not zero.
+  def inverse2[A](using f: Field[A])(m: Matrix2[A]): Matrix2[A] = {
+    times2[A, f.ring](scalar2[A, f.ring](f.inverse(determinant2[A, f.ring](m.clone))), Matrix2(m.d.clone, m.b.clone.negate, m.c.clone.negate, m.a.clone))
+  }
+
+  private property clears[A](using r: CommRing[A])(x: A, i: A, y: A, h: x.times(i) === r.one): i.times(x.times(y)) === y = by {
+    trans(x.times(i).times(y))
+    ring
+    rewrite(h)
+    ring
+  }
+
+  property timesInverse2[A](using f: Field[A])(m: Matrix2[A], h: ~(determinant2[A, f.ring](m) === f.ring.zero)):
+    times2[A, f.ring](m, inverse2(m)) === scalar2[A, f.ring](f.ring.one) = by {
+    have(unit: determinant2[A, f.ring](m).times(f.inverse(determinant2[A, f.ring](m))) === f.ring.one) {
+      exact(f.timesInverse(determinant2[A, f.ring](m), h))
+    }
+    apply(sameMatrix2)
+    trans(determinant2[A, f.ring](m).times(f.inverse(determinant2[A, f.ring](m))))
+    ring
+    exact(unit)
+    ring
+    ring
+    trans(determinant2[A, f.ring](m).times(f.inverse(determinant2[A, f.ring](m))))
+    ring
+    exact(unit)
+  }
+
+  // Matrices with three rows and three columns, written row by row.
+  case class Matrix3[A](a: A, b: A, c: A, d: A, e: A, f: A, g: A, h: A, i: A)
+
+  def times3[A](using r: CommRing[A])(m: Matrix3[A], n: Matrix3[A]): Matrix3[A] = {
+    Matrix3(m.a.clone.times(n.a.clone).plus(m.b.clone.times(n.d.clone)).plus(m.c.clone.times(n.g.clone)),
+      m.a.clone.times(n.b.clone).plus(m.b.clone.times(n.e.clone)).plus(m.c.clone.times(n.h.clone)),
+      m.a.clone.times(n.c.clone).plus(m.b.clone.times(n.f.clone)).plus(m.c.clone.times(n.i.clone)),
+      m.d.clone.times(n.a.clone).plus(m.e.clone.times(n.d.clone)).plus(m.f.clone.times(n.g.clone)),
+      m.d.clone.times(n.b.clone).plus(m.e.clone.times(n.e.clone)).plus(m.f.clone.times(n.h.clone)),
+      m.d.clone.times(n.c.clone).plus(m.e.clone.times(n.f.clone)).plus(m.f.clone.times(n.i.clone)),
+      m.g.clone.times(n.a.clone).plus(m.h.clone.times(n.d.clone)).plus(m.i.clone.times(n.g.clone)),
+      m.g.clone.times(n.b.clone).plus(m.h.clone.times(n.e.clone)).plus(m.i.clone.times(n.h.clone)),
+      m.g.clone.times(n.c.clone).plus(m.h.clone.times(n.f.clone)).plus(m.i.clone.times(n.i.clone)))
+  }
+
+  def determinant3[A](using r: CommRing[A])(m: Matrix3[A]): A = {
+    m.a.clone.times(m.e.clone.times(m.i.clone).plus(m.f.clone.times(m.h.clone).negate))
+      .plus(m.b.clone.times(m.d.clone.times(m.i.clone).plus(m.f.clone.times(m.g.clone).negate)).negate)
+      .plus(m.c.clone.times(m.d.clone.times(m.h.clone).plus(m.e.clone.times(m.g.clone).negate)))
+  }
+
+  property determinantTimes3[A](using r: CommRing[A])(m: Matrix3[A], n: Matrix3[A]):
+    determinant3(times3(m, n)) === determinant3(m).times(determinant3(n)) = by { ring }
+
+  // Vectors that can be added, and scaled by the values of a field.
+  trait VectorSpace[K, V] {
+    def field: Field[K]
+    def origin: V
+    def add(v: V, w: V): V
+    def opposite(v: V): V
+    def scale(k: K, v: V): V
+    property addAssoc(u: V, v: V, w: V): add(add(u, v), w) === add(u, add(v, w))
+    property addComm(v: V, w: V): add(v, w) === add(w, v)
+    property addOrigin(v: V): add(v, origin) === v
+    property addOpposite(v: V): add(v, opposite(v)) === origin
+    property scaleOne(v: V): scale(field.ring.one, v) === v
+    property scaleTimes(k: K, l: K, v: V): scale(field.ring.times(k, l), v) === scale(k, scale(l, v))
+    property scalePlus(k: K, l: K, v: V): scale(field.ring.plus(k, l), v) === add(scale(k, v), scale(l, v))
+    property scaleAdd(k: K, v: V, w: V): scale(k, add(v, w)) === add(scale(k, v), scale(k, w))
+  }
+
+  // A function that keeps sums and multiples.
+  trait LinearMap[K, V, W] {
+    def from: VectorSpace[K, V]
+    def to: VectorSpace[K, W]
+    def at(v: V): W
+    property keepsAdd(v: V, w: V): at(from.add(v, w)) === to.add(at(v), at(w))
+    property keepsScale(k: K, v: V): at(from.scale(k, v)) === to.scale(k, at(v))
+  }
+
+  property addCancel[K, V](s: VectorSpace[K, V], u: V, v: V, w: V, h: s.add(u, w) === s.add(v, w)): u === v = by {
+    have(back: forall (x: V) => s.add(s.add(x, w), s.opposite(w)) === x) {
+      intro(x)
+      rewrite(s.addAssoc(x, w, s.opposite(w)), s.addOpposite(w))
+      exact(s.addOrigin(x))
+    }
+    trans(s.add(s.add(u, w), s.opposite(w)))
+    symmetry
+    exact(back(u))
+    rewrite(h)
+    exact(back(v))
+  }
+
+  property mapsOrigin[K, V, W](f: LinearMap[K, V, W]): f.at(f.from.origin) === f.to.origin = by {
+    apply(addCancel(f.to, f.at(f.from.origin), f.to.origin, f.at(f.from.origin)))
+    rewriteRev(f.keepsAdd(f.from.origin, f.from.origin))
+    rewrite(f.from.addOrigin(f.from.origin), f.to.addComm(f.to.origin, f.at(f.from.origin)), f.to.addOrigin(f.at(f.from.origin)))
+    refl
+  }
+
+  // A linear map sends different vectors to different vectors if only the origin goes to the origin.
+  property injectiveByKernel[K, V, W](f: LinearMap[K, V, W], kernel: forall (v: V) => f.at(v) === f.to.origin => v === f.from.origin,
+    u: V, v: V, same: f.at(u) === f.at(v)): u === v = by {
+    apply(addCancel(f.from, u, v, f.from.opposite(v)))
+    rewrite(f.from.addOpposite(v))
+    apply(kernel)
+    rewrite(f.keepsAdd(u, f.from.opposite(v)), same)
+    rewriteRev(f.keepsAdd(v, f.from.opposite(v)))
+    rewrite(f.from.addOpposite(v))
+    exact(mapsOrigin(f))
+  }
+}

@@ -50,12 +50,12 @@ object ZOmegaTactic {
     }
   }
 
-  private def buildAndLeft(p: Term, q: Term, proof: Term): Term = {
+  private[tactic] def buildAndLeft(p: Term, q: Term, proof: Term): Term = {
     val motive = Term.Lam("_a", Term.apps(Term.Ind("And"), List(p, q)), Term.shift(p, 1))
     Term.Match("And", List(p, q), motive, proof, List(MatchBranch("Intro", List("_l", "_r"), Term.Var(1))))
   }
 
-  private def buildAndRight(p: Term, q: Term, proof: Term): Term = {
+  private[tactic] def buildAndRight(p: Term, q: Term, proof: Term): Term = {
     val motive = Term.Lam("_a", Term.apps(Term.Ind("And"), List(p, q)), Term.shift(q, 1))
     Term.Match("And", List(p, q), motive, proof, List(MatchBranch("Intro", List("_l", "_r"), Term.Var(0))))
   }

@@ -52,4 +52,10 @@ class RingSuite extends FunSuite {
     rejects("T062", "property wrong[A](using r: CommRing[A])(x: A, y: A): x.plus(y) === x = by { ring }")
     rejects("T061", "property wrong(x: Bool): x === x = by { ring }")
   }
+
+  test("ring reads the fields of a record that is written out") {
+    accepts("""case class Two[A](a: A, b: A)
+      |def swap[A](x: Two[A]): Two[A] = { Two(x.b, x.a) }
+      |property swapped[A](using r: CommRing[A])(x: Two[A]): swap(x).a.times(swap(x).b) === x.a.times(x.b) = by { ring }""".stripMargin)
+  }
 }

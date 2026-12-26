@@ -31,7 +31,7 @@ object OmegaTactic {
   private final case class LeFact(lhs: ArithTactic.Poly, rhs: ArithTactic.Poly, proof: Term)
   private final case class DiffEdge(from: Option[List[Term]], to: Option[List[Term]], weight: Int, proof: Term)
 
-  private enum ArithAtom {
+  private[tactic] enum ArithAtom {
     case ATrue
     case AFalse
     case ALe(lhs: Term, rhs: Term)
@@ -41,6 +41,17 @@ object OmegaTactic {
     case ABeqTrue(lhs: Term, rhs: Term, flipped: Boolean)
     case ANatEq(lhs: Term, rhs: Term)
   }
+
+  /**
+   * The tactic as it is written in a proof. It also tries `NatToInteger`, whose proofs are larger. The automatic
+   * search does without it, because functions with `termination_by` compute with the proofs that it finds.
+   */
+  def solveWritten(env: ElabEnv, state: ProofState, span: Span): Either[Diagnostic, (ElabEnv, ProofState)] =
+    solve(env, state, span).left.flatMap { failure =>
+      val goal = state.openGoals.head
+      Option.when(NatToInteger.isAvailable(env.kernelEnv))(NatToInteger.solveGoal(env.kernelEnv, goal.localCtx, goal.targetType)).flatten
+        .map(proof => (env, state.replaceHead(Nil, _ => proof, state.nextGoalId))).toRight(failure)
+    }
 
   def solve(env: ElabEnv, state: ProofState, span: Span): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head
@@ -88,7 +99,7 @@ object OmegaTactic {
    * Recognize arithmetic propositions BEFORE NbE unfolds `Lt(a, b)` / `blt(a, b)` / `ble(Succ(a), b)` into a `match`,
    * and ALSO recognize already-unfolded `match b { Zero => false; Succ(p) => ble(a, p) }`!
    */
-  private def classifyProp(kernelEnv: KernelEnv, localCtx: LocalCtx, propTerm: Term): Option[ArithAtom] = {
+  private[tactic] def classifyProp(kernelEnv: KernelEnv, localCtx: LocalCtx, propTerm: Term): Option[ArithAtom] = {
     def tryFolded(t: Term): Option[ArithAtom] = {
       val (head, args) = Term.splitApps(t)
       head match {
@@ -138,6 +149,17 @@ object OmegaTactic {
         case _ => None
       }
     }
+  }
+
+  /** `beq(a, b) === false`, with either side first. */
+  private[tactic] def classifyBeqFalse(prop: Term): Option[(Term, Term, Boolean)] = Term.splitApps(prop) match {
+    case (Term.Ind("Eq"), List(_, test, answer)) =>
+      def read(test: Term, answer: Term, flipped: Boolean) = Term.splitApps(test) match {
+        case (head, List(a, b)) if isBeqHead(head) && answer == FalseCtor => Some((a, b, flipped))
+        case _ => None
+      }
+      read(test, answer, flipped = false).orElse(read(answer, test, flipped = true))
+    case _ => None
   }
 
   private def solveWithDepth(
@@ -341,7 +363,7 @@ object OmegaTactic {
   private def mkAbsurd(targetType: Term, falseProof: Term): Term =
     Term.Match("False", Nil, Term.Lam("_f", Term.Ind("False"), Term.shift(targetType, 1)), falseProof, Nil)
 
-  private def mkBoolEqSym(lhs: Term, rhs: Term, proof: Term): Term = {
+  private[tactic] def mkBoolEqSym(lhs: Term, rhs: Term, proof: Term): Term = {
     val lhs1 = Term.shift(lhs, 1)
     val lhs2 = Term.shift(lhs, 2)
     val motive = Term.Lam(

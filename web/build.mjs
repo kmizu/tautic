@@ -26,18 +26,30 @@ await build({
 // Intern identical subtrees across import groups. Only the generated module
 // belongs to the compiler's trust boundary, never an uploaded source file.
 const { buildLibrary } = await import('./target/site/compiler.mjs');
-const images = buildLibrary(files);
 const originals = Object.fromEntries(Object.entries(files).filter(([n]) => n.startsWith('stdlib/')));
 const nodes = [];
 const ids = new Map();
+let packed = new Map(); // The same array may occur many times within an image.
 function pack(value) {
   if (!Array.isArray(value)) return value;
-  const row = value.map(pack);
-  const key = JSON.stringify(row);
-  if (!ids.has(key)) ids.set(key, nodes.push(row) - 1);
-  return [ids.get(key)];
+  if (!packed.has(value)) {
+    const row = value.map(pack);
+    const key = JSON.stringify(row);
+    if (!ids.has(key)) ids.set(key, nodes.push(row) - 1);
+    packed.set(value, ids.get(key));
+  }
+  return [packed.get(value)];
 }
-const roots = Object.entries(images).map(([name, image]) => [name, pack(image)]);
+function packImage(image) {
+  packed = new Map(); // One map for all images would exceed the size limit of Map.
+  return pack(image);
+}
+const roots = [];
+buildLibrary(files, (name, image, copy) => {
+  const root = packImage(image);
+  if (packImage(copy)[0] !== root[0]) throw new Error('Library image does not read back: ' + name);
+  roots.push([name, root]);
+});
 const payload = JSON.stringify({ originals, nodes, roots });
 console.log(roots.length, 'verified import groups,', payload.length, 'characters');
 await writeFile(
@@ -49,8 +61,8 @@ export const library = [originals, Object.fromEntries(roots.map(([name,root]) =>
 `,
 );
 const { library } = await import('./target/site/library.mjs');
-for (const [name, image] of Object.entries(images)) {
-  if (JSON.stringify(image) !== JSON.stringify(library[1][name])) {
+for (const [name, root] of roots) {
+  if (packImage(library[1][name])[0] !== root[0]) {
     throw new Error('Packed library mismatch for ' + name);
   }
 }

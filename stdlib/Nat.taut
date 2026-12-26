@@ -708,4 +708,181 @@ object Nat {
 
   property bigIntToNatExample: bigIntToNat(37z) === 37 = by { refl }
   property bigIntToNatNegative: bigIntToNat(-5z) === 0 = by { refl }
+
+  // =========================================================================
+  // `omega` proves facts about Nat by proving them about BigInt.
+  // `x` and `y` are the integers for `a` and `b`, multiplied out by the tactic.
+  // =========================================================================
+
+  property natBigPlus(a: Nat, b: Nat, x: BigInt, y: BigInt, p: natToBigInt(a) === x, q: natToBigInt(b) === y): natToBigInt(a + b) === x + y = by {
+    rewriteRev(p, q)
+    induction(a) {
+      case Zero => { have(start: natToBigInt(0 + b) === natToBigInt(b)) { refl } omega }
+      case Succ(m, ih) => { have(step: natToBigInt(Nat.Succ(m) + b) === natToBigInt(m + b) + 1) { refl } omega }
+    }
+  }
+
+  property natBigTimes(a: Nat, b: Nat, x: BigInt, y: BigInt, p: natToBigInt(a) === x, q: natToBigInt(b) === y): natToBigInt(a * b) === x * y = by {
+    rewriteRev(p, q)
+    induction(a) {
+      case Zero => { have(start: natToBigInt(0 * b) === 0z) { refl } omega }
+      case Succ(m, ih) => {
+        have(step: natToBigInt(Nat.Succ(m) * b) === natToBigInt(b) + natToBigInt(m * b)) {
+          exact(natBigPlus(b, m * b, natToBigInt(b), natToBigInt(m * b), refl, refl))
+        }
+        omega
+      }
+    }
+  }
+
+  property natBigSucc(a: Nat, x: BigInt, p: natToBigInt(a) === x): natToBigInt(Nat.Succ(a)) === x + 1 = by {
+    rewriteRev(p)
+    refl
+  }
+
+  property natBigNonNegative(a: Nat): 0z <= natToBigInt(a) = by {
+    induction(a) {
+      case Zero => refl
+      case Succ(m, ih) => { have(step: natToBigInt(Nat.Succ(m)) === natToBigInt(m) + 1) { refl } omega }
+    }
+  }
+
+  private property bleToBig(a: Nat): forall (b: Nat) => ble(a, b) === true => natToBigInt(a) <= natToBigInt(b) = by {
+    induction(a) {
+      case Zero => { intros(b, h); exact(natBigNonNegative(b)) }
+      case Succ(m, ih) => {
+        intro(b)
+        cases(b) {
+          case Zero => { intro(h); discriminate(h) }
+          case Succ(k) => {
+            intro(h)
+            have(less: natToBigInt(m) <= natToBigInt(k)) { exact(ih(k, h)) }
+            have(left: natToBigInt(Nat.Succ(m)) === natToBigInt(m) + 1) { refl }
+            have(right: natToBigInt(Nat.Succ(k)) === natToBigInt(k) + 1) { refl }
+            omega
+          }
+        }
+      }
+    }
+  }
+
+  private property bleFalseToBig(a: Nat): forall (b: Nat) => ble(a, b) === false => natToBigInt(b) < natToBigInt(a) = by {
+    induction(a) {
+      case Zero => { intros(b, h); discriminate(h) }
+      case Succ(m, ih) => {
+        have(left: natToBigInt(Nat.Succ(m)) === natToBigInt(m) + 1) { refl }
+        intro(b)
+        cases(b) {
+          case Zero => { intro(h); have(low: 0z <= natToBigInt(m)) { exact(natBigNonNegative(m)) } omega }
+          case Succ(k) => {
+            intro(h)
+            have(less: natToBigInt(k) < natToBigInt(m)) { exact(ih(k, h)) }
+            have(right: natToBigInt(Nat.Succ(k)) === natToBigInt(k) + 1) { refl }
+            omega
+          }
+        }
+      }
+    }
+  }
+
+  property natBigLe(a: Nat, b: Nat, x: BigInt, y: BigInt, p: natToBigInt(a) === x, q: natToBigInt(b) === y, h: Le(a, b)): x <= y = by {
+    rewriteRev(p, q)
+    exact(bleToBig(a, b, leToBle(a, b, h)))
+  }
+
+  property natBigLeBack(a: Nat, b: Nat, x: BigInt, y: BigInt, p: natToBigInt(a) === x, q: natToBigInt(b) === y, h: x <= y): Le(a, b) = by {
+    rewriteRev(p, q) in h
+    apply(bleToLe(a, b))
+    cases(ble(a, b), order) {
+      case True => refl
+      case False => {
+        have(less: natToBigInt(b) < natToBigInt(a)) { exact(bleFalseToBig(a, b, order)) }
+        exfalso
+        omega
+      }
+    }
+  }
+
+  property natBigNotLe(a: Nat, b: Nat, x: BigInt, y: BigInt, p: natToBigInt(a) === x, q: natToBigInt(b) === y, h: ~Le(a, b)): y < x = by {
+    rewriteRev(p, q)
+    apply(bleFalseToBig(a, b))
+    cases(ble(a, b), order) {
+      case True => { exfalso; exact(h(bleToLe(a, b, order))) }
+      case False => refl
+    }
+  }
+
+  property natBigEq(a: Nat, b: Nat, x: BigInt, y: BigInt, p: natToBigInt(a) === x, q: natToBigInt(b) === y, h: a === b): x === y = by {
+    rewriteRev(p, q)
+    rewrite(h)
+    refl
+  }
+
+  property natBigEqBack(a: Nat, b: Nat, x: BigInt, y: BigInt, p: natToBigInt(a) === x, q: natToBigInt(b) === y, h: x === y): a === b = by {
+    apply(leAntisym(a, b))
+    apply(natBigLeBack(a, b, x, y, p, q))
+    omega
+    apply(natBigLeBack(b, a, y, x, q, p))
+    omega
+  }
+
+  property natBigDiffers(a: Nat, b: Nat, x: BigInt, y: BigInt, p: natToBigInt(a) === x, q: natToBigInt(b) === y, h: ~(a === b)): (x < y) \/ (y < x) = by {
+    cases(x < y, below) {
+      case True => { left; refl }
+      case False => {
+        right
+        cases(y < x, above) {
+          case True => refl
+          case False => { exfalso; apply(h); apply(natBigEqBack(a, b, x, y, p, q)); omega }
+        }
+      }
+    }
+  }
+
+  property beqFalseToDiffers(a: Nat, b: Nat, h: beq(a, b) === false): ~(a === b) = by {
+    intro(same)
+    rewrite(eqToBeq(a, b, same)) in h
+    discriminate(h)
+  }
+
+  property differsToBeqFalse(a: Nat, b: Nat, h: ~(a === b)): beq(a, b) === false = by {
+    cases(beq(a, b), same) {
+      case True => { exfalso; exact(h(beqToEq(a, b, same))) }
+      case False => refl
+    }
+  }
+
+  private property subBig(a: Nat): forall (b: Nat) =>
+    ((natToBigInt(b) <= natToBigInt(a)) and (natToBigInt(a - b) === natToBigInt(a) - natToBigInt(b))) \/
+      ((natToBigInt(a) < natToBigInt(b)) and (natToBigInt(a - b) === 0z)) = by {
+    induction(a) {
+      case Zero => {
+        intro(b)
+        have(low: 0z <= natToBigInt(b)) { exact(natBigNonNegative(b)) }
+        cases(natToBigInt(b) <= 0z, none) {
+          case True => { left; split; refl; have(zero: natToBigInt(b) === 0z) { omega } rewrite(zero); refl }
+          case False => { right; split; omega; refl }
+        }
+      }
+      case Succ(m, ih) => {
+        intro(b)
+        cases(b) {
+          case Zero => { left; split; exact(natBigNonNegative(Nat.Succ(m))); omega }
+          case Succ(k) => {
+            cases(ih(k)) {
+              case Inl(both) => { left; obtain(order, value) = both; split; omega; omega }
+              case Inr(both) => { right; obtain(order, value) = both; split; omega; exact(value) }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Subtraction stops at zero.
+  property natBigMinus(a: Nat, b: Nat, x: BigInt, y: BigInt, p: natToBigInt(a) === x, q: natToBigInt(b) === y):
+    ((y <= x) and (natToBigInt(a - b) === x - y)) \/ ((x < y) and (natToBigInt(a - b) === 0z)) = by {
+    rewriteRev(p, q)
+    exact(subBig(a, b))
+  }
 }
