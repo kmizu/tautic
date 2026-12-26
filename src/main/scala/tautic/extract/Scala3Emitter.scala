@@ -19,6 +19,10 @@ object Scala3Emitter {
     else if (ScalaReserved.contains(name)) s"`$name`"
     else name.replace('\'', '_')
 
+  /** A new variable in a pattern. Alone, a name in backquotes would refer to an existing value. */
+  private def binder(name: String): String =
+    if (ScalaReserved.contains(name)) s"${safeIdent(name)} @ _" else safeIdent(name)
+
   def emit(module: ExtractedModule, packageName: Option[String] = None): String = {
     val sb = new StringBuilder
     sb.append("// ==========================================================================\n")
@@ -259,12 +263,12 @@ object Scala3Emitter {
         for ((ctorName, fieldNames, body) <- branches) {
           val actualPat =
             if (recordNames.contains(indName)) {
-              s"${safeIdent(indName)}(${fieldNames.map(safeIdent).mkString(", ")})"
+              s"${safeIdent(indName)}(${fieldNames.map(binder).mkString(", ")})"
             } else if (fieldNames.isEmpty) {
               if (genericEnumNames.contains(indName)) s"${safeIdent(indName)}.${safeIdent(ctorName)}()"
               else s"${safeIdent(indName)}.${safeIdent(ctorName)}"
             } else {
-              s"${safeIdent(indName)}.${safeIdent(ctorName)}(${fieldNames.map(safeIdent).mkString(", ")})"
+              s"${safeIdent(indName)}.${safeIdent(ctorName)}(${fieldNames.map(binder).mkString(", ")})"
             }
           val bStr = emitExpr(body, defArities, recordNames, genericEnumNames, indent + 4)
           sb.append(s"$pad  case $actualPat =>\n$pad    $bStr\n")

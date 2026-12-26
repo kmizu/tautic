@@ -4,7 +4,7 @@ Import the module that a line names. Failures are values: match on the `Result`.
 
 ## Networks
 
-- HTTP server: `HttpServer.*` (`httpStart(httpOptions(port), state)`, then `httpServe(server, handler)`; `webHandler` runs the `handle` of a `WebApp`). Start from `examples/NoteServer.taut`. HTTP client: `HttpClient.*` (`httpGet(address)`, `httpPost(address, contentType, text)`, `httpStatus(message)`). No `https` yet.
+- HTTP server: `HttpServer.*` (`httpStart(httpOptions(port), state)`, then `httpServe(server, handler)`; `webHandler` runs the `handle` of a `WebApp`). Start from `examples/NoteServer.taut`. HTTP client: `HttpClient.*` (`httpGet(address)`, `httpPost(address, contentType, text)`, `httpStatus(message)`), also for `https`.
 - HTTP/1.1 messages: `Http` (`httpFeed`, `requestBytes`, `responseBytes`, `parseUrl`) on `Bytes`. Send and receive them with `Net.*`.
 - TCP: `Net.*` with `Sockets.*`, `Bytes.*` and `Result.*`: `netConnect(host, port, timeout)`, `netListen(host, port)`, `netAccept(listener, timeout)`, `netRead(connection, limit, timeout)` (empty at the end), `netWrite(connection, bytes, timeout)`, `netClose(connection)`. A server for many connections waits with `netReady(reading, writing, timeout)`, as `examples/EchoServer.taut` does. Its main loop is `loopIO(state, step)`, which needs no `partial def`: `step` returns `Option.Some(next)` to go on and `Option.None` to stop. Timeouts are in milliseconds, 0 for none. Errors are texts such as `"timeout"`. For `Eff` import `NetEffect.*` instead. `netStartTls(connection, host, timeout)` after `netConnect` encrypts the connection as a client. Servers have no TLS.
 
@@ -13,7 +13,7 @@ Import the module that a line names. Failures are values: match on the `Result`.
 Both databases share `Sql.*`: `SqlValue` (`SqlNull`, `SqlInt`, `SqlFloat`, `SqlBool`, `SqlText`, `SqlBytes`), `DbTable`, `DbError` and `sqlField(table, row, "name")`. Pass values as parameters and never put them into the text of a statement.
 
 - SQLite: `Sqlite.*` with `Sql.*`: `sqliteOpen(path)`, `sqliteQuery(db, "... WHERE id = ?", [SqlValue.SqlInt(id)])` gives a `DbTable`, `sqliteTransaction(db, action)`, `sqliteRunMany`, `sqliteRun` for scripts, `sqliteClose`. Needs the installed library, and `libsqlite3-dev` for `--backend llvm`.
-- PostgreSQL: `Postgres.*` with `Sql.*`: `dbOpen(dbConfig(user, password, database))`, `dbQuery(db, "... WHERE id = $1", [SqlValue.SqlInt(id)])` gives a `DbTable` with `rows` and `count`, `dbTransaction(db, action)`, `dbRunMany`, `dbClose`. Errors have an SQLSTATE in `code`. Compile with `--backend llvm`: a login with a password is too slow elsewhere. No TLS yet.
+- PostgreSQL: `Postgres.*` with `Sql.*`: `dbOpen(dbConfig(user, password, database))`, `dbQuery(db, "... WHERE id = $1", [SqlValue.SqlInt(id)])` gives a `DbTable` with `rows` and `count`, `dbTransaction(db, action)`, `dbRunMany`, `dbClose`. Errors have an SQLSTATE in `code`. Compile with `--backend llvm`: a login with a password is too slow elsewhere. `dbConfigOf("postgres://user:password@host/db?sslmode=require")` uses TLS.
 
 ```tautic
 import Prelude.*
