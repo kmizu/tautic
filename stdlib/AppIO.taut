@@ -113,6 +113,26 @@ object AppIO {
     }
   }
 
+  // Runs `step` up to 2^level times. `next` receives the last state, unless a step gave None.
+  def loopTimes[S](level: Nat, own state: S, step: S => AppIO[Option[S]], next: S => AppIO[Option[S]]): AppIO[Option[S]] = {
+    level match {
+      case Nat.Zero => bind[Option[S], Option[S]](step(state), (result: Option[S]) => result match {
+        case Option.None => AppIO.Pure[Option[S]](Option.None[S])
+        case Option.Some(after) => next(after)
+      })
+      case Nat.Succ(less) => loopTimes[S](less, state, step.clone, (after: S) => loopTimes[S](less, after, step, next))
+    }
+  }
+
+  // Runs `step` with one state after the other until it gives None. A server can use it for its
+  // main loop without `partial`: it ends after 2^62 steps, which takes longer than a thousand years.
+  def loopIO[S](own state: S, step: S => AppIO[Option[S]]): AppIO[Unit] = {
+    bind[Option[S], Unit](
+      loopTimes[S](62, state, step, (last: S) => AppIO.Pure[Option[S]](Option.Some[S](last))),
+      (end: Option[S]) => AppIO.Pure[Unit](Unit.Mk)
+    )
+  }
+
   // =========================================================================
   // Pure Trace Semantics (Enables Formal Verification of Real CLI Apps!)
   // =========================================================================

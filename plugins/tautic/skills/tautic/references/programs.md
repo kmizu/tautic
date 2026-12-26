@@ -49,7 +49,7 @@ object LineCount {
 - Keep decisions in pure functions and leave only input and output in `AppIO`. Then the pure part can have properties.
 - For streams, atomic file replacement and parallel jobs, use `Effect.*`, `Resources.*` and `CheckedTasks.*`. Look at them with `search` and `module`.
 - Files that are not text: `readBytes(path): AppIO[Option[Bytes]]`, `writeBytes(path, bytes): AppIO[Bool]`. Also `randomBytes(count)`. Import `Bytes.*` for `bytesSize`, `bytesGet`, `bytesSlice`, `textBytes`, `bytesText`.
-- TCP: `Net.*` with `Sockets.*`, `Bytes.*` and `Result.*`: `netConnect(host, port, timeout)`, `netListen(host, port)`, `netAccept(listener, timeout)`, `netRead(connection, limit, timeout)` (empty at the end), `netWrite(connection, bytes, timeout)`, `netClose(connection)`. A server for many connections waits with `netReady(reading, writing, timeout)`, as `examples/EchoServer.taut` does. Timeouts are in milliseconds, 0 for none. Errors are texts such as `"timeout"`. For `Eff` import `NetEffect.*` instead. There is no TLS yet.
+- TCP: `Net.*` with `Sockets.*`, `Bytes.*` and `Result.*`: `netConnect(host, port, timeout)`, `netListen(host, port)`, `netAccept(listener, timeout)`, `netRead(connection, limit, timeout)` (empty at the end), `netWrite(connection, bytes, timeout)`, `netClose(connection)`. A server for many connections waits with `netReady(reading, writing, timeout)`, as `examples/EchoServer.taut` does. Its main loop is `loopIO(state, step)`, which needs no `partial def`: `step` returns `Option.Some(next)` to go on and `Option.None` to stop. Timeouts are in milliseconds, 0 for none. Errors are texts such as `"timeout"`. For `Eff` import `NetEffect.*` instead. There is no TLS yet.
 
 ## Data
 

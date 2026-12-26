@@ -1,7 +1,9 @@
 package tautic.backend
 
+import java.net.Socket
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
+import java.util.concurrent.{CompletableFuture, TimeUnit}
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
 import scala.util.Random
@@ -383,7 +385,8 @@ class LlvmSuite extends FunSuite {
     }
   }
 
-  private val networkOutput = """written 3 255 not text 32 random refused
+  private val networkOutput = """40 rounds
+    |written 3 255 not text 32 random refused
     |error: in use
     |peers 127.0.0.1 127.0.0.1
     |ok
@@ -407,7 +410,7 @@ class LlvmSuite extends FunSuite {
   for (backend <- List(CompileBackend.Llvm, CompileBackend.Jvm)) test(s"programs exchange bytes over TCP with $backend") {
     if (backend == CompileBackend.Llvm) assume(LlvmCompiler.clang.isRight, "requires clang")
     withDir { dir =>
-      for ((name, expected) <- List("Network" -> networkOutput, "NetworkEffect" -> "ok\n4 bytes\n")) {
+      for ((name, expected) <- List("Network" -> networkOutput, "NetworkEffect" -> "2\n1\nok\n4 bytes\n")) {
         val file = resources.resolve(s"$name.taut")
         val out = if (backend == CompileBackend.Llvm) build(file, dir.resolve(name)) else
           NativeCompiler.compile(file, paths, dir.resolve(name), backend).fold(e => fail(e), identity).outputPath
@@ -426,6 +429,20 @@ class LlvmSuite extends FunSuite {
       assert(Runner.runEnv(env.kernelEnv, host).isRight)
       assertEquals(out.result(), networkOutput)
     }
+  }
+
+  llvm("a server shows its output through a pipe and answers several connections") { dir =>
+    val server = new ProcessBuilder(build(Path.of("examples", "EchoServer.taut"), dir.resolve("app")).toString).start()
+    try {
+      val line = CompletableFuture.supplyAsync(() => server.inputReader(UTF_8).readLine()).get(60, TimeUnit.SECONDS)
+      val clients = List.fill(3)(new Socket("127.0.0.1", line.stripPrefix("listening at port ").toInt))
+      for ((client, i) <- clients.zipWithIndex.reverse) {
+        client.setSoTimeout(60000)
+        client.getOutputStream.write(Array[Byte](i.toByte, -1))
+        assertEquals(client.getInputStream.readNBytes(2).toList, List[Byte](i.toByte, -1))
+      }
+      clients.foreach(_.close())
+    } finally server.destroyForcibly().waitFor()
   }
 
   test("the default backend can answer requests") {

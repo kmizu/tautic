@@ -440,6 +440,26 @@ object Effect {
     }
   }
 
+  // Runs `step` up to 2^level times. `next` receives the last state, unless a step gave None.
+  def loopTimes[E, S](level: Nat, own state: S, step: S => Eff[E, Option[S]], next: S => Eff[E, Option[S]]): Eff[E, Option[S]] = {
+    level match {
+      case Nat.Zero => bind[E, Option[S], Option[S]](step(state), (result: Option[S]) => result match {
+        case Option.None => Eff.Pure[E, Option[S]](Option.None[S])
+        case Option.Some(after) => next(after)
+      })
+      case Nat.Succ(less) => loopTimes[E, S](less, state, step.clone, (after: S) => loopTimes[E, S](less, after, step, next))
+    }
+  }
+
+  // Runs `step` with one state after the other until it gives None. A server can use it for its
+  // main loop without `partial`: it ends after 2^62 steps, which takes longer than a thousand years.
+  def loopIO[E, S](own state: S, step: S => Eff[E, Option[S]]): Eff[E, Unit] = {
+    bind[E, Option[S], Unit](
+      loopTimes[E, S](62, state, step, (last: S) => Eff.Pure[E, Option[S]](Option.Some[S](last))),
+      (end: Option[S]) => Eff.Pure[E, Unit](Unit.Mk)
+    )
+  }
+
   // =========================================================================
   // In-Memory Virtual Filesystem (MemFS) & Pure Effect Handler for Verification
   // =========================================================================

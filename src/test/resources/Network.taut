@@ -1,6 +1,7 @@
 object Network {
   import Prelude.*
   import List.*
+  import Nat.*
   import Result.*
   import Bytes.*
   import Sockets.*
@@ -122,8 +123,22 @@ object Network {
     }
   }
 
+  // The state is a list, so that the loop has to give it away in each round.
+  def halve(own items: List[BigInt]): AppIO[Option[List[BigInt]]] = {
+    items match {
+      case [] => pure(Option.None[List[BigInt]])
+      case n :: rest => if (n == 0) {
+        do {
+          printLine(s"${natToBigInt(length(rest))} rounds")
+          pure(Option.None[List[BigInt]])
+        }
+      } else { pure(Option.Some((n / 2) :: n :: rest)) }
+    }
+  }
+
   def main: AppIO[Unit] = {
     do {
+      loopIO([1000000000000], (items: List[BigInt]) => halve(items))
       val args <- getArgs
       val _ <- args match {
         case path :: _ => files(path)

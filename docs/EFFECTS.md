@@ -179,6 +179,8 @@ partial def main: AppIO[Unit] = {
 }
 ```
 
+A loop without a known end needs no `partial def` if it uses `loopIO(state, step)`. `step` gets the state and returns an action with `Option.Some(next)` to go on, or `Option.None` to stop. The loop ends after at most 2^62 steps, so `--total` accepts it, and no program lives long enough to reach that limit.
+
 They work in `tautic run`, LLVM output and JARs. `tautic compile` refuses a program that uses them with `--backend native`, `c` or `wasm`. In proofs, `effWP` covers every possible reply. The simulated system has no environment variables and no directories, its clock stays at 0, and it does not record standard error or the exit status.
 
 ## TCP connections
@@ -198,7 +200,7 @@ They work in `tautic run`, LLVM output and JARs. `tautic compile` refuses a prog
 
 A timeout is in milliseconds, and 0 sets no limit. Every result is a `Result[String, ...]` whose error is one of these texts on every system: `timeout`, `refused`, `unknown host`, `unreachable`, `in use`, `denied`, `closed`, `invalid`, `unavailable`, `failed`. [Sockets.taut](../stdlib/Sockets.taut) explains them.
 
-[EchoServer](../examples/EchoServer.taut) serves many connections at a time with `netReady`. `tautic test` and the simulated system have no network and answer with `unavailable`. TLS is not supported yet.
+[EchoServer](../examples/EchoServer.taut) serves many connections at a time with `netReady` and `loopIO`. `tautic test` and the simulated system have no network and answer with `unavailable`. TLS is not supported yet.
 
 ## Streaming and cooperative updates
 

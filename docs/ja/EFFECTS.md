@@ -171,6 +171,8 @@ partial def main: AppIO[Unit] = {
 }
 ```
 
+終わる時が決まっていない繰り返しも、`loopIO(state, step)` を使えば `partial def` なしで書けます。`step` は状態を受け取り、続けるなら `Option.Some(次の状態)`、やめるなら `Option.None` を返す処理です。繰り返しは最大でも 2^62 回で終わるので、`--total` の検査に通ります。実際のプログラムがこの回数に届くことはありません。
+
 `tautic run`、LLVM 出力、JAR で動きます。`--backend native`、`c`、`wasm` では、これらを使うプログラムのコンパイルを断ります。証明では、`effWP` があらゆる返答を扱います。シミュレーションのシステムには環境変数もディレクトリーもなく、時計は0のままです。標準エラー出力と終了コードは記録しません。
 
 ## TCP の接続
@@ -190,7 +192,7 @@ partial def main: AppIO[Unit] = {
 
 `timeout` の単位はミリ秒で、0 なら制限しません。結果はどれも `Result[String, ...]` です。エラーは、どのシステムでも次のどれかの文字列になります。`timeout`、`refused`、`unknown host`、`unreachable`、`in use`、`denied`、`closed`、`invalid`、`unavailable`、`failed`。意味は [Sockets.taut](../../stdlib/Sockets.taut) にあります。
 
-[EchoServer](../../examples/EchoServer.taut) は、`netReady` を使って多数の接続を同時に扱うサーバーの例です。`tautic test` とシミュレーションにはネットワークがなく、`unavailable` を返します。TLS にはまだ対応していません。
+[EchoServer](../../examples/EchoServer.taut) は、`netReady` と `loopIO` を使って多数の接続を同時に扱うサーバーの例です。`tautic test` とシミュレーションにはネットワークがなく、`unavailable` を返します。TLS にはまだ対応していません。
 
 ## 7. ファイルを一行ずつ集計する
 

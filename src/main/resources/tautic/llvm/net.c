@@ -147,8 +147,10 @@ static int64_t taut_net_until(V wait) {
   return w > 0 && w < (int64_t)1 << 50 ? taut_ticks() + w : INT64_MAX;
 }
 /* Waits until the socket is ready. Returns a reason, or NULL. `id` is the number of the socket
- * if another thread may close it. It wakes up now and then to see that or a cancellation. */
+ * if another thread may close it. It wakes up now and then to see that or a cancellation.
+ * Printed lines leave first, because a reader of the output may be what this waits for. */
 static const char *taut_net_wait(taut_fd fd, int events, int64_t until, V id) {
+  fflush(stdout);
   for (;;) {
     if (taut_cancelled() || (id != TAUT_NONE && !taut_net_is_open(id))) return "closed";
     int64_t left = until == INT64_MAX ? 100 : until - taut_ticks();
@@ -360,6 +362,7 @@ static size_t taut_net_gather(V list, int events, struct pollfd *to, V *ids, siz
   return n;
 }
 static void taut_net_ready(V reading, V writing, V timeout, V *out) {
+  fflush(stdout);
   int64_t until = taut_net_until(timeout);
   size_t cap = 1, n, ready = 0;
   for (V p = reading; !IS_WORD(p); p = PTR(taut_ctor, p)->fields[1]) ++cap;

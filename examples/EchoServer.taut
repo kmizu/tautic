@@ -72,20 +72,24 @@ object EchoServer {
     }
   }
 
-  partial def serve(own clients: IntDict[Connection], own listener: Listener): AppIO[Unit] = {
+  // Waits for the next events and answers them. None ends the program.
+  def round(own clients: IntDict[Connection], own listener: Listener): AppIO[Option[IntDict[Connection]]] = {
     do {
       val ready <- netReady(listener.socket :: socketsOf(intDictToList(clients.clone)), [], 0)
       ready match {
-        case Result.Err(reason) => printError(reason)
+        case Result.Err(reason) => do {
+          printError(reason)
+          pure(Option.None[IntDict[Connection]])
+        }
         case Result.Ok(sockets) => do {
-          val now <- serveReady(sockets, clients, listener.clone)
-          serve(now, listener)
+          val now <- serveReady(sockets, clients, listener)
+          pure(Option.Some(now))
         }
       }
     }
   }
 
-  partial def main: AppIO[Unit] = {
+  def main: AppIO[Unit] = {
     do {
       val args <- getArgs
       val port = args match { case text :: _ => strToBigInt(text) case [] => 0z }
@@ -94,7 +98,7 @@ object EchoServer {
         case Result.Err(reason) => printError("listen: " ++ reason)
         case Result.Ok(listener) => do {
           printLine(s"listening at port ${listener.port}")
-          serve(intDictEmpty, listener)
+          loopIO(intDictEmpty[Connection], (clients: IntDict[Connection]) => round(clients, listener.clone))
         }
       }
     }

@@ -45,8 +45,18 @@ object NetworkEffect {
     }
   }
 
+  def countDown(n: BigInt): Eff[Row, Option[BigInt]] = {
+    if (n == 0) { pure[Row, Option[BigInt]](Option.None) } else {
+      do {
+        val _ <- printLine[Row](s"${n}")
+        pure[Row, Option[BigInt]](Option.Some(n - 1))
+      }
+    }
+  }
+
   def main: Eff[Row, Unit] = {
     do {
+      val _ <- loopIO[Row, BigInt](2, (n: BigInt) => countDown(n))
       val listener <- netListen[Row]("localhost", 0)
       listener match {
         case Result.Ok(l) => meet(l)

@@ -232,6 +232,7 @@ Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍
 
 - [Net](stdlib/Net.taut) は、TCP で接続し、待ち受け、バイト列を読み書きする。LLVM 出力、JAR、`tautic run` で動く。[使い方](docs/ja/EFFECTS.md#tcp-の接続)。
 - `netReady` を使うと、1 つのプログラムで多数の接続を同時に扱える。例は [EchoServer](examples/EchoServer.taut)。
+- `loopIO` を使うと、待ち受けを続けるサーバーも `partial def` なしで書ける。
 - LLVM 出力の `Bytes` は連続したメモリになり、ほかに参照がなければその場で伸びる。
 
 次は、この上で HTTP のサーバーを動かす。TLS は未対応。
