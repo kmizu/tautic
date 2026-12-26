@@ -234,6 +234,12 @@ Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍
 - サーバーの証明書を必ず確かめる。検査を止める方法はない。
 - 対応しているのはクライアント側だけ。次は、HTTP と PostgreSQL のクライアントで使えるようにする。
 
+## 第62段階　SQLite
+
+- [Sqlite](stdlib/Sqlite.taut) は、ファイルに置いたデータベースを使う。C のライブラリを `foreign` で呼び出し、引数のある文、トランザクション、多数の行の一括登録を扱う。[使い方](docs/ja/DATA_LIBRARY.md#sqlite)。
+- 値、行、エラーの型を [Sql](stdlib/Sql.taut) に分け、PostgreSQL と共通にした。
+- 同じプログラムを LLVM 出力、JAR、評価器で動かし、結果がそろうことを確かめる。
+
 ## 第61段階　C の関数を呼ぶ
 
 - `foreign` で宣言すると、SQLite のような C のライブラリを呼び出せる。`tautic run`、JAR、LLVM 出力で結果がそろう。[使い方](docs/ja/C_FUNCTIONS.md)と[例](examples/SqliteNotes.taut)。

@@ -1,0 +1,118 @@
+object SqliteTalk {
+  import Prelude.*
+  import List.*
+  import Sequence.*
+  import String.*
+  import Option.*
+  import Result.*
+  import Bytes.*
+  import Float.*
+  import AppIO.*
+  import Sql.*
+  import Sqlite.*
+
+  // The arguments are a file for the database and the number of rows for a large table.
+
+  def shownValue(own value: SqlValue): String = {
+    value match {
+      case SqlValue.SqlNull => "null"
+      case SqlValue.SqlInt(n) => s"${n}"
+      case SqlValue.SqlFloat(x) => floatText(x)
+      case SqlValue.SqlBool(b) => if (b) "yes" else "no"
+      case SqlValue.SqlText(s) => "'" ++ s ++ "'"
+      case SqlValue.SqlBytes(b) => s"${bytesSize(b)} bytes"
+    }
+  }
+
+  def shown[A](own result: Result[DbError, A], show: A => String): String = {
+    result match {
+      case Result.Err(error) => s"${error.code} ${error.message}"
+      case Result.Ok(value) => show(value)
+    }
+  }
+
+  def shownTable(own table: DbTable): String = {
+    val names = strJoin(",", table.columns.clone)
+    val rows = map[List[SqlValue], String]((row: List[SqlValue]) => strJoin(",", map[SqlValue, String]((v: SqlValue) => shownValue(v), row)), table.rows.clone)
+    s"${table.count} [${names}] " ++ strJoin(" | ", rows)
+  }
+
+  def ask(own db: SqliteHandle, own sql: String, own values: List[SqlValue]): AppIO[Unit] = {
+    do {
+      val result <- sqliteQuery(db, sql, values)
+      printLine(shown[DbTable](result, (t: DbTable) => shownTable(t.clone)))
+    }
+  }
+
+  def pay(own db: SqliteHandle, amount: BigInt): AppIO[Result[DbError, BigInt]] = {
+    dbThen(sqliteQuery(db.clone, "UPDATE account SET money = money + ? WHERE name = 'b'", [SqlValue.SqlInt(amount)]), (_: DbTable) =>
+      dbThen(sqliteQuery(db.clone, "UPDATE account SET money = money - ? WHERE name = 'a'", [SqlValue.SqlInt(amount)]), (t: DbTable) =>
+        pure(Result.Ok[DbError, BigInt](t.count))))
+  }
+
+  def numbered(size: BigInt, same: BigInt): List[List[SqlValue]] = {
+    map[BigInt, List[SqlValue]]((n: BigInt) => [SqlValue.SqlText(s"n${bigIntMod(n, same)}"), SqlValue.SqlInt(n)], listRange(0, size))
+  }
+
+  def talk(own db: SqliteHandle, size: BigInt): AppIO[Unit] = {
+    do {
+      val made <- sqliteRun(db.clone, "CREATE TABLE account (name TEXT PRIMARY KEY, money INTEGER NOT NULL CHECK (money >= 0)); INSERT INTO account VALUES ('a', 100), ('b', 0);")
+      printLine(shown[Unit](made, (_: Unit) => "done"))
+      ask(db.clone, "SELECT ?1 AS t, ?2 AS n, ?3 AS b, ?4 AS none, ?5 AS raw, ?6 AS f, ?7 AS empty, typeof(?7) AS kind, length(?1) AS size",
+        [SqlValue.SqlText("'; DROP TABLE account; -- é😀"), SqlValue.SqlInt(-9223372036854775808), SqlValue.SqlBool(true), SqlValue.SqlNull,
+          SqlValue.SqlBytes(bytesOf([0z, 255z, 92z])), SqlValue.SqlFloat(0.1), SqlValue.SqlBytes(bytesEmpty)])
+      ask(db.clone, "SELECT ?1 = x'00ff5c', ?2 = '', typeof(?2)", [SqlValue.SqlBytes(bytesOf([0z, 255z, 92z])), SqlValue.SqlText("")])
+      ask(db.clone, "SELECT ?", [SqlValue.SqlInt(9223372036854775808)])
+      ask(db.clone, "SELECT ?, ?", [SqlValue.SqlInt(1)])
+      ask(db.clone, "SELECT 1; DROP TABLE account", [])
+      ask(db.clone, "SELECT 1 ; -- one;", [])
+      ask(db.clone, "SELECT 1; SELEC", [])
+      ask(db.clone, "SELECT CAST(x'41ff42' AS TEXT)", [])
+      ask(db.clone, "SELECT ? AS zero", [SqlValue.SqlText("a" ++ strFromCode(0) ++ "b")])
+      ask(db.clone, "SELECT 1" ++ strFromCode(0), [])
+      ask(db.clone, " ", [])
+      ask(db.clone, "SELEC 1", [])
+      ask(db.clone, "INSERT INTO account VALUES (?, ?)", [SqlValue.SqlText("a"), SqlValue.SqlInt(1)])
+      ask(db.clone, "UPDATE account SET money = money WHERE money > 1000", [])
+      ask(db.clone, "INSERT INTO account VALUES ('c', 7) RETURNING name", [])
+      ask(db.clone, "DELETE FROM account WHERE name = 'c'", [])
+      val first <- sqliteTransaction(db.clone, (inside: SqliteHandle) => pay(inside, 30))
+      printLine(shown[BigInt](first, (n: BigInt) => s"${n} paid"))
+      val second <- sqliteTransaction(db.clone, (inside: SqliteHandle) => pay(inside, 80))
+      printLine(shown[BigInt](second, (n: BigInt) => s"${n} paid"))
+      ask(db.clone, "SELECT * FROM account ORDER BY name", [])
+      val many <- sqliteTransaction(db.clone, (inside: SqliteHandle) => sqliteRunMany(inside, "INSERT INTO account VALUES (?, ?)", numbered(size, size)))
+      printLine(shown[BigInt](many, (n: BigInt) => s"${n} rows"))
+      val twice <- sqliteRunMany(db.clone, "INSERT INTO account VALUES ('x' || ?, ?)", numbered(size, size - 1))
+      printLine(shown[BigInt](twice, (n: BigInt) => s"${n} rows"))
+      ask(db.clone, "SELECT count(*), sum(money) FROM account", [])
+      val large <- sqliteQuery(db.clone, "SELECT * FROM account ORDER BY money DESC", [])
+      printLine(shown[DbTable](large, (t: DbTable) => s"${t.count} ${listSize[List[SqlValue]](t.rows)}"))
+      ask(db.clone, "CREATE TABLE child (of TEXT REFERENCES account)", [])
+      ask(db, "INSERT INTO child VALUES ('nobody')", [])
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      val path = getOrElse[String](listAt[String](args, 0), ":memory:")
+      val size = strToBigInt(getOrElse[String](listAt[String](args, 1), "10"))
+      val opened <- sqliteOpen(path.clone)
+      opened match {
+        case Result.Err(error) => printLine(s"${error.code} ${error.message}")
+        case Result.Ok(db) => do {
+          talk(db.clone, size)
+          sqliteClose(db.clone)
+          ask(db, "SELECT 1", [])
+          // Another connection sees what was kept.
+          val again <- sqliteOpen(path)
+          again match {
+            case Result.Err(error) => printLine(error.message.clone)
+            case Result.Ok(other) => ask(other, "SELECT count(*) FROM account", [])
+          }
+        }
+      }
+    }
+  }
+}

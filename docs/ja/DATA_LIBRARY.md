@@ -68,7 +68,9 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [Http](../../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 のメッセージ。[HTTP](#http)を参照。 |
 | [HttpServer](../../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | 多数の接続を扱う[サーバー](#http-のサーバーとクライアント) |
 | [HttpClient](../../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpStatus` | サーバーへの[要求](#http-のサーバーとクライアント) |
-| [Postgres](../../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `sqlField`, `dbClose` | [PostgreSQL](#postgresql) のクライアント |
+| [Postgres](../../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | [PostgreSQL](#postgresql) のクライアント |
+| [Sqlite](../../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | [SQLite](#sqlite) で、ファイルにデータベースを置く |
+| [Sql](../../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbFold` | 2 つのデータベースに共通の、値、行、エラー |
 | [Records](../../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | 列名は完全一致。空の列名、重複、列数の不一致を拒否。引用符内の改行をまたいでもヘッダを 1 件目として数える。 |
 | [Json](../../stdlib/Json.taut) | `jsonParse`、`jsonParseBounded`、`jsonEncode`、`jObj`、`jArr`、`jDecimal`、`jScaled` | JSON を読み書きする。[JSON](#json)を参照。 |
 | [JsonDecode](../../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | JSON を自分の型に変換する。取得対象のキーの重複を拒否し、欠落と null を区別。エラー箇所は JSON Pointer で表示。 |
@@ -186,7 +188,7 @@ do {
 
 ### PostgreSQL
 
-`Postgres` は、ほかのライブラリを使わずにサーバーと直接通信します。型を使うために `PostgresWire` もインポートします。
+`Postgres` は、ほかのライブラリを使わずにサーバーと直接通信します。型を使うために `Sql` もインポートします。
 
 ```scala
 def rename(own db: Database, id: BigInt, own name: String): AppIO[Unit] = {
@@ -214,13 +216,51 @@ def main: AppIO[Unit] = {
 ```
 
 - `$1` や `$2` の位置に引数の値が入ります。値は文とは別に送られるので、外から来た文字列が文を書き換えることはありません。表や列の名前は `sqlName` で囲みます。
-- 整数、真偽値、`bytea` には、`SqlValue` に専用の構築子があります。`numeric`、`timestamptz`、`jsonb` などのほかの型は、PostgreSQL の書き方のまま `SqlText` になります。`sqlField(table, row, "name")` は、列の名前で値を取り出します。
+- 整数、`float8`、真偽値、`bytea` には、`SqlValue` に専用の構築子があります。`numeric`、`timestamptz`、`jsonb` などのほかの型は、PostgreSQL の書き方のまま `SqlText` になります。`sqlField(table, row, "name")` は、列の名前で値を取り出します。
 - `dbTransaction(db, action)` は、`action` が `Ok` を返せばすべての変更を残し、`Err` を返せばすべて取り消します。
 - `dbRunMany(db, sql, rows)` は、1 つの文を多数の行に対して、少ない往復で実行します。`dbRun` は、引数のない文をまとめて実行します。
 - `error.code` は [SQLSTATE](https://www.postgresql.org/docs/current/errcodes-appendix.html) です。空のときは接続の失敗で、その接続は閉じています。時間切れの後も同じです。
 - `dbConfigOf` は、`postgres://user:password@host:5432/shop` のようなアドレスを読みます。
 
 パスワードの確認には SCRAM-SHA-256 が必要です。PostgreSQL 14 以降では、これが標準の設定です。TLS にはまだ対応していないので、同じコンピューターか、閉じたネットワークの中のサーバーで使ってください。パスワードを使うログインは、LLVM 出力では 0.1 秒ほどですが、JAR と `tautic run` ではハッシュの計算が遅く、制限時間までに終わりません。そこでは、パスワードのない試験用のサーバーを使ってください。結果は全体をメモリに読み込みます。`COPY` と `LISTEN` は扱えません。
+
+### SQLite
+
+`Sqlite` は、サーバーを使わずに、ファイルにデータベースを置きます。[C のライブラリを呼び出す](C_FUNCTIONS.md)ので、SQLite のインストールが必要です。`tautic run` と JAR にはライブラリが、LLVM 出力には `libsqlite3-dev` などの開発用ファイルが要ります。型を使うために `Sql` もインポートします。
+
+```scala
+def note(own db: SqliteHandle, own text: String): AppIO[Unit] = {
+  do {
+    sqliteQuery(db.clone, "INSERT INTO note (text) VALUES (?)", [SqlValue.SqlText(text)])
+    val found <- sqliteQuery(db, "SELECT text FROM note ORDER BY id", [])
+    printLine(found match {
+      case Result.Ok(table) => s"${table.count} notes"
+      case Result.Err(error) => error.message.clone
+    })
+  }
+}
+
+def main: AppIO[Unit] = {
+  do {
+    val opened <- sqliteOpen("notes.db")
+    opened match {
+      case Result.Ok(db) => do {
+        sqliteRun(db.clone, "CREATE TABLE IF NOT EXISTS note (id INTEGER PRIMARY KEY, text TEXT NOT NULL)")
+        note(db.clone, "Buy tea")
+        sqliteClose(db)
+      }
+      case Result.Err(error) => printError(error.message.clone)
+    }
+  }
+}
+```
+
+- `?` の位置に、引数の値が順に入ります。`?1` は 1 番目の引数です。パスを `":memory:"` にすると、終了時に消えるデータベースになります。
+- 型と `sqlField` は [PostgreSQL](#postgresql) と同じです。SQLite には真偽値がないので、`SqlBool` は 0 か 1 として保存し、読むと `SqlInt` になります。整数は 64 ビットで、それより大きい値はエラーになります。
+- `sqliteTransaction(db, action)` は、`action` が `Ok` を返せばすべての変更を残し、`Err` を返せばすべて取り消します。`sqliteRunMany(db, sql, rows)` は、1 つの文を多数の行に対して実行し、1 つでも失敗すればすべて取り消します。
+- `sqliteQuery` に渡せる文は 1 つです。`sqliteRun` は、引数のない文をまとめて実行します。
+- `error.code` は [SQLite の番号](https://www.sqlite.org/rescode.html)です。たとえば `"2067"` は、値の重複を表します。データベースを閉じた後や、ライブラリがないときは空です。
+- 外部キーを検査します。SQLite の標準の設定では検査しません。ほかのプログラムが書き込んでいる間は、最大 5 秒待ちます。
 
 ### 配列と辞書
 
