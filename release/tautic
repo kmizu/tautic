@@ -11,5 +11,9 @@ done
 root=$(CDPATH= cd -P "$(dirname "$self")/.." && pwd)
 export TAUTIC_STDLIB="${TAUTIC_STDLIB:-$root/stdlib}"
 java=$root/runtime/bin/java
+# Classes that this runtime has already loaded once. It starts without them if they do not fit.
+aot=$root/lib/tautic.aot
 [ -x "$java" ] || java=java
-exec "$java" -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "$root/lib/*" tautic.Main "$@"
+[ "$java" != java ] && [ -f "$aot" ] || aot=
+exec "$java" ${aot:+"-XX:AOTCache=$aot" -Xlog:disable} \
+  -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "@classpath@" tautic.Main "$@"

@@ -14,6 +14,8 @@ import tarfile
 import tempfile
 import zipfile
 
+from cached_classes import cache_classes
+
 # From `jdeps --print-module-deps` on lib/*.jar. zipfs and charsets are loaded by
 # name, for class path access and for consoles that do not use UTF-8.
 MODULES = (
@@ -38,6 +40,7 @@ with tempfile.TemporaryDirectory() as tmp:
         + ["--compress", "zip-6"],
         check=True,
     )
+    cache_classes(root)
     readme = root / "README.txt"
     text = readme.read_text(encoding="utf8")
     required = "Requires JDK 25 on PATH. No sbt,"

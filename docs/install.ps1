@@ -55,6 +55,9 @@
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $staging)
     $unpacked = Join-Path $staging "tautic-$version"
+    # ZIP stores local times. Java only uses its cached classes if the JAR files have the original time.
+    Get-ChildItem (Join-Path $unpacked 'lib\*.jar') |
+      ForEach-Object { $_.LastWriteTimeUtc = [DateTime]::new(2000, 1, 1, 0, 0, 0, 'Utc') }
     [void](& (Join-Path $unpacked 'bin\tautic.cmd') version)
     if ($LASTEXITCODE) { throw 'The downloaded Tautic does not start on this system' }
 
