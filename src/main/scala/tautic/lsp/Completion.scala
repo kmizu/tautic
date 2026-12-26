@@ -45,7 +45,7 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
 
   private final case class Fn(name: String, entry: DefEntry, implicits: Int, params: List[Binder], result: Term)
   private def functions(env: ElabEnv): Iterator[Fn] =
-    env.kernelEnv.defs.valuesIterator.filterNot(d => d.name.startsWith("$") || d.name.endsWith("_wf")).map { d =>
+    env.declared.defs.valuesIterator.filterNot(d => d.name.startsWith("$") || d.name.endsWith("_wf")).map { d =>
       val n = env.implicitParamCounts.getOrElse(d.name, 0)
       val (binders, result) = pis(d.ty)
       Fn(d.name, d, n, binders.drop(n).filterNot(_.name == "$unit"), result)
@@ -194,7 +194,7 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
         val exact = goal.exists(g => Term.alphaEq(Term.shift(ty, i + 1), g))
         Item(e.name, Kind.Variable, e.name + ": " + LocalNames.readable(Pretty.show(e.ty, names.drop(i + 1))), rank = if (exact) 0 else 1)
     }
-    val types = env.kernelEnv.inductives.valuesIterator.filter(i => env.names.sees(i.name)).map(i => typeItem(i).copy(rank = if (isType) 1 else 5)).toList ++
+    val types = env.declared.inductives.valuesIterator.filter(i => env.names.sees(i.name)).map(i => typeItem(i).copy(rank = if (isType) 1 else 5)).toList ++
       List("BigInt", "String", "Type", "Prop").map(Item(_, Kind.Class, rank = if (isType) 1 else 5))
     val ctors = wanted.collect { case Term.Ind(n) => n }.flatMap(env.kernelEnv.inductives.get).toList.flatMap(i =>
       i.constructors.map(c => constructor(i, c, patternName(i, c, env), call, 2)))

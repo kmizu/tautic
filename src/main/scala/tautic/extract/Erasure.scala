@@ -1,6 +1,6 @@
 package tautic.extract
 
-import tautic.elab.ElabEnv
+import tautic.elab.{ElabEnv, Universes}
 import tautic.kernel.*
 import tautic.util.{Json, Positions}
 
@@ -106,6 +106,7 @@ final case class ExtractedModule(
  * Guarantees:
  * - All `Prop` types, `property`s, and `Prop`-valued arguments/fields are completely erased.
  * - Subsingleton eliminations (`False`, `Eq`) erase soundly (`False` -> unreachable, `Eq` -> Refl branch).
+ * - A copy of a declaration for a larger universe, such as `List^1`, becomes the declaration itself, because types are erased.
  * - Computational semantics of all `Type`-valued functions and algebraic data types are preserved.
  */
 object Erasure {
@@ -176,7 +177,7 @@ object Erasure {
     val defRolesMap = defRoles.toMap
 
     // Pass 2: Extract data types and function bodies
-    for (declName <- kernelEnv.declOrder if !elabEnv.noExtractNames.contains(declName)) {
+    for (declName <- kernelEnv.declOrder if !elabEnv.noExtractNames.contains(declName) && !Universes.isCopy(declName)) {
       kernelEnv.inductives.get(declName) match {
         case Some(ind) =>
           if (ind.sort == Sort.Prop) {
@@ -246,6 +247,7 @@ object Erasure {
                 // `def f(x: A): B => C = { g(x) }`.
                 body = roles.drop(peeled).foldLeft(extractedBody) {
                   case (body, Role.VParam(n, _)) => applyTo(body, n)
+                  case (body, Role.TParam(_) | Role.ErasedType) => applyToUnit(body)
                   case (body, _) => body
                 }
               )
@@ -255,7 +257,7 @@ object Erasure {
     }
 
     val finalData = dataDecls.result()
-    val finalDefs = defDecls.result()
+    val finalDefs = defDecls.result().map(closeTypes)
     val manifest = ExtractionManifest(
       extractedTypes = finalData.map(_.name),
       extractedFunctions = finalDefs.map(_.name),
@@ -294,11 +296,20 @@ object Erasure {
     }
   }
 
+  /**
+   * Whether a function value takes an argument of this type at run time. A type argument counts, as a unit: generic code
+   * such as `map` passes its elements to the function, also when these are types. Only proofs are left out.
+   */
+  private def isPassed(kernelEnv: KernelEnv, localCtx: LocalCtx, ty: Term): Boolean =
+    !isPropType(kernelEnv, localCtx, NbE.normalize(kernelEnv, localCtx, ty))
+
   private sealed trait Role
   private object Role {
     final case class TParam(name: String) extends Role
     final case class VParam(name: String, extractedTy: ExtractedType) extends Role
     case object Erased extends Role
+    /** A type after the type parameters, or a function to types. Calls by name leave it out. */
+    case object ErasedType extends Role
   }
 
   private def analyzeDefSignature(
@@ -321,9 +332,8 @@ object Erasure {
           stillTypePrefix = false
           if (isComputationalValueType(kernelEnv, ctx, domain)) {
             Role.VParam(cleanName, eraseType(kernelEnv, ctx, domain, indParamKeepMask))
-          } else {
-            Role.Erased
-          }
+          } else if (isPassed(kernelEnv, ctx, domain)) Role.ErasedType
+          else Role.Erased
         }
       roles += role
       ctx = ctx.push(cleanName, domain)
@@ -391,6 +401,81 @@ object Erasure {
     result
   }
 
+  /** A type that a function value takes as an argument is erased, so the types that mention it are unknown. */
+  private def closeTypes(d: ExtractedDefDecl)(using positions: Option[Positions]): ExtractedDefDecl = {
+    import ExtractedExpr.*
+    val known = d.typeParams.toSet
+    def ty(t: ExtractedType): ExtractedType = t match {
+      case ExtractedType.TVar(n) if !known(n)  => ExtractedType.TAny
+      case ExtractedType.TInd(n, args)         => ExtractedType.TInd(n, args.map(ty))
+      case ExtractedType.TFun(domain, result)  => ExtractedType.TFun(ty(domain), ty(result))
+      case _                                   => t
+    }
+    def go(e: ExtractedExpr): ExtractedExpr = {
+      val result = e match {
+        case EConst(n, types)          => EConst(n, types.map(ty))
+        case ECtor(ind, c, types, args) => ECtor(ind, c, types.map(ty), args.map(go))
+        case ELam(n, t, body)          => ELam(n, ty(t), go(body))
+        case EApp(f, a)                => EApp(go(f), go(a))
+        case ELet(n, value, body)      => ELet(n, go(value), go(body))
+        case EMatch(ind, value, bs)    => EMatch(ind, go(value), bs.map((c, ns, body) => (c, ns, go(body))))
+        case EZOp(op, args)            => EZOp(op, args.map(go))
+        case EStrOp(op, args)          => EStrOp(op, args.map(go))
+        case EUnit | EZLit(_) | EStrLit(_) | EUnreachable(_) | EVar(_) => e
+      }
+      positions.foreach(_.copy(e, result))
+      result
+    }
+    def open(e: ExtractedExpr): Boolean = e match {
+      case EConst(_, types)       => types.exists(t => ty(t) != t)
+      case ECtor(_, _, types, args) => types.exists(t => ty(t) != t) || args.exists(open)
+      case ELam(_, t, body)       => ty(t) != t || open(body)
+      case EApp(f, a)             => open(f) || open(a)
+      case ELet(_, value, body)   => open(value) || open(body)
+      case EMatch(_, value, bs)   => open(value) || bs.exists(b => open(b._3))
+      case EZOp(_, args)          => args.exists(open)
+      case EStrOp(_, args)        => args.exists(open)
+      case EUnit | EZLit(_) | EStrLit(_) | EUnreachable(_) | EVar(_) => false
+    }
+    if (open(d.body)) d.copy(body = go(d.body)) else d
+  }
+
+  private def applyToUnit(e: ExtractedExpr)(using positions: Option[Positions]): ExtractedExpr = {
+    import ExtractedExpr.*
+    val result = e match {
+      case EUnreachable(_)           => e
+      case ELam(n, _, body) if !exprMentionsVar(body, n) => body
+      case ELet(n, v, body)          => ELet(n, v, applyToUnit(body))
+      case EMatch(ind, s, branches)  => EMatch(ind, s, branches.map((c, ns, body) => (c, ns, applyToUnit(body))))
+      case _                         => EApp(e, EUnit)
+    }
+    positions.foreach(_.copy(e, result))
+    result
+  }
+
+  /** `function` still lacks the arguments `missing`. As a value it takes a unit for each type among them. */
+  private def asValue(function: List[ExtractedType] => ExtractedExpr, missing: List[Role], depth: Int): ExtractedExpr = {
+    val last = missing.lastIndexWhere { case Role.TParam(_) | Role.ErasedType => true; case _ => false }
+    val taken = missing.take(last + 1).zipWithIndex
+    val types = taken.collect { case (Role.TParam(_), _) => ExtractedType.TAny }
+    val applied = taken.foldLeft(function(types)) {
+      case (f, (Role.VParam(_, _), i)) => ExtractedExpr.EApp(f, ExtractedExpr.EVar(s"_a${depth}_$i"))
+      case (f, _) => f
+    }
+    taken.foldRight(applied) {
+      case ((Role.VParam(_, ty), i), body) => ExtractedExpr.ELam(s"_a${depth}_$i", if (mentionsVariable(ty)) ExtractedType.TAny else ty, body)
+      case ((Role.Erased, _), body)        => body
+      case ((_, i), body)                  => ExtractedExpr.ELam(s"_a${depth}_$i", ExtractedType.TUnit, body)
+    }
+  }
+
+  private def mentionsVariable(ty: ExtractedType): Boolean = ty match {
+    case ExtractedType.TVar(_)       => true
+    case ExtractedType.TInd(_, args) => args.exists(mentionsVariable)
+    case ExtractedType.TFun(a, b)    => mentionsVariable(a) || mentionsVariable(b)
+    case _                           => false
+  }
+
   private def buildEraseNameEnv(roles: List[Role], selfNames: List[String]): List[Option[Binding]] = {
     // Push selfNames left-to-right so the last mutual def is innermost (matching LocalCtx)
     val base: List[Option[Binding]] = selfNames.foldLeft(List.empty[Option[Binding]])((acc, n) => Some(Binding(n, recursive = true)) :: acc)
@@ -420,8 +505,8 @@ object Erasure {
         else ExtractedType.TAny
       case Term.Pi(name, domain, codomain) =>
         val nextCtx = localCtx.push(name, domain)
-        if (!isComputationalValueType(kernelEnv, localCtx, domain)) {
-          // Proof/type parameter is erased from runtime function type!
+        if (!isPassed(kernelEnv, localCtx, domain)) {
+          // A proof parameter is erased from the runtime function type!
           eraseType(kernelEnv, nextCtx, codomain, indParamKeepMask)
         } else {
           ExtractedType.TFun(
@@ -441,7 +526,7 @@ object Erasure {
                 val keptTypeArgs = paramArgs.zip(mask).collect {
                   case (arg, true) => eraseType(kernelEnv, localCtx, arg, indParamKeepMask)
                 }
-                ExtractedType.TInd(indName, keptTypeArgs)
+                ExtractedType.TInd(Universes.base(indName), keptTypeArgs)
               case None => ExtractedType.TAny
             }
           case _ => ExtractedType.TAny
@@ -493,19 +578,19 @@ object Erasure {
         } else ExtractedExpr.EUnit
 
       case Term.Const(constName) =>
-        ExtractedExpr.EConst(constName, Nil)
+        asValue(ExtractedExpr.EConst(Universes.base(constName), _), defRoles.getOrElse(constName, Nil), localCtx.depth)
 
       case Term.Ind(_) =>
         ExtractedExpr.EUnit
 
       case Term.Ctor(indName, ctorName) =>
         if (kernelEnv.inductives.get(indName).exists(_.sort == Sort.Prop)) ExtractedExpr.EUnit
-        else ExtractedExpr.ECtor(indName, ctorName, Nil, Nil)
+        else ExtractedExpr.ECtor(Universes.base(indName), ctorName, Nil, Nil)
 
       case Term.Lam(name, domain, body) =>
         val cleanName = if (name == "_" || name.isEmpty) s"_x${localCtx.depth}" else name
         val nextCtx = localCtx.push(cleanName, domain)
-        if (!isComputationalValueType(kernelEnv, localCtx, domain)) {
+        if (!isPassed(kernelEnv, localCtx, domain)) {
           eraseTerm(kernelEnv, nextCtx, body, None :: nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
         } else {
           val eDom = eraseType(kernelEnv, localCtx, domain, indParamKeepMask)
@@ -541,12 +626,12 @@ object Erasure {
                   case (a, true) =>
                     eraseTerm(kernelEnv, localCtx, a, nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
                 }
-                ExtractedExpr.ECtor(indName, ctorName, keptTypeArgs, keptFieldArgs)
+                ExtractedExpr.ECtor(Universes.base(indName), ctorName, keptTypeArgs, keptFieldArgs)
               case None => ExtractedExpr.EUnit
             }
 
           case Term.Const(constName) if defRoles.contains(constName) =>
-            applyWithRoles(kernelEnv, localCtx, ExtractedExpr.EConst(constName, Nil), Some(constName), args, defRoles(constName), nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
+            applyWithRoles(kernelEnv, localCtx, ExtractedExpr.EConst(Universes.base(constName), Nil), Some(constName), args, defRoles(constName), nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
 
           case Term.Var(idx) if idx >= 0 && idx < nameEnv.length && nameEnv(idx).exists(b => b.recursive && defRoles.contains(b.name)) =>
             val selfName = nameEnv(idx).get.name
@@ -559,13 +644,13 @@ object Erasure {
             val fnName = defs(sel).name
             applyWithRoles(kernelEnv, localCtx, ExtractedExpr.EConst(fnName, Nil), Some(fnName), args, defRoles(fnName), nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
 
+          case Term.Ind(_) | Term.Const(_) if !head.isInstanceOf[Term.Const] || TypeChecker.inferSort(kernelEnv, localCtx, app).isRight =>
+            ExtractedExpr.EUnit
+
           case _ =>
             val eHead = eraseTerm(kernelEnv, localCtx, head, nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
             args.foldLeft(eHead) { (acc, arg) =>
-              val argIsComp = TypeChecker.infer(kernelEnv, localCtx, arg).toOption.forall(t =>
-                isComputationalValueType(kernelEnv, localCtx, t)
-              )
-              if (!argIsComp) acc
+              if (!TypeChecker.infer(kernelEnv, localCtx, arg).toOption.forall(isPassed(kernelEnv, localCtx, _))) acc
               else ExtractedExpr.EApp(acc, eraseTerm(kernelEnv, localCtx, arg, nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles))
             }
         }
@@ -679,7 +764,7 @@ object Erasure {
                 }
               (ctor.name, keptFieldNames.result(), eBody)
             }
-            ExtractedExpr.EMatch(indName, eScrut, eBranches)
+            ExtractedExpr.EMatch(Universes.base(indName), eScrut, eBranches)
 
           case None => ExtractedExpr.EUnit
         }
@@ -736,7 +821,7 @@ object Erasure {
             typeArgs += eraseType(kernelEnv, localCtx, arg, indParamKeepMask)
           case Role.VParam(_, _) =>
             valueArgs += eraseTerm(kernelEnv, localCtx, arg, nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
-          case Role.Erased => ()
+          case Role.Erased | Role.ErasedType => ()
         }
       } else {
         // Extra curried argument beyond declared signature
@@ -744,10 +829,14 @@ object Erasure {
       }
     }
 
-    val headWithTypes = constNameOpt match {
-      case Some(name) => ExtractedExpr.EConst(name, typeArgs.result())
-      case None       => baseExpr
+    val known = typeArgs.result()
+    def applied(rest: List[ExtractedType]): ExtractedExpr = {
+      val head = constNameOpt match {
+        case Some(name) => ExtractedExpr.EConst(Universes.base(name), known ++ rest)
+        case None       => baseExpr
+      }
+      valueArgs.result().foldLeft(head)(ExtractedExpr.EApp(_, _))
     }
-    valueArgs.result().foldLeft(headWithTypes)(ExtractedExpr.EApp(_, _))
+    asValue(applied, roles.drop(args.length), localCtx.depth)
   }
 }

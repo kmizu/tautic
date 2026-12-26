@@ -52,7 +52,7 @@ case List.Cons(head, tail) =>
 
 **原因:** `Type`（`Type0`）に属する帰納型のフィールドに、任意の `Type0` 型そのものを格納すると、非可述性によりジラールのパラドクス（Girard's paradox）を引き起こします。
 
-**対処法:** 型を格納するコンテナ型には `: Type1` を明示してください（例: `enum TypeBox: Type1 { case Mk(inner: Type) }`）。
+**対処法:** 宇宙を書かなければ、収まる最も低い宇宙を処理系が選びます。明示するときは、より大きな宇宙を書いてください（例: `enum TypeBox: Type1 { case Mk(inner: Type) }`）。`List^1` のような名前は、[大きな宇宙のための写し](LANGUAGE.md#値としての型宇宙)です。
 
 ## `K026` / `E071` — 非網羅的な `match`
 

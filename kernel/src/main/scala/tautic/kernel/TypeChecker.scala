@@ -792,7 +792,15 @@ object TypeChecker {
     }
 
     // 6. Result type is `motive(actualIndices..., scrutinee)`
-    Right(Term.apps(motive, actualIndices :+ scrutinee))
+    val family = actualIndices.foldLeft(motive) {
+      case (Term.Lam(_, _, body), index) => Term.subst(body, 0, index)
+      case (function, index)             => Term.App(function, index)
+    }
+    // A result type that ignores the scrutinee needs no value for it (Binding.inst_unused).
+    Right(family match {
+      case Term.Lam(_, _, body) if !Term.freeVarOccurs(body, 0) => Term.subst(body, 0, scrutinee)
+      case _                                                    => Term.App(family, scrutinee)
+    })
   }
 
   private def extractMotiveTargetSort(

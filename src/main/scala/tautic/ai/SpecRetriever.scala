@@ -112,7 +112,7 @@ object SpecRetriever {
     if (goalSyms.isEmpty) return Nil
 
     val candidates = List.newBuilder[RetrievedSpec]
-    for ((name, defEntry) <- env.kernelEnv.defs if defEntry.isProperty && defEntry.axiomsUsed.isEmpty &&
+    for ((name, defEntry) <- env.declared.defs if defEntry.isProperty && defEntry.axiomsUsed.isEmpty &&
          !LocalNames.isLocal(name)) {
       val (arity, body) = peelPiBody(defEntry.ty)
       val bodySyms = mutable.LinkedHashSet.empty[String]
@@ -143,7 +143,7 @@ object SpecRetriever {
     val qTokens = query.trim.toLowerCase.split("[\\s,._()\\[\\]]+").filter(_.nonEmpty).toSet
     if (qTokens.isEmpty) return Nil
     val out = List.newBuilder[RetrievedSpec]
-    for ((name, defEntry) <- env.kernelEnv.defs if defEntry.isProperty && defEntry.axiomsUsed.isEmpty &&
+    for ((name, defEntry) <- env.declared.defs if defEntry.isProperty && defEntry.axiomsUsed.isEmpty &&
          !LocalNames.isLocal(name)) {
       val sig = AiDiagnostics.compactShow(defEntry.ty, Nil, 180)
       val nameLower = name.toLowerCase
@@ -223,10 +223,10 @@ object SpecRetriever {
 
     for (ln <- localNames) consider(ln, Some("local"))
     for ((bName, bSig) <- builtins) consider(bName, Some(bSig))
-    for ((defName, defEntry) <- env.kernelEnv.defs if !LocalNames.isLocal(defName)) {
+    for ((defName, defEntry) <- env.declared.defs if !LocalNames.isLocal(defName)) {
       consider(defName, Some(AiDiagnostics.compactShow(defEntry.ty, Nil, 100)))
     }
-    for ((indName, indEntry) <- env.kernelEnv.inductives) {
+    for ((indName, indEntry) <- env.declared.inductives) {
       consider(indName, Some(s"inductive $indName"))
       for (ctor <- indEntry.constructors) {
         consider(ctor.name, Some(s"$indName.${ctor.name}"))

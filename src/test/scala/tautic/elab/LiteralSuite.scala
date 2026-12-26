@@ -1,0 +1,53 @@
+package tautic.elab
+
+import java.nio.file.Paths
+import munit.FunSuite
+
+class LiteralSuite extends FunSuite {
+  private def check(source: String) = Elaborator.checkSource("test.taut",
+    s"import Prelude.*\nimport List.*\nimport Nat.*\n$source", ElabEnv(searchPaths = List(Paths.get("stdlib"))))
+
+  private def accepts(source: String): Unit = check(source).left.foreach(d => fail(d.formatHuman()))
+
+  test("the elements of a list take the type that is expected") {
+    accepts("""def total(xs: List[BigInt]): BigInt = {
+      |  xs match { case [] => 0z case x :: rest => x + total(rest) }
+      |}
+      |def written: List[BigInt] = { [3049323471, 1, -2] }
+      |def passed: BigInt = { total([49, 50] ++ [2]) }
+      |def joined: List[BigInt] = { 5 :: [6] }
+      |def nested: List[List[BigInt]] = { [[1], [], [2, 3]] }
+      |def bound: BigInt = { val xs: List[BigInt] = [70000, 1]; total(xs) }
+      |property sum: passed === 101z = by { refl }
+      |def counts: List[Nat] = { [1, 2] }""".stripMargin)
+  }
+
+  test("an element of the wrong type is reported at the element") {
+    val error = check("def xs: List[BigInt] = {\n  [1, \"two\"]\n}").left.toOption.get
+    assertEquals((error.code, error.span.start.line, error.span.start.col), ("E042", 5, 7))
+  }
+
+  test("a literal that is too large for Nat is an error, not a crash") {
+    assertEquals(check("def n: Nat = { 2000000000 }").left.toOption.map(_.code), Some("E050"))
+  }
+
+  test("a condition is not computed while its branches are checked") {
+    accepts("""def slow(n: Nat, acc: BigInt): BigInt = {
+      |  n match { case 0 => acc case Succ(k) => slow(k, acc * 3z + 1z) }
+      |}
+      |def word: String = { if (slow(100 * 100 * 5, 1z) == 5z) "a" else "b" }
+      |property dependent(b: Bool): (if (b) 1 else 1) === 1 = by { cases(b) { case True => refl case False => refl } }""".stripMargin)
+  }
+
+  test("a line that starts with a bracket or a parenthesis is a new expression") {
+    accepts("""def pair(a: BigInt, b: BigInt): List[BigInt] = {
+      |  val product = a * b
+      |  [product, a]
+      |}
+      |def grouped(a: BigInt, b: BigInt): BigInt = {
+      |  val product = a * b
+      |  (product + a) * b
+      |}
+      |property value: grouped(2z, 3z) === 24z = by { refl }""".stripMargin)
+  }
+}

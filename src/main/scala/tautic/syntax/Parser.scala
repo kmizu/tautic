@@ -1147,6 +1147,9 @@ object Parser {
               }
               currentExpr = SurfaceExpr.SelectExpr(currentExpr, selected, currentExpr.span.merge(memSpan))
             }
+          // A bracket or parenthesis at the start of a line begins the next expression.
+          case TokenKind.LBracket | TokenKind.LParen if current.span.start.line > peek(-1).span.end.line =>
+            continuing = false
           case TokenKind.LBracket =>
             val typeArgs = parseBracketExprList()
             val endSpan = peek(-1).span
