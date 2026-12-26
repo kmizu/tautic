@@ -11,26 +11,15 @@ object PostgresWire {
   import Hash.*
   import Host.*
   import Bytes.*
+  import Float.*
+  import Sql.*
 
   // =========================================================================
   // The messages of PostgreSQL (protocol 3.0), without input and output.
   // Postgres.taut has the functions for programs.
   // =========================================================================
 
-  /** A parameter or a field of a row. Numbers with a fraction, dates, JSON and all other types are
-    * SqlText in the notation of PostgreSQL. */
-  enum SqlValue: Type {
-    case SqlNull
-    case SqlInt(value: BigInt)
-    case SqlBool(value: Bool)
-    case SqlText(value: String)
-    case SqlBytes(value: Bytes)
-  }
-
-  /** `code` is the SQLSTATE from the server, such as "23505" for a duplicate key. It is empty when the
-    * connection failed, and then the connection cannot be used any more. */
-  case class DbError(code: String, message: String, detail: String)
-
+  // The type of a column has a number.
   case class DbColumn(name: String, oid: BigInt)
 
   // `rows` has the last row first. `tag` tells what a statement did, such as "INSERT 0 1".
@@ -56,7 +45,6 @@ object PostgresWire {
     case Fail(error: DbError)
   }
 
-  def dbFailure(own message: String): DbError = { DbError("", message, "") }
   def pgFail(own message: String): PgStep = { PgStep.Fail(dbFailure(message)) }
 
   // =========================================================================
@@ -67,8 +55,6 @@ object PostgresWire {
 
   // A text that ends with the byte 0.
   def pgText(borrow s: String): Bytes = { bytesConcat(textBytes(s), bytesOf([0z])) }
-
-  def hasZero(borrow s: String): Bool = { 0 <= bytesIndexOf(textBytes(s), bytesOf([0z]), 0) }
 
   /** A message: its kind as an ASCII code, its size and its content. */
   def pgMessage(kind: BigInt, borrow body: Bytes): Bytes = {
@@ -103,6 +89,7 @@ object PostgresWire {
     value match {
       case SqlValue.SqlNull => Option.None
       case SqlValue.SqlInt(n) => Option.Some(s"${n}")
+      case SqlValue.SqlFloat(x) => Option.Some(floatText(x))
       case SqlValue.SqlBool(b) => Option.Some(if (b) "t" else "f")
       case SqlValue.SqlText(s) => Option.Some(s)
       case SqlValue.SqlBytes(b) => Option.Some("\\x" ++ hexEncode(bytesToList(b)))
@@ -195,6 +182,10 @@ object PostgresWire {
   def fieldValue(oid: BigInt, own text: String): Option[SqlValue] = {
     if (oid == 20 || oid == 21 || oid == 23 || oid == 26) {
       if (strIsBigInt(text)) Option.Some(SqlValue.SqlInt(strToBigInt(text))) else Option.None
+    }
+    else if (oid == 700 || oid == 701) parseFloat(text) match {
+      case Option.Some(x) => Option.Some(SqlValue.SqlFloat(x))
+      case Option.None => Option.None
     }
     else if (oid == 16) Option.Some(SqlValue.SqlBool(text == "t"))
     else if (oid == 17) strStripPrefix("\\x", text) match {

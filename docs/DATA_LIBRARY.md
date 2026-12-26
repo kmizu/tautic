@@ -68,7 +68,9 @@ Import only what you need, for example `import Calendar.*`.
 | [Http](../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 messages. See [HTTP](#http). |
 | [HttpServer](../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | A [server](#http-servers-and-clients) for many connections |
 | [HttpClient](../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpStatus` | [Requests](#http-servers-and-clients) to a server |
-| [Postgres](../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `sqlField`, `dbClose` | A client for [PostgreSQL](#postgresql) |
+| [Postgres](../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | A client for [PostgreSQL](#postgresql) |
+| [Sqlite](../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | A database in a file with [SQLite](#sqlite) |
+| [Sql](../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbFold` | What both databases share: values, rows and errors |
 | [Records](../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | Exact header names. Empty or duplicate names and uneven row widths fail. Record 1 is the header even when cells span lines. |
 | [Json](../stdlib/Json.taut) | `jsonParse`, `jsonParseBounded`, `jsonEncode`, `jObj`, `jArr`, `jDecimal`, `jScaled` | Reads and writes JSON. See [JSON](#json). |
 | [JsonDecode](../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | Turns JSON into your own types. Rejects duplicates for requested keys. Missing fields differ from explicit null. Reports JSON Pointer paths. |
@@ -186,7 +188,7 @@ A status such as 404 is a response, not an error. Redirects are not followed. TL
 
 ### PostgreSQL
 
-`Postgres` talks to a server directly and needs no other library. Import `PostgresWire` for the types.
+`Postgres` talks to a server directly and needs no other library. Import `Sql` for the types.
 
 ```scala
 def rename(own db: Database, id: BigInt, own name: String): AppIO[Unit] = {
@@ -214,13 +216,51 @@ def main: AppIO[Unit] = {
 ```
 
 - `$1` and `$2` stand for the parameters. They travel apart from the statement, so that a text from outside cannot change it. `sqlName` quotes the name of a table or column.
-- Integers, booleans and `bytea` have their own cases of `SqlValue`. All other types, such as `numeric`, `timestamptz` and `jsonb`, are `SqlText` in the notation of PostgreSQL. `sqlField(table, row, "name")` finds a value by its column.
+- Integers, `float8`, booleans and `bytea` have their own cases of `SqlValue`. All other types, such as `numeric`, `timestamptz` and `jsonb`, are `SqlText` in the notation of PostgreSQL. `sqlField(table, row, "name")` finds a value by its column.
 - `dbTransaction(db, action)` keeps all changes of `action` when it returns `Ok`, and none when it returns `Err`.
 - `dbRunMany(db, sql, rows)` runs one statement for many rows with few round trips. `dbRun` runs a script without parameters.
 - `error.code` is the [SQLSTATE](https://www.postgresql.org/docs/current/errcodes-appendix.html). When it is empty, the connection failed and is closed, also after a timeout.
 - `dbConfigOf` reads an address such as `postgres://user:password@host:5432/shop`.
 
 Passwords need SCRAM-SHA-256, the default since PostgreSQL 14. TLS is not supported yet, so use a server on the same computer or in a private network. A login with a password takes about 0.1 seconds in LLVM output, but it does not finish before the timeout in a JAR and with `tautic run`, where the digests are slow. Use a test server without a password there. A result is read into memory as a whole. `COPY` and `LISTEN` are not supported.
+
+### SQLite
+
+`Sqlite` keeps a database in a file, without a server. It [calls the C library](C_FUNCTIONS.md) SQLite, which must be installed: `tautic run` and JARs need the library, and LLVM output its development files, such as the package `libsqlite3-dev`. Import `Sql` for the types.
+
+```scala
+def note(own db: SqliteHandle, own text: String): AppIO[Unit] = {
+  do {
+    sqliteQuery(db.clone, "INSERT INTO note (text) VALUES (?)", [SqlValue.SqlText(text)])
+    val found <- sqliteQuery(db, "SELECT text FROM note ORDER BY id", [])
+    printLine(found match {
+      case Result.Ok(table) => s"${table.count} notes"
+      case Result.Err(error) => error.message.clone
+    })
+  }
+}
+
+def main: AppIO[Unit] = {
+  do {
+    val opened <- sqliteOpen("notes.db")
+    opened match {
+      case Result.Ok(db) => do {
+        sqliteRun(db.clone, "CREATE TABLE IF NOT EXISTS note (id INTEGER PRIMARY KEY, text TEXT NOT NULL)")
+        note(db.clone, "Buy tea")
+        sqliteClose(db)
+      }
+      case Result.Err(error) => printError(error.message.clone)
+    }
+  }
+}
+```
+
+- `?` stands for the next parameter, and `?1` for the first one. The path `":memory:"` gives a database that is gone at the end.
+- The types and `sqlField` are those of [PostgreSQL](#postgresql). SQLite has no booleans: `SqlBool` is stored as 0 or 1, and comes back as `SqlInt`. An integer has 64 bits, and a larger one gives an error.
+- `sqliteTransaction(db, action)` keeps all changes of `action` when it returns `Ok`, and none when it returns `Err`. `sqliteRunMany(db, sql, rows)` runs one statement for many rows, and keeps all or none.
+- `sqliteQuery` accepts one statement. `sqliteRun` runs a script without parameters.
+- `error.code` is the [number of SQLite](https://www.sqlite.org/rescode.html), such as `"2067"` for a value that must be unique. It is empty when the database is closed or the library is missing.
+- Foreign keys are checked, which SQLite itself does only on request. A call waits up to 5 seconds while another program writes.
 
 ### Arrays and dictionaries
 

@@ -12,6 +12,7 @@ object Postgres {
   import Sockets.*
   import AppIO.*
   import Net.*
+  import Sql.*
   import PostgresWire.*
 
   // =========================================================================
@@ -71,9 +72,6 @@ object Postgres {
 
   /** An open connection. Use it for one call at a time. After an error with an empty `code` it is closed. */
   case class Database(connection: Connection, timeout: BigInt)
-
-  /** Rows with one value for each column. `count` is the number of rows that the statement returned or changed. */
-  case class DbTable(columns: List[DbColumn], rows: List[List[SqlValue]], count: BigInt)
 
   // =========================================================================
   // Talking to the server
@@ -221,7 +219,7 @@ object Postgres {
 
   def tableOf(own answer: PgAnswer): DbTable = {
     answer match {
-      case PgAnswer.Mk(columns, rows, count, _, _) => DbTable(columns, reversed[List[SqlValue]](rows), count)
+      case PgAnswer.Mk(columns, rows, count, _, _) => DbTable(map[DbColumn, String]((c: DbColumn) => c.name.clone, columns), reversed[List[SqlValue]](rows), count)
     }
   }
 
@@ -347,34 +345,4 @@ object Postgres {
       }
     }
   }
-
-  // =========================================================================
-  // Values
-  // =========================================================================
-
-  def columnIndex(borrow columns: List[DbColumn], borrow name: String, at: BigInt): Option[BigInt] = {
-    columns match {
-      case [] => Option.None
-      case column :: rest => if (column.name == name) Option.Some(at) else columnIndex(rest, name, at + 1)
-    }
-  }
-
-  /** The value of a row in the column with this name. */
-  def sqlField(borrow table: DbTable, borrow row: List[SqlValue], borrow name: String): Option[SqlValue] = {
-    columnIndex(table.columns, name, 0) match {
-      case Option.None => Option.None
-      case Option.Some(at) => listAt[SqlValue](row, at)
-    }
-  }
-
-  /** The value in the first column of the first row, such as the result of `SELECT count(*)`. */
-  def sqlFirst(borrow table: DbTable): Option[SqlValue] = {
-    table.rows match {
-      case [] => Option.None
-      case row :: _ => listAt[SqlValue](row, 0)
-    }
-  }
-
-  /** A name of a table or column for the text of a statement. Parameters cannot stand for names. */
-  def sqlName(borrow name: String): String = { "\"" ++ strReplace(name, "\"", "\"\"") ++ "\"" }
 }

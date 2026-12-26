@@ -23,6 +23,7 @@ Tautic is new. It looks like Scala but is a different language, so do not write 
 | [language](references/language.md) | Syntax, types, numbers, text, termination |
 | [proofs](references/proofs.md) | Properties, contracts, tactics, induction |
 | [programs](references/programs.md) | `main`, input and output, files, JSON, tests |
+| [services](references/services.md) | HTTP, TCP, PostgreSQL, SQLite, C libraries |
 | [ownership](references/ownership.md) | Native builds without a garbage collector |
 | [errors](references/errors.md) | What an error code means and how to fix it |
 
