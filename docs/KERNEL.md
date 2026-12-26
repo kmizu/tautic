@@ -42,7 +42,7 @@ Run `sbt verifyLean` to check the [Lean 4 proofs, kernel replay and environment 
    - Lean proves that values of a block of types, including the types it is nested in, have no infinite descent ([`Blocks.calls_wf`](../verification/lean/Tautic/Blocks.lean)). That the Scala checker follows this model is tested, not proved.
    - Unapplied or non-decreasing recursive references are rejected (`K020`), preventing `def loop(n: Nat): False = { loop(n) }` and mutual non-terminating cycles.
    - During NbE (`NbE.scala`), `Fix` and `MutualFix` only unfold when their decreasing argument is a constructor value (`VCtor`). Termination of the full normalizer remains unproved.
-   - Application typing always checks the argument, but evaluates it only when the result type mentions the bound variable. Lean proves that the type is otherwise the same for any argument ([`Binding.inst_unused`](../verification/lean/Tautic/Binding.lean)).
+   - Application typing always checks the argument, but evaluates it only when the result type mentions the bound variable. The same holds for the scrutinee of a `match`. Lean proves that the type is otherwise the same for any argument ([`Binding.inst_unused`](../verification/lean/Tautic/Binding.lean)).
 
 5. **Total / Partial Isolation (`TypeChecker.scala`, `Env.scala`)**
    - `partial def` declarations may use unrestricted recursion, but cannot return a `Prop` type or universe sort (`K030`), are stored opaque in `KernelEnv` (never unfolded during type checking), and cannot be referenced by any total `def`, `property`, `enum`, or `axiom` (`K031`).

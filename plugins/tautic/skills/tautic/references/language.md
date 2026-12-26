@@ -51,7 +51,7 @@ object Shop {
 
 ## Numbers, text and comparison
 
-- `BigInt` is the integer to use in programs. Its literals end in `z`: `0z`, `-3z`. `/` rounds toward zero, `%` takes the sign of the left side, and `bigIntMod` is never negative. Division by zero gives `0z`.
+- `BigInt` is the integer to use in programs. Its literals end in `z`: `0z`, `-3z`. Where a `BigInt` or a `List[BigInt]` is expected, `1` and `[1, 2]` work too. `/` rounds toward zero, `%` takes the sign of the left side, and `bigIntMod` is never negative. Division by zero gives `0z`.
 - `Nat` (`import Nat.*`) has literals `0`, `1` and is for structural recursion and induction. `5 - 7` is `0`. `natToBigInt` and `bigIntToNat` (`import Nat.*`) convert, and a negative number becomes `0`.
 - `==`, `!=`, `<`, `<=` return `Bool`. `==` works on `BigInt`, `Nat` and `String` only. Use `match` for your own types.
 - `===`, `!==`, `and`, `or`, `not`, `forall`, `exists` build propositions for `property`. `a <= b` on `BigInt` can stand for the proposition. On `Nat`, write `Le(a, b)` and `Lt(a, b)` (`import WellFounded.*`).

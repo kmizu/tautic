@@ -42,7 +42,7 @@ Tautic は **de Bruijn 基準（de Bruijn criterion）** に基づいて設計�
    - 入れ子の外側の型を含む組の値に無限の下降列がないことは、Lean で証明しています（[`Blocks.calls_wf`](../../verification/lean/Tautic/Blocks.lean)）。Scala の検査器がこのモデルに従うことは、試験で確かめており、証明はしていません。
    - 未適用または非減少な再帰参照は拒否され（`K020`）、`def loop(n: Nat): False = { loop(n) }` や非減少な相互再帰ループを防ぎます。
    - NbE（`NbE.scala`）では、`Fix` / `MutualFix` の展開は減少引数がコンストラクタ値（`VCtor`）であるときに限られるため、正規化の停止性が保証されます。
-   - 関数適用では引数の型を必ず検査しますが、引数の値を評価するのは、結果の型に束縛変数が現れる場合だけです。現れなければ引数によらず結果の型が同じになることを Lean で証明しています（[`Binding.inst_unused`](../../verification/lean/Tautic/Binding.lean)）。
+   - 関数適用では引数の型を必ず検査しますが、引数の値を評価するのは、結果の型に束縛変数が現れる場合だけです。`match` の対象の値も同じです。現れなければ引数によらず結果の型が同じになることを Lean で証明しています（[`Binding.inst_unused`](../../verification/lean/Tautic/Binding.lean)）。
 
 5. **全関数と `partial def` の厳格な隔離（`TypeChecker.scala`, `Env.scala`）**
    - `partial def` は無制限の再帰を記述できますが、`Prop` 型や宇宙ソート（`Type` 等）を返すことは禁止され（`K030`）、`KernelEnv` 内では不透過（型検査時に展開しない）として登録され、全関数・性質・帰納型（`enum`）・公理（`axiom`）からの参照はすべて禁止されます（`K031`）。

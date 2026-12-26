@@ -338,7 +338,7 @@ partial def collatzSteps(value: Nat): Nat = {
 | `a && b`, `a \|\| b`, `!a` | Boolean operations (`andBool`, `orBool`, `notBool`) |
 | `h :: t`, `xs ++ ys`, `[1, 2, 3]`, `[]` | `List.Cons`, `append`, and list literals / list patterns |
 | `xs.length`, `pair.first` | UFCS method calls and `case class` field projections |
-| `0, 1, 2`, `true, false` | `Nat` and `Bool` literals |
+| `0, 1, 2`, `true, false` | `Nat` and `Bool` literals. Where a `BigInt` is expected, `1` is a `BigInt`, also inside a list |
 | `do { val x <- act; ... }` | Monadic `do`-notation desugared to `bind` (for `stdlib/IO.taut` or any in-scope `bind`) |
 
 ## Monadic `do { ... }` Notation

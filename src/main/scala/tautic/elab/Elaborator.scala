@@ -165,6 +165,9 @@ final case class ElabError(diagnostic: Diagnostic)
  * runs tactic scripts, and ALWAYS validates every final declaration through the Trusted Kernel.
  */
 object Elaborator {
+  /** A literal of type Nat becomes a term with this many constructors. */
+  private val LargestNatLiteral = 1_000_000
+
   // Offer migration hints only after ordinary name resolution has failed.
   private val renamedIntegers = Map(
     "Z" -> "BigInt", "strToZ" -> "strToBigInt", "strIsZ" -> "strIsBigInt",
@@ -2036,6 +2039,28 @@ object Elaborator {
       case SurfaceExpr.UnaryOpExpr("-", SurfaceExpr.IntLitExpr(value, _), _) if expectedVal == Value.VZType =>
         Right((Term.ZLit(BigInt(-value)), env))
 
+      // The element type is known, so that `[1, 2]` can be a `List[BigInt]`.
+      case SurfaceExpr.ListLitExpr(elements, span) if knownList(env, localCtx, expectedVal) =>
+        val list = SurfaceExpr.VarExpr("List", span)
+        val cells = elements.foldRight[SurfaceExpr](SurfaceExpr.SelectExpr(list, "Nil", span)) { (elem, tail) =>
+          SurfaceExpr.CallExpr(SurfaceExpr.SelectExpr(list, "Cons", span), List(elem, tail), elem.span.merge(tail.span))
+        }
+        checkExpr(env, metaCtx, localCtx, cells, zonkedExpected)
+
+      case SurfaceExpr.BinaryOpExpr("::", head, tail, span) if knownList(env, localCtx, expectedVal) =>
+        val cons = SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr("List", span), "Cons", span)
+        checkExpr(env, metaCtx, localCtx, SurfaceExpr.CallExpr(cons, List(head, tail), span), zonkedExpected)
+
+      case SurfaceExpr.BinaryOpExpr("++", left, right, span) if knownList(env, localCtx, expectedVal) && !localCtx.entries.exists(_.name == "append") =>
+        for {
+          (function, functionType, env1) <- resolveIdentifier(env, metaCtx, localCtx, "append", insertImplicits = true, span)
+          _ = functionType match {
+            case Term.Pi(_, first, _) => metaCtx.unify(env1.kernelEnv, localCtx, first, zonkedExpected)
+            case _                    => ()
+          }
+          (term, _, env2) <- applyArgsList(env1, metaCtx, localCtx, function, functionType, List(left, right), span)
+        } yield (term, env2)
+
       case SurfaceExpr.VarExpr("refl", span) if isUnboundTermBuiltin(env, localCtx, "refl") =>
         expectedVal match {
           case Value.VInd(eq, List(eqTyVal, lhsVal, rhsVal)) if Universes.base(eq) == "Eq" =>
@@ -2189,6 +2214,14 @@ object Elaborator {
           case None      => inferAndUnify(env, metaCtx, localCtx, expr, zonkedExpected)
         }
     }
+  }
+
+  /** Is a list expected whose element type has no unknown part? */
+  private def knownList(env: ElabEnv, localCtx: LocalCtx, expected: Value): Boolean = expected match {
+    case Value.VInd(name, List(element)) =>
+      Universes.base(name) == "List" &&
+        !MetaContext.mentionsMeta(NbE.quote(env.kernelEnv, localCtx.depth, element, new NbE.Fuel()))
+    case _ => false
   }
 
   /**
@@ -2419,6 +2452,9 @@ object Elaborator {
     case SurfaceExpr.IntLitExpr(value, span) =>
       if (!env.kernelEnv.inductives.contains("Nat")) {
         Left(Diagnostic(Diagnostic.Severity.Error, "E050", s"Integer literal '$value' requires 'Nat' to be in scope", span))
+      } else if (value > LargestNatLiteral) {
+        Left(Diagnostic(Diagnostic.Severity.Error, "E050", s"The literal '$value' is too large for Nat, which counts one by one", span,
+          hint = Some(s"Write '${value}z' for a BigInt, or name the type that the literal should have")))
       } else {
         val numeral = (0 until value).foldLeft[Term](Term.Ctor("Nat", "Zero")) { (n, _) =>
           Term.App(Term.Ctor("Nat", "Succ"), n)
