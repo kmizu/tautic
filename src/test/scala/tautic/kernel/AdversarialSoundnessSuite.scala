@@ -441,7 +441,7 @@ class AdversarialSoundnessSuite extends FunSuite {
         |  refl
         |}
       """.stripMargin,
-      Some("T015"),
+      Some("T039"),
       "rewrite-in-missing"
     )
   }
