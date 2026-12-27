@@ -59,6 +59,14 @@ static int taut_spawn(taut_thread *t, TAUT_THREAD (*run)(void *), void *arg, siz
   return ok;
 #endif
 }
+/* Lets a thread end by itself. The end of the program does not wait for it. */
+static void taut_detach(taut_thread t) {
+#ifdef _WIN32
+  CloseHandle(t);
+#else
+  pthread_detach(t);
+#endif
+}
 static void taut_join(taut_thread t) {
 #ifdef _WIN32
   if (WaitForSingleObject(t, INFINITE) != WAIT_OBJECT_0) abort();

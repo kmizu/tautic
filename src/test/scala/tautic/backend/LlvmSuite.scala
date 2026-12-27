@@ -516,6 +516,39 @@ class LlvmSuite extends FunSuite {
     }
 
   for ((name, backend) <- List("LLVM" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None))
+    test(s"programs connect in the background with $name") {
+      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      withDir { dir =>
+        val program = command(resources.resolve("Dial.taut"), dir, backend)
+        val server = new TlsServer(dir, Array("TLSv1.3", "TLSv1.2"))
+        try {
+          val (exit, text) = execute((program ++ List(server.port.toString, server.authority.toString))*)
+          assertEquals((exit, text.replace("\r\n", "\n")), (0,
+            """error: invalid, error: invalid
+              |1 error: refused
+              |error: closed
+              |error: failed
+              |1 127.0.0.1
+              |127.0.0.1
+              |<plain>
+              |error: closed
+              |error: pending
+              |error: failed
+              |0 ready
+              |the other
+              |127.0.0.1
+              |<hello>
+              |1 error: untrusted
+              |1 error: timeout
+              |100 of 100
+              |error: closed
+              |error: pending
+              |""".stripMargin.replace("\r\n", "\n")))
+        } finally server.close()
+      }
+    }
+
+  for ((name, backend) <- List("LLVM" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None))
     test(s"programs run other programs with $name") {
       if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
       withDir { dir =>

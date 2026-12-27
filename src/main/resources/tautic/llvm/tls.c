@@ -382,6 +382,7 @@ static void taut_tls_release(taut_tls *t) {
 
 #else
 #define SSL_FUNCTIONS(X) \
+  X(int, OPENSSL_init_ssl, (uint64_t, const void *)) \
   X(const void *, TLS_client_method, (void)) \
   X(void *, SSL_CTX_new, (const void *)) \
   X(void, SSL_CTX_free, (void *)) \
@@ -433,7 +434,9 @@ static int taut_tls_load(void) {
   if (!taut_tls_loaded) {
     void *library = dlopen("libssl.so.3", RTLD_NOW | RTLD_LOCAL);
     if (!library) library = dlopen("libssl.so.1.1", RTLD_NOW | RTLD_LOCAL);
-    taut_tls_loaded = library && TLS_LOAD(library, taut_ssl) && (taut_ssl_system = taut_ssl_context()) ? 1 : -1;
+    taut_tls_loaded = library && TLS_LOAD(library, taut_ssl) &&
+      /* Without a cleanup at the end of the program, because other threads can still be connecting then. */
+      taut_ssl.OPENSSL_init_ssl(0x80000, NULL) && (taut_ssl_system = taut_ssl_context()) ? 1 : -1;
     if (taut_tls_loaded > 0) taut_ssl.SSL_CTX_set_default_verify_paths(taut_ssl_system);
   }
   UNLOCK(&taut_tls_loading);

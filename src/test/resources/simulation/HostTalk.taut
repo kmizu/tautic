@@ -4,6 +4,7 @@ object HostTalk {
   import String.*
   import Option.*
   import Result.*
+  import Host.*
   import Bytes.*
   import Sockets.*
   import AppIO.*
@@ -92,6 +93,45 @@ object HostTalk {
     }
   }
 
+  def dial(own host: String, port: BigInt): AppIO[Result[String, BigInt]] = {
+    AppIO.Host[Result[String, BigInt]](HostOp.Dial(host, port, true, "", 5), (r: HostReply) => AppIO.Pure[Result[String, BigInt]](countReply(r)))
+  }
+
+  def dialed(socket: BigInt): AppIO[String] = {
+    AppIO.Host[String](HostOp.Dialed(socket), (r: HostReply) => AppIO.Pure[String](r match {
+      case HostReply.Failed(reason) => reason
+      case HostReply.Texts(peer :: _) => peer
+      case _ => "no address"
+    }))
+  }
+
+  def number(own result: Result[String, BigInt]): BigInt = { result match { case Result.Ok(n) => n case Result.Err(_) => 0 } }
+
+  def background: AppIO[Unit] = {
+    do {
+      val wrong <- dial("db", 0)
+      val missing <- dial("nowhere", 80)
+      val found <- dial("db", 5432)
+      val lost <- dial("nowhere", 80)
+      val a = number(missing)
+      val b = number(found)
+      val c = number(lost)
+      val ready <- netReady([], [a, b], 10)
+      val early <- netRead(Connection(a, ""), 10, 0)
+      val why <- dialed(a)
+      val again <- dialed(a)
+      val peer <- dialed(b)
+      val same <- dialed(b)
+      val text <- netRead(Connection(b, ""), 10, 0)
+      netClose(Connection(b, ""))
+      val gone <- dialed(b)
+      netClose(Connection(c, ""))
+      val given <- dialed(c)
+      printLine((wrong match { case Result.Err(e) => e case Result.Ok(_) => "ok" }) ++ " " ++ ids(ready) ++ " " ++ said(early) ++ " " ++ why ++ " " ++
+        again ++ " " ++ peer ++ " " ++ same ++ " " ++ said(text) ++ " " ++ gone ++ " " ++ given)
+    }
+  }
+
   def serve: AppIO[Unit] = {
     do {
       val opened <- netListen("127.0.0.1", 9000)
@@ -148,6 +188,7 @@ object HostTalk {
       machine
       ask
       serve
+      background
       others
     }
   }

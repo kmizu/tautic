@@ -47,7 +47,7 @@ public final class HostOps {
   /** Whether a request can wait for another thread of the program, so that it must not hold a lock. */
   public static boolean waits(String op) {
     return switch (op) {
-      case "Connect", "Listen", "Accept", "Receive", "Send", "SendSome", "Ready", "Close", "StartTls", "Run", "CallC" -> true;
+      case "Connect", "Listen", "Accept", "Receive", "Send", "SendSome", "Ready", "Close", "StartTls", "Dial", "Dialed", "Run", "CallC" -> true;
       default -> false;
     };
   }
@@ -179,6 +179,10 @@ public final class HostOps {
         case "StartTls":
           Sockets.startTls(number(args[0]), (String) args[1], (String) args[2], number(args[3]));
           return Reply.of();
+        case "Dial":
+          return Reply.of(Sockets.dial((String) args[0], number(args[1]), args[2].equals("true"), (String) args[3], number(args[4])));
+        case "Dialed":
+          return Reply.of(Sockets.dialed(number(args[0])));
         default:
           return Reply.failed("unavailable");
       }

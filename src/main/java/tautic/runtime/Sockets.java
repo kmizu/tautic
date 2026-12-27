@@ -10,6 +10,7 @@ import java.net.NoRouteToHostException;
 import java.net.StandardSocketOptions;
 import java.net.UnknownHostException;
 import java.nio.ByteBuffer;
+import java.nio.channels.CancelledKeyException;
 import java.nio.channels.ClosedChannelException;
 import java.nio.channels.ClosedSelectorException;
 import java.nio.channels.SelectableChannel;
@@ -19,7 +20,11 @@ import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /** TCP sockets by number. The results are those of {@code net.c} for native programs. */
@@ -27,6 +32,9 @@ final class Sockets {
   private static final int ROOM = 65536;
   private static final ConcurrentHashMap<Long, SelectableChannel> OPEN = new ConcurrentHashMap<>();
   private static final ConcurrentHashMap<Long, Tls> PRIVATE = new ConcurrentHashMap<>();
+  private static final ConcurrentHashMap<Long, Dial> DIALS = new ConcurrentHashMap<>();
+  /** The selectors of `ready` that wait for a dialed connection, too. */
+  private static final Set<Selector> WAITING = ConcurrentHashMap.newKeySet();
   private static final AtomicLong NEXT = new AtomicLong(1);
 
   private Sockets() {}
@@ -64,10 +72,9 @@ final class Sockets {
     if (selector.keys().isEmpty()) throw new Failure("closed");
   }
 
-  private static InetAddress[] addresses(String host, long port) throws IOException, Failure {
+  private static void check(String host, long port) throws Failure {
     if (port < 0 || port > 65535 || host.isEmpty() || host.indexOf(0) >= 0) throw new Failure("invalid");
     if (host.length() >= 256 || !host.chars().allMatch(c -> c < 128)) throw new Failure("unknown host");
-    return InetAddress.getAllByName(host);
   }
 
   private static String[] opened(SelectableChannel channel, String second) {
@@ -79,37 +86,53 @@ final class Sockets {
   private static String[] connected(SocketChannel channel) throws IOException {
     channel.configureBlocking(false);
     channel.setOption(StandardSocketOptions.TCP_NODELAY, true);
+    return opened(channel, peer(channel));
+  }
+
+  private static String peer(SocketChannel channel) throws IOException {
     String peer = ((InetSocketAddress) channel.getRemoteAddress()).getAddress().getHostAddress();
     int zone = peer.indexOf('%');
-    return opened(channel, zone < 0 ? peer : peer.substring(0, zone));
+    return zone < 0 ? peer : peer.substring(0, zone);
   }
 
   static String[] connect(String host, long port, long wait) throws IOException, Failure {
     long until = until(wait);
     if (port == 0) throw new Failure("invalid");
+    check(host, port);
+    try (Selector selector = Selector.open()) {
+      return connected(reach(host, port, until, selector));
+    }
+  }
+
+  /** A connection to one of the addresses of the host. */
+  private static SocketChannel reach(String host, long port, long until, Selector selector) throws IOException, Failure {
     String reason = "unknown host";
-    for (InetAddress address : addresses(host, port)) {
+    for (InetAddress address : InetAddress.getAllByName(host)) {
       SocketChannel channel = SocketChannel.open();
-      try (Selector selector = Selector.open()) {
+      try {
         channel.configureBlocking(false);
         if (!channel.connect(new InetSocketAddress(address, (int) port))) {
           channel.register(selector, SelectionKey.OP_CONNECT);
           while (!channel.finishConnect()) await(selector, until);
         }
-        return connected(channel);
+        return channel;
       } catch (IOException e) {
         channel.close();
         reason = reason(e);
       } catch (Failure e) {
         channel.close();
         reason = e.reason;
+      } catch (ClosedSelectorException e) {
+        channel.close();
+        throw new Failure("closed");
       }
     }
     throw new Failure(reason);
   }
 
   static String[] listen(String host, long port) throws IOException, Failure {
-    InetAddress[] all = addresses(host, port);
+    check(host, port);
+    InetAddress[] all = InetAddress.getAllByName(host);
     InetAddress address = Arrays.stream(all).filter(a -> a instanceof Inet4Address).findFirst().orElse(all[0]);
     ServerSocketChannel channel = ServerSocketChannel.open();
     try {
@@ -125,7 +148,7 @@ final class Sockets {
 
   private static <T extends SelectableChannel> T find(long id, Class<T> kind) throws Failure {
     SelectableChannel channel = OPEN.get(id);
-    if (channel == null) throw new Failure("closed");
+    if (channel == null) throw new Failure(DIALS.containsKey(id) ? "failed" : "closed");
     if (!kind.isInstance(channel)) throw new Failure("failed");
     return kind.cast(channel);
   }
@@ -203,18 +226,132 @@ final class Sockets {
     if (host.isEmpty() || host.length() >= 256 || !host.chars().allMatch(c -> c > 0 && c < 128)) throw new Failure("invalid");
     SocketChannel channel = find(id, SocketChannel.class);
     if (PRIVATE.containsKey(id)) throw new Failure("invalid");
-    Tls tls = new Tls(channel, host, roots);
+    Tls tls;
     try (Selector selector = Selector.open()) {
+      tls = secure(channel, host, roots, until, selector);
+    }
+    if (PRIVATE.putIfAbsent(id, tls) != null) throw new Failure("invalid");
+    if (!OPEN.containsKey(id)) PRIVATE.remove(id);
+  }
+
+  private static Tls secure(SocketChannel channel, String host, String roots, long until, Selector selector) throws IOException, Failure {
+    Tls tls = new Tls(channel, host, roots);
+    try {
       SelectionKey key = channel.register(selector, 0);
       for (int op; (op = tls.handshake()) != 0;) {
         key.interestOps(op);
         await(selector, until);
       }
-    } catch (java.nio.channels.CancelledKeyException e) {
+    } catch (CancelledKeyException e) {
       throw new Failure("closed");
     }
-    if (PRIVATE.putIfAbsent(id, tls) != null) throw new Failure("invalid");
-    if (!OPEN.containsKey(id)) PRIVATE.remove(id);
+    return tls;
+  }
+
+  /** A connection that another thread makes. Nothing can interrupt the lookup of a host, so whoever asks
+   *  for the state ends it when its time is over. */
+  private static final class Dial implements Runnable {
+    private static final ThreadPoolExecutor THREADS = new ThreadPoolExecutor(64, 64, 1, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), task -> {
+      Thread thread = new Thread(task);
+      // The end of the program does not wait for it.
+      thread.setDaemon(true);
+      return thread;
+    });
+    static { THREADS.allowCoreThreadTimeOut(true); }
+
+    final long id, port, until;
+    final String host, roots;
+    final boolean secure;
+    // Closing it ends what the other thread waits for.
+    final Selector selector;
+    private boolean done;
+    private String reason, peer;
+
+    Dial(long id, String host, long port, boolean secure, String roots, long until) throws IOException {
+      this.id = id;
+      this.host = host;
+      this.port = port;
+      this.secure = secure;
+      this.roots = roots;
+      this.until = until;
+      selector = Selector.open();
+    }
+
+    synchronized boolean over() {
+      if (!done && until != Long.MAX_VALUE && System.nanoTime() / 1_000_000 >= until) fail("timeout");
+      return done;
+    }
+    synchronized String reason() { return reason; }
+    synchronized String peer() { return peer; }
+    synchronized void fail(String why) {
+      if (done) return;
+      done = true;
+      reason = why;
+      try { selector.close(); } catch (IOException e) { /* Nobody uses it any more. */ }
+      WAITING.forEach(Selector::wakeup);
+    }
+    /** Returns whether the program still waits for the connection. */
+    private synchronized boolean keep(SocketChannel channel, Tls tls) throws IOException {
+      if (over()) return false;
+      channel.setOption(StandardSocketOptions.TCP_NODELAY, true);
+      peer = Sockets.peer(channel);
+      if (tls != null) PRIVATE.put(id, tls);
+      OPEN.put(id, channel);
+      done = true;
+      selector.close();
+      WAITING.forEach(Selector::wakeup);
+      return true;
+    }
+
+    @Override public void run() {
+      if (over()) return;
+      SocketChannel channel = null;
+      boolean kept = false;
+      try {
+        channel = reach(host, port, until, selector);
+        kept = keep(channel, secure ? secure(channel, host, roots, until, selector) : null);
+      } catch (Failure e) {
+        fail(e.reason);
+      } catch (IOException e) {
+        fail(Sockets.reason(e));
+      } catch (ClosedSelectorException e) {
+        fail("closed");
+      } catch (RuntimeException e) {
+        fail("failed");
+      } finally {
+        if (channel != null && !kept) try { channel.close(); } catch (IOException e) { /* It is of no use. */ }
+      }
+    }
+  }
+
+  /** Returns a number at once and connects in another thread. */
+  static String[] dial(String host, long port, boolean secure, String roots, long wait) throws IOException, Failure {
+    long until = until(wait);
+    if (port == 0) throw new Failure("invalid");
+    check(host, port);
+    Dial dial = new Dial(NEXT.getAndIncrement(), host, port, secure, roots, until);
+    DIALS.put(dial.id, dial);
+    Dial.THREADS.execute(dial);
+    return new String[] { Long.toString(dial.id) };
+  }
+
+  /** The address of the other side. A failure is told once and closes the socket. */
+  static String[] dialed(long id) throws Failure {
+    Dial dial = DIALS.get(id);
+    if (dial == null) throw new Failure(OPEN.containsKey(id) ? "failed" : "closed");
+    if (!dial.over()) throw new Failure("pending");
+    if (dial.reason() == null) return new String[] { dial.peer() };
+    DIALS.remove(id);
+    throw new Failure(dial.reason());
+  }
+
+  private static Dial dialing(String id) {
+    try {
+      Dial dial = DIALS.get(Long.parseLong(id));
+      return dial == null || dial.over() ? null : dial;
+    } catch (NumberFormatException e) {
+      return null;
+    }
   }
 
   /** The sockets that are ready, in the order of the arguments. */
@@ -222,40 +359,63 @@ final class Sockets {
     long until = until(timeout);
     ArrayList<String> ready = new ArrayList<>();
     String[][] ids = { split(reading), split(writing) };
-    try (Selector selector = Selector.open()) {
-      for (int w = 0; w < 2; w++) for (String id : ids[w]) {
-        SelectableChannel channel = channel(id);
-        if (channel == null) continue;
-        int op = channel instanceof ServerSocketChannel ? SelectionKey.OP_ACCEPT : w == 0 ? SelectionKey.OP_READ : SelectionKey.OP_WRITE;
-        try {
-          SelectionKey key = channel.keyFor(selector);
-          if (key == null) channel.register(selector, op);
-          else key.interestOpsOr(op);
-        } catch (ClosedChannelException e) { /* It counts as ready below. */ }
-      }
-      while (true) {
+    Selector selector = Selector.open();
+    try {
+      for (boolean first = true, dialing = true;; first = false) {
+        if (dialing) {
+          // From here on, the end of a dial wakes the selector.
+          for (String[] some : ids) for (String id : some) if (first && dialing(id) != null) WAITING.add(selector);
+          dialing = false;
+          for (int w = 0; w < 2; w++) for (String id : ids[w]) {
+            if (dialing(id) != null) dialing = true;
+            else register(channel(id), w == 0, selector);
+          }
+        }
         boolean now = false;
-        for (String[] some : ids) for (String id : some) now |= channel(id) == null;
+        long end = until;
+        for (String[] some : ids) for (String id : some) if (channel(id) == null) {
+          Dial dial = dialing(id);
+          if (dial == null) now = true;
+          else end = Math.min(end, dial.until);
+        }
         // The bytes can be a part of a record, which is of no use to the program yet.
         java.util.HashSet<String> arrived = new java.util.HashSet<>();
         for (String id : ids[0]) if (channel(id) != null && secure(id) != null && secure(id).arrived()) now |= arrived.add(id);
-        long left = until == Long.MAX_VALUE ? 0 : until - System.nanoTime() / 1_000_000;
-        if (now || (until != Long.MAX_VALUE && left <= 0)) selector.selectNow();
+        long left = end == Long.MAX_VALUE ? 0 : end - System.nanoTime() / 1_000_000;
+        if (now || (end != Long.MAX_VALUE && left <= 0)) selector.selectNow();
         else selector.select(left);
         for (int w = 0; w < 2; w++) for (String id : ids[w]) {
           SelectableChannel channel = channel(id);
-          if (w == 0 && channel != null && secure(id) != null) {
+          if (channel == null) {
+            if (dialing(id) == null && channel(id) == null) ready.add(id);
+            continue;
+          }
+          if (w == 0 && secure(id) != null) {
             if (arrived.contains(id)) ready.add(id);
             continue;
           }
-          SelectionKey key = channel == null ? null : channel.keyFor(selector);
+          SelectionKey key = channel.keyFor(selector);
+          // It has connected just now, and the next round looks at it.
+          if (key == null && dialing) continue;
           if (key == null || !key.isValid() || (key.readyOps() & (w == 0 ? SelectionKey.OP_READ | SelectionKey.OP_ACCEPT : SelectionKey.OP_WRITE)) != 0) ready.add(id);
         }
         if (!ready.isEmpty() || Thread.currentThread().isInterrupted() ||
             (until != Long.MAX_VALUE && System.nanoTime() / 1_000_000 >= until)) return ready.toArray(String[]::new);
         selector.selectedKeys().clear();
       }
+    } finally {
+      WAITING.remove(selector);
+      selector.close();
     }
+  }
+  private static void register(SelectableChannel channel, boolean reading, Selector selector) {
+    if (channel == null) return;
+    int op = channel instanceof ServerSocketChannel ? SelectionKey.OP_ACCEPT : reading ? SelectionKey.OP_READ : SelectionKey.OP_WRITE;
+    try {
+      SelectionKey key = channel.keyFor(selector);
+      if (key == null) channel.register(selector, op);
+      else key.interestOpsOr(op);
+    } catch (ClosedChannelException | CancelledKeyException e) { /* It counts as ready. */ }
   }
   private static String[] split(String ids) { return ids.isEmpty() ? new String[0] : ids.split(","); }
   private static SelectableChannel channel(String id) {
@@ -265,6 +425,11 @@ final class Sockets {
   private static Tls secure(String id) { return PRIVATE.get(Long.parseLong(id)); }
 
   static void close(long id) throws IOException, Failure {
+    Dial dial = DIALS.remove(id);
+    if (dial != null) {
+      dial.fail("closed");
+      if (dial.reason() != null) return;
+    }
     SelectableChannel channel = OPEN.remove(id);
     if (channel == null) throw new Failure("closed");
     Tls tls = PRIVATE.remove(id);

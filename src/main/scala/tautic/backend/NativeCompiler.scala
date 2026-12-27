@@ -382,6 +382,8 @@ object NativeCompiler {
              |        case HostOp.Ready(reading, writing, timeout) => ask("Ready", numbers(reading), numbers(writing), timeout.toString)
              |        case HostOp.Close(socket) => ask("Close", socket.toString)
              |        case HostOp.StartTls(socket, host, roots, wait) => ask("StartTls", socket.toString, host, roots, wait.toString)
+             |        case HostOp.Dial(host, port, secure, roots, wait) => ask("Dial", host, port.toString, (if (secure == Bool.True) "true" else "false"), roots, wait.toString)
+             |        case HostOp.Dialed(socket) => ask("Dialed", socket.toString)
              |        case HostOp.Run(program, list, input, env, directory, wait) =>
              |          ask("Run", program, texts(list), raw(input), texts(env), directory, wait.toString)
              |        case HostOp.CallC(function, list) =>
@@ -638,7 +640,7 @@ object NativeCompiler {
       try {
         // Include only the host primitive needed by this driver, without the compiler.
         val helpers = (if (usesAtomicFiles(extracted)) List("AtomicFiles") else Nil) ++
-          (if (hasRequests(extracted)) List("HostOps", "HostOps$Reply", "Sockets", "Sockets$Failure", "Programs", "Programs$Failure", "Programs$Reader", "Tls", "Tls$1",
+          (if (hasRequests(extracted)) List("HostOps", "HostOps$Reply", "Sockets", "Sockets$Failure", "Sockets$Dial", "Programs", "Programs$Failure", "Programs$Reader", "Tls", "Tls$1",
             "ForeignCalls", "ForeignCalls$Refused", "ForeignCalls$Handle", "ForeignCalls$1Out") else Nil) ++
           (if (digests) List("Digests", "Digests$Keyed") else Nil)
         for (helper <- helpers) {
