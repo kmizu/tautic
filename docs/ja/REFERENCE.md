@@ -33,7 +33,7 @@
 
 | 形 | 型 |
 | --- | --- |
-| `0`、`42`、`1_000` | `BigInt` が期待される場所では `BigInt`、それ以外では `Nat`。2147483647 を超えると常に `BigInt` |
+| `0`、`42`、`1_000` | `BigInt` か `Nat`。[接尾辞のない数](#接尾辞のない数)を参照。2147483647 を超えると常に `BigInt` |
 | `42z`、`1_000z` | `BigInt` |
 | `1.5`、`2.0e-7` | `Float64`。`import Float.*` が必要。小数点の両側に数字を書く |
 | `"text"` | `String`。1 行に収める。エスケープは `\n` `\r` `\t` `\\` `\"` |
@@ -133,6 +133,7 @@ fixity      = "prefix" "(" number ")" | "infix" "(" number "," ( "left" | "right
 | `@decreasing(x)` | 再帰は引数 `x` について構造的 |
 | `@opaque` | 証明の中で定義を展開できない。`ensures` の事実を使う |
 | `@ground` | 具体的な引数のときだけ定義を展開する |
+| `@method(name)` `@method(name, x)` | 最初の引数の型、または引数 `x` の型の値で、`value.name(…)` がこの関数を呼ぶ。[メソッド](#メソッド)を参照 |
 | `@noextract` | 生成するコードに含めない。`enum` と `case class` にも付けられる |
 | `@owned(x)` `@borrowed(x)` `@takes(f)` `@observes(f)` | `move` と `release` を明示する、従来の所有権の規則 |
 
@@ -210,7 +211,7 @@ property noQuotient: 7z / 0z === 0z = by { refl }
 
 複数の引数を取る関数には、一部の引数だけを渡せる。`def f(a: A, b: B): C` なら、`f(a)` の型は `B => C`。引数を `(a: A)(b: B)` と書いても `(a: A, b: B)` と書いても意味は同じ。
 
-`x.f(y)` は、`x` のフィールドかメソッドの `f`、なければ `f(x, y)` になる。最後の引数が関数なら、`xs.map { x => x + 1 }` のように波括弧で続けられる。
+`x.f(y)` は、`x` のフィールド `f`、`x` の型の[メソッド](#メソッド) `f`、どちらもなければ `f(x, y)` になる。最後の引数が関数なら、`xs.map { x => x + 1 }` のように波括弧で続けられる。
 
 角括弧の引数は推論される。明示するときは `f[A](x)` と書く。
 
@@ -243,7 +244,22 @@ def describe(numbers: List[BigInt]): String = {
 
 ### 順に実行する
 
-`do { ... }` の中の `x <- action` と `val x <- action` は `bind(action, x => 残り)`、式だけの文は `bind(action, _ => 残り)` になる。`yield e` は `pure(e)` でブロックを終える。`bind` と `pure` には、その場所で見えるものを使う。`job` と `parallel` は[エフェクト](EFFECTS.md)を参照。
+`do { ... }` の中の `x <- action` と `val x <- action` は `bind(action, x => 残り)`、式だけの文は `bind(action, _ => 残り)` になる。`yield e` は `pure(e)` でブロックを終える。`bind` と `pure` の意味は[メソッド](#メソッド)、`job` と `parallel` は[エフェクト](EFFECTS.md)を参照。
+
+### メソッド
+
+`def mapOption[A, B](once transform: A => B, own option: Option[A])` の前に `@method(map, option)` と書くと、`o` が `Option` のとき、`o.map(f)` は `mapOption(f, o)` になる。点の前の値を先に読むので、後ろの関数に型を書かなくてよい。
+
+- 型は、最初の引数、または注釈に書いた引数の型。`enum`、`case class`、`BigInt`、`String` のどれかに限る（`E078`）。
+- 一つの型が持てる同じ名前のメソッドは一つ（`E078`）。標準ライブラリのメソッドは、プロジェクトで置き換えられる。
+- フィールドと、最初の引数がその型で同じ名前の見える関数は、メソッドより優先する。
+- `bind(action, next)` と `pure(value)`、つまり `<-` と `yield` は、期待される型か `action` の型のメソッド `bind` と `pure` を使う。その型になければ、その場所で見える関数を使う。だから一つのファイルに、`Option`、`Result`、`AppIO` の `do` ブロックを書ける。
+
+### 接尾辞のない数
+
+`5` は、`BigInt` か `Nat` が期待される場所ではその型になり、`n + 5` や `n == 5` ではもう一方の側の型になる。`val n = 5` のように手がかりがなければ、`def` と `val` はまず `Nat` として読む。それで型が合わなければ、そのような数をすべて `BigInt` として、もう一度だけ読む。`property` は `Nat` でしか読まない。証明できるかどうかで、主張の意味が変わらないようにするため。`BigInt` を選ぶには `5z` と書く。
+
+`(k, v) => e` は二引数の関数。一つの `Pair` を受け取る関数が期待される場所では、組の二つの部分に名前を付ける。
 
 ## 型と評価
 

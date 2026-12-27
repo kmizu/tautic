@@ -1,6 +1,7 @@
 object Option {
   import Prelude.*
 
+  @method(map, option)
   def mapOption[Input, Output](once transform: Input => Output, own option: Option[Input]): Option[Output] = {
     option match {
       case Option.None => Option.None[Output]
@@ -8,6 +9,7 @@ object Option {
     }
   }
 
+  @method(flatMap, option)
   def flatMapOption[Input, Output](once transform: Input => Option[Output], own option: Option[Input]): Option[Output] = {
     option match {
       case Option.None => Option.None[Output]
@@ -30,6 +32,7 @@ object Option {
     }
   }
 
+  @method(filter, option)
   def filterOption[Element](once test: Element => Bool, own option: Option[Element]): Option[Element] = {
     option match {
       case Option.None => Option.None[Element]
@@ -46,7 +49,17 @@ object Option {
 
   def isNone[Element](borrow option: Option[Element]): Bool = { !isSome[Element](option) }
 
+  /** What a `do` block over options uses for `<-` and for `yield`. */
+  @method(bind)
+  def bindOption[Input, Output](own option: Option[Input], once next: Input => Option[Output]): Option[Output] = {
+    flatMapOption(next, option)
+  }
+
+  @method(pure)
+  def pureOption[Element](own value: Element): Option[Element] = { Option.Some(value) }
+
   /** Both values, or nothing if one is missing. */
+  @method(zip)
   def zipOption[First, Second](own first: Option[First], own second: Option[Second]): Option[Pair[First, Second]] = {
     first match {
       case Option.None => Option.None[Pair[First, Second]]

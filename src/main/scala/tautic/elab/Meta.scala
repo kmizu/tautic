@@ -34,6 +34,20 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None, val hol
     Term.Const(MetaContext.metaName(id))
   }
 
+  /** Expressions that are read already, by the name that stands for them in a call that is made from them. */
+  private val ready: mutable.Map[String, (Term, Term)] = mutable.Map.empty
+
+  private[elab] def elaborated(term: Term, ty: Term, span: tautic.util.Span): tautic.syntax.SurfaceExpr = {
+    val name = s"$$read_${ready.size}"
+    ready(name) = (term, ty)
+    tautic.syntax.SurfaceExpr.VarExpr(name, span)
+  }
+
+  private[elab] def readAlready(expr: tautic.syntax.SurfaceExpr): Option[(Term, Term)] = expr match {
+    case tautic.syntax.SurfaceExpr.VarExpr(name, _) if name.startsWith("$read_") => ready.get(name)
+    case _ => None
+  }
+
   private var goals: List[(Int, LocalCtx)] = Nil
 
   /** The holes that the `refine` tactic turns into goals, in source order, with their contexts. */
