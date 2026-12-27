@@ -158,6 +158,7 @@ def Safe {α : Type} (r : Res α) (Q : α → Prop) : Prop :=
 @[simp] theorem safe_ok {α : Type} (a : α) (Q : α → Prop) : Safe (ok a) Q = Q a := rfl
 @[simp] theorem safe_fault {α : Type} (Q : α → Prop) : Safe fault Q = False := rfl
 @[simp] theorem safe_wrong {α : Type} (Q : α → Prop) : Safe wrong Q = True := rfl
+@[simp] theorem safe_lost {α : Type} (Q : α → Prop) : Safe lost Q = True := rfl
 @[simp] theorem safe_out {α : Type} (Q : α → Prop) : Safe out Q = True := rfl
 theorem Safe.bind {α β : Type} {r : Res α} {f : α → Res β} {Q : α → Prop} {R : β → Prop}
     (h : Safe r Q) (g : ∀ a, r = ok a → Q a → Safe (f a) R) : Safe (r >>= f) R := by
@@ -312,11 +313,11 @@ theorem trees_take {own Γ ρ env M M' ts} (F : Frame own ρ M ts) (E : Env Γ �
   simp only [at'] at I
   cases e : ts.idx s with
   | fault => exact absurd e idx_not_fault
-  | out | wrong => simp
+  | out | wrong | lost => simp
   | ok w =>
   simp only [e, ok_bind] at I ⊢
   cases e2 : w.cut q with
-  | wrong | out => simp
+  | wrong | out | lost => simp
   | fault =>
     obtain ⟨d, k1, k2⟩ := cut_fault e2
     obtain ⟨m, k3, k4⟩ := (F.gaps r s [] c d gone (by simp [at', e, k2])).1 rfl
@@ -356,7 +357,7 @@ theorem trees_wipe {own ρ M ts} (F : Frame own ρ M ts) {r s : Nat} (n : Nat) (
   simp only [trees]
   cases e : ts.idx s with
   | fault => exact absurd e idx_not_fault
-  | out | wrong => simp
+  | out | wrong | lost => simp
   | ok w =>
   simp only [ok_bind, safe_ok]
   have ne : ∀ s', s ≠ s' → (ts.set s gone).idx s' = ts.idx s' := fun s' hs => idx_set_ne _ _ _ _ hs
@@ -624,7 +625,7 @@ theorem check_sound {P : Prog} (ok' : P.check = true) : ∀ (n : Nat) {e own Γ 
   | n + 1, e, own, Γ, ρ, env, M, M', ts, h, F, E => by
     cases e with
     | word k => simp only [check, Option.some.injEq] at h; subst h; exact ⟨rfl, Step.refl F⟩
-    | fail => trivial
+    | fail | lost => trivial
     | copy x =>
       simp only [check] at h
       split at h <;> simp at h
@@ -679,7 +680,7 @@ theorem check_sound {P : Prog} (ok' : P.check = true) : ∀ (n : Nat) {e own Γ 
       simp only [eval, d, ok_bind]
       refine (trees_wipe F n g c).bind fun t1 _ S => ?_
       exact (check_sound ok' n h S.frame E).imp fun t _ ⟨w, T⟩ => ⟨w, T.frame, S.same.trans T.same⟩
-    | cases x bs =>
+    | cases x lo bs =>
       simp only [check, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
       obtain ⟨⟨r, q⟩, a, h⟩ := h
       split at h
@@ -691,7 +692,7 @@ theorem check_sound {P : Prog} (ok' : P.check = true) : ∀ (n : Nat) {e own Γ 
         (F.present c g).bind fun t _ ht => by cases t <;> simp_all [asCon]
       refine look.bind fun ⟨i, k⟩ _ _ => ?_
       dsimp only
-      cases e : bs.get i with
+      cases e : bs.from lo i with
       | none => trivial
       | some jb =>
       obtain ⟨j, b⟩ := jb
@@ -700,7 +701,7 @@ theorem check_sound {P : Prog} (ok' : P.check = true) : ∀ (n : Nat) {e own Γ 
       case isFalse => trivial
       case isTrue hj =>
       subst hj
-      obtain ⟨M1, u, v⟩ := checks_get h e
+      obtain ⟨M1, u, v⟩ := checks_get h (Branches.from_get e).2
       refine (check_sound ok' n u F (E.fields c j)).imp fun t _ ⟨w, S⟩ => ⟨w, S.frame.mono fun m hm _ => v m hm, S.same⟩
     | own e b =>
       simp only [check, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h

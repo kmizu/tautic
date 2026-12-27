@@ -40,7 +40,7 @@ def Sim {α β : Type} (r : Res α) (q : Res β) (R : α → β → Prop) : Prop
   match q, r with
   | fault, _ => True
   | ok b, ok a => R a b
-  | ok _, out | wrong, wrong | wrong, out | out, out => True
+  | ok _, out | wrong, wrong | wrong, out | out, out | lost, lost | lost, out => True
   | _, _ => False
 @[simp] theorem sim_fault {α β : Type} (r : Res α) (R : α → β → Prop) : Sim r fault R = True := by cases r <;> rfl
 @[simp] theorem sim_ok {α β : Type} (a : α) (b : β) (R : α → β → Prop) : Sim (ok a) (ok b) R = R a b := rfl
@@ -462,7 +462,7 @@ theorem eval_sim (P : Prog) : ∀ (n : Nat) (e : Exp) (env : List Path) {s us vs
   | n + 1, e, env, s, us, vs, ts, h => by
     cases e with
     | word k => exact h.word k
-    | fail => trivial
+    | fail | lost => trivial
     | copy x =>
       refine (var_sim env x).bind fun p _ _ _ e => ?_
       subst e
@@ -509,13 +509,13 @@ theorem eval_sim (P : Prog) : ∀ (n : Nat) (e : Exp) (env : List Path) {s us vs
       refine (var_sim env x).bind fun p _ _ _ e => ?_
       subst e
       exact (wipe_sim h n p.1).bind fun _ _ _ _ h1 => eval_sim P n b _ h1
-    | cases x bs =>
+    | cases x lo bs =>
       refine (var_sim env x).bind fun p _ _ _ e => ?_
       subst e
       refine (look_sim h p).bind fun ⟨c, k⟩ _ _ _ e => ?_
       subst e
       dsimp only
-      cases bs.get c with
+      cases bs.from lo c with
       | none => trivial
       | some jb =>
         dsimp only
@@ -558,11 +558,11 @@ theorem memory_safe {P : Prog} (h : P.check = true) (n f : Nat) (e : P.sig[f]? =
     ⟨rfl, rfl, fun _ _ => rfl, [], [], ⟨rfl, rfl⟩, ⟨rfl, rfl⟩, by simp, by simp [Heap.empty]⟩
   cases q : eval trees P n (.call f []) [] nil with
   | fault => rw [q] at S; exact S.elim
-  | wrong | out => rw [q] at T; cases g : eval heap P n (.call f []) [] .empty <;> simp_all [Sim, Safe]
+  | wrong | out | lost => rw [q] at T; cases g : eval heap P n (.call f []) [] .empty <;> simp_all [Sim, Safe]
   | ok b =>
     rw [q] at S T
     cases g : eval heap P n (.call f []) [] .empty with
-    | fault | wrong => rw [g] at T; exact T.elim
+    | fault | wrong | lost => rw [g] at T; exact T.elim
     | out => trivial
     | ok a =>
       rw [g] at T
@@ -580,7 +580,7 @@ theorem memory_safe {P : Prog} (h : P.check = true) (n f : Nat) (e : P.sig[f]? =
 /-! ## Examples -/
 
 /-- `append(own xs, borrow ys)` for lists with `cons` as constructor 1. -/
-def append : Def := ⟨[true, false], .cases 0 (.cons 0 (.clone 1)
+def append : Def := ⟨[true, false], .cases 0 0 (.cons 0 (.clone 1)
   (.cons 2 (.own (.call 0 [.move 1, .lend 3]) (.con 1 [.move 1, .move 0])) .nil))⟩
 /-- `let xs = [5]; append(xs.clone, xs)`, and without `clone` if `kept` is false. -/
 def twice (kept : Bool) : Prog :=

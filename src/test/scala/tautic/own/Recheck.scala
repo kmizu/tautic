@@ -1,5 +1,6 @@
 package tautic.own
 
+import scala.collection.immutable.BitSet
 import scala.collection.mutable
 import scala.util.control.NoStackTrace
 import tautic.extract.ExtractedExpr.*
@@ -27,13 +28,17 @@ object Recheck {
     case Move(x: Int)
     case Clone(x: Int)
     case Op(k: Int, xs: List[Int])
+    /** Constructors have different numbers in the whole program. */
     case Con(c: Int, args: List[Arg])
     case Own(e: Exp, b: Exp)
     case Alias(x: Int, b: Exp)
     case Free(x: Int, b: Exp)
-    case Cases(x: Int, branches: List[(Int, Exp)])
+    /** The branches are for the constructors from `first` on. */
+    case Cases(x: Int, first: Int, branches: List[(Int, Exp)])
     case Call(f: Int, args: List[Arg])
     case Fail
+    /** The code gets here only if it borrows a function that runs once and calls it. */
+    case Lost
   }
   import Exp.*
 
@@ -62,7 +67,7 @@ object Recheck {
       case (m, _) => m
     }
     e match {
-      case Word(_) | Fail => Some(m)
+      case Word(_) | Fail | Lost => Some(m)
       case Copy(x) => Option.when(read(x))(m)
       case Move(x) => move(m, x)
       case Clone(x) => Option.when(lend(m, x))(m)
@@ -73,7 +78,7 @@ object Recheck {
         for (m <- check(sig, c, m, v); m <- check(sig, Ctx(c.own :+ true, (root, Nil) :: c.gamma), m, b)) yield m.filter(_._1 < root)
       case Alias(x, b) => c.gamma.lift(x).flatMap(p => check(sig, c.copy(gamma = p :: c.gamma), m, b))
       case Free(x, b) => c.gamma.lift(x).filter(p => c.own.lift(p._1).contains(true) && p._2.isEmpty).flatMap(p => check(sig, c, p :: m, b))
-      case Cases(x, bs) => c.gamma.lift(x).filter(present(m, _)).flatMap { p =>
+      case Cases(x, _, bs) => c.gamma.lift(x).filter(present(m, _)).flatMap { p =>
         bs.foldRight(Option(m)) { case ((n, b), rest) =>
           for (a <- check(sig, c.fields(p, n), m, b); r <- rest) yield (a ++ r).distinct
         }
@@ -93,8 +98,87 @@ object Recheck {
   /** The definitions that the language covers, the flags of all functions, and the names of the other definitions.
     * `once` counts the function values that run once, and `unknown` those with code that is not covered. */
   final case class Result(defs: List[Checked], sig: Vector[List[Boolean]], outside: List[String], once: Int, unknown: Int,
-                          index: Map[String, Int]) {
-    def rejected: List[String] = defs.filterNot(_.accepted(sig)).map(_.name)
+                          index: Map[String, Int], firstFunction: Int) {
+    def rejected: List[String] = {
+      val sets = flow(this)
+      defs.filterNot { d =>
+        val f = index(d.name)
+        d.accepted(sig) && sets.check(d.owned.indices.toList.map(i => sets.params.getOrElse((f, i), BitSet.empty)), d.body)
+          .exists(_.subsetOf(sets.results.getOrElse(f, BitSet.empty)))
+      }.map(_.name)
+    }
+  }
+
+  /** Which functions a value can be. Each parameter, each result and each field of a constructor has a set with the
+    * constructors of these functions. Only functions that keep something count. A function inside of a value belongs
+    * to its field. */
+  final case class Flow(first: Int, params: Map[(Int, Int), BitSet], results: Map[Int, BitSet], fields: Map[(Int, Int), BitSet]) {
+    /** The functions that the result of `e` can be, if the variables can be those in `vars`.
+      * None if a set is too small, or if `e` can get to [[Exp.Lost]]. */
+    def check(vars: List[BitSet], e: Exp): Option[BitSet] = {
+      def fit(as: List[Arg], sets: Int => BitSet) = as.zipWithIndex.forall {
+        case (Arg.Move(x), i) => vars.lift(x).exists(_.subsetOf(sets(i)))
+        case (Arg.Lend(x), i) => vars.lift(x).exists(_.subsetOf(sets(i)))
+        case _ => true
+      }
+      e match {
+        case Word(_) | Copy(_) | Op(_, _) | Fail => Some(BitSet.empty)
+        case Move(x) => vars.lift(x)
+        case Clone(x) => vars.lift(x)
+        case Con(c, as) => Option.when(fit(as, i => fields.getOrElse((c, i), BitSet.empty)))(if (c >= first) BitSet(c) else BitSet.empty)
+        case Own(v, b) => check(vars, v).flatMap(s => check(s :: vars, b))
+        case Alias(x, b) => vars.lift(x).flatMap(s => check(s :: vars, b))
+        case Free(_, b) => check(vars, b)
+        case Cases(x, from, bs) => vars.lift(x).flatMap(s => bs.zipWithIndex.foldRight(Option(BitSet.empty)) { case (((n, b), k), rest) =>
+          if (skips(s, from + k, n)) rest
+          else for (a <- check(inside(from + k, n) ++ vars, b); r <- rest) yield a ++ r
+        })
+        case Call(f, as) => Option.when(fit(as, i => params.getOrElse((f, i), BitSet.empty)))(results.getOrElse(f, BitSet.empty))
+        case Lost => None
+      }
+    }
+    def skips(s: BitSet, c: Int, n: Int): Boolean = c >= first && n > 0 && !s(c)
+    def inside(c: Int, n: Int): List[BitSet] = List.tabulate(n)(i => fields.getOrElse((c, i), BitSet.empty))
+  }
+
+  /** The smallest sets for a program. */
+  def flow(r: Result): Flow = {
+    val params, fields = mutable.HashMap.empty[(Int, Int), BitSet]
+    val results = mutable.HashMap.empty[Int, BitSet]
+    var changed = true
+    def add[K](table: mutable.Map[K, BitSet], k: K, s: BitSet): Unit = {
+      val old = table.getOrElse(k, BitSet.empty)
+      if (!s.subsetOf(old)) { table(k) = old | s; changed = true }
+    }
+    def of(e: Exp, vars: List[BitSet]): BitSet = {
+      def pass(as: List[Arg])(to: (Int, BitSet) => Unit) = as.zipWithIndex.foreach {
+        case (Arg.Move(x), i) => to(i, vars(x))
+        case (Arg.Lend(x), i) => to(i, vars(x))
+        case _ =>
+      }
+      e match {
+        case Move(x) => vars(x)
+        case Clone(x) => vars(x)
+        case Con(c, as) => pass(as)((i, s) => add(fields, (c, i), s)); if (c >= r.firstFunction) BitSet(c) else BitSet.empty
+        case Own(v, b) => of(b, of(v, vars) :: vars)
+        case Alias(x, b) => of(b, vars(x) :: vars)
+        case Free(_, b) => of(b, vars)
+        case Cases(x, from, bs) => bs.zipWithIndex.foldLeft(BitSet.empty) { case (s, ((n, b), k)) =>
+          if (from + k >= r.firstFunction && n > 0 && !vars(x)(from + k)) s
+          else s | of(b, List.tabulate(n)(i => fields.getOrElse((from + k, i), BitSet.empty)) ++ vars)
+        }
+        case Call(f, as) => pass(as)((i, s) => add(params, (f, i), s)); results.getOrElse(f, BitSet.empty)
+        case _ => BitSet.empty
+      }
+    }
+    while (changed) {
+      changed = false
+      for (d <- r.defs) {
+        val f = r.index(d.name)
+        add(results, f, of(d.body, d.owned.indices.toList.map(i => params.getOrElse((f, i), BitSet.empty))))
+      }
+    }
+    Flow(r.firstFunction, params.toMap, results.toMap, fields.toMap)
   }
 
   /** The same definitions, which free variables before their last call instead of after it, as LLVM output does:
@@ -147,7 +231,7 @@ object Recheck {
       case Own(v, b) => check(r.sig, c, m, v).fold(e)(m =>
         Own(v, tail(Ctx(c.own :+ true, (c.own.length, Nil) :: c.gamma), m, b)))
       case Alias(x, b) => Alias(x, tail(c.copy(gamma = c.gamma(x) :: c.gamma), m, b))
-      case Cases(x, bs) => Cases(x, bs.map((n, b) => n -> tail(c.fields(c.gamma(x), n), m, b)))
+      case Cases(x, first, bs) => Cases(x, first, bs.map((n, b) => n -> tail(c.fields(c.gamma(x), n), m, b)))
       case Call(f, as) => last(c, m, f, as)
       case _ => e
     }
@@ -161,7 +245,7 @@ object Recheck {
       val ((f, handed), at) = variants.toList(copies.length)
       copies += whole(sources(f), sig(at), s"${sources(f).name} with ${handed.toList.sorted.mkString(" ")}")
     }
-    Result(defs ++ copies, sig.toVector, r.outside, r.once, r.unknown, r.index ++ copies.map(_.name).zip(variants.values))
+    Result(defs ++ copies, sig.toVector, r.outside, r.once, r.unknown, r.index ++ copies.map(_.name).zip(variants.values), r.firstFunction)
   }
 
   /** Reference counts have no counterpart, nor do some uses of functions that hold borrowed values. */
@@ -177,8 +261,7 @@ object Recheck {
     *   - A function that moves what it keeps runs once. The call owns it, as the last call of [[OwnershipCheck.spends]].
     *     The model frees the rest of the function in the call, where LLVM output leaves that to the caller.
     *
-    * If the call lends a function that runs once, the branch is `Fail`. So only the first check excludes a second call
-    * of such a function by code that borrows it.
+    * If the call lends a function that runs once, the branch is `Lost`, and [[Flow]] shows that it does not happen.
     *
     * A constructor cannot hold a borrowed value. So a function that does is no value here: whoever would get the function
     * gets what it keeps instead, in a copy of the definition that calls the code of the function directly. */
@@ -190,6 +273,10 @@ object Recheck {
     } yield (s.name, i)).toSet
     // The operations on strings are functions that only read. One follows the definitions for each number of arguments.
     private val Readers = 5
+
+    /** The number of the first constructor of each type. Functions follow. */
+    private val first: Map[String, Int] = module.dataDecls.map(_.name).zip(module.dataDecls.scanLeft(0)(_ + _.constructors.length)).toMap
+    private val firstFunction = module.dataDecls.map(_.constructors.length).sum
 
     private val index = mutable.Map.from(defs.map(_.name).zipWithIndex)
     private val signatures = mutable.ArrayBuffer.from(
@@ -238,7 +325,7 @@ object Recheck {
       val generated = functions()
       Result(done.flatMap(_._2) ++ direct.toList.flatMap(_._2) ++ generated, signatures.toVector,
         done.collect { case (d, None) => d.name } ++ direct.collect { case (name, None) => name },
-        found.count(_.runsOnce), found.count(_.definition.isEmpty), index.toMap)
+        found.count(_.runsOnce), found.count(_.definition.isEmpty), index.toMap, firstFunction)
     }
     private def attempt[A](a: => A): Option[A] = try Some(a) catch { case Outside => None }
     private def parameters(vs: List[Var]): Env = Env(vs.zipWithIndex.map((v, i) => v -> (vs.length - 1 - i)).toMap)
@@ -355,12 +442,13 @@ object Recheck {
         def go(l: Int, kept: List[Int], had: List[Int], depth: Int, whole: Int => Arg): Exp = {
           val f = base(l)
           val left = f.lends.length - had.length
-          if (f.definition.isEmpty || f.runsOnce && !d.once) Fail
+          if (f.definition.isEmpty) Fail
+          else if (f.runsOnce && !d.once) Lost
           else if (n < left) {
             // The new value owns the function and all arguments so far.
             val all = had.map(_ -> d.once) ++ arguments
             owning(all, List.fill(all.length)(true), depth) { (as, depth) =>
-              val partialAt = base.length + partial.indexOf(l -> all.length)
+              val partialAt = firstFunction + base.length + partial.indexOf(l -> all.length)
               if (d.once) Con(partialAt, whole(depth) :: as) else whole(depth) match {
                 case Arg.Lend(x) => Own(Clone(x), Con(partialAt, Arg.Move(0) :: as.map(under)))
                 case a => Con(partialAt, a :: as)
@@ -385,11 +473,11 @@ object Recheck {
           val function :: first = fields(had + 1, depth): @unchecked
           val inner = depth + had + 1
           val k = base(l).keeps
-          (had + 1, Cases(inner - 1 - function, base.indices.toList.map(m =>
+          (had + 1, if (base(l).runsOnce && !d.once) Lost else Cases(inner - 1 - function, firstFunction, base.indices.toList.map(m =>
             if (m != l) (base(m).keeps, Fail)
             else (k, go(l, fields(k, inner), first, inner + k, depth => if (d.once) Arg.Move(depth - 1 - function) else Arg.Lend(depth - 1 - function))))))
         }
-        Checked(index.collectFirst { case (name, `at`) => name }.get, d.once :: d.gives, Cases(depth - 1 - n, full ++ some))
+        Checked(index.collectFirst { case (name, `at`) => name }.get, d.once :: d.gives, Cases(depth - 1 - n, firstFunction, full ++ some))
       }
       base.flatMap(_.definition) ++ calls
     }
@@ -453,13 +541,13 @@ object Recheck {
           arguments(args.map((a, i) => (a, i, false)), env, depth) { (as, _) =>
             val read = Call(defs.length + as.length, as)
             op match {
-              case S.Len | S.ToZ | S.IndexOf | S.CodeAt | S.Eq | S.Contains | S.IsZ | S.StartsWith => Own(read, Word(0))
+              case S.Len | S.ToZ | S.IndexOf | S.CodeAt | S.Eq | S.Contains | S.IsZ | S.StartsWith => Own(read, Op(0, Nil))
               case _ => read
             }
           }
         case Code.Construct(ind, ctor, args) =>
           if (ind == "Rc") throw Outside
-          val c = constructors(ind).indexWhere(_.name == ctor)
+          val c = first(ind) + constructors(ind).indexWhere(_.name == ctor)
           construct(c, args.map((a, i) => (a, i, true)), env, depth)
         case Code.Call(name, args) =>
           // A function that is called once goes to the callee, and a copy stands in for one that the caller keeps.
@@ -479,7 +567,7 @@ object Recheck {
             val vars = captures.map(_._1) ++ params.map(_._1)
             Function(s"function ${found.length}", captures.length, params.map(_._2), _ => value(body, parameters(vars), vars.length))
           }
-          construct(l, captures.zipWithIndex.map { case ((v, how), i) => (Code.Use(v, if (how == How.Move) how else How.Copy), i, true) }, env, depth)
+          construct(firstFunction + l, captures.zipWithIndex.map { case ((v, how), i) => (Code.Use(v, if (how == How.Move) how else How.Copy), i, true) }, env, depth)
         case Code.Partial(name, args) =>
           val callee = byName(name)
           val flags = signatures(index(name))
@@ -490,7 +578,7 @@ object Recheck {
               owning(List.tabulate(n)(i => (n - 1 - i, once || i >= args.length)), flags, n)((as, _) => Call(index(name), as))
             })
           }
-          construct(l, args.map((a, i) => (a, i, true)), env, depth)
+          construct(firstFunction + l, args.map((a, i) => (a, i, true)), env, depth)
         case Code.Apply(f, args) =>
           val (function, owns) = operand(f)
           known(function, env).fold(arguments((function, -1, owns) :: args.map((a, i, lent) => (a, i, !lent)), env, depth) { (as, _) =>
@@ -514,7 +602,14 @@ object Recheck {
       if (ind == "Rc") throw Outside
       place(s, env, depth) { (level, outer) =>
         val byName = branches.map(b => b._1 -> b).toMap
-        Cases(outer - 1 - level, constructors(ind).map { c =>
+        // A number is a word, and so is its predecessor. The model says nothing about their values.
+        if (ind == "Nat") Own(Op(0, List(outer - 1 - level)), Cases(0, first(ind), constructors(ind).map { c =>
+          byName.get(c.name).fold((0, Fail)) {
+            case (_, List(v), code) => (0, Own(Op(0, List(outer - level)), body(code, v.fold(env)(env.updated(_, outer + 1)), outer + 2)))
+            case (_, _, code) => (0, body(code, env, outer + 1))
+          }
+        }))
+        else Cases(outer - 1 - level, first(ind), constructors(ind).map { c =>
           byName.get(c.name).fold((c.fields.length, Fail)) { case (_, vars, code) =>
             val n = vars.length
             val inner = env ++ vars.zipWithIndex.collect { case (Some(v), i) => v -> (outer + n - 1 - i) }
