@@ -1887,6 +1887,33 @@ object Tactics {
     }
   }
 
+  /** A proposition about a variable of type `ty`, the innermost one, that is `True` for `lhs` and `False` for `rhs`.
+    * It exists if the two have different constructors at some place that the same constructors lead to. */
+  private def discriminator(kernelEnv: KernelEnv, ctx: LocalCtx, ty: Term, lhs: Term, rhs: Term): Option[Term] = {
+    // `x` and the result are under `depth` more variables than `ctx`, and `ty` is as well.
+    def go(ty: Term, x: Term, lhs: Term, rhs: Term, fuel: Int): Option[Term] =
+      (Term.splitApps(lhs), Term.splitApps(rhs), Term.splitApps(ty)) match {
+        case ((Term.Ctor(ind, c1), lArgs), (Term.Ctor(ind2, c2), rArgs), (Term.Ind(ind3), tyArgs))
+            if ind == ind2 && ind == ind3 && fuel > 0 && kernelEnv.inductives(ind).numIndices == 0 =>
+          val entry = kernelEnv.inductives(ind)
+          val params = tyArgs.take(entry.numParams)
+          def test(at: String, inside: Term): Term =
+            Term.Match(ind, params, Term.Lam("_d", ty, Term.USort(Sort.Prop)), x, entry.constructors.map { c =>
+              MatchBranch(c.name, c.fields.map(_.name), if (c.name == at) inside else Term.Ind("False"))
+            })
+          if (c1 != c2) Some(test(c1, Term.Ind("True")))
+          else entry.ctor(c1).flatMap { ctor =>
+            val fields = entry.instantiateFields(ctor, params)
+            (0 until ctor.arity).iterator.flatMap { i =>
+              go(Term.shift(fields(i).ty, ctor.arity - i), Term.Var(ctor.arity - 1 - i),
+                lArgs(entry.numParams + i), rArgs(entry.numParams + i), fuel - 1)
+            }.nextOption().map(test(c1, _))
+          }
+        case _ => None
+      }
+    go(Term.shift(NbE.normalize(kernelEnv, ctx, ty), 1), Term.Var(0), lhs, rhs, 64)
+  }
+
   private def tacticDiscriminate(
     env: ElabEnv,
     state: ProofState,
@@ -1907,48 +1934,26 @@ object Tactics {
 
     for ((hypTerm, hypTy) <- candidates) {
       extractEquality(env.kernelEnv, goal.localCtx, hypTy).foreach { case (eq, eqType, lhs, rhs) =>
-        val (lHead, _) = Term.splitApps(lhs)
-        val (rHead, _) = Term.splitApps(rhs)
-        (lHead, rHead) match {
-          case (Term.Ctor(indName, c1), Term.Ctor(indName2, c2)) if indName == indName2 && c1 != c2 =>
-            val indEntry = env.kernelEnv.inductives(indName)
-            val (_, eqTyArgs) = Term.splitApps(NbE.normalize(env.kernelEnv, goal.localCtx, eqType))
-            val indParams = eqTyArgs.take(indEntry.numParams)
-
-            // Build discriminator: (x: Ind) => x match { case c1(...) => True; case _ => False }
-            val discMotive = Term.Lam("_d", Term.shift(eqType, 1), Term.USort(Sort.Prop))
-            val discBranches = indEntry.constructors.map { ctor =>
-              val body = if (ctor.name == c1) Term.Ind("True") else Term.Ind("False")
-              MatchBranch(ctor.name, ctor.fields.map(_.name), body)
-            }
-            val eqType1 = Term.shift(eqType, 1)
-            val lhs1 = Term.shift(lhs, 1)
-            val discBody = Term.Match(
-              indName,
-              indParams.map(Term.shift(_, 2)),
-              Term.shift(discMotive, 1),
-              Term.Var(1), // _y
-              discBranches
+        // The motive binds `_y`, the side that varies, and `_q`, the proof.
+        discriminator(env.kernelEnv, goal.localCtx, eqType, lhs, rhs).foreach { separates =>
+          val eqMotive = Term.Lam(
+            "_y",
+            eqType,
+            Term.Lam(
+              "_q",
+              Term.apps(Term.Ind(eq), List(Term.shift(eqType, 1), Term.shift(lhs, 1), Term.Var(0))),
+              Term.shift(separates, 1)
             )
-            val eqMotive = Term.Lam(
-              "_y",
-              eqType,
-              Term.Lam(
-                "_q",
-                Term.apps(Term.Ind(eq), List(eqType1, lhs1, Term.Var(0))),
-                discBody
-              )
-            )
-            val falseProof = Term.Match(
-              eq,
-              List(eqType, lhs),
-              eqMotive,
-              hypTerm,
-              List(MatchBranch("Refl", Nil, Term.Ctor("True", "Intro")))
-            )
-            val finalProof = eliminateFalse(falseProof, goal.targetType)
-            break(Right((env, state.replaceHead(Nil, _ => finalProof, state.nextGoalId))))
-          case _ => ()
+          )
+          val falseProof = Term.Match(
+            eq,
+            List(eqType, lhs),
+            eqMotive,
+            hypTerm,
+            List(MatchBranch("Refl", Nil, Term.Ctor("True", "Intro")))
+          )
+          val finalProof = eliminateFalse(falseProof, goal.targetType)
+          break(Right((env, state.replaceHead(Nil, _ => finalProof, state.nextGoalId))))
         }
       }
     }

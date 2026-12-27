@@ -177,7 +177,14 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
     case Value(by: String)
     case Argument(by: String, use: FnUse, index: Int)
     case Called(by: String, use: FnUse)
+    /** A function value that is kept took the variable with it. */
+    case Captured(by: String)
     def by: String
+    /** A `clone` inside the function comes too late, because the function already owns the original. */
+    def advice(otherwise: String): String = this match {
+      case Captured(x) => s"Write 'val copy = $x.clone' before the inner function that uses '$x', and use 'copy' inside it"
+      case _ => otherwise
+    }
   }
 
   /** `places` are the variables that a borrowed result refers to, and `copies` the copyable ones. */
@@ -236,7 +243,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
         case Some(why) =>
           val what = if (why.by == b.name) s"'${b.name}' is used after it was moved"
             else s"'${b.name}' is used after '${why.by}', which shares data with it, was moved"
-          error(b.name, Some(v), what, s"Write '${why.by}.clone' where it is moved, or use '${b.name}' before that point")
+          error(b.name, Some(v), what, why.advice(s"Write '${why.by}.clone' where it is moved, or use '${b.name}' before that point"))
           false
       }
     }
@@ -445,9 +452,9 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
           case Why.Called(_, u) => makeMany(u, b.name, Some(v))
           case Why.Argument(_, u, i) if lend(u, i) => ()
           case why => error(why.by, Some(v), s"'${why.by}' is moved out of a function that can run more than once",
-            s"Write '${why.by}.clone' inside the function")
+            why.advice(s"Write '${why.by}.clone' inside the function"))
         }
-        if (escapes) variable(v, b, move = true)
+        if (escapes) variable(v, b, move = true, Why.Captured(_))
         else if (taken(b).isEmpty) variable(v, b, move = false)
         else if (b.places.forall(p => !moved.exists(_.keysIterator.exists(_.overlaps(p)))) || usable(v, b)) moved = moved.map(_ ++ taken(b))
       }

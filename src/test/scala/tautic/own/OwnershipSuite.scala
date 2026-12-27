@@ -153,6 +153,15 @@ class OwnershipSuite extends FunSuite {
         |def f(x: String): String = { call(n => x) }""")
   }
 
+  test("a clone inside a kept function comes too late, and the advice says where it belongs") {
+    def advice(source: String): List[Option[String]] = report(source).errors.map(_.hint)
+    val hint = Some("Write 'val copy = s.clone' before the inner function that uses 's', and use 'copy' inside it")
+    assertEquals(advice("def f(s: String): Pair[Nat => String, String] = { Pair(n => s.clone, s) }"), List(hint))
+    accepts("def f(s: String): Pair[Nat => String, String] = { val copy = s.clone Pair(n => copy.clone, s) }")
+    assertEquals(advice("def f(s: String, ns: List[Nat]): List[Pair[Nat => String, Nat]] = { ns.map { n => Pair((m: Nat) => s.clone, n) } }"), List(hint))
+    accepts("def f(s: String, ns: List[Nat]): List[Pair[Nat => String, Nat]] = { ns.map { n => { val copy = s.clone Pair((m: Nat) => copy.clone, n) } } }")
+  }
+
   test("a function inside a borrowed value can be called") {
     accepts(
       """enum Job { case Now(n: BigInt) case Later(run: Unit => Job) }
