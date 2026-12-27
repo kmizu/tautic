@@ -73,7 +73,7 @@ Import only what you need, for example `import Calendar.*`.
 | [Sql](../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbFold` | What both databases share: values, rows and errors |
 | [Records](../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | Exact header names. Empty or duplicate names and uneven row widths fail. Record 1 is the header even when cells span lines. |
 | [Json](../stdlib/Json.taut) | `jsonParse`, `jsonParseBounded`, `jsonEncode`, `jObj`, `jArr`, `jDecimal`, `jScaled` | Reads and writes JSON. See [JSON](#json). |
-| [JsonDecode](../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | Turns JSON into your own types. Rejects duplicates for requested keys. Missing fields differ from explicit null. Reports JSON Pointer paths. |
+| [JsonDecode](../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeFieldOr`, `decodeOnly`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | Turns JSON into your own types. Rejects duplicates for requested keys. Missing fields differ from explicit null. `decodeFieldOr` gives a value for a missing field, and `decodeOnly` rejects unknown ones. Reports JSON Pointer paths. |
 | [Regex](../stdlib/Regex.taut) | `regexChecked`, `regexOf`, `regexWholeOf`, `regexTest`, `regexFind`, `regexFindAll`, `regexReplace`, `regexSplit`, `regexGroup`, `regexNamed`, `regexEscape` | Finds and replaces text by pattern. See [Regular expressions](#regular-expressions). |
 
 ### Sorting

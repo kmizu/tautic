@@ -85,4 +85,33 @@ class UnificationSuite extends FunSuite {
     assertEquals(metas.unsolvedEntries.length, 2)
     assertEquals(metas.unify(withConstant, ctx, n, y), Right(()))
   }
+
+  test("a metavariable of an inner scope moves out with the solution that mentions it") {
+    val metas = new MetaContext()
+    val outer = metas.freshMeta(1, a)
+    val inner = metas.freshMeta(2, a)
+    // A failure takes the new metavariable away again.
+    assert(metas.unify(kernel, ctx, Term.apps(g, List(outer, x)), Term.apps(g, List(Term.App(f, inner), y))).isLeft)
+    assertEquals(metas.unsolvedEntries.length, 2)
+    assertEquals(metas.unify(kernel, ctx, outer, Term.App(f, inner)), Right(()))
+    val outside = LocalCtx.empty.push("x", a)
+    assertEquals(metas.unify(kernel, outside, outer, Term.App(f, Term.Var(0))), Right(()))
+    assertEquals(metas.zonk(inner, 2), x)
+    assertEquals(metas.unsolvedEntries, Nil)
+  }
+
+  test("a do block in a function argument takes its type from outside") {
+    val source =
+      """import Prelude.*
+        |import Result.*
+        |import AppIO.*
+        |import Sql.*
+        |def f(own a: AppIO[Result[DbError, Bool]]): AppIO[Result[DbError, BigInt]] = {
+        |  dbThen(a, (b: Bool) => if (b) pure(Result.Ok(1z)) else do {
+        |    printLine("no")
+        |    pure(Result.Ok(0z))
+        |  })
+        |}""".stripMargin
+    Elaborator.checkSource("Do.taut", source, ElabEnv(searchPaths = List(java.nio.file.Path.of("stdlib")))).left.foreach(d => fail(d.formatHuman()))
+  }
 }

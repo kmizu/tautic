@@ -1,0 +1,167 @@
+object Main {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Option.*
+  import Result.*
+  import Bytes.*
+  import Http.*
+  import HttpClient.*
+  import Hash.*
+  import Encoding.*
+  import AppIO.*
+  import Sql.*
+  import Sqlite.*
+  import Settings.*
+  import Store.*
+
+  /** Decides whether an answer is good. */
+  def judge(borrow site: Site, millis: BigInt, own answer: Result[String, HttpMessage]): Outcome = {
+    answer match {
+      case Result.Err(reason) => Outcome(false, millis, reason)
+      case Result.Ok(message) => {
+        val status = httpStatus(message)
+        if (status != site.status) Outcome(false, millis, s"status ${status}")
+        else if (!isEmpty(site.contains) && bytesIndexOf(message.body, textBytes(site.contains), 0) < 0) Outcome(false, millis, "the text is missing")
+        else Outcome(true, millis, "")
+      }
+    }
+  }
+
+  def checkSite(own db: SqliteHandle, own settings: Settings, own site: Site): AppIO[Result[DbError, Unit]] = {
+    do {
+      val start <- currentMillis
+      val answer <- httpSend(fetchOf("GET", site.url.clone).copy(timeout = settings.timeout))
+      val end <- currentMillis
+      val outcome = judge(site, end - start, answer)
+      printLine(site.name ++ ": " ++ (if (outcome.good) s"good, ${end - start} ms" else outcome.detail))
+      recordCheck(db, settings.limit, site.name.clone, start, outcome)
+    }
+  }
+
+  /** The receiver can compute the same signature to see that the notice is genuine. */
+  def signature(borrow secret: String, borrow body: String): List[Pair[String, String]] = {
+    if (isEmpty(secret)) [] else [Pair.Mk("X-Signature", "sha256=" ++ hexEncode(hmacSha256(utf8Bytes(secret), utf8Bytes(body))))]
+  }
+
+  def sendNotice(own settings: Settings, own secret: String, own body: String): AppIO[Bool] = {
+    val headers = Pair.Mk("Content-Type", "application/json") :: signature(secret, body)
+    do {
+      val answer <- httpSend(fetchOf("POST", settings.webhook).copy(headers = headers, body = textBytes(body), timeout = settings.timeout))
+      pure(answer match {
+        case Result.Ok(message) => httpStatus(message) / 100 == 2
+        case Result.Err(_) => false
+      })
+    }
+  }
+
+  /** Sends the notices in their order. After a failure, the rest waits for the next round. */
+  def sendNotices(own db: SqliteHandle, own settings: Settings, own secret: String): AppIO[Result[DbError, Unit]] = {
+    dbLoop((), (_: Unit) => {
+      val mine = settings.clone
+      val key = secret.clone
+      dbThen(nextNotice(db.clone), (next: Option[Unsent]) => next match {
+        case Option.None => pure(Result.Ok(DbStep.Done(())))
+        case Option.Some(notice) => do {
+          val id = notice.id
+          val sent <- sendNotice(mine.clone, key.clone, notice.body)
+          if (sent) dbThen(markSent(db.clone, id), (_: Unit) => pure(Result.Ok(DbStep.Again(()))))
+          else do {
+            printError("the notice could not be sent and waits for the next round")
+            pure(Result.Ok(DbStep.Done(())))
+          }
+        }
+      }) })
+  }
+
+  def round(own db: SqliteHandle, own settings: Settings, own secret: String): AppIO[Result[DbError, Unit]] = {
+    val mine = settings.clone
+    val quietly = isEmpty(mine.webhook)
+    dbThen(dbFold(mine.sites.clone, (), (_: Unit, site: Site) => checkSite(db.clone, mine.clone, site)), (_: Unit) =>
+      if (quietly) pure(Result.Ok(())) else sendNotices(db, settings, secret))
+  }
+
+  /** Starts a round every `every` milliseconds. A round that takes longer delays the next one. */
+  def watch(own db: SqliteHandle, own settings: Settings, own secret: String): AppIO[Result[DbError, Unit]] = {
+    val every = settings.every
+    dbLoop((), (_: Unit) => {
+      val mine = settings.clone
+      val key = secret.clone
+      do {
+        val start <- currentMillis
+        val done <- round(db.clone, mine, key)
+        done match {
+          case Result.Err(error) => pure(Result.Err(error))
+          case Result.Ok(_) => do {
+            val end <- currentMillis
+            sleepMillis(start + every - end)
+            pure(Result.Ok(DbStep.Again(())))
+          }
+        }
+      } })
+  }
+
+  def share(good: BigInt, all: BigInt): String = {
+    val hundredths = good * 10000 / all
+    s"${hundredths / 100}." ++ strPadLeft(2, "0", bigIntToString(hundredths % 100)) ++ "%"
+  }
+
+  def summaryLine(own s: Summary): String = {
+    s.site ++ ": " ++ share(s.good, s.checks) ++ s" of ${s.checks} checks good, ${s.millis} ms on average, now " ++ (if (s.down) "down" else "up")
+  }
+
+  def report(own db: SqliteHandle): AppIO[Result[DbError, Unit]] = {
+    do {
+      val now <- currentMillis
+      dbThen(summaries(db, now - 86400000), (found: List[Summary]) => do {
+        printLine("The last 24 hours")
+        printLine(strJoin("\n", map(summaryLine, found)))
+        pure(Result.Ok(()))
+      })
+    }
+  }
+
+  def failed(own problem: String): AppIO[Unit] = {
+    do {
+      printError(problem)
+      val _ <- setExitCode(1)
+      pure(())
+    }
+  }
+
+  def start(own file: String, own command: String): AppIO[Unit] = {
+    do {
+      val found <- readFile(file.clone)
+      found match {
+        case Option.None => failed("cannot read " ++ file)
+        case Option.Some(text) => parseSettings(text) match {
+          case Result.Err(problem) => failed(file ++ ": " ++ problem)
+          case Result.Ok(settings) => do {
+            val secret <- getEnv("SITE_WATCH_SECRET")
+            val key = getOrElse(secret, "")
+            val database = settings.database.clone
+            val done <- dbThen(openStore(settings.database.clone), (db: SqliteHandle) =>
+              if (command == "watch") watch(db, settings, key)
+              else if (command == "once") round(db, settings, key)
+              else report(db))
+            done match {
+              case Result.Err(error) => failed(database ++ ": " ++ error.message)
+              case Result.Ok(_) => pure(())
+            }
+          }
+        }
+      }
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      args match {
+        case [file, command] =>
+          if (command == "watch" || command == "once" || command == "report") start(file, command) else failed("usage: site-watch SETTINGS.json watch|once|report")
+        case _ => failed("usage: site-watch SETTINGS.json watch|once|report")
+      }
+    }
+  }
+}

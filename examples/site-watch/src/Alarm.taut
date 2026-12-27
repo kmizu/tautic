@@ -1,0 +1,161 @@
+object Alarm {
+  import Prelude.*
+  import List.*
+  import Option.*
+
+  // Decides when to send a notice about a site, with proofs that no notice is missing or repeated.
+
+  /** `failures` counts the failed checks since the last good one. */
+  case class Alarm(down: Bool, failures: BigInt)
+
+  def quiet: Alarm = { Alarm(false, 0) }
+
+  /** One failure can be an accident, so a site counts as down only after `limit` failures in a row. */
+  def afterCheck(limit: BigInt, alarm: Alarm, good: Bool): Alarm = {
+    if (good) quiet else Alarm(alarm.down || limit <= alarm.failures + 1, alarm.failures + 1)
+  }
+
+  enum Notice: Type {
+    case Down
+    case Up
+  }
+
+  def noticeOf(before: Alarm, after: Alarm): Option[Notice] = {
+    if (before.down) (if (after.down) Option.None else Option.Some(Notice.Up))
+    else if (after.down) Option.Some(Notice.Down)
+    else Option.None
+  }
+
+  // =========================================================================
+  // Any number of checks
+  // =========================================================================
+
+  def announced(before: Alarm, after: Alarm, own later: List[Notice]): List[Notice] = {
+    noticeOf(before, after) match {
+      case Option.None => later
+      case Option.Some(notice) => notice :: later
+    }
+  }
+
+  def noticesOf(limit: BigInt, alarm: Alarm, borrow checks: List[Bool]): List[Notice] = {
+    checks match {
+      case [] => []
+      case good :: rest => {
+        val after = afterCheck(limit, alarm, good)
+        announced(alarm, after, noticesOf(limit, after, rest))
+      }
+    }
+  }
+
+  def alarmAfter(limit: BigInt, alarm: Alarm, borrow checks: List[Bool]): Alarm = {
+    checks match {
+      case [] => alarm
+      case good :: rest => alarmAfter(limit, afterCheck(limit, alarm, good), rest)
+    }
+  }
+
+  /** What somebody who reads only the notices believes at the end, or None if a notice repeats what the
+    * reader knows already. */
+  def believed(down: Bool, borrow notices: List[Notice]): Option[Bool] = {
+    notices match {
+      case [] => Option.Some(down)
+      case Notice.Down :: rest => if (down) Option.None else believed(true, rest)
+      case Notice.Up :: rest => if (down) believed(false, rest) else Option.None
+    }
+  }
+
+  property announcedIsBelieved(before: Alarm, after: Alarm, later: List[Notice]):
+    believed(before.down, announced(before, after, later)) === believed(after.down, later) = by {
+    cases(before) {
+      case Mk(wasDown, _) => {
+        cases(after) {
+          case Mk(isDown, _) => {
+            cases(wasDown) {
+              case True => { cases(isDown) { case True => refl case False => refl } }
+              case False => { cases(isDown) { case True => refl case False => refl } }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** Whatever the checks find, no notice repeats the one before, and the last one tells the present state. */
+  property noticesTellTheState(limit: BigInt, checks: List[Bool]): forall (alarm: Alarm),
+    believed(alarm.down, noticesOf(limit, alarm, checks)) === Option.Some(alarmAfter(limit, alarm, checks).down) = by {
+    induction(checks) {
+      case Nil => {
+        intro(alarm)
+        refl
+      }
+      case Cons(good, rest, ih) => {
+        intro(alarm)
+        unfold(noticesOf)
+        unfold(alarmAfter)
+        trans(believed(afterCheck(limit, alarm, good).down, noticesOf(limit, afterCheck(limit, alarm, good), rest)))
+        exact(announcedIsBelieved(alarm, afterCheck(limit, alarm, good), noticesOf(limit, afterCheck(limit, alarm, good), rest)))
+        exact(ih(afterCheck(limit, alarm, good)))
+      }
+    }
+  }
+
+  /** The number of failures at the end of the checks, if there were `before` failures already. */
+  def failuresAtEnd(before: BigInt, borrow checks: List[Bool]): BigInt = {
+    checks match {
+      case [] => before
+      case good :: rest => failuresAtEnd(if (good) 0 else before + 1, rest)
+    }
+  }
+
+  property failuresAreCounted(limit: BigInt, checks: List[Bool]): forall (alarm: Alarm),
+    alarmAfter(limit, alarm, checks).failures === failuresAtEnd(alarm.failures, checks) = by {
+    induction(checks) {
+      case Nil => {
+        intro(alarm)
+        refl
+      }
+      case Cons(good, rest, ih) => {
+        intro(alarm)
+        unfold(alarmAfter)
+        unfold(failuresAtEnd)
+        cases(good) {
+          case True => { exact(ih(quiet)) }
+          case False => { exact(ih(Alarm(alarm.down || limit <= alarm.failures + 1, alarm.failures + 1))) }
+        }
+      }
+    }
+  }
+
+  def saysDown(notice: Option[Notice]): Bool = {
+    notice match {
+      case Option.Some(Notice.Down) => true
+      case _ => false
+    }
+  }
+
+  /** A notice that a site is down needs at least `limit` failures in a row. */
+  property downNeedsFailures(limit: BigInt, alarm: Alarm, good: Bool):
+    saysDown(noticeOf(alarm, afterCheck(limit, alarm, good))) === true => (limit <= afterCheck(limit, alarm, good).failures) === true = by {
+    cases(alarm) {
+      case Mk(down, failures) => {
+        cases(down) {
+          case True => { cases(good) { case True => { intro(h); discriminate(h) } case False => { intro(h); discriminate(h) } } }
+          case False => {
+            cases(good) {
+              case True => { intro(h); discriminate(h) }
+              case False => {
+                cases(limit <= failures + 1) {
+                  case True => { intro(h); refl }
+                  case False => { intro(h); discriminate(h) }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  property threeFailures: noticesOf(3, quiet, [true, false, false, true, false, false, false, false, true]) ===
+    [Notice.Down, Notice.Up] = by { refl }
+}
