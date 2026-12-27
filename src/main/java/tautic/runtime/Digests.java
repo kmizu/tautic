@@ -34,6 +34,26 @@ public final class Digests {
     return sum;
   }
 
+  /** More rounds for the last digest and the sum of all, which follow each other in `work`. */
+  public static byte[] pbkdf2More(byte[] password, byte[] work, BigInteger rounds) {
+    byte[] last = java.util.Arrays.copyOf(work, Math.min(32, work.length));
+    byte[] sum = java.util.Arrays.copyOfRange(work, last.length, work.length);
+    long count = rounds.min(BigInteger.valueOf(Long.MAX_VALUE)).longValue();
+    if (rounds.signum() > 0) {
+      Keyed keyed = new Keyed(password);
+      last = keyed.of(last);
+      if (sum.length > 32) sum = java.util.Arrays.copyOf(sum, 32);
+      for (long i = 0; ; ) {
+        for (int k = 0; k < sum.length; k++) sum[k] ^= last[k];
+        if (++i >= count) break;
+        keyed.replace(last);
+      }
+    }
+    byte[] all = java.util.Arrays.copyOf(last, last.length + sum.length);
+    System.arraycopy(sum, 0, all, last.length, sum.length);
+    return all;
+  }
+
   /** HMAC with one key. `javax.crypto` refuses an empty key. */
   private static final class Keyed {
     private final MessageDigest digest = start();

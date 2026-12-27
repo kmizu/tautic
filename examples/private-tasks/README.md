@@ -46,5 +46,5 @@ SQLite 3.35 or later must be installed. Compiling needs its development files, s
 ## Limits
 
 - Nobody can change or reset a password.
-- The server does one thing at a time. While it checks a password, for about a third of a second, the others wait.
+- The server uses one processor core. It checks passwords in parts of about 5 milliseconds and serves the others in between, but three checks at the same time take as long as three after each other.
 - Tries are counted in memory, so a restart forgets them. Behind a proxy, all users have the same address and share the ten tries.

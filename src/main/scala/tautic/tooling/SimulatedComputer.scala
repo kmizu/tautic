@@ -43,6 +43,8 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
 
   /** How many random bytes the program has. They count up, so that two tokens are different. */
   private var random = 0
+  /** How often the program has looked for clients in vain while one is on its way. */
+  private var looks = 0
 
   private def opened(talk: Talk, second: String): Reply = {
     talks(next) = talk
@@ -186,7 +188,17 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
       // Connections come first, so that one client is served before the next one arrives.
       val ready = (split(reading) ++ split(writing)).filter(listener(_).isEmpty)
       val some = if (ready.nonEmpty) ready else split(reading).filter(listener(_).exists(clientFor(_).nonEmpty))
-      if (some.isEmpty) waited(BigInt(timeout), Reply.of()) else Reply.of(some*)
+      // A program that waits for only a millisecond has other work. The next client comes when the clients before
+      // it have answers, or after a thousand of these looks, for a program that needs two clients at a time.
+      val early = ready.isEmpty && timeout == "1" && looks < 1000 && talks.valuesIterator.exists(_.received.size == 0)
+      if (some.isEmpty) waited(BigInt(timeout), Reply.of())
+      else if (early) {
+        looks += 1
+        waited(1, Reply.of())
+      } else {
+        if (ready.isEmpty) looks = 0
+        Reply.of(some*)
+      }
     case ("Close", List(socket: String)) =>
       val id = socket.toIntOption.getOrElse(0)
       val dialed = dials.remove(id).nonEmpty
