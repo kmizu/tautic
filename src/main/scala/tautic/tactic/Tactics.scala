@@ -706,7 +706,7 @@ object Tactics {
     val (hypIdx, rawHypTy) = lookupHyp(goal.localCtx, hypName) match {
       case Some(pair) => pair
       case None =>
-        return Left(Diagnostic(Diagnostic.Severity.Error, "T015", s"Unknown hypothesis '$hypName' in 'rewrite ... in $hypName'", span))
+        return Left(Diagnostic(Diagnostic.Severity.Error, "T039", s"Unknown hypothesis '$hypName' in 'rewrite ... in $hypName'", span))
     }
 
     val fuel = new NbE.Fuel()
@@ -1719,7 +1719,7 @@ object Tactics {
       case Value.VInd(indName, allArgs) =>
         val indEntry = env.kernelEnv.inductives(indName)
         if (indEntry.constructors.length != 1) {
-          return Left(Diagnostic(Diagnostic.Severity.Error, "T030", s"'split' requires a single-constructor type, '$indName' has ${indEntry.constructors.length}", span))
+          return Left(Diagnostic(Diagnostic.Severity.Error, "T038", s"'split' requires a single-constructor type, '$indName' has ${indEntry.constructors.length}", span))
         }
         val ctor = indEntry.constructors.head
         val paramTerms = allArgs.take(indEntry.numParams).map(NbE.quote(env.kernelEnv, goal.localCtx.depth, _, fuel))
@@ -1747,7 +1747,7 @@ object Tactics {
         Right((env, nextState))
 
       case _ =>
-        Left(Diagnostic(Diagnostic.Severity.Error, "T030", "Goal is not an inductive type for 'split'", span))
+        Left(Diagnostic(Diagnostic.Severity.Error, "T038", "Goal is not an inductive type for 'split'", span))
     }
   }
 
@@ -2150,7 +2150,7 @@ object Tactics {
     val (hypIdx0, rawTy0) = lookupHyp(goal0.localCtx, hypName) match {
       case Some(pair) => pair
       case None =>
-        return Left(Diagnostic(Diagnostic.Severity.Error, "T040", s"Unknown hypothesis '$hypName' in 'simp in $hypName'", span))
+        return Left(Diagnostic(Diagnostic.Severity.Error, "T039", s"Unknown hypothesis '$hypName' in 'simp in $hypName'", span))
     }
 
     var curEnv = env

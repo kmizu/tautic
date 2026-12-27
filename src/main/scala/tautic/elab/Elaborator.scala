@@ -91,6 +91,7 @@ final case class ElabEnv(
   sourceOverrides: Map[Path, String] = Map.empty,
   onSource: Option[(ModuleSurface, List[TopDecl]) => Unit] = None,
   log: Option[DiagnosticLog] = None,
+  warnings: List[Diagnostic] = Nil,
   positions: Option[tautic.util.Positions] = None,
   qualifiedOnly: Map[(Int, String), List[String]] = Map.empty,
   names: LocalNames = LocalNames.none,
@@ -281,15 +282,16 @@ object Elaborator {
   /** Check a file and report every independent error, in source order of the declarations. */
   private[tautic] def checkFileAll(path: Path, initialEnv: ElabEnv,
                                    onLookup: (Path, Span) => Unit = (_, _) => ()): Either[List[Diagnostic], ElabEnv] =
-    collectErrors(initialEnv)(checkFile(path, _, onLookup))
+    collectErrors(initialEnv, path.toString)(checkFile(path, _, onLookup))
 
-  private[tautic] def collectErrors(initialEnv: ElabEnv)(
+  /** The environment holds the warnings about `file`. */
+  private[tautic] def collectErrors(initialEnv: ElabEnv, file: String)(
     check: ElabEnv => Either[Diagnostic, ElabEnv]
   ): Either[List[Diagnostic], ElabEnv] = {
-    val log = new DiagnosticLog
+    val log = new DiagnosticLog(file)
     check(initialEnv.copy(log = Some(log))) match {
       case Left(first) => Left(if (log.all.isEmpty) List(first) else log.all)
-      case Right(env) => Right(env.copy(log = None))
+      case Right(env) => Right(env.copy(log = None, warnings = log.warnings))
     }
   }
 
@@ -2065,7 +2067,7 @@ object Elaborator {
             val repeated = members.map(_._1).diff(wanted)
             if (missing.nonEmpty || unknown.nonEmpty || repeated.nonEmpty) {
               val problems = List("is missing" -> missing, "does not have" -> unknown, "repeats" -> repeated.diff(unknown))
-              Left(Diagnostic(Diagnostic.Severity.Error, "E073", problems.collect { case (what, names) if names.nonEmpty =>
+              Left(Diagnostic(Diagnostic.Severity.Error, "E124", problems.collect { case (what, names) if names.nonEmpty =>
                 if (what == "does not have") s"'$name' does not have ${names.mkString(", ")}" else s"This given $what ${names.mkString(", ")}" }.mkString(". "), span))
             } else {
               val ind = env.kernelEnv.inductives(name)
@@ -2076,7 +2078,7 @@ object Elaborator {
                 wanted.map(members.toMap), span).map((term, _, next) => (term, next))
             }
           case _ =>
-            Left(Diagnostic(Diagnostic.Severity.Error, "E073",
+            Left(Diagnostic(Diagnostic.Severity.Error, "E124",
               s"A given with members needs a trait as its type, found '${Pretty.show(zonkedExpected, localCtx.names)}'", span))
         }
 
@@ -3568,6 +3570,8 @@ object Elaborator {
       )
     }
 
+    UnreachableCases.warn(env, matchExpr, None)
+
     val prefixCases = matchExpr.cases.take(catchAllIdx)
     val fallbackCase = matchExpr.cases(catchAllIdx)
     val origScrut = matchExpr.scrutinee
@@ -3709,6 +3713,7 @@ object Elaborator {
         case Left(err) => break(Left(err))
         case Right(m)  => m
       }
+      UnreachableCases.warn(env1, matchExpr, Some(Term.apps(Term.Ind(indName), paramTerms)))
 
       // Check for omitted unreachable constructors on indexed types (e.g. Vec[A](Succ(n)) omitting Nil!)
       val missingCtors = indEntry.constructors.filterNot(c => expandedCases.contains(c.name))
@@ -4081,14 +4086,14 @@ object Elaborator {
             val ctor = indEntry.ctor(ctorName) match {
               case Some(c) => c
               case None =>
-                break(Left(Diagnostic(Diagnostic.Severity.Error, "E073", s"Inductive '${indEntry.name}' has no constructor '$ctorName'", patSpan)))
+                break(Left(Diagnostic(Diagnostic.Severity.Error, "E076", s"Inductive '${indEntry.name}' has no constructor '$ctorName'", patSpan)))
             }
             if (subPats.length != ctor.arity) {
               break(
                 Left(
                   Diagnostic(
                     Diagnostic.Severity.Error,
-                    "E074",
+                    "E077",
                     s"Constructor '${indEntry.name}.$ctorName' expects ${ctor.arity} pattern argument(s), got ${subPats.length}",
                     patSpan
                   )

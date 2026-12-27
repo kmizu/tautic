@@ -129,6 +129,7 @@ java -jar dist/Main.jar Alice
 [project]
 name = "my-verified-app"
 src = "src"
+tautic = "0.1.10"
 strict = true
 total = true
 
@@ -136,6 +137,12 @@ total = true
 targets = ["scala3", "ts"]
 out_dir = "dist"
 ```
+
+`tautic` は、このプロジェクトを検査できる最も古い Tautic の版。それより古い版では、知らない機能についてのエラーの代わりに `E131` で止まる。`tautic init` は使用中の版を書く。パッケージも同じように自分の版を書く。
+
+### 警告
+
+警告は、書けるがおそらく間違っているコードを指す。どの値も届かない `case`（`W001`）など。`check`、`build`、`verify-project`、`watch`、エディタ、MCP サーバーは、自分のファイルについての警告を表示し、読み込んだファイルの警告は表示しない。終了コードは変わらない。JSON では `diagnostics` に `"severity": "warning"` として入り、`ok` が true のときも出る。
 
 ### パッケージの利用（`tautic add`、`tautic fetch`）
 
