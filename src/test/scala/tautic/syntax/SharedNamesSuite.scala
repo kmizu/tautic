@@ -13,6 +13,8 @@ import tautic.verify.{GraphCheckMode, GraphChecker}
 
 /** A project may give its declarations the names that the standard library uses. */
 class SharedNamesSuite extends FunSuite {
+  // The first test compiles a JAR and a native program, which takes over 30 seconds on a busy Windows machine.
+  override val munitTimeout = scala.concurrent.duration.Duration(2, "min")
   private val stdlib = List(Path.of("stdlib").toAbsolutePath)
   private val dir = FunFixture[Path](_ => Files.createTempDirectory("tautic-names"), d =>
     Files.walk(d).sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.delete(p)))
