@@ -2743,6 +2743,11 @@ object Elaborator {
           Left(Diagnostic(Diagnostic.Severity.Error, "E053", s"Unknown binary operator '$other'", span))
       }
 
+    // `x => body` looks like a function type. It is a function if `x` is no type.
+    case SurfaceExpr.ArrowExpr(List(ParamBinder("_", Some(x @ SurfaceExpr.VarExpr(name, _)), at, true, _, _)), body, false, span)
+        if elaborateType(env, metaCtx, localCtx, x).isLeft =>
+      elaborateTypedLam(env, metaCtx, localCtx, List(ParamBinder(name, None, at)), body, span)
+
     case SurfaceExpr.ArrowExpr(params, body, alwaysPi, span) =>
       if (alwaysPi || params.forall(_.name == "_")) {
         elaboratePiChain(env, metaCtx, localCtx, params, body).flatMap { piTerm =>
@@ -2822,8 +2827,7 @@ object Elaborator {
     case head :: tail =>
       val domEither: Either[Diagnostic, Term] = head.typeAnnotation match {
         case Some(ann) => elaborateType(env, metaCtx, localCtx, ann)
-        case None =>
-          Left(Diagnostic(Diagnostic.Severity.Error, "E055", s"Cannot infer type of lambda parameter '${head.name}' without expected function type", head.span))
+        case None => Right(metaCtx.freshMeta(localCtx.depth, Term.USort(Sort.Type(0)), Some(head.name)))
       }
       for {
         dom <- domEither
