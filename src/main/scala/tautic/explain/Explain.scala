@@ -2,8 +2,9 @@ package tautic.explain
 
 import java.nio.file.Path
 import scala.util.Try
+import scala.util.control.NonFatal
 import tautic.ai.{Counterexample, CounterexampleFinder}
-import tautic.elab.{ElabEnv, Elaborator}
+import tautic.elab.{ElabEnv, Elaborator, ProofMemory}
 import tautic.kernel.*
 import tautic.lsp.{Comments, ImportCache}
 import tautic.syntax.{SurfaceExpr, SurfaceModules, TacticStmt, TopDecl}
@@ -38,6 +39,7 @@ object Explain {
         (if (more > 0) s"\n  $more more mistake(s) would go unnoticed." else "")
     }.mkString("\n")
 
+    /** What the search found out about a property. */
     def property(name: String): Option[String] = properties.find(_.name == name).map { p =>
       val example = p.example match {
         case Some(e) if e.nonEmpty => if (ja) s"\n\n例）${Japanese.listing(e)}" else s"\n\nApplies to, for example: ${at(e)}"
@@ -50,7 +52,7 @@ object Explain {
         if (ja) s"${f.name} をわざと ${f.tried} 通りに間違えた結果: 気づける $caught、気づけない ${f.gaps.size}、不明 ${f.unknown}"
         else s"${f.name} broken on purpose in ${f.tried} ways: $caught noticed, ${f.gaps.size} not noticed, ${f.unknown} undecided"
       }.mkString("\n\n")
-      s"**${p.sentence.replace("\n", "**\n\n**")}**$example${if (gaps.isEmpty) "" else "\n\n" + (if (ja) "" else "⚠ ") + gaps.replace("\n", "\n\n")}" +
+      s"$example${if (gaps.isEmpty) "" else "\n\n" + (if (ja) "" else "⚠ ") + gaps.replace("\n", "\n\n")}" +
         (if (checked.isEmpty) "" else s"\n\n*$checked*")
     }
   }
@@ -65,8 +67,40 @@ object Explain {
       decls <- module.parseAll().toOption
       base = new ImportCache().load(file, module, decls, ElabEnv(searchPaths = dirs).in(module, dirs))
       env <- Elaborator.elaborateDecls(base, decls).toOption
-    } yield new Search(text, decls, base, env).report
+    } yield search(text, decls, base, env)
   }.toOption.flatten
+
+  /** Keeps what a check of a file already worked out, so that the report does not check it again. */
+  final class Checked {
+    private var start: Option[(ElabEnv, List[TopDecl])] = None
+    val hook: Option[(ElabEnv, List[TopDecl]) => Unit] = Some((env, decls) => start = Some((env, decls)))
+    def report(text: String, env: ElabEnv): Option[Report] = start.flatMap((base, decls) => Explain.of(text, decls, base, env))
+  }
+
+  /** The report from a finished check: `base` is the environment after the imports and `env` the one at the end.
+    * The search ends early with what it has once `stopped` is true. */
+  def of(text: String, decls: List[TopDecl], base: ElabEnv, env: ElabEnv,
+         stopped: () => Boolean = () => false): Option[Report] =
+    if (!flatten(decls).exists(_.isProperty)) None
+    else try Some(search(text, decls, base, env, stopped))
+    catch { case ProofMemory.ProofNeeded | NonFatal(_) => None }
+
+  private def search(text: String, decls: List[TopDecl], base: ElabEnv, env: ElabEnv,
+                     stopped: () => Boolean = () => false): Report = {
+    // The search must not add to what the check records.
+    def quiet(e: ElabEnv) = e.copy(proofTrace = None, log = None, positions = None, onSource = None, universes = None,
+      proofs = None, holeCollectionMode = false, onImports = None)
+    new Search(text, decls, quiet(base), quiet(env), stopped).report
+  }
+
+  /** The statement in words. It needs no search. */
+  def statement(text: String, decls: List[TopDecl], property: String): Option[String] = {
+    val defs = flatten(decls)
+    defs.find(d => d.isProperty && d.name == property).map(say(text, defs, _))
+  }
+
+  private def say(text: String, defs: List[TopDecl.DefDecl], p: TopDecl.DefDecl): String =
+    if (Lang.of(text) == Lang.Ja) japanese(text, defs, p).statement(p) else new Reading(text).statement(p)
 
   /** The failed property in words, at the values of its counterexample. */
   def refuted(file: String, text: String, paths: List[Path], offset: Int, values: List[(String, String)]): Option[String] = Try {
@@ -105,9 +139,11 @@ object Explain {
     case _ => Nil
   }
 
-  private def change(decls: List[TopDecl])(f: TopDecl.DefDecl => Option[TopDecl.DefDecl]): List[TopDecl] = decls.flatMap {
-    case d: TopDecl.DefDecl => f(d)
-    case TopDecl.ModuleDecl(n, inner, s) => List(TopDecl.ModuleDecl(n, change(inner)(f), s))
+  /** Everything that is run or defined, in order. Neither properties nor directives. */
+  private def program(decls: List[TopDecl]): List[TopDecl] = decls.flatMap {
+    case d: TopDecl.DefDecl => Option.when(!d.isProperty)(d)
+    case TopDecl.ModuleDecl(_, inner, _) => program(inner)
+    case _: TopDecl.DirectiveDecl => Nil
     case d => List(d)
   }
 
@@ -118,7 +154,7 @@ object Explain {
     case _ => Set.empty
   }
 
-  private final class Search(text: String, decls: List[TopDecl], base: ElabEnv, env: ElabEnv) {
+  private final class Search(text: String, decls: List[TopDecl], base: ElabEnv, env: ElabEnv, stopped: () => Boolean) {
     private val lang = Lang.of(text)
     private val ja = lang == Lang.Ja
     private val words = new Reading(text)
@@ -137,11 +173,11 @@ object Explain {
     }
 
     def report: Report = Report(lang,
-      properties.map(p => Property(p.name, comment(p), if (ja) japanese(text, defs, p).statement(p) else words.statement(p), entry(p).flatMap(e => instance(e.ty)))),
+      properties.map(p => Property(p.name, comment(p), say(text, defs, p), entry(p).flatMap(e => instance(e.ty)))),
       defs.filterNot(d => d.isProperty || d.isPartial).flatMap(function))
 
-    private def falsify(k: KernelEnv, goal: Term) =
-      CounterexampleFinder.falsify(k, LocalCtx.empty, goal, Tests, 400L)
+    private def falsify(k: KernelEnv, goal: Term, tests: Int = Tests) =
+      CounterexampleFinder.falsify(k, LocalCtx.empty, goal, tests, 400L)
 
     private def binders(t: Term): (List[(String, Term)], Term) = t match {
       case Term.Pi(n, d, c) => val (bs, r) = binders(c); ((n, d) :: bs, r)
@@ -155,10 +191,15 @@ object Explain {
       else falsify(env.kernelEnv, bs.foldRight(Term.Ind("False"): Term) { case ((n, d), r) => Term.Pi(n, d, r) }).map(values)
     }
 
+    private lazy val code = program(decls)
+    // The environment in front of each declaration, worked out once for all changes.
+    private lazy val before: LazyList[Option[ElabEnv]] =
+      Some(base) #:: before.zip(code).map((e, d) => e.flatMap(Elaborator.elaborateDecls(_, List(d)).toOption))
+
     private def function(d: TopDecl.DefDecl): Option[Function] = entry(d).flatMap { e =>
       val related = properties.filter(p => entry(p).exists(q => reaches(constants(q.ty))(e.name)))
       Option.when(related.nonEmpty) {
-        val results = mistakes(d).iterator.takeWhile(_ => System.currentTimeMillis < deadline)
+        val results = mistakes(d).iterator.takeWhile(_ => !stopped() && System.currentTimeMillis < deadline)
           .flatMap((change, body) => judge(d, e, related, change, body)).toList
         Function(d.name, comment(d), results.size, results.count(_ == Verdict.Unknown), results.collect { case Verdict.Missed(g) => g })
       }
@@ -167,15 +208,19 @@ object Explain {
     private enum Verdict { case Caught, Unknown; case Missed(gap: Gap) }
 
     private def judge(d: TopDecl.DefDecl, e: DefEntry, related: List[TopDecl.DefDecl], change: String, body: SurfaceExpr): Option[Verdict] = {
-      val broken = Elaborator.elaborateDecls(base, Explain.change(decls)(x =>
-        if (x eq d) Some(d.copy(body = body)) else Option.when(!x.isProperty)(x))).toOption
+      val at = code.indexWhere(_ eq d)
       for {
-        env2 <- broken
-        entry2 <- env2.kernelEnv.defs.get(e.name)
+        start <- if (at < 0) None else before(at)
+        env1 <- Elaborator.elaborateDecls(start, List(d.copy(body = body))).toOption
+        entry2 <- env1.kernelEnv.defs.get(e.name)
         difference <- related.flatMap(entry).iterator.flatMap(p => differs(p.ty, e, entry2)).nextOption()
+        env2 <- Elaborator.elaborateDecls(env1, code.drop(at + 1)).toOption
       } yield {
-        if (related.flatMap(entry).exists(p => falsify(env2.kernelEnv, p.ty).nonEmpty)) Verdict.Caught
+        // Most changes fall at the first few inputs, and a proof makes the long search unnecessary.
+        def refuted(tests: Int) = related.flatMap(entry).exists(p => falsify(env2.kernelEnv, p.ty, tests).nonEmpty)
+        if (refuted(200)) Verdict.Caught
         else if (stillProved(env2)) Verdict.Missed(Gap(change, difference._1, difference._2, difference._3))
+        else if (refuted(Tests)) Verdict.Caught
         else Verdict.Unknown
       }
     }

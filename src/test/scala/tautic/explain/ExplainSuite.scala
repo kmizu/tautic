@@ -71,6 +71,22 @@ class ExplainSuite extends munit.FunSuite {
       "❌ overlaps の答えが property と合いません\n  A: 0〜5、B: 1〜2\n  今の答え: 重ならない\n  property どおりの答え: 重なる"))
   }
 
+  test("a file that is one object is reported like any other, without its directives") {
+    val text = "object Meeting {\n" + overlaps + noDoubleBooking + "#axioms noDoubleBooking\n}\n"
+    val checked = new Explain.Checked
+    val env = tautic.elab.Elaborator.checkSource("Meeting.taut", text,
+      tautic.elab.ElabEnv(searchPaths = stdlib, onImports = checked.hook)).fold(e => fail(e.message), identity)
+    assertEquals(checked.report(text, env).toList.flatMap(_.functions).map(_.gaps.size), List(4))
+  }
+
+  test("a finished check is enough for the report") {
+    val text = overlaps + noDoubleBooking
+    val checked = new Explain.Checked
+    val env = tautic.elab.Elaborator.checkSource("Meeting.taut", text,
+      tautic.elab.ElabEnv(searchPaths = stdlib, onImports = checked.hook)).fold(e => fail(e.message), identity)
+    assertEquals(checked.report(text, env), Some(explain(text)))
+  }
+
   test("a verb is negated only if its form is certain") {
     val sure = List("重なる" -> "重ならない", "含まれる" -> "含まれない", "見る" -> "見ない", "入る" -> "入らない", "使う" -> "使わない",
       "空いている" -> "空いていない", "予約できる" -> "予約できない", "一致する" -> "一致しない", "足りる" -> "足りない", "読む" -> "読まない")
@@ -92,10 +108,17 @@ class ExplainSuite extends munit.FunSuite {
     server.handleMessage(Json.obj("method" -> Json.Str("initialize"), "id" -> Json.Num(1), "params" -> Json.obj()))
     server.handleMessage(Json.obj("method" -> Json.Str("textDocument/didOpen"), "params" -> Json.obj(
       "textDocument" -> Json.obj("uri" -> Json.Str(uri), "version" -> Json.Num(1), "text" -> Json.Str(text)))))
-    val (out, _) = server.handleMessage(Json.obj("method" -> Json.Str("textDocument/hover"), "id" -> Json.Num(2), "params" -> Json.obj(
-      "textDocument" -> Json.obj("uri" -> Json.Str(uri)),
-      "position" -> Json.obj("line" -> Json.Num(4), "character" -> Json.Num(12)))))
-    val shown = out.head.field("result").flatMap(_.field("contents")).flatMap(_.field("value")).flatMap(_.asString).getOrElse("")
+    def hover() = {
+      val (out, _) = server.handleMessage(Json.obj("method" -> Json.Str("textDocument/hover"), "id" -> Json.Num(2), "params" -> Json.obj(
+        "textDocument" -> Json.obj("uri" -> Json.Str(uri)),
+        "position" -> Json.obj("line" -> Json.Num(4), "character" -> Json.Num(12)))))
+      out.head.field("result").flatMap(_.field("contents")).flatMap(_.field("value")).flatMap(_.asString).getOrElse("")
+    }
+    val first = hover()
+    assert(first.startsWith("**Whenever") && first.contains("Looking for mistakes"), first)
+    val end = System.currentTimeMillis + 20000
+    while (hover().contains("Looking for mistakes") && System.currentTimeMillis < end) Thread.sleep(50)
+    val shown = hover()
     assert(shown.startsWith("**Whenever"), shown)
     assert(shown.contains("overlaps always returns true"), shown)
     assert(shown.contains(

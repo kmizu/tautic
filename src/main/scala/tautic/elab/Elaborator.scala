@@ -101,7 +101,9 @@ final case class ElabEnv(
   targets: Map[String, ImportTarget] = Map.empty,
   packages: Option[Packages] = None,
   universes: Option[Universes] = None,
-  proofs: Option[ProofMemory.At] = None
+  proofs: Option[ProofMemory.At] = None,
+  /** Receives the environment after the first imports of the main file, and all of its declarations. */
+  private[tautic] val onImports: Option[(ElabEnv, List[TopDecl]) => Unit] = None
 ) {
   /** The kernel environment as the source declares it, without the copies for larger universes. Only for display. */
   lazy val declared: KernelEnv =
@@ -300,10 +302,19 @@ object Elaborator {
 
   def elaborateDecls(initialEnv: ElabEnv, decls: List[TopDecl]): Either[Diagnostic, ElabEnv] = {
     boundary {
-      var currentEnv = initialEnv
+      var waiting = initialEnv.onImports
+      var currentEnv = if (waiting.isEmpty) initialEnv else initialEnv.copy(onImports = None)
       var first: Option[Diagnostic] = None
       val ordered = orderOperators(initialEnv, decls)
       for ((decl, position) <- ordered.zipWithIndex) {
+        if (waiting.nonEmpty && !decl.isInstanceOf[TopDecl.ImportDecl]) {
+          decl match {
+            // The whole file is one object, whose imports come first.
+            case _: TopDecl.ModuleDecl if position == ordered.size - 1 => currentEnv = currentEnv.copy(onImports = waiting)
+            case _ => waiting.foreach(_(currentEnv, decls))
+          }
+          waiting = None
+        }
         if (initialEnv.log.exists(_.follows(decl))) initialEnv.log.foreach(_.fail(decl))
         else elaborateWithinLimits(currentEnv, decl) match {
           case Right(nextEnv) => currentEnv = nextEnv

@@ -123,6 +123,12 @@ object CounterexampleFinder {
     val combos = enumerateCombinations(candidatesPerVar, maxTests)
     val elabForProofs = ElabEnv(kernelEnv = kernelEnv)
 
+    // A proof of a condition is built only if a later part mentions it.
+    val needed = (0 until totalVars).map { i =>
+      isPropFlags(i) && ((i + 1 until totalVars).exists(j => Term.freeVarOccurs(binders(j)._2, j - i - 1)) ||
+        Term.freeVarOccurs(curGoal, totalVars - i - 1))
+    }
+
     boundary {
       for (combo <- combos) {
         if (System.currentTimeMillis() > deadline) break(None)
@@ -146,6 +152,9 @@ object CounterexampleFinder {
               } else {
                 val hypVal = NbE.evaluate(kernelEnv, envRev, binders(i)._2, fuel)
                 evalPropTruth(kernelEnv, hypVal, fuel) match {
+                  case Some(true) if !needed(i) =>
+                    vals(i) = Value.VNeutral(NeutralHead.NVar(-1000 - i), Nil)
+                    envRev = vals(i) :: envRev
                   case Some(true) =>
                     val hypTerm = NbE.quote(kernelEnv, 0, hypVal, fuel)
                     Tactics.tryAutoProve(elabForProofs, LocalCtx.empty, hypTerm, Span.synthetic) match {

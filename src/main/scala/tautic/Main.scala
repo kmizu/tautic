@@ -792,7 +792,8 @@ object Main {
 
     val aiMode = format == "ai"
     val jsonMode = format == "json" || aiMode
-    val initialEnv = ElabEnv(searchPaths = searchPaths)
+    val checked = new tautic.explain.Explain.Checked
+    val initialEnv = ElabEnv(searchPaths = searchPaths, onImports = if (jsonMode) None else checked.hook)
 
     ProofStore.reuse(initialEnv, strictMode)(Elaborator.checkFileAll(filePath, _)) match {
       case Left(errors) =>
@@ -878,7 +879,7 @@ object Main {
               s"OK: Verified '$filePath' ($indsCount types, $defsCount functions, $propertiesCount properties; $trustMsg)"
             )
             scala.util.Try(Files.readString(filePath)).toOption
-              .flatMap(text => tautic.explain.Explain.of(filePath.toString, text, searchPaths))
+              .flatMap(checked.report(_, env))
               .map(_.short).filter(_.nonEmpty).foreach(note => println("\n" + note))
           }
         }
