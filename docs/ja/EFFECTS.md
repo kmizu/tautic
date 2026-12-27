@@ -172,7 +172,7 @@ partial def main: AppIO[Unit] = {
 }
 ```
 
-終わる時が決まっていない繰り返しも、`loopIO(state, step)` を使えば `partial def` なしで書けます。`step` は状態を受け取り、続けるなら `Option.Some(次の状態)`、やめるなら `Option.None` を返す処理です。繰り返しは最大でも 2^62 回で終わるので、`--total` の検査に通ります。実際のプログラムがこの回数に届くことはありません。
+終わる時が決まっていない繰り返しも、`loopIO(state, step)` を使えば `partial def` なしで書けます。`step` は状態を受け取り、続けるなら `Option.Some(次の状態)`、やめるなら `Option.None` を返す処理です。繰り返しは最大でも 2^62 回で終わるので、`--total` の検査に通ります。実際のプログラムがこの回数に届くことはありません。`AppIO` の `loopUntil(state, step)` は、最後の状態も返します。`step` は `LoopStep.Again(次の状態)` か `LoopStep.Done(最後の状態)` を返します。
 
 `tautic run`、LLVM 出力、JAR で動きます。`--backend native`、`c`、`wasm` では、これらを使うプログラムのコンパイルを断ります。証明では、`effWP` があらゆる返答を扱います。`runEffect` には環境変数も時計もディレクトリーもありません。これらを使うプログラムには、[コンピューター全体のシミュレーション](#コンピューター全体のシミュレーション)を使います。
 
@@ -261,6 +261,8 @@ def main: AppIO[Unit] = {
 | 操作 | 結果 |
 |---|---|
 | `netConnect(host, port, timeout)` | `Connection`。`host` は名前か、数字のアドレス |
+| `netDial(host, port, secure, roots, timeout)` | すぐに返る `Connection`。接続はシステムが裏で進め、`secure` が真なら TLS も始める。`roots` が空なら、このコンピューターの認証局を信頼する |
+| `netDialed(connection)` | `peer` の入った `Connection`。`netReady` の `writing` に入れて、使えると分かってから呼ぶ。その前に呼ぶと、エラー `pending` になる。ほかのエラーなら、接続は閉じている |
 | `netListen(host, port)` | `Listener`。`"127.0.0.1"` は同じコンピューターのプログラムだけ、`"0.0.0.0"` は誰からの接続も受け付ける。ポート 0 では空いているポートを選び、番号は `listener.port` に入る |
 | `netAccept(listener, timeout)` | 次の `Connection`。`connection.peer` は相手のアドレス |
 | `netRead(connection, limit, timeout)` | `Bytes`。届いた分を、最大 `limit` バイトまで返す。相手がすべて送り終えていれば空になる |
@@ -271,6 +273,8 @@ def main: AppIO[Unit] = {
 | `netClose(connection)`、`netStop(listener)` | 結果はない |
 
 `timeout` の単位はミリ秒で、0 なら制限しません。結果はどれも `Result[String, ...]` です。エラーは、どのシステムでも次のどれかの文字列になります。`timeout`、`refused`、`unknown host`、`unreachable`、`in use`、`denied`、`closed`、`invalid`、`untrusted`、`unavailable`、`failed`。意味は [Sockets.taut](../../stdlib/Sockets.taut) にあります。
+
+多数の接続を同時に開くには `netDial` を使います。[HttpClient](DATA_LIBRARY.md#http-のサーバーとクライアント) の `httpSendAll` は、これを使って作られています。
 
 [EchoServer](../../examples/EchoServer.taut) は、`netReady` と `loopIO` を使って多数の接続を同時に扱うサーバーの例です。ネットワークなしで試すには、[シミュレーション](#コンピューター全体のシミュレーション)を使います。
 

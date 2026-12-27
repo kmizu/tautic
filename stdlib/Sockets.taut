@@ -17,6 +17,7 @@ object Sockets {
   //   "closed"        the socket is closed, or the other side ended the connection early
   //   "invalid"       an argument is outside its range
   //   "untrusted"     the certificate of the server is not valid for the host
+  //   "pending"       netDial has not finished yet
   //   "unavailable"   this program runs without a network, as in a simulation, or the system has no TLS
   //   "failed"        anything else
   // =========================================================================
@@ -41,6 +42,21 @@ object Sockets {
     netReply[Connection](reply, (r: HostReply) => r match {
       case HostReply.Texts(List.Cons(socket, List.Cons(peer, _))) => Option.Some[Connection](Connection(strToBigInt(socket), peer))
       case _ => Option.None[Connection]
+    })
+  }
+
+  // The peer is not known yet.
+  def dialReply(own reply: HostReply): Result[String, Connection] = {
+    netReply[Connection](reply, (r: HostReply) => replyText(r) match {
+      case Option.Some(socket) => Option.Some[Connection](Connection(strToBigInt(socket), ""))
+      case Option.None => Option.None[Connection]
+    })
+  }
+
+  def dialedReply(socket: BigInt, own reply: HostReply): Result[String, Connection] = {
+    netReply[Connection](reply, (r: HostReply) => replyText(r) match {
+      case Option.Some(peer) => Option.Some[Connection](Connection(socket, peer))
+      case Option.None => Option.None[Connection]
     })
   }
 

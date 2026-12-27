@@ -28,14 +28,34 @@ object Main {
     }
   }
 
-  def checkSite(own db: SqliteHandle, own settings: Settings, own site: Site): AppIO[Result[DbError, Unit]] = {
+  def record(own db: SqliteHandle, limit: BigInt, own site: Site, own fetched: HttpFetched): AppIO[Result[DbError, Unit]] = {
+    val start = fetched.started
+    val millis = fetched.ended - start
+    val outcome = judge(site, millis, fetched.result)
     do {
-      val start <- currentMillis
-      val answer <- httpSend(fetchOf("GET", site.url.clone).copy(timeout = settings.timeout))
-      val end <- currentMillis
-      val outcome = judge(site, end - start, answer)
-      printLine(site.name ++ ": " ++ (if (outcome.good) s"good, ${end - start} ms" else outcome.detail))
-      recordCheck(db, settings.limit, site.name.clone, start, outcome)
+      printLine(site.name ++ ": " ++ (if (outcome.good) s"good, ${millis} ms" else outcome.detail))
+      recordCheck(db, limit, site.name, start, outcome)
+    }
+  }
+
+  def recordAll(own db: SqliteHandle, limit: BigInt, own sites: List[Site], own results: List[HttpFetched]): AppIO[Result[DbError, Unit]] = {
+    sites match {
+      case [] => pure(Result.Ok(()))
+      case site :: others => results match {
+        case [] => pure(Result.Ok(()))
+        case fetched :: rest => dbThen(record(db.clone, limit, site, fetched), (_: Unit) => recordAll(db, limit, others, rest))
+      }
+    }
+  }
+
+  /** Checks several sites at the same time, and then stores the results in the order of the settings. */
+  def checkSites(own db: SqliteHandle, own settings: Settings): AppIO[Result[DbError, Unit]] = {
+    val timeout = settings.timeout
+    val limit = settings.limit
+    val sites = settings.sites.clone
+    do {
+      val results <- httpSendAll(map((site: Site) => fetchOf("GET", site.url).copy(timeout = timeout), settings.sites), settings.together)
+      recordAll(db, limit, sites, results)
     }
   }
 
@@ -77,7 +97,7 @@ object Main {
   def round(own db: SqliteHandle, own settings: Settings, own secret: String): AppIO[Result[DbError, Unit]] = {
     val mine = settings.clone
     val quietly = isEmpty(mine.webhook)
-    dbThen(dbFold(mine.sites.clone, (), (_: Unit, site: Site) => checkSite(db.clone, mine.clone, site)), (_: Unit) =>
+    dbThen(checkSites(db.clone, mine), (_: Unit) =>
       if (quietly) pure(Result.Ok(())) else sendNotices(db, settings, secret))
   }
 

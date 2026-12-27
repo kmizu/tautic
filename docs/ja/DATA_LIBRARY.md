@@ -67,7 +67,7 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [Bytes](../../stdlib/Bytes.taut) | `bytesOf`, `bytesSize`, `bytesGet`, `bytesSlice`, `bytesConcat`, `bytesIndexOf`, `textBytes`, `bytesText` | 通信の内容などを表す、0 から 255 までの数の列。`bytesGet` は範囲外で -1 を返す。 |
 | [Http](../../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 のメッセージ。[HTTP](#http)を参照。 |
 | [HttpServer](../../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | 多数の接続を扱う[サーバー](#http-のサーバーとクライアント) |
-| [HttpClient](../../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpStatus` | サーバーへの[要求](#http-のサーバーとクライアント) |
+| [HttpClient](../../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpSendAll`, `httpSendEach`, `httpStatus` | サーバーへの[要求](#http-のサーバーとクライアント) |
 | [Postgres](../../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | [PostgreSQL](#postgresql) のクライアント |
 | [Sqlite](../../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | [SQLite](#sqlite) で、ファイルにデータベースを置く |
 | [Sql](../../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbFold` | 2 つのデータベースに共通の、値、行、エラー |
@@ -185,6 +185,20 @@ do {
 ```
 
 404 のような状態コードはエラーではなく、応答として返ります。リダイレクトは追いません。`https` のアドレスでは [TLS](EFFECTS.md#tls) を使います。証明書がそのホストのものでなければ、エラーは `untrusted` です。独自の認証局を使うサーバーには、その証明書を PEM 形式の文字列で `HttpFetch` の `roots` に入れ、`httpSend` を呼びます。`HttpServer` は TLS に対応していないので、外部に公開するときは、手前に nginx などのプロキシを置いてください。
+
+`httpSendAll` は、複数の要求を同時に送ります。2 番目の引数は、同時に開く接続の上限です。結果は要求と同じ順に並びます。
+
+```scala
+do {
+  val pages <- httpSendAll([fetchOf("GET", "https://example.com/"), fetchOf("GET", "https://example.org/")], 10)
+  printLine(strJoin("\n", map((page: HttpFetched) => page.result match {
+    case Result.Ok(message) => s"${httpStatus(message)} after ${page.ended - page.started} ms"
+    case Result.Err(reason) => reason
+  }, pages)))
+}
+```
+
+要求の `timeout` は、順番を待つ間ではなく、送り始めた時から数えます。`httpSendEach(fetches, limit, state, step)` は、結果が届くたびに、状態と結果を渡して `step` を呼びます。どの要求の結果かは `index` で分かります。プログラムは 1 つのスレッドで動くので、`step` の実行中、ほかの要求は待ちます。[サイトの監視](../../examples/site-watch/README.ja.md) は、この方法でサイトを確認します。
 
 ### PostgreSQL
 

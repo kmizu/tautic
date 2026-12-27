@@ -180,7 +180,7 @@ partial def main: AppIO[Unit] = {
 }
 ```
 
-A loop without a known end needs no `partial def` if it uses `loopIO(state, step)`. `step` gets the state and returns an action with `Option.Some(next)` to go on, or `Option.None` to stop. The loop ends after at most 2^62 steps, so `--total` accepts it, and no program lives long enough to reach that limit.
+A loop without a known end needs no `partial def` if it uses `loopIO(state, step)`. `step` gets the state and returns an action with `Option.Some(next)` to go on, or `Option.None` to stop. The loop ends after at most 2^62 steps, so `--total` accepts it, and no program lives long enough to reach that limit. For `AppIO`, `loopUntil(state, step)` also gives back the last state. Its `step` returns `LoopStep.Again(next)` or `LoopStep.Done(last)`.
 
 They work in `tautic run`, LLVM output and JARs. `tautic compile` refuses a program that uses them with `--backend native`, `c` or `wasm`. In proofs, `effWP` covers every possible reply. `runEffect` knows no environment variables, clock or directories. Use [a simulated computer](#simulating-a-whole-computer) for programs that need them.
 
@@ -269,6 +269,8 @@ def main: AppIO[Unit] = {
 | Operation | Result |
 |---|---|
 | `netConnect(host, port, timeout)` | `Connection`. `host` is a name or a numeric address. |
+| `netDial(host, port, secure, roots, timeout)` | `Connection`, at once. The system connects in the background, and also starts TLS if `secure` is true. An empty `roots` trusts the authorities of this computer. |
+| `netDialed(connection)` | The `Connection` with its `peer`, when `netReady` has reported it in `writing`. Before that, the error is `pending`. After another error, the connection is closed. |
 | `netListen(host, port)` | `Listener`. `"127.0.0.1"` accepts programs on the same computer and `"0.0.0.0"` accepts everybody. The port 0 picks a free one, which is in `listener.port`. |
 | `netAccept(listener, timeout)` | The next `Connection`. `connection.peer` is the address of the other side. |
 | `netRead(connection, limit, timeout)` | `Bytes`: what has arrived, at most `limit` bytes. It is empty when the other side has sent everything. |
@@ -279,6 +281,8 @@ def main: AppIO[Unit] = {
 | `netClose(connection)`, `netStop(listener)` | No result |
 
 A timeout is in milliseconds, and 0 sets no limit. Every result is a `Result[String, ...]` whose error is one of these texts on every system: `timeout`, `refused`, `unknown host`, `unreachable`, `in use`, `denied`, `closed`, `invalid`, `untrusted`, `unavailable`, `failed`. [Sockets.taut](../stdlib/Sockets.taut) explains them.
+
+Use `netDial` to open many connections at the same time. `httpSendAll` of [HttpClient](DATA_LIBRARY.md#http-servers-and-clients) is built on it.
 
 [EchoServer](../examples/EchoServer.taut) serves many connections at a time with `netReady` and `loopIO`. To test a server without a network, [simulate it](#simulating-a-whole-computer).
 

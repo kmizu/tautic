@@ -28,7 +28,7 @@ class UniverseSuite extends FunSuite {
       // Actions on sockets beside actions with the state of the server.
       "httpStart", "closeClient", "sendSome", "feedClient", "stepClient", "acceptClient", "serveClient",
       "serveSockets", "closeSockets", "httpRound", "httpStop", "httpServe", "dbTransaction", "dbThen", "dbSteps", "dbGrowing", "dbLoop", "dbFold", "sqliteCall",
-      "withStatement", "sqliteEnd", "sqliteTransaction")
+      "fetchStep", "httpSendEach", "withStatement", "sqliteEnd", "sqliteTransaction")
     // An axiom holds only where it is declared, so what uses one stays there too.
     val classical = Set("Classical.taut", "Quotient.taut", "Rational.taut")
     val files = Files.list(library).iterator.asScala

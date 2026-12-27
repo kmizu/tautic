@@ -666,6 +666,54 @@ class LlvmSuite extends FunSuite {
         finally { other.stop(0); secret.stop(0); tls.close() }
       }
     }
+
+    test(s"many HTTP requests at the same time in $name") {
+      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      withLargeStack { dir =>
+        val program = command(resources.resolve("HttpTogether.taut"), dir, backend)
+        val tls = new TlsServer(dir, Array("TLSv1.3", "TLSv1.2"))
+        val plain = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        val secret = com.sun.net.httpserver.HttpsServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        secret.setHttpsConfigurator(new com.sun.net.httpserver.HttpsConfigurator(tls.context))
+        val threads = java.util.concurrent.Executors.newCachedThreadPool()
+        val meeting = new java.util.concurrent.CyclicBarrier(3)
+        val now, most = new java.util.concurrent.atomic.AtomicInteger
+        for (server <- List(plain, secret)) {
+          server.setExecutor(threads)
+          server.createContext("/", { exchange =>
+            most.accumulateAndGet(now.incrementAndGet(), math.max)
+            val body = exchange.getRequestBody.readAllBytes()
+            // Answers only when three requests are here at the same time.
+            if (exchange.getRequestURI.getPath == "/meet") meeting.await(60, TimeUnit.SECONDS) else Thread.sleep(50)
+            now.decrementAndGet()
+            val answer = s"${exchange.getRequestMethod} ${body.length}".getBytes(UTF_8)
+            exchange.sendResponseHeaders(200, answer.length)
+            exchange.getResponseBody.write(answer)
+            exchange.close()
+          })
+          server.start()
+        }
+        // Accepts connections and never says anything, so that TLS cannot start.
+        val silent = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
+        def run(arguments: String*): List[String] = execute((program ++ arguments)*)._2.linesIterator.toList
+        try {
+          val open = s"http://127.0.0.1:${plain.getAddress.getPort}"
+          val hidden = s"https://localhost:${secret.getAddress.getPort}"
+          val roots = tls.authority.toString
+          val lines = run("10", "10000", roots, s"https://localhost:${silent.getLocalPort}/", s"$open/meet", s"$hidden/meet", s"$open/meet",
+            "ftp://a/", "http://127.0.0.1:1/", s"$hidden/echo")
+          assertEquals(lines.init, List("timeout", "200 5 GET 0", "200 5 GET 0", "200 5 GET 0", "invalid address", "refused", "200 11 POST 300000"))
+          // The connection that never becomes private holds up nobody else.
+          val order = lines.last.split(" ").toList
+          assertEquals((order.head, order.last, order.tail.sorted), ("ended:", "0", List.tabulate(7)(_.toString)))
+          most.set(0)
+          assertEquals(run((List("2", "30000", "-") ++ List.fill(6)(s"$open/a"))*).init, List.fill(6)("200 5 GET 0"))
+          assertEquals(most.get, 2)
+          assertEquals(run((List("0", "30000", "-") ++ List.fill(3)(s"$open/a"))*).last, "ended: 0 1 2")
+          assertEquals(run("5", "1000", "-"), List("", "ended:"))
+        } finally { plain.stop(0); secret.stop(0); silent.close(); threads.shutdownNow(); tls.close() }
+      }
+    }
   }
 
   llvm("the sales server keeps what it stored and refuses what it cannot store") { dir =>

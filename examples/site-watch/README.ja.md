@@ -15,6 +15,7 @@ tautic compile examples/site-watch -o site-watch
   "every": "1m",
   "timeout": "10s",
   "failures": 2,
+  "together": 10,
   "webhook": "https://chat.example.com/hooks/42",
   "sites": [
     {"name": "home", "url": "https://example.com/", "contains": "Example"},
@@ -23,7 +24,7 @@ tautic compile examples/site-watch -o site-watch
 }
 ```
 
-応答のステータスが `status`（省略すると 200）で、本文に `contains` の文字列があれば正常とみなします。`failures` 回（省略すると 2 回）続けて失敗すると、停止とみなします。停止したときと復旧したときに、Webhook へ次の通知を送ります。
+応答のステータスが `status`（省略すると 200）で、本文に `contains` の文字列があれば正常とみなします。`failures` 回（省略すると 2 回）続けて失敗すると、停止とみなします。`together` 個（省略すると 10 個）までのサイトを同時に確認するので、遅いサイトがほかのサイトを待たせません。停止したときと復旧したときに、Webhook へ次の通知を送ります。
 
 ```json
 {"site":"home","state":"down","at":"2026-12-27T00:43:38.254Z","detail":"status 500"}
@@ -63,6 +64,5 @@ SQLite のインストールが必要です。コンパイルには、`libsqlite
 
 ## 制限
 
-- サイトは 1 つずつ順に確認します。応答しないサイトが多いと、1 回りに `every` より長くかかることがあります。
 - リダイレクトはたどりません。その応答のステータスは 301 などになります。
 - 古い記録は削除しません。
