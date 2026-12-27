@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [tests, sources, benchmarks]
+        check: [tests, sources, benchmarks, proofs]
     timeout-minutes: 40
     env:
       TAUTIC_REQUIRE_NATIVE: "true"
@@ -67,3 +67,14 @@ jobs:
       - name: Compare speed and memory with the recorded results
         if: matrix.check == 'benchmarks'
         run: python3 benchmarks/run.py --guard --runs 3
+      - name: Install Lean and build the proofs
+        if: matrix.check == 'proofs'
+        uses: leanprover/lean-action@v1
+        with:
+          auto-config: "false"
+          build: "true"
+          use-mathlib-cache: "false"
+          lake-package-directory: verification/lean
+      - name: Check the proofs and compare the kernel and the ownership check with their Lean models
+        if: matrix.check == 'proofs'
+        run: sbt -batch verifyLean
