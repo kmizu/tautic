@@ -61,10 +61,26 @@ How a callback receives its own arguments cannot be written yet and is still inf
 
 `Rc[A]` in [Rc.taut](../stdlib/Rc.taut) holds a shared, immutable value. `share(x)` creates one, and `r.value` reads it. The content cannot be moved out. In LLVM output, `r.clone` copies the reference and not the content, and the content is freed with the last reference. The count is atomic, so parallel jobs can share an `Rc`.
 
+## What is proved
+
+The check infers a lot, so the proof does not cover it directly. Its output is code in which every move, borrow and copy is written, and a second, much smaller checker follows these. Lean proves that code which the second checker accepts runs without memory errors ([`memory_safe`](../verification/lean/Tautic/OwnedHeap.lean)). In a heap with explicit frees:
+
+- no block is used after it was freed, and no value after it was moved
+- no block is freed twice
+- when a program (a function without parameters) returns, the only blocks left are those of its result
+
+`sbt verifyLean` runs the second checker on the standard library and the examples. It accepts all 1,230 functions that the proof covers, and Scala and Lean agree on these and on thousands of altered copies, about half of which break a rule.
+
+The proof does not cover everything yet:
+
+- 387 functions use function values or `Rc`, which the model does not have.
+- The translation from the compiler's code to the model and the generation of LLVM IR are tested, not proved. The model frees variables at the end of their scope, while the compiler can free them earlier, before a tail call.
+- The second checker runs in `verifyLean`, not when you compile your own program.
+
 ## What the result means
 
 The LLVM backend takes the moves, borrows and copies directly from this check and decides nothing about ownership by itself.
 
-The check does not affect which proofs are accepted, and the kernel does not use it. Its own soundness has not been proved. The analysis covers the whole program at once, because the way a callback is used in one file decides what another file may pass to it.
+The check does not affect which proofs are accepted, and the kernel does not use it. The analysis covers the whole program at once, because the way a callback is used in one file decides what another file may pass to it.
 
 Jobs passed to `parallel` count as functions that can run several times. A function that builds a job therefore has to clone its arguments inside the job, as [ParallelEffects](../examples/ParallelEffects.taut) does.
