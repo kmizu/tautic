@@ -86,6 +86,14 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
       Reply.when(ok)
     case ("ListFiles", List(p: String)) => names(p)
     case ("ReadBytes", List(p: String)) => current.get(p).fold(Reply.failed("failed"))(s => Reply.of(s.getBytes(UTF_8)))
+    case ("ReadLines", List(p: String, start: String, count: String)) => current.get(p).fold(Reply.failed("failed")) { s =>
+      if (BigInt(start) < 0 || BigInt(count) < 1) Reply.failed("invalid")
+      else {
+        val bytes = s.getBytes(UTF_8)
+        val from = BigInt(start).min(bytes.length).toInt
+        tautic.runtime.HostOps.lines(new java.io.ByteArrayInputStream(bytes, from, bytes.length - from), BigInt(start).toLong, BigInt(count).toLong)
+      }
+    }
     case ("WriteBytes", List(p: String, bytes: Array[Byte])) =>
       decoded(bytes).fold(Reply.failed("unavailable"))(text => Reply.when(p.nonEmpty && write(p, text)))
     case ("RandomBytes", List(n: String)) =>

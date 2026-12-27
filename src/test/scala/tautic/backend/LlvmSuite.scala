@@ -389,6 +389,37 @@ class LlvmSuite extends FunSuite {
     }
   }
 
+  for (backend <- List("the evaluator", "Llvm", "Jvm")) test(s"files of any size are folded line by line with $backend") {
+    if (backend == "Llvm") assume(LlvmCompiler.clang.isRight, "requires clang")
+    withDir { dir =>
+      val random = new Random(9)
+      val large = List.fill(60000)(List.fill(random.nextInt(9))(List("a", "é", "漢", "😀", " ", "\r")(random.nextInt(6))).mkString)
+      // The parts of a file end after 262144 bytes, so some lines begin and end there.
+      val exact = "x" * 262143 + "\n" + "y" * 262142 + "\r\n" + "z" * 600000 + "\nend"
+      val small = List("" -> "0 0 0", "\n" -> "1", "\n\n" -> "2", "a\r\nb\rc\r\n\r" -> "3", "one" -> "1", "a\nstop\nb" -> "none", "a\u0000b\n" -> "none", "é漢\n😀" -> "2")
+      val texts = (small.map((s, start) => s.getBytes(UTF_8) -> start) :+ (Array[Byte]('a', '\n', -61, '\n') -> "none")) ++
+        (if (backend == "the evaluator") Nil else List(exact.getBytes(UTF_8) -> "4", large.mkString("\n").getBytes(UTF_8) -> large.reverse.dropWhile(_.isEmpty).size.toString))
+      val names = texts.zipWithIndex.map { case ((bytes, _), i) => Files.write(dir.resolve(s"in$i"), bytes).toString } ++ List(dir.resolve("missing").toString, dir.toString)
+      val file = resources.resolve("FileFold.taut")
+      val lines = if (backend == "the evaluator") {
+        val out = List.newBuilder[String]
+        withLargeStack { _ =>
+          val env = Elaborator.checkFile(file, ElabEnv(searchPaths = paths)).fold(d => fail(d.formatHuman()), identity)
+          Runner.runEnv(env.kernelEnv, RuntimeHost.live(names).copy(printLine = out += _)).left.foreach(e => fail(e))
+        }
+        out.result()
+      } else {
+        val exe = if (backend == "Llvm") build(file, dir.resolve("app"), checks) else
+          NativeCompiler.compile(file, paths, dir.resolve("app"), CompileBackend.Jvm).fold(e => fail(e), identity).outputPath
+        val (exit, out) = execute((if (backend == "Jvm") List("java", "-jar", exe.toString) else List(exe.toString)) ++ names *)
+        assertEquals(exit, 0, out)
+        out.linesIterator.toList
+      }
+      assertEquals(lines.size, names.size, lines)
+      for ((line, start) <- lines.zip(texts.map(_._2) ++ List("none", "none"))) assert(line == start || line.startsWith(start + " "), s"$line instead of $start")
+    }
+  }
+
   private val networkOutput = """40 rounds
     |written 3 255 not text 32 random refused
     |error: in use

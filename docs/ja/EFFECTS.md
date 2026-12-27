@@ -140,6 +140,7 @@ java -jar target/checkpoint.jar target/demo.stage
 | `deleteFile[E](path)` | `FileSys` | ファイルか空のディレクトリーを消す |
 | `listFiles[E](path)` | `FileSys` | `Option[List[String]]`。ディレクトリーにある名前を整列したもの |
 | `readBytes[E](path)` | `FileSys` | `Option[Bytes]`。ファイルの内容。文字列でなくてもよい |
+| `foldFile[E, S](path, state, step)` | `FileSys` | `Option[S]`。どんな大きさのファイルでも、行を順に集計する。[詳細](#大きなファイルの集計) |
 | `writeBytes[E](path, bytes)` | `FileSys` | ファイルの内容を置き換える。ファイルとディレクトリーがなければ作る |
 | `randomBytes[E](count)` | `Process` | `Option[Bytes]`。予測できないバイト列。鍵にも使える。一度に65536バイトまで |
 
@@ -176,6 +177,35 @@ partial def main: AppIO[Unit] = {
 `tautic run`、LLVM 出力、JAR で動きます。`--backend native`、`c`、`wasm` では、これらを使うプログラムのコンパイルを断ります。証明では、`effWP` があらゆる返答を扱います。`runEffect` には環境変数も時計もディレクトリーもありません。これらを使うプログラムには、[コンピューター全体のシミュレーション](#コンピューター全体のシミュレーション)を使います。
 
 C のライブラリの関数も操作として呼び出せます。[C の関数を呼ぶ](C_FUNCTIONS.md)を参照してください。
+
+### 大きなファイルの集計
+
+`foldFile(path, state, step)` は、ファイルの行を 1 行ずつ順に `step` へ渡します。途中の状態には、辞書、数値、レコードなど、どの型でも使えます。メモリに置くのは、ファイルのうち約 256 KB と最も長い行だけです。
+
+```tautic
+import Prelude.*
+import List.*
+import Dict.*
+import AppIO.*
+
+def tally(own seen: Dict[BigInt], own line: String): Option[Dict[BigInt]] = {
+  Option.Some(dictUpdate(seen, line, 1z, (n: BigInt) => n + 1))
+}
+def main: AppIO[Unit] = {
+  do {
+    val found <- foldFile("words.txt", dictEmpty[BigInt], (seen: Dict[BigInt]) => (line: String) => tally(seen, line))
+    printLine(found match {
+      case Option.None => "cannot read words.txt"
+      case Option.Some(counts) => bigIntToString(dictSize(counts))
+    })
+  }
+}
+```
+
+- `step` は、続けるなら次の状態を `Some` で、やめるなら `None` を返します。途中でやめたとき、ファイルを読めないとき、NUL を含まない UTF-8 でないときは、結果も `None` です。
+- 行の終わりは LF か CRLF です。最後の行には改行がなくても構いません。
+- ファイルは部分ごとに開き直します。処理が終わるまで、ほかのプログラムから書き換えないでください。
+- `foldLines` は、状態が `String` のときだけ使える同じ働きの関数です。ファイルを開くのは 1 回だけで、`runEffect` の仮想実行にも対応しています。
 
 ## ほかのプログラムの実行
 

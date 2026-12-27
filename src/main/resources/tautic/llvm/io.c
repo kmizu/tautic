@@ -8,7 +8,7 @@ extern const int32_t taut_main_kind,
   taut_tag_io_CompareReplace, taut_tag_io_FoldLines, taut_tag_io_ReadBoth, taut_tag_io_StreamGroup, taut_tag_io_Local,
   taut_tag_io_Host, taut_tag_host_ReadInput, taut_tag_host_PrintError, taut_tag_host_SetExitCode, taut_tag_host_GetEnv,
   taut_tag_host_Now, taut_tag_host_AppendFile, taut_tag_host_DeleteFile, taut_tag_host_ListFiles,
-  taut_tag_host_ReadBytes, taut_tag_host_WriteBytes, taut_tag_host_RandomBytes, taut_tag_host_Connect,
+  taut_tag_host_ReadBytes, taut_tag_host_ReadLines, taut_tag_host_WriteBytes, taut_tag_host_RandomBytes, taut_tag_host_Connect,
   taut_tag_host_Listen, taut_tag_host_Accept, taut_tag_host_Receive, taut_tag_host_Send, taut_tag_host_SendSome, taut_tag_host_Ready, taut_tag_host_Close, taut_tag_host_StartTls, taut_tag_host_Run, taut_tag_host_CallC,
   taut_tag_reply_Failed, taut_tag_reply_Texts, taut_tag_reply_Data, taut_tag_reply_Values,
   taut_tag_value_Number, taut_tag_value_Text, taut_tag_value_Data, taut_tag_value_Null;
@@ -83,15 +83,17 @@ static V taut_read_line(void) {
   return line;
 }
 
-/* Reads lines and passes each to `emit`, which returns 0 to stop. A line may have `limit` bytes. */
+/* Reads lines and passes each to `emit`, which returns 0 to stop. A line may have `limit` bytes.
+ * `start` is NULL, or the place of the first byte to read, and then becomes the place after the last line. */
 enum { SCAN_OK, SCAN_READ, SCAN_LONG, SCAN_STOP };
-static int taut_scan(V path, int regular, size_t limit, taut_stop *stop, int (*emit)(void *, V), void *to) {
+static int taut_scan_from(V path, int regular, int64_t *start, size_t limit, taut_stop *stop, int (*emit)(void *, V), void *to) {
   FILE *f = taut_open(path, regular);
   if (!f) return SCAN_READ;
   /* The bytes from `at` to `end` are read but not used yet, `seen` of them have no newline. */
   size_t cap = 65536, at = 0, end = 0, seen = 0;
   char *buf = malloc(cap);
   int result = SCAN_READ, eof = 0;
+  if (start && *start && SEEK(f, *start)) { free(buf); fclose(f); return SCAN_READ; }
   while (buf && !(stop && *stop) && !taut_cancelled()) {
     char *line = buf + at, *nl = seen < end - at ? memchr(line + seen, '\n', end - at - seen) : NULL;
     size_t n = nl ? (size_t)(nl - line) : end - at;
@@ -115,6 +117,7 @@ static int taut_scan(V path, int regular, size_t limit, taut_stop *stop, int (*e
     }
     if (!nl && !n) { result = SCAN_OK; break; }
     at += n + (nl != NULL);
+    if (start) *start += (int64_t)n + (nl != NULL);
     seen = 0;
     if (nl && n && line[n - 1] == '\r') --n;
     int ascii = taut_ascii(line, n);
@@ -124,6 +127,28 @@ static int taut_scan(V path, int regular, size_t limit, taut_stop *stop, int (*e
   free(buf);
   if (fclose(f) && result == SCAN_OK) result = SCAN_READ;
   return result;
+}
+static int taut_scan(V path, int regular, size_t limit, taut_stop *stop, int (*emit)(void *, V), void *to) {
+  return taut_scan_from(path, regular, NULL, limit, stop, emit, to);
+}
+/* Keeps lines until `at` reaches `stop`. */
+typedef struct { V *end; int64_t at, stop; } taut_lines;
+static int taut_keep_line(void *p, V line) {
+  taut_lines *l = p;
+  *l->end = taut_cons(line, WORD(taut_tag_nil));
+  l->end = &PTR(taut_ctor, *l->end)->fields[1];
+  return l->at < l->stop;
+}
+static const char *taut_read_lines(V path, V start, V count, V *out) {
+  if (!IS_WORD(count) || !IS_WORD(start)) return "invalid";
+  int64_t from = (int64_t)start >> 1, size = (int64_t)count >> 1;
+  if (from < 0 || size < 1) return "invalid";
+  V lines = WORD(taut_tag_nil);
+  taut_lines l = { &lines, from, size > INT64_MAX - from ? INT64_MAX : from + size };
+  int result = taut_scan_from(path, 1, &l.at, SIZE_MAX, NULL, taut_keep_line, &l);
+  if (result != SCAN_OK && result != SCAN_STOP) { taut_drop(lines); return "failed"; }
+  *out = taut_cons(taut_str_from_z(WORD(l.at)), lines);
+  return NULL;
 }
 typedef struct { V step, acc; } taut_fold;
 static int taut_fold_line(void *p, V line) { taut_fold *f = p; return taut_step(f->step, &f->acc, line); }
@@ -343,6 +368,10 @@ static V taut_request(V op) {
     FILES_READ_END();
     ok = t != NULL;
     if (ok) data = VAL(t);
+  } else if (tag == taut_tag_host_ReadLines) {
+    FILES_READ();
+    failure = taut_read_lines(f[0], f[1], f[2], &list);
+    FILES_READ_END();
   } else if (tag == taut_tag_host_DeleteFile) {
     FILES_WRITE();
     ok = taut_delete(f[0]);

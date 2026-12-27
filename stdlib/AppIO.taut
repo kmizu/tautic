@@ -133,6 +133,42 @@ object AppIO {
     )
   }
 
+  // Folds the lines in `lines`, unless `step` gives None for one of them.
+  def foldEach[S](own lines: List[String], own state: S, step: S => String => Option[S]): Option[S] = {
+    lines match {
+      case [] => Option.Some[S](state)
+      case line :: rest => step(state)(line) match {
+        case Option.None => Option.None[S]
+        case Option.Some(after) => foldEach[S](rest, after, step)
+      }
+    }
+  }
+
+  // Folds up to 2^level parts of a file. `next` receives the place after them and the state.
+  def foldParts[S](level: Nat, own path: String, start: BigInt, own state: S, step: S => String => Option[S],
+    next: BigInt => S => AppIO[Option[S]]): AppIO[Option[S]] = {
+    level match {
+      case Nat.Zero => AppIO.Host[Option[S]](HostOp.ReadLines(path, start, 262144), (r: HostReply) => replyTexts(r) match {
+        case Option.Some(List.Cons(after, lines)) => lines match {
+          case [] => AppIO.Pure[Option[S]](Option.Some[S](state))
+          case _ :: _ => foldEach[S](lines, state, step) match {
+            case Option.None => AppIO.Pure[Option[S]](Option.None[S])
+            case Option.Some(last) => next(strToBigInt(after))(last)
+          }
+        }
+        case _ => AppIO.Pure[Option[S]](Option.None[S])
+      })
+      case Nat.Succ(less) => foldParts[S](less, path.clone, start, state, step.clone,
+        (after: BigInt) => (last: S) => foldParts[S](less, path, after, last, step, next))
+    }
+  }
+
+  // Combines the lines of a text file from the first to the last, starting with `state`. The file can
+  // be larger than the memory. None if it cannot be read, is not UTF-8, or `step` gives None.
+  def foldFile[S](own path: String, own state: S, step: S => String => Option[S]): AppIO[Option[S]] = {
+    foldParts[S](62, path, 0, state, step, (_: BigInt) => (last: S) => AppIO.Pure[Option[S]](Option.Some[S](last)))
+  }
+
   // =========================================================================
   // Pure Trace Semantics (Enables Formal Verification of Real CLI Apps!)
   // =========================================================================

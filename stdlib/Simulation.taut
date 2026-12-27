@@ -398,6 +398,37 @@ object Simulation {
     }
   }
 
+  // A line from its bytes in reverse order. At the end of a file, a last \r belongs to the line.
+  def simLine(own back: List[BigInt], ended: Bool): Option[String] = {
+    back match {
+      case [] => Option.Some[String]("")
+      case x :: rest => bytesText(bytesOf(reversed[BigInt](if (ended && x == 13) rest else x :: rest)))
+    }
+  }
+
+  // The answer to ReadLines. `back` has the bytes of the current line and `found` the lines before it, both
+  // in reverse order. `at` is the place of the next byte.
+  def simLines(own items: List[BigInt], own back: List[BigInt], at: BigInt, stop: BigInt, own found: List[String]): Option[List[String]] = {
+    items match {
+      case [] => back match {
+        case [] => Option.Some[List[String]](bigIntToString(at) :: reversed[String](found))
+        case x :: more => simLine(x :: more, false) match {
+          case Option.None => Option.None[List[String]]
+          case Option.Some(line) => Option.Some[List[String]](bigIntToString(at) :: reversed[String](line :: found))
+        }
+      }
+      case x :: rest =>
+        if (x == 0) Option.None[List[String]]
+        else if (x == 10) simLine(back, true) match {
+          case Option.None => Option.None[List[String]]
+          case Option.Some(line) =>
+            if (stop <= at + 1) Option.Some[List[String]](bigIntToString(at + 1) :: reversed[String](line :: found))
+            else simLines(rest, [], at + 1, stop, line :: found)
+        }
+        else simLines(rest, x :: back, at + 1, stop, found)
+    }
+  }
+
   /** What the simulated computer answers. It has no C functions, and its files contain text. */
   def simHost(own world: SimWorld, own op: HostOp): SimStep = {
     op match {
@@ -437,6 +468,15 @@ object Simulation {
         case Option.None => simFails(world, "failed")
         case Option.Some(text) => SimStep.Reply(HostReply.Data(textBytes(text)), world)
       }
+      case HostOp.ReadLines(path, start, count) => simFind(world.files, path) match {
+        case Option.None => simFails(world, "failed")
+        case Option.Some(text) =>
+          if (start < 0 || count < 1) simFails(world, "invalid")
+          else simLines(listDrop[BigInt](start, bytesToList(textBytes(text))), [], start, start + count, []) match {
+            case Option.None => simFails(world, "failed")
+            case Option.Some(lines) => SimStep.Reply(HostReply.Texts(lines), world)
+          }
+      }
       case HostOp.WriteBytes(path, bytes) => bytesText(bytes) match {
         case Option.None => simFails(world, "unavailable")
         case Option.Some(text) => simWrites(world, path, text)
@@ -460,6 +500,11 @@ object Simulation {
       case _ => simFails(world, "unavailable")
     }
   }
+
+  // The second part of a file begins where the first one ended.
+  property simLinesFirstPart: simLines(bytesToList(textBytes("é\r\nb\n\nc")), [], 0, 1, []) === Option.Some(["4", "é"]) = by { refl }
+  property simLinesNextPart: simLines(bytesToList(textBytes("b\n\nc")), [], 4, 7, []) === Option.Some(["7", "b", ""]) = by { refl }
+  property simLinesLastPart: simLines(bytesToList(textBytes("c")), [], 7, 9, []) === Option.Some(["8", "c"]) = by { refl }
 
   property deniedFileStays(world: SimWorld, path: String, text: String, denied: simCanWrite(world, path) === false):
     simWrite(world, path, text) === world = by {

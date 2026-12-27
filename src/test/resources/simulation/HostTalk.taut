@@ -37,8 +37,15 @@ object HostTalk {
       val gone <- deleteFile("copy")
       val again <- deleteFile("copy")
       val text <- readFile("log/a.txt")
+      val lined <- writeFile("lines", "é\r\n\nend\r")
+      val sizes <- foldFile("lines", [], (all: List[BigInt]) => (line: String) => Option.Some(strLen(line) :: all))
+      val refused <- foldFile("lines", 0z, (n: BigInt) => (line: String) => if (line == "") Option.None else Option.Some(n + 1))
+      val missing <- foldFile("other", 0z, (n: BigInt) => (_: String) => Option.Some(n))
+      val cleaned <- deleteFile("lines")
       printLine(yes(first && second) ++ yes(stopped) ++ yes(nested) ++ yes(binary) ++ yes(gone) ++ yes(again))
       printLine(names(inside) ++ "/" ++ names(top) ++ "/" ++ names(nowhere) ++ "/" ++ maybe(text))
+      printLine((sizes match { case Option.None => "none" case Option.Some(all) => strJoin(",", map((n: BigInt) => bigIntToString(n), all)) }) ++
+        " " ++ yes(isSome(refused)) ++ yes(isSome(missing)) ++ yes(lined && cleaned))
       printLine(bytes match { case Option.None => "none" case Option.Some(b) => bigIntToString(bytesSize(b)) })
     }
   }

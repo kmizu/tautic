@@ -62,6 +62,7 @@ class SimulationSuite extends FunSuite {
     assertEquals(end, List(
       "yesnoyesyesyesno",
       "a.txt|deep/copy|log/none/one two",
+      "4,0,1 nonoyes",
       "2",
       "/me none 5000 typed noneyesno",
       "2none",
