@@ -1,10 +1,10 @@
 # Tautic Language Guide
 
+This guide explains the language with examples. The [specification](REFERENCE.md) defines the syntax, the operators and the rules for names precisely. [Compatibility](COMPATIBILITY.md) lists what changed in earlier versions and what is planned for version 1.0.
+
 Every `def` body requires braces, even for one expression. With `import Prelude.*`, write `def abs(n: BigInt): BigInt = { if (n < 0) 0 - n else n }`. This also applies to `partial def` and each definition in `mutual`. Wrap a `do` block as `= { do { ... } }`. Omitting the outer braces raises `P082`. Proofs still use `property ... = by { ... }`.
 
-`BigInt` is the arbitrary-precision signed integer type. `Nat` is for natural numbers. Replace the old type name `Z` with `BigInt`. Literals like `42z` and `-1z` are unchanged.
-
-Replace `strToZ`, `strIsZ`, `zToString`, `parseZ` and `zMod` with `strToBigInt`, `strIsBigInt`, `bigIntToString`, `parseBigInt` and `bigIntMod` respectively. Invalid input gives `0z` with `strToBigInt`. Use `parseBigInt` from `String.*` to distinguish invalid input from zero. It returns `Option[BigInt]`. The `Math.*` functions now end in `BigInt`, as in `absBigInt` and `powBigInt`.
+`BigInt` is the arbitrary-precision signed integer type, with literals such as `42z` and `-1z`. `Nat` is for natural numbers. `strToBigInt` gives `0z` for invalid input. Use `parseBigInt` from `String.*` to distinguish invalid input from zero. It returns `Option[BigInt]`.
 
 Tautic uses Scala-style braces and ignores indentation. Write `if (condition) a else b` and use braces for branches with several statements.
 
@@ -26,7 +26,7 @@ object Alerts {
 }
 ```
 
-- Group declarations in `object Name { ... }`. `object` is reserved. Replace the old `module` declaration keyword with `object` (P090). Imports stay the same. In VS Code or Zed, use Quick Fix on the old keyword to replace it. Group nullary cases as `enum Color { case Red, Green, Blue }`.
+- Group declarations in `object Name { ... }`. Group nullary cases as `enum Color { case Red, Green, Blue }`.
 - Write `List[A]` for the type and `[a, b]` or `[]` for values. Match with `case []` and `case x :: xs`. Function arguments and list elements can have a trailing comma.
 - Pass a final callback as `choose(a, b) { (x, y) => x.length - y.length }`. Its type can be `(String, String) => BigInt` or `(x: String, y: String) => BigInt`. A thunk has type `() => A`. Call it with `f()`. The value `()` denotes `Unit.Mk`.
 - Use `+` between strings and `++` between lists. Use `n.toString` for a `BigInt` or interpolate it with `s"count=${n}"`. String methods include `.length`, `.trim`, `.contains(s)`, `.startsWith(s)`, `.indexOf(s)`, `.slice(start, end)` and `.replace(old, replacement)`.
@@ -58,7 +58,7 @@ Current limits:
 - `enum`, `case class`, operators and `mutual` blocks cannot be private. A `case class` field cannot share its name with a private declaration in the same file (`P091`).
 - `private` hides a name, not the definition. Proofs in other files can still unfold a public function that calls a private one.
 - Within a project, public names share one namespace. Two imported files that declare the same public name conflict even when one of them has an alias. Names from [packages](#packages) do not conflict.
-- Selectors restrict names only for packages. `import Nat.{add}` brings in every public name of the file.
+- `import Nat.{add}` leaves out the other names that `Nat.taut` declares, such as `mul` and the type `Nat`. Write `Nat.mul`, or list them. The names that `Nat.taut` itself imports stay visible.
 
 ## Packages
 
@@ -78,7 +78,7 @@ import csvkit.Table as T       // T.parse, T.Row, T.Row(1z, "a")
 
 ## Operator declarations
 
-Import `Prelude.*` for `not A`, `A and B` and `A or B`. The expression `not x === y` means `not (x === y)`, and `not A and B` means `(not A) and B`. Both infix connectives now associate to the left. Write `A and (B and C)` to retain the previous grouping.
+Import `Prelude.*` for `not A`, `A and B` and `A or B`. The expression `not x === y` means `not (x === y)`, and `not A and B` means `(not A) and B`. Both infix connectives associate to the left.
 
 ~~~tautic
 import Prelude.*
@@ -122,7 +122,7 @@ See [ProofValues](../examples/ProofValues.taut) for the equal-type case. The eli
 ## Declarations
 
 ### Inductive Data Types (`enum`)
-```scala
+```tautic
 enum Nat: Type {
   case Zero
   case Succ(pred: Nat)
@@ -142,7 +142,7 @@ enum Le(lower: Nat, upper: Nat): Prop {
 ```
 
 ### Records (`case class`)
-```scala
+```tautic
 case class Pair[First, Second](first: First, second: Second)
 
 def swap[A, B](pair: Pair[A, B]): Pair[B, A] = {
@@ -154,7 +154,10 @@ def swap[A, B](pair: Pair[A, B]): Pair[B, A] = {
 
 A `trait` names operations and laws that a type can have. A `given` provides them for one type. A `using` parameter receives such a value, and callers leave it out.
 
-```scala
+```tautic
+import Prelude.*
+import List.*
+
 trait Monoid[A] {
   def combine(x: A, y: A): A
   def empty: A
@@ -174,7 +177,7 @@ def concat[A](using Monoid[A])(items: List[A]): A = {
   }
 }
 
-concat([1z, 2z, 3z]) // 6
+#eval concat([1z, 2z, 3z]) // 6
 ```
 
 - `Monoid.combine(x, y)` and `x.combine(y)` use the value that fits the type. `Monoid.empty[BigInt]` states the type.
@@ -189,7 +192,10 @@ The compiler fills in an ordinary argument, and the kernel checks it like one th
 
 Types can be elements of a list, arguments of a function and sides of an equation. Definitions written for `Type` work there without changes.
 
-```scala
+```tautic
+import Prelude.*
+import List.*
+
 def columns: List[Type] = { [String, BigInt] ++ [Bool] }
 
 property columnCount: length(columns) === 3 = by { refl }
@@ -212,15 +218,15 @@ property sameLists(left: Type, right: Type, same: left === right): List[left] ==
 - Decreasing inductive parameters are detected automatically (or specified with `@decreasing(paramName)`).
 - Properties can be proved either as direct functional proof terms or with `by { ... }` tactic blocks.
 
-```scala
+```tautic
+import Nat.*
+
 @simp
-property addZeroRight(value: Nat): value + 0 === value = by {
+property plusZero(value: Nat): value + 0 === value = by {
   induction(value) {
     case Zero => { refl }
     case Succ(pred, ih) => {
-      simp
-      rewrite(ih)
-      refl
+      simp(ih)
     }
   }
 }
@@ -229,7 +235,9 @@ property addZeroRight(value: Nat): value + 0 === value = by {
 ### Mutual Structural Recursion (`mutual { ... }`)
 Mutually recursive functions decreasing structurally on a shared inductive type are verified by the kernel via `MutualFix`:
 
-```scala
+```tautic
+import Nat.{Nat}
+
 mutual {
   def isEven(value: Nat): Bool = {
     value match {
@@ -290,7 +298,7 @@ To prove a fact by induction on such types, write one `property` for each type i
 ### Well-Founded Recursion (`termination_by` / `decreasing_by`)
 Import `WellFounded.*` to write fuel-free general recursive algorithms (such as Euclidean `gcd`, `divNat`, `modNat`, and `quickSort`) backed by 0-axiom constructive `Acc[Nat, Lt]` proofs. All `Acc` and `Lt` proofs live in `Prop` and are completely erased during code extraction:
 
-```scala
+```tautic
 import WellFounded.*
 
 def sortDemo(items: List[Nat]): List[Nat] = {
@@ -315,12 +323,14 @@ For computations whose termination is unknown or unbounded (such as Collatz sequ
 - Total definitions and properties cannot reference any `partial def` (`K031`).
 - `NbE` never unfolds `partial def` during type checking; `#eval` evaluates it with a bounded step limit, and code extraction emits native recursion while recording it under `partialFunctions` in the extraction manifest (rejected when `--total` is passed).
 
-```scala
+```tautic
+import WellFounded.*
+
 partial def collatzSteps(value: Nat): Nat = {
   if (value <= 1) {
     0
   } else {
-    if (isEven(value)) { 1 + collatzSteps(half(value)) }
+    if (modNat(value, 2) == 0) { 1 + collatzSteps(divNat(value, 2)) }
     else { 1 + collatzSteps(3 * value + 1) }
   }
 }
@@ -333,8 +343,9 @@ partial def collatzSteps(value: Nat): Nat = {
 | `P and Q`, `P or Q`, `not P` | Logical `And`, `Or`, `Not` |
 | `forall (x: A) => B` | Dependent function / universal quantification (`Pi`) |
 | `exists (x: A) => P` | Existential proposition (`Exists`) |
-| `a + b`, `a - b`, `a * b` | `Nat` arithmetic (`add`, `sub`, `mul`) |
-| `a == b`, `a != b`, `a <= b`, `a < b` | Boolean comparisons (`beq`, `ble`, `blt`) |
+| `a + b`, `a - b`, `a * b` | Arithmetic on `Nat` and `BigInt`. On `Nat`, `2 - 5` is `0` |
+| `a / b`, `a % b` | `BigInt` division, rounded toward zero, and its remainder. Division by zero gives `0` |
+| `a == b`, `a != b`, `a <= b`, `a < b` | Comparisons that give a `Bool` |
 | `a && b`, `a \|\| b`, `!a` | Boolean operations (`andBool`, `orBool`, `notBool`) |
 | `h :: t`, `xs ++ ys`, `[1, 2, 3]`, `[]` | `List.Cons`, `append`, and list literals / list patterns |
 | `xs.length`, `pair.first` | UFCS method calls and `case class` field projections |
@@ -351,7 +362,9 @@ Inside `do { ... }`, `val x <- action` desugars to `bind(action, x => rest)`, `v
 
 Inside `calc { ... }`, each step accepts `by { ... }`, `using proofExpr`, `= proofExpr`, or no justification at all when the step holds by computation (`refl`):
 
-```scala
+```tautic
+import List.*
+
 property calcExample[Element](first: List[Element], second: List[Element], third: List[Element]):
   length((first ++ second) ++ third) === length(third) + (length(first) + length(second)) = {
   calc {

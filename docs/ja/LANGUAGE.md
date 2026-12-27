@@ -1,20 +1,10 @@
-# 言語リファレンス
+# 言語ガイド
+
+このガイドは、例を使って言語を説明する。構文、演算子、名前の規則の正確な定義は[言語仕様](REFERENCE.md)にある。以前の版から変わった点と、1.0 に向けた方針は[互換性](COMPATIBILITY.md)にまとめた。
 
 `def` の本体は式が一つでも必ず `{ ... }` で囲む。たとえば `def abs(n: BigInt): BigInt = { if (n < 0) 0 - n else n }` と書く（`import Prelude.*` が必要）。`partial def` と `mutual` 内の各定義にも同じ規則が適用される。`do` が本体なら `= { do { ... } }` と書く。外側の波括弧を省くと `P082` になる。証明は引き続き `property ... = by { ... }` と書ける。
 
-`BigInt` は任意精度の符号付き整数、`Nat` は自然数。旧版の型注釈 `Z` は `BigInt` に置き換える。リテラルの `42z` や `-1z` はそのまま使える。
-
-整数の変換関数も改名した。旧名は組み込み関数としては使えない。
-
-| 旧名 | 新しい書き方 | 結果 |
-|---|---|---|
-| `strToZ` | `strToBigInt("-42")` | `-42z`。変換に失敗したときは `0z` |
-| `strIsZ` | `strIsBigInt("42x")` | `false` |
-| `zToString` | `bigIntToString(-42z)` | `"-42"`。`n.toString` も使える |
-| `parseZ` | `parseBigInt("42x")` | `Option.None`。`import String.*` が必要 |
-| `zMod` | `bigIntMod(-7z, 3z)` | `2z`。剰余は非負で、除数がゼロなら `0z` |
-
-`import Math.*` で使える関数は `absBigInt`、`minBigInt`、`maxBigInt`、`clampBigInt`、`signBigInt`、`powBigInt`、`isEvenBigInt`。
+`BigInt` は任意精度の符号付き整数で、リテラルは `42z` や `-1z`。`Nat` は自然数。`strToBigInt` は、整数として読めない文字列に `0z` を返す。ゼロと区別したいときは、`String.*` の `parseBigInt` を使う。結果は `Option[BigInt]` になる。
 
 Tautic はインデントに依存せず、ブロックを波括弧で囲む。条件式は `if (条件) 値1 else 値2` と書く。複数の式を含む枝には `{ ... }` を使う。
 
@@ -36,7 +26,7 @@ object Alerts {
 }
 ```
 
-- 宣言は `object 名前 { ... }` にまとめる。`object` は予約語。旧構文の宣言には P090 が出るので、宣言の先頭の `module` を `object` に置き換える。`import` の変更は不要。VS Code と Zed では旧キーワードにカーソルを置いてクイックフィックスで置換できる。引数のない列挙子は `enum Color { case Red, Green, Blue }` のように並べられる。
+- 宣言は `object 名前 { ... }` にまとめる。引数のない列挙子は `enum Color { case Red, Green, Blue }` のように並べられる。
 - リストの型は `List[A]`、リテラルは `[a, b]` と `[]`。パターンは `case []` と `case x :: xs`。引数やリストの最後のカンマは省略できる。行頭の `[` と `(` は、前の行の続きではなく新しい式になる。
 - 最後の引数が関数なら `choose(a, b) { (x, y) => x.length - y.length }` と書ける。型は `(String, String) => BigInt`。名前付きの `(x: String, y: String) => BigInt` も使える。遅延する関数は `() => A`、その呼び出しは `f()`。値の `()` は `Unit.Mk`。
 - `a + b` は文字列同士の連結にも使える。数値を含める場合は `s"件数=${n}"` または `"件数=" + n.toString`。リスト同士は `xs ++ ys`。
@@ -66,7 +56,7 @@ object Report {
 - `enum`、`case class`、演算子、`mutual` は `private` にできない。`case class` のフィールドには、同じファイルの `private` 宣言と同じ名前を付けられない（`P091`）。
 - `private` が隠すのは名前だけで、定義の中身は隠さない。`private` な関数を呼ぶ公開関数は、ほかのファイルの証明でも展開できる。
 - 一つのプロジェクトの中では、公開名の名前空間は一つ。同じ公開名を持つ二つのファイルを読み込むと、片方に別名を付けても衝突する。[パッケージ](#パッケージ)の名前とは衝突しない。
-- 選択子が名前を絞り込むのは、パッケージに対してだけ。`import Nat.{add}` と書くと、そのファイルの公開名がすべて入る。
+- `import Nat.{add}` と書くと、`Nat.taut` が宣言するほかの名前は、`mul` も型の `Nat` も入らない。`Nat.mul` と書くか、一覧に加える。`Nat.taut` 自身が読み込んだ名前はそのまま見える。
 
 ## パッケージ
 
@@ -102,7 +92,7 @@ property even: 3z divides twice 6z = by { refl }
 property direct: divides(3z, twice(6z)) = by { refl }
 ~~~
 
-`prefix` は値引数が1個、`infix` は2個。優先順位は1〜99で、大きいほど強い。結合方向は `left`、`right`、`none`。旧版と違い、`and` と `or` は左結合。`A and (B and C)` を意図する場合は括弧を付ける。[優先順位表と構文インポート](SURFACE_OPERATORS.md)も参照。
+`prefix` は値引数が1個、`infix` は2個。優先順位は1〜99で、大きいほど強い。結合方向は `left`、`right`、`none`。`and` と `or` は左結合。[優先順位表と構文インポート](SURFACE_OPERATORS.md)も参照。
 
 ## 証明を組み立てて分解する
 
@@ -133,7 +123,7 @@ object ProofValues {
 
 ### 帰納的データ型（`enum`）
 
-```scala
+```tautic
 enum Nat: Type {
   case Zero
   case Succ(pred: Nat)
@@ -154,7 +144,7 @@ enum Le(lower: Nat, upper: Nat): Prop {
 
 ### レコード型（`case class`）
 
-```scala
+```tautic
 case class Pair[First, Second](first: First, second: Second)
 
 def swap[A, B](pair: Pair[A, B]): Pair[B, A] = {
@@ -166,7 +156,10 @@ def swap[A, B](pair: Pair[A, B]): Pair[B, A] = {
 
 `trait` は、型が持つ演算と法則に名前を付ける。`given` は、ある型についてそれらを与える。`using` の引数はその値を受け取り、呼び出し側では省ける。
 
-```scala
+```tautic
+import Prelude.*
+import List.*
+
 trait Monoid[A] {
   def combine(x: A, y: A): A
   def empty: A
@@ -186,7 +179,7 @@ def concat[A](using Monoid[A])(items: List[A]): A = {
   }
 }
 
-concat([1z, 2z, 3z]) // 6
+#eval concat([1z, 2z, 3z]) // 6
 ```
 
 - `Monoid.combine(x, y)` と `x.combine(y)` は、型に合う値を使う。`Monoid.empty[BigInt]` のように型を書くこともできる。
@@ -201,7 +194,10 @@ concat([1z, 2z, 3z]) // 6
 
 型は、リストの要素、関数の引数、等式の両辺にもなれる。`Type` に対して書いた定義が、そのまま使える。
 
-```scala
+```tautic
+import Prelude.*
+import List.*
+
 def columns: List[Type] = { [String, BigInt] ++ [Bool] }
 
 property columnCount: length(columns) === 3 = by { refl }
@@ -226,15 +222,15 @@ property sameLists(left: Type, right: Type, same: left === right): List[left] ==
 - 性質の本体は直接の証明項として記述することも、`by { ... }` タクティクブロックで記述することもできます。
 - `@simp` アノテーションを付けた等式性質は、`simp` タクティクの書き換え規則に登録されます。
 
-```scala
+```tautic
+import Nat.*
+
 @simp
-property addZeroRight(value: Nat): value + 0 === value = by {
+property plusZero(value: Nat): value + 0 === value = by {
   induction(value) {
     case Zero => { refl }
     case Succ(pred, ih) => {
-      simp
-      rewrite(ih)
-      refl
+      simp(ih)
     }
   }
 }
@@ -244,7 +240,9 @@ property addZeroRight(value: Nat): value + 0 === value = by {
 
 同一の帰納型に対して構造的に減少する相互再帰関数は、カーネルの `MutualFix` により停止性が検証されます。
 
-```scala
+```tautic
+import Nat.{Nat}
+
 mutual {
   def isEven(value: Nat): Bool = {
     value match {
@@ -306,7 +304,7 @@ object Folders {
 
 `import WellFounded.*` を読み込むと、構成的到達可能性述語 `Acc[Nat, Lt]`（公理 0）に基づく整礎再帰を記述できます。`fuel: Nat` を引き回すことなくユークリッドの互除法 `gcd`、除算 `divNat`、剰余 `modNat`、クイックソート `quickSort` 等を自然に定義でき、`Acc` と `Lt` の証明項はコード抽出時に完全に消去されます。
 
-```scala
+```tautic
 import WellFounded.*
 
 def sortDemo(items: List[Nat]): List[Nat] = {
@@ -333,12 +331,14 @@ def sortDemo(items: List[Nat]): List[Nat] = {
 - 全関数（通常の `def`）および性質（`property`）から `partial def` を参照できません（`K031`）。
 - 型検査中の NbE は `partial def` を展開しません。`#eval` ではステップ上限付きで評価され、コード抽出では通常の再帰関数として出力しつつ `ExtractionManifest` の `partialFunctions` に明記されます（`--total` 指定時は拒否）。
 
-```scala
+```tautic
+import WellFounded.*
+
 partial def collatzSteps(value: Nat): Nat = {
   if (value <= 1) {
     0
   } else {
-    if (isEven(value)) { 1 + collatzSteps(half(value)) }
+    if (modNat(value, 2) == 0) { 1 + collatzSteps(divNat(value, 2)) }
     else { 1 + collatzSteps(3 * value + 1) }
   }
 }
@@ -352,8 +352,9 @@ partial def collatzSteps(value: Nat): Nat = {
 | `P and Q`, `P or Q`, `not P` | 論理積 `And`、論理和 `Or`、否定 `Not` |
 | `forall (x: A) => B` | 依存関数型 / 全称量化（`Pi`） |
 | `exists (x: A) => P` | 存在命題（`Exists`） |
-| `a + b`, `a - b`, `a * b` | `Nat` の算術演算（`add`, `sub`, `mul`） |
-| `a == b`, `a != b`, `a <= b`, `a < b` | ブール値比較（`beq`, `ble`, `blt`） |
+| `a + b`, `a - b`, `a * b` | `Nat` と `BigInt` の算術演算。`Nat` では `2 - 5` は `0` |
+| `a / b`, `a % b` | `BigInt` の除算（ゼロの方向に丸める）と剰余。ゼロで割った結果は `0` |
+| `a == b`, `a != b`, `a <= b`, `a < b` | `Bool` を返す比較 |
 | `a && b`, `a \|\| b`, `!a` | ブール論理演算（`andBool`, `orBool`, `notBool`） |
 | `h :: t`, `xs ++ ys`, `[1, 2, 3]`, `[]` | `List.Cons`、`append`、リストリテラルおよびリストパターン |
 | `xs.length`, `pair.first` | UFCS 呼び出しおよび `case class` フィールド参照 |
@@ -370,7 +371,9 @@ partial def collatzSteps(value: Nat): Nat = {
 
 `calc { ... }` の各ステップでは、`by { ... }` のほかに `using 証明式`・`= 証明式` を指定でき、計算だけで一致するステップは理由を省略して自動 `refl` にできます。各ステップは内部で推移律（`Eq.trans`）のカーネル証明項に変換されます。
 
-```scala
+```tautic
+import List.*
+
 property calcExample[Element](first: List[Element], second: List[Element], third: List[Element]):
   length((first ++ second) ++ third) === length(third) + (length(first) + length(second)) = {
   calc {

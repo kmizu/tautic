@@ -33,6 +33,18 @@
     "74581b457f5a65f2",
     "fd41d548466a15b0"
   ],
+  "COMPATIBILITY.md": [
+    "105f23e9f9e49cfa",
+    "a3354ee3b71442b1",
+    "5760c97d194f41d2",
+    "8293e4210a1a272c",
+    "a5ec52c9ebf1f6ea",
+    "eb60a5a6cb745e1d",
+    "81551fd026e517ca",
+    "4250fb61d4828d6f",
+    "8a2ea7796d855ef8",
+    "44e9126694c35e89"
+  ],
   "CONTRACTS.md": [
     "2daed971a5dbb624",
     "a53738794eb64b99",
@@ -115,7 +127,7 @@
     "7f5271d1c6c91f23",
     "d1b054472cf65bac",
     "83d441a4634ccd4d",
-    "4f68118082d3c5b5"
+    "15bc3881c9a3778f"
   ],
   "IO_VERIFICATION.md": [
     "3606b71a0e52ce06",
@@ -131,16 +143,16 @@
     "4072e8c04d13ba11"
   ],
   "LANGUAGE.md": [
-    "4623e87242f00e1c",
-    "121b42fc981dce3f",
-    "63511a02590c7bfb",
+    "79167bd0af0534b9",
+    "3287cd88d294b899",
+    "4e6b14a9c6f90137",
     "868809b674489e19",
-    "03c8b73755841507",
+    "71cec1840e0379c6",
     "6bd04347acf018e4",
-    "df9a076ca3d19c37",
-    "d178d7785aadf713",
+    "e3222ac6e7263e2a",
+    "789c4ffb5d9b3790",
     "a7ca9f7c7222a59d",
-    "a9330772ba5ba82e",
+    "860a6ca2f5486e3c",
     "084c3412793bcbe8"
   ],
   "MATHEMATICS.md": [
@@ -176,6 +188,15 @@
     "4aa310294006a0b7",
     "a33b7b3e8506be28",
     "fd9170f71a6431be"
+  ],
+  "REFERENCE.md": [
+    "796c82a46e1c3e81",
+    "cdd4a9fac2e4c67e",
+    "5df7f94059613e9b",
+    "6e68648d2f161356",
+    "45ba6c5eab7a2505",
+    "879c49fe8050963c",
+    "7a90230b7c0db999"
   ],
   "TACTICS_COOKBOOK.md": [
     "5c50b26252fddf73",
