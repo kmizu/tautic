@@ -53,11 +53,12 @@ object Simulation {
     open: List[SimTalk],
     closed: List[SimTalk],
     dials: List[SimDial],
-    nextSocket: BigInt
+    nextSocket: BigInt,
+    random: BigInt
   )
 
   /** Without arguments, input, files or other computers. Change what a test needs with `copy`. */
-  def simWorld: SimWorld = { SimWorld([], [], [], 0, [], [], [], [], [], [], "", "", 0, [], [], [], [], 1) }
+  def simWorld: SimWorld = { SimWorld([], [], [], 0, [], [], [], [], [], [], "", "", 0, [], [], [], [], 1, 0) }
 
   /** A client that sends a text and then nothing more. */
   def simClient(port: BigInt, borrow text: String): SimClient = { SimClient(port, textBytes(text)) }
@@ -426,11 +427,11 @@ object Simulation {
     else SimStep.Reply(HostReply.Texts(names), world)
   }
 
-  // Always the same bytes: 0, 1, 2 and so on.
-  def simCounting(n: Nat, own bytes: List[BigInt]): List[BigInt] = {
+  // The bytes after `start` of a sequence that is always the same: 0, 1, 2 and so on.
+  def simCounting(n: Nat, start: BigInt, own bytes: List[BigInt]): List[BigInt] = {
     n match {
       case Nat.Zero => bytes
-      case Nat.Succ(less) => simCounting(less, natToBigInt(less) :: bytes)
+      case Nat.Succ(less) => simCounting(less, start, (start + natToBigInt(less)) % 256 :: bytes)
     }
   }
 
@@ -551,7 +552,10 @@ object Simulation {
       }
       case HostOp.RandomBytes(count) =>
         if (count < 0 || 65536 < count) simFails(world, "invalid")
-        else SimStep.Reply(HostReply.Data(bytesOf(simCounting(bigIntToNat(count), []))), world)
+        else {
+          val start = world.random
+          SimStep.Reply(HostReply.Data(bytesOf(simCounting(bigIntToNat(count), start, []))), world.copy(random = start + count))
+        }
       case HostOp.Connect(host, port, _) => simConnect(world, host, port)
       // A client of a simulated computer sends the same bytes with and without TLS.
       case HostOp.ServeTls(socket, _, _) => simListenerOf(world.listeners, socket) match {

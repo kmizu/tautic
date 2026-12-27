@@ -1,0 +1,101 @@
+[
+  {
+    "name": "keeps the tasks of two users apart",
+    "args": ["tasks.db"],
+    "requests": [
+      {"path": "/register", "body": "name=Ann&password=correct+horse", "status": 303, "expectHeaders": {"Location": "/", "Set-Cookie": "session=EBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax"}},
+      {"path": "/register", "body": "name=Bob&password=battery+staple", "status": 303, "expectHeaders": {"Set-Cookie": "session=QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax"}},
+      {"path": "/tasks", "headers": {"Cookie": "session=EBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8"}, "body": "text=Buy+%3Cb%3Emilk%3C%2Fb%3E", "status": 303},
+      {"path": "/tasks", "headers": {"Cookie": "session=QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8"}, "body": "text=Call+Ann", "status": 303},
+      {"path": "/tasks/done", "headers": {"Cookie": "session=QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8"}, "body": "task=1", "status": 404, "contains": ["There is no such task"]},
+      {"path": "/tasks/delete", "headers": {"Cookie": "session=QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8"}, "body": "task=1", "status": 404},
+      {"path": "/tasks/done", "headers": {"Cookie": "session=QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8"}, "body": "task=2", "status": 303},
+      {"path": "/", "headers": {"Cookie": "session=EBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8"}, "contains": ["<h1>Tasks of Ann</h1>", "<ul><li><span>Buy &lt;b&gt;milk&lt;/b&gt;</span>", "aria-label=\"Delete Buy &lt;b&gt;milk&lt;/b&gt;\">Delete</button></form></li></ul>"]},
+      {"path": "/", "headers": {"Cookie": "session=QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8"}, "contains": ["<ul><li><span class=\"done\">Call Ann</span>"]}
+    ],
+    "stdout": "http://127.0.0.1:8000/\n",
+    "stderr": "",
+    "expectRows": [
+      {"database": "tasks.db", "query": "SELECT owner, text, done FROM tasks ORDER BY id", "rows": [[1, "Buy <b>milk</b>", 0], [2, "Call Ann", 1]]}
+    ]
+  },
+  {
+    "name": "signs in and out",
+    "args": ["tasks.db"],
+    "now": 5000,
+    "databases": {"tasks.db": "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL);CREATE TABLE sessions (token TEXT PRIMARY KEY, user INTEGER NOT NULL REFERENCES users (id), ends INTEGER NOT NULL);INSERT INTO users VALUES (1, 'Ann', 'pbkdf2-sha256$1000$AAECAwQFBgcICQoLDA0ODw$yRTMTwbMbo9G0VfjobWqerzuuxe7BETNTErBbKKumGQ');"},
+    "requests": [
+      {"path": "/sign-in", "body": "name=ann&password=correct+horse", "status": 303, "expectHeaders": {"Set-Cookie": "session=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax"}},
+      {"path": "/", "headers": {"Cookie": "session=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"}, "contains": ["Tasks of Ann"]},
+      {"path": "/sign-out", "headers": {"Cookie": "session=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"}, "body": "", "status": 303, "expectHeaders": {"Set-Cookie": "session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"}},
+      {"path": "/", "headers": {"Cookie": "session=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"}, "contains": ["<h2>Sign in</h2>"]}
+    ],
+    "stdout": "http://127.0.0.1:8000/\n",
+    "stderr": "",
+    "expectRows": [
+      {"database": "tasks.db", "query": "SELECT count(*) FROM sessions", "rows": [[0]]}
+    ]
+  },
+  {
+    "name": "forgets a session after its time",
+    "args": ["tasks.db"],
+    "now": 5000,
+    "databases": {"tasks.db": "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL);CREATE TABLE sessions (token TEXT PRIMARY KEY, user INTEGER NOT NULL REFERENCES users (id), ends INTEGER NOT NULL);INSERT INTO users VALUES (1, 'Ann', 'pbkdf2-sha256$1000$AAECAwQFBgcICQoLDA0ODw$yRTMTwbMbo9G0VfjobWqerzuuxe7BETNTErBbKKumGQ');INSERT INTO sessions VALUES ('cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4', 1, 5000), ('770e607624d689265ca6c44884d0807d9b054d23c473c106c72be9de08b7376c', 1, 5001);"},
+    "requests": [
+      {"path": "/", "headers": {"Cookie": "session=old"}, "contains": ["<h2>Sign in</h2>"]},
+      {"path": "/", "headers": {"Cookie": "session=good"}, "contains": ["Tasks of Ann"]}
+    ],
+    "stdout": "http://127.0.0.1:8000/\n"
+  },
+  {
+    "name": "refuses strangers and other sites",
+    "args": ["tasks.db"],
+    "databases": {"tasks.db": "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL);CREATE TABLE sessions (token TEXT PRIMARY KEY, user INTEGER NOT NULL REFERENCES users (id), ends INTEGER NOT NULL);INSERT INTO users VALUES (1, 'Ann', 'pbkdf2-sha256$1000$AAECAwQFBgcICQoLDA0ODw$yRTMTwbMbo9G0VfjobWqerzuuxe7BETNTErBbKKumGQ');INSERT INTO sessions VALUES ('770e607624d689265ca6c44884d0807d9b054d23c473c106c72be9de08b7376c', 1, 5001);"},
+    "requests": [
+      {"path": "/tasks", "body": "text=x", "contains": ["<h2>Sign in</h2>"]},
+      {"path": "/tasks", "headers": {"Cookie": "session=good", "Sec-Fetch-Site": "cross-site"}, "body": "text=x", "status": 403},
+      {"path": "/tasks", "headers": {"Cookie": "session=good", "Origin": "http://evil.example"}, "body": "text=x", "status": 403},
+      {"path": "/sign-in", "body": "name=Ann&password=wrong", "status": 401, "expectHeaders": {"Set-Cookie": null}, "contains": ["The name or the password is wrong"]},
+      {"path": "/sign-in", "body": "name=Nobody&password=correct+horse", "status": 401, "contains": ["The name or the password is wrong"]},
+      {"path": "/register", "body": "name=ANN&password=long+enough", "status": 409},
+      {"path": "/register", "body": "name=Eve&password=short", "status": 400},
+      {"path": "/register", "body": "password=long+enough", "status": 400},
+      {"path": "/tasks/delete", "headers": {"Cookie": "session=good"}, "body": "task=9223372036854775808", "status": 400},
+      {"path": "/tasks", "method": "PUT", "status": 405},
+      {"path": "/other", "status": 404}
+    ],
+    "stdout": "http://127.0.0.1:8000/\n",
+    "stderr": "",
+    "expectRows": [
+      {"database": "tasks.db", "query": "SELECT count(*) FROM tasks", "rows": [[0]]},
+      {"database": "tasks.db", "query": "SELECT name FROM users", "rows": [["Ann"]]}
+    ]
+  },
+  {
+    "name": "stops guessing after ten tries",
+    "args": ["tasks.db"],
+    "databases": {"tasks.db": "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL);CREATE TABLE sessions (token TEXT PRIMARY KEY, user INTEGER NOT NULL REFERENCES users (id), ends INTEGER NOT NULL);INSERT INTO users VALUES (1, 'Ann', 'pbkdf2-sha256$1000$AAECAwQFBgcICQoLDA0ODw$yRTMTwbMbo9G0VfjobWqerzuuxe7BETNTErBbKKumGQ');"},
+    "requests": [
+      {"path": "/sign-in", "body": "name=Ann&password=guess+1", "status": 401},
+      {"path": "/sign-in", "body": "name=Ann&password=guess+2", "status": 401},
+      {"path": "/sign-in", "body": "name=Ann&password=guess+3", "status": 401},
+      {"path": "/sign-in", "body": "name=Ann&password=guess+4", "status": 401},
+      {"path": "/sign-in", "body": "name=Ann&password=guess+5", "status": 401},
+      {"path": "/sign-in", "body": "name=Ann&password=guess+6", "status": 401},
+      {"path": "/sign-in", "body": "name=Ann&password=guess+7", "status": 401},
+      {"path": "/sign-in", "body": "name=Ann&password=guess+8", "status": 401},
+      {"path": "/sign-in", "body": "name=Ann&password=guess+9", "status": 401},
+      {"path": "/sign-in", "body": "name=Ann&password=guess+10", "status": 401},
+      {"path": "/sign-in", "body": "name=Ann&password=correct+horse", "status": 429, "contains": ["Please wait 15 minutes"]}
+    ],
+    "stdout": "http://127.0.0.1:8000/\n"
+  },
+  {
+    "name": "explains why the database cannot be used",
+    "args": ["tasks.db"],
+    "denyWrites": ["tasks.db"],
+    "stdout": "",
+    "stderr": "tasks.db: unable to open database file\n",
+    "exitCode": 1
+  }
+]

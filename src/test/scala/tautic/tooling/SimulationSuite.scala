@@ -65,7 +65,7 @@ class SimulationSuite extends FunSuite {
       "4,0,1 nonoyes",
       "2",
       "/me none 5000 typed noneyesno",
-      "2none",
+      "2 3 46 none",
       "refused invalid",
       "welc,ome,",
       "in use",
@@ -108,9 +108,15 @@ class SimulationSuite extends FunSuite {
       Right(List("The program waits for something that never happens in this test")).map(_.map("Runtime execution error: " + _)))
     assertEquals(errors(s"""$out,"requests":[{"path":"/other"},{"path":"/notes","response":"?"}]"""), Right(List(
       "GET /other: status expected 200, got 404: \"Not found\\n\"", "GET /notes: response expected \"?\", got \"[]\"")))
+    val headers = """"headers":{"host":"a.example","X-One":"1"}"""
+    assertEquals(errors(s"""$out,"requests":[{"path":"/notes",$headers,"expectHeaders":{"content-type":"application/json","Set-Cookie":null},"contains":["[","]"]}]"""), Right(Nil))
+    assertEquals(errors(s"""$out,"requests":[{"path":"/notes","expectHeaders":{"Content-Type":"text/plain","Allow":"GET","Connection":null},"contains":["[","x"]}]"""), Right(List(
+      "GET /notes: header Content-Type expected \"text/plain\", got \"application/json\"", "GET /notes: header Allow expected \"GET\", got <absent>",
+      "GET /notes: header Connection expected <absent>, got \"keep-alive\"", "GET /notes: response without \"x\": \"[]\"")))
     assert(errors(out).exists(_.nonEmpty))
     for (bad <- List(""""requests":{}""", """"requests":[{}]""", """"requests":[{"path":"a b"}]""", """"requests":[{"path":"/","port":0}]""",
         """"clients":[{"port":1}]""", """"peers":[{"host":"a","sends":""}]""", """"exitCode":300""", """"now":1.5""", """"requests":[{"path":"/","typo":1}]""",
+        """"requests":[{"path":"/","headers":{"a b":"1"}}]""", """"requests":[{"path":"/","headers":{"a":"1\nb: 2"}}]""", """"requests":[{"path":"/","contains":"a"}]""",
         """"programs":[{"args":[]}]""", """"expectCommands":["git"]"""))
       assert(errors(s"$out,$bad").isLeft, bad)
   }
@@ -129,10 +135,17 @@ class SimulationSuite extends FunSuite {
 
   test("scenario tests run programs with databases") {
     assume(sqlite, "requires SQLite")
-    val app = Path.of("examples/site-watch/src/Main.taut")
-    val results = AppTests.run(app, app.getParent +: paths, strict = true, total = true).fold(e => fail(e), identity)
-    assertEquals(results.map(_.name).size, 4)
-    assertEquals(results.flatMap(_.errors), Nil)
+    for ((name, size) <- List("site-watch" -> 4, "private-tasks" -> 6)) {
+      val app = Path.of(s"examples/$name/src/Main.taut")
+      // The command line also runs on a thread with a large stack.
+      var run: Either[String, List[AppTests.Result]] = Left("no result")
+      val worker = new Thread(null, () => run = AppTests.run(app, app.getParent +: paths, strict = true, total = true), "large-stack", 1L << 29)
+      worker.start()
+      worker.join()
+      val results = run.fold(e => fail(e), identity)
+      assertEquals(results.map(_.name).size, size)
+      assertEquals(results.flatMap(_.errors), Nil)
+    }
 
     val dir = Files.createTempDirectory("databases")
     val source = dir.resolve("Ask.taut")

@@ -15,7 +15,7 @@ object HashTalk {
   def digests(shift: BigInt): List[String] = {
     val plain = map[BigInt, String]((k: BigInt) => hexEncode(sha256(someBytes(k + shift, k + shift))), [0z, 1z, 55z, 56z, 63z, 64z, 119z, 130z])
     val keyed = map[BigInt, String]((k: BigInt) => hexEncode(hmacSha256(someBytes(k + shift, 3 + shift), someBytes(70 - (k + shift), 4 + shift))), [0z, 1z, 64z, 65z])
-    val slow = map[BigInt, String]((k: BigInt) => hexEncode(pbkdf2Sha256(someBytes((k + shift) * 33, 5 + shift), someBytes((k + shift) * 9, 6 + shift), k + shift)), [-1z, 0z, 1z, 2z, 3z])
+    val slow = map[BigInt, String]((k: BigInt) => hexEncode(pbkdf2Sha256(someBytes((k + shift) * 33, 5 + shift), someBytes((k + shift) * 9, 6 + shift), k + shift)), [-1180591620717411303424z, -1z, 0z, 1z, 2z, 3z])
     plain ++ keyed ++ slow ++ [hexEncode(sha256([18446744073709551713z + shift, -158z])), sha256Text(if (shift == 0) "é😀" else "")]
   }
 

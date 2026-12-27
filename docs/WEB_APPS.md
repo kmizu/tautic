@@ -71,7 +71,7 @@ curl -X POST http://localhost:8080/api/login                      # -> 200
 curl -X POST http://localhost:8080/api/tasks -d "Ship Tautic Web" # -> 201
 ```
 
-To build a server that runs without Tautic, use [HttpServer](DATA_LIBRARY.md#http-servers-and-clients) with the same `handle` function.
+To build a server that runs without Tautic, use [HttpServer](DATA_LIBRARY.md#http-servers-and-clients) with the same `handle` function. For a server with users and a database, see [Users and sessions](DATA_LIBRARY.md#users-and-sessions).
 
 ---
 

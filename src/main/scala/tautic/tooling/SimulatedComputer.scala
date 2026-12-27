@@ -41,6 +41,9 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
     true
   }
 
+  /** How many random bytes the program has. They count up, so that two tokens are different. */
+  private var random = 0
+
   private def opened(talk: Talk, second: String): Reply = {
     talks(next) = talk
     next += 1
@@ -103,7 +106,11 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
       decoded(bytes).fold(Reply.failed("unavailable"))(text => Reply.when(p.nonEmpty && write(p, text)))
     case ("RandomBytes", List(n: String)) =>
       val count = BigInt(n)
-      if (count < 0 || count > 65536) Reply.failed("invalid") else Reply.of(Array.tabulate(count.toInt)(_.toByte))
+      if (count < 0 || count > 65536) Reply.failed("invalid")
+      else {
+        random += count.toInt
+        Reply.of(Array.tabulate(count.toInt)(i => (random - count.toInt + i).toByte))
+      }
     case ("Run", List(program: String, args: Array[String], _: Array[Byte], env: Array[String], _, _)) =>
       if (program.isEmpty || env.exists(_.indexOf('=') < 1)) Reply.failed("invalid")
       else programs.find(p => p.name == program && p.args.forall(_ == args.toList)).fold(Reply.failed("not found")) { p =>

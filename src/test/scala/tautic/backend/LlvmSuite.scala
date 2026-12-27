@@ -107,6 +107,16 @@ class LlvmSuite extends FunSuite {
     for (name <- List("TextFormats", "Hashes", "Times", "Messages")) compare(resources.resolve(s"$name.taut"), dir)
   }
 
+  llvm("digests computed in C are those of the definitions, and free every block once") { dir =>
+    val file = resources.resolve("HashTalk.taut")
+    val env = Elaborator.checkFile(file, ElabEnv(searchPaths = paths)).fold(d => fail(d.formatHuman()), identity)
+    val expected = new StringBuilder
+    Runner.runEnv(env.kernelEnv, RuntimeHost.live(Nil).copy(printLine = s => expected.append(s).append(System.lineSeparator))).left.foreach(e => fail(e))
+    assertEquals(expected.result().linesIterator.size, 20)
+    for (flags <- List(checks, Nil)) outputs(build(file, dir.resolve("app"), flags), expected.result())
+    outputs(build(file, dir.resolve("app"), narrow = true), expected.result())
+  }
+
   llvm("bytes that share or extend their block match their definitions")(compare(resources.resolve("ByteWalk.taut"), _))
 
   llvm("programs with floating point numbers match the evaluator and free every block once") { dir =>
