@@ -9,6 +9,9 @@ object Hash {
 
   // =========================================================================
   // SHA-256 (FIPS 180-4) and HMAC (RFC 2104). A byte is a BigInt from 0 to 255.
+  //
+  // `tautic run` and JARs compute sha256, hmacSha256 and pbkdf2Sha256 with Java. Proofs and LLVM output
+  // use the definitions.
   // =========================================================================
 
   case class Sha256State(a: BigInt, b: BigInt, c: BigInt, d: BigInt, e: BigInt, f: BigInt, g: BigInt, h: BigInt)
@@ -130,6 +133,36 @@ object Hash {
     val inner = map[BigInt, BigInt]((b: BigInt) => bitXor(b, 54), block.clone)
     val outer = map[BigInt, BigInt]((b: BigInt) => bitXor(b, 92), block)
     sha256(outer ++ sha256(inner ++ message))
+  }
+
+  /** The exclusive or of two lists. It is as long as the shorter one. */
+  def xorBytes(own a: List[BigInt], own b: List[BigInt]): List[BigInt] = {
+    a match {
+      case [] => []
+      case x :: xs => b match {
+        case [] => []
+        case y :: ys => bitXor(x, y) :: xorBytes(xs, ys)
+      }
+    }
+  }
+
+  def pbkdf2Rounds(rounds: Nat, borrow key: List[BigInt], own last: List[BigInt], own sum: List[BigInt]): List[BigInt] = {
+    rounds match {
+      case Nat.Zero => sum
+      case Nat.Succ(left) => {
+        val next = hmacSha256(key.clone, last)
+        val more = xorBytes(sum, next.clone)
+        pbkdf2Rounds(left, key, next, more)
+      }
+    }
+  }
+
+  /** PBKDF2 (RFC 8018) with HMAC-SHA-256: a key of 32 bytes from a password. More rounds
+    * make guessing slower. LLVM output needs about 25 microseconds for each. */
+  @ground
+  def pbkdf2Sha256(own password: List[BigInt], own salt: List[BigInt], rounds: BigInt): List[BigInt] = {
+    val first = hmacSha256(password.clone, salt ++ [0z, 0z, 0z, 1z])
+    pbkdf2Rounds(bigIntToNat(rounds - 1), password, first.clone, first)
   }
 
   def bytesDiffer(own a: List[BigInt], own b: List[BigInt], different: BigInt): BigInt = {
