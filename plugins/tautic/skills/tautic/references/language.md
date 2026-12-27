@@ -48,11 +48,13 @@ object Shop {
 - A list is `[1z, 2z]`, `[]` or `x :: rest`. A pair is `Pair(a, b)` with `.first` and `.second`.
 - `case x => ...` patterns allow constructors, literals, `_`, `[]` and `x :: rest`. Matches must cover every case.
 - Anonymous functions are `x => x + 1z` or `(a: BigInt, b: BigInt) => a + b`. `xs.map { x => x + 1z }` works.
-- `x.f(y)` is `f(x, y)`, or `f(y, x)` for `map` and `filter`. There is no method library beyond the imported functions, so use `search`.
+- `x.f(y)` is `f(x, y)`, or the function that has `@method(f)` for the type of `x`: `map` and `filter` for lists, `map`, `flatMap` and `filter` for options, `map`, `flatMap`, `mapErr`, `getOrElse` and `isOk` for results. Use `search` for others.
+- `do { val x <- a; yield x + 1 }` works for `Option`, `Result` and `AppIO`, by the type of the block.
+- `xs.map { (k, v) => ... }` takes a list of pairs apart.
 
 ## Numbers, text and comparison
 
-- `BigInt` is the integer to use in programs. Its literals end in `z`: `0z`, `-3z`. Where a `BigInt` or a `List[BigInt]` is expected, `1` and `[1, 2]` work too. `/` rounds toward zero, `%` takes the sign of the left side, and `bigIntMod` is never negative. Division by zero gives `0z`.
+- `BigInt` is the integer to use in programs. Its literals end in `z`: `0z`, `-3z`. The `z` can be left out in a `def` when the types need a `BigInt`. In a `property`, write it unless the other side is a `BigInt`. `/` rounds toward zero, `%` takes the sign of the left side, and `bigIntMod` is never negative. Division by zero gives `0z`.
 - `Nat` (`import Nat.*`) has literals `0`, `1` and is for structural recursion and induction. `5 - 7` is `0`. `natToBigInt` and `bigIntToNat` (`import Nat.*`) convert, and a negative number becomes `0`.
 - `==`, `!=`, `<`, `<=` return `Bool`. `==` works on `BigInt`, `Nat` and `String` only. Use `match` for your own types.
 - `===`, `!==`, `and`, `or`, `not`, `forall`, `exists` build propositions for `property`. `a <= b` on `BigInt` can stand for the proposition. On `Nat`, write `Le(a, b)` and `Lt(a, b)` (`import WellFounded.*`).

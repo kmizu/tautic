@@ -187,6 +187,8 @@ object List {
   }
 
   // Check the receiver before inferring the type of the lambda parameter.
+  @method(map)
   def mapListItems[A, B](own xs: List[A], borrow f: A => B): List[B] = { map[A, B](f, xs) }
+  @method(filter)
   def filterListItems[A](own xs: List[A], borrow f: A => Bool): List[A] = { filter[A](f, xs) }
 }

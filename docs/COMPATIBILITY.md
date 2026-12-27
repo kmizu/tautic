@@ -71,7 +71,7 @@ These points would break programs if they changed later, so they have to be sett
 - [x] A `case` that can never be reached was accepted without a warning.
 - [ ] Two sets of ownership rules exist: `own`, `borrow` and `once`, and the older annotations with `move` and `release`.
 - [ ] Several tactics have second names. Decide which ones stay.
-- [ ] A number without a suffix is a `Nat` unless a `BigInt` is expected. In `[1, 2].map { x => x + 1 }` the expected type arrives too late.
+- [x] A number without a suffix became a `Nat` before the expected type arrived, as in `[1, 2].map { x => x + 1 }`.
 - [ ] Decide which parts are experimental, such as `foreign`, `machine` and the web library.
 - [x] A manifest could not say which version of Tautic it needs.
 
