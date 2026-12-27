@@ -386,6 +386,7 @@ object NativeCompiler {
              |        case HostOp.Ready(reading, writing, timeout) => ask("Ready", numbers(reading), numbers(writing), timeout.toString)
              |        case HostOp.Close(socket) => ask("Close", socket.toString)
              |        case HostOp.StartTls(socket, host, roots, wait) => ask("StartTls", socket.toString, host, roots, wait.toString)
+             |        case HostOp.ServeTls(socket, certificate, key) => ask("ServeTls", socket.toString, certificate, key)
              |        case HostOp.Dial(host, port, secure, roots, wait) => ask("Dial", host, port.toString, (if (secure == Bool.True) "true" else "false"), roots, wait.toString)
              |        case HostOp.Dialed(socket) => ask("Dialed", socket.toString)
              |        case HostOp.Run(program, list, input, env, directory, wait) =>

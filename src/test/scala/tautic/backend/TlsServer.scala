@@ -24,12 +24,21 @@ final class TlsServer(dir: Path, protocols: Array[String]) extends AutoCloseable
     keytool(List("-genkeypair", "-alias", "ca", "-dname", "CN=Tautic Test Authority", "-ext", "bc:c", "-ext", "ku:c=keyCertSign") ++ key*)
     keytool(List("-genkeypair", "-alias", "server", "-signer", "ca", "-dname", "CN=localhost", "-ext", "san=dns:localhost",
       "-ext", "eku=serverAuth", "-ext", "ku:c=digitalSignature,keyEncipherment") ++ key*)
+    keytool("-genkeypair", "-alias", "second", "-dname", "CN=localhost", "-ext", "san=dns:localhost", "-ext", "bc:c",
+      "-keyalg", "EC", "-groupname", "secp256r1", "-validity", "300")
   }
   private val keys = KeyStore.getInstance(store.toFile, "secret".toCharArray)
 
+  private def pem(name: String, kind: String, items: Array[Byte]*): Path = Files.writeString(dir.resolve(name), items.map(bytes =>
+    s"-----BEGIN $kind-----\n${Base64.getMimeEncoder(64, "\n".getBytes).encodeToString(bytes)}\n-----END $kind-----\n").mkString)
   /** The certificate of the authority as a PEM file. */
-  val authority: Path = Files.writeString(dir.resolve("ca.pem"), "-----BEGIN CERTIFICATE-----\n" +
-    Base64.getMimeEncoder(64, "\n".getBytes).encodeToString(keys.getCertificate("ca").getEncoded) + "\n-----END CERTIFICATE-----\n")
+  val authority: Path = pem("ca.pem", "CERTIFICATE", keys.getCertificate("ca").getEncoded)
+  /** For a server in Tautic: the certificate of the server and that of the authority, and the key. */
+  val certificate: Path = pem("server.pem", "CERTIFICATE", keys.getCertificateChain("server").map(_.getEncoded)*)
+  val key: Path = pem("server.key", "PRIVATE KEY", keys.getKey("server", "secret".toCharArray).getEncoded)
+  /** Another certificate for "localhost", which is its own authority, and its key. */
+  val secondCertificate: Path = pem("second.pem", "CERTIFICATE", keys.getCertificate("second").getEncoded)
+  val secondKey: Path = pem("second.key", "PRIVATE KEY", keys.getKey("second", "secret".toCharArray).getEncoded)
 
   val context: SSLContext = {
     val only = KeyStore.getInstance("PKCS12")

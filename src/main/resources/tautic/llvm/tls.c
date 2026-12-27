@@ -1,4 +1,4 @@
-/* The client side of TLS, by the library of the system: OpenSSL on Linux, Secure Transport on macOS and
+/* TLS, by the library of the system: OpenSSL on Linux, Secure Transport on macOS and
  * Schannel on Windows. The functions here only turn plain bytes into encrypted ones and back. net.c moves
  * the encrypted bytes, so that waiting works as for a plain socket. The caller holds `lock`. */
 #ifdef _WIN32
@@ -15,6 +15,8 @@ typedef struct {
   /* `in` has arrived and `out` has to leave, both encrypted. `plain` waits for the program. */
   taut_buffer in, out, plain;
   const char *broken;
+  /* `ready` after the handshake. That of a client is over before the program uses the connection. That of
+   * a server goes on while it waits for the first bytes. */
   uint8_t ready, ended;
   /* net.c explains these. */
   uint8_t owed, last;
@@ -384,6 +386,13 @@ static void taut_tls_release(taut_tls *t) {
 #define SSL_FUNCTIONS(X) \
   X(int, OPENSSL_init_ssl, (uint64_t, const void *)) \
   X(const void *, TLS_client_method, (void)) \
+  X(const void *, TLS_server_method, (void)) \
+  X(int, SSL_CTX_use_certificate, (void *, void *)) \
+  X(int, SSL_CTX_use_PrivateKey, (void *, void *)) \
+  X(int, SSL_CTX_check_private_key, (const void *)) \
+  X(void, SSL_set_accept_state, (void *)) \
+  X(void *, PEM_read_bio_PrivateKey, (void *, void *, void *, void *)) \
+  X(void, EVP_PKEY_free, (void *)) \
   X(void *, SSL_CTX_new, (const void *)) \
   X(void, SSL_CTX_free, (void *)) \
   X(long, SSL_CTX_ctrl, (void *, int, long, void *)) \
@@ -422,11 +431,11 @@ static const char *const taut_ssl_names[] = { SSL_FUNCTIONS(NAME) };
 static void *taut_ssl_system;
 enum { SSL_WANT_READ = 2, SSL_SYSCALL = 5, SSL_ZERO_RETURN = 6, SSL_ENDED = 2 };
 
-static void *taut_ssl_context(void) {
-  void *c = taut_ssl.SSL_CTX_new(taut_ssl.TLS_client_method());
+static void *taut_ssl_context(int server) {
+  void *c = taut_ssl.SSL_CTX_new(server ? taut_ssl.TLS_server_method() : taut_ssl.TLS_client_method());
   if (!c) return NULL;
   taut_ssl.SSL_CTX_ctrl(c, 123 /* the oldest version */, 0x0303 /* TLS 1.2 */, NULL);
-  taut_ssl.SSL_CTX_set_verify(c, 1 /* the certificate has to be right */, NULL);
+  taut_ssl.SSL_CTX_set_verify(c, server ? 0 : 1 /* the certificate has to be right */, NULL);
   return c;
 }
 static int taut_tls_load(void) {
@@ -436,17 +445,65 @@ static int taut_tls_load(void) {
     if (!library) library = dlopen("libssl.so.1.1", RTLD_NOW | RTLD_LOCAL);
     taut_tls_loaded = library && TLS_LOAD(library, taut_ssl) &&
       /* Without a cleanup at the end of the program, because other threads can still be connecting then. */
-      taut_ssl.OPENSSL_init_ssl(0x80000, NULL) && (taut_ssl_system = taut_ssl_context()) ? 1 : -1;
+      taut_ssl.OPENSSL_init_ssl(0x80000, NULL) && (taut_ssl_system = taut_ssl_context(0)) ? 1 : -1;
     if (taut_tls_loaded > 0) taut_ssl.SSL_CTX_set_default_verify_paths(taut_ssl_system);
   }
   UNLOCK(&taut_tls_loading);
   return taut_tls_loaded > 0;
 }
+static int taut_ssl_open(taut_tls *t, void *context) {
+  if (!(t->ssl = taut_ssl.SSL_new(context))) return 0;
+  t->arrived = taut_ssl.BIO_new(taut_ssl.BIO_s_mem());
+  t->leaving = taut_ssl.BIO_new(taut_ssl.BIO_s_mem());
+  if (!t->arrived || !t->leaving) {
+    taut_ssl.BIO_free(t->arrived);
+    taut_ssl.BIO_free(t->leaving);
+    return 0;
+  }
+  taut_ssl.SSL_set_bio(t->ssl, t->arrived, t->leaving);
+  return 1;
+}
+/* A server with these certificates, its own first, and this key, or NULL. */
+static void *taut_ssl_server(const char *certificates, size_t n, const char *key, size_t m) {
+  void *context = taut_ssl_context(1), *text = taut_ssl.BIO_new(taut_ssl.BIO_s_mem()), *secret = taut_ssl.BIO_new(taut_ssl.BIO_s_mem()), *one;
+  int ok = context && text && secret && n && m && n <= INT32_MAX && m <= INT32_MAX, count = 0;
+  if (ok) {
+    taut_ssl.BIO_write(text, certificates, (int)n);
+    taut_ssl.BIO_write(secret, key, (int)m);
+  }
+  for (; ok && (one = taut_ssl.PEM_read_bio_X509(text, NULL, NULL, NULL)); count++) {
+    ok = count ? taut_ssl.SSL_CTX_ctrl(context, 89 /* add to the chain */, 1 /* and keep a reference */, one) > 0
+      : taut_ssl.SSL_CTX_use_certificate(context, one) > 0;
+    taut_ssl.X509_free(one);
+  }
+  /* The empty password keeps OpenSSL from asking for one at the terminal. */
+  void *private = ok && count ? taut_ssl.PEM_read_bio_PrivateKey(secret, NULL, NULL, "") : NULL;
+  ok = private && taut_ssl.SSL_CTX_use_PrivateKey(context, private) > 0 && taut_ssl.SSL_CTX_check_private_key(context) > 0;
+  if (private) taut_ssl.EVP_PKEY_free(private);
+  taut_ssl.BIO_free(text);
+  taut_ssl.BIO_free(secret);
+  taut_ssl.ERR_clear_error();
+  if (ok) return context;
+  if (context) taut_ssl.SSL_CTX_free(context);
+  return NULL;
+}
+static const char *taut_tls_server(const char *certificates, size_t n, const char *key, size_t m, void **out) {
+  if (!taut_tls_load()) return "unavailable";
+  *out = taut_ssl_server(certificates, n, key, m);
+  return *out ? NULL : "invalid";
+}
+static void taut_tls_server_free(void *server) { taut_ssl.SSL_CTX_free(server); }
+/* Prepares a connection of a server. Its handshake begins with the first bytes of the client. */
+static int taut_tls_serve(taut_tls *t, void *server) {
+  if (!taut_ssl_open(t, server)) return 0;
+  taut_ssl.SSL_set_accept_state(t->ssl);
+  return 1;
+}
 static const char *taut_tls_start(taut_tls *t, const char *roots, size_t size) {
   if (!taut_tls_load()) return "unavailable";
   void *context = taut_ssl_system;
   if (size) {
-    context = t->context = taut_ssl_context();
+    context = t->context = taut_ssl_context(0);
     void *text = taut_ssl.BIO_new(taut_ssl.BIO_s_mem()), *certificate;
     if (!context || !text || size > INT32_MAX) return "failed";
     taut_ssl.BIO_write(text, roots, (int)size);
@@ -459,11 +516,7 @@ static const char *taut_tls_start(taut_tls *t, const char *roots, size_t size) {
     taut_ssl.ERR_clear_error();
     if (!ok || !count) return "invalid";
   }
-  if (!(t->ssl = taut_ssl.SSL_new(context))) return "failed";
-  t->arrived = taut_ssl.BIO_new(taut_ssl.BIO_s_mem());
-  t->leaving = taut_ssl.BIO_new(taut_ssl.BIO_s_mem());
-  if (!t->arrived || !t->leaving) return "failed";
-  taut_ssl.SSL_set_bio(t->ssl, t->arrived, t->leaving);
+  if (!taut_ssl_open(t, context)) return "failed";
   /* The host is an address or a name, and only a name is sent to the server. */
   if (!taut_ssl.X509_VERIFY_PARAM_set1_ip_asc(taut_ssl.SSL_get0_param(t->ssl), t->host) &&
       (!taut_ssl.SSL_set1_host(t->ssl, t->host) || !taut_ssl.SSL_ctrl(t->ssl, 55 /* SNI */, 0, t->host))) return "invalid";
@@ -496,6 +549,10 @@ static int taut_tls_handshake(taut_tls *t) {
   return r == TLS_ENDED ? taut_tls_fail(t, "closed") : r;
 }
 static int taut_tls_open(taut_tls *t) {
+  if (!t->ready) {
+    int r = taut_tls_handshake(t);
+    if (r != TLS_DONE) return r;
+  }
   taut_tls_feed(t);
   int n = taut_ssl.SSL_read(t->ssl, taut_buffer_room(&t->plain, TLS_RECORD), TLS_RECORD);
   if (n > 0) t->plain.n += (size_t)n;
@@ -514,6 +571,16 @@ static void taut_tls_release(taut_tls *t) {
 #endif
 #undef MEMBER
 #undef NAME
+#endif
+
+#if defined(_WIN32) || defined(__APPLE__)
+/* The systems want the key of a server in a store of their own. */
+static const char *taut_tls_server(const char *certificates, size_t n, const char *key, size_t m, void **out) {
+  (void)certificates; (void)n; (void)key; (void)m; (void)out;
+  return "unavailable";
+}
+static void taut_tls_server_free(void *server) { (void)server; }
+static int taut_tls_serve(taut_tls *t, void *server) { (void)t; (void)server; return 0; }
 #endif
 
 static void taut_tls_free(taut_tls *t) {

@@ -42,6 +42,9 @@ object Host {
     case Ready(reading: List[BigInt], writing: List[BigInt], timeout: BigInt)
     case Close(socket: BigInt)
     case StartTls(connection: BigInt, host: String, roots: String, timeout: BigInt)
+    // The connections that a listener accepts after this use TLS. The handshake goes on in the requests that
+    // wait for the first bytes of the client. Both texts are PEM.
+    case ServeTls(listener: BigInt, certificate: String, key: String)
     // Returns the number of a socket at once. Then the runtime connects and, if `secure`, starts TLS, all
     // within `timeout`. Until that is over, only `Ready`, `Dialed` and `Close` take the number. In the
     // sockets to write of `Ready`, it is ready when the connection exists or has failed.

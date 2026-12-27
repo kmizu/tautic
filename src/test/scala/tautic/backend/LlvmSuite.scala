@@ -3,7 +3,10 @@ package tautic.backend
 import java.net.Socket
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
+import java.security.KeyStore
+import java.security.cert.CertificateFactory
 import java.util.concurrent.{CompletableFuture, TimeUnit}
+import javax.net.ssl.{SSLContext, SSLSocket, TrustManagerFactory}
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
 import scala.util.Random
@@ -512,6 +515,54 @@ class LlvmSuite extends FunSuite {
             assertEquals((exit, text.replace("\r\n", "\n")), (0, tlsOutput(sum)), protocols.mkString(", "))
           } finally server.close()
         }
+      }
+    }
+
+  for ((name, backend) <- List("LLVM" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None))
+    test(s"programs serve TLS with $name") {
+      if (backend.contains(CompileBackend.Llvm)) {
+        assume(LlvmCompiler.clang.isRight, "requires clang")
+        assume(sys.props("os.name") == "Linux", "native servers with TLS need Linux")
+      }
+      withDir { dir =>
+        val program = command(resources.resolve("ServeTls.taut"), dir, backend)
+        val files = new TlsServer(dir, Array("TLSv1.3"))
+        files.close()
+        val server = new ProcessBuilder((program ++ List(files.certificate, files.key, files.authority, files.secondCertificate, files.secondKey)
+          .map(_.toString))*).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        try {
+          val lines = server.inputReader(UTF_8)
+          def line(): String = CompletableFuture.supplyAsync(() => lines.readLine()).get(60, TimeUnit.SECONDS)
+          var port = 0
+          val said = Iterator.continually(line()).takeWhile { l =>
+            if (l != null && l.startsWith("port ")) port = l.drop(5).toInt
+            l != null && port == 0
+          }.toList
+          assertEquals(said, List("error: invalid, error: invalid, ok", "error: failed", "0", "ready ", "ready 2", "error: failed", "ready 2", "ready 1",
+            "127.0.0.1", "<welcome>", "ok, error: invalid", "<still here>", "<>", "ready 1", "error: untrusted, refused", "ready 1", "ready 1", "127.0.0.1"))
+
+          val trusted = KeyStore.getInstance("PKCS12")
+          trusted.load(null, null)
+          trusted.setCertificateEntry("second", CertificateFactory.getInstance("X.509").generateCertificate(Files.newInputStream(files.secondCertificate)))
+          val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm)
+          trust.init(trusted)
+          val context = SSLContext.getInstance("TLS")
+          context.init(null, trust.getTrustManagers, null)
+          val sent = Array.tabulate(if (backend.isEmpty) 3000 else 1000000)(i => (i * i % 251).toByte)
+          for (protocol <- List("TLSv1.2", "TLSv1.3")) {
+            val socket = context.getSocketFactory.createSocket("127.0.0.1", port).asInstanceOf[SSLSocket]
+            try {
+              socket.setSoTimeout(60000)
+              socket.setEnabledProtocols(Array(protocol))
+              val writing = CompletableFuture.runAsync(() => { socket.getOutputStream.write(sent); socket.getOutputStream.flush() })
+              assert(java.util.Arrays.equals(socket.getInputStream.readNBytes(sent.length), sent), protocol)
+              writing.get(60, TimeUnit.SECONDS)
+              assertEquals(socket.getSession.getProtocol, protocol)
+            } finally socket.close()
+          }
+          assertEquals(line(), "end")
+          assertEquals(server.waitFor(), 0)
+        } finally server.destroyForcibly()
       }
     }
 

@@ -270,6 +270,7 @@ def main: AppIO[Unit] = {
 | `netWriteSome(connection, bytes)` | `BigInt`。待たずに送れたバイト数 |
 | `netReady(reading, writing, timeout)` | `List[BigInt]`。`connection.socket` と `listener.socket` の 2 つのリストのうち、待たずに使えるもの |
 | `netStartTls(connection, host, timeout)` | `Unit`。接続を暗号化してから返る。[TLS](#tls) を参照 |
+| `netServeTls(listener, certificate, key)` | `Unit`。この後に受け付ける接続を暗号化する。[TLS](#tls) を参照 |
 | `netClose(connection)`、`netStop(listener)` | 結果はない |
 
 `timeout` の単位はミリ秒で、0 なら制限しません。結果はどれも `Result[String, ...]` です。エラーは、どのシステムでも次のどれかの文字列になります。`timeout`、`refused`、`unknown host`、`unreachable`、`in use`、`denied`、`closed`、`invalid`、`untrusted`、`unavailable`、`failed`。意味は [Sockets.taut](../../stdlib/Sockets.taut) にあります。
@@ -314,7 +315,16 @@ do {
 | Windows の LLVM 出力 | Schannel | システムの設定 |
 | JAR と `tautic run` | Java | Java の設定 |
 
-対応しているのはクライアント側だけです。外部に公開するサーバーでは、手前に nginx などのプロキシを置いてください。
+サーバーでは、`netListen` の後に `netServeTls` を一度呼びます。
+
+```tautic
+val private <- netServeTls(listener, certificate, key)
+```
+
+- `certificate` は PEM 形式の文字列で、サーバーの証明書、認証局までの途中の証明書の順に並べます。Let's Encrypt の `fullchain.pem` がこれにあたります。`key` は `-----BEGIN PRIVATE KEY-----` で始まる、パスワードのない秘密鍵です。内容が誤っているか、証明書と鍵が対になっていなければ、結果は `invalid` です。
+- 証明書を更新するときは、もう一度呼びます。開いている接続はそのまま使えます。`invalid` になったときは、前の証明書を使い続けます。
+- 遅いクライアントや何も送らないクライアントがいても、ほかのクライアントは待ちません。鍵の取り決めは、`netReady` や `netRead` が最初のバイトを待つ間に進みます。TLS を知らないクライアントでは、最初の `netRead` が失敗します。
+- macOS と Windows の LLVM 出力は、まだサーバー側の TLS に対応しておらず、`unavailable` を返します。手前に nginx などのプロキシを置くか、JAR を使ってください。
 
 ## コンピューター全体のシミュレーション
 
