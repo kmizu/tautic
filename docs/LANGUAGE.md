@@ -55,7 +55,7 @@ object Report {
 
 Current limits:
 
-- `enum`, `case class`, operators and `mutual` blocks cannot be private. A `case class` field cannot share its name with a private declaration in the same file (`P091`).
+- `enum`, `case class`, operators and `mutual` blocks cannot be private. A `case class` field cannot share its name with a private declaration in the same file (`P097`).
 - `private` hides a name, not the definition. Proofs in other files can still unfold a public function that calls a private one.
 - Within a project, public names share one namespace. Two imported files that declare the same public name conflict even when one of them has an alias. Names from [packages](#packages) and from the standard library do not conflict.
 - `import Nat.{add}` leaves out the other names that `Nat.taut` declares, such as `mul` and the type `Nat`. Write `Nat.mul`, or list them. The names that `Nat.taut` itself imports stay visible.

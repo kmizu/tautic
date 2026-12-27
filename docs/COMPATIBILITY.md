@@ -67,13 +67,13 @@ The current minor release receives fixes. Fixes for the exceptions above also go
 
 These points would break programs if they changed later, so they have to be settled first:
 
-- [ ] `P007`, `P008` and some other error codes stand for unrelated problems.
-- [ ] A `case` that can never be reached is accepted without a warning.
+- [x] `P007`, `P008` and some other error codes stood for unrelated problems.
+- [x] A `case` that can never be reached was accepted without a warning.
 - [ ] Two sets of ownership rules exist: `own`, `borrow` and `once`, and the older annotations with `move` and `release`.
 - [ ] Several tactics have second names. Decide which ones stay.
 - [ ] A number without a suffix is a `Nat` unless a `BigInt` is expected. In `[1, 2].map { x => x + 1 }` the expected type arrives too late.
 - [ ] Decide which parts are experimental, such as `foreign`, `machine` and the web library.
-- [ ] A manifest cannot say which version of Tautic it needs.
+- [x] A manifest could not say which version of Tautic it needs.
 
 Still open for the maintainers are the date of 1.0, the length of the periods above, and whether these rules are adopted as written.
 
@@ -93,3 +93,4 @@ Still open for the maintainers are the date of 1.0, the length of the periods ab
 | A list of parameters or a pattern could repeat a name | It is an error (`P096`) |
 | A name that both a package and the standard library declare was unclear (`E061`) | It means the one of the package. Write `List.length` for the library |
 | A project could not declare a name of a library module that it loads (`K001`) | It can. The project's meaning comes first |
+| Some error codes stood for several problems | New codes: `E076` and `E077` for constructor patterns, `E124` for the members of a `given`, `P097` for a name that a private declaration or an import alias uses, `T038` for `split`, `T039` for an unknown hypothesis. A missing binder is always `P009`, a missing arrow after it `P010` |

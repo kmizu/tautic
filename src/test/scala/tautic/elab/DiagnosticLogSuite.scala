@@ -8,7 +8,7 @@ class DiagnosticLogSuite extends FunSuite {
   private val env = ElabEnv(searchPaths = List(Paths.get("stdlib")))
 
   private def errors(source: String): List[Diagnostic] =
-    Elaborator.collectErrors(env)(Elaborator.checkSource("test.taut", source, _)).fold(identity, _ => Nil)
+    Elaborator.collectErrors(env, "test.taut")(Elaborator.checkSource("test.taut", source, _)).fold(identity, _ => Nil)
 
   private def summary(source: String): List[(String, Int)] = errors(source).map(d => d.code -> d.span.start.line)
 

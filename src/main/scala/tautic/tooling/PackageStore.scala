@@ -197,9 +197,24 @@ object PackageStore {
 
   private def manifestOf(root: Path): List[(String, Source)] = {
     val file = root.resolve(Manifest)
+    outdated(root).foreach(fail)
     if (!Files.isRegularFile(file)) Nil
     else dependencies(Files.readString(file)).fold(e => fail(s"$root: $e"), identity)
   }
+
+  /** Why this version of Tautic cannot check the project or package in `root`. */
+  private def outdated(root: Path): Option[String] = outdated(ProjectTooling.loadConfig(root), root, tautic.Main.Version)
+
+  private[tautic] def outdated(config: ProjectConfig, root: Path, current: String): Option[String] =
+    config.tautic.flatMap { wanted =>
+      // A version under development, such as 0.2.0-SNAPSHOT, already has what its release will have.
+      (version(wanted), version(current.takeWhile(_ != '-'))) match {
+        case (None, _) => Some(s"${root.resolve(Manifest)}: tautic must be a version such as \"0.2.0\", found '$wanted'")
+        case (Some(w), Some(c)) if !atLeast(c, w) =>
+          Some(s"'${config.name}' in $root needs Tautic $wanted or later, and this is $current. Install a newer version")
+        case _ => None
+      }
+    }
 
   // ---------------------------------------------------------------- Use in a build
 
@@ -222,7 +237,7 @@ object PackageStore {
             cache.put(root, (stamp, locals, packages))
             packages
           // Not cached, since `tautic fetch` in another process may repair it.
-          case Left(error) => Packages(Some(root), Map.empty, Map.empty, Some(error))
+          case Left(error) => Packages(Some(root), Map.empty, Map.empty, Some(error), outdated(root))
         }
     }
   }
