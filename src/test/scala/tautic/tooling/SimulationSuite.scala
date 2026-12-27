@@ -40,7 +40,7 @@ class SimulationSuite extends FunSuite {
 
     // The same program in a scenario.
     val outside = dir.resolve("Outside.taut")
-    Files.writeString(outside, s"object Outside {\n  import Prelude.*\n  import ${if (program == "HostTalk") "AppIO" else "Effect"}.*\n  import $program.*\n  def main = { everything }\n}\n")
+    Files.writeString(outside, s"object Outside {\n  import Prelude.*\n  import ${if (program == "EffectTalk") "Effect" else "AppIO"}.*\n  import $program.*\n  def main = { everything }\n}\n")
     val output = library.take(library.indexOf("END "))
     Files.writeString(dir.resolve("Outside.test.json"), s"""[{"name":"same","stdout":${Json.Str(output).compact},$scenario}]""")
     val results = AppTests.run(outside, paths, strict = true, total = true).fold(e => fail(e), identity)
@@ -97,6 +97,40 @@ class SimulationSuite extends FunSuite {
     assertEquals(results.map(r => r.name -> r.errors), List("refuses a file that is not a log" -> Nil, "explains its arguments" -> Nil))
   }
 
+  /** The command line also runs on a thread with a large stack. */
+  private def largeStack(tests: => Either[String, List[AppTests.Result]]): Either[String, List[AppTests.Result]] = {
+    var run: Either[String, List[AppTests.Result]] = Left("no result")
+    val worker = new Thread(null, () => run = tests, "large-stack", 1L << 29)
+    worker.start()
+    worker.join()
+    run
+  }
+
+  private def turnRequest(path: String) = s"GET $path HTTP/1.1\\r\\nHost: a\\r\\n\\r\\n"
+  private def turnClients(second: Int, talks: List[(String, String)]): String = talks.map { (path, body) =>
+    val head = s"HTTP/1.1 200 OK\\r\\nDate: Thu, 01 Jan 1970 00:00:0$second GMT\\r\\nConnection: keep-alive\\r\\nContent-Type: text/plain\\r\\nContent-Length: ${body.length}\\r\\n\\r\\n"
+    s"""{"port":49152,"sends":"${turnRequest(path)}","receives":"$head$body"}"""
+  }.mkString("\"clients\":[", ",", "]")
+
+  test("the library and scenario tests let the next client wait for the answer to the one before") {
+    val talks = List("/sum" -> "4950", "/state" -> "0", "/stop" -> "bye")
+    val end = both("TurnTalk", "SimulateApp", "simulateApp",
+      s"""simWorld.copy(clients = [${talks.map((path, _) => s"simClient(49152, \"${turnRequest(path)}\")").mkString(", ")}])""",
+      turnClients(0, talks))
+    assertEquals(end, List("49152", "100", "END returns||0|"))
+  }
+
+  // The answer to /wait needs a second client.
+  test("scenario tests let the next client arrive after a thousand looks") {
+    val dir = Files.createTempDirectory("turns")
+    Files.copy(Path.of("src/test/resources/simulation/TurnTalk.taut"), dir.resolve("TurnTalk.taut"))
+    Files.writeString(dir.resolve("Turns.taut"), "object Turns {\n  import TurnTalk.*\n  def main = { everything }\n}\n")
+    Files.writeString(dir.resolve("Turns.test.json"),
+      s"""[{"name":"x","stdout":"49152\\n1000\\n",${turnClients(1, List("/wait" -> "after 1", "/go" -> "gone", "/stop" -> "bye"))}}]""")
+    val results = largeStack(AppTests.run(dir.resolve("Turns.taut"), paths, strict = true, total = true)).fold(e => fail(e), identity)
+    assertEquals(results.flatMap(_.errors), Nil)
+  }
+
   test("scenario tests send HTTP requests to a server") {
     val app = Path.of("examples/sales-server/src/Main.taut")
     val results = AppTests.run(app, app.getParent +: paths, strict = true, total = true).fold(e => fail(e), identity)
@@ -144,12 +178,7 @@ class SimulationSuite extends FunSuite {
     assume(sqlite, "requires SQLite")
     for ((name, size) <- List("site-watch" -> 4, "private-tasks" -> 6)) {
       val app = Path.of(s"examples/$name/src/Main.taut")
-      // The command line also runs on a thread with a large stack.
-      var run: Either[String, List[AppTests.Result]] = Left("no result")
-      val worker = new Thread(null, () => run = AppTests.run(app, app.getParent +: paths, strict = true, total = true), "large-stack", 1L << 29)
-      worker.start()
-      worker.join()
-      val results = run.fold(e => fail(e), identity)
+      val results = largeStack(AppTests.run(app, app.getParent +: paths, strict = true, total = true)).fold(e => fail(e), identity)
       assertEquals(results.map(_.name).size, size)
       assertEquals(results.flatMap(_.errors), Nil)
     }

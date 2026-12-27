@@ -66,11 +66,11 @@ Import only what you need, for example `import Calendar.*`.
 | [CsvTable](../stdlib/CsvTable.taut) | `parseCsv`, `parseCsvBounded`, `renderCsv` | Commas, escaped double quotes, quoted line breaks, CR/LF/CRLF and empty cells. Always quotes output. Use at least one field per row. |
 | [Bytes](../stdlib/Bytes.taut) | `bytesOf`, `bytesSize`, `bytesGet`, `bytesSlice`, `bytesConcat`, `bytesIndexOf`, `textBytes`, `bytesText` | Numbers from 0 to 255, such as the content of a message. `bytesGet` gives -1 outside. |
 | [Http](../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 messages. See [HTTP](#http). |
-| [HttpServer](../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpStartTls`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | A [server](#http-servers-and-clients) for many connections |
+| [HttpServer](../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpStartTls`, `httpServe`, `httpServeTurns`, `httpInParts`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | A [server](#http-servers-and-clients) for many connections |
 | [HttpClient](../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpSendAll`, `httpSendEach`, `httpPool`, `httpUse`, `httpPoolClose`, `httpStatus` | [Requests](#http-servers-and-clients) to a server |
 | [HttpRedirect](../stdlib/HttpRedirect.taut) | `resolveUrl`, `urlText`, `httpNext` | Where a redirect leads, and the request after it |
 | [Cookies](../stdlib/Cookies.taut) | `cookieOf`, `setCookie`, `dropCookie`, `isForged` | Cookies, and requests from pages of other sites. See [Users and sessions](#users-and-sessions). |
-| [Passwords](../stdlib/Passwords.taut) | `newPassword`, `passwordCheck`, `newToken` | Stores and checks [passwords](#users-and-sessions) |
+| [Passwords](../stdlib/Passwords.taut) | `newPassword`, `passwordCheck`, `newWork`, `checkWork`, `workPart`, `newToken` | Stores and checks [passwords](#users-and-sessions) |
 | [Postgres](../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | A client for [PostgreSQL](#postgresql) |
 | [Sqlite](../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | A database in a file with [SQLite](#sqlite) |
 | [Sql](../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbFold` | What both databases share: values, rows and errors |
@@ -171,6 +171,7 @@ def main: AppIO[Unit] = {
 ```
 
 - The function gets an `HttpCall` with the message and the address of the client, and may do input and output. All other clients wait until it returns.
+- For work that takes longer than a few milliseconds, use `httpServeTurns`. Its function gives an `HttpTurn`: `Done(answer)`, or `Later(state, next)` to serve the other clients before `next` goes on. `httpInParts(parts, state, work, step, next)` does a computation this way, one `step` at a time. The state can change in between, so `next` gets the present one. [Users and sessions](#users-and-sessions) has an example.
 - `httpOptions` accepts only programs on the same computer, 1000 connections, 30 seconds of waiting and 10 MB for a body. Change this with `HttpOptions`.
 - `httpServe` runs until the program is stopped. To stop in another way, repeat `httpRound` with [`loopIO`](EFFECTS.md) and call `httpStop`.
 - `webHandler` runs the `handle` function of a [`WebApp`](WEB_APPS.md), so that its proofs also cover the program. [NoteServer](../examples/NoteServer.taut) is an example.
@@ -260,19 +261,23 @@ Start with `httpPool(limit)`, where `limit` is the largest number of open connec
 `Passwords` and `Cookies` have what a server with users needs. [Private tasks](../examples/private-tasks/README.md) is a whole program with registration, sessions and a database.
 
 ```scala
-def signIn(own name: String, own password: String, own record: Option[String]): AppIO[HttpAnswer[Unit]] = {
-  if (!passwordCheck(password, record)) pure(textAnswer((), 401, "text/plain", "The name or the password is wrong"))
-  else do {
-    // Store sha256Text(token) with the user and the end of the session.
-    val token <- newToken
-    val cookie = setCookie("session", getOrElse(token, ""), 604800, true)
-    pure(HttpAnswer((), 303, Pair.Mk("Location", "/") :: (cookie match { case Option.Some(c) => [c] case Option.None => [] }), bytesEmpty))
-  }
+def signIn(own name: String, own password: String, own record: Option[String]): AppIO[HttpTurn[Unit]] = {
+  val work = checkWork(password, record)
+  val parts = workParts(work)
+  httpInParts(parts, (), work, (work: PasswordWork) => workPart(work), (state: Unit) => (done: PasswordWork) =>
+    if (!workFits(done)) pure(HttpTurn.Done(textAnswer(state, 401, "text/plain", "The name or the password is wrong")))
+    else do {
+      // Store sha256Text(token) with the user and the end of the session.
+      val token <- newToken
+      val cookie = setCookie("session", getOrElse(token, ""), 604800, true)
+      pure(HttpTurn.Done(HttpAnswer(state, 303, Pair.Mk("Location", "/") :: (cookie match { case Option.Some(c) => [c] case Option.None => [] }), bytesEmpty)))
+    })
 }
 ```
 
-- `newPassword(password)` gives a text to store instead of the password: PBKDF2 with HMAC-SHA-256, 600,000 rounds and a random salt. This takes about a third of a second, and an `HttpServer` serves nobody else meanwhile, so limit how often an address can try.
+- `newPassword(password)` gives a text to store instead of the password: PBKDF2 with HMAC-SHA-256, 600,000 rounds and a random salt. This takes about a third of a second of computing, so limit how often an address can try.
 - `passwordCheck(password, record)` takes an `Option`. Pass `None` for a user who does not exist. The check then takes the same time and gives false, so nobody can measure which users exist.
+- Both do all the work at once. In a server, use parts of about 5 milliseconds as above, so that the other users need not wait. `checkWork(password, record)` starts a check and `workFits` gives its result. `newWork(password)` starts the work for a new password and `workRecord` gives the text to store.
 - `newToken` gives 43 characters that nobody can guess. Store only their `sha256Text`, so that a copy of the database does not open any session.
 - `setCookie(name, value, seconds, secure)` gives a header with `HttpOnly` and `SameSite=Lax`. Pass true for `secure` if the server uses `https`. `cookieOf(call.message.head, "session")` reads the cookie, and `dropCookie` removes it.
 - `isForged(call.message.head)` is true if a page of another site made the browser send a request that can change something. Answer 403 then. It looks at the headers `Sec-Fetch-Site` and `Origin`. GET requests always pass, so they must not change anything.

@@ -116,7 +116,7 @@ class LlvmSuite extends FunSuite {
     val env = Elaborator.checkFile(file, ElabEnv(searchPaths = paths)).fold(d => fail(d.formatHuman()), identity)
     val expected = new StringBuilder
     Runner.runEnv(env.kernelEnv, RuntimeHost.live(Nil).copy(printLine = s => expected.append(s).append(System.lineSeparator))).left.foreach(e => fail(e))
-    assertEquals(expected.result().linesIterator.size, 20)
+    assertEquals(expected.result().linesIterator.size, 38)
     for (flags <- List(checks, Nil)) outputs(build(file, dir.resolve("app"), flags), expected.result())
     outputs(build(file, dir.resolve("app"), narrow = true), expected.result())
   }
@@ -724,6 +724,48 @@ class LlvmSuite extends FunSuite {
   }
 
   for ((name, backend) <- List("LLVM output" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None)) {
+    test(s"an HTTP server in $name serves others while an answer is not ready") {
+      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      withLargeStack { dir =>
+        Files.copy(resources.resolve("simulation/TurnTalk.taut"), dir.resolve("TurnTalk.taut"))
+        val turns = Files.writeString(dir.resolve("Turns.taut"), "object Turns {\n  import TurnTalk.*\n  def main = { everything }\n}\n")
+        val server = new ProcessBuilder(command(turns, dir, backend)*).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        try {
+          val lines = server.inputReader(UTF_8)
+          val port = CompletableFuture.supplyAsync(() => lines.readLine()).get(60, TimeUnit.SECONDS).trim.toInt
+          def open(requests: String*): java.net.Socket = {
+            val socket = new java.net.Socket("127.0.0.1", port)
+            socket.setSoTimeout(30000)
+            socket.getOutputStream.write(requests.map(r => s"$r HTTP/1.1\r\nHost: a\r\n\r\n").mkString.getBytes(UTF_8))
+            socket
+          }
+          /** The bodies of answers with these sizes. */
+          def bodies(socket: java.net.Socket, sizes: Int*): List[String] = sizes.toList.map { size =>
+            val in = socket.getInputStream
+            val head = new StringBuilder
+            while (!head.endsWith("\r\n\r\n")) { val b = in.read(); assert(b >= 0, head.result()); head.append(b.toChar) }
+            assert(head.result().startsWith("HTTP/1.1 200 "), head.result())
+            new String(in.readNBytes(size), UTF_8)
+          }
+          // The second request of this client must wait for the answer to the first.
+          val two = open("GET /wait", "GET /state")
+          val head = open("HEAD /wait", "GET /state")
+          open("GET /wait").close()
+          val other = open("GET /state")
+          assertEquals(bodies(other, 1), List("0"))
+          assertEquals(two.getInputStream.available, 0)
+          val sum = open("GET /sum")
+          assertEquals(bodies(sum, 4), List("4950"))
+          assertEquals(bodies(open("GET /go"), 4), List("gone"))
+          assertEquals(bodies(two, 7, 1), List("after 1", "1"))
+          assertEquals(bodies(head, 0, 1), List("", "1"))
+          assertEquals(bodies(open("GET /stop"), 0), List(""))
+          assertEquals(server.waitFor(), 0)
+          for (socket <- List(two, head, other, sum)) socket.close()
+        } finally server.destroyForcibly()
+      }
+    }
+
     test(s"an HTTP server and client in $name work with those of Java") {
       if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
       withLargeStack { dir =>

@@ -84,11 +84,11 @@ static taut_sha taut_mac_of(const taut_mac *m, taut_str message) {
   return taut_sha_again(m->outer, &inner);
 }
 
-static V taut_digest_list(const taut_sha *s) {
-  V list = WORD(taut_tag_nil);
+static V taut_digest_before(const taut_sha *s, V list) {
   for (int i = 32; i-- > 0;) list = taut_cons(WORD(s->h[i / 4] >> (24 - i % 4 * 8) & 255), list);
   return list;
 }
+static V taut_digest_list(const taut_sha *s) { return taut_digest_before(s, WORD(taut_tag_nil)); }
 
 V taut_hash_sha256(V list) {
   V bytes = taut_bytes_of(list);
@@ -107,6 +107,21 @@ V taut_hash_hmac(V key, V message) {
   return taut_digest_list(&digest);
 }
 
+/* Nobody can wait for more rounds than a word holds. */
+static uint64_t taut_rounds(V n) {
+  if (!IS_WORD(n)) return PTR(taut_head, n)->tag ? 0 : UINT64_MAX;
+  return (int64_t)n >> 1 > 0 ? (uint64_t)((int64_t)n >> 1) : 0;
+}
+static void taut_mac_rounds(const taut_mac *mac, uint64_t count, taut_sha *last, taut_sha *sum) {
+  taut_sha now = *last;
+  while (count-- > 0) {
+    now = taut_sha_again(mac->inner, &now);
+    now = taut_sha_again(mac->outer, &now);
+    for (int i = 0; i < 8; i++) sum->h[i] ^= now.h[i];
+  }
+  *last = now;
+}
+
 V taut_hash_pbkdf2(V password, V salt, V rounds) {
   /* The number of the only block of the key follows the salt. */
   V one = taut_text_copy("\0\0\0\1", 4, 1);
@@ -117,13 +132,29 @@ V taut_hash_pbkdf2(V password, V salt, V rounds) {
   taut_drop(key);
   taut_drop(one);
   taut_drop(whole);
-  uint64_t count = 0;
-  if (!IS_WORD(rounds)) count = PTR(taut_head, rounds)->tag ? 0 : UINT64_MAX;
-  else if ((int64_t)rounds >> 1 > 1) count = (uint64_t)((int64_t)rounds >> 1) - 1;
-  while (count-- > 0) {
-    last = taut_sha_again(mac.inner, &last);
-    last = taut_sha_again(mac.outer, &last);
-    for (int i = 0; i < 8; i++) sum.h[i] ^= last.h[i];
-  }
+  uint64_t count = taut_rounds(rounds);
+  if (count > 1) taut_mac_rounds(&mac, count - 1, &last, &sum);
   return taut_digest_list(&sum);
+}
+
+V taut_hash_pbkdf2_more(V password, V work, V rounds) {
+  uint64_t count = taut_rounds(rounds);
+  V w = taut_bytes_of(work);
+  if (!count) {
+    taut_drop(password);
+    return taut_bytes_to_list(w);
+  }
+  V key = taut_bytes_of(password);
+  taut_str s = taut_str_of(w);
+  taut_mac mac = taut_mac_start(taut_str_of(key));
+  size_t n = s.n < 32 ? s.n : 32, m = s.n - n < 32 ? s.n - n : 32;
+  /* The first digest can have any length, and the sum can be short. */
+  taut_sha last = taut_mac_of(&mac, (taut_str){ .p = s.p, .n = n }), sum = last;
+  for (size_t i = 0; i < m; i++) sum.h[i / 4] ^= (uint32_t)(unsigned char)s.p[n + i] << (24 - i % 4 * 8);
+  taut_drop(key);
+  taut_drop(w);
+  taut_mac_rounds(&mac, count - 1, &last, &sum);
+  V list = WORD(taut_tag_nil);
+  for (size_t i = m; i-- > 0;) list = taut_cons(WORD(sum.h[i / 4] >> (24 - i % 4 * 8) & 255), list);
+  return taut_digest_before(&last, list);
 }

@@ -66,11 +66,11 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [CsvTable](../../stdlib/CsvTable.taut) | `parseCsv`, `parseCsvBounded`, `renderCsv` | カンマ、二重引用符のエスケープ、引用符内の改行、CR・LF・CRLF、空欄に対応。出力は全セルを引用する。各行に少なくとも 1 セル必要。 |
 | [Bytes](../../stdlib/Bytes.taut) | `bytesOf`, `bytesSize`, `bytesGet`, `bytesSlice`, `bytesConcat`, `bytesIndexOf`, `textBytes`, `bytesText` | 通信の内容などを表す、0 から 255 までの数の列。`bytesGet` は範囲外で -1 を返す。 |
 | [Http](../../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 のメッセージ。[HTTP](#http)を参照。 |
-| [HttpServer](../../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpStartTls`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | 多数の接続を扱う[サーバー](#http-のサーバーとクライアント) |
+| [HttpServer](../../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpStartTls`, `httpServe`, `httpServeTurns`, `httpInParts`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | 多数の接続を扱う[サーバー](#http-のサーバーとクライアント) |
 | [HttpClient](../../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpSendAll`, `httpSendEach`, `httpPool`, `httpUse`, `httpPoolClose`, `httpStatus` | サーバーへの[要求](#http-のサーバーとクライアント) |
 | [HttpRedirect](../../stdlib/HttpRedirect.taut) | `resolveUrl`, `urlText`, `httpNext` | リダイレクトの行き先と、その後の要求 |
 | [Cookies](../../stdlib/Cookies.taut) | `cookieOf`、`setCookie`、`dropCookie`、`isForged` | Cookie と、別のサイトのページから来た要求の判定。[利用者とセッション](#利用者とセッション)を参照。 |
-| [Passwords](../../stdlib/Passwords.taut) | `newPassword`、`passwordCheck`、`newToken` | [パスワード](#利用者とセッション)の保存と照合 |
+| [Passwords](../../stdlib/Passwords.taut) | `newPassword`、`passwordCheck`、`newWork`、`checkWork`、`workPart`、`newToken` | [パスワード](#利用者とセッション)の保存と照合 |
 | [Postgres](../../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | [PostgreSQL](#postgresql) のクライアント |
 | [Sqlite](../../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | [SQLite](#sqlite) で、ファイルにデータベースを置く |
 | [Sql](../../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbFold` | 2 つのデータベースに共通の、値、行、エラー |
@@ -171,6 +171,7 @@ def main: AppIO[Unit] = {
 ```
 
 - 関数は、メッセージとクライアントのアドレスを持つ `HttpCall` を受け取ります。中で入出力もできます。関数が終わるまで、ほかのクライアントは待ちます。
+- 数ミリ秒より長くかかる処理には、`httpServeTurns` を使います。渡す関数は `HttpTurn` を返します。`Done(answer)` は応答です。`Later(state, next)` を返すと、サーバーはほかのクライアントに応答してから `next` で続きを進めます。`httpInParts(parts, state, work, step, next)` は、計算をこの方法で `step` 1 回分ずつ進めます。その間に状態が変わることがあるので、`next` はその時点の状態を受け取ります。例は[利用者とセッション](#利用者とセッション)にあります。
 - `httpOptions` の設定では、同じコンピューターからの接続だけを受け付けます。上限は接続 1000 本、待ち時間 30 秒、本文 10 MB です。`HttpOptions` で変えられます。
 - `httpServe` は、プログラムが止められるまで動き続けます。ほかの条件で終わるには、`httpRound` を [`loopIO`](EFFECTS.md) で繰り返し、最後に `httpStop` を呼びます。
 - `webHandler` は [`WebApp`](WEB_APPS.md) の `handle` 関数を動かします。`handle` についての証明は、このサーバーでもそのまま成り立ちます。例は [NoteServer](../../examples/NoteServer.taut) です。
@@ -260,19 +261,23 @@ def both(own pool: HttpPool): AppIO[HttpPool] = {
 `Passwords` と `Cookies` には、利用者のいるサーバーに必要な関数があります。[利用者ごとの作業リスト](../../examples/private-tasks/README.ja.md) は、登録、セッション、データベースのそろったプログラムの例です。
 
 ```scala
-def signIn(own name: String, own password: String, own record: Option[String]): AppIO[HttpAnswer[Unit]] = {
-  if (!passwordCheck(password, record)) pure(textAnswer((), 401, "text/plain", "The name or the password is wrong"))
-  else do {
-    // sha256Text(token) を、利用者とセッションの期限と一緒に保存する。
-    val token <- newToken
-    val cookie = setCookie("session", getOrElse(token, ""), 604800, true)
-    pure(HttpAnswer((), 303, Pair.Mk("Location", "/") :: (cookie match { case Option.Some(c) => [c] case Option.None => [] }), bytesEmpty))
-  }
+def signIn(own name: String, own password: String, own record: Option[String]): AppIO[HttpTurn[Unit]] = {
+  val work = checkWork(password, record)
+  val parts = workParts(work)
+  httpInParts(parts, (), work, (work: PasswordWork) => workPart(work), (state: Unit) => (done: PasswordWork) =>
+    if (!workFits(done)) pure(HttpTurn.Done(textAnswer(state, 401, "text/plain", "The name or the password is wrong")))
+    else do {
+      // sha256Text(token) を、利用者とセッションの期限と一緒に保存する。
+      val token <- newToken
+      val cookie = setCookie("session", getOrElse(token, ""), 604800, true)
+      pure(HttpTurn.Done(HttpAnswer(state, 303, Pair.Mk("Location", "/") :: (cookie match { case Option.Some(c) => [c] case Option.None => [] }), bytesEmpty)))
+    })
 }
 ```
 
-- `newPassword(password)` は、パスワードの代わりに保存する文字列を返します。HMAC-SHA-256 の PBKDF2 を、無作為なソルトで 60 万回繰り返します。約 3 分の 1 秒かかり、その間 `HttpServer` はほかの要求に応答しません。そのため、アドレスごとに試せる回数を制限してください。
+- `newPassword(password)` は、パスワードの代わりに保存する文字列を返します。HMAC-SHA-256 の PBKDF2 を、無作為なソルトで 60 万回繰り返します。計算に約 3 分の 1 秒かかるので、アドレスごとに試せる回数を制限してください。
 - `passwordCheck(password, record)` には `Option` を渡します。利用者がいないときは `None` を渡してください。同じ時間をかけて false を返すので、応答の時間から利用者の有無は分かりません。
+- この 2 つは、計算を一度に済ませます。サーバーでは、ほかの利用者を待たせないように、上の例のように約 5 ミリ秒ずつに分けてください。照合は `checkWork(password, record)` で始め、結果は `workFits` で得ます。新しいパスワードは `newWork(password)` で始め、保存する文字列は `workRecord` で得ます。
 - `newToken` は、推測できない 43 文字を返します。保存するのは `sha256Text` の値だけにしてください。データベースが漏れても、セッションは使われません。
 - `setCookie(name, value, seconds, secure)` は、`HttpOnly` と `SameSite=Lax` の付いたヘッダーを返します。`https` のサーバーでは `secure` を true にします。Cookie は `cookieOf(call.message.head, "session")` で読み、`dropCookie` で消します。
 - `isForged(call.message.head)` は、変更を起こしうる要求を別のサイトのページがブラウザーに送らせたとき、true になります。その場合は 403 を返してください。判定には `Sec-Fetch-Site` と `Origin` のヘッダーを使います。GET の要求は常に通すので、GET では何も変更しないでください。
