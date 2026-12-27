@@ -69,7 +69,7 @@ class SimulationSuite extends FunSuite {
       "refused invalid",
       "welc,ome,",
       "in use",
-      "2;timeout;;6250",
+      "2;timeout;;6500",
       "127.0.0.1 3,3 héllo error closed",
       "0 cleän ,2 stop ,not found,invalid,<cleän>",
       "END returns|trouble",

@@ -69,6 +69,12 @@ object AppIO {
     AppIO.Host[BigInt](HostOp.Now, (r: HostReply) => AppIO.Pure[BigInt](replyNumber(r)))
   }
 
+  // Waits for this many milliseconds, or not at all if the number is not positive.
+  def sleepMillis(millis: BigInt): AppIO[Unit] = {
+    if (millis <= 0z) AppIO.Pure[Unit](Unit.Mk)
+    else AppIO.Host[Unit](HostOp.Ready([], [], millis), (r: HostReply) => AppIO.Pure[Unit](Unit.Mk))
+  }
+
   // Adds text to the end of a file and creates the file if needed.
   def appendFile(own path: String, own text: String): AppIO[Bool] = {
     AppIO.Host[Bool](HostOp.AppendFile(path, text), (r: HostReply) => AppIO.Pure[Bool](replyOk(r)))

@@ -1,0 +1,9 @@
+[project]
+name = "site-watch"
+src = "src"
+strict = true
+total = true
+
+[extract]
+targets = []
+out_dir = "dist"

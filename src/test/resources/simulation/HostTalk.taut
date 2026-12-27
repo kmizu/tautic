@@ -55,6 +55,9 @@ object HostTalk {
       val home <- getEnv("HOME")
       val shell <- getEnv("SHELL")
       val start <- currentMillis
+      sleepMillis(250)
+      sleepMillis(0)
+      sleepMillis(-5)
       val random <- randomBytes(3)
       val tooMany <- randomBytes(70000)
       val line <- readInput
