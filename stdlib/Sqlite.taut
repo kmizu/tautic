@@ -23,6 +23,7 @@ object Sqlite {
   foreign "sqlite3" type SqliteHandle closed by sqlite3_close
   foreign "sqlite3" type SqliteStatement closed by sqlite3_finalize
 
+  foreign "sqlite3" def sqlite3_initialize(): CInt
   // The flags 6 mean "read and write, and create the file if needed".
   foreign "sqlite3" def sqlite3_open_v2(path: String, out db: Option[SqliteHandle], flags: CInt = 6, vfs: CPointer = 0): CInt
   foreign "sqlite3" def sqlite3_close(own db: SqliteHandle): CInt
@@ -88,9 +89,7 @@ object Sqlite {
     sqliteCheck(db.clone, sqlite3_exec(db, sql))
   }
 
-  /** Opens the database in a file and creates it if needed. The path ":memory:" makes one that is gone at the
-    * end. Foreign keys are checked, and a call waits up to 5 seconds for other programs. */
-  def sqliteOpen(own path: String): AppIO[Result[DbError, SqliteHandle]] = {
+  def openHandle(own path: String): AppIO[Result[DbError, SqliteHandle]] = {
     dbThen[Pair[BigInt, Option[SqliteHandle]], SqliteHandle](sqliteCall[Pair[BigInt, Option[SqliteHandle]]](sqlite3_open_v2(path)),
       (opened: Pair[BigInt, Option[SqliteHandle]]) => opened match {
         case Pair.Mk(code, Option.None) => pure(Result.Err[DbError, SqliteHandle](DbError(s"${code}", "Cannot open the database", "")))
@@ -107,6 +106,13 @@ object Sqlite {
           }
         }
       })
+  }
+
+  /** Opens the database in a file and creates it if needed. The path ":memory:" makes one that is gone at the
+    * end. Foreign keys are checked, and a call waits up to 5 seconds for other programs. */
+  def sqliteOpen(own path: String): AppIO[Result[DbError, SqliteHandle]] = {
+    // Some builds of SQLite, such as one for Windows, crash without this call.
+    dbThen[BigInt, SqliteHandle](sqliteCall[BigInt](sqlite3_initialize()), (_: BigInt) => openHandle(path))
   }
 
   def sqliteClose(own db: SqliteHandle): AppIO[Unit] = {

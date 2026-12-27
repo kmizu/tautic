@@ -81,8 +81,14 @@ private[tooling] final class SimulatedDatabases(files: String => Option[String],
     reply.values.toList
   }
 
+  // `Sqlite.taut` explains the first call.
+  private def connect(path: String): List[AnyRef] = {
+    values(Initialize)
+    values(Open, path)
+  }
+
   private def using[A](path: String)(use: (BigInteger, List[AnyRef] => Unit) => A): Either[String, A] =
-    try values(Open, path) match {
+    try connect(path) match {
       case code :: (db: BigInteger) :: _ =>
         def check(reply: List[AnyRef]): Unit =
           if (!Set[AnyRef](Done, Row, End)(reply.head)) throw new IllegalStateException(values(Message, db).head.toString)
@@ -135,6 +141,7 @@ private[tooling] object SimulatedDatabases {
   // does not get it, because it could reach the memory of this process.
   private val Db = "ptr:SqliteHandle:sqlite3_close"
   private val Stmt = "ptr:SqliteStatement:sqlite3_finalize"
+  private val Initialize = "sqlite3 sqlite3_initialize i32"
   private val Open = s"sqlite3 sqlite3_open_v2 i32 str >?$Db =i32:6 =address:0"
   private val Close = s"sqlite3 sqlite3_close i32 own:$Db"
   private val Message = s"sqlite3 sqlite3_errmsg str $Db"
@@ -147,7 +154,7 @@ private[tooling] object SimulatedDatabases {
   private val Real = s"sqlite3 sqlite3_column_double f64 $Stmt i32"
   private val Text = s"sqlite3 sqlite3_column_text ?sized:str:i32:sqlite3_column_bytes $Stmt i32"
   private val Blob = s"sqlite3 sqlite3_column_blob ?sized:bytes:i32:sqlite3_column_bytes $Stmt i32"
-  private val Others = Set(Message, Execute, Prepare, Step, Width, Kind, Whole, Real, Text, Blob,
+  private val Others = Set(Initialize, Message, Execute, Prepare, Step, Width, Kind, Whole, Real, Text, Blob,
     s"sqlite3 sqlite3_extended_errcode i32 $Db",
     s"sqlite3 sqlite3_busy_timeout i32 $Db i32",
     s"sqlite3 sqlite3_total_changes i32 $Db",
