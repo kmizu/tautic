@@ -74,7 +74,7 @@ object LlvmCompiler {
           val exe = if (windows && !out.toString.toLowerCase.endsWith(".exe")) Paths.get(s"$out.exe") else out
           val ll = Paths.get(s"$out.ll")
           Files.writeString(ll, ir)
-          val link = List("-Wno-override-module", ll.toString, "-o", exe.toString) ++ (if (windows) List("-lshell32", "-lws2_32", "-ladvapi32", "-lsecur32", "-lcrypt32") else if (mac) Nil else List("-ldl")) ++
+          val link = List("-Wno-override-module", ll.toString, "-o", exe.toString) ++ (if (windows) List("-lshell32", "-lws2_32", "-ladvapi32", "-lsecur32", "-lcrypt32", "-lncrypt", "-lbcrypt") else if (mac) Nil else List("-ldl")) ++
             emitter.foreign.flags(windows)
           val (exit, log) = runtime.await() match {
             case (o, (0, _)) =>

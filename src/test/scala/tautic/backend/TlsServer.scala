@@ -8,7 +8,8 @@ import java.security.KeyStore
 import java.util.Base64
 import javax.net.ssl.{KeyManagerFactory, SSLContext, SSLSocket}
 
-/** A server for Tls.taut, with a certificate for "localhost" from an authority that nobody else trusts.
+/** A server for Tls.taut, with a certificate for "localhost" from an authority that nobody else trusts. Another
+  * certificate is between the two, and the server has to send it.
   * The first line of a connection says what the server does. */
 final class TlsServer(dir: Path, protocols: Array[String]) extends AutoCloseable {
   private val store = dir.resolve("server.p12")
@@ -22,9 +23,10 @@ final class TlsServer(dir: Path, protocols: Array[String]) extends AutoCloseable
   if (!Files.exists(store)) {
     val key = List("-keyalg", "RSA", "-keysize", "2048", "-validity", "300")
     keytool(List("-genkeypair", "-alias", "ca", "-dname", "CN=Tautic Test Authority", "-ext", "bc:c", "-ext", "ku:c=keyCertSign") ++ key*)
-    keytool(List("-genkeypair", "-alias", "server", "-signer", "ca", "-dname", "CN=localhost", "-ext", "san=dns:localhost",
+    keytool(List("-genkeypair", "-alias", "middle", "-signer", "ca", "-dname", "CN=Tautic Test Office", "-ext", "bc:c", "-ext", "ku:c=keyCertSign") ++ key*)
+    keytool(List("-genkeypair", "-alias", "server", "-signer", "middle", "-dname", "CN=localhost", "-ext", "san=dns:localhost",
       "-ext", "eku=serverAuth", "-ext", "ku:c=digitalSignature,keyEncipherment") ++ key*)
-    keytool("-genkeypair", "-alias", "second", "-dname", "CN=localhost", "-ext", "san=dns:localhost", "-ext", "bc:c",
+    keytool("-genkeypair", "-alias", "second", "-dname", "CN=localhost", "-ext", "san=dns:localhost", "-ext", "bc:c", "-ext", "eku=serverAuth",
       "-keyalg", "EC", "-groupname", "secp256r1", "-validity", "300")
   }
   private val keys = KeyStore.getInstance(store.toFile, "secret".toCharArray)
@@ -33,9 +35,11 @@ final class TlsServer(dir: Path, protocols: Array[String]) extends AutoCloseable
     s"-----BEGIN $kind-----\n${Base64.getMimeEncoder(64, "\n".getBytes).encodeToString(bytes)}\n-----END $kind-----\n").mkString)
   /** The certificate of the authority as a PEM file. */
   val authority: Path = pem("ca.pem", "CERTIFICATE", keys.getCertificate("ca").getEncoded)
-  /** For a server in Tautic: the certificate of the server and that of the authority, and the key. */
+  /** For a server in Tautic: the certificate of the server and those that lead to the authority, and the key. */
   val certificate: Path = pem("server.pem", "CERTIFICATE", keys.getCertificateChain("server").map(_.getEncoded)*)
   val key: Path = pem("server.key", "PRIVATE KEY", keys.getKey("server", "secret".toCharArray).getEncoded)
+  /** A key of the same kind that belongs to another certificate. */
+  val otherKey: Path = pem("other.key", "PRIVATE KEY", keys.getKey("middle", "secret".toCharArray).getEncoded)
   /** Another certificate for "localhost", which is its own authority, and its key. */
   val secondCertificate: Path = pem("second.pem", "CERTIFICATE", keys.getCertificate("second").getEncoded)
   val secondKey: Path = pem("second.key", "PRIVATE KEY", keys.getKey("second", "secret".toCharArray).getEncoded)
