@@ -9,10 +9,12 @@ python3 benchmarks/run.py                      # 全プログラムを10回ず�
 python3 benchmarks/run.py --only fib,sieve --runs 3
 python3 benchmarks/run.py --check              # 小さな入力で出力だけを照合
 python3 benchmarks/run.py --write              # RESULTS.md と results.json も更新
-python3 benchmarks/run.py --guard              # Tautic が大きく遅くなるか、メモリを大きく使えば失敗
+python3 benchmarks/run.py --guard              # Tautic が origin/main より大きく遅くなるか、メモリを大きく使えば失敗
 ```
 
-プルリクエストのたびに `--guard` を実行します。同じマシンで Tautic を Go、Rust と比べ、比が `results.json` よりも大きく悪くなると失敗します。上限は、1 つのプログラムで CPU 時間が 1.6 倍、メモリが 1.3 倍、全体の平均で 1.25 倍と 1.1 倍です。マシンによる違いがあるので、これより小さな悪化は見逃すことがあります。Go のメモリの最大値はガベージコレクションの時期で変わるので、メモリは Rust とだけ比べます。
+プルリクエストのたびに `--guard` を実行します。変更前と変更後のコンパイラで同じプログラムを作り、同じマシンで比べます。1 つのプログラムで CPU 時間が 1.3 倍、メモリが 1.2 倍を超えると失敗します。実行ファイルが変わらなかったプログラムは測りません。悪化が意図したものなら、`--write` で測り直して結果をコミットします。その場合、プログラムごとの悪化は表示だけになります。
+
+小さな悪化の積み重ねは、この比べ方では見つかりません。そのため、Go、Rust との比の全体の平均も `results.json` と比べます。上限は時間が 1.25 倍、メモリが 1.1 倍です。平均だけを使うのは、1 つのプログラムの比がプロセッサーの種類で大きく変わるからです。TLS のサーバーを足しただけのコミットで、CI のあるマシンの `listpipe` の比が記録の 2.3 倍になったことがあります。Go のメモリの最大値はガベージコレクションの時期で変わるので、メモリは Rust とだけ比べます。
 
 LinuxかmacOSで、Python 3.9、JDK 25、clang 15、Go 1.22、Rust 1.85（いずれもそれ以降）が必要です。階乗のプログラムのために、Cargoが `num-bigint` をダウンロードします。
 
