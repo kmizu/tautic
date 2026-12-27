@@ -1,0 +1,67 @@
+object HttpTogether {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Option.*
+  import Result.*
+  import Bytes.*
+  import AppIO.*
+  import Http.*
+  import HttpClient.*
+  import Simulation.*
+  import SimulateApp.*
+
+  // The arguments are the largest number of requests at the same time, the timeout, a file with certificates
+  // or "-", and addresses. Prints the results in the order of the addresses, and then the positions in the
+  // order in which the requests ended.
+
+  def show(own got: Result[String, HttpMessage]): String = {
+    got match {
+      case Result.Err(reason) => reason
+      case Result.Ok(m) => s"${httpStatus(m)} ${bytesSize(m.body)} ${getOrElse(bytesText(bytesSlice(m.body, 0, 20)), "?")}"
+    }
+  }
+
+  def requests(own addresses: List[String], timeout: BigInt, borrow roots: String): List[HttpFetch] = {
+    addresses match {
+      case [] => []
+      case address :: rest => {
+        val large = strEndsWith(address, "/echo")
+        val body = if (large) textBytes(strRepeat(30000, "0123456789")) else bytesEmpty
+        HttpFetch(if (large) "POST" else "GET", address, [], body, timeout, httpLimits, roots.clone) :: requests(rest, timeout, roots)
+      }
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      args match {
+        case limit :: timeout :: file :: addresses => do {
+          val roots <- readFile(file)
+          val all = requests(addresses, strToBigInt(timeout), getOrElse(roots, ""))
+          val most = strToBigInt(limit)
+          val results <- httpSendAll(all.clone, most)
+          printLine(strJoin("\n", map((fetched: HttpFetched) => show(fetched.result), results)))
+          val order <- httpSendEach(all, most, "ended:", (seen: String, fetched: HttpFetched) => do {
+            val now <- currentMillis
+            pure(if (fetched.started <= fetched.ended && fetched.ended <= now) s"${seen} ${fetched.index}" else "wrong times")
+          })
+          printLine(order)
+        }
+        case _ => printLine("usage")
+      }
+    }
+  }
+
+  def printBoth: AppIO[Unit] = {
+    do {
+      val results <- httpSendAll([fetchOf("GET", "http://a.example/"), fetchOf("GET", "http://b.example/")], 2)
+      printLine(strJoin(", ", map((fetched: HttpFetched) => show(fetched.result), results)))
+    }
+  }
+
+  // Also a simulated computer dials in the background.
+  property simulated:
+    simulateApp(printBoth, simWorld.copy(peers = [simPeer("a.example", 80, "HTTP/1.1 204 No Content\r\n\r\n")])).world.stdout === "204 0 , refused\n" = by { refl }
+}

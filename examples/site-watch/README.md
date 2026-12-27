@@ -15,6 +15,7 @@ The settings are JSON. Only `database` and `sites` are needed, with a name and a
   "every": "1m",
   "timeout": "10s",
   "failures": 2,
+  "together": 10,
   "webhook": "https://chat.example.com/hooks/42",
   "sites": [
     {"name": "home", "url": "https://example.com/", "contains": "Example"},
@@ -23,7 +24,7 @@ The settings are JSON. Only `database` and `sites` are needed, with a name and a
 }
 ```
 
-A site is good when it answers with `status`, which is 200 if it is left out, and the text contains `contains`. After `failures` failed checks in a row, 2 if left out, the site counts as down. The webhook gets a notice when a site goes down and when it is back:
+A site is good when it answers with `status`, which is 200 if it is left out, and the text contains `contains`. After `failures` failed checks in a row, 2 if left out, the site counts as down. Up to `together` sites are checked at the same time, 10 if left out, so a slow site does not hold up the others. The webhook gets a notice when a site goes down and when it is back:
 
 ```json
 {"site":"home","state":"down","at":"2026-12-27T00:43:38.254Z","detail":"status 500"}
@@ -63,6 +64,5 @@ A check, the new state of the site and the notice are stored in one transaction.
 
 ## Limits
 
-- The sites are checked one after the other. If many of them do not answer, a round can take longer than `every`.
 - Redirects are not followed. Such an answer has a status like 301.
 - Old checks are never deleted.

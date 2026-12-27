@@ -71,6 +71,23 @@ object NetEffect {
     Eff.Host[E, Result[String, Unit]](HostOp.StartTls(connection.socket, host, roots, timeout), prove, (r: HostReply) => Eff.Pure[E, Result[String, Unit]](doneReply(r)))
   }
 
+  /** Starts to connect and returns at once, so that a program can open many connections at the same time.
+   *  With `secure`, the connection also becomes private, as after `netStartTlsWith`. The timeout is for all of it.
+   *  `netReady` reports the connection in `writing` when this is over, also after a failure. Then call
+   *  `netDialed`. Before that, only `netReady`, `netDialed` and `netClose` take the connection. */
+  def netDial[E](own host: String, port: BigInt, secure: Bool, own roots: String, timeout: BigInt): Eff[E, Result[String, Connection]]
+    requires (HasEff[Network](E)) = {
+    Eff.Host[E, Result[String, Connection]](HostOp.Dial(host, port, secure, roots, timeout), prove, (r: HostReply) => Eff.Pure[E, Result[String, Connection]](dialReply(r)))
+  }
+
+  /** The result of `netDial`: the connection with its peer, or why it failed, and then it is closed. The
+   *  failure is "pending" if the system still works on it. */
+  def netDialed[E](borrow connection: Connection): Eff[E, Result[String, Connection]]
+    requires (HasEff[Network](E)) = {
+    val socket = connection.socket
+    Eff.Host[E, Result[String, Connection]](HostOp.Dialed(socket), prove, (r: HostReply) => Eff.Pure[E, Result[String, Connection]](dialedReply(socket, r)))
+  }
+
   /** Ends a connection after the bytes that were sent. */
   def netClose[E](own connection: Connection): Eff[E, Unit]
     requires (HasEff[Network](E)) = {
