@@ -6,9 +6,11 @@ import tautic.platform.Path
   *
   * The empty name stands for the project itself, whose names and those of the standard
   * library stay as written. A build has one version of each package.
+  *
+  * `outdated` says that the project needs another version of Tautic. No file of the project is checked then.
   */
 final case class Packages(project: Option[Path], sources: Map[String, Path], uses: Map[String, Set[String]],
-                          problem: Option[String] = None) {
+                          problem: Option[String] = None, outdated: Option[String] = None) {
   /** The package that owns a file, or the empty name. */
   def owner(file: Path): String =
     if (sources.isEmpty) ""

@@ -482,7 +482,7 @@ object Parser {
     // Other files select fields by name, so a field cannot share a private name.
     private def rejectPrivateFields(fields: List[(String, Span)]): Unit =
       fields.find(f => LocalNames.isPrivate(f._1)).foreach { (name, at) =>
-        fail("P091", s"Rename the field '${LocalNames.readable(name)}'. This file has a private declaration with the same name", at)
+        fail("P097", s"Rename the field '${LocalNames.readable(name)}'. This file has a private declaration with the same name", at)
       }
 
     /** A trait is a case class whose values can be left out where a parameter says `using`. */
@@ -1015,12 +1015,12 @@ object Parser {
         val valueBinders = parseRepeatedParenBinders()
         val allBinders = typeBinders ++ valueBinders
         if (allBinders.isEmpty) {
-          fail("P007", "Expected parameter list after 'forall'")
+          fail("P009", "Expected parameter list after 'forall'")
         }
         if (current.kind == TokenKind.FatArrow || current.kind == TokenKind.ThinArrow || current.kind == TokenKind.Comma) {
           advance()
         } else {
-          fail("P008", "Expected '=>' or '->' after forall binders")
+          fail("P010", "Expected '=>' or '->' after forall binders")
         }
         val body = parseArrow()
         return SurfaceExpr.ArrowExpr(allBinders, body, alwaysPi = true, start.span.merge(body.span))
@@ -1050,7 +1050,7 @@ object Parser {
         return SurfaceExpr.ArrowExpr(binders, body, alwaysPi, start.merge(body.span))
       }
 
-      fail("P008", "Expected an arrow binder")
+      fail("P009", "Expected an arrow binder")
     }
 
     private def looksLikeArrowParamList(): Boolean = {

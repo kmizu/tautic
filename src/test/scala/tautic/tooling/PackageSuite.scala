@@ -272,6 +272,33 @@ class PackageSuite extends FunSuite {
     assert(hover.contains("def combine") && !hover.contains("$"), hover)
   }
 
+  dir.test("a project or package can need a newer Tautic") { d =>
+    val hello = Map("Main" -> "object Main {\n  import Prelude.*\n  def one: BigInt = { 1z }\n}")
+    val current = project(d.resolve("current"), s"tautic = \"${tautic.Main.Version.takeWhile(_ != '-')}\"", hello)
+    ok(main(current))
+    val newer = project(d.resolve("newer"), "tautic = \"999.0.0\"", hello)
+    val problem = Elaborator.checkFile(main(newer), ElabEnv(searchPaths = stdlib)).left.toOption.get
+    assertEquals(problem.code, "E131")
+    assert(problem.message.contains("'newer'") && problem.message.contains("needs Tautic 999.0.0 or later"), problem.message)
+    assert(PackageStore.fetch(newer).left.exists(_.contains("needs Tautic 999.0.0")))
+
+    val user = project(d.resolve("user"), "[dependencies]\nnewer = { path = \"../newer\" }",
+      Map("Main" -> "object Main {\n  import Prelude.*\n  import newer.Main as N\n  def two: BigInt = { N.one }\n}"))
+    assert(errors(main(user)).head.contains("needs Tautic 999.0.0"), errors(main(user)).toString)
+
+    val unclear = project(d.resolve("unclear"), "tautic = \"newest\"", hello)
+    assert(errors(main(unclear)).head.contains("must be a version"), errors(main(unclear)).toString)
+  }
+
+  test("versions of Tautic are compared as numbers") {
+    def outdated(wanted: String, current: String) =
+      PackageStore.outdated(ProjectConfig(tautic = Some(wanted)), Path.of("p"), current).isDefined
+    assert(!outdated("0.9.0", "0.10.0"))
+    assert(outdated("0.10.0", "0.9.9"))
+    assert(!outdated("0.2.0", "0.2.0-SNAPSHOT"))
+    assert(!outdated("0.2.0", "1.0.0"))
+  }
+
   test("a file outside a project has no packages") {
     assertEquals(PackageStore.of(Path.of("stdlib", "Nat.taut").toAbsolutePath).sources, Packages.none.sources)
   }

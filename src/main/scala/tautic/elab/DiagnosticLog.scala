@@ -8,13 +8,23 @@ import tautic.util.{Diagnostic, Span}
  * Collects the errors of one check, so a file reports every independent mistake at once.
  *
  * A declaration that uses a name from a failed one is skipped: its own errors would
- * mostly repeat the first mistake. A check that logged anything never succeeds.
+ * mostly repeat the first mistake. A check that logged an error never succeeds.
+ *
+ * It also collects the warnings about `file`, but not those about the files that it imports.
  */
-final class DiagnosticLog {
+final class DiagnosticLog(file: String) {
   private val found = mutable.ListBuffer.empty[Diagnostic]
+  private val doubts = mutable.LinkedHashSet.empty[Diagnostic]
   private val broken = mutable.Set.empty[String]
 
   def all: List[Diagnostic] = found.toList
+
+  /** The warnings in source order. */
+  def warnings: List[Diagnostic] = doubts.toList.sortBy(_.span.start.offset)
+
+  // An expression can be elaborated more than once.
+  private[elab] def warn(diagnostic: Diagnostic): Unit =
+    if (diagnostic.span.file == file) doubts += LocalNames.readable(diagnostic)
 
   private[elab] def add(diagnostic: Diagnostic): Unit = {
     // An error inside an object or import reaches the enclosing declaration too.

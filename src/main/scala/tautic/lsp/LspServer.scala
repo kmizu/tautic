@@ -551,7 +551,7 @@ final class LspServer(searchPaths: List[Path]) {
       module <- surface.left.map(List(_))
       ds <- parsed
       env = imports.load(uri, module, ds, initEnv.in(module, docPaths.distinct))
-      result <- Elaborator.collectErrors(env)(Elaborator.elaborateDecls(_, ds))
+      result <- Elaborator.collectErrors(env, fileName)(Elaborator.elaborateDecls(_, ds))
     } yield result
     checked match {
       case Left(errors) =>
@@ -574,6 +574,7 @@ final class LspServer(searchPaths: List[Path]) {
         val ownership = new Ownership(fileName, env, parsedDecls ++ imported, definitions)
         docs(uri) = DocState(uri, fileName, text, operators,
           surface.toOption.map(_.symbolReferences).getOrElse(Vector.empty), Some(env), definitions, true, info, names, Some(ownership))
+        diags ++= env.warnings.map(diagnosticToLsp(_, None))
         if (settings.severity.nonEmpty) diags ++= ownership.errors.map(e => diagnosticToLsp(shown(e), None))
         // Publish informational diagnostics for open `?holes` with tactic suggestions
         for (h <- env.holes if h.span.file == fileName) {

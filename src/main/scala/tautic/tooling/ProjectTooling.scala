@@ -17,7 +17,9 @@ final case class ProjectConfig(
   outDir: String = "dist",
   extraSearchPaths: List[String] = Nil,
   /** Let a strict check accept the axioms of `Classical`. */
-  classical: Boolean = false
+  classical: Boolean = false,
+  /** The oldest version of Tautic that can check the project. */
+  tautic: Option[String] = None
 )
 
 final case class FileCheckOutcome(
@@ -33,15 +35,23 @@ final case class FileCheckOutcome(
   diagnostics: List[Diagnostic],
   elapsedMs: Long
 ) {
-  def diagnostic: Option[Diagnostic] = diagnostics.headOption
+  private def warnings: List[Diagnostic] = diagnostics.filter(_.severity == Diagnostic.Severity.Warning)
+  private def errors: List[Diagnostic] = diagnostics.diff(warnings)
+
+  /** The first error. */
+  def diagnostic: Option[Diagnostic] = errors.headOption
 
   /** One line per error, without source excerpts. */
   def errorLines: List[String] =
-    if (diagnostics.isEmpty) List("failed")
-    else diagnostics.map { d =>
-      val at = if (d.span.start.line > 0) s"${d.span.start.line}:${d.span.start.col}: " else ""
-      s"$at${d.code}: ${d.message}"
-    }
+    if (errors.isEmpty) List("failed") else errors.map(line)
+
+  /** One line per warning, without source excerpts. */
+  def warningLines: List[String] = warnings.map(w => s"warning: ${line(w)}")
+
+  private def line(d: Diagnostic): String = {
+    val at = if (d.span.start.line > 0) s"${d.span.start.line}:${d.span.start.col}: " else ""
+    s"$at${d.code}: ${d.message}"
+  }
 
   private[tautic] def errorFields: List[(String, Json)] = List(
     "error" -> diagnostic.map(d => Json.Str(s"${d.code}: ${d.message}")).getOrElse(Json.Null),
@@ -167,6 +177,7 @@ object ProjectTooling {
               case ("project" | "", "strict")     => cfg = cfg.copy(strict = !rawVal.equalsIgnoreCase("false"))
               case ("project" | "", "total")      => cfg = cfg.copy(total = !rawVal.equalsIgnoreCase("false"))
               case ("project" | "", "classical")  => cfg = cfg.copy(classical = rawVal.equalsIgnoreCase("true"))
+              case ("project" | "", "tautic")     => cfg = cfg.copy(tautic = Some(unquote(rawVal)))
               case ("project" | "", "paths")      => cfg = cfg.copy(extraSearchPaths = parseStringList(rawVal))
               case ("extract", "targets")         => cfg = cfg.copy(extractTargets = parseStringList(rawVal).map(_.toLowerCase))
               case ("extract", "out_dir" | "out") => cfg = cfg.copy(outDir = unquote(rawVal))
@@ -225,6 +236,7 @@ object ProjectTooling {
       s"""[project]
          |name = "$projectName"
          |src = "src"
+         |tautic = "${tautic.Main.Version.takeWhile(_ != '-')}"
          |strict = true
          |total = true
          |
@@ -357,7 +369,7 @@ object ProjectTooling {
           isTotal = partials.isEmpty,
           axiomsUsed = axioms,
           partialFunctions = partials,
-          diagnostics = diagOpt.toList,
+          diagnostics = diagOpt.toList ++ env.warnings,
           elapsedMs = elapsedMs
         )
       case Left(errors) =>
@@ -423,7 +435,7 @@ object ProjectTooling {
             isTotal = partials.isEmpty,
             axiomsUsed = axioms,
             partialFunctions = partials,
-            diagnostics = Nil,
+            diagnostics = env.warnings,
             elapsedMs = elapsedMs
           )
           if (ok) {
@@ -472,6 +484,7 @@ object ProjectTooling {
             println(s"  [FAIL] ${out.file}")
             out.errorLines.foreach(line => println(s"         $line"))
           }
+          out.warningLines.foreach(line => println(s"         $line"))
         }
         val status = if (batch.total == 0) s"No .taut sources under $targetPath."
           else if (batch.failed == 0) s"All ${batch.total} file(s) verified."

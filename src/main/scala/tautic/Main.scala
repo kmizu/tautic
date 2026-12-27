@@ -596,6 +596,7 @@ object Main {
           println(s"  [FAIL] ${f.file}")
           f.errorLines.foreach(line => println(s"         $line"))
         }
+        f.warningLines.foreach(line => println(s"         $line"))
       }
       if (report.artifacts.nonEmpty) {
         println("\nExtracted artifacts:")
@@ -830,6 +831,7 @@ object Main {
             "axiomsUsed" -> Json.Arr(axioms.toList.sorted.map(Json.Str(_))),
             "isAxiomFree" -> Json.Bool(axioms.isEmpty),
             "isTotal" -> Json.Bool(partials.isEmpty),
+            "diagnostics" -> Json.Arr(env.warnings.map(_.toJson)),
             "contracts" -> Json.Arr(env.contractPostconditions.keys.toList.sorted.map(Json.Str(_))),
             "holes" -> Json.Arr(env.holes.map(_.toJson(env.kernelEnv)))
           )
@@ -845,12 +847,14 @@ object Main {
             "partialFunctions" -> Json.Arr(partials.toList.sorted.map(Json.Str(_))),
             "isAxiomFree" -> Json.Bool(axioms.isEmpty),
             "isTotal" -> Json.Bool(partials.isEmpty),
+            "diagnostics" -> Json.Arr(env.warnings.map(_.toJson)),
             "directives" -> Json.Arr(env.directives.map(_.toJson)),
             "holes" -> Json.Arr(env.holes.map(_.toJson(env.kernelEnv)))
           )
           println(out.pretty)
         } else {
           env.directives.foreach(d => println(s"[#${d.directive}] ${d.output}"))
+          env.warnings.foreach(w => System.err.println(formatDiagnostic(w)))
           if (strictFailed) {
             System.err.println(
               s"STRICT CHECK FAILED: '${filePath}' uses axiom(s): ${rejected.mkString(", ")}"
@@ -1102,7 +1106,8 @@ object Main {
               "properties" -> Json.Num(o.properties),
               "isAxiomFree" -> Json.Bool(o.isAxiomFree),
               "isTotal" -> Json.Bool(o.isTotal),
-              "elapsedMs" -> Json.Num(o.elapsedMs.toDouble)
+              "elapsedMs" -> Json.Num(o.elapsedMs.toDouble),
+              "diagnostics" -> Json.Arr(o.diagnostics.map(_.toJson))
             )
           else
             Json.Obj(List(
@@ -1125,6 +1130,7 @@ object Main {
             println(s"  [FAIL        ] ${o.file}")
             o.errorLines.foreach(line => println(s"                 $line"))
           }
+          o.warningLines.foreach(line => println(s"                 $line"))
         }
         println(s"\nVerified ${files.length} file(s); status: ${if (allPassed) "ALL PASSED" else "FAILED"}")
     }

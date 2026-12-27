@@ -56,6 +56,8 @@ final class AgentTools(stdlib: Option[Path]) {
       else if (axioms.nonEmpty) s"OK, but not fully proved. Depends on: ${axioms.mkString(", ")}"
       else "OK: verified without axioms")
     if (partial.nonEmpty) out += s"Not proved to terminate: ${partial.mkString(", ")}"
+    env.warnings.take(ErrorLimit).foreach(w => out += clip(w.formatHuman(Some(input.content)).trim, GoalLimit))
+    if (env.warnings.size > ErrorLimit) out += s"${env.warnings.size - ErrorLimit} more warning(s)"
     env.directives.filter(_.span.file == input.file).foreach(d =>
       out += s"${d.span.start.line}: #${d.directive} ${clip(d.output, GoalLimit)}")
     holes.foreach(h => out += describe(h, env))
@@ -238,7 +240,7 @@ final class AgentTools(stdlib: Option[Path]) {
 
   private def elaborate(input: Input, holes: Boolean): ElabEnv = {
     val initial = ElabEnv(searchPaths = input.paths, holeCollectionMode = holes)
-    Elaborator.collectErrors(initial)(Elaborator.checkSource(input.file, input.content, _))
+    Elaborator.collectErrors(initial, input.file)(Elaborator.checkSource(input.file, input.content, _))
       .fold(errors => stop(report(errors, input)), identity)
   }
 
