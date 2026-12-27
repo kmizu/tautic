@@ -1,0 +1,57 @@
+object Tries {
+  import Prelude.*
+  import List.*
+
+  // Limits how often an address can try a password. Each try takes a third of a second, so the list stays
+  // short enough to search it from the start.
+
+  /** The tries of an address since the time `since`. */
+  case class Tried(address: String, since: BigInt, count: BigInt)
+
+  def tryLimit: BigInt = { 10 }
+
+  /** 15 minutes. */
+  def tryPeriod: BigInt = { 900000 }
+
+  def triesOf(borrow tries: List[Tried], borrow address: String, now: BigInt): BigInt = {
+    tries match {
+      case [] => 0
+      case t :: rest => if (t.address == address && now < t.since + tryPeriod) t.count else triesOf(rest, address, now)
+    }
+  }
+
+  def mayTry(borrow tries: List[Tried], borrow address: String, now: BigInt): Bool = { triesOf(tries, address, now) < tryLimit }
+
+  /** Forgets this address and every period that is over. */
+  def without(own tries: List[Tried], borrow address: String, now: BigInt): List[Tried] = {
+    tries match {
+      case [] => []
+      case t :: rest => if (t.address == address || t.since + tryPeriod <= now) without(rest, address, now) else t :: without(rest, address, now)
+    }
+  }
+
+  def startOf(borrow tries: List[Tried], borrow address: String, now: BigInt): BigInt = {
+    tries match {
+      case [] => now
+      case t :: rest => if (t.address == address && now < t.since + tryPeriod) t.since else startOf(rest, address, now)
+    }
+  }
+
+  def countTry(own tries: List[Tried], borrow address: String, now: BigInt): List[Tried] = {
+    val since = startOf(tries, address, now)
+    val count = triesOf(tries, address, now)
+    Tried(address.clone, since, count + 1) :: without(tries, address, now)
+  }
+
+  def tryAt(own times: List[BigInt], own tries: List[Tried]): List[Tried] = {
+    times match {
+      case [] => tries
+      case now :: rest => tryAt(rest, countTry(tries, "a", now))
+    }
+  }
+
+  property tenTries: mayTry(tryAt([0, 1, 2, 3, 4, 5, 6, 7, 8], []), "a", 9) === true = by { refl }
+  property noEleventhTry: mayTry(tryAt([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], []), "a", 899999) === false = by { refl }
+  property otherAddress: mayTry(tryAt([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], []), "b", 10) === true = by { refl }
+  property laterAgain: mayTry(tryAt([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], []), "a", 900000) === true = by { refl }
+}

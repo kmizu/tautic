@@ -61,6 +61,7 @@ object HostTalk {
       sleepMillis(-5)
       val random <- randomBytes(3)
       val tooMany <- randomBytes(70000)
+      val more <- randomBytes(300)
       val line <- readInput
       val end <- readInput
       printError("trouble")
@@ -68,6 +69,7 @@ object HostTalk {
       val wrong <- setExitCode(300)
       printLine(maybe(home) ++ " " ++ maybe(shell) ++ " " ++ bigIntToString(start) ++ " " ++ maybe(line) ++ " " ++ maybe(end) ++ yes(code) ++ yes(wrong))
       printLine((random match { case Option.None => "none" case Option.Some(b) => bigIntToString(bytesGet(b, 2)) }) ++
+        (more match { case Option.None => "none" case Option.Some(b) => " " ++ bigIntToString(bytesGet(b, 0)) ++ " " ++ bigIntToString(bytesGet(b, 299)) ++ " " }) ++
         (tooMany match { case Option.None => "none" case Option.Some(_) => "some" }))
     }
   }

@@ -1,0 +1,108 @@
+object Pages {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Option.*
+  import Sequence.*
+  import Web.*
+  import Store.*
+
+  // The two pages. Every text of a user goes through `safeText` or an attribute, which escape it.
+
+  def style: String = {
+    "body{font:16px/1.5 system-ui,sans-serif;max-width:38rem;margin:2rem auto;padding:0 1rem;color:#1c1c1c;background:#fff}" ++
+    "h1{font-size:1.5rem}h2{font-size:1.125rem;margin-top:2rem}" ++
+    "form{margin:0}label{display:block;margin:.75rem 0 .25rem}" ++
+    "input{font:inherit;padding:.4rem .6rem;border:1px solid #767676;border-radius:6px;box-sizing:border-box;width:100%}" ++
+    "button{font:inherit;padding:.4rem .8rem;border:1px solid #767676;border-radius:6px;background:#f2f2f2;color:inherit;cursor:pointer}" ++
+    ".main{margin-top:1rem;background:#1d4ed8;border-color:#1d4ed8;color:#fff}" ++
+    "header,li,.add{display:flex;gap:.5rem;align-items:center}header h1,li span{flex:1;overflow-wrap:anywhere;min-width:0}" ++
+    "ul{list-style:none;padding:0}li{padding:.5rem 0;border-bottom:1px solid #ddd}.done{color:#595959;text-decoration:line-through}" ++
+    ".problem{color:#b00020}"
+  }
+
+  def element(own tag: String, own children: List[Html]): Html = { Html.Elem(tag, [], htmlAll(children)) }
+
+  def withClass(own tag: String, own name: String, own children: List[Html]): Html = {
+    Html.Elem(tag, [HtmlAttr("class", name)], htmlAll(children))
+  }
+
+  def page(borrow title: String, own body: List[Html]): String = {
+    "<!DOCTYPE html>" ++ renderHtml(Html.Elem("html", [HtmlAttr("lang", "en")], htmlAll([
+      element("head", [
+        Html.Elem("meta", [HtmlAttr("charset", "utf-8")], Html.Empty),
+        Html.Elem("meta", [HtmlAttr("name", "viewport"), HtmlAttr("content", "width=device-width, initial-scale=1")], Html.Empty),
+        element("title", [safeText(title)]),
+        element("style", [Html.Text(style)])
+      ]),
+      element("body", body)
+    ])))
+  }
+
+  def input(own id: String, own name: String, own kind: String, own hint: String): Html = {
+    Html.Elem("input", [HtmlAttr("id", id), HtmlAttr("name", name), HtmlAttr("type", kind), HtmlAttr("autocomplete", hint), HtmlAttr("required", "")], Html.Empty)
+  }
+
+  def labelFor(own id: String, borrow text: String): Html = { Html.Elem("label", [HtmlAttr("for", id)], safeText(text)) }
+
+  def form(own action: String, own children: List[Html]): Html = {
+    Html.Elem("form", [HtmlAttr("method", "post"), HtmlAttr("action", action)], htmlAll(children))
+  }
+
+  def mainButton(borrow text: String): Html = { withClass("button", "main", [safeText(text)]) }
+
+  def signInPage(borrow problem: String): String = {
+    page("Sign in", [
+      safeH1("Private tasks"),
+      if (isEmpty(problem)) Html.Empty else Html.Elem("p", [HtmlAttr("class", "problem"), HtmlAttr("role", "alert")], safeText(problem)),
+      element("h2", [safeText("Sign in")]),
+      form("/sign-in", [
+        labelFor("name", "Name"), input("name", "name", "text", "username"),
+        labelFor("password", "Password"), input("password", "password", "password", "current-password"),
+        mainButton("Sign in")
+      ]),
+      element("h2", [safeText("New here?")]),
+      form("/register", [
+        labelFor("new-name", "Name"), input("new-name", "name", "text", "username"),
+        labelFor("new-password", "Password with at least 8 characters"), input("new-password", "password", "password", "new-password"),
+        mainButton("Register")
+      ])
+    ])
+  }
+
+  /** A button that sends the number of a task. `label` tells a screen reader which task it belongs to. */
+  def taskButton(own action: String, id: BigInt, borrow text: String, own label: String): Html = {
+    form(action, [
+      Html.Elem("input", [HtmlAttr("type", "hidden"), HtmlAttr("name", "task"), HtmlAttr("value", bigIntToString(id))], Html.Empty),
+      Html.Elem("button", [HtmlAttr("aria-label", label)], safeText(text))
+    ])
+  }
+
+  def taskItem(own task: Task): Html = {
+    val text = task.text.clone
+    element("li", [
+      if (task.done) withClass("span", "done", [safeText(text)]) else element("span", [safeText(text)]),
+      if (task.done) taskButton("/tasks/open", task.id, "Reopen", "Reopen " ++ text) else taskButton("/tasks/done", task.id, "Done", "Done: " ++ text),
+      taskButton("/tasks/delete", task.id, "Delete", "Delete " ++ text)
+    ])
+  }
+
+  def tasksPage(borrow name: String, own tasks: List[Task]): String = {
+    val none = listSize(tasks) == 0
+    page("Private tasks", [
+      element("header", [safeH1("Tasks of " ++ name), form("/sign-out", [element("button", [safeText("Sign out")])])]),
+      form("/tasks", [
+        labelFor("text", "New task"),
+        withClass("div", "add", [input("text", "text", "text", "off"), element("button", [safeText("Add")])])
+      ]),
+      if (none) safeP("Nothing to do.") else element("ul", map(taskItem, tasks))
+    ])
+  }
+
+  def problemPage(borrow problem: String): String = {
+    page("Problem", [safeH1("That did not work"), safeP(problem), element("p", [link("/", "Back to the tasks")])])
+  }
+
+  property textsAreEscaped: renderHtml(taskItem(Task(1, "<b>", true))) ===
+    "<li><span class=\"done\">&lt;b&gt;</span><form method=\"post\" action=\"/tasks/open\"><input type=\"hidden\" name=\"task\" value=\"1\"></input><button aria-label=\"Reopen &lt;b&gt;\">Reopen</button></form><form method=\"post\" action=\"/tasks/delete\"><input type=\"hidden\" name=\"task\" value=\"1\"></input><button aria-label=\"Delete &lt;b&gt;\">Delete</button></form></li>" = by { refl }
+}

@@ -10,8 +10,8 @@ object Hash {
   // =========================================================================
   // SHA-256 (FIPS 180-4) and HMAC (RFC 2104). A byte is a BigInt from 0 to 255.
   //
-  // `tautic run` and JARs compute sha256, hmacSha256 and pbkdf2Sha256 with Java. Proofs and LLVM output
-  // use the definitions.
+  // Programs compute sha256, hmacSha256 and pbkdf2Sha256 with Java, or with C in LLVM output. Proofs use
+  // the definitions.
   // =========================================================================
 
   case class Sha256State(a: BigInt, b: BigInt, c: BigInt, d: BigInt, e: BigInt, f: BigInt, g: BigInt, h: BigInt)
@@ -158,7 +158,7 @@ object Hash {
   }
 
   /** PBKDF2 (RFC 8018) with HMAC-SHA-256: a key of 32 bytes from a password. More rounds
-    * make guessing slower. LLVM output needs about 25 microseconds for each. */
+    * make guessing slower. A million of them take about half a second. */
   @ground
   def pbkdf2Sha256(own password: List[BigInt], own salt: List[BigInt], rounds: BigInt): List[BigInt] = {
     val first = hmacSha256(password.clone, salt ++ [0z, 0z, 0z, 1z])
