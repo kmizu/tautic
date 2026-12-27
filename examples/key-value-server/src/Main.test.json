@@ -1,0 +1,17 @@
+[
+  {
+    "name": "refuses a file that is not a log",
+    "args": ["notes.txt"],
+    "files": {"notes.txt": "Buy milk\n"},
+    "stdout": "",
+    "stderr": "notes.txt is not a log of this program\n",
+    "exitCode": 1,
+    "expectFiles": {"notes.txt": "Buy milk\n"}
+  },
+  {
+    "name": "explains its arguments",
+    "stdout": "",
+    "stderr": "usage: key-value-server LOG [PORT]\n",
+    "exitCode": 1
+  }
+]

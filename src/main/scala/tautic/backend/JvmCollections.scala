@@ -58,6 +58,12 @@ private[backend] object JvmCollections {
     "dictHas" -> { case (_, List(d, k)) => bool(s"$d.contains($k)") },
     "dictPut" -> { case (_, List(d, k, value)) => s"$d.put($k, $value)" },
     "dictUpdate" -> { case (_, List(d, k, first, change)) => s"$d.update($k, $first, $change)" },
+    "dictAlter" -> { case (List(t, _), List(d, k, change)) =>
+      s"""val old = $d.get($k) match { case scala.Some(v) => ${some(t, "v")} case _ => Option.None[$t]() }
+         |    $change(old) match {
+         |      case Pair(Option.Some(v), result) => Pair($d.put($k, v), result)
+         |      case Pair(_, result) => Pair($d.remove($k), result)
+         |    }""".stripMargin },
     "dictRemove" -> { case (_, List(d, k)) => s"$d.remove($k)" },
     "dictSize" -> { case (_, List(d)) => s"scala.BigInt($d.size)" },
     "dictToList" -> { case (List(t), List(d)) =>

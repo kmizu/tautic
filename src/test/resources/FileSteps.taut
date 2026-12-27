@@ -1,0 +1,36 @@
+object FileSteps {
+  import Prelude.*
+  import Bytes.*
+  import AppIO.*
+
+  // The operations that replace a file without ever leaving half of it.
+
+  def answer(ok: Bool): String = { if (ok) "yes " else "no " }
+  def shown(own found: Option[Bytes]): String = {
+    found match { case Option.None => "none" case Option.Some(bytes) => strJoin(",", map((n: BigInt) => bigIntToString(n), bytesToList(bytes))) }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      val dir = args match { case [] => "." case first :: _ => first }
+      val one = dir.clone ++ "/new/é.log"
+      val two = dir.clone ++ "/two"
+      val a <- appendBytes(one.clone, bytesOf([0, 255]))
+      val b <- appendBytes(one.clone, bytesOf([10, 13]))
+      val c <- appendBytes(one.clone, bytesEmpty)
+      val d <- appendBytes(dir.clone ++ "/new", bytesOf([1]))
+      printLine(answer(a) ++ answer(b) ++ answer(c) ++ answer(d))
+      val old <- writeFile(two.clone, "old and longer")
+      val e <- syncFile(one.clone)
+      val f <- syncFile(dir.clone ++ "/missing")
+      val g <- moveFile(one.clone, two.clone)
+      val h <- moveFile(one.clone, two.clone)
+      val i <- moveFile(two.clone, dir ++ "/missing/two")
+      printLine(answer(old) ++ answer(e) ++ answer(f) ++ answer(g) ++ answer(h) ++ answer(i))
+      val gone <- readBytes(one)
+      val here <- readBytes(two)
+      printLine(shown(gone) ++ " " ++ shown(here))
+    }
+  }
+}

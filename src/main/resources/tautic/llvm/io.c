@@ -8,7 +8,7 @@ extern const int32_t taut_main_kind,
   taut_tag_io_CompareReplace, taut_tag_io_FoldLines, taut_tag_io_ReadBoth, taut_tag_io_StreamGroup, taut_tag_io_Local,
   taut_tag_io_Host, taut_tag_host_ReadInput, taut_tag_host_PrintError, taut_tag_host_SetExitCode, taut_tag_host_GetEnv,
   taut_tag_host_Now, taut_tag_host_AppendFile, taut_tag_host_DeleteFile, taut_tag_host_ListFiles,
-  taut_tag_host_ReadBytes, taut_tag_host_ReadLines, taut_tag_host_WriteBytes, taut_tag_host_RandomBytes, taut_tag_host_Connect,
+  taut_tag_host_ReadBytes, taut_tag_host_ReadLines, taut_tag_host_WriteBytes, taut_tag_host_AppendBytes, taut_tag_host_MoveFile, taut_tag_host_SyncFile, taut_tag_host_RandomBytes, taut_tag_host_Connect,
   taut_tag_host_Listen, taut_tag_host_Accept, taut_tag_host_Receive, taut_tag_host_Send, taut_tag_host_SendSome, taut_tag_host_Ready, taut_tag_host_Close, taut_tag_host_StartTls, taut_tag_host_ServeTls, taut_tag_host_Dial, taut_tag_host_Dialed, taut_tag_host_Run, taut_tag_host_CallC,
   taut_tag_reply_Failed, taut_tag_reply_Texts, taut_tag_reply_Data, taut_tag_reply_Values,
   taut_tag_value_Number, taut_tag_value_Text, taut_tag_value_Data, taut_tag_value_Null;
@@ -361,9 +361,9 @@ static V taut_request(V op) {
     FILES_WRITE();
     ok = taut_write(f[0], f[1], 1);
     FILES_WRITE_END();
-  } else if (tag == taut_tag_host_WriteBytes) {
+  } else if (tag == taut_tag_host_WriteBytes || tag == taut_tag_host_AppendBytes) {
     FILES_WRITE();
-    ok = taut_store(f[0], taut_str_of(f[1]), 0);
+    ok = taut_store(f[0], taut_str_of(f[1]), tag == taut_tag_host_AppendBytes);
     FILES_WRITE_END();
   } else if (tag == taut_tag_host_ReadBytes) {
     FILES_READ();
@@ -374,6 +374,14 @@ static V taut_request(V op) {
   } else if (tag == taut_tag_host_ReadLines) {
     FILES_READ();
     failure = taut_read_lines(f[0], f[1], f[2], &list);
+    FILES_READ_END();
+  } else if (tag == taut_tag_host_MoveFile) {
+    FILES_WRITE();
+    ok = taut_move(f[0], f[1]);
+    FILES_WRITE_END();
+  } else if (tag == taut_tag_host_SyncFile) {
+    FILES_READ();
+    ok = taut_sync(f[0]);
     FILES_READ_END();
   } else if (tag == taut_tag_host_DeleteFile) {
     FILES_WRITE();

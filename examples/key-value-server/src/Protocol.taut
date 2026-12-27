@@ -1,0 +1,133 @@
+object Protocol {
+  import Prelude.*
+  import List.*
+  import Sequence.*
+  import Bytes.*
+  import CodePoints.*
+
+  // RESP, the protocol of Redis. A command is a list of byte strings, and each has its size in front:
+  //   *2\r\n$3\r\nGET\r\n$4\r\nname\r\n
+
+  /** What the bytes from some place on hold. `next` is the place after the command. */
+  enum Parsed: Type {
+    case Missing
+    case Wrong(message: String)
+    case Got(parts: List[Bytes], next: BigInt)
+  }
+
+  enum Reply: Type {
+    case Simple(text: String)
+    case Failure(text: String)
+    case Number(value: BigInt)
+    case Data(bytes: Bytes)
+    case Nothing
+    case Many(replies: List[Reply])
+  }
+
+  case class Limits(parts: BigInt, size: BigInt)
+  def limits: Limits = { Limits(1048576, 536870912) }
+
+  // =========================================================================
+  // Reading
+  // =========================================================================
+
+  enum Size: Type {
+    case Missing
+    case Wrong
+    case Got(value: BigInt, next: BigInt)
+  }
+
+  // Digits up to the end of the line. Ten are enough for every size that is allowed.
+  def digitsFrom(room: Nat, borrow data: Bytes, at: BigInt, value: BigInt): Size = {
+    room match {
+      case Nat.Zero => Size.Wrong
+      case Nat.Succ(less) => {
+        val code = bytesGet(data, at)
+        if (isAsciiDigit(code)) digitsFrom(less, data, at + 1, value * 10 + (code - 48))
+        else if (code == 13) {
+          val after = bytesGet(data, at + 1)
+          if (after == 10) Size.Got(value, at + 2) else if (after == -1) Size.Missing else Size.Wrong
+        }
+        else if (code == -1) Size.Missing
+        else Size.Wrong
+      }
+    }
+  }
+
+  /** A sign, such as `$`, and a size after it. */
+  def sizeAt(borrow data: Bytes, sign: BigInt, at: BigInt): Size = {
+    val code = bytesGet(data, at)
+    if (code == sign) {
+      if (isAsciiDigit(bytesGet(data, at + 1)) || bytesGet(data, at + 1) == -1) digitsFrom(11, data, at + 1, 0) else Size.Wrong
+    }
+    else if (code == -1) Size.Missing
+    else Size.Wrong
+  }
+
+  def partsFrom(count: Nat, borrow data: Bytes, total: BigInt, at: BigInt, own found: List[Bytes]): Parsed = {
+    count match {
+      case Nat.Zero => Parsed.Got(reverse(found), at)
+      case Nat.Succ(less) => sizeAt(data, 36, at) match {
+        case Size.Missing => Parsed.Missing
+        case Size.Wrong => Parsed.Wrong("ERR Protocol error: expected '$' and a size")
+        case Size.Got(size, start) => {
+          if (limits.size < size) Parsed.Wrong("ERR Protocol error: invalid bulk length")
+          else if (total < start + size + 2) Parsed.Missing
+          else partsFrom(less, data, total, start + size + 2, bytesSlice(data, start, start + size) :: found)
+        }
+      }
+    }
+  }
+
+  def parseCommand(borrow data: Bytes, at: BigInt): Parsed = {
+    sizeAt(data, 42, at) match {
+      case Size.Missing => Parsed.Missing
+      case Size.Wrong => Parsed.Wrong("ERR Protocol error: expected '*' and a size")
+      case Size.Got(count, next) =>
+        if (limits.parts < count) Parsed.Wrong("ERR Protocol error: invalid multibulk length")
+        else partsFrom(bigIntToNat(count), data, bytesSize(data), next, [])
+    }
+  }
+
+  // =========================================================================
+  // Writing
+  // =========================================================================
+
+  def writeText(own out: Bytes, borrow text: String): Bytes = { bytesConcat(out, textBytes(text)) }
+
+  def writeData(own out: Bytes, borrow data: Bytes): Bytes = {
+    writeText(bytesConcat(writeText(out, s"$$${bytesSize(data)}\r\n"), data), "\r\n")
+  }
+
+  mutual {
+    def writeReply(own out: Bytes, own reply: Reply): Bytes = {
+      reply match {
+        case Reply.Simple(text) => writeText(out, s"+$text\r\n")
+        case Reply.Failure(text) => writeText(out, s"-$text\r\n")
+        case Reply.Number(value) => writeText(out, s":$value\r\n")
+        case Reply.Data(data) => writeData(out, data)
+        case Reply.Nothing => writeText(out, "$-1\r\n")
+        case Reply.Many(inner) => writeReplies(writeText(out, s"*${listSize(inner)}\r\n"), inner)
+      }
+    }
+
+    def writeReplies(own out: Bytes, own replies: List[Reply]): Bytes = {
+      replies match {
+        case [] => out
+        case reply :: rest => writeReplies(writeReply(out, reply), rest)
+      }
+    }
+  }
+
+  def writeParts(own out: Bytes, borrow parts: List[Bytes]): Bytes = {
+    parts match {
+      case [] => out
+      case part :: rest => writeParts(writeData(out, part), rest)
+    }
+  }
+
+  /** A command as a client sends it. */
+  def writeCommand(own out: Bytes, borrow parts: List[Bytes]): Bytes = {
+    writeParts(writeText(out, s"*${listSize(parts)}\r\n"), parts)
+  }
+}

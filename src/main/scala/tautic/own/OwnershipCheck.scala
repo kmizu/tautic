@@ -249,7 +249,8 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
           makeMany(use, b.name, Some(v))
           false
         case Some(why) =>
-          val what = if (why.by == b.name) s"'${b.name}' is used after it was moved"
+          // `byFields` names the field `a` of `t` as `t.a`.
+          val what = if (why.by == b.name || b.name.endsWith(s".${why.by}")) s"'${b.name}' is used after it was moved"
             else s"'${b.name}' is used after '${why.by}', which shares data with it, was moved"
           error(b.name, Some(v), what, why.advice(s"Write '${why.by}.clone' where it is moved, or use '${b.name}' before that point"))
           false
@@ -281,8 +282,8 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
       markMoved(b.places, why)
     }
 
-    private def variable(v: EVar, b: Binding, move: Boolean, why: String => Why = Why.Value(_)): Result = {
-      val ok = b.copy || usable(v, b)
+    private def variable(v: EVar, b: Binding, move: Boolean, why: String => Why = Why.Value(_), whole: Boolean = true): Result = {
+      val ok = b.copy || usable(v, b, whole)
       if (move && ok && !b.copy) take(v, b, why(b.name))
       if (b.copy) {
         detach(List(b))
@@ -313,18 +314,19 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
     }
 
     /** Evaluates `e` as an owned value (`move`) or as a value that is only read. `to`
-      * describes the place that receives a function. */
+      * describes the place that receives a function. Without `whole`, parts of the value may
+      * have moved, because the caller only looks at its constructor. */
     private def expr(e: ExtractedExpr, env: Env, move: Boolean, to: Option[FnUse] = None,
-                     why: String => Why = Why.Value(_)): Result = {
+                     why: String => Why = Why.Value(_), whole: Boolean = true): Result = {
       val outer = current
       current = positions.flatMap(_(e)).orElse(outer)
-      val r = node(e, env, move, to, why)
+      val r = node(e, env, move, to, why, whole)
       for (table <- positions; span <- current) table.record(r.code, span)
       current = outer
       r
     }
 
-    private def node(e: ExtractedExpr, env: Env, move: Boolean, to: Option[FnUse], why: String => Why): Result = e match {
+    private def node(e: ExtractedExpr, env: Env, move: Boolean, to: Option[FnUse], why: String => Why, whole: Boolean): Result = e match {
       case EUnit => Result(TUnit, Code.Literal(e))
       case EZLit(_) => Result(TZ, Code.Literal(e))
       case EStrLit(_) => Result(TString, Code.Literal(e))
@@ -345,7 +347,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
 
       case v @ EVar(n) => env.get(n) match {
         case Some(b) =>
-          val r = variable(v, b, move, why)
+          val r = variable(v, b, move, why, whole)
           for (from <- b.use; dest <- to if arity(b.ty) > 0) flows(from, dest, n, Some(v))
           r
         case None => constant(n, Nil, Nil, env, to)
@@ -360,7 +362,10 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
         }
         Result(TInd(ind, targs), Code.Construct(ind, ctor, code))
 
-      case lam: ELam => closure(lam, env, move, to.getOrElse(generic(8)))._1
+      case lam: ELam => (if (move) byFields(lam, env) else None) match {
+        case Some(apart) => expr(apart, env, move, to, why)
+        case None => closure(lam, env, move, to.getOrElse(generic(8)))._1
+      }
 
       case app: EApp => call(app, env, to)
 
@@ -378,7 +383,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
             if (r.places.isEmpty) (fresh(n, r.ty, Origin.Local, r.use), r.code, false)
             else (Binding(n, r.ty, r.places.flatMap(_._2.places), r.use), r.code, true)
         }
-        val r = expr(body, env.updated(n, binding), move, to, why)
+        val r = expr(body, env.updated(n, binding), move, to, why, whole)
         r.copy(code = Code.Let(binding.cell, code, alias, r.code))
 
       case EMatch(ind, scrutinee, branches) =>
@@ -389,7 +394,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
             if (b.copy) detach(List(b))
             Result(b.ty, Code.Use(b.cell, if (b.copy) How.Copy else How.Borrow),
               if (b.copy || usable(v, b, whole = false)) List(v -> b) else Nil, b.use)
-          case _ => read(scrutinee, env)
+          case _ => read(scrutinee, env, whole = false)
         }
         val decl = data.get(ind)
         val subst = (decl, s.ty) match {
@@ -406,7 +411,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
             val t = fields.lift(i).fold(TAny)(f => substitute(f._2, subst))
             n -> Binding(n, t, parents.map(_.field(ctor, i, Shared(ind))), fieldUses.get((ind, ctor, i)).orElse(Option.when(arity(t) > 0)(generic(arity(t)))))
           }
-          val r = expr(body, env ++ bound, move, to, why)
+          val r = expr(body, env ++ bound, move, to, why, whole)
           (r, moved, (ctor, names.map(n => bound.find(_._1 == n).map(_._2.cell)), r.code))
         }
         moved = results.map(_._2).foldLeft(Option.empty[Map[Place, Why]]) {
@@ -420,9 +425,9 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
 
     /** Reads a value. If one branch consumes what another branch would only lend, the result
       * has to be an owned value in both. */
-    private def read(e: ExtractedExpr, env: Env): Result = {
+    private def read(e: ExtractedExpr, env: Env, whole: Boolean = true): Result = {
       val before = moved
-      val r = expr(e, env, move = false)
+      val r = expr(e, env, move = false, whole = whole)
       def gone(p: Place) = moved.exists(_.keysIterator.exists(q => q.overlaps(p) && !before.exists(_.contains(q))))
       if (!r.places.exists(_._2.places.exists(gone))) r
       else {
@@ -434,6 +439,28 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
     private def lamType(e: ExtractedExpr): ExtractedType = e match {
       case ELam(_, t, b) => TFun(t, lamType(b))
       case _ => TAny
+    }
+
+    /** A function that is kept takes the variables that it names. If a part of one has moved, but the function
+      * only uses other fields, it takes these instead: `x => f(o.b)` becomes
+      * `o match { case Mk(_, b) => (x => f(b)) }`. */
+    private def byFields(lam: ELam, env: Env): Option[ExtractedExpr] =
+      free(lam, Set.empty).map(_.name).distinct.find { n =>
+        env.get(n).exists(b => !b.copy && oneShape(b.ty) && b.places.exists(find(_, true).nonEmpty) && b.places.forall(find(_, false).isEmpty)) &&
+          takenApart(lam, n)
+      }.map { n =>
+        splits.getOrElseUpdate((Key(lam), n), {
+          val TInd(ind, _) = env(n).ty: @unchecked
+          val ctor = data(ind).constructors.head
+          val body = withFields(lam, n, i => s"$n.${ctor.fields(i)._1}", positions)
+          val used = free(body, Set.empty).map(_.name).toSet
+          EMatch(ind, EVar(n), List((ctor.name, ctor.fields.map(f => s"$n.${f._1}").map(f => if (used(f)) f else "_"), body)))
+        })
+      }
+
+    private def oneShape(t: ExtractedType): Boolean = t match {
+      case TInd(ind, _) => data.get(ind).exists(_.constructors.size == 1)
+      case _ => false
     }
 
     /** `use` tells how often the closure runs and whether its arguments are lent. */
@@ -592,6 +619,8 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
   }
 
   private val letUses = mutable.Map.empty[Key, FnUse]
+  /** Repeated passes have to see the same nodes. */
+  private val splits = mutable.Map.empty[(Key, String), ExtractedExpr]
 }
 
 object OwnershipCheck {
@@ -645,6 +674,45 @@ object OwnershipCheck {
     case EZOp(_, args) => args.forall(a => a.isInstanceOf[EVar] || reads(a))
     case EStrOp(_, args) => args.forall(a => a.isInstanceOf[EVar] || reads(a))
     case _ => true
+  }
+
+  /** Whether `e` uses the variable `n` only to read its fields. */
+  private def takenApart(e: ExtractedExpr, n: String): Boolean = e match {
+    case EVar(m) => m != n
+    case EMatch(_, EVar(`n`), List((_, names, body))) => names.contains(n) || takenApart(body, n)
+    case EMatch(_, s, bs) => takenApart(s, n) && bs.forall(b => b._2.contains(n) || takenApart(b._3, n))
+    case ELam(m, _, b) => m == n || takenApart(b, n)
+    case ELet(m, v, b) => takenApart(v, n) && (m == n || takenApart(b, n))
+    case EApp(f, a) => takenApart(f, n) && takenApart(a, n)
+    case ECtor(_, _, _, args) => args.forall(takenApart(_, n))
+    case EZOp(_, args) => args.forall(takenApart(_, n))
+    case EStrOp(_, args) => args.forall(takenApart(_, n))
+    case _ => true
+  }
+
+  /** Replaces each `match` on `n` by its body, in which the fields have the names that `field` gives. */
+  private def withFields(e: ExtractedExpr, n: String, field: Int => String, positions: Option[Positions]): ExtractedExpr = {
+    def go(e: ExtractedExpr, names: Map[String, String]): ExtractedExpr = {
+      def without(bound: Iterable[String]) = names -- bound
+      val r = e match {
+        case EVar(m) => names.get(m).fold(e)(EVar(_))
+        // Below a binder with the name `n`, it stands for something else.
+        case EMatch(_, EVar(`n`), List((_, bound, body))) if !names.contains(n) =>
+          go(body, without(bound) ++ bound.zipWithIndex.collect { case (m, i) if m != "_" => m -> field(i) })
+        case EMatch(ind, s, bs) => EMatch(ind, go(s, names), bs.map(b => (b._1, b._2, go(b._3, without(b._2) ++ hidden(b._2)))))
+        case ELam(m, t, b) => ELam(m, t, go(b, without(List(m)) ++ hidden(List(m))))
+        case ELet(m, v, b) => ELet(m, go(v, names), go(b, without(List(m)) ++ hidden(List(m))))
+        case EApp(f, a) => EApp(go(f, names), go(a, names))
+        case ECtor(ind, ctor, targs, args) => ECtor(ind, ctor, targs, args.map(go(_, names)))
+        case EZOp(op, args) => EZOp(op, args.map(go(_, names)))
+        case EStrOp(op, args) => EStrOp(op, args.map(go(_, names)))
+        case _ => e
+      }
+      positions.foreach(_.copy(e, r))
+      r
+    }
+    def hidden(bound: List[String]): Map[String, String] = if (bound.contains(n)) Map(n -> n) else Map.empty
+    go(e, Map.empty)
   }
 
   private def free(e: ExtractedExpr, bound: Set[String]): List[EVar] = e match {

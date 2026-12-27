@@ -1,0 +1,238 @@
+object Main {
+  import Prelude.*
+  import List.*
+  import Result.*
+  import Bytes.*
+  import IntDict.*
+  import Sockets.*
+  import AppIO.*
+  import Net.*
+  import Protocol.*
+  import Store.*
+
+  /** `arrived` has the start of a command, and `leaving` the replies that the client has not taken yet. */
+  case class Client(connection: Connection, arrived: Bytes, leaving: Bytes)
+
+  /** `synced` is the time when the log was last known to be on the disk, and `written` says that it has grown since. */
+  case class Server(listener: Listener, clients: IntDict[Client], store: Store, path: String, synced: BigInt, written: Bool)
+
+  // =========================================================================
+  // One client
+  // =========================================================================
+
+  /** Runs all whole commands from a place on. */
+  def runAll(room: Nat, own store: Store, borrow data: Bytes, at: BigInt, own out: Bytes, now: BigInt): Pair[Store, Pair[Bytes, Option[BigInt]]] = {
+    room match {
+      case Nat.Zero => Pair.Mk(store, Pair.Mk(out, Option.Some(at)))
+      case Nat.Succ(less) => parseCommand(data, at) match {
+        case Parsed.Missing => Pair.Mk(store, Pair.Mk(out, Option.Some(at)))
+        case Parsed.Wrong(message) => Pair.Mk(store, Pair.Mk(writeReply(out, Reply.Failure(message)), Option.None))
+        case Parsed.Got(parts, next) => runCommand(store, parts, now) match {
+          case Done.Mk(after, reply) => runAll(less, after, data, next, writeReply(out, reply), now)
+        }
+      }
+    }
+  }
+
+  def leave(own server: Server, own connection: Connection): AppIO[Server] = {
+    val clients = intDictRemove(server.clients, connection.socket)
+    do {
+      netClose(connection)
+      pure(server.copy(clients = clients))
+    }
+  }
+
+  def keep(own server: Server, own client: Client): Server = {
+    val socket = client.connection.socket
+    server.copy(clients = intDictPut(server.clients, socket, client))
+  }
+
+  def readFrom(own server: Server, own client: Client, now: BigInt): AppIO[Server] = {
+    do {
+      val part <- netRead(client.connection, 1048576, 1)
+      part match {
+        case Result.Err(reason) => if (reason == "timeout") pure(server) else leave(server, client.connection)
+        case Result.Ok(bytes) =>
+          if (bytesSize(bytes) == 0) leave(server, client.connection)
+          else {
+            val data = bytesConcat(client.arrived, bytes)
+            runAll(bigIntToNat(bytesSize(data)), server.store, data, 0, client.leaving, now) match {
+              case Pair.Mk(store, Pair.Mk(out, Option.Some(end))) => {
+                val rest = bytesSlice(data, end, bytesSize(data))
+                pure(keep(server.copy(store = store), Client(client.connection, rest, out)))
+              }
+              case Pair.Mk(store, Pair.Mk(out, Option.None)) => do {
+                val _ <- netWriteSome(client.connection, out)
+                leave(server.copy(store = store), client.connection)
+              }
+            }
+          }
+      }
+    }
+  }
+
+  def welcome(own server: Server): AppIO[Server] = {
+    do {
+      val next <- netAccept(server.listener, 1)
+      next match {
+        case Result.Ok(connection) => pure(keep(server, Client(connection, bytesEmpty, bytesEmpty)))
+        case Result.Err(_) => pure(server)
+      }
+    }
+  }
+
+  // =========================================================================
+  // All clients
+  // =========================================================================
+
+  def readAll(own ready: List[BigInt], own server: Server, now: BigInt): AppIO[Server] = {
+    ready match {
+      case [] => pure(server)
+      case socket :: rest => do {
+        val after <- if (socket == server.listener.socket) welcome(server) else intDictGet(server.clients, socket) match {
+          case Option.Some(client) => if (bytesSize(client.leaving) == 0) readFrom(server, client, now) else pure(server)
+          case Option.None => pure(server)
+        }
+        readAll(rest, after, now)
+      }
+    }
+  }
+
+  def writeAll(own ready: List[BigInt], own server: Server): AppIO[Server] = {
+    ready match {
+      case [] => pure(server)
+      case socket :: rest => do {
+        val after <- intDictGet(server.clients, socket) match {
+          case Option.None => pure(server)
+          case Option.Some(client) =>
+            if (bytesSize(client.leaving) == 0) pure(server)
+            else do {
+              val sent <- netWriteSome(client.connection, client.leaving.clone)
+              sent match {
+                case Result.Err(_) => leave(server, client.connection)
+                case Result.Ok(count) => {
+                  val left = bytesSlice(client.leaving, count, bytesSize(client.leaving))
+                  pure(keep(server, client.copy(leaving = left)))
+                }
+              }
+            }
+        }
+        writeAll(rest, after)
+      }
+    }
+  }
+
+  /** The clients that wait for bytes and those that have to take some. */
+  def waiting(own clients: List[Pair[BigInt, Client]], own reading: List[BigInt], own writing: List[BigInt]): Pair[List[BigInt], List[BigInt]] = {
+    clients match {
+      case [] => Pair.Mk(reading, writing)
+      case Pair.Mk(socket, client) :: rest =>
+        if (bytesSize(client.leaving) == 0) waiting(rest, socket :: reading, writing) else waiting(rest, reading, socket :: writing)
+    }
+  }
+
+  /** Asks for the log to reach the disk, once in a second. A crash of the program loses nothing, and one of the
+   *  computer at most the last second. */
+  def sync(own server: Server, now: BigInt): AppIO[Option[Server]] = {
+    if (!server.written || now < server.synced + 1000) pure(Option.Some(server))
+    else do {
+      val done <- syncFile(server.path.clone)
+      if (done) pure(Option.Some(server.copy(synced = now, written = false)))
+      else do {
+        printError("cannot write the log")
+        val _ <- setExitCode(1)
+        pure(Option.None)
+      }
+    }
+  }
+
+  /** Runs the commands that have arrived, writes their changes to the log and only then answers. */
+  def round(own server: Server): AppIO[Option[Server]] = {
+    waiting(intDictToList(server.clients.clone), [server.listener.socket], []) match {
+      case Pair.Mk(reading, writing) => do {
+        val ready <- netReady(reading, writing, 1000)
+        val now <- currentMillis
+        ready match {
+          case Result.Err(reason) => do {
+            printError(reason)
+            pure(Option.None)
+          }
+          case Result.Ok(sockets) => do {
+            val read <- readAll(sockets.clone, server.copy(store = sweep(server.store, now)), now)
+            val changes = read.store.changes.clone
+            val grows = 0 < bytesSize(changes)
+            val saved <- if (grows) appendBytes(read.path.clone, changes) else pure(true)
+            if (saved) do {
+              val next <- writeAll(sockets, read.copy(store = read.store.copy(changes = bytesEmpty), written = read.written || grows))
+              sync(next, now)
+            }
+            else do {
+              printError("cannot write the log")
+              val _ <- setExitCode(1)
+              pure(Option.None)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // Start
+  // =========================================================================
+
+  def failed(own message: String): AppIO[Unit] = {
+    do {
+      printError(message)
+      val _ <- setExitCode(1)
+      pure(())
+    }
+  }
+
+  /** Replaces the log by a shorter one. The old one stays until the new one is on the disk. */
+  def shorten(own path: String, own log: Bytes): AppIO[Bool] = {
+    val fresh = path ++ ".new"
+    do {
+      val written <- writeBytes(fresh.clone, log)
+      val synced <- if (written) syncFile(fresh.clone) else pure(false)
+      val moved <- if (synced) moveFile(fresh, path.clone) else pure(false)
+      if (moved) syncFile(path) else pure(false)
+    }
+  }
+
+  def start(own path: String, port: BigInt): AppIO[Unit] = {
+    do {
+      val found <- readBytes(path.clone)
+      val log = found match { case Option.Some(bytes) => bytes case Option.None => bytesEmpty }
+      replay(log) match {
+        case Option.None => failed(path ++ " is not a log of this program")
+        case Option.Some(store) => do {
+          val now <- currentMillis
+          val live = started(store, now)
+          val short <- shorten(path.clone, shortLog(live.entries.clone))
+          val listening <- netListen("127.0.0.1", port)
+          listening match {
+            case Result.Err(reason) => failed("listen: " ++ reason)
+            case Result.Ok(listener) =>
+              if (short) do {
+                printLine(s"listening at port ${listener.port}")
+                loopIO(Server(listener, intDictEmpty[Client], live.copy(changes = bytesEmpty), path, now, false), (server: Server) => round(server))
+              }
+              else failed("cannot write " ++ path)
+          }
+        }
+      }
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      args match {
+        case [path] => start(path, 6379)
+        case [path, port] => start(path, strToBigInt(port))
+        case _ => failed("usage: key-value-server LOG [PORT]")
+      }
+    }
+  }
+}

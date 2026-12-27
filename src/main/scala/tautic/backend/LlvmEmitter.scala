@@ -312,12 +312,13 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
     case Raw(number: String)
     /** A plain `double`, for a variable of type `Float64`. */
     case Real(number: String)
-    case Cell(address: String, roots: Set[Slot], movable: Boolean, place: Option[(Slot, List[Int])])
+    /** A `lent` one is an element of a collection, or a part of it. Whoever needs to own it takes a copy. */
+    case Cell(address: String, roots: Set[Slot], movable: Boolean, place: Option[(Slot, List[Int])], lent: Boolean = false)
   }
   /** A value that is only read. `roots` are the slots that must stay alive while it is used.
     * It is `movable` if this function owns the whole path to it. */
   private final case class Ref(value: String, address: Option[String] = None, roots: Set[Slot] = Set.empty,
-                               movable: Boolean = false, place: Option[(Slot, List[Int])] = None,
+                               movable: Boolean = false, place: Option[(Slot, List[Int])] = None, lent: Boolean = false,
                                /** `value` is the address of an element, or null: an `Option` that was never built. */
                                found: Boolean = false)
 
@@ -389,8 +390,8 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
         loc match {
           case Loc.Word(w) => declare(spill(w), "")
           case Loc.Raw(_) | Loc.Real(_) => throw IllegalStateException("Debug builds have no plain numbers")
-          case Loc.Cell(a, _, _, _) if a.startsWith("%s") => declare(a, "")
-          case Loc.Cell(a, _, _, place) =>
+          case Loc.Cell(a, _, _, _, _) if a.startsWith("%s") => declare(a, "")
+          case Loc.Cell(a, _, _, place, _) =>
             next += 1
             val pointer = s"%v$next"
             allocas ++= s"  $pointer = alloca ptr\n  store ptr @taut_moved, ptr $pointer\n"
@@ -493,7 +494,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
         case Loc.Raw(n) => n
         case Loc.Word(w) => unbox(w)
         case Loc.Real(_) => throw IllegalStateException(s"'${v.name}' is not an integer")
-        case Loc.Cell(a, _, _, _) => unbox(let(s"load i64, ptr $a"))
+        case Loc.Cell(a, _, _, _, _) => unbox(let(s"load i64, ptr $a"))
       }
       case Code.Integer(op, args) =>
         val vs = args.map((a, i) => i -> number(a)).sortBy(_._1).map(_._2)
@@ -698,7 +699,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
           val v = d.params(i)._1
           v -> (if (v.ty == TZ) Loc.Raw(number(a)) else {
             val r = read(a)
-            if (isWord(v.ty)) Loc.Word(r.value) else Loc.Cell(r.address.getOrElse(spill(r.value)), r.roots, false, None)
+            if (isWord(v.ty)) Loc.Word(r.value) else Loc.Cell(r.address.getOrElse(spill(r.value)), r.roots, false, None, r.lent)
           })
         }
         for ((v, l) <- places) locals.put(v, l)
@@ -809,7 +810,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
         case Some(v) => Ref(integer(v))
         case None => refOf(keep(box(n), TZ))
       }
-      case Loc.Cell(a, roots, movable, place) => Ref(let(s"load i64, ptr $a"), Some(a), roots, movable, place)
+      case Loc.Cell(a, roots, movable, place, lent) => Ref(let(s"load i64, ptr $a"), Some(a), roots, movable, place, lent)
     }
     private def location(v: Var): Loc = Option(locals.get(v)).getOrElse(throw IllegalStateException(s"Unbound variable '${v.name}'"))
     private def dup(v: String, ty: ExtractedType): String = {
@@ -856,7 +857,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
       case Code.Use(v, How.Borrow | How.Copy) => refOf(location(v))
       case Code.Let(v, value, alias, body) => block { bind(v, value, alias); read(body) }
       case Code.Match(ind, s, branches) =>
-        val results = matching(ind, scrutinee(s), branches) { body =>
+        val results = matching(ind, scrutinee(s), branches, borrows = true) { body =>
           val r = read(body)
           // The address is needed if the value is moved later.
           (r, r.address.getOrElse(spill(r.value)))
@@ -865,13 +866,13 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
           case List((_, (r, a), _)) => r.copy(address = Some(a))
           case _ =>
             Ref(phi("i64", results.map((l, r, _) => (r._1.value, l))), Some(phi("ptr", results.map((l, r, _) => (r._2, l)))),
-              results.flatMap(_._2._1.roots).toSet, results.forall(_._2._1.movable))
+              results.flatMap(_._2._1.roots).toSet, results.forall(_._2._1.movable), lent = results.exists(_._2._1.lent))
         }
       case f: Code.Closure if f.captures.isEmpty => Ref(own(f))
       case f: Code.Closure if !f.escapes => stackClosure(f)
       case _ =>
         val v = own(c)
-        if (producesWord(c)) Ref(v) else keep(v, produced(c)) match { case Loc.Cell(a, roots, m, p) => Ref(v, Some(a), roots, m, p) }
+        if (producesWord(c)) Ref(v) else keep(v, produced(c)) match { case Loc.Cell(a, roots, m, p, _) => Ref(v, Some(a), roots, m, p) }
     }
 
     private def produced(c: Code): ExtractedType = c match {
@@ -895,7 +896,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
       else if (!general && v.ty == TZ && pure.number(value) && (exit.isDefined || clean)) Loc.Raw(within(exit.getOrElse(Bail))(number(value)))
       else if (alias) {
         val r = read(value)
-        if (isWord(v.ty)) Loc.Word(r.value) else Loc.Cell(r.address.getOrElse(spill(r.value)), r.roots, r.movable, r.place)
+        if (isWord(v.ty)) Loc.Word(r.value) else Loc.Cell(r.address.getOrElse(spill(r.value)), r.roots, r.movable, r.place, r.lent)
       } else {
         val r = own(value)
         if (isWord(v.ty)) Loc.Word(r) else keep(r, v.ty)
@@ -904,7 +905,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
     /** Moves a variable that is only borrowed here but never used again. */
     private def reuse(c: Code): Option[String] = c match {
       case Code.Use(v, How.Borrow | How.Copy) if lastUse.exists(_(c)) => location(v) match {
-        case Loc.Cell(a, _, true, place @ Some(_)) =>
+        case Loc.Cell(a, _, true, place @ Some(_), _) =>
           val r = let(s"load i64, ptr $a")
           empty(a, place)
           Some(r)
@@ -935,7 +936,8 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
         case Loc.Word(w) => w
         case Loc.Raw(n) => box(n)
         case Loc.Real(d) => boxReal(d)
-        case Loc.Cell(a, _, _, place) =>
+        case l: Loc.Cell if l.lent => dup(refOf(l).value, v.ty)
+        case Loc.Cell(a, _, _, place, _) =>
           val r = let(s"load i64, ptr $a")
           empty(a, place)
           r
@@ -1219,7 +1221,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
         val r = if (plain) Ref(argument(name, a, i, own)) else if (own) Ref(this.own(a)) else read(a)
         // In `f(if (c) n else n + 1)` only one branch makes a new value. A cheap copy of the
         // other lets the callee free both, so that a loop needs no stack.
-        val mixed = !own && !r.movable && r.roots.nonEmpty && i < 31 && Set(TZ, TString)(d.params(i)._1.ty)
+        val mixed = !own && !r.movable && r.roots.nonEmpty && i < 31 && (r.lent || Set(TZ, TString)(d.params(i)._1.ty))
         if (mixed) copied |= 1 << i
         (i, if (mixed) Ref(dup(r.value, d.params(i)._1.ty)) else r, own)
       } }.sortBy(_._1)
@@ -1253,10 +1255,10 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
             case (Code.Use(v, How.Copy), _) => true
             case (Code.Use(v, How.Move), _) => location(v) match {
               case Loc.Word(_) | Loc.Raw(_) | Loc.Real(_) => true
-              case Loc.Cell(_, _, _, Some(place)) => used.forall {
+              case Loc.Cell(_, _, _, Some(place), _) => used.forall {
                 case Loc.Word(_) | Loc.Raw(_) | Loc.Real(_) => true
-                case Loc.Cell(_, _, _, Some(other)) => separate(place, other)
-                case Loc.Cell(_, roots, _, None) => !roots(place._1)
+                case Loc.Cell(_, _, _, Some(other), _) => separate(place, other)
+                case Loc.Cell(_, roots, _, None, _) => !roots(place._1)
               }
               case _ => false
             }
@@ -1290,28 +1292,47 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
     /** Looks an element up without building the `Option` around a copy of it. */
     private def scrutinee(c: Code): Ref = c match {
       case Code.Call(name @ ("arrayGet" | "intDictGet"), args) if !general && isLookup(name) && args.exists(a => a._2 == 1 && pure.number(a._1)) =>
+        var roots = Set.empty[Slot]
         def find(target: String): String = {
           val index = within(target)(number(args.find(_._2 == 1).get._1))
-          let(s"call ptr @taut_${if (name == "arrayGet") "array_at" else "int_dict_find_at"}(i64 ${read(args.find(_._2 == 0).get._1).value}, i64 $index)")
+          val collection = read(args.find(_._2 == 0).get._1)
+          roots ++= collection.roots
+          let(s"call ptr @taut_${if (name == "arrayGet") "array_at" else "int_dict_find_at"}(i64 ${collection.value}, i64 $index)")
         }
-        Ref(exit match {
+        val element = exit match {
           case Some(target) => find(target)
-          case None => attempt("ptr")(find)(scrutinee(c).value)
-        }, found = true)
+          case None => attempt("ptr")(find) {
+            val general = scrutinee(c)
+            roots ++= general.roots
+            general.value
+          }
+        }
+        Ref(element, roots = roots, found = true)
       case Code.Call(name, args) if debug.isEmpty && isLookup(name) =>
-        val vs = args.map((a, i, _) => i -> read(a).value).sortBy(_._1).map(v => s"i64 ${v._2}")
-        Ref(let(s"call ptr @taut_${RuntimeVersions(name)._2.stripSuffix("get")}find(${vs.mkString(", ")})"), found = true)
+        val refs = args.map((a, i, _) => i -> read(a)).sortBy(_._1).map(_._2)
+        Ref(let(s"call ptr @taut_${RuntimeVersions(name)._2.stripSuffix("get")}find(${refs.map(r => s"i64 ${r.value}").mkString(", ")})"),
+          roots = refs.head.roots, found = true)
       case _ => read(c)
     }
 
+    /** Whether the element that a lookup found can stay in its collection while a branch uses it. Nothing in the
+      * branch may give away the collection, which has the slots `roots`, or a value around it. */
+    private def staysPut(roots: Set[Slot], branches: List[(String, List[Option[Var]], Code)]): Boolean =
+      branches.forall((_, _, code) => LastUse.givenAway(code, lastUse).flatMap(v => Option(locals.get(v))).forall {
+        // Without slots, both can be parts of what a function value captured.
+        case Loc.Cell(_, held, _, _, _) => if (roots.isEmpty) held.nonEmpty else (held & roots).isEmpty
+        case _ => true
+      })
+
     /** Runs `body` for each branch. Returns the results with the blocks that they come from. */
-    private def matching[T](ind: String, s: Ref, branches: List[(String, List[Option[Var]], Code)], joins: Boolean = true)
+    private def matching[T](ind: String, s: Ref, branches: List[(String, List[Option[Var]], Code)], joins: Boolean = true, borrows: Boolean = false)
                            (body: Code => T): List[(String, T, Set[Slot])] = {
       if (builtIn(ind)) throw opaque(ind)
       val before = state
       val labels = branches.map(b => b._1 -> newLabel()).toMap
       val missing = newLabel()
       var partial = false
+      val stays = s.found && debug.isEmpty && !(borrows && branches.exists(b => LastUse.lends(b._3, isWord))) && staysPut(s.roots, branches)
       val pointer = tmp()
       if (s.found) {
         partial = !Set("None", "Some").subsetOf(labels.keySet)
@@ -1353,7 +1374,8 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
         def plain(v: Var) = v.ty == TZ && !general && (exit.isDefined || clean)
         if (s.found) fields.flatten.foreach { v =>
           val element = let(s"load i64, ptr ${s.value}")
-          set(v, if (isWord(v.ty)) Loc.Word(element) else if (debug.isEmpty && isFloat(v.ty)) Loc.Real(loadReal(element)) else if (plain(v)) Loc.Raw(within(exit.getOrElse(Bail))(unbox(element))) else keep(dup(element, v.ty), v.ty))
+          set(v, if (isWord(v.ty)) Loc.Word(element) else if (debug.isEmpty && isFloat(v.ty)) Loc.Real(loadReal(element)) else if (plain(v)) Loc.Raw(within(exit.getOrElse(Bail))(unbox(element)))
+            else if (stays) Loc.Cell(s.value, s.roots, false, None, lent = true) else keep(dup(element, v.ty), v.ty))
         }
         else if (ind == "Nat") fields.flatten.foreach(v => set(v, Loc.Word(let(s"sub nuw nsw i64 ${s.value}, 2"))))
         else if (fields.exists(_.isDefined)) {
@@ -1368,7 +1390,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
               else if (v.detached && debug.isEmpty && isFloat(v.ty)) Loc.Real(loadReal(let(s"load i64, ptr $a")))
               else if (v.detached && plain(v)) Loc.Raw(within(exit.getOrElse(Bail))(unbox(let(s"load i64, ptr $a"))))
               else if (v.detached) keep(dup(let(s"load i64, ptr $a"), v.ty), v.ty)
-              else Loc.Cell(a, s.roots, s.movable && !rc, s.place.filterNot(_ => rc).map((r, path) => (r, path :+ i))))
+              else Loc.Cell(a, s.roots, s.movable && !rc, s.place.filterNot(_ => rc).map((r, path) => (r, path :+ i)), s.lent))
           }
         }
         val r = body(code)
@@ -1490,7 +1512,7 @@ object LlvmEmitter {
     ("arrayPush", "push", "oo"), ("arrayPop", "pop", "o"), ("arrayFold", "fold", "ror"), ("arraySort", "sort", "or"),
     ("arraySortIntegers", "sort_integers", "o")).map((n, f, passing) => n -> ("Array", s"array_$f", passing)) ++ List(
     ("dictEmpty", "empty", ""), ("dictGet", "get", "rr"), ("dictHas", "has", "rr"), ("dictPut", "put", "ooo"),
-    ("dictUpdate", "update", "ooor"), ("dictRemove", "remove", "or"), ("dictSize", "size", "r"),
+    ("dictUpdate", "update", "ooor"), ("dictAlter", "alter", "oor"), ("dictRemove", "remove", "or"), ("dictSize", "size", "r"),
     ("dictToList", "to_list", "o")).flatMap((n, f, passing) => List(n -> ("Dict", s"dict_$f", passing),
       s"intD${n.tail}" -> ("IntDict", s"int_dict_$f", if (passing.startsWith("oo")) "or" + passing.drop(2) else passing))) ++ List(
     ("bytesOf", "bytes_of", "o"), ("bytesToList", "bytes_to_list", "o"), ("bytesEmpty", "bytes_empty", ""), ("bytesSize", "bytes_size", "r"),
@@ -1521,7 +1543,7 @@ object LlvmEmitter {
 
   /** Runtime functions that take their integers as plain numbers. */
   private val RawRuntimeVersions: Map[String, String] = Map("arrayGet" -> "array_get_at", "arraySet" -> "array_set_at", "arrayUpdate" -> "array_update_at", "bytesGet" -> "bytes_get_at") ++
-    List("Get", "Has", "Put", "Update", "Remove").map(f => s"intDict$f" -> s"int_dict_${f.toLowerCase}_at")
+    List("Get", "Has", "Put", "Update", "Alter", "Remove").map(f => s"intDict$f" -> s"int_dict_${f.toLowerCase}_at")
 
   /** Constructors that the C runtime builds or inspects. */
   private val RuntimeTags = List(
@@ -1532,6 +1554,7 @@ object LlvmEmitter {
     List("Pure", "Raise", "Print", "PrintLine", "ReadLine", "ReadFile", "WriteFile", "GetArgs", "ReplaceFile",
       "CompareReplace", "FoldLines", "ReadBoth", "StreamGroup", "Local", "Host").map(c => (s"io_$c", "IO", c)) ++
     List("ReadInput", "PrintError", "SetExitCode", "GetEnv", "Now", "AppendFile", "DeleteFile", "ListFiles", "ReadBytes", "ReadLines", "WriteBytes",
+      "AppendBytes", "MoveFile", "SyncFile",
       "RandomBytes", "Connect", "Listen", "Accept", "Receive", "Send", "SendSome", "Ready", "Close", "StartTls", "ServeTls", "Dial", "Dialed", "Run", "CallC").map(c => (s"host_$c", "HostOp", c)) ++
     List("Failed", "Texts", "Data", "Values").map(c => (s"reply_$c", "HostReply", c)) ++
     List("Number", "Text", "Data", "Null").map(c => (s"value_$c", "CValue", c))

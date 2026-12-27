@@ -65,6 +65,7 @@ tautic check examples/VerifiedSort.taut --strict
 | [Sales server](../examples/sales-server/README.md) | A project that imports CSV and answers over HTTP, with a proof that its totals are complete |
 | [Site watch](../examples/site-watch/README.md) | A project that checks web sites over HTTPS, stores the results in SQLite and sends signed notices, with a proof that no notice is missing or repeated |
 | [Private tasks](../examples/private-tasks/README.md) | A web service with registration, sessions and SQLite, with a proof that users reach only their own tasks |
+| [Key-value server](../examples/key-value-server/README.md) | A server for clients of Redis that keeps lists, tables and expiry times, and survives being killed |
 | [VerifiedWebApp](../examples/VerifiedWebApp.taut), [VerifiedTaskTrackerApp](../examples/VerifiedTaskTrackerApp.taut) | [Web applications](WEB_APPS.md) served with `tautic serve-web` |
 | [VerifiedBookingApp](../examples/VerifiedBookingApp.taut) | Bookings and payments that survive retries, split over [Core](../examples/BookingCore.taut), [Replay](../examples/BookingReplay.taut), [Accounting](../examples/BookingAccounting.taut) and [Payments](../examples/BookingPayments.taut) |
 | [VerifiedEcommerceApp](../examples/VerifiedEcommerceApp.taut), [VerifiedEscrowApp](../examples/VerifiedEscrowApp.taut), [VerifiedPayroll](../examples/VerifiedPayroll.taut) | Business rules with proofs |

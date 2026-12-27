@@ -59,6 +59,25 @@ class OwnershipSuite extends FunSuite {
       "'t' is used after 'a', which shares data with it, was moved", 1, 77)
   }
 
+  test("fields inside of fields move one at a time") {
+    val deep = "case class Deep(two: Two, c: String)\n"
+    accepts(deep + "def f(d: Deep): Two = { Two(d.two.b, d.two.a) }")
+    accepts(deep + "def f(d: Deep): Deep = { d.copy(two = d.two.copy(a = d.c.clone)) }")
+    rejects(deep + "def f(d: Deep): Two = { Two(d.two.a, d.two.a) }", "'a' is used after it was moved", 2, 38)
+    rejects(deep + "def f(d: Deep): Pair[String, Two] = {\n  val a = d.two.a ++ \"\"\n  val b = Two(d.two.a, a)\n  Pair(b.a, d.two)\n}",
+      "'two' is used after 'a', which shares data with it, was moved", 5, 13)
+  }
+
+  test("a function takes only the fields that it uses if another one has moved") {
+    val held = "def held(own x: String): String => Two = { y => Two(x, y) }\n"
+    accepts(held + "def f(t: Two): Pair[String => Two, String => String] = {\n  val g = held(t.a)\n  Pair(g, (y: String) => y ++ t.b)\n}")
+    accepts("def f(t: Two): Eff[Console, Two] = {\n  val a = Two(t.a, \"\")\n  do {\n    printLine[Console](a.a.clone)\n    yield t.copy(a = a.b)\n  }\n}")
+    rejects(held + "def f(t: Two): Pair[String => Two, String => String] = {\n  val g = held(t.a)\n  Pair(g, (y: String) => y ++ t.a)\n}",
+      "'t.a' is used after it was moved", 4, 31)
+    rejects(held + "def f(t: Two): Pair[String => Two, String => Two] = {\n  val g = held(t.a)\n  Pair(g, (y: String) => t)\n}",
+      "'t' is used after 'a', which shares data with it, was moved", 4, 26)
+  }
+
   test("another name for a value shares its owner") {
     rejects("def f(x: String): Two = {\n  val y = x\n  Two(y, x)\n}",
       "'x' is used after 'y', which shares data with it, was moved", 3, 10)

@@ -150,6 +150,9 @@ These operations exist in `Effect.taut` and, without the type argument, in `AppI
 | `readBytes[E](path)` | `FileSys` | `Option[Bytes]`: the content of a file that need not be text |
 | `foldFile[E, S](path, state, step)` | `FileSys` | `Option[S]`: combines the lines of a file of any size. [Details](#folding-a-file-of-any-size) |
 | `writeBytes[E](path, bytes)` | `FileSys` | Replaces the content of a file. Creates the file and its directories if needed. |
+| `appendBytes[E](path, bytes)` | `FileSys` | The same as `appendFile` for bytes |
+| `moveFile[E](from, to)` | `FileSys` | Renames a file. Replaces a file that is already at `to`, in one step. |
+| `syncFile[E](path)` | `FileSys` | Returns when the content of the file is on the disk, so that a power failure does not lose it |
 | `randomBytes[E](count)` | `Process` | `Option[Bytes]`: up to 65536 unpredictable bytes, fit for keys |
 
 ```tautic

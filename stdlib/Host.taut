@@ -32,6 +32,11 @@ object Host {
     // with the place where the next line starts. It has no lines at the end of the file.
     case ReadLines(path: String, start: BigInt, count: BigInt)
     case WriteBytes(path: String, bytes: Bytes)
+    case AppendBytes(path: String, bytes: Bytes)
+    // Replaces the file `to`, which has the old or the new content at every moment.
+    case MoveFile(from: String, to: String)
+    // Waits until the content and the name of a file are on the disk.
+    case SyncFile(path: String)
     case RandomBytes(count: BigInt)
     case Connect(host: String, port: BigInt, timeout: BigInt)
     case Listen(host: String, port: BigInt)
