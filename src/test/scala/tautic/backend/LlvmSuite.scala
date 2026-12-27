@@ -91,6 +91,8 @@ class LlvmSuite extends FunSuite {
 
   llvm("arrays, dictionaries and natural numbers match their definitions")(compare(resources.resolve("LlvmCollections.taut"), _))
 
+  llvm("arrays of flags match their definitions, with elements of one byte or eight")(compare(resources.resolve("FlagWalk.taut"), _))
+
   llvm("nested and mutual types free every block once, also in a tree with 100,000 levels")(
     compare(resources.resolve("NestedValues.taut"), _))
 
