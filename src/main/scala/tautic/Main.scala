@@ -23,7 +23,7 @@ object Main {
   private def println(text: Any): Unit = Console.println(tautic.syntax.LocalNames.written(text.toString))
 
 
-  val Version: String = Option(getClass.getPackage.getImplementationVersion).getOrElse("0.1.10")
+  val Version: String = Option(getClass.getPackage.getImplementationVersion).getOrElse("0.1.11")
 
   // Checking and interpretation recurse with the depth of the data. The stack is
   // reserved address space, so small programs do not use this much memory.

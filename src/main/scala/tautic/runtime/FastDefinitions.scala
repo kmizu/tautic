@@ -16,16 +16,20 @@ object FastDefinitions {
     "pbkdf2Sha256" -> Fast("pbkdf2", (bytes, rounds) => Digests.pbkdf2(bytes(0), bytes(1), rounds.get.bigInteger)),
     "pbkdf2More" -> Fast("pbkdf2More", (bytes, rounds) => Digests.pbkdf2More(bytes(0), bytes(1), rounds.get.bigInteger)))
 
-  /** A program can have its own functions with these names, or its own versions of the library's
-    * files. So Hash.taut must come from the directory of Prelude.taut, and so must every imported
-    * file that this directory has too. */
-  private def applies(env: ElabEnv, name: String): Boolean = {
+  /** Whether `module` is that of the standard library. A program can have its own versions of the
+    * library's files. So this file must come from the directory of Prelude.taut, and so must every
+    * imported file that this directory has too. */
+  def fromLibrary(env: ElabEnv, module: String): Boolean = {
     val from = env.importedFrom
-    from.get("Hash").map(_.getParent).exists { library =>
+    from.get(module).map(_.getParent).exists { library =>
       from.get("Prelude").exists(_.getParent == library) &&
         from.values.forall(file => file.getParent == library || !Files.exists(library.resolve(file.getFileName)))
-    } && env.kernelEnv.defs.get(name).exists(d => d.groundOnly && d.transparent)
+    }
   }
+
+  /** A program can have its own functions with these names. */
+  private def applies(env: ElabEnv, name: String): Boolean =
+    fromLibrary(env, "Hash") && env.kernelEnv.defs.get(name).exists(d => d.groundOnly && d.transparent)
 
   def evaluator(env: ElabEnv): NbE.Natives =
     for ((name, fast) <- hash if applies(env, name)) yield name -> { (args: List[Value]) =>

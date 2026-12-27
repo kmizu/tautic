@@ -364,7 +364,7 @@ def main: AppIO[Unit] = {
 
 ### 配列と辞書
 
-`Array` と `Dict` はリストを使って定義してあり、証明ではこの定義を使います。[LLVM 出力](NATIVE_AND_MODEL_CHECKING.md)では、配列は連続したメモリ、辞書はハッシュ表になり、どちらもその場で書き換えます。古い値をほかから見られないことは、[所有権の検査](OWNERSHIP.md)が保証します。2 つの実装が一致することは、証明ではなく試験で確かめています。
+`Array` と `Dict` はリストを使って定義してあり、証明ではこの定義を使います。[LLVM 出力](NATIVE_AND_MODEL_CHECKING.md)では、配列は連続したメモリ、辞書はハッシュ表になり、どちらもその場で書き換えます。古い値をほかから見られないことは、[所有権の検査](OWNERSHIP.md)が保証します。JAR では、プログラムが古い値を使い続けることもあるので、どちらも木になります。変更のときは小さな部分だけを写し、残りは共有します。`tautic run`、C 出力、WebAssembly はリストのまま動きます。これらの実装が一致することは、証明ではなく試験で確かめています。
 
 ```scala
 partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
