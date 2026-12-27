@@ -104,34 +104,43 @@ object Array {
   }
 
   def arrayOf[A](items: List[A]): Array[A] = { Array[A](items) }
+  @method(toList)
   def arrayToList[A](a: Array[A]): List[A] = { a.items }
   def arrayEmpty[A]: Array[A] = { arrayOf[A]([]) }
 
   /** An array with `count` copies of `value`. */
   def arrayFill[A](count: Nat, value: A): Array[A] = { Array[A](copiesOf[A](count, value)) }
 
+  @method(size)
   def arraySize[A](a: Array[A]): BigInt = { countItems[A](a.items) }
 
   /** A copy of the element at `index`, counted from 0. */
+  @method(get)
   def arrayGet[A](a: Array[A], index: BigInt): Option[A] = { itemAt[A](a.items, index) }
 
   /** Replaces an element. An index outside the array changes nothing. */
+  @method(set)
   def arraySet[A](a: Array[A], index: BigInt, value: A): Array[A] = { Array[A](replaceAt[A](a.items, index, value)) }
 
   /** Applies `change` to one element without copying it. */
+  @method(update)
   def arrayUpdate[A](a: Array[A], index: BigInt, change: A => A): Array[A] = { Array[A](changeAt[A](a.items, index, change)) }
 
   /** Adds an element at the end. */
+  @method(push)
   def arrayPush[A](a: Array[A], value: A): Array[A] = { Array[A](a.items ++ [value]) }
 
   /** Removes the last element. */
+  @method(pop)
   def arrayPop[A](a: Array[A]): Array[A] = { Array[A](dropLast[A](a.items)) }
 
   /** Combines all elements from the first to the last, starting with `state`. */
+  @method(foldLeft)
   def arrayFold[A, B](a: Array[A], state: B, step: B => A => B): B = { foldItems[A, B](a.items, state, step) }
 
   /** Sorts so that `before(y, x)` is false for an `x` in front of `y`. Elements that are
     * equal in this order keep their positions. */
+  @method(sortWith)
   def arraySort[A](a: Array[A], before: A => A => Bool): Array[A] = {
     val steps = bigIntToNat(countItems[A](a.items))
     Array[A](sortItems[A](steps, a.items, before))

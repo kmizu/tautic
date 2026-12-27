@@ -48,6 +48,37 @@ class WritingSuite extends FunSuite {
       |property b: results(Result.Ok(4)) === 5 = by { refl }""")
   }
 
+  test("lists, texts, dictionaries and arrays have the usual methods") {
+    accepts("""import Sequence.*
+      |import Ordering.*
+      |import Aggregate.*
+      |import Dict.*
+      |import Array.*
+      |def xs: List[BigInt] = { [3, 1, 2] }
+      |property a: [xs.sum, xs.size, xs.max.getOrElse(0z), xs.min.getOrElse(0z), xs.first.getOrElse(0z), xs.last.getOrElse(0z)] === [6z, 3z, 3z, 1z, 3z, 2z] = by { refl }
+      |property b: xs.foldLeft("", (text, x) => text + bigIntToString(x)) === "312" = by { refl }
+      |property c: xs.flatMap(x => [x, x]).take(3z).drop(1z) === [3z, 1z] = by { refl }
+      |property d: xs.sorted === xs.sortBy(x => x) = by { refl }
+      |property e: xs.sortWith((x, y) => y < x) === [3z, 2z, 1z] = by { refl }
+      |property f: [xs.isEmpty, xs.nonEmpty, xs.any(x => x == 2z), xs.all(x => x == 2z)] === [false, true, true, false] = by { refl }
+      |property g: xs.zip(["x", "y"]).map((n, s) => s) === ["x", "y"] = by { refl }
+      |property h: "a,b,,c".split(",").join("-") === "a-b--c" = by { refl }
+      |property i: ["be", "am", "by"].groupBy(w => strSlice(w, 0z, 1z)).size === 2z = by { refl }
+      |property j: dictEmpty[BigInt].put("a", 1z).update("a", 0z, n => n + 5z).get("a") === Option.Some(6z) = by { refl }
+      |property k: arrayOf([5z, 4z]).push(6z).set(0z, 1z).toList === [1z, 4z, 6z] = by { refl }""")
+  }
+
+  test("an error names the module of a missing method or function") {
+    def hint(body: String): Option[String] = Elaborator.checkSource("test.taut",
+      s"import Prelude.*\nimport List.*\ndef f(own xs: List[BigInt]): BigInt = { $body }", ElabEnv(searchPaths = List(Paths.get("stdlib"))))
+      .fold(d => Some(s"${d.code} ${d.hint.getOrElse("")}"), _ => None)
+    assertEquals(hint("xs.sum"), Some("E063 Add 'import Sequence.*' for 'sum'"))
+    assertEquals(hint("xs.sortBy(x => x).length"), Some("E063 Add 'import Ordering.*' for 'sortBy'"))
+    assertEquals(hint("listSum(xs)"), Some("E061 Add 'import Sequence.*' for 'listSum'"))
+    assertEquals(hint("xs.nothing"), Some("E063 "))
+    assertEquals(hint("xs.toUpperCase"), Some("E063 "))
+  }
+
   test("a project declares its own methods") {
     accepts("""case class Box(value: BigInt)
       |@method(map)

@@ -51,24 +51,31 @@ object Dict {
   def dictEmpty[V]: Dict[V] = { Dict[V](List.Nil[Pair[String, V]]) }
 
   /** A copy of the value for `key`. */
+  @method(get)
   def dictGet[V](d: Dict[V], key: String): Option[V] = { findEntry[V](d.entries, key) }
 
+  @method(contains)
   def dictHas[V](d: Dict[V], key: String): Bool = {
     findEntry[V](d.entries, key) match { case Option.None => false case Option.Some(_) => true }
   }
 
+  @method(put)
   def dictPut[V](d: Dict[V], key: String, value: V): Dict[V] = { Dict[V](putEntry[V](d.entries, key, value)) }
 
   /** Applies `change` to the value for `key`, or stores `first` if there is none. */
+  @method(update)
   def dictUpdate[V](d: Dict[V], key: String, first: V, change: V => V): Dict[V] = {
     Dict[V](changeEntry[V](d.entries, key, first, change))
   }
 
+  @method(remove)
   def dictRemove[V](d: Dict[V], key: String): Dict[V] = { Dict[V](removeEntry[V](d.entries, key)) }
 
+  @method(size)
   def dictSize[V](d: Dict[V]): BigInt = { countEntries[V](d.entries) }
 
   /** All keys with their values, in the order in which the keys were added. */
+  @method(toList)
   def dictToList[V](d: Dict[V]): List[Pair[String, V]] = { d.entries }
 
   @simp

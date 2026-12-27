@@ -79,6 +79,29 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [JsonDecode](../../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeFieldOr`, `decodeOnly`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | JSON を自分の型に変換する。取得対象のキーの重複を拒否し、欠落と null を区別。`decodeFieldOr` は欠けた項目に既定の値を使い、`decodeOnly` は知らない項目を拒否する。エラー箇所は JSON Pointer で表示。 |
 | [Regex](../../stdlib/Regex.taut) | `regexChecked`、`regexOf`、`regexWholeOf`、`regexTest`、`regexFind`、`regexFindAll`、`regexReplace`、`regexSplit`、`regexGroup`、`regexNamed`、`regexEscape` | パターンで文字列を検索し、置き換える。[正規表現](#正規表現)を参照。 |
 
+### リスト、文字列、辞書のメソッド
+
+モジュールを読み込むと、その関数を値の後ろにドットで続けて書けます。
+
+```scala
+def report(own names: String, own prices: List[BigInt]): String = {
+  val shown = names.split(",").zip(prices.clone).map((name, price) => s"${name}: ${price}").join("; ")
+  s"${shown}. Total ${prices.sum}, largest ${prices.max.getOrElse(0)}"
+}
+```
+
+| 型 | 読み込むモジュール | メソッド |
+|---|---|---|
+| `List` | `Sequence` | `size`、`isEmpty`、`nonEmpty`、`first`、`last`、`get`、`take`、`drop`、`takeWhile`、`dropWhile`、`find`、`indexWhere`、`any`、`all`、`count`、`flatMap`、`filterMap`、`foldLeft`、`traverse`、`zip`、`unzip`、`indexed`、`partition`、`chunks`。`BigInt` のリストには `sum`、`max`、`min` もある。 |
+| `List` | `List` | `map`、`filter`、`reverse`、`append`、`length`。`length` の結果は `Nat`。 |
+| `List` | `Ordering` | 要素ごとに `BigInt` を返す関数で並べる `sortBy(key)`、比べる関数で並べる `sortWith((a, b) => ...)`、`BigInt` を並べる `sorted` |
+| `List` | `String`、`Aggregate` | 文字列をつなぐ `join(separator)`、要素ごとに文字列を返す関数で分ける `groupBy(key)` |
+| `String` | `String` | `split`、`lines`、`words`、`chars`、`endsWith`、`padLeft`、`padRight`、`repeat` |
+| `Dict`、`IntDict`、`StrMap` | 型と同じ名前 | `get`、`put`、`remove`、`contains`、`size`、`toList`。`Dict` と `IntDict` には `update`、`StrMap` には `getOrElse`、`keys`、`values` もある。 |
+| `Array` | `Array` | `get`、`set`、`update`、`push`、`pop`、`foldLeft`、`sortWith`、`size`、`toList` |
+
+`first`、`last`、`get`、`find`、`max`、`min` は `Option` を返します。読み込みを忘れると、必要なモジュールがエラーに表示されます。[所有権の規則](OWNERSHIP.md)は元の関数と同じです。たとえば `xs.take(2)` は `xs` を使い切るので、後でも使うなら `xs.clone.take(2)` と書きます。
+
 ### 整列
 
 `before(a)(b)` は、`a` が `b` より前に来るべきかどうかを返します。
