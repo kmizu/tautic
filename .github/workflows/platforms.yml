@@ -36,5 +36,7 @@ jobs:
       - uses: sbt/setup-sbt@v1
       - name: Run all tests
         env:
-          SBT_OPTS: -Dsbt.override.build.repos=true -Dsbt.repository.config=release/repositories
+          # On Windows, sbt sometimes cannot create the pipe that keeps a second sbt from starting, and then exits.
+          # Nothing else runs sbt here, so let it go on without the pipe.
+          SBT_OPTS: -Dsbt.override.build.repos=true -Dsbt.repository.config=release/repositories -Dsbt.server.forcestart=true
         run: sbt -batch test
