@@ -399,6 +399,30 @@ static V taut_remove_entry(V d, taut_entry *e) {
   }
   return d;
 }
+/* Moves the value into `change`, which returns a pair of the new value, if any, and a result. */
+static V taut_alter_entry(V d, taut_entry *e, V key, uint64_t hash, V change) {
+  V old = WORD(taut_tag_none), f[2], value;
+  if (e) {
+    old = taut_make(taut_tag_some, 1, &e->value);
+    e->value = TAUT_NONE;
+  }
+  taut_open_up(taut_apply(change, 1, &old, 1), 2, f);
+  if (IS_WORD(f[0])) {
+    taut_remove_entry(d, e);
+    taut_drop(key);
+  } else {
+    taut_open_up(f[0], 1, &value);
+    if (e) {
+      e->value = value;
+      taut_drop(key);
+    } else taut_add_entry(PTR(taut_dict, d), key, hash, value);
+  }
+  return taut_make(taut_tag_pair, 2, (V[]){ d, f[1] });
+}
+V taut_dict_alter(V d, V key, V change) {
+  uint64_t hash = taut_hash(key);
+  return taut_alter_entry(d, taut_find_entry(PTR(taut_dict, d), key, hash), key, hash, change);
+}
 V taut_dict_remove(V d, V key) { return taut_remove_entry(d, taut_find_entry(PTR(taut_dict, d), key, taut_hash(key))); }
 V taut_dict_size(V d) { return WORD(PTR(taut_dict, d)->live); }
 V taut_dict_to_list(V v) {
@@ -445,6 +469,11 @@ static V taut_change_number(V d, V key, V first, V change) {
   uint64_t hash = taut_hash_number(key);
   return taut_change_entry(d, taut_find_number(d, key, hash), key, hash, first, change);
 }
+static V taut_alter_number(V d, V key, V change) {
+  uint64_t hash = taut_hash_number(key);
+  return taut_alter_entry(d, taut_find_number(d, key, hash), key, hash, change);
+}
+V taut_int_dict_alter(V d, V key, V change) { return taut_alter_number(d, taut_clone(key), change); }
 V taut_int_dict_put(V d, V key, V value) { return taut_put_number(d, taut_clone(key), value); }
 V taut_int_dict_update(V d, V key, V first, V change) { return taut_change_number(d, taut_clone(key), first, change); }
 V taut_int_dict_remove(V d, V key) { return taut_remove_entry(d, taut_find_number(d, key, taut_hash_number(key))); }
@@ -464,4 +493,5 @@ V taut_int_dict_get_at(V d, int64_t n) { taut_room room; return taut_int_dict_ge
 V taut_int_dict_has_at(V d, int64_t n) { taut_room room; return taut_int_dict_has(d, taut_key_at(n, &room)); }
 V taut_int_dict_remove_at(V d, int64_t n) { taut_room room; return taut_int_dict_remove(d, taut_key_at(n, &room)); }
 V taut_int_dict_put_at(V d, int64_t n, V value) { return taut_put_number(d, taut_z_of(n), value); }
+V taut_int_dict_alter_at(V d, int64_t n, V change) { return taut_alter_number(d, taut_z_of(n), change); }
 V taut_int_dict_update_at(V d, int64_t n, V first, V change) { return taut_change_number(d, taut_z_of(n), first, change); }

@@ -295,6 +295,51 @@ static int taut_delete(V name) {
   free(path);
   return ok;
 }
+/* Gives a file another name and replaces the file that has it. */
+static int taut_move(V from, V to) {
+  taut_path_char *a = taut_path(from, ""), *b = taut_path(to, "");
+#ifdef _WIN32
+  DWORD kind = a ? GetFileAttributesW(a) : INVALID_FILE_ATTRIBUTES;
+  int ok = b && kind != INVALID_FILE_ATTRIBUTES && !(kind & FILE_ATTRIBUTE_DIRECTORY);
+#else
+  struct stat st;
+  int ok = a && b && !stat(a, &st) && S_ISREG(st.st_mode);
+#endif
+  ok = ok && taut_rename(a, b);
+  free(a);
+  free(b);
+  return ok;
+}
+/* Waits until the content and the name of a file are on the disk. */
+static int taut_sync(V name) {
+  taut_path_char *path = taut_path(name, "");
+  if (!path) return 0;
+#ifdef _WIN32
+  HANDLE h = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+  int ok = h != INVALID_HANDLE_VALUE && FlushFileBuffers(h);
+  if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+#else
+  struct stat st;
+  int fd = !stat(path, &st) && S_ISREG(st.st_mode) ? open(path, O_WRONLY | O_CLOEXEC) : -1, ok = fd >= 0;
+#ifdef __APPLE__
+  /* fsync of macOS leaves the data in the cache of the disk. Some file systems have only that. */
+  ok = ok && (fcntl(fd, F_FULLFSYNC) != -1 || !fsync(fd));
+#else
+  ok = ok && !fsync(fd);
+#endif
+  if (fd >= 0) close(fd);
+  if (ok) {
+    char *end = strrchr(path, '/');
+    if (end) end[end == path] = 0;
+    fd = open(end ? path : ".", O_RDONLY | O_CLOEXEC);
+    ok = fd >= 0 && !fsync(fd);
+    if (fd >= 0) close(fd);
+  }
+#endif
+  free(path);
+  return ok;
+}
 static V taut_get_env(V name) {
   taut_path_char *key = taut_path(name, "");
   if (!key) return TAUT_NONE;

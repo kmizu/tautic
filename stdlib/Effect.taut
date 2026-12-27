@@ -65,6 +65,9 @@ object Effect {
       case HostOp.ReadBytes(_) => FileSys
       case HostOp.ReadLines(_, _, _) => FileSys
       case HostOp.WriteBytes(_, _) => FileSys
+      case HostOp.AppendBytes(_, _) => FileSys
+      case HostOp.MoveFile(_, _) => FileSys
+      case HostOp.SyncFile(_) => FileSys
       case HostOp.RandomBytes(_) => Process
       case HostOp.Connect(_, _, _) => Network
       case HostOp.Listen(_, _) => Network
@@ -232,6 +235,24 @@ object Effect {
   def writeBytes[E](own path: String, own bytes: Bytes): Eff[E, Bool]
     requires (HasEff[FileSys](E)) = {
     Eff.Host[E, Bool](HostOp.WriteBytes(path, bytes), prove, (r: HostReply) => Eff.Pure[E, Bool](replyOk(r)))
+  }
+
+  // Adds bytes to the end of a file and creates the file if needed.
+  def appendBytes[E](own path: String, own bytes: Bytes): Eff[E, Bool]
+    requires (HasEff[FileSys](E)) = {
+    Eff.Host[E, Bool](HostOp.AppendBytes(path, bytes), prove, (r: HostReply) => Eff.Pure[E, Bool](replyOk(r)))
+  }
+
+  // Gives a file another name. A file `to` is replaced at once, so that others see the old or the new one.
+  def moveFile[E](own from: String, own to: String): Eff[E, Bool]
+    requires (HasEff[FileSys](E)) = {
+    Eff.Host[E, Bool](HostOp.MoveFile(from, to), prove, (r: HostReply) => Eff.Pure[E, Bool](replyOk(r)))
+  }
+
+  // Waits until a file is on the disk, so that it outlives a power failure. Writing alone does not wait.
+  def syncFile[E](own path: String): Eff[E, Bool]
+    requires (HasEff[FileSys](E)) = {
+    Eff.Host[E, Bool](HostOp.SyncFile(path), prove, (r: HostReply) => Eff.Pure[E, Bool](replyOk(r)))
   }
 
   // Unpredictable bytes from the system, fit for keys and passwords. At most 65536 at a time.

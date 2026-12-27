@@ -1,7 +1,8 @@
 package tautic.backend
 
 import java.util.IdentityHashMap
-import tautic.own.{Code, Var}
+import tautic.extract.ExtractedType
+import tautic.own.{Code, How, Var}
 
 /** Finds the places in a body where a borrowed variable is read for the last time, so that
   * the value can be reused instead of copied.
@@ -79,6 +80,41 @@ private[backend] final class LastUse(body: Code) {
 }
 
 private[backend] object LastUse {
+  /** The variables from outside of `c` that lose their value in it, or a part of it. A borrow is among them if
+    * it is the `last` one, because the backend may turn it into a move. */
+  def givenAway(c: Code, last: Option[LastUse]): Set[Var] = {
+    val from = new IdentityHashMap[Var, Set[Var]]
+    def outer(v: Var): Set[Var] = Option(from.get(v)).getOrElse(Set(v))
+    def mentioned(c: Code): Set[Var] = variables(c).flatMap(outer).toSet
+    def go(c: Code): Set[Var] = c match {
+      case Code.Use(v, How.Move) => outer(v)
+      case Code.Use(v, _) => if (last.exists(_(c))) outer(v) else Set.empty
+      case Code.Closure(params, captures, code, _) =>
+        for ((p, _) <- params) from.put(p, Set.empty)
+        captures.collect { case (v, How.Move) => outer(v) }.flatten.toSet ++ go(code)
+      case Code.Let(v, value, alias, rest) =>
+        val first = go(value)
+        from.put(v, if (alias) mentioned(value) else Set.empty)
+        first ++ go(rest)
+      case Code.Match(_, s, branches) =>
+        val first = go(s)
+        val around = mentioned(s)
+        for ((_, fields, _) <- branches; v <- fields.flatten) from.put(v, around)
+        branches.foldLeft(first)((all, b) => all ++ go(b._3))
+      case _ => children(c).foldLeft(Set.empty[Var])(_ ++ go(_))
+    }
+    go(c)
+  }
+
+  /** Whether the value of `c`, if it is only read, can be a part of something else. */
+  def lends(c: Code, isWord: ExtractedType => Boolean): Boolean = c match {
+    case Code.Use(v, _) => !isWord(v.ty)
+    case Code.Let(_, _, _, rest) => lends(rest, isWord)
+    case Code.Match(_, _, branches) => branches.exists(b => lends(b._3, isWord))
+    case Code.Closure(_, captures, _, _) => captures.nonEmpty
+    case _ => false
+  }
+
   /** The variables that occur in `c`. */
   def variables(c: Code): List[Var] = c match {
     case Code.Literal(_) | Code.Fail(_) => Nil

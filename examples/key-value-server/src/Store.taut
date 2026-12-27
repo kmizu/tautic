@@ -1,0 +1,605 @@
+object Store {
+  import Prelude.*
+  import List.*
+  import Sequence.*
+  import Option.*
+  import Math.*
+  import String.*
+  import CodePoints.*
+  import Bytes.*
+  import Dict.*
+  import IntDict.*
+  import Protocol.*
+
+  /** A list with two ends. `back` has the last item first. */
+  case class Items(front: List[Bytes], back: List[Bytes], count: BigInt)
+
+  enum Value: Type {
+    case Text(data: Bytes)
+    case Fields(fields: Dict[Bytes])
+    case Listed(items: Items)
+  }
+
+  /** `until` is the time in milliseconds when the value ends, and 0 is never. */
+  case class Entry(value: Value, until: BigInt)
+
+  /** The entries and the commands that changed them, for the log. `timers` has the keys whose time ends in a
+   *  second. The seconds up to `swept` are done. */
+  case class Store(entries: Dict[Entry], changes: Bytes, timers: IntDict[List[String]], swept: BigInt)
+
+  def emptyStore: Store = { Store(dictEmpty[Entry], bytesEmpty, intDictEmpty[List[String]], 0) }
+
+  case class Done(store: Store, reply: Reply)
+
+  // =========================================================================
+  // Entries
+  // =========================================================================
+
+  def isOver(borrow entry: Entry, now: BigInt): Bool = { entry.until != 0 && entry.until <= now }
+
+  def findValue(borrow store: Store, borrow key: String, now: BigInt): Option[Entry] = {
+    dictGet(store.entries, key) match {
+      case Option.Some(entry) => if (isOver(entry, now)) Option.None else Option.Some(entry)
+      case Option.None => Option.None
+    }
+  }
+
+  def logged(own store: Store, own parts: List[Bytes]): Store = { store.copy(changes = writeCommand(store.changes, parts)) }
+
+  def putValue(own store: Store, own key: String, own entry: Entry): Store = { store.copy(entries = dictPut(store.entries, key, entry)) }
+
+  def dropValue(own store: Store, borrow key: String): Store = { store.copy(entries = dictRemove(store.entries, key)) }
+
+  /** Removes the value if its time is over. The log says so, because it is read again without a clock. */
+  def fresh(own store: Store, borrow key: String, now: BigInt): Store = {
+    val over = dictGet(store.entries, key) match { case Option.Some(entry) => isOver(entry, now) case Option.None => false }
+    if (over) logged(dropValue(store, key), [textBytes("DEL"), textBytes(key)]) else store
+  }
+
+  def withTimer(own store: Store, own key: String, until: BigInt): Store = {
+    if (until == 0) store
+    else {
+      val second = maxBigInt(until / 1000 + 1, store.swept + 1)
+      val others = intDictGet(store.timers, second) match { case Option.Some(keys) => keys case Option.None => [] }
+      store.copy(timers = intDictPut(store.timers, second, key :: others))
+    }
+  }
+
+  def freshAll(own store: Store, own keys: List[String], now: BigInt): Store = {
+    keys match {
+      case [] => store
+      case key :: rest => freshAll(fresh(store, key, now), rest, now)
+    }
+  }
+
+  def sweepFrom(count: Nat, own store: Store, now: BigInt): Store = {
+    count match {
+      case Nat.Zero => store
+      case Nat.Succ(less) => {
+        val second = store.swept + 1
+        val keys = intDictGet(store.timers, second) match { case Option.Some(found) => found case Option.None => [] }
+        val timers = intDictRemove(store.timers, second)
+        sweepFrom(less, freshAll(store.copy(timers = timers, swept = second), keys, now), now)
+      }
+    }
+  }
+
+  /** Removes the values whose time was over at the last full second. */
+  def sweep(own store: Store, now: BigInt): Store = {
+    if (intDictSize(store.timers) == 0) store.copy(swept = now / 1000)
+    else sweepFrom(bigIntToNat(now / 1000 - store.swept), store, now)
+  }
+
+  def wrongKind: Reply = { Reply.Failure("WRONGTYPE Operation against a key holding the wrong kind of value") }
+  def notNumber: Reply = { Reply.Failure("ERR value is not an integer or out of range") }
+  def syntaxError: Reply = { Reply.Failure("ERR syntax error") }
+
+  /** Changes the value of a key in its place. A command that fails or finds nothing does not reach the log. */
+  def changed(own store: Store, own key: String, own parts: List[Bytes], once change: Option[Entry] => Pair[Option[Entry], Reply]): Done = {
+    dictAlter(store.entries, key, change) match {
+      case Pair.Mk(entries, reply) => {
+        val after = store.copy(entries = entries)
+        val same = reply match { case Reply.Failure(_) => true case Reply.Nothing => true case _ => false }
+        Done(if (same) after else logged(after, parts), reply)
+      }
+    }
+  }
+
+  def numberOf(borrow data: Bytes): Option[BigInt] = {
+    bytesText(data) match {
+      case Option.None => Option.None
+      case Option.Some(text) => parseBigInt(text) match {
+        // Not " 7", "+7" or "07".
+        case Option.Some(n) => if (bigIntToString(n) == text) Option.Some(n) else Option.None
+        case Option.None => Option.None
+      }
+    }
+  }
+
+  // =========================================================================
+  // Texts
+  // =========================================================================
+
+  def getText(own store: Store, own key: String): Done = {
+    val reply = dictGet(store.entries, key) match {
+      case Option.None => Reply.Nothing
+      case Option.Some(Entry.Mk(Value.Text(data), _)) => Reply.Data(data)
+      case Option.Some(_) => wrongKind
+    }
+    Done(store, reply)
+  }
+
+  /** SET key value [EX seconds | PX milliseconds | PXAT time] [NX | XX] */
+  case class SetOptions(until: BigInt, onlyNew: Bool, onlyOld: Bool)
+
+  def setOptions(own rest: List[Bytes], now: BigInt, own found: SetOptions): Option[SetOptions] = {
+    rest match {
+      case [] => Option.Some(found)
+      case word :: more => bytesText(word) match {
+        case Option.None => Option.None
+        case Option.Some(text) => {
+          val name = asciiLower(text)
+          if (name == "nx") setOptions(more, now, found.copy(onlyNew = true))
+          else if (name == "xx") setOptions(more, now, found.copy(onlyOld = true))
+          else more match {
+            case [] => Option.None
+            case amount :: others => numberOf(amount) match {
+              case Option.None => Option.None
+              case Option.Some(n) =>
+                if (n <= 0) Option.None
+                else if (name == "ex") setOptions(others, now, found.copy(until = now + n * 1000))
+                else if (name == "px") setOptions(others, now, found.copy(until = now + n))
+                else if (name == "pxat") setOptions(others, now, found.copy(until = n))
+                else Option.None
+            }
+          }
+        }
+      }
+    }
+  }
+
+  def setText(own store: Store, own key: String, own data: Bytes, own rest: List[Bytes], now: BigInt): Done = {
+    setOptions(rest, now, SetOptions(0, false, false)) match {
+      case Option.None => Done(store, syntaxError)
+      case Option.Some(options) => {
+        val present = if (options.onlyNew || options.onlyOld) isSome(findValue(store, key, now)) else false
+        if ((options.onlyNew && present) || (options.onlyOld && !present)) Done(store, Reply.Nothing)
+        else {
+          val name = textBytes(key)
+          val change = if (options.until == 0) [textBytes("SET"), name, data.clone]
+            else [textBytes("SET"), name, data.clone, textBytes("PXAT"), textBytes(s"${options.until}")]
+          val next = withTimer(logged(store, change), key.clone, options.until)
+          Done(putValue(next, key, Entry(Value.Text(data), options.until)), Reply.Simple("OK"))
+        }
+      }
+    }
+  }
+
+  def addNumber(own store: Store, own key: String, amount: BigInt): Done = {
+    val parts = [textBytes("INCRBY"), textBytes(key), textBytes(s"$amount")]
+    changed(store, key, parts, (old: Option[Entry]) => old match {
+      case Option.None => Pair.Mk(Option.Some(Entry(Value.Text(textBytes(s"$amount")), 0)), Reply.Number(amount))
+      case Option.Some(Entry.Mk(Value.Text(data), until)) => numberOf(data) match {
+        case Option.None => Pair.Mk(Option.Some(Entry(Value.Text(data), until)), notNumber)
+        case Option.Some(n) => Pair.Mk(Option.Some(Entry(Value.Text(textBytes(s"${n + amount}")), until)), Reply.Number(n + amount))
+      }
+      case other => Pair.Mk(other, wrongKind)
+    })
+  }
+
+  def appendText(own store: Store, own key: String, own data: Bytes): Done = {
+    val parts = [textBytes("APPEND"), textBytes(key), data.clone]
+    changed(store, key, parts, (old: Option[Entry]) => old match {
+      case Option.None => {
+        val size = bytesSize(data)
+        Pair.Mk(Option.Some(Entry(Value.Text(data), 0)), Reply.Number(size))
+      }
+      case Option.Some(Entry.Mk(Value.Text(text), until)) => {
+        val longer = bytesConcat(text, data)
+        val size = bytesSize(longer)
+        Pair.Mk(Option.Some(Entry(Value.Text(longer), until)), Reply.Number(size))
+      }
+      case other => Pair.Mk(other, wrongKind)
+    })
+  }
+
+  // =========================================================================
+  // Every kind of value
+  // =========================================================================
+
+  def deleteKeys(own store: Store, own keys: List[Bytes], now: BigInt, count: BigInt): Done = {
+    keys match {
+      case [] => Done(store, Reply.Number(count))
+      case name :: rest => bytesText(name) match {
+        case Option.None => deleteKeys(store, rest, now, count)
+        case Option.Some(key) =>
+          if (isSome(findValue(store, key, now))) deleteKeys(logged(dropValue(store, key), [textBytes("DEL"), name]), rest, now, count + 1)
+          else deleteKeys(store, rest, now, count)
+      }
+    }
+  }
+
+  def countKeys(borrow store: Store, borrow keys: List[Bytes], now: BigInt): BigInt = {
+    keys match {
+      case [] => 0
+      case name :: rest => {
+        val here = bytesText(name) match { case Option.None => false case Option.Some(key) => isSome(findValue(store, key, now)) }
+        (if (here) 1z else 0z) + countKeys(store, rest, now)
+      }
+    }
+  }
+
+  def expireAt(own store: Store, own key: String, time: BigInt, now: BigInt): Done = {
+    findValue(store, key, now) match {
+      case Option.None => Done(store, Reply.Number(0))
+      case Option.Some(entry) =>
+        if (time <= now) Done(logged(dropValue(store, key), [textBytes("DEL"), textBytes(key)]), Reply.Number(1))
+        else {
+          val change = [textBytes("PEXPIREAT"), textBytes(key), textBytes(s"$time")]
+          Done(putValue(withTimer(logged(store, change), key.clone, time), key, entry.copy(until = time)), Reply.Number(1))
+        }
+    }
+  }
+
+  def timeLeft(own store: Store, own key: String, now: BigInt, unit: BigInt): Done = {
+    val left = findValue(store, key, now) match {
+      case Option.None => -2z
+      case Option.Some(entry) => if (entry.until == 0) -1z else (entry.until - now + unit - 1) / unit
+    }
+    Done(store, Reply.Number(left))
+  }
+
+  // =========================================================================
+  // Fields
+  // =========================================================================
+
+  def putFields(own fields: Dict[Bytes], own pairs: List[Bytes], added: BigInt): Pair[Dict[Bytes], BigInt] = {
+    pairs match {
+      case name :: value :: rest => {
+        val field = getOrElse(bytesText(name), "")
+        val more = if (dictHas(fields, field)) added else added + 1
+        putFields(dictPut(fields, field, value), rest, more)
+      }
+      case _ => Pair.Mk(fields, added)
+    }
+  }
+
+  /** Pairs of a name in UTF-8 and a value. */
+  def arePairs(borrow pairs: List[Bytes]): Bool = {
+    pairs match {
+      case [] => true
+      case name :: _ :: rest => isSome(bytesText(name)) && arePairs(rest)
+      case _ => false
+    }
+  }
+
+  def setFields(own store: Store, own key: String, own pairs: List[Bytes]): Done = {
+    if (listSize(pairs) == 0 || !arePairs(pairs)) Done(store, Reply.Failure("ERR expected pairs of a name in UTF-8 and a value"))
+    else {
+      val parts = textBytes("HSET") :: textBytes(key) :: pairs.clone
+      changed(store, key, parts, (old: Option[Entry]) => old match {
+        case Option.None => putFields(dictEmpty[Bytes], pairs, 0) match {
+          case Pair.Mk(after, added) => Pair.Mk(Option.Some(Entry(Value.Fields(after), 0)), Reply.Number(added))
+        }
+        case Option.Some(Entry.Mk(Value.Fields(fields), until)) => putFields(fields, pairs, 0) match {
+          case Pair.Mk(after, added) => Pair.Mk(Option.Some(Entry(Value.Fields(after), until)), Reply.Number(added))
+        }
+        case other => Pair.Mk(other, wrongKind)
+      })
+    }
+  }
+
+  def getField(own store: Store, own key: String, own field: String): Done = {
+    val reply = dictGet(store.entries, key) match {
+      case Option.None => Reply.Nothing
+      case Option.Some(Entry.Mk(Value.Fields(fields), _)) => dictGet(fields, field) match {
+        case Option.Some(data) => Reply.Data(data)
+        case Option.None => Reply.Nothing
+      }
+      case Option.Some(_) => wrongKind
+    }
+    Done(store, reply)
+  }
+
+  def pairReplies(own pairs: List[Pair[String, Bytes]]): List[Reply] = {
+    pairs match {
+      case [] => []
+      case Pair.Mk(name, data) :: rest => Reply.Data(textBytes(name)) :: Reply.Data(data) :: pairReplies(rest)
+    }
+  }
+
+  def allFields(own store: Store, own key: String): Done = {
+    val reply = dictGet(store.entries, key) match {
+      case Option.None => Reply.Many([])
+      case Option.Some(Entry.Mk(Value.Fields(fields), _)) => Reply.Many(pairReplies(dictToList(fields)))
+      case Option.Some(_) => wrongKind
+    }
+    Done(store, reply)
+  }
+
+  // =========================================================================
+  // Lists
+  // =========================================================================
+
+  def pushItems(left: Bool, own items: Items, own more: List[Bytes]): Items = {
+    more match {
+      case [] => items
+      case data :: rest =>
+        if (left) pushItems(left, Items(data :: items.front, items.back, items.count + 1), rest)
+        else pushItems(left, Items(items.front, data :: items.back, items.count + 1), rest)
+    }
+  }
+
+  // When one side is empty, it takes half of the other, so that no order of pushes and pops is slow.
+  def popItem(left: Bool, own items: Items): Option[Pair[Bytes, Items]] = {
+    val half = (items.count + 1) / 2
+    if (left) items.front match {
+      case data :: rest => Option.Some(Pair.Mk(data, Items(rest, items.back, items.count - 1)))
+      case [] => reverse(listDrop(items.count - half, items.back.clone)) match {
+        case [] => Option.None
+        case data :: rest => Option.Some(Pair.Mk(data, Items(rest, listTake(items.count - half, items.back), items.count - 1)))
+      }
+    }
+    else items.back match {
+      case data :: rest => Option.Some(Pair.Mk(data, Items(items.front, rest, items.count - 1)))
+      case [] => reverse(listDrop(items.count - half, items.front.clone)) match {
+        case [] => Option.None
+        case data :: rest => Option.Some(Pair.Mk(data, Items(listTake(items.count - half, items.front), rest, items.count - 1)))
+      }
+    }
+  }
+
+  def push(own store: Store, own name: String, left: Bool, own key: String, own more: List[Bytes]): Done = {
+    if (listSize(more) == 0) Done(store, syntaxError)
+    else {
+      val parts = textBytes(name) :: textBytes(key) :: more.clone
+      changed(store, key, parts, (old: Option[Entry]) => {
+        val found = old match {
+          case Option.None => Either.Right(Pair.Mk(Items([], [], 0), 0z))
+          case Option.Some(Entry.Mk(Value.Listed(items), until)) => Either.Right(Pair.Mk(items, until))
+          case Option.Some(other) => Either.Left(other)
+        }
+        found match {
+          case Either.Left(other) => Pair.Mk(Option.Some(other), wrongKind)
+          case Either.Right(Pair.Mk(items, until)) => {
+            val after = pushItems(left, items, more)
+            val count = after.count
+            Pair.Mk(Option.Some(Entry(Value.Listed(after), until)), Reply.Number(count))
+          }
+        }
+      })
+    }
+  }
+
+  def pop(own store: Store, own name: String, left: Bool, own key: String): Done = {
+    changed(store, key.clone, [textBytes(name), textBytes(key)], (old: Option[Entry]) => old match {
+      case Option.None => Pair.Mk(Option.None, Reply.Nothing)
+      case Option.Some(Entry.Mk(Value.Listed(items), until)) => popItem(left, items) match {
+        case Option.None => Pair.Mk(Option.None, Reply.Nothing)
+        case Option.Some(Pair.Mk(data, after)) =>
+          if (after.count == 0) Pair.Mk(Option.None, Reply.Data(data))
+          else Pair.Mk(Option.Some(Entry(Value.Listed(after), until)), Reply.Data(data))
+      }
+      case other => Pair.Mk(other, wrongKind)
+    })
+  }
+
+  def dataReplies(own items: List[Bytes]): List[Reply] = {
+    items match { case [] => [] case data :: rest => Reply.Data(data) :: dataReplies(rest) }
+  }
+
+  def rangeOf(own store: Store, own key: String, first: BigInt, last: BigInt): Done = {
+    val reply = dictGet(store.entries, key) match {
+      case Option.None => Reply.Many([])
+      case Option.Some(Entry.Mk(Value.Listed(items), _)) => {
+        val from = if (first < 0) maxBigInt(0, items.count + first) else first
+        val to = if (last < 0) items.count + last else last
+        val all = items.front ++ reverse(items.back)
+        Reply.Many(dataReplies(listTake(to - from + 1, listDrop(from, all))))
+      }
+      case Option.Some(_) => wrongKind
+    }
+    Done(store, reply)
+  }
+
+  def sizeOf(own store: Store, own key: String): Done = {
+    val reply = dictGet(store.entries, key) match {
+      case Option.None => Reply.Number(0)
+      case Option.Some(Entry.Mk(Value.Listed(items), _)) => Reply.Number(items.count)
+      case Option.Some(_) => wrongKind
+    }
+    Done(store, reply)
+  }
+
+  // =========================================================================
+  // Commands
+  // =========================================================================
+
+  def getMany(borrow store: Store, own keys: List[Bytes], now: BigInt): List[Reply] = {
+    keys match {
+      case [] => []
+      case name :: rest => {
+        val reply = bytesText(name) match {
+          case Option.None => Reply.Nothing
+          case Option.Some(key) => findValue(store, key, now) match {
+            case Option.Some(Entry.Mk(Value.Text(data), _)) => Reply.Data(data)
+            case _ => Reply.Nothing
+          }
+        }
+        reply :: getMany(store, rest, now)
+      }
+    }
+  }
+
+  def setMany(own store: Store, own pairs: List[Bytes], now: BigInt): Done = {
+    pairs match {
+      case [] => Done(store, Reply.Simple("OK"))
+      case name :: data :: rest => bytesText(name) match {
+        case Option.None => Done(store, Reply.Failure("ERR a key has to be UTF-8"))
+        case Option.Some(key) => setMany(setText(store, key, data, [], now).store, rest, now)
+      }
+      case _ => Done(store, Reply.Failure("ERR wrong number of arguments for 'mset' command"))
+    }
+  }
+
+  def withNumber(own store: Store, borrow data: Bytes, once next: Store => BigInt => Done): Done = {
+    numberOf(data) match {
+      case Option.Some(n) => next(store)(n)
+      case Option.None => Done(store, notNumber)
+    }
+  }
+
+  /** A command whose first argument is a key. */
+  def runKeyed(own store: Store, own name: String, own key: String, own rest: List[Bytes], now: BigInt): Done = {
+    name match {
+      case "get" => getText(store, key)
+      case "set" => rest match {
+        case data :: more => setText(store, key, data, more, now)
+        case [] => Done(store, syntaxError)
+      }
+      case "incr" => addNumber(store, key, 1)
+      case "decr" => addNumber(store, key, -1)
+      case "incrby" => rest match {
+        case [amount] => withNumber(store, amount, (store: Store) => (n: BigInt) => addNumber(store, key, n))
+        case _ => Done(store, syntaxError)
+      }
+      case "append" => rest match {
+        case [data] => appendText(store, key, data)
+        case _ => Done(store, syntaxError)
+      }
+      case "expire" => rest match {
+        case [amount] => withNumber(store, amount, (store: Store) => (n: BigInt) => expireAt(store, key, now + n * 1000, now))
+        case _ => Done(store, syntaxError)
+      }
+      case "pexpireat" => rest match {
+        case [amount] => withNumber(store, amount, (store: Store) => (n: BigInt) => expireAt(store, key, n, now))
+        case _ => Done(store, syntaxError)
+      }
+      case "ttl" => timeLeft(store, key, now, 1000)
+      case "pttl" => timeLeft(store, key, now, 1)
+      case "hset" => setFields(store, key, rest)
+      case "hget" => rest match {
+        case [field] => bytesText(field) match {
+          case Option.Some(text) => getField(store, key, text)
+          case Option.None => Done(store, Reply.Nothing)
+        }
+        case _ => Done(store, syntaxError)
+      }
+      case "hgetall" => allFields(store, key)
+      case "lpush" => push(store, "LPUSH", true, key, rest)
+      case "rpush" => push(store, "RPUSH", false, key, rest)
+      case "lpop" => pop(store, "LPOP", true, key)
+      case "rpop" => pop(store, "RPOP", false, key)
+      case "llen" => sizeOf(store, key)
+      case "lrange" => rest match {
+        case [first, last] => withNumber(store, first, (store: Store) => (from: BigInt) =>
+          withNumber(store, last, (store: Store) => (to: BigInt) => rangeOf(store, key, from, to)))
+        case _ => Done(store, syntaxError)
+      }
+      case _ => Done(store, Reply.Failure(s"ERR unknown command '$name'"))
+    }
+  }
+
+  def runCommand(own store: Store, own parts: List[Bytes], now: BigInt): Done = {
+    parts match {
+      case [] => Done(store, Reply.Failure("ERR empty command"))
+      case word :: args => bytesText(word) match {
+        case Option.None => Done(store, Reply.Failure("ERR unknown command"))
+        case Option.Some(text) => asciiLower(text) match {
+          case "ping" => Done(store, args match { case data :: _ => Reply.Data(data) case [] => Reply.Simple("PONG") })
+          case "del" => deleteKeys(store, args, now, 0)
+          case "exists" => {
+            val count = countKeys(store, args, now)
+            Done(store, Reply.Number(count))
+          }
+          case "mget" => {
+            val found = getMany(store, args, now)
+            Done(store, Reply.Many(found))
+          }
+          case "mset" => setMany(store, args, now)
+          case "dbsize" => {
+            val count = dictSize(store.entries)
+            Done(store, Reply.Number(count))
+          }
+          case "flushall" => Done(logged(store.copy(entries = dictEmpty[Entry]), [textBytes("FLUSHALL")]), Reply.Simple("OK"))
+          case name => args match {
+            case [] => Done(store, Reply.Failure(s"ERR unknown command '$name'"))
+            case key :: rest => bytesText(key) match {
+              case Option.Some(k) => runKeyed(fresh(store, k, now), name, k, rest, now)
+              case Option.None => Done(store, Reply.Failure("ERR a key has to be UTF-8"))
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** Runs the commands of a log. After a crash, the last one can be incomplete, and nobody got an answer to it.
+   *  `None` stands for a log that this program did not write. */
+  def replayFrom(count: Nat, borrow log: Bytes, at: BigInt, own store: Store): Option[Store] = {
+    count match {
+      case Nat.Zero => Option.Some(store)
+      case Nat.Succ(less) => parseCommand(log, at) match {
+        case Parsed.Missing => Option.Some(store)
+        case Parsed.Wrong(_) => Option.None
+        case Parsed.Got(parts, next) => replayFrom(less, log, next, runCommand(store, parts, 0).store.copy(changes = bytesEmpty))
+      }
+    }
+  }
+
+  def setTimers(own store: Store, own keys: List[String]): Store = {
+    keys match {
+      case [] => store
+      case key :: rest => {
+        val until = dictGet(store.entries, key) match { case Option.Some(entry) => entry.until case Option.None => 0z }
+        setTimers(withTimer(store, key, until), rest)
+      }
+    }
+  }
+
+  def keysIn(own timers: List[Pair[BigInt, List[String]]], own found: List[String]): List[String] = {
+    timers match {
+      case [] => found
+      case Pair.Mk(_, keys) :: rest => keysIn(rest, keys ++ found)
+    }
+  }
+
+  /** Starts the clock. While the log is read, it stands at 0 and no value ends. */
+  def started(own store: Store, now: BigInt): Store = {
+    val keys = keysIn(intDictToList(store.timers), [])
+    setTimers(freshAll(Store(store.entries, store.changes, intDictEmpty[List[String]], now / 1000), keys.clone, now), keys)
+  }
+
+  def replay(borrow log: Bytes): Option[Store] = { replayFrom(bigIntToNat(bytesSize(log)), log, 0, emptyStore) }
+
+  // =========================================================================
+  // A short log
+  // =========================================================================
+
+  def fieldParts(own fields: List[Pair[String, Bytes]]): List[Bytes] = {
+    fields match {
+      case [] => []
+      case Pair.Mk(name, data) :: rest => textBytes(name) :: data :: fieldParts(rest)
+    }
+  }
+
+  def writeEntry(own out: Bytes, own key: String, own entry: Entry): Bytes = {
+    val name = textBytes(key)
+    val whole = entry.value match {
+      case Value.Text(data) => writeCommand(out, [textBytes("SET"), name.clone, data])
+      case Value.Fields(fields) => writeCommand(out, textBytes("HSET") :: name.clone :: fieldParts(dictToList(fields)))
+      case Value.Listed(items) => writeCommand(out, textBytes("RPUSH") :: name.clone :: (items.front ++ reverse(items.back)))
+    }
+    if (entry.until == 0) whole else writeCommand(whole, [textBytes("PEXPIREAT"), name, textBytes(s"${entry.until}")])
+  }
+
+  def writeEntries(own out: Bytes, own entries: List[Pair[String, Entry]]): Bytes = {
+    entries match {
+      case [] => out
+      case Pair.Mk(key, entry) :: rest => writeEntries(writeEntry(out, key, entry), rest)
+    }
+  }
+
+  /** The shortest log that leads to the entries. */
+  def shortLog(own entries: Dict[Entry]): Bytes = { writeEntries(bytesEmpty, dictToList(entries)) }
+}
