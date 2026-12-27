@@ -39,7 +39,7 @@ object Scala3Emitter {
   private def binder(name: String): String =
     if (ScalaReserved.contains(name)) s"${safeIdent(name)} @ _" else safeIdent(name)
 
-  /** Types that stand for others, written with a type parameter `A`, and the code of definitions that work on
+  /** Types that stand for others, written with a type parameter `A` if they have one, and the code of definitions that work on
     * them, from the type parameters and the parameters. */
   final case class Replacements(types: Map[String, String] = Map.empty, bodies: Map[String, ((List[String], List[String])) => String] = Map.empty)
 
@@ -67,7 +67,7 @@ object Scala3Emitter {
     // Emit algebraic data types
     for (data <- module.dataDecls) {
       replaced.types.get(data.name) match {
-        case Some(ty) => sb.append(s"  type ${safeIdent(data.name)}[A] = $ty\n")
+        case Some(ty) => sb.append(s"  type ${safeIdent(data.name)}${if (data.typeParams.isEmpty) "" else "[A]"} = $ty\n")
         case None => emitDataDecl(sb, data)
       }
       sb.append("\n")
