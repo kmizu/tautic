@@ -97,7 +97,27 @@ java -jar dist/Main.jar Alice
 | `peers` | プログラムが接続するほかのコンピューター。`host`、`port`、`sends` と、受け取る内容全体の `receives` |
 | `programs` | ほかのプログラム。`program` のほか、`args`、`stdout`、`stderr`、`exitCode` を指定できる。`args` がなければ、どの引数にも応答する |
 | `expectCommands` | 実行したコマンドの一覧。`[["git", "push"]]` のように書き、完全に一致する必要がある |
+| `databases` | 開始前からある [SQLite](DATA_LIBRARY.md#sqlite) のデータベース。パスと、それを作る SQL 文を書く |
+| `expectRows` | 終了後に実行する問い合わせ。`database`、`query`、完全に一致すべき `rows` |
 | `env`、`now` | 環境変数と、1970 年からのミリ秒で表す時刻 |
+
+`Sqlite.taut` を使うプログラムには、本物の SQLite のライブラリが要る。それぞれのパスは、ケースが終わると消えるデータベースを表す。次は[サイトの監視](../../examples/site-watch/README.ja.md)のケースを短くしたもの。
+
+```json
+{
+  "name": "keeps a notice that the receiver refuses",
+  "args": ["settings.json", "once"],
+  "databases": {"watch.db": "CREATE TABLE alarms (site TEXT PRIMARY KEY, down INTEGER NOT NULL, failures INTEGER NOT NULL); INSERT INTO alarms VALUES ('home', 0, 1)"},
+  "stdout": "home: status 500\n",
+  "expectRows": [{"database": "watch.db", "query": "SELECT sent FROM notices", "rows": [[0]]}]
+}
+```
+
+- `rows` の中では、バイト列を `"x'00ff'"` のように書き、53 ビットを超える整数を文字列で書く。
+- `denyWrites` にあるパスは開けない。データベースは `expectFiles` の対象にならず、`readFile` と `deleteFile` からも見えない。
+- `ATTACH` は `':memory:'` にだけ使える。`VACUUM INTO` は拒否する。どちらも手元のファイルに届くおそれがあるため。
+- SQL 文の中の `datetime('now')` と `random()` は、シミュレーションの対象にならない。代わりに `currentMillis` の時刻をパラメーターで渡す。
+- C のほかの関数は `unavailable` で失敗する。
 
 実際のネットワークには接続しない。規則と、証明の中での使い方は[コンピューター全体のシミュレーション](EFFECTS.md#コンピューター全体のシミュレーション)にある。
 

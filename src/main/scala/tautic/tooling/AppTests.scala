@@ -17,17 +17,26 @@ object AppTests {
 
   /** An HTTP request to the program and what the program must answer. */
   private case class Exchange(label: String, client: () => SimulatedComputer.Client, check: Array[Byte] => List[String])
+  private case class Rows(database: String, query: String, rows: List[List[Json]])
   private case class Peer(host: String, port: Int, sends: String, receives: Option[String])
 
   private case class Scenario(name: String, args: List[String], stdin: List[String], env: Map[String, String], now: BigInt,
     initial: Map[String, String], denied: Set[String], clients: List[Exchange], peers: List[Peer],
-    programs: List[SimulatedComputer.Program], commands: Option[List[List[String]]],
+    programs: List[SimulatedComputer.Program], commands: Option[List[List[String]]], databases: Map[String, String], rows: List[Rows],
     stdout: String, stderr: Option[String], exitCode: Option[Int], expected: Option[Map[String, String]]) {
 
     def run(kernel: KernelEnv, natives: NbE.Natives): Result = {
       val connecting = clients.map(_.client())
       val others = peers.map(p => new SimulatedComputer.Peer(p.host, p.port, p.sends.getBytes(UTF_8)))
       val computer = new SimulatedComputer(args, stdin, env, now, initial, denied, connecting, others, programs)
+      try {
+        val unprepared = databases.toList.flatMap((path, sql) => computer.databases.prepare(path, sql).left.toOption.map(e => s"database ${Json.Str(path).compact}: $e"))
+        if (unprepared.nonEmpty) Result(name, unprepared) else run(kernel, natives, computer, connecting, others)
+      } finally computer.databases.delete()
+    }
+
+    private def run(kernel: KernelEnv, natives: NbE.Natives, computer: SimulatedComputer, connecting: List[SimulatedComputer.Client],
+        others: List[SimulatedComputer.Peer]): Result = {
       val errors = List.newBuilder[String]
       def compare(what: String, wanted: String, got: String): Unit =
         if (wanted != got) errors += s"$what expected ${Json.Str(wanted).compact}, got ${Json.Str(got).compact}"
@@ -60,6 +69,15 @@ object AppTests {
             errors += s"file ${Json.Str(key).compact} expected ${show(wanted)}, got ${show(files)}"
         }
       }
+      computer.databases.closeAll()
+      rows.foreach { wanted =>
+        def show(all: List[List[Json]]) = Json.Arr(all.map(Json.Arr.apply)).compact
+        val at = s"rows of ${Json.Str(wanted.query).compact} in ${Json.Str(wanted.database).compact}"
+        computer.databases.query(wanted.database, wanted.query) match {
+          case Left(error) => errors += s"$at: $error"
+          case Right(got) => if (got != wanted.rows) errors += s"$at expected ${show(wanted.rows)}, got ${show(got)}"
+        }
+      }
       Result(name, errors.result())
     }
   }
@@ -84,7 +102,7 @@ object AppTests {
       case _ => invalid("Expected a non-empty array of test cases")
     }
     val keys = Set("name", "args", "stdin", "env", "now", "files", "denyWrites", "requests", "clients", "peers", "programs", "expectCommands",
-      "stdout", "stderr", "exitCode", "expectFiles")
+      "databases", "expectRows", "stdout", "stderr", "exitCode", "expectFiles")
     val cases = items.zipWithIndex.map { (item, index) =>
       val at = s"Case ${index + 1}"
       val obj = fields(item, at)
@@ -158,9 +176,21 @@ object AppTests {
         case Json.Arr(xs) => xs.map(texts("expectCommands", _))
         case _ => invalid(s"$at 'expectCommands' must be an array of string arrays")
       }
+      val rows = List.newBuilder[Rows]
+      records("expectRows", Set("database", "query", "rows")) { (where, some) =>
+        val wanted = some.get("rows") match {
+          case Some(Json.Arr(xs)) => xs.map {
+            case Json.Arr(values) if values.forall { case Json.Null | _: Json.Num | _: Json.Str => true; case _ => false } => values
+            case _ => invalid(s"$where 'rows' must be an array of arrays with texts, numbers and null")
+          }
+          case _ => invalid(s"$where needs 'rows', an array of arrays")
+        }
+        rows += Rows(needed(where, some, "database"), needed(where, some, "query"), wanted)
+      }
       Scenario(name, strings("args"), strings("stdin"), files("env").getOrElse(Map.empty),
         obj.get("now").fold(0L)(integer(s"$at now", _, 0, 1L << 52)), files("files").getOrElse(Map.empty),
-        strings("denyWrites").toSet, clients.result(), peers.result(), programs.result(), commands, str("stdout", obj.getOrElse("stdout", Json.Null)),
+        strings("denyWrites").toSet, clients.result(), peers.result(), programs.result(), commands,
+        files("databases").getOrElse(Map.empty), rows.result(), str("stdout", obj.getOrElse("stdout", Json.Null)),
         obj.get("stderr").map(str("stderr", _)), obj.get("exitCode").map(integer(s"$at exitCode", _, 0, 255).toInt), files("expectFiles"))
     }
     if (cases.map(_.name).distinct.size != cases.size) invalid("Duplicate test names")

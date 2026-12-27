@@ -103,7 +103,27 @@ A server is tested with `requests`. They arrive one after the other, and the cas
 | `peers` | Other computers to which the program connects: `host`, `port`, `sends`, and all it `receives` |
 | `programs` | Other programs: `program`, and optionally `args`, `stdout`, `stderr` and `exitCode`. Without `args`, it answers any arguments. |
 | `expectCommands` | The exact commands that ran, such as `[["git", "push"]]` |
+| `databases` | [SQLite](DATA_LIBRARY.md#sqlite) databases that exist before the start: the path, and the statements that make it |
+| `expectRows` | Queries after the end: `database`, `query`, and the exact `rows` |
 | `env`, `now` | Environment variables, and the clock in milliseconds since 1970 |
+
+A program with `Sqlite.taut` uses the real SQLite library, which must be installed. Each path stands for a database that is gone after the case. This is one case of [Site watch](../examples/site-watch/README.md), shortened:
+
+```json
+{
+  "name": "keeps a notice that the receiver refuses",
+  "args": ["settings.json", "once"],
+  "databases": {"watch.db": "CREATE TABLE alarms (site TEXT PRIMARY KEY, down INTEGER NOT NULL, failures INTEGER NOT NULL); INSERT INTO alarms VALUES ('home', 0, 1)"},
+  "stdout": "home: status 500\n",
+  "expectRows": [{"database": "watch.db", "query": "SELECT sent FROM notices", "rows": [[0]]}]
+}
+```
+
+- Bytes in `rows` are written like `"x'00ff'"`, and integers of more than 53 bits as a text.
+- A path in `denyWrites` cannot be opened. Databases do not count for `expectFiles`, and `readFile` and `deleteFile` do not see them.
+- `ATTACH` works only with `':memory:'`, and `VACUUM INTO` is refused, because they could reach your files.
+- `datetime('now')` and `random()` in a statement are not simulated. Pass the time of `currentMillis` as a parameter instead.
+- Other functions of C fail with `unavailable`.
 
 Nothing reaches the real network. [Simulating a whole computer](EFFECTS.md#simulating-a-whole-computer) explains the rules and has the same for proofs.
 

@@ -88,4 +88,18 @@ class SqliteSuite extends FunSuite {
   test("the evaluator keeps rows in a file") {
     check(100)(_ => List("java", "-Xss512m", "-cp", sys.props("java.class.path"), "tautic.Main", "run", program.toString, "--"))
   }
+
+  test("a scenario test gets the same answers without a file") {
+    assume(installed, "requires clang and SQLite")
+    val dir = Files.createTempDirectory("tautic-scenario")
+    val copy = Files.copy(program, dir.resolve("SqliteTalk.taut"))
+    Files.writeString(dir.resolve("SqliteTalk.test.json"),
+      s"""[{"name":"talk","args":["data.db","100"],"stdout":${tautic.util.Json.Str(expected(100)).compact},"expectFiles":{},
+         |"expectRows":[{"database":"data.db","query":"SELECT count(*) FROM account","rows":[[102]]}]}]""".stripMargin)
+    var results: Either[String, List[String]] = Left("no result")
+    val work = new Thread(null, () => results = tautic.tooling.AppTests.run(copy, paths, strict = true, total = true).map(_.flatMap(_.errors)), "large-stack", 1L << 29)
+    work.start()
+    work.join()
+    assertEquals(results, Right(Nil))
+  }
 }
