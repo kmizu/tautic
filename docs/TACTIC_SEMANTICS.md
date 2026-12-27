@@ -216,6 +216,7 @@ and its variables must be in scope of ?m.
 ```
 
 - Rule 1 is a guess. `?a + ?b ≟ x + y` gives `?a := x` and `?b := y`, although other solutions may exist.
+- In rule 3, `e` can contain an unsolved `?k` from an inner scope. If the type of `?k` does not use the inner variables, a new unknown in the scope of `?m` takes its place, so its solution cannot use them either. Goals and omitted `using` arguments are not replaced.
 - Rule 4 abstracts every occurrence of the variables. `?P(n) ≟ (n + 0 === n)` gives `?P := (y) => y + 0 === y`. The solution is unique when the variables are not in scope of `?m`, and otherwise this is a fixed choice.
 - Equations of rule 5 that come from the arguments in rule 1 wait until the other arguments are done. If a round adds no solution and one still waits, the guess of rule 1 is undone and rule 2 follows. Other equations wait until the end of the unification, which fails in that case.
 - A failed unification leaves no solution behind.
