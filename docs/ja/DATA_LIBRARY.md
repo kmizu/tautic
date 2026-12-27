@@ -66,7 +66,7 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [CsvTable](../../stdlib/CsvTable.taut) | `parseCsv`, `parseCsvBounded`, `renderCsv` | カンマ、二重引用符のエスケープ、引用符内の改行、CR・LF・CRLF、空欄に対応。出力は全セルを引用する。各行に少なくとも 1 セル必要。 |
 | [Bytes](../../stdlib/Bytes.taut) | `bytesOf`, `bytesSize`, `bytesGet`, `bytesSlice`, `bytesConcat`, `bytesIndexOf`, `textBytes`, `bytesText` | 通信の内容などを表す、0 から 255 までの数の列。`bytesGet` は範囲外で -1 を返す。 |
 | [Http](../../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 のメッセージ。[HTTP](#http)を参照。 |
-| [HttpServer](../../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | 多数の接続を扱う[サーバー](#http-のサーバーとクライアント) |
+| [HttpServer](../../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpStartTls`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | 多数の接続を扱う[サーバー](#http-のサーバーとクライアント) |
 | [HttpClient](../../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpSendAll`, `httpSendEach`, `httpStatus` | サーバーへの[要求](#http-のサーバーとクライアント) |
 | [Postgres](../../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | [PostgreSQL](#postgresql) のクライアント |
 | [Sqlite](../../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | [SQLite](#sqlite) で、ファイルにデータベースを置く |
@@ -172,6 +172,28 @@ def main: AppIO[Unit] = {
 - `httpServe` は、プログラムが止められるまで動き続けます。ほかの条件で終わるには、`httpRound` を [`loopIO`](EFFECTS.md) で繰り返し、最後に `httpStop` を呼びます。
 - `webHandler` は [`WebApp`](WEB_APPS.md) の `handle` 関数を動かします。`handle` についての証明は、このサーバーでもそのまま成り立ちます。例は [NoteServer](../../examples/NoteServer.taut) です。
 
+`httpStartTls` は、`https` のサーバーを始めます。証明書と秘密鍵は PEM 形式の文字列で渡します。次は、Let's Encrypt のファイルを使う例です。
+
+```scala
+def main: AppIO[Unit] = {
+  do {
+    val certificate <- readFile("fullchain.pem")
+    val key <- readFile("privkey.pem")
+    val options = httpOptions(443).copy(host = "0.0.0.0")
+    val started <- httpStartTls(options, getOrElse(certificate, ""), getOrElse(key, ""), 0z)
+    started match {
+      case Result.Ok(server) => httpServe(server, (seen: BigInt) => (call: HttpCall) =>
+        pure(textAnswer(seen + 1, 200, "text/plain", s"Visitor ${seen + 1}")))
+      case Result.Err(reason) => printError(reason)
+    }
+  }
+}
+```
+
+- 証明書か鍵が使えなければ、エラーは `invalid` になります。
+- サーバーを動かしたまま証明書を替えるには、`httpRound` を `loopIO` で繰り返し、ときどき [`netServeTls`](EFFECTS.md#tls)`(server.listener.clone, certificate, key)` を呼びます。開いている接続は切れません。失敗したときは、前の証明書のまま続けます。
+- Linux の LLVM 出力、JAR、`tautic run` で使えます。macOS と Windows の LLVM 出力では、エラー `unavailable` になります。その場合は、手前に nginx などのプロキシを置いてください。
+
 `HttpClient` は、要求ごとに 1 つの接続を使います。
 
 ```scala
@@ -184,7 +206,7 @@ do {
 }
 ```
 
-404 のような状態コードはエラーではなく、応答として返ります。リダイレクトは追いません。`https` のアドレスでは [TLS](EFFECTS.md#tls) を使います。証明書がそのホストのものでなければ、エラーは `untrusted` です。独自の認証局を使うサーバーには、その証明書を PEM 形式の文字列で `HttpFetch` の `roots` に入れ、`httpSend` を呼びます。`HttpServer` は TLS に対応していないので、外部に公開するときは、手前に nginx などのプロキシを置いてください。
+404 のような状態コードはエラーではなく、応答として返ります。リダイレクトは追いません。`https` のアドレスでは [TLS](EFFECTS.md#tls) を使います。証明書がそのホストのものでなければ、エラーは `untrusted` です。独自の認証局を使うサーバーには、その証明書を PEM 形式の文字列で `HttpFetch` の `roots` に入れ、`httpSend` を呼びます。
 
 `httpSendAll` は、複数の要求を同時に送ります。2 番目の引数は、同時に開く接続の上限です。結果は要求と同じ順に並びます。
 

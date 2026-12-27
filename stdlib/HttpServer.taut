@@ -79,6 +79,29 @@ object HttpServer {
     }
   }
 
+  /** Like `httpStart`, but for https. `certificate` is a PEM text with the certificate of the server and
+    * then those that connect it to its authority, and `key` is a PEM text with the private key. The failure
+    * is "invalid" if they cannot be used. To change them while the server runs, call `netServeTls` with
+    * `server.listener.clone`. */
+  def httpStartTls[State](own options: HttpOptions, own certificate: String, own key: String, own state: State): AppIO[Result[String, HttpServer[State]]] = {
+    do {
+      val started <- httpStart[State](options, state)
+      started match {
+        case Result.Err(reason) => pure(Result.Err[String, HttpServer[State]](reason))
+        case Result.Ok(server) => do {
+          val secured <- netServeTls(server.listener, certificate, key)
+          secured match {
+            case Result.Ok(_) => pure(Result.Ok[String, HttpServer[State]](server))
+            case Result.Err(reason) => do {
+              netStop(server.listener.clone)
+              pure(Result.Err[String, HttpServer[State]](reason))
+            }
+          }
+        }
+      }
+    }
+  }
+
   // =========================================================================
   // One client
   // =========================================================================
