@@ -89,7 +89,7 @@ object Parser {
 
   /** The annotations that source text can use. */
   private[tautic] val annotationNames: Set[String] =
-    Set("simp", "hint", "wf", "opaque", "ground", "noextract", "decreasing", "owned", "borrowed", "takes", "observes")
+    Set("simp", "hint", "wf", "opaque", "ground", "noextract", "decreasing", "owned", "borrowed", "takes", "observes", "method")
 
   /** Stands for the record in the body of a `given` that lists its members. */
   private[tautic] val givenMembers = "$given"

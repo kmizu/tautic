@@ -228,11 +228,18 @@ WSL の Ubuntu で [C 版の親を遅くした試験](scripts/measure_group.py)�
 
 Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍から 1.1 倍、Rust の 4.1 倍から 1.5 倍になった（同じデータ構造どうし、5 回の中央値）。Go に大差で勝つ `strbuild` は Go 側が文字列を毎回複製するためなので、これを除いた Go との比は 1.6 倍になる。配列やハッシュマップを使う普通の Go、Rust と比べると、まだ 3.8 倍と 4.9 倍かかる。次は、標準ライブラリに配列とハッシュマップを加える。
 
-## 第87段階　macOS と Windows での HTTPS
+## 第88段階　macOS と Windows での HTTPS
 
 LLVM 出力のサーバーが、macOS と Windows でも TLS を受けられる。使うのは OS の Secure Transport(TLS 1.2 まで)と Schannel で、関数と失敗の文字列は Linux と同じ。鍵の置き場所などの違いは[副作用の説明](docs/ja/EFFECTS.md)にある。
 
 試験は、遅い客、TLS を知らない客、証明書の更新、対になっていない鍵、中間証明書の送信を、三つの OS で確かめる。
+
+## 第87段階　書きやすさ
+
+- 呼び出しの結果に期待される型を、引数を読む前に伝える。`append([1], [2])` は `List[BigInt]` にもなる。
+- 接尾辞のない数は、`def` と `val` の型が `Nat` で合わなければ `BigInt` として読む。`property` の主張は変わらない。[規則](docs/ja/REFERENCE.md#接尾辞のない数)。
+- `@method(map, option)` で、型ごとに同じ名前のメソッドを付けられる。`Option` と `Result` は `map` や `flatMap` を持ち、`AppIO` と同じファイルで `do` を使える。[規則](docs/ja/REFERENCE.md#メソッド)。
+- `(k, v) => …` で組の部分に名前を付け、`s"${xs.length}"` のように `Nat` を文字列に入れられる。
 
 ## 第86段階　JARの配列と辞書
 
