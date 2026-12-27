@@ -627,7 +627,7 @@ final class LspServer(searchPaths: List[Path]) {
     val lang = tautic.explain.Lang.of(doc.text)
     val title = if (lang == tautic.explain.Lang.Ja) "証明の流れ" else "Proof"
     doc.definitions.find(name).filter(_.file == doc.fileName)
-      .flatMap(d => doc.definitions.around(d.span.start.offset)).flatMap(whole => doc.infoView.outline(whole, new tautic.explain.ProofWords(doc.text, lang)))
+      .flatMap(d => doc.definitions.around(d.span.start.offset)).flatMap(whole => doc.infoView.outline(whole, tautic.explain.Explain.proofWords(doc.text, doc.definitions.decls, name)))
       .fold("")(o => s"\n\n$title\n\n$o")
   }
 

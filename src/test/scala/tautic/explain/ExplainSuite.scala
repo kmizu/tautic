@@ -33,8 +33,9 @@ class ExplainSuite extends munit.FunSuite {
 
   test("a property that is always true for a refusing function has that gap") {
     val report = explain("// 会議の例\n" + overlaps + noDoubleBooking)
-    assertEquals(report.functions.flatMap(_.gaps).head.change, "がいつも true を返しても")
-    assert(report.short.contains("の答えは false。変えると true"), report.short)
+    assertEquals(report.short.linesIterator.toList.init, List(
+      "注意: overlaps がいつも true を返す間違いをしていても、今の property では見つけられません。",
+      "  たとえば A が 1〜3、B が 3〜9 のとき、今の答えは false ですが、間違えると true になります。"))
   }
 
   test("a gap closes when the missing property is written") {
@@ -57,10 +58,22 @@ class ExplainSuite extends munit.FunSuite {
     assert(report.property("never").exists(_.contains("Found no input")), report.toString)
   }
 
+  test("Japanese uses the question that the author wrote above the function") {
+    val text = overlaps.replace("def overlaps", "// 会議 A と B の時間が重なるか\ndef overlaps") + noDoubleBooking
+    val report = explain(text)
+    assert(report.short.startsWith("注意: 「会議 A と B の時間が重なるか」にいつも「はい」と答える間違いをしていても、"), report.short)
+    assertEquals(report.properties.head.sentence, "A と B は、どちらも始まりが終わりより前とします。" +
+      "「会議 A と B の時間が重なるか」の答えが「いいえ」なら、必ず「A が終わってから B が始まる」か「B が終わってから A が始まる」。")
+    val values = List("aStart" -> "0z", "aEnd" -> "5z", "bStart" -> "1z", "bEnd" -> "2z")
+    assertEquals(Explain.refuted("M.taut", text, stdlib, text.indexOf("simp in"), values), Some(
+      "A が 0〜5、B が 1〜2 のとき、「会議 A と B の時間が重なるか」に「いいえ」と答えています。" +
+        "でも、「A が終わってから B が始まる」も「B が終わってから A が始まる」も成り立っていません。"))
+  }
+
   test("a counterexample is put into words") {
     val text = "// あ\nimport Prelude.*\nproperty p(x: BigInt, a: 0z < x): (5z < x) === true = verify\n"
     assertEquals(Explain.refuted("P.taut", text, stdlib, text.indexOf("verify"), List("x" -> "1z")),
-      Some("0 < 1 なのに、「5 < 1」が成り立ちません"))
+      Some("x が 1 のとき、「5 が x より小さい」が成り立っていません。"))
   }
 
   test("the editor shows the statement, the gap and the course of the proof") {

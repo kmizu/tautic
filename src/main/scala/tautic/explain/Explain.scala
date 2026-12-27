@@ -29,9 +29,11 @@ object Explain {
     def short: String = functions.filter(_.gaps.nonEmpty).take(3).map { f =>
       val g = f.gaps.head
       val more = f.gaps.size - 1
-      if (ja) s"注意: ${f.name} ${g.change}、今の property はすべて通ります。\n" +
-        s"  例: ${at(g.example)} の答えは ${g.now}。変えると ${g.`then`} になりますが、気づけません。" +
-        (if (more > 0) s"\n  ほかにも $more 通りの間違いに気づけません。" else "")
+      val asked = f.comment.flatMap(Japanese.question).filter(_ => Set("true", "false")(g.now))
+      def said(value: String) = asked.fold(s" $value ")(_ => Japanese.yes(value == "true"))
+      if (ja) s"注意: ${asked.fold(f.name + " ")(q => s"「$q」")}${g.change}間違いをしていても、今の property では見つけられません。\n" +
+        s"  たとえば ${Japanese.listing(g.example)} のとき、今の答えは${said(g.now)}ですが、間違えると${said(g.`then`)}になります。" +
+        (if (more > 0) s"\n  見つけられない間違いは、ほかにも $more つあります。" else "")
       else s"Note: every property still holds if ${f.name} ${g.change}.\n" +
         s"  Example: at ${at(g.example)} the answer is ${g.now}. The mistake gives ${g.`then`}, and nothing notices." +
         (if (more > 0) s"\n  $more more mistake(s) would go unnoticed." else "")
@@ -39,14 +41,14 @@ object Explain {
 
     def property(name: String): Option[String] = properties.find(_.name == name).map { p =>
       val example = p.example match {
-        case Some(e) if e.nonEmpty => if (ja) s"\n\n当てはまる例: ${at(e)}" else s"\n\nApplies to, for example: ${at(e)}"
+        case Some(e) if e.nonEmpty => if (ja) s"\n\nたとえば ${Japanese.listing(e)} のときの話です。" else s"\n\nApplies to, for example: ${at(e)}"
         case Some(_) => ""
-        case None => if (ja) "\n\n⚠ 条件に当てはまる例が見つかりませんでした" else "\n\n⚠ Found no input that meets the conditions"
+        case None => if (ja) "\n\n⚠ この条件に当てはまる例が見つかりませんでした。何も確かめていない主張かもしれません。" else "\n\n⚠ Found no input that meets the conditions"
       }
       val gaps = short
       val checked = functions.filter(_.tried > 0).map { f =>
         val caught = f.tried - f.unknown - f.gaps.size
-        if (ja) s"${f.name} をわざと ${f.tried} 通りに壊して確認: 気づける $caught、気づけない ${f.gaps.size}、分からない ${f.unknown}"
+        if (ja) s"${f.name} をわざと ${f.tried} 通りに間違えて試しました。見つけられたのは $caught、見つけられなかったのは ${f.gaps.size}、判断できなかったのは ${f.unknown} です。"
         else s"${f.name} broken on purpose in ${f.tried} ways: $caught noticed, ${f.gaps.size} not noticed, ${f.unknown} undecided"
       }.mkString("\n\n")
       s"**${p.sentence}**$example${if (gaps.isEmpty) "" else "\n\n⚠ " + gaps.replace("\n", "\n\n")}" +
@@ -74,8 +76,27 @@ object Explain {
       module <- SurfaceModules.resolve(file, text, dirs).toOption
       decls <- module.parseAll().toOption
       p <- flatten(decls).find(d => d.isProperty && d.span.start.offset <= offset && offset <= d.span.end.offset)
-    } yield new Reading(text, Lang.of(text), values.map((n, v) => n -> plain(v)).toMap).failure(p)
+    } yield {
+      val shown = values.map((n, v) => n -> plain(v))
+      if (Lang.of(text) == Lang.Ja) japanese(text, flatten(decls), p).failure(p, shown)
+      else new Reading(text, shown.toMap).failure(p)
+    }
   }.toOption.flatten
+
+  /** Words for the variables of `p` and for the functions of the file. */
+  private[tautic] def japanese(text: String, defs: List[TopDecl.DefDecl], p: TopDecl.DefDecl): Japanese =
+    new Japanese(new Reading(text).code, questions(text, defs), p.valueParams.map(_.name).toSet)
+
+  private[tautic] def proofWords(text: String, decls: List[TopDecl], property: String): ProofWords = {
+    val lang = Lang.of(text)
+    val defs = flatten(decls)
+    new ProofWords(text, lang, defs.find(_.name == property).filter(_ => lang == Lang.Ja).map(japanese(text, defs, _)))
+  }
+
+  private def questions(text: String, defs: List[TopDecl.DefDecl]): Map[String, String] = defs.filterNot(_.isProperty).flatMap { d =>
+    val answers = d.returnType.exists { case VarExpr("Bool", _) => true; case _ => false }
+    Comments.above(text, d.span.start.line - 1).filter(_ => answers).flatMap(Japanese.question).map(d.name -> _)
+  }.toMap
 
   private def plain(value: String) = value.replaceAll("(?<=\\d)z\\b", "")
 
@@ -101,7 +122,7 @@ object Explain {
   private final class Search(text: String, decls: List[TopDecl], base: ElabEnv, env: ElabEnv) {
     private val lang = Lang.of(text)
     private val ja = lang == Lang.Ja
-    private val words = new Reading(text, lang)
+    private val words = new Reading(text)
     private val deadline = System.currentTimeMillis + Budget
     private val defs = flatten(decls)
     private val properties = defs.filter(p => p.isProperty && !p.isAnonymous)
@@ -117,7 +138,7 @@ object Explain {
     }
 
     def report: Report = Report(lang,
-      properties.map(p => Property(p.name, comment(p), words.statement(p), entry(p).flatMap(e => instance(e.ty)))),
+      properties.map(p => Property(p.name, comment(p), if (ja) japanese(text, defs, p).statement(p) else words.statement(p), entry(p).flatMap(e => instance(e.ty)))),
       defs.filterNot(d => d.isProperty || d.isPartial).flatMap(function))
 
     private def falsify(k: KernelEnv, goal: Term) =
@@ -210,10 +231,18 @@ object Explain {
 
     /** Common slips. The first ones are the most telling. */
     private def mistakes(d: TopDecl.DefDecl): List[(String, SurfaceExpr)] = {
+      val asked = comment(d).flatMap(Japanese.question).nonEmpty
+      val by = if (asked) "を調べるときに、" else "で、"
       val always = d.returnType.toList.collect { case VarExpr("Bool", s) => s }.flatMap(s => List(true, false).map(b =>
-        (if (ja) s"がいつも $b を返しても" else s"always returns $b") -> BoolLitExpr(b, s)))
-      def replace(old: SurfaceExpr, by: SurfaceExpr) =
-        if (ja) s"の「${words.code(old)}」を「${words.code(by)}」に変えても" else s"has `${words.code(by)}` in place of `${words.code(old)}`"
+        (if (ja) (if (asked) s"にいつも${Japanese.yes(b)}と答える" else s"がいつも $b を返す") else s"always returns $b") -> BoolLitExpr(b, s)))
+      lazy val japanese = Explain.japanese(text, defs, d)
+      def told(e: SurfaceExpr) = japanese.clause(e)
+      def replace(old: SurfaceExpr, changed: SurfaceExpr) =
+        if (ja) by + ((old, changed) match {
+          case (BinaryOpExpr("&&", a, b, _), _) if changed eq a => s"「${told(b)}」の確認を書き忘れる"
+          case (BinaryOpExpr("&&", a, b, _), _) if changed eq b => s"「${told(a)}」の確認を書き忘れる"
+          case _ => s"「${words.code(old)}」を「${words.code(changed)}」と書く"
+        }) else s"has `${words.code(changed)}` in place of `${words.code(old)}`"
       def inside(e: SurfaceExpr): List[(String, SurfaceExpr)] = e match {
         case BinaryOpExpr(op, a, b, s) =>
           val here = op match {

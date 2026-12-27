@@ -13,7 +13,7 @@ private[lsp] final case class Outline(name: String, kind: Int, span: Span, selec
                                       children: List[Outline] = Nil)
 
 /** Source locations only. Nothing from this index participates in checking. */
-private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[TopDecl]) {
+private[lsp] final class Definitions(source: Option[ModuleSurface], val decls: List[TopDecl]) {
   // Interpolated expressions whose names have no known position.
   private val opaque = mutable.ListBuffer.empty[String]
   private val tokens = source.toVector.flatMap(m => m.names.resolve(m.editorTokens).flatMap(t => t.kind match {

@@ -13,11 +13,9 @@ object Lang {
     else En
 }
 
-/** Fixed wording for the statement of a property. No search and no guess is involved, so a
+/** Fixed English wording for the statement of a property. `Japanese` has its own. No search and no guess is involved, so a
   * sentence always has the same parts as the statement. Anything without wording stays code. */
-final class Reading(source: String, lang: Lang, values: Map[String, String] = Map.empty) {
-  private val ja = lang == Lang.Ja
-
+final class Reading(source: String, values: Map[String, String] = Map.empty) {
   def code(e: SurfaceExpr): String = e match {
     case VarExpr(n, _) => values.getOrElse(n, n)
     case ZLitExpr(v, _) => v.toString
@@ -47,18 +45,18 @@ final class Reading(source: String, lang: Lang, values: Map[String, String] = Ma
     case BinaryOpExpr("===" | "==", a, BoolLitExpr(true, _), _) => sentence(a)
     case BinaryOpExpr("===" | "==", a, BoolLitExpr(false, _), _) => a match {
       case BinaryOpExpr("<" | "<=" | ">" | ">=", l, r, _) => s"${code(l)} ${opposite(a)} ${code(r)}"
-      case _: BinaryOpExpr => if (ja) s"「${sentence(a)}」ではない" else s"not (${sentence(a)})"
-      case _ => if (ja) s"${code(a)} が false" else s"${code(a)} is false"
+      case _: BinaryOpExpr => s"not (${sentence(a)})"
+      case _ => s"${code(a)} is false"
     }
-    case BinaryOpExpr("||", a, b, _) => s"${part(a)}${if (ja) " または " else " or "}${part(b)}"
-    case BinaryOpExpr("&&", a, b, _) => s"${part(a)}${if (ja) " かつ " else " and "}${part(b)}"
-    case BinaryOpExpr("===" | "==", a, b, _) => if (ja) s"${code(a)} と ${code(b)} が等しい" else s"${code(a)} equals ${code(b)}"
-    case _: CallExpr => if (ja) s"${code(e)} が true" else s"${code(e)} is true"
+    case BinaryOpExpr("||", a, b, _) => s"${part(a)} or ${part(b)}"
+    case BinaryOpExpr("&&", a, b, _) => s"${part(a)} and ${part(b)}"
+    case BinaryOpExpr("===" | "==", a, b, _) => s"${code(a)} equals ${code(b)}"
+    case _: CallExpr => s"${code(e)} is true"
     case _ => code(e)
   }
 
   private def part(e: SurfaceExpr) = e match {
-    case BinaryOpExpr("||" | "&&", _, _, _) => (if (ja) "「" else "(") + sentence(e) + (if (ja) "」" else ")")
+    case BinaryOpExpr("||" | "&&", _, _, _) => "(" + sentence(e) + ")"
     case _ => sentence(e)
   }
 
@@ -72,8 +70,7 @@ final class Reading(source: String, lang: Lang, values: Map[String, String] = Ma
   def statement(p: TopDecl.DefDecl): String = {
     val premises = Reading.premises(p).map(sentence)
     val claim = p.returnType.fold("?")(sentence)
-    if (premises.isEmpty) if (ja) s"いつでも、$claim" else s"Always: $claim"
-    else if (ja) premises.mkString("、") + s" のとき、必ず $claim"
+    if (premises.isEmpty) s"Always: $claim"
     else s"Whenever ${premises.mkString(", ")}: $claim"
   }
 
@@ -81,8 +78,7 @@ final class Reading(source: String, lang: Lang, values: Map[String, String] = Ma
   def failure(p: TopDecl.DefDecl): String = {
     val premises = Reading.premises(p).map(sentence)
     val claim = p.returnType.fold("?")(sentence)
-    if (ja) (if (premises.isEmpty) "" else premises.mkString("、") + " なのに、") + s"「$claim」が成り立ちません"
-    else (if (premises.isEmpty) "" else premises.mkString("", ", ", ", but ")) + s"this does not hold: $claim"
+    (if (premises.isEmpty) "" else premises.mkString("", ", ", ", but ")) + s"this does not hold: $claim"
   }
 }
 
