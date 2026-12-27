@@ -1,5 +1,6 @@
 package tautic.own
 
+import scala.collection.mutable
 import scala.util.control.NoStackTrace
 import tautic.extract.ExtractedExpr.*
 import tautic.extract.ExtractedModule
@@ -87,39 +88,162 @@ object Recheck {
       check(sig, Ctx(owned.toVector, List.tabulate(owned.length)((_, Nil))), Nil, body).isDefined
   }
 
-  /** The definitions that the language covers, the flags of all functions, and the names of the other definitions. */
-  final case class Result(defs: List[Checked], sig: Vector[List[Boolean]], outside: List[String]) {
+  /** The definitions that the language covers, the flags of all functions, and the names of the other definitions.
+    * `once` counts the function values that run once, and `unknown` those with code that is not covered. */
+  final case class Result(defs: List[Checked], sig: Vector[List[Boolean]], outside: List[String], once: Int, unknown: Int) {
     def rejected: List[String] = defs.filterNot(_.accepted(sig)).map(_.name)
   }
 
-  /** Function values and reference counts have no counterpart. */
+  /** Reference counts and functions that hold borrowed values have no counterpart. */
   private object Outside extends Exception with NoStackTrace
 
-  def apply(module: ExtractedModule, defs: List[OwnedDef]): Result = {
-    val t = Translation(module, defs)
-    val done = defs.map(d => d.name -> t.definition(d))
-    Result(done.flatMap(_._2), t.sig, done.collect { case (n, None) => n })
-  }
+  def apply(module: ExtractedModule, defs: List[OwnedDef], ownership: OwnershipCheck): Result =
+    Translation(module, defs, ownership).result
 
-  private final class Translation(module: ExtractedModule, defs: List[OwnedDef]) {
-    private val index = defs.map(_.name).zipWithIndex.toMap
+  /** Function values become constructors that hold what the function keeps, and a call of an unknown function goes to
+    * a definition with one branch for each function in the program:
+    *
+    *   - A function that can run many times is lent to its call, and its code reads what the function keeps.
+    *   - A function that moves what it keeps runs once. The call owns it, as the last call of [[OwnershipCheck.spends]].
+    *     The model frees the rest of the function in the call, where LLVM output leaves that to the caller.
+    *
+    * If the call lends a function that runs once, the branch is `Fail`. So only the first check excludes a second call
+    * of such a function by code that borrows it. */
+  private final class Translation(module: ExtractedModule, defs: List[OwnedDef], ownership: OwnershipCheck) {
+    private val byName = defs.map(d => d.name -> d).toMap
     private val constructors = module.dataDecls.map(d => d.name -> d.constructors).toMap
+    private val once: Set[(String, Int)] = (for {
+      s <- ownership.signatures; ((_, way), i) <- s.params.zipWithIndex if way == Passing.Once
+    } yield (s.name, i)).toSet
     // The operations on strings are functions that only read. One follows the definitions for each number of arguments.
     private val Readers = 5
-    val sig: Vector[List[Boolean]] = defs.map(_.params.map(_._2)).toVector ++ Vector.tabulate(Readers)(List.fill(_)(false))
+
+    private val index = mutable.Map.from(defs.map(_.name).zipWithIndex)
+    private val signatures = mutable.ArrayBuffer.from(
+      defs.map(d => d.params.zipWithIndex.map { case ((_, own), i) => own || once((d.name, i)) }) ++ List.tabulate(Readers)(List.fill(_)(false)))
+    private def declare(name: String, owned: List[Boolean]): Int = index.getOrElseUpdate(name, {
+      signatures += owned
+      signatures.length - 1
+    })
 
     private type Env = Map[Var, Int]
 
-    def definition(d: OwnedDef): Option[Checked] =
-      try Some(Checked(d.name, d.params.map(_._2),
-        value(d.body, d.params.map(_._1).zipWithIndex.map((v, i) => v -> (d.params.length - 1 - i)).toMap, d.params.length)))
-      catch { case Outside => None }
+    lazy val result: Result = {
+      val done = defs.map(d => d -> attempt(Checked(d.name, signatures(index(d.name)),
+        value(d.body, parameters(d.params.map(_._1)), d.params.length))))
+      val generated = functions()
+      Result(done.flatMap(_._2) ++ generated, signatures.toVector, done.collect { case (d, None) => d.name },
+        found.count(_.runsOnce), found.count(_.definition.isEmpty))
+    }
+    private def attempt[A](a: => A): Option[A] = try Some(a) catch { case Outside => None }
+    private def parameters(vs: List[Var]): Env = vs.zipWithIndex.map((v, i) => v -> (vs.length - 1 - i)).toMap
 
     private def isWord(t: ExtractedType): Boolean = t match {
       case TUnit | TZ => true
       case TInd("Nat", _) => true
       case TInd(n, _) => constructors.get(n).exists(_.forall(_.fields.isEmpty))
       case _ => false
+    }
+
+    /** A function in the source or a definition with some of its arguments. `lends` has a flag for each argument to come. */
+    private final class Function(val name: String, val keeps: Int, val lends: List[Boolean], code: Boolean => Exp) {
+      private def owned(once: Boolean) = List.fill(keeps)(once) ++ lends.map(!_)
+      private def checked(once: Boolean) = attempt(Checked(name, owned(once), code(once)))
+      /** None for code that the language does not cover. */
+      lazy val definition: Option[Checked] = checked(once = false).filter(_.accepted(signatures.toVector)).orElse(checked(once = true))
+      lazy val runsOnce: Boolean = definition.exists(_.owned.take(keeps).contains(true))
+      lazy val number: Int = declare(name, definition.get.owned)
+    }
+    private val sources = mutable.LinkedHashMap.empty[AnyRef, Int]
+    private val found = mutable.ArrayBuffer.empty[Function]
+    private def label(key: AnyRef)(f: => Function): Int = sources.getOrElseUpdate(key, { found += f; found.length - 1 })
+
+    /** A call of an unknown function. It owns the function if `once`, and the flags say which arguments it owns. */
+    private final case class Dispatch(once: Boolean, gives: List[Boolean])
+    private val dispatches = mutable.LinkedHashMap.empty[Dispatch, Int]
+    private def dispatch(d: Dispatch): Int = dispatches.getOrElseUpdate(d, {
+      // A function can return another one that takes the rest of the arguments.
+      for (n <- 1 until d.gives.length) dispatch(Dispatch(true, d.gives.drop(n)))
+      declare(s"call ${if (d.once) "once" else "many"} ${d.gives.map(g => if (g) "own" else "lend").mkString(" ")}", d.once :: d.gives)
+    })
+
+    private def functions(): List[Checked] = {
+      // The code of a function can contain others.
+      var i = 0
+      while (i < found.length) { found(i).definition; i += 1 }
+      for (f <- found if f.definition.nonEmpty) f.number
+      val base = found.toList
+      // A function that has only some of its arguments: which one, and how many.
+      val partial = base.indices.toList.flatMap(l => (1 until base(l).lends.length).map(l -> _))
+      val calls = dispatches.toList.map { case (d, at) =>
+        val n = d.gives.length
+        val depth = n + 1
+        val arguments = d.gives.zipWithIndex.map((g, i) => (n - 1 - i, g))
+        /** Continues with a function that has `had` arguments and what it keeps at `kept`. */
+        def go(l: Int, kept: List[Int], had: List[Int], depth: Int, whole: Int => Arg): Exp = {
+          val f = base(l)
+          val left = f.lends.length - had.length
+          if (f.definition.isEmpty || f.runsOnce && !d.once) Fail
+          else if (n < left) {
+            // The new value owns the function and all arguments so far.
+            val all = had.map(_ -> d.once) ++ arguments
+            owning(all, List.fill(all.length)(true), depth) { (as, depth) =>
+              val partialAt = base.length + partial.indexOf(l -> all.length)
+              if (d.once) Con(partialAt, whole(depth) :: as) else whole(depth) match {
+                case Arg.Lend(x) => Own(Clone(x), Con(partialAt, Arg.Move(0) :: as.map(under)))
+                case a => Con(partialAt, a :: as)
+              }
+            }
+          } else {
+            val (now, later) = arguments.splitAt(left)
+            owning(kept.map(_ -> d.once) ++ had.map(_ -> d.once) ++ now, f.definition.get.owned, depth) { (as, depth) =>
+              val call = Call(f.number, as)
+              if (later.isEmpty) call
+              else Own(call, owning((depth, true) :: later, true :: later.map(_._2), depth + 1)((as, _) =>
+                Call(dispatch(Dispatch(true, later.map(_._2))), as)))
+            }
+          }
+        }
+        def fields(count: Int, depth: Int) = List.tabulate(count)(i => depth + count - 1 - i)
+        val full = base.indices.toList.map { l =>
+          val k = base(l).keeps
+          (k, go(l, fields(k, depth), Nil, depth + k, depth => if (d.once) Arg.Move(depth - 1 - n) else Arg.Lend(depth - 1 - n)))
+        }
+        val some = partial.map { (l, had) =>
+          val function :: first = fields(had + 1, depth): @unchecked
+          val inner = depth + had + 1
+          val k = base(l).keeps
+          (had + 1, Cases(inner - 1 - function, base.indices.toList.map(m =>
+            if (m != l) (base(m).keeps, Fail)
+            else (k, go(l, fields(k, inner), first, inner + k, depth => if (d.once) Arg.Move(depth - 1 - function) else Arg.Lend(depth - 1 - function))))))
+        }
+        Checked(index.collectFirst { case (name, `at`) => name }.get, d.once :: d.gives, Cases(depth - 1 - n, full ++ some))
+      }
+      base.flatMap(_.definition) ++ calls
+    }
+    private def under(a: Arg): Arg = a match {
+      case Arg.Word(n) => Arg.Word(n)
+      case Arg.Copy(x) => Arg.Copy(x + 1)
+      case Arg.Move(x) => Arg.Move(x + 1)
+      case Arg.Lend(x) => Arg.Lend(x + 1)
+    }
+
+    /** Passes variables, given by their levels and whether they may be moved, to parameters with the flags `owned`. */
+    private def owning(vs: List[(Int, Boolean)], owned: List[Boolean], depth: Int)(k: (List[Arg], Int) => Exp): Exp = {
+      def go(rest: List[((Int, Boolean), Boolean)], done: List[Int => Arg], depth: Int): Exp = rest match {
+        case Nil => k(done.reverse.map(_(depth)), depth)
+        case ((v, _), false) :: rest => go(rest, (d => Arg.Lend(d - 1 - v)) :: done, depth)
+        case ((v, true), true) :: rest => go(rest, (d => Arg.Move(d - 1 - v)) :: done, depth)
+        case ((v, false), true) :: rest => Own(Clone(depth - 1 - v), go(rest, (d => Arg.Move(d - 1 - depth)) :: done, depth + 1))
+      }
+      go(vs.zip(owned), Nil, depth)
+    }
+
+    /** A function operand and whether the call owns it. */
+    private def operand(c: Code): (Code, Boolean) = c match {
+      case Code.Use(v, _) => if (ownership.spends(c)) (Code.Use(v, How.Move), true) else (c, false)
+      case Code.Let(_, _, _, _) | Code.Match(_, _, _) => (c, false)
+      case _ => (c, true)
     }
 
     /** An argument with the level of its variable, which stays the same under more binders. */
@@ -164,13 +288,46 @@ object Recheck {
         case Code.Construct(ind, ctor, args) =>
           if (ind == "Rc") throw Outside
           val c = constructors(ind).indexWhere(_.name == ctor)
-          if (args.isEmpty) Word(c) else arguments(args.map((a, i) => (a, i, true)), env, depth)((as, _) => Con(c, as))
-        case Code.Call(name, args) => arguments(args, env, depth)((as, _) => Call(index(name), as))
+          construct(c, args.map((a, i) => (a, i, true)), env, depth)
+        case Code.Call(name, args) =>
+          // A function that is called once goes to the callee, and a copy stands in for one that the caller keeps.
+          val passed = args.map {
+            case (a, i, false) if once((name, i)) =>
+              val (f, owns) = operand(a)
+              (if (owns) f else Code.Clone(f), i, true)
+            case other => other
+          }
+          arguments(passed, env, depth)((as, _) => Call(index(name), as))
         case Code.Let(v, x, alias, body) => bind(v, x, alias, env, depth)(value(body, _, _))
         case Code.Match(ind, s, branches) => cases(ind, s, branches, env, depth)(value)
-        case Code.Closure(_, _, _, _) | Code.Partial(_, _) | Code.Apply(_, _) => throw Outside
+        case Code.Closure(params, captures, body, _) =>
+          if (captures.exists((v, how) => how == How.Borrow && !isWord(v.ty))) throw Outside
+          val l = label(code) {
+            val vars = captures.map(_._1) ++ params.map(_._1)
+            Function(s"function ${found.length}", captures.length, params.map(_._2), _ => value(body, parameters(vars), vars.length))
+          }
+          construct(l, captures.zipWithIndex.map { case ((v, how), i) => (Code.Use(v, if (how == How.Move) how else How.Copy), i, true) }, env, depth)
+        case Code.Partial(name, args) =>
+          val callee = byName(name)
+          val flags = signatures(index(name))
+          val l = label(code) {
+            val (kept, rest) = callee.params.zip(flags).splitAt(args.length)
+            Function(s"function ${found.length}", args.length, rest.map((_, own) => !own), once => {
+              val n = callee.params.length
+              owning(List.tabulate(n)(i => (n - 1 - i, once || i >= args.length)), flags, n)((as, _) => Call(index(name), as))
+            })
+          }
+          construct(l, args.map((a, i) => (a, i, true)), env, depth)
+        case Code.Apply(f, args) =>
+          val (function, owns) = operand(f)
+          arguments((function, -1, owns) :: args.map((a, i, lent) => (a, i, !lent)), env, depth) { (as, _) =>
+            Call(dispatch(Dispatch(owns, args.sortBy(_._2).map(!_._3))), as)
+          }
       }
     }
+
+    private def construct(c: Int, args: List[(Code, Int, Boolean)], env: Env, depth: Int): Exp =
+      if (args.isEmpty) Word(c) else arguments(args, env, depth)((as, _) => Con(c, as))
 
     private def bind(v: Var, x: Code, alias: Boolean, env: Env, depth: Int)(body: (Env, Int) => Exp): Exp =
       if (!alias) Own(value(x, env, depth), body(env.updated(v, depth), depth + 1))

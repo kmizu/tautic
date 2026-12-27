@@ -12,7 +12,7 @@ object LeanOwned {
   def programs(): List[(Path, Result)] = for {
     file <- List("stdlib", "examples").flatMap(d => Files.list(Paths.get(d)).iterator.asScala.filter(_.toString.endsWith(".taut")).toList).sorted
     p <- OwnershipReport.compile(file, List(Paths.get("stdlib")), Erasure.ExtractionOptions()).toOption
-  } yield file -> Recheck(p.module, p.defs)
+  } yield file -> Recheck(p.module, p.defs, p.check)
 
   /** Replaces the flags of a function by its place in a table that has only the functions `e` calls. */
   private def local(e: Exp, sig: Vector[List[Boolean]]): (Exp, Vector[List[Boolean]]) = {
@@ -79,17 +79,20 @@ object LeanOwned {
 
   def main(args: Array[String]): Unit = {
     val seen = scala.collection.mutable.LinkedHashSet.empty[String]
-    var outside = Set.empty[String]
+    var outside, covered = Set.empty[String]
     for ((file, r) <- programs()) {
       if (r.rejected.nonEmpty) sys.error(s"$file: the second check rejects ${r.rejected.mkString(", ")}")
+      if (r.unknown > 0) sys.error(s"$file: ${r.unknown} function values are not covered")
       outside ++= r.outside
+      covered ++= r.defs.map(_.name).filterNot(_.contains(' '))
       for (d <- r.defs) {
         val (e, sig) = local(d.body, r.sig)
         val whole = line(d.owned, sig, e)
-        if (seen.add(whole)) altered(e).take(12).foreach(x => seen += line(d.owned, sig, x))
+        // A definition that only finds the function to call has the same branch many times.
+        if (seen.add(whole) && !d.name.startsWith("call ")) altered(e).take(12).foreach(x => seen += line(d.owned, sig, x))
       }
     }
     Files.write(Path.of(args(0)), seen.toList.asJava)
-    println(s"Wrote ${seen.size} pieces of run-time code; ${outside.size} definitions use function values or reference counts")
+    println(s"Wrote ${seen.size} pieces of run-time code; ${covered.size} definitions covered, ${outside.size} not")
   }
 }

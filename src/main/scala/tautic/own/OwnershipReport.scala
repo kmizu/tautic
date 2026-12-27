@@ -97,11 +97,12 @@ object OwnershipReport {
 
   /** The program with explicit moves, ready for a backend without a garbage collector.
     * `positions` covers the nodes of `defs`, and `site` finds a definition. */
-  final case class Program(module: ExtractedModule, defs: List[OwnedDef], positions: Positions, site: String => Option[Span])
+  final case class Program(module: ExtractedModule, defs: List[OwnedDef], positions: Positions, site: String => Option[Span],
+                           check: OwnershipCheck)
 
   def compile(path: Path, searchPaths: List[Path], options: Erasure.ExtractionOptions): Either[List[Diagnostic], Program] =
     analyze(path, searchPaths, options).flatMap(a =>
-      a.check.code.left.map(_.map(a.show)).map(Program(a.module, _, a.positions, a.sites.get)))
+      a.check.code.left.map(_.map(a.show)).map(Program(a.module, _, a.positions, a.sites.get, a.check)))
 
   private def collect(d: TopDecl, sites: mutable.Map[String, Span]): Unit = d match {
     case TopDecl.ModuleDecl(_, inner, _) => inner.foreach(collect(_, sites))
