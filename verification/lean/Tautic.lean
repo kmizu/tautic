@@ -138,3 +138,4 @@ import Tautic.KernelMachineQuote
 import Tautic.KernelMachineCorrect
 import Tautic.KernelMachineProgram
 import Tautic.KernelMachineTests
+import Tautic.OwnedHeap

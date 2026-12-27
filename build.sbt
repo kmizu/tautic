@@ -84,4 +84,7 @@ root / verifyLean := {
   run(repo, jvm, "-cp", kernelCP, "tautic.kernel.LeanReplay", vectors)
   run(repo, jvm, "-Xss64m", "-cp", rootCP, "tautic.kernel.LeanExport", graph)
   run(lean, "lake", "env", "lean", "--run", "Audit.lean", graph)
+  val owned = (lean / ".lake" / "owned.txt").getAbsolutePath
+  run(repo, jvm, "-Xss64m", "-cp", rootCP, "tautic.own.LeanOwned", owned)
+  run(lean, "lake", "env", "lean", "--run", "OwnedReplay.lean", owned)
 }
