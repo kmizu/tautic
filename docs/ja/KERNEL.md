@@ -42,6 +42,7 @@ Tautic は **de Bruijn 基準（de Bruijn criterion）** に基づいて設計�
    - 入れ子の外側の型を含む組の値に無限の下降列がないことは、Lean で証明しています（[`Blocks.calls_wf`](../../verification/lean/Tautic/Blocks.lean)）。Scala の検査器がこのモデルに従うことは、試験で確かめており、証明はしていません。
    - 未適用または非減少な再帰参照は拒否され（`K020`）、`def loop(n: Nat): False = { loop(n) }` や非減少な相互再帰ループを防ぎます。
    - NbE（`NbE.scala`）では、`Fix` / `MutualFix` の展開は減少引数がコンストラクタ値（`VCtor`）であるときに限られるため、正規化の停止性が保証されます。
+   - `NbE.Fuel` には、`@ground` の定義をより速く計算する表（`natives`）を渡せます。表を使うのはプログラムの実行だけで、対象は [Hash](../../stdlib/Hash.taut) の要約値です。カーネルを含め、証明を検査する処理は、必ず空の表で `Fuel` を作ります。そのため、証明がこの表に依存することはありません。
    - 関数適用では引数の型を必ず検査しますが、引数の値を評価するのは、結果の型に束縛変数が現れる場合だけです。`match` の対象の値も同じです。現れなければ引数によらず結果の型が同じになることを Lean で証明しています（[`Binding.inst_unused`](../../verification/lean/Tautic/Binding.lean)）。
 
 5. **全関数と `partial def` の厳格な隔離（`TypeChecker.scala`, `Env.scala`）**

@@ -280,18 +280,20 @@ object NativeCompiler {
                 }
 
               case "jvm" =>
-                compileJvmStandalone(extracted, modName, outputPath)
+                compileJvmStandalone(env, extracted, modName, outputPath)
             }
         }
     }
   }
 
   private def compileJvmStandalone(
+    env: ElabEnv,
     extracted: tautic.extract.ExtractedModule,
     modName: String,
     outputPath: Path
   ): Either[String, CompileResult] = {
-    val scalaCode = Scala3Emitter.emit(extracted)
+    val methods = tautic.runtime.FastDefinitions.methods(env).filter((name, _) => extracted.defDecls.exists(_.name == name))
+    val scalaCode = Scala3Emitter.emit(extracted, methods = methods)
     val mainDeclOpt = extracted.defDecls.find(_.name == "main")
     val ioType = ioEntryPoint(extracted)
 
@@ -586,7 +588,7 @@ object NativeCompiler {
          |""".stripMargin
 
     val tmpDir = Files.createTempDirectory("tautic-jvm-compile")
-    try buildJar(extracted, modName, outputPath, fullScala, tmpDir)
+    try buildJar(extracted, modName, outputPath, fullScala, tmpDir, methods.nonEmpty)
     finally {
       val paths = Files.walk(tmpDir)
       try paths.sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.deleteIfExists(p))
@@ -599,7 +601,8 @@ object NativeCompiler {
     modName: String,
     outputPath: Path,
     fullScala: String,
-    tmpDir: Path
+    tmpDir: Path,
+    digests: Boolean
   ): Either[String, CompileResult] = {
     val srcFile = tmpDir.resolve(s"$modName.scala")
     val classesDir = tmpDir.resolve("classes")
@@ -635,7 +638,8 @@ object NativeCompiler {
         // Include only the host primitive needed by this driver, without the compiler.
         val helpers = (if (usesAtomicFiles(extracted)) List("AtomicFiles") else Nil) ++
           (if (hasRequests(extracted)) List("HostOps", "HostOps$Reply", "Sockets", "Sockets$Failure", "Programs", "Programs$Failure", "Programs$Reader", "Tls", "Tls$1",
-            "ForeignCalls", "ForeignCalls$Refused", "ForeignCalls$Handle", "ForeignCalls$1Out") else Nil)
+            "ForeignCalls", "ForeignCalls$Refused", "ForeignCalls$Handle", "ForeignCalls$1Out") else Nil) ++
+          (if (digests) List("Digests", "Digests$Keyed") else Nil)
         for (helper <- helpers) {
           val entry = s"tautic/runtime/$helper.class"
           jos.putNextEntry(new JarEntry(entry))

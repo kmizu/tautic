@@ -4,8 +4,8 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path}
 import scala.util.control.NonFatal
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.kernel.KernelEnv
-import tautic.runtime.Runner
+import tautic.kernel.{KernelEnv, NbE}
+import tautic.runtime.{FastDefinitions, Runner}
 import tautic.util.Json
 
 /** Each scenario gets a fresh world. Only the checked definitions are shared. */
@@ -24,7 +24,7 @@ object AppTests {
     programs: List[SimulatedComputer.Program], commands: Option[List[List[String]]],
     stdout: String, stderr: Option[String], exitCode: Option[Int], expected: Option[Map[String, String]]) {
 
-    def run(kernel: KernelEnv): Result = {
+    def run(kernel: KernelEnv, natives: NbE.Natives): Result = {
       val connecting = clients.map(_.client())
       val others = peers.map(p => new SimulatedComputer.Peer(p.host, p.port, p.sends.getBytes(UTF_8)))
       val computer = new SimulatedComputer(args, stdin, env, now, initial, denied, connecting, others, programs)
@@ -32,7 +32,7 @@ object AppTests {
       def compare(what: String, wanted: String, got: String): Unit =
         if (wanted != got) errors += s"$what expected ${Json.Str(wanted).compact}, got ${Json.Str(got).compact}"
 
-      val raised = Runner.runEnv(kernel, computer.host, simulated = true) match {
+      val raised = Runner.runEnv(kernel, computer.host, simulated = true, natives = natives) match {
         case Left(err) if err.startsWith(Runner.unhandledFail) => Some(err)
         // A server never ends. It has done its work when every client was served.
         case Left(_) if computer.endedWaiting && clients.nonEmpty && computer.notServed.isEmpty => None
@@ -180,7 +180,7 @@ object AppTests {
             val rejected = tautic.elab.AxiomPolicy.rejected(kernel, strict, classical)
             if (rejected.nonEmpty) Left("Strict test rejected axioms: " + rejected.mkString(", "))
             else if (total && kernel.allPartialDefs.nonEmpty) Left("Total test rejected partial definitions: " + kernel.allPartialDefs.mkString(", "))
-            else Right(tests.map(_.run(kernel)))
+            else Right(tests.map(_.run(kernel, FastDefinitions.evaluator(env))))
         }
       }
     } catch {

@@ -50,7 +50,7 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [String](../../stdlib/String.taut) | `strSplit`、`strLines`、`strWords`、`strChars`、`strJoin`、`strPadLeft`、`strPadRight`、`strCount`、`strStripPrefix`、`strStripSuffix`、`parseBigInt` | 位置と幅は Unicode コードポイントで数える。`strLines` は LF と CRLF を受け付ける。 |
 | [CodePoints](../../stdlib/CodePoints.taut) | `strLess`、`listSortStrings`、`asciiLower`、`asciiUpper`、`strCodes`、`strFromCodes`、`strMapCodes` | 文字列を Unicode コードポイントの順に比べる。大文字と小文字の変換は A〜Z と a〜z だけが対象。 |
 | [Encoding](../../stdlib/Encoding.taut) | `utf8Bytes`、`utf8Text`、`hexEncode`、`hexDecode`、`base64Encode`、`base64Decode`、`base64UrlEncode`、`base64UrlDecode`、`percentEncode`、`percentDecode` | バイト列は 0〜255 の整数のリスト。正しくない文字列やバイト列を読むと None になる。 |
-| [Hash](../../stdlib/Hash.taut) | `sha256`、`sha256Text`、`hmacSha256`、`sameDigest`、`crc32` | バイト列の要約値。`sha256Text("abc")` は 16 進数 64 桁を返す。数キロバイトを超える入力には LLVM でコンパイルする。 |
+| [Hash](../../stdlib/Hash.taut) | `sha256`、`sha256Text`、`hmacSha256`、`pbkdf2Sha256`、`sameDigest`、`crc32` | バイト列の要約値。`sha256Text("abc")` は 16 進数 64 桁を返す。`tautic run` と JAR では、SHA-256 を Java の機能で計算する。`crc32` は、数キロバイトを超えると遅い。 |
 | [Bits](../../stdlib/Bits.taut) | `bitAnd`、`bitOr`、`bitXor`、`shiftLeft`、`shiftRight` | 64 ビットの語の演算。負の引数は 2 の補数とみなし、結果は負にならない。 |
 | [Option](../../stdlib/Option.taut) | `mapOption`、`flatMapOption`、`getOrElse`、`orElse`、`filterOption`、`zipOption`、`isSome`、`isNone` | ないかもしれない値を扱う。 |
 | [Array](../../stdlib/Array.taut) | `arrayOf`、`arrayFill`、`arrayGet`、`arraySet`、`arrayUpdate`、`arrayPush`、`arrayPop`、`arrayFold`、`arraySort`、`arraySortIntegers`、`arraySize`、`arrayToList` | 0 から数える位置で要素を扱う。範囲外の位置は、読むと None になり、書いても何も変わらない。 |
@@ -223,7 +223,7 @@ def main: AppIO[Unit] = {
 - `dbConfigOf` は、`postgres://user:password@host:5432/shop?sslmode=require` のようなアドレスを読みます。
 - アドレスに `sslmode=require` を付けるか、`DbConfig` に `DbTls.SystemTls` を指定すると、接続を [TLS](EFFECTS.md#tls) で暗号化します。証明書がそのホストのものかどうかを必ず確かめるので、ほかのプログラムの `verify-full` と同じ動作です。`DbTls.PrivateTls(pem)` は、PEM 形式の文字列に入れた証明書だけを信頼します。クラウドの事業者が配る証明書などに使います。
 
-TLS を使わないと、通信の途中でデータを読まれるおそれがあります。同じコンピューターか、閉じたネットワークの中だけで使ってください。その場合、パスワードの確認には SCRAM-SHA-256 が必要です。PostgreSQL 14 以降では、これが標準の設定です。パスワードを使うログインは、LLVM 出力では 0.1 秒ほどですが、JAR と `tautic run` ではハッシュの計算が遅く、制限時間までに終わりません。そこでは、パスワードのない試験用のサーバーを使ってください。結果は全体をメモリに読み込みます。`COPY` と `LISTEN` は扱えません。
+TLS を使わないと、通信の途中でデータを読まれるおそれがあります。同じコンピューターか、閉じたネットワークの中だけで使ってください。その場合、パスワードの確認には SCRAM-SHA-256 が必要です。PostgreSQL 14 以降では、これが標準の設定です。パスワードを使うログインには 0.1 秒ほどかかります。推測を難しくするために、ハッシュを何度も計算するからです。結果は全体をメモリに読み込みます。`COPY` と `LISTEN` は扱えません。
 
 ### SQLite
 
