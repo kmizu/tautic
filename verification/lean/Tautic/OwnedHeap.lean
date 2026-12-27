@@ -40,7 +40,7 @@ def Sim {α β : Type} (r : Res α) (q : Res β) (R : α → β → Prop) : Prop
   match q, r with
   | fault, _ => True
   | ok b, ok a => R a b
-  | ok _, out | wrong, wrong | wrong, out | out, out => True
+  | ok _, out | wrong, wrong | wrong, out | out, out | lost, lost | lost, out => True
   | _, _ => False
 @[simp] theorem sim_fault {α β : Type} (r : Res α) (R : α → β → Prop) : Sim r fault R = True := by cases r <;> rfl
 @[simp] theorem sim_ok {α β : Type} (a : α) (b : β) (R : α → β → Prop) : Sim (ok a) (ok b) R = R a b := rfl
@@ -326,6 +326,33 @@ theorem take_sim {s us vs ts} (h : Live s us vs ts) (p : Path) : Sim (heap.take 
     simp only [List.count_append] at this ⊢
     omega
 
+theorem wipe_sim {s us vs ts} (h : Live s us vs ts) (n k : Nat) :
+    Sim (heap.wipe n s k) (trees.wipe n ts k) fun s' ts' => Live s' us vs ts' := by
+  obtain ⟨l1, l2, f, A, B, a, b, x⟩ := h
+  simp only [heap, trees]
+  refine (idx_sim k l2 b).bind fun v u _ _ ⟨i, B1, C, B2, e, hu, put⟩ => ?_
+  subst e
+  have nd := x.1
+  simp only [List.nodup_append, List.mem_append] at nd
+  obtain ⟨na, ⟨⟨nb1, nc, n1⟩, nb2, n2⟩, n3⟩ := nd
+  rcases drop_spec n (H := s.cells) (t := cons u nil) (vs := [v]) (A := C) rfl ⟨v, [], C, [], rfl, by simp, i, rfl, hu, rfl, rfl⟩ nc with e | ⟨H', e, o, d⟩
+  · simp [e]
+  simp only [e, ok_bind, sim_ok]
+  have h1 : ∀ z, z ∈ A → z ∉ C := fun z hz hc => n3 z hz z (.inl (.inr hc)) rfl
+  have h2 : ∀ z, z ∈ B1 ∨ z ∈ B2 → z ∉ C := fun z hz hc => hz.elim (fun hb => n1 z hb z hc rfl) fun hb => n2 z (.inr hc) z hb rfl
+  refine ⟨l1, list_set _ _ l2, fun z hz => ?_, A, B1 ++ [] ++ B2, a.congr fun z hz => o z (h1 z hz),
+    put _ _ _ _ rfl ⟨rfl, rfl⟩ fun z hz => o z (h2 z hz), ?_, fun z => ?_⟩
+  · by_cases hc : z ∈ C
+    · exact d z hc
+    · exact (o z hc).trans (f z hz)
+  · simp only [List.append_nil, List.nodup_append, List.mem_append]
+    exact ⟨na, ⟨nb1, nb2, fun y hy w hw => n2 y (.inl hy) w hw⟩, fun y hy w hw => n3 y hy w (hw.imp .inl id)⟩
+  · by_cases hc : z ∈ C
+    · simp only [d z hc, ne_eq, not_true_eq_false, false_iff]
+      simp only [List.append_nil, List.mem_append]
+      exact fun hz => hz.elim (fun q => h1 z q hc) fun q => h2 z q hc
+    · dsimp only; rw [o z hc, x.2 z]; simp [hc]
+
 theorem clone_sim {s us vs ts} (h : Live s us vs ts) (n : Nat) (p : Path) :
     Sim (heap.clone n s p) (trees.clone n ts p) (Returns us vs) := by
   have g := at_sim h p
@@ -435,7 +462,7 @@ theorem eval_sim (P : Prog) : ∀ (n : Nat) (e : Exp) (env : List Path) {s us vs
   | n + 1, e, env, s, us, vs, ts, h => by
     cases e with
     | word k => exact h.word k
-    | fail => trivial
+    | fail | lost => trivial
     | copy x =>
       refine (var_sim env x).bind fun p _ _ _ e => ?_
       subst e
@@ -478,13 +505,17 @@ theorem eval_sim (P : Prog) : ∀ (n : Nat) (e : Exp) (env : List Path) {s us vs
       refine (var_sim env x).bind fun p _ _ _ e => ?_
       subst e
       exact eval_sim P n b _ h
-    | cases x bs =>
+    | free x b =>
+      refine (var_sim env x).bind fun p _ _ _ e => ?_
+      subst e
+      exact (wipe_sim h n p.1).bind fun _ _ _ _ h1 => eval_sim P n b _ h1
+    | cases x lo bs =>
       refine (var_sim env x).bind fun p _ _ _ e => ?_
       subst e
       refine (look_sim h p).bind fun ⟨c, k⟩ _ _ _ e => ?_
       subst e
       dsimp only
-      cases bs.get c with
+      cases bs.from lo c with
       | none => trivial
       | some jb =>
         dsimp only
@@ -527,11 +558,11 @@ theorem memory_safe {P : Prog} (h : P.check = true) (n f : Nat) (e : P.sig[f]? =
     ⟨rfl, rfl, fun _ _ => rfl, [], [], ⟨rfl, rfl⟩, ⟨rfl, rfl⟩, by simp, by simp [Heap.empty]⟩
   cases q : eval trees P n (.call f []) [] nil with
   | fault => rw [q] at S; exact S.elim
-  | wrong | out => rw [q] at T; cases g : eval heap P n (.call f []) [] .empty <;> simp_all [Sim, Safe]
+  | wrong | out | lost => rw [q] at T; cases g : eval heap P n (.call f []) [] .empty <;> simp_all [Sim, Safe]
   | ok b =>
     rw [q] at S T
     cases g : eval heap P n (.call f []) [] .empty with
-    | fault | wrong => rw [g] at T; exact T.elim
+    | fault | wrong | lost => rw [g] at T; exact T.elim
     | out => trivial
     | ok a =>
       rw [g] at T
@@ -549,7 +580,7 @@ theorem memory_safe {P : Prog} (h : P.check = true) (n f : Nat) (e : P.sig[f]? =
 /-! ## Examples -/
 
 /-- `append(own xs, borrow ys)` for lists with `cons` as constructor 1. -/
-def append : Def := ⟨[true, false], .cases 0 (.cons 0 (.clone 1)
+def append : Def := ⟨[true, false], .cases 0 0 (.cons 0 (.clone 1)
   (.cons 2 (.own (.call 0 [.move 1, .lend 3]) (.con 1 [.move 1, .move 0])) .nil))⟩
 /-- `let xs = [5]; append(xs.clone, xs)`, and without `clone` if `kept` is false. -/
 def twice (kept : Bool) : Prog :=
@@ -563,4 +594,10 @@ example : (match eval heap (twice false) 20 (.call 1 []) [] .empty with | .fault
   decide +kernel
 example : (match eval heap (twice true) 20 (.call 1 []) [] .empty with | .ok _ => true | _ => false) = true := by
   decide +kernel
+
+/-- `let xs = [5]; f(ys)` frees `xs` first. `f(xs)` cannot do that. -/
+def early (lend : Bool) : Prog :=
+  ⟨[⟨[false], .word 0⟩, ⟨[], .own (.con 1 [.word 5]) (.own (.con 1 [.word 6]) (.free 1 (.call 0 [.lend (if lend then 1 else 0)])))⟩], fun _ _ => 0⟩
+example : (early false).check = true := by decide +kernel
+example : (early true).check = false := by decide +kernel
 end Tautic.Owned

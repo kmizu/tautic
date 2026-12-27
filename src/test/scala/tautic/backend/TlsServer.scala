@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
 import java.security.KeyStore
 import java.util.Base64
+import java.util.concurrent.ConcurrentLinkedQueue
 import javax.net.ssl.{KeyManagerFactory, SSLContext, SSLSocket}
 
 /** A server for Tls.taut, with a certificate for "localhost" from an authority that nobody else trusts. Another
@@ -111,11 +112,14 @@ final class TlsServer(dir: Path, protocols: Array[String]) extends AutoCloseable
     worker.start()
   }
   loop(secret)(serve)
+  // Java closes a socket that nobody refers to, and then the silent case would end before its time.
+  private val silent = new ConcurrentLinkedQueue[Socket]()
   loop(open) { s =>
+    silent.add(s)
     // The first message of TLS starts with 22. The silent case of the test sends a letter before it.
     if (s.getInputStream.read() == 22) s.getOutputStream.write("I do not know TLS\r\n".getBytes)
   }
-  def close(): Unit = { open.close(); secret.close() }
+  def close(): Unit = { open.close(); secret.close(); silent.forEach(_.close()) }
 }
 
 object TlsServer {
