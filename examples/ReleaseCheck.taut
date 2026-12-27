@@ -14,20 +14,12 @@ object ReleaseCheck {
   // Publishes a Git repository, but only if everything is committed and the tests pass.
   // The properties below run the script on simulated computers.
 
-  def stop(own reason: String): AppIO[Unit] = {
-    do {
-      printError(reason)
-      val _ <- setExitCode(1)
-      pure(Unit.Mk)
-    }
-  }
-
   def publish: AppIO[Unit] = {
     do {
       val pushed <- runText("git", ["push"])
       pushed match {
         case Result.Ok(_) => printLine("published")
-        case Result.Err(reason) => stop("git push: " ++ reason)
+        case Result.Err(reason) => failWith("git push: " ++ reason)
       }
     }
   }
@@ -36,8 +28,8 @@ object ReleaseCheck {
     do {
       val tested <- runCommand(command("make", ["test"]).copy(timeout = 600_000))
       tested match {
-        case Result.Ok(done) => if (done.code == 0) publish else stop("The tests fail.")
-        case Result.Err(reason) => stop("make: " ++ reason)
+        case Result.Ok(done) => if (done.code == 0) publish else failWith("The tests fail.")
+        case Result.Err(reason) => failWith("make: " ++ reason)
       }
     }
   }
@@ -46,8 +38,8 @@ object ReleaseCheck {
     do {
       val changes <- runText("git", ["status", "--porcelain"])
       changes match {
-        case Result.Ok(text) => if (text == "") test else stop("Commit your changes first.")
-        case Result.Err(reason) => stop("git status: " ++ reason)
+        case Result.Ok(text) => if (text == "") test else failWith("Commit your changes first.")
+        case Result.Err(reason) => failWith("git status: " ++ reason)
       }
     }
   }

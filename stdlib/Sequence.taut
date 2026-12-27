@@ -228,6 +228,12 @@ object Sequence {
   @method(foldLeft)
   def listFoldLeft[A, B](own xs: List[A], own start: B, borrow step: B => A => B): B = { listFold[A, B](step, start, xs) }
 
+  /** Like `foldLeft`, but stops at the first error. */
+  @method(foldResult)
+  def listFoldLeftResult[E, A, B](own xs: List[A], own start: B, borrow step: B => A => Result[E, B]): Result[E, B] = {
+    listFoldResult[E, A, B](step, start, xs)
+  }
+
   @method(isEmpty)
   def listIsEmpty[A](borrow xs: List[A]): Bool = { xs match { case [] => true case _ :: _ => false } }
 

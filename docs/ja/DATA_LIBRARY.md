@@ -73,7 +73,7 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [Passwords](../../stdlib/Passwords.taut) | `newPassword`、`passwordCheck`、`newWork`、`checkWork`、`workPart`、`newToken` | [パスワード](#利用者とセッション)の保存と照合 |
 | [Postgres](../../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | [PostgreSQL](#postgresql) のクライアント |
 | [Sqlite](../../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | [SQLite](#sqlite) で、ファイルにデータベースを置く |
-| [Sql](../../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbFold` | 2 つのデータベースに共通の、値、行、エラー |
+| [Sql](../../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbMap`, `dbFold` | 2 つのデータベースに共通の、値、行、エラー |
 | [Records](../../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | 列名は完全一致。空の列名、重複、列数の不一致を拒否。引用符内の改行をまたいでもヘッダを 1 件目として数える。 |
 | [Json](../../stdlib/Json.taut) | `jsonParse`、`jsonParseBounded`、`jsonEncode`、`jObj`、`jArr`、`jDecimal`、`jScaled` | JSON を読み書きする。[JSON](#json)を参照。 |
 | [JsonDecode](../../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeFieldOr`, `decodeOnly`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | JSON を自分の型に変換する。取得対象のキーの重複を拒否し、欠落と null を区別。`decodeFieldOr` は欠けた項目に既定の値を使い、`decodeOnly` は知らない項目を拒否する。エラー箇所は JSON Pointer で表示。 |
@@ -92,15 +92,33 @@ def report(own names: String, own prices: List[BigInt]): String = {
 
 | 型 | 読み込むモジュール | メソッド |
 |---|---|---|
-| `List` | `Sequence` | `size`、`isEmpty`、`nonEmpty`、`first`、`last`、`get`、`take`、`drop`、`takeWhile`、`dropWhile`、`find`、`indexWhere`、`any`、`all`、`count`、`flatMap`、`filterMap`、`foldLeft`、`traverse`、`zip`、`unzip`、`indexed`、`partition`、`chunks`。`BigInt` のリストには `sum`、`max`、`min` もある。 |
+| `List` | `Sequence` | `size`、`isEmpty`、`nonEmpty`、`first`、`last`、`get`、`take`、`drop`、`takeWhile`、`dropWhile`、`find`、`indexWhere`、`any`、`all`、`count`、`flatMap`、`filterMap`、`foldLeft`、`foldResult`、`traverse`、`zip`、`unzip`、`indexed`、`partition`、`chunks`。`BigInt` のリストには `sum`、`max`、`min` もある。 |
 | `List` | `List` | `map`、`filter`、`reverse`、`append`、`length`。`length` の結果は `Nat`。 |
 | `List` | `Ordering` | 要素ごとに `BigInt` を返す関数で並べる `sortBy(key)`、比べる関数で並べる `sortWith((a, b) => ...)`、`BigInt` を並べる `sorted` |
-| `List` | `String`、`Aggregate` | 文字列をつなぐ `join(separator)`、要素ごとに文字列を返す関数で分ける `groupBy(key)` |
-| `String` | `String` | `split`、`lines`、`words`、`chars`、`endsWith`、`padLeft`、`padRight`、`repeat` |
+| `List` | `String`、`Aggregate` | 文字列をつなぐ `join(separator)`、要素ごとに文字列を返す関数で分ける `groupBy(key)`、同じ関数で重複を除く `distinctBy(key)` |
+| `String` | `String` | `split`、`lines`、`words`、`chars`、`endsWith`、`stripPrefix`、`stripSuffix`、`splitOnce`、`count`、`parseBigInt`、`parseExactBigInt`、`padLeft`、`padRight`、`repeat` |
+| `Option` | `Option`、`Result` | `map`、`flatMap`、`filter`、`zip`、`getOrElse`、`orElse`、`isSome`、`isNone`、`toResult(error)` |
+| `Result` | `Result` | `map`、`flatMap`、`mapErr`、`filterOr(test, error)`、`getOrElse`、`orElse`、`toOption`、`isOk`、`isErr` |
+| `Json` | `Json`、`JsonDecode` | `get(key)` と `encode`。値を読むための `field(key, read)`、`fieldOr(key, fallback, read)`、`onlyFields(keys)` |
 | `Dict`、`IntDict`、`StrMap` | 型と同じ名前 | `get`、`put`、`remove`、`contains`、`size`、`toList`。`Dict` と `IntDict` には `update`、`alter`、`take`、`StrMap` には `getOrElse`、`keys`、`values` もある。 |
 | `Array` | `Array` | `get`、`set`、`update`、`push`、`pop`、`foldLeft`、`sortWith`、`size`、`toList` |
 
 `first`、`last`、`get`、`find`、`max`、`min` は `Option` を返します。読み込みを忘れると、必要なモジュールがエラーに表示されます。[所有権の規則](OWNERSHIP.md)は元の関数と同じです。たとえば `xs.take(2)` は `xs` を使い切るので、後でも使うなら `xs.clone.take(2)` と書きます。
+
+`parseBigInt` は、数の前後の空白を無視します。`parseExactBigInt` は `toString` が書く形だけを読むので、`007`、`+7`、空白のある文字列を拒否します。`foldResult` は、最初のエラーで止まる `foldLeft` です。`distinctBy` は、同じキーの要素のうち最初のものを残します。
+
+`do` ブロックでは、前の行の値が得られたときだけ次の行に進みます。途中でエラーになると、最初のエラーが結果になります。
+
+```scala
+def readItem(own json: Json): Result[DecodeError, Item] = {
+  do {
+    val _ <- json.clone.onlyFields(["sku", "stock"])
+    sku <- json.clone.field("sku", decodeString)
+    stock <- json.fieldOr("stock", 0, decodeInteger).filterOr(n => 0 <= n, DecodeError("/stock", "negative stock"))
+    yield Item(sku, stock)
+  }
+}
+```
 
 ### 整列
 

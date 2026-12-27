@@ -142,6 +142,7 @@ These operations exist in `Effect.taut` and, without the type argument, in `AppI
 | `readInput[E]()` | `Console` | `Option[String]`: the next line, or None at the end of input. `readLine` returns an empty string there, like for a blank line. |
 | `printError[E](text)` | `Console` | Writes a line to standard error. |
 | `setExitCode[E](code)` | `Process` | The exit status when the program ends normally. Returns `false` if `code` is not from 0 to 255. |
+| `failWith(text)`, only in `AppIO.taut` | | Writes a line to standard error and makes the exit status 1. The program goes on. |
 | `getEnv[E](name)` | `Process` | `Option[String]` |
 | `currentMillis[E]()` | `Process` | Milliseconds since the start of 1970 in UTC |
 | `appendFile[E](path, text)` | `FileSys` | Adds text to the end of a file. Creates the file and its directories if needed. |

@@ -26,36 +26,33 @@ object Store {
 
   def openStore(own path: String): AppIO[Result[DbError, SqliteHandle]] = {
     dbThen(sqliteOpen(path), (db: SqliteHandle) =>
-      dbThen(sqliteRun(db.clone, tables), (_: Unit) => pure(Result.Ok(db))))
+      dbMap(sqliteRun(db.clone, tables), (_: Unit) => db))
   }
 
   def flag(b: Bool): SqlValue = { SqlValue.SqlInt(if (b) 1 else 0) }
 
   def timeText(at: BigInt): String = {
-    utcDateTime(at) match {
-      case Option.Some(t) => formatDateTime(t)
-      case Option.None => bigIntToString(at)
-    }
+    utcDateTime(at).map(t => formatDateTime(t)).getOrElse(at.toString)
   }
 
   def noticeBody(borrow site: String, at: BigInt, borrow outcome: Outcome, notice: Notice): String = {
     val state = notice match { case Notice.Down => "down" case Notice.Up => "up" }
-    jsonEncode(jObj([jField("site", jStr(site.clone)), jField("state", jStr(state)), jField("at", jStr(timeText(at))),
-      jField("detail", jStr(outcome.detail.clone))]))
+    jObj([jField("site", jStr(site.clone)), jField("state", jStr(state)), jField("at", jStr(timeText(at))),
+      jField("detail", jStr(outcome.detail.clone))]).encode
   }
 
   def alarmOf(own db: SqliteHandle, own site: String): AppIO[Result[DbError, Alarm]] = {
-    dbThen(sqliteQuery(db, "SELECT down, failures FROM alarms WHERE site = ?", [SqlValue.SqlText(site)]), (table: DbTable) =>
-      pure(Result.Ok(table.rows match {
+    dbMap(sqliteQuery(db, "SELECT down, failures FROM alarms WHERE site = ?", [SqlValue.SqlText(site)]), (table: DbTable) =>
+      table.rows match {
         case [SqlValue.SqlInt(down), SqlValue.SqlInt(failures)] :: _ => Alarm(down != 0, failures)
         case _ => quiet
-      })))
+      })
   }
 
   def addNotice(own db: SqliteHandle, own body: Option[String]): AppIO[Result[DbError, Unit]] = {
     body match {
       case Option.None => pure(Result.Ok(()))
-      case Option.Some(text) => dbThen(sqliteQuery(db, "INSERT INTO notices (body) VALUES (?)", [SqlValue.SqlText(text)]), (_: DbTable) => pure(Result.Ok(())))
+      case Option.Some(text) => dbMap(sqliteQuery(db, "INSERT INTO notices (body) VALUES (?)", [SqlValue.SqlText(text)]), (_: DbTable) => ())
     }
   }
 
@@ -64,7 +61,7 @@ object Store {
     sqliteTransaction(db, (db: SqliteHandle) =>
       dbThen(alarmOf(db.clone, site.clone), (before: Alarm) => {
         val after = afterCheck(limit, before, outcome.good)
-        val body = mapOption((notice: Notice) => noticeBody(site, at, outcome, notice), noticeOf(before, after))
+        val body = noticeOf(before, after).map(notice => noticeBody(site, at, outcome, notice))
         dbThen(sqliteQuery(db.clone, "INSERT INTO checks VALUES (?, ?, ?, ?, ?)",
           [SqlValue.SqlText(site.clone), SqlValue.SqlInt(at), flag(outcome.good), SqlValue.SqlInt(outcome.millis), SqlValue.SqlText(outcome.detail.clone)]), (_: DbTable) =>
           dbThen(sqliteQuery(db.clone, "INSERT OR REPLACE INTO alarms VALUES (?, ?, ?)",
@@ -77,31 +74,31 @@ object Store {
 
   /** The oldest notice that nobody got yet. */
   def nextNotice(own db: SqliteHandle): AppIO[Result[DbError, Option[Unsent]]] = {
-    dbThen(sqliteQuery(db, "SELECT id, body FROM notices WHERE sent = 0 ORDER BY id LIMIT 1", []), (table: DbTable) =>
-      pure(Result.Ok(table.rows match {
+    dbMap(sqliteQuery(db, "SELECT id, body FROM notices WHERE sent = 0 ORDER BY id LIMIT 1", []), (table: DbTable) =>
+      table.rows match {
         case [SqlValue.SqlInt(id), SqlValue.SqlText(body)] :: _ => Option.Some(Unsent(id, body))
         case _ => Option.None
-      })))
+      })
   }
 
   def markSent(own db: SqliteHandle, id: BigInt): AppIO[Result[DbError, Unit]] = {
-    dbThen(sqliteQuery(db, "UPDATE notices SET sent = 1 WHERE id = ?", [SqlValue.SqlInt(id)]), (_: DbTable) => pure(Result.Ok(())))
+    dbMap(sqliteQuery(db, "UPDATE notices SET sent = 1 WHERE id = ?", [SqlValue.SqlInt(id)]), (_: DbTable) => ())
   }
 
   /** `good` of `checks` checks were good. `millis` is the average time of the good ones. */
   case class Summary(site: String, checks: BigInt, good: BigInt, millis: BigInt, down: Bool)
 
-  def summaryOf(own row: List[SqlValue]): List[Summary] = {
+  def summaryOf(own row: List[SqlValue]): Option[Summary] = {
     row match {
       case [SqlValue.SqlText(site), SqlValue.SqlInt(checks), SqlValue.SqlInt(good), SqlValue.SqlInt(millis), SqlValue.SqlInt(down)] =>
-        [Summary(site, checks, good, millis, down != 0)]
-      case _ => []
+        Option.Some(Summary(site, checks, good, millis, down != 0))
+      case _ => Option.None
     }
   }
 
   def summaries(own db: SqliteHandle, since: BigInt): AppIO[Result[DbError, List[Summary]]] = {
     val sql = "SELECT c.site, count(*), sum(c.good), CAST(coalesce(avg(CASE WHEN c.good THEN c.millis END), 0) AS INTEGER), max(a.down) " ++
       "FROM checks c JOIN alarms a ON a.site = c.site WHERE c.at >= ? GROUP BY c.site ORDER BY c.site"
-    dbThen(sqliteQuery(db, sql, [SqlValue.SqlInt(since)]), (table: DbTable) => pure(Result.Ok(listFlatMap(summaryOf, table.rows))))
+    dbMap(sqliteQuery(db, sql, [SqlValue.SqlInt(since)]), (table: DbTable) => table.rows.filterMap(summaryOf))
   }
 }
