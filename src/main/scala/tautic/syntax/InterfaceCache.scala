@@ -53,11 +53,28 @@ private object InterfaceCache {
     h
   }
 
-  def publish(path: Path, source: String, h: ModuleHeader, cache: Path): Unit = {
+  /** The names of the standard library, computed again when the listing of its files changes. */
+  def names(files: List[(Path, Long)], cache: Path)(compute: => Set[String]): Set[String] = {
+    val file = cache.resolve("library-names")
+    val listing = hash(files.map((f, time) => s"$f $time").mkString(s"$version\n", "\n", ""))
+    def sealedBy(names: String) = hash(listing + names)
+    scala.util.Try(Files.readString(file)).toOption.map(_.split("\n", 2)).collect {
+      case Array(seal, names) if seal == sealedBy(names) => names.split("\n").toSet
+    }.getOrElse {
+      val found = compute
+      val names = found.toList.sorted.mkString("\n")
+      write(file, sealedBy(names) + "\n" + names)
+      found
+    }
+  }
+
+  def publish(path: Path, source: String, h: ModuleHeader, cache: Path): Unit =
+    write(location(path, cache), encode(h, path, hash(source)))
+
+  private def write(dest: Path, data: String): Unit = {
     // Read-only projects and interrupted writes must not block verification.
     try {
-      val dest = location(path, cache)
-      val data = encode(h, path, hash(source))
+      val cache = dest.getParent
       if (!Files.isRegularFile(dest) || !scala.util.Try(Files.readString(dest) == data).getOrElse(false)) {
         Files.createDirectories(cache)
         val temp = Files.createTempFile(cache, "interface-", ".tmp")

@@ -72,6 +72,20 @@ def double(n: Nat): Nat = { add(n, n) }
 def square(n: Nat): Nat = { Nat.mul(n, n) }
 ```
 
+A project or package may use any name of the standard library for its own declarations, modules and operators. Its own meaning comes first in every file that sees both, and a module in front reaches the library:
+
+```tautic
+import Prelude.*
+import List.*
+
+def length(text: String): BigInt = { text.length + 1 }
+
+property own: length("ab") == 3 = { refl }
+property library: List.length([true, false]) === 2 = { refl }
+```
+
+Literals, `if`, `===` and the logical operators always mean the types `Bool`, `Nat`, `List`, `Eq`, `And`, `Or`, `Not`, `True`, `False`, `Exists`, `Subset`, `Pair` and `Unit`. A module that declares one of these replaces that part of the library. It cannot be loaded together with the library module that declares the same type (`K001`).
+
 ## Declarations
 
 ```ebnf

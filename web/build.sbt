@@ -10,7 +10,7 @@ Compile / unmanagedSources ++= {
     .filterNot(_.getName == "InterfaceCache.scala")
   (repo / "kernel/src/main/scala" ** "*.scala").get ++ shared ++
     Seq("ai/AiDiagnostics","ai/SpecRetriever","ai/CounterexampleFinder","verify/GraphChecker","verify/ModelCheckReport",
-        "verify/ModelChecker","runtime/MachineDiscovery","extract/Erasure","backend/RuntimeExpr",
+        "verify/ModelChecker","runtime/MachineDiscovery","extract/Erasure","extract/SourceNames","backend/RuntimeExpr",
         "backend/WasmEmitter","lsp/InfoView").map(n => root / (n + ".scala"))
 }
 Compile / scalacOptions += "-Xmax-inlines:128"

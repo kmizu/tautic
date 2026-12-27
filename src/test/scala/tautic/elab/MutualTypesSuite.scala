@@ -25,10 +25,12 @@ class MutualTypesSuite extends FunSuite {
     |""".stripMargin
 
   test("an enum and a case class refer to each other and to a list") {
+    // The library has a tree as well.
+    val tree = "Tree$own$"
     val env = accepts(trees).kernelEnv
-    assertEquals(env.inductives("Tree").family, Set("Tree", "Forest"))
-    assertEquals(env.inductives("Tree").containers, Set("List"))
-    assertEquals(env.declOrder.filter(Set("Tree", "Forest")), List("Tree", "Forest"))
+    assertEquals(env.inductives(tree).family, Set(tree, "Forest"))
+    assertEquals(env.inductives(tree).containers, Set("List"))
+    assertEquals(env.declOrder.filter(Set(tree, "Forest")), List(tree, "Forest"))
   }
 
   test("properties about nested types prove each other, and their axioms are recorded") {

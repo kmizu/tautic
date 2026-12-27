@@ -131,7 +131,7 @@ object McpServer {
     val server = new McpServer(new AgentTools(stdlib), version)
     Iterator.continually(input.readLine()).takeWhile(_ != null).filter(_.trim.nonEmpty)
       .flatMap(server.handleLine).foreach { reply =>
-        output.print(reply.compact + "\n")
+        output.print(tautic.syntax.LocalNames.written(reply.compact) + "\n")
         output.flush()
       }
   }

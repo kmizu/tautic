@@ -868,7 +868,7 @@ final class LspServer(searchPaths: List[Path]) {
   }
 
   private def writeFrame(out: OutputStream, json: Json): Unit = {
-    val body = json.compact.getBytes(StandardCharsets.UTF_8)
+    val body = LocalNames.written(json.compact).getBytes(StandardCharsets.UTF_8)
     val header = s"Content-Length: ${body.length}\r\n\r\n".getBytes(StandardCharsets.US_ASCII)
     out.write(header)
     out.write(body)

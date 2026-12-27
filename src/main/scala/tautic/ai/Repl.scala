@@ -9,6 +9,9 @@ import tautic.extract.{Erasure, JsEmitter, Scala3Emitter, TsEmitter}
  * Interactive multi-line brace-aware REPL for human exploration of Tautic programs and proofs.
  */
 object Repl {
+  /** Results show the names as the source spells them. */
+  private def println(text: Any): Unit = Console.println(tautic.syntax.LocalNames.written(text.toString))
+
   def run(searchPaths: List[Path]): Unit = {
     println(s"Tautic v${tautic.Main.Version} — Sound Dependently-Typed Program Verifier (Scala 3 brace syntax)")
     println("Type declarations (multi-line { ... } supported), #check, #eval, :load <file>, :extract scala3|ts|js, :env, :help, or :quit")

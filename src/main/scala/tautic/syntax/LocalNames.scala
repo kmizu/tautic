@@ -29,6 +29,9 @@ private[tautic] final case class LocalNames(
   def global(name: String): String =
     if (hidden(name)) LocalNames.hide(name, file) else LocalNames.lookup(renames, name).getOrElse(name)
 
+  /** What later sources of the same session can name. */
+  def owned: Map[String, String] = renames.filter((_, g) => LocalNames.isOwned(g))
+
   /** Whether the file may name this global type without its package. */
   def sees(name: String): Boolean = !LocalNames.isPackaged(name) || visible(name)
 
@@ -68,6 +71,7 @@ object LocalNames {
   private[tautic] val none = LocalNames("", Set.empty, Map.empty)
   private val Hidden = "$private$"
   private val Packaged = "$pkg$"
+  private val Own = "$own$"
 
   private def hide(name: String, owner: String): String =
     name + Hidden + owner.map(c => if (c.isLetterOrDigit) c else '_')
@@ -75,6 +79,9 @@ object LocalNames {
   /** The closing `$` keeps apart a suffix that the elaborator adds, as in `total_ensures`. */
   private[tautic] def packaged(name: String, pkg: String): String =
     if (pkg.isEmpty) name else s"$name$Packaged$pkg$$"
+
+  /** The global name of a project's declaration that the standard library also declares. */
+  private[tautic] def owned(name: String): String = name + Own
 
   /** Also finds the definitions generated for a contract, a measure or a machine. */
   private def lookup(names: Map[String, String], name: String): Option[String] =
@@ -123,21 +130,32 @@ object LocalNames {
 
   def isPrivate(name: String): Boolean = name.contains(Hidden)
   def isPackaged(name: String): Boolean = name.contains(Packaged)
+  /** Whether a project declares the name in place of the standard library's. */
+  def isOwned(name: String): Boolean = name.contains(Own)
   /** Whether no source text spells the name. */
   def isLocal(name: String): Boolean = isPrivate(name) || isPackaged(name)
 
   /** The source spelling, also inside a longer text such as a goal. */
   def readable(text: String): String = {
     // Without a regular expression, since the browser build lacks Unicode classes.
-    val (at, marker) = List(Hidden, Packaged).map(m => (text.indexOf(m), m)).filter(_._1 >= 0).minOption.getOrElse((-1, ""))
+    val (at, marker) = List(Hidden, Packaged, Own).map(m => (text.indexOf(m), m)).filter(_._1 >= 0).minOption.getOrElse((-1, ""))
     if (at < 0) text
     else {
-      val rest = text.drop(at + marker.length).dropWhile(c => c.isLetterOrDigit || c == '_')
-      text.take(at) + readable(if (marker == Packaged) rest.stripPrefix("$") else rest)
+      val after = text.drop(at + marker.length)
+      def rest = after.dropWhile(c => c.isLetterOrDigit || c == '_')
+      text.take(at) + readable(if (marker == Own) after else if (marker == Packaged) rest.stripPrefix("$") else rest)
     }
   }
 
-  def readable(d: Diagnostic): Diagnostic =
-    d.copy(message = readable(d.message), hint = d.hint.map(readable), expected = d.expected.map(readable),
-      found = d.found.map(readable))
+  /** The text with the names of a project as its source spells them. Other hidden names stay. */
+  def written(text: String): String = text.replace(Own, "")
+
+  def readable(d: Diagnostic): Diagnostic = {
+    // `Tree` and `Tree` say nothing, if one is of the project and the other of the library.
+    val texts = d.expected.toList ++ d.found
+    val words = texts.flatMap(_.split("[^\\w$]+")).toSet
+    val alike = words.exists(w => isOwned(w) && words(written(w)))
+    def show(text: String) = readable(if (alike) text.replace(Own, " (of this project)") else text)
+    d.copy(message = readable(d.message), hint = d.hint.map(show), expected = d.expected.map(show), found = d.found.map(show))
+  }
 }

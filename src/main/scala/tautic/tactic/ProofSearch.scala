@@ -311,7 +311,7 @@ object ProofSearch {
     for ((name, defEntry) <- env.kernelEnv.defs if count < limit && !tautic.syntax.LocalNames.isLocal(name)) {
       val metaCtx = new MetaContext()
       if (Tactics.applyCoreTerm(env, state, goal, metaCtx, Term.Const(name), defEntry.ty, Span.synthetic).isRight) {
-        matches += ((name, Pretty.show(defEntry.ty)))
+        matches += ((tautic.syntax.LocalNames.written(name), Pretty.show(defEntry.ty)))
         count += 1
       }
     }

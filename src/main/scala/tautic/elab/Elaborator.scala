@@ -120,11 +120,11 @@ final case class ElabEnv(
       names = surface.names, targets = surface.targets, packages = Some(surface.packages))
 
   def callbackModes(name: String): List[List[String]] =
-    ownership.get(name).toList.flatMap(_.modes.map(_.callback.toList.flatten.map(
+    ownership.get(names.global(name)).toList.flatMap(_.modes.map(_.callback.toList.flatten.map(
       m => if (m == Ownership.Mode.Owned) "own" else "borrow")))
 
   def argumentModes(name: String): List[String] =
-    ownership.get(name).map(_.modes.map {
+    ownership.get(names.global(name)).map(_.modes.map {
       case Ownership.Mode.Owned => "own"
       case Ownership.Mode.Borrowed => "borrow"
       case Ownership.Mode.Takes(_) => "takes"
@@ -215,7 +215,7 @@ object Elaborator {
   ): Either[Diagnostic, ElabEnv] = {
     val paths = SurfaceModules.searchPaths(file, initialEnv.searchPaths)
     SurfaceModules.resolve(file, source, paths, initialEnv.operators, overrides = initialEnv.sourceOverrides,
-      onLookup = onLookup, project = initialEnv.packages).flatMap { surface =>
+      onLookup = onLookup, project = initialEnv.packages, earlier = initialEnv.names.owned).flatMap { surface =>
       val parsed = surface.parseAll().left.map(_.map(LocalNames.readable)).left.map { errors =>
         initialEnv.log.foreach(log => errors.foreach(log.add))
         errors.head
@@ -347,7 +347,8 @@ object Elaborator {
 
   private def elaborateDeclAt(env: ElabEnv, decl: TopDecl): Either[Diagnostic, ElabEnv] = decl match {
     case TopDecl.ModuleDecl(moduleName, innerDecls, _) =>
-      elaborateDecls(env.copy(loadedModules = env.loadedModules + Packages.key(env.names.pkg, moduleName)), innerDecls)
+      elaborateDecls(env.copy(loadedModules = env.loadedModules +
+        env.names.members.get(moduleName).fold(Packages.key(env.names.pkg, moduleName))(_.key)), innerDecls)
 
     case TopDecl.ImportDecl(moduleName, selector, span, _) if unoffered(env, moduleName, selector).nonEmpty =>
       Left(Diagnostic(Diagnostic.Severity.Error, "E061",
@@ -363,7 +364,8 @@ object Elaborator {
         target.map(_.path).orElse(SurfaceModules.find(env.searchPaths, moduleName, env.sourceOverrides)) match {
           case Some(filePath) =>
             checkFile(filePath, env.copy(loadedModules = env.loadedModules + key,
-              importedFrom = env.importedFrom + (key -> filePath.toAbsolutePath.normalize()), operators = Map.empty), (_, _) => (), Some(key)).map(_.forFile(env))
+              importedFrom = env.importedFrom + (key -> filePath.toAbsolutePath.normalize()), operators = Map.empty,
+              names = LocalNames.none), (_, _) => (), Some(key)).map(_.forFile(env))
           case None =>
             Left(
               Diagnostic(

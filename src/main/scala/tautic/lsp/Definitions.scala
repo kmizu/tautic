@@ -76,7 +76,7 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
   }
   private val local = mutable.Map.empty[String, List[Span]]
   private val renamable = mutable.Set.empty[Span]
-  // Declarations of a package have their global names here.
+  // Declarations of other files have their global names here.
   private val imported = mutable.Map.empty[String, List[Span]]
   private val signatures = mutable.Map.empty[Span, Signature]
   def signature(line: Int, col: Int): Option[Signature] =
@@ -85,7 +85,9 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
   /** The declaration of a global name, if only one is visible. */
   def find(name: String): Option[Definition] = {
     val visible = LocalNames.readable(name)
-    (if (LocalNames.isPackaged(name)) None else unique(visible))
+    // The name may mean a declaration of the library that this file declares again.
+    val here = source.forall(_.names.global(visible) == name)
+    (if (here) unique(visible) else None)
       .orElse(imported.get(name).collect { case List(s) => s }).map(Definition(visible, _))
   }
   def declares(name: String): Boolean = local.contains(name)
@@ -167,8 +169,8 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
 
   def link(target: Definition): Unit =
     if (dependsOn(target.file)) {
-      val packaged = tokens.iterator.flatMap(_.name).filter(n => LocalNames.isPackaged(n) && LocalNames.readable(n) == target.name).toSet
-      (if (packaged.isEmpty) Set(target.name) else packaged).foreach(imported(_) = List(target.span))
+      val globals = tokens.iterator.flatMap(_.global).filter(n => !LocalNames.isPrivate(n) && LocalNames.readable(n) == target.name).toSet
+      (if (globals.isEmpty) Set(target.name) else globals).foreach(imported(_) = List(target.span))
     }
 
   def unique(name: String): Option[Span] = local.get(name).collect { case List(s) => s }
@@ -266,7 +268,7 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
     val qualified = index > 0 && tokens(index - 1).kind == TokenKind.Dot
     val bound = if (qualified || token.kind.isInstanceOf[TokenKind.SymbolRef]) None
       else binder(name, token.span.start.offset)
-    bound.map(Definition(name, _)).orElse(find(token.name.filter(LocalNames.isPackaged).getOrElse(name)))
+    bound.map(Definition(name, _)).orElse(token.global.orElse(source.map(_.names.global(name))).flatMap(find)).orElse(unique(name).map(Definition(name, _)))
   }
 
   // Resolve only occurrences of the requested spelling, including operator aliases.

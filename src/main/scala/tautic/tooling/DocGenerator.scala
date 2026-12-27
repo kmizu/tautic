@@ -11,7 +11,9 @@ import tautic.kernel.Pretty
  */
 object DocGenerator {
 
-  def generateMarkdown(filePath: Path, env: ElabEnv): String = {
+  def generateMarkdown(filePath: Path, env: ElabEnv): String = tautic.syntax.LocalNames.written(markdown(filePath, env))
+
+  private def markdown(filePath: Path, env: ElabEnv): String = {
     val kEnv = env.declared
     val fileName = Option(filePath.getFileName).map(_.toString).getOrElse(filePath.toString)
     val modName = fileName.stripSuffix(".taut")
