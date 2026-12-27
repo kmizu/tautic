@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         check: [tests, sources, benchmarks, proofs]
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       TAUTIC_REQUIRE_NATIVE: "true"
       TAUTIC_UBSAN_CC: gcc

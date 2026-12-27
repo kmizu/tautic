@@ -120,11 +120,11 @@ final case class ElabEnv(
       names = surface.names, targets = surface.targets, packages = Some(surface.packages))
 
   def callbackModes(name: String): List[List[String]] =
-    ownership.get(name).toList.flatMap(_.modes.map(_.callback.toList.flatten.map(
+    ownership.get(names.global(name)).toList.flatMap(_.modes.map(_.callback.toList.flatten.map(
       m => if (m == Ownership.Mode.Owned) "own" else "borrow")))
 
   def argumentModes(name: String): List[String] =
-    ownership.get(name).map(_.modes.map {
+    ownership.get(names.global(name)).map(_.modes.map {
       case Ownership.Mode.Owned => "own"
       case Ownership.Mode.Borrowed => "borrow"
       case Ownership.Mode.Takes(_) => "takes"

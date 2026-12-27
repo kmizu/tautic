@@ -2,12 +2,12 @@ package tautic.extract
 
 import tautic.syntax.LocalNames
 
-/** Gives generated source code the names that the program wrote.
+/** Gives generated source code and the exports of WebAssembly the names that the program wrote.
   *
   * The compiler tells a project's `length` from the one of the standard library. Where the code
   * contains only one of them, it is called `length`. Otherwise the project's is `length_own`.
   */
-private[extract] object SourceNames {
+private[tautic] object SourceNames {
   import ExtractedExpr.*
   import ExtractedType.*
 
