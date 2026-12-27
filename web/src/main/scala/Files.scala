@@ -6,6 +6,7 @@ final case class Path private (value: String) {
   def toAbsolutePath: Path = this
   def normalize(): Path = this
   def getParent: Path = Path.of(value.take(value.lastIndexOf('/')))
+  def getFileName: Path = new Path(value.drop(value.lastIndexOf('/') + 1))
   def resolve(child: String): Path = Path.of(value, child)
 }
 object Path {
