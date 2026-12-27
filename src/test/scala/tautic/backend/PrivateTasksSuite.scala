@@ -5,7 +5,7 @@ import java.net.http.{HttpClient, HttpRequest, HttpResponse}
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path}
 import java.security.KeyStore
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.{CompletableFuture, TimeUnit}
 import javax.net.ssl.{SSLContext, TrustManagerFactory}
 import scala.concurrent.duration.*
 import munit.FunSuite
@@ -66,6 +66,11 @@ class PrivateTasksSuite extends FunSuite {
         assert(send("", ann, "").body.contains("<span>café &amp; &lt;b&gt;</span>"))
         assert(!send("", bob, "").body.contains("café"))
         assertEquals(send("sign-in", "", "name=Ann&password=battery+staple").statusCode, 401)
+        // Other pages do not wait for passwords.
+        val checks = List.fill(3)(CompletableFuture.supplyAsync(() => send("sign-in", "", "name=Ann&password=battery+staple").statusCode))
+        assertEquals(send("", "", "").statusCode, 200)
+        assert(checks.exists(!_.isDone))
+        for (check <- checks) assertEquals(check.get(60, TimeUnit.SECONDS).intValue, 401)
       }
       val stored = new String(Files.readAllBytes(Path.of(database)), java.nio.charset.StandardCharsets.ISO_8859_1)
       assert(stored.contains("pbkdf2-sha256$600000$"))

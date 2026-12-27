@@ -75,7 +75,7 @@ java -jar dist/Main.jar Alice
 ]
 ```
 
-サーバーは `requests` で試す。要求は 1 つずつ順に届き、すべてに応答するとケースが終わる。次は[売上サーバー](../../examples/sales-server/README.ja.md)のケースの 1 つ。
+サーバーは `requests` で試す。要求は順に届く。次の要求が届くのは、前の要求に応答した後か、サーバーが次の接続を待っているときである。すべてに応答するとケースが終わる。次は[売上サーバー](../../examples/sales-server/README.ja.md)のケースの 1 つ。
 
 ```json
 {

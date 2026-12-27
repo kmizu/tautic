@@ -13,7 +13,8 @@ object FastDefinitions {
   private val hash: Map[String, Fast] = Map(
     "sha256" -> Fast("sha256", (bytes, _) => Digests.sha256(bytes.head)),
     "hmacSha256" -> Fast("hmac", (bytes, _) => Digests.hmac(bytes(0), bytes(1))),
-    "pbkdf2Sha256" -> Fast("pbkdf2", (bytes, rounds) => Digests.pbkdf2(bytes(0), bytes(1), rounds.get.bigInteger)))
+    "pbkdf2Sha256" -> Fast("pbkdf2", (bytes, rounds) => Digests.pbkdf2(bytes(0), bytes(1), rounds.get.bigInteger)),
+    "pbkdf2More" -> Fast("pbkdf2More", (bytes, rounds) => Digests.pbkdf2More(bytes(0), bytes(1), rounds.get.bigInteger)))
 
   /** A program can have its own functions with these names, or its own versions of the library's
     * files. So Hash.taut must come from the directory of Prelude.taut, and so must every imported

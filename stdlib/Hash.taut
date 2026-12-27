@@ -10,8 +10,8 @@ object Hash {
   // =========================================================================
   // SHA-256 (FIPS 180-4) and HMAC (RFC 2104). A byte is a BigInt from 0 to 255.
   //
-  // Programs compute sha256, hmacSha256 and pbkdf2Sha256 with Java, or with C in LLVM output. Proofs use
-  // the definitions.
+  // Programs compute sha256, hmacSha256, pbkdf2Sha256 and pbkdf2More with Java, or with C in LLVM output.
+  // Proofs use the definitions.
   // =========================================================================
 
   case class Sha256State(a: BigInt, b: BigInt, c: BigInt, d: BigInt, e: BigInt, f: BigInt, g: BigInt, h: BigInt)
@@ -146,13 +146,35 @@ object Hash {
     }
   }
 
-  def pbkdf2Rounds(rounds: Nat, borrow key: List[BigInt], own last: List[BigInt], own sum: List[BigInt]): List[BigInt] = {
-    rounds match {
-      case Nat.Zero => sum
-      case Nat.Succ(left) => {
+  // One round. The pair has the digest of the last round, and the exclusive or of all digests so far.
+  def pbkdf2Round(borrow key: List[BigInt], own work: Pair[List[BigInt], List[BigInt]]): Pair[List[BigInt], List[BigInt]] = {
+    work match {
+      case Pair.Mk(last, sum) => {
         val next = hmacSha256(key.clone, last)
         val more = xorBytes(sum, next.clone)
-        pbkdf2Rounds(left, key, next, more)
+        Pair.Mk(next, more)
+      }
+    }
+  }
+
+  def pbkdf2Rounds(rounds: Nat, borrow key: List[BigInt], own work: Pair[List[BigInt], List[BigInt]]): Pair[List[BigInt], List[BigInt]] = {
+    rounds match {
+      case Nat.Zero => work
+      case Nat.Succ(left) => pbkdf2Rounds(left, key, pbkdf2Round(key, work))
+    }
+  }
+
+  /** Rounds in two parts give the same as all of them at once. */
+  property pbkdf2InParts(first: Nat, second: Nat, key: List[BigInt]): forall (work: Pair[List[BigInt], List[BigInt]]),
+    pbkdf2Rounds(add(first, second), key, work) === pbkdf2Rounds(second, key, pbkdf2Rounds(first, key, work)) = by {
+    induction(first) {
+      case Zero => {
+        intro(work)
+        refl
+      }
+      case Succ(less, ih) => {
+        intro(work)
+        exact(ih(pbkdf2Round(key, work)))
       }
     }
   }
@@ -162,7 +184,22 @@ object Hash {
   @ground
   def pbkdf2Sha256(own password: List[BigInt], own salt: List[BigInt], rounds: BigInt): List[BigInt] = {
     val first = hmacSha256(password.clone, salt ++ [0z, 0z, 0z, 1z])
-    pbkdf2Rounds(bigIntToNat(rounds - 1), password, first.clone, first)
+    pbkdf2Rounds(bigIntToNat(rounds - 1), password, Pair.Mk(first.clone, first)) match { case Pair.Mk(_, sum) => sum }
+  }
+
+  /** The first round of `pbkdf2Sha256`, for a program that does something else between the others. The
+    * result has 64 bytes. `pbkdf2More` does more rounds with it, and the last 32 bytes are the key. */
+  def pbkdf2Start(borrow password: List[BigInt], own salt: List[BigInt]): List[BigInt] = {
+    val first = hmacSha256(password.clone, salt ++ [0z, 0z, 0z, 1z])
+    first.clone ++ first
+  }
+
+  @ground
+  def pbkdf2More(own password: List[BigInt], own work: List[BigInt], rounds: BigInt): List[BigInt] = {
+    val bytes = map[BigInt, BigInt]((b: BigInt) => bitAnd(b, 255), work)
+    pbkdf2Rounds(bigIntToNat(rounds), password, Pair.Mk(listTake(32, bytes.clone), listDrop(32, bytes))) match {
+      case Pair.Mk(last, sum) => last ++ sum
+    }
   }
 
   def bytesDiffer(own a: List[BigInt], own b: List[BigInt], different: BigInt): BigInt = {
