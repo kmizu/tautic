@@ -169,7 +169,7 @@ The `--strict` flag ensures that zero axioms and zero `sorry` placeholders appea
 ## Next Steps
 
 - Read [Proofs, Tactics & Ordinary Code](PROOFS_FOR_PROGRAMMERS.md) to see how every tactic maps to ordinary `match`, recursion, and casts, and how proofs connect to runnable code.
-- See the [Language Reference](LANGUAGE.md) for full syntax, operators, `mutual`, `termination_by`, `partial def`, and tactic listings.
+- See the [language guide](LANGUAGE.md) for syntax, operators, `mutual`, `termination_by`, `partial def`, and tactic listings, and the [specification](REFERENCE.md) for the exact rules.
 - Use the [Tactic Cookbook](TACTICS_COOKBOOK.md) to look up tactics by goal shape.
 - Consult the [Kernel & Type Error Guide](TROUBLESHOOTING.md) when the kernel rejects a definition or proof.
 - Run `sbt "run verify-project . --strict --classical"` to verify all standard library and example files.

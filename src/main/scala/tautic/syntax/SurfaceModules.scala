@@ -7,8 +7,8 @@ import scala.util.boundary.break
 import scala.util.control.NonFatal
 import tautic.util.{Diagnostic, Json, Span}
 
-/** A module as one file imports it. `key` identifies it in the whole build. */
-final case class ImportTarget(key: String, path: Path)
+/** A module as one file imports it. `key` identifies it in the whole build and `offers` has the names that a selector can list. */
+final case class ImportTarget(key: String, path: Path, offers: Set[String] = Set.empty)
 
 final class ModuleSurface private[syntax] (
   val header: ModuleHeader, val visible: Map[String, Operator],
@@ -91,10 +91,19 @@ object SurfaceModules {
 
     def declared(h: ModuleHeader, pkg: String): Map[String, String] =
       h.declarations.iterator.map(n => n -> LocalNames.packaged(n, pkg)).toMap
+    /** The names of the module itself that a selector leaves out. */
+    def unlisted(imp: HeaderImport, dep: Loaded): Set[String] =
+      imp.only.fold(Set.empty[String])(dep.header.declarations.toSet -- _ -- symbolNames(imp, dep))
+    /** `import Symbols.<+>` also brings the alphabetic name of the operator. */
+    def symbolNames(imp: HeaderImport, dep: Loaded): Set[String] =
+      dep.header.operators.iterator.filter(o => imp.only.exists(ns => o.symbol.exists(ns.contains))).map(_.name).toSet
     /** The names of a dependency that one import makes available. */
     def imported(imp: HeaderImport, from: String, dep: Loaded): Map[String, String] =
       // A package shows only what the imported module declares, not what that module imports.
-      if (dep.pkg == from || dep.pkg.isEmpty) dep.exported
+      if (dep.pkg == from || dep.pkg.isEmpty) {
+        val left = unlisted(imp, dep)
+        dep.exported.filterNot((n, _) => left(n))
+      }
       else declared(dep.header, dep.pkg).filter((n, _) => imp.only.forall(_.contains(n)))
 
     def visit(h: ModuleHeader, pkg: String, dirs: List[Path], stack: List[String], base: Map[String, Operator],
@@ -165,9 +174,11 @@ object SurfaceModules {
     val mine = declared(own, pkg)
 
     val open = opened.map((imp, dep, _) => imp -> imported(imp, pkg, dep))
-    val unopened = if (aliased.isEmpty) Map.empty[String, String] else {
+    val selected = opened.filter((imp, dep, _) => imp.only.nonEmpty && (dep.pkg == pkg || dep.pkg.isEmpty))
+    val unopened = if (aliased.isEmpty && selected.isEmpty) Map.empty[String, String] else {
       val known = open.flatMap(_._2.keys).toSet ++ own.declarations ++ own.hidden
-      aliased.flatMap((imp, dep, _) => (dep.header.declarations.toSet -- known).map(_ -> imp.alias.get)).toMap
+      (selected.flatMap((imp, dep, path) => (unlisted(imp, dep) -- known).map(_ -> stem(path.toString))) ++
+        aliased.flatMap((imp, dep, _) => (dep.header.declarations.toSet -- known).map(_ -> imp.alias.get))).toMap
     }
     // A name from two packages needs a module in front. The file's own declarations come first.
     val foreign = open.exists(_._2.exists((n, g) => n != g))
@@ -186,7 +197,8 @@ object SurfaceModules {
     val aliases = aliased.map((imp, dep, _) => imp.alias.get -> dep.key).toMap
     val names = if (own.hidden.isEmpty && aliases.isEmpty && renames.isEmpty && members.isEmpty && clashes.isEmpty) LocalNames.none
                 else LocalNames(stem(file), own.hidden, aliases, pkg, renames, members, clashes)
-    val targets = loaded.map((imp, dep, path) => imp.module -> ImportTarget(dep.key, path)).toMap
+    val targets = loaded.map((imp, dep, path) => imp.module -> ImportTarget(dep.key, path,
+      dep.exported.keySet ++ dep.header.declarations ++ dep.operators.valuesIterator.flatMap(o => LocalNames.readable(o.name) :: o.symbol.toList))).toMap
     Right(new ModuleSurface(own, table, file, source, tokens, done.keySet.toSet, unopened, names, targets, packages))
   }
 }

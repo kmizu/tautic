@@ -169,7 +169,7 @@ sbt "run extract stdlib/Sorting.taut --target scala3 --module VerifiedSorting --
 ## 다음 단계
 
 - [증명, 전술, 일반 코드](../PROOFS_FOR_PROGRAMMERS.md)(영어)에서 각 전술이 일반적인 `match`, 재귀, 타입 변환에 어떻게 대응하는지, 증명이 실행되는 코드와 어떻게 이어지는지 알아보세요.
-- 전체 문법, 연산자, `mutual`, `termination_by`, `partial def`, 전술 목록은 [언어 레퍼런스](../LANGUAGE.md)(영어)에 있습니다.
+- 전체 문법, 연산자, `mutual`, `termination_by`, `partial def`, 전술 목록은 [언어 가이드](../LANGUAGE.md)(영어)에 있습니다. 정확한 규칙은 [명세](../REFERENCE.md)에 있습니다.
 - 목표의 모양으로 전술을 찾으려면 [전술 모음](../TACTICS_COOKBOOK.md)(영어)을 이용하세요.
 - 커널이 정의나 증명을 거부하면 [커널 및 타입 오류 안내](../TROUBLESHOOTING.md)(영어)를 확인하세요.
 - `sbt "run verify-project . --strict --classical"`를 실행하면 표준 라이브러리와 예제 파일을 모두 검증합니다.

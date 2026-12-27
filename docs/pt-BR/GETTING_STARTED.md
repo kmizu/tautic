@@ -169,7 +169,7 @@ A opção `--strict` garante que não haja nenhum axioma nem nenhum `sorry` em t
 ## Próximos passos
 
 - Leia [Provas, táticas e código comum](../PROOFS_FOR_PROGRAMMERS.md) (em inglês) para ver como cada tática corresponde a `match`, recursão e conversões de tipo comuns, e como as provas se ligam ao código executável.
-- Consulte a [Referência da linguagem](../LANGUAGE.md) (em inglês) para ver a sintaxe completa, os operadores, `mutual`, `termination_by`, `partial def` e a lista de táticas.
+- Consulte o [guia da linguagem](../LANGUAGE.md) (em inglês) para ver a sintaxe completa, os operadores, `mutual`, `termination_by`, `partial def` e a lista de táticas. As regras exatas estão na [especificação](../REFERENCE.md).
 - Use o [Livro de receitas de táticas](../TACTICS_COOKBOOK.md) (em inglês) para buscar táticas pela forma do objetivo.
 - Consulte o [Guia de erros do núcleo e de tipos](../TROUBLESHOOTING.md) (em inglês) quando o núcleo rejeitar uma definição ou uma prova.
 - Execute `sbt "run verify-project . --strict --classical"` para verificar todos os arquivos da biblioteca padrão e dos exemplos.
