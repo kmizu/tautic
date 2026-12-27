@@ -69,35 +69,44 @@ object Dict {
   def dictEmpty[V]: Dict[V] = { Dict[V](List.Nil[Pair[String, V]]) }
 
   /** A copy of the value for `key`. */
+  @method(get)
   def dictGet[V](d: Dict[V], key: String): Option[V] = { findEntry[V](d.entries, key) }
 
+  @method(contains)
   def dictHas[V](d: Dict[V], key: String): Bool = {
     findEntry[V](d.entries, key) match { case Option.None => false case Option.Some(_) => true }
   }
 
+  @method(put)
   def dictPut[V](d: Dict[V], key: String, value: V): Dict[V] = { Dict[V](putEntry[V](d.entries, key, value)) }
 
   /** Applies `change` to the value for `key`, or stores `first` if there is none. */
+  @method(update)
   def dictUpdate[V](d: Dict[V], key: String, first: V, change: V => V): Dict[V] = {
     Dict[V](changeEntry[V](d.entries, key, first, change))
   }
 
+  @method(remove)
   def dictRemove[V](d: Dict[V], key: String): Dict[V] = { Dict[V](removeEntry[V](d.entries, key)) }
 
   /** Gives the value for `key` to `change` without copying it, and stores the value that comes back or removes
    *  the entry. The second part of the result is for the caller. */
+  @method(alter)
   def dictAlter[V, R](d: Dict[V], key: String, change: Option[V] => Pair[Option[V], R]): Pair[Dict[V], R] = {
     alterEntry[V, R](d.entries, key, change) match { case Pair.Mk(entries, result) => Pair.Mk(Dict[V](entries), result) }
   }
 
   /** Removes the value for `key` and returns it, without copying it. */
+  @method(take)
   def dictTake[V](d: Dict[V], key: String): Pair[Dict[V], Option[V]] = {
     dictAlter[V, Option[V]](d, key, (old: Option[V]) => Pair.Mk(Option.None, old))
   }
 
+  @method(size)
   def dictSize[V](d: Dict[V]): BigInt = { countEntries[V](d.entries) }
 
   /** All keys with their values, in the order in which the keys were added. */
+  @method(toList)
   def dictToList[V](d: Dict[V]): List[Pair[String, V]] = { d.entries }
 
   @simp

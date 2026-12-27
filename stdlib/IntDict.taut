@@ -66,35 +66,44 @@ object IntDict {
   def intDictEmpty[V]: IntDict[V] = { IntDict[V](List.Nil[Pair[BigInt, V]]) }
 
   /** A copy of the value for `key`. */
+  @method(get)
   def intDictGet[V](d: IntDict[V], key: BigInt): Option[V] = { findNumber[V](d.entries, key) }
 
+  @method(contains)
   def intDictHas[V](d: IntDict[V], key: BigInt): Bool = {
     findNumber[V](d.entries, key) match { case Option.None => false case Option.Some(_) => true }
   }
 
+  @method(put)
   def intDictPut[V](d: IntDict[V], key: BigInt, value: V): IntDict[V] = { IntDict[V](putNumber[V](d.entries, key, value)) }
 
   /** Applies `change` to the value for `key`, or stores `first` if there is none. */
+  @method(update)
   def intDictUpdate[V](d: IntDict[V], key: BigInt, first: V, change: V => V): IntDict[V] = {
     IntDict[V](changeNumber[V](d.entries, key, first, change))
   }
 
+  @method(remove)
   def intDictRemove[V](d: IntDict[V], key: BigInt): IntDict[V] = { IntDict[V](removeNumber[V](d.entries, key)) }
 
   /** Gives the value for `key` to `change` without copying it, and stores the value that comes back or removes
    *  the entry. The second part of the result is for the caller. */
+  @method(alter)
   def intDictAlter[V, R](d: IntDict[V], key: BigInt, change: Option[V] => Pair[Option[V], R]): Pair[IntDict[V], R] = {
     alterNumber[V, R](d.entries, key, change) match { case Pair.Mk(entries, result) => Pair.Mk(IntDict[V](entries), result) }
   }
 
   /** Removes the value for `key` and returns it, without copying it. */
+  @method(take)
   def intDictTake[V](d: IntDict[V], key: BigInt): Pair[IntDict[V], Option[V]] = {
     intDictAlter[V, Option[V]](d, key, (old: Option[V]) => Pair.Mk(Option.None, old))
   }
 
+  @method(size)
   def intDictSize[V](d: IntDict[V]): BigInt = { countNumbers[V](d.entries) }
 
   /** All keys with their values, in the order in which the keys were added. */
+  @method(toList)
   def intDictToList[V](d: IntDict[V]): List[Pair[BigInt, V]] = { d.entries }
 
   @simp

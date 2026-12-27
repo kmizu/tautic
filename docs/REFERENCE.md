@@ -256,7 +256,7 @@ In `do { ... }`, `x <- action` or `val x <- action` means `bind(action, x => res
 `@method(map, option)` before `def mapOption[A, B](once transform: A => B, own option: Option[A])` makes `o.map(f)` mean `mapOption(f, o)` when `o` is an `Option`. The value before the dot is read first, so the function after it needs no types.
 
 - The type is that of the first parameter, or of the parameter that the annotation names. It has to be an `enum`, a `case class`, `BigInt` or `String` (`E078`).
-- A type has one method of each name (`E078`). A project can replace a method of the standard library.
+- A type has one method of each name (`E078`). A project can replace a method of the standard library. [Its methods](DATA_LIBRARY.md#methods-of-lists-texts-and-dictionaries).
 - A field, and a visible function of the same name whose first parameter has this type, go before a method.
 - `bind(action, next)` and `pure(value)`, and so `<-` and `yield`, use the methods `bind` and `pure` of the type that is expected, or of the type of `action`. If that type has none, they are the functions in scope. One file can thus have `do` blocks over `Option`, `Result` and `AppIO`.
 

@@ -13,6 +13,7 @@ object String {
 
   def nonEmpty(borrow s: String): Bool = { s != "" }
 
+  @method(endsWith)
   def strEndsWith(borrow s: String, borrow suffix: String): Bool = {
     val ls = strLen(s)
     val lp = strLen(suffix)
@@ -58,6 +59,7 @@ object String {
     }
   }
 
+  @method(split, s)
   def strSplit(borrow sep: String, own s: String): List[String] = {
     if (isEmpty(s)) {
       List.Nil[String]
@@ -100,6 +102,7 @@ object String {
   }
 
   // Repeat a string n times
+  @method(repeat, s)
   def strRepeat(n: Nat, borrow s: String): String = {
     n match {
       case Nat.Zero => ""
@@ -115,6 +118,7 @@ object String {
   }
 
   // Join a list of strings with a separator
+  @method(join, items)
   def strJoin(borrow sep: String, own items: List[String]): String = {
     items match {
       case List.Nil => ""
@@ -123,6 +127,7 @@ object String {
   }
 
   /** Lines without their line breaks. A final line break does not start another line. */
+  @method(lines)
   def strLines(borrow s: String): List[String] = {
     val text = strReplace(s, "\r\n", "\n")
     if (text == "\n") [""]
@@ -138,6 +143,7 @@ object String {
   }
 
   /** The parts between spaces, tabs and line breaks. */
+  @method(words)
   def strWords(borrow s: String): List[String] = {
     keepNonEmpty(strSplit(" ", strReplace(strReplace(strReplace(s, "\t", " "), "\n", " "), "\r", " ")))
   }
@@ -155,13 +161,16 @@ object String {
   }
 
   /** One string for each Unicode code point. */
+  @method(chars)
   def strChars(borrow s: String): List[String] = { charsFrom(bigIntToNat(strLen(s)), 0z, s) }
 
   /** Adds `fill` in front until the text has `width` code points. `fill` should be one character. */
+  @method(padLeft, s)
   def strPadLeft(width: BigInt, borrow fill: String, borrow s: String): String = {
     strRepeat(bigIntToNat(width - strLen(s)), fill) ++ s
   }
 
+  @method(padRight, s)
   def strPadRight(width: BigInt, borrow fill: String, borrow s: String): String = {
     s ++ strRepeat(bigIntToNat(width - strLen(s)), fill)
   }

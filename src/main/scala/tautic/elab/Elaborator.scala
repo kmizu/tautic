@@ -72,7 +72,7 @@ final case class ElabEnv(
   hintRules: List[String] = Nil,
   traits: Set[String] = Set.empty,
   givens: List[String] = Nil,
-  private[elab] val methods: Methods.Table = Map.empty,
+  private[tautic] val methods: Methods.Table = Map.empty,
   private[elab] val numerals: Option[Numerals] = None,
   wfHints: List[String] = Nil,
   noExtractNames: Set[String] = Set.empty,
@@ -3116,6 +3116,7 @@ object Elaborator {
     }
     val hintOpt =
       if (privateHint(env, name).nonEmpty) privateHint(env, name)
+      else if (LibraryIndex.functionHint(env, name).nonEmpty) LibraryIndex.functionHint(env, name)
       else if (suggestions.isEmpty) None
       else Some(s"Did you mean: ${suggestions.map(_._1).mkString(", ")}?")
     val aiJsonOpt =
@@ -3256,7 +3257,9 @@ object Elaborator {
                 "E063",
                 s"No field or function '$member' applicable to value of type '${Pretty.show(metaCtx.zonk(recvType, localCtx.depth), localCtx.names)}'",
                 span,
-                hint = Option.when(several.nonEmpty)(s"Several traits have it. Write ${several.map(t => s"$t.$member").mkString(" or ")}")
+                hint =
+                  if (several.nonEmpty) Some(s"Several traits have it. Write ${several.map(t => s"$t.$member").mkString(" or ")}")
+                  else LibraryIndex.methodHint(env1, Methods.typeName(env1, metaCtx, localCtx, recvType), member)
               )
             )
           }
