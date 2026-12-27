@@ -1,8 +1,13 @@
 package tautic.runtime;
 
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintStream;
 import java.math.BigInteger;
+import java.nio.ByteBuffer;
+import java.nio.channels.Channels;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -33,7 +38,7 @@ public final class HostOps {
   /** Whether a request reads (1) or changes (2) files, or neither (0). */
   public static int files(String op) {
     return switch (op) {
-      case "ListFiles", "ReadBytes" -> 1;
+      case "ListFiles", "ReadBytes", "ReadLines" -> 1;
       case "AppendFile", "DeleteFile", "WriteBytes" -> 2;
       default -> 0;
     };
@@ -60,6 +65,32 @@ public final class HostOps {
     Path path = path(arg), parent = path.toAbsolutePath().getParent();
     if (parent != null) Files.createDirectories(parent);
     return path;
+  }
+
+  /** The answer to `ReadLines` from the bytes that follow `start`. */
+  public static Reply lines(InputStream in, long start, long count) throws IOException {
+    var input = new BufferedInputStream(in, 65536);
+    var line = new ByteArrayOutputStream();
+    var texts = new ArrayList<String>();
+    texts.add("");
+    long at = start;
+    // A line longer than `count` is not cut.
+    while (line.size() > 0 || at - start < count) {
+      int b = input.read();
+      if (b == 0) return Reply.failed("failed");
+      if (b >= 0) at++;
+      if (b >= 0 && b != '\n') { line.write(b); continue; }
+      if (b < 0 && line.size() == 0) break;
+      byte[] bytes = line.toByteArray();
+      int n = bytes.length;
+      if (b >= 0 && n > 0 && bytes[n - 1] == '\r') n--;
+      // Unlike the constructor of String, a new decoder refuses what is not UTF-8.
+      texts.add(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes, 0, n)).toString());
+      line.reset();
+      if (b < 0) break;
+    }
+    texts.set(0, Long.toString(at));
+    return Reply.of(texts.toArray(new String[0]));
   }
 
   /** The caller reads standard input itself. An argument is a {@code String} or a {@code byte[]}. A list of numbers has commas
@@ -103,6 +134,15 @@ public final class HostOps {
         case "ReadBytes": {
           Path file = path(args[0]);
           return Files.isRegularFile(file) ? Reply.of(Files.readAllBytes(file)) : Reply.failed("failed");
+        }
+        case "ReadLines": {
+          Path file = path(args[0]);
+          long start = number(args[1]), count = number(args[2]);
+          if (start < 0 || count < 1) return Reply.failed("invalid");
+          if (!Files.isRegularFile(file)) return Reply.failed("failed");
+          try (var channel = Files.newByteChannel(file)) {
+            return lines(Channels.newInputStream(channel.position(start)), start, count);
+          }
         }
         case "WriteBytes":
           Files.write(newFile(args[0]), (byte[]) args[1]);

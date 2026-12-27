@@ -216,7 +216,7 @@ object NativeCompiler {
             }
 
             if (Set("c", "native", "wasm")(chosen) && requests)
-              Left("readInput, printError, setExitCode, getEnv, currentMillis, appendFile, deleteFile, listFiles, runCommand and callC need --backend llvm or --backend jvm.")
+              Left("readInput, printError, setExitCode, getEnv, currentMillis, appendFile, deleteFile, listFiles, foldFile, runCommand and callC need --backend llvm or --backend jvm.")
             else chosen match {
               case "wasm" =>
                 val base = outputPath.toString.stripSuffix(".wasm")
@@ -370,6 +370,7 @@ object NativeCompiler {
              |        case HostOp.DeleteFile(p) => access(true)(ask("DeleteFile", p))
              |        case HostOp.ListFiles(p) => access(false)(ask("ListFiles", p))
              |        case HostOp.ReadBytes(p) => access(false)(ask("ReadBytes", p))
+             |        case HostOp.ReadLines(p, start, count) => access(false)(ask("ReadLines", p, start.toString, count.toString))
              |        case HostOp.WriteBytes(p, bytes) => access(true)(ask("WriteBytes", p, raw(bytes)))
              |        case HostOp.RandomBytes(count) => ask("RandomBytes", count.toString)
              |        case HostOp.Connect(host, port, wait) => ask("Connect", host, port.toString, wait.toString)
