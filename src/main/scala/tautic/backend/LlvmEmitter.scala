@@ -1500,7 +1500,7 @@ object LlvmEmitter {
     ("add", "add", "rr"), ("mul", "mul", "rr"), ("sub", "sub", "rr"), ("beq", "eq", "rr"), ("ble", "le", "rr"),
     ("blt", "lt", "rr"), ("natToBigInt", "to_z", "r"), ("bigIntToNat", "of_z", "r"))
     .map((n, f, passing) => n -> ("Nat", s"nat_$f", passing)) ++
-    List(("sha256", "sha256", "o"), ("hmacSha256", "hmac", "oo"), ("pbkdf2Sha256", "pbkdf2", "oor"))
+    List(("sha256", "sha256", "o"), ("hmacSha256", "hmac", "oo"), ("pbkdf2Sha256", "pbkdf2", "oor"), ("pbkdf2More", "pbkdf2_more", "oor"))
       .map((n, f, passing) => n -> ("Hash", s"hash_$f", passing)) ++
     List("bitAnd" -> "and", "bitOr" -> "or", "bitXor" -> "xor", "shiftLeft" -> "shl", "shiftRight" -> "shr")
       .map((n, f) => n -> ("Bits", s"bits_$f", "rr")) ++

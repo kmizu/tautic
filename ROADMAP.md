@@ -228,6 +228,13 @@ WSL の Ubuntu で [C 版の親を遅くした試験](scripts/measure_group.py)�
 
 Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍から 1.1 倍、Rust の 4.1 倍から 1.5 倍になった（同じデータ構造どうし、5 回の中央値）。Go に大差で勝つ `strbuild` は Go 側が文字列を毎回複製するためなので、これを除いた Go との比は 1.6 倍になる。配列やハッシュマップを使う普通の Go、Rust と比べると、まだ 3.8 倍と 4.9 倍かかる。次は、標準ライブラリに配列とハッシュマップを加える。
 
+## 第89段階　時間のかかる処理の間も応答する HTTP サーバー
+
+- [HttpServer](stdlib/HttpServer.taut) の `httpServeTurns` では、時間のかかる処理を短く区切り、その合間にほかの利用者に応答できる。スレッドは増やさない。区切りを待つ処理がいくつあっても、1 周で進めるのは 1 つだけなので、ほかの利用者の待ち時間は増えない。[使い方](docs/ja/DATA_LIBRARY.md#http-のサーバーとクライアント)。
+- [Passwords](stdlib/Passwords.taut) は、パスワードの計算を約 5 ミリ秒ずつに分けられる。分けて計算しても結果が同じになることを証明した。
+- [利用者ごとの作業リスト](examples/private-tasks/README.ja.md)で 3 人が同時にログインする間、ほかのページの応答は最大 946 ミリ秒から 19 ミリ秒になった（LLVM 出力）。
+- `tautic test` の要求は、前の要求に応答した後に届く。サーバーが次の接続を待っているときは、応答の前でも届く。
+
 ## 第88段階　macOS と Windows での HTTPS
 
 LLVM 出力のサーバーが、macOS と Windows でも TLS を受けられる。使うのは OS の Secure Transport(TLS 1.2 まで)と Schannel で、関数と失敗の文字列は Linux と同じ。鍵の置き場所などの違いは[副作用の説明](docs/ja/EFFECTS.md)にある。

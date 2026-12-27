@@ -54,11 +54,12 @@ object Simulation {
     closed: List[SimTalk],
     dials: List[SimDial],
     nextSocket: BigInt,
-    random: BigInt
+    random: BigInt,
+    looks: BigInt
   )
 
   /** Without arguments, input, files or other computers. Change what a test needs with `copy`. */
-  def simWorld: SimWorld = { SimWorld([], [], [], 0, [], [], [], [], [], [], "", "", 0, [], [], [], [], 1, 0) }
+  def simWorld: SimWorld = { SimWorld([], [], [], 0, [], [], [], [], [], [], "", "", 0, [], [], [], [], 1, 0, 0) }
 
   /** A client that sends a text and then nothing more. */
   def simClient(port: BigInt, borrow text: String): SimClient = { SimClient(port, textBytes(text)) }
@@ -408,13 +409,26 @@ object Simulation {
     }
   }
 
+  // Whether the program still owes somebody a first answer.
+  def simOwes(own talks: List[SimTalk]): Bool = {
+    talks match {
+      case [] => false
+      case SimTalk.Mk(_, _, _, sent, _) :: rest => bytesSize(sent) == 0 || simOwes(rest)
+    }
+  }
+
+  // A program that waits for only a millisecond has other work. The next client comes when the clients before
+  // it have answers, or after a thousand of these looks, for a program that needs two clients at a time.
   def simReady(own world: SimWorld, own reading: List[BigInt], own writing: List[BigInt], timeout: BigInt): SimStep = {
     val listeners = simReadyListeners(world, reading.clone)
     val talks = simReadyTalks(world, reading) ++ simReadyTalks(world, writing)
     talks match {
       case [] => listeners match {
         case [] => simWait(world, timeout, HostReply.Texts([]))
-        case some => SimStep.Reply(HostReply.Texts(some), world)
+        case some =>
+          if (timeout == 1 && world.looks < 1000 && simOwes(world.open.clone))
+            simWait(world.copy(looks = world.looks + 1), timeout, HostReply.Texts([]))
+          else SimStep.Reply(HostReply.Texts(some), world.copy(looks = 0))
       }
       case some => SimStep.Reply(HostReply.Texts(some), world)
     }

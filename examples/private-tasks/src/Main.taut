@@ -25,7 +25,7 @@ object Main {
   /** What the program knows about a request before it decides. */
   case class Visit(peer: String, token: Option[String], user: Option[User], now: BigInt)
 
-  def Answered: Type = { AppIO[Result[DbError, HttpAnswer[Site]]] }
+  def Answered: Type = { AppIO[Result[DbError, HttpTurn[Site]]] }
 
   // =========================================================================
   // Answers
@@ -51,7 +51,7 @@ object Main {
     HttpAnswer(site, 303, Pair.Mk("Location", path) :: more, bytesEmpty)
   }
 
-  def answered(own answer: HttpAnswer[Site]): Answered = { pure(Result.Ok(answer)) }
+  def answered(own answer: HttpAnswer[Site]): Answered = { pure(Result.Ok(HttpTurn.Done(answer))) }
 
   // =========================================================================
   // Signing in
@@ -68,26 +68,55 @@ object Main {
     }
   }
 
-  def checkPassword(own site: Site, own visit: Visit, own name: String, own password: String): Answered = {
-    dbThen(findAccount(site.db.clone, name.clone), (found: Option[Account]) => {
-      val record = found match { case Option.Some(account) => Option.Some(account.password.clone) case Option.None => Option.None }
-      if (passwordCheck(password, record)) found match {
-        case Option.Some(account) => signedIn(site.copy(tries = without(site.tries, visit.peer, visit.now)), account.id, visit.now)
-        case Option.None => answered(pageAnswer(site.clone, 401, signInPage("The name or the password is wrong")))
+  /** The end of a request. A problem with the database is not the fault of the user. */
+  def settle(own site: Site, own answered: Answered): AppIO[HttpTurn[Site]] = {
+    do {
+      val done <- answered
+      done match {
+        case Result.Ok(turn) => pure(turn)
+        case Result.Err(error) => do {
+          printError(error.message)
+          pure(HttpTurn.Done(pageAnswer(site, 500, problemPage("The server has a problem. Please try again later"))))
+        }
       }
-      else answered(pageAnswer(site.clone, 401, signInPage("The name or the password is wrong")))
+    }
+  }
+
+  /** Does the slow work for a password in parts, so that other users need not wait for it. The state can
+    * change in between, so `next` gets the present one. */
+  def slowly(own site: Site, own work: PasswordWork, own next: Site => PasswordWork => Answered): Answered = {
+    val parts = workParts(work)
+    do {
+      val turn <- httpInParts(parts, site, work, (work: PasswordWork) => workPart(work),
+        (now: Site) => (done: PasswordWork) => settle(now.clone, next(now)(done)))
+      pure(Result.Ok(turn))
+    }
+  }
+
+  def checkPassword(own site: Site, own visit: Visit, own name: String, own password: String): Answered = {
+    dbThen(findAccount(site.db.clone, name), (found: Option[Account]) => {
+      val record = found match { case Option.Some(account) => Option.Some(account.password.clone) case Option.None => Option.None }
+      val id = found match { case Option.Some(account) => account.id case Option.None => 0z }
+      val visitor = visit.clone
+      slowly(site.clone, checkWork(password, record), (now: Site) => (done: PasswordWork) =>
+        if (workFits(done)) signedIn(now.copy(tries = without(now.tries, visitor.peer, visitor.now)), id, visitor.now)
+        else answered(pageAnswer(now, 401, signInPage("The name or the password is wrong"))))
     })
   }
 
   def makeUser(own site: Site, own visit: Visit, own name: String, own password: String): Answered = {
     do {
-      val made <- newPassword(password)
+      val made <- newWork(password)
       made match {
         case Option.None => pure(Result.Err(dbFailure("the system has no random bytes")))
-        case Option.Some(record) => dbThen(addUser(site.db.clone, name, record), (added: Option[BigInt]) => added match {
-          case Option.Some(id) => signedIn(site.clone, id, visit.now)
-          case Option.None => answered(pageAnswer(site.clone, 409, signInPage("Somebody has this name already")))
-        })
+        case Option.Some(work) => {
+          val time = visit.now
+          slowly(site, work, (now: Site) => (done: PasswordWork) =>
+            dbThen(addUser(now.db.clone, name.clone, workRecord(done)), (added: Option[BigInt]) => added match {
+              case Option.Some(id) => signedIn(now.clone, id, time)
+              case Option.None => answered(pageAnswer(now.clone, 409, signInPage("Somebody has this name already")))
+            }))
+        }
       }
     }
   }
@@ -145,20 +174,11 @@ object Main {
     }
   }
 
-  def handle(own site: Site, own call: HttpCall): AppIO[HttpAnswer[Site]] = {
+  def handle(own site: Site, own call: HttpCall): AppIO[HttpTurn[Site]] = {
     val head = call.message.head.clone
     webRequest(call.message) match {
-      case Result.Err(HttpProblem.Mk(status, message)) => pure(pageAnswer(site, status, problemPage(message)))
-      case Result.Ok(request) => do {
-        val done <- answerRequest(site.clone, call.peer, head, request)
-        done match {
-          case Result.Ok(answer) => pure(answer)
-          case Result.Err(error) => do {
-            printError(error.message)
-            pure(pageAnswer(site, 500, problemPage("The server has a problem. Please try again later")))
-          }
-        }
-      }
+      case Result.Err(HttpProblem.Mk(status, message)) => pure(HttpTurn.Done(pageAnswer(site, status, problemPage(message))))
+      case Result.Ok(request) => settle(site.clone, answerRequest(site, call.peer, head, request))
     }
   }
 
@@ -181,7 +201,7 @@ object Main {
       case Result.Err(reason) => failed("listen: " ++ reason)
       case Result.Ok(server) => do {
         printLine(scheme ++ s"://127.0.0.1:${server.listener.port}/")
-        httpServe(server, (site: Site) => (call: HttpCall) => handle(site, call))
+        httpServeTurns(server, (site: Site) => (call: HttpCall) => handle(site, call))
       }
     }
   }

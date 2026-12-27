@@ -81,7 +81,7 @@ Use `AppTest.simulate` in a property to prove outcomes. The newest file binding 
 ]
 ```
 
-A server is tested with `requests`. They arrive one after the other, and the case ends when all have an answer. This is one case of the [sales server](../examples/sales-server/README.md):
+A server is tested with `requests`. Each arrives when the one before has its answer, or when the server waits for more, and the case ends when all have an answer. This is one case of the [sales server](../examples/sales-server/README.md):
 
 ```json
 {

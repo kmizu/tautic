@@ -34,9 +34,9 @@ class FastDefinitionsSuite extends FunSuite {
   test("digests computed with Java are those of the definitions") {
     val env = Elaborator.checkFile(program, ElabEnv(searchPaths = paths)).fold(d => fail(d.formatHuman()), identity)
     val natives = FastDefinitions.evaluator(env)
-    assertEquals(natives.keySet, Set("sha256", "hmacSha256", "pbkdf2Sha256"))
+    assertEquals(natives.keySet, Set("sha256", "hmacSha256", "pbkdf2Sha256", "pbkdf2More"))
     val slow = output(env, Map.empty)
-    assertEquals(slow.linesIterator.size, 20)
+    assertEquals(slow.linesIterator.size, 38)
     assertEquals(output(env, natives), slow)
 
     val dir = Files.createTempDirectory("tautic-hash")
