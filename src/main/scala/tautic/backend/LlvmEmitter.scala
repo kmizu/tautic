@@ -20,7 +20,7 @@ import tautic.util.Span
   *
   * `narrow` treats all but tiny numbers as too large, so that tests reach these paths. */
 final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: String => Option[Span] = _ => None,
-                        debug: Option[LlvmDebug] = None, narrow: Boolean = false) {
+                        debug: Option[LlvmDebug] = None, narrow: Boolean = false, fast: Set[String] = Set.empty) {
   import LlvmEmitter.*
 
   /** What a place holds after its value was moved out. */
@@ -149,7 +149,8 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
     * letters say how it takes each argument: `o`wned or `r`ead. */
   private def runtimeVersion(d: OwnedDef): Option[String] =
     for {
-      (ind, function, passing) <- RuntimeVersions.get(d.name) if (Set("Nat", "Bits")(ind) || builtIn(if (ind == "Float") "Float64" else ind)) && from(d.name, s"$ind.taut")
+      (ind, function, passing) <- RuntimeVersions.get(d.name)
+      if (if (ind == "Hash") fast(d.name) else (Set("Nat", "Bits")(ind) || builtIn(if (ind == "Float") "Float64" else ind)) && from(d.name, s"$ind.taut"))
       _ = if (passing != d.params.map((_, own) => if (own) 'o' else 'r').mkString)
         throw IllegalStateException(s"'${d.name}' passes its arguments in an unexpected way")
     } yield s"@taut_$function"
@@ -1499,6 +1500,8 @@ object LlvmEmitter {
     ("add", "add", "rr"), ("mul", "mul", "rr"), ("sub", "sub", "rr"), ("beq", "eq", "rr"), ("ble", "le", "rr"),
     ("blt", "lt", "rr"), ("natToBigInt", "to_z", "r"), ("bigIntToNat", "of_z", "r"))
     .map((n, f, passing) => n -> ("Nat", s"nat_$f", passing)) ++
+    List(("sha256", "sha256", "o"), ("hmacSha256", "hmac", "oo"), ("pbkdf2Sha256", "pbkdf2", "oor"))
+      .map((n, f, passing) => n -> ("Hash", s"hash_$f", passing)) ++
     List("bitAnd" -> "and", "bitOr" -> "or", "bitXor" -> "xor", "shiftLeft" -> "shl", "shiftRight" -> "shr")
       .map((n, f) => n -> ("Bits", s"bits_$f", "rr")) ++
     List("floatAdd" -> "add", "floatSub" -> "sub", "floatMul" -> "mul", "floatDiv" -> "div", "floatEquals" -> "equals",

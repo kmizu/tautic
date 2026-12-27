@@ -50,7 +50,7 @@ Import only what you need, for example `import Calendar.*`.
 | [String](../stdlib/String.taut) | `strSplit`, `strLines`, `strWords`, `strChars`, `strJoin`, `strPadLeft`, `strPadRight`, `strCount`, `strStripPrefix`, `strStripSuffix`, `parseBigInt` | Positions and widths count Unicode code points. `strLines` accepts LF and CRLF. |
 | [CodePoints](../stdlib/CodePoints.taut) | `strLess`, `listSortStrings`, `asciiLower`, `asciiUpper`, `strCodes`, `strFromCodes`, `strMapCodes` | Compares texts by Unicode code point. The case functions change only A to Z and a to z. |
 | [Encoding](../stdlib/Encoding.taut) | `utf8Bytes`, `utf8Text`, `hexEncode`, `hexDecode`, `base64Encode`, `base64Decode`, `base64UrlEncode`, `base64UrlDecode`, `percentEncode`, `percentDecode` | Bytes are a list of integers from 0 to 255. Reading returns None for text or bytes that are not valid. |
-| [Hash](../stdlib/Hash.taut) | `sha256`, `sha256Text`, `hmacSha256`, `pbkdf2Sha256`, `sameDigest`, `crc32` | Digests of a list of bytes. `sha256Text("abc")` gives 64 hexadecimal digits. `tautic run` and JARs compute SHA-256 with Java, but `crc32` is slow there for more than a few kilobytes. |
+| [Hash](../stdlib/Hash.taut) | `sha256`, `sha256Text`, `hmacSha256`, `pbkdf2Sha256`, `sameDigest`, `crc32` | Digests of a list of bytes. `sha256Text("abc")` gives 64 hexadecimal digits. Programs compute SHA-256 with Java or, in LLVM output, with C. `crc32` is slow with `tautic run` and in JARs for more than a few kilobytes. |
 | [Bits](../stdlib/Bits.taut) | `bitAnd`, `bitOr`, `bitXor`, `shiftLeft`, `shiftRight` | Operations on 64-bit words. Negative arguments count as two's complement, and results are never negative. |
 | [Option](../stdlib/Option.taut) | `mapOption`, `flatMapOption`, `getOrElse`, `orElse`, `filterOption`, `zipOption`, `isSome`, `isNone` | Work with values that may be missing. |
 | [Array](../stdlib/Array.taut) | `arrayOf`, `arrayFill`, `arrayGet`, `arraySet`, `arrayUpdate`, `arrayPush`, `arrayPop`, `arrayFold`, `arraySort`, `arraySortIntegers`, `arraySize`, `arrayToList` | Elements by zero-based index. An index outside the array reads as None and writes nothing. |
@@ -69,6 +69,8 @@ Import only what you need, for example `import Calendar.*`.
 | [HttpServer](../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpStartTls`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | A [server](#http-servers-and-clients) for many connections |
 | [HttpClient](../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpSendAll`, `httpSendEach`, `httpPool`, `httpUse`, `httpPoolClose`, `httpStatus` | [Requests](#http-servers-and-clients) to a server |
 | [HttpRedirect](../stdlib/HttpRedirect.taut) | `resolveUrl`, `urlText`, `httpNext` | Where a redirect leads, and the request after it |
+| [Cookies](../stdlib/Cookies.taut) | `cookieOf`, `setCookie`, `dropCookie`, `isForged` | Cookies, and requests from pages of other sites. See [Users and sessions](#users-and-sessions). |
+| [Passwords](../stdlib/Passwords.taut) | `newPassword`, `passwordCheck`, `newToken` | Stores and checks [passwords](#users-and-sessions) |
 | [Postgres](../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | A client for [PostgreSQL](#postgresql) |
 | [Sqlite](../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | A database in a file with [SQLite](#sqlite) |
 | [Sql](../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbFold` | What both databases share: values, rows and errors |
@@ -252,6 +254,30 @@ def both(own pool: HttpPool): AppIO[HttpPool] = {
 ```
 
 Start with `httpPool(limit)`, where `limit` is the largest number of open connections, and close the last pool with `httpPoolClose`. If the server closes a connection just when the next request is on its way, a GET, HEAD, PUT, DELETE, OPTIONS or TRACE is sent again on a new connection. Other requests, such as POST, are never sent twice. The error is `closed` then, and the server may have done the work. To make this rare, they use only connections that served a request within the last two seconds and that the server has not closed.
+
+### Users and sessions
+
+`Passwords` and `Cookies` have what a server with users needs. [Private tasks](../examples/private-tasks/README.md) is a whole program with registration, sessions and a database.
+
+```scala
+def signIn(own name: String, own password: String, own record: Option[String]): AppIO[HttpAnswer[Unit]] = {
+  if (!passwordCheck(password, record)) pure(textAnswer((), 401, "text/plain", "The name or the password is wrong"))
+  else do {
+    // Store sha256Text(token) with the user and the end of the session.
+    val token <- newToken
+    val cookie = setCookie("session", getOrElse(token, ""), 604800, true)
+    pure(HttpAnswer((), 303, Pair.Mk("Location", "/") :: (cookie match { case Option.Some(c) => [c] case Option.None => [] }), bytesEmpty))
+  }
+}
+```
+
+- `newPassword(password)` gives a text to store instead of the password: PBKDF2 with HMAC-SHA-256, 600,000 rounds and a random salt. This takes about a third of a second, and an `HttpServer` serves nobody else meanwhile, so limit how often an address can try.
+- `passwordCheck(password, record)` takes an `Option`. Pass `None` for a user who does not exist. The check then takes the same time and gives false, so nobody can measure which users exist.
+- `newToken` gives 43 characters that nobody can guess. Store only their `sha256Text`, so that a copy of the database does not open any session.
+- `setCookie(name, value, seconds, secure)` gives a header with `HttpOnly` and `SameSite=Lax`. Pass true for `secure` if the server uses `https`. `cookieOf(call.message.head, "session")` reads the cookie, and `dropCookie` removes it.
+- `isForged(call.message.head)` is true if a page of another site made the browser send a request that can change something. Answer 403 then. It looks at the headers `Sec-Fetch-Site` and `Origin`. GET requests always pass, so they must not change anything.
+
+The functions of [Web](../stdlib/Web.taut) escape the values of attributes, titles and the labels of buttons. `safeText`, `safeP`, `safeH1` and `safeLi` escape a text, but `Html.Text`, `p`, `h1` and `li` do not.
 
 ### PostgreSQL
 

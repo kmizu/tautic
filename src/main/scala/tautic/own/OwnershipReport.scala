@@ -15,7 +15,7 @@ final case class OwnershipReport(errors: List[Diagnostic], signatures: List[Sign
 
 object OwnershipReport {
   private final class Analysis(val module: ExtractedModule, val check: OwnershipCheck, val positions: Positions,
-                               val sites: mutable.Map[String, Span], val sources: List[TopDecl]) {
+                               val sites: mutable.Map[String, Span], val sources: List[TopDecl], val fast: Set[String]) {
     def file(name: String): String = fileOf(name, sites)
     def show(e: OwnershipError): Diagnostic = diagnostic(e, sites)
   }
@@ -40,7 +40,7 @@ object OwnershipReport {
     Erasure.extract(checked, options).left.map(m => List(Diagnostic(Diagnostic.Severity.Error, "E120", m, Span.synthetic)))
       .map(TraitValues.share(_, checked.traits, positions))
       .map(module => Analysis(module, new OwnershipCheck(module, fileOf(_, sites), Some(positions), contracts(sources)),
-        positions, sites, sources))
+        positions, sites, sources, tautic.runtime.FastDefinitions.methods(checked).keySet))
 
   /** Checks the program made of `path` and its imports. Fails if the file has ordinary errors. */
   def of(path: Path, searchPaths: List[Path]): Either[List[Diagnostic], OwnershipReport] =
@@ -96,13 +96,14 @@ object OwnershipReport {
   }
 
   /** The program with explicit moves, ready for a backend without a garbage collector.
-    * `positions` covers the nodes of `defs`, and `site` finds a definition. */
+    * `positions` covers the nodes of `defs`, and `site` finds a definition. `fast` has the definitions
+    * of [[tautic.runtime.FastDefinitions]], which a backend may replace. */
   final case class Program(module: ExtractedModule, defs: List[OwnedDef], positions: Positions, site: String => Option[Span],
-                           check: OwnershipCheck)
+                           check: OwnershipCheck, fast: Set[String])
 
   def compile(path: Path, searchPaths: List[Path], options: Erasure.ExtractionOptions): Either[List[Diagnostic], Program] =
     analyze(path, searchPaths, options).flatMap(a =>
-      a.check.code.left.map(_.map(a.show)).map(Program(a.module, _, a.positions, a.sites.get, a.check)))
+      a.check.code.left.map(_.map(a.show)).map(Program(a.module, _, a.positions, a.sites.get, a.check, a.fast)))
 
   private def collect(d: TopDecl, sites: mutable.Map[String, Span]): Unit = d match {
     case TopDecl.ModuleDecl(_, inner, _) => inner.foreach(collect(_, sites))

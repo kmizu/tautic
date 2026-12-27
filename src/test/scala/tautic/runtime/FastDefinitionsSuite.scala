@@ -36,7 +36,7 @@ class FastDefinitionsSuite extends FunSuite {
     val natives = FastDefinitions.evaluator(env)
     assertEquals(natives.keySet, Set("sha256", "hmacSha256", "pbkdf2Sha256"))
     val slow = output(env, Map.empty)
-    assertEquals(slow.linesIterator.size, 19)
+    assertEquals(slow.linesIterator.size, 20)
     assertEquals(output(env, natives), slow)
 
     val dir = Files.createTempDirectory("tautic-hash")

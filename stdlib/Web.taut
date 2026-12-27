@@ -153,11 +153,12 @@ object Web {
     case Seq(first: Html, second: Html)
   }
 
+  /** The values are escaped, so they can contain any text. */
   def renderAttrs(borrow attrs: List[HtmlAttr]): String = {
     attrs match {
       case List.Nil => ""
       case List.Cons(a, rest) =>
-        " " ++ a.name ++ "=\"" ++ a.value ++ "\"" ++ renderAttrs(rest)
+        " " ++ a.name ++ "=\"" ++ htmlEscape(a.value) ++ "\"" ++ renderAttrs(rest)
     }
   }
 
@@ -179,6 +180,11 @@ object Web {
     }
   }
 
+  /** A text that can contain anything, because it is escaped. */
+  def safeText(borrow text: String): Html = {
+    Html.Text(htmlEscape(text))
+  }
+
   def htmlPage(own title: String, own bodyNodes: List[Html]): String = {
     val doc = Html.Elem(
       "html",
@@ -186,7 +192,7 @@ object Web {
       htmlAll([
         Html.Elem("head", List.Nil[HtmlAttr], htmlAll([
           Html.Elem("meta", [HtmlAttr("charset", "utf-8")], Html.Empty),
-          Html.Elem("title", List.Nil[HtmlAttr], Html.Text(title))
+          Html.Elem("title", List.Nil[HtmlAttr], safeText(title))
         ])),
         Html.Elem("body", List.Nil[HtmlAttr], htmlAll(bodyNodes))
       ])
@@ -208,11 +214,6 @@ object Web {
 
   def ul(own items: List[Html]): Html = {
     Html.Elem("ul", List.Nil[HtmlAttr], htmlAll(items))
-  }
-
-  /** XSS-safe text & HTML helpers (automatically HTML-escaping untrusted strings). */
-  def safeText(borrow text: String): Html = {
-    Html.Text(htmlEscape(text))
   }
 
   def safeH1(borrow text: String): Html = {
@@ -259,7 +260,7 @@ object Web {
     Html.Elem(
       "form",
       [HtmlAttr("method", "post"), HtmlAttr("action", action), HtmlAttr("style", "display:inline;margin-right:8px")],
-      Html.Elem("button", [HtmlAttr("type", "submit")], Html.Text(label))
+      Html.Elem("button", [HtmlAttr("type", "submit")], safeText(label))
     )
   }
 
@@ -318,6 +319,9 @@ object Web {
     renderHtml(safeLi("<script>bad</script>")) === "<li>&lt;script&gt;bad&lt;/script&gt;</li>" = by {
     reflexivity
   }
+
+  property attributesAreEscaped:
+    renderAttrs([HtmlAttr("value", "\"><b>")]) === " value=\"&quot;&gt;&lt;b&gt;\"" = by { refl }
 
   property urlDecodeOnce: map[String, String](urlDecode, ["a+b%2525", "%E3%81%82", "100%"]) === ["a b%25", "あ", "100%"] = by { refl }
 }

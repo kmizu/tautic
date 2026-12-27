@@ -82,12 +82,17 @@ object AppTests {
     }
   }
 
-  /** The status and the text after the head of an HTTP response. */
-  private def httpAnswer(bytes: Array[Byte]): Option[(Int, String)] = {
-    val text = new String(bytes, UTF_8)
-    val head = text.indexOf("\r\n\r\n")
-    if (head < 0) None
-    else text.takeWhile(_ != '\r').split(' ').lift(1).flatMap(_.toIntOption).map(_ -> text.drop(head + 4))
+  /** An HTTP response. The names of the headers are in lower case. */
+  private case class Answer(status: Int, headers: List[(String, String)], text: String)
+  private def httpAnswer(bytes: Array[Byte]): Option[Answer] = {
+    val all = new String(bytes, UTF_8)
+    val end = all.indexOf("\r\n\r\n")
+    if (end < 0) None
+    else {
+      val lines = all.take(end).split("\r\n").toList
+      val headers = lines.tail.map(_.span(_ != ':')).map((n, v) => n.toLowerCase(java.util.Locale.ROOT) -> v.drop(1).trim)
+      lines.head.split(' ').lift(1).flatMap(_.toIntOption).map(Answer(_, headers, all.drop(end + 4)))
+    }
   }
 
   private def decode(data: Json): List[Scenario] = {
@@ -146,19 +151,35 @@ object AppTests {
           receives.filter(_ != got).map(wanted => s"expected ${Json.Str(wanted).compact}, got ${Json.Str(got).compact}").toList
         })
       }
-      records("requests", Set("port", "method", "path", "body", "status", "response")) { (where, some) =>
+      records("requests", Set("port", "method", "path", "headers", "body", "status", "expectHeaders", "response", "contains")) { (where, some) =>
         val method = some.get("method").fold(if (some.contains("body")) "POST" else "GET")(str("method", _))
         val path = needed(where, some, "path")
         if (!method.matches("[A-Z]+") || !path.matches("[!-~]+")) invalid(s"$where needs a method in capital letters and a path without spaces")
         val body = some.get("body").fold("")(str("body", _)).getBytes(UTF_8)
-        val head = s"$method $path HTTP/1.1\r\nHost: localhost\r\nContent-Length: ${body.length}\r\n\r\n".getBytes(UTF_8)
+        val headers = some.get("headers").toList.flatMap(fields(_, s"$where headers")).map((n, v) => n -> str(n, v))
+        headers.foreach((n, v) =>
+          if (!n.matches("[!#$%&'*+.^_`|~0-9A-Za-z-]+") || v.exists(_ < ' ')) invalid(s"$where has the invalid header ${Json.Str(n).compact}"))
+        val usual = List("Host" -> "localhost", "Content-Length" -> body.length.toString)
+          .filterNot((n, _) => headers.exists(_._1.equalsIgnoreCase(n)))
+        val head = (s"$method $path HTTP/1.1" :: (usual ++ headers).map((n, v) => s"$n: $v")).mkString("", "\r\n", "\r\n\r\n").getBytes(UTF_8)
         val status = some.get("status").fold(200)(integer(s"$where status", _, 100, 599).toInt)
         val response = some.get("response").map(str("response", _))
+        val parts = some.get("contains").toList.flatMap(texts("contains", _))
+        val wantedHeaders = some.get("expectHeaders").toList.flatMap(fields(_, s"$where expectHeaders")).map {
+          case (n, Json.Null) => n -> None
+          case (n, v) => n -> Some(str(n, v))
+        }
         clients += Exchange(s"$method $path", () => new SimulatedComputer.Client(port(where, some), head ++ body), bytes => httpAnswer(bytes) match {
           case None => List("no HTTP response")
-          case Some((code, text)) =>
-            Option.when(code != status)(s"status expected $status, got $code: ${Json.Str(text).compact}").toList ++
-              response.filter(_ != text && code == status).map(wanted => s"response expected ${Json.Str(wanted).compact}, got ${Json.Str(text).compact}")
+          case Some(Answer(code, _, text)) if code != status => List(s"status expected $status, got $code: ${Json.Str(text).compact}")
+          case Some(Answer(_, got, text)) =>
+            wantedHeaders.flatMap { (n, wanted) =>
+              val values = got.collect { case (other, v) if other.equalsIgnoreCase(n) => v }
+              def show(vs: Iterable[String]) = if (vs.isEmpty) "<absent>" else vs.map(Json.Str(_).compact).mkString(" and ")
+              Option.when(wanted.fold(values.nonEmpty)(!values.contains(_)))(s"header $n expected ${show(wanted)}, got ${show(values)}")
+            } ++
+              response.filter(_ != text).map(wanted => s"response expected ${Json.Str(wanted).compact}, got ${Json.Str(text).compact}") ++
+              parts.filterNot(text.contains).map(part => s"response without ${Json.Str(part).compact}: ${Json.Str(text).compact}")
         })
       }
       val peers = List.newBuilder[Peer]

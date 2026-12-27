@@ -50,7 +50,7 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [String](../../stdlib/String.taut) | `strSplit`、`strLines`、`strWords`、`strChars`、`strJoin`、`strPadLeft`、`strPadRight`、`strCount`、`strStripPrefix`、`strStripSuffix`、`parseBigInt` | 位置と幅は Unicode コードポイントで数える。`strLines` は LF と CRLF を受け付ける。 |
 | [CodePoints](../../stdlib/CodePoints.taut) | `strLess`、`listSortStrings`、`asciiLower`、`asciiUpper`、`strCodes`、`strFromCodes`、`strMapCodes` | 文字列を Unicode コードポイントの順に比べる。大文字と小文字の変換は A〜Z と a〜z だけが対象。 |
 | [Encoding](../../stdlib/Encoding.taut) | `utf8Bytes`、`utf8Text`、`hexEncode`、`hexDecode`、`base64Encode`、`base64Decode`、`base64UrlEncode`、`base64UrlDecode`、`percentEncode`、`percentDecode` | バイト列は 0〜255 の整数のリスト。正しくない文字列やバイト列を読むと None になる。 |
-| [Hash](../../stdlib/Hash.taut) | `sha256`、`sha256Text`、`hmacSha256`、`pbkdf2Sha256`、`sameDigest`、`crc32` | バイト列の要約値。`sha256Text("abc")` は 16 進数 64 桁を返す。`tautic run` と JAR では、SHA-256 を Java の機能で計算する。`crc32` は、数キロバイトを超えると遅い。 |
+| [Hash](../../stdlib/Hash.taut) | `sha256`、`sha256Text`、`hmacSha256`、`pbkdf2Sha256`、`sameDigest`、`crc32` | バイト列の要約値。`sha256Text("abc")` は 16 進数 64 桁を返す。実行時の SHA-256 の計算には Java を、LLVM 出力では C を使う。`tautic run` と JAR の `crc32` は、数キロバイトを超えると遅い。 |
 | [Bits](../../stdlib/Bits.taut) | `bitAnd`、`bitOr`、`bitXor`、`shiftLeft`、`shiftRight` | 64 ビットの語の演算。負の引数は 2 の補数とみなし、結果は負にならない。 |
 | [Option](../../stdlib/Option.taut) | `mapOption`、`flatMapOption`、`getOrElse`、`orElse`、`filterOption`、`zipOption`、`isSome`、`isNone` | ないかもしれない値を扱う。 |
 | [Array](../../stdlib/Array.taut) | `arrayOf`、`arrayFill`、`arrayGet`、`arraySet`、`arrayUpdate`、`arrayPush`、`arrayPop`、`arrayFold`、`arraySort`、`arraySortIntegers`、`arraySize`、`arrayToList` | 0 から数える位置で要素を扱う。範囲外の位置は、読むと None になり、書いても何も変わらない。 |
@@ -69,6 +69,8 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [HttpServer](../../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpStartTls`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | 多数の接続を扱う[サーバー](#http-のサーバーとクライアント) |
 | [HttpClient](../../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpSendAll`, `httpSendEach`, `httpPool`, `httpUse`, `httpPoolClose`, `httpStatus` | サーバーへの[要求](#http-のサーバーとクライアント) |
 | [HttpRedirect](../../stdlib/HttpRedirect.taut) | `resolveUrl`, `urlText`, `httpNext` | リダイレクトの行き先と、その後の要求 |
+| [Cookies](../../stdlib/Cookies.taut) | `cookieOf`、`setCookie`、`dropCookie`、`isForged` | Cookie と、別のサイトのページから来た要求の判定。[利用者とセッション](#利用者とセッション)を参照。 |
+| [Passwords](../../stdlib/Passwords.taut) | `newPassword`、`passwordCheck`、`newToken` | [パスワード](#利用者とセッション)の保存と照合 |
 | [Postgres](../../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | [PostgreSQL](#postgresql) のクライアント |
 | [Sqlite](../../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | [SQLite](#sqlite) で、ファイルにデータベースを置く |
 | [Sql](../../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbFold` | 2 つのデータベースに共通の、値、行、エラー |
@@ -252,6 +254,30 @@ def both(own pool: HttpPool): AppIO[HttpPool] = {
 ```
 
 最初に `httpPool(limit)` で作り、最後に `httpPoolClose` で閉じます。`limit` は、開いておく接続の上限です。次の要求を送るのと同時にサーバーが接続を閉じた場合、GET、HEAD、PUT、DELETE、OPTIONS、TRACE は新しい接続で送り直します。POST などのほかの要求は、2 回送ることはありません。その場合のエラーは `closed` で、サーバーが処理を済ませている可能性もあります。これをまれにするため、POST などには、2 秒以内に使われ、サーバーが閉じていない接続だけを使います。
+
+### 利用者とセッション
+
+`Passwords` と `Cookies` には、利用者のいるサーバーに必要な関数があります。[利用者ごとの作業リスト](../../examples/private-tasks/README.ja.md) は、登録、セッション、データベースのそろったプログラムの例です。
+
+```scala
+def signIn(own name: String, own password: String, own record: Option[String]): AppIO[HttpAnswer[Unit]] = {
+  if (!passwordCheck(password, record)) pure(textAnswer((), 401, "text/plain", "The name or the password is wrong"))
+  else do {
+    // sha256Text(token) を、利用者とセッションの期限と一緒に保存する。
+    val token <- newToken
+    val cookie = setCookie("session", getOrElse(token, ""), 604800, true)
+    pure(HttpAnswer((), 303, Pair.Mk("Location", "/") :: (cookie match { case Option.Some(c) => [c] case Option.None => [] }), bytesEmpty))
+  }
+}
+```
+
+- `newPassword(password)` は、パスワードの代わりに保存する文字列を返します。HMAC-SHA-256 の PBKDF2 を、無作為なソルトで 60 万回繰り返します。約 3 分の 1 秒かかり、その間 `HttpServer` はほかの要求に応答しません。そのため、アドレスごとに試せる回数を制限してください。
+- `passwordCheck(password, record)` には `Option` を渡します。利用者がいないときは `None` を渡してください。同じ時間をかけて false を返すので、応答の時間から利用者の有無は分かりません。
+- `newToken` は、推測できない 43 文字を返します。保存するのは `sha256Text` の値だけにしてください。データベースが漏れても、セッションは使われません。
+- `setCookie(name, value, seconds, secure)` は、`HttpOnly` と `SameSite=Lax` の付いたヘッダーを返します。`https` のサーバーでは `secure` を true にします。Cookie は `cookieOf(call.message.head, "session")` で読み、`dropCookie` で消します。
+- `isForged(call.message.head)` は、変更を起こしうる要求を別のサイトのページがブラウザーに送らせたとき、true になります。その場合は 403 を返してください。判定には `Sec-Fetch-Site` と `Origin` のヘッダーを使います。GET の要求は常に通すので、GET では何も変更しないでください。
+
+[Web](../../stdlib/Web.taut) の関数は、属性の値、ページの題名、ボタンのラベルをエスケープします。本文は `safeText`、`safeP`、`safeH1`、`safeLi` がエスケープします。`Html.Text`、`p`、`h1`、`li` はエスケープしません。
 
 ### PostgreSQL
 

@@ -92,7 +92,7 @@ java -jar dist/Main.jar Alice
 
 | フィールド | 意味 |
 | --- | --- |
-| `requests` | HTTP の要求。`path` のほか、`method`、`body`、`port` を書ける。メソッドは、`body` があれば `POST`、なければ `GET`。`status` を省略すると 200。`response` は応答の本文全体。 |
+| `requests` | HTTP の要求。`path` のほか、`method`、`body`、`port` を書ける。メソッドは、`body` があれば `POST`、なければ `GET`。`status` を省略すると 200。`response` は応答の本文全体、`contains` は本文に含まれるべき文字列の配列。`headers` は要求に付けるヘッダー。`expectHeaders` は応答のヘッダーで、ないことを確かめるときは null を書く。 |
 | `clients` | HTTP 以外の接続。`port`、相手が送る `sends`、相手が受け取る内容全体の `receives` |
 | `peers` | プログラムが接続するほかのコンピューター。`host`、`port`、`sends` と、受け取る内容全体の `receives` |
 | `programs` | ほかのプログラム。`program` のほか、`args`、`stdout`、`stderr`、`exitCode` を指定できる。`args` がなければ、どの引数にも応答する |
@@ -100,6 +100,8 @@ java -jar dist/Main.jar Alice
 | `databases` | 開始前からある [SQLite](DATA_LIBRARY.md#sqlite) のデータベース。パスと、それを作る SQL 文を書く |
 | `expectRows` | 終了後に実行する問い合わせ。`database`、`query`、完全に一致すべき `rows` |
 | `env`、`now` | 環境変数と、1970 年からのミリ秒で表す時刻 |
+
+乱数はケースの間 0 から順に増えるので、トークンやソルトは毎回同じになる。[利用者ごとの作業リスト](../../examples/private-tasks/src/Main.test.json)は、これを使ってログインし、続く要求で Cookie を送る。
 
 `Sqlite.taut` を使うプログラムには、本物の SQLite のライブラリが要る。それぞれのパスは、ケースが終わると消えるデータベースを表す。次は[サイトの監視](../../examples/site-watch/README.ja.md)のケースを短くしたもの。
 

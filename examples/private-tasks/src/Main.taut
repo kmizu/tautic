@@ -1,0 +1,228 @@
+object Main {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Option.*
+  import Sequence.*
+  import Result.*
+  import AppIO.*
+  import Bytes.*
+  import Web.*
+  import Http.*
+  import HttpServer.*
+  import Cookies.*
+  import Passwords.*
+  import Sql.*
+  import Sqlite.*
+  import Rules.*
+  import Tries.*
+  import Store.*
+  import Pages.*
+
+  /** `secure` tells that the server uses https. */
+  case class Site(db: SqliteHandle, secure: Bool, tries: List[Tried])
+
+  /** What the program knows about a request before it decides. */
+  case class Visit(peer: String, token: Option[String], user: Option[User], now: BigInt)
+
+  def Answered: Type = { AppIO[Result[DbError, HttpAnswer[Site]]] }
+
+  // =========================================================================
+  // Answers
+  // =========================================================================
+
+  /** The browser loads nothing from elsewhere, runs no scripts and keeps no copy of the page. */
+  def pageHeaders: List[Pair[String, String]] = {
+    [
+      Pair.Mk("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"),
+      Pair.Mk("Cache-Control", "no-store"),
+      Pair.Mk("Referrer-Policy", "same-origin"),
+      Pair.Mk("X-Content-Type-Options", "nosniff")
+    ]
+  }
+
+  def pageAnswer(own site: Site, status: BigInt, own html: String): HttpAnswer[Site] = {
+    HttpAnswer(site, status, Pair.Mk("Content-Type", "text/html; charset=utf-8") :: pageHeaders, textBytes(html))
+  }
+
+  /** Sends the browser to a page with GET, so that reloading it does not repeat a change. */
+  def goTo(own site: Site, own path: String, own cookie: Option[Pair[String, String]]): HttpAnswer[Site] = {
+    val more = cookie match { case Option.Some(header) => [header] case Option.None => [] }
+    HttpAnswer(site, 303, Pair.Mk("Location", path) :: more, bytesEmpty)
+  }
+
+  def answered(own answer: HttpAnswer[Site]): Answered = { pure(Result.Ok(answer)) }
+
+  // =========================================================================
+  // Signing in
+  // =========================================================================
+
+  def signedIn(own site: Site, user: BigInt, now: BigInt): Answered = {
+    do {
+      val made <- newToken
+      made match {
+        case Option.None => pure(Result.Err(dbFailure("the system has no random bytes")))
+        case Option.Some(token) => dbThen(startSession(site.db.clone, user, token, now), (_: Unit) =>
+          answered(goTo(site.clone, "/", setCookie("session", token, sessionSeconds, site.secure))))
+      }
+    }
+  }
+
+  def checkPassword(own site: Site, own visit: Visit, own name: String, own password: String): Answered = {
+    dbThen(findAccount(site.db.clone, name.clone), (found: Option[Account]) => {
+      val record = found match { case Option.Some(account) => Option.Some(account.password.clone) case Option.None => Option.None }
+      if (passwordCheck(password, record)) found match {
+        case Option.Some(account) => signedIn(site.copy(tries = without(site.tries, visit.peer, visit.now)), account.id, visit.now)
+        case Option.None => answered(pageAnswer(site.clone, 401, signInPage("The name or the password is wrong")))
+      }
+      else answered(pageAnswer(site.clone, 401, signInPage("The name or the password is wrong")))
+    })
+  }
+
+  def makeUser(own site: Site, own visit: Visit, own name: String, own password: String): Answered = {
+    do {
+      val made <- newPassword(password)
+      made match {
+        case Option.None => pure(Result.Err(dbFailure("the system has no random bytes")))
+        case Option.Some(record) => dbThen(addUser(site.db.clone, name, record), (added: Option[BigInt]) => added match {
+          case Option.Some(id) => signedIn(site.clone, id, visit.now)
+          case Option.None => answered(pageAnswer(site.clone, 409, signInPage("Somebody has this name already")))
+        })
+      }
+    }
+  }
+
+  // =========================================================================
+  // Requests
+  // =========================================================================
+
+  def showTasks(own site: Site, own visit: Visit, own rows: List[List[SqlValue]]): HttpAnswer[Site] = {
+    val name = visit.user match { case Option.Some(user) => user.name.clone case Option.None => "" }
+    pageAnswer(site, 200, tasksPage(name, listFlatMap(taskOf, rows)))
+  }
+
+  def act(own site: Site, own visit: Visit, user: BigInt, own command: Command): Answered = {
+    val shows = command match { case Command.Show => true case _ => false }
+    dbThen(runCommand(site.db.clone, user, command), (table: DbTable) =>
+      answered(
+        if (shows) showTasks(site.clone, visit.clone, table.rows)
+        else if (table.count == 0) pageAnswer(site.clone, 404, problemPage("There is no such task"))
+        else goTo(site.clone, "/", Option.None)))
+  }
+
+  /** Counts a try before the slow work that it causes. */
+  def limited(own site: Site, own visit: Visit, own next: Site => Visit => Answered): Answered = {
+    if (mayTry(site.tries, visit.peer, visit.now)) {
+      val tries = countTry(site.tries.clone, visit.peer, visit.now)
+      next(site.copy(tries = tries))(visit)
+    }
+    else answered(pageAnswer(site, 429, signInPage("Too many tries. Please wait 15 minutes")))
+  }
+
+  def perform(own site: Site, own visit: Visit, own action: Action): Answered = {
+    action match {
+      case Action.AskWho => answered(pageAnswer(site, 200, signInPage("")))
+      case Action.CheckPassword(name, password) =>
+        limited(site, visit, (now: Site) => (visit: Visit) => checkPassword(now, visit, name.clone, password.clone))
+      case Action.MakeUser(name, password) =>
+        limited(site, visit, (now: Site) => (visit: Visit) => makeUser(now, visit, name.clone, password.clone))
+      case Action.EndSession =>
+        dbThen(endSession(site.db.clone, visit.token), (_: Unit) => answered(goTo(site.clone, "/", dropCookie("session", site.secure))))
+      case Action.Act(user, command) => act(site, visit, user, command)
+      case Action.Refuse(status, message) => answered(pageAnswer(site, status, problemPage(message)))
+    }
+  }
+
+  def answerRequest(own site: Site, own peer: String, own head: HttpHead, own request: HttpRequest): Answered = {
+    val token = cookieOf(head, "session")
+    val forged = isForged(head)
+    do {
+      val now <- currentMillis
+      dbThen(sessionUser(site.db.clone, token.clone, now), (user: Option[User]) => {
+        val id = mapOption((u: User) => u.id, user.clone)
+        perform(site.clone, Visit(peer.clone, token.clone, user, now), decide(id, forged, routeOf(request)))
+      })
+    }
+  }
+
+  def handle(own site: Site, own call: HttpCall): AppIO[HttpAnswer[Site]] = {
+    val head = call.message.head.clone
+    webRequest(call.message) match {
+      case Result.Err(HttpProblem.Mk(status, message)) => pure(pageAnswer(site, status, problemPage(message)))
+      case Result.Ok(request) => do {
+        val done <- answerRequest(site.clone, call.peer, head, request)
+        done match {
+          case Result.Ok(answer) => pure(answer)
+          case Result.Err(error) => do {
+            printError(error.message)
+            pure(pageAnswer(site, 500, problemPage("The server has a problem. Please try again later")))
+          }
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // Start
+  // =========================================================================
+
+  def failed(own message: String): AppIO[Unit] = {
+    do {
+      printError(message)
+      val _ <- setExitCode(1)
+      pure(())
+    }
+  }
+
+  def options(port: BigInt): HttpOptions = { httpOptions(port).copy(limits = HttpLimits(16384, 65536)) }
+
+  def serve(own started: Result[String, HttpServer[Site]], own scheme: String): AppIO[Unit] = {
+    started match {
+      case Result.Err(reason) => failed("listen: " ++ reason)
+      case Result.Ok(server) => do {
+        printLine(scheme ++ s"://127.0.0.1:${server.listener.port}/")
+        httpServe(server, (site: Site) => (call: HttpCall) => handle(site, call))
+      }
+    }
+  }
+
+  def startTls(own db: SqliteHandle, port: BigInt, own certificate: String, own key: String): AppIO[Unit] = {
+    do {
+      val chain <- readFile(certificate)
+      val secret <- readFile(key)
+      chain match {
+        case Option.None => failed("cannot read the certificate")
+        case Option.Some(first) => secret match {
+          case Option.None => failed("cannot read the key")
+          case Option.Some(second) => do {
+            val started <- httpStartTls(options(port), first, second, Site(db, true, []))
+            serve(started, "https")
+          }
+        }
+      }
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      args match {
+        case path :: rest => do {
+          val opened <- openStore(path.clone)
+          opened match {
+            case Result.Err(error) => failed(path ++ ": " ++ error.message)
+            case Result.Ok(db) => rest match {
+              case [port, certificate, key] => startTls(db, strToBigInt(port), certificate, key)
+              case _ => do {
+                val port = rest match { case text :: _ => strToBigInt(text) case [] => 8000z }
+                val started <- httpStart(options(port), Site(db, false, []))
+                serve(started, "http")
+              }
+            }
+          }
+        }
+        case [] => failed("usage: private-tasks FILE.db [PORT [CERTIFICATE.pem KEY.pem]]")
+      }
+    }
+  }
+}

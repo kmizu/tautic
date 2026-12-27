@@ -98,7 +98,7 @@ A server is tested with `requests`. They arrive one after the other, and the cas
 
 | Field | Meaning |
 | --- | --- |
-| `requests` | HTTP requests with `path` and optionally `method`, `body` and `port`. The method is `GET`, or `POST` if there is a body. `status` is 200 unless it is given. `response` is the exact body of the answer. |
+| `requests` | HTTP requests with `path` and optionally `method`, `body` and `port`. The method is `GET`, or `POST` if there is a body. `status` is 200 unless it is given. `response` is the exact body of the answer, and `contains` has texts that must be in it. `headers` are sent with the request. `expectHeaders` has headers of the answer, or null for one that must be missing. |
 | `clients` | Connections of other kinds: `port`, the text it `sends`, and the exact text it `receives` |
 | `peers` | Other computers to which the program connects: `host`, `port`, `sends`, and all it `receives` |
 | `programs` | Other programs: `program`, and optionally `args`, `stdout`, `stderr` and `exitCode`. Without `args`, it answers any arguments. |
@@ -106,6 +106,8 @@ A server is tested with `requests`. They arrive one after the other, and the cas
 | `databases` | [SQLite](DATA_LIBRARY.md#sqlite) databases that exist before the start: the path, and the statements that make it |
 | `expectRows` | Queries after the end: `database`, `query`, and the exact `rows` |
 | `env`, `now` | Environment variables, and the clock in milliseconds since 1970 |
+
+Random bytes count up from 0 during a case, so tokens and salts are the same in each run. [Private tasks](../examples/private-tasks/src/Main.test.json) signs in this way and sends its cookie with the next requests.
 
 A program with `Sqlite.taut` uses the real SQLite library, which must be installed. Each path stands for a database that is gone after the case. This is one case of [Site watch](../examples/site-watch/README.md), shortened:
 

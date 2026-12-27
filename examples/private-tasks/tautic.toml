@@ -1,0 +1,9 @@
+[project]
+name = "private-tasks"
+src = "src"
+strict = true
+total = true
+
+[extract]
+targets = []
+out_dir = "dist"

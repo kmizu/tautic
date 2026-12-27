@@ -1,0 +1,151 @@
+object Rules {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Option.*
+  import StrMap.*
+  import Web.*
+
+  // Decides what a request may do, with proofs that nobody acts for somebody else.
+
+  /** What a signed-in user can do with tasks. */
+  enum Command: Type {
+    case Show
+    case Add(text: String)
+    case Mark(task: BigInt, done: Bool)
+    case Delete(task: BigInt)
+  }
+
+  /** What a request asks for, before anybody looks at who sent it. */
+  enum Route: Type {
+    case SignInPage
+    case SignIn(name: String, password: String)
+    case Register(name: String, password: String)
+    case SignOut
+    case Tasks(command: Command)
+    case Wrong(status: BigInt, message: String)
+  }
+
+  enum Action: Type {
+    case AskWho
+    case CheckPassword(name: String, password: String)
+    case MakeUser(name: String, password: String)
+    case EndSession
+    case Act(user: BigInt, command: Command)
+    case Refuse(status: BigInt, message: String)
+  }
+
+  def field(borrow form: StrMap[String], borrow name: String): String = { strTrim(strMapGetOrElse(form, name, "")) }
+
+  /** Only new passwords have to be long enough, so that the rule can change later. */
+  def credentials(borrow form: StrMap[String], own make: String => String => Route): Route = {
+    val name = field(form, "name")
+    val password = strMapGetOrElse(form, "password", "")
+    if (isEmpty(name) || 40 < strLen(name)) Route.Wrong(400, "A name has 1 to 40 characters")
+    else make(name)(password)
+  }
+
+  def register(own name: String, own password: String): Route = {
+    if (strLen(password) < 8) Route.Wrong(400, "A password has at least 8 characters") else Route.Register(name, password)
+  }
+
+  def withTask(borrow form: StrMap[String], own make: BigInt => Command): Route = {
+    parseBigInt(field(form, "task")) match {
+      case Option.Some(task) => if (0 < task && task < 9223372036854775808) Route.Tasks(make(task)) else Route.Wrong(400, "There is no such task")
+      case Option.None => Route.Wrong(400, "There is no such task")
+    }
+  }
+
+  def newTask(own text: String): Route = {
+    if (isEmpty(text) || 500 < strLen(text)) Route.Wrong(400, "A task has 1 to 500 characters") else Route.Tasks(Command.Add(text))
+  }
+
+  def routePost(borrow path: String, borrow form: StrMap[String]): Route = {
+    path match {
+      case "/sign-in" => credentials(form, (name: String) => (password: String) => Route.SignIn(name, password))
+      case "/register" => credentials(form, (name: String) => (password: String) => register(name, password))
+      case "/sign-out" => Route.SignOut
+      case "/tasks" => newTask(field(form, "text"))
+      case "/tasks/done" => withTask(form, (task: BigInt) => Command.Mark(task, true))
+      case "/tasks/open" => withTask(form, (task: BigInt) => Command.Mark(task, false))
+      case "/tasks/delete" => withTask(form, (task: BigInt) => Command.Delete(task))
+      case _ => Route.Wrong(404, "There is no such page")
+    }
+  }
+
+  def routeOf(borrow request: HttpRequest): Route = {
+    val path = reqPath(request)
+    request.method match {
+      case HttpMethod.Post => routePost(path, parseFormBody(request.body.clone))
+      case HttpMethod.Get => path match {
+        case "/" => Route.Tasks(Command.Show)
+        case "/sign-in" => Route.SignInPage
+        case _ => Route.Wrong(404, "There is no such page")
+      }
+      case _ => Route.Wrong(405, "The method is not supported")
+    }
+  }
+
+  /** `user` is the owner of the session, and `forged` tells that another site made the request. */
+  def decide(user: Option[BigInt], forged: Bool, own route: Route): Action = {
+    if (forged) Action.Refuse(403, "The request comes from another site")
+    else route match {
+      case Route.SignInPage => Action.AskWho
+      case Route.SignIn(name, password) => Action.CheckPassword(name, password)
+      case Route.Register(name, password) => Action.MakeUser(name, password)
+      case Route.SignOut => Action.EndSession
+      case Route.Tasks(command) => user match {
+        case Option.Some(id) => Action.Act(id, command)
+        case Option.None => Action.AskWho
+      }
+      case Route.Wrong(status, message) => Action.Refuse(status, message)
+    }
+  }
+
+  // =========================================================================
+  // Proofs
+  // =========================================================================
+
+  /** The user whose tasks an action reads or changes. */
+  def actsFor(borrow action: Action): Option[BigInt] = {
+    action match {
+      case Action.Act(user, _) => Option.Some(user)
+      case _ => Option.None
+    }
+  }
+
+  /** Without a session, no request reaches any task. */
+  property strangersReachNoTask(forged: Bool, route: Route): actsFor(decide(Option.None[BigInt], forged, route)) === Option.None[BigInt] = by {
+    cases(forged) {
+      case True => refl
+      case False => { cases(route) {
+        case SignInPage => refl
+        case SignIn(_, _) => refl
+        case Register(_, _) => refl
+        case SignOut => refl
+        case Tasks(_) => refl
+        case Wrong(_, _) => refl
+      } }
+    }
+  }
+
+  /** A request with a session reaches tasks of the owner of this session only. */
+  property usersActForThemselves(user: BigInt, forged: Bool, route: Route, other: BigInt):
+    actsFor(decide(Option.Some(user), forged, route)) === Option.Some(other) => Option.Some(user) === Option.Some(other) = by {
+    cases(forged) {
+      case True => { intro(h); discriminate(h) }
+      case False => { cases(route) {
+        case SignInPage => { intro(h); discriminate(h) }
+        case SignIn(_, _) => { intro(h); discriminate(h) }
+        case Register(_, _) => { intro(h); discriminate(h) }
+        case SignOut => { intro(h); discriminate(h) }
+        case Tasks(_) => { intro(h); exact(h) }
+        case Wrong(_, _) => { intro(h); discriminate(h) }
+      } }
+    }
+  }
+
+  /** A page of another site can do nothing, whoever is signed in. */
+  property forgedRequestsAreRefused(user: Option[BigInt], route: Route):
+    decide(user, true, route) === Action.Refuse(403, "The request comes from another site") = by { refl }
+}
