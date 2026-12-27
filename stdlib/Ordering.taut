@@ -83,16 +83,19 @@ object Ordering {
   }
 
   /** Sorts a list. `before(a)(b)` tells whether `a` must come before `b`. Equal elements keep their order. */
+  @method(sortWith, items)
   def listSortBy[A](borrow before: A => A => Bool, own items: List[A]): List[A] = {
     val steps = sizeFrom[A](items, 0)
     mergeRounds[A](steps, steps, before, singles[A](items))
   }
 
   /** Sorts by an integer computed from each element, smallest first. */
+  @method(sortBy, items)
   def listSortOn[A](borrow key: A => BigInt, own items: List[A]): List[A] = {
     listSortBy[A]((a: A) => (b: A) => key(a) < key(b), items)
   }
 
+  @method(sorted)
   def listSortIntegers(own items: List[BigInt]): List[BigInt] = {
     listSortBy[BigInt]((a: BigInt) => (b: BigInt) => a < b, items)
   }

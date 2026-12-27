@@ -8,7 +8,7 @@ import tautic.util.{Diagnostic, Span}
 /** A function that `value.name(…)` calls for values of one type. `receiver` is the place of the value among the arguments.
   * A project can replace a method of the standard library.
   */
-private[elab] final case class Method(function: String, receiver: Int, standard: Boolean)
+private[tautic] final case class Method(function: String, receiver: Int, standard: Boolean)
 
 /**
  * Functions with the same short name for different types: `@method(map) def mapOption…`.
@@ -16,7 +16,7 @@ private[elab] final case class Method(function: String, receiver: Int, standard:
  * `option.map(f)` calls `mapOption(f, option)`. `do` and `yield` use the methods `bind` and `pure`, so that one
  * file can have blocks over several types. A function that is called `map` itself and takes the type first goes before a method.
  */
-private[elab] object Methods {
+private[tautic] object Methods {
   type Table = Map[(String, String), Method]
 
   /** The name of the type, without its arguments. */

@@ -47,6 +47,7 @@ object Aggregate {
 
   def distinctStrings(own xs: List[String]): List[String] = { strMapKeys[BigInt](frequencies(xs)) }
 
+  @method(groupBy, xs)
   def groupByKey[A](borrow key: A => String, own xs: List[A]): StrMap[List[A]] = {
     xs match {
       case List.Nil => strMapEmpty[List[A]]
