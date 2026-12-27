@@ -40,7 +40,7 @@ final class DiagnosticLog(file: String) {
 
 private object DiagnosticLog {
   // These register rules for automation. Later proofs can need them without naming them.
-  private val automation = Set("simp", "hint", "wf")
+  private val automation = Set("simp", "hint", "wf", "method")
 
   /** Whether the declarations after a failed one can still be checked fairly. */
   def isolated(decl: TopDecl): Boolean = {

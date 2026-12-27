@@ -35,7 +35,7 @@ A source file is UTF-8 text with the extension `.taut`. Spaces, tabs and line br
 
 | Form | Type |
 | --- | --- |
-| `0`, `42`, `1_000` | `BigInt` where a `BigInt` is expected, otherwise `Nat`. Above 2147483647 always `BigInt` |
+| `0`, `42`, `1_000` | `BigInt` or `Nat`, see [Numbers](#numbers-without-a-suffix). Above 2147483647 always `BigInt` |
 | `42z`, `1_000z` | `BigInt` |
 | `1.5`, `2.0e-7` | `Float64`, with `import Float.*`. Digits are required on both sides of the point |
 | `"text"` | `String`, on one line, with the escapes `\n` `\r` `\t` `\\` `\"` |
@@ -136,6 +136,7 @@ An annotation stands before a declaration. An unknown annotation, or one on a de
 | `@decreasing(x)` | The recursion is structural on the parameter `x` |
 | `@opaque` | Proofs cannot unfold the definition. They use its `ensures` facts |
 | `@ground` | The definition is unfolded only for concrete arguments |
+| `@method(name)` `@method(name, x)` | `value.name(…)` calls this function for the type of its first parameter, or of the parameter `x`. See [Methods](#methods) |
 | `@noextract` | The definition is left out of generated code. Also for `enum` and `case class` |
 | `@owned(x)` `@borrowed(x)` `@takes(f)` `@observes(f)` | The older ownership rules with explicit `move` and `release` |
 
@@ -215,7 +216,7 @@ property noQuotient: 7z / 0z === 0z = by { refl }
 
 A function of several arguments can be applied to fewer: with `def f(a: A, b: B): C`, `f(a)` has the type `B => C`. Parameter lists `(a: A)(b: B)` and `(a: A, b: B)` mean the same.
 
-`x.f(y)` is the field or method `f` of `x`, or else `f(x, y)`. A last argument that is a function can follow in braces: `xs.map { x => x + 1 }`.
+`x.f(y)` is the field `f` of `x`, the [method](#methods) `f` of its type, or else `f(x, y)`. A last argument that is a function can follow in braces: `xs.map { x => x + 1 }`.
 
 Arguments in brackets are inferred. `f[A](x)` states them.
 
@@ -248,7 +249,22 @@ def describe(numbers: List[BigInt]): String = {
 
 ### Sequencing
 
-In `do { ... }`, `x <- action` or `val x <- action` means `bind(action, x => rest)`, and an expression on its own means `bind(action, _ => rest)`. `yield e` ends the block with `pure(e)`. `bind` and `pure` are the ones in scope. See [Effects](EFFECTS.md) for `job` and `parallel`.
+In `do { ... }`, `x <- action` or `val x <- action` means `bind(action, x => rest)`, and an expression on its own means `bind(action, _ => rest)`. `yield e` ends the block with `pure(e)`. See [Methods](#methods) for the meaning of `bind` and `pure`, and [Effects](EFFECTS.md) for `job` and `parallel`.
+
+### Methods
+
+`@method(map, option)` before `def mapOption[A, B](once transform: A => B, own option: Option[A])` makes `o.map(f)` mean `mapOption(f, o)` when `o` is an `Option`. The value before the dot is read first, so the function after it needs no types.
+
+- The type is that of the first parameter, or of the parameter that the annotation names. It has to be an `enum`, a `case class`, `BigInt` or `String` (`E078`).
+- A type has one method of each name (`E078`). A project can replace a method of the standard library.
+- A field, and a visible function of the same name whose first parameter has this type, go before a method.
+- `bind(action, next)` and `pure(value)`, and so `<-` and `yield`, use the methods `bind` and `pure` of the type that is expected, or of the type of `action`. If that type has none, they are the functions in scope. One file can thus have `do` blocks over `Option`, `Result` and `AppIO`.
+
+### Numbers without a suffix
+
+`5` is a `BigInt` or a `Nat` where one of them is expected, and takes the type of the other side in `n + 5` and `n == 5`. Where nothing says it, as in `val n = 5`, a `def` or `val` is read with `Nat`. If its types then do not agree, it is read once more with `BigInt` for all such numbers. A `property` is read only with `Nat`, so its statement never depends on whether a proof works. Write `5z` to choose `BigInt`.
+
+`(k, v) => e` is a function of two arguments, or of one `Pair` where a function of one pair is expected.
 
 ## Types and evaluation
 
