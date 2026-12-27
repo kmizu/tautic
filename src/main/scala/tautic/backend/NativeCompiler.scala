@@ -328,21 +328,26 @@ object NativeCompiler {
             |        }))
             |      drive(next(if (r(1) == null) Either.Right[String,String](r(0)) else Either.Left[String,String](r(1))), args)""".stripMargin
         else ""
+        val bytes = if (collections.types.contains("Bytes"))
+          """def raw(bytes: Bytes): scala.Array[scala.Byte] = bytes.toArray
+            |      def bytesOf(b: scala.Array[scala.Byte]): Bytes = _root_.tautic.runtime.PackedBytes.of(b)""".stripMargin
+        else
+          """def raw(bytes: Bytes): scala.Array[scala.Byte] = {
+            |        val out = new java.io.ByteArrayOutputStream()
+            |        var rest = bytes.items
+            |        var more = true
+            |        while (more) rest match {
+            |          case List.Cons(b, tail) => out.write(b.toInt); rest = tail
+            |          case List.Nil() => more = false
+            |        }
+            |        out.toByteArray
+            |      }
+            |      def bytesOf(b: scala.Array[scala.Byte]): Bytes = Bytes(b.foldRight[List[BigInt]](List.Nil[BigInt]())((h, t) => List.Cons[BigInt](BigInt(h & 255), t)))""".stripMargin
         val requestCase = if (hasRequests(extracted))
           s"""case $io.Host(op, next) =>
              |      type Reply = _root_.tautic.runtime.HostOps.Reply
              |      def ask(name: String, args: AnyRef*): Reply = _root_.tautic.runtime.HostOps.request(name, args*)
-             |      def raw(bytes: Bytes): scala.Array[scala.Byte] = {
-             |        val out = new java.io.ByteArrayOutputStream()
-             |        var rest = bytes.items
-             |        var more = true
-             |        while (more) rest match {
-             |          case List.Cons(b, tail) => out.write(b.toInt); rest = tail
-             |          case List.Nil() => more = false
-             |        }
-             |        out.toByteArray
-             |      }
-             |      def bytesOf(b: scala.Array[scala.Byte]): Bytes = Bytes(b.foldRight[List[BigInt]](List.Nil[BigInt]())((h, t) => List.Cons[BigInt](BigInt(h & 255), t)))
+             |      $bytes
              |      def numbers(list: List[BigInt]): String = {
              |        val out = new java.util.StringJoiner(",")
              |        var rest = list
@@ -601,7 +606,7 @@ object NativeCompiler {
 
     val tmpDir = Files.createTempDirectory("tautic-jvm-compile")
     try buildJar(extracted, modName, outputPath, fullScala, tmpDir,
-      (if (methods.nonEmpty) List("Digests", "Digests$Keyed") else Nil) ++ (if (collections.types.nonEmpty) JvmCollections.Helpers else Nil))
+      (if (methods.nonEmpty) List("Digests", "Digests$Keyed") else Nil) ++ JvmCollections.helpers(collections))
     finally {
       val paths = Files.walk(tmpDir)
       try paths.sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.deleteIfExists(p))

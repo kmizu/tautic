@@ -29,14 +29,14 @@ class JvmCollectionsSuite extends FunSuite {
     if (out.isEmpty) value + "\n" else out.result()
   }
 
-  /** The output of the JAR, and whether the JAR contains the maps of the runtime. */
-  private def run(file: Path, dir: Path): (String, Boolean) = {
+  /** The output of the JAR, and whether the JAR contains a class of the runtime. */
+  private def run(file: Path, dir: Path, helper: String = "OrderedMap"): (String, Boolean) = {
     val path = NativeCompiler.compile(file, paths, dir.resolve("app"), CompileBackend.Jvm).fold(e => fail(e), _.outputPath)
     val p = new ProcessBuilder("java", "-jar", path.toString).redirectErrorStream(true).start()
     val out = new String(p.getInputStream.readAllBytes(), UTF_8)
     assertEquals(p.waitFor(), 0, out.take(2000))
     val jar = new JarFile(path.toFile)
-    try (out.replace("\r\n", "\n"), jar.getEntry("tautic/runtime/OrderedMap.class") != null) finally jar.close()
+    try (out.replace("\r\n", "\n"), jar.getEntry(s"tautic/runtime/$helper.class") != null) finally jar.close()
   }
 
   private def withDir(body: Path => Unit): Unit = {
@@ -54,6 +54,24 @@ class JvmCollectionsSuite extends FunSuite {
         val file = resources.resolve(s"$name.taut")
         assertEquals(run(file, dir), (reference(file), true), name)
       }
+    }
+  }
+
+  test("bytes in a JAR match their definitions, also in old versions") {
+    withDir { dir =>
+      for (name <- List("ByteWalk", "JarBytes")) {
+        val file = resources.resolve(s"$name.taut")
+        assertEquals(run(file, dir, "PackedBytes"), (reference(file), true), name)
+      }
+      // A program that builds bytes with the constructor can store any numbers in them.
+      val file = Files.writeString(dir.resolve("Inside.taut"),
+        """import Prelude.*
+          |import List.*
+          |import Bytes.*
+          |import AppIO.*
+          |def main: AppIO[Unit] = { printLine(bigIntToString(bytesGet(bytesConcat(Bytes([300z]), textBytes("a")), 0))) }
+          |""".stripMargin)
+      assertEquals(run(file, dir, "PackedBytes"), ("300\n", false))
     }
   }
 

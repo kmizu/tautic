@@ -54,7 +54,7 @@ class KeyValueSuite extends FunSuite {
     (s"*${parts.size}\r\n" + all.mkString).getBytes(UTF_8)
   }
 
-  private def check(backend: CompileBackend, largeSize: Int, command: Path => List[String]): Unit = {
+  private def check(backend: CompileBackend, command: Path => List[String]): Unit = {
     val dir = Files.createTempDirectory("tautic-values")
     try {
       val built = NativeCompiler.compile(program, program.getParent +: paths, dir.resolve("app"), backend).fold(e => fail(e), _.outputPath)
@@ -95,7 +95,7 @@ class KeyValueSuite extends FunSuite {
         // Many commands in one packet, and one command in many. A large value needs several reads and writes.
         val (one, two) = (new Client(port), new Client(port))
         try {
-          val large = "0123456789" * (largeSize / 10)
+          val large = "0123456789" * 300000
           val slow = request("SET", "large", large)
           one.send(slow.take(20))
           two.send(Array.fill(1000)(request("INCR", "count")).flatten)
@@ -126,11 +126,10 @@ class KeyValueSuite extends FunSuite {
 
   test("the key-value server answers like Redis and keeps its data when it is killed") {
     assume(LlvmCompiler.clang.isRight, "requires clang")
-    check(CompileBackend.Llvm, 3000000, app => List(app.toString))
+    check(CompileBackend.Llvm, app => List(app.toString))
   }
 
   test("the key-value server in a JAR") {
-    // A JAR keeps bytes in a list, so that large values are slow there.
-    check(CompileBackend.Jvm, 30000, app => List("java", "-Xss64m", "-jar", app.toString))
+    check(CompileBackend.Jvm, app => List("java", "-Xss64m", "-jar", app.toString))
   }
 }

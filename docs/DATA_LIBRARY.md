@@ -401,7 +401,8 @@ partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
 - `arrayGet` and `dictGet` return a copy. LLVM output makes none when the program only reads the element. `arrayUpdate` and `dictUpdate` change a value without copying it.
 - `dictAlter(d, key, change)` can also add or remove the key and give a result: `change` gets the old value or None, and returns the new one or None with the result. `dictTake` removes a value and returns it.
 - `arraySort(a, (x: A, y: A) => ...)` takes a function that says whether `x` comes before `y`. Equal elements keep their order.
-- Elsewhere, in `run`, JARs and C output, every access takes time in proportion to the size.
+- With `tautic run`, C output and WebAssembly, every access takes time in proportion to the size.
+- [Bytes](../stdlib/Bytes.taut) are also defined with a list, and stored next to each other in LLVM output and in JARs.
 - LLVM output rejects code that uses the constructors or fields of these types.
 
 ## Floating point

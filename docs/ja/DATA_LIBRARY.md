@@ -401,7 +401,8 @@ partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
 - `arrayGet` と `dictGet` は複製を返します。LLVM 出力では、要素を読むだけなら複製しません。`arrayUpdate` と `dictUpdate` は、複製せずに値を変えます。
 - `dictAlter(d, key, change)` は、キーを加えることも消すこともでき、結果も返します。`change` は古い値か None を受け取り、新しい値か None と、結果の組を返します。`dictTake` は値を取り除いて返します。
 - `arraySort(a, (x: A, y: A) => ...)` には、`x` が `y` より前に来るかを返す関数を渡します。順序が同じ要素は、元の順のままです。
-- `run`、JAR、C 出力では、1 回の操作に大きさに比例する時間がかかります。
+- `tautic run`、C 出力、WebAssembly では、1 回の操作に大きさに比例する時間がかかります。
+- [Bytes](../../stdlib/Bytes.taut) も定義はリストですが、LLVM 出力と JAR では連続したメモリに置きます。
 - LLVM 出力では、これらの型の構築子やフィールドを直接使うコードはエラーになります。
 
 ## 浮動小数点数
