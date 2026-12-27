@@ -77,11 +77,32 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None, val hol
     if (!accept(result)) {
       while (trail ne mark) {
         entries(trail.head).solution = None
+        lifted.remove(trail.head).foreach(entries.remove)
         trail = trail.tail
       }
       postponed = waiting
     }
     result
+  }
+
+  /** The metavariables that took the place of others, by the number of the one that they replace. */
+  private val lifted: mutable.Map[Int, Int] = mutable.Map.empty
+
+  /** Replaces the open metavariables in `term` that belong to an inner scope by new ones that belong to `depth`.
+    * A term for an outer scope cannot mention them otherwise, and nothing could solve them from there. */
+  private def lift(term: Term, depth: Int): Term = {
+    val inner = Term.referencedConsts(term).flatMap(metaOf).filter(m => m.solution.isEmpty && m.creationDepth > depth)
+    val kept = if (inner.isEmpty) Set.empty[Int] else (wanted ++ goals).map(_._1).toSet
+    for (m <- inner if !kept(m.id)) {
+      val left = m.creationDepth - depth
+      val ty = zonk(m.expectedType, m.creationDepth)
+      if (!(0 until left).exists(Term.freeVarOccurs(ty, _))) {
+        val outer = freshMeta(depth, Term.shift(ty, -left, left), m.nameHint)
+        lifted(m.id) = nextId - 1
+        solve(m, outer)
+      }
+    }
+    if (inner.isEmpty) term else zonk(term, depth)
   }
 
   private def solve(entry: MetaEntry, solution: Term): Unit = {
@@ -565,7 +586,7 @@ final class MetaContext(positions: Option[tautic.util.Positions] = None, val hol
           // The solution must not reference local variables bound inside `delta` (indices 0 .. delta - 1)
           Left(s"Scope escape: cannot solve ?$id with term '${Pretty.show(rhs)}' referencing inner binders")
         } else {
-          solve(entry, if (delta > 0) Term.shift(rhs, -delta, delta) else rhs)
+          solve(entry, lift(if (delta > 0) Term.shift(rhs, -delta, delta) else rhs, entry.creationDepth))
           Right(())
         }
     }

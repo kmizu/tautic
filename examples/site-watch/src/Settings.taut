@@ -1,0 +1,90 @@
+object Settings {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Option.*
+  import Result.*
+  import Json.*
+  import JsonDecode.*
+  import Sequence.*
+  import Time.*
+  import Http.*
+
+  // Reads the settings from JSON. A misspelled or impossible setting stops the program at the start.
+
+  /** A good answer has the status `status` and a body that contains `contains`. */
+  case class Site(name: String, url: String, status: BigInt, contains: String)
+
+  /** Times are in milliseconds. `webhook` is empty if nobody wants notices. */
+  case class Settings(database: String, every: BigInt, timeout: BigInt, limit: BigInt, webhook: String, sites: List[Site])
+
+  def wrong[A](own reason: String): Result[DecodeError, A] = { Result.Err[DecodeError, A](DecodeError("", reason)) }
+
+  /** A length of time such as "30s" or "5m", of a second or more. */
+  def readTime(own j: Json): Result[DecodeError, BigInt] = {
+    decodeString(j) match {
+      case Result.Err(e) => Result.Err(e)
+      case Result.Ok(text) => parseDuration(text) match {
+        case Option.Some(millis) => if (millis < 1000) wrong("expected at least 1s") else Result.Ok(millis)
+        case Option.None => wrong("expected a time such as 30s or 5m")
+      }
+    }
+  }
+
+  def readAddress(own j: Json): Result[DecodeError, String] = {
+    decodeString(j) match {
+      case Result.Err(e) => Result.Err(e)
+      case Result.Ok(text) => if (isSome(parseUrl(text))) Result.Ok(text) else wrong("expected an address such as https://example.com/")
+    }
+  }
+
+  def readCount(own j: Json): Result[DecodeError, BigInt] = {
+    decodeInteger(j) match {
+      case Result.Err(e) => Result.Err(e)
+      case Result.Ok(n) => if (n < 1) wrong("expected 1 or more") else Result.Ok(n)
+    }
+  }
+
+  def readSite(own j: Json): Result[DecodeError, Site] = {
+    resFlatMap(decodeOnly(["name", "url", "status", "contains"], j.clone), (_: Json) =>
+      resFlatMap(decodeField("name", decodeString, j.clone), (name: String) =>
+        resFlatMap(decodeField("url", readAddress, j.clone), (url: String) =>
+          resFlatMap(decodeFieldOr("status", 200z, readCount, j.clone), (status: BigInt) =>
+            resMap((text: String) => Site(name, url, status, text), decodeFieldOr("contains", "", decodeString, j))))))
+  }
+
+  def sameNames(own names: List[String]): Bool = {
+    names match {
+      case [] => false
+      case name :: rest => !listAll((other: String) => other != name, rest) || sameNames(rest)
+    }
+  }
+
+  def readSites(own j: Json): Result[DecodeError, List[Site]] = {
+    decodeArray(readSite, j) match {
+      case Result.Err(e) => Result.Err(e)
+      case Result.Ok([]) => wrong("expected at least one site")
+      case Result.Ok(sites) =>
+        if (sameNames(map((site: Site) => site.name.clone, sites.clone))) wrong("two sites have the same name") else Result.Ok(sites)
+    }
+  }
+
+  def readSettings(own j: Json): Result[DecodeError, Settings] = {
+    resFlatMap(decodeOnly(["database", "every", "timeout", "failures", "webhook", "sites"], j.clone), (_: Json) =>
+      resFlatMap(decodeField("database", decodeString, j.clone), (database: String) =>
+        resFlatMap(decodeFieldOr("every", 60000z, readTime, j.clone), (every: BigInt) =>
+          resFlatMap(decodeFieldOr("timeout", 10000z, readTime, j.clone), (timeout: BigInt) =>
+            resFlatMap(decodeFieldOr("failures", 2z, readCount, j.clone), (limit: BigInt) =>
+              resFlatMap(decodeFieldOr("webhook", "", readAddress, j.clone), (webhook: String) =>
+                resMap((sites: List[Site]) => Settings(database, every, timeout, limit, webhook, sites), decodeField("sites", readSites, j))))))))
+  }
+
+  def parseSettings(borrow text: String): Result[String, Settings] = { decodeDocument(readSettings, text) }
+
+  property smallestSettings:
+    parseSettings("{\"database\":\"w.db\",\"sites\":[{\"name\":\"a\",\"url\":\"https://a.example/\"}]}") ===
+      Result.Ok[String, Settings](Settings("w.db", 60000, 10000, 2, "", [Site("a", "https://a.example/", 200, "")])) = by { refl }
+  property placeOfProblem:
+    parseSettings("{\"database\":\"w.db\",\"sites\":[{\"name\":\"a\",\"url\":\"example.com\"}]}") ===
+      Result.Err[String, Settings]("/sites/0/url: expected an address such as https://example.com/") = by { refl }
+}

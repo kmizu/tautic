@@ -73,7 +73,7 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [Sql](../../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbFold` | 2 つのデータベースに共通の、値、行、エラー |
 | [Records](../../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | 列名は完全一致。空の列名、重複、列数の不一致を拒否。引用符内の改行をまたいでもヘッダを 1 件目として数える。 |
 | [Json](../../stdlib/Json.taut) | `jsonParse`、`jsonParseBounded`、`jsonEncode`、`jObj`、`jArr`、`jDecimal`、`jScaled` | JSON を読み書きする。[JSON](#json)を参照。 |
-| [JsonDecode](../../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | JSON を自分の型に変換する。取得対象のキーの重複を拒否し、欠落と null を区別。エラー箇所は JSON Pointer で表示。 |
+| [JsonDecode](../../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeFieldOr`, `decodeOnly`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | JSON を自分の型に変換する。取得対象のキーの重複を拒否し、欠落と null を区別。`decodeFieldOr` は欠けた項目に既定の値を使い、`decodeOnly` は知らない項目を拒否する。エラー箇所は JSON Pointer で表示。 |
 | [Regex](../../stdlib/Regex.taut) | `regexChecked`、`regexOf`、`regexWholeOf`、`regexTest`、`regexFind`、`regexFindAll`、`regexReplace`、`regexSplit`、`regexGroup`、`regexNamed`、`regexEscape` | パターンで文字列を検索し、置き換える。[正規表現](#正規表現)を参照。 |
 
 ### 整列
