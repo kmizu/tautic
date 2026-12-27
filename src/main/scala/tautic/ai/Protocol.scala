@@ -149,7 +149,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
     val statementStr = params.field("statement").flatMap(_.asString).getOrElse("")
     if (statementStr.isEmpty) return Left(("RPC003", "Missing 'statement' parameter"))
 
-    Parser.parseExprString("<proof-goal>", statementStr, currentEnv.operators) match {
+    Parser.parseExprString("<proof-goal>", statementStr, currentEnv.operators, currentEnv.names) match {
       case Left(diag) => Left((diag.code, diag.message))
       case Right(surfaceExpr) =>
         val metaCtx = new MetaContext()
@@ -190,7 +190,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
       return Left(("RPC005", s"Proof state $stateId is already solved"))
     }
 
-    Parser.parseTacticString("<tactic-step>", tacticText, currentEnv.operators) match {
+    Parser.parseTacticString("<tactic-step>", tacticText, currentEnv.operators, currentEnv.names) match {
       case Left(diag) => Left((diag.code, diag.message))
       case Right(stmts) =>
         Tactics.runScript(currentEnv, node.proofState, stmts) match {
@@ -324,7 +324,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
     val tacticsList = params.field("tactics").flatMap(_.asArr).getOrElse(Nil).flatMap(_.asString)
     if (statementStr.isEmpty) break(Left(("RPC003", "Missing 'statement' parameter")))
 
-    val goalType: Term = Parser.parseExprString("<proveGoal>", statementStr, currentEnv.operators) match {
+    val goalType: Term = Parser.parseExprString("<proveGoal>", statementStr, currentEnv.operators, currentEnv.names) match {
       case Left(diag) => break(Left((diag.code, diag.message)))
       case Right(surfaceExpr) =>
         val metaCtx = new MetaContext()
@@ -343,7 +343,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
     var state = ProofState.initial(LocalCtx.empty, goalType, label = propertyName)
 
     for ((tacticStr, stepIdx) <- tacticsList.zipWithIndex) {
-      Parser.parseTacticString("<proveGoal-step>", tacticStr, currentEnv.operators) match {
+      Parser.parseTacticString("<proveGoal-step>", tacticStr, currentEnv.operators, currentEnv.names) match {
         case Left(diag) =>
           val sugs = state.currentGoal.map(ProofSearch.suggest(workingEnv, _)).getOrElse(Nil)
           break(
@@ -551,7 +551,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
       case None =>
         val stmtStr = stmtOpt.getOrElse("")
         if (stmtStr.isEmpty) return Left(("RPC003", "falsify requires either 'stateId' or 'statement'"))
-        Parser.parseExprString("<falsify>", stmtStr, currentEnv.operators) match {
+        Parser.parseExprString("<falsify>", stmtStr, currentEnv.operators, currentEnv.names) match {
           case Left(diag) => Left((diag.code, diag.message))
           case Right(surfaceExpr) =>
             val metaCtx = new MetaContext()
@@ -580,7 +580,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
         if (node.proofState.isSolved) {
           return Right(Json.obj("stateId" -> Json.Num(stateId), "isSolved" -> Json.Bool(true)))
         }
-        val usingParsed = usingStrs.map(s => Parser.parseExprString("<autoVerify-using>", s, currentEnv.operators))
+        val usingParsed = usingStrs.map(s => Parser.parseExprString("<autoVerify-using>", s, currentEnv.operators, currentEnv.names))
         usingParsed.collectFirst { case Left(d) => d } match {
           case Some(diag) => Left((diag.code, diag.message))
           case None =>
@@ -643,7 +643,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
   private def handleEval(params: Json): Either[(String, String), Json] = {
     val exprStr = params.field("expr").flatMap(_.asString).getOrElse("")
     if (exprStr.trim.isEmpty) return Left(("RPC010", "Missing 'expr' parameter"))
-    Parser.parseExprString("<rpc-eval>", exprStr, currentEnv.operators) match {
+    Parser.parseExprString("<rpc-eval>", exprStr, currentEnv.operators, currentEnv.names) match {
       case Left(diag) => Left((diag.code, diag.message))
       case Right(surfaceExpr) =>
         val metaCtx = new MetaContext()
@@ -830,7 +830,7 @@ object ProofSessionServer {
           case Right(reqJson) =>
             session.handleRequest(reqJson)
         }
-        writer.println(response.compact)
+        writer.println(tautic.syntax.LocalNames.written(response.compact))
       }
       line = reader.readLine()
     }

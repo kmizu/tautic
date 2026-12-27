@@ -57,7 +57,7 @@ Current limits:
 
 - `enum`, `case class`, operators and `mutual` blocks cannot be private. A `case class` field cannot share its name with a private declaration in the same file (`P091`).
 - `private` hides a name, not the definition. Proofs in other files can still unfold a public function that calls a private one.
-- Within a project, public names share one namespace. Two imported files that declare the same public name conflict even when one of them has an alias. Names from [packages](#packages) do not conflict.
+- Within a project, public names share one namespace. Two imported files that declare the same public name conflict even when one of them has an alias. Names from [packages](#packages) and from the standard library do not conflict.
 - `import Nat.{add}` leaves out the other names that `Nat.taut` declares, such as `mul` and the type `Nat`. Write `Nat.mul`, or list them. The names that `Nat.taut` itself imports stay visible.
 
 ## Packages
@@ -74,7 +74,7 @@ import csvkit.Table as T       // T.parse, T.Row, T.Row(1z, "a")
 - If two imported modules declare a name that you use, the error lists both (`E061`). Give one of them an alias and write `T.parse`.
 - An import shows what the module itself declares, not what it imports in turn.
 - A package sees only its own modules, the packages in its own manifest and the standard library, never your project.
-- Your project still shares one namespace with the standard library modules that it loads.
+- Declarations of a package or of your project come before those of the standard library with the same name. Write `List.length` for the one of the library.
 
 ## Operator declarations
 

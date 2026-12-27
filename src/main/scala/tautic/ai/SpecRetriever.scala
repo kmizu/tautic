@@ -130,7 +130,7 @@ object SpecRetriever {
           val score = (0.55 * precision + 0.45 * recall) + eqBonus + simpBonus - arityPenalty
           if (score > 0.2) {
             val sig = AiDiagnostics.compactShow(defEntry.ty, Nil, 160)
-            candidates += RetrievedSpec(name, sig, score, isEq)
+            candidates += RetrievedSpec(LocalNames.written(name), sig, score, isEq)
           }
         }
       }
@@ -146,7 +146,7 @@ object SpecRetriever {
     for ((name, defEntry) <- env.declared.defs if defEntry.isProperty && defEntry.axiomsUsed.isEmpty &&
          !LocalNames.isLocal(name)) {
       val sig = AiDiagnostics.compactShow(defEntry.ty, Nil, 180)
-      val nameLower = name.toLowerCase
+      val nameLower = LocalNames.written(name).toLowerCase
       val sigLower = sig.toLowerCase
       var score = 0.0
       for (tok <- qTokens) {
@@ -158,7 +158,7 @@ object SpecRetriever {
         val (_, body) = peelPiBody(defEntry.ty)
         val (head, args) = Term.splitApps(body)
         val isEq = head == Term.Ind("Eq") && args.length == 3
-        out += RetrievedSpec(name, sig, score, isEq)
+        out += RetrievedSpec(LocalNames.written(name), sig, score, isEq)
       }
     }
     out.result().sortBy(s => (-s.score, s.name)).take(limit)
@@ -224,10 +224,10 @@ object SpecRetriever {
     for (ln <- localNames) consider(ln, Some("local"))
     for ((bName, bSig) <- builtins) consider(bName, Some(bSig))
     for ((defName, defEntry) <- env.declared.defs if !LocalNames.isLocal(defName)) {
-      consider(defName, Some(AiDiagnostics.compactShow(defEntry.ty, Nil, 100)))
+      consider(LocalNames.written(defName), Some(AiDiagnostics.compactShow(defEntry.ty, Nil, 100)))
     }
     for ((indName, indEntry) <- env.declared.inductives) {
-      consider(indName, Some(s"inductive $indName"))
+      consider(LocalNames.written(indName), Some(s"inductive $indName"))
       for (ctor <- indEntry.constructors) {
         consider(ctor.name, Some(s"$indName.${ctor.name}"))
       }

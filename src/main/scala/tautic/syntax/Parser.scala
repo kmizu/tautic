@@ -66,7 +66,7 @@ object Parser {
   def parseExprString(file: String, source: String, operators: Map[String, Operator]): Either[Diagnostic, SurfaceExpr] =
     parseExprString(file, source, operators, LocalNames.none)
 
-  private def parseExprString(file: String, source: String, operators: Map[String, Operator],
+  private[tautic] def parseExprString(file: String, source: String, operators: Map[String, Operator],
                               names: LocalNames, place: Pos => Pos = identity): Either[Diagnostic, SurfaceExpr] =
     Lexer.tokenize(file, source).flatMap(SymbolOperators.resolve(_, operators)).flatMap { tokens =>
       val placed = tokens.map(t => t.copy(span = t.span.copy(start = place(t.span.start), end = place(t.span.end))))
@@ -80,9 +80,10 @@ object Parser {
   def parseTacticString(file: String, source: String): Either[Diagnostic, List[TacticStmt]] =
     parseTacticString(file, source, Map.empty)
 
-  def parseTacticString(file: String, source: String, operators: Map[String, Operator]): Either[Diagnostic, List[TacticStmt]] =
+  def parseTacticString(file: String, source: String, operators: Map[String, Operator],
+                        names: LocalNames = LocalNames.none): Either[Diagnostic, List[TacticStmt]] =
     Lexer.tokenize(file, source).flatMap(SymbolOperators.resolve(_, operators)).flatMap { tokens =>
-      val state = new ParserState(tokens, operators)
+      val state = new ParserState(names.resolve(tokens), operators, names)
       state.parseTacticListUntil(TokenKind.Eof)
     }
 

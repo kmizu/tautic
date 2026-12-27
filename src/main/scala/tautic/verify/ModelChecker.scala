@@ -18,6 +18,16 @@ enum ModelCheckMode {
     case Always(pred) => Some(pred)
   }
 
+  /** The same check with the predicate's name as the checked file means it. */
+  private[verify] def in(env: ElabEnv): ModelCheckMode = {
+    def global(t: Term) = t match { case Term.Const(n) => Term.Const(env.names.global(n)); case _ => t }
+    this match {
+      case Safety       => Safety
+      case Reach(pred)  => Reach(global(pred))
+      case Always(pred) => Always(global(pred))
+    }
+  }
+
   private[verify] def label: String = this match {
     case Safety    => "safety"
     case Reach(_)  => "reach"
@@ -72,8 +82,9 @@ object ModelChecker {
     else {
       for {
         meta <- findMachine(env, machineNameOpt)
-        _ <- mode.predicate.fold[Either[String, Unit]](Right(()))(validatePredicate(env.kernelEnv, meta, _))
-      } yield runBfs(env.kernelEnv, meta, mode, maxDepth, maxStates, maxArgumentTuples)
+        named = mode.in(env)
+        _ <- named.predicate.fold[Either[String, Unit]](Right(()))(validatePredicate(env.kernelEnv, meta, _))
+      } yield runBfs(env.kernelEnv, meta, named, maxDepth, maxStates, maxArgumentTuples)
     }
   }
 
@@ -101,7 +112,7 @@ object ModelChecker {
 
   private def findMachine(env: ElabEnv, name: Option[String]): Either[String, MachineMeta] = {
     val machines = MachineDiscovery.discoverMachines(env)
-    name.fold(machines.headOption)(requested => machines.find(_.name == requested)).toRight {
+    name.fold(machines.headOption)(requested => machines.find(_.name == env.names.global(requested))).toRight {
       val available = if (machines.isEmpty) "(none)" else machines.map(_.name).mkString(", ")
       s"No verified 'machine' found${name.fold("")(n => s" named '$n'")}. Available: $available"
     }

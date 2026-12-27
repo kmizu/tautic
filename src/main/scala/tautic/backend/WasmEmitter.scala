@@ -2,7 +2,7 @@ package tautic.backend
 
 import java.nio.charset.StandardCharsets.UTF_8
 import scala.collection.mutable
-import tautic.extract.{ExtractedExpr, ExtractedModule}
+import tautic.extract.{ExtractedExpr, ExtractedModule, SourceNames}
 import tautic.extract.ExtractedExpr.*
 
 /** WebAssembly reference-types ABI. All source values are externref. Only
@@ -24,7 +24,8 @@ private[tautic] object WasmEmitter {
     def bytes: Bytes = Vector(0x60) ++ uint(arity) ++ Vector.fill(arity)(Ref) ++ Vector(1, result)
   }
 
-  def emit(module: ExtractedModule): Array[Byte] = {
+  def emit(extracted: ExtractedModule): Array[Byte] = {
+    val module = SourceNames.plain(extracted)
     val functions = mutable.ArrayBuffer.from(module.defDecls.map(d =>
       Function(d.name, d.valueParams.map(_._1), d.body)))
     val indices = functions.zipWithIndex.map((f, i) => f.label -> i).toMap

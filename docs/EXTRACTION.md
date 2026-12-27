@@ -42,6 +42,8 @@ object VerifiedSorting {
 }
 ```
 
+A function that shares its name with one of the standard library keeps that name in the generated code. If the code needs both, yours gets the suffix `_own`, as in `length_own`.
+
 ## Extraction Targets
 
 ### 1. Scala 3 (`--target scala3`)

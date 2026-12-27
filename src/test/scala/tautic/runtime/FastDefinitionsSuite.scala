@@ -59,8 +59,8 @@ class FastDefinitionsSuite extends FunSuite {
       |def sha256(bytes: List[BigInt]): List[BigInt] = { 7z :: bytes }
       |""".stripMargin
 
-  private def assertKept(env: ElabEnv): Unit = {
-    assert(env.kernelEnv.defs("sha256").groundOnly)
+  private def assertKept(env: ElabEnv, name: String = "sha256$own$"): Unit = {
+    assert(env.kernelEnv.defs(name).groundOnly)
     assertEquals(FastDefinitions.evaluator(env).keySet, Set.empty[String])
     assertEquals(FastDefinitions.methods(env), Map.empty[String, String])
   }
@@ -79,7 +79,8 @@ class FastDefinitionsSuite extends FunSuite {
       assertKept(check("import Hash.*", dir))
       Files.delete(hash)
       Files.copy(Path.of("stdlib/Bits.taut"), bits)
-      assertKept(check("import Bits.*\nimport Hash.*", dir))
+      // Here only Bits is the program's: this sha256 is that of the library.
+      assertKept(check("import Bits.*\nimport Hash.*", dir), "sha256")
     } finally {
       Files.deleteIfExists(hash)
       Files.deleteIfExists(bits)

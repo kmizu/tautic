@@ -178,7 +178,7 @@ class OperatorSuite extends FunSuite {
       def load(s: String) = SurfaceModules.resolve(file.toString, s, paths, cache = dir.resolve("idx"))
       for (selector <- List("*", "add", "⊕", "{⊕}", "{add}")) {
         val src = s"import Prelude.* import Ops.$selector property ok: 1z⊕2z === add(1z,2z) = by { refl }"
-        assertEquals(good(load(src)).visible("add").symbol, Some("⊕"))
+        assertEquals(good(load(src)).visible("add$own$").symbol, Some("⊕"))
         good(Elaborator.checkSource(file.toString, src, ElabEnv(searchPaths = paths)))
       }
       val client = "import Ops.* def result = { 1z⊕2z }"

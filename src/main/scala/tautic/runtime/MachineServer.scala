@@ -38,7 +38,7 @@ object MachineServer {
   ): Either[String, MachineServer] = {
     val discovered = discoverMachines(env)
     val metaOpt = machineNameOpt match {
-      case Some(reqName) => discovered.find(_.name == reqName)
+      case Some(reqName) => discovered.find(_.name == env.names.global(reqName))
       case None          => discovered.headOption
     }
     val meta = metaOpt match {
