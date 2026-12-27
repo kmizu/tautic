@@ -69,12 +69,13 @@ The check infers a lot, so the proof does not cover it directly. Its output is c
 - no block is freed twice
 - when a program (a function without parameters) returns, the only blocks left are those of its result
 
-`sbt verifyLean` runs the second checker on the standard library and the examples. It accepts all 1,230 functions that the proof covers, and Scala and Lean agree on these and on thousands of altered copies, about half of which break a rule.
+`sbt verifyLean` runs the second checker on the standard library and the examples. It accepts all functions that the proof covers, more than 1,600, and Scala and Lean agree on these and on thousands of altered copies, about half of which break a rule.
 
 The proof does not cover everything yet:
 
-- 387 functions use function values or `Rc`, which the model does not have.
-- The translation from the compiler's code to the model and the generation of LLVM IR are tested, not proved. The model frees variables at the end of their scope, while the compiler can free them earlier, before a tail call.
+- 5 functions use `Rc` or a local function that refers to a borrowed value. The model has neither.
+- Other function values are translated to constructors that hold what the function keeps. If a function that runs only once is called through a borrow, the model stops there. So only the first check excludes a second call of such a function.
+- The translation from the compiler's code to the model, including that of function values, and the generation of LLVM IR are tested, not proved. The model frees variables at the end of their scope, while the compiler can free them earlier, before a tail call.
 - The second checker runs in `verifyLean`, not when you compile your own program.
 
 ## What the result means

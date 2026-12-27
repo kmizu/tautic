@@ -409,6 +409,9 @@ def lends (C : Ctx) (M : List Path) : Arg → Bool
   | .lend x => checkLend C M x
   | _ => true
 
+/-- The places of both lists. Each branch repeats the places from before it, which count only once. -/
+def join (A B : List Path) : List Path := A.filter (!B.contains ·) ++ B
+
 mutual
 /-- Returns the places that `e` may have moved, together with `M`. `sig` has the flags of the functions. -/
 def check (sig : List (List Bool)) (C : Ctx) (M : List Path) : Exp → Option (List Path)
@@ -434,7 +437,7 @@ def check (sig : List (List Bool)) (C : Ctx) (M : List Path) : Exp → Option (L
 /-- After the branches, a place counts as moved if one of them moved it. -/
 def checks (sig : List (List Bool)) (C : Ctx) (M : List Path) (p : Path) : Branches → Option (List Path)
   | .nil => some M
-  | .cons n b r => do some ((← check sig (C.fields p n) M b) ++ (← checks sig C M p r))
+  | .cons n b r => do some (join (← check sig (C.fields p n) M b) (← checks sig C M p r))
 end
 
 def Prog.sig (P : Prog) : List (List Bool) := P.defs.map (·.owned)
