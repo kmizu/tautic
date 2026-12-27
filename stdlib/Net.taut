@@ -62,6 +62,15 @@ object Net {
     netStartTlsWith(connection, host, "", timeout)
   }
 
+  /** Makes the connections private that a listener accepts after this. `certificate` is a PEM text with the
+   *  certificate of the server and then those between it and an authority, and `key` is one with its private key.
+   *  A wrong one gives "invalid". Call it again to use a new certificate, which leaves open connections alone.
+   *  Clients cannot hold up `netAccept`: the two sides agree on the keys while `netReady` or `netRead` wait for
+   *  the first bytes, and a client that does not know TLS makes the first `netRead` fail. */
+  def netServeTls(borrow listener: Listener, own certificate: String, own key: String): AppIO[Result[String, Unit]] = {
+    AppIO.Host[Result[String, Unit]](HostOp.ServeTls(listener.socket, certificate, key), (r: HostReply) => AppIO.Pure[Result[String, Unit]](doneReply(r)))
+  }
+
   /** Starts to connect and returns at once, so that a program can open many connections at the same time.
    *  With `secure`, the connection also becomes private, as after `netStartTlsWith`. The timeout is for all of it.
    *  `netReady` reports the connection in `writing` when this is over, also after a failure. Then call

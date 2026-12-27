@@ -553,6 +553,14 @@ object Simulation {
         if (count < 0 || 65536 < count) simFails(world, "invalid")
         else SimStep.Reply(HostReply.Data(bytesOf(simCounting(bigIntToNat(count), []))), world)
       case HostOp.Connect(host, port, _) => simConnect(world, host, port)
+      // A client of a simulated computer sends the same bytes with and without TLS.
+      case HostOp.ServeTls(socket, _, _) => simListenerOf(world.listeners, socket) match {
+        case Option.Some(_) => SimStep.Reply(replyDone, world)
+        case Option.None => simTalkOf(world.open, socket) match {
+          case Option.Some(_) => simFails(world, "failed")
+          case Option.None => simAbsent(world, socket)
+        }
+      }
       case HostOp.Dial(host, port, _, _, _) => simDial(world, host, port)
       case HostOp.Dialed(socket) => simDialed(world, socket)
       case HostOp.Listen(host, port) => simListen(world, host, port)

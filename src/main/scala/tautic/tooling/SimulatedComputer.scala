@@ -168,6 +168,9 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
       talk.received.writeBytes(bytes)
       Reply.of(bytes.length.toString)
     }
+    // A client sends the same bytes with and without TLS.
+    case ("ServeTls", List(socket: String, _, _)) =>
+      if (socket.toIntOption.exists(listeners.contains)) Reply.of() else talking(socket)(_ => Reply.failed("failed"))
     case ("Ready", List(reading: String, writing: String, timeout: String)) =>
       def split(ids: String) = ids.split(",").toList.filter(_.nonEmpty)
       def listener(id: String) = id.toIntOption.flatMap(listeners.get)

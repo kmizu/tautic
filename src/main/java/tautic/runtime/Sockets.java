@@ -35,6 +35,8 @@ final class Sockets {
   private static final ConcurrentHashMap<Long, Dial> DIALS = new ConcurrentHashMap<>();
   /** The selectors of `ready` that wait for a dialed connection, too. */
   private static final Set<Selector> WAITING = ConcurrentHashMap.newKeySet();
+  /** What the listeners with TLS give to their connections. */
+  private static final ConcurrentHashMap<Long, javax.net.ssl.SSLContext> SERVERS = new ConcurrentHashMap<>();
   private static final AtomicLong NEXT = new AtomicLong(1);
 
   private Sockets() {}
@@ -160,7 +162,12 @@ final class Sockets {
       listener.register(selector, SelectionKey.OP_ACCEPT);
       while (true) {
         SocketChannel channel = listener.accept();
-        if (channel != null) return connected(channel);
+        if (channel != null) {
+          String[] opened = connected(channel);
+          var server = SERVERS.get(id);
+          if (server != null) PRIVATE.put(Long.parseLong(opened[0]), new Tls(channel, server));
+          return opened;
+        }
         await(selector, until);
       }
     } catch (ClosedSelectorException e) {
@@ -197,8 +204,10 @@ final class Sockets {
     if (tls != null) {
       int at = tls.send(bytes, 0);
       if (at < bytes.length) try (Selector selector = Selector.open()) {
-        channel.register(selector, SelectionKey.OP_WRITE);
-        while ((at += tls.send(bytes, at)) < bytes.length) await(selector, until);
+        while ((at += tls.send(bytes, at)) < bytes.length) {
+          channel.register(selector, tls.writes());
+          await(selector, until);
+        }
       }
       return;
     }
@@ -232,6 +241,13 @@ final class Sockets {
     }
     if (PRIVATE.putIfAbsent(id, tls) != null) throw new Failure("invalid");
     if (!OPEN.containsKey(id)) PRIVATE.remove(id);
+  }
+
+  /** Makes the connections private that a listener accepts from now on. */
+  static void serveTls(long id, String certificate, String key) throws Failure {
+    find(id, ServerSocketChannel.class);
+    SERVERS.put(id, Tls.server(certificate, key));
+    if (!OPEN.containsKey(id)) SERVERS.remove(id);
   }
 
   private static Tls secure(SocketChannel channel, String host, String roots, long until, Selector selector) throws IOException, Failure {
@@ -368,7 +384,7 @@ final class Sockets {
           dialing = false;
           for (int w = 0; w < 2; w++) for (String id : ids[w]) {
             if (dialing(id) != null) dialing = true;
-            else register(channel(id), w == 0, selector);
+            else register(channel(id), w == 0 || greeting(id), selector);
           }
         }
         boolean now = false;
@@ -381,6 +397,13 @@ final class Sockets {
         // The bytes can be a part of a record, which is of no use to the program yet.
         java.util.HashSet<String> arrived = new java.util.HashSet<>();
         for (String id : ids[0]) if (channel(id) != null && secure(id) != null && secure(id).arrived()) now |= arrived.add(id);
+        // A server has to wait for the client before it can send.
+        java.util.HashSet<String> greeting = new java.util.HashSet<>(), greeted = new java.util.HashSet<>();
+        for (String id : ids[1]) if (greeting(id)) {
+          secure(id).arrived();
+          if (greeting(id)) greeting.add(id);
+          else now |= greeted.add(id);
+        }
         long left = end == Long.MAX_VALUE ? 0 : end - System.nanoTime() / 1_000_000;
         if (now || (end != Long.MAX_VALUE && left <= 0)) selector.selectNow();
         else selector.select(left);
@@ -392,6 +415,10 @@ final class Sockets {
           }
           if (w == 0 && secure(id) != null) {
             if (arrived.contains(id)) ready.add(id);
+            continue;
+          }
+          if (w == 1 && (greeting.contains(id) || greeted.contains(id))) {
+            if (greeted.contains(id)) ready.add(id);
             continue;
           }
           SelectionKey key = channel.keyFor(selector);
@@ -422,6 +449,10 @@ final class Sockets {
     try { return OPEN.get(Long.parseLong(id)); } catch (NumberFormatException e) { return null; }
   }
 
+  private static boolean greeting(String id) {
+    Tls tls = channel(id) == null ? null : secure(id);
+    return tls != null && tls.greeting();
+  }
   private static Tls secure(String id) { return PRIVATE.get(Long.parseLong(id)); }
 
   static void close(long id) throws IOException, Failure {
@@ -432,6 +463,7 @@ final class Sockets {
     }
     SelectableChannel channel = OPEN.remove(id);
     if (channel == null) throw new Failure("closed");
+    SERVERS.remove(id);
     Tls tls = PRIVATE.remove(id);
     if (tls != null) tls.goodbye();
     channel.close();

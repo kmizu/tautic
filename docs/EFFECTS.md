@@ -278,6 +278,7 @@ def main: AppIO[Unit] = {
 | `netWriteSome(connection, bytes)` | `BigInt`: how many bytes were sent without waiting |
 | `netReady(reading, writing, timeout)` | `List[BigInt]`: the sockets that can be used without waiting, among two lists of `connection.socket` and `listener.socket` |
 | `netStartTls(connection, host, timeout)` | `Unit`, after the connection became private. See [TLS](#tls). |
+| `netServeTls(listener, certificate, key)` | `Unit`. The connections accepted after this are private. See [TLS](#tls). |
 | `netClose(connection)`, `netStop(listener)` | No result |
 
 A timeout is in milliseconds, and 0 sets no limit. Every result is a `Result[String, ...]` whose error is one of these texts on every system: `timeout`, `refused`, `unknown host`, `unreachable`, `in use`, `denied`, `closed`, `invalid`, `untrusted`, `unavailable`, `failed`. [Sockets.taut](../stdlib/Sockets.taut) explains them.
@@ -322,7 +323,16 @@ Programs use the TLS of the system, so its updates also protect them. TLS 1.2 is
 | LLVM on Windows | Schannel | Those of the system |
 | JAR and `tautic run` | Java | Those of Java |
 
-Only the client side is supported. A public server needs a proxy such as nginx in front of it.
+A server calls `netServeTls` once, after `netListen`:
+
+```tautic
+val private <- netServeTls(listener, certificate, key)
+```
+
+- `certificate` is a PEM text with the certificate of the server and then those between it and an authority, which is what Let's Encrypt calls `fullchain.pem`. `key` is one with the private key, without a password, that begins with `-----BEGIN PRIVATE KEY-----`. If they are wrong or do not belong together, the result is `invalid`.
+- To renew a certificate, call it again. Connections that are open stay so. After `invalid`, the old certificate stays in use.
+- A slow or silent client does not hold up the others. The client and the server agree on the keys while `netReady` or `netRead` wait for the first bytes. A client that does not know TLS makes the first `netRead` fail.
+- LLVM programs on macOS and Windows cannot serve TLS yet and get `unavailable`. There, put a proxy such as nginx in front, or use a JAR.
 
 ## Simulating a whole computer
 

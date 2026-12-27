@@ -140,6 +140,7 @@ object HostTalk {
       opened match {
         case Result.Err(e) => printLine(e)
         case Result.Ok(door) => do {
+          val private <- netServeTls(door, "certificate", "key")
           val ready <- netReady([door.socket], [], 10)
           val came <- netAccept(door, 10)
           val nobody <- netAccept(door, 250)
@@ -154,6 +155,7 @@ object HostTalk {
               val back <- netWrite(guest, textBytes("bye"), 0)
               netClose(guest)
               val late <- netRead(guest, 100, 0)
+              printLine((private match { case Result.Err(e) => e case Result.Ok(_) => "private" }))
               printLine(guest.peer ++ " " ++ ids(both) ++ " " ++ said(words) ++ " " ++ said(late))
             }
           }

@@ -6,11 +6,17 @@ import java.nio.ByteBuffer;
 import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
 import java.security.KeyStore;
+import java.security.PrivateKey;
+import java.security.Signature;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
+import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.Arrays;
+import java.util.Base64;
+import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLEngine;
 import javax.net.ssl.SSLEngineResult;
@@ -19,7 +25,7 @@ import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.TrustManagerFactory;
 
-/** The client side of TLS on a channel that does not block. {@code tls.c} and {@code net.c} do the same for
+/** TLS on a channel that does not block. {@code tls.c} and {@code net.c} do the same for
  *  native programs, and explain {@code owed}. No method waits. */
 final class Tls {
   private static final byte[] NONE = new byte[0];
@@ -28,6 +34,8 @@ final class Tls {
   // Encrypted bytes that have arrived and that have to leave, and plain ones for the program. All are ready to be read.
   private ByteBuffer in = ByteBuffer.allocate(0), out = ByteBuffer.allocate(0), plain = ByteBuffer.allocate(0);
   private boolean ended;
+  // Whether a server has not agreed on the keys with the client yet. A client does that before the program uses it.
+  private boolean greeting;
   private Sockets.Failure broken;
   private boolean owed;
   private byte last;
@@ -60,6 +68,61 @@ final class Tls {
     } catch (GeneralSecurityException | IOException e) {
       throw new Sockets.Failure("failed");
     }
+  }
+
+  /** The side of a server. */
+  Tls(SocketChannel channel, SSLContext context) {
+    this.channel = channel;
+    engine = context.createSSLEngine();
+    engine.setUseClientMode(false);
+    engine.setEnabledProtocols(new String[] { "TLSv1.3", "TLSv1.2" });
+    greeting = true;
+  }
+
+  /** What a server with these certificates, its own first, and this key needs. Both are PEM texts. */
+  static SSLContext server(String certificate, String key) throws Sockets.Failure {
+    try {
+      Certificate[] chain = CertificateFactory.getInstance("X.509")
+        .generateCertificates(new ByteArrayInputStream(certificate.getBytes(StandardCharsets.UTF_8))).toArray(Certificate[]::new);
+      String begin = "-----BEGIN PRIVATE KEY-----";
+      int from = key.indexOf(begin), to = key.indexOf("-----END PRIVATE KEY-----");
+      if (chain.length == 0 || from < 0 || to < from) throw new Sockets.Failure("invalid");
+      var bytes = new PKCS8EncodedKeySpec(Base64.getMimeDecoder().decode(key.substring(from + begin.length(), to)));
+      PrivateKey secret = KeyFactory.getInstance(chain[0].getPublicKey().getAlgorithm()).generatePrivate(bytes);
+      check(secret, chain[0]);
+      KeyStore store = KeyStore.getInstance("PKCS12");
+      store.load(null, null);
+      store.setKeyEntry("server", secret, new char[0], chain);
+      KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+      keys.init(store, new char[0]);
+      SSLContext context = SSLContext.getInstance("TLS");
+      context.init(keys.getKeyManagers(), null, null);
+      return context;
+    } catch (GeneralSecurityException | IOException | IllegalArgumentException e) {
+      throw new Sockets.Failure("invalid");
+    }
+  }
+
+  /** Fails if the key does not belong to the certificate. */
+  private static void check(PrivateKey key, Certificate certificate) throws GeneralSecurityException {
+    String algorithm = switch (key.getAlgorithm()) {
+      case "RSA" -> "SHA256withRSA";
+      case "EC" -> "SHA256withECDSA";
+      default -> key.getAlgorithm();
+    };
+    Signature signature = Signature.getInstance(algorithm);
+    signature.initSign(key);
+    signature.update(NONE);
+    byte[] signed = signature.sign();
+    signature.initVerify(certificate.getPublicKey());
+    signature.update(NONE);
+    if (!signature.verify(signed)) throw new GeneralSecurityException("another key");
+  }
+
+  synchronized boolean greeting() { return greeting && broken == null; }
+  /** What to wait for before sending more. */
+  synchronized int writes() {
+    return greeting && !out.hasRemaining() ? java.nio.channels.SelectionKey.OP_READ : java.nio.channels.SelectionKey.OP_WRITE;
   }
 
   private void fail(IOException e) {
@@ -156,10 +219,14 @@ final class Tls {
         answer();
         // Answers to the server. If they do not leave now, they leave with the next bytes.
         flush();
+        if (greeting && engine.getHandshakeStatus() == HandshakeStatus.NOT_HANDSHAKING && !engine.getSession().getProtocol().equals("NONE"))
+          greeting = false;
         if (!more && !fill()) break;
       }
     } catch (IOException e) {
       fail(e);
+      // The last bytes tell the client about the failure.
+      if (greeting) try { answer(); flush(); } catch (IOException again) { /* The first failure counts. */ }
     }
     return plain.hasRemaining() || ended || broken != null;
   }
@@ -175,7 +242,9 @@ final class Tls {
 
   /** Sends bytes from `at` and returns how many the program must not send again. */
   synchronized int send(byte[] bytes, int at) throws Sockets.Failure {
+    if (greeting) arrived();
     check();
+    if (greeting) return 0;
     int done = at;
     try {
       if (!flush() || at == bytes.length) return 0;

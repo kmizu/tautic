@@ -81,8 +81,9 @@ static int taut_tls_arrived(taut_tls *t, taut_fd fd) {
   while (!taut_buffer_size(&t->plain) && !t->ended && !t->broken) {
     int r = taut_tls_open(t);
     if (r == TLS_ENDED) t->ended = 1;
-    /* Answers to the server. If they do not leave now, they leave with the next bytes. */
-    if (r != TLS_FAILED) taut_tls_flush(t, fd);
+    /* Answers to the other side. If they do not leave now, they leave with the next bytes.
+     * If the handshake fails, they tell a client why. */
+    if (r != TLS_FAILED || !t->ready) taut_tls_flush(t, fd);
     if (r == TLS_MORE && !taut_tls_fill(t, fd)) break;
   }
   return taut_buffer_size(&t->plain) || t->ended || t->broken;
@@ -93,7 +94,9 @@ static int taut_tls_arrived(taut_tls *t, taut_fd fd) {
 static size_t taut_tls_send(taut_tls *t, taut_fd fd, const char *text, size_t n) {
   const uint8_t *p = (const uint8_t *)text;
   size_t done = 0;
-  if (t->broken || !taut_tls_flush(t, fd) || !n) return 0;
+  /* A server has to wait for the client first. */
+  if (!t->ready) taut_tls_arrived(t, fd);
+  if (t->broken || !t->ready || !taut_tls_flush(t, fd) || !n) return 0;
   if (t->owed) {
     if (*p != t->last) { taut_tls_fail(t, "failed"); return 0; }
     t->owed = 0;
@@ -140,14 +143,14 @@ typedef struct taut_dial {
   uint8_t done, owners;
   struct taut_dial *next;
 } taut_dial;
-/* Until a dialed connection exists, `fd` is INVALID_SOCKET. */
-typedef struct { taut_fd fd; taut_tls *tls; taut_dial *dial; int64_t turn; uint32_t users; uint8_t open, closing; } taut_socket;
+/* Until a dialed connection exists, `fd` is INVALID_SOCKET. `server` is what a listener with TLS gives to its connections. */
+typedef struct { taut_fd fd; taut_tls *tls; void *server; taut_dial *dial; int64_t turn; uint32_t users; uint8_t open, closing, listening; } taut_socket;
 static taut_lock taut_net = TAUT_LOCK_INIT;
 static taut_socket *taut_sockets;
 static uint32_t *taut_free_sockets;
 static size_t taut_socket_count, taut_socket_cap, taut_free_count;
 
-static int64_t taut_net_add(taut_fd fd, taut_dial *dial) {
+static int64_t taut_net_add(taut_socket socket) {
   size_t i = SOCKETS;
   int64_t id = -1;
   LOCK(&taut_net);
@@ -164,11 +167,14 @@ static int64_t taut_net_add(taut_fd fd, taut_dial *dial) {
   }
   if (i < SOCKETS) {
     taut_socket *s = &taut_sockets[i];
-    *s = (taut_socket){ .fd = fd, .dial = dial, .turn = s->turn + 1, .open = 1 };
+    socket.turn = s->turn + 1;
+    socket.open = 1;
+    *s = socket;
     id = s->turn * SOCKETS + (int64_t)i;
   }
   UNLOCK(&taut_net);
-  if (id < 0 && fd != INVALID_SOCKET) close_fd(fd);
+  if (id < 0 && socket.fd != INVALID_SOCKET) close_fd(socket.fd);
+  if (id < 0 && socket.tls) taut_tls_free(socket.tls);
   return id;
 }
 /* The caller holds the lock. */
@@ -190,6 +196,7 @@ static void taut_net_free(taut_socket *s) {
   }
   if (s->fd != INVALID_SOCKET) close_fd(s->fd);
   if (s->dial) taut_dial_drop(s->dial);
+  if (s->server) taut_tls_server_free(s->server);
   s->closing = 0;
   taut_free_sockets[taut_free_count++] = (uint32_t)(s - taut_sockets);
 }
@@ -334,8 +341,8 @@ static V taut_net_peer(taut_fd fd) {
 }
 
 /* The operations return NULL and set `out`, or return the reason for the failure. */
-static const char *taut_net_opened(taut_fd fd, V second, V *out) {
-  int64_t id = taut_net_add(fd, NULL);
+static const char *taut_net_opened(taut_socket socket, V second, V *out) {
+  int64_t id = taut_net_add(socket);
   if (id < 0) { taut_drop(second); return "failed"; }
   *out = taut_cons(taut_str_from_z(WORD(id)), taut_cons(second, WORD(taut_tag_nil)));
   return NULL;
@@ -377,7 +384,7 @@ static const char *taut_net_connect(V host, V port, V wait, V *out) {
   taut_fd fd;
   const char *reason = port == WORD(0) ? "invalid" : taut_net_name(host, port, name, &number);
   if (!reason) reason = taut_net_reach(name, number, until, TAUT_NONE, &fd);
-  return reason ? reason : taut_net_opened(fd, taut_net_peer(fd), out);
+  return reason ? reason : taut_net_opened((taut_socket){ .fd = fd }, taut_net_peer(fd), out);
 }
 static const char *taut_net_listen(V host, V port, V *out) {
   char name[256];
@@ -410,7 +417,7 @@ static const char *taut_net_listen(V host, V port, V *out) {
     return reason;
   }
   unsigned p = ntohs(bound.ss_family == AF_INET6 ? ((struct sockaddr_in6 *)&bound)->sin6_port : ((struct sockaddr_in *)&bound)->sin_port);
-  return taut_net_opened(fd, taut_str_from_z(WORD(p)), out);
+  return taut_net_opened((taut_socket){ .fd = fd, .listening = 1 }, taut_str_from_z(WORD(p)), out);
 }
 static const char *taut_net_accept(V id, V wait, V *out) {
   int64_t until = taut_net_until(wait);
@@ -426,10 +433,26 @@ static const char *taut_net_accept(V id, V wait, V *out) {
     /* Another thread can be faster, and a client can give up before it is accepted. */
     if (!taut_net_later(e) && e != NET(ECONNABORTED)) reason = taut_net_is_open(id) ? taut_net_reason(e) : "closed";
   }
+  int ok = reason || taut_net_prepare(got);
+  tls = NULL;
+  if (!reason && ok) {
+    LOCK(&taut_net);
+    void *server = taut_sockets[((int64_t)id >> 1) % SOCKETS].server;
+    if (server) {
+      if (!(tls = calloc(1, sizeof *tls))) abort();
+      tls->lock = (taut_lock)TAUT_LOCK_INIT;
+      ok = taut_tls_serve(tls, server);
+    }
+    UNLOCK(&taut_net);
+  }
   taut_net_leave(id);
   if (reason) return reason;
-  if (!taut_net_prepare(got)) { close_fd(got); return "failed"; }
-  return taut_net_opened(got, taut_net_peer(got), out);
+  if (!ok) {
+    if (tls) taut_tls_free(tls);
+    close_fd(got);
+    return "failed";
+  }
+  return taut_net_opened((taut_socket){ .fd = got, .tls = tls }, taut_net_peer(got), out);
 }
 static const char *taut_net_receive(V id, V limit, V wait, V *out) {
   enum { ROOM = 65536 };
@@ -475,10 +498,11 @@ static const char *taut_net_send(V id, V bytes, V wait) {
     LOCK(&tls->lock);
     size_t n = taut_tls_send(tls, fd, s.p, s.n);
     reason = tls->broken;
+    int events = tls->ready || taut_buffer_size(&tls->out) ? POLLOUT : POLLIN;
     UNLOCK(&tls->lock);
     s.p += n;
     s.n -= n;
-    if (!reason && s.n) reason = taut_net_wait(fd, POLLOUT, until, id);
+    if (!reason && s.n) reason = taut_net_wait(fd, events, until, id);
   }
   while (!reason && s.n) {
     int64_t n = send(fd, s.p, s.n > 1 << 30 ? 1 << 30 : (int)s.n, MSG_NOSIGNAL);
@@ -555,6 +579,30 @@ static const char *taut_net_start_tls(V id, V host, V roots, V wait) {
   return reason;
 }
 
+/* Makes the connections private that a listener accepts from now on. */
+static const char *taut_net_serve_tls(V id, V certificate, V key) {
+  taut_str c = taut_str_of(certificate), k = taut_str_of(key);
+  void *server = NULL, *before = NULL;
+  const char *reason = NULL;
+  LOCK(&taut_net);
+  taut_socket *s = taut_net_find(id);
+  if (!s || !s->listening) reason = s ? "failed" : "closed";
+  UNLOCK(&taut_net);
+  if (!reason) reason = taut_tls_server((const char *)c.p, c.n, (const char *)k.p, k.n, &server);
+  if (reason) return reason;
+  LOCK(&taut_net);
+  s = taut_net_find(id);
+  if (s) {
+    before = s->server;
+    s->server = server;
+  }
+  UNLOCK(&taut_net);
+  if (!s) before = server;
+  /* The connections that exist keep what they need of it. */
+  if (before) taut_tls_server_free(before);
+  return s ? NULL : "closed";
+}
+
 /* `Dial` returns a number at once, and a thread looks up the host, connects and starts TLS. Nothing can
  * interrupt a lookup, so whoever asks for the state of a dialed socket ends it when its time is over. */
 enum { DIALERS = 64 };
@@ -625,7 +673,7 @@ static const char *taut_net_dial(V host, V port, V secure, V roots, V wait, V *o
   d->secure = secure == WORD(taut_tag_true);
   d->until = until;
   d->owners = 2;
-  int64_t id = taut_net_add(INVALID_SOCKET, d);
+  int64_t id = taut_net_add((taut_socket){ .fd = INVALID_SOCKET, .dial = d });
   if (id < 0) {
     free(d->roots);
     free(d);
@@ -672,7 +720,7 @@ static const char *taut_net_dialed(V id, V *out) {
 }
 
 /* What `Ready` knows about a socket. It uses a LIVE one, and one that is GONE is always ready. */
-typedef struct { V id; taut_tls *tls; enum { WATCH_DIALING, WATCH_LIVE, WATCH_GONE } state; uint8_t arrived; } taut_watch;
+typedef struct { V id; taut_tls *tls; enum { WATCH_DIALING, WATCH_LIVE, WATCH_GONE } state; uint8_t writing, arrived; } taut_watch;
 
 static void taut_net_look(taut_watch *w, struct pollfd *p) {
   LOCK(&taut_net);
@@ -683,8 +731,15 @@ static void taut_net_look(taut_watch *w, struct pollfd *p) {
     w->state = WATCH_LIVE;
     ++s->users;
     p->fd = s->fd;
-    /* The TLS of a connection to read, or NULL. */
-    w->tls = p->events == POLLIN ? s->tls : NULL;
+    w->writing = p->events == POLLOUT;
+    /* The TLS of a connection to read, or of one to write to that has to wait for the client first, or NULL. */
+    w->tls = s->tls;
+    if (w->tls && w->writing) {
+      LOCK(&w->tls->lock);
+      if (w->tls->ready) w->tls = NULL;
+      else p->events = POLLIN;
+      UNLOCK(&s->tls->lock);
+    }
   }
   UNLOCK(&taut_net);
 }
@@ -695,10 +750,12 @@ static size_t taut_net_gather(V list, int events, struct pollfd *to, taut_watch 
   }
   return n;
 }
-static int taut_net_arrived(taut_tls *t, taut_fd fd) {
+static int taut_net_arrived(taut_watch *w, taut_fd fd) {
+  taut_tls *t = w->tls;
   if (!t) return 0;
   LOCK(&t->lock);
   int arrived = taut_tls_arrived(t, fd);
+  if (w->writing) arrived = t->ready || t->broken;
   UNLOCK(&t->lock);
   return arrived;
 }
@@ -718,7 +775,7 @@ static void taut_net_ready(V reading, V writing, V timeout, V *out) {
       taut_watch *w = &watches[i];
       if (w->state == WATCH_DIALING) {
         taut_net_look(w, &all[i]);
-        if (w->state == WATCH_LIVE) w->arrived = (uint8_t)taut_net_arrived(w->tls, all[i].fd);
+        if (w->state == WATCH_LIVE) w->arrived = (uint8_t)taut_net_arrived(w, all[i].fd);
       }
       dialing |= w->state == WATCH_DIALING;
       live |= w->state == WATCH_LIVE;
@@ -742,7 +799,7 @@ static void taut_net_ready(V reading, V writing, V timeout, V *out) {
       /* Another thread can close a socket during the wait. */
       else if (!count && !taut_net_is_open(w->id)) all[i].revents = POLLHUP;
       /* The bytes can be a part of a record, which is of no use to the program yet. */
-      else if (w->tls && (w->arrived || all[i].revents)) all[i].revents = taut_net_arrived(w->tls, all[i].fd) ? POLLIN : 0;
+      else if (w->tls && (w->arrived || all[i].revents)) all[i].revents = taut_net_arrived(w, all[i].fd) ? POLLIN : 0;
       ready += all[i].revents != 0;
     }
 #ifdef _WIN32
