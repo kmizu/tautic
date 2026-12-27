@@ -34,13 +34,18 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], decls: List[
     decls.flatMap(visit)
   }
 
-  /** The uses of a name in the declaration around `offset`, in source order. */
-  def usesAround(name: String, offset: Int): List[Span] = {
+  /** The whole declaration around `offset`. */
+  def around(offset: Int): Option[Span] = {
     def inner(ds: List[TopDecl]): Option[Span] = ds.find(d => d.span.start.offset <= offset && offset < d.span.end.offset).flatMap {
       case TopDecl.ModuleDecl(_, more, _) => inner(more)
       case d => Some(d.span)
     }
-    inner(decls).toList.flatMap(region => tokens.collect {
+    inner(decls)
+  }
+
+  /** The uses of a name in the declaration around `offset`, in source order. */
+  def usesAround(name: String, offset: Int): List[Span] = {
+    around(offset).toList.flatMap(region => tokens.collect {
       case Token(TokenKind.Ident(`name`), s, _) if region.start.offset <= s.start.offset && s.end.offset <= region.end.offset => s
     })
   }

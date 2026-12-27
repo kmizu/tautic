@@ -613,6 +613,24 @@ final class LspServer(searchPaths: List[Path]) {
     if item.detail.nonEmpty && item.symbol.isEmpty
   } yield Json.obj("contents" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(s"```tautic\n${item.detail}\n```")))
 
+  private var lastExplained: Option[(String, Option[tautic.explain.Explain.Report])] = None
+
+  /** Worked out only when asked for, once for each text. */
+  private def explained(doc: DocState): Option[tautic.explain.Explain.Report] =
+    lastExplained.filter(_._1 == doc.text).map(_._2).getOrElse {
+      val report = tautic.explain.Explain.of(doc.fileName, doc.text, searchPaths)
+      lastExplained = Some(doc.text -> report)
+      report
+    }
+
+  private def proofOutline(doc: DocState, name: String): String = {
+    val lang = tautic.explain.Lang.of(doc.text)
+    val title = if (lang == tautic.explain.Lang.Ja) "証明の流れ" else "Proof"
+    doc.definitions.find(name).filter(_.file == doc.fileName)
+      .flatMap(d => doc.definitions.around(d.span.start.offset)).flatMap(whole => doc.infoView.outline(whole, new tautic.explain.ProofWords(doc.text, lang)))
+      .fold("")(o => s"\n\n$title\n\n$o")
+  }
+
   private def computeHover(uri: String, line0: Int, char0: Int): Option[Json] = {
     docs.get(uri).flatMap { doc =>
       doc.env.flatMap { env =>
@@ -634,7 +652,9 @@ final class LspServer(searchPaths: List[Path]) {
             val label = doc.operators.get(word).flatMap(_.symbol).fold(LocalNames.readable(word))(sym => s"$sym alias ${LocalNames.readable(word)}")
             val passing = doc.ownership.flatMap(_.describe(LocalNames.readable(word))).fold("")("\n\n" + _)
             val comment = commentOf(doc, global).fold("")("\n\n" + _)
-            val md = s"```tautic\n$kw $label : $tyStr\n```\n*Kernel-verified ($axNote)*$passing$comment"
+            val words = Option.when(entry.isProperty)(explained(doc)).flatten
+              .flatMap(_.property(LocalNames.readable(word))).fold("")(_ + proofOutline(doc, global) + "\n\n---\n\n")
+            val md = s"$words```tautic\n$kw $label : $tyStr\n```\n*Kernel-verified ($axNote)*$passing$comment"
             Json.obj("contents" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(md)))
           }.orElse {
             env.kernelEnv.inductives.get(global).map { ind =>

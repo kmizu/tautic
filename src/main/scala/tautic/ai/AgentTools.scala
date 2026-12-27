@@ -61,6 +61,7 @@ final class AgentTools(stdlib: Option[Path]) {
     env.directives.filter(_.span.file == input.file).foreach(d =>
       out += s"${d.span.start.line}: #${d.directive} ${clip(d.output, GoalLimit)}")
     holes.foreach(h => out += describe(h, env))
+    if (holes.isEmpty) tautic.explain.Explain.of(input.file, input.content, input.paths).map(_.short).filter(_.nonEmpty).foreach(out += _)
     if (flag(arguments, "native") && holes.isEmpty) out += ownership(input)
     out.result().mkString("\n")
   }

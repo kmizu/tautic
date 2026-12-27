@@ -166,6 +166,25 @@ private[tautic] final class InfoView(trace: ProofTrace, env: Option[ElabEnv], er
     blocks.reverseIterator.find(b => b.parent.isEmpty && contains(b.span, (line, col)))
       .map(b => trees.getOrElseUpdate(b, derivation(b))).getOrElse(Vector.empty)
 
+  /** The proof inside `within` as nested lines, taken from the goals that each step left behind. */
+  def outline(within: Span, words: tautic.explain.ProofWords): Option[String] =
+    blocks.reverseIterator.find(b => b.parent.isEmpty && within.start.offset <= b.span.start.offset &&
+      b.span.end.offset <= within.end.offset && b.steps.nonEmpty).map { block =>
+      val nodes = trees.getOrElseUpdate(block, derivation(block))
+      def lines(i: Int, depth: Int, prefix: String): List[String] = {
+        val children = nodes.indices.filter(nodes(_).parent == i).toList
+        val said = nodes(i).applied.fold(words.open)(s => words.step(s.stmt))
+        val indent = "  " * depth
+        (said, children) match {
+          case (None, List(only)) => lines(only, depth, prefix)
+          case (text, List(only)) => s"$indent- $prefix${text.get}" :: lines(only, depth, "")
+          case (text, many) => s"$indent- $prefix${text.getOrElse(words.computed)}" ::
+            many.zipWithIndex.flatMap((c, n) => lines(c, depth + 1, words.branch(nodes(i).applied.map(_.stmt), n)))
+        }
+      }
+      if (nodes.isEmpty) "" else lines(0, 0, "").mkString("\n")
+    }.filter(_.nonEmpty)
+
   private def inference(v: View, line: Int, col: Int): String = {
     val nodes = treeAt(line, col)
     val i = nodes.indexWhere(n => n.applied.exists(s => v.step.exists(_ eq s)))

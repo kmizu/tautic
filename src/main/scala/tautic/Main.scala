@@ -653,10 +653,16 @@ object Main {
   }
 
   // Imported declarations can report a span in a different file from the CLI argument.
-  private def formatDiagnostic(d: tautic.util.Diagnostic): String = {
+  private def formatDiagnostic(d: tautic.util.Diagnostic, searchPaths: List[Path] = Nil): String = {
     val source = scala.util.Try(Paths.get(d.span.file)).toOption
       .filter(p => Files.isRegularFile(p)).flatMap(p => scala.util.Try(Files.readString(p)).toOption)
-    d.formatHuman(source)
+    val words = for {
+      text <- source if d.code == "E090"
+      found <- d.aiPayload.flatMap(_.field("bindings")).flatMap(_.asArr)
+      values = found.flatMap(b => b.field("name").flatMap(_.asString).zip(b.field("value").flatMap(_.asString)))
+      sentence <- tautic.explain.Explain.refuted(d.span.file, text, searchPaths, d.span.start.offset, values)
+    } yield sentence
+    words.fold("")("→ " + _ + "\n") + d.formatHuman(source)
   }
 
   private def runSurface(args: Array[String], searchPaths: List[Path]): Unit = {
@@ -752,11 +758,11 @@ object Main {
       val reported = scala.collection.mutable.Set.empty[tautic.util.Diagnostic]
       for ((f, result) <- results) result match {
         // Files that import a broken file repeat its errors.
-        case Left(errors) => System.err.print(errors.filter(reported.add).map(formatDiagnostic).mkString("\n"))
+        case Left(errors) => System.err.print(errors.filter(reported.add).map(formatDiagnostic(_, searchPaths)).mkString("\n"))
         case Right(r) =>
           if (options.contains("--signatures"))
             r.signatures.foreach(s => println(s"def ${s.name}(${s.params.map((n, p) => s"${shown(p)} $n").mkString(", ")})"))
-          System.err.print(r.errors.map(formatDiagnostic).mkString("\n"))
+          System.err.print(r.errors.map(formatDiagnostic(_, searchPaths)).mkString("\n"))
           for (i <- r.imported if !files.exists(_.toAbsolutePath.normalize().toString == i)) System.err.println(s"$f imports a file with ownership errors. Run: tautic own $i")
       }
       val count = reported.size + results.flatMap(_._2.toOption).map(_.errors.size).sum
@@ -802,7 +808,7 @@ object Main {
         } else if (jsonMode) {
           println(Json.obj("ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(errors.map(_.toJson))).pretty)
         } else {
-          System.err.print(errors.map(formatDiagnostic).mkString("\n"))
+          System.err.print(errors.map(formatDiagnostic(_, searchPaths)).mkString("\n"))
           if (errors.size > 1) System.err.println(s"\n${errors.size} errors")
         }
         sys.exit(1)
@@ -871,6 +877,9 @@ object Main {
             println(
               s"OK: Verified '$filePath' ($indsCount types, $defsCount functions, $propertiesCount properties; $trustMsg)"
             )
+            scala.util.Try(Files.readString(filePath)).toOption
+              .flatMap(text => tautic.explain.Explain.of(filePath.toString, text, searchPaths))
+              .map(_.short).filter(_.nonEmpty).foreach(note => println("\n" + note))
           }
         }
         if (failed) sys.exit(1)
