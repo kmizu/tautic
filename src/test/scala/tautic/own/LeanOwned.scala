@@ -20,6 +20,7 @@ object LeanOwned {
     def go(e: Exp): Exp = e match {
       case Own(a, b) => Own(go(a), go(b))
       case Alias(x, b) => Alias(x, go(b))
+      case Free(x, b) => Free(x, go(b))
       case Cases(x, bs) => Cases(x, bs.map((n, b) => (n, go(b))))
       case Call(f, as) =>
         if (!used.contains(f)) used :+= f
@@ -39,8 +40,16 @@ object LeanOwned {
     case Call(f, as) => args(as).map(Call(f, _))
     case Own(a, b) => altered(a).map(Own(_, b)) ++ altered(b).map(Own(a, _))
     case Alias(x, b) => altered(b).map(Alias(x, _))
+    case Free(x, b) => b :: Free(x + 1, b) :: Free(x, Free(x, b)) :: altered(b).map(Free(x, _))
     case Cases(x, bs) => Cases(x + 1, bs) :: bs.indices.toList.flatMap(i => altered(bs(i)._2).map(b => Cases(x, bs.updated(i, (bs(i)._1, b)))))
     case _ => Nil
+  }
+  private def count(e: Exp): Int = e match {
+    case Free(_, b) => 1 + count(b)
+    case Own(_, b) => count(b)
+    case Alias(_, b) => count(b)
+    case Cases(_, bs) => bs.map(b => count(b._2)).sum
+    case _ => 0
   }
   private def args(as: List[Arg]): List[List[Arg]] = as.indices.toList.flatMap(i => (as(i) match {
     case Arg.Move(x) => List(Arg.Lend(x), Arg.Copy(x), Arg.Move(x + 1))
@@ -63,6 +72,7 @@ object LeanOwned {
     case Op(k, xs) => (s"O $k ${xs.length}" :: xs.map(_.toString)).mkString(" ")
     case Con(c, as) => (s"K $c ${as.length}" :: as.map(show)).mkString(" ")
     case Own(a, b) => s"B ${show(a)} ${show(b)}"
+    case Free(x, b) => s"E $x ${show(b)}"
     case Alias(x, b) => s"A $x ${show(b)}"
     case Cases(x, bs) => (s"S $x ${bs.length}" :: bs.map((n, b) => s"$n ${show(b)}")).mkString(" ")
     case Call(f, as) => (s"F $f ${as.length}" :: as.map(show)).mkString(" ")
@@ -80,11 +90,14 @@ object LeanOwned {
   def main(args: Array[String]): Unit = {
     val seen = scala.collection.mutable.LinkedHashSet.empty[String]
     var outside, covered = Set.empty[String]
-    for ((file, r) <- programs()) {
+    var frees = 0
+    // The variables are freed at the end of their scope, and once more before the last call where possible.
+    for ((file, late) <- programs(); r <- List(late, early(late))) {
       if (r.rejected.nonEmpty) sys.error(s"$file: the second check rejects ${r.rejected.mkString(", ")}")
       if (r.unknown > 0) sys.error(s"$file: ${r.unknown} function values are not covered")
       outside ++= r.outside
-      covered ++= r.defs.map(_.name).filterNot(_.contains(' '))
+      frees += r.defs.map(d => count(d.body)).sum
+      covered ++= late.defs.map(_.name).filterNot(_.contains(' '))
       for (d <- r.defs) {
         val (e, sig) = local(d.body, r.sig)
         val whole = line(d.owned, sig, e)
@@ -93,6 +106,6 @@ object LeanOwned {
       }
     }
     Files.write(Path.of(args(0)), seen.toList.asJava)
-    println(s"Wrote ${seen.size} pieces of run-time code; ${covered.size} definitions covered, ${outside.size} not")
+    println(s"Wrote ${seen.size} pieces of run-time code; ${covered.size} definitions covered, ${outside.size} not; $frees values freed before a last call")
   }
 }

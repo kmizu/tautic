@@ -30,6 +30,7 @@ object Recheck {
     case Con(c: Int, args: List[Arg])
     case Own(e: Exp, b: Exp)
     case Alias(x: Int, b: Exp)
+    case Free(x: Int, b: Exp)
     case Cases(x: Int, branches: List[(Int, Exp)])
     case Call(f: Int, args: List[Arg])
     case Fail
@@ -71,6 +72,7 @@ object Recheck {
         val root = c.own.length
         for (m <- check(sig, c, m, v); m <- check(sig, Ctx(c.own :+ true, (root, Nil) :: c.gamma), m, b)) yield m.filter(_._1 < root)
       case Alias(x, b) => c.gamma.lift(x).flatMap(p => check(sig, c.copy(gamma = p :: c.gamma), m, b))
+      case Free(x, b) => c.gamma.lift(x).filter(p => c.own.lift(p._1).contains(true) && p._2.isEmpty).flatMap(p => check(sig, c, p :: m, b))
       case Cases(x, bs) => c.gamma.lift(x).filter(present(m, _)).flatMap { p =>
         bs.foldRight(Option(m)) { case ((n, b), rest) =>
           for (a <- check(sig, c.fields(p, n), m, b); r <- rest) yield (a ++ r).distinct
@@ -90,8 +92,76 @@ object Recheck {
 
   /** The definitions that the language covers, the flags of all functions, and the names of the other definitions.
     * `once` counts the function values that run once, and `unknown` those with code that is not covered. */
-  final case class Result(defs: List[Checked], sig: Vector[List[Boolean]], outside: List[String], once: Int, unknown: Int) {
+  final case class Result(defs: List[Checked], sig: Vector[List[Boolean]], outside: List[String], once: Int, unknown: Int,
+                          index: Map[String, Int]) {
     def rejected: List[String] = defs.filterNot(_.accepted(sig)).map(_.name)
+  }
+
+  /** The same definitions, which free variables before their last call instead of after it, as LLVM output does:
+    *
+    *   - The arguments that the call owns move out of their variables first.
+    *   - A value that the caller owns and lends to the call alone goes to a copy of the callee that frees it.
+    *   - Then the caller frees everything that it does not lend. */
+  def early(r: Result): Result = {
+    val sig = mutable.ArrayBuffer.from(r.sig)
+    val sources = r.defs.map(d => r.index(d.name) -> d).toMap
+    val variants = mutable.LinkedHashMap.empty[(Int, Set[Int]), Int]
+    def generated(d: Checked) = d.name.startsWith("call ")
+    def variant(f: Int, handed: Set[Int]): Int =
+      if (handed.isEmpty) f
+      else variants.getOrElseUpdate((f, handed), {
+        sig += r.sig(f).zipWithIndex.map((own, i) => own || handed(i))
+        sig.length - 1
+      })
+    def separate(a: Place, b: Place) = a._1 != b._1 || !a._2.startsWith(b._2) && !b._2.startsWith(a._2)
+
+    def last(c: Ctx, m: List[Place], f: Int, as: List[Arg]): Exp = {
+      val lent = as.zipWithIndex.collect { case (Arg.Lend(x), i) => i -> c.gamma(x) }
+      val handed =
+        if (!sources.get(f).exists(!generated(_))) Set.empty[Int]
+        else lent.collect { case (i, p) if c.own(p._1) && lent.forall((j, q) => i == j || separate(p, q)) => i }.toSet
+      val needed = lent.collect { case (i, p) if !handed(i) => p._1 }.toSet
+      val moved = m ++ as.collect { case Arg.Move(x) => c.gamma(x) } ++ lent.collect { case (i, p) if handed(i) => p }
+      val done = c.own.indices.toList.filter(s => c.own(s) && !needed(s) && !moved.contains((s, Nil)))
+      if (done.isEmpty && handed.isEmpty) Call(f, as)
+      else {
+        val first = as.zipWithIndex.collect {
+          case (Arg.Copy(x), i) => i -> Copy(x)
+          case (Arg.Move(x), i) => i -> Move(x)
+          case (Arg.Lend(x), i) if handed(i) => i -> Move(x)
+        }
+        val n = first.length
+        val place = first.map(_._1).zipWithIndex.toMap
+        val passed = as.zipWithIndex.map {
+          case (_, i) if place.contains(i) => Arg.Move(n - 1 - place(i))
+          case (Arg.Lend(x), _) => Arg.Lend(x + n)
+          case (a, _) => a
+        }
+        val call = done.foldRight[Exp](Call(variant(f, handed), passed))((s, b) => Free(c.gamma.indexOf((s, Nil)) + n, b))
+        first.zipWithIndex.foldRight(call) { case (((_, e), k), b) =>
+          Own(e match { case Copy(x) => Copy(x + k); case Move(x) => Move(x + k); case e => e }, b)
+        }
+      }
+    }
+    def tail(c: Ctx, m: List[Place], e: Exp): Exp = e match {
+      case Own(v, b) => check(r.sig, c, m, v).fold(e)(m =>
+        Own(v, tail(Ctx(c.own :+ true, (c.own.length, Nil) :: c.gamma), m, b)))
+      case Alias(x, b) => Alias(x, tail(c.copy(gamma = c.gamma(x) :: c.gamma), m, b))
+      case Cases(x, bs) => Cases(x, bs.map((n, b) => n -> tail(c.fields(c.gamma(x), n), m, b)))
+      case Call(f, as) => last(c, m, f, as)
+      case _ => e
+    }
+    def whole(d: Checked, owned: List[Boolean], name: String) =
+      Checked(name, owned, if (generated(d)) d.body else tail(Ctx(owned.toVector, List.tabulate(owned.length)((_, Nil))), Nil, d.body))
+
+    val defs = r.defs.map(d => whole(d, d.owned, d.name))
+    val copies = mutable.ListBuffer.empty[Checked]
+    // The code of a copy can need more copies.
+    while (copies.length < variants.size) {
+      val ((f, handed), at) = variants.toList(copies.length)
+      copies += whole(sources(f), sig(at), s"${sources(f).name} with ${handed.toList.sorted.mkString(" ")}")
+    }
+    Result(defs ++ copies, sig.toVector, r.outside, r.once, r.unknown, r.index ++ copies.map(_.name).zip(variants.values))
   }
 
   /** Reference counts and functions that hold borrowed values have no counterpart. */
@@ -133,7 +203,7 @@ object Recheck {
         value(d.body, parameters(d.params.map(_._1)), d.params.length))))
       val generated = functions()
       Result(done.flatMap(_._2) ++ generated, signatures.toVector, done.collect { case (d, None) => d.name },
-        found.count(_.runsOnce), found.count(_.definition.isEmpty))
+        found.count(_.runsOnce), found.count(_.definition.isEmpty), index.toMap)
     }
     private def attempt[A](a: => A): Option[A] = try Some(a) catch { case Outside => None }
     private def parameters(vs: List[Var]): Env = vs.zipWithIndex.map((v, i) => v -> (vs.length - 1 - i)).toMap

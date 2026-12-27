@@ -44,6 +44,8 @@ inductive Exp where
   | own (e b : Exp)
   /-- Another name for the place of `x`. -/
   | alias (x : Nat) (b : Exp)
+  /-- Frees what is left of `x` before `b`, as compiled code does before its last call. -/
+  | free (x : Nat) (b : Exp)
   /-- Names the fields of `x` without moving them. -/
   | cases (x : Nat) (bs : Branches)
   | call (f : Nat) (args : List Arg)
@@ -74,6 +76,8 @@ structure Mem (V M : Type) where
   push : M → V → M
   /-- Removes the last slot and frees what it owns. -/
   pop : Nat → M → Res M
+  /-- Frees what slot `k` still owns. The slot stays. -/
+  wipe : Nat → M → Nat → Res M
   copy : M → Path → Res Nat
   /-- The constructor and the number of fields. -/
   look : M → Path → Res (Nat × Nat)
@@ -165,6 +169,10 @@ def eval (P : Prog) : Nat → Exp → List Path → M → Res (V × M)
     | .alias x b => do
       let p ← var env x
       eval P n b (p :: env) s
+    | .free x b => do
+      let p ← var env x
+      let s ← m.wipe n s p.1
+      eval P n b env s
     | .cases x bs => do
       let p ← var env x
       let (c, k) ← m.look s p
@@ -259,6 +267,9 @@ def trees : Mem Tree Tree where
   pop _ s := match s with
     | .cons _ _ => ok s.init
     | _ => wrong
+  wipe _ s k := do
+    let _ ← s.idx k
+    ok (s.set k .gone)
   copy s p := do (← s.at' p).asWord
   look s p := do (← s.at' p).asCon
   take s p := do
@@ -348,6 +359,10 @@ def heap : Mem Val Heap where
       let H ← drop n s.cells [v]
       ok { s with cells := H, stack := s.stack.dropLast }
     | none => wrong
+  wipe n s k := do
+    let v ← idx s.stack k
+    let H ← drop n s.cells [v]
+    ok { s with cells := H, stack := s.stack.set k .gone }
   copy s p := do
     match ← walk s.cells (← idx s.stack p.1) p.2 with
     | .word n => ok n
@@ -428,6 +443,9 @@ def check (sig : List (List Bool)) (C : Ctx) (M : List Path) : Exp → Option (L
   | .alias x b => do
     let p ← C.Γ[x]?
     check sig { C with Γ := p :: C.Γ } M b
+  | .free x b => do
+    let p ← C.Γ[x]?
+    if C.own[p.1]? = some true ∧ p.2 = [] then check sig C (p :: M) b else none
   | .cases x bs => do
     let p ← C.Γ[x]?
     if present M p then checks sig C M p bs else none

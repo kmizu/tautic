@@ -44,6 +44,9 @@ private partial def exp : List String → IO (Exp × List String)
   | "A" :: ts => do
     let (x, ts) ← num ts
     return (← exp ts).map (Exp.alias x) id
+  | "E" :: ts => do
+    let (x, ts) ← num ts
+    return (← exp ts).map (Exp.free x) id
   | "S" :: ts => do
     let (x, ts) ← num ts
     let (n, ts) ← num ts
