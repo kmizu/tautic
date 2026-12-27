@@ -332,7 +332,8 @@ val private <- netServeTls(listener, certificate, key)
 - `certificate` is a PEM text with the certificate of the server and then those between it and an authority, which is what Let's Encrypt calls `fullchain.pem`. `key` is one with the private key, without a password, that begins with `-----BEGIN PRIVATE KEY-----`. If they are wrong or do not belong together, the result is `invalid`.
 - To renew a certificate, call it again. Connections that are open stay so. After `invalid`, the old certificate stays in use.
 - A slow or silent client does not hold up the others. The client and the server agree on the keys while `netReady` or `netRead` wait for the first bytes. A client that does not know TLS makes the first `netRead` fail.
-- LLVM programs on macOS and Windows cannot serve TLS yet and get `unavailable`. There, put a proxy such as nginx in front, or use a JAR.
+- LLVM programs on Windows keep the key in the key store of the user while they need it, because the TLS of Windows runs in another process. It is removed when the program ends, but not if the program is killed. They also add the certificates between that of the server and the authority to the store for intermediate certificates, where they stay. An account without a profile gets `unavailable`.
+- LLVM programs on macOS join the certificate and the key with a function that Apple does not document. If a later macOS lacks it, the result is `unavailable`.
 
 ## Simulating a whole computer
 

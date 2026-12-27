@@ -6,6 +6,7 @@
 #include <wincrypt.h>
 #include <security.h>
 #include <schannel.h>
+#include <ncrypt.h>
 #undef TEXT
 #define TEXT(v) PTR(taut_text, v)
 #endif
@@ -27,8 +28,11 @@ typedef struct {
   SecPkgContext_StreamSizes sizes;
   HCERTSTORE roots;
   uint8_t has_credentials, has_context;
+  struct taut_identity *server;
 #elif defined(__APPLE__)
   void *context, *roots;
+  /* Of a server that has not heard from the client. */
+  uint8_t silent;
 #else
   void *context, *ssl, *arrived, *leaving;
 #endif
@@ -63,10 +67,10 @@ static int taut_tls_fail(taut_tls *t, const char *reason) {
 }
 
 #if defined(_WIN32) || defined(__APPLE__)
-/* The next certificate of a PEM text as DER in `der`, or 0. */
-static int taut_pem_next(const char **at, const char *end, taut_buffer *der) {
-  static const char begin[] = "-----BEGIN CERTIFICATE-----";
-  size_t mark = sizeof begin - 1;
+/* The next part of a PEM text that starts with `begin` as DER in `der`, or 0. */
+static const char taut_pem_certificate[] = "-----BEGIN CERTIFICATE-----", taut_pem_key[] = "-----BEGIN PRIVATE KEY-----";
+static int taut_pem_next(const char **at, const char *end, const char *begin, taut_buffer *der) {
+  size_t mark = strlen(begin);
   const char *p = *at;
   while ((size_t)(end - p) >= mark && memcmp(p, begin, mark)) ++p;
   if ((size_t)(end - p) < mark) return 0;
@@ -86,6 +90,37 @@ static int taut_pem_next(const char **at, const char *end, taut_buffer *der) {
   }
   *at = p;
   return 1;
+}
+
+/* A part of a DER text. */
+typedef struct { const uint8_t *p; size_t n; } taut_der;
+/* Takes the next value, which has to have this tag, from the front of `from`. */
+static int taut_der_next(taut_der *from, uint8_t tag, taut_der *value) {
+  if (from->n < 2 || from->p[0] != tag) return 0;
+  size_t n = from->p[1], head = 2;
+  if (n > 127) {
+    size_t more = n & 127;
+    if (!more || more > 4 || from->n < 2 + more) return 0;
+    for (n = 0; head < 2 + more; head++) n = n << 8 | from->p[head];
+  }
+  if (from->n - head < n) return 0;
+  *value = (taut_der){ from->p + head, n };
+  *from = (taut_der){ value->p + n, from->n - head - n };
+  return 1;
+}
+/* A private key in PKCS #8. `number` is the secret of a key for an elliptic curve, and `inner` is what an
+ * RSA key has, in PKCS #1. `algorithm` also names the curve. */
+typedef struct { int elliptic; taut_der algorithm, inner, number; } taut_private;
+static int taut_private_read(const taut_buffer *der, taut_private *key) {
+  static const uint8_t rsa[] = { 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1 }, curve[] = { 0x2a, 0x86, 0x48, 0xce, 0x3d, 2, 1 };
+  taut_der all = { der->p, der->n }, body, version, algorithm, name, ec;
+  if (!taut_der_next(&all, 0x30, &body) || !taut_der_next(&body, 2, &version) || !taut_der_next(&body, 0x30, &algorithm)) return 0;
+  key->algorithm = algorithm;
+  if (!taut_der_next(&algorithm, 6, &name) || !taut_der_next(&body, 4, &key->inner)) return 0;
+  key->elliptic = name.n == sizeof curve && !memcmp(name.p, curve, sizeof curve);
+  if (!key->elliptic) return name.n == sizeof rsa && !memcmp(name.p, rsa, sizeof rsa);
+  all = key->inner;
+  return taut_der_next(&all, 0x30, &ec) && taut_der_next(&ec, 2, &version) && taut_der_next(&ec, 4, &key->number);
 }
 #endif
 
@@ -109,7 +144,7 @@ static const char *taut_tls_start(taut_tls *t, const char *roots, size_t size) {
     taut_buffer der = { 0 };
     int ok = 1, count = 0;
     t->roots = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, CERT_STORE_CREATE_NEW_FLAG, NULL);
-    for (; ok && taut_pem_next(&at, end, &der); count++)
+    for (; ok && taut_pem_next(&at, end, taut_pem_certificate, &der); count++)
       ok = der.n && CertAddEncodedCertificateToStore(t->roots, X509_ASN_ENCODING, der.p, (DWORD)der.n, CERT_STORE_ADD_ALWAYS, NULL);
     free(der.p);
     if (!ok || !count) return "invalid";
@@ -151,12 +186,183 @@ static int taut_tls_trusted(taut_tls *t) {
   CertFreeCertificateContext(leaf);
   return ok;
 }
+
+/* What a server shows to its clients. Schannel runs in another process, which finds the key by its name. So the key
+ * is in the store of the user until nobody needs it, or until the program ends. */
+typedef struct taut_identity {
+  CredHandle credentials;
+  HCERTSTORE store;
+  PCCERT_CONTEXT certificate;
+  NCRYPT_KEY_HANDLE key;
+  uint32_t users;
+  uint8_t has_credentials;
+  struct taut_identity *next;
+} taut_identity;
+static taut_lock taut_identities_lock = TAUT_LOCK_INIT;
+static taut_identity *taut_identities;
+
+static void taut_identities_end(void) {
+  LOCK(&taut_identities_lock);
+  for (taut_identity *i = taut_identities; i; i = i->next) {
+    if (i->key) NCryptDeleteKey(i->key, NCRYPT_SILENT_FLAG);
+    i->key = 0;
+  }
+  UNLOCK(&taut_identities_lock);
+}
+static void taut_tls_server_free(void *server) {
+  taut_identity *i = server, **at = &taut_identities;
+  LOCK(&taut_identities_lock);
+  int last = !--i->users;
+  if (last) {
+    while (*at != i) at = &(*at)->next;
+    *at = i->next;
+  }
+  UNLOCK(&taut_identities_lock);
+  if (!last) return;
+  if (i->has_credentials) FreeCredentialsHandle(&i->credentials);
+  if (i->certificate) CertFreeCertificateContext(i->certificate);
+  if (i->store) CertCloseStore(i->store, 0);
+  if (i->key) NCryptDeleteKey(i->key, NCRYPT_SILENT_FLAG);
+  free(i);
+}
+static void taut_der_put(taut_buffer *to, uint8_t tag, const void *p, size_t n) {
+  uint8_t head[4] = { tag, (uint8_t)n };
+  size_t size = 2;
+  if (n > 127) {
+    size = n > 255 ? 4 : 3;
+    head[1] = (uint8_t)(0x80 | (size - 2));
+    if (n > 255) head[2] = (uint8_t)(n >> 8);
+    head[size - 1] = (uint8_t)n;
+  }
+  taut_buffer_add(to, head, size);
+  taut_buffer_add(to, p, n);
+}
+/* The same key for an elliptic curve, together with its public half. Windows needs that, and many files lack it. */
+static void taut_private_complete(taut_buffer *der, const taut_private *key, const CRYPT_BIT_BLOB *public) {
+  taut_buffer bits = { 0 }, half = { 0 }, inner = { 0 }, wrapped = { 0 }, body = { 0 }, all = { 0 };
+  taut_buffer_add(&bits, "", 1);
+  taut_buffer_add(&bits, public->pbData, public->cbData);
+  taut_der_put(&half, 3, bits.p, bits.n);
+  taut_der_put(&inner, 2, "\1", 1);
+  taut_der_put(&inner, 4, key->number.p, key->number.n);
+  taut_der_put(&inner, 0xa1, half.p, half.n);
+  taut_der_put(&wrapped, 0x30, inner.p, inner.n);
+  taut_der_put(&body, 2, "", 1);
+  taut_der_put(&body, 0x30, key->algorithm.p, key->algorithm.n);
+  taut_der_put(&body, 4, wrapped.p, wrapped.n);
+  taut_der_put(&all, 0x30, body.p, body.n);
+  free(bits.p); free(half.p); free(inner.p); free(wrapped.p); free(body.p); free(der->p);
+  *der = all;
+}
+/* Whether a signature with the key is right for the certificate. */
+static int taut_identity_matches(taut_identity *i, int elliptic) {
+  BCRYPT_KEY_HANDLE public = NULL;
+  BCRYPT_PKCS1_PADDING_INFO rsa = { BCRYPT_SHA256_ALGORITHM }, *padding = elliptic ? NULL : &rsa;
+  DWORD flags = elliptic ? 0 : BCRYPT_PAD_PKCS1, n = 0;
+  UCHAR hash[32] = { 1, 2, 3 }, signature[2048];
+  int ok = CryptImportPublicKeyInfoEx2(X509_ASN_ENCODING, &i->certificate->pCertInfo->SubjectPublicKeyInfo, 0, NULL, &public) &&
+    !NCryptSignHash(i->key, padding, hash, sizeof hash, signature, sizeof signature, &n, flags | NCRYPT_SILENT_FLAG) &&
+    !BCryptVerifySignature(public, padding, hash, sizeof hash, signature, n, flags);
+  if (public) BCryptDestroyKey(public);
+  return ok;
+}
+static const char *taut_identity_key(taut_identity *i, const char *text, size_t size) {
+  taut_buffer der = { 0 };
+  taut_private key;
+  const char *reason = NULL;
+  if (!taut_pem_next(&text, text + size, taut_pem_key, &der) || !taut_private_read(&der, &key)) {
+    free(der.p);
+    return "invalid";
+  }
+  int elliptic = key.elliptic;
+  if (elliptic) taut_private_complete(&der, &key, &i->certificate->pCertInfo->SubjectPublicKeyInfo.PublicKey);
+  WCHAR name[40], provider[] = L"Microsoft Software Key Storage Provider", format[] = L"PKCS8_PRIVATEKEY";
+  uint64_t random[2] = { taut_random(), taut_random() };
+  for (int k = 0; k < 32; k++) name[k] = (WCHAR)"0123456789abcdef"[random[k / 16] >> 4 * (k % 16) & 15];
+  memcpy(name + 32, L"-tautic", 8 * sizeof(WCHAR));
+  NCryptBuffer named = { sizeof name, 45 /* the name of a key in PKCS #8 */, name };
+  NCryptBufferDesc options = { 0, 1, &named };
+  NCRYPT_PROV_HANDLE store = 0;
+  SECURITY_STATUS s = NCryptOpenStorageProvider(&store, provider, 0);
+  if (!s) s = NCryptImportKey(store, 0, format, &options, &i->key, der.p, (DWORD)der.n, NCRYPT_SILENT_FLAG);
+  free(der.p);
+  if (store) NCryptFreeObject(store);
+  CRYPT_KEY_PROV_INFO info = { .pwszContainerName = name, .pwszProvName = provider };
+  if (s) {
+    i->key = 0;
+    /* Without a profile, such as in some services, there is no place for the key. */
+    reason = s == NTE_BAD_DATA || s == NTE_BAD_KEY || s == NTE_INVALID_PARAMETER || s == NTE_NOT_SUPPORTED ? "invalid" : "unavailable";
+  } else if (!taut_identity_matches(i, elliptic)) reason = "invalid";
+  else if (!CertSetCertificateContextProperty(i->certificate, CERT_KEY_PROV_INFO_PROP_ID, 0, &info)) reason = "failed";
+  return reason;
+}
+static const char *taut_identity_open(taut_identity *i, const char *certificates, size_t n, const char *key, size_t m) {
+  const char *at = certificates, *end = certificates + n;
+  taut_buffer der = { 0 };
+  int ok = 1, count = 0;
+  i->store = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, CERT_STORE_CREATE_NEW_FLAG, NULL);
+  /* Schannel takes the certificates between that of the server and an authority only from here. */
+  HCERTSTORE between = CertOpenStore(CERT_STORE_PROV_SYSTEM_A, 0, 0, CERT_SYSTEM_STORE_CURRENT_USER, "CA");
+  for (; ok && taut_pem_next(&at, end, taut_pem_certificate, &der); count++) {
+    PCCERT_CONTEXT one = NULL;
+    ok = der.n && CertAddEncodedCertificateToStore(i->store, X509_ASN_ENCODING, der.p, (DWORD)der.n, CERT_STORE_ADD_ALWAYS, &one);
+    if (!ok) break;
+    if (!count) i->certificate = one;
+    else {
+      if (between && !CertCompareCertificateName(X509_ASN_ENCODING, &one->pCertInfo->Subject, &one->pCertInfo->Issuer))
+        CertAddCertificateContextToStore(between, one, CERT_STORE_ADD_USE_EXISTING, NULL);
+      CertFreeCertificateContext(one);
+    }
+  }
+  free(der.p);
+  if (between) CertCloseStore(between, 0);
+  if (!ok || !count) return "invalid";
+  const char *reason = taut_identity_key(i, key, m);
+  if (reason) return reason;
+  DWORD flags = SCH_CRED_NO_SYSTEM_MAPPER | 0x400000 /* SCH_USE_STRONG_CRYPTO */;
+  taut_tls_parameters old = { .disabled = 0x4 | 0x10 | 0x40 | 0x100 };
+  taut_tls_credentials now = { .version = 5, .count = 1, .certificates = &i->certificate, .flags = flags, .parameter_count = 1, .parameters = &old };
+  SCHANNEL_CRED before = { .dwVersion = SCHANNEL_CRED_VERSION, .cCreds = 1, .paCred = &i->certificate, .dwFlags = flags, .grbitEnabledProtocols = 0x400 };
+  char package[] = "Microsoft Unified Security Protocol Provider";
+  i->has_credentials =
+    AcquireCredentialsHandleA(NULL, package, SECPKG_CRED_INBOUND, NULL, &now, NULL, NULL, &i->credentials, NULL) == SEC_E_OK ||
+    AcquireCredentialsHandleA(NULL, package, SECPKG_CRED_INBOUND, NULL, &before, NULL, NULL, &i->credentials, NULL) == SEC_E_OK;
+  return i->has_credentials ? NULL : "unavailable";
+}
+static const char *taut_tls_server(const char *certificates, size_t n, const char *key, size_t m, void **out) {
+  static int registered;
+  taut_identity *i = calloc(1, sizeof *i);
+  if (!i) abort();
+  i->users = 1;
+  LOCK(&taut_identities_lock);
+  i->next = taut_identities;
+  taut_identities = i;
+  if (!registered) registered = !atexit(taut_identities_end);
+  UNLOCK(&taut_identities_lock);
+  const char *reason = taut_identity_open(i, certificates, n, key, m);
+  if (reason) taut_tls_server_free(i);
+  else *out = i;
+  return reason;
+}
+/* Prepares a connection of a server. Its handshake begins with the first bytes of the client. */
+static int taut_tls_serve(taut_tls *t, void *server) {
+  t->server = server;
+  LOCK(&taut_identities_lock);
+  ++t->server->users;
+  UNLOCK(&taut_identities_lock);
+  t->credentials = t->server->credentials;
+  return 1;
+}
+/* The next message of the handshake. */
 static SECURITY_STATUS taut_tls_token(taut_tls *t, SecBufferDesc *in) {
   DWORD flags = ISC_REQ_SEQUENCE_DETECT | ISC_REQ_REPLAY_DETECT | ISC_REQ_CONFIDENTIALITY | ISC_REQ_EXTENDED_ERROR |
     ISC_REQ_ALLOCATE_MEMORY | ISC_REQ_STREAM | ISC_REQ_MANUAL_CRED_VALIDATION | ISC_REQ_USE_SUPPLIED_CREDS, got;
   SecBuffer out = { 0, SECBUFFER_TOKEN, NULL };
   SecBufferDesc outs = { SECBUFFER_VERSION, 1, &out };
-  SECURITY_STATUS s = InitializeSecurityContextA(&t->credentials, t->has_context ? &t->context : NULL, t->host, flags, 0, 0, in, 0,
+  SECURITY_STATUS s = t->server
+    ? AcceptSecurityContext(&t->credentials, t->has_context ? &t->context : NULL, in, ASC_REQ_SEQUENCE_DETECT | ASC_REQ_REPLAY_DETECT |
+        ASC_REQ_CONFIDENTIALITY | ASC_REQ_EXTENDED_ERROR | ASC_REQ_ALLOCATE_MEMORY | ASC_REQ_STREAM, 0, t->has_context ? NULL : &t->context, &outs, &got, NULL)
+    : InitializeSecurityContextA(&t->credentials, t->has_context ? &t->context : NULL, t->host, flags, 0, 0, in, 0,
     t->has_context ? NULL : &t->context, &outs, &got, NULL);
   if (s == SEC_E_OK || s == SEC_I_CONTINUE_NEEDED) t->has_context = 1;
   if (out.pvBuffer) {
@@ -172,7 +378,7 @@ static void taut_tls_rest(taut_tls *t, SecBuffer *buffers, int n) {
   t->in.at = t->in.n - extra;
 }
 static int taut_tls_handshake(taut_tls *t) {
-  if (!t->has_context && taut_tls_token(t, NULL) != SEC_I_CONTINUE_NEEDED) return taut_tls_fail(t, "failed");
+  if (!t->has_context && !t->server && taut_tls_token(t, NULL) != SEC_I_CONTINUE_NEEDED) return taut_tls_fail(t, "failed");
   while (taut_buffer_size(&t->in)) {
     /* The kinds of records. For anything else, Schannel can wait for more bytes that never come. */
     if (t->in.p[t->in.at] < 20 || t->in.p[t->in.at] > 24) return taut_tls_fail(t, "failed");
@@ -185,7 +391,7 @@ static int taut_tls_handshake(taut_tls *t) {
     if (s != SEC_E_OK && s != SEC_I_CONTINUE_NEEDED) return taut_tls_fail(t, "failed");
     taut_tls_rest(t, in, 2);
     if (s == SEC_E_OK) {
-      if (!taut_tls_trusted(t)) return taut_tls_fail(t, "untrusted");
+      if (!t->server && !taut_tls_trusted(t)) return taut_tls_fail(t, "untrusted");
       if (QueryContextAttributesA(&t->context, SECPKG_ATTR_STREAM_SIZES, &t->sizes) != SEC_E_OK) return taut_tls_fail(t, "failed");
       t->ready = 1;
       return TLS_DONE;
@@ -213,7 +419,7 @@ static int taut_tls_open(taut_tls *t) {
   return TLS_DONE;
 }
 static int taut_tls_seal(taut_tls *t, const uint8_t *p, size_t n) {
-  /* Schannel needs the answer to the server first. */
+  /* Schannel needs the answer to the other side first. */
   if (!t->ready) return taut_tls_fail(t, "failed");
   while (n) {
     size_t part = n < t->sizes.cbMaximumMessage ? n : t->sizes.cbMaximumMessage, head = t->sizes.cbHeader;
@@ -239,6 +445,7 @@ static void taut_tls_release(taut_tls *t) {
   if (t->has_context) DeleteSecurityContext(&t->context);
   if (t->has_credentials) FreeCredentialsHandle(&t->credentials);
   if (t->roots) CertCloseStore(t->roots, 0);
+  if (t->server) taut_tls_server_free(t->server);
 }
 
 #else
@@ -258,6 +465,10 @@ static int taut_tls_symbols(void *library, const char *const *names, void **to, 
   X(void *, CFStringCreateWithBytes, (void *, const uint8_t *, long, uint32_t, uint8_t)) \
   X(void *, CFArrayCreateMutable, (void *, long, const void *)) \
   X(void, CFArrayAppendValue, (void *, const void *)) \
+  X(void *, CFArrayGetValueAtIndex, (void *, long)) \
+  X(void *, CFDictionaryCreate, (void *, const void **, const void **, long, const void *, const void *)) \
+  X(long, CFDataGetLength, (void *)) \
+  X(const uint8_t *, CFDataGetBytePtr, (void *)) \
   X(void, CFRelease, (void *))
 #define SEC_FUNCTIONS(X) \
   X(void *, SSLCreateContext, (void *, int, int)) \
@@ -271,6 +482,12 @@ static int taut_tls_symbols(void *library, const char *const *names, void **to, 
   X(int32_t, SSLRead, (void *, void *, size_t, size_t *)) \
   X(int32_t, SSLWrite, (void *, const void *, size_t, size_t *)) \
   X(int32_t, SSLClose, (void *)) \
+  X(int32_t, SSLSetCertificate, (void *, void *)) \
+  X(void *, SecCertificateCopyKey, (void *)) \
+  X(void *, SecKeyCreateWithData, (void *, void *, void **)) \
+  X(void *, SecKeyCopyExternalRepresentation, (void *, void **)) \
+  X(void *, SecKeyCreateSignature, (void *, const void *, void *, void **)) \
+  X(uint8_t, SecKeyVerifySignature, (void *, const void *, void *, void *, void **)) \
   X(void *, SecPolicyCreateSSL, (uint8_t, void *)) \
   X(int32_t, SecTrustSetPolicies, (void *, void *)) \
   X(int32_t, SecTrustSetAnchorCertificates, (void *, void *)) \
@@ -282,6 +499,14 @@ static struct { CF_FUNCTIONS(MEMBER) } taut_cf;
 static struct { SEC_FUNCTIONS(MEMBER) } taut_sec;
 static const char *const taut_cf_names[] = { CF_FUNCTIONS(NAME) }, *const taut_sec_names[] = { SEC_FUNCTIONS(NAME) };
 static const void *taut_cf_array;
+/* What a server needs in addition. The first two are tables of functions and the others point to texts. The function
+ * that joins a certificate and its key is not in the documentation of Apple, and without it a server gets `unavailable`. */
+static const char *const taut_apple_names[] = { "kCFTypeDictionaryKeyCallBacks", "kCFTypeDictionaryValueCallBacks", "kSecAttrKeyType", "kSecAttrKeyClass",
+  "kSecAttrKeyClassPrivate", "kSecAttrKeyTypeRSA", "kSecAttrKeyTypeECSECPrimeRandom", "kSecKeyAlgorithmRSASignatureMessagePKCS1v15SHA256",
+  "kSecKeyAlgorithmECDSASignatureMessageX962SHA256" };
+static const void **taut_apple[sizeof taut_apple_names / sizeof *taut_apple_names];
+enum { MAC_KEYS, MAC_VALUES, MAC_TYPE, MAC_CLASS, MAC_PRIVATE, MAC_RSA, MAC_CURVE, MAC_SIGN_RSA, MAC_SIGN_CURVE };
+static void *(*taut_apple_identity)(void *, void *, void *);
 enum { SSL_WOULD_BLOCK = -9803, SSL_CLOSED = -9805, SSL_SERVER_SEEN = -9841 };
 
 static int taut_tls_load(void) {
@@ -291,6 +516,9 @@ static int taut_tls_load(void) {
     void *sec = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_NOW | RTLD_LOCAL);
     taut_tls_loaded = cf && sec && TLS_LOAD(cf, taut_cf) && TLS_LOAD(sec, taut_sec) &&
       (taut_cf_array = dlsym(cf, "kCFTypeArrayCallBacks")) ? 1 : -1;
+    int all = taut_tls_loaded > 0;
+    for (size_t i = 0; all && i < sizeof taut_apple / sizeof *taut_apple; i++) all = (taut_apple[i] = dlsym(i < 2 ? cf : sec, taut_apple_names[i])) != NULL;
+    if (all) *(void **)&taut_apple_identity = dlsym(sec, "SecIdentityCreate");
   }
   UNLOCK(&taut_tls_loading);
   return taut_tls_loaded > 0;
@@ -307,29 +535,98 @@ static int32_t taut_tls_push(void *connection, const void *from, size_t *n) {
   taut_buffer_add(&((taut_tls *)connection)->out, from, *n);
   return 0;
 }
+/* Appends the certificates of a PEM text to `to`. Returns their number, or 0 if one is wrong. */
+static int taut_apple_certificates(void *to, const char *at, size_t n) {
+  const char *end = at + n;
+  taut_buffer der = { 0 };
+  int ok = 1, count = 0;
+  for (; ok && taut_pem_next(&at, end, taut_pem_certificate, &der); count++) {
+    void *data = taut_cf.CFDataCreate(NULL, der.p, (long)der.n);
+    void *certificate = taut_sec.SecCertificateCreateWithData(NULL, data);
+    taut_cf.CFRelease(data);
+    if ((ok = certificate != NULL)) {
+      taut_cf.CFArrayAppendValue(to, certificate);
+      taut_cf.CFRelease(certificate);
+    }
+  }
+  free(der.p);
+  return ok ? count : 0;
+}
+/* The key of a PEM text, which has to belong to the certificate with the public key `public`, or NULL. */
+static void *taut_apple_key(const char *text, size_t size, void *public) {
+  taut_buffer der = { 0 }, plain = { 0 };
+  taut_private read;
+  void *key = NULL, *half = NULL;
+  if (taut_pem_next(&text, text + size, taut_pem_key, &der) && taut_private_read(&der, &read) &&
+      (!read.elliptic || (half = taut_sec.SecKeyCopyExternalRepresentation(public, NULL)))) {
+    if (read.elliptic) {
+      /* The public half and then the secret number with leading zeros. */
+      size_t n = (size_t)taut_cf.CFDataGetLength(half), width = n / 2;
+      while (read.number.n > width) { ++read.number.p; --read.number.n; }
+      taut_buffer_add(&plain, taut_cf.CFDataGetBytePtr(half), n);
+      while (plain.n < n + width - read.number.n) taut_buffer_add(&plain, "", 1);
+      taut_buffer_add(&plain, read.number.p, read.number.n);
+    } else taut_buffer_add(&plain, read.inner.p, read.inner.n);
+    const void *names[] = { *taut_apple[MAC_TYPE], *taut_apple[MAC_CLASS] };
+    const void *values[] = { *taut_apple[read.elliptic ? MAC_CURVE : MAC_RSA], *taut_apple[MAC_PRIVATE] };
+    void *about = taut_cf.CFDictionaryCreate(NULL, names, values, 2, taut_apple[MAC_KEYS], taut_apple[MAC_VALUES]);
+    void *data = taut_cf.CFDataCreate(NULL, plain.p, (long)plain.n);
+    key = taut_sec.SecKeyCreateWithData(data, about, NULL);
+    const void *how = *taut_apple[read.elliptic ? MAC_SIGN_CURVE : MAC_SIGN_RSA];
+    void *signature = key ? taut_sec.SecKeyCreateSignature(key, how, data, NULL) : NULL;
+    int ok = signature && taut_sec.SecKeyVerifySignature(public, how, data, signature, NULL);
+    if (signature) taut_cf.CFRelease(signature);
+    if (key && !ok) { taut_cf.CFRelease(key); key = NULL; }
+    taut_cf.CFRelease(data);
+    taut_cf.CFRelease(about);
+  }
+  if (half) taut_cf.CFRelease(half);
+  free(der.p);
+  free(plain.p);
+  return key;
+}
+/* An array with the certificate and its key as one value, and then the other certificates. */
+static const char *taut_tls_server(const char *certificates, size_t n, const char *key, size_t m, void **out) {
+  if (!taut_tls_load() || !taut_apple_identity) return "unavailable";
+  void *read = taut_cf.CFArrayCreateMutable(NULL, 0, taut_cf_array), *identity = NULL;
+  const char *reason = "invalid";
+  int count = taut_apple_certificates(read, certificates, n);
+  if (count) {
+    void *first = taut_cf.CFArrayGetValueAtIndex(read, 0), *public = taut_sec.SecCertificateCopyKey(first);
+    void *private = public ? taut_apple_key(key, m, public) : NULL;
+    if (private && !(identity = taut_apple_identity(NULL, first, private))) reason = "failed";
+    if (private) taut_cf.CFRelease(private);
+    if (public) taut_cf.CFRelease(public);
+  }
+  if (identity) {
+    *out = taut_cf.CFArrayCreateMutable(NULL, 0, taut_cf_array);
+    taut_cf.CFArrayAppendValue(*out, identity);
+    for (int i = 1; i < count; i++) taut_cf.CFArrayAppendValue(*out, taut_cf.CFArrayGetValueAtIndex(read, i));
+    taut_cf.CFRelease(identity);
+    reason = NULL;
+  }
+  taut_cf.CFRelease(read);
+  return reason;
+}
+static void taut_tls_server_free(void *server) { taut_cf.CFRelease(server); }
+static int taut_apple_open(taut_tls *t, int client) {
+  void *c = t->context = taut_sec.SSLCreateContext(NULL, client, 0 /* stream */);
+  return c && !taut_sec.SSLSetIOFuncs(c, taut_tls_pull, taut_tls_push) && !taut_sec.SSLSetConnection(c, t) &&
+    !taut_sec.SSLSetProtocolVersionMin(c, 8 /* TLS 1.2 */);
+}
+/* Prepares a connection of a server. Its handshake begins with the first bytes of the client. */
+static int taut_tls_serve(taut_tls *t, void *server) {
+  t->silent = 1;
+  return taut_apple_open(t, 0) && !taut_sec.SSLSetCertificate(t->context, server);
+}
 static const char *taut_tls_start(taut_tls *t, const char *roots, size_t size) {
   if (!taut_tls_load()) return "unavailable";
   if (size) {
-    const char *at = roots, *end = roots + size;
-    taut_buffer der = { 0 };
-    int ok = 1, count = 0;
     t->roots = taut_cf.CFArrayCreateMutable(NULL, 0, taut_cf_array);
-    for (; ok && taut_pem_next(&at, end, &der); count++) {
-      void *data = taut_cf.CFDataCreate(NULL, der.p, (long)der.n);
-      void *certificate = taut_sec.SecCertificateCreateWithData(NULL, data);
-      taut_cf.CFRelease(data);
-      if ((ok = certificate != NULL)) {
-        taut_cf.CFArrayAppendValue(t->roots, certificate);
-        taut_cf.CFRelease(certificate);
-      }
-    }
-    free(der.p);
-    if (!ok || !count) return "invalid";
+    if (!taut_apple_certificates(t->roots, roots, size)) return "invalid";
   }
-  void *c = t->context = taut_sec.SSLCreateContext(NULL, 1 /* client */, 0 /* stream */);
-  int ok = c && !taut_sec.SSLSetIOFuncs(c, taut_tls_pull, taut_tls_push) && !taut_sec.SSLSetConnection(c, t) &&
-    !taut_sec.SSLSetProtocolVersionMin(c, 8 /* TLS 1.2 */) && !taut_sec.SSLSetPeerDomainName(c, t->host, strlen(t->host)) &&
-    !taut_sec.SSLSetSessionOption(c, 0 /* stop to check the certificate */, 1);
+  int ok = taut_apple_open(t, 1) && !taut_sec.SSLSetPeerDomainName(t->context, t->host, strlen(t->host)) &&
+    !taut_sec.SSLSetSessionOption(t->context, 0 /* stop to check the certificate */, 1);
   return ok ? NULL : "failed";
 }
 /* Whether the certificate belongs to the host and one of the roots has signed it. */
@@ -346,6 +643,11 @@ static int taut_tls_trusted(taut_tls *t) {
   return ok;
 }
 static int taut_tls_handshake(taut_tls *t) {
+  if (t->silent && taut_buffer_size(&t->in)) {
+    /* The kind of record that a client begins with. For another one, Secure Transport can wait for more bytes that never come. */
+    if (t->in.p[t->in.at] != 22) return taut_tls_fail(t, "failed");
+    t->silent = 0;
+  }
   for (;;) {
     int32_t s = taut_sec.SSLHandshake(t->context);
     if (s == SSL_WOULD_BLOCK) return TLS_MORE;
@@ -359,6 +661,7 @@ static int taut_tls_handshake(taut_tls *t) {
   }
 }
 static int taut_tls_open(taut_tls *t) {
+  if (!t->ready) return taut_tls_handshake(t);
   size_t n = 0;
   int32_t s = taut_sec.SSLRead(t->context, taut_buffer_room(&t->plain, TLS_RECORD), TLS_RECORD, &n);
   t->plain.n += n;
@@ -573,15 +876,6 @@ static void taut_tls_release(taut_tls *t) {
 #undef NAME
 #endif
 
-#if defined(_WIN32) || defined(__APPLE__)
-/* The systems want the key of a server in a store of their own. */
-static const char *taut_tls_server(const char *certificates, size_t n, const char *key, size_t m, void **out) {
-  (void)certificates; (void)n; (void)key; (void)m; (void)out;
-  return "unavailable";
-}
-static void taut_tls_server_free(void *server) { (void)server; }
-static int taut_tls_serve(taut_tls *t, void *server) { (void)t; (void)server; return 0; }
-#endif
 
 static void taut_tls_free(taut_tls *t) {
   taut_tls_release(t);

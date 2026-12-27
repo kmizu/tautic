@@ -530,10 +530,7 @@ class LlvmSuite extends FunSuite {
 
   for ((name, backend) <- List("LLVM" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None))
     test(s"programs serve TLS with $name") {
-      if (backend.contains(CompileBackend.Llvm)) {
-        assume(LlvmCompiler.clang.isRight, "requires clang")
-        assume(sys.props("os.name") == "Linux", "native servers with TLS need Linux")
-      }
+      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
       withDir { dir =>
         val program = command(resources.resolve("ServeTls.taut"), dir, backend)
         val files = new TlsServer(dir, Array("TLSv1.3"))
@@ -559,7 +556,9 @@ class LlvmSuite extends FunSuite {
           val context = SSLContext.getInstance("TLS")
           context.init(null, trust.getTrustManagers, null)
           val sent = Array.tabulate(if (backend.isEmpty) 3000 else 1000000)(i => (i * i % 251).toByte)
-          for (protocol <- List("TLSv1.2", "TLSv1.3")) {
+          val system = sys.props("os.name")
+          val newest = if (backend.contains(CompileBackend.Llvm) && system.startsWith("Mac")) "TLSv1.2" else "TLSv1.3"
+          for (protocol <- List("TLSv1.2", newest)) {
             val socket = context.getSocketFactory.createSocket("127.0.0.1", port).asInstanceOf[SSLSocket]
             try {
               socket.setSoTimeout(60000)
@@ -572,6 +571,11 @@ class LlvmSuite extends FunSuite {
           }
           assertEquals(line(), "end")
           assertEquals(server.waitFor(), 0)
+          // The names of the keys that the program has put into the store of Windows end with "-tautic".
+          if (backend.contains(CompileBackend.Llvm) && system.startsWith("Windows")) {
+            val (exit, keys) = execute("certutil", "-user", "-csp", "Microsoft Software Key Storage Provider", "-key")
+            assert(exit == 0 && !keys.contains("-tautic"), keys)
+          }
         } finally server.destroyForcibly()
       }
     }
@@ -787,10 +791,7 @@ class LlvmSuite extends FunSuite {
     }
 
     test(s"an HTTPS server in $name") {
-      if (backend.contains(CompileBackend.Llvm)) {
-        assume(LlvmCompiler.clang.isRight, "requires clang")
-        assume(sys.props("os.name") == "Linux", "native servers with TLS need Linux")
-      }
+      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
       withLargeStack { dir =>
         val program = command(resources.resolve("HttpTalk.taut"), dir, backend)
         val files = new TlsServer(dir, Array("TLSv1.3"))
@@ -808,9 +809,11 @@ class LlvmSuite extends FunSuite {
         def serve(paths: Path*): Process =
           new ProcessBuilder((program ++ ("serve" +: paths.map(_.toString)))*).redirectError(ProcessBuilder.Redirect.INHERIT).start()
         // A key that does not fit is a failure at the start.
-        val wrong = serve(files.certificate, files.secondKey)
-        assertEquals(new String(wrong.getInputStream.readAllBytes(), UTF_8).trim, "invalid")
-        assertEquals(wrong.waitFor(), 0)
+        for (key <- List(files.secondKey, files.otherKey)) {
+          val wrong = serve(files.certificate, key)
+          assertEquals(new String(wrong.getInputStream.readAllBytes(), UTF_8).trim, "invalid")
+          assertEquals(wrong.waitFor(), 0)
+        }
 
         val server = serve(files.certificate, files.key, files.secondCertificate, files.secondKey)
         try {
