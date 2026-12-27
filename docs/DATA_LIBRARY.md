@@ -359,7 +359,7 @@ def main: AppIO[Unit] = {
 
 ### Arrays and dictionaries
 
-`Array` and `Dict` are defined with lists, and proofs use these definitions. In [LLVM output](NATIVE_AND_MODEL_CHECKING.md) an array is one block of memory and a dictionary is a hash table. Both change in place, since the [ownership check](OWNERSHIP.md) guarantees that nothing else sees the old value. The compiler and the tests connect the two versions, not a proof.
+`Array` and `Dict` are defined with lists, and proofs use these definitions. In [LLVM output](NATIVE_AND_MODEL_CHECKING.md) an array is one block of memory and a dictionary is a hash table. Both change in place, since the [ownership check](OWNERSHIP.md) guarantees that nothing else sees the old value. In a JAR, where a program may keep using the old value, both are trees: a change copies a few small parts and shares the rest. `tautic run`, C output and WebAssembly use the lists. The compiler and the tests connect the versions, not a proof.
 
 ```scala
 partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
