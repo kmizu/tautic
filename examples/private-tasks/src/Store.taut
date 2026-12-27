@@ -7,6 +7,7 @@ object Store {
   import Result.*
   import Hash.*
   import AppIO.*
+  import Attempt.*
   import Sql.*
   import Sqlite.*
   import Rules.*
@@ -22,8 +23,11 @@ object Store {
   }
 
   def openStore(own path: String): AppIO[Result[DbError, SqliteHandle]] = {
-    dbThen(sqliteOpen(path), (db: SqliteHandle) =>
-      dbMap(sqliteRun(db.clone, tables), (_: Unit) => db))
+    attempt(do {
+      db <- sqliteOpen(path).orStop
+      sqliteRun(db.clone, tables).orStop
+      yield db
+    })
   }
 
   // =========================================================================
@@ -105,9 +109,12 @@ object Store {
 
   def startSession(own db: SqliteHandle, user: BigInt, borrow token: String, now: BigInt): AppIO[Result[DbError, Unit]] = {
     val digest = sha256Text(token)
-    dbThen(sqliteQuery(db.clone, "DELETE FROM sessions WHERE ends <= ?", [SqlValue.SqlInt(now)]), (_: DbTable) =>
-      dbMap(sqliteQuery(db, "INSERT INTO sessions VALUES (?, ?, ?)",
-        [SqlValue.SqlText(digest), SqlValue.SqlInt(user), SqlValue.SqlInt(now + sessionSeconds * 1000)]), (_: DbTable) => ()))
+    attempt(do {
+      sqliteQuery(db.clone, "DELETE FROM sessions WHERE ends <= ?", [SqlValue.SqlInt(now)]).orStop
+      sqliteQuery(db, "INSERT INTO sessions VALUES (?, ?, ?)",
+        [SqlValue.SqlText(digest), SqlValue.SqlInt(user), SqlValue.SqlInt(now + sessionSeconds * 1000)]).orStop
+      yield ()
+    })
   }
 
   def endSession(own db: SqliteHandle, own token: Option[String]): AppIO[Result[DbError, Unit]] = {

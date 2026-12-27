@@ -10,6 +10,7 @@ object Main {
   import Hash.*
   import Encoding.*
   import AppIO.*
+  import Attempt.*
   import Sql.*
   import Sqlite.*
   import Settings.*
@@ -80,15 +81,21 @@ object Main {
     dbLoop((), (_: Unit) => {
       val mine = settings.clone
       val key = secret.clone
-      dbThen(nextNotice(db.clone), (next: Option[Unsent]) => next match {
-        case Option.None => pure(Result.Ok(DbStep.Done(())))
-        case Option.Some(notice) => do {
-          val id = notice.id
-          val sent <- sendNotice(mine.clone, key.clone, notice.body)
-          if (sent) dbThen(markSent(db.clone, id), (_: Unit) => pure(Result.Ok(DbStep.Again(()))))
-          else do {
-            printError("the notice could not be sent and waits for the next round")
-            pure(Result.Ok(DbStep.Done(())))
+      attempt(do {
+        next <- nextNotice(db.clone).orStop
+        next match {
+          case Option.None => attemptPure(DbStep.Done(()))
+          case Option.Some(notice) => do {
+            val id = notice.id
+            sent <- sendNotice(mine, key, notice.body).always
+            if (sent) do {
+              markSent(db.clone, id).orStop
+              yield DbStep.Again(())
+            }
+            else do {
+              printError("the notice could not be sent and waits for the next round").always
+              yield DbStep.Done(())
+            }
           }
         }
       }) })
@@ -97,8 +104,11 @@ object Main {
   def round(own db: SqliteHandle, own settings: Settings, own secret: String): AppIO[Result[DbError, Unit]] = {
     val mine = settings.clone
     val quietly = isEmpty(mine.webhook)
-    dbThen(checkSites(db.clone, mine), (_: Unit) =>
-      if (quietly) pure(Result.Ok(())) else sendNotices(db, settings, secret))
+    attempt(do {
+      checkSites(db.clone, mine).orStop
+      if (quietly) yield ()
+      sendNotices(db, settings, secret).orStop
+    })
   }
 
   /** Starts a round every `every` milliseconds. A round that takes longer delays the next one. */
@@ -107,18 +117,13 @@ object Main {
     dbLoop((), (_: Unit) => {
       val mine = settings.clone
       val key = secret.clone
-      do {
-        val start <- currentMillis
-        val done <- round(db.clone, mine, key)
-        done match {
-          case Result.Err(error) => pure(Result.Err(error))
-          case Result.Ok(_) => do {
-            val end <- currentMillis
-            sleepMillis(start + every - end)
-            pure(Result.Ok(DbStep.Again(())))
-          }
-        }
-      } })
+      attempt(do {
+        start <- currentMillis.always
+        round(db.clone, mine, key).orStop
+        end <- currentMillis.always
+        sleepMillis(start + every - end).always
+        yield DbStep.Again(())
+      }) })
   }
 
   def share(good: BigInt, all: BigInt): String = {
@@ -131,14 +136,12 @@ object Main {
   }
 
   def report(own db: SqliteHandle): AppIO[Result[DbError, Unit]] = {
-    do {
-      val now <- currentMillis
-      dbThen(summaries(db, now - 86400000), (found: List[Summary]) => do {
-        printLine("The last 24 hours")
-        printLine(found.map(summaryLine).join("\n"))
-        pure(Result.Ok(()))
-      })
-    }
+    attempt(do {
+      now <- currentMillis.always
+      found <- summaries(db, now - 86400000).orStop
+      printLine("The last 24 hours").always
+      printLine(found.map(summaryLine).join("\n")).always
+    })
   }
 
   def start(own file: String, own command: String): AppIO[Unit] = {
@@ -151,10 +154,12 @@ object Main {
           case Result.Ok(settings) => do {
             val secret <- getEnv("SITE_WATCH_SECRET")
             val database = settings.database.clone
-            val done <- dbThen(openStore(settings.database.clone), (db: SqliteHandle) =>
-              if (command == "watch") watch(db, settings, secret.getOrElse(""))
-              else if (command == "once") round(db, settings, secret.getOrElse(""))
-              else report(db))
+            val done <- attempt(do {
+              db <- openStore(settings.database.clone).orStop
+              (if (command == "watch") watch(db, settings, secret.getOrElse(""))
+                else if (command == "once") round(db, settings, secret.getOrElse(""))
+                else report(db)).orStop
+            })
             done match {
               case Result.Err(error) => failWith(database ++ ": " ++ error.message)
               case Result.Ok(_) => pure(())

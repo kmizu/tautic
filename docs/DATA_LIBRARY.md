@@ -73,6 +73,7 @@ Import only what you need, for example `import Calendar.*`.
 | [Passwords](../stdlib/Passwords.taut) | `newPassword`, `passwordCheck`, `newWork`, `checkWork`, `workPart`, `newToken` | Stores and checks [passwords](#users-and-sessions) |
 | [Postgres](../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | A client for [PostgreSQL](#postgresql) |
 | [Sqlite](../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | A database in a file with [SQLite](#sqlite) |
+| [Attempt](../stdlib/Attempt.taut) | `attempt`, `orStop`, `always`, `stopWith` | A `do` block of actions that ends at the first error. See [Actions that can fail](#actions-that-can-fail) |
 | [Sql](../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbMap`, `dbFold` | What both databases share: values, rows and errors |
 | [Records](../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | Exact header names. Empty or duplicate names and uneven row widths fail. Record 1 is the header even when cells span lines. |
 | [Json](../stdlib/Json.taut) | `jsonParse`, `jsonParseBounded`, `jsonEncode`, `jObj`, `jArr`, `jDecimal`, `jScaled` | Reads and writes JSON. See [JSON](#json). |
@@ -324,6 +325,30 @@ def signIn(own name: String, own password: String, own record: Option[String]): 
 - `isForged(call.message.head)` is true if a page of another site made the browser send a request that can change something. Answer 403 then. It looks at the headers `Sec-Fetch-Site` and `Origin`. GET requests always pass, so they must not change anything.
 
 The functions of [Web](../stdlib/Web.taut) escape the values of attributes, titles and the labels of buttons. `safeText`, `safeP`, `safeH1` and `safeLi` escape a text, but `Html.Text`, `p`, `h1` and `li` do not.
+
+### Actions that can fail
+
+Actions such as database statements have the type `AppIO[Result[E, A]]`. In `attempt`, each line goes on only if the one before had a value. The first error ends the block and is its result:
+
+```scala
+def rename(own db: SqliteHandle, id: BigInt, own name: String): AppIO[Result[DbError, String]] = {
+  attempt(do {
+    val changed <- sqliteQuery(db.clone, "UPDATE item SET name = ? WHERE id = ?", [SqlValue.SqlText(name), SqlValue.SqlInt(id)]).orStop
+    if (changed.count == 0) stopWith(dbFailure("no such item"))
+    else do {
+      val all <- sqliteQuery(db, "SELECT id FROM item", []).orStop
+      val now <- currentMillis.always
+      yield s"${all.count} items at ${now}"
+    }
+  })
+}
+```
+
+- `action.orStop` gives the value of an action that can fail. It also works on a `Result`, so `option.toResult(error).orStop` stops when a value is missing.
+- `action.always` is for an action without a `Result`, such as `currentMillis` or `printLine`.
+- `stopWith(error)` ends the block with an error. `yield value` ends it with a value.
+- The errors of one block have one type. `result.mapErr(change)` changes the type of an error.
+- Nothing is undone after an error. For statements that belong together, put the block into `sqliteTransaction` or `dbTransaction`.
 
 ### PostgreSQL
 

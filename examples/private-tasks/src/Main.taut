@@ -12,6 +12,7 @@ object Main {
   import HttpServer.*
   import Cookies.*
   import Passwords.*
+  import Attempt.*
   import Sql.*
   import Sqlite.*
   import Rules.*
@@ -58,14 +59,12 @@ object Main {
   // =========================================================================
 
   def signedIn(own site: Site, user: BigInt, now: BigInt): Answered = {
-    do {
-      val made <- newToken
-      made match {
-        case Option.None => pure(Result.Err(dbFailure("the system has no random bytes")))
-        case Option.Some(token) => dbThen(startSession(site.db.clone, user, token, now), (_: Unit) =>
-          answered(goTo(site.clone, "/", setCookie("session", token, sessionSeconds, site.secure))))
-      }
-    }
+    attempt(do {
+      made <- newToken.always
+      token <- made.toResult(dbFailure("the system has no random bytes")).orStop
+      startSession(site.db.clone, user, token, now).orStop
+      yield HttpTurn.Done(goTo(site, "/", setCookie("session", token, sessionSeconds, site.secure)))
+    })
   }
 
   /** The end of a request. A problem with the database is not the fault of the user. */
@@ -94,31 +93,29 @@ object Main {
   }
 
   def checkPassword(own site: Site, own visit: Visit, own name: String, own password: String): Answered = {
-    dbThen(findAccount(site.db.clone, name), (found: Option[Account]) => {
+    attempt(do {
+      found <- findAccount(site.db.clone, name).orStop
       val id = found.clone.map(account => account.id).getOrElse(0)
       val record = found.map(account => account.password)
-      val visitor = visit.clone
-      slowly(site.clone, checkWork(password, record), (now: Site) => (done: PasswordWork) =>
-        if (workFits(done)) signedIn(now.copy(tries = without(now.tries, visitor.peer, visitor.now)), id, visitor.now)
-        else answered(pageAnswer(now, 401, signInPage("The name or the password is wrong"))))
+      slowly(site, checkWork(password, record), (now: Site) => (done: PasswordWork) =>
+        if (workFits(done)) signedIn(now.copy(tries = without(now.tries, visit.peer, visit.now)), id, visit.now)
+        else answered(pageAnswer(now, 401, signInPage("The name or the password is wrong")))).orStop
     })
   }
 
   def makeUser(own site: Site, own visit: Visit, own name: String, own password: String): Answered = {
-    do {
-      val made <- newWork(password)
-      made match {
-        case Option.None => pure(Result.Err(dbFailure("the system has no random bytes")))
-        case Option.Some(work) => {
-          val time = visit.now
-          slowly(site, work, (now: Site) => (done: PasswordWork) =>
-            dbThen(addUser(now.db.clone, name.clone, workRecord(done)), (added: Option[BigInt]) => added match {
-              case Option.Some(id) => signedIn(now.clone, id, time)
-              case Option.None => answered(pageAnswer(now.clone, 409, signInPage("Somebody has this name already")))
-            }))
-        }
-      }
-    }
+    val time = visit.now
+    attempt(do {
+      made <- newWork(password).always
+      work <- made.toResult(dbFailure("the system has no random bytes")).orStop
+      slowly(site, work, (now: Site) => (done: PasswordWork) => attempt(do {
+        added <- addUser(now.db.clone, name.clone, workRecord(done)).orStop
+        (added match {
+          case Option.Some(id) => signedIn(now, id, time)
+          case Option.None => answered(pageAnswer(now, 409, signInPage("Somebody has this name already")))
+        }).orStop
+      })).orStop
+    })
   }
 
   // =========================================================================
@@ -165,13 +162,12 @@ object Main {
   def answerRequest(own site: Site, own peer: String, own head: HttpHead, own request: HttpRequest): Answered = {
     val token = cookieOf(head, "session")
     val forged = isForged(head)
-    do {
-      val now <- currentMillis
-      dbThen(sessionUser(site.db.clone, token.clone, now), (user: Option[User]) => {
-        val id = user.clone.map(u => u.id)
-        perform(site.clone, Visit(peer.clone, token.clone, user, now), decide(id, forged, routeOf(request)))
-      })
-    }
+    attempt(do {
+      now <- currentMillis.always
+      user <- sessionUser(site.db.clone, token.clone, now).orStop
+      val id = user.clone.map(u => u.id)
+      perform(site, Visit(peer, token, user, now), decide(id, forged, routeOf(request))).orStop
+    })
   }
 
   def handle(own site: Site, own call: HttpCall): AppIO[HttpTurn[Site]] = {

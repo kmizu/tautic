@@ -228,6 +228,11 @@ WSL の Ubuntu で [C 版の親を遅くした試験](scripts/measure_group.py)�
 
 Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍から 1.1 倍、Rust の 4.1 倍から 1.5 倍になった（同じデータ構造どうし、5 回の中央値）。Go に大差で勝つ `strbuild` は Go 側が文字列を毎回複製するためなので、これを除いた Go との比は 1.6 倍になる。配列やハッシュマップを使う普通の Go、Rust と比べると、まだ 3.8 倍と 4.9 倍かかる。次は、標準ライブラリに配列とハッシュマップを加える。
 
+## 第93段階　失敗しうる入出力を `do` で続けて書く
+
+- [Attempt](stdlib/Attempt.taut) の `attempt(do { … })` では、データベースの文のように失敗しうる処理を 1 行ずつ並べて書ける。最初のエラーでブロックが終わり、その後の処理は実行されないことを証明した。[使い方](docs/ja/DATA_LIBRARY.md#失敗しうる処理を続けて書く)。
+- [サイトの監視](examples/site-watch/README.ja.md)と[利用者ごとの作業リスト](examples/private-tasks/README.ja.md)から、`dbThen` の深い入れ子をなくした。
+
 ## 第92段階　標準ライブラリで書き直した例題
 
 - [サイトの監視](examples/site-watch/README.ja.md)、[利用者ごとの作業リスト](examples/private-tasks/README.ja.md)、[売上サーバー](examples/sales-server/README.ja.md)などの例題を、メソッドと `do` で書き直した。設定を読む入れ子の関数が、1 行に 1 項目の並びになった。

@@ -1,0 +1,60 @@
+object Attempt {
+  import Prelude.*
+  import Result.*
+  import AppIO.*
+
+  // Actions that can fail, one line after the other. The first error ends the block and is its result:
+  //
+  //   def rename(own db: SqliteHandle, id: BigInt, own name: String): AppIO[Result[DbError, BigInt]] = {
+  //     attempt(do {
+  //       val _ <- sqliteRun(db.clone, "PRAGMA foreign_keys = ON").orStop
+  //       done <- sqliteQuery(db, "UPDATE users SET name = ? WHERE id = ?", [SqlValue.SqlText(name), SqlValue.SqlInt(id)]).orStop
+  //       yield done.count
+  //     })
+  //   }
+
+  /** An action whose error stops the block that it stands in. */
+  case class Attempt[E, A](action: AppIO[Result[E, A]])
+
+  /** Performs the lines of a `do` block until one fails. */
+  def attempt[E, A](own steps: Attempt[E, A]): AppIO[Result[E, A]] = {
+    steps match { case Attempt.Mk(action) => action }
+  }
+
+  /** Goes on with the value of the action, or stops at its error. */
+  @method(orStop)
+  def actionOrStop[E, A](own action: AppIO[Result[E, A]]): Attempt[E, A] = { Attempt(action) }
+
+  /** Goes on with the value of the result, or stops at its error. */
+  @method(orStop)
+  def resultOrStop[E, A](own result: Result[E, A]): Attempt[E, A] = { Attempt(pure[Result[E, A]](result)) }
+
+  /** An action that cannot fail, such as `currentMillis`. Its value can also be a result to look at. */
+  @method(always)
+  def actionAlways[E, A](own action: AppIO[A]): Attempt[E, A] = {
+    Attempt(bind[A, Result[E, A]](action, (value: A) => pure(Result.Ok[E, A](value))))
+  }
+
+  /** Stops the block with an error. */
+  def stopWith[E, A](own error: E): Attempt[E, A] = { Attempt(pure(Result.Err[E, A](error))) }
+
+  /** What a `do` block uses for `<-`. */
+  @method(bind)
+  def attemptBind[E, A, B](own first: Attempt[E, A], next: A => Attempt[E, B]): Attempt[E, B] = {
+    Attempt(bind[Result[E, A], Result[E, B]](attempt(first), (result: Result[E, A]) => result match {
+      case Result.Ok(value) => attempt(next(value))
+      case Result.Err(error) => pure(Result.Err[E, B](error))
+    }))
+  }
+
+  /** What `yield` stands for. */
+  @method(pure)
+  def attemptPure[E, A](own value: A): Attempt[E, A] = { Attempt(pure(Result.Ok[E, A](value))) }
+
+  property attemptGoesOn[E, A, B](value: A, next: A => Attempt[E, B]):
+    attempt(attemptBind(attemptPure[E, A](value), next)) === attempt(next(value)) = by { refl }
+
+  /** Nothing after an error is performed. */
+  property attemptStops[E, A, B](error: E, next: A => Attempt[E, B]):
+    attempt(attemptBind(stopWith[E, A](error), next)) === pure(Result.Err[E, B](error)) = by { refl }
+}
