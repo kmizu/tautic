@@ -8,7 +8,7 @@ import tautic.elab.{ElabEnv, Elaborator, HoleInfo, MetaContext}
 import tautic.kernel.{FuelExceededException, LocalCtx, Term, TypeChecker}
 import tautic.own.OwnershipReport
 import tautic.runtime.Runner
-import tautic.syntax.{Parser, TacticStmt}
+import tautic.syntax.{Parser, TacticStmt, TopDecl}
 import tautic.tactic.{ProofGoal, ProofSearch, ProofState, Tactics}
 import tautic.tooling.ProjectTooling
 import tautic.util.{Diagnostic, Json, Span}
@@ -45,7 +45,8 @@ final class AgentTools(stdlib: Option[Path]) {
 
   private def check(arguments: Json): String = {
     val input = source(arguments)
-    val env = elaborate(input, holes = true)
+    val checked = new tautic.explain.Explain.Checked
+    val env = elaborate(input, holes = true, checked.hook)
     val kernel = env.kernelEnv
     val axioms = kernel.allAxiomsUsed.toList.sorted
     val partial = kernel.allPartialDefs.toList.sorted
@@ -61,6 +62,7 @@ final class AgentTools(stdlib: Option[Path]) {
     env.directives.filter(_.span.file == input.file).foreach(d =>
       out += s"${d.span.start.line}: #${d.directive} ${clip(d.output, GoalLimit)}")
     holes.foreach(h => out += describe(h, env))
+    if (holes.isEmpty) checked.report(input.content, env).map(_.short).filter(_.nonEmpty).foreach(out += _)
     if (flag(arguments, "native") && holes.isEmpty) out += ownership(input)
     out.result().mkString("\n")
   }
@@ -238,8 +240,8 @@ final class AgentTools(stdlib: Option[Path]) {
     }
   }
 
-  private def elaborate(input: Input, holes: Boolean): ElabEnv = {
-    val initial = ElabEnv(searchPaths = input.paths, holeCollectionMode = holes)
+  private def elaborate(input: Input, holes: Boolean, onImports: Option[(ElabEnv, List[TopDecl]) => Unit] = None): ElabEnv = {
+    val initial = ElabEnv(searchPaths = input.paths, holeCollectionMode = holes, onImports = onImports)
     Elaborator.collectErrors(initial, input.file)(Elaborator.checkSource(input.file, input.content, _))
       .fold(errors => stop(report(errors, input)), identity)
   }

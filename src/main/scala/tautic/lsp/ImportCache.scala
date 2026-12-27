@@ -8,7 +8,7 @@ import tautic.syntax.{ModuleSurface, TopDecl}
 
 /** Keeps the checked imports of each document while none of their sources change, so that
   * an edit only checks the document itself. */
-private[lsp] final class ImportCache {
+private[tautic] final class ImportCache {
   private final case class Entry(imports: List[String], sources: Map[Path, String], env: Option[ElabEnv],
                                  seen: List[(ModuleSurface, List[TopDecl])])
   private val entries = mutable.LinkedHashMap.empty[String, Entry]

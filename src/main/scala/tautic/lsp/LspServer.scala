@@ -5,6 +5,7 @@ import java.net.URI
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Path, Paths}
 import scala.collection.mutable
+import tautic.explain.Explain
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.kernel.Pretty
 import tautic.syntax.{LocalNames, Operator, Packages, SurfaceModules, TopDecl}
@@ -174,6 +175,7 @@ final class LspServer(searchPaths: List[Path]) {
         imports.remove(uri)
         complete.remove(uri)
         probes.remove(uri)
+        reports.remove(uri)
         versions.remove(uri)
         val clear = rpcNotification(
           "textDocument/publishDiagnostics",
@@ -552,7 +554,10 @@ final class LspServer(searchPaths: List[Path]) {
       ds <- parsed
       env = imports.load(uri, module, ds, initEnv.in(module, docPaths.distinct))
       result <- Elaborator.collectErrors(env, fileName)(Elaborator.elaborateDecls(_, ds))
-    } yield result
+    } yield {
+      reports.request(uri, text, ds, env, result)
+      result
+    }
     checked match {
       case Left(errors) =>
         docs(uri) = DocState(uri, fileName, text, operators, Vector.empty, None, definitions, parsed.isRight, new InfoView(trace, None, Some(errors.head)), names, None)
@@ -613,6 +618,27 @@ final class LspServer(searchPaths: List[Path]) {
     if item.detail.nonEmpty && item.symbol.isEmpty
   } yield Json.obj("contents" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(s"```tautic\n${item.detail}\n```")))
 
+  private val reports = new Reports
+
+  /** The statement in words at once, and the findings of the search as soon as they are there. */
+  private def explained(doc: DocState, global: String, name: String): String =
+    Explain.statement(doc.text, doc.definitions.decls, name).fold("") { said =>
+      val findings = reports.of(doc.uri, doc.text) match {
+        case Some(report) => report.flatMap(_.property(name)).getOrElse("")
+        case None if tautic.explain.Lang.of(doc.text) == tautic.explain.Lang.Ja => "\n\n*間違いに気づけるかを調べています…*"
+        case None => "\n\n*Looking for mistakes that go unnoticed…*"
+      }
+      s"**${said.replace("\n", "**\n\n**")}**$findings${proofOutline(doc, global)}\n\n---\n\n"
+    }
+
+  private def proofOutline(doc: DocState, name: String): String = {
+    val lang = tautic.explain.Lang.of(doc.text)
+    val title = if (lang == tautic.explain.Lang.Ja) "証明の流れ" else "Proof"
+    doc.definitions.find(name).filter(_.file == doc.fileName)
+      .flatMap(d => doc.definitions.around(d.span.start.offset)).flatMap(whole => doc.infoView.outline(whole, Explain.proofWords(doc.text, doc.definitions.decls, name)))
+      .fold("")(o => s"\n\n$title\n\n$o")
+  }
+
   private def computeHover(uri: String, line0: Int, char0: Int): Option[Json] = {
     docs.get(uri).flatMap { doc =>
       doc.env.flatMap { env =>
@@ -634,7 +660,8 @@ final class LspServer(searchPaths: List[Path]) {
             val label = doc.operators.get(word).flatMap(_.symbol).fold(LocalNames.readable(word))(sym => s"$sym alias ${LocalNames.readable(word)}")
             val passing = doc.ownership.flatMap(_.describe(LocalNames.readable(word))).fold("")("\n\n" + _)
             val comment = commentOf(doc, global).fold("")("\n\n" + _)
-            val md = s"```tautic\n$kw $label : $tyStr\n```\n*Kernel-verified ($axNote)*$passing$comment"
+            val words = if (entry.isProperty) explained(doc, global, LocalNames.readable(word)) else ""
+            val md = s"$words```tautic\n$kw $label : $tyStr\n```\n*Kernel-verified ($axNote)*$passing$comment"
             Json.obj("contents" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(md)))
           }.orElse {
             env.kernelEnv.inductives.get(global).map { ind =>

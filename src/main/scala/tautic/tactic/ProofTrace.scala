@@ -76,7 +76,7 @@ object ProofTrace {
     case _ => t.productPrefix.head.toLower.toString + t.productPrefix.tail
   }
   final case class Step(span: Span, before: Snapshot, after: Either[Diagnostic, Snapshot],
-                        rule: String, branches: List[Block], outputs: Map[Int, List[Int]]) {
+                        rule: String, branches: List[Block], outputs: Map[Int, List[Int]], stmt: TacticStmt) {
     /** What the tactic did to the proof. */
     def moves: List[Refinement] = after.toOption.toList.flatMap(_.state.movesSince(before.state))
   }
@@ -87,7 +87,7 @@ object ProofTrace {
     def record(stmt: TacticStmt, result: Either[Diagnostic, (ElabEnv, ProofState)]): Unit = {
       val before = steps.lastOption.flatMap(_.after.toOption).getOrElse(initial)
       steps += Step(stmt.span, before, result.map((env, state) => snapshot(env, state)),
-        label(stmt), nested.toList, outputs.toMap)
+        label(stmt), nested.toList, outputs.toMap, stmt)
       nested.clear()
       outputs.clear()
     }
