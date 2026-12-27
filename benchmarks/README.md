@@ -37,7 +37,7 @@ The evidence is from 2026-12-24: the times in [RESULTS.md](RESULTS.md) and instr
 
 | Cause | Programs | Evidence |
 |---|---|---|
-| Every array element is a 64-bit word that may point to a large integer | matmul, sieve (usual) | Each read tests which of the two it is. The matrix product takes 3 times as long as in Go and Rust. A flag takes 8 bytes, against 1 in Go and Rust |
+| Every array element is a 64-bit word that may point to a large integer | matmul (usual) | Each read tests which of the two it is. The matrix product takes 3 times as long as in Go and Rust |
 | Fields of data types and results of closures are not plain numbers | interpreter | 2.4 times the time of Go |
 | Each multiplication of a large integer writes a new block | factorial | Go and Rust take about half the time |
 | `foldLines` only carries a string, so the sum is printed and parsed for every line | linesum | 50% of the instructions converted between text and integers before the last change |

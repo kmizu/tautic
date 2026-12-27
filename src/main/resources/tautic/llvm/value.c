@@ -34,7 +34,11 @@ typedef struct { taut_head head; double value; } taut_float;
  * `lent` says that the function only reads its argument i. */
 typedef struct { taut_head head; void *code; uint32_t lent; uint16_t arity, borrowed; V env[]; } taut_clo;
 
+/* If `tag` is 1, the elements belong to a type like Bool and take one byte each: the word without its lowest bit.
+ * `len` is then 0, so that an access to other arrays needs no test, and `items[0]` is the length. */
 typedef struct { taut_head head; uint64_t len, cap; V items[]; } taut_array;
+#define COUNT_OF(a) ((a)->head.tag ? (a)->items[0] : (a)->len)
+#define BYTES(a) ((uint8_t *)((a)->items + 1))
 typedef struct { V key, value; uint64_t hash; } taut_entry;
 typedef struct { taut_head head; size_t live, used, cap, mask; taut_entry *entries; uint32_t *index; } taut_dict;
 
@@ -247,9 +251,9 @@ V taut_clone(V v) {
       case K_FLOAT: size = sizeof(taut_float); first = 0; break;
       case K_CLO: first = offsetof(taut_clo, env); size = first + 8 * (size_t)h->n; break;
       case K_ARRAY:
-        n = PTR(taut_array, v)->len;
+        n = COUNT_OF(PTR(taut_array, v));
         first = offsetof(taut_array, items);
-        size = first + 8 * n;
+        size = first + (h->tag ? 8 + n : 8 * n);
         break;
       case K_DICT: {
         taut_dict *from = PTR(taut_dict, v), *to = taut_alloc(sizeof(*to));
@@ -276,7 +280,7 @@ V taut_clone(V v) {
       ((taut_clo *)copy)->borrowed = 0;
     }
     if (h->kind == K_ARRAY) ((taut_array *)copy)->cap = n;
-    if (!first) return result;
+    if (!first || (h->kind == K_ARRAY && h->tag)) return result;
     V *from = (V *)((char *)h + first), *to = (V *)(copy + first), *last = NULL;
     for (size_t i = 0; i < n; i++) {
       if (IS_WORD(from[i])) continue;

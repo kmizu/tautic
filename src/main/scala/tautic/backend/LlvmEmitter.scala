@@ -1046,6 +1046,10 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
           bool(let(s"fcmp ${floatOp(name).get.condition} double ${vs.head}, ${vs.last}"))
         }
       case Code.Call(name, args) if constant(name, args).isDefined => boxReal(real(c))
+      case Code.Call("arrayFill", args) if fillsBytes(args) =>
+        val vs = args.map((a, i, _) => i -> read(a).value).sortBy(_._1).map(v => s"i64 ${v._2}")
+        if (exit.isEmpty) clean = false
+        let(s"call i64 @taut_array_fill_bytes(${vs.mkString(", ")})")
       case Code.Call(name, args) if exit.isDefined =>
         if (runtimeVersion(byName(name)).isEmpty) tried(c)
         else if (name == "bigIntToNat") let(s"call i64 @taut_nat_of_int(i64 ${number(args.head._1)})")
@@ -1057,6 +1061,17 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
       case a: Code.Apply => scoped { application(a) }
     }
 
+    /** Whether `arrayFill` makes an array of a type like `Bool`, whose elements fit into bytes. Inside a generic
+      * function the type is not known, and the array has elements of eight bytes. The debugger expects that too. */
+    private def fillsBytes(args: List[(Code, Int, Boolean)]): Boolean = {
+      def small(ind: String) = data.get(ind).exists(d => d.constructors.size <= 256 && d.constructors.forall(_.fields.isEmpty))
+      debug.isEmpty && runtimeVersion(byName("arrayFill")).isDefined && args.exists {
+        case (Code.Construct(ind, _, Nil), 1, _) => small(ind)
+        case (Code.Use(v, _), 1, _) => v.ty match { case TInd(ind, _) => small(ind); case _ => false }
+        case (c, 1, _) => produced(c) match { case TInd(ind, _) => small(ind); case _ => false }
+        case _ => false
+      }
+    }
     private def wordCall(name: String, args: List[(Code, Int, Boolean)]): String =
       attempt("i64")(t => scoped(direct(name, args, within(t)(early(name, args)), split = false)))(plainCall(name, args))
     private def plainCall(name: String, args: List[(Code, Int, Boolean)]): String = scoped {
@@ -1097,6 +1112,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
     def tail(c: Code): Unit = at(c)(tailNode(c))
     private def tailNode(c: Code): Unit = c match {
       case Code.Call(name, args) if floatOp(name).isDefined || constant(name, args).isDefined => leaveValue(c)
+      case Code.Call("arrayFill", args) if fillsBytes(args) => leaveValue(c)
       case Code.Let(v, value, _, body) if !general && v.ty == TZ && pure.number(value) &&
         speculate(c)(number(value))(n => block { put(v, Loc.Raw(n)); tail(body) }) => ()
       case Code.Call(name, args) if !general && takesRaw(name) =>
@@ -1642,6 +1658,7 @@ object LlvmEmitter {
        |declare $Slow void @taut_z_free(i64)
        |declare $Slow i64 @taut_z_clone(i64)
        |declare ptr @taut_array_find(i64, i64)
+       |declare i64 @taut_array_fill_bytes(i64, i64)
        |declare ptr @taut_dict_find(i64, i64)
        |declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)
        |declare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)

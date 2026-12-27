@@ -45,48 +45,74 @@ V taut_bits_shr(V a, V n) { return IS_WORD(n) && n >> 1 < 64 ? taut_unsigned(tau
 /* `n` as a natural number, or 0 if it is negative. */
 INLINE V taut_nat_of_int(int64_t n) { return n < 0 ? WORD(0) : taut_nat((uint64_t)n, 0); }
 
-static size_t taut_array_bytes(size_t cap) {
+static size_t taut_array_bytes(size_t cap, int narrow) {
   if (cap > SIZE_MAX / 16) taut_panic("Array too large");
-  return sizeof(taut_array) + 8 * cap;
+  return sizeof(taut_array) + (narrow ? 8 + cap : 8 * cap);
 }
-static taut_array *taut_array_new(size_t cap) {
-  size_t bytes = taut_array_bytes(cap);
+static taut_array *taut_array_new(size_t cap, int narrow) {
+  size_t bytes = taut_array_bytes(cap, narrow);
   taut_array *a = taut_alloc(bytes);
-  a->head = taut_header(K_ARRAY, bytes, 0, 0);
+  a->head = taut_header(K_ARRAY, bytes, (uint32_t)narrow, 0);
   a->len = 0;
+  if (narrow) a->items[0] = 0;
   a->cap = cap;
   return a;
 }
-/* The element at `index`, or NULL. The functions that end in `_at` take a plain number. */
-INLINE V *taut_array_at(V a, int64_t index) {
-  taut_array *x = PTR(taut_array, a);
-  return (uint64_t)index < x->len ? &x->items[index] : NULL;
+#define TWO(n) WORD(n), WORD((n) + 1)
+#define EIGHT(n) TWO(n), TWO((n) + 2), TWO((n) + 4), TWO((n) + 6)
+#define SIXTY_FOUR(n) EIGHT(n), EIGHT((n) + 8), EIGHT((n) + 16), EIGHT((n) + 24), EIGHT((n) + 32), EIGHT((n) + 40), EIGHT((n) + 48), EIGHT((n) + 56)
+static const V taut_byte_words[256] = { SIXTY_FOUR(0), SIXTY_FOUR(64), SIXTY_FOUR(128), SIXTY_FOUR(192) };
+/* The same array with elements of eight bytes. */
+static __attribute__((noinline)) taut_array *taut_array_widen(taut_array *a) {
+  taut_array *wide = taut_array_new(a->cap, 0);
+  wide->len = a->items[0];
+  for (size_t i = 0; i < wide->len; i++) wide->items[i] = WORD(BYTES(a)[i]);
+  taut_release(a);
+  return wide;
 }
-INLINE V *taut_array_find(V a, V index) { return taut_array_at(a, IS_WORD(index) ? (int64_t)index >> 1 : -1); }
+static inline taut_array *taut_array_wide(V v) {
+  taut_array *a = PTR(taut_array, v);
+  return a->head.tag ? taut_array_widen(a) : a;
+}
+/* The element at `index` for reading, or NULL. The functions that end in `_at` take a plain number. */
+INLINE const V *taut_array_at(V a, int64_t index) {
+  taut_array *x = PTR(taut_array, a);
+  if (__builtin_expect((uint64_t)index < x->len, 1)) return &x->items[index];
+  return x->head.tag && (uint64_t)index < x->items[0] ? &taut_byte_words[BYTES(x)[index]] : NULL;
+}
+INLINE int64_t taut_index(V index) { return IS_WORD(index) ? (int64_t)index >> 1 : -1; }
+INLINE const V *taut_array_find(V a, V index) { return taut_array_at(a, taut_index(index)); }
 V taut_array_push(V v, V value) {
   taut_array *a = PTR(taut_array, v);
-  if (a->len == a->cap) {
-    size_t cap = a->cap < 4 ? 4 : a->cap * 2;
+  int narrow = a->head.tag;
+  size_t n = COUNT_OF(a);
+  if (n == a->cap) {
+    size_t cap = n < 4 ? 4 : n * 2;
     if (a->head.flags >> F_CLASS) {
-      taut_array *more = taut_array_new(cap);
-      memcpy(more->items, a->items, 8 * a->len);
-      more->len = a->len;
+      taut_array *more = taut_array_new(cap, narrow);
+      memcpy(more->items, a->items, narrow ? 8 + n : 8 * n);
       taut_release(a);
       a = more;
     } else {
-      a = realloc(a, taut_array_bytes(cap));
+      a = realloc(a, taut_array_bytes(cap, narrow));
       if (!a) { fputs("Tautic: out of memory\n", stderr); abort(); }
       a->cap = cap;
     }
   }
-  a->items[a->len++] = value;
+  if (narrow) {
+    BYTES(a)[n] = (uint8_t)(value >> 1);
+    a->items[0] = n + 1;
+  } else {
+    a->items[n] = value;
+    a->len = n + 1;
+  }
   return VAL(a);
 }
 V taut_array_of(V list) {
   size_t n = 0;
   V f[2];
   for (V p = list; !IS_WORD(p); p = PTR(taut_ctor, p)->fields[1]) ++n;
-  taut_array *a = taut_array_new(n);
+  taut_array *a = taut_array_new(n, 0);
   while (!IS_WORD(list)) {
     taut_open_up(list, 2, f);
     a->items[a->len++] = f[0];
@@ -97,53 +123,69 @@ V taut_array_of(V list) {
 V taut_array_to_list(V v) {
   taut_array *a = PTR(taut_array, v);
   V list = WORD(taut_tag_nil);
-  for (size_t i = a->len; i-- > 0;) list = taut_cons(a->items[i], list);
+  for (size_t i = COUNT_OF(a); i-- > 0;) list = taut_cons(a->head.tag ? WORD(BYTES(a)[i]) : a->items[i], list);
   taut_release(a);
   return list;
 }
-V taut_array_empty(void) { return VAL(taut_array_new(0)); }
+V taut_array_empty(void) { return VAL(taut_array_new(0, 0)); }
 V taut_array_fill(V count, V value) {
   size_t n = count >> 1;
-  taut_array *a = taut_array_new(n);
+  taut_array *a = taut_array_new(n, 0);
   for (size_t i = 0; i < n; i++) a->items[i] = IS_WORD(value) ? value : taut_clone(value);
   a->len = n;
   return VAL(a);
 }
-V taut_array_size(V a) { return WORD(PTR(taut_array, a)->len); }
-static inline V taut_array_copy(V *at) {
+/* For a type with at most 256 constructors, none of which has fields. */
+V taut_array_fill_bytes(V count, V value) {
+  size_t n = count >> 1;
+  taut_array *a = taut_array_new(n, 1);
+  memset(BYTES(a), (int)(value >> 1), n);
+  a->items[0] = n;
+  return VAL(a);
+}
+V taut_array_size(V a) { return WORD(COUNT_OF(PTR(taut_array, a))); }
+static inline V taut_array_copy(const V *at) {
   if (!at) return WORD(taut_tag_none);
   V copy = IS_WORD(*at) ? *at : taut_clone(*at);
   return taut_make(taut_tag_some, 1, &copy);
 }
 V taut_array_get(V a, V index) { return taut_array_copy(taut_array_find(a, index)); }
 V taut_array_get_at(V a, int64_t index) { return taut_array_copy(taut_array_at(a, index)); }
-static inline V taut_array_put(V a, V *at, V value) {
-  if (at) { V old = *at; *at = value; value = old; }
+V taut_array_set_at(V v, int64_t index, V value) {
+  taut_array *a = PTR(taut_array, v);
+  if ((uint64_t)index < a->len) {
+    V old = a->items[index];
+    a->items[index] = value;
+    value = old;
+  } else if (a->head.tag && (uint64_t)index < a->items[0]) {
+    BYTES(a)[index] = (uint8_t)(value >> 1);
+    return v;
+  }
   taut_drop(value);
-  return a;
+  return v;
 }
-V taut_array_set(V a, V index, V value) { return taut_array_put(a, taut_array_find(a, index), value); }
-V taut_array_set_at(V a, int64_t index, V value) { return taut_array_put(a, taut_array_at(a, index), value); }
+V taut_array_set(V a, V index, V value) { return taut_array_set_at(a, taut_index(index), value); }
 static void taut_change(V *at, V change) {
   V old = *at;
   *at = TAUT_NONE;
   *at = taut_apply(change, 1, &old, 1);
 }
-V taut_array_update(V a, V index, V change) {
-  V *at = taut_array_find(a, index);
-  if (at) taut_change(at, change);
-  return a;
+V taut_array_update_at(V v, int64_t index, V change) {
+  taut_array *a = PTR(taut_array, v);
+  if ((uint64_t)index < a->len) {
+    taut_change(&a->items[index], change);
+  } else if (a->head.tag && (uint64_t)index < a->items[0]) {
+    V old = WORD(BYTES(a)[index]);
+    BYTES(a)[index] = (uint8_t)(taut_apply(change, 1, &old, 1) >> 1);
+  }
+  return v;
 }
-
-V taut_array_update_at(V a, int64_t index, V change) {
-  V *at = taut_array_at(a, index);
-  if (at) taut_change(at, change);
-  return a;
-}
+V taut_array_update(V a, V index, V change) { return taut_array_update_at(a, taut_index(index), change); }
 
 V taut_array_pop(V v) {
   taut_array *a = PTR(taut_array, v);
   if (a->len) taut_drop(a->items[--a->len]);
+  else if (a->head.tag && a->items[0]) --a->items[0];
   return v;
 }
 /* Calls a function that reads argument `i` if bit i of `lent` is set, and owns the others. */
@@ -156,7 +198,7 @@ static inline V taut_call2(V function, V a, V b, uint32_t lent) {
 }
 V taut_array_fold(V v, V state, V step) {
   taut_array *a = PTR(taut_array, v);
-  for (size_t i = 0; i < a->len; i++) state = taut_call2(step, state, taut_clone(a->items[i]), 0);
+  for (size_t i = 0, n = COUNT_OF(a); i < n; i++) state = taut_call2(step, state, a->head.tag ? WORD(BYTES(a)[i]) : taut_clone(a->items[i]), 0);
   return state;
 }
 /* Merges as mergeItems does. `from` holds the first half, which is moved out of the way. */
@@ -171,7 +213,8 @@ static void taut_merge_sort(V *items, V *from, size_t n, V before) {
   memcpy(items + k, from + i, 8 * (half - i));
 }
 V taut_array_sort(V v, V before) {
-  taut_array *a = PTR(taut_array, v);
+  taut_array *a = taut_array_wide(v);
+  v = VAL(a);
   if (a->len < 2) return v;
   V *from = taut_system(8 * (a->len / 2));
   taut_merge_sort(a->items, from, a->len, before);
@@ -180,7 +223,8 @@ V taut_array_sort(V v, V before) {
 }
 static int taut_compare_integers(const void *a, const void *b) { return taut_z_cmp(*(const V *)a, *(const V *)b); }
 V taut_array_sort_integers(V v) {
-  taut_array *a = PTR(taut_array, v);
+  taut_array *a = taut_array_wide(v);
+  v = VAL(a);
   size_t n = a->len;
   V all = 1, any = 0, order = 0;
   for (size_t i = 0; i < n; i++) {
