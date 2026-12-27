@@ -142,6 +142,9 @@ java -jar target/checkpoint.jar target/demo.stage
 | `readBytes[E](path)` | `FileSys` | `Option[Bytes]`。ファイルの内容。文字列でなくてもよい |
 | `foldFile[E, S](path, state, step)` | `FileSys` | `Option[S]`。どんな大きさのファイルでも、行を順に集計する。[詳細](#大きなファイルの集計) |
 | `writeBytes[E](path, bytes)` | `FileSys` | ファイルの内容を置き換える。ファイルとディレクトリーがなければ作る |
+| `appendBytes[E](path, bytes)` | `FileSys` | バイト列を加える `appendFile` |
+| `moveFile[E](from, to)` | `FileSys` | ファイルの名前を変える。`to` にファイルがあれば、一度に置き換える |
+| `syncFile[E](path)` | `FileSys` | ファイルの内容がディスクに届いてから戻る。その後に電源が落ちても内容は消えない |
 | `randomBytes[E](count)` | `Process` | `Option[Bytes]`。予測できないバイト列。鍵にも使える。一度に65536バイトまで |
 
 ```tautic

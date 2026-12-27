@@ -2,16 +2,19 @@ package tautic.runtime;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -38,8 +41,8 @@ public final class HostOps {
   /** Whether a request reads (1) or changes (2) files, or neither (0). */
   public static int files(String op) {
     return switch (op) {
-      case "ListFiles", "ReadBytes", "ReadLines" -> 1;
-      case "AppendFile", "DeleteFile", "WriteBytes" -> 2;
+      case "ListFiles", "ReadBytes", "ReadLines", "SyncFile" -> 1;
+      case "AppendFile", "DeleteFile", "WriteBytes", "AppendBytes", "MoveFile" -> 2;
       default -> 0;
     };
   }
@@ -147,6 +150,25 @@ public final class HostOps {
         case "WriteBytes":
           Files.write(newFile(args[0]), (byte[]) args[1]);
           return Reply.of();
+        case "AppendBytes":
+          Files.write(newFile(args[0]), (byte[]) args[1], StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+          return Reply.of();
+        case "MoveFile": {
+          Path from = path(args[0]);
+          if (!Files.isRegularFile(from)) return Reply.failed("failed");
+          Files.move(from, path(args[1]), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+          return Reply.of();
+        }
+        case "SyncFile": {
+          Path file = path(args[0]);
+          if (!Files.isRegularFile(file)) return Reply.failed("failed");
+          try (var channel = FileChannel.open(file, StandardOpenOption.WRITE)) { channel.force(true); }
+          // The directory has the name of the file. Windows cannot open one and does not need it.
+          if (File.separatorChar == '/') {
+            try (var channel = FileChannel.open(file.toAbsolutePath().getParent())) { channel.force(true); }
+          }
+          return Reply.of();
+        }
         case "RandomBytes": {
           long count = number(args[0]);
           if (count < 0 || count > 65536) return Reply.failed("invalid");

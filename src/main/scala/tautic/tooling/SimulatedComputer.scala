@@ -104,6 +104,16 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
     }
     case ("WriteBytes", List(p: String, bytes: Array[Byte])) =>
       decoded(bytes).fold(Reply.failed("unavailable"))(text => Reply.when(p.nonEmpty && write(p, text)))
+    case ("AppendBytes", List(p: String, bytes: Array[Byte])) =>
+      decoded(bytes).fold(Reply.failed("unavailable"))(text => Reply.when(p.nonEmpty && write(p, current.getOrElse(p, "") + text)))
+    case ("MoveFile", List(from: String, to: String)) =>
+      val text = current.get(from).filter(_ => to.nonEmpty && !denied(from) && !denied(to))
+      text.foreach { t =>
+        current -= from
+        write(to, t)
+      }
+      Reply.when(text.nonEmpty)
+    case ("SyncFile", List(p: String)) => Reply.when(current.contains(p))
     case ("RandomBytes", List(n: String)) =>
       val count = BigInt(n)
       if (count < 0 || count > 65536) Reply.failed("invalid")

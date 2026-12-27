@@ -60,6 +60,7 @@ class SimulationSuite extends FunSuite {
          "expectCommands":[["git","status"],["make"],["git","log","-1"]],
          "stderr":"trouble\n","exitCode":3,"expectFiles":{"log/a.txt":"one two","log/deep/b.txt":"é"}""")
     assertEquals(end, List(
+      "yesyesnoyesnonoéyes",
       "yesnoyesyesyesno",
       "a.txt|deep/copy|log/none/one two",
       "4,0,1 nonoyes",
@@ -88,6 +89,12 @@ class SimulationSuite extends FunSuite {
          "stderr":"Unhandled Fail effect: enough\n","exitCode":1,"expectFiles":{"lines":"x\r\ny","gap":"x\n\ny","state":"9","locked":"0"}""")
     assertEquals(end, List("a,b in <x><y> none none", "8 yes no none", "left read:nothing right <x><y><x><y> 9 7",
       "END raises enough||0|state=9;lines=x", "y;gap=x", "", "y;locked=0;"))
+  }
+
+  test("the scenarios of the key-value server pass") {
+    val app = Path.of("examples/key-value-server/src/Main.taut")
+    val results = AppTests.run(app, app.getParent +: paths, strict = true, total = true).fold(e => fail(e), identity)
+    assertEquals(results.map(r => r.name -> r.errors), List("refuses a file that is not a log" -> Nil, "explains its arguments" -> Nil))
   }
 
   test("scenario tests send HTTP requests to a server") {

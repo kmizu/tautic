@@ -38,6 +38,24 @@ object IntDict {
     }
   }
 
+  // The value that `change` gets is not a copy. Its result `None` removes the entry.
+  def alterNumber[V, R](entries: List[Pair[BigInt, V]], key: BigInt, change: Option[V] => Pair[Option[V], R]): Pair[List[Pair[BigInt, V]], R] = {
+    entries match {
+      case [] => change(Option.None) match {
+        case Pair.Mk(Option.None, result) => Pair.Mk([], result)
+        case Pair.Mk(Option.Some(v), result) => Pair.Mk([Pair.Mk(key, v)], result)
+      }
+      case Pair.Mk(k, v) :: rest =>
+        if (k == key) change(Option.Some(v)) match {
+          case Pair.Mk(Option.None, result) => Pair.Mk(removeNumber[V](rest, key), result)
+          case Pair.Mk(Option.Some(w), result) => Pair.Mk(Pair.Mk(k, w) :: rest, result)
+        }
+        else alterNumber[V, R](rest, key, change) match {
+          case Pair.Mk(after, result) => Pair.Mk(Pair.Mk(k, v) :: after, result)
+        }
+    }
+  }
+
   def countNumbers[V](entries: List[Pair[BigInt, V]]): BigInt = {
     entries match {
       case [] => 0z
@@ -62,6 +80,17 @@ object IntDict {
   }
 
   def intDictRemove[V](d: IntDict[V], key: BigInt): IntDict[V] = { IntDict[V](removeNumber[V](d.entries, key)) }
+
+  /** Gives the value for `key` to `change` without copying it, and stores the value that comes back or removes
+   *  the entry. The second part of the result is for the caller. */
+  def intDictAlter[V, R](d: IntDict[V], key: BigInt, change: Option[V] => Pair[Option[V], R]): Pair[IntDict[V], R] = {
+    alterNumber[V, R](d.entries, key, change) match { case Pair.Mk(entries, result) => Pair.Mk(IntDict[V](entries), result) }
+  }
+
+  /** Removes the value for `key` and returns it, without copying it. */
+  def intDictTake[V](d: IntDict[V], key: BigInt): Pair[IntDict[V], Option[V]] = {
+    intDictAlter[V, Option[V]](d, key, (old: Option[V]) => Pair.Mk(Option.None, old))
+  }
 
   def intDictSize[V](d: IntDict[V]): BigInt = { countNumbers[V](d.entries) }
 
@@ -135,6 +164,110 @@ object IntDict {
   @simp
   property intDictGetRemoveSame[V](d: IntDict[V], key: BigInt): intDictGet[V](intDictRemove[V](d, key), key) === Option.None[V] = by {
     exact(findRemoveNumber[V](d.entries, key))
+  }
+
+  property findAlterNumber[V, R](entries: List[Pair[BigInt, V]], key: BigInt, change: Option[V] => Pair[Option[V], R]):
+    findNumber[V](alterNumber[V, R](entries, key, change).first, key) === change(findNumber[V](entries, key)).first = by {
+    induction(entries) {
+      case Nil => {
+        unfold(alterNumber)
+        cases(change(Option.None[V])) {
+          case Mk(next, result) => {
+            cases(next) {
+              case None => { refl }
+              case Some(w) => { unfold(findNumber); rewrite(sameKey(key)); refl }
+            }
+          }
+        }
+      }
+      case Cons(entry, rest, ih) => {
+        cases(entry) {
+          case Mk(k, v) => {
+            unfold(alterNumber)
+            unfold(findNumber)
+            cases(k == key, same) {
+              case True => {
+                cases(change(Option.Some[V](v))) {
+                  case Mk(next, result) => {
+                    cases(next) {
+                      case None => { exact(findRemoveNumber[V](rest, key)) }
+                      case Some(w) => { unfold(findNumber); rewrite(same); refl }
+                    }
+                  }
+                }
+              }
+              case False => {
+                rewrite(sym(ih))
+                cases(alterNumber[V, R](rest, key, change)) {
+                  case Mk(after, result) => { unfold(findNumber); rewrite(same); refl }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  property alterNumberResult[V, R](entries: List[Pair[BigInt, V]], key: BigInt, change: Option[V] => Pair[Option[V], R]):
+    alterNumber[V, R](entries, key, change).second === change(findNumber[V](entries, key)).second = by {
+    induction(entries) {
+      case Nil => {
+        unfold(alterNumber)
+        cases(change(Option.None[V])) {
+          case Mk(next, result) => {
+            cases(next) {
+              case None => { refl }
+              case Some(w) => { refl }
+            }
+          }
+        }
+      }
+      case Cons(entry, rest, ih) => {
+        cases(entry) {
+          case Mk(k, v) => {
+            unfold(alterNumber)
+            unfold(findNumber)
+            cases(k == key, same) {
+              case True => {
+                cases(change(Option.Some[V](v))) {
+                  case Mk(next, result) => {
+                    cases(next) {
+                      case None => { refl }
+                      case Some(w) => { refl }
+                    }
+                  }
+                }
+              }
+              case False => {
+                rewrite(sym(ih))
+                cases(alterNumber[V, R](rest, key, change)) {
+                  case Mk(after, result) => { refl }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** The value after `intDictAlter` is the first part of what `change` returned. */
+  property intDictGetAlterSame[V, R](d: IntDict[V], key: BigInt, change: Option[V] => Pair[Option[V], R]):
+    intDictGet[V](intDictAlter[V, R](d, key, change).first, key) === change(intDictGet[V](d, key)).first = by {
+    unfold(intDictAlter)
+    unfold(intDictGet)
+    rewrite(sym(findAlterNumber[V, R](d.entries, key, change)))
+    cases(alterNumber[V, R](d.entries, key, change)) { case Mk(entries, result) => refl }
+  }
+
+  /** The caller gets the second part. */
+  property intDictAlterResult[V, R](d: IntDict[V], key: BigInt, change: Option[V] => Pair[Option[V], R]):
+    intDictAlter[V, R](d, key, change).second === change(intDictGet[V](d, key)).second = by {
+    unfold(intDictAlter)
+    unfold(intDictGet)
+    rewrite(sym(alterNumberResult[V, R](d.entries, key, change)))
+    cases(alterNumber[V, R](d.entries, key, change)) { case Mk(entries, result) => refl }
   }
 
   property intDictExample:

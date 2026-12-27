@@ -550,6 +550,26 @@ object Simulation {
         case Option.None => simFails(world, "unavailable")
         case Option.Some(text) => simWrites(world, path, text)
       }
+      case HostOp.AppendBytes(path, bytes) => bytesText(bytes) match {
+        case Option.None => simFails(world, "unavailable")
+        case Option.Some(text) => {
+          val old = simFind(world.files, path) match { case Option.None => "" case Option.Some(found) => found }
+          simWrites(world, path, old ++ text)
+        }
+      }
+      case HostOp.MoveFile(from, to) => simFind(world.files, from) match {
+        case Option.None => simFails(world, "failed")
+        case Option.Some(text) =>
+          if (!simCanWrite(world, from) || !simCanWrite(world, to)) simFails(world, "failed")
+          else {
+            val files = simWithout(world.files.clone, from)
+            simWrites(world.copy(files = files), to, text)
+          }
+      }
+      case HostOp.SyncFile(path) => simFind(world.files, path) match {
+        case Option.None => simFails(world, "failed")
+        case Option.Some(_) => SimStep.Reply(replyDone, world)
+      }
       case HostOp.RandomBytes(count) =>
         if (count < 0 || 65536 < count) simFails(world, "invalid")
         else {

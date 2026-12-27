@@ -29,9 +29,9 @@ object Owners {
 - **Moving.** Returning a value, storing it in a constructor or passing it to a function that does either moves it. Using it afterwards is an error (`E120`). `Pair(name, name)` is rejected.
 - **Borrowing.** A function that only reads an argument borrows it. This is inferred, and `--signatures` shows the result: `borrow`, `own`, `copy` or `once`. A borrowed value cannot be returned or stored, so there are no lifetime annotations.
 - **Copying.** `BigInt`, `Nat`, `Bool`, `Unit` and non-recursive types built only from them are copied automatically. For everything else write `value.clone`. `clone` is the identity in proofs.
-- **Fields.** Different fields of a value can be moved separately. After `t.a` has moved, `t.b` is still available and `t` as a whole is not.
+- **Fields.** Different fields of a value can be moved separately. After `t.a` has moved, `t.b` is still available and `t` as a whole is not. This also holds for fields of fields.
 - **Order.** Arguments have no effects, so arguments that only read run before those that move. `Pair(xs, length(xs))` is accepted.
-- **Functions.** A function value that gives away something it captured can run once. Passing it where it may run several times is an error. `once` in a signature means that the callee calls the argument at most once. Clone the captured value inside the function to allow more calls.
+- **Functions.** A function value that gives away something it captured can run once. Passing it where it may run several times is an error. `once` in a signature means that the callee calls the argument at most once. Clone the captured value inside the function to allow more calls. A function that uses only some fields of a value captures only those.
 - **Callbacks.** A callback receives its argument as owned, unless the caller uses the argument again or the callback returns a copyable result. In those cases the argument is only lent and the callback has to clone it to keep it.
 - **Effects.** The continuation of an `Eff` or `AppIO` operation runs at most once, so it can give away what it captured.
 

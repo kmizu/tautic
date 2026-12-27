@@ -94,6 +94,10 @@ class LlvmSuite extends FunSuite {
 
   llvm("arrays, dictionaries and natural numbers match their definitions")(compare(resources.resolve("LlvmCollections.taut"), _))
 
+  llvm("a value of a dictionary moves through a function and back without a copy")(compare(resources.resolve("AlterWalk.taut"), _))
+
+  llvm("an element that is only read stays in its collection")(compare(resources.resolve("LookupWalk.taut"), _))
+
   llvm("arrays of flags match their definitions, with elements of one byte or eight")(compare(resources.resolve("FlagWalk.taut"), _))
 
   llvm("nested and mutual types free every block once, also in a tree with 100,000 levels")(
@@ -399,6 +403,18 @@ class LlvmSuite extends FunSuite {
         |""".stripMargin.replace("\r\n", "\n"))
       assertEquals(p.waitFor(), 3)
       assertEquals(Files.readString(dir.resolve("errors")).trim, "problem: 日本")
+    }
+  }
+
+  for (backend <- List(CompileBackend.Llvm, CompileBackend.Jvm)) test(s"a file is extended, synced and moved with $backend") {
+    if (backend == CompileBackend.Llvm) assume(LlvmCompiler.clang.isRight, "requires clang")
+    withDir { dir =>
+      val file = resources.resolve("FileSteps.taut")
+      val command = if (backend == CompileBackend.Llvm) List(build(file, dir.resolve("app"), checks).toString) else
+        List("java", "-jar", NativeCompiler.compile(file, paths, dir.resolve("app"), backend).fold(e => fail(e), identity).outputPath.toString)
+      val (exit, out) = execute(command :+ dir.toString *)
+      assertEquals(exit, 0, out)
+      assertEquals(out.linesIterator.map(_.trim).toList, List("yes yes yes no", "yes yes no yes no no", "none 0,255,10,13"))
     }
   }
 

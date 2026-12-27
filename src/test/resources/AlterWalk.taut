@@ -1,0 +1,68 @@
+object AlterWalk {
+  import Prelude.*
+  import Nat.*
+  import List.*
+  import String.*
+  import Dict.*
+  import IntDict.*
+
+  def random(x: BigInt): BigInt = { (x * 1103515245 + 12345) % 2147483648 }
+
+  // Adds to the list of a key, removes the key or leaves it alone. The caller gets what was there before.
+  def change(kind: BigInt, own text: String, own old: Option[List[String]]): Pair[Option[List[String]], String] = {
+    old match {
+      case Option.None => if (kind == 0) Pair.Mk(Option.None, "-") else Pair.Mk(Option.Some([text]), "+")
+      case Option.Some(items) => {
+        val before = strJoin("/", items.clone)
+        if (kind == 0) Pair.Mk(Option.None, before)
+        else if (kind == 1) Pair.Mk(Option.Some(items), before)
+        else Pair.Mk(Option.Some(text :: items), "")
+      }
+    }
+  }
+
+  def onTexts(steps: Nat, x: BigInt, own d: Dict[List[String]], own said: String): Pair[Dict[List[String]], String] = {
+    steps match {
+      case Nat.Zero => Pair.Mk(d, said)
+      case Nat.Succ(rest) => {
+        val key = "key-" ++ bigIntToString((x / 1024) % 30)
+        val text = "v" ++ bigIntToString(x % 100)
+        val next = if ((x / 65536) % 7 == 0) dictTake(d, key) match {
+            case Pair.Mk(after, Option.None) => Pair.Mk(after, "none")
+            case Pair.Mk(after, Option.Some(items)) => Pair.Mk(after, strJoin("<", items))
+          }
+          else dictAlter(d, key, (old: Option[List[String]]) => change((x / 65536) % 3, text, old))
+        next match { case Pair.Mk(after, result) => onTexts(rest, random(x), after, said ++ result ++ ",") }
+      }
+    }
+  }
+
+  // Every fourth key does not fit in 64 bits. The result is a number.
+  def onNumbers(steps: Nat, x: BigInt, own d: IntDict[BigInt], sum: BigInt): Pair[IntDict[BigInt], BigInt] = {
+    steps match {
+      case Nat.Zero => Pair.Mk(d, sum)
+      case Nat.Succ(rest) => {
+        val small = (x / 1024) % 30 - 9
+        val key = if (small % 4 == 0) small * 9223372036854775807z else small
+        val next = intDictAlter(d, key, (old: Option[BigInt]) => old match {
+          case Option.None => Pair.Mk(Option.Some(x), 1z)
+          case Option.Some(n) => if (n % 3 == 0) Pair.Mk(Option.None, n) else Pair.Mk(Option.Some(n * n), 2z)
+        })
+        next match { case Pair.Mk(after, result) => onNumbers(rest, random(x), after, sum + result) }
+      }
+    }
+  }
+
+  def showTexts(own items: List[Pair[String, List[String]]]): String = {
+    items match { case [] => "" case Pair.Mk(k, v) :: rest => k ++ "=" ++ strJoin("/", v) ++ ";" ++ showTexts(rest) }
+  }
+  def showNumbers(own items: List[Pair[BigInt, BigInt]]): String = {
+    items match { case [] => "" case Pair.Mk(k, v) :: rest => bigIntToString(k) ++ "=" ++ bigIntToString(v) ++ ";" ++ showNumbers(rest) }
+  }
+
+  def main: String = {
+    val texts = onTexts(250, 7z, dictEmpty[List[String]], "") match { case Pair.Mk(d, said) => showTexts(dictToList(d)) ++ said }
+    val numbers = onNumbers(200, 42z, intDictEmpty[BigInt], 0) match { case Pair.Mk(d, sum) => showNumbers(intDictToList(d)) ++ bigIntToString(sum) }
+    texts ++ "\n" ++ numbers
+  }
+}

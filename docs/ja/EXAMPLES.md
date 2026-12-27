@@ -65,6 +65,7 @@ tautic check examples/VerifiedSort.taut --strict
 | [売上サーバー](../../examples/sales-server/README.ja.md) | CSV を取り込み、HTTP で集計を返すプロジェクト。合計に漏れがないことの証明付き |
 | [サイトの監視](../../examples/site-watch/README.ja.md) | Web サイトを HTTPS で確認し、SQLite に記録して、署名付きの通知を送るプロジェクト。通知に漏れや重複がないことの証明付き |
 | [利用者ごとの作業リスト](../../examples/private-tasks/README.ja.md) | 登録、セッション、SQLite のある Web サービス。利用者が自分の作業だけを扱えることの証明付き |
+| [キーと値のサーバー](../../examples/key-value-server/README.ja.md) | Redis のクライアントから使えるサーバー。リスト、表、期限を持ち、強制終了してもデータを失わない |
 | [VerifiedWebApp](../../examples/VerifiedWebApp.taut)、[VerifiedTaskTrackerApp](../../examples/VerifiedTaskTrackerApp.taut) | `tautic serve-web` で動く [Web アプリ](WEB_APPS.md) |
 | [VerifiedBookingApp](../../examples/VerifiedBookingApp.taut) | 再試行に耐える予約と支払い。[Core](../../examples/BookingCore.taut)、[Replay](../../examples/BookingReplay.taut)、[Accounting](../../examples/BookingAccounting.taut)、[Payments](../../examples/BookingPayments.taut) に分割 |
 | [VerifiedEcommerceApp](../../examples/VerifiedEcommerceApp.taut)、[VerifiedEscrowApp](../../examples/VerifiedEscrowApp.taut)、[VerifiedPayroll](../../examples/VerifiedPayroll.taut) | 証明付きの業務ルール |
