@@ -289,11 +289,15 @@ object NativeCompiler {
   private def compileJvmStandalone(
     env: ElabEnv,
     extracted: tautic.extract.ExtractedModule,
-    modName: String,
+    fileName: String,
     outputPath: Path
   ): Either[String, CompileResult] = {
+    // The types that the driver uses. A program may give any other type the name of a class of Java or Scala.
+    val used = extracted.dataDecls.map(_.name).filter(Set("List", "Option", "Either", "Pair", "Bool", "Unit", "Bytes", "HostOp", "HostReply", "CValue",
+      "Region", "Launch", "Parallel", "AppIO", "Eff"))
+    val modName = if (used.contains(fileName) || Set("java", "scala", "TauticStandaloneMain").contains(fileName)) fileName + "0" else fileName
     val methods = tautic.runtime.FastDefinitions.methods(env).filter((name, _) => extracted.defDecls.exists(_.name == name))
-    val scalaCode = Scala3Emitter.emit(extracted, methods = methods)
+    val scalaCode = Scala3Emitter.emit(extracted.copy(moduleName = modName), methods = methods)
     val mainDeclOpt = extracted.defDecls.find(_.name == "main")
     val ioType = ioEntryPoint(extracted)
 
@@ -435,7 +439,7 @@ object NativeCompiler {
             |      var reply: Option[String] = Option.None[String]()
             |      more = true
             |      while (more) op match {
-            |        case _ if Thread.currentThread().isInterrupted => throw new java.util.concurrent.CancellationException()
+            |        case _ if java.lang.Thread.currentThread().isInterrupted => throw new java.util.concurrent.CancellationException()
             |        case Region.Done(s) => reply = Option.Some[String](s); more = false
             |        case Region.Read(i,k) =>
             |          if (i < 0 || i >= cells.size()) more = false else op = k(cells.get(i.toInt))
@@ -506,7 +510,7 @@ object NativeCompiler {
            |  private def access[T](write: Boolean)(body: => T): T = $access
            |  @scala.annotation.tailrec
            |  private def drive$params(prog: $io$params, args: List[String]): A = prog match {
-           |    case _ if Thread.currentThread().isInterrupted => throw new java.util.concurrent.CancellationException()
+           |    case _ if java.lang.Thread.currentThread().isInterrupted => throw new java.util.concurrent.CancellationException()
            |    case $io.Pure(v) => v
            |    case $io.PrintLine(msg, next) =>
            |      utfOut.println(msg)
@@ -566,15 +570,15 @@ object NativeCompiler {
       s"""$scalaCode
          |
          |object TauticStandaloneMain {
-         |  import $modName.*
-         |  private lazy val utfOut = new java.io.PrintStream(System.out, true, java.nio.charset.StandardCharsets.UTF_8)
-         |  private lazy val utfErr = new java.io.PrintStream(System.err, true, java.nio.charset.StandardCharsets.UTF_8)
-         |  private lazy val utfIn = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, java.nio.charset.StandardCharsets.UTF_8))
+         |  ${if (used.isEmpty) "" else used.mkString(s"import $modName.{", ", ", "}")}
+         |  private lazy val utfOut = new java.io.PrintStream(java.lang.System.out, true, java.nio.charset.StandardCharsets.UTF_8)
+         |  private lazy val utfErr = new java.io.PrintStream(java.lang.System.err, true, java.nio.charset.StandardCharsets.UTF_8)
+         |  private lazy val utfIn = new java.io.BufferedReader(new java.io.InputStreamReader(java.lang.System.in, java.nio.charset.StandardCharsets.UTF_8))
          |$driverBody
          |
          |  // Recursion depth follows the size of the data, so use a large reserved stack.
          |  def main(args: scala.Array[String]): scala.Unit = {
-         |    val worker = new Thread(null, () => {
+         |    val worker = new java.lang.Thread(null, () => {
          |      try start(args) catch {
          |        case _: StackOverflowError =>
          |          utfErr.println("Error: The recursion depth limit was exceeded")

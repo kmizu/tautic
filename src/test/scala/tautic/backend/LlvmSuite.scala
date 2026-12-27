@@ -516,6 +516,19 @@ class LlvmSuite extends FunSuite {
     }
 
   for ((name, backend) <- List("LLVM" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None))
+    test(s"names of Java and Scala are ordinary names with $name") {
+      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      withDir { dir =>
+        // The name of the file becomes the name of a class, and it can be the name of a type in the program.
+        for (module <- List("ScalaNames", "System", "HostOp")) {
+          val file = Files.writeString(dir.resolve(s"$module.taut"),
+            Files.readString(resources.resolve("ScalaNames.taut")).replace("object ScalaNames", s"object $module"))
+          assertEquals(execute(command(file, dir, backend)*)._2.replace("\r\n", "\n"), "text class yes <450>\n<16>\n<52>\n<8>\n", module)
+        }
+      }
+    }
+
+  for ((name, backend) <- List("LLVM" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None))
     test(s"programs connect in the background with $name") {
       if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
       withDir { dir =>

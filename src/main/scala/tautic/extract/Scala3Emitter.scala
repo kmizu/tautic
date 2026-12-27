@@ -24,6 +24,17 @@ object Scala3Emitter {
     else if (ScalaReserved.contains(name)) s"`$name`"
     else name.replace('\'', '_')
 
+  /** What every object, case class or enumeration of Scala already has. */
+  private val Members = Set(
+    "asInstanceOf", "canEqual", "clone", "eq", "equals", "finalize", "getClass", "hashCode", "isInstanceOf", "ne", "notify",
+    "notifyAll", "ordinal", "productArity", "productElement", "productElementName", "productElementNames", "productIterator",
+    "productPrefix", "synchronized", "toString", "wait"
+  )
+
+  /** The name of a field or a definition. A variable can have the name of a member, but these cannot. */
+  private def member(name: String): String =
+    if (Members.contains(name) || name.matches("_[0-9]+")) name + "0" else safeIdent(name)
+
   /** A new variable in a pattern. Alone, a name in backquotes would refer to an existing value. */
   private def binder(name: String): String =
     if (ScalaReserved.contains(name)) s"${safeIdent(name)} @ _" else safeIdent(name)
@@ -75,7 +86,7 @@ object Scala3Emitter {
 
     if (data.isRecord && data.constructors.length == 1) {
       val fields = data.constructors.head.fields
-        .map { case (fName, fTy) => s"${safeIdent(fName)}: ${emitType(fTy)}" }
+        .map { case (fName, fTy) => s"${member(fName)}: ${emitType(fTy)}" }
         .mkString(", ")
       sb.append(s"  final case class ${safeIdent(data.name)}$tParams($fields)\n")
     } else {
@@ -94,7 +105,7 @@ object Scala3Emitter {
           }
         } else {
           val fields = ctor.fields
-            .map { case (fName, fTy) => s"${safeIdent(fName)}: ${emitType(fTy)}" }
+            .map { case (fName, fTy) => s"${member(fName)}: ${emitType(fTy)}" }
             .mkString(", ")
           sb.append(s"    case ${safeIdent(ctor.name)}($fields)\n")
         }
@@ -119,7 +130,7 @@ object Scala3Emitter {
       else "(" + fn.valueParams.map { case (n, t) => s"${safeIdent(n)}: ${emitType(t)}" }.mkString(", ") + ")"
     val retTy = emitType(fn.returnType)
 
-    sb.append(s"  def ${safeIdent(fn.name)}$tParams$vParams: $retTy = {\n")
+    sb.append(s"  def ${member(fn.name)}$tParams$vParams: $retTy = {\n")
     sb.append("    ")
     sb.append(method.fold(emitExpr(fn.body, defArities, recordNames, genericEnumNames, indent = 4))(digest(_, fn)))
     sb.append("\n  }\n")
@@ -150,7 +161,7 @@ object Scala3Emitter {
     case ExtractedType.TZ      => "scala.BigInt"
     case ExtractedType.TString => "java.lang.String"
     case ExtractedType.TVar(name) => safeIdent(name)
-    case ExtractedType.TAny => "Any"
+    case ExtractedType.TAny => "scala.Any"
     case ExtractedType.TInd(name, Nil) => safeIdent(name)
     case ExtractedType.TInd(name, args) => s"${safeIdent(name)}[${args.map(emitType).mkString(", ")}]"
     case ExtractedType.TFun(dom, cod) => s"(${emitType(dom)} => ${emitType(cod)})"
@@ -204,7 +215,7 @@ object Scala3Emitter {
             s"{ val _n = $n; if (_n < 0 || _n > 0x10ffff || (_n >= 0xd800 && _n <= 0xdfff)) \"\" else java.lang.Character.toString(_n.toInt) }"
           case (tautic.kernel.StrPrimOp.StartsWith, List(s, pre)) =>
             s"(if (($s).startsWith($pre)) Bool.True else Bool.False)"
-          case _ => """throw new AssertionError("Tautic invalid StrOp arity")"""
+          case _ => """throw new java.lang.AssertionError("Tautic invalid StrOp arity")"""
         }
       case ExtractedExpr.EZOp(op, args) =>
         val es = args.map(emitExpr(_, defArities, recordNames, genericEnumNames, indent))
@@ -222,10 +233,10 @@ object Scala3Emitter {
           case (tautic.kernel.ZPrimOp.Eq, List(a, b)) => s"(if (($a) == ($b)) Bool.True else Bool.False)"
           case (tautic.kernel.ZPrimOp.Le, List(a, b)) => s"(if (($a) <= ($b)) Bool.True else Bool.False)"
           case (tautic.kernel.ZPrimOp.Lt, List(a, b)) => s"(if (($a) < ($b)) Bool.True else Bool.False)"
-          case _ => """throw new AssertionError("Tautic invalid ZOp arity")"""
+          case _ => """throw new java.lang.AssertionError("Tautic invalid ZOp arity")"""
         }
       case ExtractedExpr.EUnreachable(reason) =>
-        s"""throw new AssertionError("Tautic unreachable: ${reason.replace("\"", "'")}")"""
+        s"""throw new java.lang.AssertionError("Tautic unreachable: ${reason.replace("\"", "'")}")"""
       case ExtractedExpr.EVar(name) =>
         safeIdent(name)
       case ExtractedExpr.EConst(name, typeArgs) =>
@@ -233,7 +244,7 @@ object Scala3Emitter {
         // The kernel treats multiple arguments as nested functions. A
         // bare reference or partial application needs that shape in Scala.
         // Saturated calls below still go directly to the uncurried method.
-        val ref = s"${safeIdent(name)}$tStr"
+        val ref = s"${member(name)}$tStr"
         if (defArities.get(name).exists(_ > 1)) s"($ref).curried" else ref
 
       case ExtractedExpr.LongNat(count, base) =>
@@ -261,12 +272,12 @@ object Scala3Emitter {
           case ExtractedExpr.EConst(fnName, typeArgs) if defArities.get(fnName).contains(args.length) =>
             val tStr = if (typeArgs.isEmpty) "" else s"[${typeArgs.map(emitType).mkString(", ")}]"
             val aStr = args.map(emitExpr(_, defArities, recordNames, genericEnumNames, indent)).mkString(", ")
-            s"${safeIdent(fnName)}$tStr($aStr)"
+            s"${member(fnName)}$tStr($aStr)"
           case ExtractedExpr.EConst(fnName, typeArgs) if defArities.get(fnName).exists(a => a > 0 && args.length > a) =>
             val arity = defArities(fnName)
             val (directArgs, extraArgs) = args.splitAt(arity)
             val tStr = if (typeArgs.isEmpty) "" else s"[${typeArgs.map(emitType).mkString(", ")}]"
-            val base = s"${safeIdent(fnName)}$tStr(${directArgs.map(emitExpr(_, defArities, recordNames, genericEnumNames, indent)).mkString(", ")})"
+            val base = s"${member(fnName)}$tStr(${directArgs.map(emitExpr(_, defArities, recordNames, genericEnumNames, indent)).mkString(", ")})"
             extraArgs.foldLeft(base)((acc, a) => s"$acc(${emitExpr(a, defArities, recordNames, genericEnumNames, indent)})")
           case _ =>
             val callee = emitExpr(head, defArities, recordNames, genericEnumNames, indent)
