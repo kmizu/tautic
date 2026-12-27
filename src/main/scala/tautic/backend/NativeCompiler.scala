@@ -145,7 +145,8 @@ object NativeCompiler {
         ).filter(c => Files.exists(Paths.get(c.head)))
       else Nil
 
-    detect(NativeToolchain.command.toList ++ absoluteCandidates ++ pathCandidates)
+    // The first start of the toolchain can take longer than a probe allows. Its digest was checked when it was installed.
+    NativeToolchain.command.orElse(detect(absoluteCandidates ++ pathCandidates))
   }
 
   private[tautic] def detect(candidates: List[List[String]]): Option[List[String]] =

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.12
+
+- Completion offers the methods of lists, texts, dictionaries, arrays and options.
+- A `case` that no value can reach is shown as a warning.
+- An error about an unknown function or method names the import that is missing.
+- The bundled Tautic adds an example server for Redis clients, HTTPS servers on macOS and Windows, and much faster arrays, dictionaries and bytes in JARs.
+
 ## 0.1.11
 
 - Security fix in the bundled library: `Web.taut` did not escape the values of attributes, page titles and the labels of `postButton`. A text of a user in these places could add a script to the page. The JSON errors of `badRequest` and `unauthorized` did not escape their message either. Rebuild web applications with this version. If a program escaped these values itself, remove that, or they appear escaped twice.
