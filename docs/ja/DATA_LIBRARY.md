@@ -67,7 +67,8 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [Bytes](../../stdlib/Bytes.taut) | `bytesOf`, `bytesSize`, `bytesGet`, `bytesSlice`, `bytesConcat`, `bytesIndexOf`, `textBytes`, `bytesText` | 通信の内容などを表す、0 から 255 までの数の列。`bytesGet` は範囲外で -1 を返す。 |
 | [Http](../../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 のメッセージ。[HTTP](#http)を参照。 |
 | [HttpServer](../../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpStartTls`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | 多数の接続を扱う[サーバー](#http-のサーバーとクライアント) |
-| [HttpClient](../../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpSendAll`, `httpSendEach`, `httpStatus` | サーバーへの[要求](#http-のサーバーとクライアント) |
+| [HttpClient](../../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpSendAll`, `httpSendEach`, `httpPool`, `httpUse`, `httpPoolClose`, `httpStatus` | サーバーへの[要求](#http-のサーバーとクライアント) |
+| [HttpRedirect](../../stdlib/HttpRedirect.taut) | `resolveUrl`, `urlText`, `httpNext` | リダイレクトの行き先と、その後の要求 |
 | [Postgres](../../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | [PostgreSQL](#postgresql) のクライアント |
 | [Sqlite](../../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | [SQLite](#sqlite) で、ファイルにデータベースを置く |
 | [Sql](../../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbFold` | 2 つのデータベースに共通の、値、行、エラー |
@@ -194,7 +195,7 @@ def main: AppIO[Unit] = {
 - サーバーを動かしたまま証明書を替えるには、`httpRound` を `loopIO` で繰り返し、ときどき [`netServeTls`](EFFECTS.md#tls)`(server.listener.clone, certificate, key)` を呼びます。開いている接続は切れません。失敗したときは、前の証明書のまま続けます。
 - Linux の LLVM 出力、JAR、`tautic run` で使えます。macOS と Windows の LLVM 出力では、エラー `unavailable` になります。その場合は、手前に nginx などのプロキシを置いてください。
 
-`HttpClient` は、要求ごとに 1 つの接続を使います。
+`HttpClient` は、サーバーに要求を送ります。
 
 ```scala
 do {
@@ -206,7 +207,7 @@ do {
 }
 ```
 
-404 のような状態コードはエラーではなく、応答として返ります。リダイレクトは追いません。`https` のアドレスでは [TLS](EFFECTS.md#tls) を使います。証明書がそのホストのものでなければ、エラーは `untrusted` です。独自の認証局を使うサーバーには、その証明書を PEM 形式の文字列で `HttpFetch` の `roots` に入れ、`httpSend` を呼びます。
+404 のような状態コードはエラーではなく、応答として返ります。`https` のアドレスでは [TLS](EFFECTS.md#tls) を使います。証明書がそのホストのものでなければ、エラーは `untrusted` です。独自の認証局を使うサーバーには、その証明書を PEM 形式の文字列で `HttpFetch` の `roots` に入れ、`httpSend` を呼びます。
 
 `httpSendAll` は、複数の要求を同時に送ります。2 番目の引数は、同時に開く接続の上限です。結果は要求と同じ順に並びます。
 
@@ -221,6 +222,36 @@ do {
 ```
 
 要求の `timeout` は、順番を待つ間ではなく、送り始めた時から数えます。`httpSendEach(fetches, limit, state, step)` は、結果が届くたびに、状態と結果を渡して `step` を呼びます。どの要求の結果かは `index` で分かります。プログラムは 1 つのスレッドで動くので、`step` の実行中、ほかの要求は待ちます。[サイトの監視](../../examples/site-watch/README.ja.md) は、この方法でサイトを確認します。
+
+リダイレクトをたどるのは、たどる回数の上限 `redirects` が 1 以上のときだけです。
+
+```scala
+val page = fetchOf("GET", "https://example.com/old").copy(redirects = 5)
+```
+
+- `HttpFetched` の `address` は、最後に応答したアドレスです。`timeout` は、すべての要求を合わせた時間の上限です。
+- `Authorization`、`Cookie`、`Proxy-Authorization` は、別のサイトには送りません。ホストかポートが違う場合と、`http` と `https` が変わる場合を、別のサイトとみなします。このことはライブラリの中で証明しています。ほかのヘッダーは送るので、`X-Api-Key` のようなヘッダーに鍵を入れた要求では、リダイレクトをたどらないでください。
+- 303 の後と、POST に対する 301 と 302 の後は、本文のない GET を送ります。それ以外では、メソッドと本文を保ちます。
+- 上限に達したとき、`https` から `http` に移るとき、行き先のアドレスが使えないときは、リダイレクトの応答がそのまま結果になります。
+
+`httpSendAll` と `httpSendEach` は、同じサイトへの次の要求に、開いている接続を使い回します。要求を 1 つずつ続けて送るときは、`HttpPool` を使います。
+
+```scala
+def both(own pool: HttpPool): AppIO[HttpPool] = {
+  do {
+    val first <- httpUse(pool, fetchOf("GET", "https://example.com/login"))
+    val second <- httpUse(first.pool, fetchOf("GET", "https://example.com/items"))
+    second match {
+      case HttpUsed.Mk(open, fetched) => do {
+        printLine(fetched.address)
+        pure(open)
+      }
+    }
+  }
+}
+```
+
+最初に `httpPool(limit)` で作り、最後に `httpPoolClose` で閉じます。`limit` は、開いておく接続の上限です。次の要求を送るのと同時にサーバーが接続を閉じた場合、GET、HEAD、PUT、DELETE、OPTIONS、TRACE は新しい接続で送り直します。POST などのほかの要求は、2 回送ることはありません。その場合のエラーは `closed` で、サーバーが処理を済ませている可能性もあります。これをまれにするため、POST などには、2 秒以内に使われ、サーバーが閉じていない接続だけを使います。
 
 ### PostgreSQL
 
