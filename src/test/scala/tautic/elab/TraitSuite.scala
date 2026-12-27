@@ -54,10 +54,10 @@ class TraitSuite extends FunSuite {
   }
 
   test("a given needs exactly the members of its trait") {
-    rejects("E073", "trait Zero[A] { def zero: A }\ngiven g: Zero[BigInt] { }", "missing zero")
-    rejects("E073", "trait Zero[A] { def zero: A }\ngiven g: Zero[BigInt] { def zero = 0z  def more = 1z }", "does not have more")
-    rejects("E073", "trait Zero[A] { def zero: A }\ngiven g: Zero[BigInt] { def zero = 0z  def zero = 1z }", "repeats zero")
-    rejects("E073", "given g: Nat { def zero = 0z }", "needs a trait")
+    rejects("E124", "trait Zero[A] { def zero: A }\ngiven g: Zero[BigInt] { }", "missing zero")
+    rejects("E124", "trait Zero[A] { def zero: A }\ngiven g: Zero[BigInt] { def zero = 0z  def more = 1z }", "does not have more")
+    rejects("E124", "trait Zero[A] { def zero: A }\ngiven g: Zero[BigInt] { def zero = 0z  def zero = 1z }", "repeats zero")
+    rejects("E124", "given g: Nat { def zero = 0z }", "needs a trait")
   }
 
   test("a false law is rejected") {

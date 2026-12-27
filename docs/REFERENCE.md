@@ -221,7 +221,7 @@ Arguments in brackets are inferred. `f[A](x)` states them.
 
 ### Matching
 
-Cases are tried from the top. A `match` must cover every value (`E071`). A case with a guard does not count as covering, because its guard may be false.
+Cases are tried from the top. A `match` must cover every value (`E071`). A case with a guard does not count as covering, because its guard may be false. A case that no value can reach gives the warning `W001`.
 
 ```ebnf
 pattern = "_" | name | [ Name "." ] Name [ "(" pattern { "," pattern } ")" ]

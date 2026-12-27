@@ -5,7 +5,7 @@ import scala.collection.mutable
 import scala.util.boundary
 import scala.util.boundary.break
 import scala.util.control.NonFatal
-import tautic.util.{Diagnostic, Json, Span}
+import tautic.util.{Diagnostic, Json, Pos, Span}
 
 /** A module as one file imports it. `key` identifies it in the whole build and `offers` has the names that a selector can list. */
 final case class ImportTarget(key: String, path: Path, offers: Set[String] = Set.empty)
@@ -88,6 +88,7 @@ object SurfaceModules {
       break(Left(Diagnostic(Diagnostic.Severity.Error, code, message, at)))
     val here = try Some(Path.of(file).toAbsolutePath.normalize()) catch { case NonFatal(_) => None }
     val packages = project.getOrElse(tautic.platform.ProjectPackages.of(here))
+    packages.outdated.foreach(why => fail("E131", why, Span(file, Pos(1, 1, 0), Pos(1, 1, 0))))
 
     val reachable = searchPaths(file, paths)
     val library = StandardNames.of(reachable, overrides, cache)

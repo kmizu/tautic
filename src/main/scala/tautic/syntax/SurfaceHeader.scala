@@ -190,7 +190,7 @@ object SurfaceHeader {
     for (imp <- aliases; n <- imp.alias) {
       if (header.declarations.contains(n) || n == module ||
           aliases.exists(o => o.alias.contains(n) && o.module != imp.module))
-        break(Left(Diagnostic(Diagnostic.Severity.Error, "P091", s"The import alias '$n' already names something else in this file", imp.span)))
+        break(Left(Diagnostic(Diagnostic.Severity.Error, "P097", s"The import alias '$n' already names something else in this file", imp.span)))
     }
     Right(header)
   }

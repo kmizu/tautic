@@ -133,6 +133,7 @@ Nothing reaches the real network. [Simulating a whole computer](EFFECTS.md#simul
 [project]
 name = "my-verified-app"
 src = "src"
+tautic = "0.1.10"
 strict = true
 total = true
 
@@ -140,6 +141,12 @@ total = true
 targets = ["scala3", "ts"]
 out_dir = "dist"
 ```
+
+`tautic` is the oldest version of Tautic that can check the project. An older one stops with `E131` instead of errors about features it does not know. `tautic init` writes the version in use. A package states its own version in the same way.
+
+### Warnings
+
+A warning points at code that is allowed but probably wrong, such as a `case` that no value can reach (`W001`). `check`, `build`, `verify-project`, `watch`, the editor and the MCP server show warnings about your files, not about imported ones. They do not change the exit code. In JSON they are in `diagnostics` with `"severity": "warning"`, also when `ok` is true.
 
 ### Use Packages (`tautic add`, `tautic fetch`)
 

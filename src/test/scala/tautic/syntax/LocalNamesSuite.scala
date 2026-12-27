@@ -92,10 +92,10 @@ class LocalNamesSuite extends FunSuite {
     val env = ElabEnv(searchPaths = List(stdlib))
     def codes(source: String) = Elaborator.checkSource("test.taut", source, env).left.toOption.map(_.code)
     assertEquals(codes("import List as l\n"), Some("P006"))
-    assertEquals(codes("import List as X\nimport Nat as X\n"), Some("P091"))
-    assertEquals(codes("import List as Shape\nenum Shape { case Dot }\n"), Some("P091"))
+    assertEquals(codes("import List as X\nimport Nat as X\n"), Some("P097"))
+    assertEquals(codes("import List as Shape\nenum Shape { case Dot }\n"), Some("P097"))
     assertEquals(codes("private enum Shape { case Dot }\n"), Some("P091"))
-    assertEquals(codes("private def size: BigInt = { 1z }\ncase class Box(size: BigInt)\n"), Some("P091"))
+    assertEquals(codes("private def size: BigInt = { 1z }\ncase class Box(size: BigInt)\n"), Some("P097"))
   }
 
   test("private and as remain ordinary names elsewhere") {
