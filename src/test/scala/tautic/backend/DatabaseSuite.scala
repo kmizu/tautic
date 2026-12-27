@@ -139,12 +139,12 @@ class DatabaseSuite extends FunSuite {
 
   test("a JAR uses PostgreSQL") {
     assume(installed.isDefined, "requires PostgreSQL")
-    withProgram(CompileBackend.Jvm)(app => assertEquals(execute("java", "-jar", app, s"postgres://open@localhost:$port/postgres", "600", s"$directory/root.pem"), (0, expected(600))))
+    withProgram(CompileBackend.Jvm)(app => assertEquals(execute("java", "-jar", app, s"postgres://tester:s%C3%A9cret%20p@localhost:$port/postgres", "600", s"$directory/root.pem"), (0, expected(600))))
   }
 
   test("the evaluator uses PostgreSQL") {
     assume(installed.isDefined, "requires PostgreSQL")
     assertEquals(execute("java", "-Xss512m", "-cp", sys.props("java.class.path"), "tautic.Main", "run", program.toString, "--",
-      s"postgres://open@localhost:$port/postgres", "20", s"$directory/root.pem"), (0, expected(20)))
+      s"postgres://tester:s%C3%A9cret%20p@localhost:$port/postgres", "20", s"$directory/root.pem"), (0, expected(20)))
   }
 }

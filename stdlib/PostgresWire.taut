@@ -237,35 +237,6 @@ object PostgresWire {
   // Passwords: SCRAM-SHA-256 (RFC 5802 and RFC 7677)
   // =========================================================================
 
-  def xorBytes(own a: List[BigInt], own b: List[BigInt]): List[BigInt] = {
-    a match {
-      case [] => []
-      case x :: xs => b match {
-        case [] => []
-        case y :: ys => bitXor(x, y) :: xorBytes(xs, ys)
-      }
-    }
-  }
-
-  def saltRounds(rounds: Nat, borrow key: List[BigInt], own last: List[BigInt], own sum: List[BigInt]): List[BigInt] = {
-    rounds match {
-      case Nat.Zero => sum
-      case Nat.Succ(left) => {
-        val next = hmacSha256(key.clone, last)
-        val more = xorBytes(sum, next.clone)
-        saltRounds(left, key, next, more)
-      }
-    }
-  }
-
-  /** PBKDF2 with HMAC-SHA-256: a key of 32 bytes from a password. */
-  @ground
-  def saltedPassword(borrow password: String, own salt: List[BigInt], rounds: BigInt): List[BigInt] = {
-    val key = utf8Bytes(password)
-    val first = hmacSha256(key.clone, salt ++ [0z, 0z, 0z, 1z])
-    saltRounds(bigIntToNat(rounds - 1), key, first.clone, first)
-  }
-
   def scramStart(borrow nonce: String): String = { "n=,r=" ++ nonce }
 
   // The part of the server's message at this place, or "" when it is missing.
@@ -287,7 +258,7 @@ object PostgresWire {
     // The limit keeps a false server from occupying the program for hours.
     if (!strStartsWith(all, nonce) || strLen(all) <= strLen(nonce) || listSize[BigInt](salt) == 0 || number < 1 || 10000000 < number) Option.None
     else {
-      val salted = saltedPassword(password, salt, number)
+      val salted = pbkdf2Sha256(utf8Bytes(password), salt, number)
       val last = "c=biws,r=" ++ all
       val signed = utf8Bytes(scramStart(nonce) ++ "," ++ challenge ++ "," ++ last)
       val clientKey = hmacSha256(salted.clone, utf8Bytes("Client Key"))

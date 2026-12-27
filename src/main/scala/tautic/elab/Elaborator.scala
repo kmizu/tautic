@@ -74,6 +74,7 @@ final case class ElabEnv(
   wfHints: List[String] = Nil,
   noExtractNames: Set[String] = Set.empty,
   loadedModules: Set[String] = Set.empty,
+  importedFrom: Map[String, Path] = Map.empty,
   searchPaths: List[Path] = Nil,
   holes: List[HoleInfo] = Nil,
   directives: List[DirectiveResult] = Nil,
@@ -346,7 +347,8 @@ object Elaborator {
       } else {
         target.map(_.path).orElse(SurfaceModules.find(env.searchPaths, moduleName, env.sourceOverrides)) match {
           case Some(filePath) =>
-            checkFile(filePath, env.copy(loadedModules = env.loadedModules + key, operators = Map.empty), (_, _) => (), Some(key)).map(_.forFile(env))
+            checkFile(filePath, env.copy(loadedModules = env.loadedModules + key,
+              importedFrom = env.importedFrom + (key -> filePath.toAbsolutePath.normalize()), operators = Map.empty), (_, _) => (), Some(key)).map(_.forFile(env))
           case None =>
             Left(
               Diagnostic(

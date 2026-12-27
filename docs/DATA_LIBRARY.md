@@ -50,7 +50,7 @@ Import only what you need, for example `import Calendar.*`.
 | [String](../stdlib/String.taut) | `strSplit`, `strLines`, `strWords`, `strChars`, `strJoin`, `strPadLeft`, `strPadRight`, `strCount`, `strStripPrefix`, `strStripSuffix`, `parseBigInt` | Positions and widths count Unicode code points. `strLines` accepts LF and CRLF. |
 | [CodePoints](../stdlib/CodePoints.taut) | `strLess`, `listSortStrings`, `asciiLower`, `asciiUpper`, `strCodes`, `strFromCodes`, `strMapCodes` | Compares texts by Unicode code point. The case functions change only A to Z and a to z. |
 | [Encoding](../stdlib/Encoding.taut) | `utf8Bytes`, `utf8Text`, `hexEncode`, `hexDecode`, `base64Encode`, `base64Decode`, `base64UrlEncode`, `base64UrlDecode`, `percentEncode`, `percentDecode` | Bytes are a list of integers from 0 to 255. Reading returns None for text or bytes that are not valid. |
-| [Hash](../stdlib/Hash.taut) | `sha256`, `sha256Text`, `hmacSha256`, `sameDigest`, `crc32` | Digests of a list of bytes. `sha256Text("abc")` gives 64 hexadecimal digits. Compile with LLVM for more than a few kilobytes. |
+| [Hash](../stdlib/Hash.taut) | `sha256`, `sha256Text`, `hmacSha256`, `pbkdf2Sha256`, `sameDigest`, `crc32` | Digests of a list of bytes. `sha256Text("abc")` gives 64 hexadecimal digits. `tautic run` and JARs compute SHA-256 with Java, but `crc32` is slow there for more than a few kilobytes. |
 | [Bits](../stdlib/Bits.taut) | `bitAnd`, `bitOr`, `bitXor`, `shiftLeft`, `shiftRight` | Operations on 64-bit words. Negative arguments count as two's complement, and results are never negative. |
 | [Option](../stdlib/Option.taut) | `mapOption`, `flatMapOption`, `getOrElse`, `orElse`, `filterOption`, `zipOption`, `isSome`, `isNone` | Work with values that may be missing. |
 | [Array](../stdlib/Array.taut) | `arrayOf`, `arrayFill`, `arrayGet`, `arraySet`, `arrayUpdate`, `arrayPush`, `arrayPop`, `arrayFold`, `arraySort`, `arraySortIntegers`, `arraySize`, `arrayToList` | Elements by zero-based index. An index outside the array reads as None and writes nothing. |
@@ -223,7 +223,7 @@ def main: AppIO[Unit] = {
 - `dbConfigOf` reads an address such as `postgres://user:password@host:5432/shop?sslmode=require`.
 - `sslmode=require` in the address, or `DbTls.SystemTls` in `DbConfig`, encrypts the connection with [TLS](EFFECTS.md#tls). The certificate has to be valid for the host, as with `verify-full` in other programs. `DbTls.PrivateTls(pem)` trusts only the certificates in a PEM text, such as those that a cloud provider gives you.
 
-Without TLS, others can read the data on its way, so use that only on the same computer or in a private network. Passwords then need SCRAM-SHA-256, the default since PostgreSQL 14. A login with a password takes about 0.1 seconds in LLVM output, but it does not finish before the timeout in a JAR and with `tautic run`, where the digests are slow. Use a test server without a password there. A result is read into memory as a whole. `COPY` and `LISTEN` are not supported.
+Without TLS, others can read the data on its way, so use that only on the same computer or in a private network. Passwords then need SCRAM-SHA-256, the default since PostgreSQL 14. A login with a password takes about 0.1 seconds, because many digests make guessing slow. A result is read into memory as a whole. `COPY` and `LISTEN` are not supported.
 
 ### SQLite
 
