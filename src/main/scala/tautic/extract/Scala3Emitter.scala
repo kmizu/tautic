@@ -39,8 +39,13 @@ object Scala3Emitter {
   private def binder(name: String): String =
     if (ScalaReserved.contains(name)) s"${safeIdent(name)} @ _" else safeIdent(name)
 
+  /** Types that stand for others, written with a type parameter `A`, and the code of definitions that work on
+    * them, from the type parameters and the parameters. */
+  final case class Replacements(types: Map[String, String] = Map.empty, bodies: Map[String, ((List[String], List[String])) => String] = Map.empty)
+
   /** `methods` names the method of `tautic.runtime.Digests` that computes a definition instead of its body. */
-  def emit(extracted: ExtractedModule, packageName: Option[String] = None, methods: Map[String, String] = Map.empty): String = {
+  def emit(extracted: ExtractedModule, packageName: Option[String] = None, methods: Map[String, String] = Map.empty,
+           replaced: Replacements = Replacements()): String = {
     val module = SourceNames.plain(extracted)
     val sb = new StringBuilder
     sb.append("// ==========================================================================\n")
@@ -61,7 +66,10 @@ object Scala3Emitter {
 
     // Emit algebraic data types
     for (data <- module.dataDecls) {
-      emitDataDecl(sb, data)
+      replaced.types.get(data.name) match {
+        case Some(ty) => sb.append(s"  type ${safeIdent(data.name)}[A] = $ty\n")
+        case None => emitDataDecl(sb, data)
+      }
       sb.append("\n")
     }
 
@@ -72,7 +80,8 @@ object Scala3Emitter {
 
     // Emit verified functions
     for (fn <- module.defDecls) {
-      emitDefDecl(sb, fn, defArities, recordNames, genericEnumNames, methods.get(fn.name))
+      emitDefDecl(sb, fn, defArities, recordNames, genericEnumNames,
+        methods.get(fn.name).map(digest(_, fn)).orElse(replaced.bodies.get(fn.name).map(_((fn.typeParams.map(safeIdent), fn.valueParams.map(p => safeIdent(p._1)))))))
       sb.append("\n")
     }
 
@@ -121,7 +130,7 @@ object Scala3Emitter {
     defArities: Map[String, Int],
     recordNames: Set[String],
     genericEnumNames: Set[String],
-    method: Option[String]
+    replacement: Option[String]
   ): Unit = {
     val tParams =
       if (fn.typeParams.isEmpty) ""
@@ -133,7 +142,7 @@ object Scala3Emitter {
 
     sb.append(s"  def ${member(fn.name)}$tParams$vParams: $retTy = {\n")
     sb.append("    ")
-    sb.append(method.fold(emitExpr(fn.body, defArities, recordNames, genericEnumNames, indent = 4))(digest(_, fn)))
+    sb.append(replacement.getOrElse(emitExpr(fn.body, defArities, recordNames, genericEnumNames, indent = 4)))
     sb.append("\n  }\n")
   }
 
