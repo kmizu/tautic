@@ -172,7 +172,7 @@ object Japanese {
 
   private[explain] def negated(verb: String): Option[String] = {
     val stem = verb.dropRight(1)
-    def kanji(c: Char) = Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN
+    def kanji(c: Char) = c >= '\u4e00' && c <= '\u9fff'
     if (stem.isEmpty) None
     else if (verb == "ある") Some("ない")
     else if (verb.endsWith("する")) Some(verb.dropRight(2) + "しない")
