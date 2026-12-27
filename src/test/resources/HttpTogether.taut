@@ -28,7 +28,7 @@ object HttpTogether {
       case address :: rest => {
         val large = strEndsWith(address, "/echo")
         val body = if (large) textBytes(strRepeat(30000, "0123456789")) else bytesEmpty
-        HttpFetch(if (large) "POST" else "GET", address, [], body, timeout, httpLimits, roots.clone) :: requests(rest, timeout, roots)
+        HttpFetch(if (large) "POST" else "GET", address, [], body, timeout, httpLimits, roots.clone, 0) :: requests(rest, timeout, roots)
       }
     }
   }
