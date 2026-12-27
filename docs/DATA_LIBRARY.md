@@ -195,7 +195,7 @@ def main: AppIO[Unit] = {
 
 - The error is `invalid` if the certificate or the key cannot be used.
 - To change the certificate while the server runs, repeat `httpRound` with `loopIO` and call [`netServeTls`](EFFECTS.md#tls)`(server.listener.clone, certificate, key)` now and then. Open connections stay. After an error, the server goes on with the old certificate.
-- This works in LLVM output on Linux, in a JAR and with `tautic run`. LLVM output on macOS and Windows gives the error `unavailable`. There, put a proxy such as nginx in front of the server.
+- This works in LLVM output, in a JAR and with `tautic run`. [Effects](EFFECTS.md) explains where LLVM output on Windows keeps the key.
 
 `HttpClient` sends requests:
 

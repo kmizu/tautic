@@ -195,7 +195,7 @@ def main: AppIO[Unit] = {
 
 - 証明書か鍵が使えなければ、エラーは `invalid` になります。
 - サーバーを動かしたまま証明書を替えるには、`httpRound` を `loopIO` で繰り返し、ときどき [`netServeTls`](EFFECTS.md#tls)`(server.listener.clone, certificate, key)` を呼びます。開いている接続は切れません。失敗したときは、前の証明書のまま続けます。
-- Linux の LLVM 出力、JAR、`tautic run` で使えます。macOS と Windows の LLVM 出力では、エラー `unavailable` になります。その場合は、手前に nginx などのプロキシを置いてください。
+- LLVM 出力、JAR、`tautic run` で使えます。Windows の LLVM 出力が鍵を置く場所は、[副作用の説明](EFFECTS.md)にあります。
 
 `HttpClient` は、サーバーに要求を送ります。
 
