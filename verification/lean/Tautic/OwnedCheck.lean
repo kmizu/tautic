@@ -563,6 +563,10 @@ theorem Env.fields {Γ ρ env r q s p} (E : Env Γ ρ env) (c : ρ[r]? = some (s
     rw [l1] at h; rw [l2]
     exact E _ _ _ h
 
+theorem mem_join {A B : List Path} {m} : m ∈ join A B ↔ m ∈ A ∨ m ∈ B := by
+  simp only [join, List.mem_append, List.mem_filter, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not]
+  by_cases h : m ∈ B <;> simp [h]
+
 theorem checks_get {sig C M p} : ∀ {bs : Branches} {M' c j b}, checks sig C M p bs = some M' → bs.get c = some (j, b) →
     ∃ M1, check sig (C.fields p j) M b = some M1 ∧ ∀ m ∈ M1, m ∈ M'
   | .nil, _, _, _, _, _, h => by simp [Branches.get] at h
@@ -570,10 +574,10 @@ theorem checks_get {sig C M p} : ∀ {bs : Branches} {M' c j b}, checks sig C M 
     simp only [checks, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨A, a1, B, b1, rfl⟩ := h
     cases c with
-    | zero => simp [Branches.get] at g; obtain ⟨rfl, rfl⟩ := g; exact ⟨A, a1, fun m hm => by simp [hm]⟩
+    | zero => simp [Branches.get] at g; obtain ⟨rfl, rfl⟩ := g; exact ⟨A, a1, fun m hm => mem_join.2 (.inl hm)⟩
     | succ c =>
       obtain ⟨M1, c1, d1⟩ := checks_get b1 g
-      exact ⟨M1, c1, fun m hm => by simp [d1 m hm]⟩
+      exact ⟨M1, c1, fun m hm => mem_join.2 (.inr (d1 m hm))⟩
 
 theorem Def.frame_env (own : List Bool) {ps : List Path} (h : ps.length = own.length) :
     Env ((List.range own.length).map (·, [])) ps ps := by

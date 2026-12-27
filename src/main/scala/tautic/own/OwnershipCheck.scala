@@ -134,6 +134,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
     while ({
       changed = false
       errors.clear()
+      lastCalls.clear()
       lowered = module.defDecls.map(d => new Body(d).check())
       changed
     }) ()
@@ -141,6 +142,13 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
   }
 
   private var lowered: List[OwnedDef] = Nil
+
+  /** Whether the borrow `c` in [[code]] uses up the only call of a function. */
+  def spends(c: Code): Boolean = {
+    run
+    lastCalls.contains(c)
+  }
+  private val lastCalls = java.util.Collections.newSetFromMap(java.util.IdentityHashMap[Code, java.lang.Boolean]())
 
   /** The program with explicit moves, or the errors. */
   lazy val code: Either[List[OwnershipError], List[OwnedDef]] = if (run.isEmpty) Right(lowered) else Left(run)
@@ -506,9 +514,11 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
             case Origin.Lent     => true
             case Origin.Local    => false
           })
-          if (whole) markMoved(b.places, Why.Called(b.name, use))
-          else if (stays) makeMany(use, b.name, Some(v))
-          else take(v, b, Why.Called(b.name, use))
+          if (!whole && stays) makeMany(use, b.name, Some(v))
+          else {
+            if (whole) markMoved(b.places, Why.Called(b.name, use)) else take(v, b, Why.Called(b.name, use))
+            lastCalls.add(fn.code)
+          }
         }
         Result(peel(fn.ty, args.length), code)
     }
@@ -538,7 +548,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
           val subst = callee.typeParams.zip(targs).toMap
           val (direct, extra) = args.splitAt(callee.valueParams.length)
           val partial = direct.length < callee.valueParams.length
-          val calls = List.newBuilder[(EVar, Binding, FnUse)]
+          val calls = List.newBuilder[(EVar, Binding, FnUse, Code)]
           val results = inOrder(direct).map { (a, i) =>
             val own = owned((n, i))
             if (partial && own && to.exists(_.many) && !isCopy(substitute(callee.valueParams(i)._2, subst)))
@@ -547,7 +557,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
             val use = paramUses.get((n, i))
             val r = expr(a, env, move = own || partial, use.orElse(Some(generic(8))))
             // Lending a function to a callee that calls it uses up its one call.
-            for (dest <- use; (v, b) <- r.places; from <- b.use if !dest.many && !from.many) calls += ((v, b, from))
+            for (dest <- use; (v, b) <- r.places; from <- b.use if !dest.many && !from.many) calls += ((v, b, from, r.code))
             (r, i, own)
           }
           val places = results.flatMap(_._1.places)
@@ -561,7 +571,10 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
               Code.Partial(n, results.map(r => (r._1.code, r._2))), Nil, to)
           } else {
             held(places, results.filterNot(_._3).flatMap(_._1.copies))
-            for ((v, b, from) <- calls.result()) if (usable(v, b)) markMoved(b.places, Why.Called(b.name, from))
+            for ((v, b, from, code) <- calls.result()) if (usable(v, b)) {
+              markMoved(b.places, Why.Called(b.name, from))
+              lastCalls.add(code)
+            }
             val rest = extra.zipWithIndex.map((a, i) => (expr(a, env, move = true, Some(generic(8))).code, i, false))
             val direct = Code.Call(n, results.map((r, i, own) => (r.code, i, own)))
             val code = if (rest.isEmpty) direct else Code.Apply(direct, rest)
