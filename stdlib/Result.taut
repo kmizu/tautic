@@ -79,10 +79,30 @@ object Result {
     }
   }
 
+  /** The value of an option, or the error if there is none. */
+  @method(toResult)
   def resFromOption[E: Type, A: Type](own opt: Option[A], own errIfNone: E): Result[E, A] = {
     opt match {
       case Option.Some(v) => Result.Ok[E, A](v)
       case Option.None => Result.Err[E, A](errIfNone)
+    }
+  }
+
+  /** The value, or None instead of an error. */
+  @method(toOption)
+  def resToOption[E: Type, A: Type](own r: Result[E, A]): Option[A] = {
+    r match {
+      case Result.Ok(v) => Option.Some[A](v)
+      case Result.Err(_) => Option.None[A]
+    }
+  }
+
+  /** Turns a value that fails the test into an error. */
+  @method(filterOr, r)
+  def resFilterOr[E: Type, A: Type](once test: A => Bool, own err: E, own r: Result[E, A]): Result[E, A] = {
+    r match {
+      case Result.Ok(v) => if (test(v)) Result.Ok[E, A](v) else Result.Err[E, A](err)
+      case Result.Err(e) => Result.Err[E, A](e)
     }
   }
 

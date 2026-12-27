@@ -15,30 +15,19 @@ object Import {
   def csvHeader: String = { "date,shop,amount" }
 
   def decodeSale(borrow row: DataRow): Result[String, Sale] = {
-    val shop = strTrim(columnOr(row, "shop", ""))
-    if (isEmpty(shop)) Result.Err(rowError(row.number, "missing shop"))
-    else parseDate(columnOr(row, "date", "")) match {
-      case Option.None => Result.Err(rowError(row.number, "invalid date"))
-      case Option.Some(date) => parseDecimal2(columnOr(row, "amount", "")) match {
-        case Option.None => Result.Err(rowError(row.number, "invalid amount"))
-        case Option.Some(amount) => Result.Ok(Sale(date, shop, amount.minor))
-      }
+    val number = row.number
+    val shop = columnOr(row, "shop", "").trim
+    do {
+      val _ <- resEnsure(shop.nonEmpty, rowError(number, "missing shop"), ())
+      date <- parseDate(columnOr(row, "date", "")).toResult(rowError(number, "invalid date"))
+      amount <- parseDecimal2(columnOr(row, "amount", "")).toResult(rowError(number, "invalid amount"))
+      yield Sale(date, shop, amount.minor)
     }
   }
 
   /** All sales of the text, or the first problem. The columns can have any order. */
   def parseSales(borrow text: String): Result[String, List[Sale]] = {
-    parseRecords(text) match {
-      case Result.Err(problem) => Result.Err(problem)
-      case Result.Ok(rows) => listFoldResult[String, DataRow, List[Sale]](
-        (acc: List[Sale]) => (row: DataRow) => decodeSale(row) match {
-          case Result.Err(problem) => Result.Err(problem)
-          case Result.Ok(sale) => Result.Ok(sale :: acc)
-        }, [], rows) match {
-        case Result.Err(problem) => Result.Err(problem)
-        case Result.Ok(sales) => Result.Ok(reversed(sales))
-      }
-    }
+    parseRecords(text).flatMap(rows => rows.traverse(row => decodeSale(row)))
   }
 
   def saleRow(borrow sale: Sale): List[String] = {
@@ -47,10 +36,7 @@ object Import {
 
   /** Lines without a header. Each one ends with a line feed. */
   def renderSales(borrow sales: List[Sale]): String = {
-    sales match {
-      case [] => ""
-      case sale :: rest => renderCsvRow(saleRow(sale)) ++ "\n" ++ renderSales(rest)
-    }
+    sales.clone.map(sale => renderCsvRow(saleRow(sale)) ++ "\n").join("")
   }
 
   property savedSalesReadBack:

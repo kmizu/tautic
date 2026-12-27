@@ -134,6 +134,7 @@ java -jar target/checkpoint.jar target/demo.stage
 | `readInput[E]()` | `Console` | `Option[String]`。次の行。入力の終わりでは None。`readLine` は、終わりでも空行でも空文字列を返す |
 | `printError[E](text)` | `Console` | 標準エラー出力に1行書く |
 | `setExitCode[E](code)` | `Process` | プログラムが正常に終わるときの終了コード。`code` が0から255の範囲になければ `false` を返す |
+| `failWith(text)`（`AppIO.taut` だけ） | | 標準エラーに1行を書き、終了コードを1にする。プログラムはその後も続く |
 | `getEnv[E](name)` | `Process` | 環境変数。`Option[String]` |
 | `currentMillis[E]()` | `Process` | 1970年の始め（UTC）からのミリ秒 |
 | `appendFile[E](path, text)` | `FileSys` | ファイルの末尾に書き足す。ファイルとディレクトリーがなければ作る |

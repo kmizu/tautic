@@ -59,6 +59,12 @@ object AppIO {
     AppIO.Host[Bool](HostOp.SetExitCode(code), (r: HostReply) => AppIO.Pure[Bool](replyOk(r)))
   }
 
+  // Writes the message to standard error and makes the exit status 1. The program itself goes on.
+  def failWith(own message: String): AppIO[Unit] = {
+    AppIO.Host[Unit](HostOp.PrintError(message), (first: HostReply) =>
+      AppIO.Host[Unit](HostOp.SetExitCode(1z), (second: HostReply) => AppIO.Pure[Unit](Unit.Mk)))
+  }
+
   // An environment variable.
   def getEnv(own name: String): AppIO[Option[String]] = {
     AppIO.Host[Option[String]](HostOp.GetEnv(name), (r: HostReply) => AppIO.Pure[Option[String]](replyText(r)))

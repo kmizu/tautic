@@ -23,7 +23,7 @@ object Store {
 
   def openStore(own path: String): AppIO[Result[DbError, SqliteHandle]] = {
     dbThen(sqliteOpen(path), (db: SqliteHandle) =>
-      dbThen(sqliteRun(db.clone, tables), (_: Unit) => pure(Result.Ok(db))))
+      dbMap(sqliteRun(db.clone, tables), (_: Unit) => db))
   }
 
   // =========================================================================
@@ -45,7 +45,7 @@ object Store {
 
   /** Whether a statement is about tasks of the user in its first parameter only. */
   def staysWithOwner(borrow sql: String): Bool = {
-    strContains(sql, " WHERE owner = ?1 ") || sql == "INSERT INTO tasks (owner, text) VALUES (?1, ?2)"
+    sql.contains(" WHERE owner = ?1 ") || sql == "INSERT INTO tasks (owner, text) VALUES (?1, ?2)"
   }
 
   property statementsStayWithOwner(user: BigInt, command: Command): staysWithOwner(statementOf(user, command).sql) === true = by {
@@ -73,10 +73,10 @@ object Store {
 
   case class Task(id: BigInt, text: String, done: Bool)
 
-  def taskOf(own row: List[SqlValue]): List[Task] = {
+  def taskOf(own row: List[SqlValue]): Option[Task] = {
     row match {
-      case [SqlValue.SqlInt(id), SqlValue.SqlText(text), SqlValue.SqlInt(done)] => [Task(id, text, done != 0)]
-      case _ => []
+      case [SqlValue.SqlInt(id), SqlValue.SqlText(text), SqlValue.SqlInt(done)] => Option.Some(Task(id, text, done != 0))
+      case _ => Option.None
     }
   }
 
@@ -94,47 +94,47 @@ object Store {
     token match {
       case Option.None => pure(Result.Ok(Option.None))
       case Option.Some(text) =>
-        dbThen(sqliteQuery(db, "SELECT users.id, users.name FROM sessions JOIN users ON users.id = sessions.user WHERE token = ? AND ? < ends",
+        dbMap(sqliteQuery(db, "SELECT users.id, users.name FROM sessions JOIN users ON users.id = sessions.user WHERE token = ? AND ? < ends",
           [SqlValue.SqlText(sha256Text(text)), SqlValue.SqlInt(now)]), (table: DbTable) =>
-          pure(Result.Ok(table.rows match {
+          table.rows match {
             case [SqlValue.SqlInt(id), SqlValue.SqlText(name)] :: _ => Option.Some(User(id, name))
             case _ => Option.None
-          })))
+          })
     }
   }
 
   def startSession(own db: SqliteHandle, user: BigInt, borrow token: String, now: BigInt): AppIO[Result[DbError, Unit]] = {
     val digest = sha256Text(token)
     dbThen(sqliteQuery(db.clone, "DELETE FROM sessions WHERE ends <= ?", [SqlValue.SqlInt(now)]), (_: DbTable) =>
-      dbThen(sqliteQuery(db, "INSERT INTO sessions VALUES (?, ?, ?)",
-        [SqlValue.SqlText(digest), SqlValue.SqlInt(user), SqlValue.SqlInt(now + sessionSeconds * 1000)]), (_: DbTable) => pure(Result.Ok(()))))
+      dbMap(sqliteQuery(db, "INSERT INTO sessions VALUES (?, ?, ?)",
+        [SqlValue.SqlText(digest), SqlValue.SqlInt(user), SqlValue.SqlInt(now + sessionSeconds * 1000)]), (_: DbTable) => ()))
   }
 
   def endSession(own db: SqliteHandle, own token: Option[String]): AppIO[Result[DbError, Unit]] = {
     token match {
       case Option.None => pure(Result.Ok(()))
       case Option.Some(text) =>
-        dbThen(sqliteQuery(db, "DELETE FROM sessions WHERE token = ?", [SqlValue.SqlText(sha256Text(text))]), (_: DbTable) => pure(Result.Ok(())))
+        dbMap(sqliteQuery(db, "DELETE FROM sessions WHERE token = ?", [SqlValue.SqlText(sha256Text(text))]), (_: DbTable) => ())
     }
   }
 
   case class Account(id: BigInt, password: String)
 
   def findAccount(own db: SqliteHandle, own name: String): AppIO[Result[DbError, Option[Account]]] = {
-    dbThen(sqliteQuery(db, "SELECT id, password FROM users WHERE name = ?", [SqlValue.SqlText(name)]), (table: DbTable) =>
-      pure(Result.Ok(table.rows match {
+    dbMap(sqliteQuery(db, "SELECT id, password FROM users WHERE name = ?", [SqlValue.SqlText(name)]), (table: DbTable) =>
+      table.rows match {
         case [SqlValue.SqlInt(id), SqlValue.SqlText(password)] :: _ => Option.Some(Account(id, password))
         case _ => Option.None
-      })))
+      })
   }
 
   /** The number of the new user, or None if somebody has the name already. */
   def addUser(own db: SqliteHandle, own name: String, own record: String): AppIO[Result[DbError, Option[BigInt]]] = {
-    dbThen(sqliteQuery(db, "INSERT INTO users (name, password) VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING id",
+    dbMap(sqliteQuery(db, "INSERT INTO users (name, password) VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING id",
       [SqlValue.SqlText(name), SqlValue.SqlText(record)]), (table: DbTable) =>
-      pure(Result.Ok(table.rows match {
+      table.rows match {
         case [SqlValue.SqlInt(id)] :: _ => Option.Some(id)
         case _ => Option.None
-      })))
+      })
   }
 }

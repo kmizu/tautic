@@ -4,6 +4,7 @@ object Main {
   import String.*
   import Option.*
   import Result.*
+  import Sequence.*
   import AppIO.*
   import Web.*
   import Http.*
@@ -52,8 +53,8 @@ object Main {
           pure(if (made) Result.Ok[String, Book](Book(file, [])) else Result.Err[String, Book]("cannot read or create " ++ file))
         }
         case Option.Some(text) =>
-          if (!strStartsWith(text, csvHeader ++ "\n")) pure(Result.Err[String, Book](file ++ " must start with the line " ++ csvHeader))
-          else if (!strEndsWith(text, "\n")) pure(Result.Err[String, Book](file ++ " must end with a line feed"))
+          if (!text.startsWith(csvHeader ++ "\n")) pure(Result.Err[String, Book](file ++ " must start with the line " ++ csvHeader))
+          else if (!text.endsWith("\n")) pure(Result.Err[String, Book](file ++ " must end with a line feed"))
           else parseSales(text) match {
             case Result.Err(problem) => pure(Result.Err[String, Book](file ++ ": " ++ problem))
             case Result.Ok(sales) => pure(Result.Ok[String, Book](Book(file, sales)))
@@ -66,7 +67,7 @@ object Main {
     do {
       val started <- httpStart(httpOptions(port), book)
       started match {
-        case Result.Err(reason) => printError("listen: " ++ reason)
+        case Result.Err(reason) => failWith("listen: " ++ reason)
         case Result.Ok(server) => do {
           printLine(s"listening at http://127.0.0.1:${server.listener.port}/totals")
           httpServe(server, (now: Book) => (call: HttpCall) => handle(now, call))
@@ -79,11 +80,7 @@ object Main {
     do {
       val opened <- openBook(file)
       opened match {
-        case Result.Err(problem) => do {
-          printError(problem)
-          val _ <- setExitCode(1)
-          pure(())
-        }
+        case Result.Err(problem) => failWith(problem)
         case Result.Ok(book) => serve(book, port)
       }
     }
@@ -93,9 +90,11 @@ object Main {
     do {
       val args <- getArgs
       args match {
-        case file :: port :: _ => open(file, strToBigInt(port))
-        case file :: [] => open(file, 8000)
-        case [] => printError("usage: sales-server FILE.csv [PORT]")
+        case file :: rest => rest.first.getOrElse("8000").parseBigInt match {
+          case Option.Some(port) => open(file, port)
+          case Option.None => failWith("the port must be a number")
+        }
+        case [] => failWith("usage: sales-server FILE.csv [PORT]")
       }
     }
   }

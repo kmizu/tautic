@@ -54,7 +54,7 @@ object Main {
     val limit = settings.limit
     val sites = settings.sites.clone
     do {
-      val results <- httpSendAll(map((site: Site) => fetchOf("GET", site.url).copy(timeout = timeout), settings.sites), settings.together)
+      val results <- httpSendAll(settings.sites.map(site => fetchOf("GET", site.url).copy(timeout = timeout)), settings.together)
       recordAll(db, limit, sites, results)
     }
   }
@@ -123,7 +123,7 @@ object Main {
 
   def share(good: BigInt, all: BigInt): String = {
     val hundredths = good * 10000 / all
-    s"${hundredths / 100}." ++ strPadLeft(2, "0", bigIntToString(hundredths % 100)) ++ "%"
+    s"${hundredths / 100}." ++ (hundredths % 100).toString.padLeft(2, "0") ++ "%"
   }
 
   def summaryLine(own s: Summary): String = {
@@ -135,17 +135,9 @@ object Main {
       val now <- currentMillis
       dbThen(summaries(db, now - 86400000), (found: List[Summary]) => do {
         printLine("The last 24 hours")
-        printLine(strJoin("\n", map(summaryLine, found)))
+        printLine(found.map(summaryLine).join("\n"))
         pure(Result.Ok(()))
       })
-    }
-  }
-
-  def failed(own problem: String): AppIO[Unit] = {
-    do {
-      printError(problem)
-      val _ <- setExitCode(1)
-      pure(())
     }
   }
 
@@ -153,19 +145,18 @@ object Main {
     do {
       val found <- readFile(file.clone)
       found match {
-        case Option.None => failed("cannot read " ++ file)
+        case Option.None => failWith("cannot read " ++ file)
         case Option.Some(text) => parseSettings(text) match {
-          case Result.Err(problem) => failed(file ++ ": " ++ problem)
+          case Result.Err(problem) => failWith(file ++ ": " ++ problem)
           case Result.Ok(settings) => do {
             val secret <- getEnv("SITE_WATCH_SECRET")
-            val key = getOrElse(secret, "")
             val database = settings.database.clone
             val done <- dbThen(openStore(settings.database.clone), (db: SqliteHandle) =>
-              if (command == "watch") watch(db, settings, key)
-              else if (command == "once") round(db, settings, key)
+              if (command == "watch") watch(db, settings, secret.getOrElse(""))
+              else if (command == "once") round(db, settings, secret.getOrElse(""))
               else report(db))
             done match {
-              case Result.Err(error) => failed(database ++ ": " ++ error.message)
+              case Result.Err(error) => failWith(database ++ ": " ++ error.message)
               case Result.Ok(_) => pure(())
             }
           }
@@ -179,8 +170,8 @@ object Main {
       val args <- getArgs
       args match {
         case [file, command] =>
-          if (command == "watch" || command == "once" || command == "report") start(file, command) else failed("usage: site-watch SETTINGS.json watch|once|report")
-        case _ => failed("usage: site-watch SETTINGS.json watch|once|report")
+          if (command == "watch" || command == "once" || command == "report") start(file, command) else failWith("usage: site-watch SETTINGS.json watch|once|report")
+        case _ => failWith("usage: site-watch SETTINGS.json watch|once|report")
       }
     }
   }
