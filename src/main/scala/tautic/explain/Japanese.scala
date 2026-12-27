@@ -34,10 +34,12 @@ final class Japanese(code: SurfaceExpr => String, questions: Map[String, String]
     case _ => code(e)
   }
 
-  def answer(f: String, value: Boolean): String = questions.get(f) match {
-    case Some(q) => s"「$q」の答えが${yes(value)}"
-    case None => s"$f の答えが $value"
-  }
+  /** The answer of `f` as a word, such as 重なる or 重ならない. */
+  def said(f: String, value: String): String =
+    questions.get(f).flatMap(q => value.toBooleanOption.map(Japanese.answer(q, _))).getOrElse(value)
+
+  private def answer(f: String, value: Boolean): String =
+    if (questions.contains(f)) s"答えが「${said(f, value.toString)}」" else s"$f の答えが $value"
 
   private def compare(op: String, l: SurfaceExpr, r: SurfaceExpr): String = op match {
     case ">" => compare("<", r, l)
@@ -55,16 +57,39 @@ final class Japanese(code: SurfaceExpr => String, questions: Map[String, String]
       }
   }
 
+  /** The claim first, then what it takes for granted. */
   def statement(p: TopDecl.DefDecl): String = {
-    val claim = p.returnType.fold("?")(clause)
     val (ranges, others) = Reading.premises(p).partitionMap(e => ordered(e).toLeft(e))
-    val setting = ranges.distinct match {
-      case Nil => ""
-      case List(one) => s"$one は、始まりが終わりより前とします。"
-      case some => s"${some.mkString(" と ")} は、どちらも始まりが終わりより前とします。"
-        .replace("どちらも", if (some.size == 2) "どちらも" else "どれも")
+    val claim = p.returnType
+    val main = (others, claim) match {
+      case (List(Asked(f, b)), Some(c)) if asked(c).isEmpty => s"「${said(f, b.toString)}」と答えるのは、${when(c)}だけ。"
+      case (Nil, Some(c)) => s"いつでも、${whole(c)}。"
+      case (some, Some(Asked(f, b))) => s"${some.map(when).mkString("、しかも")}は、必ず「${said(f, b.toString)}」と答える。"
+      case (some, c) => s"${some.map(when).mkString("、しかも")}は、必ず${c.fold("?")(whole)}。"
     }
-    setting + (if (others.isEmpty) s"いつでも、$claim。" else others.map(clause).mkString("、") + s"なら、必ず$claim。")
+    main + (if (ranges.isEmpty) "" else "\n（始まりは、終わりより前とします）")
+  }
+
+  private def asked(e: SurfaceExpr): Option[(String, Boolean)] = Asked.unapply(e)
+
+  /** A clause with とき. */
+  def when(e: SurfaceExpr): String = {
+    val c = whole(e)
+    if (List("始まる", "小さい", "等しい", "ない").exists(c.endsWith)) c + "とき" else c + "のとき"
+  }
+
+  /** Two conditions that differ only in which of two things comes first are one condition. */
+  private def whole(e: SurfaceExpr): String = e match {
+    case BinaryOpExpr("===" | "==", a: BinaryOpExpr, BoolLitExpr(true, _), _) => whole(a)
+    case BinaryOpExpr("||", l, r, _) if follows(l).exists((a, b) => follows(r).contains((b, a))) => "片方が終わってから、もう片方が始まる"
+    case _ => clause(e)
+  }
+
+  /** `(a, b)` if the condition is that b starts once a is over. */
+  private def follows(e: SurfaceExpr): Option[(String, String)] = e match {
+    case BinaryOpExpr("<=", l, r, _) => for (a <- point(l); b <- point(r) if !a.start && b.start && a.of != b.of) yield (a.of, b.of)
+    case BinaryOpExpr(">=", l, r, s) => follows(BinaryOpExpr("<=", r, l, s))
+    case _ => None
   }
 
   /** The thing whose start is said to come before its end. */
@@ -75,28 +100,31 @@ final class Japanese(code: SurfaceExpr => String, questions: Map[String, String]
     case _ => None
   }
 
-  /** What went wrong at a counterexample. */
+  /** What went wrong at a counterexample. The answer that the property asks for is given only
+    * if the property is about a single yes-or-no answer, so that only the other answer is left. */
   def failure(p: TopDecl.DefDecl, values: List[(String, String)]): String = {
-    val answered = Reading.premises(p).collect {
-      case BinaryOpExpr("===" | "==", CallExpr(VarExpr(f, _), _, _), BoolLitExpr(b, _), _) => told(f, b)
-    }
-    val at = if (values.isEmpty) "" else s"${listing(values)} のとき、"
-    p.returnType match {
-      case Some(BinaryOpExpr("===" | "==", CallExpr(VarExpr(f, _), _, _), BoolLitExpr(b, _), _)) =>
-        s"$at${told(f, !b)}ます。ここは${if (questions.contains(f)) yes(b) else b.toString}になるはずです。"
-      case claim =>
-        val wanted = claim.toList.flatMap {
-          case BinaryOpExpr("===", e @ BinaryOpExpr("||", _, _, _), BoolLitExpr(true, _), _) => parts("||", e)
-          case e => List(e)
-        }.map(e => s"「${clause(e)}」")
-        val broken = if (wanted.size > 1) wanted.mkString("も") + "も成り立っていません。" else wanted.mkString + "が成り立っていません。"
-        at + (if (answered.isEmpty) broken else answered.mkString("、") + s"ています。でも、$broken")
+    val premises = Reading.premises(p)
+    val at = if (values.isEmpty) "" else s"\n  ${listing(values)}"
+    val answers = premises.flatMap(asked).map((f, b) => (f, b, !b)) ++ p.returnType.flatMap(asked).map((f, b) => (f, !b, b))
+    answers match {
+      case List((f, now, wanted)) if (premises ++ p.returnType).map(calls).sum == 1 =>
+        s"❌ $f の答えが property と合いません$at\n  今の答え: ${said(f, now.toString)}\n  property どおりの答え: ${said(f, wanted.toString)}"
+      case _ => s"❌ property が成り立ちません$at\n  成り立たないこと: ${p.returnType.fold("?")(whole)}"
     }
   }
 
-  private def told(f: String, value: Boolean) = questions.get(f) match {
-    case Some(q) => s"「$q」に${yes(value)}と答え"
-    case None => s"$f が $value を返し"
+  private def calls(t: Any): Int = t match {
+    case c: CallExpr => 1 + c.args.map(calls).sum
+    case p: Product => p.productIterator.map(calls).sum
+    case xs: Iterable[?] => xs.map(calls).sum
+    case _ => 0
+  }
+
+  private object Asked {
+    def unapply(e: SurfaceExpr): Option[(String, Boolean)] = e match {
+      case BinaryOpExpr("===" | "==", CallExpr(VarExpr(f, _), _, _), BoolLitExpr(b, _), _) => Some((f, b))
+      case _ => None
+    }
   }
 }
 
@@ -105,8 +133,6 @@ object Japanese {
 
   private val Opposite = Map("<" -> ">=", ">=" -> "<", ">" -> "<=", "<=" -> ">")
   private val Suffix = "([A-Za-z0-9]+?)(Start|End)".r
-
-  def yes(value: Boolean): String = if (value) "「はい」" else "「いいえ」"
 
   /** `aStart` and `aEnd` are the two ends of A. */
   def point(name: String): Option[Point] = name match {
@@ -121,16 +147,44 @@ object Japanese {
     val all = values.toMap
     values.flatMap { (n, v) =>
       point(n) match {
-        case Some(p) if all.contains(p.partner) => Option.when(p.start)(s"${p.of} が $v〜${all(p.partner)}")
-        case _ => Some(s"$n が $v")
+        case Some(p) if all.contains(p.partner) => Option.when(p.start)(s"${p.of}: $v〜${all(p.partner)}")
+        case _ => Some(s"$n: $v")
       }
     }.mkString("、")
   }
 
   /** A comment of one line that asks something, such as `// A と B が重なるか`. */
   def question(comment: String): Option[String] = {
-    val c = comment.trim.stripSuffix("。").stripSuffix("?").stripSuffix("？")
-    Option.when(c.endsWith("か") && !c.contains('\n'))(c)
+    val c = comment.trim.stripSuffix("。").stripSuffix("?").stripSuffix("？").stripSuffix("どうか")
+    Option.when(c.length > 1 && c.endsWith("か") && !c.contains('\n'))(c)
+  }
+
+  /** The verb of the question, or its negation. はい or いいえ if the form is not certain. */
+  def answer(question: String, value: Boolean): String = {
+    val said = question.stripSuffix("か").split("[ 　、がはをにでとも]").last
+    negated(said).fold(if (value) "はい" else "いいえ")(no => if (value) said else no)
+  }
+
+  private val Godan = Map('う' -> 'わ', 'く' -> 'か', 'ぐ' -> 'が', 'す' -> 'さ', 'つ' -> 'た', 'ぬ' -> 'な', 'ぶ' -> 'ば', 'む' -> 'ま')
+  // Verbs of one character before る that do not change it. Every other kanji before る changes る to ら.
+  private val Ichidan = "見着出寝似煮得経診観居射鋳".toSet
+  private val Unclear = List("しゃべる", "すべる", "かえる", "はいる", "しる", "きる", "ける", "へる", "いる", "くる", "ます", "です", "ない", "た", "だ")
+
+  private[explain] def negated(verb: String): Option[String] = {
+    val stem = verb.dropRight(1)
+    def kanji(c: Char) = Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN
+    if (stem.isEmpty) None
+    else if (verb == "ある") Some("ない")
+    else if (verb.endsWith("する")) Some(verb.dropRight(2) + "しない")
+    else if (verb.endsWith("できる") || verb.endsWith("ている")) Some(stem + "ない")
+    else if (Unclear.contains(verb) || List("ます", "です", "ない").exists(verb.endsWith)) None
+    else if (verb.last == 'る') {
+      val before = stem.last
+      if (kanji(before)) Some(if (Ichidan(before)) stem + "ない" else stem + "らない")
+      else if ("いきぎしじちにひびみりえけげせぜてでねへべめれ".contains(before)) Some(stem + "ない")
+      else if ("あかがさざただなはばまやらわうくすつぬふむゆるおこごそぞとどのほぼもよろ".contains(before)) Some(stem + "らない")
+      else None
+    } else Godan.get(verb.last).map(stem + _ + "ない")
   }
 
   private def parts(op: String, e: SurfaceExpr): List[SurfaceExpr] = e match {

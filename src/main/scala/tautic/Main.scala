@@ -662,7 +662,7 @@ object Main {
       values = found.flatMap(b => b.field("name").flatMap(_.asString).zip(b.field("value").flatMap(_.asString)))
       sentence <- tautic.explain.Explain.refuted(d.span.file, text, searchPaths, d.span.start.offset, values)
     } yield sentence
-    words.fold("")("→ " + _ + "\n") + d.formatHuman(source)
+    words.fold("")(_ + "\n\n") + d.formatHuman(source)
   }
 
   private def runSurface(args: Array[String], searchPaths: List[Path]): Unit = {

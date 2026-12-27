@@ -175,11 +175,15 @@ private[tautic] final class InfoView(trace: ProofTrace, env: Option[ElabEnv], er
         val children = nodes.indices.filter(nodes(_).parent == i).toList
         val said = nodes(i).applied.fold(words.open)(s => words.step(s.stmt))
         val indent = "  " * depth
+        def line(text: String) = List(indent + "- " + List(prefix, text).filter(_.nonEmpty).mkString(": "))
         (said, children) match {
           case (None, List(only)) => lines(only, depth, prefix)
-          case (text, List(only)) => s"$indent- $prefix${text.get}" :: lines(only, depth, "")
-          case (text, many) => s"$indent- $prefix${text.getOrElse(words.computed)}" ::
-            many.zipWithIndex.flatMap((c, n) => lines(c, depth + 1, words.branch(nodes(i).applied.map(_.stmt), n)))
+          case (Some(text), List(only)) => line(text) ++ lines(only, depth, "")
+          case (None, Nil) => line(words.computed)
+          case (text, many) =>
+            val head = if (text.isEmpty && prefix.isEmpty) Nil else line(text.getOrElse(""))
+            head ++ many.zipWithIndex.flatMap((c, n) =>
+              lines(c, if (head.isEmpty) depth else depth + 1, words.branch(nodes(i).applied.map(_.stmt), n)))
         }
       }
       if (nodes.isEmpty) "" else lines(0, 0, "").mkString("\n")

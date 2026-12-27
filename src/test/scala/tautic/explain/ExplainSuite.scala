@@ -34,8 +34,10 @@ class ExplainSuite extends munit.FunSuite {
   test("a property that is always true for a refusing function has that gap") {
     val report = explain("// 会議の例\n" + overlaps + noDoubleBooking)
     assertEquals(report.short.linesIterator.toList.init, List(
-      "注意: overlaps がいつも true を返す間違いをしていても、今の property では見つけられません。",
-      "  たとえば A が 1〜3、B が 3〜9 のとき、今の答えは false ですが、間違えると true になります。"))
+      "⚠ overlaps を間違えても、今の property では気づけないことがあります",
+      "  A: 1〜3、B: 3〜9",
+      "  今の答え: false",
+      "  これが「true」に変わっても、証明は通ってしまいます"))
   }
 
   test("a gap closes when the missing property is written") {
@@ -61,19 +63,26 @@ class ExplainSuite extends munit.FunSuite {
   test("Japanese uses the question that the author wrote above the function") {
     val text = overlaps.replace("def overlaps", "// 会議 A と B の時間が重なるか\ndef overlaps") + noDoubleBooking
     val report = explain(text)
-    assert(report.short.startsWith("注意: 「会議 A と B の時間が重なるか」にいつも「はい」と答える間違いをしていても、"), report.short)
-    assertEquals(report.properties.head.sentence, "A と B は、どちらも始まりが終わりより前とします。" +
-      "「会議 A と B の時間が重なるか」の答えが「いいえ」なら、必ず「A が終わってから B が始まる」か「B が終わってから A が始まる」。")
+    assert(report.short.contains("今の答え: 重ならない\n  これが「重なる」に変わっても"), report.short)
+    assertEquals(report.properties.head.sentence,
+      "「重ならない」と答えるのは、片方が終わってから、もう片方が始まるときだけ。\n（始まりは、終わりより前とします）")
     val values = List("aStart" -> "0z", "aEnd" -> "5z", "bStart" -> "1z", "bEnd" -> "2z")
     assertEquals(Explain.refuted("M.taut", text, stdlib, text.indexOf("simp in"), values), Some(
-      "A が 0〜5、B が 1〜2 のとき、「会議 A と B の時間が重なるか」に「いいえ」と答えています。" +
-        "でも、「A が終わってから B が始まる」も「B が終わってから A が始まる」も成り立っていません。"))
+      "❌ overlaps の答えが property と合いません\n  A: 0〜5、B: 1〜2\n  今の答え: 重ならない\n  property どおりの答え: 重なる"))
+  }
+
+  test("a verb is negated only if its form is certain") {
+    val sure = List("重なる" -> "重ならない", "含まれる" -> "含まれない", "見る" -> "見ない", "入る" -> "入らない", "使う" -> "使わない",
+      "空いている" -> "空いていない", "予約できる" -> "予約できない", "一致する" -> "一致しない", "足りる" -> "足りない", "読む" -> "読まない")
+    sure.foreach((verb, no) => assertEquals(Japanese.negated(verb), Some(no)))
+    List("かえる", "有効", "済んだ", "終わりました", "ない", "いる").foreach(v => assertEquals(Japanese.negated(v), None, v))
+    assertEquals(Japanese.answer("この券は有効か", false), "いいえ")
   }
 
   test("a counterexample is put into words") {
     val text = "// あ\nimport Prelude.*\nproperty p(x: BigInt, a: 0z < x): (5z < x) === true = verify\n"
     assertEquals(Explain.refuted("P.taut", text, stdlib, text.indexOf("verify"), List("x" -> "1z")),
-      Some("x が 1 のとき、「5 が x より小さい」が成り立っていません。"))
+      Some("❌ property が成り立ちません\n  x: 1\n  成り立たないこと: 5 が x より小さい"))
   }
 
   test("the editor shows the statement, the gap and the course of the proof") {
@@ -90,10 +99,9 @@ class ExplainSuite extends munit.FunSuite {
     assert(shown.startsWith("**Whenever"), shown)
     assert(shown.contains("overlaps always returns true"), shown)
     assert(shown.contains(
-      """- split on whether aEnd ≤ bStart
-        |  - yes: holds by computation
-        |  - no: split on whether aStart < bEnd
-        |    - yes: holds by arithmetic
-        |    - no: holds by arithmetic""".stripMargin), shown)
+      """- if aEnd ≤ bStart: holds by computation
+        |- otherwise
+        |  - if aStart < bEnd: holds by arithmetic
+        |  - otherwise: holds by arithmetic""".stripMargin), shown)
   }
 }
