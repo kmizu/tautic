@@ -125,6 +125,6 @@ class ExplainSuite extends munit.FunSuite {
       """- if aEnd ≤ bStart: holds by computation
         |- otherwise
         |  - if aStart < bEnd: holds by arithmetic
-        |  - otherwise: holds by arithmetic""".stripMargin), shown)
+        |  - otherwise: holds by arithmetic""".stripMargin.replace("\r\n", "\n")), shown)
   }
 }
