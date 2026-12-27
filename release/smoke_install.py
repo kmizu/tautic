@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,33 @@ windows = os.name == "nt"
 repo = Path(__file__).resolve().parent.parent
 started = time.monotonic()
 sys.stdout.reconfigure(encoding="utf8", errors="replace")
+
+
+def ask(port, data, size):
+    """Send a request as soon as the server listens and read a reply of the given size."""
+    limit = time.monotonic() + 60
+    while True:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=10) as client:
+                client.sendall(data)
+                reply = b""
+                while len(reply) < size and (part := client.recv(size - len(reply))):
+                    reply += part
+                return reply
+        except ConnectionRefusedError:
+            if time.monotonic() > limit:
+                raise
+            time.sleep(0.2)
+
+
+def stop(process):
+    # The launcher for Windows is a batch file, so Java is a child of the process.
+    if windows:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], check=True)
+    else:
+        process.kill()
+    process.wait()
+
 
 # A space and non-ASCII letters, as in many real user names. On Windows, java accepts
 # only paths in the system code page, which is Western European on GitHub's machines.
@@ -143,6 +171,24 @@ with tempfile.TemporaryDirectory(prefix=f"Tautic {user} ", ignore_cleanup_errors
         exe = app / (f"dist/{backend}.exe" if windows else f"dist/{backend}")
         if run(exe, "Alice") != "Alice: 5000":
             raise RuntimeError(f"unexpected {backend} output")
+    # An example that readers of the documentation try first: a server that Redis clients can use.
+    example = root / "versions" / version / "examples/key-value-server"
+    server_exe = tmp / ("kv.exe" if windows else "kv")
+    run(cli, "compile", example, "-o", tmp / "kv", "--backend", "llvm")
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    for command in ([server_exe], [cli, "run", example, "--"]):
+        process = subprocess.Popen([str(a) for a in command] + ["values.log", str(port)], cwd=tmp, env=env)
+        try:
+            for request, reply in (("SET name Alice", b"+OK\r\n"), ("GET name", b"$5\r\nAlice\r\n")):
+                words = request.split()
+                data = f"*{len(words)}\r\n" + "".join(f"${len(w)}\r\n{w}\r\n" for w in words)
+                answer = ask(port, data.encode(), len(reply))
+                if answer != reply:
+                    raise RuntimeError(f"{request}: {answer}")
+        finally:
+            stop(process)
     if not windows:
         run(*install, "--uninstall")
         if os.path.lexists(cli) or (root / "versions").exists() or (root / "toolchain").exists():

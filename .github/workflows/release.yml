@@ -248,6 +248,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: release/notes
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: distribution
@@ -264,8 +268,12 @@ jobs:
           test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
           flags=()
           if [[ $VERSION == *-* ]]; then flags+=(--prerelease); fi
+          # What readers should know first, such as security fixes, comes before the list of changes.
+          notes=../release/notes/$tag.md
+          intro=
+          if [[ -f $notes ]]; then intro=$(cat "$notes")$'\n\n## Install\n\n'; fi
           gh release create "$tag" --verify-tag --title "Tautic $VERSION" \
-            --generate-notes --notes "macOS and Linux: curl -fsSL https://kmizu.github.io/tautic/install.sh | sh. Windows PowerShell: irm https://kmizu.github.io/tautic/install.ps1 | iex. Java is included. In VS Code use Extensions: Install from VSIX (on Windows, avoid double-clicking the file). For Zed extract the Zed ZIP into extensions/installed with Zed closed. Both editors support Run Current File. tautic-cli is for systems with JDK 25 already on PATH." \
+            --generate-notes --notes "${intro}macOS and Linux: curl -fsSL https://kmizu.github.io/tautic/install.sh | sh. Windows PowerShell: irm https://kmizu.github.io/tautic/install.ps1 | iex. Java is included. In VS Code use Extensions: Install from VSIX (on Windows, avoid double-clicking the file). For Zed extract the Zed ZIP into extensions/installed with Zed closed. Both editors support Run Current File. tautic-cli is for systems with JDK 25 already on PATH." \
             "${flags[@]}" tautic-* tautic.rb tautic.json SHA256SUMS
 
   marketplace:
