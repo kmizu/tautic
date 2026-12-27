@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.11
+
+- Security fix in the bundled library: `Web.taut` did not escape the values of attributes, page titles and the labels of `postButton`. A text of a user in these places could add a script to the page. The JSON errors of `badRequest` and `unauthorized` did not escape their message either. Rebuild web applications with this version. If a program escaped these values itself, remove that, or they appear escaped twice.
+- The debugger shows `Float64` and `Bytes` values.
+- Completion, hover and diagnostics understand projects that reuse names of the standard library.
+- The bundled Tautic adds HTTP and HTTPS servers and clients, SQLite and PostgreSQL, TLS, regular expressions, floating point numbers, dates and calls to C functions. `tautic compile` uses LLVM when clang is available.
+- Unknown annotations, repeated names and imports of names that a module lacks are now errors.
+
 ## 0.1.10
 
 - Completion, hover and Go to Definition know the libraries that a project uses from other Git repositories (`tautic add`).
