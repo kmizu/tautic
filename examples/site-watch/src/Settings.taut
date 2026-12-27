@@ -15,8 +15,8 @@ object Settings {
   /** A good answer has the status `status` and a body that contains `contains`. */
   case class Site(name: String, url: String, status: BigInt, contains: String)
 
-  /** Times are in milliseconds. `webhook` is empty if nobody wants notices. */
-  case class Settings(database: String, every: BigInt, timeout: BigInt, limit: BigInt, webhook: String, sites: List[Site])
+  /** Times are in milliseconds. `together` is the largest number of sites to check at the same time. `webhook` is empty if nobody wants notices. */
+  case class Settings(database: String, every: BigInt, timeout: BigInt, limit: BigInt, together: BigInt, webhook: String, sites: List[Site])
 
   def wrong[A](own reason: String): Result[DecodeError, A] = { Result.Err[DecodeError, A](DecodeError("", reason)) }
 
@@ -70,20 +70,21 @@ object Settings {
   }
 
   def readSettings(own j: Json): Result[DecodeError, Settings] = {
-    resFlatMap(decodeOnly(["database", "every", "timeout", "failures", "webhook", "sites"], j.clone), (_: Json) =>
+    resFlatMap(decodeOnly(["database", "every", "timeout", "failures", "together", "webhook", "sites"], j.clone), (_: Json) =>
       resFlatMap(decodeField("database", decodeString, j.clone), (database: String) =>
         resFlatMap(decodeFieldOr("every", 60000z, readTime, j.clone), (every: BigInt) =>
           resFlatMap(decodeFieldOr("timeout", 10000z, readTime, j.clone), (timeout: BigInt) =>
             resFlatMap(decodeFieldOr("failures", 2z, readCount, j.clone), (limit: BigInt) =>
-              resFlatMap(decodeFieldOr("webhook", "", readAddress, j.clone), (webhook: String) =>
-                resMap((sites: List[Site]) => Settings(database, every, timeout, limit, webhook, sites), decodeField("sites", readSites, j))))))))
+              resFlatMap(decodeFieldOr("together", 10z, readCount, j.clone), (together: BigInt) =>
+                resFlatMap(decodeFieldOr("webhook", "", readAddress, j.clone), (webhook: String) =>
+                  resMap((sites: List[Site]) => Settings(database, every, timeout, limit, together, webhook, sites), decodeField("sites", readSites, j)))))))))
   }
 
   def parseSettings(borrow text: String): Result[String, Settings] = { decodeDocument(readSettings, text) }
 
   property smallestSettings:
     parseSettings("{\"database\":\"w.db\",\"sites\":[{\"name\":\"a\",\"url\":\"https://a.example/\"}]}") ===
-      Result.Ok[String, Settings](Settings("w.db", 60000, 10000, 2, "", [Site("a", "https://a.example/", 200, "")])) = by { refl }
+      Result.Ok[String, Settings](Settings("w.db", 60000, 10000, 2, 10, "", [Site("a", "https://a.example/", 200, "")])) = by { refl }
   property placeOfProblem:
     parseSettings("{\"database\":\"w.db\",\"sites\":[{\"name\":\"a\",\"url\":\"example.com\"}]}") ===
       Result.Err[String, Settings]("/sites/0/url: expected an address such as https://example.com/") = by { refl }

@@ -62,6 +62,21 @@ object Net {
     netStartTlsWith(connection, host, "", timeout)
   }
 
+  /** Starts to connect and returns at once, so that a program can open many connections at the same time.
+   *  With `secure`, the connection also becomes private, as after `netStartTlsWith`. The timeout is for all of it.
+   *  `netReady` reports the connection in `writing` when this is over, also after a failure. Then call
+   *  `netDialed`. Before that, only `netReady`, `netDialed` and `netClose` take the connection. */
+  def netDial(own host: String, port: BigInt, secure: Bool, own roots: String, timeout: BigInt): AppIO[Result[String, Connection]] = {
+    AppIO.Host[Result[String, Connection]](HostOp.Dial(host, port, secure, roots, timeout), (r: HostReply) => AppIO.Pure[Result[String, Connection]](dialReply(r)))
+  }
+
+  /** The result of `netDial`: the connection with its peer, or why it failed, and then it is closed. The
+   *  failure is "pending" if the system still works on it. */
+  def netDialed(borrow connection: Connection): AppIO[Result[String, Connection]] = {
+    val socket = connection.socket
+    AppIO.Host[Result[String, Connection]](HostOp.Dialed(socket), (r: HostReply) => AppIO.Pure[Result[String, Connection]](dialedReply(socket, r)))
+  }
+
   /** Ends a connection after the bytes that were sent. */
   def netClose(own connection: Connection): AppIO[Unit] = {
     AppIO.Host[Unit](HostOp.Close(connection.socket), (r: HostReply) => AppIO.Pure[Unit](Unit.Mk))

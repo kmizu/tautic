@@ -4,7 +4,7 @@ import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path}
 import java.util.HexFormat
-import java.util.concurrent.{ConcurrentLinkedQueue, TimeUnit}
+import java.util.concurrent.{ConcurrentLinkedQueue, CyclicBarrier, Executors, TimeUnit}
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import scala.concurrent.duration.*
@@ -42,6 +42,13 @@ class SiteWatchSuite extends FunSuite {
       val body = new String(x.getRequestBody.readAllBytes(), UTF_8)
       if (receives) notices.add((body, x.getRequestHeaders.getFirst("X-Signature")))
       answer(x, if (receives) 200 else 503, "")
+    })
+    val threads = Executors.newCachedThreadPool()
+    val meeting = new CyclicBarrier(3)
+    server.setExecutor(threads)
+    server.createContext("/meet", { x =>
+      meeting.await(60, TimeUnit.SECONDS)
+      answer(x, 200, "")
     })
     server.start()
     try {
@@ -99,10 +106,16 @@ class SiteWatchSuite extends FunSuite {
       }
       assertEquals(notices.size, 3)
 
+      // Each of the three sites answers only when the requests to the others are there too.
+      Files.writeString(settings, s"""{"database": "${dir.resolve("other.db")}", "sites": [${List("a", "b", "c").map(n =>
+        s"""{"name": "$n", "url": "$base/meet"}""").mkString(", ")}]}""")
+      assertEquals(finish(file, "once"), (0, List("a: good, N ms", "b: good, N ms", "c: good, N ms")))
+
       Files.writeString(settings, """{"database": "w.db", "evry": "1s", "sites": []}""")
       assertEquals(finish(file, "once"), (1, List(s"$file: /evry: unknown field")))
     } finally {
       server.stop(0)
+      threads.shutdownNow()
       val files = Files.walk(dir)
       try files.sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.deleteIfExists(p)) finally files.close()
     }

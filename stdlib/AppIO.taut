@@ -139,6 +139,27 @@ object AppIO {
     )
   }
 
+  enum LoopStep[S]: Type {
+    case Again(state: S)
+    case Done(state: S)
+  }
+
+  // Runs `step` up to 2^level times. `next` receives the last state, unless a step gave Done.
+  def untilTimes[S](level: Nat, own state: S, step: S => AppIO[LoopStep[S]], next: S => AppIO[S]): AppIO[S] = {
+    level match {
+      case Nat.Zero => bind[LoopStep[S], S](step(state), (result: LoopStep[S]) => result match {
+        case LoopStep.Done(last) => AppIO.Pure[S](last)
+        case LoopStep.Again(after) => next(after)
+      })
+      case Nat.Succ(less) => untilTimes[S](less, state, step.clone, (after: S) => untilTimes[S](less, after, step, next))
+    }
+  }
+
+  // Like loopIO, but runs until `step` gives Done and gives back the last state.
+  def loopUntil[S](own state: S, step: S => AppIO[LoopStep[S]]): AppIO[S] = {
+    untilTimes[S](62, state, step, (last: S) => AppIO.Pure[S](last))
+  }
+
   // Folds the lines in `lines`, unless `step` gives None for one of them.
   def foldEach[S](own lines: List[String], own state: S, step: S => String => Option[S]): Option[S] = {
     lines match {

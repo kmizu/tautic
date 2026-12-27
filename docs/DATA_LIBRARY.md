@@ -67,7 +67,7 @@ Import only what you need, for example `import Calendar.*`.
 | [Bytes](../stdlib/Bytes.taut) | `bytesOf`, `bytesSize`, `bytesGet`, `bytesSlice`, `bytesConcat`, `bytesIndexOf`, `textBytes`, `bytesText` | Numbers from 0 to 255, such as the content of a message. `bytesGet` gives -1 outside. |
 | [Http](../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 messages. See [HTTP](#http). |
 | [HttpServer](../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | A [server](#http-servers-and-clients) for many connections |
-| [HttpClient](../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpStatus` | [Requests](#http-servers-and-clients) to a server |
+| [HttpClient](../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpSendAll`, `httpSendEach`, `httpStatus` | [Requests](#http-servers-and-clients) to a server |
 | [Postgres](../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | A client for [PostgreSQL](#postgresql) |
 | [Sqlite](../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | A database in a file with [SQLite](#sqlite) |
 | [Sql](../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbFold` | What both databases share: values, rows and errors |
@@ -185,6 +185,20 @@ do {
 ```
 
 A status such as 404 is a response, not an error. Redirects are not followed. `https` addresses use [TLS](EFFECTS.md#tls), and the error is `untrusted` when the certificate is not valid for the host. For a server with a private authority, put its certificate as a PEM text into `roots` of `HttpFetch` and call `httpSend`. `HttpServer` has no TLS, so a public server needs a proxy such as nginx in front of it.
+
+`httpSendAll` sends many requests at the same time. The second argument is the largest number of open connections. The list of results has the order of the requests:
+
+```scala
+do {
+  val pages <- httpSendAll([fetchOf("GET", "https://example.com/"), fetchOf("GET", "https://example.org/")], 10)
+  printLine(strJoin("\n", map((page: HttpFetched) => page.result match {
+    case Result.Ok(message) => s"${httpStatus(message)} after ${page.ended - page.started} ms"
+    case Result.Err(reason) => reason
+  }, pages)))
+}
+```
+
+The `timeout` of a request starts when it is sent, not while it waits for its turn. `httpSendEach(fetches, limit, state, step)` calls `step` with the state and each result as soon as it is there, and `index` tells which request it belongs to. The program has one thread, so other requests wait while `step` runs. [Site watch](../examples/site-watch/README.md) checks its sites this way.
 
 ### PostgreSQL
 
