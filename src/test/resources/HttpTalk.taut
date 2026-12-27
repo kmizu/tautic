@@ -6,12 +6,15 @@ object HttpTalk {
   import Result.*
   import Bytes.*
   import AppIO.*
+  import Sockets.*
+  import Net.*
   import Web.*
   import Http.*
   import HttpServer.*
   import HttpClient.*
 
-  // "serve" answers requests until one asks for /stop. Other arguments are addresses to read. An argument
+  // "serve" answers requests until one asks for /stop. The files of a certificate and a key after it are for
+  // https, and those of another certificate after them are for the time after a request to /renew. Other arguments are addresses to read. An argument
   // like "roots=ca.pem" names a file with the only certificates to trust after it.
 
   def respond(seen: BigInt, own request: HttpRequest): StepOut[BigInt] = {
@@ -21,6 +24,7 @@ object HttpTalk {
       case "/echo" => HttpResponse(201, "text/plain; charset=utf-8", methodToString(request.method) ++ " " ++ request.body)
       case "/move" => HttpResponse(303, "redirect:/count", "")
       case "/wrong" => HttpResponse(200, "text/plain\r\nX: y", "")
+      case "/renew" => HttpResponse(200, "text/plain", "new")
       case "/stop" => HttpResponse(200, "text/plain", "bye")
       case _ => HttpResponse(404, "text/plain", "none")
     })
@@ -28,18 +32,55 @@ object HttpTalk {
 
   // A negative number asks for the end.
   def answer(seen: BigInt, own call: HttpCall): AppIO[HttpAnswer[BigInt]] = {
-    val stop = call.message.head.start match { case HttpStart.Asks(_, target) => target == "/stop" case _ => false }
+    val target = call.message.head.start match { case HttpStart.Asks(_, path) => path.clone case _ => "" }
     do {
       val given <- webHandler((n: BigInt) => (request: HttpRequest) => respond(n, request), seen, call)
-      pure(if (stop) HttpAnswer(0 - given.state, given.status, given.headers.clone, given.body.clone) else given)
+      pure(if (target == "/stop") HttpAnswer(0 - given.state, given.status, given.headers.clone, given.body.clone)
+        else if (target == "/renew") HttpAnswer(1000 + given.state, given.status, given.headers.clone, given.body.clone)
+        else given)
     }
   }
 
-  def round(own server: HttpServer[BigInt]): AppIO[Option[HttpServer[BigInt]]] = {
+  def said(own result: Result[String, Unit]): String = { result match { case Result.Ok(_) => "ok" case Result.Err(reason) => reason } }
+
+  def begin(own options: HttpOptions, own files: List[String]): AppIO[Result[String, HttpServer[BigInt]]] = {
+    files match {
+      case file :: other :: _ => do {
+        val certificate <- readFile(file)
+        val key <- readFile(other)
+        httpStartTls(options, getOrElse(certificate, ""), getOrElse(key, ""), 0z)
+      }
+      case _ => httpStart(options, 0z)
+    }
+  }
+
+  // A number of 1000 or more asks for the other certificate. That request does not count.
+  def renew(own listener: Listener, own files: List[String]): AppIO[String] = {
+    files match {
+      case _ :: old :: file :: other :: _ => do {
+        val certificate <- readFile(file)
+        val wrong <- readFile(old)
+        val key <- readFile(other)
+        // The first pair does not fit, which changes nothing.
+        val no <- netServeTls(listener.clone, getOrElse(certificate.clone, ""), getOrElse(wrong, ""))
+        val yes <- netServeTls(listener, getOrElse(certificate, ""), getOrElse(key, ""))
+        pure(said(no) ++ " " ++ said(yes))
+      }
+      case _ => pure("no files")
+    }
+  }
+
+  def round(own files: List[String], own server: HttpServer[BigInt]): AppIO[Option[HttpServer[BigInt]]] = {
     if (server.state < 0) do {
       val last <- httpStop(server)
       printLine(s"${0 - last} requests")
       pure(Option.None[HttpServer[BigInt]])
+    }
+    else if (1000 <= server.state) do {
+      val line <- renew(server.listener.clone, files)
+      printLine(line)
+      val less = server.state - 1001
+      pure(Option.Some(server.copy(state = less)))
     }
     else do {
       val next <- httpRound(server, (seen: BigInt) => (call: HttpCall) => answer(seen, call))
@@ -70,14 +111,14 @@ object HttpTalk {
     do {
       val args <- getArgs
       args match {
-        case "serve" :: _ => do {
+        case "serve" :: files => do {
           val options = HttpOptions("127.0.0.1", 0, 4, 1000, HttpLimits(2000, 100000))
-          val started <- httpStart(options, 0z)
+          val started <- begin(options, files.clone)
           started match {
             case Result.Err(reason) => printLine(reason)
             case Result.Ok(server) => do {
               printLine(s"${server.listener.port}")
-              loopIO(server, (now: HttpServer[BigInt]) => round(now))
+              loopIO(server, (now: HttpServer[BigInt]) => round(files.clone, now))
             }
           }
         }

@@ -652,15 +652,18 @@ class LlvmSuite extends FunSuite {
     case None => List("java", "-Xss512m", "-cp", sys.props("java.class.path"), "tautic.Main", "run", file.toString, "--")
   }
 
-  private def talkHttp(port: Int): Unit = {
+  private def talkHttp(port: Int, tls: Option[SSLContext] = None): Unit = {
     import java.net.http.{HttpClient, HttpRequest, HttpResponse}
-    val client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()
+    val builder = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+    tls.foreach(builder.sslContext(_))
+    val client = builder.build()
+    val base = if (tls.isEmpty) s"http://127.0.0.1:$port" else s"https://localhost:$port"
     def ask(method: String, path: String, body: String = "", expect: Boolean = false): HttpResponse[String] =
-      client.send(HttpRequest.newBuilder(java.net.URI.create(s"http://127.0.0.1:$port$path")).expectContinue(expect)
+      client.send(HttpRequest.newBuilder(java.net.URI.create(base + path)).expectContinue(expect)
         .timeout(java.time.Duration.ofSeconds(30)).method(method, HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString())
     /** Sends text on a new connection and returns everything until the server closes it. */
     def raw(parts: String*): String = {
-      val socket = new java.net.Socket("127.0.0.1", port)
+      val socket = tls.fold(new java.net.Socket("127.0.0.1", port))(_.getSocketFactory.createSocket("127.0.0.1", port))
       try {
         socket.setSoTimeout(30000)
         for (part <- parts) { socket.getOutputStream.write(part.getBytes(UTF_8)); socket.getOutputStream.flush(); Thread.sleep(20) }
@@ -728,6 +731,61 @@ class LlvmSuite extends FunSuite {
           s"200 4 GET \n404 4 GET \n200 11 POST héllo\n200 $large ${"z" * 20}\ninvalid address\nrefused\nuntrusted\n" +
             s"200 4 GET \n200 $large ${"z" * 20}\nuntrusted\nfailed\n200 4 GET \n")
         finally { other.stop(0); secret.stop(0); tls.close() }
+      }
+    }
+
+    test(s"an HTTPS server in $name") {
+      if (backend.contains(CompileBackend.Llvm)) {
+        assume(LlvmCompiler.clang.isRight, "requires clang")
+        assume(sys.props("os.name") == "Linux", "native servers with TLS need Linux")
+      }
+      withLargeStack { dir =>
+        val program = command(resources.resolve("HttpTalk.taut"), dir, backend)
+        val files = new TlsServer(dir, Array("TLSv1.3"))
+        files.close()
+        def trusting(file: Path): SSLContext = {
+          val trusted = KeyStore.getInstance("PKCS12")
+          trusted.load(null, null)
+          trusted.setCertificateEntry("only", CertificateFactory.getInstance("X.509").generateCertificate(Files.newInputStream(file)))
+          val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm)
+          trust.init(trusted)
+          val context = SSLContext.getInstance("TLS")
+          context.init(null, trust.getTrustManagers, null)
+          context
+        }
+        def serve(paths: Path*): Process =
+          new ProcessBuilder((program ++ ("serve" +: paths.map(_.toString)))*).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        // A key that does not fit is a failure at the start.
+        val wrong = serve(files.certificate, files.secondKey)
+        assertEquals(new String(wrong.getInputStream.readAllBytes(), UTF_8).trim, "invalid")
+        assertEquals(wrong.waitFor(), 0)
+
+        val server = serve(files.certificate, files.key, files.secondCertificate, files.secondKey)
+        try {
+          val lines = server.inputReader(UTF_8)
+          def line(): String = CompletableFuture.supplyAsync(() => lines.readLine()).get(60, TimeUnit.SECONDS)
+          val port = line().trim.toInt
+          // Clients that say nothing or do not know TLS hold up nobody.
+          val silent = new java.net.Socket("127.0.0.1", port)
+          val open = new java.net.Socket("127.0.0.1", port)
+          open.getOutputStream.write("GET /count HTTP/1.1\r\nHost: a\r\n\r\n".getBytes(UTF_8))
+          val old = trusting(files.authority)
+          def fetch(context: SSLContext, path: String): String = {
+            val c = java.net.URI.create(s"https://localhost:$port$path").toURL.openConnection().asInstanceOf[javax.net.ssl.HttpsURLConnection]
+            c.setSSLSocketFactory(context.getSocketFactory)
+            c.setRequestProperty("Connection", "close")
+            c.setReadTimeout(30000)
+            new String(c.getInputStream.readAllBytes(), UTF_8)
+          }
+          assertEquals(fetch(old, "/renew"), "new")
+          assertEquals(line(), "invalid ok")
+          intercept[javax.net.ssl.SSLException](fetch(old, "/count"))
+          silent.close()
+          open.close()
+          talkHttp(port, Some(trusting(files.secondCertificate)))
+          assertEquals(line(), "9 requests")
+          assertEquals(server.waitFor(), 0)
+        } finally server.destroyForcibly()
       }
     }
 

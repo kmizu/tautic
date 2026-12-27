@@ -66,7 +66,7 @@ Import only what you need, for example `import Calendar.*`.
 | [CsvTable](../stdlib/CsvTable.taut) | `parseCsv`, `parseCsvBounded`, `renderCsv` | Commas, escaped double quotes, quoted line breaks, CR/LF/CRLF and empty cells. Always quotes output. Use at least one field per row. |
 | [Bytes](../stdlib/Bytes.taut) | `bytesOf`, `bytesSize`, `bytesGet`, `bytesSlice`, `bytesConcat`, `bytesIndexOf`, `textBytes`, `bytesText` | Numbers from 0 to 255, such as the content of a message. `bytesGet` gives -1 outside. |
 | [Http](../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 messages. See [HTTP](#http). |
-| [HttpServer](../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | A [server](#http-servers-and-clients) for many connections |
+| [HttpServer](../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpStartTls`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | A [server](#http-servers-and-clients) for many connections |
 | [HttpClient](../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpSendAll`, `httpSendEach`, `httpStatus` | [Requests](#http-servers-and-clients) to a server |
 | [Postgres](../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | A client for [PostgreSQL](#postgresql) |
 | [Sqlite](../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | A database in a file with [SQLite](#sqlite) |
@@ -172,6 +172,28 @@ def main: AppIO[Unit] = {
 - `httpServe` runs until the program is stopped. To stop in another way, repeat `httpRound` with [`loopIO`](EFFECTS.md) and call `httpStop`.
 - `webHandler` runs the `handle` function of a [`WebApp`](WEB_APPS.md), so that its proofs also cover the program. [NoteServer](../examples/NoteServer.taut) is an example.
 
+`httpStartTls` starts a server for `https`. The certificate and the private key are PEM texts, for example the files of Let's Encrypt:
+
+```scala
+def main: AppIO[Unit] = {
+  do {
+    val certificate <- readFile("fullchain.pem")
+    val key <- readFile("privkey.pem")
+    val options = httpOptions(443).copy(host = "0.0.0.0")
+    val started <- httpStartTls(options, getOrElse(certificate, ""), getOrElse(key, ""), 0z)
+    started match {
+      case Result.Ok(server) => httpServe(server, (seen: BigInt) => (call: HttpCall) =>
+        pure(textAnswer(seen + 1, 200, "text/plain", s"Visitor ${seen + 1}")))
+      case Result.Err(reason) => printError(reason)
+    }
+  }
+}
+```
+
+- The error is `invalid` if the certificate or the key cannot be used.
+- To change the certificate while the server runs, repeat `httpRound` with `loopIO` and call [`netServeTls`](EFFECTS.md#tls)`(server.listener.clone, certificate, key)` now and then. Open connections stay. After an error, the server goes on with the old certificate.
+- This works in LLVM output on Linux, in a JAR and with `tautic run`. LLVM output on macOS and Windows gives the error `unavailable`. There, put a proxy such as nginx in front of the server.
+
 `HttpClient` sends one request on each connection:
 
 ```scala
@@ -184,7 +206,7 @@ do {
 }
 ```
 
-A status such as 404 is a response, not an error. Redirects are not followed. `https` addresses use [TLS](EFFECTS.md#tls), and the error is `untrusted` when the certificate is not valid for the host. For a server with a private authority, put its certificate as a PEM text into `roots` of `HttpFetch` and call `httpSend`. `HttpServer` has no TLS, so a public server needs a proxy such as nginx in front of it.
+A status such as 404 is a response, not an error. Redirects are not followed. `https` addresses use [TLS](EFFECTS.md#tls), and the error is `untrusted` when the certificate is not valid for the host. For a server with a private authority, put its certificate as a PEM text into `roots` of `HttpFetch` and call `httpSend`.
 
 `httpSendAll` sends many requests at the same time. The second argument is the largest number of open connections. The list of results has the order of the requests:
 
