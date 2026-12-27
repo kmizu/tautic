@@ -164,7 +164,7 @@ object Recheck {
     Result(defs ++ copies, sig.toVector, r.outside, r.once, r.unknown, r.index ++ copies.map(_.name).zip(variants.values))
   }
 
-  /** Reference counts and functions that hold borrowed values have no counterpart. */
+  /** Reference counts have no counterpart, nor do some uses of functions that hold borrowed values. */
   private object Outside extends Exception with NoStackTrace
 
   def apply(module: ExtractedModule, defs: List[OwnedDef], ownership: OwnershipCheck): Result =
@@ -178,7 +178,10 @@ object Recheck {
     *     The model frees the rest of the function in the call, where LLVM output leaves that to the caller.
     *
     * If the call lends a function that runs once, the branch is `Fail`. So only the first check excludes a second call
-    * of such a function by code that borrows it. */
+    * of such a function by code that borrows it.
+    *
+    * A constructor cannot hold a borrowed value. So a function that does is no value here: whoever would get the function
+    * gets what it keeps instead, in a copy of the definition that calls the code of the function directly. */
   private final class Translation(module: ExtractedModule, defs: List[OwnedDef], ownership: OwnershipCheck) {
     private val byName = defs.map(d => d.name -> d).toMap
     private val constructors = module.dataDecls.map(d => d.name -> d.constructors).toMap
@@ -196,17 +199,116 @@ object Recheck {
       signatures.length - 1
     })
 
-    private type Env = Map[Var, Int]
+    /** A function that holds borrowed values: its code, and what it keeps, which can be another such function.
+      * `made` has the code of values that are computed only to be kept. */
+    private final case class Known(code: Code.Closure, kept: List[Kept], made: Map[Var, Code] = Map.empty) {
+      /** The variables with the values that it keeps, and whether the last call of the function may move them. */
+      def values: List[(Var, Boolean)] = kept.flatMap {
+        case Kept.Value(v, moves) => List(v -> moves)
+        case Kept.Function(f) => f.values
+      }
+      /** The same function in a definition that gets the values as parameters. */
+      def fresh: Known = Known(code, kept.map {
+        case Kept.Value(v, moves) => Kept.Value(Var(v.name, v.ty), moves)
+        case Kept.Function(f) => Kept.Function(f.fresh)
+      })
+      def lent: Known = copy(kept = kept.map {
+        case Kept.Value(v, _) => Kept.Value(v, false)
+        case Kept.Function(f) => Kept.Function(f.lent)
+      })
+      /** Tells apart functions that need different definitions. */
+      def shape: List[AnyRef] = code :: kept.collect { case Kept.Function(f) => f.shape }
+      def nesting: Int = 1 + kept.collect { case Kept.Function(f) => f.nesting }.maxOption.getOrElse(0)
+    }
+    private enum Kept {
+      case Value(variable: Var, moves: Boolean)
+      case Function(known: Known)
+    }
+
+    /** The levels of the variables, and the variables that stand for a known function. */
+    private final case class Env(levels: Map[Var, Int], known: Map[Var, Known] = Map.empty) {
+      def apply(v: Var): Int = levels.getOrElse(v, throw Outside)
+      def updated(v: Var, level: Int): Env = copy(levels = levels.updated(v, level))
+      def ++(more: Iterable[(Var, Int)]): Env = copy(levels = levels ++ more)
+    }
 
     lazy val result: Result = {
       val done = defs.map(d => d -> attempt(Checked(d.name, signatures(index(d.name)),
         value(d.body, parameters(d.params.map(_._1)), d.params.length))))
       val generated = functions()
-      Result(done.flatMap(_._2) ++ generated, signatures.toVector, done.collect { case (d, None) => d.name },
+      Result(done.flatMap(_._2) ++ direct.toList.flatMap(_._2) ++ generated, signatures.toVector,
+        done.collect { case (d, None) => d.name } ++ direct.collect { case (name, None) => name },
         found.count(_.runsOnce), found.count(_.definition.isEmpty), index.toMap)
     }
     private def attempt[A](a: => A): Option[A] = try Some(a) catch { case Outside => None }
-    private def parameters(vs: List[Var]): Env = vs.zipWithIndex.map((v, i) => v -> (vs.length - 1 - i)).toMap
+    private def parameters(vs: List[Var]): Env = Env(vs.zipWithIndex.map((v, i) => v -> (vs.length - 1 - i)).toMap)
+
+    /** The definitions for known functions. A definition is declared before its body is translated, as it can be recursive. */
+    private val direct = mutable.LinkedHashMap.empty[String, Option[Checked]]
+    private val directNames = mutable.Map.empty[AnyRef, String]
+    private def directly(key: AnyRef, name: String, owned: List[Boolean])(body: => Exp): Int = {
+      val unique = directNames.getOrElseUpdate(key, s"$name, copy ${directNames.size}")
+      val at = declare(unique, owned)
+      if (!direct.contains(unique)) {
+        direct(unique) = None
+        direct(unique) = attempt(Checked(unique, owned, body))
+      }
+      at
+    }
+
+    private def known(c: Code, env: Env): Option[Known] = c match {
+      case f @ Code.Closure(_, captures, _, _)
+          if captures.exists((v, how) => env.known.contains(v) || how == How.Borrow && !isWord(v.ty)) =>
+        val function = Known(f, captures.map((v, how) => env.known.get(v) match {
+          case Some(inner) => Kept.Function(if (how == How.Move) inner else inner.lent)
+          case None => Kept.Value(v, how == How.Move)
+        }))
+        // A recursive definition can wrap a function again in each call.
+        if (function.nesting > 8) throw Outside
+        Some(function)
+      case Code.Let(v, x, false, body) => known(body, env).map(f => f.copy(made = f.made.updated(v, x)))
+      case Code.Use(v, _) => env.known.get(v)
+      case _ => None
+    }
+    /** What a call passes in place of the function. `owns` says whether the callee may call it for the last time. */
+    private def passes(f: Known, owns: Boolean): List[(Code, Boolean)] =
+      f.values.map((v, moves) => (f.made.getOrElse(v, Code.Use(v, if (moves) How.Move else How.Borrow)), moves && owns))
+
+    /** Calls a definition that gets known functions. */
+    private def specialized(name: String, args: List[(Code, Int, Boolean)], env: Env, depth: Int): Exp = {
+      val functions = args.flatMap((a, i, owns) => known(a, env).map(f => i -> (if (owns) f else f.lent, passes(f, owns)))).toMap
+      val d = byName(name)
+      val starts = d.params.indices.map(i => functions.get(i).fold(1)(_._2.length)).scanLeft(0)(_ + _)
+      val flags = signatures(index(name))
+      val owned = d.params.indices.toList.flatMap(i => functions.get(i).fold(List(flags(i)))(_._2.map(_._2)))
+      val at = directly((name, functions.toList.sortBy(_._1).map { case (i, (f, _)) => (i, f.shape) }, owned), name, owned) {
+        val params = d.params.zipWithIndex.map { case ((v, _), i) => v -> functions.get(i).map(_._1.fresh) }
+        val vars = params.flatMap((v, f) => f.fold(List(v))(_.values.map(_._1)))
+        value(d.body, parameters(vars).copy(known = params.collect { case (v, Some(f)) => v -> f }.toMap), vars.length)
+      }
+      val passed = args.flatMap { case (a, i, owns) =>
+        functions.get(i).fold(List((a, starts(i), owns)))(_._2.zipWithIndex.map { case ((k, own), j) => (k, starts(i) + j, own) })
+      }
+      arguments(passed, env, depth)((as, _) => Call(at, as))
+    }
+
+    /** Calls the code of a known function. */
+    private def enter(f: Known, owns: Boolean, args: List[(Code, Int, Boolean)], env: Env, depth: Int): Exp = {
+      val Code.Closure(params, captures, body, _) = f.code
+      if (args.length != params.length) throw Outside
+      val kept = passes(f, owns)
+      val owned = kept.map(_._2) ++ params.map(!_._2)
+      val at = directly((f.shape, owned), "function", owned) {
+        val inner = captures.map(_._1).zip((if (owns) f else f.lent).kept).map {
+          case (v, Kept.Value(_, _)) => v -> None
+          case (v, Kept.Function(g)) => v -> Some(g.fresh)
+        }
+        val vars = inner.flatMap((v, g) => g.fold(List(v))(_.values.map(_._1))) ++ params.map(_._1)
+        value(body, parameters(vars).copy(known = inner.collect { case (v, Some(g)) => v -> g }.toMap), vars.length)
+      }
+      arguments(kept.zipWithIndex.map { case ((k, own), i) => (k, i, own) } ++
+        args.map((a, i, lent) => (a, kept.length + i, !lent)), env, depth)((as, _) => Call(at, as))
+    }
 
     private def isWord(t: ExtractedType): Boolean = t match {
       case TUnit | TZ => true
@@ -367,7 +469,8 @@ object Recheck {
               (if (owns) f else Code.Clone(f), i, true)
             case other => other
           }
-          arguments(passed, env, depth)((as, _) => Call(index(name), as))
+          if (passed.exists((a, _, _) => known(a, env).nonEmpty)) specialized(name, passed, env, depth)
+          else arguments(passed, env, depth)((as, _) => Call(index(name), as))
         case Code.Let(v, x, alias, body) => bind(v, x, alias, env, depth)(value(body, _, _))
         case Code.Match(ind, s, branches) => cases(ind, s, branches, env, depth)(value)
         case Code.Closure(params, captures, body, _) =>
@@ -390,9 +493,9 @@ object Recheck {
           construct(l, args.map((a, i) => (a, i, true)), env, depth)
         case Code.Apply(f, args) =>
           val (function, owns) = operand(f)
-          arguments((function, -1, owns) :: args.map((a, i, lent) => (a, i, !lent)), env, depth) { (as, _) =>
+          known(function, env).fold(arguments((function, -1, owns) :: args.map((a, i, lent) => (a, i, !lent)), env, depth) { (as, _) =>
             Call(dispatch(Dispatch(owns, args.sortBy(_._2).map(!_._3))), as)
-          }
+          })(enter(_, owns, args, env, depth))
       }
     }
 

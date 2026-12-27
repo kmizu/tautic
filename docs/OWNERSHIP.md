@@ -73,8 +73,8 @@ The check infers a lot, so the proof does not cover it directly. Its output is c
 
 The proof does not cover everything yet:
 
-- 5 functions use `Rc` or a local function that refers to a borrowed value. The model has neither.
-- Other function values are translated to constructors that hold what the function keeps. If a function that runs only once is called through a borrow, the model stops there. So only the first check excludes a second call of such a function.
+- The model has no reference counts, so code that uses `Rc` is not covered.
+- Function values are translated to constructors that hold what the function keeps. If a function that runs only once is called through a borrow, the model stops there. So only the first check excludes a second call of such a function.
 - The translation from the compiler's code to the model, including that of function values, and the generation of LLVM IR are tested, not proved.
 - LLVM output frees variables before the last call of a function, so that a loop needs no stack. The proof covers this order, and the second checker accepts every function in this form too. It does not cover a call that fills in a field of a value that already exists, as in `x :: f(xs)`.
 - The second checker runs in `verifyLean`, not when you compile your own program.

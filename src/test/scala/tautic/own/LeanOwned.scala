@@ -106,6 +106,7 @@ object LeanOwned {
       }
     }
     Files.write(Path.of(args(0)), seen.toList.asJava)
+    if (outside.nonEmpty) println(s"Not covered: ${outside.toList.sorted.mkString(", ")}")
     println(s"Wrote ${seen.size} pieces of run-time code; ${covered.size} definitions covered, ${outside.size} not; $frees values freed before a last call")
   }
 }
