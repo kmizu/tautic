@@ -5,13 +5,14 @@
     python3 benchmarks/run.py --only fib,sieve --runs 3
     python3 benchmarks/run.py --check         # small inputs, compare the output only
     python3 benchmarks/run.py --write         # also update RESULTS.md and results.json
-    python3 benchmarks/run.py --guard         # fail if Tautic got much slower or larger than in results.json
+    python3 benchmarks/run.py --guard         # fail if Tautic got much slower or larger than on origin/main
 """
 import argparse
 import json
 import math
 import os
 import platform
+import shutil
 import statistics
 import subprocess
 import sys
@@ -83,17 +84,24 @@ def build(tautic, chosen):
     command("clang", "-O2", "-o", OUT / "measure", HERE / "measure.c")
     command("cargo", "build", "--release", "--locked", "--quiet", "--target-dir", OUT / "cargo", cwd=HERE)
 
-    def program(p):
-        name, source = p[:2]
-        folder = HERE / "programs" / name
-        for taut, exe in ((f"{source}.taut", name), (f"{source}Std.taut", f"{name}_std")):
-            if (folder / taut).exists():
-                command(*tautic, "compile", folder / taut, "--backend", "llvm", "-o", OUT / "tautic" / exe, cwd=OUT)
-        for go in folder.glob("*.go"):
-            command("go", "build", "-o", OUT / "go" / go.stem, go)
+    def go(source):
+        command("go", "build", "-o", OUT / "go" / source.stem, source)
 
     with ThreadPoolExecutor(os.cpu_count()) as pool:
-        list(pool.map(program, chosen))
+        list(pool.map(go, [f for p in chosen for f in (HERE / "programs" / p[0]).glob("*.go")]))
+        list(pool.map(lambda v: command(*compilation(tautic, v, OUT / "tautic"), cwd=OUT), versions(chosen)))
+
+
+def versions(chosen):
+    """The program and the name of the executable for each Tautic source."""
+    both = ((p, p[0] + end) for p in chosen for end in ("", "_std"))
+    return [(p, exe) for p, exe in both if binary(p[0], p[1], "tautic" + exe[len(p[0]):])]
+
+
+def compilation(tautic, version, folder):
+    (name, source, *_), exe = version
+    taut = HERE / "programs" / name / f"{source}{'Std' if exe != name else ''}.taut"
+    return [*tautic, "compile", taut, "--backend", "llvm", "-o", folder / exe]
 
 
 def binary(name, source, lang):
@@ -151,9 +159,10 @@ def ratios(results, lang, key):
     return [pick(r, "tautic")[key] / pick(r, base)[key] for r in results.values()]
 
 
-# How much worse than in results.json each program and the mean of all may become. A processor of another
-# kind changes the ratio of a single program much more than the mean.
-GUARDS = {"cpu": ("time", 1.6, 1.25), "peak": ("memory", 1.3, 1.1)}
+# How much worse one program may become than with the earlier compiler on the same machine, and how much worse
+# the mean of all programs may become than in results.json. A processor of another kind changes the ratio of one
+# program to Go and Rust by up to 2.5 times but hardly changes the mean, so the record says nothing about one program.
+GUARDS = {"cpu": ("time", 1.3, 1.25), "peak": ("memory", 1.2, 1.1)}
 
 
 def cost(r, key):
@@ -167,37 +176,95 @@ def cost(r, key):
             (("tautic", languages), ("tautic_std", [o + "_std" for o in languages if o + "_std" in r] or languages)) if lang in r}
 
 
-def regressions(results, before):
-    """Texts for the limits that do not hold, and the names of the programs concerned."""
+def creep(results):
+    """Texts for the means that are too far above results.json, and the programs that raise them.
+
+    Every change is compared with the one before it, so many small losses would go unnoticed without this."""
+    before = json.loads((HERE / "results.json").read_text())["results"]
     found, names = [], set()
-    for key, (what, one, all_of_them) in GUARDS.items():
+    for key, (what, _, limit) in GUARDS.items():
         changes = {(name, lang): now / cost(before[name], key)[lang]
                    for name, r in results.items() if name in before
                    for lang, now in cost(r, key).items() if lang in before[name]}
-        for (name, lang), change in changes.items():
-            if change > one:
-                measured = ", ".join(f"{l} {r[key]:g}" for l, r in results[name].items())
-                found.append(f"{name} ({lang}): {what} {change:.2f} times the recorded ratio, limit {one} ({key}: {measured})")
-                names.add(name)
-        if changes and (change := mean(changes.values())) > all_of_them:
-            found.append(f"all programs: {what} {change:.2f} times the recorded ratio, limit {all_of_them}")
+        if not changes:
+            continue
+        change = mean(changes.values())
+        print(f"{what}: {change:.2f} times the recorded ratios to Go and Rust")
+        if change > limit:
+            found.append(f"all programs: {what} {change:.2f} times the recorded ratios, limit {limit}")
             names |= {name for (name, _), c in changes.items() if c > 1}
-        if changes:
-            print(f"{what}: {mean(changes.values()):.2f} times the recorded ratios, worst "
-                  + ", ".join(f"{name} {c:.2f}" for (name, _), c in sorted(changes.items(), key=lambda e: -e[1])[:3]))
     return found, names
 
 
-def guard(chosen, results):
-    before = json.loads((HERE / "results.json").read_text())["results"]
-    found, names = regressions(results, before)
-    if found:
-        # A busy machine can look like a slower compiler, so the programs concerned get a second chance.
+def build_base(revision, chosen):
+    """Compiles the programs with the compiler and the library of `revision`. Returns the versions to measure."""
+    tree, folder = OUT / "base", OUT / "tautic-base"
+    commit = command("git", "rev-parse", "--verify", f"{revision}^{{commit}}", cwd=ROOT).strip()
+    if not (tree / ".git").exists() or command("git", "rev-parse", "HEAD", cwd=tree).strip() != commit:
+        subprocess.run(["git", "worktree", "remove", "--force", str(tree)], cwd=ROOT, capture_output=True)
+        shutil.rmtree(tree, ignore_errors=True)
+        command("git", "worktree", "prune", cwd=ROOT)
+        command("git", "worktree", "add", "--detach", tree, commit, cwd=ROOT)
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    tautic = [tree / "bin" / "tautic"]
+    environment = {k: v for k, v in os.environ.items() if k != "TAUTIC_STDLIB"}
+    command(*tautic, "--help", env=environment)
+
+    def program(version):
+        exe = version[1]
+        done = subprocess.run([str(a) for a in compilation(tautic, version, folder)], cwd=OUT, env=environment,
+                              capture_output=True, text=True)
+        if done.returncode:  # A program may use something that the earlier compiler does not have.
+            return "new"
+        return "same" if (folder / exe).read_bytes() == (OUT / "tautic" / exe).read_bytes() else "changed"
+
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        states = dict(zip((exe for _, exe in versions(chosen)), pool.map(program, versions(chosen))))
+    for state, text in (("same", "Same executable as before"), ("new", "Not compiled by the earlier compiler")):
+        if names := [exe for exe, s in states.items() if s == state]:
+            print(f"{text}: {', '.join(names)}")
+    return [v for v in versions(chosen) if states[v[1]] == "changed"]
+
+
+def losses(changed, runs):
+    """Measures the executables of both compilers in turns. Returns texts for the limits that do not hold, by version."""
+    found = {}
+    for (name, source, size, *_), exe in changed:
+        samples = {"tautic-base": [], "tautic": []}
+        for _ in range(runs):
+            for folder, taken in samples.items():
+                output, sample = measure(OUT / folder / exe, size)
+                taken.append((output, sample))
+        before, now = ({key: min(s[key] for _, s in taken) for key in GUARDS} for taken in samples.values())
+        if len({output for taken in samples.values() for output, _ in taken}) != 1:
+            sys.exit(f"{exe}: the result differs from the earlier compiler")
+        print(f"{exe:15} " + "  ".join(f"{what} {now[key] / before[key]:.2f}" for key, (what, _, _) in GUARDS.items()), flush=True)
+        texts = [f"{exe}: {what} {now[key] / before[key]:.2f} times the earlier compiler, limit {limit} ({key}: {before[key]:g}, now {now[key]:g})"
+                 for key, (what, limit, _) in GUARDS.items() if now[key] > limit * before[key]]
+        if texts:
+            found[exe] = texts
+    return found
+
+
+def guard(chosen, results, runs, base):
+    changed = build_base(base, chosen)
+    print(f"Compared with {base}, for programs whose executable changed:")
+    slower = losses(changed, runs)
+    means, names = creep(results)
+    # A busy machine can look like a slower compiler, so the programs concerned get a second chance.
+    if slower:
+        print("Measuring again: " + ", ".join(slower))
+        slower = losses([v for v in changed if v[1] in slower], 10)
+    if means:
         print("Measuring again: " + ", ".join(sorted(names)))
-        results = results | run([p for p in chosen if p[0] in names], 10, False)
-        found, _ = regressions(results, before)
-    if found:
-        sys.exit("Worse than benchmarks/results.json:\n  " + "\n  ".join(found)
+        means, _ = creep(results | run([p for p in chosen if p[0] in names], 10, False))
+    found = [text for texts in slower.values() for text in texts]
+    if found and command("git", "diff", "--name-only", base, "--", HERE / "results.json", cwd=ROOT):
+        print("Accepted, because results.json has new results:\n  " + "\n  ".join(found))
+        found = []
+    if found + means:
+        sys.exit("Tautic got worse:\n  " + "\n  ".join(found + means)
                  + "\nIf that is intended, measure again with --write and commit the results.")
     print("No program got much slower or larger.")
 
@@ -253,7 +320,8 @@ def main():
     parser.add_argument("--only", help="comma-separated program names")
     parser.add_argument("--runs", type=int, default=10)
     parser.add_argument("--check", action="store_true", help="run small inputs once and compare the output only")
-    parser.add_argument("--guard", action="store_true", help="fail if the ratios to Go and Rust are much worse than in results.json")
+    parser.add_argument("--guard", action="store_true", help="fail if programs are much slower or larger than with --base")
+    parser.add_argument("--base", default="origin/main", help="the commit whose compiler --guard compares with (default: origin/main)")
     parser.add_argument("--write", action="store_true", help="write RESULTS.md and results.json")
     parser.add_argument("--tautic", default=str(ROOT / "bin" / "tautic"), help="the compiler to measure")
     args = parser.parse_args()
@@ -274,7 +342,7 @@ def main():
         print(f"All languages agree on {len(results)} programs.")
         return
     if args.guard:
-        return guard(chosen, results)
+        return guard(chosen, results, args.runs, args.base)
     print("Tautic relative to the other language (geometric mean, time and memory):")
     for lang in OTHERS:
         print(f"  {lang:9} {mean(ratios(results, lang, 'wall')):.2f}  {mean(ratios(results, lang, 'peak')):.2f}")
