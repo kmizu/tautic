@@ -19,6 +19,17 @@ enum GraphCheckMode {
     case Always(pred) => Some(pred)
     case Step(pred)   => Some(pred)
   }
+
+  /** The same check with the predicate's name as the checked file means it. */
+  private[verify] def in(env: ElabEnv): GraphCheckMode = {
+    def global(t: Term) = t match { case Term.Const(n) => Term.Const(env.names.global(n)); case _ => t }
+    this match {
+      case Safety       => Safety
+      case Reach(pred)  => Reach(global(pred))
+      case Always(pred) => Always(global(pred))
+      case Step(pred)   => Step(global(pred))
+    }
+  }
 }
 
 object GraphCheckMode {
@@ -119,7 +130,7 @@ object GraphChecker {
       return Left("A step check requires positive depth.")
     val machines = MachineDiscovery.discoverMachines(env)
     val metaOpt = machineNameOpt match {
-      case Some(n) => machines.find(_.name == n)
+      case Some(n) => machines.find(_.name == env.names.global(n))
       case None    => machines.headOption
     }
     metaOpt match {
@@ -128,8 +139,9 @@ object GraphChecker {
         Left(s"No verified 'machine' found${machineNameOpt.map(n => s" named '$n'").getOrElse("")}. Available: $avail")
       case Some(meta) =>
         try {
-          validatePredicate(env.kernelEnv, meta.name, mode).map { _ =>
-            runBfs(env.kernelEnv, meta, mode, if (exhaustive) None else Some(maxDepth), maxStates)
+          val named = mode.in(env)
+          validatePredicate(env.kernelEnv, meta.name, named).map { _ =>
+            runBfs(env.kernelEnv, meta, named, if (exhaustive) None else Some(maxDepth), maxStates)
           }
         } catch {
           case NonFatal(e) => Left(s"Model check could not evaluate '${meta.name}': ${e.getMessage}")

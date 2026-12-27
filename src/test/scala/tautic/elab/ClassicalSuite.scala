@@ -25,7 +25,7 @@ class ClassicalSuite extends FunSuite {
 
   test("an axiom with the name of a classical one but another statement is rejected") {
     val fake = kernel("import Prelude.*\naxiom choice[A: Type](P: A => Prop): { x: A | P(x) }")
-    assertEquals(AxiomPolicy.rejected(fake, strict = true, classical = true), List("choice"))
+    assertEquals(AxiomPolicy.rejected(fake, strict = true, classical = true), List("choice$own$"))
     val ownTypes = kernel("""enum Exists[Domain: Type, Predicate: Domain => Prop]: Prop { case Intro(anything: Domain => Domain) }
       |enum Subset[Domain: Type, Predicate: Domain => Prop]: Type { case Mk(value: Domain, proof: Predicate(value)) }
       |enum Eq[A: Type, left: A](right: A): Prop { case Refl: Eq[A, left](left) }

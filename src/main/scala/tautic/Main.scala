@@ -19,6 +19,9 @@ import tautic.verify.{ModelChecker, ModelCheckMode, ModelCheckStatus, ModelCheck
  * CLI entrypoint for Tautic (`tautic`).
  */
 object Main {
+  /** Results show the names as the source spells them. */
+  private def println(text: Any): Unit = Console.println(tautic.syntax.LocalNames.written(text.toString))
+
 
   val Version: String = Option(getClass.getPackage.getImplementationVersion).getOrElse("0.1.10")
 

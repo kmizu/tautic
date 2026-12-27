@@ -43,6 +43,8 @@ object VerifiedSorting {
 }
 ```
 
+標準ライブラリと同じ名前の関数も、生成コードではその名前になる。両方が必要なコードでは、自分の側に `length_own` のように `_own` が付く。
+
 ## 出力ターゲット
 
 ### 1. Scala 3（`--target scala3`）

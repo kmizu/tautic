@@ -35,7 +35,7 @@ A proof made of steps such as `intro`, `rewrite`, `apply`, `cases`, `induction`,
 ## Changes that are compatible
 
 - accepting programs that were rejected before
-- new declarations in the standard library, new commands and new tactics
+- new declarations and modules in the standard library, new commands and new tactics. [A project's own names come first](REFERENCE.md#files-and-names)
 - new words that have a meaning only in certain positions. Version 1 adds no reserved words
 - new warnings, as long as they do not change the exit code
 - a more precise error in place of another error
@@ -67,7 +67,6 @@ The current minor release receives fixes. Fixes for the exceptions above also go
 
 These points would break programs if they changed later, so they have to be settled first:
 
-- [ ] A project shares its names with the standard library modules that it loads. A new library function could therefore collide with a function of a project, and adding one would not be compatible.
 - [ ] `P007`, `P008` and some other error codes stand for unrelated problems.
 - [ ] A `case` that can never be reached is accepted without a warning.
 - [ ] Two sets of ownership rules exist: `own`, `borrow` and `once`, and the older annotations with `move` and `release`.
@@ -92,3 +91,5 @@ Still open for the maintainers are the date of 1.0, the length of the periods ab
 | `import Nat.{add}` brought in every name of `Nat` | Only `add`. Write `Nat.mul`, or list the other names |
 | An unknown annotation such as `@smip` was ignored | It is an error (`P095`) |
 | A list of parameters or a pattern could repeat a name | It is an error (`P096`) |
+| A name that both a package and the standard library declare was unclear (`E061`) | It means the one of the package. Write `List.length` for the library |
+| A project could not declare a name of a library module that it loads (`K001`) | It can. The project's meaning comes first |

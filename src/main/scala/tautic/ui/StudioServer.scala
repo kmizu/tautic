@@ -473,7 +473,7 @@ object StudioServer {
   }
 
   private def sendJson(exchange: HttpExchange, status: Int, json: Json): Unit =
-    sendText(exchange, status, "application/json; charset=utf-8", json.compact)
+    sendText(exchange, status, "application/json; charset=utf-8", tautic.syntax.LocalNames.written(json.compact))
 
   private def sendText(exchange: HttpExchange, status: Int, contentType: String, text: String): Unit =
     sendBytes(exchange, status, contentType, text.getBytes(StandardCharsets.UTF_8))

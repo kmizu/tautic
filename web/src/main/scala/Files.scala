@@ -15,6 +15,7 @@ object Path {
 object Files {
   def exists(path: Path): Boolean = false
   def isRegularFile(path: Path): Boolean = false
+  def sources(directory: Path): List[(Path, Long)] = Nil
   def readString(path: Path): String = throw new IllegalArgumentException(s"Unknown source $path")
 }
 object ProjectPackages {

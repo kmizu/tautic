@@ -70,6 +70,20 @@ def double(n: Nat): Nat = { add(n, n) }
 def square(n: Nat): Nat = { Nat.mul(n, n) }
 ```
 
+プロジェクトとパッケージの宣言、モジュール、演算子には、標準ライブラリにある名前も付けられる。両方が見えるファイルでは自分の宣言が優先され、モジュール名を前に付ければライブラリの側を使える。
+
+```tautic
+import Prelude.*
+import List.*
+
+def length(text: String): BigInt = { text.length + 1 }
+
+property own: length("ab") == 3 = { refl }
+property library: List.length([true, false]) === 2 = { refl }
+```
+
+リテラル、`if`、`===`、論理演算子は、いつも `Bool`、`Nat`、`List`、`Eq`、`And`、`Or`、`Not`、`True`、`False`、`Exists`、`Subset`、`Pair`、`Unit` という型を指す。これらのどれかを宣言するモジュールは、ライブラリのその部分を置き換える。同じ型を宣言するライブラリのモジュールとは、一緒に読み込めない（`K001`）。
+
 ## 宣言
 
 ```ebnf
