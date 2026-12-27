@@ -20,6 +20,8 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
   private var next = 1
   private val listeners = mutable.LinkedHashMap.empty[Int, Int]
   private val talks = mutable.LinkedHashMap.empty[Int, Talk]
+  // The answers to `Dialed`.
+  private val dials = mutable.LinkedHashMap.empty[Int, Reply]
   private val commands = mutable.ListBuffer.empty[List[String]]
   private val arriving = clients.to(mutable.ListBuffer)
 
@@ -65,7 +67,9 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
   private def portAllowed(host: String, port: BigInt) = host.nonEmpty && port >= 0 && port <= 65535
 
   private def talking(socket: String)(use: Talk => Reply): Reply =
-    socket.toIntOption.flatMap(talks.get).fold(Reply.failed("closed"))(use)
+    socket.toIntOption.flatMap(talks.get).fold(absent(socket))(use)
+
+  private def absent(socket: String) = Reply.failed(if (socket.toIntOption.exists(dials.contains)) "failed" else "closed")
 
   private def request(op: String, args: List[Any]): Reply = (op, args) match {
     case ("PrintError", List(text: String)) =>
@@ -110,6 +114,27 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
       else peers.find(p => p.host == host && p.port == BigInt(port)).fold(Reply.failed("refused")) { peer =>
         opened(Talk(peer.sends, peer.received), host)
       }
+    // The connection exists or has failed at once, but only `Dialed` tells.
+    case ("Dial", List(host: String, port: String, _, _, _)) =>
+      if (BigInt(port) == 0 || !portAllowed(host, BigInt(port))) Reply.failed("invalid")
+      else {
+        peers.find(p => p.host == host && p.port == BigInt(port)) match {
+          case None => dials(next) = Reply.failed("refused")
+          case Some(peer) =>
+            dials(next) = Reply.of(host)
+            talks(next) = Talk(peer.sends, peer.received)
+        }
+        next += 1
+        Reply.of((next - 1).toString)
+      }
+    case ("Dialed", List(socket: String)) =>
+      val id = socket.toIntOption.getOrElse(0)
+      dials.get(id) match {
+        case Some(answer) =>
+          if (answer.failure != null) dials -= id
+          answer
+        case None => Reply.failed(if (talks.contains(id) || listeners.contains(id)) "failed" else "closed")
+      }
     case ("Listen", List(host: String, port: String)) =>
       val chosen = if (BigInt(port) == 0) BigInt(49151 + next) else BigInt(port)
       if (!portAllowed(host, BigInt(port))) Reply.failed("invalid")
@@ -120,7 +145,7 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
         Reply.of((next - 1).toString, chosen.toString)
       }
     case ("Accept", List(socket: String, timeout: String)) =>
-      socket.toIntOption.flatMap(listeners.get).fold(Reply.failed("closed")) { port =>
+      socket.toIntOption.flatMap(listeners.get).fold(absent(socket)) { port =>
         clientFor(port) match {
           case None => waited(BigInt(timeout), Reply.failed("timeout"))
           case Some(client) =>
@@ -152,7 +177,8 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
       if (some.isEmpty) waited(BigInt(timeout), Reply.of()) else Reply.of(some*)
     case ("Close", List(socket: String)) =>
       val id = socket.toIntOption.getOrElse(0)
-      if (talks.remove(id).isEmpty && listeners.remove(id).isEmpty) Reply.failed("closed") else Reply.of()
+      val dialed = dials.remove(id).nonEmpty
+      if (talks.remove(id).isEmpty && listeners.remove(id).isEmpty && !dialed) Reply.failed("closed") else Reply.of()
     case _ => Reply.failed("unavailable")
   }
 

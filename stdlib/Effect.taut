@@ -75,6 +75,8 @@ object Effect {
       case HostOp.Ready(_, _, _) => Network
       case HostOp.Close(_) => Network
       case HostOp.StartTls(_, _, _, _) => Network
+      case HostOp.Dial(_, _, _, _, _) => Network
+      case HostOp.Dialed(_) => Network
       case HostOp.Run(_, _, _, _, _, _) => Execute
       case HostOp.CallC(_, _) => Native
     }

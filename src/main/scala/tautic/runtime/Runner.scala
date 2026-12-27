@@ -357,6 +357,7 @@ object Runner {
                   case _ => throw new IllegalStateException("invalid number")
                 }
                 out.result().mkString(",")
+              case Value.VCtor("Bool", value, _) => (value == "True").toString
               case v => extractString(v)
             })
             case None => throw new IllegalStateException("invalid host request")

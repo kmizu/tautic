@@ -9,7 +9,7 @@ extern const int32_t taut_main_kind,
   taut_tag_io_Host, taut_tag_host_ReadInput, taut_tag_host_PrintError, taut_tag_host_SetExitCode, taut_tag_host_GetEnv,
   taut_tag_host_Now, taut_tag_host_AppendFile, taut_tag_host_DeleteFile, taut_tag_host_ListFiles,
   taut_tag_host_ReadBytes, taut_tag_host_ReadLines, taut_tag_host_WriteBytes, taut_tag_host_RandomBytes, taut_tag_host_Connect,
-  taut_tag_host_Listen, taut_tag_host_Accept, taut_tag_host_Receive, taut_tag_host_Send, taut_tag_host_SendSome, taut_tag_host_Ready, taut_tag_host_Close, taut_tag_host_StartTls, taut_tag_host_Run, taut_tag_host_CallC,
+  taut_tag_host_Listen, taut_tag_host_Accept, taut_tag_host_Receive, taut_tag_host_Send, taut_tag_host_SendSome, taut_tag_host_Ready, taut_tag_host_Close, taut_tag_host_StartTls, taut_tag_host_Dial, taut_tag_host_Dialed, taut_tag_host_Run, taut_tag_host_CallC,
   taut_tag_reply_Failed, taut_tag_reply_Texts, taut_tag_reply_Data, taut_tag_reply_Values,
   taut_tag_value_Number, taut_tag_value_Text, taut_tag_value_Data, taut_tag_value_Null;
 
@@ -327,6 +327,8 @@ static const char *taut_net_send_some(V id, V bytes, V *out);
 static void taut_net_ready(V reading, V writing, V timeout, V *out);
 static int taut_net_close(V id);
 static const char *taut_net_start_tls(V id, V host, V roots, V wait);
+static const char *taut_net_dial(V host, V port, V secure, V roots, V wait, V *out);
+static const char *taut_net_dialed(V id, V *out);
 static const char *taut_random_bytes(V count, V *out);
 static const char *taut_foreign_call(V signature, V values, V *out);
 static const char *taut_run_program(V program, V args, V input, V env, V directory, V wait, V *out);
@@ -399,6 +401,8 @@ static V taut_request(V op) {
   else if (tag == taut_tag_host_Ready) taut_net_ready(f[0], f[1], f[2], &list);
   else if (tag == taut_tag_host_Close) failure = taut_net_close(f[0]) ? NULL : "closed";
   else if (tag == taut_tag_host_StartTls) failure = taut_net_start_tls(f[0], f[1], f[2], f[3]);
+  else if (tag == taut_tag_host_Dial) failure = taut_net_dial(f[0], f[1], f[2], f[3], f[4], &list);
+  else if (tag == taut_tag_host_Dialed) failure = taut_net_dialed(f[0], &list);
   else if (tag == taut_tag_host_Run) failure = taut_run_program(f[0], f[1], f[2], f[3], f[4], f[5], &list);
   else if (tag == taut_tag_host_CallC) failure = taut_foreign_call(f[0], f[1], &list);
   else taut_panic("Unknown request");
