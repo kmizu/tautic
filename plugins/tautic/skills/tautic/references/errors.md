@@ -9,8 +9,8 @@
 | `E002` | Module not found | `search` without a query lists the modules |
 | `E040` | A `Bool` where a proposition is needed | `(a <= b) === true`, or `Le(a, b)` for `Nat` |
 | `E042` | Type mismatch | `natToBigInt(n)` for a `Nat` where a `BigInt` is needed. Check `==` (`Bool`) against `===` |
-| `E061` | Unknown name | Import its module, move the definition above its use, or `search` for it |
-| `E063` | No such field or method | Methods are imported functions. `search` for one that takes the type |
+| `E061` | Unknown name | Import the module that the hint names, move the definition above its use, or `search` for it |
+| `E063` | No such field or method | Import the module that the hint names, or `search` for a function that takes the type |
 | `E078` | `@method` does not fit its function | `@method(map)` if the first parameter is the value before the dot, else `@method(map, parameter)` |
 | `E066` | A `requires` is not provable at the call | Add the same `requires`, or test with `if` in a function that returns `Option` |
 | `E069` | An `ensures` is not provable | Check the statement with `prove`, or add `by { ... }` after it |

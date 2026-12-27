@@ -48,7 +48,7 @@ object Shop {
 - A list is `[1z, 2z]`, `[]` or `x :: rest`. A pair is `Pair(a, b)` with `.first` and `.second`.
 - `case x => ...` patterns allow constructors, literals, `_`, `[]` and `x :: rest`. Matches must cover every case.
 - Anonymous functions are `x => x + 1z` or `(a: BigInt, b: BigInt) => a + b`. `xs.map { x => x + 1z }` works.
-- `x.f(y)` is `f(x, y)`, or the function that has `@method(f)` for the type of `x`: `map` and `filter` for lists, `map`, `flatMap` and `filter` for options, `map`, `flatMap`, `mapErr`, `getOrElse` and `isOk` for results. Use `search` for others.
+- `x.f(y)` is `f(x, y)`, or the function that has `@method(f)` for the type of `x`: `map` and `filter` for lists, with `import Sequence.*` also `sum`, `size`, `flatMap`, `foldLeft(start, (acc, x) => ...)`, `find`, `any`, `all`, `take`, `zip`, `get`, `max`, with `Ordering` `sortBy(key)` and `sorted`, with `String` `join(sep)` for lists and `split(sep)` for texts, `get`, `put`, `contains` for dictionaries, `map`, `flatMap` and `filter` for options, `map`, `flatMap`, `mapErr`, `getOrElse` and `isOk` for results. Use `search` for others.
 - `do { val x <- a; yield x + 1 }` works for `Option`, `Result` and `AppIO`, by the type of the block.
 - `xs.map { (k, v) => ... }` takes a list of pairs apart.
 

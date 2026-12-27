@@ -79,6 +79,29 @@ Import only what you need, for example `import Calendar.*`.
 | [JsonDecode](../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeFieldOr`, `decodeOnly`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | Turns JSON into your own types. Rejects duplicates for requested keys. Missing fields differ from explicit null. `decodeFieldOr` gives a value for a missing field, and `decodeOnly` rejects unknown ones. Reports JSON Pointer paths. |
 | [Regex](../stdlib/Regex.taut) | `regexChecked`, `regexOf`, `regexWholeOf`, `regexTest`, `regexFind`, `regexFindAll`, `regexReplace`, `regexSplit`, `regexGroup`, `regexNamed`, `regexEscape` | Finds and replaces text by pattern. See [Regular expressions](#regular-expressions). |
 
+### Methods of lists, texts and dictionaries
+
+After its import, a function of these modules can also follow a dot:
+
+```scala
+def report(own names: String, own prices: List[BigInt]): String = {
+  val shown = names.split(",").zip(prices.clone).map((name, price) => s"${name}: ${price}").join("; ")
+  s"${shown}. Total ${prices.sum}, largest ${prices.max.getOrElse(0)}"
+}
+```
+
+| Type | Import | Methods |
+|---|---|---|
+| `List` | `Sequence` | `size`, `isEmpty`, `nonEmpty`, `first`, `last`, `get`, `take`, `drop`, `takeWhile`, `dropWhile`, `find`, `indexWhere`, `any`, `all`, `count`, `flatMap`, `filterMap`, `foldLeft`, `traverse`, `zip`, `unzip`, `indexed`, `partition`, `chunks`. For lists of `BigInt` also `sum`, `max` and `min`. |
+| `List` | `List` | `map`, `filter`, `reverse`, `append`, and `length`, which is a `Nat` |
+| `List` | `Ordering` | `sortBy(key)` with a `BigInt` for each element, `sortWith((a, b) => ...)`, and `sorted` for `BigInt` |
+| `List` | `String`, `Aggregate` | `join(separator)` for texts, `groupBy(key)` with a text for each element |
+| `String` | `String` | `split`, `lines`, `words`, `chars`, `endsWith`, `padLeft`, `padRight`, `repeat` |
+| `Dict`, `IntDict`, `StrMap` | the same name | `get`, `put`, `remove`, `contains`, `size`, `toList`. `Dict` and `IntDict` also have `update`, and `StrMap` has `getOrElse`, `keys` and `values`. |
+| `Array` | `Array` | `get`, `set`, `update`, `push`, `pop`, `foldLeft`, `sortWith`, `size`, `toList` |
+
+`first`, `last`, `get`, `find`, `max` and `min` give an `Option`. If the import is missing, the error names it. Methods follow the [ownership rules](OWNERSHIP.md) of their functions: `xs.take(2)` uses up `xs`, so write `xs.clone.take(2)` if you need it later.
+
 ### Sorting
 
 `before(a)(b)` tells whether `a` has to come before `b`.

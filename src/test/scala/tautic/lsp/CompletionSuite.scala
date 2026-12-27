@@ -55,6 +55,9 @@ class CompletionSuite extends FunSuite {
     val list = session.items(types + "  def f(users: List[User]): Nat = { users.re| }\n}")
     assertEquals(list.find(text(_, "label") == "map").map(text(_, "detail")), Some("map(transform: User => B): List[B]"))
     assert(labels(list).contains("reverse"))
+    val methods = session.items("object A {\n  import Prelude.*\n  import List.*\n  import Sequence.*\n  def f(xs: List[BigInt]): BigInt = { xs.| }\n}")
+    assertEquals(methods.find(text(_, "label") == "sum").map(text(_, "detail")), Some("listSum(xs: List[BigInt]): BigInt"))
+    assertEquals(labels(methods).count(_ == "take"), 1)
   }
 
   test("unfinished code, strings, proofs and statements of properties know their types") {

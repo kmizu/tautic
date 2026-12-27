@@ -48,24 +48,31 @@ object IntDict {
   def intDictEmpty[V]: IntDict[V] = { IntDict[V](List.Nil[Pair[BigInt, V]]) }
 
   /** A copy of the value for `key`. */
+  @method(get)
   def intDictGet[V](d: IntDict[V], key: BigInt): Option[V] = { findNumber[V](d.entries, key) }
 
+  @method(contains)
   def intDictHas[V](d: IntDict[V], key: BigInt): Bool = {
     findNumber[V](d.entries, key) match { case Option.None => false case Option.Some(_) => true }
   }
 
+  @method(put)
   def intDictPut[V](d: IntDict[V], key: BigInt, value: V): IntDict[V] = { IntDict[V](putNumber[V](d.entries, key, value)) }
 
   /** Applies `change` to the value for `key`, or stores `first` if there is none. */
+  @method(update)
   def intDictUpdate[V](d: IntDict[V], key: BigInt, first: V, change: V => V): IntDict[V] = {
     IntDict[V](changeNumber[V](d.entries, key, first, change))
   }
 
+  @method(remove)
   def intDictRemove[V](d: IntDict[V], key: BigInt): IntDict[V] = { IntDict[V](removeNumber[V](d.entries, key)) }
 
+  @method(size)
   def intDictSize[V](d: IntDict[V]): BigInt = { countNumbers[V](d.entries) }
 
   /** All keys with their values, in the order in which the keys were added. */
+  @method(toList)
   def intDictToList[V](d: IntDict[V]): List[Pair[BigInt, V]] = { d.entries }
 
   @simp

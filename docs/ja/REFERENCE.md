@@ -251,7 +251,7 @@ def describe(numbers: List[BigInt]): String = {
 `def mapOption[A, B](once transform: A => B, own option: Option[A])` の前に `@method(map, option)` と書くと、`o` が `Option` のとき、`o.map(f)` は `mapOption(f, o)` になる。点の前の値を先に読むので、後ろの関数に型を書かなくてよい。
 
 - 型は、最初の引数、または注釈に書いた引数の型。`enum`、`case class`、`BigInt`、`String` のどれかに限る（`E078`）。
-- 一つの型が持てる同じ名前のメソッドは一つ（`E078`）。標準ライブラリのメソッドは、プロジェクトで置き換えられる。
+- 一つの型が持てる同じ名前のメソッドは一つ（`E078`）。標準ライブラリの[メソッド](DATA_LIBRARY.md#リスト文字列辞書のメソッド)は、プロジェクトで置き換えられる。
 - フィールドと、最初の引数がその型で同じ名前の見える関数は、メソッドより優先する。
 - `bind(action, next)` と `pure(value)`、つまり `<-` と `yield` は、期待される型か `action` の型のメソッド `bind` と `pure` を使う。その型になければ、その場所で見える関数を使う。だから一つのファイルに、`Option`、`Result`、`AppIO` の `do` ブロックを書ける。
 

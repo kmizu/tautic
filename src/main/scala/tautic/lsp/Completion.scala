@@ -3,7 +3,7 @@ package tautic.lsp
 import java.nio.file.{Files, Path}
 import scala.collection.mutable
 import scala.util.Try
-import tautic.elab.ElabEnv
+import tautic.elab.{ElabEnv, MetaContext, Methods}
 import tautic.kernel.*
 import tautic.lsp.Probe.Position
 import tautic.syntax.*
@@ -116,7 +116,17 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
         List(builtin("map", List(s"transform: $a => B"), "List[B]"), builtin("filter", List(s"keep: $a => Bool"), s"List[$a]"))
       case _ => Nil
     }
-    val taken = (fields ++ special).map(_.label).toSet
+    val offered = (fields ++ special).map(_.label).toSet
+    // `@method(sum) def listSum…` is `sum` after a dot.
+    val annotated = Methods.typeName(env, new MetaContext(), scope.ctx, ty).toList.flatMap { owner =>
+      val named = env.methods.collect { case ((`owner`, label), m) if label != "pure" && !offered(label) => m.function -> (label, m.receiver) }
+      functions(env).filter(f => named.contains(f.name)).map { f =>
+        val (label, place) = named(f.name)
+        val (insert, snippet) = function(label, explicit(scope, f).patch(place, Nil, 1), call)
+        Item(label, Kind.Method, detail(scope, f.name, f.entry.ty), insert, snippet, rank = 1, symbol = Some(symbol(f.name)))
+      }
+    }.sortBy(_.label)
+    val taken = offered ++ annotated.map(_.label)
     val calls = functions(env).flatMap { f =>
       val visible = LocalNames.readable(f.name)
       f.params.headOption.filter(_ => !f.entry.isProperty && !taken(visible) && env.names.sees(f.name)).flatMap { first =>
@@ -128,7 +138,7 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
         }
       }
     }.toList
-    fields ++ special ++ calls
+    fields ++ special ++ annotated ++ calls
   }
 
   // ---- Branches of a match ----

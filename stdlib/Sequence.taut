@@ -13,6 +13,7 @@ object Sequence {
 
   def reversed[A](own xs: List[A]): List[A] = { reverseInto[A](xs, List.Nil[A]) }
 
+  @method(take, xs)
   def listTake[A](n: BigInt, own xs: List[A]): List[A] = {
     xs match {
       case List.Nil => List.Nil[A]
@@ -21,6 +22,7 @@ object Sequence {
     }
   }
 
+  @method(drop, xs)
   def listDrop[A](n: BigInt, own xs: List[A]): List[A] = {
     xs match {
       case List.Nil => List.Nil[A]
@@ -28,6 +30,7 @@ object Sequence {
     }
   }
 
+  @method(get)
   def listAt[A](borrow xs: List[A], i: BigInt): Option[A] = {
     xs match {
       case List.Nil => Option.None[A]
@@ -36,6 +39,7 @@ object Sequence {
     }
   }
 
+  @method(find, xs)
   def listFind[A](borrow p: A => Bool, own xs: List[A]): Option[A] = {
     xs match {
       case List.Nil => Option.None[A]
@@ -43,6 +47,7 @@ object Sequence {
     }
   }
 
+  @method(all, xs)
   def listAll[A](borrow p: A => Bool, borrow xs: List[A]): Bool = {
     xs match {
       case List.Nil => true
@@ -50,6 +55,7 @@ object Sequence {
     }
   }
 
+  @method(any, xs)
   def listAny[A](borrow p: A => Bool, own xs: List[A]): Bool = {
     listFind[A](p, xs) match {
       case Option.Some(_) => true
@@ -57,6 +63,7 @@ object Sequence {
     }
   }
 
+  @method(count, xs)
   def listCount[A](borrow p: A => Bool, borrow xs: List[A]): BigInt = {
     xs match {
       case List.Nil => 0z
@@ -64,6 +71,7 @@ object Sequence {
     }
   }
 
+  @method(filterMap, xs)
   def listChoose[A, B](borrow f: A => Option[B], own xs: List[A]): List[B] = {
     xs match {
       case List.Nil => List.Nil[B]
@@ -74,6 +82,7 @@ object Sequence {
     }
   }
 
+  @method(flatMap, xs)
   def listFlatMap[A, B](borrow f: A => List[B], own xs: List[A]): List[B] = {
     xs match {
       case List.Nil => List.Nil[B]
@@ -81,6 +90,7 @@ object Sequence {
     }
   }
 
+  @method(zip)
   def listZip[A, B](own xs: List[A], own ys: List[B]): List[Pair[A, B]] = {
     xs match {
       case List.Nil => List.Nil[Pair[A, B]]
@@ -101,6 +111,7 @@ object Sequence {
     }
   }
 
+  @method(traverse, xs)
   def listTraverse[E, A, B](borrow f: A => Result[E, B], own xs: List[A]): Result[E, List[B]] = {
     listTraverseInto[E, A, B](f, xs, List.Nil[B])
   }
@@ -126,6 +137,20 @@ object Sequence {
     xs match {
       case [] => total
       case x :: rest => sumInto(rest, total + x)
+    }
+  }
+
+  def largestAfter(best: BigInt, borrow xs: List[BigInt]): BigInt = {
+    xs match {
+      case [] => best
+      case x :: rest => largestAfter(if (best < x) x else best, rest)
+    }
+  }
+
+  def smallestAfter(best: BigInt, borrow xs: List[BigInt]): BigInt = {
+    xs match {
+      case [] => best
+      case x :: rest => smallestAfter(if (x < best) x else best, rest)
     }
   }
 
@@ -199,13 +224,47 @@ object Sequence {
     }
   }
 
+  /** `listFold` with the list first, for `xs.foldLeft(start, (sum, x) => ...)`. */
+  @method(foldLeft)
+  def listFoldLeft[A, B](own xs: List[A], own start: B, borrow step: B => A => B): B = { listFold[A, B](step, start, xs) }
+
+  @method(isEmpty)
+  def listIsEmpty[A](borrow xs: List[A]): Bool = { xs match { case [] => true case _ :: _ => false } }
+
+  @method(nonEmpty)
+  def listNonEmpty[A](borrow xs: List[A]): Bool = { xs match { case [] => false case _ :: _ => true } }
+
+  @method(first)
+  def listFirst[A](own xs: List[A]): Option[A] = { xs match { case [] => Option.None case x :: _ => Option.Some(x) } }
+
+  /** The largest number, or None for an empty list. */
+  @method(max)
+  def listMax(borrow xs: List[BigInt]): Option[BigInt] = {
+    xs match {
+      case [] => Option.None
+      case x :: rest => Option.Some(largestAfter(x, rest))
+    }
+  }
+
+  /** The smallest number, or None for an empty list. */
+  @method(min)
+  def listMin(borrow xs: List[BigInt]): Option[BigInt] = {
+    xs match {
+      case [] => Option.None
+      case x :: rest => Option.Some(smallestAfter(x, rest))
+    }
+  }
+
+  @method(size)
   def listSize[A](borrow xs: List[A]): BigInt = { sizeInto[A](xs, 0z) }
 
+  @method(sum)
   def listSum(borrow xs: List[BigInt]): BigInt = { sumInto(xs, 0z) }
 
   /** `count` integers starting at `first`. */
   def listRange(first: BigInt, count: BigInt): List[BigInt] = { rangeSteps(bigIntToNat(count), first) }
 
+  @method(last)
   def listLast[A](own xs: List[A]): Option[A] = {
     xs match {
       case [] => Option.None
@@ -213,6 +272,7 @@ object Sequence {
     }
   }
 
+  @method(takeWhile, xs)
   def listTakeWhile[A](borrow p: A => Bool, own xs: List[A]): List[A] = {
     xs match {
       case [] => []
@@ -220,6 +280,7 @@ object Sequence {
     }
   }
 
+  @method(dropWhile, xs)
   def listDropWhile[A](borrow p: A => Bool, own xs: List[A]): List[A] = {
     xs match {
       case [] => []
@@ -228,19 +289,24 @@ object Sequence {
   }
 
   /** The elements that pass the test and the others, both in their order. */
+  @method(partition, xs)
   def listPartition[A](borrow p: A => Bool, own xs: List[A]): Pair[List[A], List[A]] = {
     partitionInto[A](p, xs, [], [])
   }
 
+  @method(unzip)
   def listUnzip[A, B](own pairs: List[Pair[A, B]]): Pair[List[A], List[B]] = { unzipInto[A, B](pairs, [], []) }
 
   /** Numbers the elements from 0. */
+  @method(indexed)
   def listIndexed[A](own xs: List[A]): List[Pair[BigInt, A]] = { indexedFrom[A](0z, xs) }
 
   /** The position of the first element that passes the test. */
+  @method(indexWhere, xs)
   def listIndexWhere[A](borrow p: A => Bool, borrow xs: List[A]): Option[BigInt] = { indexWhereFrom[A](p, xs, 0z) }
 
   /** Lists of `size` elements. The last one may be shorter. A size below 1 counts as 1. */
+  @method(chunks, xs)
   def listChunks[A](size: BigInt, own xs: List[A]): List[List[A]] = {
     xs match {
       case [] => []
