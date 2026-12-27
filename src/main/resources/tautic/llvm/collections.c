@@ -61,7 +61,7 @@ static taut_array *taut_array_new(size_t cap, int narrow) {
 #define TWO(n) WORD(n), WORD((n) + 1)
 #define EIGHT(n) TWO(n), TWO((n) + 2), TWO((n) + 4), TWO((n) + 6)
 #define SIXTY_FOUR(n) EIGHT(n), EIGHT((n) + 8), EIGHT((n) + 16), EIGHT((n) + 24), EIGHT((n) + 32), EIGHT((n) + 40), EIGHT((n) + 48), EIGHT((n) + 56)
-static const V taut_narrow[256] = { SIXTY_FOUR(0), SIXTY_FOUR(64), SIXTY_FOUR(128), SIXTY_FOUR(192) };
+static const V taut_byte_words[256] = { SIXTY_FOUR(0), SIXTY_FOUR(64), SIXTY_FOUR(128), SIXTY_FOUR(192) };
 /* The same array with elements of eight bytes. */
 static __attribute__((noinline)) taut_array *taut_array_widen(taut_array *a) {
   taut_array *wide = taut_array_new(a->cap, 0);
@@ -78,7 +78,7 @@ static inline taut_array *taut_array_wide(V v) {
 INLINE const V *taut_array_at(V a, int64_t index) {
   taut_array *x = PTR(taut_array, a);
   if (__builtin_expect((uint64_t)index < x->len, 1)) return &x->items[index];
-  return x->head.tag && (uint64_t)index < x->items[0] ? &taut_narrow[BYTES(x)[index]] : NULL;
+  return x->head.tag && (uint64_t)index < x->items[0] ? &taut_byte_words[BYTES(x)[index]] : NULL;
 }
 INLINE int64_t taut_index(V index) { return IS_WORD(index) ? (int64_t)index >> 1 : -1; }
 INLINE const V *taut_array_find(V a, V index) { return taut_array_at(a, taut_index(index)); }
