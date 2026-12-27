@@ -67,7 +67,8 @@ Import only what you need, for example `import Calendar.*`.
 | [Bytes](../stdlib/Bytes.taut) | `bytesOf`, `bytesSize`, `bytesGet`, `bytesSlice`, `bytesConcat`, `bytesIndexOf`, `textBytes`, `bytesText` | Numbers from 0 to 255, such as the content of a message. `bytesGet` gives -1 outside. |
 | [Http](../stdlib/Http.taut) | `requestReader`, `responseReader`, `httpFeed`, `httpClosed`, `httpHeader`, `httpKeepAlive`, `requestBytes`, `responseBytes`, `parseUrl`, `webRequest`, `webResponseBytes` | HTTP/1.1 messages. See [HTTP](#http). |
 | [HttpServer](../stdlib/HttpServer.taut) | `httpOptions`, `httpStart`, `httpStartTls`, `httpServe`, `httpRound`, `httpStop`, `textAnswer`, `webHandler` | A [server](#http-servers-and-clients) for many connections |
-| [HttpClient](../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpSendAll`, `httpSendEach`, `httpStatus` | [Requests](#http-servers-and-clients) to a server |
+| [HttpClient](../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpSendAll`, `httpSendEach`, `httpPool`, `httpUse`, `httpPoolClose`, `httpStatus` | [Requests](#http-servers-and-clients) to a server |
+| [HttpRedirect](../stdlib/HttpRedirect.taut) | `resolveUrl`, `urlText`, `httpNext` | Where a redirect leads, and the request after it |
 | [Postgres](../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | A client for [PostgreSQL](#postgresql) |
 | [Sqlite](../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | A database in a file with [SQLite](#sqlite) |
 | [Sql](../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbFold` | What both databases share: values, rows and errors |
@@ -194,7 +195,7 @@ def main: AppIO[Unit] = {
 - To change the certificate while the server runs, repeat `httpRound` with `loopIO` and call [`netServeTls`](EFFECTS.md#tls)`(server.listener.clone, certificate, key)` now and then. Open connections stay. After an error, the server goes on with the old certificate.
 - This works in LLVM output on Linux, in a JAR and with `tautic run`. LLVM output on macOS and Windows gives the error `unavailable`. There, put a proxy such as nginx in front of the server.
 
-`HttpClient` sends one request on each connection:
+`HttpClient` sends requests:
 
 ```scala
 do {
@@ -206,7 +207,7 @@ do {
 }
 ```
 
-A status such as 404 is a response, not an error. Redirects are not followed. `https` addresses use [TLS](EFFECTS.md#tls), and the error is `untrusted` when the certificate is not valid for the host. For a server with a private authority, put its certificate as a PEM text into `roots` of `HttpFetch` and call `httpSend`.
+A status such as 404 is a response, not an error. `https` addresses use [TLS](EFFECTS.md#tls), and the error is `untrusted` when the certificate is not valid for the host. For a server with a private authority, put its certificate as a PEM text into `roots` of `HttpFetch` and call `httpSend`.
 
 `httpSendAll` sends many requests at the same time. The second argument is the largest number of open connections. The list of results has the order of the requests:
 
@@ -221,6 +222,36 @@ do {
 ```
 
 The `timeout` of a request starts when it is sent, not while it waits for its turn. `httpSendEach(fetches, limit, state, step)` calls `step` with the state and each result as soon as it is there, and `index` tells which request it belongs to. The program has one thread, so other requests wait while `step` runs. [Site watch](../examples/site-watch/README.md) checks its sites this way.
+
+Redirects are followed only when `redirects`, the largest number of them, is above 0:
+
+```scala
+val page = fetchOf("GET", "https://example.com/old").copy(redirects = 5)
+```
+
+- The `address` of `HttpFetched` is the one that answered. `timeout` counts for all steps together.
+- `Authorization`, `Cookie` and `Proxy-Authorization` are not sent to another site, which is another host, another port or a change between `http` and `https`. The library proves this. Other headers are sent, so do not follow redirects with a key in a header such as `X-Api-Key`.
+- After 303, and after 301 or 302 for POST, the next request is a GET without the body. Otherwise the method and the body stay.
+- The redirect itself is the result when the limit is reached, when it leads from `https` to `http`, or when its address cannot be used.
+
+`httpSendAll` and `httpSendEach` use a connection again for the next request to the same site. For requests one after another, a pool does this:
+
+```scala
+def both(own pool: HttpPool): AppIO[HttpPool] = {
+  do {
+    val first <- httpUse(pool, fetchOf("GET", "https://example.com/login"))
+    val second <- httpUse(first.pool, fetchOf("GET", "https://example.com/items"))
+    second match {
+      case HttpUsed.Mk(open, fetched) => do {
+        printLine(fetched.address)
+        pure(open)
+      }
+    }
+  }
+}
+```
+
+Start with `httpPool(limit)`, where `limit` is the largest number of open connections, and close the last pool with `httpPoolClose`. If the server closes a connection just when the next request is on its way, a GET, HEAD, PUT, DELETE, OPTIONS or TRACE is sent again on a new connection. Other requests, such as POST, are never sent twice. The error is `closed` then, and the server may have done the work. To make this rare, they use only connections that served a request within the last two seconds and that the server has not closed.
 
 ### PostgreSQL
 

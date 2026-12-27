@@ -1,0 +1,86 @@
+object HttpFollow {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Option.*
+  import Result.*
+  import Bytes.*
+  import AppIO.*
+  import Http.*
+  import HttpClient.*
+  import Simulation.*
+  import SimulateApp.*
+
+  // The arguments are the largest number of connections, a file with certificates or "-", and requests such as
+  // "GET 5 http://a/", where the number is that of the redirects to follow. "wait" waits for 1.2 seconds, and
+  // "all" sends the requests after it at the same time.
+
+  def wanted(borrow text: String, borrow roots: String): HttpFetch = {
+    strSplit(" ", text.clone) match {
+      case method :: redirects :: address :: _ => {
+        val body = if (method == "POST" || method == "PUT") textBytes("data") else bytesEmpty
+        fetchOf(method, address).copy(headers = [Pair.Mk("Authorization", "secret"), Pair.Mk("X-Own", "own"), Pair.Mk("Content-Type", "text/plain")],
+          body = body, roots = roots.clone, redirects = strToBigInt(redirects), timeout = 5000)
+      }
+      case _ => fetchOf("GET", "")
+    }
+  }
+
+  def told(own fetched: HttpFetched): String = {
+    fetched.address ++ " " ++ (fetched.result match {
+      case Result.Err(reason) => reason
+      case Result.Ok(m) => s"${httpStatus(m)} ${getOrElse(bytesText(m.body), "?")}"
+    })
+  }
+
+  def follow(own items: List[String], own pool: HttpPool, own roots: String): AppIO[Unit] = {
+    items match {
+      case [] => httpPoolClose(pool)
+      case "wait" :: rest => do {
+        sleepMillis(1200)
+        follow(rest, pool, roots)
+      }
+      case "all" :: rest => do {
+        val limit = pool.limit
+        val results <- httpSendAll(map((item: String) => wanted(item, roots), rest), limit)
+        printLine(strJoin("\n", map(told, results)))
+        httpPoolClose(pool)
+      }
+      case item :: rest => do {
+        val used <- httpUse(pool, wanted(item, roots))
+        used match {
+          case HttpUsed.Mk(open, fetched) => do {
+            printLine(told(fetched))
+            follow(rest, open, roots)
+          }
+        }
+      }
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      args match {
+        case limit :: file :: items => do {
+          val roots <- readFile(file)
+          follow(items, httpPool(strToBigInt(limit)), getOrElse(roots, ""))
+        }
+        case _ => printLine("usage")
+      }
+    }
+  }
+
+  def moved: AppIO[Unit] = {
+    do {
+      val result <- httpSendAll([fetchOf("GET", "http://a.example/x/y").copy(redirects = 1)], 1)
+      printLine(strJoin("", map(told, result)))
+    }
+  }
+
+  // The redirect leads to another simulated site.
+  property followed:
+    simulateApp(moved, simWorld.copy(peers = [
+      simPeer("a.example", 80, "HTTP/1.1 302 Found\r\nLocation: //b.example/z\r\nContent-Length: 0\r\n\r\n"),
+      simPeer("b.example", 80, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi")])).world.stdout === "http://b.example/z 200 hi\n" = by { refl }
+}

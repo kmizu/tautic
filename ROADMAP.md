@@ -228,6 +228,11 @@ WSL の Ubuntu で [C 版の親を遅くした試験](scripts/measure_group.py)�
 
 Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍から 1.1 倍、Rust の 4.1 倍から 1.5 倍になった（同じデータ構造どうし、5 回の中央値）。Go に大差で勝つ `strbuild` は Go 側が文字列を毎回複製するためなので、これを除いた Go との比は 1.6 倍になる。配列やハッシュマップを使う普通の Go、Rust と比べると、まだ 3.8 倍と 4.9 倍かかる。次は、標準ライブラリに配列とハッシュマップを加える。
 
+## 第80段階　リダイレクトと接続の使い回し
+
+- [HttpClient](stdlib/HttpClient.taut) は、`redirects` に上限を入れるとリダイレクトをたどる。認証のヘッダーを別のサイトに送らないこと、`https` から `http` に移らないこと、残りの回数が 1 つずつ減ることを証明した。[使い方](docs/ja/DATA_LIBRARY.md#http-のサーバーとクライアント)。
+- `httpSendAll` と `HttpPool` は、同じサイトへの要求に接続を使い回す。使い回しの途中で接続が閉じたとき、送り直すのは GET や PUT など、2 回届いても結果が変わらない要求だけとする。
+
 ## 第79段階　HTTPS のサーバー
 
 - [HttpServer](stdlib/HttpServer.taut) の `httpStartTls` に証明書と秘密鍵を渡すと、`https` で要求を受け付ける。Linux の LLVM 出力、JAR、`tautic run` では、手前にプロキシを置かずに外部へ公開できる。[使い方](docs/ja/DATA_LIBRARY.md#http-のサーバーとクライアント)。

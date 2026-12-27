@@ -836,6 +836,95 @@ class LlvmSuite extends FunSuite {
         } finally { plain.stop(0); secret.stop(0); silent.close(); threads.shutdownNow(); tls.close() }
       }
     }
+
+    test(s"redirects and connections that stay open in $name") {
+      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      withLargeStack { dir =>
+        val program = command(resources.resolve("HttpFollow.taut"), dir, backend)
+        val tls = new TlsServer(dir, Array("TLSv1.3", "TLSv1.2"))
+        val here = java.net.InetAddress.getByName("127.0.0.1")
+        val first, second = new java.net.ServerSocket(0, 50, here)
+        val secret = tls.context.getServerSocketFactory.createServerSocket(0, 50, here)
+        val sockets = new java.util.concurrent.ConcurrentLinkedQueue[Socket]
+        val requests = new java.util.concurrent.ConcurrentLinkedQueue[String]
+
+        // Answers with the number of the connection and what arrived. The path can ask for something else.
+        def serve(listener: java.net.ServerSocket, site: String): Unit = Thread.ofVirtual().start { () =>
+          for (number <- Iterator.from(1).takeWhile(_ => !listener.isClosed)) try {
+            val socket = listener.accept()
+            sockets.add(socket)
+            Thread.ofVirtual().start { () =>
+              try {
+                val in = new java.io.BufferedInputStream(socket.getInputStream)
+                def line(): String = Iterator.continually(in.read()).takeWhile(c => c != '\n' && c >= 0).filter(_ != '\r').map(_.toChar).mkString
+                for ((start, count) <- Iterator.continually(line()).takeWhile(_.nonEmpty).zipWithIndex) {
+                  val headers = Iterator.continually(line()).takeWhile(_.nonEmpty).map(_.split(": ", 2)).map(p => p(0).toLowerCase -> p(1)).toMap
+                  val body = new String(in.readNBytes(headers.getOrElse("content-length", "0").toInt), UTF_8)
+                  val Array(method, target, _) = start.split(" "): @unchecked
+                  requests.add(s"$method $target")
+                  if (target == "/drop" && count > 0) socket.close()
+                  else {
+                    val (status, extra) = target match {
+                      case s"/to/$status?$location" => (status, s"Location: $location\r\n")
+                      case "/loop" => ("302", "Location: loop\r\n")
+                      case "/last" => ("200", "Connection: close\r\n")
+                      case _ => ("200", "")
+                    }
+                    val told = (List(s"$site$number", method, target) ++ List("authorization", "x-own", "content-type").flatMap(headers.get) :+ body).mkString(" ").trim
+                    val size = told.getBytes(UTF_8).length
+                    val after = if (target == "/junk") "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nevil" else ""
+                    val answer = s"HTTP/1.1 $status Fine\r\n${extra}Content-Length: $size\r\n\r\n" + (if (method == "HEAD") "" else told) + after
+                    socket.getOutputStream.write(answer.getBytes(UTF_8))
+                    if (target == "/bye" || target == "/last") socket.close()
+                  }
+                }
+              } catch { case _: java.io.IOException => () }
+            }
+          } catch { case _: java.io.IOException => () }
+        }
+        serve(first, "a")
+        serve(second, "b")
+        serve(secret, "s")
+        val a = s"http://127.0.0.1:${first.getLocalPort}"
+        val b = s"http://127.0.0.1:${second.getLocalPort}"
+        val s = s"https://localhost:${secret.getLocalPort}"
+        def run(limit: Int, items: String*): List[String] = {
+          requests.clear()
+          execute((program ++ (limit.toString +: tls.authority.toString +: items))*)._2.linesIterator.toList
+        }
+        val own = "secret own text/plain"
+        try {
+          // The first connection to `a` serves all requests there, and the password does not go to `b`.
+          assertEquals(run(3, s"GET 0 $a/to/302?/x", s"GET 5 $a/to/302?/x", s"POST 5 $a/to/301?x", s"POST 5 $a/to/307?/x", s"POST 5 $a/to/303?/x",
+              s"HEAD 5 $a/to/303?/x", s"PUT 5 $a/to/308?$b/x", s"GET 5 $b/to/302?$a/x", s"GET 2 $a/loop", s"GET 5 $s/to/302?$a/x", s"GET 5 $a/to/302?$s/x",
+              s"GET 5 $a/to/302?ftp://x/"), List(
+            s"$a/to/302?/x 302 a1 GET /to/302?/x $own",
+            s"$a/x 200 a1 GET /x $own",
+            s"$a/to/x 200 a1 GET /to/x secret own",
+            s"$a/x 200 a1 POST /x $own data",
+            s"$a/x 200 a1 GET /x secret own",
+            s"$a/x 200 ",
+            s"$b/x 200 b1 PUT /x own text/plain data",
+            s"$a/x 200 a1 GET /x own text/plain",
+            s"$a/loop 302 a1 GET /loop $own",
+            s"$s/to/302?$a/x 302 s1 GET /to/302?$a/x $own",
+            s"$s/x 200 s1 GET /x own text/plain",
+            s"$a/to/302?ftp://x/ 302 a1 GET /to/302?ftp://x/ $own"))
+
+          // A closed connection: noticed after a wait, at once by the answer to a GET, and never by sending a POST twice.
+          assertEquals(run(1, s"GET 0 $a/bye", "wait", s"POST 0 $a/x", s"GET 0 $a/drop", s"POST 0 $a/drop", s"GET 0 $a/last", s"GET 0 $a/junk", s"GET 0 $a/x"),
+            List(s"$a/bye 200 a2 GET /bye $own", s"$a/x 200 a3 POST /x $own data", s"$a/drop 200 a4 GET /drop $own", s"$a/drop closed",
+              s"$a/last 200 a5 GET /last $own", s"$a/junk 200 a6 GET /junk $own", s"$a/x 200 a7 GET /x $own"))
+          assertEquals(requests.toArray.toList.count(_ == "POST /drop"), 1)
+
+          // One place for two sites: the older connection makes room.
+          assertEquals(run(1, s"GET 0 $a/x", s"GET 0 $b/x", s"GET 0 $a/x").map(_.split(" ")(2)), List("a8", "b2", "a9"))
+          val together = run(3, ("all" +: List.tabulate(30)(i => s"GET 1 $a/to/302?/$i"))*)
+          assertEquals(together.map(_.split(" ").take(2).toList), List.tabulate(30)(i => List(s"$a/$i", "200")))
+          assertEquals(together.map(_.split(" ")(2)).toSet.subsetOf(Set("a10", "a11", "a12")), true, together)
+        } finally { first.close(); second.close(); secret.close(); sockets.forEach(_.close()); tls.close() }
+      }
+    }
   }
 
   llvm("the sales server keeps what it stored and refuses what it cannot store") { dir =>
