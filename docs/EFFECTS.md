@@ -377,7 +377,7 @@ Start with `simWorld` and change what matters with `copy`:
 
 The result has the `end` of the program and the `world` after it, with `stdout`, `stderr`, `exitCode` and the files. `simFile(world, path)` gives one file, `world.ran` the commands that ran, and `simSent(world.closed)` what the program sent on each connection. A server ends with `SimEnd.Waits` once every client was served.
 
-The same start always gives the same result. The clock moves only when the program waits, clients connect one after the other, and random bytes are 0, 1, 2 and so on. There are no C functions and no TLS, and files contain text.
+The same start always gives the same result. The clock moves only when the program waits, clients connect one after the other, and random bytes are 0, 1, 2 and so on. There are no C functions and no TLS, and files contain text. Only scenario tests can use [SQLite](DATA_LIBRARY.md#sqlite).
 
 `simulationKeepsOutcome` proves that what `effWP` promises for every computer holds in each simulated one. A simulation is one run, so it does not replace a proof about all inputs. [Scenario tests](TOOLING.md#scenario-tests-development-cli) use the same rules from a JSON file.
 

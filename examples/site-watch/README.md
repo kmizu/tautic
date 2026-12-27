@@ -47,7 +47,7 @@ SQLite must be installed. Compiling needs its development files, such as the pac
 - `noticesTellTheState`: no notice repeats the one before, and the last one tells the present state of the site.
 - `failuresAreCounted` and `downNeedsFailures`: a notice that a site is down needs at least `failures` failed checks in a row.
 
-`tautic check` verifies the proofs without axioms. They do not cover the network and the database. A test runs the program with a real server, a receiver that refuses notices for a while, and a restart after each round.
+`tautic check` verifies the proofs without axioms. They do not cover the network and the database. `tautic test examples/site-watch` runs the cases of [Main.test.json](src/Main.test.json) with a simulated network and a database that is gone afterwards. Another test runs the program with a real server, a receiver that refuses notices for a while, and a restart after each round.
 
 ## How notices survive a failure
 
