@@ -24,6 +24,7 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
   private val dials = mutable.LinkedHashMap.empty[Int, Reply]
   private val commands = mutable.ListBuffer.empty[List[String]]
   private val arriving = clients.to(mutable.ListBuffer)
+  val databases = new SimulatedDatabases(path => current.get(path), denied)
 
   def stdout: String = output.result()
   def stderr: String = errors.result()
@@ -109,6 +110,7 @@ private[tooling] final class SimulatedComputer(args: List[String], stdin: List[S
         commands += program :: args.toList
         Reply.values(Array[AnyRef](java.math.BigInteger.valueOf(p.exitCode), p.stdout.getBytes(UTF_8), p.stderr.getBytes(UTF_8)))
       }
+    case ("CallC", List(signature: String, args: Array[AnyRef @unchecked])) => databases.call(signature, args)
     case ("Connect", List(host: String, port: String, _)) =>
       if (BigInt(port) == 0 || !portAllowed(host, BigInt(port))) Reply.failed("invalid")
       else peers.find(p => p.host == host && p.port == BigInt(port)).fold(Reply.failed("refused")) { peer =>

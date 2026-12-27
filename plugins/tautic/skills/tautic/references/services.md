@@ -1,6 +1,6 @@
 # Networks, databases, other programs and C libraries
 
-Import the module that a line names. Failures are values: match on the `Result`. `tautic test` answers TCP requests and HTTP requests from the test file, without TLS and C libraries. Keep decisions in pure functions.
+Import the module that a line names. Failures are values: match on the `Result`. `tautic test` answers TCP requests and HTTP requests from the test file, without TLS. SQLite works there with `"databases": {"a.db": "CREATE TABLE ..."}` and `"expectRows": [{"database": "a.db", "query": "SELECT ...", "rows": [[1, "x"]]}]`; other C libraries do not. Keep decisions in pure functions.
 
 ## Networks
 

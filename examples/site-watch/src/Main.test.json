@@ -1,0 +1,55 @@
+[
+  {
+    "name": "stores a good check and tells nobody",
+    "args": ["settings.json", "once"],
+    "files": {"settings.json": "{\"database\": \"watch.db\", \"failures\": 2, \"webhook\": \"http://chat.example/hooks/42\", \"sites\": [{\"name\": \"home\", \"url\": \"http://home.example/\", \"contains\": \"Welcome\"}]}"},
+    "peers": [
+      {"host": "home.example", "port": 80, "sends": "HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\nWelcome"}
+    ],
+    "stdout": "home: good, 0 ms\n",
+    "expectRows": [
+      {"database": "watch.db", "query": "SELECT site, good, detail FROM checks", "rows": [["home", 1, ""]]},
+      {"database": "watch.db", "query": "SELECT count(*) FROM notices", "rows": [[0]]}
+    ]
+  },
+  {
+    "name": "sends a notice at the second failure",
+    "args": ["settings.json", "once"],
+    "files": {"settings.json": "{\"database\": \"watch.db\", \"failures\": 2, \"webhook\": \"http://chat.example/hooks/42\", \"sites\": [{\"name\": \"home\", \"url\": \"http://home.example/\", \"contains\": \"Welcome\"}]}"},
+    "now": 1767225600000,
+    "databases": {"watch.db": "CREATE TABLE alarms (site TEXT PRIMARY KEY, down INTEGER NOT NULL, failures INTEGER NOT NULL); INSERT INTO alarms VALUES ('home', 0, 1);"},
+    "peers": [
+      {"host": "home.example", "port": 80, "sends": "HTTP/1.1 500 Oops\r\nContent-Length: 0\r\n\r\n"},
+      {"host": "chat.example", "port": 80, "sends": "HTTP/1.1 204 No Content\r\n\r\n", "receives": "POST /hooks/42 HTTP/1.1\r\nHost: chat.example\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 80\r\n\r\n{\"site\":\"home\",\"state\":\"down\",\"at\":\"2026-01-01T00:00:00Z\",\"detail\":\"status 500\"}"}
+    ],
+    "stdout": "home: status 500\n",
+    "expectRows": [
+      {"database": "watch.db", "query": "SELECT down, failures FROM alarms", "rows": [[1, 2]]},
+      {"database": "watch.db", "query": "SELECT body, sent FROM notices", "rows": [["{\"site\":\"home\",\"state\":\"down\",\"at\":\"2026-01-01T00:00:00Z\",\"detail\":\"status 500\"}", 1]]}
+    ]
+  },
+  {
+    "name": "keeps a notice that the receiver refuses",
+    "args": ["settings.json", "once"],
+    "files": {"settings.json": "{\"database\": \"watch.db\", \"failures\": 2, \"webhook\": \"http://chat.example/hooks/42\", \"sites\": [{\"name\": \"home\", \"url\": \"http://home.example/\", \"contains\": \"Welcome\"}]}"},
+    "databases": {"watch.db": "CREATE TABLE alarms (site TEXT PRIMARY KEY, down INTEGER NOT NULL, failures INTEGER NOT NULL); INSERT INTO alarms VALUES ('home', 0, 1);"},
+    "peers": [
+      {"host": "home.example", "port": 80, "sends": "HTTP/1.1 500 Oops\r\nContent-Length: 0\r\n\r\n"},
+      {"host": "chat.example", "port": 80, "sends": "HTTP/1.1 503 Busy\r\nContent-Length: 0\r\n\r\n"}
+    ],
+    "stdout": "home: status 500\n",
+    "stderr": "the notice could not be sent and waits for the next round\n",
+    "expectRows": [
+      {"database": "watch.db", "query": "SELECT sent FROM notices", "rows": [[0]]}
+    ]
+  },
+  {
+    "name": "explains why the database cannot be used",
+    "args": ["settings.json", "once"],
+    "files": {"settings.json": "{\"database\": \"watch.db\", \"failures\": 2, \"webhook\": \"http://chat.example/hooks/42\", \"sites\": [{\"name\": \"home\", \"url\": \"http://home.example/\", \"contains\": \"Welcome\"}]}"},
+    "denyWrites": ["watch.db"],
+    "stdout": "",
+    "stderr": "watch.db: unable to open database file\n",
+    "exitCode": 1
+  }
+]

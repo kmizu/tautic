@@ -114,4 +114,61 @@ class SimulationSuite extends FunSuite {
         """"programs":[{"args":[]}]""", """"expectCommands":["git"]"""))
       assert(errors(s"$out,$bad").isLeft, bad)
   }
+
+  private def sqlite: Boolean = {
+    val found = tautic.runtime.HostOps.request("CallC", "sqlite3 sqlite3_libversion str", Array.empty[AnyRef]).failure == null
+    if (sys.env.get("TAUTIC_REQUIRE_NATIVE").contains("true") && System.getProperty("os.name") == "Linux") assert(found, "SQLite is required")
+    found
+  }
+
+  test("scenario tests allow exactly the calls of Sqlite.taut") {
+    val env = tautic.elab.Elaborator.checkFile(Path.of("stdlib/Sqlite.taut"), tautic.elab.ElabEnv(searchPaths = paths)).fold(d => fail(d.formatHuman()), identity)
+    val declared = env.kernelEnv.defs.collect { case (name, d) if name.startsWith("sqlite3_") => "StrLit\\((sqlite3 [^)]*)\\)".r.findFirstMatchIn(d.body.toString).map(_.group(1)).getOrElse(name) }
+    assertEquals(SimulatedDatabases.signatures.toList.sorted, declared.toList.sorted)
+  }
+
+  test("scenario tests run programs with databases") {
+    assume(sqlite, "requires SQLite")
+    val app = Path.of("examples/site-watch/src/Main.taut")
+    val results = AppTests.run(app, app.getParent +: paths, strict = true, total = true).fold(e => fail(e), identity)
+    assertEquals(results.map(_.name).size, 4)
+    assertEquals(results.flatMap(_.errors), Nil)
+
+    val dir = Files.createTempDirectory("databases")
+    val source = dir.resolve("Ask.taut")
+    Files.copy(Path.of("src/test/resources/simulation/Ask.taut"), source)
+    def json(texts: String*) = Json.Arr(texts.toList.map(Json.Str.apply)).compact
+    def errors(scenarios: String*): List[String] = {
+      Files.writeString(dir.resolve("Ask.test.json"), scenarios.zipWithIndex.map((s, i) => s"{\"name\":\"$i\",$s}").mkString("[", ",", "]"))
+      AppTests.run(source, paths, strict = true, total = true).fold(e => fail(e), _.flatMap(_.errors))
+    }
+    val outside = dir.resolve("outside.db").toString.replace('\\', '/')
+
+    // The statements reach the database of the scenario and no other file.
+    assertEquals(errors(
+      s""""args":${json("a.db", s"ATTACH '$outside' AS x", "ATTACH ':memory:' AS m", s"VACUUM INTO '$outside'", "VACUUM", s"PRAGMA temp_store_directory = '$dir'",
+        "SELECT load_extension('x')")},"stdout":"error 23\\n0\\nerror 23\\n0\\nerror 23\\nerror 1\\n"""",
+      // What an open transaction changed is lost. The next scenario starts without the tables of this one.
+      s""""args":${json("a.db", "CREATE TABLE t (a, b)", "INSERT INTO t VALUES (1, x'00ff'), (9223372036854775807, 'é'), (1.5, NULL)", "BEGIN", "DELETE FROM t")},
+        "stdout":"0\\n3\\n0\\n3\\n","expectFiles":{},"expectRows":[{"database":"a.db","query":"SELECT * FROM t","rows":[[1,"x'00ff'"],["9223372036854775807","é"],[1.5,null]]}]""",
+      s""""args":${json("a.db", "SELECT * FROM t")},"stdout":"error 1\\n"""",
+      s""""args":${json("a.db", "SELECT * FROM t")},"databases":{"a.db":"CREATE TABLE t (a); INSERT INTO t VALUES (3)"},"stdout":"1\\n"""",
+      """"args":["a.db"],"denyWrites":["a.db"],"stdout":"error 14\n"""",
+      """"args":["a.txt","SELECT 1 FROM sqlite_master"],"files":{"a.txt":"This is a text and no database"},"stdout":"error 26\n""""), Nil)
+    assert(!Files.exists(Path.of(outside)))
+
+    val rows = """"args":["a.db"],"stdout":"","databases":{"a.db":"CREATE TABLE t (a); INSERT INTO t VALUES (3)"},"expectRows""""
+    assertEquals(errors(s"""$rows:[{"database":"a.db","query":"SELECT a FROM t","rows":[[4]]},{"database":"a.db","query":"SELECT b FROM t","rows":[]},
+        {"database":"a.db","query":"SELECT 1; SELECT 2","rows":[]},{"database":"a.db","query":"","rows":[]}]""",
+      """"args":["a.db"],"stdout":"","databases":{"a.db":"CREAT"}"""), List(
+      "rows of \"SELECT a FROM t\" in \"a.db\" expected [[4]], got [[3]]",
+      "rows of \"SELECT b FROM t\" in \"a.db\": no such column: b",
+      "rows of \"SELECT 1; SELECT 2\" in \"a.db\": Only one statement is allowed here",
+      "rows of \"\" in \"a.db\": The query is empty",
+      "database \"a.db\": near \"CREAT\": syntax error"))
+    for (bad <- List(s"$rows:[{}]", s"""$rows:[{"database":"a.db","query":"SELECT 1","rows":[1]}]""", s"""$rows:[{"database":"a.db","query":"SELECT 1","rows":[[true]]}]""")) {
+      Files.writeString(dir.resolve("Ask.test.json"), s"[{\"name\":\"x\",$bad}]")
+      assert(AppTests.run(source, paths, strict = true, total = true).isLeft, bad)
+    }
+  }
 }

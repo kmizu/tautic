@@ -329,6 +329,7 @@ def main: AppIO[Unit] = {
 - `sqliteQuery` accepts one statement. `sqliteRun` runs a script without parameters.
 - `error.code` is the [number of SQLite](https://www.sqlite.org/rescode.html), such as `"2067"` for a value that must be unique. It is empty when the database is closed or the library is missing.
 - Foreign keys are checked, which SQLite itself does only on request. A call waits up to 5 seconds while another program writes.
+- `tautic test` runs a program with databases of its own and checks their rows. See [Scenario tests](TOOLING.md#scenario-tests-development-cli). Proofs cannot run statements, so keep decisions in functions without a database.
 
 ### Arrays and dictionaries
 
