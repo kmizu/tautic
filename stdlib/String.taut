@@ -24,6 +24,8 @@ object String {
     }
   }
 
+  /** The text after `prefix`, or None if the text does not start with it. */
+  @method(stripPrefix, s)
   def strStripPrefix(borrow prefix: String, borrow s: String): Option[String] = {
     if (strStartsWith(s, prefix)) {
       Option.Some[String](strSlice(s, strLen(prefix), strLen(s)))
@@ -32,6 +34,8 @@ object String {
     }
   }
 
+  /** The parts before and after the first `sep`. */
+  @method(splitOnce, s)
   def strSplitOnce(borrow sep: String, borrow s: String): Option[Pair[String, String]] = {
     if (isEmpty(sep)) {
       Option.None[Pair[String, String]]
@@ -101,6 +105,16 @@ object String {
     }
   }
 
+  /** Reads an integer only in the form that `toString` writes: no spaces, no plus sign and no extra zeros. */
+  def parseExactBigInt(borrow s: String): Option[BigInt] = {
+    if (strIsBigInt(s)) {
+      val n = strToBigInt(s)
+      if (bigIntToString(n) == s) Option.Some[BigInt](n) else Option.None[BigInt]
+    } else {
+      Option.None[BigInt]
+    }
+  }
+
   // Repeat a string n times
   @method(repeat, s)
   def strRepeat(n: Nat, borrow s: String): String = {
@@ -149,6 +163,7 @@ object String {
   }
 
   /** How often `part` occurs without overlapping. An empty part occurs 0 times. */
+  @method(count, s)
   def strCount(borrow part: String, borrow s: String): BigInt = {
     if (isEmpty(part)) 0z else (strLen(s) - strLen(strReplace(s, part, ""))) / strLen(part)
   }
@@ -175,6 +190,8 @@ object String {
     s ++ strRepeat(bigIntToNat(width - strLen(s)), fill)
   }
 
+  /** The text before `suffix`, or None if the text does not end with it. */
+  @method(stripSuffix, s)
   def strStripSuffix(borrow suffix: String, borrow s: String): Option[String] = {
     if (strEndsWith(s, suffix)) Option.Some[String](strSlice(s, 0z, strLen(s) - strLen(suffix))) else Option.None[String]
   }
@@ -199,6 +216,10 @@ object String {
   property parseInvalidInt: parseBigInt("abc") === Option.None[BigInt] = by {
     reflexivity
   }
+
+  property exactInteger: parseExactBigInt("-42") === Option.Some[BigInt](-42z) = by { refl }
+  property exactRejectsZeros: parseExactBigInt("007") === Option.None[BigInt] = by { refl }
+  property exactRejectsSpaces: parseExactBigInt("7\n") === Option.None[BigInt] = by { refl }
 
   property joinExample: strJoin(", ", ["a", "b", "c"]) === "a, b, c" = by {
     reflexivity

@@ -61,6 +61,8 @@ object JsonDecode {
     }
   }
 
+  /** Reads a field of an object. */
+  @method(field, j)
   def decodeField[A](borrow key: String, once read: Json => Result[DecodeError, A], own j: Json): Result[DecodeError, A] = {
     j match {
       case Json.JObjEmpty => Result.Err[DecodeError, A](underKey(key, DecodeError("", "missing field")))
@@ -89,6 +91,7 @@ object JsonDecode {
   }
 
   /** Reads a field that an object can leave out. Then the result is `fallback`. */
+  @method(fieldOr, j)
   def decodeFieldOr[A](borrow key: String, own fallback: A, once read: Json => Result[DecodeError, A], own j: Json): Result[DecodeError, A] = {
     j match {
       case Json.JObjEmpty => Result.Ok[DecodeError, A](fallback)
@@ -99,6 +102,7 @@ object JsonDecode {
   }
 
   /** Accepts an object that has no other fields than `keys`. This finds misspelled names of optional fields. */
+  @method(onlyFields, j)
   def decodeOnly(borrow keys: List[String], own j: Json): Result[DecodeError, Json] = {
     unknownField(keys, j) match {
       case Option.Some(key) => Result.Err[DecodeError, Json](underKey(key, DecodeError("", "unknown field")))

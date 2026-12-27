@@ -40,6 +40,11 @@ object Sql {
     })
   }
 
+  /** Changes the value of an action, unless it fails. */
+  def dbMap[A, B](own first: AppIO[Result[DbError, A]], f: A => B): AppIO[Result[DbError, B]] = {
+    bind[Result[DbError, A], Result[DbError, B]](first, (result: Result[DbError, A]) => pure(resMap[DbError, A, B](f, result)))
+  }
+
   enum DbStep[S, A]: Type {
     case Again(state: S)
     case Done(value: A)

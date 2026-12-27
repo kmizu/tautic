@@ -4,6 +4,7 @@ object NoteServer {
   import String.*
   import Option.*
   import Result.*
+  import Sequence.*
   import Bytes.*
   import Json.*
   import AppIO.*
@@ -17,7 +18,7 @@ object NoteServer {
   //   curl -d 'Buy milk' http://127.0.0.1:8000/notes
 
   def notesJson(borrow notes: List[String]): String = {
-    jsonEncode(jArr(map[String, Json]((note: String) => Json.JStr(note), notes.clone)))
+    jArr(notes.clone.map(note => jStr(note))).encode
   }
 
   def answerNotes(own notes: List[String], own request: HttpRequest): StepOut[List[String]] = {
@@ -35,18 +36,26 @@ object NoteServer {
     }
   }
 
-  def main: AppIO[Unit] = {
+  def serve(port: BigInt): AppIO[Unit] = {
     do {
-      val args <- getArgs
-      val port = args match { case text :: _ => strToBigInt(text) case [] => 8000z }
       val started <- httpStart(httpOptions(port), [])
       started match {
-        case Result.Err(reason) => printError("listen: " ++ reason)
+        case Result.Err(reason) => failWith("listen: " ++ reason)
         case Result.Ok(server) => do {
           printLine(s"listening at http://127.0.0.1:${server.listener.port}/notes")
           httpServe(server, (state: List[String]) => (call: HttpCall) =>
             webHandler((notes: List[String]) => (request: HttpRequest) => answerNotes(notes, request), state, call))
         }
+      }
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      args.first.getOrElse("8000").parseBigInt match {
+        case Option.None => failWith("the port must be a number")
+        case Option.Some(port) => serve(port)
       }
     }
   }

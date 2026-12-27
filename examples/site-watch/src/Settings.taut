@@ -7,6 +7,7 @@ object Settings {
   import Json.*
   import JsonDecode.*
   import Sequence.*
+  import Aggregate.*
   import Time.*
   import Http.*
 
@@ -18,66 +19,57 @@ object Settings {
   /** Times are in milliseconds. `together` is the largest number of sites to check at the same time. `webhook` is empty if nobody wants notices. */
   case class Settings(database: String, every: BigInt, timeout: BigInt, limit: BigInt, together: BigInt, webhook: String, sites: List[Site])
 
-  def wrong[A](own reason: String): Result[DecodeError, A] = { Result.Err[DecodeError, A](DecodeError("", reason)) }
+  def wrong(own reason: String): DecodeError = { DecodeError("", reason) }
 
   /** A length of time such as "30s" or "5m", of a second or more. */
   def readTime(own j: Json): Result[DecodeError, BigInt] = {
-    decodeString(j) match {
-      case Result.Err(e) => Result.Err(e)
-      case Result.Ok(text) => parseDuration(text) match {
-        case Option.Some(millis) => if (millis < 1000) wrong("expected at least 1s") else Result.Ok(millis)
-        case Option.None => wrong("expected a time such as 30s or 5m")
-      }
+    do {
+      text <- decodeString(j)
+      millis <- parseDuration(text).toResult(wrong("expected a time such as 30s or 5m"))
+      if (millis < 1000) Result.Err(wrong("expected at least 1s")) else Result.Ok(millis)
     }
   }
 
   def readAddress(own j: Json): Result[DecodeError, String] = {
-    decodeString(j) match {
-      case Result.Err(e) => Result.Err(e)
-      case Result.Ok(text) => if (isSome(parseUrl(text))) Result.Ok(text) else wrong("expected an address such as https://example.com/")
-    }
+    decodeString(j).filterOr(text => parseUrl(text).isSome, wrong("expected an address such as https://example.com/"))
   }
 
   def readCount(own j: Json): Result[DecodeError, BigInt] = {
-    decodeInteger(j) match {
-      case Result.Err(e) => Result.Err(e)
-      case Result.Ok(n) => if (n < 1) wrong("expected 1 or more") else Result.Ok(n)
-    }
+    decodeInteger(j).filterOr(n => 1 <= n, wrong("expected 1 or more"))
   }
 
   def readSite(own j: Json): Result[DecodeError, Site] = {
-    resFlatMap(decodeOnly(["name", "url", "status", "contains"], j.clone), (_: Json) =>
-      resFlatMap(decodeField("name", decodeString, j.clone), (name: String) =>
-        resFlatMap(decodeField("url", readAddress, j.clone), (url: String) =>
-          resFlatMap(decodeFieldOr("status", 200z, readCount, j.clone), (status: BigInt) =>
-            resMap((text: String) => Site(name, url, status, text), decodeFieldOr("contains", "", decodeString, j))))))
-  }
-
-  def sameNames(own names: List[String]): Bool = {
-    names match {
-      case [] => false
-      case name :: rest => !listAll((other: String) => other != name, rest) || sameNames(rest)
+    do {
+      val _ <- j.clone.onlyFields(["name", "url", "status", "contains"])
+      name <- j.clone.field("name", decodeString)
+      url <- j.clone.field("url", readAddress)
+      status <- j.clone.fieldOr("status", 200, readCount)
+      text <- j.fieldOr("contains", "", decodeString)
+      yield Site(name, url, status, text)
     }
   }
 
   def readSites(own j: Json): Result[DecodeError, List[Site]] = {
-    decodeArray(readSite, j) match {
-      case Result.Err(e) => Result.Err(e)
-      case Result.Ok([]) => wrong("expected at least one site")
-      case Result.Ok(sites) =>
-        if (sameNames(map((site: Site) => site.name.clone, sites.clone))) wrong("two sites have the same name") else Result.Ok(sites)
+    do {
+      sites <- decodeArray(readSite, j)
+      if (sites.isEmpty) Result.Err(wrong("expected at least one site"))
+      else if (sites.clone.distinctBy(site => site.name.clone).size < sites.size) Result.Err(wrong("two sites have the same name"))
+      else Result.Ok(sites)
     }
   }
 
   def readSettings(own j: Json): Result[DecodeError, Settings] = {
-    resFlatMap(decodeOnly(["database", "every", "timeout", "failures", "together", "webhook", "sites"], j.clone), (_: Json) =>
-      resFlatMap(decodeField("database", decodeString, j.clone), (database: String) =>
-        resFlatMap(decodeFieldOr("every", 60000z, readTime, j.clone), (every: BigInt) =>
-          resFlatMap(decodeFieldOr("timeout", 10000z, readTime, j.clone), (timeout: BigInt) =>
-            resFlatMap(decodeFieldOr("failures", 2z, readCount, j.clone), (limit: BigInt) =>
-              resFlatMap(decodeFieldOr("together", 10z, readCount, j.clone), (together: BigInt) =>
-                resFlatMap(decodeFieldOr("webhook", "", readAddress, j.clone), (webhook: String) =>
-                  resMap((sites: List[Site]) => Settings(database, every, timeout, limit, together, webhook, sites), decodeField("sites", readSites, j)))))))))
+    do {
+      val _ <- j.clone.onlyFields(["database", "every", "timeout", "failures", "together", "webhook", "sites"])
+      database <- j.clone.field("database", decodeString)
+      every <- j.clone.fieldOr("every", 60000, readTime)
+      timeout <- j.clone.fieldOr("timeout", 10000, readTime)
+      limit <- j.clone.fieldOr("failures", 2, readCount)
+      together <- j.clone.fieldOr("together", 10, readCount)
+      webhook <- j.clone.fieldOr("webhook", "", readAddress)
+      sites <- j.field("sites", readSites)
+      yield Settings(database, every, timeout, limit, together, webhook, sites)
+    }
   }
 
   def parseSettings(borrow text: String): Result[String, Settings] = { decodeDocument(readSettings, text) }

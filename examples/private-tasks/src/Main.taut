@@ -95,8 +95,8 @@ object Main {
 
   def checkPassword(own site: Site, own visit: Visit, own name: String, own password: String): Answered = {
     dbThen(findAccount(site.db.clone, name), (found: Option[Account]) => {
-      val record = found match { case Option.Some(account) => Option.Some(account.password.clone) case Option.None => Option.None }
-      val id = found match { case Option.Some(account) => account.id case Option.None => 0z }
+      val id = found.clone.map(account => account.id).getOrElse(0)
+      val record = found.map(account => account.password)
       val visitor = visit.clone
       slowly(site.clone, checkWork(password, record), (now: Site) => (done: PasswordWork) =>
         if (workFits(done)) signedIn(now.copy(tries = without(now.tries, visitor.peer, visitor.now)), id, visitor.now)
@@ -126,8 +126,8 @@ object Main {
   // =========================================================================
 
   def showTasks(own site: Site, own visit: Visit, own rows: List[List[SqlValue]]): HttpAnswer[Site] = {
-    val name = visit.user match { case Option.Some(user) => user.name.clone case Option.None => "" }
-    pageAnswer(site, 200, tasksPage(name, listFlatMap(taskOf, rows)))
+    val name = visit.user.map(user => user.name).getOrElse("")
+    pageAnswer(site, 200, tasksPage(name, rows.filterMap(taskOf)))
   }
 
   def act(own site: Site, own visit: Visit, user: BigInt, own command: Command): Answered = {
@@ -168,7 +168,7 @@ object Main {
     do {
       val now <- currentMillis
       dbThen(sessionUser(site.db.clone, token.clone, now), (user: Option[User]) => {
-        val id = mapOption((u: User) => u.id, user.clone)
+        val id = user.clone.map(u => u.id)
         perform(site.clone, Visit(peer.clone, token.clone, user, now), decide(id, forged, routeOf(request)))
       })
     }
@@ -186,19 +186,11 @@ object Main {
   // Start
   // =========================================================================
 
-  def failed(own message: String): AppIO[Unit] = {
-    do {
-      printError(message)
-      val _ <- setExitCode(1)
-      pure(())
-    }
-  }
-
   def options(port: BigInt): HttpOptions = { httpOptions(port).copy(limits = HttpLimits(16384, 65536)) }
 
   def serve(own started: Result[String, HttpServer[Site]], own scheme: String): AppIO[Unit] = {
     started match {
-      case Result.Err(reason) => failed("listen: " ++ reason)
+      case Result.Err(reason) => failWith("listen: " ++ reason)
       case Result.Ok(server) => do {
         printLine(scheme ++ s"://127.0.0.1:${server.listener.port}/")
         httpServeTurns(server, (site: Site) => (call: HttpCall) => handle(site, call))
@@ -211,9 +203,9 @@ object Main {
       val chain <- readFile(certificate)
       val secret <- readFile(key)
       chain match {
-        case Option.None => failed("cannot read the certificate")
+        case Option.None => failWith("cannot read the certificate")
         case Option.Some(first) => secret match {
-          case Option.None => failed("cannot read the key")
+          case Option.None => failWith("cannot read the key")
           case Option.Some(second) => do {
             val started <- httpStartTls(options(port), first, second, Site(db, true, []))
             serve(started, "https")
@@ -230,18 +222,20 @@ object Main {
         case path :: rest => do {
           val opened <- openStore(path.clone)
           opened match {
-            case Result.Err(error) => failed(path ++ ": " ++ error.message)
-            case Result.Ok(db) => rest match {
-              case [port, certificate, key] => startTls(db, strToBigInt(port), certificate, key)
-              case _ => do {
-                val port = rest match { case text :: _ => strToBigInt(text) case [] => 8000z }
-                val started <- httpStart(options(port), Site(db, false, []))
-                serve(started, "http")
+            case Result.Err(error) => failWith(path ++ ": " ++ error.message)
+            case Result.Ok(db) => rest.clone.first.getOrElse("8000").parseBigInt match {
+              case Option.None => failWith("the port must be a number")
+              case Option.Some(port) => rest match {
+                case [_, certificate, key] => startTls(db, port, certificate, key)
+                case _ => do {
+                  val started <- httpStart(options(port), Site(db, false, []))
+                  serve(started, "http")
+                }
               }
             }
           }
         }
-        case [] => failed("usage: private-tasks FILE.db [PORT [CERTIFICATE.pem KEY.pem]]")
+        case [] => failWith("usage: private-tasks FILE.db [PORT [CERTIFICATE.pem KEY.pem]]")
       }
     }
   }

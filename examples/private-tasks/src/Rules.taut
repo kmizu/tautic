@@ -35,29 +35,29 @@ object Rules {
     case Refuse(status: BigInt, message: String)
   }
 
-  def field(borrow form: StrMap[String], borrow name: String): String = { strTrim(strMapGetOrElse(form, name, "")) }
+  def field(borrow form: StrMap[String], borrow name: String): String = { form.getOrElse(name, "").trim }
 
   /** Only new passwords have to be long enough, so that the rule can change later. */
   def credentials(borrow form: StrMap[String], own make: String => String => Route): Route = {
     val name = field(form, "name")
-    val password = strMapGetOrElse(form, "password", "")
-    if (isEmpty(name) || 40 < strLen(name)) Route.Wrong(400, "A name has 1 to 40 characters")
+    val password = form.getOrElse("password", "")
+    if (name.isEmpty || 40 < name.length) Route.Wrong(400, "A name has 1 to 40 characters")
     else make(name)(password)
   }
 
   def register(own name: String, own password: String): Route = {
-    if (strLen(password) < 8) Route.Wrong(400, "A password has at least 8 characters") else Route.Register(name, password)
+    if (password.length < 8) Route.Wrong(400, "A password has at least 8 characters") else Route.Register(name, password)
   }
 
   def withTask(borrow form: StrMap[String], own make: BigInt => Command): Route = {
-    parseBigInt(field(form, "task")) match {
-      case Option.Some(task) => if (0 < task && task < 9223372036854775808) Route.Tasks(make(task)) else Route.Wrong(400, "There is no such task")
+    field(form, "task").parseBigInt.filter(task => 0 < task && task < 9223372036854775808) match {
+      case Option.Some(task) => Route.Tasks(make(task))
       case Option.None => Route.Wrong(400, "There is no such task")
     }
   }
 
   def newTask(own text: String): Route = {
-    if (isEmpty(text) || 500 < strLen(text)) Route.Wrong(400, "A task has 1 to 500 characters") else Route.Tasks(Command.Add(text))
+    if (text.isEmpty || 500 < text.length) Route.Wrong(400, "A task has 1 to 500 characters") else Route.Tasks(Command.Add(text))
   }
 
   def routePost(borrow path: String, borrow form: StrMap[String]): Route = {

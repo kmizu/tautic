@@ -2,6 +2,9 @@ object EchoServer {
   import Prelude.*
   import List.*
   import Result.*
+  import Option.*
+  import String.*
+  import Sequence.*
   import Bytes.*
   import IntDict.*
   import Sockets.*
@@ -13,7 +16,7 @@ object EchoServer {
   //   echo hello | nc -N 127.0.0.1 7000
 
   def without(own clients: IntDict[Connection], own client: Connection): AppIO[IntDict[Connection]] = {
-    val rest = intDictRemove(clients, client.socket)
+    val rest = clients.remove(client.socket)
     do {
       netClose(client)
       pure(rest)
@@ -45,7 +48,7 @@ object EchoServer {
       next match {
         case Result.Ok(client) => {
           val socket = client.socket
-          pure(intDictPut(clients, socket, client))
+          pure(clients.put(socket, client))
         }
         case Result.Err(_) => pure(clients)
       }
@@ -56,7 +59,7 @@ object EchoServer {
     ready match {
       case [] => pure(clients)
       case socket :: rest => do {
-        val now <- intDictGet(clients, socket) match {
+        val now <- clients.get(socket) match {
           case Option.Some(client) => answer(clients, client)
           case Option.None => welcome(clients, listener)
         }
@@ -65,17 +68,10 @@ object EchoServer {
     }
   }
 
-  def socketsOf(own clients: List[Pair[BigInt, Connection]]): List[BigInt] = {
-    clients match {
-      case [] => []
-      case Pair.Mk(socket, _) :: rest => socket :: socketsOf(rest)
-    }
-  }
-
   // Waits for the next events and answers them. None ends the program.
   def round(own clients: IntDict[Connection], own listener: Listener): AppIO[Option[IntDict[Connection]]] = {
     do {
-      val ready <- netReady(listener.socket :: socketsOf(intDictToList(clients.clone)), [], 0)
+      val ready <- netReady(listener.socket :: clients.clone.toList.map((socket, _) => socket), [], 0)
       ready match {
         case Result.Err(reason) => do {
           printError(reason)
@@ -89,17 +85,25 @@ object EchoServer {
     }
   }
 
-  def main: AppIO[Unit] = {
+  def serve(port: BigInt): AppIO[Unit] = {
     do {
-      val args <- getArgs
-      val port = args match { case text :: _ => strToBigInt(text) case [] => 0z }
       val started <- netListen("127.0.0.1", port)
       started match {
-        case Result.Err(reason) => printError("listen: " ++ reason)
+        case Result.Err(reason) => failWith("listen: " ++ reason)
         case Result.Ok(listener) => do {
           printLine(s"listening at port ${listener.port}")
           loopIO(intDictEmpty[Connection], (clients: IntDict[Connection]) => round(clients, listener.clone))
         }
+      }
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      args.first.getOrElse("0").parseBigInt match {
+        case Option.None => failWith("the port must be a number")
+        case Option.Some(port) => serve(port)
       }
     }
   }

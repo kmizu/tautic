@@ -228,6 +228,12 @@ WSL の Ubuntu で [C 版の親を遅くした試験](scripts/measure_group.py)�
 
 Go、Rust と比べた 16 本の時間の比は、幾何平均で Go の 3.0 倍から 1.1 倍、Rust の 4.1 倍から 1.5 倍になった（同じデータ構造どうし、5 回の中央値）。Go に大差で勝つ `strbuild` は Go 側が文字列を毎回複製するためなので、これを除いた Go との比は 1.6 倍になる。配列やハッシュマップを使う普通の Go、Rust と比べると、まだ 3.8 倍と 4.9 倍かかる。次は、標準ライブラリに配列とハッシュマップを加える。
 
+## 第92段階　標準ライブラリで書き直した例題
+
+- [サイトの監視](examples/site-watch/README.ja.md)、[利用者ごとの作業リスト](examples/private-tasks/README.ja.md)、[売上サーバー](examples/sales-server/README.ja.md)などの例題を、メソッドと `do` で書き直した。設定を読む入れ子の関数が、1 行に 1 項目の並びになった。
+- 書き直しで足りなかったものを加えた。JSON の項目を読む `field`、`fieldOr`、`onlyFields`、`Option` と `Result` の間の変換、条件に合わない値をエラーにする `filterOr`、重複を除く `distinctBy`、最初のエラーで止まる `foldResult`、余分な 0 や空白を断る `parseExactBigInt`、エラーを表示して終了コードを 1 にする `failWith`。[一覧](docs/ja/DATA_LIBRARY.md#リスト文字列辞書のメソッド)。
+- 例題のサーバーは、ポート番号が数でないとき、0 番とみなさずにエラーを表示する。
+
 ## 第91段階　Redis のように使えるサーバー
 
 [キーと値のサーバー](examples/key-value-server/README.ja.md)を書き、LLVM 出力で足りなかったものを加えた。乱数で作った約 7.5 万件の命令を本物の Redis にも送り、途中で強制終了しながら、答えがすべて同じことを確かめた。

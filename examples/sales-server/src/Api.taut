@@ -31,22 +31,18 @@ object Api {
   }
 
   def dayOf(borrow query: StrMap[String], own name: String, fallback: BigInt): Result[String, BigInt] = {
-    strMapGet(query, name) match {
+    query.get(name) match {
       case Option.None => Result.Ok(fallback)
-      case Option.Some(text) => parseDate(text) match {
-        case Option.None => Result.Err(name ++ " must be a date such as 2026-12-31")
-        case Option.Some(date) => Result.Ok(dayNumber(date))
-      }
+      case Option.Some(text) =>
+        parseDate(text).map(date => dayNumber(date)).toResult(name ++ " must be a date such as 2026-12-31")
     }
   }
 
   def periodOf(borrow query: StrMap[String]): Result[String, Period] = {
-    dayOf(query, "since", 0) match {
-      case Result.Err(problem) => Result.Err(problem)
-      case Result.Ok(since) => dayOf(query, "until", dayNumber(CivilDate(9999, 12, 31))) match {
-        case Result.Err(problem) => Result.Err(problem)
-        case Result.Ok(until) => Result.Ok(Period(since, until))
-      }
+    do {
+      since <- dayOf(query, "since", 0)
+      until <- dayOf(query, "until", dayNumber(CivilDate(9999, 12, 31)))
+      yield Period(since, until)
     }
   }
 
@@ -58,9 +54,9 @@ object Api {
 
   /** The proof `totalsAreComplete` says that "total" is the sum of the sales in the period. */
   def totalsJson(period: Period, borrow sales: List[Sale]): String = {
-    val shops = dictToList(shopTotals((sale: Sale) => inPeriod(period, sale), sales))
+    val shops = shopTotals((sale: Sale) => inPeriod(period, sale), sales).toList
     val total = entryCents(shops)
-    jsonEncode(jObj([jField("total", centsText(total)), jField("shops", jArr(map(shopJson, shops)))]))
+    jObj([jField("total", centsText(total)), jField("shops", jArr(shops.map(shopJson)))]).encode
   }
 
   def decideTotals(borrow sales: List[Sale], borrow request: HttpRequest): HttpResponse = {
@@ -75,8 +71,8 @@ object Api {
       case Result.Err(problem) => Decision.Reply(badRequest(problem))
       case Result.Ok([]) => Decision.Reply(badRequest("no sales"))
       case Result.Ok(sales) => {
-        val count = listSize(sales)
-        Decision.Store(sales, createdJson(jsonEncode(jObj([jField("added", jInt(count))]))))
+        val count = sales.size
+        Decision.Store(sales, createdJson(jObj([jField("added", jInt(count))]).encode))
       }
     }
   }

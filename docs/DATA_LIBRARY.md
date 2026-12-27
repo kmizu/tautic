@@ -73,7 +73,7 @@ Import only what you need, for example `import Calendar.*`.
 | [Passwords](../stdlib/Passwords.taut) | `newPassword`, `passwordCheck`, `newWork`, `checkWork`, `workPart`, `newToken` | Stores and checks [passwords](#users-and-sessions) |
 | [Postgres](../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | A client for [PostgreSQL](#postgresql) |
 | [Sqlite](../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | A database in a file with [SQLite](#sqlite) |
-| [Sql](../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbFold` | What both databases share: values, rows and errors |
+| [Sql](../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbMap`, `dbFold` | What both databases share: values, rows and errors |
 | [Records](../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | Exact header names. Empty or duplicate names and uneven row widths fail. Record 1 is the header even when cells span lines. |
 | [Json](../stdlib/Json.taut) | `jsonParse`, `jsonParseBounded`, `jsonEncode`, `jObj`, `jArr`, `jDecimal`, `jScaled` | Reads and writes JSON. See [JSON](#json). |
 | [JsonDecode](../stdlib/JsonDecode.taut) | `decodeDocument`, `decodeField`, `decodeFieldOr`, `decodeOnly`, `decodeArray`, `decodeNullable`, `decodeString`, `decodeBool`, `decodeInteger`, `decodeScaled` | Turns JSON into your own types. Rejects duplicates for requested keys. Missing fields differ from explicit null. `decodeFieldOr` gives a value for a missing field, and `decodeOnly` rejects unknown ones. Reports JSON Pointer paths. |
@@ -92,15 +92,33 @@ def report(own names: String, own prices: List[BigInt]): String = {
 
 | Type | Import | Methods |
 |---|---|---|
-| `List` | `Sequence` | `size`, `isEmpty`, `nonEmpty`, `first`, `last`, `get`, `take`, `drop`, `takeWhile`, `dropWhile`, `find`, `indexWhere`, `any`, `all`, `count`, `flatMap`, `filterMap`, `foldLeft`, `traverse`, `zip`, `unzip`, `indexed`, `partition`, `chunks`. For lists of `BigInt` also `sum`, `max` and `min`. |
+| `List` | `Sequence` | `size`, `isEmpty`, `nonEmpty`, `first`, `last`, `get`, `take`, `drop`, `takeWhile`, `dropWhile`, `find`, `indexWhere`, `any`, `all`, `count`, `flatMap`, `filterMap`, `foldLeft`, `foldResult`, `traverse`, `zip`, `unzip`, `indexed`, `partition`, `chunks`. For lists of `BigInt` also `sum`, `max` and `min`. |
 | `List` | `List` | `map`, `filter`, `reverse`, `append`, and `length`, which is a `Nat` |
 | `List` | `Ordering` | `sortBy(key)` with a `BigInt` for each element, `sortWith((a, b) => ...)`, and `sorted` for `BigInt` |
-| `List` | `String`, `Aggregate` | `join(separator)` for texts, `groupBy(key)` with a text for each element |
-| `String` | `String` | `split`, `lines`, `words`, `chars`, `endsWith`, `padLeft`, `padRight`, `repeat` |
+| `List` | `String`, `Aggregate` | `join(separator)` for texts, `groupBy(key)` and `distinctBy(key)` with a text for each element |
+| `String` | `String` | `split`, `lines`, `words`, `chars`, `endsWith`, `stripPrefix`, `stripSuffix`, `splitOnce`, `count`, `parseBigInt`, `parseExactBigInt`, `padLeft`, `padRight`, `repeat` |
+| `Option` | `Option`, `Result` | `map`, `flatMap`, `filter`, `zip`, `getOrElse`, `orElse`, `isSome`, `isNone`, and `toResult(error)` |
+| `Result` | `Result` | `map`, `flatMap`, `mapErr`, `filterOr(test, error)`, `getOrElse`, `orElse`, `toOption`, `isOk`, `isErr` |
+| `Json` | `Json`, `JsonDecode` | `get(key)` and `encode`. To read a value: `field(key, read)`, `fieldOr(key, fallback, read)` and `onlyFields(keys)` |
 | `Dict`, `IntDict`, `StrMap` | the same name | `get`, `put`, `remove`, `contains`, `size`, `toList`. `Dict` and `IntDict` also have `update`, `alter` and `take`, and `StrMap` has `getOrElse`, `keys` and `values`. |
 | `Array` | `Array` | `get`, `set`, `update`, `push`, `pop`, `foldLeft`, `sortWith`, `size`, `toList` |
 
 `first`, `last`, `get`, `find`, `max` and `min` give an `Option`. If the import is missing, the error names it. Methods follow the [ownership rules](OWNERSHIP.md) of their functions: `xs.take(2)` uses up `xs`, so write `xs.clone.take(2)` if you need it later.
+
+`parseBigInt` ignores spaces around the number. `parseExactBigInt` reads only what `toString` writes, so it refuses `007`, `+7` and spaces. `foldResult` is a `foldLeft` that stops at the first error. `distinctBy` keeps the first element for each key.
+
+In a `do` block, each line goes on only if the one before had a value. The first error is the result:
+
+```scala
+def readItem(own json: Json): Result[DecodeError, Item] = {
+  do {
+    val _ <- json.clone.onlyFields(["sku", "stock"])
+    sku <- json.clone.field("sku", decodeString)
+    stock <- json.fieldOr("stock", 0, decodeInteger).filterOr(n => 0 <= n, DecodeError("/stock", "negative stock"))
+    yield Item(sku, stock)
+  }
+}
+```
 
 ### Sorting
 

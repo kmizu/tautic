@@ -45,7 +45,7 @@ object LineCount {
 ```
 
 - `AppIO`: `readLine` (an empty string at the end of input), `print`, `printLine`, `getArgs`, `readFile(path): AppIO[Option[String]]`, `writeFile(path, text): AppIO[Bool]`, `pure(value)`.
-- Also `readInput: AppIO[Option[String]]` (None at the end of input), `printError(text)`, `setExitCode(code)`, `getEnv(name)`, `currentMillis`, `sleepMillis(millis)`, `appendFile(path, text)`, `deleteFile(path)`, `listFiles(path): AppIO[Option[List[String]]]`. They need `--backend llvm` or `jvm`, or the default backend.
+- Also `readInput: AppIO[Option[String]]` (None at the end of input), `printError(text)`, `setExitCode(code)`, `failWith(text)` (both, with status 1), `getEnv(name)`, `currentMillis`, `sleepMillis(millis)`, `appendFile(path, text)`, `deleteFile(path)`, `listFiles(path): AppIO[Option[List[String]]]`. They need `--backend llvm` or `jvm`, or the default backend.
 - Keep decisions in pure functions and leave only input and output in `AppIO`. Then the pure part can have properties.
 - For streams, atomic file replacement and parallel jobs, use `Effect.*`, `Resources.*` and `CheckedTasks.*`. Look at them with `search` and `module`.
 - Large text files: `foldFile(path, state, (s: S) => (line: String) => Option.Some(next)): AppIO[Option[S]]` reads line by line with a state of any type, such as a `Dict`. None from the function stops.
@@ -56,7 +56,7 @@ object LineCount {
 
 ## Data
 
-- JSON: `Json.*` builds and prints (`jStr`, `jArr`, `jsonEncode`), `JsonDecode.*` reads with error positions (`decodeDocument`, `decodeField`, `decodeFieldOr(key, fallback, read, json)`, `decodeOnly(keys, json)`).
+- JSON: `Json.*` builds and prints (`jStr`, `jArr`, `jsonEncode`), `JsonDecode.*` reads with error positions (`decodeDocument`, `decodeField`, `decodeFieldOr(key, fallback, read, json)`, `decodeOnly(keys, json)`). As methods in a `do` block: `x <- json.clone.field("x", decodeInteger)`, `.fieldOr(key, fallback, read)`, `.onlyFields(keys)`, then `yield`.
 - Text: `Encoding` (UTF-8, hex, Base64, percent-encoding), `CodePoints` (`strLess`, `listSortStrings`, `asciiLower`, `strCodes`).
 - Patterns: `Regex` (`regexChecked("\\d+", by { refl })`, `regexFind`, `regexFindAll`, `regexReplace`, `regexSplit`). No lookaround and no back-references.
 - Floating point: `Float` (`Float64`, `1.5`, `+ - * /`, `<`, `floatOf`, `parseFloat`, `floatText`, `floatFixed`, `floatSqrt`). There is no `sin`, `exp` or `log`. Convert integers with `floatOf(n)`. `BigInt` and `Float64` do not mix.

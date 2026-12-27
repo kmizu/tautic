@@ -3,6 +3,7 @@ object Aggregate {
   import List.*
   import Math.*
   import StrMap.*
+  import Dict.*
   import Sequence.*
 
   case class Summary(size: BigInt, total: BigInt, low: BigInt, high: BigInt)
@@ -60,6 +61,23 @@ object Aggregate {
     }
   }
 
+  def distinctInto[A](borrow key: A => String, own xs: List[A], own seen: Dict[Bool]): List[A] = {
+    xs match {
+      case List.Nil => List.Nil[A]
+      case List.Cons(h, t) => {
+        val k = key(h)
+        if (dictHas[Bool](seen, k)) distinctInto[A](key, t, seen)
+        else List.Cons[A](h, distinctInto[A](key, t, dictPut[Bool](seen, k, true)))
+      }
+    }
+  }
+
+  /** The first element for each key, in the order of the list. */
+  @method(distinctBy, xs)
+  def listDistinctBy[A](borrow key: A => String, own xs: List[A]): List[A] = { distinctInto[A](key, xs, dictEmpty[Bool]) }
+
+  property distinctKeepsFirst: listDistinctBy[String]((v: String) => strSlice(v, 0z, 1z), ["b1", "a1", "b2", "c1", "a2"]) ===
+    ["b1", "a1", "c1"] = by { refl }
   property emptySummary: summarize(List.Nil[BigInt]) === Option.None[Summary] = by { refl }
   property signedSamples: summarize([-5z, 2z, 0z]) === Option.Some[Summary](Summary(3z, -3z, -5z, 2z)) = by { refl }
   property stableKeys: distinctStrings(["b", "a", "b"]) === ["b", "a"] = by { refl }

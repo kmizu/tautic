@@ -54,7 +54,7 @@ object Pages {
   def signInPage(borrow problem: String): String = {
     page("Sign in", [
       safeH1("Private tasks"),
-      if (isEmpty(problem)) Html.Empty else Html.Elem("p", [HtmlAttr("class", "problem"), HtmlAttr("role", "alert")], safeText(problem)),
+      if (problem.isEmpty) Html.Empty else Html.Elem("p", [HtmlAttr("class", "problem"), HtmlAttr("role", "alert")], safeText(problem)),
       element("h2", [safeText("Sign in")]),
       form("/sign-in", [
         labelFor("name", "Name"), input("name", "name", "text", "username"),
@@ -73,7 +73,7 @@ object Pages {
   /** A button that sends the number of a task. `label` tells a screen reader which task it belongs to. */
   def taskButton(own action: String, id: BigInt, borrow text: String, own label: String): Html = {
     form(action, [
-      Html.Elem("input", [HtmlAttr("type", "hidden"), HtmlAttr("name", "task"), HtmlAttr("value", bigIntToString(id))], Html.Empty),
+      Html.Elem("input", [HtmlAttr("type", "hidden"), HtmlAttr("name", "task"), HtmlAttr("value", id.toString)], Html.Empty),
       Html.Elem("button", [HtmlAttr("aria-label", label)], safeText(text))
     ])
   }
@@ -88,14 +88,13 @@ object Pages {
   }
 
   def tasksPage(borrow name: String, own tasks: List[Task]): String = {
-    val none = listSize(tasks) == 0
     page("Private tasks", [
       element("header", [safeH1("Tasks of " ++ name), form("/sign-out", [element("button", [safeText("Sign out")])])]),
       form("/tasks", [
         labelFor("text", "New task"),
         withClass("div", "add", [input("text", "text", "text", "off"), element("button", [safeText("Add")])])
       ]),
-      if (none) safeP("Nothing to do.") else element("ul", map(taskItem, tasks))
+      if (tasks.isEmpty) safeP("Nothing to do.") else element("ul", tasks.map(taskItem))
     ])
   }
 
