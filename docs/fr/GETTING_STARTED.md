@@ -169,7 +169,7 @@ L'option `--strict` garantit qu'aucun axiome ni aucun `sorry` n'apparaît dans t
 ## Étapes suivantes
 
 - Lisez [Preuves, tactiques et code ordinaire](../PROOFS_FOR_PROGRAMMERS.md) (en anglais) pour voir comment chaque tactique correspond à un `match`, à une récursion ou à une conversion de type ordinaires, et comment les preuves se rattachent au code exécutable.
-- Consultez la [Référence du langage](../LANGUAGE.md) (en anglais) pour la syntaxe complète, les opérateurs, `mutual`, `termination_by`, `partial def` et la liste des tactiques.
+- Consultez le [guide du langage](../LANGUAGE.md) (en anglais) pour la syntaxe complète, les opérateurs, `mutual`, `termination_by`, `partial def` et la liste des tactiques. Les règles exactes se trouvent dans la [spécification](../REFERENCE.md).
 - Utilisez le [Recueil de tactiques](../TACTICS_COOKBOOK.md) (en anglais) pour trouver une tactique selon la forme du but.
 - Consultez le [Guide des erreurs du noyau et de typage](../TROUBLESHOOTING.md) (en anglais) lorsque le noyau rejette une définition ou une preuve.
 - Exécutez `sbt "run verify-project . --strict --classical"` pour vérifier tous les fichiers de la bibliothèque standard et des exemples.

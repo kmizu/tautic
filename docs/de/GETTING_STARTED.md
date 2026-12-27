@@ -169,7 +169,7 @@ Die Option `--strict` stellt sicher, dass in der gesamten Abhängigkeitskette ke
 ## Nächste Schritte
 
 - Lesen Sie [Beweise, Taktiken und gewöhnlicher Code](../PROOFS_FOR_PROGRAMMERS.md) (auf Englisch), um zu sehen, wie jede Taktik gewöhnlichem `match`, Rekursion und Typumwandlungen entspricht und wie Beweise mit ausführbarem Code zusammenhängen.
-- Die vollständige Syntax, Operatoren, `mutual`, `termination_by`, `partial def` und eine Liste der Taktiken finden Sie in der [Sprachreferenz](../LANGUAGE.md) (auf Englisch).
+- Die vollständige Syntax, Operatoren, `mutual`, `termination_by`, `partial def` und eine Liste der Taktiken finden Sie im [Sprachleitfaden](../LANGUAGE.md) (auf Englisch). Die genauen Regeln stehen in der [Spezifikation](../REFERENCE.md).
 - Im [Taktik-Kochbuch](../TACTICS_COOKBOOK.md) (auf Englisch) schlagen Sie Taktiken nach der Form des Ziels nach.
 - Lehnt der Kernel eine Definition oder einen Beweis ab, hilft die [Anleitung zu Kernel- und Typfehlern](../TROUBLESHOOTING.md) (auf Englisch).
 - Mit `sbt "run verify-project . --strict --classical"` verifizieren Sie alle Dateien der Standardbibliothek und der Beispiele.

@@ -335,9 +335,24 @@ object Elaborator {
     case _ => Universes.search(env.copy(proofs = env.proofs.filter(_.imported)))(elaborateDeclAt(_, decl))
   }
 
+  /** A name in an import selector that the module does not have. */
+  private def unoffered(env: ElabEnv, module: String, selector: ImportSelector): Option[String] = {
+    val names = selector match {
+      case ImportSelector.Wildcard => Nil
+      case ImportSelector.Single(name) => List(name)
+      case ImportSelector.Multiple(names) => names
+    }
+    env.targets.get(module).flatMap(t => names.find(n => !t.offers(n)))
+  }
+
   private def elaborateDeclAt(env: ElabEnv, decl: TopDecl): Either[Diagnostic, ElabEnv] = decl match {
     case TopDecl.ModuleDecl(moduleName, innerDecls, _) =>
       elaborateDecls(env.copy(loadedModules = env.loadedModules + Packages.key(env.names.pkg, moduleName)), innerDecls)
+
+    case TopDecl.ImportDecl(moduleName, selector, span, _) if unoffered(env, moduleName, selector).nonEmpty =>
+      Left(Diagnostic(Diagnostic.Severity.Error, "E061",
+        s"Module '$moduleName' has no public name '${unoffered(env, moduleName, selector).get}'", span,
+        hint = Some("Constructors come with their type and are not listed")))
 
     case TopDecl.ImportDecl(moduleName, _, span, _) =>
       val target = env.targets.get(moduleName)
@@ -1679,6 +1694,13 @@ object Elaborator {
   def inferWithInstances(env: ElabEnv, metaCtx: MetaContext, expr: SurfaceExpr, span: Span): Either[Diagnostic, (Term, Term, ElabEnv)] =
     inferExpr(env, metaCtx, LocalCtx.empty, expr).flatMap(result => Instances.solveAll(result._3, metaCtx, span).map(_ => result))
 
+  /** The error for a directive about a name that is no definition. */
+  private def unknownTarget(env: ElabEnv, name: String, span: Span): Left[Diagnostic, ElabEnv] =
+    resolveIdentifier(env, new MetaContext(), LocalCtx.empty, name, insertImplicits = false, span) match {
+      case Left(unknown) => Left(unknown)
+      case Right(_) => Left(Diagnostic(Diagnostic.Severity.Error, "E031", s"'$name' is not a definition, property or axiom", span))
+    }
+
   private def elaborateDirective(
     env: ElabEnv,
     dirName: String,
@@ -1724,7 +1746,7 @@ object Elaborator {
                 case None =>
                   env.kernelEnv.axioms.get(name) match {
                     case Some(ax) => s"axiom ${ax.name} : ${Pretty.show(ax.ty)}"
-                    case None     => s"Unknown symbol '$name'"
+                    case None => return unknownTarget(env, name, span)
                   }
               }
           }
@@ -1740,7 +1762,8 @@ object Elaborator {
             case Some(defEntry) =>
               if (defEntry.axiomsUsed.isEmpty) s"'$name' is 100% axiom-free and kernel-verified!"
               else s"'$name' depends on axiom(s): ${defEntry.axiomsUsed.mkString(", ")}"
-            case None => s"Unknown definition '$name'"
+            case None if env.kernelEnv.axioms.contains(name) => s"'$name' is an axiom"
+            case None => return unknownTarget(env, name, span)
           }
           Right(env.copy(directives = env.directives :+ DirectiveResult("axioms", output, span)))
         case _ =>
@@ -2951,7 +2974,9 @@ object Elaborator {
     val unclear = env.qualifiedOnly.getOrElse((span.start.offset, name), Nil)
     if (unclear.nonEmpty) {
       val (problem, hint) = unclear match {
-        case List(one) => ("Undefined", s"Write '$one', or import the module without 'as'")
+        case List(one) =>
+          val way = if (env.names.aliases.contains(one.takeWhile(_ != '.'))) "import the module without 'as'" else "add it to the import"
+          ("Undefined", s"Write '$one', or $way")
         case modules => ("Ambiguous", s"${modules.mkString(" and ")} declare it. Give one a name, as in 'import ${modules.head} as M', and write 'M.$name'")
       }
       return Left(Diagnostic(Diagnostic.Severity.Error, "E061", s"$problem identifier '$name'", span, hint = Some(hint)))

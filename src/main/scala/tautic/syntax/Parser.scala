@@ -10,8 +10,8 @@ import tautic.util.{Diagnostic, Pos, Span}
  */
 object Parser {
 
-  private final case class Binding(name: String, power: Int, assoc: String = "left", named: Boolean = false)
-  private val builtins: Map[TokenKind, Binding] = {
+  private[tautic] final case class Binding(name: String, power: Int, assoc: String = "left", named: Boolean = false)
+  private[tautic] val builtins: Map[TokenKind, Binding] = {
     import TokenKind.*
     Map(
       FatArrow -> Binding("=>", 10, "right"), ThinArrow -> Binding("->", 10, "right"),
@@ -85,6 +85,10 @@ object Parser {
       val state = new ParserState(tokens, operators)
       state.parseTacticListUntil(TokenKind.Eof)
     }
+
+  /** The annotations that source text can use. */
+  private[tautic] val annotationNames: Set[String] =
+    Set("simp", "hint", "wf", "opaque", "ground", "noextract", "decreasing", "owned", "borrowed", "takes", "observes")
 
   /** Stands for the record in the body of a `given` that lists its members. */
   private[tautic] val givenMembers = "$given"
@@ -245,6 +249,36 @@ object Parser {
       anns.result()
     }
 
+    /** An annotation without an effect is an error, so that a misspelled one does not go unnoticed. */
+    private def checkAnnotations(annotations: List[SurfaceAnnotation]): Unit = {
+      val allowed = current.kind match {
+        case TokenKind.KwEnum | TokenKind.KwCase => Set("noextract")
+        case TokenKind.KwAxiom | TokenKind.Directive(_) | TokenKind.Ident("trait" | "foreign" | "machine") => Set.empty[String]
+        case _ => Parser.annotationNames
+      }
+      annotations.find(a => !allowed(a.name)).foreach { a =>
+        fail("P095",
+          if (Parser.annotationNames(a.name)) s"'@${a.name}' has no effect on this declaration"
+          else s"Unknown annotation '@${a.name}'. Use one of ${Parser.annotationNames.toList.sorted.map("@" + _).mkString(", ")}", a.span)
+      }
+    }
+
+    /** One list of parameters or one pattern gives each name only once. */
+    private def rejectRepeated(names: List[(String, Span)]): Unit = {
+      val seen = scala.collection.mutable.Set.empty[String]
+      names.find((name, _) => name != "_" && !seen.add(name)).foreach { (name, at) =>
+        fail("P096", s"'${LocalNames.readable(name)}' is already the name of another part. Choose a different name", at)
+      }
+    }
+
+    private def variables(pattern: Pattern): List[(String, Span)] = pattern match {
+      case Pattern.Var(name, at) => List(name -> at)
+      case Pattern.Ctor(_, _, args, _) => args.flatMap(variables)
+      case Pattern.Cons(head, tail, _) => variables(head) ++ variables(tail)
+      case Pattern.ListLit(elements, _) => elements.flatMap(variables)
+      case _ => Nil
+    }
+
     private def parseOperator(annotations: List[SurfaceAnnotation]): TopDecl.DefDecl = {
       val start = advance()
       expect(TokenKind.LParen, "'(' after operator fixity")
@@ -263,6 +297,7 @@ object Parser {
 
     private def parseTopDecl(): TopDecl = {
       val annotations = parseAnnotations()
+      checkAnnotations(annotations)
       current.kind match {
         case TokenKind.KwObject =>
           if (annotations.nonEmpty) fail("P004", "Annotations are not supported on object declarations")
@@ -608,6 +643,7 @@ object Parser {
       skipSemis()
       while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
         val annotations = parseAnnotations()
+        checkAnnotations(annotations)
         current.kind match {
           case TokenKind.Ident("prefix" | "infix") => defs += parseOperator(annotations)
           case TokenKind.KwDef =>
@@ -661,6 +697,7 @@ object Parser {
       val found = List.newBuilder[SurfaceAnnotation]
       val params = parseRepeatedParenBinders(Some(a => found += a))
       // `takes`, `observes` and the annotations select the older rules with explicit `move` and `release`.
+      rejectRepeated((typeParams ++ params).map(p => p.name -> p.span))
       val explicitMoves = found.result().exists(a => a.name == "takes" || a.name == "observes") ||
         annotations.exists(a => Set("owned", "borrowed", "takes", "observes")(a.name))
       for (a <- found.result() if isProperty || explicitMoves && a.name == "once")
@@ -926,6 +963,8 @@ object Parser {
         }
       }
       expect(TokenKind.RParen, "')'")
+      // Without a type, `(String, String) => A` may still be a function type.
+      rejectRepeated(binders.result().filter(_.typeAnnotation.nonEmpty).map(p => p.name -> p.span))
       binders.result()
     }
 
@@ -1269,6 +1308,7 @@ object Parser {
     private def parseMatchCase(): MatchCase = {
       val start = expect(TokenKind.KwCase, "'case'")
       val pattern = parsePattern()
+      rejectRepeated(variables(pattern))
       val guard =
         if (current.kind == TokenKind.KwIf) {
           advance()

@@ -8,7 +8,7 @@ import tautic.util.{Diagnostic, Pos, Span}
  */
 object Lexer {
 
-  private val Keywords: Map[String, TokenKind] = Map(
+  private[tautic] val Keywords: Map[String, TokenKind] = Map(
     "object"    -> TokenKind.KwObject,
     "import"    -> TokenKind.KwImport,
     "enum"      -> TokenKind.KwEnum,
