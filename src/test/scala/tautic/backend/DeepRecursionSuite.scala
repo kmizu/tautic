@@ -6,6 +6,9 @@ import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
 
 class DeepRecursionSuite extends FunSuite {
+  // Every backend compiles and runs in one test, which takes about 20 seconds on the Windows runners.
+  override val munitTimeout = scala.concurrent.duration.Duration(2, "min")
+
   private val paths = List(Paths.get("stdlib").toAbsolutePath)
   private val repeat =
     """import Prelude.*
