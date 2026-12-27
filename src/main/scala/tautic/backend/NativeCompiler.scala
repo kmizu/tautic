@@ -216,7 +216,7 @@ object NativeCompiler {
             }
 
             if (Set("c", "native", "wasm")(chosen) && requests)
-              Left("readInput, printError, setExitCode, getEnv, currentMillis, appendFile, deleteFile, listFiles, runCommand and callC need --backend llvm or --backend jvm.")
+              Left("readInput, printError, setExitCode, getEnv, currentMillis, appendFile, deleteFile, listFiles, foldFile, runCommand and callC need --backend llvm or --backend jvm.")
             else chosen match {
               case "wasm" =>
                 val base = outputPath.toString.stripSuffix(".wasm")
@@ -370,6 +370,7 @@ object NativeCompiler {
              |        case HostOp.DeleteFile(p) => access(true)(ask("DeleteFile", p))
              |        case HostOp.ListFiles(p) => access(false)(ask("ListFiles", p))
              |        case HostOp.ReadBytes(p) => access(false)(ask("ReadBytes", p))
+             |        case HostOp.ReadLines(p, start, count) => access(false)(ask("ReadLines", p, start.toString, count.toString))
              |        case HostOp.WriteBytes(p, bytes) => access(true)(ask("WriteBytes", p, raw(bytes)))
              |        case HostOp.RandomBytes(count) => ask("RandomBytes", count.toString)
              |        case HostOp.Connect(host, port, wait) => ask("Connect", host, port.toString, wait.toString)
@@ -381,6 +382,8 @@ object NativeCompiler {
              |        case HostOp.Ready(reading, writing, timeout) => ask("Ready", numbers(reading), numbers(writing), timeout.toString)
              |        case HostOp.Close(socket) => ask("Close", socket.toString)
              |        case HostOp.StartTls(socket, host, roots, wait) => ask("StartTls", socket.toString, host, roots, wait.toString)
+             |        case HostOp.Dial(host, port, secure, roots, wait) => ask("Dial", host, port.toString, (if (secure == Bool.True) "true" else "false"), roots, wait.toString)
+             |        case HostOp.Dialed(socket) => ask("Dialed", socket.toString)
              |        case HostOp.Run(program, list, input, env, directory, wait) =>
              |          ask("Run", program, texts(list), raw(input), texts(env), directory, wait.toString)
              |        case HostOp.CallC(function, list) =>
@@ -637,7 +640,7 @@ object NativeCompiler {
       try {
         // Include only the host primitive needed by this driver, without the compiler.
         val helpers = (if (usesAtomicFiles(extracted)) List("AtomicFiles") else Nil) ++
-          (if (hasRequests(extracted)) List("HostOps", "HostOps$Reply", "Sockets", "Sockets$Failure", "Programs", "Programs$Failure", "Programs$Reader", "Tls", "Tls$1",
+          (if (hasRequests(extracted)) List("HostOps", "HostOps$Reply", "Sockets", "Sockets$Failure", "Sockets$Dial", "Programs", "Programs$Failure", "Programs$Reader", "Tls", "Tls$1",
             "ForeignCalls", "ForeignCalls$Refused", "ForeignCalls$Handle", "ForeignCalls$1Out") else Nil) ++
           (if (digests) List("Digests", "Digests$Keyed") else Nil)
         for (helper <- helpers) {

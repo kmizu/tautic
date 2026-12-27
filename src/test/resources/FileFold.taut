@@ -1,0 +1,50 @@
+object FileFold {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Effect.*
+
+  // Reads each file with foldFile and foldLines. Both have to agree about lines and failures.
+  def Row: Type = { EffAdd[Args, EffAdd[Console, FileSys]] }
+
+  case class Seen(lines: BigInt, size: BigInt, hash: BigInt)
+
+  def look(own now: Seen, borrow line: String): Seen = {
+    val size = strLen(line)
+    val last = if (size == 0) 7z else strCodeAt(line, size - 1)
+    Seen(now.lines + 1, now.size + size, (now.hash * 31 + size * 7 + last) % 1000003)
+  }
+  def shown(borrow now: Seen): String = { s"${now.lines} ${now.size} ${now.hash}" }
+  def parsed(own text: String): Seen = {
+    strSplit(" ", text) match {
+      case [a, b, c] => Seen(strToBigInt(a), strToBigInt(b), strToBigInt(c))
+      case _ => Seen(0, 0, 0)
+    }
+  }
+  def next(own now: Seen, borrow line: String): Option[Seen] = { if (line == "stop") Option.None else Option.Some(look(now, line)) }
+
+  def one(own path: String): Eff[Row, Unit] = {
+    do {
+      val typed <- foldFile(path.clone, Seen(0, 0, 0), (now: Seen) => (line: String) => next(now, line))
+      val text <- foldLines(path, "0 0 0", (now: String) => (line: String) => next(parsed(now), line) match {
+        case Option.None => Option.None
+        case Option.Some(after) => Option.Some(shown(after))
+      })
+      val left = typed match { case Option.None => "none" case Option.Some(now) => shown(now) }
+      val right = text match { case Option.None => "none" case Option.Some(now) => now }
+      printLine(if (left == right) left else s"foldFile ${left} but foldLines ${right}")
+    }
+  }
+  def each(own paths: List[String]): Eff[Row, Unit] = {
+    paths match {
+      case [] => pure(Unit.Mk)
+      case path :: rest => bind(one(path), (_: Unit) => each(rest))
+    }
+  }
+  def main: Eff[Row, Unit] = {
+    do {
+      val paths <- getArgs()
+      each(paths)
+    }
+  }
+}

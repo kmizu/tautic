@@ -28,6 +28,9 @@ object Host {
     case DeleteFile(path: String)
     case ListFiles(path: String)
     case ReadBytes(path: String)
+    // The lines from the byte `start` on, until they have `count` bytes or more. The reply begins
+    // with the place where the next line starts. It has no lines at the end of the file.
+    case ReadLines(path: String, start: BigInt, count: BigInt)
     case WriteBytes(path: String, bytes: Bytes)
     case RandomBytes(count: BigInt)
     case Connect(host: String, port: BigInt, timeout: BigInt)
@@ -39,6 +42,13 @@ object Host {
     case Ready(reading: List[BigInt], writing: List[BigInt], timeout: BigInt)
     case Close(socket: BigInt)
     case StartTls(connection: BigInt, host: String, roots: String, timeout: BigInt)
+    // Returns the number of a socket at once. Then the runtime connects and, if `secure`, starts TLS, all
+    // within `timeout`. Until that is over, only `Ready`, `Dialed` and `Close` take the number. In the
+    // sockets to write of `Ready`, it is ready when the connection exists or has failed.
+    case Dial(host: String, port: BigInt, secure: Bool, roots: String, timeout: BigInt)
+    // The address of the other side. The failure "pending" says that `Dial` still works. Any other one
+    // is why there is no connection. It closes the socket, so that it comes only once.
+    case Dialed(socket: BigInt)
     case Run(program: String, args: List[String], input: Bytes, env: List[String], directory: String, timeout: BigInt)
     case CallC(function: String, args: List[CValue])
   }

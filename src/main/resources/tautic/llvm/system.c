@@ -23,6 +23,8 @@ typedef CONDITION_VARIABLE taut_cond;
 #define TAUT_THREAD unsigned __stdcall
 #define GETC(f) _fgetc_nolock(f)
 #define READ(f, to, n) _read(_fileno(f), to, n)
+/* Moves to a place. 0 if that works. Only for files that READ reads. */
+#define SEEK(f, at) (_lseeki64(_fileno(f), at, SEEK_SET) < 0)
 #else
 #include <dirent.h>
 #include <pthread.h>
@@ -40,6 +42,7 @@ typedef pthread_cond_t taut_cond;
 #define TAUT_THREAD void *
 #define GETC(f) getc_unlocked(f)
 #define READ(f, to, n) read(fileno(f), to, n)
+#define SEEK(f, at) (lseek(fileno(f), at, SEEK_SET) < 0)
 #endif
 
 /* Recursion depth follows the size of the data, so every thread that runs the program
@@ -54,6 +57,14 @@ static int taut_spawn(taut_thread *t, TAUT_THREAD (*run)(void *), void *arg, siz
   int ok = !pthread_attr_setstacksize(&attr, stack) && !pthread_create(t, &attr, run, arg);
   pthread_attr_destroy(&attr);
   return ok;
+#endif
+}
+/* Lets a thread end by itself. The end of the program does not wait for it. */
+static void taut_detach(taut_thread t) {
+#ifdef _WIN32
+  CloseHandle(t);
+#else
+  pthread_detach(t);
 #endif
 }
 static void taut_join(taut_thread t) {

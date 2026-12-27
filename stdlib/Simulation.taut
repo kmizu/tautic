@@ -32,6 +32,9 @@ object Simulation {
   /** One connection, seen from the program. `taken` counts the bytes that the program has read. */
   case class SimTalk(socket: BigInt, peer: String, answer: Bytes => Bytes, sent: Bytes, taken: BigInt)
 
+  /** A connection that the program has dialed, with the answer to `Dialed`. */
+  case class SimDial(socket: BigInt, answer: HostReply)
+
   case class SimWorld(
     args: List[String],
     stdin: List[String],
@@ -49,11 +52,12 @@ object Simulation {
     listeners: List[Listener],
     open: List[SimTalk],
     closed: List[SimTalk],
+    dials: List[SimDial],
     nextSocket: BigInt
   )
 
   /** Without arguments, input, files or other computers. Change what a test needs with `copy`. */
-  def simWorld: SimWorld = { SimWorld([], [], [], 0, [], [], [], [], [], [], "", "", 0, [], [], [], 1) }
+  def simWorld: SimWorld = { SimWorld([], [], [], 0, [], [], [], [], [], [], "", "", 0, [], [], [], [], 1) }
 
   /** A client that sends a text and then nothing more. */
   def simClient(port: BigInt, borrow text: String): SimClient = { SimClient(port, textBytes(text)) }
@@ -247,6 +251,63 @@ object Simulation {
     }
   }
 
+  def simDialOf(borrow dials: List[SimDial], socket: BigInt): Option[HostReply] = {
+    dials match {
+      case [] => Option.None
+      case SimDial.Mk(id, answer) :: rest => if (id == socket) Option.Some(answer.clone) else simDialOf(rest, socket)
+    }
+  }
+
+  def simWithoutDial(own dials: List[SimDial], socket: BigInt): List[SimDial] = {
+    dials match {
+      case [] => []
+      case dial :: rest => if (dial.socket == socket) rest else dial :: simWithoutDial(rest, socket)
+    }
+  }
+
+  // The answer for a number without a connection or a listener.
+  def simAbsent(own world: SimWorld, socket: BigInt): SimStep = {
+    simDialOf(world.dials, socket) match {
+      case Option.None => simFails(world, "closed")
+      case Option.Some(_) => simFails(world, "failed")
+    }
+  }
+
+  // The connection exists or has failed at once, but only `Dialed` tells.
+  def simDial(own world: SimWorld, borrow host: String, port: BigInt): SimStep = {
+    val socket = world.nextSocket
+    val reply = HostReply.Texts([bigIntToString(socket)])
+    if (port == 0 || !simPortAllowed(host, port)) simFails(world, "invalid")
+    else simPeerAt(world.peers, host, port) match {
+      case Option.None => {
+        val dials = SimDial(socket, HostReply.Failed("refused")) :: world.dials.clone
+        SimStep.Reply(reply, world.copy(dials = dials, nextSocket = socket + 1))
+      }
+      case Option.Some(SimPeer.Mk(name, _, answer)) => {
+        val dials = SimDial(socket, HostReply.Texts([name.clone])) :: world.dials.clone
+        val talks = world.open.clone ++ [SimTalk(socket, name, answer, bytesEmpty, 0)]
+        SimStep.Reply(reply, world.copy(open = talks, dials = dials, nextSocket = socket + 1))
+      }
+    }
+  }
+
+  def simDialed(own world: SimWorld, socket: BigInt): SimStep = {
+    simDialOf(world.dials, socket) match {
+      case Option.Some(HostReply.Failed(reason)) => {
+        val dials = simWithoutDial(world.dials.clone, socket)
+        simFails(world.copy(dials = dials), reason)
+      }
+      case Option.Some(answer) => SimStep.Reply(answer, world)
+      case Option.None => simTalkOf(world.open, socket) match {
+        case Option.Some(_) => simFails(world, "failed")
+        case Option.None => simListenerOf(world.listeners, socket) match {
+          case Option.Some(_) => simFails(world, "failed")
+          case Option.None => simFails(world, "closed")
+        }
+      }
+    }
+  }
+
   def simListen(own world: SimWorld, borrow host: String, port: BigInt): SimStep = {
     val socket = world.nextSocket
     val chosen = if (port == 0) 49151 + socket else port
@@ -260,7 +321,7 @@ object Simulation {
 
   def simAccept(own world: SimWorld, socket: BigInt, timeout: BigInt): SimStep = {
     simListenerOf(world.listeners, socket) match {
-      case Option.None => simFails(world, "closed")
+      case Option.None => simAbsent(world, socket)
       case Option.Some(port) => simClientFor(world.clients, port) match {
         case Option.None => simWait(world, timeout, HostReply.Failed("timeout"))
         case Option.Some(SimClient.Mk(_, sends)) => {
@@ -275,7 +336,7 @@ object Simulation {
   def simReceive(own world: SimWorld, socket: BigInt, limit: BigInt): SimStep = {
     if (limit < 1) simFails(world, "invalid")
     else simTalkOf(world.open, socket) match {
-      case Option.None => simFails(world, "closed")
+      case Option.None => simAbsent(world, socket)
       case Option.Some(SimTalk.Mk(id, peer, answer, sent, taken)) => {
         val part = bytesSlice(answer(sent.clone), taken, taken + minBigInt(limit, 65536))
         val count = bytesSize(part)
@@ -287,7 +348,7 @@ object Simulation {
 
   def simSend(own world: SimWorld, socket: BigInt, borrow bytes: Bytes, own reply: HostReply): SimStep = {
     simTalkOf(world.open, socket) match {
-      case Option.None => simFails(world, "closed")
+      case Option.None => simAbsent(world, socket)
       case Option.Some(SimTalk.Mk(id, peer, answer, sent, taken)) => {
         val talks = simChangeTalk(world.open.clone, SimTalk(id, peer, answer, bytesConcat(sent, bytes), taken))
         SimStep.Reply(reply, world.copy(open = talks))
@@ -299,11 +360,18 @@ object Simulation {
     simTalkOf(world.open, socket) match {
       case Option.Some(talk) => {
         val open = simWithoutTalk(world.open.clone, socket)
+        val dials = simWithoutDial(world.dials.clone, socket)
         val closed = world.closed.clone ++ [talk]
-        SimStep.Reply(replyDone, world.copy(open = open, closed = closed))
+        SimStep.Reply(replyDone, world.copy(open = open, closed = closed, dials = dials))
       }
       case Option.None => simListenerOf(world.listeners, socket) match {
-        case Option.None => simFails(world, "closed")
+        case Option.None => simDialOf(world.dials, socket) match {
+          case Option.None => simFails(world, "closed")
+          case Option.Some(_) => {
+            val dials = simWithoutDial(world.dials.clone, socket)
+            SimStep.Reply(replyDone, world.copy(dials = dials))
+          }
+        }
         case Option.Some(_) => {
           val listeners = simWithoutListener(world.listeners.clone, socket)
           SimStep.Reply(replyDone, world.copy(listeners = listeners))
@@ -398,6 +466,37 @@ object Simulation {
     }
   }
 
+  // A line from its bytes in reverse order. At the end of a file, a last \r belongs to the line.
+  def simLine(own back: List[BigInt], ended: Bool): Option[String] = {
+    back match {
+      case [] => Option.Some[String]("")
+      case x :: rest => bytesText(bytesOf(reversed[BigInt](if (ended && x == 13) rest else x :: rest)))
+    }
+  }
+
+  // The answer to ReadLines. `back` has the bytes of the current line and `found` the lines before it, both
+  // in reverse order. `at` is the place of the next byte.
+  def simLines(own items: List[BigInt], own back: List[BigInt], at: BigInt, stop: BigInt, own found: List[String]): Option[List[String]] = {
+    items match {
+      case [] => back match {
+        case [] => Option.Some[List[String]](bigIntToString(at) :: reversed[String](found))
+        case x :: more => simLine(x :: more, false) match {
+          case Option.None => Option.None[List[String]]
+          case Option.Some(line) => Option.Some[List[String]](bigIntToString(at) :: reversed[String](line :: found))
+        }
+      }
+      case x :: rest =>
+        if (x == 0) Option.None[List[String]]
+        else if (x == 10) simLine(back, true) match {
+          case Option.None => Option.None[List[String]]
+          case Option.Some(line) =>
+            if (stop <= at + 1) Option.Some[List[String]](bigIntToString(at + 1) :: reversed[String](line :: found))
+            else simLines(rest, [], at + 1, stop, line :: found)
+        }
+        else simLines(rest, x :: back, at + 1, stop, found)
+    }
+  }
+
   /** What the simulated computer answers. It has no C functions, and its files contain text. */
   def simHost(own world: SimWorld, own op: HostOp): SimStep = {
     op match {
@@ -437,6 +536,15 @@ object Simulation {
         case Option.None => simFails(world, "failed")
         case Option.Some(text) => SimStep.Reply(HostReply.Data(textBytes(text)), world)
       }
+      case HostOp.ReadLines(path, start, count) => simFind(world.files, path) match {
+        case Option.None => simFails(world, "failed")
+        case Option.Some(text) =>
+          if (start < 0 || count < 1) simFails(world, "invalid")
+          else simLines(listDrop[BigInt](start, bytesToList(textBytes(text))), [], start, start + count, []) match {
+            case Option.None => simFails(world, "failed")
+            case Option.Some(lines) => SimStep.Reply(HostReply.Texts(lines), world)
+          }
+      }
       case HostOp.WriteBytes(path, bytes) => bytesText(bytes) match {
         case Option.None => simFails(world, "unavailable")
         case Option.Some(text) => simWrites(world, path, text)
@@ -445,6 +553,8 @@ object Simulation {
         if (count < 0 || 65536 < count) simFails(world, "invalid")
         else SimStep.Reply(HostReply.Data(bytesOf(simCounting(bigIntToNat(count), []))), world)
       case HostOp.Connect(host, port, _) => simConnect(world, host, port)
+      case HostOp.Dial(host, port, _, _, _) => simDial(world, host, port)
+      case HostOp.Dialed(socket) => simDialed(world, socket)
       case HostOp.Listen(host, port) => simListen(world, host, port)
       case HostOp.Accept(socket, timeout) => simAccept(world, socket, timeout)
       case HostOp.Receive(socket, limit, _) => simReceive(world, socket, limit)
@@ -460,6 +570,11 @@ object Simulation {
       case _ => simFails(world, "unavailable")
     }
   }
+
+  // The second part of a file begins where the first one ended.
+  property simLinesFirstPart: simLines(bytesToList(textBytes("é\r\nb\n\nc")), [], 0, 1, []) === Option.Some(["4", "é"]) = by { refl }
+  property simLinesNextPart: simLines(bytesToList(textBytes("b\n\nc")), [], 4, 7, []) === Option.Some(["7", "b", ""]) = by { refl }
+  property simLinesLastPart: simLines(bytesToList(textBytes("c")), [], 7, 9, []) === Option.Some(["8", "c"]) = by { refl }
 
   property deniedFileStays(world: SimWorld, path: String, text: String, denied: simCanWrite(world, path) === false):
     simWrite(world, path, text) === world = by {

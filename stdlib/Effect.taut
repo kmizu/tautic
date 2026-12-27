@@ -63,6 +63,7 @@ object Effect {
       case HostOp.DeleteFile(_) => FileSys
       case HostOp.ListFiles(_) => FileSys
       case HostOp.ReadBytes(_) => FileSys
+      case HostOp.ReadLines(_, _, _) => FileSys
       case HostOp.WriteBytes(_, _) => FileSys
       case HostOp.RandomBytes(_) => Process
       case HostOp.Connect(_, _, _) => Network
@@ -74,6 +75,8 @@ object Effect {
       case HostOp.Ready(_, _, _) => Network
       case HostOp.Close(_) => Network
       case HostOp.StartTls(_, _, _, _) => Network
+      case HostOp.Dial(_, _, _, _, _) => Network
+      case HostOp.Dialed(_) => Network
       case HostOp.Run(_, _, _, _, _, _) => Execute
       case HostOp.CallC(_, _) => Native
     }
@@ -463,6 +466,43 @@ object Effect {
       loopTimes[E, S](62, state, step, (last: S) => Eff.Pure[E, Option[S]](Option.Some[S](last))),
       (end: Option[S]) => Eff.Pure[E, Unit](Unit.Mk)
     )
+  }
+
+  // Folds the lines in `lines`, unless `step` gives None for one of them.
+  def foldEach[S](own lines: List[String], own state: S, step: S => String => Option[S]): Option[S] = {
+    lines match {
+      case [] => Option.Some[S](state)
+      case line :: rest => step(state)(line) match {
+        case Option.None => Option.None[S]
+        case Option.Some(after) => foldEach[S](rest, after, step)
+      }
+    }
+  }
+
+  // Folds up to 2^level parts of a file. `next` receives the place after them and the state.
+  def foldParts[E, S](ev: HasEff[FileSys](E), level: Nat, own path: String, start: BigInt, own state: S, step: S => String => Option[S],
+    next: BigInt => S => Eff[E, Option[S]]): Eff[E, Option[S]] = {
+    level match {
+      case Nat.Zero => Eff.Host[E, Option[S]](HostOp.ReadLines(path, start, 262144), ev, (r: HostReply) => replyTexts(r) match {
+        case Option.Some(List.Cons(after, lines)) => lines match {
+          case [] => Eff.Pure[E, Option[S]](Option.Some[S](state))
+          case _ :: _ => foldEach[S](lines, state, step) match {
+            case Option.None => Eff.Pure[E, Option[S]](Option.None[S])
+            case Option.Some(last) => next(strToBigInt(after))(last)
+          }
+        }
+        case _ => Eff.Pure[E, Option[S]](Option.None[S])
+      })
+      case Nat.Succ(less) => foldParts[E, S](ev, less, path.clone, start, state, step.clone,
+        (after: BigInt) => (last: S) => foldParts[E, S](ev, less, path, after, last, step, next))
+    }
+  }
+
+  // Combines the lines of a text file from the first to the last, starting with `state`. The file can
+  // be larger than the memory. None if it cannot be read, is not UTF-8, or `step` gives None.
+  def foldFile[E, S](own path: String, own state: S, step: S => String => Option[S]): Eff[E, Option[S]]
+    requires (HasEff[FileSys](E)) = {
+    foldParts[E, S](prove, 62, path, 0, state, step, (_: BigInt) => (last: S) => Eff.Pure[E, Option[S]](Option.Some[S](last)))
   }
 
   // =========================================================================

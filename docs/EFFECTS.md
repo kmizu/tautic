@@ -148,6 +148,7 @@ These operations exist in `Effect.taut` and, without the type argument, in `AppI
 | `deleteFile[E](path)` | `FileSys` | Deletes a file or an empty directory. |
 | `listFiles[E](path)` | `FileSys` | `Option[List[String]]`: the names in a directory, sorted |
 | `readBytes[E](path)` | `FileSys` | `Option[Bytes]`: the content of a file that need not be text |
+| `foldFile[E, S](path, state, step)` | `FileSys` | `Option[S]`: combines the lines of a file of any size. [Details](#folding-a-file-of-any-size) |
 | `writeBytes[E](path, bytes)` | `FileSys` | Replaces the content of a file. Creates the file and its directories if needed. |
 | `randomBytes[E](count)` | `Process` | `Option[Bytes]`: up to 65536 unpredictable bytes, fit for keys |
 
@@ -184,6 +185,35 @@ A loop without a known end needs no `partial def` if it uses `loopIO(state, step
 They work in `tautic run`, LLVM output and JARs. `tautic compile` refuses a program that uses them with `--backend native`, `c` or `wasm`. In proofs, `effWP` covers every possible reply. `runEffect` knows no environment variables, clock or directories. Use [a simulated computer](#simulating-a-whole-computer) for programs that need them.
 
 Functions of C libraries are operations too. See [Calling C functions](C_FUNCTIONS.md).
+
+### Folding a file of any size
+
+`foldFile(path, state, step)` passes the lines of a file to `step`, one after the other, with a state of any type, such as a dictionary, a number or a record. It keeps only about 256 KB of the file and the longest line in memory.
+
+```tautic
+import Prelude.*
+import List.*
+import Dict.*
+import AppIO.*
+
+def tally(own seen: Dict[BigInt], own line: String): Option[Dict[BigInt]] = {
+  Option.Some(dictUpdate(seen, line, 1z, (n: BigInt) => n + 1))
+}
+def main: AppIO[Unit] = {
+  do {
+    val found <- foldFile("words.txt", dictEmpty[BigInt], (seen: Dict[BigInt]) => (line: String) => tally(seen, line))
+    printLine(found match {
+      case Option.None => "cannot read words.txt"
+      case Option.Some(counts) => bigIntToString(dictSize(counts))
+    })
+  }
+}
+```
+
+- `step` returns `Some` with the next state, or `None` to stop. The result is `None` if `step` stops, or if the file cannot be read or is not UTF-8 without NUL.
+- Lines end with LF or CRLF. The last line may have no end.
+- The file is opened again for each part, so another program must not change it meanwhile.
+- `foldLines` works the same way for a state that is a `String`. It opens the file once, and `runEffect` can simulate it.
 
 ## Running other programs
 

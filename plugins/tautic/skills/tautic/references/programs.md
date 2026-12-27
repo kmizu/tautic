@@ -48,6 +48,7 @@ object LineCount {
 - Also `readInput: AppIO[Option[String]]` (None at the end of input), `printError(text)`, `setExitCode(code)`, `getEnv(name)`, `currentMillis`, `sleepMillis(millis)`, `appendFile(path, text)`, `deleteFile(path)`, `listFiles(path): AppIO[Option[List[String]]]`. They need `--backend llvm` or `jvm`, or the default backend.
 - Keep decisions in pure functions and leave only input and output in `AppIO`. Then the pure part can have properties.
 - For streams, atomic file replacement and parallel jobs, use `Effect.*`, `Resources.*` and `CheckedTasks.*`. Look at them with `search` and `module`.
+- Large text files: `foldFile(path, state, (s: S) => (line: String) => Option.Some(next)): AppIO[Option[S]]` reads line by line with a state of any type, such as a `Dict`. None from the function stops.
 - Files that are not text: `readBytes(path): AppIO[Option[Bytes]]`, `writeBytes(path, bytes): AppIO[Bool]`. Also `randomBytes(count)`. Import `Bytes.*` for `bytesSize`, `bytesGet`, `bytesSlice`, `textBytes`, `bytesText`.
 - TCP, HTTP, PostgreSQL, SQLite and C libraries: see the page `services`.
 

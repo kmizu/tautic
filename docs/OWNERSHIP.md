@@ -69,7 +69,7 @@ The check infers a lot, so the proof does not cover it directly. Its output is c
 - no block is freed twice
 - when a program (a function without parameters) returns, the only blocks left are those of its result
 
-`sbt verifyLean` runs the second checker on the standard library and the examples. It accepts all 1,607 functions that the proof covers, and Scala and Lean agree on these and on thousands of altered copies, about half of which break a rule.
+`sbt verifyLean` runs the second checker on the standard library and the examples. It accepts all functions that the proof covers, more than 1,600, and Scala and Lean agree on these and on thousands of altered copies, about half of which break a rule.
 
 The proof does not cover everything yet:
 
