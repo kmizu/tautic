@@ -71,9 +71,9 @@ sbt "run studio"
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-def doubleValue(number: Nat): Nat = {
+def doubleValue(number: BigUInt): BigUInt = {
   number + number
 }
 
@@ -92,13 +92,13 @@ Tautic은 성질에 따라 여러 증명 방식을 지원합니다.
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
 property twoPlusTwo: 2 + 2 === 4 = by {
   refl
 }
 
-property rearrange(first: Nat, second: Nat, third: Nat):
+property rearrange(first: BigUInt, second: BigUInt, third: BigUInt):
   (first + second) + (third + 0) === third + (second + first) = by {
   arith
 }
@@ -110,7 +110,7 @@ property rearrange(first: Nat, second: Nat, third: Nat):
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 import List.*
 
 property lengthThreeWay[Element](first: List[Element], second: List[Element], third: List[Element]):
@@ -127,9 +127,9 @@ property lengthThreeWay[Element](first: List[Element], second: List[Element], th
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-property addZeroRightDemo(value: Nat): value + 0 === value = by {
+property addZeroRightDemo(value: BigUInt): value + 0 === value = by {
   induction(value) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -146,9 +146,9 @@ property addZeroRightDemo(value: Nat): value + 0 === value = by {
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-property helpMe(left: Nat, right: Nat): left + right === right + left = by {
+property helpMe(left: BigUInt, right: BigUInt): left + right === right + left = by {
   ?todo
 }
 ```

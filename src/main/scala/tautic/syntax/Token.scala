@@ -36,6 +36,8 @@ enum TokenKind {
   case Ident(name: String)
   case TypeLevel(level: Int) // Type0, Type1, Type2, ...
   case IntLit(value: Int)
+  /** Digits without a suffix that do not fit into an `Int`. */
+  case LargeLit(value: BigInt)
   case ZLit(value: BigInt)
   /** `1.25` is 125 times ten to the power of -2. */
   case FloatLit(digits: BigInt, power: Int)

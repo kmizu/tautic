@@ -1,6 +1,6 @@
 object WellFounded {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
 
   // Constructive accessibility predicate in Prop (CIC subsingleton: eliminates into Type and erases completely!)
@@ -11,15 +11,15 @@ object WellFounded {
     ): Acc[Domain, Rel](current)
   }
 
-  // Strict less-than relation on Nat (reflected via boolean blt, computes by refl!)
-  def Lt(lower: Nat, upper: Nat): Prop = {
+  // Strict less-than relation on BigUInt (reflected via boolean blt, computes by refl!)
+  def Lt(lower: BigUInt, upper: BigUInt): Prop = {
     blt(lower, upper) === true
   }
 
   property eqSubstLt(
-    smaller: Nat,
-    left: Nat,
-    right: Nat,
+    smaller: BigUInt,
+    left: BigUInt,
+    right: BigUInt,
     ltProof: Lt(smaller, left),
     eqProof: left === right
   ): Lt(smaller, right) = by {
@@ -31,8 +31,8 @@ object WellFounded {
   // Boolean Ordering & Arithmetic Properties (100% Axiom-Free)
   // =========================================================================
 
-  property bleTrans(first: Nat):
-    forall (second: Nat, third: Nat) =>
+  property bleTrans(first: BigUInt):
+    forall (second: BigUInt, third: BigUInt) =>
       (ble(first, second) === true) => (ble(second, third) === true) => (ble(first, third) === true) = by {
     induction(first) {
       case Zero => {
@@ -64,8 +64,8 @@ object WellFounded {
     }
   }
 
-  property bleStepRight(lower: Nat):
-    forall (upper: Nat) => (ble(lower, upper) === true) => (ble(lower, Nat.Succ(upper)) === true) = by {
+  property bleStepRight(lower: BigUInt):
+    forall (upper: BigUInt) => (ble(lower, upper) === true) => (ble(lower, BigUInt.Succ(upper)) === true) = by {
     induction(lower) {
       case Zero => {
         intros(upper, h)
@@ -89,14 +89,14 @@ object WellFounded {
   }
 
   @wf
-  property ltSelfSucc(value: Nat): Lt(value, Nat.Succ(value)) = by {
+  property ltSelfSucc(value: BigUInt): Lt(value, BigUInt.Succ(value)) = by {
     unfold(Lt)
     unfold(blt)
     simp
   }
 
   @wf
-  property ltOfLeSucc(lower: Nat, upper: Nat, leProof: ble(lower, upper) === true): Lt(lower, Nat.Succ(upper)) = by {
+  property ltOfLeSucc(lower: BigUInt, upper: BigUInt, leProof: ble(lower, upper) === true): Lt(lower, BigUInt.Succ(upper)) = by {
     unfold(Lt)
     unfold(blt)
     simp
@@ -104,7 +104,7 @@ object WellFounded {
   }
 
   // =========================================================================
-  // Well-Foundedness of (Nat, Lt) — 100% Axiom-Free!
+  // Well-Foundedness of (BigUInt, Lt) — 100% Axiom-Free!
   // =========================================================================
 
   def absurdProp[Result: Prop](contradictionProof: False): Result = {
@@ -113,22 +113,22 @@ object WellFounded {
   }
 
   // Transparent (computational) accessibility proof so NbE computes well-founded functions!
-  def accNatHelper(bound: Nat):
-    forall (value: Nat) => (ble(value, bound) === true) => Acc[Nat, Lt](value) = {
+  def accBigUIntHelper(bound: BigUInt):
+    forall (value: BigUInt) => (ble(value, bound) === true) => Acc[BigUInt, Lt](value) = {
     by {
       induction(bound) {
         case Zero => {
           intros(value, leZero)
           exact(
-            Acc.Intro[Nat, Lt](
+            Acc.Intro[BigUInt, Lt](
               value,
-              (smaller: Nat, ltProof: Lt(smaller, value)) =>
-                absurdProp[Acc[Nat, Lt](smaller)](
+              (smaller: BigUInt, ltProof: Lt(smaller, value)) =>
+                absurdProp[Acc[BigUInt, Lt](smaller)](
                   trueIsNotFalse(
                     eqSym(
-                      ble(Nat.Succ(smaller), 0),
+                      ble(BigUInt.Succ(smaller), 0),
                       true,
-                      bleTrans(Nat.Succ(smaller), value, 0, ltProof, leZero)
+                      bleTrans(BigUInt.Succ(smaller), value, 0, ltProof, leZero)
                     )
                   )
                 )
@@ -138,10 +138,10 @@ object WellFounded {
         case Succ(predBound, ih) => {
           intros(value, leSucc)
           exact(
-            Acc.Intro[Nat, Lt](
+            Acc.Intro[BigUInt, Lt](
               value,
-              (smaller: Nat, ltProof: Lt(smaller, value)) =>
-                ih(smaller, bleTrans(Nat.Succ(smaller), value, Nat.Succ(predBound), ltProof, leSucc))
+              (smaller: BigUInt, ltProof: Lt(smaller, value)) =>
+                ih(smaller, bleTrans(BigUInt.Succ(smaller), value, BigUInt.Succ(predBound), ltProof, leSucc))
             )
           )
         }
@@ -149,40 +149,40 @@ object WellFounded {
     }
   }
 
-  def natWf(value: Nat): Acc[Nat, Lt](value) = {
-    accNatHelper(value, value, bleRefl(value))
+  def bigUIntWf(value: BigUInt): Acc[BigUInt, Lt](value) = {
+    accBigUIntHelper(value, value, bleRefl(value))
   }
 
-  // Strong induction principle on Nat derived directly from natWf (0 axioms!)
-  def natStrongIndAux(
-    predicate: Nat => Prop,
-    step: (current: Nat) => ((smaller: Nat) => Lt(smaller, current) => predicate(smaller)) => predicate(current),
-    target: Nat,
-    acc: Acc[Nat, Lt](target)
+  // Strong induction principle on BigUInt derived directly from bigUIntWf (0 axioms!)
+  def bigUIntStrongIndAux(
+    predicate: BigUInt => Prop,
+    step: (current: BigUInt) => ((smaller: BigUInt) => Lt(smaller, current) => predicate(smaller)) => predicate(current),
+    target: BigUInt,
+    acc: Acc[BigUInt, Lt](target)
   ): predicate(target) = {
     acc match {
       case Acc.Intro(current, inv) =>
         step(
           current,
-          (smaller: Nat, ltProof: Lt(smaller, current)) =>
-            natStrongIndAux(predicate, step, smaller, inv(smaller, ltProof))
+          (smaller: BigUInt, ltProof: Lt(smaller, current)) =>
+            bigUIntStrongIndAux(predicate, step, smaller, inv(smaller, ltProof))
         )
     }
   }
 
-  property natStrongInd(
-    predicate: Nat => Prop,
-    step: (current: Nat) => ((smaller: Nat) => Lt(smaller, current) => predicate(smaller)) => predicate(current),
-    target: Nat
+  property bigUIntStrongInd(
+    predicate: BigUInt => Prop,
+    step: (current: BigUInt) => ((smaller: BigUInt) => Lt(smaller, current) => predicate(smaller)) => predicate(current),
+    target: BigUInt
   ): predicate(target) = {
-    natStrongIndAux(predicate, step, target, natWf(target))
+    bigUIntStrongIndAux(predicate, step, target, bigUIntWf(target))
   }
 
   // =========================================================================
   // Decrease Properties for Subtraction, Halving, and List.filter (0 Axioms)
   // =========================================================================
 
-  property subLeSelf(left: Nat): forall (right: Nat) => ble(left - right, left) === true = by {
+  property subLeSelf(left: BigUInt): forall (right: BigUInt) => ble(left - right, left) === true = by {
     induction(left) {
       case Zero => {
         intro(right)
@@ -205,8 +205,8 @@ object WellFounded {
 
   @wf
   property subLtSelf(
-    dividend: Nat,
-    divisor: Nat,
+    dividend: BigUInt,
+    divisor: BigUInt,
     divisorNotZero: beq(divisor, 0) === false,
     notLess: blt(dividend, divisor) === false
   ): Lt(dividend - divisor, dividend) = by {
@@ -235,16 +235,16 @@ object WellFounded {
     }
   }
 
-  def half(value: Nat): Nat = {
+  def half(value: BigUInt): BigUInt = {
     value match {
-      case Nat.Zero => Nat.Zero
-      case Nat.Succ(Nat.Zero) => Nat.Zero
-      case Nat.Succ(Nat.Succ(rest)) => Nat.Succ(half(rest))
+      case BigUInt.Zero => BigUInt.Zero
+      case BigUInt.Succ(BigUInt.Zero) => BigUInt.Zero
+      case BigUInt.Succ(BigUInt.Succ(rest)) => BigUInt.Succ(half(rest))
     }
   }
 
-  property halfLeSelf(value: Nat): ble(half(value), value) === true = by {
-    apply(natStrongInd((n: Nat) => ble(half(n), n) === true))
+  property halfLeSelf(value: BigUInt): ble(half(value), value) === true = by {
+    apply(bigUIntStrongInd((n: BigUInt) => ble(half(n), n) === true))
     intro(n)
     cases(n) {
       case Zero => {
@@ -260,7 +260,7 @@ object WellFounded {
           case Succ(rest) => {
             intro(ih)
             simp
-            exact(bleStepRight(half(rest), rest, ih(rest, bleStepRight(Nat.Succ(rest), Nat.Succ(rest), bleRefl(Nat.Succ(rest))))))
+            exact(bleStepRight(half(rest), rest, ih(rest, bleStepRight(BigUInt.Succ(rest), BigUInt.Succ(rest), bleRefl(BigUInt.Succ(rest))))))
           }
         }
       }
@@ -268,7 +268,7 @@ object WellFounded {
   }
 
   @wf
-  property halfLtSelf(value: Nat, notZero: beq(value, 0) === false): Lt(half(value), value) = by {
+  property halfLtSelf(value: BigUInt, notZero: beq(value, 0) === false): Lt(half(value), value) = by {
     revert(notZero)
     cases(value) {
       case Zero => {
@@ -320,36 +320,36 @@ object WellFounded {
   // Practical Well-Founded Functions (0 Axioms, Fuel-Free!)
   // =========================================================================
 
-  def divNat(dividend: Nat, divisor: Nat): Nat = {
+  def divBigUInt(dividend: BigUInt, divisor: BigUInt): BigUInt = {
     if (divisor == 0) {
       0
     } else {
       if (dividend < divisor) {
         0
       } else {
-        1 + divNat(dividend - divisor, divisor)
+        1 + divBigUInt(dividend - divisor, divisor)
       }
     }
   } termination_by {
     dividend
   }
 
-  def modNat(dividend: Nat, divisor: Nat): Nat = {
+  def modBigUInt(dividend: BigUInt, divisor: BigUInt): BigUInt = {
     if (divisor == 0) {
       0
     } else {
       if (dividend < divisor) {
         dividend
       } else {
-        modNat(dividend - divisor, divisor)
+        modBigUInt(dividend - divisor, divisor)
       }
     }
   } termination_by {
     dividend
   }
 
-  property bleAddLeft(offset: Nat):
-    forall (lower: Nat, upper: Nat) =>
+  property bleAddLeft(offset: BigUInt):
+    forall (lower: BigUInt, upper: BigUInt) =>
       (ble(lower, upper) === true) => (ble(offset + lower, offset + upper) === true) = by {
     induction(offset) {
       case Zero => {
@@ -364,8 +364,8 @@ object WellFounded {
     }
   }
 
-  property ltAddLeft(offset: Nat):
-    forall (lower: Nat, upper: Nat) => Lt(lower, upper) => Lt(offset + lower, offset + upper) = by {
+  property ltAddLeft(offset: BigUInt):
+    forall (lower: BigUInt, upper: BigUInt) => Lt(lower, upper) => Lt(offset + lower, offset + upper) = by {
     induction(offset) {
       case Zero => {
         intros(lower, upper, ltProof)
@@ -378,15 +378,15 @@ object WellFounded {
     }
   }
 
-  property ltAddRight(lower: Nat, upper: Nat, offset: Nat, ltProof: Lt(lower, upper)):
+  property ltAddRight(lower: BigUInt, upper: BigUInt, offset: BigUInt, ltProof: Lt(lower, upper)):
     Lt(lower + offset, upper + offset) = by {
     rewrite(addComm(lower, offset))
     rewrite(addComm(upper, offset))
     exact(ltAddLeft(offset, lower, upper, ltProof))
   }
 
-  property bltAsymFalse(left: Nat):
-    forall (right: Nat) => (blt(left, right) === true) => (blt(right, left) === false) = by {
+  property bltAsymFalse(left: BigUInt):
+    forall (right: BigUInt) => (blt(left, right) === true) => (blt(right, left) === false) = by {
     induction(left) {
       case Zero => {
         intro(right)
@@ -419,8 +419,8 @@ object WellFounded {
 
   @wf
   property gcdStepRight(
-    left: Nat,
-    right: Nat,
+    left: BigUInt,
+    right: BigUInt,
     leftNotZero: beq(left, 0) === false,
     leftLtRight: blt(left, right) === true
   ): Lt(left + (right - left), left + right) = by {
@@ -429,15 +429,15 @@ object WellFounded {
 
   @wf
   property gcdStepLeft(
-    left: Nat,
-    right: Nat,
+    left: BigUInt,
+    right: BigUInt,
     rightNotZero: beq(right, 0) === false,
     notLeftLtRight: blt(left, right) === false
   ): Lt((left - right) + right, left + right) = by {
     exact(ltAddRight(left - right, left, right, subLtSelf(left, right, rightNotZero, notLeftLtRight)))
   }
 
-  def gcd(left: Nat, right: Nat): Nat = {
+  def gcd(left: BigUInt, right: BigUInt): BigUInt = {
     if (left == 0) {
       right
     } else {
@@ -455,12 +455,12 @@ object WellFounded {
     left + right
   }
 
-  def quickSort(own items: List[Nat]): List[Nat] = {
+  def quickSort(own items: List[BigUInt]): List[BigUInt] = {
     items match {
       case [] => []
       case pivot :: rest => {
-        val smaller = filter((elem: Nat) => elem <= pivot, rest.clone)
-        val larger = filter((elem: Nat) => pivot < elem, rest)
+        val smaller = filter((elem: BigUInt) => elem <= pivot, rest.clone)
+        val larger = filter((elem: BigUInt) => pivot < elem, rest)
         quickSort(smaller) ++ (pivot :: quickSort(larger))
       }
     }

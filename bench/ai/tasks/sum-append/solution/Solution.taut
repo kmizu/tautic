@@ -1,15 +1,15 @@
 import Prelude.*
-import Nat.*
+import BigUInt.*
 import List.*
 
-def total(items: List[Nat]): Nat = {
+def total(items: List[BigUInt]): BigUInt = {
   items match {
     case [] => 0
     case head :: tail => head + total(tail)
   }
 }
 
-property totalAppend(xs: List[Nat], ys: List[Nat]): total(xs ++ ys) === total(xs) + total(ys) = by {
+property totalAppend(xs: List[BigUInt], ys: List[BigUInt]): total(xs ++ ys) === total(xs) + total(ys) = by {
   induction(xs) {
     case Nil => { refl }
     case Cons(head, tail, ih) => {

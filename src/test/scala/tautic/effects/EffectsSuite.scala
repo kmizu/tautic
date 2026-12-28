@@ -116,22 +116,22 @@ class EffectsSuite extends FunSuite {
       """import Prelude.*
         |import List.*
         |import Effect.*
-        |def output(n: Nat): Unit + Console! = {
+        |def output(n: BigUInt): Unit + Console! = {
         |  n match {
-        |    case Nat.Zero => pure[Console, Unit](Unit.Mk)
-        |    case Nat.Succ(rest) => do {
+        |    case BigUInt.Zero => pure[Console, Unit](Unit.Mk)
+        |    case BigUInt.Succ(rest) => do {
         |      printLine[Console]("line")
         |      output(rest)
         |    }
         |  }
         |}
-        |def bench(n: Nat): List[String] = { runEffect[Console, Unit](output(n), emptyWorld).world.stdout }
+        |def bench(n: BigUInt): List[String] = { runEffect[Console, Unit](output(n), emptyWorld).world.stdout }
         |""".stripMargin
     val k = Elaborator.checkSource("Output.taut", src, baseEnv).fold(d => fail(d.formatHuman()), _.kernelEnv)
     def steps(n: Int): Int = {
       val fuel = new NbE.Fuel(1000000)
-      val count = (1 to n).foldLeft[Value](Value.VCtor("Nat", "Zero", Nil)) { (v, _) =>
-        Value.VCtor("Nat", "Succ", List(v))
+      val count = (1 to n).foldLeft[Value](Value.VCtor("BigUInt", "Zero", Nil)) { (v, _) =>
+        Value.VCtor("BigUInt", "Succ", List(v))
       }
       var result = NbE.applyValue(k, NbE.evaluate(k, Nil, Term.Const("bench"), fuel), count, fuel)
       for (_ <- 1 to n) result match {

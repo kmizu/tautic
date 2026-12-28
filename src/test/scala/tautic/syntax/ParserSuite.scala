@@ -35,20 +35,20 @@ class ParserSuite extends FunSuite {
     val multiLine =
       """
         |object Demo {
-        |  enum Nat: Type {
+        |  enum BigUInt: Type {
         |    case Zero
-        |    case Succ(pred: Nat)
+        |    case Succ(pred: BigUInt)
         |  }
         |
-        |  def add(m: Nat, n: Nat): Nat = {
+        |  def add(m: BigUInt, n: BigUInt): BigUInt = {
         |    m match {
-        |      case Nat.Zero => n
-        |      case Nat.Succ(k) => Nat.Succ(add(k, n))
+        |      case BigUInt.Zero => n
+        |      case BigUInt.Succ(k) => BigUInt.Succ(add(k, n))
         |    }
         |  }
         |
         |  @simp
-        |  property addZeroRight(n: Nat): add(n, 0) === n = by {
+        |  property addZeroRight(n: BigUInt): add(n, 0) === n = by {
         |    induction(n) {
         |      case Zero => {
         |        refl
@@ -90,12 +90,12 @@ class ParserSuite extends FunSuite {
       """
         |case class Pair[A, B](first: A, second: B)
         |
-        |enum Vec[A](length: Nat): Type {
+        |enum Vec[A](length: BigUInt): Type {
         |  case Nil: Vec[A](0)
-        |  case Cons(len: Nat, head: A, tail: Vec[A](len)): Vec[A](Nat.Succ(len))
+        |  case Cons(len: BigUInt, head: A, tail: Vec[A](len)): Vec[A](BigUInt.Succ(len))
         |}
         |
-        |def clamp(x: Nat): Nat = {
+        |def clamp(x: BigUInt): BigUInt = {
         |  val y = x + 1
         |  if (y == 0) { 0 } else { y }
         |}

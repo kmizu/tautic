@@ -11,7 +11,7 @@ private[elab] final class Numerals(val big: Boolean) {
 }
 
 /**
- * `val n = 5` can be a `Nat` or a `BigInt`. A definition is read with `Nat` first, and once more with `BigInt`
+ * `val n = 5` can be a `BigUInt` or a `BigInt`. A definition is read with `BigUInt` first, and once more with `BigInt`
  * if the types do not agree. A property is read only once, so that its statement never depends on whether its proof works.
  */
 private[elab] object Numerals {
@@ -35,7 +35,7 @@ private[elab] object Numerals {
         attempt(new Numerals(big = true)).left.map(other =>
           first.filter(_.span.start.offset >= other.span.start.offset).getOrElse(other))
       }
-      // A large Nat counts one by one, so it can reach a limit where a BigInt does not.
+      // A large BigUInt counts one by one, so it can reach a limit where a BigInt does not.
       val read = try Some(attempt(nat)) catch {
         case _: (StackOverflowError | FuelExceededException) if nat.used => None
       }
@@ -49,8 +49,15 @@ private[elab] object Numerals {
 
   /** Numbers without a suffix, and sums, differences and products of them. */
   def bare(expr: SurfaceExpr): Boolean = expr match {
-    case SurfaceExpr.IntLitExpr(_, _) => true
+    case SurfaceExpr.IntLitExpr(_, _) | SurfaceExpr.LargeLitExpr(_, _) => true
     case SurfaceExpr.BinaryOpExpr("+" | "-" | "*", left, right, _) => bare(left) && bare(right)
+    case _ => false
+  }
+
+  /** Whether a bare expression has a number that does not fit into an `Int`. */
+  def large(expr: SurfaceExpr): Boolean = expr match {
+    case SurfaceExpr.LargeLitExpr(_, _) => true
+    case SurfaceExpr.BinaryOpExpr(_, left, right, _) => large(left) || large(right)
     case _ => false
   }
 

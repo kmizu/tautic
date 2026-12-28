@@ -1,7 +1,7 @@
 object CodePoints {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import Ordering.*
   import Sequence.*
 
@@ -10,28 +10,28 @@ object CodePoints {
   // =========================================================================
 
   // Finding a position in non-ASCII text starts at its beginning, so long text is read in pages.
-  def codesInPage(count: Nat, last: BigInt, borrow page: String, own rest: List[BigInt]): List[BigInt] = {
+  def codesInPage(count: BigUInt, last: BigInt, borrow page: String, own rest: List[BigInt]): List[BigInt] = {
     count match {
-      case Nat.Zero => rest
-      case Nat.Succ(left) => codesInPage(left, last - 1, page, strCodeAt(page, last) :: rest)
+      case BigUInt.Zero => rest
+      case BigUInt.Succ(left) => codesInPage(left, last - 1, page, strCodeAt(page, last) :: rest)
     }
   }
 
-  def codesInPages(pages: Nat, borrow s: String, own rest: List[BigInt]): List[BigInt] = {
+  def codesInPages(pages: BigUInt, borrow s: String, own rest: List[BigInt]): List[BigInt] = {
     pages match {
-      case Nat.Zero => rest
-      case Nat.Succ(left) => {
-        val start = natToBigInt(left) * 256
+      case BigUInt.Zero => rest
+      case BigUInt.Succ(left) => {
+        val start = bigUIntToBigInt(left) * 256
         val page = strSlice(s, start, start + 256)
         val size = strLen(page)
-        codesInPages(left, s, codesInPage(bigIntToNat(size), size - 1, page, rest))
+        codesInPages(left, s, codesInPage(bigIntToBigUInt(size), size - 1, page, rest))
       }
     }
   }
 
   /** The Unicode code points of a text. */
   def strCodes(borrow s: String): List[BigInt] = {
-    codesInPages(bigIntToNat((strLen(s) + 255) / 256), s, [])
+    codesInPages(bigIntToBigUInt((strLen(s) + 255) / 256), s, [])
   }
 
   def textOfCodes(own codes: List[BigInt], room: BigInt, own page: String, own done: String): String = {
@@ -56,10 +56,10 @@ object CodePoints {
   // =========================================================================
 
   // A text that has ended reads as -1, which is smaller than every code point.
-  def lessFrom(steps: Nat, i: BigInt, borrow a: String, borrow b: String): Bool = {
+  def lessFrom(steps: BigUInt, i: BigInt, borrow a: String, borrow b: String): Bool = {
     steps match {
-      case Nat.Zero => false
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => false
+      case BigUInt.Succ(left) => {
         val x = strCodeAt(a, i)
         val y = strCodeAt(b, i)
         if (x < y) true else if (y < x) false else lessFrom(left, i + 1, a, b)
@@ -68,7 +68,7 @@ object CodePoints {
   }
 
   /** Whether `a` comes before `b` in the order of Unicode code points. A beginning comes before the whole. */
-  def strLess(borrow a: String, borrow b: String): Bool = { lessFrom(bigIntToNat(strLen(a) + strLen(b)), 0, a, b) }
+  def strLess(borrow a: String, borrow b: String): Bool = { lessFrom(bigIntToBigUInt(strLen(a) + strLen(b)), 0, a, b) }
 
   def listSortStrings(own items: List[String]): List[String] = {
     listSortBy[String]((a: String) => (b: String) => strLess(a, b), items)
@@ -97,7 +97,7 @@ object CodePoints {
   // Properties
   // =========================================================================
 
-  property lessFromAsymmetric(steps: Nat): forall (i: BigInt, a: String, b: String) =>
+  property lessFromAsymmetric(steps: BigUInt): forall (i: BigInt, a: String, b: String) =>
     lessFrom(steps, i, a, b) === true => lessFrom(steps, i, b, a) === false = by {
     induction(steps) {
       case Zero => { intros(i, a, b, h); refl }
@@ -129,7 +129,7 @@ object CodePoints {
     intros(a, b)
     unfold(strLess)
     rewrite(lengthsSwap(a, b))
-    exact(lessFromAsymmetric(bigIntToNat(strLen(a) + strLen(b)), 0, a, b))
+    exact(lessFromAsymmetric(bigIntToBigUInt(strLen(a) + strLen(b)), 0, a, b))
   }
 
   property sortStringsInOrder(items: List[String]):

@@ -73,7 +73,7 @@ class PackageSuite extends FunSuite {
         |}""".stripMargin,
       "Main" -> """object Main {
         |  import Prelude.*
-        |  import Nat.*
+        |  import BigUInt.*
         |  import String.*
         |  import shapes.Shape.*
         |  import shapes.Util as U
@@ -296,6 +296,6 @@ class PackageSuite extends FunSuite {
   }
 
   test("a file outside a project has no packages") {
-    assertEquals(PackageStore.of(Path.of("stdlib", "Nat.taut").toAbsolutePath).sources, Packages.none.sources)
+    assertEquals(PackageStore.of(Path.of("stdlib", "BigUInt.taut").toAbsolutePath).sources, Packages.none.sources)
   }
 }

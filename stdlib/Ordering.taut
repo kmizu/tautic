@@ -1,14 +1,14 @@
 object Ordering {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import Sequence.*
 
   /** The number of elements, counted without the stack. */
-  def sizeFrom[A](borrow items: List[A], n: Nat): Nat = {
+  def sizeFrom[A](borrow items: List[A], n: BigUInt): BigUInt = {
     items match {
       case [] => n
-      case _ :: rest => sizeFrom[A](rest, Nat.Succ(n))
+      case _ :: rest => sizeFrom[A](rest, BigUInt.Succ(n))
     }
   }
 
@@ -29,10 +29,10 @@ object Ordering {
 
   // One step for each element of the result. `steps` never runs out in listSortBy, and the
   // result is sorted even if it does.
-  def mergeBy[A](steps: Nat, borrow before: A => A => Bool, own xs: List[A], own ys: List[A]): List[A] = {
+  def mergeBy[A](steps: BigUInt, borrow before: A => A => Bool, own xs: List[A], own ys: List[A]): List[A] = {
     steps match {
-      case Nat.Zero => mergeDeep[A](before, xs, ys)
-      case Nat.Succ(left) => xs match {
+      case BigUInt.Zero => mergeDeep[A](before, xs, ys)
+      case BigUInt.Succ(left) => xs match {
         case [] => ys
         case x :: xt => ys match {
           case [] => x :: xt
@@ -44,7 +44,7 @@ object Ordering {
     }
   }
 
-  def mergePairs[A](steps: Nat, borrow before: A => A => Bool, own runs: List[List[A]]): List[List[A]] = {
+  def mergePairs[A](steps: BigUInt, borrow before: A => A => Bool, own runs: List[List[A]]): List[List[A]] = {
     runs match {
       case [] => []
       case xs :: more => more match {
@@ -54,7 +54,7 @@ object Ordering {
     }
   }
 
-  def mergeRuns[A](steps: Nat, borrow before: A => A => Bool, own runs: List[List[A]]): List[A] = {
+  def mergeRuns[A](steps: BigUInt, borrow before: A => A => Bool, own runs: List[List[A]]): List[A] = {
     runs match {
       case [] => []
       case xs :: rest => mergeBy[A](steps, before, xs, mergeRuns[A](steps, before, rest))
@@ -62,10 +62,10 @@ object Ordering {
   }
 
   // Each round halves the number of runs.
-  def mergeRounds[A](rounds: Nat, steps: Nat, borrow before: A => A => Bool, own runs: List[List[A]]): List[A] = {
+  def mergeRounds[A](rounds: BigUInt, steps: BigUInt, borrow before: A => A => Bool, own runs: List[List[A]]): List[A] = {
     rounds match {
-      case Nat.Zero => mergeRuns[A](steps, before, runs)
-      case Nat.Succ(left) => runs match {
+      case BigUInt.Zero => mergeRuns[A](steps, before, runs)
+      case BigUInt.Succ(left) => runs match {
         case [] => []
         case xs :: more => more match {
           case [] => xs
@@ -208,7 +208,7 @@ object Ordering {
     }
   }
 
-  property mergeOrder[A](before: A => A => Bool, asym: Asymmetric[A](before), steps: Nat):
+  property mergeOrder[A](before: A => A => Bool, asym: Asymmetric[A](before), steps: BigUInt):
     forall (low: A, xs: List[A], ys: List[A]) => inOrderAfter[A](before, low, xs) === true =>
       inOrderAfter[A](before, low, ys) === true =>
       inOrderAfter[A](before, low, mergeBy[A](steps, before, xs, ys)) === true = by {
@@ -264,7 +264,7 @@ object Ordering {
   }
 
   // The same facts without a lower bound.
-  property mergeSorted[A](before: A => A => Bool, asym: Asymmetric[A](before), steps: Nat, xs: List[A], ys: List[A],
+  property mergeSorted[A](before: A => A => Bool, asym: Asymmetric[A](before), steps: BigUInt, xs: List[A], ys: List[A],
     hxs: inOrder[A](before, xs) === true, hys: inOrder[A](before, ys) === true):
     inOrder[A](before, mergeBy[A](steps, before, xs, ys)) === true = by {
     revert(hys)
@@ -355,7 +355,7 @@ object Ordering {
     }
   }
 
-  property mergeRunsSorted[A](before: A => A => Bool, asym: Asymmetric[A](before), steps: Nat, runs: List[List[A]]):
+  property mergeRunsSorted[A](before: A => A => Bool, asym: Asymmetric[A](before), steps: BigUInt, runs: List[List[A]]):
     allInOrder[A](before, runs) => inOrder[A](before, mergeRuns[A](steps, before, runs)) === true = by {
     induction(runs) {
       case Nil => { intro(h); refl }
@@ -368,7 +368,7 @@ object Ordering {
     }
   }
 
-  property mergePairsSorted[A](before: A => A => Bool, asym: Asymmetric[A](before), steps: Nat, runs: List[List[A]]):
+  property mergePairsSorted[A](before: A => A => Bool, asym: Asymmetric[A](before), steps: BigUInt, runs: List[List[A]]):
     allInOrder[A](before, runs) =>
       (allInOrder[A](before, mergePairs[A](steps, before, runs)) and
         (forall (xs: List[A]) => inOrder[A](before, xs) === true =>
@@ -397,7 +397,7 @@ object Ordering {
     }
   }
 
-  property mergeRoundsSorted[A](before: A => A => Bool, asym: Asymmetric[A](before), steps: Nat, rounds: Nat):
+  property mergeRoundsSorted[A](before: A => A => Bool, asym: Asymmetric[A](before), steps: BigUInt, rounds: BigUInt):
     forall (runs: List[List[A]]) => allInOrder[A](before, runs) =>
       inOrder[A](before, mergeRounds[A](rounds, steps, before, runs)) === true = by {
     induction(rounds) {
@@ -471,7 +471,7 @@ object Ordering {
     }
   }
 
-  property countMerged[A](before: A => A => Bool, p: A => Bool, steps: Nat):
+  property countMerged[A](before: A => A => Bool, p: A => Bool, steps: BigUInt):
     forall (xs: List[A], ys: List[A]) =>
       listCount[A](p, mergeBy[A](steps, before, xs, ys)) === listCount[A](p, xs) + listCount[A](p, ys) = by {
     induction(steps) {
@@ -529,7 +529,7 @@ object Ordering {
     }
   }
 
-  property countMergedRuns[A](before: A => A => Bool, p: A => Bool, steps: Nat, runs: List[List[A]]):
+  property countMergedRuns[A](before: A => A => Bool, p: A => Bool, steps: BigUInt, runs: List[List[A]]):
     listCount[A](p, mergeRuns[A](steps, before, runs)) === countRuns[A](p, runs) = by {
     induction(runs) {
       case Nil => { refl }
@@ -542,7 +542,7 @@ object Ordering {
     }
   }
 
-  property countPairs[A](before: A => A => Bool, p: A => Bool, steps: Nat, runs: List[List[A]]):
+  property countPairs[A](before: A => A => Bool, p: A => Bool, steps: BigUInt, runs: List[List[A]]):
     (countRuns[A](p, mergePairs[A](steps, before, runs)) === countRuns[A](p, runs)) and
       (forall (xs: List[A]) => countRuns[A](p, mergePairs[A](steps, before, xs :: runs)) === countRuns[A](p, xs :: runs)) = by {
     induction(runs) {
@@ -562,7 +562,7 @@ object Ordering {
     }
   }
 
-  property countRounds[A](before: A => A => Bool, p: A => Bool, steps: Nat, rounds: Nat):
+  property countRounds[A](before: A => A => Bool, p: A => Bool, steps: BigUInt, rounds: BigUInt):
     forall (runs: List[List[A]]) =>
       listCount[A](p, mergeRounds[A](rounds, steps, before, runs)) === countRuns[A](p, runs) = by {
     induction(rounds) {

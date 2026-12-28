@@ -351,11 +351,11 @@ object GraphChecker {
         case Term.StrType =>
           sampled = true
           List(("\"a\"", Value.VStrLit("a")), ("\"\"", Value.VStrLit("")))
-        case Term.Ind("Nat") =>
+        case Term.Ind("BigUInt") =>
           sampled = true
           List(
-            ("0", Value.VCtor("Nat", "Zero", Nil)),
-            ("1", Value.VCtor("Nat", "Succ", List(Value.VCtor("Nat", "Zero", Nil))))
+            ("0", Value.VCtor("BigUInt", "Zero", Nil)),
+            ("1", Value.VCtor("BigUInt", "Succ", List(Value.VCtor("BigUInt", "Zero", Nil))))
           )
         case Term.Ind(indName) =>
           kEnv.inductives.get(indName).toList.flatMap { ind =>

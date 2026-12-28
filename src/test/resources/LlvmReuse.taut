@@ -10,7 +10,7 @@ object LlvmReuse {
   }
 
   // Calls whose result goes into a field that exists already.
-  def copies(n: Nat, s: String): List[String] = { n match { case Nat.Zero => [] case Nat.Succ(m) => (s ++ "!") :: copies(m, s) } }
+  def copies(n: BigUInt, s: String): List[String] = { n match { case BigUInt.Zero => [] case BigUInt.Succ(m) => (s ++ "!") :: copies(m, s) } }
   def label(xs: List[String], prefix: String): List[String] = {
     xs match { case [] => [] case x :: rest => (prefix ++ x) :: label(rest, prefix) }
   }
@@ -51,8 +51,8 @@ object LlvmReuse {
     case End(at: BigInt)
     case Step(next: Trail, at: BigInt)
   }
-  def trail(n: Nat, big: BigInt): Trail = {
-    n match { case Nat.Zero => Trail.End(big) case Nat.Succ(m) => Trail.Step(trail(m, big + 1), big) }
+  def trail(n: BigUInt, big: BigInt): Trail = {
+    n match { case BigUInt.Zero => Trail.End(big) case BigUInt.Succ(m) => Trail.Step(trail(m, big + 1), big) }
   }
   def showTrail(t: Trail): String = {
     t match { case Trail.End(n) => bigIntToString(n) case Trail.Step(r, n) => showTrail(r) ++ " " ++ bigIntToString(n) }

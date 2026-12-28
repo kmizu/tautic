@@ -12,24 +12,24 @@ class InferenceSuite extends FunSuite {
 
   test("a function inside another needs no type for its parameter") {
     for (body <- List("map(n => Pair(m => m, n), ns)", "ns.map { n => Pair(m => m, n) }"))
-      assertEquals(check(s"def f(ns: List[Nat]): List[Pair[Nat => Nat, Nat]] = { $body }"), Right(()), body)
-    assertEquals(check("def f(ns: List[Nat]): List[Nat => Nat] = { ns.map { n => { m => m + n } } }"), Right(()))
-    assertEquals(check("def f(n: Nat): Nat = { val same = (m => m) same(n) }"), Right(()))
+      assertEquals(check(s"def f(ns: List[BigUInt]): List[Pair[BigUInt => BigUInt, BigUInt]] = { $body }"), Right(()), body)
+    assertEquals(check("def f(ns: List[BigUInt]): List[BigUInt => BigUInt] = { ns.map { n => { m => m + n } } }"), Right(()))
+    assertEquals(check("def f(n: BigUInt): BigUInt = { val same = (m => m) same(n) }"), Right(()))
   }
 
   test("an arrow between types is still a type") {
-    assertEquals(check("def f(n: Nat): Type = { val t = Nat => Nat t }"), Right(()))
+    assertEquals(check("def f(n: BigUInt): Type = { val t = BigUInt => BigUInt t }"), Right(()))
   }
 
   test("an unknown name in a function is the one that is reported") {
-    assertEquals(check("def f(ns: List[Nat]): List[Nat => Nat] = { ns.map { n => { m => other } } }"),
+    assertEquals(check("def f(ns: List[BigUInt]): List[BigUInt => BigUInt] = { ns.map { n => { m => other } } }"),
       Left("Undefined identifier 'other'"))
   }
 
   test("discriminate looks inside equal constructors") {
     for (tactic <- List("discriminate(h)", "contradiction"); h <- List(
       "Up === Down", "Some(Up) === Some(Down)", "Some(Some(Succ(a))) === Some(Some(Zero))", "[a, 1] === [a, 2]", "[a] === [a, 2]"
-    )) assertEquals(check(s"property p(a: Nat, h: $h): False = by { $tactic }"), Right(()), s"$h by $tactic")
-    assert(check("property p(a: Nat, b: Nat, h: [a, 1] === [b, 1]): False = by { discriminate(h) }").isLeft)
+    )) assertEquals(check(s"property p(a: BigUInt, h: $h): False = by { $tactic }"), Right(()), s"$h by $tactic")
+    assert(check("property p(a: BigUInt, b: BigUInt, h: [a, 1] === [b, 1]): False = by { discriminate(h) }").isLeft)
   }
 }

@@ -72,10 +72,10 @@ object Store {
     }
   }
 
-  def sweepFrom(count: Nat, own store: Store, now: BigInt): Store = {
+  def sweepFrom(count: BigUInt, own store: Store, now: BigInt): Store = {
     count match {
-      case Nat.Zero => store
-      case Nat.Succ(less) => {
+      case BigUInt.Zero => store
+      case BigUInt.Succ(less) => {
         val second = store.swept + 1
         val keys = intDictGet(store.timers, second) match { case Option.Some(found) => found case Option.None => [] }
         val timers = intDictRemove(store.timers, second)
@@ -87,7 +87,7 @@ object Store {
   /** Removes the values whose time was over at the last full second. */
   def sweep(own store: Store, now: BigInt): Store = {
     if (intDictSize(store.timers) == 0) store.copy(swept = now / 1000)
-    else sweepFrom(bigIntToNat(now / 1000 - store.swept), store, now)
+    else sweepFrom(bigIntToBigUInt(now / 1000 - store.swept), store, now)
   }
 
   def wrongKind: Reply = { Reply.Failure("WRONGTYPE Operation against a key holding the wrong kind of value") }
@@ -536,10 +536,10 @@ object Store {
 
   /** Runs the commands of a log. After a crash, the last one can be incomplete, and nobody got an answer to it.
    *  `None` stands for a log that this program did not write. */
-  def replayFrom(count: Nat, borrow log: Bytes, at: BigInt, own store: Store): Option[Store] = {
+  def replayFrom(count: BigUInt, borrow log: Bytes, at: BigInt, own store: Store): Option[Store] = {
     count match {
-      case Nat.Zero => Option.Some(store)
-      case Nat.Succ(less) => parseCommand(log, at) match {
+      case BigUInt.Zero => Option.Some(store)
+      case BigUInt.Succ(less) => parseCommand(log, at) match {
         case Parsed.Missing => Option.Some(store)
         case Parsed.Wrong(_) => Option.None
         case Parsed.Got(parts, next) => replayFrom(less, log, next, runCommand(store, parts, 0).store.copy(changes = bytesEmpty))
@@ -570,7 +570,7 @@ object Store {
     setTimers(freshAll(Store(store.entries, store.changes, intDictEmpty[List[String]], now / 1000), keys.clone, now), keys)
   }
 
-  def replay(borrow log: Bytes): Option[Store] = { replayFrom(bigIntToNat(bytesSize(log)), log, 0, emptyStore) }
+  def replay(borrow log: Bytes): Option[Store] = { replayFrom(bigIntToBigUInt(bytesSize(log)), log, 0, emptyStore) }
 
   // =========================================================================
   // A short log

@@ -31,7 +31,7 @@ class ScalaStyleSuite extends FunSuite {
   test("logical constructors and patterns share names and keep the Prop elimination restriction") {
     ok(Files.readString(Paths.get("examples/ProofValues.taut")))
     assert(check("def wrong[A: Prop, B: Prop](a: A): A or B = { Or.Right(a) }").isLeft)
-    val leak = """def leak(p: True or True): Nat = {
+    val leak = """def leak(p: True or True): BigUInt = {
       |  p match { case Or.Left(_) => 0 case Or.Right(_) => 1 }
       |}""".stripMargin
     assert(check(leak).isLeft)
@@ -42,7 +42,7 @@ class ScalaStyleSuite extends FunSuite {
       |def huge: BigInt = { 18446744073709551616z }
       |property magnitude: abs(0z - huge) === 18446744073709551616z = by { refl }
       |property exact: huge + 1z === 18446744073709551617z = by { refl }
-      |def count: Nat = { 3 }""".stripMargin)
+      |def count: BigUInt = { 3 }""".stripMargin)
     val old = check("def old: Z = { 0z }").swap.toOption.get
     assertEquals(old.code, "E061")
     assert(old.formatHuman().contains("BigInt"))

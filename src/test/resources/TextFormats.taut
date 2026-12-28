@@ -1,7 +1,7 @@
 object TextFormats {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import String.*
   import Result.*
   import Option.*
@@ -39,7 +39,7 @@ object TextFormats {
       case Result.Ok(j) => bigIntToString(size(j))
       case Result.Err(e) => e
     }
-    val quotes = again("\"" ++ strRepeat(bigIntToNat(count), "\\\"\\\\") ++ "\"")
+    val quotes = again("\"" ++ strRepeat(bigIntToBigUInt(count), "\\\"\\\\") ++ "\"")
     val settings = map[String, String]((n: String) => s"k${n}=${n}", items.clone)
     val config = parseConfig(strJoin("\n", settings.clone)) match {
       case Result.Ok(m) => strMapGetOrElse[String](m, "k299", "missing")

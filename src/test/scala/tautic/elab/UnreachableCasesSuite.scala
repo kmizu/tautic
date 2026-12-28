@@ -9,7 +9,7 @@ class UnreachableCasesSuite extends FunSuite {
   private val header =
     """object T {
       |  import Prelude.*
-      |  import Nat.*
+      |  import BigUInt.*
       |  import List.*
       |  import Option.*
       |  import String.*
@@ -37,9 +37,9 @@ class UnreachableCasesSuite extends FunSuite {
   test("numbers and strings") {
     assertEquals(unreachable("""def f(x: BigInt): BigInt = { x match { case 1 => 1z; case 1z => 2z; case _ => 3z; case 5 => 6z } }"""), List("1z", "5"))
     assertEquals(unreachable("""def f(s: String): BigInt = { s match { case "a" => 1z; case "b" => 2z; case "a" => 3z; case _ => 4z } }"""), List("\"a\""))
-    assertEquals(unreachable("def f(n: Nat): BigInt = { n match { case 0 => 1z; case Succ(m) => 2z; case 3 => 3z } }"), List("3"))
-    assertEquals(unreachable("def f(n: Nat): BigInt = { n match { case 0 => 1z; case 1 => 2z; case Succ(Succ(m)) => 3z; case _ => 4z } }"), List("_"))
-    assertEquals(unreachable("def f(n: Nat): BigInt = { n match { case 0 => 1z; case 2 => 2z; case _ => 3z } }"), Nil)
+    assertEquals(unreachable("def f(n: BigUInt): BigInt = { n match { case 0 => 1z; case Succ(m) => 2z; case 3 => 3z } }"), List("3"))
+    assertEquals(unreachable("def f(n: BigUInt): BigInt = { n match { case 0 => 1z; case 1 => 2z; case Succ(Succ(m)) => 3z; case _ => 4z } }"), List("_"))
+    assertEquals(unreachable("def f(n: BigUInt): BigInt = { n match { case 0 => 1z; case 2 => 2z; case _ => 3z } }"), Nil)
   }
 
   test("nested patterns") {

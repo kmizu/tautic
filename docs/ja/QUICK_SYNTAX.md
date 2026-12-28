@@ -2,7 +2,7 @@
 
 `def` の本体は式が一つでも必ず `{ ... }` で囲む。たとえば `def abs(n: BigInt): BigInt = { if (n < 0) 0 - n else n }` と書く（`import Prelude.*` が必要）。`partial def` と `mutual` 内の各定義にも同じ規則が適用される。`do` が本体なら `= { do { ... } }` と書く。外側の波括弧を省くと `P082` になる。証明は引き続き `property ... = by { ... }` と書ける。
 
-`BigInt` は任意精度の符号付き整数、`Nat` は自然数。旧版の型注釈 `Z` は `BigInt` に置き換える。リテラルの `42z` や `-1z` はそのまま使える。
+`BigInt` は任意精度の符号付き整数、`BigUInt` は負にならない整数（`2 - 5` は `0`）。旧版の型注釈 `Z` は `BigInt` に置き換える。リテラルの `42z` や `-1z` はそのまま使える。
 
 整数の変換関数も改名した。旧名は組み込み関数としては使えない。
 
@@ -61,7 +61,7 @@ def longer(a: String, b: String): String = {
 
 最後の関数引数は波括弧で渡せる。型の位置にある `(String, String) => BigInt` は2引数の関数。値の位置では `(x, y) => ...` と名前を付ける。`() => String` は `Unit => String` の略で、`f()` で呼び出す。空の値 `()` は `Unit.Mk` と同じ。複数の名前だけを並べる列挙型は `enum Severity { case Info, Warning, Error }` と書ける。
 
-文字列の連結は `a + b`、リストの連結は `xs ++ ys` と書く。文字列には `.length`、`.trim`、`.contains(s)`、`.startsWith(s)`、`.indexOf(s)`、`.slice(from, until)`、`.replace(old, replacement)` が使える。数値 `BigInt` を連結するときは `.toString` か文字列補間を使う。文字列の長さは `BigInt`、リストの長さは `Nat`。
+文字列の連結は `a + b`、リストの連結は `xs ++ ys` と書く。文字列には `.length`、`.trim`、`.contains(s)`、`.startsWith(s)`、`.indexOf(s)`、`.slice(from, until)`、`.replace(old, replacement)` が使える。数値 `BigInt` を連結するときは `.toString` か文字列補間を使う。文字列の長さは `BigInt`、リストの長さは `BigUInt`。
 
 ## 演算子を関数として定義する
 

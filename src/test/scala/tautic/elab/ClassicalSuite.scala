@@ -64,9 +64,9 @@ class ClassicalSuite extends FunSuite {
 
   test("a function on a quotient agrees with the function on its values") {
     kernel("""import Quotient.*
-      |import Nat.*
-      |property agrees(s: Setoid[Nat], f: Nat => Bool, ok: forall (x: Nat) => forall (y: Nat) => s.same(x, y) => f(x) === f(y),
-      |  a: Nat, b: Nat, h: s.same(a, b)): lift(s, f, ok, quotient(s, a)) === f(b) = by {
+      |import BigUInt.*
+      |property agrees(s: Setoid[BigUInt], f: BigUInt => Bool, ok: forall (x: BigUInt) => forall (y: BigUInt) => s.same(x, y) => f(x) === f(y),
+      |  a: BigUInt, b: BigUInt, h: s.same(a, b)): lift(s, f, ok, quotient(s, a)) === f(b) = by {
       |  trans(f(a))
       |  exact(liftOf(s, f, ok, a))
       |  exact(ok(a, b, h))
@@ -75,11 +75,11 @@ class ClassicalSuite extends FunSuite {
 
   test("a program can use classical proofs, but not the values of the axioms") {
     def extract(main: String) = Erasure.extract(Elaborator.checkSource("test.taut",
-      s"import Quotient.*\nimport Nat.*\n$main", env).fold(d => fail(d.formatHuman()), identity))
+      s"import Quotient.*\nimport BigUInt.*\n$main", env).fold(d => fail(d.formatHuman()), identity))
     val proofOnly = extract("""property stable(P: Prop, h: ~~P): P = { byContradiction(P, h) }
-      |def main: Nat = { 3 + 4 }""".stripMargin)
+      |def main: BigUInt = { 3 + 4 }""".stripMargin)
     assert(proofOnly.isRight)
-    val computed = extract("def main: Nat = { choose((n: Nat) => n === 3, Exists.Intro(3, refl)) }")
+    val computed = extract("def main: BigUInt = { choose((n: BigUInt) => n === 3, Exists.Intro(3, refl)) }")
     assertEquals(computed.left.toOption,
       Some("'main' cannot run, because 'choose' computes with an axiom: no value is known for the axiom 'choice'"))
   }

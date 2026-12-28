@@ -1,7 +1,7 @@
 object Hashes {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import String.*
   import Sequence.*
   import Encoding.*

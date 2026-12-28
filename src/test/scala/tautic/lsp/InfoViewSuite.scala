@@ -107,6 +107,22 @@ class InfoViewSuite extends FunSuite {
     assertEquals(edit.field("range"), Some(Json.obj("start" -> pos(2), "end" -> pos(8))))
   }
 
+  test("a quick fix writes the present names of the library in the whole file") {
+    val text = "import Nat.*\ndef f(n: Nat): BigInt = { natToBigInt(n) }\ndef g(n: Nat): String = { s\"${natToBigInt(n)}\" }\n"
+    send("textDocument/didChange", Json.obj("textDocument" -> doc, "contentChanges" -> Json.arr(Json.obj("text" -> Json.Str(text)))))
+    val List(fix) = fixes(1, 10): @unchecked
+    val edits = fix.field("edit").get.field("changes").get.field(doc.field("uri").get.asString.get).get.asArr.get
+    val lines = text.split("\n")
+    def at(e: Json, side: String, part: String) = e.field("range").get.field(side).get.field(part).get.asInt.get
+    val changed = edits.sortBy(e => (at(e, "start", "line"), at(e, "start", "character"))).foldRight(lines.toVector) { (e, ls) =>
+      ls.updated(at(e, "start", "line"),
+        ls(at(e, "start", "line")).patch(at(e, "start", "character"), e.field("newText").get.asString.get, at(e, "end", "character") - at(e, "start", "character")))
+    }
+    assertEquals(changed.toList, List("import BigUInt.*", "def f(n: BigUInt): BigInt = { bigUIntToBigInt(n) }",
+      "def g(n: BigUInt): String = { s\"${bigUIntToBigInt(n)}\" }"))
+    assertEquals(fixes(1, 4), Nil)
+  }
+
   test("term holes use a by block, empty proofs still show context") {
     def edit(text: String) = send("textDocument/didChange", Json.obj("textDocument" -> doc,
       "contentChanges" -> Json.arr(Json.obj("text" -> Json.Str(text)))))

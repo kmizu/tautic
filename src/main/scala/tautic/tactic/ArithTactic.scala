@@ -5,15 +5,15 @@ import tautic.kernel.*
 import tautic.util.{Diagnostic, Span}
 
 /**
- * Sound, proof-producing commutative semiring solver (`arith` / `ring`) for `Nat` equalities.
+ * Sound, proof-producing commutative semiring solver (`arith` / `ring`) for `BigUInt` equalities.
  *
- * Normalizes both sides of `lhs === rhs` (over `0`, `Nat.Succ`, `+`, `*`, and arbitrary `Nat` atoms)
+ * Normalizes both sides of `lhs === rhs` (over `0`, `BigUInt.Succ`, `+`, `*`, and arbitrary `BigUInt` atoms)
  * into canonical sorted sums of sorted products, synthesizing an explicit, 100% axiom-free
  * kernel proof term verified by `tautic.kernel.TypeChecker`.
  */
 object ArithTactic {
 
-  private val NatType: Term = Term.Ind("Nat")
+  private val BigUIntType: Term = Term.Ind("BigUInt")
   private val AddConst: Term = Term.Const("add")
   private val MulConst: Term = Term.Const("mul")
 
@@ -27,11 +27,11 @@ object ArithTactic {
   private[tactic] def hasRequiredProperties(kernelEnv: KernelEnv): Boolean =
     RequiredProperties.forall(kernelEnv.contains)
 
-  /** Prove `lhs === rhs` on `Nat` by commutative semiring normalization, returning a 0-axiom proof term. */
-  private[tactic] def proveNatEq(kernelEnv: KernelEnv, localCtx: LocalCtx, lhs: Term, rhs: Term): Option[Term] = {
+  /** Prove `lhs === rhs` on `BigUInt` by commutative semiring normalization, returning a 0-axiom proof term. */
+  private[tactic] def proveBigUIntEq(kernelEnv: KernelEnv, localCtx: LocalCtx, lhs: Term, rhs: Term): Option[Term] = {
     if (!hasRequiredProperties(kernelEnv)) return None
-    val (polyL, proofL) = normalizeNat(kernelEnv, localCtx, lhs)
-    val (polyR, proofR) = normalizeNat(kernelEnv, localCtx, rhs)
+    val (polyL, proofL) = normalizeBigUInt(kernelEnv, localCtx, lhs)
+    val (polyR, proofR) = normalizeBigUInt(kernelEnv, localCtx, rhs)
     if (polyL == polyR) {
       val canon = polyTerm(polyL)
       Some(mkTrans(lhs, canon, rhs, proofL, mkSym(rhs, canon, proofR)))
@@ -49,7 +49,7 @@ object ArithTactic {
       case Some((Term.ZType, _, _)) =>
         return finish(ZOmegaTactic.solveGoal(env.kernelEnv, goal.localCtx, goal.targetType),
           "'arith' could not prove this equality of BigInt polynomials")
-      case Some((ty, left, right)) if ty != NatType =>
+      case Some((ty, left, right)) if ty != BigUIntType =>
         // The operations of a given are visible only as long as nothing is computed.
         val (written, l, r) = Term.splitApps(goal.targetType) match {
           case (Term.Ind("Eq"), List(t, a, b)) => (t, a, b)
@@ -70,7 +70,7 @@ object ArithTactic {
         Diagnostic(
           Diagnostic.Severity.Error,
           "T060",
-          s"'arith' requires Nat algebra rules (import Nat.*); missing: ${missing.mkString(", ")}",
+          s"'arith' requires BigUInt algebra rules (import BigUInt.*); missing: ${missing.mkString(", ")}",
           span
         )
       )
@@ -79,19 +79,19 @@ object ArithTactic {
     Tactics.extractEqGoal(env.kernelEnv, goal.localCtx, goal.targetType) match {
       case Some((eqType, lhsRaw, rhsRaw)) =>
         val eqTypeNorm = NbE.normalize(env.kernelEnv, goal.localCtx, eqType)
-        if (eqTypeNorm != NatType) {
+        if (eqTypeNorm != BigUIntType) {
           return Left(
             Diagnostic(
               Diagnostic.Severity.Error,
               "T061",
-              s"'arith' applies to equalities of Nat, BigInt and types with a given CommRing, found equality on '${Pretty.show(eqTypeNorm, goal.localCtx.names)}'",
+              s"'arith' applies to equalities of BigUInt, BigInt and types with a given CommRing, found equality on '${Pretty.show(eqTypeNorm, goal.localCtx.names)}'",
               span,
               hint = Some("Import Ring.* and declare a 'given' of CommRing for the type")
             )
           )
         }
-        val (polyL, proofL) = normalizeNat(env.kernelEnv, goal.localCtx, lhsRaw)
-        val (polyR, proofR) = normalizeNat(env.kernelEnv, goal.localCtx, rhsRaw)
+        val (polyL, proofL) = normalizeBigUInt(env.kernelEnv, goal.localCtx, lhsRaw)
+        val (polyR, proofR) = normalizeBigUInt(env.kernelEnv, goal.localCtx, rhsRaw)
         if (polyL == polyR) {
           val canon = polyTerm(polyL)
           val fullProof = mkTrans(lhsRaw, canon, rhsRaw, proofL, mkSym(rhsRaw, canon, proofR))
@@ -110,7 +110,7 @@ object ArithTactic {
         }
 
       case None =>
-        Left(Diagnostic(Diagnostic.Severity.Error, "T061", "'arith' requires an equality of Nat or BigInt ('===')", span))
+        Left(Diagnostic(Diagnostic.Severity.Error, "T061", "'arith' requires an equality of BigUInt or BigInt ('===')", span))
     }
   }
 
@@ -118,29 +118,29 @@ object ArithTactic {
   // Core Proof Combinators (100% Pure Kernel Terms)
   // ===========================================================================
 
-  private[tactic] def natLit(n: Int): Term =
-    if (n <= 0) Term.Ctor("Nat", "Zero")
-    else Term.App(Term.Ctor("Nat", "Succ"), natLit(n - 1))
+  private[tactic] def bigUIntLit(n: Int): Term =
+    if (n <= 0) Term.Ctor("BigUInt", "Zero")
+    else Term.App(Term.Ctor("BigUInt", "Succ"), bigUIntLit(n - 1))
 
   private[tactic] def mkAdd(a: Term, b: Term): Term = Term.apps(AddConst, List(a, b))
   private[tactic] def mkMul(a: Term, b: Term): Term = Term.apps(MulConst, List(a, b))
 
   private[tactic] def mkRefl(t: Term): Term =
-    Term.apps(Term.Ctor("Eq", "Refl"), List(NatType, t))
+    Term.apps(Term.Ctor("Eq", "Refl"), List(BigUIntType, t))
 
   private[tactic] def mkSym(a: Term, b: Term, proofAB: Term): Term = {
     val a1 = Term.shift(a, 1)
     val a2 = Term.shift(a, 2)
     val motive = Term.Lam(
       "_y",
-      NatType,
+      BigUIntType,
       Term.Lam(
         "_q",
-        Term.apps(Term.Ind("Eq"), List(NatType, a1, Term.Var(0))),
-        Term.apps(Term.Ind("Eq"), List(NatType, Term.Var(1), a2))
+        Term.apps(Term.Ind("Eq"), List(BigUIntType, a1, Term.Var(0))),
+        Term.apps(Term.Ind("Eq"), List(BigUIntType, Term.Var(1), a2))
       )
     )
-    Term.Match("Eq", List(NatType, a), motive, proofAB, List(MatchBranch("Refl", Nil, mkRefl(a))))
+    Term.Match("Eq", List(BigUIntType, a), motive, proofAB, List(MatchBranch("Refl", Nil, mkRefl(a))))
   }
 
   private[tactic] def mkTrans(a: Term, b: Term, c: Term, proofAB: Term, proofBC: Term): Term = {
@@ -148,14 +148,14 @@ object ArithTactic {
     val a2 = Term.shift(a, 2)
     val motive = Term.Lam(
       "_y",
-      NatType,
+      BigUIntType,
       Term.Lam(
         "_q",
-        Term.apps(Term.Ind("Eq"), List(NatType, b1, Term.Var(0))),
-        Term.apps(Term.Ind("Eq"), List(NatType, a2, Term.Var(1)))
+        Term.apps(Term.Ind("Eq"), List(BigUIntType, b1, Term.Var(0))),
+        Term.apps(Term.Ind("Eq"), List(BigUIntType, a2, Term.Var(1)))
       )
     )
-    Term.Match("Eq", List(NatType, b), motive, proofBC, List(MatchBranch("Refl", Nil, proofAB)))
+    Term.Match("Eq", List(BigUIntType, b), motive, proofBC, List(MatchBranch("Refl", Nil, proofAB)))
   }
 
   private def mkCongrBinOp(op: Term, a1: Term, a2: Term, b1: Term, b2: Term, pA: Term, pB: Term): Term = {
@@ -165,31 +165,31 @@ object ArithTactic {
 
     val mLeft = Term.Lam(
       "_y",
-      NatType,
+      BigUIntType,
       Term.Lam(
         "_q",
-        Term.apps(Term.Ind("Eq"), List(NatType, Term.shift(a1, 1), Term.Var(0))),
+        Term.apps(Term.Ind("Eq"), List(BigUIntType, Term.shift(a1, 1), Term.Var(0))),
         Term.apps(
           Term.Ind("Eq"),
-          List(NatType, Term.shift(lhs, 2), Term.apps(op, List(Term.Var(1), Term.shift(b1, 2))))
+          List(BigUIntType, Term.shift(lhs, 2), Term.apps(op, List(Term.Var(1), Term.shift(b1, 2))))
         )
       )
     )
-    val stepLeft = Term.Match("Eq", List(NatType, a1), mLeft, pA, List(MatchBranch("Refl", Nil, mkRefl(lhs))))
+    val stepLeft = Term.Match("Eq", List(BigUIntType, a1), mLeft, pA, List(MatchBranch("Refl", Nil, mkRefl(lhs))))
 
     val mRight = Term.Lam(
       "_y",
-      NatType,
+      BigUIntType,
       Term.Lam(
         "_q",
-        Term.apps(Term.Ind("Eq"), List(NatType, Term.shift(b1, 1), Term.Var(0))),
+        Term.apps(Term.Ind("Eq"), List(BigUIntType, Term.shift(b1, 1), Term.Var(0))),
         Term.apps(
           Term.Ind("Eq"),
-          List(NatType, Term.shift(mid, 2), Term.apps(op, List(Term.shift(a2, 2), Term.Var(1))))
+          List(BigUIntType, Term.shift(mid, 2), Term.apps(op, List(Term.shift(a2, 2), Term.Var(1))))
         )
       )
     )
-    val stepRight = Term.Match("Eq", List(NatType, b1), mRight, pB, List(MatchBranch("Refl", Nil, mkRefl(mid))))
+    val stepRight = Term.Match("Eq", List(BigUIntType, b1), mRight, pB, List(MatchBranch("Refl", Nil, mkRefl(mid))))
 
     mkTrans(lhs, mid, rhs, stepLeft, stepRight)
   }
@@ -242,21 +242,21 @@ object ArithTactic {
   }
 
   private[tactic] def monoTerm(atoms: List[Term]): Term = atoms match {
-    case Nil          => natLit(1)
+    case Nil          => bigUIntLit(1)
     case single :: Nil => single
     case head :: tail => mkMul(head, monoTerm(tail))
   }
 
   private[tactic] def sumMonosTerm(monos: List[List[Term]]): Term = monos match {
-    case Nil           => natLit(0)
+    case Nil           => bigUIntLit(0)
     case single :: Nil => monoTerm(single)
     case head :: tail  => mkAdd(monoTerm(head), sumMonosTerm(tail))
   }
 
   private[tactic] def polyTerm(p: Poly): Term = (p.constVal, p.monos) match {
-    case (k, Nil) => natLit(k)
+    case (k, Nil) => bigUIntLit(k)
     case (0, ms)  => sumMonosTerm(ms)
-    case (k, ms)  => mkAdd(natLit(k), sumMonosTerm(ms))
+    case (k, ms)  => mkAdd(bigUIntLit(k), sumMonosTerm(ms))
   }
 
   // ===========================================================================
@@ -371,17 +371,17 @@ object ArithTactic {
       case (_, Poly(0, Nil)) =>
         (p1, lemAddZeroRight(t1))
       case (Poly(k1, Nil), Poly(k2, Nil)) =>
-        (Poly(k1 + k2, Nil), mkRefl(natLit(k1 + k2))) // natLit(k1) + natLit(k2) === natLit(k1 + k2) definitionally
+        (Poly(k1 + k2, Nil), mkRefl(bigUIntLit(k1 + k2))) // bigUIntLit(k1) + bigUIntLit(k2) === bigUIntLit(k1 + k2) definitionally
       case (Poly(k1, Nil), Poly(0, ms2)) =>
-        (Poly(k1, ms2), mkRefl(mkAdd(natLit(k1), sumMonosTerm(ms2))))
+        (Poly(k1, ms2), mkRefl(mkAdd(bigUIntLit(k1), sumMonosTerm(ms2))))
       case (Poly(0, ms1), Poly(k2, Nil)) =>
-        (Poly(k2, ms1), lemAddComm(sumMonosTerm(ms1), natLit(k2)))
+        (Poly(k2, ms1), lemAddComm(sumMonosTerm(ms1), bigUIntLit(k2)))
       case (Poly(k1, Nil), Poly(k2, ms2)) =>
         val s2 = sumMonosTerm(ms2)
-        val lhs = mkAdd(natLit(k1), mkAdd(natLit(k2), s2))
-        val m1 = mkAdd(mkAdd(natLit(k1), natLit(k2)), s2)
-        val rhs = mkAdd(natLit(k1 + k2), s2)
-        val pAssocRev = mkSym(m1, lhs, lemAddAssoc(natLit(k1), natLit(k2), s2))
+        val lhs = mkAdd(bigUIntLit(k1), mkAdd(bigUIntLit(k2), s2))
+        val m1 = mkAdd(mkAdd(bigUIntLit(k1), bigUIntLit(k2)), s2)
+        val rhs = mkAdd(bigUIntLit(k1 + k2), s2)
+        val pAssocRev = mkSym(m1, lhs, lemAddAssoc(bigUIntLit(k1), bigUIntLit(k2), s2))
         (Poly(k1 + k2, ms2), pAssocRev)
       case (Poly(k1, ms1), Poly(k2, Nil)) =>
         val (res, pSwapped) = addPolys(p2, p1)
@@ -392,12 +392,12 @@ object ArithTactic {
       case (Poly(k1, ms1), Poly(0, ms2)) =>
         val s1 = sumMonosTerm(ms1)
         val s2 = sumMonosTerm(ms2)
-        val lhs = mkAdd(mkAdd(natLit(k1), s1), s2)
-        val m1 = mkAdd(natLit(k1), mkAdd(s1, s2))
+        val lhs = mkAdd(mkAdd(bigUIntLit(k1), s1), s2)
+        val m1 = mkAdd(bigUIntLit(k1), mkAdd(s1, s2))
         val (merged, pM) = mergeMonoSums(ms1, ms2)
-        val rhs = mkAdd(natLit(k1), sumMonosTerm(merged))
-        val p1 = lemAddAssoc(natLit(k1), s1, s2)
-        val p2 = mkCongrAdd(natLit(k1), natLit(k1), mkAdd(s1, s2), sumMonosTerm(merged), mkRefl(natLit(k1)), pM)
+        val rhs = mkAdd(bigUIntLit(k1), sumMonosTerm(merged))
+        val p1 = lemAddAssoc(bigUIntLit(k1), s1, s2)
+        val p2 = mkCongrAdd(bigUIntLit(k1), bigUIntLit(k1), mkAdd(s1, s2), sumMonosTerm(merged), mkRefl(bigUIntLit(k1)), pM)
         (Poly(k1, merged), mkTrans(lhs, m1, rhs, p1, p2))
       case (Poly(0, ms1), Poly(k2, ms2)) =>
         val (res, pSwapped) = addPolys(p2, p1)
@@ -406,8 +406,8 @@ object ArithTactic {
         // (k1 + s1) + (k2 + s2) === k1 + (s1 + (k2 + s2)) === k1 + ((k2 + s2) + s1) === ...
         val s1 = sumMonosTerm(ms1)
         val s2 = sumMonosTerm(ms2)
-        val k1T = natLit(k1)
-        val k2T = natLit(k2)
+        val k1T = bigUIntLit(k1)
+        val k2T = bigUIntLit(k2)
         val lhs = mkAdd(mkAdd(k1T, s1), mkAdd(k2T, s2))
         val m1 = mkAdd(k1T, mkAdd(s1, mkAdd(k2T, s2)))
         val (innerPoly, pInner) = addPolys(Poly(0, ms1), Poly(k2, ms2))
@@ -420,20 +420,20 @@ object ArithTactic {
     }
   }
 
-  /** Prove `natLit(k) * polyTerm(p) === polyTerm(scaled)`. */
+  /** Prove `bigUIntLit(k) * polyTerm(p) === polyTerm(scaled)`. */
   private def scalePolyByConst(k: Int, p: Poly): (Poly, Term) = {
     val tP = polyTerm(p)
     if (k <= 0) {
-      (Poly(0, Nil), mkRefl(natLit(0))) // 0 * tP === 0 definitionally
+      (Poly(0, Nil), mkRefl(bigUIntLit(0))) // 0 * tP === 0 definitionally
     } else if (k == 1) {
       (p, lemMulOneLeft(tP))
     } else {
       // Succ(k-1) * tP === tP + (k-1) * tP definitionally!
       val (restPoly, pRest) = scalePolyByConst(k - 1, p)
-      val m1 = mkAdd(tP, mkMul(natLit(k - 1), tP))
+      val m1 = mkAdd(tP, mkMul(bigUIntLit(k - 1), tP))
       val m2 = mkAdd(tP, polyTerm(restPoly))
       val (finalPoly, pAdd) = addPolys(p, restPoly)
-      val step1 = mkCongrAdd(tP, tP, mkMul(natLit(k - 1), tP), polyTerm(restPoly), mkRefl(tP), pRest)
+      val step1 = mkCongrAdd(tP, tP, mkMul(bigUIntLit(k - 1), tP), polyTerm(restPoly), mkRefl(tP), pRest)
       (finalPoly, mkTrans(m1, m2, polyTerm(finalPoly), step1, pAdd))
     }
   }
@@ -445,10 +445,10 @@ object ArithTactic {
       case Poly(0, Nil) =>
         (Poly(0, Nil), lemMulZeroRight(tM))
       case Poly(k, Nil) =>
-        val lhs = mkMul(tM, natLit(k))
-        val m1 = mkMul(natLit(k), tM)
+        val lhs = mkMul(tM, bigUIntLit(k))
+        val m1 = mkMul(bigUIntLit(k), tM)
         val (scaled, pScale) = scalePolyByConst(k, Poly(0, List(m)))
-        (scaled, mkTrans(lhs, m1, polyTerm(scaled), lemMulComm(tM, natLit(k)), pScale))
+        (scaled, mkTrans(lhs, m1, polyTerm(scaled), lemMulComm(tM, bigUIntLit(k)), pScale))
       case Poly(0, single :: Nil) =>
         val (merged, pMul) = mergeMonosMul(m, single)
         (Poly(0, List(merged)), pMul)
@@ -465,7 +465,7 @@ object ArithTactic {
         val s2 = mkCongrAdd(mkMul(tM, tH), monoTerm(pHead), mkMul(tM, tTail), polyTerm(pTail), pfHead, pfTail)
         (finalPoly, mkTrans(lhs, m1, polyTerm(finalPoly), s1, mkTrans(m1, m2, polyTerm(finalPoly), s2, pfAdd)))
       case Poly(k, ms) =>
-        val kT = natLit(k)
+        val kT = bigUIntLit(k)
         val sT = sumMonosTerm(ms)
         val lhs = mkMul(tM, mkAdd(kT, sT))
         val m1 = mkAdd(mkMul(tM, kT), mkMul(tM, sT))
@@ -484,7 +484,7 @@ object ArithTactic {
     val t2 = polyTerm(p2)
     p1 match {
       case Poly(0, Nil) =>
-        (Poly(0, Nil), mkRefl(natLit(0)))
+        (Poly(0, Nil), mkRefl(bigUIntLit(0)))
       case Poly(k, Nil) =>
         scalePolyByConst(k, p2)
       case Poly(0, single :: Nil) =>
@@ -502,7 +502,7 @@ object ArithTactic {
         val s2 = mkCongrAdd(mkMul(tH, t2), polyTerm(pHead), mkMul(tTail, t2), polyTerm(pTail), pfHead, pfTail)
         (finalPoly, mkTrans(lhs, m1, polyTerm(finalPoly), s1, mkTrans(m1, m2, polyTerm(finalPoly), s2, pfAdd)))
       case Poly(k, ms) =>
-        val kT = natLit(k)
+        val kT = bigUIntLit(k)
         val sT = sumMonosTerm(ms)
         val lhs = mkMul(mkAdd(kT, sT), t2)
         val m1 = mkAdd(mkMul(kT, t2), mkMul(sT, t2))
@@ -517,7 +517,7 @@ object ArithTactic {
   }
 
   // ===========================================================================
-  // Top-Level Recursive Normalizer from Core Nat Terms
+  // Top-Level Recursive Normalizer from Core BigUInt Terms
   // ===========================================================================
 
   private[tactic] def isAddHead(head: Term): Boolean = head match {
@@ -532,37 +532,37 @@ object ArithTactic {
     case _                        => false
   }
 
-  private[tactic] def normalizeNat(kernelEnv: KernelEnv, localCtx: LocalCtx, term: Term): (Poly, Term) = {
+  private[tactic] def normalizeBigUInt(kernelEnv: KernelEnv, localCtx: LocalCtx, term: Term): (Poly, Term) = {
     val norm = NbE.normalize(kernelEnv, localCtx, term)
-    val (p, pfNorm) = normalizeNormNat(norm)
+    val (p, pfNorm) = normalizeNormBigUInt(norm)
     // Because `term` and `norm` are definitionally equal, `pfNorm` already has type `term === polyTerm(p)`!
     (p, pfNorm)
   }
 
-  private def normalizeNormNat(term: Term): (Poly, Term) = term match {
-    case Term.Ctor("Nat", "Zero") =>
-      (Poly(0, Nil), mkRefl(natLit(0)))
+  private def normalizeNormBigUInt(term: Term): (Poly, Term) = term match {
+    case Term.Ctor("BigUInt", "Zero") =>
+      (Poly(0, Nil), mkRefl(bigUIntLit(0)))
 
-    case Term.App(Term.Ctor("Nat", "Succ"), inner) =>
-      // Nat.Succ(inner) === add(1, inner) definitionally!
-      val (pInner, pfInner) = normalizeNormNat(inner)
-      val m1 = mkAdd(natLit(1), polyTerm(pInner))
+    case Term.App(Term.Ctor("BigUInt", "Succ"), inner) =>
+      // BigUInt.Succ(inner) === add(1, inner) definitionally!
+      val (pInner, pfInner) = normalizeNormBigUInt(inner)
+      val m1 = mkAdd(bigUIntLit(1), polyTerm(pInner))
       val (pSum, pfSum) = addPolys(Poly(1, Nil), pInner)
-      val step1 = mkCongrAdd(natLit(1), natLit(1), inner, polyTerm(pInner), mkRefl(natLit(1)), pfInner)
+      val step1 = mkCongrAdd(bigUIntLit(1), bigUIntLit(1), inner, polyTerm(pInner), mkRefl(bigUIntLit(1)), pfInner)
       (pSum, mkTrans(term, m1, polyTerm(pSum), step1, pfSum))
 
     case app @ Term.App(_, _) =>
       val (head, args) = Term.splitApps(app)
       if (isAddHead(head) && args.length == 2) {
-        val (pA, pfA) = normalizeNormNat(args(0))
-        val (pB, pfB) = normalizeNormNat(args(1))
+        val (pA, pfA) = normalizeNormBigUInt(args(0))
+        val (pB, pfB) = normalizeNormBigUInt(args(1))
         val mid = mkAdd(polyTerm(pA), polyTerm(pB))
         val (pSum, pfSum) = addPolys(pA, pB)
         val step1 = mkCongrAdd(args(0), polyTerm(pA), args(1), polyTerm(pB), pfA, pfB)
         (pSum, mkTrans(term, mid, polyTerm(pSum), step1, pfSum))
       } else if (isMulHead(head) && args.length == 2) {
-        val (pA, pfA) = normalizeNormNat(args(0))
-        val (pB, pfB) = normalizeNormNat(args(1))
+        val (pA, pfA) = normalizeNormBigUInt(args(0))
+        val (pB, pfB) = normalizeNormBigUInt(args(1))
         val mid = mkMul(polyTerm(pA), polyTerm(pB))
         val (pProd, pfProd) = mulPolys(pA, pB)
         val step1 = mkCongrMul(args(0), polyTerm(pA), args(1), polyTerm(pB), pfA, pfB)

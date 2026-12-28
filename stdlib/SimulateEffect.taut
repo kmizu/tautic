@@ -1,6 +1,6 @@
 object SimulateEffect {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import String.*
   import Host.*
@@ -20,7 +20,7 @@ object SimulateEffect {
 
   /** Runs a program in a simulated computer, where `foldLines` and `streamGroup` fail if a file has more
    *  lines than `limit`. */
-  def simulateLines[E, A](limit: Nat, own program: Eff[E, A], own world: SimWorld): SimResult[A] = {
+  def simulateLines[E, A](limit: BigUInt, own program: Eff[E, A], own world: SimWorld): SimResult[A] = {
     program match {
       case Eff.Pure(value) => SimResult[A](SimEnd.Returns(value), world)
       case Eff.Raise(_, message) => SimResult[A](SimEnd.Raises[A](message), world)
@@ -91,7 +91,7 @@ object SimulateEffect {
   }
 
   /** What `effWP` proves for every computer holds in every simulated one. */
-  property simulationKeepsOutcome[E, A](limit: Nat, program: Eff[E, A], success: A => Prop, failure: String => Prop):
+  property simulationKeepsOutcome[E, A](limit: BigUInt, program: Eff[E, A], success: A => Prop, failure: String => Prop):
     forall (world: SimWorld) => effWP[E, A](program, success, failure) =>
       simEndHolds[A](simulateLines[E, A](limit, program, world).end, success, failure) = by {
     induction(program) {

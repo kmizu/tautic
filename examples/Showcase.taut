@@ -1,24 +1,24 @@
 // Showcase.taut — Pragmatic, readable, AI-friendly Tautic showcase
 import Prelude.*
-import Nat.*
+import BigUInt.*
 import List.*
 import Queue.*
 import Sorting.*
 
 // 1. Clean Scala 3 list literals and readable evaluation
-def sampleNumbers: List[Nat] = { [4, 1, 3, 0, 2] }
+def sampleNumbers: List[BigUInt] = { [4, 1, 3, 0, 2] }
 
 property sortSample: insertionSort([4, 1, 3, 0, 2]) === [0, 1, 2, 3, 4] = by {
   decide
 }
 
 // 2. One-word commutative semiring arithmetic solver (`arith` / `ring`, 100% kernel-checked!)
-property rearrangeLinear(first: Nat, second: Nat, third: Nat):
+property rearrangeLinear(first: BigUInt, second: BigUInt, third: BigUInt):
   (first + second) + (third + 0) === third + (second + first) = by {
   arith
 }
 
-property expandBinomial(left: Nat, right: Nat, factor: Nat):
+property expandBinomial(left: BigUInt, right: BigUInt, factor: BigUInt):
   (left + right) * (factor + 1) === (left * factor + right * factor) + (right + left) = by {
   arith
 }
@@ -34,8 +34,8 @@ property calcExample[Element](first: List[Element], second: List[Element], third
 }
 
 // 4. Verified functional two-stack queue in action
-def builtQueue: Queue[Nat] = {
-  val step1 = enqueue(10, emptyQueue[Nat])
+def builtQueue: Queue[BigUInt] = {
+  val step1 = enqueue(10, emptyQueue[BigUInt])
   val step2 = enqueue(20, step1)
   enqueue(30, step2)
 }

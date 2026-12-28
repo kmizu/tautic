@@ -1,6 +1,6 @@
 object Queue {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
 
   // Classic functional amortized O(1) two-stack queue

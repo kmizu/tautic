@@ -192,10 +192,10 @@ object Sqlite {
     }
   }
 
-  def columnNames(count: Nat, own stmt: SqliteStatement, own done: List[String]): AppIO[Result[DbError, List[String]]] = {
+  def columnNames(count: BigUInt, own stmt: SqliteStatement, own done: List[String]): AppIO[Result[DbError, List[String]]] = {
     count match {
-      case Nat.Zero => pure(Result.Ok[DbError, List[String]](done))
-      case Nat.Succ(before) => dbThen[Option[String], List[String]](sqliteCall[Option[String]](sqlite3_column_name(stmt, natToBigInt(before))),
+      case BigUInt.Zero => pure(Result.Ok[DbError, List[String]](done))
+      case BigUInt.Succ(before) => dbThen[Option[String], List[String]](sqliteCall[Option[String]](sqlite3_column_name(stmt, bigUIntToBigInt(before))),
         (name: Option[String]) => columnNames(before, stmt, getOrElse[String](name, "") :: done))
     }
   }
@@ -217,17 +217,17 @@ object Sqlite {
   }
 
   // The fields before the column `count`, in front of `done`.
-  def readRow(count: Nat, own stmt: SqliteStatement, own done: List[SqlValue]): AppIO[Result[DbError, List[SqlValue]]] = {
+  def readRow(count: BigUInt, own stmt: SqliteStatement, own done: List[SqlValue]): AppIO[Result[DbError, List[SqlValue]]] = {
     count match {
-      case Nat.Zero => pure(Result.Ok[DbError, List[SqlValue]](done))
-      case Nat.Succ(before) => {
-        dbThen[SqlValue, List[SqlValue]](readField(stmt, natToBigInt(before)), (value: SqlValue) => readRow(before, stmt, value :: done))
+      case BigUInt.Zero => pure(Result.Ok[DbError, List[SqlValue]](done))
+      case BigUInt.Succ(before) => {
+        dbThen[SqlValue, List[SqlValue]](readField(stmt, bigUIntToBigInt(before)), (value: SqlValue) => readRow(before, stmt, value :: done))
       }
     }
   }
 
   // The next row, or None at the end.
-  def nextRow(own db: SqliteHandle, own stmt: SqliteStatement, width: Nat): AppIO[Result[DbError, Option[List[SqlValue]]]] = {
+  def nextRow(own db: SqliteHandle, own stmt: SqliteStatement, width: BigUInt): AppIO[Result[DbError, Option[List[SqlValue]]]] = {
     dbThen[BigInt, Option[List[SqlValue]]](sqliteCall[BigInt](sqlite3_step(stmt)), (code: BigInt) =>
       if (code == 100) dbThen[List[SqlValue], Option[List[SqlValue]]](readRow(width, stmt, []),
         (row: List[SqlValue]) => pure(Result.Ok[DbError, Option[List[SqlValue]]](Option.Some[List[SqlValue]](row))))
@@ -235,7 +235,7 @@ object Sqlite {
       else dbThen[Unit, Option[List[SqlValue]]](sqliteFault(db), (_: Unit) => pure(Result.Ok[DbError, Option[List[SqlValue]]](Option.None[List[SqlValue]]))))
   }
 
-  def allRows(own db: SqliteHandle, own stmt: SqliteStatement, width: Nat): AppIO[Result[DbError, List[List[SqlValue]]]] = {
+  def allRows(own db: SqliteHandle, own stmt: SqliteStatement, width: BigUInt): AppIO[Result[DbError, List[List[SqlValue]]]] = {
     dbLoop[List[List[SqlValue]], List[List[SqlValue]]]([], (rows: List[List[SqlValue]]) =>
       dbThen[Option[List[SqlValue]], DbStep[List[List[SqlValue]], List[List[SqlValue]]]](nextRow(db, stmt, width), (next: Option[List[SqlValue]]) =>
         pure(Result.Ok[DbError, DbStep[List[List[SqlValue]], List[List[SqlValue]]]](next match {
@@ -252,7 +252,7 @@ object Sqlite {
 
   def countedRows(own db: SqliteHandle, own stmt: SqliteStatement, width: BigInt): AppIO[Result[DbError, Pair[List[List[SqlValue]], BigInt]]] = {
     dbThen[BigInt, Pair[List[List[SqlValue]], BigInt]](sqliteCall[BigInt](sqlite3_total_changes(db)), (before: BigInt) =>
-      dbThen[List[List[SqlValue]], Pair[List[List[SqlValue]], BigInt]](allRows(db.clone, stmt.clone, bigIntToNat(width)), (rows: List[List[SqlValue]]) => {
+      dbThen[List[List[SqlValue]], Pair[List[List[SqlValue]], BigInt]](allRows(db.clone, stmt.clone, bigIntToBigUInt(width)), (rows: List[List[SqlValue]]) => {
         if (0 < width) {
           val count = listSize[List[SqlValue]](rows)
           pure(Result.Ok[DbError, Pair[List[List[SqlValue]], BigInt]](Pair.Mk(rows, count)))
@@ -273,7 +273,7 @@ object Sqlite {
     dbThen[BigInt, DbTable](parameterCount(stmt.clone), (needed: BigInt) =>
       dbThen[Unit, DbTable](bindParameters(db.clone, stmt.clone, needed, parameters), (_: Unit) =>
         dbThen[BigInt, DbTable](sqliteCall[BigInt](sqlite3_column_count(stmt)), (width: BigInt) =>
-          dbThen[List[String], DbTable](columnNames(bigIntToNat(width), stmt.clone, []), (names: List[String]) =>
+          dbThen[List[String], DbTable](columnNames(bigIntToBigUInt(width), stmt.clone, []), (names: List[String]) =>
             readTable(db, stmt, width, names)))))
   }
 

@@ -189,7 +189,7 @@ class LspServerSuite extends FunSuite {
       out.flatMap(_.field("result")).head
     }
     server.handleMessage(Json.obj("method" -> Json.Str("initialize"), "id" -> Json.Num(1), "params" -> Json.obj()))
-    val text = "import Nat as N\nprivate def secret(x:BigInt): BigInt = { x }\ndef open: BigInt = { add(1, 2) }\n"
+    val text = "import BigUInt as N\nprivate def secret(x:BigInt): BigInt = { x }\ndef open: BigInt = { add(1, 2) }\n"
     val (published, _) = server.handleMessage(Json.obj("method" -> Json.Str("textDocument/didOpen"), "params" -> Json.obj(
       "textDocument" -> Json.obj("uri" -> Json.Str(uri), "version" -> Json.Num(1), "text" -> Json.Str(text)))))
     assert(published.exists(_.compact.contains("Write 'N.add'")), published.toString)

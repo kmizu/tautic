@@ -8,8 +8,8 @@
 
 Tautic の `stdlib/IO.taut` はこれとは逆のアプローチを取ります。
 
-1. **プログラムをデータとして表現する（`IO[Result]` / `Eff[Req, Resp, Result]`）**: 副作用付きプログラムを、エフェクト命令と継続（continuation）からなる帰納的構文木（`Pure`, `PrintNat`, `ReadNat`, `GetState`, `PutState`、および汎用 `Eff.Call`）として定義します。
-2. **高階構造帰納法により公理 0 個で法則を証明する**: `IO` は厳格に正な高階帰納型（`ReadNat(cont: Nat => IO[Result])` 等）であり、`induction` タクティクが継続に対して全称量化された帰納法の仮定（`ih : forall (n: Nat) => P(cont(n))`）を自動生成します。これにより `runIOBind`、モナド則 3 種（`ioLeftId`, `ioRightId`, `ioAssoc`）、ホーア論理の合成則をすべて公理 0 個でカーネル検証できます。
+1. **プログラムをデータとして表現する（`IO[Result]` / `Eff[Req, Resp, Result]`）**: 副作用付きプログラムを、エフェクト命令と継続（continuation）からなる帰納的構文木（`Pure`, `PrintBigUInt`, `ReadBigUInt`, `GetState`, `PutState`、および汎用 `Eff.Call`）として定義します。
+2. **高階構造帰納法により公理 0 個で法則を証明する**: `IO` は厳格に正な高階帰納型（`ReadBigUInt(cont: BigUInt => IO[Result])` 等）であり、`induction` タクティクが継続に対して全称量化された帰納法の仮定（`ih : forall (n: BigUInt) => P(cont(n))`）を自動生成します。これにより `runIOBind`、モナド則 3 種（`ioLeftId`, `ioRightId`, `ioAssoc`）、ホーア論理の合成則をすべて公理 0 個でカーネル検証できます。
 3. **決定論的トレース意味論（`runIO`）の上で仕様を証明する**: Tautic 内部では、任意の入力列と初期状態に対する `runIO(prog, inputs, initState)` の入出力トレース仕様やホーア不変条件（`HoareIO`）を証明します。
 4. **証明は消去される**: `Prop`、`HoareIO`、性質はコンパイル時にすべて取り除かれ、`IO` の木を作る関数と実行する関数だけが残ります。実際の標準入出力やファイルを使うには、`main` を `AppIO` か [`Eff`](EFFECTS.md) で書きます。`tautic run` と `tautic compile` がそれを OS につなぎます。
 
@@ -22,17 +22,17 @@ Tautic の `stdlib/IO.taut` はこれとは逆のアプローチを取ります�
 ```scala
 enum IO[Result: Type]: Type {
   case Pure(value: Result)
-  case PrintNat(value: Nat, next: IO[Result])
-  case ReadNat(cont: Nat => IO[Result])
-  case GetState(cont: Nat => IO[Result])
-  case PutState(newState: Nat, next: IO[Result])
+  case PrintBigUInt(value: BigUInt, next: IO[Result])
+  case ReadBigUInt(cont: BigUInt => IO[Result])
+  case GetState(cont: BigUInt => IO[Result])
+  case PutState(newState: BigUInt, next: IO[Result])
 }
 
 case class IOResult[Result](
   value: Result,
-  remainingInputs: List[Nat],
-  outputs: List[Nat],
-  finalState: Nat
+  remainingInputs: List[BigUInt],
+  outputs: List[BigUInt],
+  finalState: BigUInt
 )
 ```
 
@@ -50,13 +50,13 @@ enum Eff[Req: Type, Resp: Type, Result: Type]: Type {
 カーネルを変更せずに読みやすい手続き風 IO コードを書けるよう、軽量な `do { ... }` 構文をサポートしています（`do` は文脈依存のため、`do { ... }` 以外では通常の識別子としても使えます）。
 
 ```scala
-def readAndPrintSum: IO[Nat] = {
+def readAndPrintSum: IO[BigUInt] = {
   do {
-    val first <- readNat
-    val second <- readNat
+    val first <- readBigUInt
+    val second <- readBigUInt
     val total = first + second
-    printNat(total)
-    pure[Nat](total)
+    printBigUInt(total)
+    pure[BigUInt](total)
   }
 }
 ```
@@ -79,7 +79,7 @@ def readAndPrintSum: IO[Nat] = {
 | `runIOPrintList` | `printList(xs)` が入力と状態を変えずに `xs` をそのまま出力すること。 |
 | `runIOReadN` | `items ++ rest` に対する `readN(length(items))` が `items` を消費して返し、`rest` を残すこと。 |
 | `HoareIO(Pre, prog, Post)` | 入力ストリーム・出力ログ・戻り値・状態に対する合成可能なホーア三つ組。 |
-| `hoarePure`, `hoarePrintNat`, `hoareGetState`, `hoarePutState`, `hoareConseq`, `hoareBind` | モジュール的に IO 仕様を組み立てるための健全なホーア論理コンビネータ。 |
+| `hoarePure`, `hoarePrintBigUInt`, `hoareGetState`, `hoarePutState`, `hoareConseq`, `hoareBind` | モジュール的に IO 仕様を組み立てるための健全なホーア論理コンビネータ。 |
 
 ---
 
@@ -90,18 +90,18 @@ def readAndPrintSum: IO[Nat] = {
 `withdrawSafe` は残高を確認してから出金し、成功時に `1`、拒否時に `0` を出力します。
 
 ```scala
-def withdrawSafe(amount: Nat): IO[Bool] = {
+def withdrawSafe(amount: BigUInt): IO[Bool] = {
   do {
     val balance <- getState
     if (amount <= balance) {
       do {
         putState(balance - amount)
-        printNat(1)
+        printBigUInt(1)
         pure[Bool](true)
       }
     } else {
       do {
-        printNat(0)
+        printBigUInt(0)
         pure[Bool](false)
       }
     }
@@ -113,9 +113,9 @@ def withdrawSafe(amount: Nat): IO[Bool] = {
 
 ```scala
 property withdrawSafeSuccessSpec(
-  amount: Nat,
-  inputs: List[Nat],
-  initBalance: Nat,
+  amount: BigUInt,
+  inputs: List[BigUInt],
+  initBalance: BigUInt,
   hEnough: ble(amount, initBalance) === true
 ):
   (runIO[Bool](withdrawSafe(amount), inputs, initBalance).value === true) and
@@ -128,11 +128,11 @@ property withdrawSafeSuccessSpec(
 また、入力ストリームから入金額を読み取る `depositWithCap(cap)` では、`HoareIO`・`by_cases`・`omega` を使い、「初期残高が `cap` 以下ならば、**どんな入力ストリームが来ても**（空入力を含む）終了時残高が `cap` 以下に保たれる」安全性不変条件を証明しています。
 
 ```scala
-property depositWithCapPreservesInvariant(cap: Nat):
+property depositWithCapPreservesInvariant(cap: BigUInt):
   HoareIO[Bool](
-    (inputs: List[Nat], bal: Nat) => Le(bal, cap),
+    (inputs: List[BigUInt], bal: BigUInt) => Le(bal, cap),
     depositWithCap(cap),
-    (ok: Bool, rem: List[Nat], out: List[Nat], finalBal: Nat) => Le(finalBal, cap)
+    (ok: Bool, rem: List[BigUInt], out: List[BigUInt], finalBal: BigUInt) => Le(finalBal, cap)
   ) = by {
   unfold(HoareIO)
   intros(inputs, initBal, hInv)
@@ -154,12 +154,12 @@ property depositWithCapPreservesInvariant(cap: Nat):
 `stdlib/IO.taut` と `stdlib/Sorting.taut` を組み合わせ、`readSortAndPrint(count)` は入力ストリームから `count` 個の数値を読み取り、`insertionSort` で整列した結果を出力ストリームに書き出します。
 
 ```scala
-def readSortAndPrint(count: Nat): IO[List[Nat]] = {
+def readSortAndPrint(count: BigUInt): IO[List[BigUInt]] = {
   do {
     val items <- readN(count)
     val sorted = insertionSort(items)
     printList(sorted)
-    pure[List[Nat]](sorted)
+    pure[List[BigUInt]](sorted)
   }
 }
 ```

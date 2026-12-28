@@ -1,7 +1,7 @@
 object Dial {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import Result.*
   import Option.*
   import Host.*
@@ -57,10 +57,10 @@ object Dial {
   }
 
   // Many at once, more than the runtime makes at a time.
-  def dialMany(n: Nat, port: BigInt, own sockets: List[BigInt]): AppIO[List[BigInt]] = {
+  def dialMany(n: BigUInt, port: BigInt, own sockets: List[BigInt]): AppIO[List[BigInt]] = {
     n match {
-      case Nat.Zero => pure(sockets)
-      case Nat.Succ(fewer) => do {
+      case BigUInt.Zero => pure(sockets)
+      case BigUInt.Succ(fewer) => do {
         val one <- dial("127.0.0.1", port, false, "", 20000)
         dialMany(fewer, port, number(one) :: sockets)
       }

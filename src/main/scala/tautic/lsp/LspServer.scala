@@ -207,7 +207,7 @@ final class LspServer(searchPaths: List[Path]) {
             val only = params.field("context").flatMap(_.field("only")).flatMap(_.asArr)
             if (only.exists(kinds => !kinds.contains(Json.Str("quickfix")))) Json.arr()
             else Json.Arr(doc.infoView.actions(uri, range, versions.get(uri).filter(_ => documentChanges),
-              (span, replacement) => validatesFix(doc, span, replacement)).asArr.getOrElse(Nil) ++ cloneFixes(doc, range))
+              (span, replacement) => validatesFix(doc, span, replacement)).asArr.getOrElse(Nil) ++ cloneFixes(doc, range) ++ nameFixes(doc, range))
           }
         }
         (idOpt.map(id => rpcResult(id, items.getOrElse(Json.Arr(Nil)))).toList, false)
@@ -430,6 +430,22 @@ final class LspServer(searchPaths: List[Path]) {
     point("start").forall(_ <= (span.end.line, span.end.col)) && point("end").forall((span.start.line, span.start.col) <= _)
   }
 
+  /** Writes the present names of the library everywhere in the file. */
+  private def nameFixes(doc: DocState, range: Json): List[Json] = {
+    val names = doc.definitions.outdated
+    if (!names.exists((span, _) => overlaps(range, span))) Nil
+    else {
+      val edits = Json.Arr(names.map((span, now) => Json.obj("range" -> spanToLspRange(span), "newText" -> Json.Str(now))))
+      List(Json.obj("title" -> Json.Str("Use the present names of the library in this file"), "kind" -> Json.Str("quickfix"), "isPreferred" -> Json.Bool(true),
+        "diagnostics" -> Json.Arr(doc.definitions.outdatedWarnings.map(diagnosticToLsp(_, None))), "edit" -> edit(doc, edits)))
+    }
+  }
+
+  private def edit(doc: DocState, edits: Json): Json =
+    versions.get(doc.uri).filter(_ => documentChanges).fold(Json.obj("changes" -> Json.obj(doc.uri -> edits))) { v =>
+      Json.obj("documentChanges" -> Json.arr(Json.obj("textDocument" -> Json.obj("uri" -> Json.Str(doc.uri), "version" -> v), "edits" -> edits)))
+    }
+
   /** Offers a `clone` that removes an ownership error, tried out in memory. The nearest place before the error comes first. */
   private def cloneFixes(doc: DocState, range: Json): List[Json] = for {
     own <- doc.ownership.filter(_ => settings.severity.nonEmpty).toList
@@ -449,11 +465,8 @@ final class LspServer(searchPaths: List[Path]) {
   } yield {
     val at = spanToLspRange(span).field("end").get
     val edits = Json.arr(Json.obj("range" -> Json.obj("start" -> at, "end" -> at), "newText" -> Json.Str(".clone")))
-    val edit = versions.get(doc.uri).filter(_ => documentChanges).fold(Json.obj("changes" -> Json.obj(doc.uri -> edits))) { v =>
-      Json.obj("documentChanges" -> Json.arr(Json.obj("textDocument" -> Json.obj("uri" -> Json.Str(doc.uri), "version" -> v), "edits" -> edits)))
-    }
     Json.obj("title" -> Json.Str(s"Pass a copy: $name.clone (line ${span.start.line})"), "kind" -> Json.Str("quickfix"),
-      "isPreferred" -> Json.Bool(true), "diagnostics" -> Json.arr(diagnosticToLsp(shown(error), None)), "edit" -> edit)
+      "isPreferred" -> Json.Bool(true), "diagnostics" -> Json.arr(diagnosticToLsp(shown(error), None)), "edit" -> edit(doc, edits))
   }
 
   /** While the text has an error or a hole, the marks of the last complete version stay, so lines do not jump during typing. */

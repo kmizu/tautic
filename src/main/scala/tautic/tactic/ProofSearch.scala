@@ -56,7 +56,7 @@ object ProofSearch {
 
     val goal = state.openGoals.head
 
-    // 1. Immediate closers: trivial, decide, omega (linear Nat arithmetic & inequalities), cc (congruence closure)
+    // 1. Immediate closers: trivial, decide, omega (linear BigUInt arithmetic & inequalities), cc (congruence closure)
     Tactics.tacticTrivial(env, state, span) match {
       case Right((e1, s1)) =>
         search(e1, s1, depth, span) match {
@@ -158,7 +158,7 @@ object ProofSearch {
         }
 
       case Term.Ind("Eq") =>
-        // Try proof-producing Nat arithmetic solver first!
+        // Try proof-producing BigUInt arithmetic solver first!
         ArithTactic.solve(env, state, span) match {
           case Right((e1, s1)) if s1.isSolved =>
             break(Some((e1, s1)))
@@ -238,7 +238,7 @@ object ProofSearch {
       suggestions += TacticSuggestion("trivial", 0.99, "Closes the goal immediately via refl, True, assumption, or contradiction")
     }
     if (OmegaTactic.solve(env, state, Span.synthetic).isRight) {
-      suggestions += TacticSuggestion("omega", 0.97, "Closes linear Nat arithmetic / inequality goal automatically (0 axioms)")
+      suggestions += TacticSuggestion("omega", 0.97, "Closes linear BigUInt arithmetic / inequality goal automatically (0 axioms)")
     }
     if (CongruenceClosure.solve(env, state, Span.synthetic).isRight) {
       suggestions += TacticSuggestion("cc", 0.96, "Closes equality / contradiction goal via congruence closure (0 axioms)")
@@ -261,7 +261,7 @@ object ProofSearch {
     head match {
       case Term.Ind("Eq") =>
         if (ArithTactic.solve(env, state, Span.synthetic).isRight) {
-          suggestions += TacticSuggestion("arith", 0.96, "Closes Nat algebraic equality automatically via semiring normalization")
+          suggestions += TacticSuggestion("arith", 0.96, "Closes BigUInt algebraic equality automatically via semiring normalization")
         }
         suggestions += TacticSuggestion("simp", 0.85, "Normalize and rewrite using @simp rules")
         suggestions += TacticSuggestion("simp(*)", 0.83, "Normalize and rewrite using local equality hypotheses and @simp rules")
@@ -285,7 +285,7 @@ object ProofSearch {
       hypHead match {
         case Term.Ind("Eq") =>
           suggestions += TacticSuggestion(s"rewrite($name)", 0.80, s"Rewrite goal using equality hypothesis '$name'")
-        case Term.Ind("Nat") | Term.Ind("List") =>
+        case Term.Ind("BigUInt") | Term.Ind("List") =>
           suggestions += TacticSuggestion(s"induction($name)", 0.78, s"Perform structural induction on '$name'")
         case Term.Ind("Bool") | Term.Ind("And") | Term.Ind("Or") | Term.Ind("False") =>
           suggestions += TacticSuggestion(s"cases($name)", 0.84, s"Case split on hypothesis '$name'")

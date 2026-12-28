@@ -1,6 +1,6 @@
 object TacticFreeProofs {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import Tree.*
 
@@ -16,42 +16,42 @@ object TacticFreeProofs {
   //   - Flow-sensitive `if`      : automatic branch condition equations
   // =========================================================================
 
-  // 1. Structural induction on Nat — 4 lines, zero tactics!
-  property addZeroRightDirect(n: Nat): n + 0 === n = {
+  // 1. Structural induction on BigUInt — 4 lines, zero tactics!
+  property addZeroRightDirect(n: BigUInt): n + 0 === n = {
     n match {
-      case Nat.Zero => refl
-      case Nat.Succ(pred) => cong(Nat.Succ, addZeroRightDirect(pred))
+      case BigUInt.Zero => refl
+      case BigUInt.Succ(pred) => cong(BigUInt.Succ, addZeroRightDirect(pred))
     }
   }
 
   // 2. Recursive user function + `calc` with `using` and implicit definitional steps
-  def double(n: Nat): Nat = {
+  def double(n: BigUInt): BigUInt = {
     n match {
-      case Nat.Zero => 0
-      case Nat.Succ(pred) => Nat.Succ(Nat.Succ(double(pred)))
+      case BigUInt.Zero => 0
+      case BigUInt.Succ(pred) => BigUInt.Succ(BigUInt.Succ(double(pred)))
     }
   }
 
-  property doubleIsAddSelf(n: Nat): double(n) === n + n = {
+  property doubleIsAddSelf(n: BigUInt): double(n) === n + n = {
     n match {
-      case Nat.Zero => refl
-      case Nat.Succ(pred) => calc {
-        Nat.Succ(Nat.Succ(double(pred)))
-        === Nat.Succ(Nat.Succ(pred + pred)) using cong(k => Nat.Succ(Nat.Succ(k)), doubleIsAddSelf(pred))
-        === Nat.Succ(pred) + Nat.Succ(pred) using prove
+      case BigUInt.Zero => refl
+      case BigUInt.Succ(pred) => calc {
+        BigUInt.Succ(BigUInt.Succ(double(pred)))
+        === BigUInt.Succ(BigUInt.Succ(pred + pred)) using cong(k => BigUInt.Succ(BigUInt.Succ(k)), doubleIsAddSelf(pred))
+        === BigUInt.Succ(pred) + BigUInt.Succ(pred) using prove
       }
     }
   }
 
   // 3. List induction + expression-based `calc` (notice unannotated lambda `k => h + k`!)
-  def total(items: List[Nat]): Nat = {
+  def total(items: List[BigUInt]): BigUInt = {
     items match {
       case [] => 0
       case h :: t => h + total(t)
     }
   }
 
-  property totalOfAppend(xs: List[Nat], ys: List[Nat]):
+  property totalOfAppend(xs: List[BigUInt], ys: List[BigUInt]):
     total(xs ++ ys) === total(xs) + total(ys) = {
     xs match {
       case [] => refl
@@ -64,45 +64,45 @@ object TacticFreeProofs {
   }
 
   // 4. Flow-sensitive `if` in proofs — branch condition `(x <= cap) === true/false` is automatic!
-  def clamp(x: Nat, cap: Nat): Nat = {
+  def clamp(x: BigUInt, cap: BigUInt): BigUInt = {
     if (x <= cap) { x } else { cap }
   }
 
-  property clampStaysBelowCap(x: Nat, cap: Nat): Le(clamp(x, cap), cap) = {
+  property clampStaysBelowCap(x: BigUInt, cap: BigUInt): Le(clamp(x, cap), cap) = {
     if (x <= cap) { prove } else { prove }
   }
 
-  def maxNat(a: Nat, b: Nat): Nat = {
+  def maxBigUInt(a: BigUInt, b: BigUInt): BigUInt = {
     if (a <= b) { b } else { a }
   }
 
-  property maxGeLeft(a: Nat, b: Nat): Le(a, maxNat(a, b)) = {
+  property maxGeLeft(a: BigUInt, b: BigUInt): Le(a, maxBigUInt(a, b)) = {
     if (a <= b) { prove } else { prove }
   }
 
-  property maxGeRight(a: Nat, b: Nat): Le(b, maxNat(a, b)) = {
+  property maxGeRight(a: BigUInt, b: BigUInt): Le(b, maxBigUInt(a, b)) = {
     if (a <= b) { prove } else { prove }
   }
 
   // 5. Type-inferred `sym`, `trans`, and `cong` (no explicit type arguments needed!)
-  property meetInMiddle(a: Nat, b: Nat, c: Nat, h1: a === b, h2: c === b): a === c = {
+  property meetInMiddle(a: BigUInt, b: BigUInt, c: BigUInt, h1: a === b, h2: c === b): a === c = {
     trans(h1, sym(h2))
   }
 
-  property liftEq(f: Nat => Nat, a: Nat, b: Nat, h: a === b): f(a) === f(b) = {
+  property liftEq(f: BigUInt => BigUInt, a: BigUInt, b: BigUInt, h: a === b): f(a) === f(b) = {
     cong(f, h)
   }
 
   // 6. One-word `prove` for arithmetic, inequalities, congruence closure, and propositional logic
-  property squareSum(a: Nat, b: Nat): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = prove
+  property squareSum(a: BigUInt, b: BigUInt): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = prove
 
-  property linearWindow(x: Nat, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = prove
+  property linearWindow(x: BigUInt, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = prove
 
   property propDistribute(P: Prop, Q: Prop, R: Prop):
     (P and (Q or R)) => ((P and Q) or (P and R)) = prove
 
   // 7. Implicit definitional step in `calc` (no `using` needed when equal by computation!)
-  property implicitCalcStep(a: Nat, b: Nat): 0 + (a + b) === b + a = {
+  property implicitCalcStep(a: BigUInt, b: BigUInt): 0 + (a + b) === b + a = {
     calc {
       0 + (a + b)
       === a + b
@@ -123,7 +123,7 @@ object TacticFreeProofs {
   }
 
   #eval clamp(12, 5)
-  #eval maxNat(7, 19)
+  #eval maxBigUInt(7, 19)
   #axioms clampStaysBelowCap
   #axioms mirrorTwiceDirect
 }

@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory(prefix="Tautic CLI ") as tmp:
     if Path(library["detail"]).resolve() != (root / "stdlib/Prelude.taut").resolve():
         raise RuntimeError(f"unexpected standard library: {library}")
     request = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
-        "name": "check", "arguments": {"source": "import Nat.*\n#eval 6z * 7z"}}})
+        "name": "check", "arguments": {"source": "import BigUInt.*\n#eval 6z * 7z"}}})
     answer = subprocess.run([cli, "mcp"], cwd=tmp, input=request + "\n", text=True, encoding="utf8",
                             stdout=subprocess.PIPE, check=True).stdout
     if json.loads(answer)["result"]["content"][0]["text"] != "OK: verified without axioms\n2: #eval 42z":
@@ -127,7 +127,7 @@ with tempfile.TemporaryDirectory(prefix="Tautic CLI ") as tmp:
     if run(cli, "run", str(app)) != "Total: 5000":
         raise RuntimeError("custom project source or default arguments ignored")
     entry = app / "custom source/Main.taut"
-    entry.write_text("object Main { partial def main: Nat = { 1 } }", encoding="utf8")
+    entry.write_text("object Main { partial def main: BigUInt = { 1 } }", encoding="utf8")
     for command in ([cli, "run"], [cli, "compile"]):
         failure = subprocess.run(command, cwd=app, capture_output=True, text=True, encoding="utf8")
         if failure.returncode != 1 or "partial" not in failure.stderr.lower():

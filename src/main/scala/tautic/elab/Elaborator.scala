@@ -111,6 +111,15 @@ final case class ElabEnv(
     else kernelEnv.copy(inductives = kernelEnv.inductives.filterNot((n, _) => Universes.isCopy(n)),
       defs = kernelEnv.defs.filterNot((n, _) => Universes.isCopy(n)), declOrder = kernelEnv.declOrder.filterNot(Universes.isCopy))
 
+  /** Whether `module` is that of the standard library. A program can have its own versions of the
+    * library's files. So this file must come from the directory of Prelude.taut, and so must every
+    * imported file that this directory has too. */
+  private[tautic] def fromLibrary(module: String): Boolean =
+    importedFrom.get(module).map(_.getParent).exists { library =>
+      importedFrom.get("Prelude").exists(_.getParent == library) &&
+        importedFrom.values.forall(file => file.getParent == library || !Files.exists(library.resolve(file.getFileName.toString)))
+    }
+
   /** `name`, or its copy for larger universes if this use needs one. */
   private[elab] def leveled(name: String, span: Span): String =
     universes.flatMap(_.levels.get(Universes.place(name, span))).fold(name)(Universes.at(name, _))
@@ -174,8 +183,9 @@ final case class ElabError(diagnostic: Diagnostic)
  * runs tactic scripts, and ALWAYS validates every final declaration through the Trusted Kernel.
  */
 object Elaborator {
-  /** A literal of type Nat becomes a term with this many constructors. */
-  private val LargestNatLiteral = 1_000_000
+  /** A literal of type BigUInt becomes a term with this many constructors. */
+  /** Up to here a literal of `BigUInt` is a chain of `Succ`, which proofs can take apart. */
+  private val LargestUnaryLiteral = 1_000_000
 
   /** An operation of the kernel with a name. No module declares it. */
   private final case class Primitive(params: List[Term], result: Term, build: List[Term] => Term) {
@@ -226,6 +236,7 @@ object Elaborator {
         initialEnv.log.foreach(log => errors.foreach(log.add))
         errors.head
       }
+      for (log <- initialEnv.log) surface.warnings.foreach(log.warn)
       parsed.flatMap { decls =>
         initialEnv.onSource.foreach(_(surface, decls))
         // The caller keeps the operators and paths of the file, for later expressions.
@@ -1201,12 +1212,12 @@ object Elaborator {
   }
 
   // ===========================================================================
-  // Well-Founded Recursion (`termination_by { measure }` -> 0-Axiom Acc[Nat, Lt])
+  // Well-Founded Recursion (`termination_by { measure }` -> 0-Axiom Acc[BigUInt, Lt])
   // ===========================================================================
 
   private def elaborateWellFoundedDef(env: ElabEnv, decl: TopDecl.DefDecl): Either[Diagnostic, ElabEnv] = boundary {
-    // 1. Ensure WellFounded primitives (Acc, Lt, natWf, eqSubstLt, Eq, Nat) are in scope
-    for (req <- List("Nat", "Eq", "Acc", "Lt", "natWf", "eqSubstLt")) {
+    // 1. Ensure WellFounded primitives (Acc, Lt, bigUIntWf, eqSubstLt, Eq, BigUInt) are in scope
+    for (req <- List("BigUInt", "Eq", "Acc", "Lt", "bigUIntWf", "eqSubstLt")) {
       if (!env.kernelEnv.contains(req)) {
         break(
           Left(
@@ -1264,8 +1275,8 @@ object Elaborator {
         break(Left(Diagnostic(Diagnostic.Severity.Error, "E011", s"Well-founded function '${decl.name}' requires an explicit return type", decl.span)))
     }
 
-    // 2. Elaborate measure expression against Nat
-    val (measureRaw, envAfterMeasure) = checkExpr(env, metaCtx, localCtx, measureExpr, Term.Ind("Nat")) match {
+    // 2. Elaborate measure expression against BigUInt
+    val (measureRaw, envAfterMeasure) = checkExpr(env, metaCtx, localCtx, measureExpr, Term.Ind("BigUInt")) match {
       case Left(err)  => break(Left(err))
       case Right(res) => res
     }
@@ -1275,9 +1286,9 @@ object Elaborator {
       case Right(()) => ()
     }
 
-    // 3. Build internal structurally-recursive helper `f_wf` on `acc: Acc[Nat, Lt](measureCore)`
+    // 3. Build internal structurally-recursive helper `f_wf` on `acc: Acc[BigUInt, Lt](measureCore)`
     val wfHelperName = s"${decl.name}_wf"
-    val accParamType = Term.apps(Term.Ind("Acc"), List(Term.Ind("Nat"), Term.Const("Lt"), measureCore))
+    val accParamType = Term.apps(Term.Ind("Acc"), List(Term.Ind("BigUInt"), Term.Const("Lt"), measureCore))
     val wfBinders = binders :+ Binder("_wfAcc", accParamType)
     val wfReturnType = Term.shift(returnTypeCore, 1)
     val wfFullType = Term.pis(wfBinders, wfReturnType)
@@ -1285,10 +1296,10 @@ object Elaborator {
     // Inside Term.Fix(wfHelperName, recArgIdx = m, wfFullType, ...):
     //   level 0: wfHelperName
     //   levels 1..m: binders (shifted over level 0 -> shift(b.ty, 1, i))
-    //   level m+1: _wfAcc : Acc[Nat, Lt](measureUnderFix)
-    //   level m+2: _wfCurMeasure : Nat
-    //   level m+3: _wfInv : (smaller: Nat) => Lt(smaller, _wfCurMeasure) => Acc[Nat, Lt](smaller)
-    //   level m+4: _wfEqM : Eq(Nat, measureAtAcc, _wfCurMeasure)
+    //   level m+1: _wfAcc : Acc[BigUInt, Lt](measureUnderFix)
+    //   level m+2: _wfCurMeasure : BigUInt
+    //   level m+3: _wfInv : (smaller: BigUInt) => Lt(smaller, _wfCurMeasure) => Acc[BigUInt, Lt](smaller)
+    //   level m+4: _wfEqM : Eq(BigUInt, measureAtAcc, _wfCurMeasure)
     val shiftedWfBinders = wfBinders.zipWithIndex.map { case (b, i) =>
       Binder(b.name, Term.shift(b.ty, 1, i))
     }
@@ -1297,27 +1308,27 @@ object Elaborator {
     val retAtAcc = Term.shift(returnTypeCore, 1)
 
     // Build motive for Acc match at depth m + 2:
-    //   (_wfM: Nat) => (_wfA: Acc(Nat, Lt, _wfM)) => Eq(Nat, shift(measureAtAcc, 2), _wfM) => shift(retAtAcc, 3)
-    val accTypeAtM = Term.apps(Term.Ind("Acc"), List(Term.Ind("Nat"), Term.Const("Lt"), Term.Var(0)))
-    val motiveEqTy = Term.apps(Term.Ind("Eq"), List(Term.Ind("Nat"), Term.shift(measureAtAcc, 2), Term.Var(1)))
+    //   (_wfM: BigUInt) => (_wfA: Acc(BigUInt, Lt, _wfM)) => Eq(BigUInt, shift(measureAtAcc, 2), _wfM) => shift(retAtAcc, 3)
+    val accTypeAtM = Term.apps(Term.Ind("Acc"), List(Term.Ind("BigUInt"), Term.Const("Lt"), Term.Var(0)))
+    val motiveEqTy = Term.apps(Term.Ind("Eq"), List(Term.Ind("BigUInt"), Term.shift(measureAtAcc, 2), Term.Var(1)))
     val motiveBody = Term.Pi("_wfEq", motiveEqTy, Term.shift(retAtAcc, 3))
-    val accMotive = Term.Lam("_wfM", Term.Ind("Nat"), Term.Lam("_wfA", accTypeAtM, motiveBody))
+    val accMotive = Term.Lam("_wfM", Term.Ind("BigUInt"), Term.Lam("_wfA", accTypeAtM, motiveBody))
 
     // Construct context inside Acc.Intro(_wfCurMeasure, _wfInv) and Lam(_wfEqM, ...) at depth m + 5
     var innerCtx = LocalCtx.empty.push(wfHelperName, wfFullType)
     for (b <- shiftedWfBinders) innerCtx = innerCtx.push(b.name, b.ty)
-    innerCtx = innerCtx.push("_wfCurMeasure", Term.Ind("Nat"))
+    innerCtx = innerCtx.push("_wfCurMeasure", Term.Ind("BigUInt"))
     val invFieldTy = Term.Pi(
       "smaller",
-      Term.Ind("Nat"),
+      Term.Ind("BigUInt"),
       Term.Pi(
         "relProof",
         Term.apps(Term.Const("Lt"), List(Term.Var(0), Term.Var(1))),
-        Term.apps(Term.Ind("Acc"), List(Term.Ind("Nat"), Term.Const("Lt"), Term.Var(1)))
+        Term.apps(Term.Ind("Acc"), List(Term.Ind("BigUInt"), Term.Const("Lt"), Term.Var(1)))
       )
     )
     innerCtx = innerCtx.push("_wfInv", invFieldTy)
-    val eqMType = Term.apps(Term.Ind("Eq"), List(Term.Ind("Nat"), Term.shift(measureAtAcc, 2), Term.Var(1)))
+    val eqMType = Term.apps(Term.Ind("Eq"), List(Term.Ind("BigUInt"), Term.shift(measureAtAcc, 2), Term.Var(1)))
     innerCtx = innerCtx.push("_wfEqM", eqMType)
 
     val expectedInnerRet = Term.shift(retAtAcc, 3)
@@ -1352,12 +1363,12 @@ object Elaborator {
     val introBranchBody = Term.Lam("_wfEqM", eqMType, zonkedBody)
     val accMatch = Term.Match(
       indName = "Acc",
-      params = List(Term.Ind("Nat"), Term.Const("Lt")),
+      params = List(Term.Ind("BigUInt"), Term.Const("Lt")),
       motive = accMotive,
       scrutinee = Term.Var(0), // _wfAcc at depth m + 2
       branches = List(MatchBranch("Intro", List("_wfCurMeasure", "_wfInv"), introBranchBody))
     )
-    val reflMeasure = Term.apps(Term.Ctor("Eq", "Refl"), List(Term.Ind("Nat"), measureAtAcc))
+    val reflMeasure = Term.apps(Term.Ctor("Eq", "Refl"), List(Term.Ind("BigUInt"), measureAtAcc))
     val wfHelperCoreBody = Term.App(accMatch, reflMeasure)
     val wfLambdaUnderFix = Term.lams(shiftedWfBinders, wfHelperCoreBody)
     val wfFixTerm = Term.Fix(wfHelperName, m, wfFullType, wfLambdaUnderFix)
@@ -1377,12 +1388,12 @@ object Elaborator {
       case Right(k) => k
     }
 
-    // 5. Define clean user-facing wrapper `f(p_0, ..., p_{m-1}) = f_wf(p_0, ..., p_{m-1}, natWf(measureCore))`
+    // 5. Define clean user-facing wrapper `f(p_0, ..., p_{m-1}) = f_wf(p_0, ..., p_{m-1}, bigUIntWf(measureCore))`
     val fullTypeFinal = Term.pis(binders, returnTypeCore)
     val paramVars = (0 until m).toList.map(i => Term.Var(m - 1 - i))
     val wfCall = Term.apps(
       Term.Const(wfHelperName),
-      paramVars :+ Term.App(Term.Const("natWf"), measureCore)
+      paramVars :+ Term.App(Term.Const("bigUIntWf"), measureCore)
     )
     val wrapperBody = Term.lams(binders, wfCall)
     val isOpaque = decl.annotations.exists(_.name == "opaque")
@@ -1469,7 +1480,7 @@ object Elaborator {
       }
     }
 
-    // Build a state where the two Nat arguments inside `Lt(lhs, rhs)` are normalized while keeping `Lt` folded!
+    // Build a state where the two BigUInt arguments inside `Lt(lhs, rhs)` are normalized while keeping `Lt` folded!
     def normalizeInsideLt(st: ProofState): ProofState = {
       if (st.openGoals.isEmpty) st
       else {
@@ -1752,7 +1763,7 @@ object Elaborator {
       val metaCtx = new MetaContext()
       inferWithInstances(env, metaCtx, target, span).flatMap { case (term, _, nextEnv) =>
         val zTerm = metaCtx.zonk(term, 0)
-        NbE.normalizeAllowPartial(nextEnv.kernelEnv, LocalCtx.empty, zTerm) match {
+        tautic.runtime.CompactNumbers.evaluate(nextEnv, zTerm) match {
           case Right(normalized) =>
             Right(nextEnv.copy(directives = nextEnv.directives :+ DirectiveResult("eval", Pretty.show(normalized), span)))
           case Left(errMsg) =>
@@ -2155,7 +2166,8 @@ object Elaborator {
       case SurfaceExpr.IntLitExpr(value, _) if expectedVal == Value.VZType =>
         Right((Term.ZLit(BigInt(value)), env))
 
-      case SurfaceExpr.IntLitExpr(value, span) if expectedVal == NatType => natLiteral(env, value, span).map(_ -> env)
+      case SurfaceExpr.IntLitExpr(value, span) if expectedVal == BigUIntType => bigUIntLiteral(env, value, span).map(_ -> env)
+      case SurfaceExpr.LargeLitExpr(value, span) if expectedVal == BigUIntType => bigUIntLiteral(env, value, span).map(_ -> env)
 
       case SurfaceExpr.BinaryOpExpr(op @ ("+" | "-" | "*"), left, right, _) if expectedVal == Value.VZType =>
         for {
@@ -2163,7 +2175,7 @@ object Elaborator {
           (r, env2) <- checkExpr(env1, metaCtx, localCtx, right, Term.ZType)
         } yield (Term.ZOp(op match { case "+" => ZPrimOp.Add; case "-" => ZPrimOp.Sub; case _ => ZPrimOp.Mul }, List(l, r)), env2)
 
-      case SurfaceExpr.BinaryOpExpr(op @ ("+" | "-" | "*"), left, right, span) if expectedVal == NatType && Numerals.bare(expr) =>
+      case SurfaceExpr.BinaryOpExpr(op @ ("+" | "-" | "*"), left, right, span) if expectedVal == BigUIntType && Numerals.bare(expr) =>
         val function = SurfaceExpr.VarExpr(op match { case "+" => "add"; case "-" => "sub"; case _ => "mul" }, span)
         elaborateCall(env, metaCtx, localCtx, function, List(left, right), span).map((term, _, next) => (term, next))
 
@@ -2466,8 +2478,8 @@ object Elaborator {
           val infCompact = tautic.ai.AiDiagnostics.compactShow(normInf, localCtx.names, 360)
           val diffOpt = tautic.ai.AiDiagnostics.minimalDiff(normExp, normInf, localCtx.names)
           val diffHint = diffOpt.map {
-            case ("Float64", "BigInt" | "Nat") => "Write a literal with a point, such as '2.0', or convert a BigInt with 'floatOf(n)'"
-            case ("BigInt", "Nat") if normExp == Term.ZType => "Convert the Nat with 'natToBigInt(n)' from the module Nat"
+            case ("Float64", "BigInt" | "BigUInt") => "Write a literal with a point, such as '2.0', or convert a BigInt with 'floatOf(n)'"
+            case ("BigInt", "BigUInt") if normExp == Term.ZType => "Convert the BigUInt with 'bigUIntToBigInt(n)' from the module BigUInt"
             case (ed, fd) => s"First difference: expected '$ed' vs found '$fd'"
           }
           val aiJson = diffOpt.map { case (ed, fd) =>
@@ -2527,7 +2539,7 @@ object Elaborator {
         case Value.VPi(piName, piDomVal, piCodClosure) =>
           val piDomTerm = NbE.quote(env.kernelEnv, localCtx.depth, piDomVal, fuel)
           // Handle bare `x => body` parsed as `ParamBinder("_", Some(VarExpr("x")), isBareArrowLeft = true)`
-          // without misinterpreting an explicit `(_: Nat) => body` wildcard annotation.
+          // without misinterpreting an explicit `(_: BigUInt) => body` wildcard annotation.
           val (binderName, explicitAnn) =
             if (head.isBareArrowLeft && head.name == "_") {
               head.typeAnnotation match {
@@ -2584,15 +2596,16 @@ object Elaborator {
     result
   }
 
-  private val NatType = Value.VInd("Nat", Nil)
+  private val BigUIntType = Value.VInd("BigUInt", Nil)
 
-  private def natLiteral(env: ElabEnv, value: Int, span: Span): Either[Diagnostic, Term] =
-    if (!env.kernelEnv.inductives.contains("Nat"))
-      Left(Diagnostic(Diagnostic.Severity.Error, "E050", s"Integer literal '$value' requires 'Nat' to be in scope", span))
-    else if (value > LargestNatLiteral)
-      Left(Diagnostic(Diagnostic.Severity.Error, "E050", s"The literal '$value' is too large for Nat, which counts one by one", span,
+  private def bigUIntLiteral(env: ElabEnv, value: BigInt, span: Span): Either[Diagnostic, Term] =
+    if (!env.kernelEnv.inductives.contains("BigUInt"))
+      Left(Diagnostic(Diagnostic.Severity.Error, "E050", s"Integer literal '$value' requires 'BigUInt' to be in scope", span))
+    else if (value > LargestUnaryLiteral && env.kernelEnv.contains("bigUIntLiteral")) Right(Pretty.LargeNumber(value))
+    else if (value > LargestUnaryLiteral)
+      Left(Diagnostic(Diagnostic.Severity.Error, "E050", s"The literal '$value' is too large for this BigUInt, which is not that of the library", span,
         hint = Some(s"Write '${value}z' for a BigInt, or name the type that the literal should have")))
-    else Right((0 until value).foldLeft[Term](Term.Ctor("Nat", "Zero"))((n, _) => Term.App(Term.Ctor("Nat", "Succ"), n)))
+    else Right((0 until value.toInt).foldLeft[Term](Term.Ctor("BigUInt", "Zero"))((n, _) => Term.App(Term.Ctor("BigUInt", "Succ"), n)))
 
   private def inferExprNode(
     env: ElabEnv,
@@ -2617,7 +2630,10 @@ object Elaborator {
 
     case SurfaceExpr.IntLitExpr(value, span) =>
       if (Numerals.bigChoice(env)) Right((Term.ZLit(BigInt(value)), Term.ZType, env))
-      else natLiteral(env, value, span).map((_, Term.Ind("Nat"), env))
+      else bigUIntLiteral(env, value, span).map((_, Term.Ind("BigUInt"), env))
+
+    case SurfaceExpr.LargeLitExpr(value, _) =>
+      Right((Term.ZLit(value), Term.ZType, env))
 
     case SurfaceExpr.ZLitExpr(value, _) =>
       Right((Term.ZLit(value), Term.ZType, env))
@@ -2729,6 +2745,7 @@ object Elaborator {
           operand match {
             case SurfaceExpr.IntLitExpr(n, _) => Right((Term.ZLit(BigInt(-n)), Term.ZType, env))
             case SurfaceExpr.ZLitExpr(n, _)   => Right((Term.ZLit(-n), Term.ZType, env))
+            case SurfaceExpr.LargeLitExpr(n, _) => Right((Term.ZLit(-n), Term.ZType, env))
             case _ if isFloatOperand(env, localCtx, operand) =>
               elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("floatNegate", span), List(operand), span)
             case _ =>
@@ -3735,7 +3752,7 @@ object Elaborator {
               val litExprEither: Either[Diagnostic, SurfaceExpr] = (isString, mc.pattern) match {
                 case (true, Pattern.StrLit(s, sp))  => Right(SurfaceExpr.StrLitExpr(s, sp))
                 case (false, Pattern.ZLit(v, sp))   => Right(SurfaceExpr.ZLitExpr(v, sp))
-                case (false, Pattern.NatLit(v, sp)) => Right(SurfaceExpr.ZLitExpr(BigInt(v), sp))
+                case (false, Pattern.BigUIntLit(v, sp)) => Right(SurfaceExpr.ZLitExpr(BigInt(v), sp))
                 case (_, other) =>
                   Left(
                     Diagnostic(
@@ -4185,7 +4202,7 @@ object Elaborator {
 
   /**
    * Decision-tree pattern matrix compiler: expands surface match cases (wildcards, variable
-   * fallbacks, Nat/Bool/Cons literals, and multi-clause overlapping nested patterns such as
+   * fallbacks, BigUInt/Bool/Cons literals, and multi-clause overlapping nested patterns such as
    * `case 0 => ...; case 1 => ...; case _ => ...` or `case a :: b :: rest => ...`)
    * into a map `ctorName -> (fieldBinderNames, bodySurfaceExpr)`.
    */
@@ -4438,16 +4455,16 @@ object Elaborator {
     val others = colVarNames.patch(col, Nil, 1)
     // In a column with `Succ`, numbers are constructors too. Otherwise they may be of type BigInt.
     val written = rows.map(_._1(col))
-    val isNat = written.exists { case Pattern.Ctor(_, "Zero" | "Succ", _, _) => true; case _ => false }
+    val isBigUInt = written.exists { case Pattern.Ctor(_, "Zero" | "Succ", _, _) => true; case _ => false }
     val column = written.map {
-      case n: Pattern.NatLit if !isNat => n
+      case n: Pattern.BigUIntLit if !isBigUInt => n
       case other => normalizePattern("", other)
     }
     /** What tells two patterns apart, and nothing for a pattern that accepts everything. */
     def head(p: Pattern): Option[Any] = p match {
       case Pattern.Wildcard(_) | Pattern.Var(_, _) => None
       case Pattern.Ctor(_, c, subs, _)             => Some((c, subs.length))
-      case Pattern.NatLit(n, _)                    => Some(BigInt(n))
+      case Pattern.BigUIntLit(n, _)                    => Some(BigInt(n))
       case Pattern.ZLit(n, _)                      => Some(n)
       case Pattern.StrLit(text, _)                 => Some(text)
       case other                                   => Some(other)
@@ -4497,9 +4514,9 @@ object Elaborator {
   }
 
   private def normalizePattern(indName: String, pat: Pattern): Pattern = pat match {
-    case Pattern.NatLit(0, s) => Pattern.Ctor(Some("Nat"), "Zero", Nil, s)
-    case Pattern.NatLit(n, s) if n > 0 =>
-      Pattern.Ctor(Some("Nat"), "Succ", List(normalizePattern("Nat", Pattern.NatLit(n - 1, s))), s)
+    case Pattern.BigUIntLit(0, s) => Pattern.Ctor(Some("BigUInt"), "Zero", Nil, s)
+    case Pattern.BigUIntLit(n, s) if n > 0 =>
+      Pattern.Ctor(Some("BigUInt"), "Succ", List(normalizePattern("BigUInt", Pattern.BigUIntLit(n - 1, s))), s)
     case Pattern.BoolLit(true, s)  => Pattern.Ctor(Some("Bool"), "True", Nil, s)
     case Pattern.BoolLit(false, s) => Pattern.Ctor(Some("Bool"), "False", Nil, s)
     case Pattern.Cons(h, t, s) => Pattern.Ctor(Some("List"), "Cons", List(h, t), s)
@@ -4662,8 +4679,8 @@ object Elaborator {
                   strTerms += term
                 case Value.VZType =>
                   strTerms += Term.StrOp(StrPrimOp.FromZ, List(term))
-                case NatType if curEnv.kernelEnv.defs.contains("natToBigInt") =>
-                  strTerms += Term.StrOp(StrPrimOp.FromZ, List(Term.App(Term.Const("natToBigInt"), term)))
+                case BigUIntType if curEnv.kernelEnv.defs.contains("bigUIntToBigInt") =>
+                  strTerms += Term.StrOp(StrPrimOp.FromZ, List(Term.App(Term.Const("bigUIntToBigInt"), term)))
                 case Value.VInd("Bool", Nil) =>
                   val motive = Term.Lam("_b", Term.Ind("Bool"), Term.StrType)
                   strTerms += Term.Match(
@@ -4695,9 +4712,9 @@ object Elaborator {
                       Diagnostic(
                         Diagnostic.Severity.Error,
                         "E074",
-                        s"Cannot interpolate expression of type '${Pretty.show(metaCtx.zonk(ty, localCtx.depth), localCtx.names)}' in s\"...\" (supported: String, BigInt, Nat, Bool, Int32/Int64/UInt32/UInt64)",
+                        s"Cannot interpolate expression of type '${Pretty.show(metaCtx.zonk(ty, localCtx.depth), localCtx.names)}' in s\"...\" (supported: String, BigInt, BigUInt, Bool, Int32/Int64/UInt32/UInt64)",
                         expr.span,
-                        hint = Option.when(normTy == NatType)("Add 'import Nat.*' to turn a Nat into text")
+                        hint = Option.when(normTy == BigUIntType)("Add 'import BigUInt.*' to turn a BigUInt into text")
                       )
                     )
                   )
@@ -4781,7 +4798,8 @@ object Elaborator {
   private def isZOperandHint(env: ElabEnv, metaCtx: MetaContext, localCtx: LocalCtx, e: SurfaceExpr): Boolean = e match {
     case SurfaceExpr.ZLitExpr(_, _)        => true
     case SurfaceExpr.UnaryOpExpr("-", _, _) => true
-    case SurfaceExpr.IntLitExpr(_, _)       => false
+    // The other side decides.
+    case SurfaceExpr.IntLitExpr(_, _) | SurfaceExpr.LargeLitExpr(_, _) => false
     case SurfaceExpr.BinaryOpExpr("+" | "-" | "*", left, right, _) =>
       isZOperandHint(env, metaCtx, localCtx, left) || isZOperandHint(env, metaCtx, localCtx, right)
     case _ =>
@@ -4797,7 +4815,7 @@ object Elaborator {
   private def isFloatOperand(env: ElabEnv, localCtx: LocalCtx, e: SurfaceExpr): Boolean =
     FloatOperators.values.forall(env.kernelEnv.contains) && (e match {
       case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("floatDecimal", _), _, _) => true
-      case SurfaceExpr.IntLitExpr(_, _) | SurfaceExpr.ZLitExpr(_, _) | SurfaceExpr.StrLitExpr(_, _) => false
+      case SurfaceExpr.IntLitExpr(_, _) | SurfaceExpr.LargeLitExpr(_, _) | SurfaceExpr.ZLitExpr(_, _) | SurfaceExpr.StrLitExpr(_, _) => false
       // Both sides have the same type, so one that is easy to see saves the work for the other.
       case SurfaceExpr.BinaryOpExpr("+" | "-" | "*" | "/", left, right, _) => isFloatOperand(env, localCtx, left) || isFloatOperand(env, localCtx, right)
       case SurfaceExpr.BinaryOpExpr(_, _, _, _) => false
@@ -4812,7 +4830,7 @@ object Elaborator {
 
   /**
    * Dispatches `+`, `-`, `*`, `<=`, `<`, `>=`, `>`, `==`, `!=` cleanly to primitive `BigInt`
-   * when either operand is `BigInt`, otherwise to `Nat` stdlib functions (100% backwards-compatible).
+   * when either operand is `BigInt`, otherwise to `BigUInt` stdlib functions (100% backwards-compatible).
    */
   private def elaborateNumOp(
     env: ElabEnv,
@@ -4820,17 +4838,17 @@ object Elaborator {
     localCtx: LocalCtx,
     left: SurfaceExpr,
     right: SurfaceExpr,
-    natFnName: String,
+    bigUIntFnName: String,
     zOp: ZPrimOp,
     flip: Boolean,
     invert: Boolean,
     span: Span
   ): Either[Diagnostic, (Term, Term, ElabEnv)] = {
     if (isFloatOperand(env, localCtx, left) || isFloatOperand(env, localCtx, right)) {
-      val call = SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(FloatOperators(natFnName), span), if (flip) List(right, left) else List(left, right), span)
+      val call = SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(FloatOperators(bigUIntFnName), span), if (flip) List(right, left) else List(left, right), span)
       if (invert) elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("notBool", span), List(call), span)
       else inferExpr(env, metaCtx, localCtx, call)
-    } else if (Numerals.bare(left) && Numerals.bare(right) && Numerals.bigChoice(env) ||
+    } else if (Numerals.bare(left) && Numerals.bare(right) && (Numerals.large(left) || Numerals.large(right) || Numerals.bigChoice(env)) ||
         isZOperandHint(env, metaCtx, localCtx, left) || isZOperandHint(env, metaCtx, localCtx, right)) {
       val (lhsExpr, rhsExpr) = if (flip) (right, left) else (left, right)
       for {
@@ -4850,10 +4868,10 @@ object Elaborator {
     } else {
       val (a1, a2) = if (flip) (right, left) else (left, right)
       if (invert) {
-        val eqCall = SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(natFnName, span), List(a1, a2), span)
+        val eqCall = SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(bigUIntFnName, span), List(a1, a2), span)
         elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("notBool", span), List(eqCall), span)
       } else {
-        elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr(natFnName, span), List(a1, a2), span)
+        elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr(bigUIntFnName, span), List(a1, a2), span)
       }
     }
   }
@@ -5038,7 +5056,7 @@ object Elaborator {
     }
   }
 
-  /** Term-mode `cong(fn, eq)` — supports constructors (`Nat.Succ`) and unannotated lambdas (`k => h + k`)! */
+  /** Term-mode `cong(fn, eq)` — supports constructors (`BigUInt.Succ`) and unannotated lambdas (`k => h + k`)! */
   private def elaborateTermCong(
     env: ElabEnv,
     metaCtx: MetaContext,

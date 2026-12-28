@@ -1,7 +1,7 @@
 object Messages {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import String.*
   import Option.*
   import Sequence.*
@@ -26,10 +26,10 @@ object Messages {
   def messageShown(message: HttpMessage): String = { headShown(message.head) ++ " <" ++ bodyShown(message.body) ++ ">" }
 
   // Reads every message of a connection. The bytes arrive in parts of `size`.
-  def session(steps: Nat, size: BigInt, make: Bool => HttpReader, own reader: HttpReader, own arrived: Bytes, own waiting: Bytes, own out: List[String]): List[String] = {
+  def session(steps: BigUInt, size: BigInt, make: Bool => HttpReader, own reader: HttpReader, own arrived: Bytes, own waiting: Bytes, own out: List[String]): List[String] = {
     steps match {
-      case Nat.Zero => "too many steps" :: out
-      case Nat.Succ(left) => httpFeed(reader, arrived) match {
+      case BigUInt.Zero => "too many steps" :: out
+      case BigUInt.Succ(left) => httpFeed(reader, arrived) match {
         case HttpRead.Rejected(HttpProblem.Mk(status, message)) => s"${status} ${message}" :: out
         case HttpRead.Whole(message, rest) => {
           val shown = messageShown(message)

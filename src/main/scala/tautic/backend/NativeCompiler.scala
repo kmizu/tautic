@@ -4,7 +4,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path, Paths}
 import scala.util.Try
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, ExtractedType}
+import tautic.extract.{Erasure, ExtractedType, IntegerNumbers}
 import tautic.tooling.ProofStore
 
 enum CompileBackend {
@@ -163,7 +163,7 @@ object NativeCompiler {
     val source = Option.when(Files.exists(filePath))(Files.readString(filePath, StandardCharsets.UTF_8))
     ProofStore.reuse(ElabEnv(searchPaths = searchPaths), options.requireAxiomFree)(Elaborator.checkFile(filePath, _))
       .left.map(diag => diag.formatHuman(Try(Files.readString(Path.of(diag.span.file))).toOption.orElse(source)))
-      .flatMap(Erasure.extract(_, options))
+      .flatMap(env => Erasure.extract(env, options).map(IntegerNumbers.lower(env, _)))
       .flatMap { extracted =>
         if (usesRequests(extracted))
           Left("readInput, printError, setExitCode, getEnv, currentMillis, appendFile, deleteFile, listFiles, foldFile, runCommand and callC need --backend llvm.")

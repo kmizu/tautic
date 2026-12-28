@@ -11,8 +11,8 @@
 | 現在のゴール・状況 | 最初に試すタクティク | 通常コードでの対応 | 動作 |
 |---|---|---|---|
 | `a === b`（具体値。例: `2 + 3 === 5`） | `refl` または `decide` | `Eq.Refl`（コンパイル時評価） | 両辺を正規化して一致すれば証明完了 |
-| `a === b`（`+`, `*`, `0`, `Succ` から成る `Nat` の等式） | `arith`（または `ring`） | ボイラープレート自動合成 | 可換半環の恒等式を公理 0 の証明項で一括証明 |
-| `Le`・`Lt`・`ble`・`blt`・`beq`・線形 `Nat` 不等式と矛盾 | `omega`（または `lia`） | 線形算術ソルバ（公理 0） | 推移律・両辺消去・反対称性・背理法を一括証明 |
+| `a === b`（`+`, `*`, `0`, `Succ` から成る `BigUInt` の等式） | `arith`（または `ring`） | ボイラープレート自動合成 | 可換半環の恒等式を公理 0 の証明項で一括証明 |
+| `Le`・`Lt`・`ble`・`blt`・`beq`・線形 `BigUInt` 不等式と矛盾 | `omega`（または `lia`） | 線形算術ソルバ（公理 0） | 推移律・両辺消去・反対称性・背理法を一括証明 |
 | 等式連鎖・合同 `f(a) === f(b)`・単射性・矛盾 | `cc` | 合同閉包ソルバ（公理 0） | 多段等式置換・関数適用合同・コンストラクタ矛盾を自動証明 |
 | 直観主義命題論理（`=>`, `and`, `or`, `~`, `Iff`） | `tauto` | 命題論理決定手続き（公理 0） | 対偶・ド・モルガン・分配則等の恒真式を一括証明 |
 | `a === b`（`@simp` 補助性質や関数定義を含む） | `simp` / `simp(*)` / `simp in h` | ボイラープレート自動合成 | ゴール・仮定 `h`・全体 `*` を定義展開と `@simp` で簡約 |
@@ -24,8 +24,8 @@
 | `P or Q` | `left` または `right` | `Or.Left(?)` / `Or.Right(?)`（`Either`） | 証明する側の分岐を選択 |
 | `exists (x: A) => P(x)` | `exists(witness)` | `Exists.Intro(w, ?)`（値と証拠のペア） | 具体的な証人（witness）を提示 |
 | 命題論理の組合せ（`=>`, `and`, `or`, `~`） | `auto`（または `tautic`） | ボイラープレート自動合成 | 探索を行い、カーネル検証済みの証明項を合成 |
-| 矛盾する等式仮定 `h: 0 === Nat.Succ(n)` や `true === false` | `discriminate(h)` | 到達不能分岐の消去（`Nothing`） | コンストラクタの非交性により任意のゴールを閉じる |
-| 同一コンストラクタの等式 `h: Nat.Succ(a) === Nat.Succ(b)` | `injection(h, eqAB)` | コンストラクタ引数分解 | 引数の等式 `eqAB : a === b` を仮定に追加 |
+| 矛盾する等式仮定 `h: 0 === BigUInt.Succ(n)` や `true === false` | `discriminate(h)` | 到達不能分岐の消去（`Nothing`） | コンストラクタの非交性により任意のゴールを閉じる |
+| 同一コンストラクタの等式 `h: BigUInt.Succ(a) === BigUInt.Succ(b)` | `injection(h, eqAB)` | コンストラクタ引数分解 | 引数の等式 `eqAB : a === b` を仮定に追加 |
 | 仮定に `h: False` がある、または `P` と `not P` の両方がある | `contradiction` | `False` の空 `match` | 矛盾から即座にゴールを閉じる |
 | 背理法的に `False` を導きたい | `exfalso` | `absurd(falseProof)` | ゴールを `False` に変更 |
 
@@ -35,9 +35,9 @@
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-property chainRewrites(first: Nat, second: Nat, third: Nat, eq1: first === second, eq2: second === third):
+property chainRewrites(first: BigUInt, second: BigUInt, third: BigUInt, eq1: first === second, eq2: second === third):
   first + 1 === third + 1 = by {
   rewrite(eq1, eq2)
   refl
@@ -69,9 +69,9 @@ cases(ble(element, head), cmpEq) {
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-property bleTotalExample(left: Nat, right: Nat):
+property bleTotalExample(left: BigUInt, right: BigUInt):
   (ble(left, right) === true) or (ble(right, left) === true) = by {
   revert(right)
   exact(bleTotal(left))
@@ -84,10 +84,10 @@ property bleTotalExample(left: Nat, right: Nat):
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-property forwardReasoning(left: Nat, right: Nat, eqLR: left === right):
-  Nat.Succ(left) === Nat.Succ(right) = by {
+property forwardReasoning(left: BigUInt, right: BigUInt, eqLR: left === right):
+  BigUInt.Succ(left) === BigUInt.Succ(right) = by {
   have(step: left + 1 === right + 1) {
     rewrite(eqLR)
     refl
@@ -103,15 +103,15 @@ property forwardReasoning(left: Nat, right: Nat, eqLR: left === right):
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-property viaMiddle(a: Nat, b: Nat, c: Nat, first: a === b, second: b === c): a === c = by {
+property viaMiddle(a: BigUInt, b: BigUInt, c: BigUInt, first: a === b, second: b === c): a === c = by {
   refine(eqTrans(a, b, c, ?left, ?right))
   exact(first)
   exact(second)
 }
 
-property hasEqual(n: Nat): exists (m: Nat) => m === n = by {
+property hasEqual(n: BigUInt): exists (m: BigUInt) => m === n = by {
   refine(Exists.Intro(?witness, ?proof))
   exact(n)
   refl
@@ -120,7 +120,7 @@ property hasEqual(n: Nat): exists (m: Nat) => m === n = by {
 
 後のゴールが前のゴールを参照することもあります。`hasEqual` の 2 つ目のゴールは、`exact(n)` で証人を与えるまでは `?witness === n` で、与えた後は `n === n` になります。
 
-## パターン 5: 再帰データ型に対する構造的帰納法（`Nat`, `List`, `Tree`）
+## パターン 5: 再帰データ型に対する構造的帰納法（`BigUInt`, `List`, `Tree`）
 
 `induction(x)` は添字のない任意の帰納型に対して機能し、再帰フィールドごとに帰納法の仮定（二分木 `Tree.Node` であれば `ihLeft`, `ihRight` の 2 つ）を自動生成します。
 
@@ -146,11 +146,11 @@ property mirrorTwice[Element](tree: Tree[Element]): mirror(mirror(tree)) === tre
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 import WellFounded.*
 
-// 線形 Nat 不等式・両辺消去・反対称性・構成的背理法
-property strictFromNeq(a: Nat, b: Nat, hLe: Le(a, b), hNeq: a !== b): Lt(a, b) = by {
+// 線形 BigUInt 不等式・両辺消去・反対称性・構成的背理法
+property strictFromNeq(a: BigUInt, b: BigUInt, hLe: Le(a, b), hNeq: a !== b): Lt(a, b) = by {
   omega
 }
 
@@ -161,13 +161,13 @@ property congruenceChain[A](f: A => A, g: A => A, a: A, b: A, c: A, h1: a === b,
 }
 
 // 仮定の中身を直接書き換え・簡約（`in h` / `in *`）
-property rewriteHyp(a: Nat, b: Nat, c: Nat, hEq: a === b, hLe: Le(a + 1, c)): Le(b, c) = by {
+property rewriteHyp(a: BigUInt, b: BigUInt, c: BigUInt, hEq: a === b, hLe: Le(a + 1, c)): Le(b, c) = by {
   rewrite(hEq) in hLe
   omega
 }
 
 // フラット分解（`obtain`）と全サブゴール連鎖（`<;>`, `by_cases`, `first`, `try`, `all`）
-property totalOrder(a: Nat, b: Nat): (ble(a, b) === true) or (ble(b, a) === true) = by {
+property totalOrder(a: BigUInt, b: BigUInt): (ble(a, b) === true) or (ble(b, a) === true) = by {
   by_cases(ble(a, b), cmp) <;> first { { left; omega } | { right; omega } }
 }
 ```
@@ -202,8 +202,8 @@ property andFromBoth(P: Prop, Q: Prop, hp: P, hq: Q): Q and P = by {
 }
 
 // 存在命題は (証人, 証明) のペア: `Exists.Intro(Succ(n), Eq.Refl)`。
-property hasSuccessor(n: Nat): exists (m: Nat) => m === Nat.Succ(n) = by {
-  exists(Nat.Succ(n))
+property hasSuccessor(n: BigUInt): exists (m: BigUInt) => m === BigUInt.Succ(n) = by {
+  exists(BigUInt.Succ(n))
   refl
 }
 ```
@@ -215,11 +215,11 @@ property sixTimesSeven: 6 * 7 === 42 = by { refl }       // プログラムを�
 property threeIsNotTen: not Le(10, 3) = by { decide }       // 決定可能なので評価して判定
 
 // 異なるコンストラクタは衝突せず、同じコンストラクタは単射。
-property succIsNotZero(n: Nat, h: Nat.Succ(n) === 0): False = by {
+property succIsNotZero(n: BigUInt, h: BigUInt.Succ(n) === 0): False = by {
   discriminate(h)
 }
 
-property succCancel(a: Nat, b: Nat, h: Nat.Succ(a) === Nat.Succ(b)): a === b = by {
+property succCancel(a: BigUInt, b: BigUInt, h: BigUInt.Succ(a) === BigUInt.Succ(b)): a === b = by {
   injection(h, eq)
   exact(eq)
 }
@@ -233,14 +233,14 @@ property fromContradiction(P: Prop, hp: P, hnp: not P): 1 === 2 = by {
 ### 等式推論: `symmetry`, `trans`, `calc`, `simp in h`
 
 ```scala
-property meetInTheMiddle(a: Nat, b: Nat, c: Nat, h1: a === b, h2: c === b): a === c = by {
+property meetInTheMiddle(a: BigUInt, b: BigUInt, c: BigUInt, h1: a === b, h2: c === b): a === c = by {
   trans(b)
   exact(h1)
   symmetry
   exact(h2)
 }
 
-property calcExample(a: Nat, b: Nat): (a + b) + 0 === b + a = {
+property calcExample(a: BigUInt, b: BigUInt): (a + b) + 0 === b + a = {
   calc {
     (a + b) + 0
     === a + b by { simp }
@@ -248,7 +248,7 @@ property calcExample(a: Nat, b: Nat): (a + b) + 0 === b + a = {
   }
 }
 
-property simplifyHypothesis(a: Nat, b: Nat, h: (a + 0) === (b + 0)): a === b = by {
+property simplifyHypothesis(a: BigUInt, b: BigUInt, h: (a + 0) === (b + 0)): a === b = by {
   simp in h
   exact(h)
 }
@@ -257,11 +257,11 @@ property simplifyHypothesis(a: Nat, b: Nat, h: (a + 0) === (b + 0)): a === b = b
 ### 自動化: `arith`, `omega`, `cc`, `tauto`, `auto`
 
 ```scala
-property squareOfSum(a: Nat, b: Nat): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = by {
+property squareOfSum(a: BigUInt, b: BigUInt): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = by {
   arith
 }
 
-property windowBound(x: Nat, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = by {
+property windowBound(x: BigUInt, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = by {
   omega
 }
 
@@ -270,7 +270,7 @@ property scaled(rate: BigInt, low: BigInt, high: BigInt, positive: 0 <= rate, or
   omega
 }
 
-property congruenceChain(f: Nat => Nat, a: Nat, b: Nat, c: Nat, h1: a === b, h2: f(b) === c):
+property congruenceChain(f: BigUInt => BigUInt, a: BigUInt, b: BigUInt, c: BigUInt, h1: a === b, h2: f(b) === c):
   f(f(a)) === f(c) = by {
   cc
 }
@@ -283,15 +283,15 @@ property distribute(P: Prop, Q: Prop, R: Prop): (P and (Q or R)) => ((P and Q) o
 ### 自作関数についての証明: `induction`, `by_cases`
 
 ```scala
-def double(n: Nat): Nat = {
+def double(n: BigUInt): BigUInt = {
   n match {
-    case Nat.Zero => 0
-    case Nat.Succ(pred) => Nat.Succ(Nat.Succ(double(pred)))
+    case BigUInt.Zero => 0
+    case BigUInt.Succ(pred) => BigUInt.Succ(BigUInt.Succ(double(pred)))
   }
 }
 
 // 帰納法の仮定 `ih` は `pred` に対する再帰呼び出しそのもの。
-property doubleIsAddSelf(n: Nat): double(n) === n + n = by {
+property doubleIsAddSelf(n: BigUInt): double(n) === n + n = by {
   induction(n) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -302,14 +302,14 @@ property doubleIsAddSelf(n: Nat): double(n) === n + n = by {
   }
 }
 
-def total(items: List[Nat]): Nat = {
+def total(items: List[BigUInt]): BigUInt = {
   items match {
     case List.Nil => 0
     case List.Cons(head, tail) => head + total(tail)
   }
 }
 
-property totalOfAppend(first: List[Nat], second: List[Nat]):
+property totalOfAppend(first: List[BigUInt], second: List[BigUInt]):
   total(first ++ second) === total(first) + total(second) = by {
   induction(first) {
     case Nil => { simp }
@@ -322,11 +322,11 @@ property totalOfAppend(first: List[Nat], second: List[Nat]):
 }
 
 // 関数内の Bool 判定で分岐し、各分岐を `omega` に任せる。
-def clamp(x: Nat, cap: Nat): Nat = {
+def clamp(x: BigUInt, cap: BigUInt): BigUInt = {
   if (x <= cap) { x } else { cap }
 }
 
-property clampStaysBelowCap(x: Nat, cap: Nat): Le(clamp(x, cap), cap) = by {
+property clampStaysBelowCap(x: BigUInt, cap: BigUInt): Le(clamp(x, cap), cap) = by {
   unfold(clamp)
   by_cases(ble(x, cap), cmp) <;> { simp; omega }
 }

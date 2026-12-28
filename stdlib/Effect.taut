@@ -471,13 +471,13 @@ object Effect {
   }
 
   // Runs `step` up to 2^level times. `next` receives the last state, unless a step gave None.
-  def loopTimes[E, S](level: Nat, own state: S, step: S => Eff[E, Option[S]], next: S => Eff[E, Option[S]]): Eff[E, Option[S]] = {
+  def loopTimes[E, S](level: BigUInt, own state: S, step: S => Eff[E, Option[S]], next: S => Eff[E, Option[S]]): Eff[E, Option[S]] = {
     level match {
-      case Nat.Zero => bind[E, Option[S], Option[S]](step(state), (result: Option[S]) => result match {
+      case BigUInt.Zero => bind[E, Option[S], Option[S]](step(state), (result: Option[S]) => result match {
         case Option.None => Eff.Pure[E, Option[S]](Option.None[S])
         case Option.Some(after) => next(after)
       })
-      case Nat.Succ(less) => loopTimes[E, S](less, state, step.clone, (after: S) => loopTimes[E, S](less, after, step, next))
+      case BigUInt.Succ(less) => loopTimes[E, S](less, state, step.clone, (after: S) => loopTimes[E, S](less, after, step, next))
     }
   }
 
@@ -502,10 +502,10 @@ object Effect {
   }
 
   // Folds up to 2^level parts of a file. `next` receives the place after them and the state.
-  def foldParts[E, S](ev: HasEff[FileSys](E), level: Nat, own path: String, start: BigInt, own state: S, step: S => String => Option[S],
+  def foldParts[E, S](ev: HasEff[FileSys](E), level: BigUInt, own path: String, start: BigInt, own state: S, step: S => String => Option[S],
     next: BigInt => S => Eff[E, Option[S]]): Eff[E, Option[S]] = {
     level match {
-      case Nat.Zero => Eff.Host[E, Option[S]](HostOp.ReadLines(path, start, 262144), ev, (r: HostReply) => replyTexts(r) match {
+      case BigUInt.Zero => Eff.Host[E, Option[S]](HostOp.ReadLines(path, start, 262144), ev, (r: HostReply) => replyTexts(r) match {
         case Option.Some(List.Cons(after, lines)) => lines match {
           case [] => Eff.Pure[E, Option[S]](Option.Some[S](state))
           case _ :: _ => foldEach[S](lines, state, step) match {
@@ -515,7 +515,7 @@ object Effect {
         }
         case _ => Eff.Pure[E, Option[S]](Option.None[S])
       })
-      case Nat.Succ(less) => foldParts[E, S](ev, less, path.clone, start, state, step.clone,
+      case BigUInt.Succ(less) => foldParts[E, S](ev, less, path.clone, start, state, step.clone,
         (after: BigInt) => (last: S) => foldParts[E, S](ev, less, path, after, last, step, next))
     }
   }
@@ -587,10 +587,10 @@ object Effect {
   }
 
   // Model a bounded file reader. Exhausting the simulation budget is a read failure.
-  def foldText(fuel: Nat, own text: String, own acc: String, borrow step: String => String => Option[String]): Option[String] = {
+  def foldText(fuel: BigUInt, own text: String, own acc: String, borrow step: String => String => Option[String]): Option[String] = {
     fuel match {
-      case Nat.Zero => if (text == "") Option.Some[String](acc) else Option.None[String]
-      case Nat.Succ(rest) =>
+      case BigUInt.Zero => if (text == "") Option.Some[String](acc) else Option.None[String]
+      case BigUInt.Succ(rest) =>
         if (text == "") Option.Some[String](acc)
         else {
           val pos = strIndexOf(text, "\n")
@@ -618,14 +618,14 @@ object Effect {
     }
   }
 
-  def foldReply(limit: Nat, own input: Option[String], own seed: String, borrow step: String => String => Option[String]): Option[String] = {
+  def foldReply(limit: BigUInt, own input: Option[String], own seed: String, borrow step: String => String => Option[String]): Option[String] = {
     input match {
       case Option.None => Option.None[String]
       case Option.Some(text) => foldText(limit, text, seed, step)
     }
   }
 
-  def groupReply(limit: Nat, borrow w: EffWorld, borrow xs: List[String], width: BigInt, own seed: String,
+  def groupReply(limit: BigUInt, borrow w: EffWorld, borrow xs: List[String], width: BigInt, own seed: String,
     borrow step: String => String => Option[String], borrow allow: String => Bool): Either[String, String] = {
     xs match {
       case List.Nil =>
@@ -718,7 +718,7 @@ object Effect {
   }
 
   def simulateBounded[E, A](own program: Eff[E, A], own world: EffWorld, own pending: List[String],
-    borrow canRead: String => Bool, borrow canWrite: String => Bool, limit: Nat): EffResult[A] = {
+    borrow canRead: String => Bool, borrow canWrite: String => Bool, limit: BigUInt): EffResult[A] = {
     program match {
       case Eff.Pure(v) =>
         EffResult[A](Either.Right[String, A](v), finishOutput(world, pending))
@@ -790,7 +790,7 @@ object Effect {
   }
 
   property effWPBoundedSound[E, A](program: Eff[E, A], success: A => Prop, failure: String => Prop,
-    canRead: String => Bool, canWrite: String => Bool, limit: Nat):
+    canRead: String => Bool, canWrite: String => Bool, limit: BigUInt):
     forall (world: EffWorld, pending: List[String]) =>
       effWP[E, A](program, success, failure) =>
       outcomeHolds[A](simulateBounded[E, A](program, world, pending, canRead, canWrite, limit).outcome, success, failure) = by {

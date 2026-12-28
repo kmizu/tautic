@@ -7,8 +7,8 @@
 | `P082` | `def` body without braces | `= { ... }`, also around `do { ... }` |
 | `P001`, `P012` | Unexpected token | Often `if` without `else`, `return`, `var` or a tuple type |
 | `E002` | Module not found | `search` without a query lists the modules |
-| `E040` | A `Bool` where a proposition is needed | `(a <= b) === true`, or `Le(a, b)` for `Nat` |
-| `E042` | Type mismatch | `natToBigInt(n)` for a `Nat` where a `BigInt` is needed. Check `==` (`Bool`) against `===` |
+| `E040` | A `Bool` where a proposition is needed | `(a <= b) === true`, or `Le(a, b)` for `BigUInt` |
+| `E042` | Type mismatch | `bigUIntToBigInt(n)` for a `BigUInt` where a `BigInt` is needed. Check `==` (`Bool`) against `===` |
 | `E061` | Unknown name | Import the module that the hint names, move the definition above its use, or `search` for it |
 | `E063` | No such field or method | Import the module that the hint names, or `search` for a function that takes the type |
 | `E078` | `@method` does not fit its function | `@method(map)` if the first parameter is the value before the dot, else `@method(map, parameter)` |
@@ -21,7 +21,7 @@
 | `E122` | No `given` has the type of a `using` parameter | Import or declare one, or add `(using Name[A])` to the calling function |
 | `E123` | Several `given`s fit | Name one after the type arguments: `f[BigInt, sum](x)` |
 | `E034` | Checking computes too much | Prove a general fact by induction. Do not `refl` a huge value |
-| `K001` | Two files of the project declare the name, or it is a core type such as `Nat` or `List` | Rename it |
+| `K001` | Two files of the project declare the name, or it is a core type such as `BigUInt` or `List` | Rename it |
 | `K006` | A type occurs in the argument of its own function field, or inside a type that uses its parameter that way | Return the type instead of taking it. `List[T]`, `Option[T]` and `Pair` are fine |
 | `K037` | Types in one `mutual` block have different type parameters | Give every type the same parameters |
 | `K020` | Recursion not seen to end | Recurse on a part from `match`, or add `termination_by { measure }` with `import WellFounded.*` |
@@ -29,9 +29,10 @@
 | `K026`, `E071` | A `match` misses a case | Add it, or `case _ => ...` |
 | `K031` | A total definition uses a `partial def` | Make it total, or keep the caller partial |
 | `E131` | The project needs a newer Tautic | Update Tautic, or lower `tautic` in `tautic.toml` |
+| `W002` | A former name of the library, such as `Nat` (warning) | Write the name in the message, such as `BigUInt` |
 | `W001` | No value reaches this `case` (warning) | Remove it, or move it above the case that takes its values |
 | `E130` | A package is unknown, missing or changed | Follow the message, usually `tautic fetch`. `tautic add` needs the network |
 | `T010` | `refl` sides differ | `simp`, `omega` or induction. For variables, `refl` is rarely enough |
 | `T015` | Nothing to rewrite | `simp` or `unfold(f)` first, or `rewriteRev` |
 | `T030` | `verify` gave up | Put `?goal` there to see the goal. See `proofs` |
-| `T061` | `arith` used on something else than an equality of `Nat` or `BigInt` | `omega` for inequalities |
+| `T061` | `arith` used on something else than an equality of `BigUInt` or `BigInt` | `omega` for inequalities |

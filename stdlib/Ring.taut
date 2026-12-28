@@ -1,7 +1,7 @@
 object Ring {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
 
   // Addition and multiplication that follow the usual laws, as in the integers.
   trait CommRing[A] {
@@ -133,7 +133,7 @@ object Ring {
   // The `ring` tactic. It writes both sides of an equation as a `RingFormula`, and `expand` shows that nothing is left of their difference.
 
   enum RingFormula {
-    case RingAtom(index: Nat)
+    case RingAtom(index: BigUInt)
     case RingZero
     case RingOne
     case RingPlus(left: RingFormula, right: RingFormula)
@@ -142,14 +142,14 @@ object Ring {
   }
 
   // A product of atoms with a sign.
-  case class RingProduct(negative: Bool, factors: List[Nat])
+  case class RingProduct(negative: Bool, factors: List[BigUInt])
 
-  private def atomAt[A](using r: CommRing[A])(atoms: List[A], index: Nat): A = {
+  private def atomAt[A](using r: CommRing[A])(atoms: List[A], index: BigUInt): A = {
     atoms match {
       case [] => r.zero
       case atom :: rest => index match {
-        case Nat.Zero => atom.clone
-        case Nat.Succ(before) => atomAt(rest, before)
+        case BigUInt.Zero => atom.clone
+        case BigUInt.Succ(before) => atomAt(rest, before)
       }
     }
   }
@@ -165,7 +165,7 @@ object Ring {
     }
   }
 
-  private def multiply[A](using r: CommRing[A])(atoms: List[A], factors: List[Nat]): A = {
+  private def multiply[A](using r: CommRing[A])(atoms: List[A], factors: List[BigUInt]): A = {
     factors match {
       case [] => r.one
       case index :: rest => atomAt(atoms, index).times(multiply(atoms, rest))
@@ -198,7 +198,7 @@ object Ring {
     }
   }
 
-  private property multiplyAppend[A](using r: CommRing[A])(atoms: List[A], xs: List[Nat], ys: List[Nat]):
+  private property multiplyAppend[A](using r: CommRing[A])(atoms: List[A], xs: List[BigUInt], ys: List[BigUInt]):
     multiply(atoms, xs ++ ys) === multiply(atoms, xs).times(multiply(atoms, ys)) = by {
     induction(xs) {
       case Nil => { symmetry; exact(oneTimes(multiply(atoms, ys))) }
@@ -276,21 +276,21 @@ object Ring {
     }
   }
 
-  private def insertFactor(index: Nat, factors: List[Nat]): List[Nat] = {
+  private def insertFactor(index: BigUInt, factors: List[BigUInt]): List[BigUInt] = {
     factors match {
       case [] => [index]
       case other :: rest => if (ble(index, other)) index :: other :: rest else other :: insertFactor(index, rest)
     }
   }
 
-  private def sortFactors(factors: List[Nat]): List[Nat] = {
+  private def sortFactors(factors: List[BigUInt]): List[BigUInt] = {
     factors match {
       case [] => []
       case index :: rest => insertFactor(index, sortFactors(rest))
     }
   }
 
-  private def sameFactors(xs: List[Nat], ys: List[Nat]): Bool = {
+  private def sameFactors(xs: List[BigUInt], ys: List[BigUInt]): Bool = {
     xs match {
       case [] => ys match { case [] => true case y :: more => false }
       case x :: rest => ys match { case [] => false case y :: more => if (beq(x, y)) sameFactors(rest, more) else false }
@@ -298,7 +298,7 @@ object Ring {
   }
 
   // The order of a dictionary, so that equal products meet.
-  private def factorsBefore(xs: List[Nat], ys: List[Nat]): Bool = {
+  private def factorsBefore(xs: List[BigUInt], ys: List[BigUInt]): Bool = {
     xs match {
       case [] => true
       case x :: rest => ys match {
@@ -329,7 +329,7 @@ object Ring {
     }
   }
 
-  private property insertFactorValue[A](using r: CommRing[A])(atoms: List[A], index: Nat, factors: List[Nat]):
+  private property insertFactorValue[A](using r: CommRing[A])(atoms: List[A], index: BigUInt, factors: List[BigUInt]):
     multiply(atoms, insertFactor(index, factors)) === atomAt(atoms, index).times(multiply(atoms, factors)) = by {
     induction(factors) {
       case Nil => refl
@@ -348,7 +348,7 @@ object Ring {
     }
   }
 
-  private property sortFactorsValue[A](using r: CommRing[A])(atoms: List[A], factors: List[Nat]):
+  private property sortFactorsValue[A](using r: CommRing[A])(atoms: List[A], factors: List[BigUInt]):
     multiply(atoms, sortFactors(factors)) === multiply(atoms, factors) = by {
     induction(factors) {
       case Nil => refl
@@ -361,7 +361,7 @@ object Ring {
     }
   }
 
-  private property sameFactorsEqual(xs: List[Nat]): forall (ys: List[Nat]) => sameFactors(xs, ys) === true => xs === ys = by {
+  private property sameFactorsEqual(xs: List[BigUInt]): forall (ys: List[BigUInt]) => sameFactors(xs, ys) === true => xs === ys = by {
     induction(xs) {
       case Nil => {
         intro(ys)

@@ -1,6 +1,6 @@
 object AlterWalk {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import String.*
   import Dict.*
@@ -21,10 +21,10 @@ object AlterWalk {
     }
   }
 
-  def onTexts(steps: Nat, x: BigInt, own d: Dict[List[String]], own said: String): Pair[Dict[List[String]], String] = {
+  def onTexts(steps: BigUInt, x: BigInt, own d: Dict[List[String]], own said: String): Pair[Dict[List[String]], String] = {
     steps match {
-      case Nat.Zero => Pair.Mk(d, said)
-      case Nat.Succ(rest) => {
+      case BigUInt.Zero => Pair.Mk(d, said)
+      case BigUInt.Succ(rest) => {
         val key = "key-" ++ bigIntToString((x / 1024) % 30)
         val text = "v" ++ bigIntToString(x % 100)
         val next = if ((x / 65536) % 7 == 0) dictTake(d, key) match {
@@ -38,10 +38,10 @@ object AlterWalk {
   }
 
   // Every fourth key does not fit in 64 bits. The result is a number.
-  def onNumbers(steps: Nat, x: BigInt, own d: IntDict[BigInt], sum: BigInt): Pair[IntDict[BigInt], BigInt] = {
+  def onNumbers(steps: BigUInt, x: BigInt, own d: IntDict[BigInt], sum: BigInt): Pair[IntDict[BigInt], BigInt] = {
     steps match {
-      case Nat.Zero => Pair.Mk(d, sum)
-      case Nat.Succ(rest) => {
+      case BigUInt.Zero => Pair.Mk(d, sum)
+      case BigUInt.Succ(rest) => {
         val small = (x / 1024) % 30 - 9
         val key = if (small % 4 == 0) small * 9223372036854775807z else small
         val next = intDictAlter(d, key, (old: Option[BigInt]) => old match {

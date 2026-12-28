@@ -22,13 +22,13 @@ object Owners {
 
   def label(name: String): String = { "item: " ++ name }
   def twice(name: String): Pair[String, String] = { Pair(name.clone, name) }
-  def sized(xs: List[String]): Pair[List[String], Nat] = { Pair(xs, length(xs)) }
+  def sized(xs: List[String]): Pair[List[String], BigUInt] = { Pair(xs, length(xs)) }
 }
 ```
 
 - **移動**: 値を返す、構築子に格納する、そのどちらかをする関数に渡すと、値は移動する。その後に使うとエラー（`E120`）になる。`Pair(name, name)` は通らない。
 - **借用**: 引数を読むだけの関数は、引数を借用する。借用かどうかは推論で決まり、`--signatures` で `borrow`、`own`、`copy`、`once` のどれになったかを確認できる。借用した値は返すことも格納することもできないので、ライフタイムの注釈は要らない。
-- **複製**: `BigInt`、`Nat`、`Bool`、`Unit` と、それらだけからなる再帰しない型は自動で複製される。それ以外は `value.clone` と書く。証明の中では `clone` は恒等関数になる。
+- **複製**: `BigInt`、`BigUInt`、`Bool`、`Unit` と、それらだけからなる再帰しない型は自動で複製される。それ以外は `value.clone` と書く。証明の中では `clone` は恒等関数になる。
 - **フィールド**: 一つの値の別々のフィールドは、個別に移動できる。`t.a` を移動した後も `t.b` は使えるが、`t` 全体は使えない。フィールドの中のフィールドも同じ。
 - **順序**: 引数の式には副作用がないので、読むだけの引数を、移動する引数より先に評価する。`Pair(xs, length(xs))` は通る。
 - **関数**: 捕捉した値を外へ移す関数は、1 回しか呼べない。何度も呼ばれる可能性のある場所に渡すとエラーになる。シグネチャの `once` は、呼び出し先がその引数を高々 1 回しか呼ばないことを表す。何度も呼べるようにするには、関数の中で捕捉した値を複製する。値の一部のフィールドだけを使う関数は、そのフィールドだけを捕捉する。

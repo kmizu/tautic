@@ -1,7 +1,7 @@
 object TurnTalk {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import String.*
   import Result.*
   import AppIO.*
@@ -14,18 +14,18 @@ object TurnTalk {
     pure(HttpTurn.Done(textAnswer(state, 200, "text/plain", text)))
   }
 
-  def waiting(turns: Nat, state: BigInt): AppIO[HttpTurn[BigInt]] = {
+  def waiting(turns: BigUInt, state: BigInt): AppIO[HttpTurn[BigInt]] = {
     turns match {
-      case Nat.Zero => say(state, "nobody came")
-      case Nat.Succ(left) => if (0 < state) say(state, s"after ${state}") else pure(HttpTurn.Later(state, (now: BigInt) => waiting(left, now)))
+      case BigUInt.Zero => say(state, "nobody came")
+      case BigUInt.Succ(left) => if (0 < state) say(state, s"after ${state}") else pure(HttpTurn.Later(state, (now: BigInt) => waiting(left, now)))
     }
   }
 
   def turn(state: BigInt, own call: HttpCall): AppIO[HttpTurn[BigInt]] = {
     call.message.head.start match {
-      case HttpStart.Asks(_, "/wait") => waiting(bigIntToNat(10000), state)
+      case HttpStart.Asks(_, "/wait") => waiting(bigIntToBigUInt(10000), state)
       case HttpStart.Asks(_, "/go") => say(state + 1, "gone")
-      case HttpStart.Asks(_, "/sum") => httpInParts(bigIntToNat(100), state, Pair.Mk(0z, 0z),
+      case HttpStart.Asks(_, "/sum") => httpInParts(bigIntToBigUInt(100), state, Pair.Mk(0z, 0z),
         (work: Pair[BigInt, BigInt]) => work match { case Pair.Mk(i, sum) => Pair.Mk(i + 1, sum + i) },
         (now: BigInt) => (work: Pair[BigInt, BigInt]) => work match { case Pair.Mk(_, sum) => say(now, s"${sum}") })
       case HttpStart.Asks(_, "/state") => say(state, s"${state}")

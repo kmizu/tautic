@@ -118,7 +118,7 @@ enum Pattern {
   case Wildcard(span: Span)
   case Var(name: String, span: Span)
   case Ctor(qualifier: Option[String], name: String, args: List[Pattern], span: Span)
-  case NatLit(value: Int, span: Span)
+  case BigUIntLit(value: Int, span: Span)
   case ZLit(value: BigInt, span: Span)
   case StrLit(value: String, span: Span)
   case BoolLit(value: Boolean, span: Span)
@@ -150,6 +150,8 @@ enum SurfaceExpr {
   case VarExpr(name: String, span: Span)
   case IntLitExpr(value: Int, span: Span)
   case ZLitExpr(value: BigInt, span: Span)
+  /** A number without a suffix that does not fit into an `Int`. It is a `BigInt`, unless a `BigUInt` is expected. */
+  case LargeLitExpr(value: BigInt, span: Span)
   case StrLitExpr(value: String, span: Span)
   case InterpStrExpr(parts: List[Either[String, SurfaceExpr]], span: Span)
   case RecordCopyExpr(receiver: SurfaceExpr, updates: List[(String, SurfaceExpr)], span: Span)

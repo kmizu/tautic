@@ -32,7 +32,7 @@ class ExtractionSuite extends FunSuite {
     assert(!names.contains("Le"), "Le must be erased")
     assert(!names.contains("lengthInsertionSort"), "Properties must be erased")
     assert(names.contains("insertionSort"))
-    assert(names.contains("Nat"))
+    assert(names.contains("BigUInt"))
     assert(names.contains("List"))
 
 
@@ -42,24 +42,24 @@ class ExtractionSuite extends FunSuite {
     assume(LlvmCompiler.clang.isRight, "requires clang")
     val program =
       """import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import List.*
         |import String.*
         |import Vec.*
         |import Tree.*
         |import Sorting.*
-        |def shown(own items: List[Nat]): String = { strJoin(",", items.map { n => bigIntToString(natToBigInt(n)) }) }
+        |def shown(own items: List[BigUInt]): String = { strJoin(",", items.map { n => bigIntToString(bigUIntToBigInt(n)) }) }
         |def main: String = {
         |  val sorted = insertionSort([4, 1, 3, 0, 2])
         |  val verified = sortVerified([5, 2, 4, 1, 3]) match { case Subset.Mk(v, _) => v }
-        |  val vec: Vec[Nat](2) = Vec.Cons(1, 42, Vec.Cons(0, 99, Vec.Nil))
+        |  val vec: Vec[BigUInt](2) = Vec.Cons(1, 42, Vec.Cons(0, 99, Vec.Nil))
         |  val tree = Tree.Node(Tree.Node(Tree.Leaf, 1, Tree.Leaf), 2, Tree.Node(Tree.Leaf, 3, Tree.Leaf))
         |  s"sum=${add(7, 5)};prod=${mul(4, 6)};sorted=${shown(sorted)};verified=${shown(verified)};vHead=${vecHead(1, vec)};tree=${shown(flatten(mirror(tree)))}"
         |}""".stripMargin
     assertEquals(StandaloneBackends.output(program, programPaths), "sum=12;prod=24;sorted=0,1,2,3,4;verified=1,2,3,4,5;vHead=42;tree=3,2,1")
   }
 
-  test("end-to-end: extracts mutual recursion, well-founded divNat/gcd/quickSort (Acc erased), and partial collatzSteps and runs") {
+  test("end-to-end: extracts mutual recursion, well-founded divBigUInt/gcd/quickSort (Acc erased), and partial collatzSteps and runs") {
     val env = Elaborator
       .checkFile(Paths.get("examples", "AdvancedRecursion.taut"), ElabEnv(searchPaths = searchPaths))
       .fold(d => fail(d.formatHuman()), identity)
@@ -91,13 +91,13 @@ class ExtractionSuite extends FunSuite {
     assume(LlvmCompiler.clang.isRight, "requires clang")
     val program =
       """import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import List.*
         |import String.*
         |import AdvancedRecursion.*
-        |def shown(own items: List[Nat]): String = { strJoin(",", items.map { n => bigIntToString(natToBigInt(n)) }) }
+        |def shown(own items: List[BigUInt]): String = { strJoin(",", items.map { n => bigIntToString(bigUIntToBigInt(n)) }) }
         |partial def main: String = {
-        |  s"ev=${isEven(10)};od=${isOdd(11)};d=${divNat(17, 5)};m=${modNat(17, 5)};g=${gcd(48, 18)};qs=${shown(quickSort([5, 1, 4, 2, 3]))};lg=${log2Floor(16)};col=${collatzSteps(6)}"
+        |  s"ev=${isEven(10)};od=${isOdd(11)};d=${divBigUInt(17, 5)};m=${modBigUInt(17, 5)};g=${gcd(48, 18)};qs=${shown(quickSort([5, 1, 4, 2, 3]))};lg=${log2Floor(16)};col=${collatzSteps(6)}"
         |}""".stripMargin
     assertEquals(StandaloneBackends.output(program, programPaths), "ev=true;od=true;d=3;m=2;g=6;qs=1,2,3,4,5;lg=4;col=8")
   }
@@ -138,20 +138,20 @@ class ExtractionSuite extends FunSuite {
     assume(LlvmCompiler.clang.isRight, "requires clang")
     val program =
       """import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import List.*
         |import String.*
         |import IO.*
         |import VerifiedIO.*
-        |def number(n: Nat): String = { bigIntToString(natToBigInt(n)) }
-        |def shown(own items: List[Nat]): String = { strJoin(",", items.map(number)) }
+        |def number(n: BigUInt): String = { bigIntToString(bigUIntToBigInt(n)) }
+        |def shown(own items: List[BigUInt]): String = { strJoin(",", items.map(number)) }
         |def yes(b: Bool): String = { if (b) "true" else "false" }
         |// Runs the effects against an input, a store and a list of printed numbers.
-        |def drive[A](own prog: IO[A], own input: List[Nat], store: Nat, own printed: List[Nat], show: A => String): String = {
+        |def drive[A](own prog: IO[A], own input: List[BigUInt], store: BigUInt, own printed: List[BigUInt], show: A => String): String = {
         |  prog match {
         |    case IO.Pure(v) => s"${show(v)}/${shown(reverse(printed))}/${store}"
-        |    case IO.PrintNat(v, next) => drive(next, input, store, v :: printed, show)
-        |    case IO.ReadNat(k) => input match {
+        |    case IO.PrintBigUInt(v, next) => drive(next, input, store, v :: printed, show)
+        |    case IO.ReadBigUInt(k) => input match {
         |      case [] => drive(k(0), [], store, printed, show)
         |      case n :: rest => drive(k(n), rest, store, printed, show)
         |    }
@@ -198,23 +198,23 @@ class ExtractionSuite extends FunSuite {
     assert(!code.contains("applyDoubleBonus_ensures"), "must erase ensures properties")
     assert(!code.contains("setAccount_ensures"), "must erase ensures properties")
 
-    val nat = ExtractedType.TInd("Nat", Nil)
+    val nat = ExtractedType.TInd("BigUInt", Nil)
     assertEquals(extracted.defDecls.find(_.name == "addBonus").map(d => (d.valueParams, d.returnType)),
       Some((List("score" -> nat, "bonus" -> nat), nat)))
 
     assume(LlvmCompiler.clang.isRight, "requires clang")
     val program =
       """import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import Int.*
         |import Map.*
         |import String.*
         |import VerifiedContracts.*
-        |def optional(own n: Option[Nat]): String = { n match { case Option.None => "None" case Option.Some(v) => s"Some(${v})" } }
+        |def optional(own n: Option[BigUInt]): String = { n match { case Option.None => "None" case Option.Some(v) => s"Some(${v})" } }
         |def main: String = {
         |  val bounded = boundedValue(25, 10) match { case Subset.Mk(v, _) => v }
-        |  val delta = netDelta(10, 15) match { case Int.Pos(n) => s"${n}" case Int.NegSucc(n) => s"-${Nat.Succ(n)}" }
-        |  val open = setAccount(mapEmpty[Nat], 7, 500)
+        |  val delta = netDelta(10, 15) match { case Int.Pos(n) => s"${n}" case Int.NegSucc(n) => s"-${BigUInt.Succ(n)}" }
+        |  val open = setAccount(mapEmpty[BigUInt], 7, 500)
         |  val before = optional(mapGet(open, 7))
         |  val after = optional(mapGet(closeAccount(open, 7), 7))
         |  s"c=${clamp(25, 10)};b=${applyDoubleBonus(100, 5)};bv=${bounded};nd=${delta};g1=${before};g2=${after}"

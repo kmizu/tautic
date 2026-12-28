@@ -5,16 +5,16 @@ import tautic.kernel.*
 import tautic.tactic.OmegaTactic.ArithAtom
 
 /**
- * Proves facts about `Nat` by proving them about `BigInt`.
+ * Proves facts about `BigUInt` by proving them about `BigInt`.
  *
- * Every hypothesis and the goal are carried over with the lemmas `natBig...` of `Nat.taut`. Subtraction and
+ * Every hypothesis and the goal are carried over with the lemmas `bigUIntBig...` of `BigUInt.taut`. Subtraction and
  * inequalities (`!==`) split the proof into two cases each. `ZOmegaTactic` proves the cases.
  */
-private[tactic] object NatToInteger {
+private[tactic] object BigUIntToInteger {
 
   private val Lemmas = List(
-    "natToBigInt", "natBigPlus", "natBigTimes", "natBigSucc", "natBigNonNegative", "natBigLe", "natBigLeBack", "natBigNotLe",
-    "natBigEq", "natBigEqBack", "natBigDiffers", "beqFalseToDiffers", "differsToBeqFalse", "natBigMinus",
+    "bigUIntToBigInt", "bigUIntBigPlus", "bigUIntBigTimes", "bigUIntBigSucc", "bigUIntBigNonNegative", "bigUIntBigLe", "bigUIntBigLeBack", "bigUIntBigNotLe",
+    "bigUIntBigEq", "bigUIntBigEqBack", "bigUIntBigDiffers", "beqFalseToDiffers", "differsToBeqFalse", "bigUIntBigMinus",
     "leToBle", "bleToLe", "leSuccToBleFalse", "leToBltFalse", "bleFalseToLeSucc", "bltFalseToLe", "eqToBeq", "beqToEq"
   )
 
@@ -24,7 +24,7 @@ private[tactic] object NatToInteger {
   /** A numeral takes one step for each unit. */
   private val MaxNumeral = 2000
 
-  private val Nat = Term.Ind("Nat")
+  private val BigUInt = Term.Ind("BigUInt")
   private val False = Term.Ind("False")
   private val BoolTrue = Term.Ctor("Bool", "True")
   private val BoolFalse = Term.Ctor("Bool", "False")
@@ -38,8 +38,8 @@ private[tactic] object NatToInteger {
   private final class TooLarge extends RuntimeException(null, null, false, false)
 
   private def lemma(name: String, args: Term*): Term = Term.apps(Term.Const(name), args.toList)
-  private def succ(a: Term): Term = Term.App(Term.Ctor("Nat", "Succ"), a)
-  private def integer(a: Term): Term = lemma("natToBigInt", a)
+  private def succ(a: Term): Term = Term.App(Term.Ctor("BigUInt", "Succ"), a)
+  private def integer(a: Term): Term = lemma("bigUIntToBigInt", a)
   private def equal(ty: Term, a: Term, b: Term): Term = Term.apps(Term.Ind("Eq"), List(ty, a, b))
   private def refl(ty: Term, a: Term): Term = Term.apps(Term.Ctor("Eq", "Refl"), List(ty, a))
   private def holds(op: ZPrimOp, a: Term, b: Term): Term = equal(Term.Ind("Bool"), Term.ZOp(op, List(a, b)), BoolTrue)
@@ -58,7 +58,7 @@ private[tactic] object NatToInteger {
             for { a <- prove(env, ctx, p); b <- prove(env, ctx, q) } yield Term.apps(Term.Ctor("And", "Intro"), List(p, q, a, b))
           case _ => OmegaTactic.classifyBeqFalse(norm) match {
             case Some((a, b, flipped)) =>
-              prove(env, ctx, Term.Pi("_", equal(Nat, a, b), False)).map { differs =>
+              prove(env, ctx, Term.Pi("_", equal(BigUInt, a, b), False)).map { differs =>
                 flip(flipped, lemma("beq", a, b), BoolFalse)(lemma("differsToBeqFalse", a, b, differs))
               }
             case None => translate(env, ctx, target, norm, Nil)
@@ -67,7 +67,7 @@ private[tactic] object NatToInteger {
     }
   }
 
-  /** The integer for the Nat `term`, multiplied out, and a proof that `natToBigInt(term)` equals it. */
+  /** The integer for the BigUInt `term`, multiplied out, and a proof that `bigUIntToBigInt(term)` equals it. */
   private final case class Image(term: Term, value: Term, proof: Term) {
     def shift: Image = Image(Term.shift(term, 1), Term.shift(value, 1), Term.shift(proof, 1))
   }
@@ -98,7 +98,7 @@ private[tactic] object NatToInteger {
           translate(env, ctx.push("_case", both(c)), Term.shift(target, 1), Term.shift(norm, 1), known :: subtractions.map(_.shift))
         }
         for { left <- branch(enough); right <- branch(tooSmall) }
-          yield either(both(enough), both(tooSmall), target, about("natBigMinus", s.a, s.b), left, right)
+          yield either(both(enough), both(tooSmall), target, about("bigUIntBigMinus", s.a, s.b), left, right)
       case _: Subtraction => None
     }
 
@@ -126,11 +126,11 @@ private[tactic] object NatToInteger {
     private def goal(target: Term, norm: Term): Option[(Term, Term => Term)] = {
       def atMost(a: Term, b: Term)(wrap: Term => Term) = {
         val (x, y) = (image(a), image(b))
-        Some((holds(ZPrimOp.Le, x.value, y.value), (h: Term) => wrap(about("natBigLeBack", x, y, h))))
+        Some((holds(ZPrimOp.Le, x.value, y.value), (h: Term) => wrap(about("bigUIntBigLeBack", x, y, h))))
       }
       def same(a: Term, b: Term)(wrap: Term => Term) = {
         val (x, y) = (image(a), image(b))
-        Some((equal(Term.ZType, x.value, y.value), (h: Term) => wrap(about("natBigEqBack", x, y, h))))
+        Some((equal(Term.ZType, x.value, y.value), (h: Term) => wrap(about("bigUIntBigEqBack", x, y, h))))
       }
 
       if (norm == False || ZOmegaTactic.isAboutIntegers(env, ctx, norm)) Some((norm, identity[Term]))
@@ -152,23 +152,23 @@ private[tactic] object NatToInteger {
       }
     }
 
-    /** Carry over what `proof` proves, if it is about Nat. */
+    /** Carry over what `proof` proves, if it is about BigUInt. */
     private def assume(proof: Term, prop: Term, depth: Int): Unit = {
       def atMost(a: Term, b: Term, h: Term): Unit = {
         val (x, y) = (image(a), image(b))
-        facts += Fact(holds(ZPrimOp.Le, x.value, y.value), about("natBigLe", x, y, h))
+        facts += Fact(holds(ZPrimOp.Le, x.value, y.value), about("bigUIntBigLe", x, y, h))
       }
       def same(a: Term, b: Term, h: Term): Unit = {
         val (x, y) = (image(a), image(b))
-        facts += Fact(equal(Term.ZType, x.value, y.value), about("natBigEq", x, y, h))
+        facts += Fact(equal(Term.ZType, x.value, y.value), about("bigUIntBigEq", x, y, h))
       }
       def differs(a: Term, b: Term, h: Term): Unit = {
         val (x, y) = (image(a), image(b))
-        splits += Split(holds(ZPrimOp.Lt, x.value, y.value), holds(ZPrimOp.Lt, y.value, x.value), about("natBigDiffers", x, y, h))
+        splits += Split(holds(ZPrimOp.Lt, x.value, y.value), holds(ZPrimOp.Lt, y.value, x.value), about("bigUIntBigDiffers", x, y, h))
       }
       def notAtMost(a: Term, b: Term, h: Term): Unit = {
         val (x, y) = (image(a), image(b))
-        facts += Fact(holds(ZPrimOp.Lt, y.value, x.value), about("natBigNotLe", x, y, h))
+        facts += Fact(holds(ZPrimOp.Lt, y.value, x.value), about("bigUIntBigNotLe", x, y, h))
       }
       // `h` rules out ble(a, b) === true.
       def notBle(a: Term, b: Term, h: Term): Unit = {
@@ -217,10 +217,12 @@ private[tactic] object NatToInteger {
         Image(term, Term.ZOp(op, List(x.value, y.value)), about(name, x, y))
       }
       numeral(term) match {
-        case (0, Term.Ctor("Nat", "Zero")) => Image(term, Term.ZLit(0), refl(Term.ZType, Term.ZLit(0)))
+        case (0, Term.Ctor("BigUInt", "Zero")) => Image(term, Term.ZLit(0), refl(Term.ZType, Term.ZLit(0)))
+        case (0, Pretty.LargeNumber(n)) if env.contains("bigUIntLiteralToBigInt") =>
+          Image(term, Term.ZLit(n), lemma("bigUIntLiteralToBigInt", Pretty.LargeNumber.digits(n)))
         case (0, _) => Term.splitApps(term) match {
-          case (head, List(a, b)) if ArithTactic.isAddHead(head) => combine(ZPrimOp.Add, "natBigPlus", a, b)
-          case (head, List(a, b)) if ArithTactic.isMulHead(head) => combine(ZPrimOp.Mul, "natBigTimes", a, b)
+          case (head, List(a, b)) if ArithTactic.isAddHead(head) => combine(ZPrimOp.Add, "bigUIntBigPlus", a, b)
+          case (head, List(a, b)) if ArithTactic.isMulHead(head) => combine(ZPrimOp.Mul, "bigUIntBigTimes", a, b)
           case (head, args) =>
             val norm = NbE.normalize(env, ctx, term)
             val isMinus = args.size == 2 && (head match { case Term.Const("sub") | Term.Fix("sub", _, _, _) => true case _ => false })
@@ -231,16 +233,16 @@ private[tactic] object NatToInteger {
             else if (norm != term) image(norm).copy(term = term)
             else {
               val value = integer(norm)
-              if (atoms.add(norm)) facts += Fact(holds(ZPrimOp.Le, Term.ZLit(0), value), lemma("natBigNonNegative", norm))
+              if (atoms.add(norm)) facts += Fact(holds(ZPrimOp.Le, Term.ZLit(0), value), lemma("bigUIntBigNonNegative", norm))
               Image(term, value, refl(Term.ZType, value))
             }
         }
-        case (n, Term.Ctor("Nat", "Zero")) => Image(term, Term.ZLit(n), refl(Term.ZType, Term.ZLit(n)))
+        case (n, Term.Ctor("BigUInt", "Zero")) => Image(term, Term.ZLit(n), refl(Term.ZType, Term.ZLit(n)))
         case (n, rest) =>
           val x = image(rest)
-          val count = ArithTactic.natLit(n)
+          val count = ArithTactic.bigUIntLit(n)
           Image(term, Term.ZOp(ZPrimOp.Add, List(Term.ZLit(n), x.value)),
-            lemma("natBigPlus", count, rest, Term.ZLit(n), x.value, refl(Term.ZType, Term.ZLit(n)), x.proof))
+            lemma("bigUIntBigPlus", count, rest, Term.ZLit(n), x.value, refl(Term.ZType, Term.ZLit(n)), x.proof))
       }
     }
 
@@ -249,7 +251,7 @@ private[tactic] object NatToInteger {
       var (count, rest) = (0, term)
       var more = true
       while (more) rest match {
-        case Term.App(Term.Ctor("Nat", "Succ"), before) =>
+        case Term.App(Term.Ctor("BigUInt", "Succ"), before) =>
           count += 1
           if (count > MaxNumeral) throw new TooLarge
           rest = before

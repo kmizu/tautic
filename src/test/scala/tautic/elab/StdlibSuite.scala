@@ -43,8 +43,8 @@ class StdlibSuite extends FunSuite {
     }
   }
 
-  test("Nat.taut verifies all arithmetic properties 100% axiom-free") {
-    val env = checkStdlibFile("Nat.taut")
+  test("BigUInt.taut verifies all arithmetic properties 100% axiom-free") {
+    val env = checkStdlibFile("BigUInt.taut")
     for (thm <- List("addZeroRight", "addComm", "addAssoc", "mulZeroRight", "mulComm", "mulAssoc", "bleTotal", "zeroNotSucc", "succInjective")) {
       assert(env.kernelEnv.defs.contains(thm), s"Missing property $thm")
       assertEquals(env.kernelEnv.defs(thm).axiomsUsed, Set.empty[String])
@@ -98,11 +98,11 @@ class StdlibSuite extends FunSuite {
     }
   }
 
-  test("WellFounded.taut verifies 0-axiom Acc, natWf, divNat, modNat, gcd, and quickSort totally") {
+  test("WellFounded.taut verifies 0-axiom Acc, bigUIntWf, divBigUInt, modBigUInt, gcd, and quickSort totally") {
     val env = checkStdlibFile("WellFounded.taut")
     assertEquals(env.kernelEnv.allPartialDefs, Set.empty[String], "WellFounded.taut must be 100% total")
     assert(env.kernelEnv.inductives("Acc").isSubsingleton, "Acc must be recognized as a CIC subsingleton")
-    for (sym <- List("natWf", "natStrongInd", "subLtSelf", "halfLtSelf", "lengthFilterLe", "divNat", "modNat", "gcd", "quickSort")) {
+    for (sym <- List("bigUIntWf", "bigUIntStrongInd", "subLtSelf", "halfLtSelf", "lengthFilterLe", "divBigUInt", "modBigUInt", "gcd", "quickSort")) {
       assert(env.kernelEnv.defs.contains(sym), s"Missing well-founded symbol $sym")
       assertEquals(env.kernelEnv.defs(sym).axiomsUsed, Set.empty[String])
     }

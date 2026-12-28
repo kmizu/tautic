@@ -1,16 +1,16 @@
 object List {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
 
   enum List[Element]: Type {
     case Nil
     case Cons(head: Element, tail: List[Element])
   }
 
-  def length[Element](borrow items: List[Element]): Nat = {
+  def length[Element](borrow items: List[Element]): BigUInt = {
     items match {
-      case List.Nil => Nat.Zero
-      case List.Cons(_, tail) => Nat.Succ(length(tail))
+      case List.Nil => BigUInt.Zero
+      case List.Cons(_, tail) => BigUInt.Succ(length(tail))
     }
   }
 

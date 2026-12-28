@@ -6,7 +6,8 @@ Tautic separates **computational data (`Type`)** from **logical evidence (`Prop`
 
 | Tautic construct | Sort | In the compiled program |
 |---|---|---|
-| `enum Nat: Type`, `enum List[A]: Type`, `case class Queue[A](...)` | `Type` | Kept as data |
+| `BigUInt`, `BigInt` | `Type` | Kept as integers of any size |
+| `enum List[A]: Type`, `case class Queue[A](...)` | `Type` | Kept as data |
 | `def insertionSort`, `def enqueue`, `def vecHead` | `Type` | Kept as functions |
 | `enum Eq`, `enum Le`, `enum Acc`, `enum And`, `enum Or`, `enum False` | `Prop` | **Erased** |
 | `property insertionSortIsSorted`, `property countInsertionSort` | `Prop` | **Erased** after the kernel has checked it |
@@ -17,8 +18,8 @@ Tautic separates **computational data (`Type`)** from **logical evidence (`Prop`
 For example, `sortVerified` in `stdlib/Sorting.taut` returns the sorted list together with a proof that it is sorted and has the same elements as the input:
 
 ```scala
-def sortVerified(items: List[Nat]):
-  Subset[List[Nat], (output: List[Nat]) => IsSortedPermutation(items, output)]
+def sortVerified(items: List[BigUInt]):
+  Subset[List[BigUInt], (output: List[BigUInt]) => IsSortedPermutation(items, output)]
 ```
 
 The compiled function sorts the list and returns it. No part of the proof is computed or stored.

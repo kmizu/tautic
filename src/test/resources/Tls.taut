@@ -1,7 +1,7 @@
 object Tls {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import Result.*
   import Bytes.*
   import Sockets.*
@@ -82,21 +82,21 @@ object Tls {
   }
 
   @ground
-  def countUp(n: Nat, own acc: List[BigInt]): List[BigInt] = {
+  def countUp(n: BigUInt, own acc: List[BigInt]): List[BigInt] = {
     n match {
-      case Nat.Zero => acc
-      case Nat.Succ(m) => {
-        val i = natToBigInt(m.clone)
+      case BigUInt.Zero => acc
+      case BigUInt.Succ(m) => {
+        val i = bigUIntToBigInt(m.clone)
         countUp(m, (i * i % 251) :: acc)
       }
     }
   }
 
   // Bytes that have to arrive in this order.
-  def message(doublings: Nat): Bytes = {
+  def message(doublings: BigUInt): Bytes = {
     doublings match {
-      case Nat.Zero => bytesOf(countUp(100, []))
-      case Nat.Succ(fewer) => {
+      case BigUInt.Zero => bytesOf(countUp(100, []))
+      case BigUInt.Succ(fewer) => {
         val half = message(fewer)
         bytesConcat(half.clone, half)
       }
@@ -131,7 +131,7 @@ object Tls {
 
   def nothing(own c: Connection): AppIO[Unit] = { printLine("connected") }
 
-  def run(port: BigInt, open: BigInt, own roots: String, doublings: Nat): AppIO[Unit] = {
+  def run(port: BigInt, open: BigInt, own roots: String, doublings: BigUInt): AppIO[Unit] = {
     do {
       val _ <- start(port, "localhost", "", "", 5000, (c: Connection) => nothing(c))
       val _ <- start(port, "example.com", roots.clone, "", 5000, (c: Connection) => nothing(c))
@@ -166,7 +166,7 @@ object Tls {
         case port :: open :: file :: doublings :: _ => do {
           val text <- readFile(file)
           val roots = text match { case Option.Some(t) => t case Option.None => "" }
-          run(strToBigInt(port), strToBigInt(open), roots, bigIntToNat(strToBigInt(doublings)))
+          run(strToBigInt(port), strToBigInt(open), roots, bigIntToBigUInt(strToBigInt(doublings)))
         }
         case _ => printLine("usage: PORT PORT FILE DOUBLINGS")
       }

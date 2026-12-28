@@ -1,8 +1,8 @@
 // HelloProof.taut — Friendly introduction to Tautic (Scala 3 brace syntax)
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-def doubleValue(number: Nat): Nat = {
+def doubleValue(number: BigUInt): BigUInt = {
   number + number
 }
 
@@ -12,7 +12,7 @@ property doubleTwoIsFour: doubleValue(2) === 4 = by {
 }
 
 // Structural induction proof (100% axiom-free!)
-property doubleSucc(number: Nat): doubleValue(Nat.Succ(number)) === Nat.Succ(Nat.Succ(doubleValue(number))) = by {
+property doubleSucc(number: BigUInt): doubleValue(BigUInt.Succ(number)) === BigUInt.Succ(BigUInt.Succ(doubleValue(number))) = by {
   unfold(doubleValue)
   simp
 }

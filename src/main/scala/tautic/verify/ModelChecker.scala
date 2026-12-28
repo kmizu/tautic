@@ -50,7 +50,7 @@ object ModelCheckMode {
 
 /** Explicit-state BFS over the argument domains and depth recorded in the report. */
 object ModelChecker {
-  private val NatZero = Value.VCtor("Nat", "Zero", Nil)
+  private val BigUIntZero = Value.VCtor("BigUInt", "Zero", Nil)
 
   private case class ArgumentDomain(parameter: ModelCheckParameter, values: List[Value]) {
     def entries: List[(String, Value)] = parameter.values.zip(values)
@@ -346,8 +346,8 @@ object ModelChecker {
         domain(Term.ZType, "sampled", zDomain.map(n => s"${n}z" -> Value.VZLit(n)))
       case Right(Term.StrType) =>
         domain(Term.StrType, "sampled", List("a", "").map(s => Json.Str(s).compact -> Value.VStrLit(s)))
-      case Right(ty @ Term.Ind("Nat")) =>
-        domain(ty, "sampled", List("0" -> NatZero, "1" -> Value.VCtor("Nat", "Succ", List(NatZero))))
+      case Right(ty @ Term.Ind("BigUInt")) =>
+        domain(ty, "sampled", List("0" -> BigUIntZero, "1" -> Value.VCtor("BigUInt", "Succ", List(BigUIntZero))))
       case Right(ty @ Term.Ind(indName)) =>
         kernel.inductives.get(indName) match {
           case Some(ind) if ind.numParams == 0 && ind.numIndices == 0 && ind.constructors.forall(_.arity == 0) =>

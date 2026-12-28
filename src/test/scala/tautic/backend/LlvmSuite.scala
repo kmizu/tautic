@@ -225,13 +225,13 @@ class LlvmSuite extends FunSuite {
       def arguments = pick(s"$n, b", s"b, $n", s"$n, $n", "a, b")
       val text = random.nextInt(5) match {
         case 0 => s"def f$i(k: BigInt, xs: List[Float64], a: Float64, b: Float64): Float64 = { $n }"
-        case 1 => s"def g$i(m: Nat, k: BigInt, xs: List[Float64], a: Float64, b: Float64): Float64 = { m match { case Nat.Zero => $n case Nat.Succ(l) => " +
+        case 1 => s"def g$i(m: BigUInt, k: BigInt, xs: List[Float64], a: Float64, b: Float64): Float64 = { m match { case BigUInt.Zero => $n case BigUInt.Succ(l) => " +
           s"g$i(l, ${pick("k + 1", "k * k + 3", "k")}, xs, $arguments) } }\n  def f$i(k: BigInt, xs: List[Float64], a: Float64, b: Float64): Float64 = { g$i(5, k, xs, $n, $n) }"
         case 2 => s"def g$i(ys: List[Float64], k: BigInt, xs: List[Float64], b: Float64): List[Float64] = { ys match { case [] => [b] case a :: rest => " +
           s"${pick(n, "a")} :: g$i(rest, k, xs, ${pick(n, "a", "b")}) } }\n  def f$i(k: BigInt, xs: List[Float64], a: Float64, b: Float64): Float64 = { sum(g$i(xs, k, xs, $n), $n) }"
         case 3 => s"def g$i(k: BigInt, xs: List[Float64], p: Pair[Float64, Float64], own s: String): Pair[Float64, String] = { p match { case Mk(a, b) => Pair($n, s) } }\n" +
           s"  def f$i(k: BigInt, xs: List[Float64], a: Float64, b: Float64): Float64 = { val q = g$i(k, xs, Pair($n, $n), \"s\")  if (q.second == \"s\") q.first else $n }"
-        case _ => s"def g$i(f: Float64 => Float64, m: Nat, a: Float64): Float64 = { m match { case Nat.Zero => f(a) case Nat.Succ(l) => g$i(f, l, f(a)) } }\n" +
+        case _ => s"def g$i(f: Float64 => Float64, m: BigUInt, a: Float64): Float64 = { m match { case BigUInt.Zero => f(a) case BigUInt.Succ(l) => g$i(f, l, f(a)) } }\n" +
           s"  def f$i(k: BigInt, xs: List[Float64], a: Float64, b: Float64): Float64 = { g$i((c: Float64) => ${number(2, "c" :: names).replace("xs", "[a, b]")}, 3, $n) }"
       }
       calls ::= ((x, y) => s"f$i(k, xs, $x, $y)")
@@ -314,7 +314,7 @@ class LlvmSuite extends FunSuite {
     val source =
       s"""object Dates {
          |  import Prelude.*
-         |  import Nat.*
+         |  import BigUInt.*
          |  import List.*
          |  import String.*
          |  import Option.*
@@ -322,10 +322,10 @@ class LlvmSuite extends FunSuite {
          |  import Time.*
          |  import Sequence.*
          |  import AppIO.*
-         |  def days(left: Nat, day: BigInt, sum: BigInt): BigInt = {
+         |  def days(left: BigUInt, day: BigInt, sum: BigInt): BigInt = {
          |    left match {
-         |      case Nat.Zero => sum
-         |      case Nat.Succ(fewer) => dateOfDay(day) match {
+         |      case BigUInt.Zero => sum
+         |      case BigUInt.Succ(fewer) => dateOfDay(day) match {
          |        case Option.None => -1
          |        case Option.Some(d) =>
          |          if (dayNumber(d) != day || !validDate(d)) -2
@@ -354,7 +354,7 @@ class LlvmSuite extends FunSuite {
          |  def main: AppIO[Unit] = {
          |    do {
          |      val args <- getArgs
-         |      val sum = days(bigIntToNat(3652059 + listSize[String](args)), 0, 0)
+         |      val sum = days(bigIntToBigUInt(3652059 + listSize[String](args)), 0, 0)
          |      printLine(strJoin("\\n", bigIntToString(sum) :: ${(0 until 8).map(i => s"part$i").mkString(" ++ ")}))
          |    }
          |  }
@@ -1172,17 +1172,17 @@ class LlvmSuite extends FunSuite {
       def arguments = pick(s"a + 1, $n", s"$small, b", s"b, a", s"$n, $n")
       val (text, call) = pick(0, 1, 2, 3, 4, 5, 6, 7, 8, 9) match {
         case 0 => (s"def f$i(a: BigInt, b: BigInt): BigInt = { $n }", s"f$i(%s, %s)")
-        case 1 => (s"def f$i(k: Nat, a: BigInt, b: BigInt): BigInt = { k match { case Nat.Zero => $n case Nat.Succ(m) => " +
+        case 1 => (s"def f$i(k: BigUInt, a: BigInt, b: BigInt): BigInt = { k match { case BigUInt.Zero => $n case BigUInt.Succ(m) => " +
           s"if (${test(1, vars, calls)}) f$i(m, $arguments) else ${pick(s"f$i(m, $arguments)", s"$small + f$i(m, $arguments)", s"{ val r = f$i(m, $arguments)  r - $n }")} } }", s"f$i(4, %s, %s)")
-        case 2 => (s"def g$i(k: Nat, a: BigInt, b: BigInt): List[BigInt] = { k match { case Nat.Zero => [$n] case Nat.Succ(m) => $n :: g$i(m, $arguments) } }\n" +
+        case 2 => (s"def g$i(k: BigUInt, a: BigInt, b: BigInt): List[BigInt] = { k match { case BigUInt.Zero => [$n] case BigUInt.Succ(m) => $n :: g$i(m, $arguments) } }\n" +
           s"  def f$i(xs: List[BigInt], a: BigInt, b: BigInt): BigInt = { xs match { case [] => $n case x :: rest => " +
           pick(s"f$i(rest, ${withItem("x")}, b)", s"${withItem("x")} + f$i(rest, x, a)", s"if (x < a) f$i(rest, b, x) else x * 2") + " } }", s"f$i(g$i(3, %s, 5z), %s, 1z)")
-        case 3 => (s"def g$i(k: Nat, xs: Array[BigInt], a: BigInt, b: BigInt): Array[BigInt] = { k match { case Nat.Zero => xs case Nat.Succ(m) => " +
+        case 3 => (s"def g$i(k: BigUInt, xs: Array[BigInt], a: BigInt, b: BigInt): Array[BigInt] = { k match { case BigUInt.Zero => xs case BigUInt.Succ(m) => " +
           pick(s"g$i(m, arraySet(xs, a % 5, $n), $arguments)", s"g$i(m, arrayUpdate(xs, $small, (y: BigInt) => y * 3 + a), $arguments)",
             s"{ val ys = arrayPush(xs, $n)  g$i(m, arraySet(ys, b % 7, a), $arguments) }") + " } }\n" +
           s"  def f$i(a: BigInt, b: BigInt): BigInt = { val xs = g$i(5, arrayOf([1z, 2z, a, b, 5z]), a, b)  " +
           s"arraySize(xs) + (arrayGet(xs, a % 6) match { case Option.None => $n case Option.Some(x) => ${withItem("x")} }) }", s"f$i(%s, %s)")
-        case 8 => (s"def g$i(k: Nat, d: IntDict[BigInt], a: BigInt, b: BigInt): IntDict[BigInt] = { k match { case Nat.Zero => d case Nat.Succ(m) => " +
+        case 8 => (s"def g$i(k: BigUInt, d: IntDict[BigInt], a: BigInt, b: BigInt): IntDict[BigInt] = { k match { case BigUInt.Zero => d case BigUInt.Succ(m) => " +
           pick(s"g$i(m, intDictPut(d, a % 5, $n), $arguments)", s"g$i(m, intDictUpdate(d, $n, b, (y: BigInt) => y * 3 + a), $arguments)",
             s"g$i(m, if (intDictHas(d, $n)) intDictRemove(d, b) else intDictPut(d, b, $n), $arguments)") + " } }\n" +
           s"  def f$i(a: BigInt, b: BigInt): BigInt = { val d = g$i(5, intDictPut(intDictEmpty[BigInt], $n, a), a, b)  " +
@@ -1191,9 +1191,9 @@ class LlvmSuite extends FunSuite {
           s"arrayFold(${pick("xs", "arraySortIntegers(xs)", "arrayPop(xs)")}, $n, (h: BigInt, x: BigInt) => (h * 31 + ${withItem("x")}) % 1000003) }", s"f$i(%s, %s)")
         case 4 => (s"def g$i(a: BigInt, b: BigInt): Pair[BigInt, String] = { Pair($n, bigIntToString($small)) }\n" +
           s"  def f$i(a: BigInt, b: BigInt): BigInt = { val p = g$i(a, $n)  p.first + strLen(p.second) * $small }", s"f$i(%s, %s)")
-        case 5 => (s"def g$i(f: BigInt => BigInt, k: Nat, a: BigInt): BigInt = { k match { case Nat.Zero => f(a) case Nat.Succ(m) => g$i(f, m, f(a) + 1) } }\n" +
+        case 5 => (s"def g$i(f: BigInt => BigInt, k: BigUInt, a: BigInt): BigInt = { k match { case BigUInt.Zero => f(a) case BigUInt.Succ(m) => g$i(f, m, f(a) + 1) } }\n" +
           s"  def f$i(a: BigInt, b: BigInt): BigInt = { g$i((c: BigInt) => ${number(2, "c" :: vars, calls)} % 100003, 3, $n) }", s"f$i(%s, %s)")
-        case 6 => (s"def g$i(k: Nat, s: String, a: BigInt, b: BigInt): String = { k match { case Nat.Zero => s case Nat.Succ(m) => " +
+        case 6 => (s"def g$i(k: BigUInt, s: String, a: BigInt, b: BigInt): String = { k match { case BigUInt.Zero => s case BigUInt.Succ(m) => " +
           s"g$i(m, s ++ bigIntToString($small), $arguments) } }\n  def f$i(a: BigInt, b: BigInt): BigInt = { strLen(g$i(4, \"x\", $n, b)) + $n }", s"f$i(%s, %s)")
         case _ => (s"def g$i(o: Option[BigInt], a: BigInt): Option[BigInt] = { o match { case Option.None => Option.Some(a * 3) case Option.Some(b) => " +
           s"if (${test(1, vars, calls)}) Option.None else Option.Some($n) } }\n" +
@@ -1206,7 +1206,7 @@ class LlvmSuite extends FunSuite {
     val shown = calls.flatMap(c => List.fill(3)(c().replaceAll("\\ba\\b", inputs(random.nextInt(inputs.size))).replaceAll("\\bb\\b", inputs(random.nextInt(inputs.size)))))
     s"""object Arithmetic {
        |  import Prelude.*
-       |  import Nat.*
+       |  import BigUInt.*
        |  import List.*
        |  import String.*
        |  import Array.*
@@ -1294,7 +1294,7 @@ class LlvmSuite extends FunSuite {
         |  import Prelude.*
         |  import String.*
         |  import Rc.*
-        |  def show(part: String, shared: Rc[String], big: BigInt, steps: Nat, pair: Pair[Bool, Option[BigInt]], f: BigInt => BigInt): BigInt = {
+        |  def show(part: String, shared: Rc[String], big: BigInt, steps: BigUInt, pair: Pair[Bool, Option[BigInt]], f: BigInt => BigInt): BigInt = {
         |    val size = part.length + shared.value.length
         |    f(size + big)
         |  }

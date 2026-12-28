@@ -64,17 +64,17 @@ object CsvTable {
     }
   }
 
-  def csvBlock(n: Nat, borrow s: String, own c: CsvCursor): CsvCursor = {
+  def csvBlock(n: BigUInt, borrow s: String, own c: CsvCursor): CsvCursor = {
     n match {
-      case Nat.Zero => c
-      case Nat.Succ(k) => if (csvDone(s, c)) c else csvBlock(k, s, csvStep(s, c))
+      case BigUInt.Zero => c
+      case BigUInt.Succ(k) => if (csvDone(s, c)) c else csvBlock(k, s, csvStep(s, c))
     }
   }
 
-  def csvBlocks(n: Nat, borrow s: String, own c: CsvCursor): CsvCursor = {
+  def csvBlocks(n: BigUInt, borrow s: String, own c: CsvCursor): CsvCursor = {
     n match {
-      case Nat.Zero => c
-      case Nat.Succ(k) => if (csvDone(s, c)) c else csvBlocks(k, s, csvBlock(64, s, c))
+      case BigUInt.Zero => c
+      case BigUInt.Succ(k) => if (csvDone(s, c)) c else csvBlocks(k, s, csvBlock(64, s, c))
     }
   }
 
@@ -97,7 +97,7 @@ object CsvTable {
     }
   }
 
-  def parseCsvBounded(blocks: Nat, borrow s: String): Result[String, List[List[String]]] = {
+  def parseCsvBounded(blocks: BigUInt, borrow s: String): Result[String, List[List[String]]] = {
     csvFinish(s, csvBlocks(blocks, s, csvStart))
   }
 
@@ -113,16 +113,16 @@ object CsvTable {
     CsvCursor(c.pos + out.pos, out.mode, out.field, out.cells, out.rows)
   }
 
-  def csvPages(n: Nat, borrow s: String, own c: CsvCursor): CsvCursor = {
+  def csvPages(n: BigUInt, borrow s: String, own c: CsvCursor): CsvCursor = {
     n match {
-      case Nat.Zero => c
-      case Nat.Succ(k) => if (csvDone(s, c)) c else csvPages(k, s, csvWindow(s, c))
+      case BigUInt.Zero => c
+      case BigUInt.Succ(k) => if (csvDone(s, c)) c else csvPages(k, s, csvWindow(s, c))
     }
   }
 
   def parseCsv(borrow s: String): Result[String, List[List[String]]] = {
     // Each page reads at least 2048 characters.
-    csvFinish(s, csvPages(bigIntToNat(strLen(s) / 2048 + 1), s, csvStart))
+    csvFinish(s, csvPages(bigIntToBigUInt(strLen(s) / 2048 + 1), s, csvStart))
   }
 
   def quoteCsvCell(borrow s: String): String = { "\"" ++ strReplace(s, "\"", "\"\"") ++ "\"" }

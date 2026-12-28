@@ -1,6 +1,6 @@
 object LookupWalk {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import String.*
   import Array.*
@@ -16,8 +16,8 @@ object LookupWalk {
   def big: BigInt = { 9223372036854775807z * 4 }
   def leaf(n: BigInt): Leaf = { Leaf(s"leaf $n with a name", [s"tag $n", "other"], n * big) }
   def key(n: BigInt): String = { s"k${n % 5}" }
-  def fill(steps: Nat, n: BigInt, own d: Dict[Leaf]): Dict[Leaf] = {
-    steps match { case Nat.Zero => d case Nat.Succ(rest) => fill(rest, n + 1, dictPut(d, key(n), leaf(n))) }
+  def fill(steps: BigUInt, n: BigInt, own d: Dict[Leaf]): Dict[Leaf] = {
+    steps match { case BigUInt.Zero => d case BigUInt.Succ(rest) => fill(rest, n + 1, dictPut(d, key(n), leaf(n))) }
   }
   def shown(borrow l: Leaf): String = { l.name ++ strJoin("+", l.tags.clone) ++ bigIntToString(l.count) }
 
@@ -54,10 +54,10 @@ object LookupWalk {
     shown(found) ++ name ++ shown(takesWhole(after, "k1"))
   }
   // Follows lists of numbers from key to key. Neither version may need stack for each step.
-  def follow(steps: Nat, borrow d: IntDict[List[BigInt]], borrow path: List[BigInt], sum: BigInt): BigInt = {
+  def follow(steps: BigUInt, borrow d: IntDict[List[BigInt]], borrow path: List[BigInt], sum: BigInt): BigInt = {
     steps match {
-      case Nat.Zero => sum
-      case Nat.Succ(rest) => path match {
+      case BigUInt.Zero => sum
+      case BigUInt.Succ(rest) => path match {
         case [] => sum
         case at :: _ => intDictGet(d, at) match {
           case Option.None => sum
@@ -66,7 +66,7 @@ object LookupWalk {
       }
     }
   }
-  def ring(steps: Nat, own d: IntDict[List[BigInt]]): BigInt = {
+  def ring(steps: BigUInt, own d: IntDict[List[BigInt]]): BigInt = {
     val whole = intDictPut(d, 3, [1z, 2z])
     follow(steps, whole, [1z], 0)
   }

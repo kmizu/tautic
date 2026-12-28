@@ -169,7 +169,7 @@ object VerifiedTaskTrackerApp {
     }
   }
 
-  def parseAndValidateForm(splitFuel: Nat, body: String): Result[String, Pair[String, BigInt]] = {
+  def parseAndValidateForm(splitFuel: BigUInt, body: String): Result[String, Pair[String, BigInt]] = {
     val form = parseFormBodyBounded(splitFuel, body)
     val rawTitle = strMapGetOrElse[String](form, "title", "")
     val prioBigInt = parseBigInt(strMapGetOrElse[String](form, "priority", "3")) match {
@@ -179,7 +179,7 @@ object VerifiedTaskTrackerApp {
     validateTaskInput(rawTitle, prioBigInt)
   }
 
-  def parseAndValidateJson(jsonFuel: Nat, body: String): Result[String, Pair[String, BigInt]] = {
+  def parseAndValidateJson(jsonFuel: BigUInt, body: String): Result[String, Pair[String, BigInt]] = {
     jsonParseBounded(jsonFuel, body) match {
       case Result.Err(parseErr) =>
         Result.Err[String, Pair[String, BigInt]](parseErr)
@@ -197,11 +197,11 @@ object VerifiedTaskTrackerApp {
     }
   }
 
-  def handleFormCreate(splitFuel: Nat, s: TrackerState, body: String): StepOut[TrackerState] = {
+  def handleFormCreate(splitFuel: BigUInt, s: TrackerState, body: String): StepOut[TrackerState] = {
     applyCreateResult(s, parseAndValidateForm(splitFuel, body), false)
   }
 
-  def handleJsonCreate(jsonFuel: Nat, s: TrackerState, body: String): StepOut[TrackerState] = {
+  def handleJsonCreate(jsonFuel: BigUInt, s: TrackerState, body: String): StepOut[TrackerState] = {
     applyCreateResult(s, parseAndValidateJson(jsonFuel, body), true)
   }
 
@@ -234,7 +234,7 @@ object VerifiedTaskTrackerApp {
     }
   }
 
-  def handlePostPath(splitFuel: Nat, jsonFuel: Nat, s: TrackerState, path: String, body: String): StepOut[TrackerState] = {
+  def handlePostPath(splitFuel: BigUInt, jsonFuel: BigUInt, s: TrackerState, path: String, body: String): StepOut[TrackerState] = {
     path match {
       case "/tasks" => handleFormCreate(splitFuel, s, body)
       case "/api/tasks" => handleJsonCreate(jsonFuel, s, body)
@@ -243,7 +243,7 @@ object VerifiedTaskTrackerApp {
     }
   }
 
-  def handleGetResponse(splitFuel: Nat, s: TrackerState, path: String, req: HttpRequest): HttpResponse = {
+  def handleGetResponse(splitFuel: BigUInt, s: TrackerState, path: String, req: HttpRequest): HttpResponse = {
     val filter = strMapGetOrElse[String](reqQueryBounded(splitFuel, req), "status", "")
     path match {
       case "/" =>
@@ -257,7 +257,7 @@ object VerifiedTaskTrackerApp {
     }
   }
 
-  def handleTrackerBounded(splitFuel: Nat, jsonFuel: Nat, s: TrackerState, req: HttpRequest): StepOut[TrackerState] = {
+  def handleTrackerBounded(splitFuel: BigUInt, jsonFuel: BigUInt, s: TrackerState, req: HttpRequest): StepOut[TrackerState] = {
     val path = reqPath(req)
     req.method match {
       case HttpMethod.Get =>
@@ -273,7 +273,7 @@ object VerifiedTaskTrackerApp {
     handleTrackerBounded(128, 128, s, req)
   }
 
-  def makeApp(splitFuel: Nat, jsonFuel: Nat): WebApp[TrackerState] = {
+  def makeApp(splitFuel: BigUInt, jsonFuel: BigUInt): WebApp[TrackerState] = {
     WebApp[TrackerState](initTracker, (s: TrackerState) => (req: HttpRequest) => handleTrackerBounded(splitFuel, jsonFuel, s, req))
   }
 
@@ -318,7 +318,7 @@ object VerifiedTaskTrackerApp {
   }
 
   property handleFormCreatePreservesInv(
-    splitFuel: Nat,
+    splitFuel: BigUInt,
     s: TrackerState,
     body: String,
     h: TrackerInv(s)
@@ -327,7 +327,7 @@ object VerifiedTaskTrackerApp {
   }
 
   property handleJsonCreatePreservesInv(
-    jsonFuel: Nat,
+    jsonFuel: BigUInt,
     s: TrackerState,
     body: String,
     h: TrackerInv(s)
@@ -352,8 +352,8 @@ object VerifiedTaskTrackerApp {
   }
 
   property handlePostPathPreservesInv(
-    splitFuel: Nat,
-    jsonFuel: Nat,
+    splitFuel: BigUInt,
+    jsonFuel: BigUInt,
     s: TrackerState,
     path: String,
     body: String,
@@ -377,8 +377,8 @@ object VerifiedTaskTrackerApp {
   }
 
   property handleTrackerPreservesInv(
-    splitFuel: Nat,
-    jsonFuel: Nat,
+    splitFuel: BigUInt,
+    jsonFuel: BigUInt,
     s: TrackerState,
     req: HttpRequest,
     h: TrackerInv(s)
@@ -397,7 +397,7 @@ object VerifiedTaskTrackerApp {
   }
 
   /** Universal LTL safety proof: over ANY sequence of HTTP requests and parser budgets, TrackerInv holds in EVERY reachable state! */
-  property alwaysConservesTaskCounts(splitFuel: Nat, jsonFuel: Nat, reqs: List[HttpRequest]):
+  property alwaysConservesTaskCounts(splitFuel: BigUInt, jsonFuel: BigUInt, reqs: List[HttpRequest]):
     Always[TrackerState](TrackerInv, runTrace[TrackerState](makeApp(splitFuel, jsonFuel), initTracker, reqs)) = by {
     exact(
       safetyAlways[TrackerState](

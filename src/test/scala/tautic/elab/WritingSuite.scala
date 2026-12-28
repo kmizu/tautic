@@ -6,7 +6,7 @@ import munit.FunSuite
 /** Programs written the obvious way: numbers without a suffix, methods by type, and `do` for several types. */
 class WritingSuite extends FunSuite {
   private def check(source: String) = Elaborator.checkSource("test.taut",
-    s"import AppIO.*\nimport Prelude.*\nimport List.*\nimport Nat.*\nimport Option.*\nimport Result.*\nimport String.*\n${source.stripMargin}",
+    s"import AppIO.*\nimport Prelude.*\nimport List.*\nimport BigUInt.*\nimport Option.*\nimport Result.*\nimport String.*\n${source.stripMargin}",
     ElabEnv(searchPaths = List(Paths.get("stdlib"))))
 
   private def accepts(source: String): Unit = check(source).left.foreach(d => fail(d.formatHuman()))
@@ -17,20 +17,20 @@ class WritingSuite extends FunSuite {
       |def nested: Option[Result[String, BigInt]] = { Option.Some(Result.Ok(1)) }
       |def program: AppIO[Result[String, BigInt]] = { do { printLine("x"); pure(Result.Ok(1)) } }
       |property same: joined === [1z, 2z] = by { refl }""")
-    assertEquals(code("def wrong: List[Nat] = { append([1z], [2z]) }"), "E042")
+    assertEquals(code("def wrong: List[BigUInt] = { append([1z], [2z]) }"), "E042")
   }
 
   test("numbers without a suffix fit the definition") {
     accepts("""def mapped: List[BigInt] = { [1, 2].map { x => x + 1 } }
       |def local: BigInt = { val x = 1 + 2 * 3; val y = x; y * (2 + 3) }
       |def large: BigInt = { val limit = 100000; limit * 2 }
-      |def counted(n: Nat, m: BigInt): Nat = { val k = 2; if (m == 1 + 2) n + k + (1 + 1) else 0 }
-      |def size(xs: List[BigInt]): Nat = { val one = 1; xs.length + 1 + one }
+      |def counted(n: BigUInt, m: BigInt): BigUInt = { val k = 2; if (m == 1 + 2) n + k + (1 + 1) else 0 }
+      |def size(xs: List[BigInt]): BigUInt = { val one = 1; xs.length + 1 + one }
       |def negative: BigInt = { 1 - 2 - 3 }
       |property a: mapped === [2, 3] = by { refl }
       |property b: local === 35 = by { refl }
       |property c: negative === -4 = by { refl }""")
-    assertEquals(code("def wrong(n: Nat): BigInt = { n + 1 }"), "E042")
+    assertEquals(code("def wrong(n: BigUInt): BigInt = { n + 1 }"), "E042")
   }
 
   test("a property keeps its numbers") {
@@ -108,7 +108,7 @@ class WritingSuite extends FunSuite {
       |property b: both(Result.Ok(2), Result.Err("no")) === Result.Err("no") = by { refl }""")
   }
 
-  test("a function of a pair can name its parts, and text can hold a Nat") {
+  test("a function of a pair can name its parts, and text can hold a BigUInt") {
     accepts("""def shown(xs: List[Pair[String, BigInt]]): List[String] = { xs.map { (k, v) => s"$k=$v" } }
       |def values(xs: List[Pair[String, BigInt]]): List[BigInt] = { xs.map { (_, v) => v } }
       |def count(xs: List[BigInt]): String = { s"${xs.length} items" }

@@ -5,7 +5,7 @@ import munit.FunSuite
 
 class TraitSuite extends FunSuite {
   private val env = ElabEnv(searchPaths = List(Paths.get("stdlib")))
-  private val header = "import Prelude.*\nimport List.*\nimport Nat.*\n"
+  private val header = "import Prelude.*\nimport List.*\nimport BigUInt.*\n"
 
   private def check(source: String) = Elaborator.checkSource("test.taut", header + source, env)
   private def accepts(source: String): ElabEnv = check(source).fold(d => fail(d.formatHuman()), identity)
@@ -57,7 +57,7 @@ class TraitSuite extends FunSuite {
     rejects("E124", "trait Zero[A] { def zero: A }\ngiven g: Zero[BigInt] { }", "missing zero")
     rejects("E124", "trait Zero[A] { def zero: A }\ngiven g: Zero[BigInt] { def zero = 0z  def more = 1z }", "does not have more")
     rejects("E124", "trait Zero[A] { def zero: A }\ngiven g: Zero[BigInt] { def zero = 0z  def zero = 1z }", "repeats zero")
-    rejects("E124", "given g: Nat { def zero = 0z }", "needs a trait")
+    rejects("E124", "given g: BigUInt { def zero = 0z }", "needs a trait")
   }
 
   test("a false law is rejected") {
@@ -66,7 +66,7 @@ class TraitSuite extends FunSuite {
   }
 
   test("the place of using is fixed, and the words stay free as names") {
-    rejects("P093", "trait Zero[A] { def zero: A }\ndef f(x: Nat)(using Zero[Nat]): Nat = { x }", "right after the type parameters")
-    accepts("def f(given: Nat, trait: Nat, using: Nat): Nat = { given + trait + using }")
+    rejects("P093", "trait Zero[A] { def zero: A }\ndef f(x: BigUInt)(using Zero[BigUInt]): BigUInt = { x }", "right after the type parameters")
+    accepts("def f(given: BigUInt, trait: BigUInt, using: BigUInt): BigUInt = { given + trait + using }")
   }
 }

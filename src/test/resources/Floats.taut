@@ -1,6 +1,6 @@
 object Floats {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import String.*
   import Array.*
@@ -29,8 +29,8 @@ object Floats {
     xs match { case [] => sum case x :: rest => total(rest, sum + x) }
   }
   // Large integers leave the fast version of this function.
-  def grow(n: Nat, k: BigInt, x: Float64): Float64 = {
-    n match { case Nat.Zero => x case Nat.Succ(m) => grow(m, k * k + 1, x / 2.0 + floatOf(k)) }
+  def grow(n: BigUInt, k: BigInt, x: Float64): Float64 = {
+    n match { case BigUInt.Zero => x case BigUInt.Succ(m) => grow(m, k * k + 1, x / 2.0 + floatOf(k)) }
   }
   def fold(f: Float64 => Float64 => Float64, a: Float64, xs: List[Float64]): Float64 = {
     xs match { case [] => a case x :: rest => fold(f, f(a)(x), rest) }
@@ -46,8 +46,8 @@ object Floats {
   def moved(p: Point, step: Float64): Point = { Point(p.x + step, p.y, p.name) }
   def larger(a: Float64, b: Float64): Float64 = { if (a < b) b else a }
   def same(a: Float64, own s: String): Pair[Float64, String] = { Pair(a, s) }
-  def fill(n: Nat, a: Array[Float64]): Array[Float64] = {
-    n match { case Nat.Zero => a case Nat.Succ(m) => fill(m, arrayPush(a, floatSqrt(floatOf(natToBigInt(n))))) }
+  def fill(n: BigUInt, a: Array[Float64]): Array[Float64] = {
+    n match { case BigUInt.Zero => a case BigUInt.Succ(m) => fill(m, arrayPush(a, floatSqrt(floatOf(bigUIntToBigInt(n))))) }
   }
   def at(a: Array[Float64], i: BigInt): Float64 = { arrayGet(a, i) match { case Option.None => -1.0 case Option.Some(x) => x } }
   def found(d: Dict[Float64], key: String): Float64 = { dictGet(d, key) match { case Option.None => 0.0 case Option.Some(x) => x } }

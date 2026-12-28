@@ -140,7 +140,7 @@ out_dir = "dist"
 
 ### 警告
 
-警告は、書けるがおそらく間違っているコードを指す。どの値も届かない `case`（`W001`）など。`check`、`build`、`verify-project`、`watch`、エディタ、MCP サーバーは、自分のファイルについての警告を表示し、読み込んだファイルの警告は表示しない。終了コードは変わらない。JSON では `diagnostics` に `"severity": "warning"` として入り、`ok` が true のときも出る。
+警告は、書けるがおそらく間違っているコードを指す。どの値も届かない `case`（`W001`）や、`BigUInt` の古い名前 `Nat`（`W002`）など。古い名前は、エディタのクイックフィックスでファイル全体をまとめて直せる。`check`、`build`、`verify-project`、`watch`、エディタ、MCP サーバーは、自分のファイルについての警告を表示し、読み込んだファイルの警告は表示しない。終了コードは変わらない。JSON では `diagnostics` に `"severity": "warning"` として入り、`ok` が true のときも出る。
 
 ### パッケージの利用（`tautic add`、`tautic fetch`）
 

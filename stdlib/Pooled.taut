@@ -18,9 +18,9 @@ object Pooled {
     }
   }
 
-  def poolSize[E](borrow groups: List[Parallel[E]]): Nat = {
+  def poolSize[E](borrow groups: List[Parallel[E]]): BigUInt = {
     groups match {
-      case List.Nil => Nat.Zero
+      case List.Nil => BigUInt.Zero
       case List.Cons(g, tail) => g match {
         case Parallel.Jobs(_, _, _, jobs, _, _) =>
           add(length[Unit => Eff[E, String]](jobs), poolSize[E](tail))
@@ -50,10 +50,10 @@ object Pooled {
   }
 
   // A partial, non-final wave needs a boundary in the flat task list.
-  def fillWave[E](fuel: Nat, left: BigInt, own tail: List[Slot[E]]): List[Slot[E]] = {
+  def fillWave[E](fuel: BigUInt, left: BigInt, own tail: List[Slot[E]]): List[Slot[E]] = {
     fuel match {
-      case Nat.Zero => tail
-      case Nat.Succ(n) => if (left < 1z) tail else
+      case BigUInt.Zero => tail
+      case BigUInt.Succ(n) => if (left < 1z) tail else
         Slot[E](0z, (u: Unit) => pure[E, String]("")) :: fillWave[E](n, left - 1z, tail)
     }
   }
@@ -62,11 +62,11 @@ object Pooled {
     map[Pending[E], Pending[E]]((q: Pending[E]) => Pending[E](q.id, q.cap, 0z, q.jobs), qs)
   }
 
-  def planPool[E](fuel: Nat, width: BigInt, left: BigInt, own ready: List[Pending[E]],
+  def planPool[E](fuel: BigUInt, width: BigInt, left: BigInt, own ready: List[Pending[E]],
     own waiting: List[Pending[E]]): List[Slot[E]] = {
     fuel match {
-      case Nat.Zero => []
-      case Nat.Succ(n) => ready match {
+      case BigUInt.Zero => []
+      case BigUInt.Succ(n) => ready match {
         case List.Nil => []
         case List.Cons(q, rest) => q.jobs match {
           case List.Nil => []

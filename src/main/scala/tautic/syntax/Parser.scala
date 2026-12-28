@@ -1136,6 +1136,7 @@ object Parser {
           val at = tok.span.merge(operand.span)
           (tok.kind, operand) match {
             case (TokenKind.Minus, ZLitExpr(v, _)) => ZLitExpr(-v, at)
+            case (TokenKind.Minus, LargeLitExpr(v, _)) => ZLitExpr(-v, at)
             case (TokenKind.Minus, _) => UnaryOpExpr("-", operand, at)
             case (TokenKind.Bang, _) => UnaryOpExpr("!", operand, at)
             case _ => UnaryOpExpr("~", operand, at)
@@ -1177,7 +1178,7 @@ object Parser {
     }
 
     private def canStartOperand(k: TokenKind): Boolean = k match {
-      case TokenKind.Ident(_) | TokenKind.SymbolRef(_) | TokenKind.IntLit(_) | TokenKind.ZLit(_) | TokenKind.FloatLit(_, _) | TokenKind.StrLit(_) |
+      case TokenKind.Ident(_) | TokenKind.SymbolRef(_) | TokenKind.IntLit(_) | TokenKind.LargeLit(_) | TokenKind.ZLit(_) | TokenKind.FloatLit(_, _) | TokenKind.StrLit(_) |
            TokenKind.InterpStr(_) | TokenKind.Hole(_) | TokenKind.TypeLevel(_) | TokenKind.KwTrue |
            TokenKind.KwFalse | TokenKind.KwProp | TokenKind.KwType | TokenKind.KwIf |
            TokenKind.KwForall | TokenKind.KwExists | TokenKind.LBrace | TokenKind.Minus |
@@ -1345,14 +1346,20 @@ object Parser {
         Pattern.Wildcard(tok.span)
       case TokenKind.IntLit(v) =>
         val tok = advance()
-        Pattern.NatLit(v, tok.span)
+        Pattern.BigUIntLit(v, tok.span)
       case TokenKind.ZLit(v) =>
+        val tok = advance()
+        Pattern.ZLit(v, tok.span)
+      case TokenKind.LargeLit(v) =>
         val tok = advance()
         Pattern.ZLit(v, tok.span)
       case TokenKind.Minus =>
         val minusTok = advance()
         current.kind match {
           case TokenKind.ZLit(v) =>
+            val litTok = advance()
+            Pattern.ZLit(-v, minusTok.span.merge(litTok.span))
+          case TokenKind.LargeLit(v) =>
             val litTok = advance()
             Pattern.ZLit(-v, minusTok.span.merge(litTok.span))
           case TokenKind.IntLit(v) =>
@@ -1482,6 +1489,10 @@ object Parser {
       case TokenKind.ZLit(v) =>
         val tok = advance()
         SurfaceExpr.ZLitExpr(v, tok.span)
+
+      case TokenKind.LargeLit(v) =>
+        val tok = advance()
+        SurfaceExpr.LargeLitExpr(v, tok.span)
 
       case TokenKind.FloatLit(digits, power) =>
         val at = advance().span
@@ -2846,7 +2857,7 @@ object Parser {
       while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
         val start = expect(TokenKind.KwCase, "'case'")
         val (firstIdent, _) = expectMember("constructor name in tactic case")
-        // Allow optional qualified name like `Nat.Succ(k, ih)` or unqualified `Succ(k, ih)`
+        // Allow optional qualified name like `BigUInt.Succ(k, ih)` or unqualified `Succ(k, ih)`
         val ctorName =
           if (current.kind == TokenKind.Dot) {
             advance()

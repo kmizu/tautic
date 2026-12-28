@@ -175,17 +175,6 @@ class Reader:
             found.append((self.integer(key) if numbers else self.text(key), start + 24 * i + 8))
         return found, False
 
-    def natural(self, word):
-        """`Nat` is a number, or a chain of successors around one."""
-        count = 0
-        while not word & 1:
-            kind, _, _ = self.head(word)
-            if kind != CTOR or count > 100000:
-                raise Unreadable()
-            word = self.word(word + 8)
-            count += 1
-        return count + (word >> 1)
-
     def text(self, word):
         kind, _, _ = self.head(word)
         if kind not in (TEXT, VIEW):
@@ -231,7 +220,7 @@ class Reader:
         name, args = split(kind)
         if arrow(kind):
             return "<function>"
-        if name == "BigInt":
+        if name == "BigInt" or name == "BigUInt" and (word & 1 or self.head(word)[0] != CTOR):
             return self.integer(word)
         if name == "Float64":
             return self.real(word)
@@ -239,8 +228,6 @@ class Reader:
             return self.text(word)
         if name == "Bytes" and not word & 1 and self.head(word)[0] != CTOR:
             return self.raw(word, width)
-        if name == "Nat":
-            return str(self.natural(word))
         if name == "Unit":
             return "()"
         if name == "Bool" and word & 1 and word >> 1 < 2:
@@ -329,7 +316,7 @@ class Children:
             read = reader(self.value)
             self.program = read.program
             name, args = split(kind)
-            if word == NONE or arrow(kind) or name in ("BigInt", "String", "Nat", "Unit", "Bool"):
+            if word == NONE or arrow(kind) or name in ("BigInt", "String", "BigUInt", "Unit", "Bool"):
                 pass
             elif not word & 1 and read.head(word)[0] == SHARED:
                 self.parts = [("value", args[0] if args else "?", word + 8)]

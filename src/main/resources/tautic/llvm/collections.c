@@ -1,27 +1,6 @@
-/* Natural numbers, bits, arrays and dictionaries. Each function does what the definition with the same name in
- * stdlib/Nat.taut, stdlib/Bits.taut, stdlib/Array.taut or stdlib/Dict.taut does. It takes over the arguments that the ownership
+/* Bits, arrays and dictionaries. Each function does what the definition with the same name in
+ * stdlib/Bits.taut, stdlib/Array.taut or stdlib/Dict.taut does. It takes over the arguments that the ownership
  * check calls `own` and only reads the others. */
-static V taut_nat(uint64_t n, int over) {
-  if (over || n >> 62) taut_panic("Nat too large");
-  return WORD(n);
-}
-V taut_nat_add(V a, V b) { return taut_nat((a >> 1) + (b >> 1), 0); }
-V taut_nat_mul(V a, V b) {
-  unsigned long long n;
-  int over = __builtin_umulll_overflow(a >> 1, b >> 1, &n);
-  return taut_nat(n, over);
-}
-V taut_nat_sub(V a, V b) { return a > b ? a - b + 1 : WORD(0); }
-V taut_nat_eq(V a, V b) { return taut_bool(a == b); }
-V taut_nat_le(V a, V b) { return taut_bool(a <= b); }
-V taut_nat_lt(V a, V b) { return taut_bool(a < b); }
-V taut_nat_to_z(V n) { return n; }
-V taut_nat_of_z(V n) {
-  if (IS_WORD(n)) return (int64_t)n < 0 ? WORD(0) : n;
-  if (PTR(taut_head, n)->tag) return WORD(0);
-  taut_panic("Nat too large");
-}
-
 /* Bits.taut: words of 64 bits. */
 static uint64_t taut_low64(V v) {
   if (IS_WORD(v)) return (uint64_t)((int64_t)v >> 1);
@@ -42,8 +21,6 @@ V taut_bits_xor(V a, V b) { return taut_unsigned(taut_low64(a) ^ taut_low64(b));
 V taut_bits_shl(V a, V n) { return IS_WORD(n) && n >> 1 < 64 ? taut_unsigned(taut_low64(a) << (n >> 1)) : WORD(0); }
 V taut_bits_shr(V a, V n) { return IS_WORD(n) && n >> 1 < 64 ? taut_unsigned(taut_low64(a) >> (n >> 1)) : WORD(0); }
 
-/* `n` as a natural number, or 0 if it is negative. */
-INLINE V taut_nat_of_int(int64_t n) { return n < 0 ? WORD(0) : taut_nat((uint64_t)n, 0); }
 
 static size_t taut_array_bytes(size_t cap, int narrow) {
   if (cap > SIZE_MAX / 16) taut_panic("Array too large");
@@ -128,8 +105,12 @@ V taut_array_to_list(V v) {
   return list;
 }
 V taut_array_empty(void) { return VAL(taut_array_new(0, 0)); }
+static size_t taut_array_count(V count) {
+  if (!IS_WORD(count)) taut_panic("array too large");
+  return count >> 1;
+}
 V taut_array_fill(V count, V value) {
-  size_t n = count >> 1;
+  size_t n = taut_array_count(count);
   taut_array *a = taut_array_new(n, 0);
   for (size_t i = 0; i < n; i++) a->items[i] = IS_WORD(value) ? value : taut_clone(value);
   a->len = n;
@@ -137,7 +118,7 @@ V taut_array_fill(V count, V value) {
 }
 /* For a type with at most 256 constructors, none of which has fields. */
 V taut_array_fill_bytes(V count, V value) {
-  size_t n = count >> 1;
+  size_t n = taut_array_count(count);
   taut_array *a = taut_array_new(n, 1);
   memset(BYTES(a), (int)(value >> 1), n);
   a->items[0] = n;

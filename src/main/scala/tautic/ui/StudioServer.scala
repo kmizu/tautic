@@ -257,13 +257,13 @@ object StudioServer {
             val params = body.field("params").getOrElse(Json.obj())
 
             val response = session.synchronized {
-              // Ensure Prelude + Nat + List are loaded for brand-new interactive verifier sessions on startProof
+              // Ensure Prelude + BigUInt + List are loaded for brand-new interactive verifier sessions on startProof
               if (method == "startProof" && session.environment.kernelEnv.inductives.isEmpty) {
                 session.handleRequest(
                   Json.obj(
                     "id" -> Json.Num(0),
                     "method" -> Json.Str("loadSource"),
-                    "params" -> Json.obj("source" -> Json.Str("import Prelude.*\nimport Nat.*\nimport List.*"))
+                    "params" -> Json.obj("source" -> Json.Str("import Prelude.*\nimport BigUInt.*\nimport List.*"))
                   )
                 )
               }
@@ -376,11 +376,11 @@ object StudioServer {
       CuratedItem("verified-sort", "Verified Insertion Sort", "Examples", "Running insertion sort with full sortedness & permutation proofs.", Paths.get("examples/VerifiedSort.taut")),
       CuratedItem("safe-vec", "Safe Length-Indexed Vectors", "Examples", "Total vecHead without Option or null — unreachable Nil discharged.", Paths.get("examples/SafeVec.taut")),
       CuratedItem("stdlib-io", "stdlib/IO.taut", "Stdlib", "0-axiom Free Monad IO & Eff trees, runIO trace semantics, monad laws, and HoareIO.", Paths.get("stdlib/IO.taut")),
-      CuratedItem("stdlib-wellfounded", "stdlib/WellFounded.taut", "Stdlib", "0-axiom Acc, natWf, strong induction, divNat, modNat, gcd, and quickSort.", Paths.get("stdlib/WellFounded.taut")),
+      CuratedItem("stdlib-wellfounded", "stdlib/WellFounded.taut", "Stdlib", "0-axiom Acc, bigUIntWf, strong induction, divBigUInt, modBigUInt, gcd, and quickSort.", Paths.get("stdlib/WellFounded.taut")),
       CuratedItem("stdlib-sorting", "stdlib/Sorting.taut", "Stdlib", "Full insertion sort correctness (Sorted + count permutation + length).", Paths.get("stdlib/Sorting.taut")),
       CuratedItem("stdlib-queue", "stdlib/Queue.taut", "Stdlib", "Verified amortized two-stack functional Queue.", Paths.get("stdlib/Queue.taut")),
       CuratedItem("stdlib-tree", "stdlib/Tree.taut", "Stdlib", "Verified binary trees with dual induction hypotheses.", Paths.get("stdlib/Tree.taut")),
-      CuratedItem("stdlib-nat", "stdlib/Nat.taut", "Stdlib", "Natural numbers, arithmetic semiring laws, and ordering.", Paths.get("stdlib/Nat.taut")),
+      CuratedItem("stdlib-nat", "stdlib/BigUInt.taut", "Stdlib", "Natural numbers, arithmetic semiring laws, and ordering.", Paths.get("stdlib/BigUInt.taut")),
       CuratedItem("stdlib-machine-int", "stdlib/MachineInt.taut", "Stdlib", "0-axiom Int32, Int64, UInt32, UInt64 over primitive BigInt with overflow-free, checked, saturating, and wrapping arithmetic.", Paths.get("stdlib/MachineInt.taut")),
       CuratedItem("stdlib-list", "stdlib/List.taut", "Stdlib", "Polymorphic lists, reverseReverse, mapFusion, and length laws.", Paths.get("stdlib/List.taut")),
       CuratedItem("stdlib-verify", "stdlib/Verify.taut", "Stdlib", "0-axiom foldLeft, ForallList, foldInvariant, and collection preservation properties.", Paths.get("stdlib/Verify.taut")),
@@ -399,7 +399,7 @@ object StudioServer {
   private def friendlyErrorExplanation(code: String): String = code match {
     case "K005" => "Universe safety: a Type0 data type cannot store Type0 types inside itself. Try declaring the enum as `: Type1`."
     case "K006" => "Positivity safety: an inductive type cannot appear to the left of `=>` in its own constructor (this prevents Curry's paradox)."
-    case "K020" => "Termination safety: recursive functions must pass a strictly smaller pattern-matched subterm on each recursive call (e.g. `pred` from `case Nat.Succ(pred)`)."
+    case "K020" => "Termination safety: recursive functions must pass a strictly smaller pattern-matched subterm on each recursive call (e.g. `pred` from `case BigUInt.Succ(pred)`)."
     case "K025" => "Proof erasure safety: `Prop` types with multiple constructors (`Or`, `Exists`) cannot produce computational `Type` values. Use `Subset` or `Either` for computational witnesses."
     case "K026" | "E071" => "Exhaustiveness safety: every constructor of the matched enum must be handled (or add a `case _ => ...` fallback)."
     case "K030" => "Partial soundness: `partial def` cannot return a `Prop` type and properties cannot be marked `partial`."

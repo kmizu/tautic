@@ -2,7 +2,7 @@ object Commands {
   import Prelude.*
   import List.*
   import String.*
-  import Nat.*
+  import BigUInt.*
   import Option.*
   import Result.*
   import Host.*
@@ -29,10 +29,10 @@ object Commands {
     command(java.clone, ["-Dstdout.encoding=UTF-8", "-cp", path.clone, "tautic.ChildProgram"] ++ args)
   }
 
-  def grow(n: Nat, own text: String): String = {
+  def grow(n: BigUInt, own text: String): String = {
     n match {
-      case Nat.Zero => text
-      case Nat.Succ(less) => grow(less, text ++ text)
+      case BigUInt.Zero => text
+      case BigUInt.Succ(less) => grow(less, text ++ text)
     }
   }
 
@@ -43,7 +43,7 @@ object Commands {
     }
   }
 
-  def tests(own java: String, own path: String, own dir: String, doublings: Nat): AppIO[Unit] = {
+  def tests(own java: String, own path: String, own dir: String, doublings: BigUInt): AppIO[Unit] = {
     val odd = ["show", "a b", "", "q\"uote", "back\\", "sp ace\\", "\\\"", "$HOME %PATH% *", "é"]
     val work = dir ++ "/work"
     val long = textBytes(grow(doublings, "xyz\n"))
@@ -74,7 +74,7 @@ object Commands {
     do {
       val args <- getArgs
       args match {
-        case [java, path, dir, doublings] => tests(java, path, dir, bigIntToNat(strToBigInt(doublings)))
+        case [java, path, dir, doublings] => tests(java, path, dir, bigIntToBigUInt(strToBigInt(doublings)))
         case _ => printLine("four arguments")
       }
     }

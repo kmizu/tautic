@@ -37,7 +37,7 @@ object Config {
     }
   }
 
-  def parseConfigBounded(n: Nat, own s: String): Result[String, StrMap[String]] = {
+  def parseConfigBounded(n: BigUInt, own s: String): Result[String, StrMap[String]] = {
     configLines(strSplitBounded(n, "\n", s), 1z, strMapEmpty[String])
   }
 
