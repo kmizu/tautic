@@ -2,3 +2,7 @@
 rust/kernel/src/*.rs text eol=lf
 verification/lean/Tautic/RustSource.lean text eol=lf
 verification/lean/Tautic/RustControl.lean text eol=lf
+# The answers and the programs are compared byte by byte. One source has the character U+0000.
+tests/** text eol=lf
+tests/recorded/*.xz binary
+tests/sources.txt text eol=lf diff

@@ -1,0 +1,47 @@
+object ByteBranches {
+  import Prelude.*
+  import BigUInt.*
+  import List.*
+  import Bytes.*
+  import Host.*
+  import String.*
+
+  // Compiled values share a block and grow in place. An older value must stay as it is.
+
+  def shown(borrow b: Bytes): String = { strJoin(" ", map((n: BigInt) => bigIntToString(n), bytesToList(b.clone))) }
+
+  // Each step adds to the same bytes twice and keeps both results.
+  def branches(steps: BigUInt, own from: Bytes, n: BigInt, own out: String): String = {
+    steps match {
+      case BigUInt.Zero => out ++ shown(from) ++ "\n"
+      case BigUInt.Succ(left) => {
+        val one = bytesConcat(from.clone, bytesOf([n, -n]))
+        val two = bytesConcat(from.clone, textBytes("é"))
+        val part = bytesSlice(one, n / 3, bytesSize(one) - 1)
+        val three = bytesConcat(part.clone, bytesOf([300 + n]))
+        val line = s"${shown(from)} | ${shown(one)} | ${shown(two)} | ${shown(part)} | ${shown(three)}\n"
+        branches(left, if (n % 2 == 0) one else if (n % 3 == 0) three else two, n + 1, out ++ line)
+      }
+    }
+  }
+
+  def found(own parts: List[String], borrow b: Bytes, own out: String): String = {
+    parts match {
+      case [] => out
+      case part :: rest => {
+        val p = textBytes(part)
+        val line = s"${bytesIndexOf(b, p, -5)} ${bytesIndexOf(b, p, 1)} ${bytesIndexOf(b, p, 6)} ${bytesIndexOf(b, p, 7)} ${bytesIndexOf(b, p, 36893488147419103237z)}\n"
+        found(rest, b, out ++ line)
+      }
+    }
+  }
+
+  def text(own bytes: List[BigInt]): String = {
+    bytesText(bytesOf(bytes)) match { case Option.Some(s) => s case Option.None => "none" }
+  }
+
+  def main: String = {
+    branches(16, bytesEmpty, 0, "") ++ found(["", "a", "ab", "abcabc", "abcabcd"], textBytes("abcabc"), "") ++
+      strJoin(",", [text([]), text([240, 159, 152, 128]), text([237, 160, 128]), text([192, 128]), text([244, 144, 128, 128]), text([195]), text([239, 187, 191, 65])])
+  }
+}

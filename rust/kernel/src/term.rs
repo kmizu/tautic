@@ -47,41 +47,7 @@ impl Hasher for Mix {
 
 pub type Fast<K, V> = HashMap<K, V, BuildHasherDefault<Mix>>;
 
-/// Numbers for names and for the contents of string literals.
-#[derive(Clone, Default)]
-pub struct Names {
-    ids: Fast<Box<str>, Name>,
-    all: Vec<Box<str>>,
-}
-
-impl Names {
-    pub fn id(&mut self, s: &str) -> Name {
-        if let Some(&n) = self.ids.get(s) {
-            return n;
-        }
-        let n = self.all.len() as Name;
-        self.all.push(s.into());
-        self.ids.insert(s.into(), n);
-        n
-    }
-
-    /// The number of `s`, if it has one.
-    pub fn find(&self, s: &str) -> Option<Name> {
-        self.ids.get(s).copied()
-    }
-
-    pub fn get(&self, n: Name) -> &str {
-        self.all.get(n as usize).map_or("?", |s| s)
-    }
-
-    pub fn len(&self) -> usize {
-        self.all.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.all.is_empty()
-    }
-}
+pub use crate::names::Names;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
 pub struct Term(pub u32);

@@ -1,0 +1,70 @@
+object HostRequests {
+  import Prelude.*
+  import List.*
+  import String.*
+  import Host.*
+  import Effect.*
+
+  def Row: Type = { EffAdd[Console, EffAdd[FileSys, EffAdd[Args, Process]]] }
+
+  def shown(value: Option[String]): String = {
+    value match {
+      case Option.None => "none"
+      case Option.Some(s) => "some " ++ s
+    }
+  }
+  def answer(ok: Bool): String = { if (ok) "yes" else "no" }
+
+  // Blank lines are not the end of the input.
+  partial def countLines(lines: BigInt, blank: BigInt): Eff[Row, Unit] = {
+    do {
+      val line <- readInput[Row]()
+      line match {
+        case Option.None => printLine[Row](bigIntToString(lines) ++ " lines, " ++ bigIntToString(blank) ++ " blank")
+        case Option.Some(s) => countLines(lines + 1z, if (s == "") blank + 1z else blank)
+      }
+    }
+  }
+
+  def files(dir: String): Eff[Row, Unit] = {
+    do {
+      val a <- appendFile[Row](dir ++ "/new/log.txt", "one ")
+      val b <- appendFile[Row](dir ++ "/new/log.txt", "二\n")
+      val text <- readFile[Row](dir ++ "/new/log.txt")
+      printLine[Row](answer(a && b) ++ " " ++ shown(text))
+      val c <- writeFile[Row](dir ++ "/new/é", "")
+      val d <- writeFile[Row](dir ++ "/new/Z", "")
+      val names <- listFiles[Row](dir ++ "/new")
+      printLine[Row](names match {
+        case Option.None => "no directory"
+        case Option.Some(xs) => strJoin(",", xs)
+      })
+      val busy <- deleteFile[Row](dir ++ "/new")
+      val gone <- deleteFile[Row](dir ++ "/new/log.txt")
+      val again <- deleteFile[Row](dir ++ "/new/log.txt")
+      printLine[Row](answer(busy) ++ answer(gone) ++ answer(again))
+      val missing <- listFiles[Row](dir ++ "/missing")
+      val file <- listFiles[Row](dir ++ "/new/Z")
+      printLine[Row](missing match { case Option.None => "none" case Option.Some(_) => "some" })
+      printLine[Row](file match { case Option.None => "none" case Option.Some(_) => "some" })
+    }
+  }
+
+  partial def main: Eff[Row, Unit] = {
+    do {
+      countLines(0z, 0z)
+      val args <- getArgs[Row]()
+      files(args match { case [] => "." case dir :: _ => dir })
+      val path <- getEnv[Row]("TAUTIC_TEST_VALUE")
+      val none <- getEnv[Row]("TAUTIC_TEST_MISSING")
+      printLine[Row](shown(path) ++ ", " ++ shown(none))
+      val start <- currentMillis[Row]()
+      val later <- currentMillis[Row]()
+      printLine[Row](answer(start > 1700000000000z && start <= later))
+      printError[Row]("problem: 日本")
+      val bad <- setExitCode[Row](256z)
+      val good <- setExitCode[Row](3z)
+      printLine[Row](answer(bad) ++ answer(good))
+    }
+  }
+}

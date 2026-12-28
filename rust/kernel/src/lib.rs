@@ -10,6 +10,7 @@ mod control;
 pub mod env;
 pub mod eval;
 pub mod farkas;
+mod names;
 mod normal;
 pub mod pack;
 pub mod program;

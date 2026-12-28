@@ -1,0 +1,51 @@
+object ScalaNames {
+  import Prelude.*
+  import List.*
+  import AppIO.*
+
+  // Names that mean something else in Java or Scala.
+
+  case class Job(wait: BigInt, notify: BigInt, hashCode: BigInt, toString: String, getClass: String, clone: BigInt,
+    equals: Bool, copy: BigInt, productArity: BigInt, synchronized: BigInt, eq: BigInt, given: BigInt)
+
+  enum Step: Type {
+    case Wait(wait: BigInt, ordinal: BigInt, finalize: BigInt)
+    case Stop(notifyAll: BigInt, ne: BigInt)
+    case Some
+    case Right
+  }
+
+  case class Any(any: BigInt)
+  case class Object(x: BigInt)
+  case class Thread(x: BigInt)
+  case class AssertionError(message: BigInt)
+  case class Two[A](_1: BigInt, _2: A)
+
+  def wait: BigInt = { 1 }
+  def hashCode: BigInt = { 2 }
+  def notify(ne: BigInt, wait: BigInt): BigInt = { ne * wait }
+  def toString(n: BigInt): String = { "<" ++ bigIntToString(n) ++ ">" }
+  def equals(a: BigInt, b: BigInt): Bool = { a == b }
+
+  def total(own step: Step): BigInt = {
+    step match {
+      case Step.Wait(wait, ordinal, finalize) => wait + ordinal + finalize
+      case Step.Stop(notifyAll, ne) => notifyAll - ne
+      case Step.Some => 0
+      case Step.Right => 5
+    }
+  }
+
+  def twice(f: BigInt => BigInt => BigInt, n: BigInt): BigInt = { f(n)(n) }
+
+  def main: AppIO[Unit] = {
+    val job = Job(10, 20, 30, "text", "class", 40, equals(1, 1), 50, 60, 70, 80, 90)
+    val sum = job.wait + job.notify + job.hashCode + job.clone + job.copy + job.productArity + job.synchronized + job.eq + job.given
+    do {
+      printLine(job.toString ++ " " ++ job.getClass ++ (if (job.equals) " yes " else " no ") ++ toString(sum))
+      printLine(toString(total(Step.Wait(1, 2, 3)) + total(Step.Stop(9, 4)) + total(Step.Some) + total(Step.Right)))
+      printLine(toString(wait + hashCode + twice(notify, 7)))
+      printLine(toString(Any(1).any + Object(1).x + Thread(1).x + AssertionError(1).message + Two[String](4, "")._1))
+    }
+  }
+}

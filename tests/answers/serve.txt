@@ -1,0 +1,5999 @@
+===== serve: {oops
+{
+ "error": {
+  "code": "JSON001",
+  "message": "Expected '\"' at offset 1"
+ },
+ "ok": false
+}
+===== serve: ping {}
+{
+ "id": 0,
+ "ok": true,
+ "result": {
+  "engine": "tautic",
+  "status": "ready"
+ }
+}
+===== serve: nothing {}
+{
+ "error": {
+  "code": "RPC001",
+  "message": "Unknown method 'nothing'"
+ },
+ "id": 1,
+ "ok": false
+}
+===== serve: checkSource {}
+{
+ "error": {
+  "code": "RPC002",
+  "message": "Missing 'source' parameter"
+ },
+ "id": 2,
+ "ok": false
+}
+===== serve: checkSource {"source": "import Prelude.*\nimport BigUInt.*\nimport List.*"}
+{
+ "id": 3,
+ "ok": true,
+ "result": {
+  "axioms": [],
+  "diagnostics": [],
+  "partial": [],
+  "valid": true
+ }
+}
+===== serve: checkSource {"source": "import Prelude.*\ndef a: BigInt = { true }"}
+{
+ "id": 4,
+ "ok": true,
+ "result": {
+  "diagnostics": [
+   {
+    "ai": {
+     "diffExpected": "BigInt",
+     "diffFound": "Bool"
+    },
+    "code": "E042",
+    "expected": "BigInt",
+    "found": "Bool",
+    "hint": "First difference: expected 'BigInt' vs found 'Bool'",
+    "message": "Type mismatch",
+    "severity": "error",
+    "span": {
+     "endCol": 23,
+     "endLine": 2,
+     "file": "<preview>",
+     "startCol": 19,
+     "startLine": 2
+    }
+   }
+  ],
+  "valid": false
+ }
+}
+===== serve: envSummary {}
+{
+ "id": 5,
+ "ok": true,
+ "result": {
+  "axiomsUsed": [],
+  "definitions": [],
+  "inductives": [],
+  "isAxiomFree": true,
+  "properties": []
+ }
+}
+===== serve: loadFile {}
+{
+ "error": {
+  "code": "RPC002",
+  "message": "Missing 'path' parameter"
+ },
+ "id": 6,
+ "ok": false
+}
+===== serve: loadFile {"path": "missing.taut"}
+{
+ "error": {
+  "code": "E001",
+  "message": "error[E001]: File not found: missing.taut\n"
+ },
+ "id": 7,
+ "ok": false
+}
+===== serve: loadSource {"source": "import Prelude.*\ndef a: BigInt = { true }"}
+{
+ "error": {
+  "ai": {
+   "diffExpected": "BigInt",
+   "diffFound": "Bool"
+  },
+  "code": "E042",
+  "message": "error[E042]: Type mismatch\n  --> <session>:2:19\n    |\n  2 | def a: BigInt = { true }\n    |                   ^^^^\n  expected: BigInt\n  found:    Bool\n  hint:     First difference: expected 'BigInt' vs found 'Bool'\n"
+ },
+ "id": 8,
+ "ok": false
+}
+===== serve: loadSource {"source": "import Prelude.*\nimport BigUInt.*\nimport List.*\n#eval 1z + 2z"}
+{
+ "id": 9,
+ "ok": true,
+ "result": {
+  "axiomsUsed": [],
+  "declarations": [
+   "Unit",
+   "False",
+   "True",
+   "Bool",
+   "notBool",
+   "clone",
+   "andBool",
+   "orBool",
+   "Eq",
+   "Not",
+   "And",
+   "Or",
+   "not",
+   "and",
+   "or",
+   "Iff",
+   "Exists",
+   "Subset",
+   "Pair",
+   "Option",
+   "Either",
+   "absurd",
+   "eqSym",
+   "eqTrans",
+   "congrArg",
+   "cloneSame",
+   "notNotBool",
+   "andBoolTrueRight",
+   "andBoolFalseRight",
+   "andBoolComm",
+   "andBoolEqTrueLeft",
+   "andBoolEqTrueRight",
+   "andComm",
+   "orComm",
+   "modusPonens",
+   "contrapositive",
+   "doubleNegIntro",
+   "trueIsNotFalse",
+   "BigUInt",
+   "add",
+   "mul",
+   "sub",
+   "beq",
+   "ble",
+   "blt",
+   "Le",
+   "addZeroLeft",
+   "addZeroRight",
+   "addSuccRight",
+   "addComm",
+   "addAssoc",
+   "mulZeroLeft",
+   "mulZeroRight",
+   "mulOneLeft",
+   "mulOneRight",
+   "mulSuccRight",
+   "mulComm",
+   "mulDistribRight",
+   "mulAssoc",
+   "beqRefl",
+   "bleRefl",
+   "zeroNotSucc",
+   "succInjective",
+   "bleTotal",
+   "bleFalseToTrue",
+   "zeroLe",
+   "addCancelLeft",
+   "addCancelRight",
+   "beqToEq",
+   "eqToBeq",
+   "bleStepRightBigUInt",
+   "bleTransBigUInt",
+   "bleAntisymBigUInt",
+   "leRefl",
+   "leStepRight",
+   "leSuccMono",
+   "leToBle",
+   "bleToLe",
+   "leSuccInv",
+   "leSuccDown",
+   "leTrans",
+   "leAntisym",
+   "leZeroEq",
+   "leSuccZeroFalse",
+   "leSuccSelfFalse",
+   "leAddLeft",
+   "leAddRight",
+   "leAddBoth",
+   "leAddCancelLeft",
+   "leAddCancelRight",
+   "leAddIntroRight",
+   "leAddIntroLeft",
+   "leTransport",
+   "bleFalseToLeSucc",
+   "leSuccToBleFalse",
+   "bltFalseToLe",
+   "leToBltFalse",
+   "BinaryDigits",
+   "digitsValue",
+   "bigUIntLiteral",
+   "bigUIntLiteral_ensures",
+   "bigUIntToBigInt",
+   "DigitReader",
+   "readDigits",
+   "fromHighest",
+   "readAllDigits",
+   "bigIntToBigUInt",
+   "bigUIntToBigIntSucc",
+   "bigIntToBigUIntExample",
+   "bigIntToBigUIntNegative",
+   "bigUIntBigPlus",
+   "bigUIntBigTimes",
+   "bigUIntBigSucc",
+   "bigUIntBigNonNegative",
+   "digitsInteger",
+   "digitsToBig$private$BigUInt",
+   "bigUIntLiteralToBigInt",
+   "bleToBig$private$BigUInt",
+   "bleFalseToBig$private$BigUInt",
+   "bigUIntBigLe",
+   "bigUIntBigLeBack",
+   "bigUIntBigNotLe",
+   "bigUIntBigEq",
+   "bigUIntBigEqBack",
+   "bigUIntBigDiffers",
+   "beqFalseToDiffers",
+   "differsToBeqFalse",
+   "subBig$private$BigUInt",
+   "bigUIntBigMinus",
+   "List",
+   "length",
+   "append",
+   "reverse",
+   "map",
+   "filter",
+   "appendNilLeft",
+   "appendNilRight",
+   "appendAssoc",
+   "lengthAppend",
+   "lengthMap",
+   "lengthReverse",
+   "reverseAppend",
+   "reverseReverse",
+   "mapAppend",
+   "mapFusion",
+   "mapListItems",
+   "filterListItems"
+  ],
+  "directives": [
+   {
+    "directive": "eval",
+    "output": "3z",
+    "span": {
+     "endCol": 14,
+     "endLine": 4,
+     "file": "<session>",
+     "startCol": 1,
+     "startLine": 4
+    }
+   }
+  ],
+  "holes": [],
+  "isAxiomFree": true
+ }
+}
+===== serve: envSummary {}
+{
+ "id": 10,
+ "ok": true,
+ "result": {
+  "axiomsUsed": [],
+  "definitions": [
+   "Not",
+   "absurd",
+   "add",
+   "and",
+   "andBool",
+   "append",
+   "beq",
+   "bigIntToBigUInt",
+   "bigUIntLiteral",
+   "bigUIntToBigInt",
+   "ble",
+   "blt",
+   "clone",
+   "digitsInteger",
+   "digitsValue",
+   "filter",
+   "filterListItems",
+   "fromHighest",
+   "leSuccMono",
+   "leToBle",
+   "length",
+   "map",
+   "mapListItems",
+   "mul",
+   "not",
+   "notBool",
+   "or",
+   "orBool",
+   "readAllDigits",
+   "readDigits",
+   "reverse",
+   "sub"
+  ],
+  "inductives": [
+   "And",
+   "BigUInt",
+   "BinaryDigits",
+   "Bool",
+   "DigitReader",
+   "Either",
+   "Eq",
+   "Exists",
+   "False",
+   "Iff",
+   "Le",
+   "List",
+   "Option",
+   "Or",
+   "Pair",
+   "Subset",
+   "True",
+   "Unit"
+  ],
+  "isAxiomFree": true,
+  "properties": [
+   "addAssoc",
+   "addCancelLeft",
+   "addCancelRight",
+   "addComm",
+   "addSuccRight",
+   "addZeroLeft",
+   "addZeroRight",
+   "andBoolComm",
+   "andBoolEqTrueLeft",
+   "andBoolEqTrueRight",
+   "andBoolFalseRight",
+   "andBoolTrueRight",
+   "andComm",
+   "appendAssoc",
+   "appendNilLeft",
+   "appendNilRight",
+   "beqFalseToDiffers",
+   "beqRefl",
+   "beqToEq",
+   "bigIntToBigUIntExample",
+   "bigIntToBigUIntNegative",
+   "bigUIntBigDiffers",
+   "bigUIntBigEq",
+   "bigUIntBigEqBack",
+   "bigUIntBigLe",
+   "bigUIntBigLeBack",
+   "bigUIntBigMinus",
+   "bigUIntBigNonNegative",
+   "bigUIntBigNotLe",
+   "bigUIntBigPlus",
+   "bigUIntBigSucc",
+   "bigUIntBigTimes",
+   "bigUIntLiteralToBigInt",
+   "bigUIntLiteral_ensures",
+   "bigUIntToBigIntSucc",
+   "bleAntisymBigUInt",
+   "bleFalseToBig$private$BigUInt",
+   "bleFalseToLeSucc",
+   "bleFalseToTrue",
+   "bleRefl",
+   "bleStepRightBigUInt",
+   "bleToBig$private$BigUInt",
+   "bleToLe",
+   "bleTotal",
+   "bleTransBigUInt",
+   "bltFalseToLe",
+   "cloneSame",
+   "congrArg",
+   "contrapositive",
+   "differsToBeqFalse",
+   "digitsToBig$private$BigUInt",
+   "doubleNegIntro",
+   "eqSym",
+   "eqToBeq",
+   "eqTrans",
+   "leAddBoth",
+   "leAddCancelLeft",
+   "leAddCancelRight",
+   "leAddIntroLeft",
+   "leAddIntroRight",
+   "leAddLeft",
+   "leAddRight",
+   "leAntisym",
+   "leRefl",
+   "leStepRight",
+   "leSuccDown",
+   "leSuccInv",
+   "leSuccSelfFalse",
+   "leSuccToBleFalse",
+   "leSuccZeroFalse",
+   "leToBltFalse",
+   "leTrans",
+   "leTransport",
+   "leZeroEq",
+   "lengthAppend",
+   "lengthMap",
+   "lengthReverse",
+   "mapAppend",
+   "mapFusion",
+   "modusPonens",
+   "mulAssoc",
+   "mulComm",
+   "mulDistribRight",
+   "mulOneLeft",
+   "mulOneRight",
+   "mulSuccRight",
+   "mulZeroLeft",
+   "mulZeroRight",
+   "notNotBool",
+   "orComm",
+   "reverseAppend",
+   "reverseReverse",
+   "subBig$private$BigUInt",
+   "succInjective",
+   "trueIsNotFalse",
+   "zeroLe",
+   "zeroNotSucc"
+  ]
+ }
+}
+===== serve: listSymbols {}
+{
+ "id": 11,
+ "ok": true,
+ "result": {
+  "functions": [
+   {
+    "name": "Not",
+    "type": "Prop => Prop"
+   },
+   {
+    "name": "absurd",
+    "type": "(Result: Type) => False => Result"
+   },
+   {
+    "name": "add",
+    "type": "BigUInt => BigUInt => BigUInt"
+   },
+   {
+    "name": "and",
+    "type": "Prop => Prop => Prop"
+   },
+   {
+    "name": "andBool",
+    "type": "Bool => Bool => Bool"
+   },
+   {
+    "name": "append",
+    "type": "(Element: Type) => List[Element] => List[Element] => List[Element]"
+   },
+   {
+    "name": "beq",
+    "type": "BigUInt => BigUInt => Bool"
+   },
+   {
+    "name": "bigIntToBigUInt",
+    "type": "BigInt => BigUInt"
+   },
+   {
+    "name": "bigUIntLiteral",
+    "type": "BinaryDigits => BigUInt"
+   },
+   {
+    "name": "bigUIntToBigInt",
+    "type": "BigUInt => BigInt"
+   },
+   {
+    "name": "ble",
+    "type": "BigUInt => BigUInt => Bool"
+   },
+   {
+    "name": "blt",
+    "type": "BigUInt => BigUInt => Bool"
+   },
+   {
+    "name": "clone",
+    "type": "(A: Type) => A => A"
+   },
+   {
+    "name": "digitsInteger",
+    "type": "BinaryDigits => BigInt"
+   },
+   {
+    "name": "digitsValue",
+    "type": "BinaryDigits => BigUInt"
+   },
+   {
+    "name": "filter",
+    "type": "(Element: Type) => (Element => Bool) => List[Element] => List[Element]"
+   },
+   {
+    "name": "filterListItems",
+    "type": "(A: Type) => List[A] => (A => Bool) => List[A]"
+   },
+   {
+    "name": "fromHighest",
+    "type": "BinaryDigits => BigUInt => BigUInt"
+   },
+   {
+    "name": "leSuccMono",
+    "type": "(lower: BigUInt) => (upper: BigUInt) => Le(lower, upper) => Le(BigUInt.Succ(lower), BigUInt.Succ(upper))"
+   },
+   {
+    "name": "leToBle",
+    "type": "(lower: BigUInt) => (upper: BigUInt) => Le(lower, upper) => (lower <= upper) === true"
+   },
+   {
+    "name": "length",
+    "type": "(Element: Type) => List[Element] => BigUInt"
+   },
+   {
+    "name": "map",
+    "type": "(Input: Type) => (Output: Type) => (Input => Output) => List[Input] => List[Output]"
+   },
+   {
+    "name": "mapListItems",
+    "type": "(A: Type) => (B: Type) => List[A] => (A => B) => List[B]"
+   },
+   {
+    "name": "mul",
+    "type": "BigUInt => BigUInt => BigUInt"
+   },
+   {
+    "name": "not",
+    "type": "Prop => Prop"
+   },
+   {
+    "name": "notBool",
+    "type": "Bool => Bool"
+   },
+   {
+    "name": "or",
+    "type": "Prop => Prop => Prop"
+   },
+   {
+    "name": "orBool",
+    "type": "Bool => Bool => Bool"
+   },
+   {
+    "name": "readAllDigits",
+    "type": "BigUInt => BigUInt => DigitReader => DigitReader"
+   },
+   {
+    "name": "readDigits",
+    "type": "BigUInt => DigitReader => DigitReader"
+   },
+   {
+    "name": "reverse",
+    "type": "(Element: Type) => List[Element] => List[Element]"
+   },
+   {
+    "name": "sub",
+    "type": "BigUInt => BigUInt => BigUInt"
+   }
+  ],
+  "inductives": [
+   {
+    "constructors": [
+     {
+      "name": "Intro",
+      "type": "(Left: Prop) => (Right: Prop) => Left => Right => Left and Right"
+     }
+    ],
+    "name": "And",
+    "sort": "Prop",
+    "type": "Prop => Prop => Prop"
+   },
+   {
+    "constructors": [
+     {
+      "name": "Zero",
+      "type": "BigUInt"
+     },
+     {
+      "name": "Succ",
+      "type": "BigUInt => BigUInt"
+     }
+    ],
+    "name": "BigUInt",
+    "sort": "Type",
+    "type": "Type"
+   },
+   {
+    "constructors": [
+     {
+      "name": "End",
+      "type": "BinaryDigits"
+     },
+     {
+      "name": "Even",
+      "type": "BinaryDigits => BinaryDigits"
+     },
+     {
+      "name": "Odd",
+      "type": "BinaryDigits => BinaryDigits"
+     }
+    ],
+    "name": "BinaryDigits",
+    "sort": "Type",
+    "type": "Type"
+   },
+   {
+    "constructors": [
+     {
+      "name": "True",
+      "type": "Bool"
+     },
+     {
+      "name": "False",
+      "type": "Bool"
+     }
+    ],
+    "name": "Bool",
+    "sort": "Type",
+    "type": "Type"
+   },
+   {
+    "constructors": [
+     {
+      "name": "Mk",
+      "type": "BigInt => BinaryDigits => DigitReader"
+     }
+    ],
+    "name": "DigitReader",
+    "sort": "Type",
+    "type": "Type"
+   },
+   {
+    "constructors": [
+     {
+      "name": "Left",
+      "type": "(LeftValue: Type) => (RightValue: Type) => LeftValue => Either(LeftValue, RightValue)"
+     },
+     {
+      "name": "Right",
+      "type": "(LeftValue: Type) => (RightValue: Type) => RightValue => Either(LeftValue, RightValue)"
+     }
+    ],
+    "name": "Either",
+    "sort": "Type",
+    "type": "Type => Type => Type"
+   },
+   {
+    "constructors": [
+     {
+      "name": "Refl",
+      "type": "(A: Type) => (left: A) => left === left"
+     }
+    ],
+    "name": "Eq",
+    "sort": "Prop",
+    "type": "(A: Type) => A => A => Prop"
+   },
+   {
+    "constructors": [
+     {
+      "name": "Intro",
+      "type": "(Domain: Type) => (Predicate: Domain => Prop) => (witness: Domain) => Predicate(witness) => Exists(Domain, Predicate)"
+     }
+    ],
+    "name": "Exists",
+    "sort": "Prop",
+    "type": "(Domain: Type) => (Domain => Prop) => Prop"
+   },
+   {
+    "constructors": [],
+    "name": "False",
+    "sort": "Prop",
+    "type": "Prop"
+   },
+   {
+    "constructors": [
+     {
+      "name": "Intro",
+      "type": "(Left: Prop) => (Right: Prop) => (Left => Right) => (Right => Left) => Iff(Left, Right)"
+     }
+    ],
+    "name": "Iff",
+    "sort": "Prop",
+    "type": "Prop => Prop => Prop"
+   },
+   {
+    "constructors": [
+     {
+      "name": "Refl",
+      "type": "(value: BigUInt) => Le(value, value)"
+     },
+     {
+      "name": "Step",
+      "type": "(lower: BigUInt) => (upper: BigUInt) => Le(lower, upper) => Le(lower, BigUInt.Succ(upper))"
+     }
+    ],
+    "name": "Le",
+    "sort": "Prop",
+    "type": "BigUInt => BigUInt => Prop"
+   },
+   {
+    "constructors": [
+     {
+      "name": "Nil",
+      "type": "(Element: Type) => List[Element]"
+     },
+     {
+      "name": "Cons",
+      "type": "(Element: Type) => Element => List[Element] => List[Element]"
+     }
+    ],
+    "name": "List",
+    "sort": "Type",
+    "type": "Type => Type"
+   },
+   {
+    "constructors": [
+     {
+      "name": "None",
+      "type": "(Element: Type) => Option[Element]"
+     },
+     {
+      "name": "Some",
+      "type": "(Element: Type) => Element => Option[Element]"
+     }
+    ],
+    "name": "Option",
+    "sort": "Type",
+    "type": "Type => Type"
+   },
+   {
+    "constructors": [
+     {
+      "name": "Inl",
+      "type": "(Left: Prop) => (Right: Prop) => Left => Left or Right"
+     },
+     {
+      "name": "Inr",
+      "type": "(Left: Prop) => (Right: Prop) => Right => Left or Right"
+     }
+    ],
+    "name": "Or",
+    "sort": "Prop",
+    "type": "Prop => Prop => Prop"
+   },
+   {
+    "constructors": [
+     {
+      "name": "Mk",
+      "type": "(First: Type) => (Second: Type) => First => Second => Pair[First, Second]"
+     }
+    ],
+    "name": "Pair",
+    "sort": "Type",
+    "type": "Type => Type => Type"
+   },
+   {
+    "constructors": [
+     {
+      "name": "Mk",
+      "type": "(Domain: Type) => (Predicate: Domain => Prop) => (value: Domain) => Predicate(value) => Subset(Domain, Predicate)"
+     }
+    ],
+    "name": "Subset",
+    "sort": "Type",
+    "type": "(Domain: Type) => (Domain => Prop) => Type"
+   },
+   {
+    "constructors": [
+     {
+      "name": "Intro",
+      "type": "True"
+     }
+    ],
+    "name": "True",
+    "sort": "Prop",
+    "type": "Prop"
+   },
+   {
+    "constructors": [
+     {
+      "name": "Mk",
+      "type": "Unit"
+     }
+    ],
+    "name": "Unit",
+    "sort": "Type",
+    "type": "Type"
+   }
+  ],
+  "properties": [
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "addAssoc",
+    "type": "(first: BigUInt) => (second: BigUInt) => (third: BigUInt) => first + second + third === first + (second + third)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "addCancelLeft",
+    "type": "(offset: BigUInt) => (left: BigUInt) => (right: BigUInt) => offset + left === offset + right => left === right"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "addCancelRight",
+    "type": "(left: BigUInt) => (right: BigUInt) => (offset: BigUInt) => left + offset === right + offset => left === right"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "addComm",
+    "type": "(left: BigUInt) => (right: BigUInt) => left + right === right + left"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "addSuccRight",
+    "type": "(left: BigUInt) => (right: BigUInt) => left + BigUInt.Succ(right) === BigUInt.Succ(left + right)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "addZeroLeft",
+    "type": "(value: BigUInt) => 0 + value === value"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "addZeroRight",
+    "type": "(value: BigUInt) => value + 0 === value"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "andBoolComm",
+    "type": "(left: Bool) => (right: Bool) => (left && right) === (right && left)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "andBoolEqTrueLeft",
+    "type": "(left: Bool) => (right: Bool) => (left && right) === true => left === true"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "andBoolEqTrueRight",
+    "type": "(left: Bool) => (right: Bool) => (left && right) === true => right === true"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "andBoolFalseRight",
+    "type": "(value: Bool) => (value && false) === false"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "andBoolTrueRight",
+    "type": "(value: Bool) => (value && true) === value"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "andComm",
+    "type": "(left: Prop) => (right: Prop) => and(left, right) => and(right, left)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "appendAssoc",
+    "type": "(Element: Type) => (first: List[Element]) => (second: List[Element]) => (third: List[Element]) => (first ++ second) ++ third === first ++ second ++ third"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "appendNilLeft",
+    "type": "(Element: Type) => (items: List[Element]) => [] ++ items === items"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "appendNilRight",
+    "type": "(Element: Type) => (items: List[Element]) => items ++ [] === items"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "beqFalseToDiffers",
+    "type": "(a: BigUInt) => (b: BigUInt) => (a == b) === false => ~(a === b)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "beqRefl",
+    "type": "(value: BigUInt) => (value == value) === true"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "beqToEq",
+    "type": "(left: BigUInt) => (right: BigUInt) => (left == right) === true => left === right"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bigIntToBigUIntExample",
+    "type": "bigIntToBigUInt(37z) === 37"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bigIntToBigUIntNegative",
+    "type": "bigIntToBigUInt(-5z) === 0"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bigUIntBigDiffers",
+    "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => ~(a === b) => (x < y) === true or (y < x) === true"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bigUIntBigEq",
+    "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => a === b => x === y"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bigUIntBigEqBack",
+    "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => x === y => a === b"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bigUIntBigLe",
+    "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => Le(a, b) => (x <= y) === true"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bigUIntBigLeBack",
+    "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => (x <= y) === true => Le(a, b)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bigUIntBigMinus",
+    "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => and((y <= x) === true, bigUIntToBigInt(a - b) === x - y) or and((x < y) === true, bigUIntToBigInt(a - b) === 0z)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bigUIntBigNonNegative",
+    "type": "(a: BigUInt) => (0z <= bigUIntToBigInt(a)) === true"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bigUIntBigNotLe",
+    "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => ~Le(a, b) => (y < x) === true"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bigUIntBigPlus",
+    "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => bigUIntToBigInt(a + b) === x + y"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bigUIntBigSucc",
+    "type": "(a: BigUInt) => (x: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(BigUInt.Succ(a)) === x + 1z"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bigUIntBigTimes",
+    "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => bigUIntToBigInt(a * b) === x * y"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bigUIntLiteralToBigInt",
+    "type": "(digits: BinaryDigits) => bigUIntToBigInt(bigUIntLiteral(digits)) === digitsInteger(digits)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bigUIntLiteral_ensures",
+    "type": "(digits: BinaryDigits) => bigUIntLiteral(digits) === digitsValue(digits)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "bigUIntToBigIntSucc",
+    "type": "(n: BigUInt) => bigUIntToBigInt(BigUInt.Succ(n)) === bigUIntToBigInt(n) + 1z"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bleAntisymBigUInt",
+    "type": "(left: BigUInt) => (right: BigUInt) => (left <= right) === true => (right <= left) === true => left === right"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bleFalseToBig$private$BigUInt",
+    "type": "(a: BigUInt) => (b: BigUInt) => (a <= b) === false => (bigUIntToBigInt(b) < bigUIntToBigInt(a)) === true"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bleFalseToLeSucc",
+    "type": "(left: BigUInt) => (right: BigUInt) => (left <= right) === false => Le(BigUInt.Succ(right), left)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bleFalseToTrue",
+    "type": "(left: BigUInt) => (right: BigUInt) => (left <= right) === false => (right <= left) === true"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "bleRefl",
+    "type": "(value: BigUInt) => (value <= value) === true"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bleStepRightBigUInt",
+    "type": "(lower: BigUInt) => (upper: BigUInt) => (lower <= upper) === true => (lower <= BigUInt.Succ(upper)) === true"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bleToBig$private$BigUInt",
+    "type": "(a: BigUInt) => (b: BigUInt) => (a <= b) === true => (bigUIntToBigInt(a) <= bigUIntToBigInt(b)) === true"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bleToLe",
+    "type": "(left: BigUInt) => (right: BigUInt) => (left <= right) === true => Le(left, right)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bleTotal",
+    "type": "(left: BigUInt) => (right: BigUInt) => or((left <= right) === true, (right <= left) === true)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bleTransBigUInt",
+    "type": "(first: BigUInt) => (second: BigUInt) => (third: BigUInt) => (first <= second) === true => (second <= third) === true => (first <= third) === true"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "bltFalseToLe",
+    "type": "(left: BigUInt) => (right: BigUInt) => (left < right) === false => Le(right, left)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "cloneSame",
+    "type": "(A: Type) => (value: A) => clone(A, value) === value"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "congrArg",
+    "type": "(Input: Type) => (Output: Type) => (function: Input => Output) => (left: Input) => (right: Input) => left === right => function(left) === function(right)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "contrapositive",
+    "type": "(premise: Prop) => (conclusion: Prop) => (premise => conclusion) => not(conclusion) => not(premise)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "differsToBeqFalse",
+    "type": "(a: BigUInt) => (b: BigUInt) => ~(a === b) => (a == b) === false"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "digitsToBig$private$BigUInt",
+    "type": "(digits: BinaryDigits) => bigUIntToBigInt(digitsValue(digits)) === digitsInteger(digits)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "doubleNegIntro",
+    "type": "(proposition: Prop) => proposition => not(not(proposition))"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "eqSym",
+    "type": "(Element: Type) => (left: Element) => (right: Element) => left === right => right === left"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "eqToBeq",
+    "type": "(left: BigUInt) => (right: BigUInt) => left === right => (left == right) === true"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "eqTrans",
+    "type": "(Element: Type) => (first: Element) => (second: Element) => (third: Element) => first === second => second === third => first === third"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leAddBoth",
+    "type": "(a: BigUInt) => (b: BigUInt) => (c: BigUInt) => (d: BigUInt) => Le(a, b) => Le(c, d) => Le(a + c, b + d)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leAddCancelLeft",
+    "type": "(offset: BigUInt) => (lower: BigUInt) => (upper: BigUInt) => Le(offset + lower, offset + upper) => Le(lower, upper)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leAddCancelRight",
+    "type": "(lower: BigUInt) => (upper: BigUInt) => (offset: BigUInt) => Le(lower + offset, upper + offset) => Le(lower, upper)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leAddIntroLeft",
+    "type": "(extra: BigUInt) => (base: BigUInt) => Le(base, extra + base)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leAddIntroRight",
+    "type": "(base: BigUInt) => (extra: BigUInt) => Le(base, base + extra)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leAddLeft",
+    "type": "(offset: BigUInt) => (lower: BigUInt) => (upper: BigUInt) => Le(lower, upper) => Le(offset + lower, offset + upper)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leAddRight",
+    "type": "(lower: BigUInt) => (upper: BigUInt) => (offset: BigUInt) => Le(lower, upper) => Le(lower + offset, upper + offset)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leAntisym",
+    "type": "(left: BigUInt) => (right: BigUInt) => Le(left, right) => Le(right, left) => left === right"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leRefl",
+    "type": "(value: BigUInt) => Le(value, value)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leStepRight",
+    "type": "(lower: BigUInt) => (upper: BigUInt) => Le(lower, upper) => Le(lower, BigUInt.Succ(upper))"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leSuccDown",
+    "type": "(lower: BigUInt) => (upper: BigUInt) => Le(BigUInt.Succ(lower), upper) => Le(lower, upper)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leSuccInv",
+    "type": "(lower: BigUInt) => (upper: BigUInt) => Le(BigUInt.Succ(lower), BigUInt.Succ(upper)) => Le(lower, upper)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leSuccSelfFalse",
+    "type": "(value: BigUInt) => Le(BigUInt.Succ(value), value) => False"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leSuccToBleFalse",
+    "type": "(lower: BigUInt) => (upper: BigUInt) => Le(BigUInt.Succ(upper), lower) => (lower <= upper) === false"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leSuccZeroFalse",
+    "type": "(value: BigUInt) => Le(BigUInt.Succ(value), 0) => False"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leToBltFalse",
+    "type": "(lower: BigUInt) => (upper: BigUInt) => Le(upper, lower) => (lower < upper) === false"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leTrans",
+    "type": "(first: BigUInt) => (second: BigUInt) => (third: BigUInt) => Le(first, second) => Le(second, third) => Le(first, third)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leTransport",
+    "type": "(a1: BigUInt) => (a2: BigUInt) => (b1: BigUInt) => (b2: BigUInt) => a1 === a2 => b1 === b2 => Le(a1, b1) => Le(a2, b2)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "leZeroEq",
+    "type": "(value: BigUInt) => Le(value, 0) => value === 0"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "lengthAppend",
+    "type": "(Element: Type) => (left: List[Element]) => (right: List[Element]) => length(left ++ right) === length(left) + length(right)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "lengthMap",
+    "type": "(Input: Type) => (Output: Type) => (transform: Input => Output) => (items: List[Input]) => length(map(transform, items)) === length(items)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "lengthReverse",
+    "type": "(Element: Type) => (items: List[Element]) => length(reverse(items)) === length(items)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "mapAppend",
+    "type": "(Input: Type) => (Output: Type) => (transform: Input => Output) => (left: List[Input]) => (right: List[Input]) => map(transform, left ++ right) === map(transform, left) ++ map(transform, right)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "mapFusion",
+    "type": "(First: Type) => (Second: Type) => (Third: Type) => (outerFn: Second => Third) => (innerFn: First => Second) => (items: List[First]) => map(outerFn, map(innerFn, items)) === map((elem: First) => outerFn(innerFn(elem)), items)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "modusPonens",
+    "type": "(premise: Prop) => (conclusion: Prop) => premise => (premise => conclusion) => conclusion"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "mulAssoc",
+    "type": "(first: BigUInt) => (second: BigUInt) => (third: BigUInt) => first * second * third === first * (second * third)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "mulComm",
+    "type": "(left: BigUInt) => (right: BigUInt) => left * right === right * left"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "mulDistribRight",
+    "type": "(first: BigUInt) => (second: BigUInt) => (factor: BigUInt) => (first + second) * factor === first * factor + second * factor"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "mulOneLeft",
+    "type": "(value: BigUInt) => 1 * value === value"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "mulOneRight",
+    "type": "(value: BigUInt) => value * 1 === value"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "mulSuccRight",
+    "type": "(left: BigUInt) => (right: BigUInt) => left * BigUInt.Succ(right) === left + left * right"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "mulZeroLeft",
+    "type": "(value: BigUInt) => 0 * value === 0"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "mulZeroRight",
+    "type": "(value: BigUInt) => value * 0 === 0"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "notNotBool",
+    "type": "(value: Bool) => !!value === value"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "orComm",
+    "type": "(left: Prop) => (right: Prop) => or(left, right) => or(right, left)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "reverseAppend",
+    "type": "(Element: Type) => (left: List[Element]) => (right: List[Element]) => reverse(left ++ right) === reverse(right) ++ reverse(left)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": true,
+    "name": "reverseReverse",
+    "type": "(Element: Type) => (items: List[Element]) => reverse(reverse(items)) === items"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "subBig$private$BigUInt",
+    "type": "(a: BigUInt) => (b: BigUInt) => and((bigUIntToBigInt(b) <= bigUIntToBigInt(a)) === true, bigUIntToBigInt(a - b) === bigUIntToBigInt(a) - bigUIntToBigInt(b)) or and((bigUIntToBigInt(a) < bigUIntToBigInt(b)) === true, bigUIntToBigInt(a - b) === 0z)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "succInjective",
+    "type": "(left: BigUInt) => (right: BigUInt) => BigUInt.Succ(left) === BigUInt.Succ(right) => left === right"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "trueIsNotFalse",
+    "type": "~(true === false)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "zeroLe",
+    "type": "(upper: BigUInt) => Le(0, upper)"
+   },
+   {
+    "isAxiomFree": true,
+    "isSimp": false,
+    "name": "zeroNotSucc",
+    "type": "(value: BigUInt) => ~(0 === BigUInt.Succ(value))"
+   }
+  ],
+  "simpRules": [
+   "addSuccRight",
+   "addZeroLeft",
+   "addZeroRight",
+   "andBoolFalseRight",
+   "andBoolTrueRight",
+   "appendNilLeft",
+   "appendNilRight",
+   "beqRefl",
+   "bigUIntToBigIntSucc",
+   "bleRefl",
+   "cloneSame",
+   "lengthAppend",
+   "lengthMap",
+   "lengthReverse",
+   "mulOneLeft",
+   "mulOneRight",
+   "mulZeroLeft",
+   "mulZeroRight",
+   "notNotBool",
+   "reverseReverse"
+  ]
+ }
+}
+===== serve: startProof {}
+{
+ "error": {
+  "code": "RPC003",
+  "message": "Missing 'statement' parameter"
+ },
+ "id": 12,
+ "ok": false
+}
+===== serve: startProof {"statement": "3z"}
+{
+ "error": {
+  "code": "E040",
+  "message": "Expected a type expression, found term of type 'BigInt'"
+ },
+ "id": 13,
+ "ok": false
+}
+===== serve: startProof {"statement": "forall (a: BigUInt, b: BigUInt) => a + b === b + a", "name": "commutes"}
+{
+ "id": 14,
+ "ok": true,
+ "result": {
+  "isSolved": false,
+  "openGoals": [
+   {
+    "goalId": 0,
+    "goalShape": "forall",
+    "hypotheses": [],
+    "label": "commutes",
+    "normalizedTarget": "(a: BigUInt) => (b: BigUInt) => a + b === b + a",
+    "target": "(a: BigUInt) => (b: BigUInt) => a + b === b + a"
+   }
+  ],
+  "propertyName": "commutes",
+  "stateId": 1,
+  "suggestions": [
+   {
+    "confidence": 0.92,
+    "rationale": "Introduce universally quantified variable or implication hypothesis",
+    "tactic": "intro(a)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: addComm : (left: BigUInt) => (right: BigUInt) => left + right === right + left",
+    "tactic": "apply(addComm)"
+   },
+   {
+    "confidence": 0.6,
+    "rationale": "Run bounded automated proof search",
+    "tactic": "auto"
+   }
+  ]
+ }
+}
+===== serve: step {"stateId": 99, "tactic": "refl"}
+{
+ "error": {
+  "code": "RPC004",
+  "message": "Unknown proof stateId: 99"
+ },
+ "id": 15,
+ "ok": false
+}
+===== serve: step {"stateId": 1, "tactic": "refl"}
+{
+ "error": {
+  "code": "T011",
+  "message": "Goal is not an equality ('===') for 'refl'"
+ },
+ "id": 16,
+ "ok": false
+}
+===== serve: step {"stateId": 1, "tactic": "intros(a, b)"}
+{
+ "id": 17,
+ "ok": true,
+ "result": {
+  "isSolved": false,
+  "kernelVerified": false,
+  "moves": [
+   {
+    "goal": 0,
+    "opened": [
+     1
+    ],
+    "term": "(a: BigUInt) => ?commutes"
+   },
+   {
+    "goal": 1,
+    "opened": [
+     2
+    ],
+    "term": "(b: BigUInt) => ?commutes"
+   }
+  ],
+  "openGoals": [
+   {
+    "goalId": 2,
+    "goalShape": "equality",
+    "hypotheses": [
+     {
+      "name": "a",
+      "type": "BigUInt"
+     },
+     {
+      "name": "b",
+      "type": "BigUInt"
+     }
+    ],
+    "label": "commutes",
+    "normalizedTarget": "a + b === b + a",
+    "target": "a + b === b + a"
+   }
+  ],
+  "parentStateId": 1,
+  "stateId": 2,
+  "suggestions": [
+   {
+    "confidence": 0.97,
+    "rationale": "Closes linear BigUInt arithmetic / inequality goal automatically (0 axioms)",
+    "tactic": "omega"
+   },
+   {
+    "confidence": 0.96,
+    "rationale": "Closes BigUInt algebraic equality automatically via semiring normalization",
+    "tactic": "arith"
+   },
+   {
+    "confidence": 0.85,
+    "rationale": "Normalize and rewrite using @simp rules",
+    "tactic": "simp"
+   },
+   {
+    "confidence": 0.83,
+    "rationale": "Normalize and rewrite using local equality hypotheses and @simp rules",
+    "tactic": "simp(*)"
+   },
+   {
+    "confidence": 0.82,
+    "rationale": "Reduce equality of applications to equality of arguments",
+    "tactic": "congr"
+   },
+   {
+    "confidence": 0.78,
+    "rationale": "Perform structural induction on 'b'",
+    "tactic": "induction(b)"
+   },
+   {
+    "confidence": 0.78,
+    "rationale": "Perform structural induction on 'a'",
+    "tactic": "induction(a)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: bigUIntBigEqBack : (a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => x === y => a === b",
+    "tactic": "apply(bigUIntBigEqBack)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: leAntisym : (left: BigUInt) => (right: BigUInt) => Le(left, right) => Le(right, left) => left === right",
+    "tactic": "apply(leAntisym)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: bleAntisymBigUInt : (left: BigUInt) => (right: BigUInt) => (left <= right) === true => (right <= left) === true => left === right",
+    "tactic": "apply(bleAntisymBigUInt)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: beqToEq : (left: BigUInt) => (right: BigUInt) => (left == right) === true => left === right",
+    "tactic": "apply(beqToEq)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: addCancelRight : (left: BigUInt) => (right: BigUInt) => (offset: BigUInt) => left + offset === right + offset => left === right",
+    "tactic": "apply(addCancelRight)"
+   },
+   {
+    "confidence": 0.6,
+    "rationale": "Run bounded automated proof search",
+    "tactic": "auto"
+   },
+   {
+    "confidence": 0.45,
+    "rationale": "Swap left-hand and right-hand sides of equality",
+    "tactic": "symmetry"
+   }
+  ]
+ }
+}
+===== serve: suggest {"stateId": 2}
+{
+ "id": 18,
+ "ok": true,
+ "result": {
+  "stateId": 2,
+  "suggestions": [
+   {
+    "confidence": 0.97,
+    "rationale": "Closes linear BigUInt arithmetic / inequality goal automatically (0 axioms)",
+    "tactic": "omega"
+   },
+   {
+    "confidence": 0.96,
+    "rationale": "Closes BigUInt algebraic equality automatically via semiring normalization",
+    "tactic": "arith"
+   },
+   {
+    "confidence": 0.85,
+    "rationale": "Normalize and rewrite using @simp rules",
+    "tactic": "simp"
+   },
+   {
+    "confidence": 0.83,
+    "rationale": "Normalize and rewrite using local equality hypotheses and @simp rules",
+    "tactic": "simp(*)"
+   },
+   {
+    "confidence": 0.82,
+    "rationale": "Reduce equality of applications to equality of arguments",
+    "tactic": "congr"
+   },
+   {
+    "confidence": 0.78,
+    "rationale": "Perform structural induction on 'b'",
+    "tactic": "induction(b)"
+   },
+   {
+    "confidence": 0.78,
+    "rationale": "Perform structural induction on 'a'",
+    "tactic": "induction(a)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: bigUIntBigEqBack : (a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => x === y => a === b",
+    "tactic": "apply(bigUIntBigEqBack)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: leAntisym : (left: BigUInt) => (right: BigUInt) => Le(left, right) => Le(right, left) => left === right",
+    "tactic": "apply(leAntisym)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: bleAntisymBigUInt : (left: BigUInt) => (right: BigUInt) => (left <= right) === true => (right <= left) === true => left === right",
+    "tactic": "apply(bleAntisymBigUInt)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: beqToEq : (left: BigUInt) => (right: BigUInt) => (left == right) === true => left === right",
+    "tactic": "apply(beqToEq)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: addCancelRight : (left: BigUInt) => (right: BigUInt) => (offset: BigUInt) => left + offset === right + offset => left === right",
+    "tactic": "apply(addCancelRight)"
+   },
+   {
+    "confidence": 0.6,
+    "rationale": "Run bounded automated proof search",
+    "tactic": "auto"
+   },
+   {
+    "confidence": 0.45,
+    "rationale": "Swap left-hand and right-hand sides of equality",
+    "tactic": "symmetry"
+   }
+  ]
+ }
+}
+===== serve: diagnose {"stateId": 2}
+{
+ "id": 19,
+ "ok": true,
+ "result": {
+  "counterexample": null,
+  "goalId": 2,
+  "goalShape": "equality",
+  "label": "commutes",
+  "status": "UNPROVED",
+  "stuckOn": [],
+  "suggestions": [
+   {
+    "confidence": 0.97,
+    "rationale": "Closes linear BigUInt arithmetic / inequality goal automatically (0 axioms)",
+    "tactic": "omega"
+   },
+   {
+    "confidence": 0.96,
+    "rationale": "Closes BigUInt algebraic equality automatically via semiring normalization",
+    "tactic": "arith"
+   },
+   {
+    "confidence": 0.85,
+    "rationale": "Normalize and rewrite using @simp rules",
+    "tactic": "simp"
+   },
+   {
+    "confidence": 0.83,
+    "rationale": "Normalize and rewrite using local equality hypotheses and @simp rules",
+    "tactic": "simp(*)"
+   },
+   {
+    "confidence": 0.82,
+    "rationale": "Reduce equality of applications to equality of arguments",
+    "tactic": "congr"
+   },
+   {
+    "confidence": 0.78,
+    "rationale": "Perform structural induction on 'b'",
+    "tactic": "induction(b)"
+   },
+   {
+    "confidence": 0.78,
+    "rationale": "Perform structural induction on 'a'",
+    "tactic": "induction(a)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: bigUIntBigEqBack : (a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => x === y => a === b",
+    "tactic": "apply(bigUIntBigEqBack)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: leAntisym : (left: BigUInt) => (right: BigUInt) => Le(left, right) => Le(right, left) => left === right",
+    "tactic": "apply(leAntisym)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: bleAntisymBigUInt : (left: BigUInt) => (right: BigUInt) => (left <= right) === true => (right <= left) === true => left === right",
+    "tactic": "apply(bleAntisymBigUInt)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: beqToEq : (left: BigUInt) => (right: BigUInt) => (left == right) === true => left === right",
+    "tactic": "apply(beqToEq)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: addCancelRight : (left: BigUInt) => (right: BigUInt) => (offset: BigUInt) => left + offset === right + offset => left === right",
+    "tactic": "apply(addCancelRight)"
+   },
+   {
+    "confidence": 0.6,
+    "rationale": "Run bounded automated proof search",
+    "tactic": "auto"
+   },
+   {
+    "confidence": 0.45,
+    "rationale": "Swap left-hand and right-hand sides of equality",
+    "tactic": "symmetry"
+   }
+  ],
+  "target": "a + b === b + a"
+ }
+}
+===== serve: findSpecs {"stateId": 2}
+{
+ "id": 20,
+ "ok": true,
+ "result": {
+  "specs": [
+   {
+    "isEqRule": true,
+    "name": "addZeroLeft",
+    "score": 1.37,
+    "signature": "(value: BigUInt) => 0 + value === value"
+   },
+   {
+    "isEqRule": true,
+    "name": "addZeroRight",
+    "score": 1.37,
+    "signature": "(value: BigUInt) => value + 0 === value"
+   },
+   {
+    "isEqRule": true,
+    "name": "addSuccRight",
+    "score": 1.34,
+    "signature": "(left: BigUInt) => (right: BigUInt) => left + BigUInt.Succ(right) === BigUInt.Succ(left + right)"
+   },
+   {
+    "isEqRule": true,
+    "name": "addComm",
+    "score": 1.19,
+    "signature": "(left: BigUInt) => (right: BigUInt) => left + right === right + left"
+   },
+   {
+    "isEqRule": true,
+    "name": "addAssoc",
+    "score": 1.16,
+    "signature": "(first: BigUInt) => (second: BigUInt) => (third: BigUInt) => first + second + third === first + (second + third)"
+   },
+   {
+    "isEqRule": true,
+    "name": "lengthAppend",
+    "score": 1.03,
+    "signature": "(Element: Type) => (left: List[Element]) => (right: List[Element]) => length(left ++ right) === length(left) + length(right)"
+   },
+   {
+    "isEqRule": true,
+    "name": "mulSuccRight",
+    "score": 1.01,
+    "signature": "(left: BigUInt) => (right: BigUInt) => left * BigUInt.Succ(right) === left + left * right"
+   },
+   {
+    "isEqRule": true,
+    "name": "mulDistribRight",
+    "score": 0.98,
+    "signature": "(first: BigUInt) => (second: BigUInt) => (factor: BigUInt) => (first + second) * factor === first * factor + second * factor"
+   }
+  ]
+ }
+}
+===== serve: falsify {"stateId": 2}
+{
+ "id": 21,
+ "ok": true,
+ "result": {
+  "counterexample": null,
+  "refuted": false
+ }
+}
+===== serve: batchStep {"stateId": 2, "tactics": ["refl", "arith", "induct(a)", "oops("]}
+{
+ "id": 22,
+ "ok": true,
+ "result": {
+  "outcomes": [
+   {
+    "error": {
+     "code": "T010",
+     "message": "Reflexivity failed: 'a + b' is not definitionally equal to 'b + a'"
+    },
+    "ok": false,
+    "tactic": "refl"
+   },
+   {
+    "ok": true,
+    "result": {
+     "axiomsUsed": [],
+     "isAxiomFree": true,
+     "isSolved": true,
+     "kernelVerified": true,
+     "moves": [
+      {
+       "goal": 2,
+       "opened": [],
+       "term": "addComm(a, b)"
+      }
+     ],
+     "openGoals": [],
+     "parentStateId": 2,
+     "proofTerm": "(a: BigUInt) => (b: BigUInt) => addComm(a, b)",
+     "stateId": 3
+    },
+    "tactic": "arith"
+   },
+   {
+    "ok": true,
+    "result": {
+     "isSolved": false,
+     "kernelVerified": false,
+     "moves": [
+      {
+       "goal": 2,
+       "opened": [
+        3,
+        4
+       ],
+       "term": "_ih_a(a)"
+      }
+     ],
+     "openGoals": [
+      {
+       "goalId": 3,
+       "goalShape": "equality",
+       "hypotheses": [
+        {
+         "name": "a",
+         "type": "BigUInt"
+        },
+        {
+         "name": "b",
+         "type": "BigUInt"
+        }
+       ],
+       "label": "case Zero",
+       "normalizedTarget": "b === b + 0",
+       "target": "b === b + 0"
+      },
+      {
+       "goalId": 4,
+       "goalShape": "equality",
+       "hypotheses": [
+        {
+         "name": "a",
+         "type": "BigUInt"
+        },
+        {
+         "name": "b",
+         "type": "BigUInt"
+        },
+        {
+         "name": "pred",
+         "type": "BigUInt"
+        },
+        {
+         "name": "ih",
+         "type": "pred + b === b + pred"
+        }
+       ],
+       "label": "case Succ",
+       "normalizedTarget": "BigUInt.Succ(pred + b) === b + BigUInt.Succ(pred)",
+       "target": "BigUInt.Succ(pred + b) === b + BigUInt.Succ(pred)"
+      }
+     ],
+     "parentStateId": 2,
+     "stateId": 4,
+     "suggestions": [
+      {
+       "confidence": 0.97,
+       "rationale": "Closes linear BigUInt arithmetic / inequality goal automatically (0 axioms)",
+       "tactic": "omega"
+      },
+      {
+       "confidence": 0.96,
+       "rationale": "Closes BigUInt algebraic equality automatically via semiring normalization",
+       "tactic": "arith"
+      },
+      {
+       "confidence": 0.85,
+       "rationale": "Normalize and rewrite using @simp rules",
+       "tactic": "simp"
+      },
+      {
+       "confidence": 0.83,
+       "rationale": "Normalize and rewrite using local equality hypotheses and @simp rules",
+       "tactic": "simp(*)"
+      },
+      {
+       "confidence": 0.78,
+       "rationale": "Perform structural induction on '_ind_a'",
+       "tactic": "induction(_ind_a)"
+      },
+      {
+       "confidence": 0.78,
+       "rationale": "Perform structural induction on 'b'",
+       "tactic": "induction(b)"
+      },
+      {
+       "confidence": 0.78,
+       "rationale": "Perform structural induction on 'a'",
+       "tactic": "induction(a)"
+      },
+      {
+       "confidence": 0.75,
+       "rationale": "Matches goal with spec: bigUIntBigEqBack : (a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => x === y => a === b",
+       "tactic": "apply(bigUIntBigEqBack)"
+      },
+      {
+       "confidence": 0.75,
+       "rationale": "Matches goal with spec: leAntisym : (left: BigUInt) => (right: BigUInt) => Le(left, right) => Le(right, left) => left === right",
+       "tactic": "apply(leAntisym)"
+      },
+      {
+       "confidence": 0.75,
+       "rationale": "Matches goal with spec: bleAntisymBigUInt : (left: BigUInt) => (right: BigUInt) => (left <= right) === true => (right <= left) === true => left === right",
+       "tactic": "apply(bleAntisymBigUInt)"
+      },
+      {
+       "confidence": 0.75,
+       "rationale": "Matches goal with spec: beqToEq : (left: BigUInt) => (right: BigUInt) => (left == right) === true => left === right",
+       "tactic": "apply(beqToEq)"
+      },
+      {
+       "confidence": 0.75,
+       "rationale": "Matches goal with spec: addCancelRight : (left: BigUInt) => (right: BigUInt) => (offset: BigUInt) => left + offset === right + offset => left === right",
+       "tactic": "apply(addCancelRight)"
+      },
+      {
+       "confidence": 0.6,
+       "rationale": "Run bounded automated proof search",
+       "tactic": "auto"
+      },
+      {
+       "confidence": 0.45,
+       "rationale": "Swap left-hand and right-hand sides of equality",
+       "tactic": "symmetry"
+      }
+     ]
+    },
+    "tactic": "induct(a)"
+   },
+   {
+    "error": {
+     "code": "P016",
+     "message": "Unknown tactic 'oops'"
+    },
+    "ok": false,
+    "tactic": "oops("
+   }
+  ],
+  "parentStateId": 2
+ }
+}
+===== serve: getProofTrace {"stateId": 3}
+{
+ "id": 23,
+ "ok": true,
+ "result": {
+  "isSolved": true,
+  "moves": [
+   {
+    "goal": 0,
+    "opened": [
+     1
+    ],
+    "term": "(a: BigUInt) => ?commutes"
+   },
+   {
+    "goal": 1,
+    "opened": [
+     2
+    ],
+    "term": "(b: BigUInt) => ?commutes"
+   },
+   {
+    "goal": 2,
+    "opened": [],
+    "term": "addComm(a, b)"
+   }
+  ],
+  "propertyName": "commutes",
+  "script": "by {\n  intros(a, b)\n  arith\n}",
+  "stateId": 3,
+  "steps": [
+   "intros(a, b)",
+   "arith"
+  ]
+ }
+}
+===== serve: step {"stateId": 3, "tactic": "refl"}
+{
+ "error": {
+  "code": "RPC005",
+  "message": "Proof state 3 is already solved"
+ },
+ "id": 24,
+ "ok": false
+}
+===== serve: autoVerify {"stateId": 2}
+{
+ "id": 25,
+ "ok": true,
+ "result": {
+  "axiomsUsed": [],
+  "isSolved": true,
+  "stateId": 5,
+  "tactic": "auto_verify"
+ }
+}
+===== serve: autoVerify {"stateId": 2, "using": ["Nat_add_comm"]}
+{
+ "id": 26,
+ "ok": true,
+ "result": {
+  "axiomsUsed": [],
+  "isSolved": true,
+  "stateId": 6,
+  "tactic": "auto_verify(Nat_add_comm)"
+ }
+}
+===== serve: autoSolve {"stateId": 1}
+{
+ "error": {
+  "code": "K001",
+  "message": "Kernel rejected synthesized proof: Duplicate declaration name 'commutes'"
+ },
+ "id": 27,
+ "ok": false
+}
+===== serve: diagnose {"stateId": 3}
+{
+ "id": 28,
+ "ok": true,
+ "result": {
+  "stateId": 3,
+  "status": "SOLVED"
+ }
+}
+===== serve: proveGoal {"statement": "forall (a: BigUInt, b: BigUInt) => a + b === b + a", "tactics": ["intros(a, b)", "arith"], "name": "again"}
+{
+ "id": 29,
+ "ok": true,
+ "result": {
+  "axiomsUsed": [],
+  "isAxiomFree": true,
+  "kernelVerified": true,
+  "proofTerm": "(a: BigUInt) => (b: BigUInt) => addComm(a, b)",
+  "propertyName": "again",
+  "verified": true
+ }
+}
+===== serve: proveGoal {"statement": "forall (a: BigUInt, b: BigUInt) => a + b === b + a", "tactics": ["intros(a, b)"]}
+{
+ "id": 30,
+ "ok": true,
+ "result": {
+  "error": "Proof incomplete: 1 remaining goal(s)",
+  "remainingGoals": [
+   {
+    "goalId": 2,
+    "goalShape": "equality",
+    "hypotheses": [
+     {
+      "name": "a",
+      "type": "BigUInt"
+     },
+     {
+      "name": "b",
+      "type": "BigUInt"
+     }
+    ],
+    "label": "goal_8",
+    "normalizedTarget": "a + b === b + a",
+    "target": "a + b === b + a"
+   }
+  ],
+  "suggestions": [
+   {
+    "confidence": 0.97,
+    "rationale": "Closes linear BigUInt arithmetic / inequality goal automatically (0 axioms)",
+    "tactic": "omega"
+   },
+   {
+    "confidence": 0.96,
+    "rationale": "Closes BigUInt algebraic equality automatically via semiring normalization",
+    "tactic": "arith"
+   },
+   {
+    "confidence": 0.85,
+    "rationale": "Normalize and rewrite using @simp rules",
+    "tactic": "simp"
+   },
+   {
+    "confidence": 0.83,
+    "rationale": "Normalize and rewrite using local equality hypotheses and @simp rules",
+    "tactic": "simp(*)"
+   },
+   {
+    "confidence": 0.82,
+    "rationale": "Reduce equality of applications to equality of arguments",
+    "tactic": "congr"
+   },
+   {
+    "confidence": 0.78,
+    "rationale": "Perform structural induction on 'b'",
+    "tactic": "induction(b)"
+   },
+   {
+    "confidence": 0.78,
+    "rationale": "Perform structural induction on 'a'",
+    "tactic": "induction(a)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: again : (a: BigUInt) => (b: BigUInt) => a + b === b + a",
+    "tactic": "apply(again)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: commutes : (a: BigUInt) => (b: BigUInt) => a + b === b + a",
+    "tactic": "apply(commutes)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: bigUIntBigEqBack : (a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => x === y => a === b",
+    "tactic": "apply(bigUIntBigEqBack)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: leAntisym : (left: BigUInt) => (right: BigUInt) => Le(left, right) => Le(right, left) => left === right",
+    "tactic": "apply(leAntisym)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: bleAntisymBigUInt : (left: BigUInt) => (right: BigUInt) => (left <= right) === true => (right <= left) === true => left === right",
+    "tactic": "apply(bleAntisymBigUInt)"
+   },
+   {
+    "confidence": 0.6,
+    "rationale": "Run bounded automated proof search",
+    "tactic": "auto"
+   },
+   {
+    "confidence": 0.45,
+    "rationale": "Swap left-hand and right-hand sides of equality",
+    "tactic": "symmetry"
+   }
+  ],
+  "verified": false
+ }
+}
+===== serve: proveGoal {"statement": "forall (a: BigUInt, b: BigUInt) => a + b === b + a", "tactics": ["intros(a, b)", "refl"]}
+{
+ "id": 31,
+ "ok": true,
+ "result": {
+  "error": "Reflexivity failed: 'a + b' is not definitionally equal to 'b + a'",
+  "failedAtStep": 1,
+  "failedTactic": "refl",
+  "remainingGoals": [
+   {
+    "goalId": 2,
+    "goalShape": "equality",
+    "hypotheses": [
+     {
+      "name": "a",
+      "type": "BigUInt"
+     },
+     {
+      "name": "b",
+      "type": "BigUInt"
+     }
+    ],
+    "label": "goal_8",
+    "normalizedTarget": "a + b === b + a",
+    "target": "a + b === b + a"
+   }
+  ],
+  "suggestions": [
+   {
+    "confidence": 0.97,
+    "rationale": "Closes linear BigUInt arithmetic / inequality goal automatically (0 axioms)",
+    "tactic": "omega"
+   },
+   {
+    "confidence": 0.96,
+    "rationale": "Closes BigUInt algebraic equality automatically via semiring normalization",
+    "tactic": "arith"
+   },
+   {
+    "confidence": 0.85,
+    "rationale": "Normalize and rewrite using @simp rules",
+    "tactic": "simp"
+   },
+   {
+    "confidence": 0.83,
+    "rationale": "Normalize and rewrite using local equality hypotheses and @simp rules",
+    "tactic": "simp(*)"
+   },
+   {
+    "confidence": 0.82,
+    "rationale": "Reduce equality of applications to equality of arguments",
+    "tactic": "congr"
+   },
+   {
+    "confidence": 0.78,
+    "rationale": "Perform structural induction on 'b'",
+    "tactic": "induction(b)"
+   },
+   {
+    "confidence": 0.78,
+    "rationale": "Perform structural induction on 'a'",
+    "tactic": "induction(a)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: again : (a: BigUInt) => (b: BigUInt) => a + b === b + a",
+    "tactic": "apply(again)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: commutes : (a: BigUInt) => (b: BigUInt) => a + b === b + a",
+    "tactic": "apply(commutes)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: bigUIntBigEqBack : (a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => x === y => a === b",
+    "tactic": "apply(bigUIntBigEqBack)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: leAntisym : (left: BigUInt) => (right: BigUInt) => Le(left, right) => Le(right, left) => left === right",
+    "tactic": "apply(leAntisym)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: bleAntisymBigUInt : (left: BigUInt) => (right: BigUInt) => (left <= right) === true => (right <= left) === true => left === right",
+    "tactic": "apply(bleAntisymBigUInt)"
+   },
+   {
+    "confidence": 0.6,
+    "rationale": "Run bounded automated proof search",
+    "tactic": "auto"
+   },
+   {
+    "confidence": 0.45,
+    "rationale": "Swap left-hand and right-hand sides of equality",
+    "tactic": "symmetry"
+   }
+  ],
+  "verified": false
+ }
+}
+===== serve: proveGoal {"statement": "forall (a: BigUInt, b: BigUInt) => a + b === b + a"}
+{
+ "id": 32,
+ "ok": true,
+ "result": {
+  "error": "Proof incomplete: 1 remaining goal(s)",
+  "remainingGoals": [
+   {
+    "goalId": 0,
+    "goalShape": "forall",
+    "hypotheses": [],
+    "label": "goal_8",
+    "normalizedTarget": "(a: BigUInt) => (b: BigUInt) => a + b === b + a",
+    "target": "(a: BigUInt) => (b: BigUInt) => a + b === b + a"
+   }
+  ],
+  "suggestions": [
+   {
+    "confidence": 0.92,
+    "rationale": "Introduce universally quantified variable or implication hypothesis",
+    "tactic": "intro(a)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: again : (a: BigUInt) => (b: BigUInt) => a + b === b + a",
+    "tactic": "apply(again)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: commutes : (a: BigUInt) => (b: BigUInt) => a + b === b + a",
+    "tactic": "apply(commutes)"
+   },
+   {
+    "confidence": 0.75,
+    "rationale": "Matches goal with spec: addComm : (left: BigUInt) => (right: BigUInt) => left + right === right + left",
+    "tactic": "apply(addComm)"
+   },
+   {
+    "confidence": 0.6,
+    "rationale": "Run bounded automated proof search",
+    "tactic": "auto"
+   }
+  ],
+  "verified": false
+ }
+}
+===== serve: proveGoal {}
+{
+ "error": {
+  "code": "RPC003",
+  "message": "Missing 'statement' parameter"
+ },
+ "id": 33,
+ "ok": false
+}
+===== serve: falsify {"statement": "forall (x: BigInt) => (x < 5z) === true"}
+{
+ "id": 34,
+ "ok": true,
+ "result": {
+  "counterexample": {
+   "bindings": [
+    {
+     "name": "x",
+     "value": "5z"
+    }
+   ],
+   "evaluatedGoal": "false === true",
+   "failedClause": null,
+   "status": "REFUTED"
+  },
+  "refuted": true
+ }
+}
+===== serve: falsify {"statement": "forall (x: BigInt) => x === x"}
+{
+ "id": 35,
+ "ok": true,
+ "result": {
+  "counterexample": null,
+  "refuted": false
+ }
+}
+===== serve: falsify {}
+{
+ "error": {
+  "code": "RPC003",
+  "message": "falsify requires either 'stateId' or 'statement'"
+ },
+ "id": 36,
+ "ok": false
+}
+===== serve: eval {"expr": "2z * 21z"}
+{
+ "id": 37,
+ "ok": true,
+ "result": {
+  "type": "BigInt",
+  "value": "42z"
+ }
+}
+===== serve: eval {}
+{
+ "error": {
+  "code": "RPC010",
+  "message": "Missing 'expr' parameter"
+ },
+ "id": 38,
+ "ok": false
+}
+===== serve: eval {"expr": "true + 1z"}
+{
+ "error": {
+  "code": "E042",
+  "message": "Type mismatch"
+ },
+ "id": 39,
+ "ok": false
+}
+===== serve: findSpecs {"query": "append assoc"}
+{
+ "id": 40,
+ "ok": true,
+ "result": {
+  "specs": [
+   {
+    "isEqRule": true,
+    "name": "appendAssoc",
+    "score": 3,
+    "signature": "(Element: Type) => (first: List[Element]) => (second: List[Element]) => (third: List[Element]) => (first ++ second) ++ third === first ++ second ++ third"
+   },
+   {
+    "isEqRule": true,
+    "name": "addAssoc",
+    "score": 1.5,
+    "signature": "(first: BigUInt) => (second: BigUInt) => (third: BigUInt) => first + second + third === first + (second + third)"
+   },
+   {
+    "isEqRule": true,
+    "name": "appendNilLeft",
+    "score": 1.5,
+    "signature": "(Element: Type) => (items: List[Element]) => [] ++ items === items"
+   },
+   {
+    "isEqRule": true,
+    "name": "appendNilRight",
+    "score": 1.5,
+    "signature": "(Element: Type) => (items: List[Element]) => items ++ [] === items"
+   },
+   {
+    "isEqRule": true,
+    "name": "lengthAppend",
+    "score": 1.5,
+    "signature": "(Element: Type) => (left: List[Element]) => (right: List[Element]) => length(left ++ right) === length(left) + length(right)"
+   },
+   {
+    "isEqRule": true,
+    "name": "mapAppend",
+    "score": 1.5,
+    "signature": "(Input: Type) => (Output: Type) => (transform: Input => Output) => (left: List[Input]) => (right: List[Input]) => map(transform, left ++ right) === map(transform, left) ++ map(t..."
+   },
+   {
+    "isEqRule": true,
+    "name": "mulAssoc",
+    "score": 1.5,
+    "signature": "(first: BigUInt) => (second: BigUInt) => (third: BigUInt) => first * second * third === first * (second * third)"
+   },
+   {
+    "isEqRule": true,
+    "name": "reverseAppend",
+    "score": 1.5,
+    "signature": "(Element: Type) => (left: List[Element]) => (right: List[Element]) => reverse(left ++ right) === reverse(right) ++ reverse(left)"
+   }
+  ]
+ }
+}
+===== serve: findSpecs {"query": "length", "limit": 3}
+{
+ "id": 41,
+ "ok": true,
+ "result": {
+  "specs": [
+   {
+    "isEqRule": true,
+    "name": "lengthAppend",
+    "score": 2.3,
+    "signature": "(Element: Type) => (left: List[Element]) => (right: List[Element]) => length(left ++ right) === length(left) + length(right)"
+   },
+   {
+    "isEqRule": true,
+    "name": "lengthMap",
+    "score": 2.3,
+    "signature": "(Input: Type) => (Output: Type) => (transform: Input => Output) => (items: List[Input]) => length(map(transform, items)) === length(items)"
+   },
+   {
+    "isEqRule": true,
+    "name": "lengthReverse",
+    "score": 2.3,
+    "signature": "(Element: Type) => (items: List[Element]) => length(reverse(items)) === length(items)"
+   }
+  ]
+ }
+}
+===== serve: searchRules {"query": "reverse"}
+{
+ "id": 42,
+ "ok": true,
+ "result": {
+  "matches": [
+   {
+    "name": "reverse",
+    "type": "(Element: Type) => List[Element] => List[Element]"
+   },
+   {
+    "name": "lengthReverse",
+    "type": "(Element: Type) => (items: List[Element]) => length(reverse(items)) === length(items)"
+   },
+   {
+    "name": "reverseAppend",
+    "type": "(Element: Type) => (left: List[Element]) => (right: List[Element]) => reverse(left ++ right) === reverse(right) ++ reverse(left)"
+   },
+   {
+    "name": "reverseReverse",
+    "type": "(Element: Type) => (items: List[Element]) => reverse(reverse(items)) === items"
+   }
+  ]
+ }
+}
+===== serve: inspectHoles {"source": "import Prelude.*\nimport BigUInt.*\ndef twice(n: BigUInt): BigUInt = { n + n }\nproperty easy(x: BigInt): x + 0z === x = by { ?easy }\npro
+{
+ "error": {
+  "code": "T002",
+  "message": "error[T002]: Cannot apply 'intro': goal 'twice(a) === a + a' is not a function or forall type\n  --> <inspect>:5:66\n    |\n  5 | property step(a: BigUInt, b: BigUInt): twice(a) === a + a = by { intros(a, b); ?inner }\n    |                                                                  ^^^^^^^^^^^^\n"
+ },
+ "id": 43,
+ "ok": false
+}
+===== serve: inspectHoles {"source": "import Prelude.*\ndef a: BigInt = { true }"}
+{
+ "error": {
+  "code": "E042",
+  "message": "error[E042]: Type mismatch\n  --> <inspect>:2:19\n    |\n  2 | def a: BigInt = { true }\n    |                   ^^^^\n  expected: BigInt\n  found:    Bool\n  hint:     First difference: expected 'BigInt' vs found 'Bool'\n"
+ },
+ "id": 44,
+ "ok": false
+}
+===== serve: synthHoles {"source": "import Prelude.*\nimport BigUInt.*\ndef twice(n: BigUInt): BigUInt = { n + n }\nproperty easy(x: BigInt): x + 0z === x = by { ?easy }\npro
+{
+ "error": {
+  "code": "T002",
+  "message": "Cannot apply 'intro': goal 'twice(a) === a + a' is not a function or forall type"
+ },
+ "id": 45,
+ "ok": false
+}
+===== serve: synthHoles {}
+{
+ "error": {
+  "code": "RPC011",
+  "message": "Missing 'source' parameter"
+ },
+ "id": 46,
+ "ok": false
+}
+===== serve: synthHoles {"source": "import Prelude.*\ndef a: BigInt = { true }"}
+{
+ "error": {
+  "code": "E042",
+  "message": "Type mismatch"
+ },
+ "id": 47,
+ "ok": false
+}
+===== serve: surface {"source": "export def a: BigInt = { 1z }"}
+{
+ "id": 48,
+ "ok": true,
+ "result": {
+  "declarations": [
+   "a"
+  ],
+  "exports": [
+   "def a: BigInt"
+  ],
+  "imports": [],
+  "module": "Buffer"
+ }
+}
+===== serve: syntaxGuide {}
+{
+ "id": 49,
+ "ok": true,
+ "result": {
+  "import": "import Resources.*",
+  "operations": [
+   {
+    "arity": 0,
+    "bind": true,
+    "name": "arguments"
+   },
+   {
+    "arity": 3,
+    "bind": true,
+    "name": "lines"
+   },
+   {
+    "arity": 1,
+    "bind": true,
+    "name": "load"
+   },
+   {
+    "arity": 0,
+    "bind": true,
+    "name": "receive"
+   },
+   {
+    "arity": 2,
+    "bind": false,
+    "name": "save"
+   },
+   {
+    "arity": 1,
+    "bind": false,
+    "name": "send"
+   }
+  ],
+  "rules": [
+   "Always enclose the entire def body in braces, even for one expression: def id[A](x: A): A = { x }.",
+   "Import Prelude.* for not A, A and B and A or B. Construct and match with And(a, b), Or.Left(a), Or.Right(b).",
+   "Write lists as [a, b] or []. Use if (condition) a else b. A trailing lambda can use { x => ... }.",
+   "Use parallel.group for delayed effects. parallel.dynamic and parallel.pooled accept groups with their own limits.",
+   "Use do { name <- operation(...) yield text } inside parallel or job { ... yield text } for a reusable job.",
+   "yield exits the current block immediately. Use if (condition) yield value to skip the remaining steps.",
+   "Tasks may share reads. A writer needs exclusive access to its key across the whole group.",
+   "Import CheckedTasks.* for parallel.map(names, limit = 2) { key => ... } and parallel.checked.",
+   "Use onComplete = finish to handle the joined result. The default prints returned strings in argument order.",
+   "Use move(x) once for an own argument, borrow(x) for a temporary view. Release or discard each owner."
+  ],
+  "templates": [
+   {
+    "detail": "Function with a required braced body",
+    "label": "def",
+    "text": "def identity[A](x: A): A = { x }"
+   },
+   {
+    "detail": "Parse decimal text, returning zero on failure",
+    "label": "strToBigInt",
+    "text": "strToBigInt(text)"
+   },
+   {
+    "detail": "Check for a valid decimal integer",
+    "label": "strIsBigInt",
+    "text": "strIsBigInt(text)"
+   },
+   {
+    "detail": "Format a signed integer",
+    "label": "bigIntToString",
+    "text": "bigIntToString(n)"
+   },
+   {
+    "detail": "Nonnegative remainder, or zero for a zero divisor",
+    "label": "bigIntMod",
+    "text": "bigIntMod(n, divisor)"
+   },
+   {
+    "detail": "Make + work for a type (also minus, times, div and mod)",
+    "label": "operator",
+    "text": "@method(plus) def addPoints(a: Point, b: Point): Point = { Point(a.x + b.x, a.y + b.y) }"
+   },
+   {
+    "detail": "Build a proof of A and B",
+    "label": "And",
+    "text": "And(a, b)"
+   },
+   {
+    "detail": "Build a proof of A or B from A",
+    "label": "Or.Left",
+    "text": "Or.Left(a)"
+   },
+   {
+    "detail": "Build a proof of A or B from B",
+    "label": "Or.Right",
+    "text": "Or.Right(b)"
+   },
+   {
+    "detail": "Group declarations in an object",
+    "label": "object",
+    "text": "object Main {\n  import Prelude.*\n}"
+   },
+   {
+    "detail": "Transform a list (import List.*)",
+    "label": "map",
+    "text": "[\"a\", \"b\"].map { s => s.length }"
+   },
+   {
+    "detail": "Sequential console operations (import Effect.*)",
+    "label": "do",
+    "text": "do {\n  name <- readLine()\n  if (name == \"\") yield \"empty\"\n  printLine(name)\n  yield name\n}"
+   },
+   {
+    "detail": "A function of a C library (import Foreign.*)",
+    "label": "foreign",
+    "text": "foreign \"m\" def cosine(x: Float64): Float64 = \"cos\""
+   },
+   {
+    "detail": "One concurrent job per argument (import Resources.*)",
+    "label": "parallel",
+    "text": "parallel(limit = 2)(\n  do { a <- load(\"a.txt\") yield a },\n  do { b <- load(\"b.txt\") yield b }\n)"
+   },
+   {
+    "detail": "One concurrent job per input (import CheckedTasks.*)",
+    "label": "parallel.map",
+    "text": "parallel.map(names, limit = 2) { key =>\n  do { text <- load(key) yield text }\n}"
+   },
+   {
+    "detail": "Check fixed and mapped jobs together (import CheckedTasks.*)",
+    "label": "parallel.checked",
+    "text": "parallel.checked(limit = 2)(\n  do { yield \"start\" },\n  names.map { key => do { text <- load(key) yield text } }\n)"
+   },
+   {
+    "detail": "Build a parallel program from CLI arguments (import CheckedTasks.*)",
+    "label": "withArguments",
+    "text": "withArguments((names: List[String]) => parallel.map(names, limit = 2) { name => do { yield name } })"
+   },
+   {
+    "detail": "Reusable resource-indexed job (import Resources.*)",
+    "label": "job",
+    "text": "job {\n  text <- load(\"input.txt\")\n  save(\"output.txt\", text)\n  yield \"output.txt\"\n}"
+   },
+   {
+    "detail": "Group delayed effects (import Resources.*)",
+    "label": "parallel.group",
+    "text": "parallel.group(limit = 2, onComplete = finish)(first, second)"
+   },
+   {
+    "detail": "Refill a worker on completion (import Pooled.* and Resources.*)",
+    "label": "parallel.dynamic",
+    "text": "parallel.dynamic(groups, limit = 4)"
+   },
+   {
+    "detail": "Join each round before starting the next (import Pooled.* and Resources.*)",
+    "label": "parallel.pooled",
+    "text": "parallel.pooled(limit = 4)(first, second)"
+   },
+   {
+    "detail": "Build a private memory program (import Region.*)",
+    "label": "Region",
+    "text": "Region { cells =>\n  val old = cells(0)\n  cells(0) = \"updated\"\n  old\n}"
+   },
+   {
+    "detail": "Evaluate with fresh cells (import Effect.*)",
+    "label": "localMemory",
+    "text": "localMemory([\"first\", \"second\"]) { cells =>\n  cells.swap(0, 1)\n  cells(0)\n}"
+   },
+   {
+    "detail": "Join a group on the current worker (import Nested.*)",
+    "label": "nested",
+    "text": "nested[Row](group)"
+   },
+   {
+    "detail": "The function keeps the value",
+    "label": "own parameter",
+    "text": "own item: String"
+   },
+   {
+    "detail": "The function only reads the value",
+    "label": "borrow parameter",
+    "text": "borrow view: String"
+   },
+   {
+    "detail": "The function calls the argument at most once",
+    "label": "once parameter",
+    "text": "once f: A => B"
+   }
+  ]
+ }
+}
+===== serve: modelCheck {}
+{
+ "error": {
+  "code": "MC001",
+  "message": "No verified 'machine' found. Available: (none)"
+ },
+ "id": 50,
+ "ok": false
+}
+===== serve: modelReplay {}
+{
+ "error": {
+  "code": "MC002",
+  "message": "Missing 'steps' parameter"
+ },
+ "id": 51,
+ "ok": false
+}
+===== serve: loadSource {"source": "import Prelude.*\nimport BigUInt.*\nimport List.*\nmachine Door {\n  state { open: Bool = false, count: BigInt = 0z, name: String = \"a\",
+{
+ "id": 52,
+ "ok": true,
+ "result": {
+  "axiomsUsed": [],
+  "declarations": [
+   "Unit",
+   "False",
+   "True",
+   "Bool",
+   "notBool",
+   "clone",
+   "andBool",
+   "orBool",
+   "Eq",
+   "Not",
+   "And",
+   "Or",
+   "not",
+   "and",
+   "or",
+   "Iff",
+   "Exists",
+   "Subset",
+   "Pair",
+   "Option",
+   "Either",
+   "absurd",
+   "eqSym",
+   "eqTrans",
+   "congrArg",
+   "cloneSame",
+   "notNotBool",
+   "andBoolTrueRight",
+   "andBoolFalseRight",
+   "andBoolComm",
+   "andBoolEqTrueLeft",
+   "andBoolEqTrueRight",
+   "andComm",
+   "orComm",
+   "modusPonens",
+   "contrapositive",
+   "doubleNegIntro",
+   "trueIsNotFalse",
+   "BigUInt",
+   "add",
+   "mul",
+   "sub",
+   "beq",
+   "ble",
+   "blt",
+   "Le",
+   "addZeroLeft",
+   "addZeroRight",
+   "addSuccRight",
+   "addComm",
+   "addAssoc",
+   "mulZeroLeft",
+   "mulZeroRight",
+   "mulOneLeft",
+   "mulOneRight",
+   "mulSuccRight",
+   "mulComm",
+   "mulDistribRight",
+   "mulAssoc",
+   "beqRefl",
+   "bleRefl",
+   "zeroNotSucc",
+   "succInjective",
+   "bleTotal",
+   "bleFalseToTrue",
+   "zeroLe",
+   "addCancelLeft",
+   "addCancelRight",
+   "beqToEq",
+   "eqToBeq",
+   "bleStepRightBigUInt",
+   "bleTransBigUInt",
+   "bleAntisymBigUInt",
+   "leRefl",
+   "leStepRight",
+   "leSuccMono",
+   "leToBle",
+   "bleToLe",
+   "leSuccInv",
+   "leSuccDown",
+   "leTrans",
+   "leAntisym",
+   "leZeroEq",
+   "leSuccZeroFalse",
+   "leSuccSelfFalse",
+   "leAddLeft",
+   "leAddRight",
+   "leAddBoth",
+   "leAddCancelLeft",
+   "leAddCancelRight",
+   "leAddIntroRight",
+   "leAddIntroLeft",
+   "leTransport",
+   "bleFalseToLeSucc",
+   "leSuccToBleFalse",
+   "bltFalseToLe",
+   "leToBltFalse",
+   "BinaryDigits",
+   "digitsValue",
+   "bigUIntLiteral",
+   "bigUIntLiteral_ensures",
+   "bigUIntToBigInt",
+   "DigitReader",
+   "readDigits",
+   "fromHighest",
+   "readAllDigits",
+   "bigIntToBigUInt",
+   "bigUIntToBigIntSucc",
+   "bigIntToBigUIntExample",
+   "bigIntToBigUIntNegative",
+   "bigUIntBigPlus",
+   "bigUIntBigTimes",
+   "bigUIntBigSucc",
+   "bigUIntBigNonNegative",
+   "digitsInteger",
+   "digitsToBig$private$BigUInt",
+   "bigUIntLiteralToBigInt",
+   "bleToBig$private$BigUInt",
+   "bleFalseToBig$private$BigUInt",
+   "bigUIntBigLe",
+   "bigUIntBigLeBack",
+   "bigUIntBigNotLe",
+   "bigUIntBigEq",
+   "bigUIntBigEqBack",
+   "bigUIntBigDiffers",
+   "beqFalseToDiffers",
+   "differsToBeqFalse",
+   "subBig$private$BigUInt",
+   "bigUIntBigMinus",
+   "List",
+   "length",
+   "append",
+   "reverse",
+   "map",
+   "filter",
+   "appendNilLeft",
+   "appendNilRight",
+   "appendAssoc",
+   "lengthAppend",
+   "lengthMap",
+   "lengthReverse",
+   "reverseAppend",
+   "reverseReverse",
+   "mapAppend",
+   "mapFusion",
+   "mapListItems",
+   "filterListItems",
+   "commutes",
+   "again",
+   "Door",
+   "Door_init",
+   "Door_Inv",
+   "Door_init_valid",
+   "Door_push",
+   "Door_push_preserves",
+   "Door_rename",
+   "Door_rename_preserves",
+   "Door_resize",
+   "Door_resize_preserves",
+   "Door_Action",
+   "Door_step",
+   "Door_step_preserves",
+   "Door_run",
+   "Door_run_preserves",
+   "Door_always_valid"
+  ],
+  "directives": [],
+  "holes": [],
+  "isAxiomFree": true
+ }
+}
+===== serve: modelCheck {}
+{
+ "id": 53,
+ "ok": true,
+ "result": {
+  "absorbingStates": 0,
+  "issues": [
+   {
+    "count": 1,
+    "firstDetail": "rename: scheduled 8 of 14 argument tuples",
+    "kind": "argument-limit"
+   }
+  ],
+  "machine": "Door",
+  "maxDepthReached": 3,
+  "mode": "safety",
+  "passed": false,
+  "predicate": null,
+  "scope": {
+   "actions": [
+    {
+     "action": "push",
+     "parameters": [
+      {
+       "kind": "finite",
+       "name": "hard",
+       "type": "Bool",
+       "values": [
+        "true",
+        "false"
+       ]
+      }
+     ],
+     "tuplesScheduled": 2,
+     "tuplesTotal": 2
+    },
+    {
+     "action": "rename",
+     "parameters": [
+      {
+       "kind": "sampled",
+       "name": "to",
+       "type": "String",
+       "values": [
+        "\"a\"",
+        "\"\""
+       ]
+      },
+      {
+       "kind": "sampled",
+       "name": "times",
+       "type": "BigInt",
+       "values": [
+        "0z",
+        "1z",
+        "-1z",
+        "10z",
+        "50z",
+        "100z",
+        "500z"
+       ]
+      }
+     ],
+     "tuplesScheduled": 8,
+     "tuplesTotal": 14
+    },
+    {
+     "action": "resize",
+     "parameters": [
+      {
+       "kind": "sampled",
+       "name": "size",
+       "type": "BigUInt",
+       "values": [
+        "0",
+        "1"
+       ]
+      }
+     ],
+     "tuplesScheduled": 2,
+     "tuplesTotal": 2
+    }
+   ],
+   "maxArgumentTuples": 8,
+   "maxDepth": 5,
+   "maxStates": 200
+  },
+  "shortestTrace": false,
+  "statesExplored": 8,
+  "status": "incomplete",
+  "stopReason": "frontier-exhausted",
+  "summary": "The declared search scope was not fully checked.",
+  "transitionsExplored": 96,
+  "violationState": null,
+  "violationSteps": null,
+  "violationTrace": null,
+  "witnessState": null,
+  "witnessSteps": null,
+  "witnessTrace": null
+ }
+}
+===== serve: modelCheck {"mode": "reach", "predicate": "Door_Inv"}
+{
+ "id": 54,
+ "ok": true,
+ "result": {
+  "absorbingStates": 0,
+  "issues": [],
+  "machine": "Door",
+  "maxDepthReached": 0,
+  "mode": "reach",
+  "passed": true,
+  "predicate": "Door_Inv",
+  "scope": {
+   "actions": [
+    {
+     "action": "push",
+     "parameters": [
+      {
+       "kind": "finite",
+       "name": "hard",
+       "type": "Bool",
+       "values": [
+        "true",
+        "false"
+       ]
+      }
+     ],
+     "tuplesScheduled": 2,
+     "tuplesTotal": 2
+    },
+    {
+     "action": "rename",
+     "parameters": [
+      {
+       "kind": "sampled",
+       "name": "to",
+       "type": "String",
+       "values": [
+        "\"a\"",
+        "\"\""
+       ]
+      },
+      {
+       "kind": "sampled",
+       "name": "times",
+       "type": "BigInt",
+       "values": [
+        "0z",
+        "1z",
+        "-1z",
+        "10z",
+        "50z",
+        "100z",
+        "500z"
+       ]
+      }
+     ],
+     "tuplesScheduled": 8,
+     "tuplesTotal": 14
+    },
+    {
+     "action": "resize",
+     "parameters": [
+      {
+       "kind": "sampled",
+       "name": "size",
+       "type": "BigUInt",
+       "values": [
+        "0",
+        "1"
+       ]
+      }
+     ],
+     "tuplesScheduled": 2,
+     "tuplesTotal": 2
+    }
+   ],
+   "maxArgumentTuples": 8,
+   "maxDepth": 5,
+   "maxStates": 200
+  },
+  "shortestTrace": true,
+  "statesExplored": 1,
+  "status": "witness",
+  "stopReason": "witness",
+  "summary": "Target state reached in 0 step(s).",
+  "transitionsExplored": 0,
+  "violationState": null,
+  "violationSteps": null,
+  "violationTrace": null,
+  "witnessState": "Door.Mk(false, 0z, \"a\", 2)",
+  "witnessSteps": [],
+  "witnessTrace": []
+ }
+}
+===== serve: modelCheck {"mode": "reach"}
+{
+ "error": {
+  "code": "MC001",
+  "message": "reach requires a predicate name"
+ },
+ "id": 55,
+ "ok": false
+}
+===== serve: modelCheck {"mode": "other"}
+{
+ "error": {
+  "code": "MC001",
+  "message": "Expected model check mode safety, reach, or always"
+ },
+ "id": 56,
+ "ok": false
+}
+===== serve: modelCheck {"maxDepth": -1}
+{
+ "error": {
+  "code": "MC001",
+  "message": "'maxDepth' expects an integer of at least 0"
+ },
+ "id": 57,
+ "ok": false
+}
+===== serve: modelCheck {"maxDepth": 1.5}
+{
+ "error": {
+  "code": "MC001",
+  "message": "'maxDepth' expects an integer of at least 0"
+ },
+ "id": 58,
+ "ok": false
+}
+===== serve: modelCheck {"exhaustive": 3}
+{
+ "error": {
+  "code": "MC001",
+  "message": "Expected a boolean for exhaustive."
+ },
+ "id": 59,
+ "ok": false
+}
+===== serve: modelCheck {"exhaustive": false, "maxDepth": 1}
+{
+ "id": 60,
+ "ok": true,
+ "result": {
+  "absorbingStates": 0,
+  "coverage": "sampled",
+  "depthLimit": 1,
+  "machine": "Door",
+  "maxDepthReached": 1,
+  "mode": "safety",
+  "passed": true,
+  "sampledActions": [
+   "rename",
+   "resize"
+  ],
+  "stateLimit": 200,
+  "statesExplored": 4,
+  "status": "pass",
+  "summary": "Checked 4 states and 18 transitions within the stated bounds.",
+  "transitionsExplored": 18,
+  "violationFrom": null,
+  "violationState": null,
+  "violationTrace": null,
+  "witnessState": null,
+  "witnessTrace": null
+ }
+}
+===== serve: modelCheck {"exhaustive": true, "maxDepth": 1}
+{
+ "error": {
+  "code": "MC001",
+  "message": "Choose either maxDepth or exhaustive."
+ },
+ "id": 61,
+ "ok": false
+}
+===== serve: modelCheck {"machine": "Window"}
+{
+ "error": {
+  "code": "MC001",
+  "message": "No verified 'machine' found named 'Window'. Available: Door"
+ },
+ "id": 62,
+ "ok": false
+}
+===== serve: modelReplay {"steps": [{"action": "push", "args": ["true"]}]}
+{
+ "id": 63,
+ "ok": true,
+ "result": {
+  "machine": "Door",
+  "state": "Door.Mk(true, 0z, \"a\", 2)",
+  "steps": [
+   {
+    "action": "push",
+    "args": [
+     "true"
+    ]
+   }
+  ]
+ }
+}
+===== serve: modelReplay {"steps": [{"action": "pull", "args": []}]}
+{
+ "error": {
+  "code": "MC002",
+  "message": "Step 1: Unknown action 'pull'"
+ },
+ "id": 64,
+ "ok": false
+}
+===== serve: loadSource {"source": "import Door.*"}
+{
+ "id": 65,
+ "ok": true,
+ "result": {
+  "axiomsUsed": [],
+  "declarations": [
+   "Unit",
+   "False",
+   "True",
+   "Bool",
+   "notBool",
+   "clone",
+   "andBool",
+   "orBool",
+   "Eq",
+   "Not",
+   "And",
+   "Or",
+   "not",
+   "and",
+   "or",
+   "Iff",
+   "Exists",
+   "Subset",
+   "Pair",
+   "Option",
+   "Either",
+   "absurd",
+   "eqSym",
+   "eqTrans",
+   "congrArg",
+   "cloneSame",
+   "notNotBool",
+   "andBoolTrueRight",
+   "andBoolFalseRight",
+   "andBoolComm",
+   "andBoolEqTrueLeft",
+   "andBoolEqTrueRight",
+   "andComm",
+   "orComm",
+   "modusPonens",
+   "contrapositive",
+   "doubleNegIntro",
+   "trueIsNotFalse",
+   "BigUInt",
+   "add",
+   "mul",
+   "sub",
+   "beq",
+   "ble",
+   "blt",
+   "Le",
+   "addZeroLeft",
+   "addZeroRight",
+   "addSuccRight",
+   "addComm",
+   "addAssoc",
+   "mulZeroLeft",
+   "mulZeroRight",
+   "mulOneLeft",
+   "mulOneRight",
+   "mulSuccRight",
+   "mulComm",
+   "mulDistribRight",
+   "mulAssoc",
+   "beqRefl",
+   "bleRefl",
+   "zeroNotSucc",
+   "succInjective",
+   "bleTotal",
+   "bleFalseToTrue",
+   "zeroLe",
+   "addCancelLeft",
+   "addCancelRight",
+   "beqToEq",
+   "eqToBeq",
+   "bleStepRightBigUInt",
+   "bleTransBigUInt",
+   "bleAntisymBigUInt",
+   "leRefl",
+   "leStepRight",
+   "leSuccMono",
+   "leToBle",
+   "bleToLe",
+   "leSuccInv",
+   "leSuccDown",
+   "leTrans",
+   "leAntisym",
+   "leZeroEq",
+   "leSuccZeroFalse",
+   "leSuccSelfFalse",
+   "leAddLeft",
+   "leAddRight",
+   "leAddBoth",
+   "leAddCancelLeft",
+   "leAddCancelRight",
+   "leAddIntroRight",
+   "leAddIntroLeft",
+   "leTransport",
+   "bleFalseToLeSucc",
+   "leSuccToBleFalse",
+   "bltFalseToLe",
+   "leToBltFalse",
+   "BinaryDigits",
+   "digitsValue",
+   "bigUIntLiteral",
+   "bigUIntLiteral_ensures",
+   "bigUIntToBigInt",
+   "DigitReader",
+   "readDigits",
+   "fromHighest",
+   "readAllDigits",
+   "bigIntToBigUInt",
+   "bigUIntToBigIntSucc",
+   "bigIntToBigUIntExample",
+   "bigIntToBigUIntNegative",
+   "bigUIntBigPlus",
+   "bigUIntBigTimes",
+   "bigUIntBigSucc",
+   "bigUIntBigNonNegative",
+   "digitsInteger",
+   "digitsToBig$private$BigUInt",
+   "bigUIntLiteralToBigInt",
+   "bleToBig$private$BigUInt",
+   "bleFalseToBig$private$BigUInt",
+   "bigUIntBigLe",
+   "bigUIntBigLeBack",
+   "bigUIntBigNotLe",
+   "bigUIntBigEq",
+   "bigUIntBigEqBack",
+   "bigUIntBigDiffers",
+   "beqFalseToDiffers",
+   "differsToBeqFalse",
+   "subBig$private$BigUInt",
+   "bigUIntBigMinus",
+   "List",
+   "length",
+   "append",
+   "reverse",
+   "map",
+   "filter",
+   "appendNilLeft",
+   "appendNilRight",
+   "appendAssoc",
+   "lengthAppend",
+   "lengthMap",
+   "lengthReverse",
+   "reverseAppend",
+   "reverseReverse",
+   "mapAppend",
+   "mapFusion",
+   "mapListItems",
+   "filterListItems",
+   "commutes",
+   "again",
+   "Door",
+   "Door_init",
+   "Door_Inv",
+   "Door_init_valid",
+   "Door_push",
+   "Door_push_preserves",
+   "Door_rename",
+   "Door_rename_preserves",
+   "Door_resize",
+   "Door_resize_preserves",
+   "Door_Action",
+   "Door_step",
+   "Door_step_preserves",
+   "Door_run",
+   "Door_run_preserves",
+   "Door_always_valid",
+   "Door$private$Door",
+   "Door$private$Door_init",
+   "Door$private$Door_Inv",
+   "Door$private$Door_init_valid",
+   "Door$private$Door_push",
+   "Door$private$Door_push_preserves",
+   "Door$private$Door_rename",
+   "Door$private$Door_rename_preserves",
+   "Door$private$Door_resize",
+   "Door$private$Door_resize_preserves",
+   "Door$private$Door_Action",
+   "Door$private$Door_step",
+   "Door$private$Door_step_preserves",
+   "Door$private$Door_run",
+   "Door$private$Door_run_preserves",
+   "Door$private$Door_always_valid"
+  ],
+  "directives": [],
+  "holes": [],
+  "isAxiomFree": true
+ }
+}
+===== serve: loadSource {"source": "def one: BigInt = { 1z }"}
+{
+ "id": 66,
+ "ok": true,
+ "result": {
+  "axiomsUsed": [],
+  "declarations": [
+   "Unit",
+   "False",
+   "True",
+   "Bool",
+   "notBool",
+   "clone",
+   "andBool",
+   "orBool",
+   "Eq",
+   "Not",
+   "And",
+   "Or",
+   "not",
+   "and",
+   "or",
+   "Iff",
+   "Exists",
+   "Subset",
+   "Pair",
+   "Option",
+   "Either",
+   "absurd",
+   "eqSym",
+   "eqTrans",
+   "congrArg",
+   "cloneSame",
+   "notNotBool",
+   "andBoolTrueRight",
+   "andBoolFalseRight",
+   "andBoolComm",
+   "andBoolEqTrueLeft",
+   "andBoolEqTrueRight",
+   "andComm",
+   "orComm",
+   "modusPonens",
+   "contrapositive",
+   "doubleNegIntro",
+   "trueIsNotFalse",
+   "BigUInt",
+   "add",
+   "mul",
+   "sub",
+   "beq",
+   "ble",
+   "blt",
+   "Le",
+   "addZeroLeft",
+   "addZeroRight",
+   "addSuccRight",
+   "addComm",
+   "addAssoc",
+   "mulZeroLeft",
+   "mulZeroRight",
+   "mulOneLeft",
+   "mulOneRight",
+   "mulSuccRight",
+   "mulComm",
+   "mulDistribRight",
+   "mulAssoc",
+   "beqRefl",
+   "bleRefl",
+   "zeroNotSucc",
+   "succInjective",
+   "bleTotal",
+   "bleFalseToTrue",
+   "zeroLe",
+   "addCancelLeft",
+   "addCancelRight",
+   "beqToEq",
+   "eqToBeq",
+   "bleStepRightBigUInt",
+   "bleTransBigUInt",
+   "bleAntisymBigUInt",
+   "leRefl",
+   "leStepRight",
+   "leSuccMono",
+   "leToBle",
+   "bleToLe",
+   "leSuccInv",
+   "leSuccDown",
+   "leTrans",
+   "leAntisym",
+   "leZeroEq",
+   "leSuccZeroFalse",
+   "leSuccSelfFalse",
+   "leAddLeft",
+   "leAddRight",
+   "leAddBoth",
+   "leAddCancelLeft",
+   "leAddCancelRight",
+   "leAddIntroRight",
+   "leAddIntroLeft",
+   "leTransport",
+   "bleFalseToLeSucc",
+   "leSuccToBleFalse",
+   "bltFalseToLe",
+   "leToBltFalse",
+   "BinaryDigits",
+   "digitsValue",
+   "bigUIntLiteral",
+   "bigUIntLiteral_ensures",
+   "bigUIntToBigInt",
+   "DigitReader",
+   "readDigits",
+   "fromHighest",
+   "readAllDigits",
+   "bigIntToBigUInt",
+   "bigUIntToBigIntSucc",
+   "bigIntToBigUIntExample",
+   "bigIntToBigUIntNegative",
+   "bigUIntBigPlus",
+   "bigUIntBigTimes",
+   "bigUIntBigSucc",
+   "bigUIntBigNonNegative",
+   "digitsInteger",
+   "digitsToBig$private$BigUInt",
+   "bigUIntLiteralToBigInt",
+   "bleToBig$private$BigUInt",
+   "bleFalseToBig$private$BigUInt",
+   "bigUIntBigLe",
+   "bigUIntBigLeBack",
+   "bigUIntBigNotLe",
+   "bigUIntBigEq",
+   "bigUIntBigEqBack",
+   "bigUIntBigDiffers",
+   "beqFalseToDiffers",
+   "differsToBeqFalse",
+   "subBig$private$BigUInt",
+   "bigUIntBigMinus",
+   "List",
+   "length",
+   "append",
+   "reverse",
+   "map",
+   "filter",
+   "appendNilLeft",
+   "appendNilRight",
+   "appendAssoc",
+   "lengthAppend",
+   "lengthMap",
+   "lengthReverse",
+   "reverseAppend",
+   "reverseReverse",
+   "mapAppend",
+   "mapFusion",
+   "mapListItems",
+   "filterListItems",
+   "commutes",
+   "again",
+   "Door",
+   "Door_init",
+   "Door_Inv",
+   "Door_init_valid",
+   "Door_push",
+   "Door_push_preserves",
+   "Door_rename",
+   "Door_rename_preserves",
+   "Door_resize",
+   "Door_resize_preserves",
+   "Door_Action",
+   "Door_step",
+   "Door_step_preserves",
+   "Door_run",
+   "Door_run_preserves",
+   "Door_always_valid",
+   "Door$private$Door",
+   "Door$private$Door_init",
+   "Door$private$Door_Inv",
+   "Door$private$Door_init_valid",
+   "Door$private$Door_push",
+   "Door$private$Door_push_preserves",
+   "Door$private$Door_rename",
+   "Door$private$Door_rename_preserves",
+   "Door$private$Door_resize",
+   "Door$private$Door_resize_preserves",
+   "Door$private$Door_Action",
+   "Door$private$Door_step",
+   "Door$private$Door_step_preserves",
+   "Door$private$Door_run",
+   "Door$private$Door_run_preserves",
+   "Door$private$Door_always_valid",
+   "one"
+  ],
+  "directives": [],
+  "holes": [],
+  "isAxiomFree": true
+ }
+}
+===== serve: loadSource {"source": "def two: BigInt = { one + 1z }\n#eval two"}
+{
+ "id": 67,
+ "ok": true,
+ "result": {
+  "axiomsUsed": [],
+  "declarations": [
+   "Unit",
+   "False",
+   "True",
+   "Bool",
+   "notBool",
+   "clone",
+   "andBool",
+   "orBool",
+   "Eq",
+   "Not",
+   "And",
+   "Or",
+   "not",
+   "and",
+   "or",
+   "Iff",
+   "Exists",
+   "Subset",
+   "Pair",
+   "Option",
+   "Either",
+   "absurd",
+   "eqSym",
+   "eqTrans",
+   "congrArg",
+   "cloneSame",
+   "notNotBool",
+   "andBoolTrueRight",
+   "andBoolFalseRight",
+   "andBoolComm",
+   "andBoolEqTrueLeft",
+   "andBoolEqTrueRight",
+   "andComm",
+   "orComm",
+   "modusPonens",
+   "contrapositive",
+   "doubleNegIntro",
+   "trueIsNotFalse",
+   "BigUInt",
+   "add",
+   "mul",
+   "sub",
+   "beq",
+   "ble",
+   "blt",
+   "Le",
+   "addZeroLeft",
+   "addZeroRight",
+   "addSuccRight",
+   "addComm",
+   "addAssoc",
+   "mulZeroLeft",
+   "mulZeroRight",
+   "mulOneLeft",
+   "mulOneRight",
+   "mulSuccRight",
+   "mulComm",
+   "mulDistribRight",
+   "mulAssoc",
+   "beqRefl",
+   "bleRefl",
+   "zeroNotSucc",
+   "succInjective",
+   "bleTotal",
+   "bleFalseToTrue",
+   "zeroLe",
+   "addCancelLeft",
+   "addCancelRight",
+   "beqToEq",
+   "eqToBeq",
+   "bleStepRightBigUInt",
+   "bleTransBigUInt",
+   "bleAntisymBigUInt",
+   "leRefl",
+   "leStepRight",
+   "leSuccMono",
+   "leToBle",
+   "bleToLe",
+   "leSuccInv",
+   "leSuccDown",
+   "leTrans",
+   "leAntisym",
+   "leZeroEq",
+   "leSuccZeroFalse",
+   "leSuccSelfFalse",
+   "leAddLeft",
+   "leAddRight",
+   "leAddBoth",
+   "leAddCancelLeft",
+   "leAddCancelRight",
+   "leAddIntroRight",
+   "leAddIntroLeft",
+   "leTransport",
+   "bleFalseToLeSucc",
+   "leSuccToBleFalse",
+   "bltFalseToLe",
+   "leToBltFalse",
+   "BinaryDigits",
+   "digitsValue",
+   "bigUIntLiteral",
+   "bigUIntLiteral_ensures",
+   "bigUIntToBigInt",
+   "DigitReader",
+   "readDigits",
+   "fromHighest",
+   "readAllDigits",
+   "bigIntToBigUInt",
+   "bigUIntToBigIntSucc",
+   "bigIntToBigUIntExample",
+   "bigIntToBigUIntNegative",
+   "bigUIntBigPlus",
+   "bigUIntBigTimes",
+   "bigUIntBigSucc",
+   "bigUIntBigNonNegative",
+   "digitsInteger",
+   "digitsToBig$private$BigUInt",
+   "bigUIntLiteralToBigInt",
+   "bleToBig$private$BigUInt",
+   "bleFalseToBig$private$BigUInt",
+   "bigUIntBigLe",
+   "bigUIntBigLeBack",
+   "bigUIntBigNotLe",
+   "bigUIntBigEq",
+   "bigUIntBigEqBack",
+   "bigUIntBigDiffers",
+   "beqFalseToDiffers",
+   "differsToBeqFalse",
+   "subBig$private$BigUInt",
+   "bigUIntBigMinus",
+   "List",
+   "length",
+   "append",
+   "reverse",
+   "map",
+   "filter",
+   "appendNilLeft",
+   "appendNilRight",
+   "appendAssoc",
+   "lengthAppend",
+   "lengthMap",
+   "lengthReverse",
+   "reverseAppend",
+   "reverseReverse",
+   "mapAppend",
+   "mapFusion",
+   "mapListItems",
+   "filterListItems",
+   "commutes",
+   "again",
+   "Door",
+   "Door_init",
+   "Door_Inv",
+   "Door_init_valid",
+   "Door_push",
+   "Door_push_preserves",
+   "Door_rename",
+   "Door_rename_preserves",
+   "Door_resize",
+   "Door_resize_preserves",
+   "Door_Action",
+   "Door_step",
+   "Door_step_preserves",
+   "Door_run",
+   "Door_run_preserves",
+   "Door_always_valid",
+   "Door$private$Door",
+   "Door$private$Door_init",
+   "Door$private$Door_Inv",
+   "Door$private$Door_init_valid",
+   "Door$private$Door_push",
+   "Door$private$Door_push_preserves",
+   "Door$private$Door_rename",
+   "Door$private$Door_rename_preserves",
+   "Door$private$Door_resize",
+   "Door$private$Door_resize_preserves",
+   "Door$private$Door_Action",
+   "Door$private$Door_step",
+   "Door$private$Door_step_preserves",
+   "Door$private$Door_run",
+   "Door$private$Door_run_preserves",
+   "Door$private$Door_always_valid",
+   "one",
+   "two"
+  ],
+  "directives": [
+   {
+    "directive": "eval",
+    "output": "2z",
+    "span": {
+     "endCol": 10,
+     "endLine": 2,
+     "file": "<session>",
+     "startCol": 1,
+     "startLine": 2
+    }
+   }
+  ],
+  "holes": [],
+  "isAxiomFree": true
+ }
+}
+===== serve: eval {"expr": "two"}
+{
+ "id": 68,
+ "ok": true,
+ "result": {
+  "type": "BigInt",
+  "value": "2z"
+ }
+}
+===== serve: loadSource {"source": "def one: BigInt = { 2z }"}
+{
+ "error": {
+  "code": "K001",
+  "message": "error[K001]: Duplicate declaration name 'one'\n  --> <session>:1:1\n    |\n  1 | def one: BigInt = { 2z }\n    | ^^^^^^^^^^^^^^^^^^^^^^^^\n"
+ },
+ "id": 69,
+ "ok": false
+}
+===== serve: envSummary {}
+{
+ "id": 70,
+ "ok": true,
+ "result": {
+  "axiomsUsed": [],
+  "definitions": [
+   "Door$private$Door_Inv",
+   "Door$private$Door_init",
+   "Door$private$Door_push",
+   "Door$private$Door_rename",
+   "Door$private$Door_resize",
+   "Door$private$Door_run",
+   "Door$private$Door_step",
+   "Door_Inv",
+   "Door_init",
+   "Door_push",
+   "Door_rename",
+   "Door_resize",
+   "Door_run",
+   "Door_step",
+   "Not",
+   "absurd",
+   "add",
+   "and",
+   "andBool",
+   "append",
+   "beq",
+   "bigIntToBigUInt",
+   "bigUIntLiteral",
+   "bigUIntToBigInt",
+   "ble",
+   "blt",
+   "clone",
+   "digitsInteger",
+   "digitsValue",
+   "filter",
+   "filterListItems",
+   "fromHighest",
+   "leSuccMono",
+   "leToBle",
+   "length",
+   "map",
+   "mapListItems",
+   "mul",
+   "not",
+   "notBool",
+   "one",
+   "or",
+   "orBool",
+   "readAllDigits",
+   "readDigits",
+   "reverse",
+   "sub",
+   "two"
+  ],
+  "inductives": [
+   "And",
+   "BigUInt",
+   "BinaryDigits",
+   "Bool",
+   "DigitReader",
+   "Door",
+   "Door$private$Door",
+   "Door$private$Door_Action",
+   "Door_Action",
+   "Either",
+   "Eq",
+   "Exists",
+   "False",
+   "Iff",
+   "Le",
+   "List",
+   "Option",
+   "Or",
+   "Pair",
+   "Subset",
+   "True",
+   "Unit"
+  ],
+  "isAxiomFree": true,
+  "properties": [
+   "Door$private$Door_always_valid",
+   "Door$private$Door_init_valid",
+   "Door$private$Door_push_preserves",
+   "Door$private$Door_rename_preserves",
+   "Door$private$Door_resize_preserves",
+   "Door$private$Door_run_preserves",
+   "Door$private$Door_step_preserves",
+   "Door_always_valid",
+   "Door_init_valid",
+   "Door_push_preserves",
+   "Door_rename_preserves",
+   "Door_resize_preserves",
+   "Door_run_preserves",
+   "Door_step_preserves",
+   "addAssoc",
+   "addCancelLeft",
+   "addCancelRight",
+   "addComm",
+   "addSuccRight",
+   "addZeroLeft",
+   "addZeroRight",
+   "again",
+   "andBoolComm",
+   "andBoolEqTrueLeft",
+   "andBoolEqTrueRight",
+   "andBoolFalseRight",
+   "andBoolTrueRight",
+   "andComm",
+   "appendAssoc",
+   "appendNilLeft",
+   "appendNilRight",
+   "beqFalseToDiffers",
+   "beqRefl",
+   "beqToEq",
+   "bigIntToBigUIntExample",
+   "bigIntToBigUIntNegative",
+   "bigUIntBigDiffers",
+   "bigUIntBigEq",
+   "bigUIntBigEqBack",
+   "bigUIntBigLe",
+   "bigUIntBigLeBack",
+   "bigUIntBigMinus",
+   "bigUIntBigNonNegative",
+   "bigUIntBigNotLe",
+   "bigUIntBigPlus",
+   "bigUIntBigSucc",
+   "bigUIntBigTimes",
+   "bigUIntLiteralToBigInt",
+   "bigUIntLiteral_ensures",
+   "bigUIntToBigIntSucc",
+   "bleAntisymBigUInt",
+   "bleFalseToBig$private$BigUInt",
+   "bleFalseToLeSucc",
+   "bleFalseToTrue",
+   "bleRefl",
+   "bleStepRightBigUInt",
+   "bleToBig$private$BigUInt",
+   "bleToLe",
+   "bleTotal",
+   "bleTransBigUInt",
+   "bltFalseToLe",
+   "cloneSame",
+   "commutes",
+   "congrArg",
+   "contrapositive",
+   "differsToBeqFalse",
+   "digitsToBig$private$BigUInt",
+   "doubleNegIntro",
+   "eqSym",
+   "eqToBeq",
+   "eqTrans",
+   "leAddBoth",
+   "leAddCancelLeft",
+   "leAddCancelRight",
+   "leAddIntroLeft",
+   "leAddIntroRight",
+   "leAddLeft",
+   "leAddRight",
+   "leAntisym",
+   "leRefl",
+   "leStepRight",
+   "leSuccDown",
+   "leSuccInv",
+   "leSuccSelfFalse",
+   "leSuccToBleFalse",
+   "leSuccZeroFalse",
+   "leToBltFalse",
+   "leTrans",
+   "leTransport",
+   "leZeroEq",
+   "lengthAppend",
+   "lengthMap",
+   "lengthReverse",
+   "mapAppend",
+   "mapFusion",
+   "modusPonens",
+   "mulAssoc",
+   "mulComm",
+   "mulDistribRight",
+   "mulOneLeft",
+   "mulOneRight",
+   "mulSuccRight",
+   "mulZeroLeft",
+   "mulZeroRight",
+   "notNotBool",
+   "orComm",
+   "reverseAppend",
+   "reverseReverse",
+   "subBig$private$BigUInt",
+   "succInjective",
+   "trueIsNotFalse",
+   "zeroLe",
+   "zeroNotSucc"
+  ]
+ }
+}
+===== repl: 
+Tautic v<version> — Sound Dependently-Typed Program Verifier (Scala 3 brace syntax)
+Type declarations (multi-line { ... } supported), #check, #eval, :load <file>, :env, :help, or :quit
+tautic> Commands:
+  :load <file.taut>       Load and verify a Tautic source file
+  :env                       List verified inductives, definitions, properties, and axioms
+  :reset                     Reset the environment
+  #check <expr>              Infer and display the type of an expression
+  #eval <expr>               Normalize and evaluate an expression via NbE
+  #print <name>              Print a declaration's type and body
+  #axioms <name>             Check whether a property is 100% axiom-free
+  :quit                      Exit the REPL
+
+tautic> Inductives (0): 
+Functions  (0): 
+Properties   (0): 
+Trust:     100% axiom-free!
+tautic> tautic> Unknown REPL command ':nothing'. Type :help for available commands.
+tautic> error[E001]: File not found: missing.taut
+
+tautic> Verified: Unit
+Verified: False
+Verified: True
+Verified: Bool
+Verified: notBool
+Verified: clone
+Verified: andBool
+Verified: orBool
+Verified: Eq
+Verified: Not
+Verified: And
+Verified: Or
+Verified: not
+Verified: and
+Verified: or
+Verified: Iff
+Verified: Exists
+Verified: Subset
+Verified: Pair
+Verified: Option
+Verified: Either
+Verified: absurd
+Verified: eqSym
+Verified: eqTrans
+Verified: congrArg
+Verified: cloneSame
+Verified: notNotBool
+Verified: andBoolTrueRight
+Verified: andBoolFalseRight
+Verified: andBoolComm
+Verified: andBoolEqTrueLeft
+Verified: andBoolEqTrueRight
+Verified: andComm
+Verified: orComm
+Verified: modusPonens
+Verified: contrapositive
+Verified: doubleNegIntro
+Verified: trueIsNotFalse
+tautic>      ...      ...      ...      ... Verified: a
+tautic> [#eval] 3z
+tautic> [#check] a : BigInt => BigInt
+tautic> error[E042]: Type mismatch
+  --> <repl>:1:17
+    |
+  1 | def b: Bool = { 1z }
+    |                 ^^
+  expected: Bool
+  found:    BigInt
+  hint:     First difference: expected 'Bool' vs found 'BigInt'
+
+tautic> Verified: p
+tautic> [#axioms] 'p' is 100% axiom-free and kernel-verified!
+tautic> Loaded and kernel-verified 'Door.taut' (165 total declarations).
+tautic> [#print] enum Door : Type { Mk }
+tautic> [#print] enum Eq : (A: Type) => A => A => Prop { Refl }
+tautic> Inductives (20): And, BigUInt, BinaryDigits, Bool, DigitReader, Door, Door_Action, Either, Eq, Exists, False, Iff, Le, List, Option, Or, Pair, Subset, True, Unit
+Functions  (40): Door_Inv, Door_init, Door_push, Door_rename, Door_resize, Door_run, Door_step, Not, a, absurd, add, and, andBool, append, beq, bigIntToBigUInt, bigUIntLiteral, bigUIntToBigInt, ble, blt, clone, digitsInteger, digitsValue, filter, filterListItems, fromHighest, leSuccMono, leToBle, length, map, mapListItems, mul, not, notBool, or, orBool, readAllDigits, readDigits, reverse, sub
+Properties   (105): Door_always_valid, Door_init_valid, Door_push_preserves, Door_rename_preserves, Door_resize_preserves, Door_run_preserves, Door_step_preserves, addAssoc, addCancelLeft, addCancelRight, addComm, addSuccRight, addZeroLeft, addZeroRight, andBoolComm, andBoolEqTrueLeft, andBoolEqTrueRight, andBoolFalseRight, andBoolTrueRight, andComm, appendAssoc, appendNilLeft, appendNilRight, beqFalseToDiffers, beqRefl, beqToEq, bigIntToBigUIntExample, bigIntToBigUIntNegative, bigUIntBigDiffers, bigUIntBigEq, bigUIntBigEqBack, bigUIntBigLe, bigUIntBigLeBack, bigUIntBigMinus, bigUIntBigNonNegative, bigUIntBigNotLe, bigUIntBigPlus, bigUIntBigSucc, bigUIntBigTimes, bigUIntLiteralToBigInt, bigUIntLiteral_ensures, bigUIntToBigIntSucc, bleAntisymBigUInt, bleFalseToBig$private$BigUInt, bleFalseToLeSucc, bleFalseToTrue, bleRefl, bleStepRightBigUInt, bleToBig$private$BigUInt, bleToLe, bleTotal, bleTransBigUInt, bltFalseToLe, cloneSame, congrArg, contrapositive, differsToBeqFalse, digitsToBig$private$BigUInt, doubleNegIntro, eqSym, eqToBeq, eqTrans, leAddBoth, leAddCancelLeft, leAddCancelRight, leAddIntroLeft, leAddIntroRight, leAddLeft, leAddRight, leAntisym, leRefl, leStepRight, leSuccDown, leSuccInv, leSuccSelfFalse, leSuccToBleFalse, leSuccZeroFalse, leToBltFalse, leTrans, leTransport, leZeroEq, lengthAppend, lengthMap, lengthReverse, mapAppend, mapFusion, modusPonens, mulAssoc, mulComm, mulDistribRight, mulOneLeft, mulOneRight, mulSuccRight, mulZeroLeft, mulZeroRight, notNotBool, orComm, p, reverseAppend, reverseReverse, subBig$private$BigUInt, succInjective, trueIsNotFalse, zeroLe, zeroNotSucc
+Trust:     100% axiom-free!
+tautic> Environment reset.
+tautic> error[E061]: Undefined identifier 'a'
+  --> <repl>:1:7
+    |
+  1 | #eval a(2z)
+    |       ^
+
+tautic> Verified: E
+tautic> [#eval] 1z
+tautic> 
+===== serve-machine: start
+==================================================================
+  Tautic Verified Machine (Door) running at: http://127.0.0.1:<port>
+  Source: Door.taut (strict=false, axiomFree=true)
+  Endpoints: GET /state, GET /spec, POST /action/<name>
+  Press Ctrl+C to stop.
+
+===== serve-machine: GET /state 
+200 application/json; charset=utf-8 [('access-control-allow-origin', '*')]
+{
+ "isAxiomFree": true,
+ "machine": "Door",
+ "ok": true,
+ "recentActions": [],
+ "state": {
+  "count": 0,
+  "name": "a",
+  "open": false,
+  "size": 2
+ },
+ "stepCount": 0
+}
+===== serve-machine: GET /spec 
+200 application/json; charset=utf-8 [('access-control-allow-origin', '*')]
+{
+ "actions": [
+  {
+   "endpoint": "/action/push",
+   "method": "POST",
+   "name": "push",
+   "params": [
+    {
+     "name": "hard",
+     "type": "Bool"
+    }
+   ]
+  },
+  {
+   "endpoint": "/action/rename",
+   "method": "POST",
+   "name": "rename",
+   "params": [
+    {
+     "name": "to",
+     "type": "String"
+    },
+    {
+     "name": "times",
+     "type": "BigInt"
+    }
+   ]
+  },
+  {
+   "endpoint": "/action/resize",
+   "method": "POST",
+   "name": "resize",
+   "params": [
+    {
+     "name": "size",
+     "type": "BigUInt"
+    }
+   ]
+  }
+ ],
+ "fields": [
+  {
+   "name": "open",
+   "type": "Bool"
+  },
+  {
+   "name": "count",
+   "type": "BigInt"
+  },
+  {
+   "name": "name",
+   "type": "String"
+  },
+  {
+   "name": "size",
+   "type": "BigUInt"
+  }
+ ],
+ "isAxiomFree": true,
+ "machine": "Door",
+ "ok": true,
+ "verifiedProperties": [
+  "Door_always_valid",
+  "Door_init_valid",
+  "Door_push_preserves",
+  "Door_rename_preserves",
+  "Door_resize_preserves",
+  "Door_run_preserves",
+  "Door_step_preserves"
+ ]
+}
+===== serve-machine: GET / 
+200 text/html; charset=utf-8 []
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Tautic Verified Machine: Door</title>
+<style>
+body { font-family: system-ui, sans-serif; max-width: 820px; margin: 2rem auto; padding: 0 1rem; background: #0f172a; color: #e2e8f0; }
+h1 { margin-bottom: 0.25rem; }
+.badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; background: #065f46; color: #a7f3d0; font-size: 0.85rem; }
+.card { background: #1e293b; border-radius: 10px; padding: 1rem 1.25rem; margin: 1rem 0; }
+pre { background: #020617; padding: 0.85rem; border-radius: 6px; overflow-x: auto; }
+button { background: #2563eb; color: white; border: none; padding: 0.45rem 0.9rem; border-radius: 6px; cursor: pointer; }
+input { background: #0f172a; color: #f8fafc; border: 1px solid #334155; padding: 0.4rem 0.6rem; border-radius: 6px; margin-right: 0.5rem; }
+</style>
+</head>
+<body>
+<h1>Verified Machine: Door</h1>
+<span class="badge">0-Axiom Kernel-Verified (Door_always_valid)</span>
+<div class="card"><h2>Current State</h2><pre id="state">Loading...</pre></div>
+<div class="card"><h2>Actions</h2><div id="actions"></div></div>
+<div class="card"><h2>Verified Properties</h2><pre id="props"></pre></div>
+<script>
+async function refresh() {
+  const st = await (await fetch('/state')).json();
+  document.getElementById('state').textContent = JSON.stringify(st.state, null, 2) + '\n// stepCount = ' + st.stepCount;
+}
+async function init() {
+  const spec = await (await fetch('/spec')).json();
+  document.getElementById('props').textContent = spec.verifiedProperties.join('\n');
+  const container = document.getElementById('actions');
+  spec.actions.forEach(a => {
+    const row = document.createElement('div');
+    row.style.margin = '0.5rem 0';
+    const inputs = {};
+    a.params.forEach(p => {
+      const inp = document.createElement('input');
+      inp.placeholder = p.name + ': ' + p.type;
+      row.appendChild(inp);
+      inputs[p.name] = inp;
+    });
+    const btn = document.createElement('button');
+    btn.textContent = a.name;
+    btn.onclick = async () => {
+      const payload = {};
+      Object.keys(inputs).forEach(k => payload[k] = inputs[k].value);
+      await fetch(a.endpoint, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+      await refresh();
+    };
+    row.appendChild(btn);
+    container.appendChild(row);
+  });
+  await refresh();
+}
+init();
+</script>
+</body>
+</html>
+===== serve-machine: POST /action/push {"hard": true}
+200 application/json; charset=utf-8 [('access-control-allow-origin', '*')]
+{
+ "action": "push",
+ "machine": "Door",
+ "ok": true,
+ "state": {
+  "count": 0,
+  "name": "a",
+  "open": true,
+  "size": 2
+ },
+ "stepCount": 1
+}
+===== serve-machine: POST /action/Push/?hard=0 
+200 application/json; charset=utf-8 [('access-control-allow-origin', '*')]
+{
+ "action": "push",
+ "machine": "Door",
+ "ok": true,
+ "state": {
+  "count": 0,
+  "name": "a",
+  "open": false,
+  "size": 2
+ },
+ "stepCount": 2
+}
+===== serve-machine: POST /action/push 
+400 application/json; charset=utf-8 [('access-control-allow-origin', '*')]
+{
+ "error": "Parameter 'hard': Missing or invalid Bool parameter (expected true/false)",
+ "ok": false
+}
+===== serve-machine: POST /action/pull 
+404 application/json; charset=utf-8 [('access-control-allow-origin', '*')]
+{
+ "error": "Unknown action 'pull'. Available: push, rename, resize",
+ "ok": false
+}
+===== serve-machine: POST /action/rename to=a%20b+c&times=3
+200 application/json; charset=utf-8 [('access-control-allow-origin', '*')]
+{
+ "action": "rename",
+ "machine": "Door",
+ "ok": true,
+ "state": {
+  "count": 0,
+  "name": "a b c",
+  "open": false,
+  "size": 2
+ },
+ "stepCount": 3
+}
+===== serve-machine: POST /action/rename {"to": "x", "times": "z"}
+400 application/json; charset=utf-8 [('access-control-allow-origin', '*')]
+{
+ "error": "Parameter 'times': Expected integer BigInt, got 'z'",
+ "ok": false
+}
+===== serve-machine: POST /action/resize {"size": 4}
+200 application/json; charset=utf-8 [('access-control-allow-origin', '*')]
+{
+ "action": "resize",
+ "machine": "Door",
+ "ok": true,
+ "state": {
+  "count": 0,
+  "name": "a b c",
+  "open": false,
+  "size": 5
+ },
+ "stepCount": 4
+}
+===== serve-machine: POST /action/resize?size=-1 
+400 application/json; charset=utf-8 [('access-control-allow-origin', '*')]
+{
+ "error": "Parameter 'size': BigUInt must be non-negative, got -1",
+ "ok": false
+}
+===== serve-machine: GET /state 
+200 application/json; charset=utf-8 [('access-control-allow-origin', '*')]
+{
+ "isAxiomFree": true,
+ "machine": "Door",
+ "ok": true,
+ "recentActions": [
+  {
+   "action": "push",
+   "state": {
+    "count": 0,
+    "name": "a",
+    "open": true,
+    "size": 2
+   },
+   "step": 1
+  },
+  {
+   "action": "push",
+   "state": {
+    "count": 0,
+    "name": "a",
+    "open": false,
+    "size": 2
+   },
+   "step": 2
+  },
+  {
+   "action": "rename",
+   "state": {
+    "count": 0,
+    "name": "a b c",
+    "open": false,
+    "size": 2
+   },
+   "step": 3
+  },
+  {
+   "action": "resize",
+   "state": {
+    "count": 0,
+    "name": "a b c",
+    "open": false,
+    "size": 5
+   },
+   "step": 4
+  }
+ ],
+ "state": {
+  "count": 0,
+  "name": "a b c",
+  "open": false,
+  "size": 5
+ },
+ "stepCount": 4
+}
+===== serve-machine missing: start
+No verified 'machine' found named 'Window'. Available: Door
+
+===== serve-web: start
+error[E002]: Cannot find module 'BigInt' in search paths: <dir>, <root>/stdlib
+  --> Site.taut:3:1
+    |
+  3 | import BigInt.*
+    | ^^^^^^
+
+
+===== serve-web wrong: start
+Definition 'app' must evaluate to a `WebApp[S]`, found: 1
+
+===== studio: start
+==================================================================
+  Tautic Studio is running at: http://localhost:<port>
+  Features: Live Kernel Infoview | Interactive Proof Tree | Kindful Docs
+  Press Ctrl+C to stop.
+
+===== studio: GET / 
+200 text/html; charset=utf-8 [('cache-control', 'no-store')]
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tautic Studio</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/styles.css" /
+===== studio: GET /app.js 
+200 application/javascript; charset=utf-8 [('cache-control', 'no-store')]
+(() => {
+  const state = {
+    lang: "en",
+    examples: [],
+    docs: [],
+    activeDocId: null,
+    symbols: [],
+    proverSessionId: null,
+    proverNodes: [],
+    activeProverStateId: null,
+    activeFile: "Showcase.taut"
+  };
+
+  const I18N = {
+    en: {
+      tabEditor: "Editor & Infoview",
+   
+===== studio: GET /styles.css 
+200 text/css; charset=utf-8 [('cache-control', 'no-store')]
+:root,
+[data-theme="light"] {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f7f8fa;
+  --border: #d8dee4;
+  --border-subtle: #e8ecf0;
+  --text: #1f2328;
+  --muted: #59636e;
+  --accent: #1b4b7a;
+  --accent-hover: #133659;
+  --accent-subtle: #eef4fa;
+  --jade: #1a5e32;
+  --jade-bg: #eef7f1;
+  
+===== studio: GET /favicon.svg 
+200 image/svg+xml; charset=utf-8 [('cache-control', 'no-store')]
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Tautic">
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="#1b4b7a"/>
+  <rect x="5" y="5" width="54" height="54" rx="9" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.
+===== studio: GET /other 
+404 text/plain; charset=utf-8 [('cache-control', 'no-store')]
+Not found
+===== studio: GET /api/examples 
+200 application/json; charset=utf-8 [('cache-control', 'no-store')]
+{
+ "examples": [
+  {
+   "category": "Examples",
+   "code": "object BeginnerTour {\n  import Prelude.*\n  import List.*\n  import String.*\n  import Result.*\n  import AppIO.*\n\n  // =========================================================================\n  // Tautic Beginner's Tour — Learn Verifi
+===== studio: POST /api/examples 
+405 application/json; charset=utf-8 [('cache-control', 'no-store')]
+{
+ "error": "Use GET",
+ "ok": false
+}
+===== studio: GET /api/docs 
+200 application/json; charset=utf-8 [('cache-control', 'no-store')]
+{
+ "docs": [
+  {
+   "id": "tutorial",
+   "markdown": "# Beginner's Tour: Your First 15 Minutes with Tautic\n\nWelcome to **Tautic** — a practical programming language and program verifier written in whitespace-insensitive Scala 3 brace syntax.\n\nYou do **not** need a background in type theory or fo
+===== studio: GET /api/docs?lang=ja 
+200 application/json; charset=utf-8 [('cache-control', 'no-store')]
+{
+ "docs": [
+  {
+   "id": "tutorial",
+   "markdown": "# Tautic 入門ツアー：最初の 15 分でわかるプログラムと検証\n\n**Tautic** へようこそ。Tautic は、インデント非依存の Scala 3 ブレース構文で実用的なプログラムを書き、小規模な信頼カーネル（Trusted Kernel）で仕様を形式検証できるプログラミング言語・プログラム検証器です。\n\n型理論や形式手法の事前知識は **不要** です。Scala・TypeScript・Rust・Kotlin・Java などの経験があれば、この 15 分ツアーです
+===== studio: POST /api/check {
+400 application/json; charset=utf-8 [('cache-control', 'no-store')]
+{
+ "error": "Expected '\"' at offset 1",
+ "ok": false
+}
+===== studio: POST /api/check {"source": "import Prelude.*\nimport BigUInt.*\ndef twice(n: BigUInt): BigUInt = { n + n }\nproperty
+200 application/json; charset=utf-8 [('cache-control', 'no-store')]
+{
+ "diagnostics": [
+  {
+   "code": "T002",
+   "message": "Cannot apply 'intro': goal 'twice(a) === a + a' is not a function or forall type",
+   "severity": "error",
+   "span": {
+    "endCol": 78,
+    "endLine": 5,
+    "file": "Playground.taut",
+    "startCol": 66,
+    "startLine": 5
+   }
+  }
+ ],
+ "formattedError": "error[T002]: Cannot apply 'intro': goal 'twice(a) === a + a' is not a function or forall type\n  --> Playground.taut:5:66\n    |\n  5 | property step(a: BigUInt, b: BigUInt): twice(a) === a + a = by { intros(a, b); ?inner }\n    |                                                                  ^^^^^^^^^^^^\n",
+ "kindHint": "Tip: You can replace an unfinished proof step with `?help` to inspect the exact hypotheses, goal type, and suggested tactics.",
+ "ok": false
+}
+===== studio: POST /api/check {"source": "import Prelude.*\ndef a: BigInt = { true }"}
+200 application/json; charset=utf-8 [('cache-control', 'no-store')]
+{
+ "diagnostics": [
+  {
+   "ai": {
+    "diffExpected": "BigInt",
+    "diffFound": "Bool"
+   },
+   "code": "E042",
+   "expected": "BigInt",
+   "found": "Bool",
+   "hint": "First difference: expected 'BigInt' vs found 'Bool'",
+   "message": "Type mismatch",
+   "severity": "error",
+   "span": {
+    "endCol": 23,
+    "endLine": 2,
+    "file": "Playground.taut",
+    "startCol": 19,
+    "startLine": 2
+   }
+  }
+ ],
+ "formattedError": "error[E042]: Type mismatch\n  --> Playground.taut:2:19\n    |\n  2 | def a: BigInt = { true }\n    |                   ^^^^\n  expected: BigInt\n  found:    Bool\n  hint:     First difference: expected 'BigInt' vs found 'Bool'\n",
+ "kindHint": "Type mismatch: check the expected vs found types above. For equalities, try `simp`, `arith`, or `rewrite(...)`.",
+ "ok": false
+}
+===== studio: POST /api/check {"source": "import Prelude.*\nimport BigUInt.*\ndef twice(n: BigUInt): BigUInt = { n + n }\nproperty
+200 application/json; charset=utf-8 [('cache-control', 'no-store')]
+{
+ "diagnostics": [
+  {
+   "code": "H001",
+   "message": "Proof hole ?easy:\nGoal #0 (easy):\n  x : BigInt\n  ----------------------------------------\n  ⊢ x + 0z === x\n",
+   "severity": "info",
+   "span": {
+    "endCol": 52,
+    "endLine": 4,
+    "file": "Playground.taut",
+    "startCol": 47,
+    "startLine": 4
+   }
+  }
+ ],
+ "formattedError": "info[H001]: Proof hole ?easy:\nGoal #0 (easy):\n  x : BigInt\n  ----------------------------------------\n  ⊢ x + 0z === x\n\n  --> Playground.taut:4:47\n    |\n  4 | property easy(x: BigInt): x + 0z === x = by { ?easy }\n    |                                               ^^^^^\n",
+ "kindHint": "Tip: You can replace an unfinished proof step with `?help` to inspect the exact hypotheses, goal type, and suggested tactics.",
+ "ok": false
+}
+===== studio: POST /api/check {"source": "import Prelude.*\nimport BigUInt.*\nimport List.*\nmachine Door {\n  state { open: Bool 
+200 application/json; charset=utf-8 [('cache-control', 'no-store')]
+{
+ "axiomsUsed": [],
+ "directives": [],
+ "hasHoles": false,
+ "holes": [],
+ "isAxiomFree": true,
+ "ok": true,
+ "stats": {
+  "functions": 39,
+  "inductives": 20,
+  "properties": 104
+ },
+ "symbols": [
+  {
+   "kind": "enum",
+   "name": "And",
+   "sort": "Prop",
+   "type": "Prop => Prop => Prop"
+  },
+  {
+   "kind": "enum",
+   "name": "BigUInt",
+   "sort": "Type",
+   "type": "Type"
+  },
+  {
+   "kind": "enum",
+   "name": "BinaryDigits",
+   "sort": "Type",
+   "type": "Type"
+  },
+  {
+   "kind": "enum",
+   "name": "Bool",
+   "sort": "Type",
+   "type": "Type"
+  },
+  {
+   "kind": "enum",
+   "name": "DigitReader",
+   "sort": "Type",
+   "type": "Type"
+  },
+  {
+   "kind": "enum",
+   "name": "Door",
+   "sort": "Type",
+   "type": "Type"
+  },
+  {
+   "kind": "enum",
+   "name": "Door_Action",
+   "sort": "Type",
+   "type": "Type"
+  },
+  {
+   "kind": "enum",
+   "name": "Either",
+   "sort": "Type",
+   "type": "Type => Type => Type"
+  },
+  {
+   "kind": "enum",
+   "name": "Eq",
+   "sort": "Prop",
+   "type": "(A: Type) => A => A => Prop"
+  },
+  {
+   "kind": "enum",
+   "name": "Exists",
+   "sort": "Prop",
+   "type": "(Domain: Type) => (Domain => Prop) => Prop"
+  },
+  {
+   "kind": "enum",
+   "name": "False",
+   "sort": "Prop",
+   "type": "Prop"
+  },
+  {
+   "kind": "enum",
+   "name": "Iff",
+   "sort": "Prop",
+   "type": "Prop => Prop => Prop"
+  },
+  {
+   "kind": "enum",
+   "name": "Le",
+   "sort": "Prop",
+   "type": "BigUInt => BigUInt => Prop"
+  },
+  {
+   "kind": "enum",
+   "name": "List",
+   "sort": "Type",
+   "type": "Type => Type"
+  },
+  {
+   "kind": "enum",
+   "name": "Option",
+   "sort": "Type",
+   "type": "Type => Type"
+  },
+  {
+   "kind": "enum",
+   "name": "Or",
+   "sort": "Prop",
+   "type": "Prop => Prop => Prop"
+  },
+  {
+   "kind": "enum",
+   "name": "Pair",
+   "sort": "Type",
+   "type": "Type => Type => Type"
+  },
+  {
+   "kind": "enum",
+   "name": "Subset",
+   "sort": "Type",
+   "type": "(Domain: Type) => (Domain => Prop) => Type"
+  },
+  {
+   "kind": "enum",
+   "name": "True",
+   "sort": "Prop",
+   "type": "Prop"
+  },
+  {
+   "kind": "enum",
+   "name": "Unit",
+   "sort": "Type",
+   "type": "Type"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "Door_Inv",
+   "type": "Door => Prop"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "Door_always_valid",
+   "type": "(acts: List[Door_Action]) => Door_Inv(Door_run(acts, Door_init))"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "Door_init",
+   "type": "Door"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "Door_init_valid",
+   "type": "Door_Inv(Door_init)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "Door_push",
+   "type": "Door => Bool => Door"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "Door_push_preserves",
+   "type": "(state: Door) => (hard: Bool) => Door_Inv(state) => Door_Inv(Door_push(state, hard))"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "Door_rename",
+   "type": "Door => String => BigInt => Door"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "Door_rename_preserves",
+   "type": "(state: Door) => (to: String) => (times: BigInt) => Door_Inv(state) => Door_Inv(Door_rename(state, to, times))"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "Door_resize",
+   "type": "Door => BigUInt => Door"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "Door_resize_preserves",
+   "type": "(state: Door) => (size: BigUInt) => Door_Inv(state) => Door_Inv(Door_resize(state, size))"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "Door_run",
+   "type": "List[Door_Action] => Door => Door"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "Door_run_preserves",
+   "type": "(acts: List[Door_Action]) => (state: Door) => Door_Inv(state) => Door_Inv(Door_run(acts, state))"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "Door_step",
+   "type": "Door => Door_Action => Door"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "Door_step_preserves",
+   "type": "(state: Door) => (act: Door_Action) => Door_Inv(state) => Door_Inv(Door_step(state, act))"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "Not",
+   "type": "Prop => Prop"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "absurd",
+   "type": "(Result: Type) => False => Result"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "add",
+   "type": "BigUInt => BigUInt => BigUInt"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "addAssoc",
+   "type": "(first: BigUInt) => (second: BigUInt) => (third: BigUInt) => first + second + third === first + (second + third)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "addCancelLeft",
+   "type": "(offset: BigUInt) => (left: BigUInt) => (right: BigUInt) => offset + left === offset + right => left === right"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "addCancelRight",
+   "type": "(left: BigUInt) => (right: BigUInt) => (offset: BigUInt) => left + offset === right + offset => left === right"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "addComm",
+   "type": "(left: BigUInt) => (right: BigUInt) => left + right === right + left"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "addSuccRight",
+   "type": "(left: BigUInt) => (right: BigUInt) => left + BigUInt.Succ(right) === BigUInt.Succ(left + right)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "addZeroLeft",
+   "type": "(value: BigUInt) => 0 + value === value"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "addZeroRight",
+   "type": "(value: BigUInt) => value + 0 === value"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "and",
+   "type": "Prop => Prop => Prop"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "andBool",
+   "type": "Bool => Bool => Bool"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "andBoolComm",
+   "type": "(left: Bool) => (right: Bool) => (left && right) === (right && left)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "andBoolEqTrueLeft",
+   "type": "(left: Bool) => (right: Bool) => (left && right) === true => left === true"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "andBoolEqTrueRight",
+   "type": "(left: Bool) => (right: Bool) => (left && right) === true => right === true"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "andBoolFalseRight",
+   "type": "(value: Bool) => (value && false) === false"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "andBoolTrueRight",
+   "type": "(value: Bool) => (value && true) === value"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "andComm",
+   "type": "(left: Prop) => (right: Prop) => and(left, right) => and(right, left)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "append",
+   "type": "(Element: Type) => List[Element] => List[Element] => List[Element]"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "appendAssoc",
+   "type": "(Element: Type) => (first: List[Element]) => (second: List[Element]) => (third: List[Element]) => (first ++ second) ++ third === first ++ second ++ third"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "appendNilLeft",
+   "type": "(Element: Type) => (items: List[Element]) => [] ++ items === items"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "appendNilRight",
+   "type": "(Element: Type) => (items: List[Element]) => items ++ [] === items"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "beq",
+   "type": "BigUInt => BigUInt => Bool"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "beqFalseToDiffers",
+   "type": "(a: BigUInt) => (b: BigUInt) => (a == b) === false => ~(a === b)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "beqRefl",
+   "type": "(value: BigUInt) => (value == value) === true"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "beqToEq",
+   "type": "(left: BigUInt) => (right: BigUInt) => (left == right) === true => left === right"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "bigIntToBigUInt",
+   "type": "BigInt => BigUInt"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bigIntToBigUIntExample",
+   "type": "bigIntToBigUInt(37z) === 37"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bigIntToBigUIntNegative",
+   "type": "bigIntToBigUInt(-5z) === 0"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bigUIntBigDiffers",
+   "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => ~(a === b) => (x < y) === true or (y < x) === true"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bigUIntBigEq",
+   "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => a === b => x === y"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bigUIntBigEqBack",
+   "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => x === y => a === b"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bigUIntBigLe",
+   "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => Le(a, b) => (x <= y) === true"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bigUIntBigLeBack",
+   "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => (x <= y) === true => Le(a, b)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bigUIntBigMinus",
+   "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => and((y <= x) === true, bigUIntToBigInt(a - b) === x - y) or and((x < y) === true, bigUIntToBigInt(a - b) === 0z)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bigUIntBigNonNegative",
+   "type": "(a: BigUInt) => (0z <= bigUIntToBigInt(a)) === true"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bigUIntBigNotLe",
+   "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => ~Le(a, b) => (y < x) === true"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bigUIntBigPlus",
+   "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => bigUIntToBigInt(a + b) === x + y"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bigUIntBigSucc",
+   "type": "(a: BigUInt) => (x: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(BigUInt.Succ(a)) === x + 1z"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bigUIntBigTimes",
+   "type": "(a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => bigUIntToBigInt(a * b) === x * y"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "bigUIntLiteral",
+   "type": "BinaryDigits => BigUInt"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bigUIntLiteralToBigInt",
+   "type": "(digits: BinaryDigits) => bigUIntToBigInt(bigUIntLiteral(digits)) === digitsInteger(digits)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bigUIntLiteral_ensures",
+   "type": "(digits: BinaryDigits) => bigUIntLiteral(digits) === digitsValue(digits)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "bigUIntToBigInt",
+   "type": "BigUInt => BigInt"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "bigUIntToBigIntSucc",
+   "type": "(n: BigUInt) => bigUIntToBigInt(BigUInt.Succ(n)) === bigUIntToBigInt(n) + 1z"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "ble",
+   "type": "BigUInt => BigUInt => Bool"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bleAntisymBigUInt",
+   "type": "(left: BigUInt) => (right: BigUInt) => (left <= right) === true => (right <= left) === true => left === right"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bleFalseToBig$private$BigUInt",
+   "type": "(a: BigUInt) => (b: BigUInt) => (a <= b) === false => (bigUIntToBigInt(b) < bigUIntToBigInt(a)) === true"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bleFalseToLeSucc",
+   "type": "(left: BigUInt) => (right: BigUInt) => (left <= right) === false => Le(BigUInt.Succ(right), left)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bleFalseToTrue",
+   "type": "(left: BigUInt) => (right: BigUInt) => (left <= right) === false => (right <= left) === true"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "bleRefl",
+   "type": "(value: BigUInt) => (value <= value) === true"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bleStepRightBigUInt",
+   "type": "(lower: BigUInt) => (upper: BigUInt) => (lower <= upper) === true => (lower <= BigUInt.Succ(upper)) === true"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bleToBig$private$BigUInt",
+   "type": "(a: BigUInt) => (b: BigUInt) => (a <= b) === true => (bigUIntToBigInt(a) <= bigUIntToBigInt(b)) === true"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bleToLe",
+   "type": "(left: BigUInt) => (right: BigUInt) => (left <= right) === true => Le(left, right)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bleTotal",
+   "type": "(left: BigUInt) => (right: BigUInt) => or((left <= right) === true, (right <= left) === true)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bleTransBigUInt",
+   "type": "(first: BigUInt) => (second: BigUInt) => (third: BigUInt) => (first <= second) === true => (second <= third) === true => (first <= third) === true"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "blt",
+   "type": "BigUInt => BigUInt => Bool"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "bltFalseToLe",
+   "type": "(left: BigUInt) => (right: BigUInt) => (left < right) === false => Le(right, left)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "clone",
+   "type": "(A: Type) => A => A"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "cloneSame",
+   "type": "(A: Type) => (value: A) => clone(A, value) === value"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "congrArg",
+   "type": "(Input: Type) => (Output: Type) => (function: Input => Output) => (left: Input) => (right: Input) => left === right => function(left) === function(right)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "contrapositive",
+   "type": "(premise: Prop) => (conclusion: Prop) => (premise => conclusion) => not(conclusion) => not(premise)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "differsToBeqFalse",
+   "type": "(a: BigUInt) => (b: BigUInt) => ~(a === b) => (a == b) === false"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "digitsInteger",
+   "type": "BinaryDigits => BigInt"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "digitsToBig$private$BigUInt",
+   "type": "(digits: BinaryDigits) => bigUIntToBigInt(digitsValue(digits)) === digitsInteger(digits)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "digitsValue",
+   "type": "BinaryDigits => BigUInt"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "doubleNegIntro",
+   "type": "(proposition: Prop) => proposition => not(not(proposition))"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "eqSym",
+   "type": "(Element: Type) => (left: Element) => (right: Element) => left === right => right === left"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "eqToBeq",
+   "type": "(left: BigUInt) => (right: BigUInt) => left === right => (left == right) === true"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "eqTrans",
+   "type": "(Element: Type) => (first: Element) => (second: Element) => (third: Element) => first === second => second === third => first === third"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "filter",
+   "type": "(Element: Type) => (Element => Bool) => List[Element] => List[Element]"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "filterListItems",
+   "type": "(A: Type) => List[A] => (A => Bool) => List[A]"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "fromHighest",
+   "type": "BinaryDigits => BigUInt => BigUInt"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leAddBoth",
+   "type": "(a: BigUInt) => (b: BigUInt) => (c: BigUInt) => (d: BigUInt) => Le(a, b) => Le(c, d) => Le(a + c, b + d)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leAddCancelLeft",
+   "type": "(offset: BigUInt) => (lower: BigUInt) => (upper: BigUInt) => Le(offset + lower, offset + upper) => Le(lower, upper)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leAddCancelRight",
+   "type": "(lower: BigUInt) => (upper: BigUInt) => (offset: BigUInt) => Le(lower + offset, upper + offset) => Le(lower, upper)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leAddIntroLeft",
+   "type": "(extra: BigUInt) => (base: BigUInt) => Le(base, extra + base)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leAddIntroRight",
+   "type": "(base: BigUInt) => (extra: BigUInt) => Le(base, base + extra)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leAddLeft",
+   "type": "(offset: BigUInt) => (lower: BigUInt) => (upper: BigUInt) => Le(lower, upper) => Le(offset + lower, offset + upper)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leAddRight",
+   "type": "(lower: BigUInt) => (upper: BigUInt) => (offset: BigUInt) => Le(lower, upper) => Le(lower + offset, upper + offset)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leAntisym",
+   "type": "(left: BigUInt) => (right: BigUInt) => Le(left, right) => Le(right, left) => left === right"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leRefl",
+   "type": "(value: BigUInt) => Le(value, value)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leStepRight",
+   "type": "(lower: BigUInt) => (upper: BigUInt) => Le(lower, upper) => Le(lower, BigUInt.Succ(upper))"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leSuccDown",
+   "type": "(lower: BigUInt) => (upper: BigUInt) => Le(BigUInt.Succ(lower), upper) => Le(lower, upper)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leSuccInv",
+   "type": "(lower: BigUInt) => (upper: BigUInt) => Le(BigUInt.Succ(lower), BigUInt.Succ(upper)) => Le(lower, upper)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "leSuccMono",
+   "type": "(lower: BigUInt) => (upper: BigUInt) => Le(lower, upper) => Le(BigUInt.Succ(lower), BigUInt.Succ(upper))"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leSuccSelfFalse",
+   "type": "(value: BigUInt) => Le(BigUInt.Succ(value), value) => False"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leSuccToBleFalse",
+   "type": "(lower: BigUInt) => (upper: BigUInt) => Le(BigUInt.Succ(upper), lower) => (lower <= upper) === false"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leSuccZeroFalse",
+   "type": "(value: BigUInt) => Le(BigUInt.Succ(value), 0) => False"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "leToBle",
+   "type": "(lower: BigUInt) => (upper: BigUInt) => Le(lower, upper) => (lower <= upper) === true"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leToBltFalse",
+   "type": "(lower: BigUInt) => (upper: BigUInt) => Le(upper, lower) => (lower < upper) === false"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leTrans",
+   "type": "(first: BigUInt) => (second: BigUInt) => (third: BigUInt) => Le(first, second) => Le(second, third) => Le(first, third)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leTransport",
+   "type": "(a1: BigUInt) => (a2: BigUInt) => (b1: BigUInt) => (b2: BigUInt) => a1 === a2 => b1 === b2 => Le(a1, b1) => Le(a2, b2)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "leZeroEq",
+   "type": "(value: BigUInt) => Le(value, 0) => value === 0"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "length",
+   "type": "(Element: Type) => List[Element] => BigUInt"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "lengthAppend",
+   "type": "(Element: Type) => (left: List[Element]) => (right: List[Element]) => length(left ++ right) === length(left) + length(right)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "lengthMap",
+   "type": "(Input: Type) => (Output: Type) => (transform: Input => Output) => (items: List[Input]) => length(map(transform, items)) === length(items)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "lengthReverse",
+   "type": "(Element: Type) => (items: List[Element]) => length(reverse(items)) === length(items)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "map",
+   "type": "(Input: Type) => (Output: Type) => (Input => Output) => List[Input] => List[Output]"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "mapAppend",
+   "type": "(Input: Type) => (Output: Type) => (transform: Input => Output) => (left: List[Input]) => (right: List[Input]) => map(transform, left ++ right) === map(transform, left) ++ map(transform, right)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "mapFusion",
+   "type": "(First: Type) => (Second: Type) => (Third: Type) => (outerFn: Second => Third) => (innerFn: First => Second) => (items: List[First]) => map(outerFn, map(innerFn, items)) === map((elem: First) => outerFn(innerFn(elem)), items)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "mapListItems",
+   "type": "(A: Type) => (B: Type) => List[A] => (A => B) => List[B]"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "modusPonens",
+   "type": "(premise: Prop) => (conclusion: Prop) => premise => (premise => conclusion) => conclusion"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "mul",
+   "type": "BigUInt => BigUInt => BigUInt"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "mulAssoc",
+   "type": "(first: BigUInt) => (second: BigUInt) => (third: BigUInt) => first * second * third === first * (second * third)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "mulComm",
+   "type": "(left: BigUInt) => (right: BigUInt) => left * right === right * left"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "mulDistribRight",
+   "type": "(first: BigUInt) => (second: BigUInt) => (factor: BigUInt) => (first + second) * factor === first * factor + second * factor"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "mulOneLeft",
+   "type": "(value: BigUInt) => 1 * value === value"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "mulOneRight",
+   "type": "(value: BigUInt) => value * 1 === value"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "mulSuccRight",
+   "type": "(left: BigUInt) => (right: BigUInt) => left * BigUInt.Succ(right) === left + left * right"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "mulZeroLeft",
+   "type": "(value: BigUInt) => 0 * value === 0"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "mulZeroRight",
+   "type": "(value: BigUInt) => value * 0 === 0"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "not",
+   "type": "Prop => Prop"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "notBool",
+   "type": "Bool => Bool"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "notNotBool",
+   "type": "(value: Bool) => !!value === value"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "or",
+   "type": "Prop => Prop => Prop"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "orBool",
+   "type": "Bool => Bool => Bool"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "orComm",
+   "type": "(left: Prop) => (right: Prop) => or(left, right) => or(right, left)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "readAllDigits",
+   "type": "BigUInt => BigUInt => DigitReader => DigitReader"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "readDigits",
+   "type": "BigUInt => DigitReader => DigitReader"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "reverse",
+   "type": "(Element: Type) => List[Element] => List[Element]"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "reverseAppend",
+   "type": "(Element: Type) => (left: List[Element]) => (right: List[Element]) => reverse(left ++ right) === reverse(right) ++ reverse(left)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": true,
+   "kind": "property",
+   "name": "reverseReverse",
+   "type": "(Element: Type) => (items: List[Element]) => reverse(reverse(items)) === items"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "def",
+   "name": "sub",
+   "type": "BigUInt => BigUInt => BigUInt"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "subBig$private$BigUInt",
+   "type": "(a: BigUInt) => (b: BigUInt) => and((bigUIntToBigInt(b) <= bigUIntToBigInt(a)) === true, bigUIntToBigInt(a - b) === bigUIntToBigInt(a) - bigUIntToBigInt(b)) or and((bigUIntToBigInt(a) < bigUIntToBigInt(b)) === true, bigUIntToBigInt(a - b) === 0z)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "succInjective",
+   "type": "(left: BigUInt) => (right: BigUInt) => BigUInt.Succ(left) === BigUInt.Succ(right) => left === right"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "trueIsNotFalse",
+   "type": "~(true === false)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "zeroLe",
+   "type": "(upper: BigUInt) => Le(0, upper)"
+  },
+  {
+   "isAxiomFree": true,
+   "isSimp": false,
+   "kind": "property",
+   "name": "zeroNotSucc",
+   "type": "(value: BigUInt) => ~(0 === BigUInt.Succ(value))"
+  }
+ ]
+}
+===== studio: POST /api/infoview {"source": "import Prelude.*\nimport BigUInt.*\ndef twice(n: BigUInt): BigUInt = { n + n }\nproperty
+200 application/json; charset=utf-8 [('cache-control', 'no-store')]
+{
+ "derivation": [
+  {
+   "introduced": [],
+   "label": "step",
+   "parent": -1,
+   "rule": "intro a, b",
+   "span": {
+    "endCol": 78,
+    "endLine": 5,
+    "file": "Playground.taut",
+    "startCol": 66,
+    "startLine": 5
+   },
+   "status": "failed",
+   "symbol": "",
+   "target": "twice(a) === a + a"
+  }
+ ],
+ "diagnostic": "T002  Cannot apply 'intro': goal 'twice(a) === a + a' is not a function or forall type",
+ "goals": [
+  {
+   "goalId": 0,
+   "goalShape": "equality",
+   "hypotheses": [
+    {
+     "name": "a",
+     "type": "BigUInt"
+    },
+    {
+     "name": "b",
+     "type": "BigUInt"
+    }
+   ],
+   "label": "step",
+   "normalizedTarget": "a + a === a + a",
+   "target": "twice(a) === a + a"
+  }
+ ],
+ "moves": [],
+ "phase": "Failed tactic",
+ "provisional": false,
+ "remaining": null,
+ "selected": -1,
+ "suggestions": [
+  {
+   "confidence": 0.99,
+   "rationale": "Closes the goal immediately via refl, True, assumption, or contradiction",
+   "tactic": "trivial"
+  },
+  {
+   "confidence": 0.97,
+   "rationale": "Closes linear BigUInt arithmetic / inequality goal automatically (0 axioms)",
+   "tactic": "omega"
+  },
+  {
+   "confidence": 0.96,
+   "rationale": "Closes equality / contradiction goal via congruence closure (0 axioms)",
+   "tactic": "cc"
+  },
+  {
+   "confidence": 0.96,
+   "rationale": "Closes BigUInt algebraic equality automatically via semiring normalization",
+   "tactic": "arith"
+  },
+  {
+   "confidence": 0.95,
+   "rationale": "Closes intuitionistic propositional tautology automatically (0 axioms)",
+   "tactic": "tauto"
+  }
+ ]
+}
+===== studio: POST /api/infoview {"source": "import Prelude.*\nimport BigUInt.*\ndef twice(n: BigUInt): BigUInt = { n + n }\nproperty
+200 application/json; charset=utf-8 [('cache-control', 'no-store')]
+{
+ "diagnostic": "T002  Cannot apply 'intro': goal 'twice(a) === a + a' is not a function or forall type",
+ "phase": "Diagnostic"
+}
+===== studio: POST /api/proof {"sessionId": "s", "method": "startProof", "params": {"statement": "forall (a: BigUInt, b: BigUInt) 
+200 application/json; charset=utf-8 [('cache-control', 'no-store')]
+{
+ "rpc": {
+  "id": 1,
+  "ok": true,
+  "result": {
+   "isSolved": false,
+   "openGoals": [
+    {
+     "goalId": 0,
+     "goalShape": "forall",
+     "hypotheses": [],
+     "label": "goal_1",
+     "normalizedTarget": "(a: BigUInt) => (b: BigUInt) => a + b === b + a",
+     "target": "(a: BigUInt) => (b: BigUInt) => a + b === b + a"
+    }
+   ],
+   "propertyName": "goal_1",
+   "stateId": 1,
+   "suggestions": [
+    {
+     "confidence": 0.92,
+     "rationale": "Introduce universally quantified variable or implication hypothesis",
+     "tactic": "intro(a)"
+    },
+    {
+     "confidence": 0.75,
+     "rationale": "Matches goal with spec: addComm : (left: BigUInt) => (right: BigUInt) => left + right === right + left",
+     "tactic": "apply(addComm)"
+    },
+    {
+     "confidence": 0.6,
+     "rationale": "Run bounded automated proof search",
+     "tactic": "auto"
+    }
+   ]
+  }
+ },
+ "sessionId": "s"
+}
+===== studio: POST /api/proof {"sessionId": "s", "method": "step", "params": {"stateId": 1, "tactic": "intros(a, b); arith"}}
+200 application/json; charset=utf-8 [('cache-control', 'no-store')]
+{
+ "rpc": {
+  "id": 1,
+  "ok": true,
+  "result": {
+   "axiomsUsed": [],
+   "isAxiomFree": true,
+   "isSolved": true,
+   "kernelVerified": true,
+   "moves": [
+    {
+     "goal": 0,
+     "opened": [
+      1
+     ],
+     "term": "(a: BigUInt) => ?goal_1"
+    },
+    {
+     "goal": 1,
+     "opened": [
+      2
+     ],
+     "term": "(b: BigUInt) => ?goal_1"
+    },
+    {
+     "goal": 2,
+     "opened": [],
+     "term": "addComm(a, b)"
+    }
+   ],
+   "openGoals": [],
+   "parentStateId": 1,
+   "proofTerm": "(a: BigUInt) => (b: BigUInt) => addComm(a, b)",
+   "stateId": 2
+  }
+ },
+ "sessionId": "s"
+}
+===== studio: POST /api/proof {"method": "ping"}
+200 application/json; charset=utf-8 [('cache-control', 'no-store')]
+{
+ "rpc": {
+  "id": 1,
+  "ok": true,
+  "result": {
+   "engine": "tautic",
+   "status": "ready"
+  }
+ },
+ "sessionId": "<new>"
+}

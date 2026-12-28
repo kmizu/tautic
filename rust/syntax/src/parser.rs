@@ -1745,3 +1745,69 @@ fn or_constructor(member: Name) -> Name {
 
 /// The names that one block binds.
 pub(crate) type Bound = Fast<Name, ()>;
+
+/// Keeps `docs/REFERENCE.md` and the compiler in agreement.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    /// The cells of the table after the comment `table: name`, without its heading.
+    fn rows(name: &str) -> Vec<Vec<String>> {
+        let page = include_str!("../../../docs/REFERENCE.md");
+        let table = page.split_once(&format!("<!-- table: {name} -->")).expect("a table").1;
+        let rows = table.lines().skip(1).take_while(|l| l.starts_with('|')).skip(2);
+        rows.map(|r| r.trim().trim_matches('|').split(" | ").map(|c| c.trim().replace("\\|", "|")).collect()).collect()
+    }
+
+    fn code(cell: &str) -> impl Iterator<Item = &str> {
+        cell.split('`').skip(1).step_by(2)
+    }
+
+    fn words(table: &str, column: usize) -> BTreeSet<String> {
+        rows(table).iter().flat_map(|r| code(&r[column]).map(str::to_owned).collect::<Vec<_>>()).collect()
+    }
+
+    /// The words in the patterns of the `match` that ends with `end`.
+    fn patterns(source: &str, start: &str, end: &str) -> BTreeSet<String> {
+        let part = source.split_once(start).expect("the start").1.split_once(end).expect("the end").0;
+        let arms = part.lines().filter(|l| l.starts_with("            \"")).filter_map(|l| l.split_once('=')).map(|l| l.0);
+        arms.flat_map(|p| p.split('"').skip(1).step_by(2)).map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn the_reference_has_the_words_of_the_grammar() {
+        let keywords = sym::WORDS[..sym::KEYWORDS.len()].iter().map(|w| w.to_string()).collect();
+        assert_eq!(words("reserved", 1), keywords);
+        let annotations: BTreeSet<_> = words("annotations", 0).iter().map(|a| a[1..].split('(').next().unwrap().to_owned()).collect();
+        assert_eq!(annotations, ANNOTATIONS.map(str::to_owned).into());
+        let tactics = include_str!("tactics.rs");
+        let mut known = patterns(tactics, "Option<Tactic>", "=> return None");
+        known.extend(patterns(tactics, "fn named_tactic", "Unknown tactic"));
+        assert_eq!(words("tactics", 1), known);
+        let directives: BTreeSet<_> = words("directives", 0).iter().map(|d| d[1..].split(' ').next().unwrap().to_owned()).collect();
+        assert_eq!(directives, patterns(include_str!("../../elab/src/check.rs"), "fn directive", "Unknown directive"));
+    }
+
+    #[test]
+    fn the_reference_has_the_levels_of_the_operators() {
+        let mut written = 0;
+        for row in rows("operators") {
+            for op in code(&row[1]) {
+                let mut names = crate::Session::default().names;
+                let tokens = crate::lexer::tokenize(&mut names, &mut vec![], 0, op, Span::new(0, op.len())).ok().expect("a token");
+                let found = binding(tokens[0]).expect("an operator");
+                let side = match found.side {
+                    Side::Left => "left",
+                    Side::Right => "right",
+                    Side::Neither => "none",
+                };
+                assert_eq!((found.power.to_string().as_str(), side), (row[0].as_str(), row[2].as_str()), "{op}");
+                written += 1;
+            }
+        }
+        let source = include_str!("parser.rs").split_once("fn binding").unwrap().1.split_once("_ => None").unwrap().0;
+        // `and` and `or` are described below the table.
+        assert_eq!(written + 2, source.matches("=> op(").count() + source.matches("Some(Binding").count() - 1);
+    }
+}

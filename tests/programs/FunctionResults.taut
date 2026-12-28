@@ -1,0 +1,12 @@
+object FunctionResults {
+  import Prelude.*
+  import List.*
+  import String.*
+  def join(f: String => String => String, x: String): String => String = { f(x.clone) }
+  def choose(b: Bool): String => String = { b match { case true => (x: String) => x ++ "!" case false => (b: String) => b ++ "?" } }
+  def named(x: String): String => String = { val y = x ++ "1" val h = (x: String) => x ++ y.clone h }
+  def pass(b: Bool, x: String): String => String = { val g = choose(b) g }
+  def main: String = {
+    join((a: String, b: String) => a ++ b, "a" ++ "")("b") ++ choose(true)("c") ++ choose(false)("d") ++ named("e")("f") ++ pass(true, "z")("h")
+  }
+}

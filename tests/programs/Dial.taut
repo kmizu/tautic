@@ -1,0 +1,169 @@
+object Dial {
+  import Prelude.*
+  import List.*
+  import Sequence.*
+  import BigUInt.*
+  import Result.*
+  import Option.*
+  import Host.*
+  import Bytes.*
+  import Sockets.*
+  import AppIO.*
+  import Net.*
+
+  // Connections that the runtime makes in the background. peers.py is the other side of some of them. The
+  // arguments are its port and the file with the certificate of its authority.
+
+  def dial(own host: String, port: BigInt, secure: Bool, own roots: String, timeout: BigInt): AppIO[Result[String, BigInt]] = {
+    AppIO.Host[Result[String, BigInt]](HostOp.Dial(host, port, secure, roots, timeout), (r: HostReply) => AppIO.Pure[Result[String, BigInt]](countReply(r)))
+  }
+
+  def dialed(socket: BigInt): AppIO[String] = {
+    AppIO.Host[String](HostOp.Dialed(socket), (r: HostReply) => AppIO.Pure[String](r match {
+      case HostReply.Failed(reason) => "error: " ++ reason
+      case HostReply.Texts(peer :: _) => peer
+      case _ => "no address"
+    }))
+  }
+
+  def number(own result: Result[String, BigInt]): BigInt = {
+    result match { case Result.Ok(n) => n case Result.Err(_) => 0 }
+  }
+
+  def failure(own result: Result[String, BigInt]): String = {
+    result match { case Result.Ok(_) => "ok" case Result.Err(reason) => "error: " ++ reason }
+  }
+
+  def ready(own reading: List[BigInt], own writing: List[BigInt], timeout: BigInt): AppIO[List[BigInt]] = {
+    do {
+      val result <- netReady(reading, writing, timeout)
+      pure(result match { case Result.Ok(some) => some case Result.Err(_) => [] })
+    }
+  }
+
+  def text(own result: Result[String, Bytes]): String = {
+    result match {
+      case Result.Ok(bytes) => bytesText(bytes) match { case Option.Some(s) => "<" ++ s ++ ">" case Option.None => "binary" }
+      case Result.Err(reason) => "error: " ++ reason
+    }
+  }
+
+  // Waits for the end of a dial and prints it.
+  def finish(socket: BigInt): AppIO[Unit] = {
+    do {
+      val some <- ready([], [socket], 20000)
+      val end <- dialed(socket)
+      printLine(s"${listSize[BigInt](some)} $end")
+    }
+  }
+
+  // Many at once, more than the runtime makes at a time.
+  def dialMany(n: BigUInt, port: BigInt, own sockets: List[BigInt]): AppIO[List[BigInt]] = {
+    n match {
+      case BigUInt.Zero => pure(sockets)
+      case BigUInt.Succ(fewer) => do {
+        val one <- dial("127.0.0.1", port, false, "", 20000)
+        dialMany(fewer, port, number(one) :: sockets)
+      }
+    }
+  }
+
+  def endMany(own sockets: List[BigInt], good: BigInt): AppIO[BigInt] = {
+    sockets match {
+      case [] => pure(good)
+      case socket :: rest => do {
+        val _ <- ready([], [socket], 20000)
+        val end <- dialed(socket)
+        val _ <- netClose(Connection(socket, ""))
+        endMany(rest, if (end == "127.0.0.1") good + 1 else good)
+      }
+    }
+  }
+
+  def talk(own listener: Listener, port: BigInt, own roots: String): AppIO[Unit] = {
+    do {
+      // Wrong arguments fail at once, and other failures through the number.
+      val wrong <- dial("localhost", 0, false, "", 0)
+      val nobody <- dial("", 80, false, "", 0)
+      val _ <- printLine(failure(wrong) ++ ", " ++ failure(nobody))
+      val refused <- dial("127.0.0.1", 1, false, "", 20000)
+      val _ <- finish(number(refused.clone))
+      val again <- dialed(number(refused))
+      val _ <- printLine(again)
+      val other <- dialed(listener.socket)
+      val _ <- printLine(other)
+
+      // Without TLS.
+      val plain <- dial("127.0.0.1", listener.port, false, "", 20000)
+      val c = Connection(number(plain), "")
+      val _ <- finish(c.socket)
+      val twice <- dialed(c.socket)
+      val _ <- printLine(twice)
+      val _ <- netWrite(c, textBytes("plain"), 5000)
+      val came <- netAccept(listener, 5000)
+      val _ <- came match {
+        case Result.Err(reason) => printLine(reason)
+        case Result.Ok(guest) => do {
+          val got <- netRead(guest, 100, 5000)
+          val _ <- printLine(text(got))
+          netClose(guest)
+        }
+      }
+      val _ <- netClose(c.clone)
+      val gone <- dialed(c.socket)
+      val _ <- printLine(gone)
+
+      // The listener never answers to TLS, which does not hold up the others.
+      val silent <- dial("127.0.0.1", listener.port, true, roots.clone, 3000)
+      val early <- dialed(number(silent.clone))
+      val _ <- printLine(early)
+      val no <- netRead(Connection(number(silent.clone), ""), 10, 0)
+      val _ <- printLine(text(no))
+      val quiet <- ready([number(silent.clone)], [], 30)
+      val _ <- printLine(s"${listSize[BigInt](quiet)} ready")
+      val secret <- dial("localhost", port, true, roots.clone, 20000)
+      val s = Connection(number(secret), "")
+      val first <- ready([], [number(silent.clone), s.socket], 20000)
+      val _ <- printLine(first match { case one :: [] => if (one == s.socket) "the other" else "wrong" case _ => "wrong" })
+      val peer <- dialed(s.socket)
+      val _ <- printLine(peer)
+      val _ <- netWrite(s, textBytes("echo\nhello"), 5000)
+      val back <- netRead(s, 100, 20000)
+      val _ <- printLine(text(back))
+      val _ <- netClose(s)
+      val strange <- dial("localhost", port, true, "", 20000)
+      val _ <- finish(number(strange))
+      val _ <- finish(number(silent))
+
+      val many <- dialMany(100, listener.port, [])
+      val good <- endMany(many, 0)
+      val _ <- printLine(s"$good of 100")
+
+      // One that the program gives up, and one that lasts longer than the program.
+      val given <- dial("127.0.0.1", listener.port, true, roots.clone, 0)
+      val _ <- netClose(Connection(number(given.clone), ""))
+      val closed <- dialed(number(given))
+      val _ <- printLine(closed)
+      val last <- dial("127.0.0.1", listener.port, true, roots, 0)
+      val still <- dialed(number(last))
+      printLine(still)
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      args match {
+        case port :: file :: _ => do {
+          val roots <- readFile(file)
+          val opened <- netListen("127.0.0.1", 0)
+          opened match {
+            case Result.Err(reason) => printLine(reason)
+            case Result.Ok(listener) => talk(listener, strToBigInt(port), roots match { case Option.Some(t) => t case Option.None => "" })
+          }
+        }
+        case _ => printLine("usage: PORT FILE")
+      }
+    }
+  }
+}

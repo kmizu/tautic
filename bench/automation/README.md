@@ -9,11 +9,11 @@ The files say what a program with the command line of `tautic` has to do. They d
 - `Open.taut.txt` has true statements that `verify` cannot prove yet (`T030`).
 
 ```bash
-bench/automation/run.py                       # needs bin/tautic
+bench/automation/run.py                       # needs `cargo build --release` in rust/
 bench/automation/run.py --tautic path Lists   # another program, one file
 ```
 
-`sbt test` checks the same expectations in `AutomationSuite`.
+CI runs it for each pull request.
 
 ## Measuring the rest of the code
 

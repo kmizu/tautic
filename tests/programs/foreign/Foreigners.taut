@@ -1,0 +1,190 @@
+object Foreigners {
+  import Prelude.*
+  import List.*
+  import Result.*
+  import String.*
+  import Bytes.*
+  import Float.*
+  import AppIO.*
+  import CodePoints.*
+  import Foreign.*
+  import CTypes.*
+  import Host.*
+
+  foreign "tauttest" type Box closed by tt_close
+  foreign "tauttest" def tt_written(): String
+  foreign "tauttest" def tt_forget(): Unit
+  foreign "tauttest" def tt_loud(): Unit
+  foreign "tauttest" def tt_new(name: String): Box
+  foreign "tauttest" def tt_open(name: String, out box: Option[Box]): CInt
+  foreign "tauttest" def tt_two(out a: Box, out b: Box): CInt
+  foreign "tauttest" def tt_from(borrow a: Box, borrow b: Box, name: String, out box: Box): CInt
+  foreign "tauttest" def tt_name(borrow box: Box): String
+  foreign "tauttest" def tt_close(own box: Box): Unit
+  foreign "tauttest" def tt_is_null(own box: Option[Box], text: Option[String], data: Option[Sized[Bytes, CInt]]): CInt
+  foreign "tauttest" def tt_i32(n: CInt): CInt
+  foreign "tauttest" def tt_u32(n: CUInt): CUInt
+  foreign "tauttest" def tt_i64(n: CInt64): CInt64
+  foreign "tauttest" def tt_u64(n: CUInt64): CUInt64
+  foreign "tauttest" def tt_long(n: CLong): CLong
+  foreign "tauttest" def tt_size(n: CSize): CSize
+  foreign "tauttest" def tt_half(x: Float64): Float64
+  foreign "tauttest" def tt_outs(out a: CInt, out b: CUInt, out c: CInt64, out d: CUInt64, out e: Float64, out f: String, out g: Option[String]): Unit
+  foreign "tauttest" def tt_many(a: CInt, b: Float64, c: CInt64, d: Float64, e: CUInt, f: Float64, g: CInt = 7, h: CInt64 = -8, i: CInt, j: Float64): Float64
+  foreign "tauttest" def tt_sum(data: Sized[Bytes, CInt]): CInt
+  foreign "tauttest" def tt_repeat(text: Sized[String, CSize], out to: Room[CSize]): CInt
+  foreign "tauttest" def tt_bytes(n: CInt): Option[Sized[Bytes, CInt]] sized by tt_bytes_length
+  foreign "tauttest" def textOfBytes(n: CInt): Sized[String, CInt] sized by tt_bytes_length = "tt_bytes"
+
+  def say[T](own label: String, own r: Result[String, T], show: T => String): AppIO[Unit] = {
+    r match {
+      case Result.Ok(v) => printLine(label ++ ": " ++ show(v))
+      case Result.Err(e) => printLine(label ++ ": error " ++ e)
+    }
+  }
+
+  def number(n: BigInt): String = { bigIntToString(n) }
+  def word(borrow s: String): String = { s.clone }
+  def done(own u: Unit): String = { "done" }
+  def maybe(borrow s: Option[String]): String = { s match { case Option.None => "NULL" case Option.Some(t) => t.clone } }
+  def listed(borrow b: Bytes): String = { strJoin(",", map[BigInt, String]((n: BigInt) => bigIntToString(n), bytesToList(b.clone))) }
+
+  def numbers: AppIO[Unit] = {
+    do {
+      val a <- callC(tt_i32(-2147483648))
+      say("i32", a, number)
+      val b <- callC(tt_i32(2147483648))
+      say("i32", b, number)
+      val b2 <- callC(tt_i32(-2147483649))
+      say("i32", b2, number)
+      val c <- callC(tt_u32(4294967295))
+      say("u32", c, number)
+      val d <- callC(tt_u32(-1))
+      say("u32", d, number)
+      val e <- callC(tt_i64(-9223372036854775808))
+      say("i64", e, number)
+      val f <- callC(tt_i64(9223372036854775808))
+      say("i64", f, number)
+      val g <- callC(tt_u64(18446744073709551615))
+      say("u64", g, number)
+      val h <- callC(tt_u64(18446744073709551616))
+      say("u64", h, number)
+      val i <- callC(tt_long(-2147483648))
+      say("long", i, number)
+      val j <- callC(tt_size(123456789))
+      say("size", j, number)
+      val k <- callC(tt_half(0.5))
+      say("half", k, (x: Float64) => floatText(x))
+      val l <- callC(tt_half(floatNegate(floatInfinity)))
+      say("half", l, (x: Float64) => floatText(x))
+      val m <- callC(tt_many(1, 2.0, 3, 4.0, 5, 6.0, 9, 0.5))
+      say("many", m, (x: Float64) => floatText(x))
+      val n <- callC(tt_outs)
+      say("outs", n, (r: Pair[BigInt, Pair[BigInt, Pair[BigInt, Pair[BigInt, Pair[Float64, Pair[String, Option[String]]]]]]]) => r match {
+        case Pair.Mk(a, Pair.Mk(b, Pair.Mk(c, Pair.Mk(d, Pair.Mk(e, Pair.Mk(f, g)))))) =>
+          number(a) ++ " " ++ number(b) ++ " " ++ number(c) ++ " " ++ number(d) ++ " " ++ floatText(e) ++ " " ++ f ++ " " ++ maybe(g)
+      })
+    }
+  }
+
+  def data: AppIO[Unit] = {
+    do {
+      val a <- callC(tt_sum(bytesOf([1, 2, 255])))
+      say("sum", a, number)
+      val b <- callC(tt_sum(bytesEmpty))
+      say("sum", b, number)
+      val c <- callC(tt_repeat("héy", 20))
+      say("repeat", c, (r: Pair[BigInt, Bytes]) => r match { case Pair.Mk(code, bytes) => number(code) ++ " " ++ listed(bytes) })
+      val d <- callC(tt_repeat("abc", 7))
+      say("repeat", d, (r: Pair[BigInt, Bytes]) => r match { case Pair.Mk(code, bytes) => number(code) ++ " " ++ listed(bytes) })
+      val d2 <- callC(tt_repeat("abc", -1))
+      say("repeat", d2, (r: Pair[BigInt, Bytes]) => "wrong")
+      val e <- callC(tt_bytes(4))
+      say("bytes", e, (r: Option[Bytes]) => r match { case Option.None => "NULL" case Option.Some(b) => listed(b) })
+      val f <- callC(tt_bytes(-1))
+      say("bytes", f, (r: Option[Bytes]) => r match { case Option.None => "NULL" case Option.Some(b) => listed(b) })
+      val g <- callC(textOfBytes(1))
+      say("text", g, word)
+      val h <- callC(textOfBytes(-1))
+      say("text", h, word)
+      val i <- callC(tt_is_null(Option.None[Box], Option.None[String], Option.None[Bytes]))
+      say("null", i, number)
+      val j <- callC(tt_is_null(Option.None[Box], Option.Some[String]("x"), Option.Some[Bytes](bytesOf([1, 2]))))
+      say("null", j, number)
+      val k <- callC(tt_new(strFromCode(0)))
+      say("zero", k, (b: Box) => "wrong")
+    }
+  }
+
+  def pointers(own a: Box): AppIO[Unit] = {
+    do {
+      val name <- callC(tt_name(a.clone))
+      say("name", name, word)
+      val b <- callC(tt_new("b"))
+      b match {
+        case Result.Err(e) => printLine(e)
+        case Result.Ok(b) => do {
+          val c <- callC(tt_from(a.clone, b.clone, "c"))
+          val c2 = c match { case Result.Ok(Pair.Mk(_, c)) => c case Result.Err(_) => Box(0) }
+          val d <- callC(tt_from(c2.clone, c2.clone, "d"))
+          say("from", d, (r: Pair[BigInt, Box]) => r match { case Pair.Mk(n, _) => number(n) })
+          val gone <- callC(tt_close(b.clone))
+          say("close b", gone, done)
+          val w <- callC(tt_written)
+          say("written", w, word)
+          val twice <- callC(tt_close(b))
+          say("close b", twice, done)
+          val late <- callC(tt_name(c2))
+          say("name c", late, word)
+        }
+      }
+      val x <- callC(tt_from(a, Box(12345), "x"))
+      say("forged", x, (r: Pair[BigInt, Box]) => "wrong")
+      val y <- callC(tt_name(Box(100000000000000000000)))
+      say("forged", y, word)
+    }
+  }
+
+  // The runtime closes these at the end, `later` before `first`.
+  def leaveOpen: AppIO[Unit] = {
+    do {
+      val first <- callC(tt_new("first"))
+      first match {
+        case Result.Ok(first) => do {
+          val later <- callC(tt_from(first.clone, first, "later"))
+          say("open", later, (r: Pair[BigInt, Box]) => r match { case Pair.Mk(n, _) => number(n) })
+        }
+        case Result.Err(e) => printLine(e)
+      }
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      numbers
+      data
+      val none <- callC(tt_new(""))
+      say("new", none, (b: Box) => "wrong")
+      val nothing <- callC(tt_open(""))
+      say("open", nothing, (r: Pair[BigInt, Option[Box]]) => r match {
+        case Pair.Mk(code, Option.None) => number(code) ++ " NULL"
+        case _ => "wrong"
+      })
+      val two <- callC(tt_two)
+      say("two", two, (r: Pair[BigInt, Pair[Box, Box]]) => "wrong")
+      val w <- callC(tt_written)
+      say("written", w, word)
+      val cleared <- callC(tt_forget)
+      say("forget", cleared, done)
+      val a <- callC(tt_open("a"))
+      a match {
+        case Result.Ok(Pair.Mk(_, Option.Some(a))) => pointers(a)
+        case _ => printLine("wrong")
+      }
+      val end <- callC(tt_written)
+      say("written", end, word)
+      callC(tt_loud)
+      leaveOpen
+    }
+  }
+}

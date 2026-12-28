@@ -80,7 +80,6 @@ def build(tautic, chosen):
     for lang in ("tautic", "go"):
         (OUT / lang).mkdir(parents=True, exist_ok=True)
     write_inputs()
-    command(*tautic, "--help")  # The launcher builds the compiler on its first run.
     command("clang", "-O2", "-o", OUT / "measure", HERE / "measure.c")
     command("cargo", "build", "--release", "--locked", "--quiet", "--target-dir", OUT / "cargo", cwd=HERE)
 
@@ -210,9 +209,9 @@ def build_base(revision, chosen):
         command("git", "worktree", "add", "--detach", tree, commit, cwd=ROOT)
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir()
-    tautic = [tree / "bin" / "tautic"]
-    environment = {k: v for k, v in os.environ.items() if k != "TAUTIC_STDLIB"}
-    command(*tautic, "--help", env=environment)
+    command("cargo", "build", "--release", "--locked", "--quiet", "--bin", "tautic", "--manifest-path", tree / "rust/Cargo.toml", "--target-dir", OUT / "base-target")
+    tautic = [OUT / "base-target/release/tautic"]
+    environment = {**os.environ, "TAUTIC_STDLIB": str(tree / "stdlib")}
 
     def program(version):
         exe = version[1]
@@ -330,7 +329,7 @@ def main():
     parser.add_argument("--guard", action="store_true", help="fail if programs are much slower or larger than with --base")
     parser.add_argument("--base", default="origin/main", help="the commit whose compiler --guard compares with (default: origin/main)")
     parser.add_argument("--write", action="store_true", help="write RESULTS.md and results.json")
-    parser.add_argument("--tautic", default=str(ROOT / "bin" / "tautic"), help="the compiler to measure")
+    parser.add_argument("--tautic", default=str(ROOT / "rust/target/release/tautic"), help="the compiler to measure")
     args = parser.parse_args()
     names = args.only.split(",") if args.only else [p[0] for p in PROGRAMS]
     chosen = [p for p in PROGRAMS if p[0] in names]
@@ -343,6 +342,7 @@ def main():
     if args.runs < 1:
         parser.error("--runs must be positive")
 
+    os.environ.setdefault("TAUTIC_STDLIB", str(ROOT / "stdlib"))
     build([args.tautic], chosen)
     results = run(chosen, 1 if args.check else args.runs, args.check)
     if args.check:

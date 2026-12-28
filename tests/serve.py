@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-"""Talks to `tautic serve`, `repl`, `serve-web`, `serve-machine` and `studio` of both versions and shows where the answers differ.
+"""Asks `serve`, `repl` and the commands with a web page and compares their answers with `answers/serve.txt`.
 
-    python3 cli/compare_serve.py [TEXT]    only the talks whose name contains TEXT
-
-Needs the classes of the Scala version (`sbt compile`) and `cargo build --release`.
+    python3 tests/serve.py [--write] [TEXT]    only the questions that contain TEXT
 """
-import concurrent.futures, difflib, json, os, re, subprocess, sys, tempfile, urllib.error, urllib.request
+import concurrent.futures, json, os, re, subprocess, sys, tempfile, urllib.error, urllib.request
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-PROGRAMS = [["bash", f"{ROOT}/bin/tautic"], [os.environ.get("TAUTIC_RUST", f"{ROOT}/rust/target/release/tautic")]]
+from snapshot import ENV, ROOT, TAUTIC, check, wanted
 
 COMMUTES = "forall (a: BigUInt, b: BigUInt) => a + b === b + a"
 BASE = "import Prelude.*\nimport BigUInt.*\nimport List.*"
@@ -88,19 +85,19 @@ STUDIO = [
 FILES = {"Door.taut": DOOR, "Site.taut": WEB, "Empty.taut": "import Prelude.*\ndef app: BigInt = { 1z }\n"}
 
 
-def lines(program, where, env, command, given):
-    done = subprocess.run([*program, command], input=("\n".join(given) + "\n").encode(), capture_output=True, cwd=where, env=env, timeout=300)
+def lines(where, command, given):
+    done = subprocess.run([TAUTIC, command], input=("\n".join(given) + "\n").encode(), capture_output=True, cwd=where, env=ENV, timeout=300)
     return done.stdout.decode() + done.stderr.decode()
 
 
-def serve(program, where, env):
+def serve(where):
     requests = [("{oops", "{oops")] + [(f"{m} {json.dumps(p)[:150]}", json.dumps({"id": i, "method": m, "params": p})) for i, (m, p) in enumerate(SERVE)]
-    out = lines(program, where, env, "serve", [r for _, r in requests]).splitlines()
+    out = lines(where, "serve", [r for _, r in requests]).splitlines()
     return [(name, json.dumps(normal(json.loads(line)), indent=1, ensure_ascii=False, sort_keys=True)) for (name, _), line in zip(requests, out)]
 
 
-def repl(program, where, env):
-    return [("", lines(program, where, env, "repl", REPL))]
+def repl(where):
+    return [("", lines(where, "repl", REPL))]
 
 
 def pages(command, questions):
@@ -110,15 +107,15 @@ def pages(command, questions):
 
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), Stay)
 
-    def talk(program, where, env):
+    def talk(where):
         cwd = ROOT if command[0] == "studio" else where
-        running = subprocess.Popen([*program, *command, "--port", "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=cwd, env=env)
+        running = subprocess.Popen([TAUTIC, *command, "--port", "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=cwd, env=ENV)
         try:
             start = []
             while not start or "Press Ctrl+C" not in start[-1]:
                 line = running.stdout.readline().decode()
                 if not line:
-                    return [("start", "".join(start).replace("VZLit(1)", "1"))]
+                    return [("start", "".join(start))]
                 start.append(line)
             port = re.search(r"http://[\w.]+:(\d+)", "".join(start))[1]
             answers = [("start", "".join(start).replace(port, "<port>"))]
@@ -131,6 +128,9 @@ def pages(command, questions):
                 text = reply.read().decode()
                 if text.startswith("{"):
                     text = json.dumps(normal(json.loads(text)), indent=1, ensure_ascii=False, sort_keys=True)
+                # The files of the page, the examples and the manual change on their own.
+                if command[0] == "studio" and method == "GET":
+                    text = text[:300]
                 kept = {k.lower(): v for k, v in reply.headers.items() if k.lower() in ("location", "cache-control", "access-control-allow-origin")}
                 kind = reply.headers["Content-Type"]
                 answers.append((f"{method} {path} {''.join(body)[:100]}", f"{reply.status} {kind} {sorted(kept.items())}\n{text}"))
@@ -149,47 +149,21 @@ TALKS = {
 
 
 def normal(answer):
-    """Without what differs between two runs and what the versions are free to choose."""
+    """Without what differs between two runs."""
     if isinstance(answer, list):
         return [normal(a) for a in answer]
     if not isinstance(answer, dict):
         return answer
-    answer = {k: normal(v) for k, v in answer.items() if k not in ("elapsedMs", "proofTerm", "term")}
+    answer = {k: normal(v) for k, v in answer.items() if k != "elapsedMs"}
     if "sessionId" in answer and answer["sessionId"] != "s":
         answer["sessionId"] = "<new>"
-    # Declarations that fit a goal are found in another order, and only the first ones are shown.
-    if "suggestions" in answer:
-        answer["suggestions"] = [s for s in answer["suggestions"] if "apply(" not in s["tactic"]]
-    answer.pop("relevantProperties", None)
-    if "matches" in answer:
-        answer["matches"].sort(key=lambda m: m["name"])
     return answer
 
 
-def main():
-    wanted = [(name, talk) for name, talk in TALKS.items() if not sys.argv[1:] or sys.argv[1] in name]
-    different = count = 0
-    with tempfile.TemporaryDirectory(prefix="tautic-serve-") as where, concurrent.futures.ThreadPoolExecutor(4) as pool:
-        for name, text in FILES.items():
-            with open(os.path.join(where, name), "w", encoding="utf-8") as f:
-                f.write(text)
-        env = {**os.environ, "TAUTIC_STDLIB": f"{ROOT}/stdlib", "LC_ALL": "C.UTF-8"}
-        # Java tells on its own which options it was given.
-        env = {k: v for k, v in env.items() if k not in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS")}
-        talks = [(name, [pool.submit(talk, p, where, env) for p in PROGRAMS]) for name, talk in wanted]
-        for name, both in talks:
-            scala, rust = [b.result() for b in both]
-            count += len(rust)
-            for (question, a), (_, b) in zip(scala, rust):
-                if a != b:
-                    different += 1
-                    print(f"===== {name}: {question}")
-                    print("\n".join(line[:300] for line in list(difflib.unified_diff(a.split("\n"), b.split("\n"), "Scala", "Rust", lineterm="", n=1))[2:30]))
-            if len(scala) != len(rust):
-                different += 1
-                print(f"===== {name}: {len(scala)} answers of the Scala version, {len(rust)} of the Rust version")
-    print(f"{count} answers, {different} with differences")
-    sys.exit(different > 0)
-
-
-main()
+with tempfile.TemporaryDirectory(prefix="tautic-serve-") as where, concurrent.futures.ThreadPoolExecutor(4) as pool:
+    for name, text in FILES.items():
+        with open(os.path.join(where, name), "w", encoding="utf-8") as f:
+            f.write(text)
+    talks = [(name, pool.submit(talk, where)) for name, talk in TALKS.items()]
+    answers = [(f"{name}: {question}", answer.replace(where, "<dir>")) for name, talk in talks for question, answer in talk.result()]
+sys.exit(not check("serve", [(q, a) for q, a in answers if wanted(q)]))

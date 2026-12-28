@@ -1,0 +1,82 @@
+object Commands {
+  import Prelude.*
+  import List.*
+  import String.*
+  import BigUInt.*
+  import Option.*
+  import Result.*
+  import Host.*
+  import Bytes.*
+  import Command.*
+  import RunCommand.*
+  import AppIO.*
+
+  // The arguments are Python, the path of child.py and a directory with the folder "work", and how often to double
+  // the long text.
+
+  def shown(own result: Result[String, CommandResult]): String = {
+    result match {
+      case Result.Err(reason) => "error: " ++ reason
+      case Result.Ok(done) => {
+        val sizes = s"${bytesSize(done.output)} ${bytesSize(done.errors)}"
+        val text = if (bytesSize(done.output) < 200) getOrElse(bytesText(done.output), "not text") else "long"
+        s"${done.code} [${text}] ${sizes}"
+      }
+    }
+  }
+
+  def child(borrow python: String, borrow path: String, own args: List[String]): Command = {
+    command(python.clone, path.clone :: args)
+  }
+
+  def grow(n: BigUInt, own text: String): String = {
+    n match {
+      case BigUInt.Zero => text
+      case BigUInt.Succ(less) => grow(less, text ++ text)
+    }
+  }
+
+  def show(own c: Command): AppIO[Unit] = {
+    do {
+      val result <- runCommand(c)
+      printLine(shown(result))
+    }
+  }
+
+  def tests(own python: String, own path: String, own dir: String, doublings: BigUInt): AppIO[Unit] = {
+    val odd = ["show", "a b", "", "q\"uote", "back\\", "sp ace\\", "\\\"", "$HOME %PATH% *", "é"]
+    val work = dir ++ "/work"
+    val long = textBytes(grow(doublings, "xyz\n"))
+    do {
+      print("first ")
+      show(child(python, path, odd).copy(env = [Pair.Mk("TAUTIC_CHILD", "old"), Pair.Mk("TAUTIC_CHILD", "a=b ö")], directory = work))
+      show(child(python, path, ["copy"]).copy(input = textBytes("text\n")))
+      show(child(python, path, ["copy"]).copy(input = long.clone))
+      show(child(python, path, ["nothing"]).copy(input = long))
+      show(child(python, path, ["both"]))
+      show(child(python, path, ["bytes"]))
+      show(child(python, path, ["fail"]).copy(timeout = 60000))
+      show(child(python, path, ["sleep"]).copy(timeout = 1500))
+      show(command("tautic-has-no-such-program", []))
+      show(command(dir ++ "/missing/program", []))
+      show(command("", []))
+      show(child(python, path, ["show", strFromCode(0)]))
+      show(child(python, path, ["show"]).copy(env = [Pair.Mk("", "x")]))
+      show(child(python, path, ["show"]).copy(directory = dir ++ "/missing"))
+      val good <- runText(python.clone, [path.clone, "nothing"])
+      printLine(good match { case Result.Ok(text) => s"ok <${text}>" case Result.Err(e) => e })
+      val bad <- runText(python, [path, "fail"])
+      printLine(bad match { case Result.Ok(_) => "ok" case Result.Err(e) => e })
+    }
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      args match {
+        case [python, path, dir, doublings] => tests(python, path, dir, bigIntToBigUInt(strToBigInt(doublings)))
+        case _ => printLine("four arguments")
+      }
+    }
+  }
+}

@@ -169,7 +169,10 @@ impl Clang<'_> {
                 return run(self.command(["-O2", "-c"]).arg(file("part")).arg("-o").arg(object));
             }
             run(self.command(["-O2", "-S", "-emit-llvm"]).arg(file("part")).arg("-o").arg(file("optimized")))?;
-            write(&file("small"), &Ir::read(&read(&file("optimized"))?).copies())?;
+            // The passes make functions and tables that only this part can name. A copy of a small function can need them.
+            let optimized = Ir::read(&read(&file("optimized"))?).shared(&format!("taut.{i}."));
+            write(&file("optimized"), &optimized)?;
+            write(&file("small"), &Ir::read(&optimized).copies())?;
             let bitcode = copies.join(format!("small{i}.bc"));
             run(self.command(["-O2", "-c", "-emit-llvm"]).args(AS_IT_IS).arg(file("small")).arg("-o").arg(bitcode))?;
             run(self.command(["-O2", "-c"]).args(AS_IT_IS).arg(file("optimized")).arg("-o").arg(object))
@@ -214,6 +217,13 @@ impl Clang<'_> {
         let mut link = self.command(objects.join("lld").exists().then_some("-fuse-ld=lld"));
         link.args(sources.iter().map(|f| f.with_extension("o"))).args(files(&objects, "o")?).arg("-o").arg(exe);
         if cfg!(windows) {
+            // With this variable, clang would only look there and no longer find the libraries of the system.
+            if let Some(folders) = std::env::var_os("LIB") {
+                link.env_remove("LIB");
+                for folder in std::env::split_paths(&folders).filter(|f| !f.as_os_str().is_empty()) {
+                    link.arg("-L").arg(folder);
+                }
+            }
             link.args(["-lshell32", "-lws2_32", "-ladvapi32", "-lsecur32", "-lcrypt32", "-lncrypt", "-lbcrypt"]);
         } else if cfg!(target_os = "linux") {
             link.arg("-ldl");
