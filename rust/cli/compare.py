@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Runs the commands of the Scala compiler and of the one in Rust, and compares output, errors and exit codes.
+
+    python3 rust/cli/compare.py [TEXT]    only the commands that contain TEXT
+
+It needs `bin/tautic` and `cargo build --release`.
+"""
+import concurrent.futures
+import difflib
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+PROGRAMS = [["bash", f"{ROOT}/bin/tautic"], [f"{ROOT}/rust/target/release/tautic"]]
+
+FILES = {
+    "Good.taut": "import Prelude.*\nimport List.*\n\n/** Twice. */\nexport def twice(\n  x: BigInt\n): BigInt = { x + x }\nexport case class Point(x: BigInt, y: BigInt)\nexport enum Color {\n  case Red\n  case Mix(a: Color, b: Color)\n}\nval origin: Point = { Point(0z, 0z) }\npartial def loop(x: BigInt): BigInt = { loop(x) }\n#eval twice(4z)\n#check twice\n#print twice\n#print Color\n#axioms twice\n",
+    "Two.taut": "import Prelude.*\ndef a: BigInt = { true }\ndef b: Bool = { missing }\ndef c: BigInt = { later }\ndef later: BigInt = { 1z }\n",
+    "Syntax.taut": "import Prelude.*\ndef a: BigInt = { (1z }\ndef é: BigInt = { 😀 }\n",
+    "Import.taut": "import Prelude.*\nimport Nowhere.*\ndef a: BigInt = { 1z }\n",
+    "Bad.taut": "object Bad {\n  import Two.*\n}\n",
+    "Former.taut": "import Prelude.*\nimport BigUInt.*\nexport def one: Nat = { Succ(Zero) }\n",
+    "Holes.taut": "import Prelude.*\ndef a(n: BigInt, b: Bool): BigInt = { ?first }\ndef f(A: Type, x: A): A => A = { ? }\n",
+    "Axiom.taut": "import Prelude.*\naxiom anything: False\nexport def id[A](x: A): A = { x }\n",
+    "Classic.taut": "import Prelude.*\nimport Classical.*\nexport def id[A](x: A): A = { x }\n",
+    "Bool.taut": "import Prelude.*\ndef a: BigInt = {\n  val wide = 1z\n    wide\n}\n",
+    "Unshaped.taut": "import   Prelude.*\ndef a(x:BigInt):BigInt={\nx\n}\n",
+    "Open.taut": "def a: BigInt = { \"open }\n",
+    "project/tautic.toml": "[project]\nname = \"p\"\nstrict = false\ntotal = false\n",
+    "project/src/Util.taut": "import Prelude.*\nexport def one: BigInt = { 1z }\npartial def loop(x: BigInt): BigInt = { loop(x) }\n",
+    "project/src/Use.taut": "import Prelude.*\nimport Util.*\nexport def two: BigInt = { one + one }\n",
+    "project/src/target/No.taut": "broken",
+    "failing/tautic.toml": "name = 'failing'\n",
+    "failing/src/A.taut": "import Prelude.*\nexport def a: BigInt = { true }\n",
+    "old/tautic.toml": "tautic = \"99.0.0\"\n",
+    "old/src/A.taut": "import Prelude.*\n",
+    "empty/tautic.toml": "",
+    "dependency/tautic.toml": "[dependencies]\nutil = { path = \"../project\" }\n",
+    "dependency/src/Main.taut": "import Prelude.*\nimport util.Util.*\nexport def x: BigInt = { one }\n",
+    "wrong/tautic.toml": "[dependencies]\nUtil = 3\n",
+    "wrong/src/A.taut": "import Prelude.*\nimport util.Util.*\n",
+}
+
+CHECKED = ["Good", "Two", "Syntax", "Import", "Bad", "Former", "Holes", "Axiom", "Classic", "Open", "None"]
+COMMANDS = [
+    "", "help", "version", "--stdlib", "nonsense", "guide", "guide errors", "guide nothing", "check", "surface", "surface a b", "goals", "doc", "search Good.taut",
+    *[f"check {f}.taut" for f in CHECKED],
+    *[f"check {f}.taut --json" for f in CHECKED],
+    *[f"check {f}.taut --format ai" for f in CHECKED],
+    *[f"check {f}.taut --strict --total --format {form}" for f in ["Good", "Two", "Axiom", "Classic"] for form in ["sarif", "junit", "text"]],
+    "check Classic.taut --strict --classical", "check Axiom.taut --strict --classical --json", "check Good.taut --total --json",
+    *[f"surface {f}.taut{json}" for f in CHECKED if f != "None" for json in ["", " --json"]],
+    "surface stdlib/List.taut", "surface stdlib/Task.taut --json", "surface stdlib/AppIO.taut", "surface stdlib/Classical.taut",
+    "goals Holes.taut", "goals Holes.taut --json", "goals Good.taut", "goals Two.taut --json", "goals Two.taut",
+    "doc Good.taut", "doc stdlib/List.taut", "doc stdlib/Task.taut", "doc Good.taut --out out/doc.md", "doc Two.taut",
+    "search Good.taut twice", "search Good.taut color --json", "search stdlib/List.taut append", "search Two.taut a",
+    "fmt --check Unshaped.taut Bool.taut", "fmt Unshaped.taut Open.taut", "fmt --check project", "fmt --wrong", "fmt nowhere", "fmt --stdin x",
+    "verify-project project", "verify-project project --json", "verify-project project --strict --total --format sarif",
+    "verify-project failing --format junit", "verify-project failing --json", "verify-project failing", "verify-project empty",
+    "verify-project empty --json", "verify-project nowhere --json", "verify-project old", "verify-project dependency", "verify-project wrong",
+    "build project", "build project --json", "build failing", "build empty", "build empty --json", "build old", "build dependency",
+    "init new --name shop", "init project", "init", "doctor", "doctor --json", "doctor --stdlib nowhere", "doctor --wrong",
+    "fetch project", "fetch project --json", "fetch wrong", "fetch wrong --json", "fetch dependency", "fetch a b", "add", "add --help", "add nowhere", "add x --tag a --rev b",
+    "compile --backend jar", "compile --backend jar --json", "compile --out", "compile --fast", "compile nowhere.taut", "compile empty", "compile empty --json", "compile a b",
+]
+
+
+# What the Rust version cannot answer yet, by the part that is missing.
+WAITING = {
+    "proofs": ["check Good.taut --strict --total --format sarif", "check Good.taut --strict --total --format junit",
+               "check Good.taut --strict --total --format text", "check Classic.taut --strict --classical",
+               "verify-project project --strict --total --format sarif"],
+    "suggestions": ["goals Holes.taut", "goals Holes.taut --json"],
+    "native programs": ["doctor", "doctor --json", "doctor --stdlib nowhere"],
+}
+
+
+def normal(text):
+    text = re.sub(r"\d+ms\)", "ms)", text)
+    text = re.sub(r'"elapsedMs": \d+', '"elapsedMs": 0', text)
+    text = re.sub(r'time="[\d.]+"', 'time=""', text)
+    # The Rust version needs no Java.
+    text = re.sub(r"\[OK\] java: .*\n", "", text).replace("Check Java, Prelude", "Check Prelude")
+    text = re.sub(r' *\{\s*"name": "java",[^}]*\},?\n', "", text)
+    # The system says why a file cannot be read, in other words than Java.
+    text = re.sub(r"(Cannot read [^:]*): .*", r"\1", text)
+    # Proofs are not ported yet, and are axioms there. So the answers about axioms are not compared where that matters.
+    if "$sorry" in text:
+        text = re.sub(r'\n *"\$sorry(Prop)?",?', "", text)
+        text = re.sub(r"\$sorry(Prop)?(, )?", "", text)
+        text = re.sub(r'\[\s*\]', "[]", text)
+        text = re.sub(r",(\s*\])", r"\1", text)
+    text = re.sub(r'"isAxiomFree": \w+', '"isAxiomFree": ?', text)
+    text = re.sub(r"axiomFree=\w+ *", "axiomFree=? ", text)
+    text = re.sub(r"100% axiom-free, total|uses axiom\(s\): (?=[)\n<])", "<trust>", text)
+    text = re.sub(r"100% axiom-free, partial: \w+", "<trust>", text)
+    text = re.sub(r"100% axiom-free \(partial: \w+\)", "<trust>", text)
+    text = re.sub(r"\| 0 \(axiom-free\) \|", "|  |", text)
+    # Numbers of unknown types differ.
+    text = re.sub(r"\?\d+ :", "? :", text)
+    text = re.sub(r"\n\nNote: every property still holds.*", "\n", text, flags=re.S)
+    return text
+
+
+def run(program, command, where):
+    env = {**os.environ, "TAUTIC_STDLIB": f"{ROOT}/stdlib", "LC_ALL": "C.UTF-8", "TAUTIC_PROOFS": "off"}
+    # Java tells on the error output that it has read them.
+    env = {name: value for name, value in env.items() if name not in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS")}
+    for name, text in FILES.items():
+        path = os.path.join(where, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+    os.symlink(f"{ROOT}/stdlib", f"{where}/stdlib")
+    before = {name for name in FILES}
+    done = subprocess.run([*program, *command.split()], cwd=where, env=env, capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
+    files = []
+    for base, dirs, names in os.walk(where):
+        for name in sorted(names):
+            path = os.path.relpath(os.path.join(base, name), where)
+            # The Scala version keeps the headers of modules there.
+            if not path.startswith("target/") and "/target/interfaces" not in path:
+                with open(os.path.join(where, path), encoding="utf-8") as f:
+                    text = f.read()
+                if path not in before or text != FILES[path]:
+                    files.append(f"--- file {path}\n{text}")
+    text = f"--- exit {done.returncode}\n--- output\n{done.stdout.decode()}--- errors\n{done.stderr.decode()}{''.join(sorted(files))}"
+    return text.replace(where, "<dir>").replace(ROOT, "<root>").replace("\r\n", "\n")
+
+
+def compare(command):
+    answers = []
+    for program in PROGRAMS:
+        # The answers of the Scala version are kept until it, or its input changes.
+        kept = os.path.join(CACHE, hashlib.sha256(f"{VERSION} {command}".encode()).hexdigest()) if program is PROGRAMS[0] else None
+        if kept and os.path.exists(kept):
+            with open(kept, encoding="utf-8") as f:
+                answers.append(f.read())
+            continue
+        with tempfile.TemporaryDirectory(prefix="tautic-compare-") as where:
+            answers.append(run(program, command, os.path.join(where, "work")))
+        if kept:
+            with open(kept, "w", encoding="utf-8") as f:
+                f.write(answers[-1])
+    return command, [normal(a) for a in answers]
+
+
+def version():
+    """Changes with the classes of the Scala version, the library and the input."""
+    sha = hashlib.sha256(repr((FILES, "2")).encode())
+    for top in ["target/scala-3", "kernel/target", "stdlib"]:
+        for base, _, names in sorted(os.walk(os.path.join(ROOT, top))):
+            for name in sorted(names):
+                if name.endswith((".class", ".taut")):
+                    path = os.path.join(base, name)
+                    sha.update(f"{path} {os.path.getsize(path)} {os.path.getmtime(path)}".encode())
+    return sha.hexdigest()
+
+
+CACHE = f"{ROOT}/target/compare"
+
+
+def main():
+    global VERSION
+    VERSION = version()
+    os.makedirs(CACHE, exist_ok=True)
+    commands = [c for c in COMMANDS if not sys.argv[1:] or sys.argv[1] in c]
+    waiting = {c: part for part, all in WAITING.items() for c in all}
+    different = 0
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+        for command, (scala, rust) in pool.map(compare, commands):
+            if command in waiting:
+                if scala == rust:
+                    different += 1
+                    print(f"===== tautic {command}: the same now. Take it out of WAITING.")
+            elif scala != rust:
+                different += 1
+                print(f"===== tautic {command}")
+                print("\n".join(list(difflib.unified_diff(scala.split("\n"), rust.split("\n"), "Scala", "Rust", lineterm="", n=1))[:40]))
+    print(f"{len(commands)} commands, {different} with differences, {len(waiting)} waiting for other parts")
+    sys.exit(different > 0)
+
+
+main()

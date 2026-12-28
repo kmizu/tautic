@@ -10,7 +10,7 @@ use std::borrow::Cow;
 
 const HIDDEN: &str = "$private$";
 const PACKAGED: &str = "$pkg$";
-const OWN: &str = "$own$";
+pub const OWN: &str = "$own$";
 
 /// The names that a module declares, with their global names.
 #[derive(Clone, Debug, Default)]

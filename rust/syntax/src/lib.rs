@@ -5,6 +5,7 @@
 //! two byte offsets. Lines and columns are computed only when something is shown.
 
 mod blocks;
+mod former;
 pub mod header;
 pub mod lexer;
 pub mod modules;

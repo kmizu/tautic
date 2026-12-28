@@ -1,0 +1,27 @@
+name: Tautic Verification
+
+on: [push, pull_request]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Tautic
+        run: |
+          curl -fsSL https://tautic-lang.github.io/tautic/install.sh | sh -s -- --version @version@ --no-modify-path
+          echo "$HOME/.tautic/bin" >> "$GITHUB_PATH"
+      - name: Verify all Tautic specifications
+        run: tautic verify-project src --strict --total --format sarif > tautic.sarif
+      - name: Run the scenarios
+        run: tautic test
+      - name: Package verified application
+        run: tautic compile src/Main.taut --strict -o dist/Main
+      - name: Upload SARIF report
+        if: always() && hashFiles('tautic.sarif') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification
+          path: |
+            tautic.sarif
+            dist/Main

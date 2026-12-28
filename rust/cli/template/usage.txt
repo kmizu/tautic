@@ -1,0 +1,36 @@
+Usage:
+  tautic run [file.taut|project] [--strict] [--total] [-- args...]  Verify and execute a Tautic program (`main`) directly
+  tautic compile [file.taut|project] [--total] [-o out] [--backend llvm|wasm] [--strict] [--dev] [--debug]  Verify and compile to a native executable, or WebAssembly with an ES module
+  tautic model-check <file.taut> [MachineName] [--mode always|reach|step --predicate name] [--depth 5 | --exhaustive] [--max-states 200] [--json]  Run built-in BFS bounded model checker on a verified `machine`
+  tautic model-check <file.taut> [MachineName] [--reach NAME | --always NAME] [--depth 5] [--max-states 200] [--max-argument-tuples 8] [--json]  Check a `machine` within a bounded scope
+  tautic model-check <file.taut> [MachineName] --replay <trace.json> [--json]  Replay a JSON array of trace steps
+  tautic serve-web <file.taut> [--port 8080] [--strict]  Verify and serve a `WebApp[S]` over live HTTP
+  tautic serve-machine <file.taut> [MachineName] [--port 8080] [--strict]  Serve any verified `machine` as a live HTTP JSON API + dashboard
+  tautic synth <file.taut> [--write] [--strict] [--json]  Synthesize proofs for `?holes` (with optional verified in-place patching)
+  tautic init [dir] [--name Name]     Scaffold a new Tautic project (tautic.toml, src/Main.taut, CI workflow)
+  tautic add <git url|dir> [--tag v1.2.0|--rev commit] [--name Name]  Add a package to tautic.toml and download it
+  tautic fetch [dir] [--json]         Download the packages in tautic.toml and record exact versions in tautic.lock
+  tautic build [dir] [--json]         Verify every file of a project and compile its src/Main.taut
+  tautic test [file.taut|project] [--strict] [--total] [--json]  Execute sibling .test.json scenarios in memory
+  tautic watch [path] [--strict]      Watch .taut files and re-verify live on save
+  tautic surface <file.taut> [--json]
+  tautic fmt [path...] [--check | --stdin]  Format .taut files in place, or report the ones that would change
+  tautic check <file.taut> [--strict [--classical]] [--total] [--json] [--format text|json|ai|sarif|junit]
+  tautic own <path...> [--signatures] [--write] [--json]  Check that run-time values have one owner
+  tautic synth <file.taut> [--json]      Synthesize verified proofs for ?holes (or refute with counterexamples)
+  tautic verify-project [dir] [--strict [--classical]] [--total] [--json] [--format text|json|sarif|junit]
+  tautic doc <file.taut> [--out <path>]  Generate Markdown API & specification documentation
+  tautic goals <file.taut> [--json]      Inspect open ?holes with goal states and tactic suggestions
+  tautic search <file.taut> <query> [--json]
+  tautic lsp                          Start Language Server Protocol (LSP) server over stdio
+  tautic studio [--port 8080]         Launch Tautic Studio (Interactive Web IDE & Docs Hub)
+  tautic serve                        Start AI-native NDJSON interactive proof server (stdin/stdout)
+  tautic mcp                          Start a Model Context Protocol server for AI coding tools (stdin/stdout)
+  tautic guide [topic]                Print a short language guide written for AI agents
+  tautic repl                         Start interactive multi-line human REPL
+  tautic version                      Print Tautic version
+  tautic toolchain install|remove     Download or delete a compiler for native programs
+  tautic doctor [--native] [--json]    Check Prelude and clang discovery
+
+Global options:
+  --stdlib <dir>                      Override standard library path (or set TAUTIC_STDLIB)

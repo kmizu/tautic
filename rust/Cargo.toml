@@ -1,5 +1,5 @@
 [workspace]
-members = ["kernel", "syntax", "elab"]
+members = ["kernel", "syntax", "elab", "cli"]
 resolver = "3"
 
 [profile.release]

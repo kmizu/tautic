@@ -1,0 +1,4 @@
+[
+  {"name":"default receipt","stdout":"Total: 5000\n","expectFiles":{}},
+  {"name":"named receipt","args":["Alice"],"stdout":"Alice: 5000\n","expectFiles":{}}
+]

@@ -1,0 +1,40 @@
+object Main {
+  import Prelude.*
+  import MachineInt.*
+  import List.*
+  import String.*
+  import AppIO.*
+
+  // Overflow-free verified Int32 price addition (0 axioms, 0-byte runtime proof erasure!)
+  def addPrices(priceA: Int32, priceB: Int32): Int32
+    requires (0z <= priceA.value)
+    requires (priceA.value <= 1_000_000z)
+    requires (0z <= priceB.value)
+    requires (priceB.value <= 1_000_000z)
+    ensures  (total => total.value === priceA.value + priceB.value) = {
+    i32Add(priceA, priceB)
+  }
+
+  def sampleTotal: Int32 = { addPrices(i32(1200z), i32(3800z)) }
+
+  property sampleTotalIs5000: sampleTotal.value === 5000z = by {
+    reflexivity
+  }
+
+  def main: AppIO[Unit] = {
+    do {
+      val args <- getArgs
+      val label: String = args match {
+        case List.Nil        => "Total"
+        case List.Cons(h, _) => h
+      }
+      printLine(label ++ ": " ++ bigIntToString(sampleTotal.value))
+    }
+  }
+
+  property receiptForAlice:
+    runAppIO[Unit](main, AppWorld(["Alice"], List.Nil[String], List.Nil[String])).world.stdout ===
+      ["Alice: 5000"] = by {
+    reflexivity
+  }
+}

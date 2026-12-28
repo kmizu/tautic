@@ -1,0 +1,319 @@
+//! Checking files, and what the commands tell about them.
+
+use crate::diagnostic::{At, Diagnostic};
+use crate::packages::Store;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+use tautic_elab::context::EMPTY;
+use tautic_elab::json::Json;
+use tautic_elab::{Ctx, Elab, Name, Term, obj};
+use tautic_kernel::env::Decl;
+
+/// Where a program and its modules are, and how it is checked.
+#[derive(Clone, Copy)]
+pub struct Input<'a> {
+    pub file: &'a Path,
+    /// Replaces the content of the file.
+    pub text: Option<&'a str>,
+    pub paths: &'a [PathBuf],
+    /// Go on after a hole, so that all of them are found.
+    pub collect_holes: bool,
+}
+
+impl<'a> Input<'a> {
+    pub fn new(file: &'a Path, paths: &'a [PathBuf]) -> Input<'a> {
+        Input { file, text: None, paths, collect_holes: false }
+    }
+}
+
+/// Checks a file and gives the environment, or all errors, to `f`.
+pub fn with_program<T: Send>(input: Input, f: impl FnOnce(&mut Elab, Result<(), Vec<Diagnostic>>) -> T + Send) -> T {
+    let packages = Store::default().of(input.file);
+    Elab::run(|e| {
+        e.files.paths = input.paths.to_vec();
+        e.files.packages = packages;
+        e.now.holes_are_sorry = input.collect_holes;
+        let result = check(e, input);
+        f(e, result)
+    })
+}
+
+fn check(e: &mut Elab, input: Input) -> Result<(), Vec<Diagnostic>> {
+    let read;
+    let text = match input.text {
+        Some(text) => text,
+        None => {
+            read = std::fs::read_to_string(input.file).map_err(|error| {
+                let missing = error.kind() == std::io::ErrorKind::NotFound;
+                let file = input.file.display();
+                let message = if missing { format!("File not found: {file}") } else { format!("Cannot read {file}: {error}") };
+                vec![Diagnostic::error("E001", message, At::nowhere("<synthetic>"))]
+            })?;
+            &read
+        }
+    };
+    e.check_program(input.file, Some(text)).map_err(|errors| errors.iter().map(|d| Diagnostic::of(e, d)).collect())
+}
+
+/// What is known about a file without errors.
+pub struct Facts {
+    pub types: usize,
+    pub functions: usize,
+    pub properties: usize,
+    /// In source spelling.
+    pub axioms: Vec<String>,
+    pub partial: Vec<String>,
+    /// The axioms that a strict check does not accept.
+    pub rejected: Vec<String>,
+    pub warnings: Vec<Diagnostic>,
+}
+
+impl Facts {
+    pub fn of(e: &Elab, strict: bool, classical: bool) -> Facts {
+        let all: Vec<Name> = e.env.order.clone();
+        let own = || all.iter().copied().filter(|n| !e.env.copies.has(*n));
+        let axioms: Vec<Name> = all.iter().copied().filter(|n| e.is_axiom(*n)).collect();
+        let rejected = axioms.iter().copied().filter(|n| strict && !(classical && is_classical(e, *n)));
+        let mut partial: Vec<String> =
+            all.iter().filter(|n| e.def(**n).is_some_and(|d| d.partial)).map(|n| e.text(*n).to_owned()).collect();
+        partial.sort();
+        partial.dedup();
+        let mut warnings: Vec<_> = e.env.warnings.iter().filter(|d| d.problem.file == e.file).collect();
+        warnings.sort_by_key(|d| d.problem.span.start);
+        let mut warnings: Vec<Diagnostic> = warnings.into_iter().map(|d| Diagnostic::of(e, d)).collect();
+        warnings.dedup();
+        Facts {
+            types: own().filter(|n| e.inductive(*n).is_some()).count(),
+            functions: own().filter(|n| e.def(*n).is_some_and(|d| !d.property)).count(),
+            properties: own().filter(|n| e.def(*n).is_some_and(|d| d.property)).count(),
+            axioms: shown(e, axioms.iter().copied()),
+            partial,
+            rejected: shown(e, rejected),
+            warnings,
+        }
+    }
+
+    pub fn failed(&self, total: bool) -> bool {
+        !self.rejected.is_empty() || (total && !self.partial.is_empty())
+    }
+}
+
+/// These names in source spelling, in order. One that the library also declares says that it is the project's.
+pub fn shown(e: &Elab, names: impl IntoIterator<Item = Name>) -> Vec<String> {
+    let one = |n| tautic_syntax::names::readable(&e.text(n).replace(tautic_syntax::names::OWN, " (of this project)")).into_owned();
+    let mut all: Vec<String> = names.into_iter().map(one).collect();
+    all.sort();
+    all.dedup();
+    all
+}
+
+/// Whether an axiom is one of the three in `stdlib/Classical.taut`, by its statement and not only by its name.
+fn is_classical(e: &Elab, axiom: Name) -> bool {
+    let statement = match e.text(axiom) {
+        "funext" => "(A: Type) => (B: Type) => (f: A => B) => (g: A => B) => ((x: A) => f(x) === g(x)) => f === g",
+        "propext" => "(P: Prop) => (Q: Prop) => (P => Q) => (Q => P) => P === Q",
+        "choice" => "(A: Type) => (P: A => Prop) => Exists(A, (x: A) => P(x)) => Subset(A, (x: A) => P(x))",
+        _ => return false,
+    };
+    // The types that the statements mention.
+    let types = [
+        ("Eq", "(A: Type) => A => A => Prop; Refl: (A: Type) => (left: A) => left === left"),
+        (
+            "Exists",
+            "(Domain: Type) => (Domain => Prop) => Prop; Intro: (Domain: Type) => (Predicate: Domain => Prop) => \
+             (witness: Domain) => Predicate(witness) => Exists(Domain, Predicate)",
+        ),
+        (
+            "Subset",
+            "(Domain: Type) => (Domain => Prop) => Type; Mk: (Domain: Type) => (Predicate: Domain => Prop) => \
+             (value: Domain) => Predicate(value) => Subset(Domain, Predicate)",
+        ),
+    ];
+    let is = |t: Term, text: &str| e.show(t, EMPTY) == text;
+    matches!(e.k.env.get(axiom).map(|d| &**d), Some(Decl::Axiom(ty)) if is(*ty, statement))
+        && types.iter().all(|(name, expected)| {
+            let entry = e.k.names.find(name).and_then(|n| e.k.env.get(n));
+            let Some(Decl::Inductive(d, full, ctors)) = entry.map(|d| &**d) else { return false };
+            let ctors = d.ctors.iter().zip(ctors).map(|(c, ty)| format!("; {}: {}", e.text(c.name), e.show(*ty, EMPTY)));
+            e.show(*full, EMPTY) + &ctors.collect::<String>() == *expected
+        })
+}
+
+/// The variables of a context with their types, the outermost first.
+fn variables(e: &Elab, ctx: Ctx) -> Vec<(String, String)> {
+    let mut found = vec![];
+    let mut at = ctx;
+    while let Some((entry, outer)) = e.contexts.last(at) {
+        found.push((e.text(entry.name).to_owned(), e.show(entry.ty, outer)));
+        at = outer;
+    }
+    found.reverse();
+    found
+}
+
+/// A term in its simplest form, or as it is if that takes too long.
+fn simplest(e: &mut Elab, ctx: Ctx, t: Term) -> Term {
+    e.normalize(ctx, t).unwrap_or(t)
+}
+
+pub fn holes(e: &mut Elab) -> Json {
+    let all = e.env.holes.clone();
+    all.iter().map(|h| hole(e, h)).collect()
+}
+
+fn hole(e: &mut Elab, h: &tautic_elab::env::Hole) -> Json {
+    let ty = simplest(e, h.ctx, h.ty);
+    let variables = variables(e, h.ctx).into_iter().map(|(name, ty)| obj! { "name": name, "type": ty });
+    obj! {
+        "name": h.name.map(|n| e.text(n).to_owned()),
+        "span": At::place(&e.sources, h.at).json(),
+        "hypotheses": variables.collect::<Json>(),
+        "expectedType": e.show(ty, h.ctx),
+    }
+}
+
+/// What a goal looks like, for choosing a tactic.
+fn shape(e: &Elab, goal: Term) -> &'static str {
+    use tautic_elab::terms::View;
+    if let View::Pi(_, result) = e.view(goal) {
+        return if e.mentions_var(result, 0) { "forall" } else { "implication" };
+    }
+    match e.head_ind(goal).map(|n| e.text(n)) {
+        Some("Eq") => "equality",
+        Some("And") => "conjunction",
+        Some("Or") => "disjunction",
+        Some("Iff") => "iff",
+        Some("Exists") => "existential",
+        Some("False") => "contradiction",
+        Some("True") => "trivial",
+        Some(_) => "inductive",
+        None => "proposition",
+    }
+}
+
+/// An open hole as `goals` shows it.
+pub struct Goal {
+    pub at: At,
+    pub json: Json,
+    pub human: String,
+}
+
+pub fn goals(e: &mut Elab) -> Vec<Goal> {
+    let all = e.env.holes.clone();
+    let one = |(i, h): (usize, &tautic_elab::env::Hole)| {
+        let readable = |s: &str| tautic_syntax::names::readable(s).into_owned();
+        let label = h.name.map_or(format!("hole_{i}"), |n| e.text(n).to_owned());
+        let internal = |n: &str| n.starts_with("_ih_") || n.starts_with("_ind_");
+        let visible: Vec<_> = variables(e, h.ctx).into_iter().filter(|v| !internal(&v.0)).collect();
+        let width = visible.iter().map(|v| v.0.chars().count()).max().unwrap_or(0);
+        let target = simplest(e, h.ctx, h.ty);
+        let mut human = format!("Goal #{i} ({label}):\n");
+        for (name, ty) in &visible {
+            human += &format!("  {name:width$} : {}\n", readable(ty));
+        }
+        human += &format!("  ----------------------------------------\n  ⊢ {}\n", readable(&e.show(target, h.ctx)));
+        // The search for proofs adds suggestions here.
+        let json = obj! { "hole": hole(e, h), "goalShape": shape(e, target), "suggestions": Json::Arr(vec![]) };
+        Goal { at: At::place(&e.sources, h.at), json, human }
+    };
+    all.iter().enumerate().map(one).collect()
+}
+
+/// The result for one file of a project.
+pub struct Outcome {
+    pub file: String,
+    pub ok: bool,
+    pub properties: usize,
+    pub axiom_free: bool,
+    pub total: bool,
+    /// Errors, and then warnings.
+    pub diagnostics: Vec<Diagnostic>,
+    pub ms: u64,
+    pub has_main: bool,
+}
+
+/// What a project asks of its files.
+#[derive(Clone, Copy, Default)]
+pub struct Policy {
+    pub strict: bool,
+    pub total: bool,
+    pub classical: bool,
+}
+
+impl Outcome {
+    pub fn failed(file: &Path, diagnostics: Vec<Diagnostic>) -> Outcome {
+        let file = file.display().to_string();
+        Outcome { file, ok: false, properties: 0, axiom_free: false, total: false, diagnostics, ms: 0, has_main: false }
+    }
+
+    pub fn no_sources(path: &Path) -> Outcome {
+        let shown = path.display();
+        let message = if path.exists() { format!("No .taut sources found in {shown}") } else { format!("Path does not exist: {shown}") };
+        Outcome::failed(path, vec![Diagnostic::error("E001", message, At::nowhere("<synthetic>"))])
+    }
+
+    /// Checks one file. `explain` adds an error if the file does not meet the policy.
+    pub fn of(input: Input, policy: Policy, explain: bool) -> Outcome {
+        let start = Instant::now();
+        let mut outcome = with_program(input, |e, result| {
+            if let Err(errors) = result {
+                return Outcome::failed(input.file, errors);
+            }
+            let facts = Facts::of(e, policy.strict, policy.classical);
+            let file = input.file.display().to_string();
+            let broken = if !facts.rejected.is_empty() {
+                Some(("S001", format!("Strict check failed: uses axiom(s): {}", facts.rejected.join(", "))))
+            } else if facts.failed(policy.total) {
+                Some(("S002", format!("Total check failed: contains partial function(s): {}", facts.partial.join(", "))))
+            } else {
+                None
+            };
+            let ok = broken.is_none();
+            let error = broken.filter(|_| explain).map(|(code, message)| Diagnostic::error(code, message, At::nowhere(&file)));
+            Outcome {
+                ok,
+                properties: facts.properties,
+                axiom_free: facts.axioms.is_empty(),
+                total: facts.partial.is_empty(),
+                diagnostics: error.into_iter().chain(facts.warnings).collect(),
+                ms: 0,
+                has_main: e.k.names.find("main").is_some_and(|n| e.def(n).is_some()),
+                file,
+            }
+        });
+        outcome.ms = start.elapsed().as_millis() as u64;
+        outcome
+    }
+
+    fn errors(&self) -> impl Iterator<Item = &Diagnostic> {
+        self.diagnostics.iter().filter(|d| !d.is_warning())
+    }
+
+    pub fn first_error(&self) -> Option<&Diagnostic> {
+        self.errors().next()
+    }
+
+    /// One line for each error, without the source.
+    pub fn error_lines(&self) -> Vec<String> {
+        let lines: Vec<String> = self.errors().map(line).collect();
+        if lines.is_empty() { vec!["failed".into()] } else { lines }
+    }
+
+    pub fn warning_lines(&self) -> Vec<String> {
+        self.diagnostics.iter().filter(|d| d.is_warning()).map(|d| format!("warning: {}", line(d))).collect()
+    }
+
+    /// The first error, and all diagnostics.
+    pub fn with_errors(&self, json: Json) -> Json {
+        json.with("error", self.first_error().map(|d| format!("{}: {}", d.code, d.message))).with("diagnostics", all_json(&self.diagnostics))
+    }
+}
+
+fn line(d: &Diagnostic) -> String {
+    let at = if d.at.start.line > 0 { format!("{}:{}: ", d.at.start.line, d.at.start.col) } else { String::new() };
+    format!("{at}{}: {}", d.code, d.message)
+}
+
+pub fn all_json(all: &[Diagnostic]) -> Json {
+    all.iter().map(Diagnostic::json).collect()
+}

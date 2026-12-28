@@ -670,6 +670,7 @@ impl Elab {
                 }
                 _ => format!("First difference: expected '{e}' vs found '{f}'"),
             });
+            error.ai = Some(crate::obj! { "diffExpected": e, "diffFound": f });
         }
         self.note_mismatch(&mut error, term, expected, found);
         Ok(error)

@@ -59,7 +59,13 @@ impl Elab {
         let options = Options { paths, packages, earlier: Fast::default(), imported };
         let module = self.reading(|session| loader.resolve(session, path, text, &options));
         let parsed = module.map(|m| {
-            let parsed = self.reading(|session| m.parse(session));
+            let parsed = self.reading(|session| {
+                let (tree, mut problems) = m.parse(session);
+                if !imported {
+                    problems.extend(m.warnings(session));
+                }
+                (tree, problems)
+            });
             (m, parsed)
         });
         self.files = Files { loader, paths: options.paths, packages: options.packages };

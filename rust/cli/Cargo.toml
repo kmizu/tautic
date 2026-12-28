@@ -1,0 +1,18 @@
+[package]
+name = "tautic-cli"
+# The version of Tautic, as in build.sbt.
+version = "0.1.12"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[[bin]]
+name = "tautic"
+path = "src/main.rs"
+
+[dependencies]
+sha2 = "0.10"
+tautic-elab = { path = "../elab" }
+tautic-kernel = { path = "../kernel" }
+tautic-syntax = { path = "../syntax" }
+tempfile = "3"
