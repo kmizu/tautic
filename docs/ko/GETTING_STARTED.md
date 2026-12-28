@@ -2,7 +2,7 @@
 
 > **Tautic이 처음이신가요?** 먼저 [입문 투어(처음 15분)](TUTORIAL.md)를 따라 `examples/BeginnerTour.taut`를 실행하고, `@ground` 계약과 `machine` 상태 기계를 작성하고, HTTP API를 띄워 보세요. 그다음 아래의 전체 설명을 읽는 것이 좋습니다.
 
-**Tautic**은 들여쓰기에 의존하지 않는 **Scala 3 중괄호 문법**을 사용하는 의존 타입 프로그램 검증기입니다. 함수형 프로그램을 작성하고, 작은 **신뢰 커널**이 검사하는 성질을 증명하고, 증명을 지운 **Scala 3**, **TypeScript**, **JavaScript**, **Haskell**, **OCaml** 코드를 추출합니다. 실행 시 증명 비용은 없습니다.
+**Tautic**은 들여쓰기에 의존하지 않는 **Scala 3 중괄호 문법**을 사용하는 의존 타입 프로그램 검증기입니다. 함수형 프로그램을 작성하고, 작은 **신뢰 커널**이 검사하는 성질을 증명한 뒤, **네이티브 실행 파일**, **JAR**, **WebAssembly**로 컴파일합니다. 증명은 지워지므로 실행 시 증명 비용은 없습니다.
 
 Scala, TypeScript, Rust, Haskell 중 하나를 기본적으로 알고 있으면 충분히 시작할 수 있습니다.
 
@@ -64,7 +64,6 @@ sbt "run studio"
 - 공리 사용 보고(공리 없는 엄격한 검증 상태 표시)
 - 증명의 구멍(`?hole`) 확인, 목표 표시와 전술 제안
 - 단계별로 진행하고 되돌아갈 수 있는 분기형 대화식 증명 트리
-- Scala 3, TypeScript, JavaScript, Haskell, OCaml용 코드 추출 패널
 
 ## 2. 데이터 타입과 함수
 
@@ -156,12 +155,13 @@ property helpMe(left: Nat, right: Nat): left + right === right + left = by {
 
 `sbt "run goals yourfile.taut"`를 실행하거나 Studio에서 `Ctrl+Enter`를 누르면, 지역 가정과 정규화된 목표 `⊢ ...`, 후보 전술을 볼 수 있습니다.
 
-## 5. 검증된 코드 추출하기
+## 5. 검증된 프로그램 컴파일하기
 
-`Prop`에 속하는 모든 것(성질, `===`, `Sorted`, `Le`, `And`, `Or`)은 컴파일 시점의 증거이며, 추출할 때 완전히 지워집니다.
+`Prop`에 속하는 모든 것(성질, `===`, `Sorted`, `Le`, `And`, `Or`)은 컴파일 시점의 증거이며, 컴파일할 때 완전히 지워집니다.
 
 ```bash
-sbt "run extract stdlib/Sorting.taut --target scala3 --module VerifiedSorting --strict"
+sbt "run compile examples/HelloApp.taut -o build/hello --strict"
+./build/hello
 ```
 
 `--strict` 옵션은 의존 관계 전체에 공리와 `sorry`가 하나도 없음을 보장합니다.

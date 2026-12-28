@@ -5,7 +5,7 @@ import java.net.http.{HttpClient, HttpRequest, HttpResponse}
 import java.nio.file.{Files, Paths}
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
+import tautic.extract.{Erasure, Scala3Emitter}
 import tautic.runtime.WebServer
 import tautic.tooling.ProjectTooling
 
@@ -66,15 +66,7 @@ class RealWorldAppSuite extends FunSuite {
       .extract(env, Erasure.ExtractionOptions("ExtractedStrPrim", requireAxiomFree = true, requireTotal = true))
       .fold(err => fail(err), identity)
     val scalaCode = Scala3Emitter.emit(extracted)
-    val tsCode = TsEmitter.emit(extracted)
-    val jsCode = JsEmitter.emit(extracted)
-    val hsCode = HaskellEmitter.emit(extracted)
-    val mlCode = OCamlEmitter.emit(extracted)
 
-    assert(tsCode.contains("startsWith"))
-    assert(jsCode.contains("indexOf"))
-    assert(hsCode.contains("replaceEmptyOld") == false)
-    assert(mlCode.contains("Buffer.contents"))
 
     val driver =
       s"""$scalaCode
@@ -243,24 +235,15 @@ class RealWorldAppSuite extends FunSuite {
     }
   }
 
-  test("VerifiedTaskTrackerApp extracts cleanly to all 5 targets with 0-byte safety proof erasure") {
+  test("VerifiedTaskTrackerApp extracts cleanly with 0-byte safety proof erasure") {
     val env = Elaborator
       .checkFile(Paths.get("examples/VerifiedTaskTrackerApp.taut"), ElabEnv(searchPaths = searchPaths))
       .fold(d => fail(d.formatHuman()), identity)
     val extracted = Erasure
       .extract(env, Erasure.ExtractionOptions("ExtractedTaskTracker", requireAxiomFree = true, requireTotal = true))
       .fold(err => fail(err), identity)
-    for (
-      code <- List(
-        Scala3Emitter.emit(extracted),
-        TsEmitter.emit(extracted),
-        JsEmitter.emit(extracted),
-        HaskellEmitter.emit(extracted),
-        OCamlEmitter.emit(extracted)
-      )
-    ) {
-      assert(!code.contains("alwaysConservesTaskCounts"), "LTL proof alwaysConservesTaskCounts must erase to 0 bytes")
-      assert(!code.contains("TrackerInv"), "Prop predicate TrackerInv must erase to 0 bytes")
-    }
+    val code = Scala3Emitter.emit(extracted)
+    assert(!code.contains("alwaysConservesTaskCounts"), "LTL proof alwaysConservesTaskCounts must erase to 0 bytes")
+    assert(!code.contains("TrackerInv"), "Prop predicate TrackerInv must erase to 0 bytes")
   }
 }

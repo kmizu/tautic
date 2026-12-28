@@ -135,11 +135,3 @@ RPC 応答の `ok: true` はレポートが返ったことを示します。反�
 ```json
 {"id":21,"method":"modelReplay","params":{"machine":"BatchQueue","steps":[{"action":"enqueue","args":["1z"]}]}}
 ```
-
-### `extract`
-
-```json
-{"id": 12, "method": "extract", "params": {"target": "scala3", "moduleName": "VerifiedApp", "requireAxiomFree": true}}
-```
-
-`"scala3"`、`"ts"`、`"js"` をサポートし、生成コードおよび `manifest`（`extractedTypes`, `extractedFunctions`, `erasedPropositions`, `verifiedProperties`, `axiomsUsed`, `isAxiomFree`）を返します。

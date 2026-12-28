@@ -51,11 +51,11 @@
     "homeQuickStartTitle": "빠른 시작",
     "homeQuickStartDesc": "JDK 25와 sbt가 필요합니다. 표준 라이브러리의 모든 모듈과 모든 예제가 공리 없는 엄격한 검증을 통과합니다.",
     "cmdRunTour": "15분 입문 투어 실행",
-    "cmdServeMachine": "독립 실행 앱 컴파일(수동 추출 불필요)",
+    "cmdServeMachine": "독립 실행 앱 컴파일",
     "cmdVerify": "모든 .taut 파일 검증(엄격 모드, 공리 없음)",
     "cmdStudio": "Tautic Studio 웹 IDE 실행(localhost:8080)",
-    "homeExampleTitle": "검증된 코드와 비용 없는 추출",
-    "homeExampleDesc": "일반 함수, @ground 계약, 검증된 상태 기계를 Scala 3 중괄호 문법으로 작성합니다. 불변 조건과 PiggyBank_always_valid를 포함해 Prop에 속하는 모든 것은 추출할 때 완전히 지워집니다.",
+    "homeExampleTitle": "검증된 코드와 컴파일된 프로그램",
+    "homeExampleDesc": "일반 함수, @ground 계약, 검증된 상태 기계를 Scala 3 중괄호 문법으로 작성합니다. 불변 조건과 PiggyBank_always_valid를 포함해 Prop에 속하는 모든 것은 컴파일할 때 완전히 지워집니다.",
     "homeDocsTitle": "문서",
     "colSection": "장",
     "colGuide": "문서",
@@ -77,7 +77,7 @@
     },
     "GETTING_STARTED.md": {
       "title": "시작하기와 Studio",
-      "desc": "설치, 명령줄 실행 스크립트, Tautic Studio, 첫 정의와 증명, 5개 언어로 코드 추출."
+      "desc": "설치, 명령줄 실행 스크립트, Tautic Studio, 첫 정의와 증명, 프로그램 컴파일."
     }
   }
 }

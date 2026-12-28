@@ -91,7 +91,7 @@ def saveOne: Job([Claim.Own("output.txt")]) = {
 }
 ~~~
 
-`Group.Add(mine, rest, job, more, refl)` は `job: Job(mine)` と `more: Group(rest)` に加え、`checkClaims(mine, rest) === AccessCheck.Clear` の証拠を要求する。各子を残りの全員と比較するため、隣り合わない子も対象になる。幅が小さくても群全体で権限を確保する。証拠は抽出時に消える。実行用の添字やタスクのリストにはメモリを使う。
+`Group.Add(mine, rest, job, more, refl)` は `job: Job(mine)` と `more: Group(rest)` に加え、`checkClaims(mine, rest) === AccessCheck.Clear` の証拠を要求する。各子を残りの全員と比較するため、隣り合わない子も対象になる。幅が小さくても群全体で権限を確保する。証拠はコンパイル時に消える。実行用の添字やタスクのリストにはメモリを使う。
 
 [例](../../examples/OwnedFiles.taut)の `b.txt` をすべて `a.txt` に変更すると、コンパイル前に `E058` が発生する。診断には次の値が含まれる。
 

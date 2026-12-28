@@ -4,9 +4,7 @@ Tautic is designed as a **self-contained, batteries-included verified programmin
 
 ---
 
-## 1. Direct Compilation (`tautic compile`) — Zero Manual Extraction Required
-
-While `tautic extract` remains available for embedding verified modules into existing Scala 3, TypeScript, JavaScript, Haskell, or OCaml codebases, you do **not** need manual extraction to build standalone programs in Tautic.
+## 1. Direct Compilation (`tautic compile`)
 
 `tautic compile` verifies your `.taut` source through the Trusted Kernel, erases 100% of `Prop` proofs, and compiles directly to a standalone executable:
 

@@ -84,7 +84,7 @@ C の関数が返すエラーコードは通常の結果です。プログラム
 
 `--backend llvm` はライブラリをリンクするので、`libsqlite3-dev` パッケージのような開発用のファイルが必要です。ほかのフォルダは `LIBRARY_PATH`（Windows では `LIB`）で指定します。存在しない関数はリンク時にエラーになります。
 
-`--backend native`、`c`、`wasm` と、ほかの言語への抽出は `foreign` に対応していません。
+`--backend native`、`c`、`wasm` は `foreign` に対応していません。
 
 ## 証明が保証する範囲
 

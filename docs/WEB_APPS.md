@@ -33,7 +33,7 @@ req.path match {
 Because `handle` is pure and total:
 1. **`tautic serve-web`** runs it directly as a live HTTP server (`GET`/`POST`/`PUT`/`DELETE`, HTML & JSON responses, synchronized state updates).
 2. **`stdlib/Temporal.taut`** reasons about every possible execution trace `runTrace(app, app.init, reqs)` and every response sequence `runResponses(app, app.init, reqs)`.
-3. **5-language extraction** compiles the exact same verified handler to Scala 3, TypeScript, JavaScript, Haskell, or OCaml with all proofs erased to 0 bytes.
+3. **`tautic compile`** builds programs from the same verified handler, with all proofs erased to 0 bytes.
 
 ---
 

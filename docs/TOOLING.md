@@ -51,7 +51,7 @@ This creates:
 
 The starter proves the single output line `Alice: 5000` in `receiptForAlice`. Without arguments it prints `Total: 5000`.
 
-With no path, `run` and `compile` use the current directory. A directory selects `Main.taut` under the manifest's `src` and checks its dependency closure. Only explicit `false` disables `strict` or `total`, and `--strict` or `--total` can re-enable them. Compilation writes under `out_dir` with base name `Main` unless overridden with `-o`. Explicit files still use CLI verification flags. Use `build` to check and extract all sources.
+With no path, `run` and `compile` use the current directory. A directory selects `Main.taut` under the manifest's `src` and checks its dependency closure. Only explicit `false` disables `strict` or `total`, and `--strict` or `--total` can re-enable them. Compilation writes under `out_dir` with base name `Main` unless overridden with `-o`. Explicit files still use CLI verification flags. Use `build` to check all sources and compile `Main.taut`.
 
 ### Scenario tests (development CLI)
 
@@ -139,8 +139,7 @@ tautic = "0.1.10"
 strict = true
 total = true
 
-[extract]
-targets = ["scala3", "ts"]
+[build]
 out_dir = "dist"
 ```
 
@@ -179,13 +178,13 @@ The name on the left is the one that `import csvkit.Table.*` uses. See [Packages
 
 Downloads are stored in `~/.tautic/packages`. Set `TAUTIC_PACKAGES` to use another directory. A downloaded package cannot refer to directories by `path`.
 
-### Verify & Extract Everything (`tautic build`)
+### Verify and Compile a Project (`tautic build`)
 
 ```bash
 tautic build
 ```
 
-Verifies every `.taut` file under `src` with your configured `--strict` and `--total` gates and writes extracted production code to `dist/<target>/<Module>.<ext>` (`scala3`, `ts`, `js`, `haskell`, `ocaml`). Pass `--json` for machine-readable build reports.
+Verifies every `.taut` file under `src` with your configured `--strict` and `--total` gates. If `src/Main.taut` has a `main`, it then compiles the program to `dist/Main`, choosing the output in the same way as [`tautic compile`](NATIVE_AND_MODEL_CHECKING.md). A project without a `main` is only verified. Set the directory with `out_dir` under `[build]`. Pass `--json` for machine-readable build reports.
 
 Project scans for build, watch, verification and editor search skip nested `target`, `dist`, `.git`, `.bloop`, `.metals`, `.idea` and `node_modules` directories. An explicitly selected root is still scanned, even inside a build directory. Both `build` and `verify-project` fail if they find no source files. This catches incorrect CI paths.
 

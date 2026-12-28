@@ -4,7 +4,7 @@ import java.nio.file.{Files, Paths}
 import scala.collection.mutable
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
+import tautic.extract.{Erasure, Scala3Emitter}
 import tautic.tooling.ProjectTooling
 
 class RuntimeRunnerSuite extends FunSuite {
@@ -85,7 +85,7 @@ class RuntimeRunnerSuite extends FunSuite {
     assertEquals(Files.readString(tmpDir.resolve("note.txt")), "Saved: Tautic Lang")
   }
 
-  test("extracts HelloApp (String + MachineInt + AppIO) to all 5 targets and executes Scala 3 on JVM") {
+  test("extracts HelloApp (String + MachineInt + AppIO) and executes it on JVM") {
     val env = Elaborator
       .checkFile(Paths.get("examples/HelloApp.taut"), ElabEnv(searchPaths = searchPaths))
       .fold(d => fail(d.formatHuman()), identity)
@@ -95,16 +95,8 @@ class RuntimeRunnerSuite extends FunSuite {
       .fold(err => fail(err), identity)
 
     val scalaCode = Scala3Emitter.emit(extracted)
-    val tsCode = TsEmitter.emit(extracted)
-    val jsCode = JsEmitter.emit(extracted)
-    val hsCode = HaskellEmitter.emit(extracted)
-    val mlCode = OCamlEmitter.emit(extracted)
 
     assert(scalaCode.contains("java.lang.String"))
-    assert(tsCode.contains("string"))
-    assert(jsCode.contains("\"Hello, World!\""))
-    assert(hsCode.contains("P.String"))
-    assert(mlCode.contains("Stdlib.string"))
 
     // Compile extracted Scala 3 and run on JVM!
     val driver =

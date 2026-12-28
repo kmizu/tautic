@@ -8,7 +8,7 @@ class ExtractionSuite extends FunSuite {
 
   private val searchPaths = List(Paths.get("."), Paths.get("stdlib"))
 
-  test("extracts verified Sorting.taut to Scala 3 and TypeScript with complete Prop erasure") {
+  test("erases every Prop of Sorting.taut") {
     val env = Elaborator
       .checkFile(Paths.get("stdlib", "Sorting.taut"), ElabEnv(searchPaths = searchPaths))
       .fold(d => fail(d.formatHuman()), identity)
@@ -34,14 +34,7 @@ class ExtractionSuite extends FunSuite {
     assert(scalaCode.contains("enum Nat"))
     assert(scalaCode.contains("enum List"))
 
-    val tsCode = TsEmitter.emit(extracted)
-    assert(tsCode.contains("export function insertionSort"))
-    assert(!tsCode.contains("lengthInsertionSort"))
 
-    val jsCode = JsEmitter.emit(extracted)
-    assert(jsCode.contains("export function insertionSort"))
-    assert(jsCode.contains("export function sortVerified"))
-    assert(!jsCode.contains("insertionSortIsSorted"))
   }
 
   test("end-to-end: compiles extracted Vec, Tree, and verified Sorting to Scala 3 and executes on JVM") {
@@ -158,10 +151,6 @@ class ExtractionSuite extends FunSuite {
     assert(scalaCode.contains("def isEven"))
     assert(scalaCode.contains("def collatzSteps"))
 
-    val tsCode = TsEmitter.emit(extracted)
-    assert(tsCode.contains("export function quickSort"))
-    assert(tsCode.contains("export function gcd"))
-    assert(tsCode.contains("export function collatzSteps"))
 
     val driverCode =
       s"""$scalaCode
@@ -229,121 +218,7 @@ class ExtractionSuite extends FunSuite {
     )
   }
 
-  private def hasBalancedParens(code: String): Boolean = {
-    var depth = 0
-    var inStr = false
-    var escaped = false
-    var i = 0
-    while (i < code.length) {
-      val ch = code.charAt(i)
-      if (inStr) {
-        if (escaped) escaped = false
-        else if (ch == '\\') escaped = true
-        else if (ch == '"') inStr = false
-      } else {
-        if (ch == '"') inStr = true
-        else if (ch == '(') depth += 1
-        else if (ch == ')') {
-          depth -= 1
-          if (depth < 0) return false
-        }
-      }
-      i += 1
-    }
-    depth == 0 && !inStr
-  }
-
-  test("extracts verified Sorting, Vec, mutual recursion, and well-founded algorithms to clean Haskell and OCaml") {
-    val combinedSource =
-      """
-        |import Prelude.*
-        |import Nat.*
-        |import List.*
-        |import Vec.*
-        |import Tree.*
-        |import Sorting.*
-        |import WellFounded.*
-        |
-        |enum FnBox: Type {
-        |  case Mk(callback: Nat => Nat)
-        |}
-        |
-        |mutual {
-        |  def isEvenCheck(n: Nat): Bool = {
-        |    n match {
-        |      case Nat.Zero => true
-        |      case Nat.Succ(p) => isOddCheck(p)
-        |    }
-        |  }
-        |  def isOddCheck(n: Nat): Bool = {
-        |    n match {
-        |      case Nat.Zero => false
-        |      case Nat.Succ(p) => isEvenCheck(p)
-        |    }
-        |  }
-        |}
-        |
-        |def keywordSafe(data: Nat, where: Nat, mod: Nat, fun: Nat): Nat = {
-        |  add(add(data, where), add(mod, fun))
-        |}
-      """.stripMargin
-
-    val env = Elaborator
-      .checkSource("FunctionalTargets.taut", combinedSource, ElabEnv(searchPaths = searchPaths))
-      .fold(d => fail(d.formatHuman()), identity)
-
-    val extracted = Erasure
-      .extract(env, Erasure.ExtractionOptions(moduleName = "VerifiedFunctional", requireAxiomFree = true, requireTotal = true))
-      .fold(err => fail(err), identity)
-
-    // --- Haskell assertions ---
-    val hsCode = HaskellEmitter.emit(extracted)
-    assert(hasBalancedParens(hsCode), s"Unbalanced parens in Haskell output:\n$hsCode")
-    assert(hsCode.contains("{-# LANGUAGE NoImplicitPrelude #-}"))
-    assert(hsCode.contains("module VerifiedFunctional where"))
-    assert(hsCode.contains("import qualified Prelude as P"))
-    assert(hsCode.contains("data Nat\n  = Nat_Zero\n  | Nat_Succ Nat\n  deriving (P.Eq, P.Show)"))
-    assert(hsCode.contains("List_Nil") && hsCode.contains("Vec_Nil"), "List and Vec constructors must be clash-free")
-    assert(hsCode.contains("Pair_Mk") && hsCode.contains("Subset_Mk"), "Pair and Subset constructors must be clash-free")
-    // Higher-order ADT must omit deriving (P.Eq, P.Show)
-    assert(hsCode.contains("data FnBox\n  = FnBox_Mk (Nat -> Nat)\n\n"), s"FnBox must omit deriving:\n$hsCode")
-    assert(hsCode.contains("insertionSort :: List Nat -> List Nat"))
-    assert(hsCode.contains("quickSort :: List Nat -> List Nat"))
-    assert(hsCode.contains("gcd :: Nat -> Nat -> Nat"))
-    assert(hsCode.contains("vecHead :: Nat -> Vec element -> element"))
-    assert(hsCode.contains("P.error \"Tautic unreachable:"))
-    assert(hsCode.contains("keywordSafe data_ where_ mod fun ="))
-    // Complete Prop erasure
-    assert(!hsCode.contains("data Eq\n") && !hsCode.contains("data Acc"))
-    assert(!hsCode.contains("insertionSortIsSorted"))
-    assert(!hsCode.contains("natWf"))
-
-    // --- OCaml assertions ---
-    val mlCode = OCamlEmitter.emit(extracted)
-    assert(hasBalancedParens(mlCode), s"Unbalanced parens in OCaml output:\n$mlCode")
-    assert(mlCode.contains("type nat =\n  | Nat_Zero\n  | Nat_Succ of nat"))
-    assert(mlCode.contains("type ('first, 'second) pair =\n  | Pair_Mk of 'first * 'second"))
-    assert(mlCode.contains("type 'element vec =\n  | Vec_Nil\n  | Vec_Cons of nat * 'element * 'element vec"))
-    assert(mlCode.contains("type fnBox =\n  | FnBox_Mk of (nat -> nat)"))
-    // Mutual recursion grouped as `let rec ... and ...`
-    assert(mlCode.contains("let rec isEvenCheck (n : nat) : bool ="), s"Missing mutual let rec:\n$mlCode")
-    assert(mlCode.contains("and isOddCheck (n : nat) : bool ="), s"Missing mutual `and`:\n$mlCode")
-    // Zero-arg unreachable `absurd` is thunked over Stdlib.unit so module load never crashes
-    assert(mlCode.contains("let absurd (() : Stdlib.unit) : 'result ="), s"absurd must be thunked in OCaml:\n$mlCode")
-    assert(mlCode.contains("let rec insertionSort (items : nat list) : nat list ="))
-    assert(mlCode.contains("let rec quickSort_wf (items : nat list) : nat list ="))
-    assert(mlCode.contains("let quickSort (items : nat list) : nat list ="))
-    assert(mlCode.contains("let rec gcd_wf (left : nat) (right : nat) : nat ="))
-    assert(mlCode.contains("let gcd (left : nat) (right : nat) : nat ="))
-    assert(mlCode.contains("failwith \"Tautic unreachable:"))
-    assert(mlCode.contains("let keywordSafe (data : nat) (where : nat) (mod_ : nat) (fun_ : nat) : nat ="))
-    // Complete Prop erasure
-    assert(!mlCode.contains("type acc") && !mlCode.contains("type eq"))
-    assert(!mlCode.contains("insertionSortIsSorted"))
-    assert(!mlCode.contains("natWf"))
-  }
-
-  test("extracts VerifiedIO to all 5 targets and executes real-runtime IO interpreter on JVM") {
+  test("extracts VerifiedIO and executes real-runtime IO interpreter on JVM") {
     val env = Elaborator
       .checkFile(Paths.get("examples/VerifiedIO.taut"), ElabEnv(searchPaths = searchPaths))
       .fold(d => fail(d.formatHuman()), identity)
@@ -363,13 +238,9 @@ class ExtractionSuite extends FunSuite {
     assert(extracted.manifest.verifiedProperties.contains("withdrawSafeSuccessSpec"))
 
     val scalaCode = Scala3Emitter.emit(extracted)
-    val tsCode = TsEmitter.emit(extracted)
-    val jsCode = JsEmitter.emit(extracted)
-    val hsCode = HaskellEmitter.emit(extracted)
-    val mlCode = OCamlEmitter.emit(extracted)
 
-    // Complete erasure of all IO proof specifications (HoareIO, IOEquiv, Sorted, properties) across all 5 targets
-    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "TS" -> tsCode, "JS" -> jsCode, "Haskell" -> hsCode, "OCaml" -> mlCode)) {
+    // Complete erasure of all IO proof specifications (HoareIO, IOEquiv, Sorted, properties)
+    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "C" -> tautic.backend.CNativeEmitter.emit(extracted))) {
       assert(!code.contains("HoareIO"), s"$lang must erase HoareIO")
       assert(!code.contains("IOEquiv"), s"$lang must erase IOEquiv")
       assert(!code.contains("def Sorted") && !code.contains("function Sorted") && !code.contains("Sorted ::"), s"$lang must erase Sorted")
@@ -380,12 +251,6 @@ class ExtractionSuite extends FunSuite {
 
     assert(scalaCode.contains("enum IO[Result]"))
     assert(scalaCode.contains("enum Eff[Req, Resp, Result]"))
-    assert(tsCode.contains("export function readSortAndPrint"))
-    assert(jsCode.contains("export function withdrawSafe"))
-    assert(hasBalancedParens(hsCode), s"Unbalanced parens in Haskell VerifiedIO output:\n$hsCode")
-    assert(hsCode.contains("data IO result\n  = IO_Pure result"), s"Missing Haskell IO ADT:\n$hsCode")
-    assert(hasBalancedParens(mlCode), s"Unbalanced parens in OCaml VerifiedIO output:\n$mlCode")
-    assert(mlCode.contains("let rec bind"), s"Missing OCaml bind:\n$mlCode")
 
     // Compile extracted Scala 3 code + a tiny real-world IO runtime interpreter and run on JVM!
     val driverCode =
@@ -498,7 +363,7 @@ class ExtractionSuite extends FunSuite {
     )
   }
 
-  test("extracts VerifiedContracts (requires/ensures/assert/refinement/Int/Map) to all 5 targets with 0-byte contract erasure and runs on JVM") {
+  test("extracts VerifiedContracts (requires/ensures/assert/refinement/Int/Map) with 0-byte contract erasure and runs on JVM") {
     val env = Elaborator
       .checkFile(Paths.get("examples/VerifiedContracts.taut"), ElabEnv(searchPaths = searchPaths))
       .fold(d => fail(d.formatHuman()), identity)
@@ -517,13 +382,9 @@ class ExtractionSuite extends FunSuite {
     assert(extracted.manifest.verifiedProperties.contains("setAccount_ensures"))
 
     val scalaCode = Scala3Emitter.emit(extracted)
-    val tsCode = TsEmitter.emit(extracted)
-    val jsCode = JsEmitter.emit(extracted)
-    val hsCode = HaskellEmitter.emit(extracted)
-    val mlCode = OCamlEmitter.emit(extracted)
 
-    // Complete 0-byte erasure of all requires params, asserts, and ensures properties across all 5 targets!
-    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "TS" -> tsCode, "JS" -> jsCode, "Haskell" -> hsCode, "OCaml" -> mlCode)) {
+    // Complete 0-byte erasure of all requires params, asserts, and ensures properties
+    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "C" -> tautic.backend.CNativeEmitter.emit(extracted))) {
       assert(!code.contains("_req_"), s"$lang must erase requires preconditions")
       assert(!code.contains("_assert_"), s"$lang must erase inline assertions")
       assert(!code.contains("clamp_ensures"), s"$lang must erase ensures properties")
@@ -532,8 +393,6 @@ class ExtractionSuite extends FunSuite {
     }
 
     assert(scalaCode.contains("def addBonus(score: Nat, bonus: Nat): Nat"), s"addBonus must have clean 2-arg erased signature:\n$scalaCode")
-    assert(hasBalancedParens(hsCode), s"Unbalanced parens in Haskell Contracts output:\n$hsCode")
-    assert(hasBalancedParens(mlCode), s"Unbalanced parens in OCaml Contracts output:\n$mlCode")
 
     val driverCode =
       s"""$scalaCode
@@ -599,7 +458,7 @@ class ExtractionSuite extends FunSuite {
     )
   }
 
-  test("extracts VerifiedMachineInt to all 5 targets, erases all range proofs, and executes on JVM") {
+  test("extracts VerifiedMachineInt, erases all range proofs, and executes on JVM") {
     val env = Elaborator
       .checkFile(Paths.get("examples/VerifiedMachineInt.taut"), ElabEnv(searchPaths = searchPaths))
       .fold(d => fail(d.formatHuman()), identity)
@@ -615,13 +474,9 @@ class ExtractionSuite extends FunSuite {
     assert(extracted.manifest.isTotal)
 
     val scalaCode = Scala3Emitter.emit(extracted)
-    val tsCode = TsEmitter.emit(extracted)
-    val jsCode = JsEmitter.emit(extracted)
-    val hsCode = HaskellEmitter.emit(extracted)
-    val mlCode = OCamlEmitter.emit(extracted)
 
-    // Complete 0-byte erasure of range invariants, contract proofs, and Farkas certificates across all 5 targets
-    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "TS" -> tsCode, "JS" -> jsCode, "Haskell" -> hsCode, "OCaml" -> mlCode)) {
+    // Complete 0-byte erasure of range invariants, contract proofs, and Farkas certificates
+    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "C" -> tautic.backend.CNativeEmitter.emit(extracted))) {
       assert(!code.contains("InInt32"), s"$lang must erase InInt32 Prop")
       assert(!code.contains("InInt64"), s"$lang must erase InInt64 Prop")
       assert(!code.contains("InUInt32"), s"$lang must erase InUInt32 Prop")
@@ -631,12 +486,6 @@ class ExtractionSuite extends FunSuite {
     }
 
     assert(scalaCode.contains("final case class Int32(value: scala.BigInt)"), s"Int32 should erase inRange proof field:\n$scalaCode")
-    assert(tsCode.contains("bigint"), s"TS must use bigint for BigInt")
-    assert(jsCode.contains("2147483647n"), s"JS must emit BigInt literals")
-    assert(hasBalancedParens(hsCode), s"Unbalanced parens in Haskell MachineInt output:\n$hsCode")
-    assert(hsCode.contains("P.Integer"), s"Haskell must use P.Integer for BigInt")
-    assert(hasBalancedParens(mlCode), s"Unbalanced parens in OCaml MachineInt output:\n$mlCode")
-    assert(mlCode.contains("Stdlib.Int64.t"), s"OCaml must use Stdlib.Int64.t for BigInt")
 
     // Compile extracted Scala 3 code and execute on JVM to verify real runtime results!
     val driverCode =
@@ -690,59 +539,5 @@ class ExtractionSuite extends FunSuite {
       runOut.contains("w=-2147483648;s=2147483647;c=None;p=1000000;wd=7500000000;sm=4294967294;u=0;n=42"),
       s"Unexpected MachineInt runtime output: $runOut"
     )
-  }
-
-  test("JavaScript calls definitions without parameters and passes functions of two parameters") {
-    val source =
-      """object B {
-        |  import Prelude.*
-        |  import List.*
-        |  import String.*
-        |  def help: BigInt = { 5z }
-        |  def twice(n: BigInt): BigInt = { n + n }
-        |  def weigh(a: BigInt, b: BigInt): BigInt = { a * 10z + b }
-        |  def apply2(f: (BigInt, BigInt) => BigInt): BigInt = { f(1z, 2z) }
-        |  def adder(n: BigInt): BigInt => BigInt = { (m: BigInt) => n + m }
-        |  def next: BigInt => BigInt = { (m: BigInt) => m + 1z }
-        |  def main: String = {
-        |    val k = help + 1z
-        |    s"${help} ${k} ${twice(help)} ${apply2(weigh)} ${adder(3z)(4z)} ${next(6z)} ${apply2((x, y) => weigh(y, x))}"
-        |  }
-        |}""".stripMargin
-    val env = Elaborator.checkSource("B.taut", source, ElabEnv(searchPaths = searchPaths)).fold(d => fail(d.formatHuman()), identity)
-    val code = JsEmitter.emit(Erasure.extract(env, Erasure.ExtractionOptions(moduleName = "B")).fold(fail(_), identity))
-    assertEquals(runJs(code), "5 6 10 12 7 7 21")
-  }
-
-  private def runJs(code: String): String = {
-    assume(tautic.backend.NativeCompiler.detect(List(List("node"))).isDefined, "requires node")
-    val file = Files.createTempDirectory("tautic-js").resolve("b.mjs")
-    Files.writeString(file, code + "\nconsole.log(main());\n")
-    scala.sys.process.Process(Seq("node", file.toString)).!!.trim
-  }
-
-  test("JavaScript reads fields under their own names and leaves the names of JavaScript free") {
-    val source =
-      """object N {
-        |  import Prelude.*
-        |  import List.*
-        |  import String.*
-        |  enum Array[A] { case Of(items: List[A], new: BigInt, tag: String) }
-        |  def total(xs: List[BigInt]): BigInt = { xs match { case Nil => 0z case Cons(first, rest) => first + total(rest) } }
-        |  def delete(function: Array[BigInt]): BigInt = {
-        |    function match { case Of(default, n, _) => { val n = n + 1z  total(default) * n } }
-        |  }
-        |  def main: String = { s"${delete(Of([1z, 2z, 3z], 9z, "t"))} ${strLen("héllo")}" }
-        |}""".stripMargin
-    val env = Elaborator.checkSource("N.taut", source, ElabEnv(searchPaths = searchPaths)).fold(d => fail(d.formatHuman()), identity)
-    val module = Erasure.extract(env, Erasure.ExtractionOptions(moduleName = "N")).fold(fail(_), identity)
-    assertEquals(runJs(JsEmitter.emit(module)), "60 5")
-  }
-
-  test("nested and mutual types run in JavaScript") {
-    val file = Paths.get("examples", "NestedTypes.taut")
-    val env = Elaborator.checkFile(file, ElabEnv(searchPaths = searchPaths)).fold(d => fail(d.formatHuman()), identity)
-    val module = Erasure.extract(env, Erasure.ExtractionOptions(moduleName = "T")).fold(fail(_), identity)
-    assertEquals(runJs(JsEmitter.emit(module)), "size 4, eval 42")
   }
 }

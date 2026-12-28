@@ -70,5 +70,5 @@ The first two commands copy the web fonts to `docs/assets/fonts/`, which is not 
 | goal | ゴール | 目标 | 목표 | objetivo | but | Ziel | objetivo |
 | hole (`?todo`) | ホール | 洞 | 구멍 | hueco | trou | Lücke | lacuna |
 | refinement type | 篩型 | 精化类型 | 정제 타입 | tipo de refinamiento | type raffiné | Verfeinerungstyp | tipo de refinamento |
-| extraction | 抽出 | 提取 | 추출 | extracción | extraction | Extraktion | extração |
+| erasure | 消去 | 擦除 | 소거 | borrado | effacement | Löschung | apagamento |
 | erase | 消去する | 擦除 | 지우다 | borrar | effacer | entfernen | apagar |

@@ -116,9 +116,3 @@ Pass `witnessSteps` or `violationSteps` from a report as `steps` to reproduce th
 ```json
 {"id":21,"method":"modelReplay","params":{"machine":"BatchQueue","steps":[{"action":"enqueue","args":["1z"]}]}}
 ```
-
-### `extract`
-```json
-{"id": 12, "method": "extract", "params": {"target": "scala3", "moduleName": "VerifiedApp", "requireAxiomFree": true}}
-```
-Supports `"scala3"`, `"ts"`, and `"js"` targets, returning generated code plus a structured `manifest` (`extractedTypes`, `extractedFunctions`, `erasedPropositions`, `verifiedProperties`, `axiomsUsed`, `isAxiomFree`).

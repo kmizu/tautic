@@ -236,14 +236,14 @@ Tautic 会尝试多种候选证明（`verify`、`verify { induct(...) }` 等）�
 
 ## 7. 导出没有证明开销的生产代码
 
-验证完成后，可以把程序提取为 **Scala 3、TypeScript、JavaScript、Haskell 或 OCaml** 代码：
+验证完成后，可以把程序编译为**本机可执行文件**：
 
 ```bash
-./bin/tautic extract examples/BeginnerTour.taut --target ts --strict
-./bin/tautic extract examples/BeginnerTour.taut --target scala3 --strict
+./bin/tautic compile examples/BeginnerTour.taut -o build/tour --strict
+./build/tour
 ```
 
-提取时，所有属于 `Prop` 的不变量、`ensures` 证明和 `PiggyBank_always_valid` 规约都会被**完全擦除**。得到的生产代码不依赖外部库，运行时**没有任何证明开销**。
+编译时，所有属于 `Prop` 的不变量、`ensures` 证明和 `PiggyBank_always_valid` 规约都会被**完全擦除**。得到的程序很小，运行时**没有任何证明开销**。
 
 ---
 

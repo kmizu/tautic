@@ -163,7 +163,7 @@ Inside `machine Vault`, actions automatically bind `state` plus every state fiel
 - `enum Vault_Action`, `Vault_step(action, state)`, `Vault_step_preserves`
 - `Vault_run(actions, state)`, `Vault_run_preserves`, and **LTL safety** `Vault_always_valid` (any finite trace of actions starting from `Vault_init` satisfies `Vault_Inv` at every reachable state)
 
-All `_Inv`, `_init_valid`, `_preserves`, and `_always_valid` definitions live in `Prop` or `property` declarations and suffer **0-byte erasure** when extracted to Scala 3, TypeScript, JavaScript, Haskell, or OCaml.
+All `_Inv`, `_init_valid`, `_preserves`, and `_always_valid` definitions live in `Prop` or `property` declarations and are **erased** from the compiled program.
 
 ---
 
@@ -202,7 +202,7 @@ tautic serve-machine examples/AiNativeShowcase.taut Vault --port 8080 --strict
 
 ### ProofSession RPC Additions
 
-In addition to `loadFile`, `loadSource`, `startProof`, `step`, `batchStep`, `proveGoal`, `suggest`, and `extract`, `tautic serve` exposes:
+In addition to `loadFile`, `loadSource`, `startProof`, `step`, `batchStep`, `proveGoal`, and `suggest`, `tautic serve` exposes:
 
 - `falsify`: `{ "statement": "..." }` or `{ "stateId": 1 }` — returns `{"refuted": true, "counterexample": ...}` in milliseconds when falsifiable.
 - `autoVerify`: `{ "stateId": 1 }` — runs `tacticAutoVerify` on the active proof state and kernel-checks the reconstructed proof term immediately.

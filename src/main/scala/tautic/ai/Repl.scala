@@ -3,7 +3,6 @@ package tautic.ai
 import java.io.{BufferedReader, InputStreamReader}
 import java.nio.file.{Path, Paths}
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, JsEmitter, Scala3Emitter, TsEmitter}
 
 /**
  * Interactive multi-line brace-aware REPL for human exploration of Tautic programs and proofs.
@@ -14,7 +13,7 @@ object Repl {
 
   def run(searchPaths: List[Path]): Unit = {
     println(s"Tautic v${tautic.Main.Version} — Sound Dependently-Typed Program Verifier (Scala 3 brace syntax)")
-    println("Type declarations (multi-line { ... } supported), #check, #eval, :load <file>, :extract scala3|ts|js, :env, :help, or :quit")
+    println("Type declarations (multi-line { ... } supported), #check, #eval, :load <file>, :env, :help, or :quit")
 
     var env = ElabEnv(searchPaths = searchPaths)
     val reader = new BufferedReader(new InputStreamReader(System.in))
@@ -86,7 +85,6 @@ object Repl {
       println(
         """Commands:
           |  :load <file.taut>       Load and verify a Tautic source file
-          |  :extract [scala3|ts|js]    Extract verified code to Scala 3, TypeScript, or JavaScript
           |  :env                       List verified inductives, definitions, properties, and axioms
           |  :reset                     Reset the environment
           |  #check <expr>              Infer and display the type of an expression
@@ -122,23 +120,6 @@ object Repl {
           newDirs.foreach(d => println(s"[#${d.directive}] ${d.output}"))
           nextEnv
       }
-    } else if (cmd.startsWith(":extract")) {
-      val target = cmd.stripPrefix(":extract").trim.toLowerCase match {
-        case "ts" | "typescript" => "ts"
-        case "js" | "javascript" => "js"
-        case _                   => "scala3"
-      }
-      Erasure.extract(env) match {
-        case Left(err) => println(s"Extraction error: $err")
-        case Right(mod) =>
-          val code = target match {
-            case "ts" => TsEmitter.emit(mod)
-            case "js" => JsEmitter.emit(mod)
-            case _    => Scala3Emitter.emit(mod)
-          }
-          println(code)
-      }
-      env
     } else {
       println(s"Unknown REPL command '$cmd'. Type :help for available commands.")
       env

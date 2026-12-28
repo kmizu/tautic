@@ -143,7 +143,7 @@ class PackageSuite extends FunSuite {
   }
 
   test("[dependencies] is read strictly") {
-    def read(line: String) = PackageStore.dependencies(s"[project]\nname = \"x\"\n[dependencies]\n$line\n[extract]\nout = \"y\"")
+    def read(line: String) = PackageStore.dependencies(s"[project]\nname = \"x\"\n[dependencies]\n$line\n[build]\nout = \"y\"")
     val hash = "0123456789" * 4
     assertEquals(read("a = { git = \"https://example.com/a#b\", tag = 'v1.2.3' } # note"),
       Right(List("a" -> Source.Tag("https://example.com/a#b", "v1.2.3"))))

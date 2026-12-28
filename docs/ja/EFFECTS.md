@@ -49,7 +49,7 @@ def logBanner(title: String): Eff[Console, Unit] = {
 // def illegalWrite: Bool + Console! = { writeFile[Console]("secret.txt", "nope") }
 ```
 
-`HasEff` / `SubRow` の証拠はすべて `Prop` に属するため、5 言語コード抽出時には **0 バイトに完全消去** されます。
+`HasEff` / `SubRow` の証拠はすべて `Prop` に属するため、コンパイル時に **0 バイトに完全消去** されます。
 
 ---
 

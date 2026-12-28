@@ -47,7 +47,7 @@ Run `sbt verifyLean` to check the [Lean 4 proofs, kernel replay and environment 
 
 5. **Total / Partial Isolation (`TypeChecker.scala`, `Env.scala`)**
    - `partial def` declarations may use unrestricted recursion, but cannot return a `Prop` type or universe sort (`K030`), are stored opaque in `KernelEnv` (never unfolded during type checking), and cannot be referenced by any total `def`, `property`, `enum`, or `axiom` (`K031`).
-   - `#eval` evaluates `partial def` under both step and recursion-depth guards (`E033`), and code extraction transparently reports `partialFunctions` in `ExtractionManifest` (`--total` forbids any partial function).
+   - `#eval` evaluates `partial def` under both step and recursion-depth guards (`E033`), and the compiler lists such functions as `partialFunctions` in `ExtractionManifest` (`--total` forbids any partial function).
 
 6. **Exhaustiveness Checking (`TypeChecker.scala`)**
    - Every core `Match` must supply branches covering every constructor of the inductive type in order.
@@ -55,5 +55,5 @@ Run `sbt verifyLean` to check the [Lean 4 proofs, kernel replay and environment 
 
 7. **Explicit Axiom & `sorry` Tracking (`Env.scala`)**
    - `KernelEnv` transitively tracks `axiomsUsed` for every checked definition and property.
-   - `--strict` checking and strict code extraction fail if any axiom or `sorry` is used anywhere in the dependency cone.
+   - `--strict` checking and compilation fail if any axiom or `sorry` is used anywhere in the dependency cone.
    - `--strict --classical` accepts the three axioms of [Classical](../stdlib/Classical.taut) and no others. They are compared by their statements, so another axiom with the same name fails.

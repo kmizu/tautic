@@ -25,7 +25,7 @@ final case class CompileResult(
 /**
  * Direct compiler for Tautic (`tautic compile <file.taut> [-o out] [--backend auto|native|llvm|c|jvm|wasm]`).
  *
- * Eliminates manual `extract` steps: verifies the `.taut` source through the Trusted Kernel,
+ * Verifies the `.taut` source through the Trusted Kernel,
  * erases 100% of `Prop` proofs, and compiles directly to:
  *  - `native`: standalone machine-code executable via C11 (`clang` / `gcc` / `cc` / `zig cc`),
  *  - `c`:      standalone zero-dependency C11 source file,

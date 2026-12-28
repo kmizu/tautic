@@ -236,14 +236,14 @@ Tautic tests candidate proofs (`verify`, `verify { induct(...) }`, etc.), re-ver
 
 ## 7. Export Clean, Zero-Overhead Production Code
 
-Once verified, extract your program to **Scala 3, TypeScript, JavaScript, Haskell, or OCaml**:
+Once verified, compile your program to a **native executable**:
 
 ```bash
-./bin/tautic extract examples/BeginnerTour.taut --target ts --strict
-./bin/tautic extract examples/BeginnerTour.taut --target scala3 --strict
+./bin/tautic compile examples/BeginnerTour.taut -o build/tour --strict
+./build/tour
 ```
 
-Every `Prop` invariant, `ensures` proof, and `PiggyBank_always_valid` specification is **100% erased** at extraction time — leaving clean, dependency-free production code with **zero runtime proof overhead**.
+Every `Prop` invariant, `ensures` proof, and `PiggyBank_always_valid` specification is **100% erased** by the compiler, leaving a small program with **zero runtime proof overhead**.
 
 ---
 
