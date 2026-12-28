@@ -21,4 +21,27 @@ class AutomationSuite extends munit.FunSuite {
       val copy = Files.createTempDirectory("automation").resolve(s"$name.taut")
       check(Files.copy(folder.resolve(s"$name.taut.txt"), copy), expected)
     }
+
+  test("verify only uses properties that the file can name") {
+    val folder = Files.createTempDirectory("automation")
+    def lemma(word: String) =
+      s"""import Prelude.*
+         |import BigUInt.*
+         |import List.*
+         |export def snoc[A](xs: List[A], x: A): List[A] = { xs match { case [] => [x] case y :: rest => y :: snoc(rest, x) } }
+         |export def rev[A](xs: List[A]): List[A] = { xs match { case [] => [] case x :: rest => snoc(rev(rest), x) } }
+         |${word}property revSnoc[A](xs: List[A], x: A): rev(snoc(xs, x)) === x :: rev(xs) = verify
+         |property own[A](xs: List[A]): rev(rev(xs)) === xs = verify
+         |""".stripMargin
+    for ((word, expected) <- List("export " -> "ok", "" -> "T030")) {
+      Files.writeString(folder.resolve("Reverse.taut"), lemma(word))
+      val use = Files.writeString(folder.resolve("Use.taut"),
+        """import Prelude.*
+          |import List.*
+          |import Reverse.*
+          |property twice[A](xs: List[A]): rev(rev(xs)) === xs = verify
+          |""".stripMargin)
+      check(use, expected)
+    }
+  }
 }

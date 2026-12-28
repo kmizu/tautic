@@ -724,10 +724,12 @@ private[tactic] object AutoProof {
       found
     }
 
+    /** Only properties that the file can name. So a proof does not depend on what other files keep to themselves. */
     def of(env: ElabEnv): Library = {
       val k = env.declared
+      val contracts = env.contractPostconditions.flatMap((f, proofs) => proofs.map(_ -> f))
       new Library(k.declOrder.reverse.flatMap(k.defs.get).toList
-        .filter(d => d.isProperty && d.axiomsUsed.isEmpty).flatMap(statement(env.kernelEnv, _)), env.simpRules.toSet)
+        .filter(d => d.isProperty && d.axiomsUsed.isEmpty && env.names.offers(contracts.getOrElse(d.name, d.name))).flatMap(statement(env.kernelEnv, _)), env.simpRules.toSet)
     }
   }
 }

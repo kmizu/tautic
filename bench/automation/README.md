@@ -23,7 +23,7 @@ bench/automation/run.py --tautic path Lists   # another program, one file
 sbt "Test/runMain tautic.tactic.AutomationBench --seconds 8 --jobs 4 stdlib examples bench/ai/tasks"
 ```
 
-On 2026-12-28, `verify` proved 835 of 1,054 properties this way. The search before it proved 684.
+On 2026-12-28, `verify` proved 832 of 1,050 properties this way. The search before it proved 684 of the 1,054 at that time.
 
 ## Adding a task
 

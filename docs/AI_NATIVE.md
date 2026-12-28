@@ -128,7 +128,7 @@ property countPositiveNonNeg(xs: List[BigInt]): (0z <= countPositive(xs)) === tr
 
 1. Split into cases where a test or a `match` holds up the computation.
 2. Choose a side of `or`, and find the value for `exists` from equations and hypotheses.
-3. Use proved properties and hypotheses about the same functions. Every property without an axiom that stands above can be used. It needs no annotation, so a lemma helps as soon as it is stated.
+3. Use proved properties and hypotheses about the same functions. Every property without an axiom that stands above or that an imported file exports can be used. It needs no annotation, so a lemma helps as soon as it is stated.
 4. Do an induction, at most two inside each other. Other variables that the recursive call changes, such as an accumulator, are part of the induction hypothesis.
 
 The search counts steps, not time, so a proof that is found on one computer is found on all of them.

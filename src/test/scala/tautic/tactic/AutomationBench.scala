@@ -66,7 +66,7 @@ object AutomationBench {
     val source = Files.readString(file)
     val env = ElabEnv(searchPaths = List(file.toAbsolutePath.getParent, Path.of("stdlib")))
     val paths = SurfaceModules.searchPaths(file.toString, env.searchPaths)
-    for (surface <- SurfaceModules.resolve(file.toString, source, paths, env.operators); decls <- surface.parseAll())
+    for (surface <- SurfaceModules.resolve(file.toString, source, paths); decls <- surface.parseAll())
       within(3600000)(go(env.in(surface, paths), decls))
     rows.result()
   }
