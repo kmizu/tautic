@@ -11,7 +11,7 @@ Import the module that a line names. Failures are values: match on the `Result`.
 
 ## Databases
 
-Both databases share `Sql.*`: `SqlValue` (`SqlNull`, `SqlInt`, `SqlFloat`, `SqlBool`, `SqlText`, `SqlBytes`), `DbTable`, `DbError` and `sqlField(table, row, "name")`. Pass values as parameters and never put them into the text of a statement.
+Both databases share `Sql.*`: `SqlValue` (`SqlNull`, `SqlInt`, `SqlFloat`, `SqlBool`, `SqlText`, `SqlBytes`), `DbTable`, `DbError` and `sqlField(table, row, "name")`. Pass values as parameters and never put them into the text of a statement. Write statements one after the other with `Attempt.*`: `attempt(do { t <- sqliteQuery(...).orStop; now <- currentMillis.always; yield t.count })` is an `AppIO[Result[DbError, BigInt]]` that ends at the first error, and `stopWith(error)` ends it too.
 
 - SQLite: `Sqlite.*` with `Sql.*`: `sqliteOpen(path)`, `sqliteQuery(db, "... WHERE id = ?", [SqlValue.SqlInt(id)])` gives a `DbTable`, `sqliteTransaction(db, action)`, `sqliteRunMany`, `sqliteRun` for scripts, `sqliteClose`. Needs the installed library, and `libsqlite3-dev` for `--backend llvm`.
 - PostgreSQL: `Postgres.*` with `Sql.*`: `dbOpen(dbConfig(user, password, database))`, `dbQuery(db, "... WHERE id = $1", [SqlValue.SqlInt(id)])` gives a `DbTable` with `rows` and `count`, `dbTransaction(db, action)`, `dbRunMany`, `dbClose`. Errors have an SQLSTATE in `code`. `dbConfigOf("postgres://user:password@host/db?sslmode=require")` uses TLS.

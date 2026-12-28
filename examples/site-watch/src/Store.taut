@@ -8,6 +8,7 @@ object Store {
   import Json.*
   import Time.*
   import AppIO.*
+  import Attempt.*
   import Sql.*
   import Sqlite.*
   import Alarm.*
@@ -25,8 +26,11 @@ object Store {
   }
 
   def openStore(own path: String): AppIO[Result[DbError, SqliteHandle]] = {
-    dbThen(sqliteOpen(path), (db: SqliteHandle) =>
-      dbMap(sqliteRun(db.clone, tables), (_: Unit) => db))
+    attempt(do {
+      db <- sqliteOpen(path).orStop
+      sqliteRun(db.clone, tables).orStop
+      yield db
+    })
   }
 
   def flag(b: Bool): SqlValue = { SqlValue.SqlInt(if (b) 1 else 0) }
@@ -58,16 +62,15 @@ object Store {
 
   /** Stores a check, the alarm after it and the notice that it causes, or nothing of them. */
   def recordCheck(own db: SqliteHandle, limit: BigInt, own site: String, at: BigInt, own outcome: Outcome): AppIO[Result[DbError, Unit]] = {
-    sqliteTransaction(db, (db: SqliteHandle) =>
-      dbThen(alarmOf(db.clone, site.clone), (before: Alarm) => {
-        val after = afterCheck(limit, before, outcome.good)
-        val body = noticeOf(before, after).map(notice => noticeBody(site, at, outcome, notice))
-        dbThen(sqliteQuery(db.clone, "INSERT INTO checks VALUES (?, ?, ?, ?, ?)",
-          [SqlValue.SqlText(site.clone), SqlValue.SqlInt(at), flag(outcome.good), SqlValue.SqlInt(outcome.millis), SqlValue.SqlText(outcome.detail.clone)]), (_: DbTable) =>
-          dbThen(sqliteQuery(db.clone, "INSERT OR REPLACE INTO alarms VALUES (?, ?, ?)",
-            [SqlValue.SqlText(site.clone), flag(after.down), SqlValue.SqlInt(after.failures)]), (_: DbTable) =>
-            addNotice(db, body)))
-      }))
+    sqliteTransaction(db, (db: SqliteHandle) => attempt(do {
+      before <- alarmOf(db.clone, site.clone).orStop
+      val after = afterCheck(limit, before, outcome.good)
+      sqliteQuery(db.clone, "INSERT INTO checks VALUES (?, ?, ?, ?, ?)",
+        [SqlValue.SqlText(site.clone), SqlValue.SqlInt(at), flag(outcome.good), SqlValue.SqlInt(outcome.millis), SqlValue.SqlText(outcome.detail.clone)]).orStop
+      sqliteQuery(db.clone, "INSERT OR REPLACE INTO alarms VALUES (?, ?, ?)",
+        [SqlValue.SqlText(site.clone), flag(after.down), SqlValue.SqlInt(after.failures)]).orStop
+      addNotice(db, noticeOf(before, after).map(notice => noticeBody(site, at, outcome, notice))).orStop
+    }))
   }
 
   case class Unsent(id: BigInt, body: String)

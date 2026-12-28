@@ -73,6 +73,7 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [Passwords](../../stdlib/Passwords.taut) | `newPassword`、`passwordCheck`、`newWork`、`checkWork`、`workPart`、`newToken` | [パスワード](#利用者とセッション)の保存と照合 |
 | [Postgres](../../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | [PostgreSQL](#postgresql) のクライアント |
 | [Sqlite](../../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | [SQLite](#sqlite) で、ファイルにデータベースを置く |
+| [Attempt](../../stdlib/Attempt.taut) | `attempt`, `orStop`, `always`, `stopWith` | 最初のエラーで終わる、入出力の `do` ブロック。[失敗しうる処理を続けて書く](#失敗しうる処理を続けて書く)を参照 |
 | [Sql](../../stdlib/Sql.taut) | `SqlValue`, `DbTable`, `DbError`, `sqlField`, `sqlFirst`, `sqlName`, `dbThen`, `dbMap`, `dbFold` | 2 つのデータベースに共通の、値、行、エラー |
 | [Records](../../stdlib/Records.taut) | `parseRecords`, `recordsFromRows`, `column`, `columnOr`, `requiredColumn` | 列名は完全一致。空の列名、重複、列数の不一致を拒否。引用符内の改行をまたいでもヘッダを 1 件目として数える。 |
 | [Json](../../stdlib/Json.taut) | `jsonParse`、`jsonParseBounded`、`jsonEncode`、`jObj`、`jArr`、`jDecimal`、`jScaled` | JSON を読み書きする。[JSON](#json)を参照。 |
@@ -324,6 +325,30 @@ def signIn(own name: String, own password: String, own record: Option[String]): 
 - `isForged(call.message.head)` は、変更を起こしうる要求を別のサイトのページがブラウザーに送らせたとき、true になります。その場合は 403 を返してください。判定には `Sec-Fetch-Site` と `Origin` のヘッダーを使います。GET の要求は常に通すので、GET では何も変更しないでください。
 
 [Web](../../stdlib/Web.taut) の関数は、属性の値、ページの題名、ボタンのラベルをエスケープします。本文は `safeText`、`safeP`、`safeH1`、`safeLi` がエスケープします。`Html.Text`、`p`、`h1`、`li` はエスケープしません。
+
+### 失敗しうる処理を続けて書く
+
+データベースの文を実行する処理などの型は `AppIO[Result[E, A]]` です。`attempt` の中では、前の行の値が得られたときだけ次の行に進みます。途中でエラーになるとブロックはそこで終わり、最初のエラーが結果になります。
+
+```scala
+def rename(own db: SqliteHandle, id: BigInt, own name: String): AppIO[Result[DbError, String]] = {
+  attempt(do {
+    val changed <- sqliteQuery(db.clone, "UPDATE item SET name = ? WHERE id = ?", [SqlValue.SqlText(name), SqlValue.SqlInt(id)]).orStop
+    if (changed.count == 0) stopWith(dbFailure("no such item"))
+    else do {
+      val all <- sqliteQuery(db, "SELECT id FROM item", []).orStop
+      val now <- currentMillis.always
+      yield s"${all.count} items at ${now}"
+    }
+  })
+}
+```
+
+- `action.orStop` は、失敗しうる処理の値を取り出します。`Result` にも使えるので、`option.toResult(error).orStop` と書くと、値がないときに止まります。
+- `action.always` は、`currentMillis` や `printLine` のように `Result` を返さない処理に使います。
+- `stopWith(error)` はエラーで、`yield value` は値でブロックを終えます。
+- 1 つのブロックの中では、エラーの型を 1 つにそろえます。エラーの型は `result.mapErr(change)` で変えられます。
+- エラーになっても、それまでの処理は取り消されません。まとめて成功か失敗にしたい文は、ブロックごと `sqliteTransaction` か `dbTransaction` に渡します。
 
 ### PostgreSQL
 
