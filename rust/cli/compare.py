@@ -85,9 +85,6 @@ COMMANDS = [
 
 # What the Rust version cannot answer yet, by the part that is missing.
 WAITING = {
-    "proofs": ["check Good.taut --strict --total --format sarif", "check Good.taut --strict --total --format junit",
-               "check Good.taut --strict --total --format text", "check Classic.taut --strict --classical",
-               "verify-project project --strict --total --format sarif"],
     "suggestions": ["goals Holes.taut", "goals Holes.taut --json"],
     "native programs": ["doctor", "doctor --json", "doctor --stdlib nowhere"],
 }
@@ -102,18 +99,6 @@ def normal(text):
     text = re.sub(r' *\{\s*"name": "java",[^}]*\},?\n', "", text)
     # The system says why a file cannot be read, in other words than Java.
     text = re.sub(r"(Cannot read [^:]*): .*", r"\1", text)
-    # Proofs are not ported yet, and are axioms there. So the answers about axioms are not compared where that matters.
-    if "$sorry" in text:
-        text = re.sub(r'\n *"\$sorry(Prop)?",?', "", text)
-        text = re.sub(r"\$sorry(Prop)?(, )?", "", text)
-        text = re.sub(r'\[\s*\]', "[]", text)
-        text = re.sub(r",(\s*\])", r"\1", text)
-    text = re.sub(r'"isAxiomFree": \w+', '"isAxiomFree": ?', text)
-    text = re.sub(r"axiomFree=\w+ *", "axiomFree=? ", text)
-    text = re.sub(r"100% axiom-free, total|uses axiom\(s\): (?=[)\n<])", "<trust>", text)
-    text = re.sub(r"100% axiom-free, partial: \w+", "<trust>", text)
-    text = re.sub(r"100% axiom-free \(partial: \w+\)", "<trust>", text)
-    text = re.sub(r"\| 0 \(axiom-free\) \|", "|  |", text)
     # Numbers of unknown types differ.
     text = re.sub(r"\?\d+ :", "? :", text)
     text = re.sub(r"\n\nNote: every property still holds.*", "\n", text, flags=re.S)

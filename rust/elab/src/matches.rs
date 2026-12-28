@@ -153,7 +153,7 @@ impl Elab {
 
     /// The function from the indices and the value to the result type. Where these are variables, the result can depend
     /// on them.
-    fn motive(&mut self, ind: Name, params: &[Term], indices: &[Term], value: Term, result: Term) -> Term {
+    pub(crate) fn motive(&mut self, ind: Name, params: &[Term], indices: &[Term], value: Term, result: Term) -> Term {
         let count = indices.len() as u32;
         let var = |e: &Elab, t| if let View::Var(i) = e.view(t) { Some(i) } else { None };
         let value = var(self, value);
@@ -172,7 +172,7 @@ impl Elab {
     }
 
     /// `body` under the indices and the value.
-    fn motive_with(&mut self, ind: Name, params: &[Term], body: Term) -> Term {
+    pub(crate) fn motive_with(&mut self, ind: Name, params: &[Term], body: Term) -> Term {
         let mut binders = self.indices_of(ind, params);
         let ty = self.matched_type(ind, params, binders.len());
         binders.push(Binder { name: self.name("_scrut"), ty });
@@ -181,7 +181,7 @@ impl Elab {
 
     fn written_motive(&mut self, s: &mut Store, ctx: Ctx, ind: Name, params: &[Term], motive: ExprId) -> Res<Term> {
         let ty = self.motive_type(ind, params, 1);
-        if let Ok(found) = self.attempt(|e| e.check_expr(s, ctx, motive, ty))? {
+        if let Some(found) = self.tried(|e| e.check_expr(s, ctx, motive, ty))? {
             return Ok(found);
         }
         let ty = self.motive_type(ind, params, 0);

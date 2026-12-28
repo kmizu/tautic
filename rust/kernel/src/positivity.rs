@@ -3,7 +3,7 @@
 //! constructors of that container are then checked too, with its parameters filled in.
 
 use crate::check::{Ctx, EMPTY};
-use crate::env::{Decl, Inductive};
+use crate::env::{Constructor, Decl, Inductive};
 use crate::eval::Scope;
 use crate::term::{Level, Name, Tag, Term};
 use crate::{Kernel, Res, fail};
@@ -22,7 +22,7 @@ struct Search {
 }
 
 fn violation<T>(reason: &str) -> Res<T> {
-    fail("K006", format!("Strict positivity violation: {reason}"))
+    fail("K006", format!("Strict positivity violation: {}", reason.replacen("it ", "the declared type ", 1)))
 }
 
 impl Kernel {
@@ -46,6 +46,17 @@ impl Kernel {
     /// Check the constructors of `d`, whose parameters have the values in `telescope`.
     fn positive_ctors(&mut self, s: &mut Search, d: &Inductive, telescope: Scope) -> Res<()> {
         for c in &d.ctors {
+            self.positive_ctor(s, c, telescope).map_err(|mut e| {
+                if e.code == "K006" {
+                    e.message += &format!(", in constructor '{}.{}'", self.names.get(d.name), self.names.get(c.name));
+                }
+                e
+            })?;
+        }
+        Ok(())
+    }
+
+    fn positive_ctor(&mut self, s: &mut Search, c: &Constructor, telescope: Scope) -> Res<()> {
             let (mut scope, mut depth) = (telescope, s.params.depth);
             for &field in &c.fields {
                 let field = self.normal(scope, depth, field)?;
@@ -60,7 +71,6 @@ impl Kernel {
                     return violation("it occurs in an index of the result of a constructor");
                 }
             }
-        }
         Ok(())
     }
 

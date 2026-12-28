@@ -164,7 +164,7 @@ impl Elab {
             return Ok(None);
         }
         let (saved, mark) = (self.save(s), self.mark());
-        if let Ok((term, ty)) = self.attempt(|e| e.infer_expr(s, ctx, receiver))?
+        if let Some((term, ty)) = self.tried(|e| e.infer_expr(s, ctx, receiver))?
             && let Some(owner) = self.type_name(ctx, ty)?
             && !self.env.records.get(owner).is_some_and(|fields| fields.contains(&name))
             && let Some(method) = self.find_method(owner, name)

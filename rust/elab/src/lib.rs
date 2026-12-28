@@ -10,7 +10,9 @@ pub mod check;
 pub mod context;
 pub mod defs;
 pub mod env;
+pub mod errors;
 pub mod expr;
+pub mod facts;
 pub mod foreign;
 pub mod forms;
 pub mod goals;
@@ -27,11 +29,22 @@ pub mod numbers;
 pub mod pretty;
 pub mod records;
 pub mod refute;
+pub mod rewrite;
+pub mod search;
+pub mod splits;
+pub mod steps;
 pub mod tactic;
 pub mod tasks;
+pub mod arith;
+pub mod closure;
+pub mod integers;
+pub mod omega;
+pub mod ring;
+pub mod to_integers;
 pub mod terms;
 pub mod unify;
 pub mod universes;
+pub mod verify;
 
 pub use context::{Ctx, Entry};
 pub use env::{Diag, Fail, Mark, Res};
@@ -62,10 +75,14 @@ pub struct Elab {
     pub now: Now,
     /// What the library declares, for advice.
     pub index: Option<library::Index>,
+    /// Whether the text of errors is not needed, because whoever asked will try something else.
+    pub quiet: bool,
     /// The levels of the names in the declaration, if it needs any.
     pub universes: Option<universes::Universes>,
     /// Every hole that was reached, also in declarations that failed later.
     pub seen_holes: Vec<env::Hole>,
+    /// What the declared properties state, with their types, for searches.
+    pub facts: Fast<Name, (Term, std::rc::Rc<Vec<std::rc::Rc<facts::Fact>>>)>,
 }
 
 #[derive(Default)]
@@ -112,6 +129,8 @@ impl Elab {
             now: Now::default(),
             universes: None,
             seen_holes: vec![],
+            quiet: false,
+            facts: Default::default(),
         }
     }
 

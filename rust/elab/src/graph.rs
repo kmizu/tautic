@@ -197,7 +197,7 @@ impl Elab {
     fn test(&mut self, predicate: Term, state: Term, steps: u32) -> Answer<Option<bool>> {
         let t = self.app(predicate, state);
         let v = self.compute(t, steps)?;
-        self.truth(v, &mut Elab::equal_data)
+        self.truth_value(v, &mut Elab::equal_data)
     }
 
     fn explore_graph(&mut self, machine: &Machine, mode: Mode, depth_limit: Option<usize>, state_limit: usize) -> Answer<Report> {

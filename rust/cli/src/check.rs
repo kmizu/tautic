@@ -113,33 +113,52 @@ pub fn shown(e: &Elab, names: impl IntoIterator<Item = Name>) -> Vec<String> {
 /// Whether an axiom is one of the three in `stdlib/Classical.taut`, by its statement and not only by its name.
 fn is_classical(e: &Elab, axiom: Name) -> bool {
     let statement = match e.text(axiom) {
-        "funext" => "(A: Type) => (B: Type) => (f: A => B) => (g: A => B) => ((x: A) => f(x) === g(x)) => f === g",
-        "propext" => "(P: Prop) => (Q: Prop) => (P => Q) => (Q => P) => P === Q",
-        "choice" => "(A: Type) => (P: A => Prop) => Exists(A, (x: A) => P(x)) => Subset(A, (x: A) => P(x))",
+        "funext" => {
+            "(a: Type) => (b: Type) => (c: (c: a) => b) => (d: (d: a) => b) => (e: (e: a) => Eq(b)(c(e))(d(e))) => \
+             Eq((f: a) => b)(c)(d)"
+        },
+        "propext" => "(a: Prop) => (b: Prop) => (c: (c: a) => b) => (d: (d: b) => a) => Eq(Prop)(a)(b)",
+        "choice" => "(a: Type) => (b: (b: a) => Prop) => (c: Exists(a)([c: a] b(c))) => Subset(a)([d: a] b(d))",
         _ => return false,
     };
     // The types that the statements mention.
     let types = [
-        ("Eq", "(A: Type) => A => A => Prop; Refl: (A: Type) => (left: A) => left === left"),
+        ("Eq", "(a: Type) => (b: a) => (c: a) => Prop", "(a: Type) => (b: a) => Eq(a)(b)(b)"),
         (
             "Exists",
-            "(Domain: Type) => (Domain => Prop) => Prop; Intro: (Domain: Type) => (Predicate: Domain => Prop) => \
-             (witness: Domain) => Predicate(witness) => Exists(Domain, Predicate)",
+            "(a: Type) => (b: (b: a) => Prop) => Prop",
+            "(a: Type) => (b: (b: a) => Prop) => (c: a) => (d: b(c)) => Exists(a)(b)",
         ),
         (
             "Subset",
-            "(Domain: Type) => (Domain => Prop) => Type; Mk: (Domain: Type) => (Predicate: Domain => Prop) => \
-             (value: Domain) => Predicate(value) => Subset(Domain, Predicate)",
+            "(a: Type) => (b: (b: a) => Prop) => Type",
+            "(a: Type) => (b: (b: a) => Prop) => (c: a) => (d: b(c)) => Subset(a)(b)",
         ),
     ];
-    let is = |t: Term, text: &str| e.show(t, EMPTY) == text;
+    let is = |t: Term, text: &str| statement_of(e, t, 0) == text;
     matches!(e.k.env.get(axiom).map(|d| &**d), Some(Decl::Axiom(ty)) if is(*ty, statement))
-        && types.iter().all(|(name, expected)| {
+        && types.iter().all(|(name, family, ctor)| {
             let entry = e.k.names.find(name).and_then(|n| e.k.env.get(n));
-            let Some(Decl::Inductive(d, full, ctors)) = entry.map(|d| &**d) else { return false };
-            let ctors = d.ctors.iter().zip(ctors).map(|(c, ty)| format!("; {}: {}", e.text(c.name), e.show(*ty, EMPTY)));
-            e.show(*full, EMPTY) + &ctors.collect::<String>() == *expected
+            matches!(entry.map(|d| &**d), Some(Decl::Inductive(_, full, ctors)) if is(*full, family) && ctors.len() == 1 && is(ctors[0], ctor))
         })
+}
+
+/// A statement with its variables named `a`, `b` and so on from the outside. Unlike the text for people, it is never the
+/// same for two different statements.
+fn statement_of(e: &Elab, t: Term, depth: u32) -> String {
+    use tautic_elab::terms::View;
+    let letter = |level: u32| char::from_u32('a' as u32 + level).unwrap_or('?');
+    let of = |t| statement_of(e, t, depth);
+    match e.view(t) {
+        View::Sort(_) => e.show(t, EMPTY),
+        View::Var(i) if i < depth => letter(depth - 1 - i).to_string(),
+        View::Ind(n) => e.text(n).to_owned(),
+        View::App(f, x) => format!("{}({})", of(f), of(x)),
+        View::Pi(a, b) => format!("({}: {}) => {}", letter(depth), of(a), statement_of(e, b, depth + 1)),
+        View::Lam(a, b) => format!("[{}: {}] {}", letter(depth), of(a), statement_of(e, b, depth + 1)),
+        // The three statements have nothing else.
+        _ => "?".into(),
+    }
 }
 
 /// The variables of a context with their types, the outermost first.

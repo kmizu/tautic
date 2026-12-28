@@ -151,6 +151,10 @@ impl Elab {
                     self.check_decls(&self.tree.get(declarations).to_vec()).map_err(|_| None)
                 }
                 Decl::ImportDecl { module, selector, .. } => self.import(module, selector, d.span(&self.tree)),
+                Decl::MachineDecl { .. } => match self.machine(d) {
+                    Ok(parts) => self.check_decls(&parts).map_err(|_| None),
+                    Err(e) => Err(Some(e)),
+                },
                 _ => self.check_decl(d).map_err(Some),
             };
             let Err(error) = result else { continue };
@@ -266,14 +270,8 @@ impl Elab {
             Decl::MutualDecl { declarations } => self.declare_mutual(&self.tree.get(declarations).to_vec(), span),
             Decl::ValDecl { name, ty, value, .. } => self.declare_val(name, ty, value, span),
             Decl::AxiomDecl { name, type_params, value_params, ty, .. } => self.declare_axiom(name, type_params, value_params, ty, span),
-            Decl::MachineDecl { .. } => {
-                for part in self.machine(d)? {
-                    self.with_levels(|e| e.declare(part))?;
-                }
-                Ok(())
-            }
             Decl::DirectiveDecl { name, target } => self.directive(name, target, span),
-            Decl::ModuleDecl { .. } | Decl::ImportDecl { .. } => unreachable!("check_decls reads these"),
+            Decl::ModuleDecl { .. } | Decl::ImportDecl { .. } | Decl::MachineDecl { .. } => unreachable!("check_decls reads these"),
         }
     }
 
@@ -386,9 +384,11 @@ impl Elab {
         let (file, tree) = (self.file, std::mem::take(&mut self.tree));
         let text = self.reading(|session| tautic_syntax::show::declaration(session, file, &tree, d));
         self.tree = tree;
-        // Every second part is inside of quotes. Names have no escapes.
-        let quoted: Vec<&str> = text.split('"').skip(1).step_by(2).collect();
-        quoted.into_iter().any(|word| self.k.names.find(word).is_some_and(|n| f(self, n)))
+        // Every second part is inside of quotes. Names have no escapes, and literals are no names.
+        let text = text.replace("\\\\", "").replace("\\\"", "");
+        let parts: Vec<&str> = text.split('"').collect();
+        let quoted = parts.chunks_exact(2).filter(|p| !p[0].ends_with("StrLitExpr("));
+        quoted.into_iter().any(|p| self.k.names.find(p[1]).is_some_and(|n| f(self, n)))
     }
 
     /// Say how to use a name that the file declares further down.
@@ -487,15 +487,15 @@ impl Elab {
         let variable = |e: &Elab, t: ExprId| if let Expr::Var { name } = e.tree[t] { Some(name) } else { None };
         let outer = called(self, target);
         // These two ask about the whole graph of states.
-        let graph = matches!(&outer, Some((sym::EXHAUSTIVE | sym::STEP, _)));
+        let graph = matches!(&outer, Some((sym::EXHAUSTIVE | sym::STEP_WORD, _)));
         let (query, exhaustive) = match outer {
             Some((sym::EXHAUSTIVE, args)) if args.len() == 1 => (args[0], true),
             _ => (target, false),
         };
         let (machine, asked) = match (variable(self, query), called(self, query)) {
             (Some(machine), _) => (machine, None),
-            (_, Some((kind @ (sym::REACH | sym::ALWAYS | sym::STEP), args)))
-                if args.len() == 2 && (graph || kind != sym::STEP) && variable(self, args[0]).is_some() =>
+            (_, Some((kind @ (sym::REACH | sym::ALWAYS | sym::STEP_WORD), args)))
+                if args.len() == 2 && (graph || kind != sym::STEP_WORD) && variable(self, args[0]).is_some() =>
             {
                 let s = &mut self.store();
                 let (predicate, _) = self.infer_expr(s, crate::context::EMPTY, args[1])?;

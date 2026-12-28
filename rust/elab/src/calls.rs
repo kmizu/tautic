@@ -590,7 +590,7 @@ impl Elab {
             let Some((p, result)) = self.as_pi(ctx, known)?.filter(|(p, _)| self.text(p.name).starts_with("_req_")) else { break };
             let goal = self.zonk(p.ty, depth);
             let inside = self.zonk_ctx(ctx);
-            let Ok(proof) = self.attempt(|e| e.auto_prove(inside, goal, span))? else {
+            let Some(proof) = self.tried(|e| e.auto_prove(inside, goal, span))? else {
                 let normal = self.normalize(inside, goal)?;
                 let message = format!(
                     "Precondition violation calling '{}': could not prove '{}'",
