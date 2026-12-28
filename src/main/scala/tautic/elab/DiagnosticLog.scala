@@ -17,7 +17,15 @@ final class DiagnosticLog(file: String) {
   private val doubts = mutable.LinkedHashSet.empty[Diagnostic]
   private val broken = mutable.Set.empty[String]
 
+  private var rest: Option[ElabEnv] = None
+
   def all: List[Diagnostic] = found.toList
+
+  /** The declarations without errors, when every error is in an isolated declaration of the file itself. */
+  def usable: Option[ElabEnv] = rest.filter(_ => found.forall(_.span.file == file))
+
+  // The declarations inside an object end before the object does.
+  private[elab] def keep(env: ElabEnv): Unit = if (rest.isEmpty) rest = Some(env)
 
   /** The warnings in source order. */
   def warnings: List[Diagnostic] = doubts.toList.sortBy(_.span.start.offset)

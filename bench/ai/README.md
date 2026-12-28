@@ -13,6 +13,14 @@ A run needs a signed-in `claude` or `codex` command and uses its quota. `--jobs`
 
 The report has the number of solved tasks and, per attempt, turns, tokens, cost and time. It also keeps the reason and the file of every failed attempt. Claude Code counts model turns. Codex reports none, so its number is the count of completed steps, and the two are not comparable. Compare versions of Tautic only with the same agent, model and setup.
 
-The reference solutions are in this repository. An agent that is allowed to search the web or read outside its folder could find them.
+The reference solutions are in this repository. Claude Code may read only its own folder and the plugin, and the report lists every request that was denied. Codex runs in its own sandbox, which does not stop it from reading them. `--transcripts DIR` keeps what each agent did.
 
-No results are published yet.
+## Results
+
+One attempt per task, with the plugin. One attempt does not show how reliably an agent solves a task.
+
+| Date | Tautic | Agent | Solved | Turns | Input tokens (cached) | Output tokens | Time |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-28 | 0.1.12 | Claude Code 2.1.289, `claude-sonnet-5-6` | 12 of 12 | 9.1 | 13,929 (66,609) | 1,922 | 20.0 s |
+
+Turns, tokens and time are averages per task. The [results](results) have every task.
