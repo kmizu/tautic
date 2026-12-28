@@ -15,7 +15,7 @@ lazy val kernel = (project in file("kernel"))
   .settings(name := "tautic-kernel")
 
 lazy val root = (project in file("."))
-  .dependsOn(kernel)
+  .dependsOn(kernel % "compile->compile;test->test")
   .aggregate(kernel)
   .settings(commonSettings)
   .settings(

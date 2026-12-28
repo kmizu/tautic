@@ -1,5 +1,6 @@
 package tautic.kernel
 
+import tautic.kernel.Recorded.{NbE, TypeChecker}
 import munit.FunSuite
 
 private[kernel] object NatRegression {

@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [tests, sources, benchmarks, proofs]
+        check: [tests, sources, benchmarks, proofs, rust-kernel]
     timeout-minutes: 60
     env:
       TAUTIC_REQUIRE_NATIVE: "true"
@@ -79,3 +79,23 @@ jobs:
       - name: Check the proofs and compare the kernel and the ownership check with their Lean models
         if: matrix.check == 'proofs'
         run: sbt -batch verifyLean
+      # The Rust kernel has to give the answers of the Scala kernel: on the tests of the kernel, on every
+      # declaration of the standard library and the examples, and on definitions with one wrong part.
+      - name: Test the Rust kernel
+        if: matrix.check == 'rust-kernel'
+        working-directory: rust
+        run: |
+          cargo test --release --locked
+          cargo build --release --locked
+      - name: Record the answers of the Scala kernel
+        if: matrix.check == 'rust-kernel'
+        env:
+          TAUTIC_KERNEL_TRACE: ${{ github.workspace }}/target/kernel-traces
+        run: |
+          mkdir -p "$TAUTIC_KERNEL_TRACE"
+          sbt -batch kernel/test "testOnly tautic.kernel.*" \
+            "Test/runMain tautic.kernel.KernelExport $TAUTIC_KERNEL_TRACE/stdlib.trace 8 $(echo stdlib/*.taut)" \
+            "Test/runMain tautic.kernel.KernelExport $TAUTIC_KERNEL_TRACE/examples.trace 4 $(echo examples/*.taut)"
+      - name: Compare the answers of the Rust kernel
+        if: matrix.check == 'rust-kernel'
+        run: rust/target/release/tautic-kernel --times target/kernel-traces/*.trace

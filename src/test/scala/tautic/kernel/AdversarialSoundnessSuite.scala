@@ -1,5 +1,6 @@
 package tautic.kernel
 
+import tautic.kernel.Recorded.{NbE, TypeChecker}
 import java.nio.file.Paths
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
