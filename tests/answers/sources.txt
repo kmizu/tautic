@@ -671,6 +671,9 @@ exit 0
 1 file(s) checked, 0 error(s)
 --- run
 exit 0
+empty
+--- native
+exit 0
 new
 ===== AppTests 2 Main.taut
 --- check
@@ -1461,7 +1464,7 @@ error[E063]: No field or function 'tautic__cursor' applicable to value of type '
 --- check
 exit 1
 --- errors
-error[E081]: Could not infer implicit argument(s) or unsolved hole(s): ?holeType : Type, ?tautic__cursor : $meta_4
+error[E081]: Could not infer implicit argument(s) or unsolved hole(s): ?holeType : Type, ?tautic__cursor : $meta
   --> Demo.taut:12:3
      |
   12 |   def f = {
@@ -1472,7 +1475,7 @@ error[E081]: Could not infer implicit argument(s) or unsolved hole(s): ?holeType
 --- check
 exit 1
 --- errors
-error[E081]: Could not infer implicit argument(s) or unsolved hole(s): ?returnType : Type, ?tautic__cursor : $meta_2
+error[E081]: Could not infer implicit argument(s) or unsolved hole(s): ?returnType : Type, ?tautic__cursor : $meta
   --> Demo.taut:12:3
      |
   12 |   def f = {
@@ -1493,7 +1496,7 @@ error[P012]: Expected expression, found RParen
 --- check
 exit 1
 --- errors
-error[E081]: Could not infer implicit argument(s) or unsolved hole(s): ?holeType : Type, ?tautic__cursor : $meta_2
+error[E081]: Could not infer implicit argument(s) or unsolved hole(s): ?holeType : Type, ?tautic__cursor : $meta
   --> Demo.taut:12:3
      |
   12 |   def f(shape: ?tautic__cursor): BigInt = { 0 }
@@ -1756,7 +1759,7 @@ error[E081]: Could not infer implicit argument(s) or unsolved hole(s): ?tautic__
 --- check
 exit 1
 --- errors
-error[E063]: No field or function 'name' applicable to value of type '$meta_2'
+error[E063]: No field or function 'name' applicable to value of type '$meta'
   --> Demo.taut:13:5
      |
   13 |     ?tautic__cursor.name }
@@ -1899,7 +1902,7 @@ error[P001]: Unclosed delimiter, expected RBrace
 --- check
 exit 1
 --- errors
-error[E081]: Could not infer implicit argument(s) or unsolved hole(s): ?B : Type, ?tautic__cursor : $meta_5, ?rest : List[String]
+error[E081]: Could not infer implicit argument(s) or unsolved hole(s): ?B : Type, ?tautic__cursor : $meta, ?rest : List[String]
   --> Demo.taut:12:3
      |
   12 |   def f(users: List[User]): List[String] = {
@@ -1953,7 +1956,7 @@ error[P014]: Block must end with a result expression, not a 'val' binding
 --- check
 exit 1
 --- errors
-error[E081]: Could not infer implicit argument(s) or unsolved hole(s): ?holeType : Type, ?tautic__cursor : $meta_2
+error[E081]: Could not infer implicit argument(s) or unsolved hole(s): ?holeType : Type, ?tautic__cursor : $meta
   --> Demo.taut:12:3
      |
   12 |   def f: String = {
@@ -1984,7 +1987,7 @@ error[E063]: No field or function 'tautic__cursor' applicable to value of type '
 --- check
 exit 1
 --- errors
-error[E081]: Could not infer implicit argument(s) or unsolved hole(s): ?holeType : Type, ?tautic__cursor : $meta_2
+error[E081]: Could not infer implicit argument(s) or unsolved hole(s): ?holeType : Type, ?tautic__cursor : $meta
   --> Demo.taut:12:3
      |
   12 |   def f: String = {
@@ -2105,9 +2108,9 @@ error[E042]: Type mismatch
      |
   13 | ?tautic__cursor } === user.name = by { refl }
      |                       ^^^^^^^^^
-  expected: $meta_2
+  expected: $meta
   found:    String
-  hint:     First difference: expected '$meta_2' vs found 'String'
+  hint:     First difference: expected '$meta' vs found 'String'
 
 ===== Completion 94 Demo.taut
 --- check
@@ -3335,10 +3338,7 @@ missing
 --- compile
 exit 1
 --- errors
-clang failed (exit 1):
-ld.lld: error: unable to find library -lsurely_not_there
-clang: error: linker command failed with exit code 1 (use -v to see invocation)
-
+clang failed
 The program calls C functions, so the linker needs -lsurely_not_there. Install the development files of a missing library, or name their folder in LIBRARY_PATH.
 ===== FormerNames 1 Main.taut
 --- check
@@ -5552,7 +5552,7 @@ error[E081]: Could not infer implicit argument(s) or unsolved hole(s): ?tautic__
 --- check
 exit 1
 --- errors
-error[E064]: Cannot apply argument to non-function of type '$meta_2'
+error[E064]: Cannot apply argument to non-function of type '$meta'
   --> Names.taut:3:38
     |
   3 | def open: BigInt = { ?tautic__cursor(1z) }
@@ -8145,61 +8145,61 @@ error[E058]: 'refl' failed: 'AccessCheck.Conflict(Claim.Own("a.txt"), Claim.Own(
   22 |       Group.Add(copyClaims("a.txt"), [], copyTo("a.txt"), Group.Empty, refl), refl)
      |                                                                               ^^^^
 
-===== Ring 1 ring.taut
+===== Ring 1 Sums.taut
 --- check
 exit 0
-OK: Verified 'ring.taut' (22 types, 55 functions, 132 properties; 100% axiom-free, total)
+OK: Verified 'Sums.taut' (22 types, 55 functions, 132 properties; 100% axiom-free, total)
 --- own
 exit 0
 1 file(s) checked, 0 error(s)
-===== Ring 2 ring.taut
+===== Ring 2 Sums.taut
 --- check
 exit 0
-OK: Verified 'ring.taut' (22 types, 54 functions, 130 properties; 100% axiom-free, total)
+OK: Verified 'Sums.taut' (22 types, 54 functions, 130 properties; 100% axiom-free, total)
 --- own
 exit 0
 1 file(s) checked, 0 error(s)
-===== Ring 3 ring.taut
+===== Ring 3 Sums.taut
 --- check
 exit 0
-OK: Verified 'ring.taut' (21 types, 54 functions, 131 properties; 100% axiom-free, total)
+OK: Verified 'Sums.taut' (21 types, 54 functions, 131 properties; 100% axiom-free, total)
 --- own
 exit 1
 1 file(s) checked, 1 error(s)
 --- errors
 error[E120]: 'x' is used after it was moved
-  --> ring.taut:3:58
+  --> Sums.taut:3:58
     |
   3 | def square[A](using r: CommRing[A])(x: A): A = { x.times(x) }
     |                                                          ^
   hint:     Write 'x.clone' where it is moved, or use 'x' before that point
-===== Ring 4 ring.taut
+===== Ring 4 Sums.taut
 --- check
 exit 1
 --- errors
 error[T061]: 'arith' applies to equalities of BigUInt, BigInt and types with a given CommRing, found equality on 'Bool'
-  --> ring.taut:3:41
+  --> Sums.taut:3:41
     |
   3 | property wrong(x: Bool): x === x = by { ring }
     |                                         ^^^^
   hint:     Import Ring.* and declare a 'given' of CommRing for the type
 
-===== Ring 5 ring.taut
+===== Ring 5 Sums.taut
 --- check
 exit 1
 --- errors
 error[T062]: 'ring' could not prove this equation. It has to follow from the laws of a commutative ring alone
-  --> ring.taut:3:72
+  --> Sums.taut:3:72
     |
   3 | property wrong[A](using r: CommRing[A])(x: A): x.times(x) === x = by { ring }
     |                                                                        ^^^^
 
-===== Ring 6 ring.taut
+===== Ring 6 Sums.taut
 --- check
 exit 1
 --- errors
 error[T062]: 'ring' could not prove this equation. It has to follow from the laws of a commutative ring alone
-  --> ring.taut:3:77
+  --> Sums.taut:3:77
     |
   3 | property wrong[A](using r: CommRing[A])(x: A, y: A): x.plus(y) === x = by { ring }
     |                                                                             ^^^^
@@ -11480,9 +11480,9 @@ error[E042]: Type mismatch
     |
   7 | def f: Bool = { zeroOf(using Unit.Mk)(1z) }
     |                              ^^^^^^^
-  expected: Zero($meta_4)
+  expected: Zero($meta)
   found:    Unit
-  hint:     First difference: expected 'Zero($meta_4)' vs found 'Unit'
+  hint:     First difference: expected 'Zero($meta)' vs found 'Unit'
 
 ===== Trait 13 test.taut
 --- check

@@ -7,7 +7,7 @@ A program with a `main` runs in the evaluator and as native code. Only a differe
 """
 import concurrent.futures, os, re, subprocess, sys
 
-from native import directory, environment, settled
+from native import WINDOWS, directory, environment, settled
 from snapshot import ENV, ROOT, TAUTIC, check, read, wanted
 
 
@@ -18,6 +18,8 @@ def run(*command, cwd, env=ENV):
 
 def shown(result):
     exit, out, err = result
+    # What the linker says depends on the system.
+    err = re.sub(r"clang failed \(exit \d+\):\n.*?\n\n", "clang failed\n", err, flags=re.S).replace("folder in LIB.", "folder in LIBRARY_PATH.")
     return f"exit {exit}\n{out}" + (f"--- errors\n{err}" if err else "")
 
 
@@ -36,7 +38,8 @@ def answer(title, source):
             parts.append(f"--- run\n{shown(result)}")
             compiled = run(TAUTIC, "compile", file, "--dev", "-o", "program.exe", cwd=where, env=environment("dev"))
             if compiled[0] != 0:
-                parts.append(f"--- compile\n{shown(compiled)}")
+                if not (WINDOWS and "-lsqlite3" in compiled[2]):  # Its machines in CI do not have this library.
+                    parts.append(f"--- compile\n{shown(compiled)}")
             elif (native := run(os.path.join(where, "program.exe"), cwd=where)) != result:
                 parts.append(f"--- native\n{shown(native)}")
         return "\n".join(p.removesuffix("\n") for p in parts)

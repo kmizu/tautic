@@ -504,8 +504,8 @@ object Main {
   import AppIO.*
   def main: AppIO[Unit] = {
     do {
-      val before <- readFile("/tmp/isolated notes17657251112724988344/private.txt")
-      val ok <- writeFile("/tmp/isolated notes17657251112724988344/private.txt", "new")
+      val before <- readFile("private.txt")
+      val ok <- writeFile("private.txt", "new")
       val text: String = before match {
         case Option.None => "empty"
         case Option.Some(s) => s
@@ -8136,7 +8136,7 @@ object OwnedFiles {
   def main: Parallel[ResourceRow] = { runGroup(".", 2z, uses, copies, finish) }
 
 }
-===== Ring 1 ring.taut
+===== Ring 1 Sums.taut
 import Prelude.*
 import Ring.*
 case class Pair2(first: BigInt, second: BigInt)
@@ -8162,13 +8162,13 @@ given pairs: CommRing[Pair2] {
 property swap(x: Pair2, y: Pair2): pairs.plus(pairs.times(x, y), x) === pairs.plus(x, pairs.times(y, x)) = by { ring }
 def twice(x: Pair2): Pair2 = { pairs.plus(x, x) }
 property hidden(x: Pair2, y: Pair2): twice(pairs.times(x, y)) === pairs.times(twice(y), x) = by { ring }
-===== Ring 2 ring.taut
+===== Ring 2 Sums.taut
 import Prelude.*
 import Ring.*
 case class Two[A](a: A, b: A)
 def swap[A](x: Two[A]): Two[A] = { Two(x.b, x.a) }
 property swapped[A](using r: CommRing[A])(x: Two[A]): swap(x).a.times(swap(x).b) === x.a.times(x.b) = by { ring }
-===== Ring 3 ring.taut
+===== Ring 3 Sums.taut
 import Prelude.*
 import Ring.*
 def square[A](using r: CommRing[A])(x: A): A = { x.times(x) }
@@ -8177,15 +8177,15 @@ property twoSquares[A](using r: CommRing[A])(a: A, b: A, c: A, d: A):
     square(a.times(c).plus(b.times(d).negate)).plus(square(a.times(d).plus(b.times(c)))) = by { ring }
 property calls[A](using r: CommRing[A])(f: A => A, x: A, y: A):
   f(x).times(y).plus(r.zero) === y.times(f(x)).times(r.one) = by { ring }
-===== Ring 4 ring.taut
+===== Ring 4 Sums.taut
 import Prelude.*
 import Ring.*
 property wrong(x: Bool): x === x = by { ring }
-===== Ring 5 ring.taut
+===== Ring 5 Sums.taut
 import Prelude.*
 import Ring.*
 property wrong[A](using r: CommRing[A])(x: A): x.times(x) === x = by { ring }
-===== Ring 6 ring.taut
+===== Ring 6 Sums.taut
 import Prelude.*
 import Ring.*
 property wrong[A](using r: CommRing[A])(x: A, y: A): x.plus(y) === x = by { ring }

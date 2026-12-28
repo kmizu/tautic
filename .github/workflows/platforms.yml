@@ -35,6 +35,7 @@ jobs:
         run: |
           cargo test --release --locked --no-fail-fast --manifest-path rust/Cargo.toml
           cargo build --release --locked --manifest-path rust/Cargo.toml
+          rust/target/release/tautic-elab --pack stdlib rust/target/release/stdlib.image
       - name: Compare the answers of the compiler with the saved ones
         run: |
           failed=0

@@ -16,8 +16,10 @@ VERSION = subprocess.run([TAUTIC, "version"], capture_output=True, env=ENV, chec
 
 
 def plain(answer):
-    """Without the version and the place of the repository, and as text for Git."""
-    answer = answer.replace(ROOT, "<root>").replace(VERSION, "<version>")
+    """Without the version, the place of the repository and the numbers of unknown types, and as text for Git."""
+    answer = answer.replace(ROOT, "<root>").replace("<root>\\", "<root>/").replace(VERSION, "<version>")
+    # These depend on how much of the standard library was checked before.
+    answer = re.sub(r"\$meta_\d+", "$meta", answer)
     return re.sub(r"[\0-\x08\x0b-\x1f\x7f]", lambda m: f"\\x{ord(m[0]):02x}", answer)
 
 
