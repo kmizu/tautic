@@ -120,7 +120,8 @@ The number is how many random goals to make.
 `tautic-erase` checks the programs in a trace of `BackendExport` (see below) from their sources, erases them, and
 compares every type and definition with the trace. It also compares what the backend has to know besides the code: the
 places of declarations, the ways in which parameters are passed, and which definitions other files can name. The names of
-variables have to be the same, too. Terms do not have places yet, so the places in expressions are not compared.
+variables have to be the same, too. The places in expressions are compared, too, except
+where the Scala compiler lost one because it used the same term twice.
 
 ```bash
 cargo run --release --manifest-path rust/Cargo.toml --bin tautic-erase -- target/backend-traces/*.trace
@@ -142,3 +143,17 @@ To see a difference, set `TAUTIC_TEXTS=DIR` for `BackendExport` and give `--text
 both directories have the same names.
 
 One difference is intended: where the Scala compiler fails without a message for the user, the Rust compiler may say why.
+
+## Making executables
+
+`rust/backend/src/native` runs clang on the LLVM IR:
+
+- `Clang::prepare` compiles the C runtime into a directory. It belongs into the installation of a toolchain, so that already
+  the first program of a user is fast. For another clang or other flags, the runtime is compiled for the first program
+  and kept in `cache`.
+- For an optimized program, clang gets copies of the small functions of the runtime, to inline them.
+- Large programs are divided along their calls, and the parts are compiled at the same time. A function with one caller stays
+  with it, and small functions are copied to where they are used.
+
+A test in `rust/erase/tests/native.rs` compiles and runs a program. `TAUTIC_CLANG` names the clang for it, such as
+`TAUTIC_CLANG="zig cc"`.

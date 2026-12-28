@@ -10,6 +10,7 @@ pub mod entry;
 mod foreign;
 mod last_use;
 pub mod llvm;
+pub mod native;
 pub mod own;
 mod paths;
 mod library;
