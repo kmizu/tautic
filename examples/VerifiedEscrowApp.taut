@@ -7,7 +7,7 @@ object VerifiedEscrowApp {
 
   // =========================================================================
   // 2. Verified Double-Entry Bank & Escrow Ledger Web App
-  //    Run live: `./bin/tautic serve-web examples/VerifiedEscrowApp.taut --port 8081 --strict`
+  //    Run live: `tautic serve-web examples/VerifiedEscrowApp.taut --port 8081 --strict`
   // =========================================================================
 
   def TotalSupply: BigInt = { 100_000z }

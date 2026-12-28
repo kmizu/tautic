@@ -43,7 +43,7 @@ curl -fsSL https://tautic-lang.github.io/tautic/install.sh | sh
 irm https://tautic-lang.github.io/tautic/install.ps1 | iex
 ```
 
-Java も含まれています。新しいターミナルを開き、最初のプログラムを動かします。
+新しいターミナルを開き、最初のプログラムを動かします。
 
 ```bash
 tautic init hello

@@ -1,24 +1,19 @@
 # Practical CLI, Project Workflow, LSP & CI/CD
 
-Tautic is designed as a practical everyday engineering tool — not just an academic prover. It ships with fast CLI launchers, project scaffolding (`tautic.toml`), live watch mode, a zero-dependency Language Server Protocol (LSP) server, automatic specification doc generation, and CI-native SARIF / JUnit reporters.
+Tautic is designed as a practical everyday engineering tool — not just an academic prover. It ships with a fast command-line tool, project scaffolding (`tautic.toml`), live watch mode, a zero-dependency Language Server Protocol (LSP) server, automatic specification doc generation, and CI-native SARIF / JUnit reporters.
 
 ---
 
-## 1. Fast CLI Launcher (`bin/tautic` / `bin/tautic.cmd`)
+## 1. The `tautic` Command
 
-Instead of paying `sbt` startup time on every command, use the included wrapper script (add `bin/` to your `PATH`):
+The [installer](GETTING_STARTED.md) puts `tautic` on your PATH. It is a native program and starts in a few milliseconds.
 
 ```bash
-# macOS / Linux
-./bin/tautic version
-./bin/tautic check examples/VerifiedMachineInt.taut --strict
-
-# Windows
-.\bin\tautic.cmd version
-.\bin\tautic.cmd check examples\VerifiedMachineInt.taut --strict
+tautic version
+tautic check examples/VerifiedMachineInt.taut --strict
 ```
 
-The first invocation caches the compiled classpath under `target/.tautic.classpath` and automatically sets `TAUTIC_STDLIB`. Subsequent commands start directly on the JVM in milliseconds. You can also override the stdlib path with `--stdlib <dir>` or the `TAUTIC_STDLIB` environment variable.
+The installation contains the standard library, and also the result of checking it, so that an ordinary check does not repeat that. `--strict` checks it again. You can override the stdlib path with `--stdlib <dir>` or the `TAUTIC_STDLIB` environment variable.
 
 Run `tautic` without arguments to list all commands. Besides those on this page, `tautic repl` reads declarations and `#eval` commands interactively, `tautic goals draft.taut` shows the open `?holes` of a file, and `tautic search stdlib/Sorting.taut sort` finds definitions and properties.
 
@@ -26,7 +21,7 @@ Run `tautic` without arguments to list all commands. Besides those on this page,
 
 ### Check an installation
 
-Run `tautic doctor` to see the Tautic version, running Java version and location, the checked Prelude path and the detected clang. Use `tautic doctor --json` for automation. A missing compiler only fails the command with `--native`. The compiler probe checks `--version`, so use a native build to test linking. An invalid explicit `--stdlib` or `TAUTIC_STDLIB` is reported even when a fallback library exists.
+Run `tautic doctor` to see the Tautic version, the checked Prelude path and the detected clang. Use `tautic doctor --json` for automation. A missing compiler only fails the command with `--native`. The compiler probe checks `--version`, so use a native build to test linking. An invalid explicit `--stdlib` or `TAUTIC_STDLIB` is reported even when a fallback library exists.
 
 In VS Code, **Tautic: Check Installation** runs the same check with the extension's launcher and displays the result in **Tautic Doctor**.
 
@@ -216,7 +211,7 @@ The formatter sets the indentation to two spaces per open bracket, normalizes sp
 tautic watch src --strict
 ```
 
-On save, the same JVM rechecks changed files and their dependents, including indirect imports. Watching a single file also tracks imports outside the selected directory and notices when a missing module appears. The summary counts outstanding failures across all watched files, including unchanged ones.
+On save, the same process rechecks changed files and their dependents, including indirect imports. Watching a single file also tracks imports outside the selected directory and notices when a missing module appears. The summary counts outstanding failures across all watched files, including unchanged ones.
 
 ---
 
@@ -297,7 +292,7 @@ Tautic is a runnable general-purpose programming language — not only a verifie
 
 ```bash
 # Verify contracts & properties and execute `main` live with CLI arguments
-./bin/tautic run examples/HelloApp.taut --strict -- Alice
+tautic run examples/HelloApp.taut --strict -- Alice
 # Output: Hello, Alice! Total = $1320
 ```
 

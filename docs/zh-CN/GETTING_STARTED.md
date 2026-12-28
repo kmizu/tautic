@@ -8,7 +8,7 @@
 
 ## 1. 安装、命令行与 Tautic Studio
 
-一条命令即可为当前用户安装 Tautic。安装包自带 Java，无需事先安装任何东西。
+一条命令即可为当前用户安装 Tautic。无需事先安装任何东西。
 
 ```bash
 # macOS / Linux
@@ -34,28 +34,29 @@ tautic run
 | 在 Windows 上卸载 | 删除 `%USERPROFILE%\.tautic`，并从用户 PATH 中移除其中的 `bin` |
 | 使用 Scoop | `scoop install https://github.com/tautic-lang/tautic/releases/latest/download/tautic.json` |
 
-文件安装到 `~/.tautic`，其中的 `bin` 目录会加入 PATH。安装脚本会用 SHA-256 校验下载的文件。支持 Linux（x64、arm64、glibc）、macOS（Apple 芯片、Intel）和 Windows（x64）。在 Alpine Linux 等其他系统上，请安装 JDK 25，并使用[发布页面](https://github.com/tautic-lang/tautic/releases)中的 `tautic-cli`。`tautic doctor` 可检查安装是否正常。生成原生可执行文件还需要编译器 clang，可用 `tautic toolchain install` 下载（约 100 MB，0.1.10 及以上版本）。
+文件安装到 `~/.tautic`，其中的 `bin` 目录会加入 PATH。安装脚本会用 SHA-256 校验下载的文件。支持 Linux（x64、arm64、glibc）、macOS（Apple 芯片、Intel）和 Windows（x64）。在 Alpine Linux 等其他系统上，请从源代码构建。`tautic doctor` 可检查安装是否正常。生成原生可执行文件还需要编译器 clang，可用 `tautic toolchain install` 下载（约 100 MB，0.1.10 及以上版本）。
 
 ### 从源代码构建
 
-从源代码构建 Tautic 需要 JDK 25 和 `sbt`。用以下命令确认环境正常：
+从源代码构建 Tautic 需要 [Rust](https://rustup.rs) 和 C 编译器（Windows 上须为 clang）：
 
 ```bash
-sbt test
+cargo build --release --manifest-path rust/Cargo.toml
+export PATH="$PWD/rust/target/release:$PATH"
 ```
 
-日常的验证和运行，请使用自带的启动脚本（macOS/Linux 为 `./bin/tautic`，Windows 为 `.\bin\tautic.cmd`）：
+之后 `tautic` 运行的就是仓库中的版本。可在仓库根目录下试用：
 
 ```bash
-./bin/tautic check examples/BeginnerTour.taut --strict
-./bin/tautic run examples/BeginnerTour.taut --strict
-./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict
+tautic check examples/BeginnerTour.taut --strict
+tautic run examples/BeginnerTour.taut --strict
+tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict
 ```
 
 想以交互方式探索，可以启动内置的本地 Web IDE（Tautic Studio）：
 
 ```bash
-sbt "run studio"
+tautic studio
 ```
 
 在浏览器中打开 `http://localhost:8080`。Studio 提供：
@@ -153,14 +154,14 @@ property helpMe(left: BigUInt, right: BigUInt): left + right === right + left = 
 }
 ```
 
-运行 `sbt "run goals yourfile.taut"`（或在 Studio 中按 `Ctrl+Enter`），就能查看当前的局部假设、归一化后的目标 `⊢ ...` 和候选策略。
+运行 `tautic goals yourfile.taut`（或在 Studio 中按 `Ctrl+Enter`），就能查看当前的局部假设、归一化后的目标 `⊢ ...` 和候选策略。
 
 ## 5. 编译验证过的程序
 
 `Prop` 中的一切（性质、`===`、`Sorted`、`Le`、`And`、`Or`）都是编译期的证据，编译时会被完全擦除：
 
 ```bash
-sbt "run compile examples/HelloApp.taut -o build/hello --strict"
+tautic compile examples/HelloApp.taut -o build/hello --strict
 ./build/hello
 ```
 
@@ -172,4 +173,4 @@ sbt "run compile examples/HelloApp.taut -o build/hello --strict"
 - 完整的语法、运算符、`mutual`、`termination_by`、`partial def` 和策略列表，请参阅[语言指南](../LANGUAGE.md)（英文）。准确的规则见[规范](../REFERENCE.md)。
 - 想根据目标的形状查找策略，请使用[策略手册](../TACTICS_COOKBOOK.md)（英文）。
 - 当内核拒绝某个定义或证明时，请查阅[内核与类型错误指南](../TROUBLESHOOTING.md)（英文）。
-- 运行 `sbt "run verify-project . --strict --classical"`，可以验证标准库和示例的所有文件。
+- 运行 `tautic verify-project . --strict --classical`，可以验证标准库和示例的所有文件。

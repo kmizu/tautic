@@ -37,11 +37,11 @@ At the start, the server runs the commands of the log and writes a shorter log w
 
 | File | Purpose |
 | --- | --- |
-| [Protocol.taut](src/Protocol.taut) | Reads commands and writes replies |
-| [Store.taut](src/Store.taut) | The commands, times and the content of the log, without input and output |
-| [Main.taut](src/Main.taut) | Connections, the file and the start |
+| [Protocol.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Protocol.taut) | Reads commands and writes replies |
+| [Store.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Store.taut) | The commands, times and the content of the log, without input and output |
+| [Main.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Main.taut) | Connections, the file and the start |
 
-[A test](../../src/test/scala/tautic/backend/KeyValueSuite.scala) runs the program with real connections, kills it and starts it again.
+[A test](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/KeyValueSuite.scala) runs the program with real connections, kills it and starts it again.
 
 ## Limits
 

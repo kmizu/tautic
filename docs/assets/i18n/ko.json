@@ -49,7 +49,7 @@
     "trackAiTitle": "15 AI 네이티브 검증",
     "trackAiDesc": "반례 탐색기(E090), #refute로 공허한 명세 확인, tautic synth --write, serve-machine, JSON-RPC.",
     "homeQuickStartTitle": "빠른 시작",
-    "homeQuickStartDesc": "JDK 25와 sbt가 필요합니다. 표준 라이브러리의 모든 모듈과 모든 예제가 공리 없는 엄격한 검증을 통과합니다.",
+    "homeQuickStartDesc": "표준 라이브러리의 모든 모듈과 모든 예제가 공리 없는 엄격한 검증을 통과합니다.",
     "cmdRunTour": "15분 입문 투어 실행",
     "cmdServeMachine": "독립 실행 앱 컴파일",
     "cmdVerify": "모든 .taut 파일 검증(엄격 모드, 공리 없음)",

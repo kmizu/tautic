@@ -16,7 +16,7 @@ use std::sync::Mutex;
 
 /// The sources of the runtime, in the order in which they make one file.
 macro_rules! sources {
-    ($($name:literal)*) => { concat!($(include_str!(concat!("../../../../src/main/resources/tautic/llvm/", $name, ".c")), "\n"),*) };
+    ($($name:literal)*) => { concat!($(include_str!(concat!("../../../runtime/c/", $name, ".c")), "\n"),*) };
 }
 const RUNTIME: &str =
     sources!("value" "integer" "text" "system" "io" "tls" "net" "collections" "bytes" "hash" "float" "foreign" "process");

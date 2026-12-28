@@ -3,7 +3,7 @@
 [AsyncStreams.taut](../../examples/AsyncStreams.taut) は、コマンドラインで渡されたファイルを最大三つずつ並行して読み、各行の整数を合計します。すべてが成功したときだけ合計を出力します。例ではファイル名を何個渡してもよく、引数がなければ 0 を返します。
 
 ~~~powershell
-.\bin\tautic.cmd compile examples\AsyncStreams.taut --strict -o target\streams
+tautic compile examples\AsyncStreams.taut --strict -o target\streams
 $dir = New-Item -ItemType Directory -Path (Join-Path target ([guid]::NewGuid().ToString()))
 $a = Join-Path $dir.FullName "a.txt"
 $b = Join-Path $dir.FullName "b.txt"
@@ -52,8 +52,7 @@ Tasks.Then(
 ## 検証と測定
 
 ~~~powershell
-sbt "testOnly tautic.backend.GroupSuite"
-.\bin\tautic.cmd check examples\AsyncStreams.taut --strict --total
+tautic check examples\AsyncStreams.taut --strict --total
 ~~~
 
 [第12・第13段階の副作用を持つ子タスク](PARALLEL_EFFECTS.md)

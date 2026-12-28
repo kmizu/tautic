@@ -10,10 +10,10 @@ Tautic is designed as a **self-contained, batteries-included verified programmin
 
 ```bash
 # A native executable through LLVM
-./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict
+tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict
 
 # WebAssembly and an ES module that loads it
-./bin/tautic compile examples/HelloApp.taut -o build/hello --backend wasm --strict
+tautic compile examples/HelloApp.taut -o build/hello --backend wasm --strict
 ```
 
 Native output needs clang 15 or later and the [ownership check](OWNERSHIP.md). If a program does not pass it, correct the reported places. `tautic run` and WebAssembly do not need the check.
@@ -33,7 +33,7 @@ String length, index and slice count Unicode code points. `strLen("あ😀")` an
 This is the default. It writes LLVM IR (`<out>.ll`) and builds it with clang 15 or later. The program has to pass the [ownership check](OWNERSHIP.md); otherwise the errors are reported and nothing is built.
 
 ```bash
-./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict
+tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict
 ```
 
 - Each value is freed when its owner goes out of scope. There is no garbage collector.
@@ -58,7 +58,7 @@ A `main` that returns a data structure prints `<value>`. Function values take at
 ### Builds during development
 
 ```bash
-./bin/tautic compile src/Main.taut --dev -o build/app
+tautic compile src/Main.taut --dev -o build/app
 ```
 
 `--dev` skips the optimization of your program, so the build finishes sooner. The program behaves the same but runs more slowly. The proofs, the ownership check and `--strict` work as without `--dev`. It applies to native executables only.
@@ -66,7 +66,7 @@ A `main` that returns a data structure prints `<value>`. Function values take at
 ### Debug information
 
 ```bash
-./bin/tautic compile src/Main.taut --debug -o build/app
+tautic compile src/Main.taut --debug -o build/app
 lldb build/app -o "command script import editors/lldb/tautic_lldb.py" -o "b Main.taut:12" -o run
 ```
 
@@ -75,7 +75,7 @@ lldb build/app -o "command script import editors/lldb/tautic_lldb.py" -o "b Main
 [tautic_lldb.py](../editors/lldb/tautic_lldb.py) shows values as in the source, such as `[User("a", 10)]`. The [VS Code extension](EDITORS.md#debugging) loads it by itself. Another debugger needs the following to show a value:
 
 - Each variable is a structure with one 64-bit word. Its type is a typedef with the source notation, such as `List[String]`. There is also a typedef for the type of every field that can be reached from a variable.
-- If the lowest bit is 1, the other bits are a signed integer or the index of a constructor without fields. Otherwise the word points to a block, described in [value.c](../src/main/resources/tautic/llvm/value.c).
+- If the lowest bit is 1, the other bits are a signed integer or the index of a constructor without fields. Otherwise the word points to a block, described in [value.c](../rust/runtime/c/value.c).
 - The string `taut_debug_types` holds JSON with the type parameters, constructors and fields of every data type, in the order of the constructor index.
 - `0x8000000000000001` means that the value was moved out.
 - Variables that the compiler made are marked as artificial.
@@ -140,8 +140,8 @@ The source directive uses `E093` for an incomplete search and `E092` for a faile
 `model-check` accepts `--depth` (default 5), `--max-states` (200), and `--max-argument-tuples` (8). The default query checks the invariant. Use `--reach NAME` or `--always NAME` to run a named predicate in the source file with those limits. Exit codes are 0 for `checked` or `witness`, 1 for `counterexample` or `unreachable`, and 2 for `incomplete` or input errors.
 
 ```bash
-./bin/tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --depth 5 --max-states 200 --json
-./bin/tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --replay trace.json --json
+tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --depth 5 --max-states 200 --json
+tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --replay trace.json --json
 ```
 
 Transition checks and exhaustive searches use the graph checker via `--mode` or `--exhaustive`. These reports expose `coverage` and `pass` / `fail` / `inconclusive`. For replay, use structured steps from the bounded search above.
@@ -151,7 +151,7 @@ Transition checks and exhaustive searches use the graph checker via `--mode` or 
 `#model_check step(Quota, nondecreasing)` applies the predicate to both endpoints of each explored edge, including self-loops and edges to visited states. A violation includes `violationFrom`, `violationState` and the action trace. Use a total predicate returning `Bool` or a decidable `Prop` with two state arguments for `step` and one for `always` or `reach`.
 
 ```bash
-./bin/tautic model-check examples/VerifiedQuota.taut Quota --mode step --predicate nondecreasing --depth 5 --json
+tautic model-check examples/VerifiedQuota.taut Quota --mode step --predicate nondecreasing --depth 5 --json
 ```
 
 ```json
@@ -173,7 +173,7 @@ Wrap a query in `exhaustive` to remove the depth limit. Actions may take no argu
 ```
 
 ```bash
-./bin/tautic model-check examples/VerifiedCheckpoint.taut Progress --mode step --predicate oneStep --exhaustive --json
+tautic model-check examples/VerifiedCheckpoint.taut Progress --mode step --predicate oneStep --exhaustive --json
 ```
 
 ```json

@@ -15,7 +15,7 @@ try {
   Set-Content api.log.1 "ERROR 500","ERROR timeout" -Encoding ascii
   Set-Content billing.log "INFO ready" -Encoding ascii
   Set-Content billing.log.1 "ok" -Encoding ascii
-  & "$root/bin/tautic.cmd" run "$root/examples/LogPeaks.taut" --strict -- api 1 billing 0
+  tautic run "$root/examples/LogPeaks.taut" --strict -- api 1 billing 0
 } finally {
   Pop-Location
 }
@@ -46,7 +46,7 @@ def demo = { parallel.pooled(limit = 4)(logs("api", "1"), logs("billing", "0")) 
 | `pooled`、外側4、内側2 | api、billing の現行と前回分 | なし | 4 |
 | `pooled`、外側4、内側1 | api、billing の現行 | api、billing の前回分 | 2 |
 
-[PoolSuite](../../src/test/scala/tautic/backend/PoolSuite.scala) で同じ4入力に対し、インタープリタの読み取り処理に同期点を置いて測定した。合流後の稼働数はすべて0。`baseline` ではサービス間に同期点はなく、各サービスが個別に報告できる。
+[PoolSuite](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/PoolSuite.scala) で同じ4入力に対し、インタープリタの読み取り処理に同期点を置いて測定した。合流後の稼働数はすべて0。`baseline` ではサービス間に同期点はなく、各サービスが個別に報告できる。
 
 個々の子が失敗すると、外側の `Parallel` の失敗処理に従って合流し、どの群の `finish` も開始せずに `child:番号:理由` を送出する。番号は0始まりの実行計画上の位置。上の例なら `api.log.1` は2番。既に実行した副作用は取り消さない。`finish` 自体が失敗した場合は後続の `finish` を実行しない。群ごとに失敗を処理したい場合や、直前の成功を確かめてから次の子を開始する場合には [nested](../../stdlib/Nested.taut) を使う。
 
@@ -72,6 +72,5 @@ Windows のネイティブ版で [measure_log_peaks.py](../../scripts/measure_lo
 例の `higher` は2件を数値で比較し、大きい側を返す。同数なら現行を選ぶ。`numeric` は文字列の「2」と「10」の選択を、`reports` は仮想ファイルでの集計と表示順を検証する。
 
 ```powershell
-.\bin\tautic.cmd check examples\LogPeaks.taut --strict --total
-sbt "testOnly tautic.backend.PoolSuite"
+tautic check examples\LogPeaks.taut --strict --total
 ```

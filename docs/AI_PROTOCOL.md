@@ -2,7 +2,7 @@
 
 Every `def` body requires braces, even for one expression. With `import Prelude.*`, write `def abs(n: BigInt): BigInt = { if (n < 0) 0 - n else n }`. This also applies to `partial def` and each definition in `mutual`. Wrap a `do` block as `= { do { ... } }`. Omitting the outer braces raises `P082`. Proofs still use `property ... = by { ... }`.
 
-Tautic provides an AI-native, stateful, branching NDJSON JSON-RPC server over `stdin`/`stdout` (`sbt "run serve"`), designed specifically for LLM provers, tree-search / MCTS agents, and autonomous coding agents.
+Tautic provides an AI-native, stateful, branching NDJSON JSON-RPC server over `stdin`/`stdout` (`tautic serve`), designed specifically for LLM provers, tree-search / MCTS agents, and autonomous coding agents.
 
 ## Key Properties
 

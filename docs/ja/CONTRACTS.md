@@ -99,7 +99,7 @@ def setAccount(ledger: Map[BigUInt], accountId: BigUInt, balance: BigUInt): Map[
 ## 検証コマンド
 
 ```bash
-sbt "run check examples/VerifiedContracts.taut --strict"
+tautic check examples/VerifiedContracts.taut --strict
 ```
 
 ---
@@ -144,7 +144,7 @@ def sumI32AsI64(a: Int32, b: Int32): Int64
 実行可能なショーケースは [examples/VerifiedMachineInt.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedMachineInt.taut) で確認できます。
 
 ```bash
-sbt "run check examples/VerifiedMachineInt.taut --strict"
+tautic check examples/VerifiedMachineInt.taut --strict
 ```
 
 ---

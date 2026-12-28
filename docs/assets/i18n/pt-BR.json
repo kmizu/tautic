@@ -49,7 +49,7 @@
     "trackAiTitle": "15 Verificação nativa para IA",
     "trackAiDesc": "Busca de contraexemplos (E090), detecção de especificações vazias com #refute, tautic synth --write, serve-machine e JSON-RPC.",
     "homeQuickStartTitle": "Início rápido",
-    "homeQuickStartDesc": "Requer JDK 25 e sbt. Todos os módulos da biblioteca padrão e todos os exemplos passam na verificação estrita sem axiomas.",
+    "homeQuickStartDesc": "Todos os módulos da biblioteca padrão e todos os exemplos passam na verificação estrita sem axiomas.",
     "cmdRunTour": "Executar o tour de 15 minutos para iniciantes",
     "cmdServeMachine": "Compilar um aplicativo independente",
     "cmdVerify": "Verificar todos os arquivos .taut (modo estrito, 0 axiomas)",

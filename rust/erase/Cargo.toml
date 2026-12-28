@@ -6,11 +6,11 @@ publish = false
 license = "MIT"
 
 [dependencies]
-tautic-backend = { path = "../backend" }
 tautic-elab = { path = "../elab" }
 tautic-extracted = { path = "../extracted" }
 tautic-kernel = { path = "../kernel" }
 tautic-syntax = { path = "../syntax" }
 
 [dev-dependencies]
+tautic-backend = { path = "../backend" }
 tempfile = "3"

@@ -50,7 +50,7 @@ Import only what you need, for example `import Calendar.*`.
 | [String](../stdlib/String.taut) | `strSplit`, `strLines`, `strWords`, `strChars`, `strJoin`, `strPadLeft`, `strPadRight`, `strCount`, `strStripPrefix`, `strStripSuffix`, `parseBigInt` | Positions and widths count Unicode code points. `strLines` accepts LF and CRLF. |
 | [CodePoints](../stdlib/CodePoints.taut) | `strLess`, `listSortStrings`, `asciiLower`, `asciiUpper`, `strCodes`, `strFromCodes`, `strMapCodes` | Compares texts by Unicode code point. The case functions change only A to Z and a to z. |
 | [Encoding](../stdlib/Encoding.taut) | `utf8Bytes`, `utf8Text`, `hexEncode`, `hexDecode`, `base64Encode`, `base64Decode`, `base64UrlEncode`, `base64UrlDecode`, `percentEncode`, `percentDecode` | Bytes are a list of integers from 0 to 255. Reading returns None for text or bytes that are not valid. |
-| [Hash](../stdlib/Hash.taut) | `sha256`, `sha256Text`, `hmacSha256`, `pbkdf2Sha256`, `sameDigest`, `crc32` | Digests of a list of bytes. `sha256Text("abc")` gives 64 hexadecimal digits. `tautic run` computes SHA-256 with Java, and native programs with C. `crc32` is slow with `tautic run` for more than a few kilobytes. |
+| [Hash](../stdlib/Hash.taut) | `sha256`, `sha256Text`, `hmacSha256`, `pbkdf2Sha256`, `sameDigest`, `crc32` | Digests of a list of bytes. `sha256Text("abc")` gives 64 hexadecimal digits. Programs compute SHA-256 with C. `crc32` is slow with `tautic run` for more than a few kilobytes. |
 | [Bits](../stdlib/Bits.taut) | `bitAnd`, `bitOr`, `bitXor`, `shiftLeft`, `shiftRight` | Operations on 64-bit words. Negative arguments count as two's complement, and results are never negative. |
 | [Option](../stdlib/Option.taut) | `mapOption`, `flatMapOption`, `getOrElse`, `orElse`, `filterOption`, `zipOption`, `isSome`, `isNone` | Work with values that may be missing. |
 | [Array](../stdlib/Array.taut) | `arrayOf`, `arrayFill`, `arrayGet`, `arraySet`, `arrayUpdate`, `arrayPush`, `arrayPop`, `arrayFold`, `arraySort`, `arraySortIntegers`, `arraySize`, `arrayToList` | Elements by zero-based index. An index outside the array reads as None and writes nothing. |
@@ -432,7 +432,7 @@ def main: AppIO[Unit] = {
 
 ### Arrays and dictionaries
 
-`Array` and `Dict` are defined with lists, and proofs use these definitions. In [LLVM output](NATIVE_AND_MODEL_CHECKING.md) an array is one block of memory and a dictionary is a hash table. Both change in place, since the [ownership check](OWNERSHIP.md) guarantees that nothing else sees the old value. In a JAR, where a program may keep using the old value, both are trees: a change copies a few small parts and shares the rest. `tautic run`, C output and WebAssembly use the lists. The compiler and the tests connect the versions, not a proof.
+`Array` and `Dict` are defined with lists, and proofs use these definitions. In [LLVM output](NATIVE_AND_MODEL_CHECKING.md) an array is one block of memory and a dictionary is a hash table. Both change in place, since the [ownership check](OWNERSHIP.md) guarantees that nothing else sees the old value. `tautic run` and WebAssembly use the lists. The compiler and the tests connect the versions, not a proof.
 
 ```scala
 partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
@@ -463,7 +463,7 @@ def half(n: BigInt): Float64 = { floatOf(n) / 2.0 }
 ```
 
 - Results are the same as in C, Java, Go or Python: IEEE 754 binary64, rounded to the nearest number. `0.1 + 0.2` is `0.30000000000000004`. Use [Decimal](../stdlib/Decimal.taut) for money.
-- The operations are ordinary definitions on integers, so proofs can compute with them: `property p: 0.5 + 0.25 === 0.75 = by { refl }`. LLVM output uses the instructions of the processor instead. Tests compare both with Java. The other backends run the definitions, which is much slower.
+- The operations are ordinary definitions on integers, so proofs can compute with them: `property p: 0.5 + 0.25 === 0.75 = by { refl }`. LLVM output uses the instructions of the processor instead. Tests compare both. The other backends run the definitions, which is much slower.
 - `Float64` and `BigInt` do not mix. `floatOf(n)` converts an integer. `floatFloor`, `floatCeiling` and `floatTruncate` return None for NaN and infinity.
 - `floatText` writes the shortest text that `parseFloat` reads as the same number. `floatFixed(x, 2)` writes two digits after the point.
 - As usual, `NaN == NaN` is false and `0.0 == -0.0` is true. The proposition `===` is about the values themselves, so it holds for NaN and itself.

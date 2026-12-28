@@ -46,9 +46,7 @@ property same(a: Point, b: Point): a + b === addPoints(a, b) = by { refl }
 
 ## 4. 構文用インターフェース
 
-[SurfaceHeader](../../src/main/scala/tautic/syntax/SurfaceHeader.scala) は、本体を解析せずに、モジュール名、importとその位置、宣言した名前、`export` した名前を集める。[SurfaceModules](../../src/main/scala/tautic/syntax/SurfaceModules.scala) はそれを使って依存先を探し、循環を報告する。
-
-結果は `target/interfaces/*.tauti` に保存する。削除しても `.taut` から作り直せる。ソースのハッシュ、形式の版、チェックサムを記録し、壊れたファイルは読み飛ばす。型検査の結果は保存しない。
+[header.rs](https://github.com/tautic-lang/tautic/blob/main/rust/syntax/src/header.rs) は、本体を解析せずに、モジュール名、importとその位置、宣言した名前、`export` した名前を集める。[modules.rs](https://github.com/tautic-lang/tautic/blob/main/rust/syntax/src/modules.rs) はそれを使って依存先を探し、循環を報告する。
 
 `tautic surface examples/Logic.taut --json`、[AIプロトコル](AI_PROTOCOL.md)の `surface`、LSPの `tautic/surface` は、同じ形式でこの情報を返す。検証済みとは限らない。
 
@@ -61,4 +59,4 @@ property same(a: Point, b: Point): a + b === addPoints(a, b) = by { refl }
 | P087 | 非結合演算子の連続。括弧で区切る |
 | P089 | 使えない記号がある |
 
-`sbt "testOnly tautic.syntax.OperatorSuite"` で確かめられる。
+`python3 tests/sources.py Operator` で確かめられる。

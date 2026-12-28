@@ -59,7 +59,7 @@ And two universal inductive meta-properties proven once for ALL `WebApp[S]`:
 Launch the verified authenticated Task Board in [examples/VerifiedWebApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedWebApp.taut):
 
 ```bash
-./bin/tautic serve-web examples/VerifiedWebApp.taut --port 8080 --strict
+tautic serve-web examples/VerifiedWebApp.taut --port 8080 --strict
 ```
 
 Then open `http://localhost:8080/` in your browser or test the JSON API:
@@ -81,16 +81,16 @@ These interactive examples include HTML forms, JSON APIs and axiom-free proofs o
 
 1. **E-Commerce Order, Inventory, Payment & Refund ([examples/VerifiedEcommerceApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedEcommerceApp.taut))**:
    - Proves `stock + reserved + shipped === 10` (no overselling), `customerWallet + storeRevenue === 10_000` (no double-charge / no double-refund), unpaid orders can never ship, and zero 5xx errors.
-   - Run: `./bin/tautic serve-web examples/VerifiedEcommerceApp.taut --port 8080 --strict`
+   - Run: `tautic serve-web examples/VerifiedEcommerceApp.taut --port 8080 --strict`
 2. **Double-Entry Bank & Escrow Ledger ([examples/VerifiedEscrowApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedEscrowApp.taut))**:
    - Proves `balA + balB + escrow === 100_000` (exact double-entry conservation), `dailyTransferred <= 50_000`, no double-release, and zero 5xx errors.
-   - Run: `./bin/tautic serve-web examples/VerifiedEscrowApp.taut --port 8081 --strict`
+   - Run: `tautic serve-web examples/VerifiedEscrowApp.taut --port 8081 --strict`
 3. **Seat Reservation & Cancellation-Fee Refund ([examples/VerifiedBookingApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedBookingApp.taut))**:
    - Proves conservation of seats and funds, rejection of new holds when sold out, replay safety, and limits on charges and refunds per reservation. [Try the replay example](#retrying-a-booking).
-   - Run: `./bin/tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict`
+   - Run: `tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict`
 4. **Full-Stack Task Tracker + JSON REST API ([examples/VerifiedTaskTrackerApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedTaskTrackerApp.taut))**:
    - Combines URL query filtering (`GET /api/tasks?status=open`), URL-decoded HTML forms (`POST /tasks` with `redirectTo("/")`), RFC 8259 JSON REST creation (`POST /api/tasks` parsed by `jsonParse`), match-guarded path routing (`POST /api/tasks/<id>/complete`), XSS-safe HTML (`safeLi` / `htmlEscape`), and an LTL `Always` invariant (`openCount + doneCount === totalCount <= nextId`).
-   - Run: `./bin/tautic serve-web examples/VerifiedTaskTrackerApp.taut --port 8083 --strict`
+   - Run: `tautic serve-web examples/VerifiedTaskTrackerApp.taut --port 8083 --strict`
 
 ## Retrying a booking
 
@@ -99,15 +99,15 @@ Each CLI invocation is a separate session. Pass commands as `operation:bookingId
 ```bash
 app=examples/VerifiedBookingApp.taut
 args=(hold:1:1 hold:2:2 confirm:1:3 confirm:1:3 cancel:1:4 confirm:1:3 snapshot)
-bash bin/tautic check "$app" --strict --total
-bash bin/tautic run "$app" --strict -- "${args[@]}"
-bash bin/tautic compile "$app" --strict -o target/booking
+tautic check "$app" --strict --total
+tautic run "$app" --strict -- "${args[@]}"
+tautic compile "$app" --strict -o target/booking
 ./target/booking "${args[@]}"
 ```
 
 Each command prints three tab-separated fields containing the HTTP status, original response JSON and current state JSON with this step's event. The first confirmation charges 5,000. The cancellation refunds 4,000. The final retry returns the original 201 response with a balance of 95,000. The current balance remains 99,000 and the event is `none`. The optional `snapshot` argument prints all seat updates and stored receipts as JSON, newest first.
 
-Start the HTTP version with `bash bin/tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict`. Use the [local form](http://127.0.0.1:8082/) or run the following in a second terminal.
+Start the HTTP version with `tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict`. Use the [local form](http://127.0.0.1:8082/) or run the following in a second terminal.
 
 ```bash
 base=http://127.0.0.1:8082/api
@@ -125,4 +125,4 @@ All four POST operations (`hold`, `confirm`, `release`, `cancel`) now require th
 
 [Replay proofs](../examples/BookingReplay.taut) cover any intervening list of commands. [Accounting proofs](../examples/BookingAccounting.taut) establish nonnegative totals, 50 seats and 100,000 in funds. [Payment proofs](../examples/BookingPayments.taut) relate each balance change to its event and prove `0 ≤ refunds ≤ charges ≤ 1` for each booking ID and every finite command sequence. The HTTP proofs cover the pure handler's states and status codes. Host errors, external payment processing, persistence and multi-process execution are outside this model. A proof relating the aggregate counters to a recount of the latest status of every ID remains open.
 
-Run `sbt "testOnly tautic.backend.BookingParitySuite"` to compare 70 commands and the final snapshot across the reference runner, HTTP and the native program. The suite also verifies that bypassing receipts breaks the proof. The demo keeps the full history in memory for the lifetime of one process and lookup takes linear time. Use `/api/snapshot` for local diagnostics only.
+Run `python3 tests/programs.py VerifiedBookingApp` to compare 70 commands and the final snapshot between `tautic run` and the native program. `python3 tests/sources.py BookingParity` checks that bypassing receipts breaks the proof. The demo keeps the full history in memory for the lifetime of one process and lookup takes linear time. Use `/api/snapshot` for local diagnostics only.

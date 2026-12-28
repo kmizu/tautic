@@ -12,16 +12,11 @@
 
 本教程使用仓库中的文件。如果只想编写自己的程序，用[一条命令安装](GETTING_STARTED.md)即可。
 
-安装 **JDK 25** 和 **sbt**，然后在仓库根目录下运行示例。启动脚本会在首次使用时构建 Tautic：
+在仓库根目录下运行示例：
 
 ```bash
-# macOS / Linux
-./bin/tautic check examples/BeginnerTour.taut --strict
-./bin/tautic run examples/BeginnerTour.taut --strict
-
-# Windows (PowerShell)
-.\bin\tautic.cmd check examples/BeginnerTour.taut --strict
-.\bin\tautic.cmd run examples/BeginnerTour.taut --strict
+tautic check examples/BeginnerTour.taut --strict
+tautic run examples/BeginnerTour.taut --strict
 ```
 
 你会看到：
@@ -35,7 +30,7 @@ PiggyBank saved=380 / goal=500
 不想用终端，更喜欢浏览器中的 Web IDE？启动 **Tautic Studio**：
 
 ```bash
-sbt "run studio"
+tautic studio
 ```
 
 然后打开 `http://localhost:8080`，在示例下拉列表中选择 **Beginner's Tour**。
@@ -211,7 +206,7 @@ Tautic 会自动生成并验证以下内容（**不使用公理**）：
 不用多写一行代码，就能把 `PiggyBank` 作为 HTTP JSON 服务运行，并附带交互式的网页控制台：
 
 ```bash
-./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
+tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
 ```
 
 在浏览器中打开 `http://127.0.0.1:8080`，或者调用 `GET /state`、`GET /spec`，以及带有 `{"amount": 250}` 的 `POST /action/deposit`。
@@ -227,7 +222,7 @@ property myCheck(x: BigInt): (x <= x + 1z) === true = by { ?todo }
 ```
 
 ```bash
-./bin/tautic synth draft.taut --write --strict
+tautic synth draft.taut --write --strict
 ```
 
 Tautic 会尝试多种候选证明（`verify`、`verify { induct(...) }` 等），用可信内核重新检查修改后的文件，再把通过验证的证明写回文件。如果性质本身不成立，则报告 `E090` 反例。
@@ -239,7 +234,7 @@ Tautic 会尝试多种候选证明（`verify`、`verify { induct(...) }` 等）�
 验证完成后，可以把程序编译为**本机可执行文件**：
 
 ```bash
-./bin/tautic compile examples/BeginnerTour.taut -o build/tour --strict
+tautic compile examples/BeginnerTour.taut -o build/tour --strict
 ./build/tour
 ```
 

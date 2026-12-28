@@ -12,16 +12,11 @@ Todo el código de esta guía está en un único archivo ejecutable: `examples/B
 
 El recorrido usa los archivos del repositorio. Para escribir tus propios programas basta con la [instalación de un solo comando](GETTING_STARTED.md).
 
-Instala **JDK 25** y **sbt**, y ejecuta el recorrido desde la raíz del repositorio. El script de inicio compila Tautic la primera vez que lo usas:
+Ejecuta el recorrido desde la raíz del repositorio:
 
 ```bash
-# macOS / Linux
-./bin/tautic check examples/BeginnerTour.taut --strict
-./bin/tautic run examples/BeginnerTour.taut --strict
-
-# Windows (PowerShell)
-.\bin\tautic.cmd check examples/BeginnerTour.taut --strict
-.\bin\tautic.cmd run examples/BeginnerTour.taut --strict
+tautic check examples/BeginnerTour.taut --strict
+tautic run examples/BeginnerTour.taut --strict
 ```
 
 Verás lo siguiente:
@@ -35,7 +30,7 @@ PiggyBank saved=380 / goal=500
 ¿Prefieres un IDE web en el navegador en lugar de la terminal? Inicia **Tautic Studio**:
 
 ```bash
-sbt "run studio"
+tautic studio
 ```
 
 Después abre `http://localhost:8080` y elige **Beginner's Tour** en la lista de ejemplos.
@@ -211,7 +206,7 @@ Tautic genera y verifica automáticamente, con **0 axiomas**:
 Sin escribir más código, puedes ejecutar `PiggyBank` como un servicio HTTP con JSON y un panel web interactivo:
 
 ```bash
-./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
+tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
 ```
 
 Abre `http://127.0.0.1:8080` en el navegador, o llama a `GET /state`, `GET /spec` y `POST /action/deposit` con `{"amount": 250}`.
@@ -227,7 +222,7 @@ property myCheck(x: BigInt): (x <= x + 1z) === true = by { ?todo }
 ```
 
 ```bash
-./bin/tautic synth draft.taut --write --strict
+tautic synth draft.taut --write --strict
 ```
 
 Tautic prueba varias demostraciones candidatas (`verify`, `verify { induct(...) }`, etc.), vuelve a verificar el archivo modificado con el núcleo de confianza y escribe en él la demostración verificada. Si la propiedad es falsa, muestra un contraejemplo `E090`.
@@ -239,7 +234,7 @@ Tautic prueba varias demostraciones candidatas (`verify`, `verify { induct(...) 
 Una vez verificado, compila tu programa a un **ejecutable nativo**:
 
 ```bash
-./bin/tautic compile examples/BeginnerTour.taut -o build/tour --strict
+tautic compile examples/BeginnerTour.taut -o build/tour --strict
 ./build/tour
 ```
 

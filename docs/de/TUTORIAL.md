@@ -12,16 +12,11 @@ Der gesamte Code dieser Anleitung steht in einer einzigen ausführbaren Datei: `
 
 Die Tour verwendet die Dateien des Repositorys. Für eigene Programme genügt die [Installation mit einem Befehl](GETTING_STARTED.md).
 
-Installieren Sie **JDK 25** und **sbt** und starten Sie die Tour im Wurzelverzeichnis des Repositorys. Das Startskript baut Tautic bei der ersten Verwendung:
+Starten Sie die Tour im Wurzelverzeichnis des Repositorys:
 
 ```bash
-# macOS / Linux
-./bin/tautic check examples/BeginnerTour.taut --strict
-./bin/tautic run examples/BeginnerTour.taut --strict
-
-# Windows (PowerShell)
-.\bin\tautic.cmd check examples/BeginnerTour.taut --strict
-.\bin\tautic.cmd run examples/BeginnerTour.taut --strict
+tautic check examples/BeginnerTour.taut --strict
+tautic run examples/BeginnerTour.taut --strict
 ```
 
 Sie sehen:
@@ -35,7 +30,7 @@ PiggyBank saved=380 / goal=500
 Lieber eine Web-IDE im Browser statt des Terminals? Starten Sie **Tautic Studio**:
 
 ```bash
-sbt "run studio"
+tautic studio
 ```
 
 Öffnen Sie dann `http://localhost:8080` und wählen Sie in der Beispielliste **Beginner's Tour**.
@@ -211,7 +206,7 @@ Tautic erzeugt und verifiziert daraus automatisch, mit **0 Axiomen**:
 Ohne eine weitere Zeile Code läuft `PiggyBank` als HTTP-JSON-Dienst mit interaktivem Web-Dashboard:
 
 ```bash
-./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
+tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
 ```
 
 Öffnen Sie `http://127.0.0.1:8080` im Browser, oder rufen Sie `GET /state`, `GET /spec` und `POST /action/deposit` mit `{"amount": 250}` auf.
@@ -227,7 +222,7 @@ property myCheck(x: BigInt): (x <= x + 1z) === true = by { ?todo }
 ```
 
 ```bash
-./bin/tautic synth draft.taut --write --strict
+tautic synth draft.taut --write --strict
 ```
 
 Tautic probiert mehrere Beweiskandidaten aus (`verify`, `verify { induct(...) }` usw.), prüft die geänderte Datei erneut mit dem vertrauenswürdigen Kernel und schreibt den verifizierten Beweis in Ihre Datei zurück. Ist die Eigenschaft falsch, meldet es ein `E090`-Gegenbeispiel.
@@ -239,7 +234,7 @@ Tautic probiert mehrere Beweiskandidaten aus (`verify`, `verify { induct(...) }`
 Nach der Verifikation kompilieren Sie Ihr Programm zu einer **nativen ausführbaren Datei**:
 
 ```bash
-./bin/tautic compile examples/BeginnerTour.taut -o build/tour --strict
+tautic compile examples/BeginnerTour.taut -o build/tour --strict
 ./build/tour
 ```
 

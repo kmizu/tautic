@@ -12,16 +12,11 @@ Todo o código deste guia está em um único arquivo executável: `examples/Begi
 
 O tour usa os arquivos do repositório. Para escrever seus próprios programas, basta a [instalação com um único comando](GETTING_STARTED.md).
 
-Instale o **JDK 25** e o **sbt** e execute o tour a partir da raiz do repositório. O script de inicialização compila o Tautic no primeiro uso:
+Execute o tour a partir da raiz do repositório:
 
 ```bash
-# macOS / Linux
-./bin/tautic check examples/BeginnerTour.taut --strict
-./bin/tautic run examples/BeginnerTour.taut --strict
-
-# Windows (PowerShell)
-.\bin\tautic.cmd check examples/BeginnerTour.taut --strict
-.\bin\tautic.cmd run examples/BeginnerTour.taut --strict
+tautic check examples/BeginnerTour.taut --strict
+tautic run examples/BeginnerTour.taut --strict
 ```
 
 Você verá:
@@ -35,7 +30,7 @@ PiggyBank saved=380 / goal=500
 Prefere uma IDE web no navegador em vez do terminal? Inicie o **Tautic Studio**:
 
 ```bash
-sbt "run studio"
+tautic studio
 ```
 
 Depois abra `http://localhost:8080` e escolha **Beginner's Tour** na lista de exemplos.
@@ -211,7 +206,7 @@ O Tautic gera e verifica automaticamente, com **0 axiomas**:
 Sem escrever mais nenhum código, você pode executar `PiggyBank` como um serviço HTTP com JSON e um painel web interativo:
 
 ```bash
-./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
+tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
 ```
 
 Abra `http://127.0.0.1:8080` no navegador ou chame `GET /state`, `GET /spec` e `POST /action/deposit` com `{"amount": 250}`.
@@ -227,7 +222,7 @@ property myCheck(x: BigInt): (x <= x + 1z) === true = by { ?todo }
 ```
 
 ```bash
-./bin/tautic synth draft.taut --write --strict
+tautic synth draft.taut --write --strict
 ```
 
 O Tautic testa várias provas candidatas (`verify`, `verify { induct(...) }` etc.), verifica novamente o arquivo modificado com o núcleo confiável e grava nele a prova verificada. Se a propriedade for falsa, ele mostra um contraexemplo `E090`.
@@ -239,7 +234,7 @@ O Tautic testa várias provas candidatas (`verify`, `verify { induct(...) }` etc
 Depois de verificar o programa, compile-o para um **executável nativo**:
 
 ```bash
-./bin/tautic compile examples/BeginnerTour.taut -o build/tour --strict
+tautic compile examples/BeginnerTour.taut -o build/tour --strict
 ./build/tour
 ```
 

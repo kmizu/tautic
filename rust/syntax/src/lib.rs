@@ -1,6 +1,6 @@
 //! The front of Tautic's compiler: tokens, imports, the names that a file can see, and syntax trees.
 //!
-//! The grammar is that of `src/main/scala/tautic/syntax`, and `trace` compares the two.
+//! `docs/REFERENCE.md` has the grammar.
 //! Nodes are small records in arrays and refer to each other by 32-bit numbers. A place in a file is
 //! two byte offsets. Lines and columns are computed only when something is shown.
 
@@ -15,7 +15,6 @@ pub mod show;
 pub mod source;
 pub mod sym;
 mod tactics;
-pub mod trace;
 pub mod tree;
 
 pub use source::{FileId, Problem, Session, Span};

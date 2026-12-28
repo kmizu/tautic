@@ -171,6 +171,6 @@ def readSortAndPrint(count: BigUInt): IO[List[BigUInt]] = {
 ## 検証コマンド
 
 ```bash
-sbt "run check stdlib/IO.taut --strict"
-sbt "run check examples/VerifiedIO.taut --strict"
+tautic check stdlib/IO.taut --strict
+tautic check examples/VerifiedIO.taut --strict
 ```

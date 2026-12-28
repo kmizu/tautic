@@ -7,7 +7,7 @@ object VerifiedEcommerceApp {
 
   // =========================================================================
   // 1. Verified E-Commerce Order, Inventory, Payment & Refund Web App
-  //    Run live: `./bin/tautic serve-web examples/VerifiedEcommerceApp.taut --port 8080 --strict`
+  //    Run live: `tautic serve-web examples/VerifiedEcommerceApp.taut --port 8080 --strict`
   // =========================================================================
 
   def InitialStock: BigInt = { 10z }

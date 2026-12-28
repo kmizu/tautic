@@ -4,7 +4,7 @@
 
 Programs compiled with `tautic compile --backend llvm --debug` give every variable a
 typedef named as in the source. The string `taut_debug_types` describes the data types.
-The layout of values is in src/main/resources/tautic/llvm/value.c.
+The layout of values is in rust/runtime/c/value.c.
 """
 import json
 import struct

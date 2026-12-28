@@ -94,7 +94,7 @@ fn to_wasm(program: &Program, output: &Path) -> Result<Compiled, String> {
     let base = output.display().to_string();
     let base = base.strip_suffix(".wasm").unwrap_or(&base);
     let wasm = PathBuf::from(format!("{base}.wasm"));
-    save(Path::new(&format!("{base}.mjs")), include_str!("../../../../src/main/resources/tautic/wasm.mjs"))?;
+    save(Path::new(&format!("{base}.mjs")), include_str!("wasm.mjs"))?;
     save(&wasm, bytes)?;
     Ok(compiled("wasm", wasm, &manifest))
 }

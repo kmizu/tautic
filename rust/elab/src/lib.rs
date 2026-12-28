@@ -1,7 +1,6 @@
 //! From syntax trees to the declarations that the kernel checks: omitted arguments, patterns, contracts and proofs.
 //!
-//! The rules are those of `src/main/scala/tautic/elab` and `tactic`. Nothing here is trusted: every
-//! declaration ends as a term that the kernel checks from the start.
+//! Nothing here is trusted: every declaration ends as a term that the kernel checks from the start.
 //!
 //! There is one environment, which changes in place. What an attempt has added is taken back with [`Elab::undo`].
 
@@ -12,7 +11,6 @@ pub mod context;
 pub mod defs;
 pub mod diagnose;
 pub mod env;
-pub mod errors;
 pub mod expr;
 pub mod facts;
 pub mod foreign;

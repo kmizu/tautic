@@ -49,7 +49,7 @@
     "trackAiTitle": "15 Verifikation für KI",
     "trackAiDesc": "Gegenbeispielsuche (E090), Erkennen leerer Spezifikationen mit #refute, tautic synth --write, serve-machine und JSON-RPC.",
     "homeQuickStartTitle": "Schnellstart",
-    "homeQuickStartDesc": "Benötigt JDK 25 und sbt. Alle Module der Standardbibliothek und alle Beispiele bestehen die strenge Verifikation ohne Axiome.",
+    "homeQuickStartDesc": "Alle Module der Standardbibliothek und alle Beispiele bestehen die strenge Verifikation ohne Axiome.",
     "cmdRunTour": "Die 15-minütige Einsteigertour ausführen",
     "cmdServeMachine": "Eigenständige App kompilieren",
     "cmdVerify": "Alle .taut-Dateien verifizieren (streng, 0 Axiome)",

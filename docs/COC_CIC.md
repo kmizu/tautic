@@ -285,7 +285,7 @@ enum Subset[Domain: Type, Predicate: Domain => Prop]: Type {
 
 ### 2.5 Pure Type Systems & the Three-Line `piSort` Rule
 
-Which universe (`Prop`, `Type0`, `Type1`, ...) does `Pi(x: A, B)` itself live in? Given `A : s1` and `B : s2`, [Term.scala](https://github.com/tautic-lang/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala) decides it in literally **three lines**:
+Which universe (`Prop`, `Type0`, `Type1`, ...) does `Pi(x: A, B)` itself live in? Given `A : s1` and `B : s2`, [term.rs](https://github.com/tautic-lang/tautic/blob/main/rust/kernel/src/term.rs) decides it with **three cases**. In the notation of this page:
 
 ```scala
 def piSort(codSort: Sort): Sort = (this, codSort) match {
@@ -483,14 +483,14 @@ def add(left: BigUInt, right: BigUInt): BigUInt = {
 
 Because of `[Conv]`, a term of type `Vec[BigUInt](2 + 2)` seamlessly type-checks where `Vec[BigUInt](4)` is expected.
 
-### 4.3 How NbE (`NbE.scala`) Computes `A ≡ B`
+### 4.3 How NbE (`eval.rs`) Computes `A ≡ B`
 
-Rather than slow, error-prone syntactic substitution, [NbE.scala](https://github.com/tautic-lang/tautic/blob/main/kernel/src/main/scala/tautic/kernel/NbE.scala) uses **Normalization by Evaluation**:
+Rather than slow, error-prone syntactic substitution, [eval.rs](https://github.com/tautic-lang/tautic/blob/main/rust/kernel/src/eval.rs) uses **Normalization by Evaluation**:
 
-1. **Evaluate (`Term -> Value`)**: evaluate de Bruijn terms into semantic values using Scala closures and an environment (`EvalEnv`), keeping stuck expressions as `VNeutral(head, spine)`.
+1. **Evaluate (`Term -> Value`)**: evaluate de Bruijn terms into semantic values using closures and an environment, keeping stuck expressions as `VNeutral(head, spine)`.
 2. **Read back / Compare (`quote` / `isDefEq`)**: compare values structurally (comparing functions by applying both to a fresh variable `NVar(level)`).
 
-`NbE.scala` applies exactly six reductions:
+`eval.rs` applies exactly six reductions:
 
 | Reduction | Symbol | Behavior |
 |---|---|---|
@@ -507,7 +507,7 @@ Guarding `fix` unfolding on `VCtor` guarantees that normalization during type ch
 
 ## Part 5: The Entire Kernel — All 12 `Term` Nodes & Typing Rules
 
-Every surface feature (`do { ... }`, `calc { ... }`, `case class`, `if`, nested matches, `termination_by`, and all tactics) compiles down to just **12 AST constructors** in [Term.scala](https://github.com/tautic-lang/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala):
+Every surface feature (`do { ... }`, `calc { ... }`, `case class`, `if`, nested matches, `termination_by`, and all tactics) compiles down to just **12 kinds of terms**. The kernel stores them as small records in one array ([term.rs](https://github.com/tautic-lang/tautic/blob/main/rust/kernel/src/term.rs)). As an `enum`:
 
 ```scala
 enum Term {
@@ -537,7 +537,7 @@ Variables are stored as 0-based distances `Var(idx)` to their enclosing binder:
 - `(x: BigUInt) => (y: BigUInt) => x` becomes `Lam("x", BigUInt, Lam("y", BigUInt, Var(1)))`
 - `(a: BigUInt) => (b: BigUInt) => a` becomes `Lam("a", BigUInt, Lam("b", BigUInt, Var(1)))`
 
-Display names are ignored by `Term.alphaEq`, so variable capture is impossible and alpha-equivalence is simple structural equality.
+Display names are ignored by comparisons, so variable capture is impossible and alpha-equivalence is simple structural equality.
 
 ### 5.2 How to Read Typing Rules (`Γ ⊢ t : A`)
 
@@ -547,7 +547,7 @@ You only need three symbols to read any inference rule in type theory:
 - **`Γ ⊢ t : A` (judgment)**: "under context `Γ`, term `t` has type `A`."
 - **Horizontal bar**: "if everything **above** the line holds, then the conclusion **below** the line holds."
 
-### 5.3 Core Typing Rules (`TypeChecker.scala`)
+### 5.3 Core Typing Rules (`check.rs`)
 
 ```text
   [Sort]   ----------------------           ----------------------------
@@ -581,7 +581,7 @@ You only need three symbols to read any inference rule in type theory:
 Plus the two CIC inductive rules:
 
 - **`[Match]`**: checks exhaustiveness (`K026`), subsingleton safety for `Prop -> Type` (`K025`), and each branch against `motive(ctorIndices, Ctor(fields))`, typing the whole expression as `motive(indices, scrutinee)`.
-- **`[Fix]` / `[MutualFix]`**: checks well-typedness of the signature and body plus the structural decreasing guard in `Termination.scala` (`K020`).
+- **`[Fix]` / `[MutualFix]`**: checks well-typedness of the signature and body plus the structural decreasing guard in `termination.rs` (`K020`).
 
 That is the entire trusted kernel — zero hidden heuristics.
 
@@ -602,7 +602,7 @@ CIC stratifies universes as `Prop : Type0 : Type1 : Type2 : ...` with cumulativi
 If an inductive type `Bad` is allowed to appear to the left of `=>` (a **negative / contravariant position**) in its own constructor, you can prove `False` **without using recursion (`Fix`) at all**:
 
 ```scala
-// Negative inductive type — rejected by Positivity.scala with K006
+// Negative inductive type — rejected by positivity.rs with K006
 enum Bad: Prop {
   case Mk(selfApply: Bad => False)
 }
@@ -621,14 +621,14 @@ def paradox: False = {
 
 Compare safe vs. unsafe positions:
 - **Strictly positive (Safe)**: `IO.ReadBigUInt(cont: BigUInt => IO[Result])` and `Acc.Intro(cur, step: forall y => Rel(y, cur) => Acc(y))` — the inductive only appears on the **right** of `=>`.
-- **Negative (Unsafe, `K006`)**: `Bad => False` or `(Bad => False) => False` — `Positivity.scala` expands transparent aliases like `Not(Bad)` via NbE first so hidden negative occurrences are caught too.
+- **Negative (Unsafe, `K006`)**: `Bad => False` or `(Bad => False) => False` — `positivity.rs` expands transparent aliases like `Not(Bad)` via NbE first so hidden negative occurrences are caught too.
 
 ### Guard 3: Termination Checking (`K020`), Well-Founded `Acc`, and `partial def` (`K030`/`K031`)
 
 Unrestricted recursion immediately proves every false statement:
 
 ```scala
-// Non-terminating fake proof — rejected by Termination.scala with K020
+// Non-terminating fake proof — rejected by termination.rs with K020
 def loop(n: BigUInt): False = { loop(n) }
 ```
 
@@ -672,10 +672,10 @@ Therefore `Prop -> Type` elimination is allowed **only for subsingletons**:
 
 ### 7.1 Tactics Are an LCF-Style Hole Filler
 
-In [Tactics.scala](https://github.com/tautic-lang/tautic/blob/main/src/main/scala/tautic/tactic/Tactics.scala), `ProofState` holds just two things:
+In [goals.rs](https://github.com/tautic-lang/tautic/blob/main/rust/elab/src/goals.rs), the state of a proof holds just two things:
 
-1. `openGoals: List[ProofGoal]` — remaining holes, each with `(localCtx Γ, targetType T)`.
-2. `extractProof: Map[GoalId, Term] => Term` — a closure that assembles the complete core CIC `Term` once every hole is solved.
+1. `open` — remaining holes, each with `(localCtx Γ, targetType T)`.
+2. `moves` — which term each solved hole got. They make the complete core CIC `Term` once every hole is solved.
 
 Every tactic simply wraps a piece of core AST around the remaining holes:
 - `intro(x)` wraps `Lam("x", dom, ?subgoal)`
@@ -750,7 +750,7 @@ Fix(
 
 #### Step 5: Erasure (`Erasure`)
 
-Because `addZeroRight` returns a `Prop`, `Erasure.scala` erases it completely — 0 bytes in the compiled program.
+Because `addZeroRight` returns a `Prop`, `erase` erases it completely — 0 bytes in the compiled program.
 
 ---
 

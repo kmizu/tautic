@@ -8,7 +8,7 @@ Basic familiarity with Scala, TypeScript, Rust, or Haskell is enough to get star
 
 ## 1. Setup, Fast CLI, and Tautic Studio
 
-One command installs Tautic for the current user. Java is included, so nothing else has to be installed first.
+One command installs Tautic for the current user. Nothing else has to be installed first.
 
 ```bash
 # macOS / Linux
@@ -34,28 +34,29 @@ tautic run
 | Uninstall on Windows | Delete `%USERPROFILE%\.tautic` and its `bin` entry in the user PATH |
 | Use Scoop | `scoop install https://github.com/tautic-lang/tautic/releases/latest/download/tautic.json` |
 
-Files go to `~/.tautic`, and its `bin` directory is added to PATH. The installer checks the SHA-256 digest of the download. Packages exist for Linux (x64, arm64, glibc), macOS (Apple silicon, Intel) and Windows (x64). On other systems, such as Alpine Linux, install JDK 25 and use `tautic-cli` from the [releases page](https://github.com/tautic-lang/tautic/releases). `tautic doctor` checks an installation. Native executables also need the compiler clang: `tautic toolchain install` downloads one (about 100 MB, from version 0.1.10).
+Files go to `~/.tautic`, and its `bin` directory is added to PATH. The installer checks the SHA-256 digest of the download. Packages exist for Linux (x64, arm64, glibc), macOS (Apple silicon, Intel) and Windows (x64). On other systems, such as Alpine Linux, build Tautic from source. `tautic doctor` checks an installation. Native executables also need the compiler clang: `tautic toolchain install` downloads one (about 100 MB, from version 0.1.10).
 
 ### Build from source
 
-Building Tautic from source requires JDK 25 and `sbt`. Verify your setup with:
+Building Tautic from source needs [Rust](https://rustup.rs) and a C compiler, which has to be clang on Windows:
 
 ```bash
-sbt test
+cargo build --release --manifest-path rust/Cargo.toml
+export PATH="$PWD/rust/target/release:$PATH"
 ```
 
-For fast day-to-day verification and execution, use the bundled launchers (`./bin/tautic` on macOS/Linux, `.\bin\tautic.cmd` on Windows):
+Then `tautic` runs the version of the checkout, here from its root:
 
 ```bash
-./bin/tautic check examples/BeginnerTour.taut --strict
-./bin/tautic run examples/BeginnerTour.taut --strict
-./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict
+tautic check examples/BeginnerTour.taut --strict
+tautic run examples/BeginnerTour.taut --strict
+tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict
 ```
 
 To explore interactively, start the built-in local Web IDE (Tautic Studio):
 
 ```bash
-sbt "run studio"
+tautic studio
 ```
 
 Open `http://localhost:8080` in your browser. Studio provides:
@@ -153,14 +154,14 @@ property helpMe(left: BigUInt, right: BigUInt): left + right === right + left = 
 }
 ```
 
-Run `sbt "run goals yourfile.taut"` (or press `Ctrl+Enter` in Studio) to inspect the local hypotheses, normalized goal `⊢ ...`, and candidate tactics.
+Run `tautic goals yourfile.taut` (or press `Ctrl+Enter` in Studio) to inspect the local hypotheses, normalized goal `⊢ ...`, and candidate tactics.
 
 ## 5. Compile a Verified Program
 
 Everything in `Prop` (properties, `===`, `Sorted`, `Le`, `And`, `Or`) is compile-time evidence and is erased completely by the compiler:
 
 ```bash
-sbt "run compile examples/HelloApp.taut -o build/hello --strict"
+tautic compile examples/HelloApp.taut -o build/hello --strict
 ./build/hello
 ```
 
@@ -172,4 +173,4 @@ The `--strict` flag ensures that zero axioms and zero `sorry` placeholders appea
 - See the [language guide](LANGUAGE.md) for syntax, operators, `mutual`, `termination_by`, `partial def`, and tactic listings, and the [specification](REFERENCE.md) for the exact rules.
 - Use the [Tactic Cookbook](TACTICS_COOKBOOK.md) to look up tactics by goal shape.
 - Consult the [Kernel & Type Error Guide](TROUBLESHOOTING.md) when the kernel rejects a definition or proof.
-- Run `sbt "run verify-project . --strict --classical"` to verify all standard library and example files.
+- Run `tautic verify-project . --strict --classical` to verify all standard library and example files.

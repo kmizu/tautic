@@ -12,16 +12,11 @@
 
 このツアーではリポジトリのファイルを使います。自分のプログラムを書くだけなら、[1 コマンドのインストーラー](GETTING_STARTED.md)で足ります。
 
-**JDK 25** と **sbt** を入れ、リポジトリの直下で次を実行します。ランチャーは初回だけ Tautic 本体をビルドします。
+リポジトリの直下で次を実行します。
 
 ```bash
-# macOS / Linux
-./bin/tautic check examples/BeginnerTour.taut --strict
-./bin/tautic run examples/BeginnerTour.taut --strict
-
-# Windows (PowerShell)
-.\bin\tautic.cmd check examples/BeginnerTour.taut --strict
-.\bin\tautic.cmd run examples/BeginnerTour.taut --strict
+tautic check examples/BeginnerTour.taut --strict
+tautic run examples/BeginnerTour.taut --strict
 ```
 
 実行すると次の出力が得られます。
@@ -35,7 +30,7 @@ PiggyBank saved=380 / goal=500
 ブラウザ上の Web IDE（**Tautic Studio**）で試したい場合は、次を実行して `http://localhost:8080` を開き、サンプル一覧から **Beginner's Tour** を選んでください。
 
 ```bash
-sbt "run studio"
+tautic studio
 ```
 
 ---
@@ -209,7 +204,7 @@ machine PiggyBank {
 追加コードゼロで、`PiggyBank` を JSON API ＋ Web ダッシュボードとして起動できます。
 
 ```bash
-./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
+tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
 ```
 
 ブラウザで `http://127.0.0.1:8080` を開くか、`GET /state`、`GET /spec`、`POST /action/deposit`（`{"amount": 250}`）を叩いて試せます。
@@ -225,7 +220,7 @@ property myCheck(x: BigInt): (x <= x + 1z) === true = by { ?todo }
 ```
 
 ```bash
-./bin/tautic synth draft.taut --write --strict
+tautic synth draft.taut --write --strict
 ```
 
 候補（`verify`、`verify { induct(...) }` など）を試し、信頼カーネルの再検証を通過したコードだけを安全にファイルへ書き戻します。偽の性質だった場合は `E090` の反例を返します。
@@ -237,7 +232,7 @@ property myCheck(x: BigInt): (x <= x + 1z) === true = by { ?todo }
 検証が終わったら、**ネイティブ実行ファイル**にコンパイルできます。
 
 ```bash
-./bin/tautic compile examples/BeginnerTour.taut -o build/tour --strict
+tautic compile examples/BeginnerTour.taut -o build/tour --strict
 ./build/tour
 ```
 

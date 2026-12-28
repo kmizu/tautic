@@ -22,20 +22,20 @@ curl 'http://127.0.0.1:8000/totals?since=2026-12-01&until=2026-12-31'
 
 ## 証明していること
 
-[Ledger.taut](src/Ledger.taut) の `totalsAreComplete` は、どの売上のリストと期間についても次のことを示します。
+[Ledger.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Ledger.taut) の `totalsAreComplete` は、どの売上のリストと期間についても次のことを示します。
 
 > 店ごとの合計を足すと、期間内の売上の合計とちょうど一致する。
 
-つまり、リストから答えを作る間に売上が漏れたり二重に数えられたりしません。`tautic check` がこの証明を公理なしで検査します。CSV の読み取り、ファイル、HTTP は証明の対象外です。これらは 2 つのテストで確かめています。`tautic test examples/sales-server` は、[Main.test.json](src/Main.test.json) の要求をシミュレーションの中のサーバーに送ります。Tautic 本体のテストは、実際のサーバーで売上を取り込み、起動し直します。
+つまり、リストから答えを作る間に売上が漏れたり二重に数えられたりしません。`tautic check` がこの証明を公理なしで検査します。CSV の読み取り、ファイル、HTTP は証明の対象外です。これらは 2 つのテストで確かめています。`tautic test examples/sales-server` は、[Main.test.json](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Main.test.json) の要求をシミュレーションの中のサーバーに送ります。Tautic 本体のテストは、実際のサーバーで売上を取り込み、起動し直します。
 
 ## ファイル
 
 | ファイル | 役割 |
 | --- | --- |
-| [Ledger.taut](src/Ledger.taut) | 売上、合計、証明 |
-| [Import.taut](src/Import.taut) | CSV |
-| [Api.taut](src/Api.taut) | 要求ごとの答え（入出力なし） |
-| [Main.taut](src/Main.taut) | ファイル、通信、起動 |
+| [Ledger.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Ledger.taut) | 売上、合計、証明 |
+| [Import.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Import.taut) | CSV |
+| [Api.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Api.taut) | 要求ごとの答え（入出力なし） |
+| [Main.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Main.taut) | ファイル、通信、起動 |
 
 ## 制限
 

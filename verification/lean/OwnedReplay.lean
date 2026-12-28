@@ -91,7 +91,7 @@ private def sameFlow (answer first vars functions constructors code : String) : 
     let told ← set (answer.drop 4)
     return answer.startsWith "yes" && S.all told.contains && told.all S.contains
 
-/-- Compares the answers of Recheck.scala with those of the checker in the proof. -/
+/-- Compares the answers of `rust/lean/src/recheck.rs` with those of the checker in the proof. -/
 def main (args : List String) : IO Unit := do
   let [file] := args | throw (IO.userError "expected a file")
   let mut yes := 0

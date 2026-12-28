@@ -4,10 +4,10 @@
 
 ## 実行して確かめる
 
-JDK 25 と sbt がある環境で、リポジトリのルートから実行します。
+リポジトリのルートから実行します。
 
-1. `sbt "run check examples/VerifiedQuota.taut --strict --total"` で、証明とモデル検査の結果を確認します。
-2. `sbt "run compile examples/VerifiedQuota.taut --strict -o target/quota"` で実行ファイルを作ります。
+1. `tautic check examples/VerifiedQuota.taut --strict --total` で、証明とモデル検査の結果を確認します。
+2. `tautic compile examples/VerifiedQuota.taut --strict -o target/quota` で実行ファイルを作ります。
 3. `./target/quota target/quota.txt` を実行し、`Amount?` に `42` と入力します。
 
 `Reserved 42` と表示され、指定先に `42` が残ります。次に `101` を入力すると、範囲外として終了し、前のファイルは更新されません。出力先にディレクトリ `.` を指定して `42` を入力すると、書き込みに失敗した場合も試せます。
@@ -20,7 +20,7 @@ JDK 25 と sbt がある環境で、リポジトリのルートから実行し�
 | 操作の前後で何が変わるか | `#model_check step` による幅優先探索 | 調べた遷移では使用量が減らない |
 | OS が失敗を返したらどうなるか | `effWP` で各応答に対する条件を証明 | `saveReservation` の正常な戻り値は不変条件を満たし、失敗時は対象のパスを含むエラーを返す |
 | ファイルや出力に何が残るか | `runEffectWith` による仮想実行 | 書き込みを拒否したとき、古い内容を保持し、成功メッセージを出さない |
-| 実際に同じ入出力になるか | [コンパイル・実行テスト](../../src/test/scala/tautic/backend/CompiledEffectsSuite.scala) | ネイティブのプログラムで、長い入力行、保存、範囲外、書き込み失敗を確認する |
+| 実際に同じ入出力になるか | [コンパイル・実行テスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/CompiledEffectsSuite.scala) | ネイティブのプログラムで、長い入力行、保存、範囲外、書き込み失敗を確認する |
 
 ### 状態と保存処理を分ける
 
@@ -59,7 +59,7 @@ def saveReservation(path: String, q: Quota, n: BigInt): Quota + (FileSys, Fail)!
 
 仮想実行では出力をリストの先頭に追加し、終了時に一度だけ順序を戻します。出力するたびに過去の全出力をコピーしていたため、空の出力から n 件を記録するリスト操作は従来の O(n²) から O(n) になります。
 
-[EffectsSuite](../../src/test/scala/tautic/effects/EffectsSuite.scala) の `output` で同じ文字列を繰り返し出力し、`runEffect` の評価で消費した `NbE.Fuel` を測りました。出力件数と各文字列も照合しました。表の数値は正規化のステップ数です。実際の端末やディスクへの書き込み時間は含みません。
+[EffectsSuite](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/effects/EffectsSuite.scala) の `output` で同じ文字列を繰り返し出力し、`runEffect` の評価で消費した `NbE.Fuel` を測りました。出力件数と各文字列も照合しました。表の数値は正規化のステップ数です。実際の端末やディスクへの書き込み時間は含みません。
 
 | 出力件数 | 変更前（8a4ab1a） | 変更後 |
 | ---: | ---: | ---: |
@@ -69,7 +69,7 @@ def saveReservation(path: String, q: Quota, n: BigInt): Quota + (FileSys, Fail)!
 | 128 | 382,100 | 39,022 |
 | 256 | 1,452,180 | 77,678 |
 
-回帰テストでは 16 件と 32 件を比較します。上の測定で 256 件まで試した際は、再帰的な評価に備えて JVM のスタックを `-Xss16m` に設定しました。
+これは以前の Scala 版の処理系で測った値です。
 
 実行時には `AppIO` と `Eff` の共通操作を同じループで処理します。ネイティブのプログラムは GC を使わず、使い終わった値をその場で解放します。数値と文字列の仕様は[実行系のリファレンス](NATIVE_AND_MODEL_CHECKING.md)、実測値は[ロードマップ](../../ROADMAP.md)にまとめました。
 

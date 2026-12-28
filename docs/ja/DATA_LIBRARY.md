@@ -50,7 +50,7 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [String](../../stdlib/String.taut) | `strSplit`、`strLines`、`strWords`、`strChars`、`strJoin`、`strPadLeft`、`strPadRight`、`strCount`、`strStripPrefix`、`strStripSuffix`、`parseBigInt` | 位置と幅は Unicode コードポイントで数える。`strLines` は LF と CRLF を受け付ける。 |
 | [CodePoints](../../stdlib/CodePoints.taut) | `strLess`、`listSortStrings`、`asciiLower`、`asciiUpper`、`strCodes`、`strFromCodes`、`strMapCodes` | 文字列を Unicode コードポイントの順に比べる。大文字と小文字の変換は A〜Z と a〜z だけが対象。 |
 | [Encoding](../../stdlib/Encoding.taut) | `utf8Bytes`、`utf8Text`、`hexEncode`、`hexDecode`、`base64Encode`、`base64Decode`、`base64UrlEncode`、`base64UrlDecode`、`percentEncode`、`percentDecode` | バイト列は 0〜255 の整数のリスト。正しくない文字列やバイト列を読むと None になる。 |
-| [Hash](../../stdlib/Hash.taut) | `sha256`、`sha256Text`、`hmacSha256`、`pbkdf2Sha256`、`sameDigest`、`crc32` | バイト列の要約値。`sha256Text("abc")` は 16 進数 64 桁を返す。SHA-256 の計算には、`tautic run` は Java を、ネイティブのプログラムは C を使う。`tautic run` の `crc32` は、数キロバイトを超えると遅い。 |
+| [Hash](../../stdlib/Hash.taut) | `sha256`、`sha256Text`、`hmacSha256`、`pbkdf2Sha256`、`sameDigest`、`crc32` | バイト列の要約値。`sha256Text("abc")` は 16 進数 64 桁を返す。SHA-256 は C で計算する。`tautic run` の `crc32` は、数キロバイトを超えると遅い。 |
 | [Bits](../../stdlib/Bits.taut) | `bitAnd`、`bitOr`、`bitXor`、`shiftLeft`、`shiftRight` | 64 ビットの語の演算。負の引数は 2 の補数とみなし、結果は負にならない。 |
 | [Option](../../stdlib/Option.taut) | `mapOption`、`flatMapOption`、`getOrElse`、`orElse`、`filterOption`、`zipOption`、`isSome`、`isNone` | ないかもしれない値を扱う。 |
 | [Array](../../stdlib/Array.taut) | `arrayOf`、`arrayFill`、`arrayGet`、`arraySet`、`arrayUpdate`、`arrayPush`、`arrayPop`、`arrayFold`、`arraySort`、`arraySortIntegers`、`arraySize`、`arrayToList` | 0 から数える位置で要素を扱う。範囲外の位置は、読むと None になり、書いても何も変わらない。 |
@@ -432,7 +432,7 @@ def main: AppIO[Unit] = {
 
 ### 配列と辞書
 
-`Array` と `Dict` はリストを使って定義してあり、証明ではこの定義を使います。[LLVM 出力](NATIVE_AND_MODEL_CHECKING.md)では、配列は連続したメモリ、辞書はハッシュ表になり、どちらもその場で書き換えます。古い値をほかから見られないことは、[所有権の検査](OWNERSHIP.md)が保証します。JAR では、プログラムが古い値を使い続けることもあるので、どちらも木になります。変更のときは小さな部分だけを写し、残りは共有します。`tautic run`、C 出力、WebAssembly はリストのまま動きます。これらの実装が一致することは、証明ではなく試験で確かめています。
+`Array` と `Dict` はリストを使って定義してあり、証明ではこの定義を使います。[LLVM 出力](NATIVE_AND_MODEL_CHECKING.md)では、配列は連続したメモリ、辞書はハッシュ表になり、どちらもその場で書き換えます。古い値をほかから見られないことは、[所有権の検査](OWNERSHIP.md)が保証します。`tautic run` と WebAssembly はリストのまま動きます。これらの実装が一致することは、証明ではなく試験で確かめています。
 
 ```scala
 partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
@@ -463,7 +463,7 @@ def half(n: BigInt): Float64 = { floatOf(n) / 2.0 }
 ```
 
 - 結果は C、Java、Go、Python と同じです。IEEE 754 の binary64 で、最も近い数に丸めます。`0.1 + 0.2` は `0.30000000000000004` です。金額には [Decimal](../../stdlib/Decimal.taut) を使ってください。
-- 演算は整数の上の普通の定義なので、証明の中でも計算できます。例: `property p: 0.5 + 0.25 === 0.75 = by { refl }`。LLVM 出力だけは、代わりに CPU の命令を使います。テストで両方を Java と比べています。ほかのバックエンドは定義をそのまま実行するので、ずっと遅くなります。
+- 演算は整数の上の普通の定義なので、証明の中でも計算できます。例: `property p: 0.5 + 0.25 === 0.75 = by { refl }`。LLVM 出力だけは、代わりに CPU の命令を使います。テストで両方を比べています。ほかのバックエンドは定義をそのまま実行するので、ずっと遅くなります。
 - `Float64` と `BigInt` は混ぜられません。整数は `floatOf(n)` で変換します。`floatFloor`、`floatCeiling`、`floatTruncate` は、NaN と無限大に None を返します。
 - `floatText` は、`parseFloat` で同じ数に戻る最も短い文字列を書きます。`floatFixed(x, 2)` は小数点の後に 2 桁を書きます。
 - ほかの言語と同じく、`NaN == NaN` は偽、`0.0 == -0.0` は真です。命題の `===` は値そのものを比べるので、NaN どうしでも成り立ちます。

@@ -3432,6 +3432,7 @@ import BigUInt.*
 import List.*
 import String.*
 import AdvancedRecursion.*
+import WellFounded.*
 def shown(own items: List[BigUInt]): String = { strJoin(",", items.map { n => bigIntToString(bigUIntToBigInt(n)) }) }
 partial def main: String = {
   s"ev=${isEven(10)};od=${isOdd(11)};d=${divBigUInt(17, 5)};m=${modBigUInt(17, 5)};g=${gcd(48, 18)};qs=${shown(quickSort([5, 1, 4, 2, 3]))};lg=${log2Floor(16)};col=${collatzSteps(6)}"

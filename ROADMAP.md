@@ -38,7 +38,7 @@ WSL の Ubuntu で C 版の親を遅くした試験（のちに廃止）を実�
 
 `move` と `release` を明示するこの段階と第13、第14、第20段階の規則は、[所有権の検査](docs/OWNERSHIP.md)に置き換えて削除した。
 
-`withOwner` の中で `move` 後の旧所有者の使用を拒否し、`borrow` が返せる値は `BigInt` に制限する。分岐ごとに `release` を要求する。移動後の再利用、借用中の移動、捕捉、未解放の分岐を[回帰テスト](src/test/scala/tautic/backend/GroupSuite.scala)に含めた。検査対象は範囲内の名前であり、一般的な別名解析は含まない。
+`withOwner` の中で `move` 後の旧所有者の使用を拒否し、`borrow` が返せる値は `BigInt` に制限する。分岐ごとに `release` を要求する。移動後の再利用、借用中の移動、捕捉、未解放の分岐を[回帰テスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/GroupSuite.scala)に含めた。検査対象は範囲内の名前であり、一般的な別名解析は含まない。
 
 ### 第9〜第11段階の検査（2026年12月13日）
 
@@ -50,7 +50,7 @@ WSL の Ubuntu で C 版の親を遅くした試験（のちに廃止）を実�
 
 ## 第13段階　関数間で所有権と借用を検査する
 
-所有権を受け取って返す単項関数に @owned、借用して数値を返す関数に @borrowed を付ける。定義本体と呼び出し側を検査する。[回帰試験](src/test/scala/tautic/backend/ParallelSuite.scala)には、別モジュールからの呼び出し、移動後の再利用、借用の持ち出し、関数名の隠蔽を含めた。
+所有権を受け取って返す単項関数に @owned、借用して数値を返す関数に @borrowed を付ける。定義本体と呼び出し側を検査する。[回帰試験](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/ParallelSuite.scala)には、別モジュールからの呼び出し、移動後の再利用、借用の持ち出し、関数名の隠蔽を含めた。
 
 ### 第12・第13段階の検査（2026年12月13日）
 
@@ -64,11 +64,11 @@ WSL の Ubuntu で C 版の親を遅くした試験（のちに廃止）を実�
 
 ## 第15段階　領域の外で作られた別名を追跡する
 
-[別名解析](src/main/scala/tautic/elab/Aliases.scala)が、局所束縛、クロージャ、分岐、大域定義を通じて値の出所を追う。領域から戻った後に古い別名を使うと E095 になる。引数を消費する名前付き関数の呼び出し元にも検査を適用する。
+[別名解析](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/main/scala/tautic/elab/Aliases.scala)が、局所束縛、クロージャ、分岐、大域定義を通じて値の出所を追う。領域から戻った後に古い別名を使うと E095 になる。引数を消費する名前付き関数の呼び出し元にも検査を適用する。
 
 ## 第16段階　資源ごとに共有と占有を検査する
 
-[Resources](stdlib/Resources.taut) の Job の型には操作に使うキーと権限が入る。Group は全兄弟との分離証明を要求する。[共有入力を別々の出力に保存する例](examples/OwnedFiles.taut)と[拒否例を含む試験](src/test/scala/tautic/backend/ResourceOwnershipSuite.scala)を追加した。検査対象は同一の管理ディレクトリ内の論理キー。ファイルの別名に関する前提と並行書き込みの再現手順は[設計書](docs/ja/RESOURCE_OWNERSHIP.md)に記載した。
+[Resources](stdlib/Resources.taut) の Job の型には操作に使うキーと権限が入る。Group は全兄弟との分離証明を要求する。[共有入力を別々の出力に保存する例](examples/OwnedFiles.taut)と[拒否例を含む試験](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/ResourceOwnershipSuite.scala)を追加した。検査対象は同一の管理ディレクトリ内の論理キー。ファイルの別名に関する前提と並行書き込みの再現手順は[設計書](docs/ja/RESOURCE_OWNERSHIP.md)に記載した。
 
 ### 第14〜第16段階の検査（2026年12月13日）
 
@@ -80,13 +80,13 @@ WSL の Ubuntu で C 版の親を遅くした試験（のちに廃止）を実�
 
 [通常の入出力](examples/QuickEffects.taut)では関数の返り値から権限を推論する。[並行コピー](examples/QuickTasks.taut)では各操作から資源の列を作り、分離証明をカーネルで検査する。[所有権の例](examples/QuickOwnership.taut)では引数ごとに移動と借用を指定する。エディタの補完と `syntaxGuide` で例を共有し、`checkSource` でセッションに登録する前に診断を取得できる。
 
-[回帰テスト](src/test/scala/tautic/backend/QuickSyntaxSuite.scala)で、低水準の項との等しさ、権限不足や競合の拒否、実ファイルへの書き込み、失敗の伝播を確認する。[使い方と制約](docs/ja/QUICK_SYNTAX.md)も参照。
+[回帰テスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/QuickSyntaxSuite.scala)で、低水準の項との等しさ、権限不足や競合の拒否、実ファイルへの書き込み、失敗の伝播を確認する。[使い方と制約](docs/ja/QUICK_SYNTAX.md)も参照。
 
 ## 第18段階　実行時に決まるキーの分離を証明してから群を起動する
 
 [引数でコピー先を指定する例](examples/CheckedCopies.taut)では、`parallel.map(names, limit = 2) { dest => copy(dest) }` で引数の数だけ子を作る。子の起動前に全員の資源を検査する。目標は、後続の子に競合や不正なキーが一つでもあれば、先頭の子も含めて入出力を開始しないこと。
 
-[CheckedTasks](stdlib/CheckedTasks.taut) は動的検査の成功から `Group.Add` に必要な等式を得る。拒否時に標準の終了処理が仮想世界を変えないことを証明した。[実行系の試験](src/test/scala/tautic/backend/CheckedTasksSuite.scala)では拒否時の呼び出し回数、既存ファイルの保全、成功時の順序と内容を照合する。[設計と再現方法](docs/ja/CHECKED_TASKS.md)を参照。
+[CheckedTasks](stdlib/CheckedTasks.taut) は動的検査の成功から `Group.Add` に必要な等式を得る。拒否時に標準の終了処理が仮想世界を変えないことを証明した。[実行系の試験](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/CheckedTasksSuite.scala)では拒否時の呼び出し回数、既存ファイルの保全、成功時の順序と内容を照合する。[設計と再現方法](docs/ja/CHECKED_TASKS.md)を参照。
 
 ### 第18段階の検査（2026年12月16日）
 
@@ -98,7 +98,7 @@ WSL の Ubuntu で C 版の親を遅くした試験（のちに廃止）を実�
 
 ## 第20段階　多相関数とコールバックに所有権契約を付ける
 
-[多相の選択関数](examples/GenericOwnership.taut)に、観測する関数と所有権を受け取る関数を渡せる。単項の `takes` と `observes` を追加し、関数名、契約を引き継ぐ引数、直接渡すラムダを検査する。[回帰テスト](src/test/scala/tautic/backend/NestedOwnershipSuite.scala)では契約違反、所有者の捕捉、二重移動、型を明示した呼び出し後の別名の使用を拒否する。[設計と再現方法](docs/ja/NESTED_OWNERSHIP.md)も参照。
+[多相の選択関数](examples/GenericOwnership.taut)に、観測する関数と所有権を受け取る関数を渡せる。単項の `takes` と `observes` を追加し、関数名、契約を引き継ぐ引数、直接渡すラムダを検査する。[回帰テスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/NestedOwnershipSuite.scala)では契約違反、所有者の捕捉、二重移動、型を明示した呼び出し後の別名の使用を拒否する。[設計と再現方法](docs/ja/NESTED_OWNERSHIP.md)も参照。
 
 ### 第19・第20段階の検査（2026年12月16日）
 
@@ -118,7 +118,7 @@ WSL の Ubuntu で C 版の親を遅くした試験（のちに廃止）を実�
 
 ## 第24段階　複数引数のコールバックの所有権を検査する
 
-`takes f: (own x: A, borrow y: B) => A` のように位置ごとに移動と借用を指定できる。`observes` は複数の借用を受け取って `BigInt` を返す。[回帰テスト](src/test/scala/tautic/backend/PoolSuite.scala)で多相関数への転送、ラムダ、個数や契約の不一致、二重移動、捕捉を検査する。
+`takes f: (own x: A, borrow y: B) => A` のように位置ごとに移動と借用を指定できる。`observes` は複数の借用を受け取って `BigInt` を返す。[回帰テスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/PoolSuite.scala)で多相関数への転送、ラムダ、個数や契約の不一致、二重移動、捕捉を検査する。
 
 ### 第23・第24段階の検査（2026年12月17日）
 
@@ -130,7 +130,7 @@ WSL の Ubuntu で C 版の親を遅くした試験（のちに廃止）を実�
 
 ## 第26段階　可変メモリの所有者を一つに限定する
 
-[Region](stdlib/Region.taut) の読み書きを [localMemory](stdlib/Effect.taut) で実行する。専用の固定長配列は1回の評価だけが所有し、外へ渡せるのは不変値に限る。[PrivateMemory](examples/PrivateMemory.taut) で外部状態の保存と再実行時の独立性を証明し、[実行系のテスト](src/test/scala/tautic/backend/DynamicSuite.scala) で並行実行や範囲外の添字を確認する。
+[Region](stdlib/Region.taut) の読み書きを [localMemory](stdlib/Effect.taut) で実行する。専用の固定長配列は1回の評価だけが所有し、外へ渡せるのは不変値に限る。[PrivateMemory](examples/PrivateMemory.taut) で外部状態の保存と再実行時の独立性を証明し、[実行系のテスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/DynamicSuite.scala) で並行実行や範囲外の添字を確認する。
 
 ### 第25・第26段階の検査（2026年12月17日）
 
@@ -138,7 +138,7 @@ WSL の Ubuntu で C 版の親を遅くした試験（のちに廃止）を実�
 
 ## 第27段階　日常の構文と検証用の記法をそろえる
 
-[基本構文](docs/ja/QUICK_SYNTAX.md)と [ScalaStyle](examples/ScalaStyle.taut) で、`object`、複数引数の関数型、末尾のラムダ、文字列とリストのメソッドを扱う。リストの値は `[a, b]` と `[]`、条件式は `if (条件) a else b` と書く。`do` は最初に実行した `yield` で抜ける。`parallel.group` と `Region` のブロックは既存の効果と検証規則を使う。[ScalaStyleSuite](src/test/scala/tautic/backend/ScalaStyleSuite.scala) で入門記事の各例を個別に検査する。
+[基本構文](docs/ja/QUICK_SYNTAX.md)と [ScalaStyle](examples/ScalaStyle.taut) で、`object`、複数引数の関数型、末尾のラムダ、文字列とリストのメソッドを扱う。リストの値は `[a, b]` と `[]`、条件式は `if (条件) a else b` と書く。`do` は最初に実行した `yield` で抜ける。`parallel.group` と `Region` のブロックは既存の効果と検証規則を使う。[ScalaStyleSuite](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/ScalaStyleSuite.scala) で入門記事の各例を個別に検査する。
 
 ## 第28段階　関数本体と証明の記法を統一する
 
@@ -146,7 +146,7 @@ WSL の Ubuntu で C 版の親を遅くした試験（のちに廃止）を実�
 
 ## 第29段階　信頼カーネルを独立してビルドする
 
-[ビルド定義](build.sbt)で `root` が `kernel` に依存し、テストを集約する。[カーネル](docs/ja/KERNEL.md)は JDK と Scala 標準ライブラリだけでコンパイルできる。単体検査は `sbt kernel/test`、全体の検査は `sbt test` で行う。
+[ビルド定義](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/build.sbt)で `root` が `kernel` に依存し、テストを集約する。[カーネル](docs/ja/KERNEL.md)は JDK と Scala 標準ライブラリだけでコンパイルできる。単体検査は `sbt kernel/test`、全体の検査は `sbt test` で行う。
 
 ## 第30段階　演算子の宣言と構文用インターフェース
 
@@ -183,7 +183,7 @@ WSL の Ubuntu で C 版の親を遅くした試験（のちに廃止）を実�
 - 検査器は関数適用のたびに引数を評価していたため、`def main` の検査がプログラム全体の実行になり、10 万要素のリストでスタックが尽きていた。結果の型が引数に依存しない場合は評価を省く。型検査は省かない。この変更は信頼するカーネルに含まれるため、[引数によらず結果の型が同じになること](verification/lean/Tautic/Binding.lean)を Lean で証明し、[呼び出し元の対応証明](verification/lean/Tautic/CallerContext.lean)も更新した。
 - 独立したエラーを一度にすべて報告する。壊れた名前を参照する宣言は検査を省く。構文エラーの後は次の宣言から再開する。
 - 検査の上限に達したときは、例外で終了せず、宣言の位置と `E034` を表示する。
-- `run`、ネイティブ、JAR のメインスレッドを 1 GiB のスタックで実行し、10 万要素の非末尾再帰を 3 実行系で確認した（[回帰テスト](src/test/scala/tautic/backend/DeepRecursionSuite.scala)）。
+- `run`、ネイティブ、JAR のメインスレッドを 1 GiB のスタックで実行し、10 万要素の非末尾再帰を 3 実行系で確認した（[回帰テスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/DeepRecursionSuite.scala)）。
 
 残る制約は、`val` に束縛した閉じた計算を検査中に評価すること、並列処理の子タスクが既定のスタックで動くこと。
 
@@ -597,7 +597,7 @@ JAR では、標準ライブラリの `Array`、`Dict`、`IntDict` をリスト�
 
 [ParallelRead.taut](examples/ParallelRead.taut) が最初の実装例。片側だけ成功しても出力しない。3 実行系で順序、空ファイル、不正なバイト列、片側の欠損を確認した。入れ子のリストパターンで同じ構築子のフィールド名が衝突し、右のパスを二度渡す問題も修正した。引数から出力までが仮想実行の証明対象になっている。
 
-[ScopeSuite](src/test/scala/tautic/backend/ScopeSuite.scala) で不正な計画と権限の拒否、子処理の重なり、失敗・割り込み時の終了待ちを検査した。モデル検査は 27 状態・216 遷移を全探索し、正常終了と中止の両方に到達した。Linux での追加試験（のちに廃止）は両方の子を同期点まで進め、300 回の合流後に毎回ファイル記述子数が元に戻ることを確認した。
+[ScopeSuite](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/ScopeSuite.scala) で不正な計画と権限の拒否、子処理の重なり、失敗・割り込み時の終了待ちを検査した。モデル検査は 27 状態・216 遷移を全探索し、正常終了と中止の両方に到達した。Linux での追加試験（のちに廃止）は両方の子を同期点まで進め、300 回の合流後に毎回ファイル記述子数が元に戻ることを確認した。
 
 `verify-project . --strict` は全 55 ファイルで合格。`sbt test` は 174 件中 173 件が通り、既存のプロセス間競合試験が 30 秒でタイムアウトした。制限やコードは変更せず、`sbt "testOnly tautic.backend.StreamAndConcurrencySuite"` で再実行すると全 5 件が通った。該当試験の再実行は 11.9 秒だった。
 
@@ -654,8 +654,8 @@ Windows で `sbt test` の全 168 件が通り、`verify-project . --strict` は
 [VerifiedCheckpoint.taut](examples/VerifiedCheckpoint.taut) で 0 から 8 まで進む処理を実装した。8 で再実行しても 8 にとどまる。保存に成功したときだけ進捗を出力する。
 
 - **証明**　`saveNextValid` は、正しい進捗を渡した場合に、保存成功時の戻り値が 0 から 8 に収まり、失敗時には指定のエラーを返すことを示す。仮想実行では `writeRejected` で、拒否されたときのファイルと出力が変化しないことも確かめた。
-- **全探索**　`oneStep` は全 9 状態・9 遷移で成立した。完了への最短経路は 8 手。[探索器のテスト](src/test/scala/tautic/verify/ModelCheckerSuite.scala)には、別の 9 状態・54 遷移のモデルと、深さ 6 で初めて破れる性質も含めた。`--exhaustive` でも状態数の上限は既定で 200。新しい状態を調べきれない場合は `inconclusive` を返す。
-- **実行**　[保存のテスト](src/test/scala/tautic/backend/CheckpointSuite.scala)で再開、不正値の拒否、置換失敗時の後始末を確認した。Windows で既存ファイルの置換をロックで阻むと、インタープリタ、JVM、C のすべてが成功を表示せずに終了し、元の値 2 が残った。解除後は 3 に進んだ。WSL の Ubuntu でも生成した C を GCC でビルドし、再開、NUL を含む入力の拒否、置換失敗を確認した。
+- **全探索**　`oneStep` は全 9 状態・9 遷移で成立した。完了への最短経路は 8 手。[探索器のテスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/verify/ModelCheckerSuite.scala)には、別の 9 状態・54 遷移のモデルと、深さ 6 で初めて破れる性質も含めた。`--exhaustive` でも状態数の上限は既定で 200。新しい状態を調べきれない場合は `inconclusive` を返す。
+- **実行**　[保存のテスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/CheckpointSuite.scala)で再開、不正値の拒否、置換失敗時の後始末を確認した。Windows で既存ファイルの置換をロックで阻むと、インタープリタ、JVM、C のすべてが成功を表示せずに終了し、元の値 2 が残った。解除後は 3 に進んだ。WSL の Ubuntu でも生成した C を GCC でビルドし、再開、NUL を含む入力の拒否、置換失敗を確認した。
 
 PowerShell で以下を実行すると、全探索の結果が `coverage=exhaustive` になり、続く 2 回の起動で `Stage 0/8`、`Stage 1/8` と表示される。`reset` は指定先を上書きするため、ここでは毎回新しいパスを使う。
 
@@ -679,7 +679,7 @@ Windows で比較した。C 版は当初、`9223372036854775808z` を負の数�
 | `strLen("あ😀")` | 3 | 7 | 2 |
 | `strIndexOf("あ😀x", "x")` | 3 | 7 | 2 |
 
-長さ・検索・切り出しの単位は Unicode コードポイントとした。以前の UTF-16 やバイト単位の添字を保存している場合は再計算が必要になる。[実行系の仕様](docs/ja/NATIVE_AND_MODEL_CHECKING.md)と[差分テスト](src/test/scala/tautic/backend/NativeIntegerSuite.scala)に、負数とゼロの除算・剰余、空文字、補助文字も含めた。別途、Linux で境界値と最大 1,000 ビットの整数を含む 2,121 組について C の加減乗除、剰余 2 種類、比較を Python の整数演算と照合し、全件一致した。
+長さ・検索・切り出しの単位は Unicode コードポイントとした。以前の UTF-16 やバイト単位の添字を保存している場合は再計算が必要になる。[実行系の仕様](docs/ja/NATIVE_AND_MODEL_CHECKING.md)と[差分テスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/NativeIntegerSuite.scala)に、負数とゼロの除算・剰余、空文字、補助文字も含めた。別途、Linux で境界値と最大 1,000 ビットの整数を含む 2,121 組について C の加減乗除、剰余 2 種類、比較を Python の整数演算と照合し、全件一致した。
 
 ### 第4段階　ストリームと資源の解放
 
@@ -710,7 +710,7 @@ WSL の Ubuntu 22.04、Ryzen 7 8700G、GCC 11.4.0、`-O2 -std=c11` で測定し�
 - `compareReplace` は共有ロックを取得し、読んだ世代と現在の内容が同じ場合にだけ置換する。競合した側は読み直して再計算する。全 24 状態・144 遷移で `safePreserved` が成立し、世代 2 への到達も確かめた。
 - 同じスナップショット 0 を二つの実プロセスに渡すと、Windows の C 同士・JVM 同士・C と JVM でいずれも `Committed 1` と `Retried 2` が 1 回ずつ出力され、最終値は 2 になった。さらに Windows で外部からロックを保持したところ、C と JVM の両プロセスが待機して値は 0 のままになり、解放後に 2 になった。Linux の C 同士でも 15 組で確認した。
 
-協調する書き手が同じパスを使い、世代番号を再利用しないことが前提。ロックファイルは意図的に残し、ハンドルを閉じてロックを解放する。この検査は電源断、任意個の書き手、公平性、処理の終了を保証しない。[副作用の仕様](docs/ja/EFFECTS.md)と[回帰テスト](src/test/scala/tautic/backend/StreamAndConcurrencySuite.scala)を参照。
+協調する書き手が同じパスを使い、世代番号を再利用しないことが前提。ロックファイルは意図的に残し、ハンドルを閉じてロックを解放する。この検査は電源断、任意個の書き手、公平性、処理の終了を保証しない。[副作用の仕様](docs/ja/EFFECTS.md)と[回帰テスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/StreamAndConcurrencySuite.scala)を参照。
 
 ### 再現手順
 

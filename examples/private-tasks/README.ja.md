@@ -33,15 +33,15 @@ SQLite 3.35 以降のインストールが必要です。コンパイルには�
 
 ## 証明していること
 
-要求が何をしてよいかは、データベースに触れる前に [Rules.taut](src/Rules.taut) が決めます。どのような要求でも、次のことが成り立ちます。
+要求が何をしてよいかは、データベースに触れる前に [Rules.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Rules.taut) が決めます。どのような要求でも、次のことが成り立ちます。
 
 - `strangersReachNoTask`: セッションのない要求は、作業を読むことも変えることもできない。
 - `usersActForThemselves`: セッションのある要求は、そのセッションの持ち主としてだけ動く。
 - `forgedRequestsAreRefused`: 誰がログインしていても、別のサイトのページからは何もできない。
 
-作業を扱う SQL 文は、すべて [Store.taut](src/Store.taut) にあります。`ownerIsTheUser` と `statementsStayWithOwner` は、どの文も最初のパラメーターが利用者で、対象をその持ち主の作業に限っていることを示します。
+作業を扱う SQL 文は、すべて [Store.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Store.taut) にあります。`ownerIsTheUser` と `statementsStayWithOwner` は、どの文も最初のパラメーターが利用者で、対象をその持ち主の作業に限っていることを示します。
 
-`tautic check` がこれらの証明を公理なしで検査します。SQLite、ブラウザー、Cookie から利用者を求める部分は、証明の対象外です。`tautic test examples/private-tasks` は [Main.test.json](src/Main.test.json) のケースを動かし、2 人の利用者が互いの作業を変えようとする場合も試します。もう 1 つのテストでは、本物の接続を使い、再起動と `https` も確かめます。
+`tautic check` がこれらの証明を公理なしで検査します。SQLite、ブラウザー、Cookie から利用者を求める部分は、証明の対象外です。`tautic test examples/private-tasks` は [Main.test.json](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Main.test.json) のケースを動かし、2 人の利用者が互いの作業を変えようとする場合も試します。もう 1 つのテストでは、本物の接続を使い、再起動と `https` も確かめます。
 
 ## 利用者を守る仕組み
 
@@ -53,11 +53,11 @@ SQLite 3.35 以降のインストールが必要です。コンパイルには�
 
 | ファイル | 役割 |
 | --- | --- |
-| [Rules.taut](src/Rules.taut) | 誰が何をしてよいかの規則と証明 |
-| [Tries.taut](src/Tries.taut) | パスワードを試せる回数の制限 |
-| [Store.taut](src/Store.taut) | SQLite |
-| [Pages.taut](src/Pages.taut) | HTML |
-| [Main.taut](src/Main.taut) | 要求、セッション、起動 |
+| [Rules.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Rules.taut) | 誰が何をしてよいかの規則と証明 |
+| [Tries.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Tries.taut) | パスワードを試せる回数の制限 |
+| [Store.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Store.taut) | SQLite |
+| [Pages.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Pages.taut) | HTML |
+| [Main.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Main.taut) | 要求、セッション、起動 |
 
 ## 制限
 

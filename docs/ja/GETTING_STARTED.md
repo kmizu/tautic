@@ -8,7 +8,7 @@ Scala、TypeScript、Rust、Haskell などの静的型付き関数型言語の�
 
 ## 1. 環境構築・高速 CLI・Studio の起動
 
-1 コマンドで、今のユーザー用に Tautic をインストールできます。Java も含まれているので、先に入れておくものはありません。
+1 コマンドで、今のユーザー用に Tautic をインストールできます。先に入れておくものはありません。
 
 ```bash
 # macOS / Linux
@@ -34,28 +34,29 @@ tautic run
 | Windows で削除する | `%USERPROFILE%\.tautic` と、ユーザーの PATH にあるその `bin` を削除する |
 | Scoop を使う | `scoop install https://github.com/tautic-lang/tautic/releases/latest/download/tautic.json` |
 
-ファイルは `~/.tautic` に置かれ、その中の `bin` が PATH に追加されます。ダウンロードしたファイルは SHA-256 で照合します。対応環境は Linux（x64、arm64、glibc）、macOS（Apple Silicon、Intel）、Windows（x64）です。Alpine Linux などでは JDK 25 を入れ、[リリース](https://github.com/tautic-lang/tautic/releases)の `tautic-cli` を使ってください。`tautic doctor` でインストールを確認できます。ネイティブの実行ファイルを作るには、コンパイラの clang も必要です。`tautic toolchain install` でダウンロードできます（約 100 MB、バージョン 0.1.10 以降）。
+ファイルは `~/.tautic` に置かれ、その中の `bin` が PATH に追加されます。ダウンロードしたファイルは SHA-256 で照合します。対応環境は Linux（x64、arm64、glibc）、macOS（Apple Silicon、Intel）、Windows（x64）です。Alpine Linux などでは ソースからビルドしてください。`tautic doctor` でインストールを確認できます。ネイティブの実行ファイルを作るには、コンパイラの clang も必要です。`tautic toolchain install` でダウンロードできます（約 100 MB、バージョン 0.1.10 以降）。
 
 ### ソースからビルドする
 
-ソースからのビルドには JDK 25 と `sbt` が必要です。テストスイートで動作を確認できます。
+ソースからのビルドには [Rust](https://rustup.rs) と C コンパイラ（Windows では clang）が必要です。
 
 ```bash
-sbt test
+cargo build --release --manifest-path rust/Cargo.toml
+export PATH="$PWD/rust/target/release:$PATH"
 ```
 
-日常的な検証・実行には同梱の高速ランチャー（macOS/Linux は `./bin/tautic`、Windows は `.\bin\tautic.cmd`）を使えます。
+これで `tautic` がリポジトリの版を実行します。リポジトリの直下で試せます。
 
 ```bash
-./bin/tautic check examples/BeginnerTour.taut --strict
-./bin/tautic run examples/BeginnerTour.taut --strict
-./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict
+tautic check examples/BeginnerTour.taut --strict
+tautic run examples/BeginnerTour.taut --strict
+tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict
 ```
 
 対話的に試すには、組み込みのローカル Web IDE（Tautic Studio）を起動します。
 
 ```bash
-sbt "run studio"
+tautic studio
 ```
 
 ブラウザで `http://localhost:8080` を開くと、以下の機能が利用できます。
@@ -153,14 +154,14 @@ property helpMe(left: BigUInt, right: BigUInt): left + right === right + left = 
 }
 ```
 
-CLI で `sbt "run goals yourfile.taut"` を実行するか、Studio で `Ctrl+Enter` を押すと、その地点の仮定一覧、正規化されたゴール `⊢ ...`、およびタクティク候補が表示されます。
+CLI で `tautic goals yourfile.taut` を実行するか、Studio で `Ctrl+Enter` を押すと、その地点の仮定一覧、正規化されたゴール `⊢ ...`、およびタクティク候補が表示されます。
 
 ## 5. 検証済みプログラムのコンパイル
 
 `Prop` に属する定義（性質、`===`、`Sorted`、`Le`、`And`、`Or` など）は検証専用の証拠であり、実行時コードには残りません。
 
 ```bash
-sbt "run compile examples/HelloApp.taut -o build/hello --strict"
+tautic compile examples/HelloApp.taut -o build/hello --strict
 ./build/hello
 ```
 
@@ -172,4 +173,4 @@ sbt "run compile examples/HelloApp.taut -o build/hello --strict"
 - 言語構文の詳細（`mutual`・`termination_by`・`partial def` を含む）については[言語ガイド](LANGUAGE.md)、正確な規則は[言語仕様](REFERENCE.md)を参照してください。
 - ゴールの形からタクティクを引くには[タクティク・クックブック](TACTICS_COOKBOOK.md)が便利です。
 - カーネルエラーの意味と修正例については[カーネル・型エラー解決ガイド](TROUBLESHOOTING.md)を参照してください。
-- リポジトリ内の全 `.taut` ファイルを一括検証するには `sbt "run verify-project . --strict --classical"` を実行します。
+- リポジトリ内の全 `.taut` ファイルを一括検証するには `tautic verify-project . --strict --classical` を実行します。

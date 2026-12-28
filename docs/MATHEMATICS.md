@@ -36,7 +36,7 @@ In `cantor`, a subset is a predicate A → Prop. Agreement means implication in 
 
 The modules specialize sums and divisibility to BigUInt. They do not implement the full algebraic hierarchy of mathlib. The source of each proof is available from the sample selector, including the sum of odds, sums of squares and cubes, and divisibility of linear combinations.
 
-From a checkout, run `bin/tautic check examples/Mathematics.taut --strict --total`. The three `#axioms` queries report dependencies. The final `#eval tetrahedral(4)` computes 20.
+From a checkout, run `tautic check examples/Mathematics.taut --strict --total`. The three `#axioms` queries report dependencies. The final `#eval tetrahedral(4)` computes 20.
 
 ## From monoids to fields
 

@@ -41,7 +41,7 @@ Use the NDJSON server below instead when you write a proof search of your own.
 
 ### Step 1: Start the NDJSON Server
 ```bash
-sbt "run serve"
+tautic serve
 ```
 Send one JSON object per line on `stdin`; read one JSON object per line from `stdout`.
 
@@ -98,10 +98,10 @@ tautic compile VerifiedApp.taut -o build/app --strict --json
 ```bash
 tautic check examples/AiNativeShowcase.taut --strict --format ai
 tautic synth draft.taut --json
-sbt "run check examples/Showcase.taut --strict --json"
-sbt "run goals draft.taut --json"
-sbt "run search stdlib/Sorting.taut sort --json"
-sbt "run verify-project . --strict --classical --json"
+tautic check examples/Showcase.taut --strict --json
+tautic goals draft.taut --json
+tautic search stdlib/Sorting.taut sort --json
+tautic verify-project . --strict --classical --json
 ```
 
 > See [AI-Native Verification Language Design](AI_NATIVE.md) for `@ground` + `ensures` auto-propagation, `CounterexampleFinder` (`E090`), `verify { ... }`, `machine` state systems, and ProofSession `falsify` / `autoVerify` / `diagnose` RPC.

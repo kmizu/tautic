@@ -217,7 +217,7 @@ exports.run = async () => {
     // The debugger has not been tried on Windows yet.
     if (process.platform !== 'win32') {
       const debugFile = path.join(work, 'Debugging.taut');
-      fs.copyFileSync(path.join(root, 'src/test/resources/Debugging.taut'), debugFile);
+      fs.copyFileSync(path.join(root, 'tests/programs/Debugging.taut'), debugFile);
       const debugged = await vscode.workspace.openTextDocument(debugFile);
       await vscode.window.showTextDocument(debugged);
       const line = debugged.positionAt(debugged.getText().indexOf('age + total')).line;

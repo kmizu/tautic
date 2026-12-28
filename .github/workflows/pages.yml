@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   # Build and test the site without deploying it.
   pull_request:
-    paths: ['rust/**', 'src/main/resources/tautic/wasm.mjs', 'stdlib/**', 'examples/**', 'web/**', 'scripts/**', '.github/workflows/pages.yml']
+    paths: ['rust/**', 'stdlib/**', 'examples/**', 'web/**', 'scripts/**', '.github/workflows/pages.yml']
 
 permissions:
   contents: read

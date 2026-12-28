@@ -1,6 +1,6 @@
 [package]
 name = "tautic-cli"
-# The version of Tautic, as in build.sbt.
+# The version of Tautic, also on the documentation site.
 version = "0.1.12"
 edition = "2024"
 publish = false

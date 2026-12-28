@@ -7,7 +7,7 @@ use tautic_elab::json::Json;
 use tautic_runtime::{Data, Reply};
 use tempfile::TempDir;
 
-// `Foreign.scala` explains the signatures. A program that declares a function of SQLite in another way does not get it,
+// `foreign.rs` of the elaborator explains the signatures. A program that declares a function of SQLite in another way does not get it,
 // because it could reach the memory of this process.
 macro_rules! db {
     () => {
@@ -281,4 +281,27 @@ extern "C" fn permit(
         _ => false,
     };
     refused.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+    use tautic_elab::Elab;
+    use tautic_kernel::env::Decl;
+
+    #[test]
+    fn exactly_the_calls_of_the_library_are_allowed() {
+        let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../stdlib");
+        let declared: BTreeSet<String> = Elab::run(|e| {
+            e.files.paths = vec![library.clone()];
+            assert!(e.check_program(&library.join("Sqlite.taut"), None).is_ok());
+            let bodies = e.env.order.iter().filter_map(|name| match e.k.env.get(*name).map(|d| &**d) {
+                Some(Decl::Def(d)) => Some(e.show_full(d.body)),
+                _ => None,
+            });
+            bodies.flat_map(|b| b.split('"').filter(|s| s.starts_with("sqlite3 sqlite3_") && s.matches(' ').count() > 1).map(str::to_owned).collect::<Vec<_>>()).collect()
+        });
+        assert_eq!(declared, SIGNATURES.iter().map(|s| s.to_string()).collect());
+    }
 }

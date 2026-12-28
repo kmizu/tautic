@@ -283,9 +283,8 @@ The tests cover every `by { ... }` proof of the standard library and the example
 
 | Part of this page | Source |
 | --- | --- |
-| Goals, Valid, Move, isolation, replay | [`Goal.scala`](https://github.com/tautic-lang/tautic/blob/main/src/main/scala/tautic/tactic/Goal.scala) |
-| Holes and filling | [`Holes.scala`](https://github.com/tautic-lang/tautic/blob/main/src/main/scala/tautic/tactic/Holes.scala) |
-| The machine and the combinators | [`Machine.scala`](https://github.com/tautic-lang/tautic/blob/main/src/main/scala/tautic/tactic/Machine.scala) |
-| Basic tactics | [`Tactics.scala`](https://github.com/tautic-lang/tautic/blob/main/src/main/scala/tautic/tactic/Tactics.scala) |
-| Unification | [`Meta.scala`](https://github.com/tautic-lang/tautic/blob/main/src/main/scala/tautic/elab/Meta.scala) |
-| Tests | [`ProofStateSuite.scala`](https://github.com/tautic-lang/tautic/blob/main/src/test/scala/tautic/tactic/ProofStateSuite.scala) |
+| Goals, Valid, Move, isolation, replay | [`goals.rs`](https://github.com/tautic-lang/tautic/blob/main/rust/elab/src/goals.rs) |
+| Holes and filling | [`goals.rs`](https://github.com/tautic-lang/tautic/blob/main/rust/elab/src/goals.rs) |
+| The machine and the combinators | [`tactic.rs`](https://github.com/tautic-lang/tautic/blob/main/rust/elab/src/tactic.rs) |
+| Basic tactics | [`steps.rs`](https://github.com/tautic-lang/tautic/blob/main/rust/elab/src/steps.rs) |
+| Unification | [`unify.rs`](https://github.com/tautic-lang/tautic/blob/main/rust/elab/src/unify.rs) |

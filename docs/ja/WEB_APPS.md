@@ -59,7 +59,7 @@ req.path match {
 認証付きタスクボードのサンプル [examples/VerifiedWebApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedWebApp.taut) を起動します。
 
 ```bash
-./bin/tautic serve-web examples/VerifiedWebApp.taut --port 8080 --strict
+tautic serve-web examples/VerifiedWebApp.taut --port 8080 --strict
 ```
 
 ブラウザで `http://localhost:8080/` を開くか、`curl` で API を叩いて動作を確認できます。
@@ -81,26 +81,26 @@ Tautic なしで動くサーバーを作るには、同じ `handle` 関数を [H
 
 1. **EC 注文・在庫・決済・返金（[examples/VerifiedEcommerceApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedEcommerceApp.taut)）**
    - 売り越し禁止（`stock + reserved + shipped === 10`）、お金の保存則（`customerWallet + storeRevenue === 10_000`）、未決済出荷禁止・二重返金禁止・5xx 不在を全セッションに対して公理 0 で証明。
-   - 起動: `./bin/tautic serve-web examples/VerifiedEcommerceApp.taut --port 8080 --strict`
+   - 起動: `tautic serve-web examples/VerifiedEcommerceApp.taut --port 8080 --strict`
 2. **複式簿記・送金エスクロー（[examples/VerifiedEscrowApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedEscrowApp.taut)）**
    - 貸借一致（`balA + balB + escrow === 100_000`）、1 日送金上限（`<= 50_000`）、二重確定禁止・5xx 不在を全セッションに対して公理 0 で証明。
-   - 起動: `./bin/tautic serve-web examples/VerifiedEscrowApp.taut --port 8081 --strict`
+   - 起動: `tautic serve-web examples/VerifiedEscrowApp.taut --port 8081 --strict`
 3. **チケット・座席予約＆キャンセル返金（[examples/VerifiedBookingApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedBookingApp.taut)）**
    - 座席数と資金の保存、満席時の新規仮予約の拒否、再送時の応答、予約 ID ごとの課金・返金回数を証明。[再送例と配布手順](#予約の再送を試す)
-   - 起動: `./bin/tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict`
+   - 起動: `tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict`
 4. **フルスタック・タスク管理＆JSON REST API（[examples/VerifiedTaskTrackerApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedTaskTrackerApp.taut)）**
    - URL クエリ絞り込み（`GET /api/tasks?status=open`）、URL デコード付き HTML フォーム投稿（`POST /tasks` ＋ `303 redirectTo("/")`）、`jsonParse` による JSON POST（`POST /api/tasks`）、`match` ガードによる動的パスルーティング（`POST /api/tasks/<id>/complete`）、XSS エスケープ済み HTML（`safeLi` / `htmlEscape`）を備え、`Always` 不変条件（`openCount + doneCount === totalCount <= nextId`）と XSS エスケープを公理 0 で証明。
-   - 起動: `./bin/tautic serve-web examples/VerifiedTaskTrackerApp.taut --port 8083 --strict`
+   - 起動: `tautic serve-web examples/VerifiedTaskTrackerApp.taut --port 8083 --strict`
 
 ## 予約の再送を試す
 
 一回の CLI 起動が一つのセッションです。引数は `操作:予約ID:リクエストID` の順に並べます。予約 1 と 2 を仮予約し、予約 1 の確定を二回送ります。取り消した後に、同じ確定をもう一度送ります。
 
 ```powershell
-.\bin\tautic.cmd check examples/VerifiedBookingApp.taut --strict --total
+tautic check examples/VerifiedBookingApp.taut --strict --total
 $commands = 'hold:1:1','hold:2:2','confirm:1:3','confirm:1:3','cancel:1:4','confirm:1:3','snapshot'
-.\bin\tautic.cmd run examples/VerifiedBookingApp.taut --strict -- @commands
-.\bin\tautic.cmd compile examples/VerifiedBookingApp.taut --strict -o target/booking
+tautic run examples/VerifiedBookingApp.taut --strict -- @commands
+tautic compile examples/VerifiedBookingApp.taut --strict -o target/booking
 .\target\booking.exe @commands
 ```
 
@@ -116,7 +116,7 @@ $commands = 'hold:1:1','hold:2:2','confirm:1:3','confirm:1:3','cancel:1:4','conf
 Web 版は同じ `bookingStep` を使います。次のコマンドで起動し、[予約フォーム](http://127.0.0.1:8082/) を開くか、別のターミナルから HTTP リクエストを送ります。
 
 ```powershell
-.\bin\tautic.cmd serve-web examples/VerifiedBookingApp.taut --port 8082 --strict
+tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict
 ```
 
 ```powershell
@@ -142,6 +142,6 @@ curl.exe http://127.0.0.1:8082/api/snapshot
 | [座席と資金](../../examples/BookingAccounting.taut) | `allCommandsPreserveTotals` は全項目の非負性、座席数 50 と資金 100,000 の保存を示します。 |
 | [課金と返金](../../examples/BookingPayments.taut) | `paymentsAtMostOnce` は任意の有限操作列と予約 ID について `0 ≤ 返金回数 ≤ 課金回数 ≤ 1` を示します。`stepSettled` は課金 5,000、返金 4,000 と各操作の残高変化を結び付けます。 |
 | [HTTP](../../examples/VerifiedBookingApp.taut) | `allHttpStatesValid` と `neverReturns5xx` は純粋なハンドラの全状態の不変条件と応答範囲を示します。ネットワーク障害やホストの例外はモデル外です。 |
-| [実行照合](../../src/test/scala/tautic/backend/BookingParitySuite.scala) | `sbt "testOnly tautic.backend.BookingParitySuite"` で 70 操作の応答・イベント・最終履歴を比較します。再送処理を意図的に外した版が証明に失敗することも検査します。 |
+| 実行照合 | `python3 tests/programs.py VerifiedBookingApp` で、`tautic run` とネイティブのプログラムの 70 操作の応答・イベント・最終履歴を比較します。再送処理を意図的に外した版が証明に失敗することは、`python3 tests/sources.py BookingParity` で検査します。 |
 
 対象は単一プロセスでの逐次処理です。外部決済、再起動後の復旧、複数プロセス間の重複排除は対象外です。各予約の最新状態を数え直した結果と集計値の一致は、今後証明する性質です。履歴はすべてメモリに残り、検索時間は履歴長に比例します。

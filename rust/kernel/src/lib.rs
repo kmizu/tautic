@@ -1,6 +1,6 @@
 //! The trusted kernel of Tautic. It accepts a declaration only after checking all of it.
 //!
-//! The rules are those of `kernel/src/main/scala`, and `trace` compares the answers of the two.
+//! `docs/KERNEL.md` explains the rules. `trace` compares the answers with those of an earlier kernel, written in Scala.
 //! `control` and `policy` are generated from Lean, which also compares the functions that call them. See `verification/lean`.
 //! The layout differs. Terms and values are fixed-size records in arrays and refer to each other by
 //! 32-bit numbers. Equal terms have equal numbers. Values belong to one question and are dropped with it.
@@ -23,7 +23,7 @@ pub mod trace;
 use env::Env;
 use term::{Name, Names, Terms};
 
-/// Why a declaration is not accepted. The codes are those of the Scala kernel.
+/// Why a declaration is not accepted. `docs/TROUBLESHOOTING.md` explains the codes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Error {
     pub code: &'static str,
@@ -120,7 +120,7 @@ impl Kernel {
     }
 }
 
-/// What the Scala kernel cannot be asked. All other tests are the comparison with it, see `trace`.
+/// What the recorded questions do not cover, see `trace`.
 #[cfg(test)]
 mod tests {
     use super::*;

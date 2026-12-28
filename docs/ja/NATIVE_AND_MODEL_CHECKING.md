@@ -10,10 +10,10 @@ Tautic は「既存の言語に後から外部検証ツールを継ぎ足す」�
 
 ```bash
 # LLVM でネイティブの実行ファイルを作る
-./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict
+tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict
 
 # WebAssembly と、それを読み込む ES モジュールを作る
-./bin/tautic compile examples/HelloApp.taut -o build/hello --backend wasm --strict
+tautic compile examples/HelloApp.taut -o build/hello --backend wasm --strict
 ```
 
 ネイティブの出力には clang 15 以降と[所有権の検査](OWNERSHIP.md)が必要です。検査に通らないときは、示された箇所を直してください。`tautic run` と WebAssembly には、この検査は要りません。
@@ -33,7 +33,7 @@ Tautic は「既存の言語に後から外部検証ツールを継ぎ足す」�
 既定の出力です。LLVM IR（`<出力名>.ll`）を書き出し、clang 15 以降で実行ファイルにします。プログラムは[所有権の検査](OWNERSHIP.md)に通る必要があります。通らなければエラーを表示し、何も生成しません。
 
 ```bash
-./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict
+tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict
 ```
 
 - 値は、所有者のスコープが終わる時点で解放します。GC はありません。
@@ -58,7 +58,7 @@ Tautic は「既存の言語に後から外部検証ツールを継ぎ足す」�
 ### 開発中のビルド
 
 ```bash
-./bin/tautic compile src/Main.taut --dev -o build/app
+tautic compile src/Main.taut --dev -o build/app
 ```
 
 `--dev` を付けると、プログラムの最適化を省くので、ビルドが早く終わります。プログラムの動作は同じですが、実行は遅くなります。証明と所有権の検査、`--strict` は、`--dev` なしの場合と同じように働きます。使えるのはネイティブの実行ファイルだけです。
@@ -66,7 +66,7 @@ Tautic は「既存の言語に後から外部検証ツールを継ぎ足す」�
 ### デバッグ情報
 
 ```bash
-./bin/tautic compile src/Main.taut --debug -o build/app
+tautic compile src/Main.taut --debug -o build/app
 lldb build/app -o "command script import editors/lldb/tautic_lldb.py" -o "b Main.taut:12" -o run
 ```
 
@@ -75,7 +75,7 @@ lldb build/app -o "command script import editors/lldb/tautic_lldb.py" -o "b Main
 [tautic_lldb.py](../../editors/lldb/tautic_lldb.py) は、値を `[User("a", 10)]` のようにソースと同じ書き方で表示します。[VS Code の拡張](EDITORS.md#デバッグ)では自動で読み込みます。ほかのデバッガーが値を表示するための情報は次のとおりです。
 
 - 変数はどれも、64 ビットの語を一つ持つ構造体です。型は `List[String]` のようなソースの表記を名前とする typedef です。変数からたどれるフィールドの型にも typedef があります。
-- 最下位ビットが 1 なら、残りのビットは符号付き整数か、フィールドのない構築子の番号です。0 ならブロックを指します。ブロックの形は [value.c](../../src/main/resources/tautic/llvm/value.c) にあります。
+- 最下位ビットが 1 なら、残りのビットは符号付き整数か、フィールドのない構築子の番号です。0 ならブロックを指します。ブロックの形は [value.c](../../rust/runtime/c/value.c) にあります。
 - 文字列 `taut_debug_types` は、全データ型の型引数、構築子、フィールドを収めた JSON です。構築子は番号順に並びます。
 - `0x8000000000000001` は、値がすでに移動したことを表します。
 - コンパイラが作った変数には、artificial の印が付きます。
@@ -140,8 +140,8 @@ machine BatchQueue {
 CLI では `--depth`（既定値 5）、`--max-states`（200）、`--max-argument-tuples`（8）を設定できます。既定のクエリは不変条件を調べます。`--reach NAME` または `--always NAME` でソースに定義した述語を指定できます。終了コードは `checked` と `witness` が 0、`counterexample` と `unreachable` が 1、`incomplete` と入力エラーが 2 です。
 
 ```bash
-./bin/tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --depth 5 --max-states 200 --json
-./bin/tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --replay trace.json --json
+tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --depth 5 --max-states 200 --json
+tautic model-check examples/BatteriesIncludedApp.taut BatchQueue --replay trace.json --json
 ```
 
 遷移の検査と全探索では、以下の `--mode` または `--exhaustive` を使います。この形式は `coverage` と `pass` / `fail` / `inconclusive` を返します。トレース再生には上の有界探索で得たステップ列を使います。
@@ -151,7 +151,7 @@ CLI では `--depth`（既定値 5）、`--max-states`（200）、`--max-argumen
 `#model_check step(Quota, nondecreasing)` は、調べた各遷移の前後の状態を `nondecreasing` に渡します。同じ状態に留まる操作や、訪問済みの状態へ戻る操作も対象です。`step` の述語は状態を二つ、`always` と `reach` は一つ受け取り、`Bool` または判定可能な `Prop` を返します。違反時には操作列と、直前の状態 `violationFrom`、遷移先 `violationState` が得られます。
 
 ```bash
-./bin/tautic model-check examples/VerifiedQuota.taut Quota --mode step --predicate nondecreasing --depth 5 --json
+tautic model-check examples/VerifiedQuota.taut Quota --mode step --predicate nondecreasing --depth 5 --json
 ```
 
 ```json
@@ -175,7 +175,7 @@ CLI と RPC では定義済みの述語名を指定します。RPC は先にフ�
 ```
 
 ```bash
-./bin/tautic model-check examples/VerifiedCheckpoint.taut Progress --mode step --predicate oneStep --exhaustive --json
+tautic model-check examples/VerifiedCheckpoint.taut Progress --mode step --predicate oneStep --exhaustive --json
 ```
 
 ```json
