@@ -725,8 +725,8 @@ object BigUInt {
   def fromHighest(digits: BinaryDigits, before: BigUInt): BigUInt = {
     digits match {
       case BinaryDigits.End => before
-      case BinaryDigits.Even(rest) => fromHighest(rest, add(before, before))
-      case BinaryDigits.Odd(rest) => fromHighest(rest, BigUInt.Succ(add(before, before)))
+      case BinaryDigits.Even(rest) => fromHighest(rest, add(before.clone, before))
+      case BinaryDigits.Odd(rest) => fromHighest(rest, BigUInt.Succ(add(before.clone, before)))
     }
   }
 
@@ -735,7 +735,7 @@ object BigUInt {
     if (reader.left <= 0) reader
     else rounds match {
       case BigUInt.Zero => reader
-      case BigUInt.Succ(less) => readAllDigits(less, BigUInt.Succ(depth), readDigits(depth, reader))
+      case BigUInt.Succ(less) => readAllDigits(less, BigUInt.Succ(depth.clone), readDigits(depth, reader))
     }
   }
 

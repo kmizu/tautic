@@ -12,6 +12,7 @@ object Main {
   import HttpServer.*
   import Cookies.*
   import Passwords.*
+  import Proxy.*
   import Attempt.*
   import Sql.*
   import Sqlite.*
@@ -20,8 +21,8 @@ object Main {
   import Store.*
   import Pages.*
 
-  /** `secure` tells that the server uses https. */
-  case class Site(db: SqliteHandle, secure: Bool, tries: List[Tried])
+  /** `secure` tells that browsers use https, and `proxies` how many proxies of the operator are in front. */
+  case class Site(db: SqliteHandle, secure: Bool, proxies: BigUInt, tries: List[Tried])
 
   /** What the program knows about a request before it decides. */
   case class Visit(peer: String, token: Option[String], user: Option[User], now: BigInt)
@@ -172,9 +173,10 @@ object Main {
 
   def handle(own site: Site, own call: HttpCall): AppIO[HttpTurn[Site]] = {
     val head = call.message.head.clone
+    val address = clientAddress(site.proxies, head, call.peer)
     webRequest(call.message) match {
       case Result.Err(HttpProblem.Mk(status, message)) => pure(HttpTurn.Done(pageAnswer(site, status, problemPage(message))))
-      case Result.Ok(request) => settle(site.clone, answerRequest(site, call.peer, head, request))
+      case Result.Ok(request) => settle(site.clone, answerRequest(site, address, head, request))
     }
   }
 
@@ -203,13 +205,22 @@ object Main {
         case Option.Some(first) => secret match {
           case Option.None => failWith("cannot read the key")
           case Option.Some(second) => do {
-            val started <- httpStartTls(options(port), first, second, Site(db, true, []))
+            val started <- httpStartTls(options(port), first, second, Site(db, true, 0, []))
             serve(started, "https")
           }
         }
       }
     }
   }
+
+  def startPlain(port: BigInt, own site: Site): AppIO[Unit] = {
+    do {
+      val started <- httpStart(options(port), site)
+      serve(started, "http")
+    }
+  }
+
+  def usage: String = { "usage: private-tasks FILE.db [PORT [proxy | CERTIFICATE.pem KEY.pem]]" }
 
   def main: AppIO[Unit] = {
     do {
@@ -223,15 +234,16 @@ object Main {
               case Option.None => failWith("the port must be a number")
               case Option.Some(port) => rest match {
                 case [_, certificate, key] => startTls(db, port, certificate, key)
-                case _ => do {
-                  val started <- httpStart(options(port), Site(db, false, []))
-                  serve(started, "http")
-                }
+                // The proxy uses https and adds the address of the client.
+                case [_, "proxy"] => startPlain(port, Site(db, true, 1, []))
+                case [] => startPlain(port, Site(db, false, 0, []))
+                case [_] => startPlain(port, Site(db, false, 0, []))
+                case _ => failWith(usage)
               }
             }
           }
         }
-        case [] => failWith("usage: private-tasks FILE.db [PORT [CERTIFICATE.pem KEY.pem]]")
+        case [] => failWith(usage)
       }
     }
   }
