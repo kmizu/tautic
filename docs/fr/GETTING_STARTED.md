@@ -2,7 +2,7 @@
 
 > **Vous découvrez Tautic ?** Commencez par la [visite guidée (vos 15 premières minutes)](TUTORIAL.md) : vous y lancerez `examples/BeginnerTour.taut`, écrirez des contrats `@ground` et des machines à états avec `machine`, et mettrez en service une API HTTP. Revenez ensuite à ce guide plus complet.
 
-**Tautic** est un vérificateur de programmes à types dépendants qui utilise la **syntaxe à accolades de Scala 3**, indépendante de l'indentation. Vous écrivez des programmes fonctionnels, vous prouvez des propriétés contrôlées par un petit **noyau de confiance**, puis vous extrayez du code **Scala 3**, **TypeScript**, **JavaScript**, **Haskell** ou **OCaml** débarrassé des preuves, sans aucun surcoût à l'exécution.
+**Tautic** est un vérificateur de programmes à types dépendants qui utilise la **syntaxe à accolades de Scala 3**, indépendante de l'indentation. Vous écrivez des programmes fonctionnels, vous prouvez des propriétés contrôlées par un petit **noyau de confiance**, puis vous les compilez en **exécutable natif**, en **JAR** ou en **WebAssembly**. Les preuves sont effacées et n'entraînent aucun surcoût à l'exécution.
 
 Des bases en Scala, TypeScript, Rust ou Haskell suffisent pour commencer.
 
@@ -64,7 +64,6 @@ Ouvrez `http://localhost:8080` dans votre navigateur. Studio propose :
 - Un rapport sur l'utilisation des axiomes (indique si la vérification stricte sans axiome est respectée)
 - L'inspection des trous d'une preuve (`?hole`), avec les buts et des suggestions de tactiques
 - Un arbre de preuve interactif à branches, pour avancer pas à pas et revenir en arrière
-- Un panneau d'extraction de code pour Scala 3, TypeScript, JavaScript, Haskell et OCaml
 
 ## 2. Types de données et fonctions
 
@@ -156,12 +155,13 @@ property helpMe(left: Nat, right: Nat): left + right === right + left = by {
 
 Exécutez `sbt "run goals yourfile.taut"` (ou appuyez sur `Ctrl+Enter` dans Studio) pour voir les hypothèses locales, le but normalisé `⊢ ...` et les tactiques candidates.
 
-## 5. Extraire du code vérifié
+## 5. Compiler un programme vérifié
 
-Tout ce qui appartient à `Prop` (propriétés, `===`, `Sorted`, `Le`, `And`, `Or`) est une justification utilisée à la compilation, entièrement effacée à l'extraction :
+Tout ce qui appartient à `Prop` (propriétés, `===`, `Sorted`, `Le`, `And`, `Or`) est une justification utilisée à la compilation, entièrement effacée par le compilateur :
 
 ```bash
-sbt "run extract stdlib/Sorting.taut --target scala3 --module VerifiedSorting --strict"
+sbt "run compile examples/HelloApp.taut -o build/hello --strict"
+./build/hello
 ```
 
 L'option `--strict` garantit qu'aucun axiome ni aucun `sorry` n'apparaît dans toute la chaîne de dépendances.

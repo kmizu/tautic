@@ -4,6 +4,5 @@ src = "src"
 strict = true
 total = true
 
-[extract]
-targets = []
+[build]
 out_dir = "dist"

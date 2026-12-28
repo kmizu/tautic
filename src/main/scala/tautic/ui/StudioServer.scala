@@ -8,14 +8,13 @@ import java.util.UUID
 import java.util.concurrent.{ConcurrentHashMap, Executors}
 import tautic.ai.ProofSession
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
 import tautic.kernel.Pretty
 import tautic.tactic.{ProofGoal, ProofSearch}
 import tautic.util.Json
 
 /**
  * Zero-dependency embedded HTTP server powering **Tautic Studio** —
- * an interactive Web IDE, Live Proof Tree Stepper, Code Extractor, and Docs Hub
+ * an interactive Web IDE, Live Proof Tree Stepper, and Docs Hub
  * for both humans and AI-assisted workflows.
  */
 final class StudioServer private (
@@ -245,56 +244,6 @@ object StudioServer {
       }
     )
 
-    // POST /api/extract — extract verified code to scala3 | ts | js
-    server.createContext(
-      "/api/extract",
-      exchange => {
-        readJsonBody(exchange) match {
-          case Left(err) => sendJson(exchange, 400, Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(err)))
-          case Right(body) =>
-            val source = body.field("source").flatMap(_.asString).getOrElse("")
-            val target = body.field("target").flatMap(_.asString).getOrElse("scala3").toLowerCase
-            val moduleName = body.field("moduleName").flatMap(_.asString).getOrElse("ExtractedTautic")
-            val strict = body.field("strict").flatMap(_.asBool).getOrElse(false)
-
-            Elaborator.checkSource("Extract.taut", source, ElabEnv(searchPaths = studioPaths)) match {
-              case Left(diag) =>
-                sendJson(
-                  exchange,
-                  200,
-                  Json.obj(
-                    "ok" -> Json.Bool(false),
-                    "error" -> Json.Str(diag.formatHuman(Some(source)))
-                  )
-                )
-              case Right(env) =>
-                Erasure.extract(env, Erasure.ExtractionOptions(moduleName, requireAxiomFree = strict)) match {
-                  case Left(err) =>
-                    sendJson(exchange, 200, Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(err)))
-                  case Right(module) =>
-                    val code = target match {
-                      case "ts" | "typescript" => TsEmitter.emit(module)
-                      case "js" | "javascript" => JsEmitter.emit(module)
-                      case "hs" | "haskell"    => HaskellEmitter.emit(module)
-                      case "ml" | "ocaml"      => OCamlEmitter.emit(module)
-                      case _                   => Scala3Emitter.emit(module)
-                    }
-                    sendJson(
-                      exchange,
-                      200,
-                      Json.obj(
-                        "ok" -> Json.Bool(true),
-                        "target" -> Json.Str(target),
-                        "code" -> Json.Str(code),
-                        "manifest" -> module.manifest.toJson
-                      )
-                    )
-                }
-            }
-        }
-      }
-    )
-
     // POST /api/proof — interactive branching proof session proxy (reuses ProofSession!)
     server.createContext(
       "/api/proof",
@@ -342,7 +291,7 @@ object StudioServer {
               ("language", "03 言語ガイド", "docs/ja/LANGUAGE.md"),
               ("tactics", "04 タクティク・クックブック", "docs/ja/TACTICS_COOKBOOK.md"),
               ("contracts", "05 契約・篩型・検証済み標準ライブラリ", "docs/ja/CONTRACTS.md"),
-              ("extraction", "06 検証済みコード抽出", "docs/ja/EXTRACTION.md"),
+              ("erasure", "06 証明の消去", "docs/ja/ERASURE.md"),
               ("io-verification", "07 IO・副作用プログラムの形式検証", "docs/ja/IO_VERIFICATION.md"),
               ("troubleshooting", "08 カーネル・型エラー解決ガイド", "docs/ja/TROUBLESHOOTING.md"),
               ("coc-cic", "09 CoC / CIC 入門：プログラム検証器の正体", "docs/ja/COC_CIC.md"),
@@ -360,7 +309,7 @@ object StudioServer {
               ("language", "03 Language Guide", "docs/LANGUAGE.md"),
               ("tactics", "04 Tactic Cookbook", "docs/TACTICS_COOKBOOK.md"),
               ("contracts", "05 Contracts, Refinements & Stdlib", "docs/CONTRACTS.md"),
-              ("extraction", "06 Verified Code Extraction", "docs/EXTRACTION.md"),
+              ("erasure", "06 Proof Erasure", "docs/ERASURE.md"),
               ("io-verification", "07 Verifying Effectful & IO Programs", "docs/IO_VERIFICATION.md"),
               ("troubleshooting", "08 Kernel & Type Error Guide", "docs/TROUBLESHOOTING.md"),
               ("coc-cic", "09 CoC & CIC: Inside the Program Verifier", "docs/COC_CIC.md"),

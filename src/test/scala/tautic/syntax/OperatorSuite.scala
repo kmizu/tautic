@@ -158,12 +158,11 @@ class OperatorSuite extends FunSuite {
     reject("infix(50, none) def ⊕ alias add(x: BigInt,y: BigInt) = { x } def bad = { 1⊕2⊕3 }", "P087")
   }
 
-  test("erased code uses alphabetic names on every target") {
+  test("erased code uses alphabetic names") {
     import tautic.extract.*
     val env = good(Elaborator.checkFile(Path.of("examples/Symbols.taut"), ElabEnv(searchPaths = paths)))
     val m = Erasure.extract(env).fold(e => fail(e), identity)
-    for (src <- List(Scala3Emitter.emit(m), JsEmitter.emit(m), TsEmitter.emit(m),
-        HaskellEmitter.emit(m), OCamlEmitter.emit(m), tautic.backend.CNativeEmitter.emit(m))) {
+    for (src <- List(Scala3Emitter.emit(m), tautic.backend.CNativeEmitter.emit(m))) {
       assert(List("times", "plus", "negate").forall(src.contains))
       assert(!List("⊗", "<+>", "−").exists(src.contains))
     }

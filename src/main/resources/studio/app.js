@@ -5,8 +5,6 @@
     docs: [],
     activeDocId: null,
     symbols: [],
-    extractTarget: "scala3",
-    lastExtractedCode: "",
     proverSessionId: null,
     proverNodes: [],
     activeProverStateId: null,
@@ -21,12 +19,7 @@
       btnVerify: "Verify",
       insertLabel: "Insert:",
       subInfoview: "Infoview",
-      subExtract: "Code Extraction",
       subSymbols: "Symbols",
-      strictLabel: "Strict (0 axioms)",
-      btnExtract: "Extract",
-      btnCopy: "Copy",
-      btnDownload: "Download",
       proverSessionTitle: "Interactive Proof Session",
       presetLabel: "Preset Property",
       statementLabel: "Property Statement",
@@ -48,12 +41,7 @@
       btnVerify: "検証",
       insertLabel: "挿入:",
       subInfoview: "検証結果",
-      subExtract: "コード抽出",
       subSymbols: "シンボル一覧",
-      strictLabel: "厳密モード（公理 0）",
-      btnExtract: "抽出",
-      btnCopy: "コピー",
-      btnDownload: "ダウンロード",
       proverSessionTitle: "対話的証明セッション",
       presetLabel: "プリセット性質",
       statementLabel: "性質の主張",
@@ -275,7 +263,7 @@
       badge.className = "badge badge-amber";
       badge.textContent = "Uses axioms";
       banner.className = "card banner banner-amber";
-      banner.innerHTML = `<strong>Type-checked with axioms:</strong> <code>${escapeHtml((data.axiomsUsed || []).join(", "))}</code>. Replace <code>sorry</code> before strict extraction.`;
+      banner.innerHTML = `<strong>Type-checked with axioms:</strong> <code>${escapeHtml((data.axiomsUsed || []).join(", "))}</code>. Replace <code>sorry</code> before a strict build.`;
     }
 
     if (data.directives && data.directives.length > 0) {
@@ -346,36 +334,6 @@
         </div>`
       )
       .join("");
-  }
-
-  // =========================================================================
-  // Code Extraction
-  // =========================================================================
-
-  async function runExtract() {
-    const source = $("code-editor").value;
-    const strict = $("extract-strict").checked;
-    $("extract-code").textContent = "// Extracting verified code...";
-    const data = await apiPost("/api/extract", {
-      source,
-      target: state.extractTarget,
-      moduleName: "VerifiedTauticApp",
-      strict
-    });
-    if (!data.ok) {
-      $("extract-manifest").innerHTML = `<div class="card banner banner-crimson" style="grid-column: 1 / -1;">${escapeHtml(data.error)}</div>`;
-      $("extract-code").textContent = "// Fix verification errors or uncheck Strict mode to extract.";
-      return;
-    }
-    const m = data.manifest;
-    state.lastExtractedCode = data.code;
-    $("extract-manifest").innerHTML = `
-      <div class="manifest-stat"><div class="manifest-stat-value" style="color:var(--jade)">${m.verifiedProperties.length}</div><div class="manifest-stat-label">Properties Verified &amp; Erased</div></div>
-      <div class="manifest-stat"><div class="manifest-stat-value">${m.erasedPropositions.length}</div><div class="manifest-stat-label">Prop Types Erased</div></div>
-      <div class="manifest-stat"><div class="manifest-stat-value">${m.extractedFunctions.length}</div><div class="manifest-stat-label">Extracted Functions</div></div>
-      <div class="manifest-stat"><div class="manifest-stat-value" style="color:${m.isAxiomFree ? "var(--jade)" : "var(--amber)"}">${m.isAxiomFree ? "0" : m.axiomsUsed.length}</div><div class="manifest-stat-label">Axioms Used</div></div>
-    `;
-    $("extract-code").textContent = data.code;
   }
 
   // =========================================================================
@@ -646,7 +604,6 @@
     document.querySelectorAll(".sub-tab").forEach((btn) => {
       btn.addEventListener("click", () => {
         switchSubPanel(btn.dataset.panel);
-        if (btn.dataset.panel === "extract") runExtract();
       });
     });
 
@@ -696,30 +653,6 @@
 
     $("btn-verify").addEventListener("click", runVerify);
     $("symbol-filter").addEventListener("input", renderSymbols);
-
-    document.querySelectorAll(".target-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".target-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.extractTarget = btn.dataset.target;
-        runExtract();
-      });
-    });
-    $("btn-run-extract").addEventListener("click", runExtract);
-    $("btn-copy-extract").addEventListener("click", () => {
-      navigator.clipboard?.writeText(state.lastExtractedCode);
-      $("status-line").textContent = "Copied extracted code to clipboard.";
-    });
-    $("btn-download-extract").addEventListener("click", () => {
-      if (!state.lastExtractedCode) return;
-      const extMap = { ts: "ts", js: "mjs", haskell: "hs", ocaml: "ml", scala3: "scala" };
-      const ext = extMap[state.extractTarget] || "scala";
-      const blob = new Blob([state.lastExtractedCode], { type: "text/plain" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `VerifiedTauticApp.${ext}`;
-      a.click();
-    });
 
     $("prover-preset").addEventListener("change", (e) => {
       $("prover-statement").value = e.target.value;

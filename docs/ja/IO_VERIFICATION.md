@@ -11,7 +11,7 @@ Tautic の `stdlib/IO.taut` はこれとは逆のアプローチを取ります�
 1. **プログラムをデータとして表現する（`IO[Result]` / `Eff[Req, Resp, Result]`）**: 副作用付きプログラムを、エフェクト命令と継続（continuation）からなる帰納的構文木（`Pure`, `PrintNat`, `ReadNat`, `GetState`, `PutState`、および汎用 `Eff.Call`）として定義します。
 2. **高階構造帰納法により公理 0 個で法則を証明する**: `IO` は厳格に正な高階帰納型（`ReadNat(cont: Nat => IO[Result])` 等）であり、`induction` タクティクが継続に対して全称量化された帰納法の仮定（`ih : forall (n: Nat) => P(cont(n))`）を自動生成します。これにより `runIOBind`、モナド則 3 種（`ioLeftId`, `ioRightId`, `ioAssoc`）、ホーア論理の合成則をすべて公理 0 個でカーネル検証できます。
 3. **決定論的トレース意味論（`runIO`）の上で仕様を証明する**: Tautic 内部では、任意の入力列と初期状態に対する `runIO(prog, inputs, initState)` の入出力トレース仕様やホーア不変条件（`HoareIO`）を証明します。
-4. **抽出コードに薄い実ランタイム解釈器を接続して動かす**: Scala 3 / TypeScript / JavaScript / Haskell / OCaml へコード抽出すると、`Prop`・`HoareIO`・性質はすべて 0 バイトに消去され、純粋な `IO` 木だけが残ります。あとはターゲット言語側で 15 行程度の解釈器を 1 つ書けば、実際の標準入出力・可変ストア・ネットワーク・DB と接続して実行できます。
+4. **証明は消去される**: `Prop`、`HoareIO`、性質はコンパイル時にすべて取り除かれ、`IO` の木を作る関数と実行する関数だけが残ります。実際の標準入出力やファイルを使うには、`main` を `AppIO` か [`Eff`](EFFECTS.md) で書きます。`tautic run` と `tautic compile` がそれを OS につなぎます。
 
 ---
 
@@ -165,113 +165,6 @@ def readSortAndPrint(count: Nat): IO[List[Nat]] = {
 ```
 
 性質 `readSortAndPrintOutputIsVerified` は、任意の入力リスト `items`・後続入力 `rest`・初期状態 `initState` に対して、**実際に出力ストリームへ書き出された列 `outputs`** が `IsSortedPermutation(items, outputs)`（昇順かつ要素多重集合の保存）を満たすことを公理 0 個で証明しています。
-
----
-
-## 抽出したコードを実ランタイムへ接続する
-
-`examples/VerifiedIO.taut` は 5 つのターゲットすべてへ抽出できます。
-
-```bash
-sbt "run extract examples/VerifiedIO.taut --target scala3 --module ExtractedVerifiedIO --strict --total"
-sbt "run extract examples/VerifiedIO.taut --target ts --module ExtractedVerifiedIO --strict --total"
-sbt "run extract examples/VerifiedIO.taut --target haskell --module VerifiedIO --strict --total"
-sbt "run extract examples/VerifiedIO.taut --target ocaml --module verified_io --strict --total"
-```
-
-`HoareIO`・`IOEquiv`・`Sorted`・`Le` および全性質は完全に消去されます。各ターゲット言語での実ランタイム解釈器は次の通りです。
-
-### Scala 3 ランタイム解釈器
-
-```scala
-import ExtractedVerifiedIO.*
-
-def runRealIO[A](
-  prog: IO[A],
-  readInt: () => Int,
-  printInt: Int => Unit,
-  getStore: () => Int,
-  putStore: Int => Unit
-): A = {
-  var cur: IO[A] = prog
-  while (true) {
-    cur match {
-      case IO.Pure(v) => return v
-      case IO.PrintNat(v, next) =>
-        printInt(fromNat(v))
-        cur = next
-      case IO.ReadNat(k) =>
-        cur = k(toNat(readInt()))
-      case IO.GetState(k) =>
-        cur = k(toNat(getStore()))
-      case IO.PutState(s, next) =>
-        putStore(fromNat(s))
-        cur = next
-    }
-  }
-  throw new AssertionError("unreachable")
-}
-```
-
-（`ExtractionSuite` の自動テストでは、抽出した Scala 3 コードとこの解釈器を `dotc` でコンパイルし、実際に JVM 上で実行して副作用の結果を検証しています。）
-
-### TypeScript / JavaScript ランタイム解釈器
-
-```ts
-export function runRealIO<A>(
-  prog: IO<A>,
-  readInt: () => number,
-  printInt: (n: number) => void,
-  getStore: () => number,
-  putStore: (s: number) => void
-): A {
-  let cur: IO<A> = prog;
-  while (true) {
-    switch (cur.tag) {
-      case "Pure":     return cur.value;
-      case "PrintNat": printInt(fromNat(cur.value)); cur = cur.next; break;
-      case "ReadNat":  cur = cur.cont(toNat(readInt())); break;
-      case "GetState": cur = cur.cont(toNat(getStore())); break;
-      case "PutState": putStore(fromNat(cur.newState)); cur = cur.next; break;
-    }
-  }
-}
-```
-
-### Haskell ランタイム解釈器（`P.IO`）
-
-```haskell
-import Data.IORef (IORef, readIORef, writeIORef)
-import qualified Prelude as P
-import VerifiedIO
-
-runRealIO :: IORef P.Int -> IO a -> P.IO a
-runRealIO stateRef prog = case prog of
-  IO_Pure v          -> P.pure v
-  IO_PrintNat v next -> P.print (fromNat v) P.>> runRealIO stateRef next
-  IO_ReadNat k       -> P.readLn P.>>= \n -> runRealIO stateRef (k (toNat n))
-  IO_GetState k      -> readIORef stateRef P.>>= \s -> runRealIO stateRef (k (toNat s))
-  IO_PutState s next -> writeIORef stateRef (fromNat s) P.>> runRealIO stateRef next
-```
-
-### OCaml ランタイム解釈器
-
-```ocaml
-let rec run_real_io (state_ref : int ref) (prog : 'a Verified_io.iO) : 'a =
-  match prog with
-  | IO_Pure v -> v
-  | IO_PrintNat (v, next) ->
-      Printf.printf "%d\n%!" (from_nat v);
-      run_real_io state_ref next
-  | IO_ReadNat k ->
-      let n = try int_of_string (read_line ()) with _ -> 0 in
-      run_real_io state_ref (k (to_nat n))
-  | IO_GetState k ->
-      run_real_io state_ref (k (to_nat !state_ref))
-  | IO_PutState (s, next) ->
-      state_ref := from_nat s;
-      run_real_io state_ref next
-```
 
 ---
 

@@ -45,7 +45,7 @@ java -jar dist/Main.jar Alice
 
 ひな形の `receiptForAlice` は標準出力が `Alice: 5000` の 1 行になることを証明する。引数なしでは `Total: 5000` と表示する。
 
-`run` と `compile` は引数を省略すると現在のディレクトリを使う。ディレクトリを指定すると、その直下の `tautic.toml` の `src` 内にある `Main.taut` と依存先を検査する。`strict` と `total` は明示的な `false` でのみ解除され、`--strict` と `--total` で再度有効にできる。`compile` の出力先は `out_dir` 内の `Main` にバックエンドの拡張子を付けたもので、`-o` が優先される。ファイルを直接指定した場合は従来どおり CLI フラグで検査を指定する。全ソースの検査と抽出には `build` を使う。
+`run` と `compile` は引数を省略すると現在のディレクトリを使う。ディレクトリを指定すると、その直下の `tautic.toml` の `src` 内にある `Main.taut` と依存先を検査する。`strict` と `total` は明示的な `false` でのみ解除され、`--strict` と `--total` で再度有効にできる。`compile` の出力先は `out_dir` 内の `Main` にバックエンドの拡張子を付けたもので、`-o` が優先される。ファイルを直接指定した場合は従来どおり CLI フラグで検査を指定する。全ソースの検査と `Main.taut` のコンパイルには `build` を使う。
 
 ### 入出力のテスト（開発版）
 
@@ -133,8 +133,7 @@ tautic = "0.1.10"
 strict = true
 total = true
 
-[extract]
-targets = ["scala3", "ts"]
+[build]
 out_dir = "dist"
 ```
 
@@ -173,13 +172,13 @@ shapes = { path = "../shapes" }
 
 保存先は `~/.tautic/packages`。`TAUTIC_PACKAGES` で変えられる。ダウンロードしたパッケージは `path` でディレクトリを参照できない。
 
-### 一括検証＆マルチ言語抽出（`tautic build`）
+### プロジェクトの検証とコンパイル（`tautic build`）
 
 ```bash
 tautic build
 ```
 
-`src` 配下の全 `.taut` ファイルを `strict` / `total` 設定に従って検証し、`dist/<target>/<Module>.<ext>`（`scala3`, `ts`, `js`, `haskell`, `ocaml`）へ本番コードを自動出力します。`--json` を付けると機械可読なビルドレポートを出力します。
+`src` 配下の全 `.taut` ファイルを `strict` / `total` 設定に従って検証します。`src/Main.taut` に `main` があれば、続けてプログラムを `dist/Main` にコンパイルします。出力の種類は [`tautic compile`](NATIVE_AND_MODEL_CHECKING.md) と同じ方法で選びます。`main` のないプロジェクトは検証だけします。出力先は `[build]` の `out_dir` で変えられます。`--json` を付けると機械可読なビルドレポートを出力します。
 
 ビルド、監視、検証、エディタの検索では、探索先の下にある `target`、`dist`、`.git`、`.bloop`、`.metals`、`.idea`、`node_modules` を除外します。明示的に指定した探索先は、ビルド用ディレクトリの中でも検査します。CI でパスの指定ミスを検出できるように、ソースが 0 件の場合は `build` と `verify-project` が失敗します。
 

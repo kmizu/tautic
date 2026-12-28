@@ -21,7 +21,7 @@ object VerifiedContracts {
     if (a <= b) { b } else { a }
   }
 
-  // Function with a `requires` precondition (erased to 0 bytes at code extraction!)
+  // Function with a `requires` precondition (erased to 0 bytes by the compiler!)
   def addBonus(score: Nat, bonus: Nat): Nat
     requires (Le(1, bonus))
     ensures (res => Lt(score, res)) = {

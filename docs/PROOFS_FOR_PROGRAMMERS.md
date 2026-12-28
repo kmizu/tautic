@@ -133,7 +133,7 @@ In `stdlib/WellFounded.taut`, proving the helper property `lengthFilterLe` (`len
 
 In `stdlib/Vec.taut`, `vecHead` requires a vector of length `Nat.Succ(n)`. Because the empty `Vec.Nil` branch is provably unreachable, callers never unwrap an `Option` or risk an out-of-bounds exception at runtime.
 
-### 3.4 Zero-Overhead Verified Code Extraction (`Subset` and `Prop` Erasure)
+### 3.4 Zero-Overhead Verified Code (`Subset` and `Prop` Erasure)
 
 In `stdlib/Sorting.taut`, `sortVerified` bundles the sorted list with a proof of both sortedness and element-count preservation inside `Subset`:
 
@@ -143,10 +143,10 @@ def sortVerified(items: List[Nat]):
   Subset[List[Nat], (output: List[Nat]) => IsSortedPermutation(items, output)]
 ```
 
-When extracted to Scala 3, TypeScript, JavaScript, Haskell, or OCaml, every `Prop` type and proof field vanishes completely:
+In the compiled program every `Prop` type and proof field is gone. It works like this:
 
 ```scala
-// Extracted Scala 3 output (proof field erased to 0 bytes)
+// What is left after erasure (the proof field is gone)
 enum Subset[Domain] {
   case Mk(value: Domain)
 }
@@ -164,13 +164,13 @@ Proofs act as **compile-time verification artifacts that leave zero runtime over
 
 Not every function in an application needs a proof. Tautic separates three levels cleanly:
 
-| Construct | Typical Use | Termination Checked | Callable from Properties | Extracted Output |
+| Construct | Typical Use | Termination Checked | Callable from Properties | Compiled Output |
 |---|---|---|---|---|
 | Total `def` / `mutual` | Core data structures and pure logic | Yes (structural) | Yes | Normal functions |
 | `def ... termination_by { ... }` | `divNat`, `gcd`, `quickSort`, custom measures | Yes (`Acc`, erased) | Yes | Normal functions (no `Acc`) |
 | `partial def` | Unbounded loops, unknown termination, boundary code | No (type & exhaustiveness checked) | No (`K031` isolation) | Normal functions (listed in manifest) |
 
-A pragmatic architecture verifies core invariants and algorithms with total `def` / `termination_by`, and isolates unbounded or boundary computations in `partial def` or the extracted host language.
+A pragmatic architecture verifies core invariants and algorithms with total `def` / `termination_by`, and isolates unbounded or boundary computations in `partial def`.
 
 ---
 

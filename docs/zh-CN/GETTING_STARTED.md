@@ -2,7 +2,7 @@
 
 > **第一次接触 Tautic？** 建议先跟着[入门之旅（最初的 15 分钟）](TUTORIAL.md)运行 `examples/BeginnerTour.taut`，编写 `@ground` 契约和 `machine` 状态机，并启动一个 HTTP API，然后再阅读下面的完整说明。
 
-**Tautic** 是一个依赖类型的程序验证器，采用不依赖缩进的 **Scala 3 花括号语法**。你可以编写函数式程序，证明由小巧的**可信内核**检查的性质，再提取出擦除了证明的 **Scala 3**、**TypeScript**、**JavaScript**、**Haskell** 或 **OCaml** 代码，运行时没有任何证明开销。
+**Tautic** 是一个依赖类型的程序验证器，采用不依赖缩进的 **Scala 3 花括号语法**。你可以编写函数式程序，证明由小巧的**可信内核**检查的性质，再编译为**本机可执行文件**、**JAR** 或 **WebAssembly**。证明会被擦除，运行时没有任何开销。
 
 只要对 Scala、TypeScript、Rust 或 Haskell 有基本了解，就可以开始使用。
 
@@ -64,7 +64,6 @@ sbt "run studio"
 - 公理使用情况报告（显示是否达到零公理的严格验证）
 - 查看证明中的洞（`?hole`），显示目标并给出策略建议
 - 带分支的交互式证明树，可逐步推进，也可回退
-- 代码提取面板，支持 Scala 3、TypeScript、JavaScript、Haskell 和 OCaml
 
 ## 2. 数据类型与函数
 
@@ -156,12 +155,13 @@ property helpMe(left: Nat, right: Nat): left + right === right + left = by {
 
 运行 `sbt "run goals yourfile.taut"`（或在 Studio 中按 `Ctrl+Enter`），就能查看当前的局部假设、归一化后的目标 `⊢ ...` 和候选策略。
 
-## 5. 提取验证过的代码
+## 5. 编译验证过的程序
 
-`Prop` 中的一切（性质、`===`、`Sorted`、`Le`、`And`、`Or`）都是编译期的证据，提取时会被完全擦除：
+`Prop` 中的一切（性质、`===`、`Sorted`、`Le`、`And`、`Or`）都是编译期的证据，编译时会被完全擦除：
 
 ```bash
-sbt "run extract stdlib/Sorting.taut --target scala3 --module VerifiedSorting --strict"
+sbt "run compile examples/HelloApp.taut -o build/hello --strict"
+./build/hello
 ```
 
 `--strict` 选项确保整个依赖链中没有任何公理，也没有任何 `sorry` 占位。

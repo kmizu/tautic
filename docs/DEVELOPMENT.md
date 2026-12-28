@@ -27,7 +27,7 @@ The sbt project `root` depends on `kernel`. The kernel compiles against the Scal
 | `tactic` | Tactics and proof search |
 | `own` | The [ownership check](OWNERSHIP.md) |
 | `backend` | Output for LLVM, C and the JVM |
-| `extract` | Erasure of proofs, and Scala, TypeScript, JavaScript, Haskell and OCaml output |
+| `extract` | Erasure of proofs, and the Scala code that the JVM output compiles |
 | `lsp` | The language server |
 | `ai`, `ui` | The MCP and proof servers for AI agents, the REPL and Tautic Studio |
 | `/stdlib/`, `/examples/` | The standard library and the [examples](EXAMPLES.md) |

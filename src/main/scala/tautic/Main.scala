@@ -5,7 +5,6 @@ import java.nio.file.{Files, Path, Paths}
 import scala.util.Try
 import tautic.ai.{Guide, McpServer, ProofSessionServer, Repl}
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
 import tautic.kernel.Pretty
 import tautic.lsp.LspServer
 import tautic.runtime.{HostOps, Runner, RuntimeHost, WebServer}
@@ -94,7 +93,6 @@ object Main {
       case "synth"                => runSynth(cleanArgs.drop(1), searchPaths)
       case "goals"                => runGoals(cleanArgs.drop(1), searchPaths)
       case "verify-project"       => runVerifyProject(cleanArgs.drop(1), searchPaths)
-      case "extract"              => runExtract(cleanArgs.drop(1), searchPaths)
       case "doc"                  => runDoc(cleanArgs.drop(1), searchPaths)
       case "search"               => runSearch(cleanArgs.drop(1), searchPaths)
       case "lsp"                  => new LspServer(searchPaths).runStdio()
@@ -162,7 +160,7 @@ object Main {
          |  tautic init [dir] [--name Name]     Scaffold a new Tautic project (tautic.toml, src/Main.taut, CI workflow)
          |  tautic add <git url|dir> [--tag v1.2.0|--rev commit] [--name Name]  Add a package to tautic.toml and download it
          |  tautic fetch [dir] [--json]         Download the packages in tautic.toml and record exact versions in tautic.lock
-         |  tautic build [dir] [--json]         Verify and extract all targets configured in tautic.toml
+         |  tautic build [dir] [--json]         Verify every file of a project and compile its src/Main.taut
          |  tautic test [file.taut|project] [--strict] [--total] [--json]  Execute sibling .test.json scenarios in memory
          |  tautic watch [path] [--strict]      Watch .taut files and re-verify live on save
          |  tautic surface <file.taut> [--json]
@@ -171,7 +169,6 @@ object Main {
          |  tautic own <path...> [--signatures] [--api] [--json]  Check that run-time values have one owner
          |  tautic synth <file.taut> [--json]      Synthesize verified proofs for ?holes (or refute with counterexamples)
          |  tautic verify-project [dir] [--strict [--classical]] [--total] [--json] [--format text|json|sarif|junit]
-         |  tautic extract <file.taut> [--target scala3|ts|js|haskell|ocaml] [--module Name] [--out <path>] [--strict] [--total] [--json]
          |  tautic doc <file.taut> [--out <path>]  Generate Markdown API & specification documentation
          |  tautic goals <file.taut> [--json]      Inspect open ?holes with goal states and tactic suggestions
          |  tautic search <file.taut> <query> [--json]
@@ -599,11 +596,12 @@ object Main {
         f.warningLines.foreach(line => println(s"         $line"))
       }
       if (report.artifacts.nonEmpty) {
-        println("\nExtracted artifacts:")
+        println("\nCompiled:")
         for (a <- report.artifacts) {
           println(s"  -> [${a.target}] ${a.outputPath}")
         }
       }
+      report.error.foreach(message => println(s"\n${message.stripTrailing}"))
       println(s"\nBuild status: ${if (report.ok) "SUCCEEDED" else "FAILED"}")
     }
     if (!report.ok) sys.exit(1)
@@ -645,7 +643,7 @@ object Main {
     val server = StudioServer.start(port, searchPaths)
     println("==================================================================")
     println(s"  Tautic Studio is running at: ${server.url}")
-    println("  Features: Live Kernel Infoview | Interactive Proof Tree | Code Extractor | Kindful Docs")
+    println("  Features: Live Kernel Infoview | Interactive Proof Tree | Kindful Docs")
     println("  Press Ctrl+C to stop.")
     println("==================================================================")
     Runtime.getRuntime.addShutdownHook(new Thread(() => server.stop()))
@@ -884,70 +882,6 @@ object Main {
           }
         }
         if (failed) sys.exit(1)
-    }
-  }
-
-  private def runExtract(args: Array[String], searchPaths: List[Path]): Unit = {
-    val jsonMode = args.contains("--json")
-    val strictMode = args.contains("--strict")
-    val totalMode = args.contains("--total")
-
-    val target = flagValue(args, "--target").getOrElse("scala3").toLowerCase
-    val moduleName = flagValue(args, "--module").getOrElse("ExtractedTautic")
-    val outPathOpt = flagValue(args, "--out").map(Paths.get(_))
-    val pos = positionalArgs(args, Set("--target", "--module", "--out"))
-
-    val filePath = pos.headOption.map(Paths.get(_)).getOrElse {
-      System.err.println("Error: 'extract' requires a source file path")
-      sys.exit(1)
-    }
-
-    val initialEnv = ElabEnv(searchPaths = searchPaths)
-
-    Elaborator.checkFile(filePath, initialEnv) match {
-      case Left(diag) =>
-        if (jsonMode) {
-          println(Json.obj("ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(List(diag.toJson))).pretty)
-        } else {
-          System.err.print(formatDiagnostic(diag))
-        }
-        sys.exit(1)
-
-      case Right(env) =>
-        Erasure.extract(env, Erasure.ExtractionOptions(moduleName, requireAxiomFree = strictMode, requireTotal = totalMode, classical = args.contains("--classical"))) match {
-          case Left(err) =>
-            if (jsonMode) {
-              println(Json.obj("ok" -> Json.Bool(false), "error" -> Json.Str(err)).pretty)
-            } else {
-              System.err.println(s"Extraction error: $err")
-            }
-            sys.exit(1)
-
-          case Right(module) =>
-            val code = target match {
-              case "ts" | "typescript" => TsEmitter.emit(module)
-              case "js" | "javascript" => JsEmitter.emit(module)
-              case "hs" | "haskell"    => HaskellEmitter.emit(module)
-              case "ml" | "ocaml"      => OCamlEmitter.emit(module)
-              case _                   => Scala3Emitter.emit(module)
-            }
-            outPathOpt match {
-              case Some(outPath) =>
-                Option(outPath.toAbsolutePath.getParent).foreach(Files.createDirectories(_))
-                Files.writeString(outPath, code)
-                if (jsonMode) {
-                  println(Json.obj("ok" -> Json.Bool(true), "outputPath" -> Json.Str(outPath.toString), "manifest" -> module.manifest.toJson).pretty)
-                } else {
-                  println(s"Extracted verified $target code to '$outPath' (axiom-free: ${module.manifest.isAxiomFree})")
-                }
-              case None =>
-                if (jsonMode) {
-                  println(Json.obj("ok" -> Json.Bool(true), "target" -> Json.Str(target), "code" -> Json.Str(code), "manifest" -> module.manifest.toJson).pretty)
-                } else {
-                  print(code)
-                }
-            }
-        }
     }
   }
 

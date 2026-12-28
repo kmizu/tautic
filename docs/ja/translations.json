@@ -3,7 +3,7 @@
     "efef2b5ddb5e3b04",
     "960bab17420fa2b4",
     "96e95b200e076b55",
-    "77379330153d1f30",
+    "a4ffe4495f97329e",
     "081812619653d320"
   ],
   "AI_NATIVE.md": [
@@ -12,24 +12,24 @@
     "27e0e477609086a2",
     "a65898ce16c6229e",
     "c02c23ccb9c5e32f",
-    "33f59865b24b03d2",
-    "05310395f9e7130a"
+    "e15a03c5b9390c2d",
+    "2be46471123b493d"
   ],
   "AI_PROTOCOL.md": [
     "1adb58ff50eab9af",
     "5a3753b10de7331a",
-    "ad2eaef0011d6528"
+    "b13fd6d2c254c1fa"
   ],
   "COC_CIC.md": [
     "5989e2dcb2e9e8f0",
     "1718fff27be217d0",
     "933b22f20202ceb3",
-    "59d2871c1468f668",
+    "0025077710fad14e",
     "1d52b9badea004a9",
     "e366e94fee1b73fc",
     "ff74f326441df756",
-    "fe8f29d918a43ce1",
-    "79f04061fe270598",
+    "74fcb61d08a4c472",
+    "16afb2f74cfb1d3e",
     "74581b457f5a65f2",
     "fd41d548466a15b0"
   ],
@@ -46,13 +46,13 @@
     "918d47f862e16427"
   ],
   "CONTRACTS.md": [
-    "2daed971a5dbb624",
-    "a53738794eb64b99",
-    "643e81e74933a114",
-    "2dc31bb5e50535c7",
+    "80cf84741c9d9588",
+    "6c32622ef9db0f8a",
+    "abc2d2e610406ef8",
+    "ebab51cf4fe597a3",
     "bd52236c017cba2d",
-    "a739e245aaa4ba9c",
-    "e62ba71e00681ccc",
+    "29fdbc2dacaf638d",
+    "69c04930b0676f7d",
     "e264936163418349",
     "930286de1b880294"
   ],
@@ -61,7 +61,7 @@
     "ac59f9b487feddd5",
     "78ca187e04c26d71",
     "3d6508fc46ff3eb1",
-    "c77c253dbd7b18e9",
+    "7cb8ab884727032b",
     "a5737f77a33f1947"
   ],
   "DATA_LIBRARY.md": [
@@ -73,7 +73,7 @@
   "DEVELOPMENT.md": [
     "ca1b48e41d19019f",
     "68c1b0ba92a85fd8",
-    "d356a79d10c2ed86",
+    "9717926f57079c13",
     "33905b1729a08e28"
   ],
   "EDITORS.md": [
@@ -93,7 +93,7 @@
   "EFFECTS.md": [
     "365a04e05830a6b9",
     "ca7c0130a0b6f5fa",
-    "4b9210b283422e40",
+    "40b223354dee3fa2",
     "90dadf4233d08aee",
     "8932acfe1ec944fd",
     "42adfb911a0b085e",
@@ -105,42 +105,39 @@
     "94713c9c6bd73bf5",
     "e6b563b83d87de22"
   ],
+  "ERASURE.md": [
+    "657934f621ff389b",
+    "6259267542df31cc",
+    "687d5b7a311387fb"
+  ],
   "EXAMPLES.md": [
     "2b9a469d4ce4b0e2",
     "dbf38641b0da2dcd",
-    "9e6e346385e7bd69",
+    "2bd9d072c2fde9c4",
     "f170ce8c9094830d",
     "1a32fc0b4c292d4d",
     "32bf3d30c66928b1"
   ],
-  "EXTRACTION.md": [
-    "6cafdf64ad3c962b",
-    "ec003530727a06ac",
-    "5f1dbc312b570a51",
-    "670eda61f822eea4",
-    "c3955643359d9268"
-  ],
   "GETTING_STARTED.md": [
-    "f022c1f89144cc7e",
-    "248a09e21636689d",
+    "23cf0f7905407b37",
+    "f66c06c21d7e20b1",
     "1904b2349099d47c",
     "7f5271d1c6c91f23",
     "d1b054472cf65bac",
-    "83d441a4634ccd4d",
+    "1032f40912345aae",
     "15bc3881c9a3778f"
   ],
   "IO_VERIFICATION.md": [
     "3606b71a0e52ce06",
-    "166492525d21c9c2",
+    "788c1cd1aaafe720",
     "4315652e7e255686",
     "eacfc6c7064c9f2b",
-    "50d832460757f7e8",
     "73334dc57a26a324"
   ],
   "KERNEL.md": [
     "fa420ca14a207e2d",
     "d6c05651557bcf95",
-    "4072e8c04d13ba11"
+    "f9aa05625649904a"
   ],
   "LANGUAGE.md": [
     "79167bd0af0534b9",
@@ -149,9 +146,9 @@
     "ae61763e16c9a112",
     "71cec1840e0379c6",
     "6bd04347acf018e4",
-    "e3222ac6e7263e2a",
+    "e21092666f610259",
     "6b40637b4759878d",
-    "a7ca9f7c7222a59d",
+    "369258af6bd8ffba",
     "860a6ca2f5486e3c",
     "084c3412793bcbe8"
   ],
@@ -168,13 +165,13 @@
   ],
   "NATIVE_AND_MODEL_CHECKING.md": [
     "c4de76672e09e26a",
-    "0ac94616719c6857",
+    "818dc2a19b71fb53",
     "ebf9c0d58b0307b8",
     "b0077229dd0813c8",
     "243e0f1cbc9184d8"
   ],
   "OWNERSHIP.md": [
-    "07f8325220b81f2b",
+    "57254bcb657f0b4f",
     "fcbbb71870152879",
     "eb1502664df5a527",
     "cd22cae912699ffa",
@@ -185,8 +182,8 @@
     "8a6f8aa28116bdd2",
     "1072cf56af37d057",
     "4350ffef847e9bb9",
-    "4aa310294006a0b7",
-    "a33b7b3e8506be28",
+    "fa29bbf2dbcfe9c3",
+    "ca297b463847f013",
     "fd9170f71a6431be"
   ],
   "REFERENCE.md": [
@@ -222,21 +219,21 @@
   "TOOLING.md": [
     "c8f5874ac4e50a58",
     "0a807a996cc8d705",
-    "2e3ae9cd82595626",
+    "a6dac67a2d8cc877",
     "a31f14a5081dce17",
     "abf73713243e3853",
     "142bdad7d6f38231",
     "e1f1abe0cd207b53"
   ],
   "TROUBLESHOOTING.md": [
-    "fac708be86870224",
+    "0afe7dd3c5144897",
     "bca73f2fa9fc9898",
     "46ca65cd3f21a093",
     "dd1896aa88421fcf",
-    "cb5dc0bab0c0a375",
+    "e7118320455043d4",
     "57ea3ff4f9bd4032",
     "0e97f880033bce7a",
-    "7b8aac04191a214f",
+    "ffdba984985d3e8b",
     "9764516adf1627fc",
     "cb21ec8d63e25da6",
     "587ddbc80264e06d",
@@ -254,12 +251,12 @@
     "60bd6d9506a34866",
     "988837ff74fe805f",
     "5d5b7f178294aabb",
-    "a04ca5432827aaf2",
+    "0677788bcc4e5b8f",
     "d9176c9811eacfd0"
   ],
   "WEB_APPS.md": [
     "7cb2f4134fe8d8f4",
-    "3693b702ee7240f9",
+    "643b3ff62d556c6b",
     "25f971abc2075aee",
     "da667a90f9099dcf",
     "87ba99472e64a33a",

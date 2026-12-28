@@ -2,7 +2,7 @@
 
 > **É sua primeira vez com o Tautic?** Comece pelo [tour para iniciantes (seus primeiros 15 minutos)](TUTORIAL.md): você vai executar `examples/BeginnerTour.taut`, escrever contratos `@ground` e máquinas de estados com `machine` e colocar uma API HTTP no ar. Depois, volte para este guia mais completo.
 
-**Tautic** é um verificador de programas com tipos dependentes que usa a **sintaxe com chaves do Scala 3**, sem depender da indentação. Você escreve programas funcionais, prova propriedades conferidas por um pequeno **núcleo confiável** e extrai código **Scala 3**, **TypeScript**, **JavaScript**, **Haskell** ou **OCaml** sem as provas, que não têm nenhum custo em tempo de execução.
+**Tautic** é um verificador de programas com tipos dependentes que usa a **sintaxe com chaves do Scala 3**, sem depender da indentação. Você escreve programas funcionais, prova propriedades conferidas por um pequeno **núcleo confiável** e os compila para um **executável nativo**, um **JAR** ou **WebAssembly**. As provas são apagadas e não têm nenhum custo em tempo de execução.
 
 Conhecimentos básicos de Scala, TypeScript, Rust ou Haskell são suficientes para começar.
 
@@ -64,7 +64,6 @@ Abra `http://localhost:8080` no navegador. O Studio oferece:
 - Um relatório do uso de axiomas (mostra se a verificação estrita sem axiomas foi atendida)
 - Inspeção das lacunas de uma prova (`?hole`), com os objetivos e sugestões de táticas
 - Uma árvore de prova interativa com ramificações, para avançar passo a passo e voltar atrás
-- Um painel de extração de código para Scala 3, TypeScript, JavaScript, Haskell e OCaml
 
 ## 2. Tipos de dados e funções
 
@@ -156,12 +155,13 @@ property helpMe(left: Nat, right: Nat): left + right === right + left = by {
 
 Execute `sbt "run goals yourfile.taut"` (ou pressione `Ctrl+Enter` no Studio) para ver as hipóteses locais, o objetivo normalizado `⊢ ...` e as táticas candidatas.
 
-## 5. Extraia código verificado
+## 5. Compile um programa verificado
 
-Tudo o que pertence a `Prop` (propriedades, `===`, `Sorted`, `Le`, `And`, `Or`) é evidência de tempo de compilação e é totalmente apagado na extração:
+Tudo o que pertence a `Prop` (propriedades, `===`, `Sorted`, `Le`, `And`, `Or`) é evidência de tempo de compilação e é totalmente apagado na compilação:
 
 ```bash
-sbt "run extract stdlib/Sorting.taut --target scala3 --module VerifiedSorting --strict"
+sbt "run compile examples/HelloApp.taut -o build/hello --strict"
+./build/hello
 ```
 
 A opção `--strict` garante que não haja nenhum axioma nem nenhum `sorry` em toda a cadeia de dependências.

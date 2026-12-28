@@ -1,4 +1,4 @@
-// VerifiedSort.taut — Verified insertion sort ready for Scala 3 / TypeScript extraction
+// VerifiedSort.taut — Verified insertion sort
 import Prelude.*
 import Nat.*
 import List.*

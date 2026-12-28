@@ -167,7 +167,7 @@ class AiNativeLangSuite extends FunSuite {
     checkOk("VerifyBlockTest.taut", src)
   }
 
-  test("machine construct synthesizes LTL safety proofs and erases all proofs across all 5 extraction targets") {
+  test("machine construct synthesizes LTL safety proofs and erases all proofs") {
     val src =
       """object MachineExtractTest {
         |  import Prelude.*
@@ -221,10 +221,7 @@ class AiNativeLangSuite extends FunSuite {
 
     val targets = List(
       "Scala3" -> Scala3Emitter.emit(extracted),
-      "TypeScript" -> TsEmitter.emit(extracted),
-      "JavaScript" -> JsEmitter.emit(extracted),
-      "Haskell" -> HaskellEmitter.emit(extracted),
-      "OCaml" -> OCamlEmitter.emit(extracted)
+      "C" -> tautic.backend.CNativeEmitter.emit(extracted)
     )
     for ((targetName, code) <- targets) {
       val lower = code.toLowerCase

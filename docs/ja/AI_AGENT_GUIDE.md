@@ -96,10 +96,10 @@ sbt "run serve"
    {"id": 5, "method": "getProofTrace", "params": {"stateId": 7}}
    ```
 
-### ステップ 5: 厳密モードでのコード抽出
+### ステップ 5: コンパイル
 
-```json
-{"id": 6, "method": "extract", "params": {"target": "scala3", "moduleName": "VerifiedApp", "requireAxiomFree": true}}
+```bash
+tautic compile VerifiedApp.taut -o build/app --strict --json
 ```
 
 ## シェル型エージェント向け CLI（`--json` / `--format ai`）

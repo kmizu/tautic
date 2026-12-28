@@ -1,6 +1,6 @@
 # AI プログラマのための検証言語設計（AI ネイティブ機能）
 
-Tautic はもともと、小さな Calculus of Inductive Constructions（CIC）信頼カーネルに支えられた Scala 3 風プログラム検証器として設計されました。公理 0、厳密正性、停止性検査、抽出時の完全消去といった健全性の基盤はそのままに、**AI 自身がコード・仕様・検証を書くときに直面する 6 つのボトルネック**を言語設計そのもので解消しています。
+Tautic はもともと、小さな Calculus of Inductive Constructions（CIC）信頼カーネルに支えられた Scala 3 風プログラム検証器として設計されました。公理 0、厳密正性、停止性検査、コンパイル時の完全消去といった健全性の基盤はそのままに、**AI 自身がコード・仕様・検証を書くときに直面する 6 つのボトルネック**を言語設計そのもので解消しています。
 
 1. **ゴール展開によるコンテキスト爆発**: 補助関数を展開すると巨大な `match` / `fix` AST でコンテキストがあふれ、逆に `@opaque` にすると手動で仕様名を渡さない限り性質が使えなくなる問題。
 2. **誤った仕様に対する無駄な探索**: オフバイワン等のバグを含んだ偽の性質に対し、通常の検証器はタイムアウトや抽象的なエラーまで探索を続けてしまい、AI に原因が伝わらない問題。
@@ -161,7 +161,7 @@ machine Vault {
 - `enum Vault_Action`、`Vault_step(action, state)`、`Vault_step_preserves`
 - `Vault_run(actions, state)`、`Vault_run_preserves`、および任意の操作列に対して全到達状態で `Vault_Inv` が成り立つ **LTL 安全性仕様 `Vault_always_valid`**
 
-生成された `_Inv`・`_init_valid`・`_preserves`・`_always_valid` は `Prop` / `property` として検証され、Scala 3 / TypeScript / JavaScript / Haskell / OCaml へのコード抽出時には **完全に消去（実行時オーバーヘッド 0 バイト）** されます。
+生成された `_Inv`・`_init_valid`・`_preserves`・`_always_valid` は `Prop` / `property` として検証され、コンパイル時に **完全に消去（実行時オーバーヘッド 0 バイト）** されます。
 
 ---
 
@@ -200,7 +200,7 @@ tautic serve-machine examples/AiNativeShowcase.taut Vault --port 8080 --strict
 
 ### ProofSession RPC 追加メソッド
 
-`tautic serve` の既存メソッド（`loadFile` / `loadSource` / `startProof` / `step` / `batchStep` / `proveGoal` / `suggest` / `extract`）に加え、次の 6 メソッドを利用できます。
+`tautic serve` の既存メソッド（`loadFile` / `loadSource` / `startProof` / `step` / `batchStep` / `proveGoal` / `suggest`）に加え、次の 6 メソッドを利用できます。
 
 - `falsify`: `{"statement": "..."}` または `{"stateId": 1}` — 偽の仕様に対して即座に `{"refuted": true, "counterexample": ...}` を返します。
 - `autoVerify`: `{"stateId": 1}` — 現在の証明状態に `tacticAutoVerify` を適用し、合成された証明項を信頼カーネルで即座に検証します。

@@ -4,8 +4,8 @@ import java.nio.file.{Files, Path, Paths}
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import scala.collection.mutable
+import tautic.backend.NativeCompiler
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
 import tautic.util.{Diagnostic, Json, Span}
 
 final case class ProjectConfig(
@@ -13,7 +13,6 @@ final case class ProjectConfig(
   srcDir: String = "src",
   strict: Boolean = true,
   total: Boolean = true,
-  extractTargets: List[String] = List("scala3"),
   outDir: String = "dist",
   extraSearchPaths: List[String] = Nil,
   /** Let a strict check accept the axioms of `Classical`. */
@@ -68,9 +67,11 @@ final case class BuildReport(
   config: ProjectConfig,
   checkedFiles: List[FileCheckOutcome],
   artifacts: List[BuildArtifact],
-  ok: Boolean
+  ok: Boolean,
+  /** Why the program did not compile, although every file is verified. */
+  error: Option[String] = None
 ) {
-  def toJson: Json = Json.obj(
+  def toJson: Json = Json.Obj(List(
     "ok" -> Json.Bool(ok),
     "project" -> Json.Str(config.name),
     "files" -> Json.Arr(checkedFiles.map { f =>
@@ -90,7 +91,7 @@ final case class BuildReport(
         "output" -> Json.Str(a.outputPath.toString)
       )
     })
-  )
+  ) ++ error.map("error" -> Json.Str(_)))
 }
 
 object ProjectTooling {
@@ -179,8 +180,7 @@ object ProjectTooling {
               case ("project" | "", "classical")  => cfg = cfg.copy(classical = rawVal.equalsIgnoreCase("true"))
               case ("project" | "", "tautic")     => cfg = cfg.copy(tautic = Some(unquote(rawVal)))
               case ("project" | "", "paths")      => cfg = cfg.copy(extraSearchPaths = parseStringList(rawVal))
-              case ("extract", "targets")         => cfg = cfg.copy(extractTargets = parseStringList(rawVal).map(_.toLowerCase))
-              case ("extract", "out_dir" | "out") => cfg = cfg.copy(outDir = unquote(rawVal))
+              case ("build", "out_dir" | "out")   => cfg = cfg.copy(outDir = unquote(rawVal))
               case _                              => ()
             }
           }
@@ -240,8 +240,7 @@ object ProjectTooling {
          |strict = true
          |total = true
          |
-         |[extract]
-         |targets = ["scala3", "ts"]
+         |[build]
          |out_dir = "dist"
          |""".stripMargin
 
@@ -389,7 +388,7 @@ object ProjectTooling {
     }
   }
 
-  /** Verify all project files and extract to all targets configured in `tautic.toml`. */
+  /** Verify all project files and compile the `main` of `Main.taut`, if there is one, to `out_dir`. */
   def buildProject(
     projectDir: Path,
     explicitStdlib: Option[Path] = None
@@ -409,6 +408,8 @@ object ProjectTooling {
     val outcomes = mutable.ListBuffer.empty[FileCheckOutcome]
     val artifacts = mutable.ListBuffer.empty[BuildArtifact]
     var allOk = true
+    val entry = srcRoot.resolve("Main.taut")
+    var hasMain = false
 
     for (file <- files) {
       val started = System.nanoTime()
@@ -438,35 +439,19 @@ object ProjectTooling {
             diagnostics = env.warnings,
             elapsedMs = elapsedMs
           )
-          if (ok) {
-            val baseName = file.getFileName.toString.stripSuffix(".taut")
-            val modName = baseName.replaceAll("[^A-Za-z0-9_]", "_")
-            Erasure.extract(
-              env,
-              Erasure.ExtractionOptions(moduleName = modName, requireAxiomFree = cfg.strict, requireTotal = cfg.total, classical = cfg.classical)
-            ) match {
-              case Right(extracted) =>
-                for (target <- cfg.extractTargets) {
-                  val (ext, code) = target match {
-                    case "ts" | "typescript" => ("ts", TsEmitter.emit(extracted))
-                    case "js" | "javascript" => ("js", JsEmitter.emit(extracted))
-                    case "hs" | "haskell"    => ("hs", HaskellEmitter.emit(extracted))
-                    case "ml" | "ocaml"      => ("ml", OCamlEmitter.emit(extracted))
-                    case _                   => ("scala", Scala3Emitter.emit(extracted))
-                  }
-                  val outFile = absDir.resolve(cfg.outDir).resolve(target).resolve(s"$modName.$ext")
-                  Files.createDirectories(outFile.getParent)
-                  Files.writeString(outFile, code)
-                  artifacts += BuildArtifact(file, target, outFile)
-                }
-              case Left(_) =>
-                allOk = false
-            }
-          }
+          if (file == entry) hasMain = env.declared.defs.contains("main")
       }
     }
 
-    BuildReport(cfg, outcomes.toList, artifacts.toList, allOk && files.nonEmpty)
+    if (allOk && hasMain)
+      NativeCompiler.compile(entry, searchPaths, absDir.resolve(cfg.outDir).resolve("Main"), strict = cfg.strict, total = cfg.total,
+          classical = cfg.classical) match {
+        case Right(compiled) => artifacts += BuildArtifact(entry, compiled.backendUsed, compiled.outputPath)
+        case Left(message) =>
+          return BuildReport(cfg, outcomes.toList, Nil, ok = false, error = Some(message))
+      }
+
+    BuildReport(cfg, outcomes.toList, artifacts.toList, allOk)
   }
 
   /** Watch `.taut` files and re-verify automatically on save (fast, in-JVM, 0 dependencies). */

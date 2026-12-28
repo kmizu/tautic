@@ -84,7 +84,7 @@ An error code of the C function is a normal result. The program has to check it.
 
 `--backend llvm` links the library, so it needs the development files, such as the package `libsqlite3-dev`. Name other folders in `LIBRARY_PATH`, or in `LIB` on Windows. A function that does not exist is an error of the linker.
 
-`--backend native`, `c` and `wasm`, and the extraction to other languages, do not support `foreign`.
+`--backend native`, `c` and `wasm` do not support `foreign`.
 
 ## What the proofs cover
 

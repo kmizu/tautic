@@ -2,7 +2,7 @@
 
 > **Neu bei Tautic?** Beginnen Sie mit der [Einsteigertour (Ihre ersten 15 Minuten)](TUTORIAL.md). Dort führen Sie `examples/BeginnerTour.taut` aus, schreiben `@ground`-Verträge und Zustandsautomaten mit `machine` und starten eine HTTP-API. Danach lohnt sich diese ausführlichere Anleitung.
 
-**Tautic** ist ein Programmverifizierer mit abhängigen Typen und der **Klammersyntax von Scala 3**, unabhängig von Einrückungen. Sie schreiben funktionale Programme, beweisen Eigenschaften, die ein kleiner **vertrauenswürdiger Kernel** prüft, und extrahieren **Scala-3-**, **TypeScript-**, **JavaScript-**, **Haskell-** oder **OCaml**-Code, aus dem die Beweise entfernt sind. Zur Laufzeit verursachen sie keinen Mehraufwand.
+**Tautic** ist ein Programmverifizierer mit abhängigen Typen und der **Klammersyntax von Scala 3**, unabhängig von Einrückungen. Sie schreiben funktionale Programme, beweisen Eigenschaften, die ein kleiner **vertrauenswürdiger Kernel** prüft, und kompilieren sie zu einer **nativen ausführbaren Datei**, einem **JAR** oder **WebAssembly**. Die Beweise werden dabei entfernt und verursachen zur Laufzeit keinen Mehraufwand.
 
 Grundkenntnisse in Scala, TypeScript, Rust oder Haskell genügen für den Einstieg.
 
@@ -64,7 +64,6 @@ sbt "run studio"
 - eine Übersicht über verwendete Axiome (zeigt, ob die strenge Prüfung ohne Axiome bestanden ist)
 - die Anzeige von Beweislücken (`?hole`) mit Zielen und Vorschlägen für Taktiken
 - einen verzweigten interaktiven Beweisbaum, in dem Sie schrittweise vor- und zurückgehen können
-- einen Bereich zur Code-Extraktion für Scala 3, TypeScript, JavaScript, Haskell und OCaml
 
 ## 2. Datentypen und Funktionen
 
@@ -156,12 +155,13 @@ property helpMe(left: Nat, right: Nat): left + right === right + left = by {
 
 Mit `sbt "run goals yourfile.taut"` (oder `Ctrl+Enter` in Studio) sehen Sie die lokalen Hypothesen, das normalisierte Ziel `⊢ ...` und mögliche Taktiken.
 
-## 5. Verifizierten Code extrahieren
+## 5. Ein verifiziertes Programm kompilieren
 
-Alles in `Prop` (Eigenschaften, `===`, `Sorted`, `Le`, `And`, `Or`) dient nur zur Übersetzungszeit als Nachweis und wird bei der Extraktion vollständig entfernt:
+Alles in `Prop` (Eigenschaften, `===`, `Sorted`, `Le`, `And`, `Or`) dient nur zur Übersetzungszeit als Nachweis und wird beim Kompilieren vollständig entfernt:
 
 ```bash
-sbt "run extract stdlib/Sorting.taut --target scala3 --module VerifiedSorting --strict"
+sbt "run compile examples/HelloApp.taut -o build/hello --strict"
+./build/hello
 ```
 
 Die Option `--strict` stellt sicher, dass in der gesamten Abhängigkeitskette kein Axiom und kein `sorry` vorkommt.

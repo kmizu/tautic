@@ -51,11 +51,11 @@
     "homeQuickStartTitle": "Início rápido",
     "homeQuickStartDesc": "Requer JDK 25 e sbt. Todos os módulos da biblioteca padrão e todos os exemplos passam na verificação estrita sem axiomas.",
     "cmdRunTour": "Executar o tour de 15 minutos para iniciantes",
-    "cmdServeMachine": "Compilar um aplicativo independente (sem extração manual)",
+    "cmdServeMachine": "Compilar um aplicativo independente",
     "cmdVerify": "Verificar todos os arquivos .taut (modo estrito, 0 axiomas)",
     "cmdStudio": "Iniciar a IDE web Tautic Studio (localhost:8080)",
-    "homeExampleTitle": "Código verificado e extração sem custo",
-    "homeExampleDesc": "Escreva funções comuns, contratos @ground e máquinas de estados verificadas com a sintaxe com chaves do Scala 3. Tudo o que pertence a Prop, incluindo os invariantes e PiggyBank_always_valid, é totalmente apagado na extração.",
+    "homeExampleTitle": "Código verificado e o programa compilado",
+    "homeExampleDesc": "Escreva funções comuns, contratos @ground e máquinas de estados verificadas com a sintaxe com chaves do Scala 3. Tudo o que pertence a Prop, incluindo os invariantes e PiggyBank_always_valid, é totalmente apagado na compilação.",
     "homeDocsTitle": "Documentação",
     "colSection": "Seção",
     "colGuide": "Documento",
@@ -77,7 +77,7 @@
     },
     "GETTING_STARTED.md": {
       "title": "Primeiros passos e Studio",
-      "desc": "Instalação, scripts de linha de comando, Tautic Studio, primeiras definições e provas, e extração para 5 linguagens."
+      "desc": "Instalação, scripts de linha de comando, Tautic Studio, primeiras definições e provas, e compilação de um programa."
     }
   }
 }

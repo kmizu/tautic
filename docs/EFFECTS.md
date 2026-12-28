@@ -51,7 +51,7 @@ def logBanner(title: String): Eff[Console, Unit] = {
 // def illegalWrite: Bool + Console! = { writeFile[Console]("secret.txt", "nope") }
 ```
 
-All `HasEff` and `SubRow` proofs live in `Prop` and are **completely erased to 0 bytes** during 5-language code extraction.
+All `HasEff` and `SubRow` proofs live in `Prop` and are **completely erased to 0 bytes** in the compiled program.
 
 ---
 

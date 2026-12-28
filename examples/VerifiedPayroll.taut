@@ -163,7 +163,7 @@ object VerifiedPayroll {
     auto_cases
   }
 
-  /** Sample payroll batch for CLI execution and extraction smoke tests. */
+  /** Sample payroll batch for CLI execution. */
   def sampleEntries: List[PayEntry] = {
     List.Cons(
       PayEntry("Alice", PayKind.Salary, 5000z, true),

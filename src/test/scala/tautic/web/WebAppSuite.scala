@@ -5,7 +5,7 @@ import java.net.http.{HttpClient, HttpRequest, HttpResponse}
 import java.nio.file.Paths
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
+import tautic.extract.{Erasure, Scala3Emitter}
 import tautic.runtime.WebServer
 import tautic.tooling.ProjectTooling
 
@@ -71,7 +71,7 @@ class WebAppSuite extends FunSuite {
     }
   }
 
-  test("extracts VerifiedWebApp to all 5 targets with complete 0-byte temporal logic erasure") {
+  test("extracts VerifiedWebApp with complete 0-byte temporal logic erasure") {
     val env = Elaborator
       .checkFile(Paths.get("examples/VerifiedWebApp.taut"), ElabEnv(searchPaths = searchPaths))
       .fold(d => fail(d.formatHuman()), identity)
@@ -81,19 +81,13 @@ class WebAppSuite extends FunSuite {
       .fold(err => fail(err), identity)
 
     val scalaCode = Scala3Emitter.emit(extracted)
-    val tsCode = TsEmitter.emit(extracted)
-    val jsCode = JsEmitter.emit(extracted)
-    val hsCode = HaskellEmitter.emit(extracted)
-    val mlCode = OCamlEmitter.emit(extracted)
 
-    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "TS" -> tsCode, "JS" -> jsCode, "Haskell" -> hsCode, "OCaml" -> mlCode)) {
+    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "C" -> tautic.backend.CNativeEmitter.emit(extracted))) {
       assert(!code.contains("alwaysValidForAllSessions"), s"$lang must erase universal safety proof")
       assert(!code.contains("neverReturns5xxInAnySession"), s"$lang must erase universal response safety proof")
       assert(!code.contains("authProtocolUntilVerified"), s"$lang must erase LTL Until proof")
       assert(!code.contains("taskCreationLivenessEventuallyVerified"), s"$lang must erase LTL Eventually proof")
     }
     assert(scalaCode.contains("def handleRequest"))
-    assert(tsCode.contains("export function handleRequest"))
-    assert(jsCode.contains("export function handleRequest"))
   }
 }

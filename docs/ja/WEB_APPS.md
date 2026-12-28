@@ -33,7 +33,7 @@ req.path match {
 この設計により、同じコードをそのまま 3 用途に使えます。
 1. **`tautic serve-web`**: 実 HTTP サーバとして起動（`GET` / `POST` / `PUT` / `DELETE`、HTML / JSON 応答、同期的な状態更新）
 2. **`stdlib/Temporal.taut`**: 任意の HTTP リクエスト列 `reqs: List[HttpRequest]` に対する状態トレース `runTrace` と応答列 `runResponses` を公理 0 で検証
-3. **5 言語コード抽出**: 時相論理の証明を 0 バイト消去して Scala 3 / TypeScript / JavaScript / Haskell / OCaml へ出力
+3. **`tautic compile`**: 時相論理の証明を消去し、同じハンドラーを使うプログラムをコンパイル
 
 ---
 

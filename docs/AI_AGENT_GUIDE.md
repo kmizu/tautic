@@ -89,9 +89,9 @@ Response:
    {"id": 5, "method": "getProofTrace", "params": {"stateId": 7}}
    ```
 
-### Step 5: Verified Code Extraction Gate
-```json
-{"id": 6, "method": "extract", "params": {"target": "scala3", "moduleName": "VerifiedApp", "requireAxiomFree": true}}
+### Step 5: Compile
+```bash
+tautic compile VerifiedApp.taut -o build/app --strict --json
 ```
 
 ## CLI `--json` & AI-Native Commands for Shell-Based Agents

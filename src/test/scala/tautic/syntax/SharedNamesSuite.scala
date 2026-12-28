@@ -6,7 +6,7 @@ import scala.sys.process.*
 import tautic.ai.{AgentTools, McpServer}
 import tautic.backend.{CompileBackend, NativeCompiler}
 import tautic.elab.*
-import tautic.extract.{Erasure, TsEmitter}
+import tautic.extract.{Erasure, Scala3Emitter}
 import tautic.lsp.LspServer
 import tautic.util.Json
 import tautic.verify.{GraphCheckMode, GraphChecker}
@@ -122,11 +122,11 @@ class SharedNamesSuite extends FunSuite {
     assert(wrong.exists(m => m.contains("Tree (of this project)") && !m.contains("$")), wrong)
 
     def generated(file: Path): String =
-      TsEmitter.emit(Erasure.extract(checked(file)).fold(fail(_), identity))
+      Scala3Emitter.emit(Erasure.extract(checked(file)).fold(fail(_), identity))
     val alone = generated(d.resolve("Util.taut"))
-    assert(alone.contains("export function length(s: string)") && !alone.contains("own"), alone)
+    assert(alone.contains("def length(s: java.lang.String)") && !alone.contains("own"), alone)
     val both = generated(write(d, "Main", program))
-    assert(both.contains("export function length_own(s: string)") && both.contains("export function length<"), both)
+    assert(both.contains("def length_own(s: java.lang.String)") && both.contains("def length["), both)
 
     val server = new LspServer(stdlib)
     val file = write(d, "Edited", "  import List.*\n  import Util.*\n  def f: BigInt = { length(\"a\") }\n  def g(t: Tree): BigInt = { t.size }")

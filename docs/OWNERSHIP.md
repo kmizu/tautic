@@ -2,7 +2,7 @@
 
 `tautic own` checks that every value in a program has one owner, so that native code can free it at a point known before the program runs. `tautic compile` requires this check for LLVM output, its default, which has no garbage collector.
 
-The check is separate from `tautic check`. Proof checking, JVM output, the C and Wasm output and extraction to other languages do not need it.
+The check is separate from `tautic check`. Proof checking, JVM output and the C and Wasm output do not need it.
 
 ```bash
 tautic own src                       # check files and directories
