@@ -61,6 +61,7 @@ object ProofTrace {
     case SurfaceExpr.VarExpr(n, _) => " " + n
     case SurfaceExpr.CallExpr(f, _, _) => head(f)
     case SurfaceExpr.TypeAppExpr(f, _, _) => head(f)
+    case SurfaceExpr.UsingExpr(f, _, _) => head(f)
     case _ => ""
   }
   private def label(t: TacticStmt): String = t match {

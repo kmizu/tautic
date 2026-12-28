@@ -6,7 +6,7 @@ object Tries {
   // short enough to search it from the start.
 
   /** The tries of an address since the time `since`. */
-  case class Tried(address: String, since: BigInt, count: BigInt)
+  export case class Tried(address: String, since: BigInt, count: BigInt)
 
   def tryLimit: BigInt = { 10 }
 
@@ -20,10 +20,10 @@ object Tries {
     }
   }
 
-  def mayTry(borrow tries: List[Tried], borrow address: String, now: BigInt): Bool = { triesOf(tries, address, now) < tryLimit }
+  export def mayTry(borrow tries: List[Tried], borrow address: String, now: BigInt): Bool = { triesOf(tries, address, now) < tryLimit }
 
   /** Forgets this address and every period that is over. */
-  def without(own tries: List[Tried], borrow address: String, now: BigInt): List[Tried] = {
+  export def without(own tries: List[Tried], borrow address: String, now: BigInt): List[Tried] = {
     tries match {
       case [] => []
       case t :: rest => if (t.address == address || t.since + tryPeriod <= now) without(rest, address, now) else t :: without(rest, address, now)
@@ -37,7 +37,7 @@ object Tries {
     }
   }
 
-  def countTry(own tries: List[Tried], borrow address: String, now: BigInt): List[Tried] = {
+  export def countTry(own tries: List[Tried], borrow address: String, now: BigInt): List[Tried] = {
     val since = startOf(tries, address, now)
     val count = triesOf(tries, address, now)
     Tried(address.clone, since, count + 1) :: without(tries, address, now)

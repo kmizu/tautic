@@ -131,7 +131,7 @@ object TacticGallery {
   }
 
   // --- 16. induction on a list: the IH is the recursive call --------------------------
-  def total(items: List[BigUInt]): BigUInt = {
+  def total(borrow items: List[BigUInt]): BigUInt = {
     items match {
       case List.Nil => 0
       case List.Cons(head, tail) => head + total(tail)

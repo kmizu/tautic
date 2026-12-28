@@ -17,7 +17,7 @@ tautic check examples/VerifiedSort.taut --strict
 | [HelloProof](../../examples/HelloProof.taut) | 関数と最初の証明 |
 | [ScalaStyle](../../examples/ScalaStyle.taut) | リストと末尾のラムダ（[構文ガイド](QUICK_SYNTAX.md)） |
 | [Showcase](../../examples/Showcase.taut) | 言語全体の短い紹介 |
-| [Logic](../../examples/Logic.taut)、[Symbols](../../examples/Symbols.taut) | 前置・中置演算子、記号と英字名の使い分け（[演算子の定義](SURFACE_OPERATORS.md)） |
+| [Logic](../../examples/Logic.taut)、[Symbols](../../examples/Symbols.taut) | 論理の語と記号、自分の型で使う `+` と `*`（[演算子と構文](SURFACE_OPERATORS.md)） |
 
 ## 証明
 
@@ -52,7 +52,7 @@ tautic check examples/VerifiedSort.taut --strict
 | --- | --- |
 | [QuickEffects](../../examples/QuickEffects.taut)、[VerifiedEffects](../../examples/VerifiedEffects.taut)、[VerifiedIO](../../examples/VerifiedIO.taut) | [副作用](EFFECTS.md)の推論と宣言、副作用についての証明 |
 | [QuickTasks](../../examples/QuickTasks.taut)、[QuickStreams](../../examples/QuickStreams.taut)、[AsyncStreams](../../examples/AsyncStreams.taut) | 並行処理、逐次処理、[非同期ストリーム](ASYNC_STREAMS.md) |
-| [QuickOwnership](../../examples/QuickOwnership.taut)、[GenericOwnership](../../examples/GenericOwnership.taut)、[MultiOwnership](../../examples/MultiOwnership.taut) | `own` と `borrow` の引数 |
+| [QuickOwnership](../../examples/QuickOwnership.taut)、[GenericOwnership](../../examples/GenericOwnership.taut) | `own` と `borrow` の引数 |
 | [OwnedFiles](../../examples/OwnedFiles.taut)、[CheckedCopies](../../examples/CheckedCopies.taut) | 同じファイルに同時に触れない子タスク（[資源別の検査](RESOURCE_OWNERSHIP.md)、[実行時の検査](CHECKED_TASKS.md)） |
 | [ParallelRead](../../examples/ParallelRead.taut)、[ParallelCommit](../../examples/ParallelCommit.taut)、[ParallelEffects](../../examples/ParallelEffects.taut)、[EarlyYield](../../examples/EarlyYield.taut) | 読み書きや早期終了をする子タスク（[並行読み取り](SCOPED_IO.md)、[副作用を持つ子タスク](PARALLEL_EFFECTS.md)） |
 | [NestedWorkers](../../examples/NestedWorkers.taut)、[LogPeaks](../../examples/LogPeaks.taut)、[ShardAudit](../../examples/ShardAudit.taut)、[PrivateMemory](../../examples/PrivateMemory.taut) | [入れ子の並行処理](NESTED_OWNERSHIP.md)、[ワーカーの共有](POOLED.md)、[再配分と専用の可変配列](DYNAMIC_MEMORY.md) |

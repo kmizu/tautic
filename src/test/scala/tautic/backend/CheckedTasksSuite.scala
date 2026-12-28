@@ -36,8 +36,13 @@ class CheckedTasksSuite extends FunSuite {
   }
 
   test("static mode still requires evidence and each is opt-in") {
-    val src = """import CheckedTasks.*
-      |def plan(key: String) = { parallel in "." limit 2 {
+    val src = """import Prelude.*
+      |import List.*
+      |import Parallel.*
+      |import Resources.*
+      |import Effect.*
+      |import CheckedTasks.*
+      |def plan(key: String): Parallel[ResourceRow] = { parallel in "." limit 2 {
       |  task one { save(key, "") yield key }
       |} }""".stripMargin
     assertEquals(check(src).left.toOption.map(_.code), Some("E099"))
@@ -51,18 +56,28 @@ class CheckedTasksSuite extends FunSuite {
   }
 
   test("plans cannot relabel a job or construct a group without its proof") {
-    val header = """import CheckedTasks.*
-      |def writer = { job { save("out", "data") yield "out" } }
+    val header = """import Prelude.*
+      |import List.*
+      |import Parallel.*
+      |import Resources.*
+      |import Effect.*
+      |import CheckedTasks.*
+      |def writer: Job([Claim.Own("out")]) = { job { save("out", "data") yield "out" } }
       |""".stripMargin
-    assert(check(header + """def ok = { Plan.Add("a", [Claim.Own("out")], writer, Plan.Empty) }""").isRight)
+    assert(check(header + """def ok: Plan = { Plan.Add("a", [Claim.Own("out")], writer, Plan.Empty) }""").isRight)
     assert(check(header + """def forged = { Plan.Add("a", [Claim.Read("out")], writer, Plan.Empty) }""").isLeft)
     assert(check(header + """def forged = { Group.Add([Claim.Own("out")], [Claim.Own("out")], writer,
       |  Group.Add([Claim.Own("out")], [], writer, Group.Empty, refl), refl) }""".stripMargin).isLeft)
   }
 
   test("parallel.map binds one element per job and keeps the result in input order") {
-    val src = """import CheckedTasks.*
-      |def batch(keys: List[String]) = { parallel.map(keys, limit = 2, dir = "data") { key =>
+    val src = """import Prelude.*
+      |import List.*
+      |import Parallel.*
+      |import Resources.*
+      |import Effect.*
+      |import CheckedTasks.*
+      |def batch(keys: List[String]): Parallel[ResourceRow] = { parallel.map(keys, limit = 2, dir = "data") { key =>
       |  do { text <- load(key) } yield key ++ text
       |} }
       |property results: serialSchedule[ResourceRow](batch(["b", "a", "b"]),
@@ -75,18 +90,23 @@ class CheckedTasksSuite extends FunSuite {
   }
 
   test("fixed and expanded jobs share one check and one ordered finish") {
-    val src = """import CheckedTasks.*
-      |def writeTo(k: String) = { job { save(k, "ok") yield k } }
+    val src = """import Prelude.*
+      |import List.*
+      |import Parallel.*
+      |import Resources.*
+      |import Effect.*
+      |import CheckedTasks.*
+      |def writeTo(k: String): Job([Claim.Own(k)]) = { job { save(k, "ok") yield k } }
       |def report(reply: Either[String,List[String]]): Eff[ResourceRow,Unit] = { reply match {
       |  case Either.Left(reason) => printLine[ResourceRow](reason)
       |  case Either.Right(xs) => printTaskValues(xs)
       |} }
-      |def batch(names: List[String]) = { parallel.checked(limit = 1, onComplete = report)(
+      |def batch(names: List[String]): Parallel[ResourceRow] = { parallel.checked(limit = 1, onComplete = report)(
       |  do {} yield "before",
       |  names.map { name => writeTo(name) },
       |  do { text <- load("last") } yield text
       |) }
-      |def main = { withArguments(batch) }""".stripMargin
+      |def main: Launch[ResourceRow] = { withArguments(batch) }""".stripMargin
     val env = check(src).fold(d => fail(d.formatHuman(Some(src))), identity)
     for ((args, expected) <- List(Nil -> "before,end", List("c","a") -> "before,c,a,end",
         List("c","last") -> "conflict:writeTo#2:last")) {

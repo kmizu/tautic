@@ -12,6 +12,7 @@ object SalesReport {
   import Decimal.*
   import Aggregate.*
   import Records.*
+  import CsvTable.*
 
   case class Sale(date: CivilDate, shop: String, amount: Decimal2)
 

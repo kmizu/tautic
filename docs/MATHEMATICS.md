@@ -29,7 +29,7 @@ In `cantor`, a subset is a predicate A → Prop. Agreement means implication in 
 | `Finset.range n` with a sum in ℕ | [sumRange(f, n)](https://tautic-lang.github.io/tautic/playground/?file=stdlib/FiniteSum.taut) includes 0 and excludes n |
 | `∑` distributes over addition and scalar multiplication | `sumRangeAdd`, `sumRangeScale` |
 | Telescoping sums | `sumRangeSteps` sums increments from a supplied recurrence |
-| `d ∣ n` | [d divides n](https://tautic-lang.github.io/tautic/playground/?file=stdlib/Divisibility.taut) means ∃ k, n = d * k |
+| `d ∣ n` | [divides(d, n)](https://tautic-lang.github.io/tautic/playground/?file=stdlib/Divisibility.taut) means ∃ k, n = d * k |
 | `obtain ⟨k, hk⟩ := h` | `obtain(k, hk) = h` |
 | `rw [ih]` | `rewrite(ih)` |
 | Polynomial identities over ℕ | `arith` after explicit rewrites |

@@ -6,21 +6,21 @@ object Alarm {
   // Decides when to send a notice about a site, with proofs that no notice is missing or repeated.
 
   /** `failures` counts the failed checks since the last good one. */
-  case class Alarm(down: Bool, failures: BigInt)
+  export case class Alarm(down: Bool, failures: BigInt)
 
-  def quiet: Alarm = { Alarm(false, 0) }
+  export def quiet: Alarm = { Alarm(false, 0) }
 
   /** One failure can be an accident, so a site counts as down only after `limit` failures in a row. */
-  def afterCheck(limit: BigInt, alarm: Alarm, good: Bool): Alarm = {
+  export def afterCheck(limit: BigInt, alarm: Alarm, good: Bool): Alarm = {
     if (good) quiet else Alarm(alarm.down || limit <= alarm.failures + 1, alarm.failures + 1)
   }
 
-  enum Notice: Type {
+  export enum Notice: Type {
     case Down
     case Up
   }
 
-  def noticeOf(before: Alarm, after: Alarm): Option[Notice] = {
+  export def noticeOf(before: Alarm, after: Alarm): Option[Notice] = {
     if (before.down) (if (after.down) Option.None else Option.Some(Notice.Up))
     else if (after.down) Option.Some(Notice.Down)
     else Option.None

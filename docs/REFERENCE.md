@@ -27,8 +27,8 @@ A source file is UTF-8 text with the extension `.taut`. Spaces, tabs and line br
 <!-- table: contextual -->
 | Position | Words |
 | --- | --- |
-| Start of a declaration | `private` `prefix` `infix` `trait` `given` `foreign` `machine` |
-| Inside a declaration or import | `as` `alias` `using` `requires` `ensures` `own` `borrow` `once` `takes` `observes` |
+| Start of a declaration | `export` `trait` `given` `foreign` `machine` |
+| Inside a declaration or import | `as` `using` `requires` `ensures` `own` `borrow` `once` |
 | Start of an expression or statement | `do` `yield` `job` `parallel` `assert` `verify` |
 
 **Literals**
@@ -44,7 +44,7 @@ A source file is UTF-8 text with the extension `.taut`. Spaces, tabs and line br
 | `[a, b]`, `[]` | `List` |
 | `()` | `Unit` |
 
-**Symbols** are runs of `! # $ % & * + - / : < = > ? @ \ ^ | ~` and of mathematical, currency and other symbols outside ASCII. A run is split from the left into the longest operators that the file can see.
+**Symbols** are runs of `! # $ % & * + - / : < = > ? @ \ ^ | ~` and of mathematical, currency and other symbols outside ASCII. A run is split from the left into the longest operators of [the table](#operators).
 
 **Line breaks** end nothing by themselves, with one exception: `(` or `[` at the start of a line begins a new expression. An operator at the start of a line continues the expression before it. A `;` may separate declarations, statements and tactics.
 
@@ -57,13 +57,13 @@ import   = "import" module [ "." ( "*" | name | "{" name { "," name } "}" ) | "a
 module   = [ package "." ] Name
 ```
 
-- `import M` and `import M.*` bring in the public names of the module `M`.
+- `import M` and `import M.*` bring in the exported names of the module `M`.
 - `import M.{a, b}` and `import M.a` bring in only these names of the module. Its other names are written `M.c`. A name that the module does not have is an error (`E061`).
 - `import M as S` brings in no names. Everything is written `S.a`.
-- Names that `M` itself imports come along, except from a [package](LANGUAGE.md#packages).
+- Names that `M` itself imports do not come along, unless `M` lists them in `export { a, b }`.
 - Constructors come with their type. Method calls such as `x.f(y)` find every function of the loaded modules.
 
-A name refers to the innermost local variable with that name, then to a declaration. A declaration sees only the declarations above it in the file, itself, and the other members of its `mutual` block. Operators are an exception and can be used above their declaration. Two public declarations of a project cannot have the same name (`K001`).
+A name refers to the innermost local variable with that name, then to a declaration. A declaration sees only the declarations above it in the file, itself, and the other members of its `mutual` block. Two exported declarations of a project cannot have the same name (`K001`).
 
 ```tautic
 import BigUInt.{BigUInt, add}
@@ -72,7 +72,7 @@ def double(n: BigUInt): BigUInt = { add(n, n) }
 def square(n: BigUInt): BigUInt = { BigUInt.mul(n, n) }
 ```
 
-A project or package may use any name of the standard library for its own declarations, modules and operators. Its own meaning comes first in every file that sees both, and a module in front reaches the library:
+A project or package may use any name of the standard library for its own declarations and modules. Its own meaning comes first in every file that sees both, and a module in front reaches the library:
 
 ```tautic
 import Prelude.*
@@ -89,15 +89,15 @@ Literals, `if`, `===` and the logical operators always mean the types `Bool`, `B
 ## Declarations
 
 ```ebnf
-declaration = { annotation } [ "private" ] function
-            | { annotation } ( type | value | trait | given | axiom | mutual | foreign | machine )
+declaration = { annotation } [ "export" ] ( function | type | value | trait | given | axiom | foreign | machine )
+            | mutual
+            | "export" "{" name { "," name } "}"
             | directive
 
-function    = ( "def" | "partial" "def" ) name [ types ] { using } { params } [ ":" expr ] { contract }
+function    = ( "def" | "partial" "def" ) name [ types ] { using } { params } ":" expr { contract }
                 "=" block [ "termination_by" "{" expr "}" ] [ "decreasing_by" "{" tactics "}" ]
-            | ( "property" | "spec" ) [ name ] [ types ] { using } { params } [ ":" expr ] "=" expr
-            | fixity "def" ( name | symbol "alias" name ) [ types ] params [ ":" expr ] "=" block
-value       = "val" name [ ":" expr ] "=" expr
+            | ( "property" | "spec" ) [ name ] [ types ] { using } { params } ":" expr "=" expr
+value       = "val" name ":" expr "=" expr
 type        = "enum" Name [ types ] [ params ] [ ":" universe ] "{" { case } "}"
             | "case" "class" Name [ types ] [ params ] [ ":" universe ]
 case        = "case" Name [ params ] [ ":" expr ] | "case" Name { "," Name }
@@ -105,18 +105,17 @@ trait       = "trait" Name [ types ] [ ":" universe ] "{" { member ":" expr } "}
 given       = "given" name [ types ] { using } ":" expr ( "=" block | "{" { member [ ":" expr ] "=" expr } "}" )
 member      = ( "def" | "property" | "spec" ) name { params }
 axiom       = "axiom" name [ types ] { params } ":" expr
-mutual      = "mutual" "{" { function | type } "}"
+mutual      = "mutual" "{" { { annotation } [ "export" ] ( function | type ) } "}"
 
 types       = "[" name [ ":" expr ] { "," name [ ":" expr ] } "]"
 using       = "(" "using" [ name ":" ] expr { "," [ name ":" ] expr } ")"
 params      = "(" [ param { "," param } [ "," ] ] ")"
-param       = [ "own" | "borrow" | "once" ] name [ ":" expr ]
+param       = [ "own" [ "once" ] | "borrow" | "once" ] name [ ":" expr ]
 contract    = "requires" "(" expr { "," expr } ")"
             | "ensures" "(" [ name "=>" ] expr ")" [ "by" "{" tactics "}" | "using" expr ]
-fixity      = "prefix" "(" number ")" | "infix" "(" number "," ( "left" | "right" | "none" ) ")"
 ```
 
-- The parameters of a `def` need types. The type of the result can be left out unless the function is recursive.
+- The parameters and the result need types, and so does a `val` (`E126`). A `val` inside a block can leave it out.
 - A parameter list, a list of fields and a pattern cannot use a name twice (`P096`). `_` can be repeated.
 - A `mutual` block contains either types or functions.
 - A recursive function must be shown to end: by a structurally smaller argument, or by `termination_by`. `partial def` lifts this, and no proof or total function can refer to it.
@@ -138,7 +137,6 @@ An annotation stands before a declaration. An unknown annotation, or one on a de
 | `@ground` | The definition is unfolded only for concrete arguments |
 | `@method(name)` `@method(name, x)` | `value.name(…)` calls this function for the type of its first parameter, or of the parameter `x`. See [Methods](#methods) |
 | `@noextract` | The definition is left out of generated code. Also for `enum` and `case class` |
-| `@owned(x)` `@borrowed(x)` `@takes(f)` `@observes(f)` | The older ownership rules with explicit `move` and `release` |
 
 ### Directives
 
@@ -158,7 +156,7 @@ A directive asks the compiler something while it checks the file. It declares no
 
 ```ebnf
 expr     = [ prefix ] postfix { infix expr } | lambda | binder
-postfix  = atom { "." name | "[" exprs "]" | "(" exprs ")" | trailing | match | "." "copy" "(" updates ")" }
+postfix  = atom { "." name | "[" exprs "]" | "(" exprs ")" | "(" "using" exprs ")" | trailing | match | "." "copy" "(" updates ")" }
 trailing = "{" ( name | params ) "=>" statements "}"
 match    = "match" [ "returning" expr ] "{" { "case" pattern [ "if" expr ] "=>" expr } "}"
 lambda   = ( name | params ) "=>" expr
@@ -193,10 +191,13 @@ A larger number binds more tightly. Operators at the same level with different g
 | 20 | `\/` | left |
 | 10 | `=>` `->` | right |
 
-The prefix operators `-`, `!` and `~` bind at level 90, more tightly than every infix operator and less tightly than a call or a field: `-x.size` is `-(x.size)`. `Prelude` declares `not` at 40, `and` at 30 and `or` at 20. A file can declare its own operators at levels 1 to 99.
+The prefix operators `-`, `!` and `~` bind at level 90, more tightly than every infix operator and less tightly than a call or a field: `-x.size` is `-(x.size)`. The words `not`, `and` and `or` bind at 40, 30 and 20. They call the functions of the same name in `Prelude`. A file cannot declare operators (`P083`).
+
+The symbols `∧` `∨` `¬` `→` `∀` `∃` `≤` `≥` `≠` mean `and` `or` `not` `=>` `forall` `exists` `<=` `>=` `!==`. Any other symbol is an error (`P089`).
 
 - `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||` and `!` give a `Bool`. `===`, `!==`, `and`, `or` and `not` give a `Prop`. `/\`, `\/` and `~` are other spellings of `and`, `or` and `not`.
 - `x |> f` is `f(x)`.
+- If the type on the left has a method `plus`, `minus`, `times`, `div` or `mod` (see `@method`), then `+`, `-`, `*`, `/` or `%` calls it.
 - On `BigUInt`, `a - b` is `0` if `b` is larger. `/` and `%` are operations on `BigInt` and `Float64`.
 - On `BigInt`, `/` rounds toward zero and `%` has the sign of the left side. Division by zero gives `0`, and so does the remainder.
 
@@ -262,7 +263,7 @@ In `do { ... }`, `x <- action` or `val x <- action` means `bind(action, x => res
 
 ### Numbers without a suffix
 
-`5` is a `BigInt` or a `BigUInt` where one of them is expected, and takes the type of the other side in `n + 5` and `n == 5`. Where nothing says it, as in `val n = 5`, a `def` or `val` is read with `BigUInt`. If its types then do not agree, it is read once more with `BigInt` for all such numbers. A `property` is read only with `BigUInt`, so its statement never depends on whether a proof works. Write `5z` to choose `BigInt`.
+`5` is a `BigInt` or a `BigUInt` where one of them is expected, and takes the type of the other side in `n + 5` and `n == 5`. Where nothing says it, as in `val n = 5` or `1 + 1 === 2`, it is a `BigInt`. For a `BigUInt`, write the type: `val n: BigUInt = 5`. `5z` is always a `BigInt`.
 
 A `BigUInt` is a whole number from 0 up, of any size. A running program computes with it as with a `BigInt`. In a proof it is `BigUInt.Zero` or `BigUInt.Succ(n)`, that is, `n + 1`, so `match` and `induction` take it apart one step at a time. A recursion that goes down one step at a time still takes as many steps as the number says. A literal above 1000000 is a single opaque constant in a proof: `omega` knows its value, while `refl` does not count up to it.
 

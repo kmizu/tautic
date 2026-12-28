@@ -35,7 +35,7 @@ object WebServer {
         Left(diag.formatHuman(sourceOpt))
       case Right(env) =>
         if (strict && env.kernelEnv.allAxiomsUsed.nonEmpty) {
-          Left(s"Strict serve-web rejected: '${filePath}' uses axiom(s): ${env.kernelEnv.allAxiomsUsed.toList.sorted.mkString(", ")}")
+          Left(s"Strict serve-web rejected: '${filePath}' uses axiom(s): ${tautic.syntax.LocalNames.shown(env.kernelEnv.allAxiomsUsed).mkString(", ")}")
         } else {
           val kEnv = env.kernelEnv
           val entryNameOpt = List("app", "webApp", "main").find(kEnv.defs.contains)

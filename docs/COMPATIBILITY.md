@@ -97,3 +97,10 @@ Still open for the maintainers are the date of 1.0, the length of the periods ab
 | A name that both a package and the standard library declare was unclear (`E061`) | It means the one of the package. Write `List.length` for the library |
 | A project could not declare a name of a library module that it loads (`K001`) | It can. The project's meaning comes first |
 | Some error codes stood for several problems | New codes: `E076` and `E077` for constructor patterns, `E124` for the members of a `given`, `P097` for a name that a private declaration or an import alias uses, `T038` for `split`, `T039` for an unknown hypothesis. A missing binder is always `P009`, a missing arrow after it `P010` |
+| A file could declare operators with `infix` and `prefix` | The operators are fixed. `@method(plus)` makes `+` work for a type |
+| A public function could leave out how it passes an argument, and `@owned` or `@borrowed` marked a file | An exported function writes `own`, `borrow` or `once` (`E121`). `tautic own --write` adds the words |
+| A call found the `given` for a `using` parameter by itself | The call names it: `concat(using sum)(items)` |
+| Every declaration was public, apart from those with `private` | Other files see only declarations with `export`, and `private` is gone |
+| An import also brought in what the module imports | Import each module that you use. A module passes names on with `export { a, b }` |
+| The result type of a `def` and the type of a top-level `val` could be left out | They are needed (`E126`). The error shows the type to write |
+| `5` was a `BigUInt` when nothing said its type, or a `BigInt` if that did not fit | It is a `BigInt`. Write `val n: BigUInt = 5` for a `BigUInt` |

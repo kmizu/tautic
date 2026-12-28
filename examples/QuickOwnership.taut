@@ -1,31 +1,15 @@
 object QuickOwnership {
   import Prelude.*
 
-  @borrowed(text)
-  def size(text: String): BigInt = { text.length }
+  // `size` only reads its argument, and `choose` gives one of its arguments back.
+  def size(borrow text: String): BigInt = { text.length }
 
-  @owned(first, second)
-  @borrowed(label)
-  def choose(first: String, second: String, label: String): String = {
-    val n = size(borrow(label))
-    if (n == 0) {
-      discard(first)
-      release(second)
-    } else {
-      discard(second)
-      release(first)
-    }
+  def choose(own first: String, own second: String, borrow label: String): String = {
+    if (size(label) == 0) second
+    else first
   }
 
-  def select(a: String, b: String, tag: String): String = {
-    own (x = a, y = b, view = tag) {
-      val chosen = choose(move(x), move(y), borrow(view))
-      discard(view)
-      release(chosen)
-    }
-  }
-
-  property emptyTag: select("A", "B", "") === "B" = by { refl }
-  property tagged: select("A", "B", "tag") === "A" = by { refl }
-  def main = { select("A", "B", "tag") }
+  property emptyTag: choose("A", "B", "") === "B" = by { refl }
+  property tagged: choose("A", "B", "tag") === "A" = by { refl }
+  def main: String = { choose("A", "B", "tag") }
 }

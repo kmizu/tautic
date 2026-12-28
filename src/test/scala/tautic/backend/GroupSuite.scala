@@ -13,28 +13,6 @@ class GroupSuite extends FunSuite {
   private val paths = List(Paths.get("."), Paths.get("stdlib"))
   private val source = Paths.get("examples/AsyncStreams.taut")
 
-  test("ownership regions reject stale paths, missing releases, aliases and captures") {
-    def check(s: String) = Elaborator.checkSource("Owned.taut",
-      "import Prelude.*\ndef transfer(flag: Bool): String = { withOwner(\"hi\", (x: String) => {\n" +
-        s + "\n}) }", ElabEnv(searchPaths = paths))
-    val move = "val y = move(x)\n"
-    val cases = List(
-      move + "release(x)",
-      move + "val z = move(x)\nrelease(z)",
-      move + "val z = borrow(x, (r: String) => strLen(r))\nrelease(y)",
-      "val z = borrow(x, (r: String) => { val y = move(x)\nstrLen(r) })\nrelease(x)",
-      "val z = borrow(x, (r: String) => { val fn = (s: String) => strLen(r)\nfn(r) })\nrelease(x)",
-      "val z = borrow(x, (r: String) => { val alias = r\nval f = (s: String) => strLen(alias)\nf(r) })\nrelease(x)",
-      "val z = borrow(x, (r: String) => strLen(withOwner(r, (y: String) => release(y))))\nrelease(x)",
-      "val z = (s: String) => x\nrelease(x)",
-      "val z = x\nrelease(x)",
-      "if (flag) release(x) else x",
-      "if (flag) release(x) else { val y = move(x)\nrelease(x) }",
-      "flag match { case Bool.True => release(x) case Bool.False => x }")
-    for (s <- cases) assertEquals(check(s).left.toOption.map(_.code), Some("E095"), s)
-    check("if (flag) release(x) else { " + move + "release(y) }").fold(d => fail(d.formatHuman()), identity)
-  }
-
   test("parent interruption wakes producers waiting for space and joins them") {
     val path = Files.createTempFile("cancel-group", ".txt")
     try {

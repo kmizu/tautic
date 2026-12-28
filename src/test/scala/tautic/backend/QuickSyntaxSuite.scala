@@ -20,8 +20,11 @@ class QuickSyntaxSuite extends FunSuite {
     .fold(d => fail(d.formatHuman()), identity)
   private def check(src: String) = Elaborator.checkSource("Client.taut", src, resources)
   private def verified(src: String) = check(src).fold(d => fail(d.formatHuman(Some(src))), identity)
-  private val clash = """import Resources.*
-    |def main = { parallel(limit = 2)(
+  private val clash = """import Prelude.*
+    |import Parallel.*
+    |import List.*
+    |import Resources.*
+    |def main: Parallel[ResourceRow] = { parallel(limit = 2)(
     |  do { save("out.txt", "ok") } yield "wrote",
     |  do {} yield "done",
     |  do { text <- load("out" ++ ".txt") } yield text
@@ -78,8 +81,8 @@ class QuickSyntaxSuite extends FunSuite {
   }
 
   test("early job exits keep claims and skip all later effects") {
-    val src = """def early = { job { yield "ok" save("dest", "bad") } }
-      |def main = { parallel(limit = 2)(early, do { yield "joined" }) }""".stripMargin
+    val src = """def early: Job([Claim.Own("dest")]) = { job { yield "ok" save("dest", "bad") } }
+      |def main: Parallel[ResourceRow] = { parallel(limit = 2)(early, do { yield "joined" }) }""".stripMargin
     val env = verified(src)
     val out = new StringBuilder
     val host = RuntimeHost.live(Nil).copy(printLine = s => out.append(s),
@@ -92,14 +95,14 @@ class QuickSyntaxSuite extends FunSuite {
   }
 
   test("parallel options, separators and sequential do blocks") {
-    verified("""def main = { parallel(limit = 1, dir = "files",)(
+    verified("""def main: Parallel[ResourceRow] = { parallel(limit = 1, dir = "files",)(
       |  do { text <- load("a") val both = text ++ text } yield both,
       |  do {} yield "ok",
       |) }
       |property order: serialSchedule[ResourceRow](main,
       |  EffWorld([], [], [], [FileEntry("files/a", "x")])).world.stdout === ["xx", "ok"] = by { refl }
       |""".stripMargin)
-    verified("def main = { parallel(limit = 1)() }")
+    verified("def main: Parallel[ResourceRow] = { parallel(limit = 1)() }")
     for ((expr, code) <- List(
       "parallel(limit = 2, limit = 3)()" -> "P079",
       "parallel(lmit = 2)()" -> "P079",
@@ -110,25 +113,11 @@ class QuickSyntaxSuite extends FunSuite {
       "parallel(limit = 2)(do { k <- receive() save(k, k) } yield k)" -> "P076",
       "parallel(limit = 2)([\"a\"].map { k => do {} yield k })" -> "P078",
       "parallel.map([\"a\"], limit = 2) { k => do {} yield k }" -> "E096"
-    )) assertEquals(check("def main = { " + expr + " }").left.toOption.map(_.code), Some(code), expr)
-  }
-
-  test("inline ownership modes, inferred owner types, aliases, and contextual identifiers") {
-    val src = Files.readString(Paths.get("examples/QuickOwnership.taut"))
-    val env = verified(src)
-    assertEquals(env.argumentModes("choose"), List("own","own","borrow"))
-    assertEquals(env.argumentModes("select"), List("consume","consume","consume"))
-    val wrong = check(src.replace("choose(move(x)", "choose(x")).swap.toOption.get
-    assertEquals(wrong.code, "E095")
-    assertEquals(wrong.aiPayload.flatMap(_.field("example")), Some(Json.Str("move(x)")))
-    assert(check(src.replace("y = b", "y = a")).isLeft)
-    assert(check(src.replace("borrow(view)", "borrow(x)")).isLeft)
-    verified("""def job(own: String, borrow: String): String = { own ++ borrow }
-      |def main = { job("one", "two") }""".stripMargin)
+    )) assertEquals(check("def main: Parallel[ResourceRow] = { " + expr + " }").left.toOption.map(_.code), Some(code), expr)
   }
 
   test("a named job lowers to the same checked terms, including failure and ordered finish") {
-    val src = """def repeat(key: String) = { job {
+    val src = """def repeat(key: String): Job([Claim.Read(key), Claim.Own("out")]) = { job {
       |  val text <- load(key)
       |  val both = text ++ text
       |  save("out", both)
@@ -138,8 +127,8 @@ class QuickSyntaxSuite extends FunSuite {
       |  case Either.Left(msg) => printLine[ResourceRow](msg)
       |  case Either.Right(xs) => printLine[ResourceRow]("ok")
       |} }
-      |def main = { parallel(dir = ".", limit = 1, onComplete = after)(repeat("in")) }
-      |def legacy = { parallel in "." limit 1 { task duplicate = repeat("in") } then after }
+      |def main: Parallel[ResourceRow] = { parallel(dir = ".", limit = 1, onComplete = after)(repeat("in")) }
+      |def legacy: Parallel[ResourceRow] = { parallel in "." limit 1 { task duplicate = repeat("in") } then after }
       |property compatibleSyntax: main === legacy = by { refl }
       |property equivalent: main === runGroup(".", 1z, [Claim.Read("in"), Claim.Own("out")],
       |  Group.Add([Claim.Read("in"), Claim.Own("out")], [], repeat("in"), Group.Empty, refl), after) = by { refl }
@@ -157,7 +146,7 @@ class QuickSyntaxSuite extends FunSuite {
   }
 
   test("lines, arguments, receive, send, empty group and explicit failure") {
-    val env = verified("""def main = { parallel in "." limit 2 {
+    val env = verified("""def main: Parallel[ResourceRow] = { parallel in "." limit 2 {
       |  task io {
       |    val args <- arguments()
       |    val line <- receive()
@@ -174,14 +163,14 @@ class QuickSyntaxSuite extends FunSuite {
       |  EffWorld([], ["hello"], [], [FileEntry("./data", "a\nb")])).world.stdout ===
       |  ["hello", "sent", "ab"] = by { refl }""".stripMargin)
     assert(env.kernelEnv.defs("output").isProperty)
-    val empty = verified("""def main = { parallel in "." limit 1 {} }""")
+    val empty = verified("""def main: Parallel[ResourceRow] = { parallel in "." limit 1 {} }""")
     assert(Runner.runEnv(empty.kernelEnv, RuntimeHost.live(Nil)).isRight)
-    val stop = verified("""def main = { parallel in "." limit 1 { task x { fail "halt" } } }""")
+    val stop = verified("""def main: Parallel[ResourceRow] = { parallel in "." limit 1 { task x { fail "halt" } } }""")
     assertEquals(Runner.runEnv(stop.kernelEnv, RuntimeHost.live(Nil)), Left("Unhandled Fail effect: child:0:halt"))
   }
 
   test("bad syntax, dynamic keys, invalid widths, conflicting and untyped tasks are rejected") {
-    def program(body: String) = "def main = { parallel in \".\" limit 2 { " + body + " } }"
+    def program(body: String) = "def main: Parallel[ResourceRow] = { parallel in \".\" limit 2 { " + body + " } }"
     for ((body, code) <- List(
       """task a { yield "1" } task a { yield "2" }""" -> "P070",
       """task a { send("x") }""" -> "P071",
@@ -196,11 +185,11 @@ class QuickSyntaxSuite extends FunSuite {
       assertEquals(check(program(body)).left.toOption.map(_.code), Some(code), body)
     }
     assertEquals(check(program("").replace("limit 2","limit 0")).left.toOption.map(_.code), Some("E097"))
-    assertEquals(Elaborator.checkSource("Missing.taut", program(""), initial).left.toOption.map(_.code), Some("E096"))
+    assertEquals(Elaborator.checkSource("Missing.taut", program("").replace(": Parallel[ResourceRow]", ""), initial).left.toOption.map(_.code), Some("E096"))
     val d = check(clash).swap.toOption.get
     assertEquals(d.code, "E099")
-    assertEquals(d.span.start.line, 3)
-    assertEquals(d.aiPayload.flatMap(_.field("otherSpan")).flatMap(_.field("startLine")), Some(Json.Num(5)))
+    assertEquals(d.span.start.line, 6)
+    assertEquals(d.aiPayload.flatMap(_.field("otherSpan")).flatMap(_.field("startLine")), Some(Json.Num(8)))
     assert(d.found.exists(_.contains("out.txt")))
   }
 

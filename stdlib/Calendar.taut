@@ -3,29 +3,29 @@ object Calendar {
   import String.*
   import Decimal.*
 
-  case class CivilDate(year: BigInt, month: BigInt, day: BigInt)
+  export case class CivilDate(year: BigInt, month: BigInt, day: BigInt)
 
-  def leapYear(y: BigInt): Bool = {
+  export def leapYear(y: BigInt): Bool = {
     ((y % 4z) == 0z) && (((y % 100z) != 0z) || ((y % 400z) == 0z))
   }
 
-  def daysInMonth(y: BigInt, m: BigInt): BigInt = {
+  export def daysInMonth(y: BigInt, m: BigInt): BigInt = {
     if ((m < 1z) || (12z < m)) 0z
     else if (m == 2z) { if (leapYear(y)) 29z else 28z }
     else if ((m == 4z) || (m == 6z) || (m == 9z) || (m == 11z)) 30z
     else 31z
   }
 
-  def validDate(d: CivilDate): Bool = {
+  export def validDate(d: CivilDate): Bool = {
     (1z <= d.year) && (d.year <= 9999z) && (1z <= d.day) && (d.day <= daysInMonth(d.year, d.month))
   }
 
-  def checkedDate(y: BigInt, m: BigInt, day: BigInt): Option[CivilDate] = {
+  export def checkedDate(y: BigInt, m: BigInt, day: BigInt): Option[CivilDate] = {
     val d = CivilDate(y, m, day)
     if (validDate(d)) Option.Some[CivilDate](d) else Option.None[CivilDate]
   }
 
-  def parseDate(borrow s: String): Option[CivilDate] = {
+  export def parseDate(borrow s: String): Option[CivilDate] = {
     val y = strSlice(s, 0z, 4z)
     val m = strSlice(s, 5z, 7z)
     val d = strSlice(s, 8z, 10z)
@@ -36,13 +36,13 @@ object Calendar {
     }
   }
 
-  def formatDate(d: CivilDate): String = {
+  export def formatDate(d: CivilDate): String = {
     val y = bigIntToString(10000z + d.year)
     strSlice(y, 1z, 5z) ++ "-" ++ twoDigits(d.month) ++ "-" ++ twoDigits(d.day)
   }
 
   // Count from 0001-01-01 (Monday), using a March-based month offset.
-  def dayNumber(d: CivilDate): BigInt = {
+  export def dayNumber(d: CivilDate): BigInt = {
     val y = d.year - 1z
     val janFeb = if (d.month == 1z) 0z else 31z
     val before = if (d.month <= 2z) janFeb
@@ -50,10 +50,10 @@ object Calendar {
     365z * y + y / 4z - y / 100z + y / 400z + before + d.day - 1z
   }
 
-  def daysBetween(start: CivilDate, end: CivilDate): BigInt = { dayNumber(end) - dayNumber(start) }
-  def isoWeekday(d: CivilDate): BigInt = { dayNumber(d) % 7z + 1z }
+  export def daysBetween(start: CivilDate, end: CivilDate): BigInt = { dayNumber(end) - dayNumber(start) }
+  export def isoWeekday(d: CivilDate): BigInt = { dayNumber(d) % 7z + 1z }
 
-  def nextDay(d: CivilDate): Option[CivilDate] = {
+  export def nextDay(d: CivilDate): Option[CivilDate] = {
     if (!validDate(d)) Option.None[CivilDate]
     else if (d.day < daysInMonth(d.year, d.month)) checkedDate(d.year, d.month, d.day + 1z)
     else if (d.month < 12z) checkedDate(d.year, d.month + 1z, 1z)
@@ -61,7 +61,7 @@ object Calendar {
   }
 
   /** The date with this `dayNumber`, for the years 1 to 9999. */
-  def dateOfDay(number: BigInt): Option[CivilDate] = {
+  export def dateOfDay(number: BigInt): Option[CivilDate] = {
     if (number < 0 || 3652058 < number) Option.None
     else {
       // Counts from 0000-03-01, so that a leap day is the last day of a year. 400 years have 146097 days.
@@ -77,12 +77,12 @@ object Calendar {
   }
 
   /** The date some days later, or earlier when `days` is negative. */
-  def addDays(d: CivilDate, days: BigInt): Option[CivilDate] = {
+  export def addDays(d: CivilDate, days: BigInt): Option[CivilDate] = {
     if (validDate(d)) dateOfDay(dayNumber(d) + days) else Option.None
   }
 
   /** The same day some months later. The 31st becomes the last day of a shorter month. */
-  def addMonths(d: CivilDate, months: BigInt): Option[CivilDate] = {
+  export def addMonths(d: CivilDate, months: BigInt): Option[CivilDate] = {
     val count = d.year * 12 + d.month - 1 + months
     if (!validDate(d) || count < 12) Option.None
     else {
@@ -94,17 +94,17 @@ object Calendar {
   }
 
   /** 1 for January 1. */
-  def dayOfYear(d: CivilDate): BigInt = { dayNumber(d) - dayNumber(CivilDate(d.year, 1, 1)) + 1 }
+  export def dayOfYear(d: CivilDate): BigInt = { dayNumber(d) - dayNumber(CivilDate(d.year, 1, 1)) + 1 }
 
-  property leapCentury: parseDate("2000-02-29") === Option.Some[CivilDate](CivilDate(2000z, 2z, 29z)) = by { refl }
-  property commonCentury: parseDate("1900-02-29") === Option.None[CivilDate] = by { refl }
-  property leapSpan: daysBetween(CivilDate(2024z, 2z, 28z), CivilDate(2024z, 3z, 1z)) === 2z = by { refl }
-  property yearSpan: daysBetween(CivilDate(2023z, 12z, 31z), CivilDate(2024z, 1z, 1z)) === 1z = by { refl }
-  property epochThursday: isoWeekday(CivilDate(1970z, 1z, 1z)) === 4z = by { refl }
-  property lastDay: nextDay(CivilDate(9999z, 12z, 31z)) === Option.None[CivilDate] = by { refl }
-  property earlyDate: formatDate(CivilDate(1z, 1z, 1z)) === "0001-01-01" = by { refl }
-  property dayOfLastDate: dateOfDay(dayNumber(CivilDate(9999, 12, 31))) === Option.Some(CivilDate(9999, 12, 31)) = by { refl }
-  property dayAfterLeapDay: addDays(CivilDate(2024, 2, 29), 1) === Option.Some(CivilDate(2024, 3, 1)) = by { refl }
-  property monthAfterJanuary: addMonths(CivilDate(2025, 1, 31), 1) === Option.Some(CivilDate(2025, 2, 28)) = by { refl }
-  property monthsBack: addMonths(CivilDate(2025, 1, 31), -14) === Option.Some(CivilDate(2023, 11, 30)) = by { refl }
+  export property leapCentury: parseDate("2000-02-29") === Option.Some[CivilDate](CivilDate(2000z, 2z, 29z)) = by { refl }
+  export property commonCentury: parseDate("1900-02-29") === Option.None[CivilDate] = by { refl }
+  export property leapSpan: daysBetween(CivilDate(2024z, 2z, 28z), CivilDate(2024z, 3z, 1z)) === 2z = by { refl }
+  export property yearSpan: daysBetween(CivilDate(2023z, 12z, 31z), CivilDate(2024z, 1z, 1z)) === 1z = by { refl }
+  export property epochThursday: isoWeekday(CivilDate(1970z, 1z, 1z)) === 4z = by { refl }
+  export property lastDay: nextDay(CivilDate(9999z, 12z, 31z)) === Option.None[CivilDate] = by { refl }
+  export property earlyDate: formatDate(CivilDate(1z, 1z, 1z)) === "0001-01-01" = by { refl }
+  export property dayOfLastDate: dateOfDay(dayNumber(CivilDate(9999, 12, 31))) === Option.Some(CivilDate(9999, 12, 31)) = by { refl }
+  export property dayAfterLeapDay: addDays(CivilDate(2024, 2, 29), 1) === Option.Some(CivilDate(2024, 3, 1)) = by { refl }
+  export property monthAfterJanuary: addMonths(CivilDate(2025, 1, 31), 1) === Option.Some(CivilDate(2025, 2, 28)) = by { refl }
+  export property monthsBack: addMonths(CivilDate(2025, 1, 31), -14) === Option.Some(CivilDate(2023, 11, 30)) = by { refl }
 }

@@ -76,7 +76,7 @@ class FormatterSuite extends FunSuite {
         |     kept */
         |def s = { "a ,b  {" }
         |def t = { s"${f( 1z )}  x" }  // tail
-        |def u = { a <+> b }
+        |def u = { a ∧ b → ¬ c }
         |def v = { -1z }
         |// last
         |""".stripMargin

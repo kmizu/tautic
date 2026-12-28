@@ -5,6 +5,7 @@ object HashTalk {
   import Encoding.*
   import Hash.*
   import AppIO.*
+  import String.*
 
   // Some of these numbers are not bytes. Only their lowest 8 bits count.
   def someBytes(size: BigInt, seed: BigInt): List[BigInt] = {

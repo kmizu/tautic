@@ -21,7 +21,7 @@ object Alerts {
     }
   }
 
-  def main = { labels(["ok", " ERROR timeout "]) }
+  def main: List[String] = { labels(["ok", " ERROR timeout "]) }
   property result: main === ["alert: ERROR timeout"] = by { refl }
 }
 ```
@@ -36,29 +36,32 @@ object Alerts {
 
 See [ScalaStyle](../examples/ScalaStyle.taut), [ShardAudit](../examples/ShardAudit.taut) and [PrivateMemory](../examples/PrivateMemory.taut) for checked examples.
 
-## Private declarations and import aliases
+## Exports and import aliases
 
-Put `private` before `def`, `partial def`, `val`, `property` or `spec` to keep a declaration inside its file. Other files cannot name it, and each file can use the same private name for something else.
+Other files can name a declaration only if `export` stands before it. Each file can use the name of a declaration without `export` for something else.
 
 ```tautic
 object Report {
   import Prelude.*
   import BigUInt as N
 
-  private def twice(n: N.BigUInt): N.BigUInt = { N.add(n, n) }
-  def total(n: N.BigUInt): N.BigUInt = { twice(n) }
+  def twice(n: N.BigUInt): N.BigUInt = { N.add(n, n) }
+  export def total(borrow n: N.BigUInt): N.BigUInt = { twice(n) }
   property three: total(3) === 6 = by { refl }
 }
 ```
 
-`import BigUInt as N` makes the public names of `BigUInt.taut`, including its types, available as `N.add` and `N.BigUInt`. Without a separate `import BigUInt.*`, writing `add` alone is an error (`E061`) and the message suggests `N.add`. Constructors keep their short names. Call operators through their alphabetic alias, as in `N.plus(a, b)`. An alias starts with an uppercase letter and must differ from other aliases and from types declared in the file.
+- `export` goes directly before `def`, `partial def`, `val`, `property`, `spec`, `enum`, `case class`, `trait`, `given`, `axiom`, `machine` or `foreign`, after annotations. In a `mutual` block, write it before each declaration.
+- An exported function writes `own`, `borrow` or `once` for its parameters. See [Ownership](OWNERSHIP.md). Without `export`, this is inferred.
+- An import does not bring in what the imported module imports. The error names the import to add. To pass a name on, import it and write `export { name, other }`.
+- `export` decides about names, not about definitions. Proofs in other files can still unfold an exported function that calls a local one.
+- Within a project, exported names share one namespace. Two imported files that export the same name conflict even when one of them has an alias. Names from [packages](#packages) and from the standard library do not conflict.
 
-Current limits:
+`import BigUInt as N` makes the exported names of `BigUInt.taut`, including its types, available as `N.add` and `N.BigUInt`. Without a separate `import BigUInt.*`, writing `add` alone is an error (`E061`) and the message suggests `N.add`. Constructors keep their short names. An alias starts with an uppercase letter and must differ from other aliases and from types declared in the file.
 
-- `enum`, `case class`, operators and `mutual` blocks cannot be private. A `case class` field cannot share its name with a private declaration in the same file (`P097`).
-- `private` hides a name, not the definition. Proofs in other files can still unfold a public function that calls a private one.
-- Within a project, public names share one namespace. Two imported files that declare the same public name conflict even when one of them has an alias. Names from [packages](#packages) and from the standard library do not conflict.
-- `import BigUInt.{add}` leaves out the other names that `BigUInt.taut` declares, such as `mul` and the type `BigUInt`. Write `BigUInt.mul`, or list them. The names that `BigUInt.taut` itself imports stay visible.
+`import BigUInt.{add}` leaves out the other names of `BigUInt.taut`, such as `mul` and the type `BigUInt`. Write `BigUInt.mul`, or list them.
+
+`tautic surface FILE` prints the exported declarations of a file with their types, without the bodies.
 
 ## Packages
 
@@ -76,23 +79,35 @@ import csvkit.Table as T       // T.parse, T.Row, T.Row(1z, "a")
 - A package sees only its own modules, the packages in its own manifest and the standard library, never your project.
 - Declarations of a package or of your project come before those of the standard library with the same name. Write `List.length` for the one of the library.
 
-## Operator declarations
+## Operators
 
-Import `Prelude.*` for `not A`, `A and B` and `A or B`. The expression `not x === y` means `not (x === y)`, and `not A and B` means `(not A) and B`. Both infix connectives associate to the left.
+The operators are fixed. A file cannot add one, so it can be parsed from front to back without reading its imports. Import `Prelude.*` for `not A`, `A and B` and `A or B`. The expression `not x === y` means `not (x === y)`, and `not A and B` means `(not A) and B`. Both `and` and `or` associate to the left.
+
+To use `+`, `-`, `*`, `/` or `%` with your own type, give a function the method name `plus`, `minus`, `times`, `div` or `mod`. The type of the left side decides which function is called.
 
 ~~~tautic
 import Prelude.*
 
-prefix(75) def twice(n: BigInt): BigInt = { n + n }
-infix(55, none) def divides(a: BigInt, b: BigInt): Prop = { b % a === 0 }
+case class Point(x: BigInt, y: BigInt)
 
-infix(70, left) def <+> alias plus(a: BigInt, b: BigInt): BigInt = { a + b }
-property same: 1z <+> 2z === plus(1z, 2z) = by { refl }
-property even: 3z divides twice 6z = by { refl }
-property direct: divides(3z, twice(6z)) = by { refl }
+@method(plus)
+def addPoints(a: Point, b: Point): Point = { Point(a.x + b.x, a.y + b.y) }
+
+property sum: Point(1z, 2z) + Point(3z, 4z) === Point(4z, 6z) = by { refl }
+property same(a: Point, b: Point): a + b === addPoints(a, b) = by { refl }
 ~~~
 
-Use an identifier or a symbol with a mandatory alphabetic alias. In the example above, `a <+> b` and `plus(a, b)` are equivalent. Aliases match `[A-Za-z][A-Za-z0-9_]*`. The parser picks the longest visible spelling. Built-in spellings and comment delimiters are reserved. See [Symbols.taut](../examples/Symbols.taut). A prefix function needs one value argument and an infix function needs two, excluding type arguments. Higher numbers bind more tightly (1–99). Infix operators take `left`, `right` or `none`. Parenthesize chains of non-associative operators and equal-precedence operators with different associativity. Run `tautic surface examples/Logic.taut --json` to inspect local and imported operators without checking bodies. The generated `target/interfaces/*.tauti` files can be deleted and rebuilt.
+Logical symbols can be written instead of the words. Both spellings mean the same.
+
+| Symbol | Same as | Symbol | Same as |
+| --- | --- | --- | --- |
+| `∧` | `and` | `∃` | `exists` |
+| `∨` | `or` | `≤` | `<=` |
+| `¬` | `not` | `≥` | `>=` |
+| `→` | `=>` | `≠` | `!==` |
+| `∀` | `forall` | | |
+
+See [Symbols.taut](../examples/Symbols.taut).
 
 ## Constructing and matching proofs
 
@@ -152,7 +167,7 @@ def swap[A, B](pair: Pair[A, B]): Pair[B, A] = {
 
 ### Traits and given values (`trait`, `given`, `using`)
 
-A `trait` names operations and laws that a type can have. A `given` provides them for one type. A `using` parameter receives such a value, and callers leave it out.
+A `trait` names operations and laws that a type can have. A `given` provides them for one type. A `using` parameter receives such a value, and a call names it.
 
 ```tautic
 import Prelude.*
@@ -177,16 +192,17 @@ def concat[A](using Monoid[A])(items: List[A]): A = {
   }
 }
 
-#eval concat([1z, 2z, 3z]) // 6
+#eval concat(using sum)([1z, 2z, 3z]) // 6
 ```
 
 - `Monoid.combine(x, y)` and `x.combine(y)` use the value that fits the type. `Monoid.empty[BigInt]` states the type.
 - Put `(using ...)` right after the type parameters. Write `(using m: Monoid[A])` to refer to a law as `m.left(x)`.
 - A `given` can have parameters of its own, as in `given both[A, B](using Monoid[A], Monoid[B]): Monoid[Pair[A, B]]`.
 - A trait can have a field whose type is another trait. A `Group` with a `Monoid` field also serves where a `Monoid` is needed.
-- A value in scope wins over a `given`. If several `given`s fit, the call is an error (`E123`). Name one in brackets after the type arguments: `concat[BigInt, sum](items)`.
+- Name the value at the call: `concat(using sum)(items)`, or `concat(using both(using sum, sum))(pairs)`. The compiler never searches the `given`s, so an import cannot change what a call means.
+- Inside a function, a call may leave it out when a parameter in scope has the type, as `concat(rest)` does above. Otherwise the call is an error (`E122`) that names the `given`s that fit.
 
-The compiler fills in an ordinary argument, and the kernel checks it like one that is written down. Native code clones the value of a trait at each use. See [Traits.taut](../examples/Traits.taut).
+The value is an ordinary argument, and the kernel checks it like any other. Native code clones the value of a trait at each use. See [Traits.taut](../examples/Traits.taut).
 
 ### Types as values (universes)
 
@@ -219,6 +235,7 @@ property sameLists(left: Type, right: Type, same: left === right): List[left] ==
 - Properties can be proved either as direct functional proof terms or with `by { ... }` tactic blocks.
 
 ```tautic
+import Prelude.*
 import BigUInt.*
 
 @simp
@@ -236,6 +253,7 @@ property plusZero(value: BigUInt): value + 0 === value = by {
 Mutually recursive functions decreasing structurally on a shared inductive type are verified by the kernel via `MutualFix`:
 
 ```tautic
+import Prelude.*
 import BigUInt.{BigUInt}
 
 mutual {
@@ -299,6 +317,8 @@ To prove a fact by induction on such types, write one `property` for each type i
 Import `WellFounded.*` to write fuel-free general recursive algorithms (such as Euclidean `gcd`, `divBigUInt`, `modBigUInt`, and `quickSort`) backed by 0-axiom constructive `Acc[BigUInt, Lt]` proofs. All `Acc` and `Lt` proofs live in `Prop` and are completely erased by the compiler:
 
 ```tautic
+import BigUInt.*
+import List.*
 import WellFounded.*
 
 def sortDemo(items: List[BigUInt]): List[BigUInt] = {
@@ -324,6 +344,7 @@ For computations whose termination is unknown or unbounded (such as Collatz sequ
 - `NbE` never unfolds `partial def` during type checking; `#eval` evaluates it with a bounded step limit, and the compiler emits ordinary recursion and lists it under `partialFunctions` in its manifest (rejected when `--total` is passed).
 
 ```tautic
+import BigUInt.*
 import WellFounded.*
 
 partial def collatzSteps(value: BigUInt): BigUInt = {
@@ -350,7 +371,7 @@ partial def collatzSteps(value: BigUInt): BigUInt = {
 | `h :: t`, `xs ++ ys`, `[1, 2, 3]`, `[]` | `List.Cons`, `append`, and list literals / list patterns |
 | `xs.length`, `pair.first` | UFCS method calls and `case class` field projections |
 | `map(bigIntToString, ns)` | A built-in operation as a function value, without a lambda |
-| `0, 1, 2`, `true, false` | `BigUInt` and `Bool` literals. `1` is a `BigInt` where the types need one, see [Numbers](REFERENCE.md#numbers-without-a-suffix) |
+| `0, 1, 2`, `true, false` | Number and `Bool` literals. `1` is a `BigInt`, or a `BigUInt` where one is expected, see [Numbers](REFERENCE.md#numbers-without-a-suffix) |
 | `1.5`, `2.0e-7`, `x * y / 2.0`, `x < y` | `Float64` literals, `+ - * /` and comparisons, after `import Float.*`. See [Floating point](DATA_LIBRARY.md#floating-point) |
 | `do { val x <- act; ... }` | Monadic `do`-notation for `AppIO`, `Option`, `Result` and every type with a [method](REFERENCE.md#methods) or an in-scope function `bind` |
 

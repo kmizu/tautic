@@ -1,63 +1,34 @@
-# 演算子宣言と構文用インターフェース
+# 演算子と構文用インターフェース
 
-[Logic.taut](../../examples/Logic.taut) で前置・中置演算子の定義と証明を試せる。最初のコマンドは構文情報を表示し、次のコマンドは本体と証明まで検査する。
+演算子は固定で、ファイルで新しく宣言することはできない。構文を解析するのに、importした先の演算子表は要らない。
 
-```powershell
-.\bin\tautic.cmd surface examples\Logic.taut --json
-.\bin\tautic.cmd check examples\Logic.taut --strict --total
-```
+## 1. 自分の型で演算子を使う
 
-## 1. 通常の関数に構文を付ける
-
-`Prelude.taut` で `False`、`And`、`Or` を宣言した後に次の関数を置く。
+`+`、`-`、`*`、`/`、`%` は、左側の値の型にメソッド `plus`、`minus`、`times`、`div`、`mod` があれば、それを呼ぶ。
 
 ```tautic
-prefix(40) def not(A: Prop): Prop = { A => False }
-infix(30, left) def and(A: Prop, B: Prop): Prop = { And[A, B] }
-infix(20, left) def or(A: Prop, B: Prop): Prop = { Or[A, B] }
+case class Point(x: BigInt, y: BigInt)
+
+@method(plus)
+def addPoints(a: Point, b: Point): Point = { Point(a.x + b.x, a.y + b.y) }
+
+property same(a: Point, b: Point): a + b === addPoints(a, b) = by { refl }
 ```
 
-識別子を演算子として宣言する場合は、関数名をそのまま使う。
+呼び出す関数は左側の型だけで決まる。右側の型から探し直すことはない。`tautic run examples/Symbols.taut --strict` を実行すると `4` が返る。
 
-```tautic
-object Logic {
-  import Prelude.*
-  infix(55, none) def divides(a: BigInt, b: BigInt): Prop = { b % a === 0 }
-}
-```
+## 2. 論理記号
 
-`prefix` は値引数がちょうど1個、`infix` は2個で、型引数は数えない。宣言の位置で個数、優先順位の範囲、結合方向を検査する。`not A and B` と `and(not(A), B)`、`a divides b` と `divides(a, b)` はそれぞれ同じ関数呼び出しになる。明示的な呼び出しと型適用を維持する。型の構築と証明の構築を区別し、証明の値とパターンには `And(a, b)`、`Or.Left(a)`、`Or.Right(b)` を使う。
+`∧`、`∨`、`¬`、`→`、`∀`、`∃`、`≤`、`≥`、`≠` は、`and`、`or`、`not`、`=>`、`forall`、`exists`、`<=`、`>=`、`!==` と同じ意味になる。`and`、`or`、`not` は `Prelude` の普通の関数で、`and(A, B)` とも書ける。証明の値とパターンには `And(a, b)`、`Or.Left(a)`、`Or.Right(b)` を使う。
 
-演算子の解決は sbt の `root` 内で完結する。`kernel` は演算子表、構文キャッシュ、パーサーに依存しない。関数の本体は通常どおり型検査、停止性検査、証明検査を受ける。論理演算子を使うタクティクは必要に応じて定義を展開し、既存の `And`、`Or`、含意を認識する。カーネルに特別な簡約規則を追加しない。
+## 3. 優先順位
 
-### 記号には英字名を付ける
-
-[Symbols.taut](../../examples/Symbols.taut) で記号と英字名を使った式の等しさを検証できる。`tautic run examples/Symbols.taut --strict` を実行すると `4` が返る。
-
-```tautic
-prefix(90) def − alias negate(n: BigInt): BigInt = { 0z - n }
-infix(70, left) def <+> alias plus(a: BigInt, b: BigInt): BigInt = { a + b }
-infix(80, left) def ⊗ alias times(a: BigInt, b: BigInt): BigInt = { a * b }
-
-property equivalent: 10z <+> −2z ⊗ 3z === plus(10z, times(negate(2z), 3z)) = by { refl }
-```
-
-`alias` の後には ASCII 英字で始まり、英数字と `_` が続く名前が必須。`a <+> b`、`a plus b`、`plus(a, b)`、`<+>(a, b)` はどれも同じ関数を呼ぶ。証明、停止性検査、各言語へのコード生成では英字名を使う。記号を別の関数として登録しない。上の `−` は Unicode のマイナス記号（U+2212）で、組み込みの `-`（U+002D）とは区別する。
-
-- 使用できるのは ASCII の `!#$%&*+-/:<=>?@\^|~` と Unicode の記号（Sm、So、Sc、Sk）の組み合わせ。括弧、引用符、ピリオド、コンマ、セミコロンは区切りとして扱う。
-- `+`、`++`、`===`、`=>`、`::`、`?` など組み込みの綴りは再定義できない。`//`、`/*` はコメントが優先される。`?h`、`@attr`、`#check` などと紛らわしい場合は、記号と次の語の間に空白を入れる。
-- ヘッダ抽出時は記号列を保持する。import の解決後に左から最長一致で分割する。たとえば `**` と `***` を宣言した場合、`a***b` は `a *** b`。`a ** * b` と分けるには空白が必要。`1z+-2z` も `+-` を定義していない限り `1z + -2z` と読める。
-- `import Symbols.plus` と `import Symbols.<+>` のどちらでも両方の表記を使える。`import Symbols.{plus, ⊗}` のように混ぜてもよい。別の宣言と英字名または記号が重なる場合は `P085` になる。
-- `tautic surface examples/Symbols.taut --json` の演算子表には `"name":"plus"` と `"symbol":"<+>"` が一緒に入る。記号のない宣言では `symbol` を省略する。LSP の補完には記号と英字名の両方が出る。検証に成功すると記号の上で英字名と型を確認できる。
-
-## 2. 優先順位と現行構文からの移行
-
-大きい数ほど強く結合する。利用者の指定範囲は 1〜99。関数適用と選択は常に最優先とする。
+大きい数ほど強く結合する。
 
 | 優先順位 | 演算子 | 結合 |
 |---|---|---|
 | 100 | 関数適用、型適用、メソッド選択 | 左 |
-| 90 | 単項 `-`、`!`、既存の `~` | 前置 |
+| 90 | 単項 `-`、`!`、`~` | 前置 |
 | 80 | `*`、`/`、`%` | 左 |
 | 70 | `+`、`-` | 左 |
 | 65 | `::`、`++` | 右 |
@@ -71,49 +42,23 @@ property equivalent: 10z <+> −2z ⊗ 3z === plus(10z, times(negate(2z), 3z)) =
 | 20 | `or` | 左 |
 | 10 | `=>` | 右 |
 
-旧版から移行する場合は、式の結合方向に注意する。
+`a < b < c` のような非結合演算子の連続には括弧が要る。`not x === y` は `not (x === y)`。
 
-- `and` と `or` は右結合から左結合に変わったため、 `A and B and C` の証明の形も変わる。右に入れ子にする既存コードは `A and (B and C)` と明記する。旧記号も同じ結合規則に統一する。
--  `a < b < c` などの非結合演算子の連鎖と、同順位で結合方向が異なる中置演算子の混在を、2番目の演算子の位置で診断する。括弧で区切った式は個別に解析する。
-- `not x === y` は `not (x === y)`。`~` の現在の強い結合は既存コード向けに維持する。`not` は命題、`!` は真偽値に使う。
-- 優先順位を表から読む式パーサーでも、ラムダの引数列、`case` の矢印、`calc` の区切り、効果型の `+`、`do` の束縛は文脈に応じて区別する。
+## 4. 構文用インターフェース
 
-## 3. 本体の解析に先立って import を解決する
+[SurfaceHeader](../../src/main/scala/tautic/syntax/SurfaceHeader.scala) は、本体を解析せずに、モジュール名、importとその位置、宣言した名前、`export` した名前を集める。[SurfaceModules](../../src/main/scala/tautic/syntax/SurfaceModules.scala) はそれを使って依存先を探し、循環を報告する。
 
-[SurfaceHeader](../../src/main/scala/tautic/syntax/SurfaceHeader.scala) と [SurfaceModules](../../src/main/scala/tautic/syntax/SurfaceModules.scala) が、型式と本体の解析に必要な情報を先に集める。
+結果は `target/interfaces/*.tauti` に保存する。削除しても `.taut` から作り直せる。ソースのハッシュ、形式の版、チェックサムを記録し、壊れたファイルは読み飛ばす。型検査の結果は保存しない。
 
-1. 字句解析でトークンと位置を得る。`SurfaceHeader` が演算子表なしで `ModuleHeader` を抽出する。モジュール名、import とその位置、公開名、演算子の宣言元・名前・記号・前置／中置・優先順位・結合・値引数の数を記録する。
-2. 型、契約、証明は未解析のトークン範囲として保持する。括弧の深さと宣言の境界を使い、`def` の `= { ... }` は対応する閉じ括弧まで読み飛ばす。文字列やコメント内の括弧、篩型、`ensures ... by { ... }`、`mutual`、`termination_by` を本体と取り違えない。
-3. 既存のモジュール探索規則で依存先のヘッダを読み、可視な演算子とローカル宣言からモジュールごとに表を作る。依存先の本体を構文解析しない。同じ宣言元を複数経路で参照した場合は重複を除き、異なる宣言元の同名演算子は両方の位置を示して診断する。循環 import は経路を示す。
-4. 表を使って型、本体、証明を解析する。宣言を後方に置いても式の構文木は変わらない。同じモジュール内で後から宣言する演算子関数は、使われる位置で先に本体を検査する。一般の関数を自由に前方参照できるようにはならない。
-5. エラボレーションでは従来どおり依存先の定義と証明を検査する。定義同値性に必要な本体や証明済みという判断をヘッダから得ることはない。
+`tautic surface examples/Logic.taut --json`、[AIプロトコル](AI_PROTOCOL.md)の `surface`、LSPの `tautic/surface` は、同じ形式でこの情報を返す。検証済みとは限らない。
 
-## 4. キャッシュとツール
-
-`.taut` を唯一の定義元とし、`target/interfaces/Logic.tauti` は削除しても再生成できるようにする。手書きの `.sig` は不要。実装隠蔽が必要になった時点で再検討する。
-
-インターフェースにはソースのパス、内容のハッシュ、形式の版とチェックサムを記録する。壊れたファイルは読み飛ばして再生成する。対象ディレクトリに書き込めなくてもソースから検査できる。
-
-同じプロセスでは、ファイル名、ソース全文、見えている各演算子の名前・記号・宣言元・形式・優先順位・結合方向が同じ場合に、解析した構文木を再利用する（最大128件）。依存先の本体や宣言位置だけが変わっても、呼び出し側を再パースする必要はない。型検査の結果はこのキャッシュに保存しない。新しく検証するときは依存先の本体と証明も検査する。
-
-`tautic surface examples/Logic.taut --json` の `operators` は自モジュールの宣言、`visibleOperators` は import 分を含む表。各要素の `origin` は定義元のモジュール名。たとえば `divides` の情報は次のようになる。
-
-```json
-{"name":"divides","fixity":"infix","precedence":55,"associativity":"none","arity":2,"origin":"Logic"}
-```
-
-[AIプロトコル](AI_PROTOCOL.md) の `surface` と LSP の `tautic/surface` も同じ形式を返す。LSP は `textDocument.uri` で指定された文書を開いていれば編集中のテキストを使う。構文情報を取得できても検証済みとは限らない。
-
-## 5. 診断と検証
+## 5. 診断
 
 | 診断 | 原因 |
 |---|---|
-| P083 | 優先順位が 1〜99 の整数ではない、または結合方向が不正 |
-| P084 | 型引数を除いた値引数の数が前置で1、または中置で2になっていない |
-| P085 | 宣言の重複や異なる宣言元の同名演算子の衝突 |
-| P086 | 構文インポートの循環 |
-| P087 | 非結合演算子の連鎖や同順位の異なる結合規則の混在。括弧で区切る |
-| P088 | 記号の英字名がない、不正な英字名、または組み込みの記号を再定義した |
-| P089 | スコープ内の演算子で解釈できない記号がある |
+| P083 | ファイルで演算子を宣言した |
+| P086 | importの循環 |
+| P087 | 非結合演算子の連続。括弧で区切る |
+| P089 | 使えない記号がある |
 
-`sbt "testOnly tautic.syntax.OperatorSuite"` で優先順位、演算子の前方参照、構文だけの import、キャッシュ再利用と再検証、AI・LSP の問い合わせを検査できる。
+`sbt "testOnly tautic.syntax.OperatorSuite"` で確かめられる。

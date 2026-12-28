@@ -2,7 +2,7 @@ object Option {
   import Prelude.*
 
   @method(map, option)
-  def mapOption[Input, Output](once transform: Input => Output, own option: Option[Input]): Option[Output] = {
+  export def mapOption[Input, Output](once transform: Input => Output, own option: Option[Input]): Option[Output] = {
     option match {
       case Option.None => Option.None[Output]
       case Option.Some(value) => Option.Some(transform(value))
@@ -10,14 +10,14 @@ object Option {
   }
 
   @method(flatMap, option)
-  def flatMapOption[Input, Output](once transform: Input => Option[Output], own option: Option[Input]): Option[Output] = {
+  export def flatMapOption[Input, Output](once transform: Input => Option[Output], own option: Option[Input]): Option[Output] = {
     option match {
       case Option.None => Option.None[Output]
       case Option.Some(value) => transform(value)
     }
   }
 
-  def getOrElse[Element](own option: Option[Element], own defaultValue: Element): Element = {
+  export def getOrElse[Element](own option: Option[Element], own defaultValue: Element): Element = {
     option match {
       case Option.None => defaultValue
       case Option.Some(value) => value
@@ -25,7 +25,7 @@ object Option {
   }
 
   /** The first option unless it is empty. */
-  def orElse[Element](own option: Option[Element], own other: Option[Element]): Option[Element] = {
+  export def orElse[Element](own option: Option[Element], own other: Option[Element]): Option[Element] = {
     option match {
       case Option.None => other
       case Option.Some(value) => Option.Some(value)
@@ -33,34 +33,34 @@ object Option {
   }
 
   @method(filter, option)
-  def filterOption[Element](once test: Element => Bool, own option: Option[Element]): Option[Element] = {
+  export def filterOption[Element](once test: Element => Bool, own option: Option[Element]): Option[Element] = {
     option match {
       case Option.None => Option.None[Element]
       case Option.Some(value) => if (test(value)) Option.Some(value) else Option.None[Element]
     }
   }
 
-  def isSome[Element](borrow option: Option[Element]): Bool = {
+  export def isSome[Element](borrow option: Option[Element]): Bool = {
     option match {
       case Option.None => false
       case Option.Some(_) => true
     }
   }
 
-  def isNone[Element](borrow option: Option[Element]): Bool = { !isSome[Element](option) }
+  export def isNone[Element](borrow option: Option[Element]): Bool = { !isSome[Element](option) }
 
   /** What a `do` block over options uses for `<-` and for `yield`. */
   @method(bind)
-  def bindOption[Input, Output](own option: Option[Input], once next: Input => Option[Output]): Option[Output] = {
+  export def bindOption[Input, Output](own option: Option[Input], once next: Input => Option[Output]): Option[Output] = {
     flatMapOption(next, option)
   }
 
   @method(pure)
-  def pureOption[Element](own value: Element): Option[Element] = { Option.Some(value) }
+  export def pureOption[Element](own value: Element): Option[Element] = { Option.Some(value) }
 
   /** Both values, or nothing if one is missing. */
   @method(zip)
-  def zipOption[First, Second](own first: Option[First], own second: Option[Second]): Option[Pair[First, Second]] = {
+  export def zipOption[First, Second](own first: Option[First], own second: Option[Second]): Option[Pair[First, Second]] = {
     first match {
       case Option.None => Option.None[Pair[First, Second]]
       case Option.Some(a) => second match {
@@ -75,7 +75,7 @@ object Option {
   // =========================================================================
 
   @simp
-  property optionMapId[Element](option: Option[Element]):
+  export property optionMapId[Element](option: Option[Element]):
     mapOption((elem: Element) => elem, option) === option = by {
     cases(option) {
       case None => { refl }
@@ -83,7 +83,7 @@ object Option {
     }
   }
 
-  property optionMapCompose[First, Second, Third](
+  export property optionMapCompose[First, Second, Third](
     outerFn: Second => Third,
     innerFn: First => Second,
     option: Option[First]
@@ -94,13 +94,13 @@ object Option {
     }
   }
 
-  property optionFlatMapLeftId[Input, Output](value: Input, transform: Input => Option[Output]):
+  export property optionFlatMapLeftId[Input, Output](value: Input, transform: Input => Option[Output]):
     flatMapOption(transform, Option.Some(value)) === transform(value) = by {
     refl
   }
 
   @simp
-  property optionFlatMapRightId[Element](option: Option[Element]):
+  export property optionFlatMapRightId[Element](option: Option[Element]):
     flatMapOption((elem: Element) => Option.Some(elem), option) === option = by {
     cases(option) {
       case None => { refl }
@@ -108,7 +108,7 @@ object Option {
     }
   }
 
-  property optionFlatMapAssoc[First, Second, Third](
+  export property optionFlatMapAssoc[First, Second, Third](
     option: Option[First],
     firstStep: First => Option[Second],
     secondStep: Second => Option[Third]

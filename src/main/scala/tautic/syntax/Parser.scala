@@ -26,9 +26,11 @@ object Parser {
       Slash -> Binding("/", 80), Percent -> Binding("%", 80)
     )
   }
+  /** Operators that are functions of `Prelude`. `not` is a prefix operator at level 40. */
+  private val words = List(Binding("or", 20, named = true), Binding("and", 30, named = true)).map(b => b.name -> b).toMap
 
   // Only untyped trees. Dependency offsets and bodies do not affect parsing.
-  private case class ParseKey(file: String, source: String, names: LocalNames, operators: Map[String, (String, Int, String, String, Option[String])])
+  private case class ParseKey(file: String, source: String, names: LocalNames)
   private val trees = scala.collection.mutable.LinkedHashMap.empty[ParseKey, List[TopDecl]]
 
   def parseFile(file: String, source: String): Either[Diagnostic, List[TopDecl]] =
@@ -37,16 +39,13 @@ object Parser {
   def parseFile(file: String, source: String, paths: List[tautic.platform.Path]): Either[Diagnostic, List[TopDecl]] =
     SurfaceModules.resolve(file, source, paths).flatMap(_.parse())
 
-  private[syntax] def parseResolved(file: String, source: String, tokens: => Either[Diagnostic, Vector[Token]],
-                                    operators: Map[String, Operator],
+  private[syntax] def parseResolved(file: String, source: String, tokens: => Vector[Token],
                                     names: LocalNames): Either[List[Diagnostic], List[TopDecl]] = {
-    val key = ParseKey(file, source, names, operators.map { case (name, op) =>
-      name -> ((op.fixity, op.precedence, op.associativity, op.origin, op.symbol))
-    })
+    val key = ParseKey(file, source, names)
     trees.synchronized(trees.get(key)) match {
       case Some(ds) => Right(ds)
       case None =>
-        tokens.left.map(List(_)).flatMap(ts => new ParserState(names.resolve(ts), operators, names).parseTopDecls()).map { ds =>
+        new ParserState(names.resolve(tokens), names).parseTopDecls().map { ds =>
           trees.synchronized {
             if (trees.size >= 128) trees.remove(trees.head._1)
             trees(key) = ds
@@ -57,39 +56,33 @@ object Parser {
   }
 
   /** The declarations that parse on their own, for editor features in unfinished documents. */
-  private[syntax] def parseKnown(tokens: Vector[Token], operators: Map[String, Operator], names: LocalNames): List[TopDecl] =
-    new ParserState(names.resolve(tokens), operators, names).parseKnown()
+  private[syntax] def parseKnown(tokens: Vector[Token], names: LocalNames): List[TopDecl] =
+    new ParserState(names.resolve(tokens), names).parseKnown()
 
   def parseExprString(file: String, source: String): Either[Diagnostic, SurfaceExpr] =
-    parseExprString(file, source, Map.empty)
+    parseExprString(file, source, LocalNames.none)
 
-  def parseExprString(file: String, source: String, operators: Map[String, Operator]): Either[Diagnostic, SurfaceExpr] =
-    parseExprString(file, source, operators, LocalNames.none)
-
-  private[tautic] def parseExprString(file: String, source: String, operators: Map[String, Operator],
+  private[tautic] def parseExprString(file: String, source: String,
                               names: LocalNames, place: Pos => Pos = identity): Either[Diagnostic, SurfaceExpr] =
-    Lexer.tokenize(file, source).flatMap(SymbolOperators.resolve(_, operators)).flatMap { tokens =>
+    Lexer.tokenize(file, source).flatMap { tokens =>
       val placed = tokens.map(t => t.copy(span = t.span.copy(start = place(t.span.start), end = place(t.span.end))))
-      val state = new ParserState(names.resolve(placed), operators, names)
+      val state = new ParserState(names.resolve(placed), names)
       for {
         expr <- state.parseExpr()
         _    <- state.expectEof()
       } yield expr
     }
 
-  def parseTacticString(file: String, source: String): Either[Diagnostic, List[TacticStmt]] =
-    parseTacticString(file, source, Map.empty)
-
-  def parseTacticString(file: String, source: String, operators: Map[String, Operator],
+  def parseTacticString(file: String, source: String,
                         names: LocalNames = LocalNames.none): Either[Diagnostic, List[TacticStmt]] =
-    Lexer.tokenize(file, source).flatMap(SymbolOperators.resolve(_, operators)).flatMap { tokens =>
-      val state = new ParserState(names.resolve(tokens), operators, names)
+    Lexer.tokenize(file, source).flatMap { tokens =>
+      val state = new ParserState(names.resolve(tokens), names)
       state.parseTacticListUntil(TokenKind.Eof)
     }
 
   /** The annotations that source text can use. */
   private[tautic] val annotationNames: Set[String] =
-    Set("simp", "hint", "wf", "opaque", "ground", "noextract", "decreasing", "owned", "borrowed", "takes", "observes", "method")
+    Set("simp", "hint", "wf", "opaque", "ground", "noextract", "decreasing", "method")
 
   /** Stands for the record in the body of a `given` that lists its members. */
   private[tautic] val givenMembers = "$given"
@@ -97,7 +90,7 @@ object Parser {
   private final class LostSync extends RuntimeException
   private final class ParseAbort(val diagnostic: Diagnostic) extends RuntimeException(diagnostic.message)
 
-  private final class ParserState(tokens: Vector[Token], operators: Map[String, Operator],
+  private final class ParserState(tokens: Vector[Token],
                                   names: LocalNames = LocalNames.none) {
     private var position: Int = 0
 
@@ -183,7 +176,13 @@ object Parser {
 
     private def declOrSkip(): Option[TopDecl] = {
       val start = position
-      try Some(parseTopDecl())
+      if (current.kind == TokenKind.Ident("export") && peek(1).kind == TokenKind.LBrace) {
+        // The module resolver has read these names.
+        while (current.kind != TokenKind.RBrace) advance()
+        advance()
+        None
+      }
+      else try Some(parseTopDecl())
       catch {
         case abort: ParseAbort =>
           syntaxErrors += abort.diagnostic
@@ -215,7 +214,7 @@ object Parser {
         case TokenKind.KwObject | TokenKind.KwImport | TokenKind.KwEnum | TokenKind.KwDef | TokenKind.KwPartial |
              TokenKind.KwMutual | TokenKind.KwProperty | TokenKind.KwSpec | TokenKind.KwVal | TokenKind.KwAxiom |
              TokenKind.Annotation(_) | TokenKind.Directive(_) |
-             TokenKind.Ident("prefix" | "infix" | "machine" | "private" | "trait" | "given" | "foreign") => true
+             TokenKind.Ident("machine" | "export" | "trait" | "given" | "foreign") => true
         case TokenKind.KwCase => tokens(math.min(i + 1, tokens.length - 1)).kind == TokenKind.KwClass
         case _ => false
       })
@@ -280,24 +279,9 @@ object Parser {
       case _ => Nil
     }
 
-    private def parseOperator(annotations: List[SurfaceAnnotation]): TopDecl.DefDecl = {
-      val start = advance()
-      expect(TokenKind.LParen, "'(' after operator fixity")
-      val prec = advance()
-      if (start.kind == TokenKind.Ident("infix")) {
-        expect(TokenKind.Comma, "',' before associativity")
-        expectIdent("associativity")
-      }
-      expect(TokenKind.RParen, "')' after operator attributes")
-      if (current.kind != TokenKind.KwDef) fail("P083", "Expected def after operator attributes")
-      val decl = parseDefDecl(annotations, false, false, Some(start.span))
-      val op = operators.getOrElse(decl.name, fail("P083", "Missing operator header", prec.span))
-      if (decl.valueParams.size != op.arity) fail("P084", "Wrong operator arity", start.span)
-      decl
-    }
-
     private def parseTopDecl(): TopDecl = {
       val annotations = parseAnnotations()
+      parseExport()
       checkAnnotations(annotations)
       current.kind match {
         case TokenKind.KwObject =>
@@ -310,19 +294,25 @@ object Parser {
           parseEnumDecl(annotations)
         case TokenKind.KwCase =>
           parseCaseClassDecl(annotations)
-        case TokenKind.Ident("prefix" | "infix") => parseOperator(annotations)
         case TokenKind.Ident("trait") => parseTrait(annotations)
         case TokenKind.Ident("given") => parseGiven(annotations)
         case TokenKind.Ident("foreign") => parseForeign(annotations)
-        case TokenKind.Ident("private") =>
-          val at = advance()
-          current.kind match {
-            case TokenKind.KwDef | TokenKind.KwPartial | TokenKind.KwProperty | TokenKind.KwSpec | TokenKind.KwVal =>
-              parseDeclaration(annotations)
-            case _ => fail("P091", "Only 'def', 'partial def', 'property' and 'val' declarations can be private", at.span)
-          }
         case _ => parseDeclaration(annotations)
       }
+    }
+
+    /** `export` before a declaration. The module resolver has noted it, so only the place is checked here. */
+    private def parseExport(): Unit = current.kind match {
+      case TokenKind.Ident("export") =>
+        val at = advance()
+        current.kind match {
+          case TokenKind.KwObject | TokenKind.KwImport | TokenKind.KwMutual | TokenKind.Directive(_) | TokenKind.Annotation(_) =>
+            fail("P091", "Write 'export' directly before 'def', 'val', 'property', 'enum', 'case class' or another declaration with a name", at.span)
+          case _ => ()
+        }
+      case TokenKind.Ident("private") =>
+        fail("P091", "Remove 'private'. Other files can name only declarations with 'export'", current.span)
+      case _ => ()
     }
 
     private def parseDeclaration(annotations: List[SurfaceAnnotation]): TopDecl = {
@@ -397,14 +387,13 @@ object Parser {
             while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
               current.kind match {
                 case TokenKind.Ident(n) => names += n; advance()
-                case TokenKind.SymbolRef(n) => names += LocalNames.readable(n); advance()
-                case _ => fail("P006", "Expected an imported name or symbol")
+                case _ => fail("P006", "Expected an imported name")
               }
               if (current.kind == TokenKind.Comma) advance()
             }
             val end = expect(TokenKind.RBrace, "'}' in import selector")
             TopDecl.ImportDecl(moduleName, ImportSelector.Multiple(names.result()), start.span.merge(end.span))
-          case TokenKind.Ident(_) | TokenKind.SymbolRef(_) =>
+          case TokenKind.Ident(_) =>
             val sym = LocalNames.readable(current.name.get)
             val end = advance()
             TopDecl.ImportDecl(moduleName, ImportSelector.Single(sym), start.span.merge(end.span))
@@ -475,15 +464,8 @@ object Parser {
         } else {
           (None, fields.lastOption.map(_.span).getOrElse(nameSpan))
         }
-      rejectPrivateFields(fields.map(f => f.name -> f.span))
       TopDecl.CaseClassDecl(annotations, className, typeParams, fields, sortAnn, start.span.merge(endSpan))
     }
-
-    // Other files select fields by name, so a field cannot share a private name.
-    private def rejectPrivateFields(fields: List[(String, Span)]): Unit =
-      fields.find(f => LocalNames.isPrivate(f._1)).foreach { (name, at) =>
-        fail("P097", s"Rename the field '${LocalNames.readable(name)}'. This file has a private declaration with the same name", at)
-      }
 
     /** A trait is a case class whose values can be left out where a parameter says `using`. */
     private def parseTrait(annotations: List[SurfaceAnnotation]): TopDecl.CaseClassDecl = {
@@ -498,7 +480,6 @@ object Parser {
         val span = at.span.merge(ty.span)
         ParamBinder(member, Some(if (params.isEmpty) ty else SurfaceExpr.ArrowExpr(params, ty, alwaysPi = true, span)), span)
       }
-      rejectPrivateFields(members.map(m => m.name -> m.span))
       TopDecl.CaseClassDecl(SurfaceAnnotation("trait", Nil, start.span) :: annotations, name, typeParams, members, sort, start.span.merge(end))
     }
 
@@ -644,9 +625,9 @@ object Parser {
       skipSemis()
       while (current.kind != TokenKind.RBrace && current.kind != TokenKind.Eof) {
         val annotations = parseAnnotations()
+        parseExport()
         checkAnnotations(annotations)
         current.kind match {
-          case TokenKind.Ident("prefix" | "infix") => defs += parseOperator(annotations)
           case TokenKind.KwDef =>
             defs += parseDefDecl(annotations, isProperty = false, isPartial = false)
           case TokenKind.KwPartial =>
@@ -681,13 +662,6 @@ object Parser {
     ): TopDecl.DefDecl = {
       val start = advance() // def | property | spec
       val declStart = startOverride.getOrElse(start.span)
-      current.kind match {
-        case TokenKind.SymbolRef(alias) if startOverride.nonEmpty && !isPartial =>
-          advance()
-          expect(TokenKind.Ident("alias"), "'alias' after symbol")
-          if (!current.name.contains(alias)) fail("P088", "Mismatched operator alias")
-        case _ => ()
-      }
       val (defName, isAnonymous) =
         if (isProperty && (current.kind == TokenKind.Colon || current.kind == TokenKind.LParen || current.kind == TokenKind.LBracket)) {
           (s"_anon_prop_${declStart.start.line}_${declStart.start.col}", true)
@@ -695,16 +669,10 @@ object Parser {
           (expectIdent(if (isProperty) "property name" else "function name")._1, false)
         }
       val typeParams = (if (current.kind == TokenKind.LBracket) parseBracketBinders() else Nil) ++ parseUsing()
-      val found = List.newBuilder[SurfaceAnnotation]
-      val params = parseRepeatedParenBinders(Some(a => found += a))
-      // `takes`, `observes` and the annotations select the older rules with explicit `move` and `release`.
-      rejectRepeated((typeParams ++ params).map(p => p.name -> p.span))
-      val explicitMoves = found.result().exists(a => a.name == "takes" || a.name == "observes") ||
-        annotations.exists(a => Set("owned", "borrowed", "takes", "observes")(a.name))
-      for (a <- found.result() if isProperty || explicitMoves && a.name == "once")
-        fail("P092", if (isProperty) "A property has no run-time arguments to pass" else "'once' cannot be combined with 'takes' or 'observes'", a.span)
-      val modes = if (explicitMoves) found.result() else Nil
-      val valueParams = if (explicitMoves) params.map(_.copy(passing = None)) else params
+      val valueParams = parseRepeatedParenBinders(passing = true)
+      rejectRepeated((typeParams ++ valueParams).map(p => p.name -> p.span))
+      for (p <- valueParams if isProperty && p.passing.nonEmpty)
+        fail("P092", "A property has no run-time arguments to pass", p.span)
       val returnType =
         if (current.kind == TokenKind.Colon) {
           advance()
@@ -782,7 +750,7 @@ object Parser {
         } else None
 
       new TopDecl.DefDecl(
-        annotations = annotations ++ modes,
+        annotations = annotations,
         name = defName,
         typeParams = typeParams,
         valueParams = valueParams,
@@ -910,15 +878,15 @@ object Parser {
       binders.result()
     }
 
-    private def parseRepeatedParenBinders(mode: Option[SurfaceAnnotation => Unit] = None): List[ParamBinder] = {
+    private def parseRepeatedParenBinders(passing: Boolean = false): List[ParamBinder] = {
       val all = List.newBuilder[ParamBinder]
       while (current.kind == TokenKind.LParen) {
-        all ++= parseParenBinders(mode)
+        all ++= parseParenBinders(passing)
       }
       all.result()
     }
 
-    private def parseParenBinders(mode: Option[SurfaceAnnotation => Unit] = None, callback: Boolean = false): List[ParamBinder] = {
+    private def parseParenBinders(passing: Boolean = false): List[ParamBinder] = {
       expect(TokenKind.LParen, "'('")
       if (current.kind == TokenKind.Ident("using") && peek(1).kind != TokenKind.Colon)
         fail("P093", "Put '(using ...)' right after the type parameters, before the other parameters")
@@ -926,39 +894,21 @@ object Parser {
       if (current.kind != TokenKind.RParen) {
         var more = true
         while (more) {
-          val modifier = current.kind match {
-            case TokenKind.Ident(m @ ("own" | "borrow" | "once" | "takes" | "observes")) if (mode.nonEmpty || (callback && (m == "own" || m == "borrow"))) && peek(1).kind.isInstanceOf[TokenKind.Ident] =>
-              val tok = advance()
-              val annotation = m match {
-                case "own" => "owned"
-                case "borrow" => "borrowed"
-                case other => other
-              }
-              Some((annotation, tok.span))
+          def modifier(words: String*): Option[String] = current.kind match {
+            case TokenKind.Ident(m) if passing && words.contains(m) && peek(1).kind.isInstanceOf[TokenKind.Ident] => advance(); Some(m)
             case _ => None
           }
+          val way = modifier("own", "borrow", "once")
+          val kept = way.filter(_ == "own").flatMap(_ => modifier("once"))
           val (name, nameSpan) = expectIdent("parameter name")
-          modifier.foreach { (m, at) =>
-            mode.foreach(_(SurfaceAnnotation(m, List(SurfaceExpr.VarExpr(name, nameSpan)), at)))
-          }
           val (typeAnn, endSpan) =
             if (current.kind == TokenKind.Colon) {
               advance()
-              val t = if (modifier.exists(m => m._1 == "takes" || m._1 == "observes") &&
-                  current.kind == TokenKind.LParen && peek(1).kind.isInstanceOf[TokenKind.Ident] &&
-                  (peek(2).kind == TokenKind.Colon || peek(2).kind.isInstanceOf[TokenKind.Ident])) {
-                val start = current.span
-                val inputs = parseParenBinders(callback = true)
-                val pi = current.kind == TokenKind.ThinArrow
-                if (pi) advance() else expect(TokenKind.FatArrow, "'=>'")
-                val result = parseArrow()
-                SurfaceExpr.ArrowExpr(inputs, result, pi, start.merge(result.span))
-              } else expr()
+              val t = expr()
               (Some(t), t.span)
             } else (None, nameSpan)
           binders += ParamBinder(name, typeAnn, nameSpan.merge(endSpan),
-            callbackMode = if (callback) modifier.map(_._1) else None,
-            passing = modifier.map(_._1).filter(_ => mode.nonEmpty).collect { case "owned" => "own"; case "borrowed" => "borrow"; case "once" => "once" })
+            passing = if (kept.nonEmpty) Some("own once") else way)
           if (current.kind == TokenKind.Comma) { advance(); more = current.kind != TokenKind.RParen }
           else more = false
         }
@@ -1105,14 +1055,8 @@ object Parser {
     private def parseGuard(): SurfaceExpr = expression(11)
     private def parseComparison(): SurfaceExpr = expression(56)
 
-    // A symbol denotes its alias only in reference positions, never as a local binder.
-    private object Reference {
-      def unapply(token: Token): Option[String] = token.name
-    }
-
     private def infixAt: Option[Binding] = current match {
-      case Reference(n) => operators.get(n).filter(_.fixity == "infix")
-        .map(o => Binding(n, o.precedence, o.associativity, named = true))
+      case t if t.kind.isInstanceOf[TokenKind.Ident] => t.name.flatMap(words.get)
       case t => builtins.get(t.kind)
     }
 
@@ -1123,12 +1067,12 @@ object Parser {
       var left: SurfaceExpr = current.kind match {
         case TokenKind.KwForall | TokenKind.KwExists => parseBinder()
         case TokenKind.LParen if min <= 10 && looksLikeArrowParamList() => parseBinder()
-        case _ if current.name.flatMap(operators.get).exists(_.fixity == "prefix") &&
+        case _ if current.name.contains("not") &&
             (canStartOperand(peek(1).kind) || (peek(1).kind == TokenKind.LBracket &&
               current.span.end.offset < peek(1).span.start.offset)) =>
           val op = advance()
           val (n, at) = (op.name.get, op.span)
-          val arg = expression(operators(n).precedence)
+          val arg = expression(40)
           CallExpr(VarExpr(n, at), List(arg), at.merge(arg.span))
         case TokenKind.Bang | TokenKind.Tilde | TokenKind.Minus =>
           val tok = advance()
@@ -1178,7 +1122,7 @@ object Parser {
     }
 
     private def canStartOperand(k: TokenKind): Boolean = k match {
-      case TokenKind.Ident(_) | TokenKind.SymbolRef(_) | TokenKind.IntLit(_) | TokenKind.LargeLit(_) | TokenKind.ZLit(_) | TokenKind.FloatLit(_, _) | TokenKind.StrLit(_) |
+      case TokenKind.Ident(_) | TokenKind.IntLit(_) | TokenKind.LargeLit(_) | TokenKind.ZLit(_) | TokenKind.FloatLit(_, _) | TokenKind.StrLit(_) |
            TokenKind.InterpStr(_) | TokenKind.Hole(_) | TokenKind.TypeLevel(_) | TokenKind.KwTrue |
            TokenKind.KwFalse | TokenKind.KwProp | TokenKind.KwType | TokenKind.KwIf |
            TokenKind.KwForall | TokenKind.KwExists | TokenKind.LBrace | TokenKind.Minus |
@@ -1267,6 +1211,18 @@ object Parser {
             val typeArgs = parseBracketExprList()
             val endSpan = peek(-1).span
             currentExpr = SurfaceExpr.TypeAppExpr(currentExpr, typeArgs, currentExpr.span.merge(endSpan))
+          // A value is named, so that a function called `using` can still be applied.
+          case TokenKind.LParen if peek(1).kind == TokenKind.Ident("using") && peek(2).kind.isInstanceOf[TokenKind.Ident] =>
+            advance()
+            advance()
+            val values = List.newBuilder[SurfaceExpr]
+            values += expr()
+            while (current.kind == TokenKind.Comma) { advance(); values += expr() }
+            val at = currentExpr.span.merge(expect(TokenKind.RParen, "')' after the values for 'using'").span)
+            currentExpr = currentExpr match {
+              case SurfaceExpr.TypeAppExpr(fn, types, _) => SurfaceExpr.TypeAppExpr(fn, types ++ values.result(), at)
+              case fn => SurfaceExpr.UsingExpr(fn, values.result(), at)
+            }
           case TokenKind.LParen =>
             val args = parseParenExprList()
             val endSpan = peek(-1).span
@@ -1451,9 +1407,6 @@ object Parser {
         val at = advance().span
         SurfaceExpr.SelectExpr(SurfaceExpr.VarExpr("And", at), "Intro", at)
 
-      case TokenKind.Ident("own") if peek(1).kind == TokenKind.LParen &&
-          (peek(3).kind == TokenKind.Eq || peek(3).kind == TokenKind.Colon) =>
-        parseOwnerBlock()
       case TokenKind.Ident("job") if peek(1).kind == TokenKind.LBrace =>
         parseJob(advance().span)
       case TokenKind.Ident("parallel") if peek(1).kind == TokenKind.Dot &&
@@ -1474,7 +1427,7 @@ object Parser {
       case TokenKind.Ident("verify") if peek(1).kind == TokenKind.LBrace =>
         parseVerifyBlock()
 
-      case TokenKind.Ident(_) | TokenKind.SymbolRef(_) =>
+      case TokenKind.Ident(_) =>
         val tok = advance()
         SurfaceExpr.VarExpr(tok.name.get, tok.span)
 
@@ -1580,28 +1533,6 @@ object Parser {
     }
 
     // Contextual keywords leave existing identifiers and parallel[E](...) intact.
-    private def parseOwnerBlock(): SurfaceExpr = {
-      import SurfaceExpr.*
-      val start = advance().span
-      expect(TokenKind.LParen, "'('")
-      val bs = List.newBuilder[ParamBinder]
-      val values = List.newBuilder[SurfaceExpr]
-      var more = true
-      while (more) {
-        val (name, at) = expectIdent("owner")
-        val ty = if (current.kind == TokenKind.Colon) { advance(); Some(expr()) } else None
-        expect(TokenKind.Eq, "'=' in own (name = value)")
-        bs += ParamBinder(name, ty, at)
-        values += expr()
-        more = current.kind == TokenKind.Comma
-        if (more) advance()
-      }
-      expect(TokenKind.RParen, "')' before owner body")
-      val body = parseBlockExpr()
-      CallExpr(VarExpr("withOwners", start), values.result() :+ ArrowExpr(bs.result(), body, false, body.span),
-        start.merge(body.span))
-    }
-
     private def isRegionBuilder(e: SurfaceExpr): Boolean = {
       import SurfaceExpr.*
       e match {
@@ -2315,7 +2246,7 @@ object Parser {
               j += 1
             }
             val innerSrc = raw.substring(i + 2, j - 1)
-            Parser.parseExprString(span.file, innerSrc, operators, names, inside(span, raw, i + 2)) match {
+            Parser.parseExprString(span.file, innerSrc, names, inside(span, raw, i + 2)) match {
               case Left(diag) => throw new ParseAbort(diag.copy(span = span))
               case Right(e)   => parts += Right(e)
             }

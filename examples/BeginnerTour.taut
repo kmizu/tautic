@@ -20,7 +20,7 @@ object BeginnerTour {
 
   def addTen(x: BigInt): BigInt = { x + 10z }
 
-  def greet(name: String): String = { s"Hello, ${name}!" }
+  def greet(borrow name: String): String = { s"Hello, ${name}!" }
 
   // Evaluate expressions directly at check time with `#eval`:
   #eval 5z |> doubleBigInt |> addTen
@@ -35,7 +35,7 @@ object BeginnerTour {
 
   case class User(name: String, tier: Tier, points: BigInt)
 
-  def upgradeUser(u: User): User = {
+  def upgradeUser(own u: User): User = {
     u.copy(tier = Tier.Pro, points = u.points + 100z)
   }
 

@@ -1,7 +1,9 @@
 object EarlyYield {
   import Resources.*
+  import Effect.*
+  import Parallel.*
 
-  def main = {
+  def main: Parallel[ResourceRow] = {
     parallel(limit = 2)(
       do {
         text <- load("input.txt")
@@ -13,7 +15,7 @@ object EarlyYield {
     )
   }
 
-  def initial(text: String): EffWorld = {
+  def initial(own text: String): EffWorld = {
     EffWorld([], [], [], [FileEntry("./input.txt", text), FileEntry("./output.txt", "original")])
   }
 

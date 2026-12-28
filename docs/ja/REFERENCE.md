@@ -25,8 +25,8 @@
 
 | 位置 | 語 |
 | --- | --- |
-| 宣言の先頭 | `private` `prefix` `infix` `trait` `given` `foreign` `machine` |
-| 宣言や import の中 | `as` `alias` `using` `requires` `ensures` `own` `borrow` `once` `takes` `observes` |
+| 宣言の先頭 | `export` `trait` `given` `foreign` `machine` |
+| 宣言や import の中 | `as` `using` `requires` `ensures` `own` `borrow` `once` |
 | 式や文の先頭 | `do` `yield` `job` `parallel` `assert` `verify` |
 
 **リテラル**
@@ -42,7 +42,7 @@
 | `[a, b]`、`[]` | `List` |
 | `()` | `Unit` |
 
-**記号**は `! # $ % & * + - / : < = > ? @ \ ^ | ~` と、ASCII 以外の数学記号、通貨記号、その他の記号の並び。ファイルから見える演算子のうち最も長いものを、左から順に切り出す。
+**記号**は `! # $ % & * + - / : < = > ? @ \ ^ | ~` と、ASCII 以外の数学記号、通貨記号、その他の記号の並び。[表](#演算子)にある演算子のうち最も長いものを、左から順に切り出す。
 
 **改行**だけでは何も終わらない。例外は一つで、行頭の `(` と `[` は新しい式の始まりになる。行頭の演算子は、前の行の式の続きになる。宣言、文、タクティクは `;` で区切ってもよい。
 
@@ -58,10 +58,10 @@ module   = [ package "." ] Name
 - `import M` と `import M.*` は、モジュール `M` の公開名を読み込む。
 - `import M.{a, b}` と `import M.a` は、そのモジュールの名前のうち、書いたものだけを読み込む。ほかの名前は `M.c` と書く。モジュールにない名前はエラーになる（`E061`）。
 - `import M as S` は名前を読み込まない。すべて `S.a` と書く。
-- `M` 自身が読み込んだ名前も使える。ただし[パッケージ](LANGUAGE.md#パッケージ)からは入らない。
+- `M` 自身が読み込んだ名前は入らない。`M` が `export { a, b }` に書いた名前だけが入る。
 - 構築子は型に付いてくる。`x.f(y)` の形の呼び出しは、読み込まれたモジュールのすべての関数を探す。
 
-名前は、最も内側の同名のローカル変数を指し、なければ宣言を指す。宣言から見えるのは、ファイルの中でそれより上にある宣言、自分自身、同じ `mutual` の仲間だけ。例外は演算子で、宣言より上でも使える。プロジェクトの中で、同じ名前の公開宣言は二つ置けない（`K001`）。
+名前は、最も内側の同名のローカル変数を指し、なければ宣言を指す。宣言から見えるのは、ファイルの中でそれより上にある宣言、自分自身、同じ `mutual` の仲間だけ。プロジェクトの中で、同じ名前の公開宣言は二つ置けない（`K001`）。
 
 ```tautic
 import BigUInt.{BigUInt, add}
@@ -70,7 +70,7 @@ def double(n: BigUInt): BigUInt = { add(n, n) }
 def square(n: BigUInt): BigUInt = { BigUInt.mul(n, n) }
 ```
 
-プロジェクトとパッケージの宣言、モジュール、演算子には、標準ライブラリにある名前も付けられる。両方が見えるファイルでは自分の宣言が優先され、モジュール名を前に付ければライブラリの側を使える。
+プロジェクトとパッケージの宣言とモジュールには、標準ライブラリにある名前も付けられる。両方が見えるファイルでは自分の宣言が優先され、モジュール名を前に付ければライブラリの側を使える。
 
 ```tautic
 import Prelude.*
@@ -87,15 +87,15 @@ property library: List.length([true, false]) === 2 = { refl }
 ## 宣言
 
 ```ebnf
-declaration = { annotation } [ "private" ] function
-            | { annotation } ( type | value | trait | given | axiom | mutual | foreign | machine )
+declaration = { annotation } [ "export" ] ( function | type | value | trait | given | axiom | foreign | machine )
+            | mutual
+            | "export" "{" name { "," name } "}"
             | directive
 
-function    = ( "def" | "partial" "def" ) name [ types ] { using } { params } [ ":" expr ] { contract }
+function    = ( "def" | "partial" "def" ) name [ types ] { using } { params } ":" expr { contract }
                 "=" block [ "termination_by" "{" expr "}" ] [ "decreasing_by" "{" tactics "}" ]
-            | ( "property" | "spec" ) [ name ] [ types ] { using } { params } [ ":" expr ] "=" expr
-            | fixity "def" ( name | symbol "alias" name ) [ types ] params [ ":" expr ] "=" block
-value       = "val" name [ ":" expr ] "=" expr
+            | ( "property" | "spec" ) [ name ] [ types ] { using } { params } ":" expr "=" expr
+value       = "val" name ":" expr "=" expr
 type        = "enum" Name [ types ] [ params ] [ ":" universe ] "{" { case } "}"
             | "case" "class" Name [ types ] [ params ] [ ":" universe ]
 case        = "case" Name [ params ] [ ":" expr ] | "case" Name { "," Name }
@@ -103,18 +103,17 @@ trait       = "trait" Name [ types ] [ ":" universe ] "{" { member ":" expr } "}
 given       = "given" name [ types ] { using } ":" expr ( "=" block | "{" { member [ ":" expr ] "=" expr } "}" )
 member      = ( "def" | "property" | "spec" ) name { params }
 axiom       = "axiom" name [ types ] { params } ":" expr
-mutual      = "mutual" "{" { function | type } "}"
+mutual      = "mutual" "{" { { annotation } [ "export" ] ( function | type ) } "}"
 
 types       = "[" name [ ":" expr ] { "," name [ ":" expr ] } "]"
 using       = "(" "using" [ name ":" ] expr { "," [ name ":" ] expr } ")"
 params      = "(" [ param { "," param } [ "," ] ] ")"
-param       = [ "own" | "borrow" | "once" ] name [ ":" expr ]
+param       = [ "own" [ "once" ] | "borrow" | "once" ] name [ ":" expr ]
 contract    = "requires" "(" expr { "," expr } ")"
             | "ensures" "(" [ name "=>" ] expr ")" [ "by" "{" tactics "}" | "using" expr ]
-fixity      = "prefix" "(" number ")" | "infix" "(" number "," ( "left" | "right" | "none" ) ")"
 ```
 
-- `def` の引数には型が要る。結果の型は、再帰関数でなければ省ける。
+- 引数と結果には型が要る。`val` にも要る（`E126`）。ブロックの中の `val` では省ける。
 - 引数、フィールド、パターンのそれぞれの中で、同じ名前は 2 回使えない（`P096`）。`_` は繰り返してよい。
 - `mutual` には、型だけ、または関数だけを書く。
 - 再帰関数は、止まることを示す必要がある。引数が構造的に小さくなるか、`termination_by` を書く。`partial def` ではこの条件がなくなるが、証明や全域関数からは参照できない。
@@ -135,7 +134,6 @@ fixity      = "prefix" "(" number ")" | "infix" "(" number "," ( "left" | "right
 | `@ground` | 具体的な引数のときだけ定義を展開する |
 | `@method(name)` `@method(name, x)` | 最初の引数の型、または引数 `x` の型の値で、`value.name(…)` がこの関数を呼ぶ。[メソッド](#メソッド)を参照 |
 | `@noextract` | 生成するコードに含めない。`enum` と `case class` にも付けられる |
-| `@owned(x)` `@borrowed(x)` `@takes(f)` `@observes(f)` | `move` と `release` を明示する、従来の所有権の規則 |
 
 ### ディレクティブ
 
@@ -154,7 +152,7 @@ fixity      = "prefix" "(" number ")" | "infix" "(" number "," ( "left" | "right
 
 ```ebnf
 expr     = [ prefix ] postfix { infix expr } | lambda | binder
-postfix  = atom { "." name | "[" exprs "]" | "(" exprs ")" | trailing | match | "." "copy" "(" updates ")" }
+postfix  = atom { "." name | "[" exprs "]" | "(" exprs ")" | "(" "using" exprs ")" | trailing | match | "." "copy" "(" updates ")" }
 trailing = "{" ( name | params ) "=>" statements "}"
 match    = "match" [ "returning" expr ] "{" { "case" pattern [ "if" expr ] "=>" expr } "}"
 lambda   = ( name | params ) "=>" expr
@@ -188,10 +186,13 @@ reason   = "by" "{" tactics "}" | "using" expr | "=" expr
 | 20 | `\/` | 左 |
 | 10 | `=>` `->` | 右 |
 
-前置の `-`、`!`、`~` の順位は 90 で、どの中置演算子よりも強く、呼び出しやフィールドの参照よりも弱い。`-x.size` は `-(x.size)` になる。`Prelude` は `not` を 40、`and` を 30、`or` を 20 で宣言している。ファイルの中では、1 から 99 の順位で演算子を宣言できる。
+前置の `-`、`!`、`~` の順位は 90 で、どの中置演算子よりも強く、呼び出しやフィールドの参照よりも弱い。`-x.size` は `-(x.size)` になる。`not` は 40、`and` は 30、`or` は 20 で、`Prelude` の同じ名前の関数を呼ぶ。ファイルで演算子を宣言することはできない（`P083`）。
+
+記号 `∧` `∨` `¬` `→` `∀` `∃` `≤` `≥` `≠` は、`and` `or` `not` `=>` `forall` `exists` `<=` `>=` `!==` と同じ意味。ほかの記号はエラーになる（`P089`）。
 
 - `==`、`!=`、`<`、`<=`、`>`、`>=`、`&&`、`||`、`!` の結果は `Bool`。`===`、`!==`、`and`、`or`、`not` の結果は `Prop`。`/\`、`\/`、`~` は `and`、`or`、`not` の別の書き方。
 - `x |> f` は `f(x)`。
+- 左側の型にメソッド `plus`、`minus`、`times`、`div`、`mod`（`@method` を参照）があれば、`+`、`-`、`*`、`/`、`%` はそれを呼ぶ。
 - `BigUInt` の `a - b` は、`b` の方が大きければ `0`。`/` と `%` は `BigInt` と `Float64` の演算。
 - `BigInt` の `/` はゼロの方向に丸め、`%` の符号は左辺に合わせる。ゼロで割ると、商も剰余も `0` になる。
 
@@ -257,7 +258,7 @@ def describe(numbers: List[BigInt]): String = {
 
 ### 接尾辞のない数
 
-`5` は、`BigInt` か `BigUInt` が期待される場所ではその型になり、`n + 5` や `n == 5` ではもう一方の側の型になる。`val n = 5` のように手がかりがなければ、`def` と `val` はまず `BigUInt` として読む。それで型が合わなければ、そのような数をすべて `BigInt` として、もう一度だけ読む。`property` は `BigUInt` でしか読まない。証明できるかどうかで、主張の意味が変わらないようにするため。`BigInt` を選ぶには `5z` と書く。
+`5` は、`BigInt` か `BigUInt` が期待される場所ではその型になり、`n + 5` や `n == 5` ではもう一方の側の型になる。`val n = 5` や `1 + 1 === 2` のように手がかりがなければ、`BigInt` になる。`BigUInt` にするには、`val n: BigUInt = 5` のように型を書く。`5z` はいつも `BigInt`。
 
 `BigUInt` は 0 以上の整数で、大きさに上限はない。実行中のプログラムは `BigInt` と同じように計算する。証明の中では `BigUInt.Zero` か、`n + 1` を表す `BigUInt.Succ(n)` のどちらかであり、`match` や `induction` で一つずつ分解できる。ただし、一つずつ減らす再帰は、その数と同じ回数だけ進む。1000000 を超えるリテラルは、証明の中では中身を展開しない一つの定数になる。`omega` はその値を知っているが、`refl` はそこまで数え上げない。
 

@@ -8,7 +8,7 @@ object SimulateEffect {
   import Simulation.*
   import Effect.*
 
-  def simEntries(own files: List[Pair[String, String]]): List[FileEntry] = {
+  export def simEntries(own files: List[Pair[String, String]]): List[FileEntry] = {
     files match {
       case [] => []
       case Pair.Mk(path, text) :: rest => FileEntry(path, text) :: simEntries(rest)
@@ -16,11 +16,11 @@ object SimulateEffect {
   }
 
   // The operations that read whole files at once use the rules of Effect.taut.
-  def simFiles(borrow world: SimWorld): EffWorld = { EffWorld([], [], [], simEntries(world.files.clone)) }
+  export def simFiles(borrow world: SimWorld): EffWorld = { EffWorld([], [], [], simEntries(world.files.clone)) }
 
   /** Runs a program in a simulated computer, where `foldLines` and `streamGroup` fail if a file has more
    *  lines than `limit`. */
-  def simulateLines[E, A](limit: BigUInt, own program: Eff[E, A], own world: SimWorld): SimResult[A] = {
+  export def simulateLines[E, A](limit: BigUInt, own program: Eff[E, A], own world: SimWorld): SimResult[A] = {
     program match {
       case Eff.Pure(value) => SimResult[A](SimEnd.Returns(value), world)
       case Eff.Raise(_, message) => SimResult[A](SimEnd.Raises[A](message), world)
@@ -78,11 +78,11 @@ object SimulateEffect {
   }
 
   /** Runs a program in a simulated computer. Use it in a proof, or in a program that tests another one. */
-  def simulateEffect[E, A](own program: Eff[E, A], own world: SimWorld): SimResult[A] = {
+  export def simulateEffect[E, A](own program: Eff[E, A], own world: SimWorld): SimResult[A] = {
     simulateLines[E, A](mul(64, 64), program, world)
   }
 
-  def simEndHolds[A](end: SimEnd[A], success: A => Prop, failure: String => Prop): Prop = {
+  export def simEndHolds[A](end: SimEnd[A], success: A => Prop, failure: String => Prop): Prop = {
     end match {
       case SimEnd.Returns(value) => success(value)
       case SimEnd.Raises(message) => failure(message)
@@ -91,7 +91,7 @@ object SimulateEffect {
   }
 
   /** What `effWP` proves for every computer holds in every simulated one. */
-  property simulationKeepsOutcome[E, A](limit: BigUInt, program: Eff[E, A], success: A => Prop, failure: String => Prop):
+  export property simulationKeepsOutcome[E, A](limit: BigUInt, program: Eff[E, A], success: A => Prop, failure: String => Prop):
     forall (world: SimWorld) => effWP[E, A](program, success, failure) =>
       simEndHolds[A](simulateLines[E, A](limit, program, world).end, success, failure) = by {
     induction(program) {

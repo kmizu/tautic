@@ -19,7 +19,7 @@ class ForeignSuite extends FunSuite {
     List("-fsanitize=address,undefined", "-fno-sanitize=alignment", "-fno-sanitize-recover=all") else Nil)
 
   private def check(body: String): Either[String, ElabEnv] =
-    Elaborator.checkSource("F.taut", s"object F {\n  import Prelude.*\n  import Bytes.*\n  import Float.*\n  import Foreign.*\n$body\n}", ElabEnv(searchPaths = paths))
+    Elaborator.checkSource("F.taut", s"object F {\n  import Prelude.*\n  import Result.*\n  import CTypes.*\n  import BigUInt.*\n  import Host.*\n  import List.*\n  import Bytes.*\n  import Float.*\n  import Foreign.*\n$body\n}", ElabEnv(searchPaths = paths))
       .left.map(d => s"${d.code}: ${d.message}")
 
   /** Runs a program that can find the libraries in `libraries`. Returns its two outputs. */
@@ -98,6 +98,8 @@ class ForeignSuite extends FunSuite {
       Files.writeString(file, """object Gone {
         |  import Prelude.*
         |  import Result.*
+        |  import AppIO.*
+        |  import CTypes.*
         |  import Foreign.*
         |  foreign "surely_not_there" def nothing(): Unit
         |  foreign "c" def surely_not_there(): CInt

@@ -53,7 +53,7 @@ class ExtractionSuite extends FunSuite {
         |  val sorted = insertionSort([4, 1, 3, 0, 2])
         |  val verified = sortVerified([5, 2, 4, 1, 3]) match { case Subset.Mk(v, _) => v }
         |  val vec: Vec[BigUInt](2) = Vec.Cons(1, 42, Vec.Cons(0, 99, Vec.Nil))
-        |  val tree = Tree.Node(Tree.Node(Tree.Leaf, 1, Tree.Leaf), 2, Tree.Node(Tree.Leaf, 3, Tree.Leaf))
+        |  val tree: Tree[BigUInt] = Tree.Node(Tree.Node(Tree.Leaf, 1, Tree.Leaf), 2, Tree.Node(Tree.Leaf, 3, Tree.Leaf))
         |  s"sum=${add(7, 5)};prod=${mul(4, 6)};sorted=${shown(sorted)};verified=${shown(verified)};vHead=${vecHead(1, vec)};tree=${shown(flatten(mirror(tree)))}"
         |}""".stripMargin
     assertEquals(StandaloneBackends.output(program, programPaths), "sum=12;prod=24;sorted=0,1,2,3,4;verified=1,2,3,4,5;vHead=42;tree=3,2,1")

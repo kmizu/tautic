@@ -9,7 +9,7 @@ object Pages {
 
   // The two pages. Every text of a user goes through `safeText` or an attribute, which escape it.
 
-  def style: String = {
+  export def style: String = {
     "body{font:16px/1.5 system-ui,sans-serif;max-width:38rem;margin:2rem auto;padding:0 1rem;color:#1c1c1c;background:#fff}" ++
     "h1{font-size:1.5rem}h2{font-size:1.125rem;margin-top:2rem}" ++
     "form{margin:0}label{display:block;margin:.75rem 0 .25rem}" ++
@@ -27,7 +27,7 @@ object Pages {
     Html.Elem(tag, [HtmlAttr("class", name)], htmlAll(children))
   }
 
-  def page(borrow title: String, own body: List[Html]): String = {
+  export def page(borrow title: String, own body: List[Html]): String = {
     "<!DOCTYPE html>" ++ renderHtml(Html.Elem("html", [HtmlAttr("lang", "en")], htmlAll([
       element("head", [
         Html.Elem("meta", [HtmlAttr("charset", "utf-8")], Html.Empty),
@@ -45,13 +45,13 @@ object Pages {
 
   def labelFor(own id: String, borrow text: String): Html = { Html.Elem("label", [HtmlAttr("for", id)], safeText(text)) }
 
-  def form(own action: String, own children: List[Html]): Html = {
+  export def form(own action: String, own children: List[Html]): Html = {
     Html.Elem("form", [HtmlAttr("method", "post"), HtmlAttr("action", action)], htmlAll(children))
   }
 
   def mainButton(borrow text: String): Html = { withClass("button", "main", [safeText(text)]) }
 
-  def signInPage(borrow problem: String): String = {
+  export def signInPage(borrow problem: String): String = {
     page("Sign in", [
       safeH1("Private tasks"),
       if (problem.isEmpty) Html.Empty else Html.Elem("p", [HtmlAttr("class", "problem"), HtmlAttr("role", "alert")], safeText(problem)),
@@ -87,7 +87,7 @@ object Pages {
     ])
   }
 
-  def tasksPage(borrow name: String, own tasks: List[Task]): String = {
+  export def tasksPage(borrow name: String, own tasks: List[Task]): String = {
     page("Private tasks", [
       element("header", [safeH1("Tasks of " ++ name), form("/sign-out", [element("button", [safeText("Sign out")])])]),
       form("/tasks", [
@@ -98,7 +98,7 @@ object Pages {
     ])
   }
 
-  def problemPage(borrow problem: String): String = {
+  export def problemPage(borrow problem: String): String = {
     page("Problem", [safeH1("That did not work"), safeP(problem), element("p", [link("/", "Back to the tasks")])])
   }
 

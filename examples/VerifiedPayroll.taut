@@ -45,7 +45,7 @@ object VerifiedPayroll {
    * Only approved entries with positive amounts within the remaining treasury are paid;
    * otherwise the entry is skipped without touching the treasury.
    */
-  def processEntry(ledger: PayrollLedger, entry: PayEntry): PayrollLedger = {
+  def processEntry(ledger: PayrollLedger, borrow entry: PayEntry): PayrollLedger = {
     if (entry.approved) {
       if (0z < entry.amount) {
         if (entry.amount <= ledger.treasury) {
@@ -66,16 +66,16 @@ object VerifiedPayroll {
   }
 
   /** Run an entire batch of payroll entries over a ledger. */
-  def runBatch(ledger: PayrollLedger, entries: List[PayEntry]): PayrollLedger = {
+  def runBatch(ledger: PayrollLedger, own entries: List[PayEntry]): PayrollLedger = {
     foldLeft[PayEntry, PayrollLedger](entries, ledger, processEntry)
   }
 
   /** Format a human-readable payroll report using `s"..."` string interpolation. */
-  def formatReport(company: String, ledger: PayrollLedger): String = {
+  def formatReport(borrow company: String, ledger: PayrollLedger): String = {
     s"[${company}] treasury=${ledger.treasury}, paid=${ledger.totalPaid}, processed=${ledger.processedCount}, skipped=${ledger.skippedCount}"
   }
 
-  def formatEntry(entry: PayEntry): String = {
+  def formatEntry(borrow entry: PayEntry): String = {
     val kindLabel: String = entry.kind match {
       case PayKind.Salary => "SALARY"
       case PayKind.Bonus => "BONUS"

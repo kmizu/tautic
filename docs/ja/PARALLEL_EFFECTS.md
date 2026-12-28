@@ -1,4 +1,4 @@
-# 副作用を持つ子タスクと関数間の所有権
+# 副作用を持つ子タスク
 
 [ParallelEffects.taut](../../examples/ParallelEffects.taut) は一つ目の子で標準入力を読み、二つ目の子でファイルを保存する。入力を待つ間に保存を終えられる。三つ目の子は先の二つが終わってから動く。
 
@@ -32,33 +32,6 @@ def main: Parallel[Row] = {
 - インタープリタは固定長のプールを使う。評価ステップ上限は子ごとに独立する。独自の `RuntimeHost` の読み取りコールバックは同時に呼び出せるようにする。
 - ネイティブのプログラムは子ごとにヒープを持つ。親のヒープは合流まで回収せず、子のトレースは他のヒープに入らない。結果とエラーの文字列をコピーしてから子のヒープを破棄する。入力リストと出力全体は親のメモリに載る。大量の行を逐次集計する用途には [非同期ストリーム](ASYNC_STREAMS.md) を使える。
 
-## 関数間で所有権を渡す
-
-~~~tautic
-@borrowed
-def size(view: String): BigInt = { strLen(view) }
-
-@owned
-def handoff(source: String): String = {
-  val n = size(borrow(source))
-  val target = move(source)
-  release(target)
-}
-
-def transfer(line: String): String = {
-  withOwner(line, (source: String) => {
-    val target = handoff(move(source))
-    release(target)
-  })
-}
-~~~
-
-`@owned` は名前付き型の単項関数 `T => T` に付ける。各分岐で現在の所有者を一度だけ返すか、検査済みの所有権移動で次の関数に渡す。呼び出し後に元の名前を使うと `E095` になる。関数をそのまま変数に入れて呼び出し規約を外すこともできない。
-
-`@borrowed` は `T => BigInt` に付ける。借用した引数を直接渡せる相手は `strLen`、`strToBigInt`、`strIsBigInt` と検査済みの借用関数。別名への保存、クロージャへの捕捉、未検査の関数への引き渡しは拒否する。関数から戻ると所有者を再び使える。
-
-[検査器](../../src/main/scala/tautic/elab/Ownership.scala) は定義本体を調べてから契約を登録する。インポートした関数も同じ規則で扱う。ここでは単項関数を例にした。`withOwner` に渡した局所変数の元の名前は領域内で使用できない。複数引数、移動前の別名、資源ごとの競合の静的検査は[第14〜第16段階の仕様](RESOURCE_OWNERSHIP.md)を参照。
-
 ## 再現と保証の範囲
 
 ~~~powershell
@@ -70,4 +43,4 @@ sbt "testOnly tautic.backend.ParallelSuite"
 python scripts/check_parallel.py target/race.exe
 ~~~
 
-`serialSchedule` は子を入力順に一つずつ完了させる仮想実行を表す。例ではこの順序での成功と失敗、所有権移動後の値を `refl` で検査する。全スケジュールについての証明は含まない。[実行テスト](../../src/test/scala/tautic/backend/ParallelSuite.scala) は待ち合わせ、合流後の結果、拒否するプログラムを検査する。競合試験は毎回新しい一時ディレクトリで、勝者とファイル内容の一致、再実行時の上書き防止を調べる。
+`serialSchedule` は子を入力順に一つずつ完了させる仮想実行を表す。例ではこの順序での成功と失敗を `refl` で検査する。全スケジュールについての証明は含まない。[実行テスト](../../src/test/scala/tautic/backend/ParallelSuite.scala) は待ち合わせ、合流後の結果、拒否するプログラムを検査する。競合試験は毎回新しい一時ディレクトリで、勝者とファイル内容の一致、再実行時の上書き防止を調べる。

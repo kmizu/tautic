@@ -5,13 +5,13 @@ object Result {
   // Total Error-Handling Result Type (0 Axioms, Monadic Laws Verified)
   // =========================================================================
 
-  enum Result[E: Type, A: Type]: Type {
+  export enum Result[E: Type, A: Type]: Type {
     case Ok(value: A)
     case Err(error: E)
   }
 
   @method(isOk)
-  def resIsOk[E: Type, A: Type](borrow r: Result[E, A]): Bool = {
+  export def resIsOk[E: Type, A: Type](borrow r: Result[E, A]): Bool = {
     r match {
       case Result.Ok(_) => true
       case Result.Err(_) => false
@@ -19,7 +19,7 @@ object Result {
   }
 
   @method(isErr)
-  def resIsErr[E: Type, A: Type](borrow r: Result[E, A]): Bool = {
+  export def resIsErr[E: Type, A: Type](borrow r: Result[E, A]): Bool = {
     r match {
       case Result.Ok(_) => false
       case Result.Err(_) => true
@@ -27,7 +27,7 @@ object Result {
   }
 
   @method(map, r)
-  def resMap[E: Type, A: Type, B: Type](once f: A => B, own r: Result[E, A]): Result[E, B] = {
+  export def resMap[E: Type, A: Type, B: Type](once f: A => B, own r: Result[E, A]): Result[E, B] = {
     r match {
       case Result.Ok(v) => Result.Ok[E, B](f(v))
       case Result.Err(e) => Result.Err[E, B](e)
@@ -36,7 +36,7 @@ object Result {
 
   @method(flatMap)
   @method(bind)
-  def resFlatMap[E: Type, A: Type, B: Type](own r: Result[E, A], once f: A => Result[E, B]): Result[E, B] = {
+  export def resFlatMap[E: Type, A: Type, B: Type](own r: Result[E, A], once f: A => Result[E, B]): Result[E, B] = {
     r match {
       case Result.Ok(v) => f(v)
       case Result.Err(e) => Result.Err[E, B](e)
@@ -45,10 +45,10 @@ object Result {
 
   /** What `yield` in a `do` block over results stands for. */
   @method(pure)
-  def resPure[E: Type, A: Type](own value: A): Result[E, A] = { Result.Ok[E, A](value) }
+  export def resPure[E: Type, A: Type](own value: A): Result[E, A] = { Result.Ok[E, A](value) }
 
   @method(mapErr, r)
-  def resMapErr[E1: Type, E2: Type, A: Type](once f: E1 => E2, own r: Result[E1, A]): Result[E2, A] = {
+  export def resMapErr[E1: Type, E2: Type, A: Type](once f: E1 => E2, own r: Result[E1, A]): Result[E2, A] = {
     r match {
       case Result.Ok(v) => Result.Ok[E2, A](v)
       case Result.Err(e) => Result.Err[E2, A](f(e))
@@ -56,7 +56,7 @@ object Result {
   }
 
   @method(getOrElse)
-  def resGetOrElse[E: Type, A: Type](own r: Result[E, A], own fallback: A): A = {
+  export def resGetOrElse[E: Type, A: Type](own r: Result[E, A], own fallback: A): A = {
     r match {
       case Result.Ok(v) => v
       case Result.Err(_) => fallback
@@ -64,7 +64,7 @@ object Result {
   }
 
   /** The value of a result that is known to be Ok: resValue(r)(by { refl }). */
-  def resValue[E: Type, A: Type](own r: Result[E, A]): (resIsOk[E, A](r) === true) => A = {
+  export def resValue[E: Type, A: Type](own r: Result[E, A]): (resIsOk[E, A](r) === true) => A = {
     r match {
       case Result.Ok(v) => (valid: true === true) => v
       case Result.Err(_) => (valid: false === true) => absurd[A](by { discriminate(valid) })
@@ -72,7 +72,7 @@ object Result {
   }
 
   @method(orElse)
-  def resOrElse[E: Type, A: Type](own r: Result[E, A], own fallback: Result[E, A]): Result[E, A] = {
+  export def resOrElse[E: Type, A: Type](own r: Result[E, A], own fallback: Result[E, A]): Result[E, A] = {
     r match {
       case Result.Ok(v) => Result.Ok[E, A](v)
       case Result.Err(_) => fallback
@@ -81,7 +81,7 @@ object Result {
 
   /** The value of an option, or the error if there is none. */
   @method(toResult)
-  def resFromOption[E: Type, A: Type](own opt: Option[A], own errIfNone: E): Result[E, A] = {
+  export def resFromOption[E: Type, A: Type](own opt: Option[A], own errIfNone: E): Result[E, A] = {
     opt match {
       case Option.Some(v) => Result.Ok[E, A](v)
       case Option.None => Result.Err[E, A](errIfNone)
@@ -90,7 +90,7 @@ object Result {
 
   /** The value, or None instead of an error. */
   @method(toOption)
-  def resToOption[E: Type, A: Type](own r: Result[E, A]): Option[A] = {
+  export def resToOption[E: Type, A: Type](own r: Result[E, A]): Option[A] = {
     r match {
       case Result.Ok(v) => Option.Some[A](v)
       case Result.Err(_) => Option.None[A]
@@ -99,14 +99,14 @@ object Result {
 
   /** Turns a value that fails the test into an error. */
   @method(filterOr, r)
-  def resFilterOr[E: Type, A: Type](once test: A => Bool, own err: E, own r: Result[E, A]): Result[E, A] = {
+  export def resFilterOr[E: Type, A: Type](once test: A => Bool, own err: E, own r: Result[E, A]): Result[E, A] = {
     r match {
       case Result.Ok(v) => if (test(v)) Result.Ok[E, A](v) else Result.Err[E, A](err)
       case Result.Err(e) => Result.Err[E, A](e)
     }
   }
 
-  def resEnsure[E: Type, A: Type](cond: Bool, own err: E, own value: A): Result[E, A] = {
+  export def resEnsure[E: Type, A: Type](cond: Bool, own err: E, own value: A): Result[E, A] = {
     if (cond) Result.Ok[E, A](value) else Result.Err[E, A](err)
   }
 
@@ -115,7 +115,7 @@ object Result {
   // =========================================================================
 
   @simp
-  property resMapId[E: Type, A: Type](r: Result[E, A]):
+  export property resMapId[E: Type, A: Type](r: Result[E, A]):
     resMap[E, A, A]((x: A) => x, r) === r = by {
     cases(r) {
       case Ok(_) => { refl }
@@ -123,7 +123,7 @@ object Result {
     }
   }
 
-  property resMapCompose[E: Type, A: Type, B: Type, C: Type](
+  export property resMapCompose[E: Type, A: Type, B: Type, C: Type](
     g: B => C,
     f: A => B,
     r: Result[E, A]
@@ -134,13 +134,13 @@ object Result {
     }
   }
 
-  property resLeftId[E: Type, A: Type, B: Type](a: A, f: A => Result[E, B]):
+  export property resLeftId[E: Type, A: Type, B: Type](a: A, f: A => Result[E, B]):
     resFlatMap[E, A, B](Result.Ok[E, A](a), f) === f(a) = by {
     refl
   }
 
   @simp
-  property resRightId[E: Type, A: Type](r: Result[E, A]):
+  export property resRightId[E: Type, A: Type](r: Result[E, A]):
     resFlatMap[E, A, A](r, (x: A) => Result.Ok[E, A](x)) === r = by {
     cases(r) {
       case Ok(_) => { refl }
@@ -148,7 +148,7 @@ object Result {
     }
   }
 
-  property resAssoc[E: Type, A: Type, B: Type, C: Type](
+  export property resAssoc[E: Type, A: Type, B: Type, C: Type](
     r: Result[E, A],
     f: A => Result[E, B],
     g: B => Result[E, C]

@@ -1,23 +1,24 @@
 object Region {
   import List.*
+  import Prelude.*
 
   // A program describes operations, never a reference to live storage.
-  enum Region: Type {
+  export enum Region: Type {
     case Done(result: String)
     case Read(index: BigInt, next: String => Region)
     case Write(index: BigInt, value: String, more: Region)
   }
 
-  def modifyCell(index: BigInt, update: String => String, own more: Region): Region = {
+  export def modifyCell(index: BigInt, own once update: String => String, own more: Region): Region = {
     Region.Read(index, (old: String) => Region.Write(index, update(old), more))
   }
 
-  def swapCells(i: BigInt, j: BigInt, own more: Region): Region = {
+  export def swapCells(i: BigInt, j: BigInt, own more: Region): Region = {
     Region.Read(i, (left: String) => Region.Read(j, (right: String) =>
       Region.Write(i, right, Region.Write(j, left, more))))
   }
 
-  def cellAt(borrow cells: List[String], i: BigInt): Option[String] = {
+  export def cellAt(borrow cells: List[String], i: BigInt): Option[String] = {
     cells match {
       case List.Nil => Option.None[String]
       case List.Cons(s, tail) =>
@@ -25,7 +26,7 @@ object Region {
     }
   }
 
-  def cellSet(own cells: List[String], i: BigInt, own value: String): List[String] = {
+  export def cellSet(own cells: List[String], i: BigInt, own value: String): List[String] = {
     cells match {
       case List.Nil => []
       case List.Cons(s, tail) =>
@@ -33,7 +34,7 @@ object Region {
     }
   }
 
-  def simulateRegion(own program: Region, own cells: List[String]): Option[String] = {
+  export def simulateRegion(own program: Region, own cells: List[String]): Option[String] = {
     program match {
       case Region.Done(s) => Option.Some[String](s)
       case Region.Read(i, k) => cellAt(cells, i) match {
@@ -47,11 +48,11 @@ object Region {
     }
   }
 
-  property readAfterWrite(old: String, value: String, tail: List[String]):
+  export property readAfterWrite(old: String, value: String, tail: List[String]):
     simulateRegion(Region.Write(0z, value, Region.Read(0z, (v: String) => Region.Done(v))),
       old :: tail) === Option.Some[String](value) = by { refl }
 
-  property untouched(old: String, other: String, value: String):
+  export property untouched(old: String, other: String, value: String):
     simulateRegion(Region.Write(0z, value, Region.Read(1z, (v: String) => Region.Done(v))),
       [old, other]) === Option.Some[String](other) = by { refl }
 }

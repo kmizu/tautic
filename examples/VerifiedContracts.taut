@@ -10,7 +10,7 @@ object VerifiedContracts {
   // =========================================================================
 
   // Automatic postcondition verification (0 tactics, 0 axioms, 0-byte runtime erasure!)
-  def clamp(x: BigUInt, cap: BigUInt): BigUInt
+  export def clamp(x: BigUInt, cap: BigUInt): BigUInt
     ensures (res => Le(res, cap)) = {
     if (x <= cap) { x } else { cap }
   }
@@ -29,7 +29,7 @@ object VerifiedContracts {
   }
 
   // Automatic call-site precondition discharge + inline `assert`!
-  def applyDoubleBonus(score: BigUInt, bonus: BigUInt): BigUInt
+  export def applyDoubleBonus(score: BigUInt, bonus: BigUInt): BigUInt
     requires (Le(1, bonus))
     ensures (res => Lt(score, res)) = {
     assert(Le(1, bonus + 1))
@@ -44,7 +44,7 @@ object VerifiedContracts {
     refine(n + 1)
   }
 
-  def boundedValue(x: BigUInt, cap: BigUInt): { y: BigUInt | Le(y, cap) } = {
+  export def boundedValue(x: BigUInt, cap: BigUInt): { y: BigUInt | Le(y, cap) } = {
     if (x <= cap) {
       refine(x)
     } else {
@@ -56,17 +56,17 @@ object VerifiedContracts {
   // 3. Verified Key-Value Ledger (`stdlib/Map.taut`) + Signed Delta (`stdlib/Int.taut`)
   // =========================================================================
 
-  def setAccount(ledger: Map[BigUInt], accountId: BigUInt, balance: BigUInt): Map[BigUInt]
+  export def setAccount(own ledger: Map[BigUInt], accountId: BigUInt, balance: BigUInt): Map[BigUInt]
     ensures (updated => mapGet[BigUInt](updated, accountId) === Option.Some[BigUInt](balance)) = {
     mapPut[BigUInt](ledger, accountId, balance)
   }
 
-  def closeAccount(ledger: Map[BigUInt], accountId: BigUInt): Map[BigUInt]
+  export def closeAccount(own ledger: Map[BigUInt], accountId: BigUInt): Map[BigUInt]
     ensures (updated => mapGet[BigUInt](updated, accountId) === Option.None[BigUInt]) = {
     mapRemove[BigUInt](ledger, accountId)
   }
 
-  def netDelta(deposit: BigUInt, withdrawal: BigUInt): Int = {
+  export def netDelta(deposit: BigUInt, withdrawal: BigUInt): Int = {
     intSub(intFromBigUInt(deposit), intFromBigUInt(withdrawal))
   }
 

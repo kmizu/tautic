@@ -21,7 +21,7 @@ object Alerts {
     }
   }
 
-  def main = { labels(["ok", " ERROR timeout "]) }
+  def main: List[String] = { labels(["ok", " ERROR timeout "]) }
   property result: main === ["alert: ERROR timeout"] = by { refl }
 }
 ```
@@ -34,29 +34,32 @@ object Alerts {
 
 [動作する例](../../examples/ScalaStyle.taut)と[並行処理・所有権の構文ガイド](QUICK_SYNTAX.md)も参照。
 
-## ファイル内だけの宣言と、別名つきの import
+## 公開する宣言と、別名つきの import
 
-`def`、`partial def`、`val`、`property`、`spec` の前に `private` を付けると、宣言はそのファイルの中だけで使える。ほかのファイルからは参照できず、同じ名前を別のファイルで別の用途に使える。
+ほかのファイルから使えるのは、前に `export` を付けた宣言だけ。`export` のない宣言の名前は、別のファイルで別の用途に使える。
 
 ```tautic
 object Report {
   import Prelude.*
   import BigUInt as N
 
-  private def twice(n: N.BigUInt): N.BigUInt = { N.add(n, n) }
-  def total(n: N.BigUInt): N.BigUInt = { twice(n) }
+  def twice(n: N.BigUInt): N.BigUInt = { N.add(n, n) }
+  export def total(borrow n: N.BigUInt): N.BigUInt = { twice(n) }
   property three: total(3) === 6 = by { refl }
 }
 ```
 
-`import BigUInt as N` と書くと、`BigUInt.taut` の公開名を、型も含めて `N.add` や `N.BigUInt` の形で使える。`import BigUInt.*` を別に書かない限り、`add` だけではエラー（`E061`）になり、`N.add` と書くよう案内が出る。構築子は短い名前のまま使える。演算子は `N.plus(a, b)` のように英字名で呼ぶ。別名は大文字で始め、ほかの別名やファイル内の型と重ならない名前にする。
+- `export` は、`def`、`partial def`、`val`、`property`、`spec`、`enum`、`case class`、`trait`、`given`、`axiom`、`machine`、`foreign` のすぐ前に書く。アノテーションがあれば、その後に置く。`mutual` の中では、宣言ごとに書く。
+- 公開する関数の引数には、`own`、`borrow`、`once` を書く。詳しくは[所有権](OWNERSHIP.md)。`export` がなければ、推論される。
+- 読み込んだモジュールが import している名前は、入ってこない。足りない import はエラーに示される。名前を引き継いで公開するには、import したうえで `export { name, other }` と書く。
+- `export` が決めるのは名前だけで、定義の中身は隠さない。公開関数が `export` のない関数を呼んでいても、ほかのファイルの証明で展開できる。
+- 一つのプロジェクトの中では、公開名の名前空間は一つ。同じ名前を公開する二つのファイルを読み込むと、片方に別名を付けても衝突する。[パッケージ](#パッケージ)や標準ライブラリの名前とは衝突しない。
 
-現在の制約は次のとおり。
+`import BigUInt as N` と書くと、`BigUInt.taut` の公開名を、型も含めて `N.add` や `N.BigUInt` の形で使える。`import BigUInt.*` を別に書かない限り、`add` だけではエラー（`E061`）になり、`N.add` と書くよう案内が出る。構築子は短い名前のまま使える。別名は大文字で始め、ほかの別名やファイル内の型と重ならない名前にする。
 
-- `enum`、`case class`、演算子、`mutual` は `private` にできない。`case class` のフィールドには、同じファイルの `private` 宣言と同じ名前を付けられない（`P097`）。
-- `private` が隠すのは名前だけで、定義の中身は隠さない。`private` な関数を呼ぶ公開関数は、ほかのファイルの証明でも展開できる。
-- 一つのプロジェクトの中では、公開名の名前空間は一つ。同じ公開名を持つ二つのファイルを読み込むと、片方に別名を付けても衝突する。[パッケージ](#パッケージ)や標準ライブラリの名前とは衝突しない。
-- `import BigUInt.{add}` と書くと、`BigUInt.taut` が宣言するほかの名前は、`mul` も型の `BigUInt` も入らない。`BigUInt.mul` と書くか、一覧に加える。`BigUInt.taut` 自身が読み込んだ名前はそのまま見える。
+`import BigUInt.{add}` と書くと、`BigUInt.taut` のほかの名前は、`mul` も型の `BigUInt` も入らない。`BigUInt.mul` と書くか、一覧に加える。
+
+`tautic surface FILE` は、ファイルが公開している宣言を、本体を除いて型とともに表示する。
 
 ## パッケージ
 
@@ -74,25 +77,35 @@ import csvkit.Table as T       // T.parse、T.Row、T.Row(1z, "a")
 - パッケージから見えるのは、自分のモジュール、自分のマニフェストに書いたパッケージ、標準ライブラリだけで、プロジェクトは見えない。
 - 標準ライブラリに同じ名前があるときは、パッケージやプロジェクトの宣言が優先される。ライブラリの側は `List.length` のように書く。
 
-## 演算子を関数として定義する
+## 演算子
 
-`import Prelude.*` で `not A`、`A and B`、`A or B` を使える。`not x === y` は `not (x === y)`、`not A and B` は `(not A) and B`。同じ演算子は普通の関数としても呼べる。
+演算子は決まっていて、ファイルで新しく作ることはできない。そのため、importを読まなくても、前から順に構文を解析できる。`import Prelude.*` で `not A`、`A and B`、`A or B` を使える。`not x === y` は `not (x === y)`、`not A and B` は `(not A) and B`。`and` と `or` は左結合。
 
-[記号演算子](../../examples/Symbols.taut)には `alias` で英字名を付ける。`a <+> b` と `plus(a, b)` は同じ関数を呼ぶ。
+自分の型で `+`、`-`、`*`、`/`、`%` を使うには、関数に `plus`、`minus`、`times`、`div`、`mod` というメソッド名を付ける。どの関数を呼ぶかは、左側の値の型で決まる。
 
 ~~~tautic
 import Prelude.*
 
-prefix(75) def twice(n: BigInt): BigInt = { n + n }
-infix(55, none) def divides(a: BigInt, b: BigInt): Prop = { b % a === 0 }
+case class Point(x: BigInt, y: BigInt)
 
-infix(70, left) def <+> alias plus(a: BigInt, b: BigInt): BigInt = { a + b }
-property same: 1z <+> 2z === plus(1z, 2z) = by { refl }
-property even: 3z divides twice 6z = by { refl }
-property direct: divides(3z, twice(6z)) = by { refl }
+@method(plus)
+def addPoints(a: Point, b: Point): Point = { Point(a.x + b.x, a.y + b.y) }
+
+property sum: Point(1z, 2z) + Point(3z, 4z) === Point(4z, 6z) = by { refl }
+property same(a: Point, b: Point): a + b === addPoints(a, b) = by { refl }
 ~~~
 
-`prefix` は値引数が1個、`infix` は2個。優先順位は1〜99で、大きいほど強い。結合方向は `left`、`right`、`none`。`and` と `or` は左結合。[優先順位表と構文インポート](SURFACE_OPERATORS.md)も参照。
+英字の代わりに論理記号でも書ける。どちらで書いても意味は同じ。
+
+| 記号 | 同じ意味の書き方 | 記号 | 同じ意味の書き方 |
+| --- | --- | --- | --- |
+| `∧` | `and` | `∃` | `exists` |
+| `∨` | `or` | `≤` | `<=` |
+| `¬` | `not` | `≥` | `>=` |
+| `→` | `=>` | `≠` | `!==` |
+| `∀` | `forall` | | |
+
+見本は [Symbols.taut](../../examples/Symbols.taut)、優先順位は[演算子と構文](SURFACE_OPERATORS.md)にある。
 
 ## 証明を組み立てて分解する
 
@@ -154,7 +167,7 @@ def swap[A, B](pair: Pair[A, B]): Pair[B, A] = {
 
 ### 型クラス（`trait`、`given`、`using`）
 
-`trait` は、型が持つ演算と法則に名前を付ける。`given` は、ある型についてそれらを与える。`using` の引数はその値を受け取り、呼び出し側では省ける。
+`trait` は、型が持つ演算と法則に名前を付ける。`given` は、ある型についてそれらを与える。`using` の引数はその値を受け取り、呼び出し側は使う値の名前を書く。
 
 ```tautic
 import Prelude.*
@@ -179,16 +192,17 @@ def concat[A](using Monoid[A])(items: List[A]): A = {
   }
 }
 
-#eval concat([1z, 2z, 3z]) // 6
+#eval concat(using sum)([1z, 2z, 3z]) // 6
 ```
 
 - `Monoid.combine(x, y)` と `x.combine(y)` は、型に合う値を使う。`Monoid.empty[BigInt]` のように型を書くこともできる。
 - `(using ...)` は型引数のすぐ後に書く。`(using m: Monoid[A])` と名前を付けると、法則を `m.left(x)` として使える。
 - `given both[A, B](using Monoid[A], Monoid[B]): Monoid[Pair[A, B]]` のように、`given` にも引数を付けられる。
 - 別の `trait` を型とするフィールドも持てる。`Monoid` のフィールドを持つ `Group` は、`Monoid` が必要な場所でも使える。
-- スコープ内の値は `given` より優先される。合う `given` が複数あるとエラーになる（`E123`）。使うものを `concat[BigInt, sum](items)` のように、型引数の後に書く。
+- 使う値は `concat(using sum)(items)` や `concat(using both(using sum, sum))(pairs)` のように、呼び出しに書く。コンパイラは `given` を探さない。そのため、import を変えても呼び出しの意味は変わらない。
+- 関数の中では、型の合う引数がスコープにあれば省ける。上の `concat(rest)` がその例。なければエラー（`E122`）になり、合う `given` の名前が示される。
 
-省いた引数は処理系が普通の引数として補い、書かれた引数と同じようにカーネルが検査する。ネイティブコードでは、`trait` の値を使うたびに複製する。例は [Traits.taut](../../examples/Traits.taut)。
+渡した値は普通の引数で、カーネルがほかの引数と同じように検査する。ネイティブコードでは、`trait` の値を使うたびに複製する。例は [Traits.taut](../../examples/Traits.taut)。
 
 ### 値としての型（宇宙）
 
@@ -223,6 +237,7 @@ property sameLists(left: Type, right: Type, same: left === right): List[left] ==
 - `@simp` アノテーションを付けた等式性質は、`simp` タクティクの書き換え規則に登録されます。
 
 ```tautic
+import Prelude.*
 import BigUInt.*
 
 @simp
@@ -241,6 +256,7 @@ property plusZero(value: BigUInt): value + 0 === value = by {
 同一の帰納型に対して構造的に減少する相互再帰関数は、カーネルの `MutualFix` により停止性が検証されます。
 
 ```tautic
+import Prelude.*
 import BigUInt.{BigUInt}
 
 mutual {
@@ -305,6 +321,8 @@ object Folders {
 `import WellFounded.*` を読み込むと、構成的到達可能性述語 `Acc[BigUInt, Lt]`（公理 0）に基づく整礎再帰を記述できます。`fuel: BigUInt` を引き回すことなくユークリッドの互除法 `gcd`、除算 `divBigUInt`、剰余 `modBigUInt`、クイックソート `quickSort` 等を自然に定義でき、`Acc` と `Lt` の証明項はコンパイル時に完全に消去されます。
 
 ```tautic
+import BigUInt.*
+import List.*
 import WellFounded.*
 
 def sortDemo(items: List[BigUInt]): List[BigUInt] = {
@@ -332,6 +350,7 @@ def sortDemo(items: List[BigUInt]): List[BigUInt] = {
 - 型検査中の NbE は `partial def` を展開しません。`#eval` ではステップ上限付きで評価され、コンパイルでは通常の再帰関数として出力しつつ `ExtractionManifest` の `partialFunctions` に明記されます（`--total` 指定時は拒否）。
 
 ```tautic
+import BigUInt.*
 import WellFounded.*
 
 partial def collatzSteps(value: BigUInt): BigUInt = {
@@ -359,7 +378,7 @@ partial def collatzSteps(value: BigUInt): BigUInt = {
 | `h :: t`, `xs ++ ys`, `[1, 2, 3]`, `[]` | `List.Cons`、`append`、リストリテラルおよびリストパターン |
 | `xs.length`, `pair.first` | UFCS 呼び出しおよび `case class` フィールド参照 |
 | `map(bigIntToString, ns)` | 組み込みの操作を、ラムダなしで関数として渡す |
-| `0, 1, 2`, `true, false` | `BigUInt` リテラルおよび `Bool` リテラル。型が合うために必要な所では、`1` は `BigInt` になる。[接尾辞のない数](REFERENCE.md#接尾辞のない数)を参照 |
+| `0, 1, 2`, `true, false` | 数と `Bool` のリテラル。`1` は `BigInt` で、`BigUInt` が期待される場所では `BigUInt` になる。[接尾辞のない数](REFERENCE.md#接尾辞のない数)を参照 |
 | `1.5`, `2.0e-7`, `x * y / 2.0`, `x < y` | `import Float.*` の後で使える `Float64` のリテラル、四則演算、比較。[浮動小数点数](DATA_LIBRARY.md#浮動小数点数)を参照 |
 | `do { val x <- act; ... }` | モナディックな `do` 構文。`AppIO`、`Option`、`Result` と、`bind` という[メソッド](REFERENCE.md#メソッド)か見える関数のある型で使える |
 

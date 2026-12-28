@@ -6,7 +6,7 @@ object ParallelRead {
 
   def Row: Type = { EffAdd[Args, EffAdd[Console, EffAdd[Fail, EffAdd[Async, FileSys]]]] }
 
-  def showPair(x: String, y: String): Unit + Row! = {
+  def showPair(own x: String, own y: String): Unit + Row! = {
     do {
       val result <- runScope[Row](twoReads(x, y))
       result match {

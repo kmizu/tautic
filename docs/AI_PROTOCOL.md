@@ -18,7 +18,7 @@ Tautic provides an AI-native, stateful, branching NDJSON JSON-RPC server over `s
 {"id":9,"method":"surface","params":{"file":"examples/Logic.taut"}}
 ~~~
 
-Pass `source` to inspect an edited buffer. The result lists local `operators` and all `visibleOperators` including imports. For symbolic operators, `name` is the alphabetic alias and `symbol` is the exact spelling. This does not load definitions or check proofs. Use `checkSource` to verify them. The LSP request `tautic/surface` takes `textDocument.uri` and returns the same data.
+Pass `source` to inspect an edited buffer. The result lists the `module`, its `imports`, the names of its `declarations` and, in `exports`, the exported declarations with their types. This does not load definitions or check proofs. Use `checkSource` to verify them. The LSP request `tautic/surface` takes `textDocument.uri` and returns the same data.
 
 ### `syntaxGuide` / `checkSource`
 
@@ -27,7 +27,7 @@ Pass `source` to inspect an edited buffer. The result lists local `operators` an
 {"id":11,"method":"checkSource","params":{"file":"Demo.taut","source":"import Effect.*\ndef main: Eff[Console, String] = { do { x <- readLine() yield x } }"}}
 ~~~
 
-The guide returns completion templates, task operation arities and binding rules. Check `result.valid` even when `ok` is true. A rejected draft includes `diagnostics`. A valid one lists `axioms` and `partial` for the resulting environment. Preview uses the current session without registering declarations. Use `loadSource` to register the chosen version. `listSymbols` includes `argumentModes` for functions (own, borrow, takes, observes, consume or plain when available). For ownership contracts, `callbackModes` lists input modes by parameter position. For example, `[[], [], ["own", "borrow"]]` indicates that the third argument is a callback taking ownership of its first input and borrowing its second. Functions without ownership contracts have an empty array.
+The guide returns completion templates, task operation arities and binding rules. Check `result.valid` even when `ok` is true. A rejected draft includes `diagnostics`. A valid one lists `axioms` and `partial` for the resulting environment. Preview uses the current session without registering declarations. Use `loadSource` to register the chosen version.
 
 ### `loadFile` / `loadSource`
 ```json

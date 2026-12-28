@@ -410,6 +410,6 @@ property refusalIsReported: simulateApp(note, desk.copy(denied = ["log.txt"])).w
 
 [行単位の非同期ストリームとタスク群](ASYNC_STREAMS.md)
 
-[副作用を持つ子タスクと関数間の所有権](PARALLEL_EFFECTS.md)
+[副作用を持つ子タスク](PARALLEL_EFFECTS.md)
 
 [複数引数の移動と借用、領域外の別名、資源の競合検査](RESOURCE_OWNERSHIP.md)

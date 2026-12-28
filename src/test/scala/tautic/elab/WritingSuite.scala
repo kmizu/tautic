@@ -24,8 +24,8 @@ class WritingSuite extends FunSuite {
     accepts("""def mapped: List[BigInt] = { [1, 2].map { x => x + 1 } }
       |def local: BigInt = { val x = 1 + 2 * 3; val y = x; y * (2 + 3) }
       |def large: BigInt = { val limit = 100000; limit * 2 }
-      |def counted(n: BigUInt, m: BigInt): BigUInt = { val k = 2; if (m == 1 + 2) n + k + (1 + 1) else 0 }
-      |def size(xs: List[BigInt]): BigUInt = { val one = 1; xs.length + 1 + one }
+      |def counted(n: BigUInt, m: BigInt): BigUInt = { val k: BigUInt = 2; if (m == 1 + 2) n + k + (1 + 1) else 0 }
+      |def size(xs: List[BigInt]): BigUInt = { val one: BigUInt = 1; xs.length + 1 + one }
       |def negative: BigInt = { 1 - 2 - 3 }
       |property a: mapped === [2, 3] = by { refl }
       |property b: local === 35 = by { refl }
@@ -33,9 +33,9 @@ class WritingSuite extends FunSuite {
     assertEquals(code("def wrong(n: BigUInt): BigInt = { n + 1 }"), "E042")
   }
 
-  test("a property keeps its numbers") {
-    accepts("property truncated: 2 - 3 === 0 = by { refl }")
-    assertEquals(code("property mixed: 2 - 3 === -1 = by { refl }"), "E042")
+  test("a number is a BigInt unless a BigUInt is expected") {
+    accepts("property whole: 2 - 3 === -1 = by { refl }\nproperty truncated(n: BigUInt, h: n === 2): n - 3 === 0 = by { rewrite(h) refl }")
+    assertEquals(code("def wrong: BigUInt = { val n = 5; n }"), "E042")
   }
 
   test("a method belongs to the type of the value before the dot") {

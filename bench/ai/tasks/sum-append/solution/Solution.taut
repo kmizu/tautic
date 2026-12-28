@@ -2,14 +2,14 @@ import Prelude.*
 import BigUInt.*
 import List.*
 
-def total(items: List[BigUInt]): BigUInt = {
+export def total(items: List[BigUInt]): BigUInt = {
   items match {
     case [] => 0
     case head :: tail => head + total(tail)
   }
 }
 
-property totalAppend(xs: List[BigUInt], ys: List[BigUInt]): total(xs ++ ys) === total(xs) + total(ys) = by {
+export property totalAppend(xs: List[BigUInt], ys: List[BigUInt]): total(xs ++ ys) === total(xs) + total(ys) = by {
   induction(xs) {
     case Nil => { refl }
     case Cons(head, tail, ih) => {

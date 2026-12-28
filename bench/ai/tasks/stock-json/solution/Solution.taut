@@ -4,6 +4,7 @@ import String.*
 import Json.*
 import JsonDecode.*
 import AppIO.*
+import Result.*
 
 def readQuantity(item: Json): Result[DecodeError, BigInt] = {
   decodeField[BigInt]("quantity", decodeInteger, item)

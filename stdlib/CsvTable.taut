@@ -4,9 +4,10 @@ object CsvTable {
   import String.*
   import Result.*
   import Sequence.*
+  import BigUInt.*
 
   // Cells and records are accumulated in reverse order until complete.
-  enum CellMode: Type {
+  export enum CellMode: Type {
     case Start
     case Plain
     case Quoted
@@ -14,23 +15,23 @@ object CsvTable {
     case Invalid
   }
 
-  case class CsvCursor(pos: BigInt, mode: CellMode, field: String,
+  export case class CsvCursor(pos: BigInt, mode: CellMode, field: String,
     cells: List[String], rows: List[List[String]])
 
-  def csvStart: CsvCursor = {
+  export def csvStart: CsvCursor = {
     CsvCursor(0z, CellMode.Start, "", List.Nil[String], List.Nil[List[String]])
   }
 
-  def csvEndRow(own c: CsvCursor, pos: BigInt): CsvCursor = {
+  export def csvEndRow(own c: CsvCursor, pos: BigInt): CsvCursor = {
     val row = reversed[String](List.Cons[String](c.field, c.cells))
     CsvCursor(pos, CellMode.Start, "", List.Nil[String], List.Cons[List[String]](row, c.rows))
   }
 
-  def csvData(own c: CsvCursor, borrow ch: String, mode: CellMode): CsvCursor = {
+  export def csvData(own c: CsvCursor, borrow ch: String, mode: CellMode): CsvCursor = {
     CsvCursor(c.pos + 1z, mode, c.field ++ ch, c.cells, c.rows)
   }
 
-  def csvUnquoted(own c: CsvCursor, borrow ch: String, width: BigInt): CsvCursor = {
+  export def csvUnquoted(own c: CsvCursor, borrow ch: String, width: BigInt): CsvCursor = {
     if (ch == ",") {
       CsvCursor(c.pos + 1z, CellMode.Start, "", List.Cons[String](c.field, c.cells), c.rows)
     } else if ((ch == "\r") || (ch == "\n")) {
@@ -48,7 +49,7 @@ object CsvTable {
     }
   }
 
-  def csvStep(borrow s: String, own c: CsvCursor): CsvCursor = {
+  export def csvStep(borrow s: String, own c: CsvCursor): CsvCursor = {
     val ch = strSlice(s, c.pos, c.pos + 1z)
     c.mode match {
       case CellMode.Quoted =>
@@ -57,28 +58,28 @@ object CsvTable {
     }
   }
 
-  def csvDone(borrow s: String, borrow c: CsvCursor): Bool = {
+  export def csvDone(borrow s: String, borrow c: CsvCursor): Bool = {
     c.mode match {
       case CellMode.Invalid => true
       case _ => strLen(s) <= c.pos
     }
   }
 
-  def csvBlock(n: BigUInt, borrow s: String, own c: CsvCursor): CsvCursor = {
+  export def csvBlock(n: BigUInt, borrow s: String, own c: CsvCursor): CsvCursor = {
     n match {
       case BigUInt.Zero => c
       case BigUInt.Succ(k) => if (csvDone(s, c)) c else csvBlock(k, s, csvStep(s, c))
     }
   }
 
-  def csvBlocks(n: BigUInt, borrow s: String, own c: CsvCursor): CsvCursor = {
+  export def csvBlocks(n: BigUInt, borrow s: String, own c: CsvCursor): CsvCursor = {
     n match {
       case BigUInt.Zero => c
       case BigUInt.Succ(k) => if (csvDone(s, c)) c else csvBlocks(k, s, csvBlock(64, s, c))
     }
   }
 
-  def csvFinish(borrow s: String, own c: CsvCursor): Result[String, List[List[String]]] = {
+  export def csvFinish(borrow s: String, own c: CsvCursor): Result[String, List[List[String]]] = {
     c.mode match {
       case CellMode.Invalid => Result.Err[String, List[List[String]]]("invalid CSV quote at offset " ++ bigIntToString(c.pos))
       case _ =>
@@ -97,13 +98,13 @@ object CsvTable {
     }
   }
 
-  def parseCsvBounded(blocks: BigUInt, borrow s: String): Result[String, List[List[String]]] = {
+  export def parseCsvBounded(blocks: BigUInt, borrow s: String): Result[String, List[List[String]]] = {
     csvFinish(s, csvBlocks(blocks, s, csvStart))
   }
 
   // Scan short windows so Unicode slicing does not rescan the entire input
   // for each character. Never cut a CRLF pair between windows.
-  def csvWindow(borrow s: String, own c: CsvCursor): CsvCursor = {
+  export def csvWindow(borrow s: String, own c: CsvCursor): CsvCursor = {
     val boundary = c.pos + 2048z
     val pair = strSlice(s, boundary - 1z, boundary + 1z)
     val stop = if (pair == "\r\n") boundary + 1z else boundary
@@ -113,30 +114,30 @@ object CsvTable {
     CsvCursor(c.pos + out.pos, out.mode, out.field, out.cells, out.rows)
   }
 
-  def csvPages(n: BigUInt, borrow s: String, own c: CsvCursor): CsvCursor = {
+  export def csvPages(n: BigUInt, borrow s: String, own c: CsvCursor): CsvCursor = {
     n match {
       case BigUInt.Zero => c
       case BigUInt.Succ(k) => if (csvDone(s, c)) c else csvPages(k, s, csvWindow(s, c))
     }
   }
 
-  def parseCsv(borrow s: String): Result[String, List[List[String]]] = {
+  export def parseCsv(borrow s: String): Result[String, List[List[String]]] = {
     // Each page reads at least 2048 characters.
     csvFinish(s, csvPages(bigIntToBigUInt(strLen(s) / 2048 + 1), s, csvStart))
   }
 
-  def quoteCsvCell(borrow s: String): String = { "\"" ++ strReplace(s, "\"", "\"\"") ++ "\"" }
+  export def quoteCsvCell(borrow s: String): String = { "\"" ++ strReplace(s, "\"", "\"\"") ++ "\"" }
 
-  def renderCsvRow(own row: List[String]): String = { strJoin(",", map[String, String](quoteCsvCell, row)) }
+  export def renderCsvRow(own row: List[String]): String = { strJoin(",", map[String, String](quoteCsvCell, row)) }
 
-  def renderCsv(own rows: List[List[String]]): String = {
+  export def renderCsv(own rows: List[List[String]]): String = {
     strJoin("\r\n", map[List[String], String](renderCsvRow, rows))
   }
 
-  property csvQuotedFields: parseCsv("a,\"b,c\",d\r\n\"x\"\"y\",\"a\nb\",") ===
+  export property csvQuotedFields: parseCsv("a,\"b,c\",d\r\n\"x\"\"y\",\"a\nb\",") ===
     Result.Ok[String, List[List[String]]]([["a", "b,c", "d"], ["x\"y", "a\nb", ""]]) = by { refl }
-  property csvBadQuote: resIsErr[String, List[List[String]]](parseCsv("a\"b")) === true = by { refl }
-  property csvTruncated: resIsErr[String, List[List[String]]](parseCsvBounded(0, "a")) === true = by { refl }
-  property csvRoundTrip: parseCsv(renderCsv([["東京", "a,b", "\"", ""]])) ===
+  export property csvBadQuote: resIsErr[String, List[List[String]]](parseCsv("a\"b")) === true = by { refl }
+  export property csvTruncated: resIsErr[String, List[List[String]]](parseCsvBounded(0, "a")) === true = by { refl }
+  export property csvRoundTrip: parseCsv(renderCsv([["東京", "a,b", "\"", ""]])) ===
     Result.Ok[String, List[List[String]]]([["東京", "a,b", "\"", ""]]) = by { refl }
 }

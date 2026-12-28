@@ -86,7 +86,7 @@ class ScalaStyleSuite extends FunSuite {
 
   test("list and string methods, parameterized domains, tuple-style callbacks and Unit") {
     ok("""def run(f: (List[String], String) => BigInt): BigInt = { f(["hi"], "ok") }
-      |def answer = { run { (xs, prefix) =>
+      |def answer: BigInt = { run { (xs, prefix) =>
       |  val filtered = xs.filter { s => s.startsWith("h") }
       |  prefix.length
       |} }
@@ -108,7 +108,7 @@ class ScalaStyleSuite extends FunSuite {
       |} }
       |property snapshot: runEffect[Pure, Option[String]](edit, emptyWorld).outcome ===
       |  Either.Right[String, Option[String]](Option.Some[String]("oldnew")) = by { refl }
-      |def direct = { Region { a =>
+      |def direct: Region = { Region { a =>
       |  a(0) = a(0) + a(1)
       |  a(1) + a(0)
       |} }
@@ -126,10 +126,10 @@ class ScalaStyleSuite extends FunSuite {
       |  printLine("skipped")
       |  yield "late"
       |} }
-      |def demoGroup = { parallel.group(limit = 1)(first, first,) }
-      |def main = { parallel.dynamic(limit = 2)(demoGroup, demoGroup) }
-      |def fixed = { parallel.pooled([demoGroup], limit = 1) }
-      |def mapped(names: List[String]) = { parallel.checked(limit = 2)(
+      |def demoGroup: Parallel[ResourceRow] = { parallel.group(limit = 1)(first, first,) }
+      |def main: Parallel[ResourceRow] = { parallel.dynamic(limit = 2)(demoGroup, demoGroup) }
+      |def fixed: Parallel[ResourceRow] = { parallel.pooled([demoGroup], limit = 1) }
+      |def mapped(names: List[String]): Parallel[ResourceRow] = { parallel.checked(limit = 2)(
       |  do { yield "start" }, names.map { key => do { yield key } }) }
       |property joined: serialSchedule[ResourceRow](fixed, emptyWorld).world.stdout ===
       |  ["early","early"] = by { refl }""".stripMargin
@@ -142,20 +142,14 @@ class ScalaStyleSuite extends FunSuite {
       assertEquals(check(s"def bad = { $form() }").left.toOption.map(_.code), Some("P079"))
   }
 
-  test("the syntax guide exposes runnable forms and preserves ownership checks") {
+  test("the syntax guide exposes runnable forms") {
     val guide = SyntaxGuide.templates.map(t => t.label -> t.text).toMap
     ok(guide("def"))
     ok("def demo: Eff[Pure, Option[String]] = { " + guide("localMemory") + " }")
-    ok("def demo = { " + guide("map") + " }")
+    ok("def demo: List[BigInt] = { " + guide("map") + " }")
     assert(guide("parallel.dynamic").contains("limit ="))
-    val src = """def take[A](own x: A, own y: A, takes f: (A, A) => A): A =
-      |  { f(move(x), move(y)) }
-      |def pick(a: String, b: String): String = { own (x = a, y = b) {
-      |  take[String](move(x), move(y)) { (l, r) => discard(r); release(l) }
-      |} }
-      |property good: pick("a","b") === "a" = by { refl }""".stripMargin
-    ok(src)
-    assertEquals(check(src.replace("discard(r); ", "")).left.toOption.map(_.code), Some("E095"))
-    assertEquals(check(src.replace("release(l)", "release(x)")).left.toOption.map(_.code), Some("E095"))
+    ok("""def take[A](own x: A, own y: A, once f: (A, A) => A): A = { f(x, y) }
+      |def pick(own a: String, own b: String): String = { take[String](a, b) { (l, r) => l } }
+      |property good: pick("a","b") === "a" = by { refl }""".stripMargin)
   }
 }

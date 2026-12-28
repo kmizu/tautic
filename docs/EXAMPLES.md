@@ -17,7 +17,7 @@ tautic check examples/VerifiedSort.taut --strict
 | [HelloProof](../examples/HelloProof.taut) | A function and its first proof |
 | [ScalaStyle](../examples/ScalaStyle.taut) | List literals and trailing lambdas |
 | [Showcase](../examples/Showcase.taut) | A short overview of the language |
-| [Logic](../examples/Logic.taut), [Symbols](../examples/Symbols.taut) | Prefix, infix and symbolic operators with alphabetic aliases |
+| [Logic](../examples/Logic.taut), [Symbols](../examples/Symbols.taut) | Logical words, logical symbols, and `+` and `*` for your own type |
 
 ## Proofs
 
@@ -52,7 +52,7 @@ tautic check examples/VerifiedSort.taut --strict
 | --- | --- |
 | [QuickEffects](../examples/QuickEffects.taut), [VerifiedEffects](../examples/VerifiedEffects.taut), [VerifiedIO](../examples/VerifiedIO.taut) | [Effects](EFFECTS.md), inferred or declared, and proofs about them |
 | [QuickTasks](../examples/QuickTasks.taut), [QuickStreams](../examples/QuickStreams.taut), [AsyncStreams](../examples/AsyncStreams.taut) | Parallel jobs, sequential steps and streams |
-| [QuickOwnership](../examples/QuickOwnership.taut), [GenericOwnership](../examples/GenericOwnership.taut), [MultiOwnership](../examples/MultiOwnership.taut) | `own` and `borrow` parameters |
+| [QuickOwnership](../examples/QuickOwnership.taut), [GenericOwnership](../examples/GenericOwnership.taut) | `own` and `borrow` parameters |
 | [OwnedFiles](../examples/OwnedFiles.taut), [CheckedCopies](../examples/CheckedCopies.taut) | Tasks that may not touch the same file at the same time |
 | [ParallelRead](../examples/ParallelRead.taut), [ParallelCommit](../examples/ParallelCommit.taut), [ParallelEffects](../examples/ParallelEffects.taut), [EarlyYield](../examples/EarlyYield.taut) | Child tasks that read, write and stop early |
 | [NestedWorkers](../examples/NestedWorkers.taut), [LogPeaks](../examples/LogPeaks.taut), [ShardAudit](../examples/ShardAudit.taut), [PrivateMemory](../examples/PrivateMemory.taut) | Nested groups, shared workers and private mutable arrays |

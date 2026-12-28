@@ -1,13 +1,16 @@
 object BookingReplay {
   import BookingCore.*
+  import IdMap.*
+  import Prelude.*
+  import List.*
 
   // Store every first decision, including refusals. A receipt contains the
   // original response but no event that a retry might accidentally publish.
-  case class Receipt(command: BookingCommand, reply: BookingReply)
-  case class Session(booking: BookingState, history: IdMap[Receipt])
+  export case class Receipt(command: BookingCommand, reply: BookingReply)
+  export case class Session(booking: BookingState, history: IdMap[Receipt])
   case class Outcome(session: Session, reply: BookingReply, event: BookingEvent)
 
-  def initialSession: Session = { Session(initBooking, IdMap.Empty[Receipt]) }
+  export def initialSession: Session = { Session(initBooking, IdMap.Empty[Receipt]) }
 
   def sameOperation(a: BookingOp, b: BookingOp): Bool = { a match {
     case BookingOp.Hold => b match {
@@ -29,28 +32,28 @@ object BookingReplay {
   }
   }
 
-  def samePayload(a: BookingCommand, b: BookingCommand): Bool = {
+  export def samePayload(a: BookingCommand, b: BookingCommand): Bool = {
     sameOperation(a.op, b.op) && sameId(a.bookingId, b.bookingId)
   }
 
-  def cachedReply(s: Session, c: BookingCommand, old: Receipt): BookingReply = {
+  def cachedReply(borrow s: Session, c: BookingCommand, own old: Receipt): BookingReply = {
     if (samePayload(c, old.command)) old.reply
     else BookingReply(409z, "conflict", s.booking.totals)
   }
 
-  def remember(s: Session, c: BookingCommand, d: Decision): Outcome = {
+  def remember(own s: Session, c: BookingCommand, own d: Decision): Outcome = {
     val history = idPut[Receipt](s.history, c.requestId, Receipt(c, d.reply.clone))
     Outcome(Session(d.state, history), d.reply, d.event)
   }
 
-  def bookingStep(s: Session, c: BookingCommand): Outcome = {
+  export def bookingStep(own s: Session, c: BookingCommand): Outcome = {
     idGet[Receipt](s.history, c.requestId) match {
       case Option.Some(old) => Outcome(s, cachedReply(s, c, old), BookingEvent.NoEvent)
       case Option.None => remember(s, c, decide(s.booking.clone, c))
     }
   }
 
-  def runCommands(s: Session, cs: List[BookingCommand]): Session = { cs match {
+  export def runCommands(own s: Session, borrow cs: List[BookingCommand]): Session = { cs match {
     case List.Nil => s
     case List.Cons(c, rest) => runCommands(bookingStep(s, c).session, rest)
   }
@@ -64,7 +67,7 @@ object BookingReplay {
     refl
   }
 
-  property stepFresh(s: Session, c: BookingCommand,
+  export property stepFresh(s: Session, c: BookingCommand,
     absent: idGet[Receipt](s.history, c.requestId) === Option.None[Receipt]):
     bookingStep(s, c) === remember(s, c, decide(s.booking, c)) = by {
     unfold(bookingStep)
@@ -176,7 +179,7 @@ object BookingReplay {
 
   // Intervening commands may cancel this booking or attempt to reuse its key.
   // Replaying the first request leaves the entire current session untouched.
-  property retryAfter(s: Session, c: BookingCommand, first: Outcome,
+  export property retryAfter(s: Session, c: BookingCommand, first: Outcome,
     absent: idGet[Receipt](s.history, c.requestId) === Option.None[Receipt],
     executed: first === bookingStep(s, c),
     cs: List[BookingCommand], after: Session, run: after === runCommands(first.session, cs)):
@@ -184,7 +187,7 @@ object BookingReplay {
     retryKnown(after, c, first.reply, firstReceiptAfter(s, c, first, absent, executed, cs, after, run))
   }
 
-  property conflictAfter(s: Session, c: BookingCommand, first: Outcome,
+  export property conflictAfter(s: Session, c: BookingCommand, first: Outcome,
     absent: idGet[Receipt](s.history, c.requestId) === Option.None[Receipt],
     executed: first === bookingStep(s, c),
     cs: List[BookingCommand], after: Session, run: after === runCommands(first.session, cs),

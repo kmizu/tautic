@@ -148,7 +148,7 @@ Negation needs no special primitive at all. Saying "`P` is false" means: **"give
 
 ```scala
 // stdlib/Prelude.taut
-prefix(40) def not(P: Prop): Prop = { P => False }
+def not(P: Prop): Prop = { P => False }
 
 // Contrapositive: (P => Q) => (not Q => not P) is just function composition!
 def contrapositiveTerm[P: Prop, Q: Prop](f: P => Q): (not Q) => (not P) = {
@@ -368,7 +368,7 @@ def isZeroProp(n: BigUInt): Prop = {
 
 // Step 2: Specify the motive via `returning (...)` and transport True.Intro : isZeroProp(0)
 //         along h : 0 === 1 to obtain isZeroProp(1) = False!
-def zeroNeqOneFromScratch(h: 0 === 1): False = {
+def zeroNeqOneFromScratch(h: Eq[BigUInt, 0](1)): False = {
   // Motive: (y: BigUInt, _: Eq[BigUInt, 0](y)) => isZeroProp(y)
   //   - In case Eq.Refl, expected type is isZeroProp(0) = True  -> satisfied by True.Intro!
   //   - Whole match has type isZeroProp(1) = False!

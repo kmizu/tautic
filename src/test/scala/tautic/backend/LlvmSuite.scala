@@ -245,6 +245,7 @@ class LlvmSuite extends FunSuite {
        |  import String.*
        |  import Array.*
        |  import Float.*
+       |  import BigUInt.*
        |  def at(a: Array[Float64], i: BigInt): Float64 = { arrayGet(a, i) match { case Option.None => 0.5 case Option.Some(x) => x } }
        |  def head(xs: List[Float64], other: Float64): Float64 = { xs match { case [] => other case x :: _ => x } }
        |  def sum(xs: List[Float64], a: Float64): Float64 = { xs match { case [] => a case x :: rest => sum(rest, a + x) } }
@@ -721,7 +722,7 @@ class LlvmSuite extends FunSuite {
       if (native) assume(LlvmCompiler.clang.isRight, "requires clang")
       withLargeStack { dir =>
         Files.copy(resources.resolve("simulation/TurnTalk.taut"), dir.resolve("TurnTalk.taut"))
-        val turns = Files.writeString(dir.resolve("Turns.taut"), "object Turns {\n  import TurnTalk.*\n  def main = { everything }\n}\n")
+        val turns = Files.writeString(dir.resolve("Turns.taut"), "object Turns {\n  import Prelude.*\n  import AppIO.*\n  import TurnTalk.*\n  def main: AppIO[Unit] = { everything }\n}\n")
         val server = new ProcessBuilder(command(turns, dir, native)*).redirectError(ProcessBuilder.Redirect.INHERIT).start()
         try {
           val lines = server.inputReader(UTF_8)
@@ -1057,7 +1058,7 @@ class LlvmSuite extends FunSuite {
     assume(LlvmCompiler.clang.isRight, "requires clang")
     withDir { dir =>
       def compile(body: String, debug: Boolean = false) = {
-        val file = Files.writeString(dir.resolve("App.taut"), s"object App {\n  import AppIO.*\n  def twice(own s: String): String = { s ++ s.clone }\n" +
+        val file = Files.writeString(dir.resolve("App.taut"), s"object App {\n  import Prelude.*\n  import String.*\n  import AppIO.*\n  def twice(own s: String): String = { s ++ s.clone }\n" +
           s"  def main: AppIO[Unit] = { val s = \"a\" ++ \"b\" $body }\n}\n")
         NativeCompiler.compile(file, paths, dir.resolve("app"), debug = debug)
       }
@@ -1292,6 +1293,7 @@ class LlvmSuite extends FunSuite {
     val file = Files.writeString(dir.resolve("Blocks.taut"),
       """object Blocks {
         |  import Prelude.*
+        |  import BigUInt.*
         |  import String.*
         |  import Rc.*
         |  def show(part: String, shared: Rc[String], big: BigInt, steps: BigUInt, pair: Pair[Bool, Option[BigInt]], f: BigInt => BigInt): BigInt = {

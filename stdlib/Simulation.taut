@@ -21,21 +21,21 @@ object Simulation {
   // =========================================================================
 
   /** Somebody who connects to a port on which the program listens, and sends these bytes. */
-  case class SimClient(port: BigInt, sends: Bytes)
+  export case class SimClient(port: BigInt, sends: Bytes)
 
   /** Another computer. `answer` gives everything it has sent, from everything it has received. */
-  case class SimPeer(host: String, port: BigInt, answer: Bytes => Bytes)
+  export case class SimPeer(host: String, port: BigInt, answer: Bytes => Bytes)
 
   /** Another program. `answer` gives what it leaves, from its arguments and its input. */
-  case class SimProgram(program: String, answer: List[String] => Bytes => CommandResult)
+  export case class SimProgram(program: String, answer: List[String] => Bytes => CommandResult)
 
   /** One connection, seen from the program. `taken` counts the bytes that the program has read. */
-  case class SimTalk(socket: BigInt, peer: String, answer: Bytes => Bytes, sent: Bytes, taken: BigInt)
+  export case class SimTalk(socket: BigInt, peer: String, answer: Bytes => Bytes, sent: Bytes, taken: BigInt)
 
   /** A connection that the program has dialed, with the answer to `Dialed`. */
-  case class SimDial(socket: BigInt, answer: HostReply)
+  export case class SimDial(socket: BigInt, answer: HostReply)
 
-  case class SimWorld(
+  export case class SimWorld(
     args: List[String],
     stdin: List[String],
     env: List[Pair[String, String]],
@@ -59,65 +59,65 @@ object Simulation {
   )
 
   /** Without arguments, input, files or other computers. Change what a test needs with `copy`. */
-  def simWorld: SimWorld = { SimWorld([], [], [], 0, [], [], [], [], [], [], "", "", 0, [], [], [], [], 1, 0, 0) }
+  export def simWorld: SimWorld = { SimWorld([], [], [], 0, [], [], [], [], [], [], "", "", 0, [], [], [], [], 1, 0, 0) }
 
   /** A client that sends a text and then nothing more. */
-  def simClient(port: BigInt, borrow text: String): SimClient = { SimClient(port, textBytes(text)) }
+  export def simClient(port: BigInt, borrow text: String): SimClient = { SimClient(port, textBytes(text)) }
 
   /** Another computer that sends the same text whatever it receives. */
-  def simPeer(own host: String, port: BigInt, borrow text: String): SimPeer = {
+  export def simPeer(own host: String, port: BigInt, borrow text: String): SimPeer = {
     val bytes = textBytes(text)
     SimPeer(host, port, (_: Bytes) => bytes.clone)
   }
 
   /** Another program that writes a text and ends with a code, whatever its arguments are. */
-  def simProgram(own program: String, borrow text: String, code: BigInt): SimProgram = {
+  export def simProgram(own program: String, borrow text: String, code: BigInt): SimProgram = {
     val bytes = textBytes(text)
     SimProgram(program, (_: List[String]) => (_: Bytes) => CommandResult(code, bytes.clone, bytesEmpty))
   }
 
   /** The end of a program. `Waits` means that it waits for something that never happens, as a server does
    *  after its last client. */
-  enum SimEnd[A]: Type {
+  export enum SimEnd[A]: Type {
     case Returns(value: A)
     case Raises(message: String)
     case Waits
   }
 
-  case class SimResult[A](end: SimEnd[A], world: SimWorld)
+  export case class SimResult[A](end: SimEnd[A], world: SimWorld)
 
   // =========================================================================
   // Files
   // =========================================================================
 
-  def simFind(borrow entries: List[Pair[String, String]], borrow name: String): Option[String] = {
+  export def simFind(borrow entries: List[Pair[String, String]], borrow name: String): Option[String] = {
     entries match {
       case [] => Option.None
       case Pair.Mk(key, value) :: rest => if (key == name) Option.Some(value.clone) else simFind(rest, name)
     }
   }
 
-  def simWithout(own entries: List[Pair[String, String]], borrow name: String): List[Pair[String, String]] = {
+  export def simWithout(own entries: List[Pair[String, String]], borrow name: String): List[Pair[String, String]] = {
     entries match {
       case [] => []
       case Pair.Mk(key, value) :: rest => if (key == name) simWithout(rest, name) else Pair.Mk(key, value) :: simWithout(rest, name)
     }
   }
 
-  def simHas(borrow names: List[String], borrow name: String): Bool = {
+  export def simHas(borrow names: List[String], borrow name: String): Bool = {
     names match {
       case [] => false
       case first :: rest => (first == name) || simHas(rest, name)
     }
   }
 
-  def simCanWrite(borrow world: SimWorld, borrow path: String): Bool = { !simHas(world.denied, path) }
+  export def simCanWrite(borrow world: SimWorld, borrow path: String): Bool = { !simHas(world.denied, path) }
 
   /** The text of a file at the end, for example. */
-  def simFile(borrow world: SimWorld, borrow path: String): Option[String] = { simFind(world.files, path) }
+  export def simFile(borrow world: SimWorld, borrow path: String): Option[String] = { simFind(world.files, path) }
 
   /** Leaves a denied file as it was. */
-  def simWrite(own world: SimWorld, own path: String, own text: String): SimWorld = {
+  export def simWrite(own world: SimWorld, own path: String, own text: String): SimWorld = {
     if (!simCanWrite(world, path)) world
     else {
       val files = simWithout(world.files.clone, path)
@@ -126,7 +126,7 @@ object Simulation {
   }
 
   // The first part of what follows the directory, as in "a/b.txt" for the directory "a".
-  def simNames(borrow files: List[Pair[String, String]], borrow prefix: String): List[String] = {
+  export def simNames(borrow files: List[Pair[String, String]], borrow prefix: String): List[String] = {
     files match {
       case [] => []
       case Pair.Mk(path, _) :: rest => {
@@ -146,63 +146,63 @@ object Simulation {
   // Connections
   // =========================================================================
 
-  def simTalkOf(borrow talks: List[SimTalk], socket: BigInt): Option[SimTalk] = {
+  export def simTalkOf(borrow talks: List[SimTalk], socket: BigInt): Option[SimTalk] = {
     talks match {
       case [] => Option.None
       case talk :: rest => if (talk.socket == socket) Option.Some(talk.clone) else simTalkOf(rest, socket)
     }
   }
 
-  def simWithoutTalk(own talks: List[SimTalk], socket: BigInt): List[SimTalk] = {
+  export def simWithoutTalk(own talks: List[SimTalk], socket: BigInt): List[SimTalk] = {
     talks match {
       case [] => []
       case talk :: rest => if (talk.socket == socket) rest else talk :: simWithoutTalk(rest, socket)
     }
   }
 
-  def simChangeTalk(own talks: List[SimTalk], own changed: SimTalk): List[SimTalk] = {
+  export def simChangeTalk(own talks: List[SimTalk], own changed: SimTalk): List[SimTalk] = {
     talks match {
       case [] => []
       case talk :: rest => if (talk.socket == changed.socket) changed :: rest else talk :: simChangeTalk(rest, changed)
     }
   }
 
-  def simListenerOf(borrow listeners: List[Listener], socket: BigInt): Option[BigInt] = {
+  export def simListenerOf(borrow listeners: List[Listener], socket: BigInt): Option[BigInt] = {
     listeners match {
       case [] => Option.None
       case Listener.Mk(id, port) :: rest => if (id == socket) Option.Some(port) else simListenerOf(rest, socket)
     }
   }
 
-  def simPortInUse(borrow listeners: List[Listener], port: BigInt): Bool = {
+  export def simPortInUse(borrow listeners: List[Listener], port: BigInt): Bool = {
     listeners match {
       case [] => false
       case listener :: rest => (listener.port == port) || simPortInUse(rest, port)
     }
   }
 
-  def simWithoutListener(own listeners: List[Listener], socket: BigInt): List[Listener] = {
+  export def simWithoutListener(own listeners: List[Listener], socket: BigInt): List[Listener] = {
     listeners match {
       case [] => []
       case listener :: rest => if (listener.socket == socket) rest else listener :: simWithoutListener(rest, socket)
     }
   }
 
-  def simClientFor(borrow clients: List[SimClient], port: BigInt): Option[SimClient] = {
+  export def simClientFor(borrow clients: List[SimClient], port: BigInt): Option[SimClient] = {
     clients match {
       case [] => Option.None
       case client :: rest => if (client.port == port) Option.Some(client.clone) else simClientFor(rest, port)
     }
   }
 
-  def simWithoutClient(own clients: List[SimClient], port: BigInt): List[SimClient] = {
+  export def simWithoutClient(own clients: List[SimClient], port: BigInt): List[SimClient] = {
     clients match {
       case [] => []
       case client :: rest => if (client.port == port) rest else client :: simWithoutClient(rest, port)
     }
   }
 
-  def simPeerAt(borrow peers: List[SimPeer], borrow host: String, port: BigInt): Option[SimPeer] = {
+  export def simPeerAt(borrow peers: List[SimPeer], borrow host: String, port: BigInt): Option[SimPeer] = {
     peers match {
       case [] => Option.None
       case peer :: rest => if (peer.port == port && peer.host == host) Option.Some(peer.clone) else simPeerAt(rest, host, port)
@@ -210,7 +210,7 @@ object Simulation {
   }
 
   /** What the program sent on all its connections, in the order in which they ended. */
-  def simSent(borrow talks: List[SimTalk]): List[Option[String]] = {
+  export def simSent(borrow talks: List[SimTalk]): List[Option[String]] = {
     talks match {
       case [] => []
       case talk :: rest => bytesText(talk.sent) :: simSent(rest)
@@ -222,30 +222,30 @@ object Simulation {
   // =========================================================================
 
   /** `Never` is the answer to a request that waits for ever. */
-  enum SimStep: Type {
+  export enum SimStep: Type {
     case Reply(reply: HostReply, world: SimWorld)
     case Never(world: SimWorld)
   }
 
-  def simFails(own world: SimWorld, own reason: String): SimStep = { SimStep.Reply(HostReply.Failed(reason), world) }
+  export def simFails(own world: SimWorld, own reason: String): SimStep = { SimStep.Reply(HostReply.Failed(reason), world) }
 
   // Nothing will happen, so the program waits for the whole time. Zero and very long times have no end.
-  def simWait(own world: SimWorld, timeout: BigInt, own reply: HostReply): SimStep = {
+  export def simWait(own world: SimWorld, timeout: BigInt, own reply: HostReply): SimStep = {
     if (0 < timeout && timeout < 1125899906842624)
       SimStep.Reply(reply, world.copy(clock = world.clock + timeout))
     else SimStep.Never(world)
   }
 
-  def simOpen(own world: SimWorld, own peer: String, own answer: Bytes => Bytes): SimStep = {
+  export def simOpen(own world: SimWorld, own peer: String, own answer: Bytes => Bytes): SimStep = {
     val socket = world.nextSocket
     val reply = HostReply.Texts([bigIntToString(socket), peer.clone])
     val talks = world.open.clone ++ [SimTalk(socket, peer, answer, bytesEmpty, 0)]
     SimStep.Reply(reply, world.copy(open = talks, nextSocket = socket + 1))
   }
 
-  def simPortAllowed(borrow host: String, port: BigInt): Bool = { 0 <= port && port <= 65535 && nonEmpty(host) }
+  export def simPortAllowed(borrow host: String, port: BigInt): Bool = { 0 <= port && port <= 65535 && nonEmpty(host) }
 
-  def simConnect(own world: SimWorld, borrow host: String, port: BigInt): SimStep = {
+  export def simConnect(own world: SimWorld, borrow host: String, port: BigInt): SimStep = {
     if (port == 0 || !simPortAllowed(host, port)) simFails(world, "invalid")
     else simPeerAt(world.peers, host, port) match {
       case Option.None => simFails(world, "refused")
@@ -253,14 +253,14 @@ object Simulation {
     }
   }
 
-  def simDialOf(borrow dials: List[SimDial], socket: BigInt): Option[HostReply] = {
+  export def simDialOf(borrow dials: List[SimDial], socket: BigInt): Option[HostReply] = {
     dials match {
       case [] => Option.None
       case SimDial.Mk(id, answer) :: rest => if (id == socket) Option.Some(answer.clone) else simDialOf(rest, socket)
     }
   }
 
-  def simWithoutDial(own dials: List[SimDial], socket: BigInt): List[SimDial] = {
+  export def simWithoutDial(own dials: List[SimDial], socket: BigInt): List[SimDial] = {
     dials match {
       case [] => []
       case dial :: rest => if (dial.socket == socket) rest else dial :: simWithoutDial(rest, socket)
@@ -268,7 +268,7 @@ object Simulation {
   }
 
   // The answer for a number without a connection or a listener.
-  def simAbsent(own world: SimWorld, socket: BigInt): SimStep = {
+  export def simAbsent(own world: SimWorld, socket: BigInt): SimStep = {
     simDialOf(world.dials, socket) match {
       case Option.None => simFails(world, "closed")
       case Option.Some(_) => simFails(world, "failed")
@@ -276,7 +276,7 @@ object Simulation {
   }
 
   // The connection exists or has failed at once, but only `Dialed` tells.
-  def simDial(own world: SimWorld, borrow host: String, port: BigInt): SimStep = {
+  export def simDial(own world: SimWorld, borrow host: String, port: BigInt): SimStep = {
     val socket = world.nextSocket
     val reply = HostReply.Texts([bigIntToString(socket)])
     if (port == 0 || !simPortAllowed(host, port)) simFails(world, "invalid")
@@ -293,7 +293,7 @@ object Simulation {
     }
   }
 
-  def simDialed(own world: SimWorld, socket: BigInt): SimStep = {
+  export def simDialed(own world: SimWorld, socket: BigInt): SimStep = {
     simDialOf(world.dials, socket) match {
       case Option.Some(HostReply.Failed(reason)) => {
         val dials = simWithoutDial(world.dials.clone, socket)
@@ -310,7 +310,7 @@ object Simulation {
     }
   }
 
-  def simListen(own world: SimWorld, borrow host: String, port: BigInt): SimStep = {
+  export def simListen(own world: SimWorld, borrow host: String, port: BigInt): SimStep = {
     val socket = world.nextSocket
     val chosen = if (port == 0) 49151 + socket else port
     if (!simPortAllowed(host, port)) simFails(world, "invalid")
@@ -321,7 +321,7 @@ object Simulation {
     }
   }
 
-  def simAccept(own world: SimWorld, socket: BigInt, timeout: BigInt): SimStep = {
+  export def simAccept(own world: SimWorld, socket: BigInt, timeout: BigInt): SimStep = {
     simListenerOf(world.listeners, socket) match {
       case Option.None => simAbsent(world, socket)
       case Option.Some(port) => simClientFor(world.clients, port) match {
@@ -335,7 +335,7 @@ object Simulation {
   }
 
   // At the end of what the other side sends, a program reads no bytes.
-  def simReceive(own world: SimWorld, socket: BigInt, limit: BigInt): SimStep = {
+  export def simReceive(own world: SimWorld, socket: BigInt, limit: BigInt): SimStep = {
     if (limit < 1) simFails(world, "invalid")
     else simTalkOf(world.open, socket) match {
       case Option.None => simAbsent(world, socket)
@@ -348,7 +348,7 @@ object Simulation {
     }
   }
 
-  def simSend(own world: SimWorld, socket: BigInt, borrow bytes: Bytes, own reply: HostReply): SimStep = {
+  export def simSend(own world: SimWorld, socket: BigInt, borrow bytes: Bytes, own reply: HostReply): SimStep = {
     simTalkOf(world.open, socket) match {
       case Option.None => simAbsent(world, socket)
       case Option.Some(SimTalk.Mk(id, peer, answer, sent, taken)) => {
@@ -358,7 +358,7 @@ object Simulation {
     }
   }
 
-  def simClose(own world: SimWorld, socket: BigInt): SimStep = {
+  export def simClose(own world: SimWorld, socket: BigInt): SimStep = {
     simTalkOf(world.open, socket) match {
       case Option.Some(talk) => {
         val open = simWithoutTalk(world.open.clone, socket)
@@ -383,7 +383,7 @@ object Simulation {
   }
 
   // A connection always has bytes or its end to give, and takes everything. A closed socket is ready too.
-  def simReadyTalks(borrow world: SimWorld, own sockets: List[BigInt]): List[String] = {
+  export def simReadyTalks(borrow world: SimWorld, own sockets: List[BigInt]): List[String] = {
     sockets match {
       case [] => []
       case socket :: rest => simListenerOf(world.listeners, socket) match {
@@ -393,7 +393,7 @@ object Simulation {
     }
   }
 
-  def simReadyListeners(borrow world: SimWorld, own sockets: List[BigInt]): List[String] = {
+  export def simReadyListeners(borrow world: SimWorld, own sockets: List[BigInt]): List[String] = {
     sockets match {
       case [] => []
       case socket :: rest => {
@@ -410,7 +410,7 @@ object Simulation {
   }
 
   // Whether the program still owes somebody a first answer.
-  def simOwes(own talks: List[SimTalk]): Bool = {
+  export def simOwes(own talks: List[SimTalk]): Bool = {
     talks match {
       case [] => false
       case SimTalk.Mk(_, _, _, sent, _) :: rest => bytesSize(sent) == 0 || simOwes(rest)
@@ -419,7 +419,7 @@ object Simulation {
 
   // A program that waits for only a millisecond has other work. The next client comes when the clients before
   // it have answers, or after a thousand of these looks, for a program that needs two clients at a time.
-  def simReady(own world: SimWorld, own reading: List[BigInt], own writing: List[BigInt], timeout: BigInt): SimStep = {
+  export def simReady(own world: SimWorld, own reading: List[BigInt], own writing: List[BigInt], timeout: BigInt): SimStep = {
     val listeners = simReadyListeners(world, reading.clone)
     val talks = simReadyTalks(world, reading) ++ simReadyTalks(world, writing)
     talks match {
@@ -434,7 +434,7 @@ object Simulation {
     }
   }
 
-  def simListFiles(own world: SimWorld, borrow path: String): SimStep = {
+  export def simListFiles(own world: SimWorld, borrow path: String): SimStep = {
     val prefix = if (path == ".") "" else if (strEndsWith(path, "/")) path.clone else path ++ "/"
     val names = listSortStrings(simNames(world.files, prefix))
     if (isEmpty(path) || (listSize(names) == 0 && path != ".")) simFails(world, "failed")
@@ -442,26 +442,26 @@ object Simulation {
   }
 
   // The bytes after `start` of a sequence that is always the same: 0, 1, 2 and so on.
-  def simCounting(n: BigUInt, start: BigInt, own bytes: List[BigInt]): List[BigInt] = {
+  export def simCounting(n: BigUInt, start: BigInt, own bytes: List[BigInt]): List[BigInt] = {
     n match {
       case BigUInt.Zero => bytes
       case BigUInt.Succ(less) => simCounting(less, start, (start + bigUIntToBigInt(less)) % 256 :: bytes)
     }
   }
 
-  def simWrites(own world: SimWorld, own path: String, own text: String): SimStep = {
+  export def simWrites(own world: SimWorld, own path: String, own text: String): SimStep = {
     if (isEmpty(path) || !simCanWrite(world, path)) simFails(world, "failed")
     else SimStep.Reply(replyDone, simWrite(world, path, text))
   }
 
-  def simProgramNamed(borrow programs: List[SimProgram], borrow name: String): Option[SimProgram] = {
+  export def simProgramNamed(borrow programs: List[SimProgram], borrow name: String): Option[SimProgram] = {
     programs match {
       case [] => Option.None[SimProgram]
       case first :: rest => if (first.program == name) Option.Some[SimProgram](first.clone) else simProgramNamed(rest, name)
     }
   }
 
-  def simVariablesNamed(borrow env: List[String]): Bool = {
+  export def simVariablesNamed(borrow env: List[String]): Bool = {
     env match {
       case [] => true
       case first :: rest => 0 < strIndexOf(first, "=") && simVariablesNamed(rest)
@@ -469,7 +469,7 @@ object Simulation {
   }
 
   // `ran` keeps the commands in their order. Directories and timeouts have no effect.
-  def simRun(own world: SimWorld, own program: String, own args: List[String], own input: Bytes, borrow env: List[String]): SimStep = {
+  export def simRun(own world: SimWorld, own program: String, own args: List[String], own input: Bytes, borrow env: List[String]): SimStep = {
     if (isEmpty(program) || !simVariablesNamed(env)) simFails(world, "invalid")
     else simProgramNamed(world.programs, program) match {
       case Option.None => simFails(world, "not found")
@@ -482,7 +482,7 @@ object Simulation {
   }
 
   // A line from its bytes in reverse order. At the end of a file, a last \r belongs to the line.
-  def simLine(own back: List[BigInt], ended: Bool): Option[String] = {
+  export def simLine(own back: List[BigInt], ended: Bool): Option[String] = {
     back match {
       case [] => Option.Some[String]("")
       case x :: rest => bytesText(bytesOf(reversed[BigInt](if (ended && x == 13) rest else x :: rest)))
@@ -491,7 +491,7 @@ object Simulation {
 
   // The answer to ReadLines. `back` has the bytes of the current line and `found` the lines before it, both
   // in reverse order. `at` is the place of the next byte.
-  def simLines(own items: List[BigInt], own back: List[BigInt], at: BigInt, stop: BigInt, own found: List[String]): Option[List[String]] = {
+  export def simLines(own items: List[BigInt], own back: List[BigInt], at: BigInt, stop: BigInt, own found: List[String]): Option[List[String]] = {
     items match {
       case [] => back match {
         case [] => Option.Some[List[String]](bigIntToString(at) :: reversed[String](found))
@@ -513,7 +513,7 @@ object Simulation {
   }
 
   /** What the simulated computer answers. It has no C functions, and its files contain text. */
-  def simHost(own world: SimWorld, own op: HostOp): SimStep = {
+  export def simHost(own world: SimWorld, own op: HostOp): SimStep = {
     op match {
       case HostOp.ReadInput => world.stdin.clone match {
         case [] => simFails(world, "unavailable")
@@ -618,11 +618,11 @@ object Simulation {
   }
 
   // The second part of a file begins where the first one ended.
-  property simLinesFirstPart: simLines(bytesToList(textBytes("é\r\nb\n\nc")), [], 0, 1, []) === Option.Some(["4", "é"]) = by { refl }
-  property simLinesNextPart: simLines(bytesToList(textBytes("b\n\nc")), [], 4, 7, []) === Option.Some(["7", "b", ""]) = by { refl }
-  property simLinesLastPart: simLines(bytesToList(textBytes("c")), [], 7, 9, []) === Option.Some(["8", "c"]) = by { refl }
+  export property simLinesFirstPart: simLines(bytesToList(textBytes("é\r\nb\n\nc")), [], 0, 1, []) === Option.Some(["4", "é"]) = by { refl }
+  export property simLinesNextPart: simLines(bytesToList(textBytes("b\n\nc")), [], 4, 7, []) === Option.Some(["7", "b", ""]) = by { refl }
+  export property simLinesLastPart: simLines(bytesToList(textBytes("c")), [], 7, 9, []) === Option.Some(["8", "c"]) = by { refl }
 
-  property deniedFileStays(world: SimWorld, path: String, text: String, denied: simCanWrite(world, path) === false):
+  export property deniedFileStays(world: SimWorld, path: String, text: String, denied: simCanWrite(world, path) === false):
     simWrite(world, path, text) === world = by {
     unfold(simWrite)
     rewrite(denied)

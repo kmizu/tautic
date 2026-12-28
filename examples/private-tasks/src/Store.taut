@@ -22,7 +22,7 @@ object Store {
     "CREATE INDEX IF NOT EXISTS tasks_by_owner ON tasks (owner);"
   }
 
-  def openStore(own path: String): AppIO[Result[DbError, SqliteHandle]] = {
+  export def openStore(own path: String): AppIO[Result[DbError, SqliteHandle]] = {
     attempt(do {
       db <- sqliteOpen(path).orStop
       sqliteRun(db.clone, tables).orStop
@@ -71,13 +71,13 @@ object Store {
     }
   }
 
-  def runCommand(own db: SqliteHandle, user: BigInt, own command: Command): AppIO[Result[DbError, DbTable]] = {
+  export def runCommand(own db: SqliteHandle, user: BigInt, own command: Command): AppIO[Result[DbError, DbTable]] = {
     statementOf(user, command) match { case Statement.Mk(sql, parameters) => sqliteQuery(db, sql, parameters) }
   }
 
-  case class Task(id: BigInt, text: String, done: Bool)
+  export case class Task(id: BigInt, text: String, done: Bool)
 
-  def taskOf(own row: List[SqlValue]): Option[Task] = {
+  export def taskOf(own row: List[SqlValue]): Option[Task] = {
     row match {
       case [SqlValue.SqlInt(id), SqlValue.SqlText(text), SqlValue.SqlInt(done)] => Option.Some(Task(id, text, done != 0))
       case _ => Option.None
@@ -89,12 +89,12 @@ object Store {
   // =========================================================================
 
   /** One week. */
-  def sessionSeconds: BigInt = { 604800 }
+  export def sessionSeconds: BigInt = { 604800 }
 
-  case class User(id: BigInt, name: String)
+  export case class User(id: BigInt, name: String)
 
   /** The owner of a session. The database has only digests of tokens. */
-  def sessionUser(own db: SqliteHandle, own token: Option[String], now: BigInt): AppIO[Result[DbError, Option[User]]] = {
+  export def sessionUser(own db: SqliteHandle, own token: Option[String], now: BigInt): AppIO[Result[DbError, Option[User]]] = {
     token match {
       case Option.None => pure(Result.Ok(Option.None))
       case Option.Some(text) =>
@@ -107,7 +107,7 @@ object Store {
     }
   }
 
-  def startSession(own db: SqliteHandle, user: BigInt, borrow token: String, now: BigInt): AppIO[Result[DbError, Unit]] = {
+  export def startSession(own db: SqliteHandle, user: BigInt, borrow token: String, now: BigInt): AppIO[Result[DbError, Unit]] = {
     val digest = sha256Text(token)
     attempt(do {
       sqliteQuery(db.clone, "DELETE FROM sessions WHERE ends <= ?", [SqlValue.SqlInt(now)]).orStop
@@ -117,7 +117,7 @@ object Store {
     })
   }
 
-  def endSession(own db: SqliteHandle, own token: Option[String]): AppIO[Result[DbError, Unit]] = {
+  export def endSession(own db: SqliteHandle, own token: Option[String]): AppIO[Result[DbError, Unit]] = {
     token match {
       case Option.None => pure(Result.Ok(()))
       case Option.Some(text) =>
@@ -127,7 +127,7 @@ object Store {
 
   case class Account(id: BigInt, password: String)
 
-  def findAccount(own db: SqliteHandle, own name: String): AppIO[Result[DbError, Option[Account]]] = {
+  export def findAccount(own db: SqliteHandle, own name: String): AppIO[Result[DbError, Option[Account]]] = {
     dbMap(sqliteQuery(db, "SELECT id, password FROM users WHERE name = ?", [SqlValue.SqlText(name)]), (table: DbTable) =>
       table.rows match {
         case [SqlValue.SqlInt(id), SqlValue.SqlText(password)] :: _ => Option.Some(Account(id, password))
@@ -136,7 +136,7 @@ object Store {
   }
 
   /** The number of the new user, or None if somebody has the name already. */
-  def addUser(own db: SqliteHandle, own name: String, own record: String): AppIO[Result[DbError, Option[BigInt]]] = {
+  export def addUser(own db: SqliteHandle, own name: String, own record: String): AppIO[Result[DbError, Option[BigInt]]] = {
     dbMap(sqliteQuery(db, "INSERT INTO users (name, password) VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING id",
       [SqlValue.SqlText(name), SqlValue.SqlText(record)]), (table: DbTable) =>
       table.rows match {

@@ -4,7 +4,7 @@ object WellFounded {
   import List.*
 
   // Constructive accessibility predicate in Prop (CIC subsingleton: eliminates into Type and erases completely!)
-  enum Acc[Domain: Type, Rel: Domain => Domain => Prop](target: Domain): Prop {
+  export enum Acc[Domain: Type, Rel: Domain => Domain => Prop](target: Domain): Prop {
     case Intro(
       current: Domain,
       step: forall (smaller: Domain) => Rel(smaller, current) => Acc[Domain, Rel](smaller)
@@ -12,11 +12,11 @@ object WellFounded {
   }
 
   // Strict less-than relation on BigUInt (reflected via boolean blt, computes by refl!)
-  def Lt(lower: BigUInt, upper: BigUInt): Prop = {
+  export def Lt(lower: BigUInt, upper: BigUInt): Prop = {
     blt(lower, upper) === true
   }
 
-  property eqSubstLt(
+  export property eqSubstLt(
     smaller: BigUInt,
     left: BigUInt,
     right: BigUInt,
@@ -31,7 +31,7 @@ object WellFounded {
   // Boolean Ordering & Arithmetic Properties (100% Axiom-Free)
   // =========================================================================
 
-  property bleTrans(first: BigUInt):
+  export property bleTrans(first: BigUInt):
     forall (second: BigUInt, third: BigUInt) =>
       (ble(first, second) === true) => (ble(second, third) === true) => (ble(first, third) === true) = by {
     induction(first) {
@@ -64,7 +64,7 @@ object WellFounded {
     }
   }
 
-  property bleStepRight(lower: BigUInt):
+  export property bleStepRight(lower: BigUInt):
     forall (upper: BigUInt) => (ble(lower, upper) === true) => (ble(lower, BigUInt.Succ(upper)) === true) = by {
     induction(lower) {
       case Zero => {
@@ -89,14 +89,14 @@ object WellFounded {
   }
 
   @wf
-  property ltSelfSucc(value: BigUInt): Lt(value, BigUInt.Succ(value)) = by {
+  export property ltSelfSucc(value: BigUInt): Lt(value, BigUInt.Succ(value)) = by {
     unfold(Lt)
     unfold(blt)
     simp
   }
 
   @wf
-  property ltOfLeSucc(lower: BigUInt, upper: BigUInt, leProof: ble(lower, upper) === true): Lt(lower, BigUInt.Succ(upper)) = by {
+  export property ltOfLeSucc(lower: BigUInt, upper: BigUInt, leProof: ble(lower, upper) === true): Lt(lower, BigUInt.Succ(upper)) = by {
     unfold(Lt)
     unfold(blt)
     simp
@@ -107,13 +107,13 @@ object WellFounded {
   // Well-Foundedness of (BigUInt, Lt) — 100% Axiom-Free!
   // =========================================================================
 
-  def absurdProp[Result: Prop](contradictionProof: False): Result = {
+  export def absurdProp[Result: Prop](contradictionProof: False): Result = {
     contradictionProof match {
     }
   }
 
   // Transparent (computational) accessibility proof so NbE computes well-founded functions!
-  def accBigUIntHelper(bound: BigUInt):
+  export def accBigUIntHelper(bound: BigUInt):
     forall (value: BigUInt) => (ble(value, bound) === true) => Acc[BigUInt, Lt](value) = {
     by {
       induction(bound) {
@@ -149,12 +149,12 @@ object WellFounded {
     }
   }
 
-  def bigUIntWf(value: BigUInt): Acc[BigUInt, Lt](value) = {
+  export def bigUIntWf(value: BigUInt): Acc[BigUInt, Lt](value) = {
     accBigUIntHelper(value, value, bleRefl(value))
   }
 
   // Strong induction principle on BigUInt derived directly from bigUIntWf (0 axioms!)
-  def bigUIntStrongIndAux(
+  export def bigUIntStrongIndAux(
     predicate: BigUInt => Prop,
     step: (current: BigUInt) => ((smaller: BigUInt) => Lt(smaller, current) => predicate(smaller)) => predicate(current),
     target: BigUInt,
@@ -170,7 +170,7 @@ object WellFounded {
     }
   }
 
-  property bigUIntStrongInd(
+  export property bigUIntStrongInd(
     predicate: BigUInt => Prop,
     step: (current: BigUInt) => ((smaller: BigUInt) => Lt(smaller, current) => predicate(smaller)) => predicate(current),
     target: BigUInt
@@ -182,7 +182,7 @@ object WellFounded {
   // Decrease Properties for Subtraction, Halving, and List.filter (0 Axioms)
   // =========================================================================
 
-  property subLeSelf(left: BigUInt): forall (right: BigUInt) => ble(left - right, left) === true = by {
+  export property subLeSelf(left: BigUInt): forall (right: BigUInt) => ble(left - right, left) === true = by {
     induction(left) {
       case Zero => {
         intro(right)
@@ -204,7 +204,7 @@ object WellFounded {
   }
 
   @wf
-  property subLtSelf(
+  export property subLtSelf(
     dividend: BigUInt,
     divisor: BigUInt,
     divisorNotZero: beq(divisor, 0) === false,
@@ -235,7 +235,7 @@ object WellFounded {
     }
   }
 
-  def half(value: BigUInt): BigUInt = {
+  export def half(value: BigUInt): BigUInt = {
     value match {
       case BigUInt.Zero => BigUInt.Zero
       case BigUInt.Succ(BigUInt.Zero) => BigUInt.Zero
@@ -243,7 +243,7 @@ object WellFounded {
     }
   }
 
-  property halfLeSelf(value: BigUInt): ble(half(value), value) === true = by {
+  export property halfLeSelf(value: BigUInt): ble(half(value), value) === true = by {
     apply(bigUIntStrongInd((n: BigUInt) => ble(half(n), n) === true))
     intro(n)
     cases(n) {
@@ -268,7 +268,7 @@ object WellFounded {
   }
 
   @wf
-  property halfLtSelf(value: BigUInt, notZero: beq(value, 0) === false): Lt(half(value), value) = by {
+  export property halfLtSelf(value: BigUInt, notZero: beq(value, 0) === false): Lt(half(value), value) = by {
     revert(notZero)
     cases(value) {
       case Zero => {
@@ -294,7 +294,7 @@ object WellFounded {
   }
 
   @wf
-  property lengthFilterLe[Element](
+  export property lengthFilterLe[Element](
     predicate: Element => Bool,
     items: List[Element]
   ): ble(length(filter(predicate, items)), length(items)) === true = by {
@@ -320,7 +320,7 @@ object WellFounded {
   // Practical Well-Founded Functions (0 Axioms, Fuel-Free!)
   // =========================================================================
 
-  def divBigUInt(dividend: BigUInt, divisor: BigUInt): BigUInt = {
+  export def divBigUInt(dividend: BigUInt, divisor: BigUInt): BigUInt = {
     if (divisor == 0) {
       0
     } else {
@@ -334,7 +334,7 @@ object WellFounded {
     dividend
   }
 
-  def modBigUInt(dividend: BigUInt, divisor: BigUInt): BigUInt = {
+  export def modBigUInt(dividend: BigUInt, divisor: BigUInt): BigUInt = {
     if (divisor == 0) {
       0
     } else {
@@ -348,7 +348,7 @@ object WellFounded {
     dividend
   }
 
-  property bleAddLeft(offset: BigUInt):
+  export property bleAddLeft(offset: BigUInt):
     forall (lower: BigUInt, upper: BigUInt) =>
       (ble(lower, upper) === true) => (ble(offset + lower, offset + upper) === true) = by {
     induction(offset) {
@@ -364,7 +364,7 @@ object WellFounded {
     }
   }
 
-  property ltAddLeft(offset: BigUInt):
+  export property ltAddLeft(offset: BigUInt):
     forall (lower: BigUInt, upper: BigUInt) => Lt(lower, upper) => Lt(offset + lower, offset + upper) = by {
     induction(offset) {
       case Zero => {
@@ -378,14 +378,14 @@ object WellFounded {
     }
   }
 
-  property ltAddRight(lower: BigUInt, upper: BigUInt, offset: BigUInt, ltProof: Lt(lower, upper)):
+  export property ltAddRight(lower: BigUInt, upper: BigUInt, offset: BigUInt, ltProof: Lt(lower, upper)):
     Lt(lower + offset, upper + offset) = by {
     rewrite(addComm(lower, offset))
     rewrite(addComm(upper, offset))
     exact(ltAddLeft(offset, lower, upper, ltProof))
   }
 
-  property bltAsymFalse(left: BigUInt):
+  export property bltAsymFalse(left: BigUInt):
     forall (right: BigUInt) => (blt(left, right) === true) => (blt(right, left) === false) = by {
     induction(left) {
       case Zero => {
@@ -418,7 +418,7 @@ object WellFounded {
   }
 
   @wf
-  property gcdStepRight(
+  export property gcdStepRight(
     left: BigUInt,
     right: BigUInt,
     leftNotZero: beq(left, 0) === false,
@@ -428,7 +428,7 @@ object WellFounded {
   }
 
   @wf
-  property gcdStepLeft(
+  export property gcdStepLeft(
     left: BigUInt,
     right: BigUInt,
     rightNotZero: beq(right, 0) === false,
@@ -437,7 +437,7 @@ object WellFounded {
     exact(ltAddRight(left - right, left, right, subLtSelf(left, right, rightNotZero, notLeftLtRight)))
   }
 
-  def gcd(left: BigUInt, right: BigUInt): BigUInt = {
+  export def gcd(left: BigUInt, right: BigUInt): BigUInt = {
     if (left == 0) {
       right
     } else {
@@ -455,7 +455,7 @@ object WellFounded {
     left + right
   }
 
-  def quickSort(own items: List[BigUInt]): List[BigUInt] = {
+  export def quickSort(own items: List[BigUInt]): List[BigUInt] = {
     items match {
       case [] => []
       case pivot :: rest => {

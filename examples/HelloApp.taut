@@ -9,7 +9,7 @@ object HelloApp {
   // Verified Business Logic (0 Axioms, Overflow-Free Int32 + String!)
   // =========================================================================
 
-  def greet(name: String): String = {
+  def greet(borrow name: String): String = {
     if (isEmpty(name)) {
       "Hello, World!"
     } else {
@@ -26,7 +26,7 @@ object HelloApp {
     i32Add(subtotal, tax)
   }
 
-  def formatReceipt(customer: String, subtotal: Int32, tax: Int32): String
+  def formatReceipt(borrow customer: String, subtotal: Int32, tax: Int32): String
     requires (0z <= subtotal.value)
     requires (subtotal.value <= 1_000_000z)
     requires (0z <= tax.value)

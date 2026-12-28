@@ -1,4 +1,4 @@
-// A trait names operations and their laws. A given provides them for one type.
+// A trait names operations and their laws. A given provides them for one type, and `(using name)` passes it.
 object Traits {
   import Prelude.*
   import List.*
@@ -36,7 +36,7 @@ object Traits {
     }
   }
 
-  def concat[A](using Monoid[A])(items: List[A]): A = {
+  def concat[A](using Monoid[A])(own items: List[A]): A = {
     items match {
       case [] => Monoid.empty
       case item :: rest => item.combine(concat(rest))
@@ -62,7 +62,7 @@ object Traits {
   }
 
   def main: String = {
-    val total = concat([Pair(1z, 10z), Pair(2z, 20z), Pair(3z, 30z)])
-    s"${concat([1z, 2z, 3z])}, ${total.first} and ${total.second}"
+    val total = concat(using both(using sum, sum))([Pair(1z, 10z), Pair(2z, 20z), Pair(3z, 30z)])
+    s"${concat(using sum)([1z, 2z, 3z])}, ${total.first} and ${total.second}"
   }
 }

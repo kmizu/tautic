@@ -7,6 +7,7 @@ object Crowd {
   import Effect.*
   import ForeignEffect.*
   import Parallel.*
+  import CTypes.*
 
   // Several threads share a pointer, but the C functions see one of them at a time.
 

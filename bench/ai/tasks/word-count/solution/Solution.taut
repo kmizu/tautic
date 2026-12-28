@@ -9,7 +9,7 @@ def sizeOf(words: List[String]): BigInt = {
   }
 }
 
-def wordCount(text: String): BigInt = {
+export def wordCount(text: String): BigInt = {
   val words = strSplit(" ", text).filter { w => !isEmpty(w) }
   sizeOf(words)
 }

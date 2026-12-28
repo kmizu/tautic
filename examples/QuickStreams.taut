@@ -1,12 +1,14 @@
 object QuickStreams {
   import Resources.*
+  import Prelude.*
+  import Parallel.*
 
   def size(borrow text: String): BigInt = { text.length }
-  def longest(acc: String, line: String): Option[String] = {
+  def longest(own acc: String, own line: String): Option[String] = {
     if (size(line) > size(acc)) Option.Some[String](line) else Option.Some[String](acc)
   }
 
-  def main = {
+  def main: Parallel[ResourceRow] = {
     parallel(limit = 2)(
       do {
         n <- lines("input.txt", "0") { (acc, line) =>

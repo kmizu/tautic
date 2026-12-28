@@ -83,7 +83,7 @@ object HoleSynthesizer {
                   Some(patched),
                   count,
                   verifiedAfterPatch = false,
-                  patchError = Some(s"Strict mode violation: axioms used: ${checked.kernelEnv.allAxiomsUsed.mkString(", ")}")
+                  patchError = Some(s"Strict mode violation: axioms used: ${tautic.syntax.LocalNames.shown(checked.kernelEnv.allAxiomsUsed).mkString(", ")}")
                 )
               } else {
                 SynthReport(results, Some(patched), count, verifiedAfterPatch = true, patchError = None)

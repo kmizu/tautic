@@ -9,6 +9,8 @@ object Main {
   import Net.*
   import Protocol.*
   import Store.*
+  import Host.*
+  import BigUInt.*
 
   /** `arrived` has the start of a command, and `leaving` the replies that the client has not taken yet. */
   case class Client(connection: Connection, arrived: Bytes, leaving: Bytes)

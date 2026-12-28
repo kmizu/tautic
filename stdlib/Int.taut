@@ -8,19 +8,19 @@ object Int {
   //   Int.NegSucc(n) represents  -(n + 1)  (NegSucc(0) = -1, NegSucc(1) = -2, ...)
   // =========================================================================
 
-  enum Int: Type {
+  export enum Int: Type {
     case Pos(magnitude: BigUInt)
     case NegSucc(predMagnitude: BigUInt)
   }
 
-  def intZero: Int = { Int.Pos(0) }
-  def intOne: Int = { Int.Pos(1) }
-  def intNegOne: Int = { Int.NegSucc(0) }
+  export def intZero: Int = { Int.Pos(0) }
+  export def intOne: Int = { Int.Pos(1) }
+  export def intNegOne: Int = { Int.NegSucc(0) }
 
-  def intFromBigUInt(n: BigUInt): Int = { Int.Pos(n) }
+  export def intFromBigUInt(n: BigUInt): Int = { Int.Pos(n) }
 
   // Subtract two Nats into a canonical signed Int: `left - right`
-  def subBigUIntToInt(left: BigUInt, right: BigUInt): Int = {
+  export def subBigUIntToInt(left: BigUInt, right: BigUInt): Int = {
     left match {
       case BigUInt.Zero =>
         right match {
@@ -35,7 +35,7 @@ object Int {
     }
   }
 
-  def intNeg(value: Int): Int = {
+  export def intNeg(value: Int): Int = {
     value match {
       case Int.Pos(n) =>
         n match {
@@ -47,14 +47,14 @@ object Int {
     }
   }
 
-  def intAbs(value: Int): BigUInt = {
+  export def intAbs(value: Int): BigUInt = {
     value match {
       case Int.Pos(n) => n
       case Int.NegSucc(p) => BigUInt.Succ(p)
     }
   }
 
-  def intAdd(left: Int, right: Int): Int = {
+  export def intAdd(left: Int, right: Int): Int = {
     left match {
       case Int.Pos(a) =>
         right match {
@@ -69,11 +69,11 @@ object Int {
     }
   }
 
-  def intSub(left: Int, right: Int): Int = {
+  export def intSub(left: Int, right: Int): Int = {
     intAdd(left, intNeg(right))
   }
 
-  def intMul(left: Int, right: Int): Int = {
+  export def intMul(left: Int, right: Int): Int = {
     left match {
       case Int.Pos(a) =>
         right match {
@@ -88,7 +88,7 @@ object Int {
     }
   }
 
-  def intEq(left: Int, right: Int): Bool = {
+  export def intEq(left: Int, right: Int): Bool = {
     left match {
       case Int.Pos(a) =>
         right match {
@@ -103,7 +103,7 @@ object Int {
     }
   }
 
-  def intLe(left: Int, right: Int): Bool = {
+  export def intLe(left: Int, right: Int): Bool = {
     left match {
       case Int.Pos(a) =>
         right match {
@@ -123,7 +123,7 @@ object Int {
   // =========================================================================
 
   @simp
-  property subBigUIntToIntSelf(n: BigUInt): subBigUIntToInt(n, n) === Int.Pos(0) = {
+  export property subBigUIntToIntSelf(n: BigUInt): subBigUIntToInt(n, n) === Int.Pos(0) = {
     n match {
       case BigUInt.Zero => refl
       case BigUInt.Succ(p) => subBigUIntToIntSelf(p)
@@ -131,7 +131,7 @@ object Int {
   }
 
   @simp
-  property subBigUIntToIntZeroRight(n: BigUInt): subBigUIntToInt(n, 0) === Int.Pos(n) = {
+  export property subBigUIntToIntZeroRight(n: BigUInt): subBigUIntToInt(n, 0) === Int.Pos(n) = {
     n match {
       case BigUInt.Zero => refl
       case BigUInt.Succ(_) => refl
@@ -139,7 +139,7 @@ object Int {
   }
 
   @simp
-  property intNegNeg(x: Int): intNeg(intNeg(x)) === x = {
+  export property intNegNeg(x: Int): intNeg(intNeg(x)) === x = {
     x match {
       case Int.Pos(n) =>
         n match {
@@ -151,7 +151,7 @@ object Int {
   }
 
   @simp
-  property intAddZeroLeft(x: Int): intAdd(intZero, x) === x = {
+  export property intAddZeroLeft(x: Int): intAdd(intZero, x) === x = {
     x match {
       case Int.Pos(_) => refl
       case Int.NegSucc(_) => refl
@@ -159,7 +159,7 @@ object Int {
   }
 
   @simp
-  property intAddZeroRight(x: Int): intAdd(x, intZero) === x = by {
+  export property intAddZeroRight(x: Int): intAdd(x, intZero) === x = by {
     cases(x) {
       case Pos(n) => { simp }
       case NegSucc(p) => { refl }
@@ -167,7 +167,7 @@ object Int {
   }
 
   @simp
-  property intAddNegSelf(x: Int): intAdd(x, intNeg(x)) === intZero = by {
+  export property intAddNegSelf(x: Int): intAdd(x, intNeg(x)) === intZero = by {
     cases(x) {
       case Pos(n) => {
         cases(n) {
@@ -188,12 +188,12 @@ object Int {
   }
 
   @simp
-  property intSubSelf(x: Int): intSub(x, x) === intZero = {
+  export property intSubSelf(x: Int): intSub(x, x) === intZero = {
     intAddNegSelf(x)
   }
 
   @simp
-  property intAbsNeg(x: Int): intAbs(intNeg(x)) === intAbs(x) = {
+  export property intAbsNeg(x: Int): intAbs(intNeg(x)) === intAbs(x) = {
     x match {
       case Int.Pos(n) =>
         n match {
@@ -205,7 +205,7 @@ object Int {
   }
 
   @simp
-  property intEqRefl(x: Int): intEq(x, x) === true = by {
+  export property intEqRefl(x: Int): intEq(x, x) === true = by {
     cases(x) {
       case Pos(n) => { exact(beqRefl(n)) }
       case NegSucc(p) => { exact(beqRefl(p)) }
@@ -213,14 +213,14 @@ object Int {
   }
 
   @simp
-  property intLeRefl(x: Int): intLe(x, x) === true = by {
+  export property intLeRefl(x: Int): intLe(x, x) === true = by {
     cases(x) {
       case Pos(n) => { exact(bleRefl(n)) }
       case NegSucc(p) => { exact(bleRefl(p)) }
     }
   }
 
-  property intAddComm(left: Int, right: Int): intAdd(left, right) === intAdd(right, left) = by {
+  export property intAddComm(left: Int, right: Int): intAdd(left, right) === intAdd(right, left) = by {
     cases(left) {
       case Pos(a) => {
         cases(right) {

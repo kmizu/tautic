@@ -7,7 +7,7 @@ object ParallelCommit {
   def Row: Type = { EffAdd[SharedIO, EffAdd[Async, EffAdd[Args, EffAdd[FileSys, EffAdd[Console, Fail]]]]] }
 
   // Each proposal captures its own immutable label. No path is hard-coded.
-  def proposal(label: String): Unit => Eff[Row, String] = {
+  def proposal(borrow label: String): Unit => Eff[Row, String] = {
     (u: Unit) => do {
       val name = label.clone
       val args <- getArgs[Row]()
@@ -24,14 +24,14 @@ object ParallelCommit {
     }
   }
 
-  def winners(replies: List[String]): String = {
+  def winners(borrow replies: List[String]): String = {
     replies match {
       case List.Nil => ""
       case List.Cons(reply, rest) => reply ++ winners(rest)
     }
   }
 
-  def finish(result: Either[String, List[String]]): Eff[Row, Unit] = {
+  def finish(own result: Either[String, List[String]]): Eff[Row, Unit] = {
     result match {
       case Either.Left(error) => raise[Row, Unit](error)
       case Either.Right(replies) => printLine[Row](winners(replies))

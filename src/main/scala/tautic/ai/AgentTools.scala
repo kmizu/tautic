@@ -48,7 +48,7 @@ final class AgentTools(stdlib: Option[Path]) {
     val checked = new tautic.explain.Explain.Checked
     val env = elaborate(input, holes = true, checked.hook)
     val kernel = env.kernelEnv
-    val axioms = kernel.allAxiomsUsed.toList.sorted
+    val axioms = tautic.syntax.LocalNames.shown(kernel.allAxiomsUsed)
     val partial = kernel.allPartialDefs.toList.sorted
     val holes = env.holes.filter(_.span.file == input.file)
     val out = List.newBuilder[String]
@@ -116,12 +116,12 @@ final class AgentTools(stdlib: Option[Path]) {
     else s"$answer\n(left out: the declarations with errors at line ${broken.map(_.span.start.line).distinct.mkString(", ")})"
   }
 
-  private def uses(axioms: Set[String]): String = if (axioms.isEmpty) "" else s" (uses ${axioms.toList.sorted.mkString(", ")})"
+  private def uses(axioms: Set[String]): String = if (axioms.isEmpty) "" else s" (uses ${tautic.syntax.LocalNames.shown(axioms).mkString(", ")})"
 
   private def proposition(statement: String, env: ElabEnv, broken: List[Diagnostic]): Term = {
     def fail(d: Diagnostic) = stop("The statement is not valid.\n" + d.formatHuman(Some(statement)) +
       (if (broken.isEmpty) "" else s"\nThe file has errors too. ${broken.head.formatHuman(None).trim}"))
-    val surface = Parser.parseExprString("<statement>", statement, env.operators, env.names).fold(fail, identity)
+    val surface = Parser.parseExprString("<statement>", statement, env.names).fold(fail, identity)
     val metas = new MetaContext()
     val raw = Elaborator.elaborateType(env, metas, LocalCtx.empty, surface).fold(fail, identity)
     val term = metas.zonk(raw, 0)
@@ -133,7 +133,7 @@ final class AgentTools(stdlib: Option[Path]) {
     val start = ProofState.initial(LocalCtx.empty, goal, "goal")
     def failed(d: Diagnostic, state: ProofState, where: String, env: ElabEnv) =
       s"$where: ${clip(d.message, GoalLimit)}${d.hint.fold("")(h => s"\n  hint: $h")}${state.currentGoal.fold("")(g => "\n" + show(g, env))}"
-    Parser.parseTacticString("<attempt>", script, env.operators, env.names).left.map(d =>
+    Parser.parseTacticString("<attempt>", script, env.names).left.map(d =>
       s"syntax error at ${d.span.start}: ${d.message}").flatMap { steps =>
       steps.foldLeft[Either[String, (ElabEnv, ProofState)]](Right((env, start))) { (done, step) =>
         done.flatMap { (before, state) =>

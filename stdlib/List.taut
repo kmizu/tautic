@@ -2,40 +2,40 @@ object List {
   import Prelude.*
   import BigUInt.*
 
-  enum List[Element]: Type {
+  export enum List[Element]: Type {
     case Nil
     case Cons(head: Element, tail: List[Element])
   }
 
-  def length[Element](borrow items: List[Element]): BigUInt = {
+  export def length[Element](borrow items: List[Element]): BigUInt = {
     items match {
       case List.Nil => BigUInt.Zero
       case List.Cons(_, tail) => BigUInt.Succ(length(tail))
     }
   }
 
-  def append[Element](own left: List[Element], own right: List[Element]): List[Element] = {
+  export def append[Element](own left: List[Element], own right: List[Element]): List[Element] = {
     left match {
       case List.Nil => right
       case List.Cons(head, tail) => List.Cons(head, append(tail, right))
     }
   }
 
-  def reverse[Element](own items: List[Element]): List[Element] = {
+  export def reverse[Element](own items: List[Element]): List[Element] = {
     items match {
       case List.Nil => List.Nil[Element]
       case List.Cons(head, tail) => append(reverse(tail), List.Cons(head, List.Nil[Element]))
     }
   }
 
-  def map[Input, Output](borrow transform: Input => Output, own items: List[Input]): List[Output] = {
+  export def map[Input, Output](borrow transform: Input => Output, own items: List[Input]): List[Output] = {
     items match {
       case List.Nil => List.Nil[Output]
       case List.Cons(head, tail) => List.Cons(transform(head), map(transform, tail))
     }
   }
 
-  def filter[Element](borrow predicate: Element => Bool, own items: List[Element]): List[Element] = {
+  export def filter[Element](borrow predicate: Element => Bool, own items: List[Element]): List[Element] = {
     items match {
       case List.Nil => List.Nil[Element]
       case List.Cons(head, tail) =>
@@ -52,12 +52,12 @@ object List {
   // =========================================================================
 
   @simp
-  property appendNilLeft[Element](items: List[Element]): append(List.Nil[Element], items) === items = by {
+  export property appendNilLeft[Element](items: List[Element]): append(List.Nil[Element], items) === items = by {
     refl
   }
 
   @simp
-  property appendNilRight[Element](items: List[Element]): append(items, List.Nil[Element]) === items = by {
+  export property appendNilRight[Element](items: List[Element]): append(items, List.Nil[Element]) === items = by {
     induction(items) {
       case Nil => { refl }
       case Cons(head, tail, ih) => {
@@ -68,7 +68,7 @@ object List {
     }
   }
 
-  property appendAssoc[Element](
+  export property appendAssoc[Element](
     first: List[Element],
     second: List[Element],
     third: List[Element]
@@ -84,7 +84,7 @@ object List {
   }
 
   @simp
-  property lengthAppend[Element](
+  export property lengthAppend[Element](
     left: List[Element],
     right: List[Element]
   ): length(append(left, right)) === length(left) + length(right) = by {
@@ -99,7 +99,7 @@ object List {
   }
 
   @simp
-  property lengthMap[Input, Output](
+  export property lengthMap[Input, Output](
     transform: Input => Output,
     items: List[Input]
   ): length(map(transform, items)) === length(items) = by {
@@ -114,7 +114,7 @@ object List {
   }
 
   @simp
-  property lengthReverse[Element](items: List[Element]): length(reverse(items)) === length(items) = by {
+  export property lengthReverse[Element](items: List[Element]): length(reverse(items)) === length(items) = by {
     induction(items) {
       case Nil => { refl }
       case Cons(head, tail, ih) => {
@@ -125,7 +125,7 @@ object List {
     }
   }
 
-  property reverseAppend[Element](
+  export property reverseAppend[Element](
     left: List[Element],
     right: List[Element]
   ): reverse(append(left, right)) === append(reverse(right), reverse(left)) = by {
@@ -143,7 +143,7 @@ object List {
   }
 
   @simp
-  property reverseReverse[Element](items: List[Element]): reverse(reverse(items)) === items = by {
+  export property reverseReverse[Element](items: List[Element]): reverse(reverse(items)) === items = by {
     induction(items) {
       case Nil => { refl }
       case Cons(head, tail, ih) => {
@@ -156,7 +156,7 @@ object List {
     }
   }
 
-  property mapAppend[Input, Output](
+  export property mapAppend[Input, Output](
     transform: Input => Output,
     left: List[Input],
     right: List[Input]
@@ -171,7 +171,7 @@ object List {
     }
   }
 
-  property mapFusion[First, Second, Third](
+  export property mapFusion[First, Second, Third](
     outerFn: Second => Third,
     innerFn: First => Second,
     items: List[First]
@@ -188,7 +188,7 @@ object List {
 
   // Check the receiver before inferring the type of the lambda parameter.
   @method(map)
-  def mapListItems[A, B](own xs: List[A], borrow f: A => B): List[B] = { map[A, B](f, xs) }
+  export def mapListItems[A, B](own xs: List[A], borrow f: A => B): List[B] = { map[A, B](f, xs) }
   @method(filter)
-  def filterListItems[A](own xs: List[A], borrow f: A => Bool): List[A] = { filter[A](f, xs) }
+  export def filterListItems[A](own xs: List[A], borrow f: A => Bool): List[A] = { filter[A](f, xs) }
 }

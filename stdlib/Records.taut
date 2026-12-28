@@ -5,12 +5,13 @@ object Records {
   import Result.*
   import StrMap.*
   import CsvTable.*
+  import Sequence.*
 
-  case class DataRow(number: BigInt, columns: StrMap[String])
+  export case class DataRow(number: BigInt, columns: StrMap[String])
 
-  def rowError(n: BigInt, borrow msg: String): String = { "record " ++ bigIntToString(n) ++ ": " ++ msg }
+  export def rowError(n: BigInt, borrow msg: String): String = { "record " ++ bigIntToString(n) ++ ": " ++ msg }
 
-  def validateHeader(borrow names: List[String], own seen: StrMap[Bool]): Result[String, Bool] = {
+  export def validateHeader(borrow names: List[String], own seen: StrMap[Bool]): Result[String, Bool] = {
     names match {
       case List.Nil => Result.Ok[String, Bool](true)
       case List.Cons(k, rest) =>
@@ -20,7 +21,7 @@ object Records {
     }
   }
 
-  def bindColumns(own names: List[String], own values: List[String], own acc: StrMap[String]): Result[String, StrMap[String]] = {
+  export def bindColumns(own names: List[String], own values: List[String], own acc: StrMap[String]): Result[String, StrMap[String]] = {
     names match {
       case List.Nil => values match {
         case List.Nil => Result.Ok[String, StrMap[String]](acc)
@@ -33,7 +34,7 @@ object Records {
     }
   }
 
-  def collectRecords(borrow names: List[String], own rows: List[List[String]], n: BigInt,
+  export def collectRecords(borrow names: List[String], own rows: List[List[String]], n: BigInt,
     own acc: List[DataRow]): Result[String, List[DataRow]] = {
     rows match {
       case List.Nil => Result.Ok[String, List[DataRow]](reversed[DataRow](acc))
@@ -44,7 +45,7 @@ object Records {
     }
   }
 
-  def recordsFromRows(own rows: List[List[String]]): Result[String, List[DataRow]] = {
+  export def recordsFromRows(own rows: List[List[String]]): Result[String, List[DataRow]] = {
     rows match {
       case List.Nil => Result.Err[String, List[DataRow]]("missing header")
       case List.Cons(names, rest) => names match {
@@ -57,26 +58,26 @@ object Records {
     }
   }
 
-  def parseRecords(borrow s: String): Result[String, List[DataRow]] = {
+  export def parseRecords(borrow s: String): Result[String, List[DataRow]] = {
     parseCsv(s) match {
       case Result.Err(e) => Result.Err[String, List[DataRow]](e)
       case Result.Ok(rows) => recordsFromRows(rows)
     }
   }
 
-  def column(borrow row: DataRow, borrow name: String): Option[String] = { strMapGet[String](row.columns, name) }
-  def columnOr(borrow row: DataRow, borrow name: String, own fallback: String): String = {
+  export def column(borrow row: DataRow, borrow name: String): Option[String] = { strMapGet[String](row.columns, name) }
+  export def columnOr(borrow row: DataRow, borrow name: String, own fallback: String): String = {
     strMapGetOrElse[String](row.columns, name, fallback)
   }
 
-  def requiredColumn(borrow row: DataRow, borrow name: String): Result[String, String] = {
+  export def requiredColumn(borrow row: DataRow, borrow name: String): Result[String, String] = {
     column(row, name) match {
       case Option.None => Result.Err[String, String](rowError(row.number, "missing column: " ++ name))
       case Option.Some(v) => Result.Ok[String, String](v)
     }
   }
 
-  property rejectDuplicateColumns: parseRecords("a,a\n1,2") === Result.Err[String, List[DataRow]]("duplicate column: a") = by { refl }
-  property rejectMissingField: parseRecords("a,b\n1") === Result.Err[String, List[DataRow]]("record 2: missing field: b") = by { refl }
-  property rejectExtraField: parseRecords("a\n1,2") === Result.Err[String, List[DataRow]]("record 2: too many fields") = by { refl }
+  export property rejectDuplicateColumns: parseRecords("a,a\n1,2") === Result.Err[String, List[DataRow]]("duplicate column: a") = by { refl }
+  export property rejectMissingField: parseRecords("a,b\n1") === Result.Err[String, List[DataRow]]("record 2: missing field: b") = by { refl }
+  export property rejectExtraField: parseRecords("a\n1,2") === Result.Err[String, List[DataRow]]("record 2: too many fields") = by { refl }
 }

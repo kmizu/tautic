@@ -37,7 +37,7 @@ class LiteralSuite extends FunSuite {
 
   test("a name that is declared later is explained") {
     def hint(source: String) = check(source).left.toOption.get.hint.getOrElse("")
-    assertEquals(hint("def a: BigUInt = { b }\nprivate def b: BigUInt = { 1 }"),
+    assertEquals(hint("def a: BigUInt = { b }\ndef b: BigUInt = { 1 }"),
       "'b' is declared later, on line 5. Move it above this use")
     assertEquals(hint("def a: Side = { Side.L }\nenum Side { case L }"),
       "'Side' is declared later, on line 5. Move it above this use")

@@ -9,7 +9,7 @@ import tautic.kernel.*
 object AxiomPolicy {
   /** The axioms of `env` that a strict check rejects, and the properties that were not proved in this run. */
   def rejected(env: KernelEnv, strict: Boolean, classical: Boolean): List[String] =
-    if (!strict) Nil else env.allAxiomsUsed.filterNot(classical && isClassical(env, _)).toList.sorted ++ env.recalled
+    if (!strict) Nil else tautic.syntax.LocalNames.shown(env.allAxiomsUsed.filterNot(classical && isClassical(env, _))) ++ env.recalled.map(tautic.syntax.LocalNames.readable(_))
 
   private val statements = Map(
     "funext" -> 

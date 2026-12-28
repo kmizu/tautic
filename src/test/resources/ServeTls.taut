@@ -8,6 +8,8 @@ object ServeTls {
   import Sockets.*
   import AppIO.*
   import Net.*
+  import Host.*
+  import Sequence.*
 
   // A server with TLS, and clients in the same program. Then it echoes for clients in Java. TlsServer.scala makes
   // the files, whose names are the arguments: a certificate, its key, its authority, another certificate and its key.

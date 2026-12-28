@@ -97,11 +97,11 @@ private[lsp] final class Workspace(searchPaths: List[Path]) {
       case _ => false
     }))
 
-  def closed(open: List[Buffer], target: Definition, symbol: Option[String], replacement: Option[String]): List[Buffer] = {
+  def closed(open: List[Buffer], target: Definition, replacement: Option[String]): List[Buffer] = {
     val active = open.flatMap(b => path(b.uri).map(_ -> b.text)).toMap
     files().filterNot(active.contains).flatMap { p =>
       val text = Files.readString(p)
-      if (!symbol.exists(text.contains) && !mentions(p.toString, text, target.name) &&
+      if (!mentions(p.toString, text, target.name) &&
           !replacement.exists(n => n.nonEmpty && mentions(p.toString, text, n))) None
       else {
         val uri = p.toUri.toString

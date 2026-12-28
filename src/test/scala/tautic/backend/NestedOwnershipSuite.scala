@@ -16,45 +16,6 @@ class NestedOwnershipSuite extends FunSuite {
   private val generic = Paths.get("examples/GenericOwnership.taut")
   private val nested = Paths.get("examples/NestedWorkers.taut")
 
-  test("polymorphic transfers, verified callback forwarding and consuming wrappers") {
-    val env = Elaborator.checkFile(generic, initial).fold(d => fail(d.formatHuman()), identity)
-    assertEquals(env.argumentModes("prefer"), List("own", "own", "observes", "takes"))
-    assertEquals(env.argumentModes("measure"), List("borrow", "observes"))
-    assert(env.kernelEnv.allAxiomsUsed.isEmpty && env.kernelEnv.allPartialDefs.isEmpty)
-    assertEquals(Runner.runEnv(env.kernelEnv, RuntimeHost.live(Nil).copy(printLine = _ => (), print = _ => ())), Right("abc"))
-    val wrapper = """def consume[A](v: A): A = { own (x = v) { pass[A](move(x)) } }
-      |def call(s: String): String = { consume[String](s) }""".stripMargin
-    val next = Elaborator.checkSource("Wrapper.taut", wrapper, env).fold(d => fail(d.formatHuman()), identity)
-    assertEquals(next.argumentModes("call"), List("consume"))
-    val bad = "def stale(s: String): String = { val y = consume[String](s); s }"
-    assertEquals(Elaborator.checkSource("Bad.taut", bad, next).left.toOption.map(_.code), Some("E095"))
-  }
-
-  test("ownership contracts reject wrong callbacks, escapes, captures and double moves") {
-    val env = Elaborator.checkFile(generic, initial).fold(d => fail(d.formatHuman()), identity)
-    val header = """def raw(x: String): String = { x }
-      |def unchecked(x: String): BigInt = { strLen(x) }
-      |""".stripMargin
-    for (bad <- List(
-      "def bad(s: String): String = { own (x = s) { applyOwned[String,String](move(x), raw) } }",
-      "def bad(s: String): String = { own (x = s) { applyOwned[String,BigInt](move(x), size) } }",
-      "def bad(s: String): String = { own (x = s) { val n = measure[String](borrow(x), unchecked); release(x) } }",
-      "def bad(s: String): String = { own (x = s) { applyOwned[String,String](move(x), (v: String) => x) } }",
-      "def bad(s: String): String = { own (x = s) { applyOwned[String,String](move(x), (v: String) => v) } }",
-      "def bad(s: String): String = { own (x = s) { val n = measure[String](borrow(x), (v: String) => unchecked(v)); release(x) } }",
-      "def bad[A](own x: A, takes f: A => A): A = { val g = f; release(x) }",
-      "def bad[A](own x: A, takes f: A => A): A = { val y = f(move(x)); f(move(x)) }",
-      "def bad[A](own x: A, takes f: A => A): A = { val f = pass[A]; f(move(x)) }",
-      "def bad[A](own x: A, takes f: A => A): A = { f(x) }",
-      "def bad[A](borrow x: A, observes f: A => BigInt): BigInt = { val g = f; g(x) }",
-      "def bad[A](borrow x: A, observes f: A => A): BigInt = { 0z }",
-      "def bad(s: String): String = { applyOwned[String,String](s, raw) }",
-      "def bad[A](own x: A): A = { val y = pass[A](move(x)); release(x) }")) {
-      val d = Elaborator.checkSource("Bad.taut", header + bad, env).left.toOption
-      assertEquals(d.map(_.code), Some("E095"), bad + " " + d.map(_.message))
-    }
-  }
-
   test("saturated workers can join recursively without creating producers or pair readers") {
     val path = Files.createTempFile("nested", ".txt")
     try {

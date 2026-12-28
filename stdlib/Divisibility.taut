@@ -2,23 +2,23 @@ object Divisibility {
   import Prelude.*
   import BigUInt.*
 
-  infix(55, none) def divides(d: BigUInt, n: BigUInt): Prop = {
+  export def divides(d: BigUInt, n: BigUInt): Prop = {
     exists (k: BigUInt) => n === d * k
   }
 
-  property dvdRefl(n: BigUInt): n divides n = by {
+  export property dvdRefl(n: BigUInt): divides(n, n) = by {
     exists(1)
     symmetry
     exact(mulOneRight(n))
   }
 
-  property dvdZero(d: BigUInt): d divides 0 = by {
+  export property dvdZero(d: BigUInt): divides(d, 0) = by {
     exists(0)
     symmetry
     exact(mulZeroRight(d))
   }
 
-  property dvdTrans(a: BigUInt, b: BigUInt, c: BigUInt, ab: a divides b, bc: b divides c): a divides c = by {
+  export property dvdTrans(a: BigUInt, b: BigUInt, c: BigUInt, ab: divides(a, b), bc: divides(b, c)): divides(a, c) = by {
     obtain(k, hk) = ab
     obtain(m, hm) = bc
     exists(k * m)
@@ -27,13 +27,13 @@ object Divisibility {
     exact(mulAssoc(a, k, m))
   }
 
-  property oneDvd(n: BigUInt): 1 divides n = by {
+  export property oneDvd(n: BigUInt): divides(1, n) = by {
     exists(n)
     symmetry
     exact(mulOneLeft(n))
   }
 
-  property dvdAdd(d: BigUInt, a: BigUInt, b: BigUInt, ha: d divides a, hb: d divides b): d divides (a + b) = by {
+  export property dvdAdd(d: BigUInt, a: BigUInt, b: BigUInt, ha: divides(d, a), hb: divides(d, b)): divides(d, a + b) = by {
     obtain(k, hk) = ha
     obtain(m, hm) = hb
     exists(k + m)
@@ -42,15 +42,15 @@ object Divisibility {
     arith
   }
 
-  property dvdMul(d: BigUInt, n: BigUInt, c: BigUInt, h: d divides n): d divides (n * c) = by {
+  export property dvdMul(d: BigUInt, n: BigUInt, c: BigUInt, h: divides(d, n)): divides(d, n * c) = by {
     obtain(k, hk) = h
     exists(k * c)
     rewrite(hk)
     exact(mulAssoc(d, k, c))
   }
 
-  property dvdLinearCombination(d: BigUInt, a: BigUInt, b: BigUInt, x: BigUInt, y: BigUInt,
-    ha: d divides a, hb: d divides b): d divides (a * x + b * y) = by {
+  export property dvdLinearCombination(d: BigUInt, a: BigUInt, b: BigUInt, x: BigUInt, y: BigUInt,
+    ha: divides(d, a), hb: divides(d, b)): divides(d, a * x + b * y) = by {
     exact(dvdAdd(d, a * x, b * y, dvdMul(d, a, x, ha), dvdMul(d, b, y, hb)))
   }
 }

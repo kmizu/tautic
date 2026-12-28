@@ -6,6 +6,7 @@ object SqliteNotes {
   import Result.*
   import Effect.*
   import ForeignEffect.*
+  import CTypes.*
 
   // Calls the C library SQLite. The declarations follow sqlite3.h.
   //   tautic run examples/SqliteNotes.taut
@@ -15,11 +16,11 @@ object SqliteNotes {
   foreign "sqlite3" type Stmt closed by sqlite3_finalize
 
   // The flags 6 mean "read and write, and create the file if needed".
-  foreign "sqlite3" def sqlite3_open_v2(path: String, out db: Option[Db], flags: CInt = 6, vfs: CPointer = 0): CInt
+  foreign "sqlite3" def sqlite3_open_v2(own path: String, out db: Option[Db], flags: CInt = 6, vfs: CPointer = 0): CInt
   foreign "sqlite3" def sqlite3_errmsg(borrow db: Db): String
-  foreign "sqlite3" def sqlite3_prepare_v2(borrow db: Db, sql: Sized[String, CInt], out stmt: Option[Stmt], tail: CPointer = 0): CInt
+  foreign "sqlite3" def sqlite3_prepare_v2(borrow db: Db, own sql: Sized[String, CInt], out stmt: Option[Stmt], tail: CPointer = 0): CInt
   // The constant -1 tells SQLite to copy the text.
-  foreign "sqlite3" def sqlite3_bind_text(borrow stmt: Stmt, index: CInt, text: Sized[String, CInt], copy: CPointer = -1): CInt
+  foreign "sqlite3" def sqlite3_bind_text(borrow stmt: Stmt, index: CInt, own text: Sized[String, CInt], copy: CPointer = -1): CInt
   foreign "sqlite3" def sqlite3_step(borrow stmt: Stmt): CInt
   foreign "sqlite3" def sqlite3_column_int64(borrow stmt: Stmt, column: CInt): CInt64
   foreign "sqlite3" def sqlite3_column_text(borrow stmt: Stmt, column: CInt): Option[Sized[String, CInt]] sized by sqlite3_column_bytes
@@ -39,7 +40,7 @@ object SqliteNotes {
     }
   }
 
-  def prepare(borrow db: Db, sql: String): Eff[Row, Stmt] = {
+  def prepare(borrow db: Db, own sql: String): Eff[Row, Stmt] = {
     do {
       val made <- perform(sqlite3_prepare_v2(db, sql))
       made match {
@@ -64,7 +65,7 @@ object SqliteNotes {
 
   // Runs a statement without rows. The texts take the places of the question marks in it, so they can
   // contain anything.
-  def execute(borrow db: Db, sql: String, own texts: List[String]): Eff[Row, Unit] = {
+  def execute(borrow db: Db, own sql: String, own texts: List[String]): Eff[Row, Unit] = {
     do {
       val stmt <- prepare(db, sql)
       bindAll(stmt, 1, texts)

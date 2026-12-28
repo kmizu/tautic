@@ -16,7 +16,7 @@ private[lsp] final case class Outline(name: String, kind: Int, span: Span, selec
 private[lsp] final class Definitions(source: Option[ModuleSurface], val decls: List[TopDecl]) {
   // Interpolated expressions whose names have no known position.
   private val opaque = mutable.ListBuffer.empty[String]
-  private val tokens = source.toVector.flatMap(m => m.names.resolve(m.editorTokens).flatMap(t => t.kind match {
+  private val tokens = source.toVector.flatMap(m => m.names.resolve(m.tokens).flatMap(t => t.kind match {
     case TokenKind.InterpStr(_) =>
       val (names, unplaced) = m.interpolated(t.span)
       opaque ++= unplaced
@@ -89,10 +89,10 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], val decls: L
   }
 
   private def index(module: ModuleSurface, ds: List[TopDecl], dest: mutable.Map[String, List[Span]]): List[Outline] = {
-    val ts = module.editorTokens
+    val ts = module.tokens
     def callable(item: Outline, types: List[ParamBinder], params: List[ParamBinder],
                  result: Option[SurfaceExpr]): Outline = {
-      def label(b: ParamBinder) = b.callbackMode.fold("")(_ + " ") + module.spelling(b.span)
+      def label(b: ParamBinder) = module.spelling(b.span)
       val suffix = if (types.isEmpty) "" else types.map(label).mkString("[", ", ", "]")
       signatures(item.selection) = Signature(item.name + suffix,
         params.filterNot(_.name == "$unit").map(label), result.map(e => spelling(module, e.span)))
@@ -109,7 +109,7 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], val decls: L
     }
 
     def own(item: Outline): Outline = {
-      if ((dest eq local) && !source.exists(_.visible.contains(item.name))) renamable.add(item.selection)
+      if (dest eq local) renamable.add(item.selection)
       item
     }
 
@@ -245,22 +245,20 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], val decls: L
     val token = tokens(index)
     val name = token.kind match {
       case TokenKind.Ident(n) => n
-      case TokenKind.SymbolRef(n) => LocalNames.readable(n)
       case _ => return None
     }
     val qualified = index > 0 && tokens(index - 1).kind == TokenKind.Dot
-    val bound = if (qualified || token.kind.isInstanceOf[TokenKind.SymbolRef]) None
+    val bound = if (qualified) None
       else binder(name, token.span.start.offset)
     bound.map(Definition(name, _)).orElse(token.global.orElse(source.map(_.names.global(name))).flatMap(find)).orElse(unique(name).map(Definition(name, _)))
   }
 
-  // Resolve only occurrences of the requested spelling, including operator aliases.
+  // Resolve only occurrences of the requested spelling.
   private val occurrences = mutable.Map.empty[String, List[(Span, Definition)]]
   def candidates(name: String): List[(Span, Definition)] = occurrences.getOrElseUpdate(name, {
     tokens.indices.iterator.filter { i =>
       tokens(i).kind match {
         case TokenKind.Ident(n) => n == name
-        case TokenKind.SymbolRef(n) => LocalNames.readable(n) == name
         case _ => false
       }
     }.flatMap(i => resolve(i).map(tokens(i).span -> _)).toList

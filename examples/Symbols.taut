@@ -1,13 +1,32 @@
 object Symbols {
   import Prelude.*
 
-  prefix(90) def − alias negate(n: BigInt): BigInt = { 0z - n }
-  infix(70, left) def <+> alias plus(a: BigInt, b: BigInt): BigInt = { a + b }
-  infix(80, left) def ⊗ alias times(a: BigInt, b: BigInt): BigInt = { a * b }
+  case class Point(x: BigInt, y: BigInt)
 
-  def compute(n: BigInt): BigInt = { n <+> −2z ⊗ 3z }
-  def main: BigInt = { compute(10z) }
+  // `+` and `*` call the methods `plus` and `times` of the type on their left.
+  @method(plus)
+  def addPoints(a: Point, b: Point): Point = { Point(a.x + b.x, a.y + b.y) }
+  @method(times)
+  def scalePoint(a: Point, k: BigInt): Point = { Point(a.x * k, a.y * k) }
 
-  property result: compute(10z) === 4z = by { refl }
-  property same(n: BigInt): compute(n) === plus(n, times(negate(2z), 3z)) = by { refl }
+  def compute(p: Point): Point = { p + p * 2z + Point(1z, 0z) }
+  def main: BigInt = { compute(Point(1z, 5z)).x }
+
+  property result: compute(Point(1z, 5z)) === Point(4z, 15z) = by { refl }
+  property same(a: Point, b: Point): a + b === addPoints(a, b) = by { refl }
+
+  // Each logical symbol is another spelling: ∧ is and, ∨ is or, ¬ is not, → is =>, ∀ is forall and ∃ is exists.
+  property swap(A: Prop, B: Prop): A ∧ B → B and A = by {
+    intro(h)
+    obtain(a, b) = h
+    split
+    exact(b)
+    exact(a)
+  }
+  property notBoth: ∀ (A: Prop) → ¬ (A ∧ ¬ A) = by {
+    intros(A, h)
+    obtain(a, na) = h
+    exact(na(a))
+  }
+  property ordered: (2z ≤ 3z) === true = by { refl }
 }

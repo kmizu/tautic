@@ -7,7 +7,7 @@ The check is separate from `tautic check`. Proof checking, `tautic run` and WebA
 ```bash
 tautic own src                       # check files and directories
 tautic own src/Main.taut --signatures # also show how each argument is passed
-tautic own src --api                  # require written ways of passing for public functions
+tautic own src --write                # write the missing words into the files
 tautic own src --json
 ```
 
@@ -18,6 +18,7 @@ The check looks at the code that remains after proofs and types are erased. A `p
 ```tautic
 object Owners {
   import Prelude.*
+  import BigUInt.*
   import List.*
 
   def label(name: String): String = { "item: " ++ name }
@@ -32,7 +33,7 @@ object Owners {
 - **Fields.** Different fields of a value can be moved separately. After `t.a` has moved, `t.b` is still available and `t` as a whole is not. This also holds for fields of fields.
 - **Order.** Arguments have no effects, so arguments that only read run before those that move. `Pair(xs, length(xs))` is accepted.
 - **Functions.** A function value that gives away something it captured can run once. Passing it where it may run several times is an error. `once` in a signature means that the callee calls the argument at most once. Clone the captured value inside the function to allow more calls. A function that uses only some fields of a value captures only those.
-- **Callbacks.** A callback receives its argument as owned, unless the caller uses the argument again or the callback returns a copyable result. In those cases the argument is only lent and the callback has to clone it to keep it.
+- **Callbacks.** A callback receives its argument as owned, unless it returns a copyable result. Then the argument is only lent and the callback has to clone it to keep it. A parameter without a written word also lends an argument that the function uses again.
 - **Effects.** The continuation of an `Eff` or `AppIO` operation runs at most once, so it can give away what it captured.
 
 ## Writing down how arguments are passed
@@ -52,10 +53,11 @@ object Titles {
 - `borrow`: the caller keeps the value. The body may not return or store it.
 - `own`: the caller gives the value away, even if the body only reads it today.
 - `once`: for functions. The argument is called at most once, so it may give away what it captured. A function marked `borrow` or `own` may be called any number of times.
+- `own once`: for a function that is kept and then called at most once, such as the continuation of `bind`.
 
-`tautic own` and LLVM output check these promises in the body and at every call. Copied types need no mark. `tautic own --api` reports every public parameter without one (`E121`) and suggests the inferred word.
+`tautic own` and LLVM output check these promises in the body and at every call. Copied types need no mark. A parameter of an [exported](LANGUAGE.md#exports-and-import-aliases) function without one is an error (`E121`), which names the inferred word. `tautic own --write` writes it.
 
-How a callback receives its own arguments cannot be written yet and is still inferred. The same is true for a function that is kept for a single later call, such as the continuation of `bind`. `--api` leaves it out. Functions with `@owned`, `@borrowed`, `takes` or `observes` follow separate, stricter rules with explicit `move` and `release`. The type checker enforces those rules, and in such functions `own` and `borrow` belong to them.
+Callers of a function with these words depend on its signature alone. How a callback receives its own arguments follows from its type: it only borrows them if its result is copied automatically, and otherwise it owns them.
 
 ## Sharing
 
@@ -83,6 +85,6 @@ The proof does not cover everything yet:
 
 The LLVM backend takes the moves, borrows and copies directly from this check and decides nothing about ownership by itself.
 
-The check does not affect which proofs are accepted, and the kernel does not use it. The analysis covers the whole program at once, because the way a callback is used in one file decides what another file may pass to it.
+The check does not affect which proofs are accepted, and the kernel does not use it. What one file says about its functions, by a written word or by its bodies, never depends on the files that import it.
 
 Jobs passed to `parallel` count as functions that can run several times. A function that builds a job therefore has to clone its arguments inside the job, as [ParallelEffects](../examples/ParallelEffects.taut) does.

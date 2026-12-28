@@ -4,9 +4,9 @@ object IntDict {
 
   // The dictionary of Dict.taut with integers as keys. Use the functions of this file
   // instead of the constructor.
-  case class IntDict[V](entries: List[Pair[BigInt, V]])
+  export case class IntDict[V](entries: List[Pair[BigInt, V]])
 
-  def findNumber[V](entries: List[Pair[BigInt, V]], key: BigInt): Option[V] = {
+  export def findNumber[V](borrow entries: List[Pair[BigInt, V]], key: BigInt): Option[V] = {
     entries match {
       case [] => Option.None
       case Pair.Mk(k, v) :: rest => if (k == key) Option.Some(v.clone) else findNumber[V](rest, key)
@@ -14,7 +14,7 @@ object IntDict {
   }
 
   // A key that is present keeps its position. A new one goes to the end.
-  def putNumber[V](entries: List[Pair[BigInt, V]], key: BigInt, value: V): List[Pair[BigInt, V]] = {
+  export def putNumber[V](own entries: List[Pair[BigInt, V]], key: BigInt, own value: V): List[Pair[BigInt, V]] = {
     entries match {
       case [] => [Pair.Mk(key, value)]
       case Pair.Mk(k, v) :: rest =>
@@ -22,7 +22,7 @@ object IntDict {
     }
   }
 
-  def changeNumber[V](entries: List[Pair[BigInt, V]], key: BigInt, first: V, change: V => V): List[Pair[BigInt, V]] = {
+  export def changeNumber[V](own entries: List[Pair[BigInt, V]], key: BigInt, own first: V, once change: V => V): List[Pair[BigInt, V]] = {
     entries match {
       case [] => [Pair.Mk(key, first)]
       case Pair.Mk(k, v) :: rest =>
@@ -30,7 +30,7 @@ object IntDict {
     }
   }
 
-  def removeNumber[V](entries: List[Pair[BigInt, V]], key: BigInt): List[Pair[BigInt, V]] = {
+  export def removeNumber[V](own entries: List[Pair[BigInt, V]], key: BigInt): List[Pair[BigInt, V]] = {
     entries match {
       case [] => []
       case Pair.Mk(k, v) :: rest =>
@@ -39,7 +39,7 @@ object IntDict {
   }
 
   // The value that `change` gets is not a copy. Its result `None` removes the entry.
-  def alterNumber[V, R](entries: List[Pair[BigInt, V]], key: BigInt, change: Option[V] => Pair[Option[V], R]): Pair[List[Pair[BigInt, V]], R] = {
+  export def alterNumber[V, R](own entries: List[Pair[BigInt, V]], key: BigInt, once change: Option[V] => Pair[Option[V], R]): Pair[List[Pair[BigInt, V]], R] = {
     entries match {
       case [] => change(Option.None) match {
         case Pair.Mk(Option.None, result) => Pair.Mk([], result)
@@ -56,57 +56,57 @@ object IntDict {
     }
   }
 
-  def countNumbers[V](entries: List[Pair[BigInt, V]]): BigInt = {
+  export def countNumbers[V](borrow entries: List[Pair[BigInt, V]]): BigInt = {
     entries match {
       case [] => 0z
       case _ :: rest => countNumbers[V](rest) + 1
     }
   }
 
-  def intDictEmpty[V]: IntDict[V] = { IntDict[V](List.Nil[Pair[BigInt, V]]) }
+  export def intDictEmpty[V]: IntDict[V] = { IntDict[V](List.Nil[Pair[BigInt, V]]) }
 
   /** A copy of the value for `key`. */
   @method(get)
-  def intDictGet[V](d: IntDict[V], key: BigInt): Option[V] = { findNumber[V](d.entries, key) }
+  export def intDictGet[V](borrow d: IntDict[V], key: BigInt): Option[V] = { findNumber[V](d.entries, key) }
 
   @method(contains)
-  def intDictHas[V](d: IntDict[V], key: BigInt): Bool = {
+  export def intDictHas[V](borrow d: IntDict[V], key: BigInt): Bool = {
     findNumber[V](d.entries, key) match { case Option.None => false case Option.Some(_) => true }
   }
 
   @method(put)
-  def intDictPut[V](d: IntDict[V], key: BigInt, value: V): IntDict[V] = { IntDict[V](putNumber[V](d.entries, key, value)) }
+  export def intDictPut[V](own d: IntDict[V], key: BigInt, own value: V): IntDict[V] = { IntDict[V](putNumber[V](d.entries, key, value)) }
 
   /** Applies `change` to the value for `key`, or stores `first` if there is none. */
   @method(update)
-  def intDictUpdate[V](d: IntDict[V], key: BigInt, first: V, change: V => V): IntDict[V] = {
+  export def intDictUpdate[V](own d: IntDict[V], key: BigInt, own first: V, once change: V => V): IntDict[V] = {
     IntDict[V](changeNumber[V](d.entries, key, first, change))
   }
 
   @method(remove)
-  def intDictRemove[V](d: IntDict[V], key: BigInt): IntDict[V] = { IntDict[V](removeNumber[V](d.entries, key)) }
+  export def intDictRemove[V](own d: IntDict[V], key: BigInt): IntDict[V] = { IntDict[V](removeNumber[V](d.entries, key)) }
 
   /** Gives the value for `key` to `change` without copying it, and stores the value that comes back or removes
    *  the entry. The second part of the result is for the caller. */
   @method(alter)
-  def intDictAlter[V, R](d: IntDict[V], key: BigInt, change: Option[V] => Pair[Option[V], R]): Pair[IntDict[V], R] = {
+  export def intDictAlter[V, R](own d: IntDict[V], key: BigInt, once change: Option[V] => Pair[Option[V], R]): Pair[IntDict[V], R] = {
     alterNumber[V, R](d.entries, key, change) match { case Pair.Mk(entries, result) => Pair.Mk(IntDict[V](entries), result) }
   }
 
   /** Removes the value for `key` and returns it, without copying it. */
   @method(take)
-  def intDictTake[V](d: IntDict[V], key: BigInt): Pair[IntDict[V], Option[V]] = {
+  export def intDictTake[V](own d: IntDict[V], key: BigInt): Pair[IntDict[V], Option[V]] = {
     intDictAlter[V, Option[V]](d, key, (old: Option[V]) => Pair.Mk(Option.None, old))
   }
 
   @method(size)
-  def intDictSize[V](d: IntDict[V]): BigInt = { countNumbers[V](d.entries) }
+  export def intDictSize[V](borrow d: IntDict[V]): BigInt = { countNumbers[V](d.entries) }
 
   /** All keys with their values, in the order in which the keys were added. */
   @method(toList)
-  def intDictToList[V](d: IntDict[V]): List[Pair[BigInt, V]] = { d.entries }
+  export def intDictToList[V](own d: IntDict[V]): List[Pair[BigInt, V]] = { d.entries }
 
-  def foldNumbers[V, S](entries: List[Pair[BigInt, V]], state: S, step: S => BigInt => V => S): S = {
+  export def foldNumbers[V, S](borrow entries: List[Pair[BigInt, V]], own state: S, borrow step: S => BigInt => V => S): S = {
     entries match {
       case [] => state
       case Pair.Mk(key, value) :: rest => foldNumbers[V, S](rest, step(state, key.clone, value.clone), step)
@@ -115,14 +115,14 @@ object IntDict {
 
   /** Combines all keys and values, starting with `state`, in the order in which the keys were added. */
   @method(foldLeft)
-  def intDictFold[V, S](d: IntDict[V], state: S, step: S => BigInt => V => S): S = { foldNumbers[V, S](d.entries, state, step) }
+  export def intDictFold[V, S](borrow d: IntDict[V], own state: S, borrow step: S => BigInt => V => S): S = { foldNumbers[V, S](d.entries, state, step) }
 
   @simp
-  property intDictGetEmpty[V](key: BigInt): intDictGet[V](intDictEmpty[V], key) === Option.None[V] = by { refl }
+  export property intDictGetEmpty[V](key: BigInt): intDictGet[V](intDictEmpty[V], key) === Option.None[V] = by { refl }
 
-  property sameKey(key: BigInt): (key == key) === true = by { omega }
+  export property sameKey(key: BigInt): (key == key) === true = by { omega }
 
-  property findPutNumber[V](entries: List[Pair[BigInt, V]], key: BigInt, value: V):
+  export property findPutNumber[V](entries: List[Pair[BigInt, V]], key: BigInt, value: V):
     findNumber[V](putNumber[V](entries, key, value), key) === Option.Some[V](value) = by {
     induction(entries) {
       case Nil => {
@@ -154,12 +154,12 @@ object IntDict {
   }
 
   @simp
-  property intDictGetPutSame[V](d: IntDict[V], key: BigInt, value: V):
+  export property intDictGetPutSame[V](d: IntDict[V], key: BigInt, value: V):
     intDictGet[V](intDictPut[V](d, key, value), key) === Option.Some[V](value) = by {
     exact(findPutNumber[V](d.entries, key, value))
   }
 
-  property findRemoveNumber[V](entries: List[Pair[BigInt, V]], key: BigInt):
+  export property findRemoveNumber[V](entries: List[Pair[BigInt, V]], key: BigInt):
     findNumber[V](removeNumber[V](entries, key), key) === Option.None[V] = by {
     induction(entries) {
       case Nil => { refl }
@@ -182,11 +182,11 @@ object IntDict {
   }
 
   @simp
-  property intDictGetRemoveSame[V](d: IntDict[V], key: BigInt): intDictGet[V](intDictRemove[V](d, key), key) === Option.None[V] = by {
+  export property intDictGetRemoveSame[V](d: IntDict[V], key: BigInt): intDictGet[V](intDictRemove[V](d, key), key) === Option.None[V] = by {
     exact(findRemoveNumber[V](d.entries, key))
   }
 
-  property findAlterNumber[V, R](entries: List[Pair[BigInt, V]], key: BigInt, change: Option[V] => Pair[Option[V], R]):
+  export property findAlterNumber[V, R](entries: List[Pair[BigInt, V]], key: BigInt, change: Option[V] => Pair[Option[V], R]):
     findNumber[V](alterNumber[V, R](entries, key, change).first, key) === change(findNumber[V](entries, key)).first = by {
     induction(entries) {
       case Nil => {
@@ -229,7 +229,7 @@ object IntDict {
     }
   }
 
-  property alterNumberResult[V, R](entries: List[Pair[BigInt, V]], key: BigInt, change: Option[V] => Pair[Option[V], R]):
+  export property alterNumberResult[V, R](entries: List[Pair[BigInt, V]], key: BigInt, change: Option[V] => Pair[Option[V], R]):
     alterNumber[V, R](entries, key, change).second === change(findNumber[V](entries, key)).second = by {
     induction(entries) {
       case Nil => {
@@ -273,7 +273,7 @@ object IntDict {
   }
 
   /** The value after `intDictAlter` is the first part of what `change` returned. */
-  property intDictGetAlterSame[V, R](d: IntDict[V], key: BigInt, change: Option[V] => Pair[Option[V], R]):
+  export property intDictGetAlterSame[V, R](d: IntDict[V], key: BigInt, change: Option[V] => Pair[Option[V], R]):
     intDictGet[V](intDictAlter[V, R](d, key, change).first, key) === change(intDictGet[V](d, key)).first = by {
     unfold(intDictAlter)
     unfold(intDictGet)
@@ -282,7 +282,7 @@ object IntDict {
   }
 
   /** The caller gets the second part. */
-  property intDictAlterResult[V, R](d: IntDict[V], key: BigInt, change: Option[V] => Pair[Option[V], R]):
+  export property intDictAlterResult[V, R](d: IntDict[V], key: BigInt, change: Option[V] => Pair[Option[V], R]):
     intDictAlter[V, R](d, key, change).second === change(intDictGet[V](d, key)).second = by {
     unfold(intDictAlter)
     unfold(intDictGet)
@@ -290,7 +290,7 @@ object IntDict {
     cases(alterNumber[V, R](d.entries, key, change)) { case Mk(entries, result) => refl }
   }
 
-  property intDictExample:
+  export property intDictExample:
     intDictToList[BigInt](intDictUpdate[BigInt](intDictPut[BigInt](intDictPut[BigInt](intDictEmpty[BigInt], 8z, 1z), 3z, 2z), 8z, 0z,
       (n: BigInt) => n + 10)) === [Pair.Mk(8z, 11z), Pair.Mk(3z, 2z)] = by { refl }
 }

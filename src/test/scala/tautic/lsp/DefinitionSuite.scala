@@ -73,26 +73,26 @@ class DefinitionSuite extends FunSuite {
     assertEquals(at(0, nested.indexOf("x)")), location(0, nested.indexOf("x:"), 1))
   }
 
-  test("disk imports, operator aliases and unsaved dependency edits") {
+  test("disk imports, and unsaved dependency edits") {
     val dir = Files.createTempDirectory("Tautic definitions ")
     val lib = dir.resolve("Ops.taut")
     val client = dir.resolve("Client.taut").toUri.toString
     val target = lib.toUri.toString
-    val op = "infix(70, left) def ⊕ alias plus(x: BigInt, y: BigInt): BigInt = { x + y }"
+    val op = "export def plus(x: BigInt, y: BigInt): BigInt = { x + y }"
     val source = s"object Ops {\n$op\n}"
     try {
       Files.writeString(lib, source)
-      edit("import Ops.*\ndef test = { 1z ⊕ 2z }\ndef call = { plus(1z, 2z) }", client)
+      edit("import Ops.*\ndef test: BigInt = { plus(1z, 2z) }\ndef call: BigInt = { plus(1z, 2z) }", client)
       assertEquals(at(0, 8, client), location(0, 7, 3, target))
-      assertEquals(at(1, 16, client), location(1, op.indexOf("plus"), 4, target))
-      assertEquals(at(2, 14, client), location(1, op.indexOf("plus"), 4, target))
+      assertEquals(at(1, 23, client), location(1, op.indexOf("plus"), 4, target))
+      assertEquals(at(2, 22, client), location(1, op.indexOf("plus"), 4, target))
       edit("\n" + source, target)
-      assertEquals(at(2, 14, client), location(2, op.indexOf("plus"), 4, target))
+      assertEquals(at(2, 22, client), location(2, op.indexOf("plus"), 4, target))
       val used = references(2, op.indexOf("plus"), false, target)
-      assert(used.contains(location(1, 16, 1, client)))
-      assert(used.contains(location(2, 13, 4, client)))
+      assert(used.contains(location(1, 21, 4, client)))
+      assert(used.contains(location(2, 21, 4, client)))
       edit("object Ops {}", target)
-      assertEquals(at(2, 14, client), Json.Null)
+      assertEquals(at(2, 22, client), Json.Null)
     } finally {
       Files.deleteIfExists(lib)
       Files.deleteIfExists(dir)
@@ -105,8 +105,8 @@ class DefinitionSuite extends FunSuite {
     val client = dir.resolve("Client.taut")
     val generated = Files.createDirectories(dir.resolve("target")).resolve("Generated.taut")
     val unrelated = dir.resolve("Other.taut")
-    val source = "object Lib { def inc(n: BigInt): BigInt = { n + 1z } }"
-    val use = "import Lib.*\ndef answer = { inc(1z) }\ndef shadow(inc: BigInt) = { inc }\n// inc"
+    val source = "object Lib { export def inc(n: BigInt): BigInt = { n + 1z } }"
+    val use = "import Lib.*\ndef answer: BigInt = { inc(1z) }\ndef shadow(inc: BigInt): BigInt = { inc }\n// inc"
     val u = lib.toUri.toString
     val v = client.toUri.toString
     def rename(to: String) = request("textDocument/rename", Json.obj("textDocument" -> doc(u),
@@ -119,7 +119,7 @@ class DefinitionSuite extends FunSuite {
       request("initialize", Json.obj("workspaceFolders" -> Json.arr(doc(dir.toUri.toString))))
       edit(source, u)
       val col = source.indexOf("inc")
-      assertEquals(references(0, col, false, u), List(location(1, 15, 3, v)))
+      assertEquals(references(0, col, false, u), List(location(1, 23, 3, v)))
       val prepared = request("textDocument/prepareRename", Json.obj("textDocument" -> doc(u),
         "position" -> pos(0, col)))
       assertEquals(prepared.field("result"), location(0, col, 3, u).field("range"))
@@ -136,11 +136,11 @@ class DefinitionSuite extends FunSuite {
       assertEquals(Files.readString(lib), source)
       for (bad <- List("object", "n", "answer", "two words", "inc", "_"))
         assert(rename(bad).field("error").isDefined, bad)
-      Files.writeString(client, "import Lib.*\ndef increment = { 42z }")
+      Files.writeString(client, "import Lib.*\ndef increment: BigInt = { 42z }")
       assert(rename("increment").field("error").isDefined)
-      Files.writeString(client, "import Lib.*\ndef bad = { inc(missing) }")
+      Files.writeString(client, "import Lib.*\ndef bad: BigInt = { inc(missing) }")
       assert(rename("increment").field("error").isDefined)
-      edit("import Lib.*\ndef answer = { 42z }", v)
+      edit("import Lib.*\ndef answer: BigInt = { 42z }", v)
       assertEquals(references(0, col, false, u), Nil)
       assert(rename("increment").field("result").isDefined)
     } finally {
@@ -153,8 +153,8 @@ class DefinitionSuite extends FunSuite {
     val lib = dir.resolve("Shapes.taut")
     val client = dir.resolve("Client.taut")
     val u = lib.toUri.toString
-    val source = List("object Shapes {", "  enum Shape { case Round(r: BigInt) case Flat }", "  case class Box(side: BigInt)",
-      "  val unit = Box(1z)", "  def size(s: Shape): BigInt = { s match { case Shape.Round(r) => r case Flat => 0z } }", "}").mkString("\n")
+    val source = List("object Shapes {", "  export enum Shape { case Round(r: BigInt) case Flat }", "  export case class Box(side: BigInt)",
+      "  val unit: Box = Box(1z)", "  export def size(s: Shape): BigInt = { s match { case Shape.Round(r) => r case Flat => 0z } }", "}").mkString("\n")
     val use = "import Shapes.*\ndef area(b: Box): String = { val a = b.side\n s\"é ${a} \\n ${size(Shape.Round(a))}\" }"
     val session = new LspServer(List(java.nio.file.Path.of("stdlib").toAbsolutePath))
     def ask(method: String, params: Json) = session.handleMessage(Json.obj("method" -> Json.Str(method), "id" -> Json.Num(1), "params" -> params))._1.head

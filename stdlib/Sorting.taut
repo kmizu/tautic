@@ -4,7 +4,7 @@ object Sorting {
   import List.*
 
   // Insert an element into a sorted list of natural numbers
-  def insert(element: BigUInt, own sortedItems: List[BigUInt]): List[BigUInt] = {
+  export def insert(element: BigUInt, own sortedItems: List[BigUInt]): List[BigUInt] = {
     sortedItems match {
       case List.Nil => List.Cons(element, List.Nil[BigUInt])
       case List.Cons(head, tail) =>
@@ -17,7 +17,7 @@ object Sorting {
   }
 
   // Insertion sort on List[BigUInt]
-  def insertionSort(borrow items: List[BigUInt]): List[BigUInt] = {
+  export def insertionSort(borrow items: List[BigUInt]): List[BigUInt] = {
     items match {
       case List.Nil => List.Nil[BigUInt]
       case List.Cons(head, tail) => insert(head, insertionSort(tail))
@@ -25,7 +25,7 @@ object Sorting {
   }
 
   // Executable sortedness predicate
-  def isSortedBool(borrow items: List[BigUInt]): Bool = {
+  export def isSortedBool(borrow items: List[BigUInt]): Bool = {
     items match {
       case List.Nil => Bool.True
       case List.Cons(head, tail) =>
@@ -38,12 +38,12 @@ object Sorting {
   }
 
   // Propositional sortedness specification (lives in Prop -> erased at extraction!)
-  def Sorted(items: List[BigUInt]): Prop = {
+  export def Sorted(items: List[BigUInt]): Prop = {
     isSortedBool(items) === Bool.True
   }
 
   // Count occurrences of a value in a list (for permutation / multiset correctness!)
-  def count(target: BigUInt, borrow items: List[BigUInt]): BigUInt = {
+  export def count(target: BigUInt, borrow items: List[BigUInt]): BigUInt = {
     items match {
       case List.Nil => BigUInt.Zero
       case List.Cons(head, tail) =>
@@ -60,7 +60,7 @@ object Sorting {
   // =========================================================================
 
   @simp
-  property lengthInsert(element: BigUInt, items: List[BigUInt]): length(insert(element, items)) === BigUInt.Succ(length(items)) = by {
+  export property lengthInsert(element: BigUInt, items: List[BigUInt]): length(insert(element, items)) === BigUInt.Succ(length(items)) = by {
     induction(items) {
       case Nil => { refl }
       case Cons(head, tail, ih) => {
@@ -78,7 +78,7 @@ object Sorting {
   }
 
   @simp
-  property lengthInsertionSort(items: List[BigUInt]): length(insertionSort(items)) === length(items) = by {
+  export property lengthInsertionSort(items: List[BigUInt]): length(insertionSort(items)) === length(items) = by {
     induction(items) {
       case Nil => { refl }
       case Cons(head, tail, ih) => {
@@ -94,7 +94,7 @@ object Sorting {
   // =========================================================================
 
   @simp
-  property countInsert(target: BigUInt, element: BigUInt, items: List[BigUInt]):
+  export property countInsert(target: BigUInt, element: BigUInt, items: List[BigUInt]):
     count(target, insert(element, items)) === count(target, List.Cons(element, items)) = by {
     induction(items) {
       case Nil => { refl }
@@ -126,7 +126,7 @@ object Sorting {
     }
   }
 
-  property countInsertionSort(target: BigUInt, items: List[BigUInt]):
+  export property countInsertionSort(target: BigUInt, items: List[BigUInt]):
     count(target, insertionSort(items)) === count(target, items) = by {
     induction(items) {
       case Nil => { refl }
@@ -151,7 +151,7 @@ object Sorting {
   // 3. Sortedness Preservation & Full Correctness (100% Axiom-Free!)
   // =========================================================================
 
-  property insertPreservesSorted(element: BigUInt, items: List[BigUInt]):
+  export property insertPreservesSorted(element: BigUInt, items: List[BigUInt]):
     Sorted(items) => Sorted(insert(element, items)) = by {
     induction(items) {
       case Nil => {
@@ -217,7 +217,7 @@ object Sorting {
     }
   }
 
-  property insertionSortIsSorted(items: List[BigUInt]): Sorted(insertionSort(items)) = by {
+  export property insertionSortIsSorted(items: List[BigUInt]): Sorted(insertionSort(items)) = by {
     induction(items) {
       case Nil => { refl }
       case Cons(head, tail, ih) => {
@@ -231,11 +231,11 @@ object Sorting {
   // 4. Fully Certified Sorting Wrapper (Proofs Completely Erased at Extraction!)
   // =========================================================================
 
-  def IsSortedPermutation(input: List[BigUInt], output: List[BigUInt]): Prop = {
+  export def IsSortedPermutation(input: List[BigUInt], output: List[BigUInt]): Prop = {
     Sorted(output) and (forall (target: BigUInt) => count(target, output) === count(target, input))
   }
 
-  def sortVerified(borrow items: List[BigUInt]): Subset[List[BigUInt], (output: List[BigUInt]) => IsSortedPermutation(items, output)] = {
+  export def sortVerified(borrow items: List[BigUInt]): Subset[List[BigUInt], (output: List[BigUInt]) => IsSortedPermutation(items, output)] = {
     Subset.Mk[List[BigUInt], (output: List[BigUInt]) => IsSortedPermutation(items, output)](
       insertionSort(items),
       And(
@@ -245,7 +245,7 @@ object Sorting {
     )
   }
 
-  def sortWithLengthProof(borrow items: List[BigUInt]): Subset[List[BigUInt], (sorted: List[BigUInt]) => length(sorted) === length(items)] = {
+  export def sortWithLengthProof(borrow items: List[BigUInt]): Subset[List[BigUInt], (sorted: List[BigUInt]) => length(sorted) === length(items)] = {
     Subset.Mk[List[BigUInt], (sorted: List[BigUInt]) => length(sorted) === length(items)](
       insertionSort(items),
       lengthInsertionSort(items)

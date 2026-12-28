@@ -33,7 +33,7 @@ object TurnTalk {
     }
   }
 
-  def everything: AppIO[Unit] = {
+  export def everything: AppIO[Unit] = {
     do {
       val started <- httpStart(httpOptions(0), 0z)
       started match {

@@ -5,7 +5,7 @@ object Rational {
   import Ring.*
   import Field.*
 
-  private property cancelPositive(a: BigInt, x: BigInt, y: BigInt, h: 0z < a, k: x * a === y * a): x === y = by {
+  property cancelPositive(a: BigInt, x: BigInt, y: BigInt, h: 0z < a, k: x * a === y * a): x === y = by {
     cases(x < y, l) {
       case True => { exfalso; omega }
       case False => {
@@ -17,24 +17,24 @@ object Rational {
     }
   }
 
-  private property cancelAtMost(a: BigInt, x: BigInt, y: BigInt, h: 0z < a, k: x * a <= y * a): x <= y = by {
+  property cancelAtMost(a: BigInt, x: BigInt, y: BigInt, h: 0z < a, k: x * a <= y * a): x <= y = by {
     cases(y < x, m) {
       case True => { exfalso; omega }
       case False => omega
     }
   }
 
-  private property scaled(x: BigInt, y: BigInt, a: BigInt, h: x === y): x * a === y * a = by {
+  property scaled(x: BigInt, y: BigInt, a: BigInt, h: x === y): x * a === y * a = by {
     rewrite(h)
     refl
   }
 
-  private property positiveProduct(x: BigInt, y: BigInt, h: 0z < x, k: 0z < y): 0z < x * y = by { omega }
+  property positiveProduct(x: BigInt, y: BigInt, h: 0z < x, k: 0z < y): 0z < x * y = by { omega }
 
   // A fraction. Different fractions may stand for the same number.
-  case class Fraction(top: BigInt, bottom: BigInt, positive: 0z < bottom)
+  export case class Fraction(top: BigInt, bottom: BigInt, positive: 0z < bottom)
 
-  given sameFraction: Setoid[Fraction] {
+  export given sameFraction: Setoid[Fraction] {
     def same(x, y) = x.top * y.bottom === y.top * x.bottom
     property reflexive(x) = by { refl }
     property symmetric(x, y, h) = by { symmetry; exact(h) }
@@ -46,19 +46,19 @@ object Rational {
     }
   }
 
-  def wholeFraction(n: BigInt): Fraction = { Fraction(n, 1, refl) }
+  export def wholeFraction(n: BigInt): Fraction = { Fraction(n, 1, refl) }
 
-  def plusFraction(x: Fraction, y: Fraction): Fraction = {
+  export def plusFraction(x: Fraction, y: Fraction): Fraction = {
     Fraction(x.top * y.bottom + y.top * x.bottom, x.bottom * y.bottom, positiveProduct(x.bottom, y.bottom, x.positive, y.positive))
   }
 
-  def timesFraction(x: Fraction, y: Fraction): Fraction = {
+  export def timesFraction(x: Fraction, y: Fraction): Fraction = {
     Fraction(x.top * y.top, x.bottom * y.bottom, positiveProduct(x.bottom, y.bottom, x.positive, y.positive))
   }
 
-  def negateFraction(x: Fraction): Fraction = { Fraction(-x.top, x.bottom, x.positive) }
+  export def negateFraction(x: Fraction): Fraction = { Fraction(-x.top, x.bottom, x.positive) }
 
-  private def whenTrue[A](b: Bool, yes: (b === true) => A, no: A): A = {
+  def whenTrue[A](b: Bool, yes: (b === true) => A, no: A): A = {
     by {
       cases(b, h) {
         case True => exact(yes(h))
@@ -67,7 +67,7 @@ object Rational {
     }
   }
 
-  private property whenTrueYes[A](b: Bool, yes: (b === true) => A, no: A, h: b === true): whenTrue(b, yes, no) === yes(h) = by {
+  property whenTrueYes[A](b: Bool, yes: (b === true) => A, no: A, h: b === true): whenTrue(b, yes, no) === yes(h) = by {
     revert(h)
     revert(yes)
     cases(b) {
@@ -76,7 +76,7 @@ object Rational {
     }
   }
 
-  private property whenTrueNo[A](b: Bool, yes: (b === true) => A, no: A, h: b === false): whenTrue(b, yes, no) === no = by {
+  property whenTrueNo[A](b: Bool, yes: (b === true) => A, no: A, h: b === false): whenTrue(b, yes, no) === no = by {
     revert(h)
     revert(yes)
     cases(b) {
@@ -86,12 +86,12 @@ object Rational {
   }
 
   // One divided by `x`, and zero for zero.
-  def inverseFraction(x: Fraction): Fraction = {
+  export def inverseFraction(x: Fraction): Fraction = {
     whenTrue(0z < x.top, h => Fraction(x.bottom, x.top, h),
       whenTrue(0z < -x.top, h => Fraction(-x.bottom, -x.top, h), wholeFraction(0)))
   }
 
-  private property plusRespects(x: Fraction, y: Fraction, z: Fraction, w: Fraction, h: sameFraction.same(x, y), k: sameFraction.same(z, w)):
+  property plusRespects(x: Fraction, y: Fraction, z: Fraction, w: Fraction, h: sameFraction.same(x, y), k: sameFraction.same(z, w)):
     sameFraction.same(plusFraction(x, z), plusFraction(y, w)) = by {
     have(left: x.top * y.bottom * (z.bottom * w.bottom) === y.top * x.bottom * (z.bottom * w.bottom)) {
       exact(scaled(x.top * y.bottom, y.top * x.bottom, z.bottom * w.bottom, h))
@@ -102,12 +102,12 @@ object Rational {
     omega
   }
 
-  private property inversePositive(x: Fraction, h: 0z < x.top): inverseFraction(x) === Fraction(x.bottom, x.top, h) = by {
+  property inversePositive(x: Fraction, h: 0z < x.top): inverseFraction(x) === Fraction(x.bottom, x.top, h) = by {
     exact(whenTrueYes(0z < x.top, k => Fraction(x.bottom, x.top, k),
       whenTrue(0z < -x.top, k => Fraction(-x.bottom, -x.top, k), wholeFraction(0)), h))
   }
 
-  private property inverseNegative(x: Fraction, h: 0z < -x.top): inverseFraction(x) === Fraction(-x.bottom, -x.top, h) = by {
+  property inverseNegative(x: Fraction, h: 0z < -x.top): inverseFraction(x) === Fraction(-x.bottom, -x.top, h) = by {
     trans(whenTrue(0z < -x.top, k => Fraction(-x.bottom, -x.top, k), wholeFraction(0)))
     apply(whenTrueNo(0z < x.top, k => Fraction(x.bottom, x.top, k),
       whenTrue(0z < -x.top, k => Fraction(-x.bottom, -x.top, k), wholeFraction(0))))
@@ -115,7 +115,7 @@ object Rational {
     exact(whenTrueYes(0z < -x.top, k => Fraction(-x.bottom, -x.top, k), wholeFraction(0), h))
   }
 
-  private property inverseOfZero(x: Fraction, h: x.top === 0): inverseFraction(x) === wholeFraction(0) = by {
+  property inverseOfZero(x: Fraction, h: x.top === 0): inverseFraction(x) === wholeFraction(0) = by {
     trans(whenTrue(0z < -x.top, k => Fraction(-x.bottom, -x.top, k), wholeFraction(0)))
     apply(whenTrueNo(0z < x.top, k => Fraction(x.bottom, x.top, k),
       whenTrue(0z < -x.top, k => Fraction(-x.bottom, -x.top, k), wholeFraction(0))))
@@ -124,7 +124,7 @@ object Rational {
     omega
   }
 
-  private property signOf(n: BigInt): 0z < n \/ (0z < -n \/ n === 0) = by {
+  property signOf(n: BigInt): 0z < n \/ (0z < -n \/ n === 0) = by {
     cases(0z < n, p) {
       case True => { left; refl }
       case False => {
@@ -137,7 +137,7 @@ object Rational {
     }
   }
 
-  private property timesRespects(x: Fraction, y: Fraction, z: Fraction, w: Fraction, h: sameFraction.same(x, y), k: sameFraction.same(z, w)):
+  property timesRespects(x: Fraction, y: Fraction, z: Fraction, w: Fraction, h: sameFraction.same(x, y), k: sameFraction.same(z, w)):
     sameFraction.same(timesFraction(x, z), timesFraction(y, w)) = by {
     have(left: x.top * y.bottom * (z.top * w.bottom) === y.top * x.bottom * (z.top * w.bottom)) {
       exact(scaled(x.top * y.bottom, y.top * x.bottom, z.top * w.bottom, h))
@@ -148,13 +148,13 @@ object Rational {
     omega
   }
 
-  private property negateRespects(x: Fraction, y: Fraction, h: sameFraction.same(x, y)):
+  property negateRespects(x: Fraction, y: Fraction, h: sameFraction.same(x, y)):
     sameFraction.same(negateFraction(x), negateFraction(y)) = by {
     have(e: x.top * y.bottom === y.top * x.bottom) { exact(h) }
     omega
   }
 
-  private property inverseTimes(x: Fraction, nonzero: ~sameFraction.same(x, wholeFraction(0))):
+  property inverseTimes(x: Fraction, nonzero: ~sameFraction.same(x, wholeFraction(0))):
     sameFraction.same(timesFraction(x, inverseFraction(x)), wholeFraction(1)) = by {
     cases(signOf(x.top)) {
       case Inl(p) => { rewrite(inversePositive(x, p)); omega }
@@ -167,7 +167,7 @@ object Rational {
     }
   }
 
-  private property inverseRespects(x: Fraction, y: Fraction, h: sameFraction.same(x, y)):
+  property inverseRespects(x: Fraction, y: Fraction, h: sameFraction.same(x, y)):
     sameFraction.same(inverseFraction(x), inverseFraction(y)) = by {
     have(e: x.top * y.bottom === y.top * x.bottom) { exact(h) }
     have(px: 0z < x.bottom) { exact(x.positive) }
@@ -208,9 +208,9 @@ object Rational {
     }
   }
 
-  def atMostFraction(x: Fraction, y: Fraction): Prop = { x.top * y.bottom <= y.top * x.bottom }
+  export def atMostFraction(x: Fraction, y: Fraction): Prop = { x.top * y.bottom <= y.top * x.bottom }
 
-  private property atMostMoves(x: Fraction, y: Fraction, z: Fraction, w: Fraction, h: sameFraction.same(x, y), k: sameFraction.same(z, w),
+  property atMostMoves(x: Fraction, y: Fraction, z: Fraction, w: Fraction, h: sameFraction.same(x, y), k: sameFraction.same(z, w),
     l: atMostFraction(x, z)): atMostFraction(y, w) = by {
     have(left: x.top * y.bottom * (z.bottom * w.bottom) === y.top * x.bottom * (z.bottom * w.bottom)) {
       exact(scaled(x.top * y.bottom, y.top * x.bottom, z.bottom * w.bottom, h))
@@ -224,14 +224,14 @@ object Rational {
     omega
   }
 
-  private property atMostRespects(x: Fraction, y: Fraction, z: Fraction, w: Fraction, h: sameFraction.same(x, y), k: sameFraction.same(z, w)):
+  property atMostRespects(x: Fraction, y: Fraction, z: Fraction, w: Fraction, h: sameFraction.same(x, y), k: sameFraction.same(z, w)):
     atMostFraction(x, z) === atMostFraction(y, w) = by {
     apply(propext)
     exact(atMostMoves(x, y, z, w, h, k))
     exact(atMostMoves(y, x, w, z, sameFraction.symmetric(x, y, h), sameFraction.symmetric(z, w, k)))
   }
 
-  private property atMostTransitive(x: Fraction, y: Fraction, z: Fraction, h: atMostFraction(x, y), k: atMostFraction(y, z)): atMostFraction(x, z) = by {
+  property atMostTransitive(x: Fraction, y: Fraction, z: Fraction, h: atMostFraction(x, y), k: atMostFraction(y, z)): atMostFraction(x, z) = by {
     have(px: 0z < x.bottom) { exact(x.positive) }
     have(pz: 0z < z.bottom) { exact(z.positive) }
     have(first: x.top * y.bottom <= y.top * x.bottom) { exact(h) }
@@ -240,32 +240,32 @@ object Rational {
     omega
   }
 
-  private property atMostPlus(x: Fraction, y: Fraction, z: Fraction, h: atMostFraction(x, y)):
+  property atMostPlus(x: Fraction, y: Fraction, z: Fraction, h: atMostFraction(x, y)):
     atMostFraction(plusFraction(x, z), plusFraction(y, z)) = by {
     have(first: x.top * y.bottom <= y.top * x.bottom) { exact(h) }
     have(square: 0z < z.bottom * z.bottom) { exact(positiveProduct(z.bottom, z.bottom, z.positive, z.positive)) }
     omega
   }
 
-  private property atMostTimes(x: Fraction, y: Fraction, h: atMostFraction(wholeFraction(0), x), k: atMostFraction(wholeFraction(0), y)):
+  property atMostTimes(x: Fraction, y: Fraction, h: atMostFraction(wholeFraction(0), x), k: atMostFraction(wholeFraction(0), y)):
     atMostFraction(wholeFraction(0), timesFraction(x, y)) = by { omega }
 
-  private property atMostTotal(x: Fraction, y: Fraction): atMostFraction(x, y) \/ atMostFraction(y, x) = by {
+  property atMostTotal(x: Fraction, y: Fraction): atMostFraction(x, y) \/ atMostFraction(y, x) = by {
     exact(integerOrder.total(x.top * y.bottom, y.top * x.bottom))
   }
 
   /** The rational numbers. Programs compute with `Fraction`, and proofs use `Rational`, where equal numbers are equal values. */
-  def Rational: Type = { Quotient(sameFraction) }
+  export def Rational: Type = { Quotient(sameFraction) }
 
-  def rational(x: Fraction): Rational = { quotient(sameFraction, x) }
+  export def rational(x: Fraction): Rational = { quotient(sameFraction, x) }
 
-  private property liftsOne(f: Fraction => Fraction, keeps: forall (x: Fraction, y: Fraction) => sameFraction.same(x, y) => sameFraction.same(f(x), f(y))):
+  property liftsOne(f: Fraction => Fraction, keeps: forall (x: Fraction, y: Fraction) => sameFraction.same(x, y) => sameFraction.same(f(x), f(y))):
     forall (x: Fraction, y: Fraction) => sameFraction.same(x, y) => rational(f(x)) === rational(f(y)) = by {
     intros(x, y, h)
     exact(quotientEqual(sameFraction, f(x), f(y), keeps(x, y, h)))
   }
 
-  private property liftsTwo(f: Fraction => Fraction => Fraction,
+  property liftsTwo(f: Fraction => Fraction => Fraction,
     keeps: forall (x: Fraction, y: Fraction, z: Fraction, w: Fraction) => sameFraction.same(x, y) => sameFraction.same(z, w) => sameFraction.same(f(x)(z), f(y)(w))):
     forall (x: Fraction, y: Fraction, z: Fraction, w: Fraction) => sameFraction.same(x, y) => sameFraction.same(z, w) =>
       rational(f(x)(z)) === rational(f(y)(w)) = by {
@@ -273,79 +273,79 @@ object Rational {
     exact(quotientEqual(sameFraction, f(x)(z), f(y)(w), keeps(x, y, z, w, h, k)))
   }
 
-  private def plusLifted(p: Rational, q: Rational): Rational = {
+  def plusLifted(p: Rational, q: Rational): Rational = {
     lift2(sameFraction, sameFraction, x => y => rational(plusFraction(x, y)), liftsTwo(plusFraction, plusRespects), p, q)
   }
 
   @opaque
-  def plusRational(p: Rational, q: Rational): Rational ensures (r => r === plusLifted(p, q)) = {
+  export def plusRational(borrow p: Rational, borrow q: Rational): Rational ensures (r => r === plusLifted(p, q)) = {
     plusLifted(p, q)
   }
 
-  private def timesLifted(p: Rational, q: Rational): Rational = {
+  def timesLifted(p: Rational, q: Rational): Rational = {
     lift2(sameFraction, sameFraction, x => y => rational(timesFraction(x, y)), liftsTwo(timesFraction, timesRespects), p, q)
   }
 
   @opaque
-  def timesRational(p: Rational, q: Rational): Rational ensures (r => r === timesLifted(p, q)) = {
+  export def timesRational(borrow p: Rational, borrow q: Rational): Rational ensures (r => r === timesLifted(p, q)) = {
     timesLifted(p, q)
   }
 
-  private def negateLifted(p: Rational): Rational = {
+  def negateLifted(p: Rational): Rational = {
     lift(sameFraction, x => rational(negateFraction(x)), liftsOne(negateFraction, negateRespects), p)
   }
 
   @opaque
-  def negateRational(p: Rational): Rational ensures (r => r === negateLifted(p)) = {
+  export def negateRational(borrow p: Rational): Rational ensures (r => r === negateLifted(p)) = {
     negateLifted(p)
   }
 
-  private def inverseLifted(p: Rational): Rational = {
+  def inverseLifted(p: Rational): Rational = {
     lift(sameFraction, x => rational(inverseFraction(x)), liftsOne(inverseFraction, inverseRespects), p)
   }
 
   @opaque
-  def inverseRational(p: Rational): Rational ensures (r => r === inverseLifted(p)) = {
+  export def inverseRational(borrow p: Rational): Rational ensures (r => r === inverseLifted(p)) = {
     inverseLifted(p)
   }
 
-  private def atMostLifted(p: Rational, q: Rational): Prop = {
+  def atMostLifted(p: Rational, q: Rational): Prop = {
     lift2(sameFraction, sameFraction, atMostFraction, atMostRespects, p, q)
   }
 
   @opaque
-  def atMostRational(p: Rational, q: Rational): Prop ensures (r => r === atMostLifted(p, q)) = {
+  export def atMostRational(p: Rational, q: Rational): Prop ensures (r => r === atMostLifted(p, q)) = {
     atMostLifted(p, q)
   }
 
-  property plusOf(x: Fraction, y: Fraction): plusRational(rational(x), rational(y)) === rational(plusFraction(x, y)) = by {
+  export property plusOf(x: Fraction, y: Fraction): plusRational(rational(x), rational(y)) === rational(plusFraction(x, y)) = by {
     rewrite(plusRational_ensures(rational(x), rational(y)))
     exact(lift2Of(sameFraction, sameFraction, a => b => rational(plusFraction(a, b)), liftsTwo(plusFraction, plusRespects), x, y))
   }
 
-  property timesOf(x: Fraction, y: Fraction): timesRational(rational(x), rational(y)) === rational(timesFraction(x, y)) = by {
+  export property timesOf(x: Fraction, y: Fraction): timesRational(rational(x), rational(y)) === rational(timesFraction(x, y)) = by {
     rewrite(timesRational_ensures(rational(x), rational(y)))
     exact(lift2Of(sameFraction, sameFraction, a => b => rational(timesFraction(a, b)), liftsTwo(timesFraction, timesRespects), x, y))
   }
 
-  property negateOf(x: Fraction): negateRational(rational(x)) === rational(negateFraction(x)) = by {
+  export property negateOf(x: Fraction): negateRational(rational(x)) === rational(negateFraction(x)) = by {
     rewrite(negateRational_ensures(rational(x)))
     exact(liftOf(sameFraction, a => rational(negateFraction(a)), liftsOne(negateFraction, negateRespects), x))
   }
 
-  property inverseOf(x: Fraction): inverseRational(rational(x)) === rational(inverseFraction(x)) = by {
+  export property inverseOf(x: Fraction): inverseRational(rational(x)) === rational(inverseFraction(x)) = by {
     rewrite(inverseRational_ensures(rational(x)))
     exact(liftOf(sameFraction, a => rational(inverseFraction(a)), liftsOne(inverseFraction, inverseRespects), x))
   }
 
-  property atMostOf(x: Fraction, y: Fraction): atMostRational(rational(x), rational(y)) === atMostFraction(x, y) = by {
+  export property atMostOf(x: Fraction, y: Fraction): atMostRational(rational(x), rational(y)) === atMostFraction(x, y) = by {
     rewrite(atMostRational_ensures(rational(x), rational(y)))
     exact(lift2Of(sameFraction, sameFraction, atMostFraction, atMostRespects, x, y))
   }
 
-  def wholeRational(n: BigInt): Rational = { rational(wholeFraction(n)) }
+  export def wholeRational(n: BigInt): Rational = { rational(wholeFraction(n)) }
 
-  private property plusAssocRational(x: Rational, y: Rational, z: Rational): plusRational(plusRational(x, y), z) === plusRational(x, plusRational(y, z)) = by {
+  property plusAssocRational(x: Rational, y: Rational, z: Rational): plusRational(plusRational(x, y), z) === plusRational(x, plusRational(y, z)) = by {
     obtain(a, xIs) = quotientCases(sameFraction, x)
     obtain(b, yIs) = quotientCases(sameFraction, y)
     obtain(c, zIs) = quotientCases(sameFraction, z)
@@ -355,7 +355,7 @@ object Rational {
     omega
   }
 
-  private property plusCommRational(x: Rational, y: Rational): plusRational(x, y) === plusRational(y, x) = by {
+  property plusCommRational(x: Rational, y: Rational): plusRational(x, y) === plusRational(y, x) = by {
     obtain(a, xIs) = quotientCases(sameFraction, x)
     obtain(b, yIs) = quotientCases(sameFraction, y)
     rewrite(xIs, yIs)
@@ -364,7 +364,7 @@ object Rational {
     omega
   }
 
-  private property plusZeroRational(x: Rational): plusRational(x, wholeRational(0)) === x = by {
+  property plusZeroRational(x: Rational): plusRational(x, wholeRational(0)) === x = by {
     obtain(a, xIs) = quotientCases(sameFraction, x)
     rewrite(xIs)
     rewrite(plusOf(a, wholeFraction(0)))
@@ -372,7 +372,7 @@ object Rational {
     omega
   }
 
-  private property plusNegateRational(x: Rational): plusRational(x, negateRational(x)) === wholeRational(0) = by {
+  property plusNegateRational(x: Rational): plusRational(x, negateRational(x)) === wholeRational(0) = by {
     obtain(a, xIs) = quotientCases(sameFraction, x)
     rewrite(xIs)
     rewrite(negateOf(a), plusOf(a, negateFraction(a)))
@@ -380,7 +380,7 @@ object Rational {
     omega
   }
 
-  private property timesAssocRational(x: Rational, y: Rational, z: Rational): timesRational(timesRational(x, y), z) === timesRational(x, timesRational(y, z)) = by {
+  property timesAssocRational(x: Rational, y: Rational, z: Rational): timesRational(timesRational(x, y), z) === timesRational(x, timesRational(y, z)) = by {
     obtain(a, xIs) = quotientCases(sameFraction, x)
     obtain(b, yIs) = quotientCases(sameFraction, y)
     obtain(c, zIs) = quotientCases(sameFraction, z)
@@ -390,7 +390,7 @@ object Rational {
     omega
   }
 
-  private property timesCommRational(x: Rational, y: Rational): timesRational(x, y) === timesRational(y, x) = by {
+  property timesCommRational(x: Rational, y: Rational): timesRational(x, y) === timesRational(y, x) = by {
     obtain(a, xIs) = quotientCases(sameFraction, x)
     obtain(b, yIs) = quotientCases(sameFraction, y)
     rewrite(xIs, yIs)
@@ -399,7 +399,7 @@ object Rational {
     omega
   }
 
-  private property timesOneRational(x: Rational): timesRational(x, wholeRational(1)) === x = by {
+  property timesOneRational(x: Rational): timesRational(x, wholeRational(1)) === x = by {
     obtain(a, xIs) = quotientCases(sameFraction, x)
     rewrite(xIs)
     rewrite(timesOf(a, wholeFraction(1)))
@@ -407,7 +407,7 @@ object Rational {
     omega
   }
 
-  private property distributeRational(x: Rational, y: Rational, z: Rational): timesRational(x, plusRational(y, z)) === plusRational(timesRational(x, y), timesRational(x, z)) = by {
+  property distributeRational(x: Rational, y: Rational, z: Rational): timesRational(x, plusRational(y, z)) === plusRational(timesRational(x, y), timesRational(x, z)) = by {
     obtain(a, xIs) = quotientCases(sameFraction, x)
     obtain(b, yIs) = quotientCases(sameFraction, y)
     obtain(c, zIs) = quotientCases(sameFraction, z)
@@ -417,7 +417,7 @@ object Rational {
     omega
   }
 
-  given rationals: CommRing[Rational] {
+  export given rationals: CommRing[Rational] {
     def zero = wholeRational(0)
     def one = wholeRational(1)
     def plus(x, y) = plusRational(x, y)
@@ -433,7 +433,7 @@ object Rational {
     property distribute(x, y, z) = distributeRational(x, y, z)
   }
 
-  given rationalField: Field[Rational] {
+  export given rationalField: Field[Rational] {
     def ring = rationals
     def inverse(x) = inverseRational(x)
     property distinct = by {
@@ -455,7 +455,7 @@ object Rational {
     }
   }
 
-  given rationalOrder: TotalOrder[Rational] {
+  export given rationalOrder: TotalOrder[Rational] {
     def atMost(x, y) = atMostRational(x, y)
     property reflexive(x) = by {
       obtain(a, xIs) = quotientCases(sameFraction, x)
@@ -488,7 +488,7 @@ object Rational {
     }
   }
 
-  given orderedRationals: OrderedField[Rational] {
+  export given orderedRationals: OrderedField[Rational] {
     def field = rationalField
     def order = rationalOrder
     property plusKeeps(x, y, z, h) = by {
@@ -509,21 +509,21 @@ object Rational {
     }
   }
 
-  property wholePlus(m: BigInt, n: BigInt): wholeRational(m).plus(wholeRational(n)) === wholeRational(m + n) = by {
+  export property wholePlus(m: BigInt, n: BigInt): rationals.plus(wholeRational(m), wholeRational(n)) === wholeRational(m + n) = by {
     trans(rational(plusFraction(wholeFraction(m), wholeFraction(n))))
     exact(plusOf(wholeFraction(m), wholeFraction(n)))
     apply(quotientEqual)
     omega
   }
 
-  property wholeTimes(m: BigInt, n: BigInt): wholeRational(m).times(wholeRational(n)) === wholeRational(m * n) = by {
+  export property wholeTimes(m: BigInt, n: BigInt): rationals.times(wholeRational(m), wholeRational(n)) === wholeRational(m * n) = by {
     trans(rational(timesFraction(wholeFraction(m), wholeFraction(n))))
     exact(timesOf(wholeFraction(m), wholeFraction(n)))
     apply(quotientEqual)
     omega
   }
 
-  property wholeInjective(m: BigInt, n: BigInt, h: wholeRational(m) === wholeRational(n)): m === n = by {
+  export property wholeInjective(m: BigInt, n: BigInt, h: wholeRational(m) === wholeRational(n)): m === n = by {
     have(same: m * 1 === n * 1) { exact(quotientExact(sameFraction, wholeFraction(m), wholeFraction(n), h)) }
     omega
   }

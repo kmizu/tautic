@@ -84,7 +84,7 @@ import 先を編集すると、そのファイルを間接的に使っている�
 2. PATH を使わない場合、ユーザー設定の `tautic.executablePath` にランチャーの絶対パスを指定します。例は `C:\dev\tautic\bin\tautic.cmd` です。引数や引用符は付けません。
 3. 信頼できるフォルダーで `.taut` を開きます。設定変更後は **Tautic: Restart Language Server** を実行します。
 
-TextMate による色分けと `object`、`def`、`property`、`do`、`infix` のスニペットを収録しています。
+TextMate による色分けと `object`、`def`、`property`、`do`、`operator` のスニペットを収録しています。
 
 ## Zed
 
@@ -103,8 +103,6 @@ Tree-sitter 文法は色分け、括弧対応、インデント用です。演�
 ## 接続の確認
 
 [ScalaStyle.taut](../../examples/ScalaStyle.taut) を開き、アウトラインから `abs` を選び、名前にカーソルを合わせて型を確認します。補完を呼び出し、閉じ括弧を一つ消すと診断が出ます。確認後は元に戻します。色だけが付く場合は、まず端末で上記の検査が通るか確認し、エディタのログで起動パスと信頼設定を確認します。
-
-[Symbols.taut](../../examples/Symbols.taut) では `<+>` と英字名 `plus` が同じ定義を指します。構文情報は `tautic surface examples/Symbols.taut --json` で確認できます。
 
 VS Code の **Format Document**、Zed の **format buffer** で、[`tautic fmt`](TOOLING.md) と同じ整形ができます。このソースからビルドした CLI が必要です。
 

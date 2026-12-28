@@ -15,14 +15,14 @@ object Proxy {
   // added are true. They are the last ones.
 
   /** The items in reverse order, before `onto`. */
-  def turned[A](own items: List[A], own onto: List[A]): List[A] = {
+  export def turned[A](own items: List[A], own onto: List[A]): List[A] = {
     items match {
       case [] => onto
       case item :: rest => turned[A](rest, item :: onto)
     }
   }
 
-  def fromFront[A](place: BigUInt, own items: List[A]): Option[A] = {
+  export def fromFront[A](place: BigUInt, own items: List[A]): Option[A] = {
     items match {
       case [] => Option.None[A]
       case item :: rest => place match {
@@ -33,7 +33,7 @@ object Proxy {
   }
 
   /** The entry that the outermost of the own proxies added, or None if there are fewer entries than proxies. */
-  def trustedEntry(proxies: BigUInt, own entries: List[String]): Option[String] = {
+  export def trustedEntry(proxies: BigUInt, own entries: List[String]): Option[String] = {
     proxies match {
       case BigUInt.Zero => Option.None[String]
       case BigUInt.Succ(inner) => fromFront[String](inner, turned[String](entries, []))
@@ -41,7 +41,7 @@ object Proxy {
   }
 
   /** An address without its port, which some proxies add: `192.0.2.1:4711` or `[2001:db8::1]:4711`. */
-  def withoutPort(own address: String): String = {
+  export def withoutPort(own address: String): String = {
     if (strStartsWith(address, "[")) strSlice(address, 1, if (strContains(address, "]")) strIndexOf(address, "]") else strLen(address))
     else if (strCount(":", address) == 1) strSlice(address, 0, strIndexOf(address, ":"))
     else address
@@ -49,7 +49,7 @@ object Proxy {
 
   /** The address of the client of a request that comes through `proxies` proxies of your own. `peer` is the
     * address of the connection. It is also the result without proxies, or if a proxy did not add its entry. */
-  def clientAddress(proxies: BigUInt, borrow head: HttpHead, own peer: String): String = {
+  export def clientAddress(proxies: BigUInt, borrow head: HttpHead, own peer: String): String = {
     val entries = map((entry: String) => strTrim(entry), strSplit(",", strJoin(",", httpHeaders(head, "x-forwarded-for"))))
     trustedEntry(proxies, entries) match {
       case Option.Some(entry) => if (isEmpty(entry)) peer else withoutPort(entry)
@@ -61,7 +61,7 @@ object Proxy {
   // Proofs
   // =========================================================================
 
-  property turnedAppend[A](left: List[A], right: List[A]): forall (onto: List[A]),
+  export property turnedAppend[A](left: List[A], right: List[A]): forall (onto: List[A]),
     turned[A](append(left, right), onto) === turned[A](right, turned[A](left, onto)) = by {
     induction(left) {
       case Nil => {
@@ -75,7 +75,7 @@ object Proxy {
     }
   }
 
-  property itemAfterTurned[A](added: List[A]): forall (place: BigUInt), forall (onto: List[A]),
+  export property itemAfterTurned[A](added: List[A]): forall (place: BigUInt), forall (onto: List[A]),
     fromFront[A](length(added) + place, turned[A](added, onto)) === fromFront[A](place, onto) = by {
     induction(added) {
       case Nil => {
@@ -95,7 +95,7 @@ object Proxy {
   }
 
   /** Whatever a client writes into the header, the result is the address that the first own proxy saw. */
-  property forgedEntriesDoNotMatter(forged: List[String], client: String, added: List[String]):
+  export property forgedEntriesDoNotMatter(forged: List[String], client: String, added: List[String]):
     trustedEntry(BigUInt.Succ(length(added)), append(forged, client :: added)) === Option.Some(client) = by {
     trans(fromFront[String](length(added), turned[String](client :: added, turned[String](forged, []))))
     unfold(trustedEntry)
@@ -107,15 +107,15 @@ object Proxy {
     exact(itemAfterTurned(added, 0, client :: turned[String](forged, [])))
   }
 
-  def exampleHead(own values: List[String]): HttpHead = {
+  export def exampleHead(own values: List[String]): HttpHead = {
     HttpHead(HttpStart.Asks("GET", "/"), 1, map((value: String) => Pair.Mk("x-forwarded-for", value), values))
   }
 
-  property noProxy: clientAddress(0, exampleHead(["1.1.1.1"]), "127.0.0.1") === "127.0.0.1" = by { refl }
-  property oneProxy: clientAddress(1, exampleHead(["1.1.1.1", "2.2.2.2, 192.0.2.7"]), "127.0.0.1") === "192.0.2.7" = by { refl }
-  property twoProxies: clientAddress(2, exampleHead(["1.1.1.1, 192.0.2.7, 10.0.0.1"]), "127.0.0.1") === "192.0.2.7" = by { refl }
-  property missingEntry: clientAddress(2, exampleHead(["192.0.2.7"]), "127.0.0.1") === "127.0.0.1" = by { refl }
-  property noHeader: clientAddress(1, exampleHead([]), "127.0.0.1") === "127.0.0.1" = by { refl }
-  property portsAreDropped: map((address: String) => withoutPort(address), ["192.0.2.7:80", "[2001:db8::1]:80", "2001:db8::1", "[::1"]) ===
+  export property noProxy: clientAddress(0, exampleHead(["1.1.1.1"]), "127.0.0.1") === "127.0.0.1" = by { refl }
+  export property oneProxy: clientAddress(1, exampleHead(["1.1.1.1", "2.2.2.2, 192.0.2.7"]), "127.0.0.1") === "192.0.2.7" = by { refl }
+  export property twoProxies: clientAddress(2, exampleHead(["1.1.1.1, 192.0.2.7, 10.0.0.1"]), "127.0.0.1") === "192.0.2.7" = by { refl }
+  export property missingEntry: clientAddress(2, exampleHead(["192.0.2.7"]), "127.0.0.1") === "127.0.0.1" = by { refl }
+  export property noHeader: clientAddress(1, exampleHead([]), "127.0.0.1") === "127.0.0.1" = by { refl }
+  export property portsAreDropped: map((address: String) => withoutPort(address), ["192.0.2.7:80", "[2001:db8::1]:80", "2001:db8::1", "[::1"]) ===
     ["192.0.2.7", "2001:db8::1", "2001:db8::1", "::1"] = by { refl }
 }
