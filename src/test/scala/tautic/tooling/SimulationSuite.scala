@@ -176,7 +176,7 @@ class SimulationSuite extends FunSuite {
 
   test("scenario tests run programs with databases") {
     assume(sqlite, "requires SQLite")
-    for ((name, size) <- List("site-watch" -> 4, "private-tasks" -> 6)) {
+    for ((name, size) <- List("site-watch" -> 4, "private-tasks" -> 7)) {
       val app = Path.of(s"examples/$name/src/Main.taut")
       val results = largeStack(AppTests.run(app, app.getParent +: paths, strict = true, total = true)).fold(e => fail(e), identity)
       assertEquals(results.map(_.name).size, size)

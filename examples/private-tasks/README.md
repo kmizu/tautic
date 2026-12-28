@@ -13,6 +13,22 @@ Open <http://127.0.0.1:8000/> and register. The server accepts only programs on 
 ./private-tasks tasks.db 8443 fullchain.pem privkey.pem
 ```
 
+To run it behind a reverse proxy on the same computer that has the certificate, add the word `proxy`:
+
+```bash
+./private-tasks tasks.db 8000 proxy
+```
+
+The proxy must pass on the name of the host and add the address of the client. For nginx:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8000;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+```
+
 SQLite 3.35 or later must be installed. Compiling needs its development files, such as the package `libsqlite3-dev`.
 
 ## What is proved
@@ -30,7 +46,7 @@ SQLite 3.35 or later must be installed. Compiling needs its development files, s
 ## How it protects users
 
 - The database has a PBKDF2 key with a random salt instead of each password, and a digest instead of the token of each session. A session ends after a week or when the user signs out.
-- An address has ten tries to sign in or register in 15 minutes. An unknown name takes as long as a wrong password.
+- An address has ten tries to sign in or register in 15 minutes. An unknown name takes as long as a wrong password. Behind a proxy, only the address that the proxy added counts, so nobody gets more tries with a made-up header.
 - Scripts cannot read the cookie. Texts of users are escaped, and the header `Content-Security-Policy` forbids all scripts.
 
 ## Files
@@ -47,4 +63,4 @@ SQLite 3.35 or later must be installed. Compiling needs its development files, s
 
 - Nobody can change or reset a password.
 - The server uses one processor core. It checks passwords in parts of about 5 milliseconds and serves the others in between, but three checks at the same time take as long as three after each other.
-- Tries are counted in memory, so a restart forgets them. Behind a proxy, all users have the same address and share the ten tries.
+- Tries are counted in memory, so a restart forgets them.

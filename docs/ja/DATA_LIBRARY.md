@@ -70,6 +70,7 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [HttpClient](../../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpSendAll`, `httpSendEach`, `httpPool`, `httpUse`, `httpPoolClose`, `httpStatus` | サーバーへの[要求](#http-のサーバーとクライアント) |
 | [HttpRedirect](../../stdlib/HttpRedirect.taut) | `resolveUrl`, `urlText`, `httpNext` | リダイレクトの行き先と、その後の要求 |
 | [Cookies](../../stdlib/Cookies.taut) | `cookieOf`、`setCookie`、`dropCookie`、`isForged` | Cookie と、別のサイトのページから来た要求の判定。[利用者とセッション](#利用者とセッション)を参照。 |
+| [Proxy](../../stdlib/Proxy.taut) | `clientAddress` | リバースプロキシの後ろでの、利用者のアドレス。[利用者とセッション](#利用者とセッション)を参照 |
 | [Passwords](../../stdlib/Passwords.taut) | `newPassword`、`passwordCheck`、`newWork`、`checkWork`、`workPart`、`newToken` | [パスワード](#利用者とセッション)の保存と照合 |
 | [Postgres](../../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | [PostgreSQL](#postgresql) のクライアント |
 | [Sqlite](../../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | [SQLite](#sqlite) で、ファイルにデータベースを置く |
@@ -323,6 +324,7 @@ def signIn(own name: String, own password: String, own record: Option[String]): 
 - `newToken` は、推測できない 43 文字を返します。保存するのは `sha256Text` の値だけにしてください。データベースが漏れても、セッションは使われません。
 - `setCookie(name, value, seconds, secure)` は、`HttpOnly` と `SameSite=Lax` の付いたヘッダーを返します。`https` のサーバーでは `secure` を true にします。Cookie は `cookieOf(call.message.head, "session")` で読み、`dropCookie` で消します。
 - `isForged(call.message.head)` は、変更を起こしうる要求を別のサイトのページがブラウザーに送らせたとき、true になります。その場合は 403 を返してください。判定には `Sec-Fetch-Site` と `Origin` のヘッダーを使います。GET の要求は常に通すので、GET では何も変更しないでください。
+- リバースプロキシの後ろでは、誰からの要求でも `call.peer` はプロキシのアドレスになります。`Proxy` の `clientAddress(proxies, call.message.head, call.peer)` は、`X-Forwarded-For` から利用者のアドレスを求めます。`proxies` には、手前にある自分のプロキシの数を渡します。このヘッダーは利用者も送れるので、自分のプロキシが加えた分より前の値は無視します。偽の値が結果を変えないことは `forgedEntriesDoNotMatter` で証明しています。プロキシを通らずにサーバーへ届く経路は、ふさいでおいてください。プロキシが `https` を受け持つ場合も、`secure` は true にします。
 
 [Web](../../stdlib/Web.taut) の関数は、属性の値、ページの題名、ボタンのラベルをエスケープします。本文は `safeText`、`safeP`、`safeH1`、`safeLi` がエスケープします。`Html.Text`、`p`、`h1`、`li` はエスケープしません。
 
