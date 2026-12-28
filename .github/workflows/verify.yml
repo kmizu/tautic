@@ -102,6 +102,8 @@ jobs:
             "Test/runMain tautic.verify.SearchExport target/search/stdlib.jsonl $(echo stdlib/*.taut)" \
             "Test/runMain tautic.verify.SearchExport target/search/examples.jsonl $(echo examples/*.taut)" \
             "Test/runMain tautic.elab.ErrorExport target/errors/stdlib.trace 3 $(echo stdlib/*.taut)" \
+            "Test/runMain tautic.elab.ErrorExport target/errors/examples.trace 3 $(echo examples/*.taut)" \
+            "Test/runMain tautic.elab.ErrorExport target/errors/tests.trace 0 $(git ls-files 'src/test/*.scala' | xargs)" \
             "Test/runMain tautic.tactic.TacticExport target/goals/stdlib 0 $(echo stdlib/*.taut)" \
             "Test/runMain tautic.tactic.TacticExport target/goals/more 1500 rust/elab/tests/Everything.taut $(echo bench/automation/tasks/*.taut)"
       - name: Compare the answers of the Rust kernel
@@ -126,7 +128,7 @@ jobs:
           for answers in target/search/*.jsonl; do rust/target/release/tautic-search "$answers"; done
       - name: Compare the errors of the Rust elaborator
         if: matrix.check == 'rust-kernel'
-        run: rust/target/release/tautic-elab --errors target/errors/stdlib.trace
+        run: rust/target/release/tautic-elab --errors target/errors/*.trace
       - name: Compare what the decision procedures prove
         if: matrix.check == 'rust-kernel'
         run: |

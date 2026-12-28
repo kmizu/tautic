@@ -472,7 +472,8 @@ impl Elab {
                 } else if self.def(name).is_none() {
                     return self.unknown_target(name, span);
                 } else {
-                    let used: Vec<&str> = self.k.env.axioms(name).iter().map(|n| self.text(*n)).collect();
+                    let mut used: Vec<&str> = self.k.env.axioms(name).iter().map(|n| self.text(*n)).collect();
+                    used.sort_unstable();
                     if used.is_empty() {
                         format!("'{text}' is 100% axiom-free and kernel-verified!")
                     } else {
@@ -517,15 +518,15 @@ impl Elab {
         let variable = |e: &Elab, t: ExprId| if let Expr::Var { name } = e.tree[t] { Some(name) } else { None };
         let outer = called(self, target);
         // These two ask about the whole graph of states.
-        let graph = matches!(&outer, Some((sym::EXHAUSTIVE | sym::STEP_WORD, _)));
+        let graph = matches!(&outer, Some((sym::EXHAUSTIVE | sym::STEP_QUERY, _)));
         let (query, exhaustive) = match outer {
             Some((sym::EXHAUSTIVE, args)) if args.len() == 1 => (args[0], true),
             _ => (target, false),
         };
         let (machine, asked) = match (variable(self, query), called(self, query)) {
             (Some(machine), _) => (machine, None),
-            (_, Some((kind @ (sym::REACH | sym::ALWAYS | sym::STEP_WORD), args)))
-                if args.len() == 2 && (graph || kind != sym::STEP_WORD) && variable(self, args[0]).is_some() =>
+            (_, Some((kind @ (sym::REACH | sym::ALWAYS | sym::STEP_QUERY), args)))
+                if args.len() == 2 && (graph || kind != sym::STEP_QUERY) && variable(self, args[0]).is_some() =>
             {
                 let s = &mut self.store();
                 let (predicate, _) = self.infer_expr(s, crate::context::EMPTY, args[1])?;

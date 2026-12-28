@@ -27,7 +27,7 @@ object CompactNumbers {
     val fuel = new NbE.Fuel(maxSteps, Natives)
     try Right(NbE.quote(program, 0, NbE.evaluate(program, Nil, compact, fuel), fuel))
     catch {
-      case e: FuelExceededException => Left(s"Evaluation step limit exceeded ($maxSteps steps): ${e.message}")
+      case e: FuelExceededException => Left(s"Evaluation step limit exceeded: ${e.message}")
       case _: StackOverflowError => Left("Evaluation recursion depth limit exceeded (possible non-terminating partial function)")
     }
   }

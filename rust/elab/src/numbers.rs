@@ -40,7 +40,7 @@ impl Elab {
             k.quote(0, v)
         });
         result.map_err(|e| match e.code {
-            crate::env::LIMIT => format!("Evaluation step limit exceeded ({EVAL_STEPS} steps): {}", e.message),
+            crate::env::LIMIT => format!("Evaluation step limit exceeded: {}", e.message),
             _ => e.message,
         })
     }

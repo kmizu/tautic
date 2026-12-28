@@ -92,13 +92,12 @@ sbt "Test/runMain tautic.verify.SearchExport target/search/stdlib.jsonl $(echo s
 cargo run --release --manifest-path rust/Cargo.toml --bin tautic-search -- --times target/search/stdlib.jsonl
 ```
 
-Answers that need a proof by a tactic are only counted until tactics are ported. Intended differences:
+Intended differences:
 
 - Limits count steps and never time, so an answer does not depend on the computer. The export gives the Scala side more
   steps and time than the compiler does, because it computes arguments before they are needed.
-- `#eval` may take 1,000,000 steps, not 50,000, and its message says so.
+- `#eval` may take 1,000,000 steps, not 50,000.
 - A `let` before the goal keeps its value. The Scala search tries other values for it.
-- `sorry` is not evidence that a condition holds.
 
 ## Comparing errors and answers
 

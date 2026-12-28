@@ -142,7 +142,7 @@ impl Elab {
         // Each is a term under the variables before it.
         let mut assigned: Vec<Term> = vec![];
         let mut values = values.iter();
-        let mut scope = self.first_scope(&assigned);
+        let mut scope = self.assign(&assigned);
         for v in all {
             let term = match v.kind {
                 Kind::Known(value) => value,
@@ -159,7 +159,7 @@ impl Elab {
                         let Ok(statement) = self.k.quote(0, d) else { return Ok(None) };
                         self.spend(left);
                         proof = self.evidence(statement, proofs)?;
-                        scope = self.first_scope(&assigned);
+                        scope = self.assign(&assigned);
                     }
                     // Where no proof is found, the goal can still be false for any proof.
                     match proof {
@@ -180,7 +180,7 @@ impl Elab {
         let Ok(clause) = self.failed_clause(value) else { return Ok(None) };
 
         let mut bindings = vec![];
-        let mut scope = self.first_scope(&[]);
+        let mut scope = self.assign(&[]);
         self.k.new_judgment();
         for (v, &term) in all.iter().zip(&assigned) {
             let value = self.k.delay(scope, term);
@@ -194,7 +194,7 @@ impl Elab {
     }
 
     /// Start an attempt, with a scope for `assigned`.
-    fn first_scope(&mut self, assigned: &[Term]) -> u32 {
+    fn assign(&mut self, assigned: &[Term]) -> u32 {
         self.k.ask(&[]);
         self.k.heap.steps = STEPS;
         assigned.iter().fold(0, |scope, &t| {
@@ -203,18 +203,18 @@ impl Elab {
         })
     }
 
-    /// Take the steps since [`Elab::start`] from those that are left.
+    /// Take the steps since [`Elab::assign`] from those that are left.
     fn spend(&mut self, left: &mut u32) {
         *left = left.saturating_sub(STEPS.saturating_sub(self.k.heap.steps));
     }
 
     fn truth_in(&mut self, scope: u32, t: Term) -> Answer<(Val, Option<bool>)> {
         let v = self.k.eval(scope, t)?;
-        Ok((v, self.truth_value(v, &mut Elab::equal_data)?))
+        Ok((v, self.truth_of(v, &mut Elab::equal_data)?))
     }
 
     /// Whether the proposition or `Bool` `v` holds, if that can be seen. `equal` compares two sides of an equation.
-    pub(crate) fn truth_value(&mut self, v: Val, equal: &mut impl FnMut(&mut Elab, Cell) -> Answer<Option<bool>>) -> Answer<Option<bool>> {
+    pub(crate) fn truth_of(&mut self, v: Val, equal: &mut impl FnMut(&mut Elab, Cell) -> Answer<Option<bool>>) -> Answer<Option<bool>> {
         self.k.step()?;
         let (_, c) = self.k.force(v)?;
         Ok(match (c.tag, c.a, c.len) {
@@ -225,15 +225,15 @@ impl Elab {
             (V::Ind, sym::AND | sym::OR, 2) => {
                 // One side can decide it alone.
                 let deciding = Some(c.a == sym::OR);
-                let left = self.truth_value(self.k.heap.arg(c, 0), equal)?;
+                let left = self.truth_of(self.k.heap.arg(c, 0), equal)?;
                 if left == deciding {
                     return Ok(left);
                 }
-                let right = self.truth_value(self.k.heap.arg(c, 1), equal)?;
+                let right = self.truth_of(self.k.heap.arg(c, 1), equal)?;
                 if right == deciding || left == right { right } else { None }
             }
             (V::Pi, ..) if matches!(self.view(self.k.body(c)), View::Ind(sym::FALSE)) => {
-                self.truth_value(Val(c.a), equal)?.map(|holds| !holds)
+                self.truth_of(Val(c.a), equal)?.map(|holds| !holds)
             }
             _ => None,
         })
@@ -257,7 +257,7 @@ impl Elab {
         }
         for i in 0..2 {
             let part = self.k.heap.arg(c, i);
-            if self.truth_value(part, &mut Elab::equal_data)? == Some(false) {
+            if self.truth_of(part, &mut Elab::equal_data)? == Some(false) {
                 let inner = self.failed_clause(part)?;
                 if inner.is_some() {
                     return Ok(inner);
@@ -368,7 +368,7 @@ impl Elab {
         if let Some(&known) = proofs.get(&statement) {
             return Ok(known);
         }
-        let scope = self.first_scope(&[]);
+        let scope = self.assign(&[]);
         let truth = self.truth_in(scope, statement).ok();
         let proof = match truth {
             Some((_, Some(false))) => None,
@@ -384,9 +384,7 @@ impl Elab {
 
     fn searched_proof(&mut self, statement: Term) -> Res<Option<Term>> {
         let proof = self.attempt(|e| e.auto_prove(EMPTY, statement, Span::default()));
-        let proof = proof.ok().and_then(Result::ok);
-        // `sorry` says nothing.
-        Ok(proof.filter(|&p| self.head_const(p) != Some(sym::SORRY_PROP)))
+        Ok(proof.ok().and_then(Result::ok))
     }
 
     /// The proof of the true proposition `v`, read off its form.
@@ -412,7 +410,7 @@ impl Elab {
                 Some(self.apps(intro, &[p, q, left, right]))
             }
             (V::Ind, sym::OR, &[p, q]) => {
-                let at = if self.truth_value(args[0], &mut Elab::equal_data)? == Some(true) { 0 } else { 1 };
+                let at = if self.truth_of(args[0], &mut Elab::equal_data)? == Some(true) { 0 } else { 1 };
                 let Some(proof) = self.direct_proof(args[at])? else { return Ok(None) };
                 let ctor = self.ctor(sym::OR, if at == 0 { sym::INL } else { sym::INR });
                 Some(self.apps(ctor, &[p, q, proof]))
