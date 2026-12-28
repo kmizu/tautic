@@ -96,7 +96,7 @@ tautic run src/Main.taut -- arg1 arg2
 tautic test src/Main.taut     # scenarios in src/Main.test.json, for a server with "requests": [{"path": "/", "response": "hi"}]
 tautic fmt src
 tautic own src                # ownership, needed for native code without a garbage collector
-tautic compile src/Main.taut -o main   # native; --backend wasm for WebAssembly
+tautic compile src/Main.taut -o main   # native; --dev builds sooner without optimization; --backend wasm for WebAssembly
 tautic add https://github.com/someone/csvkit --tag v1.2.0   # then: import csvkit.Table.*
 ```
 
