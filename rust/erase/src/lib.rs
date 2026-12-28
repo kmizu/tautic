@@ -6,7 +6,7 @@
 //! - A copy of a declaration for a larger universe, such as `List^1`, becomes the declaration itself.
 
 pub mod facts;
-mod policy;
+pub mod policy;
 mod terms;
 
 use std::collections::{BTreeSet, VecDeque};

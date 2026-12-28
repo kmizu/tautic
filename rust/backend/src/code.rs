@@ -2,7 +2,7 @@
 //! The output decides nothing about ownership on its own.
 
 use tautic_extracted::{At, Expr, IntOp, Module, Pool, Seq, TextOp, Ty};
-use tautic_kernel::term::Name;
+use tautic_kernel::term::{Fast, Name};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
 pub struct Var(pub u32);
@@ -94,6 +94,8 @@ pub struct Program {
     pub fields: Pool<Option<Var>>,
     pub params: Pool<(Var, bool)>,
     pub captures: Pool<(Var, How)>,
+    /// The functions whose one call is where they are used. The check outside this compiler needs them.
+    pub spends: Fast<Id, ()>,
 }
 
 impl Program {
@@ -107,6 +109,7 @@ impl Program {
         self.fields.clear();
         self.params.clear();
         self.captures.clear();
+        self.spends.clear();
     }
     pub fn get(&self, c: Id) -> Code {
         self.codes[c.0 as usize]

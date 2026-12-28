@@ -530,12 +530,7 @@ impl Kernel {
         };
         let axioms = Rc::new(self.dependencies(block.iter().flat_map(parts)).0);
 
-        // While the block is checked, only the types of its families are known. Nothing can be built or taken apart.
-        let families: Vec<Decl> = block.iter().map(|d| self.complete(Inductive { ctors: vec![], ..d.clone() })).collect();
-        for (d, family) in block.iter().zip(families) {
-            let Decl::Inductive(_, full, _) = family else { unreachable!() };
-            self.env.insert(d.name, (Rc::new(Decl::Family(full)), axioms.clone()));
-        }
+        self.declare_families(block, axioms.clone());
         let result = self.check_block(block);
         block.iter().for_each(|d| self.env.remove(d.name));
         for d in result? {
@@ -544,6 +539,14 @@ impl Kernel {
             self.env.insert(name, (Rc::new(decl), axioms.clone()));
         }
         Ok(())
+    }
+
+    /// While a block is checked, only the types of its families are known. Nothing can be built or taken apart.
+    pub(crate) fn declare_families(&mut self, block: &[Inductive], axioms: Rc<Vec<Name>>) {
+        for d in block {
+            let Decl::Inductive(_, full, _) = self.complete(Inductive { ctors: vec![], ..d.clone() }) else { unreachable!() };
+            self.env.insert(d.name, (Rc::new(Decl::Family(full)), axioms.clone()));
+        }
     }
 
     fn check_block(&mut self, block: &[Inductive]) -> Res<Vec<Inductive>> {
