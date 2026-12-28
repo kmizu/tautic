@@ -239,6 +239,14 @@ impl<'a> Ir<'a> {
     }
 }
 
+/// A definition that several modules can have, as the headers of Windows make them. The part that has it must keep it for
+/// the others, even if it does not use it.
+fn kept(definition: &str) -> String {
+    let (head, rest) = definition.split_once('\n').unwrap_or((definition, ""));
+    let head = head.replacen("linkonce_odr ", "weak_odr ", 1);
+    if rest.is_empty() { head } else { format!("{head}\n{rest}") }
+}
+
 impl Function<'_> {
     fn head(&self) -> &str {
         self.text.lines().next().unwrap_or("")
@@ -252,16 +260,19 @@ impl Function<'_> {
     /// What follows the words for the linker.
     fn plain(&self) -> &str {
         let mut rest = self.text.strip_prefix("define ").unwrap_or(self.text);
-        while let Some(next) = ["internal ", "hidden ", "dso_local "].iter().find_map(|w| rest.strip_prefix(w)) {
+        while let Some(next) = ["internal ", "linkonce_odr ", "hidden ", "dso_local "].iter().find_map(|w| rest.strip_prefix(w)) {
             rest = next;
         }
         rest
     }
     fn shared(&self) -> String {
-        if self.is_internal() { format!("define hidden {}", self.plain()) } else { self.text.into() }
+        if self.is_internal() { format!("define hidden {}", self.plain()) } else { kept(self.text) }
     }
     fn copy(&self) -> String {
-        format!("define available_externally {}{}", if self.is_visible() { "" } else { "hidden " }, self.plain())
+        let visible = if self.is_visible() { "" } else { "hidden " };
+        // Only a definition for the linker belongs to a group.
+        let (head, body) = self.plain().split_once('\n').unwrap_or((self.plain(), ""));
+        format!("define available_externally {visible}{}\n{body}", head.replacen(" comdat", "", 1))
     }
     /// Whether it can have the default visibility of C.
     fn is_visible(&self) -> bool {
@@ -270,7 +281,7 @@ impl Function<'_> {
     fn declaration(&self) -> String {
         let head = self.plain().lines().next().unwrap_or("").trim_end_matches(['{', ' ']);
         // What clang writes after the attributes belongs to a definition.
-        let head = head.split(" !").next().unwrap_or(head);
+        let head = head.split(" !").next().unwrap_or(head).replacen(" comdat", "", 1);
         format!("declare {}{head}", if self.is_visible() { "" } else { "hidden " })
     }
 }
@@ -314,7 +325,8 @@ impl Global<'_> {
         self.words.split(' ').any(|w| w == "external")
     }
     fn shared(&self) -> String {
-        let words = self.words.replacen("internal", "hidden", 1).replacen("private", "hidden", 1);
+        let words = kept(&format!("{} ", self.words)).replacen("internal", "hidden", 1).replacen("private", "hidden", 1);
+        let words = words.trim();
         format!("@{} = {words}{}{} {}{}", self.name, if words.is_empty() { "" } else { " " }, self.kind, self.ty, self.value)
     }
     /// The declaration for a module that does not have the value.
@@ -371,6 +383,28 @@ define i64 @main() {
         assert!(part.contains("@b = external thread_local global i32\n"), "{part}");
         assert!(part.contains("@c = external global i32\n"), "{part}");
         assert!(part.contains("define available_externally hidden i64 @small(i64 %x) alwaysinline {"), "{part}");
+    }
+
+    #[test]
+    fn definitions_of_headers_stay_for_other_parts() {
+        let ir = "$f = comdat any
+$c = comdat any
+@c = linkonce_odr dso_local unnamed_addr constant i8 0, comdat, align 1
+define linkonce_odr dso_local i32 @f() #0 comdat {
+  ret i32 0
+}
+define i32 @main() {
+  %a = call i32 @f()
+  ret i32 %a
+}
+";
+        let ir = Ir::read(ir);
+        let first = ir.part(&[0], true);
+        assert!(first.contains("@c = weak_odr dso_local unnamed_addr constant i8 0, comdat, align 1\n"), "{first}");
+        assert!(first.contains("define weak_odr dso_local i32 @f() #0 comdat {\n"), "{first}");
+        let other = ir.part(&[1], false);
+        assert!(other.contains("define available_externally i32 @f() #0 {\n"), "{other}");
+        assert_eq!(ir.functions[0].declaration(), "declare i32 @f() #0");
     }
 
     #[test]
