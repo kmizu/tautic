@@ -54,8 +54,8 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [Bits](../../stdlib/Bits.taut) | `bitAnd`、`bitOr`、`bitXor`、`shiftLeft`、`shiftRight` | 64 ビットの語の演算。負の引数は 2 の補数とみなし、結果は負にならない。 |
 | [Option](../../stdlib/Option.taut) | `mapOption`、`flatMapOption`、`getOrElse`、`orElse`、`filterOption`、`zipOption`、`isSome`、`isNone` | ないかもしれない値を扱う。 |
 | [Array](../../stdlib/Array.taut) | `arrayOf`、`arrayFill`、`arrayGet`、`arraySet`、`arrayUpdate`、`arrayPush`、`arrayPop`、`arrayFold`、`arraySort`、`arraySortIntegers`、`arraySize`、`arrayToList` | 0 から数える位置で要素を扱う。範囲外の位置は、読むと None になり、書いても何も変わらない。 |
-| [Dict](../../stdlib/Dict.taut) | `dictEmpty`、`dictGet`、`dictPut`、`dictUpdate`、`dictAlter`、`dictTake`、`dictHas`、`dictRemove`、`dictSize`、`dictToList` | 文字列をキーとする表。キーを加えた順序を保つ。 |
-| [IntDict](../../stdlib/IntDict.taut) | `intDictEmpty`、`intDictGet`、`intDictPut`、`intDictUpdate`、`intDictAlter`、`intDictTake`、`intDictHas`、`intDictRemove`、`intDictSize`、`intDictToList` | `BigInt` をキーとする同じ表。 |
+| [Dict](../../stdlib/Dict.taut) | `dictEmpty`、`dictGet`、`dictPut`、`dictUpdate`、`dictAlter`、`dictTake`、`dictHas`、`dictRemove`、`dictSize`、`dictToList`、`dictFold` | 文字列をキーとする表。キーを加えた順序を保つ。 |
+| [IntDict](../../stdlib/IntDict.taut) | `intDictEmpty`、`intDictGet`、`intDictPut`、`intDictUpdate`、`intDictAlter`、`intDictTake`、`intDictHas`、`intDictRemove`、`intDictSize`、`intDictToList`、`intDictFold` | `BigInt` をキーとする同じ表。 |
 | [Rc](../../stdlib/Rc.taut) | `share`, `Rc` | [所有権の検査](OWNERSHIP.md)で使う、共有する不変の値。それ以外の場面では 1 フィールドのレコード。 |
 | [Aggregate](../../stdlib/Aggregate.taut) | `summarize`, `combineSummary`, `sumByKey`, `frequencies`, `distinctStrings`, `groupByKey`, `mapIncrement` | 空の要約は None。グループ内の順序を保持する。文字列マップの検索は線形なので、キーの種類が少ない用途向き。 |
 | [Float](../../stdlib/Float.taut) | `floatOf`、`parseFloat`、`floatText`、`floatFixed`、`floatSqrt`、`floatAbs`、`floatFloor`、`floatCeiling`、`floatTruncate`、`floatIsNaN`、`floatBits` | ほかの言語と同じ 64 ビットの浮動小数点数。[浮動小数点数](#浮動小数点数)を参照。 |
@@ -101,7 +101,7 @@ def report(own names: String, own prices: List[BigInt]): String = {
 | `Option` | `Option`、`Result` | `map`、`flatMap`、`filter`、`zip`、`getOrElse`、`orElse`、`isSome`、`isNone`、`toResult(error)` |
 | `Result` | `Result` | `map`、`flatMap`、`mapErr`、`filterOr(test, error)`、`getOrElse`、`orElse`、`toOption`、`isOk`、`isErr` |
 | `Json` | `Json`、`JsonDecode` | `get(key)` と `encode`。値を読むための `field(key, read)`、`fieldOr(key, fallback, read)`、`onlyFields(keys)` |
-| `Dict`、`IntDict`、`StrMap` | 型と同じ名前 | `get`、`put`、`remove`、`contains`、`size`、`toList`。`Dict` と `IntDict` には `update`、`alter`、`take`、`StrMap` には `getOrElse`、`keys`、`values` もある。 |
+| `Dict`、`IntDict`、`StrMap` | 型と同じ名前 | `get`、`put`、`remove`、`contains`、`size`、`toList`。`Dict` と `IntDict` には `update`、`alter`、`take`、`foldLeft`、`StrMap` には `getOrElse`、`keys`、`values` もある。 |
 | `Array` | `Array` | `get`、`set`、`update`、`push`、`pop`、`foldLeft`、`sortWith`、`size`、`toList` |
 
 `first`、`last`、`get`、`find`、`max`、`min` は `Option` を返します。読み込みを忘れると、必要なモジュールがエラーに表示されます。[所有権の規則](OWNERSHIP.md)は元の関数と同じです。たとえば `xs.take(2)` は `xs` を使い切るので、後でも使うなら `xs.clone.take(2)` と書きます。
@@ -443,6 +443,7 @@ partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
 
 - `arrayGet` と `dictGet` は複製を返します。LLVM 出力では、要素を読むだけなら複製しません。`arrayUpdate` と `dictUpdate` は、複製せずに値を変えます。
 - `dictAlter(d, key, change)` は、キーを加えることも消すこともでき、結果も返します。`change` は古い値か None を受け取り、新しい値か None と、結果の組を返します。`dictTake` は値を取り除いて返します。
+- `arrayFold` と `dictFold` は、元の配列や辞書を残したまま、すべての要素をたどります。呼び出しの中に書いた関数なら、LLVM 出力が複製するのは、要素のうち関数が残す部分だけです。
 - `arraySort(a, (x: A, y: A) => ...)` には、`x` が `y` より前に来るかを返す関数を渡します。順序が同じ要素は、元の順のままです。
 - `tautic run`、C 出力、WebAssembly では、1 回の操作に大きさに比例する時間がかかります。
 - [Bytes](../../stdlib/Bytes.taut) も定義はリストですが、LLVM 出力と JAR では連続したメモリに置きます。

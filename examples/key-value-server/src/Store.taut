@@ -593,13 +593,8 @@ object Store {
     if (entry.until == 0) whole else writeCommand(whole, [textBytes("PEXPIREAT"), name, textBytes(s"${entry.until}")])
   }
 
-  def writeEntries(own out: Bytes, own entries: List[Pair[String, Entry]]): Bytes = {
-    entries match {
-      case [] => out
-      case Pair.Mk(key, entry) :: rest => writeEntries(writeEntry(out, key, entry), rest)
-    }
-  }
-
   /** The shortest log that leads to the entries. */
-  def shortLog(own entries: Dict[Entry]): Bytes = { writeEntries(bytesEmpty, dictToList(entries)) }
+  def shortLog(borrow entries: Dict[Entry]): Bytes = {
+    entries.foldLeft(bytesEmpty, (out: Bytes, key: String, entry: Entry) => writeEntry(out, key, entry))
+  }
 }

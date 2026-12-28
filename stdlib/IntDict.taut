@@ -106,6 +106,17 @@ object IntDict {
   @method(toList)
   def intDictToList[V](d: IntDict[V]): List[Pair[BigInt, V]] = { d.entries }
 
+  def foldNumbers[V, S](entries: List[Pair[BigInt, V]], state: S, step: S => BigInt => V => S): S = {
+    entries match {
+      case [] => state
+      case Pair.Mk(key, value) :: rest => foldNumbers[V, S](rest, step(state, key.clone, value.clone), step)
+    }
+  }
+
+  /** Combines all keys and values, starting with `state`, in the order in which the keys were added. */
+  @method(foldLeft)
+  def intDictFold[V, S](d: IntDict[V], state: S, step: S => BigInt => V => S): S = { foldNumbers[V, S](d.entries, state, step) }
+
   @simp
   property intDictGetEmpty[V](key: BigInt): intDictGet[V](intDictEmpty[V], key) === Option.None[V] = by { refl }
 

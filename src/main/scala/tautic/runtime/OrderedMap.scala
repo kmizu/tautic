@@ -26,10 +26,14 @@ final class OrderedMap[K, V] private (entries: HashMap[K, OrderedMap.Entry[V]], 
   }
 
   /** Combines the entries from the last to the first. */
-  def foldRight[S](state: S)(step: (K, V, S) => S): S = {
+  def foldRight[S](state: S)(step: (K, V, S) => S): S = sorted.foldRight(state) { case ((key, entry), rest) => step(key, entry.value, rest) }
+
+  def foldLeft[S](state: S)(step: (S, K, V) => S): S = sorted.foldLeft(state) { case (before, (key, entry)) => step(before, key, entry.value) }
+
+  private def sorted: Array[(K, Entry[V])] = {
     val sorted = entries.toArray[(K, Entry[V])]
     java.util.Arrays.sort(sorted, (a: (K, Entry[V]), b: (K, Entry[V])) => java.lang.Long.compare(a._2.position, b._2.position))
-    sorted.foldRight(state) { case ((key, entry), rest) => step(key, entry.value, rest) }
+    sorted
   }
 }
 

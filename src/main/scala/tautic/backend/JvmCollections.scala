@@ -71,6 +71,7 @@ private[backend] object JvmCollections {
          |    }""".stripMargin },
     "dictRemove" -> { case (_, List(d, k)) => s"$d.remove($k)" },
     "dictSize" -> { case (_, List(d)) => s"scala.BigInt($d.size)" },
+    "dictFold" -> { case (_, List(d, state, step)) => s"$d.foldLeft($state)((s, k, v) => $step(s)(k)(v))" },
     "dictToList" -> { case (List(t), List(d)) =>
       s"$d.foldRight(List.Nil[Pair[$key, $t]]())((k, v, rest: List[Pair[$key, $t]]) => List.Cons[Pair[$key, $t]](Pair[$key, $t](k, v), rest))" })
 
