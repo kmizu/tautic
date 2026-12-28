@@ -45,6 +45,17 @@ fn refute_fails_for_what_is_true_or_unknown() {
 }
 
 #[test]
+fn what_is_false_comes_with_its_counterexample() {
+    let property = "property wrong(x: BigInt): x === x + 1z = verify";
+    let postcondition = "def badInc(x: BigInt): BigInt ensures (r => (r < x) === true) = { x + 1z }";
+    for wrong in [property, postcondition] {
+        let (code, data) = error(&format!("{COUNTER}{wrong}"));
+        let data = data.expect(wrong).compact();
+        assert!(code == "E090" && data.contains(r#""status":"REFUTED","bindings":[{"name":"x","#), "{code} {data}");
+    }
+}
+
+#[test]
 fn queries_that_cannot_pass() {
     let cases = [
         ("step(Counter, monotone)", "E092"),

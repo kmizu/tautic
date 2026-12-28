@@ -4,7 +4,7 @@ Tautic's compiler is being rewritten in Rust, one part after the other. The comp
 
 - `kernel` checks the same declarations as the Scala kernel in `kernel/`, by the same rules.
 - `syntax` reads files, finds their imports and works out what each name means, like `src/main/scala/tautic/syntax`.
-- `elab` turns syntax trees into declarations for the kernel, like `src/main/scala/tautic/elab`. Tactics and the search for proofs are missing: every proof is `sorry` for now.
+- `elab` turns syntax trees into declarations for the kernel, like `src/main/scala/tautic/elab`. It has the decision procedures `arith`, `omega`, `ring` and `cc`. Other tactics and the search for proofs are missing: every proof is `sorry` for now.
 
 ## Layout
 
@@ -76,10 +76,34 @@ sbt "Test/runMain tautic.verify.SearchExport target/search/stdlib.jsonl $(echo s
 cargo run --release --manifest-path rust/Cargo.toml --bin tautic-search -- --times target/search/stdlib.jsonl
 ```
 
-Answers that need a proof by a tactic are only counted until tactics are ported. Intended differences:
+Intended differences:
 
 - Limits count steps and never time, so an answer does not depend on the computer. The export gives the Scala side more
   steps and time than the compiler does, because it computes arguments before they are needed.
-- `#eval` may take 1,000,000 steps, not 50,000, and its message says so.
+- `#eval` may take 1,000,000 steps, not 50,000.
 - A `let` before the goal keeps its value. The Scala search tries other values for it.
-- `sorry` is not evidence that a condition holds.
+
+## Comparing errors and answers
+
+`ErrorExport` checks programs with the Scala elaborator: files, copies of them with one mistake each, and all programs in the
+Scala tests. It writes the errors, or the answers of the directives in a program without errors. `tautic-elab --errors`
+checks the same programs. Codes, places, messages and hints have to be the same. The kernel in Rust has its own words, so
+only the codes and places of its errors are compared.
+
+```bash
+sbt "Test/runMain tautic.elab.ErrorExport target/errors/stdlib.trace 3 $(echo stdlib/*.taut)"
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-elab -- --errors target/errors/stdlib.trace
+```
+
+## Comparing the decision procedures
+
+`TacticExport` writes goals from the proofs in each file, wrong copies of them, and random ones, with what the Scala side
+proves. `tautic-elab --goals` tries them again. The kernel has to accept each proof, and it is an error if only the Scala
+side finds one.
+
+```bash
+sbt "Test/runMain tautic.tactic.TacticExport target/goals 1500 rust/elab/tests/Everything.taut"
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-elab -- --goals target/goals rust/elab/tests/Everything.taut
+```
+
+The number is how many random goals to make.

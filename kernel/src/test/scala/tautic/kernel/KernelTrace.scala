@@ -8,9 +8,10 @@ import scala.collection.mutable
  * Writes questions to the kernel together with its answers, for `rust/kernel` to answer again.
  * `rust/kernel/src/trace.rs` reads the format: records of variable-length integers, in which
  * strings, terms, declarations and environments are numbered in order of appearance.
- * Equal terms are written once. Names of bound variables are left out, because no answer may depend on them.
+ * Equal terms are written once. Names of bound variables are left out unless `names` is set, because no answer of the
+ * kernel may depend on them.
  */
-final class KernelTrace(out: OutputStream) {
+final class KernelTrace(out: OutputStream, names: Boolean = false) {
   private val strings = mutable.HashMap.empty[String, Int]
   private val terms = mutable.HashMap.empty[Vector[Long], Int]
   private val entries = new java.util.IdentityHashMap[AnyRef, Int]
@@ -45,7 +46,7 @@ final class KernelTrace(out: OutputStream) {
 
   private def list[A](xs: Iterable[A])(f: A => Seq[Long]): Seq[Long] = xs.size.toLong +: xs.toSeq.flatMap(f)
   private def termList(ts: Iterable[Term]): Seq[Long] = list(ts)(t => Seq(term(t)))
-  private def names(ns: Iterable[String]): Seq[Long] = list(ns.toSeq.sorted)(n => Seq(string(n)))
+  private def nameSet(ns: Iterable[String]): Seq[Long] = list(ns.toSeq.sorted)(n => Seq(string(n)))
 
   def term(t: Term): Long = {
     def witnesses(ws: List[ZFarkasTerm]) = list(ws)(w => Seq(term(w.hypProof), string(w.weight.toString)))
@@ -72,25 +73,37 @@ final class KernelTrace(out: OutputStream) {
       case Term.StrLit(s)           => Seq(17, string(s))
       case Term.StrOp(op, args)     => 18L +: op.ordinal.toLong +: termList(args)
     }
-    terms.getOrElseUpdate(key.toVector, { record(2, key); terms.size })
+    val plain = written(key)
+    val bound = if (!names) Nil else t match {
+      case Term.Pi(n, _, _)       => List(n)
+      case Term.Lam(n, _, _)      => List(n)
+      case Term.Let(n, _, _, _)   => List(n)
+      case Term.Fix(n, _, _, _)   => List(n)
+      case Term.Match(_, _, _, _, bs) => bs.flatMap(_.fieldNames)
+      case Term.MutualFix(ds, _)  => ds.map(_.name)
+      case _                      => Nil
+    }
+    if (bound.isEmpty) plain else written(Seq(19L, plain) ++ list(bound)(n => Seq(string(n))))
   }
+
+  private def written(key: Seq[Long]): Long = terms.getOrElseUpdate(key.toVector, { record(2, key); terms.size })
 
   private def inductive(d: IndEntry, axioms: Set[String]): Seq[Long] =
     (string(d.name) +: termList(d.params.map(_.ty))) ++ termList(d.indices.map(_.ty)) ++ (sort(d.sort) +:
       list(d.constructors)(c => (string(c.name) +: termList(c.fields.map(_.ty))) ++ termList(c.resultIndices) ++
         list(c.fieldIsProp)(p => Seq(bit(p))))) ++
-      (bit(d.isSubsingleton) +: names(d.block)) ++ names(d.containers) ++ names(axioms)
+      (bit(d.isSubsingleton) +: nameSet(d.block)) ++ nameSet(d.containers) ++ nameSet(axioms)
 
   private def definition(d: DefEntry): Seq[Long] =
     Seq(string(d.name), term(d.ty), term(d.body), bit(d.transparent), bit(d.isProperty), bit(d.isPartial), bit(d.groundOnly),
-      d.paramArity.toLong) ++ names(d.axiomsUsed)
+      d.paramArity.toLong) ++ nameSet(d.axiomsUsed)
 
   private def entry(env: KernelEnv, e: AnyRef): Long = {
     if (!entries.containsKey(e)) {
       record(3, e match {
         case d: DefEntry   => 0L +: definition(d)
         case d: IndEntry   => 1L +: inductive(d, env.collectAxioms(Term.Ind(d.name)))
-        case a: AxiomEntry => Seq(2, string(a.name), term(a.ty)) ++ names(env.collectAxioms(Term.Const(a.name)))
+        case a: AxiomEntry => Seq(2, string(a.name), term(a.ty)) ++ nameSet(env.collectAxioms(Term.Const(a.name)))
         case other         => sys.error(other.toString)
       })
       entries.put(e, entries.size)
@@ -163,6 +176,11 @@ final class KernelTrace(out: OutputStream) {
 
   def normalize(env: KernelEnv, ctx: LocalCtx, t: Term): Term =
     ask(6, env, scope(ctx) :+ term(t), Right(NbE.normalize(env, ctx, t)))(n => Seq(term(n))).toOption.get
+
+  /** Whether the decision procedure with this number proves `goal`. The environment is that of the file. */
+  def goal(procedure: Int, ctx: LocalCtx, goal: Term, run: => Boolean): Boolean =
+    try ask(7, KernelEnv.empty, (procedure.toLong +: scope(ctx)) :+ term(goal), Either.cond(run, (), KernelError("none", "")))(_ => Nil).isRight
+    catch { case _: (RuntimeException | StackOverflowError) => false }
 
   def close(): Unit = out.close()
 }

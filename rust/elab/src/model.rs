@@ -476,9 +476,9 @@ impl Elab {
         self.state(machine, t, ACTION_STEPS)
     }
 
-    fn holds(&mut self, predicate: Term, what: &str, state: Term, issues: &mut Issues) -> Option<bool> {
+    fn predicate_holds(&mut self, predicate: Term, what: &str, state: Term, issues: &mut Issues) -> Option<bool> {
         let t = self.app(predicate, state);
-        match self.compute(t, PREDICATE_STEPS).and_then(|v| self.truth(v, &mut Elab::convertible_sides)) {
+        match self.compute(t, PREDICATE_STEPS).and_then(|v| self.truth_of(v, &mut Elab::convertible_sides)) {
             Ok(None) => {
                 issues.add("predicate-undecidable", || format!("{what} at {}", self.show(state, EMPTY)));
                 None
@@ -526,16 +526,16 @@ impl Elab {
             let state = visits[at].state;
             states += 1;
             depth = visits[at].depth;
-            if self.holds(invariant, "Invariant", state, &mut issues) == Some(false) {
+            if self.predicate_holds(invariant, "Invariant", state, &mut issues) == Some(false) {
                 finding = Some((Status::Counterexample, at, format!("Invariant '{}' violated.", self.text(machine.invariant))));
                 break;
             }
             match mode {
-                Mode::Always(p) if self.holds(p, "Always predicate", state, &mut issues) == Some(false) => {
+                Mode::Always(p) if self.predicate_holds(p, "Always predicate", state, &mut issues) == Some(false) => {
                     finding = Some((Status::Counterexample, at, "Bounded 'always' property violated.".into()));
                     break;
                 }
-                Mode::Reach(p) if self.holds(p, "Reach predicate", state, &mut issues) == Some(true) => {
+                Mode::Reach(p) if self.predicate_holds(p, "Reach predicate", state, &mut issues) == Some(true) => {
                     finding = Some((Status::Witness, at, format!("Target state reached in {depth} step(s).")));
                     break;
                 }

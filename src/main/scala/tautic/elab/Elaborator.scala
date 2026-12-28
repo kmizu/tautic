@@ -1787,7 +1787,7 @@ object Elaborator {
           val output = env.kernelEnv.defs.get(name) match {
             case Some(defEntry) =>
               if (defEntry.axiomsUsed.isEmpty) s"'$name' is 100% axiom-free and kernel-verified!"
-              else s"'$name' depends on axiom(s): ${defEntry.axiomsUsed.mkString(", ")}"
+              else s"'$name' depends on axiom(s): ${defEntry.axiomsUsed.toList.sorted.mkString(", ")}"
             case None if env.kernelEnv.axioms.contains(name) => s"'$name' is an axiom"
             case None => return unknownTarget(env, name, span)
           }

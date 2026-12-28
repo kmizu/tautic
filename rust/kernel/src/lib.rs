@@ -7,7 +7,7 @@
 pub mod check;
 pub mod env;
 pub mod eval;
-mod farkas;
+pub mod farkas;
 mod positivity;
 mod termination;
 pub mod term;

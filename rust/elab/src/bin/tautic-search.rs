@@ -1,7 +1,7 @@
 //! `tautic-search [--times] ANSWERS` asks the questions of `SearchExport.scala` again: counterexamples of properties, the
 //! states of machines, and values. It tells where the answers differ from those of the Scala compiler in ANSWERS.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 use std::time::Instant;
 use tautic_elab::context::EMPTY;
@@ -22,17 +22,15 @@ fn main() {
         }
         files.last_mut().unwrap().1.insert(part(1), part(2));
     }
-    let (mut same, mut different, mut waiting, mut gave_up) = (0, 0, 0, 0);
+    let (mut same, mut different, mut gave_up) = (0, 0, 0);
     for (file, wanted) in &files {
         let start = Instant::now();
         let found = Elab::run(|e| answers(e, file, wanted));
         let time = start.elapsed().as_secs_f64() * 1e3;
-        for (question, answer, sorry) in &found {
+        for (question, answer) in &found {
             let expected = &wanted[question];
             if answer == expected {
                 same += 1;
-            } else if answer.contains("$sorry") || answer == "none" && (*sorry || expected.contains("Eq.Refl(")) {
-                waiting += 1;
             } else if expected.starts_with("Evaluation step limit exceeded") {
                 gave_up += 1;
             } else {
@@ -41,11 +39,6 @@ fn main() {
             }
         }
         for question in wanted.keys().filter(|q| found.iter().all(|f| f.0 != **q)) {
-            // Proofs make the copies of a property for a universe.
-            if question.contains('^') {
-                waiting += 1;
-                continue;
-            }
             different += 1;
             println!("{file}: Rust does not ask {question}");
         }
@@ -53,12 +46,12 @@ fn main() {
             println!("{file}: {} answers, {time:.1} ms", found.len());
         }
     }
-    println!("{same} equal answers, {different} different, {waiting} that need proofs by tactics, {gave_up} where Scala gave up");
+    println!("{same} equal answers, {different} different, {gave_up} where Scala gave up");
     std::process::exit((different > 0) as i32);
 }
 
-/// The answers to those of `wanted` that this environment can ask, and whether the question uses a proof that is `sorry`.
-fn answers(e: &mut Elab, file: &str, wanted: &HashMap<String, String>) -> Vec<(String, String, bool)> {
+/// The answers to those of `wanted` that this environment can ask.
+fn answers(e: &mut Elab, file: &str, wanted: &HashMap<String, String>) -> Vec<(String, String)> {
     e.files.paths = vec![".".into(), "stdlib".into()];
     e.now.skip_model_checks = true;
     for d in e.check_program(Path::new(file), None).err().unwrap_or_default() {
@@ -76,36 +69,20 @@ fn answers(e: &mut Elab, file: &str, wanted: &HashMap<String, String>) -> Vec<(S
                 let question = format!("{what} {text}");
                 let Some(goal) = goal.filter(|_| wanted.contains_key(&question)) else { continue };
                 let found = e.refuted(EMPTY, goal).expect("no limit");
-                let sorry = uses_sorry(e, goal);
-                all.push((question, found.map_or("none".into(), |c| format!("{c}\n{}", c.json().compact())), sorry));
+                all.push((question, found.map_or("none".into(), |c| format!("{c}\n{}", c.json().compact()))));
             }
         } else if wanted.contains_key(&format!("value {text}")) {
             let t = e.constant(name);
             let value = e.evaluate(t).map_or_else(|message| message, |v| e.show(v, EMPTY));
-            all.push((format!("value {text}"), value, false));
+            all.push((format!("value {text}"), value));
         }
     }
     let reports = e.env.reports.iter().enumerate();
-    all.extend(reports.map(|(i, r)| (format!("directive {i} {}", r.directive), r.output.clone(), false)));
+    all.extend(reports.map(|(i, r)| (format!("directive {i} {}", r.directive), r.output.clone())));
     for m in e.machines() {
         machine(e, m.name, &mut all);
     }
     all
-}
-
-fn uses_sorry(e: &Elab, goal: Term) -> bool {
-    let (mut seen, mut left) = (HashSet::new(), vec![goal]);
-    while let Some(t) = left.pop() {
-        if !seen.insert(t) {
-            continue;
-        }
-        match e.view(t) {
-            View::Const(sym::SORRY_PROP | sym::SORRY) => return true,
-            View::Const(n) => left.extend(e.def(n).map(|d| d.body)),
-            _ => e.k.terms.for_children(e.k.terms.node(t), |c, _| left.push(c)),
-        }
-    }
-    false
 }
 
 fn negated(e: &mut Elab, t: Term) -> Term {
@@ -146,7 +123,7 @@ fn predicates(e: &mut Elab, machine: Name, arity: u32) -> Vec<(String, Term)> {
     found
 }
 
-fn machine(e: &mut Elab, name: Name, all: &mut Vec<(String, String, bool)>) {
+fn machine(e: &mut Elab, name: Name, all: &mut Vec<(String, String)>) {
     let text = e.text(name).to_owned();
     let (one, two) = (predicates(e, name, 1), predicates(e, name, 2));
     let mut models = vec![("safety".to_owned(), model::Mode::Safety)];
@@ -171,7 +148,7 @@ fn machine(e: &mut Elab, name: Name, all: &mut Vec<(String, String, bool)>) {
                     answer
                 }
             };
-            all.push((format!("model {text} {what} {depth} {states} {tuples}"), answer, false));
+            all.push((format!("model {text} {what} {depth} {states} {tuples}"), answer));
         }
     }
     for (what, mode) in graphs {
@@ -179,7 +156,7 @@ fn machine(e: &mut Elab, name: Name, all: &mut Vec<(String, String, bool)>) {
             let answer = e.check_graph(Some(name), mode, depth, states);
             let answer = answer.map_or_else(|message| message, |r| format!("{}\n{}", r.human(), r.json().compact()));
             let shown = depth.map_or("all".into(), |d| d.to_string());
-            all.push((format!("graph {text} {what} {shown} {states}"), answer, false));
+            all.push((format!("graph {text} {what} {shown} {states}"), answer));
         }
     }
 }
