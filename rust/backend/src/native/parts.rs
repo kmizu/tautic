@@ -260,7 +260,7 @@ impl Function<'_> {
     /// What follows the words for the linker.
     fn plain(&self) -> &str {
         let mut rest = self.text.strip_prefix("define ").unwrap_or(self.text);
-        while let Some(next) = ["internal ", "linkonce_odr ", "hidden ", "dso_local "].iter().find_map(|w| rest.strip_prefix(w)) {
+        while let Some(next) = ["internal ", "linkonce_odr ", "weak_odr ", "hidden ", "dso_local "].iter().find_map(|w| rest.strip_prefix(w)) {
             rest = next;
         }
         rest
@@ -405,6 +405,8 @@ define i32 @main() {
         let other = ir.part(&[1], false);
         assert!(other.contains("define available_externally i32 @f() #0 {\n"), "{other}");
         assert_eq!(ir.functions[0].declaration(), "declare i32 @f() #0");
+        // The part of a runtime is read again.
+        assert_eq!(Ir::read(&first).functions[0].copy(), ir.functions[0].copy());
     }
 
     #[test]
