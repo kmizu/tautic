@@ -2,7 +2,7 @@ package tautic.lsp
 
 import scala.collection.mutable
 import tautic.syntax.*
-import tautic.util.{Pos, Span}
+import tautic.util.Span
 
 private[lsp] final case class Definition(name: String, span: Span) {
   def file: String = span.file
@@ -17,7 +17,10 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], val decls: L
   // Interpolated expressions whose names have no known position.
   private val opaque = mutable.ListBuffer.empty[String]
   private val tokens = source.toVector.flatMap(m => m.names.resolve(m.editorTokens).flatMap(t => t.kind match {
-    case TokenKind.InterpStr(_) => t +: m.names.resolve(interpolated(m, t.span))
+    case TokenKind.InterpStr(_) =>
+      val (names, unplaced) = m.interpolated(t.span)
+      opaque ++= unplaced
+      t +: m.names.resolve(names)
     case _ => Vector(t)
   }))
 
@@ -50,35 +53,6 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], val decls: L
     })
   }
 
-  /** The names in the `${...}` parts of a string, at their place in the file. */
-  private def interpolated(module: ModuleSurface, whole: Span): Vector[Token] = {
-    val text = module.spelling(whole)
-    val found = Vector.newBuilder[Token]
-    var i = 0
-    while (i < text.length) {
-      if (text.startsWith("$$", i) || text(i) == '\\') i += 2
-      else if (text.startsWith("${", i)) {
-        var depth = 1
-        var j = i + 2
-        while (j < text.length && depth > 0) {
-          if (text(j) == '{') depth += 1 else if (text(j) == '}') depth -= 1
-          j += 1
-        }
-        val inner = text.slice(i + 2, j - 1)
-        val (line, col, offset) = (whole.start.line, whole.start.col + i + 2, whole.start.offset + i + 2)
-        def at(p: Pos) = Pos(line, col + p.offset, offset + p.offset)
-        // Escapes, line breaks and binders do not fit this simple mapping.
-        val simple = !text.take(j).exists(_ == '\n') && !inner.contains('\\') && !inner.contains("=>")
-        Lexer.tokenize(whole.file, inner).toOption.filter(_ => simple) match {
-          case Some(ts) => found ++= ts.filterNot(_.kind == TokenKind.Eof)
-            .map(t => t.copy(span = Span(whole.file, at(t.span.start), at(t.span.end))))
-          case None => opaque += inner
-        }
-        i = j
-      } else i += 1
-    }
-    found.result()
-  }
   private val local = mutable.Map.empty[String, List[Span]]
   private val renamable = mutable.Set.empty[Span]
   // Declarations of other files have their global names here.

@@ -226,6 +226,7 @@ object Elaborator {
         initialEnv.log.foreach(log => errors.foreach(log.add))
         errors.head
       }
+      for (log <- initialEnv.log) surface.warnings.foreach(log.warn)
       parsed.flatMap { decls =>
         initialEnv.onSource.foreach(_(surface, decls))
         // The caller keeps the operators and paths of the file, for later expressions.

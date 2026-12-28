@@ -11,11 +11,19 @@ import scala.util.control.NonFatal
 private[syntax] final case class StandardNames(directory: Path, names: Set[String]) {
   private lazy val modules: Set[String] = Files.sources(directory).map((p, _) => SurfaceModules.stem(p.toString)).toSet
 
+  /** The spellings before a rename, with the present names. They still work outside the library, with the warning `W002`. */
+  lazy val former: Map[String, String] = names.iterator.flatMap(n => StandardNames.before(n).map(_ -> n)).toMap -- names
+  lazy val formerModules: Map[String, String] = modules.iterator.flatMap(n => StandardNames.before(n).map(_ -> n)).toMap -- modules
+
   /** The name of a project's module in the whole build. The library's module of the same name stays available to the library. */
   def module(name: String): String = if (modules(name)) LocalNames.owned(name) else name
 }
 
 private[syntax] object StandardNames {
+  /** `BigUInt` was called `Nat` up to version 0.1.12, also inside the names of functions. */
+  private def before(name: String): Option[String] =
+    Option(name.replace("BigUInt", "Nat").replace("bigUInt", "nat")).filter(_ != name)
+
   /** The types behind literals, `if`, `===` and the logical operators. A module that declares one
     * replaces that part of the library, so all its names are used as written.
     */
