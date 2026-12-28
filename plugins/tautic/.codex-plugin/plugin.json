@@ -5,8 +5,8 @@
   "author": {
     "name": "kmizu"
   },
-  "homepage": "https://github.com/kmizu/tautic",
-  "repository": "https://github.com/kmizu/tautic",
+  "homepage": "https://github.com/tautic-lang/tautic",
+  "repository": "https://github.com/tautic-lang/tautic",
   "keywords": [
     "tautic",
     "verification",
@@ -23,7 +23,7 @@
     "capabilities": [
       "Read"
     ],
-    "websiteURL": "https://github.com/kmizu/tautic"
+    "websiteURL": "https://github.com/tautic-lang/tautic"
   },
   "license": "MIT"
 }

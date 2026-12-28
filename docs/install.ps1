@@ -1,6 +1,6 @@
 # Install Tautic for the current user. Nothing else has to be installed first.
 #
-#   irm https://kmizu.github.io/tautic/install.ps1 | iex
+#   irm https://tautic-lang.github.io/tautic/install.ps1 | iex
 #
 # Settings are environment variables, because `iex` cannot pass arguments:
 #   TAUTIC_VERSION         install this release instead of the latest one
@@ -18,7 +18,7 @@
   [Net.ServicePointManager]::SecurityProtocol =
     [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-  $releases = if ($env:TAUTIC_RELEASES) { $env:TAUTIC_RELEASES } else { 'https://github.com/kmizu/tautic/releases' }
+  $releases = if ($env:TAUTIC_RELEASES) { $env:TAUTIC_RELEASES } else { 'https://github.com/tautic-lang/tautic/releases' }
   $root = if ($env:TAUTIC_HOME) { $env:TAUTIC_HOME } else { Join-Path $env:USERPROFILE '.tautic' }
   if (-not [IO.Path]::IsPathRooted($root)) { throw 'TAUTIC_HOME must be an absolute path' }
   if (-not [Environment]::Is64BitOperatingSystem) { throw 'Tautic needs 64-bit Windows' }

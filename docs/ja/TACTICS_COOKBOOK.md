@@ -175,7 +175,7 @@ property totalOrder(a: BigUInt, b: BigUInt): (ble(a, b) === true) or (ble(b, a) 
 
 ## パターン 7: タクティクを 1 つずつ試す実例集
 
-以下の証明はすべて [`examples/TacticGallery.taut`](https://github.com/kmizu/tautic/blob/main/examples/TacticGallery.taut) からそのまま引用しています。このファイルはテストスイートで公理 0 として検証されます（`sbt "run check examples/TacticGallery.taut --strict"`）。各証明の上のコメントに、そのタクティクが裏でどんな通常のプログラムを組み立てているかを書いています。
+以下の証明はすべて [`examples/TacticGallery.taut`](https://github.com/tautic-lang/tautic/blob/main/examples/TacticGallery.taut) からそのまま引用しています。このファイルはテストスイートで公理 0 として検証されます（`sbt "run check examples/TacticGallery.taut --strict"`）。各証明の上のコメントに、そのタクティクが裏でどんな通常のプログラムを組み立てているかを書いています。
 
 ### 論理はプログラミング: `intros`, `obtain`, `left`, `split`, `exists`
 

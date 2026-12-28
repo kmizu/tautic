@@ -301,4 +301,4 @@ Tautic は検証器だけでなく、そのまま実行できる実用プログ�
 # 出力: Hello, Alice! Total = $1320
 ```
 
-詳細は [examples/HelloApp.taut](https://github.com/kmizu/tautic/blob/main/examples/HelloApp.taut)、[stdlib/String.taut](https://github.com/kmizu/tautic/blob/main/stdlib/String.taut)、[stdlib/AppIO.taut](https://github.com/kmizu/tautic/blob/main/stdlib/AppIO.taut) を参照してください。
+詳細は [examples/HelloApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/HelloApp.taut)、[stdlib/String.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/String.taut)、[stdlib/AppIO.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/AppIO.taut) を参照してください。

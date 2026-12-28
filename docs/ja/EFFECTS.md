@@ -101,7 +101,7 @@ property saveAndLoadRoundTripVerified:
 # Hello, Alice!
 ```
 
-完全なサンプルは [examples/VerifiedEffects.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedEffects.taut) を参照してください。
+完全なサンプルは [examples/VerifiedEffects.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedEffects.taut) を参照してください。
 
 ## 5. 失敗を含む契約
 

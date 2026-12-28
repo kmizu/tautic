@@ -1,6 +1,6 @@
 # Mathematical proofs for Lean users
 
-[Open Mathematics.taut in the Playground](https://kmizu.github.io/tautic/playground/?file=examples/Mathematics.taut). Select a proof step to see the goal before and after it. The examples work over arbitrary inputs. No external prover or Lean installation is required.
+[Open Mathematics.taut in the Playground](https://tautic-lang.github.io/tautic/playground/?file=examples/Mathematics.taut). Select a proof step to see the goal before and after it. The examples work over arbitrary inputs. No external prover or Lean installation is required.
 
 ## Construct a quotient
 
@@ -18,7 +18,7 @@ Try changing 6 to 7. The final equality no longer matches. At n = 1 the product 
 
 ## Diagonalization
 
-[Diagonal.taut](https://kmizu.github.io/tautic/playground/?file=stdlib/Diagonal.taut) has two formulations. In `lawvere`, suppose every function from A to B occurs as a row of a table, pointwise. For an endomorphism f of B, choose a row a representing the function x ↦ f(rows(x,x)). Reading column a gives a fixed point. Take B = Bool and f = notBool to rule out any enumeration of binary sequences. See `uncountableCantorSpace` in the example.
+[Diagonal.taut](https://tautic-lang.github.io/tautic/playground/?file=stdlib/Diagonal.taut) has two formulations. In `lawvere`, suppose every function from A to B occurs as a row of a table, pointwise. For an endomorphism f of B, choose a row a representing the function x ↦ f(rows(x,x)). Reading column a gives a fixed point. Take B = Bool and f = notBool to rule out any enumeration of binary sequences. See `uncountableCantorSpace` in the example.
 
 In `cantor`, a subset is a predicate A → Prop. Agreement means implication in both directions at every input. The predicate x ↦ ¬rows(x,x) differs from each row at its own index. This constructive proof needs neither excluded middle nor function or propositional extensionality.
 
@@ -26,10 +26,10 @@ In `cantor`, a subset is a predicate A → Prop. Agreement means implication in 
 
 | Lean notation or idea | Tautic |
 | --- | --- |
-| `Finset.range n` with a sum in ℕ | [sumRange(f, n)](https://kmizu.github.io/tautic/playground/?file=stdlib/FiniteSum.taut) includes 0 and excludes n |
+| `Finset.range n` with a sum in ℕ | [sumRange(f, n)](https://tautic-lang.github.io/tautic/playground/?file=stdlib/FiniteSum.taut) includes 0 and excludes n |
 | `∑` distributes over addition and scalar multiplication | `sumRangeAdd`, `sumRangeScale` |
 | Telescoping sums | `sumRangeSteps` sums increments from a supplied recurrence |
-| `d ∣ n` | [d divides n](https://kmizu.github.io/tautic/playground/?file=stdlib/Divisibility.taut) means ∃ k, n = d * k |
+| `d ∣ n` | [d divides n](https://tautic-lang.github.io/tautic/playground/?file=stdlib/Divisibility.taut) means ∃ k, n = d * k |
 | `obtain ⟨k, hk⟩ := h` | `obtain(k, hk) = h` |
 | `rw [ih]` | `rewrite(ih)` |
 | Polynomial identities over ℕ | `arith` after explicit rewrites |
@@ -40,7 +40,7 @@ From a checkout, run `bin/tautic check examples/Mathematics.taut --strict --tota
 
 ## From monoids to fields
 
-[Algebra.taut](https://kmizu.github.io/tautic/playground/?file=stdlib/Algebra.taut) uses unbundled laws. Fix a carrier A, specify the operations and pass a proof of the laws. The same carrier may have several monoids. The additive group of a ring is commutative. Multiplication has an identity and need not commute until CommRing. A field also requires distinct zero and one and a reciprocal law for nonzero elements only. No law fixes the reciprocal of zero.
+[Algebra.taut](https://tautic-lang.github.io/tautic/playground/?file=stdlib/Algebra.taut) uses unbundled laws. Fix a carrier A, specify the operations and pass a proof of the laws. The same carrier may have several monoids. The additive group of a ring is commutative. Multiplication has an identity and need not commute until CommRing. A field also requires distinct zero and one and a reciprocal law for nonzero elements only. No law fixes the reciprocal of zero.
 
 ```text
 Monoid ── Group ── AbelianGroup ──┐ addition
@@ -50,7 +50,7 @@ Monoid ────────────────────────�
 
 Both distributive laws connect the two operations. Follow `fieldZeroProduct` back to `fieldCancel` and `ringMulZero`. The former uses cancellation with a supplied left inverse in a monoid. The latter uses cancellation in the additive group. The hypothesis that the first factor is nonzero allows this argument without excluded middle.
 
-[BinaryField.taut](https://kmizu.github.io/tautic/playground/?file=examples/BinaryField.taut) constructs the two-element field with XOR and AND. Its final proof specializes the abstract zero-product lemma. Try changing the else branch of XOR to x. The identity law fails before the field can be constructed.
+[BinaryField.taut](https://tautic-lang.github.io/tautic/playground/?file=examples/BinaryField.taut) constructs the two-element field with XOR and AND. Its final proof specializes the abstract zero-product lemma. Try changing the else branch of XOR to x. The identity law fails before the field can be constructed.
 
 ## Rings and `ring`
 
@@ -107,6 +107,6 @@ A quotient makes related values equal. State the relation as a `Setoid`:
 
 ## Reading a proof tree
 
-In the Playground or VS Code InfoView, select `split` in `swapProof` in [Welcome.taut](https://kmizu.github.io/tautic/playground/?file=Welcome.taut&step=6). Read upwards from the conclusion to the two premises. Select a formula to jump to its tactic. The arrows step within a proof and After shows the resulting state. Zoom or expand the diagram to inspect longer formulas. Brackets show new local assumptions. A check marks a tactic already passed at the cursor, not certification of the whole theorem. Failed and provisional steps are marked separately.
+In the Playground or VS Code InfoView, select `split` in `swapProof` in [Welcome.taut](https://tautic-lang.github.io/tautic/playground/?file=Welcome.taut&step=6). Read upwards from the conclusion to the two premises. Select a formula to jump to its tactic. The arrows step within a proof and After shows the resulting state. Zoom or expand the diagram to inspect longer formulas. Brackets show new local assumptions. A check marks a tactic already passed at the cursor, not certification of the whole theorem. Failed and provisional steps are marked separately.
 
 These are tactic derivations. A composite tactic such as `arith` appears as one inference. The full kernel proof term is not expanded. Zed and other LSP clients get the immediate inference on hover.

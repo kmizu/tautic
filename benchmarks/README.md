@@ -14,7 +14,7 @@ python3 benchmarks/run.py --guard              # fail if Tautic got much slower 
 
 Every pull request runs `--guard`. It builds the programs with the compiler of the pull request and with the one before it, and measures both on the same machine. It fails if one program needs more than 1.3 times the CPU time or 1.2 times the memory. Programs whose executable did not change are not measured. If a loss is intended, measure with `--write` and commit the new results: then losses of single programs are only printed.
 
-Many small losses would pass this comparison. So `--guard` also compares the mean of all programs, relative to Go and Rust, with `results.json`: at most 1.25 times for time and 1.1 times for memory. It uses only the mean, because the ratio of a single program depends on the processor. One machine in CI showed 2.3 times the recorded ratio for `listpipe` on a commit that only added TLS servers. Memory is compared with Rust alone, because the peak of a Go program depends on when its collector runs.
+Many small losses would pass this comparison. So `--guard` also compares the mean of all programs, relative to Go and Rust, with `results.json`: at most 1.25 times for time and 1.1 times for memory. It uses only the mean, because the ratio of a single program depends on the processor. One machine in CI showed 2.3 times the recorded ratio for `listpipe` on a commit that only added TLS servers. Memory is compared with Rust alone, because the peak of a Go program depends on when its collector runs. The mean cannot fail a change whose executables are all the same as before.
 
 It needs Python 3.9, JDK 25, clang 15, Go 1.22 and Rust 1.85, or later versions of them, on Linux or macOS. Cargo downloads `num-bigint` for the factorial program.
 
@@ -56,8 +56,8 @@ Time relative to Go and Rust, geometric mean of the same sixteen tasks:
 | Compiler | Go | Rust | Go, usual | Rust, usual |
 |---|--:|--:|--:|--:|
 | `25c25ab`, first LLVM output | 3.01× | 4.14× | 11.37× | 14.76× |
-| `01f2a72`, own allocator, reuse of nodes ([#11](https://github.com/kmizu/tautic/pull/11)) | 1.02× | 1.42× | 3.86× | 5.18× |
-| Arrays and dictionaries ([#14](https://github.com/kmizu/tautic/pull/14)) | 0.98× | 1.36× | 1.92× | 2.60× |
+| `01f2a72`, own allocator, reuse of nodes ([#11](https://github.com/tautic-lang/tautic/pull/11)) | 1.02× | 1.42× | 3.86× | 5.18× |
+| Arrays and dictionaries ([#14](https://github.com/tautic-lang/tautic/pull/14)) | 0.98× | 1.36× | 1.92× | 2.60× |
 | Plain 64-bit integers, sorting of arrays, `IntDict` | 0.85× | 1.15× | 1.16× | 1.46× |
 
 The first row is a median of five runs, the others the fastest of ten. Tautic had no separate usual versions before arrays were added. One of them, `listpipe`, is a plain loop that needs no new feature. Without it, the usual columns of that row would be 2.36× and 3.19×.
