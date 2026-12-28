@@ -44,7 +44,11 @@ use tautic_elab::obj;
 use tautic_syntax::names::OWN;
 use tautic_syntax::source::Source;
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// A release sets its own.
+pub const VERSION: &str = match option_env!("TAUTIC_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
 
 /// Prints text with the names as the source spells them. A reader that has gone away is no error.
 fn put(text: &str) {

@@ -45,7 +45,7 @@ target() {
     arch=arm64
   fi
   if [ "$os" = linux ] && [ -n "$(find /lib -maxdepth 1 -name 'ld-musl-*' 2>/dev/null)" ]; then
-    fail 'the bundled Java needs glibc, but this system uses musl (Alpine). Install JDK 25 and use tautic-cli from the releases page'
+    fail 'the package needs glibc, but this system uses musl (Alpine)'
   fi
   echo "$os-$arch"
 }

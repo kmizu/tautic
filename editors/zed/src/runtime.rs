@@ -7,23 +7,19 @@ fn present(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0)
 }
 
-fn complete(root: &Path, version: &str) -> bool {
-    let lib = root.join("lib");
-    present(&lib.join(format!("tautic_3-{version}.jar")))
-        && present(&lib.join(format!("tautic-kernel_3-{version}.jar")))
-        && present(&root.join("stdlib/Prelude.taut"))
-        && fs::read_dir(lib).is_ok_and(|entries| {
-            entries.flatten().any(|e| {
-                let name = e.file_name();
-                let name = name.to_string_lossy();
-                name.starts_with("scala-library-") && name.ends_with(".jar") && present(&e.path())
-            })
-        })
+/// The compiler in an unpacked release.
+pub fn program(root: &Path) -> PathBuf {
+    let windows = root.join("bin/tautic.exe");
+    if windows.is_file() { windows } else { root.join("bin/tautic") }
+}
+
+fn complete(root: &Path) -> bool {
+    [program(root), root.join("stdlib/Prelude.taut"), root.join("stdlib.image")].iter().all(|p| present(p))
 }
 
 fn ready(root: &Path, version: &str) -> bool {
     fs::read_to_string(root.join(".ready")).is_ok_and(|s| s.trim() == version)
-        && complete(root, version)
+        && complete(root)
 }
 
 // Keep the existing installation until the replacement has passed validation.
@@ -43,7 +39,7 @@ pub fn ensure(
     }
     download(&staging)?;
     let source = staging.join(format!("tautic-{version}"));
-    if !complete(&source, version) {
+    if !complete(&source) {
         return Err(format!(
             "Incomplete Tautic {version} download. Restart the language server to retry."
         ));
@@ -71,21 +67,19 @@ mod tests {
     #[ignore = "requires an unpacked release CLI"]
     fn release_layout() {
         let root = std::env::var_os("TAUTIC_TEST_CLI").expect("unpacked CLI directory");
-        let version = std::env::var("VERSION").expect("release version");
         assert!(
-            complete(Path::new(&root), &version),
+            complete(Path::new(&root)),
             "missing runtime files in {root:?}"
         );
     }
 
     fn install(staging: &Path) -> Result<(), String> {
         let root = staging.join("tautic-1");
-        fs::create_dir_all(root.join("lib")).unwrap();
+        fs::create_dir_all(root.join("bin")).unwrap();
         fs::create_dir_all(root.join("stdlib")).unwrap();
         for file in [
-            "lib/tautic_3-1.jar",
-            "lib/tautic-kernel_3-1.jar",
-            "lib/scala-library-3.jar",
+            "bin/tautic",
+            "stdlib.image",
             "stdlib/Prelude.taut",
         ] {
             fs::write(root.join(file), "ok").unwrap();
@@ -105,14 +99,13 @@ mod tests {
         ));
         let cache = ensure(&base, "1", install).unwrap();
         ensure(&base, "1", |_| panic!("unexpected download")).unwrap();
-        fs::remove_file(cache.join("lib/tautic_3-1.jar")).unwrap();
+        fs::remove_file(cache.join("bin/tautic")).unwrap();
         assert!(ensure(&base, "1", |_| Err("offline".into())).is_err());
         assert!(ensure(&base, "1", |_| Ok(())).is_err());
         assert!(cache.join("stdlib/Prelude.taut").exists());
         ensure(&base, "1", install).unwrap();
         for file in [
-            "lib/tautic-kernel_3-1.jar",
-            "lib/scala-library-3.jar",
+            "stdlib.image",
             "stdlib/Prelude.taut",
             ".ready",
         ] {

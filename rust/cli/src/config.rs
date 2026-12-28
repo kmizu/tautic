@@ -87,13 +87,18 @@ pub fn read(path: &Path) -> std::io::Result<String> {
     std::fs::read_to_string(path).map_err(|e| std::io::Error::new(e.kind(), format!("{}: {e}", path.display())))
 }
 
-/// The directory of TAUTIC_STDLIB, if it is set.
+/// The directory of TAUTIC_STDLIB, or else the library of the installation, which has the program in `bin`.
 pub fn stdlib_variable() -> Option<PathBuf> {
-    let value = std::env::var("TAUTIC_STDLIB").ok()?;
-    Some(value.trim()).filter(|v| !v.is_empty()).map(PathBuf::from)
+    let value = std::env::var("TAUTIC_STDLIB").unwrap_or_default();
+    if !value.trim().is_empty() {
+        return Some(value.trim().into());
+    }
+    let program = std::env::current_exe().and_then(|p| p.canonicalize()).ok()?;
+    let bin = program.parent().filter(|d| d.ends_with("bin"))?;
+    Some(bin.with_file_name("stdlib")).filter(|d| d.is_dir())
 }
 
-/// Where modules are: in the explicit library, that of TAUTIC_STDLIB, the project, the working directory, `extra`, and
+/// Where modules are: in the explicit library, that of TAUTIC_STDLIB or the installation, the project, the working directory, `extra`, and
 /// beside the running program.
 pub fn search_paths(project: &Path, stdlib: Option<&Path>, extra: &[PathBuf]) -> Vec<PathBuf> {
     let mut all: Vec<PathBuf> = stdlib.map(Path::to_owned).into_iter().chain(stdlib_variable()).collect();

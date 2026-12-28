@@ -1,4 +1,5 @@
 mod runtime;
+use runtime::program;
 use std::{env, path::Path};
 use zed::settings::LspSettings;
 use zed_extension_api as zed;
@@ -30,38 +31,29 @@ impl zed::Extension for Tautic {
             });
         }
 
-        let java = worktree
-            .which("java")
-            .or_else(|| worktree.which("java.exe"))
-            .ok_or("Install JDK 25 on PATH and restart Zed")?;
         let version = option_env!("TAUTIC_CLI_VERSION").unwrap_or("0.1.12");
         let cache = runtime::ensure(Path::new(""), version, |staging| {
             zed::set_language_server_installation_status(
                 id,
                 &zed::LanguageServerInstallationStatus::Downloading,
             );
-            let url = format!("https://github.com/tautic-lang/tautic/releases/download/v{version}/tautic-cli-{version}.zip");
-            zed::download_file(
-                &url,
-                &staging.to_string_lossy(),
-                zed::DownloadedFileType::Zip,
-            )
+            let (os, arch) = zed::current_platform();
+            let (package, kind) = match (os, arch) {
+                // Windows on Arm runs the x64 package under emulation.
+                (zed::Os::Windows, _) => ("windows-x64.zip", zed::DownloadedFileType::Zip),
+                (zed::Os::Mac, zed::Architecture::Aarch64) => ("macos-arm64.tar.gz", zed::DownloadedFileType::GzipTar),
+                (zed::Os::Mac, _) => ("macos-x64.tar.gz", zed::DownloadedFileType::GzipTar),
+                (zed::Os::Linux, zed::Architecture::Aarch64) => ("linux-arm64.tar.gz", zed::DownloadedFileType::GzipTar),
+                (zed::Os::Linux, _) => ("linux-x64.tar.gz", zed::DownloadedFileType::GzipTar),
+            };
+            let url = format!("https://github.com/tautic-lang/tautic/releases/download/v{version}/tautic-{version}-{package}");
+            zed::download_file(&url, &staging.to_string_lossy(), kind)
         })?;
         let root = env::current_dir().map_err(|e| e.to_string())?.join(cache);
         Ok(zed::Command {
-            command: java,
-            args: vec![
-                "-Dstdout.encoding=UTF-8".into(),
-                "-Dstderr.encoding=UTF-8".into(),
-                "-cp".into(),
-                root.join("lib/*").to_string_lossy().into_owned(),
-                "tautic.Main".into(),
-                "lsp".into(),
-            ],
-            env: vec![(
-                "TAUTIC_STDLIB".into(),
-                root.join("stdlib").to_string_lossy().into_owned(),
-            )],
+            command: program(&root).to_string_lossy().into_owned(),
+            args: vec!["lsp".into()],
+            env: Default::default(),
         })
     }
 }

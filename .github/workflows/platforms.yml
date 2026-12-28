@@ -42,7 +42,11 @@ jobs:
         run: sbt -batch test
 
   rust:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
       run:
@@ -61,5 +65,5 @@ jobs:
           rust/target/release/tautic verify-project examples --strict --classical
           rust/target/release/tautic run examples/HelloApp.taut
           rust/target/release/tautic compile examples/HelloApp.taut -o target/hello
-          target/hello.exe
+          target/hello
           rust/target/release/tautic test examples/StockCheck.taut

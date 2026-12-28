@@ -55,10 +55,11 @@
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $staging)
     $unpacked = Join-Path $staging "tautic-$version"
-    # ZIP stores local times. Java only uses its cached classes if the JAR files have the original time.
+    # Releases up to 0.1.12 contain Java. It only uses its cached classes if the JAR files have the original time.
     Get-ChildItem (Join-Path $unpacked 'lib\*.jar') |
       ForEach-Object { $_.LastWriteTimeUtc = [DateTime]::new(2000, 1, 1, 0, 0, 0, [DateTimeKind]::Utc) }
-    [void](& (Join-Path $unpacked 'bin\tautic.cmd') version)
+    $program = if (Test-Path (Join-Path $unpacked 'bin\tautic.exe')) { 'tautic.exe' } else { 'tautic.cmd' }
+    [void](& (Join-Path $unpacked "bin\$program") version)
     if ($LASTEXITCODE) { throw 'The downloaded Tautic does not start on this system' }
 
     $installed = Join-Path $versions $version
@@ -73,7 +74,7 @@
   }
 
   # The path is relative, so that the file stays ASCII whatever the user name is.
-  $launcher = "@`"%~dp0..\versions\$version\bin\tautic.cmd`" %*`r`n"
+  $launcher = "@`"%~dp0..\versions\$version\bin\$program`" %*`r`n"
   [IO.File]::WriteAllText((Join-Path $bin 'tautic.cmd'), $launcher, [Text.Encoding]::ASCII)
   # An editor may still be running the previous version. The next update removes it.
   Get-ChildItem $versions -Directory -Force | Where-Object { $_.Name -ne $version } |

@@ -1,4 +1,4 @@
-"""Run the one-command installer against dist/ on a machine without Java.
+"""Run the one-command installer against dist/, as on a new machine.
 
 Serves dist/ with the layout of GitHub releases. On GitHub Actions for Windows it
 also checks the user PATH in the registry, so do not set GITHUB_ACTIONS locally.
@@ -16,8 +16,6 @@ import sys
 import tempfile
 import threading
 import time
-
-from cached_classes import check_cached_classes
 
 version = os.environ["VERSION"]
 windows = os.name == "nt"
@@ -44,7 +42,7 @@ def ask(port, data, size):
 
 
 def stop(process):
-    # The launcher for Windows is a batch file, so Java is a child of the process.
+    # The launcher for Windows is a batch file, so Tautic is a child of the process.
     if windows:
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], check=True)
     else:
@@ -52,8 +50,8 @@ def stop(process):
     process.wait()
 
 
-# A space and non-ASCII letters, as in many real user names. On Windows, java accepts
-# only paths in the system code page, which is Western European on GitHub's machines.
+# A space and non-ASCII letters, as in many real user names. Batch files on Windows only
+# have the letters of the system code page, which is Western European on GitHub's machines.
 user = "Zoë" if windows else "太郎"
 with tempfile.TemporaryDirectory(prefix=f"Tautic {user} ", ignore_cleanup_errors=True) as tmp:
     tmp = Path(tmp)
@@ -68,7 +66,7 @@ with tempfile.TemporaryDirectory(prefix=f"Tautic {user} ", ignore_cleanup_errors
 
     home = tmp / "home"
     home.mkdir()
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("JAVA", "_JAVA", "TAUTIC"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("TAUTIC")}
     env["TAUTIC_RELEASES"] = f"http://127.0.0.1:{server.server_port}"
     env["no_proxy"] = env["NO_PROXY"] = "127.0.0.1"
     if windows:
@@ -89,20 +87,10 @@ with tempfile.TemporaryDirectory(prefix=f"Tautic {user} ", ignore_cleanup_errors
         env["HOME"] = str(home)
         env["SHELL"] = "/bin/bash"
         env.pop("ZDOTDIR", None)
-        # /usr/bin itself may contain java. Expose the other tools through links.
-        tools = tmp / "tools"
-        tools.mkdir()
-        for folder in ("/usr/bin", "/bin", "/usr/sbin", "/sbin"):
-            for tool in Path(folder).iterdir():
-                link = tools / tool.name
-                if tool.name not in ("java", "javac", "jar") and not os.path.lexists(link):
-                    link.symlink_to(tool)
-        path = [str(tools)]
+        path = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
         install = ["/bin/sh", str(repo / "docs/install.sh")]
         cli = root / "bin/tautic"
     env["PATH"] = os.pathsep.join(path)
-    if shutil.which("java", path=env["PATH"]):
-        raise RuntimeError("java is still on PATH")
 
     def run(*args, cwd=tmp, fails=False, env=env):
         result = subprocess.run([str(a) for a in args], cwd=cwd, env=env, encoding="utf8",
@@ -146,10 +134,10 @@ with tempfile.TemporaryDirectory(prefix=f"Tautic {user} ", ignore_cleanup_errors
             raise RuntimeError(found)
 
     health = json.loads(run(cli, "doctor", "--json"))
-    java = next(c for c in health["checks"] if c["name"] == "java")
-    if not health["ok"] or health["version"] != version or "runtime" not in java["detail"]:
+    library = next(c for c in health["checks"] if c["name"] == "stdlib")
+    installed = root / "versions" / version / "stdlib/Prelude.taut"
+    if not health["ok"] or health["version"] != version or not installed.samefile(library["detail"]):
         raise RuntimeError(health)
-    check_cached_classes(root / "versions" / version)
     run(cli, "init", "hello")
     app = tmp / "hello"
     if run(cli, "run", cwd=app) != "Total: 5000":

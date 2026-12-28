@@ -16,7 +16,7 @@ function invocation(path, file, mode = 'lsp', output) {
   const windows = process.platform === 'win32';
   const paths = require('node:path');
   const fs = require('node:fs');
-  let cli = path || (windows ? onPath('tautic.cmd') || onPath('tautic.exe') : onPath('tautic'));
+  let cli = path || (windows ? onPath('tautic.exe') || onPath('tautic.cmd') : onPath('tautic'));
   if (!cli) {
     // Editors started from the desktop do not see PATH changes made in shell profiles.
     const home = process.env.TAUTIC_HOME || paths.join(require('node:os').homedir(), '.tautic');
@@ -25,13 +25,8 @@ function invocation(path, file, mode = 'lsp', output) {
   }
   if (!cli) {
     const root = paths.join(__dirname, 'runtime');
-    if (!fs.existsSync(paths.join(root, 'lib'))) throw Error('No bundled runtime. Set tautic.executablePath.');
-    const java = onPath(windows ? 'java.exe' : 'java');
-    if (!java) throw Error('Install Tautic (https://tautic-lang.github.io/tautic/) or JDK 25 and restart VS Code.');
-    return { command: java, args: ['--enable-native-access=ALL-UNNAMED', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8',
-      '-cp', paths.join(root, 'lib', '*'), 'tautic.Main', ...args],
-      env: { TAUTIC_STDLIB: paths.join(root, 'stdlib') }
-    };
+    cli = paths.join(root, 'bin', windows ? 'tautic.exe' : 'tautic');
+    if (!fs.existsSync(cli)) throw Error('Install Tautic (https://tautic-lang.github.io/tautic/) and restart VS Code, or set tautic.executablePath.');
   }
   if (/["\r\n]/.test(cli)) throw Error('Expected a launcher path without quotes');
   // Expand the quoted path once, with delayed expansion disabled.

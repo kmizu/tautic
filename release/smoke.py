@@ -1,35 +1,34 @@
-"""Exercise the actual distribution outside the source tree, without sbt."""
+"""Exercise the actual distribution outside the source tree."""
 
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
+import sys
 import tempfile
 
 version = os.environ["VERSION"]
 windows = os.name == "nt"
-archive = Path("dist") / ("tautic-cli-" + version + (".zip" if windows else ".tar.gz"))
+system = {"nt": "windows"}.get(os.name) or {"darwin": "macos"}.get(sys.platform, "linux")
+machine = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
+archive = Path("dist") / f"tautic-{version}-{system}-{machine}{'.zip' if windows else '.tar.gz'}"
 with tempfile.TemporaryDirectory(prefix="Tautic CLI ") as tmp:
     root = Path(tmp) / ("tautic-" + version)
     shutil.unpack_archive(archive, tmp)
     os.environ.pop("TAUTIC_STDLIB", None)
-    os.environ.pop("CLASSPATH", None)
     os.environ["TAUTIC_HOME"] = str(Path(tmp) / "home")
     if windows:
-        system = [str(Path(os.environ["SystemRoot"]) / "System32")]
+        tools = [str(Path(os.environ["SystemRoot"]) / "System32")]
     else:
-        # /usr/bin can contain sbt. Expose only the utility used by the shell launcher.
-        tools = Path(tmp) / "tools"
-        tools.mkdir()
-        (tools / "dirname").symlink_to(shutil.which("dirname") or "/usr/bin/dirname")
-        system = [str(tools)]
-    os.environ["PATH"] = os.pathsep.join(
-        [str(root / "bin"), str(Path(os.environ["JAVA_HOME"]) / "bin"), *system]
-    )
-    if shutil.which("sbt"):
-        raise RuntimeError("unexpected sbt")
-    cli = shutil.which("tautic.cmd" if windows else "tautic")
+        # /usr/bin can contain another compiler. The toolchain is downloaded with curl.
+        links = Path(tmp) / "tools"
+        links.mkdir()
+        (links / "curl").symlink_to(shutil.which("curl"))
+        tools = [str(links)]
+    os.environ["PATH"] = os.pathsep.join([str(root / "bin"), *tools])
+    cli = shutil.which("tautic")
     if not cli:
         raise RuntimeError("missing executable")
 
@@ -40,7 +39,6 @@ with tempfile.TemporaryDirectory(prefix="Tautic CLI ") as tmp:
         print(result, flush=True)
         return result
 
-    run("java", "-version")
     health = json.loads(run(cli, "doctor", "--json"))
     if not health["ok"] or health["version"] != version:
         raise RuntimeError(f"distribution health check failed: {health}")
@@ -64,7 +62,7 @@ with tempfile.TemporaryDirectory(prefix="Tautic CLI ") as tmp:
     report = json.loads(empty.stdout)
     if empty.returncode != 1 or report["ok"] or report["fileCount"] or not report.get("error"):
         raise RuntimeError(f"empty project incorrectly reported: {report}")
-    (project / "Main.taut").write_text("def answer = { 42z }", encoding="utf8")
+    (project / "Main.taut").write_text("def answer: BigInt = { 42z }", encoding="utf8")
     report = json.loads(run(*verify))
     if not report["ok"] or report["fileCount"] != 1 or len(report["files"]) != 1:
         raise RuntimeError(f"unexpected project sources: {report}")
