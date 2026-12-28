@@ -196,9 +196,16 @@ static inline V taut_call2(V function, V a, V b, uint32_t lent) {
   V args[2] = { lent & ~f->lent & 1 ? taut_clone(a) : a, lent & ~f->lent & 2 ? taut_clone(b) : b };
   return taut_apply(function, 2, args, (~lent | ~f->lent) & 3);
 }
+/* The arguments after the first that a function of `n` arguments only reads. A fold copies the others. */
+static uint32_t taut_step_reads(V step, uint32_t n) {
+  taut_clo *f = PTR(taut_clo, step);
+  return f->arity == n ? f->lent & ~1u : 0;
+}
 V taut_array_fold(V v, V state, V step) {
   taut_array *a = PTR(taut_array, v);
-  for (size_t i = 0, n = COUNT_OF(a); i < n; i++) state = taut_call2(step, state, a->head.tag ? WORD(BYTES(a)[i]) : taut_clone(a->items[i]), 0);
+  uint32_t lent = taut_step_reads(step, 2);
+  for (size_t i = 0, n = COUNT_OF(a); i < n; i++)
+    state = taut_call2(step, state, a->head.tag ? WORD(BYTES(a)[i]) : lent ? a->items[i] : taut_clone(a->items[i]), lent);
   return state;
 }
 /* Merges as mergeItems does. `from` holds the first half, which is moved out of the way. */
@@ -438,6 +445,18 @@ V taut_dict_to_list(V v) {
   return list;
 }
 
+V taut_dict_fold(V v, V state, V step) {
+  taut_dict *d = PTR(taut_dict, v);
+  uint32_t lent = taut_step_reads(step, 3);
+  for (size_t i = 0; i < d->used; i++) {
+    taut_entry *e = &d->entries[i];
+    if (e->key == TAUT_GONE) continue;
+    V args[3] = { state, lent & 2 ? e->key : taut_clone(e->key), lent & 4 ? e->value : taut_clone(e->value) };
+    state = taut_apply(step, 3, args, 7 & ~lent);
+  }
+  return state;
+}
+
 /* Dictionaries with integers as keys. The functions that end in `_at` take a plain number. */
 static inline uint64_t taut_hash_word(V key) { return taut_mix(key ^ taut_seed(), 0x8ebc6af09c88c6e3u); }
 static uint64_t taut_hash_number(V key) {
@@ -479,6 +498,7 @@ V taut_int_dict_update(V d, V key, V first, V change) { return taut_change_numbe
 V taut_int_dict_remove(V d, V key) { return taut_remove_entry(d, taut_find_number(d, key, taut_hash_number(key))); }
 V taut_int_dict_size(V d) { return taut_dict_size(d); }
 V taut_int_dict_to_list(V d) { return taut_dict_to_list(d); }
+V taut_int_dict_fold(V d, V state, V step) { return taut_dict_fold(d, state, step); }
 
 /* A plain number as a value that is only read. A large one is stored in `room`. */
 typedef struct { taut_head head; uint32_t limbs[2]; } taut_room;

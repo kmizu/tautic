@@ -145,6 +145,24 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
   private def isLookup(name: String): Boolean =
     Set("arrayGet", "dictGet", "intDictGet")(name) && RuntimeVersions.get(name).exists(r => builtIn(r._1) && from(name, s"${r._1}.taut"))
 
+  /** The functions that a fold of the runtime calls. It lends them the elements, and they copy what they keep. */
+  private lazy val steps: java.util.IdentityHashMap[Code, Unit] = {
+    val found = new java.util.IdentityHashMap[Code, Unit]
+    if (debug.isEmpty) defs.foreach(d => findSteps(d.body, found))
+    found
+  }
+  private def findSteps(c: Code, found: java.util.IdentityHashMap[Code, Unit]): Unit = {
+    c match {
+      case Code.Call(name @ ("arrayFold" | "dictFold" | "intDictFold"), args) if runtimeVersion(byName(name)).isDefined =>
+        args.foreach { case (f: Code.Closure, 2, _) => found.put(f, ()) case _ => }
+      case _ =>
+    }
+    c match {
+      case f: Code.Closure => findSteps(f.body, found)
+      case _ => LastUse.children(c).foreach(findSteps(_, found))
+    }
+  }
+
   /** Definitions of the standard library that have a faster version in the C runtime. The
     * letters say how it takes each argument: `o`wned or `r`ead. */
   private def runtimeVersion(d: OwnedDef): Option[String] =
@@ -796,12 +814,12 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
       r
     }
 
-    def parameter(v: Var, value: String, owned: Boolean, index: Int): Unit = put(v,
+    def parameter(v: Var, value: String, owned: Boolean, index: Int, element: Boolean = false): Unit = put(v,
       if (isWord(v.ty)) Loc.Word(value)
       else if (floats && isFloat(v.ty)) { val d = fromBits(value); if (debug.isEmpty) Loc.Real(d) else keep(boxReal(d), v.ty) }
       else if (raw.isDefined && v.ty == TZ) Loc.Raw(value)
       else if (owned) keep(value, v.ty)
-      else Loc.Cell(spill(value), Set.empty, false, None), index + 1)
+      else Loc.Cell(spill(value), Set.empty, false, None, element), index + 1)
 
     private def refOf(l: Loc): Ref = l match {
       case Loc.Real(d) => refOf(keep(boxReal(d), TAny))
@@ -1428,8 +1446,10 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
         x.copy(name = s"${x.name}.fn", scope = debug.get.function(s"${x.name}.fn", here), span = here)
       }, self = "", into = false, lastUse = lastUse)
       for (((v, _), i) <- captures.zipWithIndex) f.capture(v, i)
-      val lent = c.params.zipWithIndex.collect { case ((v, true), i) if !isWord(v.ty) => 1 << i }.sum
-      for (((v, isLent), i) <- c.params.zipWithIndex) f.parameter(v, s"%a$i", !isLent, i)
+      // The step of a fold gets elements that stay in the collection.
+      def element(i: Int) = i > 0 && steps.containsKey(c)
+      val lent = c.params.zipWithIndex.collect { case ((v, isLent), i) if !isWord(v.ty) && (isLent || element(i)) => 1 << i }.sum
+      for (((v, isLent), i) <- c.params.zipWithIndex) f.parameter(v, s"%a$i", !isLent && !element(i), i, element(i))
       f.tail(c.body)
       functions ++= f.finish(s"define internal i64 $name(ptr %self, ${c.params.indices.map(i => s"i64 %a$i").mkString(", ")})")
       (name, captures, borrowed.size, lent)
@@ -1513,7 +1533,7 @@ object LlvmEmitter {
     ("arraySortIntegers", "sort_integers", "o")).map((n, f, passing) => n -> ("Array", s"array_$f", passing)) ++ List(
     ("dictEmpty", "empty", ""), ("dictGet", "get", "rr"), ("dictHas", "has", "rr"), ("dictPut", "put", "ooo"),
     ("dictUpdate", "update", "ooor"), ("dictAlter", "alter", "oor"), ("dictRemove", "remove", "or"), ("dictSize", "size", "r"),
-    ("dictToList", "to_list", "o")).flatMap((n, f, passing) => List(n -> ("Dict", s"dict_$f", passing),
+    ("dictToList", "to_list", "o"), ("dictFold", "fold", "ror")).flatMap((n, f, passing) => List(n -> ("Dict", s"dict_$f", passing),
       s"intD${n.tail}" -> ("IntDict", s"int_dict_$f", if (passing.startsWith("oo")) "or" + passing.drop(2) else passing))) ++ List(
     ("bytesOf", "bytes_of", "o"), ("bytesToList", "bytes_to_list", "o"), ("bytesEmpty", "bytes_empty", ""), ("bytesSize", "bytes_size", "r"),
     ("bytesGet", "bytes_get", "rr"), ("bytesSlice", "bytes_slice", "rrr"), ("bytesConcat", "bytes_concat", "or"),
