@@ -17,6 +17,25 @@ import tempfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 PROGRAMS = [["bash", f"{ROOT}/bin/tautic"], [f"{ROOT}/rust/target/release/tautic"]]
 
+# The property says nothing about a function that refuses too much.
+BOOKING = """import Prelude.*
+def overlaps(aStart: BigInt, aEnd: BigInt, bStart: BigInt, bEnd: BigInt): Bool = {
+  aStart < bEnd && bStart < aEnd
+}
+property noDoubleBooking(
+  aStart: BigInt, aEnd: BigInt, bStart: BigInt, bEnd: BigInt, validA: aStart < aEnd, validB: bStart < bEnd,
+  free: overlaps(aStart, aEnd, bStart, bEnd) === false
+): (aEnd <= bStart || bEnd <= aStart) === true = by {
+  simp in free
+  by_cases(aEnd <= bStart, before)
+  refl
+  by_cases(aStart < bEnd, c)
+  rewrite(c) in free
+  omega
+  omega
+}
+"""
+
 FILES = {
     "Good.taut": "import Prelude.*\nimport List.*\n\n/** Twice. */\nexport def twice(\n  x: BigInt\n): BigInt = { x + x }\nexport case class Point(x: BigInt, y: BigInt)\nexport enum Color {\n  case Red\n  case Mix(a: Color, b: Color)\n}\nval origin: Point = { Point(0z, 0z) }\npartial def loop(x: BigInt): BigInt = { loop(x) }\n#eval twice(4z)\n#check twice\n#print twice\n#print Color\n#axioms twice\n",
     "Two.taut": "import Prelude.*\ndef a: BigInt = { true }\ndef b: Bool = { missing }\ndef c: BigInt = { later }\ndef later: BigInt = { 1z }\n",
@@ -25,6 +44,10 @@ FILES = {
     "Bad.taut": "object Bad {\n  import Two.*\n}\n",
     "Former.taut": "import Prelude.*\nimport BigUInt.*\nexport def one: Nat = { Succ(Zero) }\n",
     "Holes.taut": "import Prelude.*\ndef a(n: BigInt, b: Bool): BigInt = { ?first }\ndef f(A: Type, x: A): A => A = { ? }\n",
+    "Gaps.taut": BOOKING,
+    "Question.taut": BOOKING.replace("def overlaps", "// 会議 A と B の時間が重なるか\ndef overlaps"),
+    "Refuted.taut": "import Prelude.*\nproperty p(x: BigInt, a: 0z < x): (5z < x) === true = verify\n",
+    "Falsch.taut": "// あ\nimport Prelude.*\nproperty p(x: BigInt, a: 0z < x): (5z < x) === true = verify\n",
     "Axiom.taut": "import Prelude.*\naxiom anything: False\nexport def id[A](x: A): A = { x }\n",
     "Classic.taut": "import Prelude.*\nimport Classical.*\nexport def id[A](x: A): A = { x }\n",
     "Machine.taut": "import Prelude.*\nimport List.*\nmachine Door {\n  state { open: Bool = false, count: BigInt = 0z }\n  invariant { 0z <= count }\n  action push(hard: Bool) { state.copy(open = hard) }\n}\nexport def isOpen(d: Door): Bool = { d.open }\nexport def isShut(d: Door): Bool = { notBool(d.open) }\nexport def same(a: Door, b: Door): Bool = { a.count == b.count }\n",
@@ -49,7 +72,7 @@ FILES = {
     "wrong/src/A.taut": "import Prelude.*\nimport util.Util.*\n",
 }
 
-CHECKED = ["Good", "Two", "Syntax", "Import", "Bad", "Former", "Holes", "Axiom", "Classic", "Open", "None"]
+CHECKED = ["Good", "Two", "Syntax", "Import", "Bad", "Former", "Holes", "Axiom", "Classic", "Open", "None", "Gaps", "Question", "Refuted", "Falsch"]
 COMMANDS = [
     "", "help", "version", "--stdlib", "nonsense", "guide", "guide errors", "guide nothing", "check", "surface", "surface a b", "goals", "doc", "search Good.taut",
     *[f"check {f}.taut" for f in CHECKED],

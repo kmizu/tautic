@@ -5,7 +5,7 @@
 
 It needs `cargo build --release` and a Scala version that is built (`sbt compile`).
 """
-import concurrent.futures, difflib, hashlib, json, os, re, subprocess, sys, tempfile
+import concurrent.futures, difflib, hashlib, json, os, re, subprocess, sys, tempfile, time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 RUST = os.environ.get("TAUTIC_RUST", f"{ROOT}/rust/target/release/tautic")
@@ -26,6 +26,25 @@ export enum Colour { case Red; case Blue(depth: BigUInt) }
 export def total(p: Point): BigInt = { p.x + p.y }
 export property sameTotal(p: Point): total(p) === total(p) = by { refl }
 def hidden(n: BigUInt): BigUInt = { n }
+"""
+
+# The property says nothing about a function that refuses too much.
+BOOKING = """import Prelude.*
+def overlaps(aStart: BigInt, aEnd: BigInt, bStart: BigInt, bEnd: BigInt): Bool = {
+  aStart < bEnd && bStart < aEnd
+}
+property noDoubleBooking(
+  aStart: BigInt, aEnd: BigInt, bStart: BigInt, bEnd: BigInt, validA: aStart < aEnd, validB: bStart < bEnd,
+  free: overlaps(aStart, aEnd, bStart, bEnd) === false
+): (aEnd <= bStart || bEnd <= aStart) === true = by {
+  simp in free
+  by_cases(aEnd <= bStart, before)
+  refl
+  by_cases(aStart < bEnd, c)
+  rewrite(c) in free
+  omega
+  omega
+}
 """
 
 DOCUMENTS = {
@@ -119,6 +138,8 @@ def broken(n: BigUInt): BigUInt = { fine(n, }
     "Outdated.taut": """import Nat.*
 def f(n: Nat): BigInt = { natToBigInt(n) }
 """,
+    "Gaps.taut": BOOKING,
+    "Question.taut": BOOKING.replace("def overlaps", "// 会議 A と B の時間が重なるか\ndef overlaps"),
     "Unformatted.taut": "import Prelude.*\ndef  a( x:Bool ):Bool={x}\n\n\n\ndef b: Bool = {\ntrue\n}",
 }
 
@@ -234,8 +255,14 @@ def run(program, name, text):
             data += b"Content-Length: %d\r\n\r\n%s" % (len(body), body)
         env = {**os.environ, "TAUTIC_STDLIB": f"{ROOT}/stdlib", "LC_ALL": "C.UTF-8"}
         env = {k: v for k, v in env.items() if k not in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS")}
-        done = subprocess.run([*program, "lsp"], input=data, capture_output=True, cwd=where, env=env)
-        answers, rest = [], done.stdout
+        # The search for mistakes that no property notices starts with the first text and needs a moment.
+        first = data.index(b"Content-Length", data.index(b"textDocument/didOpen"))
+        with subprocess.Popen([*program, "lsp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=where, env=env) as server:
+            server.stdin.write(data[:first])
+            server.stdin.flush()
+            time.sleep(0 if "property" not in text else 1 if program == [RUST] else 12)
+            output, errors = server.communicate(data[first:])
+        answers, rest = [], output
         while rest:
             head, rest = rest.split(b"\r\n\r\n", 1)
             size = int(head.split(b":")[1])
@@ -247,7 +274,7 @@ def run(program, name, text):
                 answers.append([question[0], place, answer.get("result", answer.get("error"))])
             else:
                 answers.append([answer["method"], "", answer["params"]])
-        return answers, done.stderr.decode()
+        return answers, errors.decode()
 
 
 def normal(method, answer):
@@ -277,7 +304,7 @@ def normal(method, answer):
 
 def compare(name):
     text = DOCUMENTS.get(name, HEAD)
-    kept = os.path.join(ROOT, "target", "compare", "lsp-" + hashlib.sha256(repr((name, text, LIB, list(session(name, text, "")))).encode()).hexdigest())
+    kept = os.path.join(ROOT, "target", "compare", "lsp-" + hashlib.sha256(repr((2, name, text, LIB, list(session(name, text, "")))).encode()).hexdigest())
     if os.path.exists(kept):
         with open(kept, encoding="utf-8") as f:
             scala = json.load(f)

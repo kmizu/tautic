@@ -7,6 +7,7 @@ mod bench;
 mod completion;
 mod definitions;
 mod document;
+mod findings;
 mod info;
 mod modules;
 mod places;
@@ -15,12 +16,14 @@ mod signature;
 mod templates;
 mod workspace;
 
+use crate::explain::comment_above;
 use crate::packages::Store;
 use crate::{check::Input, format, surface};
 use bench::World;
 use completion::tactic_items;
 use definitions::{Definition, Outline};
-use document::{Doc, comment_above, everything, markdown, to_editor};
+use document::{Doc, everything, markdown, to_editor};
+use findings::Findings;
 use modules::{Headers, Modules};
 use places::{Loc, cursor, name_of, offset, path_of, position, uri_of};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -51,6 +54,7 @@ pub struct Server {
     versions: HashMap<String, Json>,
     workspace: Workspace,
     headers: Headers,
+    findings: Findings,
 }
 
 /// The messages to send, and whether the server ends.
@@ -77,7 +81,7 @@ fn uri_in(params: &Json) -> &str {
     params.get("textDocument").and_then(|d| d.get("uri")).and_then(Json::str).unwrap_or("")
 }
 
-/// The text after `text`'s declaration of `name`, up to it.
+/// The line on which `text` declares `name`, from 0.
 fn declared(text: &str, name: &str) -> Option<usize> {
     const WORDS: [&str; 6] = ["def", "property", "enum", "class", "val", "axiom"];
     text.lines().position(|line| {
@@ -95,6 +99,7 @@ impl Server {
             versions: HashMap::new(),
             workspace: Workspace::default(),
             headers: Headers::default(),
+            findings: Findings::default(),
         }
     }
 
@@ -162,6 +167,7 @@ impl Server {
             "textDocument/didClose" => {
                 self.docs.remove(uri);
                 self.versions.remove(uri);
+                self.findings.remove(uri);
                 let mut all = vec![notice("textDocument/publishDiagnostics", obj! { "uri": uri, "diagnostics": Json::Arr(vec![]) })];
                 all.extend(self.recheck(path_of(uri).map(|p| normal(&p)).into_iter().collect(), None));
                 return Reply::Send(all);
@@ -184,8 +190,8 @@ impl Server {
                 self.fixes(uri, range).into()
             }
             "textDocument/formatting" => self.formatted(uri),
-            "textDocument/hover" => self.with_doc(uri, |_, d, w| d.hover(at.0, at.1, w)).flatten().map(|t| markdown(&t)).into(),
-            "tautic/infoview" => self.with_doc(uri, |_, d, w| d.goals(at.0, at.1, w)).flatten().into(),
+            "textDocument/hover" => self.with_doc(uri, |s, d, w| d.hover(at.0, at.1, w, &s.findings)).flatten().map(|t| markdown(&t)).into(),
+            "tautic/infoview" => self.with_doc(uri, |s, d, w| d.goals(at.0, at.1, w, &s.findings)).flatten().into(),
             "textDocument/definition"
             | "textDocument/references"
             | "textDocument/documentHighlight"
@@ -350,7 +356,7 @@ impl Server {
         notice("textDocument/publishDiagnostics", params)
     }
 
-    fn diagnose(&self, doc: &mut Doc, text: &str, world: &World) -> Vec<Json> {
+    fn diagnose(&mut self, doc: &mut Doc, text: &str, world: &World) -> Vec<Json> {
         let mut all = vec![];
         for p in doc.check(text.into(), world) {
             let (mut shown, elsewhere) = doc.visible(&p);
@@ -360,6 +366,9 @@ impl Server {
                 shown = shown.with("relatedInformation", Json::Arr(vec![obj! { "location": at, "message": &d.message }]));
             }
             all.push(shown);
+        }
+        if doc.checked {
+            self.findings.request(&doc.uri, &doc.file, text, world);
         }
         for (at, message) in doc.holes() {
             all.push(obj! { "range": at.range(), "severity": 3, "code": "HOLE", "source": "tautic", "message": message });

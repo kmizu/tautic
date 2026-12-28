@@ -3,6 +3,7 @@
 use super::places::{overlaps, position};
 use crate::check::shape;
 use crate::diagnostic::Diagnostic;
+use crate::explain::{Words, proof};
 use std::collections::HashMap;
 use tautic_elab::context::Ctx;
 use tautic_elab::goals::Goal;
@@ -222,10 +223,44 @@ impl Info {
         all.find(|b| self.trace.blocks[*b].parent.is_none() && wanted(&self.trace.blocks[*b]))
     }
 
-    /// The tree of the proof inside of a declaration.
-    pub fn proof_in(&mut self, e: &Elab, within: Span) -> Option<&[Node]> {
+    /// The course of the proof inside of a declaration, as a list.
+    pub fn outline(&mut self, e: &Elab, within: Span, words: &Words) -> Option<String> {
         let root = self.root(|b| within.start <= b.at.start && b.at.end <= within.end && !b.steps.is_empty())?;
-        Some(self.tree(e, root))
+        self.tree(e, root);
+        let nodes = &self.trees[&root];
+        let mut lines = vec![];
+        if !nodes.is_empty() {
+            self.tell(nodes, 0, 0, "", words, &mut lines);
+        }
+        (!lines.is_empty()).then(|| lines.join("\n"))
+    }
+
+    /// The lines for a goal. `prefix` tells which case it is.
+    fn tell(&self, nodes: &[Node], at: usize, depth: usize, prefix: &str, words: &Words, lines: &mut Vec<String>) {
+        let children: Vec<usize> = (0..nodes.len()).filter(|i| nodes[*i].parent == Some(at)).collect();
+        let tactic = nodes[at].applied.map(|id| self.step(id).tactic);
+        let said = tactic.map_or(Some(proof::open(words)), |t| proof::step(words, t));
+        let mut line = |text: &str| {
+            let parts: Vec<&str> = [prefix, text].into_iter().filter(|s| !s.is_empty()).collect();
+            lines.push(format!("{}- {}", "  ".repeat(depth), parts.join(": ")));
+        };
+        match (said, &children[..]) {
+            (None, [only]) => self.tell(nodes, *only, depth, prefix, words, lines),
+            (None, []) => line(&proof::computed(words)),
+            (Some(text), [only]) => {
+                line(&text);
+                self.tell(nodes, *only, depth, "", words, lines);
+            }
+            (said, many) => {
+                let has_head = said.is_some() || !prefix.is_empty();
+                if has_head {
+                    line(said.as_deref().unwrap_or(""));
+                }
+                for (i, child) in many.iter().enumerate() {
+                    self.tell(nodes, *child, depth + has_head as usize, &proof::branch(words, tactic, i), words, lines);
+                }
+            }
+        }
     }
 
     fn node_json(&self, e: &Elab, n: &Node, source: &Source) -> Json {

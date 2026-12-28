@@ -149,12 +149,15 @@ impl Elab {
         result
     }
 
-    fn check_decls(&mut self, decls: &[DeclId]) -> Result<(), Failed> {
+    pub(crate) fn check_decls(&mut self, decls: &[DeclId]) -> Result<(), Failed> {
         let mut failed = false;
         for (i, &d) in decls.iter().enumerate() {
             if !self.log.broken.is_empty() && self.mentions_any(d, |e, n| e.log.broken.contains_key(&n)) {
                 self.break_names(d);
                 continue;
+            }
+            if self.now.base.is_none() && !matches!(self.tree[d], Decl::ModuleDecl { .. } | Decl::ImportDecl { .. }) {
+                self.now.base = Some(self.mark());
             }
             let result = match self.tree[d] {
                 Decl::ModuleDecl { name, declarations } => {

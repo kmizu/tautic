@@ -114,8 +114,10 @@ impl Elab {
         for g in std::iter::once(goal).chain(remaining) {
             if let Some(example) = self.refuted(g.ctx, g.target)? {
                 let message = format!("Property refuted by concrete counterexample:\n{example}");
-                return Err(Diag::new("E090", message, self.at(at))
-                    .hint("Counterexample violates specification; fix the logic or strengthen preconditions."));
+                let mut error = Diag::new("E090", message, self.at(at))
+                    .hint("Counterexample violates specification; fix the logic or strengthen preconditions.");
+                error.ai = Some(example.json());
+                return Err(error);
             }
         }
         let open = remaining.unwrap_or(goal);

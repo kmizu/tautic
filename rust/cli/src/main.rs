@@ -11,6 +11,7 @@ mod check;
 mod config;
 mod diagnostic;
 mod docs;
+mod explain;
 mod files;
 mod format;
 mod guide;
@@ -129,9 +130,15 @@ fn source_file<'a>(command: &str, args: &'a Args, with_value: &[&str]) -> Result
 
 /// An error with its line in the source. It can lie in an imported file.
 fn human(d: &Diagnostic) -> String {
+    explained(d, &[])
+}
+
+/// The same, with a failed property in words first.
+fn explained(d: &Diagnostic, paths: &[PathBuf]) -> String {
     let path = Path::new(&d.at.file);
     let source = if path.is_file() { std::fs::read_to_string(path).ok() } else { None };
-    d.human(source.as_deref())
+    let words = source.as_ref().and_then(|text| explain::refuted(d, text, paths));
+    words.map_or(String::new(), |w| w + "\n\n") + &d.human(source.as_deref())
 }
 
 /// Prints the first error, for commands that need a file without errors.
@@ -178,7 +185,7 @@ fn check_one(args: &Args, paths: &[PathBuf]) -> Exit {
                 }
                 say!("{}", out.with("diagnostics", all_json(&errors)).pretty());
             } else {
-                eprint!("{}", errors.iter().map(human).collect::<Vec<_>>().join("\n"));
+                eprint!("{}", errors.iter().map(|d| explained(d, paths)).collect::<Vec<_>>().join("\n"));
                 if errors.len() > 1 {
                     eprintln!("\n{} errors", errors.len());
                 }
@@ -194,6 +201,8 @@ fn check_one(args: &Args, paths: &[PathBuf]) -> Exit {
             e.env.reports.iter().for_each(|r| say!("[#{}] {}", r.directive, r.output));
             facts.warnings.iter().for_each(|w| eprintln!("{}", human(w)));
             say_checked(&facts, &shown, policy.total);
+            let note = if failed { None } else { explain::Report::of(e, &|| false) };
+            note.map(|r| r.short()).filter(|s| !s.is_empty()).iter().for_each(|s| say!("\n{s}"));
         }
         if failed { Err(1) } else { Ok(()) }
     })

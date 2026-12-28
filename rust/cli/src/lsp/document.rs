@@ -3,6 +3,7 @@
 use super::bench::{Bench, Opened, World};
 use super::completion::{Completion, Item, kind, listed, tactic_items, types};
 use super::definitions::Definitions;
+use super::findings::Findings;
 use super::info::{Info, Problem, fence};
 use super::modules::{Headers, Modules};
 use super::places::{Loc, offset, uri_of};
@@ -10,15 +11,18 @@ use super::probe::{self, Cursor, Position};
 use super::templates::TEMPLATES;
 use crate::check::{shown, warnings};
 use crate::diagnostic::Diagnostic;
+use crate::explain::{Words, comment_above, is_japanese};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use tautic_elab::context::EMPTY;
 use tautic_elab::json::Json;
+use tautic_elab::mistakes::definitions;
 use tautic_elab::trace::Trace;
 use tautic_elab::{Elab, Name, obj};
 use tautic_syntax::Span;
 use tautic_syntax::modules::{Packages, normal};
 use tautic_syntax::names::readable;
+use tautic_syntax::tree::Spanned;
 
 const KEYWORDS: [&str; 25] = [
     "def", "property", "enum", "case class", "import", "requires", "ensures", "assert", "refine", "prove", "refl", "by", "calc", "match",
@@ -47,17 +51,7 @@ fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// The comment lines directly above a line, which counts from 0. Annotations may stand between.
-pub fn comment_above(text: &str, line: usize) -> Option<String> {
-    let above: Vec<&str> = text.lines().take(line).map(str::trim).collect();
-    let above = above.into_iter().rev().skip_while(|l| l.starts_with('@')).take_while(|l| l.starts_with("//"));
-    let mut lines: Vec<&str> = above.map(|l| l.trim_start_matches('/').trim()).collect();
-    lines.retain(|l| l.is_empty() || !l.chars().all(|c| "=-*#".contains(c)));
-    lines.reverse();
-    lines.iter().any(|l| !l.is_empty()).then(|| lines.join("\n").trim().to_owned())
-}
-
-/// Offers names of the library in a session without documents.
+/// The library without an index, where only names from the document are asked for.
 fn no_modules<'a>(overrides: &'a HashMap<PathBuf, String>, headers: &'a mut Headers) -> Modules<'a> {
     Modules::new(&[], &Packages::default(), overrides, headers)
 }
@@ -241,7 +235,7 @@ impl Doc {
     }
 
     /// What a declaration is, with its comment.
-    fn declaration(&mut self, line: u32, col: u32, world: &World) -> Option<String> {
+    fn declaration(&mut self, line: u32, col: u32, world: &World, findings: &Findings) -> Option<String> {
         if !self.checked {
             return None;
         }
@@ -256,7 +250,8 @@ impl Doc {
             let axioms = if axioms.is_empty() { "axiom-free".into() } else { format!("axioms: {}", axioms.join(", ")) };
             let ty = e.show(d.ty, EMPTY);
             let code = format!("{kind} {} : {}", readable(&word), readable(&ty));
-            return Some(format!("```tautic\n{code}\n```\n*Kernel-verified ({axioms})*{comment}"));
+            let words = if d.property { self.explained(name, findings) } else { String::new() };
+            return Some(format!("{words}```tautic\n{code}\n```\n*Kernel-verified ({axioms})*{comment}"));
         }
         let d = e.inductive(name)?.clone();
         let ctors: Vec<String> = d.ctors.iter().map(|c| e.text(c.name).to_owned()).collect();
@@ -265,18 +260,35 @@ impl Doc {
         Some(format!("```tautic\nenum {} : {sort}\n```\nConstructors: `{}`", readable(&global), ctors.join(", ")))
     }
 
-    pub fn hover(&mut self, line: u32, col: u32, world: &World) -> Option<String> {
+    /// The statement of a property in words at once, and the findings of the search as soon as they are there.
+    fn explained(&mut self, name: Name, findings: &Findings) -> String {
+        let e = self.bench.elab();
+        let Some((at, def)) = definitions(&e.tree, e.tree.top).into_iter().find(|d| d.1.name == name) else { return String::new() };
+        let words = Words::new(&e.tree, &e.k.names, &e.sources[e.file as usize], &def);
+        let said = words.statement(&def).replace('\n', "**\n\n**");
+        let label = readable(e.text(name));
+        let found = findings.of(&self.uri, &self.text, |r| r.and_then(|r| r.property(&label)).unwrap_or_default());
+        let found = found.unwrap_or_else(|| {
+            let ja = is_japanese(&self.text);
+            if ja { "\n\n*間違いに気づけるかを調べています…*" } else { "\n\n*Looking for mistakes that go unnoticed…*" }.into()
+        });
+        let steps = self.info.as_mut().and_then(|i| i.outline(e, at.span(&e.tree), &words));
+        let steps = steps.map_or(String::new(), |s| format!("\n\n{}\n\n{s}", words.say("証明の流れ", "Proof")));
+        format!("**{said}**{found}{steps}\n\n---\n\n")
+    }
+
+    pub fn hover(&mut self, line: u32, col: u32, world: &World, findings: &Findings) -> Option<String> {
         let proof = self.at(line, col).and_then(|at| self.info.as_mut()?.hover(self.bench.elab(), at));
         proof
             .or_else(|| self.local_type(line, col, world).map(|t| format!("```tautic\n{t}\n```")))
-            .or_else(|| self.declaration(line, col, world))
+            .or_else(|| self.declaration(line, col, world, findings))
     }
 
     /// The goals at a position, or what else is known about it.
-    pub fn goals(&mut self, line: u32, col: u32, world: &World) -> Option<Json> {
+    pub fn goals(&mut self, line: u32, col: u32, world: &World, findings: &Findings) -> Option<Json> {
         let at = self.at(line, col)?;
         let proof = self.info.as_mut()?.at(self.bench.elab(), &self.definitions.source, at);
-        proof.or_else(|| self.declaration(line, col, world).map(|text| markdown(&text)))
+        proof.or_else(|| self.declaration(line, col, world, findings).map(|text| markdown(&text)))
     }
 
     fn at(&self, line: u32, col: u32) -> Option<u32> {

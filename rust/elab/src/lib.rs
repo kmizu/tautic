@@ -23,6 +23,7 @@ pub mod library;
 pub mod machine;
 pub mod matches;
 pub mod metas;
+pub mod mistakes;
 pub mod model;
 pub mod methods;
 pub mod numbers;
@@ -97,6 +98,8 @@ pub struct Now {
     pub recursive: Vec<Name>,
     /// Whether a hole counts as `sorry`, so that everything after it is checked too.
     pub holes_are_sorry: bool,
+    /// The environment before the first declaration that is no import.
+    pub base: Option<Mark>,
     /// Whether to leave out `#model_check`, because a command asks its own question about the machine.
     pub skip_model_checks: bool,
     /// Expressions that are read already, with their types. They stand in calls that are made from them.

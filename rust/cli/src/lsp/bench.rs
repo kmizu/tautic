@@ -2,7 +2,6 @@
 //! the document itself.
 
 use super::definitions::{Definitions, Index};
-use crate::diagnostic::Diagnostic;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -61,11 +60,6 @@ impl Opened {
             found.set_imported(self.index.clone());
         }
         found
-    }
-
-    pub fn errors(&self, e: &Elab) -> Vec<Diagnostic> {
-        let first = self.module.as_ref().err();
-        first.into_iter().chain(self.problems.iter().filter(|p| !p.warning)).map(|p| Diagnostic::of_problem(&e.sources, p)).collect()
     }
 }
 
