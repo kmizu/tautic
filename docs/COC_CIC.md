@@ -285,7 +285,7 @@ enum Subset[Domain: Type, Predicate: Domain => Prop]: Type {
 
 ### 2.5 Pure Type Systems & the Three-Line `piSort` Rule
 
-Which universe (`Prop`, `Type0`, `Type1`, ...) does `Pi(x: A, B)` itself live in? Given `A : s1` and `B : s2`, [Term.scala](https://github.com/kmizu/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala) decides it in literally **three lines**:
+Which universe (`Prop`, `Type0`, `Type1`, ...) does `Pi(x: A, B)` itself live in? Given `A : s1` and `B : s2`, [Term.scala](https://github.com/tautic-lang/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala) decides it in literally **three lines**:
 
 ```scala
 def piSort(codSort: Sort): Sort = (this, codSort) match {
@@ -485,7 +485,7 @@ Because of `[Conv]`, a term of type `Vec[BigUInt](2 + 2)` seamlessly type-checks
 
 ### 4.3 How NbE (`NbE.scala`) Computes `A ≡ B`
 
-Rather than slow, error-prone syntactic substitution, [NbE.scala](https://github.com/kmizu/tautic/blob/main/kernel/src/main/scala/tautic/kernel/NbE.scala) uses **Normalization by Evaluation**:
+Rather than slow, error-prone syntactic substitution, [NbE.scala](https://github.com/tautic-lang/tautic/blob/main/kernel/src/main/scala/tautic/kernel/NbE.scala) uses **Normalization by Evaluation**:
 
 1. **Evaluate (`Term -> Value`)**: evaluate de Bruijn terms into semantic values using Scala closures and an environment (`EvalEnv`), keeping stuck expressions as `VNeutral(head, spine)`.
 2. **Read back / Compare (`quote` / `isDefEq`)**: compare values structurally (comparing functions by applying both to a fresh variable `NVar(level)`).
@@ -507,7 +507,7 @@ Guarding `fix` unfolding on `VCtor` guarantees that normalization during type ch
 
 ## Part 5: The Entire Kernel — All 12 `Term` Nodes & Typing Rules
 
-Every surface feature (`do { ... }`, `calc { ... }`, `case class`, `if`, nested matches, `termination_by`, and all tactics) compiles down to just **12 AST constructors** in [Term.scala](https://github.com/kmizu/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala):
+Every surface feature (`do { ... }`, `calc { ... }`, `case class`, `if`, nested matches, `termination_by`, and all tactics) compiles down to just **12 AST constructors** in [Term.scala](https://github.com/tautic-lang/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala):
 
 ```scala
 enum Term {
@@ -672,7 +672,7 @@ Therefore `Prop -> Type` elimination is allowed **only for subsingletons**:
 
 ### 7.1 Tactics Are an LCF-Style Hole Filler
 
-In [Tactics.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/tactic/Tactics.scala), `ProofState` holds just two things:
+In [Tactics.scala](https://github.com/tautic-lang/tautic/blob/main/src/main/scala/tautic/tactic/Tactics.scala), `ProofState` holds just two things:
 
 1. `openGoals: List[ProofGoal]` — remaining holes, each with `(localCtx Γ, targetType T)`.
 2. `extractProof: Map[GoalId, Term] => Term` — a closure that assembles the complete core CIC `Term` once every hole is solved.

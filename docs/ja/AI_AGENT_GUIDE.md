@@ -8,8 +8,8 @@ Tautic は、人間のエンジニアだけでなく LLM プローバや探索�
 
 | ツール | 導入 |
 | --- | --- |
-| Claude Code | `/plugin marketplace add kmizu/tautic` の後に `/plugin install tautic@tautic` |
-| Codex | `codex plugin marketplace add kmizu/tautic` の後に `codex plugin add tautic@tautic` |
+| Claude Code | `/plugin marketplace add tautic-lang/tautic` の後に `/plugin install tautic@tautic` |
+| Codex | `codex plugin marketplace add tautic-lang/tautic` の後に `codex plugin add tautic@tautic` |
 | Antigravity | このリポジトリを clone し、`agy plugin install <plugins/tauticのパス>` |
 | その他のMCPクライアント | コマンド `tautic`、引数 `mcp` の stdio サーバーとして登録 |
 

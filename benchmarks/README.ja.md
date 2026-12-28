@@ -56,8 +56,8 @@ LinuxかmacOSで、Python 3.9、JDK 25、clang 15、Go 1.22、Rust 1.85（いず
 | コンパイラ | Go | Rust | Go, usual | Rust, usual |
 |---|--:|--:|--:|--:|
 | `25c25ab`、最初のLLVM出力 | 3.01× | 4.14× | 11.37× | 14.76× |
-| `01f2a72`、専用のメモリ割り当てと節の再利用（[#11](https://github.com/kmizu/tautic/pull/11)） | 1.02× | 1.42× | 3.86× | 5.18× |
-| 配列と辞書（[#14](https://github.com/kmizu/tautic/pull/14)） | 0.98× | 1.36× | 1.92× | 2.60× |
+| `01f2a72`、専用のメモリ割り当てと節の再利用（[#11](https://github.com/tautic-lang/tautic/pull/11)） | 1.02× | 1.42× | 3.86× | 5.18× |
+| 配列と辞書（[#14](https://github.com/tautic-lang/tautic/pull/14)） | 0.98× | 1.36× | 1.92× | 2.60× |
 | 64ビットの整数、配列の整列、`IntDict` | 0.85× | 1.15× | 1.16× | 1.46× |
 
 1行目は5回の中央値、ほかは10回のうち最速の値です。Tauticの「usual」版は、配列と辞書の行で初めて加えました。そのうち `listpipe` はただのループで、新しい機能を使いません。これを除くと、その行のusualの列は2.36倍と3.19倍です。

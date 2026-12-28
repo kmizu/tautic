@@ -6,7 +6,7 @@ Tautic では、**状態を持つ HTTP Web アプリ（HTML UI + JSON API）**�
 
 ## 1. 状態遷移システムとしての Web アプリ（`WebApp[S]`）
 
-[stdlib/Web.taut](https://github.com/kmizu/tautic/blob/main/stdlib/Web.taut) では、Web アプリを純粋な全関数状態遷移系として定義します。
+[stdlib/Web.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/Web.taut) では、Web アプリを純粋な全関数状態遷移系として定義します。
 
 ```scala
 case class StepOut[State](state: State, response: HttpResponse)
@@ -39,7 +39,7 @@ req.path match {
 
 ## 2. 線形時相論理（LTL）と全トレース安全性（`stdlib/Temporal.taut`）
 
-[stdlib/Temporal.taut](https://github.com/kmizu/tautic/blob/main/stdlib/Temporal.taut) は公理 0 の LTL 演算子を提供します。
+[stdlib/Temporal.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/Temporal.taut) は公理 0 の LTL 演算子を提供します。
 
 | 演算子 | LTL | 意味 |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ req.path match {
 
 ## 3. 検証済み Web アプリを実 HTTP サーバで起動する（`tautic serve-web`）
 
-認証付きタスクボードのサンプル [examples/VerifiedWebApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedWebApp.taut) を起動します。
+認証付きタスクボードのサンプル [examples/VerifiedWebApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedWebApp.taut) を起動します。
 
 ```bash
 ./bin/tautic serve-web examples/VerifiedWebApp.taut --port 8080 --strict
@@ -79,16 +79,16 @@ Tautic なしで動くサーバーを作るには、同じ `handle` 関数を [H
 
 以下の業務 Web アプリは HTML フォーム、JSON API、公理なしの業務ロジック証明を備えています。
 
-1. **EC 注文・在庫・決済・返金（[examples/VerifiedEcommerceApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedEcommerceApp.taut)）**
+1. **EC 注文・在庫・決済・返金（[examples/VerifiedEcommerceApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedEcommerceApp.taut)）**
    - 売り越し禁止（`stock + reserved + shipped === 10`）、お金の保存則（`customerWallet + storeRevenue === 10_000`）、未決済出荷禁止・二重返金禁止・5xx 不在を全セッションに対して公理 0 で証明。
    - 起動: `./bin/tautic serve-web examples/VerifiedEcommerceApp.taut --port 8080 --strict`
-2. **複式簿記・送金エスクロー（[examples/VerifiedEscrowApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedEscrowApp.taut)）**
+2. **複式簿記・送金エスクロー（[examples/VerifiedEscrowApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedEscrowApp.taut)）**
    - 貸借一致（`balA + balB + escrow === 100_000`）、1 日送金上限（`<= 50_000`）、二重確定禁止・5xx 不在を全セッションに対して公理 0 で証明。
    - 起動: `./bin/tautic serve-web examples/VerifiedEscrowApp.taut --port 8081 --strict`
-3. **チケット・座席予約＆キャンセル返金（[examples/VerifiedBookingApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedBookingApp.taut)）**
+3. **チケット・座席予約＆キャンセル返金（[examples/VerifiedBookingApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedBookingApp.taut)）**
    - 座席数と資金の保存、満席時の新規仮予約の拒否、再送時の応答、予約 ID ごとの課金・返金回数を証明。[再送例と配布手順](#予約の再送を試す)
    - 起動: `./bin/tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict`
-4. **フルスタック・タスク管理＆JSON REST API（[examples/VerifiedTaskTrackerApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedTaskTrackerApp.taut)）**
+4. **フルスタック・タスク管理＆JSON REST API（[examples/VerifiedTaskTrackerApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedTaskTrackerApp.taut)）**
    - URL クエリ絞り込み（`GET /api/tasks?status=open`）、URL デコード付き HTML フォーム投稿（`POST /tasks` ＋ `303 redirectTo("/")`）、`jsonParse` による JSON POST（`POST /api/tasks`）、`match` ガードによる動的パスルーティング（`POST /api/tasks/<id>/complete`）、XSS エスケープ済み HTML（`safeLi` / `htmlEscape`）を備え、`Always` 不変条件（`openCount + doneCount === totalCount <= nextId`）と XSS エスケープを公理 0 で証明。
    - 起動: `./bin/tautic serve-web examples/VerifiedTaskTrackerApp.taut --port 8083 --strict`
 

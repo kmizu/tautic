@@ -2,7 +2,7 @@
 
 **Write programs. Prove they are correct.**
 
-[Documentation](https://kmizu.github.io/tautic/) · [Playground](https://kmizu.github.io/tautic/playground/) · [日本語](README.ja.md)
+[Documentation](https://tautic-lang.github.io/tautic/) · [Playground](https://tautic-lang.github.io/tautic/playground/) · [日本語](README.ja.md)
 
 Tautic is a programming language with a proof checker built in. State what your code must guarantee, and Tautic checks it for every possible input, not just the ones you tested.
 
@@ -37,10 +37,10 @@ Replace `funded: 0z <= balance` with `enough: amount <= balance`, and the proof 
 
 ```bash
 # macOS / Linux
-curl -fsSL https://kmizu.github.io/tautic/install.sh | sh
+curl -fsSL https://tautic-lang.github.io/tautic/install.sh | sh
 
 # Windows (PowerShell)
-irm https://kmizu.github.io/tautic/install.ps1 | iex
+irm https://tautic-lang.github.io/tautic/install.ps1 | iex
 ```
 
 Java is included. Open a new terminal and run your first program:
@@ -53,11 +53,11 @@ tautic run
 
 ## Learn more
 
-- [Beginner's tour](https://kmizu.github.io/tautic/#en/TUTORIAL.md), 15 minutes, in eight languages
-- [Editor setup](https://kmizu.github.io/tautic/#en/EDITORS.md)
-- [Examples](https://kmizu.github.io/tautic/#en/EXAMPLES.md)
-- [For AI agents](https://kmizu.github.io/tautic/#en/AI_AGENT_GUIDE.md)
-- [For Lean users](https://kmizu.github.io/tautic/#en/MATHEMATICS.md)
-- [Working on Tautic itself](https://kmizu.github.io/tautic/#en/DEVELOPMENT.md)
+- [Beginner's tour](https://tautic-lang.github.io/tautic/#en/TUTORIAL.md), 15 minutes, in eight languages
+- [Editor setup](https://tautic-lang.github.io/tautic/#en/EDITORS.md)
+- [Examples](https://tautic-lang.github.io/tautic/#en/EXAMPLES.md)
+- [For AI agents](https://tautic-lang.github.io/tautic/#en/AI_AGENT_GUIDE.md)
+- [For Lean users](https://tautic-lang.github.io/tautic/#en/MATHEMATICS.md)
+- [Working on Tautic itself](https://tautic-lang.github.io/tautic/#en/DEVELOPMENT.md)
 
 [MIT License](LICENSE)

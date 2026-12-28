@@ -141,7 +141,7 @@ def sumI32AsI64(a: Int32, b: Int32): Int64
 
 コンパイル時に、`InInt32` / `InInt64` / `InUInt32` / `InUInt64` などの範囲不変条件や `requires` 証明引数、Farkas 証明書はすべて **0 バイトに消去**されます。
 
-実行可能なショーケースは [examples/VerifiedMachineInt.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedMachineInt.taut) で確認できます。
+実行可能なショーケースは [examples/VerifiedMachineInt.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedMachineInt.taut) で確認できます。
 
 ```bash
 sbt "run check examples/VerifiedMachineInt.taut --strict"
@@ -191,7 +191,7 @@ property processEntryPreservesInv(budget: BigInt, ledger: PayrollLedger, entry: 
 }
 ```
 
-検証済みバッチ給与台帳のショーケース [examples/VerifiedPayroll.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedPayroll.taut) はそのまま実行できます。
+検証済みバッチ給与台帳のショーケース [examples/VerifiedPayroll.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedPayroll.taut) はそのまま実行できます。
 
 ```bash
 tautic run examples/VerifiedPayroll.taut --strict
@@ -210,7 +210,7 @@ tautic run examples/VerifiedPayroll.taut --strict
 3. **ペア分割代入（`val (a, b) = expr`）**:
    - `{ ... }` ブロックおよび `do { ... }` ブロック内で `Pair[A, B]` を直接分解できます（`_` も使用可能）。
 4. **実務向け標準ライブラリ拡張（公理 0）**:
-   - [stdlib/String.taut](https://github.com/kmizu/tautic/blob/main/stdlib/String.taut): `strIndexOf`・`strReplace`・`strTrim`・`strStartsWith`・`strEndsWith`・`strStripPrefix`・`strSplit`・`strSplitOnce`・`htmlEscape`・`jsonEscape`・`strEqRefl`。
-   - [stdlib/Result.taut](https://github.com/kmizu/tautic/blob/main/stdlib/Result.taut): `Result[E, A]`（`Ok` / `Err`）と `resMap`・`resFlatMap`・`resFromOption`・`resEnsure`（モナド則検証済み）。
-   - [stdlib/StrMap.taut](https://github.com/kmizu/tautic/blob/main/stdlib/StrMap.taut): `String` キーマップと McCarthy 選択・更新則。
-   - [stdlib/Json.taut](https://github.com/kmizu/tautic/blob/main/stdlib/Json.taut): 全計算 JSON パーサ `jsonParse`・エンコーダ `jsonEncode`・アクセサ（`jGetStr` / `jGetInt` / `jGetBool`）。
+   - [stdlib/String.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/String.taut): `strIndexOf`・`strReplace`・`strTrim`・`strStartsWith`・`strEndsWith`・`strStripPrefix`・`strSplit`・`strSplitOnce`・`htmlEscape`・`jsonEscape`・`strEqRefl`。
+   - [stdlib/Result.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/Result.taut): `Result[E, A]`（`Ok` / `Err`）と `resMap`・`resFlatMap`・`resFromOption`・`resEnsure`（モナド則検証済み）。
+   - [stdlib/StrMap.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/StrMap.taut): `String` キーマップと McCarthy 選択・更新則。
+   - [stdlib/Json.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/Json.taut): 全計算 JSON パーサ `jsonParse`・エンコーダ `jsonEncode`・アクセサ（`jGetStr` / `jGetInt` / `jGetBool`）。

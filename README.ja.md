@@ -2,7 +2,7 @@
 
 **書いたプログラムの正しさを、証明できる言語。**
 
-[ドキュメント](https://kmizu.github.io/tautic/#ja/home) · [Playground](https://kmizu.github.io/tautic/playground/) · [English](README.md)
+[ドキュメント](https://tautic-lang.github.io/tautic/#ja/home) · [Playground](https://tautic-lang.github.io/tautic/playground/) · [English](README.md)
 
 Tautic は、証明の検査器を備えたプログラミング言語です。コードが守るべき性質を書くと、テストした入力だけでなく、ありうるすべての入力について成り立つかを確かめます。
 
@@ -37,10 +37,10 @@ error[E090]: Property refuted by concrete counterexample:
 
 ```bash
 # macOS / Linux
-curl -fsSL https://kmizu.github.io/tautic/install.sh | sh
+curl -fsSL https://tautic-lang.github.io/tautic/install.sh | sh
 
 # Windows (PowerShell)
-irm https://kmizu.github.io/tautic/install.ps1 | iex
+irm https://tautic-lang.github.io/tautic/install.ps1 | iex
 ```
 
 Java も含まれています。新しいターミナルを開き、最初のプログラムを動かします。
@@ -53,11 +53,11 @@ tautic run
 
 ## もっと詳しく
 
-- [入門ツアー](https://kmizu.github.io/tautic/#ja/TUTORIAL.md)（15 分、8 言語）
-- [エディタの設定](https://kmizu.github.io/tautic/#ja/EDITORS.md)
-- [サンプル](https://kmizu.github.io/tautic/#ja/EXAMPLES.md)
-- [AI エージェントから使う](https://kmizu.github.io/tautic/#ja/AI_AGENT_GUIDE.md)
-- [Lean を使っている方へ](https://kmizu.github.io/tautic/#ja/MATHEMATICS.md)
-- [Tautic 本体の開発](https://kmizu.github.io/tautic/#ja/DEVELOPMENT.md)
+- [入門ツアー](https://tautic-lang.github.io/tautic/#ja/TUTORIAL.md)（15 分、8 言語）
+- [エディタの設定](https://tautic-lang.github.io/tautic/#ja/EDITORS.md)
+- [サンプル](https://tautic-lang.github.io/tautic/#ja/EXAMPLES.md)
+- [AI エージェントから使う](https://tautic-lang.github.io/tautic/#ja/AI_AGENT_GUIDE.md)
+- [Lean を使っている方へ](https://tautic-lang.github.io/tautic/#ja/MATHEMATICS.md)
+- [Tautic 本体の開発](https://tautic-lang.github.io/tautic/#ja/DEVELOPMENT.md)
 
 [MIT ライセンス](LICENSE)

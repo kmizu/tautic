@@ -12,10 +12,10 @@ One command installs Tautic for the current user. Java is included, so nothing e
 
 ```bash
 # macOS / Linux
-curl -fsSL https://kmizu.github.io/tautic/install.sh | sh
+curl -fsSL https://tautic-lang.github.io/tautic/install.sh | sh
 
 # Windows (PowerShell)
-irm https://kmizu.github.io/tautic/install.ps1 | iex
+irm https://tautic-lang.github.io/tautic/install.ps1 | iex
 ```
 
 Open a new terminal and create your first program:
@@ -29,12 +29,12 @@ tautic run
 | To | Do this |
 | --- | --- |
 | Update | Run the same command again |
-| Choose a version | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --version X.Y.Z`, or set `$env:TAUTIC_VERSION` before the PowerShell command |
-| Uninstall on macOS / Linux | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --uninstall` |
+| Choose a version | `curl -fsSL https://tautic-lang.github.io/tautic/install.sh \| sh -s -- --version X.Y.Z`, or set `$env:TAUTIC_VERSION` before the PowerShell command |
+| Uninstall on macOS / Linux | `curl -fsSL https://tautic-lang.github.io/tautic/install.sh \| sh -s -- --uninstall` |
 | Uninstall on Windows | Delete `%USERPROFILE%\.tautic` and its `bin` entry in the user PATH |
-| Use Scoop | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
+| Use Scoop | `scoop install https://github.com/tautic-lang/tautic/releases/latest/download/tautic.json` |
 
-Files go to `~/.tautic`, and its `bin` directory is added to PATH. The installer checks the SHA-256 digest of the download. Packages exist for Linux (x64, arm64, glibc), macOS (Apple silicon, Intel) and Windows (x64). On other systems, such as Alpine Linux, install JDK 25 and use `tautic-cli` from the [releases page](https://github.com/kmizu/tautic/releases). `tautic doctor` checks an installation. Native executables also need the compiler clang: `tautic toolchain install` downloads one (about 100 MB, from version 0.1.10).
+Files go to `~/.tautic`, and its `bin` directory is added to PATH. The installer checks the SHA-256 digest of the download. Packages exist for Linux (x64, arm64, glibc), macOS (Apple silicon, Intel) and Windows (x64). On other systems, such as Alpine Linux, install JDK 25 and use `tautic-cli` from the [releases page](https://github.com/tautic-lang/tautic/releases). `tautic doctor` checks an installation. Native executables also need the compiler clang: `tautic toolchain install` downloads one (about 100 MB, from version 0.1.10).
 
 ### Build from source
 

@@ -306,7 +306,7 @@ object ProjectTooling {
         |      - uses: actions/checkout@v4
         |      - name: Install Tautic
         |        run: |
-        |          curl -fsSL https://kmizu.github.io/tautic/install.sh | sh -s -- --version @version@ --no-modify-path
+        |          curl -fsSL https://tautic-lang.github.io/tautic/install.sh | sh -s -- --version @version@ --no-modify-path
         |          echo "$HOME/.tautic/bin" >> "$GITHUB_PATH"
         |      - name: Verify all Tautic specifications
         |        run: tautic verify-project src --strict --total --format sarif > tautic.sarif

@@ -15,7 +15,7 @@ Create a verified app with tautic init my-app, then cd my-app and run:
 Editors: point the language server launcher at bin/tautic or bin/tautic.cmd.
 Compiling a program requires clang 15 or later: run tautic toolchain install. The JDK is not bundled.
 
-https://github.com/kmizu/tautic/tree/v@version@
+https://github.com/tautic-lang/tautic/tree/v@version@
 Tautic is available under the MIT license. See LICENSE.
 Third-party JARs are unmodified. See notices/ for license texts.
 The Scala libraries (scala/scala3 and scala/scala) are Apache-2.0.

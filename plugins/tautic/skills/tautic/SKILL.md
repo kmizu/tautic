@@ -31,4 +31,4 @@ Tautic is new. It looks like Scala but is a different language, so do not write 
 
 The `tautic` MCP server offers `check`, `prove`, `run`, `search` and `guide`. None of them changes a file: `run` keeps written files in memory and shows them.
 
-Without the server, use the command line: `tautic check FILE --strict`, `tautic run FILE`, `tautic search FILE TEXT` and `tautic guide PAGE`. If `tautic` is not found, tell the user to install it as https://github.com/kmizu/tautic describes and to put it on the PATH.
+Without the server, use the command line: `tautic check FILE --strict`, `tautic run FILE`, `tautic search FILE TEXT` and `tautic guide PAGE`. If `tautic` is not found, tell the user to install it as https://github.com/tautic-lang/tautic describes and to put it on the PATH.

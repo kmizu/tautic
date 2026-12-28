@@ -1,6 +1,6 @@
 # Lean ユーザーのための数学の証明
 
-[Playground で Mathematics.taut を開く](https://kmizu.github.io/tautic/playground/?file=examples/Mathematics.taut)。証明の各行にカーソルを置くと、タクティクの適用前後の目標を確認できる。
+[Playground で Mathematics.taut を開く](https://tautic-lang.github.io/tautic/playground/?file=examples/Mathematics.taut)。証明の各行にカーソルを置くと、タクティクの適用前後の目標を確認できる。
 
 ## 割り切れることを、商を作って示す
 
@@ -18,7 +18,7 @@ property threeConsecutive(n: BigUInt): 6 divides (n * (n + 1) * (n + 2)) = by {
 
 ## 対角線論法
 
-[Diagonal.taut](https://kmizu.github.io/tautic/playground/?file=stdlib/Diagonal.taut) には二つの定式化がある。
+[Diagonal.taut](https://tautic-lang.github.io/tautic/playground/?file=stdlib/Diagonal.taut) には二つの定式化がある。
 
 - `lawvere` では、A から B へのどんな関数も表のどれかの行と各点で一致すると仮定する。B 上の自己写像 f を取り、x ↦ f(rows(x,x)) を表す行 a を選ぶ。その行の a 列を読むと不動点が得られる。B を Bool、f を notBool とすれば不動点は存在しない。これを使って二進無限列が列挙できないことを示すのが `uncountableCantorSpace` だ。
 - `cantor` は部分集合を A → Prop という述語で表す。各点で双方向の含意が成り立つときに集合が一致すると考える。x ↦ ¬rows(x,x) はどの行ともその行番号の位置で食い違う。排中律も関数や命題の外延性も仮定しない。
@@ -27,10 +27,10 @@ property threeConsecutive(n: BigUInt): 6 divides (n * (n + 1) * (n + 2)) = by {
 
 | Lean での概念や記法 | Tautic |
 | --- | --- |
-| `Finset.range n` 上の自然数の和 | [sumRange(f, n)](https://kmizu.github.io/tautic/playground/?file=stdlib/FiniteSum.taut) は 0 以上 n 未満を走る |
+| `Finset.range n` 上の自然数の和 | [sumRange(f, n)](https://tautic-lang.github.io/tautic/playground/?file=stdlib/FiniteSum.taut) は 0 以上 n 未満を走る |
 | 有限和の線形性 | `sumRangeAdd` と `sumRangeScale` |
 | 望遠和 | `sumRangeSteps` が漸化式から増分の和を導く |
-| `d ∣ n` | [d divides n](https://kmizu.github.io/tautic/playground/?file=stdlib/Divisibility.taut) は ∃ k, n = d * k を表す |
+| `d ∣ n` | [d divides n](https://tautic-lang.github.io/tautic/playground/?file=stdlib/Divisibility.taut) は ∃ k, n = d * k を表す |
 | `obtain ⟨k, hk⟩ := h` | `obtain(k, hk) = h` |
 | `rw [ih]` | `rewrite(ih)` |
 | 自然数上の多項式恒等式 | 必要な書き換えの後に `arith` |
@@ -41,7 +41,7 @@ property threeConsecutive(n: BigUInt): 6 divides (n * (n + 1) * (n + 2)) = by {
 
 ## モノイドから体まで
 
-[Algebra.taut](https://kmizu.github.io/tautic/playground/?file=stdlib/Algebra.taut) は台となる型 A と演算を指定し、法則を満たす証明を引数に渡す。たとえば環では加法が可換群、乗法がモノイドをなす。この二つを左右の分配法則で結ぶ。乗法の可換性は CommRing で初めて要求する。体ではさらに 0 と 1 が異なること、ゼロ以外で逆数の法則が成り立つことを要求する。ゼロの逆数の値は指定していない。
+[Algebra.taut](https://tautic-lang.github.io/tautic/playground/?file=stdlib/Algebra.taut) は台となる型 A と演算を指定し、法則を満たす証明を引数に渡す。たとえば環では加法が可換群、乗法がモノイドをなす。この二つを左右の分配法則で結ぶ。乗法の可換性は CommRing で初めて要求する。体ではさらに 0 と 1 が異なること、ゼロ以外で逆数の法則が成り立つことを要求する。ゼロの逆数の値は指定していない。
 
 ```text
 Monoid ── Group ── AbelianGroup ──┐ 加法
@@ -51,7 +51,7 @@ Monoid ────────────────────────�
 
 `fieldZeroProduct` から `fieldCancel` と `ringMulZero` をたどってみよう。前者はモノイドで左逆元を持つ元の消去則を使い、後者は加法群の消去則を使う。一方の因子がゼロでないという仮定を取ることで排中律を使わずに済む。
 
-[BinaryField.taut](https://kmizu.github.io/tautic/playground/?file=examples/BinaryField.taut) では XOR と AND を演算とする二元体を構成し、最後に体の一般定理を適用する。XOR の else 節を x に書き換えると、単位元の法則が崩れるのを確認できる。
+[BinaryField.taut](https://tautic-lang.github.io/tautic/playground/?file=examples/BinaryField.taut) では XOR と AND を演算とする二元体を構成し、最後に体の一般定理を適用する。XOR の else 節を x に書き換えると、単位元の法則が崩れるのを確認できる。
 
 ## 環と `ring`
 
@@ -108,6 +108,6 @@ property twoSquares[A](using r: CommRing[A])(a: A, b: A, c: A, d: A):
 
 ## 証明図の読み方
 
-Playground または VS Code の InfoView で [Welcome.taut](https://kmizu.github.io/tautic/playground/?file=Welcome.taut&step=6) の `swapProof` にある `split` を選ぶ。下の結論から上の二つの前提に向かって読もう。式を選ぶと対応するタクティクに移動する。図の矢印で証明内を前後に移動し、「適用後」でその手の結果を確認できる。長い式は図を広げて読む。角括弧は新しく導入した仮定を示す。チェックはカーソルが通過した手を表す。定理全体の検証状態は別に表示される。
+Playground または VS Code の InfoView で [Welcome.taut](https://tautic-lang.github.io/tautic/playground/?file=Welcome.taut&step=6) の `swapProof` にある `split` を選ぶ。下の結論から上の二つの前提に向かって読もう。式を選ぶと対応するタクティクに移動する。図の矢印で証明内を前後に移動し、「適用後」でその手の結果を確認できる。長い式は図を広げて読む。角括弧は新しく導入した仮定を示す。チェックはカーソルが通過した手を表す。定理全体の検証状態は別に表示される。
 
 図はタクティク単位の導出を表す。`arith` などの複合的な処理は一手として扱い、カーネルの証明項の内部までは展開しない。Zed などではホバーでその手の直接の前提と結論を確認できる。

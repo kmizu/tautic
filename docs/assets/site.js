@@ -255,7 +255,7 @@ PiggyBank saved=380 / goal=500`;
   // Pages link to each other inside the site and to other repository files on GitHub.
   function linkHtml(label, target, lang) {
     if (/^https?:/.test(target)) return `<a href="${target}" target="_blank" rel="noopener">${label}</a>`;
-    const repository = "https://github.com/kmizu/tautic/blob/main/";
+    const repository = "https://github.com/tautic-lang/tautic/blob/main/";
     const url = new URL(target, `${repository}docs/${docPathFor("", lang)}`);
     const page = url.pathname.match(/\/docs\/(?:([\w-]+)\/)?([A-Z0-9_]+\.md)$/);
     if (page && CHAPTERS.some((c) => c.file === page[2])) return `<a href="#${currentLang}/${page[2]}">${label}</a>`;
@@ -848,7 +848,7 @@ PiggyBank saved=380 / goal=500`;
 
     $("site-footer").innerHTML = `
       <span>${escapeHtml(ui.footerLeft)}</span>
-      <a href="https://github.com/kmizu/tautic" target="_blank" rel="noopener">${escapeHtml(ui.footerRight)}</a>
+      <a href="https://github.com/tautic-lang/tautic" target="_blank" rel="noopener">${escapeHtml(ui.footerRight)}</a>
     `;
   }
 

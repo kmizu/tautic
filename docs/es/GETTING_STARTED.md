@@ -12,10 +12,10 @@ Un solo comando instala Tautic para el usuario actual. Java está incluido, así
 
 ```bash
 # macOS / Linux
-curl -fsSL https://kmizu.github.io/tautic/install.sh | sh
+curl -fsSL https://tautic-lang.github.io/tautic/install.sh | sh
 
 # Windows (PowerShell)
-irm https://kmizu.github.io/tautic/install.ps1 | iex
+irm https://tautic-lang.github.io/tautic/install.ps1 | iex
 ```
 
 Abre una terminal nueva y crea tu primer programa:
@@ -29,12 +29,12 @@ tautic run
 | Objetivo | Cómo hacerlo |
 | --- | --- |
 | Actualizar | Ejecuta de nuevo el mismo comando |
-| Elegir una versión | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --version X.Y.Z`. En PowerShell, define antes `$env:TAUTIC_VERSION` |
-| Desinstalar en macOS / Linux | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --uninstall` |
+| Elegir una versión | `curl -fsSL https://tautic-lang.github.io/tautic/install.sh \| sh -s -- --version X.Y.Z`. En PowerShell, define antes `$env:TAUTIC_VERSION` |
+| Desinstalar en macOS / Linux | `curl -fsSL https://tautic-lang.github.io/tautic/install.sh \| sh -s -- --uninstall` |
 | Desinstalar en Windows | Borra `%USERPROFILE%\.tautic` y quita su carpeta `bin` del PATH del usuario |
-| Usar Scoop | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
+| Usar Scoop | `scoop install https://github.com/tautic-lang/tautic/releases/latest/download/tautic.json` |
 
-Los archivos se guardan en `~/.tautic`, y su directorio `bin` se añade al PATH. El instalador comprueba la descarga con SHA-256. Hay paquetes para Linux (x64, arm64, glibc), macOS (Apple Silicon, Intel) y Windows (x64). En otros sistemas, como Alpine Linux, instala JDK 25 y usa `tautic-cli` desde la [página de versiones](https://github.com/kmizu/tautic/releases). `tautic doctor` comprueba la instalación. Para crear ejecutables nativos también necesitas el compilador clang: `tautic toolchain install` lo descarga (unos 100 MB, desde la versión 0.1.10).
+Los archivos se guardan en `~/.tautic`, y su directorio `bin` se añade al PATH. El instalador comprueba la descarga con SHA-256. Hay paquetes para Linux (x64, arm64, glibc), macOS (Apple Silicon, Intel) y Windows (x64). En otros sistemas, como Alpine Linux, instala JDK 25 y usa `tautic-cli` desde la [página de versiones](https://github.com/tautic-lang/tautic/releases). `tautic doctor` comprueba la instalación. Para crear ejecutables nativos también necesitas el compilador clang: `tautic toolchain install` lo descarga (unos 100 MB, desde la versión 0.1.10).
 
 ### Compilar desde el código fuente
 

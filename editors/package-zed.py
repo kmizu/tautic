@@ -31,7 +31,7 @@ with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as out:
     out.write(wasm, "tautic/grammars/tautic.wasm")
     manifest = (zed / "extension.toml.in").read_text(encoding="utf8")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=editors, text=True).strip()
-    manifest = manifest.replace("@repository@", "https://github.com/kmizu/tautic")
+    manifest = manifest.replace("@repository@", "https://github.com/tautic-lang/tautic")
     manifest = manifest.replace("@revision@", revision).replace(
         "[grammars.tautic]", '[grammars.tautic]\npath = "editors/tree-sitter-tautic"')
     out.writestr("tautic/extension.toml", manifest)

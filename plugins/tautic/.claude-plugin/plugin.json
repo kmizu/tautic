@@ -3,8 +3,8 @@
   "version": "0.1.12",
   "description": "Write, check, prove and run Tautic (.taut) programs with the verifier's own tools.",
   "displayName": "Tautic",
-  "homepage": "https://github.com/kmizu/tautic",
-  "repository": "https://github.com/kmizu/tautic",
+  "homepage": "https://github.com/tautic-lang/tautic",
+  "repository": "https://github.com/tautic-lang/tautic",
   "author": {
     "name": "kmizu"
   },

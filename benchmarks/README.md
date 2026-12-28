@@ -56,8 +56,8 @@ Time relative to Go and Rust, geometric mean of the same sixteen tasks:
 | Compiler | Go | Rust | Go, usual | Rust, usual |
 |---|--:|--:|--:|--:|
 | `25c25ab`, first LLVM output | 3.01× | 4.14× | 11.37× | 14.76× |
-| `01f2a72`, own allocator, reuse of nodes ([#11](https://github.com/kmizu/tautic/pull/11)) | 1.02× | 1.42× | 3.86× | 5.18× |
-| Arrays and dictionaries ([#14](https://github.com/kmizu/tautic/pull/14)) | 0.98× | 1.36× | 1.92× | 2.60× |
+| `01f2a72`, own allocator, reuse of nodes ([#11](https://github.com/tautic-lang/tautic/pull/11)) | 1.02× | 1.42× | 3.86× | 5.18× |
+| Arrays and dictionaries ([#14](https://github.com/tautic-lang/tautic/pull/14)) | 0.98× | 1.36× | 1.92× | 2.60× |
 | Plain 64-bit integers, sorting of arrays, `IntDict` | 0.85× | 1.15× | 1.16× | 1.46× |
 
 The first row is a median of five runs, the others the fastest of ten. Tautic had no separate usual versions before arrays were added. One of them, `listpipe`, is a plain loop that needs no new feature. Without it, the usual columns of that row would be 2.36× and 3.19×.

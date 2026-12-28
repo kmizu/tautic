@@ -1,8 +1,8 @@
 # Tautic for VS Code
 
-[Tautic](https://github.com/kmizu/tautic) is a language for programs and for proofs about them. This extension checks both while you type.
+[Tautic](https://github.com/tautic-lang/tautic) is a language for programs and for proofs about them. This extension checks both while you type.
 
-![Completion after a dot](https://raw.githubusercontent.com/kmizu/tautic/main/docs/assets/vscode-completion.png)
+![Completion after a dot](https://raw.githubusercontent.com/tautic-lang/tautic/main/docs/assets/vscode-completion.png)
 
 - **Completion** that knows the type before a dot, puts names of the expected type first and adds missing imports.
 - **Diagnostics** for types, proofs and contracts, linked to the place that caused them, even in another file.
@@ -12,11 +12,11 @@
 - **Debugger** with breakpoints, steps and variables shown as in the source.
 - **Run, Test and Format** for the current file.
 
-![Ownership marks and a quick fix](https://raw.githubusercontent.com/kmizu/tautic/main/docs/assets/vscode-ownership.png)
+![Ownership marks and a quick fix](https://raw.githubusercontent.com/tautic-lang/tautic/main/docs/assets/vscode-ownership.png)
 
 ## Install
 
-Install Tautic with the [one-command installer](https://github.com/kmizu/tautic#install), or install [JDK 25](https://adoptium.net/temurin/releases/?version=25) and make sure `java -version` works on PATH. Restart VS Code after installation. The extension includes the Tautic CLI and the standard library, so nothing else is needed.
+Install Tautic with the [one-command installer](https://github.com/tautic-lang/tautic#install), or install [JDK 25](https://adoptium.net/temurin/releases/?version=25) and make sure `java -version` works on PATH. Restart VS Code after installation. The extension includes the Tautic CLI and the standard library, so nothing else is needed.
 
 Open a `.taut` file in a trusted folder. If something does not work, run **Tautic: Check Installation**. It shows which launcher, Java version and standard library the extension uses. A compiler (clang) is optional for editor features and for running programs.
 
@@ -24,13 +24,13 @@ Open a `.taut` file in a trusted folder. If something does not work, run **Tauti
 
 Click ▶ or run **Tautic: Run Current File** to save and run a program with `def main` in the terminal. Only run code that you trust.
 
-**Tautic: Test Current File** runs the cases in the `.test.json` file next to the program. See [scenario tests](https://github.com/kmizu/tautic/blob/main/docs/TOOLING.md).
+**Tautic: Test Current File** runs the cases in the `.test.json` file next to the program. See [scenario tests](https://github.com/tautic-lang/tautic/blob/main/docs/TOOLING.md).
 
 ## Debug
 
-Set a breakpoint and press F5. This needs clang 15 or later and LLDB 18 or later. It has been tested on Linux. See [Debugging](https://github.com/kmizu/tautic/blob/main/docs/EDITORS.md#debugging).
+Set a breakpoint and press F5. This needs clang 15 or later and LLDB 18 or later. It has been tested on Linux. See [Debugging](https://github.com/tautic-lang/tautic/blob/main/docs/EDITORS.md#debugging).
 
-![A program stopped at a breakpoint](https://raw.githubusercontent.com/kmizu/tautic/main/docs/assets/vscode-debugger.png)
+![A program stopped at a breakpoint](https://raw.githubusercontent.com/tautic-lang/tautic/main/docs/assets/vscode-debugger.png)
 
 ## Follow a proof
 
@@ -47,6 +47,6 @@ Hover over a tactic to see its input state. On a hole such as `?todo`, Quick Fix
 | `tautic.ownership.diagnostics` | How ownership errors appear: `information` (default), `warning`, `error` or `off`. They only prevent native builds. |
 | `tautic.ownership.hints` | Shows `own`, `borrow` and `once` before parameters. On by default. |
 
-The [editor guide](https://github.com/kmizu/tautic/blob/main/docs/EDITORS.md) describes every feature. It is also available in [Japanese](https://github.com/kmizu/tautic/blob/main/docs/ja/EDITORS.md).
+The [editor guide](https://github.com/tautic-lang/tautic/blob/main/docs/EDITORS.md) describes every feature. It is also available in [Japanese](https://github.com/tautic-lang/tautic/blob/main/docs/ja/EDITORS.md).
 
 The extension is under the MIT license. The libraries of the bundled CLI have separate notices under `dist/runtime/notices`.
