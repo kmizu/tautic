@@ -55,16 +55,18 @@ object LlvmCompiler {
 
   /** `flags` are passed to clang, for example to count blocks with `-DTAUT_CHECK`.
     * `debug` keeps the code as written and adds the information for a debugger.
+    * `dev` skips the optimization of the program, which takes most of the time of clang.
     * `narrow` is for tests, see [[LlvmEmitter]]. */
   def compile(file: Path, searchPaths: List[Path], out: Path, options: Erasure.ExtractionOptions,
-              flags: List[String] = Nil, debug: Boolean = false, narrow: Boolean = false): Either[String, CompileResult] =
+              flags: List[String] = Nil, debug: Boolean = false, narrow: Boolean = false,
+              dev: Boolean = false): Either[String, CompileResult] =
     clang.flatMap { cmd =>
       val windows = System.getProperty("os.name", "").toLowerCase.contains("win")
       val mac = System.getProperty("os.name", "").toLowerCase.contains("mac")
       val base = cmd ++ (if (windows) Nil else List("-pthread")) ++ flags
       // With `debug`, the runtime is optimized and has no line numbers, so that a debugger steps over it.
       val runtime = new RuntimeObject(base ++ List("-O2") ++
-        (if (debug) Nil else List("-Xclang", "-disable-llvm-passes", "-emit-llvm")))
+        (if (debug || dev) Nil else List("-Xclang", "-disable-llvm-passes", "-emit-llvm")))
       try for {
         program <- OwnershipReport.compile(file, searchPaths, options).left.map(_.map(d =>
           d.formatHuman(scala.util.Try(Files.readString(Path.of(d.span.file))).toOption)).mkString("\n"))
@@ -82,7 +84,7 @@ object LlvmCompiler {
             case (o, (0, _)) =>
               // The functions of the runtime that the program needs join its module before the
               // optimization, so that small ones are inlined. The others cost no time.
-              output(base ++ (if (debug) List("-O0", "-g", o.toString) else List("-O2", "-Xclang", "-mlink-builtin-bitcode", "-Xclang", o.toString)) ++ link)
+              output(base ++ (if (debug) List("-O0", "-g", o.toString) else if (dev) List("-O0", o.toString) else List("-O2", "-Xclang", "-mlink-builtin-bitcode", "-Xclang", o.toString)) ++ link)
             case (_, failed) => failed
           }
           val called = emitter.foreign.flags(windows)
