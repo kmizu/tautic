@@ -262,7 +262,10 @@ impl Loader {
     /// The meaning of the names in a file. `text` replaces its content on disk.
     pub fn resolve(&mut self, session: &mut Session, path: &Path, text: Option<&str>, options: &Options) -> Result<Module, Problem> {
         let here = normal(path);
-        self.looked.clear();
+        // The main file has led to its imports already.
+        if !options.imported {
+            self.looked.clear();
+        }
         let (file, scanned) = match text {
             None => self.file(session, &here)?,
             Some(text) => {

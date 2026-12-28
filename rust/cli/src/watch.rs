@@ -115,6 +115,12 @@ mod tests {
         assert_eq!(poll(), None);
         fs::write(lib.join("Other.taut"), "").unwrap();
         assert_eq!(poll(), Some((vec![true], 2)));
+        fs::write(lib.join("Other.taut"), "import Last.*\n").unwrap();
+        fs::write(lib.join("Last.taut"), "").unwrap();
+        assert_eq!(poll(), Some((vec![true], 2)));
+        assert_eq!(poll(), None);
+        fs::write(lib.join("Last.taut"), "wrong").unwrap();
+        assert_eq!(poll(), Some((vec![false], 2)));
         fs::remove_file(dir.join("B.taut")).unwrap();
         assert_eq!(poll(), Some((vec![], 1)));
         assert_eq!(poll(), None);
