@@ -17,6 +17,17 @@ enum Question {
     Infer(Vec<Local>, Term),
     Check(Vec<Local>, Term, Term),
     Normalize(Vec<Local>, Term),
+    /// The number of a decision procedure and a goal, in the environment of a file. The kernel does not answer it.
+    Goal(usize, Vec<Local>, Term),
+}
+
+/// What `tautic-elab` answers: the number of a decision procedure, a goal, and whether the Scala one proves it.
+/// There is no answer where it gave up.
+pub struct Goal<'a> {
+    pub procedure: usize,
+    pub locals: &'a [Local],
+    pub target: Term,
+    pub proved: Option<bool>,
 }
 
 enum Answer {
@@ -133,6 +144,18 @@ impl Trace {
         self.entries.iter().map(|(name, (decl, _))| (*name, &**decl))
     }
 
+    pub fn goals<'a>(&'a self, k: &Kernel) -> impl Iterator<Item = Goal<'a>> + use<'a> {
+        let none = k.names.find("none");
+        self.questions.iter().filter_map(move |(_, question, answer)| {
+            let &Question::Goal(procedure, ref locals, target) = question else { return None };
+            let proved = match answer {
+                Answer::Refused(code) => (Some(*code) == none).then_some(false),
+                _ => Some(true),
+            };
+            Some(Goal { procedure, locals, target, proved })
+        })
+    }
+
     pub fn len(&self) -> usize {
         self.questions.len()
     }
@@ -199,6 +222,14 @@ impl Trace {
             }
             16 => k.terms.str_type(),
             17 => k.terms.str(self.name(r)),
+            19 => {
+                let t = self.term(r);
+                let names = r.list(|r| self.name(r));
+                match k.terms.node(t).tag {
+                    Tag::Match | Tag::Mutual => k.terms.named_list(t, &names),
+                    _ => k.terms.named(t, names[0]),
+                }
+            }
             tag => panic!("unknown term {tag}"),
         }
     }
@@ -259,11 +290,12 @@ impl Trace {
             3 => Question::Partial(r.list(|r| (self.name(r), self.term(r), self.term(r)))),
             4 => Question::Infer(locals(r), self.term(r)),
             5 => Question::Check(locals(r), self.term(r), self.term(r)),
-            _ => Question::Normalize(locals(r), self.term(r)),
+            6 => Question::Normalize(locals(r), self.term(r)),
+            _ => Question::Goal(r.number(), locals(r), self.term(r)),
         };
         let answer = match (r.number(), kind) {
             (0, 0..=3) => Answer::Added(r.list(Reader::number)),
-            (0, 5) => Answer::Yes,
+            (0, 5 | 7) => Answer::Yes,
             (0, _) => Answer::Term(self.term(r)),
             _ => Answer::Refused(self.name(r)),
         };
@@ -398,6 +430,7 @@ fn map_question(q: &Question, mut f: impl FnMut(Term) -> Term) -> Question {
         Question::Infer(l, t) => Question::Infer(locals(l, &mut f), f(*t)),
         Question::Check(l, t, ty) => Question::Check(locals(l, &mut f), f(*t), f(*ty)),
         Question::Normalize(l, t) => Question::Normalize(locals(l, &mut f), f(*t)),
+        Question::Goal(p, l, t) => Question::Goal(*p, locals(l, &mut f), f(*t)),
     }
 }
 
@@ -410,6 +443,7 @@ fn ask(k: &mut Kernel, question: &Question) -> Result<Option<Term>, Error> {
         Question::Infer(locals, t) => k.infer_term(locals, *t).map(Some),
         Question::Check(locals, t, ty) => k.check_term(locals, *t, *ty).map(|()| None),
         Question::Normalize(locals, t) => k.normalize(locals, *t).map(Some),
+        Question::Goal(..) => unreachable!("only the elaborator answers it"),
     }
 }
 
@@ -423,6 +457,7 @@ fn describe(k: &Kernel, question: &Question) -> String {
         Question::Infer(..) => "type of a term".into(),
         Question::Check(..) => "check of a term".into(),
         Question::Normalize(..) => "normal form of a term".into(),
+        Question::Goal(..) => "goal".into(),
     }
 }
 

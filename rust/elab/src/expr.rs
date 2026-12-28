@@ -481,6 +481,9 @@ impl Elab {
             return Ok(self.ctor_apps(eq, sym::REFL_CTOR, &args));
         }
         let mut text = |t| {
+            if self.quiet {
+                return Ok(String::new());
+            }
             let t = self.zonk(t, depth);
             let normal = self.normalize(ctx, t)?;
             Ok::<_, Fail>(self.show(normal, ctx))
@@ -507,9 +510,9 @@ impl Elab {
             Some(&proof) => self.check_expr(s, ctx, proof, goal)?,
             None => {
                 let known = self.zonk_ctx(ctx);
-                match self.attempt(|e| e.auto_prove(known, goal, at))? {
-                    Ok(proof) => proof,
-                    Err(_) => {
+                match self.tried(|e| e.auto_prove(known, goal, at))? {
+                    Some(proof) => proof,
+                    None => {
                         let text = self.show(goal, ctx);
                         return self.fail("E068", format!("Refinement check failed for 'refine(...)': could not prove '{text}'"), at);
                     }
@@ -654,6 +657,9 @@ impl Elab {
     }
 
     fn mismatch(&mut self, ctx: Ctx, term: Term, expected: Term, found: Term, at: Span, explain: bool) -> Res<Fail> {
+        if self.quiet {
+            return Ok(Diag::new("E042", "Type mismatch", self.at(at)));
+        }
         let depth = self.depth(ctx);
         let (expected, found) = (self.zonk(expected, depth), self.zonk(found, depth));
         let (expected, found) = (self.normalize(ctx, expected)?, self.normalize(ctx, found)?);
@@ -858,7 +864,7 @@ impl Elab {
                 if !pi
                     && let [ParamBinder { name: sym::WILD, ty: Some(x), bare: true, span: at, .. }] = params[..]
                     && let Expr::Var { name } = self.tree[x]
-                    && self.attempt(|e| e.elaborate_type(s, ctx, x))?.is_err()
+                    && self.tried(|e| e.elaborate_type(s, ctx, x))?.is_none()
                 {
                     return self.typed_function(s, ctx, &[ParamBinder::new(name, None, at)], body);
                 }
@@ -974,9 +980,9 @@ impl Elab {
                     Some(proof) => self.check_expr(s, ctx, proof, prop)?,
                     None => {
                         let known = self.zonk_ctx(ctx);
-                        match self.attempt(|e| e.auto_prove(known, prop, span))? {
-                            Ok(proof) => proof,
-                            Err(_) => {
+                        match self.tried(|e| e.auto_prove(known, prop, span))? {
+                            Some(proof) => proof,
+                            None => {
                                 let text = self.show(prop, ctx);
                                 return self.fail("E067", format!("Assertion failed: could not prove '{text}'"), span);
                             }

@@ -713,14 +713,16 @@ impl Elab {
         };
         if let Expr::If { condition, .. } = self.tree[last] {
             let verify = self.var_expr(sym::VERIFY, at);
-            if let Ok(proof) = self.attempt(|e| e.if_with_facts(s, ctx, condition, verify, verify, goal))? {
+            if let Some(proof) = self.tried(|e| e.if_with_facts(s, ctx, condition, verify, verify, goal))? {
                 return Ok(proof);
             }
         }
         let function = self.text(d.name).to_owned();
         if let Some(example) = self.refuted(ctx, goal)? {
             let message = format!("Postcondition in '{function}' refuted by concrete counterexample:\n{example}");
-            return Err(Diag::new("E090", message, self.at(at)).hint(format!("Fix '{function}' or its ensures postcondition for this input.")));
+            let mut error = Diag::new("E090", message, self.at(at)).hint(format!("Fix '{function}' or its ensures postcondition for this input."));
+            error.ai = Some(example.json());
+            return Err(error);
         }
         let normal = self.normalize(ctx, goal)?;
         let message = format!("Postcondition violation in '{function}': could not prove '{}'", self.compact(normal, ctx, 360));

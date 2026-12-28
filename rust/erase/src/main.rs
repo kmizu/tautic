@@ -24,7 +24,7 @@ fn main() {
                 wanted.push((session.sources[main as usize].path.clone(), parts(&session.names, &session.sources, m, facts)));
             });
         });
-        let (mut differences, mut missing, mut time) = (vec![], vec![], Duration::ZERO);
+        let (mut differences, mut time) = (vec![], Duration::ZERO);
         for (file, wanted) in &wanted {
             match Elab::run(|e| erased(e, file, &mut time)) {
                 Ok(mut found) => {
@@ -35,20 +35,16 @@ fn main() {
                     let keys: BTreeSet<&String> = wanted.keys().chain(found.keys()).collect();
                     for key in keys {
                         let (a, b) = (wanted.get(key), found.get(key));
-                        if a != b && b.is_some_and(|b| b.contains("'$sorry'")) {
-                            missing.push(format!("{file}: {key} needs a tactic"));
-                        } else if a != b {
+                        if a != b {
                             differences.push(format!("{file}: {key}\n  Scala: {}\n  Rust:  {}", shown(a), shown(b)));
                         }
                     }
                 }
-                // What the elaborator cannot do yet.
-                Err(error) if error.starts_with("T000") => missing.push(format!("{file}: {error}")),
                 Err(error) => differences.push(format!("{file}: {error}")),
             }
         }
-        println!("{path}: {} programs, {} parts missing, {} differences, {time:.1?}", wanted.len(), missing.len(), differences.len());
-        missing.iter().take(20).chain(differences.iter().take(20)).for_each(|d| println!("{d}"));
+        println!("{path}: {} programs, {} differences, {time:.1?}", wanted.len(), differences.len());
+        differences.iter().take(20).for_each(|d| println!("{d}"));
         failed |= !differences.is_empty();
     }
     std::process::exit(failed as i32);

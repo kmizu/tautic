@@ -47,7 +47,37 @@ pub struct Binder {
     pub ty: Term,
 }
 
+/// What a term says apart from its parts.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Shape {
+    Of(Tag, u32, u32),
+    Match(Name, usize, Vec<(Name, u32)>),
+    Mutual(u32, Vec<u32>),
+}
+
 impl Elab {
+    /// Two terms with equal shapes and equal parts are the same.
+    pub(crate) fn shape(&self, t: Term) -> Shape {
+        let n = self.k.terms.node(t);
+        match n.tag {
+            Tag::Pi | Tag::Lam | Tag::App | Tag::Let => Shape::Of(n.tag, 0, 0),
+            Tag::Fix => Shape::Of(n.tag, n.a, 0),
+            Tag::Op => Shape::Of(n.tag, n.b, 0),
+            Tag::Match => {
+                let m = self.k.terms.match_parts(n);
+                let branches = (0..m.num_branches).map(|i| self.k.terms.branch(m, i)).map(|b| (b.ctor, b.arity)).collect();
+                Shape::Match(m.ind, m.num_params, branches)
+            }
+            Tag::Mutual => {
+                let count = self.parts(t).len() as u32 / 2;
+                Shape::Mutual(n.b, (0..count).map(|i| self.k.terms.member(n, i).0).collect())
+            }
+            // The numbers of both lists of a certificate matter, and no pattern has one.
+            Tag::Farkas => Shape::Of(n.tag, t.0, 0),
+            _ => Shape::Of(n.tag, n.a, n.b),
+        }
+    }
+
     #[inline]
     pub fn view(&self, t: Term) -> View {
         let n = self.k.terms.node(t);

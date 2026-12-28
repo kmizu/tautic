@@ -1,14 +1,15 @@
 //! Checking files: their imports, their declarations in order, and all errors at once.
 
 use crate::env::{Diag, Fail, LIMIT, Report};
+use crate::json::Json;
 use crate::terms::View;
-use crate::{Elab, Fast, FileId, Name, Now, Res, Span, Term, sym};
+use crate::{Elab, Fast, FileId, Name, Now, Res, Span, Term, graph, model, sym};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use tautic_syntax::modules::{Loaded, Loader, Options, Packages};
 use tautic_syntax::names::readable;
 use tautic_syntax::source::Problem;
-use tautic_syntax::tree::{Decl, DeclId, Def, Expr, Mark, Range, Selector, Spanned, Tree};
+use tautic_syntax::tree::{Decl, DeclId, Def, Expr, ExprId, Mark, Range, Selector, Spanned, Tree};
 
 /// Where files come from.
 #[derive(Default)]
@@ -89,7 +90,8 @@ impl Elab {
             return Err(Failed);
         }
         let top = tree.top;
-        let now = Now { scope: module.scope, targets: module.targets, holes_are_sorry: self.now.holes_are_sorry, ..Default::default() };
+        let Now { holes_are_sorry, skip_model_checks, .. } = self.now;
+        let now = Now { scope: module.scope, targets: module.targets, holes_are_sorry, skip_model_checks, ..Default::default() };
         let outer = (std::mem::replace(&mut self.tree, tree), std::mem::replace(&mut self.now, now), self.file);
         self.file = module.file;
         let place = self.files.kept.len();
@@ -121,6 +123,10 @@ impl Elab {
                     self.check_decls(&self.tree.get(declarations).to_vec()).map_err(|_| None)
                 }
                 Decl::ImportDecl { module, selector, .. } => self.import(module, selector, d.span(&self.tree)),
+                Decl::MachineDecl { .. } => match self.machine(d) {
+                    Ok(parts) => self.check_decls(&parts).map_err(|_| None),
+                    Err(e) => Err(Some(e)),
+                },
                 _ => self.check_decl(d).map_err(Some),
             };
             let Err(error) = result else { continue };
@@ -222,14 +228,8 @@ impl Elab {
             Decl::MutualDecl { declarations } => self.declare_mutual(&self.tree.get(declarations).to_vec(), span),
             Decl::ValDecl { name, ty, value, .. } => self.declare_val(name, ty, value, span),
             Decl::AxiomDecl { name, type_params, value_params, ty, .. } => self.declare_axiom(name, type_params, value_params, ty, span),
-            Decl::MachineDecl { .. } => {
-                for part in self.machine(d)? {
-                    self.with_levels(|e| e.declare(part))?;
-                }
-                Ok(())
-            }
             Decl::DirectiveDecl { name, target } => self.directive(name, target, span),
-            Decl::ModuleDecl { .. } | Decl::ImportDecl { .. } => unreachable!("check_decls reads these"),
+            Decl::ModuleDecl { .. } | Decl::ImportDecl { .. } | Decl::MachineDecl { .. } => unreachable!("check_decls reads these"),
         }
     }
 
@@ -342,9 +342,11 @@ impl Elab {
         let (file, tree) = (self.file, std::mem::take(&mut self.tree));
         let text = self.reading(|session| tautic_syntax::show::declaration(session, file, &tree, d));
         self.tree = tree;
-        // Every second part is inside of quotes. Names have no escapes.
-        let quoted: Vec<&str> = text.split('"').skip(1).step_by(2).collect();
-        quoted.into_iter().any(|word| self.k.names.find(word).is_some_and(|n| f(self, n)))
+        // Every second part is inside of quotes. Names have no escapes, and literals are no names.
+        let text = text.replace("\\\\", "").replace("\\\"", "");
+        let parts: Vec<&str> = text.split('"').collect();
+        let quoted = parts.chunks_exact(2).filter(|p| !p[0].ends_with("StrLitExpr("));
+        quoted.into_iter().any(|p| self.k.names.find(p[1]).is_some_and(|n| f(self, n)))
     }
 
     /// Say how to use a name that the file declares further down.
@@ -365,9 +367,10 @@ impl Elab {
 
     // Directives.
 
-    fn directive(&mut self, name: Name, target: tautic_syntax::tree::ExprId, span: Span) -> Res<()> {
+    fn directive(&mut self, name: Name, target: ExprId, span: Span) -> Res<()> {
         let directive = self.text(name).to_owned();
         let own = if let Expr::Var { name } = self.tree[target] { Some(name) } else { None };
+        let mut data = None;
         let output = match directive.as_str() {
             "check" | "eval" => {
                 let s = &mut self.store();
@@ -379,8 +382,10 @@ impl Elab {
                     let ty = self.normalize(ctx, ty)?;
                     format!("{} : {}", self.show(term, ctx), self.show(ty, ctx))
                 } else {
-                    let value = self.normalize(ctx, term)?;
-                    self.show(value, ctx)
+                    match self.evaluate(term) {
+                        Ok(value) => self.show(value, ctx),
+                        Err(message) => return self.fail("E033", message, span),
+                    }
                 }
             }
             "print" => {
@@ -395,7 +400,8 @@ impl Elab {
                 } else if self.def(name).is_none() {
                     return self.unknown_target(name, span);
                 } else {
-                    let used: Vec<&str> = self.k.env.axioms(name).iter().map(|n| self.text(*n)).collect();
+                    let mut used: Vec<&str> = self.k.env.axioms(name).iter().map(|n| self.text(*n)).collect();
+                    used.sort_unstable();
                     if used.is_empty() {
                         format!("'{text}' is 100% axiom-free and kernel-verified!")
                     } else {
@@ -403,11 +409,93 @@ impl Elab {
                     }
                 }
             }
-            "refute" | "model_check" => return self.fail("T000", format!("'#{directive}' is not ported yet"), span),
+            "refute" => {
+                let s = &mut self.store();
+                let ctx = crate::context::EMPTY;
+                let (term, _) = self.infer_expr(s, ctx, target)?;
+                self.solve_wanted(s, span)?;
+                let term = self.zonk(term, 0);
+                let Some(example) = self.refuted(ctx, term)? else {
+                    let message = format!("'#refute' could not find a counterexample for: {}", self.compact(term, ctx, 360));
+                    let hint = "The proposition may be valid, or its preconditions may be unsatisfiable (vacuous).";
+                    return Err(Diag::new("E091", message, self.at(span)).hint(hint));
+                };
+                format!("REFUTED as expected:\n{example}")
+            }
+            "model_check" if self.now.skip_model_checks => return Ok(()),
+            "model_check" => {
+                let (output, report) = self.model_check(target, span)?;
+                data = Some(report);
+                output
+            }
             _ => return self.fail("E032", format!("Unknown directive '#{directive}'"), span),
         };
-        self.env.reports.push(Report { directive, output, at: self.at(span) });
+        self.env.reports.push(Report { directive, output, at: self.at(span), data });
         Ok(())
+    }
+
+    /// The report about a machine, for people and for programs.
+    fn model_check(&mut self, target: ExprId, span: Span) -> Res<(String, Json)> {
+        let called = |e: &Elab, t: ExprId| match e.tree[t] {
+            Expr::Call { callee, args } => match e.tree[callee] {
+                Expr::Var { name } => Some((name, e.exprs(args))),
+                _ => None,
+            },
+            _ => None,
+        };
+        let variable = |e: &Elab, t: ExprId| if let Expr::Var { name } = e.tree[t] { Some(name) } else { None };
+        let outer = called(self, target);
+        // These two ask about the whole graph of states.
+        let graph = matches!(&outer, Some((sym::EXHAUSTIVE | sym::STEP_QUERY, _)));
+        let (query, exhaustive) = match outer {
+            Some((sym::EXHAUSTIVE, args)) if args.len() == 1 => (args[0], true),
+            _ => (target, false),
+        };
+        let (machine, asked) = match (variable(self, query), called(self, query)) {
+            (Some(machine), _) => (machine, None),
+            (_, Some((kind @ (sym::REACH | sym::ALWAYS | sym::STEP_QUERY), args)))
+                if args.len() == 2 && (graph || kind != sym::STEP_QUERY) && variable(self, args[0]).is_some() =>
+            {
+                let s = &mut self.store();
+                let (predicate, _) = self.infer_expr(s, crate::context::EMPTY, args[1])?;
+                self.all_solved(s, args[1].span(&self.tree))?;
+                (variable(self, args[0]).unwrap(), Some((kind, self.zonk(predicate, 0))))
+            }
+            _ => {
+                let step = if graph { ", or `step(<Machine>, pred)`" } else { "" };
+                let or = if graph { "" } else { "or " };
+                let forms = format!("`<Machine>`, `reach(<Machine>, pred)`, {or}`always(<Machine>, pred)`{step}");
+                return self.fail("E092", format!("'#model_check' expects {forms}"), span);
+            }
+        };
+        let (passed, code, output, report) = if graph {
+            let mode = match asked {
+                None => graph::Mode::Safety,
+                Some((sym::REACH, p)) => graph::Mode::Reach(p),
+                Some((sym::ALWAYS, p)) => graph::Mode::Always(p),
+                Some((_, p)) => graph::Mode::Step(p),
+            };
+            let limits = model::Limits::default();
+            let report = self.check_graph(Some(machine), mode, (!exhaustive).then_some(limits.depth), limits.states);
+            let report = report.or_else(|message| self.fail("E092", message, span))?;
+            (report.passed(), "E092", report.human(), report.json())
+        } else {
+            let mode = match asked {
+                None => model::Mode::Safety,
+                Some((sym::REACH, p)) => model::Mode::Reach(p),
+                Some((_, p)) => model::Mode::Always(p),
+            };
+            let report = self.check_machine(Some(machine), mode, model::Limits::default());
+            let report = report.or_else(|message| self.fail("E092", message, span))?;
+            let code = if report.status == model::Status::Incomplete { "E093" } else { "E092" };
+            (report.passed(), code, report.human(), report.json())
+        };
+        if passed {
+            return Ok((output, report));
+        }
+        let mut error = Diag::new(code, output, self.at(span));
+        error.ai = Some(report);
+        Err(error)
     }
 
     fn printed(&mut self, name: Name, span: Span) -> Res<String> {

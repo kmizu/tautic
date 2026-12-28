@@ -30,11 +30,10 @@ def main: BigInt = { twice }";
 
 #[test]
 fn a_strict_check_names_the_axioms() {
-    // Proofs that need a missing tactic use axioms of their own.
     let names = |program: &str, classical: bool| {
         let error = erase(program, Options { axiom_free: true, classical, ..Default::default() }).err().unwrap_or_default();
         let names = error.strip_prefix("Strict extraction rejected: environment uses axiom(s): ").unwrap_or(&error);
-        names.split(", ").filter(|n| !n.is_empty() && !n.starts_with("$sorry")).map(str::to_owned).collect::<Vec<_>>()
+        names.split(", ").filter(|n| !n.is_empty()).map(str::to_owned).collect::<Vec<_>>()
     };
     assert_eq!(names(CHOICE, false), ["choice", "funext", "propext"]);
     assert_eq!(names(CHOICE, true), [""; 0]);
