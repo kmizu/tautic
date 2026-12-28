@@ -1,0 +1,105 @@
+// Maps, sorted lists, trees and an interpreter: the usual subjects of a first larger proof.
+import Prelude.*
+import BigUInt.*
+import List.*
+
+def get(m: List[Pair[BigInt, BigInt]], k: BigInt): Option[BigInt] = {
+  m match { case [] => None case e :: rest => if (e.first == k) Some(e.second) else get(rest, k) }
+}
+def put(m: List[Pair[BigInt, BigInt]], k: BigInt, v: BigInt): List[Pair[BigInt, BigInt]] = {
+  m match {
+    case [] => [Pair.Mk(k, v)]
+    case e :: rest => if (e.first == k) Pair.Mk(k, v) :: rest else e :: put(rest, k, v)
+  }
+}
+def remove(m: List[Pair[BigInt, BigInt]], k: BigInt): List[Pair[BigInt, BigInt]] = {
+  m match { case [] => [] case e :: rest => if (e.first == k) remove(rest, k) else e :: remove(rest, k) }
+}
+property getPutSame(m: List[Pair[BigInt, BigInt]], k: BigInt, v: BigInt): get(put(m, k, v), k) === Some(v) = verify
+property getPutOther(m: List[Pair[BigInt, BigInt]], k: BigInt, j: BigInt, v: BigInt, h: ~(k === j)): get(put(m, k, v), j) === get(m, j) = verify
+property getRemoved(m: List[Pair[BigInt, BigInt]], k: BigInt): get(remove(m, k), k) === None[BigInt] = verify
+property putTwice(m: List[Pair[BigInt, BigInt]], k: BigInt, v: BigInt, w: BigInt): put(put(m, k, v), k, w) === put(m, k, w) = verify
+
+def insert(x: BigUInt, xs: List[BigUInt]): List[BigUInt] = {
+  xs match { case [] => [x] case y :: rest => if (x <= y) x :: (y :: rest) else y :: insert(x, rest) }
+}
+def sort(xs: List[BigUInt]): List[BigUInt] = { xs match { case [] => [] case x :: rest => insert(x, sort(rest)) } }
+def sortedFrom(low: BigUInt, xs: List[BigUInt]): Bool = {
+  xs match { case [] => true case x :: rest => (low <= x) && sortedFrom(x, rest) }
+}
+def occurs(x: BigUInt, xs: List[BigUInt]): BigUInt = {
+  xs match { case [] => 0 case y :: rest => if (x == y) occurs(x, rest) + 1 else occurs(x, rest) }
+}
+property insertLength(x: BigUInt, xs: List[BigUInt]): length(insert(x, xs)) === length(xs) + 1 = verify
+property sortLength(xs: List[BigUInt]): length(sort(xs)) === length(xs) = verify
+property insertSorted(low: BigUInt, x: BigUInt, xs: List[BigUInt], a: low <= x, s: sortedFrom(low, xs) === true): sortedFrom(low, insert(x, xs)) === true = verify
+property sortSorted(xs: List[BigUInt]): sortedFrom(0, sort(xs)) === true = verify
+property insertOccurs(x: BigUInt, y: BigUInt, xs: List[BigUInt]): occurs(x, insert(y, xs)) === occurs(x, y :: xs) = verify
+property sortOccurs(x: BigUInt, xs: List[BigUInt]): occurs(x, sort(xs)) === occurs(x, xs) = verify
+
+enum Tree { case Leaf case Node(left: Tree, key: BigInt, right: Tree) }
+def add(t: Tree, k: BigInt): Tree = {
+  t match {
+    case Tree.Leaf => Tree.Node(Tree.Leaf, k, Tree.Leaf)
+    case Tree.Node(l, x, r) => if (k < x) Tree.Node(add(l, k), x, r) else if (x < k) Tree.Node(l, x, add(r, k)) else t
+  }
+}
+def has(t: Tree, k: BigInt): Bool = {
+  t match {
+    case Tree.Leaf => false
+    case Tree.Node(l, x, r) => if (k < x) has(l, k) else if (x < k) has(r, k) else true
+  }
+}
+def size(t: Tree): BigUInt = { t match { case Tree.Leaf => 0 case Tree.Node(l, _, r) => size(l) + 1 + size(r) } }
+def mirror(t: Tree): Tree = { t match { case Tree.Leaf => Tree.Leaf case Tree.Node(l, x, r) => Tree.Node(mirror(r), x, mirror(l)) } }
+def items(t: Tree): List[BigInt] = { t match { case Tree.Leaf => [] case Tree.Node(l, x, r) => items(l) ++ (x :: items(r)) } }
+property addHas(t: Tree, k: BigInt): has(add(t, k), k) === true = verify
+property addKeeps(t: Tree, k: BigInt, j: BigInt, h: has(t, j) === true): has(add(t, k), j) === true = verify
+property mirrorTwice(t: Tree): mirror(mirror(t)) === t = verify
+property mirrorSize(t: Tree): size(mirror(t)) === size(t) = verify
+property itemsLength(t: Tree): length(items(t)) === size(t) = verify
+
+enum Expr { case Num(n: BigInt) case Plus(a: Expr, b: Expr) case Times(a: Expr, b: Expr) case Neg(a: Expr) }
+enum Op { case Push(n: BigInt) case AddTop case MulTop case NegTop }
+def eval(e: Expr): BigInt = {
+  e match {
+    case Expr.Num(n) => n
+    case Expr.Plus(a, b) => eval(a) + eval(b)
+    case Expr.Times(a, b) => eval(a) * eval(b)
+    case Expr.Neg(a) => 0z - eval(a)
+  }
+}
+def simplify(e: Expr): Expr = {
+  e match {
+    case Expr.Num(n) => e
+    case Expr.Plus(a, b) => Expr.Plus(simplify(a), simplify(b))
+    case Expr.Times(a, b) => Expr.Times(simplify(a), simplify(b))
+    case Expr.Neg(a) => simplify(a) match {
+      case Expr.Num(n) => Expr.Num(0z - n)
+      case Expr.Neg(b) => b
+      case Expr.Plus(x, y) => Expr.Neg(Expr.Plus(x, y))
+      case Expr.Times(x, y) => Expr.Neg(Expr.Times(x, y))
+    }
+  }
+}
+def exec(ops: List[Op], stack: List[BigInt]): List[BigInt] = {
+  ops match {
+    case [] => stack
+    case op :: rest => op match {
+      case Op.Push(n) => exec(rest, n :: stack)
+      case Op.AddTop => stack match { case b :: more => (more match { case a :: under => exec(rest, (a + b) :: under) case [] => [] }) case [] => [] }
+      case Op.MulTop => stack match { case b :: more => (more match { case a :: under => exec(rest, (a * b) :: under) case [] => [] }) case [] => [] }
+      case Op.NegTop => stack match { case a :: under => exec(rest, (0z - a) :: under) case [] => [] }
+    }
+  }
+}
+def compile(e: Expr, rest: List[Op]): List[Op] = {
+  e match {
+    case Expr.Num(n) => Op.Push(n) :: rest
+    case Expr.Plus(a, b) => compile(a, compile(b, Op.AddTop :: rest))
+    case Expr.Times(a, b) => compile(a, compile(b, Op.MulTop :: rest))
+    case Expr.Neg(a) => compile(a, Op.NegTop :: rest)
+  }
+}
+property simplifyKeeps(e: Expr): eval(simplify(e)) === eval(e) = verify
+property compileCorrect(e: Expr, rest: List[Op], stack: List[BigInt]): exec(compile(e, rest), stack) === exec(rest, eval(e) :: stack) = verify

@@ -1,0 +1,19 @@
+// Statements that are false for some value. `verify` has to answer with such a value, not only that it found no proof.
+import Prelude.*
+import BigUInt.*
+import List.*
+
+def withoutLimit(price: BigInt, off: BigInt): BigInt = { price - off }
+def dropFirst[A](xs: List[A]): List[A] = { xs match { case [] => []  case _ :: rest => rest } }
+def grade(points: BigInt): BigInt = { if (points > 80z) 3z else if (points > 60z) 2z else 1z }
+
+property alwaysPositive(x: BigInt): 0z < x * x = verify
+property minusCommutes(a: BigUInt, b: BigUInt): a - b === b - a = verify
+property minusUndone(a: BigUInt, b: BigUInt): (a - b) + b === a = verify
+property priceNotNegative(price: BigInt, off: BigInt, h: 0z <= price): 0z <= withoutLimit(price, off) = verify
+property reverseIsSame(xs: List[BigUInt]): reverse(xs) === xs = verify
+property dropShortens(xs: List[BigInt]): length(dropFirst(xs)) + 1 === length(xs) = verify
+property gradeGrows(points: BigInt): grade(points) < grade(points + 10z) = verify
+property orIsAnd(a: Bool, b: Bool): (a || b) === (a && b) = verify
+property appendCommutes(xs: List[Bool], ys: List[Bool]): xs ++ ys === ys ++ xs = verify
+property atMostTen(x: BigInt, h: x <= 11z): x <= 10z = verify

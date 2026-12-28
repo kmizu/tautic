@@ -1,5 +1,6 @@
 package tautic.tactic
 
+import scala.annotation.tailrec
 import scala.collection.mutable
 import scala.util.boundary
 import scala.util.boundary.break
@@ -8,16 +9,14 @@ import tautic.kernel.*
 import tautic.util.{Diagnostic, Span}
 
 /**
- * Proof-producing Congruence Closure decision procedure (`cc`).
+ * The decision procedure behind `cc`: what follows from the equations among the hypotheses alone.
  *
- * Builds an equivalence graph over subterms from all local equality hypotheses (`a === b`),
- * saturates with reflexivity, symmetry, transitivity, application congruence (`f ~ g, a ~ b |- f(a) ~ g(b)`),
- * constructor injectivity (`C(a) === C(b) |- a === b`), and constructor disjointness (`C1(...) === C2(...) |- False`).
- * Synthesizes a 100% axiom-free core `Term` checked from scratch by `tautic.kernel.TypeChecker`.
+ * Every part of the goal and of the equations gets a number. Classes of equal parts are merged until nothing changes:
+ * for the hypotheses, for calls whose arguments are equal, and for the fields of equal constructors. Two different
+ * constructors in a class are a contradiction. Each merge remembers its reason, and a proof is only built at the end,
+ * from the reasons on the way between two terms. The kernel checks that proof.
  */
 object CongruenceClosure {
-
-  private final case class EqEdge(to: Term, eqType: Term, proof: Term)
 
   def solve(env: ElabEnv, state: ProofState, span: Span): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head
@@ -49,26 +48,25 @@ object CongruenceClosure {
       case _ => ()
     }
 
-    val engine = new CcEngine(kernelEnv, localCtx)
-    engine.ingestContext()
-    engine.collectSubterms(normTarget)
-    engine.saturate()
+    val hyps = localCtx.entries.indices.toList.flatMap(i =>
+      localCtx.lookupType(i).map(ty => (Term.Var(i), NbE.normalize(kernelEnv, localCtx, ty))))
+    solveNormal(kernelEnv, localCtx, hyps, normTarget)
+  }
 
-    // 1. Check if context derived a contradiction (e.g. `0 === Succ(n)` or `true === false`)
-    engine.contradictionProof.foreach { falsePf =>
-      break(Some(mkAbsurd(targetType, falsePf)))
-    }
-
-    // 2. Check equality goal `lhs === rhs`
+  /** The same for a goal and hypotheses (each with its proof) that are in normal form already. */
+  def solveNormal(kernelEnv: KernelEnv, localCtx: LocalCtx, hyps: List[(Term, Term)], normTarget: Term): Option[Term] = {
+    val classes = new Classes(kernelEnv, localCtx)
+    hyps.foreach(classes.hypothesis(_, _))
     val (head, args) = Term.splitApps(normTarget)
-    head match {
-      case Term.Ind("Eq") if args.length == 3 =>
-        val (eqType, lhs, rhs) = (args(0), args(1), args(2))
-        engine.findProof(lhs, rhs, eqType)
-      case Term.Ind("True") =>
-        Some(Term.Ctor("True", "Intro"))
-      case _ =>
-        None
+    val sides = (head, args) match {
+      case (Term.Ind("Eq"), List(_, a, b)) => Some((classes.add(a), classes.add(b)))
+      case _ => None
+    }
+    classes.close()
+
+    classes.contradiction.map(mkAbsurd(normTarget, _)).orElse {
+      if (head == Term.Ind("True")) Some(Term.Ctor("True", "Intro"))
+      else sides.filter(classes.same(_, _)).flatMap(classes.proof(_, _))
     }
   }
 
@@ -78,363 +76,213 @@ object CongruenceClosure {
   private def mkRefl(eqType: Term, t: Term): Term =
     Term.apps(Term.Ctor("Eq", "Refl"), List(eqType, t))
 
-  private def mkSym(eqType: Term, a: Term, b: Term, proofAB: Term): Term = {
-    val ty1 = Term.shift(eqType, 1)
-    val a1 = Term.shift(a, 1)
-    val ty2 = Term.shift(eqType, 2)
-    val a2 = Term.shift(a, 2)
-    val motive = Term.Lam(
-      "_y",
-      eqType,
-      Term.Lam(
-        "_q",
-        Term.apps(Term.Ind("Eq"), List(ty1, a1, Term.Var(0))),
-        Term.apps(Term.Ind("Eq"), List(ty2, Term.Var(1), a2))
-      )
-    )
-    Term.Match("Eq", List(eqType, a), motive, proofAB, List(MatchBranch("Refl", Nil, mkRefl(eqType, a))))
+  /** From `proof: a === b` and `base: claim(a)`, a proof of `claim(b)`. `claim` is given terms under two more variables. */
+  private def transport(ty: Term, a: Term, proof: Term, base: Term)(claim: Term => Term): Term = {
+    val isEqual = Term.apps(Term.Ind("Eq"), List(Term.shift(ty, 1), Term.shift(a, 1), Term.Var(0)))
+    Term.Match("Eq", List(ty, a), Term.Lam("_y", ty, Term.Lam("_q", isEqual, claim(Term.Var(1)))), proof, List(MatchBranch("Refl", Nil, base)))
   }
 
-  private def mkTrans(eqType: Term, a: Term, b: Term, c: Term, proofAB: Term, proofBC: Term): Term = {
-    val ty1 = Term.shift(eqType, 1)
-    val b1 = Term.shift(b, 1)
-    val ty2 = Term.shift(eqType, 2)
-    val a2 = Term.shift(a, 2)
-    val motive = Term.Lam(
-      "_y",
-      eqType,
-      Term.Lam(
-        "_q",
-        Term.apps(Term.Ind("Eq"), List(ty1, b1, Term.Var(0))),
-        Term.apps(Term.Ind("Eq"), List(ty2, a2, Term.Var(1)))
-      )
-    )
-    Term.Match("Eq", List(eqType, b), motive, proofBC, List(MatchBranch("Refl", Nil, proofAB)))
+  private def equal2(ty: Term, a: Term, b: Term): Term = Term.apps(Term.Ind("Eq"), List(Term.shift(ty, 2), a, b))
+
+  private def mkSym(ty: Term, a: Term, proof: Term): Term =
+    transport(ty, a, proof, mkRefl(ty, a))(y => equal2(ty, y, Term.shift(a, 2)))
+
+  private def mkTrans(ty: Term, a: Term, b: Term, first: Term, second: Term): Term =
+    transport(ty, b, second, first)(y => equal2(ty, Term.shift(a, 2), y))
+
+  private enum Reason {
+    case Given(proof: Term)
+    case SameParts
+    /** The field at `index` of two equal values of the same constructor. */
+    case Field(left: Int, right: Int, constructor: CtorEntry, index: Int)
   }
 
-  /** Synthesize `f(a) === f(b)` from `pfArg : a === b` (non-dependent function `f : A -> B`). */
-  private def mkCongrArg(domTy: Term, codTy: Term, fn: Term, a: Term, b: Term, pfArg: Term): Term = {
-    val dom1 = Term.shift(domTy, 1)
-    val a1 = Term.shift(a, 1)
-    val cod2 = Term.shift(codTy, 2)
-    val fa2 = Term.shift(Term.App(fn, a), 2)
-    val fn2 = Term.shift(fn, 2)
-    val motive = Term.Lam(
-      "_y",
-      domTy,
-      Term.Lam(
-        "_q",
-        Term.apps(Term.Ind("Eq"), List(dom1, a1, Term.Var(0))),
-        Term.apps(Term.Ind("Eq"), List(cod2, fa2, Term.App(fn2, Term.Var(1))))
-      )
-    )
-    Term.Match("Eq", List(domTy, a), motive, pfArg, List(MatchBranch("Refl", Nil, mkRefl(codTy, Term.App(fn, a)))))
-  }
-
-  /** Synthesize `f(x) === g(x)` from `pfFn : f === g` (`f, g : fnTy`). */
-  private def mkCongrFn(fnTy: Term, codTy: Term, f: Term, g: Term, arg: Term, pfFn: Term): Term = {
-    val fn1 = Term.shift(fnTy, 1)
-    val f1 = Term.shift(f, 1)
-    val cod2 = Term.shift(codTy, 2)
-    val fx2 = Term.shift(Term.App(f, arg), 2)
-    val arg2 = Term.shift(arg, 2)
-    val motive = Term.Lam(
-      "_y",
-      fnTy,
-      Term.Lam(
-        "_q",
-        Term.apps(Term.Ind("Eq"), List(fn1, f1, Term.Var(0))),
-        Term.apps(Term.Ind("Eq"), List(cod2, fx2, Term.App(Term.Var(1), arg2)))
-      )
-    )
-    Term.Match("Eq", List(fnTy, f), motive, pfFn, List(MatchBranch("Refl", Nil, mkRefl(codTy, Term.App(f, arg)))))
-  }
-
-  private final class CcEngine(kernelEnv: KernelEnv, localCtx: LocalCtx) {
-    private val adj = mutable.Map.empty[Term, mutable.ListBuffer[EqEdge]]
-    private val subterms = mutable.LinkedHashSet.empty[Term]
-    private val appTerms = mutable.LinkedHashSet.empty[Term]
-    private val ctorTerms = mutable.LinkedHashSet.empty[Term]
-    private val typeCache = mutable.Map.empty[Term, Option[Term]]
-    var contradictionProof: Option[Term] = None
+  private final class Classes(kernelEnv: KernelEnv, localCtx: LocalCtx) {
+    private val table = new TermTable
+    private val added = mutable.LinkedHashSet.empty[Int]
+    private val root = mutable.HashMap.empty[Int, Int]
+    private val members = mutable.HashMap.empty[Int, List[Int]]
+    /** The terms with a part in a class. */
+    private val users = mutable.HashMap.empty[Int, List[Int]]
+    private val calls = mutable.HashMap.empty[TermTable.Node, Int]
+    private val constructors = mutable.HashMap.empty[Int, Int]
+    /** Why a term is equal to the next one on the way to the oldest term of its class. */
+    private val next = mutable.HashMap.empty[Int, (Int, Reason, Boolean)]
+    private val waiting = mutable.Queue.empty[(Int, Int, Reason)]
+    private val types = mutable.HashMap.empty[Int, Option[Term]]
+    var contradiction: Option[Term] = None
 
     private def norm(t: Term): Term = NbE.normalize(kernelEnv, localCtx, t)
 
-    private def inferType(t: Term): Option[Term] =
-      typeCache.getOrElseUpdate(t, TypeChecker.infer(kernelEnv, localCtx, t).toOption.map(norm))
+    private def typeOf(n: Int): Option[Term] =
+      types.getOrElseUpdate(n, TypeChecker.infer(kernelEnv, localCtx, table.term(n)).toOption.map(norm))
 
-    def collectSubterms(t: Term): Unit = {
-      val n = norm(t)
-      if (!subterms.add(n)) return
-      n match {
-        case Term.App(f, a) =>
-          appTerms += n
-          val (h, _) = Term.splitApps(n)
-          h match {
-            case Term.Ctor(_, _) => ctorTerms += n
-            case _               => ()
-          }
-          collectSubterms(f)
-          collectSubterms(a)
-        case Term.Ctor(_, _) =>
-          ctorTerms += n
+    /** The parts of a term that can be replaced by equal ones. */
+    private def openParts(t: Term): List[Int] = t match {
+      case Term.App(_, _) => List(0, 1)
+      case Term.ZOp(_, as) => as.indices.toList
+      case Term.StrOp(_, as) => as.indices.toList
+      case Term.Match(_, ps, _, _, _) => List(ps.length + 1)
+      case _ => Nil
+    }
+
+    private def withPart(t: Term, i: Int, part: Term): Term = t match {
+      case Term.App(f, a) => if (i == 0) Term.App(part, a) else Term.App(f, part)
+      case Term.ZOp(op, as) => Term.ZOp(op, as.updated(i, part))
+      case Term.StrOp(op, as) => Term.StrOp(op, as.updated(i, part))
+      case m: Term.Match => m.copy(scrutinee = part)
+      case _ => t
+    }
+
+    private def signature(n: Int): TermTable.Node = {
+      val node = table.node(n)
+      val open = openParts(table.term(n)).toSet
+      node.copy(parts = node.parts.zipWithIndex.map((p, i) => if (open(i)) root(p) else p))
+    }
+
+    /** Add a term in normal form and the parts of it that matter. */
+    def add(t: Term): Int = {
+      val n = table.number(t)
+      if (added.add(n)) {
+        root(n) = n
+        members(n) = List(n)
+        val parts = TermTable.parts(t)
+        val open = openParts(t).map(i => add(parts(i)))
+        open.distinct.foreach(p => users(root(p)) = n :: users.getOrElse(root(p), Nil))
+        if (open.nonEmpty) register(n)
+        constructorOf(t).foreach(_ => constructors(n) = n)
+      }
+      n
+    }
+
+    private def register(n: Int): Unit = {
+      val key = signature(n)
+      calls.get(key) match {
+        case Some(m) if root(m) != root(n) => if (canReplaceParts(m, n)) waiting.enqueue((m, n, Reason.SameParts))
+        case Some(_) => ()
+        case None => calls(key) = n
+      }
+    }
+
+    /** Whether the type stays the same when the parts of `a` become those of `b`. */
+    private def canReplaceParts(a: Int, b: Int): Boolean = {
+      val (ps, qs) = (table.node(a).parts, table.node(b).parts)
+      def differs(i: Int) = ps(i) != qs(i)
+      (table.term(a) match {
+        case Term.App(_, _) => !differs(1) || typeOf(ps(0)).exists { case Term.Pi(_, _, c) => !Term.freeVarOccurs(c, 0); case _ => false }
+        case Term.Match(_, _, Term.Lam(_, _, ty), _, _) => !Term.freeVarOccurs(ty, 0)
+        case Term.Match(_, _, _, _, _) => false
+        case _ => true
+      }) && typeOf(a).exists(!_.isInstanceOf[Term.USort])
+    }
+
+    /** The constructor of a complete value. */
+    private def constructorOf(t: Term): Option[(IndEntry, CtorEntry, List[Term])] = Term.splitApps(t) match {
+      case (Term.Ctor(ind, name), args) =>
+        for (i <- kernelEnv.inductives.get(ind) if i.numIndices == 0 && i.sort != Sort.Prop; c <- i.ctor(name) if args.length == i.numParams + c.arity)
+          yield (i, c, args.drop(i.numParams))
+      case _ => None
+    }
+
+    def hypothesis(proof: Term, ty: Term): Unit = Term.splitApps(ty) match {
+      case (Term.Ind("False"), Nil) => contradiction = Some(proof)
+      case (Term.Ind("And"), List(p, q)) =>
+        hypothesis(ZOmegaTactic.buildAndLeft(p, q, proof), p)
+        hypothesis(ZOmegaTactic.buildAndRight(p, q, proof), q)
+      case (Term.Ind("Eq"), List(_, a, b)) => waiting.enqueue((add(a), add(b), Reason.Given(proof)))
+      case _ => ()
+    }
+
+    def close(): Unit = while (waiting.nonEmpty && contradiction.isEmpty) {
+      val (a, b, reason) = waiting.dequeue()
+      if (root(a) != root(b)) merge(a, b, reason)
+    }
+
+    private def merge(a: Int, b: Int, reason: Reason): Unit = {
+      val (small, large, from, to, forward) =
+        if (members(root(a)).length <= members(root(b)).length) (root(a), root(b), a, b, true) else (root(b), root(a), b, a, false)
+      reverseWay(from)
+      next(from) = (to, reason, forward)
+      val moved = members.remove(small).get
+      moved.foreach(root(_) = large)
+      members(large) = moved ++ members(large)
+      val affected = users.remove(small).getOrElse(Nil)
+      users(large) = affected ++ users.getOrElse(large, Nil)
+      (constructors.get(small), constructors.get(large)) match {
+        case (Some(c), Some(d)) => sameConstructor(c, d)
+        case (Some(c), None) => constructors(large) = c
         case _ => ()
       }
+      if (contradiction.isEmpty) affected.foreach(register)
     }
 
-    private def addEdge(aRaw: Term, bRaw: Term, eqTypeRaw: Term, proofAB: Term): Boolean = {
-      val a = norm(aRaw)
-      val b = norm(bRaw)
-      val eqType = norm(eqTypeRaw)
-      collectSubterms(a)
-      collectSubterms(b)
-      if (a == b) return false
-      if (findProof(a, b, eqType).isDefined) return false
-
-      val bufA = adj.getOrElseUpdate(a, mutable.ListBuffer.empty)
-      bufA += EqEdge(b, eqType, proofAB)
-      val bufB = adj.getOrElseUpdate(b, mutable.ListBuffer.empty)
-      bufB += EqEdge(a, eqType, mkSym(eqType, a, b, proofAB))
-      true
-    }
-
-    def findProof(srcRaw: Term, dstRaw: Term, eqTypeRaw: Term): Option[Term] = boundary {
-      val src = norm(srcRaw)
-      val dst = norm(dstRaw)
-      val eqType = norm(eqTypeRaw)
-      if (src == dst) break(Some(mkRefl(eqType, src)))
-
-      // BFS shortest path for compact proof terms
-      val visited = mutable.Set[Term](src)
-      val queue = mutable.Queue[(Term, Term)]()
-      for (edge <- adj.getOrElse(src, Nil)) {
-        if (edge.to == dst) break(Some(edge.proof))
-        if (visited.add(edge.to)) {
-          queue.enqueue((edge.to, edge.proof))
+    /** Make `n` the term that all ways in its class lead to. */
+    private def reverseWay(n: Int): Unit = {
+      @tailrec def go(at: Int, before: Option[(Int, Reason, Boolean)]): Unit = {
+        val after = next.get(at)
+        before match { case Some(step) => next(at) = step; case None => next.remove(at) }
+        after match {
+          case Some((to, reason, forward)) => go(to, Some((at, reason, !forward)))
+          case None => ()
         }
       }
-      while (queue.nonEmpty) {
-        val (cur, pfSrcCur) = queue.dequeue()
-        for (edge <- adj.getOrElse(cur, Nil)) {
-          if (visited.add(edge.to)) {
-            val combined = mkTrans(eqType, src, cur, edge.to, pfSrcCur, edge.proof)
-            if (edge.to == dst) break(Some(combined))
-            queue.enqueue((edge.to, combined))
+      go(n, None)
+    }
+
+    private def sameConstructor(a: Int, b: Int): Unit =
+      for ((ind, c, xs) <- constructorOf(table.term(a)); (_, d, ys) <- constructorOf(table.term(b)))
+        if (c.name != d.name) contradiction = proof(a, b).flatMap(disjoint(ind, c, a, _))
+        else for (((x, y), i) <- xs.zip(ys).zipWithIndex if !(0 until i).exists(Term.freeVarOccurs(c.fields(i).ty, _)))
+          waiting.enqueue((add(x), add(y), Reason.Field(a, b, c, i)))
+
+    // ---------------------------------------------------------------- proofs
+
+    def same(a: Int, b: Int): Boolean = root(a) == root(b)
+
+    /** A proof of `a === b` for two terms of a class. */
+    def proof(a: Int, b: Int): Option[Term] = typeOf(a).flatMap { ty =>
+      def way(n: Int): List[Int] = n :: next.get(n).fold(Nil)(s => way(s._1))
+      val fromB = way(b)
+      val shared = fromB.toSet
+      val up = way(a).takeWhile(!shared(_))
+      val top = up.lastOption.fold(a)(next(_)._1)
+      val down = fromB.takeWhile(_ != top).reverse
+      val steps = up.map(n => (n, next(n)._1, next(n)._2, next(n)._3)) ++ down.map(n => (next(n)._1, n, next(n)._2, !next(n)._3))
+      steps.foldLeft(Option(Option.empty[Term])) { case (before, (x, y, reason, forward)) =>
+        for (so <- before; p <- if (forward) step(ty, x, y, reason) else step(ty, y, x, reason).map(mkSym(ty, table.term(y), _)))
+          yield Some(so.fold(p)(mkTrans(ty, table.term(a), table.term(x), _, p)))
+      }.map(_.getOrElse(mkRefl(ty, table.term(a))))
+    }
+
+    private def step(ty: Term, a: Int, b: Int, reason: Reason): Option[Term] = reason match {
+      case Reason.Given(proof) => Some(proof)
+      case Reason.SameParts =>
+        val (whole, target) = (table.term(a), table.term(b))
+        val (ps, qs) = (table.node(a).parts, table.node(b).parts)
+        openParts(whole).filter(i => ps(i) != qs(i)).reverse.foldLeft(Option((whole, mkRefl(ty, whole)))) { (before, i) =>
+          for ((now, base) <- before; partType <- typeOf(ps(i)); p <- proof(ps(i), qs(i))) yield {
+            val now2 = Term.shift(now, 2)
+            (withPart(now, i, TermTable.parts(target)(i)),
+              transport(partType, table.term(ps(i)), p, base)(y => equal2(ty, Term.shift(whole, 2), withPart(now2, i, y))))
           }
+        }.map(_._2)
+      case Reason.Field(left, right, c, i) =>
+        for (whole <- typeOf(left); p <- proof(left, right)) yield {
+          val x = table.term(a)
+          val (Term.Ind(name), params) = Term.splitApps(whole): @unchecked
+          val ind = kernelEnv.inductives(name)
+          def field(t: Term, by: Int) = Term.Match(name, params.map(Term.shift(_, by)), Term.Lam("_v", Term.shift(whole, by), Term.shift(ty, by + 1)), t,
+            ind.constructors.map(d => MatchBranch(d.name, d.fields.map(_.name),
+              if (d.name == c.name) Term.Var(c.arity - 1 - i) else Term.shift(x, by + d.arity))))
+          transport(whole, table.term(left), p, mkRefl(ty, x))(y => equal2(ty, Term.shift(x, 2), field(y, 2)))
         }
-      }
-      None
     }
 
-    private def ingestHypothesis(hypTerm: Term, hypType: Term, depth: Int): Unit = {
-      if (depth <= 0 || contradictionProof.isDefined) return
-      val normTy = norm(hypType)
-      val (head, args) = Term.splitApps(normTy)
-      head match {
-        case Term.Ind("False") =>
-          contradictionProof = Some(hypTerm)
-
-        case Term.Ind("And") if args.length == 2 =>
-          val (pTy, qTy) = (args(0), args(1))
-          val leftPf = Term.Match(
-            "And",
-            List(pTy, qTy),
-            Term.Lam("_a", normTy, Term.shift(pTy, 1)),
-            hypTerm,
-            List(MatchBranch("Intro", List("_l", "_r"), Term.Var(1)))
-          )
-          val rightPf = Term.Match(
-            "And",
-            List(pTy, qTy),
-            Term.Lam("_a", normTy, Term.shift(qTy, 1)),
-            hypTerm,
-            List(MatchBranch("Intro", List("_l", "_r"), Term.Var(0)))
-          )
-          ingestHypothesis(leftPf, pTy, depth - 1)
-          ingestHypothesis(rightPf, qTy, depth - 1)
-
-        case Term.Ind("Eq") if args.length == 3 =>
-          addEdge(args(1), args(2), args(0), hypTerm)
-
-        case _ => ()
-      }
-    }
-
-    def ingestContext(): Unit = {
-      for (idx <- localCtx.entries.indices) {
-        localCtx.lookupType(idx).foreach { ty =>
-          ingestHypothesis(Term.Var(idx), ty, depth = 4)
-        }
-      }
-    }
-
-    def saturate(): Unit = {
-      var changed = true
-      var rounds = 0
-      while (changed && rounds < 12 && contradictionProof.isEmpty) {
-        changed = false
-        rounds += 1
-
-        // 1. Check constructor disjointness & injectivity across equivalent constructor terms
-        val ctors = ctorTerms.toList
-        for (i <- ctors.indices if contradictionProof.isEmpty) {
-          val t1 = ctors(i)
-          val (h1, args1) = Term.splitApps(t1)
-          h1 match {
-            case Term.Ctor(ind1, ctor1) =>
-              for (j <- (i + 1) until ctors.length if contradictionProof.isEmpty) {
-                val t2 = ctors(j)
-                val (h2, args2) = Term.splitApps(t2)
-                h2 match {
-                  case Term.Ctor(ind2, ctor2) if ind1 == ind2 =>
-                    inferType(t1).foreach { ty1 =>
-                      findProof(t1, t2, ty1).foreach { eqPf =>
-                        if (ctor1 != ctor2) {
-                          // Disjoint constructors in the same equivalence class -> False!
-                          synthesizeDisjointFalse(ind1, ctor1, ctor2, ty1, t1, t2, eqPf).foreach { fp =>
-                            contradictionProof = Some(fp)
-                          }
-                        } else if (args1.length == args2.length) {
-                          // Same constructor -> injectivity on computational fields!
-                          kernelEnv.inductives.get(ind1).foreach { ind =>
-                            ind.ctor(ctor1).foreach { cDecl =>
-                              val fieldArgs1 = args1.drop(ind.numParams)
-                              val fieldArgs2 = args2.drop(ind.numParams)
-                              if (fieldArgs1.length == cDecl.arity && fieldArgs2.length == cDecl.arity) {
-                                for (k <- fieldArgs1.indices) {
-                                  if (fieldArgs1(k) != fieldArgs2(k)) {
-                                    synthesizeInjection(ind, cDecl, ty1, t1, t2, k, fieldArgs1(k), fieldArgs2(k), eqPf).foreach {
-                                      case (fTy, injPf) =>
-                                        if (addEdge(fieldArgs1(k), fieldArgs2(k), fTy, injPf)) changed = true
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  case _ => ()
-                }
-              }
-            case _ => ()
-          }
-        }
-
-        if (contradictionProof.isDefined) return
-
-        // 2. Application congruence: `f1 ~ f2` and `a1 ~ a2` => `f1(a1) ~ f2(a2)`
-        val apps = appTerms.toList
-        if (apps.length <= 80) {
-          for (i <- apps.indices) {
-            apps(i) match {
-              case app1 @ Term.App(f1, a1) =>
-                for (j <- (i + 1) until apps.length) {
-                  apps(j) match {
-                    case app2 @ Term.App(f2, a2) =>
-                      (inferType(app1), inferType(app2), inferType(f1), inferType(a1)) match {
-                        case (Some(cod1), Some(cod2), Some(fnTy1), Some(dom1)) if cod1 == cod2 =>
-                          // Only apply non-dependent congruence when `f1 : dom1 -> cod1` (codomain doesn't depend on arg)
-                          val isNonDependent = fnTy1 match {
-                            case Term.Pi(_, d, c) if d == dom1 && !Term.freeVarOccurs(c, 0) => true
-                            case _                                                          => false
-                          }
-                          if (isNonDependent && findProof(app1, app2, cod1).isEmpty) {
-                            (findProof(f1, f2, fnTy1), findProof(a1, a2, dom1)) match {
-                              case (Some(pfFn), Some(pfArg)) =>
-                                // f1(a1) === f1(a2) === f2(a2)
-                                val step1 =
-                                  if (a1 == a2) mkRefl(cod1, app1)
-                                  else mkCongrArg(dom1, cod1, f1, a1, a2, pfArg)
-                                val mid = Term.App(f1, a2)
-                                val step2 =
-                                  if (f1 == f2) mkRefl(cod1, mid)
-                                  else mkCongrFn(fnTy1, cod1, f1, f2, a2, pfFn)
-                                val fullPf = mkTrans(cod1, app1, mid, app2, step1, step2)
-                                if (addEdge(app1, app2, cod1, fullPf)) changed = true
-                              case _ => ()
-                            }
-                          }
-                        case _ => ()
-                      }
-                    case _ => ()
-                  }
-                }
-              case _ => ()
-            }
-          }
-        }
-      }
-    }
-
-    private def synthesizeDisjointFalse(
-      indName: String,
-      ctor1: String,
-      ctor2: String,
-      indTypeTerm: Term,
-      t1: Term,
-      t2: Term,
-      eqPf: Term
-    ): Option[Term] = {
-      val _ = (ctor2, t2)
-      kernelEnv.inductives.get(indName).flatMap { ind =>
-        if (ind.numIndices > 0 || !kernelEnv.inductives.contains("True") || !kernelEnv.inductives.contains("False")) {
-          None
-        } else {
-          val (_, typeArgs) = Term.splitApps(indTypeTerm)
-          val params = typeArgs.take(ind.numParams)
-          val discMotive = Term.Lam("_d", indTypeTerm, Term.USort(Sort.Prop))
-          val discBranches = ind.constructors.map { c =>
-            val body = if (c.name == ctor1) Term.Ind("True") else Term.Ind("False")
-            MatchBranch(c.name, c.fields.map(_.name), body)
-          }
-          val discFn = Term.Lam("_x", indTypeTerm, Term.Match(indName, params, discMotive, Term.Var(0), discBranches))
-          val eqMotive = Term.Lam(
-            "_y",
-            indTypeTerm,
-            Term.Lam(
-              "_q",
-              Term.apps(Term.Ind("Eq"), List(Term.shift(indTypeTerm, 1), Term.shift(t1, 1), Term.Var(0))),
-              Term.App(Term.shift(discFn, 2), Term.Var(1))
-            )
-          )
-          val falseProof = Term.Match("Eq", List(indTypeTerm, t1), eqMotive, eqPf, List(MatchBranch("Refl", Nil, Term.Ctor("True", "Intro"))))
-          if (TypeChecker.check(kernelEnv, localCtx, falseProof, Term.Ind("False")).isRight) Some(falseProof)
-          else None
-        }
-      }
-    }
-
-    private def synthesizeInjection(
-      ind: IndEntry,
-      cDecl: CtorEntry,
-      indTypeTerm: Term,
-      t1: Term,
-      t2: Term,
-      fieldIdx: Int,
-      f1: Term,
-      f2: Term,
-      eqPf: Term
-    ): Option[(Term, Term)] = {
-      val _ = t2
-      if (ind.numIndices > 0) return None
-      inferType(f1).flatMap { fTy =>
-        val (_, typeArgs) = Term.splitApps(indTypeTerm)
-        val params = typeArgs.take(ind.numParams)
-        val projMotive = Term.Lam("_p", indTypeTerm, Term.shift(fTy, 1))
-        val projBranches = ind.constructors.map { c =>
-          val body =
-            if (c.name == cDecl.name) Term.Var(c.arity - 1 - fieldIdx)
-            else Term.shift(f1, c.arity)
-          MatchBranch(c.name, c.fields.map(_.name), body)
-        }
-        val projFn = Term.Lam("_x", indTypeTerm, Term.Match(ind.name, params, projMotive, Term.Var(0), projBranches))
-        val eqPfOut = mkCongrArg(indTypeTerm, fTy, projFn, t1, t2, eqPf)
-        val expectedTy = Term.apps(Term.Ind("Eq"), List(fTy, f1, f2))
-        if (TypeChecker.check(kernelEnv, localCtx, eqPfOut, expectedTy).isRight) Some((fTy, eqPfOut))
-        else None
-      }
+    private def disjoint(ind: IndEntry, c: CtorEntry, a: Int, isEqual: Term): Option[Term] = typeOf(a).map { ty =>
+      val params = Term.splitApps(ty)._2
+      transport(ty, table.term(a), isEqual, Term.Ctor("True", "Intro"))(y =>
+        Term.Match(ind.name, params.map(Term.shift(_, 2)), Term.Lam("_d", Term.shift(ty, 2), Term.USort(Sort.Prop)), y,
+          ind.constructors.map(d => MatchBranch(d.name, d.fields.map(_.name), Term.Ind(if (d.name == c.name) "True" else "False")))))
     }
   }
 }

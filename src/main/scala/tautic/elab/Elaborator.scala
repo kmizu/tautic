@@ -2420,11 +2420,10 @@ object Elaborator {
 
   // Use the same comparison-to-proposition coercion in types and in Prop arguments.
   private def comparisonProposition(term: Term): Option[Term] = term match {
-    case Term.ZOp(op, _) if op.returnsBool =>
-      Some(Term.apps(Term.Ind("Eq"), List(Term.Ind("Bool"), term, Term.Ctor("Bool", "True"))))
-    case Term.App(Term.Const("notBool"), inner @ Term.ZOp(op, _)) if op.returnsBool =>
+    case Term.App(Term.Const("notBool"), inner) =>
       Some(Term.apps(Term.Ind("Eq"), List(Term.Ind("Bool"), inner, Term.Ctor("Bool", "False"))))
-    case _ => None
+    case _ =>
+      Some(Term.apps(Term.Ind("Eq"), List(Term.Ind("Bool"), term, Term.Ctor("Bool", "True"))))
   }
 
   private def inferAndUnify(

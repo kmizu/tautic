@@ -83,13 +83,14 @@ object AiDiagnostics {
     found.toList
   }
 
-  def diagnoseGoal(env: ElabEnv, goal: ProofGoal): Json = {
+  /** `searched` says that `verify` has failed on the goal and that no counterexample was found. */
+  def diagnoseGoal(env: ElabEnv, goal: ProofGoal, searched: Boolean = false): Json = {
     val normTarget =
       try NbE.normalize(env.kernelEnv, goal.localCtx, goal.targetType)
       catch { case _: Throwable => goal.targetType }
-    val counterexample = CounterexampleFinder.falsify(env.kernelEnv, goal.localCtx, goal.targetType)
+    val counterexample = if (searched) None else CounterexampleFinder.falsify(env.kernelEnv, goal.localCtx, goal.targetType)
     val stuck = collectStuckTerms(env.kernelEnv, normTarget, goal.localCtx.names)
-    val suggestions = ProofSearch.suggest(env, goal).map(_.toJson)
+    val suggestions = ProofSearch.suggest(env, goal, searched).map(_.toJson)
     val status = if (counterexample.isDefined) "REFUTED" else "UNPROVED"
     Json.obj(
       "status" -> Json.Str(status),

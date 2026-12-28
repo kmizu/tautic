@@ -520,6 +520,12 @@ object ArithTactic {
   // Top-Level Recursive Normalizer from Core BigUInt Terms
   // ===========================================================================
 
+  /** `term`, which is in normal form, as a sum of products. */
+  private[tactic] def polynomial(term: Term): Poly = normalizeNormBigUInt(term)._1
+
+  private[tactic] def sorted(constant: Int, sums: List[List[Term]]): Poly =
+    Poly(constant, sums.foldLeft(List.empty[List[Term]])((done, m) => insertMonoAdd(m, done)._1))
+
   private[tactic] def isAddHead(head: Term): Boolean = head match {
     case Term.Const("add")        => true
     case Term.Fix("add", _, _, _) => true

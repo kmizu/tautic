@@ -40,5 +40,6 @@ sbt の `root` は `kernel` に依存します。`kernel` のコンパイルに�
 
 - [Go・Rust との速度比較](../../benchmarks/README.ja.md)
 - [AI エージェントが Tautic をどれだけ書けるかの測定](../../bench/ai/README.md)
+- [`verify` だけで証明できるもの](../../bench/automation/README.md)
 - [Lean 4 によるカーネルの検証](KERNEL_VERIFICATION.md)
 - [開発ロードマップ](../../ROADMAP.md)と[言語を育てる方針](ROADMAP.md)

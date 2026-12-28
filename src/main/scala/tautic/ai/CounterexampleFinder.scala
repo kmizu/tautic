@@ -80,10 +80,14 @@ object CounterexampleFinder {
     }
 
     // Collect boundary BigInt literals from target & context
-    val zLits = mutable.LinkedHashSet[BigInt](0, 1, -1, 2, -2, 5, 10)
+    val zLits = mutable.LinkedHashSet.empty[BigInt]
     extractZLits(targetType, zLits)
     for ((_, ty) <- binders) extractZLits(ty, zLits)
-    val zCandidates = zLits.toList.flatMap(c => List(c, c - 1, c + 1)).distinct.take(18)
+    def near(c: BigInt) = List(c, c - 1, c + 1)
+    // A claim is most often wrong next to a number that it names.
+    val usual = List[BigInt](0, 1, -1, 2, -2, 5, 10).flatMap(near).distinct
+    val named = zLits.toList.filterNot(usual.take(8).contains).take(3).flatMap(near)
+    val zCandidates = (usual.take(3) ++ named ++ usual).distinct.take(18)
 
     // Pre-generate candidate lists for each non-Prop binder in outer-to-inner order
     val nonPropIndices = (0 until totalVars).filterNot(isPropFlags)

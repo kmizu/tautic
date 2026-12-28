@@ -5,7 +5,9 @@ ThisBuild / version := "0.1.12"
 lazy val commonSettings = Seq(
   scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked", "-Wunused:imports"),
   libraryDependencies += "org.scalameta" %% "munit" % "1.1.1" % Test,
-  fork := true
+  fork := true,
+  // The command line checks programs on a thread with a large stack too.
+  Test / javaOptions += "-Xss16m"
 )
 
 lazy val kernel = (project in file("kernel"))
