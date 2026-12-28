@@ -18,7 +18,7 @@ exports.run = async () => {
     if (sandbox) {
       assert.equal(fs.realpathSync(path.dirname(extension.extensionPath)),
         fs.realpathSync(path.join(sandbox, 'extensions')));
-      assert(fs.existsSync(path.join(extension.extensionPath, 'dist/runtime/lib')));
+      assert(fs.existsSync(path.join(extension.extensionPath, 'dist/runtime/stdlib.image')));
     }
     const view = await extension.activate();
     assert.equal(Boolean(view), !sandbox || process.env.TAUTIC_TEST_MODE === '1');
@@ -88,8 +88,8 @@ exports.run = async () => {
     if (view) await waitForText('Diagnostic');
     const library = path.join(work, 'Arithmetic.taut');
     const consumer = path.join(work, 'Consumer.taut');
-    const source = 'object Arithmetic { def inc(n: BigInt): BigInt = { n + 1z } }';
-    const usage = 'import Arithmetic.*\ndef answer = { inc(41z) }';
+    const source = 'object Arithmetic { export def inc(n: BigInt): BigInt = { n + 1z } }';
+    const usage = 'import Arithmetic.*\ndef answer: BigInt = { inc(41z) }';
     fs.writeFileSync(library, source);
     fs.writeFileSync(consumer, usage);
     const lib = await vscode.workspace.openTextDocument(library);
@@ -138,7 +138,7 @@ exports.run = async () => {
       incomplete.uri, incomplete.positionAt(incomplete.getText().length), '(');
     assert.equal(hint?.signatures[0]?.label, 'increment(n: BigInt): BigInt');
     const owners = path.join(work, 'Owners.taut');
-    const pairs = 'object Owners {\n  import List.*\n  def twice(name: String): Pair[String, String] = { Pair(name, name) }\n  def size(name: String): BigInt = { name.length }\n}';
+    const pairs = 'object Owners {\n  import Prelude.*\n  import String.*\n  def twice(name: String): Pair[String, String] = { Pair(name, name) }\n  def size(name: String): BigInt = { name.length }\n}';
     fs.writeFileSync(owners, pairs);
     const owned = await vscode.workspace.openTextDocument(owners);
     await vscode.window.showTextDocument(owned);
@@ -258,7 +258,7 @@ exports.run = async () => {
       assert.equal((await next()).event, 'terminated');
       assert(output.includes('32'), output);
       const asking = path.join(work, 'Ask.taut');
-      fs.writeFileSync(asking, 'object Ask {\n  import String.*\n  import AppIO.*\n  def main: AppIO[Unit] = { do { name <- readLine; printLine("Hello " ++ name) } }\n}');
+      fs.writeFileSync(asking, 'object Ask {\n  import Prelude.*\n  import String.*\n  import AppIO.*\n  def main: AppIO[Unit] = { do { name <- readLine; printLine("Hello " ++ name) } }\n}');
       fs.writeFileSync(path.join(work, 'input.txt'), 'Bob\n');
       assert(await vscode.debug.startDebugging(undefined, { type: 'tautic', request: 'launch', name: 'Ask', program: asking, stdin: 'input.txt' }));
       assert.equal((await next()).event, 'terminated');
