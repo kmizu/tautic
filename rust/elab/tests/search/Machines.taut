@@ -1,0 +1,84 @@
+// Machines on which the two model checkers differ in what they can say: counterexamples, witnesses, limits and gaps.
+object Machines {
+  import Prelude.*
+  import BigUInt.*
+  import List.*
+
+  // A violation five steps away, and a step that goes back.
+  machine Counter {
+    state { n: BigInt = 0z }
+    invariant { 0z <= n }
+    action inc { state.copy(n = n + 1z) }
+    action reset { state.copy(n = 0z) }
+  }
+  def early(s: Counter): Bool = { s.n <= 4z }
+  def far(s: Counter): Bool = { s.n == 6z }
+  def monotone(a: Counter, b: Counter): Bool = { a.n <= b.n }
+  def moves(a: Counter, b: Counter): Bool = { a.n < b.n }
+  def undecided(s: Counter): Prop = { forall (x: BigInt) -> x === s.n }
+  def bothSides(s: Counter): Prop = { undecided(s) and s.n === 1z }
+  def eitherSide(s: Counter): Prop = { undecided(s) or s.n === 0z }
+  def isFirst(s: Counter): Prop = { s === Counter_init }
+  def isNotFirst(s: Counter): Prop = { ~(s === Counter_init) }
+
+  // All states and arguments are finite.
+  enum Switch: Type { case Off case On }
+  machine Progress {
+    state { n: BigInt = 0z }
+    invariant { 0z <= n }
+    action advance { if (n < 8z) state.copy(n = n + 1z) else state }
+    action restart { state.copy(n = 0z) }
+    action observe(x: Switch, b: Bool) { state }
+  }
+  def upToFive(s: Progress): Bool = { s.n <= 5z }
+  def impossible(s: Progress): Bool = { 8z < s.n }
+  def finished(s: Progress): Bool = { s.n == 8z }
+  def oneStep(a: Progress, b: Progress): Bool = { b.n <= a.n + 1z }
+
+  // Integers near those that the machine names, also some that need more than 64 bits.
+  machine Boundary {
+    state { n: BigInt = 0z }
+    invariant { 0z <= n }
+    action setBoundary(value: BigInt) {
+      if (value == 23z) state.copy(n = 23z)
+      else if (500z < value) state.copy(n = value)
+      else state
+    }
+  }
+  def isPositive(s: Boundary): Bool = { 0z < s.n }
+  def isWide(s: Boundary): Bool = { s.n == 9223372036854775809z }
+
+  // Other kinds of arguments.
+  machine Arguments {
+    state {
+      label: String = ""
+      count: BigUInt = 0
+      on: Bool = false
+    }
+    invariant { true }
+    action rename(name: String, twice: Bool) { state.copy(label = if (twice) name ++ name else name) }
+    action add(more: BigUInt) { state.copy(count = count + more) }
+    action both(a: Bool, b: Bool) { if (a && b) state.copy(on = true) else state }
+  }
+  def isNamed(s: Arguments): Prop = { s.label === "aa" }
+  def isThree(s: Arguments): Bool = { s.count == 3 }
+  def isOn(s: Arguments): Bool = { s.on }
+  def staysOn(a: Arguments, b: Arguments): Bool = { !a.on || b.on }
+
+  // An argument for which there are no values, and one with too many combinations.
+  machine Gaps {
+    state { n: BigInt = 0z }
+    invariant { 0z <= n }
+    action ignore(values: List[BigInt]) { state }
+    action many(a: Bool, b: Bool, c: Bool, d: Bool, e: Bool, f: Bool, g: Bool) { state }
+  }
+  def stays(a: Gaps, b: Gaps): Prop = { a === b }
+
+  // Only one state.
+  machine Still {
+    state { n: BigInt = 7z }
+    invariant { 0z <= n }
+    action stay { state }
+  }
+  def isSeven(s: Still): Bool = { s.n == 7z }
+}

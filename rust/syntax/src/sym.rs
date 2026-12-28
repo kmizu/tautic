@@ -62,6 +62,8 @@ words! {
     INVALID "Invalid" CONFLICT "Conflict" GROUP_TYPE "Group" ADD_TASK "Add"
     OPAQUE "opaque" GROUND "ground" SIMP "simp" HINT "hint" WF "wf" NOEXTRACT "noextract" DECREASING "decreasing"
     ACC "Acc" BIG_UINT_WF "bigUIntWf" PRELUDE "Prelude"
+    BIG_INT_TO_BIG_UINT "bigIntToBigUInt" DIV_BIG_UINT "divBigUInt" MOD_BIG_UINT "modBigUInt" WELL_FOUNDED "WellFounded"
+    EXHAUSTIVE "exhaustive" STEP_QUERY "step" REACH "reach" ALWAYS "always"
     IFF "Iff" LE "Le" STEP "Step" HAS_EFF "HasEff" SUB_ROW "SubRow" HERE "Here" IN_LEFT "InLeft" IN_RIGHT "InRight"
     IH "ih" SCRUT "_scrut" MOTIVE_Y "_y" MOTIVE_Q "_q" MOTIVE_F "_f" MOTIVE_D "_d" MOTIVE_P "_p" MOTIVE_S "_s"
     CONDITION "condition" H "h"

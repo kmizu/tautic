@@ -65,6 +65,24 @@ bodies have to be the same terms, except for the proofs in them.
 cargo run --release --manifest-path rust/Cargo.toml --bin tautic-elab -- --against target/kernel-traces/stdlib.trace stdlib/*.taut
 ```
 
+## Comparing the search for counterexamples and the model checker
+
+`SearchExport` asks for a counterexample of each property in some files, of its opposite, and of the property without one
+of its conditions. It also explores each machine within several limits, replays the traces, and computes each constant.
+`tautic-search` asks the same and compares the text and the JSON of the answers.
+
+```bash
+sbt "Test/runMain tautic.verify.SearchExport target/search/stdlib.jsonl $(echo stdlib/*.taut)"
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-search -- --times target/search/stdlib.jsonl
+```
+
+Intended differences:
+
+- Limits count steps and never time, so an answer does not depend on the computer. The export gives the Scala side more
+  steps and time than the compiler does, because it computes arguments before they are needed.
+- `#eval` may take 1,000,000 steps, not 50,000.
+- A `let` before the goal keeps its value. The Scala search tries other values for it.
+
 ## Comparing errors and answers
 
 `ErrorExport` checks programs with the Scala elaborator: files, copies of them with one mistake each, and all programs in the
