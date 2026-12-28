@@ -53,7 +53,7 @@ impl Elab {
             }
         };
         let state = self.start(ctx, target, "");
-        let mut closes = |e: &mut Elab, tactic| !searched && e.works(|e| e.step(state.clone(), state.open[0], tactic, NOWHERE));
+        let closes = |e: &mut Elab, tactic| !searched && e.works(|e| e.step(state.clone(), state.open[0], tactic, NOWHERE));
         for (tactic, name, confidence, reason) in CLOSERS {
             if closes(self, tactic) {
                 add(name, confidence, reason);

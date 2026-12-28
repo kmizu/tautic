@@ -6,10 +6,10 @@ use crate::terms::View;
 use crate::{Elab, Fast, FileId, Name, Now, Res, Span, Term, graph, model, sym};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use tautic_syntax::modules::{Loaded, Loader, Options, Packages};
+use tautic_syntax::modules::{Loaded, Loader, Module, Options, Packages};
 use tautic_syntax::names::readable;
 use tautic_syntax::source::Problem;
-use tautic_syntax::tree::{Decl, DeclId, Def, Expr, ExprId, Mark, Range, Selector, Spanned};
+use tautic_syntax::tree::{Decl, DeclId, Def, Expr, ExprId, Mark, Range, Selector, Spanned, Tree};
 
 /// Where files come from.
 #[derive(Default)]
@@ -111,6 +111,18 @@ impl Elab {
                 return Err(Failed);
             }
         };
+        self.check_parsed(module, tree, problems, imported)
+    }
+
+    /// Check a program that was read already, after `load_imports`.
+    pub fn check_read(&mut self, module: Module, tree: Tree, mut problems: Vec<Problem>) -> Result<(), Vec<Diag>> {
+        self.log = Log::default();
+        problems.extend(self.reading(|session| module.warnings(session)));
+        let result = self.check_parsed(module, tree, problems, false);
+        if result.is_ok() && self.log.errors.is_empty() { Ok(()) } else { Err(std::mem::take(&mut self.log.errors)) }
+    }
+
+    fn check_parsed(&mut self, module: Module, tree: Tree, problems: Vec<Problem>, imported: bool) -> Result<(), Failed> {
         let mut broken = false;
         for p in problems {
             if p.warning {

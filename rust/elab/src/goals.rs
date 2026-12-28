@@ -11,6 +11,7 @@ use tautic_syntax::names::readable;
 
 struct Known {
     label: Name,
+    ctx: Ctx,
     /// How many variables its context has.
     depth: u32,
     /// Its number in the proof, for messages.
@@ -99,6 +100,9 @@ impl Goals {
     pub fn depth(&self, hole: Name) -> u32 {
         self.get(hole).depth
     }
+    pub fn ctx(&self, hole: Name) -> Ctx {
+        self.get(hole).ctx
+    }
     /// The number of a goal in its proof.
     pub fn number(&self, hole: Name) -> u32 {
         self.get(hole).number
@@ -122,7 +126,7 @@ impl Elab {
     pub fn goal(&mut self, state: &mut State, ctx: Ctx, target: Term, label: Name) -> Goal {
         let depth = self.depth(ctx);
         let hole = OPEN + self.goals.0.len() as u32;
-        self.goals.0.push(Known { label, depth, number: state.next });
+        self.goals.0.push(Known { label, ctx, depth, number: state.next });
         state.next += 1;
         Goal { hole, ctx, target }
     }

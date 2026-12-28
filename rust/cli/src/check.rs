@@ -82,10 +82,6 @@ impl Facts {
             all.iter().filter(|n| e.def(**n).is_some_and(|d| d.partial)).map(|n| e.text(*n).to_owned()).collect();
         partial.sort();
         partial.dedup();
-        let mut warnings: Vec<_> = e.env.warnings.iter().filter(|d| d.problem.file == e.file).collect();
-        warnings.sort_by_key(|d| d.problem.span.start);
-        let mut warnings: Vec<Diagnostic> = warnings.into_iter().map(|d| Diagnostic::of(e, d)).collect();
-        warnings.dedup();
         Facts {
             types: own().filter(|n| e.inductive(*n).is_some()).count(),
             functions: own().filter(|n| e.def(*n).is_some_and(|d| !d.property)).count(),
@@ -93,13 +89,22 @@ impl Facts {
             axioms: shown(e, axioms.iter().copied()),
             partial,
             rejected: shown(e, rejected),
-            warnings,
+            warnings: warnings(e),
         }
     }
 
     pub fn failed(&self, total: bool) -> bool {
         !self.rejected.is_empty() || (total && !self.partial.is_empty())
     }
+}
+
+/// The warnings about the main file, in its order.
+pub fn warnings(e: &Elab) -> Vec<Diagnostic> {
+    let mut all: Vec<_> = e.env.warnings.iter().filter(|d| d.problem.file == e.file).collect();
+    all.sort_by_key(|d| d.problem.span.start);
+    let mut all: Vec<Diagnostic> = all.into_iter().map(|d| Diagnostic::of(e, d)).collect();
+    all.dedup();
+    all
 }
 
 /// These names in source spelling, in order. One that the library also declares says that it is the project's.
@@ -196,7 +201,7 @@ fn hole(e: &mut Elab, h: &tautic_elab::env::Hole) -> Json {
 }
 
 /// What a goal looks like, for choosing a tactic.
-fn shape(e: &Elab, goal: Term) -> &'static str {
+pub fn shape(e: &Elab, goal: Term) -> &'static str {
     use tautic_elab::terms::View;
     if let View::Pi(_, result) = e.view(goal) {
         return if e.mentions_var(result, 0) { "forall" } else { "implication" };

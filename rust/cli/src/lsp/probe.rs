@@ -8,6 +8,7 @@ use super::bench::{Bench, Opened, World};
 use super::definitions::Definitions;
 use std::path::Path;
 use tautic_elab::context::EMPTY;
+use tautic_elab::trace::Trace;
 use tautic_elab::{Ctx, Elab, Name, Term, sym};
 use tautic_syntax::lexer::{Kind, Token, tokenize};
 use tautic_syntax::source::{Session, Span};
@@ -248,7 +249,7 @@ impl Search<'_> {
 
         let mut found = None;
         if receiver.is_none() {
-            found = run(e, target, start, None);
+            found = run(e, target, start, start, None);
         }
         for (_, part) in parts {
             if found.is_some() {
@@ -262,7 +263,7 @@ impl Search<'_> {
             let text = format!("{}{head}?{MARKER}{end}{}", &source[..from], &source[until..]);
             let hole = (from + head.len()) as u32;
             if let Some((d, _)) = self.enter(&text, hole) {
-                found = run(self.bench.elab(), d, hole, receiver.map(|_| receiver_name));
+                found = run(self.bench.elab(), d, hole, start, receiver.map(|_| receiver_name));
             }
         }
         if found.is_none() {
@@ -270,7 +271,7 @@ impl Search<'_> {
             // of the body too.
             let (target, _) = self.enter(source, start)?;
             let e = self.bench.elab();
-            found = in_body(e, target, receiver.is_some(), start).and_then(|d| run(e, d, span.start, receiver.map(|_| receiver_name)));
+            found = in_body(e, target, receiver.is_some(), start).and_then(|d| run(e, d, span.start, start, receiver.map(|_| receiver_name)));
             found = found.map(|s| Scope { expected: None, ..s });
         }
         let e = self.bench.elab();
@@ -380,7 +381,7 @@ fn in_body(e: &mut Elab, target: DeclId, with_receiver: bool, at: u32) -> Option
 }
 
 /// Checks the declaration and gives the scope of the hole at `at`. Its first variable is the receiver, if it has that name.
-fn run(e: &mut Elab, d: DeclId, at: u32, receiver: Option<Name>) -> Option<Scope> {
+fn run(e: &mut Elab, d: DeclId, at: u32, cursor: u32, receiver: Option<Name>) -> Option<Scope> {
     let mut untyped = false;
     // A body that is only a hole needs a result type, whose value does not matter.
     let d = with_def(e, d, |e, def| {
@@ -392,18 +393,25 @@ fn run(e: &mut Elab, d: DeclId, at: u32, receiver: Option<Name>) -> Option<Scope
         Def { result: Some(result), ..def }
     });
     let mark = e.mark();
-    e.trace = None;
+    e.trace = Some(Trace::new(e.file));
     let _ = e.check_decl(d);
-    let hole = e.seen_holes.iter().find(|h| h.at.span.start == at && h.at.file == e.file).cloned();
-    let scope = hole.map(|h| {
-        let ctx = e.zonk_ctx(h.ctx);
-        let goal = e.zonk(h.ty, e.depth(h.ctx));
+    let trace = e.trace.take().expect("it is only taken here");
+    let hole = trace.holes.iter().find(|(h, _)| h.at.span.start == at).map(|(h, _)| (h.ctx, h.ty, false));
+    // The cursor can also stand at a tactic, or in one that has another hole.
+    let step = || {
+        let steps = trace.blocks.iter().flat_map(|b| &b.steps).filter(|s| receiver.is_none() && holds(s.at, cursor));
+        let s = steps.min_by_key(|s| s.at.end - s.at.start)?;
+        s.before.state.open.first().map(|g| (g.ctx, g.target, s.at.start == at))
+    };
+    let scope = hole.or_else(step).map(|(inner, ty, tactic)| {
+        let ctx = e.zonk_ctx(inner);
+        let goal = e.zonk(ty, e.depth(inner));
         let bound = e.contexts.last(ctx).filter(|(entry, _)| Some(entry.name) == receiver);
         Scope {
             ctx: bound.map_or(ctx, |b| b.1),
             expected: Some(goal).filter(|_| !untyped),
             receiver: bound.map(|b| b.0.ty),
-            tactic: false,
+            tactic,
         }
     });
     e.undo(mark);

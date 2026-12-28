@@ -13,7 +13,7 @@ impl Module {
             return vec![];
         }
         let now = |t: &Token| if t.kind == Kind::Ident { former.get(&t.value).map(|n| (*t, *n)) } else { None };
-        let mut used = |session: &mut Session, tokens: &[Token]| -> Vec<(Token, Name)> {
+        let used = |session: &mut Session, tokens: &[Token]| -> Vec<(Token, Name)> {
             self.scope.resolve(&mut session.names, tokens).iter().filter_map(now).filter(|(t, name)| t.global == *name).collect()
         };
         let tokens = &self.scanned.tokens;

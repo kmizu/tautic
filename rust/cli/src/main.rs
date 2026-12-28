@@ -14,6 +14,7 @@ mod docs;
 mod files;
 mod format;
 mod guide;
+mod lsp;
 mod models;
 mod packages;
 mod projects;
@@ -78,6 +79,7 @@ fn usage() {
 fn run(command: &str, args: &Args, stdlib: Option<&Path>) -> Exit {
     let paths = &config::search_paths(Path::new("."), stdlib, &[]);
     match command {
+        "lsp" => tautic_kernel::on_stack(|| Ok(lsp::Server::run(paths))),
         "doctor" => doctor(args, paths, stdlib),
         "init" => init(args),
         "add" => add(args),
@@ -107,7 +109,7 @@ fn run(command: &str, args: &Args, stdlib: Option<&Path>) -> Exit {
             Ok(())
         }
         "model-check" => models::run(args, paths),
-        "run" | "test" | "serve-web" | "serve-machine" | "watch" | "own" | "synth" | "lsp" | "studio" | "ui" | "serve"
+        "run" | "test" | "serve-web" | "serve-machine" | "watch" | "own" | "synth" | "studio" | "ui" | "serve"
         | "mcp" | "repl" | "toolchain" => backend::missing(&format!("run 'tautic {command}'")).or_else(|m: String| fail(1, format!("Error: {m}"))),
         other => {
             eprintln!("Unknown command '{other}'");
