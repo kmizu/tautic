@@ -62,4 +62,6 @@ words! {
     INVALID "Invalid" CONFLICT "Conflict" GROUP_TYPE "Group" ADD_TASK "Add"
     OPAQUE "opaque" GROUND "ground" SIMP "simp" HINT "hint" WF "wf" NOEXTRACT "noextract" DECREASING "decreasing"
     ACC "Acc" BIG_UINT_WF "bigUIntWf" PRELUDE "Prelude"
+    BIG_INT_TO_BIG_UINT "bigIntToBigUInt" DIV_BIG_UINT "divBigUInt" MOD_BIG_UINT "modBigUInt" WELL_FOUNDED "WellFounded"
+    EXHAUSTIVE "exhaustive" STEP "step" REACH "reach" ALWAYS "always"
 }

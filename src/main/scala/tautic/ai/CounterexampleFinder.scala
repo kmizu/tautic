@@ -44,7 +44,8 @@ object CounterexampleFinder {
     localCtx: LocalCtx,
     targetType: Term,
     maxTests: Int = 256,
-    timeoutMs: Long = 100L
+    timeoutMs: Long = 100L,
+    maxSteps: Int = 40_000
   ): Option[Counterexample] = {
     val deadline = System.currentTimeMillis() + timeoutMs
 
@@ -92,7 +93,7 @@ object CounterexampleFinder {
     // Pre-generate candidate lists for each non-Prop binder in outer-to-inner order
     val nonPropIndices = (0 until totalVars).filterNot(isPropFlags)
     val candidatesPerVar: Vector[Vector[Term]] =
-      if (nonPropIndices.isEmpty) Vector(Vector.empty)
+      if (nonPropIndices.isEmpty) Vector.empty
       else {
         nonPropIndices.map { i =>
           val cands = generateValues(kernelEnv, binders(i)._2, zCandidates, depth = 0).take(12)
@@ -104,7 +105,7 @@ object CounterexampleFinder {
 
     // Fast path: 0 computational variables
     if (nonPropIndices.isEmpty) {
-      val fuel = new NbE.Fuel(40_000)
+      val fuel = new NbE.Fuel(maxSteps)
       try {
         val precondsOk = (0 until totalVars).filter(isPropFlags).forall { i =>
           val pVal = NbE.evaluate(kernelEnv, Nil, binders(i)._2, fuel)
@@ -136,7 +137,7 @@ object CounterexampleFinder {
     boundary {
       for (combo <- combos) {
         if (System.currentTimeMillis() > deadline) break(None)
-        val fuel = new NbE.Fuel(40_000)
+        val fuel = new NbE.Fuel(maxSteps)
         val hit: Option[Counterexample] =
           try {
             // Populate values array outer-to-inner; synthesize Prop hypothesis proofs on demand
@@ -279,9 +280,9 @@ object CounterexampleFinder {
             val allBuilt = List.newBuilder[Term]
             // Seed with zero-arg defined constants of this exact type (e.g. `Vault_init : Vault`)!
             if (args.isEmpty) {
-              for ((defName, defEntry) <- kernelEnv.defs if !defEntry.isProperty && !defEntry.isPartial && defEntry.ty == Term.Ind(indName)) {
-                allBuilt += Term.Const(defName)
-              }
+              // By name, so that the answer does not depend on the order in a hash map.
+              val values = kernelEnv.defs.valuesIterator.filter(d => !d.isProperty && !d.isPartial && d.ty == Term.Ind(indName))
+              values.map(_.name).toList.sorted.foreach(allBuilt += Term.Const(_))
             }
             val ctorsOrdered = ind.constructors.sortBy(_.arity)
             for (ctor <- ctorsOrdered) {

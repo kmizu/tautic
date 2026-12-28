@@ -720,7 +720,9 @@ impl Elab {
         let function = self.text(d.name).to_owned();
         if let Some(example) = self.refuted(ctx, goal)? {
             let message = format!("Postcondition in '{function}' refuted by concrete counterexample:\n{example}");
-            return Err(Diag::new("E090", message, self.at(at)).hint(format!("Fix '{function}' or its ensures postcondition for this input.")));
+            let mut error = Diag::new("E090", message, self.at(at)).hint(format!("Fix '{function}' or its ensures postcondition for this input."));
+            error.ai = Some(example.json());
+            return Err(error);
         }
         let normal = self.normalize(ctx, goal)?;
         let message = format!("Postcondition violation in '{function}': could not prove '{}'", self.compact(normal, ctx, 360));

@@ -1,0 +1,36 @@
+// Values that `#eval` computes with integers in place of `BigUInt`.
+object Values {
+  import Prelude.*
+  import BigUInt.*
+  import List.*
+  import WellFounded.*
+
+  def sumTo(n: BigUInt): BigUInt = { n match {
+    case BigUInt.Zero => 0
+    case BigUInt.Succ(k) => n + sumTo(k)
+  } }
+  partial def collatz(n: BigUInt, steps: BigUInt): BigUInt = {
+    if (n <= 1) steps
+    else if (modBigUInt(n, 2) == 0) collatz(divBigUInt(n, 2), steps + 1)
+    else collatz(n * 3 + 1, steps + 1)
+  }
+  partial def forever(n: BigUInt): BigUInt = { forever(n + 1) }
+
+  #eval sumTo(100)
+  #eval collatz(27, 0)
+  #eval 123456789 * 987654321
+  #eval 5 - 7
+  #eval 7 - 5
+  #eval modBigUInt(17, 5)
+  #eval divBigUInt(17, 0)
+  #eval bigUIntToBigInt(12) - 20z
+  #eval bigIntToBigUInt(0z - 3z)
+  #eval bigIntToBigUInt(3000000000z)
+  #eval [1, 2, 0]
+  #eval 3 <= 2
+  #eval 3 < 4
+  #eval 3 == 3
+  #eval (n: BigUInt) => n + 2
+  #eval (n: BigUInt) => sumTo(n)
+  #check sumTo(3)
+}

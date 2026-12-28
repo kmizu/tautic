@@ -14,15 +14,19 @@ pub mod expr;
 pub mod foreign;
 pub mod forms;
 pub mod goals;
+pub mod graph;
 pub mod instances;
 pub mod json;
 pub mod library;
 pub mod machine;
 pub mod matches;
 pub mod metas;
+pub mod model;
 pub mod methods;
+pub mod numbers;
 pub mod pretty;
 pub mod records;
+pub mod refute;
 pub mod tactic;
 pub mod tasks;
 pub mod terms;
@@ -72,6 +76,8 @@ pub struct Now {
     pub recursive: Vec<Name>,
     /// Whether a hole counts as `sorry`, so that everything after it is checked too.
     pub holes_are_sorry: bool,
+    /// Whether to leave out `#model_check`, because a command asks its own question about the machine.
+    pub skip_model_checks: bool,
     /// Expressions that are read already, with their types. They stand in calls that are made from them.
     pub read: Fast<ExprId, (Term, Term)>,
     /// The types of operands that were only looked at.

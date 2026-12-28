@@ -576,7 +576,8 @@ impl Kernel {
         Ok(true)
     }
 
-    fn is_ground(&mut self, v: Val) -> Res<bool> {
+    /// Whether `v` is data without variables.
+    pub fn is_ground(&mut self, v: Val) -> Res<bool> {
         // The last part is checked in the loop, so that long lists and numbers do not nest.
         let mut chain = vec![];
         let mut next = v;
@@ -813,7 +814,7 @@ impl Kernel {
 
     /// The codomain or body of `c`, under one more variable.
     #[inline]
-    fn body(&self, c: Cell) -> Term {
+    pub fn body(&self, c: Cell) -> Term {
         Term(self.terms.node(Term(c.c)).b)
     }
 
