@@ -88,7 +88,10 @@ Still open for the maintainers are the date of 1.0, the length of the periods ab
 | `parseZ`, `zMod` | `parseBigInt`, `bigIntMod` |
 | `Math` functions ending in `Z` | The same names ending in `BigInt`, such as `absBigInt` |
 | `A and B and C` grouped to the right | It groups to the left. Write `A and (B and C)` for the old meaning |
-| `import BigUInt.{add}` brought in every name of `BigUInt` | Only `add`. Write `BigUInt.mul`, or list the other names |
+| The type and module `Nat` | `BigUInt`. `Zero` and `Succ` are unchanged. The old name still works and gives the warning `W002`, for which editors offer a Quick Fix |
+| Names with `Nat` or `nat`, such as `bigIntToNat`, `natToBigInt`, `divNat` | `bigIntToBigUInt`, `bigUIntToBigInt`, `divBigUInt`. The old names give the same warning |
+| A `Nat` literal could be at most 1000000, and compiled code stopped at 2^62 | A `BigUInt` has any size |
+| `import Nat.{add}` brought in every name of `Nat` | Only `add`. Write `BigUInt.mul`, or list the other names |
 | An unknown annotation such as `@smip` was ignored | It is an error (`P095`) |
 | A list of parameters or a pattern could repeat a name | It is an error (`P096`) |
 | A name that both a package and the standard library declare was unclear (`E061`) | It means the one of the package. Write `List.length` for the library |

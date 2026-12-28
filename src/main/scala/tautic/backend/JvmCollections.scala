@@ -2,7 +2,6 @@ package tautic.backend
 
 import tautic.elab.ElabEnv
 import tautic.extract.{ExtractedExpr, ExtractedModule, Scala3Emitter}
-import tautic.runtime.FastDefinitions
 
 /** In a JAR, the arrays and dictionaries of the standard library are trees instead of lists, and
   * bytes are stored next to each other. The definitions of Array.taut, Dict.taut, IntDict.taut and
@@ -105,9 +104,9 @@ private[backend] object JvmCollections {
   /** The replacements for the types of `module` that come from the standard library. A program that uses the
     * constructor or the fields of such a type keeps the list. */
   def replacements(env: ElabEnv, module: ExtractedModule): Scala3Emitter.Replacements = {
-    def bodies(r: Replaced): Map[String, Body] = if (FastDefinitions.fromLibrary(env, r.functions)) r.bodies else Map.empty
+    def bodies(r: Replaced): Map[String, Body] = if (env.fromLibrary(r.functions)) r.bodies else Map.empty
     val chosen = types.filter { case (name, r) =>
-      module.dataDecls.exists(_.name == name) && FastDefinitions.fromLibrary(env, r.module) &&
+      module.dataDecls.exists(_.name == name) && env.fromLibrary(r.module) &&
         !module.defDecls.exists(d => !bodies(r).contains(d.name) && looksInside(d.body, name))
     }
     Scala3Emitter.Replacements(chosen.map((name, r) => name -> r.ty), chosen.values.flatMap(bodies).toMap)

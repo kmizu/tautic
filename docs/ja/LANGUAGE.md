@@ -4,7 +4,7 @@
 
 `def` の本体は式が一つでも必ず `{ ... }` で囲む。たとえば `def abs(n: BigInt): BigInt = { if (n < 0) 0 - n else n }` と書く（`import Prelude.*` が必要）。`partial def` と `mutual` 内の各定義にも同じ規則が適用される。`do` が本体なら `= { do { ... } }` と書く。外側の波括弧を省くと `P082` になる。証明は引き続き `property ... = by { ... }` と書ける。
 
-`BigInt` は任意精度の符号付き整数で、リテラルは `42z` や `-1z`。`BigUInt` は自然数。`strToBigInt` は、整数として読めない文字列に `0z` を返す。ゼロと区別したいときは、`String.*` の `parseBigInt` を使う。結果は `Option[BigInt]` になる。
+`BigInt` は任意精度の符号付き整数で、リテラルは `42z` や `-1z`。`BigUInt` は負にならない整数で、大きさに上限はない。`2 - 5` は `0` になる。`strToBigInt` は、整数として読めない文字列に `0z` を返す。ゼロと区別したいときは、`String.*` の `parseBigInt` を使う。結果は `Option[BigInt]` になる。
 
 Tautic はインデントに依存せず、ブロックを波括弧で囲む。条件式は `if (条件) 値1 else 値2` と書く。複数の式を含む枝には `{ ... }` を使う。
 

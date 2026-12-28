@@ -4,7 +4,6 @@ import tautic.elab.ElabEnv
 import tautic.extract.ExtractedExpr.*
 import tautic.extract.ExtractedType.*
 import tautic.kernel.ZPrimOp
-import tautic.runtime.FastDefinitions
 import tautic.util.Positions
 
 /** Represents the library's `BigUInt` as an integer in compiled programs.
@@ -32,9 +31,9 @@ object IntegerNumbers {
 
   /** The program without `BigUInt`. It stays as it is if the program replaces that part of the library. */
   def lower(env: ElabEnv, module: ExtractedModule): ExtractedModule =
-    if (!FastDefinitions.fromLibrary(env, Name)) module
+    if (!env.fromLibrary(Name)) module
     else {
-      val fast = operations ++ (if (FastDefinitions.fromLibrary(env, "WellFounded")) divisions else Nil)
+      val fast = operations ++ (if (env.fromLibrary("WellFounded")) divisions else Nil)
       new Lowering(env.positions).module(module, fast)
     }
 

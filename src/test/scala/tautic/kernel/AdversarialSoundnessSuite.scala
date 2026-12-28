@@ -507,10 +507,10 @@ class AdversarialSoundnessSuite extends FunSuite {
     assert(hsCode.contains("data EmptyData") && hsCode.contains("mod3Zero :: BigUInt -> Bool"))
     assert(hsCode.contains("trickyKeywords typeArg data_ where_ mod fun rec_ end ="))
     assert(mlCode.contains("type emptyData = |"))
-    assert(mlCode.contains("let rec mod3Zero (n : nat) : bool ="))
-    assert(mlCode.contains("and mod3One (n : nat) : bool ="))
-    assert(mlCode.contains("and mod3Two (n : nat) : bool ="))
-    assert(mlCode.contains("let trickyKeywords (typeArg : nat) (data : nat) (where : nat) (mod_ : nat) (fun_ : nat) (rec_ : nat) (end_ : nat) : nat ="))
+    assert(mlCode.contains("let rec mod3Zero (n : bigUInt) : bool ="))
+    assert(mlCode.contains("and mod3One (n : bigUInt) : bool ="))
+    assert(mlCode.contains("and mod3Two (n : bigUInt) : bool ="))
+    assert(mlCode.contains("let trickyKeywords (typeArg : bigUInt) (data : bigUInt) (where : bigUInt) (mod_ : bigUInt) (fun_ : bigUInt) (rec_ : bigUInt) (end_ : bigUInt) : bigUInt ="))
   }
 
   // =========================================================================

@@ -148,7 +148,7 @@ out_dir = "dist"
 
 ### Warnings
 
-A warning points at code that is allowed but probably wrong, such as a `case` that no value can reach (`W001`). `check`, `build`, `verify-project`, `watch`, the editor and the MCP server show warnings about your files, not about imported ones. They do not change the exit code. In JSON they are in `diagnostics` with `"severity": "warning"`, also when `ok` is true.
+A warning points at code that is allowed but probably wrong, such as a `case` that no value can reach (`W001`), or a former name such as `Nat` for `BigUInt` (`W002`). An editor offers a Quick Fix that writes the present names in the whole file. `check`, `build`, `verify-project`, `watch`, the editor and the MCP server show warnings about your files, not about imported ones. They do not change the exit code. In JSON they are in `diagnostics` with `"severity": "warning"`, also when `ok` is true.
 
 ### Use Packages (`tautic add`, `tautic fetch`)
 

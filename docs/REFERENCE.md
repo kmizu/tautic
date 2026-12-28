@@ -35,7 +35,7 @@ A source file is UTF-8 text with the extension `.taut`. Spaces, tabs and line br
 
 | Form | Type |
 | --- | --- |
-| `0`, `42`, `1_000` | `BigInt` or `BigUInt`, see [Numbers](#numbers-without-a-suffix). Above 2147483647 always `BigInt` |
+| `0`, `42`, `1_000` | `BigInt` or `BigUInt`, see [Numbers](#numbers-without-a-suffix). Above 2147483647 it is a `BigUInt` only where one is expected |
 | `42z`, `1_000z` | `BigInt` |
 | `1.5`, `2.0e-7` | `Float64`, with `import Float.*`. Digits are required on both sides of the point |
 | `"text"` | `String`, on one line, with the escapes `\n` `\r` `\t` `\\` `\"` |
@@ -263,6 +263,8 @@ In `do { ... }`, `x <- action` or `val x <- action` means `bind(action, x => res
 ### Numbers without a suffix
 
 `5` is a `BigInt` or a `BigUInt` where one of them is expected, and takes the type of the other side in `n + 5` and `n == 5`. Where nothing says it, as in `val n = 5`, a `def` or `val` is read with `BigUInt`. If its types then do not agree, it is read once more with `BigInt` for all such numbers. A `property` is read only with `BigUInt`, so its statement never depends on whether a proof works. Write `5z` to choose `BigInt`.
+
+A `BigUInt` is a whole number from 0 up, of any size. A running program computes with it as with a `BigInt`. In a proof it is `BigUInt.Zero` or `BigUInt.Succ(n)`, that is, `n + 1`, so `match` and `induction` take it apart one step at a time. A recursion that goes down one step at a time still takes as many steps as the number says. A literal above 1000000 is a single opaque constant in a proof: `omega` knows its value, while `refl` does not count up to it.
 
 `(k, v) => e` is a function of two arguments, or of one `Pair` where a function of one pair is expected.
 

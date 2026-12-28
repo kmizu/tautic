@@ -38,7 +38,7 @@
     { mod: "stdlib/FiniteSum.taut", en: "Finite sums, telescoping, powers and triangular numbers", ja: "有限和、望遠和、べき乗和と三角数" },
     { mod: "stdlib/Divisibility.taut", en: "Divisibility of natural numbers and linear combinations", ja: "自然数の整除性と線形結合" },
     { mod: "stdlib/Prelude.taut", en: "Core logic (Prop, Eq, And, Or, Not, Exists, Subset, Pair, Bool, Either)", ja: "基本論理（Prop, Eq, And, Or, Not, Exists, Subset, Pair, Bool, Either）" },
-    { mod: "stdlib/BigUInt.taut", en: "Natural numbers, +, *, -, comparison, commutative semiring & order laws", ja: "自然数、加算・乗算・減算、比較演算、可換半環と順序の諸性質" },
+    { mod: "stdlib/BigUInt.taut", en: "Integers from 0 up, of any size: +, *, -, comparison, commutative semiring & order laws", ja: "負にならない任意の大きさの整数、加算・乗算・減算、比較演算、可換半環と順序の諸性質" },
     { mod: "stdlib/Int.taut", en: "Canonical signed integers (no -0), arithmetic, and 0-axiom group/ring properties", ja: "一意表現の符号付き整数（-0 なし）、四則演算、公理 0 の代数性質" },
     { mod: "stdlib/MachineInt.taut", en: "0-axiom SInt8/SInt16/SInt32/SInt64 & UInt8/UInt16/UInt32/UInt64 over kernel BigInt (overflow-free, checked, saturating, wrapping, widening/narrowing)", ja: "公理 0 の SInt8/SInt16/SInt32/SInt64 および UInt8/UInt16/UInt32/UInt64（オーバーフロー禁止・Checked・飽和・ラップアラウンド・幅変換）" },
     { mod: "stdlib/Math.taut", en: "0-axiom verified integer math (absBigInt, minBigInt, maxBigInt, clampBigInt, signBigInt, powBigInt, isEvenBigInt) with order & bound specifications", ja: "公理 0 の整数数学ユーティリティ（absBigInt, minBigInt, maxBigInt, clampBigInt, signBigInt, powBigInt, isEvenBigInt）と順序・範囲性質" },

@@ -29,6 +29,7 @@
 | `K026`, `E071` | A `match` misses a case | Add it, or `case _ => ...` |
 | `K031` | A total definition uses a `partial def` | Make it total, or keep the caller partial |
 | `E131` | The project needs a newer Tautic | Update Tautic, or lower `tautic` in `tautic.toml` |
+| `W002` | A former name of the library, such as `Nat` (warning) | Write the name in the message, such as `BigUInt` |
 | `W001` | No value reaches this `case` (warning) | Remove it, or move it above the case that takes its values |
 | `E130` | A package is unknown, missing or changed | Follow the message, usually `tautic fetch`. `tautic add` needs the network |
 | `T010` | `refl` sides differ | `simp`, `omega` or induction. For variables, `refl` is rarely enough |

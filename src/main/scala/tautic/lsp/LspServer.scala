@@ -430,7 +430,6 @@ final class LspServer(searchPaths: List[Path]) {
     point("start").forall(_ <= (span.end.line, span.end.col)) && point("end").forall((span.start.line, span.start.col) <= _)
   }
 
-  /** Offers a `clone` that removes an ownership error, tried out in memory. The nearest place before the error comes first. */
   /** Writes the present names of the library everywhere in the file. */
   private def nameFixes(doc: DocState, range: Json): List[Json] = {
     val names = doc.definitions.outdated
@@ -447,6 +446,7 @@ final class LspServer(searchPaths: List[Path]) {
       Json.obj("documentChanges" -> Json.arr(Json.obj("textDocument" -> Json.obj("uri" -> Json.Str(doc.uri), "version" -> v), "edits" -> edits)))
     }
 
+  /** Offers a `clone` that removes an ownership error, tried out in memory. The nearest place before the error comes first. */
   private def cloneFixes(doc: DocState, range: Json): List[Json] = for {
     own <- doc.ownership.filter(_ => settings.severity.nonEmpty).toList
     errors = own.errors

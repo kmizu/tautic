@@ -219,7 +219,7 @@ private[tautic] object Universes {
       ready <- raising.result
       // The proof of an `ensures` unfolds its function, also one that hides its body from everything else.
       hidden = env.contractPostconditions.collectFirst { case (function, properties) if properties.contains(entry.name) => at(function, by) }
-        .flatMap(ready.kernelEnv.defs.get)
+        .flatMap(copy => ready.kernelEnv.defs.get(copy).orElse(ready.kernelEnv.defs.get(copy.stripSuffix(at("", by)))))
       open = hidden.fold(ready.kernelEnv)(f => withDef(ready.kernelEnv, f.copy(transparent = true, groundOnly = false)))
       checked <- TypeChecker.checkDef(open, target, ty, body, transparent = entry.transparent,
         isProperty = entry.isProperty, isPartial = entry.isPartial, groundOnly = entry.groundOnly).left.map(_.message)

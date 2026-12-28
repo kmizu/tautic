@@ -65,8 +65,8 @@ class LiteralSuite extends FunSuite {
       |property three: dots(3) === "..." = by { refl }""".stripMargin)
   }
 
-  test("a literal that is too large for BigUInt is an error, not a crash") {
-    assertEquals(check("def n: BigUInt = { 2000000000 }").left.toOption.map(_.code), Some("E050"))
+  test("a literal of BigUInt can be large") {
+    assert(check("def n: BigUInt = { 2000000000 }").isRight)
   }
 
   test("a condition is not computed while its branches are checked") {

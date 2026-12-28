@@ -4,7 +4,7 @@ This guide explains the language with examples. The [specification](REFERENCE.md
 
 Every `def` body requires braces, even for one expression. With `import Prelude.*`, write `def abs(n: BigInt): BigInt = { if (n < 0) 0 - n else n }`. This also applies to `partial def` and each definition in `mutual`. Wrap a `do` block as `= { do { ... } }`. Omitting the outer braces raises `P082`. Proofs still use `property ... = by { ... }`.
 
-`BigInt` is the arbitrary-precision signed integer type, with literals such as `42z` and `-1z`. `BigUInt` is for natural numbers. `strToBigInt` gives `0z` for invalid input. Use `parseBigInt` from `String.*` to distinguish invalid input from zero. It returns `Option[BigInt]`.
+`BigInt` is the arbitrary-precision signed integer type, with literals such as `42z` and `-1z`. `BigUInt` is an integer of any size that is never negative, so `2 - 5` is `0`. `strToBigInt` gives `0z` for invalid input. Use `parseBigInt` from `String.*` to distinguish invalid input from zero. It returns `Option[BigInt]`.
 
 Tautic uses Scala-style braces and ignores indentation. Write `if (condition) a else b` and use braces for branches with several statements.
 

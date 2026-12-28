@@ -712,7 +712,7 @@ object BigUInt {
   /** What is left of a number after reading some of its binary digits, and those digits, the highest one first. */
   case class DigitReader(left: BigInt, digits: BinaryDigits)
 
-  // Reads up to 2^depth digits. The condition comes first, so that an unknown number is not unfolded.
+  // Reads up to 2^depth digits.
   def readDigits(depth: BigUInt, reader: DigitReader): DigitReader = {
     if (reader.left <= 0) reader
     else depth match {
@@ -730,8 +730,18 @@ object BigUInt {
     }
   }
 
-  /** A negative number gives 0. This reads 2^64 binary digits, more than any memory can hold. */
-  def bigIntToBigUInt(n: BigInt): BigUInt = { fromHighest(readDigits(64, DigitReader(n, BinaryDigits.End)).digits, 0) }
+  // Reads 1, 2, 4 and so on digits, so that a small number takes few steps.
+  def readAllDigits(rounds: BigUInt, depth: BigUInt, reader: DigitReader): DigitReader = {
+    if (reader.left <= 0) reader
+    else rounds match {
+      case BigUInt.Zero => reader
+      case BigUInt.Succ(less) => readAllDigits(less, BigUInt.Succ(depth), readDigits(depth, reader))
+    }
+  }
+
+  /** A negative number gives 0. This can read almost 2^64 binary digits, more than any memory can hold. */
+  @ground
+  def bigIntToBigUInt(n: BigInt): BigUInt = { fromHighest(readAllDigits(64, 0, DigitReader(n, BinaryDigits.End)).digits, 0) }
 
   @simp
   property bigUIntToBigIntSucc(n: BigUInt): bigUIntToBigInt(BigUInt.Succ(n)) === bigUIntToBigInt(n) + 1 = by { refl }

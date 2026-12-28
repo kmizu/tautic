@@ -111,6 +111,15 @@ final case class ElabEnv(
     else kernelEnv.copy(inductives = kernelEnv.inductives.filterNot((n, _) => Universes.isCopy(n)),
       defs = kernelEnv.defs.filterNot((n, _) => Universes.isCopy(n)), declOrder = kernelEnv.declOrder.filterNot(Universes.isCopy))
 
+  /** Whether `module` is that of the standard library. A program can have its own versions of the
+    * library's files. So this file must come from the directory of Prelude.taut, and so must every
+    * imported file that this directory has too. */
+  private[tautic] def fromLibrary(module: String): Boolean =
+    importedFrom.get(module).map(_.getParent).exists { library =>
+      importedFrom.get("Prelude").exists(_.getParent == library) &&
+        importedFrom.values.forall(file => file.getParent == library || !Files.exists(library.resolve(file.getFileName.toString)))
+    }
+
   /** `name`, or its copy for larger universes if this use needs one. */
   private[elab] def leveled(name: String, span: Span): String =
     universes.flatMap(_.levels.get(Universes.place(name, span))).fold(name)(Universes.at(name, _))

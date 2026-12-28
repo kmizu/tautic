@@ -88,7 +88,10 @@
 | `parseZ`、`zMod` | `parseBigInt`、`bigIntMod` |
 | 名前が `Z` で終わる `Math` の関数 | `absBigInt` のように `BigInt` で終わる名前 |
 | `A and B and C` は右結合 | 左結合。以前の意味にするには `A and (B and C)` と書く |
-| `import BigUInt.{add}` は `BigUInt` のすべての名前を読み込んだ | `add` だけ。`BigUInt.mul` と書くか、ほかの名前も並べる |
+| 型とモジュールの `Nat` | `BigUInt`。`Zero` と `Succ` は変わらない。古い名前も使えるが、警告 `W002` が出る。エディタのクイックフィックスで直せる |
+| `bigIntToNat`、`natToBigInt`、`divNat` など `Nat` や `nat` の付く名前 | `bigIntToBigUInt`、`bigUIntToBigInt`、`divBigUInt`。古い名前には同じ警告が出る |
+| `Nat` のリテラルは 1000000 までで、コンパイルしたコードは 2^62 で止まった | `BigUInt` の大きさに上限はない |
+| `import Nat.{add}` は `Nat` のすべての名前を読み込んだ | `add` だけ。`BigUInt.mul` と書くか、ほかの名前も並べる |
 | `@smip` のような知らない注釈は無視された | エラーになる（`P095`） |
 | 引数やパターンの中で同じ名前を繰り返せた | エラーになる（`P096`） |
 | パッケージと標準ライブラリの両方にある名前は、あいまいというエラーになった（`E061`） | パッケージの側を指す。ライブラリの側は `List.length` のように書く |

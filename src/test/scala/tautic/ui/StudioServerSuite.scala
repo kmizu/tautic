@@ -192,7 +192,7 @@ class StudioServerSuite extends FunSuite {
         .toOption
         .get
       assertEquals(extMl.field("ok"), Some(Json.Bool(true)))
-      assert(extMl.field("code").flatMap(_.asString).exists(_.contains("let doubleN (n : nat) : nat =")))
+      assert(extMl.field("code").flatMap(_.asString).exists(_.contains("let doubleN (n : bigUInt) : bigUInt =")))
 
       // 8. Live /api/proof interactive session
       val startProof = Json

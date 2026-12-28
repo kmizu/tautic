@@ -55,7 +55,7 @@ object Shop {
 ## Numbers, text and comparison
 
 - `BigInt` is the integer to use in programs. Its literals end in `z`: `0z`, `-3z`. The `z` can be left out in a `def` when the types need a `BigInt`. In a `property`, write it unless the other side is a `BigInt`. `/` rounds toward zero, `%` takes the sign of the left side, and `bigIntMod` is never negative. Division by zero gives `0z`.
-- `BigUInt` (`import BigUInt.*`) has literals `0`, `1` and is for structural recursion and induction. `5 - 7` is `0`. `bigUIntToBigInt` and `bigIntToBigUInt` (`import BigUInt.*`) convert, and a negative number becomes `0`.
+- `BigUInt` (`import BigUInt.*`, formerly `Nat`) is an integer of any size from 0 up. It has literals `0`, `1` and is for structural recursion and induction. `5 - 7` is `0`. `bigUIntToBigInt` and `bigIntToBigUInt` (`import BigUInt.*`) convert, and a negative number becomes `0`.
 - `==`, `!=`, `<`, `<=` return `Bool`. `==` works on `BigInt`, `BigUInt` and `String` only. Use `match` for your own types.
 - `===`, `!==`, `and`, `or`, `not`, `forall`, `exists` build propositions for `property`. `a <= b` on `BigInt` can stand for the proposition. On `BigUInt`, write `Le(a, b)` and `Lt(a, b)` (`import WellFounded.*`).
 - Strings: `"a" + "b"`, `s"n=${n}"`, `.length`, `.trim`, `.contains(t)`, `.startsWith(t)`, `.indexOf(t)`, `.slice(from, until)`, `.replace(old, new)`. In `String.*`: `strSplit(separator, text)`, `strJoin(separator, items)`, `parseBigInt(text): Option[BigInt]`.
