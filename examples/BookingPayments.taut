@@ -1,5 +1,9 @@
 object BookingPayments {
   import BookingReplay.*
+  import BookingCore.*
+  import Prelude.*
+  import IdMap.*
+  import List.*
 
   // Each reservation has two independent counters, one for charges and one
   // for refunds. A cancellation preserves the fact that a charge occurred.
@@ -111,7 +115,7 @@ object BookingPayments {
   }
 
   // Count the emitted events themselves, independently of the final balance.
-  def eventCount(s: Session, cs: List[BookingCommand], j: BigInt, r: Bool): BigInt = { cs match {
+  def eventCount(own s: Session, borrow cs: List[BookingCommand], j: BigInt, r: Bool): BigInt = { cs match {
     case List.Nil => 0z
     case List.Cons(c, rest) => {
       val out = bookingStep(s, c)
@@ -146,7 +150,7 @@ object BookingPayments {
     cases(status) <;> omega
   }
 
-  property paymentsAtMostOnce(cs: List[BookingCommand], j: BigInt):
+  export property paymentsAtMostOnce(cs: List[BookingCommand], j: BigInt):
     (0z <= eventCount(initialSession, cs, j, true)) /\
     (eventCount(initialSession, cs, j, false) <= 1z) /\
     (eventCount(initialSession, cs, j, true) <= eventCount(initialSession, cs, j, false)) = by {
@@ -192,7 +196,7 @@ object BookingPayments {
     }
   }
 
-  property stepSettled(s: Session, c: BookingCommand):
+  export property stepSettled(s: Session, c: BookingCommand):
     Settled(s.booking, bookingStep(s, c).session.booking, bookingStep(s, c).event) = by {
     cases(idGet[Receipt](s.history, c.requestId)) {
       case None => { exact(decideSettled(s.booking, c)) }

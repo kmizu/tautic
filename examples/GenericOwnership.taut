@@ -1,44 +1,17 @@
 object GenericOwnership {
   import Prelude.*
 
-  @owned(x)
-  def pass[A](x: A): A = { release(x) }
-  @borrowed(text)
-  def size(text: String): BigInt = { text.length }
+  def size(borrow text: String): BigInt = { text.length }
 
-  def applyOwned[A, B](own x: A, takes f: A => B): B = { f(move(x)) }
-  def measure[A](borrow x: A, observes f: A => BigInt): BigInt = { f(x) }
-
-  def prefer[A](own x: A, own y: A, observes score: A => BigInt, takes finish: A => A): A = {
-    val left = measure[A](borrow(x), score)
-    val right = measure[A](borrow(y), score)
-    if (left < right) {
-      discard(x)
-      applyOwned[A, A](move(y), finish)
-    } else {
-      discard(y)
-      applyOwned[A, A](move(x), finish)
-    }
+  // `score` may run several times and only reads. `finish` runs once and may keep its argument.
+  def prefer[A](own x: A, own y: A, borrow score: A => BigInt, once finish: A => A): A = {
+    if (score(x) < score(y)) finish(y)
+    else finish(x)
   }
 
-  def longer(a: String, b: String): String = {
-    own (x = a, y = b) {
-      prefer[String](move(x), move(y), size, pass[String])
-    }
-  }
+  def longer(own a: String, own b: String): String = { prefer[String](a, b, size, s => s) }
 
-  def number(n: BigInt): BigInt = { own (x = n) { pass(move(x)) } }
-
-  def inlineUse(s: String): String = {
-    own (x = s) {
-      val n = measure[String](borrow(x), (v: String) => strLen(v))
-      applyOwned[String, String](move(x), (v: String) => release(v))
-    }
-  }
-
-  property inlineIdentity(s: String): inlineUse(s) === s = by { refl }
   property winner: longer("a", "abc") === "abc" = by { refl }
   property tie: longer("x", "y") === "x" = by { refl }
-  property identity(n: BigInt): number(n) === n = by { refl }
-  def main = { longer("a", "abc") }
+  def main: String = { longer("a", "abc") }
 }

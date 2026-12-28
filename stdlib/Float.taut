@@ -14,21 +14,21 @@ object Float {
 
   /** `bits` are the 64 bits of the format as a number that is not negative. There is one NaN. Use
     * the functions below instead of this field, which compiled programs cannot reach. */
-  case class Float64(bits: BigInt)
+  export case class Float64(bits: BigInt)
 
-  enum FloatParts {
+  export enum FloatParts {
     case NotNumber
     case Endless(negative: Bool)
     /** The number `digits` times a power of two, with a sign. */
     case Finite(negative: Bool, digits: BigInt, power: BigInt)
   }
 
-  def floatSign(negative: Bool): BigInt = { if (negative) 9223372036854775808 else 0 }
-  def floatEndless(negative: Bool): Float64 = { Float64(floatSign(negative) + 9218868437227405312) }
-  def floatNaN: Float64 = { Float64(9221120237041090560) }
-  def floatInfinity: Float64 = { Float64(9218868437227405312) }
+  export def floatSign(negative: Bool): BigInt = { if (negative) 9223372036854775808 else 0 }
+  export def floatEndless(negative: Bool): Float64 = { Float64(floatSign(negative) + 9218868437227405312) }
+  export def floatNaN: Float64 = { Float64(9221120237041090560) }
+  export def floatInfinity: Float64 = { Float64(9218868437227405312) }
 
-  def floatParts(x: Float64): FloatParts = {
+  export def floatParts(x: Float64): FloatParts = {
     val bits = bigIntMod(x.bits, 18446744073709551616)
     val negative = 9223372036854775808 <= bits
     val exponent = bits / 4503599627370496 % 2048
@@ -39,7 +39,7 @@ object Float {
   }
 
   /** `base` to the power of `n`, by squaring. `steps` limits the number of squares. */
-  def floatPowerFrom(steps: BigUInt, base: BigInt, n: BigInt, product: BigInt): BigInt = {
+  export def floatPowerFrom(steps: BigUInt, base: BigInt, n: BigInt, product: BigInt): BigInt = {
     steps match {
       case BigUInt.Zero => product
       case BigUInt.Succ(left) =>
@@ -47,11 +47,11 @@ object Float {
         else floatPowerFrom(left, base * base, n / 2, if (n % 2 == 1) product * base else product)
     }
   }
-  def floatPower(base: BigInt, n: BigInt): BigInt = { floatPowerFrom(64, base, n, 1) }
+  export def floatPower(base: BigInt, n: BigInt): BigInt = { floatPowerFrom(64, base, n, 1) }
 
-  case class FloatLength(length: BigInt, rest: BigInt)
+  export case class FloatLength(length: BigInt, rest: BigInt)
   /** Divides `n` by `unit`, which has `size` zeros in base 2, and by its squares. */
-  def floatLengthFrom(steps: BigUInt, unit: BigInt, size: BigInt, n: BigInt): FloatLength = {
+  export def floatLengthFrom(steps: BigUInt, unit: BigInt, size: BigInt, n: BigInt): FloatLength = {
     steps match {
       case BigUInt.Zero => FloatLength(0, n)
       case BigUInt.Succ(left) =>
@@ -63,13 +63,13 @@ object Float {
     }
   }
   /** How many binary digits `n` has. */
-  def floatLength(n: BigInt): BigInt = {
+  export def floatLength(n: BigInt): BigInt = {
     val all = floatLengthFrom(64, 2, 1, n)
     all.length + all.rest
   }
 
   /** The number nearest to `n` times two to the power of `power`. `n` is not negative. */
-  def floatRounded(negative: Bool, n: BigInt, power: BigInt): Float64 = {
+  export def floatRounded(negative: Bool, n: BigInt, power: BigInt): Float64 = {
     if (n == 0) Float64(floatSign(negative))
     else {
       val length = floatLength(n)
@@ -93,7 +93,7 @@ object Float {
   }
 
   /** The number nearest to `a / b` times a power of two. Both are positive, or `a` is 0. */
-  def floatRatio(negative: Bool, a: BigInt, b: BigInt, power: BigInt): Float64 = {
+  export def floatRatio(negative: Bool, a: BigInt, b: BigInt, power: BigInt): Float64 = {
     val missing = 66 + floatLength(b) - floatLength(a)
     val shift = if (missing < 0) 0z else missing
     val top = a * floatPower(2, shift)
@@ -101,12 +101,12 @@ object Float {
     floatRounded(negative, 2 * (top / b) + (if (top % b == 0) 0z else 1z), power - shift - 1)
   }
 
-  def floatSigned(n: BigInt, power: BigInt): Float64 = { floatRounded(n < 0, absBigInt(n), power) }
+  export def floatSigned(n: BigInt, power: BigInt): Float64 = { floatRounded(n < 0, absBigInt(n), power) }
 
-  def sameSign(a: Bool, b: Bool): Bool = { if (a) b else notBool(b) }
+  export def sameSign(a: Bool, b: Bool): Bool = { if (a) b else notBool(b) }
 
   @ground
-  def floatNegate(x: Float64): Float64 = {
+  export def floatNegate(x: Float64): Float64 = {
     floatParts(x) match {
       case FloatParts.NotNumber => floatNaN
       case FloatParts.Endless(negative) => floatEndless(notBool(negative))
@@ -118,7 +118,7 @@ object Float {
   }
 
   @ground
-  def floatAbs(x: Float64): Float64 = {
+  export def floatAbs(x: Float64): Float64 = {
     floatParts(x) match {
       case FloatParts.NotNumber => floatNaN
       case FloatParts.Endless(_) => floatInfinity
@@ -127,7 +127,7 @@ object Float {
   }
 
   @ground
-  def floatAdd(x: Float64, y: Float64): Float64 = {
+  export def floatAdd(x: Float64, y: Float64): Float64 = {
     floatParts(x) match {
       case FloatParts.NotNumber => floatNaN
       case FloatParts.Endless(a) =>
@@ -152,10 +152,10 @@ object Float {
   }
 
   @ground
-  def floatSub(x: Float64, y: Float64): Float64 = { floatAdd(x, floatNegate(y)) }
+  export def floatSub(x: Float64, y: Float64): Float64 = { floatAdd(x, floatNegate(y)) }
 
   @ground
-  def floatMul(x: Float64, y: Float64): Float64 = {
+  export def floatMul(x: Float64, y: Float64): Float64 = {
     floatParts(x) match {
       case FloatParts.NotNumber => floatNaN
       case FloatParts.Endless(a) =>
@@ -174,7 +174,7 @@ object Float {
   }
 
   @ground
-  def floatDiv(x: Float64, y: Float64): Float64 = {
+  export def floatDiv(x: Float64, y: Float64): Float64 = {
     floatParts(x) match {
       case FloatParts.NotNumber => floatNaN
       case FloatParts.Endless(a) =>
@@ -194,7 +194,7 @@ object Float {
   }
 
   /** Newton's method from above, which stops at the root rounded down. */
-  def floatRootFrom(steps: BigUInt, n: BigInt, guess: BigInt): BigInt = {
+  export def floatRootFrom(steps: BigUInt, n: BigInt, guess: BigInt): BigInt = {
     steps match {
       case BigUInt.Zero => guess
       case BigUInt.Succ(left) => {
@@ -205,7 +205,7 @@ object Float {
   }
 
   @ground
-  def floatSqrt(x: Float64): Float64 = {
+  export def floatSqrt(x: Float64): Float64 = {
     floatParts(x) match {
       case FloatParts.NotNumber => floatNaN
       case FloatParts.Endless(negative) => if (negative) floatNaN else floatInfinity
@@ -223,13 +223,13 @@ object Float {
   }
 
   /** Finite numbers in the order of their values. */
-  def floatRank(x: Float64): BigInt = {
+  export def floatRank(x: Float64): BigInt = {
     val bits = bigIntMod(x.bits, 18446744073709551616)
     if (bits < 9223372036854775808) bits else 9223372036854775808 - bits
   }
 
   @ground
-  def floatIsNaN(x: Float64): Bool = {
+  export def floatIsNaN(x: Float64): Bool = {
     floatParts(x) match {
       case FloatParts.NotNumber => true
       case _ => false
@@ -238,15 +238,15 @@ object Float {
 
   /** Comparisons with NaN are false. The two zeros are equal. */
   @ground
-  def floatEquals(x: Float64, y: Float64): Bool = {
+  export def floatEquals(x: Float64, y: Float64): Bool = {
     notBool(floatIsNaN(x) || floatIsNaN(y)) && floatRank(x) == floatRank(y)
   }
   @ground
-  def floatLess(x: Float64, y: Float64): Bool = {
+  export def floatLess(x: Float64, y: Float64): Bool = {
     notBool(floatIsNaN(x) || floatIsNaN(y)) && floatRank(x) < floatRank(y)
   }
   @ground
-  def floatAtMost(x: Float64, y: Float64): Bool = {
+  export def floatAtMost(x: Float64, y: Float64): Bool = {
     notBool(floatIsNaN(x) || floatIsNaN(y)) && floatRank(x) <= floatRank(y)
   }
 
@@ -256,22 +256,22 @@ object Float {
 
   /** The 64 bits of a number. */
   @ground
-  def floatBits(x: Float64): BigInt = { if (floatIsNaN(x)) 9221120237041090560 else bigIntMod(x.bits, 18446744073709551616) }
+  export def floatBits(x: Float64): BigInt = { if (floatIsNaN(x)) 9221120237041090560 else bigIntMod(x.bits, 18446744073709551616) }
 
   @ground
-  def floatFromBits(bits: BigInt): Float64 = {
+  export def floatFromBits(bits: BigInt): Float64 = {
     val x = Float64(bigIntMod(bits, 18446744073709551616))
     if (floatIsNaN(x)) floatNaN else x
   }
 
   /** The number nearest to an integer. */
   @ground
-  def floatOf(n: BigInt): Float64 = { floatSigned(n, 0) }
+  export def floatOf(n: BigInt): Float64 = { floatSigned(n, 0) }
 
   /** The number nearest to `digits` times ten to the power of `power`. The literal `1.25` means
     * `floatDecimal(125, -2)`. */
   @ground
-  def floatDecimal(digits: BigInt, power: BigInt): Float64 = {
+  export def floatDecimal(digits: BigInt, power: BigInt): Float64 = {
     val negative = digits < 0
     val n = absBigInt(digits)
     if (n == 0) floatRounded(negative, 0, 0)
@@ -283,7 +283,7 @@ object Float {
 
   /** The integer part, or None for infinity and NaN. */
   @ground
-  def floatTruncate(x: Float64): Option[BigInt] = {
+  export def floatTruncate(x: Float64): Option[BigInt] = {
     floatParts(x) match {
       case FloatParts.Finite(negative, m, i) => {
         val n = if (0 <= i) m * floatPower(2, i) else m / floatPower(2, -i)
@@ -295,7 +295,7 @@ object Float {
 
   /** The largest integer that is not above the number, or None for infinity and NaN. */
   @ground
-  def floatFloor(x: Float64): Option[BigInt] = {
+  export def floatFloor(x: Float64): Option[BigInt] = {
     floatParts(x) match {
       case FloatParts.Finite(negative, m, i) => {
         val n = if (negative) -m else m
@@ -310,7 +310,7 @@ object Float {
   }
 
   /** The smallest integer that is not below the number, or None for infinity and NaN. */
-  def floatCeiling(x: Float64): Option[BigInt] = {
+  export def floatCeiling(x: Float64): Option[BigInt] = {
     floatFloor(floatNegate(x)) match {
       case Option.None => Option.None[BigInt]
       case Option.Some(n) => Option.Some[BigInt](-n)
@@ -322,20 +322,20 @@ object Float {
   // -------------------------------------------------------------------------
 
   /** `a / b` rounded to an integer, and to the even one of two that are equally near. */
-  def floatNearest(a: BigInt, b: BigInt): BigInt = {
+  export def floatNearest(a: BigInt, b: BigInt): BigInt = {
     val down = a / b
     val twice = 2 * (a % b)
     if (b < twice || (twice == b && down % 2 == 1)) down + 1 else down
   }
 
   /** `m` times two to the power of `i` and ten to the power of `places`, rounded. */
-  def floatScaled(m: BigInt, i: BigInt, places: BigInt): BigInt = {
+  export def floatScaled(m: BigInt, i: BigInt, places: BigInt): BigInt = {
     val top = m * floatPower(2, i) * floatPower(10, places)
     floatNearest(top, floatPower(2, -i) * floatPower(10, -places))
   }
 
   /** The decimal exponent of the first digit of a positive number. */
-  def floatMagnitudeFrom(steps: BigUInt, m: BigInt, i: BigInt, guess: BigInt): BigInt = {
+  export def floatMagnitudeFrom(steps: BigUInt, m: BigInt, i: BigInt, guess: BigInt): BigInt = {
     steps match {
       case BigUInt.Zero => guess
       case BigUInt.Succ(left) =>
@@ -344,19 +344,19 @@ object Float {
         else guess
     }
   }
-  def floatMagnitude(m: BigInt, i: BigInt): BigInt = {
+  export def floatMagnitude(m: BigInt, i: BigInt): BigInt = {
     floatMagnitudeFrom(4, m, i, (floatLength(m) + i) * 30103 / 100000 + 1)
   }
 
-  case class FloatDigits(digits: BigInt, power: BigInt)
+  export case class FloatDigits(digits: BigInt, power: BigInt)
   /** `count` decimal digits, of which the last has the weight ten to the power of `power`. */
-  def floatDigits(m: BigInt, i: BigInt, count: BigInt, power: BigInt): FloatDigits = {
+  export def floatDigits(m: BigInt, i: BigInt, count: BigInt, power: BigInt): FloatDigits = {
     val digits = floatScaled(m, i, -power)
     // 9.99 becomes 1, not 10.
     if (digits == floatPower(10, count)) FloatDigits(1, power + count) else FloatDigits(digits, power)
   }
   /** The first `count` or more decimal digits that read back as the same number. */
-  def floatShortestFrom(steps: BigUInt, m: BigInt, i: BigInt, first: BigInt, count: BigInt): FloatDigits = {
+  export def floatShortestFrom(steps: BigUInt, m: BigInt, i: BigInt, first: BigInt, count: BigInt): FloatDigits = {
     val short = floatDigits(m, i, count, first - count + 1)
     steps match {
       case BigUInt.Zero => short
@@ -366,10 +366,10 @@ object Float {
     }
   }
 
-  def floatZeros(n: BigInt): String = { strRepeat(bigIntToBigUInt(n), "0") }
+  export def floatZeros(n: BigInt): String = { strRepeat(bigIntToBigUInt(n), "0") }
 
   /** Writes decimal digits with a point, or with an exponent if that is much shorter. */
-  def floatLayout(digits: BigInt, power: BigInt): String = {
+  export def floatLayout(digits: BigInt, power: BigInt): String = {
     val all = bigIntToString(digits)
     val size = strLen(all)
     val point = size + power
@@ -385,7 +385,7 @@ object Float {
   /** The shortest decimal number that `parseFloat` reads as the same number, such as `0.1`,
     * `3.0`, `1.5e300`, `NaN` or `-Infinity`. */
   @ground
-  def floatText(x: Float64): String = {
+  export def floatText(x: Float64): String = {
     floatParts(x) match {
       case FloatParts.NotNumber => "NaN"
       case FloatParts.Endless(negative) => if (negative) "-Infinity" else "Infinity"
@@ -399,7 +399,7 @@ object Float {
 
   /** The number with exactly `places` digits after the point, rounded from its exact value. */
   @ground
-  def floatFixed(x: Float64, places: BigInt): String = {
+  export def floatFixed(x: Float64, places: BigInt): String = {
     floatParts(x) match {
       case FloatParts.Finite(negative, m, i) => {
         val count = if (places < 0) 0z else places
@@ -413,10 +413,10 @@ object Float {
     }
   }
 
-  def floatDigitsOnly(borrow s: String): Bool = { notBool(strLen(s) == 0) && strIsBigInt("1" ++ s ++ "0") }
+  export def floatDigitsOnly(borrow s: String): Bool = { notBool(strLen(s) == 0) && strIsBigInt("1" ++ s ++ "0") }
 
   /** Reads what follows the sign. */
-  def floatUnsigned(borrow s: String): Option[Float64] = {
+  export def floatUnsigned(borrow s: String): Option[Float64] = {
     val lower = strReplace(s, "E", "e")
     val split = strIndexOf(lower, "e")
     val number = if (split < 0) strSlice(lower, 0, strLen(lower)) else strSlice(lower, 0, split)
@@ -434,7 +434,7 @@ object Float {
 
   /** Reads a decimal number such as `12`, `-0.5` or `1.5e-7`, and the other texts that
     * `floatText` writes. The result is the nearest number. */
-  def parseFloat(borrow s: String): Option[Float64] = {
+  export def parseFloat(borrow s: String): Option[Float64] = {
     if (s == "NaN") Option.Some[Float64](floatNaN)
     else {
       val negative = strStartsWith(s, "-")
@@ -447,11 +447,11 @@ object Float {
     }
   }
 
-  property floatAddExample: floatText(floatAdd(floatDecimal(1, -1), floatDecimal(2, -1))) === "0.30000000000000004" = by { refl }
-  property floatDivExample: floatText(floatDiv(floatOf(1), floatOf(3))) === "0.3333333333333333" = by { refl }
-  property floatSqrtExample: floatText(floatSqrt(floatOf(2))) === "1.4142135623730951" = by { refl }
-  property floatParseExample: parseFloat("1e23") === Option.Some[Float64](floatFromBits(4950912855330343670)) = by { refl }
-  property floatFixedExample: floatFixed(floatDecimal(1005, -3), 2) === "1.00" = by { refl }
-  property floatSmallestExample: floatText(floatFromBits(1)) === "5e-324" = by { refl }
-  property floatOverflowExample: floatText(floatMul(floatDecimal(1, 200), floatDecimal(1, 200))) === "Infinity" = by { refl }
+  export property floatAddExample: floatText(floatAdd(floatDecimal(1, -1), floatDecimal(2, -1))) === "0.30000000000000004" = by { refl }
+  export property floatDivExample: floatText(floatDiv(floatOf(1), floatOf(3))) === "0.3333333333333333" = by { refl }
+  export property floatSqrtExample: floatText(floatSqrt(floatOf(2))) === "1.4142135623730951" = by { refl }
+  export property floatParseExample: parseFloat("1e23") === Option.Some[Float64](floatFromBits(4950912855330343670)) = by { refl }
+  export property floatFixedExample: floatFixed(floatDecimal(1005, -3), 2) === "1.00" = by { refl }
+  export property floatSmallestExample: floatText(floatFromBits(1)) === "5e-324" = by { refl }
+  export property floatOverflowExample: floatText(floatMul(floatDecimal(1, 200), floatDecimal(1, 200))) === "Infinity" = by { refl }
 }

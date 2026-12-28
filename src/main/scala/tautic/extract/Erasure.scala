@@ -86,7 +86,7 @@ final case class ExtractionManifest(
     "extractedFunctions" -> Json.Arr(extractedFunctions.map(Json.Str(_))),
     "erasedPropositions" -> Json.Arr(erasedPropositions.map(Json.Str(_))),
     "verifiedProperties" -> Json.Arr(verifiedProperties.map(Json.Str(_))),
-    "axiomsUsed" -> Json.Arr(axiomsUsed.toList.sorted.map(Json.Str(_))),
+    "axiomsUsed" -> Json.Arr(tautic.syntax.LocalNames.shown(axiomsUsed).map(Json.Str(_))),
     "partialFunctions" -> Json.Arr(partialFunctions.map(Json.Str(_))),
     "isAxiomFree" -> Json.Bool(isAxiomFree),
     "isTotal" -> Json.Bool(isTotal)
@@ -662,6 +662,14 @@ object Erasure {
           val eBody = eraseTerm(kernelEnv, nextCtx, body, Some(Binding(cleanName)) :: nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
           ExtractedExpr.ELet(cleanName, eVal, eBody)
         }
+
+      // A literal is a long chain of `Succ`, too deep for one call after the other.
+      case Term.App(Term.Ctor("BigUInt", "Succ"), Term.App(Term.Ctor("BigUInt", "Succ"), _)) =>
+        var count = 0
+        var rest = term
+        while (rest match { case Term.App(Term.Ctor("BigUInt", "Succ"), n) => rest = n; true; case _ => false }) count += 1
+        val inner = eraseTerm(kernelEnv, localCtx, rest, nameEnv, indParamKeepMask, ctorFieldKeepMask, defRoles)
+        (0 until count).foldLeft(inner)((n, _) => ExtractedExpr.ECtor("BigUInt", "Succ", Nil, List(n)))
 
       case app @ Term.App(_, _) =>
         val (head, args) = Term.splitApps(app)

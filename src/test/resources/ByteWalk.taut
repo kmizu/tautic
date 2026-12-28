@@ -3,6 +3,7 @@ object ByteWalk {
   import BigUInt.*
   import List.*
   import Bytes.*
+  import Host.*
 
   // Pseudorandom operations on bytes, with a line for each. The compiled program shares and
   // extends the stored bytes, the evaluator uses lists, and both have to print the same.

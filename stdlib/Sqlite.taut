@@ -12,6 +12,7 @@ object Sqlite {
   import CTypes.*
   import Foreign.*
   import Sql.*
+  import BigUInt.*
 
   // =========================================================================
   // Databases in a file, with the C library SQLite
@@ -20,46 +21,46 @@ object Sqlite {
   // package libsqlite3-dev. The declarations follow sqlite3.h.
   // =========================================================================
 
-  foreign "sqlite3" type SqliteHandle closed by sqlite3_close
-  foreign "sqlite3" type SqliteStatement closed by sqlite3_finalize
+  export foreign "sqlite3" type SqliteHandle closed by sqlite3_close
+  export foreign "sqlite3" type SqliteStatement closed by sqlite3_finalize
 
-  foreign "sqlite3" def sqlite3_initialize(): CInt
+  export foreign "sqlite3" def sqlite3_initialize(): CInt
   // The flags 6 mean "read and write, and create the file if needed".
-  foreign "sqlite3" def sqlite3_open_v2(path: String, out db: Option[SqliteHandle], flags: CInt = 6, vfs: CPointer = 0): CInt
-  foreign "sqlite3" def sqlite3_close(own db: SqliteHandle): CInt
-  foreign "sqlite3" def sqlite3_errmsg(borrow db: SqliteHandle): String
-  foreign "sqlite3" def sqlite3_extended_errcode(borrow db: SqliteHandle): CInt
-  foreign "sqlite3" def sqlite3_busy_timeout(borrow db: SqliteHandle, milliseconds: CInt): CInt
-  foreign "sqlite3" def sqlite3_total_changes(borrow db: SqliteHandle): CInt
-  foreign "sqlite3" def sqlite3_changes(borrow db: SqliteHandle): CInt
-  foreign "sqlite3" def sqlite3_exec(borrow db: SqliteHandle, sql: String, callback: CPointer = 0, first: CPointer = 0, message: CPointer = 0): CInt
+  export foreign "sqlite3" def sqlite3_open_v2(own path: String, out db: Option[SqliteHandle], flags: CInt = 6, vfs: CPointer = 0): CInt
+  export foreign "sqlite3" def sqlite3_close(own db: SqliteHandle): CInt
+  export foreign "sqlite3" def sqlite3_errmsg(borrow db: SqliteHandle): String
+  export foreign "sqlite3" def sqlite3_extended_errcode(borrow db: SqliteHandle): CInt
+  export foreign "sqlite3" def sqlite3_busy_timeout(borrow db: SqliteHandle, milliseconds: CInt): CInt
+  export foreign "sqlite3" def sqlite3_total_changes(borrow db: SqliteHandle): CInt
+  export foreign "sqlite3" def sqlite3_changes(borrow db: SqliteHandle): CInt
+  export foreign "sqlite3" def sqlite3_exec(borrow db: SqliteHandle, own sql: String, callback: CPointer = 0, first: CPointer = 0, message: CPointer = 0): CInt
   // `tail` is the part of the text behind the first statement.
-  foreign "sqlite3" def sqlite3_prepare_v2(borrow db: SqliteHandle, sql: String, size: CInt = -1, out stmt: Option[SqliteStatement], out tail: String): CInt
-  foreign "sqlite3" def sqlite3_finalize(own stmt: SqliteStatement): CInt
-  foreign "sqlite3" def sqlite3_reset(borrow stmt: SqliteStatement): CInt
-  foreign "sqlite3" def sqlite3_step(borrow stmt: SqliteStatement): CInt
-  foreign "sqlite3" def sqlite3_bind_parameter_count(borrow stmt: SqliteStatement): CInt
-  foreign "sqlite3" def sqlite3_bind_null(borrow stmt: SqliteStatement, index: CInt): CInt
-  foreign "sqlite3" def sqlite3_bind_int64(borrow stmt: SqliteStatement, index: CInt, value: CInt64): CInt
-  foreign "sqlite3" def sqlite3_bind_double(borrow stmt: SqliteStatement, index: CInt, value: Float64): CInt
+  export foreign "sqlite3" def sqlite3_prepare_v2(borrow db: SqliteHandle, own sql: String, size: CInt = -1, out stmt: Option[SqliteStatement], out tail: String): CInt
+  export foreign "sqlite3" def sqlite3_finalize(own stmt: SqliteStatement): CInt
+  export foreign "sqlite3" def sqlite3_reset(borrow stmt: SqliteStatement): CInt
+  export foreign "sqlite3" def sqlite3_step(borrow stmt: SqliteStatement): CInt
+  export foreign "sqlite3" def sqlite3_bind_parameter_count(borrow stmt: SqliteStatement): CInt
+  export foreign "sqlite3" def sqlite3_bind_null(borrow stmt: SqliteStatement, index: CInt): CInt
+  export foreign "sqlite3" def sqlite3_bind_int64(borrow stmt: SqliteStatement, index: CInt, value: CInt64): CInt
+  export foreign "sqlite3" def sqlite3_bind_double(borrow stmt: SqliteStatement, index: CInt, value: Float64): CInt
   // The constant -1 tells SQLite to copy the content.
-  foreign "sqlite3" def sqlite3_bind_text(borrow stmt: SqliteStatement, index: CInt, text: Sized[String, CInt], copy: CPointer = -1): CInt
-  foreign "sqlite3" def sqlite3_bind_blob(borrow stmt: SqliteStatement, index: CInt, data: Sized[Bytes, CInt], copy: CPointer = -1): CInt
-  foreign "sqlite3" def sqlite3_bind_zeroblob(borrow stmt: SqliteStatement, index: CInt, size: CInt): CInt
-  foreign "sqlite3" def sqlite3_column_count(borrow stmt: SqliteStatement): CInt
-  foreign "sqlite3" def sqlite3_column_name(borrow stmt: SqliteStatement, column: CInt): Option[String]
-  foreign "sqlite3" def sqlite3_column_type(borrow stmt: SqliteStatement, column: CInt): CInt
-  foreign "sqlite3" def sqlite3_column_int64(borrow stmt: SqliteStatement, column: CInt): CInt64
-  foreign "sqlite3" def sqlite3_column_double(borrow stmt: SqliteStatement, column: CInt): Float64
-  foreign "sqlite3" def sqlite3_column_text(borrow stmt: SqliteStatement, column: CInt): Option[Sized[String, CInt]] sized by sqlite3_column_bytes
-  foreign "sqlite3" def sqlite3_column_blob(borrow stmt: SqliteStatement, column: CInt): Option[Sized[Bytes, CInt]] sized by sqlite3_column_bytes
+  export foreign "sqlite3" def sqlite3_bind_text(borrow stmt: SqliteStatement, index: CInt, own text: Sized[String, CInt], copy: CPointer = -1): CInt
+  export foreign "sqlite3" def sqlite3_bind_blob(borrow stmt: SqliteStatement, index: CInt, own data: Sized[Bytes, CInt], copy: CPointer = -1): CInt
+  export foreign "sqlite3" def sqlite3_bind_zeroblob(borrow stmt: SqliteStatement, index: CInt, size: CInt): CInt
+  export foreign "sqlite3" def sqlite3_column_count(borrow stmt: SqliteStatement): CInt
+  export foreign "sqlite3" def sqlite3_column_name(borrow stmt: SqliteStatement, column: CInt): Option[String]
+  export foreign "sqlite3" def sqlite3_column_type(borrow stmt: SqliteStatement, column: CInt): CInt
+  export foreign "sqlite3" def sqlite3_column_int64(borrow stmt: SqliteStatement, column: CInt): CInt64
+  export foreign "sqlite3" def sqlite3_column_double(borrow stmt: SqliteStatement, column: CInt): Float64
+  export foreign "sqlite3" def sqlite3_column_text(borrow stmt: SqliteStatement, column: CInt): Option[Sized[String, CInt]] sized by sqlite3_column_bytes
+  export foreign "sqlite3" def sqlite3_column_blob(borrow stmt: SqliteStatement, column: CInt): Option[Sized[Bytes, CInt]] sized by sqlite3_column_bytes
 
   // =========================================================================
   // Calls and errors
   // =========================================================================
 
   // A call that fails before C sees it, for example because the database is closed.
-  def sqliteCall[T](own call: CCall[T]): AppIO[Result[DbError, T]] = {
+  export def sqliteCall[T](own call: CCall[T]): AppIO[Result[DbError, T]] = {
     bind[Result[String, T], Result[DbError, T]](callC[T](call), (r: Result[String, T]) => r match {
       case Result.Ok(value) => pure(Result.Ok[DbError, T](value))
       case Result.Err("range") => pure(Result.Err[DbError, T](DbError("20", "A number does not fit into 64 bits", "")))
@@ -69,27 +70,27 @@ object Sqlite {
     })
   }
 
-  def sqliteDone: AppIO[Result[DbError, Unit]] = { pure(Result.Ok[DbError, Unit](Unit.Mk)) }
+  export def sqliteDone: AppIO[Result[DbError, Unit]] = { pure(Result.Ok[DbError, Unit](Unit.Mk)) }
 
   // The reason why the last call failed.
-  def sqliteFault(own db: SqliteHandle): AppIO[Result[DbError, Unit]] = {
+  export def sqliteFault(own db: SqliteHandle): AppIO[Result[DbError, Unit]] = {
     dbThen[BigInt, Unit](sqliteCall[BigInt](sqlite3_extended_errcode(db)), (code: BigInt) =>
       dbThen[String, Unit](sqliteCall[String](sqlite3_errmsg(db)), (message: String) =>
         pure(Result.Err[DbError, Unit](DbError(s"${code}", message, "")))))
   }
 
   // Performs a call that answers 0 for success.
-  def sqliteCheck(own db: SqliteHandle, own call: CCall[BigInt]): AppIO[Result[DbError, Unit]] = {
+  export def sqliteCheck(own db: SqliteHandle, own call: CCall[BigInt]): AppIO[Result[DbError, Unit]] = {
     dbThen[BigInt, Unit](sqliteCall[BigInt](call), (code: BigInt) => if (code == 0) sqliteDone else sqliteFault(db))
   }
 
   /** Runs statements without parameters, separated by semicolons. Those before an error stay done, unless
     * they are in a transaction. */
-  def sqliteRun(own db: SqliteHandle, own sql: String): AppIO[Result[DbError, Unit]] = {
+  export def sqliteRun(own db: SqliteHandle, own sql: String): AppIO[Result[DbError, Unit]] = {
     sqliteCheck(db.clone, sqlite3_exec(db, sql))
   }
 
-  def openHandle(own path: String): AppIO[Result[DbError, SqliteHandle]] = {
+  export def openHandle(own path: String): AppIO[Result[DbError, SqliteHandle]] = {
     dbThen[Pair[BigInt, Option[SqliteHandle]], SqliteHandle](sqliteCall[Pair[BigInt, Option[SqliteHandle]]](sqlite3_open_v2(path)),
       (opened: Pair[BigInt, Option[SqliteHandle]]) => opened match {
         case Pair.Mk(code, Option.None) => pure(Result.Err[DbError, SqliteHandle](DbError(s"${code}", "Cannot open the database", "")))
@@ -110,12 +111,12 @@ object Sqlite {
 
   /** Opens the database in a file and creates it if needed. The path ":memory:" makes one that is gone at the
     * end. Foreign keys are checked, and a call waits up to 5 seconds for other programs. */
-  def sqliteOpen(own path: String): AppIO[Result[DbError, SqliteHandle]] = {
+  export def sqliteOpen(own path: String): AppIO[Result[DbError, SqliteHandle]] = {
     // Some builds of SQLite, such as one for Windows, crash without this call.
     dbThen[BigInt, SqliteHandle](sqliteCall[BigInt](sqlite3_initialize()), (_: BigInt) => openHandle(path))
   }
 
-  def sqliteClose(own db: SqliteHandle): AppIO[Unit] = {
+  export def sqliteClose(own db: SqliteHandle): AppIO[Unit] = {
     do {
       callC[BigInt](sqlite3_close(db))
       pure(Unit.Mk)
@@ -126,7 +127,7 @@ object Sqlite {
   // Statements
   // =========================================================================
 
-  def bindOne(borrow stmt: SqliteStatement, index: BigInt, own value: SqlValue): CCall[BigInt] = {
+  export def bindOne(borrow stmt: SqliteStatement, index: BigInt, own value: SqlValue): CCall[BigInt] = {
     value match {
       case SqlValue.SqlNull => sqlite3_bind_null(stmt, index)
       case SqlValue.SqlInt(n) => sqlite3_bind_int64(stmt, index, n)
@@ -138,7 +139,7 @@ object Sqlite {
     }
   }
 
-  def bindValues(own db: SqliteHandle, own stmt: SqliteStatement, own values: List[SqlValue]): AppIO[Result[DbError, Unit]] = {
+  export def bindValues(own db: SqliteHandle, own stmt: SqliteStatement, own values: List[SqlValue]): AppIO[Result[DbError, Unit]] = {
     dbThen[BigInt, Unit](
       dbFold[SqlValue, BigInt](values, 1, (index: BigInt, value: SqlValue) => {
         val call = bindOne(stmt, index, value)
@@ -148,18 +149,18 @@ object Sqlite {
   }
 
   // Missing parameters would silently be NULL.
-  def bindParameters(own db: SqliteHandle, own stmt: SqliteStatement, needed: BigInt, own values: List[SqlValue]): AppIO[Result[DbError, Unit]] = {
+  export def bindParameters(own db: SqliteHandle, own stmt: SqliteStatement, needed: BigInt, own values: List[SqlValue]): AppIO[Result[DbError, Unit]] = {
     val given = listSize[SqlValue](values)
     if (needed == given) bindValues(db, stmt, values)
     else pure(Result.Err[DbError, Unit](DbError("21", s"The statement has ${needed} parameters, but ${given} were given", "")))
   }
 
-  def parameterCount(own stmt: SqliteStatement): AppIO[Result[DbError, BigInt]] = {
+  export def parameterCount(own stmt: SqliteStatement): AppIO[Result[DbError, BigInt]] = {
     sqliteCall[BigInt](sqlite3_bind_parameter_count(stmt))
   }
 
   // Whether only spaces and comments are left after the first statement.
-  def isLast(own db: SqliteHandle, own tail: String): AppIO[Result[DbError, Bool]] = {
+  export def isLast(own db: SqliteHandle, own tail: String): AppIO[Result[DbError, Bool]] = {
     if (strTrim(tail) == "") pure(Result.Ok[DbError, Bool](true))
     else dbThen[Pair[BigInt, Pair[Option[SqliteStatement], String]], Bool](
       sqliteCall[Pair[BigInt, Pair[Option[SqliteStatement], String]]](sqlite3_prepare_v2(db, tail)),
@@ -173,7 +174,7 @@ object Sqlite {
   }
 
   // Runs `use` with the statement and closes it. Only spaces give no statement.
-  def withStatement[A](own db: SqliteHandle, own sql: String, own nothing: A, use: SqliteStatement => AppIO[Result[DbError, A]]): AppIO[Result[DbError, A]] = {
+  export def withStatement[A](own db: SqliteHandle, own sql: String, own nothing: A, own once use: SqliteStatement => AppIO[Result[DbError, A]]): AppIO[Result[DbError, A]] = {
     do {
       val made <- sqliteCall[Pair[BigInt, Pair[Option[SqliteStatement], String]]](sqlite3_prepare_v2(db, sql))
       made match {
@@ -192,7 +193,7 @@ object Sqlite {
     }
   }
 
-  def columnNames(count: BigUInt, own stmt: SqliteStatement, own done: List[String]): AppIO[Result[DbError, List[String]]] = {
+  export def columnNames(count: BigUInt, own stmt: SqliteStatement, own done: List[String]): AppIO[Result[DbError, List[String]]] = {
     count match {
       case BigUInt.Zero => pure(Result.Ok[DbError, List[String]](done))
       case BigUInt.Succ(before) => dbThen[Option[String], List[String]](sqliteCall[Option[String]](sqlite3_column_name(stmt, bigUIntToBigInt(before))),
@@ -200,9 +201,9 @@ object Sqlite {
     }
   }
 
-  def someValue(own value: SqlValue): AppIO[Result[DbError, SqlValue]] = { pure(Result.Ok[DbError, SqlValue](value)) }
+  export def someValue(own value: SqlValue): AppIO[Result[DbError, SqlValue]] = { pure(Result.Ok[DbError, SqlValue](value)) }
 
-  def readColumn(borrow stmt: SqliteStatement, column: BigInt, kind: BigInt): AppIO[Result[DbError, SqlValue]] = {
+  export def readColumn(borrow stmt: SqliteStatement, column: BigInt, kind: BigInt): AppIO[Result[DbError, SqlValue]] = {
     if (kind == 1) dbThen[BigInt, SqlValue](sqliteCall[BigInt](sqlite3_column_int64(stmt, column)), (n: BigInt) => someValue(SqlValue.SqlInt(n)))
     else if (kind == 2) dbThen[Float64, SqlValue](sqliteCall[Float64](sqlite3_column_double(stmt, column)), (x: Float64) => someValue(SqlValue.SqlFloat(x)))
     else if (kind == 3) dbThen[Option[String], SqlValue](sqliteCall[Option[String]](sqlite3_column_text(stmt, column)),
@@ -212,12 +213,12 @@ object Sqlite {
     else someValue(SqlValue.SqlNull)
   }
 
-  def readField(own stmt: SqliteStatement, column: BigInt): AppIO[Result[DbError, SqlValue]] = {
+  export def readField(own stmt: SqliteStatement, column: BigInt): AppIO[Result[DbError, SqlValue]] = {
     dbThen[BigInt, SqlValue](sqliteCall[BigInt](sqlite3_column_type(stmt, column)), (kind: BigInt) => readColumn(stmt, column, kind))
   }
 
   // The fields before the column `count`, in front of `done`.
-  def readRow(count: BigUInt, own stmt: SqliteStatement, own done: List[SqlValue]): AppIO[Result[DbError, List[SqlValue]]] = {
+  export def readRow(count: BigUInt, own stmt: SqliteStatement, own done: List[SqlValue]): AppIO[Result[DbError, List[SqlValue]]] = {
     count match {
       case BigUInt.Zero => pure(Result.Ok[DbError, List[SqlValue]](done))
       case BigUInt.Succ(before) => {
@@ -227,7 +228,7 @@ object Sqlite {
   }
 
   // The next row, or None at the end.
-  def nextRow(own db: SqliteHandle, own stmt: SqliteStatement, width: BigUInt): AppIO[Result[DbError, Option[List[SqlValue]]]] = {
+  export def nextRow(own db: SqliteHandle, own stmt: SqliteStatement, width: BigUInt): AppIO[Result[DbError, Option[List[SqlValue]]]] = {
     dbThen[BigInt, Option[List[SqlValue]]](sqliteCall[BigInt](sqlite3_step(stmt)), (code: BigInt) =>
       if (code == 100) dbThen[List[SqlValue], Option[List[SqlValue]]](readRow(width, stmt, []),
         (row: List[SqlValue]) => pure(Result.Ok[DbError, Option[List[SqlValue]]](Option.Some[List[SqlValue]](row))))
@@ -235,7 +236,7 @@ object Sqlite {
       else dbThen[Unit, Option[List[SqlValue]]](sqliteFault(db), (_: Unit) => pure(Result.Ok[DbError, Option[List[SqlValue]]](Option.None[List[SqlValue]]))))
   }
 
-  def allRows(own db: SqliteHandle, own stmt: SqliteStatement, width: BigUInt): AppIO[Result[DbError, List[List[SqlValue]]]] = {
+  export def allRows(own db: SqliteHandle, own stmt: SqliteStatement, width: BigUInt): AppIO[Result[DbError, List[List[SqlValue]]]] = {
     dbLoop[List[List[SqlValue]], List[List[SqlValue]]]([], (rows: List[List[SqlValue]]) =>
       dbThen[Option[List[SqlValue]], DbStep[List[List[SqlValue]], List[List[SqlValue]]]](nextRow(db, stmt, width), (next: Option[List[SqlValue]]) =>
         pure(Result.Ok[DbError, DbStep[List[List[SqlValue]], List[List[SqlValue]]]](next match {
@@ -245,12 +246,12 @@ object Sqlite {
   }
 
   // The number of rows that changed since `before`. SQLite itself keeps the number of an earlier statement.
-  def changedSince(own db: SqliteHandle, before: BigInt): AppIO[Result[DbError, BigInt]] = {
+  export def changedSince(own db: SqliteHandle, before: BigInt): AppIO[Result[DbError, BigInt]] = {
     dbThen[BigInt, BigInt](sqliteCall[BigInt](sqlite3_total_changes(db)), (after: BigInt) =>
       if (after == before) pure(Result.Ok[DbError, BigInt](0)) else sqliteCall[BigInt](sqlite3_changes(db)))
   }
 
-  def countedRows(own db: SqliteHandle, own stmt: SqliteStatement, width: BigInt): AppIO[Result[DbError, Pair[List[List[SqlValue]], BigInt]]] = {
+  export def countedRows(own db: SqliteHandle, own stmt: SqliteStatement, width: BigInt): AppIO[Result[DbError, Pair[List[List[SqlValue]], BigInt]]] = {
     dbThen[BigInt, Pair[List[List[SqlValue]], BigInt]](sqliteCall[BigInt](sqlite3_total_changes(db)), (before: BigInt) =>
       dbThen[List[List[SqlValue]], Pair[List[List[SqlValue]], BigInt]](allRows(db.clone, stmt.clone, bigIntToBigUInt(width)), (rows: List[List[SqlValue]]) => {
         if (0 < width) {
@@ -263,13 +264,13 @@ object Sqlite {
   }
 
   // A statement with columns counts its rows, and any other one the rows that it changed.
-  def readTable(own db: SqliteHandle, own stmt: SqliteStatement, width: BigInt, own names: List[String]): AppIO[Result[DbError, DbTable]] = {
+  export def readTable(own db: SqliteHandle, own stmt: SqliteStatement, width: BigInt, own names: List[String]): AppIO[Result[DbError, DbTable]] = {
     dbThen[Pair[List[List[SqlValue]], BigInt], DbTable](countedRows(db, stmt, width), (read: Pair[List[List[SqlValue]], BigInt]) => read match {
       case Pair.Mk(rows, count) => pure(Result.Ok[DbError, DbTable](DbTable(names, rows, count)))
     })
   }
 
-  def runStatement(own db: SqliteHandle, own stmt: SqliteStatement, own parameters: List[SqlValue]): AppIO[Result[DbError, DbTable]] = {
+  export def runStatement(own db: SqliteHandle, own stmt: SqliteStatement, own parameters: List[SqlValue]): AppIO[Result[DbError, DbTable]] = {
     dbThen[BigInt, DbTable](parameterCount(stmt.clone), (needed: BigInt) =>
       dbThen[Unit, DbTable](bindParameters(db.clone, stmt.clone, needed, parameters), (_: Unit) =>
         dbThen[BigInt, DbTable](sqliteCall[BigInt](sqlite3_column_count(stmt)), (width: BigInt) =>
@@ -279,12 +280,12 @@ object Sqlite {
 
   /** Runs one statement. Each `?` in the text stands for the next parameter, or `?1` for the first one. Never
     * put values from outside into the text itself. SQLite has no booleans, so SqlBool becomes 0 or 1. */
-  def sqliteQuery(own db: SqliteHandle, own sql: String, own parameters: List[SqlValue]): AppIO[Result[DbError, DbTable]] = {
+  export def sqliteQuery(own db: SqliteHandle, own sql: String, own parameters: List[SqlValue]): AppIO[Result[DbError, DbTable]] = {
     withStatement[DbTable](db.clone, sql, DbTable([], [], 0), (stmt: SqliteStatement) => runStatement(db, stmt, parameters))
   }
 
   // Undoes what happened since the name was set, also when a part of it failed.
-  def sqliteEnd[A](own db: SqliteHandle, own commit: String, own rollback: String, own result: Result[DbError, A]): AppIO[Result[DbError, A]] = {
+  export def sqliteEnd[A](own db: SqliteHandle, own commit: String, own rollback: String, own result: Result[DbError, A]): AppIO[Result[DbError, A]] = {
     do {
       val ended <- (result match {
         case Result.Ok(value) => dbThen[Unit, A](sqliteRun(db.clone, commit), (_: Unit) => pure(Result.Ok[DbError, A](value)))
@@ -302,21 +303,21 @@ object Sqlite {
 
   /** Runs `action` in a transaction. All its changes are kept when it returns Ok, and undone when it returns
     * Err. Do not start another transaction inside. */
-  def sqliteTransaction[A](own db: SqliteHandle, action: SqliteHandle => AppIO[Result[DbError, A]]): AppIO[Result[DbError, A]] = {
+  export def sqliteTransaction[A](own db: SqliteHandle, own once action: SqliteHandle => AppIO[Result[DbError, A]]): AppIO[Result[DbError, A]] = {
     // IMMEDIATE waits for other writers now, and not in the middle, where waiting cannot help.
     dbThen[Unit, A](sqliteRun(db.clone, "BEGIN IMMEDIATE"), (_: Unit) =>
       bind[Result[DbError, A], Result[DbError, A]](action(db.clone), (result: Result[DbError, A]) => sqliteEnd[A](db, "COMMIT", "ROLLBACK", result)))
   }
 
   // Runs the statement once and adds the number of changed rows to `count`.
-  def runAgain(own db: SqliteHandle, own stmt: SqliteStatement, needed: BigInt, count: BigInt, own row: List[SqlValue]): AppIO[Result[DbError, BigInt]] = {
+  export def runAgain(own db: SqliteHandle, own stmt: SqliteStatement, needed: BigInt, count: BigInt, own row: List[SqlValue]): AppIO[Result[DbError, BigInt]] = {
     dbThen[Unit, BigInt](bindParameters(db.clone, stmt.clone, needed, row), (_: Unit) =>
       dbThen[List[List[SqlValue]], BigInt](allRows(db.clone, stmt.clone, 0), (_: List[List[SqlValue]]) =>
         dbThen[Unit, BigInt](sqliteCheck(db.clone, sqlite3_reset(stmt)), (_: Unit) =>
           dbThen[BigInt, BigInt](sqliteCall[BigInt](sqlite3_changes(db)), (changed: BigInt) => pure(Result.Ok[DbError, BigInt](count + changed))))))
   }
 
-  def runAll(own db: SqliteHandle, own stmt: SqliteStatement, own rows: List[List[SqlValue]]): AppIO[Result[DbError, BigInt]] = {
+  export def runAll(own db: SqliteHandle, own stmt: SqliteStatement, own rows: List[List[SqlValue]]): AppIO[Result[DbError, BigInt]] = {
     dbThen[BigInt, BigInt](parameterCount(stmt.clone), (needed: BigInt) =>
       dbThen[BigInt, BigInt](sqliteCall[BigInt](sqlite3_total_changes(db)), (before: BigInt) =>
         dbThen[BigInt, BigInt](dbFold[List[SqlValue], BigInt](rows, 0, (count: BigInt, row: List[SqlValue]) => runAgain(db, stmt, needed, count, row)), (count: BigInt) =>
@@ -327,7 +328,7 @@ object Sqlite {
 
   /** Runs one statement for each list of parameters, and returns the number of changed rows. This is much
     * faster than one call for each. When one fails, all are undone. */
-  def sqliteRunMany(own db: SqliteHandle, own sql: String, own rows: List[List[SqlValue]]): AppIO[Result[DbError, BigInt]] = {
+  export def sqliteRunMany(own db: SqliteHandle, own sql: String, own rows: List[List[SqlValue]]): AppIO[Result[DbError, BigInt]] = {
     // Unlike a transaction, a savepoint also works inside of one.
     dbThen[Unit, BigInt](sqliteRun(db.clone, "SAVEPOINT tautic_many"), (_: Unit) =>
       bind[Result[DbError, BigInt], Result[DbError, BigInt]](

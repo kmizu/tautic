@@ -1,10 +1,15 @@
 object PrivateMemory {
   import Pooled.*
   import Resources.*
+  import List.*
+  import Region.*
+  import Effect.*
+  import Prelude.*
+  import Parallel.*
 
   def seed: List[String] = { ["shared", "backup"] }
 
-  def snapshot(label: String): Region = {
+  def snapshot(own label: String): Region = {
     Region { cells =>
       val old = cells(0)
       cells(0) = label
@@ -13,7 +18,7 @@ object PrivateMemory {
     }
   }
 
-  def checkCell(code: Region): Unit => Eff[ResourceRow, String] = {
+  def checkCell(borrow code: Region): Unit => Eff[ResourceRow, String] = {
     (u: Unit) => do {
       val result <- localMemory[ResourceRow](seed, code.clone)
       result match {
@@ -23,7 +28,7 @@ object PrivateMemory {
     }
   }
 
-  def main = {
+  def main: Parallel[ResourceRow] = {
     parallel.dynamic(limit = 2)(
       parallel.group(limit = 2)(
         checkCell(snapshot("a")), checkCell(snapshot("b")),

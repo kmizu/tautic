@@ -6,11 +6,11 @@ object Set {
   // Verified Finite Sets over String and BigInt (100% Axiom-Free!)
   // =========================================================================
 
-  def StrSet: Type = { List[String] }
+  export def StrSet: Type = { List[String] }
 
-  def strSetEmpty: StrSet = { List.Nil[String] }
+  export def strSetEmpty: StrSet = { List.Nil[String] }
 
-  def strSetContains(borrow s: List[String], borrow elem: String): Bool = {
+  export def strSetContains(borrow s: List[String], borrow elem: String): Bool = {
     s match {
       case List.Nil => false
       case List.Cons(h, t) =>
@@ -18,11 +18,11 @@ object Set {
     }
   }
 
-  def strSetInsert(own s: List[String], own elem: String): List[String] = {
+  export def strSetInsert(own s: List[String], own elem: String): List[String] = {
     if (strSetContains(s, elem)) s else List.Cons[String](elem, s)
   }
 
-  def strSetRemove(own s: List[String], borrow elem: String): List[String] = {
+  export def strSetRemove(own s: List[String], borrow elem: String): List[String] = {
     s match {
       case List.Nil => List.Nil[String]
       case List.Cons(h, t) =>
@@ -30,14 +30,14 @@ object Set {
     }
   }
 
-  def strSetUnion(own a: List[String], own b: List[String]): List[String] = {
+  export def strSetUnion(own a: List[String], own b: List[String]): List[String] = {
     a match {
       case List.Nil => b
       case List.Cons(h, t) => strSetInsert(strSetUnion(t, b), h)
     }
   }
 
-  def strSetSize(borrow s: List[String]): BigInt = {
+  export def strSetSize(borrow s: List[String]): BigInt = {
     s match {
       case List.Nil => 0z
       case List.Cons(_, t) => 1z + strSetSize(t)
@@ -46,10 +46,10 @@ object Set {
 
   // --- Formally Verified Set Specifications (0 Axioms!) ---
 
-  property strSetContainsEmpty(x: String):
+  export property strSetContainsEmpty(x: String):
     strSetContains(strSetEmpty, x) === false = by { refl }
 
-  property strSetContainsInsertSame(s: StrSet, x: String):
+  export property strSetContainsInsertSame(s: StrSet, x: String):
     strSetContains(strSetInsert(s, x), x) === true = by {
     unfold(strSetInsert)
     cases(strSetContains(s, x), hIn) {
@@ -58,11 +58,11 @@ object Set {
     }
   }
 
-  property strSetSizeNonNeg(s: StrSet): (0z <= strSetSize(s)) === true = verify {
+  export property strSetSizeNonNeg(s: StrSet): (0z <= strSetSize(s)) === true = verify {
     induct(s)
   }
 
-  property strSetRemoveRemoves(s: StrSet, x: String):
+  export property strSetRemoveRemoves(s: StrSet, x: String):
     strSetContains(strSetRemove(s, x), x) === false = verify {
     induct(s)
   }

@@ -12,7 +12,7 @@ object Import {
 
   // Reads and writes sales as CSV with the columns date, shop and amount.
 
-  def csvHeader: String = { "date,shop,amount" }
+  export def csvHeader: String = { "date,shop,amount" }
 
   def decodeSale(borrow row: DataRow): Result[String, Sale] = {
     val number = row.number
@@ -26,7 +26,7 @@ object Import {
   }
 
   /** All sales of the text, or the first problem. The columns can have any order. */
-  def parseSales(borrow text: String): Result[String, List[Sale]] = {
+  export def parseSales(borrow text: String): Result[String, List[Sale]] = {
     parseRecords(text).flatMap(rows => rows.traverse(row => decodeSale(row)))
   }
 
@@ -35,7 +35,7 @@ object Import {
   }
 
   /** Lines without a header. Each one ends with a line feed. */
-  def renderSales(borrow sales: List[Sale]): String = {
+  export def renderSales(borrow sales: List[Sale]): String = {
     sales.clone.map(sale => renderCsvRow(saleRow(sale)) ++ "\n").join("")
   }
 

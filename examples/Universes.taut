@@ -53,7 +53,7 @@ object Universes {
     property left(x) = by { refl }
   }
 
-  def concat[A](using Monoid[A])(items: List[A]): A = {
+  def concat[A](using Monoid[A])(own items: List[A]): A = {
     items match {
       case [] => Monoid.empty
       case item :: rest => item.combine(concat(rest))
@@ -61,12 +61,12 @@ object Universes {
   }
 
   // The same `concat` joins lists of types and composes functions from types to types.
-  property joined: concat([[String, BigInt], [Bool]]) === columns = by {
+  property joined: concat(using lists)([[String, BigInt], [Bool]]) === columns = by {
     refl
   }
 
   def wrap: Type => Type = {
-    concat([(item: Type) => List[item], (item: Type) => Option[item]])
+    concat(using wrappers)([(item: Type) => List[item], (item: Type) => Option[item]])
   }
 
   def readings: wrap(BigInt) = {
@@ -86,7 +86,7 @@ object Universes {
     property idLeft(a, b, f) = by { refl }
   }
 
-  def total(items: List[Option[BigInt]]): BigInt = {
+  def total(borrow items: List[Option[BigInt]]): BigInt = {
     items match {
       case [] => 0z
       case Option.None :: rest => total(rest)

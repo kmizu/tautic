@@ -10,12 +10,12 @@ object VerifiedEffects {
   // =========================================================================
 
   // Console-only helper: guaranteed by its type NEVER to touch FileSys or Fail!
-  def logBanner(title: String): Unit + Console! = {
+  def logBanner(borrow title: String): Unit + Console! = {
     printLine[Console]("=== " ++ title ++ " ===")
   }
 
   // FileSys + Fail helper: guaranteed by its type NEVER to touch Console!
-  def readRequired(path: String): String + (FileSys, Fail)! = {
+  def readRequired(own path: String): String + (FileSys, Fail)! = {
     do {
       val opt <- readFile[EffAdd[FileSys, Fail]](path.clone)
       opt match {
@@ -26,7 +26,7 @@ object VerifiedEffects {
   }
 
   // Composing Console + FileSys + Fail with automatic `liftEff` sub-row proofs!
-  def saveAndLoadReport(path: String, report: String): String + (Console, FileSys, Fail)! = {
+  def saveAndLoadReport(own path: String, own report: String): String + (Console, FileSys, Fail)! = {
     do {
       liftEff[Console, EffAdd[Console, EffAdd[FileSys, Fail]], Unit](logBanner("Report"))
       writeChecked[EffAdd[Console, EffAdd[FileSys, Fail]]](path.clone, report)
@@ -37,7 +37,7 @@ object VerifiedEffects {
   }
 
   // Recovering from `Fail` with `handleFail`!
-  def loadWithDefault(path: String, fallback: String): String + (FileSys, Fail)! = {
+  def loadWithDefault(own path: String, own fallback: String): String + (FileSys, Fail)! = {
     handleFail[EffAdd[FileSys, Fail], String](
       readRequired(path),
       (_: String) => pure[EffAdd[FileSys, Fail], String](fallback)

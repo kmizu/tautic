@@ -2,6 +2,7 @@ object ConstantMemory {
   import Prelude.*
   import List.*
   import String.*
+  import BigUInt.*
   enum Tree: Type { case Leaf case Node(l: Tree, v: BigInt, r: Tree) }
   case class St(i: BigInt, total: BigInt, tag: String)
   def insert(t: Tree, x: BigInt): Tree = { t match { case Tree.Leaf => Tree.Node(Tree.Leaf, x, Tree.Leaf)

@@ -7,6 +7,7 @@ object Tls {
   import Sockets.*
   import AppIO.*
   import Net.*
+  import Host.*
 
   // TlsServer.scala is the other side. The arguments are its two ports, the file with the certificate of its
   // authority and how often the long message is doubled.

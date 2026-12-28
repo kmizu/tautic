@@ -3,6 +3,7 @@ object LlvmOwnership {
   import List.*
   import String.*
   import Rc.*
+  import BigUInt.*
 
   case class P(a: String, b: String, n: BigInt)
   case class C(x: BigInt, y: BigInt)

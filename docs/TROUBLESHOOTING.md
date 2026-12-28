@@ -82,13 +82,13 @@ A type may also occur inside another type, as in `case Node(children: List[Rose[
 
 ## `E061` — A Name Is Private or Needs an Alias
 
-`'x' is private to the file that declares it` means that another file declares `x` with `private`. Remove `private` there, or use a public function from that file. `Write 'L.x'` means that the module was imported with `import Module as L`. Write the prefix, or add `import Module.*`.
+`'x' is in 'M' without 'export'` means that only `M.taut` can use `x`. Write `export` before its declaration, or use an exported function of `M`. `Add 'import M.*'` means that `M` exports the name, but this file does not import `M`. `Write 'L.x'` means that the module was imported with `import Module as L`. Write the prefix, or add `import Module.*`.
 
-## `E122` / `E123` — No given value, or several
+## `E122` / `E125` — A `using` value is missing or does not fit
 
-**Cause:** A `using` parameter was left out, and no value in scope or `given` has its type (`E122`), or more than one `given` has it (`E123`).
+**Cause:** A call left out a `using` parameter, and no parameter in scope has its type (`E122`). Or the call names more or fewer values than there are `using` parameters (`E125`).
 
-**Fix:** Import or declare a `given` of the type in the message, or add a `(using ...)` parameter to the function that makes the call. To choose between several, write the name after the type arguments: `concat[BigInt, sum](items)`.
+**Fix:** Name the value at the call, as in `concat(using sum)(items)`. The hint lists the `given`s that fit. In a function that works for every type, add a `(using ...)` parameter instead.
 
 ## `E120` — Ownership Error
 

@@ -137,7 +137,7 @@ object VerifiedEscrowApp {
     }
   }
 
-  def handleLedger(s: LedgerState, req: HttpRequest): StepOut[LedgerState] = {
+  def handleLedger(s: LedgerState, borrow req: HttpRequest): StepOut[LedgerState] = {
     req.method match {
       case HttpMethod.Get =>
         req.path match {

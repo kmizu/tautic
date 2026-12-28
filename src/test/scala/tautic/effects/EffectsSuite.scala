@@ -114,6 +114,7 @@ class EffectsSuite extends FunSuite {
   test("simulating twice as many prints costs roughly twice the evaluation steps") {
     val src =
       """import Prelude.*
+        |import BigUInt.*
         |import List.*
         |import Effect.*
         |def output(n: BigUInt): Unit + Console! = {

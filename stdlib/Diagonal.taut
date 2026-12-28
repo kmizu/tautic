@@ -2,33 +2,33 @@ object Diagonal {
   import Prelude.*
 
   // Lawvere's fixed-point theorem in the category of types and functions.
-  def weaklySurjective[A, B](rows: A => A => B): Prop = {
+  export def weaklySurjective[A, B](rows: A => A => B): Prop = {
     forall (p: A => B) => exists (a: A) => forall (x: A) => rows(a, x) === p(x)
   }
 
-  def twistedDiagonal[A, B](once rows: A => A => B, once f: B => B, own x: A): B = { f(rows(x, x)) }
+  export def twistedDiagonal[A, B](once rows: A => A => B, once f: B => B, own x: A): B = { f(rows(x.clone, x)) }
 
-  property lawvere[A, B](rows: A => A => B, onto: weaklySurjective[A, B](rows), f: B => B):
+  export property lawvere[A, B](rows: A => A => B, onto: weaklySurjective[A, B](rows), f: B => B):
     exists (y: B) => y === f(y) = by {
     obtain(a, same) = onto(twistedDiagonal[A, B](rows, f))
     exists(rows(a, a))
     exact(same(a))
   }
 
-  property noNegationFixedPoint(P: Prop, forward: P => not P, backward: not P => P): False = by {
+  export property noNegationFixedPoint(P: Prop, forward: P => not P, backward: not P => P): False = by {
     tauto
   }
 
-  def diagonal[A](rows: A => A => Prop, x: A): Prop = { not rows(x, x) }
+  export def diagonal[A](rows: A => A => Prop, x: A): Prop = { not rows(x.clone, x) }
 
-  property cantorDiagonal[A](rows: A => A => Prop, a: A):
+  export property cantorDiagonal[A](rows: A => A => Prop, a: A):
     not (forall (x: A) => (rows(a, x) => diagonal[A](rows, x)) and (diagonal[A](rows, x) => rows(a, x))) = by {
     intro(same)
     obtain(forward, backward) = same(a)
     exact(noNegationFixedPoint(rows(a, a), forward, backward))
   }
 
-  property cantor[A](rows: A => A => Prop):
+  export property cantor[A](rows: A => A => Prop):
     not (forall (p: A => Prop) => exists (a: A) =>
       forall (x: A) => (rows(a, x) => p(x)) and (p(x) => rows(a, x))) = by {
     intro(onto)

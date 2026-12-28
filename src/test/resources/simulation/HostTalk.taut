@@ -195,7 +195,7 @@ object HostTalk {
     }
   }
 
-  def everything: AppIO[Unit] = {
+  export def everything: AppIO[Unit] = {
     do {
       files
       machine

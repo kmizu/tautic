@@ -10,39 +10,39 @@ object NetEffect {
 
   /** Connects to a port of a host, which is a name or a numeric address. `timeout` is the longest time in
    *  milliseconds, and 0 sets no limit. */
-  def netConnect[E](own host: String, port: BigInt, timeout: BigInt): Eff[E, Result[String, Connection]]
+  export def netConnect[E](own host: String, port: BigInt, timeout: BigInt): Eff[E, Result[String, Connection]]
     requires (HasEff[Network](E)) = {
     Eff.Host[E, Result[String, Connection]](HostOp.Connect(host, port, timeout), prove, (r: HostReply) => Eff.Pure[E, Result[String, Connection]](connectionReply(r)))
   }
 
   /** Waits for connections at a port of this computer. The host "127.0.0.1" accepts only programs on this
    *  computer and "0.0.0.0" accepts everybody. The port 0 picks a free one. */
-  def netListen[E](own host: String, port: BigInt): Eff[E, Result[String, Listener]]
+  export def netListen[E](own host: String, port: BigInt): Eff[E, Result[String, Listener]]
     requires (HasEff[Network](E)) = {
     Eff.Host[E, Result[String, Listener]](HostOp.Listen(host, port), prove, (r: HostReply) => Eff.Pure[E, Result[String, Listener]](listenerReply(r)))
   }
 
   /** The next connection. */
-  def netAccept[E](borrow listener: Listener, timeout: BigInt): Eff[E, Result[String, Connection]]
+  export def netAccept[E](borrow listener: Listener, timeout: BigInt): Eff[E, Result[String, Connection]]
     requires (HasEff[Network](E)) = {
     Eff.Host[E, Result[String, Connection]](HostOp.Accept(listener.socket, timeout), prove, (r: HostReply) => Eff.Pure[E, Result[String, Connection]](connectionReply(r)))
   }
 
   /** Waits for bytes and returns those that have arrived, up to `limit`. No bytes mean that the other side
    *  has sent everything. */
-  def netRead[E](borrow connection: Connection, limit: BigInt, timeout: BigInt): Eff[E, Result[String, Bytes]]
+  export def netRead[E](borrow connection: Connection, limit: BigInt, timeout: BigInt): Eff[E, Result[String, Bytes]]
     requires (HasEff[Network](E)) = {
     Eff.Host[E, Result[String, Bytes]](HostOp.Receive(connection.socket, limit, timeout), prove, (r: HostReply) => Eff.Pure[E, Result[String, Bytes]](bytesReply(r)))
   }
 
   /** Sends all the bytes. */
-  def netWrite[E](borrow connection: Connection, own bytes: Bytes, timeout: BigInt): Eff[E, Result[String, Unit]]
+  export def netWrite[E](borrow connection: Connection, own bytes: Bytes, timeout: BigInt): Eff[E, Result[String, Unit]]
     requires (HasEff[Network](E)) = {
     Eff.Host[E, Result[String, Unit]](HostOp.Send(connection.socket, bytes, timeout), prove, (r: HostReply) => Eff.Pure[E, Result[String, Unit]](doneReply(r)))
   }
 
   /** Sends as many of the bytes as possible without waiting, and returns their number. It can be 0. */
-  def netWriteSome[E](borrow connection: Connection, own bytes: Bytes): Eff[E, Result[String, BigInt]]
+  export def netWriteSome[E](borrow connection: Connection, own bytes: Bytes): Eff[E, Result[String, BigInt]]
     requires (HasEff[Network](E)) = {
     Eff.Host[E, Result[String, BigInt]](HostOp.SendSome(connection.socket, bytes), prove, (r: HostReply) => Eff.Pure[E, Result[String, BigInt]](countReply(r)))
   }
@@ -51,7 +51,7 @@ object NetEffect {
    *  a connection waits, and a connection when bytes or the end have arrived. A connection in `writing` is
    *  ready when it takes more bytes. A closed socket is always ready. After the timeout the list is empty.
    *  With this, one program serves many connections at a time. */
-  def netReady[E](own reading: List[BigInt], own writing: List[BigInt], timeout: BigInt): Eff[E, Result[String, List[BigInt]]]
+  export def netReady[E](own reading: List[BigInt], own writing: List[BigInt], timeout: BigInt): Eff[E, Result[String, List[BigInt]]]
     requires (HasEff[Network](E)) = {
     Eff.Host[E, Result[String, List[BigInt]]](HostOp.Ready(reading, writing, timeout), prove, (r: HostReply) => Eff.Pure[E, Result[String, List[BigInt]]](socketsReply(r)))
   }
@@ -59,14 +59,14 @@ object NetEffect {
   /** Makes a connection private with TLS 1.2 or later. After this, the other functions encrypt what they send
    *  and decrypt what they read. The certificate of the server has to name `host` and to come from an authority
    *  that this computer trusts, or else the failure is "untrusted". After a failure, close the connection. */
-  def netStartTls[E](borrow connection: Connection, own host: String, timeout: BigInt): Eff[E, Result[String, Unit]]
+  export def netStartTls[E](borrow connection: Connection, own host: String, timeout: BigInt): Eff[E, Result[String, Unit]]
     requires (HasEff[Network](E)) = {
     Eff.Host[E, Result[String, Unit]](HostOp.StartTls(connection.socket, host, "", timeout), prove, (r: HostReply) => Eff.Pure[E, Result[String, Unit]](doneReply(r)))
   }
 
   /** `netStartTls` for a server with a private authority. `roots` is a PEM text with the only certificates to
    *  trust. */
-  def netStartTlsWith[E](borrow connection: Connection, own host: String, own roots: String, timeout: BigInt): Eff[E, Result[String, Unit]]
+  export def netStartTlsWith[E](borrow connection: Connection, own host: String, own roots: String, timeout: BigInt): Eff[E, Result[String, Unit]]
     requires (HasEff[Network](E)) = {
     Eff.Host[E, Result[String, Unit]](HostOp.StartTls(connection.socket, host, roots, timeout), prove, (r: HostReply) => Eff.Pure[E, Result[String, Unit]](doneReply(r)))
   }
@@ -76,7 +76,7 @@ object NetEffect {
    *  A wrong one gives "invalid". Call it again to use a new certificate, which leaves open connections alone.
    *  Clients cannot hold up `netAccept`: the two sides agree on the keys while `netReady` or `netRead` wait for
    *  the first bytes, and a client that does not know TLS makes the first `netRead` fail. */
-  def netServeTls[E](borrow listener: Listener, own certificate: String, own key: String): Eff[E, Result[String, Unit]]
+  export def netServeTls[E](borrow listener: Listener, own certificate: String, own key: String): Eff[E, Result[String, Unit]]
     requires (HasEff[Network](E)) = {
     Eff.Host[E, Result[String, Unit]](HostOp.ServeTls(listener.socket, certificate, key), prove, (r: HostReply) => Eff.Pure[E, Result[String, Unit]](doneReply(r)))
   }
@@ -85,27 +85,27 @@ object NetEffect {
    *  With `secure`, the connection also becomes private, as after `netStartTlsWith`. The timeout is for all of it.
    *  `netReady` reports the connection in `writing` when this is over, also after a failure. Then call
    *  `netDialed`. Before that, only `netReady`, `netDialed` and `netClose` take the connection. */
-  def netDial[E](own host: String, port: BigInt, secure: Bool, own roots: String, timeout: BigInt): Eff[E, Result[String, Connection]]
+  export def netDial[E](own host: String, port: BigInt, secure: Bool, own roots: String, timeout: BigInt): Eff[E, Result[String, Connection]]
     requires (HasEff[Network](E)) = {
     Eff.Host[E, Result[String, Connection]](HostOp.Dial(host, port, secure, roots, timeout), prove, (r: HostReply) => Eff.Pure[E, Result[String, Connection]](dialReply(r)))
   }
 
   /** The result of `netDial`: the connection with its peer, or why it failed, and then it is closed. The
    *  failure is "pending" if the system still works on it. */
-  def netDialed[E](borrow connection: Connection): Eff[E, Result[String, Connection]]
+  export def netDialed[E](borrow connection: Connection): Eff[E, Result[String, Connection]]
     requires (HasEff[Network](E)) = {
     val socket = connection.socket
     Eff.Host[E, Result[String, Connection]](HostOp.Dialed(socket), prove, (r: HostReply) => Eff.Pure[E, Result[String, Connection]](dialedReply(socket, r)))
   }
 
   /** Ends a connection after the bytes that were sent. */
-  def netClose[E](own connection: Connection): Eff[E, Unit]
+  export def netClose[E](own connection: Connection): Eff[E, Unit]
     requires (HasEff[Network](E)) = {
     Eff.Host[E, Unit](HostOp.Close(connection.socket), prove, (r: HostReply) => Eff.Pure[E, Unit](Unit.Mk))
   }
 
   /** Stops waiting for connections. */
-  def netStop[E](own listener: Listener): Eff[E, Unit]
+  export def netStop[E](own listener: Listener): Eff[E, Unit]
     requires (HasEff[Network](E)) = {
     Eff.Host[E, Unit](HostOp.Close(listener.socket), prove, (r: HostReply) => Eff.Pure[E, Unit](Unit.Mk))
   }

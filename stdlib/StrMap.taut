@@ -8,20 +8,20 @@ object StrMap {
   // 0-Axiom McCarthy Select-Update Laws
   // =========================================================================
 
-  enum StrMap[Value: Type]: Type {
+  export enum StrMap[Value: Type]: Type {
     case Empty
     case Bind(key: String, value: Value, rest: StrMap[Value])
   }
 
-  def strMapEmpty[Value]: StrMap[Value] = { StrMap.Empty[Value] }
+  export def strMapEmpty[Value]: StrMap[Value] = { StrMap.Empty[Value] }
 
   @method(put)
-  def strMapPut[Value](own m: StrMap[Value], own key: String, own value: Value): StrMap[Value] = {
+  export def strMapPut[Value](own m: StrMap[Value], own key: String, own value: Value): StrMap[Value] = {
     StrMap.Bind[Value](key, value, m)
   }
 
   @method(get)
-  def strMapGet[Value](borrow m: StrMap[Value], borrow key: String): Option[Value] = {
+  export def strMapGet[Value](borrow m: StrMap[Value], borrow key: String): Option[Value] = {
     m match {
       case StrMap.Empty => Option.None[Value]
       case StrMap.Bind(k, v, rest) =>
@@ -34,7 +34,7 @@ object StrMap {
   }
 
   @method(contains)
-  def strMapContains[Value](borrow m: StrMap[Value], borrow key: String): Bool = {
+  export def strMapContains[Value](borrow m: StrMap[Value], borrow key: String): Bool = {
     strMapGet[Value](m, key) match {
       case Option.None => false
       case Option.Some(_) => true
@@ -42,7 +42,7 @@ object StrMap {
   }
 
   @method(remove)
-  def strMapRemove[Value](own m: StrMap[Value], borrow key: String): StrMap[Value] = {
+  export def strMapRemove[Value](own m: StrMap[Value], borrow key: String): StrMap[Value] = {
     m match {
       case StrMap.Empty => StrMap.Empty[Value]
       case StrMap.Bind(k, v, rest) =>
@@ -55,14 +55,14 @@ object StrMap {
   }
 
   @method(getOrElse)
-  def strMapGetOrElse[Value](borrow m: StrMap[Value], borrow key: String, own fallback: Value): Value = {
+  export def strMapGetOrElse[Value](borrow m: StrMap[Value], borrow key: String, own fallback: Value): Value = {
     strMapGet[Value](m, key) match {
       case Option.None => fallback
       case Option.Some(v) => v
     }
   }
 
-  def strMapFromList[Value](own entries: List[Pair[String, Value]]): StrMap[Value] = {
+  export def strMapFromList[Value](own entries: List[Pair[String, Value]]): StrMap[Value] = {
     entries match {
       case List.Nil => StrMap.Empty[Value]
       case List.Cons(Pair.Mk(k, v), rest) =>
@@ -71,7 +71,7 @@ object StrMap {
   }
 
   @method(toList)
-  def strMapToList[Value](own m: StrMap[Value]): List[Pair[String, Value]] = {
+  export def strMapToList[Value](own m: StrMap[Value]): List[Pair[String, Value]] = {
     m match {
       case StrMap.Empty => List.Nil[Pair[String, Value]]
       case StrMap.Bind(k, v, rest) =>
@@ -80,7 +80,7 @@ object StrMap {
   }
 
   @method(size)
-  def strMapSize[Value](borrow m: StrMap[Value]): BigInt = {
+  export def strMapSize[Value](borrow m: StrMap[Value]): BigInt = {
     m match {
       case StrMap.Empty => 0z
       case StrMap.Bind(_, _, rest) => 1z + strMapSize[Value](rest)
@@ -88,7 +88,7 @@ object StrMap {
   }
 
   @method(keys)
-  def strMapKeys[Value](own m: StrMap[Value]): List[String] = {
+  export def strMapKeys[Value](own m: StrMap[Value]): List[String] = {
     m match {
       case StrMap.Empty => List.Nil[String]
       case StrMap.Bind(k, _, rest) => List.Cons[String](k, strMapKeys[Value](rest))
@@ -96,7 +96,7 @@ object StrMap {
   }
 
   @method(values)
-  def strMapValues[Value](own m: StrMap[Value]): List[Value] = {
+  export def strMapValues[Value](own m: StrMap[Value]): List[Value] = {
     m match {
       case StrMap.Empty => List.Nil[Value]
       case StrMap.Bind(_, v, rest) => List.Cons[Value](v, strMapValues[Value](rest))
@@ -108,18 +108,18 @@ object StrMap {
   // =========================================================================
 
   @simp
-  property strMapGetEmpty[Value](key: String):
+  export property strMapGetEmpty[Value](key: String):
     strMapGet[Value](strMapEmpty[Value], key) === Option.None[Value] = by {
     refl
   }
 
   @simp
-  property strMapGetPutSame[Value](m: StrMap[Value], key: String, value: Value):
+  export property strMapGetPutSame[Value](m: StrMap[Value], key: String, value: Value):
     strMapGet[Value](strMapPut[Value](m, key, value), key) === Option.Some[Value](value) = by {
     refl
   }
 
-  property strMapGetPutOther[Value](
+  export property strMapGetPutOther[Value](
     m: StrMap[Value],
     k1: String,
     k2: String,
@@ -133,13 +133,13 @@ object StrMap {
   }
 
   @simp
-  property strMapContainsPutSame[Value](m: StrMap[Value], key: String, value: Value):
+  export property strMapContainsPutSame[Value](m: StrMap[Value], key: String, value: Value):
     strMapContains[Value](strMapPut[Value](m, key, value), key) === true = by {
     refl
   }
 
   @simp
-  property strMapGetRemoveSame[Value](m: StrMap[Value], key: String):
+  export property strMapGetRemoveSame[Value](m: StrMap[Value], key: String):
     strMapGet[Value](strMapRemove[Value](m, key), key) === Option.None[Value] = by {
     induction(m) {
       case Empty => { refl }
@@ -157,7 +157,7 @@ object StrMap {
     }
   }
 
-  property strMapConcreteSpec:
+  export property strMapConcreteSpec:
     strMapGet[BigInt](
       strMapRemove[BigInt](
         strMapPut[BigInt](strMapPut[BigInt](strMapEmpty[BigInt], "alpha", 1z), "beta", 2z),

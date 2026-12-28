@@ -4,21 +4,21 @@ object Queue {
   import List.*
 
   // Classic functional amortized O(1) two-stack queue
-  case class Queue[Element](front: List[Element], back: List[Element])
+  export case class Queue[Element](front: List[Element], back: List[Element])
 
-  def emptyQueue[Element]: Queue[Element] = {
+  export def emptyQueue[Element]: Queue[Element] = {
     Queue[Element](List.Nil[Element], List.Nil[Element])
   }
 
-  def enqueue[Element](own item: Element, own queue: Queue[Element]): Queue[Element] = {
+  export def enqueue[Element](own item: Element, own queue: Queue[Element]): Queue[Element] = {
     Queue(queue.front, item :: queue.back)
   }
 
-  def toList[Element](own queue: Queue[Element]): List[Element] = {
+  export def toList[Element](own queue: Queue[Element]): List[Element] = {
     queue.front ++ reverse(queue.back)
   }
 
-  def dequeue[Element](own queue: Queue[Element]): Option[Pair[Element, Queue[Element]]] = {
+  export def dequeue[Element](own queue: Queue[Element]): Option[Pair[Element, Queue[Element]]] = {
     queue.front match {
       case List.Cons(head, tail) =>
         Option.Some(Pair(head, Queue(tail, queue.back)))
@@ -36,11 +36,11 @@ object Queue {
   // =========================================================================
 
   @simp
-  property toListEmpty[Element]: toList(emptyQueue[Element]) === List.Nil[Element] = by {
+  export property toListEmpty[Element]: toList(emptyQueue[Element]) === List.Nil[Element] = by {
     refl
   }
 
-  property toListEnqueue[Element](item: Element, queue: Queue[Element]):
+  export property toListEnqueue[Element](item: Element, queue: Queue[Element]):
     toList(enqueue(item, queue)) === toList(queue) ++ [item] = by {
     cases(queue) {
       case Mk(front, back) => {
@@ -51,13 +51,13 @@ object Queue {
     }
   }
 
-  property queueSizeEnqueue[Element](item: Element, queue: Queue[Element]):
+  export property queueSizeEnqueue[Element](item: Element, queue: Queue[Element]):
     length(toList(enqueue(item, queue))) === length(toList(queue)) + 1 = by {
     rewrite(toListEnqueue(item, queue), lengthAppend(toList(queue), [item]))
     simp
   }
 
-  property dequeueEmpty[Element]:
+  export property dequeueEmpty[Element]:
     dequeue(emptyQueue[Element]) === Option.None[Pair[Element, Queue[Element]]] = by {
     refl
   }

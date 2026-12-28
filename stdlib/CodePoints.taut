@@ -10,14 +10,14 @@ object CodePoints {
   // =========================================================================
 
   // Finding a position in non-ASCII text starts at its beginning, so long text is read in pages.
-  def codesInPage(count: BigUInt, last: BigInt, borrow page: String, own rest: List[BigInt]): List[BigInt] = {
+  export def codesInPage(count: BigUInt, last: BigInt, borrow page: String, own rest: List[BigInt]): List[BigInt] = {
     count match {
       case BigUInt.Zero => rest
       case BigUInt.Succ(left) => codesInPage(left, last - 1, page, strCodeAt(page, last) :: rest)
     }
   }
 
-  def codesInPages(pages: BigUInt, borrow s: String, own rest: List[BigInt]): List[BigInt] = {
+  export def codesInPages(pages: BigUInt, borrow s: String, own rest: List[BigInt]): List[BigInt] = {
     pages match {
       case BigUInt.Zero => rest
       case BigUInt.Succ(left) => {
@@ -30,11 +30,11 @@ object CodePoints {
   }
 
   /** The Unicode code points of a text. */
-  def strCodes(borrow s: String): List[BigInt] = {
+  export def strCodes(borrow s: String): List[BigInt] = {
     codesInPages(bigIntToBigUInt((strLen(s) + 255) / 256), s, [])
   }
 
-  def textOfCodes(own codes: List[BigInt], room: BigInt, own page: String, own done: String): String = {
+  export def textOfCodes(own codes: List[BigInt], room: BigInt, own page: String, own done: String): String = {
     codes match {
       case [] => done ++ page
       case code :: rest =>
@@ -44,10 +44,10 @@ object CodePoints {
   }
 
   /** The text with these code points. Numbers that are not Unicode characters are left out. */
-  def strFromCodes(own codes: List[BigInt]): String = { textOfCodes(codes, 256, "", "") }
+  export def strFromCodes(own codes: List[BigInt]): String = { textOfCodes(codes, 256, "", "") }
 
   /** Replaces each code point. */
-  def strMapCodes(borrow change: BigInt => BigInt, borrow s: String): String = {
+  export def strMapCodes(borrow change: BigInt => BigInt, borrow s: String): String = {
     strFromCodes(map[BigInt, BigInt](change, strCodes(s)))
   }
 
@@ -56,7 +56,7 @@ object CodePoints {
   // =========================================================================
 
   // A text that has ended reads as -1, which is smaller than every code point.
-  def lessFrom(steps: BigUInt, i: BigInt, borrow a: String, borrow b: String): Bool = {
+  export def lessFrom(steps: BigUInt, i: BigInt, borrow a: String, borrow b: String): Bool = {
     steps match {
       case BigUInt.Zero => false
       case BigUInt.Succ(left) => {
@@ -68,9 +68,9 @@ object CodePoints {
   }
 
   /** Whether `a` comes before `b` in the order of Unicode code points. A beginning comes before the whole. */
-  def strLess(borrow a: String, borrow b: String): Bool = { lessFrom(bigIntToBigUInt(strLen(a) + strLen(b)), 0, a, b) }
+  export def strLess(borrow a: String, borrow b: String): Bool = { lessFrom(bigIntToBigUInt(strLen(a) + strLen(b)), 0, a, b) }
 
-  def listSortStrings(own items: List[String]): List[String] = {
+  export def listSortStrings(own items: List[String]): List[String] = {
     listSortBy[String]((a: String) => (b: String) => strLess(a, b), items)
   }
 
@@ -78,18 +78,18 @@ object CodePoints {
   // ASCII letters and digits
   // =========================================================================
 
-  def isAsciiDigit(code: BigInt): Bool = { 48 <= code && code <= 57 }
-  def isAsciiUpper(code: BigInt): Bool = { 65 <= code && code <= 90 }
-  def isAsciiLower(code: BigInt): Bool = { 97 <= code && code <= 122 }
-  def isAsciiLetter(code: BigInt): Bool = { isAsciiUpper(code) || isAsciiLower(code) }
+  export def isAsciiDigit(code: BigInt): Bool = { 48 <= code && code <= 57 }
+  export def isAsciiUpper(code: BigInt): Bool = { 65 <= code && code <= 90 }
+  export def isAsciiLower(code: BigInt): Bool = { 97 <= code && code <= 122 }
+  export def isAsciiLetter(code: BigInt): Bool = { isAsciiUpper(code) || isAsciiLower(code) }
 
   /** Changes A to Z into a to z and keeps every other character. */
-  def asciiLower(borrow s: String): String = {
+  export def asciiLower(borrow s: String): String = {
     strMapCodes((code: BigInt) => if (isAsciiUpper(code)) code + 32 else code, s)
   }
 
   /** Changes a to z into A to Z and keeps every other character. */
-  def asciiUpper(borrow s: String): String = {
+  export def asciiUpper(borrow s: String): String = {
     strMapCodes((code: BigInt) => if (isAsciiLower(code)) code - 32 else code, s)
   }
 
@@ -97,7 +97,7 @@ object CodePoints {
   // Properties
   // =========================================================================
 
-  property lessFromAsymmetric(steps: BigUInt): forall (i: BigInt, a: String, b: String) =>
+  export property lessFromAsymmetric(steps: BigUInt): forall (i: BigInt, a: String, b: String) =>
     lessFrom(steps, i, a, b) === true => lessFrom(steps, i, b, a) === false = by {
     induction(steps) {
       case Zero => { intros(i, a, b, h); refl }
@@ -121,10 +121,10 @@ object CodePoints {
     }
   }
 
-  property lengthsSwap(a: String, b: String): strLen(b) + strLen(a) === strLen(a) + strLen(b) = by { auto_verify }
+  export property lengthsSwap(a: String, b: String): strLen(b) + strLen(a) === strLen(a) + strLen(b) = by { auto_verify }
 
   /** With this, `listSortByInOrder` proves that `listSortStrings` gives a sorted list. */
-  property strLessAsymmetric: Asymmetric[String]((a: String) => (b: String) => strLess(a, b)) = by {
+  export property strLessAsymmetric: Asymmetric[String]((a: String) => (b: String) => strLess(a, b)) = by {
     unfold(Asymmetric)
     intros(a, b)
     unfold(strLess)
@@ -132,16 +132,16 @@ object CodePoints {
     exact(lessFromAsymmetric(bigIntToBigUInt(strLen(a) + strLen(b)), 0, a, b))
   }
 
-  property sortStringsInOrder(items: List[String]):
+  export property sortStringsInOrder(items: List[String]):
     inOrder[String]((a: String) => (b: String) => strLess(a, b), listSortStrings(items)) === true = by {
     exact(listSortByInOrder[String]((a: String) => (b: String) => strLess(a, b), strLessAsymmetric, items))
   }
 
-  property strCodesExample: strCodes("aé😀") === [97z, 233z, 128512z] = by { refl }
-  property strFromCodesExample: strFromCodes([97z, -1z, 55296z, 128512z]) === "a😀" = by { refl }
-  property strLessExample: [strLess("ab", "b"), strLess("ab", "abc"), strLess("ab", "ab"), strLess("é", "z"), strLess("", "a")] ===
+  export property strCodesExample: strCodes("aé😀") === [97z, 233z, 128512z] = by { refl }
+  export property strFromCodesExample: strFromCodes([97z, -1z, 55296z, 128512z]) === "a😀" = by { refl }
+  export property strLessExample: [strLess("ab", "b"), strLess("ab", "abc"), strLess("ab", "ab"), strLess("é", "z"), strLess("", "a")] ===
     [true, true, false, false, true] = by { refl }
-  property sortStringsExample: listSortStrings(["b", "", "ab", "B", "a"]) === ["", "B", "a", "ab", "b"] = by { refl }
-  property asciiLowerExample: asciiLower("Straße ÀZ@[") === "straße Àz@[" = by { refl }
-  property asciiUpperExample: asciiUpper("az`{é") === "AZ`{é" = by { refl }
+  export property sortStringsExample: listSortStrings(["b", "", "ab", "B", "a"]) === ["", "B", "a", "ab", "b"] = by { refl }
+  export property asciiLowerExample: asciiLower("Straße ÀZ@[") === "straße Àz@[" = by { refl }
+  export property asciiUpperExample: asciiUpper("az`{é") === "AZ`{é" = by { refl }
 }

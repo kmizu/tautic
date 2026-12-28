@@ -9,7 +9,7 @@ object VerifiedIO {
   // 1. Verified Interactive Adder (using `do { ... }` monadic IO syntax)
   // =========================================================================
 
-  def readAndPrintSum: IO[BigUInt] = {
+  export def readAndPrintSum: IO[BigUInt] = {
     do {
       val first <- readBigUInt
       val second <- readBigUInt
@@ -30,7 +30,7 @@ object VerifiedIO {
   // =========================================================================
 
   // Withdraws `amount` only if current balance >= amount; prints 1 on success, 0 on rejection.
-  def withdrawSafe(amount: BigUInt): IO[Bool] = {
+  export def withdrawSafe(amount: BigUInt): IO[Bool] = {
     do {
       val balance <- getState
       if (amount <= balance) {
@@ -113,7 +113,7 @@ object VerifiedIO {
   }
 
   // Reads a deposit amount from stdin and applies it only if `balance + amount <= cap`.
-  def depositWithCap(cap: BigUInt): IO[Bool] = {
+  export def depositWithCap(cap: BigUInt): IO[Bool] = {
     do {
       val amount <- readBigUInt
       val balance <- getState
@@ -160,7 +160,7 @@ object VerifiedIO {
   // 3. Verified End-to-End IO Sorting Pipeline (`readSortAndPrint`)
   // =========================================================================
 
-  def readSortAndPrint(count: BigUInt): IO[List[BigUInt]] = {
+  export def readSortAndPrint(count: BigUInt): IO[List[BigUInt]] = {
     do {
       val items <- readN(count)
       val sorted = insertionSort(items)

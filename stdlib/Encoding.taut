@@ -15,14 +15,14 @@ object Encoding {
   // UTF-8
   // =========================================================================
 
-  def utf8Code(code: BigInt, own rest: List[BigInt]): List[BigInt] = {
+  export def utf8Code(code: BigInt, own rest: List[BigInt]): List[BigInt] = {
     if (code < 128) code :: rest
     else if (code < 2048) (192 + code / 64) :: (128 + code % 64) :: rest
     else if (code < 65536) (224 + code / 4096) :: (128 + code / 64 % 64) :: (128 + code % 64) :: rest
     else (240 + code / 262144) :: (128 + code / 4096 % 64) :: (128 + code / 64 % 64) :: (128 + code % 64) :: rest
   }
 
-  def utf8Codes(own reversedCodes: List[BigInt], own rest: List[BigInt]): List[BigInt] = {
+  export def utf8Codes(own reversedCodes: List[BigInt], own rest: List[BigInt]): List[BigInt] = {
     reversedCodes match {
       case [] => rest
       case code :: more => utf8Codes(more, utf8Code(code, rest))
@@ -31,11 +31,11 @@ object Encoding {
 
   /** The bytes of a text in UTF-8. */
   @ground
-  def utf8Bytes(borrow s: String): List[BigInt] = { utf8Codes(reversed[BigInt](strCodes(s)), []) }
+  export def utf8Bytes(borrow s: String): List[BigInt] = { utf8Codes(reversed[BigInt](strCodes(s)), []) }
 
   // `needed` bytes are missing from a character whose bits so far are `value`. A character below
   // `least` was written with too many bytes.
-  def utf8Read(own bytes: List[BigInt], needed: BigInt, value: BigInt, least: BigInt, own codes: List[BigInt]): Option[List[BigInt]] = {
+  export def utf8Read(own bytes: List[BigInt], needed: BigInt, value: BigInt, least: BigInt, own codes: List[BigInt]): Option[List[BigInt]] = {
     bytes match {
       case [] => if (needed == 0) Option.Some(reversed[BigInt](codes)) else Option.None
       case byte :: rest =>
@@ -60,7 +60,7 @@ object Encoding {
 
   /** The text that these bytes hold in UTF-8, or None when they are not valid UTF-8. */
   @ground
-  def utf8Text(own bytes: List[BigInt]): Option[String] = {
+  export def utf8Text(own bytes: List[BigInt]): Option[String] = {
     utf8Read(bytes, 0, 0, 0, []) match {
       case Option.None => Option.None
       case Option.Some(codes) => Option.Some(strFromCodes(codes))
@@ -71,17 +71,17 @@ object Encoding {
   // Hexadecimal
   // =========================================================================
 
-  def hexCode(digit: BigInt): BigInt = { if (digit < 10) 48 + digit else 87 + digit }
+  export def hexCode(digit: BigInt): BigInt = { if (digit < 10) 48 + digit else 87 + digit }
 
   /** The value of a hexadecimal digit given as a code point, or -1. */
-  def hexValue(code: BigInt): BigInt = {
+  export def hexValue(code: BigInt): BigInt = {
     if (48 <= code && code <= 57) code - 48
     else if (97 <= code && code <= 102) code - 87
     else if (65 <= code && code <= 70) code - 55
     else -1
   }
 
-  def hexCodes(own bytes: List[BigInt], own done: List[BigInt]): List[BigInt] = {
+  export def hexCodes(own bytes: List[BigInt], own done: List[BigInt]): List[BigInt] = {
     bytes match {
       case [] => reversed[BigInt](done)
       case byte :: rest => {
@@ -93,9 +93,9 @@ object Encoding {
 
   /** Two lowercase digits for each byte. */
   @ground
-  def hexEncode(own bytes: List[BigInt]): String = { strFromCodes(hexCodes(bytes, [])) }
+  export def hexEncode(own bytes: List[BigInt]): String = { strFromCodes(hexCodes(bytes, [])) }
 
-  def hexRead(own codes: List[BigInt], own done: List[BigInt]): Option[List[BigInt]] = {
+  export def hexRead(own codes: List[BigInt], own done: List[BigInt]): Option[List[BigInt]] = {
     codes match {
       case [] => Option.Some(reversed[BigInt](done))
       case high :: more => more match {
@@ -111,14 +111,14 @@ object Encoding {
 
   /** The bytes of a text with two hexadecimal digits for each. Accepts both cases. */
   @ground
-  def hexDecode(borrow s: String): Option[List[BigInt]] = { hexRead(strCodes(s), []) }
+  export def hexDecode(borrow s: String): Option[List[BigInt]] = { hexRead(strCodes(s), []) }
 
   // =========================================================================
   // Base64 (RFC 4648)
   // =========================================================================
 
   // `plus` and `slash` are the characters for 62 and 63.
-  def base64Code(digit: BigInt, plus: BigInt, slash: BigInt): BigInt = {
+  export def base64Code(digit: BigInt, plus: BigInt, slash: BigInt): BigInt = {
     if (digit < 26) 65 + digit
     else if (digit < 52) 71 + digit
     else if (digit < 62) digit - 4
@@ -126,7 +126,7 @@ object Encoding {
     else slash
   }
 
-  def base64Codes(own bytes: List[BigInt], plus: BigInt, slash: BigInt, pad: Bool, own done: List[BigInt]): List[BigInt] = {
+  export def base64Codes(own bytes: List[BigInt], plus: BigInt, slash: BigInt, pad: Bool, own done: List[BigInt]): List[BigInt] = {
     bytes match {
       case [] => reversed[BigInt](done)
       case a :: afterA => {
@@ -159,13 +159,13 @@ object Encoding {
 
   /** Base64 with `+`, `/` and padding. */
   @ground
-  def base64Encode(own bytes: List[BigInt]): String = { strFromCodes(base64Codes(bytes, 43, 47, true, [])) }
+  export def base64Encode(own bytes: List[BigInt]): String = { strFromCodes(base64Codes(bytes, 43, 47, true, [])) }
 
   /** Base64 for URLs and file names, with `-`, `_` and no padding. */
   @ground
-  def base64UrlEncode(own bytes: List[BigInt]): String = { strFromCodes(base64Codes(bytes, 45, 95, false, [])) }
+  export def base64UrlEncode(own bytes: List[BigInt]): String = { strFromCodes(base64Codes(bytes, 45, 95, false, [])) }
 
-  def base64Value(code: BigInt, plus: BigInt, slash: BigInt): BigInt = {
+  export def base64Value(code: BigInt, plus: BigInt, slash: BigInt): BigInt = {
     if (65 <= code && code <= 90) code - 65
     else if (97 <= code && code <= 122) code - 71
     else if (48 <= code && code <= 57) code + 4
@@ -175,7 +175,7 @@ object Encoding {
   }
 
   // `value` holds `bits` bits that are not yet part of a byte: 0, 6, 4 or 2.
-  def base64Read(own codes: List[BigInt], plus: BigInt, slash: BigInt, bits: BigInt, value: BigInt, own done: List[BigInt]): Option[List[BigInt]] = {
+  export def base64Read(own codes: List[BigInt], plus: BigInt, slash: BigInt, bits: BigInt, value: BigInt, own done: List[BigInt]): Option[List[BigInt]] = {
     codes match {
       case [] => if (bits == 6 || value != 0) Option.None else Option.Some(reversed[BigInt](done))
       case code :: rest => {
@@ -191,7 +191,7 @@ object Encoding {
 
   /** Reads what `base64Encode` writes. Rejects missing padding, line breaks and unused bits that are not 0. */
   @ground
-  def base64Decode(borrow s: String): Option[List[BigInt]] = {
+  export def base64Decode(borrow s: String): Option[List[BigInt]] = {
     val size = strLen(s)
     val digits = if (strEndsWith(s, "==")) size - 2 else if (strEndsWith(s, "=")) size - 1 else size
     if (size % 4 == 0) base64Read(strCodes(strSlice(s, 0, digits)), 43, 47, 0, 0, []) else Option.None
@@ -199,17 +199,17 @@ object Encoding {
 
   /** Reads what `base64UrlEncode` writes. */
   @ground
-  def base64UrlDecode(borrow s: String): Option[List[BigInt]] = { base64Read(strCodes(s), 45, 95, 0, 0, []) }
+  export def base64UrlDecode(borrow s: String): Option[List[BigInt]] = { base64Read(strCodes(s), 45, 95, 0, 0, []) }
 
   // =========================================================================
   // Percent-encoding for URLs (RFC 3986)
   // =========================================================================
 
-  def urlSafe(code: BigInt): Bool = {
+  export def urlSafe(code: BigInt): Bool = {
     isAsciiLetter(code) || isAsciiDigit(code) || code == 45 || code == 46 || code == 95 || code == 126
   }
 
-  def percentCodes(own bytes: List[BigInt], own done: List[BigInt]): List[BigInt] = {
+  export def percentCodes(own bytes: List[BigInt], own done: List[BigInt]): List[BigInt] = {
     bytes match {
       case [] => reversed[BigInt](done)
       case byte :: rest =>
@@ -221,9 +221,9 @@ object Encoding {
 
   /** Text for one part of a URL, such as a path segment or a query value. */
   @ground
-  def percentEncode(borrow s: String): String = { strFromCodes(percentCodes(utf8Bytes(s), [])) }
+  export def percentEncode(borrow s: String): String = { strFromCodes(percentCodes(utf8Bytes(s), [])) }
 
-  def percentRead(own bytes: List[BigInt], own done: List[BigInt]): Option[List[BigInt]] = {
+  export def percentRead(own bytes: List[BigInt], own done: List[BigInt]): Option[List[BigInt]] = {
     bytes match {
       case [] => Option.Some(reversed[BigInt](done))
       case byte :: rest =>
@@ -244,7 +244,7 @@ object Encoding {
 
   /** Reads percent-encoded text. None when a `%` lacks two digits or the bytes are not UTF-8. A `+` stays. */
   @ground
-  def percentDecode(borrow s: String): Option[String] = {
+  export def percentDecode(borrow s: String): Option[String] = {
     percentRead(utf8Bytes(s), []) match {
       case Option.None => Option.None
       case Option.Some(bytes) => utf8Text(bytes)
@@ -255,27 +255,27 @@ object Encoding {
   // Examples from the standards
   // =========================================================================
 
-  def base64Text(borrow s: String): String = { base64Encode(utf8Bytes(s)) }
+  export def base64Text(borrow s: String): String = { base64Encode(utf8Bytes(s)) }
 
-  property utf8Example: utf8Bytes("a¢€😀") === [97z, 194z, 162z, 226z, 130z, 172z, 240z, 159z, 152z, 128z] = by { refl }
-  property utf8Back: utf8Text([97z, 194z, 162z, 226z, 130z, 172z, 240z, 159z, 152z, 128z]) === Option.Some("a¢€😀") = by { refl }
-  property utf8LongForm: utf8Text([192z, 128z]) === Option.None = by { refl }
-  property utf8Surrogate: utf8Text([237z, 160z, 128z]) === Option.None = by { refl }
-  property utf8Cut: utf8Text([226z, 130z]) === Option.None = by { refl }
-  property utf8TooLarge: utf8Text([244z, 144z, 128z, 128z]) === Option.None = by { refl }
-  property hexExample: hexEncode([0z, 15z, 171z, 255z, -1z]) === "000fabffff" = by { refl }
-  property hexBack: hexDecode("000FabfF") === Option.Some([0z, 15z, 171z, 255z]) = by { refl }
-  property hexOdd: hexDecode("abc") === Option.None = by { refl }
-  property hexBadDigit: hexDecode("0g") === Option.None = by { refl }
-  property base64Examples: map[String, String](base64Text, ["", "f", "fo", "foo", "foob", "fooba", "foobar"]) ===
+  export property utf8Example: utf8Bytes("a¢€😀") === [97z, 194z, 162z, 226z, 130z, 172z, 240z, 159z, 152z, 128z] = by { refl }
+  export property utf8Back: utf8Text([97z, 194z, 162z, 226z, 130z, 172z, 240z, 159z, 152z, 128z]) === Option.Some("a¢€😀") = by { refl }
+  export property utf8LongForm: utf8Text([192z, 128z]) === Option.None = by { refl }
+  export property utf8Surrogate: utf8Text([237z, 160z, 128z]) === Option.None = by { refl }
+  export property utf8Cut: utf8Text([226z, 130z]) === Option.None = by { refl }
+  export property utf8TooLarge: utf8Text([244z, 144z, 128z, 128z]) === Option.None = by { refl }
+  export property hexExample: hexEncode([0z, 15z, 171z, 255z, -1z]) === "000fabffff" = by { refl }
+  export property hexBack: hexDecode("000FabfF") === Option.Some([0z, 15z, 171z, 255z]) = by { refl }
+  export property hexOdd: hexDecode("abc") === Option.None = by { refl }
+  export property hexBadDigit: hexDecode("0g") === Option.None = by { refl }
+  export property base64Examples: map[String, String](base64Text, ["", "f", "fo", "foo", "foob", "fooba", "foobar"]) ===
     ["", "Zg==", "Zm8=", "Zm9v", "Zm9vYg==", "Zm9vYmE=", "Zm9vYmFy"] = by { refl }
-  property base64Back: base64Decode("Zm9vYg==") === Option.Some([102z, 111z, 111z, 98z]) = by { refl }
-  property base64Bad: map[String, Bool]((s: String) => isNone[List[BigInt]](base64Decode(s)), ["Zg", "Zh==", "Z===", "====", "Zm9\n", ""]) ===
+  export property base64Back: base64Decode("Zm9vYg==") === Option.Some([102z, 111z, 111z, 98z]) = by { refl }
+  export property base64Bad: map[String, Bool]((s: String) => isNone[List[BigInt]](base64Decode(s)), ["Zg", "Zh==", "Z===", "====", "Zm9\n", ""]) ===
     [true, true, true, true, true, false] = by { refl }
-  property base64UrlExample: base64UrlEncode([251z, 239z, 255z, 1z]) === "--__AQ" = by { refl }
-  property base64UrlBack: base64UrlDecode("--__AQ") === Option.Some([251z, 239z, 255z, 1z]) = by { refl }
-  property percentExample: percentEncode("a b/é~+") === "a%20b%2F%C3%A9~%2B" = by { refl }
-  property percentBack: percentDecode("a%20b%2f%C3%A9~+") === Option.Some("a b/é~+") = by { refl }
-  property percentCut: percentDecode("50%") === Option.None = by { refl }
-  property percentNotText: percentDecode("%FF") === Option.None = by { refl }
+  export property base64UrlExample: base64UrlEncode([251z, 239z, 255z, 1z]) === "--__AQ" = by { refl }
+  export property base64UrlBack: base64UrlDecode("--__AQ") === Option.Some([251z, 239z, 255z, 1z]) = by { refl }
+  export property percentExample: percentEncode("a b/é~+") === "a%20b%2F%C3%A9~%2B" = by { refl }
+  export property percentBack: percentDecode("a%20b%2f%C3%A9~+") === Option.Some("a b/é~+") = by { refl }
+  export property percentCut: percentDecode("50%") === Option.None = by { refl }
+  export property percentNotText: percentDecode("%FF") === Option.None = by { refl }
 }

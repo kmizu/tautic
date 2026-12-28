@@ -80,7 +80,7 @@ When an imported file fails to check, the diagnostic marks the relevant `import`
 
 ## VS Code
 
-Choose **Extensions: Install from VSIX...** and select `target/tautic.vsix`. In a trusted folder open a Tautic file. If needed, set the user setting `tautic.executablePath` to the launcher path without arguments or surrounding quotes and run **Tautic: Restart Language Server**. The extension includes TextMate highlighting and snippets for `object`, `def`, `property`, `do` and `infix`.
+Choose **Extensions: Install from VSIX...** and select `target/tautic.vsix`. In a trusted folder open a Tautic file. If needed, set the user setting `tautic.executablePath` to the launcher path without arguments or surrounding quotes and run **Tautic: Restart Language Server**. The extension includes TextMate highlighting and snippets for `object`, `def`, `property`, `do` and `operator`.
 
 ## Zed
 
@@ -99,8 +99,6 @@ Tree-sitter provides highlighting, brackets and indentation. Tautic checks prece
 ## Check the connection
 
 Open [ScalaStyle.taut](../examples/ScalaStyle.taut). Find `abs` in the outline, hover over it for the signature and invoke completion. Delete a closing brace to trigger a diagnostic, then undo the edit. If only colors appear, check the CLI command above, the editor log, PATH and workspace trust.
-
-In [Symbols.taut](../examples/Symbols.taut), `<+>` and its mandatory alphabetic alias `plus` refer to one definition. Inspect the syntax interface with `tautic surface examples/Symbols.taut --json`.
 
 Run **Format Document** in VS Code or **format buffer** in Zed to apply the same layout as [`tautic fmt`](TOOLING.md). This needs a CLI built from this checkout.
 

@@ -4,18 +4,20 @@ object Protocol {
   import Sequence.*
   import Bytes.*
   import CodePoints.*
+  import Host.*
+  import BigUInt.*
 
   // RESP, the protocol of Redis. A command is a list of byte strings, and each has its size in front:
   //   *2\r\n$3\r\nGET\r\n$4\r\nname\r\n
 
   /** What the bytes from some place on hold. `next` is the place after the command. */
-  enum Parsed: Type {
+  export enum Parsed: Type {
     case Missing
     case Wrong(message: String)
     case Got(parts: List[Bytes], next: BigInt)
   }
 
-  enum Reply: Type {
+  export enum Reply: Type {
     case Simple(text: String)
     case Failure(text: String)
     case Number(value: BigInt)
@@ -79,7 +81,7 @@ object Protocol {
     }
   }
 
-  def parseCommand(borrow data: Bytes, at: BigInt): Parsed = {
+  export def parseCommand(borrow data: Bytes, at: BigInt): Parsed = {
     sizeAt(data, 42, at) match {
       case Size.Missing => Parsed.Missing
       case Size.Wrong => Parsed.Wrong("ERR Protocol error: expected '*' and a size")
@@ -100,7 +102,7 @@ object Protocol {
   }
 
   mutual {
-    def writeReply(own out: Bytes, own reply: Reply): Bytes = {
+    export def writeReply(own out: Bytes, own reply: Reply): Bytes = {
       reply match {
         case Reply.Simple(text) => writeText(out, s"+$text\r\n")
         case Reply.Failure(text) => writeText(out, s"-$text\r\n")
@@ -127,7 +129,7 @@ object Protocol {
   }
 
   /** A command as a client sends it. */
-  def writeCommand(own out: Bytes, borrow parts: List[Bytes]): Bytes = {
+  export def writeCommand(own out: Bytes, borrow parts: List[Bytes]): Bytes = {
     writeParts(writeText(out, s"*${listSize(parts)}\r\n"), parts)
   }
 }

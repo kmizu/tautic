@@ -1,6 +1,7 @@
 object ClassicalLogic {
   import Classical.*
   import Quotient.*
+  import Prelude.*
 
   // In every pub there is someone such that, if they drink, then everyone drinks.
   property drinker[Person: Type](drinks: Person => Prop, someone: Person):
@@ -61,7 +62,7 @@ object ClassicalLogic {
     }
   }
 
-  def sum(q: Quotient(unordered)): BigInt = {
+  def sum(borrow q: Quotient(unordered)): BigInt = {
     lift(unordered, p => p.first + p.second, sameSum, q)
   }
 

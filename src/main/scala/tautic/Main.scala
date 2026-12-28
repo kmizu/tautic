@@ -166,7 +166,7 @@ object Main {
          |  tautic surface <file.taut> [--json]
          |  tautic fmt [path...] [--check | --stdin]  Format .taut files in place, or report the ones that would change
          |  tautic check <file.taut> [--strict [--classical]] [--total] [--json] [--format text|json|ai|sarif|junit]
-         |  tautic own <path...> [--signatures] [--api] [--json]  Check that run-time values have one owner
+         |  tautic own <path...> [--signatures] [--write] [--json]  Check that run-time values have one owner
          |  tautic synth <file.taut> [--json]      Synthesize verified proofs for ?holes (or refute with counterexamples)
          |  tautic verify-project [dir] [--strict [--classical]] [--total] [--json] [--format text|json|sarif|junit]
          |  tautic doc <file.taut> [--out <path>]  Generate Markdown API & specification documentation
@@ -529,7 +529,7 @@ object Main {
         sys.exit(1)
       case Right(env) =>
         if (strict && env.kernelEnv.allAxiomsUsed.nonEmpty) {
-          System.err.println(s"Strict mode violation: axioms used: ${env.kernelEnv.allAxiomsUsed.mkString(", ")}")
+          System.err.println(s"Strict mode violation: axioms used: ${tautic.syntax.LocalNames.shown(env.kernelEnv.allAxiomsUsed).mkString(", ")}")
           sys.exit(1)
         }
         tautic.runtime.MachineServer.start(env, machineNameOpt, port) match {
@@ -668,7 +668,7 @@ object Main {
         if (args.contains("--json")) println(d.toJson.compact) else System.err.print(formatDiagnostic(d))
         sys.exit(1)
       case Right(surface) =>
-        println(if (args.contains("--json")) surface.json.compact else surface.json.pretty)
+        println(if (args.contains("--json")) surface.json.compact else surface.signatures.map(_._2).mkString("\n"))
     }
   }
 
@@ -725,8 +725,8 @@ object Main {
   private def runOwn(args: Array[String], searchPaths: List[Path]): Unit = {
     import tautic.own.{OwnershipReport, Passing}
     val (options, paths) = args.toList.partition(_.startsWith("--"))
-    if (paths.isEmpty || options.exists(o => !Set("--signatures", "--api", "--json")(o))) {
-      System.err.println("Usage: tautic own <path...> [--signatures] [--api] [--json]")
+    if (paths.isEmpty || options.exists(o => !Set("--signatures", "--write", "--json")(o))) {
+      System.err.println("Usage: tautic own <path...> [--signatures] [--write] [--json]")
       sys.exit(2)
     }
     paths.filterNot(p => Files.exists(Paths.get(p))).foreach { p =>
@@ -735,10 +735,15 @@ object Main {
     }
     val json = options.contains("--json")
     val files = tautic.tooling.ProjectSources.scan(paths.map(Paths.get(_)))
-    // A library writes down how its public functions receive arguments. Callers then do not depend on the bodies.
-    val results = files.map(f => f -> OwnershipReport.of(f, searchPaths).map(r =>
-      if (options.contains("--api")) r.copy(errors = (r.errors ++ r.unwritten).sortBy(_.span.start.offset)) else r))
-    def shown(p: Passing): String = p.toString.toLowerCase
+    if (options.contains("--write")) for (f <- files; r <- OwnershipReport.of(f, searchPaths).toOption if r.unwritten.nonEmpty) {
+      val places = r.unwritten.flatMap(d => d.hint.map(h => d.span.start.offset -> h.stripPrefix("Write '").takeWhile(_ != '\'')))
+      val source = Files.readString(f)
+      Files.writeString(f, places.distinct.sortBy(-_._1).foldLeft(source) { case (text, (at, marked)) =>
+        text.take(at) + marked + text.drop(at + marked.split(' ').last.length)
+      })
+    }
+    val results = files.map(f => f -> OwnershipReport.of(f, searchPaths))
+    def shown(p: Passing): String = p.word
     if (json) println(Json.Arr(results.map {
       case (f, Left(errors)) => Json.obj("file" -> Json.Str(f.toString), "ok" -> Json.Bool(false), "diagnostics" -> Json.Arr(errors.map(_.toJson)))
       case (f, Right(r)) => Json.obj("file" -> Json.Str(f.toString), "ok" -> Json.Bool(r.errors.isEmpty && r.imported.isEmpty),
@@ -827,7 +832,7 @@ object Main {
               "functions" -> Json.Num(defsCount),
               "properties" -> Json.Num(propertiesCount)
             ),
-            "axiomsUsed" -> Json.Arr(axioms.toList.sorted.map(Json.Str(_))),
+            "axiomsUsed" -> Json.Arr(tautic.syntax.LocalNames.shown(axioms).map(Json.Str(_))),
             "isAxiomFree" -> Json.Bool(axioms.isEmpty),
             "isTotal" -> Json.Bool(partials.isEmpty),
             "diagnostics" -> Json.Arr(env.warnings.map(_.toJson)),
@@ -842,7 +847,7 @@ object Main {
             "inductives" -> Json.Num(indsCount),
             "functions" -> Json.Num(defsCount),
             "properties" -> Json.Num(propertiesCount),
-            "axiomsUsed" -> Json.Arr(axioms.toList.sorted.map(Json.Str(_))),
+            "axiomsUsed" -> Json.Arr(tautic.syntax.LocalNames.shown(axioms).map(Json.Str(_))),
             "partialFunctions" -> Json.Arr(partials.toList.sorted.map(Json.Str(_))),
             "isAxiomFree" -> Json.Bool(axioms.isEmpty),
             "isTotal" -> Json.Bool(partials.isEmpty),
@@ -866,7 +871,7 @@ object Main {
             val trustMsg =
               if (axioms.isEmpty && partials.isEmpty) "100% axiom-free, total"
               else if (axioms.isEmpty) s"100% axiom-free, partial: ${partials.toList.sorted.mkString(", ")}"
-              else s"uses axiom(s): ${axioms.toList.sorted.mkString(", ")}"
+              else s"uses axiom(s): ${tautic.syntax.LocalNames.shown(axioms).mkString(", ")}"
             println(
               s"OK: Verified '$filePath' ($indsCount types, $defsCount functions, $propertiesCount properties; $trustMsg)"
             )

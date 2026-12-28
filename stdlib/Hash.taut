@@ -14,13 +14,13 @@ object Hash {
   // Proofs use the definitions.
   // =========================================================================
 
-  case class Sha256State(a: BigInt, b: BigInt, c: BigInt, d: BigInt, e: BigInt, f: BigInt, g: BigInt, h: BigInt)
+  export case class Sha256State(a: BigInt, b: BigInt, c: BigInt, d: BigInt, e: BigInt, f: BigInt, g: BigInt, h: BigInt)
 
-  def sha256Start: Sha256State = {
+  export def sha256Start: Sha256State = {
     Sha256State(1779033703z, 3144134277z, 1013904242z, 2773480762z, 1359893119z, 2600822924z, 528734635z, 1541459225z)
   }
 
-  def sha256Constants: List[BigInt] = {
+  export def sha256Constants: List[BigInt] = {
     [1116352408z, 1899447441z, 3049323471z, 3921009573z, 961987163z, 1508970993z, 2453635748z, 2870763221z,
       3624381080z, 310598401z, 607225278z, 1426881987z, 1925078388z, 2162078206z, 2614888103z, 3248222580z,
       3835390401z, 4022224774z, 264347078z, 604807628z, 770255983z, 1249150122z, 1555081692z, 1996064986z,
@@ -31,13 +31,13 @@ object Hash {
       1955562222z, 2024104815z, 2227730452z, 2361852424z, 2428436474z, 2756734187z, 3204031479z, 3329325298z]
   }
 
-  def low32(n: BigInt): BigInt = { n % 4294967296z }
+  export def low32(n: BigInt): BigInt = { n % 4294967296z }
 
-  def rotateRight32(x: BigInt, places: BigInt): BigInt = {
+  export def rotateRight32(x: BigInt, places: BigInt): BigInt = {
     bitOr(shiftRight(x, places), low32(shiftLeft(x, 32 - places)))
   }
 
-  def wordAt(borrow words: Array[BigInt], i: BigInt): BigInt = {
+  export def wordAt(borrow words: Array[BigInt], i: BigInt): BigInt = {
     arrayGet[BigInt](words, i) match {
       case Option.Some(w) => w
       case Option.None => 0
@@ -45,7 +45,7 @@ object Hash {
   }
 
   // Extends the 16 words of a block to 64.
-  def sha256Schedule(steps: BigUInt, i: BigInt, own words: Array[BigInt]): Array[BigInt] = {
+  export def sha256Schedule(steps: BigUInt, i: BigInt, own words: Array[BigInt]): Array[BigInt] = {
     steps match {
       case BigUInt.Zero => words
       case BigUInt.Succ(left) => {
@@ -59,7 +59,7 @@ object Hash {
     }
   }
 
-  def sha256Rounds(steps: BigUInt, i: BigInt, borrow constants: Array[BigInt], borrow words: Array[BigInt],
+  export def sha256Rounds(steps: BigUInt, i: BigInt, borrow constants: Array[BigInt], borrow words: Array[BigInt],
     a: BigInt, b: BigInt, c: BigInt, d: BigInt, e: BigInt, f: BigInt, g: BigInt, h: BigInt): Sha256State = {
     steps match {
       case BigUInt.Zero => Sha256State(a, b, c, d, e, f, g, h)
@@ -74,7 +74,7 @@ object Hash {
     }
   }
 
-  def sha256Block(borrow constants: Array[BigInt], own block: Array[BigInt], borrow s: Sha256State): Sha256State = {
+  export def sha256Block(borrow constants: Array[BigInt], own block: Array[BigInt], borrow s: Sha256State): Sha256State = {
     val words = sha256Schedule(48, 16, block)
     val r = sha256Rounds(64, 0, constants, words, s.a, s.b, s.c, s.d, s.e, s.f, s.g, s.h)
     Sha256State(low32(s.a + r.a), low32(s.b + r.b), low32(s.c + r.c), low32(s.d + r.d),
@@ -83,7 +83,7 @@ object Hash {
 
   // `value` holds the last bytes of a word that is not complete, and `count` says how many bytes of
   // the block have been read.
-  def sha256Bytes(own bytes: List[BigInt], borrow constants: Array[BigInt], count: BigInt, value: BigInt,
+  export def sha256Bytes(own bytes: List[BigInt], borrow constants: Array[BigInt], count: BigInt, value: BigInt,
     own block: Array[BigInt], own state: Sha256State): Sha256State = {
     bytes match {
       case [] => state
@@ -97,7 +97,7 @@ object Hash {
   }
 
   // The bytes of `n` from the most significant one, added in front of `rest`.
-  def bigEndian(count: BigUInt, n: BigInt, own rest: List[BigInt]): List[BigInt] = {
+  export def bigEndian(count: BigUInt, n: BigInt, own rest: List[BigInt]): List[BigInt] = {
     count match {
       case BigUInt.Zero => rest
       case BigUInt.Succ(left) => bigEndian(left, n / 256, n % 256 :: rest)
@@ -105,14 +105,14 @@ object Hash {
   }
 
   // A byte 128, zeros and the number of bits fill the last block.
-  def sha256Padding(size: BigInt): List[BigInt] = {
+  export def sha256Padding(size: BigInt): List[BigInt] = {
     128z :: listFold[BigInt, List[BigInt]]((rest: List[BigInt]) => (_: BigInt) => 0z :: rest,
       bigEndian(8, size * 8, []), listRange(0, bigIntMod(55 - size, 64)))
   }
 
   /** The SHA-256 digest: 32 bytes. */
   @ground
-  def sha256(own bytes: List[BigInt]): List[BigInt] = {
+  export def sha256(own bytes: List[BigInt]): List[BigInt] = {
     val padding = sha256Padding(listSize[BigInt](bytes))
     val constants = arrayOf[BigInt](sha256Constants)
     val first = sha256Start
@@ -122,11 +122,11 @@ object Hash {
   }
 
   /** The SHA-256 digest of a text in UTF-8, as 64 hexadecimal digits. */
-  def sha256Text(borrow s: String): String = { hexEncode(sha256(utf8Bytes(s))) }
+  export def sha256Text(borrow s: String): String = { hexEncode(sha256(utf8Bytes(s))) }
 
   /** HMAC with SHA-256: 32 bytes that only someone who knows the key can compute. */
   @ground
-  def hmacSha256(own key: List[BigInt], own message: List[BigInt]): List[BigInt] = {
+  export def hmacSha256(own key: List[BigInt], own message: List[BigInt]): List[BigInt] = {
     val short = if (64 < listSize[BigInt](key)) sha256(key) else key
     val missing = 64 - listSize[BigInt](short)
     val block = short ++ map[BigInt, BigInt]((_: BigInt) => 0z, listRange(0, missing))
@@ -136,7 +136,7 @@ object Hash {
   }
 
   /** The exclusive or of two lists. It is as long as the shorter one. */
-  def xorBytes(own a: List[BigInt], own b: List[BigInt]): List[BigInt] = {
+  export def xorBytes(own a: List[BigInt], own b: List[BigInt]): List[BigInt] = {
     a match {
       case [] => []
       case x :: xs => b match {
@@ -147,7 +147,7 @@ object Hash {
   }
 
   // One round. The pair has the digest of the last round, and the exclusive or of all digests so far.
-  def pbkdf2Round(borrow key: List[BigInt], own work: Pair[List[BigInt], List[BigInt]]): Pair[List[BigInt], List[BigInt]] = {
+  export def pbkdf2Round(borrow key: List[BigInt], own work: Pair[List[BigInt], List[BigInt]]): Pair[List[BigInt], List[BigInt]] = {
     work match {
       case Pair.Mk(last, sum) => {
         val next = hmacSha256(key.clone, last)
@@ -157,7 +157,7 @@ object Hash {
     }
   }
 
-  def pbkdf2Rounds(rounds: BigUInt, borrow key: List[BigInt], own work: Pair[List[BigInt], List[BigInt]]): Pair[List[BigInt], List[BigInt]] = {
+  export def pbkdf2Rounds(rounds: BigUInt, borrow key: List[BigInt], own work: Pair[List[BigInt], List[BigInt]]): Pair[List[BigInt], List[BigInt]] = {
     rounds match {
       case BigUInt.Zero => work
       case BigUInt.Succ(left) => pbkdf2Rounds(left, key, pbkdf2Round(key, work))
@@ -165,7 +165,7 @@ object Hash {
   }
 
   /** Rounds in two parts give the same as all of them at once. */
-  property pbkdf2InParts(first: BigUInt, second: BigUInt, key: List[BigInt]): forall (work: Pair[List[BigInt], List[BigInt]]),
+  export property pbkdf2InParts(first: BigUInt, second: BigUInt, key: List[BigInt]): forall (work: Pair[List[BigInt], List[BigInt]]),
     pbkdf2Rounds(add(first, second), key, work) === pbkdf2Rounds(second, key, pbkdf2Rounds(first, key, work)) = by {
     induction(first) {
       case Zero => {
@@ -182,27 +182,27 @@ object Hash {
   /** PBKDF2 (RFC 8018) with HMAC-SHA-256: a key of 32 bytes from a password. More rounds
     * make guessing slower. A million of them take about half a second. */
   @ground
-  def pbkdf2Sha256(own password: List[BigInt], own salt: List[BigInt], rounds: BigInt): List[BigInt] = {
+  export def pbkdf2Sha256(own password: List[BigInt], own salt: List[BigInt], rounds: BigInt): List[BigInt] = {
     val first = hmacSha256(password.clone, salt ++ [0z, 0z, 0z, 1z])
     pbkdf2Rounds(bigIntToBigUInt(rounds - 1), password, Pair.Mk(first.clone, first)) match { case Pair.Mk(_, sum) => sum }
   }
 
   /** The first round of `pbkdf2Sha256`, for a program that does something else between the others. The
     * result has 64 bytes. `pbkdf2More` does more rounds with it, and the last 32 bytes are the key. */
-  def pbkdf2Start(borrow password: List[BigInt], own salt: List[BigInt]): List[BigInt] = {
+  export def pbkdf2Start(borrow password: List[BigInt], own salt: List[BigInt]): List[BigInt] = {
     val first = hmacSha256(password.clone, salt ++ [0z, 0z, 0z, 1z])
     first.clone ++ first
   }
 
   @ground
-  def pbkdf2More(own password: List[BigInt], own work: List[BigInt], rounds: BigInt): List[BigInt] = {
+  export def pbkdf2More(own password: List[BigInt], own work: List[BigInt], rounds: BigInt): List[BigInt] = {
     val bytes = map[BigInt, BigInt]((b: BigInt) => bitAnd(b, 255), work)
     pbkdf2Rounds(bigIntToBigUInt(rounds), password, Pair.Mk(listTake(32, bytes.clone), listDrop(32, bytes))) match {
       case Pair.Mk(last, sum) => last ++ sum
     }
   }
 
-  def bytesDiffer(own a: List[BigInt], own b: List[BigInt], different: BigInt): BigInt = {
+  export def bytesDiffer(own a: List[BigInt], own b: List[BigInt], different: BigInt): BigInt = {
     a match {
       case [] => b match {
         case [] => different
@@ -216,13 +216,13 @@ object Hash {
   }
 
   /** Compares digests of the same length without stopping at the first difference. */
-  def sameDigest(own a: List[BigInt], own b: List[BigInt]): Bool = { bytesDiffer(a, b, 0) == 0 }
+  export def sameDigest(own a: List[BigInt], own b: List[BigInt]): Bool = { bytesDiffer(a, b, 0) == 0 }
 
   // =========================================================================
   // CRC-32, a checksum against accidental changes. It does not protect against attacks.
   // =========================================================================
 
-  def crc32Bits(steps: BigUInt, value: BigInt): BigInt = {
+  export def crc32Bits(steps: BigUInt, value: BigInt): BigInt = {
     steps match {
       case BigUInt.Zero => value
       case BigUInt.Succ(left) =>
@@ -230,7 +230,7 @@ object Hash {
     }
   }
 
-  def crc32From(own bytes: List[BigInt], value: BigInt): BigInt = {
+  export def crc32From(own bytes: List[BigInt], value: BigInt): BigInt = {
     bytes match {
       case [] => bitXor(value, 4294967295z)
       case byte :: rest => crc32From(rest, crc32Bits(8, bitXor(value, bigIntMod(byte, 256))))
@@ -239,7 +239,7 @@ object Hash {
 
   /** The CRC-32 checksum that gzip, zip and PNG use. */
   @ground
-  def crc32(own bytes: List[BigInt]): BigInt = { crc32From(bytes, 4294967295z) }
+  export def crc32(own bytes: List[BigInt]): BigInt = { crc32From(bytes, 4294967295z) }
 
-  property crc32Example: crc32([49z, 50z, 51z]) === 2286445522z = by { refl }
+  export property crc32Example: crc32([49z, 50z, 51z]) === 2286445522z = by { refl }
 }

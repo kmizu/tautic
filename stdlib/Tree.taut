@@ -3,26 +3,26 @@ object Tree {
   import BigUInt.*
   import List.*
 
-  enum Tree[Element]: Type {
+  export enum Tree[Element]: Type {
     case Leaf
     case Node(left: Tree[Element], value: Element, right: Tree[Element])
   }
 
-  def treeSize[Element](borrow tree: Tree[Element]): BigUInt = {
+  export def treeSize[Element](borrow tree: Tree[Element]): BigUInt = {
     tree match {
       case Tree.Leaf => BigUInt.Zero
       case Tree.Node(left, _, right) => BigUInt.Succ(treeSize(left) + treeSize(right))
     }
   }
 
-  def mirror[Element](own tree: Tree[Element]): Tree[Element] = {
+  export def mirror[Element](own tree: Tree[Element]): Tree[Element] = {
     tree match {
       case Tree.Leaf => Tree.Leaf[Element]
       case Tree.Node(left, value, right) => Tree.Node(mirror(right), value, mirror(left))
     }
   }
 
-  def flatten[Element](own tree: Tree[Element]): List[Element] = {
+  export def flatten[Element](own tree: Tree[Element]): List[Element] = {
     tree match {
       case Tree.Leaf => List.Nil[Element]
       case Tree.Node(left, value, right) =>
@@ -31,7 +31,7 @@ object Tree {
   }
 
   @simp
-  property mirrorMirror[Element](tree: Tree[Element]): mirror(mirror(tree)) === tree = by {
+  export property mirrorMirror[Element](tree: Tree[Element]): mirror(mirror(tree)) === tree = by {
     induction(tree) {
       case Leaf => { refl }
       case Node(left, value, right, ihLeft, ihRight) => {
@@ -44,7 +44,7 @@ object Tree {
   }
 
   @simp
-  property sizeMirror[Element](tree: Tree[Element]): treeSize(mirror(tree)) === treeSize(tree) = by {
+  export property sizeMirror[Element](tree: Tree[Element]): treeSize(mirror(tree)) === treeSize(tree) = by {
     induction(tree) {
       case Leaf => { refl }
       case Node(left, value, right, ihLeft, ihRight) => {
@@ -57,7 +57,7 @@ object Tree {
     }
   }
 
-  property lengthFlatten[Element](tree: Tree[Element]): length(flatten(tree)) === treeSize(tree) = by {
+  export property lengthFlatten[Element](tree: Tree[Element]): length(flatten(tree)) === treeSize(tree) = by {
     induction(tree) {
       case Leaf => { refl }
       case Node(left, value, right, ihLeft, ihRight) => {
@@ -69,7 +69,7 @@ object Tree {
     }
   }
 
-  property flattenMirror[Element](tree: Tree[Element]): flatten(mirror(tree)) === reverse(flatten(tree)) = by {
+  export property flattenMirror[Element](tree: Tree[Element]): flatten(mirror(tree)) === reverse(flatten(tree)) = by {
     induction(tree) {
       case Leaf => { refl }
       case Node(left, value, right, ihLeft, ihRight) => {

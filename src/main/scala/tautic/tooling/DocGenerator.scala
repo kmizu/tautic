@@ -18,7 +18,7 @@ object DocGenerator {
     val fileName = Option(filePath.getFileName).map(_.toString).getOrElse(filePath.toString)
     val modName = fileName.stripSuffix(".taut")
 
-    val axioms = kEnv.allAxiomsUsed.toList.sorted
+    val axioms = tautic.syntax.LocalNames.shown(kEnv.allAxiomsUsed)
     val partials = kEnv.allPartialDefs.toList.sorted
     val trustBadge =
       if (axioms.isEmpty && partials.isEmpty) "100% axiom-free, total"
@@ -74,7 +74,7 @@ object DocGenerator {
       sb.append("| --- | --- | --- |\n")
       for (prop <- properties) {
         val tyStr = Pretty.show(prop.ty).replace("|", "\\|")
-        val ax = if (prop.axiomsUsed.isEmpty) "0 (axiom-free)" else prop.axiomsUsed.toList.sorted.mkString(", ")
+        val ax = if (prop.axiomsUsed.isEmpty) "0 (axiom-free)" else tautic.syntax.LocalNames.shown(prop.axiomsUsed).mkString(", ")
         sb.append(s"| `${prop.name}` | `$tyStr` | $ax |\n")
       }
       sb.append("\n")

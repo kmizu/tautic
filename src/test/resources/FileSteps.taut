@@ -2,6 +2,9 @@ object FileSteps {
   import Prelude.*
   import Bytes.*
   import AppIO.*
+  import Host.*
+  import String.*
+  import List.*
 
   // The operations that replace a file without ever leaving half of it.
 

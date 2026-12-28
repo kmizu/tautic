@@ -44,7 +44,7 @@ object TacticFreeProofs {
   }
 
   // 3. List induction + expression-based `calc` (notice unannotated lambda `k => h + k`!)
-  def total(items: List[BigUInt]): BigUInt = {
+  def total(borrow items: List[BigUInt]): BigUInt = {
     items match {
       case [] => 0
       case h :: t => h + total(t)

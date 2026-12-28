@@ -1,6 +1,6 @@
 import Prelude.*
 
-machine Vault {
+export machine Vault {
   state {
     balance: BigInt = 0z
     limit: BigInt = 100z

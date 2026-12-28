@@ -25,14 +25,14 @@ object VerifiedCheckpoint {
   #model_check exhaustive(step(Progress, oneStep))
   #model_check exhaustive(reach(Progress, complete))
 
-  def store(path: String, s: Progress): Progress + (FileSys, Fail)! = {
+  def store(own path: String, s: Progress): Progress + (FileSys, Fail)! = {
     do {
       replaceChecked[EffAdd[FileSys, Fail]](path, bigIntToString(s.done))
       pure[EffAdd[FileSys, Fail], Progress](s)
     }
   }
 
-  def saveNext(path: String, s: Progress): Progress + (FileSys, Fail)!
+  def saveNext(own path: String, s: Progress): Progress + (FileSys, Fail)!
     requires (Progress_Inv(s)) = {
     store(path, Progress_advance(s))
   }
@@ -49,7 +49,7 @@ object VerifiedCheckpoint {
   }
 
   // Read errors and invalid data must never implicitly reset the workspace.
-  def resume(path: String): Progress + (FileSys, Fail)! = {
+  def resume(own path: String): Progress + (FileSys, Fail)! = {
     do {
       val raw <- readFile[EffAdd[FileSys, Fail]](path.clone)
       raw match {
@@ -67,7 +67,7 @@ object VerifiedCheckpoint {
     }
   }
 
-  def command(args: List[String]): Progress + (FileSys, Fail)! = {
+  def command(own args: List[String]): Progress + (FileSys, Fail)! = {
     val usage = raise[EffAdd[FileSys, Fail], Progress]("Usage: checkpoint FILE [reset]")
     args match {
       case List.Nil => usage

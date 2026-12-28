@@ -113,7 +113,7 @@ class DynamicSuite extends FunSuite {
   }
 
   test("serial semantics handle empties and reject invalid widths before starting") {
-    val source = """def blank = { parallel[ResourceRow](1z, [], (r: Either[String,List[String]]) => printLine[ResourceRow]("empty")) }
+    val source = """def blank: Parallel[ResourceRow] = { parallel[ResourceRow](1z, [], (r: Either[String,List[String]]) => printLine[ResourceRow]("empty")) }
       |property emptyGroup: serialSchedule[ResourceRow](dynamicPool[ResourceRow](8z, [blank]),
       |  emptyWorld).world.stdout === ["empty"] = by { refl }
       |property invalid: serialSchedule[ResourceRow](dynamicPool[ResourceRow](2z,

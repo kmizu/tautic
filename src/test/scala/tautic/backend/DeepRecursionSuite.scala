@@ -12,6 +12,7 @@ class DeepRecursionSuite extends FunSuite {
   private val paths = List(Paths.get("stdlib").toAbsolutePath)
   private val repeat =
     """import Prelude.*
+      |import BigUInt.*
       |import List.*
       |import String.*
       |import AppIO.*
@@ -87,7 +88,7 @@ class DeepRecursionSuite extends FunSuite {
         "property slow: sum(fill(100 * 100 * 100, [])) === 1000000z = by { refl }\ndef typo: BigInt = { missing }\n")
       val (exit, out) = cli("check", file.toString)
       assertEquals(exit, 1, out)
-      assert(out.contains("Limit.taut:9:"), out)
+      assert(out.contains("Limit.taut:10:"), out)
       assert(out.contains("limit"), out)
       assert(out.contains("Undefined identifier 'missing'"), out)
       assert(!out.contains("Exception"), out)

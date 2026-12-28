@@ -1,8 +1,6 @@
 package tautic.syntax
 
-import tautic.util.{Diagnostic, Span}
-
-/** A run is opaque to the header pass. Its meaning depends on the imports of the caller. */
+/** The operators of the language. A file cannot add to them, so it can be parsed without its imports. */
 private[syntax] object SymbolOperators {
   import TokenKind.*
 
@@ -11,8 +9,11 @@ private[syntax] object SymbolOperators {
     "==" -> EqEq, "!=" -> BangEq, "<=" -> LtEq, ">=" -> GtEq, "/\\" -> LogicAnd, "\\/" -> LogicOr,
     "&&" -> AmpAmp, "||" -> PipePipe, "|>" -> PipeGt, "::" -> ColonColon, "++" -> PlusPlus,
     "|" -> Pipe, ":" -> Colon, "=" -> Eq, "<" -> Lt, ">" -> Gt, "+" -> Plus, "-" -> Minus,
-    "*" -> Star, "/" -> Slash, "%" -> Percent, "!" -> Bang, "~" -> Tilde, "?" -> Hole(None)
+    "*" -> Star, "/" -> Slash, "%" -> Percent, "!" -> Bang, "~" -> Tilde, "?" -> Hole(None),
+    "∧" -> Ident("and"), "∨" -> Ident("or"), "¬" -> Ident("not"), "∀" -> KwForall, "∃" -> KwExists,
+    "→" -> FatArrow, "≤" -> LtEq, "≥" -> GtEq, "≠" -> BangEqEq
   )
+  private val longestFirst = builtins.toList.sortBy(-_._1.length)
 
   def isChar(cp: Int): Boolean =
     if (cp < 128) "!#$%&*+-/:<=>?@\\^|~".indexOf(cp) >= 0
@@ -22,35 +23,7 @@ private[syntax] object SymbolOperators {
       case _ => false
     }
 
-  def resolve(tokens: Vector[Token], ops: Map[String, Operator]): Either[Diagnostic, Vector[Token]] = {
-    if (!tokens.exists(_.kind.isInstanceOf[Symbols])) return Right(tokens)
-    val custom = ops.valuesIterator.flatMap(op => op.symbol.map(_ -> SymbolRef(op.name)))
-    val byStart = (builtins.iterator ++ custom).toList.groupBy(_._1.head)
-      .view.mapValues(_.sortBy(p => -p._1.length)).toMap
-    val out = Vector.newBuilder[Token]
-    val it = tokens.iterator
-    while (it.hasNext) {
-      val token = it.next()
-      token.kind match {
-        case Symbols(run) =>
-          val start = token.span.start
-          def pos(i: Int) = start.copy(col = start.col + i, offset = start.offset + i)
-          def span(i: Int, j: Int) = Span(token.span.file, pos(i), pos(j))
-          var i = 0
-          while (i < run.length) {
-            byStart.getOrElse(run(i), Nil).find(p => run.startsWith(p._1, i)) match {
-              case Some((name, kind)) =>
-                out += Token(kind, span(i, i + name.length))
-                i += name.length
-              case None =>
-                val end = i + Character.charCount(run.codePointAt(i))
-                return Left(Diagnostic(Diagnostic.Severity.Error, "P089",
-                  s"Unknown operator in '$run'. Declare it with prefix or infix, or import it", span(i, end)))
-            }
-          }
-        case _ => out += token
-      }
-    }
-    Right(out.result())
-  }
+  /** The longest operator at `offset`. */
+  def at(source: String, offset: Int): Option[(String, TokenKind)] =
+    longestFirst.find(p => source.startsWith(p._1, offset))
 }

@@ -23,12 +23,20 @@ class TraitSuite extends FunSuite {
     assertEquals(checked.givens, List("both", "sum"))
   }
 
-  test("given values are found through their own parameters") {
-    accepts(zero + """given pairs[A, B](using Zero[A], Zero[B]): Zero[Pair[A, B]] { def zero = Pair(Zero.zero, Zero.zero) }
-      |property nested: Zero.zero[Pair[BigInt, Pair[BigInt, BigInt]]] === Pair(0z, Pair(0z, 0z)) = by { refl }
+  test("a call names the given values that it uses") {
+    accepts(zero + """given pairs[A, B](using a: Zero[A], b: Zero[B]): Zero[Pair[A, B]] { def zero = Pair(a.zero, b.zero) }
+      |def zeroOf[A](using Zero[A])(count: BigInt): A = { Zero.zero }
+      |property nested: zeroOf(using pairs(using number, pairs(using number, number)))(1z) === Pair(0z, Pair(0z, 0z)) = by { refl }
       |""".stripMargin)
-    rejects("E122", zero + """given pairs[A, B](using Zero[A], Zero[B]): Zero[Pair[A, B]] { def zero = Pair(Zero.zero, Zero.zero) }
-      |def f: Pair[BigInt, Bool] = { Zero.zero }""".stripMargin, "'Zero[Bool]'")
+    rejects("E125", zero + "def zeroOf[A](using Zero[A])(count: BigInt): A = { Zero.zero }\ndef f: BigInt = { zeroOf(using number, number)(1z) }", "1 'using' parameter(s) expected, but 2 given")
+    rejects("E042", zero + "def zeroOf[A](using Zero[A])(count: BigInt): A = { Zero.zero }\ndef f: Bool = { zeroOf(using Unit.Mk)(1z) }", "Type mismatch")
+  }
+
+  test("a given is not searched for") {
+    val error = check(zero + "def f: BigInt = { Zero.zero }").left.toOption.get
+    assertEquals(error.code, "E122")
+    assert(error.hint.exists(_.contains("number")), error.hint.toString)
+    rejects("E122", zero + "property p: Zero.zero[BigInt] === 0z = by { refl }", "'Zero[BigInt]'")
   }
 
   test("a value in scope wins, and a trait provides the traits in its fields") {
@@ -39,18 +47,11 @@ class TraitSuite extends FunSuite {
       |property local(other: Zero[BigInt]): g[other] === other.zero = by { refl }""".stripMargin)
   }
 
-  test("a missing or an unclear given value is an error at the expression") {
+  test("a missing value is an error at the expression") {
     rejects("E122", zero + "def f: Bool = { Zero.zero }", "'Zero[Bool]'")
-    rejects("E123", zero + "given other: Zero[BigInt] { def zero = 1z }\ndef f: BigInt = { Zero.zero }", "number, other")
     accepts(zero + "given other: Zero[BigInt] { def zero = 1z }\ndef f[A](using Zero[A]): A = { Zero.zero }\nproperty p: f[BigInt, other] === 1z = by { refl }")
     val error = check(zero + "def f: Bool = {\n  Zero.zero\n}").left.toOption.get
     assertEquals((error.span.start.line, error.span.start.col), (7, 3))
-  }
-
-  test("a search that would not end is an error") {
-    rejects("E122", """trait T[A] { def t: A }
-      |given loop[A](using T[List[A]]): T[A] { def t = T.t[List[A]] match { case [] => T.t case x :: rest => x } }
-      |def f: BigInt = { T.t }""".stripMargin, "No given value")
   }
 
   test("a given needs exactly the members of its trait") {

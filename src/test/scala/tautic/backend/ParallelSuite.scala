@@ -14,42 +14,6 @@ class ParallelSuite extends FunSuite {
   private val source = Paths.get("examples/ParallelEffects.taut")
   private val env = ElabEnv(searchPaths = paths)
 
-  test("checked contracts survive imports and reject stale owners, unverified forwarding and shadowing") {
-    val dir = Files.createTempDirectory("contracts")
-    val lib = dir.resolve("Contracts.taut")
-    try {
-      Files.writeString(lib, """object Contracts {
-        |  import Prelude.*
-        |  @owned def relay(s: String): String = { release(s) }
-        |  @borrowed def size(s: String): BigInt = { strLen(s) }
-        |  def raw(s: String): BigInt = { strLen(s) }
-        |}""".stripMargin)
-      def check(body: String) = Elaborator.checkSource("Client.taut", "import Contracts.*\n" + body,
-        env.copy(searchPaths = dir :: paths))
-      def region(s: String) = "def client(x: String): String = { withOwner(x, (a: String) => {\n" + s + "\n}) }"
-      val moved = "val b = relay(move(a))\n"
-      check(region("val n = size(borrow(a))\n" + moved + "release(b)"))
-        .fold(d => fail(d.formatHuman()), identity)
-      val invalid = List(
-        region(moved + "release(a)"),
-        region(moved + "val n = size(borrow(a))\nrelease(b)"),
-        region("val n = raw(borrow(a))\nrelease(a)"),
-        region("val b = size(move(a))\nrelease(b)"),
-        region("val b = relay(borrow(a))\nrelease(a)"),
-        region("val n = strLen(x)\nrelease(a)"),
-        region("val size = raw\nval n = size(borrow(a))\nrelease(a)"),
-        "def alias: String => String = { relay }",
-        "def rawCall(s: String): String = { Contracts.relay(s) }",
-        "@owned def bad(s: String): String = { val y = relay(move(s))\nrelease(s) }",
-        "@borrowed def bad(s: String): BigInt = { raw(s) }",
-        "@borrowed def bad(s: String): BigInt = { val f = (x: String) => size(s)\nf(\"a\") }",
-        "@borrowed def bad(s: String): BigInt = { val y = s\nsize(y) }",
-        "@borrowed def bad(s: String): String = { s }",
-        "@owned def bad(s: String): String = { if (strIsBigInt(\"1\")) release(s) else s }")
-      invalid.foreach(s => assertEquals(check(s).left.toOption.map(_.code), Some("E095"), s))
-    } finally { Files.deleteIfExists(lib); Files.deleteIfExists(dir) }
-  }
-
   test("Async and SharedIO must both be proved, including for an empty group") {
     def check(row: String) = Elaborator.checkSource("Grant.taut",
       s"""import Prelude.*

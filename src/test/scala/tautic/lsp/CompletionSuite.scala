@@ -108,10 +108,10 @@ class CompletionSuite extends FunSuite {
     assertEquals(resolved.field("documentation").map(text(_, "value")), Some("Someone with an account."))
     assert(labels(editor.items("import Lis|")).contains("List"))
     assert(labels(editor.items("import List.{ma|}")).contains("mapListItems"))
-    val sort = editor.items(types + "  def f: List[BigUInt] = { insertionS| }\n}").find(text(_, "label") == "insertionSort").get
+    val sort = editor.items(types.replace("  import List", "  import BigUInt.*\n  import List") + "  def f: List[BigUInt] = { insertionS| }\n}").find(text(_, "label") == "insertionSort").get
     val edit = sort.field("additionalTextEdits").flatMap(_.asArr).get.head
     assertEquals(text(edit, "newText"), "import Sorting.*\n  ")
-    assertEquals(edit.field("range").flatMap(_.field("start")).flatMap(_.field("line")), Some(Json.Num(2)))
+    assertEquals(edit.field("range").flatMap(_.field("start")).flatMap(_.field("line")), Some(Json.Num(3)))
   }
 
   test("completion follows an edit in an imported file") {
@@ -125,12 +125,12 @@ class CompletionSuite extends FunSuite {
     def found = send("textDocument/completion", Json.obj("textDocument" -> Json.obj("uri" -> Json.Str(client)),
       "position" -> Json.obj("line" -> Json.Num(1), "character" -> Json.Num(30)))).head.compact
     try {
-      Files.writeString(lib, "object Lib { case class Point(x: BigInt) }")
+      Files.writeString(lib, "object Lib { export case class Point(x: BigInt) }")
       open(client, source)
       assert(found.contains("\"x\""))
-      open(lib.toUri.toString, "object Lib { case class Point(left: BigInt) }")
+      open(lib.toUri.toString, "object Lib { export case class Point(left: BigInt) }")
       assert(found.contains("\"left\"") && !found.contains("\"x\""))
-      Files.writeString(lib, "object Lib { case class Point(top: BigInt) }")
+      Files.writeString(lib, "object Lib { export case class Point(top: BigInt) }")
       send("textDocument/didClose", Json.obj("textDocument" -> Json.obj("uri" -> Json.Str(lib.toUri.toString))))
       assert(found.contains("\"top\""))
     } finally {

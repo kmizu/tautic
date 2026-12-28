@@ -150,7 +150,7 @@ def exFalsoTerm[P: Prop](absurd: False): P = {
 
 ```scala
 // stdlib/Prelude.taut
-prefix(40) def not(P: Prop): Prop = { P => False }
+def not(P: Prop): Prop = { P => False }
 
 // 対偶: (P => Q) ならば (not Q => not P) = ただの関数合成！
 def contrapositiveTerm[P: Prop, Q: Prop](f: P => Q): (not Q) => (not P) = {
@@ -376,7 +376,7 @@ def isZeroProp(n: BigUInt): Prop = {
 
 // ステップ 2: h : 0 === 1 が与えられたら、returning (...) で motive を明示し、
 //             isZeroProp(0) (= True) の証拠 True.Intro を isZeroProp(1) (= False) へ運ぶ！
-def zeroNeqOneFromScratch(h: 0 === 1): False = {
+def zeroNeqOneFromScratch(h: Eq[BigUInt, 0](1)): False = {
   // motive は (y: BigUInt, _: Eq[BigUInt, 0](y)) => isZeroProp(y)
   //   - Refl 分岐で要求される型: isZeroProp(0) = True → True.Intro で型が合う！
   //   - Match 全体の型:          isZeroProp(1) = False！

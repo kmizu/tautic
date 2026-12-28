@@ -4,7 +4,7 @@ import java.nio.file.{Files, Path}
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.util.Using
-import tautic.syntax.{SurfaceModules, TopDecl}
+import tautic.syntax.SurfaceModules
 
 /** Declarations of the modules on the search path, as written in the source.
   * Only parsing is needed, so a search does not check any proof.
@@ -32,33 +32,9 @@ private[ai] final class LibraryIndex {
       case _ =>
         val module = file.getFileName.toString.stripSuffix(".taut")
         // A file under edit may not parse. It has nothing to offer until it does.
-        val decls = SurfaceModules.fromFile(file, paths).flatMap(_.parse()).getOrElse(Nil)
-        val found = decls.flatMap(declared(module, source, _))
+        val found = SurfaceModules.fromFile(file, paths).fold(_ => Nil, _.signatures.map((n, text, proved) => Entry(module, n, text, proved)))
         cache(file) = (source, found)
         found
-    }
-  }
-
-  private def declared(module: String, source: String, decl: TopDecl): List[Entry] = {
-    def entry(name: String, isProperty: Boolean, from: Int, until: Int): List[Entry] = {
-      val text = source.slice(from, until).replaceAll("\\s+", " ").replace("( ", "(").replace(" )", ")").replaceAll("(\\s*(\\{|=|\\bdo))+\\s*$", "").trim
-      if (text.startsWith("private ") || tautic.syntax.LocalNames.isPrivate(name)) Nil
-      else List(Entry(module, name, text, isProperty))
-    }
-    decl match {
-      case TopDecl.ModuleDecl(_, inner, _) => inner.flatMap(declared(module, source, _))
-      case TopDecl.MutualDecl(inner, _) => inner.flatMap(declared(module, source, _))
-      case TopDecl.MutualTypes(inner, _) => inner.flatMap(declared(module, source, _))
-      case d: TopDecl.DefDecl if !d.isAnonymous =>
-        entry(d.name, d.isProperty, d.span.start.offset, d.body.span.start.offset)
-      case d: TopDecl.ValDecl => entry(d.name, false, d.span.start.offset, d.value.span.start.offset)
-      case d: TopDecl.EnumDecl => entry(d.name, false, d.span.start.offset, d.span.end.offset)
-      case d: TopDecl.CaseClassDecl if d.annotations.exists(_.name == "trait") =>
-        entry(d.name, false, d.span.start.offset, d.span.end.offset)
-      // The span of a `case class` ends before its closing parenthesis.
-      case d: TopDecl.CaseClassDecl => entry(d.name, false, d.span.start.offset, source.indexOf(')', d.span.end.offset - 1) + 1)
-      case d: TopDecl.AxiomDecl => entry(d.name, true, d.span.start.offset, d.span.end.offset)
-      case _ => Nil
     }
   }
 }

@@ -8,7 +8,7 @@ import tautic.elab.{ElabEnv, Elaborator, LibraryImage}
 import tautic.extract.{Erasure, IntegerNumbers}
 import tautic.lsp.InfoView
 import tautic.platform.Path
-import tautic.syntax.{LocalNames, Operator, SurfaceHeader, SurfaceModules, TopDecl}
+import tautic.syntax.{LocalNames, SurfaceHeader, SurfaceModules, TopDecl}
 import tautic.tactic.ProofTrace
 import tautic.util.Json
 
@@ -20,7 +20,7 @@ object Browser {
   // Retain only the verified imports of the active document, never its local
   // declarations, proof trace or partial results. Compare source text, not hashes.
   private case class ImportKey(file: String, module: Option[String], imports: List[TopDecl],
-    operators: Map[String, Operator], otherFiles: Map[Path, String])
+    otherFiles: Map[Path, String])
   private var cached: Option[(ImportKey, ElabEnv)] = None
   private var originals = Map.empty[Path, String]
   private var images = js.Dictionary.empty[js.Any]
@@ -74,7 +74,7 @@ object Browser {
         if (imports.isEmpty || surface.dependencies.contains(path))
           Elaborator.elaborateDecls(env, declarations)
         else {
-          val key = ImportKey(file, module, imports, surface.visible, initial.sourceOverrides.removed(path))
+          val key = ImportKey(file, module, imports, initial.sourceOverrides.removed(path))
           val prefix = cached match {
             case Some((previous, verified)) if previous == key =>
               Right(verified.copy(proofTrace = initial.proofTrace, sourceOverrides = initial.sourceOverrides))

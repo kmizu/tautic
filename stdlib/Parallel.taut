@@ -4,23 +4,23 @@ object Parallel {
   import Effect.*
 
   // Opt in to operation-level sharing. Async alone does not grant this.
-  enum SharedIO: Type { case Mk }
+  export enum SharedIO: Type { case Mk }
 
   // Delay each child until it has a worker. The finish continuation runs
   // exactly once on the parent, after the last worker has exited.
-  enum Parallel[E]: Type {
+  export enum Parallel[E]: Type {
     case Jobs(ev: HasEff[Async](E), share: HasEff[SharedIO](E), width: BigInt, children: List[Unit => Eff[E, String]],
       finish: Either[String, List[String]] => Eff[E, Unit], limits: List[Pair[BigInt, BigInt]])
   }
 
-  def parallel[E](width: BigInt, own children: List[Unit => Eff[E, String]],
+  export def parallel[E](width: BigInt, own children: List[Unit => Eff[E, String]],
     own finish: Either[String, List[String]] => Eff[E, Unit]): Parallel[E]
     requires (HasEff[Async](E))
     requires (HasEff[SharedIO](E)) = {
     Parallel.Jobs[E](prove, prove, width, children, finish, [])
   }
 
-  def jobCount[E](borrow jobs: List[Unit => Eff[E, String]]): BigInt = {
+  export def jobCount[E](borrow jobs: List[Unit => Eff[E, String]]): BigInt = {
     jobs match {
       case List.Nil => 0z
       case List.Cons(_, tail) => 1z + jobCount[E](tail)
@@ -28,7 +28,7 @@ object Parallel {
   }
 
   // An empty descriptor selects the original barrier scheduler.
-  def validChunks(borrow chunks: List[Pair[BigInt, BigInt]], remaining: BigInt): Bool = {
+  export def validChunks(borrow chunks: List[Pair[BigInt, BigInt]], remaining: BigInt): Bool = {
     chunks match {
       case List.Nil => remaining == 0z
       case List.Cons(c, tail) =>
@@ -37,7 +37,7 @@ object Parallel {
     }
   }
 
-  def validLimits(borrow limits: List[Pair[BigInt, BigInt]], size: BigInt): Bool = {
+  export def validLimits(borrow limits: List[Pair[BigInt, BigInt]], size: BigInt): Bool = {
     limits match {
       case List.Nil => true
       case List.Cons(_, _) => validChunks(limits, size)
@@ -45,7 +45,7 @@ object Parallel {
   }
 
   // One legal schedule for proofs: run each child to completion in order.
-  def serialChildren[E](borrow children: List[Unit => Eff[E, String]], own world: EffWorld,
+  export def serialChildren[E](borrow children: List[Unit => Eff[E, String]], own world: EffWorld,
     index: BigInt, own pending: List[String]): EffResult[List[String]] = {
     children match {
       case List.Nil =>
@@ -61,7 +61,7 @@ object Parallel {
     }
   }
 
-  def serialSchedule[E](borrow group: Parallel[E], own world: EffWorld): EffResult[Unit] = {
+  export def serialSchedule[E](borrow group: Parallel[E], own world: EffWorld): EffResult[Unit] = {
     group match {
       case Parallel.Jobs(_, _, width, children, finish, limits) =>
         if (width < 1z || width > 64z || !validLimits(limits, jobCount[E](children)))

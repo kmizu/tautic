@@ -4,19 +4,20 @@ object Web {
   import String.*
   import StrMap.*
   import Encoding.*
+  import BigUInt.*
 
   // =========================================================================
   // Core HTTP Types & Response Helpers (0 Axioms)
   // =========================================================================
 
-  enum HttpMethod: Type {
+  export enum HttpMethod: Type {
     case Get
     case Post
     case Put
     case Delete
   }
 
-  def methodToString(m: HttpMethod): String = {
+  export def methodToString(m: HttpMethod): String = {
     m match {
       case HttpMethod.Get => "GET"
       case HttpMethod.Post => "POST"
@@ -25,47 +26,47 @@ object Web {
     }
   }
 
-  case class HttpRequest(
+  export case class HttpRequest(
     method: HttpMethod,
     path: String,
     body: String
   )
 
-  case class HttpResponse(
+  export case class HttpResponse(
     status: BigInt,
     contentType: String,
     body: String
   )
 
-  def okHtml(own html: String): HttpResponse = {
+  export def okHtml(own html: String): HttpResponse = {
     HttpResponse(200z, "text/html; charset=utf-8", html)
   }
 
-  def okText(own text: String): HttpResponse = {
+  export def okText(own text: String): HttpResponse = {
     HttpResponse(200z, "text/plain; charset=utf-8", text)
   }
 
-  def okJson(own json: String): HttpResponse = {
+  export def okJson(own json: String): HttpResponse = {
     HttpResponse(200z, "application/json; charset=utf-8", json)
   }
 
-  def createdJson(own json: String): HttpResponse = {
+  export def createdJson(own json: String): HttpResponse = {
     HttpResponse(201z, "application/json; charset=utf-8", json)
   }
 
-  def badRequest(borrow msg: String): HttpResponse = {
+  export def badRequest(borrow msg: String): HttpResponse = {
     HttpResponse(400z, "application/json; charset=utf-8", "{\"error\":\"" ++ jsonEscape(msg) ++ "\"}")
   }
 
-  def unauthorized(borrow msg: String): HttpResponse = {
+  export def unauthorized(borrow msg: String): HttpResponse = {
     HttpResponse(401z, "application/json; charset=utf-8", "{\"error\":\"" ++ jsonEscape(msg) ++ "\"}")
   }
 
-  def notFound(borrow msg: String): HttpResponse = {
+  export def notFound(borrow msg: String): HttpResponse = {
     HttpResponse(404z, "application/json; charset=utf-8", "{\"error\":\"" ++ jsonEscape(msg) ++ "\"}")
   }
 
-  def redirectTo(borrow location: String): HttpResponse = {
+  export def redirectTo(borrow location: String): HttpResponse = {
     HttpResponse(303z, "redirect:" ++ location, "")
   }
 
@@ -74,7 +75,7 @@ object Web {
   // =========================================================================
 
   /** Reads a form or query value. Text that is not valid percent-encoding stays as it is. */
-  def urlDecode(borrow s: String): String = {
+  export def urlDecode(borrow s: String): String = {
     val text = strReplace(s, "+", " ")
     percentDecode(text) match {
       case Option.Some(decoded) => decoded
@@ -82,7 +83,7 @@ object Web {
     }
   }
 
-  def parseKvList(borrow items: List[String]): StrMap[String] = {
+  export def parseKvList(borrow items: List[String]): StrMap[String] = {
     items match {
       case List.Nil => strMapEmpty[String]
       case List.Cons(head, tail) => {
@@ -97,46 +98,46 @@ object Web {
     }
   }
 
-  def queryText(own qs: String): String = {
+  export def queryText(own qs: String): String = {
     strStripPrefix("?", qs) match {
       case Option.Some(s) => s
       case Option.None => qs
     }
   }
 
-  def parseQueryStringBounded(fuel: BigUInt, own qs: String): StrMap[String] = {
+  export def parseQueryStringBounded(fuel: BigUInt, own qs: String): StrMap[String] = {
     val clean = queryText(qs)
     if (isEmpty(clean)) strMapEmpty[String] else parseKvList(strSplitBounded(fuel, "&", clean))
   }
 
-  def parseQueryString(own qs: String): StrMap[String] = { parseKvList(strSplit("&", queryText(qs))) }
+  export def parseQueryString(own qs: String): StrMap[String] = { parseKvList(strSplit("&", queryText(qs))) }
 
-  def reqPath(borrow req: HttpRequest): String = {
+  export def reqPath(borrow req: HttpRequest): String = {
     strSplitOnce("?", req.path) match {
       case Option.Some(Pair.Mk(p, _)) => p
       case Option.None => req.path.clone
     }
   }
 
-  def reqQueryBounded(fuel: BigUInt, borrow req: HttpRequest): StrMap[String] = {
+  export def reqQueryBounded(fuel: BigUInt, borrow req: HttpRequest): StrMap[String] = {
     strSplitOnce("?", req.path) match {
       case Option.Some(Pair.Mk(_, q)) => parseQueryStringBounded(fuel, q)
       case Option.None => strMapEmpty[String]
     }
   }
 
-  def reqQuery(borrow req: HttpRequest): StrMap[String] = {
+  export def reqQuery(borrow req: HttpRequest): StrMap[String] = {
     strSplitOnce("?", req.path) match {
       case Option.Some(Pair.Mk(_, q)) => parseQueryString(q)
       case Option.None => strMapEmpty[String]
     }
   }
 
-  def parseFormBodyBounded(fuel: BigUInt, own body: String): StrMap[String] = {
+  export def parseFormBodyBounded(fuel: BigUInt, own body: String): StrMap[String] = {
     parseQueryStringBounded(fuel, body)
   }
 
-  def parseFormBody(own body: String): StrMap[String] = {
+  export def parseFormBody(own body: String): StrMap[String] = {
     parseQueryString(body)
   }
 
@@ -144,9 +145,9 @@ object Web {
   // Composable HTML Builder (Pure AST -> HTML String)
   // =========================================================================
 
-  case class HtmlAttr(name: String, value: String)
+  export case class HtmlAttr(name: String, value: String)
 
-  enum Html: Type {
+  export enum Html: Type {
     case Empty
     case Text(content: String)
     case Elem(tag: String, attrs: List[HtmlAttr], child: Html)
@@ -154,7 +155,7 @@ object Web {
   }
 
   /** The values are escaped, so they can contain any text. */
-  def renderAttrs(borrow attrs: List[HtmlAttr]): String = {
+  export def renderAttrs(borrow attrs: List[HtmlAttr]): String = {
     attrs match {
       case List.Nil => ""
       case List.Cons(a, rest) =>
@@ -162,7 +163,7 @@ object Web {
     }
   }
 
-  def renderHtml(own node: Html): String = {
+  export def renderHtml(own node: Html): String = {
     node match {
       case Html.Empty => ""
       case Html.Text(s) => s
@@ -173,7 +174,7 @@ object Web {
     }
   }
 
-  def htmlAll(own nodes: List[Html]): Html = {
+  export def htmlAll(own nodes: List[Html]): Html = {
     nodes match {
       case List.Nil => Html.Empty
       case List.Cons(h, rest) => Html.Seq(h, htmlAll(rest))
@@ -181,11 +182,11 @@ object Web {
   }
 
   /** A text that can contain anything, because it is escaped. */
-  def safeText(borrow text: String): Html = {
+  export def safeText(borrow text: String): Html = {
     Html.Text(htmlEscape(text))
   }
 
-  def htmlPage(own title: String, own bodyNodes: List[Html]): String = {
+  export def htmlPage(own title: String, own bodyNodes: List[Html]): String = {
     val doc = Html.Elem(
       "html",
       List.Nil[HtmlAttr],
@@ -200,43 +201,43 @@ object Web {
     "<!DOCTYPE html>" ++ renderHtml(doc)
   }
 
-  def h1(own text: String): Html = {
+  export def h1(own text: String): Html = {
     Html.Elem("h1", List.Nil[HtmlAttr], Html.Text(text))
   }
 
-  def p(own text: String): Html = {
+  export def p(own text: String): Html = {
     Html.Elem("p", List.Nil[HtmlAttr], Html.Text(text))
   }
 
-  def li(own text: String): Html = {
+  export def li(own text: String): Html = {
     Html.Elem("li", List.Nil[HtmlAttr], Html.Text(text))
   }
 
-  def ul(own items: List[Html]): Html = {
+  export def ul(own items: List[Html]): Html = {
     Html.Elem("ul", List.Nil[HtmlAttr], htmlAll(items))
   }
 
-  def safeH1(borrow text: String): Html = {
+  export def safeH1(borrow text: String): Html = {
     Html.Elem("h1", List.Nil[HtmlAttr], safeText(text))
   }
 
-  def safeP(borrow text: String): Html = {
+  export def safeP(borrow text: String): Html = {
     Html.Elem("p", List.Nil[HtmlAttr], safeText(text))
   }
 
-  def safeLi(borrow text: String): Html = {
+  export def safeLi(borrow text: String): Html = {
     Html.Elem("li", List.Nil[HtmlAttr], safeText(text))
   }
 
-  def div(own style: String, own children: List[Html]): Html = {
+  export def div(own style: String, own children: List[Html]): Html = {
     Html.Elem("div", [HtmlAttr("style", style)], htmlAll(children))
   }
 
-  def link(own href: String, borrow label: String): Html = {
+  export def link(own href: String, borrow label: String): Html = {
     Html.Elem("a", [HtmlAttr("href", href), HtmlAttr("style", "margin-right:10px")], safeText(label))
   }
 
-  def formPost(own action: String, own children: List[Html]): Html = {
+  export def formPost(own action: String, own children: List[Html]): Html = {
     Html.Elem(
       "form",
       [HtmlAttr("method", "post"), HtmlAttr("action", action), HtmlAttr("style", "margin:12px 0")],
@@ -244,7 +245,7 @@ object Web {
     )
   }
 
-  def inputText(own name: String, own placeholder: String): Html = {
+  export def inputText(own name: String, own placeholder: String): Html = {
     Html.Elem(
       "input",
       [HtmlAttr("type", "text"), HtmlAttr("name", name), HtmlAttr("placeholder", placeholder), HtmlAttr("style", "margin-right:8px;padding:4px")],
@@ -252,11 +253,11 @@ object Web {
     )
   }
 
-  def submitButton(borrow label: String): Html = {
+  export def submitButton(borrow label: String): Html = {
     Html.Elem("button", [HtmlAttr("type", "submit")], safeText(label))
   }
 
-  def postButton(own action: String, own label: String): Html = {
+  export def postButton(own action: String, own label: String): Html = {
     Html.Elem(
       "form",
       [HtmlAttr("method", "post"), HtmlAttr("action", action), HtmlAttr("style", "display:inline;margin-right:8px")],
@@ -269,15 +270,15 @@ object Web {
   //   Runnable live via `tautic serve-web` AND verifiable via `Temporal.taut`!
   // =========================================================================
 
-  case class StepOut[State](state: State, response: HttpResponse)
+  export case class StepOut[State](state: State, response: HttpResponse)
 
-  case class WebApp[State](
+  export case class WebApp[State](
     init: State,
     handle: State => HttpRequest => StepOut[State]
   )
 
   // Execute a sequence of HTTP requests, returning every visited state [s0, s1, ..., sn]
-  def runTrace[State](borrow app: WebApp[State], own current: State, own reqs: List[HttpRequest]): List[State] = {
+  export def runTrace[State](borrow app: WebApp[State], own current: State, own reqs: List[HttpRequest]): List[State] = {
     reqs match {
       case List.Nil =>
         List.Cons[State](current, List.Nil[State])
@@ -289,7 +290,7 @@ object Web {
   }
 
   // Execute a sequence of HTTP requests, returning all HTTP responses
-  def runResponses[State](borrow app: WebApp[State], borrow current: State, own reqs: List[HttpRequest]): List[HttpResponse] = {
+  export def runResponses[State](borrow app: WebApp[State], borrow current: State, own reqs: List[HttpRequest]): List[HttpResponse] = {
     reqs match {
       case List.Nil =>
         List.Nil[HttpResponse]
@@ -300,28 +301,28 @@ object Web {
     }
   }
 
-  property renderH1Spec: renderHtml(h1("Tautic")) === "<h1>Tautic</h1>" = by {
+  export property renderH1Spec: renderHtml(h1("Tautic")) === "<h1>Tautic</h1>" = by {
     reflexivity
   }
 
-  property parseQuerySpec:
+  export property parseQuerySpec:
     strMapGet[String](reqQuery(HttpRequest(HttpMethod.Get, "/tasks?status=open&owner=Alice+Smith", "")), "owner") ===
       Option.Some[String]("Alice Smith") = by {
     reflexivity
   }
 
-  property reqPathStripsQuery:
+  export property reqPathStripsQuery:
     reqPath(HttpRequest(HttpMethod.Get, "/api/tasks?status=done", "")) === "/api/tasks" = by {
     reflexivity
   }
 
-  property safeLiEscapesXss:
+  export property safeLiEscapesXss:
     renderHtml(safeLi("<script>bad</script>")) === "<li>&lt;script&gt;bad&lt;/script&gt;</li>" = by {
     reflexivity
   }
 
-  property attributesAreEscaped:
+  export property attributesAreEscaped:
     renderAttrs([HtmlAttr("value", "\"><b>")]) === " value=\"&quot;&gt;&lt;b&gt;\"" = by { refl }
 
-  property urlDecodeOnce: map[String, String](urlDecode, ["a+b%2525", "%E3%81%82", "100%"]) === ["a b%25", "あ", "100%"] = by { refl }
+  export property urlDecodeOnce: map[String, String](urlDecode, ["a+b%2525", "%E3%81%82", "100%"]) === ["a b%25", "あ", "100%"] = by { refl }
 }

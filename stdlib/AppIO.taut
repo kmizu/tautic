@@ -2,12 +2,13 @@ object AppIO {
   import Prelude.*
   import List.*
   import Host.*
+  import BigUInt.*
 
   // =========================================================================
   // Real-World Application IO (0 Axioms, Runnable via `tautic run`!)
   // =========================================================================
 
-  enum AppIO[Result]: Type {
+  export enum AppIO[Result]: Type {
     case Pure(value: Result)
     case PrintLine(text: String, next: Unit => AppIO[Result])
     case Print(text: String, next: Unit => AppIO[Result])
@@ -18,116 +19,116 @@ object AppIO {
     case Host(op: HostOp, next: HostReply => AppIO[Result])
   }
 
-  def pure[A](own value: A): AppIO[A] = { AppIO.Pure[A](value) }
+  export def pure[A](own value: A): AppIO[A] = { AppIO.Pure[A](value) }
 
-  def printLine(own text: String): AppIO[Unit] = {
+  export def printLine(own text: String): AppIO[Unit] = {
     AppIO.PrintLine[Unit](text, (u: Unit) => AppIO.Pure[Unit](u))
   }
 
-  def print(own text: String): AppIO[Unit] = {
+  export def print(own text: String): AppIO[Unit] = {
     AppIO.Print[Unit](text, (u: Unit) => AppIO.Pure[Unit](u))
   }
 
-  def readLine: AppIO[String] = {
+  export def readLine: AppIO[String] = {
     AppIO.ReadLine[String]((line: String) => AppIO.Pure[String](line))
   }
 
-  def readFile(own path: String): AppIO[Option[String]] = {
+  export def readFile(own path: String): AppIO[Option[String]] = {
     AppIO.ReadFile[Option[String]](path, (content: Option[String]) => AppIO.Pure[Option[String]](content))
   }
 
-  def writeFile(own path: String, own content: String): AppIO[Bool] = {
+  export def writeFile(own path: String, own content: String): AppIO[Bool] = {
     AppIO.WriteFile[Bool](path, content, (ok: Bool) => AppIO.Pure[Bool](ok))
   }
 
-  def getArgs: AppIO[List[String]] = {
+  export def getArgs: AppIO[List[String]] = {
     AppIO.GetArgs[List[String]]((args: List[String]) => AppIO.Pure[List[String]](args))
   }
 
   // The next line of standard input, or None at the end. `readLine` returns "" there.
-  def readInput: AppIO[Option[String]] = {
+  export def readInput: AppIO[Option[String]] = {
     AppIO.Host[Option[String]](HostOp.ReadInput, (r: HostReply) => AppIO.Pure[Option[String]](replyText(r)))
   }
 
   // Writes a line to standard error.
-  def printError(own text: String): AppIO[Unit] = {
+  export def printError(own text: String): AppIO[Unit] = {
     AppIO.Host[Unit](HostOp.PrintError(text), (r: HostReply) => AppIO.Pure[Unit](Unit.Mk))
   }
 
   // The exit status when the program ends normally. False if it is not from 0 to 255.
-  def setExitCode(code: BigInt): AppIO[Bool] = {
+  export def setExitCode(code: BigInt): AppIO[Bool] = {
     AppIO.Host[Bool](HostOp.SetExitCode(code), (r: HostReply) => AppIO.Pure[Bool](replyOk(r)))
   }
 
   // Writes the message to standard error and makes the exit status 1. The program itself goes on.
-  def failWith(own message: String): AppIO[Unit] = {
+  export def failWith(own message: String): AppIO[Unit] = {
     AppIO.Host[Unit](HostOp.PrintError(message), (first: HostReply) =>
       AppIO.Host[Unit](HostOp.SetExitCode(1z), (second: HostReply) => AppIO.Pure[Unit](Unit.Mk)))
   }
 
   // An environment variable.
-  def getEnv(own name: String): AppIO[Option[String]] = {
+  export def getEnv(own name: String): AppIO[Option[String]] = {
     AppIO.Host[Option[String]](HostOp.GetEnv(name), (r: HostReply) => AppIO.Pure[Option[String]](replyText(r)))
   }
 
   // Milliseconds since the start of 1970 in UTC.
-  def currentMillis: AppIO[BigInt] = {
+  export def currentMillis: AppIO[BigInt] = {
     AppIO.Host[BigInt](HostOp.Now, (r: HostReply) => AppIO.Pure[BigInt](replyNumber(r)))
   }
 
   // Waits for this many milliseconds, or not at all if the number is not positive.
-  def sleepMillis(millis: BigInt): AppIO[Unit] = {
+  export def sleepMillis(millis: BigInt): AppIO[Unit] = {
     if (millis <= 0z) AppIO.Pure[Unit](Unit.Mk)
     else AppIO.Host[Unit](HostOp.Ready([], [], millis), (r: HostReply) => AppIO.Pure[Unit](Unit.Mk))
   }
 
   // Adds text to the end of a file and creates the file if needed.
-  def appendFile(own path: String, own text: String): AppIO[Bool] = {
+  export def appendFile(own path: String, own text: String): AppIO[Bool] = {
     AppIO.Host[Bool](HostOp.AppendFile(path, text), (r: HostReply) => AppIO.Pure[Bool](replyOk(r)))
   }
 
   // Deletes a file or an empty directory.
-  def deleteFile(own path: String): AppIO[Bool] = {
+  export def deleteFile(own path: String): AppIO[Bool] = {
     AppIO.Host[Bool](HostOp.DeleteFile(path), (r: HostReply) => AppIO.Pure[Bool](replyOk(r)))
   }
 
   // The sorted names in a directory, or None if it cannot be read.
-  def listFiles(own path: String): AppIO[Option[List[String]]] = {
+  export def listFiles(own path: String): AppIO[Option[List[String]]] = {
     AppIO.Host[Option[List[String]]](HostOp.ListFiles(path), (r: HostReply) => AppIO.Pure[Option[List[String]]](replyTexts(r)))
   }
 
   // The content of a file, or None if it cannot be read. Bytes.taut has the functions for bytes.
-  def readBytes(own path: String): AppIO[Option[Bytes]] = {
+  export def readBytes(own path: String): AppIO[Option[Bytes]] = {
     AppIO.Host[Option[Bytes]](HostOp.ReadBytes(path), (r: HostReply) => AppIO.Pure[Option[Bytes]](replyBytes(r)))
   }
 
   // Replaces the content of a file, or creates the file.
-  def writeBytes(own path: String, own bytes: Bytes): AppIO[Bool] = {
+  export def writeBytes(own path: String, own bytes: Bytes): AppIO[Bool] = {
     AppIO.Host[Bool](HostOp.WriteBytes(path, bytes), (r: HostReply) => AppIO.Pure[Bool](replyOk(r)))
   }
 
   // Adds bytes to the end of a file and creates the file if needed.
-  def appendBytes(own path: String, own bytes: Bytes): AppIO[Bool] = {
+  export def appendBytes(own path: String, own bytes: Bytes): AppIO[Bool] = {
     AppIO.Host[Bool](HostOp.AppendBytes(path, bytes), (r: HostReply) => AppIO.Pure[Bool](replyOk(r)))
   }
 
   // Gives a file another name. A file `to` is replaced at once, so that others see the old or the new one.
-  def moveFile(own from: String, own to: String): AppIO[Bool] = {
+  export def moveFile(own from: String, own to: String): AppIO[Bool] = {
     AppIO.Host[Bool](HostOp.MoveFile(from, to), (r: HostReply) => AppIO.Pure[Bool](replyOk(r)))
   }
 
   // Waits until a file is on the disk, so that it outlives a power failure. Writing alone does not wait.
-  def syncFile(own path: String): AppIO[Bool] = {
+  export def syncFile(own path: String): AppIO[Bool] = {
     AppIO.Host[Bool](HostOp.SyncFile(path), (r: HostReply) => AppIO.Pure[Bool](replyOk(r)))
   }
 
   // Unpredictable bytes from the system, fit for keys and passwords. At most 65536 at a time.
-  def randomBytes(count: BigInt): AppIO[Option[Bytes]] = {
+  export def randomBytes(count: BigInt): AppIO[Option[Bytes]] = {
     AppIO.Host[Option[Bytes]](HostOp.RandomBytes(count), (r: HostReply) => AppIO.Pure[Option[Bytes]](replyBytes(r)))
   }
 
   // Monadic bind — integrates directly with Tautic's `do { ... }` notation!
-  def bind[A, B](own program: AppIO[A], cont: A => AppIO[B]): AppIO[B] = {
+  export def bind[A, B](own program: AppIO[A], own once cont: A => AppIO[B]): AppIO[B] = {
     program match {
       case AppIO.Pure(v) => cont(v)
       case AppIO.PrintLine(s, next) => AppIO.PrintLine[B](s, (u: Unit) => bind[A, B](next(u), cont))
@@ -141,7 +142,7 @@ object AppIO {
   }
 
   // Runs `step` up to 2^level times. `next` receives the last state, unless a step gave None.
-  def loopTimes[S](level: BigUInt, own state: S, step: S => AppIO[Option[S]], next: S => AppIO[Option[S]]): AppIO[Option[S]] = {
+  export def loopTimes[S](level: BigUInt, own state: S, own once step: S => AppIO[Option[S]], own once next: S => AppIO[Option[S]]): AppIO[Option[S]] = {
     level match {
       case BigUInt.Zero => bind[Option[S], Option[S]](step(state), (result: Option[S]) => result match {
         case Option.None => AppIO.Pure[Option[S]](Option.None[S])
@@ -153,20 +154,20 @@ object AppIO {
 
   // Runs `step` with one state after the other until it gives None. A server can use it for its
   // main loop without `partial`: it ends after 2^62 steps, which takes longer than a thousand years.
-  def loopIO[S](own state: S, step: S => AppIO[Option[S]]): AppIO[Unit] = {
+  export def loopIO[S](own state: S, own once step: S => AppIO[Option[S]]): AppIO[Unit] = {
     bind[Option[S], Unit](
       loopTimes[S](62, state, step, (last: S) => AppIO.Pure[Option[S]](Option.Some[S](last))),
       (end: Option[S]) => AppIO.Pure[Unit](Unit.Mk)
     )
   }
 
-  enum LoopStep[S]: Type {
+  export enum LoopStep[S]: Type {
     case Again(state: S)
     case Done(state: S)
   }
 
   // Runs `step` up to 2^level times. `next` receives the last state, unless a step gave Done.
-  def untilTimes[S](level: BigUInt, own state: S, step: S => AppIO[LoopStep[S]], next: S => AppIO[S]): AppIO[S] = {
+  export def untilTimes[S](level: BigUInt, own state: S, own once step: S => AppIO[LoopStep[S]], own once next: S => AppIO[S]): AppIO[S] = {
     level match {
       case BigUInt.Zero => bind[LoopStep[S], S](step(state), (result: LoopStep[S]) => result match {
         case LoopStep.Done(last) => AppIO.Pure[S](last)
@@ -177,12 +178,12 @@ object AppIO {
   }
 
   // Like loopIO, but runs until `step` gives Done and gives back the last state.
-  def loopUntil[S](own state: S, step: S => AppIO[LoopStep[S]]): AppIO[S] = {
+  export def loopUntil[S](own state: S, own once step: S => AppIO[LoopStep[S]]): AppIO[S] = {
     untilTimes[S](62, state, step, (last: S) => AppIO.Pure[S](last))
   }
 
   // Folds the lines in `lines`, unless `step` gives None for one of them.
-  def foldEach[S](own lines: List[String], own state: S, step: S => String => Option[S]): Option[S] = {
+  export def foldEach[S](own lines: List[String], own state: S, borrow step: S => String => Option[S]): Option[S] = {
     lines match {
       case [] => Option.Some[S](state)
       case line :: rest => step(state)(line) match {
@@ -193,8 +194,8 @@ object AppIO {
   }
 
   // Folds up to 2^level parts of a file. `next` receives the place after them and the state.
-  def foldParts[S](level: BigUInt, own path: String, start: BigInt, own state: S, step: S => String => Option[S],
-    next: BigInt => S => AppIO[Option[S]]): AppIO[Option[S]] = {
+  export def foldParts[S](level: BigUInt, own path: String, start: BigInt, own state: S, own step: S => String => Option[S],
+    own once next: BigInt => S => AppIO[Option[S]]): AppIO[Option[S]] = {
     level match {
       case BigUInt.Zero => AppIO.Host[Option[S]](HostOp.ReadLines(path, start, 262144), (r: HostReply) => replyTexts(r) match {
         case Option.Some(List.Cons(after, lines)) => lines match {
@@ -213,7 +214,7 @@ object AppIO {
 
   // Combines the lines of a text file from the first to the last, starting with `state`. The file can
   // be larger than the memory. None if it cannot be read, is not UTF-8, or `step` gives None.
-  def foldFile[S](own path: String, own state: S, step: S => String => Option[S]): AppIO[Option[S]] = {
+  export def foldFile[S](own path: String, own state: S, own step: S => String => Option[S]): AppIO[Option[S]] = {
     foldParts[S](62, path, 0, state, step, (_: BigInt) => (last: S) => AppIO.Pure[Option[S]](Option.Some[S](last)))
   }
 
@@ -221,15 +222,15 @@ object AppIO {
   // Pure Trace Semantics (Enables Formal Verification of Real CLI Apps!)
   // =========================================================================
 
-  case class AppWorld(
+  export case class AppWorld(
     args: List[String],
     stdin: List[String],
     stdout: List[String]
   )
 
-  case class AppResult[A](value: A, world: AppWorld)
+  export case class AppResult[A](value: A, world: AppWorld)
 
-  def runAppIO[A](own program: AppIO[A], own world: AppWorld): AppResult[A] = {
+  export def runAppIO[A](own program: AppIO[A], own world: AppWorld): AppResult[A] = {
     program match {
       case AppIO.Pure(v) =>
         AppResult[A](v, world)
@@ -267,7 +268,7 @@ object AppIO {
   }
 
   // Monad left identity (0 axioms)
-  property appIOLeftId[A, B](x: A, f: A => AppIO[B]): bind[A, B](pure[A](x), f) === f(x) = by {
+  export property appIOLeftId[A, B](x: A, f: A => AppIO[B]): bind[A, B](pure[A](x), f) === f(x) = by {
     reflexivity
   }
 }

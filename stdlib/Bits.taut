@@ -10,9 +10,9 @@ object Bits {
   // LLVM output uses machine instructions. `@ground` keeps the definitions folded in proofs about
   // unknown numbers.
 
-  def low64(n: BigInt): BigInt = { bigIntMod(n, 18446744073709551616) }
+  export def low64(n: BigInt): BigInt = { bigIntMod(n, 18446744073709551616) }
 
-  def commonBits(steps: BigUInt, a: BigInt, b: BigInt, unit: BigInt, sum: BigInt): BigInt = {
+  export def commonBits(steps: BigUInt, a: BigInt, b: BigInt, unit: BigInt, sum: BigInt): BigInt = {
     steps match {
       case BigUInt.Zero => sum
       case BigUInt.Succ(left) =>
@@ -22,15 +22,15 @@ object Bits {
   }
 
   @ground
-  def bitAnd(a: BigInt, b: BigInt): BigInt = { commonBits(64, low64(a), low64(b), 1, 0) }
+  export def bitAnd(a: BigInt, b: BigInt): BigInt = { commonBits(64, low64(a), low64(b), 1, 0) }
 
   @ground
-  def bitOr(a: BigInt, b: BigInt): BigInt = { low64(a) + low64(b) - bitAnd(a, b) }
+  export def bitOr(a: BigInt, b: BigInt): BigInt = { low64(a) + low64(b) - bitAnd(a, b) }
 
   @ground
-  def bitXor(a: BigInt, b: BigInt): BigInt = { low64(a) + low64(b) - 2 * bitAnd(a, b) }
+  export def bitXor(a: BigInt, b: BigInt): BigInt = { low64(a) + low64(b) - 2 * bitAnd(a, b) }
 
-  def powerOfTwo(n: BigUInt): BigInt = {
+  export def powerOfTwo(n: BigUInt): BigInt = {
     n match {
       case BigUInt.Zero => 1
       case BigUInt.Succ(m) => 2 * powerOfTwo(m)
@@ -39,20 +39,20 @@ object Bits {
 
   /** Shifts out of the word are lost. Shifting by less than 0 or more than 63 places gives 0. */
   @ground
-  def shiftLeft(a: BigInt, places: BigInt): BigInt = {
+  export def shiftLeft(a: BigInt, places: BigInt): BigInt = {
     if (places < 0 || 63 < places) 0 else low64(a * powerOfTwo(bigIntToBigUInt(places)))
   }
 
   /** Fills with zeros from the left. Shifting by less than 0 or more than 63 places gives 0. */
   @ground
-  def shiftRight(a: BigInt, places: BigInt): BigInt = {
+  export def shiftRight(a: BigInt, places: BigInt): BigInt = {
     if (places < 0 || 63 < places) 0 else low64(a) / powerOfTwo(bigIntToBigUInt(places))
   }
 
-  property bitAndExample: bitAnd(12, 10) === 8z = by { refl }
-  property bitOrExample: bitOr(12, 10) === 14z = by { refl }
-  property bitXorExample: bitXor(12, 10) === 6z = by { refl }
-  property bitNotExample: bitXor(5, -1) === 18446744073709551610z = by { refl }
-  property shiftLeftExample: shiftLeft(3, 63) === 9223372036854775808z = by { refl }
-  property shiftRightExample: shiftRight(-1, 60) === 15z = by { refl }
+  export property bitAndExample: bitAnd(12, 10) === 8z = by { refl }
+  export property bitOrExample: bitOr(12, 10) === 14z = by { refl }
+  export property bitXorExample: bitXor(12, 10) === 6z = by { refl }
+  export property bitNotExample: bitXor(5, -1) === 18446744073709551610z = by { refl }
+  export property shiftLeftExample: shiftLeft(3, 63) === 9223372036854775808z = by { refl }
+  export property shiftRightExample: shiftRight(-1, 60) === 15z = by { refl }
 }

@@ -13,7 +13,7 @@ object Cookies {
   // =========================================================================
 
   /** The value of the first pair with this name among texts such as `a=1`. */
-  def cookieIn(own parts: List[String], borrow name: String): Option[String] = {
+  export def cookieIn(own parts: List[String], borrow name: String): Option[String] = {
     parts match {
       case [] => Option.None
       case part :: rest => strSplitOnce("=", part) match {
@@ -24,35 +24,35 @@ object Cookies {
   }
 
   /** The value of a cookie that the browser sent back. Upper and lower case are different in its name. */
-  def cookieOf(borrow head: HttpHead, borrow name: String): Option[String] = {
+  export def cookieOf(borrow head: HttpHead, borrow name: String): Option[String] = {
     cookieIn(strSplit(";", strJoin(";", httpHeaders(head, "cookie"))), name)
   }
 
   // Visible ASCII characters except for the quotation mark, the comma, the semicolon and the backslash.
-  def isCookieCode(code: BigInt): Bool = {
+  export def isCookieCode(code: BigInt): Bool = {
     32 < code && code < 127 && code != 34 && code != 44 && code != 59 && code != 92
   }
 
-  def isCookieValue(borrow s: String): Bool = { listAll[BigInt]((code: BigInt) => isCookieCode(code), strCodes(s)) }
+  export def isCookieValue(borrow s: String): Bool = { listAll[BigInt]((code: BigInt) => isCookieCode(code), strCodes(s)) }
 
   /** The header that stores a cookie for `seconds` seconds. Scripts cannot read the cookie, and the browser
     * does not send it with forms, images or scripts of other sites. `secure` keeps it out of connections
     * without encryption, so it should be true for https. The result is None if the name or the value has a
     * character that a cookie cannot have. `percentEncode` and `base64UrlEncode` give possible values. */
-  def setCookie(borrow name: String, borrow value: String, seconds: BigInt, secure: Bool): Option[Pair[String, String]] = {
+  export def setCookie(borrow name: String, borrow value: String, seconds: BigInt, secure: Bool): Option[Pair[String, String]] = {
     if (isToken(name) && isCookieValue(value))
       Option.Some(Pair.Mk("Set-Cookie", name ++ "=" ++ value ++ s"; Path=/; Max-Age=${seconds}; HttpOnly; SameSite=Lax" ++ (if (secure) "; Secure" else "")))
     else Option.None
   }
 
   /** The header that makes the browser forget a cookie of `setCookie`. */
-  def dropCookie(borrow name: String, secure: Bool): Option[Pair[String, String]] = { setCookie(name, "", 0, secure) }
+  export def dropCookie(borrow name: String, secure: Bool): Option[Pair[String, String]] = { setCookie(name, "", 0, secure) }
 
   // =========================================================================
   // Requests from pages of other sites
   // =========================================================================
 
-  def sameHost(borrow head: HttpHead, borrow origin: String): Bool = {
+  export def sameHost(borrow head: HttpHead, borrow origin: String): Bool = {
     strSplitOnce("://", origin) match {
       case Option.Some(Pair.Mk(_, host)) => httpHeader(head, "host") match {
         case Option.Some(here) => asciiLower(host) == asciiLower(here)
@@ -65,7 +65,7 @@ object Cookies {
   /** Whether a page of another site makes the browser send this request, so that the user may not know of
     * it. A server must refuse such a request. GET, HEAD and OPTIONS always pass, so they must not change
     * anything. Browsers say where a request comes from, and programs that say nothing pass. */
-  def isForged(borrow head: HttpHead): Bool = {
+  export def isForged(borrow head: HttpHead): Bool = {
     val harmless = head.start match {
       case HttpStart.Asks(method, _) => method == "GET" || method == "HEAD" || method == "OPTIONS"
       case HttpStart.Answers(_, _) => true
@@ -79,16 +79,16 @@ object Cookies {
     }
   }
 
-  def examplePost(own headers: List[Pair[String, String]]): HttpHead = {
+  export def examplePost(own headers: List[Pair[String, String]]): HttpHead = {
     HttpHead(HttpStart.Asks("POST", "/"), 1, Pair.Mk("host", "tasks.example:8000") :: headers)
   }
 
-  property cookieExample: cookieOf(examplePost([Pair.Mk("cookie", "a=1; id=x=y"), Pair.Mk("cookie", "id=2")]), "id") === Option.Some("x=y") = by { refl }
-  property cookieMissing: cookieOf(examplePost([Pair.Mk("cookie", "ID=1; id")]), "id") === Option.None[String] = by { refl }
-  property setCookieExample: setCookie("id", "x", 60, true) ===
+  export property cookieExample: cookieOf(examplePost([Pair.Mk("cookie", "a=1; id=x=y"), Pair.Mk("cookie", "id=2")]), "id") === Option.Some("x=y") = by { refl }
+  export property cookieMissing: cookieOf(examplePost([Pair.Mk("cookie", "ID=1; id")]), "id") === Option.None[String] = by { refl }
+  export property setCookieExample: setCookie("id", "x", 60, true) ===
     Option.Some(Pair.Mk("Set-Cookie", "id=x; Path=/; Max-Age=60; HttpOnly; SameSite=Lax; Secure")) = by { refl }
-  property setCookieRefuses: setCookie("id", "x; Domain=example.com", 60, true) === Option.None[Pair[String, String]] = by { refl }
-  property forgedExamples: map[List[Pair[String, String]], Bool]((headers: List[Pair[String, String]]) => isForged(examplePost(headers)), [
+  export property setCookieRefuses: setCookie("id", "x; Domain=example.com", 60, true) === Option.None[Pair[String, String]] = by { refl }
+  export property forgedExamples: map[List[Pair[String, String]], Bool]((headers: List[Pair[String, String]]) => isForged(examplePost(headers)), [
     [], [Pair.Mk("sec-fetch-site", "same-origin")], [Pair.Mk("sec-fetch-site", "same-site")], [Pair.Mk("sec-fetch-site", "cross-site")],
     [Pair.Mk("origin", "http://Tasks.example:8000")], [Pair.Mk("origin", "http://tasks.example")], [Pair.Mk("origin", "null")]]) ===
     [false, false, true, true, false, true, true] = by { refl }

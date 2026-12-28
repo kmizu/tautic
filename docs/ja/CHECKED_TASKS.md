@@ -3,9 +3,14 @@
 コピー先の一覧をコマンドラインで受け取る場合、コンパイル時にはファイル名も子の数も分からない。[CheckedCopies](../../examples/CheckedCopies.taut) は `parallel.map` を使って、子を一つでも起動する前に、群全体のキーと権限を照合する。
 
 ~~~tautic
+import Prelude.*
+import List.*
+import Effect.*
+import Parallel.*
+import Resources.*
 import CheckedTasks.*
 
-def copy(dest: String) = {
+def copy(dest: String): Job([Claim.Read("input.txt"), Claim.Own(dest)]) = {
   job {
     text <- load("input.txt")
     save(dest, text)
@@ -13,11 +18,11 @@ def copy(dest: String) = {
   }
 }
 
-def copies(names: List[String]) = {
+def copies(names: List[String]): Parallel[ResourceRow] = {
   parallel.map(names, limit = 2) { dest => copy(dest) }
 }
 
-def main = { withArguments(copies) }
+def main: Launch[ResourceRow] = { withArguments(copies) }
 ~~~
 
 `parallel.map` は `List[String]` の各要素に対して一つずつ子を作る。`dest => copy(dest)` は一件分の処理。空の一覧からは一つも作らない。`limit` は同時実行数で、指定範囲は1〜64。結果はリスト順に並ぶ。`withArguments` は `Args` の証拠を持つ `Launch.WithArgs` を作り、実行系から引数の一覧を受け取る。
@@ -25,9 +30,14 @@ def main = { withArguments(copies) }
 一件分の処理をその場に書くこともできる。
 
 ~~~tautic
+import Prelude.*
+import List.*
+import Effect.*
+import Parallel.*
+import Resources.*
 import CheckedTasks.*
 
-def copies(names: List[String]) = {
+def copies(names: List[String]): Parallel[ResourceRow] = {
   parallel.map(names, limit = 2) { dest =>
     do {
       text <- load("input.txt")
@@ -41,9 +51,14 @@ def copies(names: List[String]) = {
 固定個の処理と一覧を組み合わせるときは `parallel.checked` を使う。下の例では一覧のコピー先に `summary.txt` が含まれると、最後の子の読み取りと競合するため全件を拒否する。`names.map` はこの引数リストの中で子を展開する構文。最初の子の結果 `"begin"` は合流後の結果の先頭に入る。子同士の実行順は保証しない。
 
 ~~~tautic
+import Prelude.*
+import List.*
+import Effect.*
+import Parallel.*
+import Resources.*
 import CheckedTasks.*
 
-def batch(names: List[String]) = {
+def batch(names: List[String]): Parallel[ResourceRow] = {
   parallel.checked(limit = 2)(
     do { yield "begin" },
     names.map { dest =>

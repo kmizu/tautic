@@ -6,6 +6,8 @@ SQLite や zlib のような C のライブラリの関数を呼び出せます�
 object Versions {
   import Prelude.*
   import Result.*
+  import AppIO.*
+  import CTypes.*
   import Foreign.*
 
   foreign "sqlite3" type Db closed by sqlite3_close

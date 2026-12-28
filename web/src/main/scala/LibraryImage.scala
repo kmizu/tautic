@@ -62,13 +62,11 @@ private[tautic] object LibraryImage {
   private def shared[A](whole: Codec[A]): Codec[A] = {
     codec(a => written.getOrElseUpdate(a, whole.put(a)), x => known.getOrElseUpdate(x, whole.get(x)).asInstanceOf[A])
   }
-  private given mode: Codec[Ownership.Mode] = derived[Ownership.Mode]
 
   private case class Image(kernel: KernelEnv, implicits: Map[String,Int],
     ctors: Map[String,List[(String,String)]], records: Map[String,List[String]],
     simp: List[String], hints: List[String], traits: Set[String], givens: List[String], wf: List[String], excluded: Set[String],
-    loaded: Set[String], pre: Map[String,Int], post: Map[String,List[String]],
-    ownership: Map[String,Ownership.Contract], consuming: Map[String,List[Boolean]])
+    loaded: Set[String], pre: Map[String,Int], post: Map[String,List[String]])
   private val format = derived[Image]
 
   def write(e: ElabEnv): js.Any = {
@@ -77,7 +75,7 @@ private[tautic] object LibraryImage {
     written.clear()
     val data = format.put(Image(e.kernelEnv, e.implicitParamCounts, e.shortConstructors, e.recordFields,
       e.simpRules, e.hintRules, e.traits, e.givens, e.wfHints, e.noExtractNames, e.loadedModules,
-      e.contractPreconditions, e.contractPostconditions, e.ownership, e.consuming))
+      e.contractPreconditions, e.contractPostconditions))
     written.clear()
     data
   }
@@ -88,7 +86,6 @@ private[tautic] object LibraryImage {
     base.copy(kernelEnv = i.kernel, implicitParamCounts = i.implicits, shortConstructors = i.ctors,
       recordFields = i.records, simpRules = i.simp, hintRules = i.hints, traits = i.traits, givens = i.givens, wfHints = i.wf,
       noExtractNames = i.excluded, loadedModules = base.loadedModules ++ i.loaded,
-      contractPreconditions = i.pre, contractPostconditions = i.post,
-      ownership = i.ownership, consuming = i.consuming)
+      contractPreconditions = i.pre, contractPostconditions = i.post)
   }
 }

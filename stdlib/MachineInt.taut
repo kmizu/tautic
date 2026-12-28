@@ -5,75 +5,75 @@ object MachineInt {
   // Machine Integer Bounds (0 Axioms, O(1) Kernel BigInt + Farkas Verification)
   // =========================================================================
 
-  def Int32Min: BigInt = { -2_147_483_648z }
-  def Int32Max: BigInt = { 2_147_483_647z }
-  def Int32Mod: BigInt = { 4_294_967_296z }
+  export def Int32Min: BigInt = { -2_147_483_648z }
+  export def Int32Max: BigInt = { 2_147_483_647z }
+  export def Int32Mod: BigInt = { 4_294_967_296z }
 
-  def Int64Min: BigInt = { -9_223_372_036_854_775_808z }
-  def Int64Max: BigInt = { 9_223_372_036_854_775_807z }
-  def Int64Mod: BigInt = { 18_446_744_073_709_551_616z }
+  export def Int64Min: BigInt = { -9_223_372_036_854_775_808z }
+  export def Int64Max: BigInt = { 9_223_372_036_854_775_807z }
+  export def Int64Mod: BigInt = { 18_446_744_073_709_551_616z }
 
-  def UInt32Max: BigInt = { 4_294_967_295z }
-  def UInt32Mod: BigInt = { 4_294_967_296z }
+  export def UInt32Max: BigInt = { 4_294_967_295z }
+  export def UInt32Mod: BigInt = { 4_294_967_296z }
 
-  def UInt64Max: BigInt = { 18_446_744_073_709_551_615z }
-  def UInt64Mod: BigInt = { 18_446_744_073_709_551_616z }
+  export def UInt64Max: BigInt = { 18_446_744_073_709_551_615z }
+  export def UInt64Mod: BigInt = { 18_446_744_073_709_551_616z }
 
   // Range invariants (Prop — completely erased to 0 bytes at code extraction!)
-  def InInt32(x: BigInt): Prop = { (Int32Min <= x) and (x <= Int32Max) }
-  def InInt64(x: BigInt): Prop = { (Int64Min <= x) and (x <= Int64Max) }
-  def InUInt32(x: BigInt): Prop = { (0z <= x) and (x <= UInt32Max) }
-  def InUInt64(x: BigInt): Prop = { (0z <= x) and (x <= UInt64Max) }
+  export def InInt32(x: BigInt): Prop = { (Int32Min <= x) and (x <= Int32Max) }
+  export def InInt64(x: BigInt): Prop = { (Int64Min <= x) and (x <= Int64Max) }
+  export def InUInt32(x: BigInt): Prop = { (0z <= x) and (x <= UInt32Max) }
+  export def InUInt64(x: BigInt): Prop = { (0z <= x) and (x <= UInt64Max) }
 
   // =========================================================================
   // Bounded Machine Integer Types (Proof fields erase to 0 bytes!)
   // =========================================================================
 
-  case class Int32(value: BigInt, inRange: InInt32(value))
-  case class Int64(value: BigInt, inRange: InInt64(value))
-  case class UInt32(value: BigInt, inRange: InUInt32(value))
-  case class UInt64(value: BigInt, inRange: InUInt64(value))
+  export case class Int32(value: BigInt, inRange: InInt32(value))
+  export case class Int64(value: BigInt, inRange: InInt64(value))
+  export case class UInt32(value: BigInt, inRange: InUInt32(value))
+  export case class UInt64(value: BigInt, inRange: InUInt64(value))
 
   // =========================================================================
   // Int32: Constructors & Overflow-Free Arithmetic
   // =========================================================================
 
-  def i32(x: BigInt): Int32
+  export def i32(x: BigInt): Int32
     requires (InInt32(x))
     ensures (r => r.value === x) = {
     Int32(x, prove)
   }
 
-  def i32Zero: Int32 = { i32(0z) }
-  def i32One: Int32 = { i32(1z) }
-  def i32Min: Int32 = { i32(Int32Min) }
-  def i32Max: Int32 = { i32(Int32Max) }
+  export def i32Zero: Int32 = { i32(0z) }
+  export def i32One: Int32 = { i32(1z) }
+  export def i32Min: Int32 = { i32(Int32Min) }
+  export def i32Max: Int32 = { i32(Int32Max) }
 
-  def i32Add(a: Int32, b: Int32): Int32
+  export def i32Add(a: Int32, b: Int32): Int32
     requires (InInt32(a.value + b.value))
     ensures (r => r.value === a.value + b.value) = {
     Int32(a.value + b.value, prove)
   }
 
-  def i32Sub(a: Int32, b: Int32): Int32
+  export def i32Sub(a: Int32, b: Int32): Int32
     requires (InInt32(a.value - b.value))
     ensures (r => r.value === a.value - b.value) = {
     Int32(a.value - b.value, prove)
   }
 
-  def i32Mul(a: Int32, b: Int32): Int32
+  export def i32Mul(a: Int32, b: Int32): Int32
     requires (InInt32(a.value * b.value))
     ensures (r => r.value === a.value * b.value) = {
     Int32(a.value * b.value, prove)
   }
 
-  def i32Neg(a: Int32): Int32
+  export def i32Neg(a: Int32): Int32
     requires (Int32Min < a.value)
     ensures (r => r.value === -a.value) = {
     Int32(-a.value, prove)
   }
 
-  def i32Div(a: Int32, b: Int32): Int32
+  export def i32Div(a: Int32, b: Int32): Int32
     requires (b.value != 0z)
     requires (InInt32(a.value / b.value))
     ensures (r => r.value === a.value / b.value) = {
@@ -81,7 +81,7 @@ object MachineInt {
   }
 
   // Checked Int32 addition (returns Option.None on overflow, Option.Some on in-range)
-  def i32CheckedAdd(a: Int32, b: Int32): Option[Int32] = {
+  export def i32CheckedAdd(a: Int32, b: Int32): Option[Int32] = {
     val s: BigInt = a.value + b.value
     if (s < Int32Min) {
       Option.None[Int32]
@@ -95,7 +95,7 @@ object MachineInt {
   }
 
   // Saturating Int32 addition (clamps at Int32Min / Int32Max)
-  def i32SaturatingAdd(a: Int32, b: Int32): Int32 = {
+  export def i32SaturatingAdd(a: Int32, b: Int32): Int32 = {
     val s: BigInt = a.value + b.value
     if (s < Int32Min) {
       Int32(Int32Min, prove)
@@ -109,7 +109,7 @@ object MachineInt {
   }
 
   // Wrapping Int32 addition (exact two's-complement wrap-around mod 2^32, 0 axioms!)
-  def i32WrappingAdd(a: Int32, b: Int32): Int32 = {
+  export def i32WrappingAdd(a: Int32, b: Int32): Int32 = {
     val s: BigInt = a.value + b.value
     if (Int32Max < s) {
       Int32(s - Int32Mod, prove)
@@ -123,7 +123,7 @@ object MachineInt {
   }
 
   // Wrapping Int32 subtraction (exact two's-complement wrap-around mod 2^32, 0 axioms!)
-  def i32WrappingSub(a: Int32, b: Int32): Int32 = {
+  export def i32WrappingSub(a: Int32, b: Int32): Int32 = {
     val d: BigInt = a.value - b.value
     if (Int32Max < d) {
       Int32(d - Int32Mod, prove)
@@ -140,43 +140,43 @@ object MachineInt {
   // Int64: Constructors & Overflow-Free Arithmetic
   // =========================================================================
 
-  def i64(x: BigInt): Int64
+  export def i64(x: BigInt): Int64
     requires (InInt64(x))
     ensures (r => r.value === x) = {
     Int64(x, prove)
   }
 
-  def i64Zero: Int64 = { i64(0z) }
-  def i64One: Int64 = { i64(1z) }
-  def i64Min: Int64 = { i64(Int64Min) }
-  def i64Max: Int64 = { i64(Int64Max) }
+  export def i64Zero: Int64 = { i64(0z) }
+  export def i64One: Int64 = { i64(1z) }
+  export def i64Min: Int64 = { i64(Int64Min) }
+  export def i64Max: Int64 = { i64(Int64Max) }
 
-  def i64Add(a: Int64, b: Int64): Int64
+  export def i64Add(a: Int64, b: Int64): Int64
     requires (InInt64(a.value + b.value))
     ensures (r => r.value === a.value + b.value) = {
     Int64(a.value + b.value, prove)
   }
 
-  def i64Sub(a: Int64, b: Int64): Int64
+  export def i64Sub(a: Int64, b: Int64): Int64
     requires (InInt64(a.value - b.value))
     ensures (r => r.value === a.value - b.value) = {
     Int64(a.value - b.value, prove)
   }
 
-  def i64Mul(a: Int64, b: Int64): Int64
+  export def i64Mul(a: Int64, b: Int64): Int64
     requires (InInt64(a.value * b.value))
     ensures (r => r.value === a.value * b.value) = {
     Int64(a.value * b.value, prove)
   }
 
-  def i64Div(a: Int64, b: Int64): Int64
+  export def i64Div(a: Int64, b: Int64): Int64
     requires (b.value != 0z)
     requires (InInt64(a.value / b.value))
     ensures (r => r.value === a.value / b.value) = {
     Int64(a.value / b.value, prove)
   }
 
-  def i64CheckedAdd(a: Int64, b: Int64): Option[Int64] = {
+  export def i64CheckedAdd(a: Int64, b: Int64): Option[Int64] = {
     val s: BigInt = a.value + b.value
     if (s < Int64Min) {
       Option.None[Int64]
@@ -189,7 +189,7 @@ object MachineInt {
     }
   }
 
-  def i64SaturatingAdd(a: Int64, b: Int64): Int64 = {
+  export def i64SaturatingAdd(a: Int64, b: Int64): Int64 = {
     val s: BigInt = a.value + b.value
     if (s < Int64Min) {
       Int64(Int64Min, prove)
@@ -202,7 +202,7 @@ object MachineInt {
     }
   }
 
-  def i64WrappingAdd(a: Int64, b: Int64): Int64 = {
+  export def i64WrappingAdd(a: Int64, b: Int64): Int64 = {
     val s: BigInt = a.value + b.value
     if (Int64Max < s) {
       Int64(s - Int64Mod, prove)
@@ -219,25 +219,25 @@ object MachineInt {
   // UInt32 & UInt64: Unsigned Machine Integers
   // =========================================================================
 
-  def u32(x: BigInt): UInt32
+  export def u32(x: BigInt): UInt32
     requires (InUInt32(x))
     ensures (r => r.value === x) = {
     UInt32(x, prove)
   }
 
-  def u32Add(a: UInt32, b: UInt32): UInt32
+  export def u32Add(a: UInt32, b: UInt32): UInt32
     requires (InUInt32(a.value + b.value))
     ensures (r => r.value === a.value + b.value) = {
     UInt32(a.value + b.value, prove)
   }
 
-  def u32Sub(a: UInt32, b: UInt32): UInt32
+  export def u32Sub(a: UInt32, b: UInt32): UInt32
     requires (b.value <= a.value)
     ensures (r => r.value === a.value - b.value) = {
     UInt32(a.value - b.value, prove)
   }
 
-  def u32WrappingAdd(a: UInt32, b: UInt32): UInt32 = {
+  export def u32WrappingAdd(a: UInt32, b: UInt32): UInt32 = {
     val s: BigInt = a.value + b.value
     if (UInt32Max < s) {
       UInt32(s - UInt32Mod, prove)
@@ -246,19 +246,19 @@ object MachineInt {
     }
   }
 
-  def u64(x: BigInt): UInt64
+  export def u64(x: BigInt): UInt64
     requires (InUInt64(x))
     ensures (r => r.value === x) = {
     UInt64(x, prove)
   }
 
-  def u64Add(a: UInt64, b: UInt64): UInt64
+  export def u64Add(a: UInt64, b: UInt64): UInt64
     requires (InUInt64(a.value + b.value))
     ensures (r => r.value === a.value + b.value) = {
     UInt64(a.value + b.value, prove)
   }
 
-  def u64Sub(a: UInt64, b: UInt64): UInt64
+  export def u64Sub(a: UInt64, b: UInt64): UInt64
     requires (b.value <= a.value)
     ensures (r => r.value === a.value - b.value) = {
     UInt64(a.value - b.value, prove)
@@ -268,28 +268,28 @@ object MachineInt {
   // Safe Width Conversions (Widening is always free; Narrowing is checked!)
   // =========================================================================
 
-  def i32ToI64(x: Int32): Int64
+  export def i32ToI64(x: Int32): Int64
     ensures (r => r.value === x.value) = {
     Int64(x.value, prove)
   }
 
-  def u32ToI64(x: UInt32): Int64
+  export def u32ToI64(x: UInt32): Int64
     ensures (r => r.value === x.value) = {
     Int64(x.value, prove)
   }
 
-  def u32ToU64(x: UInt32): UInt64
+  export def u32ToU64(x: UInt32): UInt64
     ensures (r => r.value === x.value) = {
     UInt64(x.value, prove)
   }
 
-  def i64ToI32(x: Int64): Int32
+  export def i64ToI32(x: Int64): Int32
     requires (InInt32(x.value))
     ensures (r => r.value === x.value) = {
     Int32(x.value, prove)
   }
 
-  def i64TryToI32(x: Int64): Option[Int32] = {
+  export def i64TryToI32(x: Int64): Option[Int32] = {
     if (x.value < Int32Min) {
       Option.None[Int32]
     } else {
@@ -306,69 +306,69 @@ object MachineInt {
   // (100% Axiom-Free, Linear Farkas-Decidable Bounds, 0-Byte Proof Erasure)
   // =========================================================================
 
-  def Int8Min: BigInt = { -128z }
-  def Int8Max: BigInt = { 127z }
-  def UInt8Max: BigInt = { 255z }
+  export def Int8Min: BigInt = { -128z }
+  export def Int8Max: BigInt = { 127z }
+  export def UInt8Max: BigInt = { 255z }
 
-  def Int16Min: BigInt = { -32_768z }
-  def Int16Max: BigInt = { 32_767z }
-  def Int16Mod: BigInt = { 65_536z }
-  def UInt16Max: BigInt = { 65_535z }
+  export def Int16Min: BigInt = { -32_768z }
+  export def Int16Max: BigInt = { 32_767z }
+  export def Int16Mod: BigInt = { 65_536z }
+  export def UInt16Max: BigInt = { 65_535z }
 
-  def InInt8(x: BigInt): Prop = { (Int8Min <= x) and (x <= Int8Max) }
-  def InUInt8(x: BigInt): Prop = { (0z <= x) and (x <= UInt8Max) }
-  def InInt16(x: BigInt): Prop = { (Int16Min <= x) and (x <= Int16Max) }
-  def InUInt16(x: BigInt): Prop = { (0z <= x) and (x <= UInt16Max) }
+  export def InInt8(x: BigInt): Prop = { (Int8Min <= x) and (x <= Int8Max) }
+  export def InUInt8(x: BigInt): Prop = { (0z <= x) and (x <= UInt8Max) }
+  export def InInt16(x: BigInt): Prop = { (Int16Min <= x) and (x <= Int16Max) }
+  export def InUInt16(x: BigInt): Prop = { (0z <= x) and (x <= UInt16Max) }
 
-  case class Int8(value: BigInt, inRange: InInt8(value))
-  case class UInt8(value: BigInt, inRange: InUInt8(value))
-  case class Int16(value: BigInt, inRange: InInt16(value))
-  case class UInt16(value: BigInt, inRange: InUInt16(value))
+  export case class Int8(value: BigInt, inRange: InInt8(value))
+  export case class UInt8(value: BigInt, inRange: InUInt8(value))
+  export case class Int16(value: BigInt, inRange: InInt16(value))
+  export case class UInt16(value: BigInt, inRange: InUInt16(value))
 
   // Standard signed machine integer type aliases (`SInt8`, `SInt16`, `SInt32`, `SInt64`)
-  def SInt8: Type = { Int8 }
-  def SInt16: Type = { Int16 }
-  def SInt32: Type = { Int32 }
-  def SInt64: Type = { Int64 }
+  export def SInt8: Type = { Int8 }
+  export def SInt16: Type = { Int16 }
+  export def SInt32: Type = { Int32 }
+  export def SInt64: Type = { Int64 }
 
-  def s8(x: BigInt): SInt8
+  export def s8(x: BigInt): SInt8
     requires (InInt8(x))
     ensures (r => r.value === x) = { Int8(x, prove) }
 
-  def u8(x: BigInt): UInt8
+  export def u8(x: BigInt): UInt8
     requires (InUInt8(x))
     ensures (r => r.value === x) = { UInt8(x, prove) }
 
-  def s16(x: BigInt): SInt16
+  export def s16(x: BigInt): SInt16
     requires (InInt16(x))
     ensures (r => r.value === x) = { Int16(x, prove) }
 
-  def u16(x: BigInt): UInt16
+  export def u16(x: BigInt): UInt16
     requires (InUInt16(x))
     ensures (r => r.value === x) = { UInt16(x, prove) }
 
-  def s32(x: BigInt): SInt32
+  export def s32(x: BigInt): SInt32
     requires (InInt32(x))
     ensures (r => r.value === x) = { Int32(x, prove) }
 
-  def s64(x: BigInt): SInt64
+  export def s64(x: BigInt): SInt64
     requires (InInt64(x))
     ensures (r => r.value === x) = { Int64(x, prove) }
 
   // SInt16 overflow-free, checked, saturating, and wrapping operations
-  def s16Add(a: SInt16, b: SInt16): SInt16
+  export def s16Add(a: SInt16, b: SInt16): SInt16
     requires (InInt16(a.value + b.value))
     ensures (r => r.value === a.value + b.value) = { Int16(a.value + b.value, prove) }
 
-  def s16Sub(a: SInt16, b: SInt16): SInt16
+  export def s16Sub(a: SInt16, b: SInt16): SInt16
     requires (InInt16(a.value - b.value))
     ensures (r => r.value === a.value - b.value) = { Int16(a.value - b.value, prove) }
 
-  def s16Mul(a: SInt16, b: SInt16): SInt16
+  export def s16Mul(a: SInt16, b: SInt16): SInt16
     requires (InInt16(a.value * b.value))
     ensures (r => r.value === a.value * b.value) = { Int16(a.value * b.value, prove) }
 
-  def s16CheckedAdd(a: SInt16, b: SInt16): Option[SInt16] = {
+  export def s16CheckedAdd(a: SInt16, b: SInt16): Option[SInt16] = {
     val sum: BigInt = a.value + b.value
     if (sum < Int16Min) {
       Option.None[SInt16]
@@ -379,7 +379,7 @@ object MachineInt {
     }
   }
 
-  def s16SaturatingAdd(a: SInt16, b: SInt16): SInt16 = {
+  export def s16SaturatingAdd(a: SInt16, b: SInt16): SInt16 = {
     val sum: BigInt = a.value + b.value
     if (sum < Int16Min) {
       Int16(Int16Min, prove)
@@ -390,7 +390,7 @@ object MachineInt {
     }
   }
 
-  def s16WrappingAdd(a: SInt16, b: SInt16): SInt16 = {
+  export def s16WrappingAdd(a: SInt16, b: SInt16): SInt16 = {
     a match {
       case Int16.Mk(av, ha) =>
         b match {
@@ -409,56 +409,56 @@ object MachineInt {
   }
 
   // SInt32 / SInt64 convenience wrappers
-  def s32Add(a: SInt32, b: SInt32): SInt32
+  export def s32Add(a: SInt32, b: SInt32): SInt32
     requires (InInt32(a.value + b.value))
     ensures (r => r.value === a.value + b.value) = { Int32(a.value + b.value, prove) }
 
-  def s32Sub(a: SInt32, b: SInt32): SInt32
+  export def s32Sub(a: SInt32, b: SInt32): SInt32
     requires (InInt32(a.value - b.value))
     ensures (r => r.value === a.value - b.value) = { Int32(a.value - b.value, prove) }
 
-  def s64Add(a: SInt64, b: SInt64): SInt64
+  export def s64Add(a: SInt64, b: SInt64): SInt64
     requires (InInt64(a.value + b.value))
     ensures (r => r.value === a.value + b.value) = { Int64(a.value + b.value, prove) }
 
-  def s64Sub(a: SInt64, b: SInt64): SInt64
+  export def s64Sub(a: SInt64, b: SInt64): SInt64
     requires (InInt64(a.value - b.value))
     ensures (r => r.value === a.value - b.value) = { Int64(a.value - b.value, prove) }
 
   // Safe width conversions across SInt8 / SInt16 / SInt32 / SInt64
-  def s8ToS16(x: SInt8): SInt16
+  export def s8ToS16(x: SInt8): SInt16
     ensures (r => r.value === x.value) = {
     x match {
       case Int8.Mk(v, h) => Int16(v, prove)
     }
   }
 
-  def s16ToS32(x: SInt16): SInt32
+  export def s16ToS32(x: SInt16): SInt32
     ensures (r => r.value === x.value) = {
     x match {
       case Int16.Mk(v, h) => Int32(v, prove)
     }
   }
 
-  def u16ToS32(x: UInt16): SInt32
+  export def u16ToS32(x: UInt16): SInt32
     ensures (r => r.value === x.value) = {
     x match {
       case UInt16.Mk(v, h) => Int32(v, prove)
     }
   }
 
-  def s32ToS64(x: SInt32): SInt64
+  export def s32ToS64(x: SInt32): SInt64
     ensures (r => r.value === x.value) = {
     x match {
       case Int32.Mk(v, h) => Int64(v, prove)
     }
   }
 
-  def s32ToS16(x: SInt32): SInt16
+  export def s32ToS16(x: SInt32): SInt16
     requires (InInt16(x.value))
     ensures (r => r.value === x.value) = { Int16(x.value, prove) }
 
-  def s32TryToS16(x: SInt32): Option[SInt16] = {
+  export def s32TryToS16(x: SInt32): Option[SInt16] = {
     if (x.value < Int16Min) {
       Option.None[SInt16]
     } else if (Int16Max < x.value) {

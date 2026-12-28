@@ -2,35 +2,22 @@ object LogPeaks {
   import Pooled.*
   import Nested.*
   import CheckedTasks.*
+  import Effect.*
+  import List.*
+  import Resources.*
+  import Prelude.*
+  import Parallel.*
 
-  @borrowed(a, b)
-  def difference(a: String, b: String): BigInt = { strToBigInt(a) - strToBigInt(b) }
+  def difference(borrow a: String, borrow b: String): BigInt = { strToBigInt(a) - strToBigInt(b) }
 
-  def higher(own a: String, own b: String, observes compare: (String, String) => BigInt): String = {
-    val delta = compare(borrow(a), borrow(b))
-    if (delta < 0z) {
-      discard(a)
-      release(b)
-    } else {
-      discard(b)
-      release(a)
-    }
+  def higher(own a: String, own b: String, once compare: (String, String) => BigInt): String = {
+    if (compare(a, b) < 0z) b
+    else a
   }
 
-  @owned(a, b)
-  def maxCount(a: String, b: String): String = { higher(move(a), move(b), difference) }
+  def peakCount(own now: String, own prev: String): String = { higher(now, prev, difference) }
 
-  def combine[A](own a: A, own b: A, takes merge: (A, A) => A): A = {
-    merge(move(a), move(b))
-  }
-
-  def peakCount(now: String, prev: String): String = {
-    own (a = now, b = prev) {
-      combine[String](move(a), move(b), maxCount)
-    }
-  }
-
-  def countErrors(path: String): () => Eff[ResourceRow, String] = {
+  def countErrors(borrow path: String): () => Eff[ResourceRow, String] = {
     () => do {
       val file = path.clone
       count <- foldLines(file.clone, "0") { (acc, line) =>
@@ -44,7 +31,7 @@ object LogPeaks {
     }
   }
 
-  def report(service: String, budget: String, xs: List[String]): Eff[ResourceRow, Unit] = {
+  def report(borrow service: String, borrow budget: String, borrow xs: List[String]): Eff[ResourceRow, Unit] = {
     xs match {
       case [] => raise[ResourceRow, Unit]("missing current log")
       case now :: rest => rest match {
@@ -59,7 +46,7 @@ object LogPeaks {
     }
   }
 
-  def logs(service: String, budget: String): Parallel[ResourceRow] = {
+  def logs(own service: String, own budget: String): Parallel[ResourceRow] = {
     parallel.group(limit = 2, onComplete = r => r match {
       case Either.Left(err) => raise[ResourceRow, Unit](err)
       case Either.Right(xs) => report(service, budget, xs)
@@ -67,7 +54,7 @@ object LogPeaks {
   }
 
   // Baseline: the same files and checks, one outer worker per service.
-  def byService(service: String, budget: String): () => Eff[ResourceRow, String] = {
+  def byService(borrow service: String, borrow budget: String): () => Eff[ResourceRow, String] = {
     () => do {
       val name = service.clone
       done <- nested[ResourceRow](logs(service.clone, budget.clone))
@@ -75,14 +62,14 @@ object LogPeaks {
     }
   }
 
-  def baseline = {
+  def baseline: Parallel[ResourceRow] = {
     parallel.group(limit = 4, onComplete = r => r match {
       case Either.Left(err) => raise[ResourceRow, Unit](err)
       case Either.Right(_) => pure[ResourceRow, Unit](())
     })(byService("api", "1"), byService("billing", "0"))
   }
 
-  def services(args: List[String]): Option[List[Parallel[ResourceRow]]] = {
+  def services(own args: List[String]): Option[List[Parallel[ResourceRow]]] = {
     args match {
       case [] => Option.Some[List[Parallel[ResourceRow]]]([])
       case name :: rest => rest match {
@@ -99,9 +86,9 @@ object LogPeaks {
     }
   }
 
-  def demo = { parallel.pooled(limit = 4)(logs("api", "1"), logs("billing", "0")) }
+  def demo: Parallel[ResourceRow] = { parallel.pooled(limit = 4)(logs("api", "1"), logs("billing", "0")) }
 
-  def build(args: List[String]): Parallel[ResourceRow] = {
+  def build(own args: List[String]): Parallel[ResourceRow] = {
     args match {
       case [] => demo
       case _ :: _ => services(args) match {
@@ -112,9 +99,9 @@ object LogPeaks {
     }
   }
 
-  def main = { withArguments(build) }
+  def main: Launch[ResourceRow] = { withArguments(build) }
 
-  def sample = {
+  def sample: EffWorld = {
     EffWorld([], [], [], [FileEntry("api.log", "INFO"),
       FileEntry("api.log.1", "ERROR 500\nERROR timeout"), FileEntry("billing.log", "INFO"),
       FileEntry("billing.log.1", "ok")])

@@ -4,26 +4,26 @@ object BigUInt {
   /** A whole number that is never negative, of any size. `2 - 5` is `0`. For a proof, each number is
     * `Zero` or the successor `Succ(n)` of a number `n`, that is, `n + 1`. A running program computes
     * with integers as `BigInt` does. */
-  enum BigUInt: Type {
+  export enum BigUInt: Type {
     case Zero
     case Succ(pred: BigUInt)
   }
 
-  def add(left: BigUInt, right: BigUInt): BigUInt = {
+  export def add(borrow left: BigUInt, own right: BigUInt): BigUInt = {
     left match {
       case BigUInt.Zero => right
       case BigUInt.Succ(predLeft) => BigUInt.Succ(add(predLeft, right))
     }
   }
 
-  def mul(left: BigUInt, right: BigUInt): BigUInt = {
+  export def mul(borrow left: BigUInt, borrow right: BigUInt): BigUInt = {
     left match {
       case BigUInt.Zero => BigUInt.Zero
       case BigUInt.Succ(predLeft) => add(right, mul(predLeft, right))
     }
   }
 
-  def sub(left: BigUInt, right: BigUInt): BigUInt = {
+  export def sub(own left: BigUInt, borrow right: BigUInt): BigUInt = {
     left match {
       case BigUInt.Zero => BigUInt.Zero
       case BigUInt.Succ(predLeft) =>
@@ -34,7 +34,7 @@ object BigUInt {
     }
   }
 
-  def beq(left: BigUInt, right: BigUInt): Bool = {
+  export def beq(borrow left: BigUInt, borrow right: BigUInt): Bool = {
     left match {
       case BigUInt.Zero =>
         right match {
@@ -49,7 +49,7 @@ object BigUInt {
     }
   }
 
-  def ble(left: BigUInt, right: BigUInt): Bool = {
+  export def ble(borrow left: BigUInt, borrow right: BigUInt): Bool = {
     left match {
       case BigUInt.Zero => Bool.True
       case BigUInt.Succ(predLeft) =>
@@ -60,12 +60,12 @@ object BigUInt {
     }
   }
 
-  def blt(left: BigUInt, right: BigUInt): Bool = {
+  export def blt(own left: BigUInt, borrow right: BigUInt): Bool = {
     ble(BigUInt.Succ(left), right)
   }
 
   // Inductive less-than-or-equal proposition (erased at code extraction!)
-  enum Le(lower: BigUInt, upper: BigUInt): Prop {
+  export enum Le(lower: BigUInt, upper: BigUInt): Prop {
     case Refl(value: BigUInt): Le(value, value)
     case Step(lower: BigUInt, upper: BigUInt, prev: Le(lower, upper)): Le(lower, BigUInt.Succ(upper))
   }
@@ -75,12 +75,12 @@ object BigUInt {
   // =========================================================================
 
   @simp
-  property addZeroLeft(value: BigUInt): 0 + value === value = by {
+  export property addZeroLeft(value: BigUInt): 0 + value === value = by {
     refl
   }
 
   @simp
-  property addZeroRight(value: BigUInt): value + 0 === value = by {
+  export property addZeroRight(value: BigUInt): value + 0 === value = by {
     induction(value) {
       case Zero => { refl }
       case Succ(pred, ih) => {
@@ -92,7 +92,7 @@ object BigUInt {
   }
 
   @simp
-  property addSuccRight(left: BigUInt, right: BigUInt): left + BigUInt.Succ(right) === BigUInt.Succ(left + right) = by {
+  export property addSuccRight(left: BigUInt, right: BigUInt): left + BigUInt.Succ(right) === BigUInt.Succ(left + right) = by {
     induction(left) {
       case Zero => { refl }
       case Succ(predLeft, ih) => {
@@ -103,7 +103,7 @@ object BigUInt {
     }
   }
 
-  property addComm(left: BigUInt, right: BigUInt): left + right === right + left = by {
+  export property addComm(left: BigUInt, right: BigUInt): left + right === right + left = by {
     induction(left) {
       case Zero => {
         simp
@@ -116,7 +116,7 @@ object BigUInt {
     }
   }
 
-  property addAssoc(first: BigUInt, second: BigUInt, third: BigUInt): (first + second) + third === first + (second + third) = by {
+  export property addAssoc(first: BigUInt, second: BigUInt, third: BigUInt): (first + second) + third === first + (second + third) = by {
     induction(first) {
       case Zero => { refl }
       case Succ(predFirst, ih) => {
@@ -132,12 +132,12 @@ object BigUInt {
   // =========================================================================
 
   @simp
-  property mulZeroLeft(value: BigUInt): 0 * value === 0 = by {
+  export property mulZeroLeft(value: BigUInt): 0 * value === 0 = by {
     refl
   }
 
   @simp
-  property mulZeroRight(value: BigUInt): value * 0 === 0 = by {
+  export property mulZeroRight(value: BigUInt): value * 0 === 0 = by {
     induction(value) {
       case Zero => { refl }
       case Succ(pred, ih) => {
@@ -148,12 +148,12 @@ object BigUInt {
   }
 
   @simp
-  property mulOneLeft(value: BigUInt): 1 * value === value = by {
+  export property mulOneLeft(value: BigUInt): 1 * value === value = by {
     simp
   }
 
   @simp
-  property mulOneRight(value: BigUInt): value * 1 === value = by {
+  export property mulOneRight(value: BigUInt): value * 1 === value = by {
     induction(value) {
       case Zero => { refl }
       case Succ(pred, ih) => {
@@ -164,7 +164,7 @@ object BigUInt {
     }
   }
 
-  property mulSuccRight(left: BigUInt, right: BigUInt): left * BigUInt.Succ(right) === left + (left * right) = by {
+  export property mulSuccRight(left: BigUInt, right: BigUInt): left * BigUInt.Succ(right) === left + (left * right) = by {
     induction(left) {
       case Zero => { refl }
       case Succ(predLeft, ih) => {
@@ -178,7 +178,7 @@ object BigUInt {
     }
   }
 
-  property mulComm(left: BigUInt, right: BigUInt): left * right === right * left = by {
+  export property mulComm(left: BigUInt, right: BigUInt): left * right === right * left = by {
     induction(left) {
       case Zero => {
         simp
@@ -192,7 +192,7 @@ object BigUInt {
     }
   }
 
-  property mulDistribRight(first: BigUInt, second: BigUInt, factor: BigUInt): (first + second) * factor === (first * factor) + (second * factor) = by {
+  export property mulDistribRight(first: BigUInt, second: BigUInt, factor: BigUInt): (first + second) * factor === (first * factor) + (second * factor) = by {
     induction(first) {
       case Zero => { refl }
       case Succ(predFirst, ih) => {
@@ -204,7 +204,7 @@ object BigUInt {
     }
   }
 
-  property mulAssoc(first: BigUInt, second: BigUInt, third: BigUInt): (first * second) * third === first * (second * third) = by {
+  export property mulAssoc(first: BigUInt, second: BigUInt, third: BigUInt): (first * second) * third === first * (second * third) = by {
     induction(first) {
       case Zero => { refl }
       case Succ(predFirst, ih) => {
@@ -221,7 +221,7 @@ object BigUInt {
   // =========================================================================
 
   @simp
-  property beqRefl(value: BigUInt): beq(value, value) === true = by {
+  export property beqRefl(value: BigUInt): beq(value, value) === true = by {
     induction(value) {
       case Zero => { refl }
       case Succ(pred, ih) => {
@@ -232,7 +232,7 @@ object BigUInt {
   }
 
   @simp
-  property bleRefl(value: BigUInt): ble(value, value) === true = by {
+  export property bleRefl(value: BigUInt): ble(value, value) === true = by {
     induction(value) {
       case Zero => { refl }
       case Succ(pred, ih) => {
@@ -242,17 +242,17 @@ object BigUInt {
     }
   }
 
-  property zeroNotSucc(value: BigUInt): BigUInt.Zero !== BigUInt.Succ(value) = by {
+  export property zeroNotSucc(value: BigUInt): BigUInt.Zero !== BigUInt.Succ(value) = by {
     intro(eqProof)
     discriminate(eqProof)
   }
 
-  property succInjective(left: BigUInt, right: BigUInt, eqProof: BigUInt.Succ(left) === BigUInt.Succ(right)): left === right = by {
+  export property succInjective(left: BigUInt, right: BigUInt, eqProof: BigUInt.Succ(left) === BigUInt.Succ(right)): left === right = by {
     injection(eqProof, innerEq)
     exact(innerEq)
   }
 
-  property bleTotal(left: BigUInt): forall (right: BigUInt) => (ble(left, right) === true) or (ble(right, left) === true) = by {
+  export property bleTotal(left: BigUInt): forall (right: BigUInt) => (ble(left, right) === true) or (ble(right, left) === true) = by {
     induction(left) {
       case Zero => {
         intro(right)
@@ -275,7 +275,7 @@ object BigUInt {
     }
   }
 
-  property bleFalseToTrue(left: BigUInt): forall (right: BigUInt) => (ble(left, right) === false) => (ble(right, left) === true) = by {
+  export property bleFalseToTrue(left: BigUInt): forall (right: BigUInt) => (ble(left, right) === false) => (ble(right, left) === true) = by {
     induction(left) {
       case Zero => {
         intro(right)
@@ -299,7 +299,7 @@ object BigUInt {
     }
   }
 
-  property zeroLe(upper: BigUInt): Le(0, upper) = by {
+  export property zeroLe(upper: BigUInt): Le(0, upper) = by {
     induction(upper) {
       case Zero => {
         exact(Le.Refl(0))
@@ -315,7 +315,7 @@ object BigUInt {
   // (100% Axiom-Free — Foundation for `omega` and Practical Proofs)
   // =========================================================================
 
-  property addCancelLeft(offset: BigUInt): forall (left: BigUInt, right: BigUInt) => (offset + left === offset + right) => (left === right) = by {
+  export property addCancelLeft(offset: BigUInt): forall (left: BigUInt, right: BigUInt) => (offset + left === offset + right) => (left === right) = by {
     induction(offset) {
       case Zero => {
         intros(left, right, eqProof)
@@ -329,7 +329,7 @@ object BigUInt {
     }
   }
 
-  property addCancelRight(left: BigUInt, right: BigUInt, offset: BigUInt, eqProof: left + offset === right + offset): left === right = by {
+  export property addCancelRight(left: BigUInt, right: BigUInt, offset: BigUInt, eqProof: left + offset === right + offset): left === right = by {
     have(swapped: offset + left === offset + right) {
       rewrite(addComm(offset, left))
       rewrite(addComm(offset, right))
@@ -338,7 +338,7 @@ object BigUInt {
     exact(addCancelLeft(offset, left, right, swapped))
   }
 
-  property beqToEq(left: BigUInt): forall (right: BigUInt) => (beq(left, right) === true) => (left === right) = by {
+  export property beqToEq(left: BigUInt): forall (right: BigUInt) => (beq(left, right) === true) => (left === right) = by {
     induction(left) {
       case Zero => {
         intro(right)
@@ -370,12 +370,12 @@ object BigUInt {
     }
   }
 
-  property eqToBeq(left: BigUInt, right: BigUInt, eqProof: left === right): beq(left, right) === true = by {
+  export property eqToBeq(left: BigUInt, right: BigUInt, eqProof: left === right): beq(left, right) === true = by {
     rewrite(eqProof)
     exact(beqRefl(right))
   }
 
-  property bleStepRightBigUInt(lower: BigUInt): forall (upper: BigUInt) => (ble(lower, upper) === true) => (ble(lower, BigUInt.Succ(upper)) === true) = by {
+  export property bleStepRightBigUInt(lower: BigUInt): forall (upper: BigUInt) => (ble(lower, upper) === true) => (ble(lower, BigUInt.Succ(upper)) === true) = by {
     induction(lower) {
       case Zero => {
         intros(upper, _)
@@ -397,7 +397,7 @@ object BigUInt {
     }
   }
 
-  property bleTransBigUInt(first: BigUInt):
+  export property bleTransBigUInt(first: BigUInt):
     forall (second: BigUInt, third: BigUInt) =>
       (ble(first, second) === true) => (ble(second, third) === true) => (ble(first, third) === true) = by {
     induction(first) {
@@ -429,7 +429,7 @@ object BigUInt {
     }
   }
 
-  property bleAntisymBigUInt(left: BigUInt):
+  export property bleAntisymBigUInt(left: BigUInt):
     forall (right: BigUInt) => (ble(left, right) === true) => (ble(right, left) === true) => (left === right) = by {
     induction(left) {
       case Zero => {
@@ -462,29 +462,29 @@ object BigUInt {
     }
   }
 
-  property leRefl(value: BigUInt): Le(value, value) = by {
+  export property leRefl(value: BigUInt): Le(value, value) = by {
     exact(Le.Refl(value))
   }
 
-  property leStepRight(lower: BigUInt, upper: BigUInt, leProof: Le(lower, upper)): Le(lower, BigUInt.Succ(upper)) = by {
+  export property leStepRight(lower: BigUInt, upper: BigUInt, leProof: Le(lower, upper)): Le(lower, BigUInt.Succ(upper)) = by {
     exact(Le.Step(lower, upper, leProof))
   }
 
-  def leSuccMono(lower: BigUInt, upper: BigUInt, leProof: Le(lower, upper)): Le(BigUInt.Succ(lower), BigUInt.Succ(upper)) = {
+  export def leSuccMono(lower: BigUInt, upper: BigUInt, leProof: Le(lower, upper)): Le(BigUInt.Succ(lower), BigUInt.Succ(upper)) = {
     leProof match returning (a: BigUInt, b: BigUInt, _: Le(a, b)) => Le(BigUInt.Succ(a), BigUInt.Succ(b)) {
       case Le.Refl(v) => Le.Refl(BigUInt.Succ(v))
       case Le.Step(a, b, prev) => Le.Step(BigUInt.Succ(a), BigUInt.Succ(b), leSuccMono(a, b, prev))
     }
   }
 
-  def leToBle(lower: BigUInt, upper: BigUInt, leProof: Le(lower, upper)): ble(lower, upper) === true = {
+  export def leToBle(lower: BigUInt, upper: BigUInt, leProof: Le(lower, upper)): ble(lower, upper) === true = {
     leProof match returning (a: BigUInt, b: BigUInt, _: Le(a, b)) => ble(a, b) === true {
       case Le.Refl(v) => bleRefl(v)
       case Le.Step(a, b, prev) => bleStepRightBigUInt(a, b, leToBle(a, b, prev))
     }
   }
 
-  property bleToLe(left: BigUInt): forall (right: BigUInt) => (ble(left, right) === true) => Le(left, right) = by {
+  export property bleToLe(left: BigUInt): forall (right: BigUInt) => (ble(left, right) === true) => Le(left, right) = by {
     induction(left) {
       case Zero => {
         intros(right, _)
@@ -506,11 +506,11 @@ object BigUInt {
     }
   }
 
-  property leSuccInv(lower: BigUInt, upper: BigUInt, leProof: Le(BigUInt.Succ(lower), BigUInt.Succ(upper))): Le(lower, upper) = by {
+  export property leSuccInv(lower: BigUInt, upper: BigUInt, leProof: Le(BigUInt.Succ(lower), BigUInt.Succ(upper))): Le(lower, upper) = by {
     exact(bleToLe(lower, upper, leToBle(BigUInt.Succ(lower), BigUInt.Succ(upper), leProof)))
   }
 
-  property leSuccDown(lower: BigUInt, upper: BigUInt, leProof: Le(BigUInt.Succ(lower), upper)): Le(lower, upper) = by {
+  export property leSuccDown(lower: BigUInt, upper: BigUInt, leProof: Le(BigUInt.Succ(lower), upper)): Le(lower, upper) = by {
     have(b1: ble(lower, BigUInt.Succ(lower)) === true) {
       exact(bleStepRightBigUInt(lower, lower, bleRefl(lower)))
     }
@@ -520,26 +520,26 @@ object BigUInt {
     exact(bleToLe(lower, upper, bleTransBigUInt(lower, BigUInt.Succ(lower), upper, b1, b2)))
   }
 
-  property leTrans(first: BigUInt, second: BigUInt, third: BigUInt, h1: Le(first, second), h2: Le(second, third)): Le(first, third) = by {
+  export property leTrans(first: BigUInt, second: BigUInt, third: BigUInt, h1: Le(first, second), h2: Le(second, third)): Le(first, third) = by {
     exact(bleToLe(first, third, bleTransBigUInt(first, second, third, leToBle(first, second, h1), leToBle(second, third, h2))))
   }
 
-  property leAntisym(left: BigUInt, right: BigUInt, h1: Le(left, right), h2: Le(right, left)): left === right = by {
+  export property leAntisym(left: BigUInt, right: BigUInt, h1: Le(left, right), h2: Le(right, left)): left === right = by {
     exact(bleAntisymBigUInt(left, right, leToBle(left, right, h1), leToBle(right, left, h2)))
   }
 
-  property leZeroEq(value: BigUInt, leProof: Le(value, 0)): value === 0 = by {
+  export property leZeroEq(value: BigUInt, leProof: Le(value, 0)): value === 0 = by {
     exact(leAntisym(value, 0, leProof, zeroLe(value)))
   }
 
-  property leSuccZeroFalse(value: BigUInt, leProof: Le(BigUInt.Succ(value), 0)): False = by {
+  export property leSuccZeroFalse(value: BigUInt, leProof: Le(BigUInt.Succ(value), 0)): False = by {
     have(b: ble(BigUInt.Succ(value), 0) === true) {
       exact(leToBle(BigUInt.Succ(value), 0, leProof))
     }
     discriminate(b)
   }
 
-  property leSuccSelfFalse(value: BigUInt): Le(BigUInt.Succ(value), value) => False = by {
+  export property leSuccSelfFalse(value: BigUInt): Le(BigUInt.Succ(value), value) => False = by {
     induction(value) {
       case Zero => {
         intro(h)
@@ -552,7 +552,7 @@ object BigUInt {
     }
   }
 
-  property leAddLeft(offset: BigUInt): forall (lower: BigUInt, upper: BigUInt) => Le(lower, upper) => Le(offset + lower, offset + upper) = by {
+  export property leAddLeft(offset: BigUInt): forall (lower: BigUInt, upper: BigUInt) => Le(lower, upper) => Le(offset + lower, offset + upper) = by {
     induction(offset) {
       case Zero => {
         intros(lower, upper, h)
@@ -565,17 +565,17 @@ object BigUInt {
     }
   }
 
-  property leAddRight(lower: BigUInt, upper: BigUInt, offset: BigUInt, h: Le(lower, upper)): Le(lower + offset, upper + offset) = by {
+  export property leAddRight(lower: BigUInt, upper: BigUInt, offset: BigUInt, h: Le(lower, upper)): Le(lower + offset, upper + offset) = by {
     rewrite(addComm(lower, offset))
     rewrite(addComm(upper, offset))
     exact(leAddLeft(offset, lower, upper, h))
   }
 
-  property leAddBoth(a: BigUInt, b: BigUInt, c: BigUInt, d: BigUInt, h1: Le(a, b), h2: Le(c, d)): Le(a + c, b + d) = by {
+  export property leAddBoth(a: BigUInt, b: BigUInt, c: BigUInt, d: BigUInt, h1: Le(a, b), h2: Le(c, d)): Le(a + c, b + d) = by {
     exact(leTrans(a + c, b + c, b + d, leAddRight(a, b, c, h1), leAddLeft(b, c, d, h2)))
   }
 
-  property leAddCancelLeft(offset: BigUInt): forall (lower: BigUInt, upper: BigUInt) => Le(offset + lower, offset + upper) => Le(lower, upper) = by {
+  export property leAddCancelLeft(offset: BigUInt): forall (lower: BigUInt, upper: BigUInt) => Le(offset + lower, offset + upper) => Le(lower, upper) = by {
     induction(offset) {
       case Zero => {
         intros(lower, upper, h)
@@ -588,7 +588,7 @@ object BigUInt {
     }
   }
 
-  property leAddCancelRight(lower: BigUInt, upper: BigUInt, offset: BigUInt, h: Le(lower + offset, upper + offset)): Le(lower, upper) = by {
+  export property leAddCancelRight(lower: BigUInt, upper: BigUInt, offset: BigUInt, h: Le(lower + offset, upper + offset)): Le(lower, upper) = by {
     have(swapped: Le(offset + lower, offset + upper)) {
       rewrite(addComm(offset, lower))
       rewrite(addComm(offset, upper))
@@ -597,7 +597,7 @@ object BigUInt {
     exact(leAddCancelLeft(offset, lower, upper, swapped))
   }
 
-  property leAddIntroRight(base: BigUInt, extra: BigUInt): Le(base, base + extra) = by {
+  export property leAddIntroRight(base: BigUInt, extra: BigUInt): Le(base, base + extra) = by {
     induction(base) {
       case Zero => {
         exact(zeroLe(extra))
@@ -608,12 +608,12 @@ object BigUInt {
     }
   }
 
-  property leAddIntroLeft(extra: BigUInt, base: BigUInt): Le(base, extra + base) = by {
+  export property leAddIntroLeft(extra: BigUInt, base: BigUInt): Le(base, extra + base) = by {
     rewrite(addComm(extra, base))
     exact(leAddIntroRight(base, extra))
   }
 
-  property leTransport(
+  export property leTransport(
     a1: BigUInt,
     a2: BigUInt,
     b1: BigUInt,
@@ -627,7 +627,7 @@ object BigUInt {
     exact(leProof)
   }
 
-  property bleFalseToLeSucc(left: BigUInt): forall (right: BigUInt) => (ble(left, right) === false) => Le(BigUInt.Succ(right), left) = by {
+  export property bleFalseToLeSucc(left: BigUInt): forall (right: BigUInt) => (ble(left, right) === false) => Le(BigUInt.Succ(right), left) = by {
     induction(left) {
       case Zero => {
         intros(right, h)
@@ -649,7 +649,7 @@ object BigUInt {
     }
   }
 
-  property leSuccToBleFalse(lower: BigUInt, upper: BigUInt, h: Le(BigUInt.Succ(upper), lower)): ble(lower, upper) === false = by {
+  export property leSuccToBleFalse(lower: BigUInt, upper: BigUInt, h: Le(BigUInt.Succ(upper), lower)): ble(lower, upper) === false = by {
     cases(ble(lower, upper), cmpEq) {
       case True => {
         have(le1: Le(lower, upper)) {
@@ -667,11 +667,11 @@ object BigUInt {
     }
   }
 
-  property bltFalseToLe(left: BigUInt, right: BigUInt, h: blt(left, right) === false): Le(right, left) = by {
+  export property bltFalseToLe(left: BigUInt, right: BigUInt, h: blt(left, right) === false): Le(right, left) = by {
     exact(leSuccInv(right, left, bleFalseToLeSucc(BigUInt.Succ(left), right, h)))
   }
 
-  property leToBltFalse(lower: BigUInt, upper: BigUInt, h: Le(upper, lower)): blt(lower, upper) === false = by {
+  export property leToBltFalse(lower: BigUInt, upper: BigUInt, h: Le(upper, lower)): blt(lower, upper) === false = by {
     exact(leSuccToBleFalse(BigUInt.Succ(lower), upper, leSuccMono(upper, lower, h)))
   }
 
@@ -680,13 +680,13 @@ object BigUInt {
   // =========================================================================
 
   /** Binary digits. In a literal the lowest one comes first. */
-  enum BinaryDigits: Type {
+  export enum BinaryDigits: Type {
     case End
     case Even(rest: BinaryDigits)
     case Odd(rest: BinaryDigits)
   }
 
-  def digitsValue(digits: BinaryDigits): BigUInt = {
+  export def digitsValue(borrow digits: BinaryDigits): BigUInt = {
     digits match {
       case BinaryDigits.End => 0
       case BinaryDigits.Even(rest) => add(digitsValue(rest), digitsValue(rest))
@@ -696,13 +696,13 @@ object BigUInt {
 
   /** A literal above 1000000 stands for this. It is opaque, so that a proof does not count up to it. `omega` knows its value. */
   @opaque
-  def bigUIntLiteral(digits: BinaryDigits): BigUInt ensures (result => result === digitsValue(digits)) = { digitsValue(digits) }
+  export def bigUIntLiteral(borrow digits: BinaryDigits): BigUInt ensures (result => result === digitsValue(digits)) = { digitsValue(digits) }
 
   // =========================================================================
   // Conversions between BigUInt and BigInt
   // =========================================================================
 
-  def bigUIntToBigInt(n: BigUInt): BigInt = {
+  export def bigUIntToBigInt(borrow n: BigUInt): BigInt = {
     n match {
       case BigUInt.Zero => 0z
       case BigUInt.Succ(m) => bigUIntToBigInt(m) + 1
@@ -710,10 +710,10 @@ object BigUInt {
   }
 
   /** What is left of a number after reading some of its binary digits, and those digits, the highest one first. */
-  case class DigitReader(left: BigInt, digits: BinaryDigits)
+  export case class DigitReader(left: BigInt, digits: BinaryDigits)
 
   // Reads up to 2^depth digits.
-  def readDigits(depth: BigUInt, reader: DigitReader): DigitReader = {
+  export def readDigits(borrow depth: BigUInt, own reader: DigitReader): DigitReader = {
     if (reader.left <= 0) reader
     else depth match {
       case BigUInt.Zero =>
@@ -722,7 +722,7 @@ object BigUInt {
     }
   }
 
-  def fromHighest(digits: BinaryDigits, before: BigUInt): BigUInt = {
+  export def fromHighest(borrow digits: BinaryDigits, own before: BigUInt): BigUInt = {
     digits match {
       case BinaryDigits.End => before
       case BinaryDigits.Even(rest) => fromHighest(rest, add(before.clone, before))
@@ -731,7 +731,7 @@ object BigUInt {
   }
 
   // Reads 1, 2, 4 and so on digits, so that a small number takes few steps.
-  def readAllDigits(rounds: BigUInt, depth: BigUInt, reader: DigitReader): DigitReader = {
+  export def readAllDigits(borrow rounds: BigUInt, borrow depth: BigUInt, own reader: DigitReader): DigitReader = {
     if (reader.left <= 0) reader
     else rounds match {
       case BigUInt.Zero => reader
@@ -741,20 +741,20 @@ object BigUInt {
 
   /** A negative number gives 0. This can read almost 2^64 binary digits, more than any memory can hold. */
   @ground
-  def bigIntToBigUInt(n: BigInt): BigUInt = { fromHighest(readAllDigits(64, 0, DigitReader(n, BinaryDigits.End)).digits, 0) }
+  export def bigIntToBigUInt(n: BigInt): BigUInt = { fromHighest(readAllDigits(64, 0, DigitReader(n, BinaryDigits.End)).digits, 0) }
 
   @simp
-  property bigUIntToBigIntSucc(n: BigUInt): bigUIntToBigInt(BigUInt.Succ(n)) === bigUIntToBigInt(n) + 1 = by { refl }
+  export property bigUIntToBigIntSucc(n: BigUInt): bigUIntToBigInt(BigUInt.Succ(n)) === bigUIntToBigInt(n) + 1 = by { refl }
 
-  property bigIntToBigUIntExample: bigIntToBigUInt(37z) === 37 = by { refl }
-  property bigIntToBigUIntNegative: bigIntToBigUInt(-5z) === 0 = by { refl }
+  export property bigIntToBigUIntExample: bigIntToBigUInt(37z) === 37 = by { refl }
+  export property bigIntToBigUIntNegative: bigIntToBigUInt(-5z) === 0 = by { refl }
 
   // =========================================================================
   // `omega` proves facts about BigUInt by proving them about BigInt.
   // `x` and `y` are the integers for `a` and `b`, multiplied out by the tactic.
   // =========================================================================
 
-  property bigUIntBigPlus(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y): bigUIntToBigInt(a + b) === x + y = by {
+  export property bigUIntBigPlus(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y): bigUIntToBigInt(a + b) === x + y = by {
     rewriteRev(p, q)
     induction(a) {
       case Zero => { have(start: bigUIntToBigInt(0 + b) === bigUIntToBigInt(b)) { refl } omega }
@@ -762,7 +762,7 @@ object BigUInt {
     }
   }
 
-  property bigUIntBigTimes(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y): bigUIntToBigInt(a * b) === x * y = by {
+  export property bigUIntBigTimes(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y): bigUIntToBigInt(a * b) === x * y = by {
     rewriteRev(p, q)
     induction(a) {
       case Zero => { have(start: bigUIntToBigInt(0 * b) === 0z) { refl } omega }
@@ -775,19 +775,19 @@ object BigUInt {
     }
   }
 
-  property bigUIntBigSucc(a: BigUInt, x: BigInt, p: bigUIntToBigInt(a) === x): bigUIntToBigInt(BigUInt.Succ(a)) === x + 1 = by {
+  export property bigUIntBigSucc(a: BigUInt, x: BigInt, p: bigUIntToBigInt(a) === x): bigUIntToBigInt(BigUInt.Succ(a)) === x + 1 = by {
     rewriteRev(p)
     refl
   }
 
-  property bigUIntBigNonNegative(a: BigUInt): 0z <= bigUIntToBigInt(a) = by {
+  export property bigUIntBigNonNegative(a: BigUInt): 0z <= bigUIntToBigInt(a) = by {
     induction(a) {
       case Zero => refl
       case Succ(m, ih) => { have(step: bigUIntToBigInt(BigUInt.Succ(m)) === bigUIntToBigInt(m) + 1) { refl } omega }
     }
   }
 
-  def digitsInteger(digits: BinaryDigits): BigInt = {
+  export def digitsInteger(borrow digits: BinaryDigits): BigInt = {
     digits match {
       case BinaryDigits.End => 0
       case BinaryDigits.Even(rest) => 2 * digitsInteger(rest)
@@ -795,7 +795,7 @@ object BigUInt {
     }
   }
 
-  private property digitsToBig(digits: BinaryDigits): bigUIntToBigInt(digitsValue(digits)) === digitsInteger(digits) = by {
+  property digitsToBig(digits: BinaryDigits): bigUIntToBigInt(digitsValue(digits)) === digitsInteger(digits) = by {
     induction(digits) {
       case End => refl
       case Even(rest, ih) => {
@@ -817,12 +817,12 @@ object BigUInt {
     }
   }
 
-  property bigUIntLiteralToBigInt(digits: BinaryDigits): bigUIntToBigInt(bigUIntLiteral(digits)) === digitsInteger(digits) = by {
+  export property bigUIntLiteralToBigInt(digits: BinaryDigits): bigUIntToBigInt(bigUIntLiteral(digits)) === digitsInteger(digits) = by {
     rewrite(bigUIntLiteral_ensures(digits))
     exact(digitsToBig(digits))
   }
 
-  private property bleToBig(a: BigUInt): forall (b: BigUInt) => ble(a, b) === true => bigUIntToBigInt(a) <= bigUIntToBigInt(b) = by {
+  property bleToBig(a: BigUInt): forall (b: BigUInt) => ble(a, b) === true => bigUIntToBigInt(a) <= bigUIntToBigInt(b) = by {
     induction(a) {
       case Zero => { intros(b, h); exact(bigUIntBigNonNegative(b)) }
       case Succ(m, ih) => {
@@ -841,7 +841,7 @@ object BigUInt {
     }
   }
 
-  private property bleFalseToBig(a: BigUInt): forall (b: BigUInt) => ble(a, b) === false => bigUIntToBigInt(b) < bigUIntToBigInt(a) = by {
+  property bleFalseToBig(a: BigUInt): forall (b: BigUInt) => ble(a, b) === false => bigUIntToBigInt(b) < bigUIntToBigInt(a) = by {
     induction(a) {
       case Zero => { intros(b, h); discriminate(h) }
       case Succ(m, ih) => {
@@ -860,12 +860,12 @@ object BigUInt {
     }
   }
 
-  property bigUIntBigLe(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: Le(a, b)): x <= y = by {
+  export property bigUIntBigLe(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: Le(a, b)): x <= y = by {
     rewriteRev(p, q)
     exact(bleToBig(a, b, leToBle(a, b, h)))
   }
 
-  property bigUIntBigLeBack(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: x <= y): Le(a, b) = by {
+  export property bigUIntBigLeBack(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: x <= y): Le(a, b) = by {
     rewriteRev(p, q) in h
     apply(bleToLe(a, b))
     cases(ble(a, b), order) {
@@ -878,7 +878,7 @@ object BigUInt {
     }
   }
 
-  property bigUIntBigNotLe(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: ~Le(a, b)): y < x = by {
+  export property bigUIntBigNotLe(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: ~Le(a, b)): y < x = by {
     rewriteRev(p, q)
     apply(bleFalseToBig(a, b))
     cases(ble(a, b), order) {
@@ -887,13 +887,13 @@ object BigUInt {
     }
   }
 
-  property bigUIntBigEq(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: a === b): x === y = by {
+  export property bigUIntBigEq(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: a === b): x === y = by {
     rewriteRev(p, q)
     rewrite(h)
     refl
   }
 
-  property bigUIntBigEqBack(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: x === y): a === b = by {
+  export property bigUIntBigEqBack(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: x === y): a === b = by {
     apply(leAntisym(a, b))
     apply(bigUIntBigLeBack(a, b, x, y, p, q))
     omega
@@ -901,7 +901,7 @@ object BigUInt {
     omega
   }
 
-  property bigUIntBigDiffers(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: ~(a === b)): (x < y) \/ (y < x) = by {
+  export property bigUIntBigDiffers(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: ~(a === b)): (x < y) \/ (y < x) = by {
     cases(x < y, below) {
       case True => { left; refl }
       case False => {
@@ -914,20 +914,20 @@ object BigUInt {
     }
   }
 
-  property beqFalseToDiffers(a: BigUInt, b: BigUInt, h: beq(a, b) === false): ~(a === b) = by {
+  export property beqFalseToDiffers(a: BigUInt, b: BigUInt, h: beq(a, b) === false): ~(a === b) = by {
     intro(same)
     rewrite(eqToBeq(a, b, same)) in h
     discriminate(h)
   }
 
-  property differsToBeqFalse(a: BigUInt, b: BigUInt, h: ~(a === b)): beq(a, b) === false = by {
+  export property differsToBeqFalse(a: BigUInt, b: BigUInt, h: ~(a === b)): beq(a, b) === false = by {
     cases(beq(a, b), same) {
       case True => { exfalso; exact(h(beqToEq(a, b, same))) }
       case False => refl
     }
   }
 
-  private property subBig(a: BigUInt): forall (b: BigUInt) =>
+  property subBig(a: BigUInt): forall (b: BigUInt) =>
     ((bigUIntToBigInt(b) <= bigUIntToBigInt(a)) and (bigUIntToBigInt(a - b) === bigUIntToBigInt(a) - bigUIntToBigInt(b))) \/
       ((bigUIntToBigInt(a) < bigUIntToBigInt(b)) and (bigUIntToBigInt(a - b) === 0z)) = by {
     induction(a) {
@@ -955,7 +955,7 @@ object BigUInt {
   }
 
   // Subtraction stops at zero.
-  property bigUIntBigMinus(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y):
+  export property bigUIntBigMinus(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y):
     ((y <= x) and (bigUIntToBigInt(a - b) === x - y)) \/ ((x < y) and (bigUIntToBigInt(a - b) === 0z)) = by {
     rewriteRev(p, q)
     exact(subBig(a, b))

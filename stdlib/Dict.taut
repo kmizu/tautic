@@ -7,9 +7,9 @@ object Dict {
   // below search a list, which is what proofs and the evaluator see. Native code from the
   // LLVM backend uses a hash table with the same results and changes it in place.
   // Use the functions of this file instead of the constructor.
-  case class Dict[V](entries: List[Pair[String, V]])
+  export case class Dict[V](entries: List[Pair[String, V]])
 
-  def findEntry[V](entries: List[Pair[String, V]], key: String): Option[V] = {
+  export def findEntry[V](borrow entries: List[Pair[String, V]], borrow key: String): Option[V] = {
     entries match {
       case [] => Option.None
       case Pair.Mk(k, v) :: rest => if (k == key) Option.Some(v.clone) else findEntry[V](rest, key)
@@ -17,7 +17,7 @@ object Dict {
   }
 
   // A key that is present keeps its position. A new one goes to the end.
-  def putEntry[V](entries: List[Pair[String, V]], key: String, value: V): List[Pair[String, V]] = {
+  export def putEntry[V](own entries: List[Pair[String, V]], own key: String, own value: V): List[Pair[String, V]] = {
     entries match {
       case [] => [Pair.Mk(key, value)]
       case Pair.Mk(k, v) :: rest =>
@@ -25,7 +25,7 @@ object Dict {
     }
   }
 
-  def changeEntry[V](entries: List[Pair[String, V]], key: String, first: V, change: V => V): List[Pair[String, V]] = {
+  export def changeEntry[V](own entries: List[Pair[String, V]], own key: String, own first: V, once change: V => V): List[Pair[String, V]] = {
     entries match {
       case [] => [Pair.Mk(key, first)]
       case Pair.Mk(k, v) :: rest =>
@@ -33,7 +33,7 @@ object Dict {
     }
   }
 
-  def removeEntry[V](entries: List[Pair[String, V]], key: String): List[Pair[String, V]] = {
+  export def removeEntry[V](own entries: List[Pair[String, V]], borrow key: String): List[Pair[String, V]] = {
     entries match {
       case [] => []
       case Pair.Mk(k, v) :: rest =>
@@ -42,7 +42,7 @@ object Dict {
   }
 
   // The value that `change` gets is not a copy. Its result `None` removes the entry.
-  def alterEntry[V, R](entries: List[Pair[String, V]], key: String, change: Option[V] => Pair[Option[V], R]): Pair[List[Pair[String, V]], R] = {
+  export def alterEntry[V, R](own entries: List[Pair[String, V]], own key: String, once change: Option[V] => Pair[Option[V], R]): Pair[List[Pair[String, V]], R] = {
     entries match {
       case [] => change(Option.None) match {
         case Pair.Mk(Option.None, result) => Pair.Mk([], result)
@@ -59,57 +59,57 @@ object Dict {
     }
   }
 
-  def countEntries[V](entries: List[Pair[String, V]]): BigInt = {
+  export def countEntries[V](borrow entries: List[Pair[String, V]]): BigInt = {
     entries match {
       case [] => 0z
       case _ :: rest => countEntries[V](rest) + 1
     }
   }
 
-  def dictEmpty[V]: Dict[V] = { Dict[V](List.Nil[Pair[String, V]]) }
+  export def dictEmpty[V]: Dict[V] = { Dict[V](List.Nil[Pair[String, V]]) }
 
   /** A copy of the value for `key`. */
   @method(get)
-  def dictGet[V](d: Dict[V], key: String): Option[V] = { findEntry[V](d.entries, key) }
+  export def dictGet[V](borrow d: Dict[V], borrow key: String): Option[V] = { findEntry[V](d.entries, key) }
 
   @method(contains)
-  def dictHas[V](d: Dict[V], key: String): Bool = {
+  export def dictHas[V](borrow d: Dict[V], borrow key: String): Bool = {
     findEntry[V](d.entries, key) match { case Option.None => false case Option.Some(_) => true }
   }
 
   @method(put)
-  def dictPut[V](d: Dict[V], key: String, value: V): Dict[V] = { Dict[V](putEntry[V](d.entries, key, value)) }
+  export def dictPut[V](own d: Dict[V], own key: String, own value: V): Dict[V] = { Dict[V](putEntry[V](d.entries, key, value)) }
 
   /** Applies `change` to the value for `key`, or stores `first` if there is none. */
   @method(update)
-  def dictUpdate[V](d: Dict[V], key: String, first: V, change: V => V): Dict[V] = {
+  export def dictUpdate[V](own d: Dict[V], own key: String, own first: V, once change: V => V): Dict[V] = {
     Dict[V](changeEntry[V](d.entries, key, first, change))
   }
 
   @method(remove)
-  def dictRemove[V](d: Dict[V], key: String): Dict[V] = { Dict[V](removeEntry[V](d.entries, key)) }
+  export def dictRemove[V](own d: Dict[V], borrow key: String): Dict[V] = { Dict[V](removeEntry[V](d.entries, key)) }
 
   /** Gives the value for `key` to `change` without copying it, and stores the value that comes back or removes
    *  the entry. The second part of the result is for the caller. */
   @method(alter)
-  def dictAlter[V, R](d: Dict[V], key: String, change: Option[V] => Pair[Option[V], R]): Pair[Dict[V], R] = {
+  export def dictAlter[V, R](own d: Dict[V], own key: String, once change: Option[V] => Pair[Option[V], R]): Pair[Dict[V], R] = {
     alterEntry[V, R](d.entries, key, change) match { case Pair.Mk(entries, result) => Pair.Mk(Dict[V](entries), result) }
   }
 
   /** Removes the value for `key` and returns it, without copying it. */
   @method(take)
-  def dictTake[V](d: Dict[V], key: String): Pair[Dict[V], Option[V]] = {
+  export def dictTake[V](own d: Dict[V], own key: String): Pair[Dict[V], Option[V]] = {
     dictAlter[V, Option[V]](d, key, (old: Option[V]) => Pair.Mk(Option.None, old))
   }
 
   @method(size)
-  def dictSize[V](d: Dict[V]): BigInt = { countEntries[V](d.entries) }
+  export def dictSize[V](borrow d: Dict[V]): BigInt = { countEntries[V](d.entries) }
 
   /** All keys with their values, in the order in which the keys were added. */
   @method(toList)
-  def dictToList[V](d: Dict[V]): List[Pair[String, V]] = { d.entries }
+  export def dictToList[V](own d: Dict[V]): List[Pair[String, V]] = { d.entries }
 
-  def foldEntries[V, S](entries: List[Pair[String, V]], state: S, step: S => String => V => S): S = {
+  export def foldEntries[V, S](borrow entries: List[Pair[String, V]], own state: S, borrow step: S => String => V => S): S = {
     entries match {
       case [] => state
       case Pair.Mk(key, value) :: rest => foldEntries[V, S](rest, step(state, key.clone, value.clone), step)
@@ -118,12 +118,12 @@ object Dict {
 
   /** Combines all keys and values, starting with `state`, in the order in which the keys were added. */
   @method(foldLeft)
-  def dictFold[V, S](d: Dict[V], state: S, step: S => String => V => S): S = { foldEntries[V, S](d.entries, state, step) }
+  export def dictFold[V, S](borrow d: Dict[V], own state: S, borrow step: S => String => V => S): S = { foldEntries[V, S](d.entries, state, step) }
 
   @simp
-  property dictGetEmpty[V](key: String): dictGet[V](dictEmpty[V], key) === Option.None[V] = by { refl }
+  export property dictGetEmpty[V](key: String): dictGet[V](dictEmpty[V], key) === Option.None[V] = by { refl }
 
-  property findPutSame[V](entries: List[Pair[String, V]], key: String, value: V):
+  export property findPutSame[V](entries: List[Pair[String, V]], key: String, value: V):
     findEntry[V](putEntry[V](entries, key, value), key) === Option.Some[V](value) = by {
     induction(entries) {
       case Nil => {
@@ -154,12 +154,12 @@ object Dict {
   }
 
   @simp
-  property dictGetPutSame[V](d: Dict[V], key: String, value: V):
+  export property dictGetPutSame[V](d: Dict[V], key: String, value: V):
     dictGet[V](dictPut[V](d, key, value), key) === Option.Some[V](value) = by {
     exact(findPutSame[V](d.entries, key, value))
   }
 
-  property findRemoveSame[V](entries: List[Pair[String, V]], key: String):
+  export property findRemoveSame[V](entries: List[Pair[String, V]], key: String):
     findEntry[V](removeEntry[V](entries, key), key) === Option.None[V] = by {
     induction(entries) {
       case Nil => { refl }
@@ -182,11 +182,11 @@ object Dict {
   }
 
   @simp
-  property dictGetRemoveSame[V](d: Dict[V], key: String): dictGet[V](dictRemove[V](d, key), key) === Option.None[V] = by {
+  export property dictGetRemoveSame[V](d: Dict[V], key: String): dictGet[V](dictRemove[V](d, key), key) === Option.None[V] = by {
     exact(findRemoveSame[V](d.entries, key))
   }
 
-  property findAlterSame[V, R](entries: List[Pair[String, V]], key: String, change: Option[V] => Pair[Option[V], R]):
+  export property findAlterSame[V, R](entries: List[Pair[String, V]], key: String, change: Option[V] => Pair[Option[V], R]):
     findEntry[V](alterEntry[V, R](entries, key, change).first, key) === change(findEntry[V](entries, key)).first = by {
     induction(entries) {
       case Nil => {
@@ -229,7 +229,7 @@ object Dict {
     }
   }
 
-  property alterEntryResult[V, R](entries: List[Pair[String, V]], key: String, change: Option[V] => Pair[Option[V], R]):
+  export property alterEntryResult[V, R](entries: List[Pair[String, V]], key: String, change: Option[V] => Pair[Option[V], R]):
     alterEntry[V, R](entries, key, change).second === change(findEntry[V](entries, key)).second = by {
     induction(entries) {
       case Nil => {
@@ -273,7 +273,7 @@ object Dict {
   }
 
   /** The value after `dictAlter` is the first part of what `change` returned. */
-  property dictGetAlterSame[V, R](d: Dict[V], key: String, change: Option[V] => Pair[Option[V], R]):
+  export property dictGetAlterSame[V, R](d: Dict[V], key: String, change: Option[V] => Pair[Option[V], R]):
     dictGet[V](dictAlter[V, R](d, key, change).first, key) === change(dictGet[V](d, key)).first = by {
     unfold(dictAlter)
     unfold(dictGet)
@@ -282,7 +282,7 @@ object Dict {
   }
 
   /** The caller gets the second part. */
-  property dictAlterResult[V, R](d: Dict[V], key: String, change: Option[V] => Pair[Option[V], R]):
+  export property dictAlterResult[V, R](d: Dict[V], key: String, change: Option[V] => Pair[Option[V], R]):
     dictAlter[V, R](d, key, change).second === change(dictGet[V](d, key)).second = by {
     unfold(dictAlter)
     unfold(dictGet)
@@ -290,7 +290,7 @@ object Dict {
     cases(alterEntry[V, R](d.entries, key, change)) { case Mk(entries, result) => refl }
   }
 
-  property dictExample:
+  export property dictExample:
     dictToList[BigInt](dictUpdate[BigInt](dictPut[BigInt](dictPut[BigInt](dictEmpty[BigInt], "b", 1z), "a", 2z), "b", 0z,
       (n: BigInt) => n + 10)) === [Pair.Mk("b", 11z), Pair.Mk("a", 2z)] = by { refl }
 }

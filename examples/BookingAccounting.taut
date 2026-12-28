@@ -1,6 +1,9 @@
 object BookingAccounting {
   import BookingCore.*
   import BookingReplay.*
+  import IdMap.*
+  import Prelude.*
+  import List.*
 
   // Counts and money are conserved at every prefix of a command trace.
   def BookingInv(s: BookingState): Prop = {
@@ -60,7 +63,7 @@ object BookingAccounting {
     }
   }
 
-  property allCommandsPreserveTotals(cs: List[BookingCommand]):
+  export property allCommandsPreserveTotals(cs: List[BookingCommand]):
     BookingInv(runCommands(initialSession, cs).booking) =
     alwaysNoDoubleBooking(initialSession, cs, initBookingValid)
 
@@ -92,15 +95,15 @@ object BookingAccounting {
   }
   }
 
-  def SessionInv(s: Session): Prop = { BookingInv(s.booking) /\ SafeHistory(s.history) }
+  export def SessionInv(s: Session): Prop = { BookingInv(s.booking) /\ SafeHistory(s.history) }
 
-  property initialSessionValid: SessionInv(initialSession) = by {
+  export property initialSessionValid: SessionInv(initialSession) = by {
     split
     exact(initBookingValid)
     exact(True.Intro)
   }
 
-  property stepSessionValid(s: Session, c: BookingCommand, h: SessionInv(s)):
+  export property stepSessionValid(s: Session, c: BookingCommand, h: SessionInv(s)):
     SessionInv(bookingStep(s, c).session) = by {
     obtain(totals, history) = h
     split
@@ -137,7 +140,7 @@ object BookingAccounting {
     }
   }
 
-  property stepNo5xx(s: Session, c: BookingCommand, h: SessionInv(s)):
+  export property stepNo5xx(s: Session, c: BookingCommand, h: SessionInv(s)):
     ReplyInRange(bookingStep(s, c).reply) = by {
     obtain(totals, history) = h
     have(safe: SafeLookup(idGet[Receipt](s.history, c.requestId))) {

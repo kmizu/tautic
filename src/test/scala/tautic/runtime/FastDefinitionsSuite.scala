@@ -57,7 +57,7 @@ class FastDefinitionsSuite extends FunSuite {
     """import Prelude.*
       |import List.*
       |@ground
-      |def sha256(bytes: List[BigInt]): List[BigInt] = { 7z :: bytes }
+      |export def sha256(own bytes: List[BigInt]): List[BigInt] = { 7z :: bytes }
       |""".stripMargin
 
   private def assertKept(env: ElabEnv, name: String = "sha256$own$"): Unit = {

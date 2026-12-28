@@ -11,7 +11,7 @@ object Json {
   // JSON values
   // =========================================================================
 
-  enum Json: Type {
+  export enum Json: Type {
     case JNull
     case JBool(value: Bool)
     case JInt(value: BigInt)
@@ -24,22 +24,22 @@ object Json {
     case JObjCons(key: String, value: Json, rest: Json)
   }
 
-  def jNull: Json = { Json.JNull }
-  def jBool(b: Bool): Json = { Json.JBool(b) }
-  def jInt(n: BigInt): Json = { Json.JInt(n) }
+  export def jNull: Json = { Json.JNull }
+  export def jBool(b: Bool): Json = { Json.JBool(b) }
+  export def jInt(n: BigInt): Json = { Json.JInt(n) }
   /** A number with decimal places: jDecimal(150, -2) is 1.50. */
-  def jDecimal(digits: BigInt, exponent: BigInt): Json = { Json.JDecimal(digits, exponent) }
-  def jStr(own s: String): Json = { Json.JStr(s) }
-  def jField(own key: String, own value: Json): Pair[String, Json] = { Pair.Mk(key, value) }
+  export def jDecimal(digits: BigInt, exponent: BigInt): Json = { Json.JDecimal(digits, exponent) }
+  export def jStr(own s: String): Json = { Json.JStr(s) }
+  export def jField(own key: String, own value: Json): Pair[String, Json] = { Pair.Mk(key, value) }
 
-  def jArr(own items: List[Json]): Json = {
+  export def jArr(own items: List[Json]): Json = {
     items match {
       case List.Nil => Json.JArrEmpty
       case List.Cons(head, tail) => Json.JArrCons(head, jArr(tail))
     }
   }
 
-  def jObj(own fields: List[Pair[String, Json]]): Json = {
+  export def jObj(own fields: List[Pair[String, Json]]): Json = {
     fields match {
       case List.Nil => Json.JObjEmpty
       case List.Cons(Pair.Mk(k, v), rest) =>
@@ -49,7 +49,7 @@ object Json {
 
   /** A field of an object. */
   @method(get)
-  def jGet(borrow j: Json, borrow targetKey: String): Option[Json] = {
+  export def jGet(borrow j: Json, borrow targetKey: String): Option[Json] = {
     j match {
       case Json.JObjCons(k, v, rest) =>
         if (k == targetKey) Option.Some[Json](v.clone) else jGet(rest, targetKey)
@@ -58,28 +58,28 @@ object Json {
     }
   }
 
-  def jGetStr(borrow j: Json, borrow targetKey: String): Option[String] = {
+  export def jGetStr(borrow j: Json, borrow targetKey: String): Option[String] = {
     jGet(j, targetKey) match {
       case Option.Some(Json.JStr(s)) => Option.Some[String](s)
       case _ => Option.None[String]
     }
   }
 
-  def jGetInt(borrow j: Json, borrow targetKey: String): Option[BigInt] = {
+  export def jGetInt(borrow j: Json, borrow targetKey: String): Option[BigInt] = {
     jGet(j, targetKey) match {
       case Option.Some(Json.JInt(n)) => Option.Some[BigInt](n)
       case _ => Option.None[BigInt]
     }
   }
 
-  def jGetBool(borrow j: Json, borrow targetKey: String): Option[Bool] = {
+  export def jGetBool(borrow j: Json, borrow targetKey: String): Option[Bool] = {
     jGet(j, targetKey) match {
       case Option.Some(Json.JBool(b)) => Option.Some[Bool](b)
       case _ => Option.None[Bool]
     }
   }
 
-  def powerOfTen(n: BigUInt): BigInt = {
+  export def powerOfTen(n: BigUInt): BigInt = {
     n match {
       case BigUInt.Zero => 1
       case BigUInt.Succ(m) => 10 * powerOfTen(m)
@@ -88,7 +88,7 @@ object Json {
 
   /** The number times 10 to the power `places`, when that is a whole number: with 2 places, 1.5 gives
     * 150 and 1.505 gives None. Also None when it would need more than 1000 more digits. */
-  def jScaled(places: BigInt, borrow j: Json): Option[BigInt] = {
+  export def jScaled(places: BigInt, borrow j: Json): Option[BigInt] = {
     val number = j match {
       case Json.JInt(n) => Option.Some(Pair.Mk(n, places))
       case Json.JDecimal(digits, exponent) => Option.Some(Pair.Mk(digits, exponent + places))
@@ -111,7 +111,7 @@ object Json {
   // Writing
   // =========================================================================
 
-  def decimalText(digits: BigInt, exponent: BigInt): String = {
+  export def decimalText(digits: BigInt, exponent: BigInt): String = {
     if (0 <= exponent || exponent < -30) {
       s"${digits}e${exponent}"
     } else {
@@ -124,14 +124,14 @@ object Json {
   }
 
   // Finding a position in non-ASCII text starts at its beginning, so long text is read in pages.
-  def anyBelowInPage(count: BigUInt, i: BigInt, limit: BigInt, borrow page: String): Bool = {
+  export def anyBelowInPage(count: BigUInt, i: BigInt, limit: BigInt, borrow page: String): Bool = {
     count match {
       case BigUInt.Zero => false
       case BigUInt.Succ(left) => if (strCodeAt(page, i) < limit) true else anyBelowInPage(left, i + 1, limit, page)
     }
   }
 
-  def anyBelowInPages(pages: BigUInt, from: BigInt, limit: BigInt, borrow s: String): Bool = {
+  export def anyBelowInPages(pages: BigUInt, from: BigInt, limit: BigInt, borrow s: String): Bool = {
     pages match {
       case BigUInt.Zero => false
       case BigUInt.Succ(left) => {
@@ -142,12 +142,12 @@ object Json {
   }
 
   /** Whether some code point of the text is smaller than `limit`. */
-  def strAnyBelow(limit: BigInt, borrow s: String): Bool = {
+  export def strAnyBelow(limit: BigInt, borrow s: String): Bool = {
     anyBelowInPages(bigIntToBigUInt((strLen(s) + 255) / 256), 0, limit, s)
   }
 
   // Escapes the code points from `code` down, as many as `count`.
-  def escapeControls(count: BigUInt, code: BigInt, own s: String): String = {
+  export def escapeControls(count: BigUInt, code: BigInt, own s: String): String = {
     count match {
       case BigUInt.Zero => s
       case BigUInt.Succ(left) => {
@@ -159,7 +159,7 @@ object Json {
 
   /** A JSON string with its quotation marks. */
   @ground
-  def jsonString(borrow s: String): String = {
+  export def jsonString(borrow s: String): String = {
     val text = jsonEscape(s)
     val controls: BigUInt = if (!strAnyBelow(32, text)) 0 else if (strAnyBelow(1, text)) 32 else 31
     "\"" ++ escapeControls(controls, 31, text) ++ "\""
@@ -167,21 +167,21 @@ object Json {
 
   // Each function adds its text to `out`, so that writing takes time in proportion to the result.
   mutual {
-    def itemsInto(borrow j: Json, own out: String): String = {
+    export def itemsInto(borrow j: Json, own out: String): String = {
       j match {
         case Json.JArrCons(h, t) => itemsInto(t, jsonInto(h, out ++ ","))
         case _ => out ++ "]"
       }
     }
 
-    def fieldsInto(borrow j: Json, own out: String): String = {
+    export def fieldsInto(borrow j: Json, own out: String): String = {
       j match {
         case Json.JObjCons(k, v, r) => fieldsInto(r, jsonInto(v, out ++ "," ++ jsonString(k) ++ ":"))
         case _ => out ++ "}"
       }
     }
 
-    def jsonInto(borrow j: Json, own out: String): String = {
+    export def jsonInto(borrow j: Json, own out: String): String = {
       j match {
         case Json.JNull => out ++ "null"
         case Json.JBool(true) => out ++ "true"
@@ -198,13 +198,13 @@ object Json {
   }
 
   @method(encode)
-  def jsonEncode(borrow j: Json): String = { jsonInto(j, "") }
+  export def jsonEncode(borrow j: Json): String = { jsonInto(j, "") }
 
   // =========================================================================
   // Reading, step 1: the text becomes a list of tokens
   // =========================================================================
 
-  enum JsonToken: Type {
+  export enum JsonToken: Type {
     case OpenArr
     case CloseArr
     case OpenObj
@@ -216,16 +216,16 @@ object Json {
     case Wrong(message: String)
   }
 
-  case class PlacedToken(at: BigInt, token: JsonToken)
+  export case class PlacedToken(at: BigInt, token: JsonToken)
 
-  def isJsonSpace(code: BigInt): Bool = { code == 32 || code == 10 || code == 13 || code == 9 }
+  export def isJsonSpace(code: BigInt): Bool = { code == 32 || code == 10 || code == 13 || code == 9 }
 
   // The end of the text reads as -1.
-  def endsJsonWord(code: BigInt): Bool = {
+  export def endsJsonWord(code: BigInt): Bool = {
     code < 0 || isJsonSpace(code) || code == 91 || code == 93 || code == 123 || code == 125 || code == 58
   }
 
-  def jsonWordEnd(steps: BigUInt, borrow s: String, i: BigInt): BigInt = {
+  export def jsonWordEnd(steps: BigUInt, borrow s: String, i: BigInt): BigInt = {
     steps match {
       case BigUInt.Zero => i
       case BigUInt.Succ(left) => if (endsJsonWord(strCodeAt(s, i))) i else jsonWordEnd(left, s, i + 1)
@@ -233,13 +233,13 @@ object Json {
   }
 
   // JSON has no plus sign in front of a number and no zeros in front of other digits.
-  def isJsonInteger(borrow s: String): Bool = {
+  export def isJsonInteger(borrow s: String): Bool = {
     val start = if (strStartsWith(s, "-")) 1z else 0z
     val first = strCodeAt(s, start)
     strIsBigInt(s) && 48 <= first && (first != 48 || strLen(s) == start + 1)
   }
 
-  def jsonDecimalOf(borrow mantissa: String, exponent: BigInt): Option[Json] = {
+  export def jsonDecimalOf(borrow mantissa: String, exponent: BigInt): Option[Json] = {
     strSplitOnce(".", mantissa) match {
       case Option.None =>
         if (isJsonInteger(mantissa)) Option.Some(Json.JDecimal(strToBigInt(mantissa), exponent)) else Option.None
@@ -252,7 +252,7 @@ object Json {
     }
   }
 
-  def jsonNumberOf(borrow word: String): Option[Json] = {
+  export def jsonNumberOf(borrow word: String): Option[Json] = {
     if (isJsonInteger(word)) {
       Option.Some(Json.JInt(strToBigInt(word)))
     } else {
@@ -264,7 +264,7 @@ object Json {
     }
   }
 
-  def jsonWord(borrow word: String): JsonToken = {
+  export def jsonWord(borrow word: String): JsonToken = {
     if (word == "null") JsonToken.Scalar(Json.JNull)
     else if (word == "true") JsonToken.Scalar(Json.JBool(true))
     else if (word == "false") JsonToken.Scalar(Json.JBool(false))
@@ -275,7 +275,7 @@ object Json {
   }
 
   // Tokens are collected in reverse order. `base` is the offset of `s` in the whole input.
-  def jsonTokensIn(steps: BigUInt, borrow s: String, i: BigInt, base: BigInt, own done: List[PlacedToken]): List[PlacedToken] = {
+  export def jsonTokensIn(steps: BigUInt, borrow s: String, i: BigInt, base: BigInt, own done: List[PlacedToken]): List[PlacedToken] = {
     steps match {
       case BigUInt.Zero => done
       case BigUInt.Succ(left) => {
@@ -296,7 +296,7 @@ object Json {
   }
 
   // The parts of the text between two strings, split at its commas.
-  def jsonTokensBetween(own parts: List[String], base: BigInt, own done: List[PlacedToken]): List[PlacedToken] = {
+  export def jsonTokensBetween(own parts: List[String], base: BigInt, own done: List[PlacedToken]): List[PlacedToken] = {
     parts match {
       case [] => done
       case part :: rest => {
@@ -311,7 +311,7 @@ object Json {
   }
 
   // The value of `u12ab` at the start of `s`, or -1.
-  def jsonHexCode(borrow s: String): BigInt = {
+  export def jsonHexCode(borrow s: String): BigInt = {
     val a = hexValue(strCodeAt(s, 1))
     val b = hexValue(strCodeAt(s, 2))
     val c = hexValue(strCodeAt(s, 3))
@@ -319,7 +319,7 @@ object Json {
     if (a < 0 || b < 0 || c < 0 || d < 0) -1 else ((a * 16 + b) * 16 + c) * 16 + d
   }
 
-  def jsonEscapeOf(code: BigInt): String = {
+  export def jsonEscapeOf(code: BigInt): String = {
     if (code == 110) "\n"
     else if (code == 34) "\""
     else if (code == 47) "/"
@@ -332,7 +332,7 @@ object Json {
 
   // `parts` are the pieces after each backslash. `high` is the first half of a surrogate pair whose
   // second half must follow, or -1.
-  def jsonUnescape(own parts: List[String], high: BigInt, own out: String): Option[String] = {
+  export def jsonUnescape(own parts: List[String], high: BigInt, own out: String): Option[String] = {
     parts match {
       case [] => if (high < 0) Option.Some(out) else Option.None
       case part :: rest => {
@@ -367,7 +367,7 @@ object Json {
     }
   }
 
-  def jsonTextOf(own raw: String): JsonToken = {
+  export def jsonTextOf(own raw: String): JsonToken = {
     if (strContains(raw, "\\")) {
       strSplit("\\", raw) match {
         case [] => JsonToken.Text("")
@@ -382,20 +382,20 @@ object Json {
   }
 
   // Whether the character after `s` is escaped.
-  def endsWithEscape(steps: BigUInt, borrow s: String, i: BigInt, odd: Bool): Bool = {
+  export def endsWithEscape(steps: BigUInt, borrow s: String, i: BigInt, odd: Bool): Bool = {
     steps match {
       case BigUInt.Zero => odd
       case BigUInt.Succ(left) => if (strCodeAt(s, i) == 92) endsWithEscape(left, s, i - 1, !odd) else odd
     }
   }
 
-  enum JsonPlace: Type {
+  export enum JsonPlace: Type {
     case Outside
     case Inside(start: BigInt, raw: String)
   }
 
   // The input is split at every quotation mark, so each piece lies outside or inside a string.
-  def jsonTokensOf(own pieces: List[String], at: BigInt, own place: JsonPlace, own done: List[PlacedToken]): List[PlacedToken] = {
+  export def jsonTokensOf(own pieces: List[String], at: BigInt, own place: JsonPlace, own done: List[PlacedToken]): List[PlacedToken] = {
     pieces match {
       case [] => done
       case piece :: rest => {
@@ -419,7 +419,7 @@ object Json {
     }
   }
 
-  def jsonTokens(borrow input: String): List[PlacedToken] = {
+  export def jsonTokens(borrow input: String): List[PlacedToken] = {
     reversed[PlacedToken](jsonTokensOf(strSplit("\"", input.clone), 0, JsonPlace.Outside, []))
   }
 
@@ -428,13 +428,13 @@ object Json {
   // =========================================================================
 
   // An array or object that is still open. Its content is in reverse order.
-  enum JsonFrame: Type {
+  export enum JsonFrame: Type {
     case InArr(items: Json)
     case InObj(fields: Json, key: String)
   }
 
   // What may come next.
-  enum JsonWant: Type {
+  export enum JsonWant: Type {
     case Value
     case ValueOrClose
     case Key
@@ -444,23 +444,23 @@ object Json {
     case End(value: Json)
   }
 
-  case class JsonState(want: JsonWant, frames: List[JsonFrame])
+  export case class JsonState(want: JsonWant, frames: List[JsonFrame])
 
-  def revArrAcc(own xs: Json, own acc: Json): Json = {
+  export def revArrAcc(own xs: Json, own acc: Json): Json = {
     xs match {
       case Json.JArrCons(h, t) => revArrAcc(t, Json.JArrCons(h, acc))
       case _ => acc
     }
   }
 
-  def revObjAcc(own xs: Json, own acc: Json): Json = {
+  export def revObjAcc(own xs: Json, own acc: Json): Json = {
     xs match {
       case Json.JObjCons(k, v, r) => revObjAcc(r, Json.JObjCons(k, v, acc))
       case _ => acc
     }
   }
 
-  def placeValue(own value: Json, own frames: List[JsonFrame]): JsonState = {
+  export def placeValue(own value: Json, own frames: List[JsonFrame]): JsonState = {
     frames match {
       case [] => JsonState(JsonWant.End(value), [])
       case JsonFrame.InArr(items) :: rest =>
@@ -470,7 +470,7 @@ object Json {
     }
   }
 
-  def expectedText(borrow want: JsonWant): String = {
+  export def expectedText(borrow want: JsonWant): String = {
     want match {
       case JsonWant.Value => "Expected a JSON value"
       case JsonWant.ValueOrClose => "Expected a JSON value or ']'"
@@ -482,7 +482,7 @@ object Json {
     }
   }
 
-  def wantsValue(borrow want: JsonWant): Bool = {
+  export def wantsValue(borrow want: JsonWant): Bool = {
     want match {
       case JsonWant.Value => true
       case JsonWant.ValueOrClose => true
@@ -490,7 +490,7 @@ object Json {
     }
   }
 
-  def wantsKey(borrow want: JsonWant): Bool = {
+  export def wantsKey(borrow want: JsonWant): Bool = {
     want match {
       case JsonWant.Key => true
       case JsonWant.KeyOrClose => true
@@ -499,7 +499,7 @@ object Json {
   }
 
   // Whether an array or object may end here.
-  def wantsClose(borrow want: JsonWant): Bool = {
+  export def wantsClose(borrow want: JsonWant): Bool = {
     want match {
       case JsonWant.ValueOrClose => true
       case JsonWant.KeyOrClose => true
@@ -509,7 +509,7 @@ object Json {
   }
 
   // The next state, or None when the token does not fit.
-  def jsonNext(borrow want: JsonWant, own frames: List[JsonFrame], own token: JsonToken): Option[JsonState] = {
+  export def jsonNext(borrow want: JsonWant, own frames: List[JsonFrame], own token: JsonToken): Option[JsonState] = {
     token match {
       case JsonToken.Scalar(value) => if (wantsValue(want)) Option.Some(placeValue(value, frames)) else Option.None
       case JsonToken.Text(text) =>
@@ -563,7 +563,7 @@ object Json {
     }
   }
 
-  def jsonReadTokens(own tokens: List[PlacedToken], own want: JsonWant, own frames: List[JsonFrame]): Result[String, Json] = {
+  export def jsonReadTokens(own tokens: List[PlacedToken], own want: JsonWant, own frames: List[JsonFrame]): Result[String, Json] = {
     tokens match {
       case [] => want match {
         case JsonWant.End(value) => Result.Ok(value)
@@ -585,11 +585,11 @@ object Json {
 
   /** Reads one JSON value. Input of any size and depth works. An error names the offset in code points. */
   @ground
-  def jsonParse(borrow input: String): Result[String, Json] = {
+  export def jsonParse(borrow input: String): Result[String, Json] = {
     jsonReadTokens(jsonTokens(input), JsonWant.Value, [])
   }
 
-  def atMost[A](limit: BigUInt, borrow items: List[A]): Bool = {
+  export def atMost[A](limit: BigUInt, borrow items: List[A]): Bool = {
     items match {
       case [] => true
       case _ :: rest => limit match {
@@ -601,7 +601,7 @@ object Json {
 
   /** Like `jsonParse`, but rejects input with more than `limit` tokens. */
   @ground
-  def jsonParseBounded(limit: BigUInt, borrow input: String): Result[String, Json] = {
+  export def jsonParseBounded(limit: BigUInt, borrow input: String): Result[String, Json] = {
     val tokens = jsonTokens(input)
     if (atMost[PlacedToken](limit, tokens)) jsonReadTokens(tokens, JsonWant.Value, [])
     else Result.Err("JSON size limit exceeded")
@@ -611,12 +611,12 @@ object Json {
   // Verified Properties (100% Axiom-Free)
   // =========================================================================
 
-  property jGetObjConsSame(k: String, v: Json, rest: Json):
+  export property jGetObjConsSame(k: String, v: Json, rest: Json):
     jGet(Json.JObjCons(k, v, rest), k) === Option.Some[Json](v) = by {
     refl
   }
 
-  property jGetObjConsOther(
+  export property jGetObjConsOther(
     k1: String,
     k2: String,
     v: Json,
@@ -628,7 +628,7 @@ object Json {
     refl
   }
 
-  property jsonRoundTripObject:
+  export property jsonRoundTripObject:
     jsonParse("{\"title\":\"Ship \\\"v1\\\"\",\"priority\":1,\"done\":false}") ===
       Result.Ok[String, Json](
         jObj([
@@ -640,7 +640,7 @@ object Json {
     reflexivity
   }
 
-  property jsonRoundTripArray:
+  export property jsonRoundTripArray:
     jsonParse("[null, true, -42, {\"ok\": 1}]") ===
       Result.Ok[String, Json](
         jArr([
@@ -653,32 +653,32 @@ object Json {
     reflexivity
   }
 
-  property jsonParseInvalidErr:
+  export property jsonParseInvalidErr:
     resIsErr[String, Json](jsonParse("{\"unterminated\": ")) === true = by {
     reflexivity
   }
 
-  def jsonAgain(borrow text: String): String = {
+  export def jsonAgain(borrow text: String): String = {
     jsonParse(text) match {
       case Result.Ok(j) => jsonEncode(j)
       case Result.Err(e) => e
     }
   }
 
-  property jsonControls: jsonString("a" ++ strFromCode(0) ++ strFromCode(31) ++ "é") === "\"a\\u0000\\u001fé\"" = by { refl }
-  property jsonNumbers: jsonAgain("[0, -0.50, 1.5e3, 2E-2, 1e2, 12.0]") === "[0,-0.50,15e2,0.02,1e2,12.0]" = by { refl }
-  property jsonStrings: jsonParse("\"\\u00e9\\ud83d\\ude00\\\\n\\\"\\/\\b\"") ===
+  export property jsonControls: jsonString("a" ++ strFromCode(0) ++ strFromCode(31) ++ "é") === "\"a\\u0000\\u001fé\"" = by { refl }
+  export property jsonNumbers: jsonAgain("[0, -0.50, 1.5e3, 2E-2, 1e2, 12.0]") === "[0,-0.50,15e2,0.02,1e2,12.0]" = by { refl }
+  export property jsonStrings: jsonParse("\"\\u00e9\\ud83d\\ude00\\\\n\\\"\\/\\b\"") ===
     Result.Ok(jStr("é😀\\n\"/" ++ strFromCode(8))) = by { refl }
-  property jsonNested: jsonAgain(" { \"a,b\" : [ [ ] , { } ] , \"c\" : null } ") === "{\"a,b\":[[],{}],\"c\":null}" = by { refl }
-  property jsonRejects: map[String, Bool]((s: String) => resIsErr[String, Json](jsonParse(s)),
+  export property jsonNested: jsonAgain(" { \"a,b\" : [ [ ] , { } ] , \"c\" : null } ") === "{\"a,b\":[[],{}],\"c\":null}" = by { refl }
+  export property jsonRejects: map[String, Bool]((s: String) => resIsErr[String, Json](jsonParse(s)),
     ["", "01", "+1", "1.", ".5", "1e", "- 1", "[1,]", "[,1]", "{\"a\" 1}", "{\"a\":1,}", "[1}", "1 2", "\"a", "\"\\x\"",
       "\"\\u12g4\"", "\"\\ud83d\"", "\"\\ud83dx\\ude00\"", "\"\\ude00\"", "nul", "[1 2]", "{1:2}", "\"a\" \"b\"", "]"]) ===
     [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
       true, true, true, true, true, true, true, true, true] = by { refl }
-  property jsonErrorOffset: map[String, String](jsonAgain, ["[1, 2 x]", "{\"é\": 1 2}", "[\"a\", \"b"]) ===
+  export property jsonErrorOffset: map[String, String](jsonAgain, ["[1, 2 x]", "{\"é\": 1 2}", "[\"a\", \"b"]) ===
     ["Unexpected token in JSON input at offset 6", "Expected ',' or the end of the JSON array or object at offset 8",
       "Unterminated JSON string literal at offset 6"] = by { refl }
-  property jsonScaledExample: map[Json, Option[BigInt]]((j: Json) => jScaled(2, j),
+  export property jsonScaledExample: map[Json, Option[BigInt]]((j: Json) => jScaled(2, j),
     [jDecimal(15, -1), jInt(3), jDecimal(1505, -3), jDecimal(1500, -3), jDecimal(1, 9999999), jNull]) ===
     [Option.Some(150z), Option.Some(300z), Option.None, Option.Some(150z), Option.None, Option.None] = by { refl }
 }

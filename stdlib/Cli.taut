@@ -9,39 +9,39 @@ object Cli {
   // Parses `--flag`, `--key=val`, `--key val`, and positional arguments.
   // =========================================================================
 
-  case class CliArgs(
+  export case class CliArgs(
     flags: List[String],
     options: StrMap[String],
     positionals: List[String]
   )
 
-  def emptyCliArgs: CliArgs = {
+  export def emptyCliArgs: CliArgs = {
     CliArgs(List.Nil[String], strMapEmpty[String], List.Nil[String])
   }
 
-  def hasFlagInList(borrow flags: List[String], borrow name: String): Bool = {
+  export def hasFlagInList(borrow flags: List[String], borrow name: String): Bool = {
     flags match {
       case List.Nil => false
       case List.Cons(h, t) => if (h == name) true else hasFlagInList(t, name)
     }
   }
 
-  def hasFlag(borrow parsed: CliArgs, borrow name: String): Bool = {
+  export def hasFlag(borrow parsed: CliArgs, borrow name: String): Bool = {
     hasFlagInList(parsed.flags, name)
   }
 
-  def getOption(borrow parsed: CliArgs, borrow key: String): Option[String] = {
+  export def getOption(borrow parsed: CliArgs, borrow key: String): Option[String] = {
     strMapGet[String](parsed.options, key)
   }
 
-  def getOptionOr(borrow parsed: CliArgs, borrow key: String, own fallback: String): String = {
+  export def getOptionOr(borrow parsed: CliArgs, borrow key: String, own fallback: String): String = {
     strMapGet[String](parsed.options, key) match {
       case Option.Some(v) => v
       case Option.None => fallback
     }
   }
 
-  def parseCliArgs(own args: List[String]): CliArgs = {
+  export def parseCliArgs(own args: List[String]): CliArgs = {
     args match {
       case List.Nil => emptyCliArgs
       case List.Cons(tok, rest) => {
@@ -65,7 +65,7 @@ object Cli {
 
   // --- Formally Verified CLI Parser Properties (0 Axioms!) ---
 
-  property parseEmptyHasNoFlags(flag: String):
+  export property parseEmptyHasNoFlags(flag: String):
     hasFlag(parseCliArgs(List.Nil[String]), flag) === false = by { refl }
 
   property: hasFlag(parseCliArgs(["--strict", "--port=8080", "app.taut"]), "strict") === true = by { refl }

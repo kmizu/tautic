@@ -73,7 +73,6 @@ final case class ElabEnv(
   traits: Set[String] = Set.empty,
   givens: List[String] = Nil,
   private[tautic] val methods: Methods.Table = Map.empty,
-  private[elab] val numerals: Option[Numerals] = None,
   wfHints: List[String] = Nil,
   noExtractNames: Set[String] = Set.empty,
   loadedModules: Set[String] = Set.empty,
@@ -86,9 +85,6 @@ final case class ElabEnv(
   wfContext: Option[WfContext] = None,
   contractPreconditions: Map[String, Int] = Map.empty,
   contractPostconditions: Map[String, List[String]] = Map.empty,
-  ownership: Map[String, Ownership.Contract] = Map.empty,
-  operators: Map[String, Operator] = Map.empty,
-  consuming: Map[String, List[Boolean]] = Map.empty,
   skipModelCheckDirectives: Boolean = false,
   proofTrace: Option[tautic.tactic.ProofTrace] = None,
   sourceOverrides: Map[Path, String] = Map.empty,
@@ -126,26 +122,13 @@ final case class ElabEnv(
 
   /** What only holds for the file that is being checked. */
   private[tautic] def forFile(other: ElabEnv): ElabEnv =
-    copy(operators = other.operators, searchPaths = other.searchPaths, qualifiedOnly = other.qualifiedOnly,
+    copy(searchPaths = other.searchPaths, qualifiedOnly = other.qualifiedOnly,
       names = other.names, targets = other.targets, packages = other.packages,
       proofs = proofs.map(_.copy(imported = other.proofs.exists(_.imported))))
 
   private[tautic] def in(surface: ModuleSurface, paths: List[Path]): ElabEnv =
-    copy(operators = surface.visible, searchPaths = paths, qualifiedOnly = surface.qualifiedOnly,
+    copy(searchPaths = paths, qualifiedOnly = surface.qualifiedOnly,
       names = surface.names, targets = surface.targets, packages = Some(surface.packages))
-
-  def callbackModes(name: String): List[List[String]] =
-    ownership.get(names.global(name)).toList.flatMap(_.modes.map(_.callback.toList.flatten.map(
-      m => if (m == Ownership.Mode.Owned) "own" else "borrow")))
-
-  def argumentModes(name: String): List[String] =
-    ownership.get(names.global(name)).map(_.modes.map {
-      case Ownership.Mode.Owned => "own"
-      case Ownership.Mode.Borrowed => "borrow"
-      case Ownership.Mode.Takes(_) => "takes"
-      case Ownership.Mode.Observes(_) => "observes"
-      case Ownership.Mode.Plain => "plain"
-    }).orElse(consuming.get(name).map(_.map(b => if (b) "consume" else "plain"))).getOrElse(Nil)
 
   def withSearchPaths(paths: List[Path]): ElabEnv = copy(searchPaths = paths)
 
@@ -224,14 +207,14 @@ object Elaborator {
     file: String,
     source: String,
     initialEnv: ElabEnv = ElabEnv()
-  ): Either[Diagnostic, ElabEnv] = checkSource(file, source, initialEnv, (_, _) => ())
+  ): Either[Diagnostic, ElabEnv] = checkSource(file, source, initialEnv, (_, _) => (), false)
 
   private def checkSource(
-    file: String, source: String, initialEnv: ElabEnv, onLookup: (Path, Span) => Unit
+    file: String, source: String, initialEnv: ElabEnv, onLookup: (Path, Span) => Unit, imported: Boolean
   ): Either[Diagnostic, ElabEnv] = {
     val paths = SurfaceModules.searchPaths(file, initialEnv.searchPaths)
-    SurfaceModules.resolve(file, source, paths, initialEnv.operators, overrides = initialEnv.sourceOverrides,
-      onLookup = onLookup, project = initialEnv.packages, earlier = initialEnv.names.owned).flatMap { surface =>
+    SurfaceModules.resolve(file, source, paths, overrides = initialEnv.sourceOverrides,
+      onLookup = onLookup, project = initialEnv.packages, earlier = initialEnv.names.owned, imported = imported).flatMap { surface =>
       val parsed = surface.parseAll().left.map(_.map(LocalNames.readable)).left.map { errors =>
         initialEnv.log.foreach(log => errors.foreach(log.add))
         errors.head
@@ -261,38 +244,8 @@ object Elaborator {
     } else {
       val content = initialEnv.sourceOverrides.getOrElse(path.toAbsolutePath.normalize(), Files.readString(path))
       val env = imported.fold(initialEnv)(key => initialEnv.copy(proofs = initialEnv.proofs.map(_.enter(key, content))))
-      checkSource(path.toString, content, env, onLookup)
+      checkSource(path.toString, content, env, onLookup, imported.nonEmpty)
     }
-  }
-
-  // A later operator may be needed by an earlier signature or body. Check it
-  // on first use, including its own operator dependencies. Never predeclare a
-  // trusted type or turn a dependency cycle into unchecked mutual recursion.
-  private def orderOperators(env: ElabEnv, decls: List[TopDecl]): List[TopDecl] = {
-    val local = decls.collect {
-      case d: TopDecl.DefDecl if env.operators.get(d.name).exists(_.span.start == d.span.start) =>
-        d.name -> d
-    }.toMap
-    if (local.isEmpty) return decls
-    val ordered = List.newBuilder[TopDecl]
-    val visited = scala.collection.mutable.Set.empty[String]
-    def dependencies(value: Any): Unit = value match {
-      case SurfaceExpr.VarExpr(n, _) => local.get(n).foreach(emit)
-      case _: Span | _: TopDecl.ModuleDecl => ()
-      case xs: List[?] => xs.foreach(dependencies)
-      case p: Product => p.productIterator.foreach(dependencies)
-      case _ => ()
-    }
-    def emit(decl: TopDecl): Unit = {
-      decl match {
-        case d: TopDecl.DefDecl if local.get(d.name).exists(_ eq d) && !visited.add(d.name) => ()
-        case _ =>
-          dependencies(decl)
-          ordered += decl
-      }
-    }
-    decls.foreach(emit)
-    ordered.result()
   }
 
   /** Check a file and report every independent error, in source order of the declarations. */
@@ -328,12 +281,11 @@ object Elaborator {
       var waiting = initialEnv.onImports
       var currentEnv = if (waiting.isEmpty) initialEnv else initialEnv.copy(onImports = None)
       var first: Option[Diagnostic] = None
-      val ordered = orderOperators(initialEnv, decls)
-      for ((decl, position) <- ordered.zipWithIndex) {
+      for ((decl, position) <- decls.zipWithIndex) {
         if (waiting.nonEmpty && !decl.isInstanceOf[TopDecl.ImportDecl]) {
           decl match {
             // The whole file is one object, whose imports come first.
-            case _: TopDecl.ModuleDecl if position == ordered.size - 1 => currentEnv = currentEnv.copy(onImports = waiting)
+            case _: TopDecl.ModuleDecl if position == decls.size - 1 => currentEnv = currentEnv.copy(onImports = waiting)
             case _ => waiting.foreach(_(currentEnv, decls))
           }
           waiting = None
@@ -342,7 +294,7 @@ object Elaborator {
         else elaborateWithinLimits(currentEnv, decl) match {
           case Right(nextEnv) => currentEnv = nextEnv
           case Left(problem) =>
-            val err = DiagnosticLog.withLaterDeclaration(problem, decl, ordered.drop(position + 1))
+            val err = DiagnosticLog.withLaterDeclaration(problem, decl, decls.drop(position + 1))
             first = first.orElse(Some(err))
             initialEnv.log match {
               case Some(log) if DiagnosticLog.isolated(decl) =>
@@ -372,9 +324,54 @@ object Elaborator {
   def elaborateDecl(env: ElabEnv, decl: TopDecl): Either[Diagnostic, ElabEnv] = decl match {
     case _: TopDecl.ModuleDecl | _: TopDecl.ImportDecl | _: TopDecl.DirectiveDecl => elaborateDeclAt(env, decl)
     // The history does not cover the declarations of the main file.
-    case _ => Numerals.choose(env.copy(proofs = env.proofs.filter(_.imported)), decl)(Universes.search(_)(elaborateDeclAt(_, decl)))
-      .flatMap(Methods.register(_, decl))
+    case _ => Universes.search(env.copy(proofs = env.proofs.filter(_.imported)))(elaborateDeclAt(_, decl))
+      .flatMap(Methods.register(_, decl)).flatMap(next => missingType(next, decl).toLeft(next))
   }
+
+  /** A reader and the importers of a file need the types of its declarations. The error names the type to write. */
+  private def missingType(env: ElabEnv, decl: TopDecl): Option[Diagnostic] = {
+    def error(name: String, params: Int, at: Span): Option[Diagnostic] = env.kernelEnv.defs.get(name).map { d =>
+      def result(ty: Term, left: Int, names: List[String]): String = ty match {
+        case Term.Pi(n, _, to) if left > 0 => result(to, left - 1, n :: names)
+        case _ => LocalNames.readable(typeArguments(env, Pretty.show(named(env, ty), names)))
+      }
+      Diagnostic(Diagnostic.Severity.Error, "E126", s"'${LocalNames.readable(name)}' needs a written type", at,
+        hint = Some(s"Write ': ${result(d.ty, params, Nil)}' before '='"))
+    }
+    decl match {
+      case d: TopDecl.ValDecl if d.typeAnnotation.isEmpty => error(d.name, 0, d.span)
+      case d: TopDecl.DefDecl if d.returnType.isEmpty => error(d.name, d.typeParams.size + d.valueParams.size, d.span)
+      case m: TopDecl.MutualDecl => m.declarations.iterator.flatMap(missingType(env, _)).nextOption()
+      case _ => None
+    }
+  }
+
+  /** The type with the names of rows and other types that the elaborator has unfolded. */
+  private def named(env: ElabEnv, ty: Term): Term = {
+    val names = env.kernelEnv.defs.valuesIterator.collect {
+      case d if d.ty.isInstanceOf[Term.USort] && d.body.isInstanceOf[Term.App] && !d.name.contains("$") => d.body -> d.name
+    }.toMap
+    def go(t: Term): Term = names.get(t) match {
+      case Some(name) => Term.Const(name)
+      case None => t match {
+        case Term.App(f, x) => Term.App(go(f), go(x))
+        case Term.Pi(n, a, b) => Term.Pi(n, go(a), go(b))
+        case other => other
+      }
+    }
+    go(ty)
+  }
+
+  /** `Parallel[Row]` for `Parallel(Row)`, as the source writes the arguments of type parameters. */
+  private def typeArguments(env: ElabEnv, text: String): String =
+    "(\\w+)\\(".r.findFirstMatchIn(text).fold(text) { m =>
+      val end = (m.end until text.length).iterator.scanLeft((m.end - 1, 1)) { case ((_, depth), i) =>
+        i -> (text(i) match { case '(' | '[' | '{' => depth + 1; case ')' | ']' | '}' => depth - 1; case _ => depth })
+      }.collectFirst { case (i, 0) => i }.getOrElse(text.length - 1)
+      val inside = typeArguments(env, text.slice(m.end, end))
+      val (open, close) = if (env.implicitParamCounts.getOrElse(m.group(1), 0) > 0) ("[", "]") else ("(", ")")
+      text.take(m.end - 1) + open + inside + close + typeArguments(env, text.drop(end + 1))
+    }
 
   /** A name in an import selector that the module does not have. */
   private def unoffered(env: ElabEnv, module: String, selector: ImportSelector): Option[String] = {
@@ -405,7 +402,7 @@ object Elaborator {
         target.map(_.path).orElse(SurfaceModules.find(env.searchPaths, moduleName, env.sourceOverrides)) match {
           case Some(filePath) =>
             checkFile(filePath, env.copy(loadedModules = env.loadedModules + key,
-              importedFrom = env.importedFrom + (key -> filePath.toAbsolutePath.normalize()), operators = Map.empty,
+              importedFrom = env.importedFrom + (key -> filePath.toAbsolutePath.normalize()),
               names = LocalNames.none), (_, _) => (), Some(key)).map(_.forFile(env))
           case None =>
             Left(
@@ -439,33 +436,14 @@ object Elaborator {
     case TopDecl.MutualTypes(declarations, span) =>
       elaborateTypes(env, declarations, span)
 
-    case defDecl: TopDecl.DefDecl if Ownership.annotated(defDecl) =>
-      Aliases.check(env, defDecl.valueParams, defDecl.body)
-        .flatMap(_ => Ownership.contract(env, defDecl)).flatMap { (checked, signature) =>
-          elaborateDef(env, checked).map(e => e.copy(ownership = e.ownership.updated(checked.name, signature)))
-        }
-
     case defDecl: TopDecl.DefDecl =>
-      Aliases.check(env, defDecl.valueParams, defDecl.body).flatMap { consumed =>
-        elaborateDef(env, defDecl).map { next =>
-          if (consumed.contains(true)) next.copy(consuming = next.consuming.updated(defDecl.name, consumed))
-          else next
-        }
-      }
-
-    case mutualDecl: TopDecl.MutualDecl if mutualDecl.declarations.exists(Ownership.annotated) =>
-      Left(Diagnostic(Diagnostic.Severity.Error, "E095", "Ownership contracts require separate definitions", mutualDecl.span))
+      elaborateDef(env, defDecl)
 
     case mutualDecl: TopDecl.MutualDecl =>
-      mutualDecl.declarations.foldLeft[Either[Diagnostic, Unit]](Right(())) { (ok, d) =>
-        ok.flatMap(_ => Aliases.check(env, d.valueParams, d.body)).flatMap { mask =>
-          if (mask.contains(true)) Left(Ownership.error(d.span, "Use separate definitions for consuming functions"))
-          else Right(())
-        }
-      }.flatMap(_ => elaborateMutual(env, mutualDecl))
+      elaborateMutual(env, mutualDecl)
 
     case valDecl: TopDecl.ValDecl =>
-      Aliases.check(env, Nil, valDecl.value).flatMap(_ => elaborateVal(env, valDecl))
+      elaborateVal(env, valDecl)
 
     case axiomDecl: TopDecl.AxiomDecl =>
       elaborateAxiom(env, axiomDecl)
@@ -746,6 +724,11 @@ object Elaborator {
       val fullTypeRaw = Term.pis(binders, returnTypeCore)
 
       // An imported property that was proved before keeps only its statement and its axioms.
+      // The proof cannot say which value the statement means.
+      if (decl.isProperty) Instances.solveAll(env, metaCtx, decl.span) match {
+        case Left(err) => break(Left(err))
+        case Right(_) => ()
+      }
       val statement = if (decl.isProperty && env.proofs.isDefined && checkAllMetasSolved(env, metaCtx, decl.span).isRight)
         Some(metaCtx.zonk(fullTypeRaw, 0)) else None
       val recalled = for { s <- statement; p <- env.proofs; axioms <- p.recall(decl.span.start.offset, s) } yield axioms
@@ -2617,20 +2600,15 @@ object Elaborator {
     case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(form @ ("tasks:job" | "tasks:parallel" | "tasks:add" | "tasks:checked"), _), args, span) =>
       TaskElaboration.infer(env, metaCtx, localCtx, form, args, span)
 
-    case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(n @ ("withOwner" | "withOwners"), _), args, span)
-        if isUnboundTermBuiltin(env, localCtx, n) =>
-      Ownership.region(env, localCtx.entries.map(_.name).toSet, args, span)
-        .flatMap(inferExpr(env, metaCtx, localCtx, _))
-
     case SurfaceExpr.SortExpr(true, _, _) =>
       Right((Term.USort(Sort.Prop), Term.USort(Sort.Type(0)), env))
 
     case SurfaceExpr.SortExpr(false, level, _) =>
       Right((Term.USort(Sort.Type(level)), Term.USort(Sort.Type(level + 1)), env))
 
-    case SurfaceExpr.IntLitExpr(value, span) =>
-      if (Numerals.bigChoice(env)) Right((Term.ZLit(BigInt(value)), Term.ZType, env))
-      else bigUIntLiteral(env, value, span).map((_, Term.Ind("BigUInt"), env))
+    // Nothing around the number asks for a `BigUInt`.
+    case SurfaceExpr.IntLitExpr(value, _) =>
+      Right((Term.ZLit(BigInt(value)), Term.ZType, env))
 
     case SurfaceExpr.LargeLitExpr(value, _) =>
       Right((Term.ZLit(value), Term.ZType, env))
@@ -2714,6 +2692,29 @@ object Elaborator {
     case SurfaceExpr.TypeAppExpr(callee, typeArgs, span) =>
       elaborateTypeApp(env, metaCtx, localCtx, callee, typeArgs, span)
 
+    case SurfaceExpr.UsingExpr(callee, values, span) =>
+      val before = metaCtx.wanted
+      inferExprNode(env, metaCtx, localCtx, withoutModule(env, localCtx, callee), None).flatMap { (term, ty, start) =>
+        val open = metaCtx.wanted.take(metaCtx.wanted.length - before.length).reverse
+        if (open.length != values.length)
+          Left(Diagnostic(Diagnostic.Severity.Error, "E125", s"${open.length} 'using' parameter(s) expected, but ${values.length} given", span))
+        else values.zip(open).foldLeft[Either[Diagnostic, ElabEnv]](Right(start)) { case (done, (value, (id, _))) =>
+          for {
+            current <- done
+            goal = metaCtx.zonk(metaCtx.getEntry(id).get.expectedType, localCtx.depth)
+            (found, next) <- checkExpr(current, metaCtx, localCtx, value, goal).left.map { error =>
+              env.universes.foreach(_.argumentFailed(error, term))
+              error
+            }
+            _ <- metaCtx.unify(next.kernelEnv, localCtx, Term.Const(MetaContext.metaName(id)), found)
+              .left.map(_ => Diagnostic(Diagnostic.Severity.Error, "E125", "This value does not fit the 'using' parameter", value.span))
+          } yield {
+            metaCtx.wanted = metaCtx.wanted.filterNot(_._1 == id)
+            next
+          }
+        }.map(last => (metaCtx.zonk(term, localCtx.depth), metaCtx.zonk(ty, localCtx.depth), last))
+      }
+
     case SurfaceExpr.CallExpr(SurfaceExpr.VarExpr("sym", _), List(eqExpr), span)
         if isUnboundTermBuiltin(env, localCtx, "sym") =>
       elaborateTermSym(env, metaCtx, localCtx, eqExpr, span)
@@ -2761,6 +2762,10 @@ object Elaborator {
         case other =>
           Left(Diagnostic(Diagnostic.Severity.Error, "E052", s"Unknown unary operator '$other'", span))
       }
+
+    case SurfaceExpr.BinaryOpExpr(op, left, right, span) if Methods.ofOperator(op).exists(name =>
+        env.methods.keysIterator.exists(_._2 == name) && operandType(env, localCtx, left).exists(ty => env.methods.contains((ty, name)))) =>
+      inferExpr(env, metaCtx, localCtx, SurfaceExpr.CallExpr(SurfaceExpr.SelectExpr(left, Methods.ofOperator(op).get, span), List(right), span))
 
     case SurfaceExpr.BinaryOpExpr(op, left, right, span) =>
       op match {
@@ -2854,7 +2859,7 @@ object Elaborator {
       }
 
     // `x => body` looks like a function type. It is a function if `x` is no type.
-    case SurfaceExpr.ArrowExpr(List(ParamBinder("_", Some(x @ SurfaceExpr.VarExpr(name, _)), at, true, _, _)), body, false, span)
+    case SurfaceExpr.ArrowExpr(List(ParamBinder("_", Some(x @ SurfaceExpr.VarExpr(name, _)), at, true, _)), body, false, span)
         if elaborateType(env, metaCtx, localCtx, x).isLeft =>
       elaborateTypedLam(env, metaCtx, localCtx, List(ParamBinder(name, None, at)), body, span)
 
@@ -3029,8 +3034,10 @@ object Elaborator {
   // ===========================================================================
 
   private def privateHint(env: ElabEnv, name: String): Option[String] =
-    Option.when(env.kernelEnv.defs.keysIterator.exists(n => LocalNames.isPrivate(n) && LocalNames.readable(n) == name))(
-      s"'$name' is private to the file that declares it")
+    (env.kernelEnv.defs.keysIterator ++ env.kernelEnv.inductives.keysIterator)
+      .collectFirst { case n if LocalNames.isPrivate(n) && LocalNames.readable(n) == name =>
+        s"'$name' is in '${LocalNames.owner(n)}' without 'export'. Write 'export' before its declaration to use it here"
+      }
 
   private def resolveIdentifier(
     env: ElabEnv,
@@ -3061,27 +3068,13 @@ object Elaborator {
     val unclear = env.qualifiedOnly.getOrElse((span.start.offset, name), Nil)
     if (unclear.nonEmpty) {
       val (problem, hint) = unclear match {
+        case List(add) if add.startsWith("import ") => ("Undefined", s"Add '$add'")
         case List(one) =>
           val way = if (env.names.aliases.contains(one.takeWhile(_ != '.'))) "import the module without 'as'" else "add it to the import"
           ("Undefined", s"Write '$one', or $way")
         case modules => ("Ambiguous", s"${modules.mkString(" and ")} declare it. Give one a name, as in 'import ${modules.head} as M', and write 'M.$name'")
       }
       return Left(Diagnostic(Diagnostic.Severity.Error, "E061", s"$problem identifier '$name'", span, hint = Some(hint)))
-    }
-
-    if (env.ownership.get(name).exists(_.restricted))
-      return Left(Diagnostic(Diagnostic.Severity.Error, "E095",
-        s"Call $name in a checked region with explicit moves, loans and checked callbacks", span))
-    if (name.startsWith(Ownership.checkedPrefix)) {
-      val callee = name.stripPrefix(Ownership.checkedPrefix)
-      if (env.ownership.get(callee).exists(_.restricted)) {
-        val ty = env.kernelEnv.lookupConstType(callee).get
-        val (term, result) = if (insertImplicits)
-          insertImplicitMetas(env, metaCtx, localCtx, Term.Const(callee), ty,
-            env.implicitParamCounts.getOrElse(callee, 0))
-        else (Term.Const(callee), ty)
-        return Right((term, result, env))
-      }
     }
 
     // 2. Top-level def / property / axiom
@@ -3191,6 +3184,8 @@ object Elaborator {
       SurfaceExpr.VarExpr(name, span)
     case SurfaceExpr.TypeAppExpr(callee, args, span) =>
       SurfaceExpr.TypeAppExpr(withoutModule(env, localCtx, callee), args, span)
+    case SurfaceExpr.UsingExpr(callee, values, span) =>
+      SurfaceExpr.UsingExpr(withoutModule(env, localCtx, callee), values, span)
     case _ => e
   }
 
@@ -3466,7 +3461,7 @@ object Elaborator {
           case None => ()
         }
         if (!isEnumOrModule && Set("map", "filter")(methodName) && args.size == 1 &&
-            env.loadedModules.contains("List") && !env.ownership.contains(methodName)) {
+            env.loadedModules.contains("List")) {
           val helper = if (methodName == "map") "mapListItems" else "filterListItems"
           if (env.kernelEnv.lookupConstType(helper).isDefined)
             return elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr(helper, selSpan), receiver :: args, span, expected = expected)
@@ -3536,6 +3531,7 @@ object Elaborator {
           val calleeNameOpt: Option[String] = callee match {
             case SurfaceExpr.VarExpr(n, _) => Some(n)
             case SurfaceExpr.TypeAppExpr(SurfaceExpr.VarExpr(n, _), _, _) => Some(n)
+            case SurfaceExpr.UsingExpr(SurfaceExpr.VarExpr(n, _), _, _) => Some(n)
             case _ => None
           }
           calleeNameOpt.flatMap(n => env2.contractPreconditions.get(n).map(c => (n, c))) match {
@@ -4562,6 +4558,7 @@ object Elaborator {
     case SurfaceExpr.VarExpr(n, _)                 => n == targetName
     case SurfaceExpr.SelectExpr(r, _, _)           => mentionsIdent(r, targetName)
     case SurfaceExpr.TypeAppExpr(c, args, _)       => mentionsIdent(c, targetName) || args.exists(mentionsIdent(_, targetName))
+    case SurfaceExpr.UsingExpr(c, values, _)       => mentionsIdent(c, targetName) || values.exists(mentionsIdent(_, targetName))
     case SurfaceExpr.CallExpr(c, args, _)          => mentionsIdent(c, targetName) || args.exists(mentionsIdent(_, targetName))
     case SurfaceExpr.UnaryOpExpr(_, o, _)          => mentionsIdent(o, targetName)
     case SurfaceExpr.BinaryOpExpr(_, l, r, _)      => mentionsIdent(l, targetName) || mentionsIdent(r, targetName)
@@ -4783,6 +4780,16 @@ object Elaborator {
     }
   }
 
+  /** The name of the type of an operand. The left side of a nested operator decides, so that a long sum is not checked again at every level. */
+  private def operandType(env: ElabEnv, localCtx: LocalCtx, e: SurfaceExpr): Option[String] = e match {
+    case SurfaceExpr.IntLitExpr(_, _) | SurfaceExpr.LargeLitExpr(_, _) | SurfaceExpr.ZLitExpr(_, _) | SurfaceExpr.StrLitExpr(_, _) => None
+    case SurfaceExpr.BinaryOpExpr(op, left, _, _) =>
+      for (name <- Methods.ofOperator(op); ty <- operandType(env, localCtx, left); result <- Methods.resultType(env, ty, name)) yield result
+    case _ =>
+      val probe = new MetaContext()
+      inferExpr(env, probe, localCtx, e).toOption.flatMap((_, ty, _) => Methods.typeName(env, probe, localCtx, ty))
+  }
+
   private def isStrOperandHint(env: ElabEnv, metaCtx: MetaContext, localCtx: LocalCtx, e: SurfaceExpr): Boolean = e match {
     case SurfaceExpr.StrLitExpr(_, _) | SurfaceExpr.InterpStrExpr(_, _) => true
     case SurfaceExpr.BinaryOpExpr("+", left, _, _) => isStrOperandHint(env, metaCtx, localCtx, left)
@@ -4848,7 +4855,7 @@ object Elaborator {
       val call = SurfaceExpr.CallExpr(SurfaceExpr.VarExpr(FloatOperators(bigUIntFnName), span), if (flip) List(right, left) else List(left, right), span)
       if (invert) elaborateCall(env, metaCtx, localCtx, SurfaceExpr.VarExpr("notBool", span), List(call), span)
       else inferExpr(env, metaCtx, localCtx, call)
-    } else if (Numerals.bare(left) && Numerals.bare(right) && (Numerals.large(left) || Numerals.large(right) || Numerals.bigChoice(env)) ||
+    } else if (Numerals.bare(left) && Numerals.bare(right) ||
         isZOperandHint(env, metaCtx, localCtx, left) || isZOperandHint(env, metaCtx, localCtx, right)) {
       val (lhsExpr, rhsExpr) = if (flip) (right, left) else (left, right)
       for {

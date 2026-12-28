@@ -8,7 +8,7 @@ object Foreign {
   // Functions of C libraries for AppIO. CTypes.taut explains the declarations.
 
   /** Calls the C function. */
-  def callC[T](own call: CCall[T]): AppIO[Result[String, T]] = {
+  export def callC[T](own call: CCall[T]): AppIO[Result[String, T]] = {
     call match {
       case CCall.Mk(function, args, reply) =>
         AppIO.Host[Result[String, T]](HostOp.CallC(function, args), (r: HostReply) => AppIO.Pure[Result[String, T]](reply(r)))

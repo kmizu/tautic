@@ -19,26 +19,26 @@ class PackageSuite extends FunSuite {
     "Util" -> """object Util {
       |  import Prelude.*
       |  import List.*
-      |  enum Color { case Red; case Blue }
-      |  case class Box[A](size: BigInt, item: A)
-      |  def size[A](b: Box[A]): BigInt = { b.size }
-      |  def grow[A](b: Box[A], more: BigInt): Box[A] = { b.copy(size = b.size + more) }
-      |  def combine(a: BigInt, b: BigInt): BigInt = { a + b + 100z }
-      |  private def secret: BigInt = { 7z }
-      |  def reveal: BigInt = { secret }
-      |  infix(60, left) def <+> alias join(a: BigInt, b: BigInt): BigInt = { a * 10z + b }
-      |  def positive(n: BigInt): BigInt
+      |  export enum Color { case Red; case Blue }
+      |  export case class Box[A](size: BigInt, item: A)
+      |  export def size[A](borrow b: Box[A]): BigInt = { b.size }
+      |  export def grow[A](own b: Box[A], more: BigInt): Box[A] = { b.copy(size = b.size + more) }
+      |  export def combine(a: BigInt, b: BigInt): BigInt = { a + b + 100z }
+      |  def secret: BigInt = { 7z }
+      |  export def reveal: BigInt = { secret }
+      |  export def join(a: BigInt, b: BigInt): BigInt = { a * 10z + b }
+      |  export def positive(n: BigInt): BigInt
       |    requires (0z <= n)
       |    ensures (r => 0z <= r) = { n }
-      |  property sizeGrow(b: Box[BigInt]): size(grow(b, 1z)) === b.size + 1z = by { reflexivity }
+      |  export property sizeGrow(b: Box[BigInt]): size(grow(b, 1z)) === b.size + 1z = by { reflexivity }
       |}""".stripMargin,
     "Shape" -> """object Shape {
       |  import Prelude.*
       |  import Util.*
-      |  enum Shape { case Circle(r: BigInt); case Rect(a: BigInt, b: BigInt) }
-      |  def area(s: Shape): BigInt = { s match { case Circle(r) => r * r * 3z  case Rect(a, b) => combine(a, b) } }
-      |  def left(s: Shape): BigInt = { area(s) }
-      |  def paint(c: Color): String = { c match { case Red => "red"  case Blue => "blue" } }
+      |  export enum Shape { case Circle(r: BigInt); case Rect(a: BigInt, b: BigInt) }
+      |  export def area(borrow s: Shape): BigInt = { s match { case Circle(r) => r * r * 3z  case Rect(a, b) => combine(a, b) } }
+      |  export def left(borrow s: Shape): BigInt = { area(s) }
+      |  export def paint(borrow c: Color): String = { c match { case Red => "red"  case Blue => "blue" } }
       |}""".stripMargin)
 
   private val dir = FunFixture[Path](_ => Files.createTempDirectory("tautic-packages").toRealPath(), delete)
@@ -68,7 +68,7 @@ class PackageSuite extends FunSuite {
     project(d.resolve("app"), "[dependencies]\nshapes = { path = \"../shapes\" }", Map(
       "Helper" -> """object Helper {
         |  import shapes.Util.*
-        |  def help: BigInt = { size(Box(5z, 1z)) + (1z <+> 2z) }
+        |  export def help: BigInt = { size(Box(5z, 1z)) + join(1z, 2z) }
         |  property kept(n: BigInt, h: 0z <= n): 0z <= positive(n) = { positive_ensures(n, h) }
         |}""".stripMargin,
       "Main" -> """object Main {
@@ -113,7 +113,7 @@ class PackageSuite extends FunSuite {
 
   dir.test("only imported names are visible, and an unclear name needs its module") { d =>
     val root = app(d)
-    project(d.resolve("other"), "", Map("Util" -> "object Util {\n  def reveal: BigInt = { 1z }\n  def only: BigInt = { 2z }\n}"))
+    project(d.resolve("other"), "", Map("Util" -> "object Util {\n  export def reveal: BigInt = { 1z }\n  export def only: BigInt = { 2z }\n}"))
     def edit(body: String): Path = main(project(root, "[dependencies]\nshapes = { path = \"../shapes\" }\nother = { path = \"../other\" }", Map("Main" -> body)))
     fails(edit("import shapes.Shape.*\ndef a: BigInt = { reveal }"), "Undefined identifier 'reveal'")
     fails(edit("import shapes.Util.{size}\ndef a: BigInt = { reveal }"), "Undefined identifier 'reveal'")
@@ -125,14 +125,14 @@ class PackageSuite extends FunSuite {
     ok(edit("import shapes.Util.*\nimport other.Util as O\ndef a: BigInt = { reveal + O.reveal + O.only }"))
     ok(edit("import shapes.Util.*\nimport other.Util.*\ndef reveal: BigInt = { 3z }\nproperty own: reveal === 3z = by { reflexivity }"))
     // The project may have a module with the same name.
-    project(root, "[dependencies]\nshapes = { path = \"../shapes\" }", Map("Util" -> "def reveal: BigInt = { 9z }"))
+    project(root, "[dependencies]\nshapes = { path = \"../shapes\" }", Map("Util" -> "export def reveal: BigInt = { 9z }"))
     ok(edit("import Util.*\nimport shapes.Shape.*\nproperty own: reveal === 9z = by { reflexivity }"))
   }
 
   dir.test("a package cannot use modules of the project or undeclared packages") { d =>
-    project(d.resolve("p"), "", Map("Api" -> "import Local.*\ndef api: BigInt = { local }"))
+    project(d.resolve("p"), "", Map("Api" -> "import Local.*\nexport def api: BigInt = { local }"))
     val root = project(d.resolve("app"), "[dependencies]\np = { path = \"../p\" }",
-      Map("Local" -> "def local: BigInt = { 1z }", "Main" -> "import p.Api.*\ndef a: BigInt = { api }"))
+      Map("Local" -> "export def local: BigInt = { 1z }", "Main" -> "import p.Api.*\ndef a: BigInt = { api }"))
     fails(main(root), "Cannot find module 'Local'")
     project(d.resolve("p"), "", Map("Api" -> "import q.Api.*"))
     fails(main(root), "Add it to [dependencies] in the tautic.toml of 'p'")
@@ -164,7 +164,7 @@ class PackageSuite extends FunSuite {
     git(root, "tag", tag)
   }
   private def url(p: Path) = "file://" + (if (p.toString.startsWith("/")) "" else "/") + p.toString.replace('\\', '/')
-  private def answer(n: Int) = Map("Api" -> s"def answer: BigInt = { ${n}z }")
+  private def answer(n: Int) = Map("Api" -> s"export def answer: BigInt = { ${n}z }")
   private def value(root: Path, n: Int): Unit =
     ok(main(project(root, Files.readString(root.resolve("tautic.toml")).linesIterator.drop(2).mkString("\n"),
       Map("Main" -> s"import Prelude.*\nimport base.Api.*\nproperty p: answer === ${n}z = by { reflexivity }"))))

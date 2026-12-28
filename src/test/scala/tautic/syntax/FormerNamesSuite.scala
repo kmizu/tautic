@@ -53,7 +53,7 @@ class FormerNamesSuite extends FunSuite {
   }
 
   test("an imported file with the old names works with one that has the new names") {
-    val other = "import Prelude.*\nimport Nat.*\ndef next(n: Nat): Nat = { Nat.Succ(n) }\n"
+    val other = "import Prelude.*\nimport Nat.*\nexport def next(n: Nat): Nat = { Nat.Succ(n) }\n"
     assertEquals(warned("Other.taut" -> other, "Main.taut" ->
       "import Other.*\nimport BigUInt.*\ndef two: BigUInt = { next(1) }\nproperty same: two === 2 = by { refl }\n"), Nil)
   }
@@ -64,10 +64,10 @@ class FormerNamesSuite extends FunSuite {
         |enum Nat { case Zero case Succ(pred: Nat) }
         |def one: Nat = { Nat.Succ(Nat.Zero) }
         |""".stripMargin), Nil)
-    assertEquals(warned("Nat.taut" -> "import Prelude.*\nenum Nat { case Only }\ndef natToBigInt(n: Nat): BigInt = { 7 }\n",
+    assertEquals(warned("Nat.taut" -> "import Prelude.*\nexport enum Nat { case Only }\nexport def natToBigInt(n: Nat): BigInt = { 7 }\n",
       "Main.taut" -> "import Nat.*\nimport BigUInt.*\nproperty own: natToBigInt(Nat.Only) === 7z = by { refl }\ndef n: BigUInt = { 3 }\n"), Nil)
     // Constructors of a type, for example in a compiler.
-    val types = "import Prelude.*\nenum Ty { case Nat case Fun(from: Ty, to: Ty) }\n"
+    val types = "import Prelude.*\nexport enum Ty { case Nat case Fun(from: Ty, to: Ty) }\n"
     assertEquals(warned("Types.taut" -> types, "Main.taut" ->
       """import Types.*
         |import BigUInt.*

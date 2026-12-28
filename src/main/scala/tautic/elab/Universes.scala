@@ -2,10 +2,7 @@ package tautic.elab
 
 import java.util.IdentityHashMap
 import scala.collection.mutable
-import scala.util.boundary
-import scala.util.boundary.break
 import tautic.kernel.*
-import tautic.tactic.Holes
 import tautic.util.{Diagnostic, Span}
 
 /**
@@ -128,7 +125,7 @@ private[tautic] object Universes {
     val forgetAttempt = env.proofTrace.fold(() => ())(_.mark())
     def attempt(levels: Map[Place, Int]): Either[Diagnostic, ElabEnv] = {
       val universes = new Universes(levels)
-      val copies = withGivens(levels.foldLeft(env) { case (all, ((_, name), by)) => copy(all, name, by).getOrElse(all) })
+      val copies = levels.foldLeft(env) { case (all, ((_, name), by)) => copy(all, name, by).getOrElse(all) }
       elaborate(copies.copy(universes = Some(universes))) match {
         case Right(done) => Right(done.copy(universes = env.universes))
         case Left(error) => universes.next match {
@@ -152,24 +149,6 @@ private[tautic] object Universes {
     raw"(\w+)\^\d+".r.findFirstMatchIn(shown).fold(error) { m =>
       val note = s"'${m.matched}' is '${m.group(1)}' for types in a larger universe, and the two do not mix"
       error.copy(hint = Some(error.hint.fold(note)(h => s"$h. $note")))
-    }
-  }
-
-  /** Add the copies of the givens that a copy of a trait needs, so that `Monoid^1[List^1[Type]]` finds the one for lists. */
-  private def withGivens(env: ElabEnv): ElabEnv = {
-    def traitOf(name: String): Option[String] = {
-      def result(t: Term): Term = t match {
-        case Term.Pi(_, _, to) => result(to)
-        case _                 => t
-      }
-      Instances.traitOf(env, result(env.kernelEnv.defs(name).ty))
-    }
-    val wanted = for (t <- env.traits.toList.sorted if isCopy(t); g <- env.givens if !isCopy(g) && traitOf(g).contains(base(t))) yield (g, level(t))
-    wanted.foldLeft(env) { case (all, (name, by)) =>
-      val target = at(name, by)
-      if (all.kernelEnv.contains(target)) all
-      else copy(all, name, by).toOption.filter(next => next.kernelEnv.defs(target).ty != all.kernelEnv.defs(name).ty)
-        .fold(all)(next => next.copy(givens = target :: next.givens))
     }
   }
 
@@ -234,7 +213,7 @@ private[tautic] object Universes {
     def alsoIn(set: Set[String]): Set[String] = if (set(name)) set + target else set
     env.copy(implicitParamCounts = also(env.implicitParamCounts), recordFields = also(env.recordFields), traits = alsoIn(env.traits),
       noExtractNames = alsoIn(env.noExtractNames), contractPreconditions = also(env.contractPreconditions),
-      contractPostconditions = also(env.contractPostconditions), ownership = also(env.ownership), consuming = also(env.consuming))
+      contractPostconditions = also(env.contractPostconditions))
   }
 
   /**

@@ -8,6 +8,7 @@ object Messages {
   import Bytes.*
   import Web.*
   import Http.*
+  import Host.*
 
   def startText(start: HttpStart): String = {
     start match {

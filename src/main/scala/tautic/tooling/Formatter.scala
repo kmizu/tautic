@@ -47,7 +47,7 @@ object Formatter {
     tokens.indices.toVector.map { i =>
       val before = if (i == 0) None else Some(tokens(i - 1).span.end)
       val named = i > 0 && (tokens(i - 1).kind match {
-        case Ident(_) | Symbols(_) | RParen | RBracket => true
+        case Ident(_) | RParen | RBracket => true
         case _ => false
       })
       val opens = tokens(i).kind match { case LParen | LBracket | LBrace => true; case _ => false }

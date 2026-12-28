@@ -24,7 +24,7 @@ object Api {
     period.since <= day && day <= period.until
   }
 
-  enum Decision: Type {
+  export enum Decision: Type {
     case Reply(response: HttpResponse)
     /** The response belongs to the sales once they are stored. */
     case Store(sales: List[Sale], response: HttpResponse)
@@ -81,7 +81,7 @@ object Api {
     HttpResponse(405, "application/json; charset=utf-8", "{\"error\":\"use " ++ method ++ "\"}")
   }
 
-  def decide(borrow sales: List[Sale], borrow request: HttpRequest): Decision = {
+  export def decide(borrow sales: List[Sale], borrow request: HttpRequest): Decision = {
     val path = reqPath(request)
     if (path == "/totals") request.method match {
       case HttpMethod.Get => Decision.Reply(decideTotals(sales, request))

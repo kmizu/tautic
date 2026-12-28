@@ -5,7 +5,7 @@ object Debugging {
 
   case class User(name: String, age: BigInt)
 
-  private def total(users: List[User]): BigInt = {
+  def total(users: List[User]): BigInt = {
     users match {
       case [] => 0z
       case u :: rest => {

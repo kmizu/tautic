@@ -16,9 +16,9 @@ object EffectTalk {
     if (isEmpty(line)) Option.None[String] else Option.Some[String](acc ++ "<" ++ line ++ ">")
   }
 
-  def Row: Type = { EffAdd[Console, EffAdd[FileSys, EffAdd[Async, EffAdd[Args, EffAdd[Process, Fail]]]]] }
+  export def Row: Type = { EffAdd[Console, EffAdd[FileSys, EffAdd[Async, EffAdd[Args, EffAdd[Process, Fail]]]]] }
 
-  def everything: Eff[Row, Unit] = {
+  export def everything: Eff[Row, Unit] = {
     do {
       val args <- getArgs[Row]()
       val line <- readLine[Row]()

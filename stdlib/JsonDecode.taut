@@ -9,33 +9,33 @@ object JsonDecode {
 
   // A decoder consumes a Json value and reports a path relative to that value.
   // Use JSON Pointer escaping so keys containing '/' or '~' stay unambiguous.
-  case class DecodeError(pointer: String, reason: String)
+  export case class DecodeError(pointer: String, reason: String)
 
-  def pointerPart(borrow s: String): String = { strReplace(strReplace(s, "~", "~0"), "/", "~1") }
+  export def pointerPart(borrow s: String): String = { strReplace(strReplace(s, "~", "~0"), "/", "~1") }
 
-  def underKey(borrow key: String, own e: DecodeError): DecodeError = {
+  export def underKey(borrow key: String, own e: DecodeError): DecodeError = {
     DecodeError("/" ++ pointerPart(key) ++ e.pointer, e.reason)
   }
 
-  def showDecodeError(borrow e: DecodeError): String = {
+  export def showDecodeError(borrow e: DecodeError): String = {
     (if (isEmpty(e.pointer)) "<root>" else e.pointer) ++ ": " ++ e.reason
   }
 
-  def decodeString(own j: Json): Result[DecodeError, String] = {
+  export def decodeString(own j: Json): Result[DecodeError, String] = {
     j match {
       case Json.JStr(s) => Result.Ok[DecodeError, String](s)
       case _ => Result.Err[DecodeError, String](DecodeError("", "expected string"))
     }
   }
 
-  def decodeBool(borrow j: Json): Result[DecodeError, Bool] = {
+  export def decodeBool(borrow j: Json): Result[DecodeError, Bool] = {
     j match {
       case Json.JBool(b) => Result.Ok[DecodeError, Bool](b)
       case _ => Result.Err[DecodeError, Bool](DecodeError("", "expected boolean"))
     }
   }
 
-  def decodeInteger(borrow j: Json): Result[DecodeError, BigInt] = {
+  export def decodeInteger(borrow j: Json): Result[DecodeError, BigInt] = {
     j match {
       case Json.JInt(n) => Result.Ok[DecodeError, BigInt](n)
       case _ => Result.Err[DecodeError, BigInt](DecodeError("", "expected integer"))
@@ -43,7 +43,7 @@ object JsonDecode {
   }
 
   /** A number times 10 to the power `places`, as in amounts of money: with 2 places, 12.5 gives 1250. */
-  def decodeScaled(places: BigInt, borrow j: Json): Result[DecodeError, BigInt] = {
+  export def decodeScaled(places: BigInt, borrow j: Json): Result[DecodeError, BigInt] = {
     jScaled(places, j) match {
       case Option.Some(n) => Result.Ok[DecodeError, BigInt](n)
       case Option.None =>
@@ -51,7 +51,7 @@ object JsonDecode {
     }
   }
 
-  def decodeNullable[A](once read: Json => Result[DecodeError, A], own j: Json): Result[DecodeError, Option[A]] = {
+  export def decodeNullable[A](once read: Json => Result[DecodeError, A], own j: Json): Result[DecodeError, Option[A]] = {
     j match {
       case Json.JNull => Result.Ok[DecodeError, Option[A]](Option.None[A])
       case _ => read(j) match {
@@ -63,7 +63,7 @@ object JsonDecode {
 
   /** Reads a field of an object. */
   @method(field, j)
-  def decodeField[A](borrow key: String, once read: Json => Result[DecodeError, A], own j: Json): Result[DecodeError, A] = {
+  export def decodeField[A](borrow key: String, once read: Json => Result[DecodeError, A], own j: Json): Result[DecodeError, A] = {
     j match {
       case Json.JObjEmpty => Result.Err[DecodeError, A](underKey(key, DecodeError("", "missing field")))
       case Json.JObjCons(k, v, rest) =>
@@ -83,7 +83,7 @@ object JsonDecode {
     }
   }
 
-  def unknownField(borrow keys: List[String], borrow j: Json): Option[String] = {
+  export def unknownField(borrow keys: List[String], borrow j: Json): Option[String] = {
     j match {
       case Json.JObjCons(k, _, rest) => if (listAll[String]((known: String) => known != k, keys)) Option.Some(k.clone) else unknownField(keys, rest)
       case _ => Option.None
@@ -92,7 +92,7 @@ object JsonDecode {
 
   /** Reads a field that an object can leave out. Then the result is `fallback`. */
   @method(fieldOr, j)
-  def decodeFieldOr[A](borrow key: String, own fallback: A, once read: Json => Result[DecodeError, A], own j: Json): Result[DecodeError, A] = {
+  export def decodeFieldOr[A](borrow key: String, own fallback: A, once read: Json => Result[DecodeError, A], own j: Json): Result[DecodeError, A] = {
     j match {
       case Json.JObjEmpty => Result.Ok[DecodeError, A](fallback)
       case Json.JObjCons(_, _, _) =>
@@ -103,14 +103,14 @@ object JsonDecode {
 
   /** Accepts an object that has no other fields than `keys`. This finds misspelled names of optional fields. */
   @method(onlyFields, j)
-  def decodeOnly(borrow keys: List[String], own j: Json): Result[DecodeError, Json] = {
+  export def decodeOnly(borrow keys: List[String], own j: Json): Result[DecodeError, Json] = {
     unknownField(keys, j) match {
       case Option.Some(key) => Result.Err[DecodeError, Json](underKey(key, DecodeError("", "unknown field")))
       case Option.None => Result.Ok[DecodeError, Json](j)
     }
   }
 
-  def decodeItems[A](borrow read: Json => Result[DecodeError, A], own j: Json, i: BigInt): Result[DecodeError, List[A]] = {
+  export def decodeItems[A](borrow read: Json => Result[DecodeError, A], own j: Json, i: BigInt): Result[DecodeError, List[A]] = {
     j match {
       case Json.JArrEmpty => Result.Ok[DecodeError, List[A]](List.Nil[A])
       case Json.JArrCons(v, t) => read(v) match {
@@ -124,11 +124,11 @@ object JsonDecode {
     }
   }
 
-  def decodeArray[A](borrow read: Json => Result[DecodeError, A], own j: Json): Result[DecodeError, List[A]] = {
+  export def decodeArray[A](borrow read: Json => Result[DecodeError, A], own j: Json): Result[DecodeError, List[A]] = {
     decodeItems[A](read, j, 0z)
   }
 
-  def decodeDocument[A](once read: Json => Result[DecodeError, A], borrow s: String): Result[String, A] = {
+  export def decodeDocument[A](once read: Json => Result[DecodeError, A], borrow s: String): Result[String, A] = {
     jsonParse(s) match {
       case Result.Err(e) => Result.Err[String, A](e)
       case Result.Ok(j) => read(j) match {
@@ -138,19 +138,19 @@ object JsonDecode {
     }
   }
 
-  property pointerEscape: pointerPart("a/b~c") === "a~1b~0c" = by { refl }
-  property integerDecode(n: BigInt): decodeInteger(jInt(n)) === Result.Ok[DecodeError, BigInt](n) = by { refl }
-  property rejectDuplicateField: decodeField[Bool]("ok", decodeBool, jObj([jField("ok", jBool(true)), jField("ok", jBool(false))])) ===
+  export property pointerEscape: pointerPart("a/b~c") === "a~1b~0c" = by { refl }
+  export property integerDecode(n: BigInt): decodeInteger(jInt(n)) === Result.Ok[DecodeError, BigInt](n) = by { refl }
+  export property rejectDuplicateField: decodeField[Bool]("ok", decodeBool, jObj([jField("ok", jBool(true)), jField("ok", jBool(false))])) ===
     Result.Err[DecodeError, Bool](DecodeError("/ok", "duplicate field")) = by { refl }
-  property nullValue: decodeNullable[String](decodeString, jNull) === Result.Ok[DecodeError, Option[String]](Option.None[String]) = by { refl }
+  export property nullValue: decodeNullable[String](decodeString, jNull) === Result.Ok[DecodeError, Option[String]](Option.None[String]) = by { refl }
 
-  property decodeScaledExample: decodeDocument[BigInt]((j: Json) => decodeScaled(2, j), "12.5") === Result.Ok[String, BigInt](1250z) = by { refl }
-  property decodeScaledTooFine: decodeDocument[BigInt]((j: Json) => decodeScaled(2, j), "0.125") ===
+  export property decodeScaledExample: decodeDocument[BigInt]((j: Json) => decodeScaled(2, j), "12.5") === Result.Ok[String, BigInt](1250z) = by { refl }
+  export property decodeScaledTooFine: decodeDocument[BigInt]((j: Json) => decodeScaled(2, j), "0.125") ===
     Result.Err[String, BigInt]("<root>: expected a number with at most 2 decimal places") = by { refl }
 
-  property optionalField: decodeFieldOr[BigInt]("n", 3, decodeInteger, jObj([])) === Result.Ok[DecodeError, BigInt](3) = by { refl }
-  property optionalFieldOfAnotherKind: decodeFieldOr[BigInt]("n", 3, decodeInteger, jObj([jField("n", jStr("3"))])) ===
+  export property optionalField: decodeFieldOr[BigInt]("n", 3, decodeInteger, jObj([])) === Result.Ok[DecodeError, BigInt](3) = by { refl }
+  export property optionalFieldOfAnotherKind: decodeFieldOr[BigInt]("n", 3, decodeInteger, jObj([jField("n", jStr("3"))])) ===
     Result.Err[DecodeError, BigInt](DecodeError("/n", "expected integer")) = by { refl }
-  property misspelledField: decodeOnly(["name", "limit"], jObj([jField("name", jNull), jField("limt", jNull)])) ===
+  export property misspelledField: decodeOnly(["name", "limit"], jObj([jField("name", jNull), jField("limt", jNull)])) ===
     Result.Err[DecodeError, Json](DecodeError("/limt", "unknown field")) = by { refl }
 }

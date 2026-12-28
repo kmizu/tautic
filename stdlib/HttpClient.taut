@@ -14,6 +14,7 @@ object HttpClient {
   import Math.*
   import Http.*
   import HttpRedirect.*
+  import BigUInt.*
 
   // =========================================================================
   // Requests to HTTP/1.1 servers, many at the same time in one thread
@@ -23,15 +24,15 @@ object HttpClient {
     * time in milliseconds for the whole request with its redirects. `roots` is for an https server with a
     * private authority: a PEM text with the only certificates to trust. When it is empty, the authorities of
     * this computer count. `redirects` is the largest number of redirects to follow. */
-  case class HttpFetch(method: String, address: String, headers: List[Pair[String, String]], body: Bytes, timeout: BigInt, limits: HttpLimits, roots: String, redirects: BigInt)
+  export case class HttpFetch(method: String, address: String, headers: List[Pair[String, String]], body: Bytes, timeout: BigInt, limits: HttpLimits, roots: String, redirects: BigInt)
 
   /** A request without headers and body that takes up to 30 seconds and follows no redirects. */
-  def fetchOf(own method: String, own address: String): HttpFetch = {
+  export def fetchOf(own method: String, own address: String): HttpFetch = {
     HttpFetch(method, address, [], bytesEmpty, 30000, httpLimits, "", 0)
   }
 
   /** The status of a response, or 0 for a message that is not a response. */
-  def httpStatus(borrow message: HttpMessage): BigInt = {
+  export def httpStatus(borrow message: HttpMessage): BigInt = {
     message.head.start match {
       case HttpStart.Answers(status, _) => status
       case _ => 0
@@ -40,16 +41,16 @@ object HttpClient {
 
   /** What became of the request at the position `index`. It was sent at `started` and was over at `ended`,
     * in milliseconds like `currentMillis`. `address` is the one that answered, after all redirects. */
-  case class HttpFetched(index: BigInt, started: BigInt, ended: BigInt, address: String, result: Result[String, HttpMessage])
+  export case class HttpFetched(index: BigInt, started: BigInt, ended: BigInt, address: String, result: Result[String, HttpMessage])
 
   // A request that is not over. `started` is negative before it is sent for the first time. With `fresh`, it
   // needs a new connection. With `alone`, its connection is not kept for others.
-  case class FetchJob(index: BigInt, started: BigInt, fresh: Bool, alone: Bool, fetch: HttpFetch)
+  export case class FetchJob(index: BigInt, started: BigInt, fresh: Bool, alone: Bool, fetch: HttpFetch)
 
   /** An open connection that no request uses, since the time `since`. */
-  case class IdleConnection(url: HttpUrl, roots: String, connection: Connection, since: BigInt)
+  export case class IdleConnection(url: HttpUrl, roots: String, connection: Connection, since: BigInt)
 
-  enum FetchStage: Type {
+  export enum FetchStage: Type {
     case Dialing(request: Bytes)
     case Sending(rest: Bytes)
     case Receiving
@@ -57,55 +58,55 @@ object HttpClient {
 
   // `used` tells whether the connection had other requests before, `whole` whether the request was sent
   // without an error, and `heard` whether something of the response is here.
-  case class FetchLine(url: HttpUrl, deadline: BigInt, connection: Connection, used: Bool, whole: Bool, heard: Bool)
+  export case class FetchLine(url: HttpUrl, deadline: BigInt, connection: Connection, used: Bool, whole: Bool, heard: Bool)
 
-  case class Fetching(job: FetchJob, line: FetchLine, reader: HttpReader, stage: FetchStage)
+  export case class Fetching(job: FetchJob, line: FetchLine, reader: HttpReader, stage: FetchStage)
 
-  enum FetchOutcome: Type {
+  export enum FetchOutcome: Type {
     case Over(fetched: HttpFetched)
     // There is a redirect, or the request has to be sent again.
     case Repeat(job: FetchJob)
   }
 
-  enum FetchMoved: Type {
+  export enum FetchMoved: Type {
     case Going(fetching: Fetching)
     case Ended(outcome: FetchOutcome, kept: List[IdleConnection])
   }
 
   // What a request waits for, in a small value that is cheap to copy.
-  case class FetchWait(deadline: BigInt, reads: Bool)
+  export case class FetchWait(deadline: BigInt, reads: Bool)
 
   // `waiting` holds the requests to send, `finished` those that `step` has not seen, and `idle` the open
   // connections without a request, the newest first. `running` and `waits` have the same sockets.
-  case class FetchWork(waiting: List[FetchJob], running: IntDict[Fetching], waits: IntDict[FetchWait], idle: List[IdleConnection], finished: List[HttpFetched])
+  export case class FetchWork(waiting: List[FetchJob], running: IntDict[Fetching], waits: IntDict[FetchWait], idle: List[IdleConnection], finished: List[HttpFetched])
 
-  def fetchWait(borrow fetching: Fetching): FetchWait = {
+  export def fetchWait(borrow fetching: Fetching): FetchWait = {
     FetchWait(fetching.line.deadline, fetching.stage match { case FetchStage.Receiving => true case _ => false })
   }
 
-  def fetchJobs(own fetches: List[HttpFetch], index: BigInt): List[FetchJob] = {
+  export def fetchJobs(own fetches: List[HttpFetch], index: BigInt): List[FetchJob] = {
     fetches match {
       case [] => []
       case fetch :: rest => FetchJob(index, -1, false, false, fetch) :: fetchJobs(rest, index + 1)
     }
   }
 
-  def nothingLeft[A](borrow items: List[A]): Bool = { items match { case [] => true case _ => false } }
+  export def nothingLeft[A](borrow items: List[A]): Bool = { items match { case [] => true case _ => false } }
 
   // An address writes the numbers of IPv6 in brackets.
-  def plainHost(borrow host: String): String = { strReplace(strReplace(host, "[", ""), "]", "") }
+  export def plainHost(borrow host: String): String = { strReplace(strReplace(host, "[", ""), "]", "") }
 
   // =========================================================================
   // What follows from a response
   // =========================================================================
 
   /** Whether a server does the same when it gets the request twice (RFC 9110, section 9.2.2). */
-  def isRepeatable(borrow method: String): Bool = {
+  export def isRepeatable(borrow method: String): Bool = {
     hasText(["GET", "HEAD", "PUT", "DELETE", "OPTIONS", "TRACE"], method)
   }
 
   /** The request that follows a redirect to `next`. */
-  def redirected(own fetch: HttpFetch, own next: HttpNext): HttpFetch = {
+  export def redirected(own fetch: HttpFetch, own next: HttpNext): HttpFetch = {
     fetch match {
       case HttpFetch.Mk(_, _, _, body, timeout, limits, roots, redirects) => next match {
         case HttpNext.Mk(method, url, headers, keepsBody) =>
@@ -115,18 +116,18 @@ object HttpClient {
   }
 
   // Whether the connection can take another request after this response.
-  def staysOpen(borrow method: String, borrow message: HttpMessage): Bool = {
+  export def staysOpen(borrow method: String, borrow message: HttpMessage): Bool = {
     httpKeepAlive(message.head) && httpStatus(message) != 101 && method != "CONNECT"
   }
 
-  def overWith(own job: FetchJob, own result: Result[String, HttpMessage], now: BigInt): FetchOutcome = {
+  export def overWith(own job: FetchJob, own result: Result[String, HttpMessage], now: BigInt): FetchOutcome = {
     job match {
       case FetchJob.Mk(index, started, _, _, fetch) =>
         FetchOutcome.Over(HttpFetched(index, if (started < 0) now else started, now, fetch.address.clone, result))
     }
   }
 
-  def afterResponse(own job: FetchJob, borrow url: HttpUrl, own message: HttpMessage, now: BigInt): FetchOutcome = {
+  export def afterResponse(own job: FetchJob, borrow url: HttpUrl, own message: HttpMessage, now: BigInt): FetchOutcome = {
     val next = if (0 < job.fetch.redirects) httpNext(url, job.fetch.method, job.fetch.headers, message.head) else Option.None[HttpNext]
     next match {
       case Option.None => overWith(job, Result.Ok[String, HttpMessage](message), now)
@@ -137,7 +138,7 @@ object HttpClient {
   }
 
   // A server can close a connection at the moment when the next request is on its way.
-  def afterFailure(own job: FetchJob, repeats: Bool, own reason: String, now: BigInt): FetchOutcome = {
+  export def afterFailure(own job: FetchJob, repeats: Bool, own reason: String, now: BigInt): FetchOutcome = {
     if (repeats) job match {
       case FetchJob.Mk(index, started, _, alone, fetch) => FetchOutcome.Repeat(FetchJob(index, started, true, alone, fetch))
     }
@@ -148,7 +149,7 @@ object HttpClient {
   // Connections without a request
   // =========================================================================
 
-  def closeIdle(own idle: List[IdleConnection]): AppIO[Unit] = {
+  export def closeIdle(own idle: List[IdleConnection]): AppIO[Unit] = {
     idle match {
       case [] => pure(Unit.Mk)
       case first :: rest => do {
@@ -159,7 +160,7 @@ object HttpClient {
   }
 
   // Keeps the first `count` connections.
-  def keepIdle(count: BigInt, own idle: List[IdleConnection], own kept: List[IdleConnection]): AppIO[List[IdleConnection]] = {
+  export def keepIdle(count: BigInt, own idle: List[IdleConnection], own kept: List[IdleConnection]): AppIO[List[IdleConnection]] = {
     if (count <= 0) do {
       closeIdle(idle)
       pure(reverse[IdleConnection](kept))
@@ -170,10 +171,10 @@ object HttpClient {
     }
   }
 
-  case class IdleFound(found: Option[Connection], others: List[IdleConnection])
+  export case class IdleFound(found: Option[Connection], others: List[IdleConnection])
 
   // Whether nothing arrived. A server sends nothing on its own except the end of the connection.
-  def isQuiet(own connection: Connection): AppIO[Bool] = {
+  export def isQuiet(own connection: Connection): AppIO[Bool] = {
     do {
       val ready <- netReady([connection.socket], [], 1)
       pure(ready match {
@@ -185,7 +186,7 @@ object HttpClient {
 
   // Takes a connection to the same site with the same certificates. A request that cannot be sent again if the
   // server closes the connection gets only one that was in use within the last two seconds.
-  def takeIdle(own idle: List[IdleConnection], own seen: List[IdleConnection], borrow url: HttpUrl, borrow roots: String, repeatable: Bool, now: BigInt): AppIO[IdleFound] = {
+  export def takeIdle(own idle: List[IdleConnection], own seen: List[IdleConnection], borrow url: HttpUrl, borrow roots: String, repeatable: Bool, now: BigInt): AppIO[IdleFound] = {
     val site = url.clone
     val trusted = roots.clone
     idle match {
@@ -214,10 +215,10 @@ object HttpClient {
   // Running requests
   // =========================================================================
 
-  case class FetchStarted(fetching: Result[FetchOutcome, Fetching], idle: List[IdleConnection])
+  export case class FetchStarted(fetching: Result[FetchOutcome, Fetching], idle: List[IdleConnection])
 
   // Starts to make a connection. `room` is the largest number of idle connections beside it.
-  def dialFetch(own job: FetchJob, own url: HttpUrl, own request: Bytes, own idle: List[IdleConnection], deadline: BigInt, now: BigInt, room: BigInt): AppIO[FetchStarted] = {
+  export def dialFetch(own job: FetchJob, own url: HttpUrl, own request: Bytes, own idle: List[IdleConnection], deadline: BigInt, now: BigInt, room: BigInt): AppIO[FetchStarted] = {
     val reader = responseReader(job.fetch.method.clone, job.fetch.limits.clone)
     do {
       val others <- keepIdle(room, idle, [])
@@ -230,7 +231,7 @@ object HttpClient {
     }
   }
 
-  def startFetch(own job: FetchJob, own url: HttpUrl, own request: Bytes, own idle: List[IdleConnection], now: BigInt, room: BigInt): AppIO[FetchStarted] = {
+  export def startFetch(own job: FetchJob, own url: HttpUrl, own request: Bytes, own idle: List[IdleConnection], now: BigInt, room: BigInt): AppIO[FetchStarted] = {
     val deadline = job.started + maxBigInt(1, job.fetch.timeout)
     if (deadline <= now) pure(FetchStarted(Result.Err[FetchOutcome, Fetching](afterFailure(job, false, "timeout", now)), idle))
     else if (job.fresh) dialFetch(job, url, request, idle, deadline, now, room)
@@ -248,7 +249,7 @@ object HttpClient {
   }
 
   // Reads the address first, because a wrong one needs no connection.
-  def prepareFetch(own job: FetchJob, own idle: List[IdleConnection], now: BigInt, room: BigInt): AppIO[FetchStarted] = {
+  export def prepareFetch(own job: FetchJob, own idle: List[IdleConnection], now: BigInt, room: BigInt): AppIO[FetchStarted] = {
     parseUrl(job.fetch.address) match {
       case Option.None => pure(FetchStarted(Result.Err[FetchOutcome, Fetching](afterFailure(job, false, "invalid address", now)), idle))
       case Option.Some(url) => {
@@ -261,10 +262,10 @@ object HttpClient {
     }
   }
 
-  def begunAt(own job: FetchJob, now: BigInt): FetchJob = { if (job.started < 0) job.copy(started = now) else job }
+  export def begunAt(own job: FetchJob, now: BigInt): FetchJob = { if (job.started < 0) job.copy(started = now) else job }
 
   // Starts requests while there is room. There are never more than `limit` open connections.
-  def startFetches(own waiting: List[FetchJob], own running: IntDict[Fetching], own waits: IntDict[FetchWait], own idle: List[IdleConnection], own finished: List[HttpFetched], limit: BigInt): AppIO[FetchWork] = {
+  export def startFetches(own waiting: List[FetchJob], own running: IntDict[Fetching], own waits: IntDict[FetchWait], own idle: List[IdleConnection], own finished: List[HttpFetched], limit: BigInt): AppIO[FetchWork] = {
     waiting match {
       case [] => pure(FetchWork([], running, waits, idle, finished))
       case job :: rest => {
@@ -291,7 +292,7 @@ object HttpClient {
   }
 
   // Sends what the system takes without waiting.
-  def sendPart(own job: FetchJob, own line: FetchLine, own reader: HttpReader, own rest: Bytes): AppIO[FetchMoved] = {
+  export def sendPart(own job: FetchJob, own line: FetchLine, own reader: HttpReader, own rest: Bytes): AppIO[FetchMoved] = {
     do {
       val sent <- netWriteSome(line.connection.clone, rest.clone)
       pure(sent match {
@@ -305,7 +306,7 @@ object HttpClient {
     }
   }
 
-  def failFetch(own job: FetchJob, own line: FetchLine, own reason: String): AppIO[FetchMoved] = {
+  export def failFetch(own job: FetchJob, own line: FetchLine, own reason: String): AppIO[FetchMoved] = {
     val repeats = line.used && !line.heard && isRepeatable(job.fetch.method)
     do {
       netClose(line.connection)
@@ -315,7 +316,7 @@ object HttpClient {
   }
 
   // `clean` tells whether the connection had nothing after the response.
-  def endFetch(own job: FetchJob, own line: FetchLine, own message: HttpMessage, clean: Bool): AppIO[FetchMoved] = {
+  export def endFetch(own job: FetchJob, own line: FetchLine, own message: HttpMessage, clean: Bool): AppIO[FetchMoved] = {
     val stays = clean && line.whole && !job.alone && staysOpen(job.fetch.method, message)
     do {
       val now <- currentMillis
@@ -331,7 +332,7 @@ object HttpClient {
   }
 
   // Passes what arrived to the reader. No bytes mean that the server has sent everything.
-  def afterPart(own job: FetchJob, own line: FetchLine, own reader: HttpReader, own data: Bytes): AppIO[FetchMoved] = {
+  export def afterPart(own job: FetchJob, own line: FetchLine, own reader: HttpReader, own data: Bytes): AppIO[FetchMoved] = {
     if (bytesSize(data) == 0) httpClosed(reader) match {
       case Option.Some(message) => endFetch(job, line, message, false)
       case Option.None => failFetch(job, line, "closed")
@@ -344,7 +345,7 @@ object HttpClient {
   }
 
   // The next step of a request whose connection is ready.
-  def moveFetch(own fetching: Fetching): AppIO[FetchMoved] = {
+  export def moveFetch(own fetching: Fetching): AppIO[FetchMoved] = {
     fetching match {
       case Fetching.Mk(job, line, reader, stage) => stage match {
         case FetchStage.Dialing(request) => do {
@@ -374,7 +375,7 @@ object HttpClient {
   }
 
   // `work` without the request of the socket.
-  def afterMove(own work: FetchWork, socket: BigInt, own moved: FetchMoved): FetchWork = {
+  export def afterMove(own work: FetchWork, socket: BigInt, own moved: FetchMoved): FetchWork = {
     work match {
       case FetchWork.Mk(waiting, running, waits, idle, finished) => moved match {
         case FetchMoved.Going(next) => {
@@ -393,7 +394,7 @@ object HttpClient {
     }
   }
 
-  def moveFetches(own sockets: List[BigInt], own work: FetchWork): AppIO[FetchWork] = {
+  export def moveFetches(own sockets: List[BigInt], own work: FetchWork): AppIO[FetchWork] = {
     sockets match {
       case [] => pure(work)
       case socket :: rest => work match {
@@ -414,9 +415,9 @@ object HttpClient {
   }
 
   // What the running requests wait for, and the earliest deadline.
-  case class FetchWaits(reading: List[BigInt], writing: List[BigInt], late: List[BigInt], next: BigInt)
+  export case class FetchWaits(reading: List[BigInt], writing: List[BigInt], late: List[BigInt], next: BigInt)
 
-  def fetchWaits(own waits: List[Pair[BigInt, FetchWait]], now: BigInt): FetchWaits = {
+  export def fetchWaits(own waits: List[Pair[BigInt, FetchWait]], now: BigInt): FetchWaits = {
     waits match {
       case [] => FetchWaits([], [], [], now + 1000)
       case Pair.Mk(socket, FetchWait.Mk(deadline, reads)) :: rest => fetchWaits(rest, now) match {
@@ -430,7 +431,7 @@ object HttpClient {
     }
   }
 
-  def stopLate(own late: List[BigInt], own work: FetchWork, now: BigInt): AppIO[FetchWork] = {
+  export def stopLate(own late: List[BigInt], own work: FetchWork, now: BigInt): AppIO[FetchWork] = {
     late match {
       case [] => pure(work)
       case socket :: rest => work match {
@@ -450,7 +451,7 @@ object HttpClient {
   }
 
   // Waits until something happens, unless a request is over already.
-  def fetchRound(own work: FetchWork, limit: BigInt): AppIO[FetchWork] = {
+  export def fetchRound(own work: FetchWork, limit: BigInt): AppIO[FetchWork] = {
     work match {
       case FetchWork.Mk(waiting, running, waits, idle, finished) => do {
         val begun <- startFetches(waiting, running, waits, idle, finished, limit)
@@ -467,9 +468,9 @@ object HttpClient {
     }
   }
 
-  case class FetchLoop[S](work: FetchWork, state: S)
+  export case class FetchLoop[S](work: FetchWork, state: S)
 
-  def tellFetched[S](own finished: List[HttpFetched], own state: S, own step: (S, HttpFetched) => AppIO[S]): AppIO[S] = {
+  export def tellFetched[S](own finished: List[HttpFetched], own state: S, own step: (S, HttpFetched) => AppIO[S]): AppIO[S] = {
     finished match {
       case [] => pure(state)
       case fetched :: rest => do {
@@ -479,7 +480,7 @@ object HttpClient {
     }
   }
 
-  def fetchStep[S](own loop: FetchLoop[S], limit: BigInt, own step: (S, HttpFetched) => AppIO[S]): AppIO[LoopStep[FetchLoop[S]]] = {
+  export def fetchStep[S](own loop: FetchLoop[S], limit: BigInt, own step: (S, HttpFetched) => AppIO[S]): AppIO[LoopStep[FetchLoop[S]]] = {
     loop match {
       case FetchLoop.Mk(work, state) => do {
         val after <- fetchRound(work, limit)
@@ -496,7 +497,7 @@ object HttpClient {
   }
 
   // Runs the requests with the connections in `idle`. The result has the connections that are open after it.
-  def runFetches[S](own jobs: List[FetchJob], own idle: List[IdleConnection], limit: BigInt, own state: S, own step: (S, HttpFetched) => AppIO[S]): AppIO[Pair[List[IdleConnection], S]] = {
+  export def runFetches[S](own jobs: List[FetchJob], own idle: List[IdleConnection], limit: BigInt, own state: S, own step: (S, HttpFetched) => AppIO[S]): AppIO[Pair[List[IdleConnection], S]] = {
     val most = maxBigInt(1, limit)
     val first = FetchLoop[S](FetchWork(jobs, intDictEmpty[Fetching], intDictEmpty[FetchWait], idle, []), state)
     do {
@@ -513,7 +514,7 @@ object HttpClient {
     * after each one that is over. The order in which they end is not known. The time of a request
     * starts when it is sent. All other requests wait while `step` runs, which counts as their time.
     * Requests to the same site use the same connections one after another. */
-  def httpSendEach[S](own fetches: List[HttpFetch], limit: BigInt, own state: S, own step: (S, HttpFetched) => AppIO[S]): AppIO[S] = {
+  export def httpSendEach[S](own fetches: List[HttpFetch], limit: BigInt, own state: S, own step: (S, HttpFetched) => AppIO[S]): AppIO[S] = {
     do {
       val last <- runFetches[S](fetchJobs(fetches, 0), [], limit, state, step)
       last match {
@@ -526,7 +527,7 @@ object HttpClient {
   }
 
   // The results in the order of the requests.
-  def orderFetched(count: BigUInt, index: BigInt, own results: IntDict[HttpFetched]): List[HttpFetched] = {
+  export def orderFetched(count: BigUInt, index: BigInt, own results: IntDict[HttpFetched]): List[HttpFetched] = {
     count match {
       case Zero => []
       case Succ(fewer) => {
@@ -539,7 +540,7 @@ object HttpClient {
 
   /** Sends all the requests like `httpSendEach`. The list has the order of the
     * requests, and each `result` is like that of `httpSend`. */
-  def httpSendAll(own fetches: List[HttpFetch], limit: BigInt): AppIO[List[HttpFetched]] = {
+  export def httpSendAll(own fetches: List[HttpFetch], limit: BigInt): AppIO[List[HttpFetched]] = {
     val count = length[HttpFetch](fetches)
     do {
       val results <- httpSendEach[IntDict[HttpFetched]](fetches, limit, intDictEmpty[HttpFetched],
@@ -552,7 +553,7 @@ object HttpClient {
   }
 
   // Runs one request.
-  def runFetch(own fetch: HttpFetch, alone: Bool, own idle: List[IdleConnection], limit: BigInt): AppIO[Pair[List[IdleConnection], HttpFetched]] = {
+  export def runFetch(own fetch: HttpFetch, alone: Bool, own idle: List[IdleConnection], limit: BigInt): AppIO[Pair[List[IdleConnection], HttpFetched]] = {
     val none = HttpFetched(0, 0, 0, "", Result.Err[String, HttpMessage]("failed"))
     runFetches[HttpFetched]([FetchJob(0, -1, false, alone, fetch)], idle, limit, none, (_: HttpFetched, fetched: HttpFetched) => pure(fetched))
   }
@@ -561,7 +562,7 @@ object HttpClient {
     * A failure is one of Sockets.taut, "invalid address", "invalid request" or starts with
     * "invalid response". It is "untrusted" when the certificate of an https server is not valid for the host.
     * A redirect that is not followed is a response too. */
-  def httpSend(own fetch: HttpFetch): AppIO[Result[String, HttpMessage]] = {
+  export def httpSend(own fetch: HttpFetch): AppIO[Result[String, HttpMessage]] = {
     val alone = fetch.redirects <= 0
     do {
       val sent <- runFetch(fetch, alone, [], 1)
@@ -575,24 +576,24 @@ object HttpClient {
   }
 
   /** GET. The address is like "https://example.com/a?b=1". */
-  def httpGet(own address: String): AppIO[Result[String, HttpMessage]] = { httpSend(fetchOf("GET", address)) }
+  export def httpGet(own address: String): AppIO[Result[String, HttpMessage]] = { httpSend(fetchOf("GET", address)) }
 
   /** POST with text such as JSON. */
-  def httpPost(own address: String, own contentType: String, own text: String): AppIO[Result[String, HttpMessage]] = {
+  export def httpPost(own address: String, own contentType: String, own text: String): AppIO[Result[String, HttpMessage]] = {
     httpSend(fetchOf("POST", address).copy(headers = [Pair.Mk("Content-Type", contentType)], body = textBytes(text)))
   }
 
   /** Open connections for requests that come one after another. */
-  case class HttpPool(limit: BigInt, idle: List[IdleConnection])
+  export case class HttpPool(limit: BigInt, idle: List[IdleConnection])
 
-  case class HttpUsed(pool: HttpPool, fetched: HttpFetched)
+  export case class HttpUsed(pool: HttpPool, fetched: HttpFetched)
 
   /** A pool that keeps up to `limit` connections open. */
-  def httpPool(limit: BigInt): HttpPool = { HttpPool(maxBigInt(1, limit), []) }
+  export def httpPool(limit: BigInt): HttpPool = { HttpPool(maxBigInt(1, limit), []) }
 
   /** Sends a request like `httpSend`, but on an open connection if the pool has one to the same site. Use
     * the pool in the result for the next request, and close the last one with `httpPoolClose`. */
-  def httpUse(own pool: HttpPool, own fetch: HttpFetch): AppIO[HttpUsed] = {
+  export def httpUse(own pool: HttpPool, own fetch: HttpFetch): AppIO[HttpUsed] = {
     pool match {
       case HttpPool.Mk(limit, idle) => do {
         val sent <- runFetch(fetch, false, idle, limit)
@@ -601,14 +602,14 @@ object HttpClient {
     }
   }
 
-  def httpPoolClose(own pool: HttpPool): AppIO[Unit] = { closeIdle(pool.idle) }
+  export def httpPoolClose(own pool: HttpPool): AppIO[Unit] = { closeIdle(pool.idle) }
 
   // =========================================================================
   // Verified Properties (100% Axiom-Free)
   // =========================================================================
 
   /** The list of results is as long as that of the requests. */
-  property everyFetchHasAResult(count: BigUInt): (index: BigInt) => (results: IntDict[HttpFetched]) =>
+  export property everyFetchHasAResult(count: BigUInt): (index: BigInt) => (results: IntDict[HttpFetched]) =>
     (length(orderFetched(count, index, results)) === count) = by {
     induction(count) {
       case Zero => { intro(index); intro(results); refl }
@@ -617,7 +618,7 @@ object HttpClient {
   }
 
   /** Every redirect leaves one fewer, so that a request ends. */
-  property redirectsRunOut(fetch: HttpFetch, next: HttpNext): redirected(fetch, next).redirects === fetch.redirects - 1 = by {
+  export property redirectsRunOut(fetch: HttpFetch, next: HttpNext): redirected(fetch, next).redirects === fetch.redirects - 1 = by {
     cases(fetch) { case Mk(m, a, h, b, t, l, r, n) => cases(next) { case Mk(method, url, headers, keeps) => refl } }
   }
 }

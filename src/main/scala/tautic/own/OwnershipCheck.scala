@@ -7,8 +7,13 @@ import tautic.extract.ExtractedType.*
 import tautic.util.{Positions, Span}
 
 /** How a function receives an argument. */
-enum Passing {
-  case Copy, Borrow, Own, Once
+enum Passing(val word: String) {
+  case Copy extends Passing("copy")
+  case Borrow extends Passing("borrow")
+  case Own extends Passing("own")
+  case Once extends Passing("once")
+  /** A function that is kept, and then called at most once. */
+  case OwnOnce extends Passing("own once")
 }
 
 final case class Signature(name: String, params: List[(String, Passing)])
@@ -29,16 +34,17 @@ final case class OwnershipError(definition: String, variable: String, at: Option
   * definition. Callers rely on it, and the body may not need more.
   */
 final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _ => "",
-                           positions: Option[Positions] = None, contracts: Map[(String, String), Passing] = Map.empty) {
+                           positions: Option[Positions] = None, contracts: Map[(String, String), Passing] = Map.empty,
+                           val exported: String => Boolean = _ => true) {
   import OwnershipCheck.*
 
   private val data = module.dataDecls.map(d => d.name -> d).toMap
   private val defs = module.defDecls.map(d => d.name -> d).toMap
 
   /** What callers may assume about a function stored in one place: a parameter, a
-    * constructor field or a result. */
+    * constructor field or a result. If it is `signed`, the signature alone says so. */
   private final class FnUse(val file: Option[String], var many: Boolean, val lends: Array[Boolean], val fixed: Boolean = false,
-                            val once: Boolean = false)
+                            val once: Boolean = false, val signed: Boolean = false)
   /** The convention for functions that pass through generic code. */
   private def generic(arity: Int): FnUse = FnUse(None, true, Array.fill(arity)(false))
 
@@ -46,7 +52,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
     contracts.get((definition, parameter)).orElse(contracts.get((definition.stripSuffix("_wf"), parameter)))
 
   private val owned = mutable.Set.empty[(String, Int)]
-  for (d <- module.defDecls; ((n, t), i) <- d.valueParams.zipWithIndex if contract(d.name, n).contains(Passing.Own) && !isCopy(t))
+  for (d <- module.defDecls; ((n, t), i) <- d.valueParams.zipWithIndex if contract(d.name, n).exists(w => w == Passing.Own || w == Passing.OwnOnce) && !isCopy(t))
     owned += ((d.name, i))
   private val escaping = mutable.Set.empty[Key]
   private var changed = false
@@ -89,8 +95,10 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
     ((n, t), i) <- d.valueParams.zipWithIndex if arity(t) > 0
   } yield {
     val written = contract(d.name, n)
-    val use = fnUse(fileOf(d.name), t, many = written.exists(_ != Passing.Once))
-    (d.name, i) -> (if (written.contains(Passing.Once)) FnUse(use.file, false, use.lends, once = true) else use)
+    val once = written.exists(w => w == Passing.Once || w == Passing.OwnOnce)
+    val use = fnUse(fileOf(d.name), t, many = written.nonEmpty && !once)
+    // With a written word, callers depend on the signature alone.
+    (d.name, i) -> (if (written.isEmpty) use else FnUse(use.file, use.many, use.lends, once = once, signed = true))
   }).toMap
 
   // The continuation of an effect tree returns the tree itself and runs at most once.
@@ -106,7 +114,10 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
   }).toMap
 
   private val resultUses: Map[String, FnUse] =
-    module.defDecls.filter(d => arity(d.returnType) > 0).map(d => d.name -> fnUse(fileOf(d.name), d.returnType, many = false)).toMap
+    module.defDecls.filter(d => arity(d.returnType) > 0).map { d =>
+      val use = fnUse(fileOf(d.name), d.returnType, many = false)
+      d.name -> (if (!exported(d.name)) use else FnUse(use.file, use.many, use.lends, signed = true))
+    }.toMap
 
   /** The parameters of each definition with the way they are passed. */
   lazy val signatures: List[Signature] = {
@@ -114,19 +125,10 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
     module.defDecls.map { d =>
       Signature(d.name, d.valueParams.zipWithIndex.map { case ((n, t), i) =>
         n -> (if (isCopy(t)) Passing.Copy
+          else if (paramUses.get((d.name, i)).exists(!_.many)) (if (owned((d.name, i))) Passing.OwnOnce else Passing.Once)
           else if (owned((d.name, i))) Passing.Own
-          else if (paramUses.get((d.name, i)).exists(!_.many)) Passing.Once
           else Passing.Borrow)
       })
-    }
-  }
-
-  /** Whether a function argument is kept and then called at most once. No written word says this. */
-  def keptForOneCall(definition: String, param: String): Boolean = {
-    run
-    module.defDecls.filter(_.name == definition).exists { d =>
-      val i = d.valueParams.indexWhere(_._1 == param)
-      owned((definition, i)) && paramUses.get((definition, i)).exists(!_.many)
     }
   }
 
@@ -219,7 +221,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
       errors.getOrElseUpdate((d.name, variable, message),
         OwnershipError(d.name, variable, at.flatMap(v => positions.flatMap(_(v))).orElse(current), message, Some(hint)))
 
-    private def canRaise(use: FnUse): Boolean = use.file.contains(file)
+    private def canRaise(use: FnUse): Boolean = !use.signed && use.file.contains(file)
 
     private def makeMany(use: FnUse, name: String, at: Option[EVar]): Unit =
       if (!use.many) {
@@ -266,7 +268,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
         p.root.origin match {
           case Origin.Param(i) => if (!owned((d.name, i))) contract(d.name, p.root.name) match {
             case Some(way @ (Passing.Borrow | Passing.Once)) =>
-              val word = way.toString.toLowerCase
+              val word = way.word
               error(b.name, Some(v), if (b.name == p.root.name) s"'${b.name}' is declared '$word' and cannot be kept"
                 else s"'${b.name}' is a part of '${p.root.name}', which is declared '$word' and cannot be kept",
                 s"Write '${b.name}.clone' to keep a copy, or declare '${p.root.name}' as 'own'")

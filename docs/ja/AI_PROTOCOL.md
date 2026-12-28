@@ -18,7 +18,7 @@
 {"id":9,"method":"surface","params":{"file":"examples/Logic.taut"}}
 ~~~
 
-`source` を渡すと編集中のテキストを使う。`result.operators` はローカルの演算子、`result.visibleOperators` は import を含む表。記号演算子は `name` に英字名、`symbol` に記号が入る。構文情報を取得しても宣言は登録されない。証明の成否は `checkSource` で検査する。LSP は `tautic/surface` に `textDocument.uri` を渡して同じ形式の情報を取得できる。
+`source` を渡すと編集中のテキストを使う。結果には、モジュール名 `module`、`imports`、宣言の名前の一覧 `declarations`、公開している宣言を型とともに並べた `exports` が入る。構文情報を取得しても宣言は登録されない。証明の成否は `checkSource` で検査する。LSP は `tautic/surface` に `textDocument.uri` を渡して同じ形式の情報を取得できる。
 
 ### `syntaxGuide` / `checkSource`
 
@@ -27,7 +27,7 @@
 {"id":11,"method":"checkSource","params":{"file":"Demo.taut","source":"import Effect.*\ndef main: Eff[Console, String] = { do { x <- readLine() yield x } }"}}
 ~~~
 
-`syntaxGuide` はエディタと共通の補完例、操作ごとの引数の数と束縛の要否を返す。`checkSource` は現在の環境で候補を検査し、宣言を登録しない。`ok` が真でも `result.valid` を確認する。失敗時は `diagnostics`、成功時は検査後の環境の `axioms` と `partial` が返る。厳密な検査では両方が空かも確認する。採用する候補は `loadSource` で登録する。`listSymbols` の関数には `argumentModes` があり、利用可能な引数の情報を `own`、`borrow`、`takes`、`observes`、`consume`、`plain` で返す。[構文ガイド](QUICK_SYNTAX.md)も参照。
+`syntaxGuide` はエディタと共通の補完例、操作ごとの引数の数と束縛の要否を返す。`checkSource` は現在の環境で候補を検査し、宣言を登録しない。`ok` が真でも `result.valid` を確認する。失敗時は `diagnostics`、成功時は検査後の環境の `axioms` と `partial` が返る。厳密な検査では両方が空かも確認する。採用する候補は `loadSource` で登録する。[構文ガイド](QUICK_SYNTAX.md)も参照。
 
 ### `loadFile` / `loadSource`
 

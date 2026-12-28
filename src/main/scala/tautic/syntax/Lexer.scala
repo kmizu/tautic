@@ -108,20 +108,15 @@ object Lexer {
 
     def startsNamedToken: Boolean = "?#@".contains(peek()) && isIdentStart(peek(1))
 
-    def readSymbols(): TokenKind = {
-      val from = offset
-      def consumeSymbol(): Unit = {
-        if (Character.charCount(source.codePointAt(offset)) == 2) advance()
-        advance()
+    def readOperator(): Either[Diagnostic, TokenKind] = {
+      val from = currentPos
+      SymbolOperators.at(source, offset) match {
+        case Some((symbol, kind)) => symbol.foreach(_ => advance()); Right(kind)
+        case None =>
+          val symbol = Character.toString(source.codePointAt(offset))
+          symbol.foreach(_ => advance())
+          Left(Diagnostic(Diagnostic.Severity.Error, "P089", s"Unknown operator '$symbol'", Span(file, from, currentPos)))
       }
-      consumeSymbol()
-      // Preserve adjacent comments, tactics and named holes (x+?h). Repeated
-      // sigils such as ?? and @@ can still be operators immediately before x.
-      while (offset < length && SymbolOperators.isChar(source.codePointAt(offset)) &&
-          !matches("//") && !matches("/*") && !matches("<;>") &&
-          !(startsNamedToken && source.charAt(offset - 1) != peek())) consumeSymbol()
-      val run = source.substring(from, offset)
-      SymbolOperators.builtins.getOrElse(run, TokenKind.Symbols(run))
     }
 
     while (offset < length) {
@@ -136,7 +131,7 @@ object Lexer {
         val kindOpt: Either[Diagnostic, TokenKind] =
           if (matches("<;>")) { advance(); advance(); advance(); Right(TokenKind.SeqAll) }
           else if (SymbolOperators.isChar(source.codePointAt(offset)) && !startsNamedToken)
-            Right(readSymbols())
+            readOperator()
           else if (ch == '(') { advance(); Right(TokenKind.LParen) }
           else if (ch == ')') { advance(); Right(TokenKind.RParen) }
           else if (ch == '{') { advance(); Right(TokenKind.LBrace) }

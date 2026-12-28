@@ -10,6 +10,8 @@ object Store {
   import Dict.*
   import IntDict.*
   import Protocol.*
+  import Host.*
+  import BigUInt.*
 
   /** A list with two ends. `back` has the last item first. */
   case class Items(front: List[Bytes], back: List[Bytes], count: BigInt)
@@ -25,11 +27,11 @@ object Store {
 
   /** The entries and the commands that changed them, for the log. `timers` has the keys whose time ends in a
    *  second. The seconds up to `swept` are done. */
-  case class Store(entries: Dict[Entry], changes: Bytes, timers: IntDict[List[String]], swept: BigInt)
+  export case class Store(entries: Dict[Entry], changes: Bytes, timers: IntDict[List[String]], swept: BigInt)
 
   def emptyStore: Store = { Store(dictEmpty[Entry], bytesEmpty, intDictEmpty[List[String]], 0) }
 
-  case class Done(store: Store, reply: Reply)
+  export case class Done(store: Store, reply: Reply)
 
   // =========================================================================
   // Entries
@@ -51,7 +53,7 @@ object Store {
   def dropValue(own store: Store, borrow key: String): Store = { store.copy(entries = dictRemove(store.entries, key)) }
 
   /** Removes the value if its time is over. The log says so, because it is read again without a clock. */
-  def fresh(own store: Store, borrow key: String, now: BigInt): Store = {
+  export def fresh(own store: Store, borrow key: String, now: BigInt): Store = {
     val over = dictGet(store.entries, key) match { case Option.Some(entry) => isOver(entry, now) case Option.None => false }
     if (over) logged(dropValue(store, key), [textBytes("DEL"), textBytes(key)]) else store
   }
@@ -85,7 +87,7 @@ object Store {
   }
 
   /** Removes the values whose time was over at the last full second. */
-  def sweep(own store: Store, now: BigInt): Store = {
+  export def sweep(own store: Store, now: BigInt): Store = {
     if (intDictSize(store.timers) == 0) store.copy(swept = now / 1000)
     else sweepFrom(bigIntToBigUInt(now / 1000 - store.swept), store, now)
   }
@@ -500,7 +502,7 @@ object Store {
     }
   }
 
-  def runCommand(own store: Store, own parts: List[Bytes], now: BigInt): Done = {
+  export def runCommand(own store: Store, own parts: List[Bytes], now: BigInt): Done = {
     parts match {
       case [] => Done(store, Reply.Failure("ERR empty command"))
       case word :: args => bytesText(word) match {
@@ -565,12 +567,12 @@ object Store {
   }
 
   /** Starts the clock. While the log is read, it stands at 0 and no value ends. */
-  def started(own store: Store, now: BigInt): Store = {
+  export def started(own store: Store, now: BigInt): Store = {
     val keys = keysIn(intDictToList(store.timers), [])
     setTimers(freshAll(Store(store.entries, store.changes, intDictEmpty[List[String]], now / 1000), keys.clone, now), keys)
   }
 
-  def replay(borrow log: Bytes): Option[Store] = { replayFrom(bigIntToBigUInt(bytesSize(log)), log, 0, emptyStore) }
+  export def replay(borrow log: Bytes): Option[Store] = { replayFrom(bigIntToBigUInt(bytesSize(log)), log, 0, emptyStore) }
 
   // =========================================================================
   // A short log
@@ -594,7 +596,7 @@ object Store {
   }
 
   /** The shortest log that leads to the entries. */
-  def shortLog(borrow entries: Dict[Entry]): Bytes = {
+  export def shortLog(borrow entries: Dict[Entry]): Bytes = {
     entries.foldLeft(bytesEmpty, (out: Bytes, key: String, entry: Entry) => writeEntry(out, key, entry))
   }
 }

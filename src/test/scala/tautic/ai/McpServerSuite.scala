@@ -80,7 +80,7 @@ class McpServerSuite extends FunSuite {
 
   test("check reads files, their neighbours and drafts of them") {
     val dir = Files.createTempDirectory("tautic-mcp")
-    Files.writeString(dir.resolve("Base.taut"), "def base: BigInt = { 20z }")
+    Files.writeString(dir.resolve("Base.taut"), "export def base: BigInt = { 20z }")
     val file = Files.writeString(dir.resolve("Use.taut"), "import Base.*\n#eval base + 1z")
     val path = "path" -> Json.Str(file.toString)
     assert(call("check", path).contains("#eval 21z"))
@@ -121,7 +121,7 @@ class McpServerSuite extends FunSuite {
 
   test("errors name what was meant") {
     def check(text: String) = call("check", source("import Prelude.*\n" + text))
-    assert(check("def f(xs: List[BigInt]): BigInt = { 0z }").contains("Add 'import List.*' for 'List'"))
+    assert(check("def f(xs: List[BigInt]): BigInt = { 0z }").contains("Add 'import List.*'"))
     assert(check("enum Act { case Deposit(n: BigInt) }\n#eval Act.deposit(1z)").contains("Did you mean: Deposit?"))
     assert(check("enum Act { case Up }\ndef f(a: Act): BigInt = { a match { case Act.Down => 1z } }").contains("Constructors: Up"))
     assert(check("property p: 1z === 1z = by { refl; omega }").contains("The proof is complete before this tactic"))

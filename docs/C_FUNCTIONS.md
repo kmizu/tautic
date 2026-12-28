@@ -6,6 +6,8 @@ A program can call the functions of a C library, such as SQLite or zlib. `foreig
 object Versions {
   import Prelude.*
   import Result.*
+  import AppIO.*
+  import CTypes.*
   import Foreign.*
 
   foreign "sqlite3" type Db closed by sqlite3_close

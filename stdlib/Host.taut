@@ -8,17 +8,17 @@ object Host {
 
   // The type of Bytes.taut. It is here so that programs that do not need the functions of that
   // file need not load them. Use those functions instead of the constructor.
-  case class Bytes(items: List[BigInt])
+  export case class Bytes(items: List[BigInt])
 
   /** An argument or a result of a C function. An open C pointer is the number that the runtime gave it. */
-  enum CValue: Type {
+  export enum CValue: Type {
     case Number(value: BigInt)
     case Text(value: String)
     case Data(value: Bytes)
     case Null
   }
 
-  enum HostOp: Type {
+  export enum HostOp: Type {
     case ReadInput
     case PrintError(text: String)
     case SetExitCode(code: BigInt)
@@ -62,7 +62,7 @@ object Host {
   }
 
   /** The answer to a request. `reason` is one word or two, such as "refused". */
-  enum HostReply: Type {
+  export enum HostReply: Type {
     case Failed(reason: String)
     case Texts(values: List[String])
     case Data(bytes: Bytes)
@@ -70,53 +70,53 @@ object Host {
   }
 
   // The answer of a request that succeeds without a value.
-  def replyDone: HostReply = { HostReply.Texts([]) }
+  export def replyDone: HostReply = { HostReply.Texts([]) }
 
-  def replyIf(ok: Bool): HostReply = { if (ok) replyDone else HostReply.Failed("failed") }
+  export def replyIf(ok: Bool): HostReply = { if (ok) replyDone else HostReply.Failed("failed") }
 
-  def replyTexts(own reply: HostReply): Option[List[String]] = {
+  export def replyTexts(own reply: HostReply): Option[List[String]] = {
     reply match {
       case HostReply.Texts(values) => Option.Some[List[String]](values)
       case _ => Option.None[List[String]]
     }
   }
 
-  def replyText(own reply: HostReply): Option[String] = {
+  export def replyText(own reply: HostReply): Option[String] = {
     reply match {
       case HostReply.Texts(List.Cons(text, _)) => Option.Some[String](text)
       case _ => Option.None[String]
     }
   }
 
-  def replyBytes(own reply: HostReply): Option[Bytes] = {
+  export def replyBytes(own reply: HostReply): Option[Bytes] = {
     reply match {
       case HostReply.Data(bytes) => Option.Some[Bytes](bytes)
       case _ => Option.None[Bytes]
     }
   }
 
-  def replyOk(borrow reply: HostReply): Bool = {
+  export def replyOk(borrow reply: HostReply): Bool = {
     reply match {
       case HostReply.Failed(_) => false
       case _ => true
     }
   }
 
-  def replyNumber(own reply: HostReply): BigInt = {
+  export def replyNumber(own reply: HostReply): BigInt = {
     replyText(reply) match {
       case Option.None => 0z
       case Option.Some(text) => strToBigInt(text)
     }
   }
 
-  def exitCodeAllowed(code: BigInt): Bool = { (0z <= code) && (code <= 255z) }
+  export def exitCodeAllowed(code: BigInt): Bool = { (0z <= code) && (code <= 255z) }
 
   // =========================================================================
   // Verified Properties (100% Axiom-Free)
   // =========================================================================
 
-  property replyTextOfOne(text: String):
+  export property replyTextOfOne(text: String):
     replyText(HostReply.Texts([text])) === Option.Some[String](text) = by { refl }
 
-  property emptyReplySucceeds: replyOk(replyDone) === true = by { refl }
+  export property emptyReplySucceeds: replyOk(replyDone) === true = by { refl }
 }

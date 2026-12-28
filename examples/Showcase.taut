@@ -35,9 +35,9 @@ property calcExample[Element](first: List[Element], second: List[Element], third
 
 // 4. Verified functional two-stack queue in action
 def builtQueue: Queue[BigUInt] = {
-  val step1 = enqueue(10, emptyQueue[BigUInt])
-  val step2 = enqueue(20, step1)
-  enqueue(30, step2)
+  val step1 = enqueue[BigUInt](10, emptyQueue[BigUInt])
+  val step2 = enqueue[BigUInt](20, step1)
+  enqueue[BigUInt](30, step2)
 }
 
 property queueOrderVerified: toList(builtQueue) === [10, 20, 30] = by {

@@ -7,6 +7,7 @@ object VerifiedTaskTrackerApp {
   import Json.*
   import Web.*
   import Temporal.*
+  import BigUInt.*
 
   // =========================================================================
   // Real-World Full-Stack Verified Web App: Task Tracker + JSON REST API
@@ -44,7 +45,7 @@ object VerifiedTaskTrackerApp {
   // Domain Validation & State Transitions
   // -------------------------------------------------------------------------
 
-  def validateTaskInput(rawTitle: String, rawPriority: BigInt): Result[String, Pair[String, BigInt]] = {
+  def validateTaskInput(borrow rawTitle: String, rawPriority: BigInt): Result[String, Pair[String, BigInt]] = {
     val cleanTitle = strTrim(rawTitle)
     if (isEmpty(cleanTitle)) {
       Result.Err[String, Pair[String, BigInt]]("Title must not be empty")
@@ -55,7 +56,7 @@ object VerifiedTaskTrackerApp {
     }
   }
 
-  def addValidatedTask(s: TrackerState, title: String, priority: BigInt): TrackerState = {
+  def addValidatedTask(own s: TrackerState, own title: String, priority: BigInt): TrackerState = {
     val newId = s.nextId + 1z
     val task = Task(newId, title, priority, false)
     s.copy(
@@ -66,7 +67,7 @@ object VerifiedTaskTrackerApp {
     )
   }
 
-  def markTaskDone(tasks: List[Task], targetId: BigInt): Pair[Bool, List[Task]] = {
+  def markTaskDone(own tasks: List[Task], targetId: BigInt): Pair[Bool, List[Task]] = {
     tasks match {
       case List.Nil =>
         Pair.Mk(false, List.Nil[Task])
@@ -84,7 +85,7 @@ object VerifiedTaskTrackerApp {
   // Query Filtering & JSON / XSS-Safe HTML Rendering
   // -------------------------------------------------------------------------
 
-  def filterTasks(statusFilter: String, tasks: List[Task]): List[Task] = {
+  def filterTasks(borrow statusFilter: String, own tasks: List[Task]): List[Task] = {
     statusFilter match {
       case "open" => filter[Task]((t: Task) => !t.done, tasks)
       case "done" => filter[Task]((t: Task) => t.done, tasks)
@@ -92,7 +93,7 @@ object VerifiedTaskTrackerApp {
     }
   }
 
-  def taskToJson(t: Task): Json = {
+  def taskToJson(own t: Task): Json = {
     jObj([
       jField("id", jInt(t.id)),
       jField("title", jStr(t.title)),
@@ -101,7 +102,7 @@ object VerifiedTaskTrackerApp {
     ])
   }
 
-  def stateSummaryJson(s: TrackerState, items: List[Task]): String = {
+  def stateSummaryJson(borrow s: TrackerState, own items: List[Task]): String = {
     jObj([
       jField("totalCount", jInt(s.totalCount)),
       jField("openCount", jInt(s.openCount)),
@@ -110,7 +111,7 @@ object VerifiedTaskTrackerApp {
     ]) |> jsonEncode
   }
 
-  def renderTaskItem(t: Task): Html = {
+  def renderTaskItem(borrow t: Task): Html = {
     val badge = if (t.done) "[DONE]" else "[OPEN]"
     val label = s"#${t.id} ${badge} (P${t.priority}) ${t.title}"
     if (t.done) {
@@ -127,7 +128,7 @@ object VerifiedTaskTrackerApp {
     }
   }
 
-  def renderDashboard(s: TrackerState, statusFilter: String): String = {
+  def renderDashboard(borrow s: TrackerState, borrow statusFilter: String): String = {
     val visible = filterTasks(statusFilter, s.tasks.clone)
     val taskItems = map[Task, Html](renderTaskItem, visible)
     htmlPage(
@@ -154,7 +155,7 @@ object VerifiedTaskTrackerApp {
   // HTTP Handlers & Router
   // -------------------------------------------------------------------------
 
-  def applyCreateResult(s: TrackerState, res: Result[String, Pair[String, BigInt]], asJson: Bool): StepOut[TrackerState] = {
+  def applyCreateResult(own s: TrackerState, own res: Result[String, Pair[String, BigInt]], asJson: Bool): StepOut[TrackerState] = {
     res match {
       case Result.Err(errMsg) =>
         StepOut[TrackerState](s, badRequest(errMsg))
@@ -169,7 +170,7 @@ object VerifiedTaskTrackerApp {
     }
   }
 
-  def parseAndValidateForm(splitFuel: BigUInt, body: String): Result[String, Pair[String, BigInt]] = {
+  def parseAndValidateForm(splitFuel: BigUInt, own body: String): Result[String, Pair[String, BigInt]] = {
     val form = parseFormBodyBounded(splitFuel, body)
     val rawTitle = strMapGetOrElse[String](form, "title", "")
     val prioBigInt = parseBigInt(strMapGetOrElse[String](form, "priority", "3")) match {
@@ -179,7 +180,7 @@ object VerifiedTaskTrackerApp {
     validateTaskInput(rawTitle, prioBigInt)
   }
 
-  def parseAndValidateJson(jsonFuel: BigUInt, body: String): Result[String, Pair[String, BigInt]] = {
+  def parseAndValidateJson(jsonFuel: BigUInt, borrow body: String): Result[String, Pair[String, BigInt]] = {
     jsonParseBounded(jsonFuel, body) match {
       case Result.Err(parseErr) =>
         Result.Err[String, Pair[String, BigInt]](parseErr)
@@ -197,15 +198,15 @@ object VerifiedTaskTrackerApp {
     }
   }
 
-  def handleFormCreate(splitFuel: BigUInt, s: TrackerState, body: String): StepOut[TrackerState] = {
+  def handleFormCreate(splitFuel: BigUInt, own s: TrackerState, own body: String): StepOut[TrackerState] = {
     applyCreateResult(s, parseAndValidateForm(splitFuel, body), false)
   }
 
-  def handleJsonCreate(jsonFuel: BigUInt, s: TrackerState, body: String): StepOut[TrackerState] = {
+  def handleJsonCreate(jsonFuel: BigUInt, own s: TrackerState, borrow body: String): StepOut[TrackerState] = {
     applyCreateResult(s, parseAndValidateJson(jsonFuel, body), true)
   }
 
-  def completeTaskById(s: TrackerState, targetId: BigInt): StepOut[TrackerState] = {
+  def completeTaskById(own s: TrackerState, targetId: BigInt): StepOut[TrackerState] = {
     val (changed, nextTasks) = markTaskDone(s.tasks.clone, targetId)
     if (changed && (1z <= s.openCount)) {
       val next = s.copy(
@@ -219,7 +220,7 @@ object VerifiedTaskTrackerApp {
     }
   }
 
-  def extractTaskIdFromRest(rest: String): Option[BigInt] = {
+  def extractTaskIdFromRest(borrow rest: String): Option[BigInt] = {
     strSplitOnce("/complete", rest) match {
       case Option.Some(Pair.Mk(idStr, after)) =>
         if (isEmpty(after)) parseBigInt(idStr) else Option.None[BigInt]
@@ -227,14 +228,14 @@ object VerifiedTaskTrackerApp {
     }
   }
 
-  def handleCompleteRoute(s: TrackerState, rest: String): StepOut[TrackerState] = {
+  def handleCompleteRoute(own s: TrackerState, borrow rest: String): StepOut[TrackerState] = {
     extractTaskIdFromRest(rest) match {
       case Option.Some(id) => completeTaskById(s, id)
       case Option.None => StepOut[TrackerState](s, notFound("Invalid task completion route"))
     }
   }
 
-  def handlePostPath(splitFuel: BigUInt, jsonFuel: BigUInt, s: TrackerState, path: String, body: String): StepOut[TrackerState] = {
+  def handlePostPath(splitFuel: BigUInt, jsonFuel: BigUInt, own s: TrackerState, borrow path: String, own body: String): StepOut[TrackerState] = {
     path match {
       case "/tasks" => handleFormCreate(splitFuel, s, body)
       case "/api/tasks" => handleJsonCreate(jsonFuel, s, body)
@@ -243,7 +244,7 @@ object VerifiedTaskTrackerApp {
     }
   }
 
-  def handleGetResponse(splitFuel: BigUInt, s: TrackerState, path: String, req: HttpRequest): HttpResponse = {
+  def handleGetResponse(splitFuel: BigUInt, borrow s: TrackerState, borrow path: String, borrow req: HttpRequest): HttpResponse = {
     val filter = strMapGetOrElse[String](reqQueryBounded(splitFuel, req), "status", "")
     path match {
       case "/" =>
@@ -257,7 +258,7 @@ object VerifiedTaskTrackerApp {
     }
   }
 
-  def handleTrackerBounded(splitFuel: BigUInt, jsonFuel: BigUInt, s: TrackerState, req: HttpRequest): StepOut[TrackerState] = {
+  def handleTrackerBounded(splitFuel: BigUInt, jsonFuel: BigUInt, own s: TrackerState, own req: HttpRequest): StepOut[TrackerState] = {
     val path = reqPath(req)
     req.method match {
       case HttpMethod.Get =>
@@ -269,7 +270,7 @@ object VerifiedTaskTrackerApp {
     }
   }
 
-  def handleTracker(s: TrackerState, req: HttpRequest): StepOut[TrackerState] = {
+  def handleTracker(own s: TrackerState, own req: HttpRequest): StepOut[TrackerState] = {
     handleTrackerBounded(128, 128, s, req)
   }
 
