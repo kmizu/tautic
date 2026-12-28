@@ -25,19 +25,19 @@ class ClassicalSuite extends FunSuite {
 
   test("an axiom with the name of a classical one but another statement is rejected") {
     val fake = kernel("import Prelude.*\naxiom choice[A: Type](P: A => Prop): { x: A | P(x) }")
-    assertEquals(AxiomPolicy.rejected(fake, strict = true, classical = true), List("choice$own$"))
+    assertEquals(AxiomPolicy.rejected(fake, strict = true, classical = true), List("choice (of this project)"))
     val ownTypes = kernel("""enum Exists[Domain: Type, Predicate: Domain => Prop]: Prop { case Intro(anything: Domain => Domain) }
       |enum Subset[Domain: Type, Predicate: Domain => Prop]: Type { case Mk(value: Domain, proof: Predicate(value)) }
       |enum Eq[A: Type, left: A](right: A): Prop { case Refl: Eq[A, left](left) }
       |axiom choice[A: Type](P: A => Prop, some: Exists[A, P]): Subset[A, P]""".stripMargin)
     assertEquals(AxiomPolicy.rejected(ownTypes, strict = true, classical = true), List("choice"))
-    assert(AxiomPolicy.rejected(kernel("import Classical.*\naxiom more: False"), strict = true, classical = true) == List("more"))
+    assert(AxiomPolicy.rejected(kernel("import Prelude.*\nimport Classical.*\naxiom more: False"), strict = true, classical = true) == List("more"))
   }
 
   test("only the classical modules of the library use axioms") {
     val files = Files.list(library)
     val found = try files.iterator.asScala.filter(_.toString.endsWith(".taut")).filter { file =>
-      Files.readAllLines(file).asScala.exists(line => line.trim.startsWith("axiom ") || line.contains("import Classical") || line.contains("import Quotient"))
+      Files.readAllLines(file).asScala.exists(line => line.trim.startsWith("export axiom ") || line.contains("import Classical") || line.contains("import Quotient"))
     }.map(_.getFileName.toString).toSet finally files.close()
     assertEquals(found, Set("Classical.taut", "Quotient.taut", "Rational.taut"))
   }
@@ -63,7 +63,8 @@ class ClassicalSuite extends FunSuite {
   }
 
   test("a function on a quotient agrees with the function on its values") {
-    kernel("""import Quotient.*
+    kernel("""import Prelude.*
+      |import Quotient.*
       |import BigUInt.*
       |property agrees(s: Setoid[BigUInt], f: BigUInt => Bool, ok: forall (x: BigUInt) => forall (y: BigUInt) => s.same(x, y) => f(x) === f(y),
       |  a: BigUInt, b: BigUInt, h: s.same(a, b)): lift(s, f, ok, quotient(s, a)) === f(b) = by {
@@ -75,7 +76,7 @@ class ClassicalSuite extends FunSuite {
 
   test("a program can use classical proofs, but not the values of the axioms") {
     def extract(main: String) = Erasure.extract(Elaborator.checkSource("test.taut",
-      s"import Quotient.*\nimport BigUInt.*\n$main", env).fold(d => fail(d.formatHuman()), identity))
+      s"import Prelude.*\nimport Classical.*\nimport Quotient.*\nimport BigUInt.*\n$main", env).fold(d => fail(d.formatHuman()), identity))
     val proofOnly = extract("""property stable(P: Prop, h: ~~P): P = { byContradiction(P, h) }
       |def main: BigUInt = { 3 + 4 }""".stripMargin)
     assert(proofOnly.isRight)

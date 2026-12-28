@@ -18,7 +18,7 @@ object VerifiedNote {
     }
   }
 
-  def attempt(old: String, line: String, denied: List[String]): TestWorld = {
+  def attempt(own old: String, own line: String, own denied: List[String]): TestWorld = {
     simulate[Unit](main, TestWorld(List.Nil[String], [line], "",
       [TestFile("note.txt", old)], denied)).world
   }

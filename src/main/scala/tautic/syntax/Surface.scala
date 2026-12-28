@@ -9,7 +9,6 @@ final case class ParamBinder(
   typeAnnotation: Option[SurfaceExpr],
   span: Span,
   isBareArrowLeft: Boolean = false,
-  callbackMode: Option[String] = None,
   /** `own`, `borrow` or `once` as written, a promise about run-time code that `tautic own` checks. */
   passing: Option[String] = None
 )
@@ -162,6 +161,8 @@ enum SurfaceExpr {
   case SorryExpr(span: Span)
   case SelectExpr(receiver: SurfaceExpr, member: String, span: Span)
   case TypeAppExpr(callee: SurfaceExpr, typeArgs: List[SurfaceExpr], span: Span)
+  /** `f(using a, b)`: the values for the `using` parameters of `f`. */
+  case UsingExpr(callee: SurfaceExpr, values: List[SurfaceExpr], span: Span)
   case CallExpr(callee: SurfaceExpr, args: List[SurfaceExpr], span: Span)
   case UnaryOpExpr(op: String, operand: SurfaceExpr, span: Span)
   case BinaryOpExpr(op: String, left: SurfaceExpr, right: SurfaceExpr, span: Span)

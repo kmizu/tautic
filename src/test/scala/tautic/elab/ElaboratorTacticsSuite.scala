@@ -44,7 +44,7 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  decide
         |}
         |
-        |#eval doubleLength(1 :: 2 :: 3 :: List.Nil[BigUInt])
+        |#eval doubleLength(1 :: 2 :: 3 :: List.Nil[BigInt])
         |#axioms swapSwap
       """.stripMargin
 
@@ -604,7 +604,7 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  }
         |}
         |
-        |def zeroNeqOneFromScratch(h: 0 === 1): False = {
+        |def zeroNeqOneFromScratch(h: Eq[BigUInt, 0](1)): False = {
         |  h match returning ((y: BigUInt, _: Eq[BigUInt, 0](y)) => isZeroProp(y)) {
         |    case Eq.Refl => True.Intro
         |  }
@@ -961,9 +961,9 @@ class ElaboratorTacticsSuite extends FunSuite {
       """.stripMargin)
   }
 
-  test("#eval fills in using arguments") {
+  test("#eval takes using arguments") {
     val header = "import Prelude.*\nimport Ring.*\n"
-    val env = checkOk(header + "def square[A](using r: CommRing[A])(x: A): A = { x.times(x) }\n#eval square(3z)")
+    val env = checkOk(header + "def square[A](using r: CommRing[A])(x: A): A = { x.times(x) }\n#eval square(using integers)(3z)")
     assertEquals(env.directives.map(_.output), List("9z"))
     assertEquals(checkFails(header + "def square[A](using r: CommRing[A])(x: A): A = { x.times(x) }\n#eval square(true)").code, "E122")
   }

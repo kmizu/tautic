@@ -74,7 +74,7 @@ class UnreachableCasesSuite extends FunSuite {
     val inner = dir.resolve("Inner.taut")
     val outer = dir.resolve("Outer.taut")
     try {
-      java.nio.file.Files.writeString(inner, "object Inner {\n  import Prelude.*\n  def f(b: Bool): Bool = { b match { case _ => true; case false => false } }\n}\n")
+      java.nio.file.Files.writeString(inner, "object Inner {\n  import Prelude.*\n  export def f(b: Bool): Bool = { b match { case _ => true; case false => false } }\n}\n")
       java.nio.file.Files.writeString(outer, "object Outer {\n  import Prelude.*\n  import Inner.*\n  def g(b: Bool): Bool = { f(b) }\n}\n")
       def warnings(file: Path) = Elaborator.checkFileAll(file, env).fold(e => fail(e.toString), _.warnings.map(_.span.start.line))
       assertEquals(warnings(outer), Nil)

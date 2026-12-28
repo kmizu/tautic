@@ -1,22 +1,25 @@
 object ScalaStyle {
   import Resources.*
+  import Effect.*
+  import List.*
+  import Prelude.*
 
   enum Severity { case Info, Warning, Error }
 
   def abs(n: BigInt): BigInt = { if (n < 0) 0 - n else n }
 
-  def labels(lines: List[String]): List[String] = {
+  def labels(own lines: List[String]): List[String] = {
     lines.filter { line => line.contains("ERROR") }.map { line =>
       val message = line.trim
       "alert: " + message
     }
   }
 
-  def choose(a: String, b: String, score: (String, String) => BigInt): String = {
+  def choose(own a: String, own b: String, once score: (String, String) => BigInt): String = {
     if (score(a, b) < 0) b else a
   }
 
-  def longer(a: String, b: String): String = {
+  def longer(own a: String, own b: String): String = {
     choose(a, b) { (x, y) => x.length - y.length }
   }
 
@@ -28,7 +31,7 @@ object ScalaStyle {
     }
   }
 
-  def main = { labels(["ok", "  ERROR timeout ", "ERROR retry",]) }
+  def main: List[String] = { labels(["ok", "  ERROR timeout ", "ERROR retry",]) }
 
   property magnitude: abs(-3z) === 3z = by { refl }
   property invoked: delayed() === "ok" = by { refl }

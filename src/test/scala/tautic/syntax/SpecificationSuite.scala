@@ -88,9 +88,10 @@ class SpecificationSuite extends FunSuite {
     val hidden = check("import BigUInt.{BigUInt, add}\ndef f(n: BigUInt): BigUInt = { mul(n, n) }\n").left.toOption.get
     assertEquals(hidden.hint, Some("Write 'BigUInt.mul', or add it to the import"))
     assert(check("import BigUInt.{BigUInt, add}\ndef f(mul: BigUInt): BigUInt = { mul }\n").isRight)
-    // The names are visible through another import.
-    assert(check("import BigUInt.{add}\nimport List.*\ndef f(n: BigUInt): BigUInt = { mul(n, n) }\n").isRight)
-    assert(check("import Option.{Option}\ndef f(o: Option[BigInt]): BigInt = { o match { case Some(n) => n case None => 0 } }\n").isRight)
+    // List imports BigUInt, but does not export it again.
+    val beyond = check("import List.*\ndef f(n: BigUInt): BigUInt = { n }\n").left.toOption.get
+    assertEquals(beyond.hint, Some("Add 'import BigUInt.*'"))
+    assert(check("import Option.*\nimport Prelude.{Option}\ndef f(o: Option[BigInt]): BigInt = { o match { case Some(n) => n case None => 0 } }\n").isRight)
     val unknown = check("import BigUInt.{nothing}\n").left.toOption.get
     assertEquals(unknown.message, "Module 'BigUInt' has no public name 'nothing'")
   }

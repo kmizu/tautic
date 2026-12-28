@@ -7,7 +7,7 @@ object IO {
   // 1. Free Monad / Interaction Tree for Practical Verified IO (0 Axioms!)
   // =========================================================================
 
-  enum IO[Result: Type]: Type {
+  export enum IO[Result: Type]: Type {
     case Pure(value: Result)
     case PrintBigUInt(value: BigUInt, next: IO[Result])
     case ReadBigUInt(cont: BigUInt => IO[Result])
@@ -15,27 +15,27 @@ object IO {
     case PutState(newState: BigUInt, next: IO[Result])
   }
 
-  def pure[A](own value: A): IO[A] = {
+  export def pure[A](own value: A): IO[A] = {
     IO.Pure[A](value)
   }
 
-  def printBigUInt(value: BigUInt): IO[Unit] = {
+  export def printBigUInt(value: BigUInt): IO[Unit] = {
     IO.PrintBigUInt[Unit](value, IO.Pure[Unit](Unit.Mk))
   }
 
-  def readBigUInt: IO[BigUInt] = {
+  export def readBigUInt: IO[BigUInt] = {
     IO.ReadBigUInt[BigUInt]((x: BigUInt) => IO.Pure[BigUInt](x))
   }
 
-  def getState: IO[BigUInt] = {
+  export def getState: IO[BigUInt] = {
     IO.GetState[BigUInt]((s: BigUInt) => IO.Pure[BigUInt](s))
   }
 
-  def putState(newState: BigUInt): IO[Unit] = {
+  export def putState(newState: BigUInt): IO[Unit] = {
     IO.PutState[Unit](newState, IO.Pure[Unit](Unit.Mk))
   }
 
-  def bind[A, B](own action: IO[A], cont: A => IO[B]): IO[B] = {
+  export def bind[A, B](own action: IO[A], own once cont: A => IO[B]): IO[B] = {
     action match {
       case IO.Pure(v) => cont(v)
       case IO.PrintBigUInt(v, next) => IO.PrintBigUInt[B](v, bind[A, B](next, cont))
@@ -45,15 +45,15 @@ object IO {
     }
   }
 
-  def mapIO[A, B](own action: IO[A], transform: A => B): IO[B] = {
+  export def mapIO[A, B](own action: IO[A], own once transform: A => B): IO[B] = {
     bind[A, B](action, (x: A) => pure[B](transform(x)))
   }
 
-  def thenDo[A, B](own first: IO[A], own second: IO[B]): IO[B] = {
+  export def thenDo[A, B](own first: IO[A], own second: IO[B]): IO[B] = {
     bind[A, B](first, (_: A) => second)
   }
 
-  def whenIO(cond: Bool, own action: IO[Unit]): IO[Unit] = {
+  export def whenIO(cond: Bool, own action: IO[Unit]): IO[Unit] = {
     if (cond) {
       action
     } else {
@@ -61,7 +61,7 @@ object IO {
     }
   }
 
-  def modifyState(update: BigUInt => BigUInt): IO[BigUInt] = {
+  export def modifyState(own once update: BigUInt => BigUInt): IO[BigUInt] = {
     do {
       val current <- getState
       val updated = update(current)
@@ -70,7 +70,7 @@ object IO {
     }
   }
 
-  def readN(count: BigUInt): IO[List[BigUInt]] = {
+  export def readN(count: BigUInt): IO[List[BigUInt]] = {
     count match {
       case BigUInt.Zero => pure[List[BigUInt]]([])
       case BigUInt.Succ(pred) =>
@@ -82,7 +82,7 @@ object IO {
     }
   }
 
-  def printList(own items: List[BigUInt]): IO[Unit] = {
+  export def printList(own items: List[BigUInt]): IO[Unit] = {
     items match {
       case [] => pure[Unit](Unit.Mk)
       case head :: tail =>
@@ -97,27 +97,27 @@ object IO {
   // 2. Generic Algebraic Effects (`Eff[Req, Resp, Result]`) for Custom Domains
   // =========================================================================
 
-  enum Eff[Req: Type, Resp: Type, Result: Type]: Type {
+  export enum Eff[Req: Type, Resp: Type, Result: Type]: Type {
     case Done(value: Result)
     case Call(request: Req, cont: Resp => Eff[Req, Resp, Result])
   }
 
-  def effPure[Req, Resp, A](own value: A): Eff[Req, Resp, A] = {
+  export def effPure[Req, Resp, A](own value: A): Eff[Req, Resp, A] = {
     Eff.Done[Req, Resp, A](value)
   }
 
-  def perform[Req, Resp](own request: Req): Eff[Req, Resp, Resp] = {
+  export def perform[Req, Resp](own request: Req): Eff[Req, Resp, Resp] = {
     Eff.Call[Req, Resp, Resp](request, (resp: Resp) => Eff.Done[Req, Resp, Resp](resp))
   }
 
-  def effBind[Req, Resp, A, B](own action: Eff[Req, Resp, A], cont: A => Eff[Req, Resp, B]): Eff[Req, Resp, B] = {
+  export def effBind[Req, Resp, A, B](own action: Eff[Req, Resp, A], own once cont: A => Eff[Req, Resp, B]): Eff[Req, Resp, B] = {
     action match {
       case Eff.Done(v) => cont(v)
       case Eff.Call(req, k) => Eff.Call[Req, Resp, B](req, (resp: Resp) => effBind[Req, Resp, A, B](k(resp), cont))
     }
   }
 
-  def handleEff[Req, Resp, World, Result](
+  export def handleEff[Req, Resp, World, Result](
     own prog: Eff[Req, Resp, Result],
     borrow step: Req => World => Pair[Resp, World],
     own initWorld: World
@@ -135,14 +135,14 @@ object IO {
   // 3. Deterministic Trace & World Semantics (`IOResult` & `runIO`)
   // =========================================================================
 
-  case class IOResult[Result](
+  export case class IOResult[Result](
     value: Result,
     remainingInputs: List[BigUInt],
     outputs: List[BigUInt],
     finalState: BigUInt
   )
 
-  def runIO[Result](own prog: IO[Result], own inputs: List[BigUInt], initState: BigUInt): IOResult[Result] = {
+  export def runIO[Result](own prog: IO[Result], own inputs: List[BigUInt], initState: BigUInt): IOResult[Result] = {
     prog match {
       case IO.Pure(v) =>
         IOResult[Result](v, inputs, [], initState)
@@ -166,7 +166,7 @@ object IO {
   // 4. Fundamental Composition & Monad Laws (100% Axiom-Free!)
   // =========================================================================
 
-  property runIOBind[A, B](prog: IO[A], cont: A => IO[B]):
+  export property runIOBind[A, B](prog: IO[A], cont: A => IO[B]):
     forall (inputs: List[BigUInt], initState: BigUInt) =>
       runIO[B](bind[A, B](prog, cont), inputs, initState) === {
         val firstRes = runIO[A](prog, inputs, initState)
@@ -207,19 +207,19 @@ object IO {
   }
 
   // Observational / trace equivalence of IO programs
-  def IOEquiv[A](first: IO[A], second: IO[A]): Prop = {
+  export def IOEquiv[A](first: IO[A], second: IO[A]): Prop = {
     forall (inputs: List[BigUInt], initState: BigUInt) =>
       runIO[A](first, inputs, initState) === runIO[A](second, inputs, initState)
   }
 
-  property ioLeftId[A, B](value: A, cont: A => IO[B]):
+  export property ioLeftId[A, B](value: A, cont: A => IO[B]):
     IOEquiv[B](bind[A, B](pure[A](value), cont), cont(value)) = by {
     unfold(IOEquiv)
     intros(inputs, initState)
     refl
   }
 
-  property ioRightId[A](prog: IO[A]):
+  export property ioRightId[A](prog: IO[A]):
     IOEquiv[A](bind[A, A](prog, (x: A) => pure[A](x)), prog) = by {
     unfold(IOEquiv)
     intros(inputs, initState)
@@ -231,7 +231,7 @@ object IO {
     }
   }
 
-  property ioAssoc[A, B, C](prog: IO[A], first: A => IO[B], second: B => IO[C]):
+  export property ioAssoc[A, B, C](prog: IO[A], first: A => IO[B], second: B => IO[C]):
     IOEquiv[C](
       bind[B, C](bind[A, B](prog, first), second),
       bind[A, C](prog, (x: A) => bind[B, C](first(x), second))
@@ -271,7 +271,7 @@ object IO {
   // =========================================================================
 
   @simp
-  property runIOPrintList(items: List[BigUInt]):
+  export property runIOPrintList(items: List[BigUInt]):
     forall (inputs: List[BigUInt], initState: BigUInt) =>
       runIO[Unit](printList(items), inputs, initState) === IOResult[Unit](Unit.Mk, inputs, items, initState) = by {
     induction(items) {
@@ -288,7 +288,7 @@ object IO {
     }
   }
 
-  property runIOReadN(items: List[BigUInt]):
+  export property runIOReadN(items: List[BigUInt]):
     forall (rest: List[BigUInt], initState: BigUInt) =>
       runIO[List[BigUInt]](readN(length(items)), items ++ rest, initState) ===
         IOResult[List[BigUInt]](items, rest, [], initState) = by {
@@ -311,7 +311,7 @@ object IO {
   // 6. Compositional Hoare Logic for IO (`HoareIO`) — 100% Axiom-Free!
   // =========================================================================
 
-  def HoareIO[A](
+  export def HoareIO[A](
     pre: List[BigUInt] => BigUInt => Prop,
     prog: IO[A],
     post: A => List[BigUInt] => List[BigUInt] => BigUInt => Prop
@@ -323,7 +323,7 @@ object IO {
       }
   }
 
-  property hoarePure[A](
+  export property hoarePure[A](
     value: A,
     post: A => List[BigUInt] => List[BigUInt] => BigUInt => Prop
   ): HoareIO[A](
@@ -336,7 +336,7 @@ object IO {
     exact(hPre)
   }
 
-  property hoarePrintBigUInt(
+  export property hoarePrintBigUInt(
     value: BigUInt,
     post: Unit => List[BigUInt] => List[BigUInt] => BigUInt => Prop
   ): HoareIO[Unit](
@@ -349,7 +349,7 @@ object IO {
     exact(hPre)
   }
 
-  property hoareGetState(
+  export property hoareGetState(
     post: BigUInt => List[BigUInt] => List[BigUInt] => BigUInt => Prop
   ): HoareIO[BigUInt](
     (inputs: List[BigUInt], st: BigUInt) => post(st, inputs, [], st),
@@ -361,7 +361,7 @@ object IO {
     exact(hPre)
   }
 
-  property hoarePutState(
+  export property hoarePutState(
     newState: BigUInt,
     post: Unit => List[BigUInt] => List[BigUInt] => BigUInt => Prop
   ): HoareIO[Unit](
@@ -374,7 +374,7 @@ object IO {
     exact(hPre)
   }
 
-  property hoareConseq[A](
+  export property hoareConseq[A](
     pre1: List[BigUInt] => BigUInt => Prop,
     pre2: List[BigUInt] => BigUInt => Prop,
     post1: A => List[BigUInt] => List[BigUInt] => BigUInt => Prop,
@@ -395,7 +395,7 @@ object IO {
     ))
   }
 
-  property hoareBind[A, B](
+  export property hoareBind[A, B](
     pre: List[BigUInt] => BigUInt => Prop,
     mid: A => List[BigUInt] => List[BigUInt] => BigUInt => Prop,
     post: B => List[BigUInt] => List[BigUInt] => BigUInt => Prop,

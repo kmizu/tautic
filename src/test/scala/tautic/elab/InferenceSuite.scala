@@ -4,7 +4,7 @@ import java.nio.file.Paths
 import munit.FunSuite
 
 class InferenceSuite extends FunSuite {
-  private val header = "import List.*\nimport Option.*\nenum Dir { case Up, Down }\n"
+  private val header = "import Prelude.*\nimport BigUInt.*\nimport List.*\nimport Option.*\nenum Dir { case Up, Down }\n"
 
   private def check(source: String): Either[String, Unit] =
     Elaborator.checkSource("Test.taut", header + source, ElabEnv(searchPaths = List(Paths.get("stdlib"))))

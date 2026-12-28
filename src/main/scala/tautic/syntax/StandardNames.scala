@@ -46,7 +46,7 @@ private[syntax] object StandardNames {
         latest.filter(_._1 == files).map(_._2).orElse {
           val names = InterfaceCache.names(files, cache) {
             files.flatMap((f, _) => SurfaceHeader.extract(f.toString, if (saved.nonEmpty) Files.readString(f) else sources(f)).toOption)
-              .flatMap(_.declarations).toSet -- Entries
+              .flatMap(_.offered).toSet -- Entries
           }
           val found = StandardNames(directory, names)
           latest = Some(files -> found)

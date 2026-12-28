@@ -13,7 +13,7 @@ class ModelCheckerSuite extends FunSuite {
   private val machineName = Some("Counter")
 
   private def fixtureSource(body: String): String =
-    s"object ModelCheckerFixture {\n  import Prelude.*\n  import List.*\n$body\n}"
+    s"object ModelCheckerFixture {\n  import Prelude.*\n  import BigUInt.*\n  import List.*\n$body\n}"
 
   private def elaborate(body: String): ElabEnv = {
     val source = fixtureSource(body)

@@ -3,6 +3,7 @@ object LlvmReuse {
   import List.*
   import String.*
   import AppIO.*
+  import BigUInt.*
 
   enum Tree: Type {
     case Leaf

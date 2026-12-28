@@ -45,9 +45,9 @@ class RingSuite extends FunSuite {
       |  property timesOne(x) = by { cases(x) { case Mk(a, b) => { apply(samePair) <;> arith } } }
       |  property distribute(x, y, z) = by { apply(samePair) <;> arith }
       |}
-      |property swap(x: Pair2, y: Pair2): x.times(y).plus(x) === x.plus(y.times(x)) = by { ring }
-      |def twice(x: Pair2): Pair2 = { x.plus(x) }
-      |property hidden(x: Pair2, y: Pair2): twice(x.times(y)) === twice(y).times(x) = by { ring }""".stripMargin)
+      |property swap(x: Pair2, y: Pair2): pairs.plus(pairs.times(x, y), x) === pairs.plus(x, pairs.times(y, x)) = by { ring }
+      |def twice(x: Pair2): Pair2 = { pairs.plus(x, x) }
+      |property hidden(x: Pair2, y: Pair2): twice(pairs.times(x, y)) === pairs.times(twice(y), x) = by { ring }""".stripMargin)
     rejects("T062", "property wrong[A](using r: CommRing[A])(x: A): x.times(x) === x = by { ring }")
     rejects("T062", "property wrong[A](using r: CommRing[A])(x: A, y: A): x.plus(y) === x = by { ring }")
     rejects("T061", "property wrong(x: Bool): x === x = by { ring }")

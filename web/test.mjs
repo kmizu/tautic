@@ -46,7 +46,7 @@ assert.equal(usedLibrary(), true);
 assert.deepEqual(build('Mixed.taut', custom), mixed);
 assert.equal(usedLibrary(), true);
 for (const changed of ['stdlib/List.taut', 'examples/List.taut']) {
-  install({ ...sources, [changed]: 'object List { def broken: BigInt = { missing } }' });
+  install({ ...sources, [changed]: 'object List { export def broken: BigInt = { missing } }' });
   assert(verify(hello).error);
   assert.equal(usedLibrary(), false);
 }
@@ -87,7 +87,7 @@ assert.equal(theorem.error, undefined);
 assert(theorem.axiomFree && usedLibrary());
 assert.equal(theorem.holes.length, 0);
 assert.equal(theorem.directives.filter((d) => d.directive === 'axioms').length, 3);
-assert(verify(math, sources[math].replace('6 divides', '7 divides')).error);
+assert(verify(math, sources[math].replace('divides(6', 'divides(7')).error);
 const field = 'examples/BinaryField.taut';
 const fieldReport = verify(field);
 assert.equal(fieldReport.error, undefined);
@@ -131,17 +131,17 @@ for (const [file, expected] of [
   }
   if (file === 'QuickEffects') assert.equal(display(result), 'Hello Tautic');
 }
-const pure = await load(build('Test.taut', 'import IO.*\ndef main: IO[BigUInt] = { IO.Pure[BigUInt](3) }'));
+const pure = await load(build('Test.taut', 'import BigUInt.*\nimport IO.*\ndef main: IO[BigUInt] = { IO.Pure[BigUInt](3) }'));
 assert.equal(display(await run(pure)), '3');
-install({ ...sources, 'local/Helper.taut': 'object Helper { def answer: BigInt = { 99z } }' });
+install({ ...sources, 'local/Helper.taut': 'object Helper { export def answer: BigInt = { 99z } }' });
 const imported = await load(
   build('local/Client.taut', 'import Helper.*\ndef main: BigInt = { answer }'),
 );
 assert.equal(await run(imported), 99n);
 // The cached import prefix must not keep the positions of names that need an alias.
-install({ ...sources, 'local/Helper.taut': 'object Helper { private def base: BigInt = { 9z }\ndef answer: BigInt = { base } }' });
+install({ ...sources, 'local/Helper.taut': 'object Helper { def base: BigInt = { 9z }\nexport def answer: BigInt = { base } }' });
 for (const gap of ['', '\n\n']) {
-  const aliased = 'import Helper as H\n' + gap + 'private def base: BigInt = { 1z }\ndef main: BigInt = { H.answer + base }';
+  const aliased = 'import Helper as H\n' + gap + 'def base: BigInt = { 1z }\ndef main: BigInt = { H.answer + base }';
   assert.equal(await run(await load(build('local/Client.taut', aliased))), 10n);
   const { error } = verify('local/Client.taut', aliased.replace('H.answer', 'answer'));
   assert.match(JSON.stringify(error), /Write 'H.answer'/);
@@ -151,8 +151,8 @@ const client = 'object Client { import Bridge.*\ndef main: BigInt = { answer } }
 for (const n of [5, 17]) {
   install({
     ...sources,
-    'local/Helper.taut': 'object Helper { def answer: BigInt = { ' + n + 'z } }',
-    'local/Bridge.taut': 'object Bridge { import Helper.* }',
+    'local/Helper.taut': 'object Helper { export def answer: BigInt = { ' + n + 'z } }',
+    'local/Bridge.taut': 'object Bridge { import Helper.*\nexport { answer } }',
   });
   for (const suffix of ['', '\n// changed']) {
     assert.equal(await run(await load(build('local/Client.taut', client + suffix))), BigInt(n));

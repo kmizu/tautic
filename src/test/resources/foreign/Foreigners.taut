@@ -8,6 +8,8 @@ object Foreigners {
   import AppIO.*
   import CodePoints.*
   import Foreign.*
+  import CTypes.*
+  import Host.*
 
   foreign "tauttest" type Box closed by tt_close
   foreign "tauttest" def tt_written(): String

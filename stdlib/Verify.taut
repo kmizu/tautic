@@ -8,7 +8,7 @@ object Verify {
   // =========================================================================
 
   /** Left fold over a list — the foundational verified loop combinator. */
-  def foldLeft[A, S](own items: List[A], own init: S, borrow step: S => A => S): S = {
+  export def foldLeft[A, S](own items: List[A], own init: S, borrow step: S => A => S): S = {
     items match {
       case List.Nil => init
       case List.Cons(head, tail) => foldLeft[A, S](tail, step(init, head), step)
@@ -16,7 +16,7 @@ object Verify {
   }
 
   /** Pointwise proposition: every element of `items` satisfies `P`. */
-  def ForallList[A](P: A => Prop, items: List[A]): Prop = {
+  export def ForallList[A](P: A => Prop, items: List[A]): Prop = {
     items match {
       case List.Nil => True
       case List.Cons(head, tail) => P(head) and ForallList[A](P, tail)
@@ -28,7 +28,7 @@ object Verify {
    * If `Inv(init)` holds, every element satisfies `ElemOK`, and `step` preserves `Inv`
    * whenever `ElemOK(x)` holds, then `Inv(foldLeft(items, init, step))` holds!
    */
-  property foldInvariant[A, S](
+  export property foldInvariant[A, S](
     Inv: S => Prop,
     ElemOK: A => Prop,
     step: S => A => S,
@@ -57,7 +57,7 @@ object Verify {
    * If `Inv(init)` holds and `step` preserves `Inv` for every element `x: A`,
    * then `Inv(foldLeft(items, init, step))` holds for any list `items`.
    */
-  property foldInvariantSimple[A, S](
+  export property foldInvariantSimple[A, S](
     Inv: S => Prop,
     step: S => A => S,
     items: List[A],
@@ -79,7 +79,7 @@ object Verify {
   }
 
   /** Sum of a list of arbitrary-precision signed integers `BigInt`. */
-  def sumBigInt(borrow xs: List[BigInt]): BigInt = {
+  export def sumBigInt(borrow xs: List[BigInt]): BigInt = {
     xs match {
       case List.Nil => 0z
       case List.Cons(head, tail) => head + sumBigInt(tail)
@@ -87,7 +87,7 @@ object Verify {
   }
 
   /** If every element of `xs` is non-negative, then `sumBigInt(xs)` is non-negative. */
-  property sumBigIntNonNeg(
+  export property sumBigIntNonNeg(
     xs: List[BigInt],
     hAll: ForallList[BigInt]((x: BigInt) => (0z <= x) === true, xs)
   ): (0z <= sumBigInt(xs)) === true = by {
@@ -109,7 +109,7 @@ object Verify {
   }
 
   /** Mapping a property-preserving function over a list preserves `ForallList`. */
-  property forallListMap[A, B](
+  export property forallListMap[A, B](
     P: A => Prop,
     Q: B => Prop,
     f: A => B,
@@ -134,7 +134,7 @@ object Verify {
   }
 
   /** Filtering a list preserves any pointwise element property `ForallList`. */
-  property forallListFilter[A](
+  export property forallListFilter[A](
     P: A => Prop,
     pred: A => Bool,
     items: List[A],
@@ -167,7 +167,7 @@ object Verify {
   }
 
   /** Concatenating two lists that satisfy `ForallList(P)` satisfies `ForallList(P)`. */
-  property forallListAppend[A](
+  export property forallListAppend[A](
     P: A => Prop,
     xs: List[A],
     ys: List[A],

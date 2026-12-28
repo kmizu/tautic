@@ -6,24 +6,12 @@ object AsyncStreams {
 
   def Row: Type = { EffAdd[Args, EffAdd[Console, EffAdd[Fail, EffAdd[Async, FileSys]]]] }
 
-  def handoff(line: String): String = {
-    withOwner(line, (source: String) => {
-      val size = borrow(source, (view: String) => strLen(view))
-      if (size == 0z) release(source)
-      else {
-        val target = move(source)
-        release(target)
-      }
-    })
-  }
-
-  def addInput(acc: String, raw: String): Option[String] = {
-    val text = handoff(raw)
-    if (strIsBigInt(text)) Option.Some[String](bigIntToString(strToBigInt(acc) + strToBigInt(text)))
+  def addInput(borrow acc: String, own raw: String): Option[String] = {
+    if (strIsBigInt(raw)) Option.Some[String](bigIntToString(strToBigInt(acc) + strToBigInt(raw)))
     else Option.None[String]
   }
 
-  def sum(files: List[String]): Unit + Row! = {
+  def sum(own files: List[String]): Unit + Row! = {
     do {
       val reply <- runTasks[Row](Tasks.Batch(files), 3z, "0", (a: String) => (s: String) => addInput(a, s))
       reply match {
@@ -39,8 +27,6 @@ object AsyncStreams {
       sum(files)
     }
   }
-
-  property moved: handoff("あ😀") === "あ😀" = by { refl }
 
   property stopFirst:
     runEffect[Row, Either[String, String]](

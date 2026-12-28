@@ -6,7 +6,9 @@ import munit.FunSuite
 class OwnershipSuite extends FunSuite {
   private val stdlib = Paths.get("stdlib").toAbsolutePath
   private val header =
-    """import List.*
+    """import Prelude.*
+      |import BigUInt.*
+      |import List.*
       |import Effect.*
       |import Rc.*
       |case class Two(a: String, b: String)
@@ -133,7 +135,7 @@ class OwnershipSuite extends FunSuite {
 
   test("signatures show how arguments are passed") {
     val shown = report(
-      """private def f(a: String, b: String, n: BigInt, g: String => String): String = { a ++ g(b) }
+      """def f(a: String, b: String, n: BigInt, g: String => String): String = { a ++ g(b) }
         |def h(g: String => String): String = { g(g("")) }""").signatures.filterNot(_.name == "twice")
     import Passing.*
     assertEquals(shown, List(Signature("f", List("a" -> Borrow, "b" -> Own, "n" -> Copy, "g" -> Once)),
@@ -189,19 +191,33 @@ class OwnershipSuite extends FunSuite {
 
   test("the ways that a library has not written are listed") {
     val r = report(
-      """def f(x: String, n: BigInt, own y: String): Two = { Two(x, y) }
-        |private def g(x: String): String = { x }
-        |def size(x: String): BigInt = { strLen(g(x.clone)) }""")
+      """export def f(x: String, n: BigInt, own y: String): Two = { Two(x, y) }
+        |def g(x: String): String = { x }
+        |export def size(x: String): BigInt = { strLen(g(x.clone)) }""")
     assertEquals(r.unwritten.filter(_.span.start.line > offset).map(d => (d.code, d.hint)), List("E121" -> Some("Write 'own x'"), "E121" -> Some("Write 'borrow x'")))
   }
 
-  test("a continuation that is kept for one call is not listed") {
+  test("a continuation that is kept for one call is 'own once'") {
     val r = report(
       """enum Steps { case Done(n: BigInt) case More(next: BigInt => Steps) }
-        |def after(own steps: Steps, next: BigInt => Steps): Steps = {
+        |export def after(own steps: Steps, next: BigInt => Steps): Steps = {
         |  steps match { case Steps.Done(n) => next(n) case Steps.More(k) => Steps.More((n: BigInt) => after(k(n), next)) }
         |}""")
-    assertEquals(r.unwritten.filter(_.span.start.line > offset).map(_.message), Nil)
+    assertEquals(r.unwritten.filter(_.span.start.line > offset).flatMap(_.hint), List("Write 'own once next'"))
+    accepts(
+      """enum Steps { case Done(n: BigInt) case More(next: BigInt => Steps) }
+        |def after(own steps: Steps, own once next: BigInt => Steps): Steps = {
+        |  steps match { case Steps.Done(n) => next(n) case Steps.More(k) => Steps.More((n: BigInt) => after(k(n), next)) }
+        |}""")
+    rejects("def f(own once g: String => String, x: String): String = { g(g(x)) }",
+      "'g' is declared 'once', but it can be called more than once here", 1, 60)
+  }
+
+  test("callers depend on the written word and the type of a callback, not on the body") {
+    // The type of `rows` lets it keep both arguments, whatever the caller passes.
+    rejects("def paired(once rows: String => String => String, own x: String): String = { rows(x, x) }",
+      "'x' is used after it was moved", 1, 86)
+    accepts("def paired(once rows: String => String => String, own x: String): String = { rows(x.clone, x) }")
   }
 
   test("a property has no way of passing") {

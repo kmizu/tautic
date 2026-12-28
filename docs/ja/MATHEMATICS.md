@@ -30,7 +30,7 @@ property threeConsecutive(n: BigUInt): 6 divides (n * (n + 1) * (n + 2)) = by {
 | `Finset.range n` 上の自然数の和 | [sumRange(f, n)](https://tautic-lang.github.io/tautic/playground/?file=stdlib/FiniteSum.taut) は 0 以上 n 未満を走る |
 | 有限和の線形性 | `sumRangeAdd` と `sumRangeScale` |
 | 望遠和 | `sumRangeSteps` が漸化式から増分の和を導く |
-| `d ∣ n` | [d divides n](https://tautic-lang.github.io/tautic/playground/?file=stdlib/Divisibility.taut) は ∃ k, n = d * k を表す |
+| `d ∣ n` | [divides(d, n)](https://tautic-lang.github.io/tautic/playground/?file=stdlib/Divisibility.taut) は ∃ k, n = d * k を表す |
 | `obtain ⟨k, hk⟩ := h` | `obtain(k, hk) = h` |
 | `rw [ih]` | `rewrite(ih)` |
 | 自然数上の多項式恒等式 | 必要な書き換えの後に `arith` |

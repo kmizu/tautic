@@ -28,16 +28,16 @@ class SharedNamesSuite extends FunSuite {
 
   private val util =
     """  import Prelude.*
-      |  enum Tree {
+      |  export enum Tree {
       |    case Leaf
       |    case Node(left: Tree, right: Tree)
       |  }
-      |  def length(s: String): BigInt = { s.length + 100z }
-      |  def size(t: Tree): BigInt = { t match { case Leaf => 1z  case Node(l, r) => size(l) + size(r) } }""".stripMargin
+      |  export def length(borrow s: String): BigInt = { s.length + 100z }
+      |  export def size(borrow t: Tree): BigInt = { t match { case Leaf => 1z  case Node(l, r) => size(l) + size(r) } }""".stripMargin
   private val program =
     """  import Prelude.*
       |  import List.*
-      |  import Tree.*
+      |  import BigUInt.*
       |  import Util.*
       |  import Sorting.*
       |  def map(x: BigInt): BigInt = { x + length("abc") + Util.length("x") }
@@ -56,10 +56,11 @@ class SharedNamesSuite extends FunSuite {
     }
   }
 
-  dir.test("types, traits, contracts, recursion and private names work under a shared name") { d =>
+  dir.test("types, traits, contracts, recursion and local names work under a shared name") { d =>
     val file = write(d, "Main",
       """  import Prelude.*
         |  import List.*
+        |  import BigUInt.*
         |  import Algebra.*
         |  import Sorting.*
         |  import Effect.*
@@ -78,8 +79,8 @@ class SharedNamesSuite extends FunSuite {
         |    requires (0z <= x)
         |    ensures (0z <= result) = { x }
         |  property clamped(x: BigInt, h: 0z <= x): 0z <= clamp(x) = { clamp_ensures(x, h) }
-        |  private def reverse(n: BigInt): BigInt = { 0z - n }
-        |  def update(s: Summary): Summary = { s.copy(total = s.total + Monoid.join(1z, reverse(2z))) }
+        |  def reverse(n: BigInt): BigInt = { 0z - n }
+        |  def update(s: Summary): Summary = { s.copy(total = s.total + sums.join(1z, reverse(2z))) }
         |  property updated: update(Summary(1z, "a")).total === 0z = { refl }""".stripMargin)
     assertEquals(problems(file), Nil)
   }
@@ -88,16 +89,16 @@ class SharedNamesSuite extends FunSuite {
     val library = Files.createDirectory(d.resolve("stdlib"))
     for (f <- List("Prelude", "BigUInt", "List")) Files.copy(stdlib.head.resolve(s"$f.taut"), library.resolve(s"$f.taut"))
     val root = Files.createDirectory(d.resolve("app"))
-    write(root, "Helper", "  import Prelude.*\n  def freshName(x: BigInt): BigInt = { x + 1z }")
+    write(root, "Helper", "  import Prelude.*\n  export def freshName(x: BigInt): BigInt = { x + 1z }")
     val file = write(root, "Main", "  import List.*\n  import Helper.*\n  import Prelude.*\n  def Extra: BigInt = { 1z }\n  property ok: freshName(Extra) === 2z = { refl }")
     val own = write(root, "Later", "  import Prelude.*\n  import Queue.*\n  import List.*\n  property ok: here === 1z = { refl }")
-    write(root, "Queue", "  import Prelude.*\n  def here: BigInt = { 1z }")
+    write(root, "Queue", "  import Prelude.*\n  export def here: BigInt = { 1z }")
     assertEquals(problems(file, List(library)) ++ problems(own, List(library)), Nil)
     val list = library.resolve("List.taut")
     val text = Files.readString(list)
-    Files.writeString(library.resolve("Queue.taut"), "object Queue {\n  import Prelude.*\n  def fromLibrary: BigInt = { 5z }\n}\n")
+    Files.writeString(library.resolve("Queue.taut"), "object Queue {\n  import Prelude.*\n  export def fromLibrary: BigInt = { 5z }\n}\n")
     Files.writeString(list, text.take(text.lastIndexOf('}')).replaceFirst("import ", "import Queue.*\n  import ") +
-      "  def freshName(s: String): String = { s }\n  def Extra: String = { \"\" }\n  def usesQueue: BigInt = { fromLibrary }\n}\n")
+      "  export def freshName(s: String): String = { s }\n  export def Extra: String = { \"\" }\n  def usesQueue: BigInt = { fromLibrary }\n}\n")
     assertEquals(problems(file, List(library)) ++ problems(own, List(library)), Nil)
   }
 
@@ -113,7 +114,7 @@ class SharedNamesSuite extends FunSuite {
 
   dir.test("messages, generated code and tools use the written names") { d =>
     write(d, "Util", util)
-    write(d, "Bridge", "  import Tree.*\n  import Prelude.*\n  def use(t: Tree[BigInt]): BigInt = { 1z }")
+    write(d, "Bridge", "  import Tree.*\n  import Prelude.*\n  export def use(t: Tree[BigInt]): BigInt = { 1z }")
     val wrong = problems(write(d, "Wrong", "  import Bridge.*\n  import Util.*\n  def f: BigInt = { use(Tree.Leaf) }"))
     assert(wrong.exists(m => m.contains("Tree (of this project)") && !m.contains("$")), wrong)
 

@@ -9,7 +9,7 @@ object Rules {
   // Decides what a request may do, with proofs that nobody acts for somebody else.
 
   /** What a signed-in user can do with tasks. */
-  enum Command: Type {
+  export enum Command: Type {
     case Show
     case Add(text: String)
     case Mark(task: BigInt, done: Bool)
@@ -26,7 +26,7 @@ object Rules {
     case Wrong(status: BigInt, message: String)
   }
 
-  enum Action: Type {
+  export enum Action: Type {
     case AskWho
     case CheckPassword(name: String, password: String)
     case MakeUser(name: String, password: String)
@@ -73,7 +73,7 @@ object Rules {
     }
   }
 
-  def routeOf(borrow request: HttpRequest): Route = {
+  export def routeOf(borrow request: HttpRequest): Route = {
     val path = reqPath(request)
     request.method match {
       case HttpMethod.Post => routePost(path, parseFormBody(request.body.clone))
@@ -87,7 +87,7 @@ object Rules {
   }
 
   /** `user` is the owner of the session, and `forged` tells that another site made the request. */
-  def decide(user: Option[BigInt], forged: Bool, own route: Route): Action = {
+  export def decide(user: Option[BigInt], forged: Bool, own route: Route): Action = {
     if (forged) Action.Refuse(403, "The request comes from another site")
     else route match {
       case Route.SignInPage => Action.AskWho

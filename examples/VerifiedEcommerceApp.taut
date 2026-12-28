@@ -162,7 +162,7 @@ object VerifiedEcommerceApp {
     }
   }
 
-  def handleShop(s: ShopState, req: HttpRequest): StepOut[ShopState] = {
+  def handleShop(s: ShopState, borrow req: HttpRequest): StepOut[ShopState] = {
     req.method match {
       case HttpMethod.Get =>
         req.path match {

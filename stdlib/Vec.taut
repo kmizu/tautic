@@ -3,19 +3,19 @@ object Vec {
   import BigUInt.*
 
   // Length-indexed dependent vector
-  enum Vec[Element](size: BigUInt): Type {
+  export enum Vec[Element](size: BigUInt): Type {
     case Nil: Vec[Element](BigUInt.Zero)
     case Cons(tailSize: BigUInt, head: Element, tail: Vec[Element](tailSize)): Vec[Element](BigUInt.Succ(tailSize))
   }
 
   // Total safe head: impossible Nil case is automatically discharged by the kernel!
-  def vecHead[Element](tailSize: BigUInt, own nonEmpty: Vec[Element](BigUInt.Succ(tailSize))): Element = {
+  export def vecHead[Element](tailSize: BigUInt, own nonEmpty: Vec[Element](BigUInt.Succ(tailSize))): Element = {
     nonEmpty match {
       case Vec.Cons(_, head, _) => head
     }
   }
 
-  def vecMap[Input, Output](
+  export def vecMap[Input, Output](
     size: BigUInt,
     borrow transform: Input => Output,
     own items: Vec[Input](size)
@@ -27,7 +27,7 @@ object Vec {
     }
   }
 
-  def vecAppend[Element](
+  export def vecAppend[Element](
     leftSize: BigUInt,
     rightSize: BigUInt,
     own left: Vec[Element](leftSize),

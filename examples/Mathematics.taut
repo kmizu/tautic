@@ -6,14 +6,14 @@ object Mathematics {
   import Diagonal.*
 
   // A witness, rather than a case split on parity.
-  property consecutiveEven(n: BigUInt): 2 divides (n * (n + 1)) = by {
+  property consecutiveEven(n: BigUInt): divides(2, n * (n + 1)) = by {
     exists(triangular(n))
     symmetry
     exact(gauss(n))
   }
 
-  property dvdSumRange(d: BigUInt, f: BigUInt => BigUInt, h: forall (i: BigUInt) => d divides f(i), n: BigUInt):
-    d divides sumRange(f, n) = by {
+  property dvdSumRange(d: BigUInt, f: BigUInt => BigUInt, h: forall (i: BigUInt) => divides(d, f(i)), n: BigUInt):
+    divides(d, sumRange(f, n)) = by {
     induction(n) {
       case Zero => { exact(dvdZero(d)) }
       case Succ(k, ih) => {
@@ -49,7 +49,7 @@ object Mathematics {
     }
   }
 
-  property threeConsecutive(n: BigUInt): 6 divides (n * (n + 1) * (n + 2)) = by {
+  property threeConsecutive(n: BigUInt): divides(6, n * (n + 1) * (n + 2)) = by {
     exists(tetrahedral(n))
     symmetry
     exact(tetrahedralFormula(n))

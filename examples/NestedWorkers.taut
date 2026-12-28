@@ -1,6 +1,10 @@
 object NestedWorkers {
   import Nested.*
   import Resources.*
+  import Prelude.*
+  import Effect.*
+  import List.*
+  import Parallel.*
 
   def scanFiles(u: Unit): Eff[ResourceRow, String] = {
     do {
@@ -23,7 +27,7 @@ object NestedWorkers {
     }
   }
 
-  def verifyGroup(r: Either[String, List[String]]): Eff[ResourceRow, Unit] = {
+  def verifyGroup(own r: Either[String, List[String]]): Eff[ResourceRow, Unit] = {
     r match {
       case Either.Left(err) => raise[ResourceRow, Unit](err)
       case Either.Right(xs) => xs match {
@@ -38,7 +42,7 @@ object NestedWorkers {
     }
   }
 
-  def worker(label: String): Unit => Eff[ResourceRow, String] = {
+  def worker(borrow label: String): Unit => Eff[ResourceRow, String] = {
     (u: Unit) => do {
       val name = label.clone
       val done <- nested[ResourceRow](parallel[ResourceRow](64z, [scanFiles, pairFiles], verifyGroup))
@@ -46,7 +50,7 @@ object NestedWorkers {
     }
   }
 
-  def main = { parallel[ResourceRow](2z, [worker("left"), worker("right"), worker("last")], printTaskResults) }
+  def main: Parallel[ResourceRow] = { parallel[ResourceRow](2z, [worker("left"), worker("right"), worker("last")], printTaskResults) }
 
   property joined:
     serialSchedule[ResourceRow](main, EffWorld([], [], [], [FileEntry("a", "a"), FileEntry("b", "b")])).world.stdout ===
@@ -65,7 +69,7 @@ object NestedWorkers {
 
   def broken(u: Unit): Eff[ResourceRow, String] = { raise[ResourceRow, String]("halt") }
 
-  def recover(r: Either[String, List[String]]): Eff[ResourceRow, Unit] = {
+  def recover(own r: Either[String, List[String]]): Eff[ResourceRow, Unit] = {
     r match {
       case Either.Left(err) => printLine[ResourceRow](err)
       case Either.Right(xs) => printTaskValues(xs)

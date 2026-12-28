@@ -6,12 +6,12 @@ object AppTest {
   import Host.*
 
   // Latest binding wins. Failed writes leave the entire history intact.
-  case class TestFile(path: String, text: String)
-  case class TestWorld(args: List[String], stdin: List[String], stdout: String,
+  export case class TestFile(path: String, text: String)
+  export case class TestWorld(args: List[String], stdin: List[String], stdout: String,
     files: List[TestFile], denied: List[String])
-  case class TestResult[A](value: A, world: TestWorld)
+  export case class TestResult[A](value: A, world: TestWorld)
 
-  def lookupFile(borrow files: List[TestFile], borrow path: String): Option[String] = {
+  export def lookupFile(borrow files: List[TestFile], borrow path: String): Option[String] = {
     files match {
       case List.Nil => Option.None[String]
       case List.Cons(f, rest) =>
@@ -19,14 +19,14 @@ object AppTest {
     }
   }
 
-  def canWrite(borrow denied: List[String], borrow path: String): Bool = {
+  export def canWrite(borrow denied: List[String], borrow path: String): Bool = {
     denied match {
       case List.Nil => true
       case List.Cons(p, rest) => if (p == path) false else canWrite(rest, path)
     }
   }
 
-  def simulate[A](own program: AppIO[A], own w: TestWorld): TestResult[A] = {
+  export def simulate[A](own program: AppIO[A], own w: TestWorld): TestResult[A] = {
     program match {
       case AppIO.Pure(v) => TestResult[A](v, w)
       case AppIO.PrintLine(s, next) =>

@@ -1,25 +1,29 @@
 object CheckedTasks {
   import Resources.*
+  import Effect.*
+  import List.*
+  import Parallel.*
+  import Prelude.*
 
   // Keep the relation between a job and its actual keys even before admission.
-  enum Plan: Type {
+  export enum Plan: Type {
     case Empty
     case Add(name: String, mine: List[Claim], job: Job(mine), more: Plan)
   }
 
-  def expandTasks(own keys: List[String], borrow build: String => Plan => Plan, own tail: Plan): Plan = {
+  export def expandTasks(own keys: List[String], borrow build: String => Plan => Plan, own tail: Plan): Plan = {
     keys match {
       case List.Nil => tail
       case List.Cons(key, rest) => build(key)(expandTasks(rest, build, tail))
     }
   }
 
-  enum Prepared: Type {
+  export enum Prepared: Type {
     case Ready(uses: List[Claim], group: Group(uses))
     case Rejected(reason: String)
   }
 
-  def keyOf(own claim: Claim): String = {
+  export def keyOf(own claim: Claim): String = {
     claim match {
       case Claim.Read(key) => key
       case Claim.Own(key) => key
@@ -30,7 +34,7 @@ object CheckedTasks {
 
   // The equality is supplied by refl at the call site. Only the Clear branch
   // can pass this witness to Group.Add. The other branches retain the bad key.
-  def admit(borrow name: String, own mine: List[Claim], own job: Job(mine), own rest: List[Claim], own group: Group(rest),
+  export def admit(borrow name: String, own mine: List[Claim], own job: Job(mine), own rest: List[Claim], own group: Group(rest),
     own status: AccessCheck): (checkClaims(mine, rest) === status) => Prepared = {
     status match returning (result: AccessCheck) => (checkClaims(mine, rest) === result) => Prepared {
       case AccessCheck.Clear =>
@@ -45,7 +49,7 @@ object CheckedTasks {
     }
   }
 
-  def prepare(own plan: Plan): Prepared = {
+  export def prepare(own plan: Plan): Prepared = {
     plan match {
       case Plan.Empty => Prepared.Ready([], Group.Empty)
       case Plan.Add(name, mine, job, more) => prepare(more) match {
@@ -56,7 +60,7 @@ object CheckedTasks {
     }
   }
 
-  def runPrepared(borrow directory: String, width: BigInt, own ready: Prepared,
+  export def runPrepared(borrow directory: String, width: BigInt, own ready: Prepared,
     own finish: Either[String, List[String]] => Eff[ResourceRow, Unit]): Parallel[ResourceRow] = {
     ready match {
       case Prepared.Ready(uses, group) => runGroup(directory, width, uses, group, finish)
@@ -67,21 +71,21 @@ object CheckedTasks {
     }
   }
 
-  def runChecked(borrow directory: String, width: BigInt, own plan: Plan,
+  export def runChecked(borrow directory: String, width: BigInt, own plan: Plan,
     own finish: Either[String, List[String]] => Eff[ResourceRow, Unit]): Parallel[ResourceRow] = {
     runPrepared(directory, width, prepare(plan), finish)
   }
 
-  property rejectionLeavesWorld(directory: String, width: BigInt, reason: String, world: EffWorld):
+  export property rejectionLeavesWorld(directory: String, width: BigInt, reason: String, world: EffWorld):
     serialSchedule[ResourceRow](
       runPrepared(directory, width, Prepared.Rejected(reason), printTaskResults), world).world === world =
     by { refl }
 
-  enum Launch[E]: Type {
+  export enum Launch[E]: Type {
     case WithArgs(ev: HasEff[Args](E), build: List[String] => Parallel[E])
   }
 
-  def withArguments(own build: List[String] => Parallel[ResourceRow]): Launch[ResourceRow] = {
+  export def withArguments(own build: List[String] => Parallel[ResourceRow]): Launch[ResourceRow] = {
     Launch.WithArgs[ResourceRow](prove, build)
   }
 }

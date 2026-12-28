@@ -232,7 +232,7 @@ object StudioServer {
                       "functions" -> Json.Num(kEnv.defs.values.count(!_.isProperty)),
                       "properties" -> Json.Num(kEnv.defs.values.count(_.isProperty))
                     ),
-                    "axiomsUsed" -> Json.Arr(axioms.toList.sorted.map(Json.Str(_))),
+                    "axiomsUsed" -> Json.Arr(tautic.syntax.LocalNames.shown(axioms).map(Json.Str(_))),
                     "isAxiomFree" -> Json.Bool(axioms.isEmpty && !hasHoles),
                     "directives" -> Json.Arr(env.directives.map(_.toJson)),
                     "holes" -> Json.Arr(holesJson),

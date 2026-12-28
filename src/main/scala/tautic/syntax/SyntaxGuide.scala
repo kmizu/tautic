@@ -11,9 +11,7 @@ object SyntaxGuide {
     Template("strIsBigInt", "Check for a valid decimal integer", "strIsBigInt(text)"),
     Template("bigIntToString", "Format a signed integer", "bigIntToString(n)"),
     Template("bigIntMod", "Nonnegative remainder, or zero for a zero divisor", "bigIntMod(n, divisor)"),
-    Template("prefix", "Unary operator (precedence 1 to 99)", "prefix(75) def twice(n: BigInt): BigInt = { n + n }"),
-    Template("infix", "Binary operator (left, right or none)", "infix(55, none) def divides(a: BigInt, b: BigInt): Prop = { b % a === 0 }"),
-    Template("alias", "Symbolic operator with a required function name", "infix(70, left) def <+> alias plus(a: BigInt, b: BigInt): BigInt = { a + b }"),
+    Template("operator", "Make + work for a type (also minus, times, div and mod)", "@method(plus) def addPoints(a: Point, b: Point): Point = { Point(a.x + b.x, a.y + b.y) }"),
     Template("And", "Build a proof of A and B", "And(a, b)"),
     Template("Or.Left", "Build a proof of A or B from A", "Or.Left(a)"),
     Template("Or.Right", "Build a proof of A or B from B", "Or.Right(b)"),
@@ -66,13 +64,10 @@ object SyntaxGuide {
         |  cells.swap(0, 1)
         |  cells(0)
         |}""".stripMargin),
-    Template("own", "Transfer a value to a checked scope",
-      "own (item = value) { release(item) }"),
     Template("nested", "Join a group on the current worker (import Nested.*)", "nested[Row](group)"),
-    Template("takes parameter", "Accept a checked transfer", "takes f: (own x: A, borrow y: B) => A"),
-    Template("observes parameter", "Accept a checked observation", "observes score: (A, B) => BigInt"),
-    Template("own parameter", "Consume with move(item)", "own item: String"),
-    Template("borrow parameter", "Observe with borrow(item)", "borrow view: String")
+    Template("own parameter", "The function keeps the value", "own item: String"),
+    Template("borrow parameter", "The function only reads the value", "borrow view: String"),
+    Template("once parameter", "The function calls the argument at most once", "once f: A => B")
   )
 
   def json: Json = Json.obj(

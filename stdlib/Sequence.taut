@@ -4,17 +4,17 @@ object Sequence {
   import BigUInt.*
   import Result.*
 
-  def reverseInto[A](own xs: List[A], own acc: List[A]): List[A] = {
+  export def reverseInto[A](own xs: List[A], own acc: List[A]): List[A] = {
     xs match {
       case List.Nil => acc
       case List.Cons(h, t) => reverseInto[A](t, List.Cons[A](h, acc))
     }
   }
 
-  def reversed[A](own xs: List[A]): List[A] = { reverseInto[A](xs, List.Nil[A]) }
+  export def reversed[A](own xs: List[A]): List[A] = { reverseInto[A](xs, List.Nil[A]) }
 
   @method(take, xs)
-  def listTake[A](n: BigInt, own xs: List[A]): List[A] = {
+  export def listTake[A](n: BigInt, own xs: List[A]): List[A] = {
     xs match {
       case List.Nil => List.Nil[A]
       case List.Cons(h, t) =>
@@ -23,7 +23,7 @@ object Sequence {
   }
 
   @method(drop, xs)
-  def listDrop[A](n: BigInt, own xs: List[A]): List[A] = {
+  export def listDrop[A](n: BigInt, own xs: List[A]): List[A] = {
     xs match {
       case List.Nil => List.Nil[A]
       case List.Cons(_, t) => if (n <= 0z) xs else listDrop[A](n - 1z, t)
@@ -31,7 +31,7 @@ object Sequence {
   }
 
   @method(get)
-  def listAt[A](borrow xs: List[A], i: BigInt): Option[A] = {
+  export def listAt[A](borrow xs: List[A], i: BigInt): Option[A] = {
     xs match {
       case List.Nil => Option.None[A]
       case List.Cons(h, t) =>
@@ -40,7 +40,7 @@ object Sequence {
   }
 
   @method(find, xs)
-  def listFind[A](borrow p: A => Bool, own xs: List[A]): Option[A] = {
+  export def listFind[A](borrow p: A => Bool, own xs: List[A]): Option[A] = {
     xs match {
       case List.Nil => Option.None[A]
       case List.Cons(h, t) => if (p(h)) Option.Some[A](h) else listFind[A](p, t)
@@ -48,7 +48,7 @@ object Sequence {
   }
 
   @method(all, xs)
-  def listAll[A](borrow p: A => Bool, borrow xs: List[A]): Bool = {
+  export def listAll[A](borrow p: A => Bool, borrow xs: List[A]): Bool = {
     xs match {
       case List.Nil => true
       case List.Cons(h, t) => if (p(h)) listAll[A](p, t) else false
@@ -56,7 +56,7 @@ object Sequence {
   }
 
   @method(any, xs)
-  def listAny[A](borrow p: A => Bool, own xs: List[A]): Bool = {
+  export def listAny[A](borrow p: A => Bool, own xs: List[A]): Bool = {
     listFind[A](p, xs) match {
       case Option.Some(_) => true
       case Option.None => false
@@ -64,7 +64,7 @@ object Sequence {
   }
 
   @method(count, xs)
-  def listCount[A](borrow p: A => Bool, borrow xs: List[A]): BigInt = {
+  export def listCount[A](borrow p: A => Bool, borrow xs: List[A]): BigInt = {
     xs match {
       case List.Nil => 0z
       case List.Cons(h, t) => (if (p(h)) 1z else 0z) + listCount[A](p, t)
@@ -72,7 +72,7 @@ object Sequence {
   }
 
   @method(filterMap, xs)
-  def listChoose[A, B](borrow f: A => Option[B], own xs: List[A]): List[B] = {
+  export def listChoose[A, B](borrow f: A => Option[B], own xs: List[A]): List[B] = {
     xs match {
       case List.Nil => List.Nil[B]
       case List.Cons(h, t) => f(h) match {
@@ -83,7 +83,7 @@ object Sequence {
   }
 
   @method(flatMap, xs)
-  def listFlatMap[A, B](borrow f: A => List[B], own xs: List[A]): List[B] = {
+  export def listFlatMap[A, B](borrow f: A => List[B], own xs: List[A]): List[B] = {
     xs match {
       case List.Nil => List.Nil[B]
       case List.Cons(h, t) => append[B](f(h), listFlatMap[A, B](f, t))
@@ -91,7 +91,7 @@ object Sequence {
   }
 
   @method(zip)
-  def listZip[A, B](own xs: List[A], own ys: List[B]): List[Pair[A, B]] = {
+  export def listZip[A, B](own xs: List[A], own ys: List[B]): List[Pair[A, B]] = {
     xs match {
       case List.Nil => List.Nil[Pair[A, B]]
       case List.Cons(x, xt) => ys match {
@@ -101,7 +101,7 @@ object Sequence {
     }
   }
 
-  def listTraverseInto[E, A, B](borrow f: A => Result[E, B], own xs: List[A], own acc: List[B]): Result[E, List[B]] = {
+  export def listTraverseInto[E, A, B](borrow f: A => Result[E, B], own xs: List[A], own acc: List[B]): Result[E, List[B]] = {
     xs match {
       case List.Nil => Result.Ok[E, List[B]](reversed[B](acc))
       case List.Cons(h, t) => f(h) match {
@@ -112,11 +112,11 @@ object Sequence {
   }
 
   @method(traverse, xs)
-  def listTraverse[E, A, B](borrow f: A => Result[E, B], own xs: List[A]): Result[E, List[B]] = {
+  export def listTraverse[E, A, B](borrow f: A => Result[E, B], own xs: List[A]): Result[E, List[B]] = {
     listTraverseInto[E, A, B](f, xs, List.Nil[B])
   }
 
-  def listFoldResult[E, A, B](borrow step: B => A => Result[E, B], own acc: B, own xs: List[A]): Result[E, B] = {
+  export def listFoldResult[E, A, B](borrow step: B => A => Result[E, B], own acc: B, own xs: List[A]): Result[E, B] = {
     xs match {
       case List.Nil => Result.Ok[E, B](acc)
       case List.Cons(h, t) => step(acc)(h) match {
@@ -126,70 +126,70 @@ object Sequence {
     }
   }
 
-  def sizeInto[A](borrow xs: List[A], n: BigInt): BigInt = {
+  export def sizeInto[A](borrow xs: List[A], n: BigInt): BigInt = {
     xs match {
       case [] => n
       case _ :: rest => sizeInto[A](rest, n + 1)
     }
   }
 
-  def sumInto(borrow xs: List[BigInt], total: BigInt): BigInt = {
+  export def sumInto(borrow xs: List[BigInt], total: BigInt): BigInt = {
     xs match {
       case [] => total
       case x :: rest => sumInto(rest, total + x)
     }
   }
 
-  def largestAfter(best: BigInt, borrow xs: List[BigInt]): BigInt = {
+  export def largestAfter(best: BigInt, borrow xs: List[BigInt]): BigInt = {
     xs match {
       case [] => best
       case x :: rest => largestAfter(if (best < x) x else best, rest)
     }
   }
 
-  def smallestAfter(best: BigInt, borrow xs: List[BigInt]): BigInt = {
+  export def smallestAfter(best: BigInt, borrow xs: List[BigInt]): BigInt = {
     xs match {
       case [] => best
       case x :: rest => smallestAfter(if (x < best) x else best, rest)
     }
   }
 
-  def lastAfter[A](own last: A, own xs: List[A]): A = {
+  export def lastAfter[A](own last: A, own xs: List[A]): A = {
     xs match {
       case [] => last
       case x :: rest => lastAfter[A](x, rest)
     }
   }
 
-  def rangeSteps(count: BigUInt, first: BigInt): List[BigInt] = {
+  export def rangeSteps(count: BigUInt, first: BigInt): List[BigInt] = {
     count match {
       case BigUInt.Zero => []
       case BigUInt.Succ(left) => first :: rangeSteps(left, first + 1)
     }
   }
 
-  def partitionInto[A](borrow p: A => Bool, own xs: List[A], own yes: List[A], own no: List[A]): Pair[List[A], List[A]] = {
+  export def partitionInto[A](borrow p: A => Bool, own xs: List[A], own yes: List[A], own no: List[A]): Pair[List[A], List[A]] = {
     xs match {
       case [] => Pair(reversed[A](yes), reversed[A](no))
       case x :: rest => if (p(x)) partitionInto[A](p, rest, x :: yes, no) else partitionInto[A](p, rest, yes, x :: no)
     }
   }
 
-  def unzipInto[A, B](own pairs: List[Pair[A, B]], own xs: List[A], own ys: List[B]): Pair[List[A], List[B]] = {
+  export def unzipInto[A, B](own pairs: List[Pair[A, B]], own xs: List[A], own ys: List[B]): Pair[List[A], List[B]] = {
     pairs match {
       case [] => Pair(reversed[A](xs), reversed[B](ys))
       case Pair.Mk(x, y) :: rest => unzipInto[A, B](rest, x :: xs, y :: ys)
     }
   }
 
-  def indexedFrom[A](n: BigInt, own xs: List[A]): List[Pair[BigInt, A]] = {
+  export def indexedFrom[A](n: BigInt, own xs: List[A]): List[Pair[BigInt, A]] = {
     xs match {
       case [] => []
       case x :: rest => Pair.Mk(n, x) :: indexedFrom[A](n + 1, rest)
     }
   }
 
-  def indexWhereFrom[A](borrow p: A => Bool, borrow xs: List[A], n: BigInt): Option[BigInt] = {
+  export def indexWhereFrom[A](borrow p: A => Bool, borrow xs: List[A], n: BigInt): Option[BigInt] = {
     xs match {
       case [] => Option.None
       case x :: rest => if (p(x)) Option.Some(n) else indexWhereFrom[A](p, rest, n + 1)
@@ -197,7 +197,7 @@ object Sequence {
   }
 
   // `chunk` holds the current chunk in reverse, with room for `left` more elements.
-  def chunksInto[A](size: BigInt, own xs: List[A], left: BigInt, own chunk: List[A]): List[List[A]] = {
+  export def chunksInto[A](size: BigInt, own xs: List[A], left: BigInt, own chunk: List[A]): List[List[A]] = {
     xs match {
       case [] => [reversed[A](chunk)]
       case x :: rest =>
@@ -207,7 +207,7 @@ object Sequence {
   }
 
   // `last` is the newest element of the current run, `run` the ones before it in reverse.
-  def runsInto[A](borrow same: A => A => Bool, own last: A, own xs: List[A], own run: List[A]): List[List[A]] = {
+  export def runsInto[A](borrow same: A => A => Bool, own last: A, own xs: List[A], own run: List[A]): List[List[A]] = {
     xs match {
       case [] => [reversed[A](last :: run)]
       case x :: rest =>
@@ -217,7 +217,7 @@ object Sequence {
   }
 
   /** Combines all elements from the front: `step(step(start)(a))(b)`. */
-  def listFold[A, B](borrow step: B => A => B, own start: B, own xs: List[A]): B = {
+  export def listFold[A, B](borrow step: B => A => B, own start: B, own xs: List[A]): B = {
     xs match {
       case [] => start
       case x :: rest => listFold[A, B](step, step(start)(x), rest)
@@ -226,26 +226,26 @@ object Sequence {
 
   /** `listFold` with the list first, for `xs.foldLeft(start, (sum, x) => ...)`. */
   @method(foldLeft)
-  def listFoldLeft[A, B](own xs: List[A], own start: B, borrow step: B => A => B): B = { listFold[A, B](step, start, xs) }
+  export def listFoldLeft[A, B](own xs: List[A], own start: B, borrow step: B => A => B): B = { listFold[A, B](step, start, xs) }
 
   /** Like `foldLeft`, but stops at the first error. */
   @method(foldResult)
-  def listFoldLeftResult[E, A, B](own xs: List[A], own start: B, borrow step: B => A => Result[E, B]): Result[E, B] = {
+  export def listFoldLeftResult[E, A, B](own xs: List[A], own start: B, borrow step: B => A => Result[E, B]): Result[E, B] = {
     listFoldResult[E, A, B](step, start, xs)
   }
 
   @method(isEmpty)
-  def listIsEmpty[A](borrow xs: List[A]): Bool = { xs match { case [] => true case _ :: _ => false } }
+  export def listIsEmpty[A](borrow xs: List[A]): Bool = { xs match { case [] => true case _ :: _ => false } }
 
   @method(nonEmpty)
-  def listNonEmpty[A](borrow xs: List[A]): Bool = { xs match { case [] => false case _ :: _ => true } }
+  export def listNonEmpty[A](borrow xs: List[A]): Bool = { xs match { case [] => false case _ :: _ => true } }
 
   @method(first)
-  def listFirst[A](own xs: List[A]): Option[A] = { xs match { case [] => Option.None case x :: _ => Option.Some(x) } }
+  export def listFirst[A](own xs: List[A]): Option[A] = { xs match { case [] => Option.None case x :: _ => Option.Some(x) } }
 
   /** The largest number, or None for an empty list. */
   @method(max)
-  def listMax(borrow xs: List[BigInt]): Option[BigInt] = {
+  export def listMax(borrow xs: List[BigInt]): Option[BigInt] = {
     xs match {
       case [] => Option.None
       case x :: rest => Option.Some(largestAfter(x, rest))
@@ -254,7 +254,7 @@ object Sequence {
 
   /** The smallest number, or None for an empty list. */
   @method(min)
-  def listMin(borrow xs: List[BigInt]): Option[BigInt] = {
+  export def listMin(borrow xs: List[BigInt]): Option[BigInt] = {
     xs match {
       case [] => Option.None
       case x :: rest => Option.Some(smallestAfter(x, rest))
@@ -262,16 +262,16 @@ object Sequence {
   }
 
   @method(size)
-  def listSize[A](borrow xs: List[A]): BigInt = { sizeInto[A](xs, 0z) }
+  export def listSize[A](borrow xs: List[A]): BigInt = { sizeInto[A](xs, 0z) }
 
   @method(sum)
-  def listSum(borrow xs: List[BigInt]): BigInt = { sumInto(xs, 0z) }
+  export def listSum(borrow xs: List[BigInt]): BigInt = { sumInto(xs, 0z) }
 
   /** `count` integers starting at `first`. */
-  def listRange(first: BigInt, count: BigInt): List[BigInt] = { rangeSteps(bigIntToBigUInt(count), first) }
+  export def listRange(first: BigInt, count: BigInt): List[BigInt] = { rangeSteps(bigIntToBigUInt(count), first) }
 
   @method(last)
-  def listLast[A](own xs: List[A]): Option[A] = {
+  export def listLast[A](own xs: List[A]): Option[A] = {
     xs match {
       case [] => Option.None
       case x :: rest => Option.Some(lastAfter[A](x, rest))
@@ -279,7 +279,7 @@ object Sequence {
   }
 
   @method(takeWhile, xs)
-  def listTakeWhile[A](borrow p: A => Bool, own xs: List[A]): List[A] = {
+  export def listTakeWhile[A](borrow p: A => Bool, own xs: List[A]): List[A] = {
     xs match {
       case [] => []
       case x :: rest => if (p(x)) x :: listTakeWhile[A](p, rest) else []
@@ -287,7 +287,7 @@ object Sequence {
   }
 
   @method(dropWhile, xs)
-  def listDropWhile[A](borrow p: A => Bool, own xs: List[A]): List[A] = {
+  export def listDropWhile[A](borrow p: A => Bool, own xs: List[A]): List[A] = {
     xs match {
       case [] => []
       case x :: rest => if (p(x)) listDropWhile[A](p, rest) else x :: rest
@@ -296,24 +296,24 @@ object Sequence {
 
   /** The elements that pass the test and the others, both in their order. */
   @method(partition, xs)
-  def listPartition[A](borrow p: A => Bool, own xs: List[A]): Pair[List[A], List[A]] = {
+  export def listPartition[A](borrow p: A => Bool, own xs: List[A]): Pair[List[A], List[A]] = {
     partitionInto[A](p, xs, [], [])
   }
 
   @method(unzip)
-  def listUnzip[A, B](own pairs: List[Pair[A, B]]): Pair[List[A], List[B]] = { unzipInto[A, B](pairs, [], []) }
+  export def listUnzip[A, B](own pairs: List[Pair[A, B]]): Pair[List[A], List[B]] = { unzipInto[A, B](pairs, [], []) }
 
   /** Numbers the elements from 0. */
   @method(indexed)
-  def listIndexed[A](own xs: List[A]): List[Pair[BigInt, A]] = { indexedFrom[A](0z, xs) }
+  export def listIndexed[A](own xs: List[A]): List[Pair[BigInt, A]] = { indexedFrom[A](0z, xs) }
 
   /** The position of the first element that passes the test. */
   @method(indexWhere, xs)
-  def listIndexWhere[A](borrow p: A => Bool, borrow xs: List[A]): Option[BigInt] = { indexWhereFrom[A](p, xs, 0z) }
+  export def listIndexWhere[A](borrow p: A => Bool, borrow xs: List[A]): Option[BigInt] = { indexWhereFrom[A](p, xs, 0z) }
 
   /** Lists of `size` elements. The last one may be shorter. A size below 1 counts as 1. */
   @method(chunks, xs)
-  def listChunks[A](size: BigInt, own xs: List[A]): List[List[A]] = {
+  export def listChunks[A](size: BigInt, own xs: List[A]): List[List[A]] = {
     xs match {
       case [] => []
       case x :: rest => chunksInto[A](size, rest, size - 1, [x])
@@ -321,40 +321,40 @@ object Sequence {
   }
 
   /** Joins neighbours for which `same` holds into one list. */
-  def listRuns[A](borrow same: A => A => Bool, own xs: List[A]): List[List[A]] = {
+  export def listRuns[A](borrow same: A => A => Bool, own xs: List[A]): List[List[A]] = {
     xs match {
       case [] => []
       case x :: rest => runsInto[A](same, x, rest, [])
     }
   }
 
-  property atHead[A](x: A, xs: List[A]): listAt[A](List.Cons[A](x, xs), 0z) === Option.Some[A](x) = by { refl }
-  property dropFirst[A](x: A, xs: List[A]): listDrop[A](1z, List.Cons[A](x, xs)) === listDrop[A](0z, xs) = by { refl }
-  property zipShort: listZip[String, BigInt](["a", "b"], [1z]) === [Pair.Mk("a", 1z)] = by { refl }
-  property choosePresent: listChoose[Option[String], String]((x: Option[String]) => x,
+  export property atHead[A](x: A, xs: List[A]): listAt[A](List.Cons[A](x, xs), 0z) === Option.Some[A](x) = by { refl }
+  export property dropFirst[A](x: A, xs: List[A]): listDrop[A](1z, List.Cons[A](x, xs)) === listDrop[A](0z, xs) = by { refl }
+  export property zipShort: listZip[String, BigInt](["a", "b"], [1z]) === [Pair.Mk("a", 1z)] = by { refl }
+  export property choosePresent: listChoose[Option[String], String]((x: Option[String]) => x,
     [Option.Some[String]("a"), Option.None[String], Option.Some[String]("b")]) === ["a", "b"] = by { refl }
-  property emptyAll[A](p: A => Bool): listAll[A](p, List.Nil[A]) === true = by { refl }
-  property emptyAny[A](p: A => Bool): listAny[A](p, List.Nil[A]) === false = by { refl }
-  property takePage: listTake[BigInt](2z, listDrop[BigInt](1z, [1z, 2z, 3z, 4z])) === [2z, 3z] = by { refl }
-  property firstError: listTraverse[String, BigInt, BigInt](
+  export property emptyAll[A](p: A => Bool): listAll[A](p, List.Nil[A]) === true = by { refl }
+  export property emptyAny[A](p: A => Bool): listAny[A](p, List.Nil[A]) === false = by { refl }
+  export property takePage: listTake[BigInt](2z, listDrop[BigInt](1z, [1z, 2z, 3z, 4z])) === [2z, 3z] = by { refl }
+  export property firstError: listTraverse[String, BigInt, BigInt](
     (n: BigInt) => if (n < 0z) Result.Err[String, BigInt]("negative") else Result.Ok[String, BigInt](n),
     [1z, -1z, 2z]) === Result.Err[String, List[BigInt]]("negative") = by { refl }
-  property flattenPairs: listFlatMap[BigInt, BigInt]((n: BigInt) => [n, n], [1z, 2z]) === [1z, 1z, 2z, 2z] = by { refl }
+  export property flattenPairs: listFlatMap[BigInt, BigInt]((n: BigInt) => [n, n], [1z, 2z]) === [1z, 1z, 2z, 2z] = by { refl }
 
-  property foldExample: listFold[BigInt, BigInt]((a: BigInt) => (x: BigInt) => a * 10 + x, 0z, [1z, 2z, 3z]) === 123z = by { refl }
-  property rangeExample: listRange(5z, 3z) === [5z, 6z, 7z] = by { refl }
-  property rangeNegative: listRange(5z, -3z) === [] = by { refl }
-  property lastExample: listLast[BigInt]([1z, 2z]) === Option.Some[BigInt](2z) = by { refl }
-  property chunksExample: listChunks[BigInt](2z, [1z, 2z, 3z]) === [[1z, 2z], [3z]] = by { refl }
-  property chunksSmall: listChunks[BigInt](0z, [1z, 2z]) === [[1z], [2z]] = by { refl }
-  property runsExample: listRuns[BigInt]((a: BigInt) => (b: BigInt) => a == b, [1z, 1z, 2z, 1z]) === [[1z, 1z], [2z], [1z]] = by { refl }
-  property partitionExample: listPartition[BigInt]((x: BigInt) => x < 3z, [1z, 4z, 2z]) === Pair.Mk([1z, 2z], [4z]) = by { refl }
-  property unzipExample: listUnzip[BigInt, String]([Pair.Mk(1z, "a"), Pair.Mk(2z, "b")]) === Pair.Mk([1z, 2z], ["a", "b"]) = by { refl }
-  property indexedExample: listIndexed[String](["a", "b"]) === [Pair.Mk(0z, "a"), Pair.Mk(1z, "b")] = by { refl }
-  property indexWhereExample: listIndexWhere[BigInt]((x: BigInt) => x == 7z, [5z, 7z]) === Option.Some[BigInt](1z) = by { refl }
+  export property foldExample: listFold[BigInt, BigInt]((a: BigInt) => (x: BigInt) => a * 10 + x, 0z, [1z, 2z, 3z]) === 123z = by { refl }
+  export property rangeExample: listRange(5z, 3z) === [5z, 6z, 7z] = by { refl }
+  export property rangeNegative: listRange(5z, -3z) === [] = by { refl }
+  export property lastExample: listLast[BigInt]([1z, 2z]) === Option.Some[BigInt](2z) = by { refl }
+  export property chunksExample: listChunks[BigInt](2z, [1z, 2z, 3z]) === [[1z, 2z], [3z]] = by { refl }
+  export property chunksSmall: listChunks[BigInt](0z, [1z, 2z]) === [[1z], [2z]] = by { refl }
+  export property runsExample: listRuns[BigInt]((a: BigInt) => (b: BigInt) => a == b, [1z, 1z, 2z, 1z]) === [[1z, 1z], [2z], [1z]] = by { refl }
+  export property partitionExample: listPartition[BigInt]((x: BigInt) => x < 3z, [1z, 4z, 2z]) === Pair.Mk([1z, 2z], [4z]) = by { refl }
+  export property unzipExample: listUnzip[BigInt, String]([Pair.Mk(1z, "a"), Pair.Mk(2z, "b")]) === Pair.Mk([1z, 2z], ["a", "b"]) = by { refl }
+  export property indexedExample: listIndexed[String](["a", "b"]) === [Pair.Mk(0z, "a"), Pair.Mk(1z, "b")] = by { refl }
+  export property indexWhereExample: listIndexWhere[BigInt]((x: BigInt) => x == 7z, [5z, 7z]) === Option.Some[BigInt](1z) = by { refl }
 
   // Cutting a list in two and joining the parts gives the same list.
-  property takeDropWhile[A](p: A => Bool, xs: List[A]):
+  export property takeDropWhile[A](p: A => Bool, xs: List[A]):
     append[A](listTakeWhile[A](p, xs), listDropWhile[A](p, xs)) === xs = by {
     induction(xs) {
       case Nil => { refl }
@@ -369,7 +369,7 @@ object Sequence {
     }
   }
 
-  property takeDrop[A](xs: List[A]): forall (n: BigInt) => append[A](listTake[A](n, xs), listDrop[A](n, xs)) === xs = by {
+  export property takeDrop[A](xs: List[A]): forall (n: BigInt) => append[A](listTake[A](n, xs), listDrop[A](n, xs)) === xs = by {
     induction(xs) {
       case Nil => { intro(n); refl }
       case Cons(x, rest, ih) => {
@@ -385,7 +385,7 @@ object Sequence {
   }
 
   // The loops above agree with the usual recursive definitions.
-  property sizeIntoAdds[A](xs: List[A]): forall (n: BigInt) => sizeInto[A](xs, n) === n + sizeInto[A](xs, 0z) = by {
+  export property sizeIntoAdds[A](xs: List[A]): forall (n: BigInt) => sizeInto[A](xs, n) === n + sizeInto[A](xs, 0z) = by {
     induction(xs) {
       case Nil => { intro(n); unfold(sizeInto); auto_verify }
       case Cons(x, rest, ih) => {
@@ -398,14 +398,14 @@ object Sequence {
     }
   }
 
-  property listSizeCons[A](x: A, xs: List[A]): listSize[A](x :: xs) === listSize[A](xs) + 1 = by {
+  export property listSizeCons[A](x: A, xs: List[A]): listSize[A](x :: xs) === listSize[A](xs) + 1 = by {
     unfold(listSize)
     trans(1 + sizeInto[A](xs, 0z))
     exact(sizeIntoAdds[A](xs, 1z))
     auto_verify
   }
 
-  property sumIntoAdds(xs: List[BigInt]): forall (n: BigInt) => sumInto(xs, n) === n + sumInto(xs, 0z) = by {
+  export property sumIntoAdds(xs: List[BigInt]): forall (n: BigInt) => sumInto(xs, n) === n + sumInto(xs, 0z) = by {
     induction(xs) {
       case Nil => { intro(n); unfold(sumInto); auto_verify }
       case Cons(x, rest, ih) => {
@@ -418,7 +418,7 @@ object Sequence {
     }
   }
 
-  property listSumCons(x: BigInt, xs: List[BigInt]): listSum(x :: xs) === x + listSum(xs) = by {
+  export property listSumCons(x: BigInt, xs: List[BigInt]): listSum(x :: xs) === x + listSum(xs) = by {
     unfold(listSum)
     unfold(sumInto)
     rewrite(sumIntoAdds(xs, 0z + x))

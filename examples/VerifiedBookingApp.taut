@@ -3,6 +3,13 @@ object VerifiedBookingApp {
   import BookingPayments.*
   import Temporal.*
   import AppIO.*
+  import BookingCore.*
+  import BookingReplay.*
+  import IdMap.*
+  import List.*
+  import Prelude.*
+  import Web.*
+  import String.*
 
   // The last event belongs to this step. A receipt never republishes an event.
   case class BookingView(session: Session, event: BookingEvent, bookingId: BigInt, requestId: BigInt)
@@ -23,21 +30,21 @@ object VerifiedBookingApp {
   }
   }
 
-  def bookingJson(view: BookingView): String = {
+  def bookingJson(borrow view: BookingView): String = {
     "{" ++ totalsFields(view.session.booking.totals) ++
     ",\"event\":\"" ++ eventName(view.event) ++
     "\",\"bookingId\":" ++ bigIntToString(view.bookingId) ++
     ",\"requestId\":" ++ bigIntToString(view.requestId) ++ "}"
   }
 
-  def renderReply(r: BookingReply): HttpResponse = {
+  def renderReply(borrow r: BookingReply): HttpResponse = {
     HttpResponse(r.status, "application/json; charset=utf-8",
       "{" ++ totalsFields(r.totals) ++ ",\"reason\":\"" ++ jsonEscape(r.reason) ++ "\"}")
   }
 
   // A diagnostic snapshot preserves binding order, including older seat
   // statuses shadowed by a more recent binding. Receipts are stored only once.
-  def bindings[A](m: IdMap[A], render: A => String): String = { m match {
+  def bindings[A](borrow m: IdMap[A], borrow render: A => String): String = { m match {
     case IdMap.Empty => ""
     case IdMap.Bind(k, v, rest) => {
       val tail = bindings[A](rest, render)
@@ -55,7 +62,7 @@ object VerifiedBookingApp {
   }
   }
 
-  def showReceipt(receipt: Receipt): String = {
+  def showReceipt(borrow receipt: Receipt): String = {
     val c = receipt.command
     val action = c.op match {
       case BookingOp.Hold => "hold"
@@ -68,12 +75,12 @@ object VerifiedBookingApp {
       ",\"reply\":" ++ renderReply(receipt.reply).body ++ "}"
   }
 
-  def snapshot(s: Session): String = {
+  def snapshot(borrow s: Session): String = {
     "{" ++ totalsFields(s.booking.totals) ++ ",\"seats\":[" ++ bindings[SeatStatus](s.booking.seats, showSeat) ++
     "],\"history\":[" ++ bindings[Receipt](s.history, showReceipt) ++ "]}"
   }
 
-  def bookingForm(action: String, title: String): Html = {
+  def bookingForm(borrow action: String, borrow title: String): Html = {
     formPost("/api/" ++ action, [
       inputText("booking", "Booking ID"),
       inputText("request", "Request ID"),
@@ -95,7 +102,7 @@ object VerifiedBookingApp {
   }
 
   // Both transports use canonical positive decimal IDs. Reject ambiguous or extra fields.
-  def decodeCommand(action: String, booking: String, request: String): Option[BookingCommand] = {
+  def decodeCommand(borrow action: String, borrow booking: String, borrow request: String): Option[BookingCommand] = {
     val k = strToBigInt(booking)
     val r = strToBigInt(request)
     if ((0z < k) && (0z < r) && (booking == bigIntToString(k)) && (request == bigIntToString(r))) {
@@ -109,7 +116,7 @@ object VerifiedBookingApp {
     } else Option.None[BookingCommand]
   }
 
-  def decodeForm(req: HttpRequest): Option[BookingCommand] = {
+  def decodeForm(borrow req: HttpRequest): Option[BookingCommand] = {
     strStripPrefix("/api/", req.path) match {
       case Option.None => Option.None[BookingCommand]
       case Option.Some(action) =>
@@ -124,7 +131,7 @@ object VerifiedBookingApp {
     }
   }
 
-  def decodeArgument(arg: String): Option[BookingCommand] = {
+  def decodeArgument(borrow arg: String): Option[BookingCommand] = {
     strSplitOnce(":", arg) match {
       case Option.None => Option.None[BookingCommand]
       case Option.Some(Pair.Mk(action, fields)) =>
@@ -135,7 +142,7 @@ object VerifiedBookingApp {
     }
   }
 
-  def submitBooking(s: Session, input: Option[BookingCommand]): StepOut[BookingView] = { input match {
+  def submitBooking(own s: Session, input: Option[BookingCommand]): StepOut[BookingView] = { input match {
     case Option.None =>
       StepOut[BookingView](BookingView(s, BookingEvent.NoEvent, 0z, 0z), badRequest("Invalid command or IDs"))
     case Option.Some(c) => {
@@ -145,7 +152,7 @@ object VerifiedBookingApp {
   }
   }
 
-  def handleBooking(view: BookingView, req: HttpRequest): StepOut[BookingView] = { req.method match {
+  def handleBooking(own view: BookingView, borrow req: HttpRequest): StepOut[BookingView] = { req.method match {
     case HttpMethod.Post => submitBooking(view.session, decodeForm(req))
     case HttpMethod.Get =>
       req.path match {
@@ -162,7 +169,7 @@ object VerifiedBookingApp {
     WebApp[BookingView](initialView, (v: BookingView) => (req: HttpRequest) => handleBooking(v, req))
   }
 
-  def bookingCli(s: Session, args: List[String]): AppIO[Unit] = { args match {
+  def bookingCli(own s: Session, own args: List[String]): AppIO[Unit] = { args match {
     case List.Nil => AppIO.Pure[Unit](Unit.Mk)
     case List.Cons(arg, rest) => {
       if (arg == "snapshot") {
@@ -257,7 +264,7 @@ object VerifiedBookingApp {
     }
   }
 
-  property allHttpStatesValid(reqs: List[HttpRequest]):
+  export property allHttpStatesValid(reqs: List[HttpRequest]):
     Always[BookingView](ViewInv, runTrace[BookingView](app, app.init, reqs)) =
     safetyAlways[BookingView](
       app, ViewInv, ViewInv.Intro[initialView](initialSessionValid),
@@ -265,7 +272,7 @@ object VerifiedBookingApp {
       reqs
     )
 
-  property neverReturns5xx(reqs: List[HttpRequest]):
+  export property neverReturns5xx(reqs: List[HttpRequest]):
     Always[HttpResponse](NoServerError, runResponses[BookingView](app, app.init, reqs)) =
     responseSafety[BookingView](
       app, ViewInv, NoServerError, ViewInv.Intro[initialView](initialSessionValid),

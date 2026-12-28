@@ -1,4 +1,4 @@
-# 非同期ストリームと所有権の移動
+# 非同期ストリーム
 
 [AsyncStreams.taut](../../examples/AsyncStreams.taut) は、コマンドラインで渡されたファイルを最大三つずつ並行して読み、各行の整数を合計します。すべてが成功したときだけ合計を出力します。例ではファイル名を何個渡してもよく、引数がなければ 0 を返します。
 
@@ -49,27 +49,6 @@ Tasks.Then(
 
 仮想実行は `groupReply` で入力順の結果を計算します。`simulateBounded` の行数上限はファイルごとに適用され、上限超過は `stop:` に含まれます。実ファイルのバイト列の検査やスレッドのスケジュールは仮想実行の範囲外です。
 
-## 所有権を移す
-
-~~~tautic
-def handoff(line: String): String = {
-  withOwner(line, (source: String) => {
-    val size = borrow(source, (view: String) => strLen(view))
-    if (size == 0z) release(source)
-    else {
-      val target = move(source)
-      release(target)
-    }
-  })
-}
-~~~
-
-`withOwner` は一つの値を管理する局所的な範囲を作ります。`borrow` ではその場で値を調べ、`BigInt` の結果だけを取り出せます。借用中は所有者の名前を使えません。借用した名前のクロージャへの捕捉や別の変数への保存も拒否します。
-
-`val target = move(source)` の後は `target` が所有者です。`source` をもう一度使うと `E095` になります。`if` と `match` の各分岐は現在の所有者を一度だけ `release` して終わります。`release` は値を通常の式の結果として返します。ファイルのクローズやメモリの即時解放を指示する操作ではありません。
-
-[所有権の検査](../../src/main/scala/tautic/elab/Ownership.scala)は型検査の前段で構文を調べ、受理した式を通常の局所束縛に変換します。カーネルは変換後の型と証明を検査します。現在は[領域外の別名と複数引数](RESOURCE_OWNERSHIP.md)も追跡します。可変メモリに対する一般的な排他性の保証はありません。
-
 ## 検証と測定
 
 ~~~powershell
@@ -77,4 +56,4 @@ sbt "testOnly tautic.backend.GroupSuite"
 .\bin\tautic.cmd check examples\AsyncStreams.taut --strict --total
 ~~~
 
-[第12・第13段階の副作用を持つ子タスクと関数間の所有権](PARALLEL_EFFECTS.md)
+[第12・第13段階の副作用を持つ子タスク](PARALLEL_EFFECTS.md)

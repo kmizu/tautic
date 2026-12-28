@@ -106,7 +106,7 @@ object Repl {
       println(s"Functions  (${fns.size}): ${fns.mkString(", ")}")
       println(s"Properties   (${thms.size}): ${thms.mkString(", ")}")
       if (k.allAxiomsUsed.isEmpty) println("Trust:     100% axiom-free!")
-      else println(s"Axioms:    ${k.allAxiomsUsed.toList.sorted.mkString(", ")}")
+      else println(s"Axioms:    ${tautic.syntax.LocalNames.shown(k.allAxiomsUsed).mkString(", ")}")
       env
     } else if (cmd.startsWith(":load ")) {
       val path = Paths.get(cmd.stripPrefix(":load ").trim)

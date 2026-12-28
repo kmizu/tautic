@@ -11,6 +11,7 @@ class OwnershipViewSuite extends FunSuite {
     "end" -> Json.obj("line" -> Json.Num(99), "character" -> Json.Num(0)))
   private val source =
     """object Owners {
+      |  import Prelude.*
       |  import List.*
       |  def label(name: String, times: BigInt): String = { "item: " ++ name }
       |  def twice(name: String): Pair[String, String] = { Pair(name, name) }
@@ -36,16 +37,14 @@ class OwnershipViewSuite extends FunSuite {
   test("parameters show how they are passed, except copies and written modes") {
     val session = new Session
     session.open(source)
-    assertEquals(session.hints, List(2 -> "borrow", 3 -> "own", 4 -> "once"))
+    assertEquals(session.hints, List(3 -> "borrow", 4 -> "own", 5 -> "once"))
     val hover = session.send("textDocument/hover", doc,
-      "position" -> Json.obj("line" -> Json.Num(2), "character" -> Json.Num(7))).head.compact
+      "position" -> Json.obj("line" -> Json.Num(3), "character" -> Json.Num(7))).head.compact
     assert(hover.contains("`borrow name`, `copy times`"), hover)
 
     val written = java.nio.file.Files.readString(Path.of("examples/QuickOwnership.taut"))
     session.open(written)
-    val lines = written.linesIterator.toVector
-    assert(session.hints.nonEmpty)
-    session.hints.foreach((line, _) => assert(!lines(line).contains("own first") && !lines(line).contains("borrow text"), lines(line)))
+    assertEquals(session.hints, Nil)
   }
 
   test("a quick fix inserts the clone that removes the error") {
@@ -57,8 +56,8 @@ class OwnershipViewSuite extends FunSuite {
     val edit = fix.field("edit").flatMap(_.field("changes")).flatMap(_.field(uri)).flatMap(_.asArr).get.head
     val column = edit.field("range").flatMap(_.field("start")).flatMap(_.field("character")).flatMap(_.asInt).get
     val lines = source.split("\n")
-    lines(3) = lines(3).patch(column, text(edit, "newText"), 0)
-    assert(lines(3).contains("Pair(name, name.clone)"), lines(3))
+    lines(4) = lines(4).patch(column, text(edit, "newText"), 0)
+    assert(lines(4).contains("Pair(name, name.clone)"), lines(4))
     assertEquals(session.open(lines.mkString("\n")), Nil)
   }
 
@@ -83,6 +82,6 @@ class OwnershipViewSuite extends FunSuite {
     session.open(source.replace("++ name", "++ missing"))
     assertEquals(session.hints, marks)
     session.open(source.replace("++ name }", "++\n name."))
-    assertEquals(session.hints, List(2 -> "borrow", 4 -> "own", 5 -> "once"))
+    assertEquals(session.hints, List(3 -> "borrow", 5 -> "own", 6 -> "once"))
   }
 }

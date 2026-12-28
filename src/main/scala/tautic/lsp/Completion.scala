@@ -19,14 +19,14 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
     case Position.Nothing => Nil
     case Position.Module => modules.names.map(m => Item(m, Kind.Module))
     case Position.Imported(m) => Item("*", Kind.Keyword) ::
-      modules.header(m).toList.flatMap(_.declarations).distinct.map(Item(_, Kind.Reference))
+      modules.header(m).toList.flatMap(_.offered).distinct.map(Item(_, Kind.Reference))
     case Position.Declaration => declarations
     case Position.Member(s, q) => members(s, q, call)
     case Position.Case(s, covered, q) => cases(s, covered, q)
     case Position.Expression(s) if s.tactic => tactics(s)
     case Position.Type(s) => expression(s, call = true) ++ imports(s.env, text, word)
     case Position.Expression(s) => expression(s, call) ++ imports(s.env, text, word) ++ fallback
-    case Position.Unknown(q) => q.flatMap(modules.header).fold(fallback)(_.declarations.distinct.map(Item(_, Kind.Reference)))
+    case Position.Unknown(q) => q.flatMap(modules.header).fold(fallback)(_.offered.distinct.map(Item(_, Kind.Reference)))
   }
 
   /** What the documentation request looks up. */
@@ -64,7 +64,7 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
       val ctors = env.kernelEnv.inductives.get(q).toList.flatMap(i => i.constructors.map(c => constructor(i, c, c.name, call)))
       val packaged = env.names.members.get(q).orElse(env.names.members.values.find(_.key == q))
       val module = packaged.map(_.key).orElse(scope.definitions.alias(q)).getOrElse(q)
-      val inside = if (!env.loadedModules(module)) Nil else modules.header(module).toList.flatMap(_.declarations)
+      val inside = if (!env.loadedModules(module)) Nil else modules.header(module).toList.flatMap(_.offered)
         .orElseNil(scope.definitions.outline.filter(_.name == module).flatMap(_.children.map(_.name)))
       val names = packaged.fold(Map.empty[String, String])(_.names)
       ctors ++ inside.distinct.flatMap(n => global(scope, names.getOrElse(n, n), call))
@@ -129,7 +129,7 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
     val taken = offered ++ annotated.map(_.label)
     val calls = functions(env).flatMap { f =>
       val visible = LocalNames.readable(f.name)
-      f.params.headOption.filter(_ => !f.entry.isProperty && !taken(visible) && env.names.sees(f.name)).flatMap { first =>
+      f.params.headOption.filter(_ => !f.entry.isProperty && !taken(visible) && env.names.offers(f.name)).flatMap { first =>
         val generic = first.ty match { case Term.Var(i) => i < f.implicits; case _ => false }
         Option.when(matches(first.ty, ty, f.implicits)) {
           val rest = explicit(scope, f).drop(1)
@@ -204,12 +204,12 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
         val exact = goal.exists(g => Term.alphaEq(Term.shift(ty, i + 1), g))
         Item(e.name, Kind.Variable, e.name + ": " + LocalNames.readable(Pretty.show(e.ty, names.drop(i + 1))), rank = if (exact) 0 else 1)
     }
-    val types = env.declared.inductives.valuesIterator.filter(i => env.names.sees(i.name)).map(i => typeItem(i).copy(rank = if (isType) 1 else 5)).toList ++
+    val types = env.declared.inductives.valuesIterator.filter(i => env.names.offers(i.name)).map(i => typeItem(i).copy(rank = if (isType) 1 else 5)).toList ++
       List("BigInt", "String", "Type", "Prop").map(Item(_, Kind.Class, rank = if (isType) 1 else 5))
     val ctors = wanted.collect { case Term.Ind(n) => n }.flatMap(env.kernelEnv.inductives.get).toList.flatMap(i =>
       i.constructors.map(c => constructor(i, c, patternName(i, c, env), call, 2)))
     val defs = functions(env).filter(f => !f.entry.isProperty || isProof).filterNot(f =>
-      !env.names.sees(f.name) || (LocalNames.isPrivate(f.name) && !scope.definitions.declares(LocalNames.readable(f.name)))).map { f =>
+      !env.names.offers(f.name) || (LocalNames.isPrivate(f.name) && !scope.definitions.declares(LocalNames.readable(f.name)))).map { f =>
       val visible = LocalNames.readable(f.name)
       val (insert, snippet) = function(visible, if (goal.exists(_.isInstanceOf[Term.Pi])) Nil else explicit(scope, f), call)
       val near = if (scope.definitions.declares(visible)) 0 else 1
@@ -232,7 +232,7 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
   }
 
   private def declarations: List[Item] =
-    List("def", "property", "enum", "case class", "object", "import", "val", "partial def", "private def", "mutual", "machine", "axiom", "trait", "given", "foreign")
+    List("def", "property", "enum", "case class", "object", "import", "val", "partial def", "export def", "mutual", "machine", "axiom", "trait", "given", "foreign")
       .map(Item(_, Kind.Keyword)) ++
       SyntaxGuide.templates.filter(t => DeclarationTemplates(t.label)).map(t => Item(t.label, Kind.Snippet, t.detail, t.text, rank = 1))
 
@@ -243,9 +243,9 @@ private[lsp] final class Completion(snippets: Boolean, modules: ModuleIndex) {
     else {
       lazy val edit = importEdit(text)
       for {
-        m <- modules.names if !env.loadedModules(m)
+        m <- modules.names
         h <- modules.header(m).toList
-        n <- h.declarations.distinct if n.regionMatches(true, 0, word, 0, word.length) && !env.kernelEnv.contains(n)
+        n <- h.offered.distinct if n.regionMatches(true, 0, word, 0, word.length) && (env.names.unopened(n) || !env.kernelEnv.contains(n))
         make <- edit
       } yield Item(n, Kind.Reference, s"import $m.*", rank = 6, importing = Some(make(m)), source = Some(m))
     }
@@ -298,7 +298,7 @@ private[lsp] object Completion {
     List("intro", "intros", "exact", "apply", "refine", "rewrite", "rewriteRev", "induct", "induction", "cases", "by_cases", "obtain", "have",
       "exists", "discriminate", "injection", "revert", "subst", "specialize", "trans", "unfold", "rename").map(_ -> true)
 
-  private val DeclarationTemplates = Set("def", "prefix", "infix", "alias", "object", "foreign")
+  private val DeclarationTemplates = Set("def", "operator", "object", "foreign")
   private val arrow = "[^:]*:.*=>.*".r
 
   extension [A](xs: List[A]) private def orElseNil(other: => List[A]): List[A] = if (xs.nonEmpty) xs else other

@@ -7,10 +7,10 @@ object Array {
   // proofs and the evaluator see. Native code from the LLVM backend stores the elements side
   // by side and changes them in place, because nothing else can refer to the array.
   // Use the functions of this file instead of the constructor.
-  case class Array[A](items: List[A])
+  export case class Array[A](items: List[A])
 
   // An index outside the array finds nothing.
-  def itemAt[A](items: List[A], index: BigInt): Option[A] = {
+  export def itemAt[A](borrow items: List[A], index: BigInt): Option[A] = {
     items match {
       case [] => Option.None
       case x :: rest => if (index == 0) Option.Some(x.clone) else itemAt[A](rest, index - 1)
@@ -18,42 +18,42 @@ object Array {
   }
 
   // Replaces one element with the result of `change`.
-  def changeAt[A](items: List[A], index: BigInt, change: A => A): List[A] = {
+  export def changeAt[A](own items: List[A], index: BigInt, once change: A => A): List[A] = {
     items match {
       case [] => []
       case x :: rest => if (index == 0) change(x) :: rest else x :: changeAt[A](rest, index - 1, change)
     }
   }
 
-  def replaceAt[A](items: List[A], index: BigInt, value: A): List[A] = {
+  export def replaceAt[A](own items: List[A], index: BigInt, own value: A): List[A] = {
     items match {
       case [] => []
       case x :: rest => if (index == 0) value :: rest else x :: replaceAt[A](rest, index - 1, value)
     }
   }
 
-  def countItems[A](items: List[A]): BigInt = {
+  export def countItems[A](borrow items: List[A]): BigInt = {
     items match {
       case [] => 0z
       case _ :: rest => countItems[A](rest) + 1
     }
   }
 
-  def copiesOf[A](count: BigUInt, value: A): List[A] = {
+  export def copiesOf[A](count: BigUInt, borrow value: A): List[A] = {
     count match {
       case BigUInt.Zero => []
       case BigUInt.Succ(rest) => value.clone :: copiesOf[A](rest, value)
     }
   }
 
-  def dropLast[A](items: List[A]): List[A] = {
+  export def dropLast[A](own items: List[A]): List[A] = {
     items match {
       case [] => []
       case x :: rest => rest match { case [] => [] case _ :: _ => x :: dropLast[A](rest) }
     }
   }
 
-  def foldItems[A, B](items: List[A], state: B, step: B => A => B): B = {
+  export def foldItems[A, B](borrow items: List[A], own state: B, borrow step: B => A => B): B = {
     items match {
       case [] => state
       case x :: rest => foldItems[A, B](rest, step(state, x.clone), step)
@@ -63,7 +63,7 @@ object Array {
   // A merge sort that cuts a list in the middle. Native code makes the same choices, so
   // both agree for every `before`, even one that is not an order. `steps` is at least the
   // number of elements.
-  def mergeItems[A](steps: BigUInt, xs: List[A], ys: List[A], before: A => A => Bool): List[A] = {
+  export def mergeItems[A](steps: BigUInt, own xs: List[A], own ys: List[A], borrow before: A => A => Bool): List[A] = {
     steps match {
       case BigUInt.Zero => xs ++ ys
       case BigUInt.Succ(left) => xs match {
@@ -76,19 +76,19 @@ object Array {
       }
     }
   }
-  def firstItems[A](items: List[A], count: BigInt): List[A] = {
+  export def firstItems[A](borrow items: List[A], count: BigInt): List[A] = {
     items match {
       case [] => []
       case x :: rest => if (count <= 0) [] else x.clone :: firstItems[A](rest, count - 1)
     }
   }
-  def itemsAfter[A](items: List[A], count: BigInt): List[A] = {
+  export def itemsAfter[A](own items: List[A], count: BigInt): List[A] = {
     items match {
       case [] => []
       case x :: rest => if (count <= 0) x :: rest else itemsAfter[A](rest, count - 1)
     }
   }
-  def sortItems[A](steps: BigUInt, items: List[A], before: A => A => Bool): List[A] = {
+  export def sortItems[A](steps: BigUInt, own items: List[A], borrow before: A => A => Bool): List[A] = {
     steps match {
       case BigUInt.Zero => items
       case BigUInt.Succ(left) => {
@@ -103,57 +103,57 @@ object Array {
     }
   }
 
-  def arrayOf[A](items: List[A]): Array[A] = { Array[A](items) }
+  export def arrayOf[A](own items: List[A]): Array[A] = { Array[A](items) }
   @method(toList)
-  def arrayToList[A](a: Array[A]): List[A] = { a.items }
-  def arrayEmpty[A]: Array[A] = { arrayOf[A]([]) }
+  export def arrayToList[A](own a: Array[A]): List[A] = { a.items }
+  export def arrayEmpty[A]: Array[A] = { arrayOf[A]([]) }
 
   /** An array with `count` copies of `value`. */
-  def arrayFill[A](count: BigUInt, value: A): Array[A] = { Array[A](copiesOf[A](count, value)) }
+  export def arrayFill[A](count: BigUInt, borrow value: A): Array[A] = { Array[A](copiesOf[A](count, value)) }
 
   @method(size)
-  def arraySize[A](a: Array[A]): BigInt = { countItems[A](a.items) }
+  export def arraySize[A](borrow a: Array[A]): BigInt = { countItems[A](a.items) }
 
   /** A copy of the element at `index`, counted from 0. */
   @method(get)
-  def arrayGet[A](a: Array[A], index: BigInt): Option[A] = { itemAt[A](a.items, index) }
+  export def arrayGet[A](borrow a: Array[A], index: BigInt): Option[A] = { itemAt[A](a.items, index) }
 
   /** Replaces an element. An index outside the array changes nothing. */
   @method(set)
-  def arraySet[A](a: Array[A], index: BigInt, value: A): Array[A] = { Array[A](replaceAt[A](a.items, index, value)) }
+  export def arraySet[A](own a: Array[A], index: BigInt, own value: A): Array[A] = { Array[A](replaceAt[A](a.items, index, value)) }
 
   /** Applies `change` to one element without copying it. */
   @method(update)
-  def arrayUpdate[A](a: Array[A], index: BigInt, change: A => A): Array[A] = { Array[A](changeAt[A](a.items, index, change)) }
+  export def arrayUpdate[A](own a: Array[A], index: BigInt, once change: A => A): Array[A] = { Array[A](changeAt[A](a.items, index, change)) }
 
   /** Adds an element at the end. */
   @method(push)
-  def arrayPush[A](a: Array[A], value: A): Array[A] = { Array[A](a.items ++ [value]) }
+  export def arrayPush[A](own a: Array[A], own value: A): Array[A] = { Array[A](a.items ++ [value]) }
 
   /** Removes the last element. */
   @method(pop)
-  def arrayPop[A](a: Array[A]): Array[A] = { Array[A](dropLast[A](a.items)) }
+  export def arrayPop[A](own a: Array[A]): Array[A] = { Array[A](dropLast[A](a.items)) }
 
   /** Combines all elements from the first to the last, starting with `state`. */
   @method(foldLeft)
-  def arrayFold[A, B](a: Array[A], state: B, step: B => A => B): B = { foldItems[A, B](a.items, state, step) }
+  export def arrayFold[A, B](borrow a: Array[A], own state: B, borrow step: B => A => B): B = { foldItems[A, B](a.items, state, step) }
 
   /** Sorts so that `before(y, x)` is false for an `x` in front of `y`. Elements that are
     * equal in this order keep their positions. */
   @method(sortWith)
-  def arraySort[A](a: Array[A], before: A => A => Bool): Array[A] = {
+  export def arraySort[A](own a: Array[A], borrow before: A => A => Bool): Array[A] = {
     val steps = bigIntToBigUInt(countItems[A](a.items))
     Array[A](sortItems[A](steps, a.items, before))
   }
 
   /** Sorts integers in increasing order. Faster than `arraySort`. */
-  def arraySortIntegers(a: Array[BigInt]): Array[BigInt] = { arraySort[BigInt](a, (x: BigInt, y: BigInt) => x < y) }
+  export def arraySortIntegers(own a: Array[BigInt]): Array[BigInt] = { arraySort[BigInt](a, (x: BigInt, y: BigInt) => x < y) }
 
   @simp
-  property arrayRoundTrip[A](items: List[A]): arrayToList[A](arrayOf[A](items)) === items = by { refl }
+  export property arrayRoundTrip[A](items: List[A]): arrayToList[A](arrayOf[A](items)) === items = by { refl }
 
   // Reading what was just written.
-  property itemAtReplaced[A](items: List[A], value: A, old: A, index: BigInt,
+  export property itemAtReplaced[A](items: List[A], value: A, old: A, index: BigInt,
     present: itemAt[A](items, index) === Option.Some[A](old)):
     itemAt[A](replaceAt[A](items, index, value), index) === Option.Some[A](value) = by {
     revert(present)
@@ -187,14 +187,14 @@ object Array {
     }
   }
 
-  property arrayGetSetSame[A](a: Array[A], index: BigInt, value: A, old: A,
+  export property arrayGetSetSame[A](a: Array[A], index: BigInt, value: A, old: A,
     present: arrayGet[A](a, index) === Option.Some[A](old)):
     arrayGet[A](arraySet[A](a, index, value), index) === Option.Some[A](value) = by {
     exact(itemAtReplaced[A](a.items, value, old, index, present))
   }
 
   // Writing keeps the size.
-  property countReplaced[A](items: List[A], value: A, index: BigInt):
+  export property countReplaced[A](items: List[A], value: A, index: BigInt):
     countItems[A](replaceAt[A](items, index, value)) === countItems[A](items) = by {
     revert(index)
     induction(items) {
@@ -219,12 +219,12 @@ object Array {
   }
 
   @simp
-  property arraySizeSet[A](a: Array[A], index: BigInt, value: A):
+  export property arraySizeSet[A](a: Array[A], index: BigInt, value: A):
     arraySize[A](arraySet[A](a, index, value)) === arraySize[A](a) = by {
     exact(countReplaced[A](a.items, value, index))
   }
 
-  property countAppended[A](items: List[A], value: A): countItems[A](items ++ [value]) === countItems[A](items) + 1 = by {
+  export property countAppended[A](items: List[A], value: A): countItems[A](items ++ [value]) === countItems[A](items) + 1 = by {
     induction(items) {
       case Nil => { refl }
       case Cons(x, rest, ih) => {
@@ -236,11 +236,11 @@ object Array {
   }
 
   @simp
-  property arraySizePush[A](a: Array[A], value: A): arraySize[A](arrayPush[A](a, value)) === arraySize[A](a) + 1 = by {
+  export property arraySizePush[A](a: Array[A], value: A): arraySize[A](arrayPush[A](a, value)) === arraySize[A](a) + 1 = by {
     exact(countAppended[A](a.items, value))
   }
 
-  property countJoined[A](xs: List[A], ys: List[A]): countItems[A](xs ++ ys) === countItems[A](xs) + countItems[A](ys) = by {
+  export property countJoined[A](xs: List[A], ys: List[A]): countItems[A](xs ++ ys) === countItems[A](xs) + countItems[A](ys) = by {
     induction(xs) {
       case Nil => {
         unfold(countItems)
@@ -254,10 +254,10 @@ object Array {
     }
   }
 
-  property arraySortExample:
+  export property arraySortExample:
     arrayToList[BigInt](arraySortIntegers(arrayOf[BigInt]([5z, 1z, 4z, 1z, 3z]))) === [1z, 1z, 3z, 4z, 5z] = by { refl }
 
-  property arrayExample:
+  export property arrayExample:
     arrayToList[BigInt](arrayUpdate[BigInt](arraySet[BigInt](arrayPush[BigInt](arrayFill[BigInt](2, 0z), 7z), 1z, 5z), 2z,
       (n: BigInt) => n * 2)) === [0z, 5z, 14z] = by { refl }
 }

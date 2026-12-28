@@ -7,7 +7,7 @@ object SimulateApp {
   import AppIO.*
 
   /** Runs a program in a simulated computer. Use it in a proof, or in a program that tests another one. */
-  def simulateApp[A](own program: AppIO[A], own world: SimWorld): SimResult[A] = {
+  export def simulateApp[A](own program: AppIO[A], own world: SimWorld): SimResult[A] = {
     program match {
       case AppIO.Pure(value) => SimResult[A](SimEnd.Returns(value), world)
       case AppIO.PrintLine(text, next) => {

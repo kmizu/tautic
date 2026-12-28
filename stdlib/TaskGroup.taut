@@ -5,12 +5,12 @@ object TaskGroup {
 
   // Each Batch starts a bounded group. Then joins the left subtree before
   // starting the right, forwarding the accumulator or the original failure.
-  enum Tasks: Type {
+  export enum Tasks: Type {
     case Batch(files: List[String])
     case Then(first: Tasks, second: Tasks)
   }
 
-  def runTasks[E](own tasks: Tasks, width: BigInt, own seed: String,
+  export def runTasks[E](own tasks: Tasks, width: BigInt, own seed: String,
     own step: String => String => Option[String]): Eff[E, Either[String, String]]
     requires (HasEff[Async](E))
     requires (HasEff[FileSys](E)) = {

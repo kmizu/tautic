@@ -1,12 +1,16 @@
 object Pooled {
   import Parallel.*
+  import List.*
+  import Prelude.*
+  import Effect.*
+  import BigUInt.*
 
   // Only the outer Parallel starts workers. The planner rotates nonempty
   // queues, parking each one for the rest of a wave once it hits its cap.
-  case class Pending[E](id: BigInt, cap: BigInt, used: BigInt, jobs: List[Unit => Eff[E, String]])
-  case class Slot[E](groupId: BigInt, run: Unit => Eff[E, String])
+  export case class Pending[E](id: BigInt, cap: BigInt, used: BigInt, jobs: List[Unit => Eff[E, String]])
+  export case class Slot[E](groupId: BigInt, run: Unit => Eff[E, String])
 
-  def queues[E](own groups: List[Parallel[E]], id: BigInt): List[Pending[E]] = {
+  export def queues[E](own groups: List[Parallel[E]], id: BigInt): List[Pending[E]] = {
     groups match {
       case List.Nil => []
       case List.Cons(g, tail) => g match {
@@ -18,7 +22,7 @@ object Pooled {
     }
   }
 
-  def poolSize[E](borrow groups: List[Parallel[E]]): BigUInt = {
+  export def poolSize[E](borrow groups: List[Parallel[E]]): BigUInt = {
     groups match {
       case List.Nil => BigUInt.Zero
       case List.Cons(g, tail) => g match {
@@ -29,7 +33,7 @@ object Pooled {
   }
 
   // A pool with only one narrow group should never start idle workers.
-  def available[E](borrow qs: List[Pending[E]], limit: BigInt): BigInt = {
+  export def available[E](borrow qs: List[Pending[E]], limit: BigInt): BigInt = {
     qs match {
       case List.Nil => 0z
       case List.Cons(q, tail) =>
@@ -37,7 +41,7 @@ object Pooled {
     }
   }
 
-  def poolValid[E](borrow groups: List[Parallel[E]]): Bool = {
+  export def poolValid[E](borrow groups: List[Parallel[E]]): Bool = {
     groups match {
       case List.Nil => true
       case List.Cons(g, tail) => g match {
@@ -50,7 +54,7 @@ object Pooled {
   }
 
   // A partial, non-final wave needs a boundary in the flat task list.
-  def fillWave[E](fuel: BigUInt, left: BigInt, own tail: List[Slot[E]]): List[Slot[E]] = {
+  export def fillWave[E](fuel: BigUInt, left: BigInt, own tail: List[Slot[E]]): List[Slot[E]] = {
     fuel match {
       case BigUInt.Zero => tail
       case BigUInt.Succ(n) => if (left < 1z) tail else
@@ -58,11 +62,11 @@ object Pooled {
     }
   }
 
-  def resetCaps[E](own qs: List[Pending[E]]): List[Pending[E]] = {
+  export def resetCaps[E](own qs: List[Pending[E]]): List[Pending[E]] = {
     map[Pending[E], Pending[E]]((q: Pending[E]) => Pending[E](q.id, q.cap, 0z, q.jobs), qs)
   }
 
-  def planPool[E](fuel: BigUInt, width: BigInt, left: BigInt, own ready: List[Pending[E]],
+  export def planPool[E](fuel: BigUInt, width: BigInt, left: BigInt, own ready: List[Pending[E]],
     own waiting: List[Pending[E]]): List[Slot[E]] = {
     fuel match {
       case BigUInt.Zero => []
@@ -96,7 +100,7 @@ object Pooled {
     }
   }
 
-  def collectSlots[E](id: BigInt, borrow slots: List[Slot[E]], borrow replies: List[String]): List[String] = {
+  export def collectSlots[E](id: BigInt, borrow slots: List[Slot[E]], borrow replies: List[String]): List[String] = {
     slots match {
       case List.Nil => []
       case List.Cons(slot, rest) => replies match {
@@ -108,7 +112,7 @@ object Pooled {
     }
   }
 
-  def joinPool[E](own groups: List[Parallel[E]], id: BigInt, own slots: List[Slot[E]],
+  export def joinPool[E](own groups: List[Parallel[E]], id: BigInt, own slots: List[Slot[E]],
     own replies: List[String]): Eff[E, Unit] = {
     groups match {
       case List.Nil => pure[E, Unit](Unit.Mk)
@@ -120,7 +124,7 @@ object Pooled {
     }
   }
 
-  def pooled[E](width: BigInt, own groups: List[Parallel[E]]): Parallel[E]
+  export def pooled[E](width: BigInt, own groups: List[Parallel[E]]): Parallel[E]
     requires (HasEff[Async](E))
     requires (HasEff[SharedIO](E))
     requires (HasEff[Fail](E)) = {
@@ -139,7 +143,7 @@ object Pooled {
 
   // Keep each group's storage contiguous. The runtime rotates between
   // eligible queues at dispatch time and writes replies by original index.
-  def packed[E](own qs: List[Pending[E]]): List[Slot[E]] = {
+  export def packed[E](own qs: List[Pending[E]]): List[Slot[E]] = {
     qs match {
       case List.Nil => []
       case List.Cons(q, tail) => {
@@ -150,7 +154,7 @@ object Pooled {
     }
   }
 
-  def dynamicPool[E](width: BigInt, own groups: List[Parallel[E]]): Parallel[E]
+  export def dynamicPool[E](width: BigInt, own groups: List[Parallel[E]]): Parallel[E]
     requires (HasEff[Async](E))
     requires (HasEff[SharedIO](E))
     requires (HasEff[Fail](E)) = {

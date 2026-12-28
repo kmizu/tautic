@@ -9,14 +9,14 @@ object AdvancedRecursion {
   // =========================================================================
 
   mutual {
-    def isEven(value: BigUInt): Bool = {
+    export def isEven(value: BigUInt): Bool = {
       value match {
         case BigUInt.Zero => true
         case BigUInt.Succ(pred) => isOdd(pred)
       }
     }
 
-    def isOdd(value: BigUInt): Bool = {
+    export def isOdd(value: BigUInt): Bool = {
       value match {
         case BigUInt.Zero => false
         case BigUInt.Succ(pred) => isEven(pred)
@@ -54,7 +54,7 @@ object AdvancedRecursion {
   // 2. Well-Founded Recursion (`termination_by`) — 0 Axioms, Fuel-Free!
   // =========================================================================
 
-  def log2Floor(value: BigUInt): BigUInt = {
+  export def log2Floor(value: BigUInt): BigUInt = {
     if (value == 0) {
       0
     } else {
@@ -87,7 +87,7 @@ object AdvancedRecursion {
   //    - Fully type-checked, exhaustiveness-checked, and compiled!
   // =========================================================================
 
-  partial def collatzSteps(value: BigUInt): BigUInt = {
+  export partial def collatzSteps(value: BigUInt): BigUInt = {
     if (value <= 1) {
       0
     } else {

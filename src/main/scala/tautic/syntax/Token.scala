@@ -90,9 +90,6 @@ enum TokenKind {
   case Bang       // !
   case Tilde      // ~
 
-  // Split using the visible operator table after import resolution.
-  case Symbols(text: String)
-  case SymbolRef(alias: String)
   case Eof
 }
 
@@ -101,7 +98,6 @@ final case class Token(kind: TokenKind, span: Span, global: Option[String] = Non
   /** The name that an identifier or an operator refers to. Contextual keywords compare `kind` instead. */
   def name: Option[String] = global.orElse(kind match {
     case TokenKind.Ident(n) => Some(n)
-    case TokenKind.SymbolRef(n) => Some(n)
     case _ => None
   })
   def text: String = kind.toString

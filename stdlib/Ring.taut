@@ -4,7 +4,7 @@ object Ring {
   import BigUInt.*
 
   // Addition and multiplication that follow the usual laws, as in the integers.
-  trait CommRing[A] {
+  export trait CommRing[A] {
     def zero: A
     def one: A
     def plus(x: A, y: A): A
@@ -20,7 +20,7 @@ object Ring {
     property distribute(x: A, y: A, z: A): times(x, plus(y, z)) === plus(times(x, y), times(x, z))
   }
 
-  given integers: CommRing[BigInt] {
+  export given integers: CommRing[BigInt] {
     def zero = 0
     def one = 1
     def plus(x, y) = x + y
@@ -36,13 +36,13 @@ object Ring {
     property distribute(x, y, z) = by { omega }
   }
 
-  property zeroPlus[A](using r: CommRing[A])(x: A): r.zero.plus(x) === x = by {
+  export property zeroPlus[A](using r: CommRing[A])(x: A): r.zero.plus(x) === x = by {
     trans(x.plus(r.zero))
     exact(r.plusComm(r.zero, x))
     exact(r.plusZero(x))
   }
 
-  property plusCancel[A](using r: CommRing[A])(x: A, y: A, z: A, h: x.plus(z) === y.plus(z)): x === y = by {
+  export property plusCancel[A](using r: CommRing[A])(x: A, y: A, z: A, h: x.plus(z) === y.plus(z)): x === y = by {
     have(back: forall (w: A) => w.plus(z).plus(z.negate) === w) {
       intro(w)
       rewrite(r.plusAssoc(w, z, z.negate), r.plusNegate(z))
@@ -55,7 +55,7 @@ object Ring {
     exact(back(y))
   }
 
-  property timesZero[A](using r: CommRing[A])(x: A): x.times(r.zero) === r.zero = by {
+  export property timesZero[A](using r: CommRing[A])(x: A): x.times(r.zero) === r.zero = by {
     apply(plusCancel[A, r](x.times(r.zero), r.zero, x.times(r.zero)))
     trans(x.times(r.zero.plus(r.zero)))
     symmetry
@@ -66,73 +66,73 @@ object Ring {
   }
 
   // What adds up to zero with `x` is the negation of `x`.
-  property negateUnique[A](using r: CommRing[A])(x: A, y: A, h: x.plus(y) === r.zero): y === x.negate = by {
+  export property negateUnique[A](using r: CommRing[A])(x: A, y: A, h: x.plus(y) === r.zero): y === x.negate = by {
     apply(plusCancel[A, r](y, x.negate, x))
     rewrite(r.plusComm(y, x), r.plusComm(x.negate, x), h, r.plusNegate(x))
     refl
   }
 
-  property negateNegate[A](using r: CommRing[A])(x: A): x.negate.negate === x = by {
+  export property negateNegate[A](using r: CommRing[A])(x: A): x.negate.negate === x = by {
     symmetry
     apply(negateUnique[A, r](x.negate, x))
     rewrite(r.plusComm(x.negate, x))
     exact(r.plusNegate(x))
   }
 
-  property negateZero[A](using r: CommRing[A]): r.zero.negate === r.zero = by {
+  export property negateZero[A](using r: CommRing[A]): r.zero.negate === r.zero = by {
     symmetry
     exact(negateUnique[A, r](r.zero, r.zero, r.plusZero(r.zero)))
   }
 
-  property plusSwap[A](using r: CommRing[A])(x: A, y: A, z: A): x.plus(y.plus(z)) === y.plus(x.plus(z)) = by {
+  export property plusSwap[A](using r: CommRing[A])(x: A, y: A, z: A): x.plus(y.plus(z)) === y.plus(x.plus(z)) = by {
     rewriteRev(r.plusAssoc(x, y, z))
     rewrite(r.plusComm(x, y))
     exact(r.plusAssoc(y, x, z))
   }
 
-  property timesSwap[A](using r: CommRing[A])(x: A, y: A, z: A): x.times(y.times(z)) === y.times(x.times(z)) = by {
+  export property timesSwap[A](using r: CommRing[A])(x: A, y: A, z: A): x.times(y.times(z)) === y.times(x.times(z)) = by {
     rewriteRev(r.timesAssoc(x, y, z))
     rewrite(r.timesComm(x, y))
     exact(r.timesAssoc(y, x, z))
   }
 
-  property negatePlus[A](using r: CommRing[A])(x: A, y: A): x.plus(y).negate === x.negate.plus(y.negate) = by {
+  export property negatePlus[A](using r: CommRing[A])(x: A, y: A): x.plus(y).negate === x.negate.plus(y.negate) = by {
     symmetry
     apply(negateUnique[A, r](x.plus(y), x.negate.plus(y.negate)))
     rewrite(r.plusAssoc(x, y, x.negate.plus(y.negate)), plusSwap(y, x.negate, y.negate), r.plusNegate(y), r.plusZero(x.negate))
     exact(r.plusNegate(x))
   }
 
-  property timesNegate[A](using r: CommRing[A])(x: A, y: A): x.times(y.negate) === x.times(y).negate = by {
+  export property timesNegate[A](using r: CommRing[A])(x: A, y: A): x.times(y.negate) === x.times(y).negate = by {
     apply(negateUnique[A, r](x.times(y), x.times(y.negate)))
     rewriteRev(r.distribute(x, y, y.negate))
     rewrite(r.plusNegate(y))
     exact(timesZero(x))
   }
 
-  property negateTimes[A](using r: CommRing[A])(x: A, y: A): x.negate.times(y) === x.times(y).negate = by {
+  export property negateTimes[A](using r: CommRing[A])(x: A, y: A): x.negate.times(y) === x.times(y).negate = by {
     rewrite(r.timesComm(x.negate, y), timesNegate(y, x), r.timesComm(y, x))
     refl
   }
 
-  property zeroTimes[A](using r: CommRing[A])(x: A): r.zero.times(x) === r.zero = by {
+  export property zeroTimes[A](using r: CommRing[A])(x: A): r.zero.times(x) === r.zero = by {
     rewrite(r.timesComm(r.zero, x))
     exact(timesZero(x))
   }
 
-  property oneTimes[A](using r: CommRing[A])(x: A): r.one.times(x) === x = by {
+  export property oneTimes[A](using r: CommRing[A])(x: A): r.one.times(x) === x = by {
     rewrite(r.timesComm(r.one, x))
     exact(r.timesOne(x))
   }
 
-  property distributeRight[A](using r: CommRing[A])(x: A, y: A, z: A): x.plus(y).times(z) === x.times(z).plus(y.times(z)) = by {
+  export property distributeRight[A](using r: CommRing[A])(x: A, y: A, z: A): x.plus(y).times(z) === x.times(z).plus(y.times(z)) = by {
     rewrite(r.timesComm(x.plus(y), z), r.distribute(z, x, y), r.timesComm(z, x), r.timesComm(z, y))
     refl
   }
 
   // The `ring` tactic. It writes both sides of an equation as a `RingFormula`, and `expand` shows that nothing is left of their difference.
 
-  enum RingFormula {
+  export enum RingFormula {
     case RingAtom(index: BigUInt)
     case RingZero
     case RingOne
@@ -142,9 +142,9 @@ object Ring {
   }
 
   // A product of atoms with a sign.
-  case class RingProduct(negative: Bool, factors: List[BigUInt])
+  export case class RingProduct(negative: Bool, factors: List[BigUInt])
 
-  private def atomAt[A](using r: CommRing[A])(atoms: List[A], index: BigUInt): A = {
+  def atomAt[A](using r: CommRing[A])(atoms: List[A], index: BigUInt): A = {
     atoms match {
       case [] => r.zero
       case atom :: rest => index match {
@@ -154,7 +154,7 @@ object Ring {
     }
   }
 
-  private def valueOf[A](using r: CommRing[A])(atoms: List[A], formula: RingFormula): A = {
+  def valueOf[A](using r: CommRing[A])(atoms: List[A], formula: RingFormula): A = {
     formula match {
       case RingFormula.RingAtom(index) => atomAt(atoms, index)
       case RingFormula.RingZero => r.zero
@@ -165,32 +165,32 @@ object Ring {
     }
   }
 
-  private def multiply[A](using r: CommRing[A])(atoms: List[A], factors: List[BigUInt]): A = {
+  def multiply[A](using r: CommRing[A])(atoms: List[A], factors: List[BigUInt]): A = {
     factors match {
       case [] => r.one
       case index :: rest => atomAt(atoms, index).times(multiply(atoms, rest))
     }
   }
 
-  private def signed[A](using r: CommRing[A])(negative: Bool, x: A): A = { if (negative) x.negate else x }
+  def signed[A](using r: CommRing[A])(negative: Bool, x: A): A = { if (negative) x.negate else x }
 
-  private def sumOf[A](using r: CommRing[A])(atoms: List[A], products: List[RingProduct]): A = {
+  def sumOf[A](using r: CommRing[A])(atoms: List[A], products: List[RingProduct]): A = {
     products match {
       case [] => r.zero
       case product :: rest => signed(product.negative, multiply(atoms, product.factors)).plus(sumOf(atoms, rest))
     }
   }
 
-  private def negateAll(products: List[RingProduct]): List[RingProduct] = {
+  def negateAll(products: List[RingProduct]): List[RingProduct] = {
     products match {
       case [] => []
       case product :: rest => RingProduct(notBool(product.negative), product.factors) :: negateAll(rest)
     }
   }
 
-  private def differs(x: Bool, y: Bool): Bool = { if (x) notBool(y) else y }
+  def differs(x: Bool, y: Bool): Bool = { if (x) notBool(y) else y }
 
-  private def timesProduct(product: RingProduct, products: List[RingProduct]): List[RingProduct] = {
+  def timesProduct(product: RingProduct, products: List[RingProduct]): List[RingProduct] = {
     products match {
       case [] => []
       case other :: rest =>
@@ -198,7 +198,7 @@ object Ring {
     }
   }
 
-  private property multiplyAppend[A](using r: CommRing[A])(atoms: List[A], xs: List[BigUInt], ys: List[BigUInt]):
+  property multiplyAppend[A](using r: CommRing[A])(atoms: List[A], xs: List[BigUInt], ys: List[BigUInt]):
     multiply(atoms, xs ++ ys) === multiply(atoms, xs).times(multiply(atoms, ys)) = by {
     induction(xs) {
       case Nil => { symmetry; exact(oneTimes(multiply(atoms, ys))) }
@@ -212,7 +212,7 @@ object Ring {
     }
   }
 
-  private property signedNot[A](using r: CommRing[A])(negative: Bool, x: A):
+  property signedNot[A](using r: CommRing[A])(negative: Bool, x: A):
     signed(notBool(negative), x) === signed(negative, x).negate = by {
     cases(negative) {
       case True => { symmetry; exact(negateNegate(x)) }
@@ -220,7 +220,7 @@ object Ring {
     }
   }
 
-  private property signedTimes[A](using r: CommRing[A])(s: Bool, t: Bool, x: A, y: A):
+  property signedTimes[A](using r: CommRing[A])(s: Bool, t: Bool, x: A, y: A):
     signed(differs(s, t), x.times(y)) === signed(s, x).times(signed(t, y)) = by {
     cases(s) {
       case True => {
@@ -244,7 +244,7 @@ object Ring {
     }
   }
 
-  private property sumNegate[A](using r: CommRing[A])(atoms: List[A], xs: List[RingProduct]):
+  property sumNegate[A](using r: CommRing[A])(atoms: List[A], xs: List[RingProduct]):
     sumOf(atoms, negateAll(xs)) === sumOf(atoms, xs).negate = by {
     induction(xs) {
       case Nil => { symmetry; exact(negateZero[A, r]) }
@@ -259,7 +259,7 @@ object Ring {
     }
   }
 
-  private property sumTimesProduct[A](using r: CommRing[A])(atoms: List[A], x: RingProduct, ys: List[RingProduct]):
+  property sumTimesProduct[A](using r: CommRing[A])(atoms: List[A], x: RingProduct, ys: List[RingProduct]):
     sumOf(atoms, timesProduct(x, ys)) === signed(x.negative, multiply(atoms, x.factors)).times(sumOf(atoms, ys)) = by {
     induction(ys) {
       case Nil => { symmetry; exact(timesZero(signed(x.negative, multiply(atoms, x.factors)))) }
@@ -276,21 +276,21 @@ object Ring {
     }
   }
 
-  private def insertFactor(index: BigUInt, factors: List[BigUInt]): List[BigUInt] = {
+  def insertFactor(index: BigUInt, factors: List[BigUInt]): List[BigUInt] = {
     factors match {
       case [] => [index]
       case other :: rest => if (ble(index, other)) index :: other :: rest else other :: insertFactor(index, rest)
     }
   }
 
-  private def sortFactors(factors: List[BigUInt]): List[BigUInt] = {
+  def sortFactors(factors: List[BigUInt]): List[BigUInt] = {
     factors match {
       case [] => []
       case index :: rest => insertFactor(index, sortFactors(rest))
     }
   }
 
-  private def sameFactors(xs: List[BigUInt], ys: List[BigUInt]): Bool = {
+  def sameFactors(xs: List[BigUInt], ys: List[BigUInt]): Bool = {
     xs match {
       case [] => ys match { case [] => true case y :: more => false }
       case x :: rest => ys match { case [] => false case y :: more => if (beq(x, y)) sameFactors(rest, more) else false }
@@ -298,7 +298,7 @@ object Ring {
   }
 
   // The order of a dictionary, so that equal products meet.
-  private def factorsBefore(xs: List[BigUInt], ys: List[BigUInt]): Bool = {
+  def factorsBefore(xs: List[BigUInt], ys: List[BigUInt]): Bool = {
     xs match {
       case [] => true
       case x :: rest => ys match {
@@ -309,7 +309,7 @@ object Ring {
   }
 
   // Add a product to a sorted sum. It disappears together with one that has the other sign.
-  private def insertProduct(product: RingProduct, products: List[RingProduct]): List[RingProduct] = {
+  def insertProduct(product: RingProduct, products: List[RingProduct]): List[RingProduct] = {
     products match {
       case [] => [product]
       case other :: rest =>
@@ -322,14 +322,14 @@ object Ring {
     }
   }
 
-  private def collect(products: List[RingProduct]): List[RingProduct] = {
+  def collect(products: List[RingProduct]): List[RingProduct] = {
     products match {
       case [] => []
       case product :: rest => insertProduct(RingProduct(product.negative, sortFactors(product.factors)), collect(rest))
     }
   }
 
-  private property insertFactorValue[A](using r: CommRing[A])(atoms: List[A], index: BigUInt, factors: List[BigUInt]):
+  property insertFactorValue[A](using r: CommRing[A])(atoms: List[A], index: BigUInt, factors: List[BigUInt]):
     multiply(atoms, insertFactor(index, factors)) === atomAt(atoms, index).times(multiply(atoms, factors)) = by {
     induction(factors) {
       case Nil => refl
@@ -348,7 +348,7 @@ object Ring {
     }
   }
 
-  private property sortFactorsValue[A](using r: CommRing[A])(atoms: List[A], factors: List[BigUInt]):
+  property sortFactorsValue[A](using r: CommRing[A])(atoms: List[A], factors: List[BigUInt]):
     multiply(atoms, sortFactors(factors)) === multiply(atoms, factors) = by {
     induction(factors) {
       case Nil => refl
@@ -361,7 +361,7 @@ object Ring {
     }
   }
 
-  private property sameFactorsEqual(xs: List[BigUInt]): forall (ys: List[BigUInt]) => sameFactors(xs, ys) === true => xs === ys = by {
+  property sameFactorsEqual(xs: List[BigUInt]): forall (ys: List[BigUInt]) => sameFactors(xs, ys) === true => xs === ys = by {
     induction(xs) {
       case Nil => {
         intro(ys)
@@ -386,7 +386,7 @@ object Ring {
     }
   }
 
-  private property oppositeSigns[A](using r: CommRing[A])(s: Bool, t: Bool, x: A, h: differs(s, t) === true):
+  property oppositeSigns[A](using r: CommRing[A])(s: Bool, t: Bool, x: A, h: differs(s, t) === true):
     signed(s, x).plus(signed(t, x)) === r.zero = by {
     revert(h)
     cases(s) {
@@ -405,7 +405,7 @@ object Ring {
     }
   }
 
-  private property insertProductValue[A](using r: CommRing[A])(atoms: List[A], x: RingProduct, products: List[RingProduct]):
+  property insertProductValue[A](using r: CommRing[A])(atoms: List[A], x: RingProduct, products: List[RingProduct]):
     sumOf(atoms, insertProduct(x, products)) === signed(x.negative, multiply(atoms, x.factors)).plus(sumOf(atoms, products)) = by {
     induction(products) {
       case Nil => refl
@@ -442,7 +442,7 @@ object Ring {
     }
   }
 
-  private property collectValue[A](using r: CommRing[A])(atoms: List[A], products: List[RingProduct]):
+  property collectValue[A](using r: CommRing[A])(atoms: List[A], products: List[RingProduct]):
     sumOf(atoms, collect(products)) === sumOf(atoms, products) = by {
     induction(products) {
       case Nil => refl
@@ -456,7 +456,7 @@ object Ring {
   }
 
   // Put `x` in its place among sorted products, and continue with `rest` behind it.
-  private def place(own x: RingProduct, once rest: List[RingProduct] => List[RingProduct], ys: List[RingProduct]): List[RingProduct] = {
+  def place(own x: RingProduct, once rest: List[RingProduct] => List[RingProduct], ys: List[RingProduct]): List[RingProduct] = {
     ys match {
       case [] => x :: rest([])
       case y :: more =>
@@ -468,14 +468,14 @@ object Ring {
     }
   }
 
-  private def merge(xs: List[RingProduct], ys: List[RingProduct]): List[RingProduct] = {
+  def merge(xs: List[RingProduct], ys: List[RingProduct]): List[RingProduct] = {
     xs match {
       case [] => ys
       case x :: rest => place(x, (zs: List[RingProduct]) => merge(rest, zs), ys)
     }
   }
 
-  private property cancelPair[A](using r: CommRing[A])(s: Bool, t: Bool, x: A, y: A, z: A, h: differs(s, t) === true):
+  property cancelPair[A](using r: CommRing[A])(s: Bool, t: Bool, x: A, y: A, z: A, h: differs(s, t) === true):
     y.plus(z) === signed(s, x).plus(y).plus(signed(t, x).plus(z)) = by {
     trans(signed(s, x).plus(signed(t, x)).plus(y.plus(z)))
     rewrite(oppositeSigns(s, t, x, h))
@@ -486,7 +486,7 @@ object Ring {
     exact(r.plusAssoc(signed(s, x), y, signed(t, x).plus(z)))
   }
 
-  private property placeValue[A](using r: CommRing[A])(atoms: List[A], x: RingProduct, rest: List[RingProduct] => List[RingProduct], sum: A,
+  property placeValue[A](using r: CommRing[A])(atoms: List[A], x: RingProduct, rest: List[RingProduct] => List[RingProduct], sum: A,
     keeps: forall (zs: List[RingProduct]) => sumOf(atoms, rest(zs)) === sum.plus(sumOf(atoms, zs)), ys: List[RingProduct]):
     sumOf(atoms, place(x, rest, ys)) === signed(x.negative, multiply(atoms, x.factors)).plus(sum).plus(sumOf(atoms, ys)) = by {
     have(behind: forall (zs: List[RingProduct]) => sumOf(atoms, x :: rest(zs)) ===
@@ -530,7 +530,7 @@ object Ring {
     }
   }
 
-  private property mergeValue[A](using r: CommRing[A])(atoms: List[A], xs: List[RingProduct]):
+  property mergeValue[A](using r: CommRing[A])(atoms: List[A], xs: List[RingProduct]):
     forall (ys: List[RingProduct]) => sumOf(atoms, merge(xs, ys)) === sumOf(atoms, xs).plus(sumOf(atoms, ys)) = by {
     induction(xs) {
       case Nil => { intro(ys); symmetry; exact(zeroPlus(sumOf(atoms, ys))) }
@@ -538,7 +538,7 @@ object Ring {
     }
   }
 
-  private def timesAll(left: List[RingProduct], right: List[RingProduct]): List[RingProduct] = {
+  def timesAll(left: List[RingProduct], right: List[RingProduct]): List[RingProduct] = {
     left match {
       case [] => []
       case product :: rest => merge(collect(timesProduct(product, right.clone)), timesAll(rest, right))
@@ -546,7 +546,7 @@ object Ring {
   }
 
   // Multiplied out, sorted, and without products that cancel each other.
-  private def expand(formula: RingFormula): List[RingProduct] = {
+  def expand(formula: RingFormula): List[RingProduct] = {
     formula match {
       case RingFormula.RingAtom(index) => [RingProduct(false, [index])]
       case RingFormula.RingZero => []
@@ -557,7 +557,7 @@ object Ring {
     }
   }
 
-  private property sumTimesAll[A](using r: CommRing[A])(atoms: List[A], xs: List[RingProduct], ys: List[RingProduct]):
+  property sumTimesAll[A](using r: CommRing[A])(atoms: List[A], xs: List[RingProduct], ys: List[RingProduct]):
     sumOf(atoms, timesAll(xs, ys)) === sumOf(atoms, xs).times(sumOf(atoms, ys)) = by {
     induction(xs) {
       case Nil => { symmetry; exact(zeroTimes(sumOf(atoms, ys))) }
@@ -571,7 +571,7 @@ object Ring {
     }
   }
 
-  private property expandValue[A](using r: CommRing[A])(atoms: List[A], formula: RingFormula):
+  property expandValue[A](using r: CommRing[A])(atoms: List[A], formula: RingFormula):
     sumOf(atoms, expand(formula)) === valueOf(atoms, formula) = by {
     induction(formula) {
       case RingAtom(index) => {
@@ -602,9 +602,9 @@ object Ring {
     }
   }
 
-  private def nothingLeft(products: List[RingProduct]): Bool = { products match { case [] => true case product :: rest => false } }
+  def nothingLeft(products: List[RingProduct]): Bool = { products match { case [] => true case product :: rest => false } }
 
-  private property nothingLeftValue[A](using r: CommRing[A])(atoms: List[A], products: List[RingProduct], h: nothingLeft(products) === true):
+  property nothingLeftValue[A](using r: CommRing[A])(atoms: List[A], products: List[RingProduct], h: nothingLeft(products) === true):
     sumOf(atoms, products) === r.zero = by {
     revert(h)
     cases(products) {
@@ -613,12 +613,12 @@ object Ring {
     }
   }
 
-  private def difference(left: RingFormula, right: RingFormula): RingFormula = {
+  def difference(left: RingFormula, right: RingFormula): RingFormula = {
     RingFormula.RingPlus(left, RingFormula.RingNegate(right))
   }
 
   /** The tactic `ring` proves an equation with this. The kernel computes `same`. */
-  property byRing[A](using r: CommRing[A])(atoms: List[A], left: RingFormula, right: RingFormula,
+  export property byRing[A](using r: CommRing[A])(atoms: List[A], left: RingFormula, right: RingFormula,
     same: nothingLeft(expand(difference(left, right))) === true): valueOf(atoms, left) === valueOf(atoms, right) = by {
     apply(plusCancel[A, r](valueOf(atoms, left), valueOf(atoms, right), valueOf(atoms, right).negate))
     rewrite(r.plusNegate(valueOf(atoms, right)))

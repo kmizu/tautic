@@ -12,7 +12,7 @@ object HttpRedirect {
   // =========================================================================
 
   // Carries out the segments "." and "..". `done` has the segments before, the last one first.
-  def plainSegments(own segments: List[String], own done: List[String]): List[String] = {
+  export def plainSegments(own segments: List[String], own done: List[String]): List[String] = {
     segments match {
       case [] => reversed(done)
       case segment :: rest => {
@@ -28,25 +28,25 @@ object HttpRedirect {
   }
 
   // `target` starts with a slash and can have a query.
-  def plainTarget(borrow target: String): String = {
+  export def plainTarget(borrow target: String): String = {
     val end = firstMark(["?"], target, strLen(target))
     "/" ++ strJoin("/", plainSegments(strSplit("/", strSlice(target, 1, end)), [])) ++ strSlice(target, end, strLen(target))
   }
 
   // The part of a path up to its last slash.
-  def folderOf(borrow path: String): String = {
+  export def folderOf(borrow path: String): String = {
     val parts = strSplit("/", path.clone)
     strSlice(path, 0, strLen(path) - strLen(getOrElse(listLast(parts), "")))
   }
 
-  def withTarget(borrow base: HttpUrl, own target: String): Option[HttpUrl] = {
+  export def withTarget(borrow base: HttpUrl, own target: String): Option[HttpUrl] = {
     Option.Some(HttpUrl(base.secure, base.host.clone, base.port, targetText(target)))
   }
 
   /** The address that `location` means on a page with the address `base`, such as "../a?b" or "//example.com/".
     * None for something else than http and https. */
   @ground
-  def resolveUrl(borrow base: HttpUrl, borrow location: String): Option[HttpUrl] = {
+  export def resolveUrl(borrow base: HttpUrl, borrow location: String): Option[HttpUrl] = {
     val text = strSlice(location, 0, firstMark(["#"], location, strLen(location)))
     val end = firstMark(["/", "?"], text, strLen(text))
     val path = strSlice(base.target, 0, firstMark(["?"], base.target, strLen(base.target)))
@@ -59,7 +59,7 @@ object HttpRedirect {
   }
 
   /** The address as a text that `parseUrl` reads. */
-  def urlText(borrow url: HttpUrl): String = {
+  export def urlText(borrow url: HttpUrl): String = {
     (if (url.secure) "https://" else "http://") ++ hostText(url) ++ url.target
   }
 
@@ -67,25 +67,25 @@ object HttpRedirect {
   // The request after a redirect
   // =========================================================================
 
-  def sameSite(borrow a: HttpUrl, borrow b: HttpUrl): Bool = {
+  export def sameSite(borrow a: HttpUrl, borrow b: HttpUrl): Bool = {
     (if (a.secure) b.secure else !b.secure) && a.host == b.host && a.port == b.port
   }
 
   /** Whether a header can hold a password or belongs to one host. */
-  def isPrivateHeader(borrow name: String): Bool = {
+  export def isPrivateHeader(borrow name: String): Bool = {
     hasText(["authorization", "cookie", "proxy-authorization", "host"], asciiLower(name))
   }
 
-  def isBodyHeader(borrow name: String): Bool = { strStartsWith(asciiLower(name), "content-") }
+  export def isBodyHeader(borrow name: String): Bool = { strStartsWith(asciiLower(name), "content-") }
 
-  def withoutPrivate(own headers: List[Pair[String, String]]): List[Pair[String, String]] = {
+  export def withoutPrivate(own headers: List[Pair[String, String]]): List[Pair[String, String]] = {
     headers match {
       case [] => []
       case header :: rest => if (isPrivateHeader(header.first)) withoutPrivate(rest) else header :: withoutPrivate(rest)
     }
   }
 
-  def hasPrivate(borrow headers: List[Pair[String, String]]): Bool = {
+  export def hasPrivate(borrow headers: List[Pair[String, String]]): Bool = {
     headers match {
       case [] => false
       case header :: rest => if (isPrivateHeader(header.first)) true else hasPrivate(rest)
@@ -93,28 +93,28 @@ object HttpRedirect {
   }
 
   /** The headers for the next request, where `same` tells whether it goes to the same site. */
-  def headersFor(same: Bool, own headers: List[Pair[String, String]]): List[Pair[String, String]] = {
+  export def headersFor(same: Bool, own headers: List[Pair[String, String]]): List[Pair[String, String]] = {
     if (same) headers else withoutPrivate(headers)
   }
 
   // Encrypted requests stay encrypted.
-  def mayFollow(borrow from: HttpUrl, borrow to: HttpUrl): Bool = { if (from.secure) to.secure else true }
+  export def mayFollow(borrow from: HttpUrl, borrow to: HttpUrl): Bool = { if (from.secure) to.secure else true }
 
   /** `keepsBody` is false when the request becomes a GET. */
-  case class HttpNext(method: String, url: HttpUrl, headers: List[Pair[String, String]], keepsBody: Bool)
+  export case class HttpNext(method: String, url: HttpUrl, headers: List[Pair[String, String]], keepsBody: Bool)
 
   // Whether the request becomes a GET. For 301 and 302, all browsers do this with POST.
-  def becomesGet(status: BigInt, borrow method: String): Bool = {
+  export def becomesGet(status: BigInt, borrow method: String): Bool = {
     if (status == 303) method != "GET" && method != "HEAD" else (status == 301 || status == 302) && method == "POST"
   }
 
-  def isRedirect(status: BigInt): Bool = {
+  export def isRedirect(status: BigInt): Bool = {
     status == 301 || status == 302 || status == 303 || status == 307 || status == 308
   }
 
   /** The request that the answer asks for. None if it is no redirect, has no usable Location, or leads from
     * https to http. */
-  def httpNext(borrow url: HttpUrl, borrow method: String, borrow headers: List[Pair[String, String]], borrow head: HttpHead): Option[HttpNext] = {
+  export def httpNext(borrow url: HttpUrl, borrow method: String, borrow headers: List[Pair[String, String]], borrow head: HttpHead): Option[HttpNext] = {
     val status = head.start match { case HttpStart.Answers(code, _) => code case _ => 0z }
     if (!isRedirect(status)) Option.None
     else httpHeaders(head, "location") match {
@@ -138,7 +138,7 @@ object HttpRedirect {
   // =========================================================================
 
   /** Another site never gets the passwords and cookies of the first one. */
-  property otherSitesGetNoSecrets(headers: List[Pair[String, String]]): hasPrivate(headersFor(false, headers)) === false = by {
+  export property otherSitesGetNoSecrets(headers: List[Pair[String, String]]): hasPrivate(headersFor(false, headers)) === false = by {
     induction(headers) {
       case Nil => refl
       case Cons(header, rest, ih) => {
@@ -156,10 +156,10 @@ object HttpRedirect {
     }
   }
 
-  property encryptedStaysEncrypted(a: String, b: String, p: BigInt, q: BigInt, s: String, t: String):
+  export property encryptedStaysEncrypted(a: String, b: String, p: BigInt, q: BigInt, s: String, t: String):
     mayFollow(HttpUrl(true, a, p, s), HttpUrl(false, b, q, t)) === false = by { refl }
 
-  def resolved(borrow location: String): String = {
+  export def resolved(borrow location: String): String = {
     resolveUrl(HttpUrl(false, "a", 80, "/b/c/d;p?q"), location) match {
       case Option.Some(url) => urlText(url)
       case Option.None => "none"
@@ -167,12 +167,12 @@ object HttpRedirect {
   }
 
   // The examples of RFC 3986, section 5.4, without the parts after #.
-  property resolvedExamples:
+  export property resolvedExamples:
     map(resolved, ["g", "./g", "g/", "/g", "//g", "?y", "g?y", "#s", "g#s", ";x", "", ".", "./", "..", "../", "../g", "../..", "../../g"]) ===
       ["http://a/b/c/g", "http://a/b/c/g", "http://a/b/c/g/", "http://a/g", "http://g/", "http://a/b/c/d;p?y", "http://a/b/c/g?y",
         "http://a/b/c/d;p?q", "http://a/b/c/g", "http://a/b/c/;x", "http://a/b/c/d;p?q", "http://a/b/c/", "http://a/b/c/", "http://a/b/",
         "http://a/b/", "http://a/b/g", "http://a/", "http://a/g"] = by { refl }
-  property resolvedAbnormal:
+  export property resolvedAbnormal:
     map(resolved, ["../../../g", "/./g", "/../g", "g.", "..g", "./../g", "./g/.", "g/./h", "g/../h", "g?y/../x", "mailto:a", "https://B/x"]) ===
       ["http://a/g", "http://a/g", "http://a/g", "http://a/b/c/g.", "http://a/b/c/..g", "http://a/b/g", "http://a/b/c/g/", "http://a/b/c/g/h",
         "http://a/b/c/h", "http://a/b/c/g?y/../x", "none", "https://b/x"] = by { refl }

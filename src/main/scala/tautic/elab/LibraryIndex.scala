@@ -12,8 +12,8 @@ private[elab] object LibraryIndex {
   private val cached = new AtomicReference(Index(Nil, Map.empty, Map.empty))
 
   private val method = """\s*@method\((\w+)(?:,\s*(\w+))?\)\s*""".r
-  private val dataType = """  (?:case class|enum) (\w+).*""".r
-  private val function = """  def (\w+)(?:\[[^(]*\])?\(?(.*)""".r
+  private val dataType = """  export (?:case class|enum) (\w+).*""".r
+  private val function = """  export def (\w+)(?:\[[^(]*\])?\(?(.*)""".r
   private val parameter = """(?:(?:own|borrow|once) )?(\w+): (\w+)""".r
 
   private def read(files: List[(Path, Long)]): Index = {

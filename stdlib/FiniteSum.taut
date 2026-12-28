@@ -2,7 +2,7 @@ object FiniteSum {
   import Prelude.*
   import BigUInt.*
 
-  property mulDistribLeft(a: BigUInt, b: BigUInt, c: BigUInt): a * (b + c) === a * b + a * c = by {
+  export property mulDistribLeft(a: BigUInt, b: BigUInt, c: BigUInt): a * (b + c) === a * b + a * c = by {
     rewrite(mulComm(a, b + c))
     rewrite(mulDistribRight(b, c, a))
     rewrite(mulComm(b, a))
@@ -11,17 +11,17 @@ object FiniteSum {
   }
 
   // The half-open interval [0, n).
-  def sumRange(borrow f: BigUInt => BigUInt, n: BigUInt): BigUInt = {
+  export def sumRange(borrow f: BigUInt => BigUInt, n: BigUInt): BigUInt = {
     n match {
       case BigUInt.Zero => 0
       case BigUInt.Succ(k) => sumRange(f, k) + f(k)
     }
   }
 
-  property sumRangeSucc(f: BigUInt => BigUInt, n: BigUInt):
+  export property sumRangeSucc(f: BigUInt => BigUInt, n: BigUInt):
     sumRange(f, BigUInt.Succ(n)) === sumRange(f, n) + f(n) = by { refl }
 
-  property sumRangeCongr(f: BigUInt => BigUInt, g: BigUInt => BigUInt, h: forall (i: BigUInt) => f(i) === g(i), n: BigUInt):
+  export property sumRangeCongr(f: BigUInt => BigUInt, g: BigUInt => BigUInt, h: forall (i: BigUInt) => f(i) === g(i), n: BigUInt):
     sumRange(f, n) === sumRange(g, n) = by {
     induction(n) {
       case Zero => { refl }
@@ -35,10 +35,10 @@ object FiniteSum {
     }
   }
 
-  def pointAdd(once f: BigUInt => BigUInt, once g: BigUInt => BigUInt, i: BigUInt): BigUInt = { f(i) + g(i) }
-  def pointScale(c: BigUInt, once f: BigUInt => BigUInt, i: BigUInt): BigUInt = { c * f(i) }
+  export def pointAdd(once f: BigUInt => BigUInt, once g: BigUInt => BigUInt, i: BigUInt): BigUInt = { f(i) + g(i) }
+  export def pointScale(c: BigUInt, once f: BigUInt => BigUInt, i: BigUInt): BigUInt = { c * f(i) }
 
-  property sumRangeAdd(f: BigUInt => BigUInt, g: BigUInt => BigUInt, n: BigUInt):
+  export property sumRangeAdd(f: BigUInt => BigUInt, g: BigUInt => BigUInt, n: BigUInt):
     sumRange(pointAdd(f, g), n) === sumRange(f, n) + sumRange(g, n) = by {
     induction(n) {
       case Zero => { refl }
@@ -53,7 +53,7 @@ object FiniteSum {
     }
   }
 
-  property sumRangeScale(c: BigUInt, f: BigUInt => BigUInt, n: BigUInt):
+  export property sumRangeScale(c: BigUInt, f: BigUInt => BigUInt, n: BigUInt):
     sumRange(pointScale(c, f), n) === c * sumRange(f, n) = by {
     induction(n) {
       case Zero => { symmetry; exact(mulZeroRight(c)) }
@@ -68,7 +68,7 @@ object FiniteSum {
   }
 
   // Telescoping without subtraction or a monotonicity side condition.
-  property sumRangeSteps(f: BigUInt => BigUInt, delta: BigUInt => BigUInt,
+  export property sumRangeSteps(f: BigUInt => BigUInt, delta: BigUInt => BigUInt,
     step: forall (i: BigUInt) => f(BigUInt.Succ(i)) === f(i) + delta(i), n: BigUInt):
     f(n) === f(0) + sumRange(delta, n) = by {
     induction(n) {
@@ -82,13 +82,13 @@ object FiniteSum {
     }
   }
 
-  def nextBigUInt(i: BigUInt): BigUInt = { 1 + i }
-  def triangular(n: BigUInt): BigUInt = { sumRange(nextBigUInt, n) }
+  export def nextBigUInt(i: BigUInt): BigUInt = { 1 + i }
+  export def triangular(n: BigUInt): BigUInt = { sumRange(nextBigUInt, n) }
 
-  property triangularSucc(n: BigUInt):
+  export property triangularSucc(n: BigUInt):
     triangular(BigUInt.Succ(n)) === triangular(n) + (1 + n) = by { refl }
 
-  property gauss(n: BigUInt): 2 * triangular(n) === n * (n + 1) = by {
+  export property gauss(n: BigUInt): 2 * triangular(n) === n * (n + 1) = by {
     induction(n) {
       case Zero => { refl }
       case Succ(k, ih) => {
@@ -100,11 +100,11 @@ object FiniteSum {
     }
   }
 
-  def oddAt(i: BigUInt): BigUInt = { 2 * i + 1 }
-  def cube(x: BigUInt): BigUInt = { x * x * x }
-  def nextCube(i: BigUInt): BigUInt = { cube(1 + i) }
+  export def oddAt(i: BigUInt): BigUInt = { 2 * i + 1 }
+  export def cube(x: BigUInt): BigUInt = { x * x * x }
+  export def nextCube(i: BigUInt): BigUInt = { cube(1 + i) }
 
-  property sumOdds(n: BigUInt): sumRange(oddAt, n) === n * n = by {
+  export property sumOdds(n: BigUInt): sumRange(oddAt, n) === n * n = by {
     induction(n) {
       case Zero => { refl }
       case Succ(k, ih) => {
@@ -116,11 +116,11 @@ object FiniteSum {
     }
   }
 
-  property squareAdd(a: BigUInt, b: BigUInt):
+  export property squareAdd(a: BigUInt, b: BigUInt):
     (a + b) * (a + b) === a * a + (2 * a * b + b * b) = by { arith }
 
   // Nicomachus: 1³ + ... + n³ = (1 + ... + n)².
-  property sumCubes(n: BigUInt): sumRange(nextCube, n) === triangular(n) * triangular(n) = by {
+  export property sumCubes(n: BigUInt): sumRange(nextCube, n) === triangular(n) * triangular(n) = by {
     induction(n) {
       case Zero => { refl }
       case Succ(k, ih) => {
@@ -136,9 +136,9 @@ object FiniteSum {
     }
   }
 
-  def nextSquare(i: BigUInt): BigUInt = { (1 + i) * (1 + i) }
+  export def nextSquare(i: BigUInt): BigUInt = { (1 + i) * (1 + i) }
 
-  property sumSquares(n: BigUInt):
+  export property sumSquares(n: BigUInt):
     6 * sumRange(nextSquare, n) === n * (n + 1) * (2 * n + 1) = by {
     induction(n) {
       case Zero => { refl }

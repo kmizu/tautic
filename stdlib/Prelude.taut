@@ -1,22 +1,22 @@
 object Prelude {
 
-  enum Unit: Type {
+  export enum Unit: Type {
     case Mk
   }
 
-  enum False: Prop {
+  export enum False: Prop {
   }
 
-  enum True: Prop {
+  export enum True: Prop {
     case Intro
   }
 
-  enum Bool: Type {
+  export enum Bool: Type {
     case True
     case False
   }
 
-  def notBool(value: Bool): Bool = {
+  export def notBool(value: Bool): Bool = {
     value match {
       case Bool.True => Bool.False
       case Bool.False => Bool.True
@@ -24,18 +24,18 @@ object Prelude {
   }
 
   // Native code copies the value. Everywhere else `clone` is the identity.
-  def clone[A](borrow value: A): A = {
+  export def clone[A](borrow value: A): A = {
     value
   }
 
-  def andBool(left: Bool, right: Bool): Bool = {
+  export def andBool(left: Bool, right: Bool): Bool = {
     left match {
       case Bool.True => right
       case Bool.False => Bool.False
     }
   }
 
-  def orBool(left: Bool, right: Bool): Bool = {
+  export def orBool(left: Bool, right: Bool): Bool = {
     left match {
       case Bool.True => Bool.True
       case Bool.False => right
@@ -43,63 +43,63 @@ object Prelude {
   }
 
   // Paulin-Mohring propositional equality (subsingleton Prop -> allows Type transport!)
-  enum Eq[A: Type, left: A](right: A): Prop {
+  export enum Eq[A: Type, left: A](right: A): Prop {
     case Refl: Eq[A, left](left)
   }
 
-  def Not(proposition: Prop): Prop = {
+  export def Not(proposition: Prop): Prop = {
     proposition => False
   }
 
-  enum And[Left: Prop, Right: Prop]: Prop {
+  export enum And[Left: Prop, Right: Prop]: Prop {
     case Intro(leftProof: Left, rightProof: Right)
   }
 
-  enum Or[Left: Prop, Right: Prop]: Prop {
+  export enum Or[Left: Prop, Right: Prop]: Prop {
     case Inl(leftProof: Left)
     case Inr(rightProof: Right)
   }
 
-  prefix(40) def not(A: Prop): Prop = { A => False }
-  infix(30, left) def and(A: Prop, B: Prop): Prop = { And[A, B] }
-  infix(20, left) def or(A: Prop, B: Prop): Prop = { Or[A, B] }
+  export def not(A: Prop): Prop = { A => False }
+  export def and(A: Prop, B: Prop): Prop = { And[A, B] }
+  export def or(A: Prop, B: Prop): Prop = { Or[A, B] }
 
-  enum Iff[Left: Prop, Right: Prop]: Prop {
+  export enum Iff[Left: Prop, Right: Prop]: Prop {
     case Intro(forward: Left => Right, backward: Right => Left)
   }
 
-  enum Exists[Domain: Type, Predicate: Domain => Prop]: Prop {
+  export enum Exists[Domain: Type, Predicate: Domain => Prop]: Prop {
     case Intro(witness: Domain, proof: Predicate(witness))
   }
 
   // Computational dependent pair (keeps computational witness, erases Prop proof at extraction!)
-  enum Subset[Domain: Type, Predicate: Domain => Prop]: Type {
+  export enum Subset[Domain: Type, Predicate: Domain => Prop]: Type {
     case Mk(value: Domain, proof: Predicate(value))
   }
 
-  case class Pair[First, Second](first: First, second: Second)
+  export case class Pair[First, Second](first: First, second: Second)
 
-  enum Option[Element]: Type {
+  export enum Option[Element]: Type {
     case None
     case Some(value: Element)
   }
 
-  enum Either[LeftValue, RightValue]: Type {
+  export enum Either[LeftValue, RightValue]: Type {
     case Left(value: LeftValue)
     case Right(value: RightValue)
   }
 
-  def absurd[Result](contradictionProof: False): Result = {
+  export def absurd[Result](contradictionProof: False): Result = {
     contradictionProof match {
     }
   }
 
-  property eqSym[Element](left: Element, right: Element, equality: left === right): right === left = by {
+  export property eqSym[Element](left: Element, right: Element, equality: left === right): right === left = by {
     symmetry
     exact(equality)
   }
 
-  property eqTrans[Element](
+  export property eqTrans[Element](
     first: Element,
     second: Element,
     third: Element,
@@ -111,7 +111,7 @@ object Prelude {
     exact(secondEqThird)
   }
 
-  property congrArg[Input, Output](
+  export property congrArg[Input, Output](
     function: Input => Output,
     left: Input,
     right: Input,
@@ -122,13 +122,13 @@ object Prelude {
   }
 
   @simp
-  property cloneSame[A](value: A): clone[A](value) === value = by {
+  export property cloneSame[A](value: A): clone[A](value) === value = by {
     refl
   }
 
   // Boolean algebra properties
   @simp
-  property notNotBool(value: Bool): notBool(notBool(value)) === value = by {
+  export property notNotBool(value: Bool): notBool(notBool(value)) === value = by {
     cases(value) {
       case True => { refl }
       case False => { refl }
@@ -136,7 +136,7 @@ object Prelude {
   }
 
   @simp
-  property andBoolTrueRight(value: Bool): andBool(value, true) === value = by {
+  export property andBoolTrueRight(value: Bool): andBool(value, true) === value = by {
     cases(value) {
       case True => { refl }
       case False => { refl }
@@ -144,14 +144,14 @@ object Prelude {
   }
 
   @simp
-  property andBoolFalseRight(value: Bool): andBool(value, false) === false = by {
+  export property andBoolFalseRight(value: Bool): andBool(value, false) === false = by {
     cases(value) {
       case True => { refl }
       case False => { refl }
     }
   }
 
-  property andBoolComm(left: Bool, right: Bool): andBool(left, right) === andBool(right, left) = by {
+  export property andBoolComm(left: Bool, right: Bool): andBool(left, right) === andBool(right, left) = by {
     cases(left) {
       case True => {
         cases(right) {
@@ -168,7 +168,7 @@ object Prelude {
     }
   }
 
-  property andBoolEqTrueLeft(left: Bool, right: Bool, bothTrue: andBool(left, right) === true): left === true = by {
+  export property andBoolEqTrueLeft(left: Bool, right: Bool, bothTrue: andBool(left, right) === true): left === true = by {
     revert(bothTrue)
     cases(left) {
       case True => {
@@ -182,7 +182,7 @@ object Prelude {
     }
   }
 
-  property andBoolEqTrueRight(left: Bool, right: Bool, bothTrue: andBool(left, right) === true): right === true = by {
+  export property andBoolEqTrueRight(left: Bool, right: Bool, bothTrue: andBool(left, right) === true): right === true = by {
     revert(bothTrue)
     cases(left) {
       case True => {
@@ -197,27 +197,27 @@ object Prelude {
   }
 
   // Intuitionistic logic properties verified automatically via `auto`
-  property andComm(left: Prop, right: Prop): (left and right) => (right and left) = by {
+  export property andComm(left: Prop, right: Prop): (left and right) => (right and left) = by {
     auto
   }
 
-  property orComm(left: Prop, right: Prop): (left or right) => (right or left) = by {
+  export property orComm(left: Prop, right: Prop): (left or right) => (right or left) = by {
     auto
   }
 
-  property modusPonens(premise: Prop, conclusion: Prop): premise => (premise => conclusion) => conclusion = by {
+  export property modusPonens(premise: Prop, conclusion: Prop): premise => (premise => conclusion) => conclusion = by {
     auto
   }
 
-  property contrapositive(premise: Prop, conclusion: Prop): (premise => conclusion) => (not conclusion => not premise) = by {
+  export property contrapositive(premise: Prop, conclusion: Prop): (premise => conclusion) => (not conclusion => not premise) = by {
     auto
   }
 
-  property doubleNegIntro(proposition: Prop): proposition => not (not proposition) = by {
+  export property doubleNegIntro(proposition: Prop): proposition => not (not proposition) = by {
     auto
   }
 
-  property trueIsNotFalse: true !== false = by {
+  export property trueIsNotFalse: true !== false = by {
     decide
   }
 }

@@ -3,6 +3,8 @@ object ByteBranches {
   import BigUInt.*
   import List.*
   import Bytes.*
+  import Host.*
+  import String.*
 
   // Compiled values share a block and grow in place. An older value must stay as it is.
 

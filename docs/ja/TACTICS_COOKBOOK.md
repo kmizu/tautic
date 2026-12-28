@@ -133,8 +133,6 @@ property mirrorTwice[Element](tree: Tree[Element]): mirror(mirror(tree)) === tre
     case Leaf => { refl }
     case Node(left, value, right, ihLeft, ihRight) => {
       simp
-      rewrite(ihLeft, ihRight)
-      refl
     }
   }
 }

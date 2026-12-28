@@ -6,46 +6,46 @@ object Math {
   // Verified Integer Math Utilities (100% Axiom-Free, Decidable over Kernel BigInt)
   // =========================================================================
 
-  def absBigInt(x: BigInt): BigInt = { if (x < 0z) -x else x }
+  export def absBigInt(x: BigInt): BigInt = { if (x < 0z) -x else x }
 
-  def minBigInt(a: BigInt, b: BigInt): BigInt = { if (a <= b) a else b }
+  export def minBigInt(a: BigInt, b: BigInt): BigInt = { if (a <= b) a else b }
 
-  def maxBigInt(a: BigInt, b: BigInt): BigInt = { if (a <= b) b else a }
+  export def maxBigInt(a: BigInt, b: BigInt): BigInt = { if (a <= b) b else a }
 
-  def clampBigInt(x: BigInt, lo: BigInt, hi: BigInt): BigInt = { minBigInt(maxBigInt(x, lo), hi) }
+  export def clampBigInt(x: BigInt, lo: BigInt, hi: BigInt): BigInt = { minBigInt(maxBigInt(x, lo), hi) }
 
-  def signBigInt(x: BigInt): BigInt = { if (x < 0z) -1z else if (0z < x) 1z else 0z }
+  export def signBigInt(x: BigInt): BigInt = { if (x < 0z) -1z else if (0z < x) 1z else 0z }
 
-  def powBigInt(base: BigInt, exp: BigUInt): BigInt = {
+  export def powBigInt(base: BigInt, exp: BigUInt): BigInt = {
     exp match {
       case BigUInt.Zero => 1z
       case BigUInt.Succ(k) => base * powBigInt(base, k)
     }
   }
 
-  def isEvenBigInt(x: BigInt): Bool = { (x % 2z) == 0z }
+  export def isEvenBigInt(x: BigInt): Bool = { (x % 2z) == 0z }
 
   // --- Formally Verified Math Specifications (0 Axioms!) ---
 
-  property absBigIntNonNeg(x: BigInt): (0z <= absBigInt(x)) === true = verify
+  export property absBigIntNonNeg(x: BigInt): (0z <= absBigInt(x)) === true = verify
 
-  property absBigIntIdempotent(x: BigInt): absBigInt(absBigInt(x)) === absBigInt(x) = verify
+  export property absBigIntIdempotent(x: BigInt): absBigInt(absBigInt(x)) === absBigInt(x) = verify
 
-  property minBigIntLeLeft(a: BigInt, b: BigInt): (minBigInt(a, b) <= a) === true = verify
+  export property minBigIntLeLeft(a: BigInt, b: BigInt): (minBigInt(a, b) <= a) === true = verify
 
-  property minBigIntLeRight(a: BigInt, b: BigInt): (minBigInt(a, b) <= b) === true = verify
+  export property minBigIntLeRight(a: BigInt, b: BigInt): (minBigInt(a, b) <= b) === true = verify
 
-  property maxBigIntGeLeft(a: BigInt, b: BigInt): (a <= maxBigInt(a, b)) === true = verify
+  export property maxBigIntGeLeft(a: BigInt, b: BigInt): (a <= maxBigInt(a, b)) === true = verify
 
-  property maxBigIntGeRight(a: BigInt, b: BigInt): (b <= maxBigInt(a, b)) === true = verify
+  export property maxBigIntGeRight(a: BigInt, b: BigInt): (b <= maxBigInt(a, b)) === true = verify
 
-  property minBigIntLeMaxBigInt(a: BigInt, b: BigInt): (minBigInt(a, b) <= maxBigInt(a, b)) === true = verify
+  export property minBigIntLeMaxBigInt(a: BigInt, b: BigInt): (minBigInt(a, b) <= maxBigInt(a, b)) === true = verify
 
-  property clampBigIntInBounds(x: BigInt, lo: BigInt, hi: BigInt, hBounds: lo <= hi):
+  export property clampBigIntInBounds(x: BigInt, lo: BigInt, hi: BigInt, hBounds: lo <= hi):
     ((lo <= clampBigInt(x, lo, hi)) and (clampBigInt(x, lo, hi) <= hi)) = verify
 
-  property signBigIntBounds(x: BigInt):
+  export property signBigIntBounds(x: BigInt):
     ((-1z <= signBigInt(x)) and (signBigInt(x) <= 1z)) = verify
 
-  property powBigIntZero(base: BigInt): powBigInt(base, Zero) === 1z = by { refl }
+  export property powBigIntZero(base: BigInt): powBigInt(base, Zero) === 1z = by { refl }
 }

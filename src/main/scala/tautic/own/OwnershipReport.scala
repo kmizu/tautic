@@ -8,8 +8,8 @@ import tautic.syntax.{LocalNames, TopDecl}
 import tautic.tooling.ProofStore
 import tautic.util.{Diagnostic, Positions, Span}
 
-/** The result for one file. `imported` names the other files with errors, and `unwritten` has
-  * the public parameters whose way of passing is only inferred. */
+/** The result for one file. `imported` names the other files with errors. `unwritten` has the errors for
+  * parameters of exported functions whose way of passing is only inferred. Callers do not depend on the bodies. */
 final case class OwnershipReport(errors: List[Diagnostic], signatures: List[Signature], imported: List[String],
                                  unwritten: List[Diagnostic] = Nil)
 
@@ -39,7 +39,7 @@ object OwnershipReport {
                       sources: List[TopDecl], options: Erasure.ExtractionOptions): Either[List[Diagnostic], Analysis] =
     Erasure.extract(checked, options).left.map(m => List(Diagnostic(Diagnostic.Severity.Error, "E120", m, Span.synthetic)))
       .map(m => IntegerNumbers.lower(checked, TraitValues.share(m, checked.traits, positions)))
-      .map(module => Analysis(module, new OwnershipCheck(module, fileOf(_, sites), Some(positions), contracts(sources)),
+      .map(module => Analysis(module, new OwnershipCheck(module, fileOf(_, sites), Some(positions), contracts(sources), exported(checked)),
         positions, sites, sources, tautic.runtime.FastDefinitions.names(checked)))
 
   /** Checks the program made of `path` and its imports. Fails if the file has ordinary errors. */
@@ -54,14 +54,18 @@ object OwnershipReport {
     analyze(checked, checked.positions.getOrElse(new Positions), sites, sources, Erasure.ExtractionOptions()).map(a => (report(path, a), a.check.signatures))
   }
 
+  /** Whether other files can name a definition. */
+  private def exported(checked: ElabEnv)(name: String): Boolean = !LocalNames.isPrivate(name) && !checked.names.unexported(name)
+
   private def report(path: Path, a: Analysis): OwnershipReport = {
     val here = path.toAbsolutePath.normalize().toString
     val (own, others) = a.check.run.partition(e => a.file(e.definition) == here)
+    val missing = unwritten(a, _ == here)
     OwnershipReport(
-      own.map(a.show).sortBy(_.span.start.offset),
+      (own.map(a.show) ++ missing).sortBy(_.span.start.offset),
       a.check.signatures.filter(s => a.file(s.name) == here).map(s => s.copy(name = LocalNames.readable(s.name))),
       others.map(e => a.file(e.definition)).distinct.sorted,
-      unwritten(a, here))
+      missing)
   }
 
   private def definitions(d: TopDecl): List[TopDecl.DefDecl] = d match {
@@ -77,22 +81,21 @@ object OwnershipReport {
     way <- p.passing
   } yield (f.name, p.name) -> (way match {
     case "own" => Passing.Own
+    case "own once" => Passing.OwnOnce
     case "once" => Passing.Once
     case _ => Passing.Borrow
   })).toMap
 
-  private def unwritten(a: Analysis, here: String): List[Diagnostic] = {
+  private def unwritten(a: Analysis, in: String => Boolean): List[Diagnostic] = {
     val inferred = a.check.signatures.map(s => s.name -> s.params.toMap).toMap
     for {
       f <- a.sources.flatMap(definitions)
-      if !LocalNames.isPrivate(f.name) && a.file(f.name) == here
+      if a.check.exported(f.name) && in(a.file(f.name))
       p <- f.valueParams if p.passing.isEmpty
       way <- inferred.get(f.name).flatMap(_.get(p.name)) if way != Passing.Copy
-      // 'own' would allow any number of calls and so reject callers that are accepted today.
-      if !(way == Passing.Own && a.check.keptForOneCall(f.name, p.name))
     } yield Diagnostic(Diagnostic.Severity.Error, "E121",
       s"The way that '${LocalNames.readable(f.name)}' receives '${p.name}' is not written", p.span,
-      hint = Some(s"Write '${way.toString.toLowerCase} ${p.name}'"))
+      hint = Some(s"Write '${way.word} ${p.name}'"))
   }
 
   /** The program with explicit moves, ready for a backend without a garbage collector.
@@ -103,7 +106,7 @@ object OwnershipReport {
 
   def compile(path: Path, searchPaths: List[Path], options: Erasure.ExtractionOptions): Either[List[Diagnostic], Program] =
     analyze(path, searchPaths, options).flatMap(a =>
-      a.check.code.left.map(_.map(a.show)).map(Program(a.module, _, a.positions, a.sites.get, a.check, a.fast)))
+      a.check.code.left.map(_.map(a.show)).filterOrElse(_ => unwritten(a, _ => true).isEmpty, unwritten(a, _ => true)).map(Program(a.module, _, a.positions, a.sites.get, a.check, a.fast)))
 
   private def collect(d: TopDecl, sites: mutable.Map[String, Span]): Unit = d match {
     case TopDecl.ModuleDecl(_, inner, _) => inner.foreach(collect(_, sites))

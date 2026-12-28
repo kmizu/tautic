@@ -9,6 +9,7 @@ object Sql {
   import Float.*
   import Result.*
   import AppIO.*
+  import BigUInt.*
 
   // =========================================================================
   // Values, rows and errors of the databases in Postgres.taut and Sqlite.taut
@@ -16,7 +17,7 @@ object Sql {
 
   /** A parameter or a field of a row. Dates, JSON, numbers of the type `numeric` and all other types are
     * SqlText in the notation of the database. */
-  enum SqlValue: Type {
+  export enum SqlValue: Type {
     case SqlNull
     case SqlInt(value: BigInt)
     case SqlFloat(value: Float64)
@@ -27,13 +28,13 @@ object Sql {
 
   /** `code` tells the kind of error: the SQLSTATE of PostgreSQL such as "23505", or the number of SQLite such
     * as "2067". It is empty when the database cannot be used any more, or when there is none. */
-  case class DbError(code: String, message: String, detail: String)
+  export case class DbError(code: String, message: String, detail: String)
 
   /** Rows with one value for each column. `count` is the number of rows that the statement returned or changed. */
-  case class DbTable(columns: List[String], rows: List[List[SqlValue]], count: BigInt)
+  export case class DbTable(columns: List[String], rows: List[List[SqlValue]], count: BigInt)
 
   /** Goes on with the value of the first action, or stops at its error. */
-  def dbThen[A, B](own first: AppIO[Result[DbError, A]], next: A => AppIO[Result[DbError, B]]): AppIO[Result[DbError, B]] = {
+  export def dbThen[A, B](own first: AppIO[Result[DbError, A]], own once next: A => AppIO[Result[DbError, B]]): AppIO[Result[DbError, B]] = {
     bind[Result[DbError, A], Result[DbError, B]](first, (result: Result[DbError, A]) => result match {
       case Result.Ok(value) => next(value)
       case Result.Err(error) => pure(Result.Err[DbError, B](error))
@@ -41,17 +42,17 @@ object Sql {
   }
 
   /** Changes the value of an action, unless it fails. */
-  def dbMap[A, B](own first: AppIO[Result[DbError, A]], f: A => B): AppIO[Result[DbError, B]] = {
+  export def dbMap[A, B](own first: AppIO[Result[DbError, A]], own once f: A => B): AppIO[Result[DbError, B]] = {
     bind[Result[DbError, A], Result[DbError, B]](first, (result: Result[DbError, A]) => pure(resMap[DbError, A, B](f, result)))
   }
 
-  enum DbStep[S, A]: Type {
+  export enum DbStep[S, A]: Type {
     case Again(state: S)
     case Done(value: A)
   }
 
   // Performs `step` up to 2 to the power `doublings` times, and `next` with the last state.
-  def dbSteps[S, A](doublings: BigUInt, own state: S, own step: S => AppIO[Result[DbError, DbStep[S, A]]], next: S => AppIO[Result[DbError, A]]): AppIO[Result[DbError, A]] = {
+  export def dbSteps[S, A](doublings: BigUInt, own state: S, own step: S => AppIO[Result[DbError, DbStep[S, A]]], own once next: S => AppIO[Result[DbError, A]]): AppIO[Result[DbError, A]] = {
     doublings match {
       case BigUInt.Zero => dbThen[DbStep[S, A], A](step(state), (result: DbStep[S, A]) => result match {
         case DbStep.Again(after) => next(after)
@@ -62,7 +63,7 @@ object Sql {
   }
 
   // Performs 1, 2, 4 and so on steps, which keeps the preparation of short loops short.
-  def dbGrowing[S, A](left: BigUInt, doublings: BigUInt, own state: S, own step: S => AppIO[Result[DbError, DbStep[S, A]]]): AppIO[Result[DbError, A]] = {
+  export def dbGrowing[S, A](left: BigUInt, doublings: BigUInt, own state: S, own step: S => AppIO[Result[DbError, DbStep[S, A]]]): AppIO[Result[DbError, A]] = {
     left match {
       // No program lives long enough for so many steps.
       case BigUInt.Zero => pure(Result.Err[DbError, A](DbError("", "Too many steps", "")))
@@ -71,12 +72,12 @@ object Sql {
   }
 
   /** Performs `step` with one state after the other, until it gives Done or fails. */
-  def dbLoop[S, A](own start: S, own step: S => AppIO[Result[DbError, DbStep[S, A]]]): AppIO[Result[DbError, A]] = {
+  export def dbLoop[S, A](own start: S, own step: S => AppIO[Result[DbError, DbStep[S, A]]]): AppIO[Result[DbError, A]] = {
     dbGrowing[S, A](62, 0, start, step)
   }
 
   /** Performs `step` for one item after the other, until one fails. */
-  def dbFold[T, S](own items: List[T], own start: S, own step: (S, T) => AppIO[Result[DbError, S]]): AppIO[Result[DbError, S]] = {
+  export def dbFold[T, S](own items: List[T], own start: S, own step: (S, T) => AppIO[Result[DbError, S]]): AppIO[Result[DbError, S]] = {
     dbLoop[Pair[List[T], S], S](Pair.Mk(items, start), (work: Pair[List[T], S]) => work match {
       case Pair.Mk([], state) => pure(Result.Ok[DbError, DbStep[Pair[List[T], S], S]](DbStep.Done(state)))
       case Pair.Mk(item :: rest, state) => dbThen[S, DbStep[Pair[List[T], S], S]](step(state, item), (after: S) =>
@@ -84,9 +85,9 @@ object Sql {
     })
   }
 
-  def dbFailure(own message: String): DbError = { DbError("", message, "") }
+  export def dbFailure(own message: String): DbError = { DbError("", message, "") }
 
-  def columnIndex(borrow columns: List[String], borrow name: String, at: BigInt): Option[BigInt] = {
+  export def columnIndex(borrow columns: List[String], borrow name: String, at: BigInt): Option[BigInt] = {
     columns match {
       case [] => Option.None
       case column :: rest => if (column == name) Option.Some(at) else columnIndex(rest, name, at + 1)
@@ -94,7 +95,7 @@ object Sql {
   }
 
   /** The value of a row in the column with this name. */
-  def sqlField(borrow table: DbTable, borrow row: List[SqlValue], borrow name: String): Option[SqlValue] = {
+  export def sqlField(borrow table: DbTable, borrow row: List[SqlValue], borrow name: String): Option[SqlValue] = {
     columnIndex(table.columns, name, 0) match {
       case Option.None => Option.None
       case Option.Some(at) => listAt[SqlValue](row, at)
@@ -102,7 +103,7 @@ object Sql {
   }
 
   /** The value in the first column of the first row, such as the result of `SELECT count(*)`. */
-  def sqlFirst(borrow table: DbTable): Option[SqlValue] = {
+  export def sqlFirst(borrow table: DbTable): Option[SqlValue] = {
     table.rows match {
       case [] => Option.None
       case row :: _ => listAt[SqlValue](row, 0)
@@ -110,8 +111,8 @@ object Sql {
   }
 
   /** A name of a table or column for the text of a statement. Parameters cannot stand for names. */
-  def sqlName(borrow name: String): String = { "\"" ++ strReplace(name, "\"", "\"\"") ++ "\"" }
+  export def sqlName(borrow name: String): String = { "\"" ++ strReplace(name, "\"", "\"\"") ++ "\"" }
 
   /** Whether a text has the character U+0000, which ends a statement too early. */
-  def hasZero(borrow s: String): Bool = { 0 <= bytesIndexOf(textBytes(s), bytesOf([0z]), 0) }
+  export def hasZero(borrow s: String): Bool = { 0 <= bytesIndexOf(textBytes(s), bytesOf([0z]), 0) }
 }

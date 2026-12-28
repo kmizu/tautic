@@ -40,7 +40,7 @@ class SimulationSuite extends FunSuite {
 
     // The same program in a scenario.
     val outside = dir.resolve("Outside.taut")
-    Files.writeString(outside, s"object Outside {\n  import Prelude.*\n  import ${if (program == "EffectTalk") "Effect" else "AppIO"}.*\n  import $program.*\n  def main = { everything }\n}\n")
+    Files.writeString(outside, s"object Outside {\n  import Prelude.*\n  import ${if (program == "EffectTalk") "Effect" else "AppIO"}.*\n  import $program.*\n  def main: ${if (program == "EffectTalk") "Eff[Row, Unit]" else "AppIO[Unit]"} = { everything }\n}\n")
     val output = library.take(library.indexOf("END "))
     Files.writeString(dir.resolve("Outside.test.json"), s"""[{"name":"same","stdout":${Json.Str(output).compact},$scenario}]""")
     val results = AppTests.run(outside, paths, strict = true, total = true).fold(e => fail(e), identity)
@@ -124,7 +124,7 @@ class SimulationSuite extends FunSuite {
   test("scenario tests let the next client arrive after a thousand looks") {
     val dir = Files.createTempDirectory("turns")
     Files.copy(Path.of("src/test/resources/simulation/TurnTalk.taut"), dir.resolve("TurnTalk.taut"))
-    Files.writeString(dir.resolve("Turns.taut"), "object Turns {\n  import TurnTalk.*\n  def main = { everything }\n}\n")
+    Files.writeString(dir.resolve("Turns.taut"), "object Turns {\n  import Prelude.*\n  import AppIO.*\n  import TurnTalk.*\n  def main: AppIO[Unit] = { everything }\n}\n")
     Files.writeString(dir.resolve("Turns.test.json"),
       s"""[{"name":"x","stdout":"49152\\n1000\\n",${turnClients(1, List("/wait" -> "after 1", "/go" -> "gone", "/stop" -> "bye"))}}]""")
     val results = largeStack(AppTests.run(dir.resolve("Turns.taut"), paths, strict = true, total = true)).fold(e => fail(e), identity)

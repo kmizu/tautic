@@ -47,7 +47,7 @@ object AiNativeShowcase {
   }
 
   /** Bidirectional constructor inference eliminates `[String, BigInt]` and `[BigInt]` noise inside `if`/`match`! */
-  def parsePositiveLimit(raw: String): Result[String, BigInt] = {
+  def parsePositiveLimit(borrow raw: String): Result[String, BigInt] = {
     parseBigInt(raw) match {
       case Option.None => Err("not an integer")
       case Option.Some(n) =>
@@ -98,7 +98,7 @@ object AiNativeShowcase {
     }
   }
 
-  def countPositive(xs: List[BigInt]): BigInt = {
+  def countPositive(borrow xs: List[BigInt]): BigInt = {
     xs match {
       case List.Nil => 0z
       case List.Cons(h, t) => if (0z < h) 1z + countPositive(t) else countPositive(t)

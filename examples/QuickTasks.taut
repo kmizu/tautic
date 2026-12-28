@@ -1,7 +1,8 @@
 object QuickTasks {
   import Resources.*
+  import Parallel.*
 
-  def copyTo(dest: String) = {
+  def copyTo(own dest: String): Job([Claim.Read("input.txt"), Claim.Own(dest)]) = {
     job {
       text <- load("input.txt")
       save(dest.clone, text)
@@ -9,7 +10,7 @@ object QuickTasks {
     }
   }
 
-  def main = {
+  def main: Parallel[ResourceRow] = {
     parallel(limit = 2)(
       copyTo("a.txt"),
       copyTo("b.txt"),

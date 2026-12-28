@@ -43,6 +43,20 @@ private[tautic] object Methods {
       (params.drop(env.implicitParamCounts.getOrElse(function, 0)), result)
     }
 
+  /** The method that an operator calls if the type on its left has it. */
+  def ofOperator(op: String): Option[String] = op match {
+    case "+" => Some("plus")
+    case "-" => Some("minus")
+    case "*" => Some("times")
+    case "/" => Some("div")
+    case "%" => Some("mod")
+    case _ => None
+  }
+
+  /** The name of the type that a method returns. */
+  def resultType(env: ElabEnv, ty: String, method: String): Option[String] =
+    env.methods.get((ty, method)).flatMap(m => explicit(env, m.function)).flatMap((_, result) => head(result))
+
   /** Adds the methods that the annotations of a checked declaration name. */
   def register(env: ElabEnv, decl: TopDecl): Either[Diagnostic, ElabEnv] = {
     val functions = decl match {

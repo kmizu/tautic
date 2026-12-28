@@ -14,10 +14,10 @@ object Settings {
   // Reads the settings from JSON. A misspelled or impossible setting stops the program at the start.
 
   /** A good answer has the status `status` and a body that contains `contains`. */
-  case class Site(name: String, url: String, status: BigInt, contains: String)
+  export case class Site(name: String, url: String, status: BigInt, contains: String)
 
   /** Times are in milliseconds. `together` is the largest number of sites to check at the same time. `webhook` is empty if nobody wants notices. */
-  case class Settings(database: String, every: BigInt, timeout: BigInt, limit: BigInt, together: BigInt, webhook: String, sites: List[Site])
+  export case class Settings(database: String, every: BigInt, timeout: BigInt, limit: BigInt, together: BigInt, webhook: String, sites: List[Site])
 
   def wrong(own reason: String): DecodeError = { DecodeError("", reason) }
 
@@ -72,7 +72,7 @@ object Settings {
     }
   }
 
-  def parseSettings(borrow text: String): Result[String, Settings] = { decodeDocument(readSettings, text) }
+  export def parseSettings(borrow text: String): Result[String, Settings] = { decodeDocument(readSettings, text) }
 
   property smallestSettings:
     parseSettings("{\"database\":\"w.db\",\"sites\":[{\"name\":\"a\",\"url\":\"https://a.example/\"}]}") ===

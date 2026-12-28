@@ -2,6 +2,7 @@ object LineSum {
   import Prelude.*
   import List.*
   import Resources.*
+  import Effect.*
 
   def path(args: List[String]): String = { args match { case [] => "" case p :: _ => p } }
   // The state of a fold over lines has to be a string.

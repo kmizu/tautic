@@ -37,15 +37,15 @@ private[lsp] final class Ownership(file: String, env: ElabEnv, sources: => List[
   /** One line for the hover of a function, if it does more than copy its arguments. */
   def describe(function: String): Option[String] =
     result.flatMap(_._2.get(function)).map(_.params.filter(_._1 != "$unit")).filter(_.exists(_._2 != Passing.Copy)).map { params =>
-      "Arguments: " + params.map((n, p) => s"`${p.toString.toLowerCase} $n`").mkString(", ")
+      "Arguments: " + params.map((n, p) => s"`${p.word} $n`").mkString(", ")
     }
 }
 
 private[lsp] object Ownership {
-  private val Written = Set("own", "borrow", "once", "takes", "observes")
+  private val Written = Set("own", "borrow", "once")
 
   def inlay(position: Json, passing: Passing): Json =
-    Json.obj("position" -> position, "label" -> Json.Str(passing.toString.toLowerCase), "paddingRight" -> Json.Bool(true),
+    Json.obj("position" -> position, "label" -> Json.Str(passing.word), "paddingRight" -> Json.Bool(true),
       "tooltip" -> Json.obj("kind" -> Json.Str("markdown"), "value" -> Json.Str(explain(passing))))
 
   /** Follows places through one edit from `before` to `after`. Places inside the edited part are left out. */
@@ -59,6 +59,7 @@ private[lsp] object Ownership {
 
   private def explain(p: Passing): String = p match {
     case Passing.Own => "**own**: the function keeps or returns this value. The caller cannot use it afterwards, unless it passes a `clone`."
+    case Passing.OwnOnce => "**own once**: the function keeps this argument and calls it at most once, so the argument may give away what it captured."
     case Passing.Borrow => "**borrow**: the function only reads this value. The caller keeps it."
     case Passing.Once => "**once**: the function calls this argument at most once, so the argument may give away what it captured."
     case Passing.Copy => "**copy**: a small value that is copied automatically."

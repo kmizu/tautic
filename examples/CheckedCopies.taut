@@ -1,7 +1,11 @@
 object CheckedCopies {
   import CheckedTasks.*
+  import Effect.*
+  import Resources.*
+  import List.*
+  import Parallel.*
 
-  def copy(dest: String) = {
+  def copy(own dest: String): Job([Claim.Read("input.txt"), Claim.Own(dest)]) = {
     job {
       text <- load("input.txt")
       save(dest.clone, text)
@@ -9,11 +13,11 @@ object CheckedCopies {
     }
   }
 
-  def copies(names: List[String]) = {
+  def copies(own names: List[String]): Parallel[ResourceRow] = {
     parallel.map(names, limit = 2) { dest => copy(dest.clone) }
   }
 
-  def main = { withArguments(copies) }
+  def main: Launch[ResourceRow] = { withArguments(copies) }
 
   def initial: EffWorld = { EffWorld([], [], [], [FileEntry("./input.txt", "hello")]) }
 

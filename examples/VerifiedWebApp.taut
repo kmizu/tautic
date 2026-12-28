@@ -21,12 +21,12 @@ object VerifiedWebApp {
 
   def initState: AppState = { AppState(false, 0z, "") }
 
-  def stateJson(s: AppState): String = {
+  def stateJson(borrow s: AppState): String = {
     val authStr = if (s.loggedIn) { "true" } else { "false" }
     "{\"loggedIn\":" ++ authStr ++ ",\"taskCount\":" ++ bigIntToString(s.taskCount) ++ ",\"lastTask\":\"" ++ s.lastTask ++ "\"}"
   }
 
-  def renderHomePage(s: AppState): String = {
+  def renderHomePage(borrow s: AppState): String = {
     val statusMsg = if (s.loggedIn) { "Status: Logged In" } else { "Status: Guest (Login Required)" }
     htmlPage(
       "Tautic Verified Task Board",
@@ -39,7 +39,7 @@ object VerifiedWebApp {
     )
   }
 
-  def handleRequest(s: AppState, req: HttpRequest): StepOut[AppState] = {
+  def handleRequest(own s: AppState, own req: HttpRequest): StepOut[AppState] = {
     req.method match {
       case HttpMethod.Get =>
         req.path match {

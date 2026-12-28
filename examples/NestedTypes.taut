@@ -9,13 +9,13 @@ object NestedTypes {
   }
 
   mutual {
-    def size[A](tree: Rose[A]): BigUInt = {
+    def size[A](borrow tree: Rose[A]): BigUInt = {
       tree match {
         case Node(_, children) => Succ(sizes(children))
       }
     }
 
-    def sizes[A](trees: List[Rose[A]]): BigUInt = {
+    def sizes[A](borrow trees: List[Rose[A]]): BigUInt = {
       trees match {
         case Nil => Zero
         case Cons(first, rest) => size(first) + sizes(rest)
@@ -24,13 +24,13 @@ object NestedTypes {
   }
 
   mutual {
-    def mirror[A](tree: Rose[A]): Rose[A] = {
+    def mirror[A](own tree: Rose[A]): Rose[A] = {
       tree match {
         case Node(value, children) => Node(value, mirrors(children, Nil))
       }
     }
 
-    def mirrors[A](trees: List[Rose[A]], done: List[Rose[A]]): List[Rose[A]] = {
+    def mirrors[A](own trees: List[Rose[A]], own done: List[Rose[A]]): List[Rose[A]] = {
       trees match {
         case Nil => done
         case Cons(first, rest) => mirrors(rest, Cons(mirror(first), done))
@@ -87,7 +87,7 @@ object NestedTypes {
   }
 
   mutual {
-    def eval(expr: Expr): BigInt = {
+    def eval(borrow expr: Expr): BigInt = {
       expr match {
         case Num(value) => value
         case Add(left, right) => eval(left) + eval(right)
@@ -95,7 +95,7 @@ object NestedTypes {
       }
     }
 
-    def run(block: Block): BigInt = {
+    def run(borrow block: Block): BigInt = {
       block match {
         case Return(result) => eval(result)
         case Then(_, rest) => run(rest)

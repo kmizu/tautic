@@ -3,35 +3,35 @@ object Quotient {
   import Classical.*
 
   // A relation that says which values count as the same.
-  trait Setoid[A] {
+  export trait Setoid[A] {
     def same(x: A, y: A): Prop
     property reflexive(x: A): same(x, x)
     property symmetric(x: A, y: A, h: same(x, y)): same(y, x)
     property transitive(x: A, y: A, z: A, h: same(x, y), k: same(y, z)): same(x, z)
   }
 
-  private def classOf[A: Type](s: Setoid[A], a: A): A => Prop = { x => s.same(a, x) }
+  def classOf[A: Type](s: Setoid[A], a: A): A => Prop = { x => s.same(a, x) }
 
-  private def isClass[A: Type](s: Setoid[A], members: A => Prop): Prop = {
+  def isClass[A: Type](s: Setoid[A], members: A => Prop): Prop = {
     exists (a: A) => members === classOf(s, a)
   }
 
   // The values of A, where values that `s` relates are equal.
-  def Quotient[A: Type](s: Setoid[A]): Type = {
+  export def Quotient[A: Type](s: Setoid[A]): Type = {
     Subset[A => Prop, (members: A => Prop) => isClass(s, members)]
   }
 
-  private def quotientClass[A: Type](s: Setoid[A], a: A): Quotient(s) = {
+  def quotientClass[A: Type](s: Setoid[A], a: A): Quotient(s) = {
     Subset.Mk(classOf(s, a), Exists.Intro(a, refl))
   }
 
   // Opaque, so that proofs show `quotient(s, a)` and not the class.
   @opaque
-  def quotient[A: Type](s: Setoid[A], a: A): Quotient(s) ensures (q => q === quotientClass(s, a)) = {
+  export def quotient[A: Type](borrow s: Setoid[A], borrow a: A): Quotient(s) ensures (q => q === quotientClass(s, a)) = {
     quotientClass(s, a)
   }
 
-  private property sameMembers[A: Type](s: Setoid[A], P: A => Prop, Q: A => Prop, same: P === Q):
+  property sameMembers[A: Type](s: Setoid[A], P: A => Prop, Q: A => Prop, same: P === Q):
     forall (p: isClass(s, P)) => forall (q: isClass(s, Q)) =>
       Subset.Mk[A => Prop, (m: A => Prop) => isClass(s, m)](P, p) === Subset.Mk[A => Prop, (m: A => Prop) => isClass(s, m)](Q, q) = by {
     rewrite(same)
@@ -39,7 +39,7 @@ object Quotient {
     refl
   }
 
-  property quotientEqual[A: Type](s: Setoid[A], a: A, b: A, h: s.same(a, b)): quotient(s, a) === quotient(s, b) = by {
+  export property quotientEqual[A: Type](s: Setoid[A], a: A, b: A, h: s.same(a, b)): quotient(s, a) === quotient(s, b) = by {
     have(classes: classOf(s, a) === classOf(s, b)) {
       apply(predicatesEqual)
       intro(x, k)
@@ -52,7 +52,7 @@ object Quotient {
   }
 
   // Every value of the quotient comes from a value of A.
-  property quotientCases[A: Type](s: Setoid[A], q: Quotient(s)): exists (a: A) => q === quotient(s, a) = by {
+  export property quotientCases[A: Type](s: Setoid[A], q: Quotient(s)): exists (a: A) => q === quotient(s, a) = by {
     cases(q) {
       case Mk(members, proof) => {
         obtain(a, same) = proof
@@ -63,13 +63,13 @@ object Quotient {
     }
   }
 
-  private property memberOf[A: Type](P: A => Prop, Q: A => Prop, same: P === Q, x: A, member: Q(x)): P(x) = by {
+  property memberOf[A: Type](P: A => Prop, Q: A => Prop, same: P === Q, x: A, member: Q(x)): P(x) = by {
     rewrite(same)
     exact(member)
   }
 
   // Equal in the quotient means related.
-  property quotientExact[A: Type](s: Setoid[A], a: A, b: A, h: quotient(s, a) === quotient(s, b)): s.same(a, b) = by {
+  export property quotientExact[A: Type](s: Setoid[A], a: A, b: A, h: quotient(s, a) === quotient(s, b)): s.same(a, b) = by {
     rewrite(quotient_ensures(s, a), quotient_ensures(s, b)) in h
     injection(h, classes)
     exact(memberOf(classOf(s, a), classOf(s, b), classes, b, s.reflexive(b)))
@@ -77,22 +77,22 @@ object Quotient {
 
   // One of the values that the quotient stands for.
   @opaque
-  def representative[A: Type](s: Setoid[A], q: Quotient(s)): A
+  export def representative[A: Type](borrow s: Setoid[A], borrow q: Quotient(s)): A
     ensures (a => q === quotient(s, a)) by { exact(chosen(a => q === quotient(s, a), quotientCases(s, q))) } = {
     choose(a => q === quotient(s, a), quotientCases(s, q))
   }
 
-  property representativeSame[A: Type](s: Setoid[A], a: A): s.same(a, representative(s, quotient(s, a))) = by {
+  export property representativeSame[A: Type](s: Setoid[A], a: A): s.same(a, representative(s, quotient(s, a))) = by {
     exact(quotientExact(s, a, representative(s, quotient(s, a)), representative_ensures(s, quotient(s, a))))
   }
 
   // A function on A that does not tell related values apart is a function on the quotient.
-  def lift[A: Type, B: Type](s: Setoid[A], f: A => B, respects: forall (x: A) => forall (y: A) => s.same(x, y) => f(x) === f(y),
-    q: Quotient(s)): B = {
+  export def lift[A: Type, B: Type](borrow s: Setoid[A], once f: A => B, respects: forall (x: A) => forall (y: A) => s.same(x, y) => f(x) === f(y),
+    borrow q: Quotient(s)): B = {
     f(representative(s, q))
   }
 
-  property liftOf[A: Type, B: Type](s: Setoid[A], f: A => B,
+  export property liftOf[A: Type, B: Type](s: Setoid[A], f: A => B,
     respects: forall (x: A) => forall (y: A) => s.same(x, y) => f(x) === f(y), a: A):
     lift(s, f, respects, quotient(s, a)) === f(a) = by {
     symmetry
@@ -100,13 +100,13 @@ object Quotient {
   }
 
   // The same for a function of two arguments.
-  def lift2[A: Type, B: Type, C: Type](s: Setoid[A], t: Setoid[B], f: A => B => C,
+  export def lift2[A: Type, B: Type, C: Type](borrow s: Setoid[A], borrow t: Setoid[B], once f: A => B => C,
     respects: forall (x: A, y: A, z: B, w: B) => s.same(x, y) => t.same(z, w) => f(x)(z) === f(y)(w),
-    p: Quotient(s), q: Quotient(t)): C = {
+    borrow p: Quotient(s), borrow q: Quotient(t)): C = {
     f(representative(s, p))(representative(t, q))
   }
 
-  property lift2Of[A: Type, B: Type, C: Type](s: Setoid[A], t: Setoid[B], f: A => B => C,
+  export property lift2Of[A: Type, B: Type, C: Type](s: Setoid[A], t: Setoid[B], f: A => B => C,
     respects: forall (x: A, y: A, z: B, w: B) => s.same(x, y) => t.same(z, w) => f(x)(z) === f(y)(w), a: A, b: B):
     lift2(s, t, f, respects, quotient(s, a), quotient(t, b)) === f(a)(b) = by {
     symmetry

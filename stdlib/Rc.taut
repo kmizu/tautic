@@ -3,14 +3,14 @@ object Rc {
 
   // A shared, immutable value. In native code `clone` on an `Rc` copies a reference and
   // leaves the content alone. The content can be read but not moved out.
-  case class Rc[A](value: A)
+  export case class Rc[A](value: A)
 
-  def share[A](own value: A): Rc[A] = {
+  export def share[A](own value: A): Rc[A] = {
     Rc[A](value)
   }
 
   @simp
-  property shareValue[A](value: A): share[A](value).value === value = by {
+  export property shareValue[A](value: A): share[A](value).value === value = by {
     refl
   }
 }

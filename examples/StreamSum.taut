@@ -7,12 +7,12 @@ object StreamSum {
   def Row: Type = { EffAdd[Args, EffAdd[Console, EffAdd[FileSys, Fail]]] }
 
   // Returning None cancels the fold. Only the completed sum may be printed.
-  def addLine(acc: String, line: String): Option[String] = {
+  def addLine(borrow acc: String, borrow line: String): Option[String] = {
     if (strIsBigInt(line)) Option.Some[String](bigIntToString(strToBigInt(acc) + strToBigInt(line)))
     else Option.None[String]
   }
 
-  def sumFile(path: String): Unit + Row! = {
+  def sumFile(own path: String): Unit + Row! = {
     do {
       val sum <- foldLines[Row](path, "0", (acc: String) => (line: String) => addLine(acc, line))
       sum match {

@@ -18,14 +18,14 @@
   "AI_PROTOCOL.md": [
     "1adb58ff50eab9af",
     "5a3753b10de7331a",
-    "e9b1c60e3bb2ae34"
+    "c74aa551a7dedf62"
   ],
   "COC_CIC.md": [
     "5989e2dcb2e9e8f0",
     "1718fff27be217d0",
-    "3c1d3fe26c7c144e",
+    "f62212d3a2e18a38",
     "6d4666f48067d402",
-    "412180197e13480d",
+    "f385bf857ede8cbe",
     "8f8324c14f981750",
     "30757a353fa8176a",
     "4b865b136fcd817b",
@@ -43,7 +43,7 @@
     "81551fd026e517ca",
     "4250fb61d4828d6f",
     "3f796cf8aa61d592",
-    "96322d590b93f1af"
+    "501f7c7a6050471b"
   ],
   "CONTRACTS.md": [
     "80cf84741c9d9588",
@@ -57,7 +57,7 @@
     "bb5fc58127988b0d"
   ],
   "C_FUNCTIONS.md": [
-    "156e90dbab9765a6",
+    "18cc650d35983095",
     "ac59f9b487feddd5",
     "78ca187e04c26d71",
     "3d6508fc46ff3eb1",
@@ -85,9 +85,9 @@
     "e0381a7e394b1e80",
     "3244961ddb42e06e",
     "5e1372939b47b1ee",
-    "1df6d2e8cb773821",
+    "ffdd101275271390",
     "ac2690f85c6d9f28",
-    "b646103585f5adc6",
+    "8adb6769bddb0cdd",
     "edf5cc72b2b7e2f6"
   ],
   "EFFECTS.md": [
@@ -112,10 +112,10 @@
   ],
   "EXAMPLES.md": [
     "234bbfeabb385959",
-    "dbf38641b0da2dcd",
+    "baad601d67f80827",
     "2bd9d072c2fde9c4",
     "f28ea22b7c16e91a",
-    "1a32fc0b4c292d4d",
+    "0636d4da86c3b10b",
     "32bf3d30c66928b1"
   ],
   "GETTING_STARTED.md": [
@@ -141,13 +141,13 @@
   ],
   "LANGUAGE.md": [
     "f7d227707a5df4be",
-    "3287cd88d294b899",
-    "4a31a99f340d4210",
+    "e4c24c56a35583eb",
+    "c3515075b0db2a95",
     "ae61763e16c9a112",
-    "71cec1840e0379c6",
+    "c593c35114199f36",
     "6bd04347acf018e4",
-    "18d08003f416ebab",
-    "c3b0ef10e209cfe6",
+    "ed1a01d00c14bf3b",
+    "1d4faed0dc087b69",
     "369258af6bd8ffba",
     "860a6ca2f5486e3c",
     "e3a28be178e75b30"
@@ -156,7 +156,7 @@
     "f279dc9cb9c14794",
     "895a818738e32aa1",
     "0319283516d7b0ce",
-    "93ea68b5cbac8a09",
+    "8b65354bd68a43fe",
     "d6ada6a635d92b3a",
     "4fcf02de5cf856d5",
     "c6cd144765afafdf",
@@ -171,12 +171,12 @@
     "62ff2c64901ef011"
   ],
   "OWNERSHIP.md": [
-    "74a0c8b9e4adec53",
-    "f99a69d8c1e78a84",
-    "eb1502664df5a527",
+    "56ec86e2738b90c9",
+    "a47ca94a450c0ea8",
+    "d59aa352b6261c7a",
     "cd22cae912699ffa",
     "9da249a04a51685b",
-    "95da19e1d2480808"
+    "3ad79ca35e8497d1"
   ],
   "PROOFS_FOR_PROGRAMMERS.md": [
     "8a6f8aa28116bdd2",
@@ -188,10 +188,10 @@
   ],
   "REFERENCE.md": [
     "796c82a46e1c3e81",
-    "9f46ab1c90faae97",
-    "4bfd1608470c192d",
-    "0c0edcbdc574de68",
-    "d3aa11425c8586ab",
+    "85dcb9766451d080",
+    "c912abf3aa48a34a",
+    "18dfb63cae3a0a2f",
+    "a8460d0b7a3ad119",
     "879c49fe8050963c",
     "7a90230b7c0db999"
   ],
@@ -202,7 +202,7 @@
     "d9b0bc636ff7a356",
     "c1c8e53bf700e801",
     "ea9bb60348559412",
-    "87937b4c7b585275",
+    "8a01d099a70be5ee",
     "5cf14443fbea1fa0",
     "b2d865a8d3138816"
   ],
@@ -236,8 +236,8 @@
     "ca0ceb3e9fb8ee07",
     "9764516adf1627fc",
     "cb21ec8d63e25da6",
-    "587ddbc80264e06d",
-    "23ff5eb3895bd93c",
+    "549e4a714ae7caa4",
+    "5abf7a4cdb88760e",
     "ee51a0968db85474",
     "f2840c933ec9367e",
     "40fcfe5e55916946"

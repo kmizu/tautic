@@ -45,8 +45,8 @@ class ProofStoreSuite extends FunSuite {
   private val lib =
     """object Lib {
       |  import BigUInt.*
-      |  def twice(n: BigUInt): BigUInt = { n + n }
-      |  property twiceTwo: twice(2) === 4 = by { refl }
+      |  export def twice(n: BigUInt): BigUInt = { n + n }
+      |  export property twiceTwo: twice(2) === 4 = by { refl }
       |}
       |""".stripMargin
   private val main =
@@ -105,8 +105,8 @@ class ProofStoreSuite extends FunSuite {
   test("a changed import of an import is proved again") {
     withDir { dir =>
       val base = dir.resolve("Base.taut")
-      Files.writeString(base, "object Base {\n  import BigUInt.*\n  def size: BigUInt = { 2 }\n}\n")
-      Files.writeString(dir.resolve("Lib.taut"), "object Lib {\n  import Base.*\n  property small: size === 2 = by { refl }\n}\n")
+      Files.writeString(base, "object Base {\n  import BigUInt.*\n  export def size: BigUInt = { 2 }\n}\n")
+      Files.writeString(dir.resolve("Lib.taut"), "object Lib {\n  import BigUInt.*\n  import Base.*\n  export property small: size === 2 = by { refl }\n}\n")
       Files.writeString(dir.resolve("Main.taut"), "object Main {\n  import Lib.*\n}\n")
       def again() = check(dir.resolve("Main.taut"), Some(dir.resolve("proofs")), List(dir))
       assert(again().isRight)
@@ -119,7 +119,7 @@ class ProofStoreSuite extends FunSuite {
   test("nothing is recalled after a declaration of the main file") {
     withDir { dir =>
       val base = "object Main {\n  import BigUInt.*\n  def size: BigUInt = { 0 }\n  import Lib.*\n}\n"
-      Files.writeString(dir.resolve("Lib.taut"), "object Lib {\n  import BigUInt.*\n  property small: size === 0 = by { refl }\n}\n")
+      Files.writeString(dir.resolve("Lib.taut"), "object Lib {\n  import BigUInt.*\n  export property small: size === 0 = by { refl }\n}\n")
       def again(text: String) = {
         Files.writeString(dir.resolve("Main.taut"), text)
         check(dir.resolve("Main.taut"), Some(dir.resolve("proofs")), List(dir))
@@ -135,10 +135,10 @@ class ProofStoreSuite extends FunSuite {
       assert(env.kernelEnv.allAxiomsUsed.nonEmpty && env.kernelEnv.defs("main").axiomsUsed.nonEmpty)
       assert(!env.kernelEnv.recalled.contains("twiceTwo"))
     }
-    project(lib.replace("  property", "  axiom magic: twice(2) === 4\n  property").replace("by { refl }", "by { exact(magic) }")) { (_, _, again) =>
+    project(lib.replace("  export property", "  axiom magic: twice(2) === 4\n  export property").replace("by { refl }", "by { exact(magic) }")) { (_, _, again) =>
       val env = again().fold(d => fail(d.formatHuman()), identity)
       assert(env.kernelEnv.recalled.contains("twiceTwo"))
-      assertEquals(env.kernelEnv.defs("main").axiomsUsed, Set("magic"))
+      assertEquals(env.kernelEnv.defs("main").axiomsUsed, Set("magic$private$Lib"))
     }
   }
 

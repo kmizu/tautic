@@ -11,28 +11,28 @@ object Temporal {
   //   - Next(P, trace)         : O P        (Step: P holds in the next state)
   // =========================================================================
 
-  def Always[State](P: State => Prop, trace: List[State]): Prop = {
+  export def Always[State](P: State => Prop, trace: List[State]): Prop = {
     trace match {
       case List.Nil => True
       case List.Cons(s, rest) => P(s) and Always[State](P, rest)
     }
   }
 
-  def Eventually[State](P: State => Prop, trace: List[State]): Prop = {
+  export def Eventually[State](P: State => Prop, trace: List[State]): Prop = {
     trace match {
       case List.Nil => False
       case List.Cons(s, rest) => P(s) or Eventually[State](P, rest)
     }
   }
 
-  def Until[State](P: State => Prop, Q: State => Prop, trace: List[State]): Prop = {
+  export def Until[State](P: State => Prop, Q: State => Prop, trace: List[State]): Prop = {
     trace match {
       case List.Nil => False
       case List.Cons(s, rest) => Q(s) or (P(s) and Until[State](P, Q, rest))
     }
   }
 
-  def Next[State](P: State => Prop, trace: List[State]): Prop = {
+  export def Next[State](P: State => Prop, trace: List[State]): Prop = {
     trace match {
       case List.Nil => True
       case List.Cons(_, rest) =>
@@ -48,7 +48,7 @@ object Temporal {
   //   Prove ONE step preservation -> automatically holds for EVERY trace!
   // =========================================================================
 
-  property safetyAlwaysFrom[State](
+  export property safetyAlwaysFrom[State](
     app: WebApp[State],
     Inv: State => Prop,
     preserves: (s: State) => (req: HttpRequest) => Inv(s) => Inv(app.handle(s)(req).state),
@@ -68,7 +68,7 @@ object Temporal {
     }
   }
 
-  property safetyAlways[State](
+  export property safetyAlways[State](
     app: WebApp[State],
     Inv: State => Prop,
     hInit: Inv(app.init),
@@ -79,7 +79,7 @@ object Temporal {
   }
 
   // Universal HTTP Response Safety Theorem (`[] RespOk` for ALL Responses in ALL Sessions!)
-  property responseSafetyFrom[State](
+  export property responseSafetyFrom[State](
     app: WebApp[State],
     Inv: State => Prop,
     RespOk: HttpResponse => Prop,
@@ -102,7 +102,7 @@ object Temporal {
     }
   }
 
-  property responseSafety[State](
+  export property responseSafety[State](
     app: WebApp[State],
     Inv: State => Prop,
     RespOk: HttpResponse => Prop,

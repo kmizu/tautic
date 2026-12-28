@@ -8,7 +8,7 @@ object Ledger {
   // The core of the server: sales, their totals, and proofs that no amount is lost or counted twice.
   // Amounts are whole cents, so sums are exact.
 
-  case class Sale(date: CivilDate, shop: String, cents: BigInt)
+  export case class Sale(date: CivilDate, shop: String, cents: BigInt)
 
   def saleCents(borrow sales: List[Sale]): BigInt = {
     sales match {
@@ -17,7 +17,7 @@ object Ledger {
     }
   }
 
-  def entryCents(borrow entries: List[Pair[String, BigInt]]): BigInt = {
+  export def entryCents(borrow entries: List[Pair[String, BigInt]]): BigInt = {
     entries match {
       case [] => 0z
       case Pair.Mk(_, cents) :: rest => cents + entryCents(rest)
@@ -38,7 +38,7 @@ object Ledger {
     }
   }
 
-  def shopTotals(borrow keep: Sale => Bool, borrow sales: List[Sale]): Dict[BigInt] = {
+  export def shopTotals(borrow keep: Sale => Bool, borrow sales: List[Sale]): Dict[BigInt] = {
     addSales(dictEmpty[BigInt], keep, sales)
   }
 
@@ -104,7 +104,7 @@ object Ledger {
   }
 
   /** The totals of the shops add up to exactly the sales that were asked for. */
-  property totalsAreComplete(keep: Sale => Bool, sales: List[Sale]):
+  export property totalsAreComplete(keep: Sale => Bool, sales: List[Sale]):
     entryCents(dictToList(shopTotals(keep, sales))) === saleCents(filter(keep, sales)) = by {
     have(all: entryCents(dictToList(addSales(dictEmpty[BigInt], keep, sales))) === 0z + saleCents(filter(keep, sales))) {
       exact(addSalesAddsCents(keep, sales, dictEmpty[BigInt]))

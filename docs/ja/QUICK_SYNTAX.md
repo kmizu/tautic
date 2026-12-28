@@ -40,7 +40,7 @@ object Alerts {
     }
   }
 
-  def main = { labels(["ok", "  ERROR timeout ", "ERROR retry"]) }
+  def main: List[String] = { labels(["ok", "  ERROR timeout ", "ERROR retry"]) }
   property ordered: main === ["alert: ERROR timeout", "alert: ERROR retry"] = by { refl }
 }
 ~~~
@@ -63,25 +63,35 @@ def longer(a: String, b: String): String = {
 
 文字列の連結は `a + b`、リストの連結は `xs ++ ys` と書く。文字列には `.length`、`.trim`、`.contains(s)`、`.startsWith(s)`、`.indexOf(s)`、`.slice(from, until)`、`.replace(old, replacement)` が使える。数値 `BigInt` を連結するときは `.toString` か文字列補間を使う。文字列の長さは `BigInt`、リストの長さは `BigUInt`。
 
-## 演算子を関数として定義する
+## 演算子
 
-`import Prelude.*` で `not A`、`A and B`、`A or B` を使える。`not x === y` は `not (x === y)`、`not A and B` は `(not A) and B`。同じ演算子は普通の関数としても呼べる。
+演算子は決まっていて、ファイルで新しく作ることはできない。そのため、importを読まなくても、前から順に構文を解析できる。`import Prelude.*` で `not A`、`A and B`、`A or B` を使える。`not x === y` は `not (x === y)`、`not A and B` は `(not A) and B`。`and` と `or` は左結合。
 
-[記号演算子](../../examples/Symbols.taut)には `alias` で英字名を付ける。`a <+> b` と `plus(a, b)` は同じ関数を呼ぶ。
+自分の型で `+`、`-`、`*`、`/`、`%` を使うには、関数に `plus`、`minus`、`times`、`div`、`mod` というメソッド名を付ける。どの関数を呼ぶかは、左側の値の型で決まる。
 
 ~~~tautic
 import Prelude.*
 
-prefix(75) def twice(n: BigInt): BigInt = { n + n }
-infix(55, none) def divides(a: BigInt, b: BigInt): Prop = { b % a === 0 }
+case class Point(x: BigInt, y: BigInt)
 
-infix(70, left) def <+> alias plus(a: BigInt, b: BigInt): BigInt = { a + b }
-property same: 1z <+> 2z === plus(1z, 2z) = by { refl }
-property even: 3z divides twice 6z = by { refl }
-property direct: divides(3z, twice(6z)) = by { refl }
+@method(plus)
+def addPoints(a: Point, b: Point): Point = { Point(a.x + b.x, a.y + b.y) }
+
+property sum: Point(1z, 2z) + Point(3z, 4z) === Point(4z, 6z) = by { refl }
+property same(a: Point, b: Point): a + b === addPoints(a, b) = by { refl }
 ~~~
 
-`prefix` は値引数が1個、`infix` は2個。優先順位は1〜99で、大きいほど強い。結合方向は `left`、`right`、`none`。旧版と違い、`and` と `or` は左結合。`A and (B and C)` を意図する場合は括弧を付ける。[優先順位表と構文インポート](SURFACE_OPERATORS.md)も参照。
+英字の代わりに論理記号でも書ける。どちらで書いても意味は同じ。
+
+| 記号 | 同じ意味の書き方 | 記号 | 同じ意味の書き方 |
+| --- | --- | --- | --- |
+| `∧` | `and` | `∃` | `exists` |
+| `∨` | `or` | `≤` | `<=` |
+| `¬` | `not` | `≥` | `>=` |
+| `→` | `=>` | `≠` | `!==` |
+| `∀` | `forall` | | |
+
+見本は [Symbols.taut](../../examples/Symbols.taut)、優先順位は[演算子と構文](SURFACE_OPERATORS.md)にある。
 
 ## 証明を組み立てて分解する
 
@@ -138,9 +148,13 @@ def main: Eff[Console, String] = {
 `parallel(limit = 2)(a, b, c)` の第2引数リストでは、コンマで区切った式が一つずつ独立した子になる。下の例では、二つのコピーと文字数の集計のうち最大2件が同時に動く。各コピーの読み取りと保存はこの順で実行する。
 
 ~~~tautic
+import Prelude.*
+import List.*
+import Parallel.*
 import Resources.*
+import Effect.*
 
-def copyTo(dest: String) = {
+def copyTo(dest: String): Job([Claim.Read("input.txt"), Claim.Own(dest)]) = {
   job {
     text <- load("input.txt")
     save(dest, text)
@@ -148,7 +162,7 @@ def copyTo(dest: String) = {
   }
 }
 
-def main = {
+def main: Parallel[ResourceRow] = {
   parallel(limit = 2)(
     copyTo("a.txt"),
     copyTo("b.txt"),
@@ -182,9 +196,13 @@ def main = {
 [EarlyYield](../../examples/EarlyYield.taut) は入力が空なら、既存の `output.txt` を変更せずに `"skipped"` を返す。もう一つの子はそのまま実行され、結果は `["skipped", "joined"]` になる。空でなければ `output.txt` を置き換える。
 
 ~~~tautic
+import Prelude.*
+import List.*
+import Parallel.*
 import Resources.*
+import Effect.*
 
-def main = {
+def main: Parallel[ResourceRow] = {
   parallel(limit = 2)(
     do {
       text <- load("input.txt")
@@ -235,6 +253,11 @@ def main = {
 `Pooled.*` と `Resources.*` をインポートすると、[ShardAudit](../../examples/ShardAudit.taut) のように処理を群にまとめられる。
 
 ~~~tautic
+import Prelude.*
+import List.*
+import Option.*
+import Effect.*
+import Parallel.*
 import Pooled.*
 import Resources.*
 
@@ -258,8 +281,8 @@ def service(name: String): Parallel[ResourceRow] = {
   )
 }
 
-def groups = { [service("api"), service("billing"), service("search"), service("web")] }
-def main = { parallel.dynamic(groups, limit = 4) }
+def groups: List[Parallel[ResourceRow]] = { [service("api"), service("billing"), service("search"), service("web")] }
+def main: Parallel[ResourceRow] = { parallel.dynamic(groups, limit = 4) }
 ~~~
 
 | 書き方 | 受け取るものと実行方法 |
@@ -272,6 +295,8 @@ def main = { parallel.dynamic(groups, limit = 4) }
 下の3形式は、一覧を第1引数に渡す書き方と、子や群を2組目の括弧に列挙する書き方の両方に対応する。既定の効果行は `ResourceRow`。別の行を使うときは `parallel.dynamic[Row](groups, limit = 4)` のように指定する。`parallel.group` の既定の終了処理は `printTaskResults`。別の行ではその行に合う `onComplete` を指定する。
 
 ~~~tautic
+import Prelude.*
+import Region.*
 import Effect.*
 
 def edit: Eff[Pure, Option[String]] = {
@@ -286,26 +311,20 @@ def edit: Eff[Pure, Option[String]] = {
 
 結果は `Some("old/new")`。最後の式が文字列の結果になる。範囲外なら `None`。配列そのものを返したり捕捉したりできない。分岐や別のラムダの中で値が必要なら、先に `val value = cells(i)` で読み取る。操作列だけを作る `Region { cells => ... }` は、後で `localMemory(seed, code)` に渡せる。[動的配分と可変配列の仕様](DYNAMIC_MEMORY.md)も参照。
 
-## 所有者と借用先を引数の位置で読む
+## 引数の渡し方を書く
 
 ~~~tautic
 import Prelude.*
 
-@borrowed(text)
-def size(text: String): BigInt = { text.length }
-@owned(text)
-def take(text: String): String = { release(text) }
-
-def example(value: String): String = {
-  own (x = value) {
-    val n = size(borrow(x))
-    take(move(x))
-  }
+def size(borrow text: String): BigInt = { text.length }
+def pick(own first: String, own second: String): String = {
+  if (size(first) < size(second)) second
+  else first
 }
 ~~~
 
-`borrow(x)` の呼び出し後も `x` を使える。`move(x)` の後にもう一度使うと検査に失敗する。`release` で通常の値に戻すか、`discard` で使い終える。複数の所有者を `own (x = a, y = b) { ... }` で導入できる。この規則を使う関数には `@owned` か `@borrowed` を付ける。`takes` か `observes` の引数を持つ関数では、引数の前に `own` と `borrow` と書いてもよい。それ以外の関数の `own` と `borrow` は、[所有権の検査](OWNERSHIP.md)で使う渡し方の約束になり、`move` や `release` は要らない。借用だけを受ける観測関数の戻り値は現在 `BigInt` に限られる。所有領域は全経路で `release` または所有権を渡す呼び出しで終える。分岐ごとの消費や別名の扱いは[既存の所有権規則](RESOURCE_OWNERSHIP.md)に従う。
+`borrow` の引数は読むだけで、呼び出し側に残る。`own` の引数は、関数が返したり格納したりできる。規則の全体は[所有権の検査](OWNERSHIP.md)を参照。
 
 ## エディタと生成ツール
 
-LSP の補完と [serve の syntaxGuide](AI_PROTOCOL.md) は同じテンプレートを使う。`checkSource` で候補を繰り返し検査し、`result.valid` と診断を確認してから `loadSource` で登録できる。`E095` の引数の修正例、`E099` の `task`、`otherTask`、`otherSpan`、`claims` を参照すると、修正対象を絞り込める。
+LSP の補完と [serve の syntaxGuide](AI_PROTOCOL.md) は同じテンプレートを使う。`checkSource` で候補を繰り返し検査し、`result.valid` と診断を確認してから `loadSource` で登録できる。`E099` の `task`、`otherTask`、`otherSpan`、`claims` を参照すると、修正対象を絞り込める。

@@ -41,7 +41,7 @@ class LiveImportsSuite extends FunSuite {
     val uri = dir.resolve("User.taut").toUri.toString
     val lib = file.toUri.toString
     try {
-      edit(lib, "object Maths { def add(first: BigInt, second: BigInt): BigInt = { first + second } }")
+      edit(lib, "object Maths { export def add(first: BigInt, second: BigInt): BigInt = { first + second } }")
       val result = signature(uri, "import Maths.*\ndef value = { add(1z, ")
       assertEquals(result.field("signatures").flatMap(_.asArr).flatMap(_.headOption).flatMap(_.field("label")),
         Some(Json.Str("add(first: BigInt, second: BigInt): BigInt")))
@@ -66,23 +66,23 @@ class LiveImportsSuite extends FunSuite {
     val b = middle.toUri.toString
     val c = dir.resolve("Client.taut").toUri.toString
     val unrelated = dir.resolve("Unrelated.taut").toUri.toString
-    val old = "object Arithmetic { def old = { 1z } }"
-    val op = "infix(70, left) def ⊕ alias plus(x: BigInt, y: BigInt): BigInt = { x + y }"
+    val old = "object Arithmetic { def old: BigInt = { 1z } }"
+    val op = "export def plus(x: BigInt, y: BigInt): BigInt = { x + y }"
     try {
       Files.writeString(lib, old)
-      Files.writeString(middle, "import Arithmetic.*")
-      edit(unrelated, "def plain = { 2z }")
-      assert(diagnostics(edit(c, "import Bridge.*\ndef total = { 1z ⊕ 2z }"), c).nonEmpty)
+      Files.writeString(middle, "import Arithmetic.*\nexport { plus }")
+      edit(unrelated, "def plain: BigInt = { 2z }")
+      assert(diagnostics(edit(c, "import Bridge.*\ndef total: BigInt = { plus(1z, 2z) }"), c).nonEmpty)
       val added = edit(a, s"object Arithmetic { $op }")
       assertEquals(added.size, 2)
       assertEquals(diagnostics(added, c), Nil, added.map(_.compact).mkString("\n"))
-      assert(query("tautic/surface", c).compact.contains("plus"))
+      assert(query("tautic/surface", a).compact.contains("plus"))
       assert(query("textDocument/completion", c).field("items").flatMap(_.asArr).get.exists(_.field("label").contains(Json.Str("plus"))))
-      val broken = edit(a, "object Arithmetic {\n\n  def broken = { missing }\n}")
+      val broken = edit(a, "object Arithmetic {\n\n  def broken: BigInt = { missing }\n}")
       assert(diagnostics(broken, c).nonEmpty)
       assertEquals(diagnostics(edit(a, s"object Arithmetic { $op }"), c), Nil)
       assert(diagnostics(close(a), c).nonEmpty)
-      assert(!query("tautic/surface", c).compact.contains("plus"))
+      assert(!query("textDocument/completion", c).field("items").flatMap(_.asArr).get.exists(_.field("label").contains(Json.Str("plus"))))
       assertEquals(Files.readString(lib), old)
       assertEquals(diagnostics(edit(b, s"object Bridge { $op }"), c), Nil)
       assert(diagnostics(close(b), c).nonEmpty)
@@ -102,12 +102,12 @@ class LiveImportsSuite extends FunSuite {
     val c = dir.resolve("Client.taut").toUri.toString
     def changed = send("workspace/didChangeWatchedFiles",
       Json.obj("changes" -> Json.arr(Json.obj("uri" -> Json.Str(a), "type" -> Json.Num(2)))))
-    val good = "object Lib { def answer = { 42z } }"
+    val good = "object Lib { export def answer: BigInt = { 42z } }"
     try {
-      assert(diagnostics(edit(c, "import Lib.*\ndef total = { answer }"), c).nonEmpty)
+      assert(diagnostics(edit(c, "import Lib.*\ndef total: BigInt = { answer }"), c).nonEmpty)
       assertEquals(diagnostics(edit(a, good), c), Nil)
       assert(!Files.exists(lib))
-      val err = diagnostics(edit(a, "object Lib {\n\n def answer = { unknownName } }"), c).head
+      val err = diagnostics(edit(a, "object Lib {\n\n export def answer: BigInt = { unknownName } }"), c).head
       assert(err.field("message").get.asString.get.contains("Lib.taut:3"))
       assertEquals(err.field("relatedInformation"), None)
       assertEquals(err.field("range").get.field("start").get.field("line"), Some(Json.Num(0)))
@@ -135,13 +135,13 @@ class LiveImportsSuite extends FunSuite {
         "textDocument" -> Json.obj("uri" -> Json.Str(uri), "version" -> Json.Num(v)),
         "contentChanges" -> Json.arr(Json.obj("text" -> Json.Str(text)))))
     try {
-      Files.writeString(bridge, "import Lib.*")
+      Files.writeString(bridge, "import Lib.*\nexport { answer }")
       send("initialize", Json.obj("capabilities" -> Json.obj("textDocument" -> Json.obj(
         "publishDiagnostics" -> Json.obj("relatedInformation" -> Json.Bool(true),
           "versionSupport" -> Json.Bool(true))))))
-      update(lib, 1, "object Lib { def answer = { 42z } }")
-      update(client, 7, "\nimport Bridge.*\ndef total = { answer }")
-      val bad = "object Lib {\n\n def answer = { unknownName } }"
+      update(lib, 1, "object Lib { export def answer: BigInt = { 42z } }")
+      update(client, 7, "\nimport Bridge.*\ndef total: BigInt = { answer }")
+      val bad = "object Lib {\n\n export def answer: BigInt = { unknownName } }"
       val results = update(lib, 3, bad)
       val err = diagnostics(results, client).head
       val related = err.field("relatedInformation").get.asArr.get.head.field("location").get
@@ -153,7 +153,7 @@ class LiveImportsSuite extends FunSuite {
       assertEquals(versions, Map(lib -> 3, client -> 7))
       assertEquals(update(lib, 2, ""), Nil)
       assertEquals(update(lib, 3, ""), Nil)
-      assertEquals(diagnostics(update(lib, 4, "object Lib { def answer = { 42z } }"), client), Nil)
+      assertEquals(diagnostics(update(lib, 4, "object Lib { export def answer: BigInt = { 42z } }"), client), Nil)
     } finally {
       close(client)
       close(lib)

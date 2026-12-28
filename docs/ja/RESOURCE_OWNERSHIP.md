@@ -1,71 +1,6 @@
-# 複数の所有者、別名、資源ごとの並行実行
+# 資源ごとの並行実行
 
-[MultiOwnership.taut](../../examples/MultiOwnership.taut) は複数の所有者を関数に渡す例、[OwnedFiles.taut](../../examples/OwnedFiles.taut) は同じ入力を二つの子が読み、別々のファイルに保存する例。前者は名前の使い方をコンパイラで検査する。後者は操作が使う資源を型に記録し、子同士が競合しないことをカーネルでも検査する。
-
-## 引数単位の契約
-
-~~~tautic
-@borrowed(left, right)
-def combinedSize(left: String, right: String): BigInt = {
-  strLen(left) + strLen(right)
-}
-
-@owned(first, second)
-@borrowed(label)
-def choose(first: String, second: String, label: String, limit: BigInt): String = {
-  val n = combinedSize(borrow(first), borrow(label))
-  if (n < limit) {
-    discard(second)
-    release(first)
-  } else {
-    discard(first)
-    release(second)
-  }
-}
-~~~
-
-引数名を省略した `@owned` と `@borrowed` は全引数に適用する。名前を列挙した場合、指定しなかった `limit` などは通常の引数となる。未知の引数、重複指定、同じ引数への両方の指定は `E095` になる。
-
-~~~tautic
-def select(a: String, b: String, c: String, limit: BigInt): String = {
-  withOwners(a, b, c, (x: String, y: String, label: String) => {
-    val winner = choose(move(x), move(y), borrow(label), limit)
-    val n = combinedSize(borrow(winner), borrow(label))
-    discard(label)
-    release(winner)
-  })
-}
-~~~
-
-- 一つの呼び出しに含まれる移動と借用はまとめて検査する。同じ所有者を二度動かす、同時に動かして借りる、通常の引数から参照する、という使い方を拒否する。読み取りの借用同士は重なってよい。
-- 呼び出し後に `x` と `y` は使えない。借用した `label` は再び使える。両方の分岐で、各所有者を返すか、別の検査済み関数に渡すか、`discard` で手放す。`discard` は静的な消費で、ファイルを閉じたりメモリを即座に解放したりする操作ではない。
-- `release(b, a)` は両方を消費して `Pair.Mk(b, a)` を返す。3個以上は右に入れ子になる。呼び出し側では結果全体が一つの所有者になる。
-
-~~~tautic
-@owned(a, b)
-def swap(a: String, b: BigInt): Pair[BigInt,String] = { release(b, a) }
-~~~
-
-[Ownership.scala](../../src/main/scala/tautic/elab/Ownership.scala) が本体を検査し、その後で契約を登録する。既存の単項契約はそのまま使える。戻り値の型を明記する。借用だけを行う観察関数は `BigInt` を返す。[多相関数とコールバック](NESTED_OWNERSHIP.md)にも契約を付けられる。相互再帰は対象外。
-
-## 領域に入る前に作った別名
-
-~~~tautic
-def stale(x: String): String = {
-  val a = x
-  val b = a
-  val current = withOwner(b, (v: String) => release(v))
-  a
-}
-~~~
-
-最後の `a` は `E095`。返された `current` を使えば通る。領域の中から元の `x` に触れた場合も同様に拒否する。
-
-[Aliases.scala](../../src/main/scala/tautic/elab/Aliases.scala) は各束縛に出所を割り当て、別名の連鎖、関数に渡した値、集約値、クロージャの捕捉、パターン束縛、参照された大域定義をたどる。分岐は同じ入口から調べ、どちらかで移動した出所は合流後に使わせない。値の内容が等しいだけの独立した束縛は区別する。
-
-通常の名前付き関数が引数を領域へ移すと、どの引数を消費するかを呼び出し側にも伝える。その関数を別の関数で包んだ場合やモジュールをまたぐ場合も、同じ出所を重ねて渡すと拒否する。消費する関数の部分適用や、通常の関数値として取り出す使い方は制限する。
-
-これはソース上の出所を追跡する保守的な解析で、すべての高階関数や実行時の参照関係を推論するものではない。例えば普通の関数が引数と無関係な値を返す場合にも、引数由来の値として扱うことがある。外部資源の同一性は次の仕組みで別に検査する。
+[OwnedFiles.taut](../../examples/OwnedFiles.taut) は、同じ入力を二つの子が読み、別々のファイルに保存する例。操作が使う資源を型に記録し、子同士が競合しないことをカーネルで検査する。
 
 ## 資源を型に含める
 
@@ -113,7 +48,6 @@ AccessCheck.Conflict(Claim.Own("a.txt"), Claim.Own("a.txt"))
 
 ~~~powershell
 sbt "testOnly tautic.backend.ResourceOwnershipSuite"
-.\bin\tautic.cmd check examples\MultiOwnership.taut --strict --total
 .\bin\tautic.cmd check examples\OwnedFiles.taut --strict --total
 ~~~
 

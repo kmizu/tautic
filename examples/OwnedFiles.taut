@@ -5,9 +5,9 @@ object OwnedFiles {
   import Parallel.*
   import Resources.*
 
-  def copyClaims(dest: String): List[Claim] = { [Claim.Read("input.txt"), Claim.Own(dest)] }
+  def copyClaims(own dest: String): List[Claim] = { [Claim.Read("input.txt"), Claim.Own(dest)] }
 
-  def copyTo(dest: String): Job(copyClaims(dest)) = {
+  def copyTo(own dest: String): Job(copyClaims(dest)) = {
     Job.Load("input.txt", [Claim.Own(dest.clone)], (data: Option[String]) => data match {
       case Option.None => Job.Skip(Claim.Own(dest), [], Job.Stop("missing input"))
       case Option.Some(text) =>
@@ -22,7 +22,7 @@ object OwnedFiles {
       Group.Add(copyClaims("b.txt"), [], copyTo("b.txt"), Group.Empty, refl), refl)
   }
 
-  def finish(result: Either[String, List[String]]): Eff[ResourceRow, Unit] = {
+  def finish(own result: Either[String, List[String]]): Eff[ResourceRow, Unit] = {
     result match {
       case Either.Left(msg) => raise[ResourceRow, Unit](msg)
       case Either.Right(xs) => printLine[ResourceRow]("copied")

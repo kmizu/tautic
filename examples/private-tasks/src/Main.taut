@@ -20,6 +20,7 @@ object Main {
   import Tries.*
   import Store.*
   import Pages.*
+  import BigUInt.*
 
   /** `secure` tells that browsers use https, and `proxies` how many proxies of the operator are in front. */
   case class Site(db: SqliteHandle, secure: Bool, proxies: BigUInt, tries: List[Tried])

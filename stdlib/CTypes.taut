@@ -28,32 +28,32 @@ object CTypes {
   // =========================================================================
 
   // The integer types of C. In a program they are all BigInt.
-  def CInt: Type = { BigInt }
-  def CUInt: Type = { BigInt }
-  def CInt64: Type = { BigInt }
-  def CUInt64: Type = { BigInt }
-  def CLong: Type = { BigInt }
-  def CULong: Type = { BigInt }
-  def CSize: Type = { BigInt }
+  export def CInt: Type = { BigInt }
+  export def CUInt: Type = { BigInt }
+  export def CInt64: Type = { BigInt }
+  export def CUInt64: Type = { BigInt }
+  export def CLong: Type = { BigInt }
+  export def CULong: Type = { BigInt }
+  export def CSize: Type = { BigInt }
 
   /** An address, only for constants such as `= 0`. */
-  def CPointer: Type = { BigInt }
+  export def CPointer: Type = { BigInt }
 
   /** A text or bytes that C takes as an address and a length of the type `N`. */
-  def Sized[A, N]: Type = { A }
+  export def Sized[A, N]: Type = { A }
 
   /** For `out` parameters: memory that C fills. The program passes its size, and C an address and the
    *  address of the length, which it changes to the number of bytes it wrote. */
-  def Room[N]: Type = { Bytes }
+  export def Room[N]: Type = { Bytes }
 
   /** A call of a C function that has not happened yet. */
-  case class CCall[T](function: String, args: List[CValue], reply: HostReply => Result[String, T])
+  export case class CCall[T](function: String, args: List[CValue], reply: HostReply => Result[String, T])
 
   // =========================================================================
   // What a declaration expands to
   // =========================================================================
 
-  def cReply[T](own reply: HostReply, read: List[CValue] => Option[T]): Result[String, T] = {
+  export def cReply[T](own reply: HostReply, once read: List[CValue] => Option[T]): Result[String, T] = {
     reply match {
       case HostReply.Failed(reason) => Result.Err[String, T](reason)
       case HostReply.Values(values) => read(values) match {
@@ -64,16 +64,16 @@ object CTypes {
     }
   }
 
-  def cNothing(own values: List[CValue]): Option[Unit] = { Option.Some[Unit](Unit.Mk) }
+  export def cNothing(own values: List[CValue]): Option[Unit] = { Option.Some[Unit](Unit.Mk) }
 
-  def cLast[A](own values: List[CValue], read: CValue => Option[A]): Option[A] = {
+  export def cLast[A](own values: List[CValue], once read: CValue => Option[A]): Option[A] = {
     values match {
       case List.Nil => Option.None[A]
       case List.Cons(value, _) => read(value)
     }
   }
 
-  def cAnd[A, B](own values: List[CValue], first: CValue => Option[A], others: List[CValue] => Option[B]): Option[Pair[A, B]] = {
+  export def cAnd[A, B](own values: List[CValue], once first: CValue => Option[A], once others: List[CValue] => Option[B]): Option[Pair[A, B]] = {
     values match {
       case List.Nil => Option.None[Pair[A, B]]
       case List.Cons(value, rest) => first(value) match {
@@ -86,21 +86,21 @@ object CTypes {
     }
   }
 
-  def cNumber[A](own value: CValue, make: BigInt => A): Option[A] = {
+  export def cNumber[A](own value: CValue, once make: BigInt => A): Option[A] = {
     value match {
       case CValue.Number(n) => Option.Some[A](make(n))
       case _ => Option.None[A]
     }
   }
 
-  def cText(own value: CValue): Option[String] = {
+  export def cText(own value: CValue): Option[String] = {
     value match {
       case CValue.Text(text) => Option.Some[String](text)
       case _ => Option.None[String]
     }
   }
 
-  def cData(own value: CValue): Option[Bytes] = {
+  export def cData(own value: CValue): Option[Bytes] = {
     value match {
       case CValue.Data(bytes) => Option.Some[Bytes](bytes)
       case _ => Option.None[Bytes]
@@ -108,7 +108,7 @@ object CTypes {
   }
 
   // NULL is an answer where the declaration has an Option.
-  def cOptional[A](own value: CValue, read: CValue => Option[A]): Option[Option[A]] = {
+  export def cOptional[A](own value: CValue, once read: CValue => Option[A]): Option[Option[A]] = {
     value match {
       case CValue.Null => Option.Some[Option[A]](Option.None[A])
       case other => read(other) match {
@@ -119,13 +119,13 @@ object CTypes {
   }
 
   // The result has a type parameter because a function from `A` to a fixed type only borrows its argument.
-  def cMaybe[A, V](own value: Option[A], own nothing: V, once make: A => V): V = {
+  export def cMaybe[A, V](own value: Option[A], own nothing: V, once make: A => V): V = {
     value match {
       case Option.None => nothing
       case Option.Some(a) => make(a)
     }
   }
 
-  property failedCallKeepsReason[T](reason: String, read: List[CValue] => Option[T]):
+  export property failedCallKeepsReason[T](reason: String, read: List[CValue] => Option[T]):
     cReply[T](HostReply.Failed(reason), read) === Result.Err[String, T](reason) = by { refl }
 }
