@@ -84,6 +84,7 @@ pub fn checked<T: Send>(
 ) -> T {
     with_checker(input, |e| {
         e.files.keep = true;
+        e.places.wanted = true;
         let result = crate::check::check(e, input).and_then(|()| of(e, policy, module).map_err(|d| vec![d]));
         f(e, result)
     })

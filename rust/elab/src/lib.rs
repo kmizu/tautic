@@ -48,6 +48,7 @@ pub mod ring;
 pub mod to_integers;
 pub mod terms;
 pub mod unify;
+pub mod places;
 pub mod universes;
 pub mod verify;
 
@@ -82,6 +83,7 @@ pub struct Elab {
     pub index: Option<library::Index>,
     /// Whether the text of errors is not needed, because whoever asked will try something else.
     pub quiet: bool,
+    pub places: places::Places,
     /// The levels of the names in the declaration, if it needs any.
     pub universes: Option<universes::Universes>,
     /// What tactics and holes in the source did, if an editor wants to know.
@@ -137,6 +139,7 @@ impl Elab {
             universes: None,
             trace: None,
             quiet: false,
+            places: Default::default(),
             facts: Default::default(),
         }
     }

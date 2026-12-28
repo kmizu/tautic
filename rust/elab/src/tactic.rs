@@ -13,6 +13,10 @@ use tautic_syntax::tree::{Range, Spanned, TacId, Tactic, TacticCaseBranch};
 impl Elab {
     /// The proof of `target` that a tactic block gives. `label` names the first goal in messages.
     pub fn prove_by(&mut self, ctx: Ctx, target: Term, label: &str, tactics: Range<TacId>, at: Span) -> Res<Term> {
+        self.without_places(ctx, target, |e, ctx, target| e.prove_with(ctx, target, label, tactics, at))
+    }
+
+    fn prove_with(&mut self, ctx: Ctx, target: Term, label: &str, tactics: Range<TacId>, at: Span) -> Res<Term> {
         let state = self.start(ctx, target, label);
         let state = self.run_block(state, tactics, at)?;
         if let Some(proof) = self.proof(&state) {
@@ -312,6 +316,10 @@ impl Elab {
 
     /// The proof that `prove` finds.
     pub fn auto_prove(&mut self, ctx: Ctx, target: Term, at: Span) -> Res<Term> {
+        self.without_places(ctx, target, |e, ctx, target| e.prove_alone(ctx, target, at))
+    }
+
+    fn prove_alone(&mut self, ctx: Ctx, target: Term, at: Span) -> Res<Term> {
         if let Some(proof) = self.effect_evidence(ctx, target)? {
             return Ok(proof);
         }
@@ -335,6 +343,10 @@ impl Elab {
 
     /// The proof that `verify` finds.
     pub fn auto_verify(&mut self, ctx: Ctx, target: Term, at: Span) -> Res<Term> {
+        self.without_places(ctx, target, |e, ctx, target| e.verify_alone(ctx, target, at))
+    }
+
+    fn verify_alone(&mut self, ctx: Ctx, target: Term, at: Span) -> Res<Term> {
         if let Some(proof) = self.effect_evidence(ctx, target)? {
             return Ok(proof);
         }
@@ -384,7 +396,7 @@ impl Elab {
     pub fn prove_decrease(&mut self, ctx: Ctx, goal: Term, tactics: Option<Range<TacId>>, at: Span) -> Res<Term> {
         // The measured function is not special inside the proof.
         let measured = self.now.measured.take();
-        let result = self.decrease(ctx, goal, tactics, at);
+        let result = self.without_places(ctx, goal, |e, ctx, goal| e.decrease(ctx, goal, tactics, at));
         self.now.measured = measured;
         result
     }

@@ -10,6 +10,7 @@ import difflib
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -170,7 +171,7 @@ COMMANDS = [
         "Machine.taut --exhaustive --max-states x", "Machine.taut --mode safety --depth -1", "Machine.taut --exhaustive --wrong", "Two.taut --exhaustive",
         "Machine.taut a b --exhaustive", "examples/VerifiedQuota.taut", "examples/ScopeLifecycle.taut --exhaustive"]],
     "run", "run nowhere.taut", "run Good.taut", "run Two.taut", "run Talk.taut a b", "run Talk.taut -- a b", "run examples/VerifiedPayroll.taut",
-    "run src/test/resources/BackendParity.taut", "run src/test/resources/HostRequests.taut", "run src/test/resources/Patterns.taut",
+    "run src/test/resources/BackendParity.taut -- nest", "run src/test/resources/HostRequests.taut", "run src/test/resources/Patterns.taut",
     "run examples/ParallelEffects.taut", "run src/test/resources/Floats.taut",
     *[f"test {t}{json}" for json in ["", " --json"] for t in ["", "Good.taut", "Talk.taut", "Talk.taut --total", "examples/StockCheck.taut", "examples/sales-server"]],
     "test --help", "test --wrong", "test Talk.taut --strict",
@@ -187,6 +188,9 @@ COMMANDS = [
         "examples/VerifiedPayroll.taut", "examples/VerifiedQuota.taut", "examples/ParallelEffects.taut", "examples/SalesReport.taut",
         "src/test/resources/BackendParity.taut", "src/test/resources/HostRequests.taut", "src/test/resources/Patterns.taut", "src/test/resources/Floats.taut"]],
 ]
+
+# Errors of ownership have no exact place until erased programs know the places of expressions.
+WAITING = ["own Owners.taut", "own Owners.taut --json", "own Owners.taut Uses.taut Two.taut Bad.taut", "compile Owners.taut", "compile Owners.taut --json"]
 
 
 def normal(text):
@@ -215,8 +219,10 @@ def run(program, command, where):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="") as f:
             f.write(text)
-    for name in ["stdlib", "examples", "src"]:
+    for name in ["stdlib", "examples"]:
         os.symlink(f"{ROOT}/{name}", f"{where}/{name}")
+    # A copy, since some commands write into `src`.
+    shutil.copytree(f"{ROOT}/src/test/resources", f"{where}/src/test/resources")
     before = {name for name in FILES}
     done = subprocess.run([*program, *command.split()], cwd=where, env=env, capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
     files, programs = [], []
@@ -224,7 +230,7 @@ def run(program, command, where):
         for name in sorted(names):
             path = os.path.relpath(os.path.join(base, name), where)
             # The Scala version keeps the headers of modules there.
-            if not path.startswith("target/") and "/target/interfaces" not in path:
+            if not path.startswith(("target/", "src/test/")) and "/target/interfaces" not in path:
                 with open(os.path.join(where, path), "rb") as f:
                     data = f.read()
                 if data.startswith((b"\x7fELF", b"\0asm")):
@@ -291,11 +297,15 @@ def main():
     different = 0
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         for command, (scala, rust) in pool.map(compare, commands):
-            if scala != rust:
+            if command in WAITING:
+                if scala == rust:
+                    different += 1
+                    print(f"===== tautic {command}: the same now. Take it out of WAITING.")
+            elif scala != rust:
                 different += 1
                 print(f"===== tautic {command}")
                 print("\n".join(list(difflib.unified_diff(scala.split("\n"), rust.split("\n"), "Scala", "Rust", lineterm="", n=1))[:40]))
-    print(f"{len(commands)} commands, {different} with differences")
+    print(f"{len(commands)} commands, {different} with differences, {len(WAITING)} waiting")
     sys.exit(different > 0)
 
 

@@ -226,7 +226,7 @@ impl Elab {
     pub(crate) fn type_operator(&mut self, ctx: Ctx, name: Name, at: Span, argument: Term) -> Term {
         let leveled = self.leveled(name, at);
         let head = self.ind(leveled);
-        let head = self.written(head, leveled, at);
+        let head = self.written(head, at);
         if let Some(&param) = self.data(leveled).params.first() {
             self.note_argument(head, ctx, argument, param);
         }
@@ -249,7 +249,7 @@ impl Elab {
         let expected = self.zonk(expected, self.depth(ctx));
         let term = self.check_node(s, ctx, e, expected)?;
         self.solve_known(s)?;
-        Ok(term)
+        Ok(self.located(term, e))
     }
 
     fn check_node(&mut self, s: &mut Store, ctx: Ctx, e: ExprId, expected: Term) -> Res<Term> {
@@ -749,9 +749,9 @@ impl Elab {
     pub(crate) fn infer_hinted(&mut self, s: &mut Store, ctx: Ctx, e: ExprId, expected: Option<Term>) -> Res<(Term, Term)> {
         let result = self.infer_node(s, ctx, e, expected);
         self.locate_wanted(s, self.span(e));
-        let result = result?;
+        let (term, ty) = result?;
         self.solve_known(s)?;
-        Ok(result)
+        Ok((self.located(term, e), ty))
     }
 
     pub(crate) fn infer_node(&mut self, s: &mut Store, ctx: Ctx, e: ExprId, expected: Option<Term>) -> Res<(Term, Term)> {

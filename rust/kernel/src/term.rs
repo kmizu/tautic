@@ -201,7 +201,8 @@ pub struct Node {
 }
 
 /// What a term calls its bound variables: a name in functions, function types, `Let` and `Fix`, and the number of a list
-/// of names in `Match` and `Mutual`. 0 stands for none. It fits next to the tag.
+/// of names in `Match` and `Mutual`. In terms that [`Terms::has_place`] lists, it is the number of a place in a source.
+/// 0 stands for none. It fits next to the tag.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Label([u8; 3]);
 
@@ -252,7 +253,13 @@ pub struct Terms {
     table: Vec<u32>,
     bigs: Vec<BigInt>,
     big_ids: HashMap<BigInt, u32>,
+    /// How often [`Terms::map_vars`] was called.
+    maps: u32,
+    /// Recent results of it: the call, the term, the binders around it and the new term. Terms share many parts.
+    mapped: Vec<[u32; 4]>,
 }
+
+const MAPPED: usize = 1 << 12;
 
 impl Terms {
     #[inline]
@@ -424,11 +431,43 @@ impl Terms {
         self.intern(Node { label: Label::new(name), ..n })
     }
 
-    /// `t`, the name of a declaration, with a number that says where it was written.
+    /// Whether the label of such a term is a number that says where it was written. It has no names to keep.
+    pub fn has_place(tag: Tag) -> bool {
+        use Tag::*;
+        matches!(tag, Var | Const | Ind | Ctor | App | Int | BigInt | Str | Op)
+    }
+
+    /// `t` with a number that says where it was written, if it can have one.
     pub fn placed(&mut self, t: Term, place: u32) -> Term {
+        if Self::has_place(self.node(t).tag) { self.labelled_as(t, Label::new(place)) } else { t }
+    }
+
+    /// `t` without the numbers of places. The names of variables stay. `known` has the answers for this and earlier terms.
+    pub fn unplaced(&mut self, t: Term, known: &mut Fast<Term, Term>) -> Term {
+        if self.plain(t) == t {
+            return t;
+        }
+        if let Some(&u) = known.get(&t) {
+            return u;
+        }
+        let mut n = self.node(t);
+        if Self::has_place(n.tag) {
+            n.label = Label::default();
+        }
+        let mut parts = vec![];
+        self.for_children(n, |p, _| parts.push(p));
+        for p in &mut parts {
+            *p = self.unplaced(*p, known);
+        }
+        let u = self.rebuild(n, &parts);
+        known.insert(t, u);
+        u
+    }
+
+    /// The number that says where `t` was written, or 0.
+    pub fn place(&self, t: Term) -> u32 {
         let n = self.node(t);
-        debug_assert!(matches!(n.tag, Tag::Const | Tag::Ind | Tag::Ctor));
-        self.intern(Node { label: Label::new(place), ..n })
+        if Self::has_place(n.tag) { n.label.number() } else { 0 }
     }
 
     /// `t`, a match or a mutual group, with the names of all fields or functions in order.
@@ -454,14 +493,14 @@ impl Terms {
     pub fn name(&self, t: Term) -> Option<Name> {
         let n = self.node(t);
         let label = n.label.number();
-        (label != 0 && !Self::has_more(n.tag)).then_some(label)
+        (label != 0 && matches!(n.tag, Tag::Pi | Tag::Lam | Tag::Let | Tag::Fix)).then_some(label)
     }
 
     /// The names of the fields of a match or of the functions of a group, or nothing if they have none.
     pub fn name_list(&self, t: Term) -> &[Name] {
         let n = self.node(t);
         let label = n.label.number();
-        if label == 0 || !Self::has_more(n.tag) { &[] } else { &self.lists[label as usize - 1] }
+        if label == 0 || !matches!(n.tag, Tag::Match | Tag::Mutual) { &[] } else { &self.lists[label as usize - 1] }
     }
 
     /// `t` with the label of `from`, which binds the same number of variables.
@@ -728,23 +767,48 @@ impl Terms {
         }
     }
 
-    /// Replace each variable that is free in `t`. `f` gets its index from the outside of `t` and the number of binders in between.
+    /// Replace each variable that is free in `t`. `f` gets its index from the outside of `t` and the number of binders in
+    /// between, and gives the same for the same.
     pub fn map_vars(&mut self, t: Term, under: u32, f: &mut dyn FnMut(&mut Terms, u32, u32) -> Term) -> Term {
         if self.loose(t) <= under {
             return t;
         }
+        self.maps += 1;
+        self.mapped.resize(MAPPED, [0; 4]);
+        self.map_part(self.maps, t, under, f)
+    }
+
+    fn map_part(&mut self, map: u32, t: Term, under: u32, f: &mut dyn FnMut(&mut Terms, u32, u32) -> Term) -> Term {
+        if self.loose(t) <= under {
+            return t;
+        }
         let n = self.node(t);
+        if n.tag == Tag::Var {
+            let to = f(self, n.a - under, under);
+            return if self.node(to).tag == Tag::Var { self.labelled_as(to, n.label) } else { to };
+        }
+        let slot = (t.0.wrapping_mul(0x9E37_79B1) >> 7).wrapping_add(under) as usize % MAPPED;
+        if let [m, from, binders, result] = self.mapped[slot]
+            && (m, from, binders) == (map, t.0, under)
+        {
+            return Term(result);
+        }
+        let result = self.map_parts(map, n, under, f);
+        self.mapped[slot] = [map, t.0, under, result.0];
+        result
+    }
+
+    fn map_parts(&mut self, map: u32, n: Node, under: u32, f: &mut dyn FnMut(&mut Terms, u32, u32) -> Term) -> Term {
         match n.tag {
-            Tag::Var => f(self, n.a - under, under),
             Tag::Pi | Tag::Lam | Tag::App => {
-                let a = self.map_vars(Term(n.a), under, f);
-                let b = self.map_vars(Term(n.b), under + (n.tag != Tag::App) as u32, f);
+                let a = self.map_part(map, Term(n.a), under, f);
+                let b = self.map_part(map, Term(n.b), under + (n.tag != Tag::App) as u32, f);
                 self.intern(Node { a: a.0, b: b.0, ..n })
             }
             _ => {
                 let mut parts = vec![];
                 self.for_children(n, |t, binders| parts.push((t, binders)));
-                let parts: Vec<Term> = parts.into_iter().map(|(t, binders)| self.map_vars(t, under + binders, f)).collect();
+                let parts: Vec<Term> = parts.into_iter().map(|(t, binders)| self.map_part(map, t, under + binders, f)).collect();
                 self.rebuild(n, &parts)
             }
         }

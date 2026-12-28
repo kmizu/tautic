@@ -105,6 +105,7 @@ impl Bench {
         e.files.packages = world.packages.clone();
         e.files.loader.overrides = world.overrides.clone();
         e.files.keep = true;
+        e.places.wanted = false;
         e.now.holes_are_sorry = true;
         e.trace = None;
     }

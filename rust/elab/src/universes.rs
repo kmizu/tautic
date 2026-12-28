@@ -29,8 +29,6 @@ struct Argument {
 #[derive(Default)]
 pub struct Universes {
     levels: Vec<(Place, u32)>,
-    /// The places of names, by the label of the term.
-    places: Vec<Place>,
     arguments: Vec<Argument>,
     requests: Vec<(Place, u32)>,
 }
@@ -71,20 +69,21 @@ impl Elab {
     }
 
     /// The name `head`, with a note of where it was written.
-    pub fn written(&mut self, head: Term, name: Name, at: Span) -> Term {
-        let place = (at.start, self.base(name));
-        let Some(u) = &mut self.universes else { return head };
-        u.places.push(place);
-        self.k.terms.placed(head, u.places.len() as u32)
+    pub fn written(&mut self, head: Term, at: Span) -> Term {
+        if self.universes.is_none() && !self.notes_places() {
+            return head;
+        }
+        let place = self.places.number(self.at(at));
+        self.k.terms.placed(head, place)
     }
 
     fn place_of(&self, t: Term) -> Option<Place> {
-        let u = self.universes.as_ref()?;
+        self.universes.as_ref()?;
         let n = self.k.terms.head(t);
         if !matches!(n.tag, Tag::Const | Tag::Ind | Tag::Ctor) {
             return None;
         }
-        u.places.get(n.label.number().checked_sub(1)? as usize).copied()
+        Some((self.places.get(n.label.number())?.span.start, self.base(n.a)))
     }
 
     /// `function` was given `term` for a parameter of type `expected`.

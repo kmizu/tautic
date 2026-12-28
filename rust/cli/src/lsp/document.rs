@@ -101,6 +101,8 @@ impl Doc {
             && let Opened { module: Ok(module), tree, problems, .. } = opened
         {
             e.trace = Some(Trace::new(module.file));
+            // For errors of ownership, which are only shown for the document itself.
+            e.places.wanted = true;
             match e.check_read(module, tree, problems) {
                 Ok(()) => self.checked = true,
                 Err(errors) => found.extend(errors.iter().map(|d| own(Diagnostic::of(e, d), d.problem.span))),

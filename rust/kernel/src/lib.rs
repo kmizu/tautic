@@ -8,6 +8,7 @@ pub mod check;
 pub mod env;
 pub mod eval;
 pub mod farkas;
+mod normal;
 pub mod program;
 mod positivity;
 mod termination;
@@ -52,6 +53,7 @@ pub struct Kernel {
     /// Only for a [`program::Program`]. A kernel that checks has none.
     natives: Vec<program::Native>,
     pub(crate) guard: termination::Guard,
+    memory: normal::Memory,
 }
 
 /// The stack that [`with_stack`] gives to a kernel. Pages that are not used cost nothing.
@@ -104,6 +106,7 @@ impl Kernel {
             heap: eval::Heap::new(eval::stack_position().saturating_sub(stack - (4 << 20))),
             natives: vec![],
             guard: Default::default(),
+            memory: Default::default(),
         }
     }
 }
