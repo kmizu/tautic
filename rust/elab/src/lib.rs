@@ -33,8 +33,10 @@ pub mod rewrite;
 pub mod search;
 pub mod splits;
 pub mod steps;
+pub mod suggest;
 pub mod tactic;
 pub mod tasks;
+pub mod trace;
 pub mod arith;
 pub mod closure;
 pub mod integers;
@@ -79,8 +81,8 @@ pub struct Elab {
     pub quiet: bool,
     /// The levels of the names in the declaration, if it needs any.
     pub universes: Option<universes::Universes>,
-    /// Every hole that was reached, also in declarations that failed later.
-    pub seen_holes: Vec<env::Hole>,
+    /// What tactics and holes in the source did, if an editor wants to know.
+    pub trace: Option<trace::Trace>,
     /// What the declared properties state, with their types, for searches.
     pub facts: Fast<Name, (Term, std::rc::Rc<Vec<std::rc::Rc<facts::Fact>>>)>,
 }
@@ -128,7 +130,7 @@ impl Elab {
             tree: Tree::default(),
             now: Now::default(),
             universes: None,
-            seen_holes: vec![],
+            trace: None,
             quiet: false,
             facts: Default::default(),
         }

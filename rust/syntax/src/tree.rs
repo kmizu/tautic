@@ -213,6 +213,12 @@ macro_rules! nodes {
         $(#[$doc])*
         #[derive(Clone, Copy)]
         pub enum $E { $($(#[$vdoc])* $V $({ $($f: $t),* })?),* }
+        impl $E {
+            /// The name of the variant.
+            pub fn kind(&self) -> &'static str {
+                match self { $($E::$V $({ $($f: _),* })? => stringify!($V)),* }
+            }
+        }
         impl Part for $E {
             fn show(&self, out: &mut Shown) {
                 match self { $($E::$V $({ $($f),* })? => {

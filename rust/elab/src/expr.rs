@@ -32,9 +32,11 @@ impl Elab {
         if let Some(&found) = self.now.looked.get(&(e, ctx.0)) {
             return Ok(found);
         }
-        let mark = self.mark();
+        let (mark, trace) = (self.mark(), self.trace.take());
         let s = &mut self.store();
-        let found = crate::env::attempt(self.infer_expr(s, ctx, e))?;
+        let found = crate::env::attempt(self.infer_expr(s, ctx, e));
+        self.trace = trace;
+        let found = found?;
         self.undo(mark);
         let found = found.ok().map(|(_, ty)| self.zonk(ty, self.depth(ctx)));
         // With an unknown part in the context, the answer may change.
@@ -262,8 +264,8 @@ impl Elab {
             }
             Expr::Hole { name } if s.holes_are_goals => return Ok(self.fresh_goal(s, ctx, expected, name)),
             Expr::Hole { name } => {
-                let hole = Hole { name, at: self.at(span), ctx, ty: expected };
-                self.seen_holes.push(hole.clone());
+                let hole = Hole { name, at: self.at(span), ctx, ty: expected, known: self.env.order.len() };
+                self.trace_hole(&hole);
                 self.env.holes.push(hole);
                 if self.now.holes_are_sorry {
                     return self.sorry(ctx, expected);
@@ -810,7 +812,8 @@ impl Elab {
                     return Ok((self.fresh_goal(s, ctx, ty, name), ty));
                 }
                 let term = self.fresh(s, depth, ty, name);
-                self.env.holes.push(Hole { name, at: self.at(span), ctx, ty });
+                let known = self.env.order.len();
+                self.env.holes.push(Hole { name, at: self.at(span), ctx, ty, known });
                 (term, ty)
             }
             Expr::Sorry => {

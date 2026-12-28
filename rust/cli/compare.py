@@ -85,7 +85,6 @@ COMMANDS = [
 
 # What the Rust version cannot answer yet, by the part that is missing.
 WAITING = {
-    "suggestions": ["goals Holes.taut", "goals Holes.taut --json"],
     "native programs": ["doctor", "doctor --json", "doctor --stdlib nowhere"],
 }
 
@@ -99,6 +98,9 @@ def normal(text):
     text = re.sub(r' *\{\s*"name": "java",[^}]*\},?\n', "", text)
     # The system says why a file cannot be read, in other words than Java.
     text = re.sub(r"(Cannot read [^:]*): .*", r"\1", text)
+    # Declarations that fit a goal are found in no particular order there, and only the first five are shown.
+    text = re.sub(r"(  suggestions: ).*", lambda m: m[1] + ", ".join(t for t in m[0].split(": ", 1)[1].split(", ") if not t.startswith("apply(")), text)
+    text = re.sub(r'\{\s*"tactic": "apply\([^}]*\},?\s*', "", text)
     # Numbers of unknown types differ.
     text = re.sub(r"\?\d+ :", "? :", text)
     text = re.sub(r"\n\nNote: every property still holds.*", "\n", text, flags=re.S)

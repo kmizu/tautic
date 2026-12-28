@@ -108,7 +108,7 @@ impl Bench {
         e.files.packages = world.packages.clone();
         e.files.loader.overrides = world.overrides.clone();
         e.now.holes_are_sorry = true;
-        e.seen_holes.clear();
+        e.trace = None;
     }
 
     fn read(&mut self, path: &Path, text: &str) -> Opened {
@@ -199,7 +199,7 @@ impl Bench {
                 e.mark()
             }
         };
-        e.seen_holes.clear();
+        e.trace = None;
         self.earlier = Some((text.to_owned(), mark));
     }
 

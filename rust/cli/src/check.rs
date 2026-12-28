@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 use tautic_elab::context::EMPTY;
 use tautic_elab::json::Json;
+use tautic_elab::suggest::Suggestion;
 use tautic_elab::{Ctx, Elab, Name, Term, obj};
 use tautic_kernel::env::Decl;
 
@@ -234,8 +235,14 @@ pub fn goals(e: &mut Elab) -> Vec<Goal> {
             human += &format!("  {name:width$} : {}\n", readable(ty));
         }
         human += &format!("  ----------------------------------------\n  ⊢ {}\n", readable(&e.show(target, h.ctx)));
-        // The search for proofs adds suggestions here.
-        let json = obj! { "hole": hole(e, h), "goalShape": shape(e, target), "suggestions": Json::Arr(vec![]) };
+        let suggestions = e.suggest(h.ctx, h.ty, h.known, false);
+        let json = obj! {
+            "hole": hole(e, h),
+            "goalShape": shape(e, target),
+            "suggestions": suggestions.iter().map(Suggestion::json).collect::<Json>(),
+        };
+        let best: Vec<String> = suggestions.iter().take(4).map(|s| format!("{} ({}%)", s.tactic, s.confidence)).collect();
+        human += &format!("  suggestions: {}\n", best.join(", "));
         Goal { at: At::place(&e.sources, h.at), json, human }
     };
     all.iter().enumerate().map(one).collect()

@@ -392,7 +392,7 @@ fn run(e: &mut Elab, d: DeclId, at: u32, receiver: Option<Name>) -> Option<Scope
         Def { result: Some(result), ..def }
     });
     let mark = e.mark();
-    e.seen_holes.clear();
+    e.trace = None;
     let _ = e.check_decl(d);
     let hole = e.seen_holes.iter().find(|h| h.at.span.start == at && h.at.file == e.file).cloned();
     let scope = hole.map(|h| {

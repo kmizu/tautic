@@ -205,6 +205,8 @@ pub struct Hole {
     pub at: Place,
     pub ctx: crate::Ctx,
     pub ty: Term,
+    /// How many declarations came before the one with the hole.
+    pub known: usize,
 }
 
 /// What a directive such as `#eval` answers.

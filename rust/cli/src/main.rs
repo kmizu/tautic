@@ -327,7 +327,7 @@ fn goals(args: &Args, paths: &[PathBuf]) -> Exit {
         } else {
             say!("Found {} open proof hole(s) in '{shown}':\n", goals.len());
             for g in &goals {
-                say!("At {}:{}:{}:\n{}  suggestions: \n", g.at.file, g.at.start.line, g.at.start.col, g.human);
+                say!("At {}:{}:{}:\n{}", g.at.file, g.at.start.line, g.at.start.col, g.human);
             }
         }
         Ok(())
