@@ -20,6 +20,18 @@ DRAFT = """object Draft {
 }"""
 HOLES = "import Prelude.*\nimport BigUInt.*\nproperty p(a: BigUInt, b: BigUInt): a + b === b + a = by { ?go }\ndef f(b: Bool): BigInt = { ? }"
 
+TALK = """import Prelude.*
+import AppIO.*
+import Option.*
+def main: AppIO[Unit] = {
+  do {
+    val line <- readLine
+    val _ <- writeText("r", "2")
+    printLine(line match { case Option.Some(s) => s case Option.None => "none" })
+  }
+}
+"""
+
 LINES = [
     '{oops', '{"jsonrpc":"2.0","id":1,"method":"x\\u00zz"}', "[]", "3",
     '{"jsonrpc":"2.0","id":null,"method":"ping"}', '{"jsonrpc":"2.0","id":1,"method":"nothing"}', '{"jsonrpc":"2.0","id":"a","method":"ping"}',
@@ -55,6 +67,8 @@ CALLS = [
     ("prove", {"statement": "forall (A: Type, x: A) => x === x", "attempts": ["intros(A, x); refl"]}),
     ("prove", {"statement": "forall (P: Prop, Q: Prop, h: P /\\ Q) => Q /\\ P", "attempts": ["intros(P, Q, h); obtain(a, b) = h; split; exact(b); exact(a)", "tauto"]}),
     ("prove", {"statement": "0z === 0z", "attempts": ["refl; refl"]}),
+    ("run", {}), ("run", {"path": "missing.taut"}), ("run", {"source": "import Prelude.*\ndef main: BigInt = { 6z * 7z }"}), ("run", {"source": "import Prelude.*\ndef a: BigInt = { 1z }"}),
+    ("run", {"source": "import Prelude.*\ndef main: BigInt = { true }"}), ("run", {"source": TALK, "args": ["a"], "stdin": ["one"]}), ("run", {"source": TALK}),
     ("search", {}), ("search", {"query": "reverse length"}), ("search", {"query": "strSlice", "limit": 1}), ("search", {"module": "AppIO", "query": "AppWorld args"}),
     ("search", {"module": "String", "query": "strContains"}), ("search", {"module": "Nowhere"}), ("search", {"module": "Option"}), ("search", {"query": "no such thing here"}),
     ("search", {"query": "base", "path": "<dir>/Use.taut"}), ("search", {"query": "helper", "path": "<dir>/project/src/Use.taut"}), ("search", {"query": "map", "limit": 5}),

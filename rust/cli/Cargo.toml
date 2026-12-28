@@ -12,7 +12,9 @@ path = "src/main.rs"
 
 [dependencies]
 sha2 = "0.10"
+num-bigint = "0.5.1"
 tautic-elab = { path = "../elab" }
 tautic-kernel = { path = "../kernel" }
+tautic-runtime = { path = "../runtime" }
 tautic-syntax = { path = "../syntax" }
 tempfile = "3"

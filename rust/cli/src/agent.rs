@@ -6,6 +6,7 @@ use crate::check::{Input, shown, warnings, with_checker, with_program};
 use crate::config::{self, Config, MANIFEST};
 use crate::diagnostic::Diagnostic;
 use crate::explain::Report;
+use crate::run::{Runnable, VirtualWorld};
 use crate::{backend, guide, surface};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -19,7 +20,9 @@ use tautic_syntax::modules::normal;
 // Long answers cost the agent more than they tell it.
 const ANSWER: usize = 24000;
 const GOAL: usize = 1500;
+const OUTPUT: usize = 8000;
 const ERRORS: usize = 10;
+const RUN_STEPS: u64 = 200_000_000;
 
 const DEFAULT_IMPORTS: &str = "import Prelude.*\nimport BigUInt.*\nimport List.*\nimport WellFounded.*";
 
@@ -344,8 +347,20 @@ impl Tools<'_> {
     }
 
     fn run(&self) -> Text {
-        let _ = self.texts("args");
-        stop(backend::missing::<String>("run programs").unwrap_or_else(|m| m))
+        let source = self.source()?;
+        let program = with_program(source.input(), |e, result| {
+            result.or_else(|errors| stop(source.report(&errors)))?;
+            Ok(Runnable::of(e))
+        })?;
+        let args = self.texts("args").into_iter().map(str::to_owned).collect();
+        let world = VirtualWorld::new(args, self.text("stdin").unwrap_or(""), OUTPUT);
+        let result = program.and_then(|p| p.run(&world, RUN_STEPS));
+        let (printed, files) = world.done();
+        let mut out = vec![printed];
+        out.extend(files.iter().map(|(p, text)| format!("--- would write {}\n{}", p.display(), clip(text, OUTPUT))));
+        out.extend(result.err().map(|e| format!("--- failed\n{e}")));
+        out.retain(|s| !s.is_empty());
+        Ok(if out.is_empty() { "(no output)".into() } else { out.join("\n") })
     }
 
     fn search(&self) -> Text {

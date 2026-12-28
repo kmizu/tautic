@@ -35,3 +35,8 @@ pub fn compile(program: &Program, output: &Path, options: Options) -> Result<Com
 pub fn clang() -> Option<Vec<String>> {
     None
 }
+
+/// Whether a program that uses axioms can run without them, or why not.
+pub fn erasable(_e: &mut tautic_elab::Elab) -> Result<(), String> {
+    missing("run programs that use axioms")
+}

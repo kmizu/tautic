@@ -5,7 +5,9 @@ Tautic's compiler is being rewritten in Rust, one part after the other. The comp
 - `kernel` checks the same declarations as the Scala kernel in `kernel/`, by the same rules.
 - `syntax` reads files, finds their imports and works out what each name means, like `src/main/scala/tautic/syntax`.
 - `elab` turns syntax trees into declarations for the kernel, like `src/main/scala/tautic/elab` and `tactic`.
-- `cli` is the `tautic` command: arguments, output, exit codes, projects, packages and the formatter. Commands that need missing parts say so.
+- `cli` is the `tautic` command: arguments, output, exit codes, projects, packages and the formatter. Commands that need missing parts say so. It also has the
+  language server (`lsp`), the MCP server (`mcp`), and runs programs (`run`) and their scenarios (`test`).
+- `runtime` is the C runtime of native programs, for programs that `run` starts. Building it needs a C compiler, and on Windows clang.
 
 ## Layout
 
@@ -74,12 +76,14 @@ cargo build --release --manifest-path rust/Cargo.toml
 python3 rust/cli/compare.py          # or with a part of a command, such as "check Two"
 ```
 
-It runs about 150 commands with both versions in the same directory and compares output, errors, exit codes and written files.
+It runs about 270 commands with both versions in the same directory and compares output, errors, exit codes and written files.
 The answers of the Scala version are kept in `target/compare`. Commands that wait for other parts are listed in `WAITING`.
 Intended differences:
 
 - `doctor` does not look for Java.
 - The reason why a file cannot be read is in the words of the system.
+
+`cli/compare_lsp.py` does the same for the answers of `tautic lsp`, and `cli/compare_mcp.py` for those of `tautic mcp`.
 
 ## Comparing the search for counterexamples and the model checker
 

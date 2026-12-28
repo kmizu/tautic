@@ -22,6 +22,8 @@ mod models;
 mod packages;
 mod projects;
 mod reports;
+mod run;
+mod scenarios;
 mod surface;
 
 use args::Args;
@@ -83,6 +85,8 @@ fn run(command: &str, args: &Args, stdlib: Option<&Path>) -> Exit {
     let paths = &config::search_paths(Path::new("."), stdlib, &[]);
     match command {
         "lsp" => tautic_kernel::on_stack(|| Ok(lsp::Server::run(paths))),
+        "run" => run_program(args, stdlib),
+        "test" => run_tests(args, stdlib),
         "mcp" => Ok(mcp::run(stdlib)),
         "doctor" => doctor(args, paths, stdlib),
         "init" => init(args),
@@ -113,7 +117,7 @@ fn run(command: &str, args: &Args, stdlib: Option<&Path>) -> Exit {
             Ok(())
         }
         "model-check" => models::run(args, paths),
-        "run" | "test" | "serve-web" | "serve-machine" | "watch" | "own" | "synth" | "studio" | "ui" | "serve"
+        "serve-web" | "serve-machine" | "watch" | "own" | "synth" | "studio" | "ui" | "serve"
         | "repl" | "toolchain" => backend::missing(&format!("run 'tautic {command}'")).or_else(|m: String| fail(1, format!("Error: {m}"))),
         other => {
             eprintln!("Unknown command '{other}'");
@@ -121,6 +125,74 @@ fn run(command: &str, args: &Args, stdlib: Option<&Path>) -> Exit {
             Err(1)
         }
     }
+}
+
+fn run_program(args: &Args, stdlib: Option<&Path>) -> Exit {
+    const USAGE: &str = "Usage: tautic run [file.taut|project] [--strict] [--total] [-- args...]";
+    let (args, given) = match args.0.iter().position(|a| a == "--") {
+        Some(at) => (Args(args.0[..at].to_vec()), args.0[at + 1..].to_vec()),
+        None => (Args(args.0.clone()), vec![]),
+    };
+    if args.0.iter().any(|a| a == "--help" || a == "-h") {
+        say!("{USAGE}");
+        return Ok(());
+    }
+    if args.0.iter().any(|a| a.starts_with('-') && !["--strict", "--classical", "--total"].contains(&&**a)) {
+        return fail(2, USAGE);
+    }
+    let program = program(&args, &args.plain(&[]), stdlib)?;
+    let checked = with_program(Input::new(&program.file, &program.paths), |e, result| {
+        let text = std::fs::read_to_string(&program.file).ok();
+        result.map_err(|errors| errors[0].human(text.as_deref()))?;
+        let facts = Facts::of(e, program.policy.strict, program.policy.classical);
+        if !facts.rejected.is_empty() {
+            let file = program.file.display();
+            return Err(format!("Strict run rejected: '{file}' uses axiom(s): {}", facts.rejected.join(", ")));
+        }
+        if program.policy.total && !facts.partial.is_empty() {
+            return Err(format!("Total run rejected: partial definitions: {}", facts.partial.join(", ")));
+        }
+        let runnable = run::Runnable::of(e)?;
+        if !facts.axioms.is_empty() {
+            backend::erasable(e)?;
+        }
+        Ok(runnable)
+    });
+    let runnable = checked.or_else(|e| fail(1, e))?;
+    tautic_runtime::start();
+    let result = runnable.run(&run::Live { args: given }, u64::MAX);
+    let code = tautic_runtime::end();
+    match result {
+        Err(e) => fail(1, e),
+        Ok(()) if code != 0 => Err(code),
+        Ok(()) => Ok(()),
+    }
+}
+
+fn run_tests(args: &Args, stdlib: Option<&Path>) -> Exit {
+    let json = args.has("--json");
+    if args.0.iter().any(|a| a.starts_with('-') && !["--strict", "--classical", "--total", "--json"].contains(&&**a)) {
+        const USAGE: &str = "Usage: tautic test [file.taut|project] [--strict] [--total] [--json]";
+        if args.has("--help") {
+            say!("{USAGE}");
+            return Ok(());
+        }
+        return fail_as(json, 2, USAGE);
+    }
+    let program = program(args, &args.plain(&[]), stdlib)?;
+    let tests = scenarios::run(&program).or_else(|e| fail_as(json, 1, &e))?;
+    let passed = tests.iter().filter(|t| t.errors.is_empty()).count();
+    let ok = passed == tests.len();
+    if json {
+        say!("{}", obj! { "ok": ok, "tests": tests.iter().map(scenarios::Outcome::json).collect::<Json>() }.pretty());
+    } else {
+        for test in &tests {
+            say!("{} {}", if test.errors.is_empty() { "[PASS]" } else { "[FAIL]" }, test.name);
+            test.errors.iter().for_each(|e| say!("  {e}"));
+        }
+        say!("{passed}/{} passed", tests.len());
+    }
+    if ok { Ok(()) } else { Err(1) }
 }
 
 /// The first argument, which has to be there.

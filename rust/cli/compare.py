@@ -5,7 +5,7 @@
 
 It needs `bin/tautic` and `cargo build --release`.
 """
-import concurrent.futures
+import json, concurrent.futures
 import difflib
 import hashlib
 import os
@@ -68,6 +68,25 @@ FILES = {
     "empty/tautic.toml": "",
     "dependency/tautic.toml": "[dependencies]\nutil = { path = \"../project\" }\n",
     "dependency/src/Main.taut": "import Prelude.*\nimport util.Util.*\nexport def x: BigInt = { one }\n",
+    "Talk.taut": """import Prelude.*
+import AppIO.*
+def main: AppIO[Unit] = {
+  do {
+    val line <- readLine
+    val _ <- printLine("hi")
+    val _ <- writeText("r", "2")
+    printLine("end")
+  }
+}
+""",
+    "Talk.test.json": json.dumps([
+        {"name": "good", "stdout": "hi\nend\n", "expectFiles": {"r": "2"}},
+        {"name": "bad", "stdout": "ho\n", "stderr": "x", "exitCode": 3, "files": {"q": "1"}, "expectFiles": {"r": "3"},
+         "clients": [{"sends": "a", "receives": "b"}], "requests": [{"path": "/x"}],
+         "peers": [{"host": "h", "port": 1, "sends": "", "receives": "z"}], "expectCommands": [["a"]]},
+        {"name": "rows", "stdout": "", "databases": {"d.db": "create table t(a, b, c, d); insert into t values (1, 2.5, 'x', x'00ff'), (null, 9007199254740993, '', '')"},
+         "expectRows": [{"database": "d.db", "query": q, "rows": [[1, 2.5, "x", "x'00ff'"]]} for q in ["select * from t", "select 1; select 2", "nonsense", "attach 'x' as y"]]},
+        {"name": "wrong", "stdout": "", "databases": {"d.db": "bad sql"}}]),
     "wrong/tautic.toml": "[dependencies]\nUtil = 3\n",
     "wrong/src/A.taut": "import Prelude.*\nimport util.Util.*\n",
 }
@@ -102,6 +121,11 @@ COMMANDS = [
         "Machine.taut --mode step --predicate same", "Machine.taut --mode step", "Machine.taut --mode step --predicate same --depth 0",
         "Machine.taut --exhaustive --max-states x", "Machine.taut --mode safety --depth -1", "Machine.taut --exhaustive --wrong", "Two.taut --exhaustive",
         "Machine.taut a b --exhaustive", "examples/VerifiedQuota.taut", "examples/ScopeLifecycle.taut --exhaustive"]],
+    "run", "run nowhere.taut", "run Good.taut", "run Two.taut", "run Talk.taut a b", "run Talk.taut -- a b", "run examples/VerifiedPayroll.taut",
+    "run src/test/resources/BackendParity.taut", "run src/test/resources/HostRequests.taut", "run src/test/resources/Patterns.taut",
+    "run examples/ParallelEffects.taut", "run src/test/resources/Floats.taut",
+    *[f"test {t}{json}" for json in ["", " --json"] for t in ["", "Good.taut", "Talk.taut", "Talk.taut --total", "examples/StockCheck.taut", "examples/sales-server"]],
+    "test --help", "test --wrong", "test Talk.taut --strict",
     "compile --backend jar", "compile --backend jar --json", "compile --out", "compile --fast", "compile nowhere.taut", "compile empty", "compile empty --json", "compile a b",
 ]
 
@@ -192,7 +216,7 @@ def main():
     global VERSION
     VERSION = version()
     os.makedirs(CACHE, exist_ok=True)
-    commands = [c for c in COMMANDS if not sys.argv[1:] or sys.argv[1] in c]
+    commands = [c for c in COMMANDS if not sys.argv[1:] or any(word in c for word in sys.argv[1:])]
     waiting = {c: part for part, all in WAITING.items() for c in all}
     different = 0
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:

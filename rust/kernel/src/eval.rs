@@ -61,7 +61,7 @@ pub struct Cell {
     pub c: u32,
 }
 
-const NONE: u32 = u32::MAX;
+pub(crate) const NONE: u32 = u32::MAX;
 /// How many steps one judgment may take.
 const STEPS: u32 = 2_000_000;
 /// How many values one question may use. They take 16 bytes each.
@@ -71,21 +71,23 @@ const MAX_VALUES: usize = 1 << 27;
 const KEEP: usize = 1 << 18;
 
 pub struct Heap {
-    cells: Vec<Cell>,
+    pub(crate) cells: Vec<Cell>,
     /// Arguments of constructors and operations, and eliminators of neutral values.
-    args: Vec<u32>,
+    pub(crate) args: Vec<u32>,
     /// For each scope the value and type of its innermost variable, and the scope around it.
-    scopes: Vec<(Val, Val, Scope)>,
+    pub(crate) scopes: Vec<(Val, Val, Scope)>,
     /// Arguments of the calls that are being computed.
     pub stack: Vec<Val>,
     /// The values of closed terms by term number, if the first part is the current question.
     closed: Vec<(u32, Val)>,
     pub types: Vec<(u32, Val)>,
-    question: u32,
+    pub(crate) question: u32,
     /// The version of the declarations for which the values hold.
     version: u64,
     pub steps: u32,
     stack_end: usize,
+    /// Whether the last computation that was stopped used up the stack.
+    pub too_deep: bool,
 }
 
 /// An address in the current stack frame. Stacks grow towards smaller addresses.
@@ -109,6 +111,7 @@ impl Heap {
             version: 0,
             steps: STEPS,
             stack_end,
+            too_deep: false,
         }
     }
 
@@ -261,6 +264,7 @@ impl Kernel {
         self.heap.steps -= 1;
         if self.heap.steps == 0 || stack_position() < self.heap.stack_end || self.heap.cells.len() > MAX_VALUES {
             self.heap.steps = 1;
+            self.heap.too_deep = stack_position() < self.heap.stack_end;
             return fail("K099", "Normalization step limit exceeded");
         }
         Ok(())
@@ -312,7 +316,7 @@ impl Kernel {
 
     /// Follow `v` to its computed value if there is one.
     #[inline]
-    fn follow(&self, v: Val) -> Val {
+    pub(crate) fn follow(&self, v: Val) -> Val {
         let c = self.heap.cell(v);
         if c.tag == V::Done { Val(c.a) } else { v }
     }
@@ -531,6 +535,11 @@ impl Kernel {
                             let before: Vec<Val> = self.heap.args(c).collect();
                             self.heap.stack.splice(base..next, before);
                             next = base;
+                            if let Some(v) = self.native(c.a, base, arity)? {
+                                next += arity;
+                                f = v;
+                                continue;
+                            }
                             f = self.eval_closed(body)?;
                             continue;
                         }
@@ -611,12 +620,12 @@ impl Kernel {
         Ok(true)
     }
 
-    fn bool(&mut self, b: bool) -> Val {
+    pub(crate) fn bool(&mut self, b: bool) -> Val {
         let k = self.known;
         self.heap.put(V::Ctor, 0, k.bool_, if b { k.true_ } else { k.false_ }, 0)
     }
 
-    fn int(&mut self, n: &BigInt) -> Val {
+    pub(crate) fn int(&mut self, n: &BigInt) -> Val {
         let (tag, a, b) = self.terms.int_words(n);
         self.heap.put(if tag == Tag::Int { V::Int } else { V::BigInt }, 0, a, b, 0)
     }
@@ -625,12 +634,12 @@ impl Kernel {
         self.heap.put(V::Int, 0, n as u32, (n >> 32) as u32, 0)
     }
 
-    fn string(&mut self, s: &str) -> Val {
+    pub(crate) fn string(&mut self, s: &str) -> Val {
         let id = self.names.id(s);
         self.heap.put(V::Str, 0, id, 0, 0)
     }
 
-    fn big(&self, c: Cell) -> BigInt {
+    pub(crate) fn big(&self, c: Cell) -> BigInt {
         if c.tag == V::BigInt { self.terms.big(c.a).clone() } else { small(c.a, c.b).into() }
     }
 
