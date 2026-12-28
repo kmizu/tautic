@@ -110,8 +110,4 @@ class PrivateTasksSuite extends FunSuite {
   test("private tasks keeps users apart, also after a restart and with https") {
     check(out => List(LlvmCompiler.compile(program, paths, out, Erasure.ExtractionOptions(), List("-DTAUT_CHECK")).fold(e => fail(e), _.outputPath.toString)))
   }
-
-  test("private tasks works in a JAR") {
-    check(out => List("java", "-jar", NativeCompiler.compile(program, paths, out, CompileBackend.Jvm).fold(e => fail(e), _.outputPath.toString)))
-  }
 }

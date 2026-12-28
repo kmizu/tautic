@@ -6,13 +6,12 @@ import subprocess
 import tempfile
 
 parser = argparse.ArgumentParser()
-parser.add_argument("artifact", type=Path, help="JAR or native ParallelCommit executable")
+parser.add_argument("artifact", type=Path, help="ParallelCommit executable")
 parser.add_argument("--runs", type=int, default=20)
 args = parser.parse_args()
 if args.runs < 1:
     parser.error("--runs must be positive")
-program = str(args.artifact.resolve())
-command = ["java", "-jar", program] if program.endswith(".jar") else [program]
+command = [str(args.artifact.resolve())]
 wins = Counter()
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp) / "state"

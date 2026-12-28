@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Calls of C functions for {@code tautic run} and compiled JARs. {@code foreign.c} does the same in native programs,
+ * Calls of C functions for {@code tautic run}. {@code foreign.c} does the same in native programs,
  * and {@code Foreign.scala} explains the signatures.
  */
 final class ForeignCalls {

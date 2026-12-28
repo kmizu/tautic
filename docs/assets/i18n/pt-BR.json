@@ -45,7 +45,7 @@
     "trackBeginnerTitle": "01 Tour para iniciantes (15 min)",
     "trackBeginnerDesc": "Escreva funções, registros, propriedades com = verify, contratos @ground e uma máquina PiggyBank que responde por HTTP.",
     "trackEffectsWebTitle": "18 Compilação nativa, verificação de modelos e SInt16/32/64",
-    "trackEffectsWebDesc": "Compilação direta com tautic compile (C11 / JAR do JDK 25), #model_check BFS embutido, inteiros de tamanho fixo e Math/Set/Csv/Cli.",
+    "trackEffectsWebDesc": "Compilação direta com tautic compile (nativo / WebAssembly), #model_check BFS embutido, inteiros de tamanho fixo e Math/Set/Csv/Cli.",
     "trackAiTitle": "15 Verificação nativa para IA",
     "trackAiDesc": "Busca de contraexemplos (E090), detecção de especificações vazias com #refute, tautic synth --write, serve-machine e JSON-RPC.",
     "homeQuickStartTitle": "Início rápido",

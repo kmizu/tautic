@@ -1,12 +1,14 @@
 package tautic.extract
 
-import java.nio.file.{Files, Paths}
+import java.nio.file.Paths
 import munit.FunSuite
+import tautic.backend.{LlvmCompiler, StandaloneBackends}
 import tautic.elab.{ElabEnv, Elaborator}
 
 class ExtractionSuite extends FunSuite {
 
   private val searchPaths = List(Paths.get("."), Paths.get("stdlib"))
+  private val programPaths = List(Paths.get("examples").toAbsolutePath, Paths.get("stdlib").toAbsolutePath)
 
   test("erases every Prop of Sorting.taut") {
     val env = Elaborator
@@ -25,105 +27,39 @@ class ExtractionSuite extends FunSuite {
     assert(extracted.manifest.extractedFunctions.contains("insertionSort"))
     assert(extracted.manifest.extractedFunctions.contains("sortWithLengthProof"))
 
-    val scalaCode = Scala3Emitter.emit(extracted)
-    // Verify Prop types and properties do NOT appear in extracted Scala 3 code
-    assert(!scalaCode.contains("enum Eq"), "Eq must be erased")
-    assert(!scalaCode.contains("enum Le"), "Le must be erased")
-    assert(!scalaCode.contains("def lengthInsertionSort"), "Properties must be erased")
-    assert(scalaCode.contains("def insertionSort"))
-    assert(scalaCode.contains("enum Nat"))
-    assert(scalaCode.contains("enum List"))
+    val names = Erased.names(extracted)
+    assert(!names.contains("Eq"), "Eq must be erased")
+    assert(!names.contains("Le"), "Le must be erased")
+    assert(!names.contains("lengthInsertionSort"), "Properties must be erased")
+    assert(names.contains("insertionSort"))
+    assert(names.contains("Nat"))
+    assert(names.contains("List"))
 
 
   }
 
-  test("end-to-end: compiles extracted Vec, Tree, and verified Sorting to Scala 3 and executes on JVM") {
-    val combinedSource =
-      """
-        |import Prelude.*
+  test("Vec, Tree and the verified sorting compile and run") {
+    assume(LlvmCompiler.clang.isRight, "requires clang")
+    val program =
+      """import Prelude.*
         |import Nat.*
         |import List.*
+        |import String.*
         |import Vec.*
         |import Tree.*
         |import Sorting.*
-      """.stripMargin
-
-    val env = Elaborator
-      .checkSource("CombinedApp.taut", combinedSource, ElabEnv(searchPaths = searchPaths))
-      .fold(d => fail(d.formatHuman()), identity)
-
-    val extracted = Erasure
-      .extract(env, Erasure.ExtractionOptions(moduleName = "VerifiedSuite", requireAxiomFree = true))
-      .fold(err => fail(err), identity)
-
-    val scalaCode = Scala3Emitter.emit(extracted)
-
-    // Append a verification driver running extracted add, mul, vecHead, tree mirror/flatten, and sortVerified!
-    val driverCode =
-      s"""$scalaCode
-         |
-         |object ExtractionRunner {
-         |  import VerifiedSuite.*
-         |
-         |  def toNat(n: Int): Nat = if (n <= 0) Nat.Zero else Nat.Succ(toNat(n - 1))
-         |  def fromNat(n: Nat): Int = n match {
-         |    case Nat.Zero => 0
-         |    case Nat.Succ(p) => 1 + fromNat(p)
-         |  }
-         |  def toList(xs: scala.List[Int]): List[Nat] =
-         |    xs.foldRight[List[Nat]](List.Nil[Nat]())((x, acc) => List.Cons[Nat](toNat(x), acc))
-         |  def fromList(xs: List[Nat]): scala.List[Int] = xs match {
-         |    case List.Nil() => scala.Nil
-         |    case List.Cons(h, t) => fromNat(h) :: fromList(t)
-         |  }
-         |
-         |  def main(args: Array[String]): scala.Unit = {
-         |    val sum = fromNat(add(toNat(7), toNat(5)))
-         |    val prod = fromNat(mul(toNat(4), toNat(6)))
-         |    val sorted = fromList(insertionSort(toList(scala.List(4, 1, 3, 0, 2))))
-         |    val verifiedRes = sortVerified(toList(scala.List(5, 2, 4, 1, 3))) match {
-         |      case Subset.Mk(v) => fromList(v)
-         |    }
-         |    val vec = Vec.Cons[Nat](toNat(1), toNat(42), Vec.Cons[Nat](toNat(0), toNat(99), Vec.Nil[Nat]()))
-         |    val vHead = fromNat(vecHead[Nat](toNat(1), vec))
-         |    val tree = Tree.Node[Nat](Tree.Node[Nat](Tree.Leaf[Nat](), toNat(1), Tree.Leaf[Nat]()), toNat(2), Tree.Node[Nat](Tree.Leaf[Nat](), toNat(3), Tree.Leaf[Nat]()))
-         |    val mirroredFlat = fromList(flatten[Nat](mirror[Nat](tree)))
-         |    println(s"sum=$$sum;prod=$$prod;sorted=$${sorted.mkString(",")};verified=$${verifiedRes.mkString(",")};vHead=$$vHead;tree=$${mirroredFlat.mkString(",")}")
-         |  }
-         |}
-         |""".stripMargin
-
-    val tempDir = Files.createTempDirectory("tautic-extract-test")
-    val srcFile = tempDir.resolve("VerifiedSuite.scala")
-    val outClasses = tempDir.resolve("classes")
-    Files.createDirectories(outClasses)
-    Files.writeString(srcFile, driverCode)
-
-    val testClasspath = System.getProperty("java.class.path")
-    val compileProc = new ProcessBuilder(
-      "java", "-cp", testClasspath, "dotty.tools.dotc.Main",
-      "-classpath", testClasspath,
-      "-d", outClasses.toString,
-      srcFile.toString
-    ).redirectErrorStream(true).start()
-    val compileOut = new String(compileProc.getInputStream.readAllBytes())
-    val compileCode = compileProc.waitFor()
-    assertEquals(compileCode, 0, s"Extracted Scala 3 code failed to compile!\nCode:\n$driverCode\nCompiler output:\n$compileOut")
-
-    val runCp = s"${outClasses.toString}${java.io.File.pathSeparator}$testClasspath"
-    val runProc = new ProcessBuilder("java", "-cp", runCp, "ExtractionRunner")
-      .redirectErrorStream(true)
-      .start()
-    val runOut = new String(runProc.getInputStream.readAllBytes()).trim
-    val runCode = runProc.waitFor()
-    assertEquals(runCode, 0, s"Extracted JVM execution failed:\n$runOut")
-    assert(
-      runOut.contains("sum=12;prod=24;sorted=0,1,2,3,4;verified=1,2,3,4,5;vHead=42;tree=3,2,1"),
-      s"Unexpected runtime output: $runOut"
-    )
+        |def shown(own items: List[Nat]): String = { strJoin(",", items.map { n => bigIntToString(natToBigInt(n)) }) }
+        |def main: String = {
+        |  val sorted = insertionSort([4, 1, 3, 0, 2])
+        |  val verified = sortVerified([5, 2, 4, 1, 3]) match { case Subset.Mk(v, _) => v }
+        |  val vec: Vec[Nat](2) = Vec.Cons(1, 42, Vec.Cons(0, 99, Vec.Nil))
+        |  val tree = Tree.Node(Tree.Node(Tree.Leaf, 1, Tree.Leaf), 2, Tree.Node(Tree.Leaf, 3, Tree.Leaf))
+        |  s"sum=${add(7, 5)};prod=${mul(4, 6)};sorted=${shown(sorted)};verified=${shown(verified)};vHead=${vecHead(1, vec)};tree=${shown(flatten(mirror(tree)))}"
+        |}""".stripMargin
+    assertEquals(StandaloneBackends.output(program, programPaths), "sum=12;prod=24;sorted=0,1,2,3,4;verified=1,2,3,4,5;vHead=42;tree=3,2,1")
   }
 
-  test("end-to-end: extracts mutual recursion, well-founded divNat/gcd/quickSort (Acc erased), and partial collatzSteps to Scala 3 and executes on JVM") {
+  test("end-to-end: extracts mutual recursion, well-founded divNat/gcd/quickSort (Acc erased), and partial collatzSteps and runs") {
     val env = Elaborator
       .checkFile(Paths.get("examples", "AdvancedRecursion.taut"), ElabEnv(searchPaths = searchPaths))
       .fold(d => fail(d.formatHuman()), identity)
@@ -142,83 +78,31 @@ class ExtractionSuite extends FunSuite {
     assert(!extracted.manifest.isTotal)
     assert(extracted.manifest.erasedPropositions.contains("Acc"))
 
-    val scalaCode = Scala3Emitter.emit(extracted)
-    assert(!scalaCode.contains("enum Acc"), "Acc must be completely erased")
-    assert(!scalaCode.contains("def natWf"), "natWf must be completely erased")
-    assert(!scalaCode.contains("_wfCurMeasure"), "Dead Acc index let-bindings must be eliminated")
-    assert(scalaCode.contains("def quickSort"))
-    assert(scalaCode.contains("def gcd"))
-    assert(scalaCode.contains("def isEven"))
-    assert(scalaCode.contains("def collatzSteps"))
+    val code = Erased.text(extracted)
+    val names = Erased.names(extracted)
+    assert(!names.contains("Acc"), "Acc must be completely erased")
+    assert(!names.contains("natWf"), "natWf must be completely erased")
+    assert(!code.contains("_wfCurMeasure"), "Dead Acc index let-bindings must be eliminated")
+    assert(names.contains("quickSort"))
+    assert(names.contains("gcd"))
+    assert(names.contains("isEven"))
+    assert(names.contains("collatzSteps"))
 
-
-    val driverCode =
-      s"""$scalaCode
-         |
-         |object AdvancedRunner {
-         |  import ExtractedAdvanced.*
-         |
-         |  def toNat(n: Int): Nat = if (n <= 0) Nat.Zero else Nat.Succ(toNat(n - 1))
-         |  def fromNat(n: Nat): Int = n match {
-         |    case Nat.Zero => 0
-         |    case Nat.Succ(p) => 1 + fromNat(p)
-         |  }
-         |  def fromBool(b: Bool): Boolean = b match {
-         |    case Bool.True => true
-         |    case Bool.False => false
-         |  }
-         |  def toList(xs: scala.List[Int]): List[Nat] =
-         |    xs.foldRight[List[Nat]](List.Nil[Nat]())((x, acc) => List.Cons[Nat](toNat(x), acc))
-         |  def fromList(xs: List[Nat]): scala.List[Int] = xs match {
-         |    case List.Nil() => scala.Nil
-         |    case List.Cons(h, t) => fromNat(h) :: fromList(t)
-         |  }
-         |
-         |  def main(args: Array[String]): scala.Unit = {
-         |    val ev = fromBool(isEven(toNat(10)))
-         |    val od = fromBool(isOdd(toNat(11)))
-         |    val d = fromNat(divNat(toNat(17), toNat(5)))
-         |    val m = fromNat(modNat(toNat(17), toNat(5)))
-         |    val g = fromNat(gcd(toNat(48), toNat(18)))
-         |    val qs = fromList(quickSort(toList(scala.List(5, 1, 4, 2, 3))))
-         |    val lg = fromNat(log2Floor(toNat(16)))
-         |    val col = fromNat(collatzSteps(toNat(6)))
-         |    println(s"ev=$$ev;od=$$od;d=$$d;m=$$m;g=$$g;qs=$${qs.mkString(",")};lg=$$lg;col=$$col")
-         |  }
-         |}
-         |""".stripMargin
-
-    val tempDir = Files.createTempDirectory("tautic-advanced-extract")
-    val srcFile = tempDir.resolve("ExtractedAdvanced.scala")
-    val outClasses = tempDir.resolve("classes")
-    Files.createDirectories(outClasses)
-    Files.writeString(srcFile, driverCode)
-
-    val testClasspath = System.getProperty("java.class.path")
-    val compileProc = new ProcessBuilder(
-      "java", "-cp", testClasspath, "dotty.tools.dotc.Main",
-      "-classpath", testClasspath,
-      "-d", outClasses.toString,
-      srcFile.toString
-    ).redirectErrorStream(true).start()
-    val compileOut = new String(compileProc.getInputStream.readAllBytes())
-    val compileCode = compileProc.waitFor()
-    assertEquals(compileCode, 0, s"Extracted Advanced Scala 3 failed to compile!\nCode:\n$driverCode\nOutput:\n$compileOut")
-
-    val runCp = s"${outClasses.toString}${java.io.File.pathSeparator}$testClasspath"
-    val runProc = new ProcessBuilder("java", "-cp", runCp, "AdvancedRunner")
-      .redirectErrorStream(true)
-      .start()
-    val runOut = new String(runProc.getInputStream.readAllBytes()).trim
-    val runCode = runProc.waitFor()
-    assertEquals(runCode, 0, s"Extracted Advanced JVM execution failed:\n$runOut")
-    assert(
-      runOut.contains("ev=true;od=true;d=3;m=2;g=6;qs=1,2,3,4,5;lg=4;col=8"),
-      s"Unexpected runtime output: $runOut"
-    )
+    assume(LlvmCompiler.clang.isRight, "requires clang")
+    val program =
+      """import Prelude.*
+        |import Nat.*
+        |import List.*
+        |import String.*
+        |import AdvancedRecursion.*
+        |def shown(own items: List[Nat]): String = { strJoin(",", items.map { n => bigIntToString(natToBigInt(n)) }) }
+        |partial def main: String = {
+        |  s"ev=${isEven(10)};od=${isOdd(11)};d=${divNat(17, 5)};m=${modNat(17, 5)};g=${gcd(48, 18)};qs=${shown(quickSort([5, 1, 4, 2, 3]))};lg=${log2Floor(16)};col=${collatzSteps(6)}"
+        |}""".stripMargin
+    assertEquals(StandaloneBackends.output(program, programPaths), "ev=true;od=true;d=3;m=2;g=6;qs=1,2,3,4,5;lg=4;col=8")
   }
 
-  test("extracts VerifiedIO and executes real-runtime IO interpreter on JVM") {
+  test("extracts VerifiedIO and runs it with an interpreter") {
     val env = Elaborator
       .checkFile(Paths.get("examples/VerifiedIO.taut"), ElabEnv(searchPaths = searchPaths))
       .fold(d => fail(d.formatHuman()), identity)
@@ -237,133 +121,57 @@ class ExtractionSuite extends FunSuite {
     assert(extracted.manifest.verifiedProperties.contains("readSortAndPrintOutputIsVerified"))
     assert(extracted.manifest.verifiedProperties.contains("withdrawSafeSuccessSpec"))
 
-    val scalaCode = Scala3Emitter.emit(extracted)
+    val code = Erased.text(extracted)
+    val names = Erased.names(extracted)
 
     // Complete erasure of all IO proof specifications (HoareIO, IOEquiv, Sorted, properties)
-    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "C" -> tautic.backend.CNativeEmitter.emit(extracted))) {
-      assert(!code.contains("HoareIO"), s"$lang must erase HoareIO")
-      assert(!code.contains("IOEquiv"), s"$lang must erase IOEquiv")
-      assert(!code.contains("def Sorted") && !code.contains("function Sorted") && !code.contains("Sorted ::"), s"$lang must erase Sorted")
-      assert(!code.contains("depositWithCapPreservesInvariant"), s"$lang must erase Hoare invariant property")
-      assert(!code.contains("readSortAndPrintOutputIsVerified"), s"$lang must erase IO sorting property")
-      assert(!code.contains("withdrawSafeSuccessSpec"), s"$lang must erase withdraw spec property")
-    }
+    assert(!code.contains("HoareIO"), "must erase HoareIO")
+    assert(!code.contains("IOEquiv"), "must erase IOEquiv")
+    assert(!names.contains("Sorted"), "must erase Sorted")
+    assert(!code.contains("depositWithCapPreservesInvariant"), "must erase Hoare invariant property")
+    assert(!code.contains("readSortAndPrintOutputIsVerified"), "must erase IO sorting property")
+    assert(!code.contains("withdrawSafeSuccessSpec"), "must erase withdraw spec property")
 
-    assert(scalaCode.contains("enum IO[Result]"))
-    assert(scalaCode.contains("enum Eff[Req, Resp, Result]"))
+    assert(names.contains("IO"))
+    assert(names.contains("Eff"))
 
-    // Compile extracted Scala 3 code + a tiny real-world IO runtime interpreter and run on JVM!
-    val driverCode =
-      s"""$scalaCode
-         |
-         |object RealIORunner {
-         |  import ExtractedVerifiedIO.*
-         |
-         |  def toNat(n: Int): Nat = if (n <= 0) Nat.Zero else Nat.Succ(toNat(n - 1))
-         |  def fromNat(n: Nat): Int = n match {
-         |    case Nat.Zero => 0
-         |    case Nat.Succ(p) => 1 + fromNat(p)
-         |  }
-         |  def fromBool(b: Bool): Boolean = b match {
-         |    case Bool.True => true
-         |    case Bool.False => false
-         |  }
-         |  def fromList(xs: List[Nat]): scala.List[Int] = xs match {
-         |    case List.Nil() => scala.Nil
-         |    case List.Cons(h, t) => fromNat(h) :: fromList(t)
-         |  }
-         |
-         |  /**
-         |   * Real-world imperative runtime interpreter for Tautic's verified `IO[A]` effect tree.
-         |   * Connects pure verified programs to real input streams, output sinks, and mutable state.
-         |   */
-         |  def runRealIO[A](
-         |    prog: IO[A],
-         |    stdin: Iterator[Int],
-         |    stdout: scala.collection.mutable.ListBuffer[Int],
-         |    getStore: () => Int,
-         |    putStore: Int => scala.Unit
-         |  ): A = {
-         |    var cur: IO[A] = prog
-         |    while (true) {
-         |      cur match {
-         |        case IO.Pure(v) => return v
-         |        case IO.PrintNat(v, next) =>
-         |          stdout += fromNat(v)
-         |          cur = next
-         |        case IO.ReadNat(k) =>
-         |          val nextIn = if (stdin.hasNext) stdin.next() else 0
-         |          cur = k(toNat(nextIn))
-         |        case IO.GetState(k) =>
-         |          cur = k(toNat(getStore()))
-         |        case IO.PutState(s, next) =>
-         |          putStore(fromNat(s))
-         |          cur = next
-         |      }
-         |    }
-         |    throw new AssertionError("unreachable")
-         |  }
-         |
-         |  def main(args: Array[String]): scala.Unit = {
-         |    // 1. Interactive adder
-         |    val out1 = scala.collection.mutable.ListBuffer.empty[Int]
-         |    var st1 = 5
-         |    val sumRes = fromNat(runRealIO(readAndPrintSum, Iterator(10, 32, 99), out1, () => st1, s => st1 = s))
-         |
-         |    // 2. Bank account safe withdraw (success + rejection)
-         |    val out2 = scala.collection.mutable.ListBuffer.empty[Int]
-         |    var balance = 50
-         |    val w1 = fromBool(runRealIO(withdrawSafe(toNat(18)), Iterator.empty, out2, () => balance, s => balance = s))
-         |    val w2 = fromBool(runRealIO(withdrawSafe(toNat(40)), Iterator.empty, out2, () => balance, s => balance = s))
-         |
-         |    // 3. Capped deposit (accepted + rejected at cap=50)
-         |    val out3 = scala.collection.mutable.ListBuffer.empty[Int]
-         |    val d1 = fromBool(runRealIO(depositWithCap(toNat(50)), Iterator(10), out3, () => balance, s => balance = s))
-         |    val d2 = fromBool(runRealIO(depositWithCap(toNat(50)), Iterator(20), out3, () => balance, s => balance = s))
-         |
-         |    // 4. Verified IO sorting pipeline
-         |    val out4 = scala.collection.mutable.ListBuffer.empty[Int]
-         |    var st4 = 0
-         |    val sortedRes = fromList(runRealIO(readSortAndPrint(toNat(5)), Iterator(4, 1, 5, 2, 3), out4, () => st4, s => st4 = s))
-         |
-         |    println(
-         |      s"sum=$$sumRes/out1=$${out1.mkString(",")};w=$$w1,$$w2/out2=$${out2.mkString(",")};d=$$d1,$$d2/bal=$$balance/out3=$${out3.mkString(",")};sort=$${sortedRes.mkString(",")}/out4=$${out4.mkString(",")}"
-         |    )
-         |  }
-         |}
-         |""".stripMargin
-
-    val tempDir = Files.createTempDirectory("tautic-verified-io")
-    val srcFile = tempDir.resolve("ExtractedVerifiedIO.scala")
-    val outClasses = tempDir.resolve("classes")
-    Files.createDirectories(outClasses)
-    Files.writeString(srcFile, driverCode)
-
-    val testClasspath = System.getProperty("java.class.path")
-    val compileProc = new ProcessBuilder(
-      "java", "-cp", testClasspath, "dotty.tools.dotc.Main",
-      "-classpath", testClasspath,
-      "-d", outClasses.toString,
-      srcFile.toString
-    ).redirectErrorStream(true).start()
-    val compileOut = new String(compileProc.getInputStream.readAllBytes())
-    val compileCode = compileProc.waitFor()
-    assertEquals(compileCode, 0, s"Extracted VerifiedIO Scala 3 failed to compile!\nCode:\n$driverCode\nOutput:\n$compileOut")
-
-    val runCp = s"${outClasses.toString}${java.io.File.pathSeparator}$testClasspath"
-    val runProc = new ProcessBuilder("java", "-cp", runCp, "RealIORunner")
-      .redirectErrorStream(true)
-      .start()
-    val runOut = new String(runProc.getInputStream.readAllBytes()).trim
-    val runCode = runProc.waitFor()
-    assertEquals(runCode, 0, s"Extracted VerifiedIO JVM execution failed:\n$runOut")
-    assert(
-      runOut.contains("sum=42/out1=42;w=true,false/out2=1,0;d=true,false/bal=42/out3=42,42;sort=1,2,3,4,5/out4=1,2,3,4,5"),
-      s"Unexpected real-IO runtime output: $runOut"
-    )
+    assume(LlvmCompiler.clang.isRight, "requires clang")
+    val program =
+      """import Prelude.*
+        |import Nat.*
+        |import List.*
+        |import String.*
+        |import IO.*
+        |import VerifiedIO.*
+        |def number(n: Nat): String = { bigIntToString(natToBigInt(n)) }
+        |def shown(own items: List[Nat]): String = { strJoin(",", items.map(number)) }
+        |def yes(b: Bool): String = { if (b) "true" else "false" }
+        |// Runs the effects against an input, a store and a list of printed numbers.
+        |def drive[A](own prog: IO[A], own input: List[Nat], store: Nat, own printed: List[Nat], show: A => String): String = {
+        |  prog match {
+        |    case IO.Pure(v) => s"${show(v)}/${shown(reverse(printed))}/${store}"
+        |    case IO.PrintNat(v, next) => drive(next, input, store, v :: printed, show)
+        |    case IO.ReadNat(k) => input match {
+        |      case [] => drive(k(0), [], store, printed, show)
+        |      case n :: rest => drive(k(n), rest, store, printed, show)
+        |    }
+        |    case IO.GetState(k) => drive(k(store), input, store, printed, show)
+        |    case IO.PutState(s, next) => drive(next, input, s, printed, show)
+        |  }
+        |}
+        |def main: String = {
+        |  strJoin(";", [
+        |    drive(readAndPrintSum, [10, 32, 99], 5, [], number),
+        |    drive(withdrawSafe(18), [], 50, [], yes),
+        |    drive(withdrawSafe(40), [], 32, [], yes),
+        |    drive(depositWithCap(50), [10], 32, [], yes),
+        |    drive(depositWithCap(50), [20], 42, [], yes),
+        |    drive(readSortAndPrint(5), [4, 1, 5, 2, 3], 0, [], xs => shown(xs.clone))])
+        |}""".stripMargin
+    assertEquals(StandaloneBackends.output(program, programPaths), "42/42/5;true/1/32;false/0/32;true/42/42;false/42/42;1,2,3,4,5/1,2,3,4,5/0")
   }
 
-  test("extracts VerifiedContracts (requires/ensures/assert/refinement/Int/Map) with 0-byte contract erasure and runs on JVM") {
+  test("extracts VerifiedContracts (requires/ensures/assert/refinement/Int/Map) with 0-byte contract erasure and runs") {
     val env = Elaborator
       .checkFile(Paths.get("examples/VerifiedContracts.taut"), ElabEnv(searchPaths = searchPaths))
       .fold(d => fail(d.formatHuman()), identity)
@@ -381,84 +189,40 @@ class ExtractionSuite extends FunSuite {
     assert(extracted.manifest.verifiedProperties.contains("applyDoubleBonus_ensures"))
     assert(extracted.manifest.verifiedProperties.contains("setAccount_ensures"))
 
-    val scalaCode = Scala3Emitter.emit(extracted)
+    val code = Erased.text(extracted)
 
     // Complete 0-byte erasure of all requires params, asserts, and ensures properties
-    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "C" -> tautic.backend.CNativeEmitter.emit(extracted))) {
-      assert(!code.contains("_req_"), s"$lang must erase requires preconditions")
-      assert(!code.contains("_assert_"), s"$lang must erase inline assertions")
-      assert(!code.contains("clamp_ensures"), s"$lang must erase ensures properties")
-      assert(!code.contains("applyDoubleBonus_ensures"), s"$lang must erase ensures properties")
-      assert(!code.contains("setAccount_ensures"), s"$lang must erase ensures properties")
-    }
+    assert(!code.contains("_req_"), "must erase requires preconditions")
+    assert(!code.contains("_assert_"), "must erase inline assertions")
+    assert(!code.contains("clamp_ensures"), "must erase ensures properties")
+    assert(!code.contains("applyDoubleBonus_ensures"), "must erase ensures properties")
+    assert(!code.contains("setAccount_ensures"), "must erase ensures properties")
 
-    assert(scalaCode.contains("def addBonus(score: Nat, bonus: Nat): Nat"), s"addBonus must have clean 2-arg erased signature:\n$scalaCode")
+    val nat = ExtractedType.TInd("Nat", Nil)
+    assertEquals(extracted.defDecls.find(_.name == "addBonus").map(d => (d.valueParams, d.returnType)),
+      Some((List("score" -> nat, "bonus" -> nat), nat)))
 
-    val driverCode =
-      s"""$scalaCode
-         |
-         |object ContractsRunner {
-         |  import ExtractedContracts.*
-         |
-         |  def toNat(n: scala.Int): Nat = if (n <= 0) Nat.Zero else Nat.Succ(toNat(n - 1))
-         |  def fromNat(n: Nat): scala.Int = n match {
-         |    case Nat.Zero => 0
-         |    case Nat.Succ(p) => 1 + fromNat(p)
-         |  }
-         |  def fromInt(i: Int): scala.Int = i match {
-         |    case Int.Pos(m) => fromNat(m)
-         |    case Int.NegSucc(p) => -(fromNat(p) + 1)
-         |  }
-         |  def fromOptNat(o: Option[Nat]): String = o match {
-         |    case Option.None() => "None"
-         |    case Option.Some(v) => s"Some($${fromNat(v)})"
-         |  }
-         |
-         |  def main(args: Array[String]): scala.Unit = {
-         |    val c = fromNat(clamp(toNat(25), toNat(10)))
-         |    val b = fromNat(applyDoubleBonus(toNat(100), toNat(5)))
-         |    val bv = fromNat(boundedValue(toNat(25), toNat(10)) match { case Subset.Mk(v) => v })
-         |    val nd = fromInt(netDelta(toNat(10), toNat(15)))
-         |    val led1 = setAccount(mapEmpty[Nat], toNat(7), toNat(500))
-         |    val g1 = fromOptNat(mapGet[Nat](led1, toNat(7)))
-         |    val led2 = closeAccount(led1, toNat(7))
-         |    val g2 = fromOptNat(mapGet[Nat](led2, toNat(7)))
-         |    println(s"c=$$c;b=$$b;bv=$$bv;nd=$$nd;g1=$$g1;g2=$$g2")
-         |  }
-         |}
-         |""".stripMargin
-
-    val tempDir = Files.createTempDirectory("tautic-verified-contracts")
-    val srcFile = tempDir.resolve("ExtractedContracts.scala")
-    val outClasses = tempDir.resolve("classes")
-    Files.createDirectories(outClasses)
-    Files.writeString(srcFile, driverCode)
-
-    val testClasspath = System.getProperty("java.class.path")
-    val compileProc = new ProcessBuilder(
-      "java", "-cp", testClasspath, "dotty.tools.dotc.Main",
-      "-classpath", testClasspath,
-      "-d", outClasses.toString,
-      srcFile.toString
-    ).redirectErrorStream(true).start()
-    val compileOut = new String(compileProc.getInputStream.readAllBytes())
-    val compileCode = compileProc.waitFor()
-    assertEquals(compileCode, 0, s"Extracted Contracts Scala 3 failed to compile!\nCode:\n$driverCode\nOutput:\n$compileOut")
-
-    val runCp = s"${outClasses.toString}${java.io.File.pathSeparator}$testClasspath"
-    val runProc = new ProcessBuilder("java", "-cp", runCp, "ContractsRunner")
-      .redirectErrorStream(true)
-      .start()
-    val runOut = new String(runProc.getInputStream.readAllBytes()).trim
-    val runCode = runProc.waitFor()
-    assertEquals(runCode, 0, s"Extracted Contracts JVM execution failed:\n$runOut")
-    assert(
-      runOut.contains("c=10;b=106;bv=10;nd=-5;g1=Some(500);g2=None"),
-      s"Unexpected contracts runtime output: $runOut"
-    )
+    assume(LlvmCompiler.clang.isRight, "requires clang")
+    val program =
+      """import Prelude.*
+        |import Nat.*
+        |import Int.*
+        |import Map.*
+        |import String.*
+        |import VerifiedContracts.*
+        |def optional(own n: Option[Nat]): String = { n match { case Option.None => "None" case Option.Some(v) => s"Some(${v})" } }
+        |def main: String = {
+        |  val bounded = boundedValue(25, 10) match { case Subset.Mk(v, _) => v }
+        |  val delta = netDelta(10, 15) match { case Int.Pos(n) => s"${n}" case Int.NegSucc(n) => s"-${Nat.Succ(n)}" }
+        |  val open = setAccount(mapEmpty[Nat], 7, 500)
+        |  val before = optional(mapGet(open, 7))
+        |  val after = optional(mapGet(closeAccount(open, 7), 7))
+        |  s"c=${clamp(25, 10)};b=${applyDoubleBonus(100, 5)};bv=${bounded};nd=${delta};g1=${before};g2=${after}"
+        |}""".stripMargin
+    assertEquals(StandaloneBackends.output(program, programPaths), "c=10;b=106;bv=10;nd=-5;g1=Some(500);g2=None")
   }
 
-  test("extracts VerifiedMachineInt, erases all range proofs, and executes on JVM") {
+  test("extracts VerifiedMachineInt, erases all range proofs, and runs") {
     val env = Elaborator
       .checkFile(Paths.get("examples/VerifiedMachineInt.taut"), ElabEnv(searchPaths = searchPaths))
       .fold(d => fail(d.formatHuman()), identity)
@@ -473,71 +237,28 @@ class ExtractionSuite extends FunSuite {
     assert(extracted.manifest.isAxiomFree)
     assert(extracted.manifest.isTotal)
 
-    val scalaCode = Scala3Emitter.emit(extracted)
+    val code = Erased.text(extracted)
 
     // Complete 0-byte erasure of range invariants, contract proofs, and Farkas certificates
-    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "C" -> tautic.backend.CNativeEmitter.emit(extracted))) {
-      assert(!code.contains("InInt32"), s"$lang must erase InInt32 Prop")
-      assert(!code.contains("InInt64"), s"$lang must erase InInt64 Prop")
-      assert(!code.contains("InUInt32"), s"$lang must erase InUInt32 Prop")
-      assert(!code.contains("_req_"), s"$lang must erase requires precondition proofs")
-      assert(!code.contains("ZFarkas"), s"$lang must erase ZFarkas certificates")
-      assert(!code.contains("signedLinearInequality"), s"$lang must erase verified properties")
-    }
+    assert(!code.contains("InInt32"), "must erase InInt32 Prop")
+    assert(!code.contains("InInt64"), "must erase InInt64 Prop")
+    assert(!code.contains("InUInt32"), "must erase InUInt32 Prop")
+    assert(!code.contains("_req_"), "must erase requires precondition proofs")
+    assert(!code.contains("ZFarkas"), "must erase ZFarkas certificates")
+    assert(!code.contains("signedLinearInequality"), "must erase verified properties")
 
-    assert(scalaCode.contains("final case class Int32(value: scala.BigInt)"), s"Int32 should erase inRange proof field:\n$scalaCode")
+    assertEquals(extracted.dataDecls.find(_.name == "Int32").map(_.constructors.map(_.fields)), Some(List(List("value" -> ExtractedType.TZ))))
 
-    // Compile extracted Scala 3 code and execute on JVM to verify real runtime results!
-    val driverCode =
-      s"""$scalaCode
-         |
-         |object MachineIntRunner {
-         |  import ExtractedMachineInt.*
-         |
-         |  def main(args: Array[String]): scala.Unit = {
-         |    val w = demoWrapMaxPlusOne.value
-         |    val s = demoSaturateMaxPlusTen.value
-         |    val c = demoCheckedOverflow match {
-         |      case Option.None() => "None"
-         |      case Option.Some(v) => s"Some($${v.value})"
-         |    }
-         |    val p = demoAddPrices.value
-         |    val wd = demoWithdraw.value
-         |    val sm = demoSumI32MaxAsI64.value
-         |    val u = demoU32Wrap.value
-         |    val n = demoSafeNarrow.value
-         |    println(s"w=$$w;s=$$s;c=$$c;p=$$p;wd=$$wd;sm=$$sm;u=$$u;n=$$n")
-         |  }
-         |}
-         |""".stripMargin
-
-    val tempDir = Files.createTempDirectory("tautic-verified-machine-int")
-    val srcFile = tempDir.resolve("ExtractedMachineInt.scala")
-    val outClasses = tempDir.resolve("classes")
-    Files.createDirectories(outClasses)
-    Files.writeString(srcFile, driverCode)
-
-    val testClasspath = System.getProperty("java.class.path")
-    val compileProc = new ProcessBuilder(
-      "java", "-cp", testClasspath, "dotty.tools.dotc.Main",
-      "-classpath", testClasspath,
-      "-d", outClasses.toString,
-      srcFile.toString
-    ).redirectErrorStream(true).start()
-    val compileOut = new String(compileProc.getInputStream.readAllBytes())
-    val compileCode = compileProc.waitFor()
-    assertEquals(compileCode, 0, s"Extracted MachineInt Scala 3 failed to compile!\nCode:\n$driverCode\nOutput:\n$compileOut")
-
-    val runCp = s"${outClasses.toString}${java.io.File.pathSeparator}$testClasspath"
-    val runProc = new ProcessBuilder("java", "-cp", runCp, "MachineIntRunner")
-      .redirectErrorStream(true)
-      .start()
-    val runOut = new String(runProc.getInputStream.readAllBytes()).trim
-    val runCode = runProc.waitFor()
-    assertEquals(runCode, 0, s"Extracted MachineInt JVM execution failed:\n$runOut")
-    assert(
-      runOut.contains("w=-2147483648;s=2147483647;c=None;p=1000000;wd=7500000000;sm=4294967294;u=0;n=42"),
-      s"Unexpected MachineInt runtime output: $runOut"
-    )
+    assume(LlvmCompiler.clang.isRight, "requires clang")
+    val program =
+      """import Prelude.*
+        |import String.*
+        |import MachineInt.*
+        |import VerifiedMachineInt.*
+        |def main: String = {
+        |  val checked = demoCheckedOverflow match { case Option.None => "None" case Option.Some(v) => s"Some(${v.value})" }
+        |  s"w=${demoWrapMaxPlusOne.value};s=${demoSaturateMaxPlusTen.value};c=${checked};p=${demoAddPrices.value};wd=${demoWithdraw.value};sm=${demoSumI32MaxAsI64.value};u=${demoU32Wrap.value};n=${demoSafeNarrow.value}"
+        |}""".stripMargin
+    assertEquals(StandaloneBackends.output(program, programPaths), "w=-2147483648;s=2147483647;c=None;p=1000000;wd=7500000000;sm=4294967294;u=0;n=42")
   }
 }

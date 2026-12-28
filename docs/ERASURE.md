@@ -30,7 +30,7 @@ tautic compile examples/BeginnerTour.taut -o build/tour --strict
 ./build/tour
 ```
 
-The result is a native executable, and `--backend` selects WebAssembly, a JAR or C. See [Native Compilation](NATIVE_AND_MODEL_CHECKING.md) for the choices and [Call C functions](C_FUNCTIONS.md) to use existing libraries.
+The result is a native executable, and `--backend wasm` makes WebAssembly instead. See [Native Compilation](NATIVE_AND_MODEL_CHECKING.md) for both and [Call C functions](C_FUNCTIONS.md) to use existing libraries.
 
 - `--strict` stops if any `sorry` or `axiom` is used, directly or through an import.
 - `--total` also stops on any `partial def`.

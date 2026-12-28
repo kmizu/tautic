@@ -1,4 +1,4 @@
-/* Runs other programs. Programs.java does the same for `tautic run` and JAR files. */
+/* Runs other programs. Programs.java does the same for `tautic run`. */
 #ifndef _WIN32
 #include <signal.h>
 #include <sys/wait.h>

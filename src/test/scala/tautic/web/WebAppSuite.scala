@@ -5,7 +5,7 @@ import java.net.http.{HttpClient, HttpRequest, HttpResponse}
 import java.nio.file.Paths
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, Scala3Emitter}
+import tautic.extract.{Erased, Erasure}
 import tautic.runtime.WebServer
 import tautic.tooling.ProjectTooling
 
@@ -80,14 +80,12 @@ class WebAppSuite extends FunSuite {
       .extract(env, Erasure.ExtractionOptions(moduleName = "ExtractedWebApp", requireAxiomFree = true, requireTotal = true))
       .fold(err => fail(err), identity)
 
-    val scalaCode = Scala3Emitter.emit(extracted)
+    val code = Erased.text(extracted)
 
-    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "C" -> tautic.backend.CNativeEmitter.emit(extracted))) {
-      assert(!code.contains("alwaysValidForAllSessions"), s"$lang must erase universal safety proof")
-      assert(!code.contains("neverReturns5xxInAnySession"), s"$lang must erase universal response safety proof")
-      assert(!code.contains("authProtocolUntilVerified"), s"$lang must erase LTL Until proof")
-      assert(!code.contains("taskCreationLivenessEventuallyVerified"), s"$lang must erase LTL Eventually proof")
-    }
-    assert(scalaCode.contains("def handleRequest"))
+    assert(!code.contains("alwaysValidForAllSessions"), "must erase universal safety proof")
+    assert(!code.contains("neverReturns5xxInAnySession"), "must erase universal response safety proof")
+    assert(!code.contains("authProtocolUntilVerified"), "must erase LTL Until proof")
+    assert(!code.contains("taskCreationLivenessEventuallyVerified"), "must erase LTL Eventually proof")
+    assert(Erased.names(extracted).contains("handleRequest"))
   }
 }

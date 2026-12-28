@@ -28,7 +28,7 @@ class StreamAndConcurrencySuite extends FunSuite {
   }
   private def build(dir: Path, source: Path, backend: CompileBackend): List[String] = {
     val path = NativeCompiler.compile(source, paths, dir.resolve("app"), backend).fold(e => fail(e), identity).outputPath
-    if (backend == CompileBackend.Jvm) List("java", "-jar", path.toString) else List(path.toString)
+    List(path.toString)
   }
   private def finish(p: Process): (Int, String, String) = {
     if (!p.waitFor(20, TimeUnit.SECONDS)) {
@@ -70,7 +70,7 @@ class StreamAndConcurrencySuite extends FunSuite {
     }
   }
 
-  test("three runners fold 100000 rows, reject a bad row without partial output and handle EOF") {
+  test("the evaluator and native code fold 100000 rows, reject a bad row without partial output and handle EOF") {
     workspace { dir =>
       val data = dir.resolve("input")
       val env = checked(sum)
@@ -110,10 +110,10 @@ class StreamAndConcurrencySuite extends FunSuite {
 
   test("stale snapshots retry once across processes and leave a reusable lock") {
     workspace { dir =>
-      val jvm = build(dir, counter, CompileBackend.Jvm)
-      val native = StandaloneBackends.native.map(build(dir, counter, _))
+      val evaluator = List("java", "-Xss512m", "-cp", sys.props("java.class.path"), "tautic.Main", "run", counter.toString, "--")
+      val native = StandaloneBackends.all.map(build(dir, counter, _))
       val p = dir.resolve("count")
-      for (cmds <- List(List(jvm, jvm)) ++ native.flatMap(c => List(List(c,c), List(jvm,c)))) {
+      for (cmds <- List(List(evaluator, evaluator)) ++ native.flatMap(c => List(List(c,c), List(evaluator,c)))) {
         Files.writeString(p, "0")
         val procs = cmds.map(cmd => new ProcessBuilder((cmd ++ List(p.toString, "0"))*).start())
         assertEquals(procs.map(finish).sortBy(_._2), List((0, "Committed 1", ""), (0, "Retried 2", "")))

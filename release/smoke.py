@@ -15,6 +15,7 @@ with tempfile.TemporaryDirectory(prefix="Tautic CLI ") as tmp:
     shutil.unpack_archive(archive, tmp)
     os.environ.pop("TAUTIC_STDLIB", None)
     os.environ.pop("CLASSPATH", None)
+    os.environ["TAUTIC_HOME"] = str(Path(tmp) / "home")
     if windows:
         system = [str(Path(os.environ["SystemRoot"]) / "System32")]
     else:
@@ -76,8 +77,15 @@ with tempfile.TemporaryDirectory(prefix="Tautic CLI ") as tmp:
     )
     src = "tautic-" + version + "/examples/Symbols.taut"
     direct = run(cli, "run", src)
-    run(cli, "compile", src, "--backend", "jvm", "-o", "symbols.jar")
-    compiled = run("java", "-jar", "symbols.jar")
+    if not windows:  # Tautic also finds the LLVM installer's directory there.
+        missing = subprocess.run([cli, "compile", src, "-o", "symbols"], cwd=tmp, capture_output=True,
+                                 text=True, encoding="utf8")
+        if missing.returncode != 1 or "tautic toolchain install" not in missing.stdout + missing.stderr:
+            raise RuntimeError(f"unexpected answer without a compiler: {missing}")
+    run(cli, "toolchain", "install")
+    exe = ".exe" if windows else ""
+    run(cli, "compile", src, "-o", "symbols" + exe)
+    compiled = run(str(Path(tmp) / ("symbols" + exe)))
     if direct != "4" or compiled != direct:
         raise RuntimeError((direct, compiled))
 
@@ -107,8 +115,8 @@ with tempfile.TemporaryDirectory(prefix="Tautic CLI ") as tmp:
     if run(cli, "run", str(app), "--", "--stdlib", "unused") != "--stdlib: 5000":
         raise RuntimeError("application arguments were interpreted as CLI flags")
     direct = subprocess.check_output([cli, "run", "--", "Alice"], cwd=app, text=True).strip()
-    run(cli, "compile", str(app), "--backend", "jvm")
-    compiled = run("java", "-jar", str(app / "dist/Main.jar"), "Alice")
+    run(cli, "compile", str(app))
+    compiled = run(str(app / ("dist/Main" + exe)), "Alice")
     if direct != "Alice: 5000" or compiled != direct:
         raise RuntimeError((direct, compiled))
 
@@ -120,7 +128,7 @@ with tempfile.TemporaryDirectory(prefix="Tautic CLI ") as tmp:
         raise RuntimeError("custom project source or default arguments ignored")
     entry = app / "custom source/Main.taut"
     entry.write_text("object Main { partial def main: Nat = { 1 } }", encoding="utf8")
-    for command in ([cli, "run"], [cli, "compile", "--backend", "jvm"]):
+    for command in ([cli, "run"], [cli, "compile"]):
         failure = subprocess.run(command, cwd=app, capture_output=True, text=True, encoding="utf8")
         if failure.returncode != 1 or "partial" not in failure.stderr.lower():
             raise RuntimeError(f"total policy not enforced: {failure}")

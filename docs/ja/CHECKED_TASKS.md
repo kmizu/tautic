@@ -105,12 +105,11 @@ sbt "testOnly tautic.backend.CheckedTasksSuite"
 .\bin\tautic.cmd verify-project . --strict --classical
 ~~~
 
-テストはインタープリタで読み書きの呼び出し回数を確認し、JVM と C コンパイラがある環境のネイティブ版では一時ディレクトリのファイル内容と終了コードを照合する。
+テストはインタープリタで読み書きの呼び出し回数を確認し、clang がある環境ではネイティブのプログラムの一時ディレクトリのファイル内容と終了コードを照合する。
 
-[件数を増やした試験](../../scripts/check_checked_tasks.py)は並行度2で65件すべての内容と結果順を照合する。さらに末尾に先頭と同じ出力先を追加した66件では、終了コード1、競合キー、空の標準出力、出力ファイル0件を確認する。以下は Windows で JDK と C コンパイラが使える環境の例。
+[件数を増やした試験](../../scripts/check_checked_tasks.py)は並行度2で65件すべての内容と結果順を照合する。さらに末尾に先頭と同じ出力先を追加した66件では、終了コード1、競合キー、空の標準出力、出力ファイル0件を確認する。以下は Windows で JDK と clang が使える環境の例。
 
 ~~~powershell
-.\bin\tautic.cmd compile examples\CheckedCopies.taut --strict --backend native -o target\stage18
-.\bin\tautic.cmd compile examples\CheckedCopies.taut --strict --backend jvm -o target\stage18.jar
+.\bin\tautic.cmd compile examples\CheckedCopies.taut --strict -o target\stage18
 python -X utf8 scripts/check_checked_tasks.py
 ~~~

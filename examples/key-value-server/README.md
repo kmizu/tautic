@@ -13,7 +13,7 @@ redis-cli RPUSH queue first second
 redis-cli LRANGE queue 0 -1
 ```
 
-The [installer](../../docs/GETTING_STARTED.md) puts a copy of this folder at `~/.tautic/versions/<version>/examples/key-value-server`. Without a C compiler, `tautic compile` writes `key-value-server.jar`, which needs Java 25. `tautic toolchain install` downloads a compiler, and `tautic run examples/key-value-server -- values.log 6379` starts the server without either.
+The [installer](../../docs/GETTING_STARTED.md) puts a copy of this folder at `~/.tautic/versions/<version>/examples/key-value-server`. `tautic compile` needs clang, and `tautic toolchain install` downloads it. `tautic run examples/key-value-server -- values.log 6379` starts the server without a compiler.
 
 The server accepts only programs on the same computer, and has no passwords.
 

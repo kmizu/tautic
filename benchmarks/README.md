@@ -27,7 +27,7 @@ The first comparison shows the quality of the generated code. The second shows w
 
 Other conditions:
 
-- Compilers run with their normal release settings: `tautic compile --backend llvm`, `go build`, `cargo build --release`. Nothing is tuned for the machine.
+- Compilers run with their normal release settings: `tautic compile`, `go build`, `cargo build --release`. Nothing is tuned for the machine.
 - Tautic's `BigInt` never overflows. Go and Rust use 64-bit integers that wrap around, except in `factorial`, which needs large integers everywhere.
 - The input comes from the command line, so no compiler can compute the result in advance.
 - The languages take turns within each round. The tables show the fastest of ten runs for time, because other programs on the machine can only add to it, and the median for memory. RESULTS.md also gives the ratios for the median time.

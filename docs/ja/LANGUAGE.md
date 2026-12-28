@@ -213,7 +213,7 @@ property sameLists(left: Type, right: Type, same: left === right): List[left] ==
 - `trait` も同じように使える。`Monoid[List[A]]` の `given` は、型のリストもつなげる。
 - `enum`、`case class`、`trait` は、フィールドが収まる最も低い宇宙に属する。`: Type1` のように明示することもできる。
 
-`List^1[BigInt]` と `List[BigInt]` は別の型になる。そのため、`f[A, B](xs: List[A], y: B)` に `List[BigInt]` と、`y` として型を同時に渡すことはできない。公理は、宣言した宇宙でだけ成り立つ。角括弧に入れない型引数に、後の引数の型が依存する関数は、JVM の出力では使えない。例は [Universes.taut](../../examples/Universes.taut)。
+`List^1[BigInt]` と `List[BigInt]` は別の型になる。そのため、`f[A, B](xs: List[A], y: B)` に `List[BigInt]` と、`y` として型を同時に渡すことはできない。公理は、宣言した宇宙でだけ成り立つ。例は [Universes.taut](../../examples/Universes.taut)。
 
 ### 再帰関数（`def`）と性質（`property` / `spec`）
 

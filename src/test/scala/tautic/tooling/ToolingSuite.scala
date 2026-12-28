@@ -131,11 +131,9 @@ class ToolingSuite extends FunSuite {
     assert(report.checkedFiles.head.isAxiomFree)
     assert(report.checkedFiles.head.isTotal)
     assertEquals(report.artifacts.length, 1)
-    // Without a C compiler the program is a JAR.
     val out = report.artifacts.head.outputPath
     assertEquals(out.getParent, tmpDir.resolve("dist"))
-    val command = if (out.toString.endsWith(".jar")) Seq("java", "-jar", out.toString) else Seq(out.toString)
-    assertEquals(scala.sys.process.Process(command :+ "Alice").!!.trim, "Alice: 5000")
+    assertEquals(scala.sys.process.Process(Seq(out.toString, "Alice")).!!.trim, "Alice: 5000")
   }
 
   test("build only verifies a project without a main, and reports a program that cannot be compiled") {

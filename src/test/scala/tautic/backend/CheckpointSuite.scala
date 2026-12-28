@@ -61,14 +61,13 @@ class CheckpointSuite extends FunSuite {
     }
   }
 
-  // Run the same scenarios against the interpreter and fresh JVM/native processes.
+  // Run the same scenarios against the interpreter and fresh native processes.
   private def exercise(backend: Option[CompileBackend]): Unit = inWorkspace { dir =>
     val data = Files.createDirectory(dir.resolve("data"))
     val checkpoint = data.resolve("saved")
     val command = backend.map { kind =>
-      val output = NativeCompiler.compile(source, paths, dir.resolve("checkpoint"), kind, strict = true)
-        .fold(e => fail(e), identity).outputPath.toString
-      if (kind == CompileBackend.Jvm) List("java", "-jar", output) else List(output)
+      List(NativeCompiler.compile(source, paths, dir.resolve("checkpoint"), kind, strict = true)
+        .fold(e => fail(e), identity).outputPath.toString)
     }
     def run(file: Path, args: String*): (Int, String, String) = {
       val argv = file.toString :: args.toList
@@ -120,13 +119,6 @@ class CheckpointSuite extends FunSuite {
 
   test("interpreter resumes a saved checkpoint and preserves old contents on failure") {
     exercise(None)
-  }
-  test("standalone JAR resumes a saved checkpoint and preserves old contents on failure") {
-    exercise(Some(CompileBackend.Jvm))
-  }
-  test("native program resumes a saved checkpoint and preserves old contents on failure") {
-    assume(NativeCompiler.detectCCompiler().isDefined, "requires a C compiler")
-    exercise(Some(CompileBackend.Native))
   }
   test("LLVM program resumes a saved checkpoint and preserves old contents on failure") {
     assume(LlvmCompiler.clang.isRight, "requires clang")

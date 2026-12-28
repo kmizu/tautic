@@ -3,7 +3,7 @@ package tautic.practical
 import java.nio.file.Paths
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, Scala3Emitter}
+import tautic.extract.{Erased, Erasure}
 import tautic.runtime.{Runner, RuntimeHost}
 
 class PracticalVerifSuite extends FunSuite {
@@ -178,9 +178,8 @@ class PracticalVerifSuite extends FunSuite {
     val module = Erasure
       .extract(env, Erasure.ExtractionOptions("VerifiedPayroll", requireAxiomFree = true, requireTotal = true))
       .fold(err => fail(err), identity)
-    val scalaCode = Scala3Emitter.emit(module)
 
-    assert(scalaCode.contains("def processEntry"))
-    assert(!scalaCode.contains("payrollBatchSafe"), "Prop proof payrollBatchSafe must be erased to 0 bytes")
+    assert(Erased.names(module).contains("processEntry"))
+    assert(!Erased.text(module).contains("payrollBatchSafe"), "Prop proof payrollBatchSafe must be erased to 0 bytes")
   }
 }

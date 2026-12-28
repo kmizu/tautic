@@ -45,7 +45,7 @@
     "trackBeginnerTitle": "01 入门之旅（15 分钟）",
     "trackBeginnerDesc": "编写函数、记录、用 = verify 验证的性质、@ground 契约，以及通过 HTTP 运行的 PiggyBank 状态机。",
     "trackEffectsWebTitle": "18 原生编译、模型检查与 SInt16/32/64",
-    "trackEffectsWebDesc": "用 tautic compile 直接编译（C11 / JDK 25 JAR）、内置 BFS #model_check、定宽整数，以及 Math/Set/Csv/Cli。",
+    "trackEffectsWebDesc": "用 tautic compile 直接编译（原生 / WebAssembly）、内置 BFS #model_check、定宽整数，以及 Math/Set/Csv/Cli。",
     "trackAiTitle": "15 AI 原生的验证",
     "trackAiDesc": "反例查找器（E090）、用 #refute 检查规约是否空洞、tautic synth --write、serve-machine 和 JSON-RPC。",
     "homeQuickStartTitle": "快速开始",

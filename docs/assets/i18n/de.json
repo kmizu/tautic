@@ -45,7 +45,7 @@
     "trackBeginnerTitle": "01 Einsteigertour (15 Min.)",
     "trackBeginnerDesc": "Schreiben Sie Funktionen, Datensätze, Eigenschaften mit = verify, @ground-Verträge und einen PiggyBank-Automaten, der über HTTP läuft.",
     "trackEffectsWebTitle": "18 Native Übersetzung, Modellprüfung und SInt16/32/64",
-    "trackEffectsWebDesc": "Direkte Übersetzung mit tautic compile (C11 / JDK-25-JAR), eingebautes BFS-#model_check, Ganzzahlen fester Breite und Math/Set/Csv/Cli.",
+    "trackEffectsWebDesc": "Direkte Übersetzung mit tautic compile (nativ / WebAssembly), eingebautes BFS-#model_check, Ganzzahlen fester Breite und Math/Set/Csv/Cli.",
     "trackAiTitle": "15 Verifikation für KI",
     "trackAiDesc": "Gegenbeispielsuche (E090), Erkennen leerer Spezifikationen mit #refute, tautic synth --write, serve-machine und JSON-RPC.",
     "homeQuickStartTitle": "Schnellstart",

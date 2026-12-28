@@ -123,6 +123,8 @@ class LlvmSuite extends FunSuite {
     outputs(build(file, dir.resolve("app"), narrow = true), expected.result())
   }
 
+  llvm("bytes keep the older values that a program still uses")(compare(resources.resolve("ByteBranches.taut"), _))
+
   llvm("bytes that share or extend their block match their definitions")(compare(resources.resolve("ByteWalk.taut"), _))
 
   llvm("programs with floating point numbers match the evaluator and free every block once") { dir =>
@@ -377,14 +379,11 @@ class LlvmSuite extends FunSuite {
 
   llvm("a function on the stack outlives the last call that uses it")(compare(resources.resolve("LlvmFrames.taut"), _))
 
-  for (backend <- List(CompileBackend.Llvm, CompileBackend.Jvm)) test(s"requests to the system work with $backend") {
-    if (backend == CompileBackend.Llvm) assume(LlvmCompiler.clang.isRight, "requires clang")
+  test("requests to the system work") {
+    assume(LlvmCompiler.clang.isRight, "requires clang")
     withDir { dir =>
       val file = resources.resolve("HostRequests.taut")
-      val out = if (backend == CompileBackend.Llvm) build(file, dir.resolve("app")) else
-        NativeCompiler.compile(file, paths, dir.resolve("app"), backend).fold(e => fail(e), identity).outputPath
-      val command = if (backend == CompileBackend.Jvm) List("java", "-jar", out.toString) else List(out.toString)
-      val builder = new ProcessBuilder((command :+ dir.toString)*)
+      val builder = new ProcessBuilder(build(file, dir.resolve("app")).toString, dir.toString)
       builder.environment().put("TAUTIC_TEST_VALUE", "value")
       builder.redirectError(dir.resolve("errors").toFile)
       val p = builder.start()
@@ -408,19 +407,17 @@ class LlvmSuite extends FunSuite {
     }
   }
 
-  for (backend <- List(CompileBackend.Llvm, CompileBackend.Jvm)) test(s"a file is extended, synced and moved with $backend") {
-    if (backend == CompileBackend.Llvm) assume(LlvmCompiler.clang.isRight, "requires clang")
+  test("a file is extended, synced and moved") {
+    assume(LlvmCompiler.clang.isRight, "requires clang")
     withDir { dir =>
       val file = resources.resolve("FileSteps.taut")
-      val command = if (backend == CompileBackend.Llvm) List(build(file, dir.resolve("app"), checks).toString) else
-        List("java", "-jar", NativeCompiler.compile(file, paths, dir.resolve("app"), backend).fold(e => fail(e), identity).outputPath.toString)
-      val (exit, out) = execute(command :+ dir.toString *)
+      val (exit, out) = execute(build(file, dir.resolve("app"), checks).toString, dir.toString)
       assertEquals(exit, 0, out)
       assertEquals(out.linesIterator.map(_.trim).toList, List("yes yes yes no", "yes yes no yes no no", "none 0,255,10,13"))
     }
   }
 
-  for (backend <- List("the evaluator", "Llvm", "Jvm")) test(s"files of any size are folded line by line with $backend") {
+  for (backend <- List("the evaluator", "Llvm")) test(s"files of any size are folded line by line with $backend") {
     if (backend == "Llvm") assume(LlvmCompiler.clang.isRight, "requires clang")
     withDir { dir =>
       val random = new Random(9)
@@ -440,9 +437,7 @@ class LlvmSuite extends FunSuite {
         }
         out.result()
       } else {
-        val exe = if (backend == "Llvm") build(file, dir.resolve("app"), checks) else
-          NativeCompiler.compile(file, paths, dir.resolve("app"), CompileBackend.Jvm).fold(e => fail(e), identity).outputPath
-        val (exit, out) = execute((if (backend == "Jvm") List("java", "-jar", exe.toString) else List(exe.toString)) ++ names *)
+        val (exit, out) = execute(build(file, dir.resolve("app"), checks).toString :: names *)
         assertEquals(exit, 0, out)
         out.linesIterator.toList
       }
@@ -473,15 +468,12 @@ class LlvmSuite extends FunSuite {
     |error: unknown host
     |""".stripMargin.replace("\r\n", "\n")
 
-  for (backend <- List(CompileBackend.Llvm, CompileBackend.Jvm)) test(s"programs exchange bytes over TCP with $backend") {
-    if (backend == CompileBackend.Llvm) assume(LlvmCompiler.clang.isRight, "requires clang")
+  test("programs exchange bytes over TCP") {
+    assume(LlvmCompiler.clang.isRight, "requires clang")
     withDir { dir =>
       for ((name, expected) <- List("Network" -> networkOutput, "NetworkEffect" -> "2\n1\nok\n4 bytes\n")) {
         val file = resources.resolve(s"$name.taut")
-        val out = if (backend == CompileBackend.Llvm) build(file, dir.resolve(name)) else
-          NativeCompiler.compile(file, paths, dir.resolve(name), backend).fold(e => fail(e), identity).outputPath
-        val command = if (backend == CompileBackend.Jvm) List("java", "-jar", out.toString) else List(out.toString)
-        val (exit, text) = execute((command :+ dir.resolve("data").toString)*)
+        val (exit, text) = execute(build(file, dir.resolve(name)).toString, dir.resolve("data").toString)
         assertEquals((exit, text.replace("\r\n", "\n")), (0, expected), name)
       }
     }
@@ -528,13 +520,13 @@ class LlvmSuite extends FunSuite {
     |1 ready
     |""".stripMargin.replace("\r\n", "\n")
 
-  for ((name, backend) <- List("LLVM" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None))
+  for ((name, native) <- List("LLVM" -> true, "the evaluator" -> false))
     test(s"programs use TLS with $name") {
-      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      if (native) assume(LlvmCompiler.clang.isRight, "requires clang")
       withDir { dir =>
-        val program = command(resources.resolve("Tls.taut"), dir, backend)
+        val program = command(resources.resolve("Tls.taut"), dir, native)
         // Without a slow evaluator, the long message is larger than what the system takes at once.
-        val doublings = if (backend.isEmpty) 3 else 15
+        val doublings = if (!native) 3 else 15
         val sum = (0 until (100 << doublings)).foldLeft(0L)((s, n) => (s * 31 + (n % 100) * (n % 100) % 251) % 1000003).toInt
         for (protocols <- List(Array("TLSv1.3", "TLSv1.2"), Array("TLSv1.2"))) {
           val server = new TlsServer(dir, protocols)
@@ -546,11 +538,11 @@ class LlvmSuite extends FunSuite {
       }
     }
 
-  for ((name, backend) <- List("LLVM" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None))
+  for ((name, native) <- List("LLVM" -> true, "the evaluator" -> false))
     test(s"programs serve TLS with $name") {
-      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      if (native) assume(LlvmCompiler.clang.isRight, "requires clang")
       withDir { dir =>
-        val program = command(resources.resolve("ServeTls.taut"), dir, backend)
+        val program = command(resources.resolve("ServeTls.taut"), dir, native)
         val files = new TlsServer(dir, Array("TLSv1.3"))
         files.close()
         val server = new ProcessBuilder((program ++ List(files.certificate, files.key, files.authority, files.secondCertificate, files.secondKey)
@@ -573,9 +565,9 @@ class LlvmSuite extends FunSuite {
           trust.init(trusted)
           val context = SSLContext.getInstance("TLS")
           context.init(null, trust.getTrustManagers, null)
-          val sent = Array.tabulate(if (backend.isEmpty) 3000 else 1000000)(i => (i * i % 251).toByte)
+          val sent = Array.tabulate(if (!native) 3000 else 1000000)(i => (i * i % 251).toByte)
           val system = sys.props("os.name")
-          val newest = if (backend.contains(CompileBackend.Llvm) && system.startsWith("Mac")) "TLSv1.2" else "TLSv1.3"
+          val newest = if (native && system.startsWith("Mac")) "TLSv1.2" else "TLSv1.3"
           for (protocol <- List("TLSv1.2", newest)) {
             val socket = context.getSocketFactory.createSocket("127.0.0.1", port).asInstanceOf[SSLSocket]
             try {
@@ -590,7 +582,7 @@ class LlvmSuite extends FunSuite {
           assertEquals(line(), "end")
           assertEquals(server.waitFor(), 0)
           // The names of the keys that the program has put into the store of Windows end with "-tautic".
-          if (backend.contains(CompileBackend.Llvm) && system.startsWith("Windows")) {
+          if (native && system.startsWith("Windows")) {
             val (exit, keys) = execute("certutil", "-user", "-csp", "Microsoft Software Key Storage Provider", "-key")
             assert(exit == 0 && !keys.contains("-tautic"), keys)
           }
@@ -598,24 +590,24 @@ class LlvmSuite extends FunSuite {
       }
     }
 
-  for ((name, backend) <- List("LLVM" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None))
+  for ((name, native) <- List("LLVM" -> true, "the evaluator" -> false))
     test(s"names of Java and Scala are ordinary names with $name") {
-      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      if (native) assume(LlvmCompiler.clang.isRight, "requires clang")
       withDir { dir =>
         // The name of the file becomes the name of a class, and it can be the name of a type in the program.
         for (module <- List("ScalaNames", "System", "HostOp")) {
           val file = Files.writeString(dir.resolve(s"$module.taut"),
             Files.readString(resources.resolve("ScalaNames.taut")).replace("object ScalaNames", s"object $module"))
-          assertEquals(execute(command(file, dir, backend)*)._2.replace("\r\n", "\n"), "text class yes <450>\n<16>\n<52>\n<8>\n", module)
+          assertEquals(execute(command(file, dir, native)*)._2.replace("\r\n", "\n"), "text class yes <450>\n<16>\n<52>\n<8>\n", module)
         }
       }
     }
 
-  for ((name, backend) <- List("LLVM" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None))
+  for ((name, native) <- List("LLVM" -> true, "the evaluator" -> false))
     test(s"programs connect in the background with $name") {
-      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      if (native) assume(LlvmCompiler.clang.isRight, "requires clang")
       withDir { dir =>
-        val program = command(resources.resolve("Dial.taut"), dir, backend)
+        val program = command(resources.resolve("Dial.taut"), dir, native)
         val server = new TlsServer(dir, Array("TLSv1.3", "TLSv1.2"))
         try {
           val (exit, text) = execute((program ++ List(server.port.toString, server.authority.toString))*)
@@ -644,15 +636,15 @@ class LlvmSuite extends FunSuite {
       }
     }
 
-  for ((name, backend) <- List("LLVM" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None))
+  for ((name, native) <- List("LLVM" -> true, "the evaluator" -> false))
     test(s"programs run other programs with $name") {
-      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      if (native) assume(LlvmCompiler.clang.isRight, "requires clang")
       withDir { dir =>
         Files.createDirectory(dir.resolve("work"))
         val javaCommand = Path.of(sys.props("java.home"), "bin", if (java.io.File.separatorChar == '\\') "java.exe" else "java")
         val classes = Path.of(classOf[tautic.ChildProgram].getProtectionDomain.getCodeSource.getLocation.toURI)
-        val doublings = if (backend.isEmpty) 6 else 17
-        val (exit, text) = execute((command(resources.resolve("Commands.taut"), dir, backend) ++
+        val doublings = if (!native) 6 else 17
+        val (exit, text) = execute((command(resources.resolve("Commands.taut"), dir, native) ++
           List(javaCommand.toString, classes.toString, dir.toString, doublings.toString))*)
         assertEquals((exit, text.replace("\r\n", "\n")), (0,
           s"""first 0 [<a b><><q"uote><back\\><sp ace\\><\\"><$$HOME %PATH% *><é> a=b ö work] 67 0
@@ -676,13 +668,10 @@ class LlvmSuite extends FunSuite {
       }
     }
 
-  /** The command that runs a program with this backend, or with the evaluator. */
-  private def command(file: Path, dir: Path, backend: Option[CompileBackend]): List[String] = backend match {
-    case Some(CompileBackend.Llvm) => List(build(file, dir.resolve("app")).toString)
-    case Some(other) =>
-      List("java", "-jar", NativeCompiler.compile(file, paths, dir.resolve("app"), other).fold(e => fail(e), identity).outputPath.toString)
-    case None => List("java", "-Xss512m", "-cp", sys.props("java.class.path"), "tautic.Main", "run", file.toString, "--")
-  }
+  /** The command that runs a program that is compiled, or with the evaluator. */
+  private def command(file: Path, dir: Path, native: Boolean): List[String] =
+    if (native) List(build(file, dir.resolve("app")).toString)
+    else List("java", "-Xss512m", "-cp", sys.props("java.class.path"), "tautic.Main", "run", file.toString, "--")
 
   private def talkHttp(port: Int, tls: Option[SSLContext] = None): Unit = {
     import java.net.http.{HttpClient, HttpRequest, HttpResponse}
@@ -725,13 +714,13 @@ class LlvmSuite extends FunSuite {
     assertEquals(ask("GET", "/stop").body, "bye")
   }
 
-  for ((name, backend) <- List("LLVM output" -> Some(CompileBackend.Llvm), "a JAR" -> Some(CompileBackend.Jvm), "the evaluator" -> None)) {
+  for ((name, native) <- List("LLVM output" -> true, "the evaluator" -> false)) {
     test(s"an HTTP server in $name serves others while an answer is not ready") {
-      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      if (native) assume(LlvmCompiler.clang.isRight, "requires clang")
       withLargeStack { dir =>
         Files.copy(resources.resolve("simulation/TurnTalk.taut"), dir.resolve("TurnTalk.taut"))
         val turns = Files.writeString(dir.resolve("Turns.taut"), "object Turns {\n  import TurnTalk.*\n  def main = { everything }\n}\n")
-        val server = new ProcessBuilder(command(turns, dir, backend)*).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        val server = new ProcessBuilder(command(turns, dir, native)*).redirectError(ProcessBuilder.Redirect.INHERIT).start()
         try {
           val lines = server.inputReader(UTF_8)
           val port = CompletableFuture.supplyAsync(() => lines.readLine()).get(60, TimeUnit.SECONDS).trim.toInt
@@ -769,9 +758,9 @@ class LlvmSuite extends FunSuite {
     }
 
     test(s"an HTTP server and client in $name work with those of Java") {
-      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      if (native) assume(LlvmCompiler.clang.isRight, "requires clang")
       withLargeStack { dir =>
-        val program = command(resources.resolve("HttpTalk.taut"), dir, backend)
+        val program = command(resources.resolve("HttpTalk.taut"), dir, native)
         val server = new ProcessBuilder((program :+ "serve")*).redirectError(ProcessBuilder.Redirect.INHERIT).start()
         try {
           val lines = server.inputReader(UTF_8)
@@ -781,7 +770,7 @@ class LlvmSuite extends FunSuite {
         } finally server.destroyForcibly()
 
         // The evaluator needs about 0.1 ms for each byte.
-        val large = if (backend.isEmpty) 60000 else 1000000
+        val large = if (!native) 60000 else 1000000
         val other = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
         val tls = new TlsServer(dir, Array("TLSv1.3", "TLSv1.2"))
         val secret = com.sun.net.httpserver.HttpsServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
@@ -809,9 +798,9 @@ class LlvmSuite extends FunSuite {
     }
 
     test(s"an HTTPS server in $name") {
-      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      if (native) assume(LlvmCompiler.clang.isRight, "requires clang")
       withLargeStack { dir =>
-        val program = command(resources.resolve("HttpTalk.taut"), dir, backend)
+        val program = command(resources.resolve("HttpTalk.taut"), dir, native)
         val files = new TlsServer(dir, Array("TLSv1.3"))
         files.close()
         def trusting(file: Path): SSLContext = {
@@ -863,9 +852,9 @@ class LlvmSuite extends FunSuite {
     }
 
     test(s"many HTTP requests at the same time in $name") {
-      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      if (native) assume(LlvmCompiler.clang.isRight, "requires clang")
       withLargeStack { dir =>
-        val program = command(resources.resolve("HttpTogether.taut"), dir, backend)
+        val program = command(resources.resolve("HttpTogether.taut"), dir, native)
         val tls = new TlsServer(dir, Array("TLSv1.3", "TLSv1.2"))
         val plain = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
         val secret = com.sun.net.httpserver.HttpsServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
@@ -911,9 +900,9 @@ class LlvmSuite extends FunSuite {
     }
 
     test(s"redirects and connections that stay open in $name") {
-      if (backend.contains(CompileBackend.Llvm)) assume(LlvmCompiler.clang.isRight, "requires clang")
+      if (native) assume(LlvmCompiler.clang.isRight, "requires clang")
       withLargeStack { dir =>
-        val program = command(resources.resolve("HttpFollow.taut"), dir, backend)
+        val program = command(resources.resolve("HttpFollow.taut"), dir, native)
         val tls = new TlsServer(dir, Array("TLSv1.3", "TLSv1.2"))
         val here = java.net.InetAddress.getByName("127.0.0.1")
         val first, second = new java.net.ServerSocket(0, 50, here)
@@ -1062,13 +1051,6 @@ class LlvmSuite extends FunSuite {
     } finally server.destroyForcibly().waitFor()
   }
 
-  test("the default backend can answer requests") {
-    withDir { dir =>
-      val result = NativeCompiler.compile(resources.resolve("HostRequests.taut"), paths, dir.resolve("app"), CompileBackend.Auto)
-      assert(result.exists(r => Set("llvm", "jvm")(r.backendUsed)), result)
-    }
-  }
-
   test("the default backend is LLVM, and explains a failure of the ownership check") {
     assume(LlvmCompiler.clang.isRight, "requires clang")
     withDir { dir =>
@@ -1079,15 +1061,15 @@ class LlvmSuite extends FunSuite {
       }
       for (debug <- List(false, true)) assertEquals(compile("printLine(twice(s))", debug).map(_.backendUsed), Right("llvm"))
       val moved = compile("do { printLine(twice(s)) printLine(s) }")
-      assert(moved.left.exists(e => e.contains("E120") && e.contains("--backend native")), moved)
+      assert(moved.left.exists(e => e.contains("E120") && e.contains("tautic run")), moved)
       val wrong = compile("printLine(1)")
-      assert(wrong.left.exists(e => e.contains("error[") && !e.contains("--backend native")), wrong)
+      assert(wrong.left.exists(e => e.contains("error[") && !e.contains("tautic run")), wrong)
     }
   }
 
-  test("the C backends refuse requests that they cannot answer") {
+  test("WebAssembly refuses requests that it cannot answer") {
     withDir { dir =>
-      val result = NativeCompiler.compile(resources.resolve("HostRequests.taut"), paths, dir.resolve("app"), CompileBackend.C)
+      val result = NativeCompiler.compile(resources.resolve("HostRequests.taut"), paths, dir.resolve("app"), CompileBackend.Wasm)
       assert(result.left.exists(_.contains("need --backend llvm")), result)
     }
   }
@@ -1116,7 +1098,7 @@ class LlvmSuite extends FunSuite {
       val expected = reference(file)
       for (backend <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(file, paths, dir.resolve("app"), backend).fold(e => fail(e), identity).outputPath.toString
-        val cmd = if (backend == CompileBackend.Jvm) List("java", "-jar", exe) else List(exe)
+        val cmd = List(exe)
         assertEquals(execute(cmd*), (0, expected + System.lineSeparator), s"$backend $name")
       }
     }

@@ -252,7 +252,7 @@ class QuickSyntaxSuite extends FunSuite {
       })
       for (b <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(path, paths, dir.resolve("early"), b).fold(e => fail(e), identity).outputPath
-        val cmd = if (b == CompileBackend.Jvm) List("java","-jar",exe.toString) else List(exe.toString)
+        val cmd = List(exe.toString)
         exercise(() => {
           val proc = new ProcessBuilder(cmd*).directory(dir.toFile).start()
           try {
@@ -290,7 +290,7 @@ class QuickSyntaxSuite extends FunSuite {
       checkFiles()
       for (b <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(demo, paths, dir.resolve("quick"), b).fold(e => fail(e), identity).outputPath
-        val cmd = if (b == CompileBackend.Jvm) List("java","-jar",exe.toString) else List(exe.toString)
+        val cmd = List(exe.toString)
         for (success <- List(true,false)) {
           if (success) Files.writeString(input, "あ😀") else Files.delete(input)
           val proc = new ProcessBuilder(cmd*).directory(dir.toFile).start()

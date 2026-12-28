@@ -51,8 +51,6 @@ class AttemptSuite extends FunSuite {
     assertEquals(out.result(), expected)
   }
 
-  test("a JAR") { assertEquals(compiled(CompileBackend.Jvm)(path => List("java", "-jar", path.toString)), expected) }
-
   test("LLVM output") {
     assume(LlvmCompiler.clang.isRight, "requires clang")
     assertEquals(compiled(CompileBackend.Llvm)(path => List(path.toString)), expected)

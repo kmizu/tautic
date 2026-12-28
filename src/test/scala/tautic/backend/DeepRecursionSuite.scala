@@ -48,15 +48,14 @@ class DeepRecursionSuite extends FunSuite {
     assert(env.isRight, env.left.toOption.map(_.formatHuman()).toString)
   }
 
-  test("CLI, JAR and native programs recurse over 100000 elements") {
+  test("CLI and native programs recurse over 100000 elements") {
     withDir { dir =>
       val file = Files.writeString(dir.resolve("Deep.taut"), program)
       assertEquals(cli("run", file.toString), (0, "200000"))
       for (backend <- StandaloneBackends.all) {
         val out = NativeCompiler.compile(file, paths, dir.resolve("deep"), backend)
           .fold(e => fail(e), identity).outputPath.toString
-        val cmd = if (backend == CompileBackend.Jvm) List("java", "-jar", out) else List(out)
-        assertEquals(execute(cmd*), (0, "200000"), backend.toString)
+        assertEquals(execute(out), (0, "200000"), backend.toString)
       }
     }
   }
@@ -66,11 +65,10 @@ class DeepRecursionSuite extends FunSuite {
       val file = Files.writeString(dir.resolve("Literal.taut"),
         repeat + "def main: AppIO[Unit] = { printLine(bigIntToString(sum(fill(20000, [])))) }\n")
       for (backend <- StandaloneBackends.all) {
-        val out = dir.resolve(if (backend == CompileBackend.Jvm) "literal.jar" else "literal.exe").toString
+        val out = dir.resolve("literal.exe").toString
         val (exit, log) = cli("compile", file.toString, "--backend", backend.toString.toLowerCase, "-o", out)
         assertEquals(exit, 0, log)
-        val cmd = if (backend == CompileBackend.Jvm) List("java", "-jar", out) else List(out)
-        assertEquals(execute(cmd*), (0, "20000"), backend.toString)
+        assertEquals(execute(out), (0, "20000"), backend.toString)
       }
     }
   }

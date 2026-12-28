@@ -162,10 +162,8 @@ class OperatorSuite extends FunSuite {
     import tautic.extract.*
     val env = good(Elaborator.checkFile(Path.of("examples/Symbols.taut"), ElabEnv(searchPaths = paths)))
     val m = Erasure.extract(env).fold(e => fail(e), identity)
-    for (src <- List(Scala3Emitter.emit(m), tautic.backend.CNativeEmitter.emit(m))) {
-      assert(List("times", "plus", "negate").forall(src.contains))
-      assert(!List("⊗", "<+>", "−").exists(src.contains))
-    }
+    assert(Set("times", "plus", "negate").subsetOf(Erased.names(m)))
+    assert(!List("⊗", "<+>", "−").exists(Erased.text(m).contains))
   }
 
   test("aliases survive imports and caching, conflict by either spelling and invalidate changed syntax") {

@@ -155,26 +155,19 @@ with tempfile.TemporaryDirectory(prefix=f"Tautic {user} ", ignore_cleanup_errors
     if run(cli, "run", cwd=app) != "Total: 5000":
         raise RuntimeError("unexpected output")
     run(cli, "test", cwd=app)
-    # The compiler runs in a second Java process, which is not on PATH either.
-    run(cli, "compile", "--backend", "jvm", cwd=app)
-    runtime = root / "versions" / version / "runtime/bin" / ("java.exe" if windows else "java")
-    if run(runtime, "-jar", app / "dist/Main.jar", "Alice") != "Alice: 5000":
-        raise RuntimeError("unexpected JAR output")
     # PATH has a compiler on some machines, so check which one is used.
     run(cli, "toolchain", "install")
     health = json.loads(run(cli, "doctor", "--native", "--json"))
     native = next(c for c in health["checks"] if c["name"] == "native")
     if not native["detail"].startswith(str(root / "toolchain")):
         raise RuntimeError(native)
-    for backend in ("native", "llvm"):
-        run(cli, "compile", "--backend", backend, "-o", app / f"dist/{backend}", cwd=app)
-        exe = app / (f"dist/{backend}.exe" if windows else f"dist/{backend}")
-        if run(exe, "Alice") != "Alice: 5000":
-            raise RuntimeError(f"unexpected {backend} output")
+    run(cli, "compile", cwd=app)
+    if run(app / ("dist/Main.exe" if windows else "dist/Main"), "Alice") != "Alice: 5000":
+        raise RuntimeError("unexpected output of the native program")
     # An example that readers of the documentation try first: a server that Redis clients can use.
     example = root / "versions" / version / "examples/key-value-server"
     server_exe = tmp / ("kv.exe" if windows else "kv")
-    run(cli, "compile", example, "-o", tmp / "kv", "--backend", "llvm")
+    run(cli, "compile", example, "-o", tmp / "kv")
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]

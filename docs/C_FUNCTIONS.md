@@ -80,11 +80,11 @@ An error code of the C function is a normal result. The program has to check it.
 
 ## Running and compiling
 
-`tautic run` and JARs load the library when the first function is called. They need only the library itself, in a place where the system looks for it: the standard folders, or those in `LD_LIBRARY_PATH` on Linux, `DYLD_LIBRARY_PATH` on macOS and `PATH` on Windows.
+`tautic run` loads the library when the first function is called. It needs only the library itself, in a place where the system looks for it: the standard folders, or those in `LD_LIBRARY_PATH` on Linux, `DYLD_LIBRARY_PATH` on macOS and `PATH` on Windows.
 
-`--backend llvm` links the library, so it needs the development files, such as the package `libsqlite3-dev`. Name other folders in `LIBRARY_PATH`, or in `LIB` on Windows. A function that does not exist is an error of the linker.
+A native program links the library, so it needs the development files, such as the package `libsqlite3-dev`. Name other folders in `LIBRARY_PATH`, or in `LIB` on Windows. A function that does not exist is an error of the linker.
 
-`--backend native`, `c` and `wasm` do not support `foreign`.
+WebAssembly output does not support `foreign`.
 
 ## What the proofs cover
 

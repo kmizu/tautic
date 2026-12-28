@@ -81,10 +81,6 @@ class SqliteSuite extends FunSuite {
     }
   }
 
-  test("a JAR keeps rows in a file") {
-    check(2000)(out => List("java", "-jar", NativeCompiler.compile(program, paths, out, CompileBackend.Jvm).fold(e => fail(e), _.outputPath.toString)))
-  }
-
   test("the evaluator keeps rows in a file") {
     check(100)(_ => List("java", "-Xss512m", "-cp", sys.props("java.class.path"), "tautic.Main", "run", program.toString, "--"))
   }

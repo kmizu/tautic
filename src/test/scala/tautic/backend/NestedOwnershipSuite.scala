@@ -115,7 +115,7 @@ class NestedOwnershipSuite extends FunSuite {
       assert(failure.left.exists(_.contains(":child:0:read:b")), failure.toString)
       for (backend <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(nested, paths, dir.resolve("jobs"), backend).fold(e => fail(e), identity).outputPath
-        val cmd = if (backend == CompileBackend.Jvm) List("java","-jar",exe.toString) else List(exe.toString)
+        val cmd = List(exe.toString)
         for (ok <- List(true, false)) {
           if (ok) Files.writeString(second, "b") else Files.delete(second)
           val proc = new ProcessBuilder(cmd*).directory(dir.toFile).start()

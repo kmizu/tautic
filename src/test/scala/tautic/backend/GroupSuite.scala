@@ -69,7 +69,7 @@ class GroupSuite extends FunSuite {
       val commands = StandaloneBackends.all
         .map { b =>
           val exe = NativeCompiler.compile(source, paths, dir.resolve("group"), b).fold(e => fail(e), identity).outputPath
-          if (b == CompileBackend.Jvm) List("java","-jar",exe.toString) else List(exe.toString)
+          List(exe.toString)
         }
       def verify(files: List[java.nio.file.Path], out: String, failure: String = ""): Unit = {
         val argv = files.map(_.toString)

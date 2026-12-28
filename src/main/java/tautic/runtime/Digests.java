@@ -5,7 +5,7 @@ import java.security.DigestException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
-/** Faster versions of functions of Hash.taut, for `tautic run` and JAR files. Proofs never use them. */
+/** Faster versions of functions of Hash.taut, for `tautic run`. Proofs never use them. */
 public final class Digests {
   private Digests() {}
 

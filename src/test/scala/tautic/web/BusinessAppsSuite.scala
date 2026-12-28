@@ -5,7 +5,7 @@ import java.net.http.{HttpClient, HttpRequest, HttpResponse}
 import java.nio.file.Paths
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, Scala3Emitter}
+import tautic.extract.{Erased, Erasure}
 import tautic.runtime.WebServer
 import tautic.tooling.ProjectTooling
 
@@ -148,7 +148,7 @@ class BusinessAppsSuite extends FunSuite {
       val extracted = Erasure
         .extract(env, Erasure.ExtractionOptions("ExtractedBizApp", requireAxiomFree = true, requireTotal = true))
         .fold(err => fail(err), identity)
-      assert(!Scala3Emitter.emit(extracted).contains(propName), s"$file extraction must erase $propName")
+      assert(!Erased.text(extracted).contains(propName), s"$file extraction must erase $propName")
     }
   }
 }

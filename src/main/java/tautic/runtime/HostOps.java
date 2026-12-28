@@ -20,7 +20,7 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 
-/** The requests of {@code Host.taut}, shared by {@code tautic run} and compiled JARs. */
+/** The requests of {@code Host.taut}, for {@code tautic run}. */
 public final class HostOps {
   private static volatile int exitCode;
 

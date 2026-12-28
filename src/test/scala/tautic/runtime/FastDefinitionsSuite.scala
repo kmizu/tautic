@@ -4,7 +4,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path}
 import scala.concurrent.duration.*
 import munit.FunSuite
-import tautic.backend.{CompileBackend, NativeCompiler}
+import tautic.backend.{LlvmCompiler, NativeCompiler}
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.kernel.{NbE, Value}
 
@@ -41,8 +41,9 @@ class FastDefinitionsSuite extends FunSuite {
 
     val dir = Files.createTempDirectory("tautic-hash")
     try {
-      val jar = NativeCompiler.compile(program, paths, dir.resolve("app"), CompileBackend.Jvm).fold(e => fail(e), _.outputPath)
-      assertEquals(execute("java", "-jar", jar.toString), slow)
+      assume(LlvmCompiler.clang.isRight, "requires clang")
+      val app = NativeCompiler.compile(program, paths, dir.resolve("app")).fold(e => fail(e), _.outputPath)
+      assertEquals(execute(app.toString), slow)
     } finally {
       val files = Files.walk(dir)
       try files.sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.deleteIfExists(p)) finally files.close()
@@ -62,7 +63,7 @@ class FastDefinitionsSuite extends FunSuite {
   private def assertKept(env: ElabEnv, name: String = "sha256$own$"): Unit = {
     assert(env.kernelEnv.defs(name).groundOnly)
     assertEquals(FastDefinitions.evaluator(env).keySet, Set.empty[String])
-    assertEquals(FastDefinitions.methods(env), Map.empty[String, String])
+    assertEquals(FastDefinitions.names(env), Set.empty[String])
   }
 
   test("a function of the program with the same name is kept") {
