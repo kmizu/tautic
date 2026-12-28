@@ -13,7 +13,7 @@ from snapshot import ENV, ROOT, TAUTIC, check, read, wanted
 
 def run(*command, cwd, env=ENV):
     done = subprocess.run(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
-    return done.returncode, *(settled(t.decode("utf-8", "replace").replace("\r\n", "\n").replace(cwd, "<dir>")) for t in (done.stdout, done.stderr))
+    return done.returncode, *(settled(t.decode("utf-8", "replace").replace("\r\n", "\n").replace(cwd, "<dir>").replace("<dir>\\", "<dir>/")) for t in (done.stdout, done.stderr))
 
 
 def shown(result):
