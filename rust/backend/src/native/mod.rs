@@ -169,7 +169,10 @@ impl Clang<'_> {
                 return run(self.command(["-O2", "-c"]).arg(file("part")).arg("-o").arg(object));
             }
             run(self.command(["-O2", "-S", "-emit-llvm"]).arg(file("part")).arg("-o").arg(file("optimized")))?;
-            write(&file("small"), &Ir::read(&read(&file("optimized"))?).copies())?;
+            // The passes make functions and tables that only this part can name. A copy of a small function can need them.
+            let optimized = Ir::read(&read(&file("optimized"))?).shared(&format!("taut.{i}."));
+            write(&file("optimized"), &optimized)?;
+            write(&file("small"), &Ir::read(&optimized).copies())?;
             let bitcode = copies.join(format!("small{i}.bc"));
             run(self.command(["-O2", "-c", "-emit-llvm"]).args(AS_IT_IS).arg(file("small")).arg("-o").arg(bitcode))?;
             run(self.command(["-O2", "-c"]).args(AS_IT_IS).arg(file("optimized")).arg("-o").arg(object))

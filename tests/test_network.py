@@ -12,6 +12,13 @@ KINDS = ("evaluator", "checks")
 TLS12, TLS13 = ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.TLSv1_3
 
 
+def keys_of_programs():
+    """The keys that programs have put into the store of Windows. One that was killed leaves its key there."""
+    exit, keys, error = finish(["certutil", "-user", "-csp", "Microsoft Software Key Storage Provider", "-key"])
+    assert exit == 0, keys + error
+    return {word for word in keys.split() if word.endswith("-tautic")}
+
+
 def echoed(s, data):
     """Sends data over TLS and reads as much at the same time. Python cannot do that with two threads on Windows."""
     sent, back = 0, b""
@@ -126,6 +133,7 @@ error: closed
     def test_serving_tls(self):
         c = self.certificates
         for native, command, _ in self.each("ServeTls"):
+            before = keys_of_programs() if WINDOWS else set()
             with running(command, c.certificate, c.key, c.authority, c.second_certificate, c.second_key) as server:
                 said = []
                 while not (text := server.line()).startswith("port "):
@@ -148,9 +156,7 @@ error: closed
                 self.assertEqual(server.line(), "end")
                 self.assertEqual(server.wait(), 0)
             if native and WINDOWS:
-                # The names of the keys that the program has put into the store of Windows end with "-tautic".
-                exit, keys, _ = finish(["certutil", "-user", "-csp", "Microsoft Software Key Storage Provider", "-key"])
-                self.assertEqual((exit, "-tautic" in keys), (0, False), keys)
+                self.assertEqual(keys_of_programs() - before, set())
 
     def test_connecting_in_the_background(self):
         for _, command, _ in self.each("Dial"):

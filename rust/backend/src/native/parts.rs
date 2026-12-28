@@ -267,7 +267,12 @@ impl Function<'_> {
         rest
     }
     fn shared(&self) -> String {
-        if self.is_internal() { format!("define hidden {}", self.plain()) } else { kept(self.text) }
+        if !self.is_internal() {
+            return kept(self.text);
+        }
+        // Its group has the old name. With the new name, no other module has the same function, so it needs no group.
+        let (head, body) = self.plain().split_once('\n').unwrap_or((self.plain(), ""));
+        format!("define hidden {}\n{body}", head.replacen(" comdat", "", 1))
     }
     fn copy(&self) -> String {
         let visible = if self.is_visible() { "" } else { "hidden " };
@@ -433,5 +438,7 @@ define i32 @main() {
         let text = Ir::read(IR).shared("taut.");
         assert!(text.contains("@taut.a = hidden unnamed_addr constant [2 x ptr] [ptr @taut.small, ptr null], align 8"), "{text}");
         assert!(text.contains("call i64 @taut.small(i64 1)") && text.contains("define i64 @main"), "{text}");
+        let text = Ir::read("$f = comdat any\ndefine internal void @f() #1 comdat {\n  ret void\n}\n").shared("taut.");
+        assert!(text.contains("define hidden void @taut.f() #1 {\n  ret void\n}\n"), "{text}");
     }
 }
