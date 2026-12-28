@@ -43,7 +43,7 @@ def grade(task, solution):
     if not solution.is_file():
         return "Solution.taut is missing"
     try:
-        with tempfile.TemporaryDirectory(prefix="tautic-grade-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="tautic-grade-", ignore_cleanup_errors=True) as tmp:
             # Only this one file counts, so other files of the agent can't replace a library module.
             shutil.copy(solution, Path(tmp) / "Solution.taut")
             spec = task / "solution" / "Spec.taut"
@@ -67,7 +67,7 @@ def grade(task, solution):
 
 def claude(prompt, folder, options):
     command = [
-        "claude", "-p", prompt, "--output-format", "json", "--no-session-persistence",
+        "claude", "-p", "--output-format", "json", "--no-session-persistence",
         "--setting-sources", "project", "--strict-mcp-config", "--permission-mode", "dontAsk",
         "--tools", "Bash,Read,Write,Edit,Glob,Grep,Skill",
         "--allowedTools", "Read", "Write", "Edit", "Glob", "Grep", "Skill", "Bash(tautic *)", "mcp__plugin_tautic_tautic__*",
@@ -77,7 +77,7 @@ def claude(prompt, folder, options):
         command.remove("--strict-mcp-config")
     if options.model:
         command += ["--model", options.model]
-    done = run_agent(command, folder, options)
+    done = run_agent(command, prompt, folder, options)
     result = json.loads(done)
     if result.get("is_error"):
         raise RuntimeError(str(result.get("result"))[:300])
@@ -100,7 +100,7 @@ def codex(prompt, folder, options):
                     "-c", 'mcp_servers.tautic.default_tools_approval_mode="approve"']
     if options.model:
         command += ["--model", options.model]
-    events = [json.loads(line) for line in run_agent(command + [prompt], folder, options).splitlines() if line.startswith("{")]
+    events = [json.loads(line) for line in run_agent(command + ["-"], prompt, folder, options).splitlines() if line.startswith("{")]
     usages = [event["usage"] for event in events if event.get("type") == "turn.completed"]
     if not usages:
         raise RuntimeError(json.dumps(events[-1:])[:300])
@@ -116,9 +116,13 @@ def codex(prompt, folder, options):
     }
 
 
-def run_agent(command, folder, options):
+def run_agent(command, prompt, folder, options):
+    # The prompt goes through standard input, because a .cmd launcher on Windows cuts it at the first line.
+    program = shutil.which(command[0])
+    if not program:
+        raise RuntimeError(f"{command[0]} is not installed")
     environment = dict(os.environ, PATH=str(Path(os.environ["TAUTIC"]).parent) + os.pathsep + os.environ["PATH"])
-    done = subprocess.run(command, cwd=folder, env=environment, timeout=options.timeout, stdin=subprocess.DEVNULL,
+    done = subprocess.run([program, *command[1:]], cwd=folder, env=environment, timeout=options.timeout, input=prompt,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf8")
     if not done.stdout.strip():
         raise RuntimeError(done.stderr.strip()[:300] or f"{command[0]} printed nothing")
@@ -127,7 +131,7 @@ def run_agent(command, folder, options):
 
 def attempt(task, options):
     row = {"task": task.name}
-    with tempfile.TemporaryDirectory(prefix="tautic-task-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="tautic-task-", ignore_cleanup_errors=True) as tmp:
         folder = Path(tmp)
         starter = task / "starter.txt"
         if starter.exists():
