@@ -511,6 +511,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "tautic-lean"
+version = "0.0.0"
+dependencies = [
+ "num-bigint",
+ "tautic-backend",
+ "tautic-elab",
+ "tautic-erase",
+ "tautic-extracted",
+ "tautic-kernel",
+ "tautic-syntax",
+]
+
+[[package]]
 name = "tautic-runtime"
 version = "0.0.0"
 dependencies = [

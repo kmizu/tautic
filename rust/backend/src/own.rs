@@ -1072,10 +1072,13 @@ impl<'a> Check<'a> {
             let why = Why { by: name, how: Reason::Called(used) };
             if !whole && stays {
                 self.make_many(used, name, Some(v));
-            } else if whole {
-                self.mark_moved(b, why);
             } else {
-                self.take(v, b, why);
+                if whole {
+                    self.mark_moved(b, why);
+                } else {
+                    self.take(v, b, why);
+                }
+                self.p.spends.insert(r.code, ());
             }
         }
         Res::new(self.peel(r.ty, args.len()), code)
@@ -1147,7 +1150,7 @@ impl<'a> Check<'a> {
                         && !self.get(dest).many
                         && !self.get(from).many
                     {
-                        calls.push((v, b, from));
+                        calls.push((v, b, from, r.code));
                     }
                 }
             }
@@ -1177,9 +1180,10 @@ impl<'a> Check<'a> {
             return Res { used: to, ..Res::new(ty, code) };
         }
         self.held(&places, &copies);
-        for (v, b, from) in calls {
+        for (v, b, from, code) in calls {
             if self.usable(v, b, true) {
                 self.mark_moved(b, Why { by: self.b(b).name, how: Reason::Called(from) });
+                self.p.spends.insert(code, ());
             }
         }
         let mut rest = vec![];

@@ -1,6 +1,7 @@
 import Tautic.Execution
 
-/- First-order fragment used by LeanControl.scala. The target syntax has
+/- First-order fragment of the control flow in the Scala kernel, whose
+   results are the reference for programs. The target syntax has
    ordinary eager method calls, short-circuit tests and folds, not jobs.
    Its semantics retains the evaluation order of arguments to applySpine. -/
 namespace Tautic.Control.Scala

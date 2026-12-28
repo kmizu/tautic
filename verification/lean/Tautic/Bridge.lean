@@ -13,6 +13,19 @@ theorem level_bridge (i : Int) (bound : i ≤ 2147483647) :
   simp [Policy.levelOK, Policy.Ops.neg, Policy.Ops.either, succK, limit]
   omega
 
+-- The Rust kernel stores a universe as one unsigned number.
+def levelCode : SortK → Nat
+  | prop => 0
+  | type i => i+1
+
+theorem level_code (s : SortK) :
+    Policy.levelOK false (decide (2147483648 ≤ levelCode s)) = (succK s).isSome := by
+  cases s with
+  | prop => rfl
+  | type i =>
+    simp only [Policy.levelOK, Policy.Ops.neg, Policy.Ops.either, levelCode, succK, limit]
+    by_cases h : i < 2147483647 <;> simp [h] <;> omega
+
 theorem elimination_bridge (src dst cs) :
     Policy.elimination (decide (src = prop)) (decide (dst = prop)) (singletonOK cs) =
     elimOK src dst cs := by

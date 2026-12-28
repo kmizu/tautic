@@ -2,7 +2,8 @@
 
 Tautic's compiler is being rewritten in Rust, one part after the other. The compiler does not use these parts yet.
 
-- `kernel` checks the same declarations as the Scala kernel in `kernel/`, by the same rules.
+- `kernel` checks the same declarations as the Scala kernel in `kernel/`, by the same rules. `control.rs` and `policy.rs` are generated from Lean, and Lean also compares the text of the functions that call them. After a change to those, follow [these steps](../verification/lean/README.md).
+- `lean` asks the kernel and the ownership check for the answers that `verification/verify.sh` compares with the models in Lean.
 - `syntax` reads files, finds their imports and works out what each name means, like `src/main/scala/tautic/syntax`.
 - `elab` turns syntax trees into declarations for the kernel, like `src/main/scala/tautic/elab`. It has the tactics, the search for proofs, and the decision procedures `arith`, `omega`, `ring` and `cc`.
 - `cli` is the `tautic` command: arguments, output, exit codes, projects, packages and the formatter. It also has the

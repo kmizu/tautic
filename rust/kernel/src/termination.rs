@@ -4,7 +4,7 @@ use crate::check::Ctx;
 use crate::env::{Constructor, Decl, Inductive};
 use crate::eval::{V, Val};
 use crate::term::{Name, Node, PROP, Tag, Term};
-use crate::{Kernel, Res, fail};
+use crate::{Kernel, Res, fail, policy};
 
 /// Where the value of a variable or term stands below the decreasing argument.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -204,13 +204,14 @@ impl Kernel {
         let before = self.guard.places.len();
         let related = self.guard.group.family.contains(&m.ind) || self.guard.group.containers.contains(&m.ind);
         let mut places = vec![Place::Unrelated; branch.arity as usize];
-        if related && self.place_of(m.scrutinee)? != Place::Unrelated {
+        let tracked = related && self.place_of(m.scrutinee)? != Place::Unrelated;
+        if tracked {
             if let Some(decl) = self.inductive(m.ind) {
                 let Decl::Inductive(d, ..) = &*decl else { unreachable!() };
                 if let Some(c) = d.ctor(branch.ctor) {
                     let params: Vec<Term> = (0..m.num_params).map(|i| self.terms.term_at(m.params + i)).collect();
                     for (at, place) in places.iter_mut().enumerate().take(d.ctors[c].fields.len()) {
-                        if self.is_child(d, &params, &d.ctors[c], at) {
+                        if policy::recursive_child(related, tracked, self.is_child(d, &params, &d.ctors[c], at)) {
                             *place = Place::Smaller;
                         }
                     }

@@ -1,6 +1,6 @@
 # Tautic Trusted Kernel Architecture
 
-[Lean 4 verification](../verification/lean/README.md) distinguishes typed βη conversion, computational conversion with inductives and replay against Scala. Run `sbt verifyLean` to reproduce the checks.
+[Lean 4 verification](../verification/lean/README.md) distinguishes typed βη conversion, computational conversion with inductives and comparison with the kernel in Rust. Run `verification/verify.sh` to reproduce the checks.
 
 *New to dependent type theory? Start with [CoC & CIC: Inside the Program Verifier](COC_CIC.md) for a self-contained explanation of Curry-Howard, `Pi` types, inductive motives, NbE conversion, and why each soundness guard blocks a concrete paradox.*
 
@@ -14,7 +14,7 @@ The dependency runs from `root` to `kernel`. Sources in `kernel/src/main/scala/t
 - `sbt kernel/package` produces a standalone kernel JAR under `kernel/target/`.
 - `sbt test` runs both modules. `AdversarialSoundnessSuite` exercises the kernel through Tautic source files and the standard library, so it runs as an integration test in `root`.
 
-Run `sbt verifyLean` to check the [Lean 4 proofs, kernel replay and environment audit](../verification/lean/README.md). See the [Japanese verification report](ja/KERNEL_VERIFICATION.md) for counterexamples and remaining proof obligations.
+Run `verification/verify.sh` to check the [Lean 4 proofs, kernel replay and environment audit](../verification/lean/README.md). See the [Japanese verification report](ja/KERNEL_VERIFICATION.md) for counterexamples and remaining proof obligations.
 
 ## Seven kernel checks
 

@@ -78,7 +78,7 @@ jobs:
           lake-package-directory: verification/lean
       - name: Check the proofs and compare the kernel and the ownership check with their Lean models
         if: matrix.check == 'proofs'
-        run: sbt -batch verifyLean
+        run: verification/verify.sh
       # The parts in Rust have to give the answers of those in Scala. For the kernel, that is on the tests of the kernel, on every
       # declaration of the standard library and the examples, and on definitions with one wrong part.
       - name: Test the parts in Rust

@@ -6,7 +6,7 @@
 use crate::env::{Constructor, Decl, Def, Entry, Inductive, level_ok};
 use crate::eval::{Cell, Scope, V, Val};
 use crate::term::{Level, MatchParts, Name, Node, PROP, Tag, Term, op};
-use crate::{Error, Kernel, Res, fail};
+use crate::{Error, Kernel, Res, fail, policy};
 use std::rc::Rc;
 
 /// Where a term is checked: its scope and the number of variables in it.
@@ -258,7 +258,7 @@ impl Kernel {
 
         let target = self.motive_sort(ctx, ind, &params, telescope, m)?;
         // A proof may decide what is computed only if it carries no information.
-        if ind.sort == PROP && target != PROP && !ind.singleton {
+        if !policy::elimination(ind.sort == PROP, target == PROP, ind.singleton) {
             return fail("K025", format!("Illegal elimination of the proposition '{}' into a type", self.names.get(m.ind)));
         }
 
@@ -530,12 +530,7 @@ impl Kernel {
         };
         let axioms = Rc::new(self.dependencies(block.iter().flat_map(parts)).0);
 
-        // While the block is checked, only the types of its families are known. Nothing can be built or taken apart.
-        let families: Vec<Decl> = block.iter().map(|d| self.complete(Inductive { ctors: vec![], ..d.clone() })).collect();
-        for (d, family) in block.iter().zip(families) {
-            let Decl::Inductive(_, full, _) = family else { unreachable!() };
-            self.env.insert(d.name, (Rc::new(Decl::Family(full)), axioms.clone()));
-        }
+        self.declare_families(block, axioms.clone());
         let result = self.check_block(block);
         block.iter().for_each(|d| self.env.remove(d.name));
         for d in result? {
@@ -544,6 +539,14 @@ impl Kernel {
             self.env.insert(name, (Rc::new(decl), axioms.clone()));
         }
         Ok(())
+    }
+
+    /// While a block is checked, only the types of its families are known. Nothing can be built or taken apart.
+    pub(crate) fn declare_families(&mut self, block: &[Inductive], axioms: Rc<Vec<Name>>) {
+        for d in block {
+            let Decl::Inductive(_, full, _) = self.complete(Inductive { ctors: vec![], ..d.clone() }) else { unreachable!() };
+            self.env.insert(d.name, (Rc::new(Decl::Family(full)), axioms.clone()));
+        }
     }
 
     fn check_block(&mut self, block: &[Inductive]) -> Res<Vec<Inductive>> {
@@ -630,7 +633,7 @@ impl Kernel {
                 [] => true,
                 [c] => (0..c.fields.len()).all(|i| {
                     let field = self.terms.var((c.fields.len() - 1 - i) as u32);
-                    c.proofs[i] || c.indices.contains(&field)
+                    policy::singleton_field(c.proofs[i], c.indices.contains(&field))
                 }),
                 _ => false,
             }

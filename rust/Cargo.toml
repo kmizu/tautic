@@ -1,7 +1,7 @@
 [workspace]
-members = ["kernel", "syntax", "elab", "extracted", "erase", "backend", "runtime", "view", "cli", "web"]
+members = ["kernel", "syntax", "elab", "extracted", "erase", "backend", "runtime", "view", "cli", "lean", "web"]
 # The playground needs its own target.
-default-members = ["kernel", "syntax", "elab", "extracted", "erase", "backend", "runtime", "view", "cli"]
+default-members = ["kernel", "syntax", "elab", "extracted", "erase", "backend", "runtime", "view", "cli", "lean"]
 resolver = "3"
 
 [profile.release]

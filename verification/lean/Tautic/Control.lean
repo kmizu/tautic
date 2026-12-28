@@ -1,6 +1,6 @@
 import Std
 
-/- Control instructions shared by the Scala backend and Lean interpreter.
+/- Control instructions shared by the kernels and the Lean interpreter.
    A job specifies the exact next evaluation and the spine still to replay.
    V and T are parameters: equality includes the captured values, body,
    and all pending eliminations, not just a predicate on the result. -/
