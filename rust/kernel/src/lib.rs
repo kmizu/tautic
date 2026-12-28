@@ -8,6 +8,7 @@ pub mod check;
 pub mod env;
 pub mod eval;
 pub mod farkas;
+mod normal;
 mod positivity;
 mod termination;
 pub mod term;
@@ -49,6 +50,7 @@ pub struct Kernel {
     pub known: Known,
     pub heap: eval::Heap,
     pub(crate) guard: termination::Guard,
+    memory: normal::Memory,
 }
 
 /// The stack that [`with_stack`] gives to a kernel. Pages that are not used cost nothing.
@@ -100,6 +102,7 @@ impl Kernel {
             known,
             heap: eval::Heap::new(eval::stack_position().saturating_sub(stack - (4 << 20))),
             guard: Default::default(),
+            memory: Default::default(),
         }
     }
 }

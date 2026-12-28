@@ -49,13 +49,13 @@ impl Elab {
         }
         if let Some(ty) = self.type_of_const(name) {
             let term = self.constant(name);
-            let term = self.written(term, name, span);
+            let term = self.written(term, span);
             let count = self.env.implicit.get(name).copied().unwrap_or(0);
             return if implicit { self.insert_implicit(s, ctx, term, ty, count) } else { Ok((term, ty)) };
         }
         if self.inductive(name).is_some() {
             let (term, ty) = (self.ind(name), self.ind_type(name));
-            return Ok((self.written(term, name, span), ty));
+            return Ok((self.written(term, span), ty));
         }
         match name {
             sym::BIG_INT => return Ok((self.k.terms.int_type(), self.sort(1))),
@@ -76,7 +76,7 @@ impl Elab {
             [owner] => {
                 let ind = self.leveled(owner, span);
                 let (term, ty) = (self.ctor(ind, name), self.ctor_type(ind, name));
-                let term = self.written(term, ind, span);
+                let term = self.written(term, span);
                 let count = self.data(ind).params.len() as u32;
                 return if implicit { self.insert_implicit(s, ctx, term, ty, count) } else { Ok((term, ty)) };
             }
@@ -187,7 +187,7 @@ impl Elab {
                 let ind = self.leveled(owner, span);
                 if self.data(ind).ctor(member).is_some() {
                     let (term, ty) = (self.ctor(ind, member), self.ctor_type(ind, member));
-                    let term = self.written(term, ind, span);
+                    let term = self.written(term, span);
                     let count = self.data(ind).params.len() as u32;
                     return if implicit { self.insert_implicit(s, ctx, term, ty, count) } else { Ok((term, ty)) };
                 }
@@ -266,7 +266,7 @@ impl Elab {
         let name = self.leveled(name, span);
         let count = self.data(name).params.len();
         let (head, ty) = (self.ind(name), self.ind_type(name));
-        let head = self.written(head, name, span);
+        let head = self.written(head, span);
         let own = if types.is_empty() {
             self.insert_implicit(s, ctx, head, ty, count as u32)?.0
         } else if types.len() != count {
