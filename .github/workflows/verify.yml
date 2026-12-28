@@ -123,6 +123,8 @@ jobs:
         if: matrix.check == 'rust-kernel'
         run: |
           sbt -batch launcherClasspath
+          # Beside the compiler, as in an installation.
+          rust/target/release/tautic-elab --pack stdlib stdlib.image
           python3 rust/cli/compare.py
           python3 rust/cli/compare_mcp.py
           python3 rust/cli/compare_serve.py
@@ -134,6 +136,11 @@ jobs:
       - name: Compare the errors of the Rust elaborator
         if: matrix.check == 'rust-kernel'
         run: rust/target/release/tautic-elab --errors target/errors/*.trace
+      - name: Compare the answers with the packed standard library
+        if: matrix.check == 'rust-kernel'
+        run: |
+          rust/target/release/tautic-elab --library stdlib.image --against target/kernel-traces/stdlib.trace stdlib/*.taut
+          rust/target/release/tautic-elab --library stdlib.image --errors target/errors/*.trace
       - name: Compare what the decision procedures prove
         if: matrix.check == 'rust-kernel'
         run: |
@@ -150,6 +157,8 @@ jobs:
       - name: Compare erasure, the ownership check and the output in Rust
         if: matrix.check == 'rust-backend'
         run: |
-          cargo build --release --locked --manifest-path rust/Cargo.toml --bin tautic-backend --bin tautic-erase
+          cargo build --release --locked --manifest-path rust/Cargo.toml --bin tautic-backend --bin tautic-erase --bin tautic-elab
           rust/target/release/tautic-backend --times target/backend-traces/*.trace
           rust/target/release/tautic-erase target/backend-traces/*.trace
+          rust/target/release/tautic-elab --pack stdlib target/stdlib.image
+          rust/target/release/tautic-erase --library target/stdlib.image target/backend-traces/*.trace

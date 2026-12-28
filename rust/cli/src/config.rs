@@ -1,5 +1,6 @@
 //! `tautic.toml` without its dependencies, and where a project looks for modules.
 
+use std::sync::Arc;
 use std::path::{Path, PathBuf};
 use tautic_syntax::modules::normal;
 
@@ -108,6 +109,13 @@ pub fn search_paths(project: &Path, stdlib: Option<&Path>, extra: &[PathBuf]) ->
         }
     }
     found
+}
+
+/// The checked standard library beside the running program. Nothing checks it again, so it never comes from a project.
+pub fn library_image() -> Option<Arc<[u8]>> {
+    let program = std::env::current_exe().and_then(|p| p.canonicalize()).ok()?;
+    let mut places = program.ancestors().skip(1).take(5).map(|d| d.join("stdlib.image"));
+    Some(std::fs::read(places.find(|p| p.is_file())?).ok()?.into())
 }
 
 #[cfg(test)]

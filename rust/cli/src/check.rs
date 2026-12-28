@@ -1,5 +1,6 @@
 //! Checking files, and what the commands tell about them.
 
+use crate::config::library_image;
 use crate::diagnostic::{At, Diagnostic};
 use crate::packages::Store;
 use std::collections::HashSet;
@@ -22,11 +23,18 @@ pub struct Input<'a> {
     pub collect_holes: bool,
     /// Pass over `#model_check`.
     pub skip_model_checks: bool,
+    /// Check the standard library too, instead of taking it as it was checked before.
+    pub whole: bool,
 }
 
 impl<'a> Input<'a> {
     pub fn new(file: &'a Path, paths: &'a [PathBuf]) -> Input<'a> {
-        Input { file, text: None, paths, collect_holes: false, skip_model_checks: false }
+        Input { file, text: None, paths, collect_holes: false, skip_model_checks: false, whole: false }
+    }
+
+    /// A strict check does not rely on an earlier one.
+    pub fn strict(self, strict: bool) -> Input<'a> {
+        Input { whole: self.whole || strict, ..self }
     }
 }
 
@@ -54,6 +62,10 @@ pub fn with_checker<T: Send>(input: Input, f: impl FnOnce(&mut Elab) -> T + Send
     Elab::run(|e| {
         e.files.paths = input.paths.to_vec();
         e.files.packages = packages;
+        if !input.whole && let Some(image) = library_image() {
+            // One of another version is not used.
+            e.use_library(image);
+        }
         e.now.holes_are_sorry = input.collect_holes;
         e.now.skip_model_checks = input.skip_model_checks;
         f(e)
@@ -298,7 +310,7 @@ impl Outcome {
     /// Also gives all places where the file and its imports looked for a module.
     pub fn with_lookups(input: Input, policy: Policy, explain: bool) -> (Outcome, HashSet<PathBuf>) {
         let start = Instant::now();
-        let (mut outcome, looked) = with_program(input, |e, result| {
+        let (mut outcome, looked) = with_program(input.strict(policy.strict), |e, result| {
             let looked = e.files.loader.looked.keys().cloned().collect();
             if let Err(errors) = result {
                 return (Outcome::failed(input.file, errors), looked);

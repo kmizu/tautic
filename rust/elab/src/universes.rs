@@ -324,7 +324,8 @@ impl Elab {
         let target = self.raised_name(name, by);
         let d = self.def(name).unwrap().clone();
         let mut r = Raising { by, own: vec![name], everywhere, failure: None };
-        let (ty, body) = (r.term(self, d.ty, &[])?, r.term(self, d.body, &[])?);
+        let body = self.packed_proof(name).unwrap_or(d.body);
+        let (ty, body) = (r.term(self, d.ty, &[])?, r.term(self, body, &[])?);
         if let Some(reason) = r.failure {
             return Ok(Err(reason));
         }

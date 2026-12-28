@@ -209,7 +209,7 @@ impl Session {
                     return refuse("RPC011", "Missing 'source' parameter");
                 }
                 let strict = p.0.get("strict").and_then(Json::bool).unwrap_or(true);
-                let found = synth::fill(Input::new(Path::new("<rpc-synth>"), &self.paths), text, strict);
+                let found = synth::fill(Input::new(Path::new("<rpc-synth>"), &self.paths).strict(strict), text, strict);
                 let report = found.or_else(|d| refuse(&d.code, d.message))?;
                 Ok(report.json().with("patchedSource", report.patched))
             }

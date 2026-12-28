@@ -19,6 +19,7 @@ pub mod foreign;
 pub mod forms;
 pub mod goals;
 pub mod graph;
+pub mod image;
 pub mod instances;
 pub mod json;
 pub mod library;
@@ -84,6 +85,8 @@ pub struct Elab {
     /// Whether the text of errors is not needed, because whoever asked will try something else.
     pub quiet: bool,
     pub places: places::Places,
+    /// The checked standard library, if it may be used.
+    pub library: Option<image::Library>,
     /// The levels of the names in the declaration, if it needs any.
     pub universes: Option<universes::Universes>,
     /// What tactics and holes in the source did, if an editor wants to know.
@@ -140,6 +143,7 @@ impl Elab {
             trace: None,
             quiet: false,
             places: Default::default(),
+            library: None,
             facts: Default::default(),
         }
     }

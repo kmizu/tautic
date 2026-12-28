@@ -133,6 +133,12 @@ pub struct Module {
 impl Module {
     /// The declarations that parse, and the first error of each of the others.
     pub fn parse(&self, session: &mut Session) -> (Tree, Vec<Problem>) {
+        if self.scanned.tokens.is_empty() {
+            return match read(session, self.file) {
+                Ok(s) => crate::parser::parse(session, self.file, &s.tokens, s.bigs, &self.scope),
+                Err(problem) => (Tree::default(), vec![*problem]),
+            };
+        }
         crate::parser::parse(session, self.file, &self.scanned.tokens, self.scanned.bigs.clone(), &self.scope)
     }
 }
@@ -148,9 +154,16 @@ pub struct Options {
     pub imported: bool,
 }
 
+/// Headers that are known without reading the files.
+pub trait Headers {
+    /// The header of the file at `path`, if it is known for exactly this text.
+    fn header(&mut self, names: &mut Names, path: &Path, text: &str) -> Option<Header>;
+}
+
 /// Reads each file once, however many others import it.
 #[derive(Default)]
 pub struct Loader {
+    pub headers: Option<Box<dyn Headers>>,
     /// Sources that replace files, such as the buffers of an editor.
     pub overrides: HashMap<PathBuf, String>,
     /// Every place where a module was looked for, with the import of the main file that led there.
@@ -214,7 +227,8 @@ impl Loader {
         found
     }
 
-    fn file(&mut self, session: &mut Session, path: &Path) -> Result<(FileId, Rc<Scanned>), Problem> {
+    /// A file with its tokens and header.
+    pub fn file(&mut self, session: &mut Session, path: &Path) -> Result<(FileId, Rc<Scanned>), Problem> {
         if let Some(done) = self.files.get(path) {
             return done.clone();
         }
@@ -225,8 +239,13 @@ impl Loader {
         let done = match text {
             Err(e) => Err(synthetic("E001", format!("Cannot read {}: {e}", path.display()))),
             Ok(text) => {
+                let known = self.headers.as_mut().and_then(|h| h.header(&mut session.names, path, &text));
                 let file = session.add(path.display().to_string(), text.into());
-                read(session, file).map(|s| (file, Rc::new(s))).map_err(|e| *e)
+                let scanned = match known {
+                    Some(header) => Ok(Scanned { tokens: vec![], bigs: vec![], header }),
+                    None => read(session, file),
+                };
+                scanned.map(|s| (file, Rc::new(s))).map_err(|e| *e)
             }
         };
         self.files.insert(path.into(), done.clone());

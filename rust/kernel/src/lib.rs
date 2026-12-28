@@ -9,6 +9,7 @@ pub mod env;
 pub mod eval;
 pub mod farkas;
 mod normal;
+pub mod pack;
 pub mod program;
 mod positivity;
 mod termination;

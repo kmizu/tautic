@@ -4,7 +4,7 @@ Tautic's compiler is being rewritten in Rust, one part after the other. The comp
 
 - `kernel` checks the same declarations as the Scala kernel in `kernel/`, by the same rules.
 - `syntax` reads files, finds their imports and works out what each name means, like `src/main/scala/tautic/syntax`.
-- `elab` turns syntax trees into declarations for the kernel, like `src/main/scala/tautic/elab` and `tactic`.
+- `elab` turns syntax trees into declarations for the kernel, like `src/main/scala/tautic/elab`. It has the tactics, the search for proofs, and the decision procedures `arith`, `omega`, `ring` and `cc`.
 - `cli` is the `tautic` command: arguments, output, exit codes, projects, packages and the formatter. It also has the
   language server (`lsp`), the MCP server (`mcp`), runs programs (`run`) and their scenarios (`test`),
   and has the sessions for tools and people (`serve`, `repl`, `synth`, `watch`) and the web pages (`serve-web`, `serve-machine`, `studio`).
@@ -19,6 +19,23 @@ Tautic's compiler is being rewritten in Rust, one part after the other. The comp
 - A term is a record of 16 bytes in one array and refers to its parts by 32-bit numbers. Equal terms are stored once, so comparing two terms compares two numbers. The name of a bound variable is a label next to the tag. Each term also has the number of the same term without labels, and the kernel compares those.
 - A value lives in arrays that are emptied after each declaration. Arguments are computed when they are needed, and at most once.
 - Types are values while a term is checked. The Scala kernel turns them into terms and back at each application.
+
+## The checked standard library
+
+`tautic-elab --pack` checks the standard library and writes the result to one file of about 0.7 MB, the image. With
+`--library`, a program takes the modules that it imports from there and does not check them again.
+
+```bash
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-elab -- --pack stdlib target/stdlib.image
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-elab -- --library target/stdlib.image examples/NoteServer.taut
+```
+
+- Terms are packed bits without pointers: the kinds of their nodes in the order of a walk, and numbers of earlier nodes for
+  parts that occur again. Proofs of properties are read only when something needs them.
+- A module is used only if its text and the texts of all its imports are the same as when the image was made. Otherwise it is
+  checked as usual. An image of another version of the compiler is refused.
+- The kernel trusts what is in the image, so the file belongs to the compiler like its program does. To check everything
+  again, leave out `--library`.
 
 ## Comparing it with the Scala kernel
 
@@ -148,6 +165,8 @@ variables have to be the same, too. Terms do not have places yet, so the places 
 ```bash
 cargo run --release --manifest-path rust/Cargo.toml --bin tautic-erase -- target/backend-traces/*.trace
 ```
+
+With `--library target/stdlib.image` before the traces, the standard library comes from its image.
 
 ## Comparing the ownership check and the output
 

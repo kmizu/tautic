@@ -1,8 +1,11 @@
 //! `tautic-erase TRACE...` checks and erases the programs of a trace of `BackendExport`, and compares the results with
 //! those of the Scala compiler. Terms do not have places yet, so those in expressions are not compared.
+//!
+//! With `--library IMAGE` before the traces, the checked standard library comes from an image of `tautic-elab --pack`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tautic_backend::trace;
 use tautic_elab::Elab;
@@ -16,7 +19,13 @@ type Parts = BTreeMap<String, String>;
 
 fn main() {
     let mut failed = false;
-    for path in std::env::args().skip(1) {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let mut image = None;
+    if args.first().is_some_and(|a| a == "--library") {
+        image = Some(Arc::<[u8]>::from(std::fs::read(&args[1]).expect("an image")));
+        args.drain(..2);
+    }
+    for path in args {
         let trace = std::fs::read_to_string(&path).expect("a trace");
         let mut wanted: Vec<(String, Parts)> = vec![];
         tautic_kernel::on_stack(|| {
@@ -26,7 +35,7 @@ fn main() {
         });
         let (mut differences, mut time) = (vec![], Duration::ZERO);
         for (file, wanted) in &wanted {
-            match Elab::run(|e| erased(e, file, &mut time)) {
+            match Elab::run(|e| erased(e, file, image.clone(), &mut time)) {
                 Ok(mut found) => {
                     // A library gets a `main` for the backend.
                     if !found.contains_key("def main") {
@@ -54,9 +63,9 @@ fn shown(part: Option<&String>) -> String {
     part.map_or("nothing".into(), |p| p.chars().take(1500).collect())
 }
 
-fn erased(e: &mut Elab, file: &str, time: &mut Duration) -> Result<Parts, String> {
+fn erased(e: &mut Elab, file: &str, image: Option<Arc<[u8]>>, time: &mut Duration) -> Result<Parts, String> {
+    assert!(image.is_none_or(|i| e.use_library(i)), "an image of this version");
     e.files.paths = vec![std::env::current_dir().expect("a directory").join("stdlib")];
-    e.files.keep = true;
     if let Err(errors) = e.check_program(Path::new(file), None) {
         return Err(errors.first().map_or("failed".into(), |d| format!("{} {}", d.problem.code, d.problem.message)));
     }

@@ -1,24 +1,37 @@
 //! What the output needs to know besides the code.
 
 use std::path::Path;
-use tautic_elab::{Elab, Name};
+use tautic_elab::{Elab, Fast, Name};
 use tautic_extracted::facts::Set;
 use tautic_extracted::{At, Facts, Module, Param, Passing};
 use tautic_syntax::names::is_private;
-use tautic_syntax::tree::{Decl, DeclId, Def, Range, Spanned, Tree};
 use tautic_syntax::{FileId, sym, tree};
 
 /// The functions of Hash.taut that the runtime also has.
 const FAST: [&str; 4] = ["sha256", "hmacSha256", "pbkdf2Sha256", "pbkdf2More"];
 
-/// The facts about a checked program, whose trees `e` has kept.
+/// The facts about a checked program.
 pub fn facts(e: &mut Elab, m: &Module) -> Facts {
     let mut facts = Facts { traits: e.env.traits.iter().map(|(n, _)| (n, ())).collect(), ..Facts::default() };
     let mut defs = vec![];
-    for (file, tree) in e.files.kept.iter().map(|(file, tree)| (*file, tree.as_ref().unwrap_or(&e.tree))) {
-        let mut found = Found { tree, file, facts: &mut facts, defs: &mut defs };
-        found.all(tree.top);
+    for (name, d) in e.env.written.iter() {
+        let at = |span| At { file: d.at.file, span };
+        facts.sites.insert(name, at(d.at.span));
+        let Some(params) = &d.params else { continue };
+        defs.push(name);
+        for p in params {
+            let passing = p.passing.map(|way| match way {
+                tree::Passing::Own => Passing::Own,
+                tree::Passing::Borrow => Passing::Borrow,
+                tree::Passing::Once => Passing::Once,
+                tree::Passing::OwnOnce => Passing::OwnOnce,
+            });
+            facts.params.push(Param { def: name, name: p.name, passing, at: at(p.span) });
+        }
     }
+    // The program comes first, then its imports in the order in which they were loaded.
+    let order: Fast<FileId, usize> = e.env.modules.in_order().filter(|f| **f != e.file).enumerate().map(|(i, f)| (*f, i + 1)).collect();
+    facts.params.sort_unstable_by_key(|p| (order.get(&p.at.file).copied().unwrap_or(0), p.at.span.start));
     let hidden = |n: &Name| is_private(e.text(*n)) || e.now.scope.unexported.contains_key(n);
     facts.unexported = defs.into_iter().chain(m.defs.iter().map(|d| d.name)).filter(hidden).map(|n| (n, ())).collect::<Set>();
     facts.numbers = from_library(e, "BigUInt");
@@ -38,47 +51,4 @@ fn from_library(e: &Elab, module: &str) -> bool {
         && e.env.modules.iter().filter_map(|(n, _)| imported(n)).all(|file| {
             file.parent() == Some(library) || !file.file_name().is_some_and(|name| library.join(name).exists())
         })
-}
-
-struct Found<'a> {
-    tree: &'a Tree,
-    file: FileId,
-    facts: &'a mut Facts,
-    /// The definitions that are no properties.
-    defs: &'a mut Vec<Name>,
-}
-
-impl Found<'_> {
-    fn all(&mut self, decls: Range<DeclId>) {
-        for &d in self.tree.get(decls) {
-            let name = match self.tree[d] {
-                Decl::ModuleDecl { declarations, .. } | Decl::MutualDecl { declarations } | Decl::MutualTypes { declarations } => {
-                    self.all(declarations);
-                    continue;
-                }
-                Decl::DefDecl { def } => {
-                    if !def.property {
-                        self.params(&def);
-                    }
-                    def.name
-                }
-                Decl::ValDecl { name, .. } | Decl::EnumDecl { name, .. } | Decl::CaseClassDecl { name, .. } => name,
-                _ => continue,
-            };
-            self.facts.sites.insert(name, At { file: self.file, span: d.span(self.tree) });
-        }
-    }
-
-    fn params(&mut self, def: &Def) {
-        self.defs.push(def.name);
-        for p in self.tree.get(def.value_params) {
-            let passing = p.passing.map(|way| match way {
-                tree::Passing::Own => Passing::Own,
-                tree::Passing::Borrow => Passing::Borrow,
-                tree::Passing::Once => Passing::Once,
-                tree::Passing::OwnOnce => Passing::OwnOnce,
-            });
-            self.facts.params.push(Param { def: def.name, name: p.name, passing, at: At { file: self.file, span: p.span } });
-        }
-    }
 }

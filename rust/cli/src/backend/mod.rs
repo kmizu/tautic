@@ -85,8 +85,7 @@ fn compiled(backend: &'static str, output: PathBuf, m: &tautic_erase::Manifest) 
 
 /// Writes `output.wasm` and the module for browsers `output.mjs`.
 fn to_wasm(program: &Program, output: &Path) -> Result<Compiled, String> {
-    let (bytes, manifest) = crate::check::with_checker(Input::new(&program.file, &program.paths), |e| {
-        e.files.keep = true;
+    let (bytes, manifest) = crate::check::with_checker(Input::new(&program.file, &program.paths).strict(program.policy.strict), |e| {
         crate::check::check(e, Input::new(&program.file, &program.paths)).map_err(|errors| told(&errors[..1]))?;
         let options = ownership::options(program.policy, module_name(&program.file));
         let (mut module, manifest) = tautic_erase::extract(e, &options)?;
@@ -153,7 +152,8 @@ fn native(program: &Program, out: &Path, options: Options) -> Result<Compiled, S
             args.extend(["-x", "c", "-std=c11", "-D_GNU_SOURCE", "-fno-strict-aliasing", "-c", source, "-o", object]);
             output(command, &args)
         });
-        let input = Input::new(&program.file, &program.paths);
+        // The debugger needs the places in the bodies of the library, which its checked form does not have.
+        let input = Input::new(&program.file, &program.paths).strict(options.debug);
         let emitted = ownership::checked(input, program.policy, module_name(&program.file), |e, result| {
             let checked = result.map_err(|errors| with_rules(told(&errors)))?;
             let problems = checked.problems(e);

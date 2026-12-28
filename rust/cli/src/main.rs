@@ -154,7 +154,7 @@ fn run_program(args: &Args, stdlib: Option<&Path>) -> Exit {
         return fail(2, USAGE);
     }
     let program = program(&args, &args.plain(&[]), stdlib)?;
-    let checked = with_program(Input::new(&program.file, &program.paths), |e, result| {
+    let checked = with_program(Input::new(&program.file, &program.paths).strict(program.policy.strict), |e, result| {
         let text = std::fs::read_to_string(&program.file).ok();
         result.map_err(|errors| errors[0].human(text.as_deref()))?;
         let facts = Facts::of(e, program.policy.strict, program.policy.classical);
@@ -217,7 +217,7 @@ fn synthesize(args: &Args, paths: &[PathBuf]) -> Exit {
         return fail(1, format!("Error: file not found: {shown}"));
     }
     let text = config::read(file).or_else(|e| fail(1, format!("Error: {e}")))?;
-    let report = synth::fill(Input::new(file, paths), &text, args.has("--strict")).or_else(|d| refuse(json, &[d]))?;
+    let report = synth::fill(Input::new(file, paths).strict(args.has("--strict")), &text, args.has("--strict")).or_else(|d| refuse(json, &[d]))?;
     let wrote = args.has("--write") && report.accepted();
     if let Some(patched) = report.patched.as_ref().filter(|_| wrote) {
         write(file, patched)?;
@@ -255,7 +255,7 @@ fn serve_web(args: &Args, paths: &[PathBuf]) -> Exit {
     let strict = args.has("--strict");
     let file = source_file("serve-web", args, &["--port"])?;
     let shown = file.display();
-    let checked = with_program(Input::new(file, paths), |e, result| {
+    let checked = with_program(Input::new(file, paths).strict(strict), |e, result| {
         let text = std::fs::read_to_string(file).ok();
         result.map_err(|errors| errors[0].human(text.as_deref()))?;
         let rejected = Facts::of(e, strict, false).rejected;
@@ -282,7 +282,7 @@ fn serve_machine(args: &Args, paths: &[PathBuf]) -> Exit {
     let strict = args.has("--strict");
     let file = source_file("serve-machine", args, &["--port"])?;
     let name = args.plain(&["--port"]).get(1).copied();
-    with_program(Input::new(file, paths), |e, result| {
+    with_program(Input::new(file, paths).strict(strict), |e, result| {
         result.or_else(|errors| refuse(false, &errors))?;
         let facts = Facts::of(e, strict, false);
         if !facts.rejected.is_empty() {
@@ -354,7 +354,7 @@ fn format_of(args: &Args) -> String {
 fn check_one(args: &Args, paths: &[PathBuf]) -> Exit {
     let (format, policy) = (format_of(args), policy(args));
     let file = source_file("check", args, &["--format"])?;
-    let input = Input::new(file, paths);
+    let input = Input::new(file, paths).strict(policy.strict);
     if format == "sarif" || format == "junit" {
         let outcomes = [Outcome::of(input, policy, true)];
         if format == "sarif" {
@@ -608,7 +608,7 @@ fn doctor(args: &Args, paths: &[PathBuf], stdlib: Option<&Path>) -> Exit {
             let place = configured.map_or("on the search path".into(), |p| format!("under {}", p.display()));
             (false, format!("Missing Prelude.taut {place}. Set --stdlib or TAUTIC_STDLIB."))
         }
-        Some(path) => with_program(Input::new(&path, paths), |e, result| {
+        Some(path) => with_program(Input::new(&path, paths).strict(true), |e, result| {
             let shown = path.display();
             if let Err(errors) = result {
                 return (false, format!("{shown} — {}: {}", errors[0].code, errors[0].message));
