@@ -25,6 +25,8 @@ pub enum Stuck {
     Sorry,
 }
 
+const NOWHERE: Span = Span { start: 0, end: 0 };
+
 type Parse<T> = fn(&mut Session, FileId, &[Token], Vec<num_bigint::BigInt>, &Scope) -> Result<(Tree, T), Box<Problem>>;
 
 impl Elab {
@@ -67,6 +69,29 @@ impl Elab {
         Ok(term)
     }
 
+    /// The value of an expression and its type, or why it has none.
+    pub fn value_of(&mut self, text: &str) -> Res<Result<(Term, Term), String>> {
+        let e = self.enter("<expression>", text, parse_expr)?;
+        let (term, ty) = self.with_levels(|elab| elab.inferred(e, e.span(&elab.tree)))?;
+        let ty = self.normalize(EMPTY, ty)?;
+        Ok(self.evaluate(term).map(|value| (value, ty)))
+    }
+
+    /// The proof after more steps. An error leaves nothing behind.
+    pub fn run_script(&mut self, state: State, script: &str) -> Res<State> {
+        let mark = self.mark();
+        let steps = self.enter("<step>", script, parse_tactics)?;
+        steps.into_iter().try_fold(state, |state, step| self.run_tactic(state, step)).inspect_err(|_| self.undo(mark))
+    }
+
+    /// Declares the property `name` with a finished proof, which the kernel checks.
+    pub fn declare_proof(&mut self, name: &str, goal: Term, proof: Term) -> Result<Name, tautic_kernel::Error> {
+        let name = self.name(name);
+        self.k.check_def(name, goal, proof, Flags { property: true, ..Default::default() })?;
+        self.added(name, NOWHERE);
+        Ok(name)
+    }
+
     /// Runs a proof step by step, so that a failure can show the goal in front of it. Gives the axioms that the proof uses.
     /// What the steps declare stays, so `undo` comes after the answer is shown.
     pub fn try_proof(&mut self, goal: Term, script: &str) -> Result<Vec<Name>, Stuck> {
@@ -99,9 +124,8 @@ impl Elab {
     /// The goal with every leading variable and premise in its context.
     pub fn introduced(&mut self, goal: Term) -> Goal {
         let mut state: State = self.start(EMPTY, goal, "goal");
-        let nowhere = Span { start: 0, end: 0 };
         while matches!(self.view(state.open[0].target), View::Pi(..)) {
-            match self.step(state.clone(), state.open[0], Tactic::Intro { names: Range::default() }, nowhere) {
+            match self.step(state.clone(), state.open[0], Tactic::Intro { names: Range::default() }, NOWHERE) {
                 Ok(next) if !next.open.is_empty() => state = next,
                 _ => break,
             }

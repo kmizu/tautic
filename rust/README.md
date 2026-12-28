@@ -6,7 +6,8 @@ Tautic's compiler is being rewritten in Rust, one part after the other. The comp
 - `syntax` reads files, finds their imports and works out what each name means, like `src/main/scala/tautic/syntax`.
 - `elab` turns syntax trees into declarations for the kernel, like `src/main/scala/tautic/elab` and `tactic`.
 - `cli` is the `tautic` command: arguments, output, exit codes, projects, packages and the formatter. Commands that need missing parts say so. It also has the
-  language server (`lsp`), the MCP server (`mcp`), and runs programs (`run`) and their scenarios (`test`).
+  language server (`lsp`), the MCP server (`mcp`), runs programs (`run`) and their scenarios (`test`),
+  and has the sessions for tools and people (`serve`, `repl`, `synth`, `watch`) and the web pages (`serve-web`, `serve-machine`, `studio`).
 - `runtime` is the C runtime of native programs, for programs that `run` starts. Building it needs a C compiler, and on Windows clang.
 
 ## Layout
@@ -83,7 +84,8 @@ Intended differences:
 - `doctor` does not look for Java.
 - The reason why a file cannot be read is in the words of the system.
 
-`cli/compare_lsp.py` does the same for the answers of `tautic lsp`, and `cli/compare_mcp.py` for those of `tautic mcp`.
+`cli/compare_lsp.py` does the same for the answers of `tautic lsp`, `cli/compare_mcp.py` for those of `tautic mcp`,
+and `cli/compare_serve.py` for `serve`, `repl` and the commands with a web page.
 
 ## Comparing the search for counterexamples and the model checker
 

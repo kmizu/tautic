@@ -286,9 +286,13 @@ impl Doc {
 
     /// The goals at a position, or what else is known about it.
     pub fn goals(&mut self, line: u32, col: u32, world: &World, findings: &Findings) -> Option<Json> {
+        self.proof(line, col).or_else(|| self.declaration(line, col, world, findings).map(|text| markdown(&text)))
+    }
+
+    /// The goals at a position in a proof.
+    pub fn proof(&mut self, line: u32, col: u32) -> Option<Json> {
         let at = self.at(line, col)?;
-        let proof = self.info.as_mut()?.at(self.bench.elab(), &self.definitions.source, at);
-        proof.or_else(|| self.declaration(line, col, world, findings).map(|text| markdown(&text)))
+        self.info.as_mut()?.at(self.bench.elab(), &self.definitions.source, at)
     }
 
     fn at(&self, line: u32, col: u32) -> Option<u32> {

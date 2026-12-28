@@ -21,14 +21,19 @@ mod mcp;
 mod models;
 mod packages;
 mod projects;
+mod repl;
 mod reports;
 mod run;
 mod scenarios;
+mod servers;
+mod session;
 mod surface;
+mod synth;
+mod watch;
 
 use args::Args;
 use check::{Facts, Input, Outcome, Policy, all_json, with_program};
-use diagnostic::{At, Diagnostic};
+use diagnostic::Diagnostic;
 use packages::{Locked, Store, Wanted};
 use projects::Program;
 use std::io::{Read, Write};
@@ -117,8 +122,14 @@ fn run(command: &str, args: &Args, stdlib: Option<&Path>) -> Exit {
             Ok(())
         }
         "model-check" => models::run(args, paths),
-        "serve-web" | "serve-machine" | "watch" | "own" | "synth" | "studio" | "ui" | "serve"
-        | "repl" | "toolchain" => backend::missing(&format!("run 'tautic {command}'")).or_else(|m: String| fail(1, format!("Error: {m}"))),
+        "serve" => tautic_kernel::on_stack(|| Ok(session::run(paths))),
+        "repl" => tautic_kernel::on_stack(|| Ok(repl::run(paths))),
+        "synth" => synthesize(args, paths),
+        "watch" => watch::run(args.plain(&[]).first().map_or(Path::new("."), Path::new), paths, policy(args)),
+        "serve-web" => serve_web(args, paths),
+        "serve-machine" => serve_machine(args, paths),
+        "studio" | "ui" => studio(args, paths),
+        "own" | "toolchain" => backend::missing(&format!("run 'tautic {command}'")).or_else(|m: String| fail(1, format!("Error: {m}"))),
         other => {
             eprintln!("Unknown command '{other}'");
             usage();
@@ -193,6 +204,108 @@ fn run_tests(args: &Args, stdlib: Option<&Path>) -> Exit {
         say!("{passed}/{} passed", tests.len());
     }
     if ok { Ok(()) } else { Err(1) }
+}
+
+/// Puts proofs into the holes of a file.
+fn synthesize(args: &Args, paths: &[PathBuf]) -> Exit {
+    let json = args.has("--json");
+    let file = source_file("synth", args, &[])?;
+    let shown = file.display();
+    if !file.exists() {
+        return fail(1, format!("Error: file not found: {shown}"));
+    }
+    let text = config::read(file).or_else(|e| fail(1, format!("Error: {e}")))?;
+    let report = synth::fill(Input::new(file, paths), &text, args.has("--strict")).or_else(|d| refuse(json, &[d]))?;
+    let wrote = args.has("--write") && report.accepted();
+    if let Some(patched) = report.patched.as_ref().filter(|_| wrote) {
+        write(file, patched)?;
+    }
+    if json {
+        say!("{}", report.json().with("wroteFile", wrote).pretty());
+        return Ok(());
+    }
+    if report.found.is_empty() {
+        say!("No open holes to synthesize in '{shown}'.");
+    }
+    for hole in &report.found {
+        let place = format!("?{} at {}:{}:{}", hole.name, hole.at.file, hole.at.start.line, hole.at.start.col);
+        match &hole.answer {
+            synth::Answer::Proved { whole, .. } => say!("[SYNTH OK] {place} -> replace with: {whole}"),
+            synth::Answer::Refuted(example) => say!("[REFUTED ] {place} -> counterexample:\n{example}"),
+            synth::Answer::Open(_) => say!("[UNPROVED] {place} -> could not synthesize proof"),
+        }
+    }
+    if wrote {
+        say!("\nWrote {} kernel-verified patch(es) to '{shown}'.", report.count);
+    } else if args.has("--write") && report.count > 0 {
+        let why = report.error.as_deref().unwrap_or("unknown error");
+        eprintln!("\nDid NOT write patches because re-verification failed: {why}");
+    }
+    Ok(())
+}
+
+/// Opens the port that `--port` gives, or 8080.
+fn open_port(args: &Args) -> Result<(tiny_http::Server, u16), i32> {
+    servers::open(args.value("--port").and_then(|p| p.parse().ok()).unwrap_or(8080)).or_else(|e| fail(1, e))
+}
+
+fn serve_web(args: &Args, paths: &[PathBuf]) -> Exit {
+    let strict = args.has("--strict");
+    let file = source_file("serve-web", args, &["--port"])?;
+    let shown = file.display();
+    let checked = with_program(Input::new(file, paths), |e, result| {
+        let text = std::fs::read_to_string(file).ok();
+        result.map_err(|errors| errors[0].human(text.as_deref()))?;
+        let rejected = Facts::of(e, strict, false).rejected;
+        if !rejected.is_empty() {
+            return Err(format!("Strict serve-web rejected: '{shown}' uses axiom(s): {}", rejected.join(", ")));
+        }
+        let find = |name| Some((name, e.k.names.find(name).filter(|n| e.def(*n).is_some())?));
+        let entry = servers::ENTRIES.into_iter().find_map(find);
+        let (name, entry) = entry.ok_or("No `def app: WebApp[S]` (or `webApp` / `main`) found in file.")?;
+        Ok((name, run::Runnable::new(e, entry)))
+    });
+    let (name, program) = checked.or_else(|e| fail(1, e))?;
+    let (server, port) = open_port(args)?;
+    let ready = || {
+        servers::say_running(&[
+            format!("Tautic Verified WebApp running at: http://localhost:{port}"),
+            format!("Source: {shown} (strict={strict})"),
+        ]);
+    };
+    servers::serve_web(server, &program, name, ready).or_else(|e| fail(1, e))
+}
+
+fn serve_machine(args: &Args, paths: &[PathBuf]) -> Exit {
+    let strict = args.has("--strict");
+    let file = source_file("serve-machine", args, &["--port"])?;
+    let name = args.plain(&["--port"]).get(1).copied();
+    with_program(Input::new(file, paths), |e, result| {
+        result.or_else(|errors| refuse(false, &errors))?;
+        let facts = Facts::of(e, strict, false);
+        if !facts.rejected.is_empty() {
+            return fail(1, format!("Strict mode violation: axioms used: {}", facts.rejected.join(", ")));
+        }
+        let app = servers::MachineApp::new(e, name).or_else(|e| fail(1, e))?;
+        let (server, port) = open_port(args)?;
+        servers::say_running(&[
+            format!("Tautic Verified Machine ({}) running at: http://127.0.0.1:{port}", app.name(e)),
+            format!("Source: {} (strict={strict}, axiomFree={})", file.display(), facts.axioms.is_empty()),
+            "Endpoints: GET /state, GET /spec, POST /action/<name>".into(),
+        ]);
+        servers::serve_machine(server, e, app);
+        Ok(())
+    })
+}
+
+fn studio(args: &Args, paths: &[PathBuf]) -> Exit {
+    let (server, port) = open_port(args)?;
+    servers::say_running(&[
+        format!("Tautic Studio is running at: http://localhost:{port}"),
+        "Features: Live Kernel Infoview | Interactive Proof Tree | Kindful Docs".into(),
+    ]);
+    tautic_kernel::on_stack(|| servers::serve_studio(server, paths));
+    Ok(())
 }
 
 /// The first argument, which has to be there.
@@ -303,13 +416,6 @@ fn checked_json(e: &mut tautic_elab::Elab, facts: &Facts, file: &str, failed: bo
             "holes": holes,
         };
     }
-    let directive = |r: &tautic_elab::env::Report| {
-        let out = obj! { "directive": &r.directive, "output": &r.output, "span": At::place(&e.sources, r.at).json() };
-        match &r.data {
-            Some(report) => out.with("report", report.clone()),
-            None => out,
-        }
-    };
     obj! {
         "ok": !failed,
         "file": file,
@@ -321,7 +427,7 @@ fn checked_json(e: &mut tautic_elab::Elab, facts: &Facts, file: &str, failed: bo
         "isAxiomFree": axiom_free,
         "isTotal": total,
         "diagnostics": warnings,
-        "directives": e.env.reports.iter().map(directive).collect::<Json>(),
+        "directives": e.env.reports.iter().map(|r| check::directive(e, r)).collect::<Json>(),
         "holes": holes,
     }
 }

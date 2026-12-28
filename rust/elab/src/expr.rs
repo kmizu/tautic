@@ -691,7 +691,7 @@ impl Elab {
         self.compact_with(t, &self.contexts.names(ctx), max)
     }
 
-    fn compact_with(&self, t: Term, names: &[Name], max: usize) -> String {
+    pub(crate) fn compact_with(&self, t: Term, names: &[Name], max: usize) -> String {
         let full = self.show_with(t, names);
         if full.chars().count() <= max { full } else { full.chars().take(max - 3).chain("...".chars()).collect() }
     }

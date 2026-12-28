@@ -36,6 +36,19 @@ property noDoubleBooking(
 }
 """
 
+SYNTH = """import Prelude.*
+import BigUInt.*
+import List.*
+def grow(n: BigUInt): BigUInt = {
+  n match { case Zero => 1 case Succ(m) => Succ(grow(m)) }
+}
+property easy(x: BigInt): x + 0z === x = by { ?easy }
+property more(n: BigUInt): grow(n) === Succ(n) = by { /* あ */ ?more }
+property inner(a: BigUInt, b: BigUInt): grow(a) === Succ(a) = by { intros(a, b); ?inner }
+property wrong(x: BigInt): (x < 5z) === true = by { ?wrong }
+property open(x: BigInt, y: BigInt, h: x * x === y * y): (x === y) || (x === 0z - y) = by { ?open }
+"""
+
 FILES = {
     "Good.taut": "import Prelude.*\nimport List.*\n\n/** Twice. */\nexport def twice(\n  x: BigInt\n): BigInt = { x + x }\nexport case class Point(x: BigInt, y: BigInt)\nexport enum Color {\n  case Red\n  case Mix(a: Color, b: Color)\n}\nval origin: Point = { Point(0z, 0z) }\npartial def loop(x: BigInt): BigInt = { loop(x) }\n#eval twice(4z)\n#check twice\n#print twice\n#print Color\n#axioms twice\n",
     "Two.taut": "import Prelude.*\ndef a: BigInt = { true }\ndef b: Bool = { missing }\ndef c: BigInt = { later }\ndef later: BigInt = { 1z }\n",
@@ -44,6 +57,8 @@ FILES = {
     "Bad.taut": "object Bad {\n  import Two.*\n}\n",
     "Former.taut": "import Prelude.*\nimport BigUInt.*\nexport def one: Nat = { Succ(Zero) }\n",
     "Holes.taut": "import Prelude.*\ndef a(n: BigInt, b: Bool): BigInt = { ?first }\ndef f(A: Type, x: A): A => A = { ? }\n",
+    "Synth.taut": SYNTH,
+    "Proved.taut": SYNTH[:SYNTH.index("property wrong")],
     "Gaps.taut": BOOKING,
     "Question.taut": BOOKING.replace("def overlaps", "// 会議 A と B の時間が重なるか\ndef overlaps"),
     "Refuted.taut": "import Prelude.*\nproperty p(x: BigInt, a: 0z < x): (5z < x) === true = verify\n",
@@ -102,6 +117,8 @@ COMMANDS = [
     *[f"surface {f}.taut{json}" for f in CHECKED if f != "None" for json in ["", " --json"]],
     "surface stdlib/List.taut", "surface stdlib/Task.taut --json", "surface stdlib/AppIO.taut", "surface stdlib/Classical.taut",
     "goals Holes.taut", "goals Holes.taut --json", "goals Good.taut", "goals Two.taut --json", "goals Two.taut",
+    "synth Holes.taut", "synth Synth.taut", "synth Synth.taut --json", "synth Proved.taut --write --strict", "synth Proved.taut --json --strict",
+    "synth Good.taut", "synth Two.taut --json", "synth None.taut", "synth",
     "doc Good.taut", "doc stdlib/List.taut", "doc stdlib/Task.taut", "doc Good.taut --out out/doc.md", "doc Two.taut",
     "search Good.taut twice", "search Good.taut color --json", "search stdlib/List.taut append", "search Two.taut a",
     "fmt --check Unshaped.taut Bool.taut", "fmt Unshaped.taut Open.taut", "fmt --check project", "fmt --wrong", "fmt nowhere", "fmt --stdin x",

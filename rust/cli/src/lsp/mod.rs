@@ -14,7 +14,12 @@ mod places;
 mod probe;
 mod signature;
 mod templates;
+mod view;
 mod workspace;
+
+pub use info::{goal_json, moves_json};
+pub use templates::guide_json;
+pub use view::ProofView;
 
 use crate::explain::comment_above;
 use crate::packages::Store;

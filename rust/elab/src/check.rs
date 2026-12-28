@@ -7,7 +7,7 @@ use crate::{Elab, Fast, FileId, Name, Now, Res, Span, Term, graph, model, sym};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use tautic_syntax::modules::{Loaded, Loader, Module, Options, Packages};
-use tautic_syntax::names::readable;
+use tautic_syntax::names::{OWN, readable};
 use tautic_syntax::source::Problem;
 use tautic_syntax::tree::{Decl, DeclId, Def, Expr, ExprId, Mark, Range, Selector, Spanned, Tree};
 
@@ -17,6 +17,8 @@ pub struct Files {
     pub loader: Loader,
     pub paths: Vec<PathBuf>,
     pub packages: Packages,
+    /// Names of the earlier texts of a session that the library also declares.
+    pub earlier: Fast<Name, Name>,
 }
 
 /// The errors of a run. A declaration that uses a name from a failed one is skipped: its own errors would mostly repeat
@@ -40,6 +42,24 @@ impl Elab {
         if result.is_ok() && self.log.errors.is_empty() { Ok(()) } else { Err(std::mem::take(&mut self.log.errors)) }
     }
 
+    /// Check a text that goes on where the last one ended, as in a session. After an error, which is the first one, everything
+    /// is as before.
+    pub fn check_more(&mut self, path: &Path, text: &str) -> Res<()> {
+        self.log = Log::default();
+        let mark = self.mark();
+        self.files.loader.forget();
+        let scope = self.now.scope.clone();
+        self.files.earlier = scope.renames.iter().filter(|(_, g)| self.text(**g).ends_with(OWN)).map(|(n, g)| (*n, *g)).collect();
+        let result = self.check_file(path, Some(text), false);
+        let mut errors = std::mem::take(&mut self.log.errors);
+        if result.is_ok() && errors.is_empty() {
+            return Ok(());
+        }
+        self.undo(mark);
+        self.now.scope = scope;
+        Err(Box::new(errors.swap_remove(0)))
+    }
+
     /// Check a program that may be unfinished. Gives the errors if the declarations without one can be used, which stay.
     pub fn check_usable(&mut self, path: &Path, text: &str) -> Result<Vec<Diag>, Vec<Diag>> {
         self.log = Log::default();
@@ -56,14 +76,14 @@ impl Elab {
     pub fn load_imports(&mut self, path: &Path, text: &str) -> bool {
         self.log = Log::default();
         let files = std::mem::take(&mut self.files);
-        let Files { mut loader, paths, packages } = files;
+        let Files { mut loader, paths, packages, .. } = files;
         let options = Options { paths, packages, ..Default::default() };
         let module = self.reading(|session| {
             let module = loader.resolve(session, path, Some(text), &options).ok()?;
             let tree = module.parse(session).0;
             Some((module, tree))
         });
-        self.files = Files { loader, paths: options.paths, packages: options.packages };
+        self.files = Files { loader, paths: options.paths, packages: options.packages, ..Default::default() };
         let Some((module, tree)) = module else { return false };
         (self.tree, self.file) = (tree, module.file);
         (self.now.scope, self.now.targets) = (module.scope, module.targets);
@@ -104,8 +124,8 @@ impl Elab {
 
     fn check_file(&mut self, path: &Path, text: Option<&str>, imported: bool) -> Result<(), Failed> {
         let files = std::mem::take(&mut self.files);
-        let Files { mut loader, paths, packages } = files;
-        let options = Options { paths, packages, earlier: Fast::default(), imported };
+        let Files { mut loader, paths, packages, earlier } = files;
+        let options = Options { paths, packages, earlier, imported };
         let module = self.reading(|session| loader.resolve(session, path, text, &options));
         let parsed = module.map(|m| {
             let parsed = self.reading(|session| {
@@ -117,7 +137,7 @@ impl Elab {
             });
             (m, parsed)
         });
-        self.files = Files { loader, paths: options.paths, packages: options.packages };
+        self.files = Files { loader, paths: options.paths, packages: options.packages, ..Default::default() };
         let (module, (tree, problems)) = match parsed {
             Ok(found) => found,
             Err(problem) => {
@@ -445,11 +465,8 @@ impl Elab {
         let mut data = None;
         let output = match directive.as_str() {
             "check" | "eval" => {
-                let s = &mut self.store();
                 let ctx = crate::context::EMPTY;
-                let (term, ty) = self.infer_expr(s, ctx, target)?;
-                self.solve_wanted(s, span)?;
-                let (term, ty) = (self.zonk(term, 0), self.zonk(ty, 0));
+                let (term, ty) = self.inferred(target, span)?;
                 if directive == "check" {
                     let ty = self.normalize(ctx, ty)?;
                     format!("{} : {}", self.show(term, ctx), self.show(ty, ctx))
@@ -504,6 +521,14 @@ impl Elab {
         };
         self.env.reports.push(Report { directive, output, at: self.at(span), data });
         Ok(())
+    }
+
+    /// A closed expression with its type.
+    pub(crate) fn inferred(&mut self, e: ExprId, span: Span) -> Res<(Term, Term)> {
+        let s = &mut self.store();
+        let (term, ty) = self.infer_expr(s, crate::context::EMPTY, e)?;
+        self.solve_wanted(s, span)?;
+        Ok((self.zonk(term, 0), self.zonk(ty, 0)))
     }
 
     /// The report about a machine, for people and for programs.
@@ -577,7 +602,7 @@ impl Elab {
             return Ok(format!("{kind} {text} : {} = {}", self.show_with(d.ty, &[]), self.show_with(d.body, &[])));
         }
         if self.inductive(name).is_some() {
-            let ty = self.ind_type(name);
+            let ty = self.readable_type(name, None);
             let ctors: Vec<&str> = self.data(name).ctors.iter().map(|c| self.text(c.name)).collect();
             return Ok(format!("enum {text} : {} {{ {} }}", self.show_with(ty, &[]), ctors.join(", ")));
         }

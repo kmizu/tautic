@@ -10,6 +10,7 @@ pub mod calls;
 pub mod check;
 pub mod context;
 pub mod defs;
+pub mod diagnose;
 pub mod env;
 pub mod errors;
 pub mod expr;

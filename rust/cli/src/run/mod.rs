@@ -1,9 +1,11 @@
 //! Runs checked programs without compiling them.
 
 mod virtual_world;
+mod web;
 mod world;
 
 pub use virtual_world::VirtualWorld;
+pub use web::WebApp;
 pub use world::{Live, Stopped, World};
 
 use num_bigint::{BigInt, Sign};
@@ -32,6 +34,11 @@ pub struct Runnable {
 impl Runnable {
     pub fn of(e: &mut Elab) -> Result<Runnable, String> {
         let main = e.k.names.find("main").filter(|n| e.def(*n).is_some()).ok_or(NO_MAIN)?;
+        Ok(Runnable::new(e, main))
+    }
+
+    /// The program that starts with the definition `main`.
+    pub fn new(e: &mut Elab, main: Name) -> Runnable {
         let has = |e: &Elab, ty: &str, ctor: &str| {
             let name = |s| e.k.names.find(s);
             name(ty).and_then(|t| e.inductive(t)).is_some_and(|d| d.ctors.iter().any(|c| Some(c.name) == name(ctor)))
@@ -47,7 +54,7 @@ impl Runnable {
         let main = e.constant(main);
         let (root, defs) = e.program(main);
         let program = Program { names: e.k.names.clone(), terms: e.k.terms.clone(), defs, root, natives };
-        Ok(Runnable { program, effects, launches })
+        Runnable { program, effects, launches }
     }
 
     /// Runs the program. `steps` limits the main program, and each parallel job separately.

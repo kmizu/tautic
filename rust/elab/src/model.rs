@@ -342,7 +342,7 @@ impl Elab {
     }
 
     /// The machine that the file calls `name`, or the first one.
-    pub(crate) fn find_machine(&mut self, name: Option<Name>) -> Result<Machine, String> {
+    pub fn find_machine(&mut self, name: Option<Name>) -> Result<Machine, String> {
         let machines = self.machines();
         let wanted = name.map(|n| self.now.scope.global(&mut self.k.names, n));
         if let Some(m) = machines.iter().find(|m| wanted.is_none_or(|n| m.name == n)) {
@@ -464,12 +464,12 @@ impl Elab {
         Err(format!("Evaluation did not produce a {} state constructor", self.text(machine.name)))
     }
 
-    fn first_state(&mut self, machine: &Machine) -> Result<Term, String> {
+    pub fn first_state(&mut self, machine: &Machine) -> Result<Term, String> {
         let init = self.constant(machine.init);
         self.state(machine, init, INIT_STEPS)
     }
 
-    fn next_state(&mut self, machine: &Machine, state: Term, function: Name, args: &[Term]) -> Result<Term, String> {
+    pub fn next_state(&mut self, machine: &Machine, state: Term, function: Name, args: &[Term]) -> Result<Term, String> {
         let f = self.constant(function);
         let f = self.app(f, state);
         let t = self.apps(f, args);

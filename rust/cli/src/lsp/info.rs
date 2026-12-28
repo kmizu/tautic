@@ -1,12 +1,11 @@
 //! The goals of a proof at a position, its steps as a tree, and notes behind each step. All text is made on demand.
 
 use super::places::{overlaps, position};
-use crate::check::shape;
 use crate::diagnostic::Diagnostic;
 use crate::explain::{Words, proof};
 use std::collections::HashMap;
 use tautic_elab::context::Ctx;
-use tautic_elab::goals::Goal;
+use tautic_elab::goals::{Goal, State};
 use tautic_elab::json::Json;
 use tautic_elab::suggest::Suggestion;
 use tautic_elab::terms::View as Shape;
@@ -103,18 +102,27 @@ fn hypotheses(e: &Elab, ctx: Ctx) -> Vec<(String, String)> {
     found
 }
 
-fn goal_json(e: &mut Elab, g: &Goal) -> Json {
+pub fn goal_json(e: &mut Elab, g: &Goal) -> Json {
     let normal = e.normalize(g.ctx, g.target).unwrap_or(g.target);
     let internal = |n: &str| n.starts_with("_ih_") || n.starts_with("_ind_");
     let known = hypotheses(e, g.ctx).into_iter().filter(|h| !internal(&h.0));
     obj! {
         "goalId": e.goals.number(g.hole),
         "label": e.text(e.goals.label(g.hole)),
-        "goalShape": shape(e, normal),
+        "goalShape": e.goal_shape(normal),
         "hypotheses": known.map(|(name, ty)| obj! { "name": name, "type": ty }).collect::<Json>(),
         "target": shown(e, g.target, g.ctx),
         "normalizedTarget": shown(e, normal, g.ctx),
     }
+}
+
+/// The moves of a proof from one state to a later one.
+pub fn moves_json(e: &Elab, before: &State, after: &State) -> Json {
+    let one = |(goal, term)| {
+        let opened: Json = e.holes_in(term).into_iter().map(|h| e.goals.number(h)).collect();
+        obj! { "goal": e.goals.number(goal), "term": e.show(term, e.goals.ctx(goal)), "opened": opened }
+    };
+    after.moves_since(before).into_iter().map(one).collect()
 }
 
 impl Info {
@@ -319,12 +327,7 @@ impl Info {
             selected = tree.iter().rposition(chosen).map_or(-1, |i| i as i64);
         }
         let after = view.step.map(|id| self.step(id)).and_then(|s| Some((s, s.after.as_ref().ok()?)));
-        let moves = after.map_or(vec![], |(s, after)| after.state.moves_since(&s.before.state));
-        let moves = moves.into_iter().map(|(goal, term)| {
-            let opened: Json = e.holes_in(term).into_iter().map(|h| e.goals.number(h)).collect();
-            obj! { "goal": e.goals.number(goal), "term": e.show(term, e.goals.ctx(goal)), "opened": opened }
-        });
-        let moves: Json = moves.collect();
+        let moves = after.map_or(Json::Arr(vec![]), |(s, after)| moves_json(e, &s.before.state, &after.state));
         Some(obj! {
             "derivation": Json::Arr(nodes),
             "selected": selected,

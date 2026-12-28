@@ -1,5 +1,8 @@
 //! Short programs that an editor can insert.
 
+use tautic_elab::json::Json;
+use tautic_elab::obj;
+
 pub struct Template {
     pub label: &'static str,
     pub detail: &'static str,
@@ -65,3 +68,27 @@ pub const TEMPLATES: &[Template] = &[
     t("borrow parameter", "The function only reads the value", "borrow view: String"),
     t("once parameter", "The function calls the argument at most once", "once f: A => B"),
 ];
+
+const RULES: [&str; 10] = [
+    "Always enclose the entire def body in braces, even for one expression: def id[A](x: A): A = { x }.",
+    "Import Prelude.* for not A, A and B and A or B. Construct and match with And(a, b), Or.Left(a), Or.Right(b).",
+    "Write lists as [a, b] or []. Use if (condition) a else b. A trailing lambda can use { x => ... }.",
+    "Use parallel.group for delayed effects. parallel.dynamic and parallel.pooled accept groups with their own limits.",
+    "Use do { name <- operation(...) yield text } inside parallel or job { ... yield text } for a reusable job.",
+    "yield exits the current block immediately. Use if (condition) yield value to skip the remaining steps.",
+    "Tasks may share reads. A writer needs exclusive access to its key across the whole group.",
+    "Import CheckedTasks.* for parallel.map(names, limit = 2) { key => ... } and parallel.checked.",
+    "Use onComplete = finish to handle the joined result. The default prints returned strings in argument order.",
+    "Use move(x) once for an own argument, borrow(x) for a temporary view. Release or discard each owner.",
+];
+
+/// The same for programs that write Tautic, with the operations of parallel jobs and some rules.
+pub fn guide_json() -> Json {
+    let operations = [("arguments", 0, true), ("lines", 3, true), ("load", 1, true), ("receive", 0, true), ("save", 2, false), ("send", 1, false)];
+    obj! {
+        "import": "import Resources.*",
+        "templates": TEMPLATES.iter().map(|t| obj! { "label": t.label, "detail": t.detail, "text": t.text }).collect::<Json>(),
+        "operations": operations.into_iter().map(|(name, arity, bind)| obj! { "name": name, "arity": arity, "bind": bind }).collect::<Json>(),
+        "rules": RULES.into_iter().collect::<Json>(),
+    }
+}

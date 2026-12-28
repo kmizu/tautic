@@ -2,6 +2,7 @@
 
 use crate::diagnostic::{At, Diagnostic};
 use crate::packages::Store;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 use tautic_elab::context::EMPTY;
@@ -37,6 +38,16 @@ pub fn with_program<T: Send>(input: Input, f: impl FnOnce(&mut Elab, Result<(), 
     })
 }
 
+/// The text of a file.
+pub fn source(file: &Path) -> Result<String, Diagnostic> {
+    std::fs::read_to_string(file).map_err(|error| {
+        let missing = error.kind() == std::io::ErrorKind::NotFound;
+        let file = file.display();
+        let message = if missing { format!("File not found: {file}") } else { format!("Cannot read {file}: {error}") };
+        Diagnostic::error("E001", message, At::nowhere("<synthetic>"))
+    })
+}
+
 /// Gives a checker for a file to `f`, before it reads anything.
 pub fn with_checker<T: Send>(input: Input, f: impl FnOnce(&mut Elab) -> T + Send) -> T {
     let packages = Store::default().of(input.file);
@@ -54,12 +65,7 @@ fn check(e: &mut Elab, input: Input) -> Result<(), Vec<Diagnostic>> {
     let text = match input.text {
         Some(text) => text,
         None => {
-            read = std::fs::read_to_string(input.file).map_err(|error| {
-                let missing = error.kind() == std::io::ErrorKind::NotFound;
-                let file = input.file.display();
-                let message = if missing { format!("File not found: {file}") } else { format!("Cannot read {file}: {error}") };
-                vec![Diagnostic::error("E001", message, At::nowhere("<synthetic>"))]
-            })?;
+            read = source(input.file).map_err(|d| vec![d])?;
             &read
         }
     };
@@ -207,25 +213,6 @@ fn hole(e: &mut Elab, h: &tautic_elab::env::Hole) -> Json {
     }
 }
 
-/// What a goal looks like, for choosing a tactic.
-pub fn shape(e: &Elab, goal: Term) -> &'static str {
-    use tautic_elab::terms::View;
-    if let View::Pi(_, result) = e.view(goal) {
-        return if e.mentions_var(result, 0) { "forall" } else { "implication" };
-    }
-    match e.head_ind(goal).map(|n| e.text(n)) {
-        Some("Eq") => "equality",
-        Some("And") => "conjunction",
-        Some("Or") => "disjunction",
-        Some("Iff") => "iff",
-        Some("Exists") => "existential",
-        Some("False") => "contradiction",
-        Some("True") => "trivial",
-        Some(_) => "inductive",
-        None => "proposition",
-    }
-}
-
 /// An open hole as `goals` shows it.
 pub struct Goal {
     pub at: At,
@@ -250,7 +237,7 @@ pub fn goals(e: &mut Elab) -> Vec<Goal> {
         let suggestions = e.suggest(h.ctx, h.ty, h.known, false);
         let json = obj! {
             "hole": hole(e, h),
-            "goalShape": shape(e, target),
+            "goalShape": e.goal_shape(target),
             "suggestions": suggestions.iter().map(Suggestion::json).collect::<Json>(),
         };
         let best: Vec<String> = suggestions.iter().take(4).map(|s| format!("{} ({}%)", s.tactic, s.confidence)).collect();
@@ -281,6 +268,15 @@ pub struct Policy {
     pub classical: bool,
 }
 
+/// What a directive such as `#eval` has answered.
+pub fn directive(e: &Elab, r: &tautic_elab::env::Report) -> Json {
+    let out = obj! { "directive": &r.directive, "output": &r.output, "span": At::place(&e.sources, r.at).json() };
+    match &r.data {
+        Some(report) => out.with("report", report.clone()),
+        None => out,
+    }
+}
+
 impl Outcome {
     pub fn failed(file: &Path, diagnostics: Vec<Diagnostic>) -> Outcome {
         let file = file.display().to_string();
@@ -295,10 +291,16 @@ impl Outcome {
 
     /// Checks one file. `explain` adds an error if the file does not meet the policy.
     pub fn of(input: Input, policy: Policy, explain: bool) -> Outcome {
+        Outcome::with_lookups(input, policy, explain).0
+    }
+
+    /// Also gives all places where the file and its imports looked for a module.
+    pub fn with_lookups(input: Input, policy: Policy, explain: bool) -> (Outcome, HashSet<PathBuf>) {
         let start = Instant::now();
-        let mut outcome = with_program(input, |e, result| {
+        let (mut outcome, looked) = with_program(input, |e, result| {
+            let looked = e.files.loader.looked.keys().cloned().collect();
             if let Err(errors) = result {
-                return Outcome::failed(input.file, errors);
+                return (Outcome::failed(input.file, errors), looked);
             }
             let facts = Facts::of(e, policy.strict, policy.classical);
             let file = input.file.display().to_string();
@@ -311,7 +313,7 @@ impl Outcome {
             };
             let ok = broken.is_none();
             let error = broken.filter(|_| explain).map(|(code, message)| Diagnostic::error(code, message, At::nowhere(&file)));
-            Outcome {
+            let outcome = Outcome {
                 ok,
                 properties: facts.properties,
                 axiom_free: facts.axioms.is_empty(),
@@ -320,10 +322,11 @@ impl Outcome {
                 ms: 0,
                 has_main: e.k.names.find("main").is_some_and(|n| e.def(n).is_some()),
                 file,
-            }
+            };
+            (outcome, looked)
         });
         outcome.ms = start.elapsed().as_millis() as u64;
-        outcome
+        (outcome, looked)
     }
 
     fn errors(&self) -> impl Iterator<Item = &Diagnostic> {

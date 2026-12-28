@@ -1,0 +1,9 @@
+Commands:
+  :load <file.taut>       Load and verify a Tautic source file
+  :env                       List verified inductives, definitions, properties, and axioms
+  :reset                     Reset the environment
+  #check <expr>              Infer and display the type of an expression
+  #eval <expr>               Normalize and evaluate an expression via NbE
+  #print <name>              Print a declaration's type and body
+  #axioms <name>             Check whether a property is 100% axiom-free
+  :quit                      Exit the REPL

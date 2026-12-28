@@ -19,12 +19,12 @@ fn say_report(json: bool, key: &str, ok: bool, report: Json, human: String) {
     }
 }
 
-fn machine_name(e: &mut Elab, name: Option<&str>) -> Option<Name> {
+pub fn machine_name(e: &mut Elab, name: Option<&str>) -> Option<Name> {
     name.map(|n| e.name(n))
 }
 
 /// The function that `--reach`, `--always` or `--predicate` names.
-fn predicate(e: &mut Elab, name: &str) -> Term {
+pub fn predicate(e: &mut Elab, name: &str) -> Term {
     let name = e.name(name);
     e.constant(name)
 }

@@ -39,7 +39,7 @@ impl Elab {
         self.tree.get(annotations).iter().any(|a| a.name == name)
     }
 
-    fn added(&mut self, name: Name, at: Span) {
+    pub(crate) fn added(&mut self, name: Name, at: Span) {
         self.env.order.push(name);
         self.env.places.set(name, self.at(at));
     }

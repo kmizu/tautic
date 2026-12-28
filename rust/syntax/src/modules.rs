@@ -183,6 +183,13 @@ fn synthetic(code: &'static str, message: String) -> Problem {
 }
 
 impl Loader {
+    /// Forgets the files, which can have changed since they were read.
+    pub fn forget(&mut self) {
+        self.looked.clear();
+        self.files.clear();
+        self.libraries.clear();
+    }
+
     fn candidates<'a>(&'a self, dirs: &'a [PathBuf], module: &str) -> impl Iterator<Item = (PathBuf, bool)> + 'a {
         let name = format!("{module}.taut");
         let at = move |dir: &PathBuf| [dir.join(&name), dir.join("stdlib").join(&name)];
