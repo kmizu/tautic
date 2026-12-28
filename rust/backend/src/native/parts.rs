@@ -260,7 +260,8 @@ impl Function<'_> {
     /// What follows the words for the linker.
     fn plain(&self) -> &str {
         let mut rest = self.text.strip_prefix("define ").unwrap_or(self.text);
-        while let Some(next) = ["internal ", "linkonce_odr ", "weak_odr ", "hidden ", "dso_local "].iter().find_map(|w| rest.strip_prefix(w)) {
+        const WORDS: [&str; 6] = ["internal ", "linkonce_odr ", "weak_odr ", "available_externally ", "hidden ", "dso_local "];
+        while let Some(next) = WORDS.iter().find_map(|w| rest.strip_prefix(w)) {
             rest = next;
         }
         rest
@@ -407,6 +408,24 @@ define i32 @main() {
         assert_eq!(ir.functions[0].declaration(), "declare i32 @f() #0");
         // The part of a runtime is read again.
         assert_eq!(Ir::read(&first).functions[0].copy(), ir.functions[0].copy());
+    }
+
+    #[test]
+    fn copies_in_headers_stay_copies() {
+        // The headers of macOS have these.
+        let ir = "define available_externally i32 @sign(float %x) alwaysinline {
+  ret i32 0
+}
+define i32 @main() {
+  %a = call i32 @sign(float 0.0)
+  ret i32 %a
+}
+";
+        let ir = Ir::read(ir);
+        for part in [ir.part(&[0], true), ir.part(&[1], false), ir.copies()] {
+            assert!(part.contains("define available_externally i32 @sign(float %x) alwaysinline {\n"), "{part}");
+        }
+        assert_eq!(ir.functions[0].declaration(), "declare i32 @sign(float %x) alwaysinline");
     }
 
     #[test]
