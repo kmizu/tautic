@@ -1,8 +1,8 @@
 //! `tautic-erase TRACE...` checks and erases the programs of a trace of `BackendExport`, and compares the results with
 //! those of the Scala compiler.
 //!
-//! With `--library IMAGE` before the traces, the checked standard library comes from an image of `tautic-elab --pack`;
-//! expression places are not compared, because the image does not contain them.
+//! With `--library IMAGE` before the traces, the checked standard library comes from an image of `tautic-elab --pack`.
+//! Its bodies have no places, so those are not compared.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -11,9 +11,9 @@ use std::time::{Duration, Instant};
 use tautic_backend::trace;
 use tautic_elab::Elab;
 use tautic_extracted::*;
+use tautic_kernel::term::Names;
 use tautic_syntax::Session;
 use tautic_syntax::source::Source;
-use tautic_kernel::term::Names;
 
 /// A program as texts, by the kind and name of each part.
 type Parts = BTreeMap<String, String>;
@@ -46,11 +46,9 @@ fn main() {
                     }
                     let keys: BTreeSet<&String> = wanted.keys().chain(found.keys()).collect();
                     for key in keys {
-                        if image.is_some() && key.starts_with("places ") {
-                            continue;
-                        }
                         let (a, b) = (wanted.get(key), found.get(key));
                         let equal = match (a, b) {
+                            (Some(a), Some(_)) if key.starts_with("places ") && image.is_some() && in_library(a) => true,
                             (Some(a), Some(b)) if key.starts_with("places ") => same_places(key, a, b),
                             _ => a == b,
                         };
@@ -67,6 +65,11 @@ fn main() {
         failed |= !differences.is_empty();
     }
     std::process::exit(failed as i32);
+}
+
+/// Whether a definition with these places is in the standard library.
+fn in_library(places: &str) -> bool {
+    places.lines().any(|at| Path::new(at).parent().is_some_and(|d| d.ends_with("stdlib")))
 }
 
 /// Whether the places of the expressions of a definition are the same, one in each line. Scala forgets the place of a term
