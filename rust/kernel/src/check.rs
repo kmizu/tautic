@@ -11,12 +11,12 @@ use std::rc::Rc;
 
 /// Where a term is checked: its scope and the number of variables in it.
 #[derive(Clone, Copy)]
-pub(crate) struct Ctx {
+pub struct Ctx {
     pub scope: Scope,
     pub depth: u32,
 }
 
-pub(crate) const EMPTY: Ctx = Ctx { scope: 0, depth: 0 };
+pub const EMPTY: Ctx = Ctx { scope: 0, depth: 0 };
 
 /// How a definition is to be used once it is accepted.
 #[derive(Clone, Copy, Debug, Default)]
@@ -32,13 +32,13 @@ pub type Local = (Term, Option<Term>);
 
 impl Kernel {
     /// Add a variable without a value. Returns the variable too.
-    pub(crate) fn assume(&mut self, ctx: Ctx, ty: Val) -> (Ctx, Val) {
+    pub fn assume(&mut self, ctx: Ctx, ty: Val) -> (Ctx, Val) {
         let v = self.heap.var(ctx.depth);
         (Ctx { scope: self.heap.declare(ctx.scope, v, ty), depth: ctx.depth + 1 }, v)
     }
 
     /// The universe of the type `t`.
-    pub(crate) fn sort_of(&mut self, ctx: Ctx, t: Term) -> Res<Level> {
+    pub fn sort_of(&mut self, ctx: Ctx, t: Term) -> Res<Level> {
         let ty = self.infer(ctx, t)?;
         match self.force(ty)?.1 {
             Cell { tag: V::Sort, a, .. } => Ok(a),
@@ -46,7 +46,7 @@ impl Kernel {
         }
     }
 
-    pub(crate) fn check(&mut self, ctx: Ctx, t: Term, expected: Val) -> Res<()> {
+    pub fn check(&mut self, ctx: Ctx, t: Term, expected: Val) -> Res<()> {
         self.step()?;
         let n = self.terms.node(t);
         match n.tag {
@@ -83,7 +83,7 @@ impl Kernel {
         Ok(Ctx { scope: self.heap.declare(ctx.scope, value, ty), depth: ctx.depth + 1 })
     }
 
-    pub(crate) fn infer(&mut self, ctx: Ctx, t: Term) -> Res<Val> {
+    pub fn infer(&mut self, ctx: Ctx, t: Term) -> Res<Val> {
         // What a closed term means does not depend on the scope.
         let closed = self.terms.loose(t) == 0;
         if closed {
@@ -153,6 +153,7 @@ impl Kernel {
                 let domain = self.quote(ctx.depth, domain)?;
                 let result = self.quote(inner.depth, result)?;
                 let ty = self.terms.pi(domain, result);
+                let ty = self.terms.labelled_as(ty, n.label);
                 self.delay(ctx.scope, ty)
             }
             Tag::App => {
@@ -389,6 +390,22 @@ impl Kernel {
         Ok(())
     }
 
+    /// Whether closed functions that call each other pass smaller data at the places that their numbers name. This only helps
+    /// to choose these places: `check_def` asks again.
+    pub fn terminates(&mut self, functions: &[(u32, Term, Term)]) -> Result<(), Error> {
+        self.heap.reset();
+        self.check_termination(EMPTY, functions)
+    }
+
+    /// Change where the body of an accepted definition is unfolded. Its body is equal to it in any case, so this decides
+    /// only which equations are found. A partial function stays closed.
+    pub fn show_body(&mut self, name: Name, transparent: bool, ground_only: bool) {
+        let Some(old) = self.env.def(name).filter(|d| !d.partial) else { return };
+        let def = Def { transparent, ground_only, ..old.clone() };
+        let axioms = Rc::new(self.env.axioms(name).to_vec());
+        self.env.insert(name, (Rc::new(Decl::Def(def)), axioms));
+    }
+
     /// Check partial functions that may call each other without any limit. No total definition may use them.
     pub fn check_partial_group(&mut self, group: &[(Name, Term, Term)]) -> Result<(), Error> {
         self.heap.reset();
@@ -500,7 +517,7 @@ impl Kernel {
             self.check_signature(d)?;
         }
         for d in &block[1..] {
-            if d.params != first.params {
+            if d.params.len() != first.params.len() || d.params.iter().zip(&first.params).any(|(&a, &b)| !self.terms.same(a, b)) {
                 return fail("K037", "Types that are declared together must have the same type parameters");
             }
             if d.sort != first.sort {
@@ -579,7 +596,7 @@ impl Kernel {
         }
         for c in &d.ctors {
             if c.indices.len() != d.indices.len() {
-                return fail("K004", format!("Wrong number of result indices in constructor '{}'", self.names.get(c.name)));
+                return fail("K004", format!("Wrong number of result indices in constructor '{}.{}'", self.names.get(d.name), self.names.get(c.name)));
             }
             let mut ctx = params;
             let mut proofs = vec![];
@@ -587,7 +604,7 @@ impl Kernel {
                 let sort = self.sort_of(ctx, field)?;
                 // A proposition may quantify over everything. A type may store only what is not larger than itself.
                 if d.sort != PROP && sort > d.sort {
-                    return fail("K005", format!("Universe level error in constructor '{}'", self.names.get(c.name)));
+                    return fail("K005", format!("Universe level error in constructor '{}.{}'", self.names.get(d.name), self.names.get(c.name)));
                 }
                 proofs.push(sort == PROP);
                 let ty = self.delay(ctx.scope, field);
@@ -622,6 +639,18 @@ impl Kernel {
     /// Start a question about terms under `locals`. The types and values of `locals` are not checked.
     fn enter(&mut self, locals: &[Local]) -> Ctx {
         self.heap.reset();
+        self.scope_of(locals)
+    }
+
+    /// Like `enter`, but what was computed about closed terms stays while the declarations are the same.
+    /// Values from before must not be used afterwards.
+    pub fn ask(&mut self, locals: &[Local]) -> Ctx {
+        self.heap.reset_if(self.env.version());
+        self.scope_of(locals)
+    }
+
+    /// A scope with `locals`, for values of the current question.
+    pub fn scope_of(&mut self, locals: &[Local]) -> Ctx {
         locals.iter().fold(EMPTY, |ctx, &(ty, value)| {
             let ty = self.delay(ctx.scope, ty);
             match value {

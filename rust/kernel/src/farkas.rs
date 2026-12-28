@@ -226,6 +226,7 @@ impl Kernel {
             _ => {}
         }
         let atom = self.quote(depth, v)?;
+        let atom = self.terms.plain(atom);
         Ok(Some(Poly { constant: BigInt::ZERO, terms: BTreeMap::from([(vec![(atom, 1)], BigInt::from(1))]) }))
     }
 

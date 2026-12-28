@@ -54,11 +54,11 @@ pub enum Decl {
 }
 
 impl Inductive {
-    pub(crate) fn family(&self) -> Vec<Name> {
+    pub fn family(&self) -> Vec<Name> {
         if self.block.is_empty() { vec![self.name] } else { self.block.clone() }
     }
 
-    pub(crate) fn ctor(&self, name: Name) -> Option<usize> {
+    pub fn ctor(&self, name: Name) -> Option<usize> {
         self.ctors.iter().position(|c| c.name == name)
     }
 }
@@ -70,6 +70,9 @@ pub type Entry = (Rc<Decl>, Rc<Vec<Name>>);
 pub struct Env {
     /// By the number of the name.
     entries: Vec<Option<Entry>>,
+    /// What each change replaced, so that changes can be taken back.
+    changes: Vec<(Name, Option<Entry>)>,
+    version: u64,
 }
 
 impl Env {
@@ -79,7 +82,7 @@ impl Env {
     }
 
     #[inline]
-    pub(crate) fn def(&self, name: Name) -> Option<&Def> {
+    pub fn def(&self, name: Name) -> Option<&Def> {
         match self.entries.get(name as usize)? {
             Some((decl, _)) => match &**decl {
                 Decl::Def(d) => Some(d),
@@ -99,20 +102,45 @@ impl Env {
         if self.entries.len() <= i {
             self.entries.resize(i + 1, None);
         }
-        self.entries[i] = Some(entry);
+        self.version += 1;
+        let old = self.entries[i].replace(entry);
+        self.changes.push((name, old));
+    }
+
+    /// A number that is different after each change, and never 0.
+    pub fn version(&self) -> u64 {
+        self.version + 1
+    }
+
+    /// How many changes there were, for [`Env::undo`].
+    pub fn mark(&self) -> usize {
+        self.changes.len()
+    }
+
+    /// Forget every declaration since `mark`.
+    pub fn undo(&mut self, mark: usize) {
+        while self.changes.len() > mark {
+            let (name, old) = self.changes.pop().unwrap();
+            self.entries[name as usize] = old;
+            self.version += 1;
+        }
     }
 
     pub(crate) fn remove(&mut self, name: Name) {
-        self.entries[name as usize] = None;
+        self.version += 1;
+        let old = self.entries[name as usize].take();
+        self.changes.push((name, old));
     }
 
     pub(crate) fn clear(&mut self) {
         self.entries.clear();
+        self.changes.clear();
+        self.version += 1;
     }
 }
 
 impl Kernel {
-    pub(crate) fn inductive(&self, name: Name) -> Option<Rc<Decl>> {
+    pub fn inductive(&self, name: Name) -> Option<Rc<Decl>> {
         self.env.get(name).filter(|d| matches!(***d, Decl::Inductive(..))).cloned()
     }
 
