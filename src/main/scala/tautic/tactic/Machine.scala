@@ -153,7 +153,8 @@ private[tactic] object Machine {
     stmt match {
       case TacticStmt.Try(_, _) | TacticStmt.Repeat(_, _, _) | TacticStmt.AllGoals(_, _) if c.state.isSolved => Right(c)
       case _ if c.state.isSolved =>
-        Left(Diagnostic(Diagnostic.Severity.Error, "T001", s"No open goals remaining for tactic", stmt.span))
+        Left(Diagnostic(Diagnostic.Severity.Error, "T001", s"No open goals remaining for tactic", stmt.span,
+          hint = Some("The proof is complete before this tactic. Remove it")))
 
       case TacticStmt.Block(body, span)      => instead(script(body, Some(span))*)
       case TacticStmt.Try(body, _)           => instead(Choose(List(List(On(head, script(body, None)))), None))

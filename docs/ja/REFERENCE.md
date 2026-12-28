@@ -224,7 +224,7 @@ pattern = "_" | name | [ Name "." ] Name [ "(" pattern { "," pattern } ")" ]
         | [ "-" ] number | string | "true" | "false" | "[" [ pattern { "," pattern } ] "]" | pattern "::" pattern
 ```
 
-大文字で始まる名前は構築子、それ以外の名前は新しい変数になる。
+大文字で始まる名前は構築子、それ以外の名前は新しい変数になる。`case class Point(x: BigInt, y: BigInt)` のフィールドは、`Point.Mk(x, y)` のほかに `Point(x, y)` でも取り出せる。
 
 ```tautic
 import Prelude.*

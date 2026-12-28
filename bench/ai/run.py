@@ -11,6 +11,7 @@ agent never gets, so a weakened property or a `sorry` does not count.
 """
 
 import argparse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
@@ -43,7 +44,7 @@ def grade(task, solution):
     if not solution.is_file():
         return "Solution.taut is missing"
     try:
-        with tempfile.TemporaryDirectory(prefix="tautic-grade-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="tautic-grade-", ignore_cleanup_errors=True) as tmp:
             # Only this one file counts, so other files of the agent can't replace a library module.
             shutil.copy(solution, Path(tmp) / "Solution.taut")
             spec = task / "solution" / "Spec.taut"
@@ -65,20 +66,31 @@ def grade(task, solution):
     return None
 
 
+def permission_path(path):
+    """An absolute path as Claude Code's permission rules write it: //home/me or //c/Users/me."""
+    drive = path.drive.rstrip(":").lower()
+    return "//" + "/".join(filter(None, [drive, *path.parts[1:]]))
+
+
 def claude(prompt, folder, options):
     command = [
-        "claude", "-p", prompt, "--output-format", "json", "--no-session-persistence",
+        "claude", "-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
         "--setting-sources", "project", "--strict-mcp-config", "--permission-mode", "dontAsk",
         "--tools", "Bash,Read,Write,Edit,Glob,Grep,Skill",
-        "--allowedTools", "Read", "Write", "Edit", "Glob", "Grep", "Skill", "Bash(tautic *)", "mcp__plugin_tautic_tautic__*",
+        # Reading inside the working folder needs no permission. Everything else, such as the reference solutions, is denied.
+        "--allowedTools", "Edit(./**)", "Skill", "Bash(tautic *)", "mcp__plugin_tautic_tautic__*",
+        f"Read({permission_path(PLUGIN)}/**)",
     ]
     if options.setup == "plugin":
         command += ["--plugin-dir", str(PLUGIN)]
         command.remove("--strict-mcp-config")
     if options.model:
         command += ["--model", options.model]
-    done = run_agent(command, folder, options)
-    result = json.loads(done)
+    done = run_agent(command, prompt, folder, options)
+    events = [json.loads(line) for line in done.splitlines() if line.startswith("{")]
+    result = next((e for e in reversed(events) if e.get("type") == "result"), None)
+    if not result:
+        raise RuntimeError("the agent ended without a result")
     if result.get("is_error"):
         raise RuntimeError(str(result.get("result"))[:300])
     usage = result["usage"]
@@ -88,6 +100,9 @@ def claude(prompt, folder, options):
         "cachedInputTokens": usage.get("cache_read_input_tokens", 0),
         "outputTokens": usage["output_tokens"],
         "costUsd": result.get("total_cost_usd"),
+        "tools": Counter(part["name"] for e in events if e.get("type") == "assistant"
+                         for part in e["message"]["content"] if part.get("type") == "tool_use"),
+        "denied": [d.get("tool_input") for d in result.get("permission_denials", [])],
     }
 
 
@@ -100,7 +115,7 @@ def codex(prompt, folder, options):
                     "-c", 'mcp_servers.tautic.default_tools_approval_mode="approve"']
     if options.model:
         command += ["--model", options.model]
-    events = [json.loads(line) for line in run_agent(command + [prompt], folder, options).splitlines() if line.startswith("{")]
+    events = [json.loads(line) for line in run_agent(command + ["-"], prompt, folder, options).splitlines() if line.startswith("{")]
     usages = [event["usage"] for event in events if event.get("type") == "turn.completed"]
     if not usages:
         raise RuntimeError(json.dumps(events[-1:])[:300])
@@ -116,10 +131,19 @@ def codex(prompt, folder, options):
     }
 
 
-def run_agent(command, folder, options):
-    environment = dict(os.environ, PATH=str(Path(os.environ["TAUTIC"]).parent) + os.pathsep + os.environ["PATH"])
-    done = subprocess.run(command, cwd=folder, env=environment, timeout=options.timeout, stdin=subprocess.DEVNULL,
+def run_agent(command, prompt, folder, options):
+    # The prompt goes through standard input, because a .cmd launcher on Windows cuts it at the first line.
+    program = shutil.which(command[0])
+    if not program:
+        raise RuntimeError(f"{command[0]} is not installed")
+    environment = dict(os.environ, PATH=str(Path(os.environ["TAUTIC"]).parent) + os.pathsep + os.environ["PATH"],
+                       # The connectors of a claude.ai account would add their tools to every request.
+                       ENABLE_CLAUDEAI_MCP_SERVERS="false")
+    done = subprocess.run([program, *command[1:]], cwd=folder, env=environment, timeout=options.timeout, input=prompt,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf8")
+    if options.transcripts:
+        options.transcripts.mkdir(parents=True, exist_ok=True)
+        (options.transcripts / f"{folder.name}.jsonl").write_text(done.stdout, "utf8")
     if not done.stdout.strip():
         raise RuntimeError(done.stderr.strip()[:300] or f"{command[0]} printed nothing")
     return done.stdout
@@ -127,8 +151,9 @@ def run_agent(command, folder, options):
 
 def attempt(task, options):
     row = {"task": task.name}
-    with tempfile.TemporaryDirectory(prefix="tautic-task-") as tmp:
-        folder = Path(tmp)
+    with tempfile.TemporaryDirectory(prefix=f"tautic-{task.name}-", ignore_cleanup_errors=True) as tmp:
+        # Windows can give a short path such as MIZUSH~1, which the permission rules of Claude Code do not match.
+        folder = Path(tmp).resolve()
         starter = task / "starter.txt"
         if starter.exists():
             shutil.copy(starter, folder / "Solution.taut")
@@ -177,6 +202,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--timeout", type=int, default=900, help="seconds per attempt")
     parser.add_argument("--out", type=Path, help="write the results as JSON")
+    parser.add_argument("--transcripts", type=Path, help="keep what each agent did in this folder")
     parser.add_argument("tasks", nargs="*", help="task names, all by default")
     options = parser.parse_args()
     if options.verify == bool(options.agent):

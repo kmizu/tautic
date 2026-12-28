@@ -96,9 +96,11 @@ final class AgentTools(stdlib: Option[Path]) {
     val input =
       if (text(arguments, "path").orElse(text(arguments, "source")).isDefined) source(arguments)
       else source(Json.obj("source" -> Json.Str(DefaultImports)))
-    val env = elaborate(input, holes = false)
-    val goal = proposition(statement, env)
-    if (attempts.isEmpty) explore(goal, env)
+    // Errors elsewhere in a file under construction must not keep the agent from proving one part of it.
+    val (env, broken) = Elaborator.collectUsable(ElabEnv(searchPaths = input.paths), input.file)(
+      Elaborator.checkSource(input.file, input.content, _)).fold(errors => stop(report(errors, input)), identity)
+    val goal = proposition(statement, env, broken)
+    val answer = if (attempts.isEmpty) explore(goal, env)
     else {
       val failures = List.newBuilder[String]
       val winner = attempts.zipWithIndex.iterator.map { (script, i) =>
@@ -110,12 +112,15 @@ final class AgentTools(stdlib: Option[Path]) {
         case None => refutation(goal, env).toList.concat("NOT PROVED" :: failures.result()).mkString("\n")
       }
     }
+    if (broken.isEmpty) answer
+    else s"$answer\n(left out: the declarations with errors at line ${broken.map(_.span.start.line).distinct.mkString(", ")})"
   }
 
   private def uses(axioms: Set[String]): String = if (axioms.isEmpty) "" else s" (uses ${axioms.toList.sorted.mkString(", ")})"
 
-  private def proposition(statement: String, env: ElabEnv): Term = {
-    def fail(d: Diagnostic) = stop("The statement is not valid.\n" + d.formatHuman(Some(statement)))
+  private def proposition(statement: String, env: ElabEnv, broken: List[Diagnostic]): Term = {
+    def fail(d: Diagnostic) = stop("The statement is not valid.\n" + d.formatHuman(Some(statement)) +
+      (if (broken.isEmpty) "" else s"\nThe file has errors too. ${broken.head.formatHuman(None).trim}"))
     val surface = Parser.parseExprString("<statement>", statement, env.operators, env.names).fold(fail, identity)
     val metas = new MetaContext()
     val raw = Elaborator.elaborateType(env, metas, LocalCtx.empty, surface).fold(fail, identity)
@@ -208,7 +213,8 @@ final class AgentTools(stdlib: Option[Path]) {
     }
     if (query.trim.isEmpty && chosen.size > 1)
       return "Modules: " + chosen.map((name, es) => s"$name (${es.size})").mkString(", ")
-    val found = LibraryIndex.matching(chosen.flatMap(_._2), query)
+    val inside = LibraryIndex.matching(chosen.flatMap(_._2), query)
+    val found = if (inside.nonEmpty) inside else LibraryIndex.matching(modules.flatMap(_._2), query)
     if (found.isEmpty) return s"Nothing matches every word of '$query'. Try fewer words, a type name, or no query to list the modules"
     // Results stay in order of relevance. Modules appear in the order of their best match.
     val shown = found.take(limit)
@@ -216,7 +222,8 @@ final class AgentTools(stdlib: Option[Path]) {
       (if (m == LibraryIndex.BuiltIn) "built in, no import\n" else s"import $m.*\n") + shown.filter(_.module == m).map(e =>
         "  " + (if (e.signature.length > 400) e.signature.take(400) + " ..." else e.signature)).mkString("\n")
     }.mkString("\n")
-    if (found.size > limit) s"$text0\n(${found.size - limit} more. Add a word or `module`)" else text0
+    val elsewhere = if (inside.isEmpty) s"Not in ${chosen.map(_._1).mkString(", ")}, but:\n" else ""
+    elsewhere + text0 + (if (found.size > limit) s"\n(${found.size - limit} more. Add a word or `module`)" else "")
   }
 
   private def source(arguments: Json): Input = {

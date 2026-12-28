@@ -311,6 +311,18 @@ object Elaborator {
     }
   }
 
+  /** Like `collectErrors`, but goes on with the declarations that have no errors, where there are any to go on with. */
+  private[tautic] def collectUsable(initialEnv: ElabEnv, file: String)(
+    check: ElabEnv => Either[Diagnostic, ElabEnv]
+  ): Either[List[Diagnostic], (ElabEnv, List[Diagnostic])] = {
+    val log = new DiagnosticLog(file)
+    def plain(env: ElabEnv) = env.copy(log = None, qualifiedOnly = initialEnv.qualifiedOnly, packages = initialEnv.packages)
+    check(initialEnv.copy(log = Some(log))) match {
+      case Right(env) => Right((plain(env), Nil))
+      case Left(first) => log.usable.map(env => (plain(env), log.all)).toRight(if (log.all.isEmpty) List(first) else log.all)
+    }
+  }
+
   def elaborateDecls(initialEnv: ElabEnv, decls: List[TopDecl]): Either[Diagnostic, ElabEnv] = {
     boundary {
       var waiting = initialEnv.onImports
@@ -342,6 +354,7 @@ object Elaborator {
             }
         }
       }
+      if (first.nonEmpty) initialEnv.log.foreach(_.keep(currentEnv))
       first.toLeft(currentEnv)
     }
   }
@@ -3228,7 +3241,8 @@ object Elaborator {
           case None if env.loadedModules.contains(qualName) && env.kernelEnv.contains(member) =>
             return resolveIdentifier(env, metaCtx, localCtx, member, insertImplicits, span)
           case None =>
-            return Left(Diagnostic(Diagnostic.Severity.Error, "E062", s"Inductive '$qualName' has no constructor '$member'", span))
+            return Left(Diagnostic(Diagnostic.Severity.Error, "E062", s"Inductive '$qualName' has no constructor '$member'", span,
+              hint = constructorHint(ind, member)))
         }
       case SurfaceExpr.VarExpr(modName, _) if env.loadedModules.contains(modName) && env.kernelEnv.contains(member) =>
         return resolveIdentifier(env, metaCtx, localCtx, member, insertImplicits, span)
@@ -4200,7 +4214,7 @@ object Elaborator {
   ): Either[Diagnostic, Map[String, (List[String], SurfaceExpr)]] = {
     boundary {
       val normalizedRows: List[(Pattern, Option[SurfaceExpr], SurfaceExpr)] = cases.map { mc =>
-        (normalizePattern(Universes.base(indEntry.name), mc.pattern), mc.guard, mc.body)
+        (constructorOfClass(indEntry, normalizePattern(Universes.base(indEntry.name), mc.pattern)), mc.guard, mc.body)
       }
 
       // Validate all top-level constructor patterns belong to `indEntry` and have right arity
@@ -4215,7 +4229,8 @@ object Elaborator {
             val ctor = indEntry.ctor(ctorName) match {
               case Some(c) => c
               case None =>
-                break(Left(Diagnostic(Diagnostic.Severity.Error, "E076", s"Inductive '${indEntry.name}' has no constructor '$ctorName'", patSpan)))
+                break(Left(Diagnostic(Diagnostic.Severity.Error, "E076", s"Inductive '${indEntry.name}' has no constructor '$ctorName'", patSpan,
+                  hint = constructorHint(indEntry, ctorName))))
             }
             if (subPats.length != ctor.arity) {
               break(
@@ -4482,6 +4497,20 @@ object Elaborator {
     val default = Option.when(rest.nonEmpty)(compileSubpatternMatrix(others, rest, span).map(MatchCase(Pattern.Wildcard(span), _, span)))
     (split ++ default).foldRight[Either[Diagnostic, List[MatchCase]]](Right(Nil))((c, acc) => c.flatMap(x => acc.map(x :: _)))
       .map(SurfaceExpr.MatchExpr(SurfaceExpr.VarExpr(name, span), None, _, span))
+  }
+
+  /** `case Point(x, y)` for a case class, which has the constructor `Point.Mk`. */
+  private def constructorOfClass(ind: IndEntry, pattern: Pattern): Pattern = pattern match {
+    case Pattern.Ctor(None, name, fields, span)
+        if name == Universes.base(ind.name) && ind.ctor(name).isEmpty && ind.constructors.map(_.name) == List("Mk") =>
+      Pattern.Ctor(Some(name), "Mk", fields, span)
+    case other => other
+  }
+
+  private def constructorHint(ind: IndEntry, name: String): Option[String] = {
+    val known = ind.constructors.map(_.name)
+    known.find(_.equalsIgnoreCase(name)).map(c => s"Did you mean: $c?")
+      .orElse(Option.when(known.nonEmpty && known.size <= 12)(s"Constructors: ${known.mkString(", ")}"))
   }
 
   private def normalizePattern(indName: String, pat: Pattern): Pattern = pat match {

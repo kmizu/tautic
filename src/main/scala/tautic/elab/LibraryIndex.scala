@@ -12,6 +12,7 @@ private[elab] object LibraryIndex {
   private val cached = new AtomicReference(Index(Nil, Map.empty, Map.empty))
 
   private val method = """\s*@method\((\w+)(?:,\s*(\w+))?\)\s*""".r
+  private val dataType = """  (?:case class|enum) (\w+).*""".r
   private val function = """  def (\w+)(?:\[[^(]*\])?\(?(.*)""".r
   private val parameter = """(?:(?:own|borrow|once) )?(\w+): (\w+)""".r
 
@@ -31,10 +32,11 @@ private[elab] object LibraryIndex {
     Index(files, grouped(found.map(_._1)), grouped(found.flatMap(_._2)))
   }
 
-  /** The functions of a file with the methods before each. */
+  /** The functions and types of a file with the methods before each. */
   private def declarations(lines: Iterator[String]): List[(List[(String, String)], String, String)] =
     lines.foldLeft((List.empty[(String, String)], List.empty[(List[(String, String)], String, String)])) {
       case ((notes, done), method(name, value)) => ((name, value) :: notes, done)
+      case ((_, done), dataType(name)) => (Nil, (Nil, name, "") :: done)
       case ((notes, done), function(name, parameters)) => (Nil, (notes, name, parameters) :: done)
       case (state, _) => state
     }._2.reverse
