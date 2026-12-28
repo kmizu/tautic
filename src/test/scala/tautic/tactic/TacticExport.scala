@@ -194,6 +194,7 @@ object TacticExport {
   }
 
   def main(args: Array[String]): Unit = {
+    Files.createDirectories(Path.of(args(0)))
     val init = ElabEnv(searchPaths = List(Path.of("."), Path.of("stdlib")))
     // Each file stands for itself, so that files can be done at the same time.
     val seen = java.util.concurrent.ConcurrentHashMap.newKeySet[String]()

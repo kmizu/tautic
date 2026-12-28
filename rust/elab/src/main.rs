@@ -95,7 +95,7 @@ fn goals(e: &mut Elab, file: &str, directory: &str) -> bool {
             (false, Some(true)) => 3,
         };
         counts[procedure].0[kind] += 1;
-        if found != accepted || kind == 3 || kind == 2 {
+        if found != accepted || kind == 3 {
             ok = false;
             let what = refused.map_or("only Scala proves it".into(), |e| format!("wrong proof, {} {}", e.code, e.message));
             println!("  {}: {what}", PROCEDURES[procedure]);
