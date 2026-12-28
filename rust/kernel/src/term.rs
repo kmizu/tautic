@@ -1,5 +1,8 @@
 //! Core terms with de Bruijn indices. Building a term that exists already gives its number again,
-//! so two terms are equal exactly when their numbers are. Names of bound variables are not kept.
+//! so two terms are written alike exactly when their numbers are equal.
+//!
+//! A binder may have a label, the name that a person gave to it. Labels never decide what the kernel accepts:
+//! [`Terms::same`] compares two terms without them.
 
 use num_bigint::BigInt;
 use std::collections::HashMap;
@@ -186,9 +189,27 @@ pub mod op {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Node {
     pub tag: Tag,
+    pub label: Label,
     pub a: u32,
     pub b: u32,
     pub c: u32,
+}
+
+/// What a term calls its bound variables: a name in functions, function types, `Let` and `Fix`, and the number of a list
+/// of names in `Match` and `Mutual`. 0 stands for none. It fits next to the tag.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) struct Label([u8; 3]);
+
+impl Label {
+    fn new(n: u32) -> Label {
+        let [a, b, c, high] = n.to_le_bytes();
+        // A program with millions of names loses some of them in messages.
+        if high == 0 { Label([a, b, c]) } else { Label::default() }
+    }
+    fn number(self) -> u32 {
+        let [a, b, c] = self.0;
+        u32::from_le_bytes([a, b, c, 0])
+    }
 }
 
 /// The parts of a match, as positions in the array of further words.
@@ -215,7 +236,12 @@ pub struct Terms {
     nodes: Vec<Node>,
     /// One more than the largest free index, or 0 for a closed term.
     loose: Vec<u32>,
+    /// The same term without labels.
+    plain: Vec<Term>,
     more: Vec<u32>,
+    /// Lists of names for labels.
+    lists: Vec<Box<[Name]>>,
+    list_ids: HashMap<Box<[Name]>, u32>,
     /// Term numbers plus one by the hash of the node. The length is a power of two.
     table: Vec<u32>,
     bigs: Vec<BigInt>,
@@ -233,6 +259,18 @@ impl Terms {
         self.loose[t.0 as usize]
     }
 
+    /// `t` without labels.
+    #[inline]
+    pub fn plain(&self, t: Term) -> Term {
+        self.plain[t.0 as usize]
+    }
+
+    /// Whether two terms are equal up to the names of bound variables.
+    #[inline]
+    pub fn same(&self, a: Term, b: Term) -> bool {
+        a == b || self.plain(a) == self.plain(b)
+    }
+
     pub fn len(&self) -> usize {
         self.nodes.len()
     }
@@ -243,7 +281,7 @@ impl Terms {
 
     /// The bytes that the arrays of terms take.
     pub fn bytes(&self) -> usize {
-        self.nodes.len() * size_of::<Node>() + (self.loose.len() + self.more.len() + self.table.len()) * 4
+        self.nodes.len() * size_of::<Node>() + (self.loose.len() + self.plain.len() + self.more.len() + self.table.len()) * 4
     }
 
     #[inline]
@@ -266,7 +304,7 @@ impl Terms {
     }
 
     fn hash(&self, n: Node) -> usize {
-        let mut h = Mix(n.tag as u64);
+        let mut h = Mix((n.label.number() as u64) << 8 | n.tag as u64);
         if Self::has_more(n.tag) {
             h.add(n.b as u64);
             for w in &self.more[self.words(n)] {
@@ -302,7 +340,7 @@ impl Terms {
             let id = self.table[slot] - 1;
             let old = self.nodes[id as usize];
             let equal = if Self::has_more(n.tag) {
-                old.tag == n.tag && old.b == n.b && old.c == n.c && self.more[self.words(old)] == self.more[self.words(n)]
+                old.tag == n.tag && old.label == n.label && old.b == n.b && old.c == n.c && self.more[self.words(old)] == self.more[self.words(n)]
             } else {
                 old == n
             };
@@ -319,8 +357,100 @@ impl Terms {
         assert!(id < u32::MAX - 1, "too many terms");
         self.nodes.push(n);
         self.loose.push(loose);
+        self.plain.push(Term(id));
         self.table[slot] = id + 1;
+        let mut labelled = n.label != Label::default();
+        self.for_children(n, |t, _| labelled |= self.plain(t) != t);
+        if labelled {
+            let mut parts = vec![];
+            self.for_children(n, |t, _| parts.push(self.plain(t)));
+            self.plain[id as usize] = self.rebuild(Node { label: Label::default(), ..n }, &parts);
+        }
         Term(id)
+    }
+
+    /// `n` with other parts, in the order of [`Terms::for_children`].
+    pub(crate) fn rebuild(&mut self, n: Node, parts: &[Term]) -> Term {
+        let part = |i: usize| parts[i].0;
+        match n.tag {
+            Tag::Pi | Tag::Lam | Tag::App => self.intern(Node { a: part(0), b: part(1), ..n }),
+            Tag::Let => self.intern(Node { a: part(0), b: part(1), c: part(2), ..n }),
+            Tag::Fix => self.intern(Node { b: part(0), c: part(1), ..n }),
+            Tag::Match | Tag::Mutual | Tag::Op | Tag::Farkas => {
+                let mut words: Vec<u32> = self.more[self.words(n)].to_vec();
+                let mut parts = parts.iter();
+                let mut put = |at: usize| words[at] = parts.next().unwrap().0;
+                match n.tag {
+                    Tag::Match => {
+                        let m = self.match_parts(n);
+                        (0..m.num_params + 2).for_each(|i| put(2 + i));
+                        (0..m.num_branches).for_each(|i| put(m.num_params + 5 + 3 * i + 2));
+                    }
+                    Tag::Mutual => (0..n.c as usize).filter(|i| i % 3 != 0).for_each(put),
+                    Tag::Op => (0..n.c as usize).for_each(put),
+                    _ => {
+                        put(0);
+                        (2..n.c as usize).step_by(2).for_each(put);
+                    }
+                }
+                self.with_more(n.tag, n.label, n.b, words)
+            }
+            _ => self.intern(n),
+        }
+    }
+
+    /// `t` with `name` for the variable that it binds, or for the function if it is a `Fix`.
+    pub fn named(&mut self, t: Term, name: Name) -> Term {
+        let n = self.node(t);
+        debug_assert!(matches!(n.tag, Tag::Pi | Tag::Lam | Tag::Let | Tag::Fix));
+        self.intern(Node { label: Label::new(name), ..n })
+    }
+
+    /// `t`, a match or a mutual group, with the names of all fields or functions in order.
+    pub fn named_list(&mut self, t: Term, names: &[Name]) -> Term {
+        let n = self.node(t);
+        debug_assert!(matches!(n.tag, Tag::Match | Tag::Mutual));
+        let label = if names.is_empty() { 0 } else { self.list(names) };
+        let words: Vec<u32> = self.more[self.words(n)].to_vec();
+        self.with_more(n.tag, Label::new(label), n.b, words)
+    }
+
+    fn list(&mut self, names: &[Name]) -> u32 {
+        if let Some(&id) = self.list_ids.get(names) {
+            return id;
+        }
+        self.lists.push(names.into());
+        let id = self.lists.len() as u32;
+        self.list_ids.insert(names.into(), id);
+        id
+    }
+
+    /// The name that `t` gives to the variable that it binds, or to itself if it is a `Fix`.
+    pub fn name(&self, t: Term) -> Option<Name> {
+        let n = self.node(t);
+        let label = n.label.number();
+        (label != 0 && !Self::has_more(n.tag)).then_some(label)
+    }
+
+    /// The names of the fields of a match or of the functions of a group, or nothing if they have none.
+    pub fn name_list(&self, t: Term) -> &[Name] {
+        let n = self.node(t);
+        let label = n.label.number();
+        if label == 0 || !Self::has_more(n.tag) { &[] } else { &self.lists[label as usize - 1] }
+    }
+
+    /// `t` with the label of `from`, which binds the same number of variables.
+    #[inline]
+    pub(crate) fn labelled_as(&mut self, t: Term, from: Label) -> Term {
+        if from == Label::default() {
+            return t;
+        }
+        let n = self.node(t);
+        if Self::has_more(n.tag) {
+            let words: Vec<u32> = self.more[self.words(n)].to_vec();
+            return self.with_more(n.tag, from, n.b, words);
+        }
+        self.intern(Node { label: from, ..n })
     }
 
     fn compute_loose(&self, n: Node) -> u32 {
@@ -419,15 +549,15 @@ impl Terms {
     }
 
     fn simple(&mut self, tag: Tag, a: u32, b: u32, c: u32) -> Term {
-        self.intern(Node { tag, a, b, c })
+        self.intern(Node { tag, label: Label::default(), a, b, c })
     }
 
-    fn with_more(&mut self, tag: Tag, b: u32, words: impl IntoIterator<Item = u32>) -> Term {
+    fn with_more(&mut self, tag: Tag, label: Label, b: u32, words: impl IntoIterator<Item = u32>) -> Term {
         let a = self.more.len();
         self.more.extend(words);
         let c = (self.more.len() - a) as u32;
         assert!(self.more.len() < u32::MAX as usize, "too many terms");
-        self.intern(Node { tag, a: a as u32, b, c })
+        self.intern(Node { tag, label, a: a as u32, b, c })
     }
 
     pub fn sort(&mut self, level: Level) -> Term {
@@ -509,28 +639,28 @@ impl Terms {
     pub fn match_(&mut self, ind: Name, params: &[Term], motive: Term, scrutinee: Term, branches: &[(Name, u32, Term)]) -> Term {
         let words = [ind, params.len() as u32].into_iter().chain(params.iter().map(|p| p.0));
         let words = words.chain([motive.0, scrutinee.0, branches.len() as u32]);
-        self.with_more(Tag::Match, 0, words.chain(branches.iter().flat_map(|b| [b.0, b.1, b.2.0])))
+        self.with_more(Tag::Match, Label::default(), 0, words.chain(branches.iter().flat_map(|b| [b.0, b.1, b.2.0])))
     }
 
     /// Each function is its decreasing argument, its type and its body under the whole group.
     pub fn mutual(&mut self, functions: &[(u32, Term, Term)], selected: u32) -> Term {
-        self.with_more(Tag::Mutual, selected, functions.iter().flat_map(|f| [f.0, f.1.0, f.2.0]))
+        self.with_more(Tag::Mutual, Label::default(), selected, functions.iter().flat_map(|f| [f.0, f.1.0, f.2.0]))
     }
 
     /// The same group as `n`, selecting function `selected`.
     pub(crate) fn select(&mut self, n: Node, selected: u32) -> Term {
         let words: Vec<u32> = self.more[self.words(n)].to_vec();
-        self.with_more(Tag::Mutual, selected, words)
+        self.with_more(Tag::Mutual, n.label, selected, words)
     }
 
     pub fn op(&mut self, op: u32, args: &[Term]) -> Term {
-        self.with_more(Tag::Op, op, args.iter().map(|a| a.0))
+        self.with_more(Tag::Op, Label::default(), op, args.iter().map(|a| a.0))
     }
 
     /// The weights are integer literals.
     pub fn farkas(&mut self, goal: Term, first: &[(Term, Term)], second: &[(Term, Term)]) -> Term {
         let words = [goal.0, first.len() as u32].into_iter();
-        self.with_more(Tag::Farkas, 0, words.chain(first.iter().chain(second).flat_map(|w| [w.0.0, w.1.0])))
+        self.with_more(Tag::Farkas, Label::default(), 0, words.chain(first.iter().chain(second).flat_map(|w| [w.0.0, w.1.0])))
     }
 
     pub fn apps(&mut self, f: Term, args: impl IntoIterator<Item = Term>) -> Term {
@@ -573,48 +703,16 @@ impl Terms {
         let n = self.node(t);
         match n.tag {
             Tag::Var => f(self, n.a - under, under),
-            Tag::Pi | Tag::Lam => {
+            Tag::Pi | Tag::Lam | Tag::App => {
                 let a = self.map_vars(Term(n.a), under, f);
-                let b = self.map_vars(Term(n.b), under + 1, f);
-                self.simple(n.tag, a.0, b.0, 0)
-            }
-            Tag::App => {
-                let a = self.map_vars(Term(n.a), under, f);
-                let b = self.map_vars(Term(n.b), under, f);
-                self.app(a, b)
-            }
-            Tag::Let => {
-                let a = self.map_vars(Term(n.a), under, f);
-                let b = self.map_vars(Term(n.b), under, f);
-                let c = self.map_vars(Term(n.c), under + 1, f);
-                self.let_(a, b, c)
-            }
-            Tag::Fix => {
-                let b = self.map_vars(Term(n.b), under, f);
-                let c = self.map_vars(Term(n.c), under + 1, f);
-                self.fix(n.a, b, c)
+                let b = self.map_vars(Term(n.b), under + (n.tag != Tag::App) as u32, f);
+                self.intern(Node { a: a.0, b: b.0, ..n })
             }
             _ => {
                 let mut parts = vec![];
                 self.for_children(n, |t, binders| parts.push((t, binders)));
-                let parts: Vec<u32> = parts.into_iter().map(|(t, binders)| self.map_vars(t, under + binders, f).0).collect();
-                let mut words: Vec<u32> = self.more[self.words(n)].to_vec();
-                let mut parts = parts.into_iter();
-                let mut put = |at: usize| words[at] = parts.next().unwrap();
-                match n.tag {
-                    Tag::Match => {
-                        let m = self.match_parts(n);
-                        (0..m.num_params + 2).for_each(|i| put(2 + i));
-                        (0..m.num_branches).for_each(|i| put(m.num_params + 5 + 3 * i + 2));
-                    }
-                    Tag::Mutual => (0..n.c as usize).filter(|i| i % 3 != 0).for_each(put),
-                    Tag::Op => (0..n.c as usize).for_each(put),
-                    _ => {
-                        put(0);
-                        (2..n.c as usize).step_by(2).for_each(put);
-                    }
-                }
-                self.with_more(n.tag, n.b, words)
+                let parts: Vec<Term> = parts.into_iter().map(|(t, binders)| self.map_vars(t, under + binders, f)).collect();
+                self.rebuild(n, &parts)
             }
         }
     }

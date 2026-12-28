@@ -117,6 +117,29 @@ mod tests {
     }
 
     #[test]
+    fn normal_forms_keep_names() {
+        with_stack(|k| {
+            let (_, ty, zero, _) = numbers(k);
+            let [x, y, add] = ["x", "y", "add"].map(|s| k.names.id(s));
+            let v = k.terms.var(0);
+            // (x => (y => y))(Zero), next to the same function with another name.
+            let inner = k.terms.lam(ty, v);
+            let (named, other) = (k.terms.named(inner, y), k.terms.named(inner, x));
+            let outer = k.terms.lam(ty, named);
+            let t = k.terms.app(outer, zero);
+            let normal = k.normalize(&[], t).unwrap();
+            assert_eq!((normal, k.terms.name(normal)), (named, Some(y)));
+            assert!(named != other && k.terms.same(named, other) && k.terms.plain(other) == inner);
+            // A recursive function that waits for a variable is still called `add`.
+            let f = k.terms.pi(ty, ty);
+            let fix = k.terms.fix(0, f, inner);
+            let fix = k.terms.named(fix, add);
+            let normal = k.normalize(&[], fix).unwrap();
+            assert_eq!(k.terms.name(normal), Some(add));
+        });
+    }
+
+    #[test]
     fn deep_terms_are_checked_or_refused() {
         let answer = |size, depth| {
             with_stack_of(size, |k| {

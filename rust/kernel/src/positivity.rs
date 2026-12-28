@@ -116,7 +116,13 @@ impl Kernel {
         if args.iter().any(|&a| self.terms.mentions_vars(a, locals)) {
             return violation("it occurs in parameters that depend on another field");
         }
-        let outer: Vec<Term> = args.iter().map(|&a| self.terms.shift(a, -(locals as i32))).collect();
+        let outer: Vec<Term> = args
+            .iter()
+            .map(|&a| {
+                let a = self.terms.shift(a, -(locals as i32));
+                self.terms.plain(a)
+            })
+            .collect();
         if s.instances.iter().any(|i| i.0 == container.name && i.1 == outer) {
             return Ok(());
         }

@@ -2,12 +2,14 @@ use std::process::ExitCode;
 use std::time::Instant;
 use tautic_kernel::{trace::Trace, with_stack};
 
-/// Answer the questions of traces again: `tautic-kernel [--times] FILE...`.
+/// Answer the questions of traces again: `tautic-kernel [--times] [--labels] FILE...`.
+/// With `--labels`, bound variables get names, which must not change any answer.
 fn main() -> ExitCode {
     let mut files: Vec<String> = std::env::args().skip(1).collect();
-    let times = files.iter().position(|a| a == "--times").map(|i| files.remove(i)).is_some();
+    let mut flag = |name: &str| files.iter().position(|a| a == name).map(|i| files.remove(i)).is_some();
+    let (times, labels) = (flag("--times"), flag("--labels"));
     if files.is_empty() {
-        eprintln!("usage: tautic-kernel [--times] FILE...");
+        eprintln!("usage: tautic-kernel [--times] [--labels] FILE...");
         return ExitCode::from(2);
     }
     let mut ok = true;
@@ -23,7 +25,7 @@ fn main() -> ExitCode {
             let start = Instant::now();
             let trace = Trace::read(k, &data);
             let read = start.elapsed();
-            let r = trace.replay(k);
+            let r = trace.replay(k, labels);
             println!(
                 "{file}: {} questions, {} accepted and {} refused by both ({} with another code), {} where Scala gave up, {} differences",
                 trace.len(),

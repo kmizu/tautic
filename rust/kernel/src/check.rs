@@ -153,6 +153,7 @@ impl Kernel {
                 let domain = self.quote(ctx.depth, domain)?;
                 let result = self.quote(inner.depth, result)?;
                 let ty = self.terms.pi(domain, result);
+                let ty = self.terms.labelled_as(ty, n.label);
                 self.delay(ctx.scope, ty)
             }
             Tag::App => {
@@ -500,7 +501,7 @@ impl Kernel {
             self.check_signature(d)?;
         }
         for d in &block[1..] {
-            if d.params != first.params {
+            if d.params.len() != first.params.len() || d.params.iter().zip(&first.params).any(|(&a, &b)| !self.terms.same(a, b)) {
                 return fail("K037", "Types that are declared together must have the same type parameters");
             }
             if d.sort != first.sort {
