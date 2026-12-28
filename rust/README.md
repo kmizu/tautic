@@ -4,6 +4,9 @@ Tautic's compiler is being rewritten in Rust, one part after the other. The comp
 
 - `kernel` checks the same declarations as the Scala kernel in `kernel/`, by the same rules.
 - `syntax` reads files, finds their imports and works out what each name means, like `src/main/scala/tautic/syntax`.
+- `extracted` has the types for a program without its proofs. Erasure will make it, and the backend reads it.
+- `backend` checks the ownership of values, like `src/main/scala/tautic/own`, and writes LLVM IR and WebAssembly, like
+  `src/main/scala/tautic/backend`.
 
 ## Layout
 
@@ -52,3 +55,20 @@ Intended differences:
 - Places inside a string with escapes are exact. The Scala parser shifts them, so they are not compared.
 - In `s"$${x}"`, a quote after `$${` ends the string.
 - A number begins with an ASCII digit, and letters outside of the first 65,536 characters of Unicode are letters.
+
+## Comparing the ownership check and the output
+
+The Scala side writes each program without its proofs, and then copies of it with one to three wrong definitions. For
+each it writes the errors, how definitions take their arguments, and hashes of the LLVM IR and the WebAssembly module.
+The Rust side has to make the same text and the same bytes, also for debug builds and for `narrow`, in which almost
+every number counts as large.
+
+```bash
+sbt "Test/runMain tautic.own.BackendExport target/backend-traces/stdlib.trace 6 $(echo stdlib/*.taut)"
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-backend -- --times target/backend-traces/*.trace
+```
+
+To see a difference, set `TAUTIC_TEXTS=DIR` for `BackendExport` and give `--texts DIR` to `tautic-backend`. The files in
+both directories have the same names.
+
+One difference is intended: where the Scala compiler fails without a message for the user, the Rust compiler may say why.

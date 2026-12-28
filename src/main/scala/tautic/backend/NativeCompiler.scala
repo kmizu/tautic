@@ -88,7 +88,7 @@ object NativeCompiler {
   }
 
   /** Whether `main` can reach a definition that builds a request of `Host.taut`. */
-  private def usesRequests(module: tautic.extract.ExtractedModule): Boolean = {
+  private[backend] def usesRequests(module: tautic.extract.ExtractedModule): Boolean = {
     import tautic.extract.ExtractedExpr.{EConst, ECtor, EVar}
     val bodies = module.defDecls.map(d => d.name -> d.body).toMap
     val seen = scala.collection.mutable.Set("main")
