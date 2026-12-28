@@ -45,7 +45,7 @@ object LineCount {
 ```
 
 - `AppIO`: `readLine` (an empty string at the end of input), `print`, `printLine`, `getArgs`, `readFile(path): AppIO[Option[String]]`, `writeFile(path, text): AppIO[Bool]`, `pure(value)`.
-- Also `readInput: AppIO[Option[String]]` (None at the end of input), `printError(text)`, `setExitCode(code)`, `failWith(text)` (both, with status 1), `getEnv(name)`, `currentMillis`, `sleepMillis(millis)`, `appendFile(path, text)`, `deleteFile(path)`, `listFiles(path): AppIO[Option[List[String]]]`. They need `--backend llvm` or `jvm`, or the default backend.
+- Also `readInput: AppIO[Option[String]]` (None at the end of input), `printError(text)`, `setExitCode(code)`, `failWith(text)` (both, with status 1), `getEnv(name)`, `currentMillis`, `sleepMillis(millis)`, `appendFile(path, text)`, `deleteFile(path)`, `listFiles(path): AppIO[Option[List[String]]]`. `--backend wasm` does not support them.
 - Keep decisions in pure functions and leave only input and output in `AppIO`. Then the pure part can have properties.
 - For streams, atomic file replacement and parallel jobs, use `Effect.*`, `Resources.*` and `CheckedTasks.*`. Look at them with `search` and `module`.
 - Large text files: `foldFile(path, state, (s: S) => (line: String) => Option.Some(next)): AppIO[Option[S]]` reads line by line with a state of any type, such as a `Dict`. None from the function stops.
@@ -96,7 +96,7 @@ tautic run src/Main.taut -- arg1 arg2
 tautic test src/Main.taut     # scenarios in src/Main.test.json, for a server with "requests": [{"path": "/", "response": "hi"}]
 tautic fmt src
 tautic own src                # ownership, needed for native code without a garbage collector
-tautic compile src/Main.taut -o main   # LLVM; --backend jvm for a JAR
+tautic compile src/Main.taut -o main   # native; --backend wasm for WebAssembly
 tautic add https://github.com/someone/csvkit --tag v1.2.0   # then: import csvkit.Table.*
 ```
 

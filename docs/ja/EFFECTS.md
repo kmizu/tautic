@@ -49,7 +49,7 @@ def logBanner(title: String): Eff[Console, Unit] = {
 // def illegalWrite: Bool + Console! = { writeFile[Console]("secret.txt", "nope") }
 ```
 
-`HasEff` / `SubRow` の証拠はすべて `Prop` に属するため、5 言語コード抽出時には **0 バイトに完全消去** されます。
+`HasEff` / `SubRow` の証拠はすべて `Prop` に属するため、コンパイル時に **0 バイトに完全消去** されます。
 
 ---
 
@@ -116,12 +116,12 @@ property saveAndLoadRoundTripVerified:
 [進捗のサンプル](../../examples/VerifiedCheckpoint.taut)では、初回に `reset` で 0 を保存します。既存の進捗も上書きするので、試すときは専用のパスを使ってください。次からは `reset` を省くと、保存した段階を一つ進めます。8 で停止し、ファイルが読めない場合や 0〜8 の整数として解釈できない場合は書き込みません。
 
 ```bash
-./bin/tautic compile examples/VerifiedCheckpoint.taut --backend jvm --strict -o target/checkpoint.jar
-java -jar target/checkpoint.jar target/demo.stage reset
-java -jar target/checkpoint.jar target/demo.stage
+./bin/tautic compile examples/VerifiedCheckpoint.taut --strict -o target/checkpoint
+./target/checkpoint target/demo.stage reset
+./target/checkpoint target/demo.stage
 ```
 
-書き手は一つとし、信頼できる既存のローカルディレクトリを使います。JVM では `ATOMIC_MOVE`、C 版では Windows の `MoveFileExA` または POSIX の `rename` を使います。ファイル自体が入れ替わるため、元のアクセス権やハードリンクの共有関係が引き継がれるとは限りません。電源断後の永続性や同時更新の調停は対象外です。異常終了時は一時ファイルが残ることがあります。
+書き手は一つとし、信頼できる既存のローカルディレクトリを使います。`tautic run` は Java の `ATOMIC_MOVE`、ネイティブのプログラムは Windows では `MoveFileEx`、ほかでは `rename` を使います。ファイル自体が入れ替わるため、元のアクセス権やハードリンクの共有関係が引き継がれるとは限りません。電源断後の永続性や同時更新の調停は対象外です。異常終了時は一時ファイルが残ることがあります。
 
 仮想実行では `canWrite` が置換の可否を決めます。`replaceRejected` は拒否時に仮想世界が変化しないことを証明します。独自の `RuntimeHost` で置換を使う場合は `replaceFile` を明示的に設定します。省略すると失敗を返します。
 
@@ -178,7 +178,7 @@ partial def main: AppIO[Unit] = {
 
 終わる時が決まっていない繰り返しも、`loopIO(state, step)` を使えば `partial def` なしで書けます。`step` は状態を受け取り、続けるなら `Option.Some(次の状態)`、やめるなら `Option.None` を返す処理です。繰り返しは最大でも 2^62 回で終わるので、`--total` の検査に通ります。実際のプログラムがこの回数に届くことはありません。`AppIO` の `loopUntil(state, step)` は、最後の状態も返します。`step` は `LoopStep.Again(次の状態)` か `LoopStep.Done(最後の状態)` を返します。
 
-`tautic run`、LLVM 出力、JAR で動きます。`--backend native`、`c`、`wasm` では、これらを使うプログラムのコンパイルを断ります。証明では、`effWP` があらゆる返答を扱います。`runEffect` には環境変数も時計もディレクトリーもありません。これらを使うプログラムには、[コンピューター全体のシミュレーション](#コンピューター全体のシミュレーション)を使います。
+`tautic run` とネイティブのプログラムで動きます。`--backend wasm` では、これらを使うプログラムのコンパイルを断ります。証明では、`effWP` があらゆる返答を扱います。`runEffect` には環境変数も時計もディレクトリーもありません。これらを使うプログラムには、[コンピューター全体のシミュレーション](#コンピューター全体のシミュレーション)を使います。
 
 C のライブラリの関数も操作として呼び出せます。[C の関数を呼ぶ](C_FUNCTIONS.md)を参照してください。
 
@@ -254,7 +254,7 @@ def main: AppIO[Unit] = {
 - シェルは使いません。引数の空白、引用符、`*` に特別な意味はないので、利用者の入力が別のコマンドになることはありません。パイプを使うときは、シェルを実行します。`command("sh", ["-c", "ls | wc -l"])`
 - 失敗は `not found`、`denied`、`no directory`、`timeout`、`invalid`、`unavailable`、`failed` のどれかです。意味は [Command.taut](../../stdlib/Command.taut) にあります。
 - Windows の `.bat` と `.cmd` は `invalid` になります。`cmd.exe` が引数をコマンドとして解釈するためです。
-- `tautic run`、LLVM 出力、JAR で使えます。
+- `tautic run` とネイティブのプログラムで使えます。
 
 [ReleaseCheck](../../examples/ReleaseCheck.taut) は、シミュレーションの中でどのコマンドを実行するかを証明したスクリプトです。
 
@@ -317,7 +317,7 @@ do {
 | Linux の LLVM 出力 | OpenSSL 3 か 1.1。ほとんどのシステムに入っている。なければ `unavailable` になる | OpenSSL の設定 |
 | macOS の LLVM 出力 | Secure Transport。TLS 1.2 まで | システムの設定 |
 | Windows の LLVM 出力 | Schannel | システムの設定 |
-| JAR と `tautic run` | Java | Java の設定 |
+| `tautic run` | Java | Java の設定 |
 
 サーバーでは、`netListen` の後に `netServeTls` を一度呼びます。
 

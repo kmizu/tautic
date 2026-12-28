@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Runs other programs for {@code tautic run} and compiled JARs. process.c does the same for native programs. */
+/** Runs other programs for {@code tautic run}. process.c does the same for native programs. */
 final class Programs {
   private static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
 

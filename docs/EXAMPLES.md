@@ -28,7 +28,7 @@ tautic check examples/VerifiedSort.taut --strict
 | [TacticGallery](../examples/TacticGallery.taut) | One worked example per tactic |
 | [PracticalProving](../examples/PracticalProving.taut), [AdvancedRecursion](../examples/AdvancedRecursion.taut) | Larger proofs and well-founded recursion |
 | [SafeVec](../examples/SafeVec.taut) | Vectors that carry their length, with a `head` that cannot fail |
-| [VerifiedSort](../examples/VerifiedSort.taut) | A sort that is proved correct and can be extracted |
+| [VerifiedSort](../examples/VerifiedSort.taut) | A sort that is proved correct |
 | [VerifiedContracts](../examples/VerifiedContracts.taut), [VerifiedMachineInt](../examples/VerifiedMachineInt.taut) | Contracts and fixed-width integers |
 | [BinaryField](../examples/BinaryField.taut), [Mathematics](../examples/Mathematics.taut) | [Mathematics for Lean users](MATHEMATICS.md) |
 
@@ -36,7 +36,7 @@ tautic check examples/VerifiedSort.taut --strict
 
 | Example | What it shows |
 | --- | --- |
-| [HelloApp](../examples/HelloApp.taut), [BatteriesIncludedApp](../examples/BatteriesIncludedApp.taut) | Programs that compile to a native executable or a JAR |
+| [HelloApp](../examples/HelloApp.taut), [BatteriesIncludedApp](../examples/BatteriesIncludedApp.taut) | Programs that compile to a native executable |
 | [SalesReport](../examples/SalesReport.taut), [StockCheck](../examples/StockCheck.taut) | Data processing with test scenarios and the [data library](DATA_LIBRARY.md) |
 | [SqliteNotes](../examples/SqliteNotes.taut) | A database through the [C library](C_FUNCTIONS.md) SQLite |
 | [NoteServer](../examples/NoteServer.taut) | An [HTTP server](DATA_LIBRARY.md#http-servers-and-clients) that compiles to a native executable |

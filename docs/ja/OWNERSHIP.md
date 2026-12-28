@@ -2,7 +2,7 @@
 
 `tautic own` は、プログラム中のどの値にも所有者が一つだけあることを検査する。これにより、ネイティブコードが値を解放する位置を実行前に決められる。`tautic compile` の既定の LLVM 出力はこの検査を必須とし、GC を持たない。
 
-この検査は `tautic check` とは別に実行する。証明の検査、JVM 出力、C と Wasm の出力、ほかの言語への抽出には必要ない。
+この検査は `tautic check` とは別に実行する。証明の検査、`tautic run`、WebAssembly 出力には必要ない。
 
 ```bash
 tautic own src                       # ファイルやディレクトリを検査する

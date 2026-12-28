@@ -3,7 +3,7 @@ package tautic.kernel
 import java.nio.file.Paths
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
+import tautic.extract.{Erased, Erasure}
 
 /**
  * Red-team / adversarial soundness, boundary, and non-divergence test suite.
@@ -450,7 +450,7 @@ class AdversarialSoundnessSuite extends FunSuite {
   // 6. All-5-Target Code Extraction Edge Cases (Empty Enum, 3-Way Mutual, Keywords)
   // =========================================================================
 
-  test("extraction edge cases: empty Type enum, 3-way mutual recursion, keyword identifiers across all 5 targets") {
+  test("extraction edge cases: empty Type enum, 3-way mutual recursion, keyword identifiers") {
     val trickyExtract =
       """
         |import Prelude.*
@@ -495,22 +495,7 @@ class AdversarialSoundnessSuite extends FunSuite {
       .extract(env, Erasure.ExtractionOptions("EdgeExtract", requireAxiomFree = true, requireTotal = true))
       .fold(err => fail(err), identity)
 
-    val scalaCode = Scala3Emitter.emit(extracted)
-    val tsCode = TsEmitter.emit(extracted)
-    val jsCode = JsEmitter.emit(extracted)
-    val hsCode = HaskellEmitter.emit(extracted)
-    val mlCode = OCamlEmitter.emit(extracted)
-
-    assert(scalaCode.contains("def mod3Zero") && scalaCode.contains("def mod3Two"))
-    assert(tsCode.contains("export function mod3Zero"))
-    assert(jsCode.contains("export function mod3Zero"))
-    assert(hsCode.contains("data EmptyData") && hsCode.contains("mod3Zero :: BigUInt -> Bool"))
-    assert(hsCode.contains("trickyKeywords typeArg data_ where_ mod fun rec_ end ="))
-    assert(mlCode.contains("type emptyData = |"))
-    assert(mlCode.contains("let rec mod3Zero (n : bigUInt) : bool ="))
-    assert(mlCode.contains("and mod3One (n : bigUInt) : bool ="))
-    assert(mlCode.contains("and mod3Two (n : bigUInt) : bool ="))
-    assert(mlCode.contains("let trickyKeywords (typeArg : bigUInt) (data : bigUInt) (where : bigUInt) (mod_ : bigUInt) (fun_ : bigUInt) (rec_ : bigUInt) (end_ : bigUInt) : bigUInt ="))
+    assert(Set("mod3Zero", "mod3Two").subsetOf(Erased.names(extracted)))
   }
 
   // =========================================================================

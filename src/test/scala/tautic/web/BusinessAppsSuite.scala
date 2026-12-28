@@ -5,7 +5,7 @@ import java.net.http.{HttpClient, HttpRequest, HttpResponse}
 import java.nio.file.Paths
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
+import tautic.extract.{Erased, Erasure}
 import tautic.runtime.WebServer
 import tautic.tooling.ProjectTooling
 
@@ -135,7 +135,7 @@ class BusinessAppsSuite extends FunSuite {
     }
   }
 
-  test("all 3 verified business Web apps extract to 5 languages with 0-byte invariant erasure") {
+  test("all 3 verified business Web apps extract with 0-byte invariant erasure") {
     val apps = List(
       ("examples/VerifiedEcommerceApp.taut", "alwaysConservesInventoryAndMoney"),
       ("examples/VerifiedEscrowApp.taut", "alwaysConservesDoubleEntry"),
@@ -148,9 +148,7 @@ class BusinessAppsSuite extends FunSuite {
       val extracted = Erasure
         .extract(env, Erasure.ExtractionOptions("ExtractedBizApp", requireAxiomFree = true, requireTotal = true))
         .fold(err => fail(err), identity)
-      for (code <- List(Scala3Emitter.emit(extracted), TsEmitter.emit(extracted), JsEmitter.emit(extracted), HaskellEmitter.emit(extracted), OCamlEmitter.emit(extracted))) {
-        assert(!code.contains(propName), s"$file extraction must erase $propName")
-      }
+      assert(!Erased.text(extracted).contains(propName), s"$file extraction must erase $propName")
     }
   }
 }

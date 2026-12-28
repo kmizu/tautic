@@ -26,8 +26,8 @@ sbt の `root` は `kernel` に依存します。`kernel` のコンパイルに�
 | `elab` | エラボレータ、単一化、パターンマッチのコンパイル |
 | `tactic` | タクティクと証明探索 |
 | `own` | [所有権の検査](OWNERSHIP.md) |
-| `backend` | LLVM、C、JVM への出力 |
-| `extract` | 証明の消去と、Scala、TypeScript、JavaScript、Haskell、OCaml への抽出 |
+| `backend` | LLVM と WebAssembly への出力 |
+| `extract` | 証明の消去 |
 | `lsp` | 言語サーバー |
 | `ai`、`ui` | AI エージェント向けの MCP サーバーと証明サーバー、REPL、Tautic Studio |
 | `/stdlib/`、`/examples/` | 標準ライブラリと[サンプル](EXAMPLES.md) |

@@ -7,7 +7,7 @@ import munit.FunSuite
 import tautic.Main
 import tautic.ai.ProofSession
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.Erasure
+import tautic.extract.{Erased, Erasure}
 import tautic.util.Json
 import tautic.verify.{ModelCheckMode, ModelChecker}
 
@@ -36,54 +36,29 @@ class BatteriesIncludedSuite extends FunSuite {
     }
   }
 
-  test("CNativeEmitter generates clean, proof-erased standalone C11 code with AppIO runtime") {
-    val env = Elaborator
-      .checkFile(Paths.get("examples", "BatteriesIncludedApp.taut"), ElabEnv(searchPaths = searchPaths))
-      .fold(d => fail(d.formatHuman()), identity)
+  test("BatteriesIncludedApp compiles to a program without its proofs") {
+    assume(LlvmCompiler.clang.isRight, "requires clang")
+    val file = Paths.get("examples", "BatteriesIncludedApp.taut")
+    val env = Elaborator.checkFile(file, ElabEnv(searchPaths = searchPaths)).fold(d => fail(d.formatHuman()), identity)
     val extracted = Erasure
       .extract(env, Erasure.ExtractionOptions(moduleName = "BatteriesIncludedApp", requireAxiomFree = true))
       .fold(err => fail(err), identity)
-    val cCode = CNativeEmitter.emit(extracted)
-    assert(cCode.contains("#include <stdio.h>"))
-    assert(cCode.contains("taut_run_appio"))
-    assert(cCode.contains("int main(int argc, char** argv)"))
-    assert(!cCode.contains("BatchQueue_Inv"), "Prop invariant must be erased in C11 output")
-    assert(!cCode.contains("BatchQueue_always_valid"), "LTL safety property must be erased in C11 output")
-  }
+    val code = Erased.text(extracted)
+    assert(!code.contains("BatchQueue_Inv"), "Prop invariant must be erased")
+    assert(!code.contains("BatchQueue_always_valid"), "LTL safety property must be erased")
 
-  test("NativeCompiler compiles BatteriesIncludedApp directly to standalone executable JAR and executes it on JDK 25") {
-    val tmpDir = Files.createTempDirectory("tautic-native-compile-test")
-    val outJar = tmpDir.resolve("batteries.jar")
-    val outC = tmpDir.resolve("batteries.c")
+    val dir = Files.createTempDirectory("tautic-batteries")
     try {
-      // 1. Emit C11 directly via `--backend c`
-      val cRes = NativeCompiler
-        .compile(Paths.get("examples", "BatteriesIncludedApp.taut"), searchPaths, outC, CompileBackend.C, strict = true)
-        .fold(err => fail(err), identity)
-      assertEquals(cRes.backendUsed, "c")
-      assert(Files.exists(cRes.outputPath))
-      assert(cRes.isAxiomFree)
-
-      // 2. Compile directly to standalone executable JAR via `--backend jvm` and run `java -jar`
-      val jvmRes = NativeCompiler
-        .compile(Paths.get("examples", "BatteriesIncludedApp.taut"), searchPaths, outJar, CompileBackend.Jvm, strict = true)
-        .fold(err => fail(err), identity)
-      assertEquals(jvmRes.backendUsed, "jvm")
-      assert(Files.exists(jvmRes.outputPath))
-      assert(jvmRes.isAxiomFree)
-
-      val command = new ProcessBuilder("java", "-jar", jvmRes.outputPath.toAbsolutePath.toString, "--label=demo")
-      command.environment().remove("CLASSPATH")
-      val runProc = command.directory(tmpDir.toFile).redirectErrorStream(true).start()
-      val stdout = new String(runProc.getInputStream.readAllBytes(), StandardCharsets.UTF_8)
-      val exit = runProc.waitFor()
-      assertEquals(exit, 0, s"Standalone binary failed:\n$stdout")
+      val result = NativeCompiler.compile(file, searchPaths, dir.resolve("app")).fold(err => fail(err), identity)
+      assertEquals(result.backendUsed, "llvm")
+      assert(result.isAxiomFree)
+      val process = new ProcessBuilder(result.outputPath.toString, "--label=demo").redirectErrorStream(true).start()
+      val stdout = new String(process.getInputStream.readAllBytes(), StandardCharsets.UTF_8)
+      assertEquals(process.waitFor(), 0, s"The program failed:\n$stdout")
       assert(stdout.contains("CSV=demo,32767,2"), s"Unexpected stdout:\n$stdout")
       assert(stdout.contains("Queue: pending=8, processed=2"), s"Unexpected stdout:\n$stdout")
-    } finally {
-      Files.deleteIfExists(outJar)
-      Files.deleteIfExists(outC)
-      Files.deleteIfExists(tmpDir)
+    } finally scala.util.Using.resource(Files.walk(dir)) { files =>
+      files.sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.deleteIfExists(p))
     }
   }
 

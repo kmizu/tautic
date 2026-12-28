@@ -33,7 +33,7 @@ req.path match {
 この設計により、同じコードをそのまま 3 用途に使えます。
 1. **`tautic serve-web`**: 実 HTTP サーバとして起動（`GET` / `POST` / `PUT` / `DELETE`、HTML / JSON 応答、同期的な状態更新）
 2. **`stdlib/Temporal.taut`**: 任意の HTTP リクエスト列 `reqs: List[HttpRequest]` に対する状態トレース `runTrace` と応答列 `runResponses` を公理 0 で検証
-3. **5 言語コード抽出**: 時相論理の証明を 0 バイト消去して Scala 3 / TypeScript / JavaScript / Haskell / OCaml へ出力
+3. **`tautic compile`**: 時相論理の証明を消去し、同じハンドラーを使うプログラムをコンパイル
 
 ---
 
@@ -100,13 +100,11 @@ Tautic なしで動くサーバーを作るには、同じ `handle` 関数を [H
 .\bin\tautic.cmd check examples/VerifiedBookingApp.taut --strict --total
 $commands = 'hold:1:1','hold:2:2','confirm:1:3','confirm:1:3','cancel:1:4','confirm:1:3','snapshot'
 .\bin\tautic.cmd run examples/VerifiedBookingApp.taut --strict -- @commands
-.\bin\tautic.cmd compile examples/VerifiedBookingApp.taut --backend native --strict -o target/booking
+.\bin\tautic.cmd compile examples/VerifiedBookingApp.taut --strict -o target/booking
 .\target\booking.exe @commands
-.\bin\tautic.cmd compile examples/VerifiedBookingApp.taut --backend jvm --strict -o target/booking.jar
-java -jar target/booking.jar @commands
 ```
 
-各操作の出力は HTTP ステータス、応答本文、現在の集計と今回のイベントの 3 列で、タブ区切りです。最後の `snapshot` は集計、全予約の更新履歴、記録済み応答を含む JSON を 1 行出力します。同じ予約 ID の更新は新しいものが先頭です。ビルドした実行ファイルは単体で、JAR は Java 25 のある環境で起動できます。[コンパイラの準備](NATIVE_AND_MODEL_CHECKING.md)
+各操作の出力は HTTP ステータス、応答本文、現在の集計と今回のイベントの 3 列で、タブ区切りです。最後の `snapshot` は集計、全予約の更新履歴、記録済み応答を含む JSON を 1 行出力します。同じ予約 ID の更新は新しいものが先頭です。ビルドした実行ファイルは単体で起動できます。[コンパイラの準備](NATIVE_AND_MODEL_CHECKING.md)
 
 | 操作 | ステータス | 応答に含む残高 | 現在の残高 | 今回のイベント |
 | --- | ---: | ---: | ---: | --- |

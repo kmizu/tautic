@@ -84,7 +84,7 @@ object AdvancedRecursion {
   // 3. Sound Isolated `partial def` (Unrestricted General Recursion)
   //    - Cannot return Prop (K030)
   //    - Cannot be called from any property or total def (K031)
-  //    - Fully type-checked, exhaustiveness-checked, and extractable!
+  //    - Fully type-checked, exhaustiveness-checked, and compiled!
   // =========================================================================
 
   partial def collatzSteps(value: BigUInt): BigUInt = {

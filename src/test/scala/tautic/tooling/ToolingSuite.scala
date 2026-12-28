@@ -104,7 +104,7 @@ class ToolingSuite extends FunSuite {
     assert(!relaxed.strict && !relaxed.total)
   }
 
-  test("initProject scaffolds tautic.toml + src/Main.taut + CI workflow and buildProject verifies & extracts cleanly") {
+  test("initProject scaffolds tautic.toml + src/Main.taut + CI workflow and buildProject compiles a program that runs") {
     val tmpDir = Files.createTempDirectory("tautic-init-build")
     val created = ProjectTooling.initProject(tmpDir, Some("demo-app")).fold(err => fail(err), identity)
     assertEquals(created.length, 4)
@@ -122,21 +122,34 @@ class ToolingSuite extends FunSuite {
     assertEquals(cfg.srcDir, "src")
     assertEquals(cfg.strict, true)
     assertEquals(cfg.total, true)
-    assertEquals(cfg.extractTargets, List("scala3", "ts"))
     assertEquals(cfg.outDir, "dist")
 
-    // Build project end-to-end (verify + extract to scala3 & ts)
+    // Build project end-to-end (verify + compile)
     val report = ProjectTooling.buildProject(tmpDir, explicitStdlib = Some(repoStdlib))
     assert(report.ok, s"Build failed: ${report.toJson.pretty}")
     assertEquals(report.checkedFiles.length, 1)
     assert(report.checkedFiles.head.isAxiomFree)
     assert(report.checkedFiles.head.isTotal)
-    assertEquals(report.artifacts.length, 2)
-    assert(Files.exists(tmpDir.resolve("dist/scala3/Main.scala")))
-    assert(Files.exists(tmpDir.resolve("dist/ts/Main.ts")))
-    val scalaOut = Files.readString(tmpDir.resolve("dist/scala3/Main.scala"))
-    assert(scalaOut.contains("def addPrices"), s"Expected addPrices in extracted Scala 3:\n$scalaOut")
-    assert(!scalaOut.contains("InInt32"), "Range Prop must be erased")
+    assertEquals(report.artifacts.length, 1)
+    val out = report.artifacts.head.outputPath
+    assertEquals(out.getParent, tmpDir.resolve("dist"))
+    assertEquals(scala.sys.process.Process(Seq(out.toString, "Alice")).!!.trim, "Alice: 5000")
+  }
+
+  test("build only verifies a project without a main, and reports a program that cannot be compiled") {
+    val dir = Files.createTempDirectory("tautic-build")
+    val file = Files.createDirectories(dir.resolve("src")).resolve("Main.taut")
+    Files.writeString(dir.resolve("tautic.toml"), "[build]\nout_dir = \"out\"\n")
+    Files.writeString(file, "import Prelude.*\ndef one: BigInt = { 1z }\n")
+    val library = ProjectTooling.buildProject(dir, explicitStdlib = Some(repoStdlib))
+    assert(library.ok && library.artifacts.isEmpty, library.toJson.pretty)
+    assert(!Files.exists(dir.resolve("out")))
+
+    Files.writeString(file, "import Prelude.*\nimport IO.*\ndef main: IO[Unit] = { IO.Pure(Unit.Mk) }\n")
+    val program = ProjectTooling.buildProject(dir, explicitStdlib = Some(repoStdlib))
+    assert(program.checkedFiles.forall(_.ok), program.toJson.pretty)
+    assert(!program.ok && program.error.nonEmpty && program.artifacts.isEmpty, program.toJson.pretty)
+    assert(program.toJson.field("error").nonEmpty)
   }
 
   test("CiReporters emit valid SARIF 2.1.0 and JUnit XML for passing and failing files") {

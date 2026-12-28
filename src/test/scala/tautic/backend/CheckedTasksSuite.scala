@@ -103,7 +103,7 @@ class CheckedTasksSuite extends FunSuite {
       val dir = Files.createTempDirectory("checked-copies")
       try {
         val exe = NativeCompiler.compile(demo, paths, dir.resolve("copies"), backend).fold(e => fail(e), identity).outputPath
-        val cmd = if (backend == CompileBackend.Jvm) List("java","-jar",exe.toString) else List(exe.toString)
+        val cmd = List(exe.toString)
         def run(names: List[String], expected: String, error: String = ""): Unit = {
           val p = new ProcessBuilder((cmd ++ names)*).directory(dir.toFile).start()
           try {

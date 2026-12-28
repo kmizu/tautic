@@ -3,7 +3,7 @@ package tautic.syntax
 import java.nio.file.{Files, Path, Paths}
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, Scala3Emitter}
+import tautic.extract.{Erased, Erasure}
 import tautic.util.Diagnostic
 
 class LocalNamesSuite extends FunSuite {
@@ -50,7 +50,7 @@ class LocalNamesSuite extends FunSuite {
         |""".stripMargin).fold(ds => fail(ds.map(_.formatHuman()).mkString), identity)
     val module = Erasure.extract(env).fold(fail(_), identity)
     assertEquals(module.defDecls.map(_.name).distinct.size, module.defDecls.size)
-    assert(Scala3Emitter.emit(module).contains("helper$private$Left"))
+    assert(Erased.names(module).contains("helper$private$Left"))
   }
 
   test("a private name is unknown to other files, with or without a qualifier") {

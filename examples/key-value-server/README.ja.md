@@ -13,7 +13,7 @@ redis-cli RPUSH queue first second
 redis-cli LRANGE queue 0 -1
 ```
 
-[インストーラー](../../docs/ja/GETTING_STARTED.md)で入れた場合、このフォルダーの写しが `~/.tautic/versions/<バージョン>/examples/key-value-server` にあります。C コンパイラがなければ、`tautic compile` は `key-value-server.jar` を作ります。その実行には Java 25 が必要です。コンパイラは `tautic toolchain install` でダウンロードできます。`tautic run examples/key-value-server -- values.log 6379` なら、どちらもなしでサーバーを起動できます。
+[インストーラー](../../docs/ja/GETTING_STARTED.md)で入れた場合、このフォルダーの写しが `~/.tautic/versions/<バージョン>/examples/key-value-server` にあります。`tautic compile` には clang が必要で、`tautic toolchain install` でダウンロードできます。`tautic run examples/key-value-server -- values.log 6379` なら、コンパイラなしでサーバーを起動できます。
 
 サーバーが受け付けるのは、同じコンピューターからの接続だけです。パスワードはありません。
 

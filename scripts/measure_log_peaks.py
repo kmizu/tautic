@@ -15,8 +15,7 @@ def build(directory, name, source):
     src = directory / "LogPeaks.taut"
     src.write_text(source, encoding="utf8")
     binary = directory / (name + (".exe" if os.name == "nt" else ""))
-    subprocess.run([str(CLI), "compile", str(src), "--strict", "--backend", "native",
-                    "-o", str(binary)], cwd=ROOT, check=True, timeout=180)
+    subprocess.run([str(CLI), "compile", str(src), "--strict", "-o", str(binary)], cwd=ROOT, check=True, timeout=180)
     return binary
 
 

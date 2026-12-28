@@ -1,6 +1,6 @@
 # 契約プログラミング（requires / ensures）・篩型・検証済み標準ライブラリ
 
-Tautic は**プログラム検証器**として設計されています。関数と仕様を別々に書き分ける必要はなく、**契約による設計（`requires` / `ensures`）**、**インライン `assert(...)`**、**篩型（`{ x: T | P(x) }` + `refine`）**、および実務向けの検証済み標準ライブラリ（`Int` / `Map`）をすべて**公理 0 のカーネル検証済み項**として扱い、コード抽出時には**0 バイトに完全消去**します。
+Tautic は**プログラム検証器**として設計されています。関数と仕様を別々に書き分ける必要はなく、**契約による設計（`requires` / `ensures`）**、**インライン `assert(...)`**、**篩型（`{ x: T | P(x) }` + `refine`）**、および実務向けの検証済み標準ライブラリ（`Int` / `Map`）をすべて**公理 0 のカーネル検証済み項**として扱い、コンパイル時に**0 バイトに完全消去**します。
 
 ---
 
@@ -31,7 +31,7 @@ def addBonus(score: BigUInt, bonus: BigUInt): BigUInt
 - **事前条件（`requires`）**: カーネル内部では `Prop` 引数として付与されます。呼び出し側（例：`addBonus(score, bonus + 1)`）では、Tautic が公理 0 のソルバ（`prove`）で**事前条件を自動検証**します。満たせない呼び出し（例：`addBonus(10, 0)`）はコンパイル時に **`E066`** で拒否されます。
 - **事後条件（`ensures`）**: `<関数名>_ensures` という性質を自動生成し、カーネルで検証します（トップレベルが `if` の場合は自動で分岐条件を注入して検証）。帰納法が必要な複雑な事後条件には `ensures (...) by { ... }` または `ensures (...) using 式` で明示的根拠を付けられます。偽の事後条件は **`E069`** で拒否されます。
 - **本体を隠す（`@opaque`）**: `def` の上に `@opaque` と書くと、後の証明は本体を見ず、`ensures` だけを使います。ゴールが短くなり、検査も速くなります。[Quotient.taut](../../stdlib/Quotient.taut) の `quotient` が例です。
-- **0 バイト消去**: Scala 3 / TypeScript / JavaScript / Haskell / OCaml へ抽出すると、`requires` 引数も `<関数名>_ensures` も完全に消去され、`addBonus(score, bonus)` は純粋な 2 引数関数になります。
+- **0 バイト消去**: コンパイルすると、`requires` 引数も `<関数名>_ensures` も完全に消去され、`addBonus(score, bonus)` は純粋な 2 引数関数になります。
 
 ---
 
@@ -50,7 +50,7 @@ def applyDoubleBonus(score: BigUInt, bonus: BigUInt): BigUInt
 
 - 省略時は自動検証され、証明できなければ **`E067`** で失敗します。
 - 明示的に根拠を与える場合は `assert(P) by { ... }` または `assert(P) using 式` と書けます。
-- `assert` は `Prop` に属するため、コード抽出時に**0 バイトに消去**されます。
+- `assert` は `Prop` に属するため、コンパイル時に**0 バイトに消去**されます。
 
 ---
 
@@ -75,7 +75,7 @@ def boundedValue(x: BigUInt, cap: BigUInt): { y: BigUInt | Le(y, cap) } = {
 - `{ x: T | P(x) }` は `Subset[T, (x: T) => P(x)]` へ脱糖されます。
 - `refine(v)` は `P(v)` を自動検証します（明示的に根拠を渡す `refine(v, proof)` も利用可能）。満たせなければ **`E068`** で失敗します。
 - 篩型を返す `if (cond)` では分岐条件 `cond === true` / `cond === false` が自動でスコープに入ります。
-- 抽出時には `Subset` の証明フィールドが完全に消去されます。
+- コンパイル時に `Subset` の証明フィールドが完全に消去されます。
 
 ---
 
@@ -96,11 +96,10 @@ def setAccount(ledger: Map[BigUInt], accountId: BigUInt, balance: BigUInt): Map[
 
 ---
 
-## 検証・抽出コマンド
+## 検証コマンド
 
 ```bash
 sbt "run check examples/VerifiedContracts.taut --strict"
-sbt "run extract examples/VerifiedContracts.taut --target scala3 --module ExtractedContracts --strict --total"
 ```
 
 ---
@@ -140,13 +139,12 @@ def sumI32AsI64(a: Int32, b: Int32): Int64
 }
 ```
 
-コード抽出時には、`InInt32` / `InInt64` / `InUInt32` / `InUInt64` などの範囲不変条件や `requires` 証明引数、Farkas 証明書はすべて **0 バイトに消去**され、`BigInt` は Scala 3 の `scala.BigInt`、TypeScript/JavaScript の `bigint`、Haskell の `P.Integer`、OCaml の `Stdlib.Int64.t` へそのまま出力されます。
+コンパイル時に、`InInt32` / `InInt64` / `InUInt32` / `InUInt64` などの範囲不変条件や `requires` 証明引数、Farkas 証明書はすべて **0 バイトに消去**されます。
 
 実行可能なショーケースは [examples/VerifiedMachineInt.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedMachineInt.taut) で確認できます。
 
 ```bash
 sbt "run check examples/VerifiedMachineInt.taut --strict"
-sbt "run extract examples/VerifiedMachineInt.taut --target scala3 --module ExtractedMachineInt --strict --total"
 ```
 
 ---

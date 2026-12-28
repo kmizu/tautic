@@ -6,14 +6,14 @@ import scala.sys.process.*
 import tautic.ai.{AgentTools, McpServer}
 import tautic.backend.{CompileBackend, NativeCompiler}
 import tautic.elab.*
-import tautic.extract.{Erasure, TsEmitter}
+import tautic.extract.{Erased, Erasure, SourceNames}
 import tautic.lsp.LspServer
 import tautic.util.Json
 import tautic.verify.{GraphCheckMode, GraphChecker}
 
 /** A project may give its declarations the names that the standard library uses. */
 class SharedNamesSuite extends FunSuite {
-  // The first test compiles a JAR and a native program, which takes over 30 seconds on a busy Windows machine.
+  // The first test compiles a native program, which takes long on a busy Windows machine.
   override val munitTimeout = scala.concurrent.duration.Duration(2, "min")
   private val stdlib = List(Path.of("stdlib").toAbsolutePath)
   private val dir = FunFixture[Path](_ => Files.createTempDirectory("tautic-names"), d =>
@@ -50,10 +50,6 @@ class SharedNamesSuite extends FunSuite {
     write(d, "Util", util)
     val file = write(d, "Main", program)
     assertEquals(problems(file), Nil)
-    NativeCompiler.compile(file, stdlib, d.resolve("out"), CompileBackend.Jvm, true, true, false) match {
-      case Left(e) => fail(e)
-      case Right(r) => assertEquals(Process(Seq("java", "-jar", r.outputPath.toString)).!!.trim, "207")
-    }
     if (NativeCompiler.detect(List(List("clang"))).isDefined) {
       val r = NativeCompiler.compile(file, stdlib, d.resolve("native"), CompileBackend.Llvm, true, true, false).fold(fail(_), identity)
       assertEquals(Process(Seq(r.outputPath.toString)).!!.trim, "207")
@@ -121,12 +117,12 @@ class SharedNamesSuite extends FunSuite {
     val wrong = problems(write(d, "Wrong", "  import Bridge.*\n  import Util.*\n  def f: BigInt = { use(Tree.Leaf) }"))
     assert(wrong.exists(m => m.contains("Tree (of this project)") && !m.contains("$")), wrong)
 
-    def generated(file: Path): String =
-      TsEmitter.emit(Erasure.extract(checked(file)).fold(fail(_), identity))
+    def generated(file: Path): Set[String] =
+      Erased.names(SourceNames.plain(Erasure.extract(checked(file)).fold(fail(_), identity)))
     val alone = generated(d.resolve("Util.taut"))
-    assert(alone.contains("export function length(s: string)") && !alone.contains("own"), alone)
+    assert(alone("length") && !alone.exists(_.contains("own")), alone)
     val both = generated(write(d, "Main", program))
-    assert(both.contains("export function length_own(s: string)") && both.contains("export function length<"), both)
+    assert(both("length_own") && both("length"), both)
 
     val server = new LspServer(stdlib)
     val file = write(d, "Edited", "  import List.*\n  import Util.*\n  def f: BigInt = { length(\"a\") }\n  def g(t: Tree): BigInt = { t.size }")

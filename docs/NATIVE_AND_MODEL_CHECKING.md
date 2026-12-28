@@ -1,43 +1,30 @@
 # Batteries-Included Native Compilation, Model Checking & Sized Integers
 
-Tautic is designed as a **self-contained, batteries-included verified programming language**: instead of bolting external model checkers, linters, and proof assistants onto an existing language, Tautic unifies everyday programming, formal verification, bounded model checking, counterexample falsification, and standalone native/JVM compilation in one coherent compiler and standard library.
+Tautic is designed as a **self-contained, batteries-included verified programming language**: instead of bolting external model checkers, linters, and proof assistants onto an existing language, Tautic unifies everyday programming, formal verification, bounded model checking, counterexample falsification, and standalone native compilation in one coherent compiler and standard library.
 
 ---
 
-## 1. Direct Compilation (`tautic compile`) — Zero Manual Extraction Required
+## 1. Direct Compilation (`tautic compile`)
 
-While `tautic extract` remains available for embedding verified modules into existing Scala 3, TypeScript, JavaScript, Haskell, or OCaml codebases, you do **not** need manual extraction to build standalone programs in Tautic.
-
-`tautic compile` verifies your `.taut` source through the Trusted Kernel, erases 100% of `Prop` proofs, and compiles directly to a standalone executable:
+`tautic compile` verifies your `.taut` source through the Trusted Kernel, erases 100% of `Prop` proofs, and compiles directly to a standalone executable or to WebAssembly:
 
 ```bash
 # A native executable through LLVM
 ./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict
 
-# Emit standalone zero-dependency C11 source (`build/app.c`)
-./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --backend c --strict
-
-# Compile to a native executable through C, with a garbage collector (requires clang/gcc/cc/zig cc)
-./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --backend native --strict
-
-# Compile directly to a standalone executable JAR targeting JDK 25
-./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app.jar --backend jvm --strict
-java -jar build/app.jar --label=demo
+# WebAssembly and an ES module that loads it
+./bin/tautic compile examples/HelloApp.taut -o build/hello --backend wasm --strict
 ```
 
-Without `--backend`, the output is LLVM if clang 15 or later is installed. Otherwise it is C if another C compiler is there, and a JAR if none is. The line `[COMPILED] backend=...` names the choice.
+Native output needs clang 15 or later and the [ownership check](OWNERSHIP.md). If a program does not pass it, correct the reported places. `tautic run` and WebAssembly do not need the check.
 
-LLVM output needs the [ownership check](OWNERSHIP.md). If a program does not pass it, correct the reported places or use `--backend native` or `--backend jvm`, which do not need it.
+`tautic toolchain install` downloads a compiler to `~/.tautic/toolchain` (or under `TAUTIC_HOME`), so no Visual Studio, Xcode or package manager is needed. It is [Zig](https://ziglang.org) 0.17.1 with clang 22 and the C libraries, about 100 MB to download and 410 MB on disk, checked against a fixed SHA-256 digest. Once installed it is used before any compiler on PATH; `tautic toolchain remove` deletes it.
 
-`tautic toolchain install` downloads a compiler for `native` and `llvm` to `~/.tautic/toolchain` (or under `TAUTIC_HOME`), so no Visual Studio, Xcode or package manager is needed. It is [Zig](https://ziglang.org) 0.17.1 with clang 22 and the C libraries, about 100 MB to download and 410 MB on disk, checked against a fixed SHA-256 digest. Once installed it is used before any compiler on PATH; `tautic toolchain remove` deletes it.
+Native programs execute both `AppIO` and the capability-indexed `Eff` from `Effect.taut`, with arguments, line input, file reads and writes, `printLine` and flushed `print`. Unhandled `Fail` writes to stderr and exits with code 1.
 
-JVM and C drivers execute both `AppIO` and the capability-indexed `Eff` from `Effect.taut`. Both support arguments, line input, file reads and writes, `printLine` and flushed `print`. Unhandled `Fail` writes to stderr and exits with code 1. The JAR bundles the Scala runtime.
+The interpreter, native programs and WebAssembly use arbitrary-precision `BigInt`. Division truncates toward zero, `%` takes the dividend's sign and `bigIntMod` is nonnegative. All three operations return zero for a zero divisor.
 
-The interpreter, JVM and native drivers use arbitrary-precision `BigInt`. C keeps signed 64-bit values inline and promotes larger results to decimal arithmetic. Division truncates toward zero, `%` takes the dividend's sign and `bigIntMod` is nonnegative. All three operations return zero for a zero divisor.
-
-String length, index and slice count Unicode code points. `strLen("あ😀")` and `strIndexOf("あ😀x", "x")` return 2. `strSlice("あ😀x", 1z, 2z)` returns `"😀"`. Bounds are clamped, the upper end is exclusive and combining marks count separately. `strCodeAt(s, i)` returns the code point at `i`, or -1 when `i` is outside the text. `strFromCode(n)` returns the text of one code point, or `""` when `n` is not one (surrogates are not). C output (`--backend c`) cannot store U+0000 in a String and stops with a message if a program creates it. Recompute any offsets saved using the previous JVM UTF-16 convention. `strIsBigInt` and `strToBigInt` accept an optional sign and ASCII decimal digits after trimming characters through U+0020. Invalid input yields `false` and `0z` respectively.
-
-C targets NUL-free UTF-8 text. Native paths and arguments on Windows still depend on the system code page. C reclaims unreachable values between effect requests and fold steps. A long pure computation can retain temporaries until the next collection point.
+String length, index and slice count Unicode code points. `strLen("あ😀")` and `strIndexOf("あ😀x", "x")` return 2. `strSlice("あ😀x", 1z, 2z)` returns `"😀"`. Bounds are clamped, the upper end is exclusive and combining marks count separately. `strCodeAt(s, i)` returns the code point at `i`, or -1 when `i` is outside the text. `strFromCode(n)` returns the text of one code point, or `""` when `n` is not one (surrogates are not). `strIsBigInt` and `strToBigInt` accept an optional sign and ASCII decimal digits after trimming characters through U+0020. Invalid input yields `false` and `0z` respectively.
 
 ---
 
@@ -55,12 +42,12 @@ This is the default. It writes LLVM IR (`<out>.ll`) and builds it with clang 15 
 - A variable that is used for the last time gives its value away: `s ++ t` then extends `s` in place, and `x.clone` copies nothing. This needs no annotation and never changes a value that is still in use.
 - A recursive call in a constructor, as in `x :: f(rest)`, runs as a loop. `map`, `filter` and `++` on lists therefore need no stack. Builds with `--debug` keep the recursion.
 - `clone` on a `String` shares the text. A long part of a text, as returned by `strSlice` or `strSplitOnce`, shares it too, unless it would keep more than twice its size alive.
-- Text may contain NUL. Results, effects, arguments and recursion depth otherwise match the C output.
+- Text may contain NUL.
 
-| Program | LLVM | C output | JAR |
-| --- | ---: | ---: | ---: |
-| Build, map and sum a 10,000-element list, 200 times | 0.06 s, 13 MB | 1.26 s, 740 MB | 0.62 s, 185 MB |
-| Tree of 300,000 inserts, loops of 3,000,000 steps, 2000! | 0.32 s, 35 MB | out of stack at 5.3 GB | 2.28 s, 608 MB |
+| Program | Time and memory |
+| --- | ---: |
+| Build, map and sum a 10,000-element list, 200 times | 0.06 s, 13 MB |
+| Tree of 300,000 inserts, loops of 3,000,000 steps, 2000! | 0.32 s, 35 MB |
 
 These are medians of three runs on a 4-core Linux container, including startup.
 
@@ -71,7 +58,7 @@ A `main` that returns a data structure prints `<value>`. Function values take at
 ### Debug information
 
 ```bash
-./bin/tautic compile src/Main.taut --backend llvm --debug -o build/app
+./bin/tautic compile src/Main.taut --debug -o build/app
 lldb build/app -o "command script import editors/lldb/tautic_lldb.py" -o "b Main.taut:12" -o run
 ```
 
@@ -91,9 +78,9 @@ Tail calls remove the caller from the stack trace.
 
 ### Recursion depth and large values
 
-`run`, native binaries and JARs run the program's main thread on a 1 GiB reserved stack, so ordinary non-tail recursion over 100,000 elements works. The system commits only the pages that are used, and a native binary tries smaller stacks when the system refuses this size. Child tasks started by the parallel effects keep the default stack. When you build generated C yourself on POSIX, pass `-pthread`.
+`run` and native binaries run the program's main thread on a 1 GiB reserved stack, so ordinary non-tail recursion over 100,000 elements works. The system commits only the pages that are used, and a native binary tries smaller stacks when the system refuses this size. Child tasks started by the parallel effects keep the default stack.
 
-At run time a `BigUInt` is an integer like a `BigInt`, in `tautic run` and in all compiled output, so its size has no limit and `+`, `-`, `*`, `divBigUInt` and `modBigUInt` do not count up. Only code that you generate with `tautic extract`, the state-machine server and the model checker still use a chain of `Succ`. The same holds if a project replaces `BigUInt.taut`.
+At run time a `BigUInt` is an integer like a `BigInt`, in `tautic run` and in all compiled output, so its size has no limit and `+`, `-`, `*`, `divBigUInt` and `modBigUInt` do not count up. Only the state-machine server and the model checker still use a chain of `Succ`. The same holds if a project replaces `BigUInt.taut`.
 
 ## 2. Built-in Explicit-State BFS Model Checker (`#model_check`)
 

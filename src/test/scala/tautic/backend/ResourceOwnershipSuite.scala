@@ -154,7 +154,7 @@ class ResourceOwnershipSuite extends FunSuite {
       verify()
       for (b <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(source, paths, dir.resolve("copy"), b).fold(e => fail(e), identity).outputPath
-        val cmd = if (b == CompileBackend.Jvm) List("java", "-jar", exe.toString) else List(exe.toString)
+        val cmd = List(exe.toString)
         val proc = new ProcessBuilder(cmd*).directory(dir.toFile).start()
         try {
           assert(proc.waitFor(20, TimeUnit.SECONDS))

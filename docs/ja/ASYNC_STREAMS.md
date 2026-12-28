@@ -3,13 +3,13 @@
 [AsyncStreams.taut](../../examples/AsyncStreams.taut) は、コマンドラインで渡されたファイルを最大三つずつ並行して読み、各行の整数を合計します。すべてが成功したときだけ合計を出力します。例ではファイル名を何個渡してもよく、引数がなければ 0 を返します。
 
 ~~~powershell
-.\bin\tautic.cmd compile examples\AsyncStreams.taut --strict --backend jvm -o target\streams.jar
+.\bin\tautic.cmd compile examples\AsyncStreams.taut --strict -o target\streams
 $dir = New-Item -ItemType Directory -Path (Join-Path target ([guid]::NewGuid().ToString()))
 $a = Join-Path $dir.FullName "a.txt"
 $b = Join-Path $dir.FullName "b.txt"
 [IO.File]::WriteAllText($a, "10" + [Environment]::NewLine + "2")
 [IO.File]::WriteAllText($b, "-3")
-java -jar target\streams.jar $a $b $a $b
+.\target\streams.exe $a $b $a $b
 ~~~
 
 結果は 18 です。最後のファイルは先の三つが終わってから読み始めます。同じパスを複数回指定すると、指定回数だけ読みます。
@@ -29,10 +29,10 @@ java -jar target\streams.jar $a $b $a $b
 | `Either.Left("read:パス")` | 読み取り失敗、不正な UTF-8、NUL |
 | `Either.Left("line:パス")` | 行が上限を超過 |
 | `Either.Left("stop:パス")` | 集計関数が処理を中止 |
-| `Either.Left("cancel")` | JVM の親スレッドが割り込まれた |
-| `Either.Left("start:パス")` | C 版で読み手を起動できなかった |
+| `Either.Left("cancel")` | `tautic run` の親スレッドが割り込まれた |
+| `Either.Left("start:パス")` | ネイティブのプログラムで読み手を起動できなかった |
 
-中止時はキューで待機中の子を起こし、開いたファイルを閉じ、起動した子すべての終了を待ちます。OS の読み取り自体が戻らない場合の期限は保証しません。C 版を手動でコンパイルするときは POSIX で `-pthread` が必要です。独自ホストが `streamGroup` を実装しないと `Left("unsupported")` を返します。
+中止時はキューで待機中の子を起こし、開いたファイルを閉じ、起動した子すべての終了を待ちます。OS の読み取り自体が戻らない場合の期限は保証しません。独自ホストが `streamGroup` を実装しないと `Left("unsupported")` を返します。
 
 ## 入れ子のタスク群
 
@@ -75,10 +75,6 @@ def handoff(line: String): String = {
 ~~~powershell
 sbt "testOnly tautic.backend.GroupSuite"
 .\bin\tautic.cmd check examples\AsyncStreams.taut --strict --total
-.\bin\tautic.cmd compile examples\AsyncStreams.taut --strict --backend c -o target\streams.c
-wsl -d Ubuntu -- python3 scripts/measure_group.py target/streams.c
 ~~~
-
-[計測スクリプト](../../scripts/measure_group.py) は C 版の親を 100 行ごとに 0.1 ms 待たせます。キューが満杯になった回数、最大常駐メモリ、終了時の読み手とファイル記述子の数を調べます。中止の試験では先頭のファイル末尾に不正な数値を置きます。
 
 [第12・第13段階の副作用を持つ子タスクと関数間の所有権](PARALLEL_EFFECTS.md)

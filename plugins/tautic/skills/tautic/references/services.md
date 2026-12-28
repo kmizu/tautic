@@ -45,8 +45,8 @@ def main: AppIO[Unit] = {
 
 ## Other programs
 
-- `RunCommand.*` with `Command.*`: `runText("git", ["status"])` returns the output or an error text. `runCommand(command("make", ["test"]).copy(timeout = 60000))` returns `code`, `output` and `errors`. There is no shell. For `Eff` import `RunCommandEffect.*`, with the capability `Execute`. Start from `examples/ReleaseCheck.taut`. Only `run`, `--backend jvm` and `--backend llvm` support it.
+- `RunCommand.*` with `Command.*`: `runText("git", ["status"])` returns the output or an error text. `runCommand(command("make", ["test"]).copy(timeout = 60000))` returns `code`, `output` and `errors`. There is no shell. For `Eff` import `RunCommandEffect.*`, with the capability `Execute`. Start from `examples/ReleaseCheck.taut`. `--backend wasm` does not support it.
 
 ## C libraries
 
-- C libraries: `foreign "sqlite3" type Db closed by sqlite3_close`, `foreign "sqlite3" def sqlite3_errmsg(borrow db: Db): String`, then `callC(sqlite3_errmsg(db))` returns a `Result[String, ...]` (`Foreign.*`, or `ForeignEffect.*` for `Eff`). Nothing checks the types against the C header. Start from `examples/SqliteNotes.taut`. Only `run`, `--backend jvm` and `--backend llvm` support it.
+- C libraries: `foreign "sqlite3" type Db closed by sqlite3_close`, `foreign "sqlite3" def sqlite3_errmsg(borrow db: Db): String`, then `callC(sqlite3_errmsg(db))` returns a `Result[String, ...]` (`Foreign.*`, or `ForeignEffect.*` for `Eff`). Nothing checks the types against the C header. Start from `examples/SqliteNotes.taut`. `--backend wasm` does not support it.

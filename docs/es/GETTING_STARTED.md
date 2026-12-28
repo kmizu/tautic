@@ -2,7 +2,7 @@
 
 > **¿Es tu primera vez con Tautic?** Empieza por el [recorrido para principiantes (tus primeros 15 minutos)](TUTORIAL.md): ejecutarás `examples/BeginnerTour.taut`, escribirás contratos `@ground` y máquinas de estados con `machine`, y pondrás en marcha una API HTTP. Después, vuelve a esta guía más completa.
 
-**Tautic** es un verificador de programas con tipos dependientes que usa la **sintaxis con llaves de Scala 3**, sin depender de la indentación. Escribes programas funcionales, demuestras propiedades que comprueba un pequeño **núcleo de confianza** y extraes código **Scala 3**, **TypeScript**, **JavaScript**, **Haskell** u **OCaml** sin las demostraciones, que no tienen ningún coste en tiempo de ejecución.
+**Tautic** es un verificador de programas con tipos dependientes que usa la **sintaxis con llaves de Scala 3**, sin depender de la indentación. Escribes programas funcionales, demuestras propiedades que comprueba un pequeño **núcleo de confianza** y los compilas a un **ejecutable nativo** o **WebAssembly**. Las demostraciones se borran y no tienen ningún coste en tiempo de ejecución.
 
 Para empezar basta con conocer lo básico de Scala, TypeScript, Rust o Haskell.
 
@@ -34,7 +34,7 @@ tautic run
 | Desinstalar en Windows | Borra `%USERPROFILE%\.tautic` y quita su carpeta `bin` del PATH del usuario |
 | Usar Scoop | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
 
-Los archivos se guardan en `~/.tautic`, y su directorio `bin` se añade al PATH. El instalador comprueba la descarga con SHA-256. Hay paquetes para Linux (x64, arm64, glibc), macOS (Apple Silicon, Intel) y Windows (x64). En otros sistemas, como Alpine Linux, instala JDK 25 y usa `tautic-cli` desde la [página de versiones](https://github.com/kmizu/tautic/releases). `tautic doctor` comprueba la instalación. Para crear ejecutables nativos también necesitas un compilador de C: `tautic toolchain install` descarga uno (unos 100 MB, desde la versión 0.1.10).
+Los archivos se guardan en `~/.tautic`, y su directorio `bin` se añade al PATH. El instalador comprueba la descarga con SHA-256. Hay paquetes para Linux (x64, arm64, glibc), macOS (Apple Silicon, Intel) y Windows (x64). En otros sistemas, como Alpine Linux, instala JDK 25 y usa `tautic-cli` desde la [página de versiones](https://github.com/kmizu/tautic/releases). `tautic doctor` comprueba la instalación. Para crear ejecutables nativos también necesitas el compilador clang: `tautic toolchain install` lo descarga (unos 100 MB, desde la versión 0.1.10).
 
 ### Compilar desde el código fuente
 
@@ -64,7 +64,6 @@ Abre `http://localhost:8080` en el navegador. Studio ofrece:
 - Un informe del uso de axiomas (indica si la verificación estricta sin axiomas se cumple)
 - Inspección de los huecos de una demostración (`?hole`), con los objetivos y sugerencias de tácticas
 - Un árbol de demostración interactivo con ramas, para avanzar paso a paso y retroceder
-- Un panel de extracción de código para Scala 3, TypeScript, JavaScript, Haskell y OCaml
 
 ## 2. Tipos de datos y funciones
 
@@ -156,12 +155,13 @@ property helpMe(left: BigUInt, right: BigUInt): left + right === right + left = 
 
 Ejecuta `sbt "run goals yourfile.taut"` (o pulsa `Ctrl+Enter` en Studio) para ver las hipótesis locales, el objetivo normalizado `⊢ ...` y las tácticas candidatas.
 
-## 5. Extrae código verificado
+## 5. Compila un programa verificado
 
-Todo lo que pertenece a `Prop` (propiedades, `===`, `Sorted`, `Le`, `And`, `Or`) es evidencia de tiempo de compilación y se borra por completo durante la extracción:
+Todo lo que pertenece a `Prop` (propiedades, `===`, `Sorted`, `Le`, `And`, `Or`) es evidencia de tiempo de compilación y se borra por completo al compilar:
 
 ```bash
-sbt "run extract stdlib/Sorting.taut --target scala3 --module VerifiedSorting --strict"
+sbt "run compile examples/HelloApp.taut -o build/hello --strict"
+./build/hello
 ```
 
 La opción `--strict` garantiza que no haya ningún axioma ni ningún `sorry` en toda la cadena de dependencias.

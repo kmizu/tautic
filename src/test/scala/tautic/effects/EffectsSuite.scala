@@ -4,7 +4,7 @@ import java.nio.file.{Files, Paths}
 import scala.collection.mutable
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
+import tautic.extract.{Erased, Erasure}
 import tautic.kernel.{NbE, Term, Value}
 import tautic.runtime.{Runner, RuntimeHost}
 import tautic.tooling.ProjectTooling
@@ -94,7 +94,7 @@ class EffectsSuite extends FunSuite {
     assert(failRes.left.toOption.get.contains("disk full"), s"Unexpected error: $failRes")
   }
 
-  test("extracts VerifiedEffects to all 5 targets with complete 0-byte HasEff / SubRow erasure") {
+  test("extracts VerifiedEffects with complete 0-byte HasEff / SubRow erasure") {
     val env = Elaborator
       .checkFile(Paths.get("examples/VerifiedEffects.taut"), baseEnv)
       .fold(d => fail(d.formatHuman()), identity)
@@ -103,20 +103,12 @@ class EffectsSuite extends FunSuite {
       .extract(env, Erasure.ExtractionOptions(moduleName = "ExtractedEffects", requireAxiomFree = true, requireTotal = true))
       .fold(err => fail(err), identity)
 
-    val scalaCode = Scala3Emitter.emit(extracted)
-    val tsCode = TsEmitter.emit(extracted)
-    val jsCode = JsEmitter.emit(extracted)
-    val hsCode = HaskellEmitter.emit(extracted)
-    val mlCode = OCamlEmitter.emit(extracted)
+    val code = Erased.text(extracted)
 
-    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "TS" -> tsCode, "JS" -> jsCode, "Haskell" -> hsCode, "OCaml" -> mlCode)) {
-      assert(!code.contains("HasEff"), s"$lang must erase HasEff Prop")
-      assert(!code.contains("SubRow"), s"$lang must erase SubRow Prop")
-      assert(!code.contains("saveAndLoadRoundTripVerified"), s"$lang must erase verified properties")
-    }
-    assert(scalaCode.contains("def saveAndLoadReport"))
-    assert(tsCode.contains("export function saveAndLoadReport"))
-    assert(jsCode.contains("export function saveAndLoadReport"))
+    assert(!code.contains("HasEff"), "must erase HasEff Prop")
+    assert(!code.contains("SubRow"), "must erase SubRow Prop")
+    assert(!code.contains("saveAndLoadRoundTripVerified"), "must erase verified properties")
+    assert(Erased.names(extracted).contains("saveAndLoadReport"))
   }
 
   test("simulating twice as many prints costs roughly twice the evaluation steps") {

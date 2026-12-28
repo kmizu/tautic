@@ -2,7 +2,7 @@
 
 > **Tautic が初めての方へ**: まずは [Tautic 入門ツアー（最初の 15 分）](TUTORIAL.md) で `examples/BeginnerTour.taut` を動かし、`= verify`・`@ground` 契約・`machine` 状態機械・ライブ HTTP 起動を体験するのがおすすめです。
 
-**Tautic** は、Scala 3 のブレース構文（インデント非依存）で関数型プログラムを記述し、小規模な信頼カーネル（Trusted Kernel）によって性質を形式検証したうえで、すべての証明項を消去した **Scala 3 / TypeScript / JavaScript / Haskell / OCaml** コードを抽出できる依存型プログラム検証器です。
+**Tautic** は、Scala 3 のブレース構文（インデント非依存）で関数型プログラムを記述し、小規模な信頼カーネル（Trusted Kernel）によって性質を形式検証したうえで、証明を消去して**ネイティブ実行ファイルか WebAssembly** にコンパイルできる依存型プログラム検証器です。
 
 Scala、TypeScript、Rust、Haskell などの静的型付き関数型言語の基本的な知識があれば、型理論の専門知識がなくても使い始められます。
 
@@ -34,7 +34,7 @@ tautic run
 | Windows で削除する | `%USERPROFILE%\.tautic` と、ユーザーの PATH にあるその `bin` を削除する |
 | Scoop を使う | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
 
-ファイルは `~/.tautic` に置かれ、その中の `bin` が PATH に追加されます。ダウンロードしたファイルは SHA-256 で照合します。対応環境は Linux（x64、arm64、glibc）、macOS（Apple Silicon、Intel）、Windows（x64）です。Alpine Linux などでは JDK 25 を入れ、[リリース](https://github.com/kmizu/tautic/releases)の `tautic-cli` を使ってください。`tautic doctor` でインストールを確認できます。ネイティブの実行ファイルを作るには C コンパイラも必要です。`tautic toolchain install` でダウンロードできます（約 100 MB、バージョン 0.1.10 以降）。
+ファイルは `~/.tautic` に置かれ、その中の `bin` が PATH に追加されます。ダウンロードしたファイルは SHA-256 で照合します。対応環境は Linux（x64、arm64、glibc）、macOS（Apple Silicon、Intel）、Windows（x64）です。Alpine Linux などでは JDK 25 を入れ、[リリース](https://github.com/kmizu/tautic/releases)の `tautic-cli` を使ってください。`tautic doctor` でインストールを確認できます。ネイティブの実行ファイルを作るには、コンパイラの clang も必要です。`tautic toolchain install` でダウンロードできます（約 100 MB、バージョン 0.1.10 以降）。
 
 ### ソースからビルドする
 
@@ -64,7 +64,6 @@ sbt "run studio"
 - 公理使用状況の表示（公理 0 の厳密検証ステータス）
 - 未完証明ホール（`?hole`）のゴール表示とタクティク候補の提示
 - 分岐・バックトラック可能な対話的証明ツリー（Interactive Proof Tree）
-- Scala 3 / TypeScript / JavaScript / Haskell / OCaml へのコード抽出パネル
 
 ## 2. データ型と関数の定義
 
@@ -156,15 +155,16 @@ property helpMe(left: BigUInt, right: BigUInt): left + right === right + left = 
 
 CLI で `sbt "run goals yourfile.taut"` を実行するか、Studio で `Ctrl+Enter` を押すと、その地点の仮定一覧、正規化されたゴール `⊢ ...`、およびタクティク候補が表示されます。
 
-## 5. 検証済みコードの抽出
+## 5. 検証済みプログラムのコンパイル
 
 `Prop` に属する定義（性質、`===`、`Sorted`、`Le`、`And`、`Or` など）は検証専用の証拠であり、実行時コードには残りません。
 
 ```bash
-sbt "run extract stdlib/Sorting.taut --target scala3 --module VerifiedSorting --strict"
+sbt "run compile examples/HelloApp.taut -o build/hello --strict"
+./build/hello
 ```
 
-`--strict` オプションを指定すると、依存するすべての定義・性質において `axiom` および `sorry` が一切使われていないことを保証したうえでコードを出力します。
+`--strict` オプションを指定すると、依存するすべての定義・性質において `axiom` および `sorry` が一切使われていないことを保証したうえでコンパイルします。
 
 ## 次のステップ
 

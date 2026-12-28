@@ -124,8 +124,4 @@ class SiteWatchSuite extends FunSuite {
   test("the site watch reports each change once, also after a restart") {
     check(out => List(LlvmCompiler.compile(program, paths, out, Erasure.ExtractionOptions(), List("-DTAUT_CHECK")).fold(e => fail(e), _.outputPath.toString)))
   }
-
-  test("the site watch works in a JAR") {
-    check(out => List("java", "-jar", NativeCompiler.compile(program, paths, out, CompileBackend.Jvm).fold(e => fail(e), _.outputPath.toString)))
-  }
 }

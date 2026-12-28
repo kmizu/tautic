@@ -11,7 +11,7 @@ Tautic takes the opposite approach (`stdlib/IO.taut`):
 1. **Programs are data (`IO[Result]` / `Eff[Req, Resp, Result]`):** An effectful program is an inductive syntax tree of effect commands and continuations (`Pure`, `PrintBigUInt`, `ReadBigUInt`, `GetState`, `PutState`, or custom `Eff.Call`).
 2. **Higher-order structural induction proves laws with 0 axioms:** Because `IO` is a strictly positive higher-order inductive (`ReadBigUInt(cont: BigUInt => IO[Result])`), Tautic's `induction` tactic automatically generates universal induction hypotheses (`ih : forall (n: BigUInt) => P(cont(n))`), allowing `runIOBind`, all three monad laws (`ioLeftId`, `ioRightId`, `ioAssoc`), and Hoare rules to be verified 100% axiom-free.
 3. **Deterministic trace semantics (`runIO`) for proofs:** Inside Tautic, you prove trace specifications and Hoare invariants (`HoareIO`) about `runIO(prog, inputs, initState)` over *all possible* input streams and initial states.
-4. **Extract once, interpret against a real runtime:** When extracted to Scala 3, TypeScript, JavaScript, Haskell, or OCaml, every `Prop`, `HoareIO`, and property is completely erased (0 bytes), leaving a clean algebraic `IO` tree that a ~15-line host interpreter connects to real stdin, stdout, sockets, or databases.
+4. **Proofs are erased:** Every `Prop`, `HoareIO` and property is removed when the program is compiled. The functions that build and run the `IO` tree stay. For real console and file access, write `main` with `AppIO` or [`Eff`](EFFECTS.md), which `tautic run` and `tautic compile` connect to the operating system.
 
 ---
 
@@ -165,113 +165,6 @@ def readSortAndPrint(count: BigUInt): IO[List[BigUInt]] = {
 ```
 
 `readSortAndPrintOutputIsVerified` proves that **the actual output stream** emitted by `readSortAndPrint` satisfies `IsSortedPermutation(items, outputs)` (both ascending `Sorted` and multiset-count preservation) for every input list `items`, trailing stream `rest`, and initial state `initState` — with 0 axioms.
-
----
-
-## Connecting Extracted Code to a Real Runtime
-
-Extract `examples/VerifiedIO.taut` to any of the 5 supported targets:
-
-```bash
-sbt "run extract examples/VerifiedIO.taut --target scala3 --module ExtractedVerifiedIO --strict --total"
-sbt "run extract examples/VerifiedIO.taut --target ts --module ExtractedVerifiedIO --strict --total"
-sbt "run extract examples/VerifiedIO.taut --target haskell --module VerifiedIO --strict --total"
-sbt "run extract examples/VerifiedIO.taut --target ocaml --module verified_io --strict --total"
-```
-
-All `HoareIO`, `IOEquiv`, `Sorted`, `Le`, and property definitions are completely erased. Below are thin real-world runtime interpreters for each target language.
-
-### Scala 3 Runtime Interpreter
-
-```scala
-import ExtractedVerifiedIO.*
-
-def runRealIO[A](
-  prog: IO[A],
-  readInt: () => Int,
-  printInt: Int => Unit,
-  getStore: () => Int,
-  putStore: Int => Unit
-): A = {
-  var cur: IO[A] = prog
-  while (true) {
-    cur match {
-      case IO.Pure(v) => return v
-      case IO.PrintBigUInt(v, next) =>
-        printInt(fromBigUInt(v))
-        cur = next
-      case IO.ReadBigUInt(k) =>
-        cur = k(toBigUInt(readInt()))
-      case IO.GetState(k) =>
-        cur = k(toBigUInt(getStore()))
-      case IO.PutState(s, next) =>
-        putStore(fromBigUInt(s))
-        cur = next
-    }
-  }
-  throw new AssertionError("unreachable")
-}
-```
-
-*(Note: `ExtractionSuite` compiles the extracted `VerifiedIO` Scala 3 module with `dotc` and executes this exact interpreter on the JVM in CI.)*
-
-### TypeScript / JavaScript Runtime Interpreter
-
-```ts
-export function runRealIO<A>(
-  prog: IO<A>,
-  readInt: () => number,
-  printInt: (n: number) => void,
-  getStore: () => number,
-  putStore: (s: number) => void
-): A {
-  let cur: IO<A> = prog;
-  while (true) {
-    switch (cur.tag) {
-      case "Pure":     return cur.value;
-      case "PrintBigUInt": printInt(fromBigUInt(cur.value)); cur = cur.next; break;
-      case "ReadBigUInt":  cur = cur.cont(toBigUInt(readInt())); break;
-      case "GetState": cur = cur.cont(toBigUInt(getStore())); break;
-      case "PutState": putStore(fromBigUInt(cur.newState)); cur = cur.next; break;
-    }
-  }
-}
-```
-
-### Haskell Runtime Interpreter (`P.IO`)
-
-```haskell
-import Data.IORef (IORef, readIORef, writeIORef)
-import qualified Prelude as P
-import VerifiedIO
-
-runRealIO :: IORef P.Int -> IO a -> P.IO a
-runRealIO stateRef prog = case prog of
-  IO_Pure v          -> P.pure v
-  IO_PrintBigUInt v next -> P.print (fromBigUInt v) P.>> runRealIO stateRef next
-  IO_ReadBigUInt k       -> P.readLn P.>>= \n -> runRealIO stateRef (k (toBigUInt n))
-  IO_GetState k      -> readIORef stateRef P.>>= \s -> runRealIO stateRef (k (toBigUInt s))
-  IO_PutState s next -> writeIORef stateRef (fromBigUInt s) P.>> runRealIO stateRef next
-```
-
-### OCaml Runtime Interpreter
-
-```ocaml
-let rec run_real_io (state_ref : int ref) (prog : 'a Verified_io.iO) : 'a =
-  match prog with
-  | IO_Pure v -> v
-  | IO_PrintBigUInt (v, next) ->
-      Printf.printf "%d\n%!" (from_nat v);
-      run_real_io state_ref next
-  | IO_ReadBigUInt k ->
-      let n = try int_of_string (read_line ()) with _ -> 0 in
-      run_real_io state_ref (k (to_nat n))
-  | IO_GetState k ->
-      run_real_io state_ref (k (to_nat !state_ref))
-  | IO_PutState (s, next) ->
-      state_ref := from_nat s;
-      run_real_io state_ref next
-```
 
 ---
 

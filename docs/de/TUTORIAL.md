@@ -236,14 +236,14 @@ Tautic probiert mehrere Beweiskandidaten aus (`verify`, `verify { induct(...) }`
 
 ## 7. Produktionscode ohne Mehraufwand für Beweise exportieren
 
-Nach der Verifikation extrahieren Sie Ihr Programm nach **Scala 3, TypeScript, JavaScript, Haskell oder OCaml**:
+Nach der Verifikation kompilieren Sie Ihr Programm zu einer **nativen ausführbaren Datei**:
 
 ```bash
-./bin/tautic extract examples/BeginnerTour.taut --target ts --strict
-./bin/tautic extract examples/BeginnerTour.taut --target scala3 --strict
+./bin/tautic compile examples/BeginnerTour.taut -o build/tour --strict
+./build/tour
 ```
 
-Alle Invarianten aus `Prop`, alle `ensures`-Beweise und die Spezifikation `PiggyBank_always_valid` werden bei der Extraktion **vollständig entfernt**. Übrig bleibt Produktionscode ohne Abhängigkeiten und **ohne Mehraufwand für Beweise zur Laufzeit**.
+Alle Invarianten aus `Prop`, alle `ensures`-Beweise und die Spezifikation `PiggyBank_always_valid` werden beim Kompilieren **vollständig entfernt**. Übrig bleibt ein kleines Programm **ohne Mehraufwand für Beweise zur Laufzeit**.
 
 ---
 

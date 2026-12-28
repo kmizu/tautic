@@ -80,11 +80,11 @@ C の関数が返すエラーコードは通常の結果です。プログラム
 
 ## 実行とコンパイル
 
-`tautic run` と JAR は、最初に関数を呼ぶときにライブラリを読み込みます。必要なのはライブラリ本体だけです。標準の場所か、Linux では `LD_LIBRARY_PATH`、macOS では `DYLD_LIBRARY_PATH`、Windows では `PATH` のフォルダに置きます。
+`tautic run` は、最初に関数を呼ぶときにライブラリを読み込みます。必要なのはライブラリ本体だけです。標準の場所か、Linux では `LD_LIBRARY_PATH`、macOS では `DYLD_LIBRARY_PATH`、Windows では `PATH` のフォルダに置きます。
 
 `--backend llvm` はライブラリをリンクするので、`libsqlite3-dev` パッケージのような開発用のファイルが必要です。ほかのフォルダは `LIBRARY_PATH`（Windows では `LIB`）で指定します。存在しない関数はリンク時にエラーになります。
 
-`--backend native`、`c`、`wasm` と、ほかの言語への抽出は `foreign` に対応していません。
+WebAssembly 出力は `foreign` に対応していません。
 
 ## 証明が保証する範囲
 

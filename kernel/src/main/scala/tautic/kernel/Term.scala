@@ -383,6 +383,27 @@ object Term {
       defs.exists(d => freeVarOccurs(d.ty, idx) || freeVarOccurs(d.body, idx + k))
   }
 
+  /** Adds `offset` plus the index of every free variable of `t` to `found`. */
+  private[kernel] def addFreeVars(t: Term, offset: Int, found: java.util.BitSet): Unit = {
+    def go(cur: Term, bound: Int): Unit = cur match {
+      case Term.Var(i) => if (i >= bound) found.set(i - bound + offset)
+      case Term.USort(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) | Term.StrType | Term.StrLit(_) => ()
+      case Term.ZOp(_, opArgs) => opArgs.foreach(go(_, bound))
+      case Term.StrOp(_, opArgs) => opArgs.foreach(go(_, bound))
+      case Term.ZFarkas(target, w1, w2) =>
+        go(target, bound); w1.foreach(w => go(w.hypProof, bound)); w2.foreach(w => go(w.hypProof, bound))
+      case Term.Pi(_, d, c) => go(d, bound); go(c, bound + 1)
+      case Term.Lam(_, d, b) => go(d, bound); go(b, bound + 1)
+      case Term.App(f, a) => go(f, bound); go(a, bound)
+      case Term.Let(_, ty, v, b) => go(ty, bound); go(v, bound); go(b, bound + 1)
+      case Term.Match(_, ps, m, s, brs) =>
+        ps.foreach(go(_, bound)); go(m, bound); go(s, bound); brs.foreach(br => go(br.body, bound + br.arity))
+      case Term.Fix(_, _, ty, b) => go(ty, bound); go(b, bound + 1)
+      case Term.MutualFix(defs, _) => defs.foreach { d => go(d.ty, bound); go(d.body, bound + defs.length) }
+    }
+    go(t, 0)
+  }
+
   def referencedConsts(t: Term): Set[String] = references(t, includeTypes = false)
 
   private[kernel] def references(t: Term, includeTypes: Boolean): Set[String] = {

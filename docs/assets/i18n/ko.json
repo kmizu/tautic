@@ -45,17 +45,17 @@
     "trackBeginnerTitle": "01 입문 투어(15분)",
     "trackBeginnerDesc": "함수, 레코드, = verify로 검증하는 성질, @ground 계약, HTTP로 동작하는 PiggyBank 상태 기계를 작성합니다.",
     "trackEffectsWebTitle": "18 네이티브 컴파일, 모델 검사, SInt16/32/64",
-    "trackEffectsWebDesc": "tautic compile로 바로 컴파일(C11 / JDK 25 JAR), 내장 BFS #model_check, 고정 크기 정수, Math/Set/Csv/Cli.",
+    "trackEffectsWebDesc": "tautic compile로 바로 컴파일(네이티브 / WebAssembly), 내장 BFS #model_check, 고정 크기 정수, Math/Set/Csv/Cli.",
     "trackAiTitle": "15 AI 네이티브 검증",
     "trackAiDesc": "반례 탐색기(E090), #refute로 공허한 명세 확인, tautic synth --write, serve-machine, JSON-RPC.",
     "homeQuickStartTitle": "빠른 시작",
     "homeQuickStartDesc": "JDK 25와 sbt가 필요합니다. 표준 라이브러리의 모든 모듈과 모든 예제가 공리 없는 엄격한 검증을 통과합니다.",
     "cmdRunTour": "15분 입문 투어 실행",
-    "cmdServeMachine": "독립 실행 앱 컴파일(수동 추출 불필요)",
+    "cmdServeMachine": "독립 실행 앱 컴파일",
     "cmdVerify": "모든 .taut 파일 검증(엄격 모드, 공리 없음)",
     "cmdStudio": "Tautic Studio 웹 IDE 실행(localhost:8080)",
-    "homeExampleTitle": "검증된 코드와 비용 없는 추출",
-    "homeExampleDesc": "일반 함수, @ground 계약, 검증된 상태 기계를 Scala 3 중괄호 문법으로 작성합니다. 불변 조건과 PiggyBank_always_valid를 포함해 Prop에 속하는 모든 것은 추출할 때 완전히 지워집니다.",
+    "homeExampleTitle": "검증된 코드와 컴파일된 프로그램",
+    "homeExampleDesc": "일반 함수, @ground 계약, 검증된 상태 기계를 Scala 3 중괄호 문법으로 작성합니다. 불변 조건과 PiggyBank_always_valid를 포함해 Prop에 속하는 모든 것은 컴파일할 때 완전히 지워집니다.",
     "homeDocsTitle": "문서",
     "colSection": "장",
     "colGuide": "문서",
@@ -77,7 +77,7 @@
     },
     "GETTING_STARTED.md": {
       "title": "시작하기와 Studio",
-      "desc": "설치, 명령줄 실행 스크립트, Tautic Studio, 첫 정의와 증명, 5개 언어로 코드 추출."
+      "desc": "설치, 명령줄 실행 스크립트, Tautic Studio, 첫 정의와 증명, 프로그램 컴파일."
     }
   }
 }

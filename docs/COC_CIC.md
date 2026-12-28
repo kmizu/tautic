@@ -272,7 +272,7 @@ While universal quantification `∀` is a dependent function (`Π`), existential
 Tautic provides both a logical (`Prop`) and a computational (`Type`) version in `stdlib/Prelude.taut`:
 
 ```scala
-// 1. Logical existential (Prop): used inside proofs; completely erased (0 bytes) on extraction
+// 1. Logical existential (Prop): used inside proofs; completely erased (0 bytes) by the compiler
 enum Exists[Domain: Type, Predicate: Domain => Prop]: Prop {
   case Intro(witness: Domain, proof: Predicate(witness))
 }
@@ -635,7 +635,7 @@ def loop(n: BigUInt): False = { loop(n) }
 Curry-Howard requires every proof to terminate in finitely many steps. Tautic supports three cleanly separated layers:
 
 1. **Structural & mutual structural recursion (`Fix` / `MutualFix`)**: recursive calls must pass a strictly smaller pattern-matched subterm (`pred`, `tail`, `k(n)`).
-2. **Well-founded recursion (`termination_by` + `Acc`, `stdlib/WellFounded.taut`)**: algorithms like `quickSort`, `gcd`, and `divBigUInt` desugar to structural recursion on the 0-axiom accessibility predicate `Acc[A, R](x)`. Unpacking `Acc.Intro(x, step)` yields `step(y, hSmaller)`, which is structurally smaller than the input `Acc`, so the kernel checks general well-founded recursion with 0 axioms — and erases `Acc` completely on extraction.
+2. **Well-founded recursion (`termination_by` + `Acc`, `stdlib/WellFounded.taut`)**: algorithms like `quickSort`, `gcd`, and `divBigUInt` desugar to structural recursion on the 0-axiom accessibility predicate `Acc[A, R](x)`. Unpacking `Acc.Intro(x, step)` yields `step(y, hSmaller)`, which is structurally smaller than the input `Acc`, so the kernel checks general well-founded recursion with 0 axioms — and erases `Acc` completely in compiled programs.
 3. **Isolated `partial def`**: computational functions without a termination proof (like `collatzSteps`) can be marked `partial def`, but cannot return `Prop` (`K030`), are never unfolded by NbE, and cannot be referenced by any total `def` or `property` (`K031`).
 
 ### Guard 4: `Prop` vs. `Type` and Subsingleton Elimination (`K025`)
@@ -748,9 +748,9 @@ Fix(
 3. **Termination (`Termination` / `K020`)**: confirms `pred` is a structurally smaller subterm of `n`.
 4. **Axiom tracking (`Env`)**: records 0 axioms and 0 `sorry` in `KernelEnv`.
 
-#### Step 5: Extraction (`Erasure`)
+#### Step 5: Erasure (`Erasure`)
 
-Because `addZeroRight` returns a `Prop`, `Erasure.scala` erases it completely — 0 bytes in extracted Scala 3, TypeScript, JavaScript, Haskell, or OCaml output.
+Because `addZeroRight` returns a `Prop`, `Erasure.scala` erases it completely — 0 bytes in the compiled program.
 
 ---
 

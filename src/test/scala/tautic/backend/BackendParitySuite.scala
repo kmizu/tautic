@@ -18,38 +18,19 @@ class BackendParitySuite extends FunSuite {
   private val line = "A\u0000B" + ("x" * 4200) + "😀あ"
   private val number = "  +123456789012345678901234567890123456789  "
 
-  test("native C11 matches the reference evaluator on BigInt, Unicode strings and AppIO") {
-    val compiler = NativeCompiler.detectCCompiler()
-    if (sys.env.get("TAUTIC_REQUIRE_NATIVE").contains("true")) {
-      assert(compiler.isDefined, "Native parity is required but no C11 compiler is available")
-    }
-    assume(compiler.isDefined, "Native parity requires a C11 compiler")
-    compareWithReference(CompileBackend.Native)
-  }
-
   test("LLVM matches the reference evaluator on BigInt, Unicode strings and AppIO") {
     assume(LlvmCompiler.clang.isRight, "requires clang")
     compareWithReference(CompileBackend.Llvm)
-  }
-
-  test("standalone java -jar matches the reference evaluator on BigInt, Unicode strings and AppIO") {
-    compareWithReference(CompileBackend.Jvm)
   }
 
   test("WebAssembly matches the reference evaluator on BigInt, Unicode strings and AppIO") {
     compareWithReference(CompileBackend.Wasm)
   }
 
-  sys.env.get("TAUTIC_UBSAN_CC").foreach { cc =>
-    test(s"optimized C11 matches the reference under $cc with undefined behavior checks") {
-      compareWithReference(CompileBackend.C, Some(cc))
-    }
-  }
-
   test("standalone compilation rejects an unsupported effect driver before writing any artifact") {
     val temp = Files.createTempDirectory("tautic-unsupported-entry")
     try {
-      for (backend <- List(CompileBackend.C, CompileBackend.Jvm) ++ StandaloneBackends.native.filter(_ == CompileBackend.Llvm)) {
+      for (backend <- StandaloneBackends.all) {
         val result = NativeCompiler.compile(
           Paths.get("src/test/resources/UnsupportedIO.taut"), searchPaths, temp.resolve("app"), backend, strict = true
         )
@@ -77,7 +58,7 @@ class BackendParitySuite extends FunSuite {
     bytes.toByteArray
   }
 
-  private def compareWithReference(backend: CompileBackend, sanitizerCompiler: Option[String] = None): Unit = {
+  private def compareWithReference(backend: CompileBackend): Unit = {
     val temp = Files.createTempDirectory("tautic-backend-parity")
     try {
       val reference = Files.createDirectory(temp.resolve("reference"))
@@ -90,8 +71,7 @@ class BackendParitySuite extends FunSuite {
       val result = NativeCompiler.compile(source, searchPaths, temp.resolve("app"), backend, strict = true)
         .fold(fail(_), identity)
       val command = backend match {
-        case CompileBackend.Native | CompileBackend.Llvm => List(result.outputPath.toString)
-        case CompileBackend.Jvm => List("java", "-jar", result.outputPath.toString)
+        case CompileBackend.Llvm => List(result.outputPath.toString)
         case CompileBackend.Wasm =>
           val driver = Files.writeString(temp.resolve("driver.mjs"), """
             |import {load,runIO} from "./app.mjs";
@@ -115,15 +95,6 @@ class BackendParitySuite extends FunSuite {
             |});
             |""".stripMargin)
           List("node", driver.toString)
-        case CompileBackend.C =>
-          val binary = temp.resolve("sanitized")
-          val compile = new ProcessBuilder(
-            sanitizerCompiler.get, "-std=c11", "-O2", "-fsanitize=undefined", "-fno-sanitize-recover",
-            result.outputPath.toString, "-o", binary.toString
-          ).inheritIO().start()
-          assertEquals(compile.waitFor(), 0)
-          List(binary.toString)
-        case CompileBackend.Auto => fail("Choose a concrete backend for parity testing")
       }
       val stdin = Files.writeString(temp.resolve("stdin"), line + "\r\n" + number + "\n", UTF_8)
       val stdout = temp.resolve("stdout")

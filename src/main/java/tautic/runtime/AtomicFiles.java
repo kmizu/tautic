@@ -12,7 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
-/** Shared by the interpreter and standalone JARs. Requires a local directory
+/** For the interpreter. Requires a local directory
  * controlled by the caller. Atomic publication does not imply crash durability. */
 public final class AtomicFiles {
     private AtomicFiles() {}

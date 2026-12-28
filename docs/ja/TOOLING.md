@@ -34,18 +34,17 @@ cd my-verified-app
 tautic run -- Alice
 tautic test
 tautic build
-tautic compile --backend jvm
-java -jar dist/Main.jar Alice
+./dist/Main Alice
 ```
 
 以下のファイルが自動生成されます。
 - `tautic.toml` — プロジェクト設定マニフェスト
 - `src/Main.taut` — `MachineInt`（`Int32`）と `requires`/`ensures` を使った検証済みサンプル
-- `.github/workflows/tautic.yml` — プロジェクトを作った版の Tautic を入れ、検証とシナリオを実行し、検証結果の SARIF と生成した JAR を Actions の成果物に保存する。ソースの配置を変えた場合はワークフロー内のパスも更新する。
+- `.github/workflows/tautic.yml` — プロジェクトを作った版の Tautic を入れ、検証とシナリオを実行し、検証結果の SARIF と生成した実行ファイルを Actions の成果物に保存する。ソースの配置を変えた場合はワークフロー内のパスも更新する。
 
 ひな形の `receiptForAlice` は標準出力が `Alice: 5000` の 1 行になることを証明する。引数なしでは `Total: 5000` と表示する。
 
-`run` と `compile` は引数を省略すると現在のディレクトリを使う。ディレクトリを指定すると、その直下の `tautic.toml` の `src` 内にある `Main.taut` と依存先を検査する。`strict` と `total` は明示的な `false` でのみ解除され、`--strict` と `--total` で再度有効にできる。`compile` の出力先は `out_dir` 内の `Main` にバックエンドの拡張子を付けたもので、`-o` が優先される。ファイルを直接指定した場合は従来どおり CLI フラグで検査を指定する。全ソースの検査と抽出には `build` を使う。
+`run` と `compile` は引数を省略すると現在のディレクトリを使う。ディレクトリを指定すると、その直下の `tautic.toml` の `src` 内にある `Main.taut` と依存先を検査する。`strict` と `total` は明示的な `false` でのみ解除され、`--strict` と `--total` で再度有効にできる。`compile` の出力先は `out_dir` 内の `Main` にバックエンドの拡張子を付けたもので、`-o` が優先される。ファイルを直接指定した場合は従来どおり CLI フラグで検査を指定する。全ソースの検査と `Main.taut` のコンパイルには `build` を使う。
 
 ### 入出力のテスト（開発版）
 
@@ -133,8 +132,7 @@ tautic = "0.1.10"
 strict = true
 total = true
 
-[extract]
-targets = ["scala3", "ts"]
+[build]
 out_dir = "dist"
 ```
 
@@ -173,13 +171,13 @@ shapes = { path = "../shapes" }
 
 保存先は `~/.tautic/packages`。`TAUTIC_PACKAGES` で変えられる。ダウンロードしたパッケージは `path` でディレクトリを参照できない。
 
-### 一括検証＆マルチ言語抽出（`tautic build`）
+### プロジェクトの検証とコンパイル（`tautic build`）
 
 ```bash
 tautic build
 ```
 
-`src` 配下の全 `.taut` ファイルを `strict` / `total` 設定に従って検証し、`dist/<target>/<Module>.<ext>`（`scala3`, `ts`, `js`, `haskell`, `ocaml`）へ本番コードを自動出力します。`--json` を付けると機械可読なビルドレポートを出力します。
+`src` 配下の全 `.taut` ファイルを `strict` / `total` 設定に従って検証します。`src/Main.taut` に `main` があれば、続けてプログラムを `dist/Main` にコンパイルします。出力の種類は [`tautic compile`](NATIVE_AND_MODEL_CHECKING.md) と同じ方法で選びます。`main` のないプロジェクトは検証だけします。出力先は `[build]` の `out_dir` で変えられます。`--json` を付けると機械可読なビルドレポートを出力します。
 
 ビルド、監視、検証、エディタの検索では、探索先の下にある `target`、`dist`、`.git`、`.bloop`、`.metals`、`.idea`、`node_modules` を除外します。明示的に指定した探索先は、ビルド用ディレクトリの中でも検査します。CI でパスの指定ミスを検出できるように、ソースが 0 件の場合は `build` と `verify-project` が失敗します。
 
@@ -200,7 +198,7 @@ tautic fmt --stdin < A.taut # 整形結果を標準出力に書く
 
 ### インストールの確認
 
-`tautic doctor` は Tautic の版、実行中の Java の版と場所、検査した Prelude のパス、検出した C コンパイラを表示します。自動処理には `tautic doctor --json` を使えます。C コンパイラの未検出を失敗にするには `--native` を付けます。コンパイラの検出には `--version` を使うので、リンクまで確認するには実際にビルドしてください。`--stdlib` や `TAUTIC_STDLIB` の指定に誤りがあれば、ほかにライブラリが見つかっても報告します。
+`tautic doctor` は Tautic の版、実行中の Java の版と場所、検査した Prelude のパス、検出した clang を表示します。自動処理には `tautic doctor --json` を使えます。clang の未検出を失敗にするには `--native` を付けます。コンパイラの検出には `--version` を使うので、リンクまで確認するには実際にビルドしてください。`--stdlib` や `TAUTIC_STDLIB` の指定に誤りがあれば、ほかにライブラリが見つかっても報告します。
 
 VS Code の **Tautic: Check Installation** は拡張が使うランチャーで同じ診断を実行し、出力パネルの **Tautic Doctor** に結果を表示します。
 

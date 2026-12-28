@@ -1,6 +1,6 @@
 # Design-by-Contract, Refinement Types & Verified Stdlib
 
-Tautic is built as a **program verifier** first. Rather than forcing you to separate every function from its specification, Tautic supports **Design-by-Contract (`requires` / `ensures`)**, **inline `assert(...)`**, **refinement types (`{ x: T | P(x) }` + `refine`)**, and practical verified standard libraries (`Int`, `Map`) — all compiled down to **0-axiom kernel-checked terms** and **erased to 0 bytes** during code extraction.
+Tautic is built as a **program verifier** first. Rather than forcing you to separate every function from its specification, Tautic supports **Design-by-Contract (`requires` / `ensures`)**, **inline `assert(...)`**, **refinement types (`{ x: T | P(x) }` + `refine`)**, and practical verified standard libraries (`Int`, `Map`) — all compiled down to **0-axiom kernel-checked terms** and **erased to 0 bytes** by the compiler.
 
 ---
 
@@ -31,7 +31,7 @@ def addBonus(score: BigUInt, bonus: BigUInt): BigUInt
 - **Preconditions (`requires`)**: appended as `Prop` arguments to the core function. At every call site (`addBonus(score, bonus + 1)`), Tautic **automatically verifies the precondition** via its 0-axiom solvers (`prove`). If a caller violates the precondition (e.g., `addBonus(10, 0)`), compilation fails immediately with **`E066`**.
 - **Postconditions (`ensures`)**: Tautic automatically synthesizes and kernel-verifies a `<fn>_ensures` property (splitting automatically on top-level `if` branches when needed). If a postcondition is complex and needs induction, attach an explicit `by { ... }` or `using expr` right after `ensures (...)`. If false, compilation fails with **`E069`**.
 - **Hidden bodies (`@opaque`)**: write `@opaque` above a `def` to keep its body out of later proofs, which then only know its `ensures`. Goals stay short, and checking stays fast. `quotient` in [Quotient.taut](../stdlib/Quotient.taut) is an example.
-- **Zero-byte extraction**: When extracted to Scala 3, TypeScript, JavaScript, Haskell, or OCaml, all `requires` parameters and `<fn>_ensures` properties vanish completely — `addBonus(score, bonus)` has a clean 2-argument runtime signature!
+- **Zero-byte erasure**: In the compiled program, all `requires` parameters and `<fn>_ensures` properties vanish completely — `addBonus(score, bonus)` has a clean 2-argument runtime signature!
 
 ---
 
@@ -50,7 +50,7 @@ def applyDoubleBonus(score: BigUInt, bonus: BigUInt): BigUInt
 
 - By default, `assert(P)` is proved automatically (reporting **`E067`** if unprovable).
 - You can also write `assert(P) by { ... }` or `assert(P) using proofExpr`.
-- Every `assert` lives in `Prop` and is **completely erased (0 bytes)** at code extraction.
+- Every `assert` lives in `Prop` and is **completely erased (0 bytes)** by the compiler.
 
 ---
 
@@ -75,7 +75,7 @@ def boundedValue(x: BigUInt, cap: BigUInt): { y: BigUInt | Le(y, cap) } = {
 - `{ x: T | P(x) }` desugars cleanly to `Subset[T, (x: T) => P(x)]`.
 - `refine(v)` automatically proves `P(v)` (or `refine(v, proof)` accepts an explicit proof), failing with **`E068`** if the predicate cannot be proved.
 - Flow-sensitive `if` automatically supplies `cond === true` / `cond === false` inside refinement-typed branches.
-- At extraction, the `Prop` proof field of `Subset` is erased completely.
+- In the compiled program, the `Prop` proof field of `Subset` is erased completely.
 
 ---
 
@@ -96,11 +96,10 @@ def setAccount(ledger: Map[BigUInt], accountId: BigUInt, balance: BigUInt): Map[
 
 ---
 
-## Verification & Extraction Commands
+## Verification Command
 
 ```bash
 sbt "run check examples/VerifiedContracts.taut --strict"
-sbt "run extract examples/VerifiedContracts.taut --target scala3 --module ExtractedContracts --strict --total"
 ```
 
 ---
@@ -140,13 +139,12 @@ def sumI32AsI64(a: Int32, b: Int32): Int64
 }
 ```
 
-During code extraction, every `InInt32`/`InInt64`/`InUInt32`/`InUInt64` invariant, `requires` argument, and Farkas certificate is erased to **0 bytes**, and `BigInt` extracts cleanly to `scala.BigInt` (Scala 3), `bigint` (TypeScript/JavaScript), `P.Integer` (Haskell), and `Stdlib.Int64.t` (OCaml).
+In the compiled program, every `InInt32`/`InInt64`/`InUInt32`/`InUInt64` invariant, `requires` argument, and Farkas certificate is erased to **0 bytes**.
 
 Run the runnable showcase in [examples/VerifiedMachineInt.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedMachineInt.taut):
 
 ```bash
 sbt "run check examples/VerifiedMachineInt.taut --strict"
-sbt "run extract examples/VerifiedMachineInt.taut --target scala3 --module ExtractedMachineInt --strict --total"
 ```
 
 ---

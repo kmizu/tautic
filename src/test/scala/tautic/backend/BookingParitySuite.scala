@@ -156,22 +156,9 @@ class BookingParitySuite extends FunSuite {
     } finally running.stop()
   }
 
-  test("standalone java -jar preserves the booking trace") {
-    checkExecutable(CompileBackend.Jvm)
-  }
-
-  test("native C11 preserves the booking trace") {
-    val compiler = NativeCompiler.detectCCompiler()
-    if (sys.env.get("TAUTIC_REQUIRE_NATIVE").contains("true")) {
-      assert(compiler.isDefined, "Native parity is required but no C11 compiler is available")
-    }
-    assume(compiler.isDefined, "Native parity requires a C11 compiler")
-    checkExecutable(CompileBackend.Native)
-  }
-
   test("LLVM preserves the booking trace") {
     assume(LlvmCompiler.clang.isRight, "requires clang")
-    checkExecutable(CompileBackend.Llvm)
+    checkExecutable()
   }
 
   private def compare(engine: String, lines: List[String]): Unit = {
@@ -182,26 +169,13 @@ class BookingParitySuite extends FunSuite {
     }
   }
 
-  private def checkExecutable(backend: CompileBackend): Unit = {
+  private def checkExecutable(): Unit = {
     val dir = Files.createTempDirectory("tautic-booking")
     try {
-      val result = NativeCompiler.compile(source, searchPaths, dir.resolve("booking"), backend, strict = true)
+      val result = NativeCompiler.compile(source, searchPaths, dir.resolve("booking"), strict = true)
         .fold(fail(_), identity)
       val app = result.outputPath.toString
-      if (backend == CompileBackend.Jvm) {
-        runExecutable(dir, List("java", "-jar", app))
-      } else {
-        runExecutable(dir, List(app))
-        sys.env.get("TAUTIC_UBSAN_CC").filter(_ => backend == CompileBackend.Native).foreach { cc =>
-          val checked = dir.resolve("booking-ubsan").toString
-          val compile = new ProcessBuilder(
-            cc, "-std=c11", "-O2", "-fsanitize=undefined", "-fno-sanitize-recover",
-            result.cSourcePath.get.toString, "-o", checked
-          ).inheritIO().start()
-          assertEquals(compile.waitFor(), 0)
-          runExecutable(dir, List(checked))
-        }
-      }
+      runExecutable(dir, List(app))
     } finally {
       Using.resource(Files.walk(dir)) { paths =>
         paths.iterator().asScala.toList.reverse.foreach(Files.deleteIfExists)

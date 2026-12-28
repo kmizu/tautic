@@ -131,7 +131,7 @@ class DynamicSuite extends FunSuite {
         for (src <- List(memory, audit)) {
           val exe = NativeCompiler.compile(src, paths, dir.resolve(src.getFileName.toString), backend)
             .fold(e => fail(e), identity).outputPath
-          val cmd = if (backend == CompileBackend.Jvm) List("java","-jar",exe.toString) else List(exe.toString)
+          val cmd = List(exe.toString)
           def run(args: List[String], lines: List[String], failure: Boolean = false): Unit = {
             val proc = new ProcessBuilder((cmd ++ args)*).directory(dir.toFile).start()
             try {

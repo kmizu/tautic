@@ -23,7 +23,7 @@ class StudioServerSuite extends FunSuite {
     client.send(req, HttpResponse.BodyHandlers.ofString())
   }
 
-  test("Tautic Studio serves UI assets, examples, live kernel check, hole inspection, extraction, verifier, and docs") {
+  test("Tautic Studio serves UI assets, examples, live kernel check, hole inspection, verifier, and docs") {
     val server = StudioServer.start(port = 0)
     try {
       // 1. Static UI assets
@@ -145,56 +145,7 @@ class StudioServerSuite extends FunSuite {
       assertEquals(checkBad.field("ok"), Some(Json.Bool(false)))
       assert(checkBad.field("kindHint").flatMap(_.asString).exists(_.contains("Termination safety")))
 
-      // 7. Live /api/extract to Scala 3, Haskell, and OCaml
-      val extRes = Json
-        .parse(
-          httpPostJson(
-            s"${server.url}/api/extract",
-            Json.obj(
-              "source" -> Json.Str("import Prelude.*\nimport BigUInt.*\ndef doubleN(n: BigUInt): BigUInt = { n + n }"),
-              "target" -> Json.Str("scala3"),
-              "strict" -> Json.Bool(true)
-            )
-          ).body()
-        )
-        .toOption
-        .get
-      assertEquals(extRes.field("ok"), Some(Json.Bool(true)))
-      assert(extRes.field("code").flatMap(_.asString).exists(_.contains("def doubleN")))
-
-      val extHs = Json
-        .parse(
-          httpPostJson(
-            s"${server.url}/api/extract",
-            Json.obj(
-              "source" -> Json.Str("import Prelude.*\nimport BigUInt.*\ndef doubleN(n: BigUInt): BigUInt = { n + n }"),
-              "target" -> Json.Str("haskell"),
-              "strict" -> Json.Bool(true)
-            )
-          ).body()
-        )
-        .toOption
-        .get
-      assertEquals(extHs.field("ok"), Some(Json.Bool(true)))
-      assert(extHs.field("code").flatMap(_.asString).exists(_.contains("doubleN :: BigUInt -> BigUInt")))
-
-      val extMl = Json
-        .parse(
-          httpPostJson(
-            s"${server.url}/api/extract",
-            Json.obj(
-              "source" -> Json.Str("import Prelude.*\nimport BigUInt.*\ndef doubleN(n: BigUInt): BigUInt = { n + n }"),
-              "target" -> Json.Str("ocaml"),
-              "strict" -> Json.Bool(true)
-            )
-          ).body()
-        )
-        .toOption
-        .get
-      assertEquals(extMl.field("ok"), Some(Json.Bool(true)))
-      assert(extMl.field("code").flatMap(_.asString).exists(_.contains("let doubleN (n : bigUInt) : bigUInt =")))
-
-      // 8. Live /api/proof interactive session
+      // 7. Live /api/proof interactive session
       val startProof = Json
         .parse(
           httpPostJson(

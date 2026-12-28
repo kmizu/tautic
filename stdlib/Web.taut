@@ -6,7 +6,7 @@ object Web {
   import Encoding.*
 
   // =========================================================================
-  // Core HTTP Types & Response Helpers (0 Axioms, 5-Language Extractable)
+  // Core HTTP Types & Response Helpers (0 Axioms)
   // =========================================================================
 
   enum HttpMethod: Type {

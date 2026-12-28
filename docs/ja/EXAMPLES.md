@@ -28,7 +28,7 @@ tautic check examples/VerifiedSort.taut --strict
 | [TacticGallery](../../examples/TacticGallery.taut) | タクティクごとの例 |
 | [PracticalProving](../../examples/PracticalProving.taut)、[AdvancedRecursion](../../examples/AdvancedRecursion.taut) | 長めの証明と整礎再帰 |
 | [SafeVec](../../examples/SafeVec.taut) | 長さを型に持ち、`head` が失敗しないベクタ |
-| [VerifiedSort](../../examples/VerifiedSort.taut) | 正しさを証明し、ほかの言語へ抽出できるソート |
+| [VerifiedSort](../../examples/VerifiedSort.taut) | 正しさを証明したソート |
 | [VerifiedContracts](../../examples/VerifiedContracts.taut)、[VerifiedMachineInt](../../examples/VerifiedMachineInt.taut) | 契約と固定幅整数 |
 | [BinaryField](../../examples/BinaryField.taut)、[Mathematics](../../examples/Mathematics.taut) | [Lean ユーザーのための数学の証明](MATHEMATICS.md) |
 
@@ -36,7 +36,7 @@ tautic check examples/VerifiedSort.taut --strict
 
 | サンプル | 内容 |
 | --- | --- |
-| [HelloApp](../../examples/HelloApp.taut)、[BatteriesIncludedApp](../../examples/BatteriesIncludedApp.taut) | ネイティブ実行ファイルや JAR にできるプログラム |
+| [HelloApp](../../examples/HelloApp.taut)、[BatteriesIncludedApp](../../examples/BatteriesIncludedApp.taut) | ネイティブ実行ファイルにできるプログラム |
 | [SalesReport](../../examples/SalesReport.taut)、[StockCheck](../../examples/StockCheck.taut) | [標準ライブラリ](DATA_LIBRARY.md)によるデータ処理とシナリオテスト |
 | [SqliteNotes](../../examples/SqliteNotes.taut) | [C のライブラリ](C_FUNCTIONS.md) SQLite によるデータベース |
 | [NoteServer](../../examples/NoteServer.taut) | ネイティブの実行ファイルになる [HTTP サーバー](DATA_LIBRARY.md#http-のサーバーとクライアント) |

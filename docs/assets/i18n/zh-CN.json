@@ -45,17 +45,17 @@
     "trackBeginnerTitle": "01 入门之旅（15 分钟）",
     "trackBeginnerDesc": "编写函数、记录、用 = verify 验证的性质、@ground 契约，以及通过 HTTP 运行的 PiggyBank 状态机。",
     "trackEffectsWebTitle": "18 原生编译、模型检查与 SInt16/32/64",
-    "trackEffectsWebDesc": "用 tautic compile 直接编译（C11 / JDK 25 JAR）、内置 BFS #model_check、定宽整数，以及 Math/Set/Csv/Cli。",
+    "trackEffectsWebDesc": "用 tautic compile 直接编译（原生 / WebAssembly）、内置 BFS #model_check、定宽整数，以及 Math/Set/Csv/Cli。",
     "trackAiTitle": "15 AI 原生的验证",
     "trackAiDesc": "反例查找器（E090）、用 #refute 检查规约是否空洞、tautic synth --write、serve-machine 和 JSON-RPC。",
     "homeQuickStartTitle": "快速开始",
     "homeQuickStartDesc": "需要 JDK 25 和 sbt。标准库的每个模块和每个示例都通过了零公理的严格验证。",
     "cmdRunTour": "运行 15 分钟入门教程",
-    "cmdServeMachine": "编译独立应用（无需手动提取）",
+    "cmdServeMachine": "编译独立应用",
     "cmdVerify": "验证所有 .taut 文件（严格模式，零公理）",
     "cmdStudio": "启动 Tautic Studio Web IDE（localhost:8080）",
-    "homeExampleTitle": "验证过的代码与零开销提取",
-    "homeExampleDesc": "用 Scala 3 花括号语法编写普通函数、@ground 契约和经过验证的状态机。属于 Prop 的一切（包括不变量和 PiggyBank_always_valid）在提取时都会被完全擦除。",
+    "homeExampleTitle": "验证过的代码与编译后的程序",
+    "homeExampleDesc": "用 Scala 3 花括号语法编写普通函数、@ground 契约和经过验证的状态机。属于 Prop 的一切（包括不变量和 PiggyBank_always_valid）在编译时都会被完全擦除。",
     "homeDocsTitle": "文档",
     "colSection": "章节",
     "colGuide": "文档",
@@ -77,7 +77,7 @@
     },
     "GETTING_STARTED.md": {
       "title": "快速入门与 Studio",
-      "desc": "安装、命令行启动脚本、Tautic Studio、最初的定义与证明，以及提取为 5 种语言。"
+      "desc": "安装、命令行启动脚本、Tautic Studio、以及编译程序。"
     }
   }
 }

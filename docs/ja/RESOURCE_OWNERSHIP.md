@@ -91,7 +91,7 @@ def saveOne: Job([Claim.Own("output.txt")]) = {
 }
 ~~~
 
-`Group.Add(mine, rest, job, more, refl)` は `job: Job(mine)` と `more: Group(rest)` に加え、`checkClaims(mine, rest) === AccessCheck.Clear` の証拠を要求する。各子を残りの全員と比較するため、隣り合わない子も対象になる。幅が小さくても群全体で権限を確保する。証拠は抽出時に消える。実行用の添字やタスクのリストにはメモリを使う。
+`Group.Add(mine, rest, job, more, refl)` は `job: Job(mine)` と `more: Group(rest)` に加え、`checkClaims(mine, rest) === AccessCheck.Clear` の証拠を要求する。各子を残りの全員と比較するため、隣り合わない子も対象になる。幅が小さくても群全体で権限を確保する。証拠はコンパイル時に消える。実行用の添字やタスクのリストにはメモリを使う。
 
 [例](../../examples/OwnedFiles.taut)の `b.txt` をすべて `a.txt` に変更すると、コンパイル前に `E058` が発生する。診断には次の値が含まれる。
 
@@ -115,8 +115,6 @@ AccessCheck.Conflict(Claim.Own("a.txt"), Claim.Own("a.txt"))
 sbt "testOnly tautic.backend.ResourceOwnershipSuite"
 .\bin\tautic.cmd check examples\MultiOwnership.taut --strict --total
 .\bin\tautic.cmd check examples\OwnedFiles.taut --strict --total
-.\bin\tautic.cmd compile examples\OwnedFiles.taut --backend c --strict -o target\owned.c
-wsl -d Ubuntu -- python3 scripts/check_resources.py target/owned.c
 ~~~
 
-[回帰テスト](../../src/test/scala/tautic/backend/ResourceOwnershipSuite.scala) は一時ディレクトリを使う。例を直接実行すると、作業ディレクトリの `input.txt` を読み、`a.txt` と `b.txt` を置き換える。[Linux の並行書き込み試験](../../scripts/check_resources.py) は生成した C の公開直前にバリアを挿入し、両方の子が書き終えない限り先へ進めないようにする。
+[回帰テスト](../../src/test/scala/tautic/backend/ResourceOwnershipSuite.scala) は一時ディレクトリを使う。例を直接実行すると、作業ディレクトリの `input.txt` を読み、`a.txt` と `b.txt` を置き換える。

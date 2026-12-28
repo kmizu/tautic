@@ -1,6 +1,6 @@
 # Ownership
 
-Native code runs without a garbage collector, so `tautic own FILE` (or `check` with `native: true`) checks that every run-time value has one owner. Proofs and types do not count, and the check is separate from `tautic check`. Programs for the JVM and extracted code do not need it.
+Native code runs without a garbage collector, so `tautic own FILE` (or `check` with `native: true`) checks that every run-time value has one owner. Proofs and types do not count, and the check is separate from `tautic check`. `tautic run` and `--backend wasm` do not need it.
 
 - Returning a value, storing it in a constructor or passing it to a function that does so moves it. Using it afterwards is error `E120`.
 - A function that only reads an argument borrows it. This is inferred. `tautic own FILE --signatures` shows `borrow`, `own`, `copy` or `once` for each argument.

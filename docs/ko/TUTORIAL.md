@@ -236,14 +236,14 @@ Tautic은 여러 후보 증명(`verify`, `verify { induct(...) }` 등)을 시험
 
 ## 7. 증명 비용이 없는 배포용 코드 내보내기
 
-검증이 끝나면 프로그램을 **Scala 3, TypeScript, JavaScript, Haskell, OCaml** 코드로 추출합니다.
+검증이 끝나면 프로그램을 **네이티브 실행 파일**로 컴파일합니다.
 
 ```bash
-./bin/tautic extract examples/BeginnerTour.taut --target ts --strict
-./bin/tautic extract examples/BeginnerTour.taut --target scala3 --strict
+./bin/tautic compile examples/BeginnerTour.taut -o build/tour --strict
+./build/tour
 ```
 
-`Prop`에 속하는 불변 조건, `ensures` 증명, `PiggyBank_always_valid` 명세는 추출할 때 **모두 지워집니다**. 외부 의존성이 없고 **실행 시 증명 비용이 전혀 없는** 배포용 코드만 남습니다.
+`Prop`에 속하는 불변 조건, `ensures` 증명, `PiggyBank_always_valid` 명세는 컴파일할 때 **모두 지워집니다**. **실행 시 증명 비용이 전혀 없는** 작은 프로그램만 남습니다.
 
 ---
 

@@ -232,16 +232,16 @@ property myCheck(x: BigInt): (x <= x + 1z) === true = by { ?todo }
 
 ---
 
-## 7. 証明オーバーヘッド 0 バイトの本番コード抽出
+## 7. 証明オーバーヘッド 0 バイトの実行ファイルを作る
 
-検証が終わったら、**Scala 3 / TypeScript / JavaScript / Haskell / OCaml** のクリーンなコードへ抽出できます。
+検証が終わったら、**ネイティブ実行ファイル**にコンパイルできます。
 
 ```bash
-./bin/tautic extract examples/BeginnerTour.taut --target ts --strict
-./bin/tautic extract examples/BeginnerTour.taut --target scala3 --strict
+./bin/tautic compile examples/BeginnerTour.taut -o build/tour --strict
+./build/tour
 ```
 
-`Prop` に属する不変条件・`ensures` 証明・`PiggyBank_always_valid` は抽出時に **100% 消去** され、実行時オーバーヘッド 0 バイト・外部依存ゼロの本番コードが出力されます。
+`Prop` に属する不変条件・`ensures` 証明・`PiggyBank_always_valid` はコンパイル時に **100% 消去** され、証明の実行時オーバーヘッドがない小さなプログラムになります。
 
 ---
 

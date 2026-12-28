@@ -131,7 +131,7 @@ class ParallelSuite extends FunSuite {
     try {
       for (b <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(source, paths, dir.resolve("job"), b).fold(e => fail(e), identity).outputPath
-        val cmd = if (b == CompileBackend.Jvm) List("java", "-jar", exe.toString) else List(exe.toString)
+        val cmd = List(exe.toString)
         val dest = dir.resolve("out")
         for (success <- List(true, false)) {
           val proc = new ProcessBuilder((cmd ++ (if (success) List(dest.toString) else Nil))*).start()

@@ -19,8 +19,8 @@ amount,date,shop
 ```sh
 tautic test examples/SalesReport.taut --strict --total
 tautic run examples/SalesReport.taut -- report.conf sales.csv
-tautic compile examples/SalesReport.taut --strict --total --backend jvm -o sales.jar
-java -jar sales.jar report.conf sales.csv
+tautic compile examples/SalesReport.taut --strict --total -o sales
+./sales report.conf sales.csv
 ```
 
 ```csv
@@ -50,7 +50,7 @@ echo '{"items":[{"sku":"A","stock":0}]}' | tautic run examples/StockCheck.taut
 | [String](../../stdlib/String.taut) | `strSplit`、`strLines`、`strWords`、`strChars`、`strJoin`、`strPadLeft`、`strPadRight`、`strCount`、`strStripPrefix`、`strStripSuffix`、`parseBigInt` | 位置と幅は Unicode コードポイントで数える。`strLines` は LF と CRLF を受け付ける。 |
 | [CodePoints](../../stdlib/CodePoints.taut) | `strLess`、`listSortStrings`、`asciiLower`、`asciiUpper`、`strCodes`、`strFromCodes`、`strMapCodes` | 文字列を Unicode コードポイントの順に比べる。大文字と小文字の変換は A〜Z と a〜z だけが対象。 |
 | [Encoding](../../stdlib/Encoding.taut) | `utf8Bytes`、`utf8Text`、`hexEncode`、`hexDecode`、`base64Encode`、`base64Decode`、`base64UrlEncode`、`base64UrlDecode`、`percentEncode`、`percentDecode` | バイト列は 0〜255 の整数のリスト。正しくない文字列やバイト列を読むと None になる。 |
-| [Hash](../../stdlib/Hash.taut) | `sha256`、`sha256Text`、`hmacSha256`、`pbkdf2Sha256`、`sameDigest`、`crc32` | バイト列の要約値。`sha256Text("abc")` は 16 進数 64 桁を返す。実行時の SHA-256 の計算には Java を、LLVM 出力では C を使う。`tautic run` と JAR の `crc32` は、数キロバイトを超えると遅い。 |
+| [Hash](../../stdlib/Hash.taut) | `sha256`、`sha256Text`、`hmacSha256`、`pbkdf2Sha256`、`sameDigest`、`crc32` | バイト列の要約値。`sha256Text("abc")` は 16 進数 64 桁を返す。SHA-256 の計算には、`tautic run` は Java を、ネイティブのプログラムは C を使う。`tautic run` の `crc32` は、数キロバイトを超えると遅い。 |
 | [Bits](../../stdlib/Bits.taut) | `bitAnd`、`bitOr`、`bitXor`、`shiftLeft`、`shiftRight` | 64 ビットの語の演算。負の引数は 2 の補数とみなし、結果は負にならない。 |
 | [Option](../../stdlib/Option.taut) | `mapOption`、`flatMapOption`、`getOrElse`、`orElse`、`filterOption`、`zipOption`、`isSome`、`isNone` | ないかもしれない値を扱う。 |
 | [Array](../../stdlib/Array.taut) | `arrayOf`、`arrayFill`、`arrayGet`、`arraySet`、`arrayUpdate`、`arrayPush`、`arrayPop`、`arrayFold`、`arraySort`、`arraySortIntegers`、`arraySize`、`arrayToList` | 0 から数える位置で要素を扱う。範囲外の位置は、読むと None になり、書いても何も変わらない。 |
@@ -198,7 +198,7 @@ def tomorrow(now: BigInt): String = {
 
 ### HTTP のサーバーとクライアント
 
-`HttpServer` は、1 つのスレッドで多数の接続を扱います。LLVM 出力、JAR、`tautic run` で動きます。`httpServe` に渡す関数は、プログラムの状態と要求を受け取り、新しい状態と応答を返します。
+`HttpServer` は、1 つのスレッドで多数の接続を扱います。ネイティブのプログラムと `tautic run` で動きます。`httpServe` に渡す関数は、プログラムの状態と要求を受け取り、新しい状態と応答を返します。
 
 ```scala
 def main: AppIO[Unit] = {
@@ -239,7 +239,7 @@ def main: AppIO[Unit] = {
 
 - 証明書か鍵が使えなければ、エラーは `invalid` になります。
 - サーバーを動かしたまま証明書を替えるには、`httpRound` を `loopIO` で繰り返し、ときどき [`netServeTls`](EFFECTS.md#tls)`(server.listener.clone, certificate, key)` を呼びます。開いている接続は切れません。失敗したときは、前の証明書のまま続けます。
-- LLVM 出力、JAR、`tautic run` で使えます。Windows の LLVM 出力が鍵を置く場所は、[副作用の説明](EFFECTS.md)にあります。
+- ネイティブのプログラムと `tautic run` で使えます。Windows の LLVM 出力が鍵を置く場所は、[副作用の説明](EFFECTS.md)にあります。
 
 `HttpClient` は、サーバーに要求を送ります。
 
@@ -393,7 +393,7 @@ TLS を使わないと、通信の途中でデータを読まれるおそれが�
 
 ### SQLite
 
-`Sqlite` は、サーバーを使わずに、ファイルにデータベースを置きます。[C のライブラリを呼び出す](C_FUNCTIONS.md)ので、SQLite のインストールが必要です。`tautic run` と JAR にはライブラリが、LLVM 出力には `libsqlite3-dev` などの開発用ファイルが要ります。型を使うために `Sql` もインポートします。
+`Sqlite` は、サーバーを使わずに、ファイルにデータベースを置きます。[C のライブラリを呼び出す](C_FUNCTIONS.md)ので、SQLite のインストールが必要です。`tautic run` にはライブラリが、ネイティブのプログラムには `libsqlite3-dev` などの開発用ファイルが要ります。型を使うために `Sql` もインポートします。
 
 ```scala
 def note(own db: SqliteHandle, own text: String): AppIO[Unit] = {
@@ -447,8 +447,8 @@ partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
 - `dictAlter(d, key, change)` は、キーを加えることも消すこともでき、結果も返します。`change` は古い値か None を受け取り、新しい値か None と、結果の組を返します。`dictTake` は値を取り除いて返します。
 - `arrayFold` と `dictFold` は、元の配列や辞書を残したまま、すべての要素をたどります。呼び出しの中に書いた関数なら、LLVM 出力が複製するのは、要素のうち関数が残す部分だけです。
 - `arraySort(a, (x: A, y: A) => ...)` には、`x` が `y` より前に来るかを返す関数を渡します。順序が同じ要素は、元の順のままです。
-- `tautic run`、C 出力、WebAssembly では、1 回の操作に大きさに比例する時間がかかります。
-- [Bytes](../../stdlib/Bytes.taut) も定義はリストですが、LLVM 出力と JAR では連続したメモリに置きます。
+- `tautic run` と WebAssembly では、1 回の操作に大きさに比例する時間がかかります。
+- [Bytes](../../stdlib/Bytes.taut) も定義はリストですが、LLVM 出力では連続したメモリに置きます。
 - LLVM 出力では、これらの型の構築子やフィールドを直接使うコードはエラーになります。
 
 ## 浮動小数点数
@@ -473,4 +473,4 @@ def half(n: BigInt): Float64 = { floatOf(n) / 2.0 }
 
 従来の `Csv` は単純な区切り専用。`CsvTable`、`Json`、`Config` と、`Web` の問い合わせ文字列とフォームは、メモリに収まるどんな大きさの文字列も読める。`parseCsvBounded(n, s)` は 64 文字ずつ `n` 回まで読み、未処理の文字が残ればエラーを返す。`parseConfigBounded` と `parseQueryStringBounded` は区切りの個数を制限する。
 
-`tautic run` はプログラムを解釈実行し、評価の上限で止まる。単一店舗 5,000 行のテストでは上限に達し、JVM 版は完走した。大きな入力には `--backend llvm` か `--backend jvm` でコンパイルする。
+`tautic run` はプログラムを解釈実行し、評価の上限で止まる。単一店舗 5,000 行のテストでは上限に達し、コンパイルしたプログラムは完走した。大きな入力を扱うプログラムはコンパイルする。

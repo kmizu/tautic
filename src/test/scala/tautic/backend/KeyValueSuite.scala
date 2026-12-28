@@ -128,8 +128,4 @@ class KeyValueSuite extends FunSuite {
     assume(LlvmCompiler.clang.isRight, "requires clang")
     check(CompileBackend.Llvm, app => List(app.toString))
   }
-
-  test("the key-value server in a JAR") {
-    check(CompileBackend.Jvm, app => List("java", "-Xss64m", "-jar", app.toString))
-  }
 }

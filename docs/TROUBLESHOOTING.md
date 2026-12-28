@@ -1,6 +1,6 @@
 # Kernel & Type Error Guide
 
-When Tautic rejects a definition or proof, the check is enforcing logical soundness (preventing proofs of `False` and ensuring safe extraction). Below are common error codes, their causes, and fixes.
+When Tautic rejects a definition or proof, the check is enforcing logical soundness (preventing proofs of `False` and ensuring that proofs can be erased safely). Below are common error codes, their causes, and fixes.
 
 ## `K020` — Termination Error (Structural Recursion Guard)
 
@@ -41,7 +41,7 @@ A type may also occur inside another type, as in `case Node(children: List[Rose[
 
 ## `K025` — Illegal Elimination of `Prop` into `Type`
 
-**Cause:** `Prop` terms are erased during code extraction. If a computational function inspects `Or[P, Q]` or `Exists[A, P]` to decide which value to return, the erased program would lack the runtime branch information.
+**Cause:** `Prop` terms are erased by the compiler. If a computational function inspects `Or[P, Q]` or `Exists[A, P]` to decide which value to return, the erased program would lack the runtime branch information.
 
 **Fix:**
 - Use `Either[A, B]` (in `Type`) instead of `Or[P, Q]` when runtime branching is needed.
@@ -68,7 +68,7 @@ A type may also occur inside another type, as in `case Node(children: List[Rose[
 
 **Fix:**
 - If the function actually terminates by a `BigUInt` measure (such as division, GCD, or Quicksort), use `import WellFounded.*` with a `termination_by { ... }` clause instead of `partial def`.
-- Keep `partial def` at the computational boundary returning `Type`, and call it only from other `partial def`s or extracted host code.
+- Keep `partial def` at the computational boundary returning `Type`, and call it only from other `partial def`s or from `main`.
 
 ## `E034` — Checking Limit Reached
 

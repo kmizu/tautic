@@ -45,17 +45,17 @@
     "trackBeginnerTitle": "01 Visite guidée (15 min)",
     "trackBeginnerDesc": "Écrivez des fonctions, des enregistrements, des propriétés avec = verify, des contrats @ground et une machine PiggyBank accessible par HTTP.",
     "trackEffectsWebTitle": "18 Compilation native, vérification de modèles et SInt16/32/64",
-    "trackEffectsWebDesc": "Compilation directe avec tautic compile (C11 / JAR JDK 25), #model_check BFS intégré, entiers de taille fixe et Math/Set/Csv/Cli.",
+    "trackEffectsWebDesc": "Compilation directe avec tautic compile (natif / WebAssembly), #model_check BFS intégré, entiers de taille fixe et Math/Set/Csv/Cli.",
     "trackAiTitle": "15 Vérification conçue pour l'IA",
     "trackAiDesc": "Recherche de contre-exemples (E090), détection des spécifications vides avec #refute, tautic synth --write, serve-machine et JSON-RPC.",
     "homeQuickStartTitle": "Démarrage rapide",
     "homeQuickStartDesc": "Nécessite JDK 25 et sbt. Tous les modules de la bibliothèque standard et tous les exemples passent la vérification stricte sans axiome.",
     "cmdRunTour": "Lancer la visite guidée de 15 minutes",
-    "cmdServeMachine": "Compiler une application autonome (sans extraction manuelle)",
+    "cmdServeMachine": "Compiler une application autonome",
     "cmdVerify": "Vérifier tous les fichiers .taut (mode strict, 0 axiome)",
     "cmdStudio": "Lancer l'IDE web Tautic Studio (localhost:8080)",
-    "homeExampleTitle": "Code vérifié et extraction sans surcoût",
-    "homeExampleDesc": "Écrivez des fonctions ordinaires, des contrats @ground et des machines à états vérifiées avec la syntaxe à accolades de Scala 3. Tout ce qui appartient à Prop, y compris les invariants et PiggyBank_always_valid, est entièrement effacé à l'extraction.",
+    "homeExampleTitle": "Code vérifié et programme compilé",
+    "homeExampleDesc": "Écrivez des fonctions ordinaires, des contrats @ground et des machines à états vérifiées avec la syntaxe à accolades de Scala 3. Tout ce qui appartient à Prop, y compris les invariants et PiggyBank_always_valid, est entièrement effacé à la compilation.",
     "homeDocsTitle": "Documentation",
     "colSection": "Section",
     "colGuide": "Document",
@@ -77,7 +77,7 @@
     },
     "GETTING_STARTED.md": {
       "title": "Prise en main et Studio",
-      "desc": "Installation, scripts en ligne de commande, Tautic Studio, premières définitions et preuves, et extraction vers 5 langages."
+      "desc": "Installation, scripts en ligne de commande, Tautic Studio, premières définitions et preuves, et compilation d'un programme."
     }
   }
 }

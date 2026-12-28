@@ -277,7 +277,7 @@ CoC が驚くほど簡潔なのは、値と型の構文上の区別をなくし�
 Tautic では用途に応じて 2 種類を使い分けます（どちらも `stdlib/Prelude.taut` に定義）。
 
 ```scala
-// 1. 論理用の存在命題 (Prop): 証明の中だけで使い、コード抽出時は 0 バイトに消去される
+// 1. 論理用の存在命題 (Prop): 証明の中だけで使い、コンパイル時に 0 バイトに消去される
 enum Exists[Domain: Type, Predicate: Domain => Prop]: Prop {
   case Intro(witness: Domain, proof: Predicate(witness))
 }
@@ -288,7 +288,7 @@ enum Subset[Domain: Type, Predicate: Domain => Prop]: Type {
 }
 ```
 
-例えば `stdlib/Sorting.taut` の `sortVerified` は `Subset` を返すことで、「整列済みリストという実行時データ」と「本当に整列されていて要素数も保存されているという証明」を 1 つの返り値に束ねています。抽出時には `proof` が消えて純粋なソート済みリストだけが残ります。
+例えば `stdlib/Sorting.taut` の `sortVerified` は `Subset` を返すことで、「整列済みリストという実行時データ」と「本当に整列されていて要素数も保存されているという証明」を 1 つの返り値に束ねています。コンパイルすると `proof` が消えて純粋なソート済みリストだけが残ります。
 
 ### 2.5 純粋型システム（PTS）と宇宙の規則 `piSort`
 
@@ -674,14 +674,14 @@ Tautic では、停止性と表現力を両立させる 3 つの階層を用意�
 2. **整礎再帰（`termination_by` + `Acc`、`stdlib/WellFounded.taut`）**: クイックソートやユークリッドの互除法 `gcd` のように単純な構造的減少では書けない関数は、到達可能性述語 `Acc` に対する構造的再帰へ自動変換されます。
    - `Acc[A, R](x)` は「`x` から関係 `R` で小さくしていく操作は必ず有限回で止まる」という帰納的命題（公理 0！）。
    - `Acc.Intro(x, step)` をパターンマッチして取り出した `step(y, hSmaller)` は `Acc` として**構造的に真に小さい部分項**になるため、カーネルの構造的再帰検査だけで任意の整礎再帰を検証できます。
-   - しかも `Acc` は `Prop` の Subsingleton なので、コード抽出時には跡形もなく 0 バイトに消去されます。
+   - しかも `Acc` は `Prop` の Subsingleton なので、コンパイル時に跡形もなく 0 バイトに消去されます。
 3. **隔離された一般再帰（`partial def`）**: コラッツ数列など停止性が未解決の計算関数には `partial def` を書けますが、`Prop` を返せず（`K030`）、NbE で展開されず、全関数や性質からは一切参照できません（`K031`）。
 
 ### ガード 4：`Prop` と `Type` の分離、および Subsingleton 除去（`K025`）
 
 なぜ `Type` とは別に `Prop` があるのでしょうか。次の 3 つを同時に満たすためです。
 
-1. **0 バイト証明消去（Extraction）**: 本番コード（Scala 3 / TS / JS / Haskell / OCaml）へ抽出するとき、`Prop` をすべて安全に消去してオーバーヘッドゼロにする。
+1. **0 バイト証明消去（Erasure）**: コンパイルするとき、`Prop` をすべて安全に消去してオーバーヘッドゼロにする。
 2. **証明無関係性（Proof Irrelevance）**: 同じ命題の 2 つの証明 `pf1, pf2 : P` を同一視し、依存型の中で証明の作り方の違いに悩まされないようにする。
 3. **非可述性（Impredicativity）**: すべての命題にわたる量化 `forall (P: Prop) => ...` を `Prop` 内に収める。
 
@@ -699,7 +699,7 @@ def leak(h: True or True): Bool = {
 // leak(Or.Left(True.Intro)) ≡ leak(Or.Right(True.Intro)) つまり true === false が導けてしまう！
 ```
 
-証明無関係性と矛盾するだけでなく、抽出時に `h : True or True` を消去した瞬間 `leak` が `true` と `false` のどちらを返すべきか分からなくなります。
+証明無関係性と矛盾するだけでなく、コンパイル時に `h : True or True` を消去した瞬間 `leak` が `true` と `false` のどちらを返すべきか分からなくなります。
 
 そこで CIC は、`Prop` から `Type` への除去を **Subsingleton（計算上の分岐情報を持たない `Prop`）** だけに限定します。
 
@@ -708,7 +708,7 @@ def leak(h: True or True): Bool = {
 | `False` | 0 個 | **許可** | 到達不能なので実行時に分岐しない |
 | `True` | 1 個（引数なし） | **許可** | 分岐は常に 1 通りだけ |
 | `Eq` | 1 個 `Refl` | **許可** | 分岐は常に `Refl` 1 通りだけ（`Vec` の型変換に不可欠） |
-| `Acc` | 1 個 `Intro`（全フィールドが `Prop` または添字強制） | **許可** | 実行時データを持たず抽出時に完全消去できる |
+| `Acc` | 1 個 `Intro`（全フィールドが `Prop` または添字強制） | **許可** | 実行時データを持たずコンパイル時に完全消去できる |
 | `Or`, `Exists` | 2 個、または `Type` の証人フィールドを持つ | **禁止 (`K025`)** | 実行時の分岐や値が証明に依存してしまう（代わりに `Either` / `Subset` を使う） |
 
 ---
@@ -734,7 +734,7 @@ Tautic の [Tactics.scala](https://github.com/kmizu/tautic/blob/main/src/main/sc
 
 ### 7.2 エンドツーエンド完全追跡：`addZeroRight`
 
-次の性質が入力されてから本番コードへ抽出されるまでの全行程を追ってみましょう。
+次の性質が入力されてからコンパイルされるまでの全行程を追ってみましょう。
 
 #### ステップ 1：表面のタクティク証明
 
@@ -799,9 +799,9 @@ Fix(
 3. **停止性（`Termination` / `K020`）**: 再帰呼び出し `addZeroRight(pred)` の引数 `pred` が、`n` のパターンマッチから得られた真に小さい部分項か。
 4. **公理追跡（`Env`）**: 依存先に `axiom` / `sorry` が 0 個であることを `KernelEnv` に記録。
 
-#### ステップ 5：コード抽出（`Erasure`）
+#### ステップ 5：証明の消去（`Erasure`）
 
-`addZeroRight` の返り値型 `Eq(...)` は `Prop` に属するため、`Erasure.scala` が完全に消去します。抽出先の Scala 3 / TypeScript / JavaScript / Haskell / OCaml には 1 バイトも残らず、実行時オーバーヘッドはゼロです。
+`addZeroRight` の返り値型 `Eq(...)` は `Prop` に属するため、`Erasure.scala` が完全に消去します。コンパイル後のプログラムには 1 バイトも残らず、実行時オーバーヘッドはゼロです。
 
 ---
 

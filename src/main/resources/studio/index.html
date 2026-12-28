@@ -77,7 +77,6 @@
       <div class="pane-header">
         <div class="sub-tabs" role="tablist">
           <button class="sub-tab active" data-panel="infoview" data-i18n="subInfoview">Infoview</button>
-          <button class="sub-tab" data-panel="extract" data-i18n="subExtract">Code Extraction</button>
           <button class="sub-tab" data-panel="symbols" data-i18n="subSymbols">Symbols</button>
         </div>
       </div>
@@ -100,30 +99,6 @@
           <h3>Kernel &amp; Type Diagnostics</h3>
           <div id="errors-list" class="stack"></div>
         </div>
-      </div>
-
-      <!-- Extraction Panel -->
-      <div id="panel-extract" class="panel-body">
-        <div class="extract-toolbar">
-          <div class="btn-group">
-            <button class="btn btn-sm target-btn active" data-target="scala3">Scala 3</button>
-            <button class="btn btn-sm target-btn" data-target="ts">TypeScript</button>
-            <button class="btn btn-sm target-btn" data-target="js">JavaScript</button>
-            <button class="btn btn-sm target-btn" data-target="haskell">Haskell</button>
-            <button class="btn btn-sm target-btn" data-target="ocaml">OCaml</button>
-          </div>
-          <label class="checkbox-label">
-            <input type="checkbox" id="extract-strict" checked />
-            <span data-i18n="strictLabel">Strict (0 axioms)</span>
-          </label>
-          <div class="btn-group">
-            <button id="btn-run-extract" class="btn btn-primary btn-sm" data-i18n="btnExtract">Extract</button>
-            <button id="btn-copy-extract" class="btn btn-ghost btn-sm" data-i18n="btnCopy">Copy</button>
-            <button id="btn-download-extract" class="btn btn-ghost btn-sm" data-i18n="btnDownload">Download</button>
-          </div>
-        </div>
-        <div id="extract-manifest" class="manifest-grid"></div>
-        <pre class="code-output"><code id="extract-code">// Click "Extract" to generate proof-erased Scala 3, TypeScript, JavaScript, Haskell, or OCaml code.</code></pre>
       </div>
 
       <!-- Symbols Panel -->

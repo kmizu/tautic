@@ -6,7 +6,6 @@ import scala.collection.mutable
 import scala.util.boundary
 import scala.util.boundary.break
 import tautic.elab.{ElabEnv, Elaborator, MetaContext}
-import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
 import tautic.kernel.*
 import tautic.syntax.Parser
 import tautic.tactic.{ProofGoal, ProofSearch, ProofState, Tactics}
@@ -76,7 +75,6 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
         if (params.field("exhaustive").isDefined || params.field("mode").flatMap(_.asString).contains("step")) handleGraphCheck(params)
         else handleModelCheck(params)
       case "modelReplay"   => handleModelReplay(params)
-      case "extract"       => handleExtract(params)
       case "envSummary"    => Right(handleEnvSummary())
       case "ping"          => Right(Json.obj("status" -> Json.Str("ready"), "engine" -> Json.Str("tautic")))
       case other           => Left(("RPC001", s"Unknown method '$other'"))
@@ -771,32 +769,6 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
     case None | Some(Json.Null) => Right(None)
     case Some(Json.Str(name)) if name.nonEmpty => Right(Some(name))
     case _ => Left(s"'$key' expects a nonempty string")
-  }
-
-  private def handleExtract(params: Json): Either[(String, String), Json] = {
-    val target = params.field("target").flatMap(_.asString).getOrElse("scala3").toLowerCase
-    val moduleName = params.field("moduleName").flatMap(_.asString).getOrElse("ExtractedTautic")
-    val requireAxiomFree = params.field("requireAxiomFree").flatMap(_.asBool).getOrElse(false)
-    val requireTotal = params.field("requireTotal").flatMap(_.asBool).getOrElse(false)
-
-    Erasure.extract(currentEnv, Erasure.ExtractionOptions(moduleName, requireAxiomFree, requireTotal)) match {
-      case Left(err) => Left(("EXT001", err))
-      case Right(module) =>
-        val code = target match {
-          case "ts" | "typescript" => TsEmitter.emit(module)
-          case "js" | "javascript" => JsEmitter.emit(module)
-          case "hs" | "haskell"    => HaskellEmitter.emit(module)
-          case "ml" | "ocaml"      => OCamlEmitter.emit(module)
-          case _                   => Scala3Emitter.emit(module)
-        }
-        Right(
-          Json.obj(
-            "target" -> Json.Str(target),
-            "code" -> Json.Str(code),
-            "manifest" -> module.manifest.toJson
-          )
-        )
-    }
   }
 
   private def handleEnvSummary(): Json = {

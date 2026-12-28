@@ -134,7 +134,7 @@ enum Vec[Element](size: BigUInt): Type {
   case Cons(tailSize: BigUInt, head: Element, tail: Vec[Element](tailSize)): Vec[Element](BigUInt.Succ(tailSize))
 }
 
-// Propositions live in Prop (completely erased during code extraction!)
+// Propositions live in Prop (completely erased by the compiler!)
 enum Le(lower: BigUInt, upper: BigUInt): Prop {
   case Refl(value: BigUInt): Le(value, value)
   case Step(lower: BigUInt, upper: BigUInt, prev: Le(lower, upper)): Le(lower, BigUInt.Succ(upper))
@@ -211,7 +211,7 @@ property sameLists(left: Type, right: Type, same: left === right): List[left] ==
 - Traits work the same way. A `given` for `Monoid[List[A]]` also joins lists of types.
 - `enum`, `case class` and `trait` live in the lowest universe that holds their fields. Write `: Type1` to state it.
 
-`List^1[BigInt]` and `List[BigInt]` are different types. A function such as `f[A, B](xs: List[A], y: B)` therefore cannot take a `List[BigInt]` together with a type for `y`. An axiom holds only in the universe where it was declared. Scala, JVM, Haskell, OCaml and TypeScript output does not support functions whose later argument types depend on a type argument that is not in brackets. See [Universes.taut](../examples/Universes.taut).
+`List^1[BigInt]` and `List[BigInt]` are different types. A function such as `f[A, B](xs: List[A], y: B)` therefore cannot take a `List[BigInt]` together with a type for `y`. An axiom holds only in the universe where it was declared. See [Universes.taut](../examples/Universes.taut).
 
 ### Recursive Functions (`def`) & Properties (`property` / `spec`)
 - Implicit type parameters `[A, B]` are inferred automatically at call sites.
@@ -296,7 +296,7 @@ To prove a fact by induction on such types, write one `property` for each type i
 - `requires`, `ensures` and `termination_by` are not available inside `mutual`.
 
 ### Well-Founded Recursion (`termination_by` / `decreasing_by`)
-Import `WellFounded.*` to write fuel-free general recursive algorithms (such as Euclidean `gcd`, `divBigUInt`, `modBigUInt`, and `quickSort`) backed by 0-axiom constructive `Acc[BigUInt, Lt]` proofs. All `Acc` and `Lt` proofs live in `Prop` and are completely erased during code extraction:
+Import `WellFounded.*` to write fuel-free general recursive algorithms (such as Euclidean `gcd`, `divBigUInt`, `modBigUInt`, and `quickSort`) backed by 0-axiom constructive `Acc[BigUInt, Lt]` proofs. All `Acc` and `Lt` proofs live in `Prop` and are completely erased by the compiler:
 
 ```tautic
 import WellFounded.*
@@ -321,7 +321,7 @@ If an algorithm uses a custom measure decrease, supply an explicit `decreasing_b
 For computations whose termination is unknown or unbounded (such as Collatz sequences or event loops), mark a function `partial def`. To preserve logical soundness:
 - A `partial def` cannot return `Prop` (`K030`), and properties cannot be marked `partial`.
 - Total definitions and properties cannot reference any `partial def` (`K031`).
-- `NbE` never unfolds `partial def` during type checking; `#eval` evaluates it with a bounded step limit, and code extraction emits native recursion while recording it under `partialFunctions` in the extraction manifest (rejected when `--total` is passed).
+- `NbE` never unfolds `partial def` during type checking; `#eval` evaluates it with a bounded step limit, and the compiler emits ordinary recursion and lists it under `partialFunctions` in its manifest (rejected when `--total` is passed).
 
 ```tautic
 import WellFounded.*
@@ -356,7 +356,7 @@ partial def collatzSteps(value: BigUInt): BigUInt = {
 
 ## Monadic `do { ... }` Notation
 
-Inside `do { ... }`, `val x <- action` desugars to `bind(action, x => rest)`, `val x = expr` creates a pure local binding, and a standalone expression statement `action` chains via `bind(action, _ => rest)`. Because `do` is contextual (only active before `{`), identifiers named `do` remain valid everywhere else. See [IO_VERIFICATION.md](IO_VERIFICATION.md) for verified IO programs, `HoareIO` invariants, and real-runtime extraction.
+Inside `do { ... }`, `val x <- action` desugars to `bind(action, x => rest)`, `val x = expr` creates a pure local binding, and a standalone expression statement `action` chains via `bind(action, _ => rest)`. Because `do` is contextual (only active before `{`), identifiers named `do` remain valid everywhere else. See [IO_VERIFICATION.md](IO_VERIFICATION.md) for verified IO programs and `HoareIO` invariants.
 
 ## Equational Reasoning (`calc { ... }`) & Tactic-Free Proof Expressions
 

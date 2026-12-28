@@ -7,7 +7,7 @@ import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.extract.Erasure
 
-/** Calls functions of C with `tautic run`, a JAR and a native program. */
+/** Calls functions of C with `tautic run` and a native program. */
 class ForeignSuite extends FunSuite {
   override val munitTimeout: Duration = 5.minutes
 
@@ -59,12 +59,11 @@ class ForeignSuite extends FunSuite {
 
   private def everywhere(dir: Path, name: String): List[(String, (String, String))] = {
     val file = sources.resolve(name)
-    val jar = NativeCompiler.compile(file, paths, dir.resolve("app"), CompileBackend.Jvm).fold(e => fail(e), identity).outputPath
     val native = LlvmCompiler.compile(file, paths, dir.resolve("app"), Erasure.ExtractionOptions(), checks ++ List("-L", dir.toString), false, false)
       .fold(e => fail(e), identity).outputPath
     val cp = System.getProperty("java.class.path")
     List("run" -> execute(dir, jvm ++ Seq("-cp", cp, "tautic.Main", "run", file.toString)*),
-      "jvm" -> execute(dir, jvm ++ Seq("-jar", jar.toString)*), "llvm" -> execute(dir, native.toString))
+      "llvm" -> execute(dir, native.toString))
   }
 
   test("numbers, texts, bytes and pointers cross the border in all ways to run a program")(withLibrary { dir =>

@@ -20,7 +20,12 @@ class LargeNumbersSuite extends FunSuite {
   test("tautic run") {
     val out = new StringBuilder
     val host = RuntimeHost.live(Nil).copy(print = t => out.append(t), printLine = t => out.append(t).append('\n'))
-    Runner.runFile(source, searchPaths, host, strict = true).fold(fail(_), identity)
+    var result: Either[String, Any] = Left("not run")
+    // The command line runs programs with a large stack too.
+    val thread = new Thread(null, () => result = Runner.runFile(source, searchPaths, host, strict = true), "run", 1L << 29)
+    thread.start()
+    thread.join()
+    result.left.foreach(fail(_))
     assertEquals(out.toString.linesIterator.toList, expected)
   }
 
@@ -33,15 +38,6 @@ class LargeNumbersSuite extends FunSuite {
   test("LLVM") {
     assume(LlvmCompiler.clang.isRight, "requires clang")
     compiled(CompileBackend.Llvm)(p => Seq(p.toString))
-  }
-
-  test("C") {
-    assume(NativeCompiler.detectCCompiler().isDefined, "requires a C11 compiler")
-    compiled(CompileBackend.Native)(p => Seq(p.toString))
-  }
-
-  test("JAR") {
-    compiled(CompileBackend.Jvm)(p => Seq("java", "-jar", p.toString))
   }
 
   test("WebAssembly") {

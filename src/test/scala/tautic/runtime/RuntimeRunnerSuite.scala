@@ -3,8 +3,7 @@ package tautic.runtime
 import java.nio.file.{Files, Paths}
 import scala.collection.mutable
 import munit.FunSuite
-import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
+import tautic.backend.{LlvmCompiler, NativeCompiler}
 import tautic.tooling.ProjectTooling
 
 class RuntimeRunnerSuite extends FunSuite {
@@ -85,61 +84,14 @@ class RuntimeRunnerSuite extends FunSuite {
     assertEquals(Files.readString(tmpDir.resolve("note.txt")), "Saved: Tautic Lang")
   }
 
-  test("extracts HelloApp (String + MachineInt + AppIO) to all 5 targets and executes Scala 3 on JVM") {
-    val env = Elaborator
-      .checkFile(Paths.get("examples/HelloApp.taut"), ElabEnv(searchPaths = searchPaths))
-      .fold(d => fail(d.formatHuman()), identity)
-
-    val extracted = Erasure
-      .extract(env, Erasure.ExtractionOptions(moduleName = "ExtractedHelloApp", requireAxiomFree = true, requireTotal = true))
-      .fold(err => fail(err), identity)
-
-    val scalaCode = Scala3Emitter.emit(extracted)
-    val tsCode = TsEmitter.emit(extracted)
-    val jsCode = JsEmitter.emit(extracted)
-    val hsCode = HaskellEmitter.emit(extracted)
-    val mlCode = OCamlEmitter.emit(extracted)
-
-    assert(scalaCode.contains("java.lang.String"))
-    assert(tsCode.contains("string"))
-    assert(jsCode.contains("\"Hello, World!\""))
-    assert(hsCode.contains("P.String"))
-    assert(mlCode.contains("Stdlib.string"))
-
-    // Compile extracted Scala 3 and run on JVM!
-    val driver =
-      s"""$scalaCode
-         |
-         |object HelloAppRunner {
-         |  import ExtractedHelloApp.*
-         |  def main(args: Array[String]): scala.Unit = {
-         |    val r = formatReceipt("Bob", i32(scala.BigInt(500)), i32(scala.BigInt(50)))
-         |    val p = parseBigInt("123") match {
-         |      case Option.Some(n) => n.toString
-         |      case Option.None()  => "none"
-         |    }
-         |    println(s"r=$$r|p=$$p")
-         |  }
-         |}
-         |""".stripMargin
-
-    val tmpDir = Files.createTempDirectory("tautic-extract-helloapp")
-    val srcFile = tmpDir.resolve("ExtractedHelloApp.scala")
-    val outClasses = tmpDir.resolve("classes")
-    Files.createDirectories(outClasses)
-    Files.writeString(srcFile, driver)
-
-    val cp = System.getProperty("java.class.path")
-    val cProc = new ProcessBuilder("java", "-cp", cp, "dotty.tools.dotc.Main", "-classpath", cp, "-d", outClasses.toString, srcFile.toString)
-      .redirectErrorStream(true)
-      .start()
-    val cOut = new String(cProc.getInputStream.readAllBytes())
-    assertEquals(cProc.waitFor(), 0, s"Extracted HelloApp Scala 3 failed to compile:\n$cOut")
-
-    val runCp = s"${outClasses.toString}${java.io.File.pathSeparator}$cp"
-    val rProc = new ProcessBuilder("java", "-cp", runCp, "HelloAppRunner").redirectErrorStream(true).start()
-    val rOut = new String(rProc.getInputStream.readAllBytes()).trim
-    assertEquals(rProc.waitFor(), 0, s"Extracted HelloApp JVM run failed:\n$rOut")
-    assert(rOut.contains("r=Hello, Bob! Total = $550|p=123"), s"Unexpected output: $rOut")
+  test("HelloApp compiles and runs") {
+    assume(LlvmCompiler.clang.isRight, "requires clang")
+    val dir = Files.createTempDirectory("tautic-hello")
+    try {
+      val exe = NativeCompiler.compile(Paths.get("examples/HelloApp.taut"), searchPaths, dir.resolve("hello"), total = true).fold(e => fail(e), _.outputPath)
+      assertEquals(scala.sys.process.Process(Seq(exe.toString, "Bob")).!!.trim, "Hello, Bob! Total = $1320")
+    } finally scala.util.Using.resource(Files.walk(dir)) { files =>
+      files.sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.deleteIfExists(p))
+    }
   }
 }

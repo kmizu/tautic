@@ -7,8 +7,8 @@
 JDK 25 と sbt がある環境で、リポジトリのルートから実行します。
 
 1. `sbt "run check examples/VerifiedQuota.taut --strict --total"` で、証明とモデル検査の結果を確認します。
-2. `sbt "run compile examples/VerifiedQuota.taut --strict --backend jvm -o target/quota.jar"` で実行用 JAR を作ります。
-3. `java -jar target/quota.jar target/quota.txt` を実行し、`Amount?` に `42` と入力します。
+2. `sbt "run compile examples/VerifiedQuota.taut --strict -o target/quota"` で実行ファイルを作ります。
+3. `./target/quota target/quota.txt` を実行し、`Amount?` に `42` と入力します。
 
 `Reserved 42` と表示され、指定先に `42` が残ります。次に `101` を入力すると、範囲外として終了し、前のファイルは更新されません。出力先にディレクトリ `.` を指定して `42` を入力すると、書き込みに失敗した場合も試せます。
 
@@ -20,7 +20,7 @@ JDK 25 と sbt がある環境で、リポジトリのルートから実行し�
 | 操作の前後で何が変わるか | `#model_check step` による幅優先探索 | 調べた遷移では使用量が減らない |
 | OS が失敗を返したらどうなるか | `effWP` で各応答に対する条件を証明 | `saveReservation` の正常な戻り値は不変条件を満たし、失敗時は対象のパスを含むエラーを返す |
 | ファイルや出力に何が残るか | `runEffectWith` による仮想実行 | 書き込みを拒否したとき、古い内容を保持し、成功メッセージを出さない |
-| 実際に同じ入出力になるか | [コンパイル・実行テスト](../../src/test/scala/tautic/backend/CompiledEffectsSuite.scala) | JAR と C 版で、長い入力行、保存、範囲外、書き込み失敗を確認する |
+| 実際に同じ入出力になるか | [コンパイル・実行テスト](../../src/test/scala/tautic/backend/CompiledEffectsSuite.scala) | ネイティブのプログラムで、長い入力行、保存、範囲外、書き込み失敗を確認する |
 
 ### 状態と保存処理を分ける
 
@@ -71,8 +71,8 @@ def saveReservation(path: String, q: Quota, n: BigInt): Quota + (FileSys, Fail)!
 
 回帰テストでは 16 件と 32 件を比較します。上の測定で 256 件まで試した際は、再帰的な評価に備えて JVM のスタックを `-Xss16m` に設定しました。
 
-実行時には `AppIO` と `Eff` の共通操作を同じループで処理します。JVM 版は `@tailrec` で末尾再帰をコンパイラに確認させ、C 版は単項の継続を呼ぶときに引数配列のヒープ確保を省きます。C 版では、副作用の実行直前と `foldLines` の各行の処理前に、必要に応じてメモリを回収します。現在の処理、引数、累積値からたどれるクロージャ、部分適用の引数、文字列、多倍長整数を残します。長い純粋計算の途中では回収しません。数値と文字列の仕様は[実行系のリファレンス](NATIVE_AND_MODEL_CHECKING.md)、実測値は[ロードマップ](../../ROADMAP.md)にまとめました。
+実行時には `AppIO` と `Eff` の共通操作を同じループで処理します。ネイティブのプログラムは GC を使わず、使い終わった値をその場で解放します。数値と文字列の仕様は[実行系のリファレンス](NATIVE_AND_MODEL_CHECKING.md)、実測値は[ロードマップ](../../ROADMAP.md)にまとめました。
 
-新しい副作用を追加するときは、まず応答の型と失敗の表現を決めます。次に `Eff` の構築子、`bind`、`liftEffWith`、`handleFail`、`effWP`、仮想実行を拡張し、二つの一般定理に対応する場合を追加します。最後に実行系と両バックエンドに操作を実装し、同じ入力で成功時と失敗時の振る舞いを比べます。
+新しい副作用を追加するときは、まず応答の型と失敗の表現を決めます。次に `Eff` の構築子、`bind`、`liftEffWith`、`handleFail`、`effWP`、仮想実行を拡張し、二つの一般定理に対応する場合を追加します。最後にインタープリタと LLVM の実行時ライブラリに操作を実装し、同じ入力で成功時と失敗時の振る舞いを比べます。
 
 遷移の反例の読み方と探索範囲は[モデル検査のリファレンス](NATIVE_AND_MODEL_CHECKING.md)にまとめています。

@@ -3,7 +3,7 @@ package tautic.practical
 import java.nio.file.Paths
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, HaskellEmitter, JsEmitter, OCamlEmitter, Scala3Emitter, TsEmitter}
+import tautic.extract.{Erased, Erasure}
 import tautic.runtime.{Runner, RuntimeHost}
 
 class PracticalVerifSuite extends FunSuite {
@@ -151,7 +151,7 @@ class PracticalVerifSuite extends FunSuite {
     )
   }
 
-  test("VerifiedPayroll runs cleanly via Runner and extracts cleanly to all 5 targets") {
+  test("VerifiedPayroll runs cleanly via Runner and erases its proofs") {
     val path = Paths.get("examples/VerifiedPayroll.taut")
     val env = Elaborator.checkFile(path, ElabEnv(searchPaths = searchPaths)).fold(
       diag => fail(diag.formatHuman()),
@@ -174,23 +174,12 @@ class PracticalVerifSuite extends FunSuite {
     assert(runRes.isRight, s"Runner failed: $runRes")
     assertEquals(lines.result().mkString("\n").trim, "[TauticCorp] treasury=3500, paid=6500, processed=2, skipped=2")
 
-    // Extract to all 5 targets with 0-byte invariant erasure
+    // 0-byte invariant erasure
     val module = Erasure
       .extract(env, Erasure.ExtractionOptions("VerifiedPayroll", requireAxiomFree = true, requireTotal = true))
       .fold(err => fail(err), identity)
-    val scalaCode = Scala3Emitter.emit(module)
-    val tsCode = TsEmitter.emit(module)
-    val jsCode = JsEmitter.emit(module)
-    val hsCode = HaskellEmitter.emit(module)
-    val mlCode = OCamlEmitter.emit(module)
 
-    assert(scalaCode.contains("def processEntry"))
-    assert(tsCode.contains("export function processEntry"))
-    assert(jsCode.contains("export function processEntry"))
-    assert(hsCode.contains("processEntry ::"))
-    assert(mlCode.contains("let processEntry"))
-    for (code <- List(scalaCode, tsCode, jsCode, hsCode, mlCode)) {
-      assert(!code.contains("payrollBatchSafe"), "Prop proof payrollBatchSafe must be erased to 0 bytes")
-    }
+    assert(Erased.names(module).contains("processEntry"))
+    assert(!Erased.text(module).contains("payrollBatchSafe"), "Prop proof payrollBatchSafe must be erased to 0 bytes")
   }
 }

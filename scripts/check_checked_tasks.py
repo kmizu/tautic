@@ -33,5 +33,4 @@ if __name__ == "__main__":
     native = root / "target" / ("stage18.exe" if windows else "stage18")
     example = root / "examples" / "CheckedCopies.taut"
     check("native", [str(native)])
-    check("jvm", ["java", "-jar", str(root / "target" / "stage18.jar")])
     check("interpreter", [str(cli), "run", str(example), "--strict", "--"])

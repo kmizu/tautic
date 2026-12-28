@@ -135,7 +135,7 @@ enum Vec[Element](size: BigUInt): Type {
   case Cons(tailSize: BigUInt, head: Element, tail: Vec[Element](tailSize)): Vec[Element](BigUInt.Succ(tailSize))
 }
 
-// 命題は Prop に属し、コード抽出時に完全に消去される
+// 命題は Prop に属し、コンパイル時に完全に消去される
 enum Le(lower: BigUInt, upper: BigUInt): Prop {
   case Refl(value: BigUInt): Le(value, value)
   case Step(lower: BigUInt, upper: BigUInt, prev: Le(lower, upper)): Le(lower, BigUInt.Succ(upper))
@@ -213,7 +213,7 @@ property sameLists(left: Type, right: Type, same: left === right): List[left] ==
 - `trait` も同じように使える。`Monoid[List[A]]` の `given` は、型のリストもつなげる。
 - `enum`、`case class`、`trait` は、フィールドが収まる最も低い宇宙に属する。`: Type1` のように明示することもできる。
 
-`List^1[BigInt]` と `List[BigInt]` は別の型になる。そのため、`f[A, B](xs: List[A], y: B)` に `List[BigInt]` と、`y` として型を同時に渡すことはできない。公理は、宣言した宇宙でだけ成り立つ。角括弧に入れない型引数に、後の引数の型が依存する関数は、Scala、JVM、Haskell、OCaml、TypeScript の出力では使えない。例は [Universes.taut](../../examples/Universes.taut)。
+`List^1[BigInt]` と `List[BigInt]` は別の型になる。そのため、`f[A, B](xs: List[A], y: B)` に `List[BigInt]` と、`y` として型を同時に渡すことはできない。公理は、宣言した宇宙でだけ成り立つ。例は [Universes.taut](../../examples/Universes.taut)。
 
 ### 再帰関数（`def`）と性質（`property` / `spec`）
 
@@ -302,7 +302,7 @@ object Folders {
 
 ### 整礎再帰（`termination_by` / `decreasing_by`）
 
-`import WellFounded.*` を読み込むと、構成的到達可能性述語 `Acc[BigUInt, Lt]`（公理 0）に基づく整礎再帰を記述できます。`fuel: BigUInt` を引き回すことなくユークリッドの互除法 `gcd`、除算 `divBigUInt`、剰余 `modBigUInt`、クイックソート `quickSort` 等を自然に定義でき、`Acc` と `Lt` の証明項はコード抽出時に完全に消去されます。
+`import WellFounded.*` を読み込むと、構成的到達可能性述語 `Acc[BigUInt, Lt]`（公理 0）に基づく整礎再帰を記述できます。`fuel: BigUInt` を引き回すことなくユークリッドの互除法 `gcd`、除算 `divBigUInt`、剰余 `modBigUInt`、クイックソート `quickSort` 等を自然に定義でき、`Acc` と `Lt` の証明項はコンパイル時に完全に消去されます。
 
 ```tautic
 import WellFounded.*
@@ -329,7 +329,7 @@ def sortDemo(items: List[BigUInt]): List[BigUInt] = {
 
 - `partial def` は `Prop` 型を返せません（`K030`）。`property` / `spec` も `partial` にできません。
 - 全関数（通常の `def`）および性質（`property`）から `partial def` を参照できません（`K031`）。
-- 型検査中の NbE は `partial def` を展開しません。`#eval` ではステップ上限付きで評価され、コード抽出では通常の再帰関数として出力しつつ `ExtractionManifest` の `partialFunctions` に明記されます（`--total` 指定時は拒否）。
+- 型検査中の NbE は `partial def` を展開しません。`#eval` ではステップ上限付きで評価され、コンパイルでは通常の再帰関数として出力しつつ `ExtractionManifest` の `partialFunctions` に明記されます（`--total` 指定時は拒否）。
 
 ```tautic
 import WellFounded.*
@@ -365,7 +365,7 @@ partial def collatzSteps(value: BigUInt): BigUInt = {
 
 ## モナディックな `do { ... }` 構文
 
-`do { ... }` の内部では、`val x <- action` が `bind(action, x => rest)` へ、`val x = expr` が純粋なローカル束縛へ、単独の式文 `action` が `bind(action, _ => rest)` へ脱糖されます。`do` は `{` の直前でのみ有効な文脈キーワードのため、それ以外の場所では識別子 `do` もそのまま使えます。検証済み IO プログラム・`HoareIO` 不変条件・実ランタイム抽出の詳細は [IO_VERIFICATION.md](IO_VERIFICATION.md) を参照してください。
+`do { ... }` の内部では、`val x <- action` が `bind(action, x => rest)` へ、`val x = expr` が純粋なローカル束縛へ、単独の式文 `action` が `bind(action, _ => rest)` へ脱糖されます。`do` は `{` の直前でのみ有効な文脈キーワードのため、それ以外の場所では識別子 `do` もそのまま使えます。検証済み IO プログラム・`HoareIO` 不変条件の詳細は [IO_VERIFICATION.md](IO_VERIFICATION.md) を参照してください。
 
 ## 等式推論（`calc { ... }`）とタクティク不要の証明式
 

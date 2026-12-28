@@ -142,7 +142,7 @@ property addZeroRightWithTactics(value: BigUInt): value + 0 === value = by {
 
 `stdlib/Vec.taut` の `vecHead` は、長さが `BigUInt.Succ(n)`（1 以上）であることを型に持つため、空ベクタ `Vec.Nil` の分岐が到達不能であることがコンパイル時に証明されます。呼び出し側で `Option` を剥がしたり、実行時例外を想定したりする必要がなくなります。
 
-### 3.4 実行時オーバーヘッド 0 の本番コード抽出（`Subset` と `Prop` 消去）
+### 3.4 実行時オーバーヘッド 0 の本番コード（`Subset` と `Prop` 消去）
 
 `stdlib/Sorting.taut` の `sortVerified` は、結果リストと「整列済みかつ元の要素の並び替えであることの証明」を `Subset` に入れて返します。
 
@@ -152,10 +152,10 @@ def sortVerified(items: List[BigUInt]):
   Subset[List[BigUInt], (output: List[BigUInt]) => IsSortedPermutation(items, output)]
 ```
 
-しかし Scala 3 / TypeScript / JavaScript / Haskell / OCaml へ抽出すると、`Prop` に属する証明項と性質は**すべて 0 バイトに消去**され、実行時コードには純粋なアルゴリズムだけが残ります。
+しかしコンパイルすると、`Prop` に属する証明項と性質は**すべて 0 バイトに消去**され、実行時コードには純粋なアルゴリズムだけが残ります。
 
 ```scala
-// 抽出後の Scala 3 コード（証明フィールドは完全に消去される）
+// 消去後に残るもの（証明フィールドは完全に消去される）
 enum Subset[Domain] {
   case Mk(value: Domain)
 }
@@ -173,13 +173,13 @@ def sortVerified(items: List[BigUInt]): Subset[List[BigUInt]] = {
 
 実務的な開発では、関数の役割に応じて 3 段階の書き方を使い分けられます。
 
-| 書き方 | 向いているコード | 停止性保証 | 性質からの参照 | 抽出 |
+| 書き方 | 向いているコード | 停止性保証 | 性質からの参照 | コンパイル後 |
 |---|---|---|---|---|
 | 通常の `def`（構造的再帰 / `mutual`） | データ構造操作・ビジネスロジックの中核 | あり（自動検査） | 可能 | 通常の関数 |
-| `def ... termination_by { ... }` | `divBigUInt`・`gcd`・`quickSort` 等のアルゴリズム | あり（`Acc` で検証・抽出時消去） | 可能 | 通常の関数（`Acc` 消去） |
+| `def ... termination_by { ... }` | `divBigUInt`・`gcd`・`quickSort` 等のアルゴリズム | あり（`Acc` で検証・コンパイル時に消去） | 可能 | 通常の関数（`Acc` 消去） |
 | `partial def` | 停止性が未知・無界な処理、アプリ境界の処理 | なし（型・網羅性のみ検査） | 不可（`K031` で隔離） | 通常の関数（マニフェストに明記） |
 
-まずはコアとなるアルゴリズムやデータ構造だけを通常の `def`（または `termination_by`）で書いて必要な性質を証明し、周辺の入出力や無界ループは `partial def` や抽出先の Scala 3 / TypeScript 側に置くのが現実的な設計です。
+まずはコアとなるアルゴリズムやデータ構造だけを通常の `def`（または `termination_by`）で書いて必要な性質を証明し、周辺の入出力や無界ループは `partial def` に置くのが現実的な設計です。
 
 ---
 

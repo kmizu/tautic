@@ -51,7 +51,7 @@ def logBanner(title: String): Eff[Console, Unit] = {
 // def illegalWrite: Bool + Console! = { writeFile[Console]("secret.txt", "nope") }
 ```
 
-All `HasEff` and `SubRow` proofs live in `Prop` and are **completely erased to 0 bytes** during 5-language code extraction.
+All `HasEff` and `SubRow` proofs live in `Prop` and are **completely erased to 0 bytes** in the compiled program.
 
 ---
 
@@ -124,12 +124,12 @@ These proofs cover Tautic's effect tree and simulation. Actual writes can fail p
 The [checkpoint example](../examples/VerifiedCheckpoint.taut) uses an explicit `reset` to create or overwrite a checkpoint. Use a dedicated path. Omit `reset` to advance one stage, up to stage 8. An unreadable or invalid checkpoint stops the program before publication.
 
 ```bash
-./bin/tautic compile examples/VerifiedCheckpoint.taut --backend jvm --strict -o target/checkpoint.jar
-java -jar target/checkpoint.jar target/demo.stage reset
-java -jar target/checkpoint.jar target/demo.stage
+./bin/tautic compile examples/VerifiedCheckpoint.taut --strict -o target/checkpoint
+./target/checkpoint target/demo.stage reset
+./target/checkpoint target/demo.stage
 ```
 
-Use a trusted, existing local directory and a single writer. The host uses JVM `ATOMIC_MOVE`, Windows `MoveFileExA` or POSIX `rename`. Replacement changes file identity and may change permissions. It does not provide power-loss durability or coordinate concurrent writers. Abnormal termination can leave temporary files behind.
+Use a trusted, existing local directory and a single writer. `tautic run` uses `ATOMIC_MOVE` of Java, and native programs `MoveFileEx` on Windows or `rename` elsewhere. Replacement changes file identity and may change permissions. It does not provide power-loss durability or coordinate concurrent writers. Abnormal termination can leave temporary files behind.
 
 Simulation uses `canWrite` for the replacement decision. `replaceRejected` proves that denial leaves the simulated world unchanged. Custom `RuntimeHost` implementations must explicitly supply `replaceFile`, which otherwise returns false.
 
@@ -186,7 +186,7 @@ partial def main: AppIO[Unit] = {
 
 A loop without a known end needs no `partial def` if it uses `loopIO(state, step)`. `step` gets the state and returns an action with `Option.Some(next)` to go on, or `Option.None` to stop. The loop ends after at most 2^62 steps, so `--total` accepts it, and no program lives long enough to reach that limit. For `AppIO`, `loopUntil(state, step)` also gives back the last state. Its `step` returns `LoopStep.Again(next)` or `LoopStep.Done(last)`.
 
-They work in `tautic run`, LLVM output and JARs. `tautic compile` refuses a program that uses them with `--backend native`, `c` or `wasm`. In proofs, `effWP` covers every possible reply. `runEffect` knows no environment variables, clock or directories. Use [a simulated computer](#simulating-a-whole-computer) for programs that need them.
+They work in `tautic run` and native programs. `tautic compile` refuses a program that uses them with `--backend wasm`. In proofs, `effWP` covers every possible reply. `runEffect` knows no environment variables, clock or directories. Use [a simulated computer](#simulating-a-whole-computer) for programs that need them.
 
 Functions of C libraries are operations too. See [Calling C functions](C_FUNCTIONS.md).
 
@@ -262,7 +262,7 @@ def main: AppIO[Unit] = {
 - No shell takes part. A space, a quotation mark or a `*` in an argument has no special meaning, so text from a user cannot become another command. For a pipe, run the shell: `command("sh", ["-c", "ls | wc -l"])`.
 - A failure is one of `not found`, `denied`, `no directory`, `timeout`, `invalid`, `unavailable` and `failed`. [Command.taut](../stdlib/Command.taut) explains them.
 - On Windows, `.bat` and `.cmd` files are `invalid`, because `cmd.exe` would read their arguments as commands.
-- `tautic run`, LLVM output and JARs support this.
+- `tautic run` and native programs support this.
 
 [ReleaseCheck](../examples/ReleaseCheck.taut) is a script with proofs about the commands that it runs in simulated computers.
 
@@ -325,7 +325,7 @@ Programs use the TLS of the system, so its updates also protect them. TLS 1.2 is
 | LLVM on Linux | OpenSSL 3 or 1.1, which most systems have. Without it, the result is `unavailable`. | Those of OpenSSL |
 | LLVM on macOS | Secure Transport, up to TLS 1.2 | Those of the system |
 | LLVM on Windows | Schannel | Those of the system |
-| JAR and `tautic run` | Java | Those of Java |
+| `tautic run` | Java | Those of Java |
 
 A server calls `netServeTls` once, after `netListen`:
 

@@ -6,14 +6,14 @@ import tautic.kernel.{NbE, Value}
 /** Definitions of the standard library that a running program computes with Java. The tests compare
   * them with the definitions, and checking a proof always uses the definitions. */
 object FastDefinitions {
-  private final case class Fast(function: String, compute: (List[Array[Byte]], Option[BigInt]) => Array[Byte])
+  private final case class Fast(compute: (List[Array[Byte]], Option[BigInt]) => Array[Byte])
 
   /** The functions of Hash.taut that take lists of bytes, and perhaps a number after them. */
   private val hash: Map[String, Fast] = Map(
-    "sha256" -> Fast("sha256", (bytes, _) => Digests.sha256(bytes.head)),
-    "hmacSha256" -> Fast("hmac", (bytes, _) => Digests.hmac(bytes(0), bytes(1))),
-    "pbkdf2Sha256" -> Fast("pbkdf2", (bytes, rounds) => Digests.pbkdf2(bytes(0), bytes(1), rounds.get.bigInteger)),
-    "pbkdf2More" -> Fast("pbkdf2More", (bytes, rounds) => Digests.pbkdf2More(bytes(0), bytes(1), rounds.get.bigInteger)))
+    "sha256" -> Fast((bytes, _) => Digests.sha256(bytes.head)),
+    "hmacSha256" -> Fast((bytes, _) => Digests.hmac(bytes(0), bytes(1))),
+    "pbkdf2Sha256" -> Fast((bytes, rounds) => Digests.pbkdf2(bytes(0), bytes(1), rounds.get.bigInteger)),
+    "pbkdf2More" -> Fast((bytes, rounds) => Digests.pbkdf2More(bytes(0), bytes(1), rounds.get.bigInteger)))
 
   /** A program can have its own functions with these names. */
   private def applies(env: ElabEnv, name: String): Boolean =
@@ -26,9 +26,8 @@ object FastDefinitions {
       Option.when(lists.forall(_.isDefined))(list(fast.compute(lists.flatten, number)))
     }
 
-  /** For generated Scala code: the name of the method in `Digests` for each definition. */
-  def methods(env: ElabEnv): Map[String, String] =
-    for ((name, fast) <- hash if applies(env, name)) yield name -> fast.function
+  /** The definitions that native code may replace with functions of its runtime. */
+  def names(env: ElabEnv): Set[String] = hash.keySet.filter(applies(env, _))
 
   private def bytes(list: Value): Option[Array[Byte]] = {
     val out = new java.io.ByteArrayOutputStream()

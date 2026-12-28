@@ -33,7 +33,7 @@ req.path match {
 Because `handle` is pure and total:
 1. **`tautic serve-web`** runs it directly as a live HTTP server (`GET`/`POST`/`PUT`/`DELETE`, HTML & JSON responses, synchronized state updates).
 2. **`stdlib/Temporal.taut`** reasons about every possible execution trace `runTrace(app, app.init, reqs)` and every response sequence `runResponses(app, app.init, reqs)`.
-3. **5-language extraction** compiles the exact same verified handler to Scala 3, TypeScript, JavaScript, Haskell, or OCaml with all proofs erased to 0 bytes.
+3. **`tautic compile`** builds programs from the same verified handler, with all proofs erased to 0 bytes.
 
 ---
 
@@ -101,10 +101,8 @@ app=examples/VerifiedBookingApp.taut
 args=(hold:1:1 hold:2:2 confirm:1:3 confirm:1:3 cancel:1:4 confirm:1:3 snapshot)
 bash bin/tautic check "$app" --strict --total
 bash bin/tautic run "$app" --strict -- "${args[@]}"
-bash bin/tautic compile "$app" --backend native --strict -o target/booking
+bash bin/tautic compile "$app" --strict -o target/booking
 ./target/booking "${args[@]}"
-bash bin/tautic compile "$app" --backend jvm --strict -o target/booking.jar
-java -jar target/booking.jar "${args[@]}"
 ```
 
 Each command prints three tab-separated fields containing the HTTP status, original response JSON and current state JSON with this step's event. The first confirmation charges 5,000. The cancellation refunds 4,000. The final retry returns the original 201 response with a balance of 95,000. The current balance remains 99,000 and the event is `none`. The optional `snapshot` argument prints all seat updates and stored receipts as JSON, newest first.
@@ -127,4 +125,4 @@ All four POST operations (`hold`, `confirm`, `release`, `cancel`) now require th
 
 [Replay proofs](../examples/BookingReplay.taut) cover any intervening list of commands. [Accounting proofs](../examples/BookingAccounting.taut) establish nonnegative totals, 50 seats and 100,000 in funds. [Payment proofs](../examples/BookingPayments.taut) relate each balance change to its event and prove `0 ≤ refunds ≤ charges ≤ 1` for each booking ID and every finite command sequence. The HTTP proofs cover the pure handler's states and status codes. Host errors, external payment processing, persistence and multi-process execution are outside this model. A proof relating the aggregate counters to a recount of the latest status of every ID remains open.
 
-Run `sbt "testOnly tautic.backend.BookingParitySuite"` to compare 70 commands and the final snapshot across the reference runner, HTTP, native C and a standalone JAR. The suite also verifies that bypassing receipts breaks the proof. The demo keeps the full history in memory for the lifetime of one process and lookup takes linear time. Use `/api/snapshot` for local diagnostics only.
+Run `sbt "testOnly tautic.backend.BookingParitySuite"` to compare 70 commands and the final snapshot across the reference runner, HTTP and the native program. The suite also verifies that bypassing receipts breaks the proof. The demo keeps the full history in memory for the lifetime of one process and lookup takes linear time. Use `/api/snapshot` for local diagnostics only.

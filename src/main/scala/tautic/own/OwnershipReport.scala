@@ -40,7 +40,7 @@ object OwnershipReport {
     Erasure.extract(checked, options).left.map(m => List(Diagnostic(Diagnostic.Severity.Error, "E120", m, Span.synthetic)))
       .map(m => IntegerNumbers.lower(checked, TraitValues.share(m, checked.traits, positions)))
       .map(module => Analysis(module, new OwnershipCheck(module, fileOf(_, sites), Some(positions), contracts(sources)),
-        positions, sites, sources, tautic.runtime.FastDefinitions.methods(checked).keySet))
+        positions, sites, sources, tautic.runtime.FastDefinitions.names(checked)))
 
   /** Checks the program made of `path` and its imports. Fails if the file has ordinary errors. */
   def of(path: Path, searchPaths: List[Path]): Either[List[Diagnostic], OwnershipReport] =
