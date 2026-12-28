@@ -1,8 +1,18 @@
-import { install, check, info, compile, installLibrary } from './compiler.mjs';
-import { library } from './library.mjs';
+import { start as startCompiler, install, check, info, compile, installLibrary } from './compiler.mjs';
 import { load, run, display } from './wasm.mjs';
 
-installLibrary(...library);
+async function fetchFile(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(url + ': ' + response.status);
+  return response;
+}
+// Messages can arrive before this is done.
+const compiler = Promise.all([
+  fetchFile('./compiler.wasm').then(startCompiler),
+  fetchFile('./library.image')
+    .then((r) => r.arrayBuffer())
+    .then((b) => installLibrary(new Uint8Array(b))),
+]);
 let revision = -1;
 let report;
 let sources;
@@ -11,6 +21,7 @@ self.onmessage = async ({ data: message }) => {
   const { type, id } = message;
   const send = (payload) => postMessage({ type, id, ...payload });
   try {
+    await compiler;
     if (type === 'init') {
       sources = message.files;
       install(sources);

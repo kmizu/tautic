@@ -458,6 +458,7 @@ function boot(paused = false) {
       }
       return;
     }
+    if (m.type === 'init') return worker.onerror({ message: m.error });
     if (m.type === 'check') {
       checking = false;
       if (queued && queued.id === revision) {

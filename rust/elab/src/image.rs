@@ -214,6 +214,11 @@ impl Library {
         library.numbers = library.modules.iter().enumerate().map(|(i, m)| (m.name.clone(), i)).collect();
         Some(library)
     }
+
+    /// Whether `path` is as it was when the image was made. None if nothing has asked for it.
+    pub fn is_used(&self, path: &Path) -> Option<bool> {
+        self.current.get(path).copied()
+    }
 }
 
 /// The list of modules, which is the last part.
@@ -324,10 +329,10 @@ impl Elab {
         current
     }
 
-    /// The file at `path`, unless an editor has other text for it.
+    /// The file at `path`, with the text of an editor if there is one.
     fn library_file(&mut self, path: &Path) -> Option<crate::FileId> {
         let mut loader = std::mem::take(&mut self.files.loader);
-        let file = if loader.overrides.contains_key(path) { None } else { self.reading(|s| loader.file(s, path).ok()).map(|f| f.0) };
+        let file = self.reading(|s| loader.file(s, path).ok()).map(|f| f.0);
         self.files.loader = loader;
         file
     }

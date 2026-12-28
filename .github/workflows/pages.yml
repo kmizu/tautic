@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   # Build and test the site without deploying it.
   pull_request:
-    paths: ['src/main/**', 'stdlib/**', 'web/**', 'scripts/**', '.github/workflows/pages.yml']
+    paths: ['rust/**', 'src/main/resources/tautic/wasm.mjs', 'stdlib/**', 'examples/**', 'web/**', 'scripts/**', '.github/workflows/pages.yml']
 
 permissions:
   contents: read
@@ -23,12 +23,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "25"
-          cache: sbt
-      - uses: sbt/setup-sbt@v1
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -37,11 +31,11 @@ jobs:
       - name: Build and test the browser kernel and WebAssembly playground
         working-directory: web
         run: |
-          export SBT_OPTS="-Dsbt.override.build.repos=true -Dsbt.repository.config=$GITHUB_WORKSPACE/release/repositories"
-          sbt -batch fastLinkJS
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
           npm ci --ignore-scripts
           npm run build
-          npm test
+          node test.mjs --all
           cp -R target/site ../docs/playground
       - name: Build the fonts of the documentation site
         working-directory: scripts/docs-fonts

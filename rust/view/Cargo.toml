@@ -1,0 +1,10 @@
+[package]
+name = "tautic-view"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[dependencies]
+tautic-elab = { path = "../elab" }
+tautic-syntax = { path = "../syntax" }

@@ -8,17 +8,15 @@ mod completion;
 mod definitions;
 mod document;
 mod findings;
-mod info;
 mod modules;
 mod ownership;
-mod places;
 mod probe;
 mod signature;
 mod templates;
 mod view;
 mod workspace;
 
-pub use info::{goal_json, moves_json};
+pub use tautic_view::info::{goal_json, moves_json};
 pub use templates::guide_json;
 pub use view::ProofView;
 
@@ -34,6 +32,7 @@ use findings::Findings;
 use modules::{Headers, Modules};
 use ownership::Settings;
 use places::{Loc, cursor, name_of, offset, path_of, position, uri_of};
+use tautic_view::{info, places};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{BufRead, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};

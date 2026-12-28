@@ -9,6 +9,8 @@ Tautic's compiler is being rewritten in Rust, one part after the other. The comp
 - `cli` is the `tautic` command: arguments, output, exit codes, projects, packages and the formatter. It also has the
   language server (`lsp`), the MCP server (`mcp`), runs programs (`run`) and their scenarios (`test`),
   and has the sessions for tools and people (`serve`, `repl`, `synth`, `watch`) and the web pages (`serve-web`, `serve-machine`, `studio`).
+- `view` has what people see of a check: errors, goals and proofs in words. The command and the playground use it.
+- `web` is the compiler of the [playground](../web/README.md) as a WebAssembly module.
 - `runtime` is the C runtime of native programs, for programs that `run` starts. Building it needs a C compiler, and on Windows clang.
 - `extracted` has the types for a program without its proofs. `erase` makes it, and `backend` reads it.
 - `erase` leaves out proofs and types, like `src/main/scala/tautic/extract`.
