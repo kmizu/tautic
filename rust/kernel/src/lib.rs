@@ -4,9 +4,9 @@
 //! The layout differs. Terms and values are fixed-size records in arrays and refer to each other by
 //! 32-bit numbers. Equal terms have equal numbers. Values belong to one question and are dropped with it.
 
-mod check;
+pub mod check;
 pub mod env;
-mod eval;
+pub mod eval;
 mod farkas;
 mod positivity;
 mod termination;
@@ -23,16 +23,16 @@ pub struct Error {
     pub message: String,
 }
 
-pub(crate) type Res<T> = Result<T, Error>;
+pub type Res<T> = Result<T, Error>;
 
 #[cold]
-pub(crate) fn fail<T>(code: &'static str, message: impl Into<String>) -> Res<T> {
+pub fn fail<T>(code: &'static str, message: impl Into<String>) -> Res<T> {
     Err(Error { code, message: message.into() })
 }
 
 /// Names that a rule of the kernel mentions.
 #[derive(Clone, Copy)]
-pub(crate) struct Known {
+pub struct Known {
     pub bool_: Name,
     pub true_: Name,
     pub false_: Name,
@@ -46,8 +46,8 @@ pub struct Kernel {
     pub names: Names,
     pub terms: Terms,
     pub env: Env,
-    pub(crate) known: Known,
-    pub(crate) heap: eval::Heap,
+    pub known: Known,
+    pub heap: eval::Heap,
     pub(crate) guard: termination::Guard,
 }
 
@@ -57,14 +57,19 @@ const STACK: usize = 1 << 30;
 /// Run `f` with a kernel on a stack that is large enough for deep terms.
 /// A term that is too deep even for this stack is refused, like one that takes too many steps.
 pub fn with_stack<T: Send>(f: impl FnOnce(&mut Kernel) -> T + Send) -> T {
-    with_stack_of(STACK, f)
+    with_stack_of(STACK, |names| f(&mut Kernel::new(names, STACK)))
 }
 
-fn with_stack_of<T: Send>(size: usize, f: impl FnOnce(&mut Kernel) -> T + Send) -> T {
+/// Run `f` on such a stack. It makes its own kernel, with [`Kernel::on_stack`].
+pub fn on_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    with_stack_of(STACK, |_| f())
+}
+
+fn with_stack_of<T: Send>(size: usize, f: impl FnOnce(Names) -> T + Send) -> T {
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(size)
-            .spawn_scoped(s, || f(&mut Kernel::new(size - (4 << 20))))
+            .spawn_scoped(s, || f(Names::default()))
             .expect("a thread for the kernel")
             .join()
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
@@ -72,9 +77,13 @@ fn with_stack_of<T: Send>(size: usize, f: impl FnOnce(&mut Kernel) -> T + Send) 
 }
 
 impl Kernel {
-    /// `stack` is how much stack the current thread still has.
-    fn new(stack: usize) -> Kernel {
-        let mut names = Names::default();
+    /// A kernel for the function given to [`on_stack`]. Its names go on after `names`.
+    pub fn on_stack(names: Names) -> Kernel {
+        Kernel::new(names, STACK)
+    }
+
+    /// `stack` is the size of the current thread's stack, of which almost nothing is used yet.
+    fn new(mut names: Names, stack: usize) -> Kernel {
         let known = Known {
             bool_: names.id("Bool"),
             true_: names.id("True"),
@@ -89,7 +98,7 @@ impl Kernel {
             terms: Terms::default(),
             env: Env::default(),
             known,
-            heap: eval::Heap::new(eval::stack_position().saturating_sub(stack)),
+            heap: eval::Heap::new(eval::stack_position().saturating_sub(stack - (4 << 20))),
             guard: Default::default(),
         }
     }
@@ -117,9 +126,33 @@ mod tests {
     }
 
     #[test]
+    fn normal_forms_keep_names() {
+        with_stack(|k| {
+            let (_, ty, zero, _) = numbers(k);
+            let [x, y, add] = ["x", "y", "add"].map(|s| k.names.id(s));
+            let v = k.terms.var(0);
+            // (x => (y => y))(Zero), next to the same function with another name.
+            let inner = k.terms.lam(ty, v);
+            let (named, other) = (k.terms.named(inner, y), k.terms.named(inner, x));
+            let outer = k.terms.lam(ty, named);
+            let t = k.terms.app(outer, zero);
+            let normal = k.normalize(&[], t).unwrap();
+            assert_eq!((normal, k.terms.name(normal)), (named, Some(y)));
+            assert!(named != other && k.terms.same(named, other) && k.terms.plain(other) == inner);
+            // A recursive function that waits for a variable is still called `add`.
+            let f = k.terms.pi(ty, ty);
+            let fix = k.terms.fix(0, f, inner);
+            let fix = k.terms.named(fix, add);
+            let normal = k.normalize(&[], fix).unwrap();
+            assert_eq!(k.terms.name(normal), Some(add));
+        });
+    }
+
+    #[test]
     fn deep_terms_are_checked_or_refused() {
         let answer = |size, depth| {
-            with_stack_of(size, |k| {
+            with_stack_of(size, |names| {
+                let k = &mut Kernel::new(names, size);
                 let (_, ty, zero, succ) = numbers(k);
                 let t = number(k, zero, succ, depth);
                 k.check_term(&[], t, ty).and_then(|()| k.normalize(&[], t)).map(|n| n == t).map_err(|e| e.code)

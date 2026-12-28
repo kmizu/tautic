@@ -7,19 +7,19 @@ use crate::{Kernel, Res, fail};
 use num_bigint::{BigInt, Sign};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Val(pub u32);
+pub struct Val(pub u32);
 
 /// The values of the variables, the innermost first. 0 is the empty scope.
-pub(crate) type Scope = u32;
+pub type Scope = u32;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
-pub(crate) enum V {
+pub enum V {
     /// `a` is the level.
     Sort,
-    /// Domain `a`, and codomain `c` in scope `b`.
+    /// Domain `a`. The type is the term `c`, whose codomain is in scope `b`.
     Pi,
-    /// Domain `a`, and body `c` in scope `b`.
+    /// Domain `a`. The function is the term `c`, whose body is in scope `b`.
     Lam,
     /// Type `a` with `len` arguments from `c`.
     Ind,
@@ -51,7 +51,7 @@ pub(crate) enum V {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Cell {
+pub struct Cell {
     pub tag: V,
     /// Whether the value is known to be data without variables.
     ground: bool,
@@ -67,7 +67,10 @@ const STEPS: u32 = 2_000_000;
 /// How many values one question may use. They take 16 bytes each.
 const MAX_VALUES: usize = 1 << 27;
 
-pub(crate) struct Heap {
+/// How many values the elaborator keeps from one question to the next.
+const KEEP: usize = 1 << 18;
+
+pub struct Heap {
     cells: Vec<Cell>,
     /// Arguments of constructors and operations, and eliminators of neutral values.
     args: Vec<u32>,
@@ -79,13 +82,15 @@ pub(crate) struct Heap {
     closed: Vec<(u32, Val)>,
     pub types: Vec<(u32, Val)>,
     question: u32,
+    /// The version of the declarations for which the values hold.
+    version: u64,
     pub steps: u32,
     stack_end: usize,
 }
 
 /// An address in the current stack frame. Stacks grow towards smaller addresses.
 #[inline]
-pub(crate) fn stack_position() -> usize {
+pub fn stack_position() -> usize {
     let here = 0u8;
     std::hint::black_box(&here) as *const u8 as usize
 }
@@ -101,6 +106,7 @@ impl Heap {
             closed: vec![],
             types: vec![],
             question: 0,
+            version: 0,
             steps: STEPS,
             stack_end,
         }
@@ -114,6 +120,22 @@ impl Heap {
         self.stack.clear();
         self.steps = STEPS;
         self.question += 1;
+        self.version = 0;
+    }
+
+    /// Forget all values if they are about other declarations, or too many.
+    pub fn reset_if(&mut self, version: u64) {
+        if self.version != version || self.cells.len() > KEEP {
+            self.reset();
+            self.version = version;
+        }
+        self.stack.clear();
+        self.steps = STEPS;
+    }
+
+    /// A number that changes when all values are forgotten.
+    pub fn question(&self) -> u32 {
+        self.question
     }
 
     #[inline]
@@ -235,7 +257,7 @@ fn is_neutral(tag: V) -> bool {
 impl Kernel {
     /// Count a step, and stop when there are too many or the stack is nearly used up.
     #[inline]
-    pub(crate) fn step(&mut self) -> Res<()> {
+    pub fn step(&mut self) -> Res<()> {
         self.heap.steps -= 1;
         if self.heap.steps == 0 || stack_position() < self.heap.stack_end || self.heap.cells.len() > MAX_VALUES {
             self.heap.steps = 1;
@@ -245,12 +267,12 @@ impl Kernel {
     }
 
     #[inline]
-    pub(crate) fn new_judgment(&mut self) {
+    pub fn new_judgment(&mut self) {
         self.heap.steps = STEPS;
     }
 
     /// The value of `t` in `scope`, computed later unless that is trivial.
-    pub(crate) fn delay(&mut self, scope: Scope, t: Term) -> Val {
+    pub fn delay(&mut self, scope: Scope, t: Term) -> Val {
         let n = self.terms.node(t);
         if n.tag == Tag::Var {
             if let Some((v, _)) = self.heap.lookup(scope, n.a) {
@@ -273,7 +295,7 @@ impl Kernel {
 
     /// The computed value for `v`, and its cell.
     #[inline]
-    pub(crate) fn force(&mut self, v: Val) -> Res<(Val, Cell)> {
+    pub fn force(&mut self, v: Val) -> Res<(Val, Cell)> {
         let c = self.heap.cell(v);
         match c.tag {
             V::Done => Ok((Val(c.a), self.heap.cell(Val(c.a)))),
@@ -316,7 +338,7 @@ impl Kernel {
         Ok(self.force(v)?.0)
     }
 
-    pub(crate) fn eval(&mut self, mut scope: Scope, mut t: Term) -> Res<Val> {
+    pub fn eval(&mut self, mut scope: Scope, mut t: Term) -> Res<Val> {
         let base = self.heap.stack.len();
         loop {
             self.step()?;
@@ -340,7 +362,7 @@ impl Kernel {
                     let domain = self.delay(scope, Term(n.a));
                     let tag = if n.tag == Tag::Pi { V::Pi } else { V::Lam };
                     let scope = self.needed(Term(n.b), 1, scope);
-                    self.heap.put(tag, 0, domain.0, scope, n.b)
+                    self.heap.put(tag, 0, domain.0, scope, t.0)
                 }
                 Tag::App => {
                     // Push the last argument first, so that the first one ends on top, then turn them around.
@@ -441,7 +463,7 @@ impl Kernel {
         fail("K026", "No branch for a constructor")
     }
 
-    pub(crate) fn apply(&mut self, f: Val, args: &[Val]) -> Res<Val> {
+    pub fn apply(&mut self, f: Val, args: &[Val]) -> Res<Val> {
         let base = self.heap.stack.len();
         self.heap.stack.extend_from_slice(args);
         let f = self.force(f)?.0;
@@ -457,7 +479,7 @@ impl Kernel {
             match c.tag {
                 V::Lam => {
                     let mut scope = self.heap.bind(c.b, self.heap.stack[next]);
-                    let mut body = Term(c.c);
+                    let mut body = self.body(c);
                     next += 1;
                     // Bind further arguments directly instead of making a function for each.
                     while next < self.heap.stack.len() {
@@ -750,8 +772,8 @@ impl Kernel {
             return Ok(false);
         }
         let heads = match l.tag {
-            V::Pi | V::Lam => return Ok(l.c == r.c && self.identical(Val(l.a), Val(r.a))? && self.identical_scope(Term(l.c), 1, l.b, r.b)?),
-            V::Fix | V::Mutual | V::Farkas | V::Match => l.a == r.a && self.identical_scope(Term(l.a), 0, l.b, r.b)?,
+            V::Pi | V::Lam => return Ok(self.terms.same(self.body(l), self.body(r)) && self.identical(Val(l.a), Val(r.a))? && self.identical_scope(self.body(l), 1, l.b, r.b)?),
+            V::Fix | V::Mutual | V::Farkas | V::Match => self.terms.same(Term(l.a), Term(r.a)) && self.identical_scope(Term(l.a), 0, l.b, r.b)?,
             V::Op => {
                 l.b == r.b && {
                     let mut all = true;
@@ -789,16 +811,28 @@ impl Kernel {
         Ok(true)
     }
 
+    /// The codomain or body of `c`, under one more variable.
+    #[inline]
+    fn body(&self, c: Cell) -> Term {
+        Term(self.terms.node(Term(c.c)).b)
+    }
+
+    /// Whether two functions, or two function types, have the same body in the same scope.
+    #[inline]
+    fn same_body(&self, l: Cell, r: Cell) -> bool {
+        l.b == r.b && self.terms.same(self.body(l), self.body(r))
+    }
+
     /// The codomain or body of `c` for the argument `arg`.
-    pub(crate) fn open(&mut self, c: Cell, arg: Val) -> Res<Val> {
+    pub fn open(&mut self, c: Cell, arg: Val) -> Res<Val> {
         let scope = self.heap.bind(c.b, arg);
-        self.eval(scope, Term(c.c))
+        self.eval(scope, self.body(c))
     }
 
     /// The same as [`Kernel::open`], computed later.
-    pub(crate) fn open_later(&mut self, c: Cell, arg: Val) -> Val {
+    pub fn open_later(&mut self, c: Cell, arg: Val) -> Val {
         let scope = self.heap.bind(c.b, arg);
-        self.delay(scope, Term(c.c))
+        self.delay(scope, self.body(c))
     }
 
     fn open_many(&mut self, mut scope: Scope, t: Term, depth: u32, count: u32) -> Val {
@@ -810,7 +844,7 @@ impl Kernel {
     }
 
     /// Whether a value of type `sub` is one of type `sup`. Universes are cumulative, also in the result of a function.
-    pub(crate) fn is_subtype(&mut self, mut depth: u32, mut sub: Val, mut sup: Val) -> Res<bool> {
+    pub fn is_subtype(&mut self, mut depth: u32, mut sub: Val, mut sup: Val) -> Res<bool> {
         loop {
             self.step()?;
             let ((sub_, l), (sup_, r)) = (self.force(sub)?, self.force(sup)?);
@@ -820,7 +854,7 @@ impl Kernel {
             match (l.tag, r.tag) {
                 (V::Sort, V::Sort) => return Ok(l.a == r.a || l.a != PROP && r.a != PROP && l.a <= r.a),
                 (V::Pi, V::Pi) => {
-                    if l.c == r.c && l.b == r.b && l.a == r.a {
+                    if l.a == r.a && self.same_body(l, r) {
                         return Ok(true);
                     }
                     if !self.convertible(depth, Val(l.a), Val(r.a))? {
@@ -836,7 +870,7 @@ impl Kernel {
     }
 
     /// Definitional equality, with eta for functions and irrelevance of the proofs in constructors.
-    pub(crate) fn convertible(&mut self, mut depth: u32, mut left: Val, mut right: Val) -> Res<bool> {
+    pub fn convertible(&mut self, mut depth: u32, mut left: Val, mut right: Val) -> Res<bool> {
         loop {
             self.step()?;
             if left == right {
@@ -853,7 +887,7 @@ impl Kernel {
                     if !self.convertible(depth, Val(l.a), Val(r.a))? {
                         return Ok(false);
                     }
-                    if l.c == r.c && l.b == r.b {
+                    if self.same_body(l, r) {
                         return Ok(true);
                     }
                     let v = self.heap.var(depth);
@@ -861,7 +895,7 @@ impl Kernel {
                     depth += 1;
                 }
                 (V::Lam, V::Lam) => {
-                    if l.c == r.c && l.b == r.b {
+                    if self.same_body(l, r) {
                         return Ok(true);
                     }
                     let v = self.heap.var(depth);
@@ -923,7 +957,7 @@ impl Kernel {
         ctor.is_some_and(|x| i >= d.params.len() && x.proofs.get(i - d.params.len()) == Some(&true))
     }
 
-    fn heads_equal(&mut self, depth: u32, l: Cell, r: Cell) -> Res<bool> {
+    pub fn heads_equal(&mut self, depth: u32, l: Cell, r: Cell) -> Res<bool> {
         match l.tag {
             V::Var | V::Const => Ok(l.a == r.a),
             V::Op => {
@@ -939,7 +973,7 @@ impl Kernel {
                 Ok(true)
             }
             _ => {
-                if l.a == r.a && self.same_scope(Term(l.a), l.b, r.b) {
+                if self.terms.same(Term(l.a), Term(r.a)) && self.same_scope(Term(l.a), l.b, r.b) {
                     return Ok(true);
                 }
                 let (m, n) = (self.terms.node(Term(l.a)), self.terms.node(Term(r.a)));
@@ -972,7 +1006,7 @@ impl Kernel {
 
     /// Compare terms in their scopes, each under `count` more variables.
     fn convertible_terms(&mut self, depth: u32, left: Scope, l: Term, right: Scope, r: Term, count: u32) -> Res<bool> {
-        if l == r && count == 0 && self.same_scope(l, left, right) {
+        if count == 0 && self.terms.same(l, r) && self.same_scope(l, left, right) {
             return Ok(true);
         }
         let (l, r) = (self.open_many(left, l, depth, count), self.open_many(right, r, depth, count));
@@ -983,7 +1017,7 @@ impl Kernel {
         let (l, r) = (self.heap.cell(left), self.heap.cell(right));
         match (l.tag, r.tag) {
             (V::Match, V::Match) => {
-                if l.a == r.a && self.same_scope(Term(l.a), l.b, r.b) {
+                if self.terms.same(Term(l.a), Term(r.a)) && self.same_scope(Term(l.a), l.b, r.b) {
                     return Ok(true);
                 }
                 let (m, n) = (self.terms.node(Term(l.a)), self.terms.node(Term(r.a)));
@@ -1014,7 +1048,7 @@ impl Kernel {
     }
 
     /// The normal form of `v` as a term under `depth` variables.
-    pub(crate) fn quote(&mut self, depth: u32, v: Val) -> Res<Term> {
+    pub fn quote(&mut self, depth: u32, v: Val) -> Res<Term> {
         self.step()?;
         let (_, c) = self.force(v)?;
         let head = match c.tag {
@@ -1024,7 +1058,9 @@ impl Kernel {
                 let var = self.heap.var(depth);
                 let body = self.open(c, var)?;
                 let body = self.quote(depth + 1, body)?;
-                return Ok(if c.tag == V::Pi { self.terms.pi(domain, body) } else { self.terms.lam(domain, body) });
+                let t = if c.tag == V::Pi { self.terms.pi(domain, body) } else { self.terms.lam(domain, body) };
+                let label = self.terms.node(Term(c.c)).label;
+                return Ok(self.terms.labelled_as(t, label));
             }
             V::IntType => return Ok(self.terms.int_type()),
             V::StrType => return Ok(self.terms.str_type()),
@@ -1049,7 +1085,8 @@ impl Kernel {
                 let n = self.terms.node(Term(c.a));
                 let ty = self.quote_term(c.b, Term(n.b), depth, 0)?;
                 let body = self.quote_term(c.b, Term(n.c), depth, 1)?;
-                self.terms.fix(n.a, ty, body)
+                let t = self.terms.fix(n.a, ty, body);
+                self.terms.labelled_as(t, n.label)
             }
             V::Mutual => {
                 let n = self.terms.node(Term(c.a));
@@ -1058,7 +1095,8 @@ impl Kernel {
                     let (decreasing, ty, body) = self.terms.member(n, i);
                     functions.push((decreasing, self.quote_term(c.b, ty, depth, 0)?, self.quote_term(c.b, body, depth, n.c / 3)?));
                 }
-                self.terms.mutual(&functions, n.b)
+                let t = self.terms.mutual(&functions, n.b);
+                self.terms.labelled_as(t, n.label)
             }
             V::Farkas => {
                 let n = self.terms.node(Term(c.a));
@@ -1080,7 +1118,8 @@ impl Kernel {
                 result = self.terms.app(result, arg);
                 continue;
             }
-            let m = self.terms.match_parts(self.terms.node(Term(e.a)));
+            let n = self.terms.node(Term(e.a));
+            let m = self.terms.match_parts(n);
             let mut params = vec![];
             for i in 0..m.num_params {
                 params.push(self.quote_term(e.b, self.terms.term_at(m.params + i), depth, 0)?);
@@ -1092,6 +1131,7 @@ impl Kernel {
                 branches.push((b.ctor, b.arity, self.quote_term(e.b, b.body, depth, b.arity)?));
             }
             result = self.terms.match_(m.ind, &params, motive, result, &branches);
+            result = self.terms.labelled_as(result, n.label);
         }
         Ok(result)
     }

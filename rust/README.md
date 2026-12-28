@@ -4,10 +4,11 @@ Tautic's compiler is being rewritten in Rust, one part after the other. The comp
 
 - `kernel` checks the same declarations as the Scala kernel in `kernel/`, by the same rules.
 - `syntax` reads files, finds their imports and works out what each name means, like `src/main/scala/tautic/syntax`.
+- `elab` turns syntax trees into declarations for the kernel, like `src/main/scala/tautic/elab`. Tactics and the search for proofs are missing: every proof is `sorry` for now.
 
 ## Layout
 
-- A term is a record of 16 bytes in one array and refers to its parts by 32-bit numbers. Equal terms are stored once, so comparing two terms compares two numbers. Names of bound variables are not stored.
+- A term is a record of 16 bytes in one array and refers to its parts by 32-bit numbers. Equal terms are stored once, so comparing two terms compares two numbers. The name of a bound variable is a label next to the tag. Each term also has the number of the same term without labels, and the kernel compares those.
 - A value lives in arrays that are emptied after each declaration. Arguments are computed when they are needed, and at most once.
 - Types are values while a term is checked. The Scala kernel turns them into terms and back at each application.
 
@@ -25,7 +26,9 @@ sbt "Test/runMain tautic.kernel.KernelExport target/kernel-traces/stdlib.trace 8
 cargo run --release --manifest-path rust/Cargo.toml --bin tautic-kernel -- --times target/kernel-traces/*.trace
 ```
 
-CI does this for each pull request. A new rule needs a test in `kernel/src/test` that imports `Recorded.TypeChecker`, so that both kernels answer it.
+With `--labels`, each bound variable gets an arbitrary name, and the answers must stay the same.
+
+CI does both for each pull request. A new rule needs a test in `kernel/src/test` that imports `Recorded.TypeChecker`, so that both kernels answer it.
 
 Three differences are intended:
 
@@ -52,3 +55,12 @@ Intended differences:
 - Places inside a string with escapes are exact. The Scala parser shifts them, so they are not compared.
 - In `s"$${x}"`, a quote after `$${` ends the string.
 - A number begins with an ASCII digit, and letters outside of the first 65,536 characters of Unicode are letters.
+
+## Comparing the elaborator with the one in Scala
+
+`tautic-elab` checks files. With a trace of the Scala kernel, it compares each declaration that it makes: types, data and
+bodies have to be the same terms, except for the proofs in them.
+
+```bash
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-elab -- --against target/kernel-traces/stdlib.trace stdlib/*.taut
+```

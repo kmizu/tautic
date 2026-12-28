@@ -2,7 +2,7 @@
 
 use crate::check::{Flags, Local};
 use crate::env::{Constructor, Decl, Def, Entry, Inductive};
-use crate::term::{Name, PROP, Term};
+use crate::term::{Fast, Name, PROP, Tag, Term};
 use crate::{Error, Kernel};
 use num_bigint::BigInt;
 use std::rc::Rc;
@@ -126,6 +126,11 @@ impl Trace {
             }
         }
         t
+    }
+
+    /// All declarations that the Scala kernel accepted, with their names.
+    pub fn declarations(&self) -> impl Iterator<Item = (Name, &Decl)> {
+        self.entries.iter().map(|(name, (decl, _))| (*name, &**decl))
     }
 
     pub fn len(&self) -> usize {
@@ -276,7 +281,16 @@ impl Trace {
     }
 
     /// Ask all questions again, and compare the answers.
-    pub fn replay(&self, k: &mut Kernel) -> Report {
+    /// Ask all questions. With `labels`, bound variables get names that say nothing, and those of a question differ
+    /// from those of the declarations before it. The answers must be the same.
+    pub fn replay(&self, k: &mut Kernel, labels: bool) -> Report {
+        let declared: Vec<(Name, Entry)> = if labels {
+            let mut labels = Labels::default();
+            let relabel = |(name, (decl, axioms)): &(Name, Entry)| (*name, (Rc::new(map_decl(decl, |t| labels.put(k, t))), axioms.clone()));
+            self.entries.iter().map(relabel).collect()
+        } else {
+            self.entries.clone()
+        };
         let mut report = Report::default();
         let mut now = 0;
         k.env.clear();
@@ -287,13 +301,17 @@ impl Trace {
                     Some(i) => steps.truncate(i),
                     None => k.env.clear(),
                 }
-                for (name, entry) in steps.iter().rev().flat_map(|&e| &self.envs[e].1).map(|&e| &self.entries[e]) {
+                for (name, entry) in steps.iter().rev().flat_map(|&e| &self.envs[e].1).map(|&e| &declared[e]) {
                     k.env.insert(*name, entry.clone());
                 }
                 now = *env;
             }
+            let labelled = labels.then(|| {
+                let mut labels = Labels { salt: number as u32 + 1, ..Default::default() };
+                map_question(question, |t| labels.put(k, t))
+            });
             let start = Instant::now();
-            let result = ask(k, question);
+            let result = ask(k, labelled.as_ref().unwrap_or(question));
             let time = start.elapsed();
             report.time += time;
             report.compare(self, k, number, question, answer, result);
@@ -302,9 +320,9 @@ impl Trace {
             }
             // The next environment starts from the one of the question.
             match question {
-                Question::Inductives(block) => block.iter().for_each(|d| self.restore(k, *env, d.name)),
-                Question::Def(name, ..) | Question::Axiom(name, _) => self.restore(k, *env, *name),
-                Question::Partial(group) => group.iter().for_each(|f| self.restore(k, *env, f.0)),
+                Question::Inductives(block) => block.iter().for_each(|d| self.restore(k, &declared, *env, d.name)),
+                Question::Def(name, ..) | Question::Axiom(name, _) => self.restore(k, &declared, *env, *name),
+                Question::Partial(group) => group.iter().for_each(|f| self.restore(k, &declared, *env, f.0)),
                 _ => {}
             }
         }
@@ -313,16 +331,73 @@ impl Trace {
     }
 
     /// Give `name` the declaration that it has in `env`, if it has one.
-    fn restore(&self, k: &mut Kernel, env: usize, name: Name) {
+    fn restore(&self, k: &mut Kernel, declared: &[(Name, Entry)], env: usize, name: Name) {
         if k.env.get(name).is_none() {
             return;
         }
         k.env.remove(name);
         for e in self.history(env) {
-            if let Some(&i) = self.envs[e].1.iter().find(|&&i| self.entries[i].0 == name) {
-                return k.env.insert(name, self.entries[i].1.clone());
+            if let Some(&i) = self.envs[e].1.iter().find(|&&i| declared[i].0 == name) {
+                return k.env.insert(name, declared[i].1.clone());
             }
         }
+    }
+}
+
+/// Gives each binder of a term a name that depends on `salt`.
+#[derive(Default)]
+struct Labels {
+    salt: u32,
+    done: Fast<Term, Term>,
+}
+
+impl Labels {
+    fn put(&mut self, k: &mut Kernel, t: Term) -> Term {
+        if let Some(&done) = self.done.get(&t) {
+            return done;
+        }
+        let n = k.terms.node(t);
+        let mut parts = vec![];
+        k.terms.for_children(n, |t, _| parts.push(t));
+        let parts: Vec<Term> = parts.into_iter().map(|t| self.put(k, t)).collect();
+        let name = |i: u32| 1 + (t.0.wrapping_add(self.salt).wrapping_mul(31) + i) % 97;
+        let made = k.terms.rebuild(n, &parts);
+        let made = match n.tag {
+            Tag::Pi | Tag::Lam | Tag::Let | Tag::Fix => k.terms.named(made, name(0)),
+            Tag::Match | Tag::Mutual => k.terms.named_list(made, &(0..3).map(name).collect::<Vec<_>>()),
+            _ => made,
+        };
+        self.done.insert(t, made);
+        made
+    }
+}
+
+fn map_inductive(d: &Inductive, mut f: impl FnMut(Term) -> Term) -> Inductive {
+    let mut all = |ts: &[Term]| ts.iter().map(|&t| f(t)).collect::<Vec<_>>();
+    let (params, indices) = (all(&d.params), all(&d.indices));
+    let ctors = d.ctors.iter().map(|c| Constructor { fields: all(&c.fields), indices: all(&c.indices), ..c.clone() }).collect();
+    Inductive { params, indices, ctors, ..d.clone() }
+}
+
+fn map_decl(d: &Decl, mut f: impl FnMut(Term) -> Term) -> Decl {
+    match d {
+        Decl::Def(d) => Decl::Def(Def { ty: f(d.ty), body: f(d.body), ..d.clone() }),
+        Decl::Inductive(d, ty, ctors) => Decl::Inductive(map_inductive(d, &mut f), f(*ty), ctors.iter().map(|&t| f(t)).collect()),
+        Decl::Axiom(t) => Decl::Axiom(f(*t)),
+        Decl::Family(t) => Decl::Family(f(*t)),
+    }
+}
+
+fn map_question(q: &Question, mut f: impl FnMut(Term) -> Term) -> Question {
+    let locals = |all: &[Local], f: &mut dyn FnMut(Term) -> Term| all.iter().map(|l| (f(l.0), l.1.map(&mut *f))).collect::<Vec<_>>();
+    match q {
+        Question::Inductives(block) => Question::Inductives(block.iter().map(|d| map_inductive(d, &mut f)).collect()),
+        &Question::Def(name, ty, body, flags) => Question::Def(name, f(ty), f(body), flags),
+        &Question::Axiom(name, ty) => Question::Axiom(name, f(ty)),
+        Question::Partial(group) => Question::Partial(group.iter().map(|&(name, ty, body)| (name, f(ty), f(body))).collect()),
+        Question::Infer(l, t) => Question::Infer(locals(l, &mut f), f(*t)),
+        Question::Check(l, t, ty) => Question::Check(locals(l, &mut f), f(*t), f(*ty)),
+        Question::Normalize(l, t) => Question::Normalize(locals(l, &mut f), f(*t)),
     }
 }
 
@@ -372,7 +447,7 @@ impl Report {
             (Answer::Added(entries), Ok(_)) => {
                 self.accepted += 1;
                 for (name, (decl, axioms)) in entries.iter().map(|&i| &t.entries[i]) {
-                    if k.env.get(*name) != Some(decl) {
+                    if k.env.get(*name).map(|d| map_decl(d, |t| k.terms.plain(t))).as_ref() != Some(&**decl) {
                         differ(format!("different declarations of {}: Scala {decl:?}, Rust {:?}", k.names.get(*name), k.env.get(*name)));
                     } else if k.env.axioms(*name) != &axioms[..] {
                         differ(format!("different axioms for {}", k.names.get(*name)));
@@ -381,7 +456,7 @@ impl Report {
             }
             (Answer::Term(expected), Ok(found)) => {
                 self.accepted += 1;
-                if found != Some(*expected) {
+                if found.map(|t| k.terms.plain(t)) != Some(*expected) {
                     differ("different normal forms".into());
                 }
             }

@@ -100,7 +100,12 @@ jobs:
             "Test/runMain tautic.syntax.SyntaxExport target/syntax-traces/tests.trace 12 $(git ls-files 'src/test/*.scala' | xargs)"
       - name: Compare the answers of the Rust kernel
         if: matrix.check == 'rust-kernel'
-        run: rust/target/release/tautic-kernel --times target/kernel-traces/*.trace
+        run: |
+          rust/target/release/tautic-kernel --times target/kernel-traces/*.trace
+          rust/target/release/tautic-kernel --labels target/kernel-traces/*.trace
       - name: Compare the answers of the Rust parser
         if: matrix.check == 'rust-kernel'
         run: rust/target/release/tautic-syntax target/syntax-traces/*.trace
+      - name: Compare the declarations of the Rust elaborator
+        if: matrix.check == 'rust-kernel'
+        run: rust/target/release/tautic-elab --against target/kernel-traces/stdlib.trace stdlib/*.taut
