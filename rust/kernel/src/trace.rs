@@ -128,6 +128,11 @@ impl Trace {
         t
     }
 
+    /// All declarations that the Scala kernel accepted, with their names.
+    pub fn declarations(&self) -> impl Iterator<Item = (Name, &Decl)> {
+        self.entries.iter().map(|(name, (decl, _))| (*name, &**decl))
+    }
+
     pub fn len(&self) -> usize {
         self.questions.len()
     }

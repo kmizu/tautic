@@ -56,7 +56,7 @@ words! {
     FLOAT_ADD "floatAdd" FLOAT_SUB "floatSub" FLOAT_MUL "floatMul" FLOAT_DIV "floatDiv" FLOAT_NEGATE "floatNegate"
     FLOAT_EQUALS "floatEquals" FLOAT_AT_MOST "floatAtMost" FLOAT_LESS "floatLess"
     LENGTH "length" TRIM "trim" TO_STRING "toString" CONTAINS "contains" STARTS_WITH "startsWith" INDEX_OF "indexOf"
-    SLICE "slice" REPLACE "replace" FILTER "filter" MAP_LIST_ITEMS "mapList" FILTER_LIST_ITEMS "filterList"
+    SLICE "slice" REPLACE "replace" FILTER "filter" MAP_LIST_ITEMS "mapListItems" FILTER_LIST_ITEMS "filterListItems"
     LT "Lt" EQ_SUBST_LT "eqSubstLt" BIG_UINT_TO_BIG_INT "bigUIntToBigInt" EITHER "Either"
     RUN_CHECKED "runChecked" RUN_GROUP "runGroup" CHECK_CLAIMS "checkClaims" ACCESS_CHECK "AccessCheck" CLEAR "Clear"
     INVALID "Invalid" CONFLICT "Conflict" GROUP_TYPE "Group" ADD_TASK "Add"

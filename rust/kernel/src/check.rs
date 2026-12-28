@@ -596,7 +596,7 @@ impl Kernel {
         }
         for c in &d.ctors {
             if c.indices.len() != d.indices.len() {
-                return fail("K004", format!("Wrong number of result indices in constructor '{}'", self.names.get(c.name)));
+                return fail("K004", format!("Wrong number of result indices in constructor '{}.{}'", self.names.get(d.name), self.names.get(c.name)));
             }
             let mut ctx = params;
             let mut proofs = vec![];
@@ -604,7 +604,7 @@ impl Kernel {
                 let sort = self.sort_of(ctx, field)?;
                 // A proposition may quantify over everything. A type may store only what is not larger than itself.
                 if d.sort != PROP && sort > d.sort {
-                    return fail("K005", format!("Universe level error in constructor '{}'", self.names.get(c.name)));
+                    return fail("K005", format!("Universe level error in constructor '{}.{}'", self.names.get(d.name), self.names.get(c.name)));
                 }
                 proofs.push(sort == PROP);
                 let ty = self.delay(ctx.scope, field);

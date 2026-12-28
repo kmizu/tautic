@@ -1,6 +1,6 @@
 //! Expressions to terms. Types flow in both directions: into an expression where one is expected, and out of it.
 
-use crate::env::{Hole, Place};
+use crate::env::Hole;
 use crate::metas::Store;
 use crate::records::Head;
 use crate::terms::{Binder, View};
@@ -403,7 +403,7 @@ impl Elab {
         (self.ctor_apps(ind, ctor, params), self.pis(&fields, result))
     }
 
-    fn sorry(&mut self, ctx: Ctx, ty: Term) -> Res<Term> {
+    pub(crate) fn sorry(&mut self, ctx: Ctx, ty: Term) -> Res<Term> {
         self.declare_sorry()?;
         let name = if self.is_prop(ctx, ty)? { sym::SORRY_PROP } else { sym::SORRY };
         Ok(self.const_apps(name, &[ty]))
@@ -1017,9 +1017,6 @@ impl Elab {
         (self.lams(&binders, body), self.pis(&binders, result))
     }
 
-    pub(crate) fn here(&self) -> Place {
-        self.at(Span::default())
-    }
 }
 
 pub(crate) fn arithmetic(o: Op) -> u32 {

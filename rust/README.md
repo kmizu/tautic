@@ -4,6 +4,7 @@ Tautic's compiler is being rewritten in Rust, one part after the other. The comp
 
 - `kernel` checks the same declarations as the Scala kernel in `kernel/`, by the same rules.
 - `syntax` reads files, finds their imports and works out what each name means, like `src/main/scala/tautic/syntax`.
+- `elab` turns syntax trees into declarations for the kernel, like `src/main/scala/tautic/elab`. Tactics and the search for proofs are missing: every proof is `sorry` for now.
 
 ## Layout
 
@@ -54,3 +55,12 @@ Intended differences:
 - Places inside a string with escapes are exact. The Scala parser shifts them, so they are not compared.
 - In `s"$${x}"`, a quote after `$${` ends the string.
 - A number begins with an ASCII digit, and letters outside of the first 65,536 characters of Unicode are letters.
+
+## Comparing the elaborator with the one in Scala
+
+`tautic-elab` checks files. With a trace of the Scala kernel, it compares each declaration that it makes: types, data and
+bodies have to be the same terms, except for the proofs in them.
+
+```bash
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-elab -- --against target/kernel-traces/stdlib.trace stdlib/*.taut
+```

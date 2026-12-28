@@ -106,3 +106,6 @@ jobs:
       - name: Compare the answers of the Rust parser
         if: matrix.check == 'rust-kernel'
         run: rust/target/release/tautic-syntax target/syntax-traces/*.trace
+      - name: Compare the declarations of the Rust elaborator
+        if: matrix.check == 'rust-kernel'
+        run: rust/target/release/tautic-elab --against target/kernel-traces/stdlib.trace stdlib/*.taut
