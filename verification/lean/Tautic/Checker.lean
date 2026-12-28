@@ -78,8 +78,10 @@ theorem check_sound {n Γ t a} (h : check n Γ t a) : Typed Γ t a := by
   | none => simp [he] at h
   | some v => rw [he] at h; exact ((move (infer n) n v.property a).get h).down
 
--- Each successful Scala observation is replayed by kernel reduction.
--- Exact readback equality is stronger than convertibility.
+-- Each successful observation of the Rust kernel is replayed by kernel
+-- reduction. Exact readback equality is stronger than convertibility.
+-- The Rust kernel can return a type that is already computed in part, so
+-- the types are compared by their normal forms.
 structure Observation where
   term : Tm
   inferredType : Tm
@@ -88,7 +90,9 @@ structure Observation where
   other : Tm
 
 def agrees (n : Nat) (o : Observation) : Bool :=
-  decide (inferred n [] o.term = some o.inferredType) &&
+  check n [] o.term o.inferredType &&
+  decide ((inferred n [] o.term).map (fun a => (normalize n a).map Subtype.val) =
+    some ((normalize n o.inferredType).map Subtype.val)) &&
   check n [] o.term o.expected && check n [] o.other o.expected &&
   decide ((normalize n o.term).map Subtype.val = some o.readback) &&
   convertible n o.term o.other
@@ -99,7 +103,7 @@ def Valid (o : Observation) : Prop :=
 
 theorem correspondence {n o} (h : agrees n o) : Valid o := by
   simp only [agrees, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨hi, hc⟩, ho⟩, hn⟩, he⟩ := h
-  exact ⟨infer_sound hi, check_sound hc, check_sound ho, normalize_sound hn, convertible_sound he⟩
+  obtain ⟨⟨⟨⟨⟨hi, _⟩, hc⟩, ho⟩, hn⟩, he⟩ := h
+  exact ⟨check_sound hi, check_sound hc, check_sound ho, normalize_sound hn, convertible_sound he⟩
 
 end Tautic.Dependent.Checker

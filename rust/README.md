@@ -1,6 +1,7 @@
 # The compiler in Rust
 
-- `kernel` checks declarations: every definition and every proof.
+- `kernel` checks declarations: every definition and every proof. `control.rs` and `policy.rs` are generated from Lean, and Lean also compares the text of the functions that call them. After a change to those, follow [these steps](../verification/lean/README.md).
+- `lean` asks the kernel and the ownership check for the answers that `verification/verify.sh` compares with the models in Lean.
 - `syntax` reads files, finds their imports and works out what each name means.
 - `elab` turns syntax trees into declarations for the kernel. It has the tactics, the search for proofs, and the decision procedures `arith`, `omega`, `ring` and `cc`.
 - `cli` is the `tautic` command: arguments, output, exit codes, projects, packages and the formatter. It also has the

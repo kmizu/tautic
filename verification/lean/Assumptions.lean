@@ -57,6 +57,17 @@ run_cmd do
 #print axioms Tautic.Dependent.NbE.Closure.opening_iff
 #print axioms Tautic.Control.Scala.lower_correct
 #print axioms Tautic.Control.Scala.all_calls
+#print axioms Tautic.Control.Rust.enter_job
+#print axioms Tautic.Control.Rust.unfold_job
+#print axioms Tautic.Control.Rust.split_run
+#print axioms Tautic.Control.Rust.batch
+#print axioms Tautic.Control.Rust.Caller.open_correct
+#print axioms Tautic.Control.Rust.Caller.branch_correct
+#print axioms Tautic.Control.Rust.Caller.unfold_correct
+#print axioms Tautic.Control.Rust.Caller.unfold_all
+#print axioms Tautic.Control.Rust.Caller.bind_all
+#print axioms Tautic.Control.Rust.Caller.same_variables
+#print axioms Tautic.level_code
 #print axioms Tautic.Control.Recursive.complete_eval
 #print axioms Tautic.Control.Recursive.complete_application
 #print axioms Tautic.Dependent.NbE.Closure.opening_correspondence

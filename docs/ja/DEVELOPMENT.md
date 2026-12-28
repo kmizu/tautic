@@ -10,7 +10,7 @@
 sbt test                             # カーネルを含むすべてのテスト
 sbt kernel/test                      # カーネル単体の健全性テスト
 sbt "run verify-project . --strict --classical"  # すべての .taut ファイルを検証
-sbt verifyLean                       # カーネルを Lean 4 のモデルと照合
+verification/verify.sh               # カーネルを Lean 4 のモデルと照合
 ```
 
 `./bin/tautic`（Windows では `.\bin\tautic.cmd`）で、リポジトリの版をそのまま実行できます。`sbt kernel/package` はカーネルだけの JAR を作ります。

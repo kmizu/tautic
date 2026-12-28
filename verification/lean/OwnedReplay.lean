@@ -100,7 +100,7 @@ def main (args : List String) : IO Unit := do
   let mut noFlow := 0
   for line in ← IO.FS.lines file do
     if let [answer, first, vars, functions, constructors, code] := line.splitOn "|" then
-      unless ← sameFlow answer first vars functions constructors code do throw (IO.userError s!"Scala and Lean differ: {line}")
+      unless ← sameFlow answer first vars functions constructors code do throw (IO.userError s!"Rust and Lean differ: {line}")
       if answer == "no" then noFlow := noFlow + 1 else yesFlow := yesFlow + 1
       continue
     let [answer, own, sig, code] := line.splitOn "|" | throw (IO.userError "bad line")
@@ -113,7 +113,7 @@ def main (args : List String) : IO Unit := do
         let found := places M
         let told := ((answer.splitOn ",").drop 1).filter (· ≠ "")
         answer.startsWith "yes" && found.length == told.length && told.all found.contains
-    unless same do throw (IO.userError s!"Scala and Lean differ: {line}")
+    unless same do throw (IO.userError s!"Rust and Lean differ: {line}")
     if result.isSome then yes := yes + 1 else no := no + 1
   if yes == 0 || no == 0 || yesFlow == 0 || noFlow == 0 then throw (IO.userError "one of the answers never occurs")
   IO.println s!"Ownership: {yes} accepted and {no} rejected pieces of run-time code agree, and {yesFlow} accepted and {noFlow} rejected on where functions go"

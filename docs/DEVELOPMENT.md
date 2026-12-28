@@ -10,7 +10,7 @@ Building from a checkout needs JDK 25 and sbt.
 sbt test                             # all tests, kernel included
 sbt kernel/test                      # soundness tests of the kernel alone
 sbt "run verify-project . --strict --classical"  # every .taut file
-sbt verifyLean                       # compare the kernel with its Lean 4 model
+verification/verify.sh               # compare the kernel with its Lean 4 model
 ```
 
 `./bin/tautic` (`.\bin\tautic.cmd` on Windows) runs the tool from the checkout. `sbt kernel/package` builds the kernel as a separate JAR.

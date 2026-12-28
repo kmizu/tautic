@@ -1,6 +1,6 @@
 /- Shared control flow. Each input is a pure Boolean observation made by the
    caller. Lean evaluates the rules on Bool. Generate.lean interprets the
-   very same terms as parenthesized Scala expressions. -/
+   very same terms as Rust expressions. -/
 namespace Tautic.Policy
 
 class Ops (B : Type) where

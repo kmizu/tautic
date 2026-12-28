@@ -2,7 +2,7 @@
 
     python3 -m unittest discover -s tests    all tests here, or -k WORD for some
 """
-import contextlib, os, shutil, socket, ssl, sys, threading, unittest
+import contextlib, os, select, shutil, socket, ssl, sys, threading, unittest
 
 from native import PROGRAMS, WINDOWS, commands, directory, finish, running
 from peers import HERE, Certificates, accepting, ask, http_server, line, raw, tls_server
@@ -10,6 +10,29 @@ from peers import HERE, Certificates, accepting, ask, http_server, line, raw, tl
 MAC = sys.platform == "darwin"
 KINDS = ("evaluator", "checks")
 TLS12, TLS13 = ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.TLSv1_3
+
+
+def echoed(s, data):
+    """Sends data over TLS and reads as much at the same time. Python cannot do that with two threads on Windows."""
+    sent, back = 0, b""
+    while len(back) < len(data):
+        reading, writing = [s], []
+        if sent < len(data):
+            try:
+                sent += s.send(data[sent:sent + 65536])
+                writing = [s]
+            except ssl.SSLWantReadError:
+                pass
+            except ssl.SSLWantWriteError:
+                writing = [s]
+        try:
+            if not (more := s.recv(65536)):
+                break
+            back += more
+        except (ssl.SSLWantReadError, ssl.SSLWantWriteError):
+            if not any(select.select(reading, writing, [], 60)):
+                raise TimeoutError
+    return back
 
 
 class NetworkTest(unittest.TestCase):
@@ -117,14 +140,9 @@ error: closed
                     context = c.trusting(c.second_certificate)
                     context.minimum_version = context.maximum_version = version
                     with context.wrap_socket(socket.create_connection((HERE, port), 60), server_hostname="localhost") as s:
-                        writing = threading.Thread(target=s.sendall, args=(sent,))
-                        writing.start()
-                        back = b""
-                        while len(back) < len(sent) and (data := s.recv(65536)):
-                            back += data
-                        writing.join()
-                        self.assertTrue(back == sent, version)
-                        s.setblocking(False)  # Says the end, and does not wait for the server to say it too.
+                        s.setblocking(False)
+                        self.assertTrue(echoed(s, sent) == sent, version)
+                        # Says the end, and does not wait for the server to say it too.
                         with contextlib.suppress(OSError):
                             s.unwrap()
                 self.assertEqual(server.line(), "end")
@@ -261,7 +279,10 @@ error: pending
                             self.assertTrue(byte, head)
                             head += byte
                         self.assertTrue(head.startswith(b"HTTP/1.1 200 "), head)
-                        return s.recv(size, socket.MSG_WAITALL).decode() if size else ""
+                        text = b""
+                        while len(text) < size and (more := s.recv(size - len(text))):
+                            text += more
+                        return text.decode()
 
                     # The second request of this client must wait for the answer to the first.
                     two, head = start("GET /wait", "GET /state"), start("HEAD /wait", "GET /state")

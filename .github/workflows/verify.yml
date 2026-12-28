@@ -25,18 +25,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2 # The benchmarks compare with the compiler of the commit before.
-      - uses: actions/setup-java@v4
-        if: matrix.check == 'proofs'
-        with:
-          distribution: temurin
-          java-version: "25"
-          cache: sbt
-      - name: Configure Maven Central mirrors for sbt and Coursier
-        if: matrix.check == 'proofs'
-        run: |
-          echo "SBT_OPTS=-Dsbt.override.build.repos=true -Dsbt.repository.config=$PWD/release/repositories" >> "$GITHUB_ENV"
-      - uses: sbt/setup-sbt@v1
-        if: matrix.check == 'proofs'
       - name: Build the compiler with the packed standard library beside it
         run: |
           cargo build --release --locked --manifest-path rust/Cargo.toml
@@ -101,4 +89,4 @@ jobs:
           lake-package-directory: verification/lean
       - name: Check the proofs and compare the kernel and the ownership check with their Lean models
         if: matrix.check == 'proofs'
-        run: sbt -batch verifyLean
+        run: verification/verify.sh

@@ -6,7 +6,7 @@ use crate::check::{Ctx, EMPTY};
 use crate::env::{Constructor, Decl, Inductive};
 use crate::eval::Scope;
 use crate::term::{Level, Name, Tag, Term};
-use crate::{Kernel, Res, fail};
+use crate::{Error, Kernel, Res, fail};
 
 /// Instances of containers that one type may use. Bounds the search through types whose parameters grow.
 const MAX_INSTANCES: usize = 64;
@@ -26,6 +26,16 @@ fn violation<T>(reason: &str) -> Res<T> {
 }
 
 impl Kernel {
+    /// Whether the types of `block`, whose universes are valid, occur only positively in them. This says nothing about
+    /// whether they have a meaning at all, and `check_inductives` asks again. It is here to compare the answers with Lean.
+    pub fn is_positive(&mut self, block: &[Inductive]) -> Result<(), Error> {
+        self.heap.reset();
+        self.declare_families(block, Default::default());
+        let result = self.check_positivity(block);
+        block.iter().for_each(|d| self.env.remove(d.name));
+        result.map(|_| ())
+    }
+
     /// Check the constructors of `block`, whose families are declared. Returns the containers, in the order of their numbers.
     pub(crate) fn check_positivity(&mut self, block: &[Inductive]) -> Res<Vec<Name>> {
         let mut containers = vec![];

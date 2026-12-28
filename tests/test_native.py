@@ -55,7 +55,12 @@ def compiled(where, name, text, *options):
     return out, done.returncode, done.stdout + done.stderr
 
 
-@unittest.skipUnless(REQUIRED or shutil.which("lldb"), "needs LLDB")
+def works(program):
+    """On Windows, LLDB can be there without the Python that it needs."""
+    return shutil.which(program) is not None and subprocess.run([program, "--version"], capture_output=True).returncode == 0
+
+
+@unittest.skipUnless(REQUIRED or works("lldb"), "needs LLDB")
 class DebuggerTest(unittest.TestCase):
     def setUp(self):
         self.where = self.enterContext(directory())

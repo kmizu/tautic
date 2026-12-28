@@ -214,6 +214,13 @@ impl Clang<'_> {
         let mut link = self.command(objects.join("lld").exists().then_some("-fuse-ld=lld"));
         link.args(sources.iter().map(|f| f.with_extension("o"))).args(files(&objects, "o")?).arg("-o").arg(exe);
         if cfg!(windows) {
+            // With this variable, clang would only look there and no longer find the libraries of the system.
+            if let Some(folders) = std::env::var_os("LIB") {
+                link.env_remove("LIB");
+                for folder in std::env::split_paths(&folders).filter(|f| !f.as_os_str().is_empty()) {
+                    link.arg("-L").arg(folder);
+                }
+            }
             link.args(["-lshell32", "-lws2_32", "-ladvapi32", "-lsecur32", "-lcrypt32", "-lncrypt", "-lbcrypt"]);
         } else if cfg!(target_os = "linux") {
             link.arg("-ldl");

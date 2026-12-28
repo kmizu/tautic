@@ -11,16 +11,19 @@ distinguished_name = name
 basicConstraints = critical, CA:TRUE
 keyUsage = critical, keyCertSign
 subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
 [server]
 subjectAltName = DNS:localhost
 extendedKeyUsage = serverAuth
 keyUsage = critical, digitalSignature, keyEncipherment
 subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
 [second]
 basicConstraints = critical, CA:TRUE
 subjectAltName = DNS:localhost
 extendedKeyUsage = serverAuth
 subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
 """
 
 

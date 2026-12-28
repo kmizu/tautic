@@ -5,7 +5,7 @@
 use crate::check::Ctx;
 use crate::eval::{Cell, V, Val};
 use crate::term::{Node, PROP, Term, op, small};
-use crate::{Kernel, Res, fail};
+use crate::{Kernel, Res, fail, policy};
 use num_bigint::{BigInt, Sign};
 use std::collections::BTreeMap;
 
@@ -87,11 +87,16 @@ impl Poly {
 
     /// Whether `self <= 0` implies `goal <= 0`.
     fn implies(&self, goal: &Poly) -> bool {
-        self.contradiction() || self.terms == goal.terms && self.constant >= goal.constant
+        policy::linear_implication(
+            self.terms.is_empty(),
+            self.constant.sign() == Sign::Plus,
+            self.terms == goal.terms,
+            self.constant >= goal.constant,
+        )
     }
 
     fn contradiction(&self) -> bool {
-        self.terms.is_empty() && self.constant.sign() == Sign::Plus
+        policy::linear_implication(self.terms.is_empty(), self.constant.sign() == Sign::Plus, false, false)
     }
 }
 

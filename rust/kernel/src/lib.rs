@@ -1,10 +1,12 @@
 //! The trusted kernel of Tautic. It accepts a declaration only after checking all of it.
 //!
 //! The rules are those of `kernel/src/main/scala`, and `trace` compares the answers of the two.
+//! `control` and `policy` are generated from Lean, which also compares the functions that call them. See `verification/lean`.
 //! The layout differs. Terms and values are fixed-size records in arrays and refer to each other by
 //! 32-bit numbers. Equal terms have equal numbers. Values belong to one question and are dropped with it.
 
 pub mod check;
+mod control;
 pub mod env;
 pub mod eval;
 pub mod farkas;
@@ -12,6 +14,7 @@ mod names;
 mod normal;
 pub mod pack;
 pub mod program;
+mod policy;
 mod positivity;
 mod termination;
 pub mod term;

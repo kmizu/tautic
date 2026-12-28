@@ -1,6 +1,6 @@
 //! The declarations that the kernel has accepted.
 
-use crate::Kernel;
+use crate::{Kernel, policy};
 use crate::term::{Fast, LAST_LEVEL, Level, Name, Node, PROP, Tag, Term};
 use std::rc::Rc;
 
@@ -203,21 +203,25 @@ impl Kernel {
         let Some(Decl::Inductive(d, ..)) = self.env.get(self.known.bool_).map(|d| &**d) else { return false };
         let names: Vec<Name> = d.ctors.iter().map(|c| c.name).collect();
         let k = self.known;
-        d.sort == PROP + 1
-            && d.params.is_empty()
-            && d.indices.is_empty()
-            && d.ctors.iter().all(|c| c.fields.is_empty() && c.indices.is_empty())
-            && (names == [k.true_, k.false_] || names == [k.false_, k.true_])
+        let plain = d.ctors.iter().all(|c| c.fields.is_empty() && c.indices.is_empty());
+        policy::primitive_bool(
+            d.sort == PROP + 1,
+            d.params.is_empty() && d.indices.is_empty(),
+            plain && names == [k.true_, k.false_],
+            plain && names == [k.false_, k.true_],
+        )
     }
 
     /// Whether `Eq` is the usual equality, `Eq[A: Type, x: A](y: A)` with only `Refl: Eq[A, x](x)`.
     pub(crate) fn primitive_eq(&mut self) -> bool {
         let (ty, x, y) = (self.terms.sort(PROP + 1), self.terms.var(0), self.terms.var(1));
         let Some(Decl::Inductive(d, ..)) = self.env.get(self.known.eq).map(|d| &**d) else { return false };
-        d.sort == PROP
-            && d.params == [ty, x]
-            && d.indices == [y]
-            && matches!(&d.ctors[..], [c] if c.name == self.known.refl && c.fields.is_empty() && c.indices == [x])
+        policy::primitive_eq(
+            d.sort == PROP,
+            d.params == [ty, x],
+            d.indices == [y],
+            matches!(&d.ctors[..], [c] if c.name == self.known.refl && c.fields.is_empty() && c.indices == [x]),
+        )
     }
 
     /// Whether `And` is `And[P: Prop, Q: Prop]: Prop` with only `Intro(left: P, right: Q)`.
@@ -233,5 +237,5 @@ impl Kernel {
 
 /// Whether a universe exists and has one above it.
 pub(crate) fn level_ok(level: Level) -> bool {
-    level < LAST_LEVEL
+    policy::level_ok(false, level >= LAST_LEVEL)
 }

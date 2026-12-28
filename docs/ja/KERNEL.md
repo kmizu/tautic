@@ -1,6 +1,6 @@
 # 信頼カーネルのアーキテクチャと健全性
 
-[Lean 4 による検証報告](KERNEL_VERIFICATION.md)では、依存積の体系での βη 判定、帰納型を含む計算規則での正規形比較、Scala の実行との照合を区別しています。再実行には `sbt verifyLean` を使います。
+[Lean 4 による検証報告](KERNEL_VERIFICATION.md)では、依存積の体系での βη 判定、帰納型を含む計算規則での正規形比較、Rust のカーネルの実行との照合を区別しています。再実行には `verification/verify.sh` を使います。
 
 *依存型理論の基礎（カリー＝ハワード対応、`Pi` 型、帰納型の `motive`、NbE 変換規則、なぜ各検査がないとパラドクスが起きるのか）から知りたい場合は、先に [CoC / CIC 入門：プログラム検証器の正体](COC_CIC.md) を参照してください。*
 
@@ -14,7 +14,7 @@ Tautic は **de Bruijn 基準（de Bruijn criterion）** に基づいて設計�
 - `sbt kernel/package` は `kernel/target/` 以下に独立した JAR を生成します。
 - `sbt test` は両モジュールを検査します。Tautic のソースや標準ライブラリを読み込む `AdversarialSoundnessSuite` は `root` 側の統合テストです。
 
-[Lean 4 の検証報告](KERNEL_VERIFICATION.md) では、以下の規則について機械証明した範囲、Scala との照合、発見した反例と修正を区別して記録しています。`sbt verifyLean` で再実行できます。
+[Lean 4 の検証報告](KERNEL_VERIFICATION.md) では、以下の規則について機械証明した範囲、Rust のカーネルとの照合、発見した反例と修正を区別して記録しています。`verification/verify.sh` で再実行できます。
 
 ## 健全性のための7つの検査
 
