@@ -15,6 +15,7 @@ pub mod foreign;
 pub mod forms;
 pub mod goals;
 pub mod instances;
+pub mod json;
 pub mod library;
 pub mod machine;
 pub mod matches;
