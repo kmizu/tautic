@@ -1,6 +1,7 @@
 object Network {
   import Prelude.*
   import List.*
+  import Sequence.*
   import BigUInt.*
   import Result.*
   import Bytes.*

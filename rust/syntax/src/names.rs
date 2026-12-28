@@ -10,7 +10,7 @@ use std::borrow::Cow;
 
 const HIDDEN: &str = "$private$";
 const PACKAGED: &str = "$pkg$";
-const OWN: &str = "$own$";
+pub const OWN: &str = "$own$";
 
 /// The names that a module declares, with their global names.
 #[derive(Clone, Debug, Default)]
@@ -69,6 +69,11 @@ impl Scope {
     /// Whether the file may name this global type without its module.
     pub fn sees(&self, names: &Names, name: Name) -> bool {
         !is_local(names.get(name)) || self.renames.values().any(|g| *g == name)
+    }
+
+    /// Whether an editor can suggest this global name to the file.
+    pub fn offers(&self, names: &Names, name: Name) -> bool {
+        self.sees(names, name) && !self.unopened.contains_key(&name)
     }
 
     /// The tokens with the global names of identifiers.
@@ -179,11 +184,6 @@ pub fn owned(name: &str) -> String {
     format!("{name}{OWN}")
 }
 
-/// Whether only the file of a declaration can name it.
-pub fn is_private(name: &str) -> bool {
-    name.contains(HIDDEN)
-}
-
 /// These names in source spelling, in order. One that the library also declares says that it is the project's.
 pub fn shown<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     let mut all: Vec<String> = names.into_iter().map(|n| readable(&n.replace(OWN, " (of this project)")).into_owned()).collect();
@@ -195,6 +195,11 @@ pub fn shown<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
 /// Whether no source text spells the name.
 pub fn is_local(name: &str) -> bool {
     name.contains(HIDDEN) || name.contains(PACKAGED)
+}
+
+/// Whether only its own file can name the declaration.
+pub fn is_private(name: &str) -> bool {
+    name.contains(HIDDEN)
 }
 
 /// The source spelling, also inside a longer text such as a goal.

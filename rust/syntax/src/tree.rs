@@ -62,6 +62,8 @@ macro_rules! tree {
                     tree[*self].show(out);
                 }
                 fn walk(&self, tree: &Tree, f: &mut dyn FnMut(ExprId) -> bool) -> bool { $id::visit(*self, tree, f) }
+                fn each(&self, _: &Tree, f: &mut dyn FnMut(Node)) { f(Node::$node(*self)) }
+                fn inside(&self, tree: &Tree, f: &mut dyn FnMut(Node)) { tree[*self].inside(tree, f) }
             }
         )*
         $(impl Stored for $item {
@@ -102,6 +104,41 @@ tree! {
         MachineFieldDecl = machine_fields
         MachineActionDecl = machine_actions
     }
+}
+
+/// A part of a declaration, for walks that care about what binds names.
+#[derive(Clone, Copy)]
+pub enum Node {
+    Expr(ExprId),
+    Pattern(PatId),
+    Tactic(TacId),
+    Decl(DeclId),
+    Binder(ParamBinder),
+    Case(MatchCase),
+    Stmt(Stmt),
+}
+
+impl Node {
+    /// Calls `f` for the parts directly inside, in source order.
+    pub fn parts(self, tree: &Tree, f: &mut dyn FnMut(Node)) {
+        match self {
+            Node::Expr(x) => x.inside(tree, f),
+            Node::Pattern(x) => x.inside(tree, f),
+            Node::Tactic(x) => x.inside(tree, f),
+            Node::Decl(x) => x.inside(tree, f),
+            Node::Binder(x) => x.inside(tree, f),
+            Node::Case(x) => x.inside(tree, f),
+            Node::Stmt(x) => x.inside(tree, f),
+        }
+    }
+}
+
+/// The node for a record that is one.
+macro_rules! own_node {
+    (ParamBinder $x:expr) => { Some(Node::Binder(*$x)) };
+    (MatchCase $x:expr) => { Some(Node::Case(*$x)) };
+    (Stmt $x:expr) => { Some(Node::Stmt(*$x)) };
+    ($other:ident $x:expr) => { None::<Node> };
 }
 
 impl ExprId {
@@ -176,6 +213,12 @@ macro_rules! nodes {
         $(#[$doc])*
         #[derive(Clone, Copy)]
         pub enum $E { $($(#[$vdoc])* $V $({ $($f: $t),* })?),* }
+        impl $E {
+            /// The name of the variant.
+            pub fn kind(&self) -> &'static str {
+                match self { $($E::$V $({ $($f: _),* })? => stringify!($V)),* }
+            }
+        }
         impl Part for $E {
             fn show(&self, out: &mut Shown) {
                 match self { $($E::$V $({ $($f),* })? => {
@@ -187,6 +230,16 @@ macro_rules! nodes {
             #[allow(unused_variables)]
             fn walk(&self, tree: &Tree, f: &mut dyn FnMut(ExprId) -> bool) -> bool {
                 match self { $($E::$V $({ $($f: nodes!(@name $f)),* })? => { nodes!(@walk self tree f $E $V $({ $($f)* })?) })* }
+            }
+            fn each(&self, tree: &Tree, f: &mut dyn FnMut(Node)) {
+                match own_node!($E self) {
+                    Some(node) => f(node),
+                    None => self.inside(tree, f),
+                }
+            }
+            #[allow(unused_variables)]
+            fn inside(&self, tree: &Tree, f: &mut dyn FnMut(Node)) {
+                match self { $($E::$V $({ $($f),* })? => { $($($f.each(tree, f);)*)? })* }
             }
         }
         nodes! { $($rest)* }
@@ -209,6 +262,15 @@ macro_rules! nodes {
             }
             fn walk(&self, tree: &Tree, f: &mut dyn FnMut(ExprId) -> bool) -> bool {
                 false $(|| self.$f.walk(tree, f))*
+            }
+            fn each(&self, tree: &Tree, f: &mut dyn FnMut(Node)) {
+                match own_node!($S self) {
+                    Some(node) => f(node),
+                    None => self.inside(tree, f),
+                }
+            }
+            fn inside(&self, tree: &Tree, f: &mut dyn FnMut(Node)) {
+                $(self.$f.each(tree, f);)*
             }
         }
         nodes! { $($rest)* }

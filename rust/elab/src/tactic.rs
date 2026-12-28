@@ -18,7 +18,7 @@ impl Elab {
 
     fn prove_with(&mut self, ctx: Ctx, target: Term, label: &str, tactics: Range<TacId>, at: Span) -> Res<Term> {
         let state = self.start(ctx, target, label);
-        let state = self.run_all(state, tactics)?;
+        let state = self.run_block(state, tactics, at)?;
         if let Some(proof) = self.proof(&state) {
             return Ok(proof);
         }
@@ -49,6 +49,9 @@ impl Elab {
     pub(crate) fn on_goal(&mut self, state: State, hole: Name, f: impl FnOnce(&mut Elab, State) -> Res<State>) -> Res<State> {
         let Some(focused) = state.focus(hole) else { return Ok(state) };
         let proof = f(self, focused.isolate())?;
+        if let Some(trace) = &mut self.trace {
+            trace.left(hole, &proof);
+        }
         Ok(self.absorb(state, hole, proof))
     }
 
@@ -72,7 +75,7 @@ impl Elab {
             };
         };
         match tactic {
-            Tactic::Block { stmts } => self.run_all(state, stmts),
+            Tactic::Block { stmts } => self.run_block(state, stmts, at),
             Tactic::Try { body } => {
                 let kept = state.clone();
                 Ok(self.tried(|e| e.on_goal(state, goal.hole, |e, s| e.run_all(s, body)))?.unwrap_or(kept))
@@ -113,7 +116,7 @@ impl Elab {
                 let state = self.have(state, name, ty)?;
                 let hole = state.open[0].hole;
                 self.on_goal(state, hole, |e, s| {
-                    let s = e.run_all(s, proof)?;
+                    let s = e.run_block(s, proof, at)?;
                     if s.is_solved() {
                         return Ok(s);
                     }
@@ -166,7 +169,7 @@ impl Elab {
                 continue;
             };
             state = self.on_goal(state, goal.hole, |e, s| {
-                let s = e.run_all(s, case.body)?;
+                let s = e.run_block(s, case.body, case.span)?;
                 if s.is_solved() {
                     return Ok(s);
                 }
@@ -178,7 +181,7 @@ impl Elab {
     }
 
     /// A tactic that works on the first goal.
-    fn step(&mut self, state: State, goal: Goal, tactic: Tactic, at: Span) -> Res<State> {
+    pub(crate) fn step(&mut self, state: State, goal: Goal, tactic: Tactic, at: Span) -> Res<State> {
         let names = |e: &Elab, r| e.tree.get(r).to_vec();
         match tactic {
             Tactic::Intro { names: r } => {
@@ -273,7 +276,8 @@ impl Elab {
                 Ok(self.solve_goal(state, &[], proof))
             }
             Tactic::Hole { name } => {
-                self.env.holes.push(Hole { name, at: self.at(at), ctx: goal.ctx, ty: goal.target });
+                let known = self.env.order.len();
+                self.env.holes.push(Hole { name, at: self.at(at), ctx: goal.ctx, ty: goal.target, known });
                 if self.now.holes_are_sorry {
                     let proof = self.sorry(goal.ctx, goal.target)?;
                     return Ok(self.solve_goal(state, &[], proof));

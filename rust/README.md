@@ -4,7 +4,11 @@ Tautic's compiler is being rewritten in Rust, one part after the other. The comp
 
 - `kernel` checks the same declarations as the Scala kernel in `kernel/`, by the same rules.
 - `syntax` reads files, finds their imports and works out what each name means, like `src/main/scala/tautic/syntax`.
-- `elab` turns syntax trees into declarations for the kernel, like `src/main/scala/tautic/elab`. It has the decision procedures `arith`, `omega`, `ring` and `cc`. Other tactics and the search for proofs are missing: every proof is `sorry` for now.
+- `elab` turns syntax trees into declarations for the kernel, like `src/main/scala/tautic/elab` and `tactic`.
+- `cli` is the `tautic` command: arguments, output, exit codes, projects, packages and the formatter. It also has the
+  language server (`lsp`), the MCP server (`mcp`), runs programs (`run`) and their scenarios (`test`),
+  and has the sessions for tools and people (`serve`, `repl`, `synth`, `watch`) and the web pages (`serve-web`, `serve-machine`, `studio`).
+- `runtime` is the C runtime of native programs, for programs that `run` starts. Building it needs a C compiler, and on Windows clang.
 - `extracted` has the types for a program without its proofs. `erase` makes it, and `backend` reads it.
 - `erase` leaves out proofs and types, like `src/main/scala/tautic/extract`.
 - `backend` checks the ownership of values, like `src/main/scala/tautic/own`, and writes LLVM IR and WebAssembly, like
@@ -71,6 +75,25 @@ cargo run --release --manifest-path rust/Cargo.toml --bin tautic-elab -- --again
 
 With `--places`, the bodies of definitions remember where each part was written, as errors of ownership and the debugger need
 it. The kernel gets the bodies without places, so the answers have to be the same.
+
+## Comparing the commands with those in Scala
+
+```bash
+sbt launcherClasspath
+cargo build --release --manifest-path rust/Cargo.toml
+python3 rust/cli/compare.py          # or with a part of a command, such as "check Two"
+```
+
+It runs about 370 commands with both versions in the same directory and compares output, errors, exit codes and written files.
+The answers of the Scala version are kept in `target/compare`.
+Compiled programs run, and what they do is compared.
+Intended differences:
+
+- `doctor` does not look for Java.
+- The reason why a file cannot be read is in the words of the system.
+
+`cli/compare_lsp.py` does the same for the answers of `tautic lsp`, `cli/compare_mcp.py` for those of `tautic mcp`,
+and `cli/compare_serve.py` for `serve`, `repl` and the commands with a web page.
 
 ## Comparing the search for counterexamples and the model checker
 

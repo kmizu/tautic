@@ -32,9 +32,11 @@ impl Elab {
         if let Some(&found) = self.now.looked.get(&(e, ctx.0)) {
             return Ok(found);
         }
-        let mark = self.mark();
+        let (mark, trace) = (self.mark(), self.trace.take());
         let s = &mut self.store();
-        let found = crate::env::attempt(self.infer_expr(s, ctx, e))?;
+        let found = crate::env::attempt(self.infer_expr(s, ctx, e));
+        self.trace = trace;
+        let found = found?;
         self.undo(mark);
         let found = found.ok().map(|(_, ty)| self.zonk(ty, self.depth(ctx)));
         // With an unknown part in the context, the answer may change.
@@ -262,7 +264,9 @@ impl Elab {
             }
             Expr::Hole { name } if s.holes_are_goals => return Ok(self.fresh_goal(s, ctx, expected, name)),
             Expr::Hole { name } => {
-                self.env.holes.push(Hole { name, at: self.at(span), ctx, ty: expected });
+                let hole = Hole { name, at: self.at(span), ctx, ty: expected, known: self.env.order.len() };
+                self.trace_hole(&hole);
+                self.env.holes.push(hole);
                 if self.now.holes_are_sorry {
                     return self.sorry(ctx, expected);
                 }
@@ -676,6 +680,7 @@ impl Elab {
                 }
                 _ => format!("First difference: expected '{e}' vs found '{f}'"),
             });
+            error.ai = Some(crate::obj! { "diffExpected": e, "diffFound": f });
         }
         self.note_mismatch(&mut error, term, expected, found);
         Ok(error)
@@ -686,7 +691,7 @@ impl Elab {
         self.compact_with(t, &self.contexts.names(ctx), max)
     }
 
-    fn compact_with(&self, t: Term, names: &[Name], max: usize) -> String {
+    pub(crate) fn compact_with(&self, t: Term, names: &[Name], max: usize) -> String {
         let full = self.show_with(t, names);
         if full.chars().count() <= max { full } else { full.chars().take(max - 3).chain("...".chars()).collect() }
     }
@@ -807,7 +812,8 @@ impl Elab {
                     return Ok((self.fresh_goal(s, ctx, ty, name), ty));
                 }
                 let term = self.fresh(s, depth, ty, name);
-                self.env.holes.push(Hole { name, at: self.at(span), ctx, ty });
+                let known = self.env.order.len();
+                self.env.holes.push(Hole { name, at: self.at(span), ctx, ty, known });
                 (term, ty)
             }
             Expr::Sorry => {

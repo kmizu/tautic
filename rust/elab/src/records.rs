@@ -85,6 +85,28 @@ impl Elab {
         self.type_of_head(t).expect("a declared constructor")
     }
 
+    /// The type of a type or of its constructor `ctor`, with the names of the parameters for people to read.
+    pub fn readable_type(&mut self, ind: Name, ctor: Option<Name>) -> Term {
+        let names = self.env.types.get(ind).cloned().unwrap_or_default();
+        let Some(c) = ctor else {
+            let ty = self.ind_type(ind);
+            return self.rename_params(ty, &[names.params, names.indices].concat());
+        };
+        let fields = self.data(ind).ctor(c).map_or(vec![], |i| self.field_names(ind, i));
+        let ty = self.ctor_type(ind, c);
+        self.rename_params(ty, &[names.params, fields].concat())
+    }
+
+    fn rename_params(&mut self, ty: Term, names: &[Name]) -> Term {
+        match (names, self.view(ty)) {
+            ([name, rest @ ..], View::Pi(domain, result)) => {
+                let result = self.rename_params(result, rest);
+                self.pi(*name, domain, result)
+            }
+            _ => ty,
+        }
+    }
+
     /// The names of the fields of constructor `i`.
     pub fn field_names(&self, ind: Name, i: usize) -> Vec<Name> {
         let names = self.env.types.get(ind).and_then(|t| t.fields.get(i)).cloned();

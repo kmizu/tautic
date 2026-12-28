@@ -153,10 +153,11 @@ impl Elab {
     /// Run `elaborate` with the lowest universe levels that work.
     pub fn with_levels<T>(&mut self, mut elaborate: impl FnMut(&mut Elab) -> Res<T>) -> Res<T> {
         let start = self.mark();
+        let traced = self.trace.as_ref().map(|t| t.mark());
         let outer = self.universes.take();
         let first = elaborate(self);
         let result = match attempt(first) {
-            Ok(Err(_)) => self.search_levels(start, &mut elaborate),
+            Ok(Err(_)) => self.search_levels(start, traced, &mut elaborate),
             Ok(Ok(done)) => Ok(done),
             Err(limit) => Err(limit),
         };
@@ -164,10 +165,18 @@ impl Elab {
         result
     }
 
-    fn search_levels<T>(&mut self, start: crate::Mark, elaborate: &mut impl FnMut(&mut Elab) -> Res<T>) -> Res<T> {
+    fn search_levels<T>(
+        &mut self,
+        start: crate::Mark,
+        traced: Option<crate::trace::Mark>,
+        elaborate: &mut impl FnMut(&mut Elab) -> Res<T>,
+    ) -> Res<T> {
         let mut levels = vec![];
         loop {
             self.undo(start);
+            if let (Some(trace), Some(mark)) = (&mut self.trace, traced) {
+                trace.undo(mark);
+            }
             for &((_, name), by) in &levels {
                 let _ = self.copy(name, by)?;
             }

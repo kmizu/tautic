@@ -119,6 +119,14 @@ jobs:
         run: |
           rust/target/release/tautic-elab --against target/kernel-traces/stdlib.trace stdlib/*.taut
           rust/target/release/tautic-elab --places --against target/kernel-traces/stdlib.trace stdlib/*.taut
+      - name: Compare the commands
+        if: matrix.check == 'rust-kernel'
+        run: |
+          sbt -batch launcherClasspath
+          python3 rust/cli/compare.py
+          python3 rust/cli/compare_mcp.py
+          python3 rust/cli/compare_serve.py
+          python3 rust/cli/compare_lsp.py
       - name: Compare the search for counterexamples and the model checker
         if: matrix.check == 'rust-kernel'
         run: |
