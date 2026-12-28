@@ -31,7 +31,13 @@ object BackendExport {
 
   /** What the code generator gets besides the code. */
   private final case class Context(path: Path, env: ElabEnv, positions: Positions, sites: mutable.Map[String, Span],
-                                   sources: List[TopDecl], fast: Set[String])
+                                   sources: List[TopDecl], fast: Set[String]) {
+    /** With a table of positions of its own. */
+    def fresh: Context = {
+      val own = positions.snapshot
+      copy(env = env.copy(positions = Some(own)), positions = own)
+    }
+  }
 
   private final class Writer(out: java.io.PrintWriter) {
     private val strings = mutable.Map.empty[String, Int]
@@ -149,11 +155,21 @@ object BackendExport {
       case _ => 1
     }
     var left = random.nextInt(size(d.body))
-    // It was written without the place that it gets now.
-    def fresh(e: ExtractedExpr): ExtractedExpr = e match {
-      case EApp(f, a) => EApp(f, a)
+    /** A node that was written without a place cannot get one later. */
+    def fresh(e: ExtractedExpr): ExtractedExpr = if (positions(e).nonEmpty) e else e match {
+      case EUnit => EUnit
+      case EZLit(n) => EZLit(n)
+      case EStrLit(s) => EStrLit(s)
+      case EZOp(op, xs) => EZOp(op, xs)
+      case EStrOp(op, xs) => EStrOp(op, xs)
+      case EUnreachable(r) => EUnreachable(r)
+      case EVar(n) => EVar(n)
       case EConst(n, ts) => EConst(n, ts)
-      case _ => e
+      case ECtor(i, c, ts, xs) => ECtor(i, c, ts, xs)
+      case ELam(n, t, b) => ELam(n, t, b)
+      case EApp(f, a) => EApp(f, a)
+      case ELet(n, v, b) => ELet(n, v, b)
+      case EMatch(i, s, bs) => EMatch(i, s, bs)
     }
     def change(e: ExtractedExpr, scope: List[String]): ExtractedExpr = {
       def variable = if (scope.isEmpty) EUnit else EVar(scope(random.nextInt(scope.size)))
@@ -162,7 +178,7 @@ object BackendExport {
         case EApp(EConst("clone", _), x) => x
         case EApp(f, a) => random.nextInt(4) match {
           case 0 => EApp(f, variable)
-          case 1 => fresh(f)
+          case 1 => f
           case 2 => ELet("again", a, EApp(f, EVar("again")))
           case _ => EApp(f, ELam("late", TAny, a))
         }
@@ -183,7 +199,7 @@ object BackendExport {
       }
     }
     def go(e: ExtractedExpr, scope: List[String]): ExtractedExpr =
-      if (left == 0) { left -= 1; val r = change(e, scope); positions.copy(e, r); r }
+      if (left == 0) { left -= 1; val r = fresh(change(e, scope)); if (r ne EUnit) positions.copy(e, r); r }
       else if (left < 0) e
       else {
         left -= 1
@@ -263,7 +279,8 @@ object BackendExport {
       w.program(m, c)
       val contracts = OwnershipReport.contracts(c.sources)
       def answer(m: ExtractedModule, contracts: Map[(String, String), Passing], mutant: Int): Unit =
-        for ((name, value) <- answers(m, c, contracts, mutant == 0)) {
+        // The passes give positions to some old nodes. The next copy of the program must not see them.
+        for ((name, value) <- answers(m, c.fresh, contracts, mutant == 0)) {
           val bytes = value.getBytes(UTF_8)
           if (name != "error") texts.foreach(d => Files.write(d.resolve(s"$number.$mutant.$name"), bytes))
           w.line("=", name, if (name == "error" || value.startsWith("!")) escape(value) else hash(bytes))
