@@ -5797,9 +5797,9 @@ import AppIO.*
 def main: AppIO[Unit] = {
   do {
     name <- readLine
-    old <- readFile("/tmp/tautic-mcp11221964736369604920/in.txt")
-    done <- writeFile("/tmp/tautic-mcp11221964736369604920/out.txt", name)
-    back <- readFile("/tmp/tautic-mcp11221964736369604920/out.txt")
+    old <- readFile("in.txt")
+    done <- writeFile("out.txt", name)
+    back <- readFile("out.txt")
     printLine(old match { case None => "none" case Some(t) => t })
     printLine(back match { case None => "none" case Some(t) => t })
   }
@@ -8196,8 +8196,8 @@ import AppIO.*
 
 def main: AppIO[Unit] = { do {
   val name <- readLine
-  val ok <- writeFile("/tmp/tautic-appio-files8639985624763068833/note.txt", "Saved: " ++ name)
-  val loaded <- readFile("/tmp/tautic-appio-files8639985624763068833/note.txt")
+  val ok <- writeFile("note.txt", "Saved: " ++ name)
+  val loaded <- readFile("note.txt")
   val msg: String = loaded match {
     case Option.None    => "missing"
     case Option.Some(s) => s

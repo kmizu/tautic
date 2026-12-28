@@ -8,7 +8,7 @@ LINUX = sys.platform == "linux"
 # On Linux, CI has everything that the tests need. A test without it fails there instead of being skipped.
 REQUIRED = LINUX and os.environ.get("TAUTIC_REQUIRE_NATIVE") == "true"
 PROGRAMS = f"{ROOT}/tests/programs"
-SANITIZERS = ["-fsanitize=address,undefined", "-fno-sanitize=alignment", "-fno-sanitize-recover=all"]
+SANITIZERS = ["-fsanitize=address,undefined", "-fno-sanitize=alignment", "-fno-sanitize-recover=all", "-mllvm", "-asan-use-private-alias=0"]
 # With checks, a program fails if a block is still allocated at the end, and with TAUTIC_SANITIZE=true also after a wrong access
 # to memory. Only without them it uses the allocator of the runtime.
 FLAGS = {"checks": ["-DTAUT_CHECK", *(SANITIZERS if os.environ.get("TAUTIC_SANITIZE") == "true" else [])], "plain": [], "dev": []}
