@@ -134,6 +134,6 @@ mod tests {
         assert_eq!(moved("a b c", "a c", 0), Some(0));
         assert_eq!(moved("a bbb c", "a c", 3), None);
         assert_eq!(moved("é b", "è b", 3), Some(3));
-        assert_eq!(moved("aa", "a", 1), Some(0));
+        assert_eq!(moved("a\nb", "a\n\nb", 2), Some(3));
     }
 }

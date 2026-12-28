@@ -185,7 +185,7 @@ impl Elab {
             self.files.kept.push((self.file, None));
         }
         let result = self.check_decls(&self.tree.get(top).to_vec());
-        if imported || result.is_err() {
+        if imported {
             let tree = std::mem::replace(&mut self.tree, outer.0);
             (self.now, self.file) = (outer.1, outer.2);
             if self.files.keep {
