@@ -706,18 +706,23 @@ impl Kernel {
         if o < op::STR {
             return Ok(Some(self.compute_int(o, cells)));
         }
+        if o == op::CONCAT {
+            let id = self.names.concat(cells[0].a, cells[1].a);
+            return Ok(Some(self.heap.put(V::Str, 0, id, 0, 0)));
+        }
         let text = |i: usize| self.names.get(cells[i].a);
         let boolean;
         let number;
         let made: String = match o {
-            op::CONCAT => [text(0), text(1)].concat(),
             op::SLICE => {
                 let s = text(0);
                 let len = s.chars().count();
                 let clamp = |n: BigInt| if n.sign() == Sign::Minus { 0 } else { usize::try_from(n).map_or(len, |n| n.min(len)) };
                 let from = clamp(self.big(cells[1]));
                 let to = clamp(self.big(cells[2])).max(from);
-                s.chars().skip(from).take(to - from).collect()
+                let byte = |n: usize| s.char_indices().nth(n).map_or(s.len(), |c| c.0);
+                let id = self.names.part(cells[0].a, byte(from)..byte(to));
+                return Ok(Some(self.heap.put(V::Str, 0, id, 0, 0)));
             }
             op::FROM_INT => self.big(cells[0]).to_string(),
             op::REPLACE if text(1).is_empty() => text(0).to_string(),

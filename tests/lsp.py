@@ -1,15 +1,11 @@
 #!/usr/bin/env python3
-"""Asks the language servers of the Scala and the Rust version the same questions about the same documents.
+"""Asks `tautic lsp` about some files and compares its answers with `answers/lsp.txt`.
 
-    python3 rust/cli/compare_lsp.py [part of a document name] [part of a method]
-
-It needs `cargo build --release` and a Scala version that is built (`sbt compile`).
+    python3 tests/lsp.py [--write] [TEXT]    only the questions that contain TEXT
 """
-import concurrent.futures, difflib, hashlib, json, os, re, subprocess, sys, tempfile, time
+import concurrent.futures, json, os, re, subprocess, sys, tempfile, time
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RUST = os.environ.get("TAUTIC_RUST", f"{ROOT}/rust/target/release/tautic")
-SCALA = ["bash", f"{ROOT}/bin/tautic"]
+from snapshot import ENV, ROOT, TAUTIC, check, wanted
 
 LIB = """// Shapes and their sizes.
 import Prelude.*
@@ -257,10 +253,9 @@ CAPABILITIES = {
 }
 
 
-def run(program, name, text):
+def run(name, text):
     with tempfile.TemporaryDirectory(prefix="tautic-lsp-") as where:
         where = os.path.realpath(where)
-        # The Scala version finds no uses in closed files that import others from their own directory.
         for n, t in {name: text, "Lib.taut": LIB}.items():
             with open(os.path.join(where, n), "w", encoding="utf-8") as f:
                 f.write(t)
@@ -274,14 +269,12 @@ def run(program, name, text):
                 asked[i] = method, params
             body = json.dumps(message).encode()
             data += b"Content-Length: %d\r\n\r\n%s" % (len(body), body)
-        env = {**os.environ, "TAUTIC_STDLIB": f"{ROOT}/stdlib", "LC_ALL": "C.UTF-8"}
-        env = {k: v for k, v in env.items() if k not in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS")}
         # The search for mistakes that no property notices starts with the first text and needs a moment.
         first = data.index(b"Content-Length", data.index(b"textDocument/didOpen"))
-        with subprocess.Popen([*program, "lsp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=where, env=env) as server:
+        with subprocess.Popen([TAUTIC, "lsp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=where, env=ENV) as server:
             server.stdin.write(data[:first])
             server.stdin.flush()
-            time.sleep(0 if "property" not in text else 1 if program == [RUST] else 12)
+            time.sleep(0 if "property" not in text else 1)
             output, errors = server.communicate(data[first:])
         answers, rest = [], output
         while rest:
@@ -301,62 +294,17 @@ def run(program, name, text):
 def normal(method, answer):
     if method == "textDocument/completion":
         # The order of items with the same rank means nothing.
-        lines = sorted({json.dumps(i, sort_keys=True, ensure_ascii=False) for i in answer["items"]})
-        return "\n".join([str(answer["isIncomplete"]), *lines])
-    # Declarations that fit a goal are found in another order, and only the first ones are shown.
-    if method == "tautic/infoview" and answer and "suggestions" in answer:
-        answer["suggestions"] = [s for s in answer["suggestions"] if not s["tactic"].startswith("apply(")]
-        # The proofs of the decision procedures are not the same terms.
-        for m in answer["moves"]:
-            m["term"] = "<arithmetic>" if "addComm(" in m["term"] or "case Eq.Refl" in m["term"] else m["term"]
-    if method == "textDocument/codeAction":
-        answer = [a for a in answer if "apply(" not in a["title"]]
-    text = json.dumps(answer, indent=1, sort_keys=True, ensure_ascii=False)
-    text = re.sub(r"\\n- `apply\([^`]*` — Matches.*?(?=\\n|\")", "", text)
-    text = re.sub(r"\?\d+", "?", text)
-    # One of several types that have this constructor.
-    text = re.sub(r'"signature": "\w+\.Mk"', '"signature": "Mk"', text)
-    return text
+        return "\n".join([str(answer["isIncomplete"]), *sorted({json.dumps({k: v for k, v in i.items() if k != "data"}, sort_keys=True, ensure_ascii=False) for i in answer["items"]})])
+    return json.dumps(answer, indent=1, sort_keys=True, ensure_ascii=False)
 
 
-def compare(name):
-    text = DOCUMENTS.get(name, HEAD)
-    kept = os.path.join(ROOT, "target", "compare", "lsp-" + hashlib.sha256(repr((2, name, text, LIB, list(session(name, text, "")))).encode()).hexdigest())
-    if os.path.exists(kept):
-        with open(kept, encoding="utf-8") as f:
-            scala = json.load(f)
-    else:
-        scala, errors = run(SCALA, name, text)
-        os.makedirs(os.path.dirname(kept), exist_ok=True)
-        with open(kept, "w", encoding="utf-8") as f:
-            json.dump(scala, f)
-    rust, errors = run([RUST], name, text)
-    return name, scala, rust, errors
+def talk(name):
+    answers, errors = run(name, DOCUMENTS.get(name, HEAD))
+    if errors:
+        print(errors[-2000:])
+    return [(f"{name} {method} {json.dumps(place)}", normal(method, answer)) for method, place, answer in answers]
 
 
-def main():
-    wanted, methods = (sys.argv[1:] + ["", ""])[:2]
-    names = [n for n in [*DOCUMENTS, "Cursor.taut"] if wanted in n]
-    count = different = 0
-    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
-        for name, scala, rust, errors in pool.map(compare, names):
-            if errors:
-                print(errors[-2000:])
-            if len(scala) != len(rust):
-                different += 1
-                print(f"===== {name}: {len(scala)} answers of the Scala version, {len(rust)} of the Rust version")
-            for (method, place, a), (_, _, b) in zip(scala, rust):
-                # Only the Rust version warns of names that the library has renamed.
-                if methods not in method or (name, method) == ("Outdated.taut", "textDocument/publishDiagnostics"):
-                    continue
-                count += 1
-                a, b = normal(method, a), normal(method, b)
-                if a != b:
-                    different += 1
-                    print(f"===== {name} {method} {json.dumps(place)}")
-                    print("\n".join(line[:300] for line in list(difflib.unified_diff(a.split("\n"), b.split("\n"), "Scala", "Rust", lineterm="", n=0))[2:22]))
-    print(f"{count} answers, {different} with differences")
-    sys.exit(different > 0)
-
-
-main()
+with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+    talks = list(pool.map(talk, [*DOCUMENTS, "Cursor.taut"]))
+sys.exit(not check("lsp", [(q, a) for t in talks for q, a in t if wanted(q)]))

@@ -3,13 +3,14 @@
 
 usage: run.py [--tautic path] [name of a task file]...
 """
-import argparse, json, pathlib, re, shutil, subprocess, sys, tempfile, time
+import argparse, json, os, pathlib, re, shutil, subprocess, sys, tempfile, time
 
 here = pathlib.Path(__file__).resolve().parent
 options = argparse.ArgumentParser()
-options.add_argument("--tautic", default=str(here.parent.parent / "bin" / "tautic"))
+options.add_argument("--tautic", default=str(here.parent.parent / "rust" / "target" / "release" / "tautic"))
 options.add_argument("names", nargs="*")
 options = options.parse_args()
+os.environ.setdefault("TAUTIC_STDLIB", str(here.parent.parent / "stdlib"))
 
 # The files with the ending .txt have errors on purpose, so commands for the whole project must not read them.
 scratch = tempfile.TemporaryDirectory()

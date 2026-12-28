@@ -1,0 +1,45 @@
+import BigUInt.*
+import AppIO.*
+import WellFounded.*
+import Prelude.*
+
+def big: BigUInt = { 5000000000000000000000 }
+
+property nextLiteral: 3000000 + 1 === 3000001 = by { omega }
+property sameLiteral: bigUIntToBigInt(3000000) === 3000000z = by { exact(bigUIntLiteralToBigInt(_)) }
+
+def triangle(n: BigUInt): BigUInt = {
+  n match {
+    case BigUInt.Zero => 0
+    case BigUInt.Succ(m) => n + triangle(m)
+  }
+}
+
+def previous(n: BigUInt): BigUInt = {
+  n match {
+    case BigUInt.Zero => 0
+    case BigUInt.Succ(m) => m
+  }
+}
+
+def show(n: BigUInt): AppIO[Unit] = { printLine(bigIntToString(bigUIntToBigInt(n))) }
+
+def main: AppIO[Unit] = {
+  do {
+    show(big + 1)
+    show(big * big)
+    show(big - 1)
+    show(1 - big)
+    show(previous(big))
+    show(BigUInt.Succ(BigUInt.Succ(big)))
+    show(divBigUInt(big, 7))
+    show(modBigUInt(big, 7))
+    show(divBigUInt(big, 0))
+    show(modBigUInt(big, 0))
+    show(triangle(1000) * big)
+    show(bigIntToBigUInt(0z - 5z))
+    show(bigIntToBigUInt(123456789012345678901234567890z))
+    show(if (big <= big + 1) 1 else 0)
+    show(if (big + 1 < big) 1 else 0)
+  }
+}

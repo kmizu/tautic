@@ -1,22 +1,11 @@
 #!/usr/bin/env python3
-"""Runs the commands of the Scala compiler and of the one in Rust, and compares output, errors and exit codes.
+"""Runs commands and compares output, errors, exit codes and written files with `answers/commands.txt`.
 
-    python3 rust/cli/compare.py [TEXT]    only the commands that contain TEXT
-
-It needs `bin/tautic` and `cargo build --release`.
+    python3 tests/commands.py [--write] [TEXT]    only the commands that contain TEXT
 """
-import json, concurrent.futures
-import difflib
-import hashlib
-import os
-import re
-import shutil
-import subprocess
-import sys
-import tempfile
+import concurrent.futures, json, os, re, shutil, subprocess, sys, tempfile
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
-PROGRAMS = [["bash", f"{ROOT}/bin/tautic"], [os.environ.get("TAUTIC_RUST", f"{ROOT}/rust/target/release/tautic")]]
+from snapshot import ENV, ROOT, TAUTIC, check, wanted
 
 # The property says nothing about a function that refuses too much.
 BOOKING = """import Prelude.*
@@ -171,8 +160,8 @@ COMMANDS = [
         "Machine.taut --exhaustive --max-states x", "Machine.taut --mode safety --depth -1", "Machine.taut --exhaustive --wrong", "Two.taut --exhaustive",
         "Machine.taut a b --exhaustive", "examples/VerifiedQuota.taut", "examples/ScopeLifecycle.taut --exhaustive"]],
     "run", "run nowhere.taut", "run Good.taut", "run Two.taut", "run Talk.taut a b", "run Talk.taut -- a b", "run examples/VerifiedPayroll.taut",
-    "run src/test/resources/BackendParity.taut -- nest", "run src/test/resources/HostRequests.taut", "run src/test/resources/Patterns.taut",
-    "run examples/ParallelEffects.taut", "run src/test/resources/Floats.taut",
+    "run programs/BackendParity.taut -- nest", "run programs/HostRequests.taut", "run programs/Patterns.taut",
+    "run examples/ParallelEffects.taut", "run programs/Floats.taut",
     *[f"test {t}{json}" for json in ["", " --json"] for t in ["", "Good.taut", "Talk.taut", "Talk.taut --total", "examples/StockCheck.taut", "examples/sales-server"]],
     "test --help", "test --wrong", "test Talk.taut --strict",
     "compile --backend jar", "compile --backend jar --json", "compile --out", "compile --fast", "compile nowhere.taut", "compile empty", "compile empty --json", "compile a b",
@@ -186,30 +175,17 @@ COMMANDS = [
     "compile Axiom.taut --strict", "compile Holes.taut", "compile app", "compile app --json", "compile project", "compile --backend LLVM app -o x.y", "build app", "build app --json",
     *[f"compile {f}{b}" for b in ["", " --backend wasm"] for f in [
         "examples/VerifiedPayroll.taut", "examples/VerifiedQuota.taut", "examples/ParallelEffects.taut", "examples/SalesReport.taut",
-        "src/test/resources/BackendParity.taut", "src/test/resources/HostRequests.taut", "src/test/resources/Patterns.taut", "src/test/resources/Floats.taut"]],
+        "programs/BackendParity.taut", "programs/HostRequests.taut", "programs/Patterns.taut", "programs/Floats.taut"]],
 ]
+
 
 def normal(text):
     text = re.sub(r"\d+ms\)", "ms)", text)
     text = re.sub(r'"elapsedMs": \d+', '"elapsedMs": 0', text)
-    text = re.sub(r'time="[\d.]+"', 'time=""', text)
-    # The Rust version needs no Java.
-    text = re.sub(r"\[OK\] java: .*\n", "", text).replace("Check Java, Prelude", "Check Prelude")
-    text = re.sub(r' *\{\s*"name": "java",[^}]*\},?\n', "", text)
-    # The system says why a file cannot be read, in other words than Java.
-    text = re.sub(r"(Cannot read [^:]*): .*", r"\1", text)
-    # Declarations that fit a goal are found in no particular order there, and only the first five are shown.
-    text = re.sub(r"(  suggestions: ).*", lambda m: m[1] + ", ".join(t for t in m[0].split(": ", 1)[1].split(", ") if not t.startswith("apply(")), text)
-    text = re.sub(r'\{\s*"tactic": "apply\([^}]*\},?\s*', "", text)
-    # Numbers of unknown types differ.
-    text = re.sub(r"\?\d+ :", "? :", text)
-    return text
+    return re.sub(r'time="[\d.]+"', 'time=""', text)
 
 
-def run(program, command, where):
-    env = {**os.environ, "TAUTIC_STDLIB": f"{ROOT}/stdlib", "LC_ALL": "C.UTF-8", "TAUTIC_PROOFS": "off"}
-    # Java tells on the error output that it has read them.
-    env = {name: value for name, value in env.items() if name not in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS")}
+def run(command, where):
     for name, text in FILES.items():
         path = os.path.join(where, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -217,16 +193,14 @@ def run(program, command, where):
             f.write(text)
     for name in ["stdlib", "examples"]:
         os.symlink(f"{ROOT}/{name}", f"{where}/{name}")
-    # A copy, since some commands write into `src`.
-    shutil.copytree(f"{ROOT}/src/test/resources", f"{where}/src/test/resources")
+    shutil.copytree(f"{ROOT}/tests/programs", f"{where}/programs")
     before = {name for name in FILES}
-    done = subprocess.run([*program, *command.split()], cwd=where, env=env, capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
+    done = subprocess.run([TAUTIC, *command.split()], cwd=where, env=ENV, capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
     files, programs = [], []
     for base, dirs, names in os.walk(where):
         for name in sorted(names):
             path = os.path.relpath(os.path.join(base, name), where)
-            # The Scala version keeps the headers of modules there.
-            if not path.startswith(("target/", "src/test/")) and "/target/interfaces" not in path:
+            if not path.startswith(("target/", "programs/")):
                 with open(os.path.join(where, path), "rb") as f:
                     data = f.read()
                 if data.startswith((b"\x7fELF", b"\0asm")):
@@ -234,7 +208,7 @@ def run(program, command, where):
                     continue
                 text = data.decode()
                 if path.endswith(".ll"):
-                    # Another order of the parts. What the program does is compared below.
+                    # What the program does is compared below.
                     text = ""
                 if path not in before or text != FILES[path]:
                     files.append(f"--- file {path}\n{text}")
@@ -246,59 +220,18 @@ def run(program, command, where):
             with open(driver, "w", encoding="utf-8") as f:
                 f.write(DRIVER.replace("WASM", os.path.basename(path).replace(".wasm", ".mjs")))
             command = ["node", os.path.basename(driver)]
-        ran = subprocess.run(command, cwd=os.path.join(where, os.path.dirname(path)), env=env, capture_output=True, input=b"one\ntwo\n", timeout=60)
+        ran = subprocess.run(command, cwd=os.path.join(where, os.path.dirname(path)), env=ENV, capture_output=True, input=b"one\ntwo\n", timeout=60)
         errors = ran.stderr.decode() if ran.returncode == 0 else ran.stderr.decode()[:300]
         files.append(f"--- program {path}: exit {ran.returncode}\n{ran.stdout.decode()}--- its errors\n{errors}")
     text = f"--- exit {done.returncode}\n--- output\n{done.stdout.decode()}--- errors\n{done.stderr.decode()}{''.join(sorted(files))}"
     return text.replace(where, "<dir>").replace(ROOT, "<root>").replace("\r\n", "\n")
 
 
-def compare(command):
-    answers = []
-    for program in PROGRAMS:
-        # The answers of the Scala version are kept until it, or its input changes.
-        kept = os.path.join(CACHE, hashlib.sha256(f"{VERSION} {command}".encode()).hexdigest()) if program is PROGRAMS[0] else None
-        if kept and os.path.exists(kept):
-            with open(kept, encoding="utf-8") as f:
-                answers.append(f.read())
-            continue
-        with tempfile.TemporaryDirectory(prefix="tautic-compare-") as where:
-            answers.append(run(program, command, os.path.join(where, "work")))
-        if kept:
-            with open(kept, "w", encoding="utf-8") as f:
-                f.write(answers[-1])
-    return command, [normal(a) for a in answers]
+def answer(command):
+    with tempfile.TemporaryDirectory(prefix="tautic-commands-") as where:
+        return f"tautic {command}", normal(run(command, os.path.join(where, "work")))
 
 
-def version():
-    """Changes with the classes of the Scala version, the library and the input."""
-    sha = hashlib.sha256(repr((FILES, "2")).encode())
-    for top in ["target/scala-3", "kernel/target", "stdlib"]:
-        for base, _, names in sorted(os.walk(os.path.join(ROOT, top))):
-            for name in sorted(names):
-                if name.endswith((".class", ".taut")):
-                    path = os.path.join(base, name)
-                    sha.update(f"{path} {os.path.getsize(path)} {os.path.getmtime(path)}".encode())
-    return sha.hexdigest()
-
-
-CACHE = f"{ROOT}/target/compare"
-
-
-def main():
-    global VERSION
-    VERSION = version()
-    os.makedirs(CACHE, exist_ok=True)
-    commands = [c for c in COMMANDS if not sys.argv[1:] or any(word in c for word in sys.argv[1:])]
-    different = 0
-    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
-        for command, (scala, rust) in pool.map(compare, commands):
-            if scala != rust:
-                different += 1
-                print(f"===== tautic {command}")
-                print("\n".join(list(difflib.unified_diff(scala.split("\n"), rust.split("\n"), "Scala", "Rust", lineterm="", n=1))[:40]))
-    print(f"{len(commands)} commands, {different} with differences")
-    sys.exit(different > 0)
-
-
-main()
+with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+    answers = list(pool.map(answer, [c for c in COMMANDS if wanted(f"tautic {c}")]))
+sys.exit(not check("commands", answers))

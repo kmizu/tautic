@@ -1,0 +1,1947 @@
+===== line 0
+{
+ "error": {
+  "code": -32700,
+  "message": "Parse error: Expected '\"' at offset 1"
+ },
+ "jsonrpc": "2.0"
+}
+===== line 1
+{
+ "error": {
+  "code": -32700,
+  "message": "Parse error: Invalid unicode escape '\\u00zz'"
+ },
+ "jsonrpc": "2.0"
+}
+===== line 2
+{
+ "error": {
+  "code": -32600,
+  "message": "Expected one JSON-RPC message per line"
+ },
+ "jsonrpc": "2.0"
+}
+===== line 3
+{
+ "error": {
+  "code": -32600,
+  "message": "Expected one JSON-RPC message per line"
+ },
+ "jsonrpc": "2.0"
+}
+===== line 4
+{
+ "error": {
+  "code": -32600,
+  "message": "Invalid request"
+ },
+ "jsonrpc": "2.0"
+}
+===== line 5
+{
+ "error": {
+  "code": -32601,
+  "message": "Method not found: nothing"
+ },
+ "id": 1,
+ "jsonrpc": "2.0"
+}
+===== line 6
+{
+ "id": "a",
+ "jsonrpc": "2.0",
+ "result": {}
+}
+===== line 7
+{
+ "error": {
+  "code": -32600,
+  "message": "Invalid request"
+ },
+ "id": 4,
+ "jsonrpc": "2.0"
+}
+===== initialize {"protocolVersion": "2025-06-18"}
+{
+ "id": 100,
+ "jsonrpc": "2.0",
+ "result": {
+  "capabilities": {
+   "tools": {}
+  },
+  "instructions": "Tautic is a verified programming language and theorem prover (.taut files). It is new, so do not guess its syntax or library: read `guide` once before writing code and use `search` for library names. After each edit call `check`. It reports every independent error and the goal at each `?hole`. Use `prove` to try several proofs of one statement at once, and `run` to execute a program without side effects.",
+  "protocolVersion": "2025-06-18",
+  "serverInfo": {
+   "name": "tautic",
+   "title": "Tautic",
+   "version": "<version>"
+  }
+ }
+}
+===== initialize {"protocolVersion": "1999-01-01"}
+{
+ "id": 101,
+ "jsonrpc": "2.0",
+ "result": {
+  "capabilities": {
+   "tools": {}
+  },
+  "instructions": "Tautic is a verified programming language and theorem prover (.taut files). It is new, so do not guess its syntax or library: read `guide` once before writing code and use `search` for library names. After each edit call `check`. It reports every independent error and the goal at each `?hole`. Use `prove` to try several proofs of one statement at once, and `run` to execute a program without side effects.",
+  "protocolVersion": "2025-11-25",
+  "serverInfo": {
+   "name": "tautic",
+   "title": "Tautic",
+   "version": "<version>"
+  }
+ }
+}
+===== initialize {}
+{
+ "id": 102,
+ "jsonrpc": "2.0",
+ "result": {
+  "capabilities": {
+   "tools": {}
+  },
+  "instructions": "Tautic is a verified programming language and theorem prover (.taut files). It is new, so do not guess its syntax or library: read `guide` once before writing code and use `search` for library names. After each edit call `check`. It reports every independent error and the goal at each `?hole`. Use `prove` to try several proofs of one statement at once, and `run` to execute a program without side effects.",
+  "protocolVersion": "2025-11-25",
+  "serverInfo": {
+   "name": "tautic",
+   "title": "Tautic",
+   "version": "<version>"
+  }
+ }
+}
+===== server/discover {}
+{
+ "error": {
+  "code": -32602,
+  "message": "Missing _meta field io.modelcontextprotocol/protocolVersion"
+ },
+ "id": 103,
+ "jsonrpc": "2.0"
+}
+===== server/discover {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}
+{
+ "id": 104,
+ "jsonrpc": "2.0",
+ "result": {
+  "_meta": {
+   "io.modelcontextprotocol/serverInfo": {
+    "name": "tautic",
+    "title": "Tautic",
+    "version": "<version>"
+   }
+  },
+  "cacheScope": "public",
+  "capabilities": {
+   "tools": {}
+  },
+  "instructions": "Tautic is a verified programming language and theorem prover (.taut files). It is new, so do not guess its syntax or library: read `guide` once before writing code and use `search` for library names. After each edit call `check`. It reports every independent error and the goal at each `?hole`. Use `prove` to try several proofs of one statement at once, and `run` to execute a program without side effects.",
+  "resultType": "complete",
+  "supportedVersions": [
+   "2026-07-28"
+  ],
+  "ttlMs": 3600000
+ }
+}
+===== tools/list {}
+{
+ "id": 105,
+ "jsonrpc": "2.0",
+ "result": {
+  "tools": [
+   {
+    "annotations": {
+     "openWorldHint": false,
+     "readOnlyHint": true
+    },
+    "description": "Type-check a Tautic file and verify its proofs. Returns every independent error, #eval results, and the goal with suggested tactics for each `?hole`. Give `path` or `source`.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "native": {
+       "description": "Also check ownership for native code",
+       "type": "boolean"
+      },
+      "path": {
+       "description": "Absolute path of a .taut file",
+       "type": "string"
+      },
+      "source": {
+       "description": "Text to use in place of the file's content, or on its own",
+       "type": "string"
+      }
+     },
+     "required": [],
+     "type": "object"
+    },
+    "name": "check",
+    "title": "Check a file"
+   },
+   {
+    "annotations": {
+     "openWorldHint": false,
+     "readOnlyHint": true
+    },
+    "description": "Try proofs of a statement and return the first that the kernel accepts, or where each one fails. Without `attempts`, search for a proof or a counterexample. The file gives the definitions and imports.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "attempts": {
+       "description": "Tactic scripts, such as: intros(a, b); arith",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "path": {
+       "description": "Absolute path of a .taut file",
+       "type": "string"
+      },
+      "source": {
+       "description": "Text to use in place of the file's content, or on its own",
+       "type": "string"
+      },
+      "statement": {
+       "description": "Proposition, such as: forall (a: BigUInt, b: BigUInt) => a + b === b + a",
+       "type": "string"
+      }
+     },
+     "required": [
+      "statement"
+     ],
+     "type": "object"
+    },
+    "name": "prove",
+    "title": "Try proofs"
+   },
+   {
+    "annotations": {
+     "openWorldHint": false,
+     "readOnlyHint": true
+    },
+    "description": "Check a program and run its `main`. File writes are shown and not performed. Give `path` or `source`.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "args": {
+       "description": "Command line arguments",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "path": {
+       "description": "Absolute path of a .taut file",
+       "type": "string"
+      },
+      "source": {
+       "description": "Text to use in place of the file's content, or on its own",
+       "type": "string"
+      },
+      "stdin": {
+       "description": "Standard input",
+       "type": "string"
+      }
+     },
+     "required": [],
+     "type": "object"
+    },
+    "name": "run",
+    "title": "Run a program"
+   },
+   {
+    "annotations": {
+     "openWorldHint": false,
+     "readOnlyHint": true
+    },
+    "description": "Find functions, types and proved properties by name or by words of their signature. Returns signatures and the import to use. Without `query`, list the modules, or the content of `module`.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "limit": {
+       "description": "Default 20",
+       "type": "integer"
+      },
+      "module": {
+       "description": "Only this module, such as: List",
+       "type": "string"
+      },
+      "path": {
+       "description": "A file or directory whose modules to include",
+       "type": "string"
+      },
+      "query": {
+       "description": "Words that must all occur, such as: filter length",
+       "type": "string"
+      }
+     },
+     "required": [],
+     "type": "object"
+    },
+    "name": "search",
+    "title": "Search the library"
+   },
+   {
+    "annotations": {
+     "openWorldHint": false,
+     "readOnlyHint": true
+    },
+    "description": "Short guide to Tautic for AI agents. Topics: language (syntax, types, imports and the mistakes to avoid. Read this first); proofs (properties, tactics by goal shape, induction, contracts); programs (console and file programs, tests, JSON, state machines, building); services (HTTP, TCP, PostgreSQL, SQLite and C libraries); ownership (rules for native code without a garbage collector); errors (error codes with their usual fix).",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "topic": {
+       "description": "Default: language",
+       "enum": [
+        "language",
+        "proofs",
+        "programs",
+        "services",
+        "ownership",
+        "errors"
+       ],
+       "type": "string"
+      }
+     },
+     "required": [],
+     "type": "object"
+    },
+    "name": "guide",
+    "title": "Read the language guide"
+   }
+  ]
+ }
+}
+===== tools/list {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}
+{
+ "id": 106,
+ "jsonrpc": "2.0",
+ "result": {
+  "_meta": {
+   "io.modelcontextprotocol/serverInfo": {
+    "name": "tautic",
+    "title": "Tautic",
+    "version": "<version>"
+   }
+  },
+  "cacheScope": "public",
+  "resultType": "complete",
+  "tools": [
+   {
+    "annotations": {
+     "openWorldHint": false,
+     "readOnlyHint": true
+    },
+    "description": "Type-check a Tautic file and verify its proofs. Returns every independent error, #eval results, and the goal with suggested tactics for each `?hole`. Give `path` or `source`.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "native": {
+       "description": "Also check ownership for native code",
+       "type": "boolean"
+      },
+      "path": {
+       "description": "Absolute path of a .taut file",
+       "type": "string"
+      },
+      "source": {
+       "description": "Text to use in place of the file's content, or on its own",
+       "type": "string"
+      }
+     },
+     "required": [],
+     "type": "object"
+    },
+    "name": "check",
+    "title": "Check a file"
+   },
+   {
+    "annotations": {
+     "openWorldHint": false,
+     "readOnlyHint": true
+    },
+    "description": "Try proofs of a statement and return the first that the kernel accepts, or where each one fails. Without `attempts`, search for a proof or a counterexample. The file gives the definitions and imports.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "attempts": {
+       "description": "Tactic scripts, such as: intros(a, b); arith",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "path": {
+       "description": "Absolute path of a .taut file",
+       "type": "string"
+      },
+      "source": {
+       "description": "Text to use in place of the file's content, or on its own",
+       "type": "string"
+      },
+      "statement": {
+       "description": "Proposition, such as: forall (a: BigUInt, b: BigUInt) => a + b === b + a",
+       "type": "string"
+      }
+     },
+     "required": [
+      "statement"
+     ],
+     "type": "object"
+    },
+    "name": "prove",
+    "title": "Try proofs"
+   },
+   {
+    "annotations": {
+     "openWorldHint": false,
+     "readOnlyHint": true
+    },
+    "description": "Check a program and run its `main`. File writes are shown and not performed. Give `path` or `source`.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "args": {
+       "description": "Command line arguments",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "path": {
+       "description": "Absolute path of a .taut file",
+       "type": "string"
+      },
+      "source": {
+       "description": "Text to use in place of the file's content, or on its own",
+       "type": "string"
+      },
+      "stdin": {
+       "description": "Standard input",
+       "type": "string"
+      }
+     },
+     "required": [],
+     "type": "object"
+    },
+    "name": "run",
+    "title": "Run a program"
+   },
+   {
+    "annotations": {
+     "openWorldHint": false,
+     "readOnlyHint": true
+    },
+    "description": "Find functions, types and proved properties by name or by words of their signature. Returns signatures and the import to use. Without `query`, list the modules, or the content of `module`.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "limit": {
+       "description": "Default 20",
+       "type": "integer"
+      },
+      "module": {
+       "description": "Only this module, such as: List",
+       "type": "string"
+      },
+      "path": {
+       "description": "A file or directory whose modules to include",
+       "type": "string"
+      },
+      "query": {
+       "description": "Words that must all occur, such as: filter length",
+       "type": "string"
+      }
+     },
+     "required": [],
+     "type": "object"
+    },
+    "name": "search",
+    "title": "Search the library"
+   },
+   {
+    "annotations": {
+     "openWorldHint": false,
+     "readOnlyHint": true
+    },
+    "description": "Short guide to Tautic for AI agents. Topics: language (syntax, types, imports and the mistakes to avoid. Read this first); proofs (properties, tactics by goal shape, induction, contracts); programs (console and file programs, tests, JSON, state machines, building); services (HTTP, TCP, PostgreSQL, SQLite and C libraries); ownership (rules for native code without a garbage collector); errors (error codes with their usual fix).",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "topic": {
+       "description": "Default: language",
+       "enum": [
+        "language",
+        "proofs",
+        "programs",
+        "services",
+        "ownership",
+        "errors"
+       ],
+       "type": "string"
+      }
+     },
+     "required": [],
+     "type": "object"
+    },
+    "name": "guide",
+    "title": "Read the language guide"
+   }
+  ],
+  "ttlMs": 3600000
+ }
+}
+===== ping {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}
+{
+ "error": {
+  "code": -32601,
+  "message": "Method not found: ping"
+ },
+ "id": 107,
+ "jsonrpc": "2.0"
+}
+===== tools/list {"_meta": {"io.modelcontextprotocol/protocolVersion": "1900-01-01"}}
+{
+ "error": {
+  "code": -32022,
+  "data": {
+   "requested": "1900-01-01",
+   "supported": [
+    "2026-07-28"
+   ]
+  },
+  "message": "Unsupported protocol version"
+ },
+ "id": 108,
+ "jsonrpc": "2.0"
+}
+===== tools/list {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}
+{
+ "error": {
+  "code": -32602,
+  "message": "Missing _meta field io.modelcontextprotocol/clientCapabilities"
+ },
+ "id": 109,
+ "jsonrpc": "2.0"
+}
+===== tools/call {"name": "check", "arguments": {"source": "#eval 1z"}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}
+{
+ "id": 110,
+ "jsonrpc": "2.0",
+ "result": {
+  "_meta": {
+   "io.modelcontextprotocol/serverInfo": {
+    "name": "tautic",
+    "title": "Tautic",
+    "version": "<version>"
+   }
+  },
+  "content": [
+   {
+    "text": "OK: verified without axioms
+1: #eval 1z",
+    "type": "text"
+   }
+  ],
+  "isError": false,
+  "resultType": "complete"
+ }
+}
+===== tools/call {"name": "nothing"}
+{
+ "error": {
+  "code": -32602,
+  "message": "Unknown tool: nothing"
+ },
+ "id": 111,
+ "jsonrpc": "2.0"
+}
+===== tools/call {}
+{
+ "error": {
+  "code": -32602,
+  "message": "Unknown tool: "
+ },
+ "id": 112,
+ "jsonrpc": "2.0"
+}
+===== tools/call {"name": "check", "arguments": {}}
+{
+ "id": 113,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "Give `path` or `source`",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"path": "missing.taut"}}
+{
+ "id": 114,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "File not found: <dir>/missing.taut. Use an absolute path",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"path": "Use.taut"}}
+{
+ "id": 115,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "OK: verified without axioms
+2: #eval 21z",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"path": "<dir>/Use.taut"}}
+{
+ "id": 116,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "OK: verified without axioms
+2: #eval 21z",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"path": "Use.taut", "source": "import Base.*\n#eval base + 2z"}}
+{
+ "id": 117,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "OK: verified without axioms
+2: #eval 22z",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"path": "<dir>/project/src/Use.taut"}}
+{
+ "id": 118,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "OK: verified without axioms
+2: #eval 1z",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"source": "def a: BigInt = { \"x\" }\ndef b: String = { 1z }"}}
+{
+ "id": 119,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "2 error(s)
+error[E042]: Type mismatch
+  --> Draft.taut:1:19
+    |
+  1 | def a: BigInt = { \"x\" }
+    |                   ^^^
+  expected: BigInt
+  found:    String
+  hint:     First difference: expected 'BigInt' vs found 'String'
+error[E042]: Type mismatch
+  --> Draft.taut:2:19
+    |
+  2 | def b: String = { 1z }
+    |                   ^^
+  expected: String
+  found:    BigInt
+  hint:     First difference: expected 'String' vs found 'BigInt'",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"source": "#eval 6z * 7z"}}
+{
+ "id": 120,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "OK: verified without axioms
+1: #eval 42z",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"source": "import Prelude.*\nimport BigUInt.*\nproperty p(a: BigUInt, b: BigUInt): a + b === b + a = by { ?go }\ndef f(b: Bool): BigInt = { ? }"}}
+{
+ "id": 121,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "INCOMPLETE: 2 hole(s), no errors
+
+?go at line 3
+  a : BigUInt
+  b : BigUInt
+  ⊢ a + b === b + a
+  try: omega | arith | simp | simp(*)
+
+? at line 4
+  b : Bool
+  ⊢ BigInt
+  try: cases(b) | apply(digitsInteger) | apply(bigUIntToBigInt) | auto",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"source": "import Prelude.*\nproperty p: 1z === 2z = by { sorry }"}}
+{
+ "id": 122,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "OK, but not fully proved. Depends on: $sorry, $sorryProp",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"source": "def a: BigInt = { (1z }"}}
+{
+ "id": 123,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "1 error(s)
+error[P001]: Unmatched closing delimiter
+  --> Draft.taut:1:23
+    |
+  1 | def a: BigInt = { (1z }
+    |                       ^",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"source": "import Prelude.*\npartial def f(x: BigInt): BigInt = { f(x) }\ndef g(n: Nat): Nat = { n }"}}
+{
+ "id": 124,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "1 error(s)
+error[E061]: Undefined identifier 'Nat'
+  --> Draft.taut:3:10
+    |
+  3 | def g(n: Nat): Nat = { n }
+    |          ^^^
+  hint:     Did you mean: Not, not, Unit?",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"source": "import Prelude.*\nproperty p(x: BigInt, a: 0z < x): (5z < x) === true = verify"}}
+{
+ "id": 125,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "1 error(s)
+error[E090]: Property refuted by concrete counterexample:
+  x = 1z
+  evaluates to: false === true
+  --> Draft.taut:2:55
+    |
+  2 | property p(x: BigInt, a: 0z < x): (5z < x) === true = verify
+    |                                                       ^^^^^^
+  hint:     Counterexample violates specification; fix the logic or strengthen preconditions.",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"source": "import Prelude.*\nproperty p(a: Bool, b: Bool): a === b = by { cases(a) }"}}
+{
+ "id": 126,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "1 error(s)
+error[E020]: Incomplete proof for 'p': 2 unsolved goal(s)
+Goal #1 (case True):
+  a : Bool
+  b : Bool
+  ----------------------------------------
+  ⊢ true === b
+
+Goal #2 (case False):
+  a : Bool
+  b : Bool
+  ----------------------------------------
+  ⊢ false === b
+
+  --> Draft.taut:2:41
+    |
+  2 | property p(a: Bool, b: Bool): a === b = by { cases(a) }
+    |                                         ^^^^^^^^^^^^^^^",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"source": "import Prelude.*\ndef small(a: BigInt): Bool = { a < 10z }\nproperty p(a: BigInt, b: a < 5z): small(a) === true = verify"}}
+{
+ "id": 127,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "OK: verified without axioms",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"source": "import Prelude.*\ndef f0: BigInt = { true }\ndef f1: BigInt = { true }\ndef f2: BigInt = { true }\ndef f3: BigInt = { true }\ndef f4: BigInt = { true }\ndef f5: BigInt = { true }\ndef f6: BigInt = { true }\ndef f7: BigInt = { true }\ndef f8: BigInt = { true }\ndef f9: BigInt = { true }\ndef f10: BigInt = { true }\ndef f11: BigInt = { true }\ndef f12: BigInt = { true }\n"}}
+{
+ "id": 128,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "13 error(s)
+error[E042]: Type mismatch
+  --> Draft.taut:2:20
+    |
+  2 | def f0: BigInt = { true }
+    |                    ^^^^
+  expected: BigInt
+  found:    Bool
+  hint:     First difference: expected 'BigInt' vs found 'Bool'
+error[E042]: Type mismatch
+  --> Draft.taut:3:20
+    |
+  3 | def f1: BigInt = { true }
+    |                    ^^^^
+  expected: BigInt
+  found:    Bool
+  hint:     First difference: expected 'BigInt' vs found 'Bool'
+error[E042]: Type mismatch
+  --> Draft.taut:4:20
+    |
+  4 | def f2: BigInt = { true }
+    |                    ^^^^
+  expected: BigInt
+  found:    Bool
+  hint:     First difference: expected 'BigInt' vs found 'Bool'
+error[E042]: Type mismatch
+  --> Draft.taut:5:20
+    |
+  5 | def f3: BigInt = { true }
+    |                    ^^^^
+  expected: BigInt
+  found:    Bool
+  hint:     First difference: expected 'BigInt' vs found 'Bool'
+error[E042]: Type mismatch
+  --> Draft.taut:6:20
+    |
+  6 | def f4: BigInt = { true }
+    |                    ^^^^
+  expected: BigInt
+  found:    Bool
+  hint:     First difference: expected 'BigInt' vs found 'Bool'
+error[E042]: Type mismatch
+  --> Draft.taut:7:20
+    |
+  7 | def f5: BigInt = { true }
+    |                    ^^^^
+  expected: BigInt
+  found:    Bool
+  hint:     First difference: expected 'BigInt' vs found 'Bool'
+error[E042]: Type mismatch
+  --> Draft.taut:8:20
+    |
+  8 | def f6: BigInt = { true }
+    |                    ^^^^
+  expected: BigInt
+  found:    Bool
+  hint:     First difference: expected 'BigInt' vs found 'Bool'
+error[E042]: Type mismatch
+  --> Draft.taut:9:20
+    |
+  9 | def f7: BigInt = { true }
+    |                    ^^^^
+  expected: BigInt
+  found:    Bool
+  hint:     First difference: expected 'BigInt' vs found 'Bool'
+error[E042]: Type mismatch
+  --> Draft.taut:10:20
+     |
+  10 | def f8: BigInt = { true }
+     |                    ^^^^
+  expected: BigInt
+  found:    Bool
+  hint:     First difference: expected 'BigInt' vs found 'Bool'
+error[E042]: Type mismatch
+  --> Draft.taut:11:20
+     |
+  11 | def f9: BigInt = { true }
+     |                    ^^^^
+  expected: BigInt
+  found:    Bool
+  hint:     First difference: expected 'BigInt' vs found 'Bool'
+3 more error(s)",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"source": "import Prelude.*\nimport BigUInt.*\nproperty p(a: BigUInt, b: BigUInt): a + b === b + a = by { ?go }\ndef f(b: Bool): BigInt = { ? }", "native": true}}
+{
+ "id": 129,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "INCOMPLETE: 2 hole(s), no errors
+
+?go at line 3
+  a : BigUInt
+  b : BigUInt
+  ⊢ a + b === b + a
+  try: omega | arith | simp | simp(*)
+
+? at line 4
+  b : Bool
+  ⊢ BigInt
+  try: cases(b) | apply(digitsInteger) | apply(bigUIntToBigInt) | auto",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"source": "#eval 1z", "native": true}}
+{
+ "id": 130,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "`native` needs `path`: the ownership check reads the file",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "check", "arguments": {"path": "Use.taut", "source": "", "native": true}}
+{
+ "id": 131,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "`native` checks the saved file. Omit `source`",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {}}
+{
+ "id": 132,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "Missing `statement`",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "forall (a: BigUInt, b: BigUInt) => a + b === b + a", "attempts": ["refl", "intros(a, b)\narith"]}}
+{
+ "id": 133,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "PROVED by attempt 2
+by {
+  intros(a, b)
+  arith
+}",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "forall (a: BigUInt, b: BigUInt) => a + b === b + a", "attempts": ["intros(a, b); refl", "nonsense(", "intros(a, b); induction(a)", "exact(\"x)", "intros(a, b); exact(c)"]}}
+{
+ "id": 134,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "NOT PROVED
+[1] failed at `refl`: Reflexivity failed: 'a + b' is not definitionally equal to 'b + a'
+  a : BigUInt
+  b : BigUInt
+  ⊢ a + b === b + a
+  try: omega | arith | simp | simp(*)
+[2] syntax error at 1:1: Unknown tactic 'nonsense'
+[3] 2 goal(s) left
+  a : BigUInt
+  b : BigUInt
+  ⊢ b === b + 0
+  try: omega | arith | simp | simp(*)
+[4] syntax error at 1:7: Unterminated string literal
+[5] failed at `exact(c)`: Undefined identifier 'c'
+  hint: Did you mean: a, b, Acc, gcd, Eq?
+  a : BigUInt
+  b : BigUInt
+  ⊢ a + b === b + a
+  try: omega | arith | simp | simp(*)",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "forall (a: BigUInt, b: BigUInt) => a + b === b + a", "attempts": ["sorry"]}}
+{
+ "id": 135,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "NOT PROVED
+[1] `sorry` leaves the goal open",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "forall (a: BigUInt, b: BigUInt) => a + b === b + a"}}
+{
+ "id": 136,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "PROVED
+= verify",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "next(1z) === 2z", "attempts": ["refl"], "source": "object Draft {\n  import Prelude.*\n  def next(x: BigInt): BigInt = { x + 1z }\n  property later(x: BigInt): next(x) === x + 1z = by { ?todo }\n  property wrong(x: BigInt): next(x) === x = by { refl }\n}"}}
+{
+ "id": 137,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "PROVED by attempt 1
+by {
+  refl
+}
+(left out: the declarations with errors at line 4, 5)",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "next(1z === 2z", "attempts": ["refl"], "source": "object Draft {\n  import Prelude.*\n  def next(x: BigInt): BigInt = { x + 1z }\n  property later(x: BigInt): next(x) === x + 1z = by { ?todo }\n  property wrong(x: BigInt): next(x) === x = by { refl }\n}"}}
+{
+ "id": 138,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "The statement is not valid.
+error[P001]: Expected ')', found Eof
+  --> <statement>:1:15
+    |
+  1 | next(1z === 2z
+    |               ^
+
+The file has errors too. info[H001]: Proof hole ?todo:
+Goal #0 (later):
+  x : BigInt
+  ----------------------------------------
+  ⊢ x + 1z === x + 1z
+
+  --> Draft.taut:4:56",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "next(1z) === 1z", "attempts": ["exact(wrong(1z))"], "source": "object Draft {\n  import Prelude.*\n  def next(x: BigInt): BigInt = { x + 1z }\n  property later(x: BigInt): next(x) === x + 1z = by { ?todo }\n  property wrong(x: BigInt): next(x) === x = by { refl }\n}"}}
+{
+ "id": 139,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "FALSE.   (closed proposition — no free variables)
+  evaluates to: 2z === 1z
+NOT PROVED
+[1] failed at `exact(wrong(1z))`: Undefined identifier 'wrong'
+  hint: Did you mean: None, clone, String?
+  ⊢ 2z === 1z
+  try: simp | simp(*) | auto | symmetry
+(left out: the declarations with errors at line 4, 5)",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "1z === 1z", "source": "import Missing.*"}}
+{
+ "id": 140,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "1 error(s)
+error[E002]: Cannot find module 'Missing' in search paths: <dir>, <root>/stdlib
+  --> Draft.taut:1:1
+    |
+  1 | import Missing.*
+    | ^^^^^^",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "forall (x: BigUInt) => x + 0 === x"}}
+{
+ "id": 141,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "PROVED
+= verify",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "forall (x: BigInt) => (x <= 0z) === true"}}
+{
+ "id": 142,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "FALSE.   x = 1z
+  evaluates to: false === true",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "forall (x: BigInt) => (x <= 0z) === true", "attempts": ["omega"]}}
+{
+ "id": 143,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "FALSE.   x = 1z
+  evaluates to: false === true
+NOT PROVED
+[1] failed at `omega`: 'omega' could not prove goal:
+Goal #0 (goal):
+  ----------------------------------------
+  ⊢ (x: BigInt) => (x <= 0z) === true
+
+  ⊢ (x: BigInt) => (x <= 0z) === true
+  try: intro(x) | auto",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "forall (a: BigInt, b: BigInt) => a * b === b * a"}}
+{
+ "id": 144,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "PROVED
+= verify",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "forall (a: BigInt, b: BigInt) => (a + b) % 1 === a % 1"}}
+{
+ "id": 145,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "NOT PROVED automatically
+  a : BigInt
+  b : BigInt
+  ⊢ (a + b) % 1z === a % 1z
+  try: simp | simp(*) | apply(bigUIntBigEq) | auto
+  may apply: bigUIntBigEq : (a: BigUInt) => (b: BigUInt) => (x: BigInt) => (y: BigInt) => bigUIntToBigInt(a) === x => bigUIntToBigInt(b) === y => a === b => x === y",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "forall (x: Missing) => x === x"}}
+{
+ "id": 146,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "The statement is not valid.
+error[E061]: Undefined identifier 'Missing'
+  --> <statement>:1:12
+    |
+  1 | forall (x: Missing) => x === x
+    |            ^^^^^^^
+  hint:     Did you mean: BigInt, String, BigUInt?",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "3z"}}
+{
+ "id": 147,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "The statement is not valid.
+error[E040]: Expected a type expression, found term of type 'BigInt'
+  --> <statement>:1:1
+    |
+  1 | 3z
+    | ^^",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "1z === 1z )"}}
+{
+ "id": 148,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "The statement is not valid.
+error[P003]: Unexpected trailing token RParen
+  --> <statement>:1:11
+    |
+  1 | 1z === 1z )
+    |           ^",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "forall (A: Type, x: A) => x === x", "attempts": ["intros(A, x); refl"]}}
+{
+ "id": 149,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "PROVED by attempt 1
+by {
+  intros(A, x); refl
+}",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "forall (P: Prop, Q: Prop, h: P /\\ Q) => Q /\\ P", "attempts": ["intros(P, Q, h); obtain(a, b) = h; split; exact(b); exact(a)", "tauto"]}}
+{
+ "id": 150,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "PROVED by attempt 1
+by {
+  intros(P, Q, h); obtain(a, b) = h; split; exact(b); exact(a)
+}",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "prove", "arguments": {"statement": "0z === 0z", "attempts": ["refl; refl"]}}
+{
+ "id": 151,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "NOT PROVED
+[1] failed at `refl`: No open goals remaining for tactic
+  hint: The proof is complete before this tactic. Remove it",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "run", "arguments": {}}
+{
+ "id": 152,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "Give `path` or `source`",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "run", "arguments": {"path": "missing.taut"}}
+{
+ "id": 153,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "File not found: <dir>/missing.taut. Use an absolute path",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "run", "arguments": {"source": "import Prelude.*\ndef main: BigInt = { 6z * 7z }"}}
+{
+ "id": 154,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "42",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "run", "arguments": {"source": "import Prelude.*\ndef a: BigInt = { 1z }"}}
+{
+ "id": 155,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "--- failed
+No `main` definition found. Define `def main: AppIO[Unit] = { ... }` (or any pure `def main = { ... }`).",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "run", "arguments": {"source": "import Prelude.*\ndef main: BigInt = { true }"}}
+{
+ "id": 156,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "1 error(s)
+error[E042]: Type mismatch
+  --> Draft.taut:2:22
+    |
+  2 | def main: BigInt = { true }
+    |                      ^^^^
+  expected: BigInt
+  found:    Bool
+  hint:     First difference: expected 'BigInt' vs found 'Bool'",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "run", "arguments": {"source": "import Prelude.*\nimport AppIO.*\nimport Option.*\ndef main: AppIO[Unit] = {\n  do {\n    val line <- readLine\n    val _ <- writeText(\"r\", \"2\")\n    printLine(line match { case Option.Some(s) => s case Option.None => \"none\" })\n  }\n}\n", "args": ["a"], "stdin": ["one"]}}
+{
+ "id": 157,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "1 error(s)
+error[E061]: Undefined identifier 'writeText'
+  --> Draft.taut:7:14
+    |
+  7 |     val _ <- writeText(\"r\", \"2\")
+    |              ^^^^^^^^^
+  hint:     Did you mean: Text, WriteFile, writeFile, WriteBytes, writeBytes?",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "run", "arguments": {"source": "import Prelude.*\nimport AppIO.*\nimport Option.*\ndef main: AppIO[Unit] = {\n  do {\n    val line <- readLine\n    val _ <- writeText(\"r\", \"2\")\n    printLine(line match { case Option.Some(s) => s case Option.None => \"none\" })\n  }\n}\n"}}
+{
+ "id": 158,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "1 error(s)
+error[E061]: Undefined identifier 'writeText'
+  --> Draft.taut:7:14
+    |
+  7 |     val _ <- writeText(\"r\", \"2\")
+    |              ^^^^^^^^^
+  hint:     Did you mean: Text, WriteFile, writeFile, WriteBytes, writeBytes?",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "search", "arguments": {}}
+{
+ "id": 159,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "Modules: built in (14), Aggregate (19), Algebra (24), AppIO (37), AppTest (6), Array (35), Attempt (10), Base (1), BigUInt (86), Bits (14), Bytes (19), CTypes (21), Calendar (26), CheckedTasks (11), Classical (12), Cli (8), CodePoints (25), Command (9), Config (13), Cookies (14), Csv (5), CsvTable (22), Decimal (15), Diagonal (7), Dict (29), Divisibility (8), Division (9), Effect (89), Encoding (44), Field (14), FiniteSum (21), Float (57), Foreign (1), ForeignEffect (1), Hash (28), Host (14), Http (79), HttpClient (63), HttpRedirect (22), HttpServer (47), IO (34), IdMap (9), Int (24), IntDict (30), Json (72), JsonDecode (25), LinearAlgebra (28), List (18), MachineInt (97), Map (13), Math (17), Nested (2), Net (14), NetEffect (14), NumberTheory (16), Option (15), Ordering (46), Parallel (8), Passwords (16), Pooled (14), Postgres (29), PostgresWire (45), Prelude (38), Proxy (15), Queue (9), Quotient (12), Rational (28), Rc (3), Records (13), Regex (110), Region (8), Resources (23), Result (19), Ring (19), RunCommand (2), RunCommandEffect (2), Scope (7), Sequence (73), Set (11), SimulateApp (1), SimulateEffect (6), Simulation (62), Sockets (13), Sorting (14), Sql (16), Sqlite (60), StrMap (18), String (47), TaskGroup (2), Temporal (8), Time (38), Tree (8), Use (0), Vec (4), Verify (9), Web (52), WellFounded (28)",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "search", "arguments": {"query": "reverse length"}}
+{
+ "id": 160,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "import List.*
+  property lengthReverse[Element](items: List[Element]): length(reverse(items)) === length(items)",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "search", "arguments": {"query": "strSlice", "limit": 1}}
+{
+ "id": 161,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "built in, no import
+  strSlice: String => BigInt => BigInt => String
+(3 more. Add a word or `module`)",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "search", "arguments": {"module": "AppIO", "query": "AppWorld args"}}
+{
+ "id": 162,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "import AppIO.*
+  case class AppWorld(args: List[String], stdin: List[String], stdout: List[String])",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "search", "arguments": {"module": "String", "query": "strContains"}}
+{
+ "id": 163,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "Not in String, but:
+built in, no import
+  strContains: String => String => Bool",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "search", "arguments": {"module": "Nowhere"}}
+{
+ "id": 164,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "No module 'Nowhere'. Modules: built in, Aggregate, Algebra, AppIO, AppTest, Array, Attempt, Base, BigUInt, Bits, Bytes, CTypes, Calendar, CheckedTasks, Classical, Cli, CodePoints, Command, Config, Cookies, Csv, CsvTable, Decimal, Diagonal, Dict, Divisibility, Division, Effect, Encoding, Field, FiniteSum, Float, Foreign, ForeignEffect, Hash, Host, Http, HttpClient, HttpRedirect, HttpServer, IO, IdMap, Int, IntDict, Json, JsonDecode, LinearAlgebra, List, MachineInt, Map, Math, Nested, Net, NetEffect, NumberTheory, Option, Ordering, Parallel, Passwords, Pooled, Postgres, PostgresWire, Prelude, Proxy, Queue, Quotient, Rational, Rc, Records, Regex, Region, Resources, Result, Ring, RunCommand, RunCommandEffect, Scope, Sequence, Set, SimulateApp, SimulateEffect, Simulation, Sockets, Sorting, Sql, Sqlite, StrMap, String, TaskGroup, Temporal, Time, Tree, Use, Vec, Verify, Web, WellFounded",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "search", "arguments": {"module": "Option"}}
+{
+ "id": 165,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "import Option.*
+  def isSome[Element](borrow option: Option[Element]): Bool
+  def isNone[Element](borrow option: Option[Element]): Bool
+  def pureOption[Element](own value: Element): Option[Element]
+  def getOrElse[Element](own option: Option[Element], own defaultValue: Element): Element
+  def orElse[Element](own option: Option[Element], own other: Option[Element]): Option[Element]
+  def filterOption[Element](once test: Element => Bool, own option: Option[Element]): Option[Element]
+  def mapOption[Input, Output](once transform: Input => Output, own option: Option[Input]): Option[Output]
+  def bindOption[Input, Output](own option: Option[Input], once next: Input => Option[Output]): Option[Output]
+  property optionMapId[Element](option: Option[Element]): mapOption((elem: Element) => elem, option) === option
+  def zipOption[First, Second](own first: Option[First], own second: Option[Second]): Option[Pair[First, Second]]
+  def flatMapOption[Input, Output](once transform: Input => Option[Output], own option: Option[Input]): Option[Output]
+  property optionFlatMapRightId[Element](option: Option[Element]): flatMapOption((elem: Element) => Option.Some(elem), option) === option
+  property optionFlatMapLeftId[Input, Output](value: Input, transform: Input => Option[Output]): flatMapOption(transform, Option.Some(value)) === transform(value)
+  property optionMapCompose[First, Second, Third](outerFn: Second => Third, innerFn: First => Second, option: Option[First]): mapOption(outerFn, mapOption(innerFn, option)) === mapOption((elem: First) => outerFn(innerFn(elem)), option)
+  property optionFlatMapAssoc[First, Second, Third](option: Option[First], firstStep: First => Option[Second], secondStep: Second => Option[Third]): flatMapOption(secondStep, flatMapOption(firstStep, option)) === flatMapOption((elem: First) => flatMapOption(secondStep, firstStep(elem)), option)",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "search", "arguments": {"query": "no such thing here"}}
+{
+ "id": 166,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "Nothing matches every word of 'no such thing here'. Try fewer words, a type name, or no query to list the modules",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "search", "arguments": {"query": "base", "path": "<dir>/Use.taut"}}
+{
+ "id": 167,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "import Base.*
+  def base: BigInt
+import Encoding.*
+  def base64Text(borrow s: String): String
+  def base64Encode(own bytes: List[BigInt]): String
+  def base64UrlEncode(own bytes: List[BigInt]): String
+  def base64Decode(borrow s: String): Option[List[BigInt]]
+  def base64UrlDecode(borrow s: String): Option[List[BigInt]]
+  def base64Code(digit: BigInt, plus: BigInt, slash: BigInt): BigInt
+  def base64Value(code: BigInt, plus: BigInt, slash: BigInt): BigInt
+  property base64UrlExample: base64UrlEncode([251z, 239z, 255z, 1z]) === \"--__AQ\"
+  property base64Back: base64Decode(\"Zm9vYg==\") === Option.Some([102z, 111z, 111z, 98z])
+  property base64UrlBack: base64UrlDecode(\"--__AQ\") === Option.Some([251z, 239z, 255z, 1z])
+  def base64Codes(own bytes: List[BigInt], plus: BigInt, slash: BigInt, pad: Bool, own done: List[BigInt]): List[BigInt]
+  def base64Read(own codes: List[BigInt], plus: BigInt, slash: BigInt, bits: BigInt, value: BigInt, own done: List[BigInt]): Option[List[BigInt]]
+  property base64Examples: map[String, String](base64Text, [\"\", \"f\", \"fo\", \"foo\", \"foob\", \"fooba\", \"foobar\"]) === [\"\", \"Zg==\", \"Zm8=\", \"Zm9v\", \"Zm9vYg==\", \"Zm9vYmE=\", \"Zm9vYmFy\"]
+  property base64Bad: map[String, Bool]((s: String) => isNone[List[BigInt]](base64Decode(s)), [\"Zg\", \"Zh==\", \"Z===\", \"====\", \"Zm9\
+\", \"\"]) === [true, true, true, true, true, false]
+import Postgres.*
+  case class Database(connection: Connection, timeout: BigInt)
+  def dbClose(own db: Database): AppIO[Unit]
+import Float.*
+  def floatPower(base: BigInt, n: BigInt): BigInt
+import Math.*
+  def powBigInt(base: BigInt, exp: BigUInt): BigInt
+import PostgresWire.*
+  def startupBytes(own user: String, own database: String): Bytes
+(18 more. Add a word or `module`)",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "search", "arguments": {"query": "helper", "path": "<dir>/project/src/Use.taut"}}
+{
+ "id": 168,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "import More.*
+  def helper: BigInt
+import WellFounded.*
+  def accBigUIntHelper(bound: BigUInt): forall (value: BigUInt) => (ble(value, bound) === true) => Acc[BigUInt, Lt](value)",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "search", "arguments": {"query": "map", "limit": 5}}
+{
+ "id": 169,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "import List.*
+  def map[Input, Output](borrow transform: Input => Output, own items: List[Input]): List[Output]
+import Map.*
+  enum Map[Value: Type]: Type { case Empty case Bind(key: BigUInt, value: Value, rest: Map[Value]) }
+  def mapEmpty[Value]: Map[Value]
+import StrMap.*
+  def strMapEmpty[Value]: StrMap[Value]
+  def strMapSize[Value](borrow m: StrMap[Value]): BigInt
+(113 more. Add a word or `module`)",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "guide", "arguments": {}}
+{
+ "id": 170,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "# Tautic in one page
+
+Tautic looks like Scala with braces, but every function terminates and every `property` is a proof that the checker verifies. One file is one module, and `import Name.*` loads `Name.taut`.
+
+```tautic
+object Shop {
+  import Prelude.*
+  import List.*
+  import String.*
+
+  enum Kind { case Book, Food }
+
+  case class Item(name: String, kind: Kind, price: BigInt)
+
+  def taxRate(kind: Kind): BigInt = {
+    kind match {
+      case Kind.Book => 0z
+      case Kind.Food => 8z
+    }
+  }
+
+  def total(items: List[Item]): BigInt = {
+    items match {
+      case [] => 0z
+      case item :: rest => item.price + total(rest)
+    }
+  }
+
+  def label(item: Item): String = {
+    val name = item.name.trim
+    if (item.price == 0z) name else s\"${name}: ${item.price}\"
+  }
+
+  #eval total([Item(\"Tea\", Kind.Food, 300z)])
+  property bookIsFree: taxRate(Kind.Book) === 0z = by { refl }
+}
+```
+
+## What differs from Scala
+
+- Braces around every `def` body are required: `def f(x: BigInt): BigInt = { x + 1z }`. Wrap a `do` block too: `= { do { ... } }`.
+- Write the type of every parameter, result and top-level `val`.
+- Other files see only declarations with `export` in front: `export def`, `export enum`, `export case class`, `export property`. An exported function also writes `own`, `borrow` or `once` before its parameters. Import every module that you name: imports do not pass on. `export { a, b }` does.
+- A definition must come before its first use. Put helpers first, or put mutually recursive functions in `mutual { ... }`.
+- Types that refer to each other also go in a `mutual` block of their own. For `enum Tree { case Node(children: List[Tree]) }`, write one function for `Tree` and one for `List[Tree]` in a `mutual` block. A recursive `f` in `children.map(f)` is rejected.
+- Type classes: `trait Show[A] { def show(x: A): String }`, `given showInt: Show[BigInt] { def show(x) = bigIntToString(x) }` and `def f[A](using Show[A])(x: A): String = { x.show }`. Name the value at the call: `f(using showInt)(3z)`. Only a `using` parameter in scope may be left out.
+- Types are values: `def columns: List[Type] = { [String, BigInt] }` and `left === right` for types work with the ordinary definitions. Never write a name such as `List^1`, the compiler's copy for a larger universe. An `enum` that stores a `Type` is `: Type1`.
+- Classical logic is optional: `import Classical.*` gives `excludedMiddle(P)`, `byContradiction(P, h)`, `funext` and `choose`, and `import Quotient.*` gives quotients. Check with `--strict --classical`.
+- There is no `return`, `var`, `while`, `type` alias, tuple syntax, `Map(...)` or `List(...)` constructor call. `if` always needs `else`.
+- A list is `[1z, 2z]`, `[]` or `x :: rest`. A pair is `Pair(a, b)` with `.first` and `.second`.
+- `case x => ...` patterns allow constructors, literals, `_`, `[]` and `x :: rest`. Matches must cover every case.
+- Anonymous functions are `x => x + 1z` or `(a: BigInt, b: BigInt) => a + b`. `xs.map { x => x + 1z }` works.
+- `x.f(y)` is `f(x, y)`, or the function that has `@method(f)` for the type of `x`: `map` and `filter` for lists, with `import Sequence.*` also `sum`, `size`, `flatMap`, `foldLeft(start, (acc, x) => ...)`, `find`, `any`, `all`, `take`, `zip`, `get`, `max`, with `Ordering` `sortBy(key)` and `sorted`, with `String` `join(sep)` for lists and `split(sep)` for texts, `get`, `put`, `contains` for dictionaries, `map`, `flatMap`, `filter`, `getOrElse` and `toResult(err)` for options, `map`, `flatMap`, `mapErr`, `filterOr(test, err)`, `getOrElse` and `toOption` for results, `text.parseBigInt` for an `Option[BigInt]`. Use `search` for others.
+- `do { val x <- a; yield x + 1 }` works for `Option`, `Result` and `AppIO`.
+- `xs.map { (k, v) => ... }` takes a list of pairs apart.
+
+## Numbers, text and comparison
+
+- `BigInt` is the integer to use in programs. `5` is a `BigInt` unless a `BigUInt` is expected, and `5z` always is. `/` rounds toward zero, `%` takes the sign of the left side, and `bigIntMod` is never negative. Division by zero gives `0z`.
+- `BigUInt` (`import BigUInt.*`, formerly `Nat`) is an integer of any size from 0 up, for structural recursion and induction. `5 - 7` is `0`. `bigUIntToBigInt` and `bigIntToBigUInt` convert, and a negative number becomes `0`.
+- `==`, `!=`, `<`, `<=` return `Bool`. `==` works on `BigInt`, `BigUInt` and `String` only. Use `match` for your own types.
+- `===`, `!==`, `and`, `or`, `not`, `forall`, `exists` build propositions for `property`. `a <= b` on `BigInt` can stand for the proposition. On `BigUInt`, write `Le(a, b)` and `Lt(a, b)` (`import WellFounded.*`).
+- Strings: `\"a\" + \"b\"`, `s\"n=${n}\"`, `.length`, `.trim`, `.contains(t)`, `.startsWith(t)`, `.indexOf(t)`, `.slice(from, until)`, `.replace(old, new)`. In `String.*`: `strSplit(separator, text)`, `strJoin(separator, items)`, `parseBigInt(text): Option[BigInt]`.
+- `Option` has `None` and `Some(x)`. `Result[E, A]` (`import Result.*`) has `Ok(x)` and `Err(e)`. `foldLeft(items, init, (acc, x) => ...)` is in `Verify.*`.
+- `Array[A]` (`import Array.*`): `arrayOf([a, b])`, `arrayGet(xs, i): Option[A]`, `arraySet`, `arrayUpdate`, `arrayPush`, `arrayPop`, `arrayFold(xs, init, (acc, x) => ...)`, `arraySort(xs, (x, y) => x comes first)`, `arraySortIntegers`, `arraySize`. `Dict[V]` has `String` keys and keeps the order of insertion (`import Dict.*`): `dictEmpty[V]`, `dictGet(d, key): Option[V]`, `dictPut`, `dictUpdate`, `dictRemove`, `dictToList`. `IntDict[V]` (`import IntDict.*`) has the same functions for `BigInt` keys: `intDictPut` and so on. Every change returns the new value.
+
+## Recursion
+
+Recursion must go to a part of an argument taken out by `match`, such as `rest` or `n` in `BigUInt.Succ(n)`. For anything else, use a measure:
+
+```tautic
+import Prelude.*
+import BigUInt.*
+import WellFounded.*
+
+def halve(n: BigUInt): BigUInt = {
+  if (n <= 1) 0 else 1 + halve(n - 2)
+} termination_by { n }
+
+def repeatText(count: BigUInt, text: String): String = {
+  count match {
+    case BigUInt.Zero => \"\"
+    case BigUInt.Succ(n) => text + repeatText(n, text)
+  }
+}
+```
+
+`BigInt` has no smaller part, so recurse on a `BigUInt` or a list. `partial def` skips the termination check. A total function or a property cannot use it, and `--total` rejects it.
+
+## Next
+
+Read `proofs` before proving anything, `programs` before writing a `main`.",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "guide", "arguments": {"topic": "proofs"}}
+{
+ "id": 171,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "# Proofs
+
+Start with `= verify`. It computes, splits into cases, does arithmetic, finds values for `exists`, uses the properties above it and does inductions. It reports a counterexample when the statement is false. A `Bool` can stand for a proposition: `h: 0 < n and isSorted(xs)`.
+
+If `verify` fails, it is usually missing a fact about a helper function. State that fact as a property above, also `= verify`, and the first one finds it by itself. Write tactics only after that.
+
+```tautic
+import Prelude.*
+import BigUInt.*
+import List.*
+import WellFounded.*
+
+def sum(xs: List[BigUInt]): BigUInt = {
+  xs match {
+    case [] => 0
+    case x :: rest => x + sum(rest)
+  }
+}
+
+property concrete: sum([1, 2, 3]) === 6 = by { refl }
+
+property lengthTwice(xs: List[BigUInt]): length(xs ++ xs) === length(xs) + length(xs) = verify
+
+property sumAppend(xs: List[BigUInt], ys: List[BigUInt]): sum(xs ++ ys) === sum(xs) + sum(ys) = by {
+  induction(xs) {
+    case Nil => { refl }
+    case Cons(head, tail, ih) => {
+      simp
+      rewrite(ih)
+      arith
+    }
+  }
+}
+```
+
+`verify { induct(xs) }` does an induction and finishes each case. `verify { use(sumAppend(xs, ys)) }` adds a known fact, `claim(h: a === b)` proves a step first, and `split_on(e)` splits on a condition.
+
+## Method
+
+1. Write `?name` where you do not know the proof and call `check`. It shows the hypotheses, the goal and tactics worth trying.
+2. Send several scripts at once to `prove`. A failure shows the goal in front of the failing step.
+3. When an induction gets stuck on `f(g(x))`, state a separate property about `f` and `g`. `verify` uses it without being told. In a tactic script, `rewrite` with it.
+4. If the induction hypothesis is too weak because another variable changes, call `revert(y)` before `induction(x)`.
+
+## Tactic by goal
+
+| Goal or hypothesis | Tactic |
+|---|---|
+| Both sides compute to the same value | `refl` |
+| `forall`, `P => Q` | `intros(x, h)` |
+| Linear facts on `BigUInt`, including `Le`, `Lt`, `a - b` and `~(a === b)` | `omega` |
+| Polynomial equality or `<=`, `<` on `BigInt` | `omega`. For `0 <= x * x`, first `cases(0 <= x, h)` |
+| Polynomial equality on `BigUInt`, or on a type with a `CommRing` (`import Ring.*`) | `arith`, `ring` |
+| Unfold and apply `@simp` rules | `simp`, `simp(rule)`, `simp(*)`, `unfold(f)`, `simp in h` |
+| Replace by an equality | `rewrite(h)`, `rewriteRev(h)`, `rewrite(h) in k` |
+| Equalities between calls | `cc` |
+| Propositional logic | `tauto` |
+| `P and Q` as goal, as hypothesis | `split`, `obtain(p, q) = h` |
+| `P or Q` as goal, as hypothesis | `left` or `right`, `cases(h) { case Inl(p) => { ... } case Inr(q) => { ... } }` |
+| `exists (x: A) => P(x)` as goal, as hypothesis | `exists(value)`, `obtain(x, p) = h` |
+| `if (c)` or `match` in the goal | `by_cases(c, eq)`, `cases(e, eq) { ... }` |
+| Contradiction in the hypotheses | `contradiction`, `discriminate(h)`, `omega` |
+| A known fact ends or reduces the goal | `exact(fact(a, b))`, `apply(fact)` |
+| Intermediate fact | `have(h: P) { ... }` |
+
+Tactics are separated by new lines or `;`. `t <;> u` runs `u` on every goal that `t` leaves. `first { a | b }`, `try { a }` and `repeat { a }` combine tactics.
+
+```tautic
+import Prelude.*
+import BigUInt.*
+
+def spend(balance: BigInt, price: BigInt): BigInt = { if (price <= balance) balance - price else balance }
+
+property neverNegative(balance: BigInt, price: BigInt, h: 0z <= balance): 0z <= spend(balance, price) = by {
+  unfold(spend)
+  by_cases(price <= balance, enough) <;> { simp; omega }
+}
+
+property swap(P: Prop, Q: Prop, h: P or Q): Q or P = by {
+  cases(h) {
+    case Inl(p) => { right; exact(p) }
+    case Inr(q) => { left; exact(q) }
+  }
+}
+```
+
+## Contracts
+
+`requires` is proved at each call and `ensures` once at the definition. A caller of a `@ground` function reasons from its `ensures` only.
+
+```tautic
+import Prelude.*
+
+def withdraw(balance: BigInt, amount: BigInt): BigInt
+  requires (0z <= amount)
+  requires (amount <= balance)
+  ensures (left => (0z <= left) and (left <= balance)) = {
+  balance - amount
+}
+
+def tryWithdraw(balance: BigInt, amount: BigInt): Option[BigInt]
+  requires (0z <= amount) = {
+  if (amount <= balance) Some(withdraw(balance, amount)) else None
+}
+```
+
+An `if` makes its condition available to `requires` in the branches only when the result is a proposition, an `Option`, a refinement type `{ x: T | P }` or a machine integer. So return `Option` from a function that tests a precondition.
+
+## Limits to know
+
+- There is no automatic proof of facts about `/` and `%`. `BigInt` has no induction, so use `BigUInt` for a proof by induction.
+- Give a closing tactic every variable and premise first: `intros(a, b, h)` when the statement starts with `forall`.
+- `sorry` and `axiom` make `check` answer \"not fully proved\". They are placeholders, never a result. Do not weaken a statement to make it provable without saying so.",
+    "type": "text"
+   }
+  ],
+  "isError": false
+ }
+}
+===== tools/call {"name": "guide", "arguments": {"topic": "nothing"}}
+{
+ "id": 172,
+ "jsonrpc": "2.0",
+ "result": {
+  "content": [
+   {
+    "text": "Unknown topic 'nothing'. Topics: language, proofs, programs, services, ownership, errors",
+    "type": "text"
+   }
+  ],
+  "isError": true
+ }
+}

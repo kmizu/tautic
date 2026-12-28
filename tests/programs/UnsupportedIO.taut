@@ -1,0 +1,5 @@
+object UnsupportedIO {
+  import IO.*
+  import BigUInt.*
+  def main: IO[BigUInt] = { IO.Pure[BigUInt](0) }
+}

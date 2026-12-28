@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-"""Asks `tautic mcp` of both versions the same questions and shows where the answers differ.
+"""Asks `tautic mcp` and compares its answers with `answers/mcp.txt`.
 
-    python3 cli/compare_mcp.py
-
-Needs the classes of the Scala version (`sbt compile`) and `cargo build --release`.
+    python3 tests/mcp.py [--write] [TEXT]    only the questions that contain TEXT
 """
-import concurrent.futures, difflib, json, os, re, subprocess, sys, tempfile
+import json, os, subprocess, sys, tempfile
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-PROGRAMS = [["bash", f"{ROOT}/bin/tautic"], [os.environ.get("TAUTIC_RUST", f"{ROOT}/rust/target/release/tautic")]]
+from snapshot import ENV, ROOT, TAUTIC, check, wanted
 
 MODERN = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}
 COMMUTES = "forall (a: BigUInt, b: BigUInt) => a + b === b + a"
@@ -81,7 +78,7 @@ FILES = {
 }
 
 
-def run(program):
+def run():
     with tempfile.TemporaryDirectory(prefix="tautic-mcp-") as where:
         where = os.path.realpath(where)
         for name, text in FILES.items():
@@ -90,8 +87,7 @@ def run(program):
                 f.write(text)
         requests = REQUESTS + [("tools/call", {"name": name, "arguments": arguments}) for name, arguments in CALLS]
         lines = LINES + [json.dumps({"jsonrpc": "2.0", "id": i + 100, "method": m, "params": p}) for i, (m, p) in enumerate(requests)]
-        env = {**os.environ, "TAUTIC_STDLIB": f"{ROOT}/stdlib", "LC_ALL": "C.UTF-8"}
-        done = subprocess.run([*program, "mcp"], input="\n".join(lines).replace("<dir>", where).encode(), capture_output=True, cwd=where, env=env)
+        done = subprocess.run([TAUTIC, "mcp"], input="\n".join(lines).replace("<dir>", where).encode(), capture_output=True, cwd=where, env=ENV)
         out = done.stdout.decode().replace(where, "<dir>").splitlines()
         answers = []
         for i, line in enumerate(out):
@@ -101,32 +97,9 @@ def run(program):
         return answers
 
 
-def normal(answer):
-    text = json.dumps(answer, indent=1, sort_keys=True, ensure_ascii=False).replace("\\n", "\n")
-    # The reason why a text is no JSON is said in other words.
-    text = re.sub(r'Parse error: (\\"|[^"])*', "Parse error", text)
-    # Only the Rust version judges a statement without variables.
-    text = re.sub(r"FALSE\.   \(closed proposition.*\n  evaluates to: .*\n(?=NOT PROVED)", "", text)
-    # Declarations that fit a goal are found in another order, and only the first ones are shown.
-    text = re.sub(r"  try: .*", lambda m: " | ".join(t for t in m[0].split(" | ") if "apply(" not in t and t.strip('",') != "auto"), text)
-    return re.sub(r"\n  may apply: .*", "", text)
+def shown(question):
+    return question if isinstance(question, str) else " ".join([question[0], json.dumps(question[1], ensure_ascii=False)])
 
 
-def main():
-    with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        scala, rust = pool.map(run, PROGRAMS)
-    different = 0
-    for (question, a), (_, b) in zip(scala, rust):
-        a, b = normal(a), normal(b)
-        if a != b:
-            different += 1
-            print(f"===== {json.dumps(question, ensure_ascii=False)[:200]}")
-            print("\n".join(list(difflib.unified_diff(a.split("\n"), b.split("\n"), "Scala", "Rust", lineterm="", n=1))[2:40]))
-    if len(scala) != len(rust):
-        different += 1
-        print(f"{len(scala)} answers of the Scala version, {len(rust)} of the Rust version")
-    print(f"{len(rust)} answers, {different} with differences")
-    sys.exit(different > 0)
-
-
-main()
+answers = [(shown(q), json.dumps(a, indent=1, sort_keys=True, ensure_ascii=False).replace("\\n", "\n")) for q, a in run()]
+sys.exit(not check("mcp", [(q, a) for q, a in answers if wanted(q)]))

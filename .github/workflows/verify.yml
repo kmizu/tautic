@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [tests, sources, benchmarks, proofs, rust-kernel, rust-backend]
+        check: [tests, sources, benchmarks, proofs]
     timeout-minutes: 60
     env:
       TAUTIC_REQUIRE_NATIVE: "true"
@@ -26,23 +26,43 @@ jobs:
         with:
           fetch-depth: 2 # The benchmarks compare with the compiler of the commit before.
       - uses: actions/setup-java@v4
+        if: matrix.check == 'proofs'
         with:
           distribution: temurin
           java-version: "25"
           cache: sbt
       - name: Configure Maven Central mirrors for sbt and Coursier
+        if: matrix.check == 'proofs'
         run: |
           echo "SBT_OPTS=-Dsbt.override.build.repos=true -Dsbt.repository.config=$PWD/release/repositories" >> "$GITHUB_ENV"
       - uses: sbt/setup-sbt@v1
-      - name: Run tests including the parity of LLVM and WebAssembly output
+        if: matrix.check == 'proofs'
+      - name: Build the compiler with the packed standard library beside it
+        run: |
+          cargo build --release --locked --manifest-path rust/Cargo.toml
+          rust/target/release/tautic-elab --pack stdlib rust/target/release/stdlib.image
+          echo "TAUTIC_STDLIB=$PWD/stdlib" >> "$GITHUB_ENV"
+      - name: Test the parts of the compiler
         if: matrix.check == 'tests'
-        run: sbt -batch test
+        run: cargo test --release --locked --manifest-path rust/Cargo.toml
+      - name: Compare the answers of the compiler with the saved ones
+        if: matrix.check == 'tests'
+        run: |
+          failed=0
+          for test in recorded sources commands lsp mcp serve programs; do python3 tests/$test.py || failed=1; done
+          exit $failed
+      - name: Check that `verify` still finds the proofs that it should
+        if: matrix.check == 'tests'
+        run: python3 bench/automation/run.py
+      - name: Test programs with the network, databases, other programs, scenarios and the debugger
+        if: matrix.check == 'tests'
+        run: python3 -m unittest discover -v -s tests
       - name: Check the entire project without unexpected axioms
         if: matrix.check == 'sources'
-        run: sbt -batch "run verify-project . --strict --classical"
+        run: rust/target/release/tautic verify-project . --strict --classical
       - name: Check formatting
         if: matrix.check == 'sources'
-        run: sbt -batch "run fmt --check ."
+        run: rust/target/release/tautic fmt --check .
       # The release tests the grammar too, but a pull request that only adds a source does not run it.
       - name: Check that the grammar for editors reads every source
         if: matrix.check == 'sources'
@@ -50,16 +70,16 @@ jobs:
         run: npx --yes tree-sitter-cli@0.27.3 parse --quiet ../../stdlib/*.taut ../../examples/*.taut ../../examples/*/src/*.taut
       - name: Check ownership of run-time values
         if: matrix.check == 'sources'
-        run: sbt -batch "run own stdlib examples web/Welcome.taut"
+        run: rust/target/release/tautic own stdlib examples web/Welcome.taut
       - name: Require total definitions in the standard library and applications
         if: matrix.check == 'sources'
         shell: bash
         run: |
-          bash bin/tautic verify-project stdlib --strict --classical --total
+          rust/target/release/tautic verify-project stdlib --strict --classical --total
           for source in examples/*.taut examples/*/src/*.taut; do
             # This tutorial intentionally demonstrates partial def.
             if [[ "$source" != examples/AdvancedRecursion.taut ]]; then
-              bash bin/tautic check "$source" --strict --classical --total
+              rust/target/release/tautic check "$source" --strict --classical --total
             fi
           done
       - name: Compare the results of the Tautic, Go and Rust benchmarks
@@ -79,86 +99,3 @@ jobs:
       - name: Check the proofs and compare the kernel and the ownership check with their Lean models
         if: matrix.check == 'proofs'
         run: sbt -batch verifyLean
-      # The parts in Rust have to give the answers of those in Scala. For the kernel, that is on the tests of the kernel, on every
-      # declaration of the standard library and the examples, and on definitions with one wrong part.
-      - name: Test the parts in Rust
-        if: matrix.check == 'rust-kernel'
-        working-directory: rust
-        run: |
-          cargo test --release --locked
-          cargo build --release --locked
-      - name: Record the answers of the Scala parts
-        if: matrix.check == 'rust-kernel'
-        env:
-          TAUTIC_KERNEL_TRACE: ${{ github.workspace }}/target/kernel-traces
-        run: |
-          mkdir -p "$TAUTIC_KERNEL_TRACE"
-          sbt -batch kernel/test "testOnly tautic.kernel.*" \
-            "Test/runMain tautic.kernel.KernelExport $TAUTIC_KERNEL_TRACE/stdlib.trace 8 $(echo stdlib/*.taut)" \
-            "Test/runMain tautic.kernel.KernelExport $TAUTIC_KERNEL_TRACE/examples.trace 4 $(echo examples/*.taut)" \
-            "Test/runMain tautic.syntax.SyntaxExport target/syntax-traces/files.trace 12 $(git ls-files '*.taut' | xargs)" \
-            "Test/runMain tautic.syntax.SyntaxExport target/syntax-traces/tests.trace 12 $(git ls-files 'src/test/*.scala' | xargs)" \
-            "Test/runMain tautic.verify.SearchExport target/search/own.jsonl $(echo rust/elab/tests/search/*.taut bench/automation/tasks/*.taut)" \
-            "Test/runMain tautic.verify.SearchExport target/search/stdlib.jsonl $(echo stdlib/*.taut)" \
-            "Test/runMain tautic.verify.SearchExport target/search/examples.jsonl $(echo examples/*.taut)" \
-            "Test/runMain tautic.elab.ErrorExport target/errors/stdlib.trace 3 $(echo stdlib/*.taut)" \
-            "Test/runMain tautic.elab.ErrorExport target/errors/examples.trace 3 $(echo examples/*.taut)" \
-            "Test/runMain tautic.elab.ErrorExport target/errors/tests.trace 0 $(git ls-files 'src/test/*.scala' | xargs)" \
-            "Test/runMain tautic.tactic.TacticExport target/goals/stdlib 0 $(echo stdlib/*.taut)" \
-            "Test/runMain tautic.tactic.TacticExport target/goals/more 1500 rust/elab/tests/Everything.taut $(echo bench/automation/tasks/*.taut)"
-      - name: Compare the answers of the Rust kernel
-        if: matrix.check == 'rust-kernel'
-        run: |
-          rust/target/release/tautic-kernel --times target/kernel-traces/*.trace
-          rust/target/release/tautic-kernel --labels target/kernel-traces/*.trace
-      - name: Compare the answers of the Rust parser
-        if: matrix.check == 'rust-kernel'
-        run: rust/target/release/tautic-syntax target/syntax-traces/*.trace
-      - name: Compare the declarations of the Rust elaborator
-        if: matrix.check == 'rust-kernel'
-        run: |
-          rust/target/release/tautic-elab --against target/kernel-traces/stdlib.trace stdlib/*.taut
-          rust/target/release/tautic-elab --places --against target/kernel-traces/stdlib.trace stdlib/*.taut
-      - name: Compare the commands
-        if: matrix.check == 'rust-kernel'
-        run: |
-          sbt -batch launcherClasspath
-          # Beside the compiler, as in an installation.
-          rust/target/release/tautic-elab --pack stdlib stdlib.image
-          python3 rust/cli/compare.py
-          python3 rust/cli/compare_mcp.py
-          python3 rust/cli/compare_serve.py
-          python3 rust/cli/compare_lsp.py
-      - name: Compare the search for counterexamples and the model checker
-        if: matrix.check == 'rust-kernel'
-        run: |
-          for answers in target/search/*.jsonl; do rust/target/release/tautic-search "$answers"; done
-      - name: Compare the errors of the Rust elaborator
-        if: matrix.check == 'rust-kernel'
-        run: rust/target/release/tautic-elab --errors target/errors/*.trace
-      - name: Compare the answers with the packed standard library
-        if: matrix.check == 'rust-kernel'
-        run: |
-          rust/target/release/tautic-elab --library stdlib.image --against target/kernel-traces/stdlib.trace stdlib/*.taut
-          rust/target/release/tautic-elab --library stdlib.image --errors target/errors/*.trace
-      - name: Compare what the decision procedures prove
-        if: matrix.check == 'rust-kernel'
-        run: |
-          rust/target/release/tautic-elab --goals target/goals/stdlib stdlib/*.taut
-          rust/target/release/tautic-elab --goals target/goals/more rust/elab/tests/Everything.taut bench/automation/tasks/*.taut
-      # The same for the ownership check and the output, on whole programs and on copies with wrong definitions.
-      - name: Record the answers of the ownership check and the output in Scala
-        if: matrix.check == 'rust-backend'
-        run: |
-          sbt -batch \
-            "Test/runMain tautic.own.BackendExport target/backend-traces/stdlib.trace 4 $(echo stdlib/*.taut)" \
-            "Test/runMain tautic.own.BackendExport target/backend-traces/examples.trace 1 $(echo examples/*.taut)" \
-            "Test/runMain tautic.own.BackendExport target/backend-traces/tests.trace 4 $(git ls-files 'src/test/scala/tautic/own/*.scala' 'src/test/scala/tautic/backend/*.scala' | xargs)"
-      - name: Compare erasure, the ownership check and the output in Rust
-        if: matrix.check == 'rust-backend'
-        run: |
-          cargo build --release --locked --manifest-path rust/Cargo.toml --bin tautic-backend --bin tautic-erase --bin tautic-elab
-          rust/target/release/tautic-backend --times target/backend-traces/*.trace
-          rust/target/release/tautic-erase target/backend-traces/*.trace
-          rust/target/release/tautic-elab --pack stdlib target/stdlib.image
-          rust/target/release/tautic-erase --library target/stdlib.image target/backend-traces/*.trace
