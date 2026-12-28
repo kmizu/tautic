@@ -13,7 +13,7 @@ from snapshot import ENV, ROOT, TAUTIC, check, read, wanted
 
 def run(*command, cwd, env=ENV):
     done = subprocess.run(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
-    return done.returncode, *(settled(t.decode("utf-8", "replace").replace("\r\n", "\n").replace(cwd, "<dir>")) for t in (done.stdout, done.stderr))
+    return done.returncode, *(settled(t.decode("utf-8", "replace").replace("\r\n", "\n").replace(cwd, "<dir>").replace("<dir>\\", "<dir>/")) for t in (done.stdout, done.stderr))
 
 
 def shown(result):
@@ -23,11 +23,33 @@ def shown(result):
     return f"exit {exit}\n{out}" + (f"--- errors\n{err}" if err else "")
 
 
-def answer(title, source):
-    file = title.split(" ")[-1]
+def files(at, sources):
+    """The program at this position and the modules that it needs from its suite, or else from the examples."""
+    suite, _, file = sources[at][0].split(" ")
+    found, texts = {file: sources[at][1]}, [sources[at][1]]
+    while texts:
+        for module in re.findall(r"\bimport (\w+)", texts.pop()):
+            name = f"{module}.taut"
+            if name in found or os.path.exists(f"{ROOT}/stdlib/{name}"):
+                continue
+            near = [i for i, (t, _) in enumerate(sources) if t.startswith(f"{suite} ") and t.endswith(f" {name}")]
+            if near:
+                found[name] = sources[min(near, key=lambda i: abs(i - at))][1]
+            elif os.path.exists(f"{ROOT}/examples/{name}"):
+                with open(f"{ROOT}/examples/{name}", encoding="utf-8") as f:
+                    found[name] = f.read()
+            else:
+                continue
+            texts.append(found[name])
+    return file, found
+
+
+def answer(file, found):
     with directory() as where:
-        with open(os.path.join(where, file), "w", encoding="utf-8", newline="") as f:
-            f.write(source)
+        for name, source in found.items():
+            with open(os.path.join(where, name), "w", encoding="utf-8", newline="") as f:
+                f.write(source)
+        source = found[file]
         checked = run(TAUTIC, "check", file, cwd=where)
         parts = [f"--- check\n{shown(checked)}"]
         if checked[0] != 0:
@@ -46,10 +68,11 @@ def answer(title, source):
 
 
 def main():
-    sources = [(title, source) for title, source in read(f"{ROOT}/tests/sources.txt") if wanted(title)]
+    sources = read(f"{ROOT}/tests/sources.txt")
+    asked = [i for i, (title, _) in enumerate(sources) if wanted(title)]
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
-        answers = list(pool.map(lambda s: answer(*s), sources))
-    sys.exit(not check("sources", [(title, text) for (title, _), text in zip(sources, answers)]))
+        answers = list(pool.map(lambda i: answer(*files(i, sources)), asked))
+    sys.exit(not check("sources", [(sources[i][0], text) for i, text in zip(asked, answers)]))
 
 
 if __name__ == "__main__":

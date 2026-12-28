@@ -8,7 +8,7 @@ Grundkenntnisse in Scala, TypeScript, Rust oder Haskell genügen für den Einsti
 
 ## 1. Installation, Kommandozeile und Tautic Studio
 
-Ein einziger Befehl installiert Tautic für den aktuellen Benutzer. Java ist enthalten, Sie müssen also vorher nichts installieren.
+Ein einziger Befehl installiert Tautic für den aktuellen Benutzer. Sie müssen vorher nichts installieren.
 
 ```bash
 # macOS / Linux
@@ -34,28 +34,29 @@ tautic run
 | Unter Windows deinstallieren | Löschen Sie `%USERPROFILE%\.tautic` und entfernen Sie dessen `bin`-Ordner aus dem PATH des Benutzers |
 | Scoop verwenden | `scoop install https://github.com/tautic-lang/tautic/releases/latest/download/tautic.json` |
 
-Die Dateien liegen in `~/.tautic`, dessen Verzeichnis `bin` dem PATH hinzugefügt wird. Das Installationsskript prüft den Download mit SHA-256. Pakete gibt es für Linux (x64, arm64, glibc), macOS (Apple Silicon, Intel) und Windows (x64). Auf anderen Systemen wie Alpine Linux installieren Sie JDK 25 und verwenden `tautic-cli` von der [Release-Seite](https://github.com/tautic-lang/tautic/releases). `tautic doctor` prüft die Installation. Für native Programme brauchen Sie zusätzlich den Compiler clang: `tautic toolchain install` lädt ihn herunter (etwa 100 MB, ab Version 0.1.10).
+Die Dateien liegen in `~/.tautic`, dessen Verzeichnis `bin` dem PATH hinzugefügt wird. Das Installationsskript prüft den Download mit SHA-256. Pakete gibt es für Linux (x64, arm64, glibc), macOS (Apple Silicon, Intel) und Windows (x64). Auf anderen Systemen wie Alpine Linux bauen Sie Tautic aus dem Quellcode. `tautic doctor` prüft die Installation. Für native Programme brauchen Sie zusätzlich den Compiler clang: `tautic toolchain install` lädt ihn herunter (etwa 100 MB, ab Version 0.1.10).
 
 ### Aus dem Quellcode bauen
 
-Um Tautic aus dem Quellcode zu bauen, benötigen Sie JDK 25 und `sbt`. Prüfen Sie Ihre Umgebung mit:
+Um Tautic aus dem Quellcode zu bauen, benötigen Sie [Rust](https://rustup.rs) und einen C-Compiler, unter Windows clang:
 
 ```bash
-sbt test
+cargo build --release --manifest-path rust/Cargo.toml
+export PATH="$PWD/rust/target/release:$PATH"
 ```
 
-Für das tägliche Verifizieren und Ausführen gibt es mitgelieferte Startskripte (`./bin/tautic` unter macOS/Linux, `.\bin\tautic.cmd` unter Windows):
+Danach startet `tautic` die Version aus dem Repository, hier in dessen Wurzelverzeichnis:
 
 ```bash
-./bin/tautic check examples/BeginnerTour.taut --strict
-./bin/tautic run examples/BeginnerTour.taut --strict
-./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict
+tautic check examples/BeginnerTour.taut --strict
+tautic run examples/BeginnerTour.taut --strict
+tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict
 ```
 
 Zum interaktiven Ausprobieren starten Sie die eingebaute lokale Web-IDE (Tautic Studio):
 
 ```bash
-sbt "run studio"
+tautic studio
 ```
 
 Öffnen Sie `http://localhost:8080` im Browser. Studio bietet:
@@ -153,14 +154,14 @@ property helpMe(left: BigUInt, right: BigUInt): left + right === right + left = 
 }
 ```
 
-Mit `sbt "run goals yourfile.taut"` (oder `Ctrl+Enter` in Studio) sehen Sie die lokalen Hypothesen, das normalisierte Ziel `⊢ ...` und mögliche Taktiken.
+Mit `tautic goals yourfile.taut` (oder `Ctrl+Enter` in Studio) sehen Sie die lokalen Hypothesen, das normalisierte Ziel `⊢ ...` und mögliche Taktiken.
 
 ## 5. Ein verifiziertes Programm kompilieren
 
 Alles in `Prop` (Eigenschaften, `===`, `Sorted`, `Le`, `And`, `Or`) dient nur zur Übersetzungszeit als Nachweis und wird beim Kompilieren vollständig entfernt:
 
 ```bash
-sbt "run compile examples/HelloApp.taut -o build/hello --strict"
+tautic compile examples/HelloApp.taut -o build/hello --strict
 ./build/hello
 ```
 
@@ -172,4 +173,4 @@ Die Option `--strict` stellt sicher, dass in der gesamten Abhängigkeitskette ke
 - Die vollständige Syntax, Operatoren, `mutual`, `termination_by`, `partial def` und eine Liste der Taktiken finden Sie im [Sprachleitfaden](../LANGUAGE.md) (auf Englisch). Die genauen Regeln stehen in der [Spezifikation](../REFERENCE.md).
 - Im [Taktik-Kochbuch](../TACTICS_COOKBOOK.md) (auf Englisch) schlagen Sie Taktiken nach der Form des Ziels nach.
 - Lehnt der Kernel eine Definition oder einen Beweis ab, hilft die [Anleitung zu Kernel- und Typfehlern](../TROUBLESHOOTING.md) (auf Englisch).
-- Mit `sbt "run verify-project . --strict --classical"` verifizieren Sie alle Dateien der Standardbibliothek und der Beispiele.
+- Mit `tautic verify-project . --strict --classical` verifizieren Sie alle Dateien der Standardbibliothek und der Beispiele.

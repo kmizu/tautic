@@ -19,7 +19,7 @@ def one: BigInt = { 1z } // first
 
 ```bash
 # Build
-sbt test
+cargo test
 ```
 
 See [More](MORE.md).
@@ -39,7 +39,7 @@ def one: BigInt = { 1z } // premier
 
 ```bash
 # Compiler
-sbt test
+cargo test
 ```
 
 Voir [Plus](../MORE.md).
@@ -85,7 +85,7 @@ class CheckerTest(unittest.TestCase):
         self.assertEqual(checker.outdated, [])
 
     def test_reports_only_the_changed_section(self):
-        self.write("TUTORIAL.md", ENGLISH.replace("sbt test", "sbt check"))
+        self.write("TUTORIAL.md", ENGLISH.replace("cargo test", "cargo check"))
         checker = self.check()
         self.assertEqual(checker.errors, [])
         self.assertEqual([(path.name, changes) for path, _, changes in checker.outdated], [("TUTORIAL.md", [("Two", 11)])])
@@ -107,7 +107,7 @@ class CheckerTest(unittest.TestCase):
         self.assert_error("program block 1 differs")
 
     def test_rejects_changed_command(self):
-        self.write("fr/TUTORIAL.md", FRENCH.replace("sbt test", "sbt tset"))
+        self.write("fr/TUTORIAL.md", FRENCH.replace("cargo test", "cargo tset"))
         self.assert_error("shell block 1 is not on the English page")
 
     def test_rejects_missing_page(self):

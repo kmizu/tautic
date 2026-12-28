@@ -15,7 +15,7 @@ Tautic を、**仕様を引き継ぎながらプログラムを育てられる�
 
 ### 合計が正しくても二重に課金できる例
 
-変更前の予約処理は仮予約の合計だけを持っていた。A と B を一席ずつ仮予約したあと、A の確定要求を二回送ると、二回目も仮予約が一席残っている。B の分まで確定しても、座席と資金の合計は変わらず、既存の保存則を満たす。**この操作列を[回帰テスト](../../src/test/scala/tautic/backend/BookingParitySuite.scala)に加えた。**
+変更前の予約処理は仮予約の合計だけを持っていた。A と B を一席ずつ仮予約したあと、A の確定要求を二回送ると、二回目も仮予約が一席残っている。B の分まで確定しても、座席と資金の合計は変わらず、既存の保存則を満たす。**この操作列を[回帰テスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/BookingParitySuite.scala)に加えた。**
 
 <details>
 <summary>変更前の動作を Tautic で再現する</summary>
@@ -60,9 +60,9 @@ Tautic を、**仕様を引き継ぎながらプログラムを育てられる�
 
 | 優先する差分 | 調査時に確認した事実 |
 | --- | --- |
-| 探索結果が意味する範囲 | 状態の値が `0z` の機械で、`forall (n: Z) -> n === s.value` を `#model_check always` に渡すと `PASS` になることを再現した。この命題は `n = 1z` で偽になるが、現行の評価器はこの全称命題を判定できない。遷移の評価例外も破棄される。整数引数では既定の 7 値が先に枠を埋めるため、定義から集めた境界値が探索に入らない。[ModelChecker.scala](../../src/main/scala/tautic/verify/ModelChecker.scala#L109) |
-| ソースと生成コードの一致 | `#eval` が `9223372036854775808z` を返すプログラムを `compile --backend c --strict` に渡すと、C ソースには `taut_int(-9223372036854775808LL)` が出力された。当時の OCaml 抽出（のちに廃止）にも `Z` を `Int64` にする実装があった。文字列長も、参照評価の UTF-16 コード単位と C のバイト数で差がある。[NbE.scala](../../kernel/src/main/scala/tautic/kernel/NbE.scala#L214) |
-| 複数モジュールでの成長 | 現在はモジュール本体を共通環境に展開する。`Module.member` も、モジュールとグローバル名がそれぞれ存在する場合に解決される経路がある。公開インターフェースを固定し、実装だけを入れ替えるために、まず名前と依存関係の境界が要る。[Elaborator.scala のモジュール読み込み](../../src/main/scala/tautic/elab/Elaborator.scala#L154) · [修飾名解決](../../src/main/scala/tautic/elab/Elaborator.scala#L2656) |
+| 探索結果が意味する範囲 | 状態の値が `0z` の機械で、`forall (n: Z) -> n === s.value` を `#model_check always` に渡すと `PASS` になることを再現した。この命題は `n = 1z` で偽になるが、現行の評価器はこの全称命題を判定できない。遷移の評価例外も破棄される。整数引数では既定の 7 値が先に枠を埋めるため、定義から集めた境界値が探索に入らない。[ModelChecker.scala](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/main/scala/tautic/verify/ModelChecker.scala#L109) |
+| ソースと生成コードの一致 | `#eval` が `9223372036854775808z` を返すプログラムを `compile --backend c --strict` に渡すと、C ソースには `taut_int(-9223372036854775808LL)` が出力された。当時の OCaml 抽出（のちに廃止）にも `Z` を `Int64` にする実装があった。文字列長も、参照評価の UTF-16 コード単位と C のバイト数で差がある。[NbE.scala](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/kernel/src/main/scala/tautic/kernel/NbE.scala#L214) |
+| 複数モジュールでの成長 | 現在はモジュール本体を共通環境に展開する。`Module.member` も、モジュールとグローバル名がそれぞれ存在する場合に解決される経路がある。公開インターフェースを固定し、実装だけを入れ替えるために、まず名前と依存関係の境界が要る。[Elaborator.scala のモジュール読み込み](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/main/scala/tautic/elab/Elaborator.scala#L154) · [修飾名解決](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/main/scala/tautic/elab/Elaborator.scala#L2656) |
 | 進行性の対象 | `Temporal.Eventually` は有限の `List` に対する性質。予約アプリの既存の到達例は、仮予約と確定を順に送った一本の実行列を扱う。[Temporal.taut](../../stdlib/Temporal.taut#L14) · [予約の到達例](../../examples/VerifiedBookingApp.taut#L206) |
 
 ## 段階と完了条件
@@ -117,7 +117,7 @@ Tautic を、**仕様を引き継ぎながらプログラムを育てられる�
 
 **継続的な検証**　[検証用ワークフロー](../../.github/workflows/verify.yml) に全テスト、プロジェクトの公理なし検証、標準ライブラリとサンプルの全域性検査を追加した。教材として `partial def` を含む [AdvancedRecursion](../../examples/AdvancedRecursion.taut#L84) も公理なし検証の対象で、全域性だけを除外する。
 
-**C と JVM の実行照合**　C の `Z` は中間値を含めて任意精度にし、文字列の添字を UTF-16 コード単位に統一した。[共通プログラム](../../src/test/resources/BackendParity.taut) を参照評価器、C 実行ファイル、単体 JAR で動かし、[出力とファイルを照合する](../../src/test/scala/tautic/backend/BackendParitySuite.scala)。この試験が扱うのは具体的な入力であり、全プログラムに対する意味保存の証明と OCaml など他の抽出先の照合は残っている。
+**C と JVM の実行照合**　C の `Z` は中間値を含めて任意精度にし、文字列の添字を UTF-16 コード単位に統一した。[共通プログラム](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/resources/BackendParity.taut) を参照評価器、C 実行ファイル、単体 JAR で動かし、[出力とファイルを照合する](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/BackendParitySuite.scala)。この試験が扱うのは具体的な入力であり、全プログラムに対する意味保存の証明と OCaml など他の抽出先の照合は残っている。
 
 **予約の再送**　[予約ごとの状態遷移](../../examples/BookingCore.taut)、[応答記録の保存](../../examples/BookingReplay.taut)、[座席・資金の保存](../../examples/BookingAccounting.taut)、[発行回数と金額の証明](../../examples/BookingPayments.taut) を分けた。どの予約 ID でも、任意の有限操作列について `0 ≤ 返金回数 ≤ 課金回数 ≤ 1` が成り立つ。イベントを出さずに残高を減らす誤りも、一段ごとの残高変化を課金・返金に結び付けた `stepSettled` で検出できる。
 

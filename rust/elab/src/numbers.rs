@@ -11,7 +11,7 @@ use std::path::Path;
 use tautic_kernel::env::Def;
 use tautic_kernel::term::op;
 
-/// How many steps `#eval` may take. A step is less work than one of the Scala evaluator, which stopped after 50,000.
+/// How many steps `#eval` may take.
 const EVAL_STEPS: u32 = 1_000_000;
 
 /// The functions of the library that need no recursion with this representation.

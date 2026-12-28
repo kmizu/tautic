@@ -47,8 +47,7 @@ AccessCheck.Conflict(Claim.Own("a.txt"), Claim.Own("a.txt"))
 ## 再現手順
 
 ~~~powershell
-sbt "testOnly tautic.backend.ResourceOwnershipSuite"
-.\bin\tautic.cmd check examples\OwnedFiles.taut --strict --total
+tautic check examples\OwnedFiles.taut --strict --total
 ~~~
 
-[回帰テスト](../../src/test/scala/tautic/backend/ResourceOwnershipSuite.scala) は一時ディレクトリを使う。例を直接実行すると、作業ディレクトリの `input.txt` を読み、`a.txt` と `b.txt` を置き換える。
+[回帰テスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/ResourceOwnershipSuite.scala) は一時ディレクトリを使う。例を直接実行すると、作業ディレクトリの `input.txt` を読み、`a.txt` と `b.txt` を置き換える。

@@ -1,5 +1,5 @@
-//! `tautic-search [--times] ANSWERS` asks the questions of `SearchExport.scala` again: counterexamples of properties, the
-//! states of machines, and values. It tells where the answers differ from those of the Scala compiler in ANSWERS.
+//! `tautic-search [--times] ANSWERS` asks recorded questions again: counterexamples of properties, the
+//! states of machines, and values. It tells where the answers differ from those in ANSWERS, which the earlier compiler in Scala gave.
 
 use std::collections::HashMap;
 use std::path::Path;

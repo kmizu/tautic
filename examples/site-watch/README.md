@@ -42,12 +42,12 @@ SQLite must be installed. Compiling needs its development files, such as the pac
 
 ## What is proved
 
-[Alarm.taut](src/Alarm.taut) decides when to send a notice. These hold for every sequence of good and failed checks:
+[Alarm.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Alarm.taut) decides when to send a notice. These hold for every sequence of good and failed checks:
 
 - `noticesTellTheState`: no notice repeats the one before, and the last one tells the present state of the site.
 - `failuresAreCounted` and `downNeedsFailures`: a notice that a site is down needs at least `failures` failed checks in a row.
 
-`tautic check` verifies the proofs without axioms. They do not cover the network and the database. `tautic test examples/site-watch` runs the cases of [Main.test.json](src/Main.test.json) with a simulated network and a database that is gone afterwards. Another test runs the program with a real server, a receiver that refuses notices for a while, and a restart after each round.
+`tautic check` verifies the proofs without axioms. They do not cover the network and the database. `tautic test examples/site-watch` runs the cases of [Main.test.json](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Main.test.json) with a simulated network and a database that is gone afterwards. Another test runs the program with a real server, a receiver that refuses notices for a while, and a restart after each round.
 
 ## How notices survive a failure
 
@@ -57,10 +57,10 @@ A check, the new state of the site and the notice are stored in one transaction.
 
 | File | Purpose |
 | --- | --- |
-| [Alarm.taut](src/Alarm.taut) | When to send a notice, with proofs |
-| [Settings.taut](src/Settings.taut) | Reads and checks the settings |
-| [Store.taut](src/Store.taut) | SQLite |
-| [Main.taut](src/Main.taut) | Requests, notices and commands |
+| [Alarm.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Alarm.taut) | When to send a notice, with proofs |
+| [Settings.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Settings.taut) | Reads and checks the settings |
+| [Store.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Store.taut) | SQLite |
+| [Main.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Main.taut) | Requests, notices and commands |
 
 ## Limits
 

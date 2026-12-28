@@ -35,12 +35,11 @@ def main: Parallel[Row] = {
 ## 再現と保証の範囲
 
 ~~~powershell
-sbt "testOnly tautic.backend.ParallelSuite"
-.\bin\tautic.cmd check examples\ParallelEffects.taut --strict --total
-.\bin\tautic.cmd check examples\ParallelCommit.taut --strict --total
-"hello" | .\bin\tautic.cmd run examples\ParallelEffects.taut --strict -- target\saved.txt
-.\bin\tautic.cmd compile examples\ParallelCommit.taut --strict -o target\race
+tautic check examples\ParallelEffects.taut --strict --total
+tautic check examples\ParallelCommit.taut --strict --total
+"hello" | tautic run examples\ParallelEffects.taut --strict -- target\saved.txt
+tautic compile examples\ParallelCommit.taut --strict -o target\race
 python scripts/check_parallel.py target/race.exe
 ~~~
 
-`serialSchedule` は子を入力順に一つずつ完了させる仮想実行を表す。例ではこの順序での成功と失敗を `refl` で検査する。全スケジュールについての証明は含まない。[実行テスト](../../src/test/scala/tautic/backend/ParallelSuite.scala) は待ち合わせ、合流後の結果、拒否するプログラムを検査する。競合試験は毎回新しい一時ディレクトリで、勝者とファイル内容の一致、再実行時の上書き防止を調べる。
+`serialSchedule` は子を入力順に一つずつ完了させる仮想実行を表す。例ではこの順序での成功と失敗を `refl` で検査する。全スケジュールについての証明は含まない。[実行テスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/ParallelSuite.scala) は待ち合わせ、合流後の結果、拒否するプログラムを検査する。競合試験は毎回新しい一時ディレクトリで、勝者とファイル内容の一致、再実行時の上書き防止を調べる。

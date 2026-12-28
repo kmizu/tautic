@@ -49,11 +49,10 @@ def snapshot(label: String): Region = {
 Windows では clang を用意して実行する。計測用ファイルはスクリプトが一時ディレクトリに作る。
 
 ```powershell
-.\bin\tautic.cmd check examples\PrivateMemory.taut --strict --total
-.\bin\tautic.cmd run examples\PrivateMemory.taut --strict
-.\bin\tautic.cmd compile examples\ShardAudit.taut --strict -o target\shard
+tautic check examples\PrivateMemory.taut --strict --total
+tautic run examples\PrivateMemory.taut --strict
+tautic compile examples\ShardAudit.taut --strict -o target\shard
 python scripts/measure_shard_audit.py target/shard.exe
-sbt "testOnly tautic.backend.DynamicSuite"
 ```
 
 [計測](../../scripts/measure_shard_audit.py)では同じ実行ファイルに同じ12本を渡す。均等な配置は各51,000行。偏った配置は `api.0.log`、`billing.1.log`、`search.2.log` の3本が各201,000行、残り9本が各1,000行。どちらも合計612,000行でエラー数も等しい。固定幅では重い3本が別々の回に割り当たる。各方式を1回ずつ予備実行し、先に実行する方式を交互に変えて各10回測る。プロセスの起動から終了までを測り、全行の内容と順序が期待通りか毎回検査する。
@@ -67,4 +66,4 @@ Windows のネイティブ版で測定した結果（2026年12月17日）。表�
 
 この配置では、同じ回のほかの子を待たずに重い処理を重ねられる。均等な場合は待ち時間の削減が小さく、実測範囲も重なっている。最適な方式はファイルの配置、記憶装置、キャッシュや同時負荷によって変わる。
 
-[インタープリタの検査](../../src/test/scala/tautic/backend/DynamicSuite.scala)では、時間の短さから推測せず、後続の開始を待って先頭の子を解放する。
+[インタープリタの検査](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/DynamicSuite.scala)では、時間の短さから推測せず、後続の開始を待って先頭の子を解放する。

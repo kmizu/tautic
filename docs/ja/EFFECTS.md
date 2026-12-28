@@ -95,7 +95,7 @@ property saveAndLoadRoundTripVerified:
 同じ検証済みプログラムを、そのまま実環境（実 `stdin`/`stdout`/ファイルシステム/CLI 引数）で直接実行できます。
 
 ```bash
-./bin/tautic run examples/VerifiedEffects.taut --strict -- Alice
+tautic run examples/VerifiedEffects.taut --strict -- Alice
 # 出力:
 # === Tautic Effects ===
 # Hello, Alice!
@@ -116,12 +116,12 @@ property saveAndLoadRoundTripVerified:
 [進捗のサンプル](../../examples/VerifiedCheckpoint.taut)では、初回に `reset` で 0 を保存します。既存の進捗も上書きするので、試すときは専用のパスを使ってください。次からは `reset` を省くと、保存した段階を一つ進めます。8 で停止し、ファイルが読めない場合や 0〜8 の整数として解釈できない場合は書き込みません。
 
 ```bash
-./bin/tautic compile examples/VerifiedCheckpoint.taut --strict -o target/checkpoint
+tautic compile examples/VerifiedCheckpoint.taut --strict -o target/checkpoint
 ./target/checkpoint target/demo.stage reset
 ./target/checkpoint target/demo.stage
 ```
 
-書き手は一つとし、信頼できる既存のローカルディレクトリを使います。`tautic run` は Java の `ATOMIC_MOVE`、ネイティブのプログラムは Windows では `MoveFileEx`、ほかでは `rename` を使います。ファイル自体が入れ替わるため、元のアクセス権やハードリンクの共有関係が引き継がれるとは限りません。電源断後の永続性や同時更新の調停は対象外です。異常終了時は一時ファイルが残ることがあります。
+書き手は一つとし、信頼できる既存のローカルディレクトリを使います。置き換えには、Windows では `MoveFileEx`、ほかでは `rename` を使います。ファイル自体が入れ替わるため、元のアクセス権やハードリンクの共有関係が引き継がれるとは限りません。電源断後の永続性や同時更新の調停は対象外です。異常終了時は一時ファイルが残ることがあります。
 
 仮想実行では `canWrite` が置換の可否を決めます。`replaceRejected` は拒否時に仮想世界が変化しないことを証明します。独自の `RuntimeHost` で置換を使う場合は `replaceFile` を明示的に設定します。省略すると失敗を返します。
 
@@ -312,12 +312,11 @@ do {
 
 プログラムはシステムの TLS を使うので、システムを更新すればプログラムも守られます。使うのは TLS 1.2 以降です。
 
-| プログラム | ライブラリ | 信頼する認証局 |
+| OS | ライブラリ | 信頼する認証局 |
 |---|---|---|
-| Linux の LLVM 出力 | OpenSSL 3 か 1.1。ほとんどのシステムに入っている。なければ `unavailable` になる | OpenSSL の設定 |
-| macOS の LLVM 出力 | Secure Transport。TLS 1.2 まで | システムの設定 |
-| Windows の LLVM 出力 | Schannel | システムの設定 |
-| `tautic run` | Java | Java の設定 |
+| Linux | OpenSSL 3 か 1.1。ほとんどのシステムに入っている。なければ `unavailable` になる | OpenSSL の設定 |
+| macOS | Secure Transport。TLS 1.2 まで | システムの設定 |
+| Windows | Schannel | システムの設定 |
 
 サーバーでは、`netListen` の後に `netServeTls` を一度呼びます。
 
@@ -328,8 +327,8 @@ val private <- netServeTls(listener, certificate, key)
 - `certificate` は PEM 形式の文字列で、サーバーの証明書、認証局までの途中の証明書の順に並べます。Let's Encrypt の `fullchain.pem` がこれにあたります。`key` は `-----BEGIN PRIVATE KEY-----` で始まる、パスワードのない秘密鍵です。内容が誤っているか、証明書と鍵が対になっていなければ、結果は `invalid` です。
 - 証明書を更新するときは、もう一度呼びます。開いている接続はそのまま使えます。`invalid` になったときは、前の証明書を使い続けます。
 - 遅いクライアントや何も送らないクライアントがいても、ほかのクライアントは待ちません。鍵の取り決めは、`netReady` や `netRead` が最初のバイトを待つ間に進みます。TLS を知らないクライアントでは、最初の `netRead` が失敗します。
-- Windows の LLVM 出力は、使っている間だけ、鍵を利用者の鍵の保管場所に置きます。Windows の TLS は別のプロセスで動くためです。鍵はプログラムの終了時に消えますが、強制終了したときは残ります。サーバーの証明書と認証局の間の証明書は、中間証明書の保管場所に加え、そのまま残します。プロファイルのないアカウントでは `unavailable` になります。
-- macOS の LLVM 出力は、証明書と鍵を組にするために、Apple の文書にない関数を使います。将来の macOS にこの関数がなければ、`unavailable` になります。
+- Windowsは、使っている間だけ、鍵を利用者の鍵の保管場所に置きます。Windows の TLS は別のプロセスで動くためです。鍵はプログラムの終了時に消えますが、強制終了したときは残ります。サーバーの証明書と認証局の間の証明書は、中間証明書の保管場所に加え、そのまま残します。プロファイルのないアカウントでは `unavailable` になります。
+- macOSは、証明書と鍵を組にするために、Apple の文書にない関数を使います。将来の macOS にこの関数がなければ、`unavailable` になります。
 
 ## コンピューター全体のシミュレーション
 

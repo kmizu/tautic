@@ -1,12 +1,6 @@
 # Zed and VS Code
 
-Both extensions recognize `.taut` and launch `tautic lsp` over stdio. Install Tautic with the [one-command installer](GETTING_STARTED.md), or install JDK 25 with java on PATH, and restart your editors. The new VSIX bundles the CLI. Zed downloads it from GitHub on first use and caches it per version. An explicit launcher or a CLI on PATH takes priority. Older standalone packages require a separate CLI. For a source checkout, install JDK 25 and sbt and warm up the launcher from the repository root.
-
-```sh
-bin/tautic check examples/ScalaStyle.taut
-```
-
-On Windows run `.\bin\tautic.cmd check examples\ScalaStyle.taut`. The first run may compile the project. Add the checkout's `bin` to PATH and restart the editor, or configure an absolute path below.
+Both extensions recognize `.taut` and launch `tautic lsp` over stdio. Install Tautic with the [one-command installer](GETTING_STARTED.md) and restart your editors. The VSIX bundles the CLI. Zed downloads it from GitHub on first use and caches it per version. An explicit launcher or a CLI on PATH takes priority. Older standalone packages require a separate CLI. For a source checkout, [build Tautic](GETTING_STARTED.md) and add `rust/target/release` to PATH, or configure an absolute path below.
 
 ## Run a program
 

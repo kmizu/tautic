@@ -49,7 +49,7 @@
     "trackAiTitle": "15 AI 原生的验证",
     "trackAiDesc": "反例查找器（E090）、用 #refute 检查规约是否空洞、tautic synth --write、serve-machine 和 JSON-RPC。",
     "homeQuickStartTitle": "快速开始",
-    "homeQuickStartDesc": "需要 JDK 25 和 sbt。标准库的每个模块和每个示例都通过了零公理的严格验证。",
+    "homeQuickStartDesc": "标准库的每个模块和每个示例都通过了零公理的严格验证。",
     "cmdRunTour": "运行 15 分钟入门教程",
     "cmdServeMachine": "编译独立应用",
     "cmdVerify": "验证所有 .taut 文件（严格模式，零公理）",

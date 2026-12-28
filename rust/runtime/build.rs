@@ -4,7 +4,7 @@ use std::fmt::Write;
 use std::path::Path;
 
 fn main() {
-    let c = Path::new("../../src/main/resources/tautic/llvm");
+    let c = Path::new("c");
     println!("cargo:rerun-if-changed={}", c.display());
     println!("cargo:rerun-if-changed=src/host.c");
     println!("cargo:rerun-if-changed=build.rs");

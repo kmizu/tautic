@@ -42,12 +42,12 @@ SQLite のインストールが必要です。コンパイルには、`libsqlite
 
 ## 証明していること
 
-通知を送るかどうかは [Alarm.taut](src/Alarm.taut) が決めます。成功と失敗がどのような順で続いても、次のことが成り立ちます。
+通知を送るかどうかは [Alarm.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Alarm.taut) が決めます。成功と失敗がどのような順で続いても、次のことが成り立ちます。
 
 - `noticesTellTheState`: 直前と同じ通知を繰り返さず、最後の通知は必ず今の状態を表す。
 - `failuresAreCounted` と `downNeedsFailures`: 停止の通知を送るのは、`failures` 回以上続けて失敗したときだけ。
 
-`tautic check` がこれらの証明を公理なしで検査します。通信とデータベースは証明の対象外です。`tautic test examples/site-watch` は、[Main.test.json](src/Main.test.json) のケースを、シミュレーションの通信と一時的なデータベースで動かします。もう 1 つのテストでは、本物のサーバーを使います。このテストでは、受け取る側がしばらく通知を拒否し、確認のたびにプログラムを起動し直します。
+`tautic check` がこれらの証明を公理なしで検査します。通信とデータベースは証明の対象外です。`tautic test examples/site-watch` は、[Main.test.json](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Main.test.json) のケースを、シミュレーションの通信と一時的なデータベースで動かします。もう 1 つのテストでは、本物のサーバーを使います。このテストでは、受け取る側がしばらく通知を拒否し、確認のたびにプログラムを起動し直します。
 
 ## 通知を失わない仕組み
 
@@ -57,10 +57,10 @@ SQLite のインストールが必要です。コンパイルには、`libsqlite
 
 | ファイル | 役割 |
 | --- | --- |
-| [Alarm.taut](src/Alarm.taut) | 通知を送る条件と証明 |
-| [Settings.taut](src/Settings.taut) | 設定の読み取りと検査 |
-| [Store.taut](src/Store.taut) | SQLite |
-| [Main.taut](src/Main.taut) | 要求、通知、コマンド |
+| [Alarm.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Alarm.taut) | 通知を送る条件と証明 |
+| [Settings.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Settings.taut) | 設定の読み取りと検査 |
+| [Store.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Store.taut) | SQLite |
+| [Main.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Main.taut) | 要求、通知、コマンド |
 
 ## 制限
 

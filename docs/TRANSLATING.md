@@ -43,7 +43,7 @@ python3 scripts/site_version.py
 python3 -m http.server --directory docs
 ```
 
-The first two commands copy the web fonts to `docs/assets/fonts/`, which is not committed. Without them the page falls back to system fonts. The third writes the version in `build.sbt` to `docs/version.json`, which the header shows and which is not committed either. A language that needs its own font is listed in `loadFont` in `docs/assets/site.js` and in `docs/assets/site.css`.
+The first two commands copy the web fonts to `docs/assets/fonts/`, which is not committed. Without them the page falls back to system fonts. The third writes the version in `rust/cli/Cargo.toml` to `docs/version.json`, which the header shows and which is not committed either. A language that needs its own font is listed in `loadFont` in `docs/assets/site.js` and in `docs/assets/site.css`.
 
 ## Style
 

@@ -4,21 +4,16 @@ Tautic は実務の日常開発や CI/CD にそのまま組み込める実用ツ
 
 ---
 
-## 1. 高速 CLI ランチャー（`bin/tautic` / `bin/tautic.cmd`）
+## 1. `tautic` コマンド
 
-毎回 `sbt` の起動を待つ代わりに、同梱のラッパースクリプトを使用できます（`bin/` を `PATH` に追加すると `tautic` として直接実行できます）。
+[インストーラー](GETTING_STARTED.md)で入れると、`tautic` が PATH に入ります。ネイティブのプログラムで、数ミリ秒で起動します。
 
 ```bash
-# macOS / Linux
-./bin/tautic version
-./bin/tautic check examples/VerifiedMachineInt.taut --strict
-
-# Windows
-.\bin\tautic.cmd version
-.\bin\tautic.cmd check examples\VerifiedMachineInt.taut --strict
+tautic version
+tautic check examples/VerifiedMachineInt.taut --strict
 ```
 
-初回実行時にクラスパスを `target/.tautic.classpath` へキャッシュし、`TAUTIC_STDLIB` を自動設定します。2 回目以降は JVM を直接起動するため高速に動作します。標準ライブラリの場所は `--stdlib <dir>` または環境変数 `TAUTIC_STDLIB` で上書き可能です。
+標準ライブラリと、それを検査した結果も同梱しているので、普段の検査では標準ライブラリを検査し直しません。`--strict` を付けると検査し直します。標準ライブラリの場所は `--stdlib <dir>` または環境変数 `TAUTIC_STDLIB` で上書き可能です。
 
 引数なしの `tautic` で、すべてのコマンドを一覧できます。このページにあるもののほか、`tautic repl` は宣言や `#eval` を対話的に受け付け、`tautic goals draft.taut` はファイルに残った `?hole` を表示し、`tautic search stdlib/Sorting.taut sort` は定義と性質を探します。
 
@@ -198,7 +193,7 @@ tautic fmt --stdin < A.taut # 整形結果を標準出力に書く
 
 ### インストールの確認
 
-`tautic doctor` は Tautic の版、実行中の Java の版と場所、検査した Prelude のパス、検出した clang を表示します。自動処理には `tautic doctor --json` を使えます。clang の未検出を失敗にするには `--native` を付けます。コンパイラの検出には `--version` を使うので、リンクまで確認するには実際にビルドしてください。`--stdlib` や `TAUTIC_STDLIB` の指定に誤りがあれば、ほかにライブラリが見つかっても報告します。
+`tautic doctor` は Tautic の版、検査した Prelude のパス、検出した clang を表示します。自動処理には `tautic doctor --json` を使えます。clang の未検出を失敗にするには `--native` を付けます。コンパイラの検出には `--version` を使うので、リンクまで確認するには実際にビルドしてください。`--stdlib` や `TAUTIC_STDLIB` の指定に誤りがあれば、ほかにライブラリが見つかっても報告します。
 
 VS Code の **Tautic: Check Installation** は拡張が使うランチャーで同じ診断を実行し、出力パネルの **Tautic Doctor** に結果を表示します。
 
@@ -216,7 +211,7 @@ VS Code の **Tautic: Check Installation** は拡張が使うランチャーで�
 tautic watch src --strict
 ```
 
-同一 JVM プロセスで、変更したファイルと、それを直接または間接的に読み込むファイルを再検証します。単一ファイルの監視でも、別のディレクトリにある依存先の変更や、不足していたモジュールの作成を検出します。集計には、変更していないファイルに残るエラーも含まれます。
+同じプロセスで、変更したファイルと、それを直接または間接的に読み込むファイルを再検証します。単一ファイルの監視でも、別のディレクトリにある依存先の変更や、不足していたモジュールの作成を検出します。集計には、変更していないファイルに残るエラーも含まれます。
 
 ---
 
@@ -297,7 +292,7 @@ Tautic は検証器だけでなく、そのまま実行できる実用プログ�
 
 ```bash
 # 契約と性質を検証したうえで `main` を CLI 引数付きで直接実行
-./bin/tautic run examples/HelloApp.taut --strict -- Alice
+tautic run examples/HelloApp.taut --strict -- Alice
 # 出力: Hello, Alice! Total = $1320
 ```
 

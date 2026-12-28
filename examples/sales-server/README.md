@@ -22,20 +22,20 @@ An import needs the columns `date`, `shop` and `amount` in any order. One bad li
 
 ## What is proved
 
-`totalsAreComplete` in [Ledger.taut](src/Ledger.taut) holds for every list of sales and every period:
+`totalsAreComplete` in [Ledger.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Ledger.taut) holds for every list of sales and every period:
 
 > The totals of the shops add up to exactly the sales in the period.
 
-So no sale is lost or counted twice between the list and the answer. `tautic check` verifies the proof without axioms. The proof does not cover reading the CSV, the file or HTTP. Two tests cover those. `tautic test examples/sales-server` sends the requests of [Main.test.json](src/Main.test.json) to a server in a simulated computer. The tests of Tautic start the real one, import sales and start it again.
+So no sale is lost or counted twice between the list and the answer. `tautic check` verifies the proof without axioms. The proof does not cover reading the CSV, the file or HTTP. Two tests cover those. `tautic test examples/sales-server` sends the requests of [Main.test.json](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Main.test.json) to a server in a simulated computer. The tests of Tautic start the real one, import sales and start it again.
 
 ## Files
 
 | File | Purpose |
 | --- | --- |
-| [Ledger.taut](src/Ledger.taut) | Sales, totals and proofs |
-| [Import.taut](src/Import.taut) | CSV |
-| [Api.taut](src/Api.taut) | The answer to each request, without input or output |
-| [Main.taut](src/Main.taut) | File, network and start |
+| [Ledger.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Ledger.taut) | Sales, totals and proofs |
+| [Import.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Import.taut) | CSV |
+| [Api.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Api.taut) | The answer to each request, without input or output |
+| [Main.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Main.taut) | File, network and start |
 
 ## Limits
 

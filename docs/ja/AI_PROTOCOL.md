@@ -2,7 +2,7 @@
 
 `def` の本体は式が一つでも必ず `{ ... }` で囲む。たとえば `def abs(n: BigInt): BigInt = { if (n < 0) 0 - n else n }` と書く（`import Prelude.*` が必要）。`partial def` と `mutual` 内の各定義にも同じ規則が適用される。`do` が本体なら `= { do { ... } }` と書く。外側の波括弧を省くと `P082` になる。証明は引き続き `property ... = by { ... }` と書ける。
 
-`sbt "run serve"` は、`stdin` / `stdout` 上で動作する状態付き・分岐対応の NDJSON JSON-RPC サーバを起動します。LLM プローバ、木探索・MCTS エージェント、および自律型コーディングエージェントからの利用を想定しています。
+`tautic serve` は、`stdin` / `stdout` 上で動作する状態付き・分岐対応の NDJSON JSON-RPC サーバを起動します。LLM プローバ、木探索・MCTS エージェント、および自律型コーディングエージェントからの利用を想定しています。
 
 ## 基本特性
 

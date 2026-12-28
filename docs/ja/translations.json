@@ -3,8 +3,8 @@
     "efef2b5ddb5e3b04",
     "b146c55f3de37422",
     "96e95b200e076b55",
-    "bc2382961165e8b9",
-    "081812619653d320"
+    "89ec0c281d314e50",
+    "ab3aa95c2a20f16f"
   ],
   "AI_NATIVE.md": [
     "8c09cc006c5b8bb1",
@@ -16,7 +16,7 @@
     "3c15bae4613e8cf7"
   ],
   "AI_PROTOCOL.md": [
-    "1adb58ff50eab9af",
+    "c7a18b712c6b5cd5",
     "5a3753b10de7331a",
     "c74aa551a7dedf62"
   ],
@@ -24,12 +24,12 @@
     "5989e2dcb2e9e8f0",
     "1718fff27be217d0",
     "f62212d3a2e18a38",
-    "6d4666f48067d402",
+    "09e87bf17f0b67c2",
     "f385bf857ede8cbe",
-    "8f8324c14f981750",
-    "30757a353fa8176a",
-    "4b865b136fcd817b",
-    "6bfd60159e90adc2",
+    "e434059da36c4cb2",
+    "c799be7cc52f00ab",
+    "4c43d1470a063376",
+    "cf643a17e3ed9e89",
     "74581b457f5a65f2",
     "fd41d548466a15b0"
   ],
@@ -51,8 +51,8 @@
     "679b2ce5ec9bfcf8",
     "89072de56961d568",
     "6c9d86a91639cc71",
-    "29fdbc2dacaf638d",
-    "2e025f8a6e45cd42",
+    "4a8e7b11bf6e0a3c",
+    "247dacdd81f283c9",
     "ed90dceff484f497",
     "bb5fc58127988b0d"
   ],
@@ -66,18 +66,18 @@
   ],
   "DATA_LIBRARY.md": [
     "35efa9214032f7b8",
-    "9b6709391a897154",
-    "fe0c9ac695a6cf57",
+    "c875fbc17b117a66",
+    "34a3247ed0d2761b",
     "549465d97e33bb5c"
   ],
   "DEVELOPMENT.md": [
     "ca1b48e41d19019f",
-    "965ab26061ddcd4e",
-    "a7a30ddb7f0bb2eb",
+    "362828e5643dbf19",
+    "f63697161255b2be",
     "b1322d0b1aa737c9"
   ],
   "EDITORS.md": [
-    "b6d3d921236a3539",
+    "59c1dfe626f90534",
     "361794e2b4509eea",
     "cad38b17802f355a",
     "0f7a500e7afbbd88",
@@ -95,12 +95,12 @@
     "ca7c0130a0b6f5fa",
     "40b223354dee3fa2",
     "90dadf4233d08aee",
-    "ee7dfac07b3f917e",
-    "42adfb911a0b085e",
-    "8dde123b2e73fd2a",
+    "270de1e3853a090a",
+    "0f84533547c964c6",
+    "81b49d54ad6daf74",
     "b888068747a387eb",
     "19da3ae2f87796b8",
-    "08f95492e2378b29",
+    "5d0064a9ba6f197d",
     "0f868f07bf4627e7",
     "bc9be19d0ace8b6b",
     "e6b563b83d87de22"
@@ -120,24 +120,24 @@
   ],
   "GETTING_STARTED.md": [
     "73851a4b4b2cb09c",
-    "b82b497f5ce54b92",
+    "ef9e3fb1f1b8264c",
     "736e04f9dbc823cc",
     "31b70bbbc4901632",
-    "1ca54fae899ec887",
-    "1032f40912345aae",
-    "15bc3881c9a3778f"
+    "56cc48c90ca09ce2",
+    "8bc88587e980adc3",
+    "a051527283661b92"
   ],
   "IO_VERIFICATION.md": [
     "3606b71a0e52ce06",
     "667b66ca5a489304",
     "85cd877c7665e777",
     "9c01614ea6ad83f0",
-    "73334dc57a26a324"
+    "ff50c4a39e43eb82"
   ],
   "KERNEL.md": [
     "6d93088f433f7313",
-    "b0f5bb7e83a43397",
-    "74c831a7366b4f1b"
+    "25f5e2bc6a11b0c0",
+    "33b395742ad24df2"
   ],
   "LANGUAGE.md": [
     "f7d227707a5df4be",
@@ -156,7 +156,7 @@
     "f279dc9cb9c14794",
     "895a818738e32aa1",
     "0319283516d7b0ce",
-    "8b65354bd68a43fe",
+    "571014656d033584",
     "d6ada6a635d92b3a",
     "4fcf02de5cf856d5",
     "c6cd144765afafdf",
@@ -165,8 +165,8 @@
   ],
   "NATIVE_AND_MODEL_CHECKING.md": [
     "8152f93551b2aeab",
-    "4364f637844f8a22",
-    "8ba89c31b8261cc7",
+    "4b4733aa5624a4ab",
+    "26f9b8349105475a",
     "b0077229dd0813c8",
     "62ff2c64901ef011"
   ],
@@ -204,7 +204,7 @@
     "ea9bb60348559412",
     "8a01d099a70be5ee",
     "5cf14443fbea1fa0",
-    "b2d865a8d3138816"
+    "7b671c7b33f8acef"
   ],
   "TACTIC_SEMANTICS.md": [
     "bfc4222fdab4c6bb",
@@ -214,16 +214,16 @@
     "478cd704addbd7a8",
     "eccb46abe3a6b7de",
     "637c322bf1bf539b",
-    "52256847c2500973"
+    "53c8dd74b8081cbc"
   ],
   "TOOLING.md": [
-    "c8f5874ac4e50a58",
-    "d33f23cc341c063b",
-    "93eff74020c6c48e",
+    "1f8bcf1b48ac47df",
+    "2d40f1cd8a716fc0",
+    "2fe1fe41f75de9b4",
     "a31f14a5081dce17",
     "abf73713243e3853",
     "142bdad7d6f38231",
-    "00b009a57075d6e7"
+    "ceb2d4deeedcaa5d"
   ],
   "TROUBLESHOOTING.md": [
     "0afe7dd3c5144897",
@@ -244,22 +244,22 @@
   ],
   "TUTORIAL.md": [
     "bbb5930b4a459564",
-    "abfc1fafeb618f03",
+    "c4ef5c61193046da",
     "a11e7a4bd52762be",
     "4dba5465e57728e4",
     "6917afd12ca94f3e",
     "60bd6d9506a34866",
-    "988837ff74fe805f",
-    "5d5b7f178294aabb",
-    "0677788bcc4e5b8f",
+    "b010a1a1d3a88e2a",
+    "79f5a10030787f2a",
+    "f7b918a001e6cedb",
     "d9176c9811eacfd0"
   ],
   "WEB_APPS.md": [
     "7cb2f4134fe8d8f4",
     "b9d9ed5edbe2d03e",
     "6c32ce7f8ac58300",
-    "60a1595422c823dd",
-    "8fda694b64f42e7a",
-    "21811681bcff0ece"
+    "53e0c923a327cb5e",
+    "ad72ec93d8a4104b",
+    "59a16a519b5b0a0a"
   ]
 }

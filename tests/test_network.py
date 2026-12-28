@@ -144,7 +144,7 @@ error: closed
                     "error: invalid, error: invalid, ok", "error: failed", "0", "ready ", "ready 2", "error: failed", "ready 2", "ready 1", "127.0.0.1", "<welcome>",
                     "ok, error: invalid", "<still here>", "<>", "ready 1", "error: untrusted, refused", "ready 1", "ready 1", "127.0.0.1"])
                 sent = bytes(i * i % 251 for i in range(1000000 if native else 3000))
-                for version in [TLS12, TLS12 if native and MAC else TLS13]:
+                for version in [TLS12, TLS12 if MAC else TLS13]:
                     context = c.trusting(c.second_certificate)
                     context.minimum_version = context.maximum_version = version
                     with context.wrap_socket(socket.create_connection((HERE, port), 60), server_hostname="localhost") as s:

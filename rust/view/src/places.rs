@@ -102,8 +102,12 @@ pub fn path_of(uri: &str) -> Option<PathBuf> {
     }
     let path = String::from_utf8(out).ok()?;
     if cfg!(windows) {
-        let path = path.trim_start_matches('/').to_owned();
-        return Some(path.into());
+        // Editors write `/c:/a`. The compiler finds the same file as `C:\a`.
+        let mut path = path.trim_start_matches('/').to_owned();
+        if path.as_bytes().get(1) == Some(&b':') {
+            path[..1].make_ascii_uppercase();
+        }
+        return Some(tautic_syntax::modules::normal(Path::new(&path)));
     }
     let trimmed = path.trim_end_matches('/');
     Some(if trimmed.is_empty() { "/".into() } else { trimmed.into() })
@@ -150,5 +154,14 @@ mod tests {
         assert_eq!(uri_of(path), "file:///tmp/Tautic%20definitions/%C3%A9.taut");
         assert_eq!(path_of(&uri_of(path)).as_deref(), Some(path));
         assert_eq!(path_of("untitled:Demo"), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn addresses_and_paths() {
+        let path = Path::new(r"C:\Tautic definitions\é.taut");
+        assert_eq!(uri_of(path), "file:///C:/Tautic%20definitions/%C3%A9.taut");
+        assert_eq!(path_of(&uri_of(path)).as_deref(), Some(path));
+        assert_eq!(name_of("file:///c%3A/Tautic%20definitions/%C3%A9.taut"), path.display().to_string());
     }
 }

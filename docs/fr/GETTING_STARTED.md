@@ -8,7 +8,7 @@ Des bases en Scala, TypeScript, Rust ou Haskell suffisent pour commencer.
 
 ## 1. Installation, ligne de commande et Tautic Studio
 
-Une seule commande installe Tautic pour l'utilisateur actuel. Java est inclus : il n'y a rien à installer au préalable.
+Une seule commande installe Tautic pour l'utilisateur actuel. Il n'y a rien à installer au préalable.
 
 ```bash
 # macOS / Linux
@@ -34,28 +34,29 @@ tautic run
 | Désinstaller sous Windows | Supprimez `%USERPROFILE%\.tautic` et retirez son dossier `bin` du PATH de l'utilisateur |
 | Utiliser Scoop | `scoop install https://github.com/tautic-lang/tautic/releases/latest/download/tautic.json` |
 
-Les fichiers sont placés dans `~/.tautic`, dont le répertoire `bin` est ajouté au PATH. Le programme d'installation vérifie le téléchargement avec SHA-256. Des paquets existent pour Linux (x64, arm64, glibc), macOS (Apple Silicon, Intel) et Windows (x64). Sur d'autres systèmes, comme Alpine Linux, installez JDK 25 et utilisez `tautic-cli` depuis la [page des versions](https://github.com/tautic-lang/tautic/releases). `tautic doctor` vérifie l'installation. Pour produire des exécutables natifs, il faut aussi le compilateur clang : `tautic toolchain install` le télécharge (environ 100 Mo, à partir de la version 0.1.10).
+Les fichiers sont placés dans `~/.tautic`, dont le répertoire `bin` est ajouté au PATH. Le programme d'installation vérifie le téléchargement avec SHA-256. Des paquets existent pour Linux (x64, arm64, glibc), macOS (Apple Silicon, Intel) et Windows (x64). Sur d'autres systèmes, comme Alpine Linux, compilez Tautic à partir des sources. `tautic doctor` vérifie l'installation. Pour produire des exécutables natifs, il faut aussi le compilateur clang : `tautic toolchain install` le télécharge (environ 100 Mo, à partir de la version 0.1.10).
 
 ### Compiler à partir des sources
 
-Pour compiler Tautic à partir des sources, il faut JDK 25 et `sbt`. Vérifiez votre environnement avec :
+Pour compiler Tautic à partir des sources, il faut [Rust](https://rustup.rs) et un compilateur C, qui doit être clang sous Windows :
 
 ```bash
-sbt test
+cargo build --release --manifest-path rust/Cargo.toml
+export PATH="$PWD/rust/target/release:$PATH"
 ```
 
-Pour vérifier et exécuter vos programmes au quotidien, utilisez les scripts de lancement fournis (`./bin/tautic` sous macOS/Linux, `.\bin\tautic.cmd` sous Windows) :
+Ensuite, `tautic` lance la version du dépôt, ici depuis sa racine :
 
 ```bash
-./bin/tautic check examples/BeginnerTour.taut --strict
-./bin/tautic run examples/BeginnerTour.taut --strict
-./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict
+tautic check examples/BeginnerTour.taut --strict
+tautic run examples/BeginnerTour.taut --strict
+tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict
 ```
 
 Pour explorer de façon interactive, lancez l'IDE web local intégré (Tautic Studio) :
 
 ```bash
-sbt "run studio"
+tautic studio
 ```
 
 Ouvrez `http://localhost:8080` dans votre navigateur. Studio propose :
@@ -153,14 +154,14 @@ property helpMe(left: BigUInt, right: BigUInt): left + right === right + left = 
 }
 ```
 
-Exécutez `sbt "run goals yourfile.taut"` (ou appuyez sur `Ctrl+Enter` dans Studio) pour voir les hypothèses locales, le but normalisé `⊢ ...` et les tactiques candidates.
+Exécutez `tautic goals yourfile.taut` (ou appuyez sur `Ctrl+Enter` dans Studio) pour voir les hypothèses locales, le but normalisé `⊢ ...` et les tactiques candidates.
 
 ## 5. Compiler un programme vérifié
 
 Tout ce qui appartient à `Prop` (propriétés, `===`, `Sorted`, `Le`, `And`, `Or`) est une justification utilisée à la compilation, entièrement effacée par le compilateur :
 
 ```bash
-sbt "run compile examples/HelloApp.taut -o build/hello --strict"
+tautic compile examples/HelloApp.taut -o build/hello --strict
 ./build/hello
 ```
 
@@ -172,4 +173,4 @@ L'option `--strict` garantit qu'aucun axiome ni aucun `sorry` n'apparaît dans t
 - Consultez le [guide du langage](../LANGUAGE.md) (en anglais) pour la syntaxe complète, les opérateurs, `mutual`, `termination_by`, `partial def` et la liste des tactiques. Les règles exactes se trouvent dans la [spécification](../REFERENCE.md).
 - Utilisez le [Recueil de tactiques](../TACTICS_COOKBOOK.md) (en anglais) pour trouver une tactique selon la forme du but.
 - Consultez le [Guide des erreurs du noyau et de typage](../TROUBLESHOOTING.md) (en anglais) lorsque le noyau rejette une définition ou une preuve.
-- Exécutez `sbt "run verify-project . --strict --classical"` pour vérifier tous les fichiers de la bibliothèque standard et des exemples.
+- Exécutez `tautic verify-project . --strict --classical` pour vérifier tous les fichiers de la bibliothèque standard et des exemples.

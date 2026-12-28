@@ -1,12 +1,6 @@
 # Zed と VS Code
 
-両方の拡張が `.taut` を認識し、標準入出力で `tautic lsp` を起動します。[1 コマンドのインストーラー](GETTING_STARTED.md)で Tautic を入れるか、JDK 25 を入れて java を PATH に置き、エディタを再起動してください。新版の VSIX は CLI を同梱し、Zed は初回に GitHub から取得してバージョンごとに保存します。設定したランチャー、PATH 上の CLI の順に優先します。旧パッケージには別途 CLI が必要です。リポジトリから使う場合は JDK 25 と sbt を用意し、先にルートで次を実行してください。
-
-```sh
-bin/tautic check examples/ScalaStyle.taut
-```
-
-Windows の PowerShell では `.\bin\tautic.cmd check examples\ScalaStyle.taut` を使います。初回はビルドに時間がかかります。リポジトリの `bin` を PATH に追加してエディタを再起動するか、以下の設定でランチャーを指定します。
+両方の拡張が `.taut` を認識し、標準入出力で `tautic lsp` を起動します。[1 コマンドのインストーラー](GETTING_STARTED.md)で Tautic を入れ、エディタを再起動してください。VSIX は CLI を同梱し、Zed は初回に GitHub から取得してバージョンごとに保存します。設定したランチャー、PATH 上の CLI の順に優先します。旧パッケージには別途 CLI が必要です。リポジトリから使う場合は、[Tautic をビルド](GETTING_STARTED.md)して `rust/target/release` を PATH に追加するか、以下の設定で場所を指定します。
 
 ## プログラムの実行
 
@@ -81,7 +75,7 @@ import 先を編集すると、そのファイルを間接的に使っている�
 ## VS Code
 
 1. コマンドパレットで **Extensions: Install from VSIX...** を実行し、`target/tautic.vsix` を選びます。
-2. PATH を使わない場合、ユーザー設定の `tautic.executablePath` にランチャーの絶対パスを指定します。例は `C:\dev\tautic\bin\tautic.cmd` です。引数や引用符は付けません。
+2. PATH を使わない場合、ユーザー設定の `tautic.executablePath` にランチャーの絶対パスを指定します。例は `C:\dev\tautic\rust\target\release\tautic.exe` です。引数や引用符は付けません。
 3. 信頼できるフォルダーで `.taut` を開きます。設定変更後は **Tautic: Restart Language Server** を実行します。
 
 TextMate による色分けと `object`、`def`、`property`、`do`、`operator` のスニペットを収録しています。

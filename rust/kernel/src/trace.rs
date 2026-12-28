@@ -1,4 +1,4 @@
-//! Questions to the kernel with the answers of the Scala kernel, as `KernelTrace.scala` writes them.
+//! Questions to the kernel with the answers of the Scala kernel, which `tests/recorded` contains.
 
 use crate::check::{Flags, Local};
 use crate::env::{Constructor, Decl, Def, Entry, Inductive};
@@ -17,17 +17,6 @@ enum Question {
     Infer(Vec<Local>, Term),
     Check(Vec<Local>, Term, Term),
     Normalize(Vec<Local>, Term),
-    /// The number of a decision procedure and a goal, in the environment of a file. The kernel does not answer it.
-    Goal(usize, Vec<Local>, Term),
-}
-
-/// What `tautic-elab` answers: the number of a decision procedure, a goal, and whether the Scala one proves it.
-/// There is no answer where it gave up.
-pub struct Goal<'a> {
-    pub procedure: usize,
-    pub locals: &'a [Local],
-    pub target: Term,
-    pub proved: Option<bool>,
 }
 
 enum Answer {
@@ -137,23 +126,6 @@ impl Trace {
             }
         }
         t
-    }
-
-    /// All declarations that the Scala kernel accepted, with their names.
-    pub fn declarations(&self) -> impl Iterator<Item = (Name, &Decl)> {
-        self.entries.iter().map(|(name, (decl, _))| (*name, &**decl))
-    }
-
-    pub fn goals<'a>(&'a self, k: &Kernel) -> impl Iterator<Item = Goal<'a>> + use<'a> {
-        let none = k.names.find("none");
-        self.questions.iter().filter_map(move |(_, question, answer)| {
-            let &Question::Goal(procedure, ref locals, target) = question else { return None };
-            let proved = match answer {
-                Answer::Refused(code) => (Some(*code) == none).then_some(false),
-                _ => Some(true),
-            };
-            Some(Goal { procedure, locals, target, proved })
-        })
     }
 
     pub fn len(&self) -> usize {
@@ -291,7 +263,7 @@ impl Trace {
             4 => Question::Infer(locals(r), self.term(r)),
             5 => Question::Check(locals(r), self.term(r), self.term(r)),
             6 => Question::Normalize(locals(r), self.term(r)),
-            _ => Question::Goal(r.number(), locals(r), self.term(r)),
+            kind => unreachable!("a question of kind {kind}"),
         };
         let answer = match (r.number(), kind) {
             (0, 0..=3) => Answer::Added(r.list(Reader::number)),
@@ -312,7 +284,6 @@ impl Trace {
         all
     }
 
-    /// Ask all questions again, and compare the answers.
     /// Ask all questions. With `labels`, bound variables get names that say nothing, and those of a question differ
     /// from those of the declarations before it. The answers must be the same.
     pub fn replay(&self, k: &mut Kernel, labels: bool) -> Report {
@@ -430,7 +401,6 @@ fn map_question(q: &Question, mut f: impl FnMut(Term) -> Term) -> Question {
         Question::Infer(l, t) => Question::Infer(locals(l, &mut f), f(*t)),
         Question::Check(l, t, ty) => Question::Check(locals(l, &mut f), f(*t), f(*ty)),
         Question::Normalize(l, t) => Question::Normalize(locals(l, &mut f), f(*t)),
-        Question::Goal(p, l, t) => Question::Goal(*p, locals(l, &mut f), f(*t)),
     }
 }
 
@@ -443,7 +413,6 @@ fn ask(k: &mut Kernel, question: &Question) -> Result<Option<Term>, Error> {
         Question::Infer(locals, t) => k.infer_term(locals, *t).map(Some),
         Question::Check(locals, t, ty) => k.check_term(locals, *t, *ty).map(|()| None),
         Question::Normalize(locals, t) => k.normalize(locals, *t).map(Some),
-        Question::Goal(..) => unreachable!("only the elaborator answers it"),
     }
 }
 
@@ -457,7 +426,6 @@ fn describe(k: &Kernel, question: &Question) -> String {
         Question::Infer(..) => "type of a term".into(),
         Question::Check(..) => "check of a term".into(),
         Question::Normalize(..) => "normal form of a term".into(),
-        Question::Goal(..) => "goal".into(),
     }
 }
 

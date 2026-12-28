@@ -49,7 +49,7 @@
     "trackAiTitle": "15 AI ネイティブ検証言語設計",
     "trackAiDesc": "E090 反例探索・#refute 非空性チェック・tautic synth --write・serve-machine・JSON-RPC 連携。",
     "homeQuickStartTitle": "クイックスタート",
-    "homeQuickStartDesc": "JDK 25 と sbt が必要です。標準ライブラリとサンプルのすべてのファイルが、公理 0 の厳密検査を通過しています。",
+    "homeQuickStartDesc": "標準ライブラリとサンプルのすべてのファイルが、公理 0 の厳密検査を通過しています。",
     "cmdRunTour": "15 分入門ツアーを実行",
     "cmdServeMachine": "スタンドアロンのアプリにコンパイル",
     "cmdVerify": "すべての .taut ファイルの厳密検証（公理 0）",

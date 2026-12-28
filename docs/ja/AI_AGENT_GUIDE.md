@@ -42,7 +42,7 @@ Tautic は、人間のエンジニアだけでなく LLM プローバや探索�
 ### ステップ 1: NDJSON サーバの起動
 
 ```bash
-sbt "run serve"
+tautic serve
 ```
 
 標準入力（`stdin`）へ 1 行 1 JSON オブジェクトを送信し、標準出力（`stdout`）から 1 行 1 JSON 応答を読み取ります。
@@ -107,10 +107,10 @@ tautic compile VerifiedApp.taut -o build/app --strict --json
 ```bash
 tautic check examples/AiNativeShowcase.taut --strict --format ai
 tautic synth draft.taut --json
-sbt "run check examples/Showcase.taut --strict --json"
-sbt "run goals draft.taut --json"
-sbt "run search stdlib/Sorting.taut sort --json"
-sbt "run verify-project . --strict --classical --json"
+tautic check examples/Showcase.taut --strict --json
+tautic goals draft.taut --json
+tautic search stdlib/Sorting.taut sort --json
+tautic verify-project . --strict --classical --json
 ```
 
 > `@ground` 契約の自動伝播、`CounterexampleFinder`（`E090`）、`verify { ... }`、`machine` 状態機械、および `falsify` / `autoVerify` / `diagnose` RPC の詳細は [AI ネイティブ検証言語設計](AI_NATIVE.md) を参照してください。

@@ -12,16 +12,11 @@
 
 이 투어는 저장소의 파일을 사용합니다. 자신의 프로그램만 작성하려면 [명령 하나로 설치](GETTING_STARTED.md)하면 됩니다.
 
-**JDK 25**와 **sbt**를 설치한 뒤, 저장소 최상위 디렉터리에서 투어를 실행합니다. 실행 스크립트는 처음 사용할 때 Tautic을 빌드합니다.
+저장소 최상위 디렉터리에서 투어를 실행합니다.
 
 ```bash
-# macOS / Linux
-./bin/tautic check examples/BeginnerTour.taut --strict
-./bin/tautic run examples/BeginnerTour.taut --strict
-
-# Windows (PowerShell)
-.\bin\tautic.cmd check examples/BeginnerTour.taut --strict
-.\bin\tautic.cmd run examples/BeginnerTour.taut --strict
+tautic check examples/BeginnerTour.taut --strict
+tautic run examples/BeginnerTour.taut --strict
 ```
 
 다음과 같이 출력됩니다.
@@ -35,7 +30,7 @@ PiggyBank saved=380 / goal=500
 터미널 대신 브라우저에서 동작하는 웹 IDE를 쓰고 싶다면 **Tautic Studio**를 실행하세요.
 
 ```bash
-sbt "run studio"
+tautic studio
 ```
 
 그런 다음 `http://localhost:8080`을 열고 예제 목록에서 **Beginner's Tour**를 선택합니다.
@@ -211,7 +206,7 @@ Tautic은 다음 항목을 자동으로 생성하고 **공리 없이** 검증합
 코드를 한 줄도 더 쓰지 않고 `PiggyBank`를 HTTP JSON 서비스와 대화형 웹 대시보드로 실행할 수 있습니다.
 
 ```bash
-./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
+tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
 ```
 
 브라우저에서 `http://127.0.0.1:8080`을 열거나, `GET /state`, `GET /spec`, 그리고 `{"amount": 250}`을 담은 `POST /action/deposit`을 호출해 보세요.
@@ -227,7 +222,7 @@ property myCheck(x: BigInt): (x <= x + 1z) === true = by { ?todo }
 ```
 
 ```bash
-./bin/tautic synth draft.taut --write --strict
+tautic synth draft.taut --write --strict
 ```
 
 Tautic은 여러 후보 증명(`verify`, `verify { induct(...) }` 등)을 시험하고, 수정한 파일을 신뢰 커널로 다시 검증한 뒤, 검증된 증명을 파일에 써넣습니다. 성질이 거짓이면 `E090` 반례를 보고합니다.
@@ -239,7 +234,7 @@ Tautic은 여러 후보 증명(`verify`, `verify { induct(...) }` 등)을 시험
 검증이 끝나면 프로그램을 **네이티브 실행 파일**로 컴파일합니다.
 
 ```bash
-./bin/tautic compile examples/BeginnerTour.taut -o build/tour --strict
+tautic compile examples/BeginnerTour.taut -o build/tour --strict
 ./build/tour
 ```
 

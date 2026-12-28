@@ -1,4 +1,4 @@
-//! A program without proofs and types, as erasure leaves it: `ExtractedModule` of the Scala compiler.
+//! A program without proofs and types, as erasure leaves it.
 //!
 //! Nodes are small records in arrays and refer to each other by 32-bit numbers. A pass adds nodes to the same module
 //! and never changes one, except that it can give it a place, so that a number means the same node in every pass. A node may have more than one parent.

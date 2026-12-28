@@ -16,7 +16,7 @@ use tiny_http::Server;
 
 macro_rules! asset {
     ($name:literal) => {
-        include_str!(concat!("../../../../src/main/resources/studio/", $name))
+        include_str!(concat!("studio/", $name))
     };
 }
 

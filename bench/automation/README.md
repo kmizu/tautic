@@ -17,11 +17,7 @@ CI runs it for each pull request.
 
 ## Measuring the rest of the code
 
-`AutomationBench` drops the written proof of every property in a file and lets `verify` find one. It prints the result, the time, and the time that the written proof takes:
-
-```bash
-sbt "Test/runMain tautic.tactic.AutomationBench --seconds 8 --jobs 4 stdlib examples bench/ai/tasks"
-```
+The written proof of every property in the standard library, the examples and `bench/ai/tasks` was dropped, to let `verify` find one, with 8 seconds for each. The program for that went with the compiler in Scala.
 
 On 2026-12-28, `verify` proved 832 of 1,050 properties this way. The search before it proved 684 of the 1,054 at that time.
 

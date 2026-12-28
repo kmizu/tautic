@@ -292,7 +292,7 @@ enum Subset[Domain: Type, Predicate: Domain => Prop]: Type {
 
 ### 2.5 純粋型システム（PTS）と宇宙の規則 `piSort`
 
-`Pi(x: A, B)` 自身の型（どの宇宙に属するか）は、`A : s1` と `B : s2` の 2 つのソート（`Prop` または `Type(i)`）から一意に決まります。Tautic の [Term.scala](https://github.com/tautic-lang/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala) では、この規則は文字通り次の **3 行** だけです。
+`Pi(x: A, B)` 自身の型（どの宇宙に属するか）は、`A : s1` と `B : s2` の 2 つのソート（`Prop` または `Type(i)`）から一意に決まります。Tautic の [term.rs](https://github.com/tautic-lang/tautic/blob/main/rust/kernel/src/term.rs) では、この規則は次の **3 通り** だけです。このページの記法で書くと、こうなります。
 
 ```scala
 def piSort(codSort: Sort): Sort = (this, codSort) match {
@@ -499,16 +499,16 @@ def add(left: BigUInt, right: BigUInt): BigUInt = {
 
 たとえば `t : Vec[BigUInt](2 + 2)` を `Vec[BigUInt](4)` が期待される場所へ渡しても、`2 + 2 ≡ 4` なので型エラーにならずそのまま通ります。
 
-### 4.3 NbE（Normalization by Evaluation）の仕組み（`NbE.scala`）
+### 4.3 NbE（Normalization by Evaluation）の仕組み（`eval.rs`）
 
-「どうやってカーネルは `A ≡ B` を高速かつ確実に判定しているのか？」その実装が [NbE.scala](https://github.com/tautic-lang/tautic/blob/main/kernel/src/main/scala/tautic/kernel/NbE.scala) の **NbE（評価による正規化）** です。
+「どうやってカーネルは `A ≡ B` を高速かつ確実に判定しているのか？」その実装が [eval.rs](https://github.com/tautic-lang/tautic/blob/main/rust/kernel/src/eval.rs) の **NbE（評価による正規化）** です。
 
 単純な構文木書き換え（代入を繰り返す方法）は遅くバグを生みやすいため、現代のカーネル（Lean / Agda / Tautic）では 2 段階で正規化を行います。
 
-1. **評価（`evaluate`: `Term -> Value`）**: de Bruijn の `Term` を、Scala のクロージャと環境（`EvalEnv`）を使ってセマンティック値 `Value` へ高速に評価する。変数で止まった式は `VNeutral(head, spine)` として保持する。
+1. **評価（`evaluate`: `Term -> Value`）**: de Bruijn の `Term` を、クロージャと環境を使ってセマンティック値 `Value` へ高速に評価する。変数で止まった式は `VNeutral(head, spine)` として保持する。
 2. **読み戻し / 比較（`quote` / `isDefEq`）**: 2 つの `Value` を構造的に比較する（関数同士は新しい自由変数 `NVar(level)` を適用して本体を比較する `η` / 外延的比較）。
 
-`NbE.scala` が行う簡約は次の 6 種類だけです。
+`eval.rs` が行う簡約は次の 6 種類だけです。
 
 | 簡約規則 | 記号 | 内容 |
 |---|---|---|
@@ -525,7 +525,7 @@ def add(left: BigUInt, right: BigUInt): BigUInt = {
 
 ## 第 5 部：カーネルの全貌 — たった 12 種類の `Term` と型検査規則
 
-Tautic のカーネルが扱うコア言語の AST は [Term.scala](https://github.com/tautic-lang/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala) にすべて収まっています。複雑な表面構文（`do { ... }`、`calc { ... }`、`case class`、`if`、ネストしたパターンマッチ、`termination_by`、全タクティク）は、すべて最終的にこの **12 種類の `Term`** へコンパイルされます。
+Tautic のカーネルが扱うコア言語の AST は [term.rs](https://github.com/tautic-lang/tautic/blob/main/rust/kernel/src/term.rs) で定義され、1 本の配列に並ぶ小さなレコードとして保存されます。複雑な表面構文（`do { ... }`、`calc { ... }`、`case class`、`if`、ネストしたパターンマッチ、`termination_by`、全タクティク）は、すべて最終的にこの **12 種類の `Term`** へコンパイルされます。
 
 ```scala
 enum Term {
@@ -565,9 +565,9 @@ enum Term {
 - **`Γ ⊢ t : A`（判断 / Judgment）**: 「コンテキスト `Γ` のもとで、項 `t` は型 `A` を持つ」という主張。
 - **横線の上下**: 「横線の**上（前提）**がすべて成り立つならば、横線の**下（結論）**を認めてよい」という意味。
 
-### 5.3 コア型検査規則一覧（`TypeChecker.scala`）
+### 5.3 コア型検査規則一覧（`check.rs`）
 
-[TypeChecker.scala](https://github.com/tautic-lang/tautic/blob/main/kernel/src/main/scala/tautic/kernel/TypeChecker.scala) が実装している核となる規則は次の通りです。
+[check.rs](https://github.com/tautic-lang/tautic/blob/main/rust/kernel/src/check.rs) が実装している核となる規則は次の通りです。
 
 ```text
   [Sort]   ----------------------           ----------------------------
@@ -605,7 +605,7 @@ enum Term {
   2. `Ind` が `Prop` で `motive` の返り先が `Type` の場合は Subsingleton であること（`K025`）、
   3. 各分岐本体が `motive(ctorIndices, Ctor(fields))` の型を持つこと、
   を検証し、全体に型 `motive(indices, scrutinee)` を与えます。
-- **`[Fix]` / `[MutualFix]`**: 再帰関数の型 `ty` が well-typed であり、本体が自身を型 `ty` で仮定したもとで型 `ty` を持ち、かつ `Termination.scala` の構造的減少検査（`K020`）を通過することを検証します。
+- **`[Fix]` / `[MutualFix]`**: 再帰関数の型 `ty` が well-typed であり、本体が自身を型 `ty` で仮定したもとで型 `ty` を持ち、かつ `termination.rs` の構造的減少検査（`K020`）を通過することを検証します。
 
 たったこれだけです。プログラム検証器のカーネルに「秘密のヒューリスティック」は 1 行もありません。
 
@@ -635,7 +635,7 @@ CIC には通常のプログラミング言語にはない厳しいエラー（`
 実際に壊れる様子を見てみましょう。
 
 ```scala
-// 危険な負の帰納型（Tautic の Positivity.scala は K006 で即座に拒否）
+// 危険な負の帰納型（Tautic の positivity.rs は K006 で即座に拒否）
 enum Bad: Prop {
   case Mk(selfApply: Bad => False)
 }
@@ -655,14 +655,14 @@ def paradox: False = {
 ここで **正の位置** と **負の位置** の違いを押さえておくと、なぜ `IO` や `Acc` が安全なのかも明確になります。
 
 - **安全な厳密正（Strictly Positive）**: `case ReadBigUInt(cont: BigUInt => IO[Result])` や `case Intro(cur, step: forall y => Rel(y, cur) => Acc(y))`。`IO` や `Acc` が矢印の**右辺**だけに現れ、左辺は外部の型 `BigUInt` や `Rel` だけです。
-- **危険な負（Negative）**: `case Mk(f: Bad => False)` や、二重負 `case Mk(f: (Bad => False) => False)`。帰納型自身が矢印の左辺に現れるため、`Positivity.scala` が `K006` で拒否します（`def Not(P: Prop) = { P => False }` のような透過的別名も NbE で展開してから検査するため、迂回も不可能です）。
+- **危険な負（Negative）**: `case Mk(f: Bad => False)` や、二重負 `case Mk(f: (Bad => False) => False)`。帰納型自身が矢印の左辺に現れるため、`positivity.rs` が `K006` で拒否します（`def Not(P: Prop) = { P => False }` のような透過的別名も NbE で展開してから検査するため、迂回も不可能です）。
 
 ### ガード 3：停止性検査（`K020`）・整礎再帰 `Acc`・`partial def` 隔離（`K030`/`K031`）
 
 一般再帰を無制限に許すと、次の 1 行ですべての命題が嘘の証明を持ってしまいます。
 
 ```scala
-// 無限ループによる偽の証明（Termination.scala が K020 で拒否）
+// 無限ループによる偽の証明（termination.rs が K020 で拒否）
 def loop(n: BigUInt): False = { loop(n) }
 ```
 
@@ -719,10 +719,10 @@ def leak(h: True or True): Bool = {
 
 ### 7.1 タクティクエンジンは「AST の穴埋め機」（LCF スタイル）
 
-Tautic の [Tactics.scala](https://github.com/tautic-lang/tautic/blob/main/src/main/scala/tautic/tactic/Tactics.scala) が管理している証明状態 `ProofState` は、実質的に次の 2 つだけです。
+Tautic の [goals.rs](https://github.com/tautic-lang/tautic/blob/main/rust/elab/src/goals.rs) が管理している証明の状態は、実質的に次の 2 つだけです。
 
-1. `openGoals: List[ProofGoal]` — まだ埋まっていない穴（ゴール）の一覧。各ゴールは `(コンテキスト Γ, 目標の型 T)` を持つ。
-2. `extractProof: Map[GoalId, Term] => Term` — 各穴を埋める項が揃ったら、それらを組み立てて元の性質全体の 1 本の `Term` を返す関数。
+1. `open` — まだ埋まっていない穴（ゴール）の一覧。各ゴールは `(コンテキスト Γ, 目標の型 T)` を持つ。
+2. `moves` — どの穴をどの項で埋めたかの記録。すべての穴が埋まると、ここから性質全体の 1 本の `Term` を組み立てる。
 
 各タクティクはゴールを書き換えているだけに見えますが、裏側では **「穴を埋めるコア `Term` の断片（`Lam`, `App`, `Match`, `Fix`, `Ctor`）」を繋ぎ合わせている** だけです。
 
@@ -801,7 +801,7 @@ Fix(
 
 #### ステップ 5：証明の消去（`Erasure`）
 
-`addZeroRight` の返り値型 `Eq(...)` は `Prop` に属するため、`Erasure.scala` が完全に消去します。コンパイル後のプログラムには 1 バイトも残らず、実行時オーバーヘッドはゼロです。
+`addZeroRight` の返り値型 `Eq(...)` は `Prop` に属するため、`erase` が完全に消去します。コンパイル後のプログラムには 1 バイトも残らず、実行時オーバーヘッドはゼロです。
 
 ---
 

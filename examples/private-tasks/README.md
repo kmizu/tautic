@@ -33,15 +33,15 @@ SQLite 3.35 or later must be installed. Compiling needs its development files, s
 
 ## What is proved
 
-[Rules.taut](src/Rules.taut) decides what a request may do before anything reaches the database. These hold for every request:
+[Rules.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Rules.taut) decides what a request may do before anything reaches the database. These hold for every request:
 
 - `strangersReachNoTask`: without a session, no request reads or changes a task.
 - `usersActForThemselves`: with a session, a request acts for the owner of this session and for nobody else.
 - `forgedRequestsAreRefused`: a page of another site can do nothing, whoever is signed in.
 
-[Store.taut](src/Store.taut) has the only statements about tasks. `ownerIsTheUser` and `statementsStayWithOwner` say that the first parameter of each is the user, and that its text limits it to tasks of this owner.
+[Store.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Store.taut) has the only statements about tasks. `ownerIsTheUser` and `statementsStayWithOwner` say that the first parameter of each is the user, and that its text limits it to tasks of this owner.
 
-`tautic check` verifies the proofs without axioms. They do not cover SQLite, the browser, or the step from a cookie to its user. `tautic test examples/private-tasks` runs the cases of [Main.test.json](src/Main.test.json), where two users try to change each other's tasks. Another test runs the program with real connections, a restart and `https`.
+`tautic check` verifies the proofs without axioms. They do not cover SQLite, the browser, or the step from a cookie to its user. `tautic test examples/private-tasks` runs the cases of [Main.test.json](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Main.test.json), where two users try to change each other's tasks. Another test runs the program with real connections, a restart and `https`.
 
 ## How it protects users
 
@@ -53,11 +53,11 @@ SQLite 3.35 or later must be installed. Compiling needs its development files, s
 
 | File | Purpose |
 | --- | --- |
-| [Rules.taut](src/Rules.taut) | Who may do what, with proofs |
-| [Tries.taut](src/Tries.taut) | The limit for passwords |
-| [Store.taut](src/Store.taut) | SQLite |
-| [Pages.taut](src/Pages.taut) | HTML |
-| [Main.taut](src/Main.taut) | Requests, sessions and the start |
+| [Rules.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Rules.taut) | Who may do what, with proofs |
+| [Tries.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Tries.taut) | The limit for passwords |
+| [Store.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Store.taut) | SQLite |
+| [Pages.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Pages.taut) | HTML |
+| [Main.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Main.taut) | Requests, sessions and the start |
 
 ## Limits
 

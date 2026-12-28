@@ -953,12 +953,3 @@ fn fmt(args: &Args) -> Exit {
     }
     if failed > 0 || (check && changed > 0) { Err(1) } else { Ok(()) }
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn the_version_is_that_of_the_build() {
-        let build = include_str!("../../../build.sbt");
-        assert!(build.contains(&format!("version := \"{}\"", super::VERSION)));
-    }
-}

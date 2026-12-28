@@ -308,9 +308,8 @@ property both(A: Prop, B: Prop, a: A, b: B): A and B = by {
 
 | このページの部分 | ソース |
 | --- | --- |
-| ゴール、Valid、Move、分離、再生 | [`Goal.scala`](https://github.com/tautic-lang/tautic/blob/main/src/main/scala/tautic/tactic/Goal.scala) |
-| ホールと充填 | [`Holes.scala`](https://github.com/tautic-lang/tautic/blob/main/src/main/scala/tautic/tactic/Holes.scala) |
-| 機械とコンビネーター | [`Machine.scala`](https://github.com/tautic-lang/tautic/blob/main/src/main/scala/tautic/tactic/Machine.scala) |
-| 基本のタクティク | [`Tactics.scala`](https://github.com/tautic-lang/tautic/blob/main/src/main/scala/tautic/tactic/Tactics.scala) |
-| 単一化 | [`Meta.scala`](https://github.com/tautic-lang/tautic/blob/main/src/main/scala/tautic/elab/Meta.scala) |
-| テスト | [`ProofStateSuite.scala`](https://github.com/tautic-lang/tautic/blob/main/src/test/scala/tautic/tactic/ProofStateSuite.scala) |
+| ゴール、Valid、Move、分離、再生 | [`goals.rs`](https://github.com/tautic-lang/tautic/blob/main/rust/elab/src/goals.rs) |
+| ホールと充填 | [`goals.rs`](https://github.com/tautic-lang/tautic/blob/main/rust/elab/src/goals.rs) |
+| 機械とコンビネーター | [`tactic.rs`](https://github.com/tautic-lang/tautic/blob/main/rust/elab/src/tactic.rs) |
+| 基本のタクティク | [`steps.rs`](https://github.com/tautic-lang/tautic/blob/main/rust/elab/src/steps.rs) |
+| 単一化 | [`unify.rs`](https://github.com/tautic-lang/tautic/blob/main/rust/elab/src/unify.rs) |

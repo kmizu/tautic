@@ -37,11 +37,11 @@ redis-cli LRANGE queue 0 -1
 
 | ファイル | 役割 |
 | --- | --- |
-| [Protocol.taut](src/Protocol.taut) | 命令を読み、返事を書く |
-| [Store.taut](src/Store.taut) | 命令、期限、ログの内容。入出力はしない |
-| [Main.taut](src/Main.taut) | 接続、ファイル、起動 |
+| [Protocol.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Protocol.taut) | 命令を読み、返事を書く |
+| [Store.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Store.taut) | 命令、期限、ログの内容。入出力はしない |
+| [Main.taut](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/Main.taut) | 接続、ファイル、起動 |
 
-[試験](../../src/test/scala/tautic/backend/KeyValueSuite.scala)は、本物の接続でプログラムを動かし、強制終了してから起動し直します。
+[試験](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/KeyValueSuite.scala)は、本物の接続でプログラムを動かし、強制終了してから起動し直します。
 
 ## 制限
 

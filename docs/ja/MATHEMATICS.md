@@ -37,7 +37,7 @@ property threeConsecutive(n: BigUInt): 6 divides (n * (n + 1) * (n + 2)) = by {
 
 今回の有限和と整除性は BigUInt に特化している。mathlib 全体の代数的な型クラス階層は導入していない。サンプル選択から標準ライブラリを開くと、奇数和・平方和・立方和の公式や線形結合の整除性も読める。
 
-リポジトリのルートで `bin/tautic check examples/Mathematics.taut --strict --total` を実行すると、3 つの `#axioms` で公理への依存が確認できる。最後の `#eval tetrahedral(4)` は 20 になる。
+リポジトリのルートで `tautic check examples/Mathematics.taut --strict --total` を実行すると、3 つの `#axioms` で公理への依存が確認できる。最後の `#eval tetrahedral(4)` は 20 になる。
 
 ## モノイドから体まで
 

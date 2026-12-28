@@ -12,16 +12,11 @@ Tout le code de ce guide se trouve dans un seul fichier exécutable : `examples/
 
 La visite utilise les fichiers du dépôt. Pour écrire vos propres programmes, l'[installation en une commande](GETTING_STARTED.md) suffit.
 
-Installez **JDK 25** et **sbt**, puis lancez la visite depuis la racine du dépôt. Le script de lancement compile Tautic à la première utilisation :
+Lancez la visite depuis la racine du dépôt :
 
 ```bash
-# macOS / Linux
-./bin/tautic check examples/BeginnerTour.taut --strict
-./bin/tautic run examples/BeginnerTour.taut --strict
-
-# Windows (PowerShell)
-.\bin\tautic.cmd check examples/BeginnerTour.taut --strict
-.\bin\tautic.cmd run examples/BeginnerTour.taut --strict
+tautic check examples/BeginnerTour.taut --strict
+tautic run examples/BeginnerTour.taut --strict
 ```
 
 Vous verrez :
@@ -35,7 +30,7 @@ PiggyBank saved=380 / goal=500
 Vous préférez un IDE web dans le navigateur plutôt que le terminal ? Lancez **Tautic Studio** :
 
 ```bash
-sbt "run studio"
+tautic studio
 ```
 
 Ouvrez ensuite `http://localhost:8080` et choisissez **Beginner's Tour** dans la liste des exemples.
@@ -211,7 +206,7 @@ Tautic génère et vérifie automatiquement, avec **0 axiome** :
 Sans écrire une ligne de plus, vous pouvez lancer `PiggyBank` comme un service HTTP JSON accompagné d'un tableau de bord web interactif :
 
 ```bash
-./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
+tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
 ```
 
 Ouvrez `http://127.0.0.1:8080` dans votre navigateur, ou appelez `GET /state`, `GET /spec` et `POST /action/deposit` avec `{"amount": 250}`.
@@ -227,7 +222,7 @@ property myCheck(x: BigInt): (x <= x + 1z) === true = by { ?todo }
 ```
 
 ```bash
-./bin/tautic synth draft.taut --write --strict
+tautic synth draft.taut --write --strict
 ```
 
 Tautic essaie plusieurs preuves candidates (`verify`, `verify { induct(...) }`, etc.), revérifie le fichier modifié avec le noyau de confiance, puis y écrit la preuve vérifiée. Si la propriété est fausse, il affiche un contre-exemple `E090`.
@@ -239,7 +234,7 @@ Tautic essaie plusieurs preuves candidates (`verify`, `verify { induct(...) }`, 
 Une fois votre programme vérifié, compilez-le en **exécutable natif** :
 
 ```bash
-./bin/tautic compile examples/BeginnerTour.taut -o build/tour --strict
+tautic compile examples/BeginnerTour.taut -o build/tour --strict
 ./build/tour
 ```
 

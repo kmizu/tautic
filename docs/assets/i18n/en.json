@@ -49,7 +49,7 @@
     "trackAiTitle": "15 AI-Native Verification",
     "trackAiDesc": "CounterexampleFinder (E090), #refute vacuity checks, tautic synth --write, serve-machine, and JSON-RPC.",
     "homeQuickStartTitle": "Quick Start",
-    "homeQuickStartDesc": "Requires JDK 25 and sbt. Every standard library module and example passes strict zero-axiom verification.",
+    "homeQuickStartDesc": "Every standard library module and example passes strict zero-axiom verification.",
     "cmdRunTour": "Run the 15-minute beginner tour",
     "cmdServeMachine": "Compile standalone app",
     "cmdVerify": "Verify every .taut file (strict, 0 axioms)",

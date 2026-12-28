@@ -39,9 +39,9 @@ ReadScope.Join(ReadScope.First(ReadScope.Begin, "a"))
 2. 読み取りが片方でも失敗すると、他方にも中止を要求します。各子は読み取りの区切りで中止を確認します。OS の呼び出し自体が戻らない場合の終了時間は保証しません。
 3. どちらのファイルも閉じ、起動できたすべての子が終了したことを確認します。両方が成功していれば結果を指定順にまとめ、それ以外は失敗を通知します。
 
-インタープリタは [AtomicFiles.readBoth](../../src/main/java/tautic/runtime/AtomicFiles.java) を使います。スコープごとに最大二つのワーカーを使い、完了順で失敗を検出し、終了を待ってから戻ります。親スレッドが割り込まれたら子の中止と終了確認を行い、割り込み状態を復元します。独自の `RuntimeHost` では `readBoth` を指定します。省略時は `None` です。
+インタープリタは [AtomicFiles.readBoth](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/main/java/tautic/runtime/AtomicFiles.java) を使います。スコープごとに最大二つのワーカーを使い、完了順で失敗を検出し、終了を待ってから戻ります。親スレッドが割り込まれたら子の中止と終了確認を行い、割り込み状態を復元します。独自の `RuntimeHost` では `readBoth` を指定します。省略時は `None` です。
 
-[ネイティブのプログラム](../../src/main/resources/tautic/llvm/io.c)は Windows のスレッドまたは POSIX の pthread を使います。子は専用のバッファに読み込み、合流後に親が値にコピーします。親を割り込む API は `tautic run` だけにあります。
+[ネイティブのプログラム](../../rust/runtime/c/io.c)は Windows のスレッドまたは POSIX の pthread を使います。子は専用のバッファに読み込み、合流後に親が値にコピーします。親を割り込む API は `tautic run` だけにあります。
 
 対象は NUL を含まない UTF-8 の通常ファイルです。空ファイルは成功します。二つのファイル全体を保持するため、大きな入力の集計には [foldLines](EFFECTS.md) も検討してください。二つの読み取りが同じ時刻のファイル内容を取得する保証はありません。
 
@@ -49,13 +49,12 @@ ReadScope.Join(ReadScope.First(ReadScope.Begin, "a"))
 
 - `lowerScope` は、完成した計画が両パスを指定順に渡すことを証明します。`effWPBind`、`effWPBoundedSound`、`effWPSound` は新しい応答型にも適用できます。仮想実行は最終結果を扱い、ワーカーの実際の開始時刻は扱いません。
 - [ScopeLifecycle.taut](../../examples/ScopeLifecycle.taut) は、読み取りの終了と資源の解放を別々の遷移として扱います。全 27 状態・216 遷移で、親の復帰時には両方が閉じており、中止後の結果公開がないことを確認しました。成功と中止の両方に到達できます。一方、`earlyReturnUnsafe` で「中止要求時にはすでに両方を閉じている」と仮定すると、`finishLeft(false)` の 1 手で反例が出ます。これは有限モデルの安全性検査であり、OS の進行保証は含みません。
-- [ScopeSuite](../../src/test/scala/tautic/backend/ScopeSuite.scala) は、誤った計画と権限の拒否、二つの子の同時待機、兄弟の失敗、親の割り込みと後始末、各実行系の出力を検査します。
+- [ScopeSuite](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/ScopeSuite.scala) は、誤った計画と権限の拒否、二つの子の同時待機、兄弟の失敗、親の割り込みと後始末、各実行系の出力を検査します。
 
 ~~~powershell
-sbt "testOnly tautic.backend.ScopeSuite"
-.\bin\tautic.cmd check stdlib\Scope.taut --strict --total
-.\bin\tautic.cmd check examples\ParallelRead.taut --strict --total
-.\bin\tautic.cmd check examples\ScopeLifecycle.taut --strict --total
+tautic check stdlib\Scope.taut --strict --total
+tautic check examples\ParallelRead.taut --strict --total
+tautic check examples\ScopeLifecycle.taut --strict --total
 ~~~
 
 [行単位の非同期ストリームとタスク群](ASYNC_STREAMS.md)

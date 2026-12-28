@@ -77,7 +77,7 @@ def batch(names: List[String]): Parallel[ResourceRow] = {
 以下はリポジトリのルートで PowerShell から実行する。作業用に新しいディレクトリを作る。コピー先にすでにファイルがあると成功時に置き換えるため、実際のデータとは分けて使う。
 
 ~~~powershell
-$cli = (Resolve-Path .\bin\tautic.cmd).Path
+$cli = (Get-Command tautic).Source
 $src = (Resolve-Path .\examples\CheckedCopies.taut).Path
 & $cli check $src --strict --total
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))
@@ -109,22 +109,21 @@ try {
 - `parallel.map` と `parallel.checked` は [Plan](../../stdlib/CheckedTasks.taut) に各 `Job(mine)` を保持する。`mine` は検査済みの子の型から得る。各子の中で入出力を始めた後に得た値をキーにはできない。
 - `prepare` は末尾から子を追加する。[checkClaims](../../stdlib/Resources.taut) が `Clear` を返す枝で、依存パターンマッチから得た等式を `Group.Add` に渡す。検査用の比較は実行時にも残る。証明引数はコンパイル時に消える。すべての子と後続の子を比較するので、資源数に対して比較回数は最悪で二次になる。
 - 失敗時には子リストを空にし、親の終了処理へ `Left(reason)` を渡す。複数の違反があれば、末尾から調べて先に検出した一件が返る。`onComplete = report` で独自の処理を指定していれば、親はそこで出力などを行える。
-- `rejectionLeavesWorld` は任意の拒否理由・初期状態について、標準終了処理を使った `serialSchedule` で拒否後の世界が変わらないことを証明する。実際の実行系の挙動は[回帰テスト](../../src/test/scala/tautic/backend/CheckedTasksSuite.scala)で別に調べる。
+- `rejectionLeavesWorld` は任意の拒否理由・初期状態について、標準終了処理を使った `serialSchedule` で拒否後の世界が変わらないことを証明する。実際の実行系の挙動は[回帰テスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/CheckedTasksSuite.scala)で別に調べる。
 
 検査するのは同一の管理ディレクトリにある[論理キー](RESOURCE_OWNERSHIP.md)。リンクや外部プロセスの干渉は扱わない。同じ子の中では同じキーに順にアクセスできる。例えば引数が `input.txt` 一つなら、自分が読んだファイルに自分で書き戻す。検査後の読み取り失敗やディスク容量不足による書き込み失敗では、他の子がすでに公開した結果は巻き戻らない。
 
 ## 再検査
 
 ~~~powershell
-sbt "testOnly tautic.backend.CheckedTasksSuite"
-.\bin\tautic.cmd verify-project . --strict --classical
+tautic verify-project . --strict --classical
 ~~~
 
 テストはインタープリタで読み書きの呼び出し回数を確認し、clang がある環境ではネイティブのプログラムの一時ディレクトリのファイル内容と終了コードを照合する。
 
-[件数を増やした試験](../../scripts/check_checked_tasks.py)は並行度2で65件すべての内容と結果順を照合する。さらに末尾に先頭と同じ出力先を追加した66件では、終了コード1、競合キー、空の標準出力、出力ファイル0件を確認する。以下は Windows で JDK と clang が使える環境の例。
+[件数を増やした試験](../../scripts/check_checked_tasks.py)は並行度2で65件すべての内容と結果順を照合する。さらに末尾に先頭と同じ出力先を追加した66件では、終了コード1、競合キー、空の標準出力、出力ファイル0件を確認する。以下は Windows で clang が使える環境の例。
 
 ~~~powershell
-.\bin\tautic.cmd compile examples\CheckedCopies.taut --strict -o target\stage18
+tautic compile examples\CheckedCopies.taut --strict -o target\stage18
 python -X utf8 scripts/check_checked_tasks.py
 ~~~

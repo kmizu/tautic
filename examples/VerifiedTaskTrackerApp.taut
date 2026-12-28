@@ -19,7 +19,7 @@ object VerifiedTaskTrackerApp {
   //   - `stdlib/Temporal.taut` (universal LTL Always safety proof over all HTTP traces)
   //   - Practical syntax: `|>`, `case p if cond => ...`, `val (a, b) = ...`, `s"..."`, `.copy(...)`
   //
-  // Run live: `./bin/tautic serve-web examples/VerifiedTaskTrackerApp.taut --port 8080 --strict`
+  // Run live: `tautic serve-web examples/VerifiedTaskTrackerApp.taut --port 8080 --strict`
   // =========================================================================
 
   case class Task(

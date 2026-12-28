@@ -97,7 +97,7 @@ property saveAndLoadRoundTripVerified:
 And execute the exact same verified program directly against real `stdin`/`stdout`/filesystem/CLI arguments:
 
 ```bash
-./bin/tautic run examples/VerifiedEffects.taut --strict -- Alice
+tautic run examples/VerifiedEffects.taut --strict -- Alice
 # Output:
 # === Tautic Effects ===
 # Hello, Alice!
@@ -115,7 +115,7 @@ See the full runnable example in [examples/VerifiedEffects.taut](https://github.
 - `effWPSound` proves that every simulated result satisfies the stated outcome conditions whenever the program meets its precondition.
 - `runEffectWith(program, world, canRead, canWrite)` accepts two pure functions from paths to booleans. A denied read returns `None`. A denied write returns `false` and leaves the simulated files unchanged. `runEffect` permits both operations. Simulation accumulates output in reverse and restores order once, taking linear list work.
 
-These proofs cover Tautic's effect tree and simulation. Actual writes can fail partway through, and the simulated output records one string per print operation without distinguishing newlines. The [backend tests](../src/test/scala/tautic/backend/CompiledEffectsSuite.scala) check real I/O separately.
+These proofs cover Tautic's effect tree and simulation. Actual writes can fail partway through, and the simulated output records one string per print operation without distinguishing newlines. The [backend tests](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/CompiledEffectsSuite.scala) check real I/O separately.
 
 ## 6. Resuming from an atomic checkpoint
 
@@ -124,12 +124,12 @@ These proofs cover Tautic's effect tree and simulation. Actual writes can fail p
 The [checkpoint example](../examples/VerifiedCheckpoint.taut) uses an explicit `reset` to create or overwrite a checkpoint. Use a dedicated path. Omit `reset` to advance one stage, up to stage 8. An unreadable or invalid checkpoint stops the program before publication.
 
 ```bash
-./bin/tautic compile examples/VerifiedCheckpoint.taut --strict -o target/checkpoint
+tautic compile examples/VerifiedCheckpoint.taut --strict -o target/checkpoint
 ./target/checkpoint target/demo.stage reset
 ./target/checkpoint target/demo.stage
 ```
 
-Use a trusted, existing local directory and a single writer. `tautic run` uses `ATOMIC_MOVE` of Java, and native programs `MoveFileEx` on Windows or `rename` elsewhere. Replacement changes file identity and may change permissions. It does not provide power-loss durability or coordinate concurrent writers. Abnormal termination can leave temporary files behind.
+Use a trusted, existing local directory and a single writer. Programs use `MoveFileEx` on Windows and `rename` elsewhere. Replacement changes file identity and may change permissions. It does not provide power-loss durability or coordinate concurrent writers. Abnormal termination can leave temporary files behind.
 
 Simulation uses `canWrite` for the replacement decision. `replaceRejected` proves that denial leaves the simulated world unchanged. Custom `RuntimeHost` implementations must explicitly supply `replaceFile`, which otherwise returns false.
 
@@ -320,12 +320,11 @@ do {
 
 Programs use the TLS of the system, so its updates also protect them. TLS 1.2 is the oldest version.
 
-| Program | Library | Trusted authorities |
+| System | Library | Trusted authorities |
 |---|---|---|
-| LLVM on Linux | OpenSSL 3 or 1.1, which most systems have. Without it, the result is `unavailable`. | Those of OpenSSL |
-| LLVM on macOS | Secure Transport, up to TLS 1.2 | Those of the system |
-| LLVM on Windows | Schannel | Those of the system |
-| `tautic run` | Java | Those of Java |
+| Linux | OpenSSL 3 or 1.1, which most systems have. Without it, the result is `unavailable`. | Those of OpenSSL |
+| macOS | Secure Transport, up to TLS 1.2 | Those of the system |
+| Windows | Schannel | Those of the system |
 
 A server calls `netServeTls` once, after `netListen`:
 

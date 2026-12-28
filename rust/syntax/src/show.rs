@@ -1,4 +1,4 @@
-//! A text form of syntax trees. The Scala side of `trace` writes the same.
+//! A text form of syntax trees.
 
 use crate::tree::*;
 use crate::{FileId, Name, Session, Span};
@@ -11,7 +11,7 @@ pub struct Shown<'a> {
     pub text: String,
     /// The place of the node that is opened next.
     pub(crate) span: Option<Span>,
-    /// The depth of a string with escapes around this. The Scala parser shifts the places in it.
+    /// The depth of a string with escapes around this.
     hidden: Option<u32>,
     depth: u32,
 }

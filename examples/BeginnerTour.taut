@@ -9,9 +9,9 @@ object BeginnerTour {
   // Tautic Beginner's Tour — Learn Verified Programming in 15 Minutes!
   //
   // Try these commands:
-  //   ./bin/tautic check examples/BeginnerTour.taut --strict
-  //   ./bin/tautic run examples/BeginnerTour.taut --strict
-  //   ./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict
+  //   tautic check examples/BeginnerTour.taut --strict
+  //   tautic run examples/BeginnerTour.taut --strict
+  //   tautic serve-machine examples/BeginnerTour.taut PiggyBank --strict
   // =========================================================================
 
   // --- Step 1: Ordinary Functions, Strings, and Pipelines (`|>`) ---

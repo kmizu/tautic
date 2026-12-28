@@ -19,12 +19,11 @@
 最初に [ScalaStyle](../../examples/ScalaStyle.taut)、[QuickEffects](../../examples/QuickEffects.taut)、[QuickTasks](../../examples/QuickTasks.taut)、[QuickStreams](../../examples/QuickStreams.taut)、[QuickOwnership](../../examples/QuickOwnership.taut) を試せる。各例には結果を確かめる `property` がある。検査中は実ファイルを変更しない。
 
 ~~~powershell
-.\bin\tautic.cmd check examples\ScalaStyle.taut --strict --total
-.\bin\tautic.cmd check examples\QuickEffects.taut --strict --total
-.\bin\tautic.cmd check examples\QuickTasks.taut --strict --total
-.\bin\tautic.cmd check examples\QuickStreams.taut --strict --total
-.\bin\tautic.cmd check examples\QuickOwnership.taut --strict --total
-sbt "testOnly tautic.backend.QuickSyntaxSuite"
+tautic check examples\ScalaStyle.taut --strict --total
+tautic check examples\QuickEffects.taut --strict --total
+tautic check examples\QuickTasks.taut --strict --total
+tautic check examples\QuickStreams.taut --strict --total
+tautic check examples\QuickOwnership.taut --strict --total
 ~~~
 
 ## リストと関数
@@ -227,7 +226,7 @@ def main: Parallel[ResourceRow] = {
 
 1. 子の式の展開で各操作の後に必要な `Claim` の列を構築する。
 2. 検査した各子の型 `Job(uses)` から資源を取得し、後続の子と `checkClaims` で比較する。
-3. 結果が `Clear` に簡約できれば `Group.Add` に `refl` を渡す。最後に `runGroup` を含む項全体をカーネルで型検査する。[テスト](../../src/test/scala/tautic/backend/QuickSyntaxSuite.scala) には手書きした項との等しさの証明もある。
+3. 結果が `Clear` に簡約できれば `Group.Add` に `refl` を渡す。最後に `runGroup` を含む項全体をカーネルで型検査する。[テスト](https://github.com/tautic-lang/tautic/blob/0e6dba4891c230465b379fbc32d4699cf4018707/src/test/scala/tautic/backend/QuickSyntaxSuite.scala) には手書きした項との等しさの証明もある。
 
 キーは最初の操作前の `val` や関数の引数で指定できる。操作開始後に束縛した変数をキーに使うと `P076`。`parallel(limit = ...)` で群の構築時に競合がないと判定できなければ `E099`。明示的な証明が必要な場合は [Group.Add](../../stdlib/Resources.taut) を直接使える。
 

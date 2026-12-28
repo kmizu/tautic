@@ -499,30 +499,30 @@ PiggyBank saved=380 / goal=500`;
           <div class="cmd-box">
             <div class="cmd-box-head">
               <span>${escapeHtml(ui.cmdRunTour)}</span>
-              <button class="copy-btn" data-copy="./bin/tautic run examples/BeginnerTour.taut --strict">${escapeHtml(ui.copy)}</button>
+              <button class="copy-btn" data-copy="tautic run examples/BeginnerTour.taut --strict">${escapeHtml(ui.copy)}</button>
             </div>
-            <code>${commandHtml('./bin/tautic run examples/BeginnerTour.taut --strict')}</code>
+            <code>${commandHtml('tautic run examples/BeginnerTour.taut --strict')}</code>
           </div>
           <div class="cmd-box">
             <div class="cmd-box-head">
               <span>${escapeHtml(ui.cmdServeMachine)}</span>
-              <button class="copy-btn" data-copy="./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict">${escapeHtml(ui.copy)}</button>
+              <button class="copy-btn" data-copy="tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict">${escapeHtml(ui.copy)}</button>
             </div>
-            <code>${commandHtml('./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict')}</code>
+            <code>${commandHtml('tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict')}</code>
           </div>
           <div class="cmd-box">
             <div class="cmd-box-head">
               <span>${escapeHtml(ui.cmdVerify)}</span>
-              <button class="copy-btn" data-copy='sbt "run verify-project . --strict --classical"'>${escapeHtml(ui.copy)}</button>
+              <button class="copy-btn" data-copy='tautic verify-project . --strict --classical'>${escapeHtml(ui.copy)}</button>
             </div>
-            <code>${commandHtml('sbt "run verify-project . --strict --classical"')}</code>
+            <code>${commandHtml('tautic verify-project . --strict --classical')}</code>
           </div>
           <div class="cmd-box">
             <div class="cmd-box-head">
               <span>${escapeHtml(ui.cmdStudio)}</span>
-              <button class="copy-btn" data-copy='sbt "run studio"'>${escapeHtml(ui.copy)}</button>
+              <button class="copy-btn" data-copy='tautic studio'>${escapeHtml(ui.copy)}</button>
             </div>
-            <code>${commandHtml('sbt "run studio"')}</code>
+            <code>${commandHtml('tautic studio')}</code>
           </div>
         </div>
       </section>
@@ -905,7 +905,7 @@ PiggyBank saved=380 / goal=500`;
     languages = await fetchJson("languages.json");
     // Written when the site is published. Without it, no page is marked as out of date.
     outdatedPages = await fetchJson("translation-status.json").catch(() => ({}));
-    // Also written when the site is published, from the version in build.sbt.
+    // Also written when the site is published, from the version in rust/cli/Cargo.toml.
     const release = await fetchJson("version.json").catch(() => null);
     if (release) {
       $("site-version").textContent = `v${release.version}`;

@@ -16,7 +16,7 @@ for (const dir of ['stdlib', 'examples']) {
   }
 }
 await writeFile(out + '/sources.json', JSON.stringify(files));
-await copyFile('../src/main/resources/tautic/wasm.mjs', out + '/wasm.mjs');
+await copyFile('../rust/cli/src/backend/wasm.mjs', out + '/wasm.mjs');
 await copyFile('../docs/favicon.svg', out + '/favicon.svg');
 // The compiler, and the standard library as the same compiler has checked it.
 const cargo = (...args) =>

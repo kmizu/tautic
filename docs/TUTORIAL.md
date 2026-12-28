@@ -12,16 +12,11 @@ All code in this guide lives in a single runnable file: `examples/BeginnerTour.t
 
 The tour uses the files in the repository. For your own programs, the [one-command installer](GETTING_STARTED.md) is enough.
 
-Install **JDK 25** and **sbt**, then run the tour from the repository root. The launcher builds Tautic the first time you use it:
+Run the tour from the repository root:
 
 ```bash
-# macOS / Linux
-./bin/tautic check examples/BeginnerTour.taut --strict
-./bin/tautic run examples/BeginnerTour.taut --strict
-
-# Windows (PowerShell)
-.\bin\tautic.cmd check examples/BeginnerTour.taut --strict
-.\bin\tautic.cmd run examples/BeginnerTour.taut --strict
+tautic check examples/BeginnerTour.taut --strict
+tautic run examples/BeginnerTour.taut --strict
 ```
 
 You will see:
@@ -35,7 +30,7 @@ PiggyBank saved=380 / goal=500
 Want a browser-based Web IDE instead of the terminal? Launch **Tautic Studio**:
 
 ```bash
-sbt "run studio"
+tautic studio
 ```
 
 Then open `http://localhost:8080` and pick **Beginner's Tour** from the examples dropdown.
@@ -211,7 +206,7 @@ Behind the scenes, Tautic automatically synthesizes and verifies (with **0 axiom
 With zero extra code, you can run `PiggyBank` as a live HTTP JSON service + interactive web dashboard:
 
 ```bash
-./bin/tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
+tautic serve-machine examples/BeginnerTour.taut PiggyBank --port 8080 --strict
 ```
 
 Open `http://127.0.0.1:8080` in your browser, or call `GET /state`, `GET /spec`, and `POST /action/deposit` with `{"amount": 250}`!
@@ -227,7 +222,7 @@ property myCheck(x: BigInt): (x <= x + 1z) === true = by { ?todo }
 ```
 
 ```bash
-./bin/tautic synth draft.taut --write --strict
+tautic synth draft.taut --write --strict
 ```
 
 Tautic tests candidate proofs (`verify`, `verify { induct(...) }`, etc.), re-verifies the patched file through the Trusted Kernel, and writes the verified proof back into your file — or reports an `E090` counterexample if your property is false.
@@ -239,7 +234,7 @@ Tautic tests candidate proofs (`verify`, `verify { induct(...) }`, etc.), re-ver
 Once verified, compile your program to a **native executable**:
 
 ```bash
-./bin/tautic compile examples/BeginnerTour.taut -o build/tour --strict
+tautic compile examples/BeginnerTour.taut -o build/tour --strict
 ./build/tour
 ```
 

@@ -43,7 +43,7 @@ curl -fsSL https://tautic-lang.github.io/tautic/install.sh | sh
 irm https://tautic-lang.github.io/tautic/install.ps1 | iex
 ```
 
-Java is included. Open a new terminal and run your first program:
+Open a new terminal and run your first program:
 
 ```bash
 tautic init hello

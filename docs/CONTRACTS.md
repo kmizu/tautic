@@ -99,7 +99,7 @@ def setAccount(ledger: Map[BigUInt], accountId: BigUInt, balance: BigUInt): Map[
 ## Verification Command
 
 ```bash
-sbt "run check examples/VerifiedContracts.taut --strict"
+tautic check examples/VerifiedContracts.taut --strict
 ```
 
 ---
@@ -144,7 +144,7 @@ In the compiled program, every `InInt32`/`InInt64`/`InUInt32`/`InUInt64` invaria
 Run the runnable showcase in [examples/VerifiedMachineInt.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedMachineInt.taut):
 
 ```bash
-sbt "run check examples/VerifiedMachineInt.taut --strict"
+tautic check examples/VerifiedMachineInt.taut --strict
 ```
 
 ---
