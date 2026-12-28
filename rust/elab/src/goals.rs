@@ -11,6 +11,7 @@ use tautic_syntax::names::readable;
 
 struct Known {
     label: Name,
+    ctx: Ctx,
     /// How many variables its context has.
     depth: u32,
     /// Its number in the proof, for messages.
@@ -64,6 +65,21 @@ impl State {
         State { root: goal.hole, open: vec![goal], moves: self.moves.clone(), shared: vec![], next: self.next }
     }
 
+    /// The goals that were solved since `before`, with their terms, the latest last.
+    pub fn moves_since(&self, before: &State) -> Vec<(Name, Term)> {
+        let mut found = vec![];
+        let mut at = self.moves.as_ref();
+        while let Some(m) = at {
+            if before.moves.as_ref().is_some_and(|b| Rc::ptr_eq(b, m)) {
+                break;
+            }
+            found.push((m.hole, m.term));
+            at = m.before.as_ref();
+        }
+        found.reverse();
+        found
+    }
+
     /// The number of the next goal.
     pub fn next(&self) -> u32 {
         self.next
@@ -84,6 +100,13 @@ impl Goals {
     pub fn depth(&self, hole: Name) -> u32 {
         self.get(hole).depth
     }
+    pub fn ctx(&self, hole: Name) -> Ctx {
+        self.get(hole).ctx
+    }
+    /// The number of a goal in its proof.
+    pub fn number(&self, hole: Name) -> u32 {
+        self.get(hole).number
+    }
 }
 
 impl Elab {
@@ -103,7 +126,7 @@ impl Elab {
     pub fn goal(&mut self, state: &mut State, ctx: Ctx, target: Term, label: Name) -> Goal {
         let depth = self.depth(ctx);
         let hole = OPEN + self.goals.0.len() as u32;
-        self.goals.0.push(Known { label, depth, number: state.next });
+        self.goals.0.push(Known { label, ctx, depth, number: state.next });
         state.next += 1;
         Goal { hole, ctx, target }
     }

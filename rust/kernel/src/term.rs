@@ -48,7 +48,7 @@ impl Hasher for Mix {
 pub type Fast<K, V> = HashMap<K, V, BuildHasherDefault<Mix>>;
 
 /// Numbers for names and for the contents of string literals.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Names {
     ids: Fast<Box<str>, Name>,
     all: Vec<Box<str>>,
@@ -240,7 +240,7 @@ pub struct Branch {
     pub body: Term,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Terms {
     nodes: Vec<Node>,
     /// One more than the largest free index, or 0 for a closed term. The highest bits, `OPEN` and `META`, tell whether

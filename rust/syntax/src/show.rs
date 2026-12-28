@@ -21,6 +21,11 @@ pub(crate) trait Part {
     fn walk(&self, _: &Tree, _: &mut dyn FnMut(ExprId) -> bool) -> bool {
         false
     }
+    /// Calls `f` for this, if it is a node, or else for the nodes directly inside.
+    fn each(&self, tree: &Tree, f: &mut dyn FnMut(Node)) {
+        self.inside(tree, f);
+    }
+    fn inside(&self, _: &Tree, _: &mut dyn FnMut(Node)) {}
 }
 
 pub fn declaration(session: &Session, file: FileId, tree: &Tree, decl: DeclId) -> String {
@@ -128,6 +133,9 @@ impl Part for Update {
     fn walk(&self, tree: &Tree, f: &mut dyn FnMut(ExprId) -> bool) -> bool {
         self.value.walk(tree, f)
     }
+    fn inside(&self, tree: &Tree, f: &mut dyn FnMut(Node)) {
+        self.value.each(tree, f);
+    }
 }
 impl Part for Piece {
     fn show(&self, out: &mut Shown) {
@@ -138,6 +146,11 @@ impl Part for Piece {
     }
     fn walk(&self, tree: &Tree, f: &mut dyn FnMut(ExprId) -> bool) -> bool {
         matches!(self, Piece::Value(e) if e.walk(tree, f))
+    }
+    fn inside(&self, tree: &Tree, f: &mut dyn FnMut(Node)) {
+        if let Piece::Value(e) = self {
+            e.each(tree, f);
+        }
     }
 }
 impl<T: Part> Part for Option<T> {
@@ -150,6 +163,11 @@ impl<T: Part> Part for Option<T> {
     fn walk(&self, tree: &Tree, f: &mut dyn FnMut(ExprId) -> bool) -> bool {
         self.as_ref().is_some_and(|x| x.walk(tree, f))
     }
+    fn inside(&self, tree: &Tree, f: &mut dyn FnMut(Node)) {
+        if let Some(x) = self {
+            x.each(tree, f);
+        }
+    }
 }
 impl<T: Part + Stored> Part for Range<T> {
     fn show(&self, out: &mut Shown) {
@@ -161,5 +179,8 @@ impl<T: Part + Stored> Part for Range<T> {
     }
     fn walk(&self, tree: &Tree, f: &mut dyn FnMut(ExprId) -> bool) -> bool {
         tree.get(*self).iter().any(|x| x.walk(tree, f))
+    }
+    fn inside(&self, tree: &Tree, f: &mut dyn FnMut(Node)) {
+        tree.get(*self).iter().for_each(|x| x.each(tree, f));
     }
 }

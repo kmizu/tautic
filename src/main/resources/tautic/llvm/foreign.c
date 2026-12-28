@@ -1,9 +1,15 @@
 /* Calls of C functions. ForeignCalls.java does the same for `tautic run`, Foreign.scala explains the
  * signatures, and LlvmForeign.scala makes one entry of the table for each function that a program names. */
+/* `tautic run` finds and calls functions in another way, see host.c. */
+#ifndef TAUT_DYNAMIC
+typedef struct { const char *p; size_t n; } taut_part_of;
 typedef union { int64_t i; int32_t w; double d; void *p; } taut_slot;
-typedef struct { const char *name; void (*call)(taut_slot *); } taut_c_function;
+typedef void (*taut_callee)(taut_slot *);
+static void taut_invoke(taut_callee f, taut_slot *s) { f(s); }
+typedef struct { const char *name; taut_callee call; } taut_c_function;
 extern const taut_c_function taut_foreign_table[];
 extern const uint32_t taut_foreign_count;
+#endif
 
 /* The most parameters of a function. Foreign.scala rejects longer declarations. */
 enum { FOREIGN_ARGS = 32 };
@@ -26,7 +32,6 @@ static uint32_t taut_last_group;
 static uint32_t *taut_busy;
 static size_t taut_busy_count, taut_busy_cap;
 
-typedef struct { const char *p; size_t n; } taut_part_of;
 static taut_part_of taut_next(taut_part_of *rest, char end) {
   const char *hit = memchr(rest->p, end, rest->n);
   taut_part_of part = { rest->p, hit ? (size_t)(hit - rest->p) : rest->n };
@@ -69,7 +74,9 @@ static V taut_slot_whole(taut_part_of t, taut_slot s) {
   return taut_no_sign(t) ? taut_unsigned((uint64_t)s.i) : taut_z_of(s.i);
 }
 
-static void (*taut_foreign_find(taut_part_of name, const char *abi, size_t n))(taut_slot *) {
+#ifndef TAUT_DYNAMIC
+static taut_callee taut_foreign_find(taut_part_of library, taut_part_of name, const char *abi, size_t n) {
+  (void)library;
   for (uint32_t i = 0; i < taut_foreign_count; i++) {
     const char *e = taut_foreign_table[i].name;
     if (strlen(e) == name.n + 1 + n && !memcmp(e, name.p, name.n) && e[name.n] == ':' && !memcmp(e + name.n + 1, abi, n))
@@ -77,6 +84,7 @@ static void (*taut_foreign_find(taut_part_of name, const char *abi, size_t n))(t
   }
   return NULL;
 }
+#endif
 
 /* The functions from here to `taut_group_leave` expect the lock. */
 static taut_handle *taut_handle_find(int64_t id) {
@@ -106,9 +114,9 @@ static void taut_handle_close(taut_handle h) {
   const char *closer = strrchr(h.type, ':') + 1;
   if (strcmp(closer, "-")) {
     taut_part_of name = { closer, strlen(closer) };
-    void (*call)(taut_slot *) = taut_foreign_find(name, "vp", 2);
+    taut_callee call = taut_foreign_find((taut_part_of){ 0 }, name, "vp", 2);
     taut_slot s[2] = { { 0 }, { .p = h.p } };
-    if (call) call(s);
+    if (call) taut_invoke(call, s);
   }
   free(h.type);
   free(h.parent);
@@ -279,11 +287,11 @@ static const char *taut_foreign_call(V signature, V values, V *out) {
   }
   for (uint32_t i = 0; i < taken_count; i++)
     for (uint32_t k = 0; k < c.used_count; k++) if (taken[i] == c.used[k]) FAIL("closed");
-  void (*call)(taut_slot *) = taut_foreign_find(symbol, abi, n + 1), (*size)(taut_slot *) = NULL;
+  taut_callee call = taut_foreign_find(c.library, symbol, abi, n + 1), size = NULL;
   if (sized) {
     char first = abi[0];
     abi[0] = taut_abi(length);
-    size = taut_foreign_find(sizer, abi, n + 1);
+    size = taut_foreign_find(c.library, sizer, abi, n + 1);
     abi[0] = first;
   }
   if (!call || (sized && !size)) FAIL("missing");
@@ -329,13 +337,13 @@ static const char *taut_foreign_call(V signature, V values, V *out) {
     if (failure) goto done;
   }
 
-  call(slot);
+  taut_invoke(call, slot);
   V reply[FOREIGN_ARGS + 1];
   uint32_t replies = 0;
   int missing = 0;
   if (sized) {
     const char *p = slot[0].p;
-    size(slot);
+    taut_invoke(size, slot);
     taut_num bytes;
     taut_num_of(&bytes, taut_slot_whole(length, slot[0]));
     size_t count = bytes.neg || !p ? 0 : bytes.n > 1 ? (size_t)bytes.d[1] << 32 | bytes.d[0] : bytes.n ? bytes.d[0] : 0;

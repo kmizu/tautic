@@ -79,14 +79,19 @@ type Proofs = Fast<Term, Option<Term>>;
 impl Elab {
     /// Values for the variables of `ctx`, and for those that `goal` binds, that make `goal` false.
     pub fn refuted(&mut self, ctx: Ctx, goal: Term) -> Res<Option<Counterexample>> {
+        self.refuted_within(ctx, goal, TESTS)
+    }
+
+    /// The same with at most `tests` combinations of values.
+    pub fn refuted_within(&mut self, ctx: Ctx, goal: Term, tests: usize) -> Res<Option<Counterexample>> {
         // A search for the proof of a condition may declare something.
         let mark = self.mark();
-        let found = self.falsify(ctx, goal);
+        let found = self.falsify(ctx, goal, tests);
         self.undo(mark);
         found
     }
 
-    fn falsify(&mut self, outer: Ctx, target: Term) -> Res<Option<Counterexample>> {
+    fn falsify(&mut self, outer: Ctx, target: Term, tests: usize) -> Res<Option<Counterexample>> {
         let (mut ctx, mut goal) = (outer, target);
         while let View::Pi(domain, result) = self.view(goal) {
             ctx = self.push(ctx, self.binder(goal), domain);
@@ -123,7 +128,7 @@ impl Elab {
         }
 
         let mut left = ALL_STEPS;
-        for values in combinations(&axes, TESTS) {
+        for values in combinations(&axes, tests) {
             let found = self.try_values(&variables, goal, &values, &mut proofs, &mut left)?;
             if found.is_some() || left == 0 {
                 return Ok(found);

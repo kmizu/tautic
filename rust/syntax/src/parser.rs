@@ -99,6 +99,23 @@ pub fn parse(session: &mut Session, file: FileId, tokens: &[Token], bigs: Vec<nu
     (p.tree, p.errors)
 }
 
+/// One expression, which has to be the whole text.
+pub fn parse_expr(session: &mut Session, file: FileId, tokens: &[Token], bigs: Vec<num_bigint::BigInt>, scope: &Scope) -> Res<(Tree, ExprId)> {
+    let mut p = Parser::new(session, file, tokens, bigs, scope);
+    let e = p.expr()?;
+    if p.kind() != Eof {
+        return p.fail("P003", format!("Unexpected trailing token {}", p.found()), p.span());
+    }
+    Ok((p.tree, e))
+}
+
+/// The steps of a proof without the braces around them.
+pub fn parse_tactics(session: &mut Session, file: FileId, tokens: &[Token], bigs: Vec<num_bigint::BigInt>, scope: &Scope) -> Res<(Tree, Vec<TacId>)> {
+    let mut p = Parser::new(session, file, tokens, bigs, scope);
+    let steps = p.tactics_until(Eof)?;
+    Ok((p.tree, steps))
+}
+
 impl<'a> Parser<'a> {
     fn new(session: &'a mut Session, file: FileId, tokens: &[Token], bigs: Vec<num_bigint::BigInt>, scope: &'a Scope) -> Parser<'a> {
         let text = session.sources[file as usize].text.clone();

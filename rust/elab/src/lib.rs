@@ -5,10 +5,12 @@
 //!
 //! There is one environment, which changes in place. What an attempt has added is taken back with [`Elab::undo`].
 
+pub mod attempts;
 pub mod calls;
 pub mod check;
 pub mod context;
 pub mod defs;
+pub mod diagnose;
 pub mod env;
 pub mod errors;
 pub mod expr;
@@ -23,6 +25,7 @@ pub mod library;
 pub mod machine;
 pub mod matches;
 pub mod metas;
+pub mod mistakes;
 pub mod model;
 pub mod methods;
 pub mod numbers;
@@ -33,8 +36,10 @@ pub mod rewrite;
 pub mod search;
 pub mod splits;
 pub mod steps;
+pub mod suggest;
 pub mod tactic;
 pub mod tasks;
+pub mod trace;
 pub mod arith;
 pub mod closure;
 pub mod integers;
@@ -81,6 +86,8 @@ pub struct Elab {
     pub places: places::Places,
     /// The levels of the names in the declaration, if it needs any.
     pub universes: Option<universes::Universes>,
+    /// What tactics and holes in the source did, if an editor wants to know.
+    pub trace: Option<trace::Trace>,
     /// What the declared properties state, with their types, for searches.
     pub facts: Fast<Name, (Term, std::rc::Rc<Vec<std::rc::Rc<facts::Fact>>>)>,
 }
@@ -95,6 +102,8 @@ pub struct Now {
     pub recursive: Vec<Name>,
     /// Whether a hole counts as `sorry`, so that everything after it is checked too.
     pub holes_are_sorry: bool,
+    /// The environment before the first declaration that is no import.
+    pub base: Option<Mark>,
     /// Whether to leave out `#model_check`, because a command asks its own question about the machine.
     pub skip_model_checks: bool,
     /// Expressions that are read already, with their types. They stand in calls that are made from them.
@@ -108,27 +117,31 @@ pub struct Now {
 impl Elab {
     /// Run `f` with an empty environment, on a stack that is large enough for deep terms.
     pub fn run<T: Send>(f: impl FnOnce(&mut Elab) -> T + Send) -> T {
-        tautic_kernel::on_stack(|| {
-            let Session { names, sources } = Session::default();
-            f(&mut Elab {
-                k: Kernel::on_stack(names),
-                contexts: Default::default(),
-                metas: Default::default(),
-                goals: Default::default(),
-                env: Default::default(),
-                sources,
-                files: Default::default(),
-                log: Default::default(),
-                index: None,
-                file: 0,
-                tree: Tree::default(),
-                now: Now::default(),
-                universes: None,
-                quiet: false,
-                places: Default::default(),
-                facts: Default::default(),
-            })
-        })
+        tautic_kernel::on_stack(|| f(&mut Elab::on_stack()))
+    }
+
+    /// An empty environment. It must stay inside the call of `tautic_kernel::on_stack` in which it is made.
+    pub fn on_stack() -> Elab {
+        let Session { names, sources } = Session::default();
+        Elab {
+            k: Kernel::on_stack(names),
+            contexts: Default::default(),
+            metas: Default::default(),
+            goals: Default::default(),
+            env: Default::default(),
+            sources,
+            files: Default::default(),
+            log: Default::default(),
+            index: None,
+            file: 0,
+            tree: Tree::default(),
+            now: Now::default(),
+            universes: None,
+            trace: None,
+            quiet: false,
+            places: Default::default(),
+            facts: Default::default(),
+        }
     }
 
     /// Read files with the names and sources of this environment.

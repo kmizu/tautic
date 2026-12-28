@@ -122,7 +122,12 @@ impl Elab {
         }
         let open = remaining.unwrap_or(goal);
         let normal = self.normalize(open.ctx, open.target)?;
-        self.fail("T030", format!("'auto_verify' could not discharge goal:\n{}", self.compact(normal, open.ctx, 360)), at)
+        let message = format!("'auto_verify' could not discharge goal:\n{}", self.compact(normal, open.ctx, 360));
+        let mut error = Diag::new("T030", message, self.at(at));
+        if !self.quiet {
+            error.ai = Some(self.diagnose(open, self.env.order.len(), true)?);
+        }
+        Err(error)
     }
 
     /// Whether a variable has this type.

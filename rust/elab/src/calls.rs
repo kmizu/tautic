@@ -1,10 +1,11 @@
 //! Names, calls and what stands before a dot.
 
 use crate::expr::primitive;
+use crate::json::Json;
 use crate::metas::Store;
 use crate::records::Head;
 use crate::terms::View;
-use crate::{Ctx, Diag, Elab, Name, Res, Span, Term, sym};
+use crate::{Ctx, Diag, Elab, Name, Res, Span, Term, obj, sym};
 use tautic_kernel::term::op;
 use tautic_syntax::names::{is_local, readable};
 use tautic_syntax::tree::{Expr, ExprId, Range, TacId};
@@ -672,24 +673,29 @@ impl Elab {
             return Diag::new("E061", message, self.at(span)).hint("Add 'import Float.*'");
         }
         let mut error = Diag::new("E061", format!("Undefined identifier '{text}'"), self.at(span));
+        let names = match renamed(text) {
+            Some(new) => vec![(new.to_owned(), (text == "Z").then(|| "Type".to_owned()))],
+            None => self.similar_names(ctx, text).into_iter().map(|(n, signature)| (n, Some(signature))).collect(),
+        };
         error.problem.hint = self.private_hint(name).or_else(|| self.library_function_hint(name)).or_else(|| {
-            let names = match renamed(text) {
-                Some(new) => vec![new.to_owned()],
-                None => self.similar_names(ctx, text),
-            };
+            let names: Vec<&str> = names.iter().map(|n| n.0.as_str()).collect();
             (!names.is_empty()).then(|| format!("Did you mean: {}?", names.join(", ")))
+        });
+        error.ai = (!names.is_empty()).then(|| {
+            let names = names.into_iter().map(|(n, signature)| obj! { "name": n, "signature": signature });
+            obj! { "status": "UNDEFINED_SYMBOL", "symbol": text, "didYouMean": names.collect::<Json>() }
         });
         error
     }
 
-    /// The five visible names that are closest to `query`.
-    fn similar_names(&self, ctx: Ctx, query: &str) -> Vec<String> {
+    /// The five visible names that are closest to `query`, with their signatures.
+    fn similar_names(&self, ctx: Ctx, query: &str) -> Vec<(String, String)> {
         let query = query.to_lowercase();
         let length = query.encode_utf16().count();
         let limit = length.div_ceil(2).clamp(2, 5);
-        let mut found: Vec<(usize, String)> = vec![];
+        let mut found: Vec<(usize, String, String)> = vec![];
         let mut seen = std::collections::HashSet::new();
-        let mut consider = |name: &str| {
+        let mut consider = |name: &str, signature: &dyn Fn() -> String| {
             if name.is_empty() || name.starts_with('_') || !seen.insert(name.to_owned()) {
                 return;
             }
@@ -704,11 +710,11 @@ impl Elab {
                 } else {
                     distance + if within { 1 } else { 2 }
                 };
-                found.push((rank, name.to_owned()));
+                found.push((rank, name.to_owned(), signature()));
             }
         };
-        self.contexts.iter(ctx).for_each(|e| consider(self.text(e.name)));
-        BUILT_IN.iter().for_each(|n| consider(n));
+        self.contexts.iter(ctx).for_each(|e| consider(self.text(e.name), &|| "local".into()));
+        BUILT_IN.iter().for_each(|(n, ty)| consider(n, &|| (*ty).into()));
         for &n in &self.env.order {
             if self.env.copies.has(n) {
                 continue;
@@ -716,22 +722,40 @@ impl Elab {
             let text = self.text(n).replace("$own$", "");
             match self.inductive(n) {
                 Some(d) => {
-                    consider(&text);
-                    d.ctors.iter().for_each(|c| consider(self.text(c.name)));
+                    let global = self.text(n);
+                    consider(&text, &|| format!("inductive {global}"));
+                    d.ctors.iter().for_each(|c| consider(self.text(c.name), &|| format!("{global}.{}", self.text(c.name))));
                 }
-                None if self.def(n).is_some() && !is_local(&text) => consider(&text),
-                None => {}
+                None => {
+                    if let Some(d) = self.def(n).filter(|_| !is_local(&text)) {
+                        consider(&text, &|| self.compact(d.ty, crate::context::EMPTY, 100));
+                    }
+                }
             }
         }
         found.sort_by(|a, b| (a.0, a.1.len(), &a.1).cmp(&(b.0, b.1.len(), &b.1)));
-        found.into_iter().take(5).map(|f| f.1).collect()
+        found.into_iter().take(5).map(|f| (f.1, f.2)).collect()
     }
 }
 
-/// Words that no module declares.
-const BUILT_IN: &[&str] = &[
-    "strLen", "strConcat", "strContains", "strSlice", "strIndexOf", "strReplace", "strTrim", "strStartsWith",
-    "strCodeAt", "strFromCode", "bigIntToString", "strIsBigInt", "strToBigInt", "bigIntMod", "BigInt", "String",
+/// Words that no module declares, with their types.
+const BUILT_IN: &[(&str, &str)] = &[
+    ("strLen", "String => BigInt"),
+    ("strConcat", "String => String => String"),
+    ("strContains", "String => String => Bool"),
+    ("strSlice", "String => BigInt => BigInt => String"),
+    ("strIndexOf", "String => String => BigInt"),
+    ("strReplace", "String => String => String => String"),
+    ("strTrim", "String => String"),
+    ("strStartsWith", "String => String => Bool"),
+    ("strCodeAt", "String => BigInt => BigInt"),
+    ("strFromCode", "BigInt => String"),
+    ("bigIntToString", "BigInt => String"),
+    ("strIsBigInt", "String => Bool"),
+    ("strToBigInt", "String => BigInt"),
+    ("bigIntMod", "BigInt => BigInt => BigInt"),
+    ("BigInt", "Type"),
+    ("String", "Type"),
 ];
 
 /// The present name of a function for `BigInt` that had another one.

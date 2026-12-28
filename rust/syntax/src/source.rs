@@ -4,7 +4,7 @@ use crate::{Name, Names, sym};
 use std::sync::Arc;
 
 /// From one byte offset up to another.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub struct Span {
     pub start: u32,
     pub end: u32,

@@ -12,6 +12,7 @@ use std::ffi::OsStr;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 
 /// The sources of the runtime, in the order in which they make one file.
 macro_rules! sources {
@@ -114,6 +115,27 @@ impl Clang<'_> {
         self.make_runtime(&runtime, dir, true, 1)
     }
 
+    pub fn is_prepared(&self, dir: &Path) -> Result<bool, String> {
+        let runtime = self.runtime()?;
+        Ok(dir.join(runtime.objects).is_dir() && dir.join(runtime.small).is_dir())
+    }
+
+    /// Compiles the runtime for `mode` if there is none yet. [`Clang::build`] does that too.
+    pub fn ready(&self, mode: Mode) -> Result<(), String> {
+        self.parts_of_runtime(mode).map(|_| ())
+    }
+
+    /// The directory of the objects, and the copies of small functions that `mode` needs.
+    fn parts_of_runtime(&self, mode: Mode) -> Result<(PathBuf, Vec<PathBuf>), String> {
+        // Only one thread compiles it.
+        static MAKING: Mutex<()> = Mutex::new(());
+        let _one = MAKING.lock().unwrap_or_else(|e| e.into_inner());
+        let runtime = self.runtime()?;
+        // This may make the objects, too.
+        let small = if mode == Mode::Optimized { files(&self.find(&runtime, &runtime.small)?, "bc")? } else { vec![] };
+        Ok((self.find(&runtime, &runtime.objects)?, small))
+    }
+
     /// The directory `name`, which is made if there is none.
     fn find(&self, runtime: &Runtime, name: &str) -> Result<PathBuf, String> {
         let known = || self.prepared.into_iter().chain([self.cache]).map(|d| d.join(name)).find(|d| d.is_dir());
@@ -170,10 +192,7 @@ impl Clang<'_> {
 
     /// Makes the executable `exe`. The files in between are in `work`, a directory that exists.
     pub fn build(&self, program: &Output, mode: Mode, work: &Path, exe: &Path) -> Result<(), String> {
-        let runtime = self.runtime()?;
-        // This may make the objects, too.
-        let small = if mode == Mode::Optimized { files(&self.find(&runtime, &runtime.small)?, "bc")? } else { vec![] };
-        let objects = self.find(&runtime, &runtime.objects)?;
+        let (objects, small) = self.parts_of_runtime(mode)?;
         let texts = match mode {
             // The information for a debugger refers to the whole module.
             Mode::Debug => vec![program.ir.clone()],

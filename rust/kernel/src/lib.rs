@@ -9,6 +9,7 @@ pub mod env;
 pub mod eval;
 pub mod farkas;
 mod normal;
+pub mod program;
 mod positivity;
 mod termination;
 pub mod term;
@@ -49,6 +50,8 @@ pub struct Kernel {
     pub env: Env,
     pub known: Known,
     pub heap: eval::Heap,
+    /// Only for a [`program::Program`]. A kernel that checks has none.
+    natives: Vec<program::Native>,
     pub(crate) guard: termination::Guard,
     memory: normal::Memory,
 }
@@ -101,6 +104,7 @@ impl Kernel {
             env: Env::default(),
             known,
             heap: eval::Heap::new(eval::stack_position().saturating_sub(stack - (4 << 20))),
+            natives: vec![],
             guard: Default::default(),
             memory: Default::default(),
         }
