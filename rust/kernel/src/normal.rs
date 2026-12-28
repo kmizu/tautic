@@ -5,21 +5,14 @@ use crate::eval::{Scope, V, Val, stack_position};
 use crate::term::{Name, Node, Tag, Term, op};
 use crate::{Kernel, Res};
 
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-enum Known {
-    #[default]
-    Nothing,
-    Normal,
-    /// Perhaps not in normal form.
-    Unsure,
-}
-
 #[derive(Default)]
 pub struct Memory {
     /// Whether this is in use.
     active: bool,
-    /// What is known for each term, for one version of the environment.
-    terms: Vec<Known>,
+    /// For each term twice the round in which it was looked at, and one more if it is certainly in normal form.
+    terms: Vec<u32>,
+    /// A number for the version of the environment, from 1. What was found in earlier rounds does not count.
+    round: u32,
     version: u64,
     /// For each scope one more than its length if it has only variables that stand for themselves, `NOT` if it has
     /// others, and 0 if that is not known. For one question.
@@ -32,9 +25,9 @@ const NOT: u32 = u32::MAX;
 impl Kernel {
     /// The normal form of `t` in `scope`, which has `depth` variables.
     pub fn normal_form(&mut self, scope: Scope, depth: u32, t: Term) -> Res<Term> {
-        if self.memory.version != self.env.version() {
+        if self.memory.round == 0 || self.memory.version != self.env.version() {
             self.memory.version = self.env.version();
-            self.memory.terms.clear();
+            self.memory.round += 1;
         }
         if self.memory.question != self.heap.question() {
             self.memory.question = self.heap.question();
@@ -93,19 +86,20 @@ impl Kernel {
 
     /// Whether `t` is certainly in normal form, where its variables have no values.
     fn is_normal(&mut self, t: Term) -> bool {
-        match self.memory.terms.get(t.0 as usize) {
-            Some(Known::Normal) => return true,
-            Some(Known::Unsure) => return false,
-            _ => {}
+        let round = self.memory.round;
+        if let Some(&known) = self.memory.terms.get(t.0 as usize)
+            && known >> 1 == round
+        {
+            return known & 1 == 1;
         }
         if stack_position() < self.heap.stack_end() {
             return false;
         }
         let normal = self.find_out(t);
         if self.memory.terms.len() <= t.0 as usize {
-            self.memory.terms.resize(self.terms.len(), Known::Nothing);
+            self.memory.terms.resize(self.terms.len(), 0);
         }
-        self.memory.terms[t.0 as usize] = if normal { Known::Normal } else { Known::Unsure };
+        self.memory.terms[t.0 as usize] = round << 1 | normal as u32;
         normal
     }
 
