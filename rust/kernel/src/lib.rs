@@ -177,7 +177,7 @@ mod tests {
             // `double(m)` is `2 * m`, and `power(m)` applies it m times.
             let [z, s, double, power] = ["Zero", "Succ", "double", "power"].map(|s| k.names.id(s));
             let motive = k.terms.lam(ty, ty);
-            let mut recursion = |k: &mut Kernel, name, first, step: &dyn Fn(&mut Kernel, Term) -> Term| {
+            let recursion = |k: &mut Kernel, name, first, step: &dyn Fn(&mut Kernel, Term) -> Term| {
                 let (own, m) = (k.terms.var(2), k.terms.var(0));
                 let call = k.terms.app(own, m);
                 let next = step(k, call);

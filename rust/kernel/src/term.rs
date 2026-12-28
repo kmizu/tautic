@@ -202,9 +202,12 @@ pub struct Node {
 
 /// What a term calls its bound variables: a name in functions, function types, `Let` and `Fix`, and the number of a list
 /// of names in `Match` and `Mutual`. In terms that [`Terms::has_place`] lists, it is the number of a place in a source.
-/// 0 stands for none. It fits next to the tag.
+/// 0 stands for none. It fits next to the tag. From [`WRITTEN`], it is the number of a pair of such a name or list and a
+/// place, for terms that have both.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Label([u8; 3]);
+
+const WRITTEN: u32 = 1 << 23;
 
 impl Label {
     fn new(n: u32) -> Label {
@@ -249,6 +252,9 @@ pub struct Terms {
     /// Lists of names for labels.
     lists: Vec<Box<[Name]>>,
     list_ids: HashMap<Box<[Name]>, u32>,
+    /// The labels and places of the terms that have both.
+    written: Vec<(Label, u32)>,
+    written_ids: HashMap<(u32, u32), u32>,
     /// Term numbers plus one by the hash of the node. The length is a power of two.
     table: Vec<u32>,
     bigs: Vec<BigInt>,
@@ -428,7 +434,11 @@ impl Terms {
     pub fn named(&mut self, t: Term, name: Name) -> Term {
         let n = self.node(t);
         debug_assert!(matches!(n.tag, Tag::Pi | Tag::Lam | Tag::Let | Tag::Fix));
-        self.intern(Node { label: Label::new(name), ..n })
+        self.intern(Node { label: Self::name_label(name), ..n })
+    }
+
+    fn name_label(name: u32) -> Label {
+        if name < WRITTEN { Label::new(name) } else { Label::default() }
     }
 
     /// Whether the label of such a term is a number that says where it was written. It has no names to keep.
@@ -437,9 +447,30 @@ impl Terms {
         matches!(tag, Var | Const | Ind | Ctor | App | Int | BigInt | Str | Op)
     }
 
+    /// The names of a label and its place, for a term that can have both.
+    fn label_parts(&self, label: Label) -> (Label, u32) {
+        let number = label.number();
+        if number < WRITTEN { (label, 0) } else { self.written[(number - WRITTEN) as usize] }
+    }
+
     /// `t` with a number that says where it was written, if it can have one.
     pub fn placed(&mut self, t: Term, place: u32) -> Term {
-        if Self::has_place(self.node(t).tag) { self.labelled_as(t, Label::new(place)) } else { t }
+        let n = self.node(t);
+        if Self::has_place(n.tag) {
+            return self.labelled_as(t, Label::new(place));
+        }
+        if !matches!(n.tag, Tag::Lam | Tag::Let | Tag::Match) {
+            return t;
+        }
+        let names = self.label_parts(n.label).0;
+        let next = WRITTEN + self.written.len() as u32;
+        let label = *self.written_ids.entry((names.number(), place)).or_insert(next);
+        if label == next {
+            self.written.push((names, place));
+        }
+        // With too many of them, the term keeps its names only.
+        let label = Label::new(label);
+        self.labelled_as(t, if label == Label::default() { names } else { label })
     }
 
     /// `t` without the numbers of places. The names of variables stay. `known` has the answers for this and earlier terms.
@@ -453,6 +484,8 @@ impl Terms {
         let mut n = self.node(t);
         if Self::has_place(n.tag) {
             n.label = Label::default();
+        } else {
+            n.label = self.label_parts(n.label).0;
         }
         let mut parts = vec![];
         self.for_children(n, |p, _| parts.push(p));
@@ -467,7 +500,7 @@ impl Terms {
     /// The number that says where `t` was written, or 0.
     pub fn place(&self, t: Term) -> u32 {
         let n = self.node(t);
-        if Self::has_place(n.tag) { n.label.number() } else { 0 }
+        if Self::has_place(n.tag) { n.label.number() } else { self.label_parts(n.label).1 }
     }
 
     /// `t`, a match or a mutual group, with the names of all fields or functions in order.
@@ -476,7 +509,7 @@ impl Terms {
         debug_assert!(matches!(n.tag, Tag::Match | Tag::Mutual));
         let label = if names.is_empty() { 0 } else { self.list(names) };
         let words: Vec<u32> = self.more[self.words(n)].to_vec();
-        self.with_more(n.tag, Label::new(label), n.b, words)
+        self.with_more(n.tag, Self::name_label(label), n.b, words)
     }
 
     fn list(&mut self, names: &[Name]) -> u32 {
@@ -492,14 +525,14 @@ impl Terms {
     /// The name that `t` gives to the variable that it binds, or to itself if it is a `Fix`.
     pub fn name(&self, t: Term) -> Option<Name> {
         let n = self.node(t);
-        let label = n.label.number();
+        let label = self.label_parts(n.label).0.number();
         (label != 0 && matches!(n.tag, Tag::Pi | Tag::Lam | Tag::Let | Tag::Fix)).then_some(label)
     }
 
     /// The names of the fields of a match or of the functions of a group, or nothing if they have none.
     pub fn name_list(&self, t: Term) -> &[Name] {
         let n = self.node(t);
-        let label = n.label.number();
+        let label = self.label_parts(n.label).0.number();
         if label == 0 || !matches!(n.tag, Tag::Match | Tag::Mutual) { &[] } else { &self.lists[label as usize - 1] }
     }
 
@@ -510,6 +543,8 @@ impl Terms {
             return t;
         }
         let n = self.node(t);
+        // The type of a function was not written where the function was.
+        let from = if n.tag == Tag::Pi { self.label_parts(from).0 } else { from };
         if Self::has_more(n.tag) {
             let words: Vec<u32> = self.more[self.words(n)].to_vec();
             return self.with_more(n.tag, from, n.b, words);

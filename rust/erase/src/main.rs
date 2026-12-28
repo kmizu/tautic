@@ -1,7 +1,8 @@
 //! `tautic-erase TRACE...` checks and erases the programs of a trace of `BackendExport`, and compares the results with
-//! those of the Scala compiler. Terms do not have places yet, so those in expressions are not compared.
+//! those of the Scala compiler.
 //!
-//! With `--library IMAGE` before the traces, the checked standard library comes from an image of `tautic-elab --pack`.
+//! With `--library IMAGE` before the traces, the checked standard library comes from an image of `tautic-elab --pack`;
+//! expression places are not compared, because the image does not contain them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -39,12 +40,21 @@ fn main() {
                 Ok(mut found) => {
                     // A library gets a `main` for the backend.
                     if !found.contains_key("def main") {
-                        found.insert("def main".into(), wanted["def main"].clone());
+                        for key in ["def main", "places main"] {
+                            found.insert(key.into(), wanted[key].clone());
+                        }
                     }
                     let keys: BTreeSet<&String> = wanted.keys().chain(found.keys()).collect();
                     for key in keys {
+                        if image.is_some() && key.starts_with("places ") {
+                            continue;
+                        }
                         let (a, b) = (wanted.get(key), found.get(key));
-                        if a != b {
+                        let equal = match (a, b) {
+                            (Some(a), Some(b)) if key.starts_with("places ") => same_places(key, a, b),
+                            _ => a == b,
+                        };
+                        if !equal {
                             differences.push(format!("{file}: {key}\n  Scala: {}\n  Rust:  {}", shown(a), shown(b)));
                         }
                     }
@@ -59,6 +69,16 @@ fn main() {
     std::process::exit(failed as i32);
 }
 
+/// Whether the places of the expressions of a definition are the same, one in each line. Scala forgets the place of a term
+/// that it uses at two places. Only there, terms that a proof builds have places.
+fn same_places(key: &str, scala: &str, rust: &str) -> bool {
+    let by_proof = key.starts_with("places whenTrue");
+    scala.lines().count() == rust.lines().count()
+        && scala.lines().zip(rust.lines()).all(|(a, b)| a == b || a == NOWHERE || b == NOWHERE && by_proof)
+}
+
+const NOWHERE: &str = "-";
+
 fn shown(part: Option<&String>) -> String {
     part.map_or("nothing".into(), |p| p.chars().take(1500).collect())
 }
@@ -66,6 +86,7 @@ fn shown(part: Option<&String>) -> String {
 fn erased(e: &mut Elab, file: &str, image: Option<Arc<[u8]>>, time: &mut Duration) -> Result<Parts, String> {
     assert!(image.is_none_or(|i| e.use_library(i)), "an image of this version");
     e.files.paths = vec![std::env::current_dir().expect("a directory").join("stdlib")];
+    e.places.wanted = true;
     if let Err(errors) = e.check_program(Path::new(file), None) {
         return Err(errors.first().map_or("failed".into(), |d| format!("{} {}", d.problem.code, d.problem.message)));
     }
@@ -76,10 +97,14 @@ fn erased(e: &mut Elab, file: &str, image: Option<Arc<[u8]>>, time: &mut Duratio
     Ok(parts(&e.k.names, &e.sources, &module, &facts))
 }
 
+fn written(sources: &[Source], a: At) -> String {
+    format!("{}:{}-{}", sources[a.file as usize].path, a.span.start, a.span.end)
+}
+
 fn parts(names: &Names, sources: &[Source], m: &Module, facts: &Facts) -> Parts {
     let mut out = Parts::new();
-    let mut w = Writer { names, m, out: String::new() };
-    let at = |a: At| format!("{}:{}-{}", sources[a.file as usize].path, a.span.start, a.span.end);
+    let mut w = Writer { names, m, sources, places: String::new(), out: String::new() };
+    let at = |a: At| written(sources, a);
     for (i, d) in m.data.iter().enumerate() {
         w.word(&format!("{i} {}", d.is_record));
         d.params.iter().for_each(|p| w.name(*p));
@@ -100,6 +125,7 @@ fn parts(names: &Names, sources: &[Source], m: &Module, facts: &Facts) -> Parts 
         w.word("=");
         w.expr(d.body);
         out.insert(format!("def {}", names.get(d.name)), w.take());
+        out.insert(format!("places {}", names.get(d.name)), std::mem::take(&mut w.places));
     }
     for (kind, set) in [("trait", &facts.traits), ("unexported", &facts.unexported), ("fast", &facts.fast)] {
         set.keys().for_each(|n| drop(out.insert(format!("{kind} {}", names.get(*n)), "yes".into())));
@@ -118,6 +144,8 @@ fn parts(names: &Names, sources: &[Source], m: &Module, facts: &Facts) -> Parts 
 struct Writer<'a> {
     names: &'a Names,
     m: &'a Module,
+    sources: &'a [Source],
+    places: String,
     out: String,
 }
 
@@ -167,6 +195,9 @@ impl Writer<'_> {
         self.word("]");
     }
     fn expr(&mut self, e: Expr) {
+        let at = self.m.at(e);
+        self.places.push_str(&if at.is_some() { written(self.sources, at) } else { NOWHERE.into() });
+        self.places.push('\n');
         match self.m.get(e) {
             Node::Unit => self.word("()"),
             n @ (Node::Int(_) | Node::BigInt(_)) => self.word(&self.m.number(n).expect("a number").to_string()),

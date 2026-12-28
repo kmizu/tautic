@@ -8,6 +8,7 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use tautic_backend::native::Clang;
 
 const VERSION: &str = "0.17.1";
 const HOST: &str = "files.pythonhosted.org";
@@ -75,9 +76,23 @@ fn platform() -> String {
 
 /// `~/.tautic/toolchain`, next to the versions that the installer manages. It reads the same variables.
 fn home() -> PathBuf {
+    in_tautic("toolchain")
+}
+
+fn in_tautic(name: &str) -> PathBuf {
     let set = std::env::var_os("TAUTIC_HOME").filter(|v| !v.is_empty()).map(PathBuf::from);
-    let home = set.unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join(".tautic")).join("toolchain");
-    std::path::absolute(&home).unwrap_or(home)
+    let path = set.unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join(".tautic")).join(name);
+    std::path::absolute(&path).unwrap_or(path)
+}
+
+/// The compiled C runtime for the toolchain.
+pub fn prepared() -> PathBuf {
+    home().join("runtime")
+}
+
+/// The compiled C runtime for other compilers.
+pub fn cache() -> PathBuf {
+    in_tautic("runtime")
 }
 
 fn directory(home: &Path) -> PathBuf {
@@ -102,11 +117,17 @@ pub fn install(log: impl Fn(String)) -> Result<PathBuf, String> {
     let archive = ARCHIVES.iter().find(|a| a.platform == platform);
     let archive = archive.ok_or(format!("No toolchain is available for {platform}. Install clang 15 or later instead."))?;
     let home = home();
-    if command_in(&home).is_some() {
-        return Ok(directory(&home));
+    if command_in(&home).is_none() {
+        log(format!("Downloading zig {VERSION} ({} MB) from {HOST}", archive.bytes / 1_000_000));
+        install_in(&home, &archive.url(), archive.sha256, &log)?;
     }
-    log(format!("Downloading zig {VERSION} ({} MB) from {HOST}", archive.bytes / 1_000_000));
-    install_in(&home, &archive.url(), archive.sha256, log)
+    let command = command_in(&home).ok_or("Cannot install the toolchain: it has no compiler")?;
+    let clang = Clang { command: &command, flags: &[], prepared: None, cache: &cache() };
+    if !clang.is_prepared(&prepared())? {
+        log("Compiling the runtime".into());
+        clang.prepare(&prepared())?;
+    }
+    Ok(directory(&home))
 }
 
 fn install_in(home: &Path, url: &str, sha256: &str, log: impl Fn(String)) -> Result<PathBuf, String> {

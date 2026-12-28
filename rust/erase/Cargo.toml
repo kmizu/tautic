@@ -11,3 +11,6 @@ tautic-elab = { path = "../elab" }
 tautic-extracted = { path = "../extracted" }
 tautic-kernel = { path = "../kernel" }
 tautic-syntax = { path = "../syntax" }
+
+[dev-dependencies]
+tempfile = "3"

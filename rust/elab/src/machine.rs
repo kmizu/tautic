@@ -151,7 +151,9 @@ impl Elab {
         for (ctor, own, function, preserves, at, _) in &cases {
             let mut names = vec![state];
             names.extend(own.iter().map(|p| p.name));
-            let body = self.call_vars(*function, &names, *at);
+            let mut args = vec![self.var_expr(state, *at)];
+            args.extend(own.iter().map(|p| self.var_expr(p.name, p.span)));
+            let body = self.call_name(*function, &args, *at, *at);
             let fields: Vec<(Name, Span)> = own.iter().map(|p| (p.name, p.span)).collect();
             steps.push(self.ctor_case(action_type, *ctor, &fields, body, *at));
             let binders = self.tree.list(&names[1..]);

@@ -337,7 +337,7 @@ def compare(name):
 def main():
     wanted, methods = (sys.argv[1:] + ["", ""])[:2]
     names = [n for n in [*DOCUMENTS, "Cursor.taut"] if wanted in n]
-    count = different = waiting = 0
+    count = different = 0
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         for name, scala, rust, errors in pool.map(compare, names):
             if errors:
@@ -349,17 +349,13 @@ def main():
                 # Only the Rust version warns of names that the library has renamed.
                 if methods not in method or (name, method) == ("Outdated.taut", "textDocument/publishDiagnostics"):
                     continue
-                # Errors of ownership have no exact place until erased programs know the places of expressions.
-                if '"E120"' in json.dumps(a):
-                    waiting += 1
-                    continue
                 count += 1
                 a, b = normal(method, a), normal(method, b)
                 if a != b:
                     different += 1
                     print(f"===== {name} {method} {json.dumps(place)}")
                     print("\n".join(line[:300] for line in list(difflib.unified_diff(a.split("\n"), b.split("\n"), "Scala", "Rust", lineterm="", n=0))[2:22]))
-    print(f"{count} answers, {different} with differences, {waiting} waiting")
+    print(f"{count} answers, {different} with differences")
     sys.exit(different > 0)
 
 

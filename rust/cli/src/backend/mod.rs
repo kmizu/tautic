@@ -9,7 +9,7 @@ use ownership::Checked;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::thread::ScopedJoinHandle;
+use tautic_backend::native::{Clang, Mode};
 use tautic_backend::{debug, entry, llvm, prepare, wasm};
 
 pub struct Compiled {
@@ -30,21 +30,10 @@ pub struct Options {
     pub dev: bool,
 }
 
-macro_rules! runtime {
-    ($($name:literal)*) => {
-        [$(include_str!(concat!("../../../../src/main/resources/tautic/llvm/", $name, ".c"))),*]
-    };
-}
-
-/// The C runtime. The order counts.
-const RUNTIME: [&str; 13] = runtime! {
-    "value" "integer" "text" "system" "io" "tls" "net" "collections" "bytes" "hash" "float" "foreign" "process"
-};
 const NEEDS: &str = "Compiling a program needs clang 15 or later. Run `tautic toolchain install` to download one.";
 const RULES: &str = "Compiled programs free memory without a garbage collector and need these rules. `tautic run` runs the program without them.";
 /// Where the installer of LLVM puts it, which is not on PATH by default.
 const ON_WINDOWS: &str = "C:\\Program Files\\LLVM\\bin\\clang.exe";
-const WINDOWS_LIBRARIES: [&str; 7] = ["-lshell32", "-lws2_32", "-ladvapi32", "-lsecur32", "-lcrypt32", "-lncrypt", "-lbcrypt"];
 
 /// Checks and compiles a program.
 pub fn compile(program: &Program, output: &Path, options: Options) -> Result<Compiled, String> {
@@ -130,28 +119,17 @@ pub fn clang() -> Option<Vec<String>> {
 }
 
 fn native(program: &Program, out: &Path, options: Options) -> Result<Compiled, String> {
-    let mut command = clang().ok_or(NEEDS)?;
-    if !cfg!(windows) {
-        command.push("-pthread".into());
-    }
-    let command = &command;
-    let failed = |e: io::Error| format!("clang failed: {e}");
-    let work = tempfile::Builder::new().prefix("tautic-runtime").tempdir().map_err(failed)?;
-    let (source, object) = (work.path().join("runtime.c"), work.path().join("runtime.o"));
-    std::fs::write(&source, RUNTIME.join("\n")).map_err(failed)?;
-    let (source, object) = (&*source.to_string_lossy(), &*object.to_string_lossy());
-    // With `debug`, the runtime is optimized and has no line numbers, so that a debugger steps over it.
-    let whole = options.debug || options.dev;
+    let command = clang().ok_or(NEEDS)?;
+    let clang = Clang { command: &command, flags: &[], prepared: Some(&toolchain::prepared()), cache: &toolchain::cache() };
+    let mode = match options {
+        Options { debug: true, .. } => Mode::Debug,
+        Options { dev: true, .. } => Mode::Fast,
+        _ => Mode::Optimized,
+    };
     std::thread::scope(|scope| {
-        // The C runtime is compiled while the program is checked.
-        let runtime = scope.spawn(move || {
-            let mut args = vec!["-O2"];
-            if !whole {
-                args.extend(["-Xclang", "-disable-llvm-passes", "-emit-llvm"]);
-            }
-            args.extend(["-x", "c", "-std=c11", "-D_GNU_SOURCE", "-fno-strict-aliasing", "-c", source, "-o", object]);
-            output(command, &args)
-        });
+        // If the runtime does not come with the compiler, it is compiled while the program is checked. `build` tells the
+        // error if that fails.
+        scope.spawn(|| clang.ready(mode));
         // The debugger needs the places in the bodies of the library, which its checked form does not have.
         let input = Input::new(&program.file, &program.paths).strict(options.debug);
         let emitted = ownership::checked(input, program.policy, module_name(&program.file), |e, result| {
@@ -163,7 +141,12 @@ fn native(program: &Program, out: &Path, options: Options) -> Result<Compiled, S
             Ok((emit(e, &checked, options)?, checked.manifest))
         });
         let (emitted, manifest) = emitted?;
-        link(command, object, runtime, out, options, &emitted).map(|exe| compiled("llvm", exe, &manifest))
+        let shown = out.display().to_string();
+        let exe = if cfg!(windows) && !shown.to_lowercase().ends_with(".exe") { format!("{shown}.exe") } else { shown.clone() };
+        save(Path::new(&format!("{shown}.ll")), &emitted.ir)?;
+        let work = tempfile::Builder::new().prefix("tautic-build").tempdir().map_err(|e| format!("clang failed: {e}"))?;
+        clang.build(&emitted, mode, work.path(), Path::new(&exe))?;
+        Ok(compiled("llvm", exe.into(), &manifest))
     })
 }
 
@@ -178,50 +161,6 @@ fn emit(e: &mut tautic_elab::Elab, checked: &Checked, options: Options) -> Resul
 
 fn with_rules(error: String) -> String {
     if error.contains("error[E120]") || error.contains("error[E121]") { format!("{}\n\n{RULES}", error.trim_end()) } else { error }
-}
-
-/// Makes the executable from the program and the runtime.
-fn link(
-    command: &[String], object: &str, runtime: ScopedJoinHandle<io::Result<(i32, String)>>, out: &Path, options: Options, emitted: &llvm::Output,
-) -> Result<PathBuf, String> {
-    let shown = out.display().to_string();
-    let exe = if cfg!(windows) && !shown.to_lowercase().ends_with(".exe") { format!("{shown}.exe") } else { shown.clone() };
-    let ll = format!("{shown}.ll");
-    save(Path::new(&ll), &emitted.ir)?;
-    let failed = |e: io::Error| format!("clang failed: {e}");
-    let (mut exit, mut log) = runtime.join().map_err(|_| "clang failed")?.map_err(failed)?;
-    if exit == 0 {
-        // The functions of the runtime that the program needs join its module before the optimization, so that small ones
-        // are inlined. The others cost no time.
-        let mut args: Vec<&str> = if options.debug {
-            vec!["-O0", "-g", object]
-        } else if options.dev {
-            vec!["-O0", object]
-        } else {
-            vec!["-O2", "-Xclang", "-mlink-builtin-bitcode", "-Xclang", object]
-        };
-        args.extend(["-Wno-override-module", &ll, "-o", &exe]);
-        if cfg!(windows) {
-            args.extend(WINDOWS_LIBRARIES);
-        } else if !cfg!(target_os = "macos") {
-            args.push("-ldl");
-        }
-        args.extend(emitted.flags.iter().map(|f| &**f));
-        (exit, log) = output(command, &args).map_err(failed)?;
-    }
-    if exit == 0 {
-        return Ok(exe.into());
-    }
-    let mut message = format!("clang failed (exit {exit}):\n{log}");
-    if !emitted.flags.is_empty() {
-        let place = if cfg!(windows) { "LIB" } else { "LIBRARY_PATH" };
-        message += &format!(
-            "\nThe program calls C functions, so the linker needs {}. Install the development files of a missing library, or name \
-             their folder in {place}.",
-            emitted.flags.join(" ")
-        );
-    }
-    Err(message)
 }
 
 /// Whether a program that uses axioms can run without them, or why not.

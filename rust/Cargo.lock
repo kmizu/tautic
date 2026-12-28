@@ -450,6 +450,7 @@ dependencies = [
  "tautic-extracted",
  "tautic-kernel",
  "tautic-syntax",
+ "tempfile",
 ]
 
 [[package]]
@@ -489,6 +490,7 @@ dependencies = [
  "tautic-extracted",
  "tautic-kernel",
  "tautic-syntax",
+ "tempfile",
 ]
 
 [[package]]

@@ -7,6 +7,7 @@ use crate::env::Place;
 use crate::context::EMPTY;
 use crate::{Ctx, Elab, Entry, Fast, Name, Term};
 use std::collections::HashMap;
+use tautic_syntax::source::Span;
 use tautic_syntax::tree::ExprId;
 
 #[derive(Default)]
@@ -39,7 +40,10 @@ impl Places {
 impl Elab {
     /// `term`, which stands for `e`, with its place. The first, innermost expression that a term stands for counts.
     pub(crate) fn located(&mut self, term: Term, e: ExprId) -> Term {
-        let span = self.span(e);
+        self.located_at(term, self.span(e))
+    }
+
+    pub(crate) fn located_at(&mut self, term: Term, span: Span) -> Term {
         if !self.places.noting || span.start == span.end || self.k.terms.place(term) != 0 {
             return term;
         }
@@ -128,6 +132,6 @@ mod tests {
             found.sort();
             found
         });
-        assert_eq!(found, ["d", "double", "double", "double(d)", "double(m)", "m"]);
+        assert_eq!(found, ["d", "double", "double", "double(d)", "double(m)", "m", "val d = double(m)"]);
     }
 }
