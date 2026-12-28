@@ -1,7 +1,9 @@
-# The kernel in Rust
+# The compiler in Rust
 
-`kernel` is the first part of Tautic's compiler to be rewritten in Rust. The compiler does not use it yet.
-It checks the same declarations as the Scala kernel in `kernel/`, by the same rules.
+Tautic's compiler is being rewritten in Rust, one part after the other. The compiler does not use these parts yet.
+
+- `kernel` checks the same declarations as the Scala kernel in `kernel/`, by the same rules.
+- `syntax` reads files, finds their imports and works out what each name means, like `src/main/scala/tautic/syntax`.
 
 ## Layout
 
@@ -20,7 +22,7 @@ TAUTIC_KERNEL_TRACE=target/kernel-traces sbt kernel/test
 # Every declaration of some files, and 8 wrong copies of each definition
 sbt "Test/runMain tautic.kernel.KernelExport target/kernel-traces/stdlib.trace 8 $(echo stdlib/*.taut)"
 
-cargo run --release --manifest-path rust/Cargo.toml -- --times target/kernel-traces/*.trace
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-kernel -- --times target/kernel-traces/*.trace
 ```
 
 CI does this for each pull request. A new rule needs a test in `kernel/src/test` that imports `Recorded.TypeChecker`, so that both kernels answer it.
@@ -30,3 +32,23 @@ Three differences are intended:
 - The kernels may give different error codes for a term with more than one mistake.
 - The Rust kernel ignores names of bound variables everywhere. The Scala kernel compares them in the parameters of types that are declared together, and when `==` compares two strings that are not known.
 - Steps are counted differently. A trace shows how often the Scala kernel gave up, and it is an error if only the Rust kernel does.
+
+## Comparing the parser with the one in Scala
+
+The Scala side reads each file as it is and with random small mistakes. It writes the errors, the meaning of the names
+and hashes of the syntax trees with their places. The programs in the Scala tests are read too.
+
+```bash
+sbt "Test/runMain tautic.syntax.SyntaxExport target/syntax-traces/files.trace 12 $(git ls-files '*.taut' | xargs)"
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-syntax -- target/syntax-traces/*.trace
+
+# How long it takes
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-syntax -- --times stdlib/*.taut
+```
+
+A difference is shown with the arguments for `SyntaxExport --show`, which prints the tree of the Scala side.
+Intended differences:
+
+- Places inside a string with escapes are exact. The Scala parser shifts them, so they are not compared.
+- In `s"$${x}"`, a quote after `$${` ends the string.
+- A number begins with an ASCII digit, and letters outside of the first 65,536 characters of Unicode are letters.

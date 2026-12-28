@@ -57,6 +57,11 @@ impl Names {
         n
     }
 
+    /// The number of `s`, if it has one.
+    pub fn find(&self, s: &str) -> Option<Name> {
+        self.ids.get(s).copied()
+    }
+
     pub fn get(&self, n: Name) -> &str {
         &self.all[n as usize]
     }
