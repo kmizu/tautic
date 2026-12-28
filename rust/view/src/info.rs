@@ -1,7 +1,7 @@
 //! The goals of a proof at a position, its steps as a tree, and notes behind each step. All text is made on demand.
 
-use super::places::{overlaps, position};
-use crate::diagnostic::Diagnostic;
+use crate::places::{overlaps, position};
+use crate::diagnostic::{At, Diagnostic};
 use crate::explain::{Words, proof};
 use std::collections::HashMap;
 use tautic_elab::context::Ctx;
@@ -297,7 +297,7 @@ impl Info {
             },
             _ => "",
         };
-        let span = step.map(|s| crate::diagnostic::At::of(source, s.at).json());
+        let span = step.map(|s| At::of(source, s.at).json());
         obj! {
             "parent": n.parent.map_or(-1, |p| p as i64),
             "label": e.text(e.goals.label(n.goal.hole)),

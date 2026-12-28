@@ -467,6 +467,7 @@ dependencies = [
  "tautic-kernel",
  "tautic-runtime",
  "tautic-syntax",
+ "tautic-view",
  "tempfile",
  "tiny_http",
  "zip",
@@ -523,6 +524,26 @@ dependencies = [
  "num-bigint",
  "tautic-kernel",
  "unicode-properties",
+]
+
+[[package]]
+name = "tautic-view"
+version = "0.0.0"
+dependencies = [
+ "tautic-elab",
+ "tautic-syntax",
+]
+
+[[package]]
+name = "tautic-web"
+version = "0.0.0"
+dependencies = [
+ "tautic-backend",
+ "tautic-elab",
+ "tautic-erase",
+ "tautic-kernel",
+ "tautic-syntax",
+ "tautic-view",
 ]
 
 [[package]]

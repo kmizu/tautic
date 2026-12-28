@@ -8,7 +8,7 @@
 4. `HelloApp.taut` は引数、`QuickEffects.taut` は標準入力、`QuickTasks.taut` は仮想ファイルの `./input.txt` を使う。仮想ファイルの内容は実行後もタブ内に残る。
 5. 「開く」で同じフォルダの複数の .taut ファイルを選べる。サンプルの編集はブラウザに自動保存する。読み込んだ手元のファイルはメモリ内だけで編集するので、必要なら「↓ .taut」で保存する。
 
-The browser runs the shared Scala kernel, elaborator, proof search, LSP InfoView and erasure pass via Scala.js in a worker. Edited sources stay in the browser. Imports resolve against virtual source buffers, including the bundled library and examples. The worker compiles the checked program to WebAssembly. Stopping the worker discards its state. Edit to restart verification.
+The browser runs the kernel, elaborator, proof search, InfoView and erasure pass of the compiler in Rust as a WebAssembly module in a worker (`rust/web`, called by `compiler.mjs`). Edited sources stay in the browser. Imports resolve against virtual source buffers, including the bundled library and examples. The worker compiles the checked program to WebAssembly. Stopping the worker discards its state. Edit to restart verification.
 
 ## CLI
 
@@ -40,10 +40,10 @@ In Node, use `await load(readFileSync('site/hello.wasm'))` with `readFileSync` f
 
 ## Build and test
 
-Run inside `web/` with JDK 25, sbt, and Node 24.
+Run inside `web/` with Rust and Node 24.
 
 ```sh
-sbt fastLinkJS
+rustup target add wasm32-unknown-unknown
 npm ci --ignore-scripts
 npm run build
 npm test
@@ -51,14 +51,14 @@ node test.mjs --all
 python -m http.server 8176 --bind 127.0.0.1 --directory target/site
 ```
 
-The optional full sweep checks, compiles and instantiates every included source, then executes each available main with the same inputs as the web UI. Each example has a separate editable environment. Resetting it restores the example and its inputs. The Pages workflow runs the focused tests and publishes the generated static files under `/tautic/playground/`.
+The full sweep checks every included source. It also compiles and instantiates each one that uses no axioms and does not need the operating system, and executes its main, if it has one, with the same inputs as the web UI. Each example has a separate editable environment. Resetting it restores the example and its inputs. The Pages workflow runs the full sweep and publishes the generated static files under `/tautic/playground/`.
 
-Use the 入力 tab to change arguments, stdin and virtual files. Ctrl+Enter runs the checked program. The worker reuses a Wasm instance only within the same checked revision, with fresh inputs for each run. Editing invalidates that instance. The checker can reuse a verified import prefix while the file identity, enclosing object, imports, operator environment and other sources stay unchanged. It still checks the edited declarations.
+Use the 入力 tab to change arguments, stdin and virtual files. Ctrl+Enter runs the checked program. The worker reuses a Wasm instance only within the same checked revision, with fresh inputs for each run. Editing invalidates that instance. Every edit is checked by a new checker, which takes the unchanged modules of the standard library from their checked form. If the compiler fails, for example because the stack of the browser is too small for a deep computation, it starts again at the next edit.
 
 After building, run `node bench.mjs` from this directory for timings in milliseconds. Each file gets one initial check and five comment edits (median reported). The separate compile+main median measures fresh compilation, instantiation and calling main to construct its result or IO plan. It excludes IO interpretation, UI scheduling and worker reuse.
 
 ### Preverified imports
 
-The site builder checks the standard library from source using the same Scala.js elaborator and kernel. It verifies each module and the ordered standard-library import groups used by the examples. Before publishing it round-trips the checked environments through JSON and compares them with the originals. The generated `library.mjs` shares repeated terms and ships alongside the compiler under the same asset version.
+The site builder checks the standard library with the same Rust sources, built for the machine that builds the site (`tautic-elab --pack`). The result is `library.image`, which ships next to the compiler under the same asset version. See [the checked standard library](../rust/README.md#the-checked-standard-library).
 
-This is a trusted build artifact like the compiler itself. The browser does not independently replay these proofs. There is no upload or editor interface for checked environments. The worker compares the resolved transitive dependencies against the bundled paths and exact source text. An edited dependency, a shadowing file or a non-library dependency falls back to ordinary checking. For new combinations it can use a verified leading group, then check the remaining imports in order. Local definitions and proofs always go through the checker. Run `node bench.mjs --cold` to compare against source-only checking in fresh Node processes (three runs per case, median in ms). This includes loading the library from disk but excludes compiler startup, common source loading, network and rendering. Use `node bench.mjs --source` to measure edits without the preverified library.
+This is a trusted build artifact like the compiler itself. The browser does not independently replay these proofs. There is no upload or editor interface for images. A module is taken from the image only if its text and the texts of all its imports are those that the image was made from. An edited dependency, a shadowing file or a module outside the library is checked as usual. Local definitions and proofs always go through the checker. Run `node bench.mjs --cold` to compare against source-only checking in fresh Node processes (three runs per case, median in ms). This includes loading the library from disk but excludes compiler startup, common source loading, network and rendering. Use `node bench.mjs --source` to measure edits without the preverified library.

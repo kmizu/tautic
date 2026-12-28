@@ -5,7 +5,6 @@ pub mod proof;
 mod reading;
 
 use crate::diagnostic::Diagnostic;
-use crate::packages::Store;
 use japanese::{Japanese, answer, listing, question};
 use reading::Reading;
 use std::path::{Path, PathBuf};
@@ -14,7 +13,7 @@ use tautic_elab::json::Json;
 use tautic_elab::mistakes::{Change, Values, definitions};
 use tautic_elab::{Elab, Names};
 use tautic_syntax::Session;
-use tautic_syntax::modules::{Loader, Options};
+use tautic_syntax::modules::{Loader, Options, Packages};
 use tautic_syntax::source::Source;
 use tautic_syntax::tree::{Def, Expr, Spanned, Tree};
 
@@ -114,13 +113,13 @@ fn plain_values(values: Values) -> Values {
 }
 
 /// The property that failed in words, at the values of its counterexample.
-pub fn refuted(d: &Diagnostic, text: &str, paths: &[PathBuf]) -> Option<String> {
+pub fn refuted(d: &Diagnostic, text: &str, paths: &[PathBuf], packages: Packages) -> Option<String> {
     let bindings = d.ai.as_ref().filter(|_| d.code == "E090")?.get("bindings").and_then(Json::arr)?;
     let one = |b: &Json| Some((b.get("name")?.str()?.to_owned(), b.get("value")?.str()?.to_owned()));
     let values = plain_values(bindings.iter().filter_map(one).collect());
     let file = Path::new(&d.at.file);
     let mut session = Session::default();
-    let options = Options { paths: paths.to_vec(), packages: Store::default().of(file), ..Default::default() };
+    let options = Options { paths: paths.to_vec(), packages, ..Default::default() };
     let module = Loader::default().resolve(&mut session, file, Some(text), &options).ok()?;
     let (tree, problems) = module.parse(&mut session);
     let source = &session.sources[module.file as usize];

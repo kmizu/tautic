@@ -10,9 +10,7 @@ mod args;
 mod backend;
 mod check;
 mod config;
-mod diagnostic;
 mod docs;
-mod explain;
 mod files;
 mod format;
 mod guide;
@@ -43,6 +41,7 @@ use tautic_elab::json::Json;
 use tautic_elab::obj;
 use tautic_syntax::names::OWN;
 use tautic_syntax::source::Source;
+use tautic_view::{diagnostic, explain};
 
 /// A release sets its own.
 pub const VERSION: &str = match option_env!("TAUTIC_VERSION") {
@@ -331,7 +330,7 @@ fn human(d: &Diagnostic) -> String {
 fn explained(d: &Diagnostic, paths: &[PathBuf]) -> String {
     let path = Path::new(&d.at.file);
     let source = if path.is_file() { std::fs::read_to_string(path).ok() } else { None };
-    let words = source.as_ref().and_then(|text| explain::refuted(d, text, paths));
+    let words = source.as_ref().and_then(|text| explain::refuted(d, text, paths, Store::default().of(Path::new(&d.at.file))));
     words.map_or(String::new(), |w| w + "\n\n") + &d.human(source.as_deref())
 }
 

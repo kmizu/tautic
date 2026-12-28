@@ -1,8 +1,15 @@
 [workspace]
-members = ["kernel", "syntax", "elab", "extracted", "erase", "backend", "runtime", "cli"]
+members = ["kernel", "syntax", "elab", "extracted", "erase", "backend", "runtime", "view", "cli", "web"]
+# The playground needs its own target.
+default-members = ["kernel", "syntax", "elab", "extracted", "erase", "backend", "runtime", "view", "cli"]
 resolver = "3"
 
 [profile.release]
 debug = "line-tables-only"
 lto = "fat"
 codegen-units = 1
+
+[profile.web]
+inherits = "release"
+debug = false
+strip = true

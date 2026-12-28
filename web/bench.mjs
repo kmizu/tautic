@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { install, check, compile, installLibrary, usedLibrary } from './target/site/compiler.mjs';
+import { start as startCompiler, install, check, compile, installLibrary, hasUsed } from './target/site/compiler.mjs';
 import { load } from './target/site/wasm.mjs';
 
 const cases = ['Welcome.taut', 'examples/HelloApp.taut', 'examples/QuickTasks.taut'];
@@ -19,18 +19,19 @@ if (process.argv.includes('--cold')) {
   }
   process.exit(0);
 }
+await startCompiler(readFileSync('target/site/compiler.wasm'));
 const sources = JSON.parse(readFileSync('target/site/sources.json'));
 install(sources);
 const start = performance.now();
 const once = process.argv[2] === '--once';
 if (!process.argv.includes('--source')) {
-  installLibrary(...(await import('./target/site/library.mjs')).library);
+  installLibrary(readFileSync('target/site/library.image'));
   if (!once) console.log('library load', (performance.now() - start).toFixed(2));
 }
 if (once) {
   const file = process.argv[3];
   const r = JSON.parse(check(file, sources[file]));
-  if (r.error || usedLibrary() === process.argv.includes('--source'))
+  if (r.error || hasUsed('stdlib/Prelude.taut') === process.argv.includes('--source'))
     throw Error('Unexpected check result');
   console.log((performance.now() - start).toFixed(2));
 } else
@@ -41,7 +42,7 @@ if (once) {
       const r = JSON.parse(check(path, sources[path] + '\n// edit ' + i));
       if (r.error) throw Error(r.error.message);
       times.push(performance.now() - t);
-      if (!i) console.log(path, usedLibrary() ? 'preverified' : 'source');
+      if (!i) console.log(path, hasUsed('stdlib/Prelude.taut') ? 'preverified' : 'source');
     }
     const cold = times.shift();
     const timesRun = [];

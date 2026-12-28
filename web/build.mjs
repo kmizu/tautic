@@ -1,6 +1,8 @@
 import { build } from 'esbuild';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 
 const out = 'target/site';
 await mkdir(out, { recursive: true });
@@ -16,57 +18,23 @@ for (const dir of ['stdlib', 'examples']) {
 await writeFile(out + '/sources.json', JSON.stringify(files));
 await copyFile('../src/main/resources/tautic/wasm.mjs', out + '/wasm.mjs');
 await copyFile('../docs/favicon.svg', out + '/favicon.svg');
-const scala = (await readdir('target')).find((s) => s.startsWith('scala-3.'));
-await build({
-  entryPoints: ['target/' + scala + '/tautic-browser-fastopt/main.js'],
-  outfile: out + '/compiler.mjs',
-  format: 'esm',
-  minify: true,
-});
-// Intern identical subtrees across import groups. Only the generated module
-// belongs to the compiler's trust boundary, never an uploaded source file.
-const { buildLibrary } = await import('./target/site/compiler.mjs');
-const originals = Object.fromEntries(Object.entries(files).filter(([n]) => n.startsWith('stdlib/')));
-const nodes = [];
-const ids = new Map();
-let packed = new Map(); // The same array may occur many times within an image.
-function pack(value) {
-  if (!Array.isArray(value)) return value;
-  if (!packed.has(value)) {
-    const row = value.map(pack);
-    const key = JSON.stringify(row);
-    if (!ids.has(key)) ids.set(key, nodes.push(row) - 1);
-    packed.set(value, ids.get(key));
-  }
-  return [packed.get(value)];
+// The compiler, and the standard library as the same compiler has checked it.
+const cargo = (...args) =>
+  execFileSync('cargo', args, { cwd: '../rust', stdio: ['ignore', 'inherit', 'inherit'] });
+const target = 'wasm32-unknown-unknown';
+cargo('build', '--locked', '--profile', 'web', '--target', target, '-p', 'tautic-web');
+await copyFile('../rust/target/' + target + '/web/tautic_web.wasm', out + '/compiler.wasm');
+// The image is only used for exactly the texts that it was made from.
+await rm('target/stdlib', { recursive: true, force: true });
+await mkdir('target/stdlib');
+for (const [name, text] of Object.entries(files)) {
+  if (name.startsWith('stdlib/')) await writeFile('target/' + name, text);
 }
-function packImage(image) {
-  packed = new Map(); // One map for all images would exceed the size limit of Map.
-  return pack(image);
-}
-const roots = [];
-buildLibrary(files, (name, image, copy) => {
-  const root = packImage(image);
-  if (packImage(copy)[0] !== root[0]) throw new Error('Library image does not read back: ' + name);
-  roots.push([name, root]);
-});
-const payload = JSON.stringify({ originals, nodes, roots });
-console.log(roots.length, 'verified import groups,', payload.length, 'characters');
-await writeFile(
-  out + '/library.mjs',
-  `const { originals, nodes, roots } = JSON.parse(${JSON.stringify(payload)});
-const unpack = x => Array.isArray(x) ? nodes[x[0]] : x;
-for (const [i,row] of nodes.entries()) nodes[i] = row.map(unpack);
-export const library = [originals, Object.fromEntries(roots.map(([name,root]) => [name,unpack(root)]))];
-`,
+cargo(
+  ...['run', '--locked', '--release', '-p', 'tautic-elab', '--bin', 'tautic-elab', '--'],
+  ...['--pack', resolve('target/stdlib'), resolve(out + '/library.image')],
 );
-const { library } = await import('./target/site/library.mjs');
-for (const [name, root] of roots) {
-  if (packImage(library[1][name])[0] !== root[0]) {
-    throw new Error('Packed library mismatch for ' + name);
-  }
-}
-for (const file of ['index.html', 'style.css', 'worker.mjs']) await copyFile(file, out + '/' + file);
+for (const file of ['index.html', 'style.css', 'worker.mjs', 'compiler.mjs']) await copyFile(file, out + '/' + file);
 await build({
   entryPoints: ['app.js'],
   bundle: true,
@@ -85,7 +53,8 @@ for (const file of [
   'sources.json',
   'worker.mjs',
   'compiler.mjs',
-  'library.mjs',
+  'compiler.wasm',
+  'library.image',
   'wasm.mjs',
 ]) {
   hash.update(await readFile(out + '/' + file));
@@ -97,7 +66,7 @@ for (const file of ['index.html', 'app.js', 'worker.mjs']) {
   await writeFile(
     path,
     source.replace(
-      /\.\/(?:app\.js|style\.css|sources\.json|worker\.mjs|compiler\.mjs|library\.mjs|wasm\.mjs)(?=['"])/g,
+      /\.\/(?:app\.js|style\.css|sources\.json|worker\.mjs|compiler\.(?:mjs|wasm)|library\.image|wasm\.mjs)(?=['"])/g,
       '$&?v=' + version,
     ),
   );

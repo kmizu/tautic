@@ -58,7 +58,7 @@ pub struct Kernel {
 }
 
 /// The stack that [`with_stack`] gives to a kernel. Pages that are not used cost nothing.
-const STACK: usize = 1 << 30;
+const STACK: usize = if cfg!(target_family = "wasm") { 64 << 20 } else { 1 << 30 };
 
 /// Run `f` with a kernel on a stack that is large enough for deep terms.
 /// A term that is too deep even for this stack is refused, like one that takes too many steps.
@@ -72,6 +72,10 @@ pub fn on_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
 }
 
 fn with_stack_of<T: Send>(size: usize, f: impl FnOnce(Names) -> T + Send) -> T {
+    // There are no threads. The linker gives the program a stack of this size.
+    if cfg!(target_family = "wasm") {
+        return f(Names::default());
+    }
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(size)
