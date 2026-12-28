@@ -46,7 +46,7 @@ pub enum V {
     Match,
     /// The term `a` in scope `b`, not computed yet.
     Delayed,
-    /// Computed: the value is `a`.
+    /// Computed: the value of the term `c` in scope `b` is `a`.
     Done,
 }
 
@@ -82,6 +82,8 @@ pub struct Heap {
     closed: Vec<(u32, Val)>,
     pub types: Vec<(u32, Val)>,
     question: u32,
+    /// The normal forms of values that have parts, by value number, each with the depth for which it holds.
+    quoted: Vec<(u32, Term)>,
     /// The version of the declarations for which the values hold.
     version: u64,
     pub steps: u32,
@@ -105,6 +107,7 @@ impl Heap {
             stack: vec![],
             closed: vec![],
             types: vec![],
+            quoted: vec![],
             question: 0,
             version: 0,
             steps: STEPS,
@@ -115,6 +118,7 @@ impl Heap {
     /// Forget all values.
     pub fn reset(&mut self) {
         self.cells.clear();
+        self.quoted.clear();
         self.args.clear();
         self.scopes.truncate(1);
         self.stack.clear();
@@ -204,6 +208,20 @@ impl Heap {
         }
         let (value, ty, _) = self.scopes[scope as usize];
         (scope != 0).then_some((value, ty))
+    }
+
+    /// The value of the innermost variable of a scope that is not empty.
+    pub(crate) fn innermost(&self, scope: Scope) -> Val {
+        self.scopes[scope as usize].0
+    }
+
+    /// `scope` without its innermost variable.
+    pub(crate) fn outer(&self, scope: Scope) -> Scope {
+        self.scopes[scope as usize].2
+    }
+
+    pub(crate) fn stack_end(&self) -> usize {
+        self.stack_end
     }
 
     pub fn type_of(&self, scope: Scope, index: u32) -> Option<Val> {
@@ -303,6 +321,7 @@ impl Kernel {
                 let done = self.eval(c.b, Term(c.a))?;
                 let cell = &mut self.heap.cells[v.0 as usize];
                 cell.tag = V::Done;
+                cell.c = cell.a;
                 cell.a = done.0;
                 Ok((done, self.heap.cell(done)))
             }
@@ -1051,7 +1070,27 @@ impl Kernel {
     /// The normal form of `v` as a term under `depth` variables.
     pub fn quote(&mut self, depth: u32, v: Val) -> Res<Term> {
         self.step()?;
-        let (_, c) = self.force(v)?;
+        if let Some(t) = self.already_normal(depth, v) {
+            return Ok(t);
+        }
+        let (v, c) = self.force(v)?;
+        let parts = c.len > 0 || matches!(c.tag, V::Pi | V::Lam | V::Op | V::Fix | V::Mutual | V::Farkas);
+        if !parts {
+            return self.quote_parts(depth, c);
+        }
+        let i = v.0 as usize;
+        if let Some(&(_, t)) = self.heap.quoted.get(i).filter(|q| q.0 == depth) {
+            return Ok(t);
+        }
+        let t = self.quote_parts(depth, c)?;
+        if self.heap.quoted.len() <= i {
+            self.heap.quoted.resize(self.heap.cells.len(), (NONE, Term(0)));
+        }
+        self.heap.quoted[i] = (depth, t);
+        Ok(t)
+    }
+
+    fn quote_parts(&mut self, depth: u32, c: Cell) -> Res<Term> {
         let head = match c.tag {
             V::Sort => return Ok(self.terms.sort(c.a)),
             V::Pi | V::Lam => {

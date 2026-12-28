@@ -23,6 +23,8 @@ struct Link {
     entry: Entry,
     parent: Ctx,
     depth: u32,
+    /// The context itself if a variable in it has a value, or else the empty one.
+    values: Ctx,
 }
 
 #[derive(Default)]
@@ -31,6 +33,9 @@ pub struct Contexts {
     ids: HashMap<(Entry, Ctx), Ctx>,
     /// For each context the question of the kernel for which its scope was made, and that scope.
     scopes: Vec<(u32, Scoped)>,
+    /// Normal forms, for one version of the environment.
+    normal: crate::Fast<(Term, u32), Term>,
+    version: u64,
 }
 
 impl Contexts {
@@ -39,9 +44,16 @@ impl Contexts {
         let id = *self.ids.entry((entry, ctx)).or_insert(next);
         if id == next {
             let depth = self.depth(ctx) + 1;
-            self.links.push(Link { entry, parent: ctx, depth });
+            let values = if entry.value.is_some() { id } else { self.values(ctx) };
+            let values = if values == EMPTY { EMPTY } else { id };
+            self.links.push(Link { entry, parent: ctx, depth, values });
         }
         id
+    }
+
+    /// The part of a context that the normal form of a term depends on.
+    fn values(&self, ctx: Ctx) -> Ctx {
+        if ctx == EMPTY { EMPTY } else { self.links[ctx.0 as usize - 1].values }
     }
 
     pub fn depth(&self, ctx: Ctx) -> u32 {
@@ -163,9 +175,20 @@ impl Elab {
     }
 
     pub fn normalize(&mut self, ctx: Ctx, t: Term) -> Res<Term> {
+        let version = self.k.env.version();
+        if self.contexts.version != version {
+            self.contexts.normal.clear();
+            self.contexts.version = version;
+        }
+        let key = self.contexts.values(ctx).0;
+        if let Some(&found) = self.contexts.normal.get(&(t, key)) {
+            return Ok(found);
+        }
         let at = self.ask(ctx);
-        let v = self.k.delay(at.scope, t);
-        self.k.quote(at.depth, v)
+        let normal = self.k.normal_form(at.scope, at.depth, t)?;
+        self.contexts.normal.insert((t, key), normal);
+        self.contexts.normal.insert((normal, key), normal);
+        Ok(normal)
     }
 
     pub fn convertible(&mut self, ctx: Ctx, left: Term, right: Term) -> Res<bool> {
