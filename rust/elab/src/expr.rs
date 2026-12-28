@@ -262,7 +262,9 @@ impl Elab {
             }
             Expr::Hole { name } if s.holes_are_goals => return Ok(self.fresh_goal(s, ctx, expected, name)),
             Expr::Hole { name } => {
-                self.env.holes.push(Hole { name, at: self.at(span), ctx, ty: expected });
+                let hole = Hole { name, at: self.at(span), ctx, ty: expected };
+                self.seen_holes.push(hole.clone());
+                self.env.holes.push(hole);
                 if self.now.holes_are_sorry {
                     return self.sorry(ctx, expected);
                 }

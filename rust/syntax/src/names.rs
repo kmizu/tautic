@@ -71,6 +71,11 @@ impl Scope {
         !is_local(names.get(name)) || self.renames.values().any(|g| *g == name)
     }
 
+    /// Whether an editor can suggest this global name to the file.
+    pub fn offers(&self, names: &Names, name: Name) -> bool {
+        self.sees(names, name) && !self.unopened.contains_key(&name)
+    }
+
     /// The tokens with the global names of identifiers.
     pub fn resolve(&self, names: &mut Names, tokens: &[Token]) -> Vec<Token> {
         let mut out = tokens.to_vec();
@@ -182,6 +187,11 @@ pub fn owned(name: &str) -> String {
 /// Whether no source text spells the name.
 pub fn is_local(name: &str) -> bool {
     name.contains(HIDDEN) || name.contains(PACKAGED)
+}
+
+/// Whether only its own file can name the declaration.
+pub fn is_private(name: &str) -> bool {
+    name.contains(HIDDEN)
 }
 
 /// The source spelling, also inside a longer text such as a goal.

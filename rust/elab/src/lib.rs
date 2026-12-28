@@ -64,6 +64,8 @@ pub struct Elab {
     pub index: Option<library::Index>,
     /// The levels of the names in the declaration, if it needs any.
     pub universes: Option<universes::Universes>,
+    /// Every hole that was reached, also in declarations that failed later.
+    pub seen_holes: Vec<env::Hole>,
 }
 
 #[derive(Default)]
@@ -89,24 +91,28 @@ pub struct Now {
 impl Elab {
     /// Run `f` with an empty environment, on a stack that is large enough for deep terms.
     pub fn run<T: Send>(f: impl FnOnce(&mut Elab) -> T + Send) -> T {
-        tautic_kernel::on_stack(|| {
-            let Session { names, sources } = Session::default();
-            f(&mut Elab {
-                k: Kernel::on_stack(names),
-                contexts: Default::default(),
-                metas: Default::default(),
-                goals: Default::default(),
-                env: Default::default(),
-                sources,
-                files: Default::default(),
-                log: Default::default(),
-                index: None,
-                file: 0,
-                tree: Tree::default(),
-                now: Now::default(),
-                universes: None,
-            })
-        })
+        tautic_kernel::on_stack(|| f(&mut Elab::on_stack()))
+    }
+
+    /// An empty environment. It must stay inside the call of `tautic_kernel::on_stack` in which it is made.
+    pub fn on_stack() -> Elab {
+        let Session { names, sources } = Session::default();
+        Elab {
+            k: Kernel::on_stack(names),
+            contexts: Default::default(),
+            metas: Default::default(),
+            goals: Default::default(),
+            env: Default::default(),
+            sources,
+            files: Default::default(),
+            log: Default::default(),
+            index: None,
+            file: 0,
+            tree: Tree::default(),
+            now: Now::default(),
+            universes: None,
+            seen_holes: vec![],
+        }
     }
 
     /// Read files with the names and sources of this environment.

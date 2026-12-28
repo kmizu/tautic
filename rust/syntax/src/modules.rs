@@ -153,6 +153,8 @@ pub struct Options {
 pub struct Loader {
     /// Sources that replace files, such as the buffers of an editor.
     pub overrides: HashMap<PathBuf, String>,
+    /// Every place where a module was looked for, with the import of the main file that led there.
+    pub looked: HashMap<PathBuf, Span>,
     files: HashMap<PathBuf, Result<(FileId, Rc<Scanned>), Problem>>,
     libraries: HashMap<PathBuf, Rc<Library>>,
 }
@@ -181,10 +183,28 @@ fn synthetic(code: &'static str, message: String) -> Problem {
 }
 
 impl Loader {
-    fn find(&self, dirs: &[PathBuf], module: &str) -> Option<PathBuf> {
+    fn candidates<'a>(&'a self, dirs: &'a [PathBuf], module: &str) -> impl Iterator<Item = (PathBuf, bool)> + 'a {
         let name = format!("{module}.taut");
-        let at = |dir: &PathBuf| [dir.join(&name), dir.join("stdlib").join(&name)];
-        dirs.iter().flat_map(at).map(|p| normal(&p)).find(|p| self.overrides.contains_key(p) || p.is_file())
+        let at = move |dir: &PathBuf| [dir.join(&name), dir.join("stdlib").join(&name)];
+        let exists = |p: &PathBuf| self.overrides.contains_key(p) || p.is_file();
+        dirs.iter().flat_map(at).map(move |p| normal(&p)).map(move |p| (p.clone(), exists(&p)))
+    }
+
+    fn find(&self, dirs: &[PathBuf], module: &str) -> Option<PathBuf> {
+        self.candidates(dirs, module).find(|c| c.1).map(|c| c.0)
+    }
+
+    /// The same for an import. `site` is its place in the main file.
+    fn look(&mut self, dirs: &[PathBuf], module: &str, site: Span) -> Option<PathBuf> {
+        let mut seen = vec![];
+        let found = self.candidates(dirs, module).find_map(|(path, exists)| {
+            seen.push(path.clone());
+            exists.then_some(path)
+        });
+        for path in seen {
+            self.looked.entry(path).or_insert(site);
+        }
+        found
     }
 
     fn file(&mut self, session: &mut Session, path: &Path) -> Result<(FileId, Rc<Scanned>), Problem> {
@@ -235,6 +255,7 @@ impl Loader {
     /// The meaning of the names in a file. `text` replaces its content on disk.
     pub fn resolve(&mut self, session: &mut Session, path: &Path, text: Option<&str>, options: &Options) -> Result<Module, Problem> {
         let here = normal(path);
+        self.looked.clear();
         let (file, scanned) = match text {
             None => self.file(session, &here)?,
             Some(text) => {
@@ -336,6 +357,7 @@ impl Work<'_> {
 
     fn link(&mut self, import: &Import, at: &Place, stack: &mut Vec<Name>) -> Res<Link> {
         let module = self.text(import.module).to_owned();
+        let site = at.origin.map_or(import.span, |o| o.1);
         let packages = &self.options.packages;
         let (package, path) = if let Some((package, inner)) = module.split_once('.') {
             if let Some(problem) = &packages.problem {
@@ -346,13 +368,13 @@ impl Work<'_> {
                 let message = format!("Unknown package '{package}'. Add it to [dependencies] in {whose}");
                 return self.fail("E130", message, at.file, import.span);
             }
-            let Some(path) = self.loader.find(&[packages.sources[package].clone()], inner) else {
+            let Some(path) = self.loader.look(&[packages.sources[package].clone()], inner, site) else {
                 return self.fail("E002", format!("Package '{package}' has no module '{inner}'"), at.file, import.span);
             };
             (package.to_owned(), path)
         } else {
             let former = self.library.as_ref().and_then(|l| l.former_modules.get(&import.module)).map(|n| self.text(*n).to_owned());
-            let found = self.loader.find(at.dirs, &module).or_else(|| self.loader.find(at.dirs, &former?));
+            let found = self.loader.look(at.dirs, &module, site).or_else(|| self.loader.look(at.dirs, &former?, site));
             let Some(path) = found else {
                 let dirs: Vec<_> = at.dirs.iter().map(|d| d.display().to_string()).collect();
                 let message = format!("Cannot find module '{module}' in search paths: {}", dirs.join(", "));

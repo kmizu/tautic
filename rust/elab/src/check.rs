@@ -38,6 +38,40 @@ impl Elab {
         if result.is_ok() && self.log.errors.is_empty() { Ok(()) } else { Err(std::mem::take(&mut self.log.errors)) }
     }
 
+    /// Check only the imports at the start of a program, so that its text can change afterwards. False if one has an error.
+    pub fn load_imports(&mut self, path: &Path, text: &str) -> bool {
+        self.log = Log::default();
+        let files = std::mem::take(&mut self.files);
+        let Files { mut loader, paths, packages } = files;
+        let options = Options { paths, packages, ..Default::default() };
+        let module = self.reading(|session| {
+            let module = loader.resolve(session, path, Some(text), &options).ok()?;
+            let tree = module.parse(session).0;
+            Some((module, tree))
+        });
+        self.files = Files { loader, paths: options.paths, packages: options.packages };
+        let Some((module, tree)) = module else { return false };
+        (self.tree, self.file) = (tree, module.file);
+        (self.now.scope, self.now.targets) = (module.scope, module.targets);
+        let imports = self.leading_imports(self.tree.top);
+        imports.into_iter().all(|d| match self.tree[d] {
+            Decl::ImportDecl { module, selector, .. } => self.import(module, selector, d.span(&self.tree)).is_ok(),
+            _ => true,
+        })
+    }
+
+    fn leading_imports(&self, decls: Range<DeclId>) -> Vec<DeclId> {
+        let decls = self.tree.get(decls);
+        let count = decls.iter().take_while(|d| matches!(self.tree[**d], Decl::ImportDecl { .. })).count();
+        let mut found = decls[..count].to_vec();
+        if let Some(d) = decls.get(count)
+            && let Decl::ModuleDecl { declarations, .. } = self.tree[*d]
+        {
+            found.extend(self.leading_imports(declarations));
+        }
+        found
+    }
+
     fn report(&mut self, error: Fail) {
         let mut d = *error;
         let clean = |s: &mut String| *s = readable(s).into_owned();
@@ -131,6 +165,20 @@ impl Elab {
             self.break_names(d);
         }
         if failed { Err(Failed) } else { Ok(()) }
+    }
+
+    /// Check declarations one after the other, whatever happens to the others. For tools that need what comes before a place.
+    pub fn check_all(&mut self, decls: &[DeclId]) {
+        for &d in decls {
+            match self.tree[d] {
+                Decl::ModuleDecl { name, .. } => {
+                    let key = self.module_key(name);
+                    self.env.modules.set(key, self.file);
+                }
+                Decl::ImportDecl { module, selector, .. } => _ = self.import(module, selector, d.span(&self.tree)),
+                _ => _ = self.check_decl(d),
+            }
+        }
     }
 
     fn module_key(&mut self, name: Name) -> Name {
