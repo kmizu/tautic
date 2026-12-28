@@ -1,0 +1,11 @@
+[package]
+name = "tautic-syntax"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[dependencies]
+num-bigint = "0.5.1"
+tautic-kernel = { path = "../kernel" }
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
