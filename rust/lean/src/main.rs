@@ -2,7 +2,9 @@
 //! the models that the proofs are about.
 
 mod graph;
+mod observe;
 mod owned;
+mod raw;
 mod recheck;
 mod replay;
 mod terms;
@@ -16,7 +18,8 @@ fn main() {
         ["owned", out] => tautic_kernel::on_stack(|| owned::write(Path::new(out))),
         ["replay", file] => tautic_kernel::with_stack(|k| replay::compare(k, Path::new(file))),
         ["graph", out] => graph::write(Path::new(out)),
-        _ => Err("Usage: tautic-lean replay|graph|owned FILE".into()),
+        ["observe", out] => tautic_kernel::with_stack(|k| observe::write(k, Path::new(out))),
+        _ => Err("Usage: tautic-lean replay|observe|graph|owned FILE".into()),
     };
     if let Err(message) = result {
         eprintln!("{message}");

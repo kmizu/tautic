@@ -57,10 +57,16 @@ pub struct Ctx {
 
 impl Ctx {
     pub fn of(owned: &[bool]) -> Ctx {
-        Ctx { own: owned.to_vec(), gamma: (0..owned.len() as u32).rev().map(|i| (i, vec![])).collect() }
+        Ctx {
+            own: owned.to_vec(),
+            gamma: (0..owned.len() as u32).rev().map(|i| (i, vec![])).collect(),
+        }
     }
     fn get(&self, x: u32) -> Option<&Place> {
-        self.gamma.len().checked_sub(x as usize + 1).map(|i| &self.gamma[i])
+        self.gamma
+            .len()
+            .checked_sub(x as usize + 1)
+            .map(|i| &self.gamma[i])
     }
     /// With a new value that the code owns.
     fn owning(&self) -> Ctx {
@@ -71,7 +77,11 @@ impl Ctx {
     }
     fn fields(&self, p: &Place, n: u32) -> Ctx {
         let mut c = self.clone();
-        c.gamma.extend((0..n).rev().map(|k| (p.0, p.1.iter().copied().chain([k]).collect())));
+        c.gamma.extend(
+            (0..n)
+                .rev()
+                .map(|k| (p.0, p.1.iter().copied().chain([k]).collect())),
+        );
         c
     }
     fn owns(&self, root: u32) -> bool {
@@ -137,8 +147,14 @@ pub fn check(sig: &[Vec<bool>], c: &Ctx, mut m: Vec<Place>, e: &Exp) -> Option<V
         }
         Exp::Call(f, args) => {
             arguments(&mut m, args)?;
-            let same = sig.get(*f as usize).is_some_and(|s| s.iter().copied().eq(args.iter().map(|a| a.gives())));
-            if !same || !args.iter().all(|a| !matches!(a, Arg::Lend(x) if !lend(&m, *x))) {
+            let same = sig
+                .get(*f as usize)
+                .is_some_and(|s| s.iter().copied().eq(args.iter().map(|a| a.gives())));
+            if !same
+                || !args
+                    .iter()
+                    .all(|a| !matches!(a, Arg::Lend(x) if !lend(&m, *x)))
+            {
                 return None;
             }
         }
@@ -185,9 +201,14 @@ impl Program {
         let sets = flow(self);
         let fits = |d: &Checked| {
             let vars = sets.of_params(d);
-            sets.check(&vars, &d.body).is_some_and(|s| s.is_subset(&sets.result(d.at)))
+            sets.check(&vars, &d.body)
+                .is_some_and(|s| s.is_subset(&sets.result(d.at)))
         };
-        self.defs.iter().filter(|d| !(d.accepted(&self.sig) && fits(d))).map(|d| &*d.name).collect()
+        self.defs
+            .iter()
+            .filter(|d| !(d.accepted(&self.sig) && fits(d)))
+            .map(|d| &*d.name)
+            .collect()
     }
 }
 
@@ -237,13 +258,20 @@ impl Flow {
     }
     /// The sets of the variables at the start of `d`, the innermost last.
     pub fn of_params(&self, d: &Checked) -> Vec<Set> {
-        (0..d.owned.len() as u32).rev().map(|i| self.param(d.at, i)).collect()
+        (0..d.owned.len() as u32)
+            .rev()
+            .map(|i| self.param(d.at, i))
+            .collect()
     }
     fn skips(&self, s: &Set, c: u32, n: u32) -> bool {
         c >= self.first && n > 0 && !s.contains(&c)
     }
     fn made(&self, c: u32) -> Set {
-        if c >= self.first { one(c) } else { Set::default() }
+        if c >= self.first {
+            one(c)
+        } else {
+            Set::default()
+        }
     }
     fn inside(&self, vars: &[Set], c: u32, n: u32) -> Vec<Set> {
         with(vars, (0..n).rev().map(|i| self.field(c, i)))
@@ -254,7 +282,9 @@ impl Flow {
     pub fn check(&self, vars: &[Set], e: &Exp) -> Option<Set> {
         let fit = |args: &[Arg], set: &dyn Fn(u32) -> Set| {
             args.iter().enumerate().all(|(i, a)| match *a {
-                Arg::Move(x) | Arg::Lend(x) => var(vars, x).is_some_and(|s| s.is_subset(&set(i as u32))),
+                Arg::Move(x) | Arg::Lend(x) => {
+                    var(vars, x).is_some_and(|s| s.is_subset(&set(i as u32)))
+                }
                 _ => true,
             })
         };
@@ -292,7 +322,9 @@ impl Flow {
         match e {
             Exp::Move(x) | Exp::Clone(x) => get(*x),
             Exp::Con(c, args) => {
-                passed(args).into_iter().for_each(|(i, s)| add(&mut self.fields, (*c, i), &s, changed));
+                passed(args)
+                    .into_iter()
+                    .for_each(|(i, s)| add(&mut self.fields, (*c, i), &s, changed));
                 self.made(*c)
             }
             Exp::Own(v, b) => {
@@ -312,7 +344,9 @@ impl Flow {
                 all
             }
             Exp::Call(f, args) => {
-                passed(args).into_iter().for_each(|(i, s)| add(&mut self.params, (*f, i), &s, changed));
+                passed(args)
+                    .into_iter()
+                    .for_each(|(i, s)| add(&mut self.params, (*f, i), &s, changed));
                 self.result(*f)
             }
             _ => Set::default(),
@@ -330,7 +364,10 @@ fn add<K: Ord>(table: &mut BTreeMap<K, Set>, k: K, s: &Set, changed: &mut bool) 
 
 /// The smallest sets for a program.
 pub fn flow(p: &Program) -> Flow {
-    let mut all = Flow { first: p.first_function, ..Flow::default() };
+    let mut all = Flow {
+        first: p.first_function,
+        ..Flow::default()
+    };
     let mut changed = true;
     while changed {
         changed = false;
@@ -350,8 +387,18 @@ pub fn flow(p: &Program) -> Flow {
 ///   - Then the caller frees everything that it does not lend.
 pub fn early(p: &Program) -> Program {
     let sources = p.defs.iter().map(|d| (d.at, d)).collect();
-    let mut e = Early { p, sources, sig: p.sig.clone(), known: HashMap::new(), variants: vec![] };
-    let mut defs: Vec<Checked> = p.defs.iter().map(|d| e.whole(d, d.owned.clone(), d.name.clone(), d.at)).collect();
+    let mut e = Early {
+        p,
+        sources,
+        sig: p.sig.clone(),
+        known: HashMap::new(),
+        variants: vec![],
+    };
+    let mut defs: Vec<Checked> = p
+        .defs
+        .iter()
+        .map(|d| e.whole(d, d.owned.clone(), d.name.clone(), d.at))
+        .collect();
     // The code of a copy can need more copies.
     let mut done = 0;
     while let Some((f, handed, at)) = e.variants.get(done).cloned() {
@@ -361,7 +408,11 @@ pub fn early(p: &Program) -> Program {
         defs.push(e.whole(d, owned, format!("{} with {}", d.name, which.join(" ")), at));
         done += 1;
     }
-    Program { defs, sig: e.sig, ..p.clone() }
+    Program {
+        defs,
+        sig: e.sig,
+        ..p.clone()
+    }
 }
 
 struct Early<'a> {
@@ -375,8 +426,17 @@ struct Early<'a> {
 
 impl Early<'_> {
     fn whole(&mut self, d: &Checked, owned: Vec<bool>, name: String, at: u32) -> Checked {
-        let body = if d.generated() { d.body.clone() } else { self.tail(&Ctx::of(&owned), vec![], &d.body) };
-        Checked { name, at, owned, body }
+        let body = if d.generated() {
+            d.body.clone()
+        } else {
+            self.tail(&Ctx::of(&owned), vec![], &d.body)
+        };
+        Checked {
+            name,
+            at,
+            owned,
+            body,
+        }
     }
 
     fn variant(&mut self, f: u32, handed: BTreeSet<u32>) -> u32 {
@@ -388,7 +448,12 @@ impl Early<'_> {
             return at;
         }
         let at = self.sig.len() as u32;
-        self.sig.push((0..).zip(&self.p.sig[f as usize]).map(|(i, own)| *own || key.1.contains(&i)).collect());
+        self.sig.push(
+            (0..)
+                .zip(&self.p.sig[f as usize])
+                .map(|(i, own)| *own || key.1.contains(&i))
+                .collect(),
+        );
         self.variants.push((f, key.1.clone(), at));
         self.known.insert(key, at);
         at
@@ -403,7 +468,14 @@ impl Early<'_> {
             },
             Exp::Cases(x, first, branches) => {
                 let p = place(*x);
-                Exp::Cases(*x, *first, branches.iter().map(|(n, b)| (*n, self.tail(&c.fields(p, *n), m.clone(), b))).collect())
+                Exp::Cases(
+                    *x,
+                    *first,
+                    branches
+                        .iter()
+                        .map(|(n, b)| (*n, self.tail(&c.fields(p, *n), m.clone(), b)))
+                        .collect(),
+                )
             }
             Exp::Call(f, args) => self.last(c, m, *f, args),
             _ => e.clone(),
@@ -413,12 +485,32 @@ impl Early<'_> {
     fn last(&mut self, c: &Ctx, m: Vec<Place>, f: u32, args: &[Arg]) -> Exp {
         let place = |x: u32| c.get(x).expect("a variable");
         let numbered = || (0u32..).zip(args.iter().copied());
-        let lent: Vec<(u32, &Place)> = numbered().filter_map(|(i, a)| if let Arg::Lend(x) = a { Some((i, place(x))) } else { None }).collect();
+        let lent: Vec<(u32, &Place)> = numbered()
+            .filter_map(|(i, a)| {
+                if let Arg::Lend(x) = a {
+                    Some((i, place(x)))
+                } else {
+                    None
+                }
+            })
+            .collect();
         let copied = self.sources.get(&f).is_some_and(|d| !d.generated());
-        let alone = |&&(i, p): &&(u32, &Place)| c.owns(p.0) && lent.iter().all(|(j, q)| i == *j || separate(p, q));
-        let handed: BTreeSet<u32> = if copied { lent.iter().filter(alone).map(|l| l.0).collect() } else { BTreeSet::new() };
+        let alone = |&&(i, p): &&(u32, &Place)| {
+            c.owns(p.0) && lent.iter().all(|(j, q)| i == *j || separate(p, q))
+        };
+        let handed: BTreeSet<u32> = if copied {
+            lent.iter().filter(alone).map(|l| l.0).collect()
+        } else {
+            BTreeSet::new()
+        };
         let mut moved = m;
-        moved.extend(numbered().filter_map(|(_, a)| if let Arg::Move(x) = a { Some(place(x).clone()) } else { None }));
+        moved.extend(numbered().filter_map(|(_, a)| {
+            if let Arg::Move(x) = a {
+                Some(place(x).clone())
+            } else {
+                None
+            }
+        }));
         let mut needed = BTreeSet::new();
         for (i, p) in &lent {
             if handed.contains(i) {
@@ -427,8 +519,9 @@ impl Early<'_> {
                 needed.insert(p.0);
             }
         }
-        let done: Vec<u32> =
-            (0..c.own.len() as u32).filter(|s| c.owns(*s) && !needed.contains(s) && !moved.contains(&(*s, vec![]))).collect();
+        let done: Vec<u32> = (0..c.own.len() as u32)
+            .filter(|s| c.owns(*s) && !needed.contains(s) && !moved.contains(&(*s, vec![])))
+            .collect();
         if done.is_empty() && handed.is_empty() {
             return Exp::Call(f, args.to_vec());
         }
@@ -452,7 +545,12 @@ impl Early<'_> {
         let mut out = Exp::Call(self.variant(f, handed), passed);
         for s in done.into_iter().rev() {
             // The innermost variable that is the whole value.
-            let x = c.gamma.iter().rev().position(|p| *p == (s, vec![])).expect("a variable for each value") as u32;
+            let x = c
+                .gamma
+                .iter()
+                .rev()
+                .position(|p| *p == (s, vec![]))
+                .expect("a variable for each value") as u32;
             out = Exp::Free(x + n, out.into());
         }
         for (k, (_, e)) in (0..n).zip(first).rev() {

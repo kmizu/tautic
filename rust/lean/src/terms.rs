@@ -69,8 +69,20 @@ pub fn let_(ty: T, value: T, body: T) -> T {
 pub fn case(ctor: &str, arity: u32, body: T) -> Case {
     (ctor.into(), arity, body)
 }
-pub fn cases(ind: &str, params: &[T], motive: T, scrutinee: T, branches: impl IntoIterator<Item = Case>) -> T {
-    T::Match(ind.into(), params.to_vec(), motive.into(), scrutinee.into(), branches.into_iter().collect())
+pub fn cases(
+    ind: &str,
+    params: &[T],
+    motive: T,
+    scrutinee: T,
+    branches: impl IntoIterator<Item = Case>,
+) -> T {
+    T::Match(
+        ind.into(),
+        params.to_vec(),
+        motive.into(),
+        scrutinee.into(),
+        branches.into_iter().collect(),
+    )
 }
 pub fn fix(decreasing: u32, ty: T, body: T) -> T {
     T::Fix(decreasing, ty.into(), body.into())
@@ -93,18 +105,41 @@ impl T {
     pub fn build(&self, k: &mut Kernel) -> Term {
         let all = |k: &mut Kernel, ts: &[T]| ts.iter().map(|t| t.build(k)).collect::<Vec<Term>>();
         let weighted = |k: &mut Kernel, ws: &[(T, BigInt)]| {
-            ws.iter().map(|(t, w)| (t.build(k), k.terms.int(w))).collect::<Vec<(Term, Term)>>()
+            ws.iter()
+                .map(|(t, w)| (t.build(k), k.terms.int(w)))
+                .collect::<Vec<(Term, Term)>>()
         };
         match self {
             T::Sort(l) => k.terms.sort(*l),
             T::Var(i) => k.terms.var(*i),
-            T::Const(n) => { let n = k.names.id(n); k.terms.constant(n) }
-            T::Ind(n) => { let n = k.names.id(n); k.terms.ind(n) }
-            T::Ctor(i, n) => { let (i, n) = (k.names.id(i), k.names.id(n)); k.terms.ctor(i, n) }
-            T::Pi(a, b) => { let (a, b) = (a.build(k), b.build(k)); k.terms.pi(a, b) }
-            T::Lam(a, b) => { let (a, b) = (a.build(k), b.build(k)); k.terms.lam(a, b) }
-            T::App(f, a) => { let (f, a) = (f.build(k), a.build(k)); k.terms.app(f, a) }
-            T::Let(a, x, b) => { let (a, x, b) = (a.build(k), x.build(k), b.build(k)); k.terms.let_(a, x, b) }
+            T::Const(n) => {
+                let n = k.names.id(n);
+                k.terms.constant(n)
+            }
+            T::Ind(n) => {
+                let n = k.names.id(n);
+                k.terms.ind(n)
+            }
+            T::Ctor(i, n) => {
+                let (i, n) = (k.names.id(i), k.names.id(n));
+                k.terms.ctor(i, n)
+            }
+            T::Pi(a, b) => {
+                let (a, b) = (a.build(k), b.build(k));
+                k.terms.pi(a, b)
+            }
+            T::Lam(a, b) => {
+                let (a, b) = (a.build(k), b.build(k));
+                k.terms.lam(a, b)
+            }
+            T::App(f, a) => {
+                let (f, a) = (f.build(k), a.build(k));
+                k.terms.app(f, a)
+            }
+            T::Let(a, x, b) => {
+                let (a, x, b) = (a.build(k), x.build(k), b.build(k));
+                k.terms.let_(a, x, b)
+            }
             T::Match(i, params, motive, scrutinee, branches) => {
                 let (i, params) = (k.names.id(i), all(k, params));
                 let (motive, scrutinee) = (motive.build(k), scrutinee.build(k));
@@ -114,17 +149,27 @@ impl T {
                 }
                 k.terms.match_(i, &params, motive, scrutinee, &built)
             }
-            T::Fix(at, ty, body) => { let (ty, body) = (ty.build(k), body.build(k)); k.terms.fix(*at, ty, body) }
+            T::Fix(at, ty, body) => {
+                let (ty, body) = (ty.build(k), body.build(k));
+                k.terms.fix(*at, ty, body)
+            }
             T::Mutual(functions, selected) => {
-                let functions: Vec<_> = functions.iter().map(|(at, ty, body)| (*at, ty.build(k), body.build(k))).collect();
+                let functions: Vec<_> = functions
+                    .iter()
+                    .map(|(at, ty, body)| (*at, ty.build(k), body.build(k)))
+                    .collect();
                 k.terms.mutual(&functions, *selected)
             }
             T::IntType => k.terms.int_type(),
             T::Int(n) => k.terms.int(n),
             T::StrType => k.terms.str_type(),
-            T::Op(op, args) => { let args = all(k, args); k.terms.op(*op, &args) }
+            T::Op(op, args) => {
+                let args = all(k, args);
+                k.terms.op(*op, &args)
+            }
             T::Farkas(goal, first, second) => {
-                let (goal, first, second) = (goal.build(k), weighted(k, first), weighted(k, second));
+                let (goal, first, second) =
+                    (goal.build(k), weighted(k, first), weighted(k, second));
                 k.terms.farkas(goal, &first, &second)
             }
             T::Named(names, t) => {
@@ -162,27 +207,59 @@ pub fn maker<const N: usize>(name: &str, fields: [T; N]) -> (String, Vec<T>, Vec
 }
 
 impl Data {
-    pub fn new<const N: usize>(name: &'static str, sort: Level, ctors: [(String, Vec<T>, Vec<T>); N]) -> Data {
-        Data { name, sort, ctors: ctors.into(), ..Data::default() }
+    pub fn new<const N: usize>(
+        name: &'static str,
+        sort: Level,
+        ctors: [(String, Vec<T>, Vec<T>); N],
+    ) -> Data {
+        Data {
+            name,
+            sort,
+            ctors: ctors.into(),
+            ..Data::default()
+        }
     }
     pub fn params<const N: usize>(self, params: [T; N]) -> Data {
-        Data { params: params.into(), ..self }
+        Data {
+            params: params.into(),
+            ..self
+        }
     }
     pub fn indices<const N: usize>(self, indices: [T; N]) -> Data {
-        Data { indices: indices.into(), ..self }
+        Data {
+            indices: indices.into(),
+            ..self
+        }
     }
     pub fn build(&self, k: &mut Kernel) -> Inductive {
         let all = |k: &mut Kernel, ts: &[T]| ts.iter().map(|t| t.build(k)).collect::<Vec<Term>>();
         let mut ctors = vec![];
         for (name, fields, indices) in &self.ctors {
-            ctors.push(Constructor { name: k.names.id(name), fields: all(k, fields), indices: all(k, indices), proofs: vec![] });
+            ctors.push(Constructor {
+                name: k.names.id(name),
+                fields: all(k, fields),
+                indices: all(k, indices),
+                proofs: vec![],
+            });
         }
-        let (name, params, indices) = (k.names.id(self.name), all(k, &self.params), all(k, &self.indices));
-        Inductive { name, params, indices, sort: self.sort, ctors, ..Inductive::default() }
+        let (name, params, indices) = (
+            k.names.id(self.name),
+            all(k, &self.params),
+            all(k, &self.indices),
+        );
+        Inductive {
+            name,
+            params,
+            indices,
+            sort: self.sort,
+            ctors,
+            ..Inductive::default()
+        }
     }
     /// Adds the type to the kernel.
     pub fn declare(&self, k: &mut Kernel) -> Result<(), String> {
         let d = self.build(k);
-        k.check_inductives(&[d]).map_err(|e| format!("{}: {} {}", self.name, e.code, e.message))
+        k.check_inductives(&[d])
+            .map_err(|e| format!("{}: {} {}", self.name, e.code, e.message))
     }
 }
