@@ -50,7 +50,7 @@ class JvmCollectionsSuite extends FunSuite {
 
   test("arrays and dictionaries in a JAR match their definitions, also in old versions") {
     withDir { dir =>
-      for (name <- List("LlvmCollections", "FlagWalk", "AlterWalk", "JarCollections")) {
+      for (name <- List("LlvmCollections", "FlagWalk", "AlterWalk", "FoldWalk", "JarCollections")) {
         val file = resources.resolve(s"$name.taut")
         assertEquals(run(file, dir), (reference(file), true), name)
       }

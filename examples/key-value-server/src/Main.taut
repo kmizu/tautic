@@ -123,12 +123,9 @@ object Main {
   }
 
   /** The clients that wait for bytes and those that have to take some. */
-  def waiting(own clients: List[Pair[BigInt, Client]], own reading: List[BigInt], own writing: List[BigInt]): Pair[List[BigInt], List[BigInt]] = {
-    clients match {
-      case [] => Pair.Mk(reading, writing)
-      case Pair.Mk(socket, client) :: rest =>
-        if (bytesSize(client.leaving) == 0) waiting(rest, socket :: reading, writing) else waiting(rest, reading, socket :: writing)
-    }
+  def waiting(borrow clients: IntDict[Client], own reading: List[BigInt]): Pair[List[BigInt], List[BigInt]] = {
+    clients.foldLeft(Pair.Mk(reading, []), (sockets: Pair[List[BigInt], List[BigInt]], socket: BigInt, client: Client) =>
+      if (bytesSize(client.leaving) == 0) Pair.Mk(socket :: sockets.first, sockets.second) else Pair.Mk(sockets.first, socket :: sockets.second))
   }
 
   /** Asks for the log to reach the disk, once in a second. A crash of the program loses nothing, and one of the
@@ -148,7 +145,7 @@ object Main {
 
   /** Runs the commands that have arrived, writes their changes to the log and only then answers. */
   def round(own server: Server): AppIO[Option[Server]] = {
-    waiting(intDictToList(server.clients.clone), [server.listener.socket], []) match {
+    waiting(server.clients, [server.listener.socket]) match {
       case Pair.Mk(reading, writing) => do {
         val ready <- netReady(reading, writing, 1000)
         val now <- currentMillis
@@ -209,7 +206,7 @@ object Main {
         case Option.Some(store) => do {
           val now <- currentMillis
           val live = started(store, now)
-          val short <- shorten(path.clone, shortLog(live.entries.clone))
+          val short <- shorten(path.clone, shortLog(live.entries))
           val listening <- netListen("127.0.0.1", port)
           listening match {
             case Result.Err(reason) => failed("listen: " ++ reason)

@@ -98,6 +98,8 @@ class LlvmSuite extends FunSuite {
 
   llvm("an element that is only read stays in its collection")(compare(resources.resolve("LookupWalk.taut"), _))
 
+  llvm("a fold lends the elements of its collection")(compare(resources.resolve("FoldWalk.taut"), _))
+
   llvm("arrays of flags match their definitions, with elements of one byte or eight")(compare(resources.resolve("FlagWalk.taut"), _))
 
   llvm("nested and mutual types free every block once, also in a tree with 100,000 levels")(

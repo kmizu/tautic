@@ -54,8 +54,8 @@ Import only what you need, for example `import Calendar.*`.
 | [Bits](../stdlib/Bits.taut) | `bitAnd`, `bitOr`, `bitXor`, `shiftLeft`, `shiftRight` | Operations on 64-bit words. Negative arguments count as two's complement, and results are never negative. |
 | [Option](../stdlib/Option.taut) | `mapOption`, `flatMapOption`, `getOrElse`, `orElse`, `filterOption`, `zipOption`, `isSome`, `isNone` | Work with values that may be missing. |
 | [Array](../stdlib/Array.taut) | `arrayOf`, `arrayFill`, `arrayGet`, `arraySet`, `arrayUpdate`, `arrayPush`, `arrayPop`, `arrayFold`, `arraySort`, `arraySortIntegers`, `arraySize`, `arrayToList` | Elements by zero-based index. An index outside the array reads as None and writes nothing. |
-| [Dict](../stdlib/Dict.taut) | `dictEmpty`, `dictGet`, `dictPut`, `dictUpdate`, `dictAlter`, `dictTake`, `dictHas`, `dictRemove`, `dictSize`, `dictToList` | A map from strings that keeps the order in which keys were added. |
-| [IntDict](../stdlib/IntDict.taut) | `intDictEmpty`, `intDictGet`, `intDictPut`, `intDictUpdate`, `intDictAlter`, `intDictTake`, `intDictHas`, `intDictRemove`, `intDictSize`, `intDictToList` | The same with `BigInt` keys. |
+| [Dict](../stdlib/Dict.taut) | `dictEmpty`, `dictGet`, `dictPut`, `dictUpdate`, `dictAlter`, `dictTake`, `dictHas`, `dictRemove`, `dictSize`, `dictToList`, `dictFold` | A map from strings that keeps the order in which keys were added. |
+| [IntDict](../stdlib/IntDict.taut) | `intDictEmpty`, `intDictGet`, `intDictPut`, `intDictUpdate`, `intDictAlter`, `intDictTake`, `intDictHas`, `intDictRemove`, `intDictSize`, `intDictToList`, `intDictFold` | The same with `BigInt` keys. |
 | [Rc](../stdlib/Rc.taut) | `share`, `Rc` | A shared immutable value for [ownership checking](OWNERSHIP.md). Everywhere else it is a record with one field. |
 | [Aggregate](../stdlib/Aggregate.taut) | `summarize`, `combineSummary`, `sumByKey`, `frequencies`, `distinctStrings`, `groupByKey`, `mapIncrement` | Empty summaries return None. Grouping preserves input order. String maps use linear lookup, best for few distinct keys. |
 | [Float](../stdlib/Float.taut) | `floatOf`, `parseFloat`, `floatText`, `floatFixed`, `floatSqrt`, `floatAbs`, `floatFloor`, `floatCeiling`, `floatTruncate`, `floatIsNaN`, `floatBits` | 64-bit floating point numbers, as in other languages. See [Floating point](#floating-point). |
@@ -102,7 +102,7 @@ def report(own names: String, own prices: List[BigInt]): String = {
 | `Option` | `Option`, `Result` | `map`, `flatMap`, `filter`, `zip`, `getOrElse`, `orElse`, `isSome`, `isNone`, and `toResult(error)` |
 | `Result` | `Result` | `map`, `flatMap`, `mapErr`, `filterOr(test, error)`, `getOrElse`, `orElse`, `toOption`, `isOk`, `isErr` |
 | `Json` | `Json`, `JsonDecode` | `get(key)` and `encode`. To read a value: `field(key, read)`, `fieldOr(key, fallback, read)` and `onlyFields(keys)` |
-| `Dict`, `IntDict`, `StrMap` | the same name | `get`, `put`, `remove`, `contains`, `size`, `toList`. `Dict` and `IntDict` also have `update`, `alter` and `take`, and `StrMap` has `getOrElse`, `keys` and `values`. |
+| `Dict`, `IntDict`, `StrMap` | the same name | `get`, `put`, `remove`, `contains`, `size`, `toList`. `Dict` and `IntDict` also have `update`, `alter`, `take` and `foldLeft`, and `StrMap` has `getOrElse`, `keys` and `values`. |
 | `Array` | `Array` | `get`, `set`, `update`, `push`, `pop`, `foldLeft`, `sortWith`, `size`, `toList` |
 
 `first`, `last`, `get`, `find`, `max` and `min` give an `Option`. If the import is missing, the error names it. Methods follow the [ownership rules](OWNERSHIP.md) of their functions: `xs.take(2)` uses up `xs`, so write `xs.clone.take(2)` if you need it later.
@@ -445,6 +445,7 @@ partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
 
 - `arrayGet` and `dictGet` return a copy. LLVM output makes none when the program only reads the element. `arrayUpdate` and `dictUpdate` change a value without copying it.
 - `dictAlter(d, key, change)` can also add or remove the key and give a result: `change` gets the old value or None, and returns the new one or None with the result. `dictTake` removes a value and returns it.
+- `arrayFold` and `dictFold` go through all elements and keep the collection. LLVM output copies only what a function written in the call keeps of an element.
 - `arraySort(a, (x: A, y: A) => ...)` takes a function that says whether `x` comes before `y`. Equal elements keep their order.
 - With `tautic run`, C output and WebAssembly, every access takes time in proportion to the size.
 - [Bytes](../stdlib/Bytes.taut) are also defined with a list, and stored next to each other in LLVM output and in JARs.
