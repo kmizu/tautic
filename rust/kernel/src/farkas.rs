@@ -14,22 +14,27 @@ const MAX_TERMS: usize = 4096;
 const CODE: &str = "K035";
 
 /// How often each term occurs in a product, in the order of the terms.
-type Monomial = Vec<(Term, u32)>;
+pub type Monomial = Vec<(Term, u32)>;
 
-#[derive(Clone, Default, PartialEq, Eq)]
-struct Poly {
-    constant: BigInt,
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct Poly {
+    pub constant: BigInt,
     /// No coefficient is zero.
-    terms: BTreeMap<Monomial, BigInt>,
+    pub terms: BTreeMap<Monomial, BigInt>,
 }
 
 impl Poly {
-    fn constant(n: BigInt) -> Poly {
+    pub fn constant(n: BigInt) -> Poly {
         Poly { constant: n, terms: BTreeMap::new() }
     }
 
+    /// A term about which nothing is known. It has no labels.
+    pub fn atom(t: Term) -> Poly {
+        Poly { constant: BigInt::ZERO, terms: BTreeMap::from([(vec![(t, 1)], BigInt::from(1))]) }
+    }
+
     /// `self + factor * other`
-    fn add(mut self, other: &Poly, factor: &BigInt) -> Poly {
+    pub fn add(mut self, other: &Poly, factor: &BigInt) -> Poly {
         if factor.sign() == Sign::NoSign {
             return self;
         }
@@ -47,16 +52,17 @@ impl Poly {
         }
     }
 
-    fn minus(self, other: &Poly) -> Poly {
+    pub fn minus(self, other: &Poly) -> Poly {
         self.add(other, &BigInt::from(-1))
     }
 
-    fn plus_one(mut self) -> Poly {
+    pub fn plus_one(mut self) -> Poly {
         self.constant += 1;
         self
     }
 
-    fn times(&self, other: &Poly) -> Option<Poly> {
+    /// The product, unless it is too large.
+    pub fn times(&self, other: &Poly) -> Option<Poly> {
         if self.terms.len() * other.terms.len() > MAX_TERMS {
             return None;
         }
@@ -227,7 +233,7 @@ impl Kernel {
         }
         let atom = self.quote(depth, v)?;
         let atom = self.terms.plain(atom);
-        Ok(Some(Poly { constant: BigInt::ZERO, terms: BTreeMap::from([(vec![(atom, 1)], BigInt::from(1))]) }))
+        Ok(Some(Poly::atom(atom)))
     }
 
     /// The sum of what the proofs say, each times its weight. It is at most zero.

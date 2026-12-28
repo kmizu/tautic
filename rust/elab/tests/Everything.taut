@@ -1,0 +1,8 @@
+// What the random goals of `TacticExport` mention.
+object Everything {
+  import Prelude.*
+  import BigUInt.*
+  import List.*
+  import Ring.*
+  import WellFounded.*
+}
