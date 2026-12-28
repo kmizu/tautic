@@ -102,6 +102,47 @@ class McpServerSuite extends FunSuite {
     assert(call("prove", statement, attempts("sorry")).startsWith("NOT PROVED"), "sorry is not a proof")
   }
 
+  test("prove works in a file with unfinished parts") {
+    val draft =
+      """object Draft {
+        |  import Prelude.*
+        |  def next(x: BigInt): BigInt = { x + 1z }
+        |  property later(x: BigInt): next(x) === x + 1z = by { ?todo }
+        |  property wrong(x: BigInt): next(x) === x = by { refl }
+        |}""".stripMargin
+    def ask(statement: String) = call("prove", "statement" -> Json.Str(statement), "attempts" -> Json.arr(Json.Str("refl")), source(draft))
+    val proved = ask("next(1z) === 2z")
+    assert(proved.startsWith("PROVED by attempt 1") && proved.endsWith("with errors at line 4, 5)"), proved)
+    // An unproved property is no premise for another proof.
+    assert(call("prove", "statement" -> Json.Str("next(1z) === 1z"), "attempts" -> Json.arr(Json.Str("exact(wrong(1z))")), source(draft))
+      .contains("Undefined identifier 'wrong'"))
+    assert(call("prove", "statement" -> Json.Str("1z === 1z"), source("import Missing.*")).startsWith("1 error(s)"))
+  }
+
+  test("errors name what was meant") {
+    def check(text: String) = call("check", source("import Prelude.*\n" + text))
+    assert(check("def f(xs: List[BigInt]): BigInt = { 0z }").contains("Add 'import List.*' for 'List'"))
+    assert(check("enum Act { case Deposit(n: BigInt) }\n#eval Act.deposit(1z)").contains("Did you mean: Deposit?"))
+    assert(check("enum Act { case Up }\ndef f(a: Act): BigInt = { a match { case Act.Down => 1z } }").contains("Constructors: Up"))
+    assert(check("property p: 1z === 1z = by { refl; omega }").contains("The proof is complete before this tactic"))
+    assert(call("search", "module" -> Json.Str("String"), "query" -> Json.Str("strContains")).startsWith("Not in String, but:"))
+  }
+
+  test("a case class matches by its own name") {
+    val program =
+      """import Prelude.*
+        |case class Run(value: BigInt, extra: BigInt)
+        |def total(r: Option[Run]): BigInt = {
+        |  r match {
+        |    case Some(Run(0z, extra)) => extra
+        |    case Some(Run(value, _)) => value
+        |    case None => 0z
+        |  }
+        |}
+        |#eval total(Some(Run(0z, 5z))) + total(Some(Run(7z, 1z)))""".stripMargin
+    assertEquals(call("check", source(program)), "OK: verified without axioms\n10: #eval 12z")
+  }
+
   test("prove searches alone and refutes false statements") {
     def ask(text: String) = call("prove", "statement" -> Json.Str(text))
     assertEquals(ask("forall (x: Nat) => x + 0 === x"), "PROVED\n= verify")

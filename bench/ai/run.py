@@ -136,7 +136,9 @@ def run_agent(command, prompt, folder, options):
     program = shutil.which(command[0])
     if not program:
         raise RuntimeError(f"{command[0]} is not installed")
-    environment = dict(os.environ, PATH=str(Path(os.environ["TAUTIC"]).parent) + os.pathsep + os.environ["PATH"])
+    environment = dict(os.environ, PATH=str(Path(os.environ["TAUTIC"]).parent) + os.pathsep + os.environ["PATH"],
+                       # The connectors of a claude.ai account would add their tools to every request.
+                       ENABLE_CLAUDEAI_MCP_SERVERS="false")
     done = subprocess.run([program, *command[1:]], cwd=folder, env=environment, timeout=options.timeout, input=prompt,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf8")
     if options.transcripts:
@@ -150,7 +152,8 @@ def run_agent(command, prompt, folder, options):
 def attempt(task, options):
     row = {"task": task.name}
     with tempfile.TemporaryDirectory(prefix=f"tautic-{task.name}-", ignore_cleanup_errors=True) as tmp:
-        folder = Path(tmp)
+        # Windows can give a short path such as MIZUSH~1, which the permission rules of Claude Code do not match.
+        folder = Path(tmp).resolve()
         starter = task / "starter.txt"
         if starter.exists():
             shutil.copy(starter, folder / "Solution.taut")

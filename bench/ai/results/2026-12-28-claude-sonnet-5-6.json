@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-28",
+  "tautic": "tautic 0.1.12",
+  "agent": "claude",
+  "agentVersion": "2.1.289",
+  "model": "claude-sonnet-5-6",
+  "setup": "plugin",
+  "summary": {
+    "solved": 12,
+    "attempts": 12,
+    "agentErrors": 0,
+    "turnsPerTask": 9.1,
+    "inputTokensPerTask": 13929,
+    "cachedInputTokensPerTask": 66609,
+    "outputTokensPerTask": 1922,
+    "secondsPerTask": 20.0,
+    "costUsd": 0.9789
+  },
+  "attempts": [
+    {"task": "clamp", "solved": true, "turns": 6, "inputTokens": 11982, "cachedInputTokens": 35087, "outputTokens": 949, "seconds": 10.5, "costUsd": 0.0609, "tools": {"guide": 2, "Glob": 1, "Write": 1, "check": 1}},
+    {"task": "fix-errors", "solved": true, "turns": 7, "inputTokens": 10820, "cachedInputTokens": 48629, "outputTokens": 1325, "seconds": 15.4, "costUsd": 0.0614, "tools": {"guide": 1, "Glob": 1, "Read": 1, "check": 2, "Edit": 1}},
+    {"task": "line-report", "solved": true, "turns": 14, "inputTokens": 18112, "cachedInputTokens": 81266, "outputTokens": 2605, "seconds": 26.8, "costUsd": 0.1066, "tools": {"Skill": 1, "Glob": 1, "guide": 3, "search": 2, "Write": 1, "check": 1, "run": 3}},
+    {"task": "quantifiers", "solved": true, "turns": 6, "inputTokens": 12021, "cachedInputTokens": 35091, "outputTokens": 882, "seconds": 10.3, "costUsd": 0.0604, "tools": {"guide": 2, "Glob": 1, "Write": 1, "check": 1}},
+    {"task": "reverse-twice", "solved": true, "turns": 8, "inputTokens": 12825, "cachedInputTokens": 53100, "outputTokens": 1579, "seconds": 17.6, "costUsd": 0.0724, "tools": {"guide": 2, "Glob": 1, "Write": 1, "check": 2, "Edit": 1}},
+    {"task": "run-length", "solved": true, "turns": 16, "inputTokens": 17434, "cachedInputTokens": 140944, "outputTokens": 4426, "seconds": 39.8, "costUsd": 0.1281, "tools": {"guide": 2, "Glob": 1, "Write": 1, "prove": 4, "Edit": 4, "check": 2, "search": 1}},
+    {"task": "stock-json", "solved": true, "turns": 10, "inputTokens": 17048, "cachedInputTokens": 78612, "outputTokens": 2458, "seconds": 27.5, "costUsd": 0.1006, "tools": {"guide": 2, "Glob": 1, "search": 2, "Write": 1, "check": 1, "run": 2}},
+    {"task": "sum-append", "solved": true, "turns": 10, "inputTokens": 12799, "cachedInputTokens": 68550, "outputTokens": 1260, "seconds": 18.4, "costUsd": 0.0706, "tools": {"guide": 2, "search": 2, "Glob": 1, "Write": 1, "check": 2, "Edit": 1}},
+    {"task": "tree-insert", "solved": true, "turns": 9, "inputTokens": 13721, "cachedInputTokens": 72144, "outputTokens": 1873, "seconds": 18.6, "costUsd": 0.0808, "tools": {"guide": 2, "Glob": 1, "Write": 1, "check": 2, "prove": 1, "Edit": 1}},
+    {"task": "vault-machine", "solved": true, "turns": 10, "inputTokens": 17482, "cachedInputTokens": 102379, "outputTokens": 3110, "seconds": 25.5, "costUsd": 0.1112, "tools": {"guide": 3, "Glob": 1, "Write": 1, "check": 4}},
+    {"task": "withdraw", "solved": true, "turns": 6, "inputTokens": 12313, "cachedInputTokens": 35153, "outputTokens": 1235, "seconds": 11.7, "costUsd": 0.0651, "tools": {"guide": 2, "Glob": 1, "Write": 1, "check": 1}},
+    {"task": "word-count", "solved": true, "turns": 7, "inputTokens": 10588, "cachedInputTokens": 48355, "outputTokens": 1359, "seconds": 17.6, "costUsd": 0.0608, "tools": {"guide": 1, "Glob": 1, "search": 2, "Write": 1, "check": 1}}
+  ]
+}

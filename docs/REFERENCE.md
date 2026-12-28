@@ -229,7 +229,7 @@ pattern = "_" | name | [ Name "." ] Name [ "(" pattern { "," pattern } ")" ]
         | [ "-" ] number | string | "true" | "false" | "[" [ pattern { "," pattern } ] "]" | pattern "::" pattern
 ```
 
-A name with a capital letter is a constructor, and any other name is a new variable.
+A name with a capital letter is a constructor, and any other name is a new variable. The pattern `Point(x, y)` takes the fields of `case class Point(x: BigInt, y: BigInt)`, like `Point.Mk(x, y)`.
 
 ```tautic
 import Prelude.*
