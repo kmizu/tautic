@@ -91,7 +91,12 @@ impl Diagnostic {
     }
 
     pub fn of_problem(sources: &[Source], p: &Problem) -> Diagnostic {
-        let severity = if p.warning { Severity::Warning } else { Severity::Error };
+        let severity = match p.code {
+            // A hole is a question, not a mistake.
+            "H001" => Severity::Info,
+            _ if p.warning => Severity::Warning,
+            _ => Severity::Error,
+        };
         let at = At::place(sources, Place { file: p.file, span: p.span });
         Diagnostic { severity, hint: p.hint.clone(), ..Diagnostic::error(p.code, p.message.clone(), at) }
     }

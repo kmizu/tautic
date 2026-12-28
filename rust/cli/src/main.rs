@@ -5,6 +5,7 @@ macro_rules! say {
     ($($arg:tt)*) => { crate::put(&(format!($($arg)*) + "\n")) };
 }
 
+mod agent;
 mod args;
 mod backend;
 mod check;
@@ -16,6 +17,7 @@ mod files;
 mod format;
 mod guide;
 mod lsp;
+mod mcp;
 mod models;
 mod packages;
 mod projects;
@@ -81,6 +83,7 @@ fn run(command: &str, args: &Args, stdlib: Option<&Path>) -> Exit {
     let paths = &config::search_paths(Path::new("."), stdlib, &[]);
     match command {
         "lsp" => tautic_kernel::on_stack(|| Ok(lsp::Server::run(paths))),
+        "mcp" => Ok(mcp::run(stdlib)),
         "doctor" => doctor(args, paths, stdlib),
         "init" => init(args),
         "add" => add(args),
@@ -111,7 +114,7 @@ fn run(command: &str, args: &Args, stdlib: Option<&Path>) -> Exit {
         }
         "model-check" => models::run(args, paths),
         "run" | "test" | "serve-web" | "serve-machine" | "watch" | "own" | "synth" | "studio" | "ui" | "serve"
-        | "mcp" | "repl" | "toolchain" => backend::missing(&format!("run 'tautic {command}'")).or_else(|m: String| fail(1, format!("Error: {m}"))),
+        | "repl" | "toolchain" => backend::missing(&format!("run 'tautic {command}'")).or_else(|m: String| fail(1, format!("Error: {m}"))),
         other => {
             eprintln!("Unknown command '{other}'");
             usage();

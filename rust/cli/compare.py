@@ -15,7 +15,7 @@ import sys
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
-PROGRAMS = [["bash", f"{ROOT}/bin/tautic"], [f"{ROOT}/rust/target/release/tautic"]]
+PROGRAMS = [["bash", f"{ROOT}/bin/tautic"], [os.environ.get("TAUTIC_RUST", f"{ROOT}/rust/target/release/tautic")]]
 
 # The property says nothing about a function that refuses too much.
 BOOKING = """import Prelude.*
@@ -126,7 +126,6 @@ def normal(text):
     text = re.sub(r'\{\s*"tactic": "apply\([^}]*\},?\s*', "", text)
     # Numbers of unknown types differ.
     text = re.sub(r"\?\d+ :", "? :", text)
-    text = re.sub(r"\n\nNote: every property still holds.*", "\n", text, flags=re.S)
     return text
 
 

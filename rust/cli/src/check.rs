@@ -31,14 +31,21 @@ impl<'a> Input<'a> {
 
 /// Checks a file and gives the environment, or all errors, to `f`.
 pub fn with_program<T: Send>(input: Input, f: impl FnOnce(&mut Elab, Result<(), Vec<Diagnostic>>) -> T + Send) -> T {
+    with_checker(input, |e| {
+        let result = check(e, input);
+        f(e, result)
+    })
+}
+
+/// Gives a checker for a file to `f`, before it reads anything.
+pub fn with_checker<T: Send>(input: Input, f: impl FnOnce(&mut Elab) -> T + Send) -> T {
     let packages = Store::default().of(input.file);
     Elab::run(|e| {
         e.files.paths = input.paths.to_vec();
         e.files.packages = packages;
         e.now.holes_are_sorry = input.collect_holes;
         e.now.skip_model_checks = input.skip_model_checks;
-        let result = check(e, input);
-        f(e, result)
+        f(e)
     })
 }
 

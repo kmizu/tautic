@@ -5,6 +5,7 @@
 //!
 //! There is one environment, which changes in place. What an attempt has added is taken back with [`Elab::undo`].
 
+pub mod attempts;
 pub mod calls;
 pub mod check;
 pub mod context;

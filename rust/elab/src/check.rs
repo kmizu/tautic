@@ -25,6 +25,8 @@ pub struct Files {
 pub struct Log {
     pub errors: Vec<Diag>,
     broken: Fast<Name, ()>,
+    /// Whether the declarations after the first error were checked too.
+    went_on: bool,
 }
 
 /// The errors of this file are in the log.
@@ -36,6 +38,18 @@ impl Elab {
         self.log = Log::default();
         let result = self.check_file(path, text, false);
         if result.is_ok() && self.log.errors.is_empty() { Ok(()) } else { Err(std::mem::take(&mut self.log.errors)) }
+    }
+
+    /// Check a program that may be unfinished. Gives the errors if the declarations without one can be used, which stay.
+    pub fn check_usable(&mut self, path: &Path, text: &str) -> Result<Vec<Diag>, Vec<Diag>> {
+        self.log = Log::default();
+        let result = self.check_file(path, Some(text), false);
+        let errors = std::mem::take(&mut self.log.errors);
+        if result.is_ok() && errors.is_empty() || self.log.went_on && errors.iter().all(|d| d.problem.file == self.file) {
+            Ok(errors)
+        } else {
+            Err(errors)
+        }
     }
 
     /// Check only the imports at the start of a program, so that its text can change afterwards. False if one has an error.
@@ -143,7 +157,7 @@ impl Elab {
         let outer = (std::mem::replace(&mut self.tree, tree), std::mem::replace(&mut self.now, now), self.file);
         self.file = module.file;
         let result = self.check_decls(&self.tree.get(top).to_vec());
-        if imported || result.is_err() {
+        if imported {
             (self.tree, self.now, self.file) = outer;
         }
         result
@@ -183,6 +197,7 @@ impl Elab {
             }
             self.break_names(d);
         }
+        self.log.went_on |= failed;
         if failed { Err(Failed) } else { Ok(()) }
     }
 
