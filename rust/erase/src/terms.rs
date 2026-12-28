@@ -215,7 +215,7 @@ impl Eraser<'_> {
     /// The body of a definition under those lambdas that belong to its parameters, with their number. The variables of
     /// the body become the locals.
     pub fn enter(&mut self, name: Name, signature: &Signature) -> (Term, Ctx, usize) {
-        let body = self.e.def(name).expect("a definition").body;
+        let body = self.e.body(name).expect("a definition");
         self.locals.clear();
         let (mut t, mut ctx) = match self.e.view(body) {
             View::Fix(_, ty, inner) => {
@@ -333,6 +333,16 @@ impl Eraser<'_> {
     }
 
     pub fn term(&mut self, ctx: Ctx, t: Term) -> Res<Expr> {
+        let result = self.unplaced(ctx, t)?;
+        if let Some(place) = self.e.place_of_term(t)
+            && !matches!(self.m.get(result), Node::Unit)
+        {
+            self.m.locate(result, At { file: place.file, span: place.span });
+        }
+        Ok(result)
+    }
+
+    fn unplaced(&mut self, ctx: Ctx, t: Term) -> Res<Expr> {
         let node = match self.e.view(t) {
             View::Sort(_) | View::IntType | View::StrType | View::Farkas(_) | View::Ind(_) | View::Pi(..) => Node::Unit,
             View::Int => self.m.int(self.e.k.terms.int_value(t)),

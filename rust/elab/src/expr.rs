@@ -967,8 +967,8 @@ impl Elab {
                 None => self.infer_expr(s, ctx, result),
             };
         };
-        let (name, value, ty) = match *stmt {
-            Stmt::LocalVal { name, ty, value, .. } => {
+        let (name, value, ty, at) = match *stmt {
+            Stmt::LocalVal { name, ty, value, span } => {
                 let (value, ty) = match ty {
                     Some(ty) => {
                         let ty = self.elaborate_type(s, ctx, ty)?;
@@ -977,7 +977,7 @@ impl Elab {
                     None => self.infer_expr(s, ctx, value)?,
                 };
                 let ty = self.zonk(ty, depth);
-                (name, self.zonk(value, depth), ty)
+                (name, self.zonk(value, depth), ty, span)
             }
             Stmt::AssertStmt { prop, proof, span } => {
                 let prop = self.elaborate_type(s, ctx, prop)?;
@@ -995,17 +995,18 @@ impl Elab {
                         }
                     }
                 };
-                (self.name(&format!("_assert_{depth}")), self.zonk(proof, depth), prop)
+                (self.name(&format!("_assert_{depth}")), self.zonk(proof, depth), prop, span)
             }
             Stmt::ExprStmt { expr } => {
                 let (value, ty) = self.infer_expr(s, ctx, expr)?;
-                (sym::WILD, value, ty)
+                (sym::WILD, value, ty, self.span(expr))
             }
         };
         let inner = self.push_value(ctx, name, ty, value);
         let expected = expected.map(|t| self.shift(t, 1));
         let (body, body_type) = self.block(s, inner, rest, result, expected)?;
-        Ok((self.let_(name, ty, value, body), self.instantiate(body_type, &[value])))
+        let term = self.let_(name, ty, value, body);
+        Ok((self.located_at(term, at), self.instantiate(body_type, &[value])))
     }
 
     pub(crate) fn primitive_type(&mut self, ty: op::Ty) -> Term {

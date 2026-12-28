@@ -189,10 +189,6 @@ COMMANDS = [
         "src/test/resources/BackendParity.taut", "src/test/resources/HostRequests.taut", "src/test/resources/Patterns.taut", "src/test/resources/Floats.taut"]],
 ]
 
-# Errors of ownership have no exact place until erased programs know the places of expressions.
-WAITING = ["own Owners.taut", "own Owners.taut --json", "own Owners.taut Uses.taut Two.taut Bad.taut", "compile Owners.taut", "compile Owners.taut --json"]
-
-
 def normal(text):
     text = re.sub(r"\d+ms\)", "ms)", text)
     text = re.sub(r'"elapsedMs": \d+', '"elapsedMs": 0', text)
@@ -297,15 +293,11 @@ def main():
     different = 0
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         for command, (scala, rust) in pool.map(compare, commands):
-            if command in WAITING:
-                if scala == rust:
-                    different += 1
-                    print(f"===== tautic {command}: the same now. Take it out of WAITING.")
-            elif scala != rust:
+            if scala != rust:
                 different += 1
                 print(f"===== tautic {command}")
                 print("\n".join(list(difflib.unified_diff(scala.split("\n"), rust.split("\n"), "Scala", "Rust", lineterm="", n=1))[:40]))
-    print(f"{len(commands)} commands, {different} with differences, {len(WAITING)} waiting")
+    print(f"{len(commands)} commands, {different} with differences")
     sys.exit(different > 0)
 
 
