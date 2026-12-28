@@ -1,6 +1,6 @@
 //! Checking files: their imports, their declarations in order, and all errors at once.
 
-use crate::env::{Diag, Fail, LIMIT, Report};
+use crate::env::{Diag, Fail, LIMIT, Report, Written, WrittenParam};
 use crate::json::Json;
 use crate::terms::View;
 use crate::{Elab, Fast, FileId, Name, Now, Res, Span, Term, graph, model, sym};
@@ -9,7 +9,7 @@ use std::rc::Rc;
 use tautic_syntax::modules::{Loaded, Loader, Module, Options, Packages};
 use tautic_syntax::names::{OWN, readable};
 use tautic_syntax::source::Problem;
-use tautic_syntax::tree::{Decl, DeclId, Def, Expr, ExprId, Mark, Range, Selector, Spanned, Tree};
+use tautic_syntax::tree::{Decl, DeclId, Def, Expr, ExprId, Mark, ParamBinder, Range, Selector, Spanned, Tree};
 
 /// Where files come from.
 #[derive(Default)]
@@ -19,10 +19,6 @@ pub struct Files {
     pub packages: Packages,
     /// Names of the earlier texts of a session that the library also declares.
     pub earlier: Fast<Name, Name>,
-    /// Whether to keep the syntax of all files for `kept`.
-    pub keep: bool,
-    /// The files in the order in which they were read. The syntax of the program itself is in [`Elab::tree`].
-    pub kept: Vec<(FileId, Option<Tree>)>,
 }
 
 /// The errors of a run. A declaration that uses a name from a failed one is skipped: its own errors would mostly repeat
@@ -80,14 +76,14 @@ impl Elab {
     pub fn load_imports(&mut self, path: &Path, text: &str) -> bool {
         self.log = Log::default();
         let files = std::mem::take(&mut self.files);
-        let Files { mut loader, paths, packages, keep, kept, .. } = files;
+        let Files { mut loader, paths, packages, .. } = files;
         let options = Options { paths, packages, ..Default::default() };
         let module = self.reading(|session| {
             let module = loader.resolve(session, path, Some(text), &options).ok()?;
             let tree = module.parse(session).0;
             Some((module, tree))
         });
-        self.files = Files { loader, paths: options.paths, packages: options.packages, keep, kept, ..Default::default() };
+        self.files = Files { loader, paths: options.paths, packages: options.packages, ..Default::default() };
         let Some((module, tree)) = module else { return false };
         (self.tree, self.file) = (tree, module.file);
         (self.now.scope, self.now.targets) = (module.scope, module.targets);
@@ -126,9 +122,9 @@ impl Elab {
         self.report(error);
     }
 
-    fn check_file(&mut self, path: &Path, text: Option<&str>, imported: bool) -> Result<(), Failed> {
+    pub(crate) fn check_file(&mut self, path: &Path, text: Option<&str>, imported: bool) -> Result<(), Failed> {
         let files = std::mem::take(&mut self.files);
-        let Files { mut loader, paths, packages, earlier, keep, kept } = files;
+        let Files { mut loader, paths, packages, earlier } = files;
         let options = Options { paths, packages, earlier, imported };
         let module = self.reading(|session| loader.resolve(session, path, text, &options));
         let parsed = module.map(|m| {
@@ -141,7 +137,7 @@ impl Elab {
             });
             (m, parsed)
         });
-        self.files = Files { loader, paths: options.paths, packages: options.packages, keep, kept, ..Default::default() };
+        self.files = Files { loader, paths: options.paths, packages: options.packages, ..Default::default() };
         let (module, (tree, problems)) = match parsed {
             Ok(found) => found,
             Err(problem) => {
@@ -180,17 +176,9 @@ impl Elab {
         let now = Now { scope: module.scope, targets: module.targets, holes_are_sorry, skip_model_checks, ..Default::default() };
         let outer = (std::mem::replace(&mut self.tree, tree), std::mem::replace(&mut self.now, now), self.file);
         self.file = module.file;
-        let place = self.files.kept.len();
-        if self.files.keep {
-            self.files.kept.push((self.file, None));
-        }
         let result = self.check_decls(&self.tree.get(top).to_vec());
         if imported {
-            let tree = std::mem::replace(&mut self.tree, outer.0);
-            (self.now, self.file) = (outer.1, outer.2);
-            if self.files.keep {
-                self.files.kept[place].1 = Some(tree);
-            }
+            (self.tree, self.now, self.file) = outer;
         }
         result
     }
@@ -213,7 +201,13 @@ impl Elab {
                 }
                 Decl::ImportDecl { module, selector, .. } => self.import(module, selector, d.span(&self.tree)),
                 Decl::MachineDecl { .. } => match self.machine(d) {
-                    Ok(parts) => self.check_decls(&parts).map_err(|_| None),
+                    Ok(parts) => {
+                        // Nobody wrote the parts.
+                        let mark = self.mark();
+                        let result = self.check_decls(&parts).map_err(|_| None);
+                        self.env.forget_written(mark);
+                        result
+                    }
                     Err(e) => Err(Some(e)),
                 },
                 _ => self.check_decl(d).map_err(Some),
@@ -279,6 +273,9 @@ impl Elab {
             return Ok(());
         }
         self.env.modules.set(target.key, target.file);
+        if self.load_checked(target.key, &target.path) {
+            return Ok(());
+        }
         self.check_file(&target.path, None, true).map_err(|_| None)
     }
 
@@ -299,7 +296,7 @@ impl Elab {
         let result = if matches!(self.tree[d], Decl::DirectiveDecl { .. }) {
             self.declare(d)
         } else {
-            self.with_levels(|e| e.declare(d)).and_then(|_| self.register_methods(d)).and_then(|_| self.has_type(d))
+            self.with_levels(|e| e.declare(d)).and_then(|_| self.register_methods(d)).and_then(|_| self.has_type(d)).map(|_| self.remember(d))
         };
         self.now.read.clear();
         result.map_err(|e| {
@@ -311,6 +308,24 @@ impl Elab {
             Diag::new("E034", format!("Checking this declaration exceeded the {what} limit"), self.at(d.span(&self.tree)))
                 .hint("A closed computation runs during checking. Take the large input as a parameter or read it at run time")
         })
+    }
+
+    fn remember(&mut self, d: DeclId) {
+        let mut params = None;
+        let name = match self.tree[d] {
+            Decl::MutualDecl { declarations } | Decl::MutualTypes { declarations } => {
+                return self.tree.get(declarations).to_vec().into_iter().for_each(|d| self.remember(d));
+            }
+            Decl::DefDecl { def } => {
+                let param = |p: &ParamBinder| WrittenParam { name: p.name, passing: p.passing, span: p.span };
+                params = (!def.property).then(|| self.tree.get(def.value_params).iter().map(param).collect());
+                def.name
+            }
+            Decl::ValDecl { name, .. } | Decl::EnumDecl { name, .. } | Decl::CaseClassDecl { name, .. } => name,
+            _ => return,
+        };
+        let at = self.at(d.span(&self.tree));
+        self.env.written.set(name, Written { at, params });
     }
 
     fn declare(&mut self, d: DeclId) -> Res<()> {
@@ -610,8 +625,10 @@ impl Elab {
     fn printed(&mut self, name: Name, span: Span) -> Res<String> {
         let text = self.text(name).to_owned();
         if let Some(d) = self.def(name) {
+            let (d, proof) = (d.clone(), self.packed_proof(name));
+            let body = proof.unwrap_or(d.body);
             let kind = if d.property { "property" } else if d.partial { "partial def" } else { "def" };
-            return Ok(format!("{kind} {text} : {} = {}", self.show_with(d.ty, &[]), self.show_with(d.body, &[])));
+            return Ok(format!("{kind} {text} : {} = {}", self.show_with(d.ty, &[]), self.show_with(body, &[])));
         }
         if self.inductive(name).is_some() {
             let ty = self.readable_type(name, None);

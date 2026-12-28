@@ -36,6 +36,7 @@ impl Header {
 
 /// The tokens of a file and what its header says.
 pub struct Scanned {
+    /// Empty if the header was known before. Each file has at least the token for its end.
     pub tokens: Vec<Token>,
     pub bigs: Vec<BigInt>,
     pub header: Header,

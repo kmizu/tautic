@@ -3,17 +3,19 @@
 
 use crate::Elab;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tautic_syntax::trace::{escape, unescape};
 
 /// The errors in a program: code, place, message, hint, expected and found. Without errors, the answers of its directives.
-fn findings(path: &str, text: &str) -> Vec<String> {
+fn findings(path: &str, text: &str, image: Option<&Arc<[u8]>>) -> Vec<String> {
     let line = |kind: &str, fields: &[&str]| {
         let fields = fields.iter().map(|f| escape(&f.replace('\t', " ")));
         std::iter::once(kind.to_owned()).chain(fields).collect::<Vec<_>>().join("\t")
     };
     Elab::run(|e| {
+        assert!(image.is_none_or(|i| e.use_library(i.clone())), "an image of this version");
         e.files.paths = vec![".".into(), "stdlib".into()];
         let Err(errors) = e.check_program(Path::new(path), Some(text)) else {
             return e.env.reports.iter().map(|r| line("report", &[&r.directive, &r.output])).collect();
@@ -44,7 +46,7 @@ fn essence(line: &str) -> String {
 
 /// Check every program of `trace` and call `differs` with its number, its text, the wanted errors and the own ones where these
 /// are not the same. Returns how many programs there are.
-pub fn replay(trace: &str, differs: impl Fn(usize, &str, &[&str], &[String]) + Sync) -> usize {
+pub fn replay(trace: &str, image: Option<&Arc<[u8]>>, differs: impl Fn(usize, &str, &[&str], &[String]) + Sync) -> usize {
     let mut programs: Vec<(&str, String, Vec<&str>)> = vec![];
     for line in trace.lines() {
         let (kind, rest) = line.split_once('\t').expect("a line of a trace");
@@ -62,7 +64,7 @@ pub fn replay(trace: &str, differs: impl Fn(usize, &str, &[&str], &[String]) + S
                 loop {
                     let number = next.fetch_add(1, Ordering::Relaxed);
                     let Some((path, text, wanted)) = programs.get(number) else { break };
-                    let own = findings(path, text);
+                    let own = findings(path, text, image);
                     if !own.iter().map(|l| essence(l)).eq(wanted.iter().map(|l| essence(l))) {
                         let _one = shown.lock().unwrap();
                         differs(number, text, wanted, &own);

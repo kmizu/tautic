@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The bundled Tautic is a native program for each system. It needs no Java and answers much faster.
+
 ## 0.1.12
 
 - Completion offers the methods of lists, texts, dictionaries, arrays and options.

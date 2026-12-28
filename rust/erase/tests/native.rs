@@ -22,7 +22,6 @@ def main: AppIO[Unit] = { do {
 fn output(debug: bool) -> llvm::Output {
     Elab::run(|e| {
         e.files.paths = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("../../stdlib")];
-        e.files.keep = true;
         e.places.wanted = true;
         let errors = e.check_program(Path::new("Test.taut"), Some(PROGRAM)).err().unwrap_or_default();
         assert!(errors.is_empty(), "{errors:?}");

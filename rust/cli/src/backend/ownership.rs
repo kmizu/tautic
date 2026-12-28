@@ -18,7 +18,7 @@ pub fn options(policy: Policy, module: String) -> tautic_erase::Options {
     tautic_erase::Options { module, axiom_free: policy.strict, classical: policy.classical, total: policy.total }
 }
 
-/// Checks a program that `e` has read with `Files::keep`.
+/// Checks a program that `e` has read.
 pub fn of(e: &mut Elab, policy: Policy, module: String) -> Result<Checked, Diagnostic> {
     let refused = |m| Diagnostic::error("E120", m, At::nowhere("<synthetic>"));
     let (mut module, manifest) = tautic_erase::extract(e, &options(policy, module)).map_err(refused)?;
@@ -82,8 +82,7 @@ impl Checked {
 pub fn checked<T: Send>(
     input: Input, policy: Policy, module: String, f: impl FnOnce(&mut Elab, Result<Checked, Vec<Diagnostic>>) -> T + Send,
 ) -> T {
-    with_checker(input, |e| {
-        e.files.keep = true;
+    with_checker(input.strict(policy.strict), |e| {
         e.places.wanted = true;
         let result = crate::check::check(e, input).and_then(|()| of(e, policy, module).map_err(|d| vec![d]));
         f(e, result)

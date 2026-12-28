@@ -12,33 +12,50 @@ sums = {
     path.name: hashlib.sha256(path.read_bytes()).hexdigest()
     for path in sorted(dist.glob("tautic-*"))
 }
-portable = f"tautic-cli-{version}.tar.gz"
 windows = f"tautic-{version}-windows-x64.zip"
-expected = [portable, windows] + [
-    f"tautic-{version}-{target}.tar.gz"
+unix = {
+    target: f"tautic-{version}-{target}.tar.gz"
     for target in ("linux-x64", "linux-arm64", "macos-x64", "macos-arm64")
-]
+}
+expected = [windows, *unix.values()]
 if missing := [name for name in expected if name not in sums]:
     raise SystemExit(f"missing packages: {missing}")
 description = "Programming language and proof assistant with a small trusted kernel"
 
-# Homebrew already provides Java, and it rewrites binaries during installation.
-# The portable package avoids both a second runtime and the rewriting.
+
+def package(target):
+    return f'''url "{REPO}/releases/download/v{version}/{unix[target]}"
+      sha256 "{sums[unix[target]]}"'''
+
+
 (dist / "tautic.rb").write_text(
     f'''class Tautic < Formula
   desc "{description}"
   homepage "{REPO}"
-  url "{REPO}/releases/download/v{version}/{portable}"
   version "{version}"
-  sha256 "{sums[portable]}"
   license "MIT"
 
-  depends_on "openjdk@25"
+  on_macos do
+    on_arm do
+      {package("macos-arm64")}
+    end
+    on_intel do
+      {package("macos-x64")}
+    end
+  end
+
+  on_linux do
+    on_arm do
+      {package("linux-arm64")}
+    end
+    on_intel do
+      {package("linux-x64")}
+    end
+  end
 
   def install
     libexec.install Dir["*"]
-    (bin/"tautic").write_env_script libexec/"bin/tautic",
-                                    PATH: "#{{Formula["openjdk@25"].opt_bin}}:$PATH"
+    bin.install_symlink libexec/"bin/tautic"
   end
 
   test do
@@ -63,9 +80,7 @@ scoop = {
         }
     },
     "extract_dir": f"tautic-{version}",
-    "post_install": "Get-ChildItem \"$dir\\lib\\*.jar\" | ForEach-Object "
-    "{ $_.LastWriteTimeUtc = [DateTime]::new(2000, 1, 1, 0, 0, 0, [DateTimeKind]::Utc) }",
-    "bin": "bin\\tautic.cmd",
+    "bin": "bin\\tautic.exe",
     "checkver": {"github": REPO},
     "autoupdate": {
         "architecture": {

@@ -1,20 +1,21 @@
 # Building the Tautic editor extensions
 
-See [installation](../docs/EDITORS.md) or [日本語](../docs/ja/EDITORS.md). Run the commands below from the checkout root. Install JDK 25 once. Zed caches a CLI downloaded on first use. To test syntax changes in Zed before the next release, set `lsp.tautic.binary.path` to the absolute path of the checkout launcher.
+See [installation](../docs/EDITORS.md) or [日本語](../docs/ja/EDITORS.md). Run the commands below from the checkout root. Zed caches a CLI downloaded on first use. To test syntax changes in Zed before the next release, set `lsp.tautic.binary.path` to the absolute path of the checkout launcher.
 
 ## VS Code
 
-Use a recent Node.js (tested with Node 26) and npm. On PowerShell set `$env:VERSION = "local"` before running `python release/package_cli.py` and use npm.cmd if script execution is restricted.
+Use a recent Node.js (tested with Node 26) and npm. On PowerShell set the two variables with `$env:VERSION = "local"` before the commands and use npm.cmd if script execution is restricted. The package has the name of your system, such as `linux-x64.tar.gz`.
 
 ```sh
-sbt stageCli
-VERSION=local python release/package_cli.py
-python editors/bundle-cli.py dist/tautic-cli-local.zip
+export VERSION=local TAUTIC_VERSION=local
+cargo build --release --locked --manifest-path rust/Cargo.toml --bin tautic --bin tautic-elab
+python release/package.py
+python editors/bundle-cli.py dist/tautic-local-linux-x64.tar.gz
 npm --prefix editors/vscode ci
-npm --prefix editors/vscode run package
+npm --prefix editors/vscode run package -- -o ../../target/tautic.vsix
 ```
 
-To test the packaged VSIX on Windows, point the runner at the desktop executable in a VS Code installation. Use Python 3.10 or later and put JDK 25 on PATH.
+To test the packaged VSIX on Windows, point the runner at the desktop executable in a VS Code installation. Use Python 3.10 or later.
 
 ```powershell
 python release/smoke_vscode.py "$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe" target/tautic.vsix
@@ -50,4 +51,4 @@ node editors/vscode/test.js
 
 The test uses the npm dependencies from the VS Code build and target/tautic.wasm from the ZIP build. It checks TextMate scopes, Tree-sitter queries and all files in examples and stdlib. After editing grammar.js, regenerate the checked-in parser from editors/tree-sitter-tautic with `../vscode/node_modules/.bin/tree-sitter generate --abi 14` before rebuilding.
 
-For a release build, set `VERSION` and `TAUTIC_CLI_VERSION` to the same version as the staged CLI JARs before packaging both ZIPs. In a Python environment with `wasmtime==51.0.0`, run `python release/smoke_zed.py`. The test runs the archived extension component with a temporary filesystem. A minimal host supplies settings, executable lookup and the local CLI archive in place of a network download. It verifies the requested release URL, cache reuse and repair, starts the returned language server and checks a signature over stdio. It also runs the platform task from the ZIP with a filename containing spaces. This covers the extension boundary without opening Zed or modifying a user profile. The release workflow runs it on tagged builds.
+For a release build, set `VERSION` and `TAUTIC_CLI_VERSION` to the same version as the package of `release/package.py` before packaging the extension. In a Python environment with `wasmtime==51.0.0`, run `python release/smoke_zed.py`. The test runs the archived extension component with a temporary filesystem. A minimal host supplies settings, executable lookup and the local CLI archive in place of a network download. It verifies the requested release URL, cache reuse and repair, starts the returned language server and checks a signature over stdio. It also runs the platform task from the ZIP with a filename containing spaces. This covers the extension boundary without opening Zed or modifying a user profile. The release workflow runs it on tagged builds.

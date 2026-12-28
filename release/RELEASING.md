@@ -1,6 +1,6 @@
 # Tautic のリリース
 
-[Release Tautic](https://github.com/tautic-lang/tautic/actions/workflows/release.yml) は GitHub に push したタグを使う。通常版は `vX.Y.Z`、プレリリースは `vX.Y.Z-rc.1` など。バージョン部分はタグから読み取り、sbt、CLI 配布物、VSIX、Zed のマニフェストに適用する。
+[Release Tautic](https://github.com/tautic-lang/tautic/actions/workflows/release.yml) は GitHub に push したタグを使う。通常版は `vX.Y.Z`、プレリリースは `vX.Y.Z-rc.1` など。バージョン部分はタグから読み取り、CLI 配布物、VSIX、Zed のマニフェストに適用する。
 
 ## 公開前に試す
 
@@ -17,11 +17,11 @@ git tag -a v0.1.1 -m "Tautic 0.1.1"
 git push origin v0.1.1
 ```
 
-タグを push すると、通常の Verify Tautic と配布物のビルドが並行して走る。JDK 25 と Scala の依存 JAR を使ってビルドし、`tautic-cli` には Java を含めない。`tautic-X.Y.Z-<OS>-<CPU>` は、各 OS の jlink で作った実行環境を加えたもの。
+タグを push すると、通常の Verify Tautic と配布物のビルドが並行して走る。`tautic-X.Y.Z-<OS>-<CPU>` は、各 OS で Rust 版の処理系をビルドし、標準ライブラリと、その検査済みの形 `stdlib.image` を加えたもの（`release/package.py`）。VSIX は OS と CPU ごとに作り、同じ処理系を含める。
 
 - Windows は ZIP、Ubuntu と macOS（Apple Silicon・Intel）は tar.gz を検査する。
-- 各ジョブは SHA-256 を照合し、空白を含むパスに展開する。sbt を PATH から外し、展開先の外から厳密・全域検査、直接実行、`tautic toolchain install`、ネイティブ実行ファイルの生成と実行を試す。
-- Java が PATH にない状態で `docs/install.sh` と `docs/install.ps1` を実行し、最初のプログラムの作成、実行、コンパイルを試す。macOS では Homebrew、Windows では Scoop でも入れてみる。
+- 各ジョブは SHA-256 を照合し、空白を含むパスに展開する。ほかのコンパイラを PATH から外し、展開先の外から厳密・全域検査、直接実行、`tautic toolchain install`、ネイティブ実行ファイルの生成と実行を試す。
+- `docs/install.sh` と `docs/install.ps1` を実行し、最初のプログラムの作成、実行、コンパイルを試す。macOS では Homebrew、Windows では Scoop でも入れてみる。
 - 全ジョブの成功後、タグがまだ同じコミットを指していることを確認し、検査した CLI、VSIX、Zed ZIP、`tautic.rb`、`tautic.json`、SHA256SUMS を GitHub Releases に公開する。`release/notes/vX.Y.Z.md` があれば、その内容をリリースノートの先頭に載せる（安全性の修正や互換性のない変更など。タグを付ける前にコミットしておく）。公開ジョブだけが書き込み権限を持つ。
 
 通信障害などの場合は同じ実行の失敗ジョブを再実行する。アップロード中に失敗した場合は GitHub Releases で下書きの有無を先に確認する。既存リリースを上書きする処理はない。コードを修正する場合は新しいタグを使う。

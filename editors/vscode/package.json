@@ -112,7 +112,7 @@
           "type": "string",
           "scope": "machine",
           "default": "",
-          "description": "Absolute path to tautic or tautic.cmd. Leave empty to try PATH then the bundled CLI. Run Tautic: Restart Language Server after changing."
+          "description": "Absolute path to tautic, tautic.exe or tautic.cmd. Leave empty to try PATH then the bundled CLI. Run Tautic: Restart Language Server after changing."
         },
         "tautic.ownership.diagnostics": {
           "type": "string",
@@ -268,7 +268,7 @@
   },
   "scripts": {
     "vscode:prepublish": "esbuild extension.js --bundle --external:vscode --platform=node --outfile=dist/extension.js && node -e \"fs.copyFileSync('../lldb/tautic_lldb.py', 'dist/tautic_lldb.py')\"",
-    "package": "vsce package --no-dependencies --allow-missing-repository -o ../../target/tautic.vsix"
+    "package": "vsce package --no-dependencies --allow-missing-repository"
   },
   "files": [
     "dist/extension.js",

@@ -429,7 +429,7 @@ pub fn run(program: &Program) -> Result<Vec<Outcome>, String> {
     let at = |e: String| format!("{}: {e}", suite.display());
     let text = std::fs::read_to_string(&suite).map_err(|e| at(e.to_string()))?;
     let cases = Json::parse(&text).and_then(|data| decode(&data)).map_err(at)?;
-    let runnable = with_program(Input::new(&program.file, &program.paths), |e, result| {
+    let runnable = with_program(Input::new(&program.file, &program.paths).strict(program.policy.strict), |e, result| {
         let text = std::fs::read_to_string(&program.file).ok();
         result.map_err(|errors| errors[0].human(text.as_deref()))?;
         let facts = Facts::of(e, program.policy.strict, program.policy.classical);

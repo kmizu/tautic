@@ -6,7 +6,7 @@ on:
   # Build and test the packages without publishing them.
   workflow_dispatch:
   pull_request:
-    paths: ['release/**', 'docs/install.*', '.github/workflows/release.yml']
+    paths: ['release/**', 'docs/install.*', 'editors/**', '.github/workflows/release.yml']
 
 permissions:
   contents: read
@@ -20,13 +20,12 @@ jobs:
     if: github.event_name == 'push'
     uses: ./.github/workflows/verify.yml
 
-  build:
+  version:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
       - id: version
         name: Select distribution version
         run: |
@@ -36,24 +35,62 @@ jobs:
             [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*)?$ ]] || exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-      - uses: actions/setup-java@v4
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest Linux, because programs do not start with an older glibc than the one they were built with.
+        os: [windows-latest, ubuntu-22.04, ubuntu-22.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TAUTIC_VERSION: ${{ needs.version.outputs.version }}
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          distribution: temurin
-          java-version: "25"
-          cache: sbt
-      - uses: sbt/setup-sbt@v1
-      - name: Package the JVM CLI and dependencies
+          python-version: "3.12"
+      - name: Build the compiler
+        shell: bash
         run: |
-          export SBT_OPTS="-Dsbt.override.build.repos=true -Dsbt.repository.config=$PWD/release/repositories"
-          sbt -batch "set ThisBuild / version := \"$VERSION\"" stageCli
-          python3 release/package_cli.py
+          # Windows does not have the C runtime of Visual Studio.
+          if [[ $RUNNER_OS == Windows ]]; then export RUSTFLAGS="-C target-feature=+crt-static"; fi
+          rustup toolchain install stable --profile minimal
+          cargo +stable build --release --locked --manifest-path rust/Cargo.toml --bin tautic --bin tautic-elab
+      - name: Package it with the standard library
+        run: python release/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.os }}
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+
+  editors:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - name: Test Zed cache recovery and validate the packaged CLI layout
         run: |
-          unzip -q "dist/tautic-cli-$VERSION.zip" -d "$RUNNER_TEMP/zed-runtime"
+          mkdir "$RUNNER_TEMP/zed-runtime"
+          tar -xzf "dist/tautic-$VERSION-linux-x64.tar.gz" -C "$RUNNER_TEMP/zed-runtime"
           export TAUTIC_TEST_CLI="$RUNNER_TEMP/zed-runtime/tautic-$VERSION"
           cargo test --locked --manifest-path editors/zed/Cargo.toml -- --include-ignored
       - name: Package editor extensions and test grammars
@@ -65,60 +102,27 @@ jobs:
           sed -i "s/^version = .*/version = \"$VERSION\"/" editors/zed/extension.toml.in
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then export TAUTIC_CLI_VERSION="$VERSION"; fi
           python3 editors/package-zed.py
-          python3 editors/bundle-cli.py "dist/tautic-cli-$VERSION.zip"
+          mkdir editors-dist
+          mv target/tautic-zed.zip "editors-dist/tautic-zed-$VERSION.zip"
           cd editors/vscode
           npm ci --ignore-scripts
           npm pkg set version="$VERSION"
-          npm run package
           node test.js
-          cd ../..
-          mv target/tautic.vsix "dist/tautic-$VERSION.vsix"
-          mv target/tautic-zed.zip "dist/tautic-zed-$VERSION.zip"
+          # Windows on Arm runs the x64 program under emulation.
+          for pair in win32-x64:windows-x64.zip win32-arm64:windows-x64.zip linux-x64:linux-x64.tar.gz \
+              linux-arm64:linux-arm64.tar.gz darwin-x64:macos-x64.tar.gz darwin-arm64:macos-arm64.tar.gz; do
+            python3 ../bundle-cli.py "../../dist/tautic-$VERSION-${pair#*:}"
+            npm run package -- --target "${pair%%:*}" -o "../../editors-dist/tautic-vscode-$VERSION-${pair%%:*}.vsix"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: package-portable
-          path: dist/
-          if-no-files-found: error
-          overwrite: true
-
-  runtime:
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: release
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "25"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - uses: actions/download-artifact@v4
-        with:
-          name: package-portable
-          path: dist
-      - name: Add a Java runtime for this platform
-        env:
-          VERSION: ${{ needs.build.outputs.version }}
-        run: python release/package_runtime.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: package-${{ matrix.os }}
-          path: |
-            dist/tautic-*-x64.*
-            dist/tautic-*-arm64.*
+          name: package-editors
+          path: editors-dist/
           if-no-files-found: error
           overwrite: true
 
   assemble:
-    needs: [build, runtime]
+    needs: [version, editors]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -132,7 +136,7 @@ jobs:
           path: dist
       - name: Write checksums, the Homebrew formula and the Scoop manifest
         env:
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: python3 release/manifests.py
       - uses: actions/upload-artifact@v4
         with:
@@ -143,7 +147,7 @@ jobs:
 
   # Start from nothing, as a new user does.
   install:
-    needs: [build, assemble]
+    needs: [version, assemble]
     strategy:
       fail-fast: false
       matrix:
@@ -151,7 +155,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
-      VERSION: ${{ needs.build.outputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -166,7 +170,7 @@ jobs:
         with:
           name: distribution
           path: dist
-      - name: Install without Java and create a program
+      - name: Install and create a program
         run: python release/smoke_install.py
       - name: Repeat with PowerShell 7
         if: runner.os == 'Windows'
@@ -186,7 +190,7 @@ jobs:
           python release/smoke_package_manager.py scoop
 
   smoke:
-    needs: [build, assemble]
+    needs: [version, assemble]
     strategy:
       fail-fast: false
       matrix:
@@ -200,17 +204,13 @@ jobs:
             release
             editors/vscode
             examples
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "25"
       - uses: actions/download-artifact@v4
         with:
           name: distribution
           path: dist
-      - name: Check exact archive and run CLI without sbt
+      - name: Check exact archive and run CLI
         env:
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         shell: bash
         run: |
           (cd dist && if command -v sha256sum; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi)
@@ -224,14 +224,14 @@ jobs:
         if: github.ref_type == 'tag'
         shell: bash
         env:
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           python -m pip install --only-binary=:all: wasmtime==51.0.0
           python release/smoke_zed.py "dist/tautic-zed-$VERSION.zip"
       - name: Install and exercise the distribution VSIX with its bundled CLI
         if: runner.os == 'Windows'
         env:
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         shell: pwsh
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'code.zip'
@@ -239,11 +239,11 @@ jobs:
           curl.exe --fail --location --retry 3 --silent --show-error --output $archive https://update.code.visualstudio.com/latest/win32-x64-archive/stable
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Expand-Archive -LiteralPath $archive -DestinationPath $editor
-          python release/smoke_vscode.py "$editor/Code.exe" "dist/tautic-$env:VERSION.vsix"
+          python release/smoke_vscode.py "$editor/Code.exe" "dist/tautic-vscode-$env:VERSION-win32-x64.vsix"
 
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [verify, build, install, smoke]
+    needs: [verify, version, install, smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -260,7 +260,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           cd dist
           sha256sum -c SHA256SUMS
@@ -273,12 +273,12 @@ jobs:
           intro=
           if [[ -f $notes ]]; then intro=$(cat "$notes")$'\n\n## Install\n\n'; fi
           gh release create "$tag" --verify-tag --title "Tautic $VERSION" \
-            --generate-notes --notes "${intro}macOS and Linux: curl -fsSL https://tautic-lang.github.io/tautic/install.sh | sh. Windows PowerShell: irm https://tautic-lang.github.io/tautic/install.ps1 | iex. Java is included. In VS Code use Extensions: Install from VSIX (on Windows, avoid double-clicking the file). For Zed extract the Zed ZIP into extensions/installed with Zed closed. Both editors support Run Current File. tautic-cli is for systems with JDK 25 already on PATH." \
+            --generate-notes --notes "${intro}macOS and Linux: curl -fsSL https://tautic-lang.github.io/tautic/install.sh | sh. Windows PowerShell: irm https://tautic-lang.github.io/tautic/install.ps1 | iex. In VS Code use Extensions: Install from VSIX with the file for your system (on Windows, avoid double-clicking it). For Zed extract the Zed ZIP into extensions/installed with Zed closed. Both editors support Run Current File." \
             "${flags[@]}" tautic-* tautic.rb tautic.json SHA256SUMS
 
   marketplace:
-    needs: [build, publish]
-    if: github.event_name == 'push' && !contains(needs.build.outputs.version, '-')
+    needs: [version, publish]
+    if: github.event_name == 'push' && !contains(needs.version.outputs.version, '-')
     uses: ./.github/workflows/marketplace.yml
     with:
       tag: ${{ github.ref_name }}

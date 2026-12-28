@@ -1,6 +1,8 @@
 //! `tautic-elab [--against TRACE] FILE...` checks files and tells the errors and the time. With a trace of the Scala kernel
 //! (see `KernelExport`), it compares the declarations too.
 //! With `--places`, the terms remember where they were written, which must not change anything.
+//! `tautic-elab --pack DIRECTORY IMAGE` makes an image of the checked library. With `--library IMAGE`, the others use it, which
+//! must not change any answer.
 //! `tautic-elab --errors TRACE...` compares errors with those that `ErrorExport` has written.
 //!
 //! `tautic-elab --goals DIRECTORY FILE...` asks the decision procedures for the goals in `DIRECTORY/NAME.goals` (see
@@ -8,8 +10,9 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Instant;
-use tautic_elab::{Elab, Name, Term, context::EMPTY, errors, sym};
+use tautic_elab::{Elab, Name, Term, context::EMPTY, errors, image, sym};
 use tautic_kernel::env::Decl;
 use tautic_kernel::trace::Trace;
 
@@ -20,28 +23,38 @@ fn main() {
         std::fs::read(files.remove(i)).expect("a trace")
     });
     let places = files.iter().position(|a| a == "--places").map(|i| files.remove(i)).is_some();
+    let image: Option<Arc<[u8]>> = files.iter().position(|a| a == "--library").map(|i| {
+        files.remove(i);
+        std::fs::read(files.remove(i)).expect("an image").into()
+    });
     if files.first().is_some_and(|a| a == "--errors") {
-        std::process::exit(files[1..].iter().filter(|f| !same_errors(f)).count() as i32);
+        std::process::exit(files[1..].iter().filter(|f| !same_errors(f, image.as_ref())).count() as i32);
     }
     if files.first().is_some_and(|a| a == "--goals") {
         let directory = files.remove(1);
         let ok = files[1..].iter().fold(true, |ok, file| Elab::run(|e| goals(e, file, &directory)) && ok);
         std::process::exit(!ok as i32);
     }
+    if files.first().is_some_and(|a| a == "--pack") {
+        let made = image::make(Path::new(&files[1])).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(&files[2], &made).expect("the image");
+        return println!("{}: {} bytes", files[2], made.len());
+    }
     let mut failed = false;
     for file in &files {
         failed |= Elab::run(|e| {
             e.places.wanted = places;
+            assert!(image.clone().is_none_or(|i| e.use_library(i)), "an image of this version");
             check(e, file, trace.as_deref())
         });
     }
     std::process::exit(failed as i32);
 }
 
-fn same_errors(file: &str) -> bool {
+fn same_errors(file: &str, image: Option<&Arc<[u8]>>) -> bool {
     let trace = std::fs::read_to_string(file).expect("a trace");
     let wrong = std::sync::atomic::AtomicUsize::new(0);
-    let count = errors::replay(&trace, |number, _, wanted, own| {
+    let count = errors::replay(&trace, image, |number, _, wanted, own| {
         wrong.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         println!("program {number}");
         wanted.iter().filter(|w| !own.iter().any(|o| o == *w)).for_each(|w| println!("  Scala: {w}"));

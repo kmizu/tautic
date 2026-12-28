@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,10 @@ import wasmtime
 from wasmtime import component
 
 version = os.environ["VERSION"]
+windows = os.name == "nt"
+SYSTEM = "windows" if windows else "mac" if sys.platform == "darwin" else "linux"
+arm = platform.machine().lower() in ("arm64", "aarch64")
+TARGET = f"{'macos' if SYSTEM == 'mac' else SYSTEM}-{'arm64' if arm else 'x64'}"
 
 
 def rpc(method, params, request_id=None):
@@ -25,7 +30,7 @@ def rpc(method, params, request_id=None):
 
 def exercise_lsp(command, work):
     uri = (work / "Signature check.taut").as_uri()
-    line = "def answer = { combine(40z, 2z) }"
+    line = "def answer: BigInt = { combine(40z, 2z) }"
     source = "import Prelude.*\ndef combine(left: BigInt, right: BigInt): BigInt = { left + right }\n" + line
     messages = [
         rpc("initialize", {"rootUri": work.as_uri(), "capabilities": {}}, 1),
@@ -60,12 +65,11 @@ def exercise_extension(work, engine, package):
     downloads = []
 
     def download(ctx, url, path, kind):
-        filename = f"tautic-cli-{version}.zip"
+        filename = f"tautic-{version}-{TARGET}.{'zip' if windows else 'tar.gz'}"
         assert url == f"https://github.com/tautic-lang/tautic/releases/download/v{version}/{filename}", url
-        assert kind == "zip" and path == f"download-{version}"
+        assert kind == ("zip" if windows else "gzip-tar") and path == f"download-{version}"
         downloads.append(url)
-        with zipfile.ZipFile(Path("dist") / filename) as archive:
-            archive.extractall(work / path)
+        shutil.unpack_archive(Path("dist") / filename, work / path)
 
     def which(ctx, tree, name):
         tree.drop(ctx)
@@ -87,6 +91,7 @@ def exercise_extension(work, engine, package):
             host.add_func("get-settings", lambda *_: component.Variant("ok", json.dumps(settings)))
             host.add_func("[method]worktree.id", lambda ctx, tree: tree.drop(ctx) or 1)
             host.add_func("[method]worktree.which", which)
+            host.add_func("current-platform", lambda *_: (SYSTEM, "aarch64" if TARGET.endswith("arm64") else "x8664"))
             host.add_func("download-file", download)
             host.add_func("set-language-server-installation-status", lambda *_: None)
         instance = linker.instantiate(store, package)
@@ -107,16 +112,11 @@ def exercise_extension(work, engine, package):
         settings.clear()
         assert launch().command == "/local/tautic"
         programs.clear()
-        assert "JDK 25" in launch()
         assert not downloads
-        java = shutil.which("java")
-        assert java
-        programs["java"] = java
         installed = launch()
         assert not isinstance(installed, str), installed
-        assert installed.command == java
         cache = work / f"runtime-{version}"
-        assert dict(installed.env)["TAUTIC_STDLIB"] == (cache / "stdlib").as_posix()
+        assert installed.command == (cache / "bin" / ("tautic.exe" if windows else "tautic")).as_posix()
         assert launch().args == installed.args and len(downloads) == 1
         (cache / "stdlib" / "Prelude.taut").unlink()
         repaired = launch()

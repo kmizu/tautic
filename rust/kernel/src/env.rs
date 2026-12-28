@@ -117,6 +117,13 @@ impl Env {
         self.changes.len()
     }
 
+    /// The declarations since `mark`, in their order.
+    pub fn since(&self, mark: usize) -> Vec<Name> {
+        let mut seen = Fast::default();
+        let new = self.changes[mark..].iter().map(|c| c.0);
+        new.filter(|n| self.get(*n).is_some() && seen.insert(*n, ()).is_none()).collect()
+    }
+
     /// Forget every declaration since `mark`.
     pub fn undo(&mut self, mark: usize) {
         while self.changes.len() > mark {

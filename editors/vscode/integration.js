@@ -208,7 +208,6 @@ exports.run = async () => {
     await vscode.commands.executeCommand('tautic.test');
     assert.equal(await tested, 0, 'Test Current File');
     const reportText = await vscode.commands.executeCommand('tautic.doctor');
-    assert.match(reportText, /\[OK\] java/);
     assert.match(reportText, /\[OK\] stdlib/);
     if (sandbox) {
       const actual = reportText.match(/^\[OK\] stdlib: (.+)$/m)[1].trim();

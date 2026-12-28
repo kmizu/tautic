@@ -1,5 +1,6 @@
 //! `tautic.toml` without its dependencies, and where a project looks for modules.
 
+use std::sync::Arc;
 use std::path::{Path, PathBuf};
 use tautic_syntax::modules::normal;
 
@@ -86,19 +87,31 @@ pub fn read(path: &Path) -> std::io::Result<String> {
     std::fs::read_to_string(path).map_err(|e| std::io::Error::new(e.kind(), format!("{}: {e}", path.display())))
 }
 
-/// The directory of TAUTIC_STDLIB, if it is set.
-pub fn stdlib_variable() -> Option<PathBuf> {
-    let value = std::env::var("TAUTIC_STDLIB").ok()?;
-    Some(value.trim()).filter(|v| !v.is_empty()).map(PathBuf::from)
+/// The running program, with links resolved. Windows then answers `\\?\C:\...`, which many tools and people cannot read.
+fn program() -> Option<PathBuf> {
+    let path = std::env::current_exe().and_then(|p| p.canonicalize()).ok()?;
+    let plain = path.to_str().and_then(|p| p.strip_prefix(r"\\?\")).filter(|p| p.as_bytes().get(1) == Some(&b':'));
+    Some(plain.map(PathBuf::from).unwrap_or(path))
 }
 
-/// Where modules are: in the explicit library, that of TAUTIC_STDLIB, the project, the working directory, `extra`, and
+/// The directory of TAUTIC_STDLIB, or else the library of the installation, which has the program in `bin`.
+pub fn stdlib_variable() -> Option<PathBuf> {
+    let value = std::env::var("TAUTIC_STDLIB").unwrap_or_default();
+    if !value.trim().is_empty() {
+        return Some(value.trim().into());
+    }
+    let program = program()?;
+    let bin = program.parent().filter(|d| d.ends_with("bin"))?;
+    Some(bin.with_file_name("stdlib")).filter(|d| d.is_dir())
+}
+
+/// Where modules are: in the explicit library, that of TAUTIC_STDLIB or the installation, the project, the working directory, `extra`, and
 /// beside the running program.
 pub fn search_paths(project: &Path, stdlib: Option<&Path>, extra: &[PathBuf]) -> Vec<PathBuf> {
     let mut all: Vec<PathBuf> = stdlib.map(Path::to_owned).into_iter().chain(stdlib_variable()).collect();
     all.extend([project.to_owned(), project.join("src"), project.join("stdlib"), ".".into(), "stdlib".into()]);
     all.extend_from_slice(extra);
-    if let Ok(program) = std::env::current_exe().and_then(|p| p.canonicalize()) {
+    if let Some(program) = program() {
         all.extend(program.ancestors().skip(1).take(5).map(|d| d.join("stdlib")).filter(|d| d.is_dir()));
     }
     let mut found = vec![];
@@ -108,6 +121,13 @@ pub fn search_paths(project: &Path, stdlib: Option<&Path>, extra: &[PathBuf]) ->
         }
     }
     found
+}
+
+/// The checked standard library beside the running program. Nothing checks it again, so it never comes from a project.
+pub fn library_image() -> Option<Arc<[u8]>> {
+    let program = program()?;
+    let mut places = program.ancestors().skip(1).take(5).map(|d| d.join("stdlib.image"));
+    Some(std::fs::read(places.find(|p| p.is_file())?).ok()?.into())
 }
 
 #[cfg(test)]
