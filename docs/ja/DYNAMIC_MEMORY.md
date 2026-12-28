@@ -40,19 +40,18 @@ def snapshot(label: String): Region = {
 
 [Region](../../stdlib/Region.taut) は繰り返し使える不変の操作列で、`Read` が渡すのは不変の文字列。`Write` は指定したセルを上書きし、`Done` が結果を返す。`modifyCell` と `swapCells` はこれらの操作で定義している。添字は0始まりで、負数・配列長以上・機械整数に収まらない値を指定するとそこで中断し、`None` を返す。
 
-可変領域の所有者は `Eff.Local` を評価する1回の処理だけ。初期リストを新しい配列に展開し、更新可能な参照は言語の値にしない。コールバックや戻り値、他の子へ渡せるのは不変値だけ。JVM とインタープリタは呼び出しごとに専用の配列を持ち、C は領域から出る前に配列を解放する。読み取り済みの文字列は変更しない。ワーカーを使い回しても配列は引き継がない。
+可変領域の所有者は `Eff.Local` を評価する1回の処理だけ。初期リストを新しい配列に展開し、更新可能な参照は言語の値にしない。コールバックや戻り値、他の子へ渡せるのは不変値だけ。インタープリタは呼び出しごとに専用の配列を持ち、ネイティブのプログラムは領域から出る前に配列を解放する。読み取り済みの文字列は変更しない。ワーカーを使い回しても配列は引き継がない。
 
 [Effect](../../stdlib/Effect.taut) の仮想実行と事前条件の計算にはリスト版の `simulateRegion` を使う。`privateResult` と `freshStart` は任意の操作列・初期値・外部状態に対して、外部の状態が変わらず、次回の呼び出しも同じ初期値から始まることを証明する。実配列の確保・解放と排他処理は実行系の責任で、各版の回帰テストで確認する。対象は固定長の文字列配列で、任意の既存の値や外部ポインタまで一意にする仕組みは含まない。
 
 ## 比較の再現
 
-Windows では C11 コンパイラを PATH に置いて実行する。計測用ファイルはスクリプトが一時ディレクトリに作る。
+Windows では clang を用意して実行する。計測用ファイルはスクリプトが一時ディレクトリに作る。
 
 ```powershell
 .\bin\tautic.cmd check examples\PrivateMemory.taut --strict --total
 .\bin\tautic.cmd run examples\PrivateMemory.taut --strict
-.\bin\tautic.cmd compile examples\ShardAudit.taut --strict --backend native -o target\shard
-python scripts/check_dynamic_workers.py target/shard.c
+.\bin\tautic.cmd compile examples\ShardAudit.taut --strict -o target\shard
 python scripts/measure_shard_audit.py target/shard.exe
 sbt "testOnly tautic.backend.DynamicSuite"
 ```
@@ -68,4 +67,4 @@ Windows のネイティブ版で測定した結果（2026年12月17日）。表�
 
 この配置では、同じ回のほかの子を待たずに重い処理を重ねられる。均等な場合は待ち時間の削減が小さく、実測範囲も重なっている。最適な方式はファイルの配置、記憶装置、キャッシュや同時負荷によって変わる。
 
-[生成したCの検査](../../scripts/check_dynamic_workers.py)では先頭の子を、後続の子が始まるまで待たせる。10回とも4ワーカーで12件を1回ずつ実行し、各群の稼働数は2以下、終了時は0となった。[インタープリタの検査](../../src/test/scala/tautic/backend/DynamicSuite.scala)でも同様に、時間の短さから推測せず、後続の開始を待って先頭の子を解放する。
+[インタープリタの検査](../../src/test/scala/tautic/backend/DynamicSuite.scala)では、時間の短さから推測せず、後続の開始を待って先頭の子を解放する。

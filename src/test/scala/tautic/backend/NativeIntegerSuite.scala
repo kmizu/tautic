@@ -7,8 +7,8 @@ import tautic.elab.{ElabEnv, Elaborator}
 import tautic.runtime.{Runner, RuntimeHost}
 
 class NativeIntegerSuite extends FunSuite {
-  test("interpreter, JAR and native agree on arbitrary precision and code point boundaries") {
-    assume(NativeCompiler.detectCCompiler().isDefined, "requires a C compiler")
+  test("interpreter and native agree on arbitrary precision and code point boundaries") {
+    assume(LlvmCompiler.clang.isRight, "requires clang")
     val min = "-9223372036854775808z"
     val max = "9223372036854775807z"
     val cases = List(
@@ -47,7 +47,7 @@ class NativeIntegerSuite extends FunSuite {
       for (backend <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(file, paths, dir.resolve("boundaries"), backend)
           .fold(e => fail(e), identity).outputPath
-        val cmd = if (backend == CompileBackend.Jvm) List("java", "-jar", exe.toString) else List(exe.toString)
+        val cmd = List(exe.toString)
         val p = new ProcessBuilder(cmd*).redirectErrorStream(true).start()
         val out = new String(p.getInputStream.readAllBytes(), UTF_8).trim
         assertEquals((p.waitFor(), out), (0, expected), backend.toString)

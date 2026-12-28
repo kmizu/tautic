@@ -29,8 +29,8 @@ def main: Parallel[Row] = {
 - 幅ごとに区切り、その組の全員が終わってから次を開始する。[内側の群とファイル読み取り](NESTED_OWNERSHIP.md)は外側のワーカーを使い、群の実行中に幅を超えてスレッドを追加しない。
 - 成功時は入力順に結果を返す。子が `raise` すると兄弟に中止を要求し、開始済みの全員を待ち、親に `Left("child:番号:理由")` を渡す。番号は 0 始まり。失敗が重なったときに選ぶ理由は未規定。後続の組は起動しない。
 - 中止は協調的に行う。開始済みの書き込みは残る。入力待ち、OS の呼び出し、終了しない純粋計算などで合流が遅れることがある。副作用の取り消しや終了時刻は保証しない。
-- インタープリタと JVM は同じ固定長プールの実装を使う。インタープリタの評価ステップ上限は子ごとに独立する。独自の `RuntimeHost` の読み取りコールバックは同時に呼び出せるようにする。
-- C は子ごとにヒープを持つ。親のヒープは合流まで回収せず、子のトレースは他のヒープに入らない。結果とエラーの文字列をコピーしてから子のヒープを破棄する。入力リストと出力全体は親のメモリに載る。大量の行を逐次集計する用途には [非同期ストリーム](ASYNC_STREAMS.md) を使える。
+- インタープリタは固定長のプールを使う。評価ステップ上限は子ごとに独立する。独自の `RuntimeHost` の読み取りコールバックは同時に呼び出せるようにする。
+- ネイティブのプログラムは子ごとにヒープを持つ。親のヒープは合流まで回収せず、子のトレースは他のヒープに入らない。結果とエラーの文字列をコピーしてから子のヒープを破棄する。入力リストと出力全体は親のメモリに載る。大量の行を逐次集計する用途には [非同期ストリーム](ASYNC_STREAMS.md) を使える。
 
 ## 関数間で所有権を渡す
 
@@ -66,9 +66,7 @@ sbt "testOnly tautic.backend.ParallelSuite"
 .\bin\tautic.cmd check examples\ParallelEffects.taut --strict --total
 .\bin\tautic.cmd check examples\ParallelCommit.taut --strict --total
 "hello" | .\bin\tautic.cmd run examples\ParallelEffects.taut --strict -- target\saved.txt
-.\bin\tautic.cmd compile examples\ParallelCommit.taut --strict --backend jvm -o target\race.jar
-.\bin\tautic.cmd compile examples\ParallelCommit.taut --strict --backend native -o target\race
-python scripts/check_parallel.py target/race.jar
+.\bin\tautic.cmd compile examples\ParallelCommit.taut --strict -o target\race
 python scripts/check_parallel.py target/race.exe
 ~~~
 

@@ -1,10 +1,10 @@
-object JarBytes {
+object ByteBranches {
   import Prelude.*
   import Nat.*
   import List.*
   import Bytes.*
 
-  // In a JAR, values share an array and grow in place. An older value must stay as it is.
+  // Compiled values share a block and grow in place. An older value must stay as it is.
 
   def shown(borrow b: Bytes): String = { strJoin(" ", map((n: BigInt) => bigIntToString(n), bytesToList(b.clone))) }
 

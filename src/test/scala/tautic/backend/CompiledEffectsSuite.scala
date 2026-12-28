@@ -4,7 +4,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, Scala3Emitter}
+import tautic.extract.{Erased, Erasure}
 import tautic.runtime.{Runner, RuntimeHost}
 
 class CompiledEffectsSuite extends FunSuite {
@@ -18,12 +18,10 @@ class CompiledEffectsSuite extends FunSuite {
     assertEquals(env.kernelEnv.allPartialDefs, Set.empty[String])
     val extracted = Erasure.extract(env, Erasure.ExtractionOptions("QuotaExample", true, true))
       .fold(e => fail(e), identity)
-    val scalaCode = Scala3Emitter.emit(extracted)
-    val cCode = CNativeEmitter.emit(extracted)
+    val code = Erased.text(extracted)
     for (name <- List("effWP", "effWPBind", "effWPSound", "saveContract")) {
       assert(env.kernelEnv.defs.contains(name))
-      assert(!scalaCode.contains(name))
-      assert(!cCode.contains(name))
+      assert(!code.contains(name))
     }
     val bad =
       """import Prelude.*
@@ -51,14 +49,13 @@ class CompiledEffectsSuite extends FunSuite {
     assertEquals(Runner.runEnv(env.kernelEnv, denied), Left("Unhandled Fail effect: Cannot read snapshot"))
   }
 
-  private def exercise(backend: CompileBackend): Unit = {
+  private def exercise(): Unit = {
     val dir = Files.createTempDirectory("tautic-effects")
     try {
-      val out = NativeCompiler.compile(file, paths, dir.resolve("app"), backend, strict = true)
+      val out = NativeCompiler.compile(file, paths, dir.resolve("app"), strict = true)
         .fold(e => fail(e), identity).outputPath.toAbsolutePath.toString
-      val command = if (backend == CompileBackend.Jvm) List("java", "-jar", out) else List(out)
       def run(input: String, path: String): (Int, String, String) = {
-        val proc = new ProcessBuilder((command :+ path)*).directory(dir.toFile).start()
+        val proc = new ProcessBuilder(out, path).directory(dir.toFile).start()
         val stdin = proc.getOutputStream
         try stdin.write((input + "\n").getBytes(UTF_8)) finally stdin.close()
         val stdout = new String(proc.getInputStream.readAllBytes(), UTF_8).replace("\r\n", "\n")
@@ -78,17 +75,8 @@ class CompiledEffectsSuite extends FunSuite {
     }
   }
 
-  test("standalone JVM Eff driver executes the verified CLI with no external classpath") {
-    exercise(CompileBackend.Jvm)
-  }
-
-  test("native Eff driver handles long lines, arguments, files, Print and Raise") {
-    assume(NativeCompiler.detectCCompiler().isDefined, "requires a C compiler")
-    exercise(CompileBackend.Native)
-  }
-
   test("LLVM Eff driver handles long lines, arguments, files, Print and Raise") {
     assume(LlvmCompiler.clang.isRight, "requires clang")
-    exercise(CompileBackend.Llvm)
+    exercise()
   }
 }

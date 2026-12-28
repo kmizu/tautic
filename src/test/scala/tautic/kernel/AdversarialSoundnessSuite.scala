@@ -3,7 +3,7 @@ package tautic.kernel
 import java.nio.file.Paths
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, Scala3Emitter}
+import tautic.extract.{Erased, Erasure}
 
 /**
  * Red-team / adversarial soundness, boundary, and non-divergence test suite.
@@ -495,9 +495,7 @@ class AdversarialSoundnessSuite extends FunSuite {
       .extract(env, Erasure.ExtractionOptions("EdgeExtract", requireAxiomFree = true, requireTotal = true))
       .fold(err => fail(err), identity)
 
-    val scalaCode = Scala3Emitter.emit(extracted)
-
-    assert(scalaCode.contains("def mod3Zero") && scalaCode.contains("def mod3Two"))
+    assert(Set("mod3Zero", "mod3Two").subsetOf(Erased.names(extracted)))
   }
 
   // =========================================================================

@@ -19,8 +19,8 @@ amount,date,shop
 ```sh
 tautic test examples/SalesReport.taut --strict --total
 tautic run examples/SalesReport.taut -- report.conf sales.csv
-tautic compile examples/SalesReport.taut --strict --total --backend jvm -o sales.jar
-java -jar sales.jar report.conf sales.csv
+tautic compile examples/SalesReport.taut --strict --total -o sales
+./sales report.conf sales.csv
 ```
 
 ```csv
@@ -50,7 +50,7 @@ Import only what you need, for example `import Calendar.*`.
 | [String](../stdlib/String.taut) | `strSplit`, `strLines`, `strWords`, `strChars`, `strJoin`, `strPadLeft`, `strPadRight`, `strCount`, `strStripPrefix`, `strStripSuffix`, `parseBigInt` | Positions and widths count Unicode code points. `strLines` accepts LF and CRLF. |
 | [CodePoints](../stdlib/CodePoints.taut) | `strLess`, `listSortStrings`, `asciiLower`, `asciiUpper`, `strCodes`, `strFromCodes`, `strMapCodes` | Compares texts by Unicode code point. The case functions change only A to Z and a to z. |
 | [Encoding](../stdlib/Encoding.taut) | `utf8Bytes`, `utf8Text`, `hexEncode`, `hexDecode`, `base64Encode`, `base64Decode`, `base64UrlEncode`, `base64UrlDecode`, `percentEncode`, `percentDecode` | Bytes are a list of integers from 0 to 255. Reading returns None for text or bytes that are not valid. |
-| [Hash](../stdlib/Hash.taut) | `sha256`, `sha256Text`, `hmacSha256`, `pbkdf2Sha256`, `sameDigest`, `crc32` | Digests of a list of bytes. `sha256Text("abc")` gives 64 hexadecimal digits. Programs compute SHA-256 with Java or, in LLVM output, with C. `crc32` is slow with `tautic run` and in JARs for more than a few kilobytes. |
+| [Hash](../stdlib/Hash.taut) | `sha256`, `sha256Text`, `hmacSha256`, `pbkdf2Sha256`, `sameDigest`, `crc32` | Digests of a list of bytes. `sha256Text("abc")` gives 64 hexadecimal digits. `tautic run` computes SHA-256 with Java, and native programs with C. `crc32` is slow with `tautic run` for more than a few kilobytes. |
 | [Bits](../stdlib/Bits.taut) | `bitAnd`, `bitOr`, `bitXor`, `shiftLeft`, `shiftRight` | Operations on 64-bit words. Negative arguments count as two's complement, and results are never negative. |
 | [Option](../stdlib/Option.taut) | `mapOption`, `flatMapOption`, `getOrElse`, `orElse`, `filterOption`, `zipOption`, `isSome`, `isNone` | Work with values that may be missing. |
 | [Array](../stdlib/Array.taut) | `arrayOf`, `arrayFill`, `arrayGet`, `arraySet`, `arrayUpdate`, `arrayPush`, `arrayPop`, `arrayFold`, `arraySort`, `arraySortIntegers`, `arraySize`, `arrayToList` | Elements by zero-based index. An index outside the array reads as None and writes nothing. |
@@ -198,7 +198,7 @@ Requests that two servers could read in different ways are rejected, for example
 
 ### HTTP servers and clients
 
-`HttpServer` serves many connections in one thread. It works in LLVM output, in a JAR and with `tautic run`. `httpServe` calls a function with the state of the program and each request, and gets the new state and the answer:
+`HttpServer` serves many connections in one thread. It works in native programs and with `tautic run`. `httpServe` calls a function with the state of the program and each request, and gets the new state and the answer:
 
 ```scala
 def main: AppIO[Unit] = {
@@ -239,7 +239,7 @@ def main: AppIO[Unit] = {
 
 - The error is `invalid` if the certificate or the key cannot be used.
 - To change the certificate while the server runs, repeat `httpRound` with `loopIO` and call [`netServeTls`](EFFECTS.md#tls)`(server.listener.clone, certificate, key)` now and then. Open connections stay. After an error, the server goes on with the old certificate.
-- This works in LLVM output, in a JAR and with `tautic run`. [Effects](EFFECTS.md) explains where LLVM output on Windows keeps the key.
+- This works in native programs and with `tautic run`. [Effects](EFFECTS.md) explains where LLVM output on Windows keeps the key.
 
 `HttpClient` sends requests:
 
@@ -393,7 +393,7 @@ Without TLS, others can read the data on its way, so use that only on the same c
 
 ### SQLite
 
-`Sqlite` keeps a database in a file, without a server. It [calls the C library](C_FUNCTIONS.md) SQLite, which must be installed: `tautic run` and JARs need the library, and LLVM output its development files, such as the package `libsqlite3-dev`. Import `Sql` for the types.
+`Sqlite` keeps a database in a file, without a server. It [calls the C library](C_FUNCTIONS.md) SQLite, which must be installed: `tautic run` needs the library, and native programs its development files, such as the package `libsqlite3-dev`. Import `Sql` for the types.
 
 ```scala
 def note(own db: SqliteHandle, own text: String): AppIO[Unit] = {
@@ -447,8 +447,8 @@ partial def count(words: List[String], seen: Dict[BigInt]): Dict[BigInt] = {
 - `dictAlter(d, key, change)` can also add or remove the key and give a result: `change` gets the old value or None, and returns the new one or None with the result. `dictTake` removes a value and returns it.
 - `arrayFold` and `dictFold` go through all elements and keep the collection. LLVM output copies only what a function written in the call keeps of an element.
 - `arraySort(a, (x: A, y: A) => ...)` takes a function that says whether `x` comes before `y`. Equal elements keep their order.
-- With `tautic run`, C output and WebAssembly, every access takes time in proportion to the size.
-- [Bytes](../stdlib/Bytes.taut) are also defined with a list, and stored next to each other in LLVM output and in JARs.
+- With `tautic run` and WebAssembly, every access takes time in proportion to the size.
+- [Bytes](../stdlib/Bytes.taut) are also defined with a list, and stored next to each other in LLVM output.
 - LLVM output rejects code that uses the constructors or fields of these types.
 
 ## Floating point
@@ -473,4 +473,4 @@ def half(n: BigInt): Float64 = { floatOf(n) / 2.0 }
 
 Legacy `Csv` handles simple delimiters. `CsvTable`, `Json`, `Config` and the query strings and forms of `Web` read a text of any size that fits in memory. `parseCsvBounded(n, s)` reads at most `n` blocks of 64 characters, and unread input is an error. `parseConfigBounded` and `parseQueryStringBounded` limit the number of separators.
 
-`tautic run` interprets the program and stops at an evaluation limit. In the single-shop 5,000-row test it reached that limit, and the JVM build completed. For large inputs, compile with `--backend llvm` or `--backend jvm`.
+`tautic run` interprets the program and stops at an evaluation limit. In the single-shop 5,000-row test it reached that limit, and the compiled program completed. Compile a program for large inputs.

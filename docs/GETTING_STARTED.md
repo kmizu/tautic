@@ -2,7 +2,7 @@
 
 > **New to Tautic?** Start with the [Beginner's Tour (Your First 15 Minutes)](TUTORIAL.md) to run `examples/BeginnerTour.taut`, write `@ground` contracts and `machine` state systems, and serve a live HTTP API before diving into the full reference below.
 
-**Tautic** is a dependently-typed program verifier using whitespace-insensitive **Scala 3 brace syntax**. You write functional programs, prove properties checked by a small **Trusted Kernel**, and compile them to a **native executable**, a **JAR** or **WebAssembly** with zero proof overhead at runtime.
+**Tautic** is a dependently-typed program verifier using whitespace-insensitive **Scala 3 brace syntax**. You write functional programs, prove properties checked by a small **Trusted Kernel**, and compile them to a **native executable** or **WebAssembly** with zero proof overhead at runtime.
 
 Basic familiarity with Scala, TypeScript, Rust, or Haskell is enough to get started.
 
@@ -34,7 +34,7 @@ tautic run
 | Uninstall on Windows | Delete `%USERPROFILE%\.tautic` and its `bin` entry in the user PATH |
 | Use Scoop | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
 
-Files go to `~/.tautic`, and its `bin` directory is added to PATH. The installer checks the SHA-256 digest of the download. Packages exist for Linux (x64, arm64, glibc), macOS (Apple silicon, Intel) and Windows (x64). On other systems, such as Alpine Linux, install JDK 25 and use `tautic-cli` from the [releases page](https://github.com/kmizu/tautic/releases). `tautic doctor` checks an installation. Native executables also need a C compiler: `tautic toolchain install` downloads one (about 100 MB, from version 0.1.10).
+Files go to `~/.tautic`, and its `bin` directory is added to PATH. The installer checks the SHA-256 digest of the download. Packages exist for Linux (x64, arm64, glibc), macOS (Apple silicon, Intel) and Windows (x64). On other systems, such as Alpine Linux, install JDK 25 and use `tautic-cli` from the [releases page](https://github.com/kmizu/tautic/releases). `tautic doctor` checks an installation. Native executables also need the compiler clang: `tautic toolchain install` downloads one (about 100 MB, from version 0.1.10).
 
 ### Build from source
 

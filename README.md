@@ -29,7 +29,7 @@ Replace `funded: 0z <= balance` with `enough: amount <= balance`, and the proof 
 ## Why Tautic
 
 - **Proofs you can trust.** A small kernel checks every proof again. The standard library uses no axioms, except in the optional modules for classical logic.
-- **Programs you can ship.** Compile to a native executable, a JAR or WebAssembly. Proofs are erased and cost nothing at run time.
+- **Programs you can ship.** Compile to a native executable or WebAssembly. Proofs are erased and cost nothing at run time.
 - **Tools you expect.** Extensions for VS Code and Zed, a debugger, a formatter, a test runner and a browser playground.
 - **Made for AI agents, too.** An MCP server and plugins for Claude Code, Codex and Antigravity give short, structured answers. The kernel rejects a wrong proof, whoever wrote it.
 

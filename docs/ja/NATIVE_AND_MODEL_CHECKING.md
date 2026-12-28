@@ -12,30 +12,19 @@ Tautic は「既存の言語に後から外部検証ツールを継ぎ足す」�
 # LLVM でネイティブの実行ファイルを作る
 ./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --strict
 
-# 外部依存ゼロのスタンドアロン C11 ソース（build/app.c）を出力
-./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --backend c --strict
-
-# C を経由し、GC を使う実行ファイルを作る（clang / gcc / cc / zig cc が必要）
-./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app --backend native --strict
-
-# JDK 25 向けスタンドアロン実行可能 JAR へ直接コンパイル
-./bin/tautic compile examples/BatteriesIncludedApp.taut -o build/app.jar --backend jvm --strict
-java -jar build/app.jar --label=demo
+# WebAssembly と、それを読み込む ES モジュールを作る
+./bin/tautic compile examples/HelloApp.taut -o build/hello --backend wasm --strict
 ```
 
-`--backend` を省くと、clang 15 以降があれば LLVM で出力します。なければ、ほかの C コンパイラがあるときは C、ないときは JAR になります。どれを選んだかは `[COMPILED] backend=...` の行に出ます。
+ネイティブの出力には clang 15 以降と[所有権の検査](OWNERSHIP.md)が必要です。検査に通らないときは、示された箇所を直してください。`tautic run` と WebAssembly には、この検査は要りません。
 
-LLVM 出力には[所有権の検査](OWNERSHIP.md)が必要です。検査に通らないときは、示された箇所を直すか、検査の要らない `--backend native` か `--backend jvm` を使ってください。
+`tautic toolchain install` は、コンパイラを `~/.tautic/toolchain`（`TAUTIC_HOME` を指定した場合はその中）にダウンロードします。Visual Studio、Xcode、パッケージマネージャーは要りません。中身は clang 22 と C ライブラリを含む [Zig](https://ziglang.org) 0.17.1 で、ダウンロードは約 100 MB、展開後は約 410 MB です。SHA-256 は決まった値と照合します。インストールすると PATH にあるコンパイラより優先して使います。`tautic toolchain remove` で削除できます。
 
-`tautic toolchain install` は、`native` と `llvm` に使うコンパイラを `~/.tautic/toolchain`（`TAUTIC_HOME` を指定した場合はその中）にダウンロードします。Visual Studio、Xcode、パッケージマネージャーは要りません。中身は clang 22 と C ライブラリを含む [Zig](https://ziglang.org) 0.17.1 で、ダウンロードは約 100 MB、展開後は約 410 MB です。SHA-256 は決まった値と照合します。インストールすると PATH にあるコンパイラより優先して使います。`tautic toolchain remove` で削除できます。
+ネイティブのプログラムは `AppIO` と `Effect.taut` の `Eff` を実行します。`print` は改行せずに出力をフラッシュします。未処理の `Fail` は標準エラーに出力し、終了コード 1 を返します。
 
-JVM 版と C 版はともに `AppIO` と `Effect.taut` の `Eff` を実行します。`print` は改行せずに出力をフラッシュします。未処理の `Fail` は標準エラーに出力し、終了コード 1 を返します。JAR には Scala ランタイムが含まれます。
+インタープリタ、ネイティブ、WebAssembly は `BigInt` を任意精度で計算します。除算はゼロ方向に丸め、`%` は被除数の符号、`bigIntMod` は非負の剰余を使います。除数がゼロならいずれも 0 を返します。
 
-インタープリタ、JVM、C は `BigInt` を任意精度で計算します。C では符号付き 64 ビットに収まる値を直接保持し、範囲を超えたときに十進の多倍長演算に切り替えます。除算はゼロ方向に丸め、`%` は被除数の符号、`bigIntMod` は非負の剰余を使います。除数がゼロならいずれも 0 を返します。
-
-文字列の長さ・検索・切り出しは Unicode コードポイント単位です。`strLen("あ😀")` は 2、`strIndexOf("あ😀x", "x")` は 2、`strSlice("あ😀x", 1z, 2z)` は `"😀"` です。切り出しは終端を含まず、境界を文字列内に収めます。結合文字は個別に数えます。`strCodeAt(s, i)` は `i` 番目のコードポイントを返し、`i` が文字列の外なら -1 を返します。`strFromCode(n)` はコードポイント1つの文字列を返し、`n` が文字を表さない値（サロゲートを含む）なら `""` を返します。Cの出力（`--backend c`）は U+0000 を文字列に入れられないため、作ろうとするとメッセージを出して止まります。旧 JVM 版で UTF-16 の添字を保存していた場合は再計算してください。`strIsBigInt` と `strToBigInt` は前後の U+0020 以下を除き、任意の正負記号と ASCII の十進数字を扱います。変換できない場合はそれぞれ `false` と `0z` を返します。
-
-C 版は NUL を含まない UTF-8 テキストを対象とします。Windows の C 版のパスと引数にはシステムの文字コードの制約が残ります。メモリの回収箇所と測定結果は[ロードマップ](../../ROADMAP.md)を参照してください。
+文字列の長さ・検索・切り出しは Unicode コードポイント単位です。`strLen("あ😀")` は 2、`strIndexOf("あ😀x", "x")` は 2、`strSlice("あ😀x", 1z, 2z)` は `"😀"` です。切り出しは終端を含まず、境界を文字列内に収めます。結合文字は個別に数えます。`strCodeAt(s, i)` は `i` 番目のコードポイントを返し、`i` が文字列の外なら -1 を返します。`strFromCode(n)` はコードポイント1つの文字列を返し、`n` が文字を表さない値（サロゲートを含む）なら `""` を返します。`strIsBigInt` と `strToBigInt` は前後の U+0020 以下を除き、任意の正負記号と ASCII の十進数字を扱います。変換できない場合はそれぞれ `false` と `0z` を返します。
 
 ---
 
@@ -53,12 +42,12 @@ C 版は NUL を含まない UTF-8 テキストを対象とします。Windows �
 - 最後に使われる変数は、値を手放します。そのため `s ++ t` は `s` をその場で伸ばし、`x.clone` は何も複製しません。注釈は不要で、まだ使われる値が変わることはありません。
 - `x :: f(rest)` のように、構築子の中で自分を呼ぶ関数はループになります。リストの `map`、`filter`、`++` はスタックを使いません。`--debug` を付けたビルドでは再帰のままです。
 - `String` の `clone` は文字列を共有します。`strSlice` や `strSplitOnce` が返す長い部分も、自身の 2 倍を超えるメモリを残すことにならない限り共有します。
-- 文字列に NUL を含められます。そのほかの結果、副作用、引数、再帰の深さは C 出力と同じです。
+- 文字列に NUL を含められます。
 
-| プログラム | LLVM | C 出力 | JAR |
-| --- | ---: | ---: | ---: |
-| 1 万要素のリストの作成、変換、合計を 200 回 | 0.06 秒、13 MB | 1.26 秒、740 MB | 0.62 秒、185 MB |
-| 30 万回の木への挿入、300 万回のループ、2000! | 0.32 秒、35 MB | 5.3 GB で異常終了 | 2.28 秒、608 MB |
+| プログラム | 時間とメモリ |
+| --- | ---: |
+| 1 万要素のリストの作成、変換、合計を 200 回 | 0.06 秒、13 MB |
+| 30 万回の木への挿入、300 万回のループ、2000! | 0.32 秒、35 MB |
 
 4 コアの Linux コンテナで、起動時間を含めて 3 回測った中央値です。
 
@@ -69,7 +58,7 @@ C 版は NUL を含まない UTF-8 テキストを対象とします。Windows �
 ### デバッグ情報
 
 ```bash
-./bin/tautic compile src/Main.taut --backend llvm --debug -o build/app
+./bin/tautic compile src/Main.taut --debug -o build/app
 lldb build/app -o "command script import editors/lldb/tautic_lldb.py" -o "b Main.taut:12" -o run
 ```
 
@@ -89,9 +78,9 @@ lldb build/app -o "command script import editors/lldb/tautic_lldb.py" -o "b Main
 
 ### 再帰の深さと大きな値
 
-`run`、ネイティブバイナリ、JAR は、プログラムのメインスレッドを 1 GiB のスタックを予約して実行します。末尾再帰でない通常の再帰でも 10 万要素を処理できます。実際に割り当てられるのは使った分だけで、ネイティブバイナリはこの大きさを確保できなければ小さなスタックを試します。並列処理の子タスクのスタックは既定の大きさのままです。生成した C を POSIX 上で直接ビルドするときは `-pthread` を指定してください。
+`run` とネイティブバイナリは、プログラムのメインスレッドを 1 GiB のスタックを予約して実行します。末尾再帰でない通常の再帰でも 10 万要素を処理できます。実際に割り当てられるのは使った分だけで、ネイティブバイナリはこの大きさを確保できなければ小さなスタックを試します。並列処理の子タスクのスタックは既定の大きさのままです。
 
-LLVM 出力以外では、`Nat` を実行時にも一進数で表します。大きな数には `BigInt` を使ってください。`Nat` の 10 万は、10 万個の値の連なりになります。
+`run` と WebAssembly では、`Nat` を実行時にも一進数で表します。大きな数には `BigInt` を使ってください。`Nat` の 10 万は、10 万個の値の連なりになります。
 
 ## 2. 内蔵 BFS 有界モデル検査器（`#model_check`）
 

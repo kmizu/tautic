@@ -26,7 +26,7 @@ Run `tautic` without arguments to list all commands. Besides those on this page,
 
 ### Check an installation
 
-Run `tautic doctor` to see the Tautic version, running Java version and location, the checked Prelude path and the detected C compiler. Use `tautic doctor --json` for automation. A missing compiler only fails the command with `--native`. The compiler probe checks `--version`, so use a native build to test linking. An invalid explicit `--stdlib` or `TAUTIC_STDLIB` is reported even when a fallback library exists.
+Run `tautic doctor` to see the Tautic version, running Java version and location, the checked Prelude path and the detected clang. Use `tautic doctor --json` for automation. A missing compiler only fails the command with `--native`. The compiler probe checks `--version`, so use a native build to test linking. An invalid explicit `--stdlib` or `TAUTIC_STDLIB` is reported even when a fallback library exists.
 
 In VS Code, **Tautic: Check Installation** runs the same check with the extension's launcher and displays the result in **Tautic Doctor**.
 
@@ -40,14 +40,13 @@ cd my-verified-app
 tautic run -- Alice
 tautic test
 tautic build
-tautic compile --backend jvm
-java -jar dist/Main.jar Alice
+./dist/Main Alice
 ```
 
 This creates:
 - `tautic.toml` — declarative project manifest
 - `src/Main.taut` — verified starter module using `MachineInt` (`Int32`) and `requires`/`ensures`
-- `.github/workflows/tautic.yml` installs the Tautic version that created the project, runs the checks and scenarios, and archives SARIF and the compiled JAR as Actions artifacts. Update its source paths if you move the entry point.
+- `.github/workflows/tautic.yml` installs the Tautic version that created the project, runs the checks and scenarios, and archives SARIF and the compiled program as Actions artifacts. Update its source paths if you move the entry point.
 
 The starter proves the single output line `Alice: 5000` in `receiptForAlice`. Without arguments it prints `Total: 5000`.
 

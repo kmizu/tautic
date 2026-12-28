@@ -20,7 +20,6 @@ jobs:
     timeout-minutes: 60
     env:
       TAUTIC_REQUIRE_NATIVE: "true"
-      TAUTIC_UBSAN_CC: gcc
       TAUTIC_SANITIZE: "true"
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +34,7 @@ jobs:
         run: |
           echo "SBT_OPTS=-Dsbt.override.build.repos=true -Dsbt.repository.config=$PWD/release/repositories" >> "$GITHUB_ENV"
       - uses: sbt/setup-sbt@v1
-      - name: Run tests including LLVM, native C and standalone JAR parity
+      - name: Run tests including the parity of LLVM and WebAssembly output
         if: matrix.check == 'tests'
         run: sbt -batch test
       - name: Check the entire project without unexpected axioms

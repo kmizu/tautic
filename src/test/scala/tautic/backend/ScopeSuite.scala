@@ -81,7 +81,7 @@ class ScopeSuite extends FunSuite {
       val commands = StandaloneBackends.all
         .map { b =>
           val exe = NativeCompiler.compile(source, paths, dir.resolve("pair"), b).fold(e => fail(e), identity).outputPath
-          if (b == CompileBackend.Jvm) List("java", "-jar", exe.toString) else List(exe.toString)
+          List(exe.toString)
         }
       def verify(a: String, b: String, expected: Option[String]): Unit = {
         val argv = List(a,b)

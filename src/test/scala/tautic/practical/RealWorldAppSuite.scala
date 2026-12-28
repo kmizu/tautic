@@ -2,10 +2,11 @@ package tautic.practical
 
 import java.net.URI
 import java.net.http.{HttpClient, HttpRequest, HttpResponse}
-import java.nio.file.{Files, Paths}
+import java.nio.file.Paths
 import munit.FunSuite
+import tautic.backend.{LlvmCompiler, StandaloneBackends}
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, Scala3Emitter}
+import tautic.extract.{Erased, Erasure}
 import tautic.runtime.WebServer
 import tautic.tooling.ProjectTooling
 
@@ -40,8 +41,8 @@ class RealWorldAppSuite extends FunSuite {
     }
   }
 
-  test("new StrPrimOps (strIndexOf, strReplace, strTrim, strStartsWith, strEqRefl) extract and run on Scala 3 JVM") {
-    val env = checkOk(
+  test("new StrPrimOps (strIndexOf, strReplace, strTrim, strStartsWith, strEqRefl) compile and run") {
+    val program =
       """object StrPrimTest {
         |  import Prelude.*
         |  import String.*
@@ -58,52 +59,15 @@ class RealWorldAppSuite extends FunSuite {
         |  property indexOfMissing: strIndexOf("tautic-web", "xyz") === -1z = by { refl }
         |  property startsWithSpec: strStartsWith("/api/tasks", "/api/") === true = by { refl }
         |  property eqReflSpec(s: String): (s == s) === true = by { refl }
+        |  def main: String = {
+        |    s"${sanitize("  hello foo ")}|${findSlash("alpha/beta")}|${if (hasApi("/api/v1")) "yes" else "no"}|${htmlEscape("<a>")}"
+        |  }
         |}
+        |
         |""".stripMargin
-    )
-
-    val extracted = Erasure
-      .extract(env, Erasure.ExtractionOptions("ExtractedStrPrim", requireAxiomFree = true, requireTotal = true))
-      .fold(err => fail(err), identity)
-    val scalaCode = Scala3Emitter.emit(extracted)
-
-
-    val driver =
-      s"""$scalaCode
-         |
-         |object StrPrimRunner {
-         |  import ExtractedStrPrim.*
-         |  def main(args: Array[String]): scala.Unit = {
-         |    val s1 = sanitize("  hello foo ")
-         |    val idx = findSlash("alpha/beta")
-         |    val sw = hasApi("/api/v1") match {
-         |      case Bool.True  => "yes"
-         |      case Bool.False => "no"
-         |    }
-         |    val esc = htmlEscape("<a>")
-         |    println(s"$$s1|$$idx|$$sw|$$esc")
-         |  }
-         |}
-         |""".stripMargin
-
-    val tmpDir = Files.createTempDirectory("tautic-str-prim")
-    val srcFile = tmpDir.resolve("ExtractedStrPrim.scala")
-    val outClasses = tmpDir.resolve("classes")
-    Files.createDirectories(outClasses)
-    Files.writeString(srcFile, driver)
-
-    val cp = System.getProperty("java.class.path")
-    val cProc = new ProcessBuilder("java", "-cp", cp, "dotty.tools.dotc.Main", "-classpath", cp, "-d", outClasses.toString, srcFile.toString)
-      .redirectErrorStream(true)
-      .start()
-    val cOut = new String(cProc.getInputStream.readAllBytes())
-    assertEquals(cProc.waitFor(), 0, s"Extracted Scala 3 failed to compile:\n$cOut")
-
-    val runCp = s"${outClasses.toString}${java.io.File.pathSeparator}$cp"
-    val rProc = new ProcessBuilder("java", "-cp", runCp, "StrPrimRunner").redirectErrorStream(true).start()
-    val rOut = new String(rProc.getInputStream.readAllBytes()).trim
-    assertEquals(rProc.waitFor(), 0, s"JVM run failed:\n$rOut")
-    assertEquals(rOut, "hello bar|5|yes|&lt;a&gt;")
+    checkOk(program)
+    assume(LlvmCompiler.clang.isRight, "requires clang")
+    assertEquals(StandaloneBackends.output(program, List(Paths.get("stdlib").toAbsolutePath)), "hello bar|5|yes|&lt;a&gt;")
   }
 
   test("ergonomic syntax: pipeline |>, match guards (if), and val (a, b) = pair") {
@@ -242,7 +206,7 @@ class RealWorldAppSuite extends FunSuite {
     val extracted = Erasure
       .extract(env, Erasure.ExtractionOptions("ExtractedTaskTracker", requireAxiomFree = true, requireTotal = true))
       .fold(err => fail(err), identity)
-    val code = Scala3Emitter.emit(extracted)
+    val code = Erased.text(extracted)
     assert(!code.contains("alwaysConservesTaskCounts"), "LTL proof alwaysConservesTaskCounts must erase to 0 bytes")
     assert(!code.contains("TrackerInv"), "Prop predicate TrackerInv must erase to 0 bytes")
   }

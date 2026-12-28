@@ -4,7 +4,7 @@ import java.nio.file.{Files, Paths}
 import scala.collection.mutable
 import munit.FunSuite
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, Scala3Emitter}
+import tautic.extract.{Erased, Erasure}
 import tautic.kernel.{NbE, Term, Value}
 import tautic.runtime.{Runner, RuntimeHost}
 import tautic.tooling.ProjectTooling
@@ -103,14 +103,12 @@ class EffectsSuite extends FunSuite {
       .extract(env, Erasure.ExtractionOptions(moduleName = "ExtractedEffects", requireAxiomFree = true, requireTotal = true))
       .fold(err => fail(err), identity)
 
-    val scalaCode = Scala3Emitter.emit(extracted)
+    val code = Erased.text(extracted)
 
-    for ((lang, code) <- scala.List("Scala 3" -> scalaCode, "C" -> tautic.backend.CNativeEmitter.emit(extracted))) {
-      assert(!code.contains("HasEff"), s"$lang must erase HasEff Prop")
-      assert(!code.contains("SubRow"), s"$lang must erase SubRow Prop")
-      assert(!code.contains("saveAndLoadRoundTripVerified"), s"$lang must erase verified properties")
-    }
-    assert(scalaCode.contains("def saveAndLoadReport"))
+    assert(!code.contains("HasEff"), "must erase HasEff Prop")
+    assert(!code.contains("SubRow"), "must erase SubRow Prop")
+    assert(!code.contains("saveAndLoadRoundTripVerified"), "must erase verified properties")
+    assert(Erased.names(extracted).contains("saveAndLoadReport"))
   }
 
   test("simulating twice as many prints costs roughly twice the evaluation steps") {

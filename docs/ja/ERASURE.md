@@ -30,7 +30,7 @@ tautic compile examples/BeginnerTour.taut -o build/tour --strict
 ./build/tour
 ```
 
-ネイティブの実行ファイルができます。`--backend` で WebAssembly、JAR、C も選べます。選び方は[直接コンパイル](NATIVE_AND_MODEL_CHECKING.md)、既存のライブラリの利用は [C の関数の呼び出し](C_FUNCTIONS.md)を参照してください。
+ネイティブの実行ファイルができます。`--backend wasm` を付けると WebAssembly になります。詳しくは[直接コンパイル](NATIVE_AND_MODEL_CHECKING.md)、既存のライブラリの利用は [C の関数の呼び出し](C_FUNCTIONS.md)を参照してください。
 
 - `--strict` は、読み込んだファイルも含めて `sorry` か `axiom` が使われていれば止まります。
 - `--total` は、`partial def` があるときも止まります。

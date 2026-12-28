@@ -16,7 +16,7 @@ object Sqlite {
   // =========================================================================
   // Databases in a file, with the C library SQLite
   //
-  // `tautic run` and JARs need the library, and LLVM output also its development files, such as the
+  // `tautic run` needs the library, and compiled programs also its development files, such as the
   // package libsqlite3-dev. The declarations follow sqlite3.h.
   // =========================================================================
 

@@ -36,7 +36,7 @@ tautic check examples/VerifiedSort.taut --strict
 
 | サンプル | 内容 |
 | --- | --- |
-| [HelloApp](../../examples/HelloApp.taut)、[BatteriesIncludedApp](../../examples/BatteriesIncludedApp.taut) | ネイティブ実行ファイルや JAR にできるプログラム |
+| [HelloApp](../../examples/HelloApp.taut)、[BatteriesIncludedApp](../../examples/BatteriesIncludedApp.taut) | ネイティブ実行ファイルにできるプログラム |
 | [SalesReport](../../examples/SalesReport.taut)、[StockCheck](../../examples/StockCheck.taut) | [標準ライブラリ](DATA_LIBRARY.md)によるデータ処理とシナリオテスト |
 | [SqliteNotes](../../examples/SqliteNotes.taut) | [C のライブラリ](C_FUNCTIONS.md) SQLite によるデータベース |
 | [NoteServer](../../examples/NoteServer.taut) | ネイティブの実行ファイルになる [HTTP サーバー](DATA_LIBRARY.md#http-のサーバーとクライアント) |

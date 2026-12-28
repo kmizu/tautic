@@ -313,7 +313,7 @@ object ProjectTooling {
         |      - name: Run the scenarios
         |        run: tautic test
         |      - name: Package verified application
-        |        run: tautic compile src/Main.taut --strict --backend jvm -o dist/Main.jar
+        |        run: tautic compile src/Main.taut --strict -o dist/Main
         |      - name: Upload SARIF report
         |        if: always() && hashFiles('tautic.sarif') != ''
         |        uses: actions/upload-artifact@v4
@@ -321,7 +321,7 @@ object ProjectTooling {
         |          name: verification
         |          path: |
         |            tautic.sarif
-        |            dist/Main.jar
+        |            dist/Main
         |""".stripMargin.replace("@version@", tautic.Main.Version)
 
     Files.writeString(manifestPath, tomlContent, java.nio.file.StandardOpenOption.CREATE_NEW)

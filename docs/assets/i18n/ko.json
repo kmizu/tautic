@@ -45,7 +45,7 @@
     "trackBeginnerTitle": "01 입문 투어(15분)",
     "trackBeginnerDesc": "함수, 레코드, = verify로 검증하는 성질, @ground 계약, HTTP로 동작하는 PiggyBank 상태 기계를 작성합니다.",
     "trackEffectsWebTitle": "18 네이티브 컴파일, 모델 검사, SInt16/32/64",
-    "trackEffectsWebDesc": "tautic compile로 바로 컴파일(C11 / JDK 25 JAR), 내장 BFS #model_check, 고정 크기 정수, Math/Set/Csv/Cli.",
+    "trackEffectsWebDesc": "tautic compile로 바로 컴파일(네이티브 / WebAssembly), 내장 BFS #model_check, 고정 크기 정수, Math/Set/Csv/Cli.",
     "trackAiTitle": "15 AI 네이티브 검증",
     "trackAiDesc": "반례 탐색기(E090), #refute로 공허한 명세 확인, tautic synth --write, serve-machine, JSON-RPC.",
     "homeQuickStartTitle": "빠른 시작",

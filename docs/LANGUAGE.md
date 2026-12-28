@@ -211,7 +211,7 @@ property sameLists(left: Type, right: Type, same: left === right): List[left] ==
 - Traits work the same way. A `given` for `Monoid[List[A]]` also joins lists of types.
 - `enum`, `case class` and `trait` live in the lowest universe that holds their fields. Write `: Type1` to state it.
 
-`List^1[BigInt]` and `List[BigInt]` are different types. A function such as `f[A, B](xs: List[A], y: B)` therefore cannot take a `List[BigInt]` together with a type for `y`. An axiom holds only in the universe where it was declared. JVM output does not support functions whose later argument types depend on a type argument that is not in brackets. See [Universes.taut](../examples/Universes.taut).
+`List^1[BigInt]` and `List[BigInt]` are different types. A function such as `f[A, B](xs: List[A], y: B)` therefore cannot take a `List[BigInt]` together with a type for `y`. An axiom holds only in the universe where it was declared. See [Universes.taut](../examples/Universes.taut).
 
 ### Recursive Functions (`def`) & Properties (`property` / `spec`)
 - Implicit type parameters `[A, B]` are inferred automatically at call sites.

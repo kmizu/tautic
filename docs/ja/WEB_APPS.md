@@ -100,13 +100,11 @@ Tautic なしで動くサーバーを作るには、同じ `handle` 関数を [H
 .\bin\tautic.cmd check examples/VerifiedBookingApp.taut --strict --total
 $commands = 'hold:1:1','hold:2:2','confirm:1:3','confirm:1:3','cancel:1:4','confirm:1:3','snapshot'
 .\bin\tautic.cmd run examples/VerifiedBookingApp.taut --strict -- @commands
-.\bin\tautic.cmd compile examples/VerifiedBookingApp.taut --backend native --strict -o target/booking
+.\bin\tautic.cmd compile examples/VerifiedBookingApp.taut --strict -o target/booking
 .\target\booking.exe @commands
-.\bin\tautic.cmd compile examples/VerifiedBookingApp.taut --backend jvm --strict -o target/booking.jar
-java -jar target/booking.jar @commands
 ```
 
-各操作の出力は HTTP ステータス、応答本文、現在の集計と今回のイベントの 3 列で、タブ区切りです。最後の `snapshot` は集計、全予約の更新履歴、記録済み応答を含む JSON を 1 行出力します。同じ予約 ID の更新は新しいものが先頭です。ビルドした実行ファイルは単体で、JAR は Java 25 のある環境で起動できます。[コンパイラの準備](NATIVE_AND_MODEL_CHECKING.md)
+各操作の出力は HTTP ステータス、応答本文、現在の集計と今回のイベントの 3 列で、タブ区切りです。最後の `snapshot` は集計、全予約の更新履歴、記録済み応答を含む JSON を 1 行出力します。同じ予約 ID の更新は新しいものが先頭です。ビルドした実行ファイルは単体で起動できます。[コンパイラの準備](NATIVE_AND_MODEL_CHECKING.md)
 
 | 操作 | ステータス | 応答に含む残高 | 現在の残高 | 今回のイベント |
 | --- | ---: | ---: | ---: | --- |

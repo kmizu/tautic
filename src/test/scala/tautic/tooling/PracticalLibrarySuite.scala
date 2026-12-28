@@ -3,7 +3,7 @@ package tautic.tooling
 import java.nio.file.{Files, Paths}
 import java.nio.charset.StandardCharsets.UTF_8
 import munit.FunSuite
-import tautic.backend.{CompileBackend, NativeCompiler}
+import tautic.backend.{LlvmCompiler, NativeCompiler}
 import tautic.runtime.{Runner, RuntimeHost}
 import tautic.elab.{ElabEnv, Elaborator}
 
@@ -42,13 +42,14 @@ class PracticalLibrarySuite extends FunSuite {
   }
 
   test("standalone sales report aggregates 5000 records and preserves exact amounts") {
+    assume(LlvmCompiler.clang.isRight, "requires clang")
     val dir = Files.createTempDirectory("tautic sales ")
     try {
-      val jar = NativeCompiler.compile(report, paths, dir.resolve("sales.jar"), CompileBackend.Jvm,
+      val app = NativeCompiler.compile(report, paths, dir.resolve("sales"),
         strict = true, total = true).fold(e => fail(e), identity).outputPath
       Files.writeString(dir.resolve("report.conf"), "since=2024-02-29")
       Files.writeString(dir.resolve("sales.csv"), "date,shop,amount\n" + "2024-03-01,store,1.20\n" * 5000)
-      val proc = new ProcessBuilder("java", "-jar", jar.toAbsolutePath.toString)
+      val proc = new ProcessBuilder(app.toAbsolutePath.toString)
         .directory(dir.toFile).redirectErrorStream(true).start()
       val output = new String(proc.getInputStream.readAllBytes(), UTF_8).trim
       assertEquals(proc.waitFor(), 0, output.take(500))

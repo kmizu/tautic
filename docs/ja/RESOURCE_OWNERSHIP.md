@@ -115,8 +115,6 @@ AccessCheck.Conflict(Claim.Own("a.txt"), Claim.Own("a.txt"))
 sbt "testOnly tautic.backend.ResourceOwnershipSuite"
 .\bin\tautic.cmd check examples\MultiOwnership.taut --strict --total
 .\bin\tautic.cmd check examples\OwnedFiles.taut --strict --total
-.\bin\tautic.cmd compile examples\OwnedFiles.taut --backend c --strict -o target\owned.c
-wsl -d Ubuntu -- python3 scripts/check_resources.py target/owned.c
 ~~~
 
-[回帰テスト](../../src/test/scala/tautic/backend/ResourceOwnershipSuite.scala) は一時ディレクトリを使う。例を直接実行すると、作業ディレクトリの `input.txt` を読み、`a.txt` と `b.txt` を置き換える。[Linux の並行書き込み試験](../../scripts/check_resources.py) は生成した C の公開直前にバリアを挿入し、両方の子が書き終えない限り先へ進めないようにする。
+[回帰テスト](../../src/test/scala/tautic/backend/ResourceOwnershipSuite.scala) は一時ディレクトリを使う。例を直接実行すると、作業ディレクトリの `input.txt` を読み、`a.txt` と `b.txt` を置き換える。

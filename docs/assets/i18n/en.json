@@ -45,7 +45,7 @@
     "trackBeginnerTitle": "01 Beginner's Tour (15 min)",
     "trackBeginnerDesc": "Write functions, records, = verify properties, @ground contracts, and a live HTTP PiggyBank machine.",
     "trackEffectsWebTitle": "18 Native Compile, Model Checking & SInt16/32/64",
-    "trackEffectsWebDesc": "Direct tautic compile (C11 / JDK 25 JAR), built-in BFS #model_check, sized integers, and Math/Set/Csv/Cli.",
+    "trackEffectsWebDesc": "Direct tautic compile (native / WebAssembly), built-in BFS #model_check, sized integers, and Math/Set/Csv/Cli.",
     "trackAiTitle": "15 AI-Native Verification",
     "trackAiDesc": "CounterexampleFinder (E090), #refute vacuity checks, tautic synth --write, serve-machine, and JSON-RPC.",
     "homeQuickStartTitle": "Quick Start",

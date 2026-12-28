@@ -105,10 +105,6 @@ class PackageSuite extends FunSuite {
 
   dir.test("compiled programs agree about names from packages") { d =>
     val file = main(app(d))
-    NativeCompiler.compile(file, stdlib, d.resolve("out"), CompileBackend.Jvm, true, true, false) match {
-      case Left(e) => fail(e)
-      case Right(r) => assertEquals(Process(Seq("java", "-jar", r.outputPath.toString)).!!.trim, printed)
-    }
     if (NativeCompiler.detect(List(List("clang"))).isDefined) {
       val r = NativeCompiler.compile(file, stdlib, d.resolve("native"), CompileBackend.Llvm, true, true, false).fold(fail(_), identity)
       assertEquals(Process(Seq(r.outputPath.toString)).!!.trim, printed)

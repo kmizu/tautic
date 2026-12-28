@@ -123,7 +123,7 @@ class PoolSuite extends FunSuite {
     try {
       for (backend <- StandaloneBackends.all) {
         val exe = NativeCompiler.compile(example, paths, dir.resolve("peak"), backend).fold(e => fail(e), identity).outputPath
-        val cmd = if (backend == CompileBackend.Jvm) List("java","-jar",exe.toString) else List(exe.toString)
+        val cmd = List(exe.toString)
         inputs.foreach((name,data) => Files.writeString(dir.resolve(name),data))
         for (ok <- List(true, false)) {
           if (!ok) Files.delete(dir.resolve("api.log.1"))

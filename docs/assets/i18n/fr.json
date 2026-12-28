@@ -45,7 +45,7 @@
     "trackBeginnerTitle": "01 Visite guidée (15 min)",
     "trackBeginnerDesc": "Écrivez des fonctions, des enregistrements, des propriétés avec = verify, des contrats @ground et une machine PiggyBank accessible par HTTP.",
     "trackEffectsWebTitle": "18 Compilation native, vérification de modèles et SInt16/32/64",
-    "trackEffectsWebDesc": "Compilation directe avec tautic compile (C11 / JAR JDK 25), #model_check BFS intégré, entiers de taille fixe et Math/Set/Csv/Cli.",
+    "trackEffectsWebDesc": "Compilation directe avec tautic compile (natif / WebAssembly), #model_check BFS intégré, entiers de taille fixe et Math/Set/Csv/Cli.",
     "trackAiTitle": "15 Vérification conçue pour l'IA",
     "trackAiDesc": "Recherche de contre-exemples (E090), détection des spécifications vides avec #refute, tautic synth --write, serve-machine et JSON-RPC.",
     "homeQuickStartTitle": "Démarrage rapide",

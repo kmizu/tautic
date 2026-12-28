@@ -2,7 +2,7 @@ package tautic.tooling
 
 import java.nio.file.Path
 import scala.util.control.NonFatal
-import tautic.backend.NativeCompiler
+import tautic.backend.LlvmCompiler
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.syntax.SurfaceModules
 import tautic.util.Json
@@ -24,7 +24,7 @@ object Doctor {
   }
 
   def inspect(paths: List[Path], configured: Option[Path], requireNative: Boolean): Report =
-    evaluate(paths, configured, requireNative, NativeCompiler.detectCCompiler())
+    evaluate(paths, configured, requireNative, LlvmCompiler.clang.toOption)
 
   private[tooling] def evaluate(paths: List[Path], configured: Option[Path], requireNative: Boolean,
                                compiler: Option[List[String]]): Report = {
@@ -50,7 +50,7 @@ object Doctor {
         }
     }
     val native = Check("native", compiler.isDefined, requireNative,
-      compiler.fold("No C compiler detected. Run `tautic toolchain install`, or install clang, gcc or zig.")(_.mkString(" ")))
+      compiler.fold("`tautic compile` needs clang 15 or later. Run `tautic toolchain install`, or install clang.")(_.mkString(" ")))
     Report(List(java, prelude, native))
   }
 }

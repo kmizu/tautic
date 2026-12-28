@@ -2,7 +2,7 @@
 
 > **Vous découvrez Tautic ?** Commencez par la [visite guidée (vos 15 premières minutes)](TUTORIAL.md) : vous y lancerez `examples/BeginnerTour.taut`, écrirez des contrats `@ground` et des machines à états avec `machine`, et mettrez en service une API HTTP. Revenez ensuite à ce guide plus complet.
 
-**Tautic** est un vérificateur de programmes à types dépendants qui utilise la **syntaxe à accolades de Scala 3**, indépendante de l'indentation. Vous écrivez des programmes fonctionnels, vous prouvez des propriétés contrôlées par un petit **noyau de confiance**, puis vous les compilez en **exécutable natif**, en **JAR** ou en **WebAssembly**. Les preuves sont effacées et n'entraînent aucun surcoût à l'exécution.
+**Tautic** est un vérificateur de programmes à types dépendants qui utilise la **syntaxe à accolades de Scala 3**, indépendante de l'indentation. Vous écrivez des programmes fonctionnels, vous prouvez des propriétés contrôlées par un petit **noyau de confiance**, puis vous les compilez en **exécutable natif** ou en **WebAssembly**. Les preuves sont effacées et n'entraînent aucun surcoût à l'exécution.
 
 Des bases en Scala, TypeScript, Rust ou Haskell suffisent pour commencer.
 
@@ -34,7 +34,7 @@ tautic run
 | Désinstaller sous Windows | Supprimez `%USERPROFILE%\.tautic` et retirez son dossier `bin` du PATH de l'utilisateur |
 | Utiliser Scoop | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
 
-Les fichiers sont placés dans `~/.tautic`, dont le répertoire `bin` est ajouté au PATH. Le programme d'installation vérifie le téléchargement avec SHA-256. Des paquets existent pour Linux (x64, arm64, glibc), macOS (Apple Silicon, Intel) et Windows (x64). Sur d'autres systèmes, comme Alpine Linux, installez JDK 25 et utilisez `tautic-cli` depuis la [page des versions](https://github.com/kmizu/tautic/releases). `tautic doctor` vérifie l'installation. Pour produire des exécutables natifs, il faut aussi un compilateur C : `tautic toolchain install` en télécharge un (environ 100 Mo, à partir de la version 0.1.10).
+Les fichiers sont placés dans `~/.tautic`, dont le répertoire `bin` est ajouté au PATH. Le programme d'installation vérifie le téléchargement avec SHA-256. Des paquets existent pour Linux (x64, arm64, glibc), macOS (Apple Silicon, Intel) et Windows (x64). Sur d'autres systèmes, comme Alpine Linux, installez JDK 25 et utilisez `tautic-cli` depuis la [page des versions](https://github.com/kmizu/tautic/releases). `tautic doctor` vérifie l'installation. Pour produire des exécutables natifs, il faut aussi le compilateur clang : `tautic toolchain install` le télécharge (environ 100 Mo, à partir de la version 0.1.10).
 
 ### Compiler à partir des sources
 

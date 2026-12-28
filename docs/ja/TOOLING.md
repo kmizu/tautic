@@ -34,14 +34,13 @@ cd my-verified-app
 tautic run -- Alice
 tautic test
 tautic build
-tautic compile --backend jvm
-java -jar dist/Main.jar Alice
+./dist/Main Alice
 ```
 
 以下のファイルが自動生成されます。
 - `tautic.toml` — プロジェクト設定マニフェスト
 - `src/Main.taut` — `MachineInt`（`Int32`）と `requires`/`ensures` を使った検証済みサンプル
-- `.github/workflows/tautic.yml` — プロジェクトを作った版の Tautic を入れ、検証とシナリオを実行し、検証結果の SARIF と生成した JAR を Actions の成果物に保存する。ソースの配置を変えた場合はワークフロー内のパスも更新する。
+- `.github/workflows/tautic.yml` — プロジェクトを作った版の Tautic を入れ、検証とシナリオを実行し、検証結果の SARIF と生成した実行ファイルを Actions の成果物に保存する。ソースの配置を変えた場合はワークフロー内のパスも更新する。
 
 ひな形の `receiptForAlice` は標準出力が `Alice: 5000` の 1 行になることを証明する。引数なしでは `Total: 5000` と表示する。
 
@@ -199,7 +198,7 @@ tautic fmt --stdin < A.taut # 整形結果を標準出力に書く
 
 ### インストールの確認
 
-`tautic doctor` は Tautic の版、実行中の Java の版と場所、検査した Prelude のパス、検出した C コンパイラを表示します。自動処理には `tautic doctor --json` を使えます。C コンパイラの未検出を失敗にするには `--native` を付けます。コンパイラの検出には `--version` を使うので、リンクまで確認するには実際にビルドしてください。`--stdlib` や `TAUTIC_STDLIB` の指定に誤りがあれば、ほかにライブラリが見つかっても報告します。
+`tautic doctor` は Tautic の版、実行中の Java の版と場所、検査した Prelude のパス、検出した clang を表示します。自動処理には `tautic doctor --json` を使えます。clang の未検出を失敗にするには `--native` を付けます。コンパイラの検出には `--version` を使うので、リンクまで確認するには実際にビルドしてください。`--stdlib` や `TAUTIC_STDLIB` の指定に誤りがあれば、ほかにライブラリが見つかっても報告します。
 
 VS Code の **Tautic: Check Installation** は拡張が使うランチャーで同じ診断を実行し、出力パネルの **Tautic Doctor** に結果を表示します。
 

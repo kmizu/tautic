@@ -219,19 +219,13 @@ class AiNativeLangSuite extends FunSuite {
       .extract(env, Erasure.ExtractionOptions(moduleName = "CounterMod", requireAxiomFree = true))
       .fold(err => fail(s"Extraction failed: $err"), identity)
 
-    val targets = List(
-      "Scala3" -> Scala3Emitter.emit(extracted),
-      "C" -> tautic.backend.CNativeEmitter.emit(extracted)
-    )
-    for ((targetName, code) <- targets) {
-      val lower = code.toLowerCase
-      assert(!lower.contains("boundedcounter_inv"), s"$targetName output must erase BoundedCounter_Inv")
-      assert(!lower.contains("boundedcounter_always_valid"), s"$targetName output must erase BoundedCounter_always_valid")
-      assert(!lower.contains("_preserves"), s"$targetName output must erase _preserves properties")
-      assert(lower.contains("boundedcounter_init"), s"$targetName output must emit BoundedCounter_init")
-      assert(lower.contains("boundedcounter_step"), s"$targetName output must emit BoundedCounter_step")
-      assert(lower.contains("boundedcounter_run"), s"$targetName output must emit BoundedCounter_run")
-    }
+    val lower = Erased.text(extracted).toLowerCase
+    assert(!lower.contains("boundedcounter_inv"), "must erase BoundedCounter_Inv")
+    assert(!lower.contains("boundedcounter_always_valid"), "must erase BoundedCounter_always_valid")
+    assert(!lower.contains("_preserves"), "must erase _preserves properties")
+    assert(lower.contains("boundedcounter_init"), "must emit BoundedCounter_init")
+    assert(lower.contains("boundedcounter_step"), "must emit BoundedCounter_step")
+    assert(lower.contains("boundedcounter_run"), "must emit BoundedCounter_run")
   }
 
   test("ProofSession RPC supports falsify, autoVerify, and diagnose") {

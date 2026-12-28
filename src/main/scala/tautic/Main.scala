@@ -150,7 +150,7 @@ object Main {
          |
          |Usage:
          |  tautic run [file.taut|project] [--strict] [--total] [-- args...]  Verify and execute a Tautic program (`main`) directly
-         |  tautic compile [file.taut|project] [--total] [-o out] [--backend auto|native|llvm|c|jvm|wasm] [--strict] [--debug]  Verify and compile to native, C11, JAR, or WebAssembly with an ES module
+         |  tautic compile [file.taut|project] [--total] [-o out] [--backend llvm|wasm] [--strict] [--debug]  Verify and compile to a native executable, or WebAssembly with an ES module
          |  tautic model-check <file.taut> [MachineName] [--mode always|reach|step --predicate name] [--depth 5 | --exhaustive] [--max-states 200] [--json]  Run built-in BFS bounded model checker on a verified `machine`
          |  tautic model-check <file.taut> [MachineName] [--reach NAME | --always NAME] [--depth 5] [--max-states 200] [--max-argument-tuples 8] [--json]  Check a `machine` within a bounded scope
          |  tautic model-check <file.taut> [MachineName] --replay <trace.json> [--json]  Replay a JSON array of trace steps
@@ -179,8 +179,8 @@ object Main {
          |  tautic guide [topic]                Print a short language guide written for AI agents
          |  tautic repl                         Start interactive multi-line human REPL
          |  tautic version                      Print Tautic version
-         |  tautic toolchain install|remove     Download or delete a C and LLVM compiler for native programs
-         |  tautic doctor [--native] [--json]    Check Java, Prelude and C compiler discovery
+         |  tautic toolchain install|remove     Download or delete a compiler for native programs
+         |  tautic doctor [--native] [--json]    Check Java, Prelude and clang discovery
          |
          |Global options:
          |  --stdlib <dir>                      Override standard library path (or set TAUTIC_STDLIB)
@@ -341,15 +341,11 @@ object Main {
         invalid(s"Unknown compile option '$arg'")
     }
     val outOpt = flagValue(args, "-o").orElse(flagValue(args, "--out"))
-    val backendStr = flagValue(args, "--backend").map(_.toLowerCase).getOrElse("auto")
+    val backendStr = flagValue(args, "--backend").map(_.toLowerCase).getOrElse("llvm")
     val backend = backendStr match {
-      case "native" => tautic.backend.CompileBackend.Native
-      case "c"      => tautic.backend.CompileBackend.C
-      case "jvm"    => tautic.backend.CompileBackend.Jvm
-      case "wasm"   => tautic.backend.CompileBackend.Wasm
-      case "llvm"   => tautic.backend.CompileBackend.Llvm
-      case "auto"   => tautic.backend.CompileBackend.Auto
-      case other    => invalid(s"Unknown backend '$other'")
+      case "llvm" => tautic.backend.CompileBackend.Llvm
+      case "wasm" => tautic.backend.CompileBackend.Wasm
+      case other  => invalid(s"Unknown backend '$other'. The backends are llvm and wasm.")
     }
     val pos = positionalArgs(args, valueFlags)
     val app = resolveProgram(args, pos, stdlib)
@@ -366,7 +362,6 @@ object Main {
               "ok" -> Json.Bool(true),
               "backend" -> Json.Str(res.backendUsed),
               "outputPath" -> Json.Str(res.outputPath.toString),
-              "cSourcePath" -> res.cSourcePath.map(p => Json.Str(p.toString)).getOrElse(Json.Null),
               "verifiedProperties" -> Json.Num(res.verifiedProperties),
               "erasedPropositions" -> Json.Num(res.erasedPropositions),
               "isAxiomFree" -> Json.Bool(res.isAxiomFree)
@@ -570,8 +565,7 @@ object Main {
         println("  tautic run -- Alice")
         println("  tautic test")
         println("  tautic build")
-        println("  tautic compile --backend jvm")
-        println("  java -jar dist/Main.jar Alice")
+        println(s"  ${Paths.get("dist", if (sys.props("os.name").startsWith("Windows")) "Main.exe" else "Main")} Alice")
         println("  tautic watch src --strict")
     }
   }

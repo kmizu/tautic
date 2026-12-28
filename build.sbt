@@ -18,7 +18,6 @@ lazy val root = (project in file("."))
   .settings(commonSettings)
   .settings(
     name := "tautic",
-    libraryDependencies += "org.scala-lang" %% "scala3-compiler" % scalaVersion.value,
     Compile / mainClass := Some("tautic.Main"),
     // `tautic guide` and the MCP server print the same pages as the agent skill.
     Compile / resourceGenerators += Def.task {

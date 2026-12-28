@@ -16,13 +16,13 @@ object LlvmCompiler {
   private val Hint = "Run `tautic toolchain install` to download one."
 
   /** The version of a clang that reads the IR, which uses opaque pointers. */
-  private[backend] lazy val clang: Either[String, List[String]] = NativeToolchain.command.toRight("").orElse(systemClang)
+  private[tautic] lazy val clang: Either[String, List[String]] = NativeToolchain.command.toRight("").orElse(systemClang)
 
   private def systemClang: Either[String, List[String]] = NativeCompiler.detect(List(List("clang"), NativeCompiler.LlvmOnWindows)) match {
     case Some(cmd) =>
       val version = "version (\\d+)".r.findFirstMatchIn(output(cmd :+ "--version")._2).map(_.group(1).toInt)
-      if (version.exists(_ >= 15)) Right(cmd) else Left(s"The LLVM backend needs clang 15 or later. $Hint")
-    case None => Left(s"The LLVM backend needs clang 15 or later. $Hint")
+      if (version.exists(_ >= 15)) Right(cmd) else Left(s"Compiling a program needs clang 15 or later. $Hint")
+    case None => Left(s"Compiling a program needs clang 15 or later. $Hint")
   }
 
   private def output(cmd: List[String]): (Int, String) = {
@@ -89,7 +89,7 @@ object LlvmCompiler {
           val hint = if (called.isEmpty) "" else s"\nThe program calls C functions, so the linker needs ${called.mkString(" ")}. " +
             s"Install the development files of a missing library, or name their folder in ${if (windows) "LIB" else "LIBRARY_PATH"}."
           if (exit != 0) Left(s"clang failed (exit $exit):\n$log$hint")
-          else Right(CompileResult("llvm", exe, None, module.manifest.verifiedProperties.size,
+          else Right(CompileResult("llvm", exe, module.manifest.verifiedProperties.size,
             module.manifest.erasedPropositions.size, module.manifest.isAxiomFree))
         }
       } yield result
