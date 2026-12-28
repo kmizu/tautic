@@ -65,6 +65,9 @@ bodies have to be the same terms, except for the proofs in them.
 cargo run --release --manifest-path rust/Cargo.toml --bin tautic-elab -- --against target/kernel-traces/stdlib.trace stdlib/*.taut
 ```
 
+With `--places`, the bodies of definitions remember where each part was written, as errors of ownership and the debugger need
+it. The kernel gets the bodies without places, so the answers have to be the same.
+
 ## Comparing the search for counterexamples and the model checker
 
 `SearchExport` asks for a counterexample of each property in some files, of its opposite, and of the property without one

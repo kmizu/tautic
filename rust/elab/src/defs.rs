@@ -275,6 +275,7 @@ impl Elab {
         };
         let body = if recursive && !d.partial { body } else { self.lams(&binders, body) };
         let full = self.zonk(full, 0);
+        let full = self.unplaced(full);
 
         // `@ground` and `@opaque` hide the body only after the `ensures` clauses are proved, because those proofs have to
         // unfold it.
@@ -283,6 +284,7 @@ impl Elab {
         let sealed_later = opaque && !d.property && !d.partial && !d.ensures.is_empty();
         let flags = Flags { transparent: !opaque || sealed_later, property: d.property, partial: d.partial, ground_only: false };
         let before = self.mark();
+        let body = self.placed_body(d.name, body);
         let checked = self.k.check_def(d.name, full, body, flags);
         self.accepted(checked, span)?;
         if d.anonymous {
@@ -337,7 +339,7 @@ impl Elab {
 
     /// The term for `e` without unknown parts.
     fn finished(&mut self, s: &mut Store, ctx: Ctx, e: ExprId, ty: Term, span: Span) -> Res<Term> {
-        let t = self.check_expr(s, ctx, e, ty)?;
+        let t = self.with_places(|own| own.check_expr(s, ctx, e, ty))?;
         self.all_solved(s, span)?;
         Ok(self.zonk(t, self.depth(ctx)))
     }
@@ -525,6 +527,7 @@ impl Elab {
             let term = self.k.terms.mutual(&functions, i as u32);
             let term = self.k.terms.named_list(term, &labels);
             let flags = Flags { transparent: !opaque, property: d.property, partial: false, ground_only: false };
+            let term = self.placed_body(d.name, term);
             let checked = self.k.check_def(d.name, f.ty, term, flags);
             self.accepted(checked, at)?;
             self.register(d, at);
@@ -543,7 +546,8 @@ impl Elab {
         for (f, &(d, at)) in all.iter().zip(defs) {
             let s = &mut self.store();
             let body = self.finished(s, f.ctx, d.body, f.result, at)?;
-            group.push((d.name, f.ty, self.lams(&f.binders, body)));
+            let body = self.lams(&f.binders, body);
+            group.push((d.name, f.ty, self.placed_body(d.name, body)));
         }
         self.undo_declarations(start)?;
         let checked = self.k.check_partial_group(&group);
@@ -581,6 +585,7 @@ impl Elab {
         let measure = d.termination_by.unwrap();
         let at = self.span(measure);
         let measure = self.finished(s, ctx, measure, number, at)?;
+        let measure = self.unplaced(measure);
 
         // The variables of the helper: itself, the parameters, the proof, the current measure, the proofs for smaller ones,
         // and the proof that the current measure is that of the parameters.
@@ -635,6 +640,7 @@ impl Elab {
         let body = self.lams(&outer, body);
         let term = self.fix(helper, count, full, body);
         let open = Flags { transparent: true, property: false, partial: false, ground_only: false };
+        let term = self.placed_body(helper, term);
         let checked = self.k.check_def(helper, full, term, open);
         self.accepted(checked, span)?;
         self.added(helper, span);
@@ -746,6 +752,7 @@ impl Elab {
             }
         };
         let flags = Flags { transparent: true, property: false, partial: false, ground_only: false };
+        let body = self.placed_body(name, body);
         let checked = self.k.check_def(name, ty, body, flags);
         self.accepted(checked, span)?;
         self.added(name, span);

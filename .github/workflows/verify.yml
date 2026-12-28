@@ -116,7 +116,9 @@ jobs:
         run: rust/target/release/tautic-syntax target/syntax-traces/*.trace
       - name: Compare the declarations of the Rust elaborator
         if: matrix.check == 'rust-kernel'
-        run: rust/target/release/tautic-elab --against target/kernel-traces/stdlib.trace stdlib/*.taut
+        run: |
+          rust/target/release/tautic-elab --against target/kernel-traces/stdlib.trace stdlib/*.taut
+          rust/target/release/tautic-elab --places --against target/kernel-traces/stdlib.trace stdlib/*.taut
       - name: Compare the search for counterexamples and the model checker
         if: matrix.check == 'rust-kernel'
         run: |

@@ -1,5 +1,6 @@
 //! `tautic-elab [--against TRACE] FILE...` checks files and tells the errors and the time. With a trace of the Scala kernel
 //! (see `KernelExport`), it compares the declarations too.
+//! With `--places`, the terms remember where they were written, which must not change anything.
 //! `tautic-elab --errors TRACE...` compares errors with those that `ErrorExport` has written.
 //!
 //! `tautic-elab --goals DIRECTORY FILE...` asks the decision procedures for the goals in `DIRECTORY/NAME.goals` (see
@@ -18,6 +19,7 @@ fn main() {
         files.remove(i);
         std::fs::read(files.remove(i)).expect("a trace")
     });
+    let places = files.iter().position(|a| a == "--places").map(|i| files.remove(i)).is_some();
     if files.first().is_some_and(|a| a == "--errors") {
         std::process::exit(files[1..].iter().filter(|f| !same_errors(f)).count() as i32);
     }
@@ -28,7 +30,10 @@ fn main() {
     }
     let mut failed = false;
     for file in &files {
-        failed |= Elab::run(|e| check(e, file, trace.as_deref()));
+        failed |= Elab::run(|e| {
+            e.places.wanted = places;
+            check(e, file, trace.as_deref())
+        });
     }
     std::process::exit(failed as i32);
 }
