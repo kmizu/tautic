@@ -147,7 +147,7 @@ class AiNativeLangSuite extends FunSuite {
       """object VerifyBlockTest {
         |  import Prelude.*
         |  import List.*
-        |  import Nat.*
+        |  import BigUInt.*
         |
         |  def countPos(xs: List[BigInt]): BigInt = { xs match {
         |    case List.Nil => 0z
@@ -159,7 +159,7 @@ class AiNativeLangSuite extends FunSuite {
         |    induct(xs)
         |  }
         |
-        |  property addZeroId(n: Nat): add(n, Zero) === n = verify {
+        |  property addZeroId(n: BigUInt): add(n, Zero) === n = verify {
         |    induct(n)
         |  }
         |}""".stripMargin

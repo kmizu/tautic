@@ -650,7 +650,7 @@ final class ProofSession(initialSearchPaths: List[Path] = List(Paths.get("."), P
           case Right((termRaw, tyRaw, nextEnv)) =>
             val zTerm = metaCtx.zonk(termRaw, 0)
             val zTy = NbE.normalize(nextEnv.kernelEnv, LocalCtx.empty, metaCtx.zonk(tyRaw, 0))
-            NbE.normalizeAllowPartial(nextEnv.kernelEnv, LocalCtx.empty, zTerm) match {
+            tautic.runtime.CompactNumbers.evaluate(nextEnv, zTerm) match {
               case Left(errMsg) => Left(("E033", errMsg))
               case Right(norm) =>
                 Right(

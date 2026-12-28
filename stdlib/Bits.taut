@@ -1,6 +1,6 @@
 object Bits {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
 
   // =========================================================================
   // Bit operations on 64-bit words
@@ -12,10 +12,10 @@ object Bits {
 
   def low64(n: BigInt): BigInt = { bigIntMod(n, 18446744073709551616) }
 
-  def commonBits(steps: Nat, a: BigInt, b: BigInt, unit: BigInt, sum: BigInt): BigInt = {
+  def commonBits(steps: BigUInt, a: BigInt, b: BigInt, unit: BigInt, sum: BigInt): BigInt = {
     steps match {
-      case Nat.Zero => sum
-      case Nat.Succ(left) =>
+      case BigUInt.Zero => sum
+      case BigUInt.Succ(left) =>
         if (a == 0 || b == 0) sum
         else commonBits(left, a / 2, b / 2, unit * 2, if (a % 2 == 1 && b % 2 == 1) sum + unit else sum)
     }
@@ -30,23 +30,23 @@ object Bits {
   @ground
   def bitXor(a: BigInt, b: BigInt): BigInt = { low64(a) + low64(b) - 2 * bitAnd(a, b) }
 
-  def powerOfTwo(n: Nat): BigInt = {
+  def powerOfTwo(n: BigUInt): BigInt = {
     n match {
-      case Nat.Zero => 1
-      case Nat.Succ(m) => 2 * powerOfTwo(m)
+      case BigUInt.Zero => 1
+      case BigUInt.Succ(m) => 2 * powerOfTwo(m)
     }
   }
 
   /** Shifts out of the word are lost. Shifting by less than 0 or more than 63 places gives 0. */
   @ground
   def shiftLeft(a: BigInt, places: BigInt): BigInt = {
-    if (places < 0 || 63 < places) 0 else low64(a * powerOfTwo(bigIntToNat(places)))
+    if (places < 0 || 63 < places) 0 else low64(a * powerOfTwo(bigIntToBigUInt(places)))
   }
 
   /** Fills with zeros from the left. Shifting by less than 0 or more than 63 places gives 0. */
   @ground
   def shiftRight(a: BigInt, places: BigInt): BigInt = {
-    if (places < 0 || 63 < places) 0 else low64(a) / powerOfTwo(bigIntToNat(places))
+    if (places < 0 || 63 < places) 0 else low64(a) / powerOfTwo(bigIntToBigUInt(places))
   }
 
   property bitAndExample: bitAnd(12, 10) === 8z = by { refl }

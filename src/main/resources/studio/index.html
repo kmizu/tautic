@@ -119,16 +119,16 @@
         <div class="field-group">
           <label for="prover-preset" data-i18n="presetLabel">Preset Property</label>
           <select id="prover-preset" class="select-control full-width">
-            <option value="forall (a: Nat, b: Nat) => a + b === b + a">Addition Commutativity: a + b === b + a</option>
-            <option value="forall (a: Nat, b: Nat, c: Nat) => (a + b) * (c + 1) === (a * c + b * c) + (b + a)">Binomial Expansion: (a + b) * (c + 1) === ...</option>
+            <option value="forall (a: BigUInt, b: BigUInt) => a + b === b + a">Addition Commutativity: a + b === b + a</option>
+            <option value="forall (a: BigUInt, b: BigUInt, c: BigUInt) => (a + b) * (c + 1) === (a * c + b * c) + (b + a)">Binomial Expansion: (a + b) * (c + 1) === ...</option>
             <option value="forall (first: Prop, second: Prop) => (first /\ second) => (second /\ first)">Conjunction Commutativity: (P /\ Q) =&gt; (Q /\ P)</option>
             <option value="forall (first: Prop, second: Prop) => second => (first \/ second)">Disjunction Right (Branching / Backtracking)</option>
-            <option value="forall (xs: List[Nat]) => append(xs, []) === xs">List Right Identity: xs ++ [] === xs</option>
+            <option value="forall (xs: List[BigUInt]) => append(xs, []) === xs">List Right Identity: xs ++ [] === xs</option>
           </select>
         </div>
         <div class="field-group">
           <label for="prover-statement" data-i18n="statementLabel">Property Statement</label>
-          <input id="prover-statement" class="text-input mono full-width" type="text" value="forall (a: Nat, b: Nat) => a + b === b + a" />
+          <input id="prover-statement" class="text-input mono full-width" type="text" value="forall (a: BigUInt, b: BigUInt) => a + b === b + a" />
         </div>
         <div class="btn-row">
           <button id="btn-start-proof" class="btn btn-primary" data-i18n="btnStartProof">Start Proof</button>

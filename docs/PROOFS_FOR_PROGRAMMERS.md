@@ -53,19 +53,19 @@ Each tactic corresponds to a concrete piece of code:
 
 ### Example 2: Structural Induction (`induction` is a recursive function)
 
-Proving `value + 0 === value` for every `Nat` is literally writing a **recursive function over `value`**:
+Proving `value + 0 === value` for every `BigUInt` is literally writing a **recursive function over `value`**:
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
 // Written directly as an ordinary recursive function (no tactics)
-def addZeroRightAsFunction(value: Nat): value + 0 === value = {
-  value match returning (n: Nat) => n + 0 === n {
-    case Nat.Zero => Eq.Refl[Nat, 0]
-    case Nat.Succ(pred) =>
-      congrArg[Nat, Nat](
-        (k: Nat) => Nat.Succ(k),
+def addZeroRightAsFunction(value: BigUInt): value + 0 === value = {
+  value match returning (n: BigUInt) => n + 0 === n {
+    case BigUInt.Zero => Eq.Refl[BigUInt, 0]
+    case BigUInt.Succ(pred) =>
+      congrArg[BigUInt, BigUInt](
+        (k: BigUInt) => BigUInt.Succ(k),
         pred + 0,
         pred,
         addZeroRightAsFunction(pred)
@@ -74,7 +74,7 @@ def addZeroRightAsFunction(value: Nat): value + 0 === value = {
 }
 
 // The same recursive function built with `by { ... }` tactics
-property addZeroRightWithTactics(value: Nat): value + 0 === value = by {
+property addZeroRightWithTactics(value: BigUInt): value + 0 === value = by {
   induction(value) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -85,7 +85,7 @@ property addZeroRightWithTactics(value: Nat): value + 0 === value = by {
 }
 ```
 
-Writing dependent proofs directly as `def` requires spelling out dependent return motives (`returning (n: Nat) => ...`) and equality wrappers (`congrArg`) by hand. `by { induction(value) { ... } }` synthesizes the same recursive function and `match` automatically.
+Writing dependent proofs directly as `def` requires spelling out dependent return motives (`returning (n: BigUInt) => ...`) and equality wrappers (`congrArg`) by hand. `by { induction(value) { ... } }` synthesizes the same recursive function and `match` automatically.
 
 Crucially, tactics are **never trusted**: once a `by { ... }` block finishes, the resulting function term is checked from scratch by the Trusted Kernel (`tautic.kernel`) using the exact same type, termination, and exhaustiveness rules as any regular `def`.
 
@@ -121,17 +121,17 @@ Proofs are not detached math exercises. They serve four concrete engineering pur
 
 ### 3.1 All-Input Guarantees Beyond Unit Tests
 
-Unit tests check a finite list of inputs (e.g. `[3, 1, 2]`). In `stdlib/Sorting.taut`, `insertionSortIsSorted` and `countInsertionSort` prove for **every possible `List[Nat]`** that `insertionSort` outputs a sorted list with the exact same element multiplicities as the input.
+Unit tests check a finite list of inputs (e.g. `[3, 1, 2]`). In `stdlib/Sorting.taut`, `insertionSortIsSorted` and `countInsertionSort` prove for **every possible `List[BigUInt]`** that `insertionSort` outputs a sorted list with the exact same element multiplicities as the input.
 
 ### 3.2 Unlocking Real Algorithms Under Termination Checking (`termination_by`)
 
-Algorithms that do not decrease on a single constructor—such as `quickSort`, Euclidean `gcd`, and integer division `divNat`—need a proof that a `Nat` measure decreases on every recursive call.
+Algorithms that do not decrease on a single constructor—such as `quickSort`, Euclidean `gcd`, and integer division `divBigUInt`—need a proof that a `BigUInt` measure decreases on every recursive call.
 
 In `stdlib/WellFounded.taut`, proving the helper property `lengthFilterLe` (`length(filter(pred, rest)) <= length(rest)`) with tactics is what lets `quickSort` type-check cleanly with `termination_by { length(items) }` and **no `fuel` parameter**. Tactic rules act directly as building blocks that make real `def`s compile.
 
 ### 3.3 Eliminating Runtime Checks and Exceptions
 
-In `stdlib/Vec.taut`, `vecHead` requires a vector of length `Nat.Succ(n)`. Because the empty `Vec.Nil` branch is provably unreachable, callers never unwrap an `Option` or risk an out-of-bounds exception at runtime.
+In `stdlib/Vec.taut`, `vecHead` requires a vector of length `BigUInt.Succ(n)`. Because the empty `Vec.Nil` branch is provably unreachable, callers never unwrap an `Option` or risk an out-of-bounds exception at runtime.
 
 ### 3.4 Zero-Overhead Verified Code (`Subset` and `Prop` Erasure)
 
@@ -139,8 +139,8 @@ In `stdlib/Sorting.taut`, `sortVerified` bundles the sorted list with a proof of
 
 ```scala
 // Tautic source (carries specification proof in the type)
-def sortVerified(items: List[Nat]):
-  Subset[List[Nat], (output: List[Nat]) => IsSortedPermutation(items, output)]
+def sortVerified(items: List[BigUInt]):
+  Subset[List[BigUInt], (output: List[BigUInt]) => IsSortedPermutation(items, output)]
 ```
 
 In the compiled program every `Prop` type and proof field is gone. It works like this:
@@ -151,8 +151,8 @@ enum Subset[Domain] {
   case Mk(value: Domain)
 }
 
-def sortVerified(items: List[Nat]): Subset[List[Nat]] = {
-  Subset.Mk[List[Nat]](insertionSort(items))
+def sortVerified(items: List[BigUInt]): Subset[List[BigUInt]] = {
+  Subset.Mk[List[BigUInt]](insertionSort(items))
 }
 ```
 
@@ -167,7 +167,7 @@ Not every function in an application needs a proof. Tautic separates three level
 | Construct | Typical Use | Termination Checked | Callable from Properties | Compiled Output |
 |---|---|---|---|---|
 | Total `def` / `mutual` | Core data structures and pure logic | Yes (structural) | Yes | Normal functions |
-| `def ... termination_by { ... }` | `divNat`, `gcd`, `quickSort`, custom measures | Yes (`Acc`, erased) | Yes | Normal functions (no `Acc`) |
+| `def ... termination_by { ... }` | `divBigUInt`, `gcd`, `quickSort`, custom measures | Yes (`Acc`, erased) | Yes | Normal functions (no `Acc`) |
 | `partial def` | Unbounded loops, unknown termination, boundary code | No (type & exhaustiveness checked) | No (`K031` isolation) | Normal functions (listed in manifest) |
 
 A pragmatic architecture verifies core invariants and algorithms with total `def` / `termination_by`, and isolates unbounded or boundary computations in `partial def`.
@@ -179,22 +179,22 @@ A pragmatic architecture verifies core invariants and algorithms with total `def
 You do not have to write `by { ... }` tactic scripts at all. Tautic supports a concise **tactic-free term mode** built on five zero-axiom conveniences (every example below comes verbatim from `examples/TacticFreeProofs.taut`):
 
 - **`refl`**: infers `Eq.Refl[A, lhs]` from the expected equality type.
-- **`sym(eq)` / `trans(eq1, eq2)` / `cong(fn, eq)`**: type-inferred equality combinators (`cong` even accepts bare constructors like `Nat.Succ` and unannotated lambdas like `k => h + k`).
+- **`sym(eq)` / `trans(eq1, eq2)` / `cong(fn, eq)`**: type-inferred equality combinators (`cong` even accepts bare constructors like `BigUInt.Succ` and unannotated lambdas like `k => h + k`).
 - **Expression-based `calc`**: write `=== rhs using proofExpr`, or omit `using` when a step holds by computation (`refl`).
 - **Flow-sensitive `if` in proofs**: `if (cond) { ... } else { ... }` automatically injects `cond === true` / `cond === false` into each branch via a 0-axiom `Eq.Refl` motive.
 - **`prove`**: a one-word 0-axiom automatic proof expression that runs the kernel-verified solvers (`refl`, `arith`, `omega`, `cc`, `tauto`, `simp(*)`, `decide`, `auto`) without leaving expression syntax.
 
 ```scala
 // Structural induction in 4 lines — zero tactics!
-property addZeroRightDirect(n: Nat): n + 0 === n = {
+property addZeroRightDirect(n: BigUInt): n + 0 === n = {
   n match {
-    case Nat.Zero       => refl
-    case Nat.Succ(pred) => cong(Nat.Succ, addZeroRightDirect(pred))
+    case BigUInt.Zero       => refl
+    case BigUInt.Succ(pred) => cong(BigUInt.Succ, addZeroRightDirect(pred))
   }
 }
 
 // List induction with expression-based `calc`
-property totalOfAppend(xs: List[Nat], ys: List[Nat]):
+property totalOfAppend(xs: List[BigUInt], ys: List[BigUInt]):
   total(xs ++ ys) === total(xs) + total(ys) = {
   xs match {
     case []     => refl
@@ -207,11 +207,11 @@ property totalOfAppend(xs: List[Nat], ys: List[Nat]):
 }
 
 // Flow-sensitive `if` + `prove` — 1 line!
-property clampStaysBelowCap(x: Nat, cap: Nat): Le(clamp(x, cap), cap) = {
+property clampStaysBelowCap(x: BigUInt, cap: BigUInt): Le(clamp(x, cap), cap) = {
   if (x <= cap) { prove } else { prove }
 }
 
 // One-word `prove` for arithmetic, inequalities, and propositional logic
-property squareSum(a: Nat, b: Nat): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = prove
-property linearWindow(x: Nat, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = prove
+property squareSum(a: BigUInt, b: BigUInt): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = prove
+property linearWindow(x: BigUInt, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = prove
 ```

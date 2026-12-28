@@ -1,6 +1,6 @@
 object Spectral {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import Array.*
   import Float.*
@@ -39,7 +39,7 @@ object Spectral {
     do {
       val args <- getArgs
       val n = size(args)
-      printLine(floatFixed(1.0 / norm(10z, n, arrayFill(bigIntToNat(n), 1.0)), 9))
+      printLine(floatFixed(1.0 / norm(10z, n, arrayFill(bigIntToBigUInt(n), 1.0)), 9))
     }
   }
 }

@@ -2,20 +2,20 @@ object NestedTypes {
   import Prelude.*
   import List.*
   import String.*
-  import Nat.*
+  import BigUInt.*
 
   enum Rose[A] {
     case Node(value: A, children: List[Rose[A]])
   }
 
   mutual {
-    def size[A](tree: Rose[A]): Nat = {
+    def size[A](tree: Rose[A]): BigUInt = {
       tree match {
         case Node(_, children) => Succ(sizes(children))
       }
     }
 
-    def sizes[A](trees: List[Rose[A]]): Nat = {
+    def sizes[A](trees: List[Rose[A]]): BigUInt = {
       trees match {
         case Nil => Zero
         case Cons(first, rest) => size(first) + sizes(rest)
@@ -103,11 +103,11 @@ object NestedTypes {
     }
   }
 
-  def natText(n: Nat): String = { bigIntToString(natToBigInt(n)) }
+  def bigUIntText(n: BigUInt): String = { bigIntToString(bigUIntToBigInt(n)) }
 
   def main: String = {
     val tree = Node(1z, Cons(Node(2z, Nil), Cons(Node(3z, Cons(Node(4z, Nil), Nil)), Nil)))
     val program = Run(Then(Num(1z), Return(Add(Num(20z), Num(22z)))))
-    "size " ++ natText(size(mirror(tree))) ++ ", eval " ++ bigIntToString(eval(program))
+    "size " ++ bigUIntText(size(mirror(tree))) ++ ", eval " ++ bigIntToString(eval(program))
   }
 }

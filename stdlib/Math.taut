@@ -1,6 +1,6 @@
 object Math {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
 
   // =========================================================================
   // Verified Integer Math Utilities (100% Axiom-Free, Decidable over Kernel BigInt)
@@ -16,10 +16,10 @@ object Math {
 
   def signBigInt(x: BigInt): BigInt = { if (x < 0z) -1z else if (0z < x) 1z else 0z }
 
-  def powBigInt(base: BigInt, exp: Nat): BigInt = {
+  def powBigInt(base: BigInt, exp: BigUInt): BigInt = {
     exp match {
-      case Nat.Zero => 1z
-      case Nat.Succ(k) => base * powBigInt(base, k)
+      case BigUInt.Zero => 1z
+      case BigUInt.Succ(k) => base * powBigInt(base, k)
     }
   }
 

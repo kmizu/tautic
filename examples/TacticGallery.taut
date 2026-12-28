@@ -1,6 +1,6 @@
 object TacticGallery {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
 
   // =========================================================================
@@ -34,8 +34,8 @@ object TacticGallery {
 
   // --- 4. exists(w) : an existential is a (witness, proof) pair -------------
   // Builds: Exists.Intro(Succ(n), Eq.Refl)
-  property hasSuccessor(n: Nat): exists (m: Nat) => m === Nat.Succ(n) = by {
-    exists(Nat.Succ(n))
+  property hasSuccessor(n: BigUInt): exists (m: BigUInt) => m === BigUInt.Succ(n) = by {
+    exists(BigUInt.Succ(n))
     refl
   }
 
@@ -49,11 +49,11 @@ object TacticGallery {
   }
 
   // --- 6. discriminate / injection : constructors are distinct and injective --
-  property succIsNotZero(n: Nat, h: Nat.Succ(n) === 0): False = by {
+  property succIsNotZero(n: BigUInt, h: BigUInt.Succ(n) === 0): False = by {
     discriminate(h)
   }
 
-  property succCancel(a: Nat, b: Nat, h: Nat.Succ(a) === Nat.Succ(b)): a === b = by {
+  property succCancel(a: BigUInt, b: BigUInt, h: BigUInt.Succ(a) === BigUInt.Succ(b)): a === b = by {
     injection(h, eq)
     exact(eq)
   }
@@ -64,7 +64,7 @@ object TacticGallery {
   }
 
   // --- 8. symmetry / trans : equality is symmetric and transitive ------------
-  property meetInTheMiddle(a: Nat, b: Nat, c: Nat, h1: a === b, h2: c === b): a === c = by {
+  property meetInTheMiddle(a: BigUInt, b: BigUInt, c: BigUInt, h1: a === b, h2: c === b): a === c = by {
     trans(b)
     exact(h1)
     symmetry
@@ -72,7 +72,7 @@ object TacticGallery {
   }
 
   // --- 9. calc : a readable chain of equalities --------------------------------
-  property calcExample(a: Nat, b: Nat): (a + b) + 0 === b + a = {
+  property calcExample(a: BigUInt, b: BigUInt): (a + b) + 0 === b + a = {
     calc {
       (a + b) + 0
       === a + b by { simp }
@@ -81,23 +81,23 @@ object TacticGallery {
   }
 
   // --- 10. arith : commutative-semiring identities, 0 axioms --------------------
-  property squareOfSum(a: Nat, b: Nat): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = by {
+  property squareOfSum(a: BigUInt, b: BigUInt): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = by {
     arith
   }
 
-  // --- 11. omega : linear arithmetic over Nat -------------------------------------
-  property windowBound(x: Nat, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = by {
+  // --- 11. omega : linear arithmetic over BigUInt -------------------------------------
+  property windowBound(x: BigUInt, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = by {
     omega
   }
 
   // --- 12. cc : chains of equalities and function congruence ----------------------
-  property congruenceChain(f: Nat => Nat, a: Nat, b: Nat, c: Nat, h1: a === b, h2: f(b) === c):
+  property congruenceChain(f: BigUInt => BigUInt, a: BigUInt, b: BigUInt, c: BigUInt, h1: a === b, h2: f(b) === c):
     f(f(a)) === f(c) = by {
     cc
   }
 
   // --- 13. simp in h : simplify a hypothesis instead of the goal -------------------
-  property simplifyHypothesis(a: Nat, b: Nat, h: (a + 0) === (b + 0)): a === b = by {
+  property simplifyHypothesis(a: BigUInt, b: BigUInt, h: (a + 0) === (b + 0)): a === b = by {
     simp in h
     exact(h)
   }
@@ -112,14 +112,14 @@ object TacticGallery {
   }
 
   // --- 15. induction on your own recursive function ------------------------------------
-  def double(n: Nat): Nat = {
+  def double(n: BigUInt): BigUInt = {
     n match {
-      case Nat.Zero => 0
-      case Nat.Succ(pred) => Nat.Succ(Nat.Succ(double(pred)))
+      case BigUInt.Zero => 0
+      case BigUInt.Succ(pred) => BigUInt.Succ(BigUInt.Succ(double(pred)))
     }
   }
 
-  property doubleIsAddSelf(n: Nat): double(n) === n + n = by {
+  property doubleIsAddSelf(n: BigUInt): double(n) === n + n = by {
     induction(n) {
       case Zero => { refl }
       case Succ(pred, ih) => {
@@ -131,14 +131,14 @@ object TacticGallery {
   }
 
   // --- 16. induction on a list: the IH is the recursive call --------------------------
-  def total(items: List[Nat]): Nat = {
+  def total(items: List[BigUInt]): BigUInt = {
     items match {
       case List.Nil => 0
       case List.Cons(head, tail) => head + total(tail)
     }
   }
 
-  property totalOfAppend(first: List[Nat], second: List[Nat]):
+  property totalOfAppend(first: List[BigUInt], second: List[BigUInt]):
     total(first ++ second) === total(first) + total(second) = by {
     induction(first) {
       case Nil => { simp }
@@ -151,11 +151,11 @@ object TacticGallery {
   }
 
   // --- 17. by_cases + omega : branch on a Bool test, then close with arithmetic --------
-  def clamp(x: Nat, cap: Nat): Nat = {
+  def clamp(x: BigUInt, cap: BigUInt): BigUInt = {
     if (x <= cap) { x } else { cap }
   }
 
-  property clampStaysBelowCap(x: Nat, cap: Nat): Le(clamp(x, cap), cap) = by {
+  property clampStaysBelowCap(x: BigUInt, cap: BigUInt): Le(clamp(x, cap), cap) = by {
     unfold(clamp)
     by_cases(ble(x, cap), cmp) <;> { simp; omega }
   }

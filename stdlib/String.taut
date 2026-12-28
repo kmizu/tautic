@@ -1,6 +1,6 @@
 object String {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
 
   // =========================================================================
@@ -51,10 +51,10 @@ object String {
     }
   }
 
-  def strSplitBounded(fuel: Nat, borrow sep: String, own s: String): List[String] = {
+  def strSplitBounded(fuel: BigUInt, borrow sep: String, own s: String): List[String] = {
     fuel match {
-      case Nat.Zero => [s]
-      case Nat.Succ(rem) =>
+      case BigUInt.Zero => [s]
+      case BigUInt.Succ(rem) =>
         strSplitOnce(sep, s) match {
           case Option.None => [s]
           case Option.Some(Pair.Mk(head, tail)) =>
@@ -72,7 +72,7 @@ object String {
     } else {
       // The number of separators.
       val parts = (strLen(s) - strLen(strReplace(s, sep, ""))) / strLen(sep)
-      strSplitBounded(bigIntToNat(parts), sep, s)
+      strSplitBounded(bigIntToBigUInt(parts), sep, s)
     }
   }
 
@@ -117,10 +117,10 @@ object String {
 
   // Repeat a string n times
   @method(repeat, s)
-  def strRepeat(n: Nat, borrow s: String): String = {
+  def strRepeat(n: BigUInt, borrow s: String): String = {
     n match {
-      case Nat.Zero => ""
-      case Nat.Succ(p) => s ++ strRepeat(p, s)
+      case BigUInt.Zero => ""
+      case BigUInt.Succ(p) => s ++ strRepeat(p, s)
     }
   }
 
@@ -168,26 +168,26 @@ object String {
     if (isEmpty(part)) 0z else (strLen(s) - strLen(strReplace(s, part, ""))) / strLen(part)
   }
 
-  def charsFrom(count: Nat, i: BigInt, borrow s: String): List[String] = {
+  def charsFrom(count: BigUInt, i: BigInt, borrow s: String): List[String] = {
     count match {
-      case Nat.Zero => List.Nil[String]
-      case Nat.Succ(left) => List.Cons[String](strSlice(s, i, i + 1), charsFrom(left, i + 1, s))
+      case BigUInt.Zero => List.Nil[String]
+      case BigUInt.Succ(left) => List.Cons[String](strSlice(s, i, i + 1), charsFrom(left, i + 1, s))
     }
   }
 
   /** One string for each Unicode code point. */
   @method(chars)
-  def strChars(borrow s: String): List[String] = { charsFrom(bigIntToNat(strLen(s)), 0z, s) }
+  def strChars(borrow s: String): List[String] = { charsFrom(bigIntToBigUInt(strLen(s)), 0z, s) }
 
   /** Adds `fill` in front until the text has `width` code points. `fill` should be one character. */
   @method(padLeft, s)
   def strPadLeft(width: BigInt, borrow fill: String, borrow s: String): String = {
-    strRepeat(bigIntToNat(width - strLen(s)), fill) ++ s
+    strRepeat(bigIntToBigUInt(width - strLen(s)), fill) ++ s
   }
 
   @method(padRight, s)
   def strPadRight(width: BigInt, borrow fill: String, borrow s: String): String = {
-    s ++ strRepeat(bigIntToNat(width - strLen(s)), fill)
+    s ++ strRepeat(bigIntToBigUInt(width - strLen(s)), fill)
   }
 
   /** The text before `suffix`, or None if the text does not end with it. */

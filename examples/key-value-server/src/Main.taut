@@ -21,10 +21,10 @@ object Main {
   // =========================================================================
 
   /** Runs all whole commands from a place on. */
-  def runAll(room: Nat, own store: Store, borrow data: Bytes, at: BigInt, own out: Bytes, now: BigInt): Pair[Store, Pair[Bytes, Option[BigInt]]] = {
+  def runAll(room: BigUInt, own store: Store, borrow data: Bytes, at: BigInt, own out: Bytes, now: BigInt): Pair[Store, Pair[Bytes, Option[BigInt]]] = {
     room match {
-      case Nat.Zero => Pair.Mk(store, Pair.Mk(out, Option.Some(at)))
-      case Nat.Succ(less) => parseCommand(data, at) match {
+      case BigUInt.Zero => Pair.Mk(store, Pair.Mk(out, Option.Some(at)))
+      case BigUInt.Succ(less) => parseCommand(data, at) match {
         case Parsed.Missing => Pair.Mk(store, Pair.Mk(out, Option.Some(at)))
         case Parsed.Wrong(message) => Pair.Mk(store, Pair.Mk(writeReply(out, Reply.Failure(message)), Option.None))
         case Parsed.Got(parts, next) => runCommand(store, parts, now) match {
@@ -56,7 +56,7 @@ object Main {
           if (bytesSize(bytes) == 0) leave(server, client.connection)
           else {
             val data = bytesConcat(client.arrived, bytes)
-            runAll(bigIntToNat(bytesSize(data)), server.store, data, 0, client.leaving, now) match {
+            runAll(bigIntToBigUInt(bytesSize(data)), server.store, data, 0, client.leaving, now) match {
               case Pair.Mk(store, Pair.Mk(out, Option.Some(end))) => {
                 val rest = bytesSlice(data, end, bytesSize(data))
                 pure(keep(server.copy(store = store), Client(client.connection, rest, out)))

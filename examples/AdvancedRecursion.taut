@@ -1,6 +1,6 @@
 object AdvancedRecursion {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import WellFounded.*
 
@@ -9,22 +9,22 @@ object AdvancedRecursion {
   // =========================================================================
 
   mutual {
-    def isEven(value: Nat): Bool = {
+    def isEven(value: BigUInt): Bool = {
       value match {
-        case Nat.Zero => true
-        case Nat.Succ(pred) => isOdd(pred)
+        case BigUInt.Zero => true
+        case BigUInt.Succ(pred) => isOdd(pred)
       }
     }
 
-    def isOdd(value: Nat): Bool = {
+    def isOdd(value: BigUInt): Bool = {
       value match {
-        case Nat.Zero => false
-        case Nat.Succ(pred) => isEven(pred)
+        case BigUInt.Zero => false
+        case BigUInt.Succ(pred) => isEven(pred)
       }
     }
   }
 
-  property isEvenOrOdd(value: Nat): (isEven(value) === true) or (isOdd(value) === true) = by {
+  property isEvenOrOdd(value: BigUInt): (isEven(value) === true) or (isOdd(value) === true) = by {
     induction(value) {
       case Zero => {
         left
@@ -54,7 +54,7 @@ object AdvancedRecursion {
   // 2. Well-Founded Recursion (`termination_by`) — 0 Axioms, Fuel-Free!
   // =========================================================================
 
-  def log2Floor(value: Nat): Nat = {
+  def log2Floor(value: BigUInt): BigUInt = {
     if (value == 0) {
       0
     } else {
@@ -68,14 +68,14 @@ object AdvancedRecursion {
     value
   }
 
-  property div17By5: divNat(17, 5) === 3 = by { refl }
-  property mod17By5: modNat(17, 5) === 2 = by { refl }
+  property div17By5: divBigUInt(17, 5) === 3 = by { refl }
+  property mod17By5: modBigUInt(17, 5) === 2 = by { refl }
   property gcd48And18: gcd(48, 18) === 6 = by { refl }
   property log2Of16: log2Floor(16) === 4 = by { refl }
   property quickSortDemo: quickSort([3, 1, 4, 1, 5, 2]) === [1, 1, 2, 3, 4, 5] = by { refl }
 
-  #eval divNat(17, 5)
-  #eval modNat(17, 5)
+  #eval divBigUInt(17, 5)
+  #eval modBigUInt(17, 5)
   #eval gcd(48, 18)
   #eval log2Floor(16)
   #eval quickSort([3, 1, 4, 1, 5, 2])
@@ -87,7 +87,7 @@ object AdvancedRecursion {
   //    - Fully type-checked, exhaustiveness-checked, and compiled!
   // =========================================================================
 
-  partial def collatzSteps(value: Nat): Nat = {
+  partial def collatzSteps(value: BigUInt): BigUInt = {
     if (value <= 1) {
       0
     } else {

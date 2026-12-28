@@ -16,14 +16,14 @@ class DiagnosticLogSuite extends FunSuite {
     val source =
       """object Report {
         |  import Prelude.*
-        |  import Nat.*
-        |  def first(x: Nat): Nat = { x + tru }
-        |  def second(x: Nat): Bool = { x + 1 }
-        |  def usesFirst(x: Nat): Nat = { first(x) }
-        |  def usesUses(x: Nat): Bool = { usesFirst(x) }
-        |  property wrong(x: Nat): x === x + 1 = by { refl }
-        |  def fine(x: Nat): Nat = { x }
-        |  def last(x: Nat): Nat = { missing(fine(x)) }
+        |  import BigUInt.*
+        |  def first(x: BigUInt): BigUInt = { x + tru }
+        |  def second(x: BigUInt): Bool = { x + 1 }
+        |  def usesFirst(x: BigUInt): BigUInt = { first(x) }
+        |  def usesUses(x: BigUInt): Bool = { usesFirst(x) }
+        |  property wrong(x: BigUInt): x === x + 1 = by { refl }
+        |  def fine(x: BigUInt): BigUInt = { x }
+        |  def last(x: BigUInt): BigUInt = { missing(fine(x)) }
         |}
         |""".stripMargin
     assertEquals(summary(source).map(_._2), List(4, 5, 8, 10))
@@ -43,11 +43,11 @@ class DiagnosticLogSuite extends FunSuite {
   test("a broken automation rule ends the check, since later proofs may need it") {
     val source =
       """import Prelude.*
-        |import Nat.*
-        |def double(n: Nat): Nat = { n + n }
+        |import BigUInt.*
+        |def double(n: BigUInt): BigUInt = { n + n }
         |@simp
-        |property rule(n: Nat): double(n) === n = by { refl }
-        |property client(n: Nat): double(n) === n = by { simp }
+        |property rule(n: BigUInt): double(n) === n = by { refl }
+        |property client(n: BigUInt): double(n) === n = by { simp }
         |""".stripMargin
     assertEquals(summary(source).map(_._2), List(5))
   }

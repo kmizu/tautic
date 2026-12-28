@@ -42,7 +42,7 @@ object LlvmOwnership {
   def copies(c: C): C = { C(c.y, c.x) }
   def nested(c: C, n: BigInt): BigInt = { val d = copies(c) d.x + c.x * n + d.y }
   def shared(r: Rc[String]): String = { val a = r.clone val b = Pair(a, r.clone) b.first.value ++ b.second.value ++ r.value }
-  def drive(n: Nat, op: Op): String = { n match { case Nat.Zero => "end" case Nat.Succ(m) => op match { case Op.Stop(s) => s case Op.Go(next) => drive(m, next("in")) } } }
+  def drive(n: BigUInt, op: Op): String = { n match { case BigUInt.Zero => "end" case BigUInt.Succ(m) => op match { case Op.Stop(s) => s case Op.Go(next) => drive(m, next("in")) } } }
   def program(s: String): Op = { Op.Go((a: String) => Op.Go((b: String) => Op.Stop(s ++ a ++ b))) }
   def compose(f: String => String, g: String => String): String => String = { (x: String) => g(f(x)) }
 

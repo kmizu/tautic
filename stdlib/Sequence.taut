@@ -1,7 +1,7 @@
 object Sequence {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import Result.*
 
   def reverseInto[A](own xs: List[A], own acc: List[A]): List[A] = {
@@ -161,10 +161,10 @@ object Sequence {
     }
   }
 
-  def rangeSteps(count: Nat, first: BigInt): List[BigInt] = {
+  def rangeSteps(count: BigUInt, first: BigInt): List[BigInt] = {
     count match {
-      case Nat.Zero => []
-      case Nat.Succ(left) => first :: rangeSteps(left, first + 1)
+      case BigUInt.Zero => []
+      case BigUInt.Succ(left) => first :: rangeSteps(left, first + 1)
     }
   }
 
@@ -268,7 +268,7 @@ object Sequence {
   def listSum(borrow xs: List[BigInt]): BigInt = { sumInto(xs, 0z) }
 
   /** `count` integers starting at `first`. */
-  def listRange(first: BigInt, count: BigInt): List[BigInt] = { rangeSteps(bigIntToNat(count), first) }
+  def listRange(first: BigInt, count: BigInt): List[BigInt] = { rangeSteps(bigIntToBigUInt(count), first) }
 
   @method(last)
   def listLast[A](own xs: List[A]): Option[A] = {

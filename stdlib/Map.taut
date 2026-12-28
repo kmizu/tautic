@@ -1,23 +1,23 @@
 object Map {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
 
   // =========================================================================
-  // Verified Key-Value Map (Nat -> Value) — 0-Axiom McCarthy Select-Update Laws
+  // Verified Key-Value Map (BigUInt -> Value) — 0-Axiom McCarthy Select-Update Laws
   // =========================================================================
 
   enum Map[Value: Type]: Type {
     case Empty
-    case Bind(key: Nat, value: Value, rest: Map[Value])
+    case Bind(key: BigUInt, value: Value, rest: Map[Value])
   }
 
   def mapEmpty[Value]: Map[Value] = { Map.Empty[Value] }
 
-  def mapPut[Value](own m: Map[Value], key: Nat, own value: Value): Map[Value] = {
+  def mapPut[Value](own m: Map[Value], key: BigUInt, own value: Value): Map[Value] = {
     Map.Bind[Value](key, value, m)
   }
 
-  def mapGet[Value](borrow m: Map[Value], key: Nat): Option[Value] = {
+  def mapGet[Value](borrow m: Map[Value], key: BigUInt): Option[Value] = {
     m match {
       case Map.Empty => Option.None[Value]
       case Map.Bind(k, v, rest) =>
@@ -29,14 +29,14 @@ object Map {
     }
   }
 
-  def mapContains[Value](borrow m: Map[Value], key: Nat): Bool = {
+  def mapContains[Value](borrow m: Map[Value], key: BigUInt): Bool = {
     mapGet[Value](m, key) match {
       case Option.None => false
       case Option.Some(_) => true
     }
   }
 
-  def mapRemove[Value](own m: Map[Value], key: Nat): Map[Value] = {
+  def mapRemove[Value](own m: Map[Value], key: BigUInt): Map[Value] = {
     m match {
       case Map.Empty => Map.Empty[Value]
       case Map.Bind(k, v, rest) =>
@@ -48,7 +48,7 @@ object Map {
     }
   }
 
-  def mapGetOrElse[Value](borrow m: Map[Value], key: Nat, own fallback: Value): Value = {
+  def mapGetOrElse[Value](borrow m: Map[Value], key: BigUInt, own fallback: Value): Value = {
     mapGet[Value](m, key) match {
       case Option.None => fallback
       case Option.Some(v) => v
@@ -60,11 +60,11 @@ object Map {
   // =========================================================================
 
   @simp
-  property mapGetEmpty[Value](key: Nat):
+  property mapGetEmpty[Value](key: BigUInt):
     mapGet[Value](mapEmpty[Value], key) === Option.None[Value] = refl
 
   @simp
-  property mapGetPutSame[Value](m: Map[Value], key: Nat, value: Value):
+  property mapGetPutSame[Value](m: Map[Value], key: BigUInt, value: Value):
     mapGet[Value](mapPut[Value](m, key, value), key) === Option.Some[Value](value) = by {
     unfold(mapPut)
     unfold(mapGet)
@@ -74,8 +74,8 @@ object Map {
 
   property mapGetPutOther[Value](
     m: Map[Value],
-    k1: Nat,
-    k2: Nat,
+    k1: BigUInt,
+    k2: BigUInt,
     value: Value,
     hDiff: beq(k1, k2) === false
   ): mapGet[Value](mapPut[Value](m, k1, value), k2) === mapGet[Value](m, k2) = by {
@@ -86,7 +86,7 @@ object Map {
   }
 
   @simp
-  property mapContainsPutSame[Value](m: Map[Value], key: Nat, value: Value):
+  property mapContainsPutSame[Value](m: Map[Value], key: BigUInt, value: Value):
     mapContains[Value](mapPut[Value](m, key, value), key) === true = by {
     unfold(mapContains)
     rewrite(mapGetPutSame[Value](m, key, value))
@@ -94,7 +94,7 @@ object Map {
   }
 
   @simp
-  property mapGetRemoveSame[Value](m: Map[Value], key: Nat):
+  property mapGetRemoveSame[Value](m: Map[Value], key: BigUInt):
     mapGet[Value](mapRemove[Value](m, key), key) === Option.None[Value] = by {
     induction(m) {
       case Empty => { refl }
@@ -114,8 +114,8 @@ object Map {
 
   property mapGetRemoveOther[Value](
     m: Map[Value],
-    k1: Nat,
-    k2: Nat,
+    k1: BigUInt,
+    k2: BigUInt,
     hDiff: beq(k1, k2) === false
   ): mapGet[Value](mapRemove[Value](m, k1), k2) === mapGet[Value](m, k2) = by {
     induction(m) {

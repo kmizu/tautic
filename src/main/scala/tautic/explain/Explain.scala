@@ -297,6 +297,7 @@ object Explain {
         case MatchExpr(x, m, cases, s) => cases.indices.toList.flatMap(i =>
           inside(cases(i).body).map((w, n) => w -> MatchExpr(x, m, cases.updated(i, cases(i).copy(body = n)), s)))
         case ZLitExpr(v, s) => List(ZLitExpr(v + 1, s)).map(n => replace(e, n) -> n)
+        case LargeLitExpr(v, s) => List(LargeLitExpr(v + 1, s)).map(n => replace(e, n) -> n)
         case _ => Nil
       }
       always ++ inside(d.body)

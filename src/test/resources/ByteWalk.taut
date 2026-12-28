@@ -1,6 +1,6 @@
 object ByteWalk {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import Bytes.*
 
@@ -9,14 +9,14 @@ object ByteWalk {
 
   def next(n: BigInt): BigInt = { (n * 1103515245 + 12345) % 2147483648 }
 
-  def digest(left: Nat, borrow b: Bytes, index: BigInt, sum: BigInt): BigInt = {
+  def digest(left: BigUInt, borrow b: Bytes, index: BigInt, sum: BigInt): BigInt = {
     left match {
-      case Nat.Zero => sum
-      case Nat.Succ(n) => digest(n, b, index + 1, (sum * 31 + bytesGet(b, index)) % 1000003)
+      case BigUInt.Zero => sum
+      case BigUInt.Succ(n) => digest(n, b, index + 1, (sum * 31 + bytesGet(b, index)) % 1000003)
     }
   }
 
-  def shown(borrow b: Bytes): String = { s"${bytesSize(b)}:${digest(bigIntToNat(bytesSize(b)), b, 0, 7)}" }
+  def shown(borrow b: Bytes): String = { s"${bytesSize(b)}:${digest(bigIntToBigUInt(bytesSize(b)), b, 0, 7)}" }
 
   def valid(borrow b: Bytes): String = {
     bytesText(b) match {
@@ -25,10 +25,10 @@ object ByteWalk {
     }
   }
 
-  def walk(steps: Nat, seed: BigInt, own a: Bytes, own b: Bytes, own out: String): String = {
+  def walk(steps: BigUInt, seed: BigInt, own a: Bytes, own b: Bytes, own out: String): String = {
     steps match {
-      case Nat.Zero => out
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => out
+      case BigUInt.Succ(left) => {
         val r = next(seed)
         val x = r / 64 % 340 - 20
         val y = next(r) / 64 % 340 - 20

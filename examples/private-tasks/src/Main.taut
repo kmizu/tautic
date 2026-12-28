@@ -22,7 +22,7 @@ object Main {
   import Pages.*
 
   /** `secure` tells that browsers use https, and `proxies` how many proxies of the operator are in front. */
-  case class Site(db: SqliteHandle, secure: Bool, proxies: Nat, tries: List[Tried])
+  case class Site(db: SqliteHandle, secure: Bool, proxies: BigUInt, tries: List[Tried])
 
   /** What the program knows about a request before it decides. */
   case class Visit(peer: String, token: Option[String], user: Option[User], now: BigInt)

@@ -131,7 +131,7 @@ for (const [file, expected] of [
   }
   if (file === 'QuickEffects') assert.equal(display(result), 'Hello Tautic');
 }
-const pure = await load(build('Test.taut', 'import IO.*\ndef main: IO[Nat] = { IO.Pure[Nat](3) }'));
+const pure = await load(build('Test.taut', 'import IO.*\ndef main: IO[BigUInt] = { IO.Pure[BigUInt](3) }'));
 assert.equal(display(await run(pure)), '3');
 install({ ...sources, 'local/Helper.taut': 'object Helper { def answer: BigInt = { 99z } }' });
 const imported = await load(

@@ -190,7 +190,7 @@ final class AgentTools(stdlib: Option[Path]) {
     val env = elaborate(input, holes = false)
     val args = arguments.field("args").flatMap(_.asArr).getOrElse(Nil).flatMap(_.asString)
     val world = new VirtualHost(args, text(arguments, "stdin").getOrElse(""), OutputLimit)
-    val result = Runner.runEnv(env.kernelEnv, world.host, maxSteps = RunSteps)
+    val result = Runner.runEnv(env.kernelEnv, world.host, maxSteps = RunSteps, operations = tautic.runtime.CompactNumbers.operations(env))
     val files = world.written.map((p, body) => s"--- would write $p\n${clip(body, OutputLimit)}")
     (List(world.stdout) ++ files ++ result.left.toOption.map("--- failed\n" + _)).filter(_.nonEmpty).mkString("\n") match {
       case "" => "(no output)"
@@ -280,7 +280,7 @@ object AgentTools {
   private val ErrorLimit = 10
   private val RunSteps = 200_000_000
 
-  private val DefaultImports = "import Prelude.*\nimport Nat.*\nimport List.*\nimport WellFounded.*"
+  private val DefaultImports = "import Prelude.*\nimport BigUInt.*\nimport List.*\nimport WellFounded.*"
 
   private def stop(message: String): Nothing = throw Stop(message, isError = false)
   private def orStop(page: Either[String, String]): String = page.fold(m => throw Stop(m, isError = true), identity)
@@ -325,7 +325,7 @@ object AgentTools {
       "Try proofs of a statement and return the first that the kernel accepts, or where each one fails. Without " +
         "`attempts`, search for a proof or a counterexample. The file gives the definitions and imports.",
       List("statement"),
-      "statement" -> string("Proposition, such as: forall (a: Nat, b: Nat) => a + b === b + a"),
+      "statement" -> string("Proposition, such as: forall (a: BigUInt, b: BigUInt) => a + b === b + a"),
       "attempts" -> strings("Tactic scripts, such as: intros(a, b); arith"),
       path, draft),
     spec("run", "Run a program",

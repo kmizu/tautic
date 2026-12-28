@@ -1,6 +1,6 @@
 object LlvmCollections {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import String.*
   import Array.*
@@ -9,10 +9,10 @@ object LlvmCollections {
   def random(x: BigInt): BigInt = { (x * 1103515245 + 12345) % 2147483648 }
 
   // Random operations. The evaluator runs them on lists and LLVM on the real structures.
-  def onArray(steps: Nat, x: BigInt, a: Array[String]): Array[String] = {
+  def onArray(steps: BigUInt, x: BigInt, a: Array[String]): Array[String] = {
     steps match {
-      case Nat.Zero => a
-      case Nat.Succ(rest) => {
+      case BigUInt.Zero => a
+      case BigUInt.Succ(rest) => {
         val kind = (x / 65536) % 4
         val at = (x / 1024) % 70 - 2
         val text = "v" ++ bigIntToString(x % 1000)
@@ -24,10 +24,10 @@ object LlvmCollections {
       }
     }
   }
-  def onDict(steps: Nat, x: BigInt, d: Dict[List[String]]): Dict[List[String]] = {
+  def onDict(steps: BigUInt, x: BigInt, d: Dict[List[String]]): Dict[List[String]] = {
     steps match {
-      case Nat.Zero => d
-      case Nat.Succ(rest) => {
+      case BigUInt.Zero => d
+      case BigUInt.Succ(rest) => {
         val kind = (x / 65536) % 5
         val key = "key-" ++ bigIntToString((x / 1024) % 40)
         val next =
@@ -42,15 +42,15 @@ object LlvmCollections {
   def showItems(items: List[Pair[String, List[String]]]): String = {
     items match { case [] => "" case Pair.Mk(k, v) :: rest => k ++ "=" ++ strJoin("/", v) ++ ";" ++ showItems(rest) }
   }
-  def found(d: Dict[List[String]], n: Nat): String = {
+  def found(d: Dict[List[String]], n: BigUInt): String = {
     n match {
-      case Nat.Zero => ""
-      case Nat.Succ(m) =>
-        (dictGet(d, "key-" ++ bigIntToString(natToBigInt(m))) match { case Option.None => "." case Option.Some(v) => strJoin("", v) }) ++ found(d, m)
+      case BigUInt.Zero => ""
+      case BigUInt.Succ(m) =>
+        (dictGet(d, "key-" ++ bigIntToString(bigUIntToBigInt(m))) match { case Option.None => "." case Option.Some(v) => strJoin("", v) }) ++ found(d, m)
     }
   }
   def nested: String = {
-    val grid = arrayFill(3, arrayFill(bigIntToNat(2z), "o"))
+    val grid = arrayFill(3, arrayFill(bigIntToBigUInt(2z), "o"))
     val changed = arrayUpdate(grid.clone, 1z, (row: Array[String]) => arraySet(row, 0z, "x"))
     val push = arrayPush[Array[String]]
     val all = push(changed, arrayEmpty[String])

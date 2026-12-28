@@ -35,7 +35,7 @@ In Node, use `await load(readFileSync('site/hello.wasm'))` with `readFileSync` f
 
 - The Wasm module contains code for definitions, pattern matching, control flow and lifted lambdas. The matching ES module implements the `tautic` host imports. A bare WASI runtime cannot run these modules.
 - Parameters are flattened after erasure. Values cross the boundary as `externref`. Pass JS bigint values for BigInt and strings for String. Constructor values have a tag and positional fields. Calling an exported function from JS requires satisfying its preconditions. JS callers and generated code are outside the kernel proof.
-- The browser cannot open OS files or bind listening sockets. IO uses the library's Nat model, AppIO uses explicit handlers, Eff uses `runEffect`, and Parallel uses `serialSchedule`. This simulates ordered jobs on virtual files, without native parallel speedup. Output from the effect model is line-oriented. Deep recursion and large proofs are subject to the browser's stack and memory limits.
+- The browser cannot open OS files or bind listening sockets. IO uses the library's BigUInt model, AppIO uses explicit handlers, Eff uses `runEffect`, and Parallel uses `serialSchedule`. This simulates ordered jobs on virtual files, without native parallel speedup. Output from the effect model is line-oriented. Deep recursion and large proofs are subject to the browser's stack and memory limits.
 - A source file without main can still check properties, evaluate directives such as `#eval`, and export functions. The compiler and Wasm runtime are separate. Download both the Wasm and its linked ES module for reuse.
 
 ## Build and test

@@ -399,7 +399,7 @@ object Recheck {
 
     private def isWord(t: ExtractedType): Boolean = t match {
       case TUnit | TZ => true
-      case TInd("Nat", _) => true
+      case TInd("BigUInt", _) => true
       case TInd(n, _) => constructors.get(n).exists(_.forall(_.fields.isEmpty))
       case _ => false
     }
@@ -603,7 +603,7 @@ object Recheck {
       place(s, env, depth) { (level, outer) =>
         val byName = branches.map(b => b._1 -> b).toMap
         // A number is a word, and so is its predecessor. The model says nothing about their values.
-        if (ind == "Nat") Own(Op(0, List(outer - 1 - level)), Cases(0, first(ind), constructors(ind).map { c =>
+        if (ind == "BigUInt") Own(Op(0, List(outer - 1 - level)), Cases(0, first(ind), constructors(ind).map { c =>
           byName.get(c.name).fold((0, Fail)) {
             case (_, List(v), code) => (0, Own(Op(0, List(outer - level)), body(code, v.fold(env)(env.updated(_, outer + 1)), outer + 2)))
             case (_, _, code) => (0, body(code, env, outer + 1))

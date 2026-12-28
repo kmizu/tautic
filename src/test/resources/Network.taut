@@ -1,7 +1,7 @@
 object Network {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import Result.*
   import Bytes.*
   import Sockets.*
@@ -28,10 +28,10 @@ object Network {
 
   // Reads until the other side has sent everything.
   @ground
-  def readAll(steps: Nat, connection: Connection, own before: Bytes): AppIO[Bytes] = {
+  def readAll(steps: BigUInt, connection: Connection, own before: Bytes): AppIO[Bytes] = {
     steps match {
-      case Nat.Zero => pure[Bytes](before)
-      case Nat.Succ(left) => bind[Result[String, Bytes], Bytes](netRead(connection, 1000000, 5000),
+      case BigUInt.Zero => pure[Bytes](before)
+      case BigUInt.Succ(left) => bind[Result[String, Bytes], Bytes](netRead(connection, 1000000, 5000),
         (part: Result[String, Bytes]) => part match {
           case Result.Err(_) => pure[Bytes](before)
           case Result.Ok(bytes) =>
@@ -131,7 +131,7 @@ object Network {
       case [] => pure(Option.None[List[BigInt]])
       case n :: rest => if (n == 0) {
         do {
-          printLine(s"${natToBigInt(length(rest))} rounds")
+          printLine(s"${bigUIntToBigInt(length(rest))} rounds")
           pure(Option.None[List[BigInt]])
         }
       } else { pure(Option.Some((n / 2) :: n :: rest)) }

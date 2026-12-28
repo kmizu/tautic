@@ -1,69 +1,69 @@
 object PracticalProving {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import WellFounded.*
 
   // =========================================================================
-  // 1. `omega` — Proof-Producing Linear Nat Arithmetic & Inequality Solver
+  // 1. `omega` — Proof-Producing Linear BigUInt Arithmetic & Inequality Solver
   // =========================================================================
 
-  property omegaChain(a: Nat, b: Nat, c: Nat, d: Nat, h1: Le(a, b), h2: Le(b, c), h3: Le(c, d)):
+  property omegaChain(a: BigUInt, b: BigUInt, c: BigUInt, d: BigUInt, h1: Le(a, b), h2: Le(b, c), h3: Le(c, d)):
     Le(a, d) = by {
     omega
   }
 
-  property omegaStrictMix(a: Nat, b: Nat, c: Nat, h1: Lt(a, b), h2: Le(b, c)):
+  property omegaStrictMix(a: BigUInt, b: BigUInt, c: BigUInt, h1: Lt(a, b), h2: Le(b, c)):
     Lt(a, c + 1) = by {
     omega
   }
 
-  property omegaAddBoth(a: Nat, b: Nat, c: Nat, d: Nat, h1: Le(a, b), h2: Le(c, d)):
+  property omegaAddBoth(a: BigUInt, b: BigUInt, c: BigUInt, d: BigUInt, h1: Le(a, b), h2: Le(c, d)):
     Le(a + c, b + d) = by {
     omega
   }
 
-  property omegaCancelLe(a: Nat, b: Nat, c: Nat, h: Le(a + c, b + c)):
+  property omegaCancelLe(a: BigUInt, b: BigUInt, c: BigUInt, h: Le(a + c, b + c)):
     Le(a, b) = by {
     omega
   }
 
-  property omegaCancelEq(a: Nat, b: Nat, c: Nat, h: a + c === b + c):
+  property omegaCancelEq(a: BigUInt, b: BigUInt, c: BigUInt, h: a + c === b + c):
     a === b = by {
     omega
   }
 
-  property omegaAntisym(a: Nat, b: Nat, h1: Le(a, b), h2: Le(b, a)):
+  property omegaAntisym(a: BigUInt, b: BigUInt, h1: Le(a, b), h2: Le(b, a)):
     a === b = by {
     omega
   }
 
-  property omegaStrictFromNeq(a: Nat, b: Nat, hLe: Le(a, b), hNeq: a !== b):
+  property omegaStrictFromNeq(a: BigUInt, b: BigUInt, hLe: Le(a, b), hNeq: a !== b):
     Lt(a, b) = by {
     omega
   }
 
-  property omegaNonZeroGeOne(n: Nat, hNeq: n !== 0):
+  property omegaNonZeroGeOne(n: BigUInt, hNeq: n !== 0):
     Le(1, n) = by {
     omega
   }
 
-  property omegaBoolBridge(a: Nat, b: Nat, h: ble(a, b) === false):
+  property omegaBoolBridge(a: BigUInt, b: BigUInt, h: ble(a, b) === false):
     ble(b, a) === true = by {
     omega
   }
 
-  property omegaContradiction(a: Nat, b: Nat, h1: Lt(a, b), h2: Le(b, a)):
+  property omegaContradiction(a: BigUInt, b: BigUInt, h1: Lt(a, b), h2: Le(b, a)):
     1 === 2 = by {
     omega
   }
 
   // `omega` also powers automatic `termination_by` decrease proving (no `decreasing_by` needed!)
-  def stepDownByTwo(n: Nat): Nat = {
+  def stepDownByTwo(n: BigUInt): BigUInt = {
     n match {
       case 0 => 0
       case 1 => 1
-      case Nat.Succ(Nat.Succ(rest)) => 1 + stepDownByTwo(rest)
+      case BigUInt.Succ(BigUInt.Succ(rest)) => 1 + stepDownByTwo(rest)
     }
   } termination_by {
     n
@@ -96,12 +96,12 @@ object PracticalProving {
     cc
   }
 
-  property ccInjection(f: Nat => Nat, a: Nat, b: Nat, h: Nat.Succ(a) === Nat.Succ(b)):
+  property ccInjection(f: BigUInt => BigUInt, a: BigUInt, b: BigUInt, h: BigUInt.Succ(a) === BigUInt.Succ(b)):
     f(a) === f(b) = by {
     cc
   }
 
-  property ccDisjoint(x: Nat, n: Nat, h1: x === 0, h2: x === Nat.Succ(n)):
+  property ccDisjoint(x: BigUInt, n: BigUInt, h1: x === 0, h2: x === BigUInt.Succ(n)):
     1 === 2 = by {
     cc
   }
@@ -130,20 +130,20 @@ object PracticalProving {
   // 4. Combinators & Ergonomic Tactics: `<;>`, `in hyp`, `obtain`, `by_cases`
   // =========================================================================
 
-  property rewriteInHypDemo(a: Nat, b: Nat, c: Nat, hEq: a === b, hLe: Le(a + 1, c)):
+  property rewriteInHypDemo(a: BigUInt, b: BigUInt, c: BigUInt, hEq: a === b, hLe: Le(a + 1, c)):
     Le(b, c) = by {
     rewrite(hEq) in hLe
     omega
   }
 
-  property simpInHypDemo(a: Nat, b: Nat, h: (a + 0) === (b + 0)):
+  property simpInHypDemo(a: BigUInt, b: BigUInt, h: (a + 0) === (b + 0)):
     a === b = by {
     simp in h
     exact(h)
   }
 
-  property obtainNestedDemo(p: Nat => Prop, q: Nat => Prop, h: exists (x: Nat) => p(x) and q(x)):
-    exists (x: Nat) => q(x) and p(x) = by {
+  property obtainNestedDemo(p: BigUInt => Prop, q: BigUInt => Prop, h: exists (x: BigUInt) => p(x) and q(x)):
+    exists (x: BigUInt) => q(x) and p(x) = by {
     obtain(witness, hp, hq) = h
     exists(witness)
     split
@@ -151,11 +151,11 @@ object PracticalProving {
     exact(hp)
   }
 
-  property seqAllByCasesDemo(a: Nat, b: Nat): (ble(a, b) === true) or (ble(b, a) === true) = by {
+  property seqAllByCasesDemo(a: BigUInt, b: BigUInt): (ble(a, b) === true) or (ble(b, a) === true) = by {
     by_cases(ble(a, b), cmp) <;> first { { left; omega } | { right; omega } }
   }
 
-  property seqAllInductionDemo(n: Nat): n + 0 === n = by {
+  property seqAllInductionDemo(n: BigUInt): n + 0 === n = by {
     induction(n) <;> simp
   }
 

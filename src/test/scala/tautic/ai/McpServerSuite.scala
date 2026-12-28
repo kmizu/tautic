@@ -71,7 +71,7 @@ class McpServerSuite extends FunSuite {
     assert(broken.startsWith("2 error(s)"), broken)
     assert(broken.contains("Draft.taut:2:"), broken)
     assertEquals(call("check", source("#eval 6z * 7z")), "OK: verified without axioms\n1: #eval 42z")
-    val open = call("check", source("import Prelude.*\nimport Nat.*\nproperty p(a: Nat, b: Nat): a + b === b + a = by { ?go }"))
+    val open = call("check", source("import Prelude.*\nimport BigUInt.*\nproperty p(a: BigUInt, b: BigUInt): a + b === b + a = by { ?go }"))
     assert(open.startsWith("INCOMPLETE: 1 hole(s)"), open)
     assert(open.contains("⊢ a + b === b + a") && open.contains("try:") && open.contains("omega"), open)
     val unproved = call("check", source("import Prelude.*\nproperty p: 1z === 2z = by { sorry }"))
@@ -92,7 +92,7 @@ class McpServerSuite extends FunSuite {
   }
 
   test("prove returns the first accepted attempt or where each one stopped") {
-    val statement = "statement" -> Json.Str("forall (a: Nat, b: Nat) => a + b === b + a")
+    val statement = "statement" -> Json.Str("forall (a: BigUInt, b: BigUInt) => a + b === b + a")
     def attempts(scripts: String*) = "attempts" -> Json.Arr(scripts.toList.map(Json.Str(_)))
     assertEquals(call("prove", statement, attempts("refl", "intros(a, b)\narith")),
       "PROVED by attempt 2\nby {\n  intros(a, b)\n  arith\n}")
@@ -145,7 +145,7 @@ class McpServerSuite extends FunSuite {
 
   test("prove searches alone and refutes false statements") {
     def ask(text: String) = call("prove", "statement" -> Json.Str(text))
-    assertEquals(ask("forall (x: Nat) => x + 0 === x"), "PROVED\n= verify")
+    assertEquals(ask("forall (x: BigUInt) => x + 0 === x"), "PROVED\n= verify")
     assert(ask("forall (x: BigInt) => (x <= 0z) === true").startsWith("FALSE."))
     assertEquals(ask("forall (a: BigInt, b: BigInt) => a * b === b * a"), "PROVED\n= verify")
     val open = ask("forall (a: BigInt, b: BigInt) => (a + b) % 1 === a % 1")

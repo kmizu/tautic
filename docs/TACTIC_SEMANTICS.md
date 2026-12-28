@@ -225,9 +225,9 @@ and its variables must be in scope of ?m.
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-property hasEqual(n: Nat): exists (m: Nat) => m === n = by {
+property hasEqual(n: BigUInt): exists (m: BigUInt) => m === n = by {
   apply(Exists.Intro)
   exact(n)
   refl
@@ -237,9 +237,9 @@ property hasEqual(n: Nat): exists (m: Nat) => m === n = by {
 The moves of this proof are:
 
 ```text
-?0 := Exists.Intro(Nat, (m: Nat) => m === n, ?witness, ?proof)    opens ?1, ?2
+?0 := Exists.Intro(BigUInt, (m: BigUInt) => m === n, ?witness, ?proof)    opens ?1, ?2
 ?1 := n
-?2 := Eq.Refl(Nat, n)
+?2 := Eq.Refl(BigUInt, n)
 ```
 
 After the first move, the second open goal is `?witness === n`. The move `?1 := n` fills that hole, and the goal becomes `n === n`.

@@ -52,7 +52,7 @@ class CompletionSuite extends FunSuite {
     val chain = labels(session.items(types + "  def f(user: User): String = { user.name.trim.| }\n}"))
     assert(chain.contains("startsWith") && chain.contains("htmlEscape"), chain.toString)
     assert(!chain.contains("reverse"))
-    val list = session.items(types + "  def f(users: List[User]): Nat = { users.re| }\n}")
+    val list = session.items(types + "  def f(users: List[User]): BigUInt = { users.re| }\n}")
     assertEquals(list.find(text(_, "label") == "map").map(text(_, "detail")), Some("map(transform: User => B): List[B]"))
     assert(labels(list).contains("reverse"))
     val methods = session.items("object A {\n  import Prelude.*\n  import List.*\n  import Sequence.*\n  def f(xs: List[BigInt]): BigInt = { xs.| }\n}")
@@ -101,14 +101,14 @@ class CompletionSuite extends FunSuite {
 
   test("snippets, comments, module names and names that need an import") {
     val editor = new Session(snippets = true)
-    val map = editor.items(types + "  def f(users: List[User]): Nat = { users.| }\n}").find(text(_, "label") == "map").get
+    val map = editor.items(types + "  def f(users: List[User]): BigUInt = { users.| }\n}").find(text(_, "label") == "map").get
     assertEquals(text(map, "insertText"), "map { ${1:x} => $0 }")
     val user = editor.items(types + "  def f: BigInt = { Us| }\n}").find(text(_, "label") == "User").get
     val resolved = editor.request("completionItem/resolve", user)
     assertEquals(resolved.field("documentation").map(text(_, "value")), Some("Someone with an account."))
     assert(labels(editor.items("import Lis|")).contains("List"))
     assert(labels(editor.items("import List.{ma|}")).contains("mapListItems"))
-    val sort = editor.items(types + "  def f: List[Nat] = { insertionS| }\n}").find(text(_, "label") == "insertionSort").get
+    val sort = editor.items(types + "  def f: List[BigUInt] = { insertionS| }\n}").find(text(_, "label") == "insertionSort").get
     val edit = sort.field("additionalTextEdits").flatMap(_.asArr).get.head
     assertEquals(text(edit, "newText"), "import Sorting.*\n  ")
     assertEquals(edit.field("range").flatMap(_.field("start")).flatMap(_.field("line")), Some(Json.Num(2)))

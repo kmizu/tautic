@@ -18,14 +18,14 @@ class ElaboratorTacticsSuite extends FunSuite {
     val source =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import List.*
         |
         |def swap[A, B](pair: Pair[A, B]): Pair[B, A] = {
         |  Pair(pair.second, pair.first)
         |}
         |
-        |def doubleLength[A](items: List[A]): Nat = {
+        |def doubleLength[A](items: List[A]): BigUInt = {
         |  val len = items.length
         |  len + len
         |}
@@ -44,7 +44,7 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  decide
         |}
         |
-        |#eval doubleLength(1 :: 2 :: 3 :: List.Nil[Nat])
+        |#eval doubleLength(1 :: 2 :: 3 :: List.Nil[BigUInt])
         |#axioms swapSwap
       """.stripMargin
 
@@ -74,15 +74,15 @@ class ElaboratorTacticsSuite extends FunSuite {
     val source =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |
-        |property existsWitness: exists (x: Nat) => x + 2 === 5 = by {
+        |property existsWitness: exists (x: BigUInt) => x + 2 === 5 = by {
         |  exists(3)
         |  refl
         |}
         |
-        |property haveAndCongr(left: Nat, right: Nat, eqProof: left === right): (left + 1) === (right + 1) = by {
-        |  have(step: Nat.Succ(left) === Nat.Succ(right)) {
+        |property haveAndCongr(left: BigUInt, right: BigUInt, eqProof: left === right): (left + 1) === (right + 1) = by {
+        |  have(step: BigUInt.Succ(left) === BigUInt.Succ(right)) {
         |    congr
         |    exact(eqProof)
         |  }
@@ -104,8 +104,8 @@ class ElaboratorTacticsSuite extends FunSuite {
     val nonTerminating =
       """
         |import Prelude.*
-        |import Nat.*
-        |def infiniteLoop(value: Nat): False = { infiniteLoop(value) }
+        |import BigUInt.*
+        |def infiniteLoop(value: BigUInt): False = { infiniteLoop(value) }
       """.stripMargin
     assert(Elaborator.checkSource("bad1.taut", nonTerminating, baseEnv).isLeft)
 
@@ -121,10 +121,10 @@ class ElaboratorTacticsSuite extends FunSuite {
     val nonExhaustive =
       """
         |import Prelude.*
-        |import Nat.*
-        |def partialPred(value: Nat): Nat = {
+        |import BigUInt.*
+        |def partialPred(value: BigUInt): BigUInt = {
         |  value match {
-        |    case Nat.Succ(pred) => pred
+        |    case BigUInt.Succ(pred) => pred
         |  }
         |}
       """.stripMargin
@@ -133,8 +133,8 @@ class ElaboratorTacticsSuite extends FunSuite {
     val propToTypeLeak =
       """
         |import Prelude.*
-        |import Nat.*
-        |def leakOr(disjunction: Or[True, True]): Nat = {
+        |import BigUInt.*
+        |def leakOr(disjunction: Or[True, True]): BigUInt = {
         |  disjunction match {
         |    case Or.Inl(_) => 0
         |    case Or.Inr(_) => 1
@@ -162,10 +162,10 @@ class ElaboratorTacticsSuite extends FunSuite {
     val source =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import List.*
         |
-        |def classifySmall(number: Nat): Nat = {
+        |def classifySmall(number: BigUInt): BigUInt = {
         |  number match {
         |    case 0 => 10
         |    case 1 => 20
@@ -174,8 +174,8 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  }
         |}
         |
-        |def qualifiedSum(left: Nat, right: Nat): Nat = {
-        |  Nat.add(left, right)
+        |def qualifiedSum(left: BigUInt, right: BigUInt): BigUInt = {
+        |  BigUInt.add(left, right)
         |}
         |
         |property classifyChecks:
@@ -183,18 +183,18 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  decide
         |}
         |
-        |property revertDemo(left: Nat, right: Nat): (ble(left, right) === true) \/ (ble(right, left) === true) = by {
+        |property revertDemo(left: BigUInt, right: BigUInt): (ble(left, right) === true) \/ (ble(right, left) === true) = by {
         |  revert(right)
         |  exact(bleTotal(left))
         |}
         |
-        |property exfalsoAndSpecialize(pred: Nat => Prop, witness: forall (n: Nat) => pred(n) => False, proofZero: pred(0)): 1 === 2 = by {
+        |property exfalsoAndSpecialize(pred: BigUInt => Prop, witness: forall (n: BigUInt) => pred(n) => False, proofZero: pred(0)): 1 === 2 = by {
         |  exfalso
         |  specialize(witness, 0, proofZero)
         |  exact(witness)
         |}
         |
-        |property substDemo(left: Nat, right: Nat, eqProof: left === right): left + 1 === right + 1 = by {
+        |property substDemo(left: BigUInt, right: BigUInt, eqProof: left === right): left + 1 === right + 1 = by {
         |  subst(eqProof)
         |  refl
         |}
@@ -208,12 +208,12 @@ class ElaboratorTacticsSuite extends FunSuite {
     val source =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import List.*
         |
-        |def sampleList: List[Nat] = { [1, 2, 3] }
+        |def sampleList: List[BigUInt] = { [1, 2, 3] }
         |
-        |property listLitPattern(xs: List[Nat]): Bool = {
+        |property listLitPattern(xs: List[BigUInt]): Bool = {
         |  xs match {
         |    case [] => false
         |    case [_, _] => true
@@ -221,16 +221,16 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  }
         |}
         |
-        |property arithLinear(a: Nat, b: Nat, c: Nat): (a + b) + Nat.Succ(c) === Nat.Succ(c + a) + b = by {
+        |property arithLinear(a: BigUInt, b: BigUInt, c: BigUInt): (a + b) + BigUInt.Succ(c) === BigUInt.Succ(c + a) + b = by {
         |  arith
         |}
         |
-        |property arithSemiring(a: Nat, b: Nat, c: Nat, d: Nat):
+        |property arithSemiring(a: BigUInt, b: BigUInt, c: BigUInt, d: BigUInt):
         |  (a + b) * (c + d) === (d * b + a * c) + (b * c + d * a) = by {
         |  arith
         |}
         |
-        |property calcProof(a: Nat, b: Nat): (a + b) + 0 === b + a = {
+        |property calcProof(a: BigUInt, b: BigUInt): (a + b) + 0 === b + a = {
         |  calc {
         |    (a + b) + 0
         |    === a + b by { simp }
@@ -238,12 +238,12 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  }
         |}
         |
-        |property multiRewriteAndSimpStar(a: Nat, b: Nat, c: Nat, h1: a === b, h2: b === c): a + 1 === c + 1 = by {
+        |property multiRewriteAndSimpStar(a: BigUInt, b: BigUInt, c: BigUInt, h1: a === b, h2: b === c): a + 1 === c + 1 = by {
         |  rewrite(h1, h2)
         |  refl
         |}
         |
-        |property simpStarDemo(a: Nat, b: Nat, eqAB: a === b): a + 0 === b = by {
+        |property simpStarDemo(a: BigUInt, b: BigUInt, eqAB: a === b): a + 0 === b = by {
         |  simp(*)
         |}
         |
@@ -259,21 +259,21 @@ class ElaboratorTacticsSuite extends FunSuite {
     val validSource =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import List.*
         |import WellFounded.*
         |
         |mutual {
-        |  def evenCheck(n: Nat): Bool = {
+        |  def evenCheck(n: BigUInt): Bool = {
         |    n match {
-        |      case Nat.Zero => true
-        |      case Nat.Succ(p) => oddCheck(p)
+        |      case BigUInt.Zero => true
+        |      case BigUInt.Succ(p) => oddCheck(p)
         |    }
         |  }
-        |  def oddCheck(n: Nat): Bool = {
+        |  def oddCheck(n: BigUInt): Bool = {
         |    n match {
-        |      case Nat.Zero => false
-        |      case Nat.Succ(p) => evenCheck(p)
+        |      case BigUInt.Zero => false
+        |      case BigUInt.Succ(p) => evenCheck(p)
         |    }
         |  }
         |}
@@ -281,10 +281,10 @@ class ElaboratorTacticsSuite extends FunSuite {
         |property even4: evenCheck(4) === true = by { refl }
         |property odd5: oddCheck(5) === true = by { refl }
         |
-        |def countDownStep(n: Nat): Nat = {
+        |def countDownStep(n: BigUInt): BigUInt = {
         |  n match {
-        |    case Nat.Zero => 0
-        |    case Nat.Succ(p) => 1 + countDownStep(p)
+        |    case BigUInt.Zero => 0
+        |    case BigUInt.Succ(p) => 1 + countDownStep(p)
         |  }
         |} termination_by {
         |  n
@@ -296,10 +296,10 @@ class ElaboratorTacticsSuite extends FunSuite {
         |property countDown3: countDownStep(3) === 3 = by { refl }
         |
         |mutual {
-        |  partial def ping(n: Nat): Nat = {
+        |  partial def ping(n: BigUInt): BigUInt = {
         |    if (n == 0) { 0 } else { pong(n - 1) }
         |  }
-        |  partial def pong(n: Nat): Nat = {
+        |  partial def pong(n: BigUInt): BigUInt = {
         |    if (n == 0) { 1 } else { ping(n - 1) }
         |  }
         |}
@@ -317,10 +317,10 @@ class ElaboratorTacticsSuite extends FunSuite {
       "badMutual.taut",
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |mutual {
-        |  def a(n: Nat): False = { b(n) }
-        |  def b(n: Nat): False = { a(n) }
+        |  def a(n: BigUInt): False = { b(n) }
+        |  def b(n: BigUInt): False = { a(n) }
         |}
       """.stripMargin,
       baseEnv
@@ -332,9 +332,9 @@ class ElaboratorTacticsSuite extends FunSuite {
       "badWf.taut",
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import WellFounded.*
-        |def badLoop(n: Nat): Nat = { badLoop(n) } termination_by { n }
+        |def badLoop(n: BigUInt): BigUInt = { badLoop(n) } termination_by { n }
       """.stripMargin,
       baseEnv
     )
@@ -345,8 +345,8 @@ class ElaboratorTacticsSuite extends FunSuite {
       "badPartialProp.taut",
       """
         |import Prelude.*
-        |import Nat.*
-        |partial def fakeProof(n: Nat): False = { fakeProof(n) }
+        |import BigUInt.*
+        |partial def fakeProof(n: BigUInt): False = { fakeProof(n) }
       """.stripMargin,
       baseEnv
     )
@@ -357,9 +357,9 @@ class ElaboratorTacticsSuite extends FunSuite {
       "badPartialLeak.taut",
       """
         |import Prelude.*
-        |import Nat.*
-        |partial def diverge(n: Nat): Nat = { diverge(n) }
-        |def totalWrapper(n: Nat): Nat = { diverge(n) }
+        |import BigUInt.*
+        |partial def diverge(n: BigUInt): BigUInt = { diverge(n) }
+        |def totalWrapper(n: BigUInt): BigUInt = { diverge(n) }
       """.stripMargin,
       baseEnv
     )
@@ -370,7 +370,7 @@ class ElaboratorTacticsSuite extends FunSuite {
     val source =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |
         |def andCommAsFunction(left: Prop, right: Prop, both: left /\ right): right /\ left = {
         |  both match {
@@ -388,12 +388,12 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  }
         |}
         |
-        |def addZeroRightAsFunction(value: Nat): value + 0 === value = {
-        |  value match returning (n: Nat) => n + 0 === n {
-        |    case Nat.Zero => Eq.Refl[Nat, 0]
-        |    case Nat.Succ(pred) =>
-        |      congrArg[Nat, Nat](
-        |        (k: Nat) => Nat.Succ(k),
+        |def addZeroRightAsFunction(value: BigUInt): value + 0 === value = {
+        |  value match returning (n: BigUInt) => n + 0 === n {
+        |    case BigUInt.Zero => Eq.Refl[BigUInt, 0]
+        |    case BigUInt.Succ(pred) =>
+        |      congrArg[BigUInt, BigUInt](
+        |        (k: BigUInt) => BigUInt.Succ(k),
         |        pred + 0,
         |        pred,
         |        addZeroRightAsFunction(pred)
@@ -401,7 +401,7 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  }
         |}
         |
-        |property addZeroRightWithTactics(value: Nat): value + 0 === value = by {
+        |property addZeroRightWithTactics(value: BigUInt): value + 0 === value = by {
         |  induction(value) {
         |    case Zero => { refl }
         |    case Succ(pred, ih) => {
@@ -420,16 +420,16 @@ class ElaboratorTacticsSuite extends FunSuite {
     val source =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import List.*
         |import WellFounded.*
         |
-        |property omegaSuite(a: Nat, b: Nat, c: Nat, h1: Le(a, b), h2: Lt(b, c)):
+        |property omegaSuite(a: BigUInt, b: BigUInt, c: BigUInt, h1: Le(a, b), h2: Lt(b, c)):
         |  Le(a + 1, c) /\ (ble(a, c) === true) /\ (blt(c, a) === false) = by {
         |  omega
         |}
         |
-        |property omegaNeqStrict(a: Nat, b: Nat, hLe: Le(a, b), hNeq: a !== b): Lt(a, b) = by {
+        |property omegaNeqStrict(a: BigUInt, b: BigUInt, hLe: Le(a, b), hNeq: a !== b): Lt(a, b) = by {
         |  omega
         |}
         |
@@ -438,7 +438,7 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  cc
         |}
         |
-        |property ccInjectDisjoint(f: Nat => Nat, a: Nat, b: Nat, h: Nat.Succ(a) === Nat.Succ(b)):
+        |property ccInjectDisjoint(f: BigUInt => BigUInt, a: BigUInt, b: BigUInt, h: BigUInt.Succ(a) === BigUInt.Succ(b)):
         |  f(a) === f(b) = by {
         |  cc
         |}
@@ -448,19 +448,19 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  tauto
         |}
         |
-        |property rewriteInStarAndRename(a: Nat, b: Nat, c: Nat, hEq: a === b, hLe: Le(a, c)):
+        |property rewriteInStarAndRename(a: BigUInt, b: BigUInt, c: BigUInt, hEq: a === b, hLe: Le(a, c)):
         |  Le(b, c) = by {
         |  rename(hLe, bound)
         |  rewrite(hEq) in *
         |  exact(bound)
         |}
         |
-        |property simpInStarDemo(a: Nat, b: Nat, h: (a + 0) === (b + 0)): a === b = by {
+        |property simpInStarDemo(a: BigUInt, b: BigUInt, h: (a + 0) === (b + 0)): a === b = by {
         |  simp in *
         |  exact(h)
         |}
         |
-        |property repeatTryAllDemo(a: Nat, b: Nat): (a === b) \/ (a !== b) => (a + 0 === b) \/ (a !== b) = by {
+        |property repeatTryAllDemo(a: BigUInt, b: BigUInt): (a === b) \/ (a !== b) => (a + 0 === b) \/ (a !== b) = by {
         |  intro(h)
         |  cases(h)
         |  all {
@@ -469,14 +469,14 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  }
         |}
         |
-        |property seqAllObtainDemo(p: Nat => Prop, q: Nat => Prop, h: exists (x: Nat) => p(x) /\ q(x)):
-        |  exists (x: Nat) => q(x) /\ p(x) = by {
+        |property seqAllObtainDemo(p: BigUInt => Prop, q: BigUInt => Prop, h: exists (x: BigUInt) => p(x) /\ q(x)):
+        |  exists (x: BigUInt) => q(x) /\ p(x) = by {
         |  obtain(w, hp, hq) = h
         |  exists(w)
         |  split <;> assumption
         |}
         |
-        |property byCasesFirstDemo(a: Nat, b: Nat): (ble(a, b) === true) \/ (ble(b, a) === true) = by {
+        |property byCasesFirstDemo(a: BigUInt, b: BigUInt): (ble(a, b) === true) \/ (ble(b, a) === true) = by {
         |  by_cases(ble(a, b), cmp) <;> first { { left; omega } | { right; omega } }
         |}
         |
@@ -498,40 +498,40 @@ class ElaboratorTacticsSuite extends FunSuite {
     val source =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import List.*
         |import IO.*
         |
         |// `do` remains usable as a normal identifier outside `do { ... }`
-        |def contextualDoIdent(do: Nat): Nat = { do + 1 }
+        |def contextualDoIdent(do: BigUInt): BigUInt = { do + 1 }
         |
-        |// Explicit wildcard `(_: Nat)` must NOT shadow the type `Nat` in the lambda body
-        |def wildcardDoesNotShadowType(f: Nat => Nat): Nat => Nat = {
-        |  (_: Nat) => f(0)
+        |// Explicit wildcard `(_: BigUInt)` must NOT shadow the type `BigUInt` in the lambda body
+        |def wildcardDoesNotShadowType(f: BigUInt => BigUInt): BigUInt => BigUInt = {
+        |  (_: BigUInt) => f(0)
         |}
         |
         |// Custom higher-order inductive (tree with function-valued continuation)
         |enum Script: Type {
-        |  case Stop(v: Nat)
-        |  case Ask(k: Nat => Script)
+        |  case Stop(v: BigUInt)
+        |  case Ask(k: BigUInt => Script)
         |}
         |
-        |def evalScript(s: Script, input: Nat): Nat = {
+        |def evalScript(s: Script, input: BigUInt): BigUInt = {
         |  s match {
         |    case Script.Stop(v) => v
         |    case Script.Ask(k) => evalScript(k(input), input)
         |  }
         |}
         |
-        |def mapScript(s: Script, f: Nat => Nat): Script = {
+        |def mapScript(s: Script, f: BigUInt => BigUInt): Script = {
         |  s match {
         |    case Script.Stop(v) => Script.Stop(f(v))
-        |    case Script.Ask(k) => Script.Ask((n: Nat) => mapScript(k(n), f))
+        |    case Script.Ask(k) => Script.Ask((n: BigUInt) => mapScript(k(n), f))
         |  }
         |}
         |
-        |// Higher-order structural induction generates `ih: forall (n: Nat) => ...` for `Ask(k: Nat => Script)`
-        |property evalMapScript(s: Script, f: Nat => Nat, input: Nat):
+        |// Higher-order structural induction generates `ih: forall (n: BigUInt) => ...` for `Ask(k: BigUInt => Script)`
+        |property evalMapScript(s: Script, f: BigUInt => BigUInt, input: BigUInt):
         |  evalScript(mapScript(s, f), input) === f(evalScript(s, input)) = by {
         |  induction(s) {
         |    case Stop(v) => { refl }
@@ -542,18 +542,18 @@ class ElaboratorTacticsSuite extends FunSuite {
         |}
         |
         |// Monadic `do { ... }` syntax with `val x <- ...`, `val y = ...`, and side-effect statements
-        |def echoPlusOne: IO[Nat] = {
+        |def echoPlusOne: IO[BigUInt] = {
         |  do {
-        |    val x <- readNat
+        |    val x <- readBigUInt
         |    val y = x + 1
-        |    printNat(y)
+        |    printBigUInt(y)
         |    putState(y)
-        |    pure[Nat](y)
+        |    pure[BigUInt](y)
         |  }
         |}
         |
-        |property echoPlusOneSpec(n: Nat, rest: List[Nat], st: Nat):
-        |  runIO[Nat](echoPlusOne, n :: rest, st) === IOResult[Nat](n + 1, rest, [n + 1], n + 1) = by {
+        |property echoPlusOneSpec(n: BigUInt, rest: List[BigUInt], st: BigUInt):
+        |  runIO[BigUInt](echoPlusOne, n :: rest, st) === IOResult[BigUInt](n + 1, rest, [n + 1], n + 1) = by {
         |  refl
         |}
       """.stripMargin
@@ -566,7 +566,7 @@ class ElaboratorTacticsSuite extends FunSuite {
     val source =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |
         |def propId[P: Prop](p: P): P = { p }
         |def modusPonensTerm[P: Prop, Q: Prop](p: P, f: P => Q): Q = { f(p) }
@@ -597,15 +597,15 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  (notP: P => False) => notP(p)
         |}
         |
-        |def isZeroProp(n: Nat): Prop = {
+        |def isZeroProp(n: BigUInt): Prop = {
         |  n match {
-        |    case Nat.Zero    => True
-        |    case Nat.Succ(_) => False
+        |    case BigUInt.Zero    => True
+        |    case BigUInt.Succ(_) => False
         |  }
         |}
         |
         |def zeroNeqOneFromScratch(h: 0 === 1): False = {
-        |  h match returning ((y: Nat, _: Eq[Nat, 0](y)) => isZeroProp(y)) {
+        |  h match returning ((y: BigUInt, _: Eq[BigUInt, 0](y)) => isZeroProp(y)) {
         |    case Eq.Refl => True.Intro
         |  }
         |}
@@ -628,13 +628,13 @@ class ElaboratorTacticsSuite extends FunSuite {
         |  eqSubst[A]((w: A) => f(x) === f(w), x, y, h, Eq.Refl[B, f(x)])
         |}
         |
-        |def addZeroRightDirect(n: Nat): n + 0 === n = {
-        |  n match returning ((k: Nat) => k + 0 === k) {
-        |    case Nat.Zero =>
-        |      Eq.Refl[Nat, Nat.Zero]
-        |    case Nat.Succ(pred) => {
+        |def addZeroRightDirect(n: BigUInt): n + 0 === n = {
+        |  n match returning ((k: BigUInt) => k + 0 === k) {
+        |    case BigUInt.Zero =>
+        |      Eq.Refl[BigUInt, BigUInt.Zero]
+        |    case BigUInt.Succ(pred) => {
         |      val ih: pred + 0 === pred = addZeroRightDirect(pred)
-        |      eqCongrTerm[Nat, Nat]((k: Nat) => Nat.Succ(k), pred + 0, pred, ih)
+        |      eqCongrTerm[BigUInt, BigUInt]((k: BigUInt) => BigUInt.Succ(k), pred + 0, pred, ih)
         |    }
         |  }
         |}
@@ -648,33 +648,33 @@ class ElaboratorTacticsSuite extends FunSuite {
     val source =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |
         |// Contextual shadowing safety: user parameters named refl/prove/cong/sym/trans still work!
-        |def shadowSafe(refl: Nat, prove: Nat, cong: Nat, sym: Nat, trans: Nat): Nat = {
+        |def shadowSafe(refl: BigUInt, prove: BigUInt, cong: BigUInt, sym: BigUInt, trans: BigUInt): BigUInt = {
         |  refl + prove + cong + sym + trans
         |}
         |
-        |def clampLocal(x: Nat, cap: Nat): Nat = {
+        |def clampLocal(x: BigUInt, cap: BigUInt): BigUInt = {
         |  if (x <= cap) { x } else { cap }
         |}
         |
-        |property clampLocalBound(x: Nat, cap: Nat): Le(clampLocal(x, cap), cap) = {
+        |property clampLocalBound(x: BigUInt, cap: BigUInt): Le(clampLocal(x, cap), cap) = {
         |  if (x <= cap) { prove } else { prove }
         |}
         |
-        |property addZeroShort(n: Nat): n + 0 === n = {
+        |property addZeroShort(n: BigUInt): n + 0 === n = {
         |  n match {
-        |    case Nat.Zero => refl
-        |    case Nat.Succ(p) => cong(Nat.Succ, addZeroShort(p))
+        |    case BigUInt.Zero => refl
+        |    case BigUInt.Succ(p) => cong(BigUInt.Succ, addZeroShort(p))
         |  }
         |}
         |
-        |property eqChainShort(a: Nat, b: Nat, c: Nat, h1: a === b, h2: c === b): a === c = {
+        |property eqChainShort(a: BigUInt, b: BigUInt, c: BigUInt, h1: a === b, h2: c === b): a === c = {
         |  trans(h1, sym(h2))
         |}
         |
-        |property calcUsingAndImplicit(a: Nat, b: Nat): 0 + (a + b) === b + a = {
+        |property calcUsingAndImplicit(a: BigUInt, b: BigUInt): 0 + (a + b) === b + a = {
         |  calc {
         |    0 + (a + b)
         |    === a + b
@@ -690,7 +690,7 @@ class ElaboratorTacticsSuite extends FunSuite {
     val badSource =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |property bogus: 2 === 3 = prove
       """.stripMargin
     val err = Elaborator.checkSource("badProve.taut", badSource, baseEnv)
@@ -703,9 +703,9 @@ class ElaboratorTacticsSuite extends FunSuite {
     val badPre =
       """
         |import Prelude.*
-        |import Nat.*
-        |def incPositive(x: Nat): Nat requires (Le(1, x)) = { x + 1 }
-        |def caller: Nat = { incPositive(0) }
+        |import BigUInt.*
+        |def incPositive(x: BigUInt): BigUInt requires (Le(1, x)) = { x + 1 }
+        |def caller: BigUInt = { incPositive(0) }
       """.stripMargin
     val preErr = Elaborator.checkSource("badPre.taut", badPre, baseEnv)
     assert(preErr.isLeft, "Unprovable precondition must be rejected")
@@ -715,9 +715,9 @@ class ElaboratorTacticsSuite extends FunSuite {
     val badPost =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import WellFounded.*
-        |def badInc(x: Nat): Nat ensures (res => Lt(x, res)) = { x }
+        |def badInc(x: BigUInt): BigUInt ensures (res => Lt(x, res)) = { x }
       """.stripMargin
     val postErr = Elaborator.checkSource("badPost.taut", badPost, baseEnv)
     assert(postErr.isLeft, "False postcondition must be rejected")
@@ -730,8 +730,8 @@ class ElaboratorTacticsSuite extends FunSuite {
     val badAssert =
       """
         |import Prelude.*
-        |import Nat.*
-        |def badAssertFn(x: Nat): Nat = {
+        |import BigUInt.*
+        |def badAssertFn(x: BigUInt): BigUInt = {
         |  assert(2 === 3)
         |  x
         |}
@@ -744,9 +744,9 @@ class ElaboratorTacticsSuite extends FunSuite {
     val badRefine =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import WellFounded.*
-        |def badPos: { x: Nat | Lt(0, x) } = { refine(0) }
+        |def badPos: { x: BigUInt | Lt(0, x) } = { refine(0) }
       """.stripMargin
     val refineErr = Elaborator.checkSource("badRefine.taut", badRefine, baseEnv)
     assert(refineErr.isLeft, "Unsatisfied refinement predicate must be rejected")
@@ -868,9 +868,9 @@ class ElaboratorTacticsSuite extends FunSuite {
   test("a failed unification leaves no partial solution behind") {
     checkOk("""
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |
-        |property later(P: Nat => Prop, R: Nat => Prop, h: forall (a: Nat) => P(a) => P(0) => R(a), p1: P(1)): P(0) => R(1) = by {
+        |property later(P: BigUInt => Prop, R: BigUInt => Prop, h: forall (a: BigUInt) => P(a) => P(0) => R(a), p1: P(1)): P(0) => R(1) = by {
         |  apply(h)
         |  exact(p1)
         |}
@@ -880,9 +880,9 @@ class ElaboratorTacticsSuite extends FunSuite {
   test("induction shows its hypotheses but not the recursive function behind them") {
     val failed = checkFails("""
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |
-        |property impossible(n: Nat): False = by {
+        |property impossible(n: BigUInt): False = by {
         |  induction(n)
         |  auto
         |  auto
@@ -891,18 +891,18 @@ class ElaboratorTacticsSuite extends FunSuite {
     assertEquals(failed.code, "T050")
     val named = checkFails("""
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |
-        |property impossible(n: Nat): False = by {
+        |property impossible(n: BigUInt): False = by {
         |  induction(n)
-        |  exact(_ih_n(Nat.Zero))
+        |  exact(_ih_n(BigUInt.Zero))
         |  exact(ih)
         |}
       """.stripMargin)
     assert(!named.code.startsWith("K"), named.code)
   }
 
-  test("omega proves facts about products of BigInt, also without Nat") {
+  test("omega proves facts about products of BigInt, also without BigUInt") {
     val env = checkOk("""
         |import Prelude.*
         |
@@ -924,20 +924,20 @@ class ElaboratorTacticsSuite extends FunSuite {
     assertEquals(checkFails("import Prelude.*\nproperty wrong(x: BigInt): x * x === x = by { arith }").code, "T062")
   }
 
-  test("omega proves facts about Nat with subtraction, inequalities and products") {
-    val header = "import Prelude.*\nimport Nat.*\n"
+  test("omega proves facts about BigUInt with subtraction, inequalities and products") {
+    val header = "import Prelude.*\nimport BigUInt.*\n"
     val env = checkOk(header + """
-        |property takeBack(k: Nat, m: Nat, h: Le(k, m)): m === k + (m - k) = by { omega }
-        |property twice(a: Nat, b: Nat, c: Nat): (a - b) - c === a - (b + c) = by { omega }
-        |property strict(a: Nat, b: Nat, h: ~(a === b), k: Le(a, b)): Le(Nat.Succ(a), b) = by { omega }
-        |property tested(k: Nat, m: Nat, h: Le(k, Nat.Succ(m)), l: beq(k, Nat.Succ(m)) === false): Le(k, m) = by { omega }
-        |property differs(a: Nat, b: Nat, h: Le(Nat.Succ(a), b)): beq(a, b) === false = by { omega }
-        |property multiple(d: Nat, m: Nat, k: Nat, b: Nat, whole: d * k + b === d * m): b === d * (m - k) = by { omega }
-        |property both(a: Nat, b: Nat, h: a === 3 and b === 4): ~(a === b) = by { omega }
+        |property takeBack(k: BigUInt, m: BigUInt, h: Le(k, m)): m === k + (m - k) = by { omega }
+        |property twice(a: BigUInt, b: BigUInt, c: BigUInt): (a - b) - c === a - (b + c) = by { omega }
+        |property strict(a: BigUInt, b: BigUInt, h: ~(a === b), k: Le(a, b)): Le(BigUInt.Succ(a), b) = by { omega }
+        |property tested(k: BigUInt, m: BigUInt, h: Le(k, BigUInt.Succ(m)), l: beq(k, BigUInt.Succ(m)) === false): Le(k, m) = by { omega }
+        |property differs(a: BigUInt, b: BigUInt, h: Le(BigUInt.Succ(a), b)): beq(a, b) === false = by { omega }
+        |property multiple(d: BigUInt, m: BigUInt, k: BigUInt, b: BigUInt, whole: d * k + b === d * m): b === d * (m - k) = by { omega }
+        |property both(a: BigUInt, b: BigUInt, h: a === 3 and b === 4): ~(a === b) = by { omega }
       """.stripMargin)
     assertEquals(env.kernelEnv.allAxiomsUsed, Set.empty[String])
     for (wrong <- List("Le(a - b, 3)", "a - b + b === a", "beq(a, b) === false", "Le(a * b, a + b)"))
-      assertEquals(checkFails(s"${header}property wrong(a: Nat, b: Nat): $wrong = by { omega }").code, "T071", wrong)
+      assertEquals(checkFails(s"${header}property wrong(a: BigUInt, b: BigUInt): $wrong = by { omega }").code, "T071", wrong)
   }
 
   test("an opaque function shows its ensures and nothing else") {
@@ -953,11 +953,11 @@ class ElaboratorTacticsSuite extends FunSuite {
 
   test("a field wins over a function of the same name") {
     checkOk("""import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |trait Sums[V] { def add(v: V, w: V): V }
         |given bigs: Sums[BigInt] { def add(v, w) = v + w }
         |property field[V](s: Sums[V], v: V, h: forall (w: V) => s.add(w, w) === w): s.add(v, v) === v = by { exact(h(v)) }
-        |property function(n: Nat): n.add(0) === n = by { arith }
+        |property function(n: BigUInt): n.add(0) === n = by { arith }
       """.stripMargin)
   }
 

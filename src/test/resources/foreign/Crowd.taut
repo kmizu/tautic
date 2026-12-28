@@ -3,7 +3,7 @@ object Crowd {
   import List.*
   import String.*
   import Result.*
-  import Nat.*
+  import BigUInt.*
   import Effect.*
   import ForeignEffect.*
   import Parallel.*
@@ -16,10 +16,10 @@ object Crowd {
 
   def Row: Type = { EffAdd[Console, EffAdd[Async, EffAdd[SharedIO, Native]]] }
 
-  def visits(n: Nat, box: Box, crowded: BigInt): Eff[Row, String] = {
+  def visits(n: BigUInt, box: Box, crowded: BigInt): Eff[Row, String] = {
     n match {
-      case Nat.Zero => pure[Row, String](s"${crowded}")
-      case Nat.Succ(m) => do {
+      case BigUInt.Zero => pure[Row, String](s"${crowded}")
+      case BigUInt.Succ(m) => do {
         val r <- callC[Row, BigInt](tt_alone(box))
         visits(m, box, r match { case Result.Ok(c) => crowded + c case Result.Err(_) => crowded + 100 })
       }
@@ -27,7 +27,7 @@ object Crowd {
   }
 
   // The first pointer of the program has the number 1. Whoever made it, all jobs use it.
-  def job(n: Nat): Eff[Row, String] = {
+  def job(n: BigUInt): Eff[Row, String] = {
     do {
       val made <- callC[Row, Box](tt_new("box"))
       made match {
@@ -45,6 +45,6 @@ object Crowd {
   }
 
   def main: Parallel[Row] = {
-    parallel[Row](4, map[Nat, Unit => Eff[Row, String]]((n: Nat) => ((u: Unit) => job(n)), [1, 2, 3, 4]), finish)
+    parallel[Row](4, map[BigUInt, Unit => Eff[Row, String]]((n: BigUInt) => ((u: Unit) => job(n)), [1, 2, 3, 4]), finish)
   }
 }

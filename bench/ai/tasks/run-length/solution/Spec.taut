@@ -1,5 +1,5 @@
 import Prelude.*
-import Nat.*
+import BigUInt.*
 import List.*
 import Solution.*
 

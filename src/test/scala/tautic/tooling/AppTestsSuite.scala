@@ -46,7 +46,7 @@ class AppTestsSuite extends FunSuite {
   test("missing, malformed, empty and ambiguous suites fail before execution") {
     val root = Files.createTempDirectory("bad cases")
     val file = root.resolve("Main.taut")
-    Files.writeString(file, "object Main { def main: Nat = { 1 } }")
+    Files.writeString(file, "object Main { def main: BigUInt = { 1 } }")
     def rejected() = assert(AppTests.run(file, paths, true, true).isLeft)
     rejected()
     for (data <- List("[]", "{", "[{}]", """[{"name":"x","stdout":"","typo":true}]""",
@@ -56,9 +56,9 @@ class AppTestsSuite extends FunSuite {
       rejected()
     }
     Files.writeString(root.resolve("Main.test.json"), """[{"name":"one","stdout":"1\n"}]""")
-    Files.writeString(file, "object Main { partial def main: Nat = { 1 } }")
+    Files.writeString(file, "object Main { partial def main: BigUInt = { 1 } }")
     rejected()
-    Files.writeString(file, "object Main { def main: Nat = { 1 } property bad: 1 === 2 = by { reflexivity } }")
+    Files.writeString(file, "object Main { def main: BigUInt = { 1 } property bad: 1 === 2 = by { reflexivity } }")
     rejected()
   }
 }

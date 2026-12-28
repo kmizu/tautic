@@ -6,7 +6,8 @@ Tautic は、計算に使うデータ（`Type`）と論理的な証拠（`Prop`�
 
 | Tautic の構成要素 | ソート | コンパイル後 |
 |---|---|---|
-| `enum Nat: Type`、`enum List[A]: Type`、`case class Queue[A](...)` | `Type` | データとして残る |
+| `BigUInt`、`BigInt` | `Type` | 任意の大きさの整数として残る |
+| `enum List[A]: Type`、`case class Queue[A](...)` | `Type` | データとして残る |
 | `def insertionSort`、`def enqueue`、`def vecHead` | `Type` | 関数として残る |
 | `enum Eq`、`enum Le`、`enum Acc`、`enum And`、`enum Or`、`enum False` | `Prop` | **消える** |
 | `property insertionSortIsSorted`、`property countInsertionSort` | `Prop` | カーネルの検査が済んだあとに**消える** |
@@ -17,8 +18,8 @@ Tautic は、計算に使うデータ（`Type`）と論理的な証拠（`Prop`�
 たとえば `stdlib/Sorting.taut` の `sortVerified` は、整列したリストと、昇順であり元の要素をすべて保っていることの証明を一緒に返します。
 
 ```scala
-def sortVerified(items: List[Nat]):
-  Subset[List[Nat], (output: List[Nat]) => IsSortedPermutation(items, output)]
+def sortVerified(items: List[BigUInt]):
+  Subset[List[BigUInt], (output: List[BigUInt]) => IsSortedPermutation(items, output)]
 ```
 
 コンパイルした関数は、リストを整列して返すだけです。証明は計算も保存もされません。

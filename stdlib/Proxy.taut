@@ -1,6 +1,6 @@
 object Proxy {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import String.*
   import Option.*
@@ -22,21 +22,21 @@ object Proxy {
     }
   }
 
-  def fromFront[A](place: Nat, own items: List[A]): Option[A] = {
+  def fromFront[A](place: BigUInt, own items: List[A]): Option[A] = {
     items match {
       case [] => Option.None[A]
       case item :: rest => place match {
-        case Nat.Zero => Option.Some(item)
-        case Nat.Succ(before) => fromFront[A](before, rest)
+        case BigUInt.Zero => Option.Some(item)
+        case BigUInt.Succ(before) => fromFront[A](before, rest)
       }
     }
   }
 
   /** The entry that the outermost of the own proxies added, or None if there are fewer entries than proxies. */
-  def trustedEntry(proxies: Nat, own entries: List[String]): Option[String] = {
+  def trustedEntry(proxies: BigUInt, own entries: List[String]): Option[String] = {
     proxies match {
-      case Nat.Zero => Option.None[String]
-      case Nat.Succ(inner) => fromFront[String](inner, turned[String](entries, []))
+      case BigUInt.Zero => Option.None[String]
+      case BigUInt.Succ(inner) => fromFront[String](inner, turned[String](entries, []))
     }
   }
 
@@ -49,7 +49,7 @@ object Proxy {
 
   /** The address of the client of a request that comes through `proxies` proxies of your own. `peer` is the
     * address of the connection. It is also the result without proxies, or if a proxy did not add its entry. */
-  def clientAddress(proxies: Nat, borrow head: HttpHead, own peer: String): String = {
+  def clientAddress(proxies: BigUInt, borrow head: HttpHead, own peer: String): String = {
     val entries = map((entry: String) => strTrim(entry), strSplit(",", strJoin(",", httpHeaders(head, "x-forwarded-for"))))
     trustedEntry(proxies, entries) match {
       case Option.Some(entry) => if (isEmpty(entry)) peer else withoutPort(entry)
@@ -75,7 +75,7 @@ object Proxy {
     }
   }
 
-  property itemAfterTurned[A](added: List[A]): forall (place: Nat), forall (onto: List[A]),
+  property itemAfterTurned[A](added: List[A]): forall (place: BigUInt), forall (onto: List[A]),
     fromFront[A](length(added) + place, turned[A](added, onto)) === fromFront[A](place, onto) = by {
     induction(added) {
       case Nil => {
@@ -86,17 +86,17 @@ object Proxy {
       case Cons(item, rest, ih) => {
         intro(place)
         intro(onto)
-        trans(fromFront[A](length(rest) + Nat.Succ(place), turned[A](rest, item :: onto)))
+        trans(fromFront[A](length(rest) + BigUInt.Succ(place), turned[A](rest, item :: onto)))
         rewrite(addSuccRight(length(rest), place))
         refl
-        exact(ih(Nat.Succ(place), item :: onto))
+        exact(ih(BigUInt.Succ(place), item :: onto))
       }
     }
   }
 
   /** Whatever a client writes into the header, the result is the address that the first own proxy saw. */
   property forgedEntriesDoNotMatter(forged: List[String], client: String, added: List[String]):
-    trustedEntry(Nat.Succ(length(added)), append(forged, client :: added)) === Option.Some(client) = by {
+    trustedEntry(BigUInt.Succ(length(added)), append(forged, client :: added)) === Option.Some(client) = by {
     trans(fromFront[String](length(added), turned[String](client :: added, turned[String](forged, []))))
     unfold(trustedEntry)
     rewrite(turnedAppend(forged, client :: added, []))

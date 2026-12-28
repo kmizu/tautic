@@ -5,7 +5,7 @@ import scala.scalajs.js.annotation.JSExportTopLevel
 import scala.scalajs.js.typedarray.Uint8Array
 import tautic.backend.WasmEmitter
 import tautic.elab.{ElabEnv, Elaborator, LibraryImage}
-import tautic.extract.Erasure
+import tautic.extract.{Erasure, IntegerNumbers}
 import tautic.lsp.InfoView
 import tautic.platform.Path
 import tautic.syntax.{LocalNames, Operator, SurfaceHeader, SurfaceModules, TopDecl}
@@ -83,10 +83,11 @@ object Browser {
               val pristine = surface.dependencies.nonEmpty && surface.dependencies.forall { p =>
                 originals.get(p).exists(s => initial.sourceOverrides.get(p).contains(s))
               } && module.forall(m => !surface.dependencies.contains(Path.of("stdlib", m + ".taut")))
+              val library = surface.dependencies.map(p => p.getFileName.toString.stripPrefix("/").stripSuffix(".taut") -> p).toMap
               // Preserve import order. Never merge independently checked environments.
               val restored = if (!pristine) None else names.inits.filter(_.nonEmpty).collectFirst {
                 case group if images.contains(group.mkString(",")) =>
-                  (LibraryImage.read(images(group.mkString(",")), env), imports.drop(group.size))
+                  (LibraryImage.read(images(group.mkString(",")), env).copy(importedFrom = library), imports.drop(group.size))
               }
               hit = restored.nonEmpty
               val (start, remaining) = restored.getOrElse((env, imports))
@@ -137,7 +138,9 @@ object Browser {
     val env = checked.getOrElse(throw new IllegalArgumentException("Resolve errors and holes before running"))
     val module = Erasure.extract(env, Erasure.ExtractionOptions(requireAxiomFree = true))
       .fold(msg => throw new IllegalArgumentException(msg), identity)
-    val bytes = WasmEmitter.emit(module)
+    // The operations of an edited BigUInt.taut may have another meaning.
+    val edited = List("BigUInt", "WellFounded").map(m => Path.of("stdlib", m + ".taut")).exists(p => originals.get(p).exists(s => sources.get(p).exists(_ != s)))
+    val bytes = WasmEmitter.emit(if (edited) module else IntegerNumbers.lower(env, module))
     val result = new Uint8Array(bytes.length)
     bytes.indices.foreach(i => result(i) = (bytes(i) & 255).toShort)
     result

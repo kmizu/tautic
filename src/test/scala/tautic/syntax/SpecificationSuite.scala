@@ -84,15 +84,15 @@ class SpecificationSuite extends FunSuite {
   }
 
   test("a selector brings in only the listed names of the module") {
-    assert(check("import Nat.{Nat, add}\ndef f(n: Nat): Nat = { Nat.mul(add(n, 1), n) }\n").isRight)
-    val hidden = check("import Nat.{Nat, add}\ndef f(n: Nat): Nat = { mul(n, n) }\n").left.toOption.get
-    assertEquals(hidden.hint, Some("Write 'Nat.mul', or add it to the import"))
-    assert(check("import Nat.{Nat, add}\ndef f(mul: Nat): Nat = { mul }\n").isRight)
+    assert(check("import BigUInt.{BigUInt, add}\ndef f(n: BigUInt): BigUInt = { BigUInt.mul(add(n, 1), n) }\n").isRight)
+    val hidden = check("import BigUInt.{BigUInt, add}\ndef f(n: BigUInt): BigUInt = { mul(n, n) }\n").left.toOption.get
+    assertEquals(hidden.hint, Some("Write 'BigUInt.mul', or add it to the import"))
+    assert(check("import BigUInt.{BigUInt, add}\ndef f(mul: BigUInt): BigUInt = { mul }\n").isRight)
     // The names are visible through another import.
-    assert(check("import Nat.{add}\nimport List.*\ndef f(n: Nat): Nat = { mul(n, n) }\n").isRight)
+    assert(check("import BigUInt.{add}\nimport List.*\ndef f(n: BigUInt): BigUInt = { mul(n, n) }\n").isRight)
     assert(check("import Option.{Option}\ndef f(o: Option[BigInt]): BigInt = { o match { case Some(n) => n case None => 0 } }\n").isRight)
-    val unknown = check("import Nat.{nothing}\n").left.toOption.get
-    assertEquals(unknown.message, "Module 'Nat' has no public name 'nothing'")
+    val unknown = check("import BigUInt.{nothing}\n").left.toOption.get
+    assertEquals(unknown.message, "Module 'BigUInt' has no public name 'nothing'")
   }
 
   test("a directive about an unknown name is an error") {

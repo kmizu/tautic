@@ -7,7 +7,7 @@
 Why is the product of three consecutive natural numbers divisible by six? Count the points in a tetrahedron. Layer (k) contains the triangular number (1 + … + k) of points. Adding one layer gives the induction step. The result supplies the witness for divisibility.
 
 ```tautic
-property threeConsecutive(n: Nat): 6 divides (n * (n + 1) * (n + 2)) = by {
+property threeConsecutive(n: BigUInt): 6 divides (n * (n + 1) * (n + 2)) = by {
   exists(tetrahedral(n))
   symmetry
   exact(tetrahedralFormula(n))
@@ -34,7 +34,7 @@ In `cantor`, a subset is a predicate A → Prop. Agreement means implication in 
 | `rw [ih]` | `rewrite(ih)` |
 | Polynomial identities over ℕ | `arith` after explicit rewrites |
 
-The modules specialize sums and divisibility to Nat. They do not implement the full algebraic hierarchy of mathlib. The source of each proof is available from the sample selector, including the sum of odds, sums of squares and cubes, and divisibility of linear combinations.
+The modules specialize sums and divisibility to BigUInt. They do not implement the full algebraic hierarchy of mathlib. The source of each proof is available from the sample selector, including the sum of odds, sums of squares and cubes, and divisibility of linear combinations.
 
 From a checkout, run `bin/tautic check examples/Mathematics.taut --strict --total`. The three `#axioms` queries report dependencies. The final `#eval tetrahedral(4)` computes 20.
 
@@ -75,7 +75,7 @@ The library proves that the comparison behind `ring` is correct (`byRing`), so t
 
 | Module | Contents | Axioms |
 | --- | --- | --- |
-| [NumberTheory.taut](../stdlib/NumberTheory.taut) | Prime divisors, infinitely many primes, Bézout, Euclid's lemma, irrational square roots of primes. All on `Nat` | none |
+| [NumberTheory.taut](../stdlib/NumberTheory.taut) | Prime divisors, infinitely many primes, Bézout, Euclid's lemma, irrational square roots of primes. All on `BigUInt` | none |
 | [LinearAlgebra.taut](../stdlib/LinearAlgebra.taut) | Finite sums, products of matrices of any size and their associativity, 2×2 and 3×3 determinants, Cayley–Hamilton and inverses for 2×2, vector spaces, linear maps | none |
 | [Rational.taut](../stdlib/Rational.taut) | The rational numbers as an ordered field | the three classical ones |
 

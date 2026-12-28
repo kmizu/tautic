@@ -290,7 +290,7 @@ object Lexer {
             } else {
               sb.toString.toIntOption match {
                 case Some(num) => Right(TokenKind.IntLit(num))
-                case None      => Right(TokenKind.ZLit(BigInt(sb.toString)))
+                case None      => Right(TokenKind.LargeLit(BigInt(sb.toString)))
               }
             }
           } else if (isIdentStart(ch)) {

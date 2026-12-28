@@ -64,7 +64,7 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
   }
 
   def isCopy(t: ExtractedType, seen: Set[ExtractedType] = Set.empty): Boolean = t match {
-    case TUnit | TZ | TInd("Nat", _) => true
+    case TUnit | TZ => true
     case TString | TVar(_) | TAny | TFun(_, _) => false
     case ind @ TInd(name, args) => !seen(ind) && !Shared(name) && data.get(name).exists { d =>
       val subst = d.typeParams.zip(args).toMap

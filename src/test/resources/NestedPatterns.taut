@@ -1,21 +1,21 @@
 object NestedPatterns {
   import Prelude.*
   import List.*
-  import Nat.*
-  def both(a: Option[Nat], b: Option[Nat]): Nat = {
+  import BigUInt.*
+  def both(a: Option[BigUInt], b: Option[BigUInt]): BigUInt = {
     Pair(a, b) match { case Pair.Mk(Option.Some(x), Option.Some(y)) => x + y case Pair.Mk(_, Option.Some(y)) => y case _ => 100 }
   }
-  def code(p: Pair[BigInt, Option[Nat]]): Nat = {
+  def code(p: Pair[BigInt, Option[BigUInt]]): BigUInt = {
     p match { case Pair.Mk(0, Option.Some(n)) => n case Pair.Mk(1, _) => 50 case Pair.Mk(c, Option.None) => 60 case _ => 70 }
   }
-  def zipped(p: Pair[List[Nat], List[Nat]]): Nat = {
+  def zipped(p: Pair[List[BigUInt], List[BigUInt]]): BigUInt = {
     p match { case Pair.Mk([], []) => 0 case Pair.Mk([], y :: _) => y case Pair.Mk(x :: _, []) => x case Pair.Mk(x :: xs, y :: ys) => x * y }
   }
-  def nats(p: Pair[Nat, Nat]): Nat = {
-    p match { case Pair.Mk(0, 1) => 10 case Pair.Mk(2, m) => m case Pair.Mk(Nat.Succ(n), 0) => n case Pair.Mk(n, 3) => n case w => w.second + 30 }
+  def nats(p: Pair[BigUInt, BigUInt]): BigUInt = {
+    p match { case Pair.Mk(0, 1) => 10 case Pair.Mk(2, m) => m case Pair.Mk(BigUInt.Succ(n), 0) => n case Pair.Mk(n, 3) => n case w => w.second + 30 }
   }
-  def words(p: Pair[String, Bool]): Nat = { p match { case Pair.Mk("a", true) => 1 case Pair.Mk("b", _) => 2 case Pair.Mk(_, true) => 3 case Pair.Mk(_, false) => 4 } }
-  def deep(p: Pair[Option[Pair[Nat, Bool]], List[Nat]]): Nat = {
+  def words(p: Pair[String, Bool]): BigUInt = { p match { case Pair.Mk("a", true) => 1 case Pair.Mk("b", _) => 2 case Pair.Mk(_, true) => 3 case Pair.Mk(_, false) => 4 } }
+  def deep(p: Pair[Option[Pair[BigUInt, Bool]], List[BigUInt]]): BigUInt = {
     p match { case Pair.Mk(Option.Some(Pair.Mk(0, true)), [a, b]) => a + b case Pair.Mk(Option.Some(Pair.Mk(n, false)), _) => n case Pair.Mk(q, [a]) => a case _ => 9 }
   }
   property t1: both(Option.Some(1), Option.Some(2)) === 3 = by { refl }
@@ -37,8 +37,8 @@ object NestedPatterns {
   property d3: deep(Pair(Option.Some(Pair(6, true)), [2])) === 2 = by { refl }
   property d4: deep(Pair(Option.None, [])) === 9 = by { refl }
 
-  def shown(ns: List[Nat]): String = {
-    ns match { case [] => "" case n :: rest => s"${natToBigInt(n)} ${shown(rest)}" }
+  def shown(ns: List[BigUInt]): String = {
+    ns match { case [] => "" case n :: rest => s"${bigUIntToBigInt(n)} ${shown(rest)}" }
   }
 
   def main: String = {

@@ -42,7 +42,7 @@ class SharedNamesSuite extends FunSuite {
       |  import Sorting.*
       |  def map(x: BigInt): BigInt = { x + length("abc") + Util.length("x") }
       |  property mapZero: map(0z) === 204z = { refl }
-      |  def both(xs: List[Nat]): Nat = { List.length(List.map(x => x + 1n, xs)) }
+      |  def both(xs: List[BigUInt]): BigUInt = { List.length(List.map(x => x + 1n, xs)) }
       |  property three: both([1n, 2n, 3n]) === 3n = { refl }
       |  def main: String = { s"${map(1z) + size(Tree.Node(Tree.Leaf, Tree.Leaf))}" }""".stripMargin.replaceAll("(\\d)n", "$1")
 
@@ -68,8 +68,8 @@ class SharedNamesSuite extends FunSuite {
         |  trait Monoid[A: Type] { def zero: A  def join(a: A, b: A): A }
         |  given sums: Monoid[BigInt] { def zero: BigInt = { 0z }  def join(a: BigInt, b: BigInt): BigInt = { a + b } }
         |  mutual {
-        |    def isEven(n: Nat): Bool = { n match { case Zero => true  case Succ(m) => isOdd(m) } }
-        |    def isOdd(n: Nat): Bool = { n match { case Zero => false  case Succ(m) => isEven(m) } }
+        |    def isEven(n: BigUInt): Bool = { n match { case Zero => true  case Succ(m) => isOdd(m) } }
+        |    def isOdd(n: BigUInt): Bool = { n match { case Zero => false  case Succ(m) => isEven(m) } }
         |  }
         |  def insert(x: BigInt, xs: List[BigInt]): List[BigInt] = {
         |    xs match { case Nil => [x]  case Cons(h, t) => if (x <= h) { x :: xs } else { h :: insert(x, t) } }
@@ -86,7 +86,7 @@ class SharedNamesSuite extends FunSuite {
 
   dir.test("a new declaration in the library does not change a program") { d =>
     val library = Files.createDirectory(d.resolve("stdlib"))
-    for (f <- List("Prelude", "Nat", "List")) Files.copy(stdlib.head.resolve(s"$f.taut"), library.resolve(s"$f.taut"))
+    for (f <- List("Prelude", "BigUInt", "List")) Files.copy(stdlib.head.resolve(s"$f.taut"), library.resolve(s"$f.taut"))
     val root = Files.createDirectory(d.resolve("app"))
     write(root, "Helper", "  import Prelude.*\n  def freshName(x: BigInt): BigInt = { x + 1z }")
     val file = write(root, "Main", "  import List.*\n  import Helper.*\n  import Prelude.*\n  def Extra: BigInt = { 1z }\n  property ok: freshName(Extra) === 2z = { refl }")
@@ -103,9 +103,9 @@ class SharedNamesSuite extends FunSuite {
 
   dir.test("a module that declares a core type replaces that part of the library") { d =>
     val alone = """  enum Bool { case False  case True }
-      |  enum Nat { case Zero  case Succ(pred: Nat) }
-      |  def add(a: Nat, b: Nat): Nat = { a match { case Nat.Zero => b  case Nat.Succ(p) => Nat.Succ(add(p, b)) } }
-      |  def pick(b: Bool): Nat = { if (b) { 2 } else { 1 + 2 } }""".stripMargin
+      |  enum BigUInt { case Zero  case Succ(pred: BigUInt) }
+      |  def add(a: BigUInt, b: BigUInt): BigUInt = { a match { case BigUInt.Zero => b  case BigUInt.Succ(p) => BigUInt.Succ(add(p, b)) } }
+      |  def pick(b: Bool): BigUInt = { if (b) { 2 } else { 1 + 2 } }""".stripMargin
     assertEquals(problems(write(d, "Alone", alone)), Nil)
     val both = problems(write(d, "Both", "  import Prelude.*\n" + alone))
     assert(both.exists(m => m.contains("K001") && m.contains("'Bool'")), both)

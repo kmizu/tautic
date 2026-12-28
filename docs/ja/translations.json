@@ -3,7 +3,7 @@
     "efef2b5ddb5e3b04",
     "960bab17420fa2b4",
     "96e95b200e076b55",
-    "a4ffe4495f97329e",
+    "bc2382961165e8b9",
     "081812619653d320"
   ],
   "AI_NATIVE.md": [
@@ -18,18 +18,18 @@
   "AI_PROTOCOL.md": [
     "1adb58ff50eab9af",
     "5a3753b10de7331a",
-    "b13fd6d2c254c1fa"
+    "e9b1c60e3bb2ae34"
   ],
   "COC_CIC.md": [
     "5989e2dcb2e9e8f0",
     "1718fff27be217d0",
-    "933b22f20202ceb3",
-    "0025077710fad14e",
-    "1d52b9badea004a9",
-    "e366e94fee1b73fc",
-    "ff74f326441df756",
-    "74fcb61d08a4c472",
-    "16afb2f74cfb1d3e",
+    "3c1d3fe26c7c144e",
+    "c4181800ce9d3115",
+    "412180197e13480d",
+    "7fb777353243eafa",
+    "34b0f4277ddfca11",
+    "4b865b136fcd817b",
+    "c311301c9b412eeb",
     "74581b457f5a65f2",
     "fd41d548466a15b0"
   ],
@@ -42,15 +42,15 @@
     "eb60a5a6cb745e1d",
     "81551fd026e517ca",
     "4250fb61d4828d6f",
-    "b0026a1f89c4f7e9",
-    "918d47f862e16427"
+    "3f796cf8aa61d592",
+    "96322d590b93f1af"
   ],
   "CONTRACTS.md": [
     "80cf84741c9d9588",
-    "6c32622ef9db0f8a",
-    "abc2d2e610406ef8",
-    "ebab51cf4fe597a3",
-    "bd52236c017cba2d",
+    "4e0b2af9503edd2e",
+    "679b2ce5ec9bfcf8",
+    "89072de56961d568",
+    "6c9d86a91639cc71",
     "29fdbc2dacaf638d",
     "69c04930b0676f7d",
     "e264936163418349",
@@ -66,7 +66,7 @@
   ],
   "DATA_LIBRARY.md": [
     "35efa9214032f7b8",
-    "ad34ca82d60a6262",
+    "9b6709391a897154",
     "fe0c9ac695a6cf57",
     "549465d97e33bb5c"
   ],
@@ -102,12 +102,12 @@
     "19da3ae2f87796b8",
     "08f95492e2378b29",
     "0f868f07bf4627e7",
-    "94713c9c6bd73bf5",
+    "bc9be19d0ace8b6b",
     "e6b563b83d87de22"
   ],
   "ERASURE.md": [
     "657934f621ff389b",
-    "6259267542df31cc",
+    "63ea6e0e21354f49",
     "6a7137da8b3f4f85"
   ],
   "EXAMPLES.md": [
@@ -121,58 +121,58 @@
   "GETTING_STARTED.md": [
     "73851a4b4b2cb09c",
     "31c9ef98db375a82",
-    "1904b2349099d47c",
-    "7f5271d1c6c91f23",
-    "d1b054472cf65bac",
+    "736e04f9dbc823cc",
+    "31b70bbbc4901632",
+    "1ca54fae899ec887",
     "1032f40912345aae",
     "15bc3881c9a3778f"
   ],
   "IO_VERIFICATION.md": [
     "3606b71a0e52ce06",
-    "788c1cd1aaafe720",
-    "4315652e7e255686",
-    "eacfc6c7064c9f2b",
+    "667b66ca5a489304",
+    "85cd877c7665e777",
+    "9c01614ea6ad83f0",
     "73334dc57a26a324"
   ],
   "KERNEL.md": [
     "fa420ca14a207e2d",
     "d6c05651557bcf95",
-    "f9aa05625649904a"
+    "74c831a7366b4f1b"
   ],
   "LANGUAGE.md": [
-    "79167bd0af0534b9",
+    "f7d227707a5df4be",
     "3287cd88d294b899",
-    "72fed6fdbc6a337c",
+    "4a31a99f340d4210",
     "ae61763e16c9a112",
     "71cec1840e0379c6",
     "6bd04347acf018e4",
-    "480b5ea604635a46",
-    "6b40637b4759878d",
+    "18d08003f416ebab",
+    "c3b0ef10e209cfe6",
     "369258af6bd8ffba",
     "860a6ca2f5486e3c",
-    "084c3412793bcbe8"
+    "e3a28be178e75b30"
   ],
   "MATHEMATICS.md": [
     "7ad700ed33ffc2f5",
-    "83cecca0e35dafd6",
+    "895a818738e32aa1",
     "874ea02c8d58e00e",
-    "3518f1bb66436319",
+    "cce78b1991fea670",
     "6fd4ba4776a25213",
     "4fcf02de5cf856d5",
-    "fabfc5eb5d706688",
+    "c6cd144765afafdf",
     "487c42390c162fd8",
     "156ae7c283fe9655"
   ],
   "NATIVE_AND_MODEL_CHECKING.md": [
     "8152f93551b2aeab",
-    "7372513aca47ce2b",
-    "ebf9c0d58b0307b8",
+    "f97555e3c892755e",
+    "8ba89c31b8261cc7",
     "b0077229dd0813c8",
-    "243e0f1cbc9184d8"
+    "62ff2c64901ef011"
   ],
   "OWNERSHIP.md": [
     "74a0c8b9e4adec53",
-    "fcbbb71870152879",
+    "f99a69d8c1e78a84",
     "eb1502664df5a527",
     "cd22cae912699ffa",
     "9da249a04a51685b",
@@ -180,31 +180,31 @@
   ],
   "PROOFS_FOR_PROGRAMMERS.md": [
     "8a6f8aa28116bdd2",
-    "1072cf56af37d057",
+    "8a4c4690523a9c9f",
     "4350ffef847e9bb9",
-    "fa29bbf2dbcfe9c3",
-    "ca297b463847f013",
-    "fd9170f71a6431be"
+    "1aef2e013a0ca1a4",
+    "e21071461d60bb32",
+    "f8518fd3e437cbd7"
   ],
   "REFERENCE.md": [
     "796c82a46e1c3e81",
-    "ee29c93680329260",
-    "1610c3acab644d44",
+    "9f46ab1c90faae97",
+    "4bfd1608470c192d",
     "0c0edcbdc574de68",
-    "8e13413b0e44f502",
+    "d3aa11425c8586ab",
     "879c49fe8050963c",
     "7a90230b7c0db999"
   ],
   "TACTICS_COOKBOOK.md": [
     "5c50b26252fddf73",
-    "e0aab7e8fccdc871",
-    "9723354734877b8b",
+    "97890283480f98d3",
+    "a8974b4c66de92e7",
     "d9b0bc636ff7a356",
-    "1b752bf5749ff6d4",
-    "de4b55389a2dc46a",
-    "16b49c51e1f94168",
-    "b64ef7fcc72cb7ca",
-    "41e324ab192739ae"
+    "c1c8e53bf700e801",
+    "ea9bb60348559412",
+    "87937b4c7b585275",
+    "5cf14443fbea1fa0",
+    "56b7af3d312f77f9"
   ],
   "TACTIC_SEMANTICS.md": [
     "bfc4222fdab4c6bb",
@@ -212,14 +212,14 @@
     "27f97d6cf9633bfe",
     "9bd77a85b86e4624",
     "478cd704addbd7a8",
-    "631f34fea2e9ed95",
+    "eccb46abe3a6b7de",
     "637c322bf1bf539b",
     "061b4e459d5ea4bb"
   ],
   "TOOLING.md": [
     "c8f5874ac4e50a58",
     "d33f23cc341c063b",
-    "45f353c9ec57b291",
+    "93eff74020c6c48e",
     "a31f14a5081dce17",
     "abf73713243e3853",
     "142bdad7d6f38231",
@@ -227,19 +227,19 @@
   ],
   "TROUBLESHOOTING.md": [
     "0afe7dd3c5144897",
-    "bca73f2fa9fc9898",
-    "46ca65cd3f21a093",
+    "428f5b7a83fc6679",
+    "db3f8623cc3d68af",
     "dd1896aa88421fcf",
     "e7118320455043d4",
     "57ea3ff4f9bd4032",
-    "0e97f880033bce7a",
-    "ffdba984985d3e8b",
+    "981ea9ad8b2cf97b",
+    "ca0ceb3e9fb8ee07",
     "9764516adf1627fc",
     "cb21ec8d63e25da6",
     "587ddbc80264e06d",
     "23ff5eb3895bd93c",
     "ee51a0968db85474",
-    "688ab43b0235d4b8",
+    "f2840c933ec9367e",
     "40fcfe5e55916946"
   ],
   "TUTORIAL.md": [

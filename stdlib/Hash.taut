@@ -1,7 +1,7 @@
 object Hash {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import Array.*
   import Bits.*
   import Encoding.*
@@ -45,10 +45,10 @@ object Hash {
   }
 
   // Extends the 16 words of a block to 64.
-  def sha256Schedule(steps: Nat, i: BigInt, own words: Array[BigInt]): Array[BigInt] = {
+  def sha256Schedule(steps: BigUInt, i: BigInt, own words: Array[BigInt]): Array[BigInt] = {
     steps match {
-      case Nat.Zero => words
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => words
+      case BigUInt.Succ(left) => {
         val x = wordAt(words, i - 15)
         val y = wordAt(words, i - 2)
         val s0 = bitXor(bitXor(rotateRight32(x, 7), rotateRight32(x, 18)), shiftRight(x, 3))
@@ -59,11 +59,11 @@ object Hash {
     }
   }
 
-  def sha256Rounds(steps: Nat, i: BigInt, borrow constants: Array[BigInt], borrow words: Array[BigInt],
+  def sha256Rounds(steps: BigUInt, i: BigInt, borrow constants: Array[BigInt], borrow words: Array[BigInt],
     a: BigInt, b: BigInt, c: BigInt, d: BigInt, e: BigInt, f: BigInt, g: BigInt, h: BigInt): Sha256State = {
     steps match {
-      case Nat.Zero => Sha256State(a, b, c, d, e, f, g, h)
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => Sha256State(a, b, c, d, e, f, g, h)
+      case BigUInt.Succ(left) => {
         val s1 = bitXor(bitXor(rotateRight32(e, 6), rotateRight32(e, 11)), rotateRight32(e, 25))
         val choice = bitXor(g, bitAnd(e, bitXor(f, g)))
         val t1 = h + s1 + choice + wordAt(constants, i) + wordAt(words, i)
@@ -97,10 +97,10 @@ object Hash {
   }
 
   // The bytes of `n` from the most significant one, added in front of `rest`.
-  def bigEndian(count: Nat, n: BigInt, own rest: List[BigInt]): List[BigInt] = {
+  def bigEndian(count: BigUInt, n: BigInt, own rest: List[BigInt]): List[BigInt] = {
     count match {
-      case Nat.Zero => rest
-      case Nat.Succ(left) => bigEndian(left, n / 256, n % 256 :: rest)
+      case BigUInt.Zero => rest
+      case BigUInt.Succ(left) => bigEndian(left, n / 256, n % 256 :: rest)
     }
   }
 
@@ -157,15 +157,15 @@ object Hash {
     }
   }
 
-  def pbkdf2Rounds(rounds: Nat, borrow key: List[BigInt], own work: Pair[List[BigInt], List[BigInt]]): Pair[List[BigInt], List[BigInt]] = {
+  def pbkdf2Rounds(rounds: BigUInt, borrow key: List[BigInt], own work: Pair[List[BigInt], List[BigInt]]): Pair[List[BigInt], List[BigInt]] = {
     rounds match {
-      case Nat.Zero => work
-      case Nat.Succ(left) => pbkdf2Rounds(left, key, pbkdf2Round(key, work))
+      case BigUInt.Zero => work
+      case BigUInt.Succ(left) => pbkdf2Rounds(left, key, pbkdf2Round(key, work))
     }
   }
 
   /** Rounds in two parts give the same as all of them at once. */
-  property pbkdf2InParts(first: Nat, second: Nat, key: List[BigInt]): forall (work: Pair[List[BigInt], List[BigInt]]),
+  property pbkdf2InParts(first: BigUInt, second: BigUInt, key: List[BigInt]): forall (work: Pair[List[BigInt], List[BigInt]]),
     pbkdf2Rounds(add(first, second), key, work) === pbkdf2Rounds(second, key, pbkdf2Rounds(first, key, work)) = by {
     induction(first) {
       case Zero => {
@@ -184,7 +184,7 @@ object Hash {
   @ground
   def pbkdf2Sha256(own password: List[BigInt], own salt: List[BigInt], rounds: BigInt): List[BigInt] = {
     val first = hmacSha256(password.clone, salt ++ [0z, 0z, 0z, 1z])
-    pbkdf2Rounds(bigIntToNat(rounds - 1), password, Pair.Mk(first.clone, first)) match { case Pair.Mk(_, sum) => sum }
+    pbkdf2Rounds(bigIntToBigUInt(rounds - 1), password, Pair.Mk(first.clone, first)) match { case Pair.Mk(_, sum) => sum }
   }
 
   /** The first round of `pbkdf2Sha256`, for a program that does something else between the others. The
@@ -197,7 +197,7 @@ object Hash {
   @ground
   def pbkdf2More(own password: List[BigInt], own work: List[BigInt], rounds: BigInt): List[BigInt] = {
     val bytes = map[BigInt, BigInt]((b: BigInt) => bitAnd(b, 255), work)
-    pbkdf2Rounds(bigIntToNat(rounds), password, Pair.Mk(listTake(32, bytes.clone), listDrop(32, bytes))) match {
+    pbkdf2Rounds(bigIntToBigUInt(rounds), password, Pair.Mk(listTake(32, bytes.clone), listDrop(32, bytes))) match {
       case Pair.Mk(last, sum) => last ++ sum
     }
   }
@@ -222,10 +222,10 @@ object Hash {
   // CRC-32, a checksum against accidental changes. It does not protect against attacks.
   // =========================================================================
 
-  def crc32Bits(steps: Nat, value: BigInt): BigInt = {
+  def crc32Bits(steps: BigUInt, value: BigInt): BigInt = {
     steps match {
-      case Nat.Zero => value
-      case Nat.Succ(left) =>
+      case BigUInt.Zero => value
+      case BigUInt.Succ(left) =>
         crc32Bits(left, if (value % 2 == 1) bitXor(value / 2, 3988292384z) else value / 2)
     }
   }

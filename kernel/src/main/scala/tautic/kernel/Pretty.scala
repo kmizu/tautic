@@ -8,7 +8,7 @@ import scala.util.boundary.break
  *
  * Renders terms in idiomatic Scala 3 brace syntax:
  * - Folds `Fix(name, ...)` to `name` so goals & errors stay compact and readable
- * - Renders closed `Nat` literals (`0`, `1`, `2`), `Bool` (`true`, `false`), and `List` (`[1, 2]`, `h :: t`)
+ * - Renders closed `BigUInt` literals (`0`, `1`, `2`), `Bool` (`true`, `false`), and `List` (`[1, 2]`, `h :: t`)
  * - Uses infix notation for `+`, `*`, `-`, `++`, `===`, `/\`, `\/`, `<=`, `<`, `==`, `&&`, `||`, `=>`
  * - Hides redundant leading type arguments on polymorphic functions
  *
@@ -55,10 +55,41 @@ object Pretty {
   private def parensIf(cond: Boolean, text: String): String =
     if (cond) s"($text)" else text
 
-  private def tryNatLiteral(term: Term): Option[Int] = term match {
-    case Term.Ctor("Nat", "Zero")                 => Some(0)
-    case Term.App(Term.Ctor("Nat", "Succ"), rest) => tryNatLiteral(rest).map(_ + 1)
-    case _                                        => None
+  private def tryBigUIntLiteral(term: Term): Option[BigInt] = {
+    var count = BigInt(0)
+    var rest = term
+    while (rest match { case Term.App(Term.Ctor("BigUInt", "Succ"), n) => rest = n; true; case _ => false }) count += 1
+    rest match {
+      case Term.Ctor("BigUInt", "Zero") => Some(count)
+      // The evaluator of programs keeps an integer in the number.
+      case Term.ZLit(n) if count == 1 => Some(n)
+      case Term.App(Term.Ctor("BigUInt", "Zero"), Term.ZLit(_)) if count == 0 => Some(count)
+      case LargeNumber(n) => Some(count + n)
+      case _ => None
+    }
+  }
+
+  /** A literal of `BigUInt` that is too large for a chain of `Succ`: `bigUIntLiteral` with the binary digits, the lowest one first. */
+  object LargeNumber {
+    private val Digits = "BinaryDigits"
+    def apply(n: BigInt): Term = Term.App(Term.Const("bigUIntLiteral"), digits(n))
+    def digits(n: BigInt): Term =
+      (n.bitLength - 1 to 0 by -1).foldLeft[Term](Term.Ctor(Digits, "End"))((rest, i) =>
+        Term.App(Term.Ctor(Digits, if (n.testBit(i)) "Odd" else "Even"), rest))
+    def unapply(term: Term): Option[BigInt] = term match {
+      case Term.App(Term.Const("bigUIntLiteral"), digits) =>
+        var (rest, bit, n) = (digits, 0, BigInt(0))
+        while (rest match {
+          case Term.App(Term.Ctor(Digits, d @ ("Odd" | "Even")), more) =>
+            if (d == "Odd") n = n.setBit(bit)
+            bit += 1
+            rest = more
+            true
+          case _ => false
+        }) ()
+        Option.when(rest == Term.Ctor(Digits, "End"))(n)
+      case _ => None
+    }
   }
 
   private def tryListLiteral(term: Term): Option[List[Term]] = {
@@ -80,7 +111,7 @@ object Pretty {
 
   private def showPrec(term: Term, names: List[String], prec: Int, expandFix: Boolean): String = boundary {
     if (!expandFix) {
-      tryNatLiteral(term).foreach(n => break(n.toString))
+      tryBigUIntLiteral(term).foreach(n => break(n.toString))
       tryListLiteral(term).foreach { elems =>
         break("[" + elems.map(showPrec(_, names, 0, expandFix)).mkString(", ") + "]")
       }

@@ -56,9 +56,9 @@ class ModelCheckerSuite extends FunSuite {
 
   test("fuel exhaustion is reported in both predicate and transition evaluation") {
     val env = elaborate(
-      """  def spend(n: Nat): Bool = { n match {
-        |    case Nat.Zero => true
-        |    case Nat.Succ(k) => if (spend(k)) spend(k) else false
+      """  def spend(n: BigUInt): Bool = { n match {
+        |    case BigUInt.Zero => true
+        |    case BigUInt.Succ(k) => if (spend(k)) spend(k) else false
         |  } }
         |  machine Counter {
         |    state {

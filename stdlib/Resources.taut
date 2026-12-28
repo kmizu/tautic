@@ -5,10 +5,10 @@ object Resources {
   import Parallel.*
 
   // Keys are single, portable names relative to one trusted directory.
-  def validKeyAt(borrow key: String, pos: BigInt, fuel: Nat): Bool = {
+  def validKeyAt(borrow key: String, pos: BigInt, fuel: BigUInt): Bool = {
     fuel match {
-      case Nat.Zero => pos == strLen(key)
-      case Nat.Succ(n) =>
+      case BigUInt.Zero => pos == strLen(key)
+      case BigUInt.Succ(n) =>
         if (pos == strLen(key)) true
         else if (strContains("abcdefghijklmnopqrstuvwxyz0123456789_-.", strSlice(key, pos, pos + 1z)))
           validKeyAt(key, pos + 1z, n)

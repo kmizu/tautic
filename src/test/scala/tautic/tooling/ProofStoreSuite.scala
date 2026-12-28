@@ -44,14 +44,14 @@ class ProofStoreSuite extends FunSuite {
 
   private val lib =
     """object Lib {
-      |  import Nat.*
-      |  def twice(n: Nat): Nat = { n + n }
+      |  import BigUInt.*
+      |  def twice(n: BigUInt): BigUInt = { n + n }
       |  property twiceTwo: twice(2) === 4 = by { refl }
       |}
       |""".stripMargin
   private val main =
     """object Main {
-      |  import Nat.*
+      |  import BigUInt.*
       |  import Lib.*
       |  property main: twice(2) === 4 = by { exact(twiceTwo) }
       |}
@@ -105,7 +105,7 @@ class ProofStoreSuite extends FunSuite {
   test("a changed import of an import is proved again") {
     withDir { dir =>
       val base = dir.resolve("Base.taut")
-      Files.writeString(base, "object Base {\n  import Nat.*\n  def size: Nat = { 2 }\n}\n")
+      Files.writeString(base, "object Base {\n  import BigUInt.*\n  def size: BigUInt = { 2 }\n}\n")
       Files.writeString(dir.resolve("Lib.taut"), "object Lib {\n  import Base.*\n  property small: size === 2 = by { refl }\n}\n")
       Files.writeString(dir.resolve("Main.taut"), "object Main {\n  import Lib.*\n}\n")
       def again() = check(dir.resolve("Main.taut"), Some(dir.resolve("proofs")), List(dir))
@@ -118,8 +118,8 @@ class ProofStoreSuite extends FunSuite {
 
   test("nothing is recalled after a declaration of the main file") {
     withDir { dir =>
-      val base = "object Main {\n  import Nat.*\n  def size: Nat = { 0 }\n  import Lib.*\n}\n"
-      Files.writeString(dir.resolve("Lib.taut"), "object Lib {\n  import Nat.*\n  property small: size === 0 = by { refl }\n}\n")
+      val base = "object Main {\n  import BigUInt.*\n  def size: BigUInt = { 0 }\n  import Lib.*\n}\n"
+      Files.writeString(dir.resolve("Lib.taut"), "object Lib {\n  import BigUInt.*\n  property small: size === 0 = by { refl }\n}\n")
       def again(text: String) = {
         Files.writeString(dir.resolve("Main.taut"), text)
         check(dir.resolve("Main.taut"), Some(dir.resolve("proofs")), List(dir))

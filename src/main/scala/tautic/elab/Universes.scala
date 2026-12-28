@@ -219,7 +219,7 @@ private[tautic] object Universes {
       ready <- raising.result
       // The proof of an `ensures` unfolds its function, also one that hides its body from everything else.
       hidden = env.contractPostconditions.collectFirst { case (function, properties) if properties.contains(entry.name) => at(function, by) }
-        .flatMap(ready.kernelEnv.defs.get)
+        .flatMap(copy => ready.kernelEnv.defs.get(copy).orElse(ready.kernelEnv.defs.get(copy.stripSuffix(at("", by)))))
       open = hidden.fold(ready.kernelEnv)(f => withDef(ready.kernelEnv, f.copy(transparent = true, groundOnly = false)))
       checked <- TypeChecker.checkDef(open, target, ty, body, transparent = entry.transparent,
         isProperty = entry.isProperty, isPartial = entry.isPartial, groundOnly = entry.groundOnly).left.map(_.message)
@@ -239,7 +239,7 @@ private[tautic] object Universes {
 
   /**
    * Raises the universes in the terms of one declaration. A name whose type arguments all stay as they were keeps its
-   * level: `Eq[Nat]` is the same type in every copy. `scope` tells for each variable whether its type was raised.
+   * level: `Eq[BigUInt]` is the same type in every copy. `scope` tells for each variable whether its type was raised.
    */
   private final class Raising(start: ElabEnv, by: Int, own: Set[String], everywhere: Boolean) {
     private var env = start

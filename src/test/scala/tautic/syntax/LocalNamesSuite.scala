@@ -11,9 +11,9 @@ class LocalNamesSuite extends FunSuite {
 
   private val left =
     """import Prelude.*
-      |import Nat.*
-      |private def helper(n: Nat): Nat = { n match { case Nat.Zero => 0 case Nat.Succ(m) => helper(m) + 2 } }
-      |def double(n: Nat): Nat = { helper(n) }
+      |import BigUInt.*
+      |private def helper(n: BigUInt): BigUInt = { n match { case BigUInt.Zero => 0 case BigUInt.Succ(m) => helper(m) + 2 } }
+      |def double(n: BigUInt): BigUInt = { helper(n) }
       |private property two: helper(1) === 2 = by { refl }
       |property usesPrivate: double(1) === 2 = by { exact(two) }
       |""".stripMargin
@@ -56,8 +56,8 @@ class LocalNamesSuite extends FunSuite {
   test("a private name is unknown to other files, with or without a qualifier") {
     val found = errors(
       """import Left.*
-        |def direct: Nat = { helper(1) }
-        |def qualified: Nat = { Left.helper(1) }
+        |def direct: BigUInt = { helper(1) }
+        |def qualified: BigUInt = { Left.helper(1) }
         |property proof: double(1) === 2 = by { exact(two) }
         |""".stripMargin)
     assertEquals(found.map(_._1), List(2, 3, 4))
@@ -74,13 +74,13 @@ class LocalNamesSuite extends FunSuite {
   test("an import alias qualifies names and leaves them out of the unqualified scope") {
     assertEquals(errors(
       """import Left as L
-        |def ok: Nat = { L.double(2) }
+        |def ok: BigUInt = { L.double(2) }
         |property proof: L.double(1) === 2 = by { exact(L.usesPrivate) }
-        |def local(double: Nat): Nat = { double }
-        |def bad: Nat = { double(2) }
+        |def local(double: BigUInt): BigUInt = { double }
+        |def bad: BigUInt = { double(2) }
         |""".stripMargin), List(5 -> "Undefined identifier 'double' / Write 'L.double', or import the module without 'as'"))
-    assertEquals(errors("import Left as L\nimport Left.*\ndef both: Nat = { L.double(double(1)) }\n"), Nil)
-    assertEquals(errors("import Left as L\ndef double(x: Nat): Nat = { L.double(x) }\n").map(_._1), List(2))
+    assertEquals(errors("import Left as L\nimport Left.*\ndef both: BigUInt = { L.double(double(1)) }\n"), Nil)
+    assertEquals(errors("import Left as L\ndef double(x: BigUInt): BigUInt = { L.double(x) }\n").map(_._1), List(2))
   }
 
   test("operators of an aliased module need its alphabetic name") {
@@ -92,7 +92,7 @@ class LocalNamesSuite extends FunSuite {
     val env = ElabEnv(searchPaths = List(stdlib))
     def codes(source: String) = Elaborator.checkSource("test.taut", source, env).left.toOption.map(_.code)
     assertEquals(codes("import List as l\n"), Some("P006"))
-    assertEquals(codes("import List as X\nimport Nat as X\n"), Some("P097"))
+    assertEquals(codes("import List as X\nimport BigUInt as X\n"), Some("P097"))
     assertEquals(codes("import List as Shape\nenum Shape { case Dot }\n"), Some("P097"))
     assertEquals(codes("private enum Shape { case Dot }\n"), Some("P091"))
     assertEquals(codes("private def size: BigInt = { 1z }\ncase class Box(size: BigInt)\n"), Some("P097"))

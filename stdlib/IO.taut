@@ -1,6 +1,6 @@
 object IO {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
 
   // =========================================================================
@@ -9,38 +9,38 @@ object IO {
 
   enum IO[Result: Type]: Type {
     case Pure(value: Result)
-    case PrintNat(value: Nat, next: IO[Result])
-    case ReadNat(cont: Nat => IO[Result])
-    case GetState(cont: Nat => IO[Result])
-    case PutState(newState: Nat, next: IO[Result])
+    case PrintBigUInt(value: BigUInt, next: IO[Result])
+    case ReadBigUInt(cont: BigUInt => IO[Result])
+    case GetState(cont: BigUInt => IO[Result])
+    case PutState(newState: BigUInt, next: IO[Result])
   }
 
   def pure[A](own value: A): IO[A] = {
     IO.Pure[A](value)
   }
 
-  def printNat(value: Nat): IO[Unit] = {
-    IO.PrintNat[Unit](value, IO.Pure[Unit](Unit.Mk))
+  def printBigUInt(value: BigUInt): IO[Unit] = {
+    IO.PrintBigUInt[Unit](value, IO.Pure[Unit](Unit.Mk))
   }
 
-  def readNat: IO[Nat] = {
-    IO.ReadNat[Nat]((x: Nat) => IO.Pure[Nat](x))
+  def readBigUInt: IO[BigUInt] = {
+    IO.ReadBigUInt[BigUInt]((x: BigUInt) => IO.Pure[BigUInt](x))
   }
 
-  def getState: IO[Nat] = {
-    IO.GetState[Nat]((s: Nat) => IO.Pure[Nat](s))
+  def getState: IO[BigUInt] = {
+    IO.GetState[BigUInt]((s: BigUInt) => IO.Pure[BigUInt](s))
   }
 
-  def putState(newState: Nat): IO[Unit] = {
+  def putState(newState: BigUInt): IO[Unit] = {
     IO.PutState[Unit](newState, IO.Pure[Unit](Unit.Mk))
   }
 
   def bind[A, B](own action: IO[A], cont: A => IO[B]): IO[B] = {
     action match {
       case IO.Pure(v) => cont(v)
-      case IO.PrintNat(v, next) => IO.PrintNat[B](v, bind[A, B](next, cont))
-      case IO.ReadNat(k) => IO.ReadNat[B]((n: Nat) => bind[A, B](k(n), cont))
-      case IO.GetState(k) => IO.GetState[B]((s: Nat) => bind[A, B](k(s), cont))
+      case IO.PrintBigUInt(v, next) => IO.PrintBigUInt[B](v, bind[A, B](next, cont))
+      case IO.ReadBigUInt(k) => IO.ReadBigUInt[B]((n: BigUInt) => bind[A, B](k(n), cont))
+      case IO.GetState(k) => IO.GetState[B]((s: BigUInt) => bind[A, B](k(s), cont))
       case IO.PutState(s, next) => IO.PutState[B](s, bind[A, B](next, cont))
     }
   }
@@ -61,33 +61,33 @@ object IO {
     }
   }
 
-  def modifyState(update: Nat => Nat): IO[Nat] = {
+  def modifyState(update: BigUInt => BigUInt): IO[BigUInt] = {
     do {
       val current <- getState
       val updated = update(current)
       putState(updated)
-      pure[Nat](updated)
+      pure[BigUInt](updated)
     }
   }
 
-  def readN(count: Nat): IO[List[Nat]] = {
+  def readN(count: BigUInt): IO[List[BigUInt]] = {
     count match {
-      case Nat.Zero => pure[List[Nat]]([])
-      case Nat.Succ(pred) =>
+      case BigUInt.Zero => pure[List[BigUInt]]([])
+      case BigUInt.Succ(pred) =>
         do {
-          val head <- readNat
+          val head <- readBigUInt
           val tail <- readN(pred)
-          pure[List[Nat]](head :: tail)
+          pure[List[BigUInt]](head :: tail)
         }
     }
   }
 
-  def printList(own items: List[Nat]): IO[Unit] = {
+  def printList(own items: List[BigUInt]): IO[Unit] = {
     items match {
       case [] => pure[Unit](Unit.Mk)
       case head :: tail =>
         do {
-          printNat(head)
+          printBigUInt(head)
           printList(tail)
         }
     }
@@ -137,20 +137,20 @@ object IO {
 
   case class IOResult[Result](
     value: Result,
-    remainingInputs: List[Nat],
-    outputs: List[Nat],
-    finalState: Nat
+    remainingInputs: List[BigUInt],
+    outputs: List[BigUInt],
+    finalState: BigUInt
   )
 
-  def runIO[Result](own prog: IO[Result], own inputs: List[Nat], initState: Nat): IOResult[Result] = {
+  def runIO[Result](own prog: IO[Result], own inputs: List[BigUInt], initState: BigUInt): IOResult[Result] = {
     prog match {
       case IO.Pure(v) =>
         IOResult[Result](v, inputs, [], initState)
-      case IO.PrintNat(v, next) => {
+      case IO.PrintBigUInt(v, next) => {
         val res = runIO[Result](next, inputs, initState)
         IOResult[Result](res.value, res.remainingInputs, v :: res.outputs, res.finalState)
       }
-      case IO.ReadNat(k) =>
+      case IO.ReadBigUInt(k) =>
         inputs match {
           case [] => runIO[Result](k(0), [], initState)
           case head :: tail => runIO[Result](k(head), tail, initState)
@@ -167,7 +167,7 @@ object IO {
   // =========================================================================
 
   property runIOBind[A, B](prog: IO[A], cont: A => IO[B]):
-    forall (inputs: List[Nat], initState: Nat) =>
+    forall (inputs: List[BigUInt], initState: BigUInt) =>
       runIO[B](bind[A, B](prog, cont), inputs, initState) === {
         val firstRes = runIO[A](prog, inputs, initState)
         val secondRes = runIO[B](cont(firstRes.value), firstRes.remainingInputs, firstRes.finalState)
@@ -178,13 +178,13 @@ object IO {
         intros(inputs, initState)
         cases(runIO[B](cont(v), inputs, initState)) <;> refl
       }
-      case PrintNat(v, next, ih) => {
+      case PrintBigUInt(v, next, ih) => {
         intros(inputs, initState)
         simp
         rewrite(ih(inputs, initState))
         refl
       }
-      case ReadNat(k, ih) => {
+      case ReadBigUInt(k, ih) => {
         intros(inputs, initState)
         cases(inputs) {
           case Nil => {
@@ -208,7 +208,7 @@ object IO {
 
   // Observational / trace equivalence of IO programs
   def IOEquiv[A](first: IO[A], second: IO[A]): Prop = {
-    forall (inputs: List[Nat], initState: Nat) =>
+    forall (inputs: List[BigUInt], initState: BigUInt) =>
       runIO[A](first, inputs, initState) === runIO[A](second, inputs, initState)
   }
 
@@ -242,13 +242,13 @@ object IO {
         intros(inputs, initState)
         refl
       }
-      case PrintNat(v, next, ih) => {
+      case PrintBigUInt(v, next, ih) => {
         intros(inputs, initState)
         simp
         rewrite(ih(inputs, initState))
         refl
       }
-      case ReadNat(k, ih) => {
+      case ReadBigUInt(k, ih) => {
         intros(inputs, initState)
         cases(inputs) {
           case Nil => { exact(ih(0, [], initState)) }
@@ -271,8 +271,8 @@ object IO {
   // =========================================================================
 
   @simp
-  property runIOPrintList(items: List[Nat]):
-    forall (inputs: List[Nat], initState: Nat) =>
+  property runIOPrintList(items: List[BigUInt]):
+    forall (inputs: List[BigUInt], initState: BigUInt) =>
       runIO[Unit](printList(items), inputs, initState) === IOResult[Unit](Unit.Mk, inputs, items, initState) = by {
     induction(items) {
       case Nil => {
@@ -288,10 +288,10 @@ object IO {
     }
   }
 
-  property runIOReadN(items: List[Nat]):
-    forall (rest: List[Nat], initState: Nat) =>
-      runIO[List[Nat]](readN(length(items)), items ++ rest, initState) ===
-        IOResult[List[Nat]](items, rest, [], initState) = by {
+  property runIOReadN(items: List[BigUInt]):
+    forall (rest: List[BigUInt], initState: BigUInt) =>
+      runIO[List[BigUInt]](readN(length(items)), items ++ rest, initState) ===
+        IOResult[List[BigUInt]](items, rest, [], initState) = by {
     induction(items) {
       case Nil => {
         intros(rest, initState)
@@ -300,7 +300,7 @@ object IO {
       case Cons(head, tail, ih) => {
         intros(rest, initState)
         simp
-        rewrite(runIOBind[List[Nat], List[Nat]](readN(length(tail)), (t: List[Nat]) => pure[List[Nat]](head :: t), tail ++ rest, initState))
+        rewrite(runIOBind[List[BigUInt], List[BigUInt]](readN(length(tail)), (t: List[BigUInt]) => pure[List[BigUInt]](head :: t), tail ++ rest, initState))
         rewrite(ih(rest, initState))
         refl
       }
@@ -312,11 +312,11 @@ object IO {
   // =========================================================================
 
   def HoareIO[A](
-    pre: List[Nat] => Nat => Prop,
+    pre: List[BigUInt] => BigUInt => Prop,
     prog: IO[A],
-    post: A => List[Nat] => List[Nat] => Nat => Prop
+    post: A => List[BigUInt] => List[BigUInt] => BigUInt => Prop
   ): Prop = {
-    forall (inputs: List[Nat], initState: Nat) =>
+    forall (inputs: List[BigUInt], initState: BigUInt) =>
       pre(inputs, initState) => {
         val res = runIO[A](prog, inputs, initState)
         post(res.value, res.remainingInputs, res.outputs, res.finalState)
@@ -325,9 +325,9 @@ object IO {
 
   property hoarePure[A](
     value: A,
-    post: A => List[Nat] => List[Nat] => Nat => Prop
+    post: A => List[BigUInt] => List[BigUInt] => BigUInt => Prop
   ): HoareIO[A](
-    (inputs: List[Nat], st: Nat) => post(value, inputs, [], st),
+    (inputs: List[BigUInt], st: BigUInt) => post(value, inputs, [], st),
     pure[A](value),
     post
   ) = by {
@@ -336,12 +336,12 @@ object IO {
     exact(hPre)
   }
 
-  property hoarePrintNat(
-    value: Nat,
-    post: Unit => List[Nat] => List[Nat] => Nat => Prop
+  property hoarePrintBigUInt(
+    value: BigUInt,
+    post: Unit => List[BigUInt] => List[BigUInt] => BigUInt => Prop
   ): HoareIO[Unit](
-    (inputs: List[Nat], st: Nat) => post(Unit.Mk, inputs, [value], st),
-    printNat(value),
+    (inputs: List[BigUInt], st: BigUInt) => post(Unit.Mk, inputs, [value], st),
+    printBigUInt(value),
     post
   ) = by {
     unfold(HoareIO)
@@ -350,9 +350,9 @@ object IO {
   }
 
   property hoareGetState(
-    post: Nat => List[Nat] => List[Nat] => Nat => Prop
-  ): HoareIO[Nat](
-    (inputs: List[Nat], st: Nat) => post(st, inputs, [], st),
+    post: BigUInt => List[BigUInt] => List[BigUInt] => BigUInt => Prop
+  ): HoareIO[BigUInt](
+    (inputs: List[BigUInt], st: BigUInt) => post(st, inputs, [], st),
     getState,
     post
   ) = by {
@@ -362,10 +362,10 @@ object IO {
   }
 
   property hoarePutState(
-    newState: Nat,
-    post: Unit => List[Nat] => List[Nat] => Nat => Prop
+    newState: BigUInt,
+    post: Unit => List[BigUInt] => List[BigUInt] => BigUInt => Prop
   ): HoareIO[Unit](
-    (inputs: List[Nat], st: Nat) => post(Unit.Mk, inputs, [], newState),
+    (inputs: List[BigUInt], st: BigUInt) => post(Unit.Mk, inputs, [], newState),
     putState(newState),
     post
   ) = by {
@@ -375,14 +375,14 @@ object IO {
   }
 
   property hoareConseq[A](
-    pre1: List[Nat] => Nat => Prop,
-    pre2: List[Nat] => Nat => Prop,
-    post1: A => List[Nat] => List[Nat] => Nat => Prop,
-    post2: A => List[Nat] => List[Nat] => Nat => Prop,
+    pre1: List[BigUInt] => BigUInt => Prop,
+    pre2: List[BigUInt] => BigUInt => Prop,
+    post1: A => List[BigUInt] => List[BigUInt] => BigUInt => Prop,
+    post2: A => List[BigUInt] => List[BigUInt] => BigUInt => Prop,
     prog: IO[A],
-    strengthenPre: forall (inp: List[Nat], st: Nat) => pre1(inp, st) => pre2(inp, st),
+    strengthenPre: forall (inp: List[BigUInt], st: BigUInt) => pre1(inp, st) => pre2(inp, st),
     hoareInner: HoareIO[A](pre2, prog, post1),
-    weakenPost: forall (v: A, rem: List[Nat], out: List[Nat], st: Nat) => post1(v, rem, out, st) => post2(v, rem, out, st)
+    weakenPost: forall (v: A, rem: List[BigUInt], out: List[BigUInt], st: BigUInt) => post1(v, rem, out, st) => post2(v, rem, out, st)
   ): HoareIO[A](pre1, prog, post2) = by {
     unfold(HoareIO)
     intros(inputs, initState, hPre1)
@@ -396,17 +396,17 @@ object IO {
   }
 
   property hoareBind[A, B](
-    pre: List[Nat] => Nat => Prop,
-    mid: A => List[Nat] => List[Nat] => Nat => Prop,
-    post: B => List[Nat] => List[Nat] => Nat => Prop,
+    pre: List[BigUInt] => BigUInt => Prop,
+    mid: A => List[BigUInt] => List[BigUInt] => BigUInt => Prop,
+    post: B => List[BigUInt] => List[BigUInt] => BigUInt => Prop,
     prog: IO[A],
     cont: A => IO[B],
     hFirst: HoareIO[A](pre, prog, mid),
-    hSecond: forall (a: A, out1: List[Nat]) =>
+    hSecond: forall (a: A, out1: List[BigUInt]) =>
       HoareIO[B](
-        (rem1: List[Nat], st1: Nat) => mid(a, rem1, out1, st1),
+        (rem1: List[BigUInt], st1: BigUInt) => mid(a, rem1, out1, st1),
         cont(a),
-        (b: B, rem2: List[Nat], out2: List[Nat], st2: Nat) => post(b, rem2, out1 ++ out2, st2)
+        (b: B, rem2: List[BigUInt], out2: List[BigUInt], st2: BigUInt) => post(b, rem2, out1 ++ out2, st2)
       )
   ): HoareIO[B](pre, bind[A, B](prog, cont), post) = by {
     unfold(HoareIO)

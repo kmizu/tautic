@@ -104,7 +104,7 @@ object Web {
     }
   }
 
-  def parseQueryStringBounded(fuel: Nat, own qs: String): StrMap[String] = {
+  def parseQueryStringBounded(fuel: BigUInt, own qs: String): StrMap[String] = {
     val clean = queryText(qs)
     if (isEmpty(clean)) strMapEmpty[String] else parseKvList(strSplitBounded(fuel, "&", clean))
   }
@@ -118,7 +118,7 @@ object Web {
     }
   }
 
-  def reqQueryBounded(fuel: Nat, borrow req: HttpRequest): StrMap[String] = {
+  def reqQueryBounded(fuel: BigUInt, borrow req: HttpRequest): StrMap[String] = {
     strSplitOnce("?", req.path) match {
       case Option.Some(Pair.Mk(_, q)) => parseQueryStringBounded(fuel, q)
       case Option.None => strMapEmpty[String]
@@ -132,7 +132,7 @@ object Web {
     }
   }
 
-  def parseFormBodyBounded(fuel: Nat, own body: String): StrMap[String] = {
+  def parseFormBodyBounded(fuel: BigUInt, own body: String): StrMap[String] = {
     parseQueryStringBounded(fuel, body)
   }
 

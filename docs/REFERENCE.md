@@ -35,7 +35,7 @@ A source file is UTF-8 text with the extension `.taut`. Spaces, tabs and line br
 
 | Form | Type |
 | --- | --- |
-| `0`, `42`, `1_000` | `BigInt` or `Nat`, see [Numbers](#numbers-without-a-suffix). Above 2147483647 always `BigInt` |
+| `0`, `42`, `1_000` | `BigInt` or `BigUInt`, see [Numbers](#numbers-without-a-suffix). Above 2147483647 it is a `BigUInt` only where one is expected |
 | `42z`, `1_000z` | `BigInt` |
 | `1.5`, `2.0e-7` | `Float64`, with `import Float.*`. Digits are required on both sides of the point |
 | `"text"` | `String`, on one line, with the escapes `\n` `\r` `\t` `\\` `\"` |
@@ -66,10 +66,10 @@ module   = [ package "." ] Name
 A name refers to the innermost local variable with that name, then to a declaration. A declaration sees only the declarations above it in the file, itself, and the other members of its `mutual` block. Operators are an exception and can be used above their declaration. Two public declarations of a project cannot have the same name (`K001`).
 
 ```tautic
-import Nat.{Nat, add}
+import BigUInt.{BigUInt, add}
 
-def double(n: Nat): Nat = { add(n, n) }
-def square(n: Nat): Nat = { Nat.mul(n, n) }
+def double(n: BigUInt): BigUInt = { add(n, n) }
+def square(n: BigUInt): BigUInt = { BigUInt.mul(n, n) }
 ```
 
 A project or package may use any name of the standard library for its own declarations, modules and operators. Its own meaning comes first in every file that sees both, and a module in front reaches the library:
@@ -84,7 +84,7 @@ property own: length("ab") == 3 = { refl }
 property library: List.length([true, false]) === 2 = { refl }
 ```
 
-Literals, `if`, `===` and the logical operators always mean the types `Bool`, `Nat`, `List`, `Eq`, `And`, `Or`, `Not`, `True`, `False`, `Exists`, `Subset`, `Pair` and `Unit`. A module that declares one of these replaces that part of the library. It cannot be loaded together with the library module that declares the same type (`K001`).
+Literals, `if`, `===` and the logical operators always mean the types `Bool`, `BigUInt`, `List`, `Eq`, `And`, `Or`, `Not`, `True`, `False`, `Exists`, `Subset`, `Pair` and `Unit`. A module that declares one of these replaces that part of the library. It cannot be loaded together with the library module that declares the same type (`K001`).
 
 ## Declarations
 
@@ -197,7 +197,7 @@ The prefix operators `-`, `!` and `~` bind at level 90, more tightly than every 
 
 - `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||` and `!` give a `Bool`. `===`, `!==`, `and`, `or` and `not` give a `Prop`. `/\`, `\/` and `~` are other spellings of `and`, `or` and `not`.
 - `x |> f` is `f(x)`.
-- On `Nat`, `a - b` is `0` if `b` is larger. `/` and `%` are operations on `BigInt` and `Float64`.
+- On `BigUInt`, `a - b` is `0` if `b` is larger. `/` and `%` are operations on `BigInt` and `Float64`.
 - On `BigInt`, `/` rounds toward zero and `%` has the sign of the left side. Division by zero gives `0`, and so does the remainder.
 
 ```tautic
@@ -262,7 +262,9 @@ In `do { ... }`, `x <- action` or `val x <- action` means `bind(action, x => res
 
 ### Numbers without a suffix
 
-`5` is a `BigInt` or a `Nat` where one of them is expected, and takes the type of the other side in `n + 5` and `n == 5`. Where nothing says it, as in `val n = 5`, a `def` or `val` is read with `Nat`. If its types then do not agree, it is read once more with `BigInt` for all such numbers. A `property` is read only with `Nat`, so its statement never depends on whether a proof works. Write `5z` to choose `BigInt`.
+`5` is a `BigInt` or a `BigUInt` where one of them is expected, and takes the type of the other side in `n + 5` and `n == 5`. Where nothing says it, as in `val n = 5`, a `def` or `val` is read with `BigUInt`. If its types then do not agree, it is read once more with `BigInt` for all such numbers. A `property` is read only with `BigUInt`, so its statement never depends on whether a proof works. Write `5z` to choose `BigInt`.
+
+A `BigUInt` is a whole number from 0 up, of any size. A running program computes with it as with a `BigInt`. In a proof it is `BigUInt.Zero` or `BigUInt.Succ(n)`, that is, `n + 1`, so `match` and `induction` take it apart one step at a time. A recursion that goes down one step at a time still takes as many steps as the number says. A literal above 1000000 is a single opaque constant in a proof: `omega` knows its value, while `refl` does not count up to it.
 
 `(k, v) => e` is a function of two arguments, or of one `Pair` where a function of one pair is expected.
 

@@ -1,6 +1,6 @@
 object VerifiedIO {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import Sorting.*
   import IO.*
@@ -9,19 +9,19 @@ object VerifiedIO {
   // 1. Verified Interactive Adder (using `do { ... }` monadic IO syntax)
   // =========================================================================
 
-  def readAndPrintSum: IO[Nat] = {
+  def readAndPrintSum: IO[BigUInt] = {
     do {
-      val first <- readNat
-      val second <- readNat
+      val first <- readBigUInt
+      val second <- readBigUInt
       val total = first + second
-      printNat(total)
-      pure[Nat](total)
+      printBigUInt(total)
+      pure[BigUInt](total)
     }
   }
 
-  property readAndPrintSumSpec(first: Nat, second: Nat, rest: List[Nat], initState: Nat):
-    runIO[Nat](readAndPrintSum, first :: second :: rest, initState) ===
-      IOResult[Nat](first + second, rest, [first + second], initState) = by {
+  property readAndPrintSumSpec(first: BigUInt, second: BigUInt, rest: List[BigUInt], initState: BigUInt):
+    runIO[BigUInt](readAndPrintSum, first :: second :: rest, initState) ===
+      IOResult[BigUInt](first + second, rest, [first + second], initState) = by {
     refl
   }
 
@@ -30,18 +30,18 @@ object VerifiedIO {
   // =========================================================================
 
   // Withdraws `amount` only if current balance >= amount; prints 1 on success, 0 on rejection.
-  def withdrawSafe(amount: Nat): IO[Bool] = {
+  def withdrawSafe(amount: BigUInt): IO[Bool] = {
     do {
       val balance <- getState
       if (amount <= balance) {
         do {
           putState(balance - amount)
-          printNat(1)
+          printBigUInt(1)
           pure[Bool](true)
         }
       } else {
         do {
-          printNat(0)
+          printBigUInt(0)
           pure[Bool](false)
         }
       }
@@ -49,7 +49,7 @@ object VerifiedIO {
   }
 
   // Helper spec: if `amount <= balance`, then `(balance - amount) + amount === balance` (exact conservation!)
-  property subAddExact(balance: Nat): forall (amount: Nat) => (ble(amount, balance) === true) => ((balance - amount) + amount === balance) = by {
+  property subAddExact(balance: BigUInt): forall (amount: BigUInt) => (ble(amount, balance) === true) => ((balance - amount) + amount === balance) = by {
     induction(balance) {
       case Zero => {
         intro(amount)
@@ -78,9 +78,9 @@ object VerifiedIO {
 
   // Property 2a: Successful withdrawal satisfies exact balance conservation (`finalBalance + amount === initBalance`)!
   property withdrawSafeSuccessSpec(
-    amount: Nat,
-    inputs: List[Nat],
-    initBalance: Nat,
+    amount: BigUInt,
+    inputs: List[BigUInt],
+    initBalance: BigUInt,
     hEnough: ble(amount, initBalance) === true
   ):
     (runIO[Bool](withdrawSafe(amount), inputs, initBalance).value === true) and
@@ -99,9 +99,9 @@ object VerifiedIO {
 
   // Property 2b: Rejected withdrawal never mutates the balance and prints rejection code 0!
   property withdrawSafeRejectSpec(
-    amount: Nat,
-    inputs: List[Nat],
-    initBalance: Nat,
+    amount: BigUInt,
+    inputs: List[BigUInt],
+    initBalance: BigUInt,
     hShort: ble(amount, initBalance) === false
   ):
     runIO[Bool](withdrawSafe(amount), inputs, initBalance) ===
@@ -113,19 +113,19 @@ object VerifiedIO {
   }
 
   // Reads a deposit amount from stdin and applies it only if `balance + amount <= cap`.
-  def depositWithCap(cap: Nat): IO[Bool] = {
+  def depositWithCap(cap: BigUInt): IO[Bool] = {
     do {
-      val amount <- readNat
+      val amount <- readBigUInt
       val balance <- getState
       if (balance + amount <= cap) {
         do {
           putState(balance + amount)
-          printNat(balance + amount)
+          printBigUInt(balance + amount)
           pure[Bool](true)
         }
       } else {
         do {
-          printNat(balance)
+          printBigUInt(balance)
           pure[Bool](false)
         }
       }
@@ -134,11 +134,11 @@ object VerifiedIO {
 
   // Property 2c (Hoare Safety Invariant): If `initBalance <= cap`, then for EVERY user input stream,
   // `depositWithCap(cap)` preserves `finalBalance <= cap`!
-  property depositWithCapPreservesInvariant(cap: Nat):
+  property depositWithCapPreservesInvariant(cap: BigUInt):
     HoareIO[Bool](
-      (inputs: List[Nat], bal: Nat) => Le(bal, cap),
+      (inputs: List[BigUInt], bal: BigUInt) => Le(bal, cap),
       depositWithCap(cap),
-      (ok: Bool, rem: List[Nat], out: List[Nat], finalBal: Nat) => Le(finalBal, cap)
+      (ok: Bool, rem: List[BigUInt], out: List[BigUInt], finalBal: BigUInt) => Le(finalBal, cap)
     ) = by {
     unfold(HoareIO)
     intros(inputs, initBal, hInv)
@@ -160,33 +160,33 @@ object VerifiedIO {
   // 3. Verified End-to-End IO Sorting Pipeline (`readSortAndPrint`)
   // =========================================================================
 
-  def readSortAndPrint(count: Nat): IO[List[Nat]] = {
+  def readSortAndPrint(count: BigUInt): IO[List[BigUInt]] = {
     do {
       val items <- readN(count)
       val sorted = insertionSort(items)
       printList(sorted.clone)
-      pure[List[Nat]](sorted)
+      pure[List[BigUInt]](sorted)
     }
   }
 
   // Proves that the ACTUAL OUTPUT STREAM printed by `readSortAndPrint` is
   // sorted AND a multiset permutation of the input stream, for ALL input lists!
-  property readSortAndPrintTrace(items: List[Nat], rest: List[Nat], initState: Nat):
-    runIO[List[Nat]](readSortAndPrint(length(items)), items ++ rest, initState) ===
-      IOResult[List[Nat]](insertionSort(items), rest, insertionSort(items), initState) = by {
+  property readSortAndPrintTrace(items: List[BigUInt], rest: List[BigUInt], initState: BigUInt):
+    runIO[List[BigUInt]](readSortAndPrint(length(items)), items ++ rest, initState) ===
+      IOResult[List[BigUInt]](insertionSort(items), rest, insertionSort(items), initState) = by {
     unfold(readSortAndPrint)
-    rewrite(runIOBind[List[Nat], List[Nat]](
+    rewrite(runIOBind[List[BigUInt], List[BigUInt]](
       readN(length(items)),
-      (xs: List[Nat]) =>
-        bind[Unit, List[Nat]](printList(insertionSort(xs)), (_: Unit) => pure[List[Nat]](insertionSort(xs))),
+      (xs: List[BigUInt]) =>
+        bind[Unit, List[BigUInt]](printList(insertionSort(xs)), (_: Unit) => pure[List[BigUInt]](insertionSort(xs))),
       items ++ rest,
       initState
     ))
     rewrite(runIOReadN(items, rest, initState))
     simp
-    rewrite(runIOBind[Unit, List[Nat]](
+    rewrite(runIOBind[Unit, List[BigUInt]](
       printList(insertionSort(items)),
-      (_: Unit) => pure[List[Nat]](insertionSort(items)),
+      (_: Unit) => pure[List[BigUInt]](insertionSort(items)),
       rest,
       initState
     ))
@@ -194,8 +194,8 @@ object VerifiedIO {
     simp
   }
 
-  property readSortAndPrintOutputIsVerified(items: List[Nat], rest: List[Nat], initState: Nat):
-    IsSortedPermutation(items, runIO[List[Nat]](readSortAndPrint(length(items)), items ++ rest, initState).outputs) = by {
+  property readSortAndPrintOutputIsVerified(items: List[BigUInt], rest: List[BigUInt], initState: BigUInt):
+    IsSortedPermutation(items, runIO[List[BigUInt]](readSortAndPrint(length(items)), items ++ rest, initState).outputs) = by {
     rewrite(readSortAndPrintTrace(items, rest, initState))
     unfold(IsSortedPermutation)
     split
@@ -210,31 +210,31 @@ object VerifiedIO {
 
   enum CounterReq: Type {
     case Get
-    case Add(delta: Nat)
+    case Add(delta: BigUInt)
   }
 
-  def counterStep(req: CounterReq)(state: Nat): Pair[Nat, Nat] = {
+  def counterStep(req: CounterReq)(state: BigUInt): Pair[BigUInt, BigUInt] = {
     req match {
-      case CounterReq.Get => Pair[Nat, Nat](state, state)
-      case CounterReq.Add(delta) => Pair[Nat, Nat](state + delta, state + delta)
+      case CounterReq.Get => Pair[BigUInt, BigUInt](state, state)
+      case CounterReq.Add(delta) => Pair[BigUInt, BigUInt](state + delta, state + delta)
     }
   }
 
-  def incrementTwice(first: Nat, second: Nat): Eff[CounterReq, Nat, Nat] = {
-    effBind[CounterReq, Nat, Nat, Nat](
-      perform[CounterReq, Nat](CounterReq.Add(first)),
-      (_: Nat) => perform[CounterReq, Nat](CounterReq.Add(second))
+  def incrementTwice(first: BigUInt, second: BigUInt): Eff[CounterReq, BigUInt, BigUInt] = {
+    effBind[CounterReq, BigUInt, BigUInt, BigUInt](
+      perform[CounterReq, BigUInt](CounterReq.Add(first)),
+      (_: BigUInt) => perform[CounterReq, BigUInt](CounterReq.Add(second))
     )
   }
 
-  property incrementTwiceSpec(first: Nat, second: Nat, initState: Nat):
-    handleEff[CounterReq, Nat, Nat, Nat](incrementTwice(first, second), counterStep, initState) ===
-      Pair[Nat, Nat]((initState + first) + second, (initState + first) + second) = by {
+  property incrementTwiceSpec(first: BigUInt, second: BigUInt, initState: BigUInt):
+    handleEff[CounterReq, BigUInt, BigUInt, BigUInt](incrementTwice(first, second), counterStep, initState) ===
+      Pair[BigUInt, BigUInt]((initState + first) + second, (initState + first) + second) = by {
     refl
   }
 
-  #eval runIO[Nat](readAndPrintSum, [10, 32, 99], 5)
-  #eval runIO[List[Nat]](readSortAndPrint(4), [4, 1, 3, 2, 99], 0)
+  #eval runIO[BigUInt](readAndPrintSum, [10, 32, 99], 5)
+  #eval runIO[List[BigUInt]](readSortAndPrint(4), [4, 1, 3, 2, 99], 0)
   #axioms depositWithCapPreservesInvariant
   #axioms readSortAndPrintOutputIsVerified
 }

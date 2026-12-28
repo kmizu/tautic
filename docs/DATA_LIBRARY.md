@@ -95,7 +95,7 @@ def report(own names: String, own prices: List[BigInt]): String = {
 | Type | Import | Methods |
 |---|---|---|
 | `List` | `Sequence` | `size`, `isEmpty`, `nonEmpty`, `first`, `last`, `get`, `take`, `drop`, `takeWhile`, `dropWhile`, `find`, `indexWhere`, `any`, `all`, `count`, `flatMap`, `filterMap`, `foldLeft`, `foldResult`, `traverse`, `zip`, `unzip`, `indexed`, `partition`, `chunks`. For lists of `BigInt` also `sum`, `max` and `min`. |
-| `List` | `List` | `map`, `filter`, `reverse`, `append`, and `length`, which is a `Nat` |
+| `List` | `List` | `map`, `filter`, `reverse`, `append`, and `length`, which is a `BigUInt` |
 | `List` | `Ordering` | `sortBy(key)` with a `BigInt` for each element, `sortWith((a, b) => ...)`, and `sorted` for `BigInt` |
 | `List` | `String`, `Aggregate` | `join(separator)` for texts, `groupBy(key)` and `distinctBy(key)` with a text for each element |
 | `String` | `String` | `split`, `lines`, `words`, `chars`, `endsWith`, `stripPrefix`, `stripSuffix`, `splitOnce`, `count`, `parseBigInt`, `parseExactBigInt`, `padLeft`, `padRight`, `repeat` |

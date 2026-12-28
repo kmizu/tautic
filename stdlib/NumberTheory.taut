@@ -1,16 +1,16 @@
 object NumberTheory {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import Divisibility.*
 
-  def Prime(p: Nat): Prop = {
-    Le(2, p) and (forall (d: Nat) => d divides p => (d === 1) \/ (d === p))
+  def Prime(p: BigUInt): Prop = {
+    Le(2, p) and (forall (d: BigUInt) => d divides p => (d === 1) \/ (d === p))
   }
 
   // Either some number up to `n` passes the test, or none does.
-  property search(test: Nat => Bool, n: Nat):
-    (exists (k: Nat) => Le(k, n) and test(k) === true) \/ (forall (k: Nat) => Le(k, n) => test(k) === false) = by {
+  property search(test: BigUInt => Bool, n: BigUInt):
+    (exists (k: BigUInt) => Le(k, n) and test(k) === true) \/ (forall (k: BigUInt) => Le(k, n) => test(k) === false) = by {
     induction(n) {
       case Zero => {
         cases(test(0), at) {
@@ -30,13 +30,13 @@ object NumberTheory {
             exact(passes)
           }
           case Inr(none) => {
-            cases(test(Nat.Succ(m)), at) {
-              case True => { left; exists(Nat.Succ(m)); split; omega; exact(at) }
+            cases(test(BigUInt.Succ(m)), at) {
+              case True => { left; exists(BigUInt.Succ(m)); split; omega; exact(at) }
               case False => {
                 right
                 intros(k, h)
-                cases(beq(k, Nat.Succ(m)), last) {
-                  case True => { rewrite(beqToEq(k, Nat.Succ(m), last)); exact(at) }
+                cases(beq(k, BigUInt.Succ(m)), last) {
+                  case True => { rewrite(beqToEq(k, BigUInt.Succ(m), last)); exact(at) }
                   case False => { apply(none); omega }
                 }
               }
@@ -47,20 +47,20 @@ object NumberTheory {
     }
   }
 
-  property dvdMulRight(d: Nat, n: Nat, c: Nat, h: d divides n): d divides (c * n) = by {
+  property dvdMulRight(d: BigUInt, n: BigUInt, c: BigUInt, h: d divides n): d divides (c * n) = by {
     rewrite(mulComm(c, n))
     exact(dvdMul(d, n, c, h))
   }
 
   // A common divisor of a sum and one part divides the other part.
-  property dvdRest(d: Nat, a: Nat, b: Nat, whole: d divides (a + b), part: d divides a): d divides b = by {
+  property dvdRest(d: BigUInt, a: BigUInt, b: BigUInt, whole: d divides (a + b), part: d divides a): d divides b = by {
     obtain(m, hm) = whole
     obtain(k, hk) = part
     exists(m - k)
     omega
   }
 
-  property dvdAtMost(d: Nat, n: Nat, positive: Le(1, n), h: d divides n): Le(d, n) = by {
+  property dvdAtMost(d: BigUInt, n: BigUInt, positive: Le(1, n), h: d divides n): Le(d, n) = by {
     obtain(k, hk) = h
     cases(k, value) {
       case Zero => { exfalso; rewrite(value) in hk; omega }
@@ -69,7 +69,7 @@ object NumberTheory {
   }
 
   // Whether `d` divides `n` can be found out by trying.
-  property dividesOrNot(d: Nat, n: Nat): (d divides n) \/ ~(d divides n) = by {
+  property dividesOrNot(d: BigUInt, n: BigUInt): (d divides n) \/ ~(d divides n) = by {
     cases(search(k => beq(n, d * k), n)) {
       case Inl(found) => {
         left
@@ -99,33 +99,33 @@ object NumberTheory {
   }
 
   // A number has a divisor between 1 and itself, or only these two divide it.
-  property properDivisor(n: Nat, large: Le(2, n)):
-    (exists (d: Nat) => (Le(2, d) and Le(Nat.Succ(d), n)) and d divides n) \/
-      (forall (d: Nat) => d divides n => (d === 1) \/ (d === n)) = by {
-    have(upTo: forall (limit: Nat) => Le(Nat.Succ(limit), n) =>
-      (exists (d: Nat) => (Le(2, d) and Le(Nat.Succ(d), n)) and d divides n) \/
-        (forall (d: Nat) => Le(d, limit) => Le(2, d) => ~(d divides n))) {
+  property properDivisor(n: BigUInt, large: Le(2, n)):
+    (exists (d: BigUInt) => (Le(2, d) and Le(BigUInt.Succ(d), n)) and d divides n) \/
+      (forall (d: BigUInt) => d divides n => (d === 1) \/ (d === n)) = by {
+    have(upTo: forall (limit: BigUInt) => Le(BigUInt.Succ(limit), n) =>
+      (exists (d: BigUInt) => (Le(2, d) and Le(BigUInt.Succ(d), n)) and d divides n) \/
+        (forall (d: BigUInt) => Le(d, limit) => Le(2, d) => ~(d divides n))) {
       intro(limit)
       induction(limit) {
         case Zero => { intro(h); right; intros(d, small, two); exfalso; omega }
         case Succ(m, ih) => {
           intro(h)
-          have(before: Le(Nat.Succ(m), n)) { omega }
+          have(before: Le(BigUInt.Succ(m), n)) { omega }
           cases(ih(before)) {
             case Inl(found) => { left; exact(found) }
             case Inr(none) => {
-              cases(dividesOrNot(Nat.Succ(m), n)) {
+              cases(dividesOrNot(BigUInt.Succ(m), n)) {
                 case Inl(divides) => {
                   cases(m, value) {
                     case Zero => { right; intros(d, small, two); exfalso; omega }
-                    case Succ(j) => { left; exists(Nat.Succ(Nat.Succ(j))); split; split; omega; omega; rewrite(value) in divides; exact(divides) }
+                    case Succ(j) => { left; exists(BigUInt.Succ(BigUInt.Succ(j))); split; split; omega; omega; rewrite(value) in divides; exact(divides) }
                   }
                 }
                 case Inr(not) => {
                   right
                   intros(d, small, two)
-                  cases(beq(d, Nat.Succ(m)), last) {
-                    case True => { rewrite(beqToEq(d, Nat.Succ(m), last)); exact(not) }
+                  cases(beq(d, BigUInt.Succ(m)), last) {
+                    case True => { rewrite(beqToEq(d, BigUInt.Succ(m), last)); exact(not) }
                     case False => { apply(none); omega; exact(two) }
                   }
                 }
@@ -135,7 +135,7 @@ object NumberTheory {
         }
       }
     }
-    have(small: Le(Nat.Succ(n - 1), n)) { omega }
+    have(small: Le(BigUInt.Succ(n - 1), n)) { omega }
     cases(upTo(n - 1, small)) {
       case Inl(found) => { left; exact(found) }
       case Inr(none) => {
@@ -161,8 +161,8 @@ object NumberTheory {
     }
   }
 
-  private property primeDivisorUpTo(limit: Nat): forall (n: Nat) => Le(n, limit) => Le(2, n) =>
-    exists (p: Nat) => Prime(p) and p divides n = by {
+  private property primeDivisorUpTo(limit: BigUInt): forall (n: BigUInt) => Le(n, limit) => Le(2, n) =>
+    exists (p: BigUInt) => Prime(p) and p divides n = by {
     induction(limit) {
       case Zero => { intros(n, h, two); exfalso; omega }
       case Succ(m, ih) => {
@@ -194,38 +194,38 @@ object NumberTheory {
   }
 
   // Every number from 2 on has a prime divisor.
-  property primeDivisor(n: Nat, large: Le(2, n)): exists (p: Nat) => Prime(p) and p divides n = {
+  property primeDivisor(n: BigUInt, large: Le(2, n)): exists (p: BigUInt) => Prime(p) and p divides n = {
     primeDivisorUpTo(n, n, leRefl(n), large)
   }
 
-  def factorial(n: Nat): Nat = {
+  def factorial(n: BigUInt): BigUInt = {
     n match {
-      case Nat.Zero => 1
-      case Nat.Succ(before) => n * factorial(before)
+      case BigUInt.Zero => 1
+      case BigUInt.Succ(before) => n * factorial(before)
     }
   }
 
-  property factorialPositive(n: Nat): Le(1, factorial(n)) = by {
+  property factorialPositive(n: BigUInt): Le(1, factorial(n)) = by {
     induction(n) {
       case Zero => omega
-      case Succ(m, ih) => { have(step: factorial(Nat.Succ(m)) === Nat.Succ(m) * factorial(m)) { refl } omega }
+      case Succ(m, ih) => { have(step: factorial(BigUInt.Succ(m)) === BigUInt.Succ(m) * factorial(m)) { refl } omega }
     }
   }
 
-  property dividesFactorial(n: Nat): forall (d: Nat) => Le(1, d) => Le(d, n) => d divides factorial(n) = by {
+  property dividesFactorial(n: BigUInt): forall (d: BigUInt) => Le(1, d) => Le(d, n) => d divides factorial(n) = by {
     induction(n) {
       case Zero => { intros(d, one, h); exfalso; omega }
       case Succ(m, ih) => {
         intros(d, one, h)
-        have(step: factorial(Nat.Succ(m)) === Nat.Succ(m) * factorial(m)) { refl }
+        have(step: factorial(BigUInt.Succ(m)) === BigUInt.Succ(m) * factorial(m)) { refl }
         rewrite(step)
-        cases(beq(d, Nat.Succ(m)), last) {
+        cases(beq(d, BigUInt.Succ(m)), last) {
           case True => {
-            rewrite(beqToEq(d, Nat.Succ(m), last))
-            exact(dvdMul(Nat.Succ(m), Nat.Succ(m), factorial(m), dvdRefl(Nat.Succ(m))))
+            rewrite(beqToEq(d, BigUInt.Succ(m), last))
+            exact(dvdMul(BigUInt.Succ(m), BigUInt.Succ(m), factorial(m), dvdRefl(BigUInt.Succ(m))))
           }
           case False => {
-            apply(dvdMulRight(d, factorial(m), Nat.Succ(m)))
+            apply(dvdMulRight(d, factorial(m), BigUInt.Succ(m)))
             apply(ih(d, one))
             omega
           }
@@ -235,7 +235,7 @@ object NumberTheory {
   }
 
   // Euclid: there is a prime above every number.
-  property infinitelyManyPrimes(n: Nat): exists (p: Nat) => Prime(p) and Le(Nat.Succ(n), p) = by {
+  property infinitelyManyPrimes(n: BigUInt): exists (p: BigUInt) => Prime(p) and Le(BigUInt.Succ(n), p) = by {
     have(large: Le(2, factorial(n) + 1)) { have(positive: Le(1, factorial(n))) { exact(factorialPositive(n)) } omega }
     obtain(p, found) = primeDivisor(factorial(n) + 1, large)
     obtain(prime, factor) = found
@@ -256,15 +256,15 @@ object NumberTheory {
     }
   }
 
-  private property leToSum(a: Nat, b: Nat, h: Le(a, b)): exists (rest: Nat) => b === a + rest = by {
+  private property leToSum(a: BigUInt, b: BigUInt, h: Le(a, b)): exists (rest: BigUInt) => b === a + rest = by {
     exists(b - a)
     omega
   }
 
   // Bezout: some combination of `a` and `b` is a common divisor.
-  private property bezoutUpTo(limit: Nat): forall (a: Nat, b: Nat) => Le(a + b, limit) =>
-    exists (d: Nat) => (d divides a and d divides b) and
-      (exists (x: Nat) => exists (y: Nat) => (a * x === b * y + d) \/ (b * y === a * x + d)) = by {
+  private property bezoutUpTo(limit: BigUInt): forall (a: BigUInt, b: BigUInt) => Le(a + b, limit) =>
+    exists (d: BigUInt) => (d divides a and d divides b) and
+      (exists (x: BigUInt) => exists (y: BigUInt) => (a * x === b * y + d) \/ (b * y === a * x + d)) = by {
     induction(limit) {
       case Zero => {
         intros(a, b, h)
@@ -364,13 +364,13 @@ object NumberTheory {
     }
   }
 
-  property bezout(a: Nat, b: Nat): exists (d: Nat) => (d divides a and d divides b) and
-    (exists (x: Nat) => exists (y: Nat) => (a * x === b * y + d) \/ (b * y === a * x + d)) = {
+  property bezout(a: BigUInt, b: BigUInt): exists (d: BigUInt) => (d divides a and d divides b) and
+    (exists (x: BigUInt) => exists (y: BigUInt) => (a * x === b * y + d) \/ (b * y === a * x + d)) = {
     bezoutUpTo(a + b, a, b, leRefl(a + b))
   }
 
   // A prime that divides a product divides one of the factors.
-  property euclid(p: Nat, a: Nat, b: Nat, prime: Prime(p), h: p divides (a * b)): (p divides a) \/ (p divides b) = by {
+  property euclid(p: BigUInt, a: BigUInt, b: BigUInt, prime: Prime(p), h: p divides (a * b)): (p divides a) \/ (p divides b) = by {
     obtain(two, only) = prime
     obtain(d, found) = bezout(p, a)
     obtain(common, combination) = found
@@ -401,7 +401,7 @@ object NumberTheory {
     }
   }
 
-  private property cancelFactor(p: Nat, x: Nat, y: Nat, positive: Le(1, p), h: p * x === p * y): x === y = by {
+  private property cancelFactor(p: BigUInt, x: BigUInt, y: BigUInt, positive: Le(1, p), h: p * x === p * y): x === y = by {
     cases(ble(x, y), below) {
       case True => {
         cases(ble(y, x), above) {
@@ -413,7 +413,7 @@ object NumberTheory {
     }
   }
 
-  private property squareZero(p: Nat, c: Nat, positive: Le(1, p), h: p * (c * c) === 0): c === 0 = by {
+  private property squareZero(p: BigUInt, c: BigUInt, positive: Le(1, p), h: p * (c * c) === 0): c === 0 = by {
     cases(beq(c, 0), zero) {
       case True => omega
       case False => {
@@ -424,7 +424,7 @@ object NumberTheory {
     }
   }
 
-  private property tooLarge(p: Nat, b: Nat, c: Nat, two: Le(2, p), one: Le(1, b), order: Le(b, c), h: b * b === p * (c * c)): False = by {
+  private property tooLarge(p: BigUInt, b: BigUInt, c: BigUInt, two: Le(2, p), one: Le(1, b), order: Le(b, c), h: b * b === p * (c * c)): False = by {
     have(squares: Le(b * b, c * c)) { omega }
     have(square: Le(1, c * c)) { omega }
     have(twice: Le(2 * (c * c), p * (c * c))) { omega }
@@ -432,7 +432,7 @@ object NumberTheory {
   }
 
   // No fraction squares to a prime: the square root of a prime is irrational.
-  private property noRootUpTo(p: Nat, prime: Prime(p), limit: Nat): forall (a: Nat, b: Nat) => Le(b, limit) => a * a === p * (b * b) => b === 0 = by {
+  private property noRootUpTo(p: BigUInt, prime: Prime(p), limit: BigUInt): forall (a: BigUInt, b: BigUInt) => Le(b, limit) => a * a === p * (b * b) => b === 0 = by {
     induction(limit) {
       case Zero => { intros(a, b, h, e); omega }
       case Succ(m, ih) => {
@@ -473,7 +473,7 @@ object NumberTheory {
     }
   }
 
-  property noRootOfPrime(p: Nat, prime: Prime(p), a: Nat, b: Nat, h: a * a === p * (b * b)): b === 0 = {
+  property noRootOfPrime(p: BigUInt, prime: Prime(p), a: BigUInt, b: BigUInt, h: a * a === p * (b * b)): b === 0 = {
     noRootUpTo(p, prime, b, a, b, leRefl(b), h)
   }
 

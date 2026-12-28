@@ -38,10 +38,10 @@ object Protocol {
   }
 
   // Digits up to the end of the line. Ten are enough for every size that is allowed.
-  def digitsFrom(room: Nat, borrow data: Bytes, at: BigInt, value: BigInt): Size = {
+  def digitsFrom(room: BigUInt, borrow data: Bytes, at: BigInt, value: BigInt): Size = {
     room match {
-      case Nat.Zero => Size.Wrong
-      case Nat.Succ(less) => {
+      case BigUInt.Zero => Size.Wrong
+      case BigUInt.Succ(less) => {
         val code = bytesGet(data, at)
         if (isAsciiDigit(code)) digitsFrom(less, data, at + 1, value * 10 + (code - 48))
         else if (code == 13) {
@@ -64,10 +64,10 @@ object Protocol {
     else Size.Wrong
   }
 
-  def partsFrom(count: Nat, borrow data: Bytes, total: BigInt, at: BigInt, own found: List[Bytes]): Parsed = {
+  def partsFrom(count: BigUInt, borrow data: Bytes, total: BigInt, at: BigInt, own found: List[Bytes]): Parsed = {
     count match {
-      case Nat.Zero => Parsed.Got(reverse(found), at)
-      case Nat.Succ(less) => sizeAt(data, 36, at) match {
+      case BigUInt.Zero => Parsed.Got(reverse(found), at)
+      case BigUInt.Succ(less) => sizeAt(data, 36, at) match {
         case Size.Missing => Parsed.Missing
         case Size.Wrong => Parsed.Wrong("ERR Protocol error: expected '$' and a size")
         case Size.Got(size, start) => {
@@ -85,7 +85,7 @@ object Protocol {
       case Size.Wrong => Parsed.Wrong("ERR Protocol error: expected '*' and a size")
       case Size.Got(count, next) =>
         if (limits.parts < count) Parsed.Wrong("ERR Protocol error: invalid multibulk length")
-        else partsFrom(bigIntToNat(count), data, bytesSize(data), next, [])
+        else partsFrom(bigIntToBigUInt(count), data, bytesSize(data), next, [])
     }
   }
 

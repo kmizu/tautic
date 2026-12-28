@@ -1,6 +1,6 @@
 object Simulation {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import String.*
   import Option.*
@@ -442,10 +442,10 @@ object Simulation {
   }
 
   // The bytes after `start` of a sequence that is always the same: 0, 1, 2 and so on.
-  def simCounting(n: Nat, start: BigInt, own bytes: List[BigInt]): List[BigInt] = {
+  def simCounting(n: BigUInt, start: BigInt, own bytes: List[BigInt]): List[BigInt] = {
     n match {
-      case Nat.Zero => bytes
-      case Nat.Succ(less) => simCounting(less, start, (start + natToBigInt(less)) % 256 :: bytes)
+      case BigUInt.Zero => bytes
+      case BigUInt.Succ(less) => simCounting(less, start, (start + bigUIntToBigInt(less)) % 256 :: bytes)
     }
   }
 
@@ -588,7 +588,7 @@ object Simulation {
         if (count < 0 || 65536 < count) simFails(world, "invalid")
         else {
           val start = world.random
-          SimStep.Reply(HostReply.Data(bytesOf(simCounting(bigIntToNat(count), start, []))), world.copy(random = start + count))
+          SimStep.Reply(HostReply.Data(bytesOf(simCounting(bigIntToBigUInt(count), start, []))), world.copy(random = start + count))
         }
       case HostOp.Connect(host, port, _) => simConnect(world, host, port)
       // A client of a simulated computer sends the same bytes with and without TLS.

@@ -1,6 +1,6 @@
 object PostgresWire {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import Sequence.*
   import String.*
@@ -52,7 +52,7 @@ object PostgresWire {
   // Writing messages
   // =========================================================================
 
-  def pgInt(size: Nat, n: BigInt): Bytes = { bytesOf(bigEndian(size, n, [])) }
+  def pgInt(size: BigUInt, n: BigInt): Bytes = { bytesOf(bigEndian(size, n, [])) }
 
   // A text that ends with the byte 0.
   def pgText(borrow s: String): Bytes = { bytesConcat(textBytes(s), bytesOf([0z])) }
@@ -127,10 +127,10 @@ object PostgresWire {
   // Reading fields
   // =========================================================================
 
-  def readNumber(size: Nat, borrow body: Bytes, at: BigInt, value: BigInt): BigInt = {
+  def readNumber(size: BigUInt, borrow body: Bytes, at: BigInt, value: BigInt): BigInt = {
     size match {
-      case Nat.Zero => value
-      case Nat.Succ(left) => readNumber(left, body, at + 1, value * 256 + bytesGet(body, at))
+      case BigUInt.Zero => value
+      case BigUInt.Succ(left) => readNumber(left, body, at + 1, value * 256 + bytesGet(body, at))
     }
   }
 
@@ -154,11 +154,11 @@ object PostgresWire {
     }
   }
 
-  def readError(steps: Nat, borrow body: Bytes, at: BigInt, own error: DbError): DbError = {
+  def readError(steps: BigUInt, borrow body: Bytes, at: BigInt, own error: DbError): DbError = {
     val kind = bytesGet(body, at)
     steps match {
-      case Nat.Zero => error
-      case Nat.Succ(left) =>
+      case BigUInt.Zero => error
+      case BigUInt.Succ(left) =>
         if (kind <= 0) error
         else readZeroText(body, at + 1) match {
           case Option.None => error
@@ -168,13 +168,13 @@ object PostgresWire {
   }
 
   def errorOf(borrow body: Bytes): DbError = {
-    readError(bigIntToNat(bytesSize(body)), body, 0, DbError("XX000", "The server gave no reason", ""))
+    readError(bigIntToBigUInt(bytesSize(body)), body, 0, DbError("XX000", "The server gave no reason", ""))
   }
 
-  def readColumns(count: Nat, borrow body: Bytes, at: BigInt, own done: List[DbColumn]): Option[List[DbColumn]] = {
+  def readColumns(count: BigUInt, borrow body: Bytes, at: BigInt, own done: List[DbColumn]): Option[List[DbColumn]] = {
     count match {
-      case Nat.Zero => Option.Some(reversed[DbColumn](done))
-      case Nat.Succ(left) => readZeroText(body, at) match {
+      case BigUInt.Zero => Option.Some(reversed[DbColumn](done))
+      case BigUInt.Succ(left) => readZeroText(body, at) match {
         case Option.None => Option.None
         case Option.Some(Pair.Mk(name, next)) =>
           if (bytesSize(body) < next + 18) Option.None
@@ -202,10 +202,10 @@ object PostgresWire {
     else Option.Some(SqlValue.SqlText(text))
   }
 
-  def readFields(count: Nat, borrow columns: List[DbColumn], borrow body: Bytes, at: BigInt, own done: List[SqlValue]): Option[List[SqlValue]] = {
+  def readFields(count: BigUInt, borrow columns: List[DbColumn], borrow body: Bytes, at: BigInt, own done: List[SqlValue]): Option[List[SqlValue]] = {
     count match {
-      case Nat.Zero => Option.Some(reversed[SqlValue](done))
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => Option.Some(reversed[SqlValue](done))
+      case BigUInt.Succ(left) => {
         val size = readNumber(4, body, at, 0)
         val start = at + 4
         val end = start + size
@@ -321,11 +321,11 @@ object PostgresWire {
   def answerStep(own answer: PgAnswer, left: BigInt, kind: BigInt, borrow body: Bytes): PgStep = {
     answer match {
       case PgAnswer.Mk(columns, rows, count, tag, error) =>
-        if (kind == 68) readFields(bigIntToNat(readNumber(2, body, 0, 0)), columns, body, 2, []) match {
+        if (kind == 68) readFields(bigIntToBigUInt(readNumber(2, body, 0, 0)), columns, body, 2, []) match {
           case Option.None => pgFail("Invalid row")
           case Option.Some(row) => PgStep.Stay(PgState.Answering(PgAnswer(columns, row :: rows, count, tag, error), left))
         }
-        else if (kind == 84) readColumns(bigIntToNat(readNumber(2, body, 0, 0)), body, 2, []) match {
+        else if (kind == 84) readColumns(bigIntToBigUInt(readNumber(2, body, 0, 0)), body, 2, []) match {
           case Option.None => pgFail("Invalid columns")
           case Option.Some(found) => PgStep.Stay(PgState.Answering(PgAnswer(found, [], count, tag, error), left))
         }
@@ -385,11 +385,11 @@ object PostgresWire {
   }
 
   // Handles the complete messages from the place `at` on.
-  def pgMessages(steps: Nat, own state: PgState, borrow buffer: Bytes, at: BigInt): PgRead = {
+  def pgMessages(steps: BigUInt, own state: PgState, borrow buffer: Bytes, at: BigInt): PgRead = {
     val size = bytesSize(buffer)
     steps match {
-      case Nat.Zero => pgRest(state, bytesSlice(buffer, at, size))
-      case Nat.Succ(fewer) =>
+      case BigUInt.Zero => pgRest(state, bytesSlice(buffer, at, size))
+      case BigUInt.Succ(fewer) =>
         if (size < at + 5) pgRest(state, bytesSlice(buffer, at, size))
         else {
           val length = readNumber(4, buffer, at + 1, 0)
@@ -413,7 +413,7 @@ object PostgresWire {
 
   @ground
   def pgFeed(own state: PgState, borrow buffer: Bytes): PgRead = {
-    pgMessages(bigIntToNat(bytesSize(buffer) + 1), state, buffer, 0)
+    pgMessages(bigIntToBigUInt(bytesSize(buffer) + 1), state, buffer, 0)
   }
 
   // A server that skips the proof that it knows the password, or asks for the password itself, is refused.

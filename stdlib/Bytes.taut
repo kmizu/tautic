@@ -1,6 +1,6 @@
 object Bytes {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import Sequence.*
   import Encoding.*

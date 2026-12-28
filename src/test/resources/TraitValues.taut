@@ -1,7 +1,7 @@
 object TraitValues {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import String.*
   trait Show[A] { def show(x: A): String }
   trait Eql[A] { def same(x: A, y: A): Bool }
@@ -18,7 +18,7 @@ object TraitValues {
   trait Zero[A] { def zero: A }
   given zeroText: Zero[String] { def zero = "none" }
   given zeroPair[A, B](using Zero[A], Zero[B]): Zero[Pair[A, B]] { def zero = Pair(Zero.zero, Zero.zero) }
-  def fill[A](using Zero[A])(count: Nat): List[A] = { count match { case Nat.Zero => [] case Nat.Succ(n) => Zero.zero :: fill(n) } }
+  def fill[A](using Zero[A])(count: BigUInt): List[A] = { count match { case BigUInt.Zero => [] case BigUInt.Succ(n) => Zero.zero :: fill(n) } }
   def firsts(xs: List[Pair[String, String]]): List[String] = { xs match { case [] => [] case x :: rest => x.first :: firsts(rest) } }
   def main: String = { s"${[[1z, 2z], [3z]].show} ${member(2z, [1z, 2z])} ${strJoinAll(firsts(fill(3)))}" }
 }

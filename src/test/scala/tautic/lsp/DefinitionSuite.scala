@@ -58,7 +58,7 @@ class DefinitionSuite extends FunSuite {
   }
 
   test("refinement binders shadow parameters only inside their predicate") {
-    val line = "def positive(x: Nat): { x: Nat | Lt(0, x) } = { x }"
+    val line = "def positive(x: BigUInt): { x: BigUInt | Lt(0, x) } = { x }"
     edit(line)
     val parameter = line.indexOf("x:")
     val inner = line.lastIndexOf("x:")
@@ -68,7 +68,7 @@ class DefinitionSuite extends FunSuite {
     assertEquals(at(0, body), location(0, parameter, 1))
     assertEquals(references(0, parameter, false), List(location(0, body, 1)))
     assertEquals(references(0, inner, false), List(location(0, use, 1)))
-    val nested = "def accept(p: { x: Nat | Lt(0, x) }): Nat = { 0 }"
+    val nested = "def accept(p: { x: BigUInt | Lt(0, x) }): BigUInt = { 0 }"
     edit(nested)
     assertEquals(at(0, nested.indexOf("x)")), location(0, nested.indexOf("x:"), 1))
   }
@@ -224,8 +224,8 @@ class DefinitionSuite extends FunSuite {
     val dir = Files.createTempDirectory("refinement")
     val file = dir.resolve("Positive.taut")
     val u = file.toUri.toString
-    val line = "def positive(x: Nat): { x: Nat | Lt(0, x) } = { refine(x + 1) }"
-    val text = "import Prelude.*\nimport Nat.*\nimport WellFounded.*\n" + line
+    val line = "def positive(x: BigUInt): { x: BigUInt | Lt(0, x) } = { refine(x + 1) }"
+    val text = "import Prelude.*\nimport BigUInt.*\nimport WellFounded.*\n" + line
     val session = new LspServer(List(java.nio.file.Path.of("stdlib").toAbsolutePath))
     def call(method: String, params: Json) = session.handleMessage(Json.obj(
       "method" -> Json.Str(method), "id" -> Json.Num(1), "params" -> params))._1.head

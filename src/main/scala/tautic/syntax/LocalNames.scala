@@ -14,11 +14,12 @@ import tautic.util.Diagnostic
   * @param renames the global name of each visible name that differs from its spelling
   * @param members the same for the names after `Module.`, with the key of the module
   * @param clashes names that several opened modules declare, with these modules
+  * @param former  names that the library has changed, with the present ones, except where the file means something else
   */
 private[tautic] final case class LocalNames(
   owner: String, hidden: Set[String], aliases: Map[String, String], pkg: String = "",
   renames: Map[String, String] = Map.empty, members: Map[String, LocalNames.Members] = Map.empty,
-  clashes: Map[String, List[String]] = Map.empty
+  clashes: Map[String, List[String]] = Map.empty, former: Map[String, String] = Map.empty
 ) {
   import TokenKind.*
 
@@ -42,7 +43,7 @@ private[tautic] final case class LocalNames(
       val fields = if (renames.isEmpty) Set.empty[Int] else LocalNames.fields(tokens)
       // `Module.name`, when the module declares the name.
       def member(i: Int): Option[(LocalNames.Members, String)] = (kind(i - 1), kind(i), kind(i + 1), kind(i + 2)) match {
-        case (before, Ident(m), Dot, Ident(n)) if before != Dot =>
+        case (before, Ident(m), Dot, Ident(n)) if before != Dot && before != KwImport =>
           members.get(m).flatMap(ms => LocalNames.lookup(ms.names, n).map(ms -> _))
         case _ => None
       }
@@ -51,6 +52,8 @@ private[tautic] final case class LocalNames(
         def call = kind(i - 1) != Dot || kind(i + 1) == LParen
         val name = token.kind match {
           case Ident(_) if fields(i) => None
+          // A project's own constructor, which only happens to have this name.
+          case Ident(n) if former.contains(n) && kind(i - 1) == KwCase && kind(i + 1) != Dot => None
           case Ident(_) if member(i).nonEmpty => member(i).map(_._1.key)
           case Ident(_) if member(i - 2).nonEmpty => member(i - 2).map(_._2)
           case Ident(n) if kind(i - 1) != Dot && kind(i + 1) == Dot && aliases.contains(n) => aliases.get(n)

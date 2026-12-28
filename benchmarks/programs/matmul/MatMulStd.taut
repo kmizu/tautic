@@ -1,6 +1,6 @@
 object MatMulStd {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import Array.*
   import AppIO.*
@@ -24,7 +24,7 @@ object MatMulStd {
     else multiply(a, columns, n, i, j + 1, (h * 31 + dot(a, i * n, columns, j * n, n, 0z)) % 1000000007)
   }
   partial def product(n: BigInt): BigInt = {
-    val zero = arrayFill(bigIntToNat(n * n), 0z)
+    val zero = arrayFill(bigIntToBigUInt(n * n), 0z)
     val columns = transpose(0z, n, matrix(0z, n, 13z, zero.clone), zero.clone)
     multiply(matrix(0z, n, 7z, zero), columns, n, 0z, 0z, 0z)
   }

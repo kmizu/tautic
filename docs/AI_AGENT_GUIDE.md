@@ -58,7 +58,7 @@ Send one JSON object per line on `stdin`; read one JSON object per line from `st
   "method": "proveGoal",
   "params": {
     "name": "aiHelper property",
-    "statement": "forall (a: Nat, b: Nat) => (a + b) + 0 === b + a",
+    "statement": "forall (a: BigUInt, b: BigUInt) => (a + b) + 0 === b + a",
     "tactics": ["intros(a, b)", "arith"]
   }
 }

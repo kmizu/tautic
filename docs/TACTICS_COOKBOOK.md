@@ -11,8 +11,8 @@ Every tactic below generates an ordinary kernel-checked function term (lambdas, 
 | Current Goal / Context | First Tactic to Try | Programming Equivalent | Behavior |
 |---|---|---|---|
 | `a === b` (concrete values, e.g. `2 + 3 === 5`) | `refl` or `decide` | `Eq.Refl` (compile-time eval) | Normalizes both sides and closes if equal |
-| `a === b` (`Nat` with `+`, `*`, `0`, `Succ`) | `arith` (or `ring`) | Verified boilerplate generator | Proves commutative semiring `Nat` identities with 0 axioms |
-| `Le` / `Lt` / `ble` / `blt` / `beq` / linear `Nat` arithmetic & inequalities | `omega` (or `lia`) | Verified linear solver | Proves `Nat` ordering chains, cancellation, antisymmetry, and contradictions with 0 axioms |
+| `a === b` (`BigUInt` with `+`, `*`, `0`, `Succ`) | `arith` (or `ring`) | Verified boilerplate generator | Proves commutative semiring `BigUInt` identities with 0 axioms |
+| `Le` / `Lt` / `ble` / `blt` / `beq` / linear `BigUInt` arithmetic & inequalities | `omega` (or `lia`) | Verified linear solver | Proves `BigUInt` ordering chains, cancellation, antisymmetry, and contradictions with 0 axioms |
 | Chained equalities, congruence `f(a) === f(b)`, injectivity, disjointness | `cc` | Verified E-graph / congruence closure | Closes multi-hop equalities & constructor contradictions automatically (0 axioms) |
 | Intuitionistic propositional logic (`=>`, `and`, `or`, `~`, `Iff`) | `tauto` | Verified propositional solver | Complete intuitionistic tautology solver (0 axioms) |
 | `a === b` (with `@simp` rules or definitions) | `simp` / `simp(*)` / `simp in h` | Verified boilerplate generator | Unfolds definitions and rewrites goal, hypothesis `h`, or `*` |
@@ -24,8 +24,8 @@ Every tactic below generates an ordinary kernel-checked function term (lambdas, 
 | `P or Q` | `left` or `right` | `Or.Left(?)` / `Or.Right(?)` (`Either`) | Selects which side of the disjunction to prove |
 | `exists (x: A) => P(x)` | `exists(witness)` | `Exists.Intro(w, ?)` (value + proof pair) | Supplies a concrete witness |
 | Propositional logic (`=>`, `and`, `or`, `~`) | `auto` (or `tautic`) | Verified boilerplate generator | Performs bounded search and synthesizes a kernel-checked term |
-| Conflicting constructor equality `h: 0 === Nat.Succ(n)` or `true === false` | `discriminate(h)` | Unreachable branch (`Nothing`) | Closes any goal by constructor disjointness |
-| Same-constructor equality `h: Nat.Succ(a) === Nat.Succ(b)` | `injection(h, eqAB)` | Constructor field extraction | Extracts `eqAB : a === b` into hypotheses |
+| Conflicting constructor equality `h: 0 === BigUInt.Succ(n)` or `true === false` | `discriminate(h)` | Unreachable branch (`Nothing`) | Closes any goal by constructor disjointness |
+| Same-constructor equality `h: BigUInt.Succ(a) === BigUInt.Succ(b)` | `injection(h, eqAB)` | Constructor field extraction | Extracts `eqAB : a === b` into hypotheses |
 | `h: False` or both `P` and `not P` in hypotheses | `contradiction` | Exhaustive match on `False` | Closes any goal immediately |
 | Proving the goal by deriving a contradiction | `exfalso` | `absurd(falseProof)` | Replaces the goal with `False` |
 
@@ -35,9 +35,9 @@ Multiple rewrites can be chained in one call:
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-property chainRewrites(first: Nat, second: Nat, third: Nat, eq1: first === second, eq2: second === third):
+property chainRewrites(first: BigUInt, second: BigUInt, third: BigUInt, eq1: first === second, eq2: second === third):
   first + 1 === third + 1 = by {
   rewrite(eq1, eq2)
   refl
@@ -69,9 +69,9 @@ If an induction hypothesis must hold for all values of a second variable `right`
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-property bleTotalExample(left: Nat, right: Nat):
+property bleTotalExample(left: BigUInt, right: BigUInt):
   (ble(left, right) === true) or (ble(right, left) === true) = by {
   revert(right)
   exact(bleTotal(left))
@@ -84,10 +84,10 @@ Introduce named intermediate facts with `have(name: Type) { ... }`:
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-property forwardReasoning(left: Nat, right: Nat, eqLR: left === right):
-  Nat.Succ(left) === Nat.Succ(right) = by {
+property forwardReasoning(left: BigUInt, right: BigUInt, eqLR: left === right):
+  BigUInt.Succ(left) === BigUInt.Succ(right) = by {
   have(step: left + 1 === right + 1) {
     rewrite(eqLR)
     refl
@@ -103,15 +103,15 @@ property forwardReasoning(left: Nat, right: Nat, eqLR: left === right):
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-property viaMiddle(a: Nat, b: Nat, c: Nat, first: a === b, second: b === c): a === c = by {
+property viaMiddle(a: BigUInt, b: BigUInt, c: BigUInt, first: a === b, second: b === c): a === c = by {
   refine(eqTrans(a, b, c, ?left, ?right))
   exact(first)
   exact(second)
 }
 
-property hasEqual(n: Nat): exists (m: Nat) => m === n = by {
+property hasEqual(n: BigUInt): exists (m: BigUInt) => m === n = by {
   refine(Exists.Intro(?witness, ?proof))
   exact(n)
   refl
@@ -120,7 +120,7 @@ property hasEqual(n: Nat): exists (m: Nat) => m === n = by {
 
 A later goal can name an earlier one. In `hasEqual`, the second goal is `?witness === n` until `exact(n)` gives the witness, and then it reads `n === n`.
 
-## Pattern 5: Induction on Recursive Data Types (`Nat`, `List`, `Tree`)
+## Pattern 5: Induction on Recursive Data Types (`BigUInt`, `List`, `Tree`)
 
 `induction(x)` works on any non-indexed inductive type and generates one induction hypothesis per recursive field (for example, `ihLeft` and `ihRight` on a binary `Tree.Node`):
 
@@ -146,11 +146,11 @@ Combine proof-producing decision procedures with goal combinators to keep real-w
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 import WellFounded.*
 
-// Linear Nat inequalities, cancellation, antisymmetry, and constructive contradiction
-property strictFromNeq(a: Nat, b: Nat, hLe: Le(a, b), hNeq: a !== b): Lt(a, b) = by {
+// Linear BigUInt inequalities, cancellation, antisymmetry, and constructive contradiction
+property strictFromNeq(a: BigUInt, b: BigUInt, hLe: Le(a, b), hNeq: a !== b): Lt(a, b) = by {
   omega
 }
 
@@ -161,13 +161,13 @@ property congruenceChain[A](f: A => A, g: A => A, a: A, b: A, c: A, h1: a === b,
 }
 
 // Rewriting and simplifying inside hypotheses (`in h` or `in *`)
-property rewriteHyp(a: Nat, b: Nat, c: Nat, hEq: a === b, hLe: Le(a + 1, c)): Le(b, c) = by {
+property rewriteHyp(a: BigUInt, b: BigUInt, c: BigUInt, hEq: a === b, hLe: Le(a + 1, c)): Le(b, c) = by {
   rewrite(hEq) in hLe
   omega
 }
 
 // Flat destructuring (`obtain`) and multi-subgoal chaining (`<;>`, `by_cases`, `first`, `try`, `all`)
-property totalOrder(a: Nat, b: Nat): (ble(a, b) === true) or (ble(b, a) === true) = by {
+property totalOrder(a: BigUInt, b: BigUInt): (ble(a, b) === true) or (ble(b, a) === true) = by {
   by_cases(ble(a, b), cmp) <;> first { { left; omega } | { right; omega } }
 }
 ```
@@ -202,8 +202,8 @@ property andFromBoth(P: Prop, Q: Prop, hp: P, hq: Q): Q and P = by {
 }
 
 // An existential is a (witness, proof) pair: `Exists.Intro(Succ(n), Eq.Refl)`.
-property hasSuccessor(n: Nat): exists (m: Nat) => m === Nat.Succ(n) = by {
-  exists(Nat.Succ(n))
+property hasSuccessor(n: BigUInt): exists (m: BigUInt) => m === BigUInt.Succ(n) = by {
+  exists(BigUInt.Succ(n))
   refl
 }
 ```
@@ -215,11 +215,11 @@ property sixTimesSeven: 6 * 7 === 42 = by { refl }       // closed by running th
 property threeIsNotTen: not Le(10, 3) = by { decide }       // decidable, so evaluate it
 
 // Different constructors never collide; the same constructor is injective.
-property succIsNotZero(n: Nat, h: Nat.Succ(n) === 0): False = by {
+property succIsNotZero(n: BigUInt, h: BigUInt.Succ(n) === 0): False = by {
   discriminate(h)
 }
 
-property succCancel(a: Nat, b: Nat, h: Nat.Succ(a) === Nat.Succ(b)): a === b = by {
+property succCancel(a: BigUInt, b: BigUInt, h: BigUInt.Succ(a) === BigUInt.Succ(b)): a === b = by {
   injection(h, eq)
   exact(eq)
 }
@@ -233,14 +233,14 @@ property fromContradiction(P: Prop, hp: P, hnp: not P): 1 === 2 = by {
 ### Equational reasoning: `symmetry`, `trans`, `calc`, `simp in h`
 
 ```scala
-property meetInTheMiddle(a: Nat, b: Nat, c: Nat, h1: a === b, h2: c === b): a === c = by {
+property meetInTheMiddle(a: BigUInt, b: BigUInt, c: BigUInt, h1: a === b, h2: c === b): a === c = by {
   trans(b)
   exact(h1)
   symmetry
   exact(h2)
 }
 
-property calcExample(a: Nat, b: Nat): (a + b) + 0 === b + a = {
+property calcExample(a: BigUInt, b: BigUInt): (a + b) + 0 === b + a = {
   calc {
     (a + b) + 0
     === a + b by { simp }
@@ -248,7 +248,7 @@ property calcExample(a: Nat, b: Nat): (a + b) + 0 === b + a = {
   }
 }
 
-property simplifyHypothesis(a: Nat, b: Nat, h: (a + 0) === (b + 0)): a === b = by {
+property simplifyHypothesis(a: BigUInt, b: BigUInt, h: (a + 0) === (b + 0)): a === b = by {
   simp in h
   exact(h)
 }
@@ -257,11 +257,11 @@ property simplifyHypothesis(a: Nat, b: Nat, h: (a + 0) === (b + 0)): a === b = b
 ### Automation: `arith`, `omega`, `cc`, `tauto`, `auto`
 
 ```scala
-property squareOfSum(a: Nat, b: Nat): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = by {
+property squareOfSum(a: BigUInt, b: BigUInt): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = by {
   arith
 }
 
-property windowBound(x: Nat, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = by {
+property windowBound(x: BigUInt, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = by {
   omega
 }
 
@@ -270,7 +270,7 @@ property scaled(rate: BigInt, low: BigInt, high: BigInt, positive: 0 <= rate, or
   omega
 }
 
-property congruenceChain(f: Nat => Nat, a: Nat, b: Nat, c: Nat, h1: a === b, h2: f(b) === c):
+property congruenceChain(f: BigUInt => BigUInt, a: BigUInt, b: BigUInt, c: BigUInt, h1: a === b, h2: f(b) === c):
   f(f(a)) === f(c) = by {
   cc
 }
@@ -283,15 +283,15 @@ property distribute(P: Prop, Q: Prop, R: Prop): (P and (Q or R)) => ((P and Q) o
 ### Proving things about your own functions: `induction`, `by_cases`
 
 ```scala
-def double(n: Nat): Nat = {
+def double(n: BigUInt): BigUInt = {
   n match {
-    case Nat.Zero => 0
-    case Nat.Succ(pred) => Nat.Succ(Nat.Succ(double(pred)))
+    case BigUInt.Zero => 0
+    case BigUInt.Succ(pred) => BigUInt.Succ(BigUInt.Succ(double(pred)))
   }
 }
 
 // The induction hypothesis `ih` is just the recursive call on `pred`.
-property doubleIsAddSelf(n: Nat): double(n) === n + n = by {
+property doubleIsAddSelf(n: BigUInt): double(n) === n + n = by {
   induction(n) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -302,14 +302,14 @@ property doubleIsAddSelf(n: Nat): double(n) === n + n = by {
   }
 }
 
-def total(items: List[Nat]): Nat = {
+def total(items: List[BigUInt]): BigUInt = {
   items match {
     case List.Nil => 0
     case List.Cons(head, tail) => head + total(tail)
   }
 }
 
-property totalOfAppend(first: List[Nat], second: List[Nat]):
+property totalOfAppend(first: List[BigUInt], second: List[BigUInt]):
   total(first ++ second) === total(first) + total(second) = by {
   induction(first) {
     case Nil => { simp }
@@ -322,11 +322,11 @@ property totalOfAppend(first: List[Nat], second: List[Nat]):
 }
 
 // Branch on the Bool test inside the function, then let `omega` finish each branch.
-def clamp(x: Nat, cap: Nat): Nat = {
+def clamp(x: BigUInt, cap: BigUInt): BigUInt = {
   if (x <= cap) { x } else { cap }
 }
 
-property clampStaysBelowCap(x: Nat, cap: Nat): Le(clamp(x, cap), cap) = by {
+property clampStaysBelowCap(x: BigUInt, cap: BigUInt): Le(clamp(x, cap), cap) = by {
   unfold(clamp)
   by_cases(ble(x, cap), cmp) <;> { simp; omega }
 }

@@ -1,6 +1,6 @@
 object Regex {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import Array.*
   import String.*
@@ -139,27 +139,27 @@ object Regex {
     }
   }
 
-  def copiesThen(count: Nat, borrow body: RegexNode, own last: RegexNode): RegexNode = {
+  def copiesThen(count: BigUInt, borrow body: RegexNode, own last: RegexNode): RegexNode = {
     count match {
-      case Nat.Zero => last
-      case Nat.Succ(left) => copiesThen(left, body, RegexNode.Then(body.clone, last))
+      case BigUInt.Zero => last
+      case BigUInt.Succ(left) => copiesThen(left, body, RegexNode.Then(body.clone, last))
     }
   }
 
   // x{0,3} is (x(x(x)?)?)?
-  def optionalCopies(count: Nat, borrow body: RegexNode, greedy: Bool, own last: RegexNode): RegexNode = {
+  def optionalCopies(count: BigUInt, borrow body: RegexNode, greedy: Bool, own last: RegexNode): RegexNode = {
     count match {
-      case Nat.Zero => last
-      case Nat.Succ(left) =>
+      case BigUInt.Zero => last
+      case BigUInt.Succ(left) =>
         optionalCopies(left, body, greedy, RegexNode.Maybe(RegexNode.Then(body.clone, last), greedy))
     }
   }
 
   /** `most` is -1 when there is no upper limit. */
   def repeated(own body: RegexNode, least: BigInt, most: BigInt, greedy: Bool): RegexNode = {
-    if (0 <= most) copiesThen(bigIntToNat(least), body, optionalCopies(bigIntToNat(most - least), body, greedy, RegexNode.Empty))
+    if (0 <= most) copiesThen(bigIntToBigUInt(least), body, optionalCopies(bigIntToBigUInt(most - least), body, greedy, RegexNode.Empty))
     else if (least == 0) RegexNode.Maybe(RegexNode.Many(body, greedy), greedy)
-    else copiesThen(bigIntToNat(least - 1), body, RegexNode.Many(body.clone, greedy))
+    else copiesThen(bigIntToBigUInt(least - 1), body, RegexNode.Many(body.clone, greedy))
   }
 
   // =========================================================================
@@ -208,17 +208,17 @@ object Regex {
     }
   }
 
-  def numberEnd(steps: Nat, borrow p: String, i: BigInt): BigInt = {
+  def numberEnd(steps: BigUInt, borrow p: String, i: BigInt): BigInt = {
     steps match {
-      case Nat.Zero => i
-      case Nat.Succ(left) => if (isAsciiDigit(strCodeAt(p, i))) numberEnd(left, p, i + 1) else i
+      case BigUInt.Zero => i
+      case BigUInt.Succ(left) => if (isAsciiDigit(strCodeAt(p, i))) numberEnd(left, p, i + 1) else i
     }
   }
 
-  def hexIn(steps: Nat, borrow p: String, i: BigInt, value: BigInt): BigInt = {
+  def hexIn(steps: BigUInt, borrow p: String, i: BigInt, value: BigInt): BigInt = {
     steps match {
-      case Nat.Zero => value
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => value
+      case BigUInt.Succ(left) => {
         val digit = hexValue(strCodeAt(p, i))
         if (digit < 0 || value < 0) -1 else hexIn(left, p, i + 1, value * 16 + digit)
       }
@@ -241,13 +241,13 @@ object Regex {
     else if (0 <= control) Result.Ok(RegexPart([CodeRange(control, control)], i + 1))
     else if (code == 120 && strCodeAt(p, i + 1) == 123) {
       val size = strIndexOf(strSlice(p, i + 2, i + 9), "}")
-      val value = if (size < 1) -1z else hexIn(bigIntToNat(size), p, i + 2, 0)
+      val value = if (size < 1) -1z else hexIn(bigIntToBigUInt(size), p, i + 2, 0)
       if (value < 0 || lastCode < value) regexError("Invalid character number", i - 1)
       else Result.Ok(RegexPart([CodeRange(value, value)], i + 3 + size))
     }
     else if (code == 120 || code == 117) {
       val size = if (code == 120) 2z else 4z
-      val value = hexIn(bigIntToNat(size), p, i + 1, 0)
+      val value = hexIn(bigIntToBigUInt(size), p, i + 1, 0)
       if (value < 0) regexError("Invalid character number", i - 1)
       else Result.Ok(RegexPart([CodeRange(value, value)], i + 1 + size))
     }
@@ -278,10 +278,10 @@ object Regex {
   }
 
   // `start` is the offset of the first item, where ] is an ordinary character.
-  def classItems(steps: Nat, borrow p: String, start: BigInt, i: BigInt, own codes: List[CodeRange]): Result[String, RegexPart[List[CodeRange]]] = {
+  def classItems(steps: BigUInt, borrow p: String, start: BigInt, i: BigInt, own codes: List[CodeRange]): Result[String, RegexPart[List[CodeRange]]] = {
     steps match {
-      case Nat.Zero => regexError("Missing ]", i)
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => regexError("Missing ]", i)
+      case BigUInt.Succ(left) => {
         if (strCodeAt(p, i) == 93 && start < i) Result.Ok(RegexPart(codes, i + 1))
         else classItem(p, i) match {
           case Result.Err(e) => Result.Err(e)
@@ -310,7 +310,7 @@ object Regex {
   def classAt(borrow flags: RegexFlags, borrow p: String, i: BigInt): Result[String, RegexPart[RegexNode]] = {
     val negated = strCodeAt(p, i) == 94
     val start = if (negated) i + 1 else i
-    classItems(bigIntToNat(strLen(p)), p, start, start, []) match {
+    classItems(bigIntToBigUInt(strLen(p)), p, start, start, []) match {
       case Result.Err(e) => Result.Err(e)
       case Result.Ok(RegexPart.Mk(codes, next)) => {
         val all = if (flags.anyCase) bothCases(codes) else codes
@@ -336,7 +336,7 @@ object Regex {
 
   // The counts of {2}, {2,} and {2,5}. Other text after { is ordinary.
   def countsAt(borrow p: String, i: BigInt): Option[RegexPart[RegexCount]] = {
-    val steps = bigIntToNat(strLen(p))
+    val steps = bigIntToBigUInt(strLen(p))
     val end = numberEnd(steps, p, i)
     val after = strCodeAt(p, end)
     if (end == i) Option.None
@@ -495,10 +495,10 @@ object Regex {
   }
 
   // Every step reads at least one character.
-  def regexParts(steps: Nat, own reader: RegexReader, borrow p: String, i: BigInt): Result[String, RegexReader] = {
+  def regexParts(steps: BigUInt, own reader: RegexReader, borrow p: String, i: BigInt): Result[String, RegexReader] = {
     steps match {
-      case Nat.Zero => Result.Ok(reader)
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => Result.Ok(reader)
+      case BigUInt.Succ(left) => {
         val code = strCodeAt(p, i)
         if (code < 0) Result.Ok(reader)
         else regexPartAt(reader, p, i, code) match {
@@ -595,7 +595,7 @@ object Regex {
   def readPattern(borrow pattern: String, whole: Bool): Result[String, Regex] = {
     flagsOf(pattern) match {
       case RegexPart.Mk(flags, start) =>
-        regexParts(bigIntToNat(strLen(pattern)), RegexReader(flags, [RegexFrame(-1, 0, [], [])], 0, []), pattern, start) match {
+        regexParts(bigIntToBigUInt(strLen(pattern)), RegexReader(flags, [RegexFrame(-1, 0, [], [])], 0, []), pattern, start) match {
           case Result.Err(e) => Result.Err(e)
           case Result.Ok(RegexReader.Mk(_, open, groups, names)) => open match {
             case [frame] => {
@@ -680,11 +680,11 @@ object Regex {
 
   // Follows every step that reads no character. Each step counts once at each offset, because a later
   // way to the same step has a lower priority. So `fuel` need not be larger than twice the steps.
-  def reach(fuel: Nat, borrow steps: Array[RegexStep], i: BigInt, before: BigInt, after: BigInt,
+  def reach(fuel: BigUInt, borrow steps: Array[RegexStep], i: BigInt, before: BigInt, after: BigInt,
     own pending: List[RegexPending], own reached: RegexReached): RegexReached = {
     fuel match {
-      case Nat.Zero => reached
-      case Nat.Succ(left) => pending match {
+      case BigUInt.Zero => reached
+      case BigUInt.Succ(left) => pending match {
         case [] => reached
         case RegexPending.Mk(at, start, slots) :: rest => {
           reached match {
@@ -728,7 +728,7 @@ object Regex {
 
   // Moves the threads over the character `code` at the offset `i`. A complete match ends the threads
   // after it, because they have a lower priority.
-  def moveThreads(fuel: Nat, borrow steps: Array[RegexStep], i: BigInt, code: BigInt, after: BigInt,
+  def moveThreads(fuel: BigUInt, borrow steps: Array[RegexStep], i: BigInt, code: BigInt, after: BigInt,
     own threads: List[RegexThread], own reached: RegexReached): RegexMoved = {
     threads match {
       case [] => RegexMoved(reached, Option.None)
@@ -751,7 +751,7 @@ object Regex {
   }
 
   // Starts a match at the offset `i`, after the threads that started earlier.
-  def seed(fuel: Nat, borrow re: Regex, wanted: Bool, i: BigInt, before: BigInt, after: BigInt,
+  def seed(fuel: BigUInt, borrow re: Regex, wanted: Bool, i: BigInt, before: BigInt, after: BigInt,
     borrow blank: List[BigInt], own reached: RegexReached): RegexReached = {
     if (wanted && canStart(re, after)) {
       reach(fuel, re.steps, i, before, after, [RegexPending(re.entry, i, blank.clone)], reached)
@@ -768,12 +768,12 @@ object Regex {
   }
 
   // `code` is the character at the offset `i`, or -1.
-  def matchFrom(left: Nat, fuel: Nat, borrow re: Regex, borrow text: String, own window: TextWindow,
+  def matchFrom(left: BigUInt, fuel: BigUInt, borrow re: Regex, borrow text: String, own window: TextWindow,
     i: BigInt, code: BigInt, borrow blank: List[BigInt], own threads: List[RegexThread], own marks: Array[BigInt],
     own best: Option[RegexSpan]): Option[RegexSpan] = {
     left match {
-      case Nat.Zero => best
-      case Nat.Succ(fewer) => {
+      case BigUInt.Zero => best
+      case BigUInt.Succ(fewer) => {
         val ahead = windowFor(window, text, i + 1)
         val after = if (code < 0) -1 else windowCode(ahead, i + 1)
         moveThreads(fuel, re.steps, i, code, after, threads, RegexReached(marks, [])) match {
@@ -793,14 +793,14 @@ object Regex {
 
   def spanFrom(borrow re: Regex, borrow text: String, from: BigInt, borrow blank: List[BigInt]): Option[RegexSpan] = {
     val size = arraySize[RegexStep](re.steps)
-    val fuel = bigIntToNat(size * 2 + 2)
+    val fuel = bigIntToBigUInt(size * 2 + 2)
     val window = windowAt(text, from)
     val code = windowCode(window, from)
     val before = if (from == 0) -1 else strCodeAt(text, from - 1)
-    val none = RegexReached(arrayFill[BigInt](bigIntToNat(size), -1), [])
+    val none = RegexReached(arrayFill[BigInt](bigIntToBigUInt(size), -1), [])
     seed(fuel, re, true, from, before, code, blank, none) match {
       case RegexReached.Mk(marks, threads) =>
-        matchFrom(bigIntToNat(strLen(text) - from + 1), fuel, re, text, window, from, code, blank,
+        matchFrom(bigIntToBigUInt(strLen(text) - from + 1), fuel, re, text, window, from, code, blank,
           reversed[RegexThread](threads), marks, Option.None)
     }
   }
@@ -827,7 +827,7 @@ object Regex {
     }
   }
 
-  def blankSlots(borrow re: Regex): List[BigInt] = { copiesOf[BigInt](bigIntToNat(re.groups * 2), -1) }
+  def blankSlots(borrow re: Regex): List[BigInt] = { copiesOf[BigInt](bigIntToBigUInt(re.groups * 2), -1) }
 
   /** The first match that starts at `from` or later. */
   @ground
@@ -847,10 +847,10 @@ object Regex {
   def regexTest(borrow re: Regex, borrow text: String): Bool = { isSome[RegexSpan](spanFrom(re, text, 0, [])) }
 
   // The matches from `from` on, in reverse order. After an empty match the search goes on one character later.
-  def spansFrom(left: Nat, borrow re: Regex, borrow text: String, from: BigInt, borrow blank: List[BigInt], own done: List[RegexMatch]): List[RegexMatch] = {
+  def spansFrom(left: BigUInt, borrow re: Regex, borrow text: String, from: BigInt, borrow blank: List[BigInt], own done: List[RegexMatch]): List[RegexMatch] = {
     left match {
-      case Nat.Zero => done
-      case Nat.Succ(fewer) =>
+      case BigUInt.Zero => done
+      case BigUInt.Succ(fewer) =>
         if (strLen(text) < from) done
         else spanFrom(re, text, from, blank) match {
           case Option.None => done
@@ -865,7 +865,7 @@ object Regex {
   /** Every match, from left to right. Matches do not overlap. */
   @ground
   def regexFindAll(borrow re: Regex, borrow text: String): List[RegexMatch] = {
-    reversed[RegexMatch](spansFrom(bigIntToNat(strLen(text) + 1), re, text, 0, blankSlots(re), []))
+    reversed[RegexMatch](spansFrom(bigIntToBigUInt(strLen(text) + 1), re, text, 0, blankSlots(re), []))
   }
 
   /** The text of a group: 0 is the whole match, 1 the first group. None when the group took no part. */

@@ -104,7 +104,7 @@ class StudioServerSuite extends FunSuite {
             s"${server.url}/api/check",
             Json.obj(
               "file" -> Json.Str("Demo.taut"),
-              "source" -> Json.Str("import Prelude.*\nimport Nat.*\nproperty t(a: Nat, b: Nat): a + b === b + a = by { arith }\n#eval 2 + 3")
+              "source" -> Json.Str("import Prelude.*\nimport BigUInt.*\nproperty t(a: BigUInt, b: BigUInt): a + b === b + a = by { arith }\n#eval 2 + 3")
             )
           ).body()
         )
@@ -120,7 +120,7 @@ class StudioServerSuite extends FunSuite {
             s"${server.url}/api/check",
             Json.obj(
               "file" -> Json.Str("Hole.taut"),
-              "source" -> Json.Str("import Prelude.*\nimport Nat.*\nproperty h(a: Nat, b: Nat): a + b === b + a = by { ?help }")
+              "source" -> Json.Str("import Prelude.*\nimport BigUInt.*\nproperty h(a: BigUInt, b: BigUInt): a + b === b + a = by { ?help }")
             )
           ).body()
         )
@@ -136,7 +136,7 @@ class StudioServerSuite extends FunSuite {
             s"${server.url}/api/check",
             Json.obj(
               "file" -> Json.Str("Bad.taut"),
-              "source" -> Json.Str("import Prelude.*\nimport Nat.*\ndef loop(n: Nat): False = { loop(n) }")
+              "source" -> Json.Str("import Prelude.*\nimport BigUInt.*\ndef loop(n: BigUInt): False = { loop(n) }")
             )
           ).body()
         )
@@ -154,7 +154,7 @@ class StudioServerSuite extends FunSuite {
               "method" -> Json.Str("startProof"),
               "params" -> Json.obj(
                 "name" -> Json.Str("studioDemo"),
-                "statement" -> Json.Str("forall (a: Nat, b: Nat) => a + b === b + a")
+                "statement" -> Json.Str("forall (a: BigUInt, b: BigUInt) => a + b === b + a")
               )
             )
           ).body()

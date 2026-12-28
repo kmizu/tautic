@@ -32,7 +32,7 @@
 ### `loadFile` / `loadSource`
 
 ```json
-{"id": 1, "method": "loadFile", "params": {"path": "stdlib/Nat.taut"}}
+{"id": 1, "method": "loadFile", "params": {"path": "stdlib/BigUInt.taut"}}
 ```
 
 ```json
@@ -42,7 +42,7 @@
 ### `startProof`
 
 ```json
-{"id": 3, "method": "startProof", "params": {"name": "myProperty", "statement": "forall (n: Nat) => n + 0 === n"}}
+{"id": 3, "method": "startProof", "params": {"name": "myProperty", "statement": "forall (n: BigUInt) => n + 0 === n"}}
 ```
 
 ### `proveGoal`（一括検証・修正用）
@@ -55,7 +55,7 @@
   "method": "proveGoal",
   "params": {
     "name": "rearrange",
-    "statement": "forall (a: Nat, b: Nat) => (a + b) + 0 === b + a",
+    "statement": "forall (a: BigUInt, b: BigUInt) => (a + b) + 0 === b + a",
     "tactics": ["intros(a, b)", "arith"]
   }
 }
@@ -94,7 +94,7 @@
 ```
 `step` と `getProofTrace` の結果には `moves` 配列があります。1 つの手は、どのゴールをどの項で解き、どのゴールが新しくできたかを表します。ほかのタクティクを動かすタクティクは複数の手になり、自動タクティクは証明全体を 1 つの手にすることがあります。
 ```json
-{"goal": 0, "term": "(n: Nat) => ?myProperty", "opened": [1]}
+{"goal": 0, "term": "(n: BigUInt) => ?myProperty", "opened": [1]}
 ```
 
 ### `inspectHoles`

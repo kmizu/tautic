@@ -19,6 +19,7 @@ final class Reading(source: String, values: Map[String, String] = Map.empty) {
   def code(e: SurfaceExpr): String = e match {
     case VarExpr(n, _) => values.getOrElse(n, n)
     case ZLitExpr(v, _) => v.toString
+    case LargeLitExpr(v, _) => v.toString
     case IntLitExpr(v, _) => v.toString
     case BoolLitExpr(v, _) => v.toString
     case CallExpr(f, args, _) => code(f) + args.map(code).mkString("(", ", ", ")")

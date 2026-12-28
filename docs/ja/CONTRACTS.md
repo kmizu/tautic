@@ -10,17 +10,17 @@ Tautic は**プログラム検証器**として設計されています。関数
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 import WellFounded.*
 
 // 事後条件を自動検証（証明スクリプト不要！）
-def clamp(x: Nat, cap: Nat): Nat
+def clamp(x: BigUInt, cap: BigUInt): BigUInt
   ensures (res => Le(res, cap)) = {
   if (x <= cap) { x } else { cap }
 }
 
 // 事前条件 + 事後条件
-def addBonus(score: Nat, bonus: Nat): Nat
+def addBonus(score: BigUInt, bonus: BigUInt): BigUInt
   requires (Le(1, bonus))
   ensures  (res => Lt(score, res)) = {
   score + bonus
@@ -40,7 +40,7 @@ def addBonus(score: Nat, bonus: Nat): Nat
 `{ ... }` ブロック内に `assert(条件)` を書くと、その場で性質を検証し、以降の式・`refine(...)`・`requires` 呼び出しの前提として自動的に利用できます。
 
 ```scala
-def applyDoubleBonus(score: Nat, bonus: Nat): Nat
+def applyDoubleBonus(score: BigUInt, bonus: BigUInt): BigUInt
   requires (Le(1, bonus))
   ensures  (res => Lt(score, res)) = {
   assert(Le(1, bonus + 1))
@@ -59,11 +59,11 @@ def applyDoubleBonus(score: Nat, bonus: Nat): Nat
 Liquid Haskell / F* 風の篩型をそのまま書けます。
 
 ```scala
-def makePositive(n: Nat): { x: Nat | Lt(0, x) } = {
+def makePositive(n: BigUInt): { x: BigUInt | Lt(0, x) } = {
   refine(n + 1)
 }
 
-def boundedValue(x: Nat, cap: Nat): { y: Nat | Le(y, cap) } = {
+def boundedValue(x: BigUInt, cap: BigUInt): { y: BigUInt | Le(y, cap) } = {
   if (x <= cap) {
     refine(x)
   } else {
@@ -88,9 +88,9 @@ def boundedValue(x: Nat, cap: Nat): { y: Nat | Le(y, cap) } = {
 キーバリューマップ `Map[V]`（`mapEmpty`, `mapPut`, `mapGet`, `mapRemove`, `mapContains`, `mapGetOrElse`）と、公理 0 の McCarthy 選択・更新法則（`mapGetPutSame`, `mapGetPutOther`, `mapGetRemoveSame`, `mapGetRemoveOther`）を提供します。
 
 ```scala
-def setAccount(ledger: Map[Nat], accountId: Nat, balance: Nat): Map[Nat]
-  ensures (updated => mapGet[Nat](updated, accountId) === Option.Some[Nat](balance)) = {
-  mapPut[Nat](ledger, accountId, balance)
+def setAccount(ledger: Map[BigUInt], accountId: BigUInt, balance: BigUInt): Map[BigUInt]
+  ensures (updated => mapGet[BigUInt](updated, accountId) === Option.Some[BigUInt](balance)) = {
+  mapPut[BigUInt](ledger, accountId, balance)
 }
 ```
 

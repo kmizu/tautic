@@ -15,8 +15,8 @@ class DeepRecursionSuite extends FunSuite {
       |import List.*
       |import String.*
       |import AppIO.*
-      |def fill(n: Nat, acc: List[BigInt]): List[BigInt] = {
-      |  n match { case Nat.Zero => acc case Nat.Succ(m) => fill(m, 1z :: acc) }
+      |def fill(n: BigUInt, acc: List[BigInt]): List[BigInt] = {
+      |  n match { case BigUInt.Zero => acc case BigUInt.Succ(m) => fill(m, 1z :: acc) }
       |}
       |def sum(xs: List[BigInt]): BigInt = { xs match { case [] => 0z case x :: rest => x + sum(rest) } }
       |""".stripMargin
@@ -60,7 +60,7 @@ class DeepRecursionSuite extends FunSuite {
     }
   }
 
-  test("compiled programs accept a large Nat literal") {
+  test("compiled programs accept a large BigUInt literal") {
     withDir { dir =>
       val file = Files.writeString(dir.resolve("Literal.taut"),
         repeat + "def main: AppIO[Unit] = { printLine(bigIntToString(sum(fill(20000, [])))) }\n")
@@ -73,7 +73,7 @@ class DeepRecursionSuite extends FunSuite {
     }
   }
 
-  test("CLI accepts a large Nat literal") {
+  test("CLI accepts a large BigUInt literal") {
     withDir { dir =>
       val file = Files.writeString(dir.resolve("Literal.taut"),
         repeat + "def main: AppIO[Unit] = { printLine(bigIntToString(sum(fill(50000, [])))) }\n")

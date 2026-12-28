@@ -1,19 +1,19 @@
 object LinearAlgebra {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import Ring.*
   import Field.*
 
   // Sums over the indices below `n`.
-  def sumBelow[A](using r: CommRing[A])(n: Nat, f: Nat => A): A = {
+  def sumBelow[A](using r: CommRing[A])(n: BigUInt, f: BigUInt => A): A = {
     n match {
-      case Nat.Zero => r.zero
-      case Nat.Succ(before) => sumBelow(before, f).plus(f(before))
+      case BigUInt.Zero => r.zero
+      case BigUInt.Succ(before) => sumBelow(before, f).plus(f(before))
     }
   }
 
-  property sumSame[A](using r: CommRing[A])(n: Nat, f: Nat => A, g: Nat => A, same: forall (i: Nat) => f(i) === g(i)): sumBelow(n, f) === sumBelow(n, g) = by {
+  property sumSame[A](using r: CommRing[A])(n: BigUInt, f: BigUInt => A, g: BigUInt => A, same: forall (i: BigUInt) => f(i) === g(i)): sumBelow(n, f) === sumBelow(n, g) = by {
     induction(n) {
       case Zero => refl
       case Succ(m, ih) => {
@@ -25,7 +25,7 @@ object LinearAlgebra {
     }
   }
 
-  property sumZero[A](using r: CommRing[A])(n: Nat): sumBelow(n, i => r.zero) === r.zero = by {
+  property sumZero[A](using r: CommRing[A])(n: BigUInt): sumBelow(n, i => r.zero) === r.zero = by {
     induction(n) {
       case Zero => refl
       case Succ(m, ih) => {
@@ -37,7 +37,7 @@ object LinearAlgebra {
     }
   }
 
-  property sumPlus[A](using r: CommRing[A])(n: Nat, f: Nat => A, g: Nat => A):
+  property sumPlus[A](using r: CommRing[A])(n: BigUInt, f: BigUInt => A, g: BigUInt => A):
     sumBelow(n, i => f(i).plus(g(i))) === sumBelow(n, f).plus(sumBelow(n, g)) = by {
     induction(n) {
       case Zero => ring
@@ -52,7 +52,7 @@ object LinearAlgebra {
     }
   }
 
-  property sumTimes[A](using r: CommRing[A])(n: Nat, c: A, f: Nat => A):
+  property sumTimes[A](using r: CommRing[A])(n: BigUInt, c: A, f: BigUInt => A):
     sumBelow(n, i => c.times(f(i))) === c.times(sumBelow(n, f)) = by {
     induction(n) {
       case Zero => ring
@@ -68,7 +68,7 @@ object LinearAlgebra {
   }
 
   // The order of two sums does not matter.
-  property sumSwap[A](using r: CommRing[A])(n: Nat, k: Nat, f: Nat => Nat => A):
+  property sumSwap[A](using r: CommRing[A])(n: BigUInt, k: BigUInt, f: BigUInt => BigUInt => A):
     sumBelow(n, i => sumBelow(k, j => f(i)(j))) === sumBelow(k, j => sumBelow(n, i => f(i)(j))) = by {
     induction(n) {
       case Zero => { symmetry; exact(sumZero(k)) }
@@ -83,11 +83,11 @@ object LinearAlgebra {
   }
 
   // The entry in row `i` and column `j` of a product. `n` is the number of columns of the left matrix.
-  def product[A](using r: CommRing[A])(n: Nat, a: Nat => Nat => A, b: Nat => Nat => A): Nat => Nat => A = {
+  def product[A](using r: CommRing[A])(n: BigUInt, a: BigUInt => BigUInt => A, b: BigUInt => BigUInt => A): BigUInt => BigUInt => A = {
     i => j => sumBelow(n, k => a(i)(k).times(b(k)(j)))
   }
 
-  property productAssoc[A](using r: CommRing[A])(n: Nat, m: Nat, a: Nat => Nat => A, b: Nat => Nat => A, c: Nat => Nat => A, i: Nat, j: Nat):
+  property productAssoc[A](using r: CommRing[A])(n: BigUInt, m: BigUInt, a: BigUInt => BigUInt => A, b: BigUInt => BigUInt => A, c: BigUInt => BigUInt => A, i: BigUInt, j: BigUInt):
     product(m, product(n, a, b), c)(i)(j) === product(n, a, product(m, b, c))(i)(j) = by {
     trans(sumBelow(m, l => sumBelow(n, k => a(i)(k).times(b(k)(l)).times(c(l)(j)))))
     apply(sumSame(m, l => product(n, a, b)(i)(l).times(c(l)(j)), l => sumBelow(n, k => a(i)(k).times(b(k)(l)).times(c(l)(j)))))
