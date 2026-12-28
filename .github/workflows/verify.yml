@@ -117,8 +117,9 @@ jobs:
             "Test/runMain tautic.own.BackendExport target/backend-traces/stdlib.trace 4 $(echo stdlib/*.taut)" \
             "Test/runMain tautic.own.BackendExport target/backend-traces/examples.trace 1 $(echo examples/*.taut)" \
             "Test/runMain tautic.own.BackendExport target/backend-traces/tests.trace 4 $(git ls-files 'src/test/scala/tautic/own/*.scala' 'src/test/scala/tautic/backend/*.scala' | xargs)"
-      - name: Compare the answers of the ownership check and the output in Rust
+      - name: Compare erasure, the ownership check and the output in Rust
         if: matrix.check == 'rust-backend'
         run: |
-          cargo build --release --locked --manifest-path rust/Cargo.toml --bin tautic-backend
+          cargo build --release --locked --manifest-path rust/Cargo.toml --bin tautic-backend --bin tautic-erase
           rust/target/release/tautic-backend --times target/backend-traces/*.trace
+          rust/target/release/tautic-erase target/backend-traces/*.trace

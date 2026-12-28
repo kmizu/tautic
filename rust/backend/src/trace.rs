@@ -60,6 +60,36 @@ struct Reader<'a> {
 }
 
 impl Reader<'_> {
+    fn new() -> Self {
+        Reader {
+            session: Session::default(),
+            strings: vec![],
+            files: vec![],
+            module: Module::default(),
+            types: vec![],
+            exprs: vec![],
+            facts: Facts::default(),
+            main: 0,
+            line: "".split_ascii_whitespace(),
+        }
+    }
+    /// A string or a file, which the following programs may use.
+    fn header(&mut self, kind: &str, rest: &str) {
+        if kind == "s" {
+            let n = self.session.names.id(&unescape(rest));
+            self.strings.push(n);
+            return;
+        }
+        let path = unescape(rest);
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let units = if text.is_ascii() {
+            vec![]
+        } else {
+            text.char_indices().flat_map(|(i, c)| std::iter::repeat_n(i as u32, c.len_utf16())).chain([text.len() as u32]).collect()
+        };
+        let id = self.session.add(path, text.into());
+        self.files.push((id, Units(units)));
+    }
     fn word(&mut self) -> &str {
         self.line.next().expect("a word")
     }
@@ -271,19 +301,36 @@ fn answers(session: &mut Session, module: Module, facts: &Facts, main: FileId, a
     out
 }
 
+/// Calls `each` with the programs in a trace: the main file, the program and what is known about it.
+pub fn programs(trace: &str, mut each: impl FnMut(&Session, FileId, &Module, &Facts)) {
+    let mut r = Reader::new();
+    let mut open = false;
+    for line in trace.lines() {
+        let (kind, rest) = line.split_once(' ').unwrap_or((line, ""));
+        match kind {
+            "s" | "f" => r.header(kind, rest),
+            "program" => {
+                r.line = rest.split_ascii_whitespace();
+                r.begin();
+                open = true;
+            }
+            "=" if open => {
+                each(&r.session, r.main, &r.module, &r.facts);
+                open = false;
+            }
+            _ if open => {
+                r.line = rest.split_ascii_whitespace();
+                r.fact(kind);
+            }
+            // The copies with mistakes add types and expressions, which only they use.
+            _ => (),
+        }
+    }
+}
+
 /// Compares the answers in a trace. With `texts`, a directory gets those of which the trace has only hashes.
 pub fn replay(trace: &str, texts: Option<PathBuf>, report: &mut Report) {
-    let mut r = Reader {
-        session: Session::default(),
-        strings: vec![],
-        files: vec![],
-        module: Module::default(),
-        types: vec![],
-        exprs: vec![],
-        facts: Facts::default(),
-        main: 0,
-        line: "".split_ascii_whitespace(),
-    };
+    let mut r = Reader::new();
     let mut lines = trace.lines().peekable();
     let (mut program, mut copy) = (0usize, 0);
     // What a mutant changes.
@@ -293,21 +340,7 @@ pub fn replay(trace: &str, texts: Option<PathBuf>, report: &mut Report) {
         let (kind, rest) = line.split_once(' ').unwrap_or((line, ""));
         r.line = rest.split_ascii_whitespace();
         match kind {
-            "s" => {
-                let n = r.session.names.id(&unescape(rest));
-                r.strings.push(n);
-            }
-            "f" => {
-                let path = unescape(rest);
-                let text = std::fs::read_to_string(&path).unwrap_or_default();
-                let units = if text.is_ascii() {
-                    vec![]
-                } else {
-                    text.char_indices().flat_map(|(i, c)| std::iter::repeat_n(i as u32, c.len_utf16())).chain([text.len() as u32]).collect()
-                };
-                let id = r.session.add(path, text.into());
-                r.files.push((id, Units(units)));
-            }
+            "s" | "f" => r.header(kind, rest),
             "program" => {
                 r.begin();
                 program += 1;
