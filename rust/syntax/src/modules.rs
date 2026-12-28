@@ -131,6 +131,15 @@ pub struct Module {
 }
 
 impl Module {
+    /// Reads the tokens, if only the header is known.
+    pub fn scan(&mut self, session: &mut Session) {
+        if self.scanned.tokens.is_empty()
+            && let Ok(scanned) = read(session, self.file)
+        {
+            self.scanned = Rc::new(scanned);
+        }
+    }
+
     /// The declarations that parse, and the first error of each of the others.
     pub fn parse(&self, session: &mut Session) -> (Tree, Vec<Problem>) {
         if self.scanned.tokens.is_empty() {

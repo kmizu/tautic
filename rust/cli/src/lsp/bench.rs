@@ -146,7 +146,8 @@ impl Bench {
         let mut loader = std::mem::take(&mut e.files.loader);
         e.reading(|session| {
             for m in &module.dependencies {
-                if let Ok(module) = loader.resolve(session, &m.path, None, &options) {
+                if let Ok(mut module) = loader.resolve(session, &m.path, None, &options) {
+                    module.scan(session);
                     let tree = module.parse(session).0;
                     index.add(session, &module, &tree);
                 }

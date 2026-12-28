@@ -167,8 +167,8 @@ where the Scala compiler lost one because it used the same term twice.
 cargo run --release --manifest-path rust/Cargo.toml --bin tautic-erase -- target/backend-traces/*.trace
 ```
 
-With `--library target/stdlib.image` before the traces, the standard library comes from its image. Expression places are
-not compared in this mode because the image does not contain them.
+With `--library target/stdlib.image` before the traces, the standard library comes from its image. The image has no
+expression places, so in this mode only those of the other files are compared.
 
 ## Comparing the ownership check and the output
 
