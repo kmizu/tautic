@@ -72,6 +72,9 @@ impl Elab {
     }
 
     fn print(&self, t: Term, names: &[Name], full: bool) -> String {
+        if self.quiet {
+            return String::new();
+        }
         let names = names.iter().map(|n| self.text(*n).to_string()).collect();
         let mut p = Printer { e: self, names, out: String::new(), full };
         p.term(t, 0);
@@ -326,7 +329,7 @@ impl Printer<'_> {
         match n {
             META.. => self.put(&format!("$meta_{}", n - META)),
             // The goal knows what the hole is called.
-            OPEN.. => self.put(&format!("?{}", self.e.goals.name(n))),
+            OPEN.. => self.put(&format!("?{}", self.e.hole_name(n))),
             _ => self.put(self.e.text(n)),
         }
     }

@@ -4,7 +4,7 @@ Tautic's compiler is being rewritten in Rust, one part after the other. The comp
 
 - `kernel` checks the same declarations as the Scala kernel in `kernel/`, by the same rules.
 - `syntax` reads files, finds their imports and works out what each name means, like `src/main/scala/tautic/syntax`.
-- `elab` turns syntax trees into declarations for the kernel, like `src/main/scala/tautic/elab`. Tactics and the search for proofs are missing: every proof is `sorry` for now.
+- `elab` turns syntax trees into declarations for the kernel, like `src/main/scala/tautic/elab`. It has the decision procedures `arith`, `omega`, `ring` and `cc`. Other tactics and the search for proofs are missing: every proof is `sorry` for now.
 
 ## Layout
 
@@ -64,3 +64,28 @@ bodies have to be the same terms, except for the proofs in them.
 ```bash
 cargo run --release --manifest-path rust/Cargo.toml --bin tautic-elab -- --against target/kernel-traces/stdlib.trace stdlib/*.taut
 ```
+
+## Comparing errors and answers
+
+`ErrorExport` checks programs with the Scala elaborator: files, copies of them with one mistake each, and all programs in the
+Scala tests. It writes the errors, or the answers of the directives in a program without errors. `tautic-elab --errors`
+checks the same programs. Codes, places, messages and hints have to be the same. The kernel in Rust has its own words, so
+only the codes and places of its errors are compared.
+
+```bash
+sbt "Test/runMain tautic.elab.ErrorExport target/errors/stdlib.trace 3 $(echo stdlib/*.taut)"
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-elab -- --errors target/errors/stdlib.trace
+```
+
+## Comparing the decision procedures
+
+`TacticExport` writes goals from the proofs in each file, wrong copies of them, and random ones, with what the Scala side
+proves. `tautic-elab --goals` tries them again. The kernel has to accept each proof, and it is an error if only the Scala
+side finds one.
+
+```bash
+sbt "Test/runMain tautic.tactic.TacticExport target/goals 1500 rust/elab/tests/Everything.taut"
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-elab -- --goals target/goals rust/elab/tests/Everything.taut
+```
+
+The number is how many random goals to make.

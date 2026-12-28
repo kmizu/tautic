@@ -97,7 +97,10 @@ jobs:
             "Test/runMain tautic.kernel.KernelExport $TAUTIC_KERNEL_TRACE/stdlib.trace 8 $(echo stdlib/*.taut)" \
             "Test/runMain tautic.kernel.KernelExport $TAUTIC_KERNEL_TRACE/examples.trace 4 $(echo examples/*.taut)" \
             "Test/runMain tautic.syntax.SyntaxExport target/syntax-traces/files.trace 12 $(git ls-files '*.taut' | xargs)" \
-            "Test/runMain tautic.syntax.SyntaxExport target/syntax-traces/tests.trace 12 $(git ls-files 'src/test/*.scala' | xargs)"
+            "Test/runMain tautic.syntax.SyntaxExport target/syntax-traces/tests.trace 12 $(git ls-files 'src/test/*.scala' | xargs)" \
+            "Test/runMain tautic.elab.ErrorExport target/errors/stdlib.trace 3 $(echo stdlib/*.taut)" \
+            "Test/runMain tautic.tactic.TacticExport target/goals/stdlib 0 $(echo stdlib/*.taut)" \
+            "Test/runMain tautic.tactic.TacticExport target/goals/more 1500 rust/elab/tests/Everything.taut $(echo bench/automation/tasks/*.taut)"
       - name: Compare the answers of the Rust kernel
         if: matrix.check == 'rust-kernel'
         run: |
@@ -109,3 +112,11 @@ jobs:
       - name: Compare the declarations of the Rust elaborator
         if: matrix.check == 'rust-kernel'
         run: rust/target/release/tautic-elab --against target/kernel-traces/stdlib.trace stdlib/*.taut
+      - name: Compare the errors of the Rust elaborator
+        if: matrix.check == 'rust-kernel'
+        run: rust/target/release/tautic-elab --errors target/errors/stdlib.trace
+      - name: Compare what the decision procedures prove
+        if: matrix.check == 'rust-kernel'
+        run: |
+          rust/target/release/tautic-elab --goals target/goals/stdlib stdlib/*.taut
+          rust/target/release/tautic-elab --goals target/goals/more rust/elab/tests/Everything.taut bench/automation/tasks/*.taut

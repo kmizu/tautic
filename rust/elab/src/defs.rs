@@ -713,7 +713,7 @@ impl Elab {
         };
         if let Expr::If { condition, .. } = self.tree[last] {
             let verify = self.var_expr(sym::VERIFY, at);
-            if let Ok(proof) = self.attempt(|e| e.if_with_facts(s, ctx, condition, verify, verify, goal))? {
+            if let Some(proof) = self.tried(|e| e.if_with_facts(s, ctx, condition, verify, verify, goal))? {
                 return Ok(proof);
             }
         }
