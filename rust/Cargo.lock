@@ -37,7 +37,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "tautic-backend"
+version = "0.0.0"
+dependencies = [
+ "num-bigint",
+ "tautic-extracted",
+ "tautic-kernel",
+ "tautic-syntax",
+]
+
+[[package]]
 name = "tautic-elab"
+version = "0.0.0"
+dependencies = [
+ "num-bigint",
+ "tautic-kernel",
+ "tautic-syntax",
+]
+
+[[package]]
+name = "tautic-erase"
+version = "0.0.0"
+dependencies = [
+ "tautic-backend",
+ "tautic-elab",
+ "tautic-extracted",
+ "tautic-kernel",
+ "tautic-syntax",
+]
+
+[[package]]
+name = "tautic-extracted"
 version = "0.0.0"
 dependencies = [
  "num-bigint",

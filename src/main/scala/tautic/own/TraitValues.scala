@@ -40,7 +40,7 @@ private[own] object TraitValues {
           case ELam(_, _, _) =>
             // A closure takes what it uses with it, so each one gets a clone of its own.
             val inside = function(e, scope)
-            scope.filter((n, _) => mentions(e, n)).foldLeft(inside) { case (f, (n, ty)) => ELet(n, clone(n, ty), f) }
+            scope.toList.filter((n, _) => mentions(e, n)).sortBy(_._1).foldLeft(inside) { case (f, (n, ty)) => ELet(n, clone(n, ty), f) }
           case ELet(n, value, body) => ELet(n, visit(value, scope), visit(body, scope - n))
           case EMatch(ind, value, branches) =>
             EMatch(ind, visit(value, scope), branches.map { (ctor, names, body) =>

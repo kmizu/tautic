@@ -9,7 +9,7 @@ use std::rc::Rc;
 use tautic_syntax::modules::{Loaded, Loader, Options, Packages};
 use tautic_syntax::names::readable;
 use tautic_syntax::source::Problem;
-use tautic_syntax::tree::{Decl, DeclId, Def, Expr, ExprId, Mark, Range, Selector, Spanned};
+use tautic_syntax::tree::{Decl, DeclId, Def, Expr, ExprId, Mark, Range, Selector, Spanned, Tree};
 
 /// Where files come from.
 #[derive(Default)]
@@ -17,6 +17,10 @@ pub struct Files {
     pub loader: Loader,
     pub paths: Vec<PathBuf>,
     pub packages: Packages,
+    /// Whether to keep the syntax of all files for `kept`.
+    pub keep: bool,
+    /// The files in the order in which they were read. The syntax of the program itself is in [`Elab::tree`].
+    pub kept: Vec<(FileId, Option<Tree>)>,
 }
 
 /// The errors of a run. A declaration that uses a name from a failed one is skipped: its own errors would mostly repeat
@@ -56,14 +60,14 @@ impl Elab {
 
     fn check_file(&mut self, path: &Path, text: Option<&str>, imported: bool) -> Result<(), Failed> {
         let files = std::mem::take(&mut self.files);
-        let Files { mut loader, paths, packages } = files;
+        let Files { mut loader, paths, packages, keep, kept } = files;
         let options = Options { paths, packages, earlier: Fast::default(), imported };
         let module = self.reading(|session| loader.resolve(session, path, text, &options));
         let parsed = module.map(|m| {
             let parsed = self.reading(|session| m.parse(session));
             (m, parsed)
         });
-        self.files = Files { loader, paths: options.paths, packages: options.packages };
+        self.files = Files { loader, paths: options.paths, packages: options.packages, keep, kept };
         let (module, (tree, problems)) = match parsed {
             Ok(found) => found,
             Err(problem) => {
@@ -90,9 +94,17 @@ impl Elab {
         let now = Now { scope: module.scope, targets: module.targets, holes_are_sorry, skip_model_checks, ..Default::default() };
         let outer = (std::mem::replace(&mut self.tree, tree), std::mem::replace(&mut self.now, now), self.file);
         self.file = module.file;
+        let place = self.files.kept.len();
+        if self.files.keep {
+            self.files.kept.push((self.file, None));
+        }
         let result = self.check_decls(&self.tree.get(top).to_vec());
         if imported || result.is_err() {
-            (self.tree, self.now, self.file) = outer;
+            let tree = std::mem::replace(&mut self.tree, outer.0);
+            (self.now, self.file) = (outer.1, outer.2);
+            if self.files.keep {
+                self.files.kept[place].1 = Some(tree);
+            }
         }
         result
     }
