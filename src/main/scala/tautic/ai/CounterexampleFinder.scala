@@ -83,10 +83,11 @@ object CounterexampleFinder {
     val zLits = mutable.LinkedHashSet.empty[BigInt]
     extractZLits(targetType, zLits)
     for ((_, ty) <- binders) extractZLits(ty, zLits)
-    val small = List[BigInt](0, 1, -1)
     def near(c: BigInt) = List(c, c - 1, c + 1)
-    // A claim is most often wrong next to a number that it names. Small numbers come first, because they are easy to read.
-    val zCandidates = (small ++ zLits.toList.filterNot(small.contains).take(3).flatMap(near) ++ List[BigInt](2, -2, 5, 10).flatMap(near)).distinct.take(18)
+    // A claim is most often wrong next to a number that it names.
+    val usual = List[BigInt](0, 1, -1, 2, -2, 5, 10).flatMap(near).distinct
+    val named = zLits.toList.filterNot(usual.take(8).contains).take(3).flatMap(near)
+    val zCandidates = (usual.take(3) ++ named ++ usual).distinct.take(18)
 
     // Pre-generate candidate lists for each non-Prop binder in outer-to-inner order
     val nonPropIndices = (0 until totalVars).filterNot(isPropFlags)

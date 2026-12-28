@@ -1,6 +1,6 @@
 package tautic.tactic
 
-import java.util.{IdentityHashMap, WeakHashMap}
+import java.util.IdentityHashMap
 import tautic.elab.ElabEnv
 import tautic.kernel.*
 import tautic.util.Span
@@ -708,15 +708,19 @@ private[tactic] object AutoProof {
   }
 
   object Library {
-    // Definitions never change, so the normal form of a statement is kept as long as its definition.
-    private val statements = new WeakHashMap[DefEntry, List[Fact]]
+    // Definitions never change, so the normal form of a statement is kept. An editor makes new definitions all the time,
+    // so the table starts again when it is large.
+    private val statements = new IdentityHashMap[DefEntry, List[Fact]]
 
     private def statement(kernel: KernelEnv, d: DefEntry): List[Fact] = statements.synchronized(Option(statements.get(d))).getOrElse {
       val found = try {
         val (binders, conclusion) = telescope(NbE.normalize(kernel, LocalCtx.empty, d.ty))
         Fact(d.name, Term.Const(d.name), binders, conclusion).withParts
       } catch { case _: FuelExceededException => Nil }
-      statements.synchronized(statements.put(d, found))
+      statements.synchronized {
+        if (statements.size > 20000) statements.clear()
+        statements.put(d, found)
+      }
       found
     }
 
