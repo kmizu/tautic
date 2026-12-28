@@ -1,5 +1,6 @@
 package tautic.kernel
 
+import tautic.kernel.Recorded.{NbE, TypeChecker}
 import munit.FunSuite
 
 /** Closed counterexamples. No external environment, axioms or elaborator. */

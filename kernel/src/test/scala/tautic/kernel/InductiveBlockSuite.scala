@@ -1,5 +1,6 @@
 package tautic.kernel
 
+import tautic.kernel.Recorded.{NbE, TypeChecker}
 import Term.*
 
 /** Types that are declared together, or nested in types declared before. */
