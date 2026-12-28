@@ -55,6 +55,14 @@ A `main` that returns a data structure prints `<value>`. Function values take at
 
 ---
 
+### Builds during development
+
+```bash
+./bin/tautic compile src/Main.taut --dev -o build/app
+```
+
+`--dev` skips the optimization of your program, so the build finishes sooner. The program behaves the same but runs more slowly. The proofs, the ownership check and `--strict` work as without `--dev`. It applies to native executables only.
+
 ### Debug information
 
 ```bash

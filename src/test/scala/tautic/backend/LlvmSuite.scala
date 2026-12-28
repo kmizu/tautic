@@ -46,8 +46,9 @@ class LlvmSuite extends FunSuite {
     Runner.runEnv(env.kernelEnv, RuntimeHost.live(Nil).copy(printLine = _ => ())).fold(e => fail(e), identity)
   }
 
-  private def build(file: Path, out: Path, flags: List[String] = checks, debug: Boolean = false, narrow: Boolean = false): Path =
-    LlvmCompiler.compile(file, paths, out, Erasure.ExtractionOptions(), flags, debug, narrow).fold(e => fail(e), identity).outputPath
+  private def build(file: Path, out: Path, flags: List[String] = checks, debug: Boolean = false,
+                    narrow: Boolean = false, dev: Boolean = false): Path =
+    LlvmCompiler.compile(file, paths, out, Erasure.ExtractionOptions(), flags, debug, narrow, dev).fold(e => fail(e), identity).outputPath
 
   /** Compares with the evaluator, and checks that every block was freed exactly once. */
   private def compare(file: Path, dir: Path): Unit = {
@@ -56,6 +57,7 @@ class LlvmSuite extends FunSuite {
     for (flags <- List(checks, Nil)) outputs(build(file, dir.resolve("app"), flags), expected)
     // Leaves the fast versions of the functions at every opportunity.
     outputs(build(file, dir.resolve("app"), narrow = true), expected)
+    outputs(build(file, dir.resolve("app"), Nil, dev = true), expected)
   }
   private def outputs(exe: Path, expected: String): Unit = {
     val (exit, out) = execute(exe.toString)
@@ -1071,6 +1073,8 @@ class LlvmSuite extends FunSuite {
     withDir { dir =>
       val result = NativeCompiler.compile(resources.resolve("HostRequests.taut"), paths, dir.resolve("app"), CompileBackend.Wasm)
       assert(result.left.exists(_.contains("need --backend llvm")), result)
+      val dev = NativeCompiler.compile(resources.resolve("HostRequests.taut"), paths, dir.resolve("app"), CompileBackend.Wasm, dev = true)
+      assertEquals(dev, Left("--dev needs --backend llvm."))
     }
   }
 

@@ -138,20 +138,22 @@ object NativeCompiler {
     strict: Boolean = true,
     total: Boolean = false,
     debug: Boolean = false,
-    classical: Boolean = false
+    classical: Boolean = false,
+    dev: Boolean = false
   ): Either[String, CompileResult] = {
     val name = filePath.getFileName.toString.stripSuffix(".taut").replaceAll("[^A-Za-z0-9_]", "_")
     val options = Erasure.ExtractionOptions(moduleName = name, requireAxiomFree = strict, requireTotal = total, classical = classical)
     backend match {
       case CompileBackend.Llvm =>
         Option(outputPath.getParent).foreach(Files.createDirectories(_))
-        LlvmCompiler.compile(filePath, searchPaths, outputPath, options, debug = debug).left.map { error =>
+        LlvmCompiler.compile(filePath, searchPaths, outputPath, options, debug = debug, dev = dev).left.map { error =>
           if (error.contains("error[E120]") || error.contains("error[E121]"))
             error.stripTrailing + "\n\nCompiled programs free memory without a garbage collector and need these rules. " +
               "`tautic run` runs the program without them."
           else error
         }
       case CompileBackend.Wasm if debug => Left("Debug information needs --backend llvm.")
+      case CompileBackend.Wasm if dev => Left("--dev needs --backend llvm.")
       case CompileBackend.Wasm => compileWasm(filePath, searchPaths, outputPath, options)
     }
   }

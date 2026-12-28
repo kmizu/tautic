@@ -52,8 +52,8 @@ class DeepRecursionSuite extends FunSuite {
     withDir { dir =>
       val file = Files.writeString(dir.resolve("Deep.taut"), program)
       assertEquals(cli("run", file.toString), (0, "200000"))
-      for (backend <- StandaloneBackends.all) {
-        val out = NativeCompiler.compile(file, paths, dir.resolve("deep"), backend)
+      for (backend <- StandaloneBackends.all; dev <- List(false, true)) {
+        val out = NativeCompiler.compile(file, paths, dir.resolve("deep"), backend, dev = dev)
           .fold(e => fail(e), identity).outputPath.toString
         assertEquals(execute(out), (0, "200000"), backend.toString)
       }
