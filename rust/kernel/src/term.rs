@@ -10,6 +10,11 @@ use std::hash::{BuildHasherDefault, Hasher};
 
 pub type Name = u32;
 
+/// A constant from here on is not a declaration but stands for a term that is not known yet. The kernel refuses it.
+/// From `OPEN` on it belongs to a goal of a proof, and from `META` on to the elaboration of an expression.
+pub const OPEN: Name = 1 << 30;
+pub const META: Name = 1 << 31;
+
 /// A multiplicative hash, good enough for small keys that we number ourselves.
 #[derive(Default, Clone, Copy)]
 pub struct Mix(u64);
@@ -66,7 +71,7 @@ impl Names {
     }
 
     pub fn get(&self, n: Name) -> &str {
-        &self.all[n as usize]
+        self.all.get(n as usize).map_or("?", |s| s)
     }
 
     pub fn len(&self) -> usize {
@@ -79,7 +84,7 @@ impl Names {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
-pub struct Term(pub(crate) u32);
+pub struct Term(pub u32);
 
 /// The level of a universe: `Prop` is 0 and `Type(i)` is `i + 1`.
 pub type Level = u32;
@@ -187,7 +192,7 @@ pub mod op {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Node {
+pub struct Node {
     pub tag: Tag,
     pub label: Label,
     pub a: u32,
@@ -198,7 +203,7 @@ pub(crate) struct Node {
 /// What a term calls its bound variables: a name in functions, function types, `Let` and `Fix`, and the number of a list
 /// of names in `Match` and `Mutual`. 0 stands for none. It fits next to the tag.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub(crate) struct Label([u8; 3]);
+pub struct Label([u8; 3]);
 
 impl Label {
     fn new(n: u32) -> Label {
@@ -214,7 +219,7 @@ impl Label {
 
 /// The parts of a match, as positions in the array of further words.
 #[derive(Clone, Copy)]
-pub(crate) struct MatchParts {
+pub struct MatchParts {
     pub ind: Name,
     pub params: usize,
     pub num_params: usize,
@@ -225,7 +230,7 @@ pub(crate) struct MatchParts {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct Branch {
+pub struct Branch {
     pub ctor: Name,
     pub arity: u32,
     pub body: Term,
@@ -234,7 +239,8 @@ pub(crate) struct Branch {
 #[derive(Default)]
 pub struct Terms {
     nodes: Vec<Node>,
-    /// One more than the largest free index, or 0 for a closed term.
+    /// One more than the largest free index, or 0 for a closed term. The highest bits, `OPEN` and `META`, tell whether
+    /// the term has a constant of that kind.
     loose: Vec<u32>,
     /// The same term without labels.
     plain: Vec<Term>,
@@ -250,13 +256,25 @@ pub struct Terms {
 
 impl Terms {
     #[inline]
-    pub(crate) fn node(&self, t: Term) -> Node {
+    pub fn node(&self, t: Term) -> Node {
         self.nodes[t.0 as usize]
     }
 
     #[inline]
     pub fn loose(&self, t: Term) -> u32 {
-        self.loose[t.0 as usize]
+        self.loose[t.0 as usize] & (OPEN - 1)
+    }
+
+    /// Whether `t` has a constant for a goal.
+    #[inline]
+    pub fn has_open(&self, t: Term) -> bool {
+        self.loose[t.0 as usize] & OPEN != 0
+    }
+
+    /// Whether `t` has a constant for a part of an expression that is not known yet.
+    #[inline]
+    pub fn has_meta(&self, t: Term) -> bool {
+        self.loose[t.0 as usize] & META != 0
     }
 
     /// `t` without labels.
@@ -285,17 +303,17 @@ impl Terms {
     }
 
     #[inline]
-    pub(crate) fn word(&self, at: usize) -> u32 {
+    pub fn word(&self, at: usize) -> u32 {
         self.more[at]
     }
 
     #[inline]
-    pub(crate) fn term_at(&self, at: usize) -> Term {
+    pub fn term_at(&self, at: usize) -> Term {
         Term(self.more[at])
     }
 
     /// The words of a node that has more of them.
-    pub(crate) fn words(&self, n: Node) -> std::ops::Range<usize> {
+    pub fn words(&self, n: Node) -> std::ops::Range<usize> {
         n.a as usize..(n.a + n.c) as usize
     }
 
@@ -370,7 +388,7 @@ impl Terms {
     }
 
     /// `n` with other parts, in the order of [`Terms::for_children`].
-    pub(crate) fn rebuild(&mut self, n: Node, parts: &[Term]) -> Term {
+    pub fn rebuild(&mut self, n: Node, parts: &[Term]) -> Term {
         let part = |i: usize| parts[i].0;
         match n.tag {
             Tag::Pi | Tag::Lam | Tag::App => self.intern(Node { a: part(0), b: part(1), ..n }),
@@ -441,7 +459,7 @@ impl Terms {
 
     /// `t` with the label of `from`, which binds the same number of variables.
     #[inline]
-    pub(crate) fn labelled_as(&mut self, t: Term, from: Label) -> Term {
+    pub fn labelled_as(&mut self, t: Term, from: Label) -> Term {
         if from == Label::default() {
             return t;
         }
@@ -454,14 +472,22 @@ impl Terms {
     }
 
     fn compute_loose(&self, n: Node) -> u32 {
-        let mut max = if n.tag == Tag::Var { n.a.saturating_add(1) } else { 0 };
-        self.for_children(n, |t, binders| max = max.max(self.loose(t).saturating_sub(binders)));
-        max
+        let (mut max, mut marks) = match n.tag {
+            // Indices that large cannot occur in a term that fits in memory.
+            Tag::Var => (n.a.saturating_add(1).min(OPEN - 1), 0),
+            Tag::Const => (0, if n.a >= META { META } else { n.a & OPEN }),
+            _ => (0, 0),
+        };
+        self.for_children(n, |t, binders| {
+            max = max.max(self.loose(t).saturating_sub(binders));
+            marks |= self.loose[t.0 as usize] & (OPEN | META);
+        });
+        max | marks
     }
 
     /// Call `f` with each direct part of a term and the number of variables bound around it.
     #[inline]
-    pub(crate) fn for_children(&self, n: Node, mut f: impl FnMut(Term, u32)) {
+    pub fn for_children(&self, n: Node, mut f: impl FnMut(Term, u32)) {
         match n.tag {
             Tag::Pi | Tag::Lam => {
                 f(Term(n.a), 0);
@@ -512,7 +538,7 @@ impl Terms {
     }
 
     #[inline]
-    pub(crate) fn match_parts(&self, n: Node) -> MatchParts {
+    pub fn match_parts(&self, n: Node) -> MatchParts {
         let at = n.a as usize;
         let num_params = self.word(at + 1) as usize;
         let rest = at + 2 + num_params;
@@ -528,20 +554,20 @@ impl Terms {
     }
 
     #[inline]
-    pub(crate) fn branch(&self, m: MatchParts, i: usize) -> Branch {
+    pub fn branch(&self, m: MatchParts, i: usize) -> Branch {
         let at = m.branches + 3 * i;
         Branch { ctor: self.word(at), arity: self.word(at + 1), body: self.term_at(at + 2) }
     }
 
     /// Function `i` of a mutual group: decreasing argument, type and body.
     #[inline]
-    pub(crate) fn member(&self, n: Node, i: u32) -> (u32, Term, Term) {
+    pub fn member(&self, n: Node, i: u32) -> (u32, Term, Term) {
         let at = (n.a + 3 * i) as usize;
         (self.word(at), self.term_at(at + 1), self.term_at(at + 2))
     }
 
     /// The first list of a certificate, and the second. Each pair is a proof and its weight.
-    pub(crate) fn witnesses(&self, n: Node) -> (Vec<(Term, Term)>, Vec<(Term, Term)>) {
+    pub fn witnesses(&self, n: Node) -> (Vec<(Term, Term)>, Vec<(Term, Term)>) {
         let first = self.word(n.a as usize + 1) as usize;
         let mut all: Vec<_> = self.more[self.words(n)][2..].chunks(2).map(|w| (Term(w[0]), Term(w[1]))).collect();
         let second = all.split_off(first);
@@ -600,7 +626,7 @@ impl Terms {
         self.simple(Tag::Str, text, 0, 0)
     }
 
-    pub(crate) fn int_words(&mut self, n: &BigInt) -> (Tag, u32, u32) {
+    pub fn int_words(&mut self, n: &BigInt) -> (Tag, u32, u32) {
         if let Ok(small) = i64::try_from(n) {
             return (Tag::Int, small as u32, (small >> 32) as u32);
         }
@@ -622,12 +648,12 @@ impl Terms {
         self.simple(tag, a, b, 0)
     }
 
-    pub(crate) fn big(&self, id: u32) -> &BigInt {
+    pub fn big(&self, id: u32) -> &BigInt {
         &self.bigs[id as usize]
     }
 
     /// The number of a literal.
-    pub(crate) fn int_value(&self, t: Term) -> BigInt {
+    pub fn int_value(&self, t: Term) -> BigInt {
         let n = self.node(t);
         match n.tag {
             Tag::BigInt => self.big(n.a).clone(),
@@ -648,7 +674,7 @@ impl Terms {
     }
 
     /// The same group as `n`, selecting function `selected`.
-    pub(crate) fn select(&mut self, n: Node, selected: u32) -> Term {
+    pub fn select(&mut self, n: Node, selected: u32) -> Term {
         let words: Vec<u32> = self.more[self.words(n)].to_vec();
         self.with_more(Tag::Mutual, n.label, selected, words)
     }
@@ -672,7 +698,7 @@ impl Terms {
     }
 
     /// The head of an application and its arguments.
-    pub(crate) fn split_apps(&self, mut t: Term) -> (Term, Vec<Term>) {
+    pub fn split_apps(&self, mut t: Term) -> (Term, Vec<Term>) {
         let mut args = vec![];
         loop {
             let n = self.node(t);
@@ -685,7 +711,7 @@ impl Terms {
         }
     }
 
-    pub(crate) fn head(&self, mut t: Term) -> Node {
+    pub fn head(&self, mut t: Term) -> Node {
         loop {
             let n = self.node(t);
             if n.tag != Tag::App {
@@ -696,7 +722,7 @@ impl Terms {
     }
 
     /// Replace each variable that is free in `t`. `f` gets its index from the outside of `t` and the number of binders in between.
-    pub(crate) fn map_vars(&mut self, t: Term, under: u32, f: &mut dyn FnMut(&mut Terms, u32, u32) -> Term) -> Term {
+    pub fn map_vars(&mut self, t: Term, under: u32, f: &mut dyn FnMut(&mut Terms, u32, u32) -> Term) -> Term {
         if self.loose(t) <= under {
             return t;
         }
@@ -717,7 +743,7 @@ impl Terms {
         }
     }
 
-    pub(crate) fn shift(&mut self, t: Term, by: i32) -> Term {
+    pub fn shift(&mut self, t: Term, by: i32) -> Term {
         if by == 0 {
             return t;
         }
@@ -725,7 +751,7 @@ impl Terms {
     }
 
     /// Put `args` for the outermost variables of a telescope, where `inner` more variables are bound after them.
-    pub(crate) fn instantiate(&mut self, t: Term, args: &[Term], inner: u32) -> Term {
+    pub fn instantiate(&mut self, t: Term, args: &[Term], inner: u32) -> Term {
         let k = args.len() as u32;
         self.map_vars(t, inner, &mut |terms, i, under| match i {
             i if i < k => terms.shift(args[(k - 1 - i) as usize], under as i32),
@@ -734,7 +760,7 @@ impl Terms {
     }
 
     /// Whether `t` has one of the variables `0..count` free.
-    pub(crate) fn mentions_vars(&self, t: Term, count: u32) -> bool {
+    pub fn mentions_vars(&self, t: Term, count: u32) -> bool {
         fn go(terms: &Terms, t: Term, from: u32, to: u32) -> bool {
             if terms.loose(t) <= from {
                 return false;
@@ -747,8 +773,19 @@ impl Terms {
         go(self, t, 0, count)
     }
 
+    /// Whether the variable `index` is free in `t`.
+    pub fn has_var(&self, t: Term, index: u32) -> bool {
+        if self.loose(t) <= index {
+            return false;
+        }
+        let n = self.node(t);
+        let mut found = n.tag == Tag::Var && n.a == index;
+        self.for_children(n, |t, binders| found = found || self.has_var(t, index + binders));
+        found
+    }
+
     /// Call `f` with each node of `t` that is not in `seen` yet, once however often it occurs.
-    pub(crate) fn visit(&self, t: Term, seen: &mut Fast<Term, ()>, f: &mut impl FnMut(Node)) {
+    pub fn visit(&self, t: Term, seen: &mut Fast<Term, ()>, f: &mut impl FnMut(Node)) {
         let mut waiting = vec![t];
         while let Some(t) = waiting.pop() {
             if seen.insert(t, ()).is_none() {
@@ -760,7 +797,7 @@ impl Terms {
     }
 
     /// Whether `t` mentions one of the types `names`.
-    pub(crate) fn mentions(&self, t: Term, names: &[Name]) -> bool {
+    pub fn mentions(&self, t: Term, names: &[Name]) -> bool {
         let mut found = false;
         self.visit(t, &mut Default::default(), &mut |n| {
             found |= match n.tag {
@@ -774,6 +811,6 @@ impl Terms {
 }
 
 #[inline]
-pub(crate) fn small(low: u32, high: u32) -> i64 {
+pub fn small(low: u32, high: u32) -> i64 {
     ((high as u64) << 32 | low as u64) as i64
 }

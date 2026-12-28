@@ -7,14 +7,14 @@ use crate::{Kernel, Res, fail};
 use num_bigint::{BigInt, Sign};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Val(pub u32);
+pub struct Val(pub u32);
 
 /// The values of the variables, the innermost first. 0 is the empty scope.
-pub(crate) type Scope = u32;
+pub type Scope = u32;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
-pub(crate) enum V {
+pub enum V {
     /// `a` is the level.
     Sort,
     /// Domain `a`. The type is the term `c`, whose codomain is in scope `b`.
@@ -51,7 +51,7 @@ pub(crate) enum V {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Cell {
+pub struct Cell {
     pub tag: V,
     /// Whether the value is known to be data without variables.
     ground: bool,
@@ -67,7 +67,10 @@ const STEPS: u32 = 2_000_000;
 /// How many values one question may use. They take 16 bytes each.
 const MAX_VALUES: usize = 1 << 27;
 
-pub(crate) struct Heap {
+/// How many values the elaborator keeps from one question to the next.
+const KEEP: usize = 1 << 18;
+
+pub struct Heap {
     cells: Vec<Cell>,
     /// Arguments of constructors and operations, and eliminators of neutral values.
     args: Vec<u32>,
@@ -79,13 +82,15 @@ pub(crate) struct Heap {
     closed: Vec<(u32, Val)>,
     pub types: Vec<(u32, Val)>,
     question: u32,
+    /// The version of the declarations for which the values hold.
+    version: u64,
     pub steps: u32,
     stack_end: usize,
 }
 
 /// An address in the current stack frame. Stacks grow towards smaller addresses.
 #[inline]
-pub(crate) fn stack_position() -> usize {
+pub fn stack_position() -> usize {
     let here = 0u8;
     std::hint::black_box(&here) as *const u8 as usize
 }
@@ -101,6 +106,7 @@ impl Heap {
             closed: vec![],
             types: vec![],
             question: 0,
+            version: 0,
             steps: STEPS,
             stack_end,
         }
@@ -114,6 +120,22 @@ impl Heap {
         self.stack.clear();
         self.steps = STEPS;
         self.question += 1;
+        self.version = 0;
+    }
+
+    /// Forget all values if they are about other declarations, or too many.
+    pub fn reset_if(&mut self, version: u64) {
+        if self.version != version || self.cells.len() > KEEP {
+            self.reset();
+            self.version = version;
+        }
+        self.stack.clear();
+        self.steps = STEPS;
+    }
+
+    /// A number that changes when all values are forgotten.
+    pub fn question(&self) -> u32 {
+        self.question
     }
 
     #[inline]
@@ -235,7 +257,7 @@ fn is_neutral(tag: V) -> bool {
 impl Kernel {
     /// Count a step, and stop when there are too many or the stack is nearly used up.
     #[inline]
-    pub(crate) fn step(&mut self) -> Res<()> {
+    pub fn step(&mut self) -> Res<()> {
         self.heap.steps -= 1;
         if self.heap.steps == 0 || stack_position() < self.heap.stack_end || self.heap.cells.len() > MAX_VALUES {
             self.heap.steps = 1;
@@ -245,12 +267,12 @@ impl Kernel {
     }
 
     #[inline]
-    pub(crate) fn new_judgment(&mut self) {
+    pub fn new_judgment(&mut self) {
         self.heap.steps = STEPS;
     }
 
     /// The value of `t` in `scope`, computed later unless that is trivial.
-    pub(crate) fn delay(&mut self, scope: Scope, t: Term) -> Val {
+    pub fn delay(&mut self, scope: Scope, t: Term) -> Val {
         let n = self.terms.node(t);
         if n.tag == Tag::Var {
             if let Some((v, _)) = self.heap.lookup(scope, n.a) {
@@ -273,7 +295,7 @@ impl Kernel {
 
     /// The computed value for `v`, and its cell.
     #[inline]
-    pub(crate) fn force(&mut self, v: Val) -> Res<(Val, Cell)> {
+    pub fn force(&mut self, v: Val) -> Res<(Val, Cell)> {
         let c = self.heap.cell(v);
         match c.tag {
             V::Done => Ok((Val(c.a), self.heap.cell(Val(c.a)))),
@@ -316,7 +338,7 @@ impl Kernel {
         Ok(self.force(v)?.0)
     }
 
-    pub(crate) fn eval(&mut self, mut scope: Scope, mut t: Term) -> Res<Val> {
+    pub fn eval(&mut self, mut scope: Scope, mut t: Term) -> Res<Val> {
         let base = self.heap.stack.len();
         loop {
             self.step()?;
@@ -441,7 +463,7 @@ impl Kernel {
         fail("K026", "No branch for a constructor")
     }
 
-    pub(crate) fn apply(&mut self, f: Val, args: &[Val]) -> Res<Val> {
+    pub fn apply(&mut self, f: Val, args: &[Val]) -> Res<Val> {
         let base = self.heap.stack.len();
         self.heap.stack.extend_from_slice(args);
         let f = self.force(f)?.0;
@@ -802,13 +824,13 @@ impl Kernel {
     }
 
     /// The codomain or body of `c` for the argument `arg`.
-    pub(crate) fn open(&mut self, c: Cell, arg: Val) -> Res<Val> {
+    pub fn open(&mut self, c: Cell, arg: Val) -> Res<Val> {
         let scope = self.heap.bind(c.b, arg);
         self.eval(scope, self.body(c))
     }
 
     /// The same as [`Kernel::open`], computed later.
-    pub(crate) fn open_later(&mut self, c: Cell, arg: Val) -> Val {
+    pub fn open_later(&mut self, c: Cell, arg: Val) -> Val {
         let scope = self.heap.bind(c.b, arg);
         self.delay(scope, self.body(c))
     }
@@ -822,7 +844,7 @@ impl Kernel {
     }
 
     /// Whether a value of type `sub` is one of type `sup`. Universes are cumulative, also in the result of a function.
-    pub(crate) fn is_subtype(&mut self, mut depth: u32, mut sub: Val, mut sup: Val) -> Res<bool> {
+    pub fn is_subtype(&mut self, mut depth: u32, mut sub: Val, mut sup: Val) -> Res<bool> {
         loop {
             self.step()?;
             let ((sub_, l), (sup_, r)) = (self.force(sub)?, self.force(sup)?);
@@ -848,7 +870,7 @@ impl Kernel {
     }
 
     /// Definitional equality, with eta for functions and irrelevance of the proofs in constructors.
-    pub(crate) fn convertible(&mut self, mut depth: u32, mut left: Val, mut right: Val) -> Res<bool> {
+    pub fn convertible(&mut self, mut depth: u32, mut left: Val, mut right: Val) -> Res<bool> {
         loop {
             self.step()?;
             if left == right {
@@ -935,7 +957,7 @@ impl Kernel {
         ctor.is_some_and(|x| i >= d.params.len() && x.proofs.get(i - d.params.len()) == Some(&true))
     }
 
-    fn heads_equal(&mut self, depth: u32, l: Cell, r: Cell) -> Res<bool> {
+    pub fn heads_equal(&mut self, depth: u32, l: Cell, r: Cell) -> Res<bool> {
         match l.tag {
             V::Var | V::Const => Ok(l.a == r.a),
             V::Op => {
@@ -1026,7 +1048,7 @@ impl Kernel {
     }
 
     /// The normal form of `v` as a term under `depth` variables.
-    pub(crate) fn quote(&mut self, depth: u32, v: Val) -> Res<Term> {
+    pub fn quote(&mut self, depth: u32, v: Val) -> Res<Term> {
         self.step()?;
         let (_, c) = self.force(v)?;
         let head = match c.tag {

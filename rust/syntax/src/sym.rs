@@ -40,5 +40,12 @@ words! {
     PLAN "Plan" EMPTY_PLAN "Empty" TAIL "$tail" EXPAND_TASKS "expandTasks" JOB_TYPE "Job" STOP "Stop"
     YIELD_JOB "yieldJob" TASK_UNIT "$taskUnit" TASK_LOAD "taskLoad" TASK_SAVE "taskSave" TASK_LINES "taskLines"
     RECEIVE_STEP "Receive" SEND_STEP "Send" ARGUMENTS_STEP "Arguments" CLAIM_TYPE "Claim" OUTPUT "Output" INPUT "Input"
-    OWN_CLAIM "Own"
+    OWN_CLAIM "Own" X "x"
+    BIG_UINT "BigUInt" SUCC "Succ" ZERO "Zero" BIG_UINT_LITERAL "bigUIntLiteral" BINARY_DIGITS "BinaryDigits"
+    END "End" ODD "Odd" EVEN "Even" NIL "Nil" CONS "Cons" BOOL "Bool" TRUE "True" FALSE "False" EQ "Eq" NOT "Not"
+    BIG_INT_MOD "bigIntMod" STR_LEN "strLen" STR_CONCAT "strConcat" STR_CONTAINS "strContains" STR_SLICE "strSlice"
+    BIG_INT_TO_STRING "bigIntToString" STR_IS_BIG_INT "strIsBigInt" STR_TO_BIG_INT "strToBigInt"
+    STR_INDEX_OF "strIndexOf" STR_REPLACE "strReplace" STR_TRIM "strTrim" STR_CODE_AT "strCodeAt"
+    STR_FROM_CODE "strFromCode" STR_STARTS_WITH "strStartsWith"
+    OPTION "Option" TREE "Tree" VEC "Vec"
 }

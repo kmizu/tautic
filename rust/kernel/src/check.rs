@@ -11,12 +11,12 @@ use std::rc::Rc;
 
 /// Where a term is checked: its scope and the number of variables in it.
 #[derive(Clone, Copy)]
-pub(crate) struct Ctx {
+pub struct Ctx {
     pub scope: Scope,
     pub depth: u32,
 }
 
-pub(crate) const EMPTY: Ctx = Ctx { scope: 0, depth: 0 };
+pub const EMPTY: Ctx = Ctx { scope: 0, depth: 0 };
 
 /// How a definition is to be used once it is accepted.
 #[derive(Clone, Copy, Debug, Default)]
@@ -32,13 +32,13 @@ pub type Local = (Term, Option<Term>);
 
 impl Kernel {
     /// Add a variable without a value. Returns the variable too.
-    pub(crate) fn assume(&mut self, ctx: Ctx, ty: Val) -> (Ctx, Val) {
+    pub fn assume(&mut self, ctx: Ctx, ty: Val) -> (Ctx, Val) {
         let v = self.heap.var(ctx.depth);
         (Ctx { scope: self.heap.declare(ctx.scope, v, ty), depth: ctx.depth + 1 }, v)
     }
 
     /// The universe of the type `t`.
-    pub(crate) fn sort_of(&mut self, ctx: Ctx, t: Term) -> Res<Level> {
+    pub fn sort_of(&mut self, ctx: Ctx, t: Term) -> Res<Level> {
         let ty = self.infer(ctx, t)?;
         match self.force(ty)?.1 {
             Cell { tag: V::Sort, a, .. } => Ok(a),
@@ -46,7 +46,7 @@ impl Kernel {
         }
     }
 
-    pub(crate) fn check(&mut self, ctx: Ctx, t: Term, expected: Val) -> Res<()> {
+    pub fn check(&mut self, ctx: Ctx, t: Term, expected: Val) -> Res<()> {
         self.step()?;
         let n = self.terms.node(t);
         match n.tag {
@@ -83,7 +83,7 @@ impl Kernel {
         Ok(Ctx { scope: self.heap.declare(ctx.scope, value, ty), depth: ctx.depth + 1 })
     }
 
-    pub(crate) fn infer(&mut self, ctx: Ctx, t: Term) -> Res<Val> {
+    pub fn infer(&mut self, ctx: Ctx, t: Term) -> Res<Val> {
         // What a closed term means does not depend on the scope.
         let closed = self.terms.loose(t) == 0;
         if closed {
@@ -623,6 +623,18 @@ impl Kernel {
     /// Start a question about terms under `locals`. The types and values of `locals` are not checked.
     fn enter(&mut self, locals: &[Local]) -> Ctx {
         self.heap.reset();
+        self.scope_of(locals)
+    }
+
+    /// Like `enter`, but what was computed about closed terms stays while the declarations are the same.
+    /// Values from before must not be used afterwards.
+    pub fn ask(&mut self, locals: &[Local]) -> Ctx {
+        self.heap.reset_if(self.env.version());
+        self.scope_of(locals)
+    }
+
+    /// A scope with `locals`, for values of the current question.
+    pub fn scope_of(&mut self, locals: &[Local]) -> Ctx {
         locals.iter().fold(EMPTY, |ctx, &(ty, value)| {
             let ty = self.delay(ctx.scope, ty);
             match value {

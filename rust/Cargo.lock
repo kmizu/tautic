@@ -37,6 +37,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tautic-elab"
+version = "0.0.0"
+dependencies = [
+ "num-bigint",
+ "tautic-kernel",
+ "tautic-syntax",
+]
+
+[[package]]
 name = "tautic-kernel"
 version = "0.0.0"
 dependencies = [
