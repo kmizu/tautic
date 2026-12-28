@@ -390,6 +390,22 @@ impl Kernel {
         Ok(())
     }
 
+    /// Whether closed functions that call each other pass smaller data at the places that their numbers name. This only helps
+    /// to choose these places: `check_def` asks again.
+    pub fn terminates(&mut self, functions: &[(u32, Term, Term)]) -> Result<(), Error> {
+        self.heap.reset();
+        self.check_termination(EMPTY, functions)
+    }
+
+    /// Change where the body of an accepted definition is unfolded. Its body is equal to it in any case, so this decides
+    /// only which equations are found. A partial function stays closed.
+    pub fn show_body(&mut self, name: Name, transparent: bool, ground_only: bool) {
+        let Some(old) = self.env.def(name).filter(|d| !d.partial) else { return };
+        let def = Def { transparent, ground_only, ..old.clone() };
+        let axioms = Rc::new(self.env.axioms(name).to_vec());
+        self.env.insert(name, (Rc::new(Decl::Def(def)), axioms));
+    }
+
     /// Check partial functions that may call each other without any limit. No total definition may use them.
     pub fn check_partial_group(&mut self, group: &[(Name, Term, Term)]) -> Result<(), Error> {
         self.heap.reset();

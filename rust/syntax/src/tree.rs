@@ -153,6 +153,10 @@ impl Tree {
         self.tactic_spans.push(span);
         TacId(self.tactics.len() as u32 - 1)
     }
+    pub fn big(&mut self, n: BigInt) -> BigId {
+        self.bigs.push(n);
+        BigId(self.bigs.len() as u32 - 1)
+    }
     pub fn decl(&mut self, d: Decl, span: Span) -> DeclId {
         self.decls.push(d);
         self.decl_spans.push(span);

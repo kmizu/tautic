@@ -211,7 +211,7 @@ impl Label {
         // A program with millions of names loses some of them in messages.
         if high == 0 { Label([a, b, c]) } else { Label::default() }
     }
-    fn number(self) -> u32 {
+    pub fn number(self) -> u32 {
         let [a, b, c] = self.0;
         u32::from_le_bytes([a, b, c, 0])
     }
@@ -422,6 +422,13 @@ impl Terms {
         let n = self.node(t);
         debug_assert!(matches!(n.tag, Tag::Pi | Tag::Lam | Tag::Let | Tag::Fix));
         self.intern(Node { label: Label::new(name), ..n })
+    }
+
+    /// `t`, the name of a declaration, with a number that says where it was written.
+    pub fn placed(&mut self, t: Term, place: u32) -> Term {
+        let n = self.node(t);
+        debug_assert!(matches!(n.tag, Tag::Const | Tag::Ind | Tag::Ctor));
+        self.intern(Node { label: Label::new(place), ..n })
     }
 
     /// `t`, a match or a mutual group, with the names of all fields or functions in order.

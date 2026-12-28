@@ -10,6 +10,9 @@ pub struct Diag {
     pub problem: Problem,
     pub expected: Option<String>,
     pub found: Option<String>,
+    /// By how many universes the expected type is too small for the one that was found.
+    pub too_high: u32,
+    pub conflict: Option<crate::tasks::Conflict>,
 }
 
 pub type Fail = Box<Diag>;
@@ -21,7 +24,7 @@ pub const LIMIT: &str = "K099";
 impl Diag {
     pub fn new(code: &'static str, message: impl Into<String>, at: Place) -> Fail {
         let problem = Problem { code, message: message.into(), file: at.file, span: at.span, hint: None, warning: false };
-        Box::new(Diag { problem, expected: None, found: None })
+        Box::new(Diag { problem, expected: None, found: None, too_high: 0, conflict: None })
     }
 
     pub fn hint(mut self: Box<Self>, hint: impl Into<String>) -> Fail {
@@ -64,29 +67,29 @@ pub fn attempt<T, E: Into<Fail>>(result: Result<T, E>) -> Res<Result<T, Fail>> {
 }
 
 /// A map whose changes can be taken back.
-pub struct Table<V> {
-    map: Fast<Name, V>,
-    changes: Vec<(Name, Option<V>)>,
+pub struct Table<V, K = Name> {
+    map: Fast<K, V>,
+    changes: Vec<(K, Option<V>)>,
 }
 
-impl<V> Default for Table<V> {
+impl<V, K> Default for Table<V, K> {
     fn default() -> Self {
         Table { map: Default::default(), changes: vec![] }
     }
 }
 
-impl<V> Table<V> {
-    pub fn get(&self, name: Name) -> Option<&V> {
+impl<V, K: Copy + Eq + std::hash::Hash> Table<V, K> {
+    pub fn get(&self, name: K) -> Option<&V> {
         self.map.get(&name)
     }
-    pub fn has(&self, name: Name) -> bool {
+    pub fn has(&self, name: K) -> bool {
         self.map.contains_key(&name)
     }
-    pub fn set(&mut self, name: Name, value: V) {
+    pub fn set(&mut self, name: K, value: V) {
         let old = self.map.insert(name, value);
         self.changes.push((name, old));
     }
-    pub fn iter(&self) -> impl Iterator<Item = (Name, &V)> {
+    pub fn iter(&self) -> impl Iterator<Item = (K, &V)> {
         self.map.iter().map(|(n, v)| (*n, v))
     }
     fn undo(&mut self, mark: usize) {
@@ -100,11 +103,11 @@ impl<V> Table<V> {
 }
 
 macro_rules! known {
-    (tables { $($(#[$tdoc:meta])* $t:ident: $tt:ty,)* } lists { $($(#[$ldoc:meta])* $l:ident: $lt:ty,)* }) => {
+    (tables { $($(#[$tdoc:meta])* $t:ident: $tt:ty $(, by $tk:ty)?;)* } lists { $($(#[$ldoc:meta])* $l:ident: $lt:ty,)* }) => {
         /// Facts about declarations, besides what the kernel keeps.
         #[derive(Default)]
         pub struct Known {
-            $($(#[$tdoc])* pub $t: Table<$tt>,)*
+            $($(#[$tdoc])* pub $t: Table<$tt $(, $tk)?>,)*
             $($(#[$ldoc])* pub $l: Vec<$lt>,)*
         }
 
@@ -130,24 +133,32 @@ macro_rules! known {
 known! {
     tables {
         /// How many type arguments a use may leave out.
-        implicit: u32,
+        implicit: u32;
         /// For a constructor name the types that have it, the latest last.
-        short_ctors: Vec<Name>,
+        short_ctors: Vec<Name>;
         /// The names in the declaration of a type.
-        types: TypeNames,
+        types: TypeNames;
         /// The fields of a case class.
-        records: Vec<Name>,
-        traits: (),
+        records: Vec<Name>;
+        traits: ();
         /// Definitions that no program may contain.
-        no_extract: (),
+        no_extract: ();
         /// How many `requires` clauses a function has.
-        preconditions: u32,
+        preconditions: u32;
         /// The properties for the `ensures` clauses of a function.
-        postconditions: Vec<Name>,
-        /// The modules that are loaded.
-        modules: (),
+        postconditions: Vec<Name>;
+        /// The modules that are loaded, with their files.
+        modules: crate::FileId;
+        /// The method of a type, by the names of both.
+        methods: crate::methods::Method, by (Name, Name);
+        /// The short names of all methods.
+        method_names: ();
+        /// The names of all fields.
+        field_names: ();
+        /// For a type or function in a larger universe, the original and how much larger it is.
+        copies: (Name, u32);
         /// The place of a declaration.
-        places: Place,
+        places: Place;
     }
     lists {
         /// Declarations in their order.
@@ -160,6 +171,28 @@ known! {
         warnings: Diag,
         holes: Hole,
         reports: Report,
+    }
+}
+
+impl Elab {
+    /// Forget the declarations since `mark`, but not what was found out about the program. Copies for larger universes and
+    /// `sorry` are made again.
+    pub(crate) fn undo_declarations(&mut self, mark: Mark) -> Res<()> {
+        let (holes, warnings) = (self.env.holes.split_off(mark.holes), self.env.warnings.split_off(mark.warnings));
+        let copies: Vec<(Name, u32)> =
+            self.env.copies.changes[mark.copies..].iter().filter_map(|(n, _)| self.env.copies.get(*n).copied()).collect();
+        let sorry = self.declared(crate::sym::SORRY);
+        self.undo(mark);
+        self.env.holes.extend(holes);
+        self.env.warnings.extend(warnings);
+        if sorry {
+            self.declare_sorry()?;
+        }
+        for (name, by) in copies {
+            // One that needs what was forgotten fails again where it is used.
+            let _ = self.copy(name, by)?;
+        }
+        Ok(())
     }
 }
 

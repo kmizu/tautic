@@ -96,6 +96,13 @@ pub struct Loaded {
     library: bool,
 }
 
+impl Loaded {
+    /// Whether a selector can list `name`.
+    pub fn offers(&self, name: Name) -> bool {
+        self.exported.contains_key(&name)
+    }
+}
+
 /// An import with what it leads to. Selected names that the library has changed are the present ones.
 #[derive(Clone)]
 struct Link {
