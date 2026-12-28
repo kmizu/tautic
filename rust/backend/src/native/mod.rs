@@ -238,6 +238,11 @@ impl Clang<'_> {
                  Install the development files of a missing library, or name their folder in {folder}.",
                 program.flags.join(" ")
             )
-        })
+        })?;
+        if cfg!(target_os = "macos") && mode == Mode::Debug {
+            // There, a program only refers to the information for a debugger in the objects, which will not stay.
+            run(Command::new("dsymutil").arg(exe)).map_err(|e| e.replacen("clang", "dsymutil", 1))?;
+        }
+        Ok(())
     }
 }
