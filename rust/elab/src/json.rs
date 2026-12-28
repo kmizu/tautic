@@ -13,6 +13,9 @@ pub enum Json {
     Obj(Vec<(String, Json)>),
 }
 
+/// No number here is NaN, which JSON does not have.
+impl Eq for Json {}
+
 /// `obj! { "ok": true, "file": path }`
 #[macro_export]
 macro_rules! obj {

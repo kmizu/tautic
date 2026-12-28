@@ -13,6 +13,8 @@ pub struct Diag {
     /// By how many universes the expected type is too small for the one that was found.
     pub too_high: u32,
     pub conflict: Option<crate::tasks::Conflict>,
+    /// More for programs that read the error, such as a counterexample.
+    pub ai: Option<crate::json::Json>,
 }
 
 pub type Fail = Box<Diag>;
@@ -24,7 +26,7 @@ pub const LIMIT: &str = "K099";
 impl Diag {
     pub fn new(code: &'static str, message: impl Into<String>, at: Place) -> Fail {
         let problem = Problem { code, message: message.into(), file: at.file, span: at.span, hint: None, warning: false };
-        Box::new(Diag { problem, expected: None, found: None, too_high: 0, conflict: None })
+        Box::new(Diag { problem, expected: None, found: None, too_high: 0, conflict: None, ai: None })
     }
 
     pub fn hint(mut self: Box<Self>, hint: impl Into<String>) -> Fail {
