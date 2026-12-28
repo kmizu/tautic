@@ -19,6 +19,10 @@ pub struct Files {
     pub packages: Packages,
     /// Names of the earlier texts of a session that the library also declares.
     pub earlier: Fast<Name, Name>,
+    /// Whether to keep the syntax of all files for `kept`.
+    pub keep: bool,
+    /// The files in the order in which they were read. The syntax of the program itself is in [`Elab::tree`].
+    pub kept: Vec<(FileId, Option<Tree>)>,
 }
 
 /// The errors of a run. A declaration that uses a name from a failed one is skipped: its own errors would mostly repeat
@@ -76,14 +80,14 @@ impl Elab {
     pub fn load_imports(&mut self, path: &Path, text: &str) -> bool {
         self.log = Log::default();
         let files = std::mem::take(&mut self.files);
-        let Files { mut loader, paths, packages, .. } = files;
+        let Files { mut loader, paths, packages, keep, kept, .. } = files;
         let options = Options { paths, packages, ..Default::default() };
         let module = self.reading(|session| {
             let module = loader.resolve(session, path, Some(text), &options).ok()?;
             let tree = module.parse(session).0;
             Some((module, tree))
         });
-        self.files = Files { loader, paths: options.paths, packages: options.packages, ..Default::default() };
+        self.files = Files { loader, paths: options.paths, packages: options.packages, keep, kept, ..Default::default() };
         let Some((module, tree)) = module else { return false };
         (self.tree, self.file) = (tree, module.file);
         (self.now.scope, self.now.targets) = (module.scope, module.targets);
@@ -124,7 +128,7 @@ impl Elab {
 
     fn check_file(&mut self, path: &Path, text: Option<&str>, imported: bool) -> Result<(), Failed> {
         let files = std::mem::take(&mut self.files);
-        let Files { mut loader, paths, packages, earlier } = files;
+        let Files { mut loader, paths, packages, earlier, keep, kept } = files;
         let options = Options { paths, packages, earlier, imported };
         let module = self.reading(|session| loader.resolve(session, path, text, &options));
         let parsed = module.map(|m| {
@@ -137,7 +141,7 @@ impl Elab {
             });
             (m, parsed)
         });
-        self.files = Files { loader, paths: options.paths, packages: options.packages, ..Default::default() };
+        self.files = Files { loader, paths: options.paths, packages: options.packages, keep, kept, ..Default::default() };
         let (module, (tree, problems)) = match parsed {
             Ok(found) => found,
             Err(problem) => {
@@ -176,9 +180,17 @@ impl Elab {
         let now = Now { scope: module.scope, targets: module.targets, holes_are_sorry, skip_model_checks, ..Default::default() };
         let outer = (std::mem::replace(&mut self.tree, tree), std::mem::replace(&mut self.now, now), self.file);
         self.file = module.file;
+        let place = self.files.kept.len();
+        if self.files.keep {
+            self.files.kept.push((self.file, None));
+        }
         let result = self.check_decls(&self.tree.get(top).to_vec());
         if imported {
-            (self.tree, self.now, self.file) = outer;
+            let tree = std::mem::replace(&mut self.tree, outer.0);
+            (self.now, self.file) = (outer.1, outer.2);
+            if self.files.keep {
+                self.files.kept[place].1 = Some(tree);
+            }
         }
         result
     }

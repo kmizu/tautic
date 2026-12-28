@@ -7,7 +7,7 @@ use crate::config::{self, Config, MANIFEST};
 use crate::diagnostic::Diagnostic;
 use crate::explain::Report;
 use crate::run::{Runnable, VirtualWorld};
-use crate::{backend, guide, surface};
+use crate::{backend::ownership, guide, surface};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tautic_elab::attempts::Stuck;
@@ -282,7 +282,12 @@ impl Tools<'_> {
             if self.text("source").is_some() {
                 return stop("`native` checks the saved file. Omit `source`");
             }
-            out.push(backend::missing("check ownership").unwrap_or_else(|m| m));
+            out.push(match ownership::report(Input::new(&source.file, &source.paths)) {
+                Err(errors) => source.report(&errors),
+                Ok(r) if !r.errors.is_empty() => source.report(&r.errors),
+                Ok(r) if !r.imported.is_empty() => format!("Ownership errors in imported files: {}", r.imported.join(", ")),
+                Ok(_) => "OK: ownership".into(),
+            });
         }
         Ok(out.join("\n"))
     }

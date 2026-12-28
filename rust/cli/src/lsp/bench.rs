@@ -25,6 +25,8 @@ struct Base {
     imports: Vec<Name>,
     index: Rc<Index>,
     mark: Mark,
+    /// How many files it has in `Files::kept`.
+    kept: usize,
 }
 
 #[derive(Default)]
@@ -79,6 +81,7 @@ impl Bench {
         self.configure(world);
         if let (Some(base), Some(e)) = (&self.base, &mut self.elab) {
             e.undo(base.mark);
+            e.files.kept.truncate(base.kept);
         }
         self.earlier = None;
         let opened = self.read(path, text);
@@ -101,6 +104,7 @@ impl Bench {
         e.files.paths = world.paths.to_vec();
         e.files.packages = world.packages.clone();
         e.files.loader.overrides = world.overrides.clone();
+        e.files.keep = true;
         e.now.holes_are_sorry = true;
         e.trace = None;
     }
@@ -116,7 +120,7 @@ impl Bench {
             (module, parsed)
         });
         let looked = std::mem::take(&mut loader.looked);
-        e.files = tautic_elab::check::Files { loader, paths: options.paths, packages: options.packages, ..Default::default() };
+        e.files = tautic_elab::check::Files { loader, paths: options.paths, packages: options.packages, keep: true, kept: files.kept, ..Default::default() };
         Opened { module, tree, problems, index: Rc::default(), looked }
     }
 
@@ -151,8 +155,8 @@ impl Bench {
         opened.index = Rc::new(index);
         let imports = leading(&opened.tree, opened.tree.top);
         if e.load_imports(path, text) {
-            let mark = e.mark();
-            self.base = Some(Base { imports, index: opened.index.clone(), mark });
+            let (mark, kept) = (e.mark(), e.files.kept.len());
+            self.base = Some(Base { imports, index: opened.index.clone(), mark, kept });
         } else {
             let index = opened.index;
             self.reset();

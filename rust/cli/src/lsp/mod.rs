@@ -10,6 +10,7 @@ mod document;
 mod findings;
 mod info;
 mod modules;
+mod ownership;
 mod places;
 mod probe;
 mod signature;
@@ -21,6 +22,7 @@ pub use info::{goal_json, moves_json};
 pub use templates::guide_json;
 pub use view::ProofView;
 
+use crate::diagnostic::Diagnostic;
 use crate::explain::comment_above;
 use crate::packages::Store;
 use crate::{check::Input, format, surface};
@@ -30,6 +32,7 @@ use definitions::{Definition, Outline};
 use document::{Doc, everything, markdown, to_editor};
 use findings::Findings;
 use modules::{Headers, Modules};
+use ownership::Settings;
 use places::{Loc, cursor, name_of, offset, path_of, position, uri_of};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{BufRead, Read, Write};
@@ -54,6 +57,7 @@ struct Client {
 
 pub struct Server {
     paths: Vec<PathBuf>,
+    settings: Settings,
     client: Client,
     docs: BTreeMap<String, Doc>,
     versions: HashMap<String, Json>,
@@ -86,6 +90,12 @@ fn uri_in(params: &Json) -> &str {
     params.get("textDocument").and_then(|d| d.get("uri")).and_then(Json::str).unwrap_or("")
 }
 
+/// The name in a hint like "Write 'x.clone' ...".
+fn to_clone(hint: &str) -> Option<&str> {
+    let mut parts = hint.split("Write '").skip(1);
+    parts.find_map(|p| p.split_once(".clone'").map(|(name, _)| name).filter(|n| !n.is_empty() && !n.contains(['\'', '.'])))
+}
+
 /// The line on which `text` declares `name`, from 0.
 fn declared(text: &str, name: &str) -> Option<usize> {
     const WORDS: [&str; 6] = ["def", "property", "enum", "class", "val", "axiom"];
@@ -99,6 +109,7 @@ impl Server {
     pub fn new(paths: &[PathBuf]) -> Server {
         Server {
             paths: paths.to_vec(),
+            settings: Settings::default(),
             client: Client::default(),
             docs: BTreeMap::new(),
             versions: HashMap::new(),
@@ -177,6 +188,17 @@ impl Server {
                 all.extend(self.recheck(path_of(uri).map(|p| normal(&p)).into_iter().collect(), None));
                 return Reply::Send(all);
             }
+            "workspace/didChangeConfiguration" => {
+                let settings = self.settings.with(params.get("settings").and_then(|s| s.get("tautic")));
+                if settings == self.settings {
+                    return Reply::Send(vec![]);
+                }
+                self.settings = settings;
+                let docs: Vec<(String, String)> = self.docs.values().map(|d| (d.uri.clone(), d.text.clone())).collect();
+                let mut all: Vec<Json> = docs.iter().map(|(uri, text)| self.analyze(uri, text)).collect();
+                all.extend(self.hint_refresh());
+                return Reply::Send(all);
+            }
             "workspace/didChangeWatchedFiles" => {
                 let changes = params.get("changes").and_then(Json::arr).unwrap_or(&[]);
                 let paths = changes.iter().filter_map(|c| path_of(c.get("uri")?.str()?)).map(|p| normal(&p));
@@ -184,7 +206,14 @@ impl Server {
                 return Reply::Send(self.recheck(paths.filter(|p| !open.contains_key(p)).collect(), None));
             }
             "textDocument/inlayHint" => {
-                let hints = self.docs.get_mut(uri).and_then(|d| Some(d.info.as_ref()?.hints(d.bench.elab(), &d.definitions.source, range)));
+                let hints = self.with_doc(uri, |s, d, _| {
+                    let info = d.info.as_ref();
+                    let mut all = info.map_or(vec![], |i| i.hints(d.bench.elab(), &d.definitions.source, range));
+                    if s.settings.hints {
+                        all.extend(d.passing_hints(range));
+                    }
+                    all
+                });
                 hints.unwrap_or_default().into()
             }
             "textDocument/codeAction" => {
@@ -244,6 +273,7 @@ impl Server {
 
     fn initialize(&mut self, params: &Json) -> Json {
         self.workspace.initialize(params);
+        self.settings = self.settings.with(params.get("initializationOptions"));
         let can = |path: &[&str]| {
             let found = path.iter().try_fold(params.get("capabilities")?, |j, key| j.get(key));
             found.and_then(Json::bool)
@@ -335,12 +365,21 @@ impl Server {
             let others = self.recheck(path_of(uri).map(|p| normal(&p)).into_iter().collect(), Some(uri));
             if !others.is_empty() {
                 all.extend(others);
-                all.extend(self.client.refresh_hints.then(|| {
-                    obj! { "jsonrpc": "2.0", "id": "tautic-hints", "method": "workspace/inlayHint/refresh" }
-                }));
+                all.extend(self.hint_refresh());
             }
         }
         all
+    }
+
+    fn hint_refresh(&self) -> Option<Json> {
+        let ask = || obj! { "jsonrpc": "2.0", "id": "tautic-hints", "method": "workspace/inlayHint/refresh" };
+        self.client.refresh_hints.then(ask)
+    }
+
+    /// An error of the check of ownership, with the severity that the editor has set.
+    fn passing_error(&self, d: &Diagnostic) -> Option<Json> {
+        let d = Diagnostic { severity: self.settings.severity?, ..d.clone() };
+        Some(to_editor(&d, places::range_at(&d.at), &d.message))
     }
 
     /// Checks the documents again that depend on these files. A file that was missing counts as well.
@@ -374,6 +413,11 @@ impl Server {
         }
         if doc.checked {
             self.findings.request(&doc.uri, &doc.file, text, world);
+        }
+        if self.settings.severity.is_some()
+            && let Some(own) = doc.ownership()
+        {
+            all.extend(own.errors.iter().filter_map(|d| self.passing_error(d)));
         }
         for (at, message) in doc.holes() {
             all.push(obj! { "range": at.range(), "severity": 3, "code": "HOLE", "source": "tautic", "message": message });
@@ -418,6 +462,19 @@ impl Server {
                 all.extend(best.map(|i| fix(doc, format!("Fill hole with {}", f.texts[i]), f.at, &f.texts[i], true)));
                 let others = f.texts.iter().enumerate().filter(|(i, _)| Some(*i) != best);
                 all.extend(others.map(|(_, t)| fix(doc, format!("Try {t}"), f.at, t, false)));
+            }
+            if server.settings.severity.is_some()
+                && let Some(own) = doc.ownership()
+            {
+                for d in &own.errors {
+                    let (start, end) = ((d.at.start.line, d.at.start.col), (d.at.end.line, d.at.end.col));
+                    let Some(name) = d.hint.as_deref().and_then(to_clone).filter(|_| places::overlaps(range, start, end)) else { continue };
+                    let Some(from) = offset(&doc.text, start.0 - 1, start.1 - 1) else { continue };
+                    let Some(at) = doc.clone_place(name, from as u32, own.errors.len(), world) else { continue };
+                    let title = format!("Pass a copy: {name}.clone (line {})", doc.definitions.source.place(at).0);
+                    let action = fix(doc, title, Span { start: at, end: at }, ".clone", true);
+                    all.push(action.with("diagnostics", server.passing_error(d).into_iter().collect::<Json>()));
+                }
             }
             let names = &doc.definitions.outdated;
             if names.iter().any(|(at, _)| places::overlaps(range, at.start, at.end)) {

@@ -14,13 +14,13 @@ final case class OwnershipReport(errors: List[Diagnostic], signatures: List[Sign
                                  unwritten: List[Diagnostic] = Nil)
 
 object OwnershipReport {
-  private final class Analysis(val module: ExtractedModule, val check: OwnershipCheck, val positions: Positions,
+  private[own] final class Analysis(val module: ExtractedModule, val check: OwnershipCheck, val positions: Positions,
                                val sites: mutable.Map[String, Span], val sources: List[TopDecl], val fast: Set[String]) {
     def file(name: String): String = fileOf(name, sites)
     def show(e: OwnershipError): Diagnostic = diagnostic(e, sites)
   }
 
-  private def fileOf(name: String, sites: mutable.Map[String, Span]): String =
+  private[own] def fileOf(name: String, sites: mutable.Map[String, Span]): String =
     site(name, sites).fold("")(s => Path.of(s.file).toAbsolutePath.normalize().toString)
 
   private def analyze(path: Path, searchPaths: List[Path], options: Erasure.ExtractionOptions): Either[List[Diagnostic], Analysis] =
@@ -55,9 +55,9 @@ object OwnershipReport {
   }
 
   /** Whether other files can name a definition. */
-  private def exported(checked: ElabEnv)(name: String): Boolean = !LocalNames.isPrivate(name) && !checked.names.unexported(name)
+  private[own] def exported(checked: ElabEnv)(name: String): Boolean = !LocalNames.isPrivate(name) && !checked.names.unexported(name)
 
-  private def report(path: Path, a: Analysis): OwnershipReport = {
+  private[own] def report(path: Path, a: Analysis): OwnershipReport = {
     val here = path.toAbsolutePath.normalize().toString
     val (own, others) = a.check.run.partition(e => a.file(e.definition) == here)
     val missing = unwritten(a, _ == here)
@@ -68,14 +68,14 @@ object OwnershipReport {
       missing)
   }
 
-  private def definitions(d: TopDecl): List[TopDecl.DefDecl] = d match {
+  private[own] def definitions(d: TopDecl): List[TopDecl.DefDecl] = d match {
     case TopDecl.ModuleDecl(_, inner, _) => inner.flatMap(definitions)
     case TopDecl.MutualDecl(inner, _) => inner.flatMap(definitions)
     case f: TopDecl.DefDecl if !f.isProperty => List(f)
     case _ => Nil
   }
 
-  private def contracts(sources: List[TopDecl]): Map[(String, String), Passing] = (for {
+  private[own] def contracts(sources: List[TopDecl]): Map[(String, String), Passing] = (for {
     f <- sources.flatMap(definitions)
     p <- f.valueParams
     way <- p.passing
@@ -86,7 +86,7 @@ object OwnershipReport {
     case _ => Passing.Borrow
   })).toMap
 
-  private def unwritten(a: Analysis, in: String => Boolean): List[Diagnostic] = {
+  private[own] def unwritten(a: Analysis, in: String => Boolean): List[Diagnostic] = {
     val inferred = a.check.signatures.map(s => s.name -> s.params.toMap).toMap
     for {
       f <- a.sources.flatMap(definitions)
@@ -108,7 +108,7 @@ object OwnershipReport {
     analyze(path, searchPaths, options).flatMap(a =>
       a.check.code.left.map(_.map(a.show)).filterOrElse(_ => unwritten(a, _ => true).isEmpty, unwritten(a, _ => true)).map(Program(a.module, _, a.positions, a.sites.get, a.check, a.fast)))
 
-  private def collect(d: TopDecl, sites: mutable.Map[String, Span]): Unit = d match {
+  private[own] def collect(d: TopDecl, sites: mutable.Map[String, Span]): Unit = d match {
     case TopDecl.ModuleDecl(_, inner, _) => inner.foreach(collect(_, sites))
     case TopDecl.MutualDecl(inner, _) => inner.foreach(collect(_, sites))
     case TopDecl.MutualTypes(inner, _) => inner.foreach(collect(_, sites))
@@ -123,7 +123,7 @@ object OwnershipReport {
   private def site(name: String, sites: mutable.Map[String, Span]): Option[Span] =
     sites.get(name).orElse(sites.get(name.stripSuffix("_wf")))
 
-  private def diagnostic(e: OwnershipError, sites: mutable.Map[String, Span]): Diagnostic = {
+  private[own] def diagnostic(e: OwnershipError, sites: mutable.Map[String, Span]): Diagnostic = {
     val in = if (e.at.isEmpty) s" (in '${LocalNames.readable(e.definition.stripSuffix("_wf"))}')" else ""
     val whole = site(e.definition, sites).getOrElse(Span.synthetic)
     LocalNames.readable(Diagnostic(Diagnostic.Severity.Error, "E120", e.message + in,

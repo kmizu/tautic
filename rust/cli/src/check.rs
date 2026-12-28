@@ -60,7 +60,8 @@ pub fn with_checker<T: Send>(input: Input, f: impl FnOnce(&mut Elab) -> T + Send
     })
 }
 
-fn check(e: &mut Elab, input: Input) -> Result<(), Vec<Diagnostic>> {
+/// Checks the file of `input`.
+pub fn check(e: &mut Elab, input: Input) -> Result<(), Vec<Diagnostic>> {
     let read;
     let text = match input.text {
         Some(text) => text,

@@ -32,6 +32,7 @@ mod synth;
 mod watch;
 
 use args::Args;
+use backend::ownership::{self, Report};
 use check::{Facts, Input, Outcome, Policy, all_json, with_program};
 use diagnostic::Diagnostic;
 use packages::{Locked, Store, Wanted};
@@ -129,7 +130,8 @@ fn run(command: &str, args: &Args, stdlib: Option<&Path>) -> Exit {
         "serve-web" => serve_web(args, paths),
         "serve-machine" => serve_machine(args, paths),
         "studio" | "ui" => studio(args, paths),
-        "own" | "toolchain" => backend::missing(&format!("run 'tautic {command}'")).or_else(|m: String| fail(1, format!("Error: {m}"))),
+        "own" => own(args, paths),
+        "toolchain" => toolchain(args),
         other => {
             eprintln!("Unknown command '{other}'");
             usage();
@@ -771,6 +773,117 @@ fn compile(args: &Args, stdlib: Option<&Path>) -> Exit {
         say!("[COMPILED] backend={backend} output={shown} (properties={properties}, erasedProps={erased}, axiomFree={free})");
     }
     Ok(())
+}
+
+fn toolchain(args: &Args) -> Exit {
+    match &args.0.iter().map(|a| &**a).collect::<Vec<_>>()[..] {
+        ["install"] => {
+            let place = backend::toolchain::install(|line| say!("{line}")).or_else(|e| fail(1, format!("Error: {e}")))?;
+            say!("The toolchain is ready in {}", place.display());
+        }
+        ["remove"] => {
+            let found = backend::toolchain::remove().or_else(|e| fail(1, format!("Error: {e}")))?;
+            say!("{}", if found { "Removed the toolchain." } else { "No toolchain is installed." });
+        }
+        _ => return fail(2, "Usage: tautic toolchain install|remove"),
+    }
+    Ok(())
+}
+
+// Ownership.
+
+/// Writes `own` and the like before the parameters that `report` misses them for.
+fn mark_parameters(file: &Path, report: &Report) -> Exit {
+    let missing = report.errors.iter().filter(|d| d.code == "E121");
+    let place = |d: &Diagnostic| Some((d.at.start.offset as usize, d.hint.as_ref()?.strip_prefix("Write '")?.split('\'').next()?.to_owned()));
+    let mut places: Vec<(usize, String)> = missing.filter_map(place).collect();
+    if places.is_empty() {
+        return Ok(());
+    }
+    places.sort_by(|a, b| b.cmp(a));
+    places.dedup();
+    let text = config::read(file).or_else(|e| fail(1, format!("Error: {e}")))?;
+    let mut text: Vec<u16> = text.encode_utf16().collect();
+    for (at, marked) in places {
+        let name = marked.rsplit(' ').next().unwrap_or("").encode_utf16().count();
+        text.splice(at..at + name, marked.encode_utf16());
+    }
+    write(file, &String::from_utf16_lossy(&text))
+}
+
+fn own(args: &Args, paths: &[PathBuf]) -> Exit {
+    let (options, plain): (Vec<&String>, Vec<&String>) = args.0.iter().partition(|a| a.starts_with("--"));
+    if plain.is_empty() || options.iter().any(|o| !["--signatures", "--write", "--json"].contains(&o.as_str())) {
+        return fail(2, "Usage: tautic own <path...> [--signatures] [--write] [--json]");
+    }
+    if let Some(p) = plain.iter().find(|p| !Path::new(p).exists()) {
+        return fail(1, format!("Error: File not found: {p}"));
+    }
+    let roots: Vec<PathBuf> = plain.iter().map(PathBuf::from).collect();
+    let files = files::scan(&roots, Default::default()).or_else(|e| fail(1, format!("Error: {e}")))?;
+    let report = |f: &PathBuf| ownership::report(Input::new(f, paths));
+    if args.has("--write") {
+        for f in &files {
+            if let Ok(r) = report(f) {
+                mark_parameters(f, &r)?;
+            }
+        }
+    }
+    let results: Vec<_> = files.iter().map(|f| (f, report(f))).collect();
+    if args.has("--json") {
+        say!("{}", results.iter().map(|(f, r)| ownership_json(f, r)).collect::<Json>().pretty());
+    } else {
+        say_ownership(&results, args.has("--signatures"), paths);
+    }
+    let passed = |r: &Result<Report, _>| r.as_ref().is_ok_and(|r| r.errors.is_empty() && r.imported.is_empty());
+    if results.iter().all(|(_, r)| passed(r)) { Ok(()) } else { Err(1) }
+}
+
+fn ownership_json(file: &Path, result: &Result<Report, Vec<Diagnostic>>) -> Json {
+    let file = file.display().to_string();
+    let r = match result {
+        Err(errors) => return obj! { "file": file, "ok": false, "diagnostics": all_json(errors) },
+        Ok(r) => r,
+    };
+    let signature = |s: &ownership::Signature| {
+        let params = s.params.iter().map(|(n, way)| obj! { "name": n, "passing": way.word() });
+        obj! { "name": &s.name, "params": params.collect::<Json>() }
+    };
+    obj! {
+        "file": file,
+        "ok": r.errors.is_empty() && r.imported.is_empty(),
+        "diagnostics": all_json(&r.errors),
+        "importedErrors": r.imported.clone(),
+        "signatures": r.signatures.iter().map(signature).collect::<Json>(),
+    }
+}
+
+fn say_ownership(results: &[(&PathBuf, Result<Report, Vec<Diagnostic>>)], signatures: bool, paths: &[PathBuf]) {
+    let told = |errors: &[&Diagnostic]| errors.iter().map(|d| explained(d, paths)).collect::<Vec<_>>().join("\n");
+    let normal = tautic_syntax::modules::normal;
+    let (mut reported, mut count): (Vec<&Diagnostic>, usize) = (vec![], 0);
+    for (file, result) in results {
+        let r = match result {
+            // Files that import a broken file repeat its errors.
+            Err(errors) => {
+                let new: Vec<&Diagnostic> = errors.iter().filter(|d| !reported.contains(d)).collect();
+                eprint!("{}", told(&new));
+                reported.extend(new);
+                continue;
+            }
+            Ok(r) => r,
+        };
+        for s in r.signatures.iter().filter(|_| signatures) {
+            let params: Vec<String> = s.params.iter().map(|(n, way)| format!("{} {n}", way.word())).collect();
+            say!("def {}({})", s.name, params.join(", "));
+        }
+        eprint!("{}", told(&r.errors.iter().collect::<Vec<_>>()));
+        count += r.errors.len();
+        for i in r.imported.iter().filter(|i| !results.iter().any(|(f, _)| normal(f) == Path::new(i))) {
+            eprintln!("{} imports a file with ownership errors. Run: tautic own {i}", file.display());
+        }
+    }
+    say!("{} file(s) checked, {} error(s)", results.len(), reported.len() + count);
 }
 
 // Formatting.

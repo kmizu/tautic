@@ -13,7 +13,6 @@ use tautic_syntax::{Name, Session, sym};
 pub struct Signature {
     pub name: String,
     pub text: String,
-    pub property: bool,
 }
 
 pub struct Surface {
@@ -75,27 +74,27 @@ struct Read<'a> {
 impl Read<'_> {
     fn declared(&self, d: DeclId, out: &mut Vec<Signature>) {
         let span = d.span(self.tree);
-        let (name, property, until) = match self.tree[d] {
+        let (name, until) = match self.tree[d] {
             Decl::ModuleDecl { declarations, .. } | Decl::MutualDecl { declarations } | Decl::MutualTypes { declarations } => {
                 return self.tree.get(declarations).iter().for_each(|d| self.declared(*d, out));
             }
-            Decl::DefDecl { def } if !def.anonymous => (def.name, def.property, def.body.span(self.tree).start),
-            Decl::ValDecl { name, value, .. } => (name, false, value.span(self.tree).start),
-            Decl::EnumDecl { name, .. } => (name, false, span.end),
+            Decl::DefDecl { def } if !def.anonymous => (def.name, def.body.span(self.tree).start),
+            Decl::ValDecl { name, value, .. } => (name, value.span(self.tree).start),
+            Decl::EnumDecl { name, .. } => (name, span.end),
             Decl::CaseClassDecl { name, annotations, .. } => {
                 let is_trait = self.tree.get(annotations).iter().any(|m| m.name == sym::TRAIT);
                 // The span of a `case class` ends before its closing parenthesis.
                 let close = || self.text[span.end as usize - 1..].find(')').map_or(span.end, |i| span.end + i as u32);
-                (name, false, if is_trait { span.end } else { close() })
+                (name, if is_trait { span.end } else { close() })
             }
-            Decl::AxiomDecl { name, .. } => (name, true, span.end),
+            Decl::AxiomDecl { name, .. } => (name, span.end),
             _ => return,
         };
         let name = readable(self.session.names.get(name)).into_owned();
         let exports = &self.module.scanned.header.exports;
         if self.session.names.find(&name).is_some_and(|n| exports.contains_key(&n)) {
             let text = signature(&self.text[span.start as usize..until as usize]);
-            out.push(Signature { name, text, property });
+            out.push(Signature { name, text });
         }
     }
 }

@@ -1,5 +1,6 @@
 package tautic.own
 
+import scala.collection.immutable.VectorMap
 import scala.collection.mutable
 import tautic.extract.*
 import tautic.extract.ExtractedExpr.*
@@ -203,8 +204,8 @@ final class OwnershipCheck(module: ExtractedModule, fileOf: String => String = _
 
   private final class Body(d: ExtractedDefDecl) {
     private type Env = Map[String, Binding]
-    // None: this point cannot be reached.
-    private var moved: Option[Map[Place, Why]] = Some(Map.empty)
+    // None: this point cannot be reached. The map keeps its order, so that each run gives the same messages.
+    private var moved: Option[Map[Place, Why]] = Some(VectorMap.empty)
     private val file = fileOf(d.name)
     /** The innermost expression with a position around the one being checked. */
     private var current: Option[Span] = None

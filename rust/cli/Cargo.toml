@@ -14,9 +14,13 @@ path = "src/main.rs"
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 sha2 = "0.10"
 num-bigint = "0.5.1"
+tautic-backend = { path = "../backend" }
 tautic-elab = { path = "../elab" }
+tautic-erase = { path = "../erase" }
+tautic-extracted = { path = "../extracted" }
 tautic-kernel = { path = "../kernel" }
 tautic-runtime = { path = "../runtime" }
 tautic-syntax = { path = "../syntax" }
 tempfile = "3"
 tiny_http = { version = "0.12", default-features = false }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }

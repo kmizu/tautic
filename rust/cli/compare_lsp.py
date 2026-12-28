@@ -143,6 +143,16 @@ def f(n: Nat): BigInt = { natToBigInt(n) }
     "Unformatted.taut": "import Prelude.*\ndef  a( x:Bool ):Bool={x}\n\n\n\ndef b: Bool = {\ntrue\n}",
 }
 
+OWNERS = """object Owners {
+  import Prelude.*
+  import List.*
+  def label(name: String, times: BigInt): String = { "item: " ++ name }
+  def twice(name: String): Pair[String, String] = { Pair(name, name) }
+  def apply(f: BigInt => String, n: BigInt): String = { f(n) }
+  property same(name: String): twice(name) === Pair(name, name) = by { refl }
+}"""
+DOCUMENTS["Owners.taut"] = OWNERS
+
 # Documents whose text is not complete, with the cursor at `|`.
 CURSORS = """
 import |
@@ -218,6 +228,17 @@ def session(name, text, where):
                 yield f"textDocument/{method}", {"textDocument": {"uri": uri}, "position": pos(text, at)}
         return
     yield from questions(name, text, uri)
+    if name == "Owners.taut":
+        edits = [("++ name", "++ missing"), ("++ name }", "++\n name."), ('"item: " ++ name', "?todo"), ("Pair(name, name) }", "Pair(name, name.clone) }")]
+        doc = {"textDocument": {"uri": uri}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": 99, "character": 0}}}
+        for i, (old, new) in enumerate(edits):
+            yield "textDocument/didChange", {"textDocument": {"uri": uri, "version": i + 2}, "contentChanges": [{"text": text.replace(old, new)}]}
+            yield "textDocument/inlayHint", doc
+        yield "textDocument/didChange", {"textDocument": {"uri": uri, "version": 9}, "contentChanges": [{"text": text}]}
+        for settings in [{"diagnostics": "error", "hints": False}, {"diagnostics": "off", "hints": True}, {"diagnostics": "off"}, {"diagnostics": "warning"}, {}]:
+            yield "workspace/didChangeConfiguration", {"settings": {"tautic": {"ownership": settings}}}
+            yield "textDocument/inlayHint", doc
+            yield "textDocument/codeAction", doc
     if name == "Good.taut":
         lib = "file://" + os.path.join(where, "Lib.taut")
         for word, to in [("double", "twice"), ("size", "count"), ("here", "sum"), ("double", "size"), ("double", "def"), ("total", "all"), ("commutes", "swaps")]:
@@ -278,9 +299,6 @@ def run(program, name, text):
 
 
 def normal(method, answer):
-    # What a function does with its arguments waits for the check of ownership.
-    if method == "textDocument/inlayHint":
-        answer = [h for h in answer if "paddingRight" not in h]
     if method == "textDocument/completion":
         # The order of items with the same rank means nothing.
         lines = sorted({json.dumps(i, sort_keys=True, ensure_ascii=False) for i in answer["items"]})
@@ -298,7 +316,6 @@ def normal(method, answer):
     text = re.sub(r"\?\d+", "?", text)
     # One of several types that have this constructor.
     text = re.sub(r'"signature": "\w+\.Mk"', '"signature": "Mk"', text)
-    text = re.sub(r"\\n\\nArguments: [^\\\"]*", "", text)
     return text
 
 

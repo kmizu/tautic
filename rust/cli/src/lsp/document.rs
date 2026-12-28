@@ -4,8 +4,9 @@ use super::bench::{Bench, Opened, World};
 use super::completion::{Completion, Item, kind, listed, tactic_items, types};
 use super::definitions::Definitions;
 use super::findings::Findings;
-use super::info::{Info, Problem, fence};
+use super::info::{Info, Problem};
 use super::modules::{Headers, Modules};
+use super::ownership::{Ownership, inlays};
 use super::places::{Loc, offset, uri_of};
 use super::probe::{self, Cursor, Position};
 use super::templates::TEMPLATES;
@@ -14,6 +15,7 @@ use crate::diagnostic::Diagnostic;
 use crate::explain::{Words, comment_above, is_japanese};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use tautic_elab::context::EMPTY;
 use tautic_elab::json::Json;
 use tautic_elab::mistakes::definitions;
@@ -45,6 +47,10 @@ pub struct Doc {
     pub probe: Bench,
     /// Which replacements of holes work in this version.
     fills: HashMap<(Span, String), bool>,
+    /// How it uses its values, once something has asked. The inner value is None for a program that is not complete.
+    own: Option<Option<Rc<Ownership>>>,
+    /// The last complete version.
+    complete: Option<(String, Rc<Ownership>)>,
 }
 
 fn is_word(c: char) -> bool {
@@ -70,6 +76,8 @@ impl Doc {
             bench: Bench::default(),
             probe: Bench::default(),
             fills: HashMap::new(),
+            own: None,
+            complete: None,
         }
     }
 
@@ -77,6 +85,7 @@ impl Doc {
     pub fn check(&mut self, text: String, world: &World) -> Vec<Problem> {
         self.text = text;
         self.fills.clear();
+        self.own = None;
         self.checked = false;
         let opened = self.bench.open(Path::new(&self.file), &self.text, world);
         let e = self.bench.elab();
@@ -153,6 +162,47 @@ impl Doc {
         }
         self.fills.insert(key, works);
         works
+    }
+
+    /// How the document uses its run-time values. Nothing is computed until this is asked.
+    pub fn ownership(&mut self) -> Option<Rc<Ownership>> {
+        if !self.checked {
+            return None;
+        }
+        if self.own.is_none() {
+            self.own = Some(Ownership::of(self.bench.elab(), &self.definitions).map(Rc::new));
+        }
+        self.own.clone().flatten()
+    }
+
+    /// While the text has an error or a hole, the marks of the last complete version stay, so that lines do not jump
+    /// during typing.
+    pub fn passing_hints(&mut self, range: Option<&Json>) -> Vec<Json> {
+        if let Some(own) = self.ownership() {
+            self.complete = Some((self.text.clone(), own));
+        }
+        self.complete.as_ref().map_or(vec![], |(text, own)| inlays(own, text, &self.text, range))
+    }
+
+    /// A place for a `.clone` of `name` that leaves fewer errors than `count`. The nearest one before the error at
+    /// `from` comes first.
+    pub fn clone_place(&mut self, name: &str, from: u32, count: usize, world: &World) -> Option<u32> {
+        let (before, after): (Vec<Span>, Vec<Span>) =
+            self.definitions.uses_around(name, from).into_iter().partition(|s| s.start < from);
+        let places = after.into_iter().take(1).chain(before.into_iter().rev()).map(|s| s.end as usize);
+        let places: Vec<usize> = places.filter(|at| !self.text[*at..].starts_with(".clone")).take(8).collect();
+        let fewer = |at: &usize| {
+            let source = format!("{}.clone{}", &self.text[..*at], &self.text[*at..]);
+            let opened = self.probe.open(Path::new(&self.file), &source, world);
+            if !opened.is_whole() {
+                return false;
+            }
+            let e = self.probe.elab();
+            let definitions = opened.definitions(e, &self.file, &source, false);
+            let Opened { module: Ok(module), tree, problems, .. } = opened else { return false };
+            e.check_read(module, tree, problems).is_ok() && Ownership::of(e, &definitions).is_some_and(|o| o.errors.len() < count)
+        };
+        places.into_iter().find(fewer).map(|at| at as u32)
     }
 
     /// The definitions of the start of a document, for the signature of a call that is not complete.
@@ -242,6 +292,7 @@ impl Doc {
         let word = word_at(&self.text, line, col)?.to_owned();
         let global = self.definitions.global_at(line, col).map_or_else(|| self.definitions.global(&word), str::to_owned);
         let comment = self.comment_of(&global, world).map_or(String::new(), |c| format!("\n\n{c}"));
+        let passing = self.ownership().and_then(|o| o.describe(&readable(&word))).map_or(String::new(), |t| format!("\n\n{t}"));
         let e = self.bench.elab();
         let name = e.k.names.find(&global)?;
         if let Some(d) = e.def(name) {
@@ -251,7 +302,7 @@ impl Doc {
             let ty = e.show(d.ty, EMPTY);
             let code = format!("{kind} {} : {}", readable(&word), readable(&ty));
             let words = if d.property { self.explained(name, findings) } else { String::new() };
-            return Some(format!("{words}```tautic\n{code}\n```\n*Kernel-verified ({axioms})*{comment}"));
+            return Some(format!("{words}```tautic\n{code}\n```\n*Kernel-verified ({axioms})*{passing}{comment}"));
         }
         let d = e.inductive(name)?.clone();
         let ctors: Vec<String> = d.ctors.iter().map(|c| e.text(c.name).to_owned()).collect();
@@ -375,9 +426,4 @@ fn word_at(text: &str, line: u32, col: u32) -> Option<&str> {
 
 pub fn path_uri(file: &str) -> String {
     uri_of(Path::new(file))
-}
-
-/// Text for a proof view that has no goals.
-pub fn code(text: &str) -> String {
-    fence(text)
 }

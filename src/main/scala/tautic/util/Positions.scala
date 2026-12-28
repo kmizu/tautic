@@ -17,5 +17,12 @@ final class Positions {
       spans.put(node, Span.synthetic)
   }
 
+  /** The same positions in a table of its own. */
+  private[tautic] def snapshot: Positions = {
+    val result = new Positions
+    result.spans.putAll(spans)
+    result
+  }
+
   def copy(from: AnyRef, to: AnyRef): Unit = if (from ne to) apply(from).foreach(spans.putIfAbsent(to, _))
 }

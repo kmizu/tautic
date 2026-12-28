@@ -9,6 +9,10 @@ Tautic's compiler is being rewritten in Rust, one part after the other. The comp
   language server (`lsp`), the MCP server (`mcp`), runs programs (`run`) and their scenarios (`test`),
   and has the sessions for tools and people (`serve`, `repl`, `synth`, `watch`) and the web pages (`serve-web`, `serve-machine`, `studio`).
 - `runtime` is the C runtime of native programs, for programs that `run` starts. Building it needs a C compiler, and on Windows clang.
+- `extracted` has the types for a program without its proofs. `erase` makes it, and `backend` reads it.
+- `erase` leaves out proofs and types, like `src/main/scala/tautic/extract`.
+- `backend` checks the ownership of values, like `src/main/scala/tautic/own`, and writes LLVM IR and WebAssembly, like
+  `src/main/scala/tautic/backend`.
 
 ## Layout
 
@@ -129,3 +133,31 @@ cargo run --release --manifest-path rust/Cargo.toml --bin tautic-elab -- --goals
 ```
 
 The number is how many random goals to make.
+
+## Comparing erasure with the one in Scala
+
+`tautic-erase` checks the programs in a trace of `BackendExport` (see below) from their sources, erases them, and
+compares every type and definition with the trace. It also compares what the backend has to know besides the code: the
+places of declarations, the ways in which parameters are passed, and which definitions other files can name. The names of
+variables have to be the same, too. Terms do not have places yet, so the places in expressions are not compared.
+
+```bash
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-erase -- target/backend-traces/*.trace
+```
+
+## Comparing the ownership check and the output
+
+The Scala side writes each program without its proofs, and then copies of it with one to three wrong definitions. For
+each it writes the errors, how definitions take their arguments, and hashes of the LLVM IR and the WebAssembly module.
+The Rust side has to make the same text and the same bytes, also for debug builds and for `narrow`, in which almost
+every number counts as large.
+
+```bash
+sbt "Test/runMain tautic.own.BackendExport target/backend-traces/stdlib.trace 6 $(echo stdlib/*.taut)"
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-backend -- --times target/backend-traces/*.trace
+```
+
+To see a difference, set `TAUTIC_TEXTS=DIR` for `BackendExport` and give `--texts DIR` to `tautic-backend`. The files in
+both directories have the same names.
+
+One difference is intended: where the Scala compiler fails without a message for the user, the Rust compiler may say why.

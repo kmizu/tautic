@@ -49,6 +49,27 @@ property wrong(x: BigInt): (x < 5z) === true = by { ?wrong }
 property open(x: BigInt, y: BigInt, h: x * x === y * y): (x === y) || (x === 0z - y) = by { ?open }
 """
 
+OWNERS = """object Owners {
+  import Prelude.*
+  import List.*
+  def label(name: String, times: BigInt): String = { "item: " ++ name }
+  def twice(name: String): Pair[String, String] = { Pair(name, name) }
+  def apply(f: BigInt => String, n: BigInt): String = { f(n) }
+  property same(name: String): twice(name) === Pair(name, name) = by { refl }
+}"""
+
+# Runs a program for browsers.
+DRIVER = """import { load, runIO } from "./WASM";
+import fs from "node:fs";
+const app = await load(fs.readFileSync("./WASM".replace(".mjs", ".wasm")));
+const lines = fs.readFileSync(0, "utf8").split("\\n");
+await runIO(app.main(), {
+  args: ["a", "b"], newline: "\\n", readLine: () => lines.shift() ?? "", write: text => process.stdout.write(text),
+  readFile(path) { try { return fs.readFileSync(path, "utf8"); } catch { return null; } },
+  writeFile(path, text) { try { fs.writeFileSync(path, text); return true; } catch { return false; } },
+});
+"""
+
 FILES = {
     "Good.taut": "import Prelude.*\nimport List.*\n\n/** Twice. */\nexport def twice(\n  x: BigInt\n): BigInt = { x + x }\nexport case class Point(x: BigInt, y: BigInt)\nexport enum Color {\n  case Red\n  case Mix(a: Color, b: Color)\n}\nval origin: Point = { Point(0z, 0z) }\npartial def loop(x: BigInt): BigInt = { loop(x) }\n#eval twice(4z)\n#check twice\n#print twice\n#print Color\n#axioms twice\n",
     "Two.taut": "import Prelude.*\ndef a: BigInt = { true }\ndef b: Bool = { missing }\ndef c: BigInt = { later }\ndef later: BigInt = { 1z }\n",
@@ -94,6 +115,16 @@ def main: AppIO[Unit] = {
   }
 }
 """,
+    "Owners.taut": OWNERS,
+    "Public.taut": """import Prelude.*
+import List.*
+export def pair(own a: String, b: String): Pair[String, String] = { Pair(a, b) }
+export def 長(名: String, f: String => String): String = { f("é😀" ++ 名) }
+export def keep(xs: List[String], x: String): List[String] = { List.Cons(x, xs) }
+""",
+    "Uses.taut": "import Prelude.*\nimport Owners.*\ndef x: BigInt = { 1z }\n",
+    "app/tautic.toml": "[project]\nname = \"app\"\n",
+    "app/src/Main.taut": "import Prelude.*\nimport AppIO.*\nexport def main: AppIO[Unit] = { printLine(\"built\") }\n",
     "Talk.test.json": json.dumps([
         {"name": "good", "stdout": "hi\nend\n", "expectFiles": {"r": "2"}},
         {"name": "bad", "stdout": "ho\n", "stderr": "x", "exitCode": 3, "files": {"q": "1"}, "expectFiles": {"r": "3"},
@@ -144,13 +175,18 @@ COMMANDS = [
     *[f"test {t}{json}" for json in ["", " --json"] for t in ["", "Good.taut", "Talk.taut", "Talk.taut --total", "examples/StockCheck.taut", "examples/sales-server"]],
     "test --help", "test --wrong", "test Talk.taut --strict",
     "compile --backend jar", "compile --backend jar --json", "compile --out", "compile --fast", "compile nowhere.taut", "compile empty", "compile empty --json", "compile a b",
+    "own", "own --wrong Good.taut", "own nowhere", *[f"own {f}.taut{o}" for f in ["Owners", "Public", "Uses", "Good", "Two", "Holes", "Axiom"] for o in ["", " --json"]],
+    "own Owners.taut Uses.taut Two.taut Bad.taut", "own Good.taut --signatures", "own Public.taut --signatures", "own Public.taut --write", "own Public.taut --write --json",
+    "own examples --signatures", "own examples --json", "own stdlib --signatures", "own project",
+    "toolchain", "toolchain wrong", "toolchain install now", "toolchain remove",
+    "compile Talk.taut", "compile Talk.taut --json --dev", "compile Talk.taut -o out/talk --debug", "compile Talk.taut --backend wasm -o out/talk",
+    "compile Talk.taut --backend wasm --json", "compile Talk.taut --backend wasm --dev", "compile Talk.taut --backend wasm --debug", "compile Talk.taut --strict --total",
+    "compile Good.taut", "compile Two.taut", "compile Two.taut --json", "compile Owners.taut", "compile Owners.taut --json", "compile Owners.taut --backend wasm", "compile Public.taut",
+    "compile Axiom.taut --strict", "compile Holes.taut", "compile app", "compile app --json", "compile project", "compile --backend LLVM app -o x.y", "build app", "build app --json",
+    *[f"compile {f}{b}" for b in ["", " --backend wasm"] for f in [
+        "examples/VerifiedPayroll.taut", "examples/VerifiedQuota.taut", "examples/ParallelEffects.taut", "examples/SalesReport.taut",
+        "src/test/resources/BackendParity.taut", "src/test/resources/HostRequests.taut", "src/test/resources/Patterns.taut", "src/test/resources/Floats.taut"]],
 ]
-
-
-# What the Rust version cannot answer yet, by the part that is missing.
-WAITING = {
-    "native programs": ["doctor", "doctor --json", "doctor --stdlib nowhere"],
-}
 
 
 def normal(text):
@@ -179,20 +215,38 @@ def run(program, command, where):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="") as f:
             f.write(text)
-    for name in ["stdlib", "examples"]:
+    for name in ["stdlib", "examples", "src"]:
         os.symlink(f"{ROOT}/{name}", f"{where}/{name}")
     before = {name for name in FILES}
     done = subprocess.run([*program, *command.split()], cwd=where, env=env, capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
-    files = []
+    files, programs = [], []
     for base, dirs, names in os.walk(where):
         for name in sorted(names):
             path = os.path.relpath(os.path.join(base, name), where)
             # The Scala version keeps the headers of modules there.
             if not path.startswith("target/") and "/target/interfaces" not in path:
-                with open(os.path.join(where, path), encoding="utf-8") as f:
-                    text = f.read()
+                with open(os.path.join(where, path), "rb") as f:
+                    data = f.read()
+                if data.startswith((b"\x7fELF", b"\0asm")):
+                    programs.append(path)
+                    continue
+                text = data.decode()
+                if path.endswith(".ll"):
+                    # Another order of the parts. What the program does is compared below.
+                    text = ""
                 if path not in before or text != FILES[path]:
                     files.append(f"--- file {path}\n{text}")
+    # Compiled programs run, since their bytes can differ.
+    for path in sorted(programs):
+        command = [os.path.join(where, path), "a", "b"]
+        if path.endswith(".wasm"):
+            driver = os.path.join(where, os.path.dirname(path), "driver.mjs")
+            with open(driver, "w", encoding="utf-8") as f:
+                f.write(DRIVER.replace("WASM", os.path.basename(path).replace(".wasm", ".mjs")))
+            command = ["node", os.path.basename(driver)]
+        ran = subprocess.run(command, cwd=os.path.join(where, os.path.dirname(path)), env=env, capture_output=True, input=b"one\ntwo\n", timeout=60)
+        errors = ran.stderr.decode() if ran.returncode == 0 else ran.stderr.decode()[:300]
+        files.append(f"--- program {path}: exit {ran.returncode}\n{ran.stdout.decode()}--- its errors\n{errors}")
     text = f"--- exit {done.returncode}\n--- output\n{done.stdout.decode()}--- errors\n{done.stderr.decode()}{''.join(sorted(files))}"
     return text.replace(where, "<dir>").replace(ROOT, "<root>").replace("\r\n", "\n")
 
@@ -234,19 +288,14 @@ def main():
     VERSION = version()
     os.makedirs(CACHE, exist_ok=True)
     commands = [c for c in COMMANDS if not sys.argv[1:] or any(word in c for word in sys.argv[1:])]
-    waiting = {c: part for part, all in WAITING.items() for c in all}
     different = 0
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         for command, (scala, rust) in pool.map(compare, commands):
-            if command in waiting:
-                if scala == rust:
-                    different += 1
-                    print(f"===== tautic {command}: the same now. Take it out of WAITING.")
-            elif scala != rust:
+            if scala != rust:
                 different += 1
                 print(f"===== tautic {command}")
                 print("\n".join(list(difflib.unified_diff(scala.split("\n"), rust.split("\n"), "Scala", "Rust", lineterm="", n=1))[:40]))
-    print(f"{len(commands)} commands, {different} with differences, {len(waiting)} waiting for other parts")
+    print(f"{len(commands)} commands, {different} with differences")
     sys.exit(different > 0)
 
 

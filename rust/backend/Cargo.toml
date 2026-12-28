@@ -1,0 +1,12 @@
+[package]
+name = "tautic-backend"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[dependencies]
+num-bigint = "0.5.1"
+tautic-extracted = { path = "../extracted" }
+tautic-kernel = { path = "../kernel" }
+tautic-syntax = { path = "../syntax" }

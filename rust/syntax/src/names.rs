@@ -184,6 +184,14 @@ pub fn owned(name: &str) -> String {
     format!("{name}{OWN}")
 }
 
+/// These names in source spelling, in order. One that the library also declares says that it is the project's.
+pub fn shown<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut all: Vec<String> = names.into_iter().map(|n| readable(&n.replace(OWN, " (of this project)")).into_owned()).collect();
+    all.sort();
+    all.dedup();
+    all
+}
+
 /// Whether no source text spells the name.
 pub fn is_local(name: &str) -> bool {
     name.contains(HIDDEN) || name.contains(PACKAGED)
