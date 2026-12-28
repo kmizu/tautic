@@ -62,6 +62,7 @@ pub struct Cell {
 }
 
 const NONE: u32 = u32::MAX;
+const RECENT: usize = 1 << 12;
 /// How many steps one judgment may take.
 const STEPS: u32 = 2_000_000;
 /// How many values one question may use. They take 16 bytes each.
@@ -82,6 +83,8 @@ pub struct Heap {
     closed: Vec<(u32, Val)>,
     pub types: Vec<(u32, Val)>,
     question: u32,
+    /// Terms that were delayed lately: the question, the term, its scope and the value. Terms share many parts.
+    recent: Vec<[u32; 4]>,
     /// The normal forms of values that have parts, by value number, each with the depth for which it holds.
     quoted: Vec<(u32, Term)>,
     /// The version of the declarations for which the values hold.
@@ -109,6 +112,7 @@ impl Heap {
             types: vec![],
             quoted: vec![],
             question: 0,
+            recent: vec![[0; 4]; RECENT],
             version: 0,
             steps: STEPS,
             stack_end,
@@ -308,7 +312,15 @@ impl Kernel {
             self.heap.closed[t.0 as usize] = (self.heap.question, v);
             return v;
         }
-        self.heap.put(V::Delayed, 0, t.0, scope, 0)
+        let slot = (t.0.wrapping_mul(0x9E37_79B1) >> 7).wrapping_add(scope) as usize % RECENT;
+        if let [question, from, within, v] = self.heap.recent[slot]
+            && (question, from, within) == (self.heap.question, t.0, scope)
+        {
+            return Val(v);
+        }
+        let v = self.heap.put(V::Delayed, 0, t.0, scope, 0);
+        self.heap.recent[slot] = [self.heap.question, t.0, scope, v.0];
+        v
     }
 
     /// The computed value for `v`, and its cell.

@@ -252,7 +252,13 @@ pub struct Terms {
     table: Vec<u32>,
     bigs: Vec<BigInt>,
     big_ids: HashMap<BigInt, u32>,
+    /// How often [`Terms::map_vars`] was called.
+    maps: u32,
+    /// Recent results of it: the call, the term, the binders around it and the new term. Terms share many parts.
+    mapped: Vec<[u32; 4]>,
 }
+
+const MAPPED: usize = 1 << 12;
 
 impl Terms {
     #[inline]
@@ -728,23 +734,47 @@ impl Terms {
         }
     }
 
-    /// Replace each variable that is free in `t`. `f` gets its index from the outside of `t` and the number of binders in between.
+    /// Replace each variable that is free in `t`. `f` gets its index from the outside of `t` and the number of binders in
+    /// between, and gives the same for the same.
     pub fn map_vars(&mut self, t: Term, under: u32, f: &mut dyn FnMut(&mut Terms, u32, u32) -> Term) -> Term {
         if self.loose(t) <= under {
             return t;
         }
+        self.maps += 1;
+        self.mapped.resize(MAPPED, [0; 4]);
+        self.map_part(self.maps, t, under, f)
+    }
+
+    fn map_part(&mut self, map: u32, t: Term, under: u32, f: &mut dyn FnMut(&mut Terms, u32, u32) -> Term) -> Term {
+        if self.loose(t) <= under {
+            return t;
+        }
         let n = self.node(t);
+        if n.tag == Tag::Var {
+            return f(self, n.a - under, under);
+        }
+        let slot = (t.0.wrapping_mul(0x9E37_79B1) >> 7).wrapping_add(under) as usize % MAPPED;
+        if let [m, from, binders, result] = self.mapped[slot]
+            && (m, from, binders) == (map, t.0, under)
+        {
+            return Term(result);
+        }
+        let result = self.map_parts(map, n, under, f);
+        self.mapped[slot] = [map, t.0, under, result.0];
+        result
+    }
+
+    fn map_parts(&mut self, map: u32, n: Node, under: u32, f: &mut dyn FnMut(&mut Terms, u32, u32) -> Term) -> Term {
         match n.tag {
-            Tag::Var => f(self, n.a - under, under),
             Tag::Pi | Tag::Lam | Tag::App => {
-                let a = self.map_vars(Term(n.a), under, f);
-                let b = self.map_vars(Term(n.b), under + (n.tag != Tag::App) as u32, f);
+                let a = self.map_part(map, Term(n.a), under, f);
+                let b = self.map_part(map, Term(n.b), under + (n.tag != Tag::App) as u32, f);
                 self.intern(Node { a: a.0, b: b.0, ..n })
             }
             _ => {
                 let mut parts = vec![];
                 self.for_children(n, |t, binders| parts.push((t, binders)));
-                let parts: Vec<Term> = parts.into_iter().map(|(t, binders)| self.map_vars(t, under + binders, f)).collect();
+                let parts: Vec<Term> = parts.into_iter().map(|(t, binders)| self.map_part(map, t, under + binders, f)).collect();
                 self.rebuild(n, &parts)
             }
         }
