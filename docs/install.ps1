@@ -56,7 +56,7 @@
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $staging)
     $unpacked = Join-Path $staging "tautic-$version"
     # Releases up to 0.1.12 contain Java. It only uses its cached classes if the JAR files have the original time.
-    Get-ChildItem (Join-Path $unpacked 'lib\*.jar') |
+    Get-ChildItem (Join-Path $unpacked 'lib\*.jar') -ErrorAction SilentlyContinue |
       ForEach-Object { $_.LastWriteTimeUtc = [DateTime]::new(2000, 1, 1, 0, 0, 0, [DateTimeKind]::Utc) }
     $program = if (Test-Path (Join-Path $unpacked 'bin\tautic.exe')) { 'tautic.exe' } else { 'tautic.cmd' }
     [void](& (Join-Path $unpacked "bin\$program") version)
