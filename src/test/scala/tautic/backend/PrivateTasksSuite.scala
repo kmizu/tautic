@@ -37,7 +37,7 @@ class PrivateTasksSuite extends FunSuite {
           assert(address != null, "the server did not start")
           // The certificate names localhost.
           val base = address.replace("127.0.0.1", "localhost")
-          val client = (if (arguments.isEmpty) HttpClient.newBuilder() else HttpClient.newBuilder().sslContext(trusting(dir))).build()
+          val client = (if (arguments.length < 2) HttpClient.newBuilder() else HttpClient.newBuilder().sslContext(trusting(dir))).build()
           body { (path, cookie, form) =>
             val request = HttpRequest.newBuilder(URI.create(base + path)).timeout(java.time.Duration.ofMinutes(1))
             if (cookie.nonEmpty) request.header("Cookie", cookie)
@@ -85,6 +85,9 @@ class PrivateTasksSuite extends FunSuite {
         assert(send("", ann, "").body.contains("<h2>Sign in</h2>"))
       }
       finally tls.close()
+
+      // Behind a proxy with https, the program itself uses http.
+      serving("proxy") { send => assert(cookie(send("sign-in", "", "name=ann&password=correct+horse")).endsWith("; Secure")) }
     } finally {
       val files = Files.walk(dir)
       try files.sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.deleteIfExists(p)) finally files.close()

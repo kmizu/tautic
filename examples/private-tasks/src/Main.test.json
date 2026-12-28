@@ -97,5 +97,25 @@
     "stdout": "",
     "stderr": "tasks.db: unable to open database file\n",
     "exitCode": 1
+  },
+  {
+    "name": "counts tries for each address behind a proxy",
+    "args": ["tasks.db", "8000", "proxy"],
+    "databases": {"tasks.db": "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL);CREATE TABLE sessions (token TEXT PRIMARY KEY, user INTEGER NOT NULL REFERENCES users (id), ends INTEGER NOT NULL);INSERT INTO users VALUES (1, 'Ann', 'pbkdf2-sha256$1000$AAECAwQFBgcICQoLDA0ODw$yRTMTwbMbo9G0VfjobWqerzuuxe7BETNTErBbKKumGQ');"},
+    "requests": [
+      {"path": "/sign-in", "headers": {"X-Forwarded-For": "203.0.113.0, 192.0.2.7"}, "body": "name=Ann&password=wrong", "status": 401},
+      {"path": "/sign-in", "headers": {"X-Forwarded-For": "203.0.113.1, 192.0.2.7"}, "body": "name=Ann&password=wrong", "status": 401},
+      {"path": "/sign-in", "headers": {"X-Forwarded-For": "203.0.113.2, 192.0.2.7"}, "body": "name=Ann&password=wrong", "status": 401},
+      {"path": "/sign-in", "headers": {"X-Forwarded-For": "203.0.113.3, 192.0.2.7"}, "body": "name=Ann&password=wrong", "status": 401},
+      {"path": "/sign-in", "headers": {"X-Forwarded-For": "203.0.113.4, 192.0.2.7"}, "body": "name=Ann&password=wrong", "status": 401},
+      {"path": "/sign-in", "headers": {"X-Forwarded-For": "203.0.113.5, 192.0.2.7"}, "body": "name=Ann&password=wrong", "status": 401},
+      {"path": "/sign-in", "headers": {"X-Forwarded-For": "203.0.113.6, 192.0.2.7"}, "body": "name=Ann&password=wrong", "status": 401},
+      {"path": "/sign-in", "headers": {"X-Forwarded-For": "203.0.113.7, 192.0.2.7"}, "body": "name=Ann&password=wrong", "status": 401},
+      {"path": "/sign-in", "headers": {"X-Forwarded-For": "203.0.113.8, 192.0.2.7"}, "body": "name=Ann&password=wrong", "status": 401},
+      {"path": "/sign-in", "headers": {"X-Forwarded-For": "203.0.113.9, 192.0.2.7"}, "body": "name=Ann&password=wrong", "status": 401},
+      {"path": "/sign-in", "headers": {"X-Forwarded-For": "203.0.113.99, 192.0.2.7"}, "body": "name=Ann&password=wrong", "status": 429},
+      {"path": "/sign-in", "headers": {"X-Forwarded-For": "192.0.2.7, 192.0.2.8"}, "body": "name=Ann&password=correct+horse", "status": 303}
+    ],
+    "stdout": "http://127.0.0.1:8000/\n"
   }
 ]

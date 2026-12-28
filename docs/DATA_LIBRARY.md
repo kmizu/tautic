@@ -70,6 +70,7 @@ Import only what you need, for example `import Calendar.*`.
 | [HttpClient](../stdlib/HttpClient.taut) | `httpGet`, `httpPost`, `httpSend`, `httpSendAll`, `httpSendEach`, `httpPool`, `httpUse`, `httpPoolClose`, `httpStatus` | [Requests](#http-servers-and-clients) to a server |
 | [HttpRedirect](../stdlib/HttpRedirect.taut) | `resolveUrl`, `urlText`, `httpNext` | Where a redirect leads, and the request after it |
 | [Cookies](../stdlib/Cookies.taut) | `cookieOf`, `setCookie`, `dropCookie`, `isForged` | Cookies, and requests from pages of other sites. See [Users and sessions](#users-and-sessions). |
+| [Proxy](../stdlib/Proxy.taut) | `clientAddress` | The address of a client behind reverse proxies. See [Users and sessions](#users-and-sessions) |
 | [Passwords](../stdlib/Passwords.taut) | `newPassword`, `passwordCheck`, `newWork`, `checkWork`, `workPart`, `newToken` | Stores and checks [passwords](#users-and-sessions) |
 | [Postgres](../stdlib/Postgres.taut) | `dbOpen`, `dbConfigOf`, `dbQuery`, `dbRun`, `dbRunMany`, `dbTransaction`, `dbClose` | A client for [PostgreSQL](#postgresql) |
 | [Sqlite](../stdlib/Sqlite.taut) | `sqliteOpen`, `sqliteQuery`, `sqliteRun`, `sqliteRunMany`, `sqliteTransaction`, `sqliteClose` | A database in a file with [SQLite](#sqlite) |
@@ -323,6 +324,7 @@ def signIn(own name: String, own password: String, own record: Option[String]): 
 - `newToken` gives 43 characters that nobody can guess. Store only their `sha256Text`, so that a copy of the database does not open any session.
 - `setCookie(name, value, seconds, secure)` gives a header with `HttpOnly` and `SameSite=Lax`. Pass true for `secure` if the server uses `https`. `cookieOf(call.message.head, "session")` reads the cookie, and `dropCookie` removes it.
 - `isForged(call.message.head)` is true if a page of another site made the browser send a request that can change something. Answer 403 then. It looks at the headers `Sec-Fetch-Site` and `Origin`. GET requests always pass, so they must not change anything.
+- Behind a reverse proxy, `call.peer` is the address of the proxy for everybody. `clientAddress(proxies, call.message.head, call.peer)` from `Proxy` gives the address of the client from `X-Forwarded-For`, where `proxies` is the number of your own proxies in front. Clients can send this header too, so entries before those of your proxies are ignored, and `forgedEntriesDoNotMatter` proves that they do not change the result. Make sure that nobody can reach the server without passing the proxies. With `https` at the proxy, pass true for `secure`.
 
 The functions of [Web](../stdlib/Web.taut) escape the values of attributes, titles and the labels of buttons. `safeText`, `safeP`, `safeH1` and `safeLi` escape a text, but `Html.Text`, `p`, `h1` and `li` do not.
 
