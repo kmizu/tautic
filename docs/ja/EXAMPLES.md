@@ -7,7 +7,7 @@ tautic run examples/BeginnerTour.taut --strict
 tautic check examples/VerifiedSort.taut --strict
 ```
 
-`run` には `main` が必要です。定義と証明だけのファイルには `check` を使います。[Playground](https://kmizu.github.io/tautic/playground/) では、ブラウザでサンプルを開けます。
+`run` には `main` が必要です。定義と証明だけのファイルには `check` を使います。[Playground](https://tautic-lang.github.io/tautic/playground/) では、ブラウザでサンプルを開けます。
 
 ## 最初の一歩
 

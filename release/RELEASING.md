@@ -1,6 +1,6 @@
 # Tautic のリリース
 
-[Release Tautic](https://github.com/kmizu/tautic/actions/workflows/release.yml) は GitHub に push したタグを使う。通常版は `vX.Y.Z`、プレリリースは `vX.Y.Z-rc.1` など。バージョン部分はタグから読み取り、sbt、CLI 配布物、VSIX、Zed のマニフェストに適用する。
+[Release Tautic](https://github.com/tautic-lang/tautic/actions/workflows/release.yml) は GitHub に push したタグを使う。通常版は `vX.Y.Z`、プレリリースは `vX.Y.Z-rc.1` など。バージョン部分はタグから読み取り、sbt、CLI 配布物、VSIX、Zed のマニフェストに適用する。
 
 ## 公開前に試す
 
@@ -32,7 +32,7 @@ git push origin v0.1.1
 
 - `docs/install.sh` と `docs/install.ps1` は GitHub Pages で配信し、GitHub の最新リリースを入れる。プレリリースは対象外。Java 入りの配布物がない v0.1.8 以前は入れられない。
 - Scoop は、リリースの `tautic.json` の URL をそのまま指定できる。
-- Homebrew は、公開リポジトリ `kmizu/homebrew-tautic` を作り、リリースの `tautic.rb` を `Formula/tautic.rb` に置くと、`brew install kmizu/tautic/tautic` で入れられる。版を上げるたびに置き換える。
+- Homebrew は、公開リポジトリ `tautic-lang/homebrew-tautic` を作り、リリースの `tautic.rb` を `Formula/tautic.rb` に置くと、`brew install tautic-lang/tautic/tautic` で入れられる。版を上げるたびに置き換える。
 
 ## VS Code Marketplace
 

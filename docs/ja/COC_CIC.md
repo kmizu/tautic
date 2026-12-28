@@ -292,7 +292,7 @@ enum Subset[Domain: Type, Predicate: Domain => Prop]: Type {
 
 ### 2.5 純粋型システム（PTS）と宇宙の規則 `piSort`
 
-`Pi(x: A, B)` 自身の型（どの宇宙に属するか）は、`A : s1` と `B : s2` の 2 つのソート（`Prop` または `Type(i)`）から一意に決まります。Tautic の [Term.scala](https://github.com/kmizu/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala) では、この規則は文字通り次の **3 行** だけです。
+`Pi(x: A, B)` 自身の型（どの宇宙に属するか）は、`A : s1` と `B : s2` の 2 つのソート（`Prop` または `Type(i)`）から一意に決まります。Tautic の [Term.scala](https://github.com/tautic-lang/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala) では、この規則は文字通り次の **3 行** だけです。
 
 ```scala
 def piSort(codSort: Sort): Sort = (this, codSort) match {
@@ -501,7 +501,7 @@ def add(left: BigUInt, right: BigUInt): BigUInt = {
 
 ### 4.3 NbE（Normalization by Evaluation）の仕組み（`NbE.scala`）
 
-「どうやってカーネルは `A ≡ B` を高速かつ確実に判定しているのか？」その実装が [NbE.scala](https://github.com/kmizu/tautic/blob/main/kernel/src/main/scala/tautic/kernel/NbE.scala) の **NbE（評価による正規化）** です。
+「どうやってカーネルは `A ≡ B` を高速かつ確実に判定しているのか？」その実装が [NbE.scala](https://github.com/tautic-lang/tautic/blob/main/kernel/src/main/scala/tautic/kernel/NbE.scala) の **NbE（評価による正規化）** です。
 
 単純な構文木書き換え（代入を繰り返す方法）は遅くバグを生みやすいため、現代のカーネル（Lean / Agda / Tautic）では 2 段階で正規化を行います。
 
@@ -525,7 +525,7 @@ def add(left: BigUInt, right: BigUInt): BigUInt = {
 
 ## 第 5 部：カーネルの全貌 — たった 12 種類の `Term` と型検査規則
 
-Tautic のカーネルが扱うコア言語の AST は [Term.scala](https://github.com/kmizu/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala) にすべて収まっています。複雑な表面構文（`do { ... }`、`calc { ... }`、`case class`、`if`、ネストしたパターンマッチ、`termination_by`、全タクティク）は、すべて最終的にこの **12 種類の `Term`** へコンパイルされます。
+Tautic のカーネルが扱うコア言語の AST は [Term.scala](https://github.com/tautic-lang/tautic/blob/main/kernel/src/main/scala/tautic/kernel/Term.scala) にすべて収まっています。複雑な表面構文（`do { ... }`、`calc { ... }`、`case class`、`if`、ネストしたパターンマッチ、`termination_by`、全タクティク）は、すべて最終的にこの **12 種類の `Term`** へコンパイルされます。
 
 ```scala
 enum Term {
@@ -567,7 +567,7 @@ enum Term {
 
 ### 5.3 コア型検査規則一覧（`TypeChecker.scala`）
 
-[TypeChecker.scala](https://github.com/kmizu/tautic/blob/main/kernel/src/main/scala/tautic/kernel/TypeChecker.scala) が実装している核となる規則は次の通りです。
+[TypeChecker.scala](https://github.com/tautic-lang/tautic/blob/main/kernel/src/main/scala/tautic/kernel/TypeChecker.scala) が実装している核となる規則は次の通りです。
 
 ```text
   [Sort]   ----------------------           ----------------------------
@@ -719,7 +719,7 @@ def leak(h: True or True): Bool = {
 
 ### 7.1 タクティクエンジンは「AST の穴埋め機」（LCF スタイル）
 
-Tautic の [Tactics.scala](https://github.com/kmizu/tautic/blob/main/src/main/scala/tautic/tactic/Tactics.scala) が管理している証明状態 `ProofState` は、実質的に次の 2 つだけです。
+Tautic の [Tactics.scala](https://github.com/tautic-lang/tautic/blob/main/src/main/scala/tautic/tactic/Tactics.scala) が管理している証明状態 `ProofState` は、実質的に次の 2 つだけです。
 
 1. `openGoals: List[ProofGoal]` — まだ埋まっていない穴（ゴール）の一覧。各ゴールは `(コンテキスト Γ, 目標の型 T)` を持つ。
 2. `extractProof: Map[GoalId, Term] => Term` — 各穴を埋める項が揃ったら、それらを組み立てて元の性質全体の 1 本の `Term` を返す関数。

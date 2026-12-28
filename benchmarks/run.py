@@ -190,6 +190,7 @@ def creep(results):
             continue
         change = mean(changes.values())
         print(f"{what}: {change:.2f} times the recorded ratios to Go and Rust")
+        print("  " + ", ".join(f"{name}{lang[6:]} {c:.2f}" for (name, lang), c in changes.items()))
         if change > limit:
             found.append(f"all programs: {what} {change:.2f} times the recorded ratios, limit {limit}")
             names |= {name for (name, _), c in changes.items() if c > 1}
@@ -197,7 +198,9 @@ def creep(results):
 
 
 def build_base(revision, chosen):
-    """Compiles the programs with the compiler and the library of `revision`. Returns the versions to measure."""
+    """Compiles the programs with the compiler and the library of `revision`.
+
+    Returns the versions to measure, and whether every executable is the same as before."""
     tree, folder = OUT / "base", OUT / "tautic-base"
     commit = command("git", "rev-parse", "--verify", f"{revision}^{{commit}}", cwd=ROOT).strip()
     if not (tree / ".git").exists() or command("git", "rev-parse", "HEAD", cwd=tree).strip() != commit:
@@ -224,7 +227,7 @@ def build_base(revision, chosen):
     for state, text in (("same", "Same executable as before"), ("new", "Not compiled by the earlier compiler")):
         if names := [exe for exe, s in states.items() if s == state]:
             print(f"{text}: {', '.join(names)}")
-    return [v for v in versions(chosen) if states[v[1]] == "changed"]
+    return [v for v in versions(chosen) if states[v[1]] == "changed"], set(states.values()) == {"same"}
 
 
 def losses(changed, runs):
@@ -248,7 +251,8 @@ def losses(changed, runs):
 
 
 def guard(chosen, results, runs, base):
-    changed = build_base(base, chosen)
+    changed, same = build_base(base, chosen)
+    print("Machine: " + "; ".join(environment()[key] for key in ("system", "clang", "go", "rust")))
     print(f"Compared with {base}, for programs whose executable changed:")
     slower = losses(changed, runs)
     means, names = creep(results)
@@ -259,6 +263,9 @@ def guard(chosen, results, runs, base):
     if means:
         print("Measuring again: " + ", ".join(sorted(names)))
         means, _ = creep(results | run([p for p in chosen if p[0] in names], 10, False))
+    if means and same:
+        print("Not counted, because every executable is the same as before:\n  " + "\n  ".join(means))
+        means = []
     found = [text for texts in slower.values() for text in texts]
     if found and command("git", "diff", "--name-only", base, "--", HERE / "results.json", cwd=ROOT):
         print("Accepted, because results.json has new results:\n  " + "\n  ".join(found))

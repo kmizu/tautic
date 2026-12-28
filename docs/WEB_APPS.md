@@ -6,7 +6,7 @@ Tautic lets you build **stateful HTTP Web applications** (HTML UI + JSON API), *
 
 ## 1. Architecture: Stateful Transition System (`WebApp[S]`)
 
-In [stdlib/Web.taut](https://github.com/kmizu/tautic/blob/main/stdlib/Web.taut), a Web application is a pure, total state machine:
+In [stdlib/Web.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/Web.taut), a Web application is a pure, total state machine:
 
 ```scala
 case class StepOut[State](state: State, response: HttpResponse)
@@ -39,7 +39,7 @@ Because `handle` is pure and total:
 
 ## 2. Linear Temporal Logic (LTL) & Universal Safety (`stdlib/Temporal.taut`)
 
-[stdlib/Temporal.taut](https://github.com/kmizu/tautic/blob/main/stdlib/Temporal.taut) provides four 0-axiom LTL operators over execution traces:
+[stdlib/Temporal.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/Temporal.taut) provides four 0-axiom LTL operators over execution traces:
 
 | Operator | LTL | Meaning |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ And two universal inductive meta-properties proven once for ALL `WebApp[S]`:
 
 ## 3. Running a Verified Web App Live (`tautic serve-web`)
 
-Launch the verified authenticated Task Board in [examples/VerifiedWebApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedWebApp.taut):
+Launch the verified authenticated Task Board in [examples/VerifiedWebApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedWebApp.taut):
 
 ```bash
 ./bin/tautic serve-web examples/VerifiedWebApp.taut --port 8080 --strict
@@ -79,16 +79,16 @@ To build a server that runs without Tautic, use [HttpServer](DATA_LIBRARY.md#htt
 
 These interactive examples include HTML forms, JSON APIs and axiom-free proofs of their business rules.
 
-1. **E-Commerce Order, Inventory, Payment & Refund ([examples/VerifiedEcommerceApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedEcommerceApp.taut))**:
+1. **E-Commerce Order, Inventory, Payment & Refund ([examples/VerifiedEcommerceApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedEcommerceApp.taut))**:
    - Proves `stock + reserved + shipped === 10` (no overselling), `customerWallet + storeRevenue === 10_000` (no double-charge / no double-refund), unpaid orders can never ship, and zero 5xx errors.
    - Run: `./bin/tautic serve-web examples/VerifiedEcommerceApp.taut --port 8080 --strict`
-2. **Double-Entry Bank & Escrow Ledger ([examples/VerifiedEscrowApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedEscrowApp.taut))**:
+2. **Double-Entry Bank & Escrow Ledger ([examples/VerifiedEscrowApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedEscrowApp.taut))**:
    - Proves `balA + balB + escrow === 100_000` (exact double-entry conservation), `dailyTransferred <= 50_000`, no double-release, and zero 5xx errors.
    - Run: `./bin/tautic serve-web examples/VerifiedEscrowApp.taut --port 8081 --strict`
-3. **Seat Reservation & Cancellation-Fee Refund ([examples/VerifiedBookingApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedBookingApp.taut))**:
+3. **Seat Reservation & Cancellation-Fee Refund ([examples/VerifiedBookingApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedBookingApp.taut))**:
    - Proves conservation of seats and funds, rejection of new holds when sold out, replay safety, and limits on charges and refunds per reservation. [Try the replay example](#retrying-a-booking).
    - Run: `./bin/tautic serve-web examples/VerifiedBookingApp.taut --port 8082 --strict`
-4. **Full-Stack Task Tracker + JSON REST API ([examples/VerifiedTaskTrackerApp.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedTaskTrackerApp.taut))**:
+4. **Full-Stack Task Tracker + JSON REST API ([examples/VerifiedTaskTrackerApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedTaskTrackerApp.taut))**:
    - Combines URL query filtering (`GET /api/tasks?status=open`), URL-decoded HTML forms (`POST /tasks` with `redirectTo("/")`), RFC 8259 JSON REST creation (`POST /api/tasks` parsed by `jsonParse`), match-guarded path routing (`POST /api/tasks/<id>/complete`), XSS-safe HTML (`safeLi` / `htmlEscape`), and an LTL `Always` invariant (`openCount + doneCount === totalCount <= nextId`).
    - Run: `./bin/tautic serve-web examples/VerifiedTaskTrackerApp.taut --port 8083 --strict`
 

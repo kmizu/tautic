@@ -141,7 +141,7 @@ def sumI32AsI64(a: Int32, b: Int32): Int64
 
 In the compiled program, every `InInt32`/`InInt64`/`InUInt32`/`InUInt64` invariant, `requires` argument, and Farkas certificate is erased to **0 bytes**.
 
-Run the runnable showcase in [examples/VerifiedMachineInt.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedMachineInt.taut):
+Run the runnable showcase in [examples/VerifiedMachineInt.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedMachineInt.taut):
 
 ```bash
 sbt "run check examples/VerifiedMachineInt.taut --strict"
@@ -191,7 +191,7 @@ property processEntryPreservesInv(budget: BigInt, ledger: PayrollLedger, entry: 
 }
 ```
 
-Run the full verified batch payroll showcase in [examples/VerifiedPayroll.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedPayroll.taut):
+Run the full verified batch payroll showcase in [examples/VerifiedPayroll.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedPayroll.taut):
 
 ```bash
 tautic run examples/VerifiedPayroll.taut --strict
@@ -210,7 +210,7 @@ Tautic provides ergonomic, zero-kernel-bloat constructs and a zero-axiom standar
 3. **Pair Destructuring (`val (a, b) = expr`)**:
    - Unpack `Pair[A, B]` directly inside `{ ... }` and `do { ... }` blocks (wildcards `_` supported).
 4. **Real-World Standard Library Additions (100% Axiom-Free)**:
-   - [stdlib/String.taut](https://github.com/kmizu/tautic/blob/main/stdlib/String.taut): `strIndexOf`, `strReplace`, `strTrim`, `strStartsWith`, `strEndsWith`, `strStripPrefix`, `strSplit`, `strSplitOnce`, `htmlEscape`, `jsonEscape`, plus symbolic reflexivity `strEqRefl`.
-   - [stdlib/Result.taut](https://github.com/kmizu/tautic/blob/main/stdlib/Result.taut): `Result[E, A]` (`Ok` / `Err`) with `resMap`, `resFlatMap`, `resGetOrElse`, `resFromOption`, `resEnsure`, and verified monad laws.
-   - [stdlib/StrMap.taut](https://github.com/kmizu/tautic/blob/main/stdlib/StrMap.taut): `StrMap[V]` with McCarthy select-update specifications.
-   - [stdlib/Json.taut](https://github.com/kmizu/tautic/blob/main/stdlib/Json.taut): Total JSON AST, RFC 8259 encoder (`jsonEncode`), field accessors (`jGetStr`, `jGetInt`, `jGetBool`), and total parser (`jsonParse`).
+   - [stdlib/String.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/String.taut): `strIndexOf`, `strReplace`, `strTrim`, `strStartsWith`, `strEndsWith`, `strStripPrefix`, `strSplit`, `strSplitOnce`, `htmlEscape`, `jsonEscape`, plus symbolic reflexivity `strEqRefl`.
+   - [stdlib/Result.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/Result.taut): `Result[E, A]` (`Ok` / `Err`) with `resMap`, `resFlatMap`, `resGetOrElse`, `resFromOption`, `resEnsure`, and verified monad laws.
+   - [stdlib/StrMap.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/StrMap.taut): `StrMap[V]` with McCarthy select-update specifications.
+   - [stdlib/Json.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/Json.taut): Total JSON AST, RFC 8259 encoder (`jsonEncode`), field accessors (`jGetStr`, `jGetInt`, `jGetBool`), and total parser (`jsonParse`).

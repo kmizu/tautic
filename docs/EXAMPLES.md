@@ -7,7 +7,7 @@ tautic run examples/BeginnerTour.taut --strict
 tautic check examples/VerifiedSort.taut --strict
 ```
 
-`run` needs a `main`. Use `check` for files that contain only definitions and proofs. The [Playground](https://kmizu.github.io/tautic/playground/) opens examples in the browser.
+`run` needs a `main`. Use `check` for files that contain only definitions and proofs. The [Playground](https://tautic-lang.github.io/tautic/playground/) opens examples in the browser.
 
 ## First steps
 

@@ -103,7 +103,7 @@ And execute the exact same verified program directly against real `stdin`/`stdou
 # Hello, Alice!
 ```
 
-See the full runnable example in [examples/VerifiedEffects.taut](https://github.com/kmizu/tautic/blob/main/examples/VerifiedEffects.taut).
+See the full runnable example in [examples/VerifiedEffects.taut](https://github.com/tautic-lang/tautic/blob/main/examples/VerifiedEffects.taut).
 
 ## 5. Proving outcomes for all host replies
 

@@ -4,7 +4,7 @@ version = "0.1.12"
 schema_version = 1
 description = "Tautic syntax, proof goals on hover, inlay hints and quick fixes for holes"
 authors = ["kmizu"]
-repository = "https://github.com/kmizu/tautic"
+repository = "https://github.com/tautic-lang/tautic"
 languages = ["languages/tautic"]
 
 [lib]
