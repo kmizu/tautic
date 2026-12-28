@@ -1,6 +1,6 @@
 # Tautic Playground
 
-[ブラウザで試す / Open in browser](https://kmizu.github.io/tautic/playground/)
+[ブラウザで試す / Open in browser](https://tautic-lang.github.io/tautic/playground/)
 
 1. `Welcome.taut` で「実行」（Ctrl / ⌘ + Enter）を押すと、`double(21z)` の結果は `42` になる。
 2. 証明ステップの `refl` を選ぶ。簡約前後の目標と残りの目標数を比べる。`exact(h)` を選ぶと仮定 `h : P` が見える。

@@ -12,10 +12,10 @@ Scala、TypeScript、Rust、Haskell などの静的型付き関数型言語の�
 
 ```bash
 # macOS / Linux
-curl -fsSL https://kmizu.github.io/tautic/install.sh | sh
+curl -fsSL https://tautic-lang.github.io/tautic/install.sh | sh
 
 # Windows (PowerShell)
-irm https://kmizu.github.io/tautic/install.ps1 | iex
+irm https://tautic-lang.github.io/tautic/install.ps1 | iex
 ```
 
 新しいターミナルを開き、最初のプログラムを作ります。
@@ -29,12 +29,12 @@ tautic run
 | したいこと | 方法 |
 | --- | --- |
 | 更新する | 同じコマンドをもう一度実行する |
-| 版を選ぶ | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --version X.Y.Z`。PowerShell では先に `$env:TAUTIC_VERSION` を設定する |
-| macOS / Linux で削除する | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --uninstall` |
+| 版を選ぶ | `curl -fsSL https://tautic-lang.github.io/tautic/install.sh \| sh -s -- --version X.Y.Z`。PowerShell では先に `$env:TAUTIC_VERSION` を設定する |
+| macOS / Linux で削除する | `curl -fsSL https://tautic-lang.github.io/tautic/install.sh \| sh -s -- --uninstall` |
 | Windows で削除する | `%USERPROFILE%\.tautic` と、ユーザーの PATH にあるその `bin` を削除する |
-| Scoop を使う | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
+| Scoop を使う | `scoop install https://github.com/tautic-lang/tautic/releases/latest/download/tautic.json` |
 
-ファイルは `~/.tautic` に置かれ、その中の `bin` が PATH に追加されます。ダウンロードしたファイルは SHA-256 で照合します。対応環境は Linux（x64、arm64、glibc）、macOS（Apple Silicon、Intel）、Windows（x64）です。Alpine Linux などでは JDK 25 を入れ、[リリース](https://github.com/kmizu/tautic/releases)の `tautic-cli` を使ってください。`tautic doctor` でインストールを確認できます。ネイティブの実行ファイルを作るには、コンパイラの clang も必要です。`tautic toolchain install` でダウンロードできます（約 100 MB、バージョン 0.1.10 以降）。
+ファイルは `~/.tautic` に置かれ、その中の `bin` が PATH に追加されます。ダウンロードしたファイルは SHA-256 で照合します。対応環境は Linux（x64、arm64、glibc）、macOS（Apple Silicon、Intel）、Windows（x64）です。Alpine Linux などでは JDK 25 を入れ、[リリース](https://github.com/tautic-lang/tautic/releases)の `tautic-cli` を使ってください。`tautic doctor` でインストールを確認できます。ネイティブの実行ファイルを作るには、コンパイラの clang も必要です。`tautic toolchain install` でダウンロードできます（約 100 MB、バージョン 0.1.10 以降）。
 
 ### ソースからビルドする
 

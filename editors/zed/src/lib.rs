@@ -40,7 +40,7 @@ impl zed::Extension for Tautic {
                 id,
                 &zed::LanguageServerInstallationStatus::Downloading,
             );
-            let url = format!("https://github.com/kmizu/tautic/releases/download/v{version}/tautic-cli-{version}.zip");
+            let url = format!("https://github.com/tautic-lang/tautic/releases/download/v{version}/tautic-cli-{version}.zip");
             zed::download_file(
                 &url,
                 &staging.to_string_lossy(),

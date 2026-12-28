@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     name = "tautic.rb" if manager == "brew" else "tautic.json"
     manifest = Path(tmp) / name
     text = Path("dist", name).read_text(encoding="utf8")
-    published = f"https://github.com/kmizu/tautic/releases/download/v{version}/"
+    published = f"https://github.com/tautic-lang/tautic/releases/download/v{version}/"
     if published not in text:
         raise RuntimeError("release address not found in " + name)
     manifest.write_text(
@@ -41,11 +41,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     if manager == "brew":
         os.environ["HOMEBREW_NO_AUTO_UPDATE"] = "1"
         os.environ["HOMEBREW_NO_INSTALL_CLEANUP"] = "1"
-        run("brew", "tap-new", "--no-git", "kmizu/tautic")
-        tap = subprocess.check_output(["brew", "--repository", "kmizu/tautic"], text=True)
+        run("brew", "tap-new", "--no-git", "tautic-lang/tautic")
+        tap = subprocess.check_output(["brew", "--repository", "tautic-lang/tautic"], text=True)
         shutil.copy(manifest, Path(tap.strip()) / "Formula/tautic.rb")
-        run("brew", "install", "kmizu/tautic/tautic")
-        run("brew", "test", "kmizu/tautic/tautic")
+        run("brew", "install", "tautic-lang/tautic/tautic")
+        run("brew", "test", "tautic-lang/tautic/tautic")
     else:
         run("scoop", "install", str(manifest))
         run("tautic", "doctor")

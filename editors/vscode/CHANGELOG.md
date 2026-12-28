@@ -33,4 +33,4 @@
 - New settings `tautic.ownership.diagnostics` and `tautic.ownership.hints`.
 - Diagnostics follow typing faster, because unchanged imports are not checked again.
 
-Earlier versions are described in the [GitHub releases](https://github.com/kmizu/tautic/releases).
+Earlier versions are described in the [GitHub releases](https://github.com/tautic-lang/tautic/releases).

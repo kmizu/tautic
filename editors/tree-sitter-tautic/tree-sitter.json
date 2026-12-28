@@ -6,6 +6,6 @@
     "version": "0.1.0",
     "license": "MIT",
     "description": "Tautic grammar for editors",
-    "links": { "repository": "https://github.com/kmizu/tautic" }
+    "links": { "repository": "https://github.com/tautic-lang/tautic" }
   }
 }

@@ -12,10 +12,10 @@ Scala, TypeScript, Rust, Haskell 중 하나를 기본적으로 알고 있으면 
 
 ```bash
 # macOS / Linux
-curl -fsSL https://kmizu.github.io/tautic/install.sh | sh
+curl -fsSL https://tautic-lang.github.io/tautic/install.sh | sh
 
 # Windows (PowerShell)
-irm https://kmizu.github.io/tautic/install.ps1 | iex
+irm https://tautic-lang.github.io/tautic/install.ps1 | iex
 ```
 
 새 터미널을 열고 첫 프로그램을 만듭니다.
@@ -29,12 +29,12 @@ tautic run
 | 하려는 일 | 방법 |
 | --- | --- |
 | 업데이트 | 같은 명령을 다시 실행합니다 |
-| 버전 지정 | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --version X.Y.Z`. PowerShell에서는 먼저 `$env:TAUTIC_VERSION`을 설정합니다 |
-| macOS / Linux에서 제거 | `curl -fsSL https://kmizu.github.io/tautic/install.sh \| sh -s -- --uninstall` |
+| 버전 지정 | `curl -fsSL https://tautic-lang.github.io/tautic/install.sh \| sh -s -- --version X.Y.Z`. PowerShell에서는 먼저 `$env:TAUTIC_VERSION`을 설정합니다 |
+| macOS / Linux에서 제거 | `curl -fsSL https://tautic-lang.github.io/tautic/install.sh \| sh -s -- --uninstall` |
 | Windows에서 제거 | `%USERPROFILE%\.tautic` 폴더를 삭제하고 사용자 PATH에서 그 안의 `bin`을 지웁니다 |
-| Scoop 사용 | `scoop install https://github.com/kmizu/tautic/releases/latest/download/tautic.json` |
+| Scoop 사용 | `scoop install https://github.com/tautic-lang/tautic/releases/latest/download/tautic.json` |
 
-파일은 `~/.tautic`에 설치되고, 그 안의 `bin` 디렉터리가 PATH에 추가됩니다. 설치 스크립트는 내려받은 파일을 SHA-256으로 확인합니다. Linux(x64, arm64, glibc), macOS(Apple Silicon, Intel), Windows(x64)를 지원합니다. Alpine Linux 같은 다른 시스템에서는 JDK 25를 설치하고 [릴리스 페이지](https://github.com/kmizu/tautic/releases)의 `tautic-cli`를 사용하세요. `tautic doctor`로 설치 상태를 확인할 수 있습니다. 네이티브 실행 파일을 만들려면 컴파일러 clang도 필요합니다. `tautic toolchain install`로 내려받을 수 있습니다(약 100MB, 버전 0.1.10부터).
+파일은 `~/.tautic`에 설치되고, 그 안의 `bin` 디렉터리가 PATH에 추가됩니다. 설치 스크립트는 내려받은 파일을 SHA-256으로 확인합니다. Linux(x64, arm64, glibc), macOS(Apple Silicon, Intel), Windows(x64)를 지원합니다. Alpine Linux 같은 다른 시스템에서는 JDK 25를 설치하고 [릴리스 페이지](https://github.com/tautic-lang/tautic/releases)의 `tautic-cli`를 사용하세요. `tautic doctor`로 설치 상태를 확인할 수 있습니다. 네이티브 실행 파일을 만들려면 컴파일러 clang도 필요합니다. `tautic toolchain install`로 내려받을 수 있습니다(약 100MB, 버전 0.1.10부터).
 
 ### 소스에서 빌드하기
 

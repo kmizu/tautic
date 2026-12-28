@@ -61,7 +61,7 @@ def exercise_extension(work, engine, package):
 
     def download(ctx, url, path, kind):
         filename = f"tautic-cli-{version}.zip"
-        assert url == f"https://github.com/kmizu/tautic/releases/download/v{version}/{filename}", url
+        assert url == f"https://github.com/tautic-lang/tautic/releases/download/v{version}/{filename}", url
         assert kind == "zip" and path == f"download-{version}"
         downloads.append(url)
         with zipfile.ZipFile(Path("dist") / filename) as archive:

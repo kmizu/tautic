@@ -1,7 +1,7 @@
 {
   "AI_AGENT_GUIDE.md": [
     "efef2b5ddb5e3b04",
-    "960bab17420fa2b4",
+    "b146c55f3de37422",
     "96e95b200e076b55",
     "bc2382961165e8b9",
     "081812619653d320"
@@ -24,12 +24,12 @@
     "5989e2dcb2e9e8f0",
     "1718fff27be217d0",
     "3c1d3fe26c7c144e",
-    "c4181800ce9d3115",
+    "6d4666f48067d402",
     "412180197e13480d",
-    "7fb777353243eafa",
-    "34b0f4277ddfca11",
+    "8f8324c14f981750",
+    "30757a353fa8176a",
     "4b865b136fcd817b",
-    "c311301c9b412eeb",
+    "6bfd60159e90adc2",
     "74581b457f5a65f2",
     "fd41d548466a15b0"
   ],
@@ -52,9 +52,9 @@
     "89072de56961d568",
     "6c9d86a91639cc71",
     "29fdbc2dacaf638d",
-    "69c04930b0676f7d",
-    "e264936163418349",
-    "930286de1b880294"
+    "2e025f8a6e45cd42",
+    "ed90dceff484f497",
+    "bb5fc58127988b0d"
   ],
   "C_FUNCTIONS.md": [
     "156e90dbab9765a6",
@@ -95,7 +95,7 @@
     "ca7c0130a0b6f5fa",
     "40b223354dee3fa2",
     "90dadf4233d08aee",
-    "8932acfe1ec944fd",
+    "ee7dfac07b3f917e",
     "42adfb911a0b085e",
     "8dde123b2e73fd2a",
     "b888068747a387eb",
@@ -111,7 +111,7 @@
     "6a7137da8b3f4f85"
   ],
   "EXAMPLES.md": [
-    "2b9a469d4ce4b0e2",
+    "234bbfeabb385959",
     "dbf38641b0da2dcd",
     "2bd9d072c2fde9c4",
     "f28ea22b7c16e91a",
@@ -120,7 +120,7 @@
   ],
   "GETTING_STARTED.md": [
     "73851a4b4b2cb09c",
-    "31c9ef98db375a82",
+    "b82b497f5ce54b92",
     "736e04f9dbc823cc",
     "31b70bbbc4901632",
     "1ca54fae899ec887",
@@ -153,15 +153,15 @@
     "e3a28be178e75b30"
   ],
   "MATHEMATICS.md": [
-    "7ad700ed33ffc2f5",
+    "f279dc9cb9c14794",
     "895a818738e32aa1",
-    "874ea02c8d58e00e",
-    "cce78b1991fea670",
-    "6fd4ba4776a25213",
+    "0319283516d7b0ce",
+    "93ea68b5cbac8a09",
+    "d6ada6a635d92b3a",
     "4fcf02de5cf856d5",
     "c6cd144765afafdf",
     "487c42390c162fd8",
-    "156ae7c283fe9655"
+    "717bc8490c5c3527"
   ],
   "NATIVE_AND_MODEL_CHECKING.md": [
     "8152f93551b2aeab",
@@ -204,7 +204,7 @@
     "ea9bb60348559412",
     "87937b4c7b585275",
     "5cf14443fbea1fa0",
-    "56b7af3d312f77f9"
+    "b2d865a8d3138816"
   ],
   "TACTIC_SEMANTICS.md": [
     "bfc4222fdab4c6bb",
@@ -214,7 +214,7 @@
     "478cd704addbd7a8",
     "eccb46abe3a6b7de",
     "637c322bf1bf539b",
-    "061b4e459d5ea4bb"
+    "52256847c2500973"
   ],
   "TOOLING.md": [
     "c8f5874ac4e50a58",
@@ -223,7 +223,7 @@
     "a31f14a5081dce17",
     "abf73713243e3853",
     "142bdad7d6f38231",
-    "e1f1abe0cd207b53"
+    "00b009a57075d6e7"
   ],
   "TROUBLESHOOTING.md": [
     "0afe7dd3c5144897",
@@ -256,10 +256,10 @@
   ],
   "WEB_APPS.md": [
     "7cb2f4134fe8d8f4",
-    "643b3ff62d556c6b",
-    "25f971abc2075aee",
-    "da667a90f9099dcf",
-    "87ba99472e64a33a",
+    "b9d9ed5edbe2d03e",
+    "6c32ce7f8ac58300",
+    "60a1595422c823dd",
+    "8fda694b64f42e7a",
     "21811681bcff0ece"
   ]
 }

@@ -9,7 +9,7 @@ import tautic.extract.ExtractedType
 import tautic.extract.ExtractedType.*
 
 /** Checks the output of [[OwnershipCheck]] again. That check infers, and this one only follows the moves
-  * that are written in the code. [[https://github.com/kmizu/tautic/blob/main/verification/lean/Tautic/OwnedHeap.lean
+  * that are written in the code. [[https://github.com/tautic-lang/tautic/blob/main/verification/lean/Tautic/OwnedHeap.lean
   * OwnedHeap.lean]] proves that the code accepted here frees each block once and uses none of them later.
   *
   * The language is that of OwnedCode.lean. Variables count binders from the inside. */

@@ -8,8 +8,8 @@ The plugin in [`plugins/tautic`](../plugins/tautic) teaches an agent the languag
 
 | Tool | Install |
 | --- | --- |
-| Claude Code | `/plugin marketplace add kmizu/tautic`, then `/plugin install tautic@tautic` |
-| Codex | `codex plugin marketplace add kmizu/tautic`, then `codex plugin add tautic@tautic` |
+| Claude Code | `/plugin marketplace add tautic-lang/tautic`, then `/plugin install tautic@tautic` |
+| Codex | `codex plugin marketplace add tautic-lang/tautic`, then `codex plugin add tautic@tautic` |
 | Antigravity | `agy plugin install <path to plugins/tautic>` in a clone of this repository |
 | Another MCP client | A stdio server with the command `tautic` and the argument `mcp` |
 

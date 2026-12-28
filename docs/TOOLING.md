@@ -301,4 +301,4 @@ Tautic is a runnable general-purpose programming language — not only a verifie
 # Output: Hello, Alice! Total = $1320
 ```
 
-See [examples/HelloApp.taut](https://github.com/kmizu/tautic/blob/main/examples/HelloApp.taut), [stdlib/String.taut](https://github.com/kmizu/tautic/blob/main/stdlib/String.taut), and [stdlib/AppIO.taut](https://github.com/kmizu/tautic/blob/main/stdlib/AppIO.taut).
+See [examples/HelloApp.taut](https://github.com/tautic-lang/tautic/blob/main/examples/HelloApp.taut), [stdlib/String.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/String.taut), and [stdlib/AppIO.taut](https://github.com/tautic-lang/tautic/blob/main/stdlib/AppIO.taut).

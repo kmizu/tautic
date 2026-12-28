@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-REPO = "https://github.com/kmizu/tautic"
+REPO = "https://github.com/tautic-lang/tautic"
 version = os.environ["VERSION"]
 dist = Path("dist")
 sums = {

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install Tautic for the current user. Nothing else has to be installed first.
 #
-#   curl -fsSL https://kmizu.github.io/tautic/install.sh | sh
+#   curl -fsSL https://tautic-lang.github.io/tautic/install.sh | sh
 #
 # Options after `| sh -s --`:
 #   --version X.Y.Z    install this release instead of the latest one
@@ -93,7 +93,7 @@ uninstall() {
 }
 
 main() {
-  releases=${TAUTIC_RELEASES:-https://github.com/kmizu/tautic/releases}
+  releases=${TAUTIC_RELEASES:-https://github.com/tautic-lang/tautic/releases}
   home=${TAUTIC_HOME:-${HOME:?}/.tautic}
   case $home in /?*) ;; *) fail 'TAUTIC_HOME must be an absolute path' ;; esac
   version=
