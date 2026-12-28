@@ -242,7 +242,7 @@ impl Elab {
 
     /// From `proof: from === to` in `ty` and a proof of `goal(from)`, one of `goal(to)`. `goal` is a term under the variable
     /// for the right side.
-    fn transport(&mut self, eq: Name, ty: Term, from: Term, goal: Term, proof: Term, at_from: Term) -> Term {
+    pub(crate) fn transport(&mut self, eq: Name, ty: Term, from: Term, goal: Term, proof: Term, at_from: Term) -> Term {
         let args = [self.shift(ty, 1), self.shift(from, 1), self.var(0)];
         let domain = self.ind_apps(eq, &args);
         let goal = self.shift(goal, 1);
@@ -253,7 +253,7 @@ impl Elab {
     }
 
     /// The proof of `x === z` from those of `x === y` and `y === z`.
-    fn chain(&mut self, eq: Name, ty: Term, [x, y]: [Term; 2], first: Term, second: Term) -> Term {
+    pub(crate) fn chain(&mut self, eq: Name, ty: Term, [x, y]: [Term; 2], first: Term, second: Term) -> Term {
         let args = [self.shift(ty, 1), self.shift(x, 1), self.var(0)];
         let goal = self.ind_apps(eq, &args);
         self.transport(eq, ty, y, goal, second, first)

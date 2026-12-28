@@ -109,6 +109,10 @@ impl Elab {
                     self.check_decls(&self.tree.get(declarations).to_vec()).map_err(|_| None)
                 }
                 Decl::ImportDecl { module, selector, .. } => self.import(module, selector, d.span(&self.tree)),
+                Decl::MachineDecl { .. } => match self.machine(d) {
+                    Ok(parts) => self.check_decls(&parts).map_err(|_| None),
+                    Err(e) => Err(Some(e)),
+                },
                 _ => self.check_decl(d).map_err(Some),
             };
             let Err(error) = result else { continue };
@@ -210,14 +214,8 @@ impl Elab {
             Decl::MutualDecl { declarations } => self.declare_mutual(&self.tree.get(declarations).to_vec(), span),
             Decl::ValDecl { name, ty, value, .. } => self.declare_val(name, ty, value, span),
             Decl::AxiomDecl { name, type_params, value_params, ty, .. } => self.declare_axiom(name, type_params, value_params, ty, span),
-            Decl::MachineDecl { .. } => {
-                for part in self.machine(d)? {
-                    self.with_levels(|e| e.declare(part))?;
-                }
-                Ok(())
-            }
             Decl::DirectiveDecl { name, target } => self.directive(name, target, span),
-            Decl::ModuleDecl { .. } | Decl::ImportDecl { .. } => unreachable!("check_decls reads these"),
+            Decl::ModuleDecl { .. } | Decl::ImportDecl { .. } | Decl::MachineDecl { .. } => unreachable!("check_decls reads these"),
         }
     }
 
@@ -330,9 +328,11 @@ impl Elab {
         let (file, tree) = (self.file, std::mem::take(&mut self.tree));
         let text = self.reading(|session| tautic_syntax::show::declaration(session, file, &tree, d));
         self.tree = tree;
-        // Every second part is inside of quotes. Names have no escapes.
-        let quoted: Vec<&str> = text.split('"').skip(1).step_by(2).collect();
-        quoted.into_iter().any(|word| self.k.names.find(word).is_some_and(|n| f(self, n)))
+        // Every second part is inside of quotes. Names have no escapes, and literals are no names.
+        let text = text.replace("\\\\", "").replace("\\\"", "");
+        let parts: Vec<&str> = text.split('"').collect();
+        let quoted = parts.chunks_exact(2).filter(|p| !p[0].ends_with("StrLitExpr("));
+        quoted.into_iter().any(|p| self.k.names.find(p[1]).is_some_and(|n| f(self, n)))
     }
 
     /// Say how to use a name that the file declares further down.

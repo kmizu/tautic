@@ -73,7 +73,18 @@ impl Kernel {
         self.guard.group = self.group(&decreasing)?;
         self.guard.functions = functions.iter().map(|f| f.0).collect();
         self.guard.outside = ctx.depth;
-        for &(at, _, body) in functions {
+        for (number, &(at, _, body)) in functions.iter().enumerate() {
+            self.check_calls(at, body).map_err(|mut e| {
+                if functions.len() > 1 && e.code == "K020" {
+                    e.message += &format!(", in function {} of the group", number + 1);
+                }
+                e
+            })?;
+        }
+        Ok(())
+    }
+
+    fn check_calls(&mut self, at: u32, body: Term) -> Res<()> {
             self.guard.places.clear();
             let mut t = body;
             for i in 0..=at {
@@ -86,7 +97,6 @@ impl Kernel {
                 t = Term(n.b);
             }
             self.guarded(t)?;
-        }
         Ok(())
     }
 
@@ -149,7 +159,7 @@ impl Kernel {
                 match args.get(at as usize) {
                     None => error("a recursive call has too few arguments"),
                     Some(&arg) if self.place_of(arg)? == Place::Smaller => Ok(()),
-                    Some(_) => error("the argument of a recursive call is not structurally smaller"),
+                    Some(_) => error(format!("argument #{at} of a recursive call is not structurally smaller")),
                 }
             }
             Tag::Let => {
