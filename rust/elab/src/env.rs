@@ -213,4 +213,6 @@ pub struct Report {
     pub directive: String,
     pub output: String,
     pub at: Place,
+    /// The same for programs that read it, if there is more to say.
+    pub data: Option<crate::json::Json>,
 }

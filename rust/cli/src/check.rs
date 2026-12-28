@@ -18,11 +18,13 @@ pub struct Input<'a> {
     pub paths: &'a [PathBuf],
     /// Go on after a hole, so that all of them are found.
     pub collect_holes: bool,
+    /// Pass over `#model_check`.
+    pub skip_model_checks: bool,
 }
 
 impl<'a> Input<'a> {
     pub fn new(file: &'a Path, paths: &'a [PathBuf]) -> Input<'a> {
-        Input { file, text: None, paths, collect_holes: false }
+        Input { file, text: None, paths, collect_holes: false, skip_model_checks: false }
     }
 }
 
@@ -33,6 +35,7 @@ pub fn with_program<T: Send>(input: Input, f: impl FnOnce(&mut Elab, Result<(), 
         e.files.paths = input.paths.to_vec();
         e.files.packages = packages;
         e.now.holes_are_sorry = input.collect_holes;
+        e.now.skip_model_checks = input.skip_model_checks;
         let result = check(e, input);
         f(e, result)
     })

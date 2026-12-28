@@ -27,10 +27,4 @@ impl Elab {
         let _ = (tactics, at);
         self.sorry(ctx, goal)
     }
-
-    /// Values for which `goal` is false, as text.
-    pub fn refuted(&mut self, ctx: Ctx, goal: Term) -> Res<Option<String>> {
-        let _ = (ctx, goal);
-        Ok(None)
-    }
 }

@@ -1,5 +1,10 @@
 //! `tautic`: the commands, their arguments, what they print and how they exit.
 
+/// Prints a line.
+macro_rules! say {
+    ($($arg:tt)*) => { crate::put(&(format!($($arg)*) + "\n")) };
+}
+
 mod args;
 mod backend;
 mod check;
@@ -9,6 +14,7 @@ mod docs;
 mod files;
 mod format;
 mod guide;
+mod models;
 mod packages;
 mod projects;
 mod reports;
@@ -31,10 +37,6 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Prints text with the names as the source spells them. A reader that has gone away is no error.
 fn put(text: &str) {
     let _ = std::io::stdout().write_all(text.replace(OWN, "").as_bytes());
-}
-
-macro_rules! say {
-    ($($arg:tt)*) => { put(&(format!($($arg)*) + "\n")) };
 }
 
 /// A command ends with an exit code, early after an error.
@@ -104,7 +106,8 @@ fn run(command: &str, args: &Args, stdlib: Option<&Path>) -> Exit {
             usage();
             Ok(())
         }
-        "run" | "test" | "model-check" | "serve-web" | "serve-machine" | "watch" | "own" | "synth" | "lsp" | "studio" | "ui" | "serve"
+        "model-check" => models::run(args, paths),
+        "run" | "test" | "serve-web" | "serve-machine" | "watch" | "own" | "synth" | "lsp" | "studio" | "ui" | "serve"
         | "mcp" | "repl" | "toolchain" => backend::missing(&format!("run 'tautic {command}'")).or_else(|m: String| fail(1, format!("Error: {m}"))),
         other => {
             eprintln!("Unknown command '{other}'");
@@ -215,7 +218,11 @@ fn checked_json(e: &mut tautic_elab::Elab, facts: &Facts, file: &str, failed: bo
         };
     }
     let directive = |r: &tautic_elab::env::Report| {
-        obj! { "directive": &r.directive, "output": &r.output, "span": At::place(&e.sources, r.at).json() }
+        let out = obj! { "directive": &r.directive, "output": &r.output, "span": At::place(&e.sources, r.at).json() };
+        match &r.data {
+            Some(report) => out.with("report", report.clone()),
+            None => out,
+        }
     };
     obj! {
         "ok": !failed,

@@ -80,3 +80,22 @@ Intended differences:
 
 - `doctor` does not look for Java.
 - The reason why a file cannot be read is in the words of the system.
+
+## Comparing the search for counterexamples and the model checker
+
+`SearchExport` asks for a counterexample of each property in some files, of its opposite, and of the property without one
+of its conditions. It also explores each machine within several limits, replays the traces, and computes each constant.
+`tautic-search` asks the same and compares the text and the JSON of the answers.
+
+```bash
+sbt "Test/runMain tautic.verify.SearchExport target/search/stdlib.jsonl $(echo stdlib/*.taut)"
+cargo run --release --manifest-path rust/Cargo.toml --bin tautic-search -- --times target/search/stdlib.jsonl
+```
+
+Answers that need a proof by a tactic are only counted until tactics are ported. Intended differences:
+
+- Limits count steps and never time, so an answer does not depend on the computer. The export gives the Scala side more
+  steps and time than the compiler does, because it computes arguments before they are needed.
+- `#eval` may take 1,000,000 steps, not 50,000, and its message says so.
+- A `let` before the goal keeps its value. The Scala search tries other values for it.
+- `sorry` is not evidence that a condition holds.

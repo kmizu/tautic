@@ -27,6 +27,10 @@ FILES = {
     "Holes.taut": "import Prelude.*\ndef a(n: BigInt, b: Bool): BigInt = { ?first }\ndef f(A: Type, x: A): A => A = { ? }\n",
     "Axiom.taut": "import Prelude.*\naxiom anything: False\nexport def id[A](x: A): A = { x }\n",
     "Classic.taut": "import Prelude.*\nimport Classical.*\nexport def id[A](x: A): A = { x }\n",
+    "Machine.taut": "import Prelude.*\nimport List.*\nmachine Door {\n  state { open: Bool = false, count: BigInt = 0z }\n  invariant { 0z <= count }\n  action push(hard: Bool) { state.copy(open = hard) }\n}\nexport def isOpen(d: Door): Bool = { d.open }\nexport def isShut(d: Door): Bool = { notBool(d.open) }\nexport def same(a: Door, b: Door): Bool = { a.count == b.count }\n",
+    "trace.json": '[{"action": "push", "args": ["true"]}]',
+    "bad-trace.json": '[{"action": "pull", "args": []}]',
+    "no-trace.json": "[",
     "Bool.taut": "import Prelude.*\ndef a: BigInt = {\n  val wide = 1z\n    wide\n}\n",
     "Unshaped.taut": "import   Prelude.*\ndef a(x:BigInt):BigInt={\nx\n}\n",
     "Open.taut": "def a: BigInt = { \"open }\n",
@@ -65,6 +69,16 @@ COMMANDS = [
     "build project", "build project --json", "build failing", "build empty", "build empty --json", "build old", "build dependency",
     "init new --name shop", "init project", "init", "doctor", "doctor --json", "doctor --stdlib nowhere", "doctor --wrong",
     "fetch project", "fetch project --json", "fetch wrong", "fetch wrong --json", "fetch dependency", "fetch a b", "add", "add --help", "add nowhere", "add x --tag a --rev b",
+    *[f"model-check {a}{json}" for json in ["", " --json"] for a in [
+        "", "None.taut", "Two.taut", "Good.taut", "Machine.taut", "Machine.taut Door", "Machine.taut Gate", "Machine.taut --reach isOpen",
+        "Machine.taut --always isShut --depth 2", "Machine.taut --always missing", "Machine.taut --reach", "Machine.taut --reach isOpen --always isShut",
+        "Machine.taut --depth -1", "Machine.taut --max-states 0", "Machine.taut --max-argument-tuples 1", "Machine.taut --max-states 1",
+        "Machine.taut --replay trace.json", "Machine.taut --replay bad-trace.json", "Machine.taut --replay no-trace.json",
+        "Machine.taut --replay nowhere.json", "Machine.taut --replay --depth", "Machine.taut --exhaustive", "Machine.taut --exhaustive --depth 2",
+        "Machine.taut --mode reach --predicate isOpen", "Machine.taut --mode always --predicate isShut --exhaustive",
+        "Machine.taut --mode step --predicate same", "Machine.taut --mode step", "Machine.taut --mode step --predicate same --depth 0",
+        "Machine.taut --exhaustive --max-states x", "Machine.taut --mode safety --depth -1", "Machine.taut --exhaustive --wrong", "Two.taut --exhaustive",
+        "Machine.taut a b --exhaustive", "examples/VerifiedQuota.taut", "examples/ScopeLifecycle.taut --exhaustive"]],
     "compile --backend jar", "compile --backend jar --json", "compile --out", "compile --fast", "compile nowhere.taut", "compile empty", "compile empty --json", "compile a b",
 ]
 
@@ -115,7 +129,8 @@ def run(program, command, where):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="") as f:
             f.write(text)
-    os.symlink(f"{ROOT}/stdlib", f"{where}/stdlib")
+    for name in ["stdlib", "examples"]:
+        os.symlink(f"{ROOT}/{name}", f"{where}/{name}")
     before = {name for name in FILES}
     done = subprocess.run([*program, *command.split()], cwd=where, env=env, capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
     files = []

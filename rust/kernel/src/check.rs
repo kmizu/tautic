@@ -663,6 +663,21 @@ impl Kernel {
         })
     }
 
+    /// Compute with definitions that nobody checked, in place of those with the same names. They are gone afterwards, with
+    /// everything that `f` declares, so nothing that is accepted later depends on them.
+    pub fn with_program<T>(&mut self, program: Vec<(Name, Def)>, f: impl FnOnce(&mut Self) -> T) -> T {
+        let mark = self.env.mark();
+        let none = Rc::new(vec![]);
+        for (name, d) in program {
+            self.env.insert(name, (Rc::new(Decl::Def(d)), none.clone()));
+        }
+        self.heap.reset();
+        let result = f(self);
+        self.env.undo(mark);
+        self.heap.reset();
+        result
+    }
+
     /// The type of `t`, in normal form.
     pub fn infer_term(&mut self, locals: &[Local], t: Term) -> Result<Term, Error> {
         let ctx = self.enter(locals);
