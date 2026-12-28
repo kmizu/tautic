@@ -1,0 +1,26 @@
+// Recursion on numbers, conditions on numbers and simple bounds.
+import Prelude.*
+import BigUInt.*
+
+def double(n: BigUInt): BigUInt = { n match { case BigUInt.Zero => 0 case BigUInt.Succ(m) => BigUInt.Succ(BigUInt.Succ(double(m))) } }
+def isEven(n: BigUInt): Bool = { n match { case BigUInt.Zero => true case BigUInt.Succ(m) => !isEven(m) } }
+def triangle(n: BigUInt): BigUInt = { n match { case BigUInt.Zero => 0 case BigUInt.Succ(m) => n + triangle(m) } }
+def power(b: BigUInt, n: BigUInt): BigUInt = { n match { case BigUInt.Zero => 1 case BigUInt.Succ(m) => b * power(b, m) } }
+def countTo(n: BigUInt, acc: BigUInt): BigUInt = { n match { case BigUInt.Zero => acc case BigUInt.Succ(m) => countTo(m, acc + 1) } }
+def absolute(x: BigInt): BigInt = { if (0z <= x) x else 0z - x }
+
+property doubleSum(n: BigUInt): double(n) === n + n = verify
+property doubleAdd(m: BigUInt, n: BigUInt): double(m + n) === double(m) + double(n) = verify
+property evenDouble(n: BigUInt): isEven(double(n)) === true = verify
+property triangleFormula(n: BigUInt): triangle(n) + triangle(n) === n * (n + 1) = verify
+property triangleGrows(n: BigUInt): n <= triangle(n) = verify
+property powerAdd(b: BigUInt, m: BigUInt, n: BigUInt): power(b, m + n) === power(b, m) * power(b, n) = verify
+property powerOne(n: BigUInt): power(1, n) === 1 = verify
+property powerPositive(n: BigUInt): 1 <= power(2, n) = verify
+property countToSum(n: BigUInt, acc: BigUInt): countTo(n, acc) === n + acc = verify
+property absoluteNonNegative(x: BigInt): 0z <= absolute(x) = verify
+property absoluteTriangle(x: BigInt, y: BigInt): absolute(x + y) <= absolute(x) + absolute(y) = verify
+property absoluteSymmetric(x: BigInt, y: BigInt): absolute(x - y) === absolute(y - x) = verify
+property squareNonNegative(x: BigInt): 0z <= x * x = verify
+property subThenAdd(a: BigUInt, b: BigUInt, h: b <= a): (a - b) + b === a = verify
+property productZero(a: BigUInt, b: BigUInt, h: a * b === 0): (a === 0) or (b === 0) = verify

@@ -7,7 +7,7 @@
 | `P082` | `def` body without braces | `= { ... }`, also around `do { ... }` |
 | `P001`, `P012` | Unexpected token | Often `if` without `else`, `return`, `var` or a tuple type |
 | `E002` | Module not found | `search` without a query lists the modules |
-| `E040` | A `Bool` where a proposition is needed | `(a <= b) === true`, or `Le(a, b)` for `BigUInt` |
+| `E040` | A value where a type or a proposition is needed | Write the claim, such as `f(x) === y`. A `Bool` is a claim by itself |
 | `E042` | Type mismatch | `bigUIntToBigInt(n)` for a `BigUInt` where a `BigInt` is needed. Check `==` (`Bool`) against `===` |
 | `E061` | Unknown name | Import the module that the hint names, move the definition above its use, or `search` for it |
 | `E063` | No such field or method | Import the module that the hint names, or `search` for a function that takes the type |
@@ -34,5 +34,5 @@
 | `E130` | A package is unknown, missing or changed | Follow the message, usually `tautic fetch`. `tautic add` needs the network |
 | `T010` | `refl` sides differ | `simp`, `omega` or induction. For variables, `refl` is rarely enough |
 | `T015` | Nothing to rewrite | `simp` or `unfold(f)` first, or `rewriteRev` |
-| `T030` | `verify` gave up | Put `?goal` there to see the goal. See `proofs` |
+| `T030` | `verify` gave up | The message shows the case that is left. State what it needs as a property above. See `proofs` |
 | `T061` | `arith` used on something else than an equality of `BigUInt` or `BigInt` | `omega` for inequalities |

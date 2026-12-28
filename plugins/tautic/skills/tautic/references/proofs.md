@@ -1,6 +1,8 @@
 # Proofs
 
-Start with `= verify`. It tries computation, linear arithmetic, simplification and contracts, and it reports a counterexample when the statement is false. If it fails, give it structure or write tactics.
+Start with `= verify`. It computes, splits into cases, does arithmetic, finds values for `exists`, uses the properties above it and does inductions. It reports a counterexample when the statement is false. A `Bool` can stand for a proposition: `h: 0 < n and isSorted(xs)`.
+
+If `verify` fails, it is usually missing a fact about a helper function. State that fact as a property above, also `= verify`, and the first one finds it by itself. Write tactics only after that.
 
 ```tautic
 import Prelude.*
@@ -37,7 +39,7 @@ property sumAppend(xs: List[BigUInt], ys: List[BigUInt]): sum(xs ++ ys) === sum(
 
 1. Write `?name` where you do not know the proof and call `check`. It shows the hypotheses, the goal and tactics worth trying.
 2. Send several scripts at once to `prove`. A failure shows the goal in front of the failing step.
-3. When an induction gets stuck on `f(g(x))`, state a separate property about `f` and `g`, prove it by induction, then `rewrite` with it.
+3. When an induction gets stuck on `f(g(x))`, state a separate property about `f` and `g`. `verify` uses it without being told. In a tactic script, `rewrite` with it.
 4. If the induction hypothesis is too weak because another variable changes, call `revert(y)` before `induction(x)`.
 
 ## Tactic by goal

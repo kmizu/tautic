@@ -226,27 +226,29 @@ object ProofSearch {
   /**
    * Generate ranked tactic suggestions for a given proof goal — designed for both
    * human interactive assistance and AI agent action spaces!
+   * `searched` says that `verify` has failed on the goal, so nothing that closes a goal at once can work.
    */
-  def suggest(env: ElabEnv, goal: ProofGoal): List[TacticSuggestion] = {
+  def suggest(env: ElabEnv, goal: ProofGoal, searched: Boolean = false): List[TacticSuggestion] = {
     val suggestions = List.newBuilder[TacticSuggestion]
     val state = ProofState.initial(goal.localCtx, goal.targetType, goal.label)
     val normTarget = NbE.normalize(env.kernelEnv, goal.localCtx, goal.targetType)
     val (head, _) = Term.splitApps(normTarget)
 
     // 1. Check immediate closers
-    if (Tactics.tacticTrivial(env, state, Span.synthetic).isRight) {
+    def closes(result: => Either[?, ?]) = !searched && result.isRight
+    if (closes(Tactics.tacticTrivial(env, state, Span.synthetic))) {
       suggestions += TacticSuggestion("trivial", 0.99, "Closes the goal immediately via refl, True, assumption, or contradiction")
     }
-    if (OmegaTactic.solve(env, state, Span.synthetic).isRight) {
+    if (closes(OmegaTactic.solve(env, state, Span.synthetic))) {
       suggestions += TacticSuggestion("omega", 0.97, "Closes linear BigUInt arithmetic / inequality goal automatically (0 axioms)")
     }
-    if (CongruenceClosure.solve(env, state, Span.synthetic).isRight) {
+    if (closes(CongruenceClosure.solve(env, state, Span.synthetic))) {
       suggestions += TacticSuggestion("cc", 0.96, "Closes equality / contradiction goal via congruence closure (0 axioms)")
     }
-    if (Tactics.tacticTauto(env, state, Span.synthetic).isRight) {
+    if (closes(Tactics.tacticTauto(env, state, Span.synthetic))) {
       suggestions += TacticSuggestion("tauto", 0.95, "Closes intuitionistic propositional tautology automatically (0 axioms)")
     }
-    if (Tactics.step(env, state, TacticStmt.Decide(Span.synthetic)).isRight) {
+    if (closes(Tactics.step(env, state, TacticStmt.Decide(Span.synthetic)))) {
       suggestions += TacticSuggestion("decide", 0.94, "Closes the goal via computational reflection")
     }
 
@@ -260,7 +262,7 @@ object ProofSearch {
 
     head match {
       case Term.Ind("Eq") =>
-        if (ArithTactic.solve(env, state, Span.synthetic).isRight) {
+        if (closes(ArithTactic.solve(env, state, Span.synthetic))) {
           suggestions += TacticSuggestion("arith", 0.96, "Closes BigUInt algebraic equality automatically via semiring normalization")
         }
         suggestions += TacticSuggestion("simp", 0.85, "Normalize and rewrite using @simp rules")
@@ -299,7 +301,7 @@ object ProofSearch {
       suggestions += TacticSuggestion(s"apply($specName)", 0.75, s"Matches goal with spec: $specName : $ruleTypeStr")
     }
 
-    suggestions += TacticSuggestion("auto", 0.60, "Run bounded automated proof search")
+    if (!searched) suggestions += TacticSuggestion("auto", 0.60, "Run bounded automated proof search")
     suggestions.result().distinctBy(_.tactic).sortBy(-_.confidence)
   }
 
@@ -308,13 +310,30 @@ object ProofSearch {
     val state = ProofState.initial(goal.localCtx, goal.targetType, goal.label)
     val matches = List.newBuilder[(String, String)]
     var count = 0
-    for ((name, defEntry) <- env.kernelEnv.defs if count < limit && !tautic.syntax.LocalNames.isLocal(name)) {
+    val target = NbE.normalize(env.kernelEnv, goal.localCtx, goal.targetType)
+    for ((name, defEntry) <- env.kernelEnv.defs
+         if count < limit && !tautic.syntax.LocalNames.isLocal(name) && mightProve(AutoProof.telescope(defEntry.ty)._2, target)) {
       val metaCtx = new MetaContext()
-      if (Tactics.applyCoreTerm(env, state, goal, metaCtx, Term.Const(name), defEntry.ty, Span.synthetic).isRight) {
+      // A definition for small types may not make sense for the types of the goal.
+      val applies = try Tactics.applyCoreTerm(env, state, goal, metaCtx, Term.Const(name), defEntry.ty, Span.synthetic).isRight
+        catch { case _: IllegalStateException | _: FuelExceededException => false }
+      if (applies) {
         matches += ((tautic.syntax.LocalNames.written(name), Pretty.show(defEntry.ty)))
         count += 1
       }
     }
     matches.result()
+  }
+
+  /** A quick look at the types alone. A statement about any proposition, as in `absurd`, says nothing about this one. */
+  private def mightProve(conclusion: Term, target: Term): Boolean = (Term.splitApps(conclusion), Term.splitApps(target)) match {
+    case ((Term.Var(_), _), _) => false
+    case ((Term.Ind("Eq"), List(ty, _, _)), (Term.Ind("Eq"), List(of, _, _))) => (Term.splitApps(ty)._1, Term.splitApps(of)._1) match {
+      case (a: (Term.Ind | Term.ZType.type | Term.StrType.type), b: (Term.Ind | Term.ZType.type | Term.StrType.type)) => a == b
+      case _ => true
+    }
+    case ((Term.Ind(a), _), (Term.Ind(b), _)) => a == b
+    case ((Term.USort(_), _), _) => false
+    case _ => true
   }
 }

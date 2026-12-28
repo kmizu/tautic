@@ -42,7 +42,9 @@ class ExplainSuite extends munit.FunSuite {
 
   test("a gap closes when the missing property is written") {
     val one = overlaps + noDoubleBooking + backToBack("after", "aEnd <= bStart")
-    assertEquals(gaps(one), List("has `bStart < aEnd` in place of `(aStart < bEnd) && (bStart < aEnd)`"))
+    assertEquals(gaps(one), List(
+      "has `bStart < aEnd` in place of `(aStart < bEnd) && (bStart < aEnd)`",
+      "has `aStart ≤ bEnd` in place of `aStart < bEnd`"))
     val report = explain(one + backToBack("earlier", "bEnd <= aStart"))
     assertEquals(report.short, "")
     assert(report.functions.head.tried > 0 && report.functions.head.unknown == 0, report.functions.toString)
@@ -76,7 +78,7 @@ class ExplainSuite extends munit.FunSuite {
     val checked = new Explain.Checked
     val env = tautic.elab.Elaborator.checkSource("Meeting.taut", text,
       tautic.elab.ElabEnv(searchPaths = stdlib, onImports = checked.hook)).fold(e => fail(e.message), identity)
-    assertEquals(checked.report(text, env).toList.flatMap(_.functions).map(_.gaps.size), List(4))
+    assertEquals(checked.report(text, env).toList.flatMap(_.functions).map(_.gaps.size), List(6))
   }
 
   test("a finished check is enough for the report") {

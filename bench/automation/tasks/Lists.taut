@@ -1,0 +1,64 @@
+// Structural induction. Most of these need a fact that stands above them, or an induction for every value of another variable.
+import Prelude.*
+import BigUInt.*
+import List.*
+
+def snoc[A](xs: List[A], x: A): List[A] = { xs match { case [] => [x] case y :: rest => y :: snoc(rest, x) } }
+def rev[A](xs: List[A]): List[A] = { xs match { case [] => [] case x :: rest => snoc(rev(rest), x) } }
+def revOnto[A](xs: List[A], done: List[A]): List[A] = { xs match { case [] => done case x :: rest => revOnto(rest, x :: done) } }
+def total(xs: List[BigUInt]): BigUInt = { xs match { case [] => 0 case x :: rest => x + total(rest) } }
+def totalOnto(xs: List[BigUInt], sum: BigUInt): BigUInt = { xs match { case [] => sum case x :: rest => totalOnto(rest, sum + x) } }
+def totalInt(xs: List[BigInt]): BigInt = { xs match { case [] => 0z case x :: rest => x + totalInt(rest) } }
+def takeN[A](n: BigUInt, xs: List[A]): List[A] = {
+  n match {
+    case BigUInt.Zero => []
+    case BigUInt.Succ(m) => xs match { case [] => [] case x :: rest => x :: takeN(m, rest) }
+  }
+}
+def dropN[A](n: BigUInt, xs: List[A]): List[A] = {
+  n match {
+    case BigUInt.Zero => xs
+    case BigUInt.Succ(m) => xs match { case [] => [] case _ :: rest => dropN(m, rest) }
+  }
+}
+def everyItem[A](p: A => Bool, xs: List[A]): Bool = { xs match { case [] => true case x :: rest => p(x) && everyItem(p, rest) } }
+def countIf[A](p: A => Bool, xs: List[A]): BigUInt = {
+  xs match { case [] => 0 case x :: rest => if (p(x)) countIf(p, rest) + 1 else countIf(p, rest) }
+}
+def pairs[A, B](xs: List[A], ys: List[B]): List[Pair[A, B]] = {
+  xs match {
+    case [] => []
+    case x :: rest => ys match { case [] => [] case y :: more => Pair.Mk(x, y) :: pairs(rest, more) }
+  }
+}
+def copies[A](n: BigUInt, x: A): List[A] = { n match { case BigUInt.Zero => [] case BigUInt.Succ(m) => x :: copies(m, x) } }
+
+property snocLength[A](xs: List[A], x: A): length(snoc(xs, x)) === length(xs) + 1 = verify
+property revLength[A](xs: List[A]): length(rev(xs)) === length(xs) = verify
+property revSnoc[A](xs: List[A], x: A): rev(snoc(xs, x)) === x :: rev(xs) = verify
+property revTwice[A](xs: List[A]): rev(rev(xs)) === xs = verify
+property snocAppend[A](xs: List[A], ys: List[A], y: A): snoc(xs ++ ys, y) === xs ++ snoc(ys, y) = verify
+property revAppend[A](xs: List[A], ys: List[A]): rev(xs ++ ys) === rev(ys) ++ rev(xs) = verify
+property ontoAppend[A](xs: List[A], done: List[A]): revOnto(xs, done) === revOnto(xs, []) ++ done = verify
+property ontoLength[A](xs: List[A], done: List[A]): length(revOnto(xs, done)) === length(xs) + length(done) = verify
+property totalAppend(xs: List[BigUInt], ys: List[BigUInt]): total(xs ++ ys) === total(xs) + total(ys) = verify
+property totalOntoSum(xs: List[BigUInt], sum: BigUInt): totalOnto(xs, sum) === sum + total(xs) = verify
+property totalFast(xs: List[BigUInt]): totalOnto(xs, 0) === total(xs) = verify
+property totalSnoc(xs: List[BigUInt], x: BigUInt): total(snoc(xs, x)) === total(xs) + x = verify
+property totalRev(xs: List[BigUInt]): total(rev(xs)) === total(xs) = verify
+property totalMapDouble(xs: List[BigUInt]): total(map((x: BigUInt) => x + x, xs)) === total(xs) + total(xs) = verify
+property totalIntAppend(xs: List[BigInt], ys: List[BigInt]): totalInt(xs ++ ys) === totalInt(xs) + totalInt(ys) = verify
+property takeDrop[A](n: BigUInt, xs: List[A]): takeN(n, xs) ++ dropN(n, xs) === xs = verify
+property takeLength[A](n: BigUInt, xs: List[A]): length(takeN(n, xs)) <= n = verify
+property dropLength[A](n: BigUInt, xs: List[A]): length(dropN(n, xs)) === length(xs) - n = verify
+property everyAppend[A](p: A => Bool, xs: List[A], ys: List[A]): everyItem(p, xs ++ ys) === (everyItem(p, xs) && everyItem(p, ys)) = verify
+property everyFilter[A](p: A => Bool, xs: List[A]): everyItem(p, filter(p, xs)) === true = verify
+property filterShorter[A](p: A => Bool, xs: List[A]): length(filter(p, xs)) <= length(xs) = verify
+property filterAppend[A](p: A => Bool, xs: List[A], ys: List[A]): filter(p, xs ++ ys) === filter(p, xs) ++ filter(p, ys) = verify
+property filterTwice[A](p: A => Bool, xs: List[A]): filter(p, filter(p, xs)) === filter(p, xs) = verify
+property countFilter[A](p: A => Bool, xs: List[A]): countIf(p, xs) === length(filter(p, xs)) = verify
+property countAppend[A](p: A => Bool, xs: List[A], ys: List[A]): countIf(p, xs ++ ys) === countIf(p, xs) + countIf(p, ys) = verify
+property copiesLength[A](n: BigUInt, x: A): length(copies(n, x)) === n = verify
+property copiesAdd[A](m: BigUInt, n: BigUInt, x: A): copies(m + n, x) === copies(m, x) ++ copies(n, x) = verify
+property pairsLength[A, B](xs: List[A], ys: List[B], same: length(xs) === length(ys)): length(pairs(xs, ys)) === length(xs) = verify
+property emptyLength[A](xs: List[A], h: length(xs) === 0): xs === [] = verify

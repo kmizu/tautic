@@ -1,0 +1,60 @@
+// Conditions, records and options, as in a service.
+import Prelude.*
+import BigUInt.*
+import List.*
+
+case class Account(owner: BigInt, balance: BigInt, frozen: Bool)
+enum Status { case Open case Paid(amount: BigInt) case Closed }
+case class Order(price: BigInt, count: BigInt, status: Status)
+
+def clamp(low: BigInt, high: BigInt, x: BigInt): BigInt = { if (x < low) low else if (high < x) high else x }
+def withdraw(a: Account, amount: BigInt): Option[Account] = {
+  if (a.frozen) None
+  else if ((0z < amount) && (amount <= a.balance)) Some(a.copy(balance = a.balance - amount))
+  else None
+}
+def deposit(a: Account, amount: BigInt): Account = { if (0z < amount) a.copy(balance = a.balance + amount) else a }
+def transfer(from: Account, to: Account, amount: BigInt): Pair[Account, Account] = {
+  withdraw(from, amount) match {
+    case Some(left) => Pair.Mk(left, deposit(to, amount))
+    case None => Pair.Mk(from, to)
+  }
+}
+def discount(price: BigInt, member: Bool, many: Bool): BigInt = {
+  if (member && many) price - 20z else if (member || many) price - 10z else price
+}
+def pay(o: Order, amount: BigInt): Order = {
+  o.status match {
+    case Status.Open => if (amount == o.price * o.count) o.copy(status = Status.Paid(amount)) else o
+    case Status.Paid(_) => o
+    case Status.Closed => o
+  }
+}
+def paid(o: Order): BigInt = { o.status match { case Status.Paid(x) => x case Status.Open => 0z case Status.Closed => 0z } }
+def sumBalances(xs: List[Account]): BigInt = { xs match { case [] => 0z case a :: rest => a.balance + sumBalances(rest) } }
+def freezeAll(xs: List[Account]): List[Account] = { xs match { case [] => [] case a :: rest => a.copy(frozen = true) :: freezeAll(rest) } }
+def nonNegative(xs: List[Account]): Bool = { xs match { case [] => true case a :: rest => (0z <= a.balance) && nonNegative(rest) } }
+def maxOf(a: BigInt, b: BigInt): BigInt = { if (a <= b) b else a }
+def getOr[A](o: Option[A], other: A): A = { o match { case Some(x) => x case None => other } }
+
+property clampLow(low: BigInt, high: BigInt, x: BigInt, h: low <= high): low <= clamp(low, high, x) = verify
+property clampRange(low: BigInt, high: BigInt, x: BigInt, h: low <= high): (low <= clamp(low, high, x)) and (clamp(low, high, x) <= high) = verify
+property clampInside(low: BigInt, high: BigInt, x: BigInt, a: low <= x, b: x <= high): clamp(low, high, x) === x = verify
+property clampTwice(low: BigInt, high: BigInt, x: BigInt, h: low <= high): clamp(low, high, clamp(low, high, x)) === clamp(low, high, x) = verify
+property withdrawKeepsOwner(a: Account, amount: BigInt, after: Account, h: withdraw(a, amount) === Some(after)): after.owner === a.owner = verify
+property withdrawTakes(a: Account, amount: BigInt, after: Account, h: withdraw(a, amount) === Some(after)): after.balance + amount === a.balance = verify
+property withdrawNonNegative(a: Account, amount: BigInt, after: Account, ok: 0z <= a.balance, h: withdraw(a, amount) === Some(after)): 0z <= after.balance = verify
+property withdrawFrozen(a: Account, amount: BigInt, f: a.frozen === true): withdraw(a, amount) === None[Account] = verify
+property withdrawSucceeds(a: Account, amount: BigInt, active: a.frozen === false, p: 0z < amount, enough: amount <= a.balance): exists (after: Account) => withdraw(a, amount) === Some(after) = verify
+property depositGrows(a: Account, amount: BigInt): a.balance <= deposit(a, amount).balance = verify
+property transferConserves(from: Account, to: Account, amount: BigInt): transfer(from, to, amount).first.balance + transfer(from, to, amount).second.balance === from.balance + to.balance = verify
+property discountBelow(price: BigInt, member: Bool, many: Bool): discount(price, member, many) <= price = verify
+property payOnce(o: Order, x: BigInt, y: BigInt, h: paid(pay(o, x)) === x, positive: 0z < x): paid(pay(pay(o, x), y)) === x = verify
+property payExact(o: Order, x: BigInt, open: o.status === Status.Open, h: x === o.price * o.count): paid(pay(o, x)) === x = verify
+property payKeepsPrice(o: Order, x: BigInt): pay(o, x).price === o.price = verify
+property freezeKeepsSum(xs: List[Account]): sumBalances(freezeAll(xs)) === sumBalances(xs) = verify
+property sumNonNegative(xs: List[Account], h: nonNegative(xs) === true): 0z <= sumBalances(xs) = verify
+property maxComm(a: BigInt, b: BigInt): maxOf(a, b) === maxOf(b, a) = verify
+property maxAssoc(a: BigInt, b: BigInt, c: BigInt): maxOf(maxOf(a, b), c) === maxOf(a, maxOf(b, c)) = verify
+property getOrSome(o: Option[BigInt], x: BigInt, h: o === Some(x)): getOr(o, 0z) === x = verify
+property someDiffers(o: Option[BigInt], x: BigInt, h: o === Some(x)): ~(o === None[BigInt]) = verify

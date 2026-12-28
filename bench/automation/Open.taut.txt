@@ -1,0 +1,13 @@
+// True statements that `verify` cannot prove yet. When one of them is proved, move it to tasks/.
+import Prelude.*
+import BigUInt.*
+import List.*
+
+def snoc[A](xs: List[A], x: A): List[A] = { xs match { case [] => [x]  case y :: rest => y :: snoc(rest, x) } }
+def rev[A](xs: List[A]): List[A] = { xs match { case [] => []  case x :: rest => snoc(rev(rest), x) } }
+def isEven(n: BigUInt): Bool = { n match { case BigUInt.Zero => true  case BigUInt.Succ(m) => !isEven(m) } }
+
+// Needs a fact about `map` and `snoc` that nobody has stated.
+property mapRev[A, B](f: A => B, xs: List[A]): map(f, rev(xs)) === rev(map(f, xs)) = verify
+// The induction has to come before the split on `isEven(m)`.
+property evenAdd(m: BigUInt, n: BigUInt): isEven(m + n) === (if (isEven(m)) isEven(n) else !isEven(n)) = verify

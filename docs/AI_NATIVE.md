@@ -101,7 +101,7 @@ Supported out of the box for parameterized constructors (`Ok`, `Err`, `Some`, `N
 
 Rather than choosing between low-level tactics manually, Tautic provides a unified verification mode:
 
-- **Zero-boilerplate form (`= verify`)**: Automatically handles `intros`, contract postcondition injection (`@ground` + `ensures`), `refl`, `omega`, `arith`, `cc`, `tauto`, `decide`, `simp(*)`, bounded `auto_cases` branching, and single-step structural induction.
+- **Zero-boilerplate form (`= verify`)**: Searches for a proof of the whole property. [What the search does](#what-verify-tries) is below.
 - **Declarative structured form (`verify { ... }`)**: Combines explicit proof hints with automatic completion on all subgoals (`AllGoals(auto_verify)`):
   - `use(spec1, spec2)` — inject additional verified facts into the goal context
   - `claim(hName: Prop)` — establish an intermediate fact (`claim(h: P) { ... }` or auto-verified `claim(h: P)`)
@@ -121,6 +121,21 @@ property countPositiveNonNeg(xs: List[BigInt]): (0z <= countPositive(xs)) === tr
   induct(xs)
 }
 ```
+
+### What `verify` Tries
+
+`verify` first makes every step that cannot lose anything: it introduces variables, takes hypotheses apart, computes, and rewrites with `@simp` rules and with equations among the hypotheses. It closes a goal with linear arithmetic, polynomial arithmetic, the laws of a ring, or congruence. If a goal is left, it tries these in order:
+
+1. Split into cases where a test or a `match` holds up the computation.
+2. Choose a side of `or`, and find the value for `exists` from equations and hypotheses.
+3. Use proved properties and hypotheses about the same functions. Every property without an axiom that stands above can be used. It needs no annotation, so a lemma helps as soon as it is stated.
+4. Do an induction, at most two inside each other. Other variables that the recursive call changes, such as an accumulator, are part of the induction hypothesis.
+
+The search counts steps, not time, so a proof that is found on one computer is found on all of them.
+
+It does not invent lemmas. If a proof needs a fact about a helper function that you have not stated, state it as a property above. The error `T030` shows the case that is left.
+
+`bench/automation` holds properties that people and AI agents wrote and the result that `verify` should give for each.
 
 ---
 
@@ -171,7 +186,7 @@ All `_Inv`, `_init_valid`, `_preserves`, and `_always_valid` definitions live in
 
 ### Relevance-Guided Spec Retrieval & Fuzzy `E061` Grounding
 
-- **`SpecRetriever`**: When `auto_verify` cannot close a goal directly, it ranks verified, axiom-free equality properties in scope by symbol overlap and automatically rewrites with the top matches before attempting backtracking structural induction.
+- **`SpecRetriever`**: Ranks the verified, axiom-free equality properties in scope by the symbols that they share with a goal. `verify` has its own index of such properties.
 - **Fuzzy `E061` (`didYouMean`)**: Undefined identifiers automatically report Levenshtein nearest-neighbor symbols and their compact signatures in both human hints and `aiPayload.didYouMean`.
 
 ### Executable Negative Specs & Vacuity Checks (`#refute`)

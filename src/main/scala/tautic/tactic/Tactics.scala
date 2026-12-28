@@ -231,7 +231,7 @@ object Tactics {
   // Core Tactics
   // ===========================================================================
 
-  private def tacticIntro(
+  private[tactic] def tacticIntro(
     env: ElabEnv,
     state: ProofState,
     names: List[String],
@@ -1283,14 +1283,28 @@ object Tactics {
   ): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head
     val metaCtx = new MetaContext()
-    val (targetRaw, targetTyRaw, env1) = Elaborator.inferExpr(env, metaCtx, goal.localCtx, targetExpr) match {
-      case Left(err) => return Left(err)
-      case Right(r)  => r
+    Elaborator.inferExpr(env, metaCtx, goal.localCtx, targetExpr).flatMap { (target, ty, env1) =>
+      splitTerm(env1, state, metaCtx.zonk(target, goal.localCtx.depth), metaCtx.zonk(ty, goal.localCtx.depth),
+        eqHypNameOpt, explicitCases, withInductionHypotheses, targetExpr.span, span)
     }
-    val targetTerm = metaCtx.zonk(targetRaw, goal.localCtx.depth)
+  }
+
+  /** Open a goal for each constructor of `targetTerm`, which has the type `targetTy`. */
+  private[tactic] def splitTerm(
+    env1: ElabEnv,
+    state: ProofState,
+    targetTerm: Term,
+    targetTy: Term,
+    eqHypNameOpt: Option[String],
+    explicitCases: List[TacticCaseBranch],
+    withInductionHypotheses: Boolean,
+    targetSpan: Span,
+    span: Span
+  ): Either[Diagnostic, (ElabEnv, ProofState)] = {
+    val goal = state.openGoals.head
     val fuel = new NbE.Fuel()
     val evalEnv = NbE.buildEvalEnv(env1.kernelEnv, goal.localCtx, fuel)
-    val targetTyVal = NbE.evaluate(env1.kernelEnv, evalEnv, metaCtx.zonk(targetTyRaw, goal.localCtx.depth), fuel)
+    val targetTyVal = NbE.evaluate(env1.kernelEnv, evalEnv, targetTy, fuel)
 
     val (indName, paramTerms, indexTerms) = targetTyVal match {
       case Value.VInd(name, allArgs) =>
@@ -1308,7 +1322,7 @@ object Tactics {
             Diagnostic.Severity.Error,
             "T020",
             s"Target of ${if (withInductionHypotheses) "induction" else "cases"} must have an inductive type, found '${Pretty.show(quoted, goal.localCtx.names)}'",
-            targetExpr.span
+            targetSpan
           )
         )
     }
@@ -1323,7 +1337,7 @@ object Tactics {
       val targetVarIdx = targetTerm match {
         case Term.Var(idx) => idx
         case _ =>
-          return Left(Diagnostic(Diagnostic.Severity.Error, "T022", "Target of 'induction' must be a variable in scope", targetExpr.span))
+          return Left(Diagnostic(Diagnostic.Severity.Error, "T022", "Target of 'induction' must be a variable in scope", targetSpan))
       }
 
       // Abstract `Var(targetVarIdx)` out of `goal.targetType`
@@ -1668,7 +1682,7 @@ object Tactics {
     case _ => Nil
   }
 
-  private def replaceVarInTerm(term: Term, targetIdx: Int, replacement: Term): Term = term match {
+  private[tactic] def replaceVarInTerm(term: Term, targetIdx: Int, replacement: Term): Term = term match {
     case Term.Var(i) if i == targetIdx => replacement
     case Term.USort(_) | Term.Var(_) | Term.Const(_) | Term.Ind(_) | Term.Ctor(_, _) | Term.ZType | Term.ZLit(_) | Term.StrType | Term.StrLit(_) => term
     case Term.ZOp(op, args) => Term.ZOp(op, args.map(replaceVarInTerm(_, targetIdx, replacement)))
@@ -1711,7 +1725,7 @@ object Tactics {
   // Logical Tactics: split, left, right, exists, contradiction, discriminate, injection, have
   // ===========================================================================
 
-  private def tacticSplit(env: ElabEnv, state: ProofState, span: Span): Either[Diagnostic, (ElabEnv, ProofState)] = {
+  private[tactic] def tacticSplit(env: ElabEnv, state: ProofState, span: Span): Either[Diagnostic, (ElabEnv, ProofState)] = {
     val goal = state.openGoals.head
     val fuel = new NbE.Fuel()
     val evalEnv = NbE.buildEvalEnv(env.kernelEnv, goal.localCtx, fuel)
@@ -1751,7 +1765,7 @@ object Tactics {
     }
   }
 
-  private def tacticLeftOrRight(
+  private[tactic] def tacticLeftOrRight(
     env: ElabEnv,
     state: ProofState,
     isLeft: Boolean,
@@ -1974,8 +1988,19 @@ object Tactics {
       case Left(err) => return Left(err)
       case Right(r)  => r
     }
-    val hypTerm = metaCtx.zonk(hypRaw, goal.localCtx.depth)
-    extractEquality(env1.kernelEnv, goal.localCtx, metaCtx.zonk(hypTy, goal.localCtx.depth)) match {
+    injectionOf(env1, state, metaCtx.zonk(hypRaw, goal.localCtx.depth), metaCtx.zonk(hypTy, goal.localCtx.depth), names, span)
+  }
+
+  private[tactic] def injectionOf(
+    env1: ElabEnv,
+    state: ProofState,
+    hypTerm: Term,
+    hypTy: Term,
+    names: List[String],
+    span: Span
+  ): Either[Diagnostic, (ElabEnv, ProofState)] = {
+    val goal = state.openGoals.head
+    extractEquality(env1.kernelEnv, goal.localCtx, hypTy) match {
       case Some((eq, eqType, lhs, rhs)) =>
         val (lHead, lArgs) = Term.splitApps(lhs)
         val (rHead, rArgs) = Term.splitApps(rhs)
@@ -3154,271 +3179,45 @@ object Tactics {
     (curEnv, curState)
   }
 
+  /**
+   * `verify`: prove the first goal without help, or say why that failed. `depth` sets how much is tried. The search is in
+   * `AutoProof`; it counts steps, not time, so the result does not depend on the computer.
+   */
   def tacticAutoVerify(
     env: ElabEnv,
     state: ProofState,
     usingLemmas: List[SurfaceExpr],
-    maxDepth: Int,
+    depth: Int,
     span: Span
   ): Either[Diagnostic, (ElabEnv, ProofState)] = {
     if (state.openGoals.isEmpty) return Right((env, state))
-    val origGoal = state.openGoals.head
-    val initialTailIds = state.openGoals.tail.map(_.goalId).toSet
-    var freshCounter = 0
-    var stepBudget = 320
-    val injectedKeys = scala.collection.mutable.HashSet.empty[String]
-    val unclosedIds = scala.collection.mutable.HashSet.empty[Int]
-
-    def nextIdNum(): Int = {
-      freshCounter += 1
-      freshCounter
-    }
-
-    def tryDirectClose(curEnv: ElabEnv, curState: ProofState): Option[(ElabEnv, ProofState)] = {
-      val headCount = curState.openGoals.length
-      val closers: List[(ElabEnv, ProofState) => Either[Diagnostic, (ElabEnv, ProofState)]] = List(
-        (e, s) => tacticRefl(e, s, span),
-        (e, s) => tacticAssumption(e, s, span),
-        (e, s) => tacticContradiction(e, s, span),
-        (e, s) => tacticDiscriminate(e, s, None, span),
-        (e, s) => tacticTrivial(e, s, span),
-        (e, s) => OmegaTactic.solve(e, s, span),
-        (e, s) => ArithTactic.solve(e, s, span),
-        (e, s) => CongruenceClosure.solve(e, s, span),
-        (e, s) => tacticTauto(e, s, span),
-        (e, s) => tacticDecide(e, s, span)
-      )
-      val it = closers.iterator
-      while (it.hasNext) {
-        it.next()(curEnv, curState) match {
-          case Right((ne, ns)) if ns.openGoals.length < headCount =>
-            return Some((ne, ns))
-          case _ => ()
-        }
-      }
-      // Also try `simp(*)` followed by direct closers (or `using` rewrites)
-      tacticSimpTarget(curEnv, curState, usingLemmas, includeLocalHyps = true, target = None, span) match {
-        case Right((se, ss)) =>
-          if (ss.openGoals.length < headCount) return Some((se, ss))
-          val it2 = closers.iterator
-          while (it2.hasNext) {
-            it2.next()(se, ss) match {
-              case Right((ne, ns)) if ns.openGoals.length < headCount =>
-                return Some((ne, ns))
-              case _ => ()
-            }
-          }
-        case Left(_) => ()
-      }
-      None
-    }
-
-    def findRecursiveVarCandidates(kernelEnv: KernelEnv, ctx: LocalCtx, term: Term): List[String] = {
-      val varsFound = scala.collection.mutable.LinkedHashSet.empty[Int]
-      def scan(t: Term, bindDepth: Int): Unit = t match {
-        case Term.App(_, _) =>
-          Term.splitApps(t) match {
-            case (Term.Fix(_, recIdx, _, _), args) if recIdx < args.length =>
-              args(recIdx) match {
-                case Term.Var(idx) if idx >= bindDepth => varsFound += (idx - bindDepth)
-                case a                                 => scan(a, bindDepth)
-              }
-            case (f, args) =>
-              scan(f, bindDepth)
-              args.foreach(scan(_, bindDepth))
-          }
-        case Term.Match(_, _, _, Term.Var(idx), brs) =>
-          if (idx >= bindDepth) varsFound += (idx - bindDepth)
-          brs.foreach(b => scan(b.body, bindDepth + b.arity))
-        case Term.ZOp(_, args)   => args.foreach(scan(_, bindDepth))
-        case Term.StrOp(_, args) => args.foreach(scan(_, bindDepth))
-        case Term.Pi(_, d, c)    => scan(d, bindDepth); scan(c, bindDepth + 1)
-        case _                   => ()
-      }
-      scan(term, 0)
-      def isRecursiveInd(indName: String): Boolean =
-        kernelEnv.inductives.get(indName).exists { ind =>
-          ind.numIndices == 0 && ind.sort != Sort.Prop && ind.name != "Bool" &&
-            ind.constructors.exists(c => c.fields.exists(f => Term.mentionsInd(f.ty, indName)))
-        }
-
-      val prioritized = varsFound.toList.flatMap { vIdx =>
-        ctx.entries.lift(vIdx).flatMap { entry =>
-          val (hd, _) = Term.splitApps(NbE.normalize(kernelEnv, ctx, entry.ty))
-          hd match {
-            case Term.Ind(indName) if isRecursiveInd(indName) => Some(entry.name)
-            case _ => None
-          }
-        }
-      }
-      // Also include any remaining recursive inductive variables in localCtx as lower-priority fallbacks
-      val fallbacks = ctx.entries.flatMap { entry =>
-        if (prioritized.contains(entry.name)) None
-        else {
-          val (hd, _) = Term.splitApps(NbE.normalize(kernelEnv, ctx, entry.ty))
-          hd match {
-            case Term.Ind(indName) if isRecursiveInd(indName) => Some(entry.name)
-            case _ => None
-          }
-        }
-      }
-      (prioritized ++ fallbacks).distinct.take(3)
-    }
-
-    def solveHead(curEnv: ElabEnv, curState: ProofState, caseDepth: Int, indDepth: Int): (ElabEnv, ProofState) = {
-      if (stepBudget <= 0 || curState.openGoals.isEmpty) return (curEnv, curState)
-      val head = curState.openGoals.head
-      if (initialTailIds.contains(head.goalId) || unclosedIds.contains(head.goalId)) {
-        return (curEnv, curState)
-      }
-      stepBudget -= 1
-
-      // 0. Effect evidence fast path
-      tryProveEffectEvidence(curEnv.kernelEnv, head.localCtx, head.targetType) match {
-        case Some(pf) =>
-          val closed = curState.replaceHead(Nil, _ => pf, curState.nextGoalId)
-          return (curEnv, closed)
-        case None => ()
-      }
-
-      // 1. Auto-intro Pis cleanly
-      val normGoal0 = NbE.normalize(curEnv.kernelEnv, head.localCtx, head.targetType)
-      normGoal0 match {
-        case Term.Pi(rawName, _, _) =>
-          val base = if (rawName == "_" || rawName.isEmpty) s"_h${nextIdNum()}" else rawName
-          val fresh = if (head.localCtx.names.contains(base)) s"${base}_${nextIdNum()}" else base
-          tacticIntro(curEnv, curState, List(fresh), span) match {
-            case Right((ne, ns)) => return solveHead(ne, ns, caseDepth, indDepth)
-            case Left(_)         => ()
-          }
-        case _ => ()
-      }
-
-      // 2. Inject automatic contract postconditions + `usingLemmas`
-      val (injEnv, injState) = injectContractPostconditions(curEnv, curState, usingLemmas, injectedKeys, span)
-
-      // 3. Direct solvers
-      tryDirectClose(injEnv, injState) match {
-        case Some((ne, ns)) => return (ne, ns)
-        case None           => ()
-      }
-
-      val injHead = injState.openGoals.head
-      val normGoal = NbE.normalize(injEnv.kernelEnv, injHead.localCtx, injHead.targetType)
-
-      // 4. Split `And` goals recursively
-      Term.splitApps(normGoal) match {
-        case (Term.Ind("And"), List(_, _)) =>
-          tacticSplit(injEnv, injState, span) match {
-            case Right((ne, ns)) =>
-              val (e1, s1) = solveHead(ne, ns, caseDepth, indDepth)
-              return solveHead(e1, s1, caseDepth, indDepth)
-            case Left(_) => ()
-          }
-        case _ => ()
-      }
-
-      // 5. Case-splitting via `tacticAutoCases`
-      if (caseDepth < maxDepth) {
-        tacticAutoCases(injEnv, injState, maxDepth - caseDepth, span) match {
-          case Right((ce, cs)) =>
-            val remHeadGoals = cs.openGoals.filterNot(g => initialTailIds.contains(g.goalId))
-            if (remHeadGoals.isEmpty) return (ce, cs)
-            var eCur = ce
-            var sCur = cs
-            val maxIter = remHeadGoals.length
-            var iter = 0
-            while (iter < maxIter && sCur.openGoals.nonEmpty && !initialTailIds.contains(sCur.openGoals.head.goalId)) {
-              val (eN, sN) = solveHead(eCur, sCur, caseDepth + 1, indDepth)
-              eCur = eN
-              sCur = sN
-              iter += 1
-            }
-            return (eCur, sCur)
-          case Left(_) => ()
-        }
-      }
-
-      // 5b. Relevance-guided spec retrieval: try rewriting with top-ranked verified equality specs
-      if (caseDepth == 0 && indDepth == 0) {
-        val retrievedEqs = tautic.ai.SpecRetriever
-          .retrieveForTerm(injEnv, injHead.localCtx, normGoal, limit = 4)
-          .filter(_.isEqRule)
-          .map(s => SurfaceExpr.VarExpr(s.name, span))
-        if (retrievedEqs.nonEmpty) {
-          tacticSimpTarget(injEnv, injState, retrievedEqs ++ usingLemmas, includeLocalHyps = true, target = None, span) match {
-            case Right((se, ss)) =>
-              if (ss.openGoals.length < injState.openGoals.length) return (se, ss)
-              tryDirectClose(se, ss) match {
-                case Some((ne, ns)) => return (ne, ns)
-                case None           => ()
-              }
-            case Left(_) => ()
-          }
-        }
-      }
-
-      // 6. Smart structural induction on stuck recursive variables (backtracking across candidates)
-      if (indDepth < 1) {
-        val candidates = findRecursiveVarCandidates(injEnv.kernelEnv, injHead.localCtx, normGoal)
-        val candIt = candidates.iterator
-        while (candIt.hasNext) {
-          val varName = candIt.next()
-          tacticSmartInduction(injEnv, injState, SurfaceExpr.VarExpr(varName, span), span) match {
-            case Right((ie, is)) =>
-              val branchGoals = is.openGoals.filterNot(g => initialTailIds.contains(g.goalId))
-              var eCur = ie
-              var sCur = is
-              var b = 0
-              while (b < branchGoals.length && sCur.openGoals.nonEmpty && !initialTailIds.contains(sCur.openGoals.head.goalId)) {
-                val (eN, sN) = solveHead(eCur, sCur, caseDepth, indDepth + 1)
-                eCur = eN
-                sCur = sN
-                b += 1
-              }
-              val remAfter = sCur.openGoals.filterNot(g => initialTailIds.contains(g.goalId))
-              if (remAfter.isEmpty) return (eCur, sCur)
-            case Left(_) => ()
-          }
-        }
-      }
-
-      // Unclosed: rotate behind sibling goals
-      unclosedIds += injHead.goalId
-      (injEnv, injState.copy(openGoals = injState.openGoals.tail :+ injHead))
-    }
-
-    val (finalEnv, rawFinalState) = solveHead(env, state, caseDepth = 0, indDepth = 0)
-    val (tailGoals, headRemaining) = rawFinalState.openGoals.partition(g => initialTailIds.contains(g.goalId))
-    if (headRemaining.isEmpty) {
-      Right((finalEnv, rawFinalState.copy(openGoals = tailGoals)))
-    } else {
-      val failedGoal = headRemaining.head
-      val ceOpt = tautic.ai.CounterexampleFinder
-        .falsify(finalEnv.kernelEnv, failedGoal.localCtx, failedGoal.targetType)
-        .orElse(tautic.ai.CounterexampleFinder.falsify(env.kernelEnv, origGoal.localCtx, origGoal.targetType))
-      ceOpt match {
-        case Some(ce) =>
-          Left(
-            Diagnostic(
-              Diagnostic.Severity.Error,
-              "E090",
-              s"Property refuted by concrete counterexample:\n${ce.formatHuman}",
-              span,
-              hint = Some("Counterexample violates specification; fix the logic or strengthen preconditions."),
-              aiPayload = Some(ce.toJson)
-            )
+    val goal = state.openGoals.head
+    val (known, prepared) =
+      injectContractPostconditions(env, state.isolateHead, usingLemmas, scala.collection.mutable.HashSet.empty[String], span)
+    val search = new AutoProof(known, span, steps = 40 * depth)
+    search.prove(prepared).map(solved => (search.env, state.absorb(goal.goalId, solved))).toRight {
+      // Only moves that lose nothing lead to `search.remaining`, so it is false only if the goal is.
+      val open = search.remaining.getOrElse(goal)
+      val refuted = List(goal, open).distinct.iterator
+        .flatMap(g => tautic.ai.CounterexampleFinder.falsify(search.env.kernelEnv, g.localCtx, g.targetType)).nextOption()
+      refuted match {
+        case Some(example) =>
+          Diagnostic(
+            Diagnostic.Severity.Error,
+            "E090",
+            s"Property refuted by concrete counterexample:\n${example.formatHuman}",
+            span,
+            hint = Some("Counterexample violates specification; fix the logic or strengthen preconditions."),
+            aiPayload = Some(example.toJson)
           )
         case None =>
-          val normUnclosed = NbE.normalize(finalEnv.kernelEnv, failedGoal.localCtx, failedGoal.targetType)
-          Left(
-            Diagnostic(
-              Diagnostic.Severity.Error,
-              "T030",
-              s"'auto_verify' could not discharge goal:\n${tautic.ai.AiDiagnostics.compactShow(normUnclosed, failedGoal.localCtx.names)}",
-              span,
-              aiPayload = Some(tautic.ai.AiDiagnostics.diagnoseGoal(finalEnv, failedGoal))
-            )
+          val shown = NbE.normalize(search.env.kernelEnv, open.localCtx, open.targetType)
+          Diagnostic(
+            Diagnostic.Severity.Error,
+            "T030",
+            s"'auto_verify' could not discharge goal:\n${tautic.ai.AiDiagnostics.compactShow(shown, open.localCtx.names)}",
+            span,
+            aiPayload = Some(tautic.ai.AiDiagnostics.diagnoseGoal(search.env, open, searched = true))
           )
       }
     }

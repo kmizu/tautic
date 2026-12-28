@@ -40,5 +40,6 @@ The sbt project `root` depends on `kernel`. The kernel compiles against the Scal
 
 - [Benchmarks against Go and Rust](../benchmarks/README.md)
 - [How well AI agents write Tautic](../bench/ai/README.md)
+- [What `verify` proves without help](../bench/automation/README.md)
 - [Lean 4 checks of the kernel](../verification/lean/README.md)
 - [Development roadmap (Japanese)](../ROADMAP.md)

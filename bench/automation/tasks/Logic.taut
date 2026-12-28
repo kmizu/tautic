@@ -1,0 +1,17 @@
+// Quantifiers and connectives. The witness or the instance is in the hypotheses or follows from the goal.
+import Prelude.*
+import BigUInt.*
+
+property noWitness[A](p: A => Prop, none: ~(exists (x: A) => p(x)), x: A): ~p(x) = verify
+property noWitnessForall[A](p: A => Prop): (~(exists (x: A) => p(x))) => (forall (x: A) => ~p(x)) = verify
+property swapQuantifiers[A, B](r: A => B => Prop): (exists (y: B) => forall (x: A) => r(x)(y)) => (forall (x: A) => exists (y: B) => r(x)(y)) = verify
+property useInstance[A](p: A => Prop, q: A => Prop, all: forall (x: A) => p(x) => q(x), a: A, h: p(a)): q(a) = verify
+property chainInstances[A](p: A => Prop, q: A => Prop, r: A => Prop, pq: forall (x: A) => p(x) => q(x), qr: forall (x: A) => q(x) => r(x)): forall (x: A) => p(x) => r(x) = verify
+property existsMap[A](p: A => Prop, q: A => Prop, all: forall (x: A) => p(x) => q(x), some: exists (x: A) => p(x)): exists (x: A) => q(x) = verify
+property existsAnd[A](p: A => Prop, q: A => Prop, some: exists (x: A) => p(x) and q(x)): exists (x: A) => q(x) and p(x) = verify
+property existsOr[A](p: A => Prop, q: A => Prop, some: exists (x: A) => p(x) or q(x)): (exists (x: A) => p(x)) or (exists (x: A) => q(x)) = verify
+property splitForall[A](p: A => Prop, q: A => Prop, all: forall (x: A) => p(x) and q(x)): (forall (x: A) => p(x)) and (forall (x: A) => q(x)) = verify
+property successorExists(n: BigUInt): exists (m: BigUInt) => m === n + 1 = verify
+property predecessorExists(n: BigUInt, h: 1 <= n): exists (m: BigUInt) => n === m + 1 = verify
+property differenceExists(a: BigUInt, b: BigUInt, h: a <= b): exists (d: BigUInt) => b === a + d = verify
+property unique[A](p: A => Prop, a: A, only: forall (x: A) => p(x) => x === a, x: A, y: A, hx: p(x), hy: p(y)): x === y = verify
