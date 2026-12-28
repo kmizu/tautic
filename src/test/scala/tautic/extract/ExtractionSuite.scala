@@ -31,7 +31,7 @@ class ExtractionSuite extends FunSuite {
     assert(!scalaCode.contains("enum Le"), "Le must be erased")
     assert(!scalaCode.contains("def lengthInsertionSort"), "Properties must be erased")
     assert(scalaCode.contains("def insertionSort"))
-    assert(scalaCode.contains("enum Nat"))
+    assert(scalaCode.contains("enum BigUInt"))
     assert(scalaCode.contains("enum List"))
 
     val tsCode = TsEmitter.emit(extracted)
@@ -48,7 +48,7 @@ class ExtractionSuite extends FunSuite {
     val combinedSource =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import List.*
         |import Vec.*
         |import Tree.*
@@ -72,29 +72,29 @@ class ExtractionSuite extends FunSuite {
          |object ExtractionRunner {
          |  import VerifiedSuite.*
          |
-         |  def toNat(n: Int): Nat = if (n <= 0) Nat.Zero else Nat.Succ(toNat(n - 1))
-         |  def fromNat(n: Nat): Int = n match {
-         |    case Nat.Zero => 0
-         |    case Nat.Succ(p) => 1 + fromNat(p)
+         |  def toBigUInt(n: Int): BigUInt = if (n <= 0) BigUInt.Zero else BigUInt.Succ(toBigUInt(n - 1))
+         |  def fromBigUInt(n: BigUInt): Int = n match {
+         |    case BigUInt.Zero => 0
+         |    case BigUInt.Succ(p) => 1 + fromBigUInt(p)
          |  }
-         |  def toList(xs: scala.List[Int]): List[Nat] =
-         |    xs.foldRight[List[Nat]](List.Nil[Nat]())((x, acc) => List.Cons[Nat](toNat(x), acc))
-         |  def fromList(xs: List[Nat]): scala.List[Int] = xs match {
+         |  def toList(xs: scala.List[Int]): List[BigUInt] =
+         |    xs.foldRight[List[BigUInt]](List.Nil[BigUInt]())((x, acc) => List.Cons[BigUInt](toBigUInt(x), acc))
+         |  def fromList(xs: List[BigUInt]): scala.List[Int] = xs match {
          |    case List.Nil() => scala.Nil
-         |    case List.Cons(h, t) => fromNat(h) :: fromList(t)
+         |    case List.Cons(h, t) => fromBigUInt(h) :: fromList(t)
          |  }
          |
          |  def main(args: Array[String]): scala.Unit = {
-         |    val sum = fromNat(add(toNat(7), toNat(5)))
-         |    val prod = fromNat(mul(toNat(4), toNat(6)))
+         |    val sum = fromBigUInt(add(toBigUInt(7), toBigUInt(5)))
+         |    val prod = fromBigUInt(mul(toBigUInt(4), toBigUInt(6)))
          |    val sorted = fromList(insertionSort(toList(scala.List(4, 1, 3, 0, 2))))
          |    val verifiedRes = sortVerified(toList(scala.List(5, 2, 4, 1, 3))) match {
          |      case Subset.Mk(v) => fromList(v)
          |    }
-         |    val vec = Vec.Cons[Nat](toNat(1), toNat(42), Vec.Cons[Nat](toNat(0), toNat(99), Vec.Nil[Nat]()))
-         |    val vHead = fromNat(vecHead[Nat](toNat(1), vec))
-         |    val tree = Tree.Node[Nat](Tree.Node[Nat](Tree.Leaf[Nat](), toNat(1), Tree.Leaf[Nat]()), toNat(2), Tree.Node[Nat](Tree.Leaf[Nat](), toNat(3), Tree.Leaf[Nat]()))
-         |    val mirroredFlat = fromList(flatten[Nat](mirror[Nat](tree)))
+         |    val vec = Vec.Cons[BigUInt](toBigUInt(1), toBigUInt(42), Vec.Cons[BigUInt](toBigUInt(0), toBigUInt(99), Vec.Nil[BigUInt]()))
+         |    val vHead = fromBigUInt(vecHead[BigUInt](toBigUInt(1), vec))
+         |    val tree = Tree.Node[BigUInt](Tree.Node[BigUInt](Tree.Leaf[BigUInt](), toBigUInt(1), Tree.Leaf[BigUInt]()), toBigUInt(2), Tree.Node[BigUInt](Tree.Leaf[BigUInt](), toBigUInt(3), Tree.Leaf[BigUInt]()))
+         |    val mirroredFlat = fromList(flatten[BigUInt](mirror[BigUInt](tree)))
          |    println(s"sum=$$sum;prod=$$prod;sorted=$${sorted.mkString(",")};verified=$${verifiedRes.mkString(",")};vHead=$$vHead;tree=$${mirroredFlat.mkString(",")}")
          |  }
          |}
@@ -130,7 +130,7 @@ class ExtractionSuite extends FunSuite {
     )
   }
 
-  test("end-to-end: extracts mutual recursion, well-founded divNat/gcd/quickSort (Acc erased), and partial collatzSteps to Scala 3 and executes on JVM") {
+  test("end-to-end: extracts mutual recursion, well-founded divBigUInt/gcd/quickSort (Acc erased), and partial collatzSteps to Scala 3 and executes on JVM") {
     val env = Elaborator
       .checkFile(Paths.get("examples", "AdvancedRecursion.taut"), ElabEnv(searchPaths = searchPaths))
       .fold(d => fail(d.formatHuman()), identity)
@@ -151,7 +151,7 @@ class ExtractionSuite extends FunSuite {
 
     val scalaCode = Scala3Emitter.emit(extracted)
     assert(!scalaCode.contains("enum Acc"), "Acc must be completely erased")
-    assert(!scalaCode.contains("def natWf"), "natWf must be completely erased")
+    assert(!scalaCode.contains("def bigUIntWf"), "bigUIntWf must be completely erased")
     assert(!scalaCode.contains("_wfCurMeasure"), "Dead Acc index let-bindings must be eliminated")
     assert(scalaCode.contains("def quickSort"))
     assert(scalaCode.contains("def gcd"))
@@ -169,31 +169,31 @@ class ExtractionSuite extends FunSuite {
          |object AdvancedRunner {
          |  import ExtractedAdvanced.*
          |
-         |  def toNat(n: Int): Nat = if (n <= 0) Nat.Zero else Nat.Succ(toNat(n - 1))
-         |  def fromNat(n: Nat): Int = n match {
-         |    case Nat.Zero => 0
-         |    case Nat.Succ(p) => 1 + fromNat(p)
+         |  def toBigUInt(n: Int): BigUInt = if (n <= 0) BigUInt.Zero else BigUInt.Succ(toBigUInt(n - 1))
+         |  def fromBigUInt(n: BigUInt): Int = n match {
+         |    case BigUInt.Zero => 0
+         |    case BigUInt.Succ(p) => 1 + fromBigUInt(p)
          |  }
          |  def fromBool(b: Bool): Boolean = b match {
          |    case Bool.True => true
          |    case Bool.False => false
          |  }
-         |  def toList(xs: scala.List[Int]): List[Nat] =
-         |    xs.foldRight[List[Nat]](List.Nil[Nat]())((x, acc) => List.Cons[Nat](toNat(x), acc))
-         |  def fromList(xs: List[Nat]): scala.List[Int] = xs match {
+         |  def toList(xs: scala.List[Int]): List[BigUInt] =
+         |    xs.foldRight[List[BigUInt]](List.Nil[BigUInt]())((x, acc) => List.Cons[BigUInt](toBigUInt(x), acc))
+         |  def fromList(xs: List[BigUInt]): scala.List[Int] = xs match {
          |    case List.Nil() => scala.Nil
-         |    case List.Cons(h, t) => fromNat(h) :: fromList(t)
+         |    case List.Cons(h, t) => fromBigUInt(h) :: fromList(t)
          |  }
          |
          |  def main(args: Array[String]): scala.Unit = {
-         |    val ev = fromBool(isEven(toNat(10)))
-         |    val od = fromBool(isOdd(toNat(11)))
-         |    val d = fromNat(divNat(toNat(17), toNat(5)))
-         |    val m = fromNat(modNat(toNat(17), toNat(5)))
-         |    val g = fromNat(gcd(toNat(48), toNat(18)))
+         |    val ev = fromBool(isEven(toBigUInt(10)))
+         |    val od = fromBool(isOdd(toBigUInt(11)))
+         |    val d = fromBigUInt(divBigUInt(toBigUInt(17), toBigUInt(5)))
+         |    val m = fromBigUInt(modBigUInt(toBigUInt(17), toBigUInt(5)))
+         |    val g = fromBigUInt(gcd(toBigUInt(48), toBigUInt(18)))
          |    val qs = fromList(quickSort(toList(scala.List(5, 1, 4, 2, 3))))
-         |    val lg = fromNat(log2Floor(toNat(16)))
-         |    val col = fromNat(collatzSteps(toNat(6)))
+         |    val lg = fromBigUInt(log2Floor(toBigUInt(16)))
+         |    val col = fromBigUInt(collatzSteps(toBigUInt(6)))
          |    println(s"ev=$$ev;od=$$od;d=$$d;m=$$m;g=$$g;qs=$${qs.mkString(",")};lg=$$lg;col=$$col")
          |  }
          |}
@@ -257,7 +257,7 @@ class ExtractionSuite extends FunSuite {
     val combinedSource =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import List.*
         |import Vec.*
         |import Tree.*
@@ -265,25 +265,25 @@ class ExtractionSuite extends FunSuite {
         |import WellFounded.*
         |
         |enum FnBox: Type {
-        |  case Mk(callback: Nat => Nat)
+        |  case Mk(callback: BigUInt => BigUInt)
         |}
         |
         |mutual {
-        |  def isEvenCheck(n: Nat): Bool = {
+        |  def isEvenCheck(n: BigUInt): Bool = {
         |    n match {
-        |      case Nat.Zero => true
-        |      case Nat.Succ(p) => isOddCheck(p)
+        |      case BigUInt.Zero => true
+        |      case BigUInt.Succ(p) => isOddCheck(p)
         |    }
         |  }
-        |  def isOddCheck(n: Nat): Bool = {
+        |  def isOddCheck(n: BigUInt): Bool = {
         |    n match {
-        |      case Nat.Zero => false
-        |      case Nat.Succ(p) => isEvenCheck(p)
+        |      case BigUInt.Zero => false
+        |      case BigUInt.Succ(p) => isEvenCheck(p)
         |    }
         |  }
         |}
         |
-        |def keywordSafe(data: Nat, where: Nat, mod: Nat, fun: Nat): Nat = {
+        |def keywordSafe(data: BigUInt, where: BigUInt, mod: BigUInt, fun: BigUInt): BigUInt = {
         |  add(add(data, where), add(mod, fun))
         |}
       """.stripMargin
@@ -302,26 +302,26 @@ class ExtractionSuite extends FunSuite {
     assert(hsCode.contains("{-# LANGUAGE NoImplicitPrelude #-}"))
     assert(hsCode.contains("module VerifiedFunctional where"))
     assert(hsCode.contains("import qualified Prelude as P"))
-    assert(hsCode.contains("data Nat\n  = Nat_Zero\n  | Nat_Succ Nat\n  deriving (P.Eq, P.Show)"))
+    assert(hsCode.contains("data BigUInt\n  = BigUInt_Zero\n  | BigUInt_Succ BigUInt\n  deriving (P.Eq, P.Show)"))
     assert(hsCode.contains("List_Nil") && hsCode.contains("Vec_Nil"), "List and Vec constructors must be clash-free")
     assert(hsCode.contains("Pair_Mk") && hsCode.contains("Subset_Mk"), "Pair and Subset constructors must be clash-free")
     // Higher-order ADT must omit deriving (P.Eq, P.Show)
-    assert(hsCode.contains("data FnBox\n  = FnBox_Mk (Nat -> Nat)\n\n"), s"FnBox must omit deriving:\n$hsCode")
-    assert(hsCode.contains("insertionSort :: List Nat -> List Nat"))
-    assert(hsCode.contains("quickSort :: List Nat -> List Nat"))
-    assert(hsCode.contains("gcd :: Nat -> Nat -> Nat"))
-    assert(hsCode.contains("vecHead :: Nat -> Vec element -> element"))
+    assert(hsCode.contains("data FnBox\n  = FnBox_Mk (BigUInt -> BigUInt)\n\n"), s"FnBox must omit deriving:\n$hsCode")
+    assert(hsCode.contains("insertionSort :: List BigUInt -> List BigUInt"))
+    assert(hsCode.contains("quickSort :: List BigUInt -> List BigUInt"))
+    assert(hsCode.contains("gcd :: BigUInt -> BigUInt -> BigUInt"))
+    assert(hsCode.contains("vecHead :: BigUInt -> Vec element -> element"))
     assert(hsCode.contains("P.error \"Tautic unreachable:"))
     assert(hsCode.contains("keywordSafe data_ where_ mod fun ="))
     // Complete Prop erasure
     assert(!hsCode.contains("data Eq\n") && !hsCode.contains("data Acc"))
     assert(!hsCode.contains("insertionSortIsSorted"))
-    assert(!hsCode.contains("natWf"))
+    assert(!hsCode.contains("bigUIntWf"))
 
     // --- OCaml assertions ---
     val mlCode = OCamlEmitter.emit(extracted)
     assert(hasBalancedParens(mlCode), s"Unbalanced parens in OCaml output:\n$mlCode")
-    assert(mlCode.contains("type nat =\n  | Nat_Zero\n  | Nat_Succ of nat"))
+    assert(mlCode.contains("type nat =\n  | BigUInt_Zero\n  | BigUInt_Succ of nat"))
     assert(mlCode.contains("type ('first, 'second) pair =\n  | Pair_Mk of 'first * 'second"))
     assert(mlCode.contains("type 'element vec =\n  | Vec_Nil\n  | Vec_Cons of nat * 'element * 'element vec"))
     assert(mlCode.contains("type fnBox =\n  | FnBox_Mk of (nat -> nat)"))
@@ -340,7 +340,7 @@ class ExtractionSuite extends FunSuite {
     // Complete Prop erasure
     assert(!mlCode.contains("type acc") && !mlCode.contains("type eq"))
     assert(!mlCode.contains("insertionSortIsSorted"))
-    assert(!mlCode.contains("natWf"))
+    assert(!mlCode.contains("bigUIntWf"))
   }
 
   test("extracts VerifiedIO to all 5 targets and executes real-runtime IO interpreter on JVM") {
@@ -394,18 +394,18 @@ class ExtractionSuite extends FunSuite {
          |object RealIORunner {
          |  import ExtractedVerifiedIO.*
          |
-         |  def toNat(n: Int): Nat = if (n <= 0) Nat.Zero else Nat.Succ(toNat(n - 1))
-         |  def fromNat(n: Nat): Int = n match {
-         |    case Nat.Zero => 0
-         |    case Nat.Succ(p) => 1 + fromNat(p)
+         |  def toBigUInt(n: Int): BigUInt = if (n <= 0) BigUInt.Zero else BigUInt.Succ(toBigUInt(n - 1))
+         |  def fromBigUInt(n: BigUInt): Int = n match {
+         |    case BigUInt.Zero => 0
+         |    case BigUInt.Succ(p) => 1 + fromBigUInt(p)
          |  }
          |  def fromBool(b: Bool): Boolean = b match {
          |    case Bool.True => true
          |    case Bool.False => false
          |  }
-         |  def fromList(xs: List[Nat]): scala.List[Int] = xs match {
+         |  def fromList(xs: List[BigUInt]): scala.List[Int] = xs match {
          |    case List.Nil() => scala.Nil
-         |    case List.Cons(h, t) => fromNat(h) :: fromList(t)
+         |    case List.Cons(h, t) => fromBigUInt(h) :: fromList(t)
          |  }
          |
          |  /**
@@ -423,16 +423,16 @@ class ExtractionSuite extends FunSuite {
          |    while (true) {
          |      cur match {
          |        case IO.Pure(v) => return v
-         |        case IO.PrintNat(v, next) =>
-         |          stdout += fromNat(v)
+         |        case IO.PrintBigUInt(v, next) =>
+         |          stdout += fromBigUInt(v)
          |          cur = next
-         |        case IO.ReadNat(k) =>
+         |        case IO.ReadBigUInt(k) =>
          |          val nextIn = if (stdin.hasNext) stdin.next() else 0
-         |          cur = k(toNat(nextIn))
+         |          cur = k(toBigUInt(nextIn))
          |        case IO.GetState(k) =>
-         |          cur = k(toNat(getStore()))
+         |          cur = k(toBigUInt(getStore()))
          |        case IO.PutState(s, next) =>
-         |          putStore(fromNat(s))
+         |          putStore(fromBigUInt(s))
          |          cur = next
          |      }
          |    }
@@ -443,23 +443,23 @@ class ExtractionSuite extends FunSuite {
          |    // 1. Interactive adder
          |    val out1 = scala.collection.mutable.ListBuffer.empty[Int]
          |    var st1 = 5
-         |    val sumRes = fromNat(runRealIO(readAndPrintSum, Iterator(10, 32, 99), out1, () => st1, s => st1 = s))
+         |    val sumRes = fromBigUInt(runRealIO(readAndPrintSum, Iterator(10, 32, 99), out1, () => st1, s => st1 = s))
          |
          |    // 2. Bank account safe withdraw (success + rejection)
          |    val out2 = scala.collection.mutable.ListBuffer.empty[Int]
          |    var balance = 50
-         |    val w1 = fromBool(runRealIO(withdrawSafe(toNat(18)), Iterator.empty, out2, () => balance, s => balance = s))
-         |    val w2 = fromBool(runRealIO(withdrawSafe(toNat(40)), Iterator.empty, out2, () => balance, s => balance = s))
+         |    val w1 = fromBool(runRealIO(withdrawSafe(toBigUInt(18)), Iterator.empty, out2, () => balance, s => balance = s))
+         |    val w2 = fromBool(runRealIO(withdrawSafe(toBigUInt(40)), Iterator.empty, out2, () => balance, s => balance = s))
          |
          |    // 3. Capped deposit (accepted + rejected at cap=50)
          |    val out3 = scala.collection.mutable.ListBuffer.empty[Int]
-         |    val d1 = fromBool(runRealIO(depositWithCap(toNat(50)), Iterator(10), out3, () => balance, s => balance = s))
-         |    val d2 = fromBool(runRealIO(depositWithCap(toNat(50)), Iterator(20), out3, () => balance, s => balance = s))
+         |    val d1 = fromBool(runRealIO(depositWithCap(toBigUInt(50)), Iterator(10), out3, () => balance, s => balance = s))
+         |    val d2 = fromBool(runRealIO(depositWithCap(toBigUInt(50)), Iterator(20), out3, () => balance, s => balance = s))
          |
          |    // 4. Verified IO sorting pipeline
          |    val out4 = scala.collection.mutable.ListBuffer.empty[Int]
          |    var st4 = 0
-         |    val sortedRes = fromList(runRealIO(readSortAndPrint(toNat(5)), Iterator(4, 1, 5, 2, 3), out4, () => st4, s => st4 = s))
+         |    val sortedRes = fromList(runRealIO(readSortAndPrint(toBigUInt(5)), Iterator(4, 1, 5, 2, 3), out4, () => st4, s => st4 = s))
          |
          |    println(
          |      s"sum=$$sumRes/out1=$${out1.mkString(",")};w=$$w1,$$w2/out2=$${out2.mkString(",")};d=$$d1,$$d2/bal=$$balance/out3=$${out3.mkString(",")};sort=$${sortedRes.mkString(",")}/out4=$${out4.mkString(",")}"
@@ -531,7 +531,7 @@ class ExtractionSuite extends FunSuite {
       assert(!code.contains("setAccount_ensures"), s"$lang must erase ensures properties")
     }
 
-    assert(scalaCode.contains("def addBonus(score: Nat, bonus: Nat): Nat"), s"addBonus must have clean 2-arg erased signature:\n$scalaCode")
+    assert(scalaCode.contains("def addBonus(score: BigUInt, bonus: BigUInt): BigUInt"), s"addBonus must have clean 2-arg erased signature:\n$scalaCode")
     assert(hasBalancedParens(hsCode), s"Unbalanced parens in Haskell Contracts output:\n$hsCode")
     assert(hasBalancedParens(mlCode), s"Unbalanced parens in OCaml Contracts output:\n$mlCode")
 
@@ -541,29 +541,29 @@ class ExtractionSuite extends FunSuite {
          |object ContractsRunner {
          |  import ExtractedContracts.*
          |
-         |  def toNat(n: scala.Int): Nat = if (n <= 0) Nat.Zero else Nat.Succ(toNat(n - 1))
-         |  def fromNat(n: Nat): scala.Int = n match {
-         |    case Nat.Zero => 0
-         |    case Nat.Succ(p) => 1 + fromNat(p)
+         |  def toBigUInt(n: scala.Int): BigUInt = if (n <= 0) BigUInt.Zero else BigUInt.Succ(toBigUInt(n - 1))
+         |  def fromBigUInt(n: BigUInt): scala.Int = n match {
+         |    case BigUInt.Zero => 0
+         |    case BigUInt.Succ(p) => 1 + fromBigUInt(p)
          |  }
          |  def fromInt(i: Int): scala.Int = i match {
-         |    case Int.Pos(m) => fromNat(m)
-         |    case Int.NegSucc(p) => -(fromNat(p) + 1)
+         |    case Int.Pos(m) => fromBigUInt(m)
+         |    case Int.NegSucc(p) => -(fromBigUInt(p) + 1)
          |  }
-         |  def fromOptNat(o: Option[Nat]): String = o match {
+         |  def fromOptBigUInt(o: Option[BigUInt]): String = o match {
          |    case Option.None() => "None"
-         |    case Option.Some(v) => s"Some($${fromNat(v)})"
+         |    case Option.Some(v) => s"Some($${fromBigUInt(v)})"
          |  }
          |
          |  def main(args: Array[String]): scala.Unit = {
-         |    val c = fromNat(clamp(toNat(25), toNat(10)))
-         |    val b = fromNat(applyDoubleBonus(toNat(100), toNat(5)))
-         |    val bv = fromNat(boundedValue(toNat(25), toNat(10)) match { case Subset.Mk(v) => v })
-         |    val nd = fromInt(netDelta(toNat(10), toNat(15)))
-         |    val led1 = setAccount(mapEmpty[Nat], toNat(7), toNat(500))
-         |    val g1 = fromOptNat(mapGet[Nat](led1, toNat(7)))
-         |    val led2 = closeAccount(led1, toNat(7))
-         |    val g2 = fromOptNat(mapGet[Nat](led2, toNat(7)))
+         |    val c = fromBigUInt(clamp(toBigUInt(25), toBigUInt(10)))
+         |    val b = fromBigUInt(applyDoubleBonus(toBigUInt(100), toBigUInt(5)))
+         |    val bv = fromBigUInt(boundedValue(toBigUInt(25), toBigUInt(10)) match { case Subset.Mk(v) => v })
+         |    val nd = fromInt(netDelta(toBigUInt(10), toBigUInt(15)))
+         |    val led1 = setAccount(mapEmpty[BigUInt], toBigUInt(7), toBigUInt(500))
+         |    val g1 = fromOptBigUInt(mapGet[BigUInt](led1, toBigUInt(7)))
+         |    val led2 = closeAccount(led1, toBigUInt(7))
+         |    val g2 = fromOptBigUInt(mapGet[BigUInt](led2, toBigUInt(7)))
          |    println(s"c=$$c;b=$$b;bv=$$bv;nd=$$nd;g1=$$g1;g2=$$g2")
          |  }
          |}

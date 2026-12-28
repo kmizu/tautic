@@ -39,7 +39,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
 
   /** Types whose values are always a single word. They need no owner. */
   private def isWord(t: ExtractedType): Boolean = t match {
-    case TUnit | TInd("Nat", _) => true
+    case TUnit => true
     case TInd(name, _) => data.get(name).exists(_.constructors.forall(_.fields.isEmpty))
     case _ => false
   }
@@ -98,7 +98,6 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
       case TZ => 1
       case TString => 2
       case TInd("Bool", _) => 3
-      case TInd("Nat", _) => 4
       case t if isWord(t) && t == TInd("Unit", Nil) || t == TUnit => 5
       case _ if NativeCompiler.parallelMain(module) => if (NativeCompiler.argumentLaunch(module)) 8 else 7
       case _ if NativeCompiler.ioEntryPoint(module).isDefined => 6
@@ -150,7 +149,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
   private def runtimeVersion(d: OwnedDef): Option[String] =
     for {
       (ind, function, passing) <- RuntimeVersions.get(d.name)
-      if (if (ind == "Hash") fast(d.name) else (Set("Nat", "Bits")(ind) || builtIn(if (ind == "Float") "Float64" else ind)) && from(d.name, s"$ind.taut"))
+      if (if (ind == "Hash") fast(d.name) else (ind == "Bits" || builtIn(if (ind == "Float") "Float64" else ind)) && from(d.name, s"$ind.taut"))
       _ = if (passing != d.params.map((_, own) => if (own) 'o' else 'r').mkString)
         throw IllegalStateException(s"'${d.name}' passes its arguments in an unexpected way")
     } yield s"@taut_$function"
@@ -513,7 +512,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
       case Code.Match(ind, s, branches) =>
         phi("i64", matching(ind, scrutinee(s), branches)(number).map((l, r, _) => (r, l)))
       case Code.Call(name, _) if runtimeVersion(byName(name)).isEmpty => tried(c)
-      case Code.Call(_, List((a, _, _))) if name(c) == "natToBigInt" => let(s"lshr i64 ${read(a).value}, 1")
+      case Code.Call(_, List((a, _, _))) if name(c) == "bigUIntToBigInt" => let(s"lshr i64 ${read(a).value}, 1")
       case _ => unbox(own(c)) // Sizes, which the runtime returns as words.
     }
     private def name(c: Code): String = c match { case Code.Call(n, _) => n; case _ => "" }
@@ -886,7 +885,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
         case StrPrimOp.Eq | StrPrimOp.Contains | StrPrimOp.IsZ | StrPrimOp.StartsWith | StrPrimOp.Len | StrPrimOp.IndexOf | StrPrimOp.CodeAt => true
         case _ => false
       }
-      case Code.Construct(ind, _, args) => args.isEmpty || ind == "Nat"
+      case Code.Construct(ind, _, args) => args.isEmpty
       case Code.Call(n, _) => isWord(byName(n).result)
       case _ => false
     }
@@ -943,21 +942,6 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
           r
       }
       case Code.Use(v, How.Borrow) => throw IllegalStateException(s"'${v.name}' is borrowed where an owner is needed")
-      case Code.Construct("Nat", ctor, args) => args match {
-        case List((n, _)) =>
-          var count = 1
-          var rest = n
-          var more = true
-          while (more) rest match {
-            case Code.Construct("Nat", "Succ", List((m, _))) => count += 1; rest = m
-            case _ => more = false
-          }
-          rest match {
-            case Code.Construct("Nat", _, Nil) => word(count)
-            case _ => let(s"add nuw nsw i64 ${own(rest)}, ${2L * count}")
-          }
-        case _ => word(0)
-      }
       case Code.Construct(ind, ctor, args) =>
         if (args.isEmpty) word(tag(ind, ctor))
         else {
@@ -1055,7 +1039,6 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
         let(s"call i64 @taut_array_fill_bytes(${vs.mkString(", ")})")
       case Code.Call(name, args) if exit.isDefined =>
         if (runtimeVersion(byName(name)).isEmpty) tried(c)
-        else if (name == "bigIntToNat") let(s"call i64 @taut_nat_of_int(i64 ${number(args.head._1)})")
         else let(s"call i64 ${rawVersion(byName(name)).getOrElse(called(name, 0))}(${args.map((a, i, _) => i -> (if (byName(name).params(i)._1.ty == TZ) number(a) else read(a).value)).sortBy(_._1).map(v => s"i64 ${v._2}").mkString(", ")})")
       case Code.Call(name, args) if !general && takesRaw(name) =>
         if (splits(name)) whole(ownSplit(c))
@@ -1137,7 +1120,7 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
           line(s"$call void ${called(name, mask, into = true)}($vs, ptr %dest)")
           leaveStored()
         } else leaveCall(name, let(s"$call i64 ${called(name, mask)}($vs)"))
-      case Code.Construct(ind, ctor, args) if args.nonEmpty && ind != "Nat" =>
+      case Code.Construct(ind, ctor, args) if args.nonEmpty =>
         foreignCall(ind, ctor, args)
         hole(ind, args) match {
           case Some(at) =>
@@ -1338,10 +1321,6 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
         partial = !Set("None", "Some").subsetOf(labels.keySet)
         val none = let(s"icmp eq ptr ${s.value}, null")
         line(s"br i1 $none, label %${labels.getOrElse("None", missing)}, label %${labels.getOrElse("Some", missing)}")
-      } else if (ind == "Nat") {
-        partial = !Set("Zero", "Succ").subsetOf(labels.keySet)
-        val zero = let(s"icmp eq i64 ${s.value}, 1")
-        line(s"br i1 $zero, label %${labels.getOrElse("Zero", missing)}, label %${labels.getOrElse("Succ", missing)}")
       } else {
         val ctors = data.get(ind).toList.flatMap(_.constructors).zipWithIndex
         val (words, boxes) = ctors.partition(_._1.fields.isEmpty)
@@ -1377,7 +1356,6 @@ final class LlvmEmitter(module: ExtractedModule, defs: List[OwnedDef], site: Str
           set(v, if (isWord(v.ty)) Loc.Word(element) else if (debug.isEmpty && isFloat(v.ty)) Loc.Real(loadReal(element)) else if (plain(v)) Loc.Raw(within(exit.getOrElse(Bail))(unbox(element)))
             else if (stays) Loc.Cell(s.value, s.roots, false, None, lent = true) else keep(dup(element, v.ty), v.ty))
         }
-        else if (ind == "Nat") fields.flatten.foreach(v => set(v, Loc.Word(let(s"sub nuw nsw i64 ${s.value}, 2"))))
         else if (fields.exists(_.isDefined)) {
           val rc = ind == "Rc"
           val p = let(s"inttoptr i64 ${s.value} to ptr")
@@ -1518,10 +1496,7 @@ object LlvmEmitter {
     ("bytesOf", "bytes_of", "o"), ("bytesToList", "bytes_to_list", "o"), ("bytesEmpty", "bytes_empty", ""), ("bytesSize", "bytes_size", "r"),
     ("bytesGet", "bytes_get", "rr"), ("bytesSlice", "bytes_slice", "rrr"), ("bytesConcat", "bytes_concat", "or"),
     ("bytesIndexOf", "bytes_index_of", "rrr"), ("textBytes", "text_bytes_of", "r"), ("bytesText", "bytes_text", "r"))
-    .map((n, f, passing) => n -> ("Bytes", f, passing)) ++ List(
-    ("add", "add", "rr"), ("mul", "mul", "rr"), ("sub", "sub", "rr"), ("beq", "eq", "rr"), ("ble", "le", "rr"),
-    ("blt", "lt", "rr"), ("natToBigInt", "to_z", "r"), ("bigIntToNat", "of_z", "r"))
-    .map((n, f, passing) => n -> ("Nat", s"nat_$f", passing)) ++
+    .map((n, f, passing) => n -> ("Bytes", f, passing)) ++
     List(("sha256", "sha256", "o"), ("hmacSha256", "hmac", "oo"), ("pbkdf2Sha256", "pbkdf2", "oor"), ("pbkdf2More", "pbkdf2_more", "oor"))
       .map((n, f, passing) => n -> ("Hash", s"hash_$f", passing)) ++
     List("bitAnd" -> "and", "bitOr" -> "or", "bitXor" -> "xor", "shiftLeft" -> "shl", "shiftRight" -> "shr")
@@ -1614,7 +1589,6 @@ object LlvmEmitter {
          |declare ptr @taut_int_dict_find_at(i64, i64)
          |declare ptr @taut_int_dict_find(i64, i64)
          |${RawRuntimeVersions.toList.sorted.map((n, f) => s"declare i64 @taut_$f(${RuntimeVersions(n)._3.map(_ => "i64").mkString(", ")})").mkString("\n")}
-         |declare i64 @taut_nat_of_int(i64)
          |define internal i64 @box(i64 %n) alwaysinline {
          |  %d = shl i64 %n, 1
          |  %h = ashr i64 %d, 1

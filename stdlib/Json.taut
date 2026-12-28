@@ -1,6 +1,6 @@
 object Json {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import String.*
   import Result.*
@@ -79,10 +79,10 @@ object Json {
     }
   }
 
-  def powerOfTen(n: Nat): BigInt = {
+  def powerOfTen(n: BigUInt): BigInt = {
     n match {
-      case Nat.Zero => 1
-      case Nat.Succ(m) => 10 * powerOfTen(m)
+      case BigUInt.Zero => 1
+      case BigUInt.Succ(m) => 10 * powerOfTen(m)
     }
   }
 
@@ -99,9 +99,9 @@ object Json {
       case Option.Some(Pair.Mk(digits, shift)) =>
         if (digits == 0) Option.Some(0z)
         else if (1000 < shift || shift < -1000) Option.None
-        else if (0 <= shift) Option.Some(digits * powerOfTen(bigIntToNat(shift)))
+        else if (0 <= shift) Option.Some(digits * powerOfTen(bigIntToBigUInt(shift)))
         else {
-          val unit = powerOfTen(bigIntToNat(-shift))
+          val unit = powerOfTen(bigIntToBigUInt(-shift))
           if (digits % unit == 0) Option.Some(digits / unit) else Option.None
         }
     }
@@ -124,33 +124,33 @@ object Json {
   }
 
   // Finding a position in non-ASCII text starts at its beginning, so long text is read in pages.
-  def anyBelowInPage(count: Nat, i: BigInt, limit: BigInt, borrow page: String): Bool = {
+  def anyBelowInPage(count: BigUInt, i: BigInt, limit: BigInt, borrow page: String): Bool = {
     count match {
-      case Nat.Zero => false
-      case Nat.Succ(left) => if (strCodeAt(page, i) < limit) true else anyBelowInPage(left, i + 1, limit, page)
+      case BigUInt.Zero => false
+      case BigUInt.Succ(left) => if (strCodeAt(page, i) < limit) true else anyBelowInPage(left, i + 1, limit, page)
     }
   }
 
-  def anyBelowInPages(pages: Nat, from: BigInt, limit: BigInt, borrow s: String): Bool = {
+  def anyBelowInPages(pages: BigUInt, from: BigInt, limit: BigInt, borrow s: String): Bool = {
     pages match {
-      case Nat.Zero => false
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => false
+      case BigUInt.Succ(left) => {
         val page = strSlice(s, from, from + 256)
-        if (anyBelowInPage(bigIntToNat(strLen(page)), 0, limit, page)) true else anyBelowInPages(left, from + 256, limit, s)
+        if (anyBelowInPage(bigIntToBigUInt(strLen(page)), 0, limit, page)) true else anyBelowInPages(left, from + 256, limit, s)
       }
     }
   }
 
   /** Whether some code point of the text is smaller than `limit`. */
   def strAnyBelow(limit: BigInt, borrow s: String): Bool = {
-    anyBelowInPages(bigIntToNat((strLen(s) + 255) / 256), 0, limit, s)
+    anyBelowInPages(bigIntToBigUInt((strLen(s) + 255) / 256), 0, limit, s)
   }
 
   // Escapes the code points from `code` down, as many as `count`.
-  def escapeControls(count: Nat, code: BigInt, own s: String): String = {
+  def escapeControls(count: BigUInt, code: BigInt, own s: String): String = {
     count match {
-      case Nat.Zero => s
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => s
+      case BigUInt.Succ(left) => {
         val digits = (if (code < 16) "\\u000" else "\\u001") ++ strSlice("0123456789abcdef", code % 16, code % 16 + 1)
         escapeControls(left, code - 1, strReplace(s, strFromCode(code), digits))
       }
@@ -161,7 +161,7 @@ object Json {
   @ground
   def jsonString(borrow s: String): String = {
     val text = jsonEscape(s)
-    val controls: Nat = if (!strAnyBelow(32, text)) 0 else if (strAnyBelow(1, text)) 32 else 31
+    val controls: BigUInt = if (!strAnyBelow(32, text)) 0 else if (strAnyBelow(1, text)) 32 else 31
     "\"" ++ escapeControls(controls, 31, text) ++ "\""
   }
 
@@ -225,10 +225,10 @@ object Json {
     code < 0 || isJsonSpace(code) || code == 91 || code == 93 || code == 123 || code == 125 || code == 58
   }
 
-  def jsonWordEnd(steps: Nat, borrow s: String, i: BigInt): BigInt = {
+  def jsonWordEnd(steps: BigUInt, borrow s: String, i: BigInt): BigInt = {
     steps match {
-      case Nat.Zero => i
-      case Nat.Succ(left) => if (endsJsonWord(strCodeAt(s, i))) i else jsonWordEnd(left, s, i + 1)
+      case BigUInt.Zero => i
+      case BigUInt.Succ(left) => if (endsJsonWord(strCodeAt(s, i))) i else jsonWordEnd(left, s, i + 1)
     }
   }
 
@@ -275,10 +275,10 @@ object Json {
   }
 
   // Tokens are collected in reverse order. `base` is the offset of `s` in the whole input.
-  def jsonTokensIn(steps: Nat, borrow s: String, i: BigInt, base: BigInt, own done: List[PlacedToken]): List[PlacedToken] = {
+  def jsonTokensIn(steps: BigUInt, borrow s: String, i: BigInt, base: BigInt, own done: List[PlacedToken]): List[PlacedToken] = {
     steps match {
-      case Nat.Zero => done
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => done
+      case BigUInt.Succ(left) => {
         val code = strCodeAt(s, i)
         if (code < 0) done
         else if (isJsonSpace(code)) jsonTokensIn(left, s, i + 1, base, done)
@@ -301,7 +301,7 @@ object Json {
       case [] => done
       case part :: rest => {
         val size = strLen(part)
-        val next = jsonTokensIn(bigIntToNat(size), part, 0, base, done)
+        val next = jsonTokensIn(bigIntToBigUInt(size), part, 0, base, done)
         rest match {
           case [] => next
           case _ => jsonTokensBetween(rest, base + size + 1, PlacedToken(base + size, JsonToken.Comma) :: next)
@@ -382,10 +382,10 @@ object Json {
   }
 
   // Whether the character after `s` is escaped.
-  def endsWithEscape(steps: Nat, borrow s: String, i: BigInt, odd: Bool): Bool = {
+  def endsWithEscape(steps: BigUInt, borrow s: String, i: BigInt, odd: Bool): Bool = {
     steps match {
-      case Nat.Zero => odd
-      case Nat.Succ(left) => if (strCodeAt(s, i) == 92) endsWithEscape(left, s, i - 1, !odd) else odd
+      case BigUInt.Zero => odd
+      case BigUInt.Succ(left) => if (strCodeAt(s, i) == 92) endsWithEscape(left, s, i - 1, !odd) else odd
     }
   }
 
@@ -408,7 +408,7 @@ object Json {
             rest match {
               case [] => PlacedToken(start, JsonToken.Wrong("Unterminated JSON string literal")) :: done
               case _ => {
-                val escaped = endsWithEscape(bigIntToNat(size), piece, size - 1, false)
+                val escaped = endsWithEscape(bigIntToBigUInt(size), piece, size - 1, false)
                 val text = if (isEmpty(raw)) piece else raw ++ piece
                 if (escaped) jsonTokensOf(rest, at + size + 1, JsonPlace.Inside(start, text ++ "\""), done)
                 else jsonTokensOf(rest, at + size + 1, JsonPlace.Outside, PlacedToken(start, jsonTextOf(text)) :: done)
@@ -589,19 +589,19 @@ object Json {
     jsonReadTokens(jsonTokens(input), JsonWant.Value, [])
   }
 
-  def atMost[A](limit: Nat, borrow items: List[A]): Bool = {
+  def atMost[A](limit: BigUInt, borrow items: List[A]): Bool = {
     items match {
       case [] => true
       case _ :: rest => limit match {
-        case Nat.Zero => false
-        case Nat.Succ(left) => atMost[A](left, rest)
+        case BigUInt.Zero => false
+        case BigUInt.Succ(left) => atMost[A](left, rest)
       }
     }
   }
 
   /** Like `jsonParse`, but rejects input with more than `limit` tokens. */
   @ground
-  def jsonParseBounded(limit: Nat, borrow input: String): Result[String, Json] = {
+  def jsonParseBounded(limit: BigUInt, borrow input: String): Result[String, Json] = {
     val tokens = jsonTokens(input)
     if (atMost[PlacedToken](limit, tokens)) jsonReadTokens(tokens, JsonWant.Value, [])
     else Result.Err("JSON size limit exceeded")

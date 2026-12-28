@@ -50,7 +50,7 @@ This is the default. It writes LLVM IR (`<out>.ll`) and builds it with clang 15 
 ```
 
 - Each value is freed when its owner goes out of scope. There is no garbage collector.
-- A value is one 64-bit word. Integers that fit in 63 bits, every `Nat` and constructors without fields need no memory. Larger integers use binary multi-word arithmetic.
+- A value is one 64-bit word. Integers that fit in 63 bits, every `BigUInt` and constructors without fields need no memory. Larger integers use binary multi-word arithmetic.
 - Functions that do not outlive their caller are kept on the stack, and tail calls run in constant stack space.
 - A variable that is used for the last time gives its value away: `s ++ t` then extends `s` in place, and `x.clone` copies nothing. This needs no annotation and never changes a value that is still in use.
 - A recursive call in a constructor, as in `x :: f(rest)`, runs as a loop. `map`, `filter` and `++` on lists therefore need no stack. Builds with `--debug` keep the recursion.
@@ -80,7 +80,7 @@ lldb build/app -o "command script import editors/lldb/tautic_lldb.py" -o "b Main
 [tautic_lldb.py](../editors/lldb/tautic_lldb.py) shows values as in the source, such as `[User("a", 10)]`. The [VS Code extension](EDITORS.md#debugging) loads it by itself. Another debugger needs the following to show a value:
 
 - Each variable is a structure with one 64-bit word. Its type is a typedef with the source notation, such as `List[String]`. There is also a typedef for the type of every field that can be reached from a variable.
-- If the lowest bit is 1, the other bits are a signed integer, a `Nat`, or the index of a constructor without fields. Otherwise the word points to a block, described in [value.c](../src/main/resources/tautic/llvm/value.c).
+- If the lowest bit is 1, the other bits are a signed integer, a `BigUInt`, or the index of a constructor without fields. Otherwise the word points to a block, described in [value.c](../src/main/resources/tautic/llvm/value.c).
 - The string `taut_debug_types` holds JSON with the type parameters, constructors and fields of every data type, in the order of the constructor index.
 - `0x8000000000000001` means that the value was moved out.
 - Variables that the compiler made are marked as artificial.
@@ -93,7 +93,7 @@ Tail calls remove the caller from the stack trace.
 
 `run`, native binaries and JARs run the program's main thread on a 1 GiB reserved stack, so ordinary non-tail recursion over 100,000 elements works. The system commits only the pages that are used, and a native binary tries smaller stacks when the system refuses this size. Child tasks started by the parallel effects keep the default stack. When you build generated C yourself on POSIX, pass `-pthread`.
 
-Outside LLVM output, `Nat` is unary at run time. Use `BigInt` for large numbers, since a `Nat` of 100,000 is a chain of 100,000 values.
+Outside LLVM output, `BigUInt` is unary at run time. Use `BigInt` for large numbers, since a `BigUInt` of 100,000 is a chain of 100,000 values.
 
 ## 2. Built-in Explicit-State BFS Model Checker (`#model_check`)
 
@@ -138,7 +138,7 @@ machine BatchQueue {
 | `unreachable` | The completed search found no witness within the recorded inputs and depth. |
 | `incomplete` | An unsupported input, undecidable predicate, evaluation error, or resource limit left part of the search unchecked. |
 
-The report records the predicate, `scope`, `stopReason`, and `issues` with counts and the first occurrence. Action domains distinguish finite enumerations from samples of `BigInt`, `Nat`, and `String`. The scheduled tuples are the prefix of the Cartesian product in the displayed value order. Completing the requested depth is a complete bounded search. Skipping an argument tuple or dropping a newly discovered state within that depth makes the search incomplete. A concrete trace remains valid when the search has gaps. A true `shortestTrace` field establishes shortest length within the declared scope.
+The report records the predicate, `scope`, `stopReason`, and `issues` with counts and the first occurrence. Action domains distinguish finite enumerations from samples of `BigInt`, `BigUInt`, and `String`. The scheduled tuples are the prefix of the Cartesian product in the displayed value order. Completing the requested depth is a complete bounded search. Skipping an argument tuple or dropping a newly discovered state within that depth makes the search incomplete. A concrete trace remains valid when the search has gaps. A true `shortestTrace` field establishes shortest length within the declared scope.
 
 The source directive uses `E093` for an incomplete search and `E092` for a failed query. Diagnostics include the report in the JSON `ai` payload. Successful directive results include `report`.
 
@@ -208,7 +208,7 @@ Widening (`s8ToS16`, `s16ToS32`, `s32ToS64`) is always free; narrowing (`s32ToS1
 
 ## 4. Batteries-Included Zero-Axiom Standard Library (26 Modules)
 
-In addition to core data structures (`Nat`, `Int`, `List`, `Vec`, `Tree`, `Option`, `Queue`, `Map`, `StrMap`, `Result`, `Sorting`, `WellFounded`, `IO`, `AppIO`, `Effect`, `Web`, `Temporal`, `Verify`, `Json`, `String`, `MachineInt`), Tautic ships with practical verified utilities:
+In addition to core data structures (`BigUInt`, `Int`, `List`, `Vec`, `Tree`, `Option`, `Queue`, `Map`, `StrMap`, `Result`, `Sorting`, `WellFounded`, `IO`, `AppIO`, `Effect`, `Web`, `Temporal`, `Verify`, `Json`, `String`, `MachineInt`), Tautic ships with practical verified utilities:
 
 - `stdlib/Math.taut` — `absBigInt`, `minBigInt`, `maxBigInt`, `clampBigInt`, `signBigInt`, `powBigInt`, `isEvenBigInt` with verified order/bound specs
 - `stdlib/Set.taut` — `StrSet` (`strSetEmpty`, `strSetContains`, `strSetInsert`, `strSetRemove`, `strSetUnion`, `strSetSize`) with verified membership & non-negative size specs

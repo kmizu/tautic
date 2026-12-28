@@ -109,7 +109,7 @@ private[tautic] object Foreign {
       }
       case Term.App(Term.Const("Room"), n) => (false, Kind.Room(length(n, where)))
       case Term.Ind("Bytes") => reject("C needs the length of bytes. Write Sized[Bytes, CSize], or another type of the length", where)
-      case Term.ZType | Term.Ind("Nat") => reject("Say which integer type of C this is, such as CInt or CSize", where)
+      case Term.ZType | Term.Ind("BigUInt") => reject("Say which integer type of C this is, such as CInt or CSize", where)
       case Term.Ind(n) => env.kernelEnv.defs.get(closerOf(n)).map(_.body) match {
         case Some(Term.StrLit(how)) => (false, Kind.Pointer(n, how.dropWhile(_ != ' ').drop(1)))
         case _ => reject(s"'${LocalNames.readable(n)}' is not a type of C. Declare it with: foreign \"$library\" type ${LocalNames.readable(n)}", where)
@@ -190,8 +190,10 @@ private[tautic] object Foreign {
           val n = constant match {
             case IntLitExpr(v, _) => BigInt(v)
             case ZLitExpr(v, _) => v
+            case LargeLitExpr(v, _) => v
             case UnaryOpExpr("-", IntLitExpr(v, _), _) => -BigInt(v)
             case UnaryOpExpr("-", ZLitExpr(v, _), _) => -v
+            case UnaryOpExpr("-", LargeLitExpr(v, _), _) => -v
             case other => reject("Expected a whole number", other.span)
           }
           k match {

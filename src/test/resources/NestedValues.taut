@@ -1,7 +1,7 @@
 object NestedValues {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import Option.*
   import String.*
 
@@ -48,7 +48,7 @@ object NestedValues {
     case Node(children: List[Rose])
   }
 
-  def grow(n: Nat, tree: Rose): Rose = {
+  def grow(n: BigUInt, tree: Rose): Rose = {
     n match {
       case Zero => tree
       case Succ(m) => grow(m, Node(Cons(tree, Nil)))

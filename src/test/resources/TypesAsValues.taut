@@ -1,7 +1,7 @@
 object TypesAsValues {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import String.*
 
   def apply[A, B](function: A => B, value: A): B = {
@@ -69,7 +69,7 @@ object TypesAsValues {
   }
 
   def show7: String = {
-    bigIntToString(natToBigInt(length(types)))
+    bigIntToString(bigUIntToBigInt(length(types)))
   }
 
   def main: String = {

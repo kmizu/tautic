@@ -6,7 +6,7 @@ Tautic separates **computational data (`Type`)** from **logical evidence (`Prop`
 
 | Tautic Construct | Sort | Extracted Output (Scala 3 / TS / JS / Haskell / OCaml) |
 |---|---|---|
-| `enum Nat: Type`, `enum List[A]: Type`, `enum Tree[A]: Type` | `Type` | Kept as clean algebraic data types (`enum` / tagged unions / `data` / `type`) |
+| `enum BigUInt: Type`, `enum List[A]: Type`, `enum Tree[A]: Type` | `Type` | Kept as clean algebraic data types (`enum` / tagged unions / `data` / `type`) |
 | `case class Queue[A](front: List[A], back: List[A])` | `Type` | Kept as Scala 3 `final case class`, TS/JS objects, or Haskell/OCaml ADTs |
 | `def insertionSort`, `def enqueue`, `def vecHead` | `Type` | Kept as clean recursive functions (mutual recursion grouped as `let rec ... and ...` in OCaml) |
 | `enum Eq`, `enum Le`, `enum Acc`, `enum And`, `enum Or`, `enum False` | `Prop` | **Completely erased** (0 bytes in output!) |
@@ -19,8 +19,8 @@ Tautic separates **computational data (`Type`)** from **logical evidence (`Prop`
 In `stdlib/Sorting.taut`, `sortVerified` returns a `Subset` bundling the sorted list with a proof of BOTH sortedness (`Sorted(output)`) and multiset permutation (`forall target => count(target, output) === count(target, input)`):
 
 ```scala
-def sortVerified(items: List[Nat]):
-  Subset[List[Nat], (output: List[Nat]) => IsSortedPermutation(items, output)]
+def sortVerified(items: List[BigUInt]):
+  Subset[List[BigUInt], (output: List[BigUInt]) => IsSortedPermutation(items, output)]
 ```
 
 When you run:
@@ -36,8 +36,8 @@ object VerifiedSorting {
     case Mk(value: Domain)
   }
 
-  def sortVerified(items: List[Nat]): Subset[List[Nat]] = {
-    Subset.Mk[List[Nat]](insertionSort(items))
+  def sortVerified(items: List[BigUInt]): Subset[List[BigUInt]] = {
+    Subset.Mk[List[BigUInt]](insertionSort(items))
   }
 }
 ```
@@ -65,7 +65,7 @@ sbt "run extract stdlib/Sorting.taut --target js --out out/sorting.mjs --strict"
 ```
 
 ### 4. Haskell (`--target haskell` / `--target hs`)
-Standalone Haskell 2010 / GHC module using `NoImplicitPrelude` + `import qualified Prelude as P` (preventing collisions with Prelude's `Bool`, `Either`, `map`, `length`, `filter`, etc.), clash-free `Type_Ctor` constructors (`Nat_Zero`, `List_Cons`, `Vec_Cons`, `Subset_Mk`), and automatic `deriving (P.Eq, P.Show)` on first-order ADTs.
+Standalone Haskell 2010 / GHC module using `NoImplicitPrelude` + `import qualified Prelude as P` (preventing collisions with Prelude's `Bool`, `Either`, `map`, `length`, `filter`, etc.), clash-free `Type_Ctor` constructors (`BigUInt_Zero`, `List_Cons`, `Vec_Cons`, `Subset_Mk`), and automatic `deriving (P.Eq, P.Show)` on first-order ADTs.
 ```bash
 sbt "run extract stdlib/Sorting.taut --target haskell --module VerifiedSorting --out out/VerifiedSorting.hs --strict"
 ```

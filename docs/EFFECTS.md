@@ -390,7 +390,7 @@ The same start always gives the same result. The clock moves only when the progr
 
 `foldLines[E](path, seed, step)` requires `FileSys`. Each call to `step: String => String => Option[String]` receives the accumulator and the next line. `Some` continues, `None` cancels. The runtime closes the reader before the continuation runs. Cancellation and read failures both return `None`. An empty file returns `Some(seed)`. Use NUL-free UTF-8 with LF or CRLF. The final line can be unterminated. Memory depends on the longest line and the accumulator. See [StreamSum](../examples/StreamSum.taut).
 
-The virtual reader has a 128-line budget per fold. It returns `None` if the budget runs out with text remaining. Use `simulateBounded` with a final `Nat` argument to set a different limit. `effWPBoundedSound` covers every budget. The runtime has no such line limit.
+The virtual reader has a 128-line budget per fold. It returns `None` if the budget runs out with text remaining. Use `simulateBounded` with a final `BigUInt` argument to set a different limit. `effWPBoundedSound` covers every budget. The runtime has no such line limit.
 
 `compareReplace[E](path, expected, content)` requires `FileSys`. The runtime locks a persistent sibling `path.tautic.lock` while comparing the existing contents with `expected` and publishing the replacement. `Some(true)` confirms publication, `Some(false)` signals a conflict and `None` signals a lock or I/O error. Custom hosts must opt in to both operations. The defaults return `None`.
 

@@ -1382,7 +1382,7 @@ object Tactics {
           val fieldVar = Term.Var((numFields - 1 - recFieldPos) + ihOrder)
 
           // Support BOTH direct recursive fields (`next: IO[A]`) AND higher-order recursive fields
-          // (`cont: Nat => IO[A]`), synthesizing `ih: forall (x: Nat) => P(cont(x))`!
+          // (`cont: BigUInt => IO[A]`), synthesizing `ih: forall (x: BigUInt) => P(cont(x))`!
           val fieldTypeInBranch = Term.shift(instFields(recFieldPos).ty, (numFields - recFieldPos) + ihOrder)
           val argBinders = peelHigherOrderPiBinders(fieldTypeInBranch, indName)
           val m = argBinders.length
@@ -2365,11 +2365,11 @@ object Tactics {
           )
 
       case Term.Ind("Le") if args.length == 2 =>
-        (extractNatLit(args(0)), extractNatLit(args(1))) match {
+        (extractBigUIntLit(args(0)), extractBigUIntLit(args(1))) match {
           case (Some(m), Some(n)) if m <= n =>
             def buildLe(curN: Int): Term =
-              if (curN == m) Term.App(Term.Ctor("Le", "Refl"), buildNatTerm(m))
-              else Term.apps(Term.Ctor("Le", "Step"), List(buildNatTerm(m), buildNatTerm(curN - 1), buildLe(curN - 1)))
+              if (curN == m) Term.App(Term.Ctor("Le", "Refl"), buildBigUIntTerm(m))
+              else Term.apps(Term.Ctor("Le", "Step"), List(buildBigUIntTerm(m), buildBigUIntTerm(curN - 1), buildLe(curN - 1)))
             Some(buildLe(n))
           case _ => None
         }
@@ -2658,15 +2658,15 @@ object Tactics {
     None
   }
 
-  private def extractNatLit(term: Term): Option[Int] = term match {
-    case Term.Ctor("Nat", "Zero") => Some(0)
-    case Term.App(Term.Ctor("Nat", "Succ"), inner) => extractNatLit(inner).map(_ + 1)
+  private def extractBigUIntLit(term: Term): Option[Int] = term match {
+    case Term.Ctor("BigUInt", "Zero") => Some(0)
+    case Term.App(Term.Ctor("BigUInt", "Succ"), inner) => extractBigUIntLit(inner).map(_ + 1)
     case _ => None
   }
 
-  private def buildNatTerm(n: Int): Term =
-    if (n <= 0) Term.Ctor("Nat", "Zero")
-    else Term.App(Term.Ctor("Nat", "Succ"), buildNatTerm(n - 1))
+  private def buildBigUIntTerm(n: Int): Term =
+    if (n <= 0) Term.Ctor("BigUInt", "Zero")
+    else Term.App(Term.Ctor("BigUInt", "Succ"), buildBigUIntTerm(n - 1))
 
   private def tacticAutoCases(
     env: ElabEnv,

@@ -386,7 +386,7 @@ property refusalIsReported: simulateApp(note, desk.copy(denied = ["log.txt"])).w
 - `None` を返すとその場で処理を中止します。ファイルを開けない場合や読み取りに失敗した場合も結果は `None` です。ファイルは実行系が閉じてから継続を呼び出します。
 - 入力は NUL を含まない UTF-8 です。LF と CRLF を区切りとし、末尾の区切りの後に空行を追加しません。最終行に改行がなくても処理します。メモリ使用量は最長の行と累積値の大きさに依存します。
 
-仮想実行は `foldText` で行をたどります。`runEffect` と `runEffectWith` では 1 ファイル 128 行を超える入力を読み取り失敗として扱います。任意の行数上限を指定する場合は `simulateBounded` の最後の引数に `Nat` を渡します。`effWPBoundedSound` は任意の上限に対する定理です。実ファイルの操作にこの行数制限はありません。
+仮想実行は `foldText` で行をたどります。`runEffect` と `runEffectWith` では 1 ファイル 128 行を超える入力を読み取り失敗として扱います。任意の行数上限を指定する場合は `simulateBounded` の最後の引数に `BigUInt` を渡します。`effWPBoundedSound` は任意の上限に対する定理です。実ファイルの操作にこの行数制限はありません。
 
 ## 8. 二つの書き手が同じ進捗を更新する
 

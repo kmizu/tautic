@@ -239,7 +239,7 @@ private[tautic] object Universes {
 
   /**
    * Raises the universes in the terms of one declaration. A name whose type arguments all stay as they were keeps its
-   * level: `Eq[Nat]` is the same type in every copy. `scope` tells for each variable whether its type was raised.
+   * level: `Eq[BigUInt]` is the same type in every copy. `scope` tells for each variable whether its type was raised.
    */
   private final class Raising(start: ElabEnv, by: Int, own: Set[String], everywhere: Boolean) {
     private var env = start

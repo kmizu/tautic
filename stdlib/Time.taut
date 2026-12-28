@@ -1,6 +1,6 @@
 object Time {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import String.*
   import Option.*
@@ -90,10 +90,10 @@ object Time {
     }
   }
 
-  def digitsEnd(steps: Nat, borrow s: String, i: BigInt): BigInt = {
+  def digitsEnd(steps: BigUInt, borrow s: String, i: BigInt): BigInt = {
     steps match {
-      case Nat.Zero => i
-      case Nat.Succ(left) => if (isAsciiDigit(strCodeAt(s, i))) digitsEnd(left, s, i + 1) else i
+      case BigUInt.Zero => i
+      case BigUInt.Succ(left) => if (isAsciiDigit(strCodeAt(s, i))) digitsEnd(left, s, i + 1) else i
     }
   }
 
@@ -103,7 +103,7 @@ object Time {
   def parseDateTime(borrow s: String): Option[DateTime] = {
     val between = strCodeAt(s, 10)
     val fraction = strCodeAt(s, 19) == 46
-    val end = if (fraction) digitsEnd(bigIntToNat(strLen(s)), s, 20) else 19z
+    val end = if (fraction) digitsEnd(bigIntToBigUInt(strLen(s)), s, 20) else 19z
     val milli = if (fraction) strToBigInt(strSlice(strSlice(s, 20, end) ++ "00", 0, 3)) else 0z
     if (strCodeAt(s, 13) != 58 || strCodeAt(s, 16) != 58 || (fraction && end == 20)) Option.None
     else if (between != 84 && between != 116 && between != 32) Option.None
@@ -232,19 +232,19 @@ object Time {
     else -1
   }
 
-  def lettersEnd(steps: Nat, borrow s: String, i: BigInt): BigInt = {
+  def lettersEnd(steps: BigUInt, borrow s: String, i: BigInt): BigInt = {
     steps match {
-      case Nat.Zero => i
-      case Nat.Succ(left) => if (isAsciiLetter(strCodeAt(s, i))) lettersEnd(left, s, i + 1) else i
+      case BigUInt.Zero => i
+      case BigUInt.Succ(left) => if (isAsciiLetter(strCodeAt(s, i))) lettersEnd(left, s, i + 1) else i
     }
   }
 
   // Units become smaller from left to right. `limit` is the previous unit.
-  def durationFrom(steps: Nat, borrow s: String, i: BigInt, limit: BigInt, total: BigInt): Option[BigInt] = {
+  def durationFrom(steps: BigUInt, borrow s: String, i: BigInt, limit: BigInt, total: BigInt): Option[BigInt] = {
     steps match {
-      case Nat.Zero => Option.None
-      case Nat.Succ(left) => {
-        val all = bigIntToNat(strLen(s))
+      case BigUInt.Zero => Option.None
+      case BigUInt.Succ(left) => {
+        val all = bigIntToBigUInt(strLen(s))
         val middle = digitsEnd(all, s, i)
         val end = lettersEnd(all, s, middle)
         val unit = unitMillis(strSlice(s, middle, end))

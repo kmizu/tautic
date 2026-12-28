@@ -8,8 +8,8 @@ Many systems model `IO` as an opaque primitive `axiom IO : Type => Type`. While 
 
 Tautic takes the opposite approach (`stdlib/IO.taut`):
 
-1. **Programs are data (`IO[Result]` / `Eff[Req, Resp, Result]`):** An effectful program is an inductive syntax tree of effect commands and continuations (`Pure`, `PrintNat`, `ReadNat`, `GetState`, `PutState`, or custom `Eff.Call`).
-2. **Higher-order structural induction proves laws with 0 axioms:** Because `IO` is a strictly positive higher-order inductive (`ReadNat(cont: Nat => IO[Result])`), Tautic's `induction` tactic automatically generates universal induction hypotheses (`ih : forall (n: Nat) => P(cont(n))`), allowing `runIOBind`, all three monad laws (`ioLeftId`, `ioRightId`, `ioAssoc`), and Hoare rules to be verified 100% axiom-free.
+1. **Programs are data (`IO[Result]` / `Eff[Req, Resp, Result]`):** An effectful program is an inductive syntax tree of effect commands and continuations (`Pure`, `PrintBigUInt`, `ReadBigUInt`, `GetState`, `PutState`, or custom `Eff.Call`).
+2. **Higher-order structural induction proves laws with 0 axioms:** Because `IO` is a strictly positive higher-order inductive (`ReadBigUInt(cont: BigUInt => IO[Result])`), Tautic's `induction` tactic automatically generates universal induction hypotheses (`ih : forall (n: BigUInt) => P(cont(n))`), allowing `runIOBind`, all three monad laws (`ioLeftId`, `ioRightId`, `ioAssoc`), and Hoare rules to be verified 100% axiom-free.
 3. **Deterministic trace semantics (`runIO`) for proofs:** Inside Tautic, you prove trace specifications and Hoare invariants (`HoareIO`) about `runIO(prog, inputs, initState)` over *all possible* input streams and initial states.
 4. **Extract once, interpret against a real runtime:** When extracted to Scala 3, TypeScript, JavaScript, Haskell, or OCaml, every `Prop`, `HoareIO`, and property is completely erased (0 bytes), leaving a clean algebraic `IO` tree that a ~15-line host interpreter connects to real stdin, stdout, sockets, or databases.
 
@@ -22,17 +22,17 @@ Tautic takes the opposite approach (`stdlib/IO.taut`):
 ```scala
 enum IO[Result: Type]: Type {
   case Pure(value: Result)
-  case PrintNat(value: Nat, next: IO[Result])
-  case ReadNat(cont: Nat => IO[Result])
-  case GetState(cont: Nat => IO[Result])
-  case PutState(newState: Nat, next: IO[Result])
+  case PrintBigUInt(value: BigUInt, next: IO[Result])
+  case ReadBigUInt(cont: BigUInt => IO[Result])
+  case GetState(cont: BigUInt => IO[Result])
+  case PutState(newState: BigUInt, next: IO[Result])
 }
 
 case class IOResult[Result](
   value: Result,
-  remainingInputs: List[Nat],
-  outputs: List[Nat],
-  finalState: Nat
+  remainingInputs: List[BigUInt],
+  outputs: List[BigUInt],
+  finalState: BigUInt
 )
 ```
 
@@ -50,13 +50,13 @@ enum Eff[Req: Type, Resp: Type, Result: Type]: Type {
 Tautic provides lightweight `do { ... }` notation that desugars directly to `bind` calls with zero kernel changes (`do` is contextual, so identifiers named `do` remain valid outside `do { ... }`):
 
 ```scala
-def readAndPrintSum: IO[Nat] = {
+def readAndPrintSum: IO[BigUInt] = {
   do {
-    val first <- readNat
-    val second <- readNat
+    val first <- readBigUInt
+    val second <- readBigUInt
     val total = first + second
-    printNat(total)
-    pure[Nat](total)
+    printBigUInt(total)
+    pure[BigUInt](total)
   }
 }
 ```
@@ -79,7 +79,7 @@ Note: When writing multi-step branches inside `if (...) { ... } else { ... }`, w
 | `runIOPrintList` | `printList(xs)` outputs exactly `xs` without touching `inputs` or `state`. |
 | `runIOReadN` | `readN(length(items))` on `items ++ rest` consumes `items`, returns `items`, and leaves `rest`. |
 | `HoareIO(Pre, prog, Post)` | Compositional Hoare triple over input streams, output logs, return values, and state. |
-| `hoarePure`, `hoarePrintNat`, `hoareGetState`, `hoarePutState`, `hoareConseq`, `hoareBind` | Sound Hoare-logic combinators for modular IO verification. |
+| `hoarePure`, `hoarePrintBigUInt`, `hoareGetState`, `hoarePutState`, `hoareConseq`, `hoareBind` | Sound Hoare-logic combinators for modular IO verification. |
 
 ---
 
@@ -90,18 +90,18 @@ Note: When writing multi-step branches inside `if (...) { ... } else { ... }`, w
 `withdrawSafe` checks the current balance before mutating state and prints status code `1` (accepted) or `0` (rejected):
 
 ```scala
-def withdrawSafe(amount: Nat): IO[Bool] = {
+def withdrawSafe(amount: BigUInt): IO[Bool] = {
   do {
     val balance <- getState
     if (amount <= balance) {
       do {
         putState(balance - amount)
-        printNat(1)
+        printBigUInt(1)
         pure[Bool](true)
       }
     } else {
       do {
-        printNat(0)
+        printBigUInt(0)
         pure[Bool](false)
       }
     }
@@ -113,9 +113,9 @@ We prove both exact conservation on success (`finalState + amount === initBalanc
 
 ```scala
 property withdrawSafeSuccessSpec(
-  amount: Nat,
-  inputs: List[Nat],
-  initBalance: Nat,
+  amount: BigUInt,
+  inputs: List[BigUInt],
+  initBalance: BigUInt,
   hEnough: ble(amount, initBalance) === true
 ):
   (runIO[Bool](withdrawSafe(amount), inputs, initBalance).value === true) and
@@ -128,11 +128,11 @@ property withdrawSafeSuccessSpec(
 For `depositWithCap(cap)`, we prove a **Hoare safety invariant** using `HoareIO`, `by_cases`, and `omega`: if `initBalance <= cap`, then for *every* possible user input stream (even empty stdin), `finalBalance <= cap` is preserved:
 
 ```scala
-property depositWithCapPreservesInvariant(cap: Nat):
+property depositWithCapPreservesInvariant(cap: BigUInt):
   HoareIO[Bool](
-    (inputs: List[Nat], bal: Nat) => Le(bal, cap),
+    (inputs: List[BigUInt], bal: BigUInt) => Le(bal, cap),
     depositWithCap(cap),
-    (ok: Bool, rem: List[Nat], out: List[Nat], finalBal: Nat) => Le(finalBal, cap)
+    (ok: Bool, rem: List[BigUInt], out: List[BigUInt], finalBal: BigUInt) => Le(finalBal, cap)
   ) = by {
   unfold(HoareIO)
   intros(inputs, initBal, hInv)
@@ -154,12 +154,12 @@ property depositWithCapPreservesInvariant(cap: Nat):
 Combining `stdlib/IO.taut` with `stdlib/Sorting.taut`, `readSortAndPrint(count)` reads `count` numbers from the input stream, sorts them with `insertionSort`, and writes the sorted sequence to the output stream:
 
 ```scala
-def readSortAndPrint(count: Nat): IO[List[Nat]] = {
+def readSortAndPrint(count: BigUInt): IO[List[BigUInt]] = {
   do {
     val items <- readN(count)
     val sorted = insertionSort(items)
     printList(sorted)
-    pure[List[Nat]](sorted)
+    pure[List[BigUInt]](sorted)
   }
 }
 ```
@@ -197,15 +197,15 @@ def runRealIO[A](
   while (true) {
     cur match {
       case IO.Pure(v) => return v
-      case IO.PrintNat(v, next) =>
-        printInt(fromNat(v))
+      case IO.PrintBigUInt(v, next) =>
+        printInt(fromBigUInt(v))
         cur = next
-      case IO.ReadNat(k) =>
-        cur = k(toNat(readInt()))
+      case IO.ReadBigUInt(k) =>
+        cur = k(toBigUInt(readInt()))
       case IO.GetState(k) =>
-        cur = k(toNat(getStore()))
+        cur = k(toBigUInt(getStore()))
       case IO.PutState(s, next) =>
-        putStore(fromNat(s))
+        putStore(fromBigUInt(s))
         cur = next
     }
   }
@@ -229,10 +229,10 @@ export function runRealIO<A>(
   while (true) {
     switch (cur.tag) {
       case "Pure":     return cur.value;
-      case "PrintNat": printInt(fromNat(cur.value)); cur = cur.next; break;
-      case "ReadNat":  cur = cur.cont(toNat(readInt())); break;
-      case "GetState": cur = cur.cont(toNat(getStore())); break;
-      case "PutState": putStore(fromNat(cur.newState)); cur = cur.next; break;
+      case "PrintBigUInt": printInt(fromBigUInt(cur.value)); cur = cur.next; break;
+      case "ReadBigUInt":  cur = cur.cont(toBigUInt(readInt())); break;
+      case "GetState": cur = cur.cont(toBigUInt(getStore())); break;
+      case "PutState": putStore(fromBigUInt(cur.newState)); cur = cur.next; break;
     }
   }
 }
@@ -248,10 +248,10 @@ import VerifiedIO
 runRealIO :: IORef P.Int -> IO a -> P.IO a
 runRealIO stateRef prog = case prog of
   IO_Pure v          -> P.pure v
-  IO_PrintNat v next -> P.print (fromNat v) P.>> runRealIO stateRef next
-  IO_ReadNat k       -> P.readLn P.>>= \n -> runRealIO stateRef (k (toNat n))
-  IO_GetState k      -> readIORef stateRef P.>>= \s -> runRealIO stateRef (k (toNat s))
-  IO_PutState s next -> writeIORef stateRef (fromNat s) P.>> runRealIO stateRef next
+  IO_PrintBigUInt v next -> P.print (fromBigUInt v) P.>> runRealIO stateRef next
+  IO_ReadBigUInt k       -> P.readLn P.>>= \n -> runRealIO stateRef (k (toBigUInt n))
+  IO_GetState k      -> readIORef stateRef P.>>= \s -> runRealIO stateRef (k (toBigUInt s))
+  IO_PutState s next -> writeIORef stateRef (fromBigUInt s) P.>> runRealIO stateRef next
 ```
 
 ### OCaml Runtime Interpreter
@@ -260,10 +260,10 @@ runRealIO stateRef prog = case prog of
 let rec run_real_io (state_ref : int ref) (prog : 'a Verified_io.iO) : 'a =
   match prog with
   | IO_Pure v -> v
-  | IO_PrintNat (v, next) ->
+  | IO_PrintBigUInt (v, next) ->
       Printf.printf "%d\n%!" (from_nat v);
       run_real_io state_ref next
-  | IO_ReadNat k ->
+  | IO_ReadBigUInt k ->
       let n = try int_of_string (read_line ()) with _ -> 0 in
       run_real_io state_ref (k (to_nat n))
   | IO_GetState k ->

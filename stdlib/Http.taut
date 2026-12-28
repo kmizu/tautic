@@ -1,6 +1,6 @@
 object Http {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import String.*
   import Option.*
@@ -294,10 +294,10 @@ object Http {
   }
 
   // Reads as much of the body as is in the buffer. Each step reads at least one byte.
-  def bodyFromBuffer(steps: Nat, limit: BigInt, borrow buffer: Bytes, size: BigInt, own progress: HttpProgress): Result[HttpProblem, HttpProgress] = {
+  def bodyFromBuffer(steps: BigUInt, limit: BigInt, borrow buffer: Bytes, size: BigInt, own progress: HttpProgress): Result[HttpProblem, HttpProgress] = {
     steps match {
-      case Nat.Zero => Result.Ok(progress)
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => Result.Ok(progress)
+      case BigUInt.Succ(left) => {
         progress match {
           case HttpProgress.Mk(body, at, next) => {
             if (at == size) Result.Ok(HttpProgress(body, at, next))
@@ -377,7 +377,7 @@ object Http {
 
   def readBody(own head: HttpHead, limit: BigInt, own body: HttpParts, own next: HttpBody, own buffer: Bytes, at: BigInt): HttpRead = {
     val size = bytesSize(buffer)
-    bodyFromBuffer(bigIntToNat(size - at + 1), limit, buffer, size, HttpProgress(body, at, next)) match {
+    bodyFromBuffer(bigIntToBigUInt(size - at + 1), limit, buffer, size, HttpProgress(body, at, next)) match {
       case Result.Err(problem) => HttpRead.Rejected(problem)
       case Result.Ok(HttpProgress.Mk(done, end, HttpBody.Complete)) =>
         HttpRead.Whole(HttpMessage(head, wholeBody(done)), bytesSlice(buffer, end, size))
@@ -402,13 +402,13 @@ object Http {
     }
   }
 
-  def readHead(steps: Nat, request: Bool, own method: String, own limits: HttpLimits, searched: BigInt, own buffer: Bytes): HttpRead = {
+  def readHead(steps: BigUInt, request: Bool, own method: String, own limits: HttpLimits, searched: BigInt, own buffer: Bytes): HttpRead = {
     val size = bytesSize(buffer)
     val blank = bytesGet(buffer, 0) == 13 && bytesGet(buffer, 1) == 10
     val end = bytesIndexOf(buffer, textBytes("\r\n\r\n"), searched - 3)
     steps match {
-      case Nat.Zero => HttpRead.More(HttpReader.InHead(request, method, limits, 0, buffer))
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => HttpRead.More(HttpReader.InHead(request, method, limits, 0, buffer))
+      case BigUInt.Succ(left) => {
         // Some clients send an empty line after a body.
         if (request && blank) readHead(left, request, method, limits, 0, bytesSlice(buffer, 2, size))
         else if (limits.head < (if (end < 0) size else end)) HttpRead.Rejected(HttpProblem(431, "The headers are too large"))
@@ -435,7 +435,7 @@ object Http {
     reader match {
       case HttpReader.InHead(request, method, limits, searched, buffer) => {
         val all = bytesConcat(buffer, data)
-        readHead(bigIntToNat(bytesSize(all) + 1), request, method, limits, searched, all)
+        readHead(bigIntToBigUInt(bytesSize(all) + 1), request, method, limits, searched, all)
       }
       case HttpReader.InBody(head, limit, body, next, buffer) => readBody(head, limit, body, next, bytesConcat(buffer, data), 0)
     }

@@ -68,8 +68,8 @@ private[backend] object AppIOCEmitter {
     val appPrintTag = tagOf("AppIO", "PrintLine")
     val appPrintRawTag = tagOf("AppIO", "Print")
     val unitTag = tagOf("Unit", "Mk")
-    val natZeroTag = tagOf("Nat", "Zero")
-    val natSuccTag = tagOf("Nat", "Succ")
+    val bigUIntZeroTag = tagOf("BigUInt", "Zero")
+    val bigUIntSuccTag = tagOf("BigUInt", "Succ")
     val appReadLineTag = tagOf("AppIO", "ReadLine")
     val appReadFileTag = tagOf("AppIO", "ReadFile")
     val appWriteFileTag = tagOf("AppIO", "WriteFile")
@@ -102,11 +102,11 @@ private[backend] object AppIOCEmitter {
           case Some(k) => s"taut_mk_clo(taut_wrap_${sanitize(n)}, NULL, 0, $k)"
           case None    => s"taut_panic(${cEscape(s"Unresolved definition $n")})"
         }
-      case ExtractedExpr.LongNat(count, base) =>
+      case ExtractedExpr.LongBigUInt(count, base) =>
         val from = emitExpr(base, envMap, out, indent)
         val resName = freshTmp("_n")
         out.append(s"${indent}taut_val_t $resName = $from;\n")
-        out.append(s"${indent}for (int i = 0; i < $count; i++) $resName = taut_ctor(${tagOf("Nat", "Succ")}, 1, (taut_val_t[]){ $resName });\n")
+        out.append(s"${indent}for (int i = 0; i < $count; i++) $resName = taut_ctor(${tagOf("BigUInt", "Succ")}, 1, (taut_val_t[]){ $resName });\n")
         resName
 
       case ExtractedExpr.ECtor(ind, ctor, _, args) =>
@@ -423,8 +423,8 @@ private[backend] object AppIOCEmitter {
        |#define TAUT_TAG_APPIO_PRINT   $appPrintTag
        |#define TAUT_TAG_APPIO_RAW     $appPrintRawTag
        |#define TAUT_TAG_UNIT          $unitTag
-       |#define TAUT_TAG_NAT_ZERO      $natZeroTag
-       |#define TAUT_TAG_NAT_SUCC      $natSuccTag
+       |#define TAUT_TAG_NAT_ZERO      $bigUIntZeroTag
+       |#define TAUT_TAG_NAT_SUCC      $bigUIntSuccTag
        |#define TAUT_TAG_APPIO_READLN  $appReadLineTag
        |#define TAUT_TAG_APPIO_READF   $appReadFileTag
        |#define TAUT_TAG_APPIO_WRITEF  $appWriteFileTag

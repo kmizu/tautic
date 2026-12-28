@@ -1,7 +1,7 @@
 // Theorems about prime numbers, rational numbers and matrices.
 object Numbers {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import Divisibility.*
   import NumberTheory.*
   import Ring.*
@@ -11,21 +11,21 @@ object Numbers {
   import LinearAlgebra.*
 
   // There is a prime above a million, although nobody computed it here.
-  property largePrime(million: Nat): exists (p: Nat) => Prime(p) and Le(Nat.Succ(million), p) = {
+  property largePrime(million: BigUInt): exists (p: BigUInt) => Prime(p) and Le(BigUInt.Succ(million), p) = {
     infinitelyManyPrimes(million)
   }
   #axioms(largePrime)
 
   // The square root of two is not a fraction.
-  property rootOfTwo(a: Nat, b: Nat, positive: Le(1, b)): ~(a * a === 2 * (b * b)) = by {
+  property rootOfTwo(a: BigUInt, b: BigUInt, positive: Le(1, b)): ~(a * a === 2 * (b * b)) = by {
     intro(h)
     have(zero: b === 0) { exact(noRootOfPrime(2, primeTwo, a, b, h)) }
     omega
   }
   #axioms(rootOfTwo)
 
-  // Omega knows that subtraction on Nat stops at zero.
-  property takeBack(paid: Nat, price: Nat, enough: Le(price, paid)): price + (paid - price) === paid = by { omega }
+  // Omega knows that subtraction on BigUInt stops at zero.
+  property takeBack(paid: BigUInt, price: BigUInt, enough: Le(price, paid)): price + (paid - price) === paid = by { omega }
 
   property halfAndThird: rational(Fraction(1, 2, refl)).plus(rational(Fraction(1, 3, refl))) === rational(Fraction(5, 6, refl)) = by {
     trans(rational(plusFraction(Fraction(1, 2, refl), Fraction(1, 3, refl))))

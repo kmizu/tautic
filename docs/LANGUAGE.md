@@ -4,7 +4,7 @@ This guide explains the language with examples. The [specification](REFERENCE.md
 
 Every `def` body requires braces, even for one expression. With `import Prelude.*`, write `def abs(n: BigInt): BigInt = { if (n < 0) 0 - n else n }`. This also applies to `partial def` and each definition in `mutual`. Wrap a `do` block as `= { do { ... } }`. Omitting the outer braces raises `P082`. Proofs still use `property ... = by { ... }`.
 
-`BigInt` is the arbitrary-precision signed integer type, with literals such as `42z` and `-1z`. `Nat` is for natural numbers. `strToBigInt` gives `0z` for invalid input. Use `parseBigInt` from `String.*` to distinguish invalid input from zero. It returns `Option[BigInt]`.
+`BigInt` is the arbitrary-precision signed integer type, with literals such as `42z` and `-1z`. `BigUInt` is for natural numbers. `strToBigInt` gives `0z` for invalid input. Use `parseBigInt` from `String.*` to distinguish invalid input from zero. It returns `Option[BigInt]`.
 
 Tautic uses Scala-style braces and ignores indentation. Write `if (condition) a else b` and use braces for branches with several statements.
 
@@ -43,22 +43,22 @@ Put `private` before `def`, `partial def`, `val`, `property` or `spec` to keep a
 ```tautic
 object Report {
   import Prelude.*
-  import Nat as N
+  import BigUInt as N
 
-  private def twice(n: N.Nat): N.Nat = { N.add(n, n) }
-  def total(n: N.Nat): N.Nat = { twice(n) }
+  private def twice(n: N.BigUInt): N.BigUInt = { N.add(n, n) }
+  def total(n: N.BigUInt): N.BigUInt = { twice(n) }
   property three: total(3) === 6 = by { refl }
 }
 ```
 
-`import Nat as N` makes the public names of `Nat.taut`, including its types, available as `N.add` and `N.Nat`. Without a separate `import Nat.*`, writing `add` alone is an error (`E061`) and the message suggests `N.add`. Constructors keep their short names. Call operators through their alphabetic alias, as in `N.plus(a, b)`. An alias starts with an uppercase letter and must differ from other aliases and from types declared in the file.
+`import BigUInt as N` makes the public names of `BigUInt.taut`, including its types, available as `N.add` and `N.BigUInt`. Without a separate `import BigUInt.*`, writing `add` alone is an error (`E061`) and the message suggests `N.add`. Constructors keep their short names. Call operators through their alphabetic alias, as in `N.plus(a, b)`. An alias starts with an uppercase letter and must differ from other aliases and from types declared in the file.
 
 Current limits:
 
 - `enum`, `case class`, operators and `mutual` blocks cannot be private. A `case class` field cannot share its name with a private declaration in the same file (`P097`).
 - `private` hides a name, not the definition. Proofs in other files can still unfold a public function that calls a private one.
 - Within a project, public names share one namespace. Two imported files that declare the same public name conflict even when one of them has an alias. Names from [packages](#packages) and from the standard library do not conflict.
-- `import Nat.{add}` leaves out the other names that `Nat.taut` declares, such as `mul` and the type `Nat`. Write `Nat.mul`, or list them. The names that `Nat.taut` itself imports stay visible.
+- `import BigUInt.{add}` leaves out the other names that `BigUInt.taut` declares, such as `mul` and the type `BigUInt`. Write `BigUInt.mul`, or list them. The names that `BigUInt.taut` itself imports stay visible.
 
 ## Packages
 
@@ -123,21 +123,21 @@ See [ProofValues](../examples/ProofValues.taut) for the equal-type case. The eli
 
 ### Inductive Data Types (`enum`)
 ```tautic
-enum Nat: Type {
+enum BigUInt: Type {
   case Zero
-  case Succ(pred: Nat)
+  case Succ(pred: BigUInt)
 }
 
 // Indexed inductive family
-enum Vec[Element](size: Nat): Type {
-  case Nil: Vec[Element](Nat.Zero)
-  case Cons(tailSize: Nat, head: Element, tail: Vec[Element](tailSize)): Vec[Element](Nat.Succ(tailSize))
+enum Vec[Element](size: BigUInt): Type {
+  case Nil: Vec[Element](BigUInt.Zero)
+  case Cons(tailSize: BigUInt, head: Element, tail: Vec[Element](tailSize)): Vec[Element](BigUInt.Succ(tailSize))
 }
 
 // Propositions live in Prop (completely erased during code extraction!)
-enum Le(lower: Nat, upper: Nat): Prop {
-  case Refl(value: Nat): Le(value, value)
-  case Step(lower: Nat, upper: Nat, prev: Le(lower, upper)): Le(lower, Nat.Succ(upper))
+enum Le(lower: BigUInt, upper: BigUInt): Prop {
+  case Refl(value: BigUInt): Le(value, value)
+  case Step(lower: BigUInt, upper: BigUInt, prev: Le(lower, upper)): Le(lower, BigUInt.Succ(upper))
 }
 ```
 
@@ -219,10 +219,10 @@ property sameLists(left: Type, right: Type, same: left === right): List[left] ==
 - Properties can be proved either as direct functional proof terms or with `by { ... }` tactic blocks.
 
 ```tautic
-import Nat.*
+import BigUInt.*
 
 @simp
-property plusZero(value: Nat): value + 0 === value = by {
+property plusZero(value: BigUInt): value + 0 === value = by {
   induction(value) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -236,20 +236,20 @@ property plusZero(value: Nat): value + 0 === value = by {
 Mutually recursive functions decreasing structurally on a shared inductive type are verified by the kernel via `MutualFix`:
 
 ```tautic
-import Nat.{Nat}
+import BigUInt.{BigUInt}
 
 mutual {
-  def isEven(value: Nat): Bool = {
+  def isEven(value: BigUInt): Bool = {
     value match {
-      case Nat.Zero => true
-      case Nat.Succ(pred) => isOdd(pred)
+      case BigUInt.Zero => true
+      case BigUInt.Succ(pred) => isOdd(pred)
     }
   }
 
-  def isOdd(value: Nat): Bool = {
+  def isOdd(value: BigUInt): Bool = {
     value match {
-      case Nat.Zero => false
-      case Nat.Succ(pred) => isEven(pred)
+      case BigUInt.Zero => false
+      case BigUInt.Succ(pred) => isEven(pred)
     }
   }
 }
@@ -290,18 +290,18 @@ object Folders {
 To prove a fact by induction on such types, write one `property` for each type in a `mutual` block. A recursive call on a smaller part is the induction hypothesis. See [NestedTypes.taut](../examples/NestedTypes.taut).
 
 - The types of a block have the same type parameters and the same universe (`K037`).
-- A type can be nested only where the outer type uses its parameter positively. `List`, `Option` and `Pair` qualify. A type with a field `A => Nat` does not (`K006`).
+- A type can be nested only where the outer type uses its parameter positively. `List`, `Option` and `Pair` qualify. A type with a field `A => BigUInt` does not (`K006`).
 - A recursive call must receive a part that a pattern or a field gives. `children.map(size)` is not accepted, so write the function over the list.
 - The `induction` tactic gives hypotheses only for direct fields such as `Expr`, not for the elements of `List[Expr]` or for the other types of the block.
 - `requires`, `ensures` and `termination_by` are not available inside `mutual`.
 
 ### Well-Founded Recursion (`termination_by` / `decreasing_by`)
-Import `WellFounded.*` to write fuel-free general recursive algorithms (such as Euclidean `gcd`, `divNat`, `modNat`, and `quickSort`) backed by 0-axiom constructive `Acc[Nat, Lt]` proofs. All `Acc` and `Lt` proofs live in `Prop` and are completely erased during code extraction:
+Import `WellFounded.*` to write fuel-free general recursive algorithms (such as Euclidean `gcd`, `divBigUInt`, `modBigUInt`, and `quickSort`) backed by 0-axiom constructive `Acc[BigUInt, Lt]` proofs. All `Acc` and `Lt` proofs live in `Prop` and are completely erased during code extraction:
 
 ```tautic
 import WellFounded.*
 
-def sortDemo(items: List[Nat]): List[Nat] = {
+def sortDemo(items: List[BigUInt]): List[BigUInt] = {
   items match {
     case [] => []
     case pivot :: rest => {
@@ -326,11 +326,11 @@ For computations whose termination is unknown or unbounded (such as Collatz sequ
 ```tautic
 import WellFounded.*
 
-partial def collatzSteps(value: Nat): Nat = {
+partial def collatzSteps(value: BigUInt): BigUInt = {
   if (value <= 1) {
     0
   } else {
-    if (modNat(value, 2) == 0) { 1 + collatzSteps(divNat(value, 2)) }
+    if (modBigUInt(value, 2) == 0) { 1 + collatzSteps(divBigUInt(value, 2)) }
     else { 1 + collatzSteps(3 * value + 1) }
   }
 }
@@ -343,14 +343,14 @@ partial def collatzSteps(value: Nat): Nat = {
 | `P and Q`, `P or Q`, `not P` | Logical `And`, `Or`, `Not` |
 | `forall (x: A) => B` | Dependent function / universal quantification (`Pi`) |
 | `exists (x: A) => P` | Existential proposition (`Exists`) |
-| `a + b`, `a - b`, `a * b` | Arithmetic on `Nat` and `BigInt`. On `Nat`, `2 - 5` is `0` |
+| `a + b`, `a - b`, `a * b` | Arithmetic on `BigUInt` and `BigInt`. On `BigUInt`, `2 - 5` is `0` |
 | `a / b`, `a % b` | `BigInt` division, rounded toward zero, and its remainder. Division by zero gives `0` |
 | `a == b`, `a != b`, `a <= b`, `a < b` | Comparisons that give a `Bool` |
 | `a && b`, `a \|\| b`, `!a` | Boolean operations (`andBool`, `orBool`, `notBool`) |
 | `h :: t`, `xs ++ ys`, `[1, 2, 3]`, `[]` | `List.Cons`, `append`, and list literals / list patterns |
 | `xs.length`, `pair.first` | UFCS method calls and `case class` field projections |
 | `map(bigIntToString, ns)` | A built-in operation as a function value, without a lambda |
-| `0, 1, 2`, `true, false` | `Nat` and `Bool` literals. `1` is a `BigInt` where the types need one, see [Numbers](REFERENCE.md#numbers-without-a-suffix) |
+| `0, 1, 2`, `true, false` | `BigUInt` and `Bool` literals. `1` is a `BigInt` where the types need one, see [Numbers](REFERENCE.md#numbers-without-a-suffix) |
 | `1.5`, `2.0e-7`, `x * y / 2.0`, `x < y` | `Float64` literals, `+ - * /` and comparisons, after `import Float.*`. See [Floating point](DATA_LIBRARY.md#floating-point) |
 | `do { val x <- act; ... }` | Monadic `do`-notation for `AppIO`, `Option`, `Result` and every type with a [method](REFERENCE.md#methods) or an in-scope function `bind` |
 
@@ -387,6 +387,6 @@ For short tactic-free proofs (see `examples/TacticFreeProofs.taut`), Tautic also
 - **Equality**: `refl`, `symmetry`, `trans(mid)`, `rewrite(h1, ...) [in h | in *]`, `rewriteRev(h1, ...) [in h | in *]`, `subst(eq)`, `congr`
 - **Inductives**: `induction(x) { case ... => { ... } }`, `cases(expr[, eqHyp]) { case ... => { ... } }`, `by_cases(cond[, h])`, `discriminate`, `injection(h, name)`
 - **Logic**: `split`, `left`, `right`, `exists(witness)`, `contradiction`, `exfalso`, `tauto` (complete intuitionistic propositional solver, 0 axioms)
-- **Automation**: `unfold(defName)`, `simp[(lem, *)] [in h | in *]`, `arith` / `ring` (polynomial equalities on `Nat`, `BigInt` and any type with a `CommRing`), `omega` / `lia` (linear facts on `Nat` with subtraction, polynomial equalities and inequalities on `BigInt`), `cc` (congruence closure + injectivity/disjointness), `trivial`, `decide`, `auto` (or `tautic`)
+- **Automation**: `unfold(defName)`, `simp[(lem, *)] [in h | in *]`, `arith` / `ring` (polynomial equalities on `BigUInt`, `BigInt` and any type with a `CommRing`), `omega` / `lia` (linear facts on `BigUInt` with subtraction, polynomial equalities and inequalities on `BigInt`), `cc` (congruence closure + injectivity/disjointness), `trivial`, `decide`, `auto` (or `tautic`)
 - **Combinators**: `t1 <;> t2`, `all { ... }`, `try { ... }`, `repeat { ... }`, `first { t1 | t2 | ... }`
 - **Development**: `?holeName`, `sorry` (explicitly tracked in kernel trust reports!)

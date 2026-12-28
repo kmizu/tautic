@@ -142,14 +142,6 @@ export function display(x) {
   if (x == null) return '';
   if (typeof x === 'function') return '<function>';
   if (typeof x !== 'object') return String(x);
-  if (x.type === 'Nat') {
-    let n = 0;
-    while (x.tag === 'Succ') {
-      n++;
-      x = x.fields[0];
-    }
-    return String(n);
-  }
   if (x.type === 'List') return '[' + array(x).map(display).join(', ') + ']';
   if (x.type === 'Unit') return '';
   return x.tag + (x.fields.length ? '(' + x.fields.map(display).join(', ') + ')' : '');
@@ -177,19 +169,11 @@ export async function run(api, { args = [], stdin = [], files = new Map(), write
     }
     case 'IO': {
       const inputs = stdin.map((s) => {
-        const n = Number(s);
-        if (!Number.isSafeInteger(n) || n < 0 || n > 100000)
-          throw new Error('Expected Nat input from 0 to 100000');
-        let value = { type: 'Nat', tag: 'Zero', fields: [] };
-        for (let i = 0; i < n; i++) value = { type: 'Nat', tag: 'Succ', fields: [value] };
-        return value;
+        if (!/^\s*\d+\s*$/.test(s)) throw new Error('Expected a BigUInt as input, such as 42');
+        return BigInt(s);
       });
-      const [value, , out] = api.runIO(action, list(inputs), {
-        type: 'Nat',
-        tag: 'Zero',
-        fields: [],
-      }).fields;
-      for (const item of array(out)) await write(display({ ...item, type: 'Nat' }) + '\n');
+      const [value, , out] = api.runIO(action, list(inputs), 0n).fields;
+      for (const item of array(out)) await write(display(item) + '\n');
       return value;
     }
     case 'Parallel':

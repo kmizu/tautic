@@ -250,9 +250,9 @@ and its variables must be in scope of ?m.
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-property hasEqual(n: Nat): exists (m: Nat) => m === n = by {
+property hasEqual(n: BigUInt): exists (m: BigUInt) => m === n = by {
   apply(Exists.Intro)
   exact(n)
   refl
@@ -262,9 +262,9 @@ property hasEqual(n: Nat): exists (m: Nat) => m === n = by {
 この証明の手は次のとおりです。
 
 ```text
-?0 := Exists.Intro(Nat, (m: Nat) => m === n, ?witness, ?proof)    opens ?1, ?2
+?0 := Exists.Intro(BigUInt, (m: BigUInt) => m === n, ?witness, ?proof)    opens ?1, ?2
 ?1 := n
-?2 := Eq.Refl(Nat, n)
+?2 := Eq.Refl(BigUInt, n)
 ```
 
 最初の手の後、2 つ目のゴールは `?witness === n` です。手 `?1 := n` がこのホールを埋めて、ゴールは `n === n` になります。

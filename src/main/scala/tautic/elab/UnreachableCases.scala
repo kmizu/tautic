@@ -102,9 +102,9 @@ private[elab] object UnreachableCases {
     case Pattern.Cons(first, rest, _) => Constructor("Cons", List(first, rest))
     case Pattern.ListLit(Nil, _) => Constructor("Nil", Nil)
     case Pattern.ListLit(first :: rest, at) => Constructor("Cons", List(first, Pattern.ListLit(rest, at)))
-    case Pattern.NatLit(0, _) if unary => Constructor("Zero", Nil)
-    case Pattern.NatLit(n, at) if unary && n > 0 => Constructor("Succ", List(Pattern.NatLit(n - 1, at)))
-    case Pattern.NatLit(n, _) => Literal(BigInt(n))
+    case Pattern.BigUIntLit(0, _) if unary => Constructor("Zero", Nil)
+    case Pattern.BigUIntLit(n, at) if unary && n > 0 => Constructor("Succ", List(Pattern.BigUIntLit(n - 1, at)))
+    case Pattern.BigUIntLit(n, _) => Literal(BigInt(n))
     case Pattern.ZLit(n, _) => Literal(n)
     case Pattern.StrLit(text, _) => Literal(text)
   }

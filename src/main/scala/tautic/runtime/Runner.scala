@@ -80,7 +80,7 @@ object Runner {
 
   /**
    * Verify and execute a `.taut` program's `main` entrypoint directly.
-   * Supports `Eff[E, A]`, `AppIO[A]`, `IO[A]`, or pure values (`String`, `BigInt`, `Nat`, etc.).
+   * Supports `Eff[E, A]`, `AppIO[A]`, `IO[A]`, or pure values (`String`, `BigInt`, `BigUInt`, etc.).
    */
   def runFile(
     filePath: Path,
@@ -101,18 +101,19 @@ object Runner {
         } else if (total && env.kernelEnv.allPartialDefs.nonEmpty) {
           Left(s"Total run rejected: partial definitions: ${env.kernelEnv.allPartialDefs.toList.sorted.mkString(", ")}")
         } else if (env.kernelEnv.allAxiomsUsed.nonEmpty) {
-          tautic.extract.Erasure.extract(env).flatMap(_ => runEnv(env.kernelEnv, host, natives = FastDefinitions.evaluator(env)))
+          tautic.extract.Erasure.extract(env).flatMap(_ => runEnv(env.kernelEnv, host, natives = FastDefinitions.evaluator(env), operations = CompactNumbers.operations(env)))
         } else {
-          runEnv(env.kernelEnv, host, natives = FastDefinitions.evaluator(env))
+          runEnv(env.kernelEnv, host, natives = FastDefinitions.evaluator(env), operations = CompactNumbers.operations(env))
         }
     }
   }
 
-  /** `maxSteps` bounds the main program, and each parallel job separately. */
+  /** `maxSteps` bounds the main program, and each parallel job separately. `operations` are those of [[CompactNumbers]]. */
   def runEnv(checked: KernelEnv, host: RuntimeHost, simulated: Boolean = false,
-             maxSteps: Int = Int.MaxValue, natives: NbE.Natives = Map.empty): Either[String, String] = {
+             maxSteps: Int = Int.MaxValue, natives: NbE.Natives = Map.empty, operations: Set[String] = Set.empty): Either[String, String] = {
     // Checking never unfolds a `partial def`. Running a checked program has to.
-    val kernelEnv = checked.copy(defs = checked.defs.map((name, d) => name -> (if (d.isPartial) d.copy(transparent = true) else d)))
+    val unfolded = checked.copy(defs = checked.defs.map((name, d) => name -> (if (d.isPartial) d.copy(transparent = true) else d)))
+    val kernelEnv = CompactNumbers.program(unfolded, "main", operations)
     if (!kernelEnv.defs.contains("main")) {
       return Left("No `main` definition found. Define `def main: AppIO[Unit] = { ... }` (or any pure `def main = { ... }`).")
     }
@@ -175,7 +176,7 @@ object Runner {
         case Value.VCtor(io @ ("Eff" | "AppIO"), _, _) if kernelEnv.inductives(io).ctor("Pure").isDefined =>
           execEffect(kernelEnv, io, mainVal, host, fuel).map(v => formatValue(kernelEnv, v, fuel))
         case Value.VCtor("IO", _, _) =>
-          val resultVal = execNatIO(kernelEnv, mainVal, host, fuel)
+          val resultVal = execBigUIntIO(kernelEnv, mainVal, host, fuel)
           Right(formatValue(kernelEnv, resultVal, fuel))
         case pureVal =>
           val formatted = formatValue(kernelEnv, pureVal, fuel)
@@ -402,7 +403,7 @@ object Runner {
     case None => Value.VCtor("Option", "None", List(ty))
   }
 
-  private def execNatIO(
+  private def execBigUIntIO(
     kernelEnv: KernelEnv,
     initial: Value,
     host: RuntimeHost,
@@ -410,7 +411,7 @@ object Runner {
   ): Value = {
     var cur = initial
     var running = true
-    var store = 0
+    var store = BigInt(0)
     var finalVal: Value = Value.VCtor("Unit", "Mk", Nil)
 
     while (running) {
@@ -420,22 +421,22 @@ object Runner {
           running = false
 
         case Value.VCtor("IO", "PrintInt", args) if args.length >= 2 =>
-          val n = decodeNat(args(args.length - 2))
+          val n = decodeBigUInt(args(args.length - 2))
           val nextFn = args.last
           host.printLine(n.toString)
           cur = NbE.applyValue(kernelEnv, nextFn, Value.VCtor("Unit", "Mk", Nil), fuel)
 
         case Value.VCtor("IO", "ReadInt", args) if args.nonEmpty =>
           val nextFn = args.last
-          val parsed = host.readLine().trim.toIntOption.getOrElse(0)
-          cur = NbE.applyValue(kernelEnv, nextFn, encodeNat(math.max(0, parsed)), fuel)
+          val parsed = Some(host.readLine().trim).filter(_.matches("[+-]?[0-9]+")).fold(BigInt(0))(BigInt(_))
+          cur = NbE.applyValue(kernelEnv, nextFn, CompactNumbers.value(parsed.max(0)), fuel)
 
         case Value.VCtor("IO", "GetState", args) if args.nonEmpty =>
           val nextFn = args.last
-          cur = NbE.applyValue(kernelEnv, nextFn, encodeNat(store), fuel)
+          cur = NbE.applyValue(kernelEnv, nextFn, CompactNumbers.value(store), fuel)
 
         case Value.VCtor("IO", "PutState", args) if args.length >= 2 =>
-          store = decodeNat(args(args.length - 2))
+          store = decodeBigUInt(args(args.length - 2))
           val nextFn = args.last
           cur = NbE.applyValue(kernelEnv, nextFn, Value.VCtor("Unit", "Mk", Nil), fuel)
 
@@ -464,27 +465,9 @@ object Runner {
     items.foldRight[Value](Value.VCtor("List", "Nil", List(ty)))((h, tail) => Value.VCtor("List", "Cons", List(ty, h, tail)))
   private def encodeStringList(items: List[String]): Value = encodeList(Value.VStrType, items.map(Value.VStrLit(_)))
 
-  private def encodeNat(n: Int): Value = {
-    var acc: Value = Value.VCtor("Nat", "Zero", Nil)
-    var i = 0
-    while (i < n) {
-      acc = Value.VCtor("Nat", "Succ", List(acc))
-      i += 1
-    }
-    acc
-  }
-
-  private def decodeNat(v: Value): Int = {
-    var cur = v
-    var count = 0
-    while (true) {
-      cur match {
-        case Value.VCtor("Nat", "Zero", Nil)      => return count
-        case Value.VCtor("Nat", "Succ", List(p))  => count += 1; cur = p
-        case _                                    => return count
-      }
-    }
-    count
+  private def decodeBigUInt(v: Value): BigInt = v match {
+    case Value.VCtor("BigUInt", _, List(Value.VZLit(n))) => n
+    case _ => BigInt(0)
   }
 
   private def formatValue(kernelEnv: KernelEnv, v: Value, fuel: NbE.Fuel): String = v match {

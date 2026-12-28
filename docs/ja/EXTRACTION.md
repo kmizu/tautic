@@ -6,7 +6,7 @@ Tautic は、計算用のデータ型（`Type`）と論理的な証拠（`Prop`�
 
 | Tautic の構成要素 | ソート | 抽出後の出力（Scala 3 / TS / JS / Haskell / OCaml） |
 |---|---|---|
-| `enum Nat: Type`, `enum List[A]: Type`, `enum Tree[A]: Type` | `Type` | 代数的データ型（`enum` / タグ付きユニオン / `data` / `type`）として出力 |
+| `enum BigUInt: Type`, `enum List[A]: Type`, `enum Tree[A]: Type` | `Type` | 代数的データ型（`enum` / タグ付きユニオン / `data` / `type`）として出力 |
 | `case class Queue[A](front: List[A], back: List[A])` | `Type` | Scala 3 の `final case class`、TS/JS オブジェクト、Haskell/OCaml の ADT として出力 |
 | `def insertionSort`, `def enqueue`, `def vecHead` | `Type` | 通常の再帰関数として出力（OCaml では相互再帰を自動で `let rec ... and ...` 化） |
 | `enum Eq`, `enum Le`, `enum Acc`, `enum And`, `enum Or`, `enum False` | `Prop` | **完全に消去**（実行時コード 0 バイト） |
@@ -19,8 +19,8 @@ Tautic は、計算用のデータ型（`Type`）と論理的な証拠（`Prop`�
 `stdlib/Sorting.taut` の `sortVerified` は、ソート済みリスト本体に加えて「昇順に並んでいること（`Sorted(output)`）」および「各要素の出現回数が元のリストと一致すること（`forall target => count(target, output) === count(target, input)`）」の証明を `Subset` に包んで返します。
 
 ```scala
-def sortVerified(items: List[Nat]):
-  Subset[List[Nat], (output: List[Nat]) => IsSortedPermutation(items, output)]
+def sortVerified(items: List[BigUInt]):
+  Subset[List[BigUInt], (output: List[BigUInt]) => IsSortedPermutation(items, output)]
 ```
 
 次のコマンドで抽出を実行します。
@@ -37,8 +37,8 @@ object VerifiedSorting {
     case Mk(value: Domain)
   }
 
-  def sortVerified(items: List[Nat]): Subset[List[Nat]] = {
-    Subset.Mk[List[Nat]](insertionSort(items))
+  def sortVerified(items: List[BigUInt]): Subset[List[BigUInt]] = {
+    Subset.Mk[List[BigUInt]](insertionSort(items))
   }
 }
 ```
@@ -73,7 +73,7 @@ sbt "run extract stdlib/Sorting.taut --target js --out out/sorting.mjs --strict"
 
 ### 4. Haskell（`--target haskell` / `--target hs`）
 
-`NoImplicitPrelude` + `import qualified Prelude as P` により Haskell 標準 `Prelude`（`Bool`・`Either`・`map`・`length`・`filter` 等）との名前衝突を完全に防ぎ、`Type_Ctor` 形式の衝突しないコンストラクタ（`Nat_Zero`・`List_Cons`・`Vec_Cons`・`Subset_Mk`）および一階 ADT への `deriving (P.Eq, P.Show)` を自動付与したスタンドアロンモジュールを生成します。
+`NoImplicitPrelude` + `import qualified Prelude as P` により Haskell 標準 `Prelude`（`Bool`・`Either`・`map`・`length`・`filter` 等）との名前衝突を完全に防ぎ、`Type_Ctor` 形式の衝突しないコンストラクタ（`BigUInt_Zero`・`List_Cons`・`Vec_Cons`・`Subset_Mk`）および一階 ADT への `deriving (P.Eq, P.Show)` を自動付与したスタンドアロンモジュールを生成します。
 
 ```bash
 sbt "run extract stdlib/Sorting.taut --target haskell --module VerifiedSorting --out out/VerifiedSorting.hs --strict"

@@ -1,6 +1,6 @@
 object Float {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import String.*
   import Math.*
 
@@ -39,10 +39,10 @@ object Float {
   }
 
   /** `base` to the power of `n`, by squaring. `steps` limits the number of squares. */
-  def floatPowerFrom(steps: Nat, base: BigInt, n: BigInt, product: BigInt): BigInt = {
+  def floatPowerFrom(steps: BigUInt, base: BigInt, n: BigInt, product: BigInt): BigInt = {
     steps match {
-      case Nat.Zero => product
-      case Nat.Succ(left) =>
+      case BigUInt.Zero => product
+      case BigUInt.Succ(left) =>
         if (n <= 0) product
         else floatPowerFrom(left, base * base, n / 2, if (n % 2 == 1) product * base else product)
     }
@@ -51,10 +51,10 @@ object Float {
 
   case class FloatLength(length: BigInt, rest: BigInt)
   /** Divides `n` by `unit`, which has `size` zeros in base 2, and by its squares. */
-  def floatLengthFrom(steps: Nat, unit: BigInt, size: BigInt, n: BigInt): FloatLength = {
+  def floatLengthFrom(steps: BigUInt, unit: BigInt, size: BigInt, n: BigInt): FloatLength = {
     steps match {
-      case Nat.Zero => FloatLength(0, n)
-      case Nat.Succ(left) =>
+      case BigUInt.Zero => FloatLength(0, n)
+      case BigUInt.Succ(left) =>
         if (n < unit) FloatLength(0, n)
         else {
           val high = floatLengthFrom(left, unit * unit, size * 2, n)
@@ -194,10 +194,10 @@ object Float {
   }
 
   /** Newton's method from above, which stops at the root rounded down. */
-  def floatRootFrom(steps: Nat, n: BigInt, guess: BigInt): BigInt = {
+  def floatRootFrom(steps: BigUInt, n: BigInt, guess: BigInt): BigInt = {
     steps match {
-      case Nat.Zero => guess
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => guess
+      case BigUInt.Succ(left) => {
         val next = (guess + n / guess) / 2
         if (guess <= next) guess else floatRootFrom(left, n, next)
       }
@@ -335,10 +335,10 @@ object Float {
   }
 
   /** The decimal exponent of the first digit of a positive number. */
-  def floatMagnitudeFrom(steps: Nat, m: BigInt, i: BigInt, guess: BigInt): BigInt = {
+  def floatMagnitudeFrom(steps: BigUInt, m: BigInt, i: BigInt, guess: BigInt): BigInt = {
     steps match {
-      case Nat.Zero => guess
-      case Nat.Succ(left) =>
+      case BigUInt.Zero => guess
+      case BigUInt.Succ(left) =>
         // Compares the number with ten to the power of `guess`.
         if (m * floatPower(2, i) * floatPower(10, -guess) < floatPower(2, -i) * floatPower(10, guess)) floatMagnitudeFrom(left, m, i, guess - 1)
         else guess
@@ -356,17 +356,17 @@ object Float {
     if (digits == floatPower(10, count)) FloatDigits(1, power + count) else FloatDigits(digits, power)
   }
   /** The first `count` or more decimal digits that read back as the same number. */
-  def floatShortestFrom(steps: Nat, m: BigInt, i: BigInt, first: BigInt, count: BigInt): FloatDigits = {
+  def floatShortestFrom(steps: BigUInt, m: BigInt, i: BigInt, first: BigInt, count: BigInt): FloatDigits = {
     val short = floatDigits(m, i, count, first - count + 1)
     steps match {
-      case Nat.Zero => short
-      case Nat.Succ(left) =>
+      case BigUInt.Zero => short
+      case BigUInt.Succ(left) =>
         if (floatDecimal(short.digits, short.power).bits == floatRounded(false, m, i).bits) short
         else floatShortestFrom(left, m, i, first, count + 1)
     }
   }
 
-  def floatZeros(n: BigInt): String = { strRepeat(bigIntToNat(n), "0") }
+  def floatZeros(n: BigInt): String = { strRepeat(bigIntToBigUInt(n), "0") }
 
   /** Writes decimal digits with a point, or with an exponent if that is much shorter. */
   def floatLayout(digits: BigInt, power: BigInt): String = {

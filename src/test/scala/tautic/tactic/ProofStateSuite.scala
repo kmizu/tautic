@@ -49,8 +49,8 @@ class ProofStateSuite extends FunSuite {
   /** Check the steps of one property, and return the targets after each of its outermost steps. */
   private def targets(body: String, parameters: String, statement: String): List[List[String]] = {
     val source = s"""import Prelude.*
-      |import Nat.*
-      |property chain(a: Nat, b: Nat, c: Nat, h1: a === b, h2: b === c): a === c = by {
+      |import BigUInt.*
+      |property chain(a: BigUInt, b: BigUInt, c: BigUInt, h1: a === b, h2: b === c): a === c = by {
       |  trans(b)
       |  exact(h1)
       |  exact(h2)
@@ -63,16 +63,16 @@ class ProofStateSuite extends FunSuite {
       Pretty.show(g.targetType, g.localCtx.names)))
   }
 
-  private val equalities = "a: Nat, b: Nat, c: Nat, h1: a === b, h2: b === c"
+  private val equalities = "a: BigUInt, b: BigUInt, c: BigUInt, h1: a === b, h2: b === c"
 
   test("a value given to one goal reaches the statements that name it") {
     assertEquals(targets("apply(chain)\nexact(b)\nexact(h1)\nexact(h2)", equalities, "a === c"),
-      List(List("Nat", "a === ?b", "?b === c"), List("a === b", "b === c"), List("b === c"), Nil))
-    assertEquals(targets("apply(Exists.Intro)\nexact(n)\nrefl", "n: Nat", "exists (m: Nat) => m === n").last, Nil)
+      List(List("BigUInt", "a === ?b", "?b === c"), List("a === b", "b === c"), List("b === c"), Nil))
+    assertEquals(targets("apply(Exists.Intro)\nexact(n)\nrefl", "n: BigUInt", "exists (m: BigUInt) => m === n").last, Nil)
   }
 
   test("a shared goal can be solved in steps, and inside a combinator or a nested proof") {
-    val steps = targets("apply(Exists.Intro)\napply(Nat.Succ)\nexact(n)\nrefl", "n: Nat", "exists (m: Nat) => m === Nat.Succ(n)")
+    val steps = targets("apply(Exists.Intro)\napply(BigUInt.Succ)\nexact(n)\nrefl", "n: BigUInt", "exists (m: BigUInt) => m === BigUInt.Succ(n)")
     assertEquals(steps.last, Nil)
     assertEquals(targets("apply(chain)\nexact(b)\nall { assumption }", equalities, "a === c").last, Nil)
     targets("have(h: a === c) {\napply(chain)\nexact(b)\nall { assumption }\n}\nexact(h)", equalities, "a === c")
@@ -110,7 +110,7 @@ class ProofStateSuite extends FunSuite {
   }
 
   test("apply finds the function that a lemma quantifies over") {
-    val steps = targets("apply(h)\nrefl", "n: Nat, h: forall (P: Nat => Prop) => P(0) => P(n)", "n + 0 === n")
+    val steps = targets("apply(h)\nrefl", "n: BigUInt, h: forall (P: BigUInt => Prop) => P(0) => P(n)", "n + 0 === n")
     assertEquals(steps, List(List("0 + 0 === 0"), Nil))
   }
 
@@ -133,8 +133,8 @@ class ProofStateSuite extends FunSuite {
     assertEquals(targets("refine(chain(a, ?mid, c, ?, h2))\nexact(h1)", equalities, "a === c"),
       List(List("a === b"), Nil))
     assertEquals(targets("refine(chain(a, ?mid, c, ?first, ?second))\nexact(b)\nexact(h1)\nexact(h2)", equalities, "a === c"),
-      List(List("Nat", "a === ?mid", "?mid === c"), List("a === b", "b === c"), List("b === c"), Nil))
-    val underBinder = targets("refine((x: Nat) => ?body)\nrefl", "a: Nat", "forall (x: Nat) => x === x")
+      List(List("BigUInt", "a === ?mid", "?mid === c"), List("a === b", "b === c"), List("b === c"), Nil))
+    val underBinder = targets("refine((x: BigUInt) => ?body)\nrefl", "a: BigUInt", "forall (x: BigUInt) => x === x")
     assertEquals(underBinder, List(List("x === x"), Nil))
   }
 

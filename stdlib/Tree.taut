@@ -1,6 +1,6 @@
 object Tree {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
 
   enum Tree[Element]: Type {
@@ -8,10 +8,10 @@ object Tree {
     case Node(left: Tree[Element], value: Element, right: Tree[Element])
   }
 
-  def treeSize[Element](borrow tree: Tree[Element]): Nat = {
+  def treeSize[Element](borrow tree: Tree[Element]): BigUInt = {
     tree match {
-      case Tree.Leaf => Nat.Zero
-      case Tree.Node(left, _, right) => Nat.Succ(treeSize(left) + treeSize(right))
+      case Tree.Leaf => BigUInt.Zero
+      case Tree.Node(left, _, right) => BigUInt.Succ(treeSize(left) + treeSize(right))
     }
   }
 

@@ -1,13 +1,13 @@
 import Prelude.*
-import Nat.*
+import BigUInt.*
 import List.*
 
-case class Run(value: BigInt, extra: Nat)
+case class Run(value: BigInt, extra: BigUInt)
 
 def push(x: BigInt, runs: List[Run]): List[Run] = {
   runs match {
     case [] => [Run(x, 0)]
-    case r :: rest => if (x == r.value) Run(r.value, Nat.Succ(r.extra)) :: rest else Run(x, 0) :: (r :: rest)
+    case r :: rest => if (x == r.value) Run(r.value, BigUInt.Succ(r.extra)) :: rest else Run(x, 0) :: (r :: rest)
   }
 }
 
@@ -18,10 +18,10 @@ def encode(xs: List[BigInt]): List[Run] = {
   }
 }
 
-def expand(value: BigInt, extra: Nat, tail: List[BigInt]): List[BigInt] = {
+def expand(value: BigInt, extra: BigUInt, tail: List[BigInt]): List[BigInt] = {
   extra match {
-    case Nat.Zero => value :: tail
-    case Nat.Succ(n) => value :: expand(value, n, tail)
+    case BigUInt.Zero => value :: tail
+    case BigUInt.Succ(n) => value :: expand(value, n, tail)
   }
 }
 

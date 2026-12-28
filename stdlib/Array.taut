@@ -1,6 +1,6 @@
 object Array {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
 
   // A sequence with fast access by index. The definitions below use a list, which is what
@@ -39,10 +39,10 @@ object Array {
     }
   }
 
-  def copiesOf[A](count: Nat, value: A): List[A] = {
+  def copiesOf[A](count: BigUInt, value: A): List[A] = {
     count match {
-      case Nat.Zero => []
-      case Nat.Succ(rest) => value.clone :: copiesOf[A](rest, value)
+      case BigUInt.Zero => []
+      case BigUInt.Succ(rest) => value.clone :: copiesOf[A](rest, value)
     }
   }
 
@@ -63,10 +63,10 @@ object Array {
   // A merge sort that cuts a list in the middle. Native code makes the same choices, so
   // both agree for every `before`, even one that is not an order. `steps` is at least the
   // number of elements.
-  def mergeItems[A](steps: Nat, xs: List[A], ys: List[A], before: A => A => Bool): List[A] = {
+  def mergeItems[A](steps: BigUInt, xs: List[A], ys: List[A], before: A => A => Bool): List[A] = {
     steps match {
-      case Nat.Zero => xs ++ ys
-      case Nat.Succ(left) => xs match {
+      case BigUInt.Zero => xs ++ ys
+      case BigUInt.Succ(left) => xs match {
         case [] => ys
         case x :: xr => ys match {
           case [] => x :: xr
@@ -88,16 +88,16 @@ object Array {
       case x :: rest => if (count <= 0) x :: rest else itemsAfter[A](rest, count - 1)
     }
   }
-  def sortItems[A](steps: Nat, items: List[A], before: A => A => Bool): List[A] = {
+  def sortItems[A](steps: BigUInt, items: List[A], before: A => A => Bool): List[A] = {
     steps match {
-      case Nat.Zero => items
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => items
+      case BigUInt.Succ(left) => {
         val count = countItems[A](items)
         if (count < 2) items
         else {
           val first = firstItems[A](items, count / 2)
           val second = itemsAfter[A](items, count / 2)
-          mergeItems[A](Nat.Succ(left), sortItems[A](left, first, before), sortItems[A](left, second, before), before)
+          mergeItems[A](BigUInt.Succ(left), sortItems[A](left, first, before), sortItems[A](left, second, before), before)
         }
       }
     }
@@ -109,7 +109,7 @@ object Array {
   def arrayEmpty[A]: Array[A] = { arrayOf[A]([]) }
 
   /** An array with `count` copies of `value`. */
-  def arrayFill[A](count: Nat, value: A): Array[A] = { Array[A](copiesOf[A](count, value)) }
+  def arrayFill[A](count: BigUInt, value: A): Array[A] = { Array[A](copiesOf[A](count, value)) }
 
   @method(size)
   def arraySize[A](a: Array[A]): BigInt = { countItems[A](a.items) }
@@ -142,7 +142,7 @@ object Array {
     * equal in this order keep their positions. */
   @method(sortWith)
   def arraySort[A](a: Array[A], before: A => A => Bool): Array[A] = {
-    val steps = bigIntToNat(countItems[A](a.items))
+    val steps = bigIntToBigUInt(countItems[A](a.items))
     Array[A](sortItems[A](steps, a.items, before))
   }
 

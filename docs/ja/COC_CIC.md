@@ -173,7 +173,7 @@ def doubleNegIntroTerm[P: Prop](p: P): not (not P) = {
 - しかし任意の命題（たとえば「チューリングマシン `M` が停止するかどうか」）に対して常に正しいタグを返す計算可能な関数は存在しません（停止性問題）。
 - 同様に `not not P`（「`P => False` は矛盾する」）から、具体的な `P` の証拠（プログラムの値）を取り出す一般的な方法はありません。
 
-このように「証拠（プログラム）を具体的に構成できたものだけを真とする論理」を **構成的論理（直観主義論理）** と呼びます。そのおかげで、**証明から実行可能なプログラムを抽出できる**という強力な性質が生まれます（もちろん `Nat` の大小比較や等価性など決定可能な命題については `n === m or n !== m` を公理 0 で証明できます）。
+このように「証拠（プログラム）を具体的に構成できたものだけを真とする論理」を **構成的論理（直観主義論理）** と呼びます。そのおかげで、**証明から実行可能なプログラムを抽出できる**という強力な性質が生まれます（もちろん `BigUInt` の大小比較や等価性など決定可能な命題については `n === m or n !== m` を公理 0 で証明できます）。
 
 ### 1.7 「対応」ではなく「同型」である理由：証明の簡約 ＝ プログラムの実行
 
@@ -216,7 +216,7 @@ def doubleNegIntroTerm[P: Prop](p: P): not (not P) = {
 
 | 軸 | 何から何へ？ | プログラミングでの具体例 | 代表的な体系・言語 |
 |---|---|---|---|
-| 1 | **値 → 値** | `(n: Nat) => n + 1`（普通の関数） | 単純型付きラムダ計算 (`λ→`) / C |
+| 1 | **値 → 値** | `(n: BigUInt) => n + 1`（普通の関数） | 単純型付きラムダ計算 (`λ→`) / C |
 | 2 | **型 → 値** | `[A: Type](x: A) => x`（ジェネリクス / 多相関数） | System F (`λ2`) / ML, Java, Rust |
 | 3 | **型 → 型** | `List : Type => Type`（型コンストラクタ） | System `F_ω` (`λω`) / Haskell, Scala |
 | 4 | **値 → 型** | `Vec[A](n)` や `n + 0 === n`（**依存型**） | `λP` (LF) / 依存型言語 |
@@ -243,13 +243,13 @@ def doubleNegIntroTerm[P: Prop](p: P): not (not P) = {
 
 軸 4（値 → 型）は馴染みがない人も多いので、身近な例で考えてみます。
 
-普通の関数 `Nat => List[Nat]` は、引数として `3` を渡しても `100` を渡しても、返り値の型はつねに同じ `List[Nat]` です。
+普通の関数 `BigUInt => List[BigUInt]` は、引数として `3` を渡しても `100` を渡しても、返り値の型はつねに同じ `List[BigUInt]` です。
 これに対して **依存関数（Dependent Function）** では、**「渡した値 `n` そのものが返り値の型の中に現れる」**ことができます。
 
-- 長さ付きベクタ：`zeros(n: Nat): Vec[Nat](n)`
-  - `zeros(3)` の型は `Vec[Nat](3)`
-  - `zeros(5)` の型は `Vec[Nat](5)`
-- 全称命題（述語論理）：`addZeroRight(n: Nat): n + 0 === n`
+- 長さ付きベクタ：`zeros(n: BigUInt): Vec[BigUInt](n)`
+  - `zeros(3)` の型は `Vec[BigUInt](3)`
+  - `zeros(5)` の型は `Vec[BigUInt](5)`
+- 全称命題（述語論理）：`addZeroRight(n: BigUInt): n + 0 === n`
   - `addZeroRight(3)` の型は `3 + 0 === 3`
   - `addZeroRight(5)` の型は `5 + 0 === 5`
 
@@ -261,12 +261,12 @@ CoC が驚くほど簡潔なのは、値と型の構文上の区別をなくし�
 
 | 書きたいもの | 実際の `Pi` 表現 | 特徴 |
 |---|---|---|
-| 普通の関数 `Nat => Bool` | `Pi("_", Nat, Bool)` | `codomain` に引数が現れない |
+| 普通の関数 `BigUInt => Bool` | `Pi("_", BigUInt, Bool)` | `codomain` に引数が現れない |
 | 論理の含意 `P => Q` | `Pi("_", P, Q)` | `domain`, `codomain` が `Prop` |
 | 多相関数（ジェネリクス）`[A](x: A) => x` | `Pi("A", Type0, Pi("x", A, A))` | `domain` が `Type0` |
 | 型コンストラクタ `List` | `Pi("_", Type0, Type0)` | `Type0` を受けて `Type0` を返す |
-| 述語（値から命題へ）`IsEven` | `Pi("_", Nat, Prop)` | `Nat` を受けて `Prop` を返す |
-| 全称量化 `∀n:Nat. n + 0 = n` | `Pi("n", Nat, Eq(add(n, 0), n))` | `codomain` の中で値 `n` を使う |
+| 述語（値から命題へ）`IsEven` | `Pi("_", BigUInt, Prop)` | `BigUInt` を受けて `Prop` を返す |
+| 全称量化 `∀n:BigUInt. n + 0 = n` | `Pi("n", BigUInt, Eq(add(n, 0), n))` | `codomain` の中で値 `n` を使う |
 
 「普通の関数」「含意」「ジェネリクス」「型コンストラクタ」「述語」「全称量化 `∀`」という 6 つもの概念が、カーネル内部では**完全に同一の `Term.Pi`** として統一されています。
 
@@ -302,7 +302,7 @@ def piSort(codSort: Sort): Sort = (this, codSort) match {
 }
 ```
 
-- 返り値型 `B` が `Prop` なら、入力 `A` が `Nat` でも `Type0` でも `Prop` でも、全体の型 `forall (x: A) => B` はつねに **`Prop`** になります（これを **`Prop` の非可述性（impredicativity）** と呼びます）。
+- 返り値型 `B` が `Prop` なら、入力 `A` が `BigUInt` でも `Type0` でも `Prop` でも、全体の型 `forall (x: A) => B` はつねに **`Prop`** になります（これを **`Prop` の非可述性（impredicativity）** と呼びます）。
 - 返り値型 `B` が `Type(j)` なら、全体の型は `Type(max(i, j))` になります。
 
 ---
@@ -334,10 +334,10 @@ enum List[Element: Type]: Type {
   case Cons(head: Element, tail: List[Element])
 }
 
-// パラメータ Element + 添字 size: Nat（Nil は 0、Cons は Succ(tailSize)！）
-enum Vec[Element: Type](size: Nat): Type {
-  case Nil: Vec[Element](Nat.Zero)
-  case Cons(tailSize: Nat, head: Element, tail: Vec[Element](tailSize)): Vec[Element](Nat.Succ(tailSize))
+// パラメータ Element + 添字 size: BigUInt（Nil は 0、Cons は Succ(tailSize)！）
+enum Vec[Element: Type](size: BigUInt): Type {
+  case Nil: Vec[Element](BigUInt.Zero)
+  case Cons(tailSize: BigUInt, head: Element, tail: Vec[Element](tailSize)): Vec[Element](BigUInt.Succ(tailSize))
 }
 
 // パラメータ A, left + 添字 right: A（Refl は right = left のときだけ作れる！）
@@ -353,34 +353,34 @@ enum Eq[A: Type, left: A](right: A): Prop {
 普通のプログラミング言語の `match` では、すべての `case` 分岐が同じ 1 つの型 `R` を返さなければなりません。
 CIC の `Match` は **「今マッチしている値 `x` に応じて、各分岐が返すべき型を変える関数 `motive`」** を受け取ります。
 
-- 普通の `match`（非依存）: `motive = (_: Nat) => Bool`（どのケースでも常に `Bool` を返す）
-- 依存 `match`: `motive = (k: Nat) => k + 0 === k`
-  - `case Nat.Zero` 分岐で要求される型: `motive(Nat.Zero)` = `0 + 0 === 0`
-  - `case Nat.Succ(pred)` 分岐で要求される型: `motive(Nat.Succ(pred))` = `Nat.Succ(pred) + 0 === Nat.Succ(pred)`
+- 普通の `match`（非依存）: `motive = (_: BigUInt) => Bool`（どのケースでも常に `Bool` を返す）
+- 依存 `match`: `motive = (k: BigUInt) => k + 0 === k`
+  - `case BigUInt.Zero` 分岐で要求される型: `motive(BigUInt.Zero)` = `0 + 0 === 0`
+  - `case BigUInt.Succ(pred)` 分岐で要求される型: `motive(BigUInt.Succ(pred))` = `BigUInt.Succ(pred) + 0 === BigUInt.Succ(pred)`
 
 #### 実演：公理 0 で「`0 !== 1`（`discriminate`）」をゼロから証明する！
 
-なぜ CIC では公理なしで `0 !== 1` が証明できるのでしょうか？ 答えは **「`Nat` を `Prop` に写す関数（大きな除去 / Large Elimination）」＋「`Eq` の `Match`」** の組み合わせです。
+なぜ CIC では公理なしで `0 !== 1` が証明できるのでしょうか？ 答えは **「`BigUInt` を `Prop` に写す関数（大きな除去 / Large Elimination）」＋「`Eq` の `Match`」** の組み合わせです。
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
 // ステップ 1: 0 なら True、Succ(_) なら False を返す述語関数を定義する
-def isZeroProp(n: Nat): Prop = {
+def isZeroProp(n: BigUInt): Prop = {
   n match {
-    case Nat.Zero    => True
-    case Nat.Succ(_) => False
+    case BigUInt.Zero    => True
+    case BigUInt.Succ(_) => False
   }
 }
 
 // ステップ 2: h : 0 === 1 が与えられたら、returning (...) で motive を明示し、
 //             isZeroProp(0) (= True) の証拠 True.Intro を isZeroProp(1) (= False) へ運ぶ！
 def zeroNeqOneFromScratch(h: 0 === 1): False = {
-  // motive は (y: Nat, _: Eq[Nat, 0](y)) => isZeroProp(y)
+  // motive は (y: BigUInt, _: Eq[BigUInt, 0](y)) => isZeroProp(y)
   //   - Refl 分岐で要求される型: isZeroProp(0) = True → True.Intro で型が合う！
   //   - Match 全体の型:          isZeroProp(1) = False！
-  h match returning ((y: Nat, _: Eq[Nat, 0](y)) => isZeroProp(y)) {
+  h match returning ((y: BigUInt, _: Eq[BigUInt, 0](y)) => isZeroProp(y)) {
     case Eq.Refl => True.Intro
   }
 }
@@ -388,7 +388,7 @@ def zeroNeqOneFromScratch(h: 0 === 1): False = {
 
 これを見た瞬間、ブラックボックスの蓋が一気に開きます。
 - `discriminate` タクティクは不思議な魔術ではなく、裏側でまさにこの `isZeroProp` のような識別関数と `Eq` の `Match` を自動生成しているだけです。
-- 同様に `Vec[A](Nat.Succ(n))` に対する `vecHead` で `Vec.Nil` が到達不能になるのも、添字 `Nat.Zero` と `Nat.Succ(n)` が等しくなれないことを同じ仕組みで導出しているからです。
+- 同様に `Vec[A](BigUInt.Succ(n))` に対する `vecHead` で `Vec.Nil` が到達不能になるのも、添字 `BigUInt.Zero` と `BigUInt.Succ(n)` が等しくなれないことを同じ仕組みで導出しているからです。
 
 ### 3.4 等式 `Eq`（Paulin-Mohring 同一性型）と `rewrite` の正体
 
@@ -434,22 +434,22 @@ def eqCongrTerm[A: Type, B: Type](f: A => B, x: A, y: A, h: x === y): f(x) === f
 
 ```scala
 // タクティクを使わずに書いた「n + 0 === n」の帰納法証明
-def addZeroRightDirect(n: Nat): n + 0 === n = {
-  n match returning ((k: Nat) => k + 0 === k) {
-    case Nat.Zero =>
+def addZeroRightDirect(n: BigUInt): n + 0 === n = {
+  n match returning ((k: BigUInt) => k + 0 === k) {
+    case BigUInt.Zero =>
       // 0 + 0 は定義上 0 に計算されるので Eq.Refl だけでよい
-      Eq.Refl[Nat, Nat.Zero]
-    case Nat.Succ(pred) => {
+      Eq.Refl[BigUInt, BigUInt.Zero]
+    case BigUInt.Succ(pred) => {
       // 帰納法の仮定 (IH) とは、より小さい値 pred に対する再帰呼び出しの結果そのもの！
       val ih: pred + 0 === pred = addZeroRightDirect(pred)
       // ih を使って Succ(pred + 0) === Succ(pred) を作る
-      eqCongrTerm[Nat, Nat]((k: Nat) => Nat.Succ(k), pred + 0, pred, ih)
+      eqCongrTerm[BigUInt, BigUInt]((k: BigUInt) => BigUInt.Succ(k), pred + 0, pred, ih)
     }
   }
 }
 ```
 
-さらに Tautic の CIC は、コンストラクタのフィールドに関数を含む **高階帰納型**（`stdlib/WellFounded.taut` の `Acc.Intro` や、`stdlib/IO.taut` の `IO.ReadNat(cont: Nat => IO[Result])`）の構造的再帰・帰納法もそのまま検証できます。
+さらに Tautic の CIC は、コンストラクタのフィールドに関数を含む **高階帰納型**（`stdlib/WellFounded.taut` の `Acc.Intro` や、`stdlib/IO.taut` の `IO.ReadBigUInt(cont: BigUInt => IO[Result])`）の構造的再帰・帰納法もそのまま検証できます。
 
 ---
 
@@ -457,27 +457,27 @@ def addZeroRightDirect(n: Nat): n + 0 === n = {
 
 仕様検証を始めた人が**必ず最初に疑問に思う現象**があります。
 
-- `property leftZero(n: Nat): 0 + n === n = by { refl }` は **`refl` 一発** で通る。
-- なのに `property rightZero(n: Nat): n + 0 === n = by { refl }` は **失敗し、`induction(n)` が必要** になる！
+- `property leftZero(n: BigUInt): 0 + n === n = by { refl }` は **`refl` 一発** で通る。
+- なのに `property rightZero(n: BigUInt): n + 0 === n = by { refl }` は **失敗し、`induction(n)` が必要** になる！
 
 この違いを 100% 理解できると、証明が劇的に楽になります。鍵は **2 種類の「等しい」** の違いと **変換規則（Conversion Rule）** にあります。
 
 ### 4.1 定義的等価 (`≡`) と命題的等価 (`===`)
 
-`stdlib/Nat.taut` の `add` の定義を見てみましょう。
+`stdlib/BigUInt.taut` の `add` の定義を見てみましょう。
 
 ```scala
-def add(left: Nat, right: Nat): Nat = {
+def add(left: BigUInt, right: BigUInt): BigUInt = {
   left match {
-    case Nat.Zero       => right
-    case Nat.Succ(pred) => Nat.Succ(add(pred, right))
+    case BigUInt.Zero       => right
+    case BigUInt.Succ(pred) => BigUInt.Succ(add(pred, right))
   }
 }
 ```
 
 `add` は **第 1 引数 `left` でパターンマッチ** しています。
 
-1. **`add(0, n)` の場合**: 第 1 引数が具体的なコンストラクタ `Nat.Zero` なので、カーネルの計算エンジン（NbE）が即座に `match` を 1 歩進めて **`n` へ簡約** します。よって `0 + n` と `n` は計算結果が完全に同一、すなわち **定義的等価（`0 + n ≡ n`）** です。変換規則 `[Conv]` により、`Eq.Refl[Nat, n]`（`n === n` の証明）がそのまま `0 + n === n` の証明として認められます。
+1. **`add(0, n)` の場合**: 第 1 引数が具体的なコンストラクタ `BigUInt.Zero` なので、カーネルの計算エンジン（NbE）が即座に `match` を 1 歩進めて **`n` へ簡約** します。よって `0 + n` と `n` は計算結果が完全に同一、すなわち **定義的等価（`0 + n ≡ n`）** です。変換規則 `[Conv]` により、`Eq.Refl[BigUInt, n]`（`n === n` の証明）がそのまま `0 + n === n` の証明として認められます。
 2. **`add(n, 0)` の場合**: 第 1 引数が未知の変数 `n` なので、`match` はどちらの分岐に進むべきか決められず **そこで計算が止まります（stuck / neutral）**。したがって `n + 0` と `n` は定義的等価ではなく、`n` を `Zero` / `Succ(pred)` で場合分けして計算を進める **命題的等価（`===`）の証明項**（つまり `induction(n)`）が必要になります。
 
 まとめると次の通りです。
@@ -497,7 +497,7 @@ def add(left: Nat, right: Nat): Nat = {
                             Γ ⊢ t : B
 ```
 
-たとえば `t : Vec[Nat](2 + 2)` を `Vec[Nat](4)` が期待される場所へ渡しても、`2 + 2 ≡ 4` なので型エラーにならずそのまま通ります。
+たとえば `t : Vec[BigUInt](2 + 2)` を `Vec[BigUInt](4)` が期待される場所へ渡しても、`2 + 2 ≡ 4` なので型エラーにならずそのまま通ります。
 
 ### 4.3 NbE（Normalization by Evaluation）の仕組み（`NbE.scala`）
 
@@ -539,8 +539,8 @@ enum Term {
   case Let(name: String, ty: Term, value: Term, body: Term) // 局所束縛 val x: T = v; body
 
   // --- CIC 帰納型拡張（5 種類）---
-  case Ind(name: String)                                   // 帰納型名 (Nat, List, Eq, Acc, IO, ...)
-  case Ctor(indName: String, ctorName: String)             // コンストラクタ (Nat.Succ, Eq.Refl, ...)
+  case Ind(name: String)                                   // 帰納型名 (BigUInt, List, Eq, Acc, IO, ...)
+  case Ctor(indName: String, ctorName: String)             // コンストラクタ (BigUInt.Succ, Eq.Refl, ...)
   case Match(indName: String, params: List[Term], motive: Term, scrutinee: Term, branches: List[MatchBranch])
   case Fix(name: String, recArgIdx: Int, ty: Term, body: Term)     // 構造的再帰
   case MutualFix(defs: List[MutualFixDef], selectedIndex: Int)     // 相互構造的再帰
@@ -551,9 +551,9 @@ enum Term {
 
 カーネル内部では変数名による衝突（キャプチャ）を完全に防ぐため、変数を **「何個外側の束縛を指すか」という 0 始まりの整数 `Var(idx)`** で表現します。
 
-- `(x: Nat) => x` → `Lam("x", Nat, Var(0))`（0 個外側＝すぐ外側の `x`）
-- `(x: Nat) => (y: Nat) => x` → `Lam("x", Nat, Lam("y", Nat, Var(1)))`（`y` を 1 つ飛び越えて `x` を指す）
-- `(a: Nat) => (b: Nat) => a` → `Lam("a", Nat, Lam("b", Nat, Var(1)))`
+- `(x: BigUInt) => x` → `Lam("x", BigUInt, Var(0))`（0 個外側＝すぐ外側の `x`）
+- `(x: BigUInt) => (y: BigUInt) => x` → `Lam("x", BigUInt, Lam("y", BigUInt, Var(1)))`（`y` を 1 つ飛び越えて `x` を指す）
+- `(a: BigUInt) => (b: BigUInt) => a` → `Lam("a", BigUInt, Lam("b", BigUInt, Var(1)))`
 
 名前 `x, y` と `a, b` は人間向けの表示ラベルにすぎず、構造は完全に同じです。そのためアルファ同値性（束縛変数名を変えただけの同一性）は、単純な木の一致判定 `Term.alphaEq` だけで済みます。
 
@@ -561,7 +561,7 @@ enum Term {
 
 型理論の文献や解説でよく出る記法は、たった 3 つの記号さえ知っていれば誰でも読めます。
 
-- **`Γ`（ガンマ / コンテキスト）**: 今スコープ内にあるローカル変数と仮定の一覧（例：`n : Nat, h : n === 0`）。
+- **`Γ`（ガンマ / コンテキスト）**: 今スコープ内にあるローカル変数と仮定の一覧（例：`n : BigUInt, h : n === 0`）。
 - **`Γ ⊢ t : A`（判断 / Judgment）**: 「コンテキスト `Γ` のもとで、項 `t` は型 `A` を持つ」という主張。
 - **横線の上下**: 「横線の**上（前提）**がすべて成り立つならば、横線の**下（結論）**を認めてよい」という意味。
 
@@ -654,7 +654,7 @@ def paradox: False = {
 
 ここで **正の位置** と **負の位置** の違いを押さえておくと、なぜ `IO` や `Acc` が安全なのかも明確になります。
 
-- **安全な厳密正（Strictly Positive）**: `case ReadNat(cont: Nat => IO[Result])` や `case Intro(cur, step: forall y => Rel(y, cur) => Acc(y))`。`IO` や `Acc` が矢印の**右辺**だけに現れ、左辺は外部の型 `Nat` や `Rel` だけです。
+- **安全な厳密正（Strictly Positive）**: `case ReadBigUInt(cont: BigUInt => IO[Result])` や `case Intro(cur, step: forall y => Rel(y, cur) => Acc(y))`。`IO` や `Acc` が矢印の**右辺**だけに現れ、左辺は外部の型 `BigUInt` や `Rel` だけです。
 - **危険な負（Negative）**: `case Mk(f: Bad => False)` や、二重負 `case Mk(f: (Bad => False) => False)`。帰納型自身が矢印の左辺に現れるため、`Positivity.scala` が `K006` で拒否します（`def Not(P: Prop) = { P => False }` のような透過的別名も NbE で展開してから検査するため、迂回も不可能です）。
 
 ### ガード 3：停止性検査（`K020`）・整礎再帰 `Acc`・`partial def` 隔離（`K030`/`K031`）
@@ -663,14 +663,14 @@ def paradox: False = {
 
 ```scala
 // 無限ループによる偽の証明（Termination.scala が K020 で拒否）
-def loop(n: Nat): False = { loop(n) }
+def loop(n: BigUInt): False = { loop(n) }
 ```
 
 なぜなら、`loop(0)` は型 `False` を持つものの永遠に値を返さないからです。「値が存在する＝真」というカリー＝ハワード同型は、**すべての証明項が必ず有限ステップで停止する（強正規化性）**という前提の上で初めて成立します。
 
 Tautic では、停止性と表現力を両立させる 3 つの階層を用意しています。
 
-1. **構造的再帰・相互構造的再帰（`Fix` / `MutualFix`）**: パターンマッチで取り出した真に小さい部分項に対して再帰する（例：`Nat.Succ(pred)` の `pred`、`List.Cons(_, tail)` の `tail`、`IO.ReadNat(k)` の `k(n)`）。
+1. **構造的再帰・相互構造的再帰（`Fix` / `MutualFix`）**: パターンマッチで取り出した真に小さい部分項に対して再帰する（例：`BigUInt.Succ(pred)` の `pred`、`List.Cons(_, tail)` の `tail`、`IO.ReadBigUInt(k)` の `k(n)`）。
 2. **整礎再帰（`termination_by` + `Acc`、`stdlib/WellFounded.taut`）**: クイックソートやユークリッドの互除法 `gcd` のように単純な構造的減少では書けない関数は、到達可能性述語 `Acc` に対する構造的再帰へ自動変換されます。
    - `Acc[A, R](x)` は「`x` から関係 `R` で小さくしていく操作は必ず有限回で止まる」という帰納的命題（公理 0！）。
    - `Acc.Intro(x, step)` をパターンマッチして取り出した `step(y, hSmaller)` は `Acc` として**構造的に真に小さい部分項**になるため、カーネルの構造的再帰検査だけで任意の整礎再帰を検証できます。
@@ -729,7 +729,7 @@ Tautic の [Tactics.scala](https://github.com/kmizu/tautic/blob/main/src/main/sc
 - `intro(x)` → 外側に `Lam("x", dom, ?subgoal)` を 1 枚かぶせる
 - `split` → `And(?leftGoal, ?rightGoal)` の 2 つの穴を作る
 - `rewrite(h)` → `Match("Eq", ..., h, [Refl => ?rewrittenGoal])` をかぶせる
-- `induction(n)` → `Fix(..., Lam(n, Match("Nat", motive, n, [Zero => ?g0, Succ(pred) => ?g1])))` をかぶせる
+- `induction(n)` → `Fix(..., Lam(n, Match("BigUInt", motive, n, [Zero => ?g0, Succ(pred) => ?g1])))` をかぶせる
 - `omega` / `arith` / `cc` / `tauto` → 自動探索で証明手順を見つけたあと、**公理 0 の純粋な CIC `Term`** を組み上げて穴を埋める
 
 ### 7.2 エンドツーエンド完全追跡：`addZeroRight`
@@ -739,7 +739,7 @@ Tautic の [Tactics.scala](https://github.com/kmizu/tautic/blob/main/src/main/sc
 #### ステップ 1：表面のタクティク証明
 
 ```scala
-property addZeroRight(n: Nat): n + 0 === n = by {
+property addZeroRight(n: BigUInt): n + 0 === n = by {
   induction(n) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -753,14 +753,14 @@ property addZeroRight(n: Nat): n + 0 === n = by {
 
 #### ステップ 2：各タクティクで変化するゴール
 
-1. 開始時：`n : Nat ⊢ n + 0 === n`
+1. 開始時：`n : BigUInt ⊢ n + 0 === n`
 2. `induction(n)` 実行後、2 つのサブゴールが生成される：
    - ゴール #1（`Zero`）：`⊢ 0 + 0 === 0`
-   - ゴール #2（`Succ`）：`pred : Nat, ih : pred + 0 === pred ⊢ Nat.Succ(pred) + 0 === Nat.Succ(pred)`
-3. ゴール #1 で `refl`：`0 + 0` が NbE で `0` に簡約され `Eq.Refl[Nat, 0]` で閉じる。
-4. ゴール #2 で `simp`：`Nat.Succ(pred) + 0` が `Nat.Succ(pred + 0)` へ簡約される（ゴールは `Nat.Succ(pred + 0) === Nat.Succ(pred)`）。
-5. `rewrite(ih)`：`Eq` に対する `Match` を生成し、`pred + 0` を `pred` へ置換（ゴールは `Nat.Succ(pred) === Nat.Succ(pred)`）。
-6. `refl`：`Eq.Refl[Nat, Nat.Succ(pred)]` で閉じ、開いているゴールが 0 個になる。
+   - ゴール #2（`Succ`）：`pred : BigUInt, ih : pred + 0 === pred ⊢ BigUInt.Succ(pred) + 0 === BigUInt.Succ(pred)`
+3. ゴール #1 で `refl`：`0 + 0` が NbE で `0` に簡約され `Eq.Refl[BigUInt, 0]` で閉じる。
+4. ゴール #2 で `simp`：`BigUInt.Succ(pred) + 0` が `BigUInt.Succ(pred + 0)` へ簡約される（ゴールは `BigUInt.Succ(pred + 0) === BigUInt.Succ(pred)`）。
+5. `rewrite(ih)`：`Eq` に対する `Match` を生成し、`pred + 0` を `pred` へ置換（ゴールは `BigUInt.Succ(pred) === BigUInt.Succ(pred)`）。
+6. `refl`：`Eq.Refl[BigUInt, BigUInt.Succ(pred)]` で閉じ、開いているゴールが 0 個になる。
 
 #### ステップ 3：カーネルへ渡される最終コア CIC 項（読みやすく表記）
 
@@ -768,23 +768,23 @@ property addZeroRight(n: Nat): n + 0 === n = by {
 Fix(
   name = "addZeroRight",
   recArgIdx = 0,
-  ty = Pi(n: Nat, Eq[Nat, add(n, Nat.Zero)](n)),
-  body = Lam(n: Nat,
+  ty = Pi(n: BigUInt, Eq[BigUInt, add(n, BigUInt.Zero)](n)),
+  body = Lam(n: BigUInt,
     Match(
-      indName = "Nat",
-      motive = Lam(k: Nat, Eq[Nat, add(k, Nat.Zero)](k)),
+      indName = "BigUInt",
+      motive = Lam(k: BigUInt, Eq[BigUInt, add(k, BigUInt.Zero)](k)),
       scrutinee = n,
       branches = [
         case Zero =>
-          Eq.Refl[Nat, Nat.Zero],
+          Eq.Refl[BigUInt, BigUInt.Zero],
         case Succ(pred) =>
-          // ih = addZeroRight(pred) : Eq[Nat, add(pred, 0)](pred)
+          // ih = addZeroRight(pred) : Eq[BigUInt, add(pred, 0)](pred)
           Match(
             indName = "Eq",
-            motive = Lam(y: Nat, Lam(_: Eq[Nat, add(pred, Nat.Zero)](y),
-                       Eq[Nat, Nat.Succ(add(pred, Nat.Zero))](Nat.Succ(y)))),
+            motive = Lam(y: BigUInt, Lam(_: Eq[BigUInt, add(pred, BigUInt.Zero)](y),
+                       Eq[BigUInt, BigUInt.Succ(add(pred, BigUInt.Zero))](BigUInt.Succ(y)))),
             scrutinee = addZeroRight(pred),
-            branches = [ case Refl => Eq.Refl[Nat, Nat.Succ(add(pred, Nat.Zero))] ]
+            branches = [ case Refl => Eq.Refl[BigUInt, BigUInt.Succ(add(pred, BigUInt.Zero))] ]
           )
       ]
     )
@@ -795,7 +795,7 @@ Fix(
 #### ステップ 4：信頼カーネルが検証する 4 項目
 
 1. **型検査（`TypeChecker` + `NbE`）**: 各分岐と `Match` 全体の型が変換規則 `[Conv]` のもとで厳密に一致するか。
-2. **網羅性（`K026`）**: `Nat` の `Zero` / `Succ`、`Eq` の `Refl` が漏れなく並んでいるか。
+2. **網羅性（`K026`）**: `BigUInt` の `Zero` / `Succ`、`Eq` の `Refl` が漏れなく並んでいるか。
 3. **停止性（`Termination` / `K020`）**: 再帰呼び出し `addZeroRight(pred)` の引数 `pred` が、`n` のパターンマッチから得られた真に小さい部分項か。
 4. **公理追跡（`Env`）**: 依存先に `axiom` / `sorry` が 0 個であることを `KernelEnv` に記録。
 

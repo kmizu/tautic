@@ -4,7 +4,7 @@
 
 `def` の本体は式が一つでも必ず `{ ... }` で囲む。たとえば `def abs(n: BigInt): BigInt = { if (n < 0) 0 - n else n }` と書く（`import Prelude.*` が必要）。`partial def` と `mutual` 内の各定義にも同じ規則が適用される。`do` が本体なら `= { do { ... } }` と書く。外側の波括弧を省くと `P082` になる。証明は引き続き `property ... = by { ... }` と書ける。
 
-`BigInt` は任意精度の符号付き整数で、リテラルは `42z` や `-1z`。`Nat` は自然数。`strToBigInt` は、整数として読めない文字列に `0z` を返す。ゼロと区別したいときは、`String.*` の `parseBigInt` を使う。結果は `Option[BigInt]` になる。
+`BigInt` は任意精度の符号付き整数で、リテラルは `42z` や `-1z`。`BigUInt` は自然数。`strToBigInt` は、整数として読めない文字列に `0z` を返す。ゼロと区別したいときは、`String.*` の `parseBigInt` を使う。結果は `Option[BigInt]` になる。
 
 Tautic はインデントに依存せず、ブロックを波括弧で囲む。条件式は `if (条件) 値1 else 値2` と書く。複数の式を含む枝には `{ ... }` を使う。
 
@@ -41,22 +41,22 @@ object Alerts {
 ```tautic
 object Report {
   import Prelude.*
-  import Nat as N
+  import BigUInt as N
 
-  private def twice(n: N.Nat): N.Nat = { N.add(n, n) }
-  def total(n: N.Nat): N.Nat = { twice(n) }
+  private def twice(n: N.BigUInt): N.BigUInt = { N.add(n, n) }
+  def total(n: N.BigUInt): N.BigUInt = { twice(n) }
   property three: total(3) === 6 = by { refl }
 }
 ```
 
-`import Nat as N` と書くと、`Nat.taut` の公開名を、型も含めて `N.add` や `N.Nat` の形で使える。`import Nat.*` を別に書かない限り、`add` だけではエラー（`E061`）になり、`N.add` と書くよう案内が出る。構築子は短い名前のまま使える。演算子は `N.plus(a, b)` のように英字名で呼ぶ。別名は大文字で始め、ほかの別名やファイル内の型と重ならない名前にする。
+`import BigUInt as N` と書くと、`BigUInt.taut` の公開名を、型も含めて `N.add` や `N.BigUInt` の形で使える。`import BigUInt.*` を別に書かない限り、`add` だけではエラー（`E061`）になり、`N.add` と書くよう案内が出る。構築子は短い名前のまま使える。演算子は `N.plus(a, b)` のように英字名で呼ぶ。別名は大文字で始め、ほかの別名やファイル内の型と重ならない名前にする。
 
 現在の制約は次のとおり。
 
 - `enum`、`case class`、演算子、`mutual` は `private` にできない。`case class` のフィールドには、同じファイルの `private` 宣言と同じ名前を付けられない（`P097`）。
 - `private` が隠すのは名前だけで、定義の中身は隠さない。`private` な関数を呼ぶ公開関数は、ほかのファイルの証明でも展開できる。
 - 一つのプロジェクトの中では、公開名の名前空間は一つ。同じ公開名を持つ二つのファイルを読み込むと、片方に別名を付けても衝突する。[パッケージ](#パッケージ)や標準ライブラリの名前とは衝突しない。
-- `import Nat.{add}` と書くと、`Nat.taut` が宣言するほかの名前は、`mul` も型の `Nat` も入らない。`Nat.mul` と書くか、一覧に加える。`Nat.taut` 自身が読み込んだ名前はそのまま見える。
+- `import BigUInt.{add}` と書くと、`BigUInt.taut` が宣言するほかの名前は、`mul` も型の `BigUInt` も入らない。`BigUInt.mul` と書くか、一覧に加える。`BigUInt.taut` 自身が読み込んだ名前はそのまま見える。
 
 ## パッケージ
 
@@ -124,21 +124,21 @@ object ProofValues {
 ### 帰納的データ型（`enum`）
 
 ```tautic
-enum Nat: Type {
+enum BigUInt: Type {
   case Zero
-  case Succ(pred: Nat)
+  case Succ(pred: BigUInt)
 }
 
 // 添字付き帰納族（長さ付きベクタ）
-enum Vec[Element](size: Nat): Type {
-  case Nil: Vec[Element](Nat.Zero)
-  case Cons(tailSize: Nat, head: Element, tail: Vec[Element](tailSize)): Vec[Element](Nat.Succ(tailSize))
+enum Vec[Element](size: BigUInt): Type {
+  case Nil: Vec[Element](BigUInt.Zero)
+  case Cons(tailSize: BigUInt, head: Element, tail: Vec[Element](tailSize)): Vec[Element](BigUInt.Succ(tailSize))
 }
 
 // 命題は Prop に属し、コード抽出時に完全に消去される
-enum Le(lower: Nat, upper: Nat): Prop {
-  case Refl(value: Nat): Le(value, value)
-  case Step(lower: Nat, upper: Nat, prev: Le(lower, upper)): Le(lower, Nat.Succ(upper))
+enum Le(lower: BigUInt, upper: BigUInt): Prop {
+  case Refl(value: BigUInt): Le(value, value)
+  case Step(lower: BigUInt, upper: BigUInt, prev: Le(lower, upper)): Le(lower, BigUInt.Succ(upper))
 }
 ```
 
@@ -223,10 +223,10 @@ property sameLists(left: Type, right: Type, same: left === right): List[left] ==
 - `@simp` アノテーションを付けた等式性質は、`simp` タクティクの書き換え規則に登録されます。
 
 ```tautic
-import Nat.*
+import BigUInt.*
 
 @simp
-property plusZero(value: Nat): value + 0 === value = by {
+property plusZero(value: BigUInt): value + 0 === value = by {
   induction(value) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -241,20 +241,20 @@ property plusZero(value: Nat): value + 0 === value = by {
 同一の帰納型に対して構造的に減少する相互再帰関数は、カーネルの `MutualFix` により停止性が検証されます。
 
 ```tautic
-import Nat.{Nat}
+import BigUInt.{BigUInt}
 
 mutual {
-  def isEven(value: Nat): Bool = {
+  def isEven(value: BigUInt): Bool = {
     value match {
-      case Nat.Zero => true
-      case Nat.Succ(pred) => isOdd(pred)
+      case BigUInt.Zero => true
+      case BigUInt.Succ(pred) => isOdd(pred)
     }
   }
 
-  def isOdd(value: Nat): Bool = {
+  def isOdd(value: BigUInt): Bool = {
     value match {
-      case Nat.Zero => false
-      case Nat.Succ(pred) => isEven(pred)
+      case BigUInt.Zero => false
+      case BigUInt.Succ(pred) => isEven(pred)
     }
   }
 }
@@ -295,19 +295,19 @@ object Folders {
 こうした型についての性質を帰納法で示すには、型ごとに 1 つの `property` を `mutual` の中に書く。小さい部分についての再帰呼び出しが、帰納法の仮定になる。例は [NestedTypes.taut](../../examples/NestedTypes.taut)。
 
 - 1 つの `mutual` に書く型は、型引数と宇宙が同じでなければならない（`K037`）。
-- 入れ子にできるのは、外側の型が型引数を正の位置だけで使う場合に限る。`List`、`Option`、`Pair` は使える。`A => Nat` のフィールドを持つ型は使えない（`K006`）。
+- 入れ子にできるのは、外側の型が型引数を正の位置だけで使う場合に限る。`List`、`Option`、`Pair` は使える。`A => BigUInt` のフィールドを持つ型は使えない（`K006`）。
 - 再帰呼び出しには、パターンやフィールドで取り出した部分を渡す。`children.map(size)` は通らないので、リストの上の関数を書く。
 - `induction` が仮定を作るのは、`Expr` のような直接のフィールドだけ。`List[Expr]` の要素や、同じ `mutual` のほかの型については作らない。
 - `mutual` の中では、`requires`、`ensures`、`termination_by` を使えない。
 
 ### 整礎再帰（`termination_by` / `decreasing_by`）
 
-`import WellFounded.*` を読み込むと、構成的到達可能性述語 `Acc[Nat, Lt]`（公理 0）に基づく整礎再帰を記述できます。`fuel: Nat` を引き回すことなくユークリッドの互除法 `gcd`、除算 `divNat`、剰余 `modNat`、クイックソート `quickSort` 等を自然に定義でき、`Acc` と `Lt` の証明項はコード抽出時に完全に消去されます。
+`import WellFounded.*` を読み込むと、構成的到達可能性述語 `Acc[BigUInt, Lt]`（公理 0）に基づく整礎再帰を記述できます。`fuel: BigUInt` を引き回すことなくユークリッドの互除法 `gcd`、除算 `divBigUInt`、剰余 `modBigUInt`、クイックソート `quickSort` 等を自然に定義でき、`Acc` と `Lt` の証明項はコード抽出時に完全に消去されます。
 
 ```tautic
 import WellFounded.*
 
-def sortDemo(items: List[Nat]): List[Nat] = {
+def sortDemo(items: List[BigUInt]): List[BigUInt] = {
   items match {
     case [] => []
     case pivot :: rest => {
@@ -334,11 +334,11 @@ def sortDemo(items: List[Nat]): List[Nat] = {
 ```tautic
 import WellFounded.*
 
-partial def collatzSteps(value: Nat): Nat = {
+partial def collatzSteps(value: BigUInt): BigUInt = {
   if (value <= 1) {
     0
   } else {
-    if (modNat(value, 2) == 0) { 1 + collatzSteps(divNat(value, 2)) }
+    if (modBigUInt(value, 2) == 0) { 1 + collatzSteps(divBigUInt(value, 2)) }
     else { 1 + collatzSteps(3 * value + 1) }
   }
 }
@@ -352,14 +352,14 @@ partial def collatzSteps(value: Nat): Nat = {
 | `P and Q`, `P or Q`, `not P` | 論理積 `And`、論理和 `Or`、否定 `Not` |
 | `forall (x: A) => B` | 依存関数型 / 全称量化（`Pi`） |
 | `exists (x: A) => P` | 存在命題（`Exists`） |
-| `a + b`, `a - b`, `a * b` | `Nat` と `BigInt` の算術演算。`Nat` では `2 - 5` は `0` |
+| `a + b`, `a - b`, `a * b` | `BigUInt` と `BigInt` の算術演算。`BigUInt` では `2 - 5` は `0` |
 | `a / b`, `a % b` | `BigInt` の除算（ゼロの方向に丸める）と剰余。ゼロで割った結果は `0` |
 | `a == b`, `a != b`, `a <= b`, `a < b` | `Bool` を返す比較 |
 | `a && b`, `a \|\| b`, `!a` | ブール論理演算（`andBool`, `orBool`, `notBool`） |
 | `h :: t`, `xs ++ ys`, `[1, 2, 3]`, `[]` | `List.Cons`、`append`、リストリテラルおよびリストパターン |
 | `xs.length`, `pair.first` | UFCS 呼び出しおよび `case class` フィールド参照 |
 | `map(bigIntToString, ns)` | 組み込みの操作を、ラムダなしで関数として渡す |
-| `0, 1, 2`, `true, false` | `Nat` リテラルおよび `Bool` リテラル。型が合うために必要な所では、`1` は `BigInt` になる。[接尾辞のない数](REFERENCE.md#接尾辞のない数)を参照 |
+| `0, 1, 2`, `true, false` | `BigUInt` リテラルおよび `Bool` リテラル。型が合うために必要な所では、`1` は `BigInt` になる。[接尾辞のない数](REFERENCE.md#接尾辞のない数)を参照 |
 | `1.5`, `2.0e-7`, `x * y / 2.0`, `x < y` | `import Float.*` の後で使える `Float64` のリテラル、四則演算、比較。[浮動小数点数](DATA_LIBRARY.md#浮動小数点数)を参照 |
 | `do { val x <- act; ... }` | モナディックな `do` 構文。`AppIO`、`Option`、`Result` と、`bind` という[メソッド](REFERENCE.md#メソッド)か見える関数のある型で使える |
 
@@ -397,6 +397,6 @@ property calcExample[Element](first: List[Element], second: List[Element], third
 - **等式操作**: `refl`, `symmetry`, `trans(mid)`, `rewrite(h1, ...) [in h | in *]`, `rewriteRev(h1, ...) [in h | in *]`, `subst(eq)`, `congr`
 - **帰納型**: `induction(x) { case ... => { ... } }`, `cases(expr[, eqHyp]) { case ... => { ... } }`, `by_cases(cond[, h])`, `discriminate`, `injection(h, name)`
 - **命題論理**: `split`, `left`, `right`, `exists(witness)`, `contradiction`, `exfalso`, `tauto`（公理 0 の直観主義命題論理ソルバ）
-- **自動化**: `unfold(defName)`, `simp[(lem, *)] [in h | in *]`, `arith` / `ring`（`Nat`、`BigInt`、`CommRing` を持つ型の多項式の等式）, `omega` / `lia`（`Nat` の引き算を含む線形な事実、`BigInt` の多項式の等式と不等式）, `cc`（公理 0 の合同閉包ソルバ）, `trivial`, `decide`, `auto`（別名 `tautic`）
+- **自動化**: `unfold(defName)`, `simp[(lem, *)] [in h | in *]`, `arith` / `ring`（`BigUInt`、`BigInt`、`CommRing` を持つ型の多項式の等式）, `omega` / `lia`（`BigUInt` の引き算を含む線形な事実、`BigInt` の多項式の等式と不等式）, `cc`（公理 0 の合同閉包ソルバ）, `trivial`, `decide`, `auto`（別名 `tautic`）
 - **コンビネータ**: `t1 <;> t2`, `all { ... }`, `try { ... }`, `repeat { ... }`, `first { t1 | t2 | ... }`
 - **開発支援**: `?holeName`（未完ゴール検査）, `sorry`（カーネルの信頼レポートで明示的に追跡される）

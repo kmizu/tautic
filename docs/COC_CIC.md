@@ -170,7 +170,7 @@ Read them as programs and the answer is immediate:
 - A proof of `forall (P: Prop) => P or not P` would have to be a **computable function** that, for *every* proposition `P` (even "does Turing machine `M` halt?"), decides whether to return `Or.Left(proofOfP)` or `Or.Right(refutationOfP)`. No such algorithm exists.
 - Likewise, `not not P` only says "assuming `P => False` leads to a contradiction"; it does not hand you a concrete witness of `P`.
 
-A logic where every proof must construct concrete evidence is called **constructive (intuitionistic) logic**. Its payoff is huge: **proofs carry genuine computational content and can be extracted to runnable code.** (Of course, for decidable properties like `Nat` equality or ordering, `n === m or n !== m` IS provable with 0 axioms!)
+A logic where every proof must construct concrete evidence is called **constructive (intuitionistic) logic**. Its payoff is huge: **proofs carry genuine computational content and can be extracted to runnable code.** (Of course, for decidable properties like `BigUInt` equality or ordering, `n === m or n !== m` IS provable with 0 axioms!)
 
 ### 1.7 Why "Isomorphism" (Not Just Correspondence): Proof Normalization = Execution
 
@@ -213,7 +213,7 @@ Any function in a typed language takes an input (a **term** or a **type**) and r
 
 | Axis | Input → Output | Concrete Programming Example | Classic System / Languages |
 |---|---|---|---|
-| 1 | **Term → Term** | `(n: Nat) => n + 1` (ordinary function) | Simply Typed Lambda Calculus (`λ→`) |
+| 1 | **Term → Term** | `(n: BigUInt) => n + 1` (ordinary function) | Simply Typed Lambda Calculus (`λ→`) |
 | 2 | **Type → Term** | `[A: Type](x: A) => x` (generics / polymorphism) | System F (`λ2`) / ML, Rust, Java |
 | 3 | **Type → Type** | `List : Type => Type` (type constructor / HKT) | System `F_ω` (`λω`) / Haskell, Scala |
 | 4 | **Term → Type** | `Vec[A](n)` or `n + 0 === n` (**dependent types**) | `λP` (LF) / Dependent type systems |
@@ -238,13 +238,13 @@ The top-back corner **`λC`** is the **Calculus of Constructions (CoC)**, invent
 
 ### 2.2 What Is a Dependent Type?
 
-In an ordinary function `Nat => List[Nat]`, the return type `List[Nat]` is fixed whether you pass `3` or `100`.
+In an ordinary function `BigUInt => List[BigUInt]`, the return type `List[BigUInt]` is fixed whether you pass `3` or `100`.
 In a **dependent function**, **the return type can mention the argument value `n` itself**:
 
-- Length-indexed vectors: `zeros(n: Nat): Vec[Nat](n)`
-  - `zeros(3)` has type `Vec[Nat](3)`
-  - `zeros(5)` has type `Vec[Nat](5)`
-- Universal quantification: `addZeroRight(n: Nat): n + 0 === n`
+- Length-indexed vectors: `zeros(n: BigUInt): Vec[BigUInt](n)`
+  - `zeros(3)` has type `Vec[BigUInt](3)`
+  - `zeros(5)` has type `Vec[BigUInt](5)`
+- Universal quantification: `addZeroRight(n: BigUInt): n + 0 === n`
   - `addZeroRight(3)` has type `3 + 0 === 3`
   - `addZeroRight(5)` has type `5 + 0 === 5`
 
@@ -256,12 +256,12 @@ CoC removes the syntactic wall between terms and types so that all four axes of 
 
 | Concept | Exact `Term.Pi` Representation | Key Property |
 |---|---|---|
-| Ordinary function `Nat => Bool` | `Pi("_", Nat, Bool)` | `codomain` does not mention the parameter |
+| Ordinary function `BigUInt => Bool` | `Pi("_", BigUInt, Bool)` | `codomain` does not mention the parameter |
 | Logical implication `P => Q` | `Pi("_", P, Q)` | Both `domain` and `codomain` are in `Prop` |
 | Polymorphic function `[A](x: A) => x` | `Pi("A", Type0, Pi("x", A, A))` | `domain` is `Type0` |
 | Type constructor `List` | `Pi("_", Type0, Type0)` | Maps `Type0` to `Type0` |
-| Predicate `IsEven` | `Pi("_", Nat, Prop)` | Maps a runtime value `Nat` to a proposition `Prop` |
-| Universal quantifier `∀n:Nat. n + 0 = n` | `Pi("n", Nat, Eq(add(n, 0), n))` | `codomain` depends on value `n` |
+| Predicate `IsEven` | `Pi("_", BigUInt, Prop)` | Maps a runtime value `BigUInt` to a proposition `Prop` |
+| Universal quantifier `∀n:BigUInt. n + 0 = n` | `Pi("n", BigUInt, Eq(add(n, 0), n))` | `codomain` depends on value `n` |
 
 Six seemingly separate language features are literally the **same single construct** inside the kernel.
 
@@ -295,7 +295,7 @@ def piSort(codSort: Sort): Sort = (this, codSort) match {
 }
 ```
 
-Whenever `B` is a `Prop`, quantifying over *anything* (`Nat`, `Type0`, or `Prop`) stays inside `Prop` (**impredicativity of `Prop`**). Whenever `B` is in `Type(j)`, the result lives in `Type(max(i, j))`.
+Whenever `B` is a `Prop`, quantifying over *anything* (`BigUInt`, `Type0`, or `Prop`) stays inside `Prop` (**impredicativity of `Prop`**). Whenever `B` is in `Type(j)`, the result lives in `Type(max(i, j))`.
 
 ---
 
@@ -310,7 +310,7 @@ In pure CoC you can encode natural numbers as `ChurchNat = forall (X: Type) => (
 1. **You cannot even prove `0 !== 1`** (Peano's fourth axiom) without adding extra axioms.
 2. **You cannot derive mathematical induction** for `ChurchNat` inside pure CoC.
 
-**CIC (Calculus of Inductive Constructions)** solves this permanently by making **Inductive Types (`enum`)**, **dependent pattern matching (`Match`)**, and **structural recursion (`Fix`)** first-class primitives. Every logical connective (`False`, `True`, `And`, `Or`, `Eq`, `Exists`, `Acc`) and every data structure (`Nat`, `List`, `Vec`, `Tree`, `IO`) is defined with the exact same mechanism — **zero built-in axioms**.
+**CIC (Calculus of Inductive Constructions)** solves this permanently by making **Inductive Types (`enum`)**, **dependent pattern matching (`Match`)**, and **structural recursion (`Fix`)** first-class primitives. Every logical connective (`False`, `True`, `And`, `Or`, `Eq`, `Exists`, `Acc`) and every data structure (`BigUInt`, `List`, `Vec`, `Tree`, `IO`) is defined with the exact same mechanism — **zero built-in axioms**.
 
 ### 3.2 Parameters vs. Indices
 
@@ -326,10 +326,10 @@ enum List[Element: Type]: Type {
   case Cons(head: Element, tail: List[Element])
 }
 
-// Parameter Element + Index size: Nat (Nil has size 0; Cons has size Succ(tailSize))
-enum Vec[Element: Type](size: Nat): Type {
-  case Nil: Vec[Element](Nat.Zero)
-  case Cons(tailSize: Nat, head: Element, tail: Vec[Element](tailSize)): Vec[Element](Nat.Succ(tailSize))
+// Parameter Element + Index size: BigUInt (Nil has size 0; Cons has size Succ(tailSize))
+enum Vec[Element: Type](size: BigUInt): Type {
+  case Nil: Vec[Element](BigUInt.Zero)
+  case Cons(tailSize: BigUInt, head: Element, tail: Vec[Element](tailSize)): Vec[Element](BigUInt.Succ(tailSize))
 }
 
 // Parameters A, left + Index right: A (Refl forces right to equal left!)
@@ -345,34 +345,34 @@ The `motive` is the #1 concept that makes CIC click.
 In ordinary languages, every branch of a `match` must return the **same** type `R`.
 In CIC, `Match` takes a **motive function `M`** that computes **a potentially different expected return type for each branch** from the matched constructor and indices:
 
-- Non-dependent `match`: `motive = (_: Nat) => Bool` (every branch returns `Bool`).
-- Dependent `match`: `motive = (k: Nat) => k + 0 === k`:
-  - `case Nat.Zero` must return `motive(Nat.Zero)` = `0 + 0 === 0`.
-  - `case Nat.Succ(pred)` must return `motive(Nat.Succ(pred))` = `Nat.Succ(pred) + 0 === Nat.Succ(pred)`.
+- Non-dependent `match`: `motive = (_: BigUInt) => Bool` (every branch returns `Bool`).
+- Dependent `match`: `motive = (k: BigUInt) => k + 0 === k`:
+  - `case BigUInt.Zero` must return `motive(BigUInt.Zero)` = `0 + 0 === 0`.
+  - `case BigUInt.Succ(pred)` must return `motive(BigUInt.Succ(pred))` = `BigUInt.Succ(pred) + 0 === BigUInt.Succ(pred)`.
 
 #### Live Demo: Proving `0 !== 1` (`discriminate`) from Scratch with 0 Axioms
 
-How does CIC prove `0 !== 1` without a single axiom? By combining **large elimination** (a function from `Nat` into `Prop`) with **dependent `Match` on `Eq`**:
+How does CIC prove `0 !== 1` without a single axiom? By combining **large elimination** (a function from `BigUInt` into `Prop`) with **dependent `Match` on `Eq`**:
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
 // Step 1: Map Zero -> True and Succ(_) -> False
-def isZeroProp(n: Nat): Prop = {
+def isZeroProp(n: BigUInt): Prop = {
   n match {
-    case Nat.Zero    => True
-    case Nat.Succ(_) => False
+    case BigUInt.Zero    => True
+    case BigUInt.Succ(_) => False
   }
 }
 
 // Step 2: Specify the motive via `returning (...)` and transport True.Intro : isZeroProp(0)
 //         along h : 0 === 1 to obtain isZeroProp(1) = False!
 def zeroNeqOneFromScratch(h: 0 === 1): False = {
-  // Motive: (y: Nat, _: Eq[Nat, 0](y)) => isZeroProp(y)
+  // Motive: (y: BigUInt, _: Eq[BigUInt, 0](y)) => isZeroProp(y)
   //   - In case Eq.Refl, expected type is isZeroProp(0) = True  -> satisfied by True.Intro!
   //   - Whole match has type isZeroProp(1) = False!
-  h match returning ((y: Nat, _: Eq[Nat, 0](y)) => isZeroProp(y)) {
+  h match returning ((y: BigUInt, _: Eq[BigUInt, 0](y)) => isZeroProp(y)) {
     case Eq.Refl => True.Intro
   }
 }
@@ -424,20 +424,20 @@ Mathematical induction is not an extra axiom either — **an inductive proof is 
 
 ```scala
 // Proof of n + 0 === n written directly as a recursive function (no tactics!)
-def addZeroRightDirect(n: Nat): n + 0 === n = {
-  n match returning ((k: Nat) => k + 0 === k) {
-    case Nat.Zero =>
-      Eq.Refl[Nat, Nat.Zero]
-    case Nat.Succ(pred) => {
+def addZeroRightDirect(n: BigUInt): n + 0 === n = {
+  n match returning ((k: BigUInt) => k + 0 === k) {
+    case BigUInt.Zero =>
+      Eq.Refl[BigUInt, BigUInt.Zero]
+    case BigUInt.Succ(pred) => {
       // The induction hypothesis (IH) is literally the recursive call on pred!
       val ih: pred + 0 === pred = addZeroRightDirect(pred)
-      eqCongrTerm[Nat, Nat]((k: Nat) => Nat.Succ(k), pred + 0, pred, ih)
+      eqCongrTerm[BigUInt, BigUInt]((k: BigUInt) => BigUInt.Succ(k), pred + 0, pred, ih)
     }
   }
 }
 ```
 
-Tautic's CIC also supports **higher-order inductives** — constructors with function-valued recursive fields such as `Acc.Intro` (for 0-axiom well-founded recursion) and `IO.ReadNat(cont: Nat => IO[Result])` (for 0-axiom verified IO).
+Tautic's CIC also supports **higher-order inductives** — constructors with function-valued recursive fields such as `Acc.Intro` (for 0-axiom well-founded recursion) and `IO.ReadBigUInt(cont: BigUInt => IO[Result])` (for 0-axiom verified IO).
 
 ---
 
@@ -445,27 +445,27 @@ Tautic's CIC also supports **higher-order inductives** — constructors with fun
 
 Every newcomer encounters this puzzle on Day 1:
 
-- `property leftZero(n: Nat): 0 + n === n = by { refl }` succeeds with **`refl` alone**.
-- `property rightZero(n: Nat): n + 0 === n = by { refl }` **fails** and requires `induction(n)`!
+- `property leftZero(n: BigUInt): 0 + n === n = by { refl }` succeeds with **`refl` alone**.
+- `property rightZero(n: BigUInt): n + 0 === n = by { refl }` **fails** and requires `induction(n)`!
 
 Understanding *why* makes property proving effortless.
 
 ### 4.1 Definitional Equality (`≡`) vs. Propositional Equality (`===`)
 
-Look at how `add` is defined in `stdlib/Nat.taut`:
+Look at how `add` is defined in `stdlib/BigUInt.taut`:
 
 ```scala
-def add(left: Nat, right: Nat): Nat = {
+def add(left: BigUInt, right: BigUInt): BigUInt = {
   left match {
-    case Nat.Zero       => right
-    case Nat.Succ(pred) => Nat.Succ(add(pred, right))
+    case BigUInt.Zero       => right
+    case BigUInt.Succ(pred) => BigUInt.Succ(add(pred, right))
   }
 }
 ```
 
 `add` pattern-matches on its **first** argument `left`:
 
-1. **`add(0, n)`**: `left` is the concrete constructor `Nat.Zero`, so the kernel immediately computes `add(0, n) -> n`. Thus `0 + n` and `n` are **definitionally equal (`0 + n ≡ n`)**, and `Eq.Refl` closes `0 + n === n` automatically.
+1. **`add(0, n)`**: `left` is the concrete constructor `BigUInt.Zero`, so the kernel immediately computes `add(0, n) -> n`. Thus `0 + n` and `n` are **definitionally equal (`0 + n ≡ n`)**, and `Eq.Refl` closes `0 + n === n` automatically.
 2. **`add(n, 0)`**: `left` is an abstract variable `n`, so the `match` is **stuck (neutral)** — the kernel cannot tell whether `n` is `Zero` or `Succ`. Therefore `n + 0` and `n` are NOT definitionally equal; you must prove **propositional equality (`n + 0 === n`)** by splitting on `n` with `induction(n)`.
 
 | Kind | Notation | Verified By | Examples |
@@ -481,7 +481,7 @@ def add(left: Nat, right: Nat): Nat = {
                             Γ ⊢ t : B
 ```
 
-Because of `[Conv]`, a term of type `Vec[Nat](2 + 2)` seamlessly type-checks where `Vec[Nat](4)` is expected.
+Because of `[Conv]`, a term of type `Vec[BigUInt](2 + 2)` seamlessly type-checks where `Vec[BigUInt](4)` is expected.
 
 ### 4.3 How NbE (`NbE.scala`) Computes `A ≡ B`
 
@@ -521,8 +521,8 @@ enum Term {
   case Let(name: String, ty: Term, value: Term, body: Term) // Local let binding
 
   // --- CIC inductive extension (5 nodes) ---
-  case Ind(name: String)                                   // Inductive type (Nat, List, Eq, Acc, IO, ...)
-  case Ctor(indName: String, ctorName: String)             // Constructor (Nat.Succ, Eq.Refl, ...)
+  case Ind(name: String)                                   // Inductive type (BigUInt, List, Eq, Acc, IO, ...)
+  case Ctor(indName: String, ctorName: String)             // Constructor (BigUInt.Succ, Eq.Refl, ...)
   case Match(indName: String, params: List[Term], motive: Term, scrutinee: Term, branches: List[MatchBranch])
   case Fix(name: String, recArgIdx: Int, ty: Term, body: Term)     // Structural recursion
   case MutualFix(defs: List[MutualFixDef], selectedIndex: Int)     // Mutual structural recursion
@@ -533,9 +533,9 @@ enum Term {
 
 Variables are stored as 0-based distances `Var(idx)` to their enclosing binder:
 
-- `(x: Nat) => x` becomes `Lam("x", Nat, Var(0))`
-- `(x: Nat) => (y: Nat) => x` becomes `Lam("x", Nat, Lam("y", Nat, Var(1)))`
-- `(a: Nat) => (b: Nat) => a` becomes `Lam("a", Nat, Lam("b", Nat, Var(1)))`
+- `(x: BigUInt) => x` becomes `Lam("x", BigUInt, Var(0))`
+- `(x: BigUInt) => (y: BigUInt) => x` becomes `Lam("x", BigUInt, Lam("y", BigUInt, Var(1)))`
+- `(a: BigUInt) => (b: BigUInt) => a` becomes `Lam("a", BigUInt, Lam("b", BigUInt, Var(1)))`
 
 Display names are ignored by `Term.alphaEq`, so variable capture is impossible and alpha-equivalence is simple structural equality.
 
@@ -543,7 +543,7 @@ Display names are ignored by `Term.alphaEq`, so variable capture is impossible a
 
 You only need three symbols to read any inference rule in type theory:
 
-- **`Γ` (context)**: the list of local variables and hypotheses currently in scope (e.g. `n : Nat, h : n === 0`).
+- **`Γ` (context)**: the list of local variables and hypotheses currently in scope (e.g. `n : BigUInt, h : n === 0`).
 - **`Γ ⊢ t : A` (judgment)**: "under context `Γ`, term `t` has type `A`."
 - **Horizontal bar**: "if everything **above** the line holds, then the conclusion **below** the line holds."
 
@@ -620,7 +620,7 @@ def paradox: False = {
 ```
 
 Compare safe vs. unsafe positions:
-- **Strictly positive (Safe)**: `IO.ReadNat(cont: Nat => IO[Result])` and `Acc.Intro(cur, step: forall y => Rel(y, cur) => Acc(y))` — the inductive only appears on the **right** of `=>`.
+- **Strictly positive (Safe)**: `IO.ReadBigUInt(cont: BigUInt => IO[Result])` and `Acc.Intro(cur, step: forall y => Rel(y, cur) => Acc(y))` — the inductive only appears on the **right** of `=>`.
 - **Negative (Unsafe, `K006`)**: `Bad => False` or `(Bad => False) => False` — `Positivity.scala` expands transparent aliases like `Not(Bad)` via NbE first so hidden negative occurrences are caught too.
 
 ### Guard 3: Termination Checking (`K020`), Well-Founded `Acc`, and `partial def` (`K030`/`K031`)
@@ -629,13 +629,13 @@ Unrestricted recursion immediately proves every false statement:
 
 ```scala
 // Non-terminating fake proof — rejected by Termination.scala with K020
-def loop(n: Nat): False = { loop(n) }
+def loop(n: BigUInt): False = { loop(n) }
 ```
 
 Curry-Howard requires every proof to terminate in finitely many steps. Tautic supports three cleanly separated layers:
 
 1. **Structural & mutual structural recursion (`Fix` / `MutualFix`)**: recursive calls must pass a strictly smaller pattern-matched subterm (`pred`, `tail`, `k(n)`).
-2. **Well-founded recursion (`termination_by` + `Acc`, `stdlib/WellFounded.taut`)**: algorithms like `quickSort`, `gcd`, and `divNat` desugar to structural recursion on the 0-axiom accessibility predicate `Acc[A, R](x)`. Unpacking `Acc.Intro(x, step)` yields `step(y, hSmaller)`, which is structurally smaller than the input `Acc`, so the kernel checks general well-founded recursion with 0 axioms — and erases `Acc` completely on extraction.
+2. **Well-founded recursion (`termination_by` + `Acc`, `stdlib/WellFounded.taut`)**: algorithms like `quickSort`, `gcd`, and `divBigUInt` desugar to structural recursion on the 0-axiom accessibility predicate `Acc[A, R](x)`. Unpacking `Acc.Intro(x, step)` yields `step(y, hSmaller)`, which is structurally smaller than the input `Acc`, so the kernel checks general well-founded recursion with 0 axioms — and erases `Acc` completely on extraction.
 3. **Isolated `partial def`**: computational functions without a termination proof (like `collatzSteps`) can be marked `partial def`, but cannot return `Prop` (`K030`), are never unfolded by NbE, and cannot be referenced by any total `def` or `property` (`K031`).
 
 ### Guard 4: `Prop` vs. `Type` and Subsingleton Elimination (`K025`)
@@ -681,7 +681,7 @@ Every tactic simply wraps a piece of core AST around the remaining holes:
 - `intro(x)` wraps `Lam("x", dom, ?subgoal)`
 - `split` wraps `And(?left, ?right)`
 - `rewrite(h)` wraps `Match("Eq", ..., h, [Refl => ?rewritten])`
-- `induction(n)` wraps `Fix(..., Lam(n, Match("Nat", motive, n, [Zero => ?g0, Succ(pred) => ?g1])))`
+- `induction(n)` wraps `Fix(..., Lam(n, Match("BigUInt", motive, n, [Zero => ?g0, Succ(pred) => ?g1])))`
 - `omega` / `arith` / `cc` / `tauto` search automatically and emit a **0-axiom core CIC `Term`**.
 
 ### 7.2 End-to-End Trace: `addZeroRight`
@@ -689,7 +689,7 @@ Every tactic simply wraps a piece of core AST around the remaining holes:
 #### Step 1: Surface Script
 
 ```scala
-property addZeroRight(n: Nat): n + 0 === n = by {
+property addZeroRight(n: BigUInt): n + 0 === n = by {
   induction(n) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -703,14 +703,14 @@ property addZeroRight(n: Nat): n + 0 === n = by {
 
 #### Step 2: Goal Progression
 
-1. Start: `n : Nat ⊢ n + 0 === n`
+1. Start: `n : BigUInt ⊢ n + 0 === n`
 2. After `induction(n)`:
    - Goal #1 (`Zero`): `⊢ 0 + 0 === 0`
-   - Goal #2 (`Succ`): `pred : Nat, ih : pred + 0 === pred ⊢ Nat.Succ(pred) + 0 === Nat.Succ(pred)`
+   - Goal #2 (`Succ`): `pred : BigUInt, ih : pred + 0 === pred ⊢ BigUInt.Succ(pred) + 0 === BigUInt.Succ(pred)`
 3. `refl` closes Goal #1 because `0 + 0 ≡ 0` via NbE.
-4. `simp` reduces `Nat.Succ(pred) + 0` to `Nat.Succ(pred + 0)`.
-5. `rewrite(ih)` wraps a `Match` on `Eq`, rewriting the goal to `Nat.Succ(pred) === Nat.Succ(pred)`.
-6. `refl` closes Goal #2 with `Eq.Refl[Nat, Nat.Succ(pred)]`.
+4. `simp` reduces `BigUInt.Succ(pred) + 0` to `BigUInt.Succ(pred + 0)`.
+5. `rewrite(ih)` wraps a `Match` on `Eq`, rewriting the goal to `BigUInt.Succ(pred) === BigUInt.Succ(pred)`.
+6. `refl` closes Goal #2 with `Eq.Refl[BigUInt, BigUInt.Succ(pred)]`.
 
 #### Step 3: Final Core CIC Term Sent to the Kernel
 
@@ -718,22 +718,22 @@ property addZeroRight(n: Nat): n + 0 === n = by {
 Fix(
   name = "addZeroRight",
   recArgIdx = 0,
-  ty = Pi(n: Nat, Eq[Nat, add(n, Nat.Zero)](n)),
-  body = Lam(n: Nat,
+  ty = Pi(n: BigUInt, Eq[BigUInt, add(n, BigUInt.Zero)](n)),
+  body = Lam(n: BigUInt,
     Match(
-      indName = "Nat",
-      motive = Lam(k: Nat, Eq[Nat, add(k, Nat.Zero)](k)),
+      indName = "BigUInt",
+      motive = Lam(k: BigUInt, Eq[BigUInt, add(k, BigUInt.Zero)](k)),
       scrutinee = n,
       branches = [
         case Zero =>
-          Eq.Refl[Nat, Nat.Zero],
+          Eq.Refl[BigUInt, BigUInt.Zero],
         case Succ(pred) =>
           Match(
             indName = "Eq",
-            motive = Lam(y: Nat, Lam(_: Eq[Nat, add(pred, Nat.Zero)](y),
-                       Eq[Nat, Nat.Succ(add(pred, Nat.Zero))](Nat.Succ(y)))),
+            motive = Lam(y: BigUInt, Lam(_: Eq[BigUInt, add(pred, BigUInt.Zero)](y),
+                       Eq[BigUInt, BigUInt.Succ(add(pred, BigUInt.Zero))](BigUInt.Succ(y)))),
             scrutinee = addZeroRight(pred),
-            branches = [ case Refl => Eq.Refl[Nat, Nat.Succ(add(pred, Nat.Zero))] ]
+            branches = [ case Refl => Eq.Refl[BigUInt, BigUInt.Succ(add(pred, BigUInt.Zero))] ]
           )
       ]
     )
@@ -744,7 +744,7 @@ Fix(
 #### Step 4: Kernel Checks
 
 1. **Type checking (`TypeChecker` + `NbE`)**: verifies every branch against the motive under `[Conv]`.
-2. **Exhaustiveness (`K026`)**: confirms `Nat.Zero`, `Nat.Succ`, and `Eq.Refl` are all covered.
+2. **Exhaustiveness (`K026`)**: confirms `BigUInt.Zero`, `BigUInt.Succ`, and `Eq.Refl` are all covered.
 3. **Termination (`Termination` / `K020`)**: confirms `pred` is a structurally smaller subterm of `n`.
 4. **Axiom tracking (`Env`)**: records 0 axioms and 0 `sorry` in `KernelEnv`.
 

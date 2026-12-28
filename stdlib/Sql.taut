@@ -51,22 +51,22 @@ object Sql {
   }
 
   // Performs `step` up to 2 to the power `doublings` times, and `next` with the last state.
-  def dbSteps[S, A](doublings: Nat, own state: S, own step: S => AppIO[Result[DbError, DbStep[S, A]]], next: S => AppIO[Result[DbError, A]]): AppIO[Result[DbError, A]] = {
+  def dbSteps[S, A](doublings: BigUInt, own state: S, own step: S => AppIO[Result[DbError, DbStep[S, A]]], next: S => AppIO[Result[DbError, A]]): AppIO[Result[DbError, A]] = {
     doublings match {
-      case Nat.Zero => dbThen[DbStep[S, A], A](step(state), (result: DbStep[S, A]) => result match {
+      case BigUInt.Zero => dbThen[DbStep[S, A], A](step(state), (result: DbStep[S, A]) => result match {
         case DbStep.Again(after) => next(after)
         case DbStep.Done(value) => pure(Result.Ok[DbError, A](value))
       })
-      case Nat.Succ(fewer) => dbSteps[S, A](fewer, state, step.clone, (after: S) => dbSteps[S, A](fewer, after, step, next))
+      case BigUInt.Succ(fewer) => dbSteps[S, A](fewer, state, step.clone, (after: S) => dbSteps[S, A](fewer, after, step, next))
     }
   }
 
   // Performs 1, 2, 4 and so on steps, which keeps the preparation of short loops short.
-  def dbGrowing[S, A](left: Nat, doublings: Nat, own state: S, own step: S => AppIO[Result[DbError, DbStep[S, A]]]): AppIO[Result[DbError, A]] = {
+  def dbGrowing[S, A](left: BigUInt, doublings: BigUInt, own state: S, own step: S => AppIO[Result[DbError, DbStep[S, A]]]): AppIO[Result[DbError, A]] = {
     left match {
       // No program lives long enough for so many steps.
-      case Nat.Zero => pure(Result.Err[DbError, A](DbError("", "Too many steps", "")))
-      case Nat.Succ(fewer) => dbSteps[S, A](doublings, state, step.clone, (after: S) => dbGrowing[S, A](fewer, Nat.Succ(doublings), after, step))
+      case BigUInt.Zero => pure(Result.Err[DbError, A](DbError("", "Too many steps", "")))
+      case BigUInt.Succ(fewer) => dbSteps[S, A](doublings, state, step.clone, (after: S) => dbGrowing[S, A](fewer, BigUInt.Succ(doublings), after, step))
     }
   }
 

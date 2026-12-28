@@ -2,7 +2,7 @@ package tautic.own
 
 import scala.collection.mutable
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, ExtractedModule}
+import tautic.extract.{Erasure, ExtractedModule, IntegerNumbers}
 import tautic.platform.Path
 import tautic.syntax.{LocalNames, TopDecl}
 import tautic.tooling.ProofStore
@@ -38,7 +38,7 @@ object OwnershipReport {
   private def analyze(checked: ElabEnv, positions: Positions, sites: mutable.Map[String, Span],
                       sources: List[TopDecl], options: Erasure.ExtractionOptions): Either[List[Diagnostic], Analysis] =
     Erasure.extract(checked, options).left.map(m => List(Diagnostic(Diagnostic.Severity.Error, "E120", m, Span.synthetic)))
-      .map(TraitValues.share(_, checked.traits, positions))
+      .map(m => IntegerNumbers.lower(checked, TraitValues.share(m, checked.traits, positions)))
       .map(module => Analysis(module, new OwnershipCheck(module, fileOf(_, sites), Some(positions), contracts(sources)),
         positions, sites, sources, tautic.runtime.FastDefinitions.methods(checked).keySet))
 

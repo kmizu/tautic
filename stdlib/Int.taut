@@ -1,6 +1,6 @@
 object Int {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
 
   // =========================================================================
   // Canonical Signed Integers (0 Axioms, Unique Representation — No `-0`!)
@@ -9,28 +9,28 @@ object Int {
   // =========================================================================
 
   enum Int: Type {
-    case Pos(magnitude: Nat)
-    case NegSucc(predMagnitude: Nat)
+    case Pos(magnitude: BigUInt)
+    case NegSucc(predMagnitude: BigUInt)
   }
 
   def intZero: Int = { Int.Pos(0) }
   def intOne: Int = { Int.Pos(1) }
   def intNegOne: Int = { Int.NegSucc(0) }
 
-  def intFromNat(n: Nat): Int = { Int.Pos(n) }
+  def intFromBigUInt(n: BigUInt): Int = { Int.Pos(n) }
 
   // Subtract two Nats into a canonical signed Int: `left - right`
-  def subNatToInt(left: Nat, right: Nat): Int = {
+  def subBigUIntToInt(left: BigUInt, right: BigUInt): Int = {
     left match {
-      case Nat.Zero =>
+      case BigUInt.Zero =>
         right match {
-          case Nat.Zero => Int.Pos(0)
-          case Nat.Succ(r) => Int.NegSucc(r)
+          case BigUInt.Zero => Int.Pos(0)
+          case BigUInt.Succ(r) => Int.NegSucc(r)
         }
-      case Nat.Succ(l) =>
+      case BigUInt.Succ(l) =>
         right match {
-          case Nat.Zero => Int.Pos(Nat.Succ(l))
-          case Nat.Succ(r) => subNatToInt(l, r)
+          case BigUInt.Zero => Int.Pos(BigUInt.Succ(l))
+          case BigUInt.Succ(r) => subBigUIntToInt(l, r)
         }
     }
   }
@@ -39,18 +39,18 @@ object Int {
     value match {
       case Int.Pos(n) =>
         n match {
-          case Nat.Zero => Int.Pos(0)
-          case Nat.Succ(p) => Int.NegSucc(p)
+          case BigUInt.Zero => Int.Pos(0)
+          case BigUInt.Succ(p) => Int.NegSucc(p)
         }
       case Int.NegSucc(p) =>
-        Int.Pos(Nat.Succ(p))
+        Int.Pos(BigUInt.Succ(p))
     }
   }
 
-  def intAbs(value: Int): Nat = {
+  def intAbs(value: Int): BigUInt = {
     value match {
       case Int.Pos(n) => n
-      case Int.NegSucc(p) => Nat.Succ(p)
+      case Int.NegSucc(p) => BigUInt.Succ(p)
     }
   }
 
@@ -59,12 +59,12 @@ object Int {
       case Int.Pos(a) =>
         right match {
           case Int.Pos(b) => Int.Pos(a + b)
-          case Int.NegSucc(b) => subNatToInt(a, Nat.Succ(b))
+          case Int.NegSucc(b) => subBigUIntToInt(a, BigUInt.Succ(b))
         }
       case Int.NegSucc(a) =>
         right match {
-          case Int.Pos(b) => subNatToInt(b, Nat.Succ(a))
-          case Int.NegSucc(b) => Int.NegSucc(Nat.Succ(a + b))
+          case Int.Pos(b) => subBigUIntToInt(b, BigUInt.Succ(a))
+          case Int.NegSucc(b) => Int.NegSucc(BigUInt.Succ(a + b))
         }
     }
   }
@@ -78,12 +78,12 @@ object Int {
       case Int.Pos(a) =>
         right match {
           case Int.Pos(b) => Int.Pos(a * b)
-          case Int.NegSucc(b) => intNeg(Int.Pos(a * Nat.Succ(b)))
+          case Int.NegSucc(b) => intNeg(Int.Pos(a * BigUInt.Succ(b)))
         }
       case Int.NegSucc(a) =>
         right match {
-          case Int.Pos(b) => intNeg(Int.Pos(Nat.Succ(a) * b))
-          case Int.NegSucc(b) => Int.Pos(Nat.Succ(a) * Nat.Succ(b))
+          case Int.Pos(b) => intNeg(Int.Pos(BigUInt.Succ(a) * b))
+          case Int.NegSucc(b) => Int.Pos(BigUInt.Succ(a) * BigUInt.Succ(b))
         }
     }
   }
@@ -123,18 +123,18 @@ object Int {
   // =========================================================================
 
   @simp
-  property subNatToIntSelf(n: Nat): subNatToInt(n, n) === Int.Pos(0) = {
+  property subBigUIntToIntSelf(n: BigUInt): subBigUIntToInt(n, n) === Int.Pos(0) = {
     n match {
-      case Nat.Zero => refl
-      case Nat.Succ(p) => subNatToIntSelf(p)
+      case BigUInt.Zero => refl
+      case BigUInt.Succ(p) => subBigUIntToIntSelf(p)
     }
   }
 
   @simp
-  property subNatToIntZeroRight(n: Nat): subNatToInt(n, 0) === Int.Pos(n) = {
+  property subBigUIntToIntZeroRight(n: BigUInt): subBigUIntToInt(n, 0) === Int.Pos(n) = {
     n match {
-      case Nat.Zero => refl
-      case Nat.Succ(_) => refl
+      case BigUInt.Zero => refl
+      case BigUInt.Succ(_) => refl
     }
   }
 
@@ -143,8 +143,8 @@ object Int {
     x match {
       case Int.Pos(n) =>
         n match {
-          case Nat.Zero => refl
-          case Nat.Succ(_) => refl
+          case BigUInt.Zero => refl
+          case BigUInt.Succ(_) => refl
         }
       case Int.NegSucc(_) => refl
     }
@@ -175,14 +175,14 @@ object Int {
           case Succ(p) => {
             unfold(intNeg)
             unfold(intAdd)
-            exact(subNatToIntSelf(Nat.Succ(p)))
+            exact(subBigUIntToIntSelf(BigUInt.Succ(p)))
           }
         }
       }
       case NegSucc(p) => {
         unfold(intNeg)
         unfold(intAdd)
-        exact(subNatToIntSelf(Nat.Succ(p)))
+        exact(subBigUIntToIntSelf(BigUInt.Succ(p)))
       }
     }
   }
@@ -197,8 +197,8 @@ object Int {
     x match {
       case Int.Pos(n) =>
         n match {
-          case Nat.Zero => refl
-          case Nat.Succ(_) => refl
+          case BigUInt.Zero => refl
+          case BigUInt.Succ(_) => refl
         }
       case Int.NegSucc(_) => refl
     }

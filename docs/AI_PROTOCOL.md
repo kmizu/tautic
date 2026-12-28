@@ -31,7 +31,7 @@ The guide returns completion templates, task operation arities and binding rules
 
 ### `loadFile` / `loadSource`
 ```json
-{"id": 1, "method": "loadFile", "params": {"path": "stdlib/Nat.taut"}}
+{"id": 1, "method": "loadFile", "params": {"path": "stdlib/BigUInt.taut"}}
 ```
 ```json
 {"id": 2, "method": "loadSource", "params": {"file": "demo.taut", "source": "def id[A](x: A): A = { x }"}}
@@ -39,7 +39,7 @@ The guide returns completion templates, task operation arities and binding rules
 
 ### `startProof`
 ```json
-{"id": 3, "method": "startProof", "params": {"name": "myProperty", "statement": "forall (n: Nat) => n + 0 === n"}}
+{"id": 3, "method": "startProof", "params": {"name": "myProperty", "statement": "forall (n: BigUInt) => n + 0 === n"}}
 ```
 
 ### `proveGoal` (One-Shot AI Proof Refinement)
@@ -50,7 +50,7 @@ Test a full candidate tactic script against the Trusted Kernel in a single RPC r
   "method": "proveGoal",
   "params": {
     "name": "rearrange",
-    "statement": "forall (a: Nat, b: Nat) => (a + b) + 0 === b + a",
+    "statement": "forall (a: BigUInt, b: BigUInt) => (a + b) + 0 === b + a",
     "tactics": ["intros(a, b)", "arith"]
   }
 }
@@ -78,7 +78,7 @@ Reconstruct a clean, pasteable Scala 3 `by { ... }` tactic script from any solve
 ```
 The results of `step` and `getProofTrace` have a `moves` array. A move says which goal was solved, with which term, and which goals opened. A tactic that runs other tactics gives several moves, and an automatic tactic can give one move with the whole proof:
 ```json
-{"goal": 0, "term": "(n: Nat) => ?myProperty", "opened": [1]}
+{"goal": 0, "term": "(n: BigUInt) => ?myProperty", "opened": [1]}
 ```
 
 ### `inspectHoles`

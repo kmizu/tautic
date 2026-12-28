@@ -6,7 +6,7 @@ import java.nio.file.{Files, Path, Paths}
 import java.util.jar.{Attributes, JarEntry, JarFile, JarOutputStream, Manifest}
 import scala.util.Try
 import tautic.elab.{ElabEnv, Elaborator}
-import tautic.extract.{Erasure, ExtractedType, Scala3Emitter}
+import tautic.extract.{Erasure, ExtractedType, IntegerNumbers, Scala3Emitter}
 import tautic.tooling.ProofStore
 
 enum CompileBackend {
@@ -193,7 +193,7 @@ object NativeCompiler {
       case Left(diag) => Left(diag.formatHuman(Try(Files.readString(Path.of(diag.span.file))).toOption.orElse(sourceOpt)))
       case Right(env) =>
         val modName = filePath.getFileName.toString.stripSuffix(".taut").replaceAll("[^A-Za-z0-9_]", "_")
-        Erasure.extract(env, Erasure.ExtractionOptions(moduleName = modName, requireAxiomFree = strict, requireTotal = total, classical = classical)) match {
+        Erasure.extract(env, Erasure.ExtractionOptions(moduleName = modName, requireAxiomFree = strict, requireTotal = total, classical = classical)).map(IntegerNumbers.lower(env, _)) match {
           case Left(err) => Left(err)
           case Right(extracted) if extracted.defDecls.exists { d =>
             d.name == "main" && (d.returnType match {

@@ -48,13 +48,13 @@ class AdversarialSoundnessSuite extends FunSuite {
     val attack =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |
-        |enum FakeSub(idx: Nat): Prop {
-        |  case Mk(forced: Nat, hiddenSecret: Nat): FakeSub(forced)
+        |enum FakeSub(idx: BigUInt): Prop {
+        |  case Mk(forced: BigUInt, hiddenSecret: BigUInt): FakeSub(forced)
         |}
         |
-        |def leakSecret(n: Nat, pf: FakeSub(n)): Nat = {
+        |def leakSecret(n: BigUInt, pf: FakeSub(n)): BigUInt = {
         |  pf match {
         |    case FakeSub.Mk(forced, secret) => secret
         |  }
@@ -80,12 +80,12 @@ class AdversarialSoundnessSuite extends FunSuite {
   }
 
   test("attack: partial def cannot sneak into Prop, Type, enum, axiom, property type, mixed mutual, or termination_by") {
-    // 1. Curried partial def returning Prop (`Nat => False`)
+    // 1. Curried partial def returning Prop (`BigUInt => False`)
     assertRejected(
       """
         |import Prelude.*
-        |import Nat.*
-        |partial def sneakProp(n: Nat): Nat => False = { sneakProp(n) }
+        |import BigUInt.*
+        |partial def sneakProp(n: BigUInt): BigUInt => False = { sneakProp(n) }
       """.stripMargin,
       Some("K030"),
       "partial-curried-prop"
@@ -95,8 +95,8 @@ class AdversarialSoundnessSuite extends FunSuite {
     assertRejected(
       """
         |import Prelude.*
-        |import Nat.*
-        |partial def sneakType(n: Nat): Type = { sneakType(n) }
+        |import BigUInt.*
+        |partial def sneakType(n: BigUInt): Type = { sneakType(n) }
       """.stripMargin,
       Some("K030"),
       "partial-type-level"
@@ -106,8 +106,8 @@ class AdversarialSoundnessSuite extends FunSuite {
     assertRejected(
       """
         |import Prelude.*
-        |import Nat.*
-        |partial def diverge(n: Nat): Nat = { diverge(n) }
+        |import BigUInt.*
+        |partial def diverge(n: BigUInt): BigUInt = { diverge(n) }
         |property leakInType: diverge(0) === diverge(0) = by { refl }
       """.stripMargin,
       Some("K031"),
@@ -118,8 +118,8 @@ class AdversarialSoundnessSuite extends FunSuite {
     assertRejected(
       """
         |import Prelude.*
-        |import Nat.*
-        |partial def diverge(n: Nat): Nat = { diverge(n) }
+        |import BigUInt.*
+        |partial def diverge(n: BigUInt): BigUInt = { diverge(n) }
         |enum SneakyInd: Prop {
         |  case Mk(eq: diverge(0) === 0)
         |}
@@ -132,8 +132,8 @@ class AdversarialSoundnessSuite extends FunSuite {
     assertRejected(
       """
         |import Prelude.*
-        |import Nat.*
-        |partial def diverge(n: Nat): Nat = { diverge(n) }
+        |import BigUInt.*
+        |partial def diverge(n: BigUInt): BigUInt = { diverge(n) }
         |axiom sneakyAx: diverge(0) === 0
       """.stripMargin,
       Some("K031"),
@@ -144,10 +144,10 @@ class AdversarialSoundnessSuite extends FunSuite {
     assertRejected(
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |mutual {
-        |  def totalSide(n: Nat): Nat = { partialSide(n) }
-        |  partial def partialSide(n: Nat): Nat = { totalSide(n) }
+        |  def totalSide(n: BigUInt): BigUInt = { partialSide(n) }
+        |  partial def partialSide(n: BigUInt): BigUInt = { totalSide(n) }
         |}
       """.stripMargin,
       None,
@@ -158,10 +158,10 @@ class AdversarialSoundnessSuite extends FunSuite {
     assertRejected(
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import WellFounded.*
-        |partial def badMeasure(n: Nat): Nat = { badMeasure(n) }
-        |def sneakyWf(n: Nat): Nat = { sneakyWf(n) } termination_by { badMeasure(n) }
+        |partial def badMeasure(n: BigUInt): BigUInt = { badMeasure(n) }
+        |def sneakyWf(n: BigUInt): BigUInt = { sneakyWf(n) } termination_by { badMeasure(n) }
       """.stripMargin,
       None,
       "partial-in-termination-measure"
@@ -172,8 +172,8 @@ class AdversarialSoundnessSuite extends FunSuite {
     val infiniteEval =
       """
         |import Prelude.*
-        |import Nat.*
-        |partial def infiniteLoop(n: Nat): Nat = { infiniteLoop(n) }
+        |import BigUInt.*
+        |partial def infiniteLoop(n: BigUInt): BigUInt = { infiniteLoop(n) }
         |#eval infiniteLoop(0)
       """.stripMargin
     assertRejected(infiniteEval, Some("E033"), "eval-infinite-partial-loop")
@@ -184,21 +184,21 @@ class AdversarialSoundnessSuite extends FunSuite {
     assertRejected(
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |mutual {
-        |  def fA(n: Nat): Nat = {
+        |  def fA(n: BigUInt): BigUInt = {
         |    n match {
-        |      case Nat.Zero => 0
-        |      case Nat.Succ(p) => fB(p)
+        |      case BigUInt.Zero => 0
+        |      case BigUInt.Succ(p) => fB(p)
         |    }
         |  }
-        |  def fB(n: Nat): Nat = {
+        |  def fB(n: BigUInt): BigUInt = {
         |    n match {
-        |      case Nat.Zero => 0
-        |      case Nat.Succ(p) => fC(p)
+        |      case BigUInt.Zero => 0
+        |      case BigUInt.Succ(p) => fC(p)
         |    }
         |  }
-        |  def fC(n: Nat): Nat = { fA(n) }
+        |  def fC(n: BigUInt): BigUInt = { fA(n) }
         |}
       """.stripMargin,
       Some("K020"),
@@ -209,10 +209,10 @@ class AdversarialSoundnessSuite extends FunSuite {
     assertRejected(
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |mutual {
-        |  def swapF(x: Nat, y: Nat): Nat = { swapG(y, x) }
-        |  def swapG(x: Nat, y: Nat): Nat = { swapF(y, x) }
+        |  def swapF(x: BigUInt, y: BigUInt): BigUInt = { swapG(y, x) }
+        |  def swapG(x: BigUInt, y: BigUInt): BigUInt = { swapF(y, x) }
         |}
       """.stripMargin,
       Some("K020"),
@@ -223,9 +223,9 @@ class AdversarialSoundnessSuite extends FunSuite {
     assertRejected(
       """
         |import Prelude.*
-        |import Nat.*
-        |def applyNat(fn: Nat => Nat, x: Nat): Nat = { fn(x) }
-        |def sneakyHoLoop(n: Nat): Nat = { applyNat(sneakyHoLoop, n) }
+        |import BigUInt.*
+        |def applyBigUInt(fn: BigUInt => BigUInt, x: BigUInt): BigUInt = { fn(x) }
+        |def sneakyHoLoop(n: BigUInt): BigUInt = { applyBigUInt(sneakyHoLoop, n) }
       """.stripMargin,
       Some("K020"),
       "unapplied-ho-recursion"
@@ -235,12 +235,12 @@ class AdversarialSoundnessSuite extends FunSuite {
     assertRejected(
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import WellFounded.*
-        |def badMeasureInc(n: Nat): Nat = {
+        |def badMeasureInc(n: BigUInt): BigUInt = {
         |  n match {
-        |    case Nat.Zero => 0
-        |    case Nat.Succ(p) => badMeasureInc(Nat.Succ(Nat.Succ(p)))
+        |    case BigUInt.Zero => 0
+        |    case BigUInt.Succ(p) => badMeasureInc(BigUInt.Succ(BigUInt.Succ(p)))
         |  }
         |} termination_by { n }
       """.stripMargin,
@@ -249,35 +249,35 @@ class AdversarialSoundnessSuite extends FunSuite {
     )
   }
 
-  test("kernel proof irrelevance never conflates Eq.Refl[Nat, 0] with Eq.Refl[Nat, 1]") {
-    val env = checkOkAxiomFree("import Prelude.*\nimport Nat.*").kernelEnv
-    val refl0 = Term.apps(Term.Ctor("Eq", "Refl"), List(Term.Ind("Nat"), Term.Ctor("Nat", "Zero")))
+  test("kernel proof irrelevance never conflates Eq.Refl[BigUInt, 0] with Eq.Refl[BigUInt, 1]") {
+    val env = checkOkAxiomFree("import Prelude.*\nimport BigUInt.*").kernelEnv
+    val refl0 = Term.apps(Term.Ctor("Eq", "Refl"), List(Term.Ind("BigUInt"), Term.Ctor("BigUInt", "Zero")))
     val refl1 = Term.apps(
       Term.Ctor("Eq", "Refl"),
-      List(Term.Ind("Nat"), Term.App(Term.Ctor("Nat", "Succ"), Term.Ctor("Nat", "Zero")))
+      List(Term.Ind("BigUInt"), Term.App(Term.Ctor("BigUInt", "Succ"), Term.Ctor("BigUInt", "Zero")))
     )
     val v0 = NbE.evaluate(env, Nil, refl0)
     val v1 = NbE.evaluate(env, Nil, refl1)
-    assert(!NbE.areConvertible(env, 0, v0, v1), "Eq.Refl[Nat, 0] must NOT be convertible to Eq.Refl[Nat, 1]")
+    assert(!NbE.areConvertible(env, 0, v0, v1), "Eq.Refl[BigUInt, 0] must NOT be convertible to Eq.Refl[BigUInt, 1]")
   }
 
   // =========================================================================
   // 2. `omega` Adversarial Soundness & Edge Cases
   // =========================================================================
 
-  test("omega rejects false arithmetic/inequality claims (including truncated Nat subtraction!)") {
+  test("omega rejects false arithmetic/inequality claims (including truncated BigUInt subtraction!)") {
     val falseProperties = List(
-      "omega-reverse-le" -> "property t(a: Nat, b: Nat, h: Le(a, b)): Le(b, a) = by { omega }",
-      "omega-le-to-lt" -> "property t(a: Nat, b: Nat, h: Le(a, b)): Lt(a, b) = by { omega }",
-      "omega-slack-drop" -> "property t(a: Nat, b: Nat, h: Le(a, b + 1)): Le(a, b) = by { omega }",
-      "omega-neq0-to-ge2" -> "property t(a: Nat, h: a !== 0): Le(2, a) = by { omega }",
-      "omega-sum-eq-split" -> "property t(a: Nat, b: Nat, c: Nat, d: Nat, h: a + b === c + d): a === c = by { omega }",
-      "omega-truncated-sub" -> "property t(a: Nat, b: Nat): (a - b) + b === a = by { omega }",
-      "omega-consistent-to-false" -> "property t(a: Nat, b: Nat, h: Le(a, b)): False = by { omega }"
+      "omega-reverse-le" -> "property t(a: BigUInt, b: BigUInt, h: Le(a, b)): Le(b, a) = by { omega }",
+      "omega-le-to-lt" -> "property t(a: BigUInt, b: BigUInt, h: Le(a, b)): Lt(a, b) = by { omega }",
+      "omega-slack-drop" -> "property t(a: BigUInt, b: BigUInt, h: Le(a, b + 1)): Le(a, b) = by { omega }",
+      "omega-neq0-to-ge2" -> "property t(a: BigUInt, h: a !== 0): Le(2, a) = by { omega }",
+      "omega-sum-eq-split" -> "property t(a: BigUInt, b: BigUInt, c: BigUInt, d: BigUInt, h: a + b === c + d): a === c = by { omega }",
+      "omega-truncated-sub" -> "property t(a: BigUInt, b: BigUInt): (a - b) + b === a = by { omega }",
+      "omega-consistent-to-false" -> "property t(a: BigUInt, b: BigUInt, h: Le(a, b)): False = by { omega }"
     )
     for ((label, thm) <- falseProperties) {
       assertRejected(
-        s"import Prelude.*\nimport Nat.*\nimport WellFounded.*\n$thm",
+        s"import Prelude.*\nimport BigUInt.*\nimport WellFounded.*\n$thm",
         None,
         label
       )
@@ -288,29 +288,29 @@ class AdversarialSoundnessSuite extends FunSuite {
     val validEdgeCases =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import WellFounded.*
         |
-        |property opaqueSubChain(a: Nat, b: Nat, c: Nat, d: Nat, h1: Le(a - b, c), h2: Le(c, d)):
+        |property opaqueSubChain(a: BigUInt, b: BigUInt, c: BigUInt, d: BigUInt, h1: Le(a - b, c), h2: Le(c, d)):
         |  Le(a - b, d) = by {
         |  omega
         |}
         |
-        |property nonlinearAtomChain(a: Nat, b: Nat, c: Nat, d: Nat, h1: Le(a * b, c), h2: Le(c, d)):
+        |property nonlinearAtomChain(a: BigUInt, b: BigUInt, c: BigUInt, d: BigUInt, h1: Le(a * b, c), h2: Le(c, d)):
         |  Le(a * b, d) = by {
         |  omega
         |}
         |
-        |property zeroMulBound(a: Nat, b: Nat): Le(0 * a, b) = by {
+        |property zeroMulBound(a: BigUInt, b: BigUInt): Le(0 * a, b) = by {
         |  omega
         |}
         |
-        |property nestedAndHyps(a: Nat, b: Nat, c: Nat, d: Nat, h: Le(a, b) /\ (Le(b, c) /\ Lt(c, d))):
+        |property nestedAndHyps(a: BigUInt, b: BigUInt, c: BigUInt, d: BigUInt, h: Le(a, b) /\ (Le(b, c) /\ Lt(c, d))):
         |  Lt(a, d) = by {
         |  omega
         |}
         |
-        |property shadowedHypOmega(a: Nat, b: Nat, c: Nat, hEq: a === b, h: Le(a + 1, c)):
+        |property shadowedHypOmega(a: BigUInt, b: BigUInt, c: BigUInt, hEq: a === b, h: Le(a + 1, c)):
         |  Le(b, c) = by {
         |  rewrite(hEq) in h
         |  omega
@@ -328,8 +328,8 @@ class AdversarialSoundnessSuite extends FunSuite {
     assertRejected(
       """
         |import Prelude.*
-        |import Nat.*
-        |property fakeInj(f: Nat => Nat, a: Nat, b: Nat, h: f(a) === f(b)): a === b = by { cc }
+        |import BigUInt.*
+        |property fakeInj(f: BigUInt => BigUInt, a: BigUInt, b: BigUInt, h: f(a) === f(b)): a === b = by { cc }
       """.stripMargin,
       Some("T075"),
       "cc-non-injective-fn"
@@ -339,8 +339,8 @@ class AdversarialSoundnessSuite extends FunSuite {
     assertRejected(
       """
         |import Prelude.*
-        |import Nat.*
-        |property unrelated(a: Nat, b: Nat, c: Nat, d: Nat, h1: a === b, h2: c === d): a === c = by { cc }
+        |import BigUInt.*
+        |property unrelated(a: BigUInt, b: BigUInt, c: BigUInt, d: BigUInt, h1: a === b, h2: c === d): a === c = by { cc }
       """.stripMargin,
       Some("T075"),
       "cc-unrelated"
@@ -350,18 +350,18 @@ class AdversarialSoundnessSuite extends FunSuite {
     val trickyValid =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |import Vec.*
         |
-        |property ccCycle(a: Nat, b: Nat, c: Nat, h1: a === b, h2: b === c, h3: c === a): c === b = by {
+        |property ccCycle(a: BigUInt, b: BigUInt, c: BigUInt, h1: a === b, h2: b === c, h3: c === a): c === b = by {
         |  cc
         |}
         |
         |property ccWithDependentVecInScope(
-        |  n: Nat,
-        |  v1: Vec[Nat](n),
-        |  v2: Vec[Nat](n),
-        |  f: Vec[Nat](n) => Nat,
+        |  n: BigUInt,
+        |  v1: Vec[BigUInt](n),
+        |  v2: Vec[BigUInt](n),
+        |  f: Vec[BigUInt](n) => BigUInt,
         |  h: v1 === v2
         |): f(v1) === f(v2) = by {
         |  cc
@@ -396,8 +396,8 @@ class AdversarialSoundnessSuite extends FunSuite {
     assertRejected(
       """
         |import Prelude.*
-        |import Nat.*
-        |property noHang(a: Nat, b: Nat): a === b = by {
+        |import BigUInt.*
+        |property noHang(a: BigUInt, b: BigUInt): a === b = by {
         |  repeat { try { refl } }
         |}
       """.stripMargin,
@@ -435,8 +435,8 @@ class AdversarialSoundnessSuite extends FunSuite {
     assertRejected(
       """
         |import Prelude.*
-        |import Nat.*
-        |property badRewriteIn(a: Nat, b: Nat, hEq: a === b): a === a = by {
+        |import BigUInt.*
+        |property badRewriteIn(a: BigUInt, b: BigUInt, hEq: a === b): a === a = by {
         |  rewrite(hEq) in missingHyp
         |  refl
         |}
@@ -454,7 +454,7 @@ class AdversarialSoundnessSuite extends FunSuite {
     val trickyExtract =
       """
         |import Prelude.*
-        |import Nat.*
+        |import BigUInt.*
         |
         |enum EmptyData: Type {
         |}
@@ -465,27 +465,27 @@ class AdversarialSoundnessSuite extends FunSuite {
         |}
         |
         |mutual {
-        |  def mod3Zero(n: Nat): Bool = {
+        |  def mod3Zero(n: BigUInt): Bool = {
         |    n match {
-        |      case Nat.Zero => true
-        |      case Nat.Succ(p) => mod3Two(p)
+        |      case BigUInt.Zero => true
+        |      case BigUInt.Succ(p) => mod3Two(p)
         |    }
         |  }
-        |  def mod3One(n: Nat): Bool = {
+        |  def mod3One(n: BigUInt): Bool = {
         |    n match {
-        |      case Nat.Zero => false
-        |      case Nat.Succ(p) => mod3Zero(p)
+        |      case BigUInt.Zero => false
+        |      case BigUInt.Succ(p) => mod3Zero(p)
         |    }
         |  }
-        |  def mod3Two(n: Nat): Bool = {
+        |  def mod3Two(n: BigUInt): Bool = {
         |    n match {
-        |      case Nat.Zero => false
-        |      case Nat.Succ(p) => mod3One(p)
+        |      case BigUInt.Zero => false
+        |      case BigUInt.Succ(p) => mod3One(p)
         |    }
         |  }
         |}
         |
-        |def trickyKeywords(typeArg: Nat, data: Nat, where: Nat, mod: Nat, fun: Nat, rec: Nat, end: Nat): Nat = {
+        |def trickyKeywords(typeArg: BigUInt, data: BigUInt, where: BigUInt, mod: BigUInt, fun: BigUInt, rec: BigUInt, end: BigUInt): BigUInt = {
         |  add(add(typeArg, data), add(add(where, mod), add(fun, add(rec, end))))
         |}
       """.stripMargin
@@ -504,7 +504,7 @@ class AdversarialSoundnessSuite extends FunSuite {
     assert(scalaCode.contains("def mod3Zero") && scalaCode.contains("def mod3Two"))
     assert(tsCode.contains("export function mod3Zero"))
     assert(jsCode.contains("export function mod3Zero"))
-    assert(hsCode.contains("data EmptyData") && hsCode.contains("mod3Zero :: Nat -> Bool"))
+    assert(hsCode.contains("data EmptyData") && hsCode.contains("mod3Zero :: BigUInt -> Bool"))
     assert(hsCode.contains("trickyKeywords typeArg data_ where_ mod fun rec_ end ="))
     assert(mlCode.contains("type emptyData = |"))
     assert(mlCode.contains("let rec mod3Zero (n : nat) : bool ="))

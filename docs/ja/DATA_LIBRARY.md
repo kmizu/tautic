@@ -94,7 +94,7 @@ def report(own names: String, own prices: List[BigInt]): String = {
 | 型 | 読み込むモジュール | メソッド |
 |---|---|---|
 | `List` | `Sequence` | `size`、`isEmpty`、`nonEmpty`、`first`、`last`、`get`、`take`、`drop`、`takeWhile`、`dropWhile`、`find`、`indexWhere`、`any`、`all`、`count`、`flatMap`、`filterMap`、`foldLeft`、`foldResult`、`traverse`、`zip`、`unzip`、`indexed`、`partition`、`chunks`。`BigInt` のリストには `sum`、`max`、`min` もある。 |
-| `List` | `List` | `map`、`filter`、`reverse`、`append`、`length`。`length` の結果は `Nat`。 |
+| `List` | `List` | `map`、`filter`、`reverse`、`append`、`length`。`length` の結果は `BigUInt`。 |
 | `List` | `Ordering` | 要素ごとに `BigInt` を返す関数で並べる `sortBy(key)`、比べる関数で並べる `sortWith((a, b) => ...)`、`BigInt` を並べる `sorted` |
 | `List` | `String`、`Aggregate` | 文字列をつなぐ `join(separator)`、要素ごとに文字列を返す関数で分ける `groupBy(key)`、同じ関数で重複を除く `distinctBy(key)` |
 | `String` | `String` | `split`、`lines`、`words`、`chars`、`endsWith`、`stripPrefix`、`stripSuffix`、`splitOnce`、`count`、`parseBigInt`、`parseExactBigInt`、`padLeft`、`padRight`、`repeat` |

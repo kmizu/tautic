@@ -344,7 +344,7 @@ object Termination {
 
   /**
    * True if `fieldType` is `Ind(name)(...)` or `Pi(..., Ind(name)(...))` with `name` in `names`
-   * (supporting both direct recursive fields like `Succ(pred: Nat)` and higher-order fields like `Lim(f: Nat => Ord)` or `Acc.Intro`).
+   * (supporting both direct recursive fields like `Succ(pred: BigUInt)` and higher-order fields like `Lim(f: BigUInt => Ord)` or `Acc.Intro`).
    */
   private def isRecursiveFieldType(fieldType: Term, names: Set[String]): Boolean = fieldType match {
     case Term.Pi(_, _, codomain) => isRecursiveFieldType(codomain, names)

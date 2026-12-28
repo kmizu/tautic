@@ -1,6 +1,6 @@
 object VerifiedContracts {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import WellFounded.*
   import Int.*
   import Map.*
@@ -10,26 +10,26 @@ object VerifiedContracts {
   // =========================================================================
 
   // Automatic postcondition verification (0 tactics, 0 axioms, 0-byte runtime erasure!)
-  def clamp(x: Nat, cap: Nat): Nat
+  def clamp(x: BigUInt, cap: BigUInt): BigUInt
     ensures (res => Le(res, cap)) = {
     if (x <= cap) { x } else { cap }
   }
 
-  def maxBounded(a: Nat, b: Nat): Nat
+  def maxBounded(a: BigUInt, b: BigUInt): BigUInt
     ensures (res => Le(a, res))
     ensures (res => Le(b, res)) = {
     if (a <= b) { b } else { a }
   }
 
   // Function with a `requires` precondition (erased to 0 bytes at code extraction!)
-  def addBonus(score: Nat, bonus: Nat): Nat
+  def addBonus(score: BigUInt, bonus: BigUInt): BigUInt
     requires (Le(1, bonus))
     ensures (res => Lt(score, res)) = {
     score + bonus
   }
 
   // Automatic call-site precondition discharge + inline `assert`!
-  def applyDoubleBonus(score: Nat, bonus: Nat): Nat
+  def applyDoubleBonus(score: BigUInt, bonus: BigUInt): BigUInt
     requires (Le(1, bonus))
     ensures (res => Lt(score, res)) = {
     assert(Le(1, bonus + 1))
@@ -40,11 +40,11 @@ object VerifiedContracts {
   // 2. Refinement Types `{ x: T | P(x) }` + `refine(...)`
   // =========================================================================
 
-  def makePositive(n: Nat): { x: Nat | Lt(0, x) } = {
+  def makePositive(n: BigUInt): { x: BigUInt | Lt(0, x) } = {
     refine(n + 1)
   }
 
-  def boundedValue(x: Nat, cap: Nat): { y: Nat | Le(y, cap) } = {
+  def boundedValue(x: BigUInt, cap: BigUInt): { y: BigUInt | Le(y, cap) } = {
     if (x <= cap) {
       refine(x)
     } else {
@@ -56,28 +56,28 @@ object VerifiedContracts {
   // 3. Verified Key-Value Ledger (`stdlib/Map.taut`) + Signed Delta (`stdlib/Int.taut`)
   // =========================================================================
 
-  def setAccount(ledger: Map[Nat], accountId: Nat, balance: Nat): Map[Nat]
-    ensures (updated => mapGet[Nat](updated, accountId) === Option.Some[Nat](balance)) = {
-    mapPut[Nat](ledger, accountId, balance)
+  def setAccount(ledger: Map[BigUInt], accountId: BigUInt, balance: BigUInt): Map[BigUInt]
+    ensures (updated => mapGet[BigUInt](updated, accountId) === Option.Some[BigUInt](balance)) = {
+    mapPut[BigUInt](ledger, accountId, balance)
   }
 
-  def closeAccount(ledger: Map[Nat], accountId: Nat): Map[Nat]
-    ensures (updated => mapGet[Nat](updated, accountId) === Option.None[Nat]) = {
-    mapRemove[Nat](ledger, accountId)
+  def closeAccount(ledger: Map[BigUInt], accountId: BigUInt): Map[BigUInt]
+    ensures (updated => mapGet[BigUInt](updated, accountId) === Option.None[BigUInt]) = {
+    mapRemove[BigUInt](ledger, accountId)
   }
 
-  def netDelta(deposit: Nat, withdrawal: Nat): Int = {
-    intSub(intFromNat(deposit), intFromNat(withdrawal))
+  def netDelta(deposit: BigUInt, withdrawal: BigUInt): Int = {
+    intSub(intFromBigUInt(deposit), intFromBigUInt(withdrawal))
   }
 
-  property balancedDeltaIsZero(amount: Nat): netDelta(amount, amount) === intZero = {
-    intSubSelf(intFromNat(amount))
+  property balancedDeltaIsZero(amount: BigUInt): netDelta(amount, amount) === intZero = {
+    intSubSelf(intFromBigUInt(amount))
   }
 
   #eval clamp(25, 10)
   #eval applyDoubleBonus(100, 5)
   #eval netDelta(10, 15)
-  #eval mapGet[Nat](setAccount(mapEmpty[Nat], 7, 500), 7)
+  #eval mapGet[BigUInt](setAccount(mapEmpty[BigUInt], 7, 500), 7)
   #axioms clamp_ensures
   #axioms applyDoubleBonus_ensures
   #axioms setAccount_ensures

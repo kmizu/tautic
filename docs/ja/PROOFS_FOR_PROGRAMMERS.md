@@ -57,15 +57,15 @@ property andCommWithTactics(left: Prop, right: Prop, both: left and right): righ
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
 // 通常の再帰関数として直接書いた版（タクティク不使用）
-def addZeroRightAsFunction(value: Nat): value + 0 === value = {
-  value match returning (n: Nat) => n + 0 === n {
-    case Nat.Zero => Eq.Refl[Nat, 0]
-    case Nat.Succ(pred) =>
-      congrArg[Nat, Nat](
-        (k: Nat) => Nat.Succ(k),
+def addZeroRightAsFunction(value: BigUInt): value + 0 === value = {
+  value match returning (n: BigUInt) => n + 0 === n {
+    case BigUInt.Zero => Eq.Refl[BigUInt, 0]
+    case BigUInt.Succ(pred) =>
+      congrArg[BigUInt, BigUInt](
+        (k: BigUInt) => BigUInt.Succ(k),
         pred + 0,
         pred,
         addZeroRightAsFunction(pred)
@@ -74,7 +74,7 @@ def addZeroRightAsFunction(value: Nat): value + 0 === value = {
 }
 
 // 同じ再帰関数を by { ... } タクティクで書いた版
-property addZeroRightWithTactics(value: Nat): value + 0 === value = by {
+property addZeroRightWithTactics(value: BigUInt): value + 0 === value = by {
   induction(value) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -85,7 +85,7 @@ property addZeroRightWithTactics(value: Nat): value + 0 === value = by {
 }
 ```
 
-直接 `def` で書くと、依存パターンマッチの戻り値型注釈（`returning (n: Nat) => n + 0 === n`）や `congrArg` による等式変換を毎回手で書く必要があり煩雑です。`by { induction(value) { ... } }` は、まさにその再帰関数と `match` と等式変換コードを裏側で自動組み立てしてくれます。
+直接 `def` で書くと、依存パターンマッチの戻り値型注釈（`returning (n: BigUInt) => n + 0 === n`）や `congrArg` による等式変換を毎回手で書く必要があり煩雑です。`by { induction(value) { ... } }` は、まさにその再帰関数と `match` と等式変換コードを裏側で自動組み立てしてくれます。
 
 なお、タクティクが生成した関数本体は**無条件に信用されず**、最後に信頼カーネル（`tautic.kernel`）が通常の関数とまったく同じ型検査・停止性検査・網羅性検査を最初からやり直します。
 
@@ -121,7 +121,7 @@ property addZeroRightWithTactics(value: Nat): value + 0 === value = by {
 
 ### 3.1 ユニットテストでは網羅できない仕様を全入力で保証する
 
-たとえば挿入ソート `insertionSort(items: List[Nat])` をテストする場合、通常のテストコードでは `[3, 1, 2]` や `[]` といった有限個のサンプルしか確認できません。
+たとえば挿入ソート `insertionSort(items: List[BigUInt])` をテストする場合、通常のテストコードでは `[3, 1, 2]` や `[]` といった有限個のサンプルしか確認できません。
 
 `stdlib/Sorting.taut` では、以下の 2 つを**すべてのリスト `items`** に対して証明しています。
 
@@ -130,17 +130,17 @@ property addZeroRightWithTactics(value: Nat): value + 0 === value = by {
 
 ### 3.2 実務アルゴリズムの停止性チェックを通す（`termination_by`）
 
-構造的再帰だけでは書けないアルゴリズム（クイックソート、ユークリッドの互除法 `gcd`、除算 `divNat` 等）を全関数として書くとき、コンパイラは「再帰呼び出しごとに測度が真に小さくなっていること」の証拠を求めます。
+構造的再帰だけでは書けないアルゴリズム（クイックソート、ユークリッドの互除法 `gcd`、除算 `divBigUInt` 等）を全関数として書くとき、コンパイラは「再帰呼び出しごとに測度が真に小さくなっていること」の証拠を求めます。
 
 たとえば `stdlib/WellFounded.taut` の `quickSort` では、
 
 - 「`filter(pred, rest)` の長さは `rest` の長さ以下である」という性質 `lengthFilterLe`（タクティクで証明）
 
-を用意しておくことで、`quickSort` 本体に `fuel: Nat` を一切書かずに停止性をコンパイラへ証明できます。つまり**タクティクで書いた補助性質が、そのまま普通の関数定義の型検査を通す部品になる**という関係にあります。
+を用意しておくことで、`quickSort` 本体に `fuel: BigUInt` を一切書かずに停止性をコンパイラへ証明できます。つまり**タクティクで書いた補助性質が、そのまま普通の関数定義の型検査を通す部品になる**という関係にあります。
 
 ### 3.3 `Option` や実行時例外を型で排除する
 
-`stdlib/Vec.taut` の `vecHead` は、長さが `Nat.Succ(n)`（1 以上）であることを型に持つため、空ベクタ `Vec.Nil` の分岐が到達不能であることがコンパイル時に証明されます。呼び出し側で `Option` を剥がしたり、実行時例外を想定したりする必要がなくなります。
+`stdlib/Vec.taut` の `vecHead` は、長さが `BigUInt.Succ(n)`（1 以上）であることを型に持つため、空ベクタ `Vec.Nil` の分岐が到達不能であることがコンパイル時に証明されます。呼び出し側で `Option` を剥がしたり、実行時例外を想定したりする必要がなくなります。
 
 ### 3.4 実行時オーバーヘッド 0 の本番コード抽出（`Subset` と `Prop` 消去）
 
@@ -148,8 +148,8 @@ property addZeroRightWithTactics(value: Nat): value + 0 === value = by {
 
 ```scala
 // Tautic 側（仕様の証明を型に含める）
-def sortVerified(items: List[Nat]):
-  Subset[List[Nat], (output: List[Nat]) => IsSortedPermutation(items, output)]
+def sortVerified(items: List[BigUInt]):
+  Subset[List[BigUInt], (output: List[BigUInt]) => IsSortedPermutation(items, output)]
 ```
 
 しかし Scala 3 / TypeScript / JavaScript / Haskell / OCaml へ抽出すると、`Prop` に属する証明項と性質は**すべて 0 バイトに消去**され、実行時コードには純粋なアルゴリズムだけが残ります。
@@ -160,8 +160,8 @@ enum Subset[Domain] {
   case Mk(value: Domain)
 }
 
-def sortVerified(items: List[Nat]): Subset[List[Nat]] = {
-  Subset.Mk[List[Nat]](insertionSort(items))
+def sortVerified(items: List[BigUInt]): Subset[List[BigUInt]] = {
+  Subset.Mk[List[BigUInt]](insertionSort(items))
 }
 ```
 
@@ -176,7 +176,7 @@ def sortVerified(items: List[Nat]): Subset[List[Nat]] = {
 | 書き方 | 向いているコード | 停止性保証 | 性質からの参照 | 抽出 |
 |---|---|---|---|---|
 | 通常の `def`（構造的再帰 / `mutual`） | データ構造操作・ビジネスロジックの中核 | あり（自動検査） | 可能 | 通常の関数 |
-| `def ... termination_by { ... }` | `divNat`・`gcd`・`quickSort` 等のアルゴリズム | あり（`Acc` で検証・抽出時消去） | 可能 | 通常の関数（`Acc` 消去） |
+| `def ... termination_by { ... }` | `divBigUInt`・`gcd`・`quickSort` 等のアルゴリズム | あり（`Acc` で検証・抽出時消去） | 可能 | 通常の関数（`Acc` 消去） |
 | `partial def` | 停止性が未知・無界な処理、アプリ境界の処理 | なし（型・網羅性のみ検査） | 不可（`K031` で隔離） | 通常の関数（マニフェストに明記） |
 
 まずはコアとなるアルゴリズムやデータ構造だけを通常の `def`（または `termination_by`）で書いて必要な性質を証明し、周辺の入出力や無界ループは `partial def` や抽出先の Scala 3 / TypeScript 側に置くのが現実的な設計です。
@@ -188,22 +188,22 @@ def sortVerified(items: List[Nat]): Subset[List[Nat]] = {
 `by { ... }` タクティクスクリプトを使わず、通常の関数型プログラムの式だけで簡潔に証明を書くこともできます。Tautic には公理 0・カーネル変更 0 の 5 つの支援機能があります（以下はすべて `examples/TacticFreeProofs.taut` で検証済みの実コードです）。
 
 - **`refl` 式**: 期待される等式型 `a === b` から自動で `Eq.Refl[A, a]` を推論します。
-- **`sym(eq)` / `trans(eq1, eq2)` / `cong(fn, eq)`**: 型引数をすべて省略できる等式コンビネータ（`cong` は `Nat.Succ` のようなコンストラクタや、型注釈なしラムダ `k => h + k` もそのまま渡せます）。
+- **`sym(eq)` / `trans(eq1, eq2)` / `cong(fn, eq)`**: 型引数をすべて省略できる等式コンビネータ（`cong` は `BigUInt.Succ` のようなコンストラクタや、型注釈なしラムダ `k => h + k` もそのまま渡せます）。
 - **式ベースの `calc`**: `=== rhs using 式` で通常の式を根拠に渡せ、計算だけで一致する段は `using` を省略して自動 `refl` にできます。
 - **条件を覚える `if`（Flow-Sensitive `if`）**: `Prop` を返す `if (cond) { ... } else { ... }` では、then 節に `cond === true`、else 節に `cond === false` が自動で仮定に入ります。
 - **1 語の自動証明式 `prove`**: タクティクブロックを開かずに、`refl` / `arith` / `omega` / `cc` / `tauto` / `simp(*)` / `decide` / `auto` を順に試して公理 0 の証明項を生成します。
 
 ```scala
 // 帰納法を 4 行で書く — タクティク 0 個！
-property addZeroRightDirect(n: Nat): n + 0 === n = {
+property addZeroRightDirect(n: BigUInt): n + 0 === n = {
   n match {
-    case Nat.Zero       => refl
-    case Nat.Succ(pred) => cong(Nat.Succ, addZeroRightDirect(pred))
+    case BigUInt.Zero       => refl
+    case BigUInt.Succ(pred) => cong(BigUInt.Succ, addZeroRightDirect(pred))
   }
 }
 
 // 式ベースの `calc` を使ったリスト帰納法
-property totalOfAppend(xs: List[Nat], ys: List[Nat]):
+property totalOfAppend(xs: List[BigUInt], ys: List[BigUInt]):
   total(xs ++ ys) === total(xs) + total(ys) = {
   xs match {
     case []     => refl
@@ -216,11 +216,11 @@ property totalOfAppend(xs: List[Nat], ys: List[Nat]):
 }
 
 // 条件を覚える `if` + `prove` — 1 行で完了！
-property clampStaysBelowCap(x: Nat, cap: Nat): Le(clamp(x, cap), cap) = {
+property clampStaysBelowCap(x: BigUInt, cap: BigUInt): Le(clamp(x, cap), cap) = {
   if (x <= cap) { prove } else { prove }
 }
 
 // 算術・不等式・命題論理は `= prove` の 1 語だけ
-property squareSum(a: Nat, b: Nat): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = prove
-property linearWindow(x: Nat, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = prove
+property squareSum(a: BigUInt, b: BigUInt): (a + b) * (a + b) === a * a + 2 * (a * b) + b * b = prove
+property linearWindow(x: BigUInt, lo: Le(10, x), hi: Le(x, 20)): Le(x, 25) = prove
 ```

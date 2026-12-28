@@ -37,7 +37,6 @@ private[backend] final class PureCode(defs: Map[String, OwnedDef], isWord: Extra
   /** A value that is always a word, such as a `Bool`. */
   def word(c: Code): Boolean = remember(words, c)(c match {
     case Code.Use(v, _) => isWord(v.ty)
-    case Code.Construct("Nat", _, args) => args.forall(a => word(a._1))
     case Code.Construct(_, _, Nil) => true
     case Code.Integer(op, args) => op.returnsBool && args.forall(a => number(a._1))
     case Code.Text(StrPrimOp.Eq | StrPrimOp.Contains | StrPrimOp.StartsWith | StrPrimOp.IsZ, args) => args.forall(a => borrowed(a._1))
@@ -103,6 +102,6 @@ private[backend] object PureCode {
   private def size(c: Code, limit: Int): Int =
     if (limit <= 0) 0 else LastUse.children(c).foldLeft(limit - 1)((left, d) => size(d, left))
   /** Functions of the runtime that only read their arguments and return a word. */
-  private val Runtime = Set("add", "mul", "sub", "beq", "ble", "blt", "natToBigInt", "bigIntToNat", "arraySize", "dictSize", "dictHas",
+  private val Runtime = Set("arraySize", "dictSize", "dictHas",
     "intDictSize", "intDictHas")
 }

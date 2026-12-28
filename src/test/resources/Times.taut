@@ -1,7 +1,7 @@
 object Times {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import String.*
   import Option.*
   import Calendar.*

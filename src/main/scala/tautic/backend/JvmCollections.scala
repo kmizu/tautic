@@ -38,14 +38,7 @@ private[backend] object JvmCollections {
     "arrayToList" -> { case (List(t), List(a)) => s"$a.foldRight[List[$t]](List.Nil[$t]())((x, rest) => List.Cons[$t](x, rest))" },
     "arrayEmpty" -> { case (List(t), _) => s"$Vector.empty[$t]" },
     "arrayFill" -> { case (_, List(count, value)) =>
-      s"""var size = 0
-         |    var rest = $count
-         |    var more = true
-         |    while (more) rest match {
-         |      case Nat.Succ(n) => size += 1; rest = n
-         |      case Nat.Zero => more = false
-         |    }
-         |    $Vector.fill(size)($value)""".stripMargin },
+      s"$Vector.fill(if ($count.isValidInt) $count.toInt else throw new java.lang.OutOfMemoryError(\"The array is too large\"))($value)" },
     "arraySize" -> { case (_, List(a)) => s"scala.BigInt($a.size)" },
     "arrayGet" -> { case (List(t), List(a, index)) => s"if (${within(a, index)}) ${some(t, s"$a($index.toInt)")} else Option.None[$t]()" },
     "arraySet" -> { case (_, List(a, index, value)) => s"if (${within(a, index)}) $a.updated($index.toInt, $value) else $a" },

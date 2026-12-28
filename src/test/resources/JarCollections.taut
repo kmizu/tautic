@@ -1,6 +1,6 @@
 object JarCollections {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import String.*
   import Array.*
@@ -14,10 +14,10 @@ object JarCollections {
     items match { case [] => "" case Pair.Mk(k, v) :: rest => bigIntToString(k) ++ "=" ++ bigIntToString(v) ++ ";" ++ showNumbers(rest) }
   }
   // Old versions stay in use, so this program does not follow the ownership rules.
-  def onNumbers(steps: Nat, x: BigInt, d: IntDict[BigInt], old: IntDict[BigInt]): String = {
+  def onNumbers(steps: BigUInt, x: BigInt, d: IntDict[BigInt], old: IntDict[BigInt]): String = {
     steps match {
-      case Nat.Zero => showNumbers(intDictToList(d)) ++ "|" ++ showNumbers(intDictToList(old))
-      case Nat.Succ(rest) => {
+      case BigUInt.Zero => showNumbers(intDictToList(d)) ++ "|" ++ showNumbers(intDictToList(old))
+      case BigUInt.Succ(rest) => {
         val kind = (x / 65536) % 5
         val small = (x / 1024) % 30 - 9
         val key = if (small % 4 == 0) small * 9223372036854775807z else small
@@ -30,8 +30,8 @@ object JarCollections {
     }
   }
   def showAll(xs: List[BigInt]): String = { strJoin(",", xs.map(bigIntToString)) }
-  def randoms(steps: Nat, x: BigInt, a: Array[BigInt]): Array[BigInt] = {
-    steps match { case Nat.Zero => a case Nat.Succ(rest) => randoms(rest, random(x), arrayPush(a, (x / 1024) % 50 - 20)) }
+  def randoms(steps: BigUInt, x: BigInt, a: Array[BigInt]): Array[BigInt] = {
+    steps match { case BigUInt.Zero => a case BigUInt.Succ(rest) => randoms(rest, random(x), arrayPush(a, (x / 1024) % 50 - 20)) }
   }
   def ends(a: Array[BigInt]): String = {
     strJoin(" ", [0z - 1, 0z, 59z, 60z, 18446744073709551616z].map((i: BigInt) => arrayGet(a, i) match {

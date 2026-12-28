@@ -72,9 +72,9 @@ Définissez des types de données avec `enum` et des fonctions avec `def`, dans 
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-def doubleValue(number: Nat): Nat = {
+def doubleValue(number: BigUInt): BigUInt = {
   number + number
 }
 
@@ -93,13 +93,13 @@ Tautic propose plusieurs styles de preuve selon la propriété.
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
 property twoPlusTwo: 2 + 2 === 4 = by {
   refl
 }
 
-property rearrange(first: Nat, second: Nat, third: Nat):
+property rearrange(first: BigUInt, second: BigUInt, third: BigUInt):
   (first + second) + (third + 0) === third + (second + first) = by {
   arith
 }
@@ -111,7 +111,7 @@ Utilisez `calc` lorsque vous voulez que chaque étape algébrique intermédiaire
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 import List.*
 
 property lengthThreeWay[Element](first: List[Element], second: List[Element], third: List[Element]):
@@ -128,9 +128,9 @@ property lengthThreeWay[Element](first: List[Element], second: List[Element], th
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-property addZeroRightDemo(value: Nat): value + 0 === value = by {
+property addZeroRightDemo(value: BigUInt): value + 0 === value = by {
   induction(value) {
     case Zero => { refl }
     case Succ(pred, ih) => {
@@ -147,9 +147,9 @@ Placez un trou nommé, comme `?todo`, là où une preuve est incomplète :
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
-property helpMe(left: Nat, right: Nat): left + right === right + left = by {
+property helpMe(left: BigUInt, right: BigUInt): left + right === right + left = by {
   ?todo
 }
 ```

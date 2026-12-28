@@ -6,7 +6,7 @@ import scala.collection.mutable
  * Emits clean, standalone OCaml (4.x / 5.x) code from an erased `ExtractedModule`.
  *
  * Design guarantees:
- * - Qualifies variant constructors as `TypeName_CtorName` (`Nat_Zero`, `List_Cons`, `Vec_Cons`, `Subset_Mk`)
+ * - Qualifies variant constructors as `TypeName_CtorName` (`BigUInt_Zero`, `List_Cons`, `Vec_Cons`, `Subset_Mk`)
  *   to avoid constructor ambiguity / shadowing across ADTs.
  * - Uses Tarjan strongly connected components (SCCs) on both `dataDecls` and `defDecls` to emit
  *   topologically ordered `type ... and ...` and `let` / `let rec ... and ...` blocks automatically

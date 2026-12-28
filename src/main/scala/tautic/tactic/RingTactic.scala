@@ -48,7 +48,7 @@ private[tactic] object RingTactic {
       Iterator.iterate(Option(term))(_.flatMap(unfold)).takeWhile(_.nonEmpty).flatten.flatMap(operation).nextOption().getOrElse {
         val known = found.indexWhere(same(_, term))
         if (known < 0) found += term
-        formula("RingAtom", ArithTactic.natLit(if (known < 0) found.size - 1 else known))
+        formula("RingAtom", ArithTactic.bigUIntLit(if (known < 0) found.size - 1 else known))
       }
 
     /** Replace the function that `term` calls by its body, or read a field of a record that is written out. */

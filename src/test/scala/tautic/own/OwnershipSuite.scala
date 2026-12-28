@@ -33,7 +33,7 @@ class OwnershipSuite extends FunSuite {
   test("a value has one owner and clone makes another") {
     rejects("def f(x: String): Two = { Two(x, x) }", "'x' is used after it was moved", 1, 34)
     accepts("def f(x: String): Two = { Two(x.clone, x) }")
-    accepts("def f(n: BigInt, b: Bool, k: Nat): List[Pair[BigInt, Pair[Bool, Nat]]] = { [Pair(n, Pair(b, k)), Pair(n, Pair(b, k))] }")
+    accepts("def f(n: BigInt, b: Bool, k: BigUInt): List[Pair[BigInt, Pair[Bool, BigUInt]]] = { [Pair(n, Pair(b, k)), Pair(n, Pair(b, k))] }")
     rejects("def f(xs: List[String]): Pair[List[String], List[String]] = { Pair(xs.map { x => x }, xs) }",
       "'xs' is used after it was moved", 1, 87)
   }
@@ -41,7 +41,7 @@ class OwnershipSuite extends FunSuite {
   test("reading does not move, and arguments that read come first") {
     accepts("def f(x: String): Pair[String, BigInt] = { Pair(x, strLen(x)) }")
     accepts("def f(x: String): Pair[String, String] = { Pair(x, x ++ x) }")
-    accepts("def f(xs: List[String]): Pair[List[String], Nat] = { Pair(xs, length(xs)) }")
+    accepts("def f(xs: List[String]): Pair[List[String], BigUInt] = { Pair(xs, length(xs)) }")
   }
 
   test("uses in properties and types do not count") {
@@ -95,9 +95,9 @@ class OwnershipSuite extends FunSuite {
     // The callee does not call `g` twice itself. It passes `g` to a function that does.
     rejects("def pass(g: String => String): String = { twice(g, \"x\") }\ndef f(p: String): String = { pass(x => p) }", gone, 2, 40)
     rejects(
-      """def rec(n: Nat, g: String => String): String = { n match {
-        |  case Nat.Zero => ""
-        |  case Nat.Succ(k) => g("s") ++ rec(k, g)
+      """def rec(n: BigUInt, g: String => String): String = { n match {
+        |  case BigUInt.Zero => ""
+        |  case BigUInt.Succ(k) => g("s") ++ rec(k, g)
         |} }
         |def f(p: String): String = { rec(3, x => p) }""", gone, 5, 42)
     rejects("def f(p: String): String = {\n  val g = (x: String) => p\n  g(\"a\") ++ g(\"b\")\n}", gone, 2, 26)
@@ -175,10 +175,10 @@ class OwnershipSuite extends FunSuite {
   test("a clone inside a kept function comes too late, and the advice says where it belongs") {
     def advice(source: String): List[Option[String]] = report(source).errors.map(_.hint)
     val hint = Some("Write 'val copy = s.clone' before the inner function that uses 's', and use 'copy' inside it")
-    assertEquals(advice("def f(s: String): Pair[Nat => String, String] = { Pair(n => s.clone, s) }"), List(hint))
-    accepts("def f(s: String): Pair[Nat => String, String] = { val copy = s.clone Pair(n => copy.clone, s) }")
-    assertEquals(advice("def f(s: String, ns: List[Nat]): List[Pair[Nat => String, Nat]] = { ns.map { n => Pair((m: Nat) => s.clone, n) } }"), List(hint))
-    accepts("def f(s: String, ns: List[Nat]): List[Pair[Nat => String, Nat]] = { ns.map { n => { val copy = s.clone Pair((m: Nat) => copy.clone, n) } } }")
+    assertEquals(advice("def f(s: String): Pair[BigUInt => String, String] = { Pair(n => s.clone, s) }"), List(hint))
+    accepts("def f(s: String): Pair[BigUInt => String, String] = { val copy = s.clone Pair(n => copy.clone, s) }")
+    assertEquals(advice("def f(s: String, ns: List[BigUInt]): List[Pair[BigUInt => String, BigUInt]] = { ns.map { n => Pair((m: BigUInt) => s.clone, n) } }"), List(hint))
+    accepts("def f(s: String, ns: List[BigUInt]): List[Pair[BigUInt => String, BigUInt]] = { ns.map { n => { val copy = s.clone Pair((m: BigUInt) => copy.clone, n) } } }")
   }
 
   test("a function inside a borrowed value can be called") {

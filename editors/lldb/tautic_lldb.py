@@ -176,7 +176,7 @@ class Reader:
         return found, False
 
     def natural(self, word):
-        """`Nat` is a number, or a chain of successors around one."""
+        """`BigUInt` is a number, or a chain of successors around one."""
         count = 0
         while not word & 1:
             kind, _, _ = self.head(word)
@@ -239,7 +239,7 @@ class Reader:
             return self.text(word)
         if name == "Bytes" and not word & 1 and self.head(word)[0] != CTOR:
             return self.raw(word, width)
-        if name == "Nat":
+        if name == "BigUInt":
             return str(self.natural(word))
         if name == "Unit":
             return "()"
@@ -329,7 +329,7 @@ class Children:
             read = reader(self.value)
             self.program = read.program
             name, args = split(kind)
-            if word == NONE or arrow(kind) or name in ("BigInt", "String", "Nat", "Unit", "Bool"):
+            if word == NONE or arrow(kind) or name in ("BigInt", "String", "BigUInt", "Unit", "Bool"):
                 pass
             elif not word & 1 and read.head(word)[0] == SHARED:
                 self.parts = [("value", args[0] if args else "?", word + 8)]

@@ -71,7 +71,7 @@ These points would break programs if they changed later, so they have to be sett
 - [x] A `case` that can never be reached was accepted without a warning.
 - [ ] Two sets of ownership rules exist: `own`, `borrow` and `once`, and the older annotations with `move` and `release`.
 - [ ] Several tactics have second names. Decide which ones stay.
-- [x] A number without a suffix became a `Nat` before the expected type arrived, as in `[1, 2].map { x => x + 1 }`.
+- [x] A number without a suffix became a `BigUInt` before the expected type arrived, as in `[1, 2].map { x => x + 1 }`.
 - [ ] Decide which parts are experimental, such as `foreign`, `machine` and the web library.
 - [x] A manifest could not say which version of Tautic it needs.
 
@@ -88,7 +88,7 @@ Still open for the maintainers are the date of 1.0, the length of the periods ab
 | `parseZ`, `zMod` | `parseBigInt`, `bigIntMod` |
 | `Math` functions ending in `Z` | The same names ending in `BigInt`, such as `absBigInt` |
 | `A and B and C` grouped to the right | It groups to the left. Write `A and (B and C)` for the old meaning |
-| `import Nat.{add}` brought in every name of `Nat` | Only `add`. Write `Nat.mul`, or list the other names |
+| `import BigUInt.{add}` brought in every name of `BigUInt` | Only `add`. Write `BigUInt.mul`, or list the other names |
 | An unknown annotation such as `@smip` was ignored | It is an error (`P095`) |
 | A list of parameters or a pattern could repeat a name | It is an error (`P096`) |
 | A name that both a package and the standard library declare was unclear (`E061`) | It means the one of the package. Write `List.length` for the library |

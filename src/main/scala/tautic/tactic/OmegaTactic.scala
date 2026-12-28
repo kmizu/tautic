@@ -8,15 +8,15 @@ import tautic.kernel.*
 import tautic.util.{Diagnostic, Span}
 
 /**
- * Sound, proof-producing linear `Nat` arithmetic & inequality decision procedure (`omega` / `lia`).
+ * Sound, proof-producing linear `BigUInt` arithmetic & inequality decision procedure (`omega` / `lia`).
  *
- * Handles `Le`, `Lt`, `ble`, `blt`, `beq`, `===`, `!==`, `Not`, `False`, `And`, `+`, `*`, `0`, `Nat.Succ`.
+ * Handles `Le`, `Lt`, `ble`, `blt`, `beq`, `===`, `!==`, `Not`, `False`, `And`, `+`, `*`, `0`, `BigUInt.Succ`.
  * Every proof step synthesizes an explicit, 100% axiom-free core `Term` checked from scratch
  * by `tautic.kernel.TypeChecker` (using decidability of `ble` for constructive contradiction refutation).
  */
 object OmegaTactic {
 
-  private val NatType: Term = Term.Ind("Nat")
+  private val BigUIntType: Term = Term.Ind("BigUInt")
   private val BoolType: Term = Term.Ind("Bool")
   private val TrueCtor: Term = Term.Ctor("Bool", "True")
   private val FalseCtor: Term = Term.Ctor("Bool", "False")
@@ -43,13 +43,13 @@ object OmegaTactic {
   }
 
   /**
-   * The tactic as it is written in a proof. It also tries `NatToInteger`, whose proofs are larger. The automatic
+   * The tactic as it is written in a proof. It also tries `BigUIntToInteger`, whose proofs are larger. The automatic
    * search does without it, because functions with `termination_by` compute with the proofs that it finds.
    */
   def solveWritten(env: ElabEnv, state: ProofState, span: Span): Either[Diagnostic, (ElabEnv, ProofState)] =
     solve(env, state, span).left.flatMap { failure =>
       val goal = state.openGoals.head
-      Option.when(NatToInteger.isAvailable(env.kernelEnv))(NatToInteger.solveGoal(env.kernelEnv, goal.localCtx, goal.targetType)).flatten
+      Option.when(BigUIntToInteger.isAvailable(env.kernelEnv))(BigUIntToInteger.solveGoal(env.kernelEnv, goal.localCtx, goal.targetType)).flatten
         .map(proof => (env, state.replaceHead(Nil, _ => proof, state.nextGoalId))).toRight(failure)
     }
 
@@ -65,7 +65,7 @@ object OmegaTactic {
     if (!ArithTactic.hasRequiredProperties(env.kernelEnv) && ZOmegaTactic.isAboutIntegers(env.kernelEnv, goal.localCtx, goal.targetType))
       return unproved
     if (!ArithTactic.hasRequiredProperties(env.kernelEnv)) {
-      return Left(Diagnostic(Diagnostic.Severity.Error, "T070", "'omega' requires Nat algebra rules (import Nat.*)", span))
+      return Left(Diagnostic(Diagnostic.Severity.Error, "T070", "'omega' requires BigUInt algebra rules (import BigUInt.*)", span))
     }
     val missing = RequiredProperties.filterNot(env.kernelEnv.contains)
     if (missing.nonEmpty) {
@@ -73,7 +73,7 @@ object OmegaTactic {
         Diagnostic(
           Diagnostic.Severity.Error,
           "T070",
-          s"'omega' requires Nat ordering rules (import Nat.*); missing: ${missing.mkString(", ")}",
+          s"'omega' requires BigUInt ordering rules (import BigUInt.*); missing: ${missing.mkString(", ")}",
           span
         )
       )
@@ -111,7 +111,7 @@ object OmegaTactic {
           Some(ArithAtom.ALt(args(0), args(1)))
         case Term.Ind("Eq") if args.length == 3 =>
           val eqTyNorm = NbE.normalize(kernelEnv, localCtx, args(0))
-          if (eqTyNorm == NatType) {
+          if (eqTyNorm == BigUIntType) {
             Some(ArithAtom.ANatEq(args(1), args(2)))
           } else if (eqTyNorm == BoolType) {
             classifyBoolEq(args(1), args(2), flipped = false)
@@ -140,11 +140,11 @@ object OmegaTactic {
     } else {
       // Recognize unfolded `ble(Succ(a), b)` -> `b match { case Zero => false; case Succ(p) => ble(a, p) }`!
       expr match {
-        case Term.Match("Nat", Nil, _, scrutinee, List(MatchBranch("Zero", Nil, FalseCtor), MatchBranch("Succ", List(_), succBody))) =>
+        case Term.Match("BigUInt", Nil, _, scrutinee, List(MatchBranch("Zero", Nil, FalseCtor), MatchBranch("Succ", List(_), succBody))) =>
           val (bh, bas) = Term.splitApps(succBody)
           if (isBleHead(bh) && bas.length == 2 && bas(1) == Term.Var(0) && !Term.freeVarOccurs(bas(0), 0)) {
             val a = Term.shift(bas(0), -1)
-            Some(ArithAtom.ABle(Term.App(Term.Ctor("Nat", "Succ"), a), scrutinee, expect, flipped))
+            Some(ArithAtom.ABle(Term.App(Term.Ctor("BigUInt", "Succ"), a), scrutinee, expect, flipped))
           } else None
         case _ => None
       }
@@ -217,7 +217,7 @@ object OmegaTactic {
     // 2. Try proving the target directly from the saturated linear system (check folded targetType first!)
     solver.proveProp(targetType).foreach(pf => break(Some(pf)))
 
-    // 3. Constructive proof-by-contradiction using decidability of `ble` on `Nat`!
+    // 3. Constructive proof-by-contradiction using decidability of `ble` on `BigUInt`!
     if (allowDecidableSplit) {
       extractBleDecisionTarget(kernelEnv, localCtx, targetType).foreach { case (lhs, rhs, wrapTrue, wrapFalseGoal) =>
         val cmpTerm = Term.apps(Term.Const("ble"), List(lhs, rhs))
@@ -272,7 +272,7 @@ object OmegaTactic {
         ))
 
       case ArithAtom.ALt(a, b) =>
-        val succA = Term.App(Term.Ctor("Nat", "Succ"), a)
+        val succA = Term.App(Term.Ctor("BigUInt", "Succ"), a)
         Some((
           succA,
           b,
@@ -312,7 +312,7 @@ object OmegaTactic {
         }
 
       case ArithAtom.ABlt(a, b, expectTrue, flipped) =>
-        val succA = Term.App(Term.Ctor("Nat", "Succ"), a)
+        val succA = Term.App(Term.Ctor("BigUInt", "Succ"), a)
         if (expectTrue) {
           Some((
             succA,
@@ -449,8 +449,8 @@ object OmegaTactic {
 
     private def transportLe(a1: Term, a2: Term, b1: Term, b2: Term, pf: Term): Option[Term] = {
       for {
-        eqA <- ArithTactic.proveNatEq(kernelEnv, localCtx, a1, a2)
-        eqB <- ArithTactic.proveNatEq(kernelEnv, localCtx, b1, b2)
+        eqA <- ArithTactic.proveBigUIntEq(kernelEnv, localCtx, a1, a2)
+        eqB <- ArithTactic.proveBigUIntEq(kernelEnv, localCtx, b1, b2)
       } yield Term.apps(Term.Const("leTransport"), List(a1, a2, b1, b2, eqA, eqB, pf))
     }
 
@@ -479,8 +479,8 @@ object OmegaTactic {
       if (fact.rhs.constVal == 0 && fact.rhs.monos.isEmpty && fact.lhs.constVal >= 1) {
         val predPoly = ArithTactic.Poly(fact.lhs.constVal - 1, fact.lhs.monos)
         val predTerm = ArithTactic.polyTerm(predPoly)
-        val succTerm = Term.App(Term.Ctor("Nat", "Succ"), predTerm)
-        transportLe(ArithTactic.polyTerm(fact.lhs), succTerm, ArithTactic.natLit(0), ArithTactic.natLit(0), fact.proof).foreach { pf =>
+        val succTerm = Term.App(Term.Ctor("BigUInt", "Succ"), predTerm)
+        transportLe(ArithTactic.polyTerm(fact.lhs), succTerm, ArithTactic.bigUIntLit(0), ArithTactic.bigUIntLit(0), fact.proof).foreach { pf =>
           contradictionProof = Some(Term.apps(Term.Const("leSuccZeroFalse"), List(predTerm, pf)))
         }
       }
@@ -508,8 +508,8 @@ object OmegaTactic {
     }
 
     private def recordLeRaw(lhsTerm: Term, rhsTerm: Term, rawProof: Term): Unit = {
-      val (pL, eqL) = ArithTactic.normalizeNat(kernelEnv, localCtx, lhsTerm)
-      val (pR, eqR) = ArithTactic.normalizeNat(kernelEnv, localCtx, rhsTerm)
+      val (pL, eqL) = ArithTactic.normalizeBigUInt(kernelEnv, localCtx, lhsTerm)
+      val (pR, eqR) = ArithTactic.normalizeBigUInt(kernelEnv, localCtx, rhsTerm)
       val canonPf = Term.apps(
         Term.Const("leTransport"),
         List(lhsTerm, ArithTactic.polyTerm(pL), rhsTerm, ArithTactic.polyTerm(pR), eqL, eqR, rawProof)
@@ -600,15 +600,15 @@ object OmegaTactic {
       val pf1Padded =
         if (pad1 == 0) Some(e1.proof)
         else {
-          val raw = Term.apps(Term.Const("leAddRight"), List(ArithTactic.polyTerm(l1), ArithTactic.polyTerm(r1), ArithTactic.natLit(pad1), e1.proof))
-          transportLe(ArithTactic.mkAdd(ArithTactic.polyTerm(l1), ArithTactic.natLit(pad1)), ArithTactic.polyTerm(p1L), ArithTactic.mkAdd(ArithTactic.polyTerm(r1), ArithTactic.natLit(pad1)), ArithTactic.polyTerm(p1R), raw)
+          val raw = Term.apps(Term.Const("leAddRight"), List(ArithTactic.polyTerm(l1), ArithTactic.polyTerm(r1), ArithTactic.bigUIntLit(pad1), e1.proof))
+          transportLe(ArithTactic.mkAdd(ArithTactic.polyTerm(l1), ArithTactic.bigUIntLit(pad1)), ArithTactic.polyTerm(p1L), ArithTactic.mkAdd(ArithTactic.polyTerm(r1), ArithTactic.bigUIntLit(pad1)), ArithTactic.polyTerm(p1R), raw)
         }
 
       val pf2Padded =
         if (pad2 == 0) Some(e2.proof)
         else {
-          val raw = Term.apps(Term.Const("leAddRight"), List(ArithTactic.polyTerm(l2), ArithTactic.polyTerm(r2), ArithTactic.natLit(pad2), e2.proof))
-          transportLe(ArithTactic.mkAdd(ArithTactic.polyTerm(l2), ArithTactic.natLit(pad2)), ArithTactic.polyTerm(p2L), ArithTactic.mkAdd(ArithTactic.polyTerm(r2), ArithTactic.natLit(pad2)), ArithTactic.polyTerm(p2R), raw)
+          val raw = Term.apps(Term.Const("leAddRight"), List(ArithTactic.polyTerm(l2), ArithTactic.polyTerm(r2), ArithTactic.bigUIntLit(pad2), e2.proof))
+          transportLe(ArithTactic.mkAdd(ArithTactic.polyTerm(l2), ArithTactic.bigUIntLit(pad2)), ArithTactic.polyTerm(p2L), ArithTactic.mkAdd(ArithTactic.polyTerm(r2), ArithTactic.bigUIntLit(pad2)), ArithTactic.polyTerm(p2R), raw)
         }
 
       for {
@@ -644,7 +644,7 @@ object OmegaTactic {
           recordLeRaw(a, b, hypTerm)
 
         case Some(ArithAtom.ALt(a, b)) =>
-          val succA = Term.App(Term.Ctor("Nat", "Succ"), a)
+          val succA = Term.App(Term.Ctor("BigUInt", "Succ"), a)
           recordLeRaw(succA, b, Term.apps(Term.Const("bleToLe"), List(succA, b, hypTerm)))
 
         case Some(ArithAtom.ANatEq(lhs, rhs)) =>
@@ -665,11 +665,11 @@ object OmegaTactic {
 
         case Some(ArithAtom.ABle(a, b, false, flipped)) =>
           val pf = if (flipped) mkBoolEqSym(FalseCtor, Term.apps(Term.Const("ble"), List(a, b)), hypTerm) else hypTerm
-          val succB = Term.App(Term.Ctor("Nat", "Succ"), b)
+          val succB = Term.App(Term.Ctor("BigUInt", "Succ"), b)
           recordLeRaw(succB, a, Term.apps(Term.Const("bleFalseToLeSucc"), List(a, b, pf)))
 
         case Some(ArithAtom.ABlt(a, b, true, flipped)) =>
-          val succA = Term.App(Term.Ctor("Nat", "Succ"), a)
+          val succA = Term.App(Term.Ctor("BigUInt", "Succ"), a)
           val pf = if (flipped) mkBoolEqSym(TrueCtor, Term.apps(Term.Const("ble"), List(succA, b)), hypTerm) else hypTerm
           recordLeRaw(succA, b, Term.apps(Term.Const("bleToLe"), List(succA, b, pf)))
 
@@ -680,7 +680,7 @@ object OmegaTactic {
         case Some(ArithAtom.ABeqTrue(a, b, flipped)) =>
           val pf = if (flipped) mkBoolEqSym(TrueCtor, Term.apps(Term.Const("beq"), List(a, b)), hypTerm) else hypTerm
           val eqPf = Term.apps(Term.Const("beqToEq"), List(a, b, pf))
-          ingestHypothesis(eqPf, Term.apps(Term.Ind("Eq"), List(NatType, a, b)), depth - 1)
+          ingestHypothesis(eqPf, Term.apps(Term.Ind("Eq"), List(BigUIntType, a, b)), depth - 1)
 
         case Some(ArithAtom.ATrue) => ()
 
@@ -792,23 +792,23 @@ object OmegaTactic {
         case ArithAtom.ALe(a, b) =>
           proveLeTerms(a, b)
         case ArithAtom.ALt(a, b) =>
-          val succA = Term.App(Term.Ctor("Nat", "Succ"), a)
+          val succA = Term.App(Term.Ctor("BigUInt", "Succ"), a)
           proveLeTerms(succA, b).map(pf => Term.apps(Term.Const("leToBle"), List(succA, b, pf)))
         case ArithAtom.ANatEq(lhs, rhs) =>
-          proveNatEq(lhs, rhs)
+          proveBigUIntEq(lhs, rhs)
         case ArithAtom.ABle(a, b, true, flipped) =>
           proveLeTerms(a, b).map { pf =>
             val direct = Term.apps(Term.Const("leToBle"), List(a, b, pf))
             if (flipped) mkBoolEqSym(Term.apps(Term.Const("ble"), List(a, b)), TrueCtor, direct) else direct
           }
         case ArithAtom.ABle(a, b, false, flipped) =>
-          val succB = Term.App(Term.Ctor("Nat", "Succ"), b)
+          val succB = Term.App(Term.Ctor("BigUInt", "Succ"), b)
           proveLeTerms(succB, a).map { pf =>
             val direct = Term.apps(Term.Const("leSuccToBleFalse"), List(a, b, pf))
             if (flipped) mkBoolEqSym(Term.apps(Term.Const("ble"), List(a, b)), FalseCtor, direct) else direct
           }
         case ArithAtom.ABlt(a, b, true, flipped) =>
-          val succA = Term.App(Term.Ctor("Nat", "Succ"), a)
+          val succA = Term.App(Term.Ctor("BigUInt", "Succ"), a)
           proveLeTerms(succA, b).map { pf =>
             val direct = Term.apps(Term.Const("leToBle"), List(succA, b, pf))
             if (flipped) mkBoolEqSym(Term.apps(Term.Const("ble"), List(succA, b)), TrueCtor, direct) else direct
@@ -819,15 +819,15 @@ object OmegaTactic {
             if (flipped) mkBoolEqSym(Term.apps(Term.Const("blt"), List(a, b)), FalseCtor, direct) else direct
           }
         case ArithAtom.ABeqTrue(a, b, flipped) =>
-          proveNatEq(a, b).map { pf =>
+          proveBigUIntEq(a, b).map { pf =>
             val direct = Term.apps(Term.Const("eqToBeq"), List(a, b, pf))
             if (flipped) mkBoolEqSym(Term.apps(Term.Const("beq"), List(a, b)), TrueCtor, direct) else direct
           }
       }
     }
 
-    private def proveNatEq(lhs: Term, rhs: Term): Option[Term] = {
-      ArithTactic.proveNatEq(kernelEnv, localCtx, lhs, rhs).orElse {
+    private def proveBigUIntEq(lhs: Term, rhs: Term): Option[Term] = {
+      ArithTactic.proveBigUIntEq(kernelEnv, localCtx, lhs, rhs).orElse {
         for {
           leLR <- proveLeTerms(lhs, rhs)
           leRL <- proveLeTerms(rhs, lhs)
@@ -836,8 +836,8 @@ object OmegaTactic {
     }
 
     private def proveLeTerms(lhs: Term, rhs: Term): Option[Term] = {
-      val (pL, eqL) = ArithTactic.normalizeNat(kernelEnv, localCtx, lhs)
-      val (pR, eqR) = ArithTactic.normalizeNat(kernelEnv, localCtx, rhs)
+      val (pL, eqL) = ArithTactic.normalizeBigUInt(kernelEnv, localCtx, lhs)
+      val (pR, eqR) = ArithTactic.normalizeBigUInt(kernelEnv, localCtx, rhs)
       proveLePolys(pL, pR).map { canonPf =>
         Term.apps(
           Term.Const("leTransport"),
@@ -933,8 +933,8 @@ object OmegaTactic {
       if (kU == kV) {
         if (allowedSlack >= 0) {
           val tL = ArithTactic.polyTerm(targetL)
-          val raw = Term.apps(Term.Const("leAddIntroRight"), List(tL, ArithTactic.natLit(allowedSlack)))
-          return transportLe(tL, tL, ArithTactic.mkAdd(tL, ArithTactic.natLit(allowedSlack)), ArithTactic.polyTerm(targetR), raw)
+          val raw = Term.apps(Term.Const("leAddIntroRight"), List(tL, ArithTactic.bigUIntLit(allowedSlack)))
+          return transportLe(tL, tL, ArithTactic.mkAdd(tL, ArithTactic.bigUIntLit(allowedSlack)), ArithTactic.polyTerm(targetR), raw)
         } else return None
       }
       edges.get((kU, kV)).flatMap { edge =>
@@ -947,11 +947,11 @@ object OmegaTactic {
           val liftedPfOpt =
             if (shiftBoth == 0) Some(edge.proof)
             else {
-              val raw = Term.apps(Term.Const("leAddRight"), List(ArithTactic.polyTerm(eL), ArithTactic.polyTerm(eR), ArithTactic.natLit(shiftBoth), edge.proof))
+              val raw = Term.apps(Term.Const("leAddRight"), List(ArithTactic.polyTerm(eL), ArithTactic.polyTerm(eR), ArithTactic.bigUIntLit(shiftBoth), edge.proof))
               transportLe(
-                ArithTactic.mkAdd(ArithTactic.polyTerm(eL), ArithTactic.natLit(shiftBoth)),
+                ArithTactic.mkAdd(ArithTactic.polyTerm(eL), ArithTactic.bigUIntLit(shiftBoth)),
                 ArithTactic.polyTerm(liftedL),
-                ArithTactic.mkAdd(ArithTactic.polyTerm(eR), ArithTactic.natLit(shiftBoth)),
+                ArithTactic.mkAdd(ArithTactic.polyTerm(eR), ArithTactic.bigUIntLit(shiftBoth)),
                 ArithTactic.polyTerm(liftedR),
                 raw
               )
@@ -961,15 +961,15 @@ object OmegaTactic {
               transportLe(ArithTactic.polyTerm(liftedL), ArithTactic.polyTerm(targetL), ArithTactic.polyTerm(liftedR), ArithTactic.polyTerm(targetR), liftedPf)
             } else {
               val tLR = ArithTactic.polyTerm(liftedR)
-              val padPf = Term.apps(Term.Const("leAddIntroRight"), List(tLR, ArithTactic.natLit(slackDiff)))
+              val padPf = Term.apps(Term.Const("leAddIntroRight"), List(tLR, ArithTactic.bigUIntLit(slackDiff)))
               val combined = Term.apps(
                 Term.Const("leTrans"),
-                List(ArithTactic.polyTerm(liftedL), tLR, ArithTactic.mkAdd(tLR, ArithTactic.natLit(slackDiff)), liftedPf, padPf)
+                List(ArithTactic.polyTerm(liftedL), tLR, ArithTactic.mkAdd(tLR, ArithTactic.bigUIntLit(slackDiff)), liftedPf, padPf)
               )
               transportLe(
                 ArithTactic.polyTerm(liftedL),
                 ArithTactic.polyTerm(targetL),
-                ArithTactic.mkAdd(tLR, ArithTactic.natLit(slackDiff)),
+                ArithTactic.mkAdd(tLR, ArithTactic.bigUIntLit(slackDiff)),
                 ArithTactic.polyTerm(targetR),
                 combined
               )
@@ -1045,11 +1045,11 @@ object OmegaTactic {
       val liftedPf =
         if (shiftBoth == 0) accPf
         else {
-          val raw = Term.apps(Term.Const("leAddRight"), List(ArithTactic.polyTerm(accL), ArithTactic.polyTerm(accR), ArithTactic.natLit(shiftBoth), accPf))
+          val raw = Term.apps(Term.Const("leAddRight"), List(ArithTactic.polyTerm(accL), ArithTactic.polyTerm(accR), ArithTactic.bigUIntLit(shiftBoth), accPf))
           transportLe(
-            ArithTactic.mkAdd(ArithTactic.polyTerm(accL), ArithTactic.natLit(shiftBoth)),
+            ArithTactic.mkAdd(ArithTactic.polyTerm(accL), ArithTactic.bigUIntLit(shiftBoth)),
             ArithTactic.polyTerm(liftedL),
-            ArithTactic.mkAdd(ArithTactic.polyTerm(accR), ArithTactic.natLit(shiftBoth)),
+            ArithTactic.mkAdd(ArithTactic.polyTerm(accR), ArithTactic.bigUIntLit(shiftBoth)),
             ArithTactic.polyTerm(liftedR),
             raw
           ) match {
@@ -1064,8 +1064,8 @@ object OmegaTactic {
           val tL = ArithTactic.polyTerm(lOnly)
           val tLL = ArithTactic.polyTerm(liftedL)
           val tLR = ArithTactic.polyTerm(liftedR)
-          val intro = Term.apps(Term.Const("leAddIntroRight"), List(tL, ArithTactic.natLit(extraConstL)))
-          val step1 = transportLe(tL, tL, ArithTactic.mkAdd(tL, ArithTactic.natLit(extraConstL)), tLL, intro) match {
+          val intro = Term.apps(Term.Const("leAddIntroRight"), List(tL, ArithTactic.bigUIntLit(extraConstL)))
+          val step1 = transportLe(tL, tL, ArithTactic.mkAdd(tL, ArithTactic.bigUIntLit(extraConstL)), tLL, intro) match {
             case Some(p) => p
             case None    => break(None)
           }

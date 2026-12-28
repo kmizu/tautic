@@ -526,7 +526,7 @@ object HttpClient {
   }
 
   // The results in the order of the requests.
-  def orderFetched(count: Nat, index: BigInt, own results: IntDict[HttpFetched]): List[HttpFetched] = {
+  def orderFetched(count: BigUInt, index: BigInt, own results: IntDict[HttpFetched]): List[HttpFetched] = {
     count match {
       case Zero => []
       case Succ(fewer) => {
@@ -608,7 +608,7 @@ object HttpClient {
   // =========================================================================
 
   /** The list of results is as long as that of the requests. */
-  property everyFetchHasAResult(count: Nat): (index: BigInt) => (results: IntDict[HttpFetched]) =>
+  property everyFetchHasAResult(count: BigUInt): (index: BigInt) => (results: IntDict[HttpFetched]) =>
     (length(orderFetched(count, index, results)) === count) = by {
     induction(count) {
       case Zero => { intro(index); intro(results); refl }

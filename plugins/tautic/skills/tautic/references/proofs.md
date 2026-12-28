@@ -4,11 +4,11 @@ Start with `= verify`. It tries computation, linear arithmetic, simplification a
 
 ```tautic
 import Prelude.*
-import Nat.*
+import BigUInt.*
 import List.*
 import WellFounded.*
 
-def sum(xs: List[Nat]): Nat = {
+def sum(xs: List[BigUInt]): BigUInt = {
   xs match {
     case [] => 0
     case x :: rest => x + sum(rest)
@@ -17,9 +17,9 @@ def sum(xs: List[Nat]): Nat = {
 
 property concrete: sum([1, 2, 3]) === 6 = by { refl }
 
-property lengthTwice(xs: List[Nat]): length(xs ++ xs) === length(xs) + length(xs) = verify
+property lengthTwice(xs: List[BigUInt]): length(xs ++ xs) === length(xs) + length(xs) = verify
 
-property sumAppend(xs: List[Nat], ys: List[Nat]): sum(xs ++ ys) === sum(xs) + sum(ys) = by {
+property sumAppend(xs: List[BigUInt], ys: List[BigUInt]): sum(xs ++ ys) === sum(xs) + sum(ys) = by {
   induction(xs) {
     case Nil => { refl }
     case Cons(head, tail, ih) => {
@@ -46,9 +46,9 @@ property sumAppend(xs: List[Nat], ys: List[Nat]): sum(xs ++ ys) === sum(xs) + su
 |---|---|
 | Both sides compute to the same value | `refl` |
 | `forall`, `P => Q` | `intros(x, h)` |
-| Linear facts on `Nat`, including `Le`, `Lt`, `a - b` and `~(a === b)` | `omega` |
+| Linear facts on `BigUInt`, including `Le`, `Lt`, `a - b` and `~(a === b)` | `omega` |
 | Polynomial equality or `<=`, `<` on `BigInt` | `omega`. For `0 <= x * x`, first `cases(0 <= x, h)` |
-| Polynomial equality on `Nat`, or on a type with a `CommRing` (`import Ring.*`) | `arith`, `ring` |
+| Polynomial equality on `BigUInt`, or on a type with a `CommRing` (`import Ring.*`) | `arith`, `ring` |
 | Unfold and apply `@simp` rules | `simp`, `simp(rule)`, `simp(*)`, `unfold(f)`, `simp in h` |
 | Replace by an equality | `rewrite(h)`, `rewriteRev(h)`, `rewrite(h) in k` |
 | Equalities between calls | `cc` |
@@ -65,7 +65,7 @@ Tactics are separated by new lines or `;`. `t <;> u` runs `u` on every goal that
 
 ```tautic
 import Prelude.*
-import Nat.*
+import BigUInt.*
 
 def spend(balance: BigInt, price: BigInt): BigInt = { if (price <= balance) balance - price else balance }
 
@@ -106,6 +106,6 @@ An `if` makes its condition available to `requires` in the branches only when th
 
 ## Limits to know
 
-- There is no automatic proof of facts about `/` and `%`. `BigInt` has no induction, so use `Nat` for a proof by induction.
+- There is no automatic proof of facts about `/` and `%`. `BigInt` has no induction, so use `BigUInt` for a proof by induction.
 - Give a closing tactic every variable and premise first: `intros(a, b, h)` when the statement starts with `forall`.
 - `sorry` and `axiom` make `check` answer "not fully proved". They are placeholders, never a result. Do not weaken a statement to make it provable without saying so.

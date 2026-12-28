@@ -10,17 +10,17 @@ Attach preconditions and postconditions directly to any `def`:
 
 ```scala
 import Prelude.*
-import Nat.*
+import BigUInt.*
 import WellFounded.*
 
 // Postcondition verified automatically (zero proof script needed!)
-def clamp(x: Nat, cap: Nat): Nat
+def clamp(x: BigUInt, cap: BigUInt): BigUInt
   ensures (res => Le(res, cap)) = {
   if (x <= cap) { x } else { cap }
 }
 
 // Precondition + Postcondition
-def addBonus(score: Nat, bonus: Nat): Nat
+def addBonus(score: BigUInt, bonus: BigUInt): BigUInt
   requires (Le(1, bonus))
   ensures  (res => Lt(score, res)) = {
   score + bonus
@@ -40,7 +40,7 @@ def addBonus(score: Nat, bonus: Nat): Nat
 Place `assert(prop)` inside any `{ ... }` block to check an intermediate invariant and bring it into scope for subsequent expressions, `refine(...)`, and `requires` call-site checks:
 
 ```scala
-def applyDoubleBonus(score: Nat, bonus: Nat): Nat
+def applyDoubleBonus(score: BigUInt, bonus: BigUInt): BigUInt
   requires (Le(1, bonus))
   ensures  (res => Lt(score, res)) = {
   assert(Le(1, bonus + 1))
@@ -59,11 +59,11 @@ def applyDoubleBonus(score: Nat, bonus: Nat): Nat
 Write Liquid Haskell / F* style refinement types directly:
 
 ```scala
-def makePositive(n: Nat): { x: Nat | Lt(0, x) } = {
+def makePositive(n: BigUInt): { x: BigUInt | Lt(0, x) } = {
   refine(n + 1)
 }
 
-def boundedValue(x: Nat, cap: Nat): { y: Nat | Le(y, cap) } = {
+def boundedValue(x: BigUInt, cap: BigUInt): { y: BigUInt | Le(y, cap) } = {
   if (x <= cap) {
     refine(x)
   } else {
@@ -88,9 +88,9 @@ Canonical signed integers (`Int.Pos(n)` for `+n`, `Int.NegSucc(n)` for `-(n + 1)
 Key-value map (`Map[V]`) with `mapEmpty`, `mapPut`, `mapGet`, `mapRemove`, `mapContains`, `mapGetOrElse`, and 0-axiom McCarthy select-update properties (`mapGetPutSame`, `mapGetPutOther`, `mapGetRemoveSame`, `mapGetRemoveOther`).
 
 ```scala
-def setAccount(ledger: Map[Nat], accountId: Nat, balance: Nat): Map[Nat]
-  ensures (updated => mapGet[Nat](updated, accountId) === Option.Some[Nat](balance)) = {
-  mapPut[Nat](ledger, accountId, balance)
+def setAccount(ledger: Map[BigUInt], accountId: BigUInt, balance: BigUInt): Map[BigUInt]
+  ensures (updated => mapGet[BigUInt](updated, accountId) === Option.Some[BigUInt](balance)) = {
+  mapPut[BigUInt](ledger, accountId, balance)
 }
 ```
 

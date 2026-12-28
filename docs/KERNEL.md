@@ -40,7 +40,7 @@ Run `sbt verifyLean` to check the [Lean 4 proofs, kernel replay and environment 
    - Every recursive call must be fully applied up to `recArgIdx` with a structurally strictly smaller subterm obtained from pattern matching on the decreasing parameter (including higher-order recursive fields such as `Acc.Intro`, which enables 0-axiom well-founded recursion via `termination_by`).
    - A match on data, such as the projection `folder.items`, counts as a subterm when every branch returns one. Recursion on proofs does not use this rule or nested types.
    - Lean proves that values of a block of types, including the types it is nested in, have no infinite descent ([`Blocks.calls_wf`](../verification/lean/Tautic/Blocks.lean)). That the Scala checker follows this model is tested, not proved.
-   - Unapplied or non-decreasing recursive references are rejected (`K020`), preventing `def loop(n: Nat): False = { loop(n) }` and mutual non-terminating cycles.
+   - Unapplied or non-decreasing recursive references are rejected (`K020`), preventing `def loop(n: BigUInt): False = { loop(n) }` and mutual non-terminating cycles.
    - During NbE (`NbE.scala`), `Fix` and `MutualFix` only unfold when their decreasing argument is a constructor value (`VCtor`). Termination of the full normalizer remains unproved.
    - `NbE.Fuel` can hold a table of faster versions of `@ground` definitions (`natives`). Only running a program fills it, for the digests of [Hash](../stdlib/Hash.taut). The kernel and everything that checks a proof make their own `Fuel` with an empty table, so a proof never depends on these versions.
    - Application typing always checks the argument, but evaluates it only when the result type mentions the bound variable. The same holds for the scrutinee of a `match`. Lean proves that the type is otherwise the same for any argument ([`Binding.inst_unused`](../verification/lean/Tautic/Binding.lean)).
@@ -51,7 +51,7 @@ Run `sbt verifyLean` to check the [Lean 4 proofs, kernel replay and environment 
 
 6. **Exhaustiveness Checking (`TypeChecker.scala`)**
    - Every core `Match` must supply branches covering every constructor of the inductive type in order.
-   - Surface matches on indexed families that omit provably unreachable constructors (such as `Vec[A](Nat.Succ(n))` omitting `Vec.Nil`) are compiled by the elaborator into discriminating motives and still verified in full by the kernel.
+   - Surface matches on indexed families that omit provably unreachable constructors (such as `Vec[A](BigUInt.Succ(n))` omitting `Vec.Nil`) are compiled by the elaborator into discriminating motives and still verified in full by the kernel.
 
 7. **Explicit Axiom & `sorry` Tracking (`Env.scala`)**
    - `KernelEnv` transitively tracks `axiomsUsed` for every checked definition and property.

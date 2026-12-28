@@ -4,7 +4,7 @@ When Tautic rejects a definition or proof, the check is enforcing logical soundn
 
 ## `K020` — Termination Error (Structural Recursion Guard)
 
-**Cause:** Allowing non-terminating functions such as `def loop(n: Nat): False = { loop(n) }` would make the logic inconsistent. Every recursive `def` must pass a structurally strictly smaller subterm obtained from pattern matching on a decreasing parameter.
+**Cause:** Allowing non-terminating functions such as `def loop(n: BigUInt): False = { loop(n) }` would make the logic inconsistent. Every recursive `def` must pass a structurally strictly smaller subterm obtained from pattern matching on a decreasing parameter.
 
 **Rejected example (reconstructing a value instead of passing the subterm):**
 
@@ -29,9 +29,9 @@ case List.Cons(head, tail) =>
 
 **Cause:** Allowing an inductive type `Bad` to appear on the left side of `=>` inside its own constructor (`case Mk(fn: Bad => False)`) enables Curry's paradox.
 
-**Fix:** Do not place the inductive type in function argument positions (`Bad => ...`). Recursive occurrences in function return positions (such as `case Lim(step: Nat => Ord)`) are strictly positive and permitted.
+**Fix:** Do not place the inductive type in function argument positions (`Bad => ...`). Recursive occurrences in function return positions (such as `case Lim(step: BigUInt => Ord)`) are strictly positive and permitted.
 
-A type may also occur inside another type, as in `case Node(children: List[Rose[A]])`. The other type must use its parameter strictly positively, so `List`, `Option` and `Pair` work, but a type with a field `run: A => Nat` does not. Types that refer to each other go in one `mutual` block, and the rule covers the whole block.
+A type may also occur inside another type, as in `case Node(children: List[Rose[A]])`. The other type must use its parameter strictly positively, so `List`, `Option` and `Pair` work, but a type with a field `run: A => BigUInt` does not. Types that refer to each other go in one `mutual` block, and the rule covers the whole block.
 
 ## `K037` — Types in one `mutual` block differ
 
@@ -58,7 +58,7 @@ A type may also occur inside another type, as in `case Node(children: List[Rose[
 
 **Cause:** Omitting a constructor creates a partial function that can crash at runtime and break soundness.
 
-**Fix:** Handle every constructor of the matched `enum`, or add a fallback `case _ => ...`. For indexed families such as `Vec[A](Nat.Succ(n))`, provably unreachable constructors like `Vec.Nil` are discharged automatically by the elaborator.
+**Fix:** Handle every constructor of the matched `enum`, or add a fallback `case _ => ...`. For indexed families such as `Vec[A](BigUInt.Succ(n))`, provably unreachable constructors like `Vec.Nil` are discharged automatically by the elaborator.
 
 ## `K030` / `K031` — Partial Function Soundness & Isolation
 
@@ -67,7 +67,7 @@ A type may also occur inside another type, as in `case Node(children: List[Rose[
 - `K031`: A total `def` or `property` referenced a `partial def` (which could leak non-termination into the logical fragment).
 
 **Fix:**
-- If the function actually terminates by a `Nat` measure (such as division, GCD, or Quicksort), use `import WellFounded.*` with a `termination_by { ... }` clause instead of `partial def`.
+- If the function actually terminates by a `BigUInt` measure (such as division, GCD, or Quicksort), use `import WellFounded.*` with a `termination_by { ... }` clause instead of `partial def`.
 - Keep `partial def` at the computational boundary returning `Type`, and call it only from other `partial def`s or extracted host code.
 
 ## `E034` — Checking Limit Reached
@@ -99,7 +99,7 @@ A type may also occur inside another type, as in `case Node(children: List[Rose[
 **Cause:** `refl` closes `lhs === rhs` only when both sides reduce to the exact same normal form by computation.
 
 **Fix:**
-- For `Nat` semiring equalities (`+`, `*`, `0`, `Succ`), use `arith`.
+- For `BigUInt` semiring equalities (`+`, `*`, `0`, `Succ`), use `arith`.
 - To unfold definitions and apply `@simp` rules, use `simp` or `simp(*)`.
 - To inspect the remaining difference between both sides, replace `refl` with `?check`.
 

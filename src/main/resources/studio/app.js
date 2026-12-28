@@ -71,8 +71,8 @@
   };
 
   const SNIPPETS = {
-    property: `\nproperty myProperty(value: Nat): value + 0 === value = by {\n  arith\n}\n`,
-    calc: `\nproperty calcDemo(left: Nat, right: Nat): (left + right) + 0 === right + left = {\n  calc {\n    (left + right) + 0\n    === left + right by { simp }\n    === right + left by { arith }\n  }\n}\n`,
+    property: `\nproperty myProperty(value: BigUInt): value + 0 === value = by {\n  arith\n}\n`,
+    calc: `\nproperty calcDemo(left: BigUInt, right: BigUInt): (left + right) + 0 === right + left = {\n  calc {\n    (left + right) + 0\n    === left + right by { simp }\n    === right + left by { arith }\n  }\n}\n`,
     induction: `\ninduction(value) {\n  case Zero => { refl }\n  case Succ(pred, ih) => {\n    simp\n    rewrite(ih)\n    refl\n  }\n}\n`,
     enum: `\nenum Color: Type {\n  case Red\n  case Green\n  case Blue\n}\n`,
     hole: `\n?nextStep\n`
@@ -92,7 +92,7 @@
   function highlightTautic(code) {
     const escaped = escapeHtml(code);
     const tokenRe =
-      /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\?[A-Za-z_][A-Za-z0-9_']*|\?)|\b(object|import|do|yield|parallel|job|own|borrow|takes|observes|enum|case|class|def|partial|mutual|termination_by|decreasing_by|val|property|spec|axiom|match|if|else|by|calc|forall|exists|prefix|infix|not|and|or|returning|sorry|true|false)\b|\b(intro|intros|exact|apply|refine|refl|symmetry|trans|rewrite|rewriteRev|congr|induction|cases|revert|exfalso|subst|specialize|split|left|right|contradiction|discriminate|injection|have|unfold|simp|arith|ring|trivial|decide|auto|tautic|assumption)\b|\b(Prop|Type[0-9]*|BigInt|String|Nat|Bool|List|Vec|Tree|Option|Queue|Pair|Subset|Eq|Le|Lt|Acc|And|Or|Not|False|True|Unit|Either)\b|\b([0-9]+z?)\b|(===|!==|=&gt;|->|\/\\|\\\/|::|\+\+)/g;
+      /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\?[A-Za-z_][A-Za-z0-9_']*|\?)|\b(object|import|do|yield|parallel|job|own|borrow|takes|observes|enum|case|class|def|partial|mutual|termination_by|decreasing_by|val|property|spec|axiom|match|if|else|by|calc|forall|exists|prefix|infix|not|and|or|returning|sorry|true|false)\b|\b(intro|intros|exact|apply|refine|refl|symmetry|trans|rewrite|rewriteRev|congr|induction|cases|revert|exfalso|subst|specialize|split|left|right|contradiction|discriminate|injection|have|unfold|simp|arith|ring|trivial|decide|auto|tautic|assumption)\b|\b(Prop|Type[0-9]*|BigInt|String|BigUInt|Bool|List|Vec|Tree|Option|Queue|Pair|Subset|Eq|Le|Lt|Acc|And|Or|Not|False|True|Unit|Either)\b|\b([0-9]+z?)\b|(===|!==|=&gt;|->|\/\\|\\\/|::|\+\+)/g;
 
     return escaped.replace(tokenRe, (m, comment, hole, kw, tactic, ty, num, op) => {
       if (comment) return `<span class="tok-comment">${comment}</span>`;
@@ -612,7 +612,7 @@
         const snippet = decodeURIComponent(btn.dataset.tryCode);
         const needsImports = !snippet.includes("import ") && !snippet.includes("object ");
         $("code-editor").value = needsImports
-          ? `import Prelude.*\nimport Nat.*\nimport List.*\n\n${snippet}`
+          ? `import Prelude.*\nimport BigUInt.*\nimport List.*\n\n${snippet}`
           : snippet;
         state.activeFile = "Tutorial.taut";
         $("current-filename").textContent = state.activeFile;

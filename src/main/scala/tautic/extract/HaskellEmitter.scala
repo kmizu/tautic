@@ -6,7 +6,7 @@ package tautic.extract
  * Design guarantees:
  * - Uses `NoImplicitPrelude` + `import qualified Prelude as P` so Tautic's
  *   `Bool`, `Either`, `map`, `length`, `filter`, `reverse`, etc. never collide with Haskell's `Prelude`.
- * - Qualifies data constructors as `TypeName_CtorName` (`Nat_Zero`, `List_Cons`, `Vec_Cons`, `Subset_Mk`)
+ * - Qualifies data constructors as `TypeName_CtorName` (`BigUInt_Zero`, `List_Cons`, `Vec_Cons`, `Subset_Mk`)
  *   so constructors from multiple ADTs (e.g. `List.Nil` vs `Vec.Nil`, `Pair.Mk` vs `Subset.Mk`) never clash.
  * - Emits `deriving (P.Eq, P.Show)` automatically for first-order ADTs and omits it for higher-order ADTs.
  * - Normalizes type variables to lowercase (`Element` -> `element`) and escapes Haskell reserved keywords.

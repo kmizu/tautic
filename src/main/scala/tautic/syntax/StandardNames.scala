@@ -27,7 +27,7 @@ private[syntax] object StandardNames {
   /** The types behind literals, `if`, `===` and the logical operators. A module that declares one
     * replaces that part of the library, so all its names are used as written.
     */
-  val Core: Set[String] = Set("Bool", "Nat", "List", "Eq", "And", "Or", "Not", "True", "False", "Exists", "Subset", "Pair", "Unit")
+  val Core: Set[String] = Set("Bool", "BigUInt", "List", "Eq", "And", "Or", "Not", "True", "False", "Exists", "Subset", "Pair", "Unit")
 
   /** `run` and `serve-web` look for these, so they keep their names. */
   private val Entries = Set("main", "app", "webApp")

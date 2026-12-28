@@ -5,7 +5,7 @@ import java.nio.file.{Files, Path}
 import scala.util.control.NonFatal
 import tautic.elab.{ElabEnv, Elaborator}
 import tautic.kernel.{KernelEnv, NbE}
-import tautic.runtime.{FastDefinitions, Runner}
+import tautic.runtime.{CompactNumbers, FastDefinitions, Runner}
 import tautic.util.Json
 
 /** Each scenario gets a fresh world. Only the checked definitions are shared. */
@@ -25,23 +25,23 @@ object AppTests {
     programs: List[SimulatedComputer.Program], commands: Option[List[List[String]]], databases: Map[String, String], rows: List[Rows],
     stdout: String, stderr: Option[String], exitCode: Option[Int], expected: Option[Map[String, String]]) {
 
-    def run(kernel: KernelEnv, natives: NbE.Natives): Result = {
+    def run(kernel: KernelEnv, natives: NbE.Natives, operations: Set[String]): Result = {
       val connecting = clients.map(_.client())
       val others = peers.map(p => new SimulatedComputer.Peer(p.host, p.port, p.sends.getBytes(UTF_8)))
       val computer = new SimulatedComputer(args, stdin, env, now, initial, denied, connecting, others, programs)
       try {
         val unprepared = databases.toList.flatMap((path, sql) => computer.databases.prepare(path, sql).left.toOption.map(e => s"database ${Json.Str(path).compact}: $e"))
-        if (unprepared.nonEmpty) Result(name, unprepared) else run(kernel, natives, computer, connecting, others)
+        if (unprepared.nonEmpty) Result(name, unprepared) else run(kernel, natives, operations, computer, connecting, others)
       } finally computer.databases.delete()
     }
 
-    private def run(kernel: KernelEnv, natives: NbE.Natives, computer: SimulatedComputer, connecting: List[SimulatedComputer.Client],
+    private def run(kernel: KernelEnv, natives: NbE.Natives, operations: Set[String], computer: SimulatedComputer, connecting: List[SimulatedComputer.Client],
         others: List[SimulatedComputer.Peer]): Result = {
       val errors = List.newBuilder[String]
       def compare(what: String, wanted: String, got: String): Unit =
         if (wanted != got) errors += s"$what expected ${Json.Str(wanted).compact}, got ${Json.Str(got).compact}"
 
-      val raised = Runner.runEnv(kernel, computer.host, simulated = true, natives = natives) match {
+      val raised = Runner.runEnv(kernel, computer.host, simulated = true, natives = natives, operations = operations) match {
         case Left(err) if err.startsWith(Runner.unhandledFail) => Some(err)
         // A server never ends. It has done its work when every client was served.
         case Left(_) if computer.endedWaiting && clients.nonEmpty && computer.notServed.isEmpty => None
@@ -231,7 +231,7 @@ object AppTests {
             val rejected = tautic.elab.AxiomPolicy.rejected(kernel, strict, classical)
             if (rejected.nonEmpty) Left("Strict test rejected axioms: " + rejected.mkString(", "))
             else if (total && kernel.allPartialDefs.nonEmpty) Left("Total test rejected partial definitions: " + kernel.allPartialDefs.mkString(", "))
-            else Right(tests.map(_.run(kernel, FastDefinitions.evaluator(env))))
+            else Right(tests.map(_.run(kernel, FastDefinitions.evaluator(env), CompactNumbers.operations(env))))
         }
       }
     } catch {

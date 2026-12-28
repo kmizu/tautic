@@ -618,7 +618,7 @@ static void taut_show(V v) {
     case 1: { V s = taut_str_from_z(v); taut_print(stdout, s); taut_drop(s); break; }
     case 2: taut_print(stdout, v); break;
     case 3: fputs(v == WORD(taut_tag_true) ? "true" : "false", stdout); break;
-    case 4: printf("%lld", (long long)(v >> 1)); break;
+
     case 5: fputs("()", stdout); break;
     default: fputs("<value>", stdout);
   }

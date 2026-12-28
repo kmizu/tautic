@@ -7,7 +7,7 @@
 連続する 3 自然数の積はなぜ 6 で割り切れるのか。四面体に積んだ玉を一段ずつ数えてみよう。上から k 段目にあるのは三角数 1 + … + k 個。これを n 段足した四面体数が、求める商になる。
 
 ```tautic
-property threeConsecutive(n: Nat): 6 divides (n * (n + 1) * (n + 2)) = by {
+property threeConsecutive(n: BigUInt): 6 divides (n * (n + 1) * (n + 2)) = by {
   exists(tetrahedral(n))
   symmetry
   exact(tetrahedralFormula(n))
@@ -35,7 +35,7 @@ property threeConsecutive(n: Nat): 6 divides (n * (n + 1) * (n + 2)) = by {
 | `rw [ih]` | `rewrite(ih)` |
 | 自然数上の多項式恒等式 | 必要な書き換えの後に `arith` |
 
-今回の有限和と整除性は Nat に特化している。mathlib 全体の代数的な型クラス階層は導入していない。サンプル選択から標準ライブラリを開くと、奇数和・平方和・立方和の公式や線形結合の整除性も読める。
+今回の有限和と整除性は BigUInt に特化している。mathlib 全体の代数的な型クラス階層は導入していない。サンプル選択から標準ライブラリを開くと、奇数和・平方和・立方和の公式や線形結合の整除性も読める。
 
 リポジトリのルートで `bin/tautic check examples/Mathematics.taut --strict --total` を実行すると、3 つの `#axioms` で公理への依存が確認できる。最後の `#eval tetrahedral(4)` は 20 になる。
 
@@ -76,7 +76,7 @@ property twoSquares[A](using r: CommRing[A])(a: A, b: A, c: A, d: A):
 
 | モジュール | 内容 | 公理 |
 | --- | --- | --- |
-| [NumberTheory.taut](../../stdlib/NumberTheory.taut) | 素因数の存在、素数が無限にあること、ベズーの等式、ユークリッドの補題、素数の平方根が無理数であること。すべて `Nat` の上で証明する | なし |
+| [NumberTheory.taut](../../stdlib/NumberTheory.taut) | 素因数の存在、素数が無限にあること、ベズーの等式、ユークリッドの補題、素数の平方根が無理数であること。すべて `BigUInt` の上で証明する | なし |
 | [LinearAlgebra.taut](../../stdlib/LinearAlgebra.taut) | 有限和、任意の大きさの行列の積とその結合法則、2 次と 3 次の行列式、2 次のケイリー・ハミルトンの定理と逆行列、ベクトル空間、線形写像 | なし |
 | [Rational.taut](../../stdlib/Rational.taut) | 順序体としての有理数 | 古典論理の 3 つ |
 

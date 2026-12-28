@@ -140,7 +140,7 @@ class ForeignSuite extends FunSuite {
       """foreign sqlite3 def f(): CInt""" -> "Expected the name of a C library in quotes",
       """foreign "-lz" def f(): CInt""" -> "is not the name of a library",
       """foreign "z" def f(n: BigInt): CInt""" -> "Say which integer type",
-      """foreign "z" def f(): Nat""" -> "Say which integer type",
+      """foreign "z" def f(): BigUInt""" -> "Say which integer type",
       """foreign "z" def f(b: Bytes): CInt""" -> "C needs the length of bytes",
       """foreign "z" def f(b: List[CInt]): CInt""" -> "This type cannot be passed to C",
       """foreign "z" def f(n: Option[CInt]): CInt""" -> "Only an address can be NULL",

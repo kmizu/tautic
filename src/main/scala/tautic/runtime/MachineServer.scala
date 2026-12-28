@@ -60,17 +60,17 @@ object MachineServer {
       case Value.VStrLit(s)                     => Json.Str(s)
       case Value.VCtor("Bool", "True", Nil)     => Json.Bool(true)
       case Value.VCtor("Bool", "False", Nil)    => Json.Bool(false)
-      case Value.VCtor("Nat", _, _)             => Json.Num(natValueToInt(v))
+      case Value.VCtor("BigUInt", _, _)             => Json.Num(bigUIntValueToInt(v))
       case other                                => Json.Str(Pretty.show(NbE.quote(kEnv, 0, other)))
     }
 
-    def natValueToInt(v: Value): Int = {
+    def bigUIntValueToInt(v: Value): Int = {
       var cur = v
       var n = 0
       while (n < 100000) {
         cur match {
-          case Value.VCtor("Nat", "Zero", Nil)      => return n
-          case Value.VCtor("Nat", "Succ", List(p))  => n += 1; cur = p
+          case Value.VCtor("BigUInt", "Zero", Nil)      => return n
+          case Value.VCtor("BigUInt", "Succ", List(p))  => n += 1; cur = p
           case _                                    => return n
         }
       }
@@ -121,21 +121,21 @@ object MachineServer {
             case Some(b) => Right(Value.VCtor("Bool", if (b) "True" else "False", Nil))
             case None    => Left("Missing or invalid Bool parameter (expected true/false)")
           }
-        case Term.Ind("Nat") =>
+        case Term.Ind("BigUInt") =>
           val strOpt = jsonOpt.flatMap(jsonAsNumStr).orElse(rawOpt)
           strOpt match {
             case Some(s) =>
               try {
                 val n = s.trim.toInt
-                if (n < 0) Left(s"Nat must be non-negative, got $n")
+                if (n < 0) Left(s"BigUInt must be non-negative, got $n")
                 else {
-                  var acc: Value = Value.VCtor("Nat", "Zero", Nil)
+                  var acc: Value = Value.VCtor("BigUInt", "Zero", Nil)
                   var i = 0
-                  while (i < n) { acc = Value.VCtor("Nat", "Succ", List(acc)); i += 1 }
+                  while (i < n) { acc = Value.VCtor("BigUInt", "Succ", List(acc)); i += 1 }
                   Right(acc)
                 }
-              } catch { case _: NumberFormatException => Left(s"Expected Nat, got '$s'") }
-            case None => Left("Missing required Nat parameter")
+              } catch { case _: NumberFormatException => Left(s"Expected BigUInt, got '$s'") }
+            case None => Left("Missing required BigUInt parameter")
           }
         case other =>
           Left(s"Unsupported HTTP parameter type: ${Pretty.show(other)}")

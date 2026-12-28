@@ -141,13 +141,13 @@ object AppIO {
   }
 
   // Runs `step` up to 2^level times. `next` receives the last state, unless a step gave None.
-  def loopTimes[S](level: Nat, own state: S, step: S => AppIO[Option[S]], next: S => AppIO[Option[S]]): AppIO[Option[S]] = {
+  def loopTimes[S](level: BigUInt, own state: S, step: S => AppIO[Option[S]], next: S => AppIO[Option[S]]): AppIO[Option[S]] = {
     level match {
-      case Nat.Zero => bind[Option[S], Option[S]](step(state), (result: Option[S]) => result match {
+      case BigUInt.Zero => bind[Option[S], Option[S]](step(state), (result: Option[S]) => result match {
         case Option.None => AppIO.Pure[Option[S]](Option.None[S])
         case Option.Some(after) => next(after)
       })
-      case Nat.Succ(less) => loopTimes[S](less, state, step.clone, (after: S) => loopTimes[S](less, after, step, next))
+      case BigUInt.Succ(less) => loopTimes[S](less, state, step.clone, (after: S) => loopTimes[S](less, after, step, next))
     }
   }
 
@@ -166,13 +166,13 @@ object AppIO {
   }
 
   // Runs `step` up to 2^level times. `next` receives the last state, unless a step gave Done.
-  def untilTimes[S](level: Nat, own state: S, step: S => AppIO[LoopStep[S]], next: S => AppIO[S]): AppIO[S] = {
+  def untilTimes[S](level: BigUInt, own state: S, step: S => AppIO[LoopStep[S]], next: S => AppIO[S]): AppIO[S] = {
     level match {
-      case Nat.Zero => bind[LoopStep[S], S](step(state), (result: LoopStep[S]) => result match {
+      case BigUInt.Zero => bind[LoopStep[S], S](step(state), (result: LoopStep[S]) => result match {
         case LoopStep.Done(last) => AppIO.Pure[S](last)
         case LoopStep.Again(after) => next(after)
       })
-      case Nat.Succ(less) => untilTimes[S](less, state, step.clone, (after: S) => untilTimes[S](less, after, step, next))
+      case BigUInt.Succ(less) => untilTimes[S](less, state, step.clone, (after: S) => untilTimes[S](less, after, step, next))
     }
   }
 
@@ -193,10 +193,10 @@ object AppIO {
   }
 
   // Folds up to 2^level parts of a file. `next` receives the place after them and the state.
-  def foldParts[S](level: Nat, own path: String, start: BigInt, own state: S, step: S => String => Option[S],
+  def foldParts[S](level: BigUInt, own path: String, start: BigInt, own state: S, step: S => String => Option[S],
     next: BigInt => S => AppIO[Option[S]]): AppIO[Option[S]] = {
     level match {
-      case Nat.Zero => AppIO.Host[Option[S]](HostOp.ReadLines(path, start, 262144), (r: HostReply) => replyTexts(r) match {
+      case BigUInt.Zero => AppIO.Host[Option[S]](HostOp.ReadLines(path, start, 262144), (r: HostReply) => replyTexts(r) match {
         case Option.Some(List.Cons(after, lines)) => lines match {
           case [] => AppIO.Pure[Option[S]](Option.Some[S](state))
           case _ :: _ => foldEach[S](lines, state, step) match {
@@ -206,7 +206,7 @@ object AppIO {
         }
         case _ => AppIO.Pure[Option[S]](Option.None[S])
       })
-      case Nat.Succ(less) => foldParts[S](less, path.clone, start, state, step.clone,
+      case BigUInt.Succ(less) => foldParts[S](less, path.clone, start, state, step.clone,
         (after: BigInt) => (last: S) => foldParts[S](less, path, after, last, step, next))
     }
   }

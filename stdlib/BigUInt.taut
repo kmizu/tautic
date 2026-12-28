@@ -1,0 +1,953 @@
+object BigUInt {
+  import Prelude.*
+
+  /** A whole number that is never negative, of any size. `2 - 5` is `0`. For a proof, each number is
+    * `Zero` or the successor `Succ(n)` of a number `n`, that is, `n + 1`. A running program computes
+    * with integers as `BigInt` does. */
+  enum BigUInt: Type {
+    case Zero
+    case Succ(pred: BigUInt)
+  }
+
+  def add(left: BigUInt, right: BigUInt): BigUInt = {
+    left match {
+      case BigUInt.Zero => right
+      case BigUInt.Succ(predLeft) => BigUInt.Succ(add(predLeft, right))
+    }
+  }
+
+  def mul(left: BigUInt, right: BigUInt): BigUInt = {
+    left match {
+      case BigUInt.Zero => BigUInt.Zero
+      case BigUInt.Succ(predLeft) => add(right, mul(predLeft, right))
+    }
+  }
+
+  def sub(left: BigUInt, right: BigUInt): BigUInt = {
+    left match {
+      case BigUInt.Zero => BigUInt.Zero
+      case BigUInt.Succ(predLeft) =>
+        right match {
+          case BigUInt.Zero => left
+          case BigUInt.Succ(predRight) => sub(predLeft, predRight)
+        }
+    }
+  }
+
+  def beq(left: BigUInt, right: BigUInt): Bool = {
+    left match {
+      case BigUInt.Zero =>
+        right match {
+          case BigUInt.Zero => Bool.True
+          case BigUInt.Succ(_) => Bool.False
+        }
+      case BigUInt.Succ(predLeft) =>
+        right match {
+          case BigUInt.Zero => Bool.False
+          case BigUInt.Succ(predRight) => beq(predLeft, predRight)
+        }
+    }
+  }
+
+  def ble(left: BigUInt, right: BigUInt): Bool = {
+    left match {
+      case BigUInt.Zero => Bool.True
+      case BigUInt.Succ(predLeft) =>
+        right match {
+          case BigUInt.Zero => Bool.False
+          case BigUInt.Succ(predRight) => ble(predLeft, predRight)
+        }
+    }
+  }
+
+  def blt(left: BigUInt, right: BigUInt): Bool = {
+    ble(BigUInt.Succ(left), right)
+  }
+
+  // Inductive less-than-or-equal proposition (erased at code extraction!)
+  enum Le(lower: BigUInt, upper: BigUInt): Prop {
+    case Refl(value: BigUInt): Le(value, value)
+    case Step(lower: BigUInt, upper: BigUInt, prev: Le(lower, upper)): Le(lower, BigUInt.Succ(upper))
+  }
+
+  // =========================================================================
+  // Addition Properties (100% Axiom-Free, Kernel-Verified!)
+  // =========================================================================
+
+  @simp
+  property addZeroLeft(value: BigUInt): 0 + value === value = by {
+    refl
+  }
+
+  @simp
+  property addZeroRight(value: BigUInt): value + 0 === value = by {
+    induction(value) {
+      case Zero => { refl }
+      case Succ(pred, ih) => {
+        simp
+        rewrite(ih)
+        refl
+      }
+    }
+  }
+
+  @simp
+  property addSuccRight(left: BigUInt, right: BigUInt): left + BigUInt.Succ(right) === BigUInt.Succ(left + right) = by {
+    induction(left) {
+      case Zero => { refl }
+      case Succ(predLeft, ih) => {
+        simp
+        rewrite(ih)
+        refl
+      }
+    }
+  }
+
+  property addComm(left: BigUInt, right: BigUInt): left + right === right + left = by {
+    induction(left) {
+      case Zero => {
+        simp
+      }
+      case Succ(predLeft, ih) => {
+        simp
+        rewrite(ih)
+        refl
+      }
+    }
+  }
+
+  property addAssoc(first: BigUInt, second: BigUInt, third: BigUInt): (first + second) + third === first + (second + third) = by {
+    induction(first) {
+      case Zero => { refl }
+      case Succ(predFirst, ih) => {
+        simp
+        rewrite(ih)
+        refl
+      }
+    }
+  }
+
+  // =========================================================================
+  // Multiplication Properties (100% Axiom-Free, Kernel-Verified!)
+  // =========================================================================
+
+  @simp
+  property mulZeroLeft(value: BigUInt): 0 * value === 0 = by {
+    refl
+  }
+
+  @simp
+  property mulZeroRight(value: BigUInt): value * 0 === 0 = by {
+    induction(value) {
+      case Zero => { refl }
+      case Succ(pred, ih) => {
+        simp
+        exact(ih)
+      }
+    }
+  }
+
+  @simp
+  property mulOneLeft(value: BigUInt): 1 * value === value = by {
+    simp
+  }
+
+  @simp
+  property mulOneRight(value: BigUInt): value * 1 === value = by {
+    induction(value) {
+      case Zero => { refl }
+      case Succ(pred, ih) => {
+        simp
+        rewrite(ih)
+        refl
+      }
+    }
+  }
+
+  property mulSuccRight(left: BigUInt, right: BigUInt): left * BigUInt.Succ(right) === left + (left * right) = by {
+    induction(left) {
+      case Zero => { refl }
+      case Succ(predLeft, ih) => {
+        simp
+        rewrite(ih)
+        rewriteRev(addAssoc(right, predLeft, predLeft * right))
+        rewrite(addComm(right, predLeft))
+        rewrite(addAssoc(predLeft, right, predLeft * right))
+        refl
+      }
+    }
+  }
+
+  property mulComm(left: BigUInt, right: BigUInt): left * right === right * left = by {
+    induction(left) {
+      case Zero => {
+        simp
+      }
+      case Succ(predLeft, ih) => {
+        simp
+        rewrite(ih)
+        rewriteRev(mulSuccRight(right, predLeft))
+        refl
+      }
+    }
+  }
+
+  property mulDistribRight(first: BigUInt, second: BigUInt, factor: BigUInt): (first + second) * factor === (first * factor) + (second * factor) = by {
+    induction(first) {
+      case Zero => { refl }
+      case Succ(predFirst, ih) => {
+        simp
+        rewrite(ih)
+        rewriteRev(addAssoc(factor, predFirst * factor, second * factor))
+        refl
+      }
+    }
+  }
+
+  property mulAssoc(first: BigUInt, second: BigUInt, third: BigUInt): (first * second) * third === first * (second * third) = by {
+    induction(first) {
+      case Zero => { refl }
+      case Succ(predFirst, ih) => {
+        simp
+        rewrite(mulDistribRight(second, predFirst * second, third))
+        rewrite(ih)
+        refl
+      }
+    }
+  }
+
+  // =========================================================================
+  // Equality, Injectivity, Discrimination, and Ordering Properties
+  // =========================================================================
+
+  @simp
+  property beqRefl(value: BigUInt): beq(value, value) === true = by {
+    induction(value) {
+      case Zero => { refl }
+      case Succ(pred, ih) => {
+        simp
+        exact(ih)
+      }
+    }
+  }
+
+  @simp
+  property bleRefl(value: BigUInt): ble(value, value) === true = by {
+    induction(value) {
+      case Zero => { refl }
+      case Succ(pred, ih) => {
+        simp
+        exact(ih)
+      }
+    }
+  }
+
+  property zeroNotSucc(value: BigUInt): BigUInt.Zero !== BigUInt.Succ(value) = by {
+    intro(eqProof)
+    discriminate(eqProof)
+  }
+
+  property succInjective(left: BigUInt, right: BigUInt, eqProof: BigUInt.Succ(left) === BigUInt.Succ(right)): left === right = by {
+    injection(eqProof, innerEq)
+    exact(innerEq)
+  }
+
+  property bleTotal(left: BigUInt): forall (right: BigUInt) => (ble(left, right) === true) or (ble(right, left) === true) = by {
+    induction(left) {
+      case Zero => {
+        intro(right)
+        left
+        refl
+      }
+      case Succ(predLeft, ih) => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            right
+            refl
+          }
+          case Succ(predRight) => {
+            simp
+            exact(ih(predRight))
+          }
+        }
+      }
+    }
+  }
+
+  property bleFalseToTrue(left: BigUInt): forall (right: BigUInt) => (ble(left, right) === false) => (ble(right, left) === true) = by {
+    induction(left) {
+      case Zero => {
+        intro(right)
+        intro(eqFalse)
+        discriminate(eqFalse)
+      }
+      case Succ(predLeft, ih) => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            intro(_)
+            refl
+          }
+          case Succ(predRight) => {
+            intro(eqFalse)
+            simp
+            exact(ih(predRight, eqFalse))
+          }
+        }
+      }
+    }
+  }
+
+  property zeroLe(upper: BigUInt): Le(0, upper) = by {
+    induction(upper) {
+      case Zero => {
+        exact(Le.Refl(0))
+      }
+      case Succ(predUpper, ih) => {
+        exact(Le.Step(0, predUpper, ih))
+      }
+    }
+  }
+
+  // =========================================================================
+  // Cancellation, Boolean/Propositional Bridges, and Linear Ordering Laws
+  // (100% Axiom-Free — Foundation for `omega` and Practical Proofs)
+  // =========================================================================
+
+  property addCancelLeft(offset: BigUInt): forall (left: BigUInt, right: BigUInt) => (offset + left === offset + right) => (left === right) = by {
+    induction(offset) {
+      case Zero => {
+        intros(left, right, eqProof)
+        exact(eqProof)
+      }
+      case Succ(predOffset, ih) => {
+        intros(left, right, eqProof)
+        injection(eqProof, innerEq)
+        exact(ih(left, right, innerEq))
+      }
+    }
+  }
+
+  property addCancelRight(left: BigUInt, right: BigUInt, offset: BigUInt, eqProof: left + offset === right + offset): left === right = by {
+    have(swapped: offset + left === offset + right) {
+      rewrite(addComm(offset, left))
+      rewrite(addComm(offset, right))
+      exact(eqProof)
+    }
+    exact(addCancelLeft(offset, left, right, swapped))
+  }
+
+  property beqToEq(left: BigUInt): forall (right: BigUInt) => (beq(left, right) === true) => (left === right) = by {
+    induction(left) {
+      case Zero => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            intro(_)
+            refl
+          }
+          case Succ(predRight) => {
+            intro(h)
+            discriminate(h)
+          }
+        }
+      }
+      case Succ(predLeft, ih) => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            intro(h)
+            discriminate(h)
+          }
+          case Succ(predRight) => {
+            intro(h)
+            congr
+            exact(ih(predRight, h))
+          }
+        }
+      }
+    }
+  }
+
+  property eqToBeq(left: BigUInt, right: BigUInt, eqProof: left === right): beq(left, right) === true = by {
+    rewrite(eqProof)
+    exact(beqRefl(right))
+  }
+
+  property bleStepRightBigUInt(lower: BigUInt): forall (upper: BigUInt) => (ble(lower, upper) === true) => (ble(lower, BigUInt.Succ(upper)) === true) = by {
+    induction(lower) {
+      case Zero => {
+        intros(upper, _)
+        refl
+      }
+      case Succ(predLower, ih) => {
+        intro(upper)
+        cases(upper) {
+          case Zero => {
+            intro(h)
+            discriminate(h)
+          }
+          case Succ(predUpper) => {
+            intro(h)
+            exact(ih(predUpper, h))
+          }
+        }
+      }
+    }
+  }
+
+  property bleTransBigUInt(first: BigUInt):
+    forall (second: BigUInt, third: BigUInt) =>
+      (ble(first, second) === true) => (ble(second, third) === true) => (ble(first, third) === true) = by {
+    induction(first) {
+      case Zero => {
+        intros(second, third, h1, h2)
+        refl
+      }
+      case Succ(predFirst, ih) => {
+        intros(second, third)
+        cases(second) {
+          case Zero => {
+            intros(h1, h2)
+            discriminate(h1)
+          }
+          case Succ(predSecond) => {
+            cases(third) {
+              case Zero => {
+                intros(h1, h2)
+                discriminate(h2)
+              }
+              case Succ(predThird) => {
+                intros(h1, h2)
+                exact(ih(predSecond, predThird, h1, h2))
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  property bleAntisymBigUInt(left: BigUInt):
+    forall (right: BigUInt) => (ble(left, right) === true) => (ble(right, left) === true) => (left === right) = by {
+    induction(left) {
+      case Zero => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            intros(_, _)
+            refl
+          }
+          case Succ(predRight) => {
+            intros(_, h2)
+            discriminate(h2)
+          }
+        }
+      }
+      case Succ(predLeft, ih) => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            intros(h1, _)
+            discriminate(h1)
+          }
+          case Succ(predRight) => {
+            intros(h1, h2)
+            congr
+            exact(ih(predRight, h1, h2))
+          }
+        }
+      }
+    }
+  }
+
+  property leRefl(value: BigUInt): Le(value, value) = by {
+    exact(Le.Refl(value))
+  }
+
+  property leStepRight(lower: BigUInt, upper: BigUInt, leProof: Le(lower, upper)): Le(lower, BigUInt.Succ(upper)) = by {
+    exact(Le.Step(lower, upper, leProof))
+  }
+
+  def leSuccMono(lower: BigUInt, upper: BigUInt, leProof: Le(lower, upper)): Le(BigUInt.Succ(lower), BigUInt.Succ(upper)) = {
+    leProof match returning (a: BigUInt, b: BigUInt, _: Le(a, b)) => Le(BigUInt.Succ(a), BigUInt.Succ(b)) {
+      case Le.Refl(v) => Le.Refl(BigUInt.Succ(v))
+      case Le.Step(a, b, prev) => Le.Step(BigUInt.Succ(a), BigUInt.Succ(b), leSuccMono(a, b, prev))
+    }
+  }
+
+  def leToBle(lower: BigUInt, upper: BigUInt, leProof: Le(lower, upper)): ble(lower, upper) === true = {
+    leProof match returning (a: BigUInt, b: BigUInt, _: Le(a, b)) => ble(a, b) === true {
+      case Le.Refl(v) => bleRefl(v)
+      case Le.Step(a, b, prev) => bleStepRightBigUInt(a, b, leToBle(a, b, prev))
+    }
+  }
+
+  property bleToLe(left: BigUInt): forall (right: BigUInt) => (ble(left, right) === true) => Le(left, right) = by {
+    induction(left) {
+      case Zero => {
+        intros(right, _)
+        exact(zeroLe(right))
+      }
+      case Succ(predLeft, ih) => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            intro(h)
+            discriminate(h)
+          }
+          case Succ(predRight) => {
+            intro(h)
+            exact(leSuccMono(predLeft, predRight, ih(predRight, h)))
+          }
+        }
+      }
+    }
+  }
+
+  property leSuccInv(lower: BigUInt, upper: BigUInt, leProof: Le(BigUInt.Succ(lower), BigUInt.Succ(upper))): Le(lower, upper) = by {
+    exact(bleToLe(lower, upper, leToBle(BigUInt.Succ(lower), BigUInt.Succ(upper), leProof)))
+  }
+
+  property leSuccDown(lower: BigUInt, upper: BigUInt, leProof: Le(BigUInt.Succ(lower), upper)): Le(lower, upper) = by {
+    have(b1: ble(lower, BigUInt.Succ(lower)) === true) {
+      exact(bleStepRightBigUInt(lower, lower, bleRefl(lower)))
+    }
+    have(b2: ble(BigUInt.Succ(lower), upper) === true) {
+      exact(leToBle(BigUInt.Succ(lower), upper, leProof))
+    }
+    exact(bleToLe(lower, upper, bleTransBigUInt(lower, BigUInt.Succ(lower), upper, b1, b2)))
+  }
+
+  property leTrans(first: BigUInt, second: BigUInt, third: BigUInt, h1: Le(first, second), h2: Le(second, third)): Le(first, third) = by {
+    exact(bleToLe(first, third, bleTransBigUInt(first, second, third, leToBle(first, second, h1), leToBle(second, third, h2))))
+  }
+
+  property leAntisym(left: BigUInt, right: BigUInt, h1: Le(left, right), h2: Le(right, left)): left === right = by {
+    exact(bleAntisymBigUInt(left, right, leToBle(left, right, h1), leToBle(right, left, h2)))
+  }
+
+  property leZeroEq(value: BigUInt, leProof: Le(value, 0)): value === 0 = by {
+    exact(leAntisym(value, 0, leProof, zeroLe(value)))
+  }
+
+  property leSuccZeroFalse(value: BigUInt, leProof: Le(BigUInt.Succ(value), 0)): False = by {
+    have(b: ble(BigUInt.Succ(value), 0) === true) {
+      exact(leToBle(BigUInt.Succ(value), 0, leProof))
+    }
+    discriminate(b)
+  }
+
+  property leSuccSelfFalse(value: BigUInt): Le(BigUInt.Succ(value), value) => False = by {
+    induction(value) {
+      case Zero => {
+        intro(h)
+        exact(leSuccZeroFalse(0, h))
+      }
+      case Succ(pred, ih) => {
+        intro(h)
+        exact(ih(leSuccInv(BigUInt.Succ(pred), pred, h)))
+      }
+    }
+  }
+
+  property leAddLeft(offset: BigUInt): forall (lower: BigUInt, upper: BigUInt) => Le(lower, upper) => Le(offset + lower, offset + upper) = by {
+    induction(offset) {
+      case Zero => {
+        intros(lower, upper, h)
+        exact(h)
+      }
+      case Succ(predOffset, ih) => {
+        intros(lower, upper, h)
+        exact(leSuccMono(predOffset + lower, predOffset + upper, ih(lower, upper, h)))
+      }
+    }
+  }
+
+  property leAddRight(lower: BigUInt, upper: BigUInt, offset: BigUInt, h: Le(lower, upper)): Le(lower + offset, upper + offset) = by {
+    rewrite(addComm(lower, offset))
+    rewrite(addComm(upper, offset))
+    exact(leAddLeft(offset, lower, upper, h))
+  }
+
+  property leAddBoth(a: BigUInt, b: BigUInt, c: BigUInt, d: BigUInt, h1: Le(a, b), h2: Le(c, d)): Le(a + c, b + d) = by {
+    exact(leTrans(a + c, b + c, b + d, leAddRight(a, b, c, h1), leAddLeft(b, c, d, h2)))
+  }
+
+  property leAddCancelLeft(offset: BigUInt): forall (lower: BigUInt, upper: BigUInt) => Le(offset + lower, offset + upper) => Le(lower, upper) = by {
+    induction(offset) {
+      case Zero => {
+        intros(lower, upper, h)
+        exact(h)
+      }
+      case Succ(predOffset, ih) => {
+        intros(lower, upper, h)
+        exact(ih(lower, upper, leSuccInv(predOffset + lower, predOffset + upper, h)))
+      }
+    }
+  }
+
+  property leAddCancelRight(lower: BigUInt, upper: BigUInt, offset: BigUInt, h: Le(lower + offset, upper + offset)): Le(lower, upper) = by {
+    have(swapped: Le(offset + lower, offset + upper)) {
+      rewrite(addComm(offset, lower))
+      rewrite(addComm(offset, upper))
+      exact(h)
+    }
+    exact(leAddCancelLeft(offset, lower, upper, swapped))
+  }
+
+  property leAddIntroRight(base: BigUInt, extra: BigUInt): Le(base, base + extra) = by {
+    induction(base) {
+      case Zero => {
+        exact(zeroLe(extra))
+      }
+      case Succ(predBase, ih) => {
+        exact(leSuccMono(predBase, predBase + extra, ih))
+      }
+    }
+  }
+
+  property leAddIntroLeft(extra: BigUInt, base: BigUInt): Le(base, extra + base) = by {
+    rewrite(addComm(extra, base))
+    exact(leAddIntroRight(base, extra))
+  }
+
+  property leTransport(
+    a1: BigUInt,
+    a2: BigUInt,
+    b1: BigUInt,
+    b2: BigUInt,
+    eqA: a1 === a2,
+    eqB: b1 === b2,
+    leProof: Le(a1, b1)
+  ): Le(a2, b2) = by {
+    rewriteRev(eqA)
+    rewriteRev(eqB)
+    exact(leProof)
+  }
+
+  property bleFalseToLeSucc(left: BigUInt): forall (right: BigUInt) => (ble(left, right) === false) => Le(BigUInt.Succ(right), left) = by {
+    induction(left) {
+      case Zero => {
+        intros(right, h)
+        discriminate(h)
+      }
+      case Succ(predLeft, ih) => {
+        intro(right)
+        cases(right) {
+          case Zero => {
+            intro(_)
+            exact(leSuccMono(0, predLeft, zeroLe(predLeft)))
+          }
+          case Succ(predRight) => {
+            intro(h)
+            exact(leSuccMono(BigUInt.Succ(predRight), predLeft, ih(predRight, h)))
+          }
+        }
+      }
+    }
+  }
+
+  property leSuccToBleFalse(lower: BigUInt, upper: BigUInt, h: Le(BigUInt.Succ(upper), lower)): ble(lower, upper) === false = by {
+    cases(ble(lower, upper), cmpEq) {
+      case True => {
+        have(le1: Le(lower, upper)) {
+          exact(bleToLe(lower, upper, cmpEq))
+        }
+        have(cycle: Le(BigUInt.Succ(upper), upper)) {
+          exact(leTrans(BigUInt.Succ(upper), lower, upper, h, le1))
+        }
+        exfalso
+        exact(leSuccSelfFalse(upper, cycle))
+      }
+      case False => {
+        refl
+      }
+    }
+  }
+
+  property bltFalseToLe(left: BigUInt, right: BigUInt, h: blt(left, right) === false): Le(right, left) = by {
+    exact(leSuccInv(right, left, bleFalseToLeSucc(BigUInt.Succ(left), right, h)))
+  }
+
+  property leToBltFalse(lower: BigUInt, upper: BigUInt, h: Le(upper, lower)): blt(lower, upper) === false = by {
+    exact(leSuccToBleFalse(BigUInt.Succ(lower), upper, leSuccMono(upper, lower, h)))
+  }
+
+  // =========================================================================
+  // Large literals
+  // =========================================================================
+
+  /** Binary digits. In a literal the lowest one comes first. */
+  enum BinaryDigits: Type {
+    case End
+    case Even(rest: BinaryDigits)
+    case Odd(rest: BinaryDigits)
+  }
+
+  def digitsValue(digits: BinaryDigits): BigUInt = {
+    digits match {
+      case BinaryDigits.End => 0
+      case BinaryDigits.Even(rest) => add(digitsValue(rest), digitsValue(rest))
+      case BinaryDigits.Odd(rest) => BigUInt.Succ(add(digitsValue(rest), digitsValue(rest)))
+    }
+  }
+
+  /** A literal above 1000000 stands for this. It is opaque, so that a proof does not count up to it. `omega` knows its value. */
+  @opaque
+  def bigUIntLiteral(digits: BinaryDigits): BigUInt ensures (result => result === digitsValue(digits)) = { digitsValue(digits) }
+
+  // =========================================================================
+  // Conversions between BigUInt and BigInt
+  // =========================================================================
+
+  def bigUIntToBigInt(n: BigUInt): BigInt = {
+    n match {
+      case BigUInt.Zero => 0z
+      case BigUInt.Succ(m) => bigUIntToBigInt(m) + 1
+    }
+  }
+
+  /** What is left of a number after reading some of its binary digits, and those digits, the highest one first. */
+  case class DigitReader(left: BigInt, digits: BinaryDigits)
+
+  // Reads up to 2^depth digits. The condition comes first, so that an unknown number is not unfolded.
+  def readDigits(depth: BigUInt, reader: DigitReader): DigitReader = {
+    if (reader.left <= 0) reader
+    else depth match {
+      case BigUInt.Zero =>
+        DigitReader(reader.left / 2, if (reader.left % 2 == 0) BinaryDigits.Even(reader.digits) else BinaryDigits.Odd(reader.digits))
+      case BigUInt.Succ(less) => readDigits(less, readDigits(less, reader))
+    }
+  }
+
+  def fromHighest(digits: BinaryDigits, before: BigUInt): BigUInt = {
+    digits match {
+      case BinaryDigits.End => before
+      case BinaryDigits.Even(rest) => fromHighest(rest, add(before, before))
+      case BinaryDigits.Odd(rest) => fromHighest(rest, BigUInt.Succ(add(before, before)))
+    }
+  }
+
+  /** A negative number gives 0. This reads 2^64 binary digits, more than any memory can hold. */
+  def bigIntToBigUInt(n: BigInt): BigUInt = { fromHighest(readDigits(64, DigitReader(n, BinaryDigits.End)).digits, 0) }
+
+  @simp
+  property bigUIntToBigIntSucc(n: BigUInt): bigUIntToBigInt(BigUInt.Succ(n)) === bigUIntToBigInt(n) + 1 = by { refl }
+
+  property bigIntToBigUIntExample: bigIntToBigUInt(37z) === 37 = by { refl }
+  property bigIntToBigUIntNegative: bigIntToBigUInt(-5z) === 0 = by { refl }
+
+  // =========================================================================
+  // `omega` proves facts about BigUInt by proving them about BigInt.
+  // `x` and `y` are the integers for `a` and `b`, multiplied out by the tactic.
+  // =========================================================================
+
+  property bigUIntBigPlus(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y): bigUIntToBigInt(a + b) === x + y = by {
+    rewriteRev(p, q)
+    induction(a) {
+      case Zero => { have(start: bigUIntToBigInt(0 + b) === bigUIntToBigInt(b)) { refl } omega }
+      case Succ(m, ih) => { have(step: bigUIntToBigInt(BigUInt.Succ(m) + b) === bigUIntToBigInt(m + b) + 1) { refl } omega }
+    }
+  }
+
+  property bigUIntBigTimes(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y): bigUIntToBigInt(a * b) === x * y = by {
+    rewriteRev(p, q)
+    induction(a) {
+      case Zero => { have(start: bigUIntToBigInt(0 * b) === 0z) { refl } omega }
+      case Succ(m, ih) => {
+        have(step: bigUIntToBigInt(BigUInt.Succ(m) * b) === bigUIntToBigInt(b) + bigUIntToBigInt(m * b)) {
+          exact(bigUIntBigPlus(b, m * b, bigUIntToBigInt(b), bigUIntToBigInt(m * b), refl, refl))
+        }
+        omega
+      }
+    }
+  }
+
+  property bigUIntBigSucc(a: BigUInt, x: BigInt, p: bigUIntToBigInt(a) === x): bigUIntToBigInt(BigUInt.Succ(a)) === x + 1 = by {
+    rewriteRev(p)
+    refl
+  }
+
+  property bigUIntBigNonNegative(a: BigUInt): 0z <= bigUIntToBigInt(a) = by {
+    induction(a) {
+      case Zero => refl
+      case Succ(m, ih) => { have(step: bigUIntToBigInt(BigUInt.Succ(m)) === bigUIntToBigInt(m) + 1) { refl } omega }
+    }
+  }
+
+  def digitsInteger(digits: BinaryDigits): BigInt = {
+    digits match {
+      case BinaryDigits.End => 0
+      case BinaryDigits.Even(rest) => 2 * digitsInteger(rest)
+      case BinaryDigits.Odd(rest) => 2 * digitsInteger(rest) + 1
+    }
+  }
+
+  private property digitsToBig(digits: BinaryDigits): bigUIntToBigInt(digitsValue(digits)) === digitsInteger(digits) = by {
+    induction(digits) {
+      case End => refl
+      case Even(rest, ih) => {
+        have(sum: bigUIntToBigInt(digitsValue(rest) + digitsValue(rest)) === digitsInteger(rest) + digitsInteger(rest)) {
+          exact(bigUIntBigPlus(digitsValue(rest), digitsValue(rest), digitsInteger(rest), digitsInteger(rest), ih, ih))
+        }
+        have(left: bigUIntToBigInt(digitsValue(BinaryDigits.Even(rest))) === bigUIntToBigInt(digitsValue(rest) + digitsValue(rest))) { refl }
+        have(right: digitsInteger(BinaryDigits.Even(rest)) === 2 * digitsInteger(rest)) { refl }
+        omega
+      }
+      case Odd(rest, ih) => {
+        have(sum: bigUIntToBigInt(digitsValue(rest) + digitsValue(rest)) === digitsInteger(rest) + digitsInteger(rest)) {
+          exact(bigUIntBigPlus(digitsValue(rest), digitsValue(rest), digitsInteger(rest), digitsInteger(rest), ih, ih))
+        }
+        have(left: bigUIntToBigInt(digitsValue(BinaryDigits.Odd(rest))) === bigUIntToBigInt(digitsValue(rest) + digitsValue(rest)) + 1) { refl }
+        have(right: digitsInteger(BinaryDigits.Odd(rest)) === 2 * digitsInteger(rest) + 1) { refl }
+        omega
+      }
+    }
+  }
+
+  property bigUIntLiteralToBigInt(digits: BinaryDigits): bigUIntToBigInt(bigUIntLiteral(digits)) === digitsInteger(digits) = by {
+    rewrite(bigUIntLiteral_ensures(digits))
+    exact(digitsToBig(digits))
+  }
+
+  private property bleToBig(a: BigUInt): forall (b: BigUInt) => ble(a, b) === true => bigUIntToBigInt(a) <= bigUIntToBigInt(b) = by {
+    induction(a) {
+      case Zero => { intros(b, h); exact(bigUIntBigNonNegative(b)) }
+      case Succ(m, ih) => {
+        intro(b)
+        cases(b) {
+          case Zero => { intro(h); discriminate(h) }
+          case Succ(k) => {
+            intro(h)
+            have(less: bigUIntToBigInt(m) <= bigUIntToBigInt(k)) { exact(ih(k, h)) }
+            have(left: bigUIntToBigInt(BigUInt.Succ(m)) === bigUIntToBigInt(m) + 1) { refl }
+            have(right: bigUIntToBigInt(BigUInt.Succ(k)) === bigUIntToBigInt(k) + 1) { refl }
+            omega
+          }
+        }
+      }
+    }
+  }
+
+  private property bleFalseToBig(a: BigUInt): forall (b: BigUInt) => ble(a, b) === false => bigUIntToBigInt(b) < bigUIntToBigInt(a) = by {
+    induction(a) {
+      case Zero => { intros(b, h); discriminate(h) }
+      case Succ(m, ih) => {
+        have(left: bigUIntToBigInt(BigUInt.Succ(m)) === bigUIntToBigInt(m) + 1) { refl }
+        intro(b)
+        cases(b) {
+          case Zero => { intro(h); have(low: 0z <= bigUIntToBigInt(m)) { exact(bigUIntBigNonNegative(m)) } omega }
+          case Succ(k) => {
+            intro(h)
+            have(less: bigUIntToBigInt(k) < bigUIntToBigInt(m)) { exact(ih(k, h)) }
+            have(right: bigUIntToBigInt(BigUInt.Succ(k)) === bigUIntToBigInt(k) + 1) { refl }
+            omega
+          }
+        }
+      }
+    }
+  }
+
+  property bigUIntBigLe(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: Le(a, b)): x <= y = by {
+    rewriteRev(p, q)
+    exact(bleToBig(a, b, leToBle(a, b, h)))
+  }
+
+  property bigUIntBigLeBack(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: x <= y): Le(a, b) = by {
+    rewriteRev(p, q) in h
+    apply(bleToLe(a, b))
+    cases(ble(a, b), order) {
+      case True => refl
+      case False => {
+        have(less: bigUIntToBigInt(b) < bigUIntToBigInt(a)) { exact(bleFalseToBig(a, b, order)) }
+        exfalso
+        omega
+      }
+    }
+  }
+
+  property bigUIntBigNotLe(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: ~Le(a, b)): y < x = by {
+    rewriteRev(p, q)
+    apply(bleFalseToBig(a, b))
+    cases(ble(a, b), order) {
+      case True => { exfalso; exact(h(bleToLe(a, b, order))) }
+      case False => refl
+    }
+  }
+
+  property bigUIntBigEq(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: a === b): x === y = by {
+    rewriteRev(p, q)
+    rewrite(h)
+    refl
+  }
+
+  property bigUIntBigEqBack(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: x === y): a === b = by {
+    apply(leAntisym(a, b))
+    apply(bigUIntBigLeBack(a, b, x, y, p, q))
+    omega
+    apply(bigUIntBigLeBack(b, a, y, x, q, p))
+    omega
+  }
+
+  property bigUIntBigDiffers(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y, h: ~(a === b)): (x < y) \/ (y < x) = by {
+    cases(x < y, below) {
+      case True => { left; refl }
+      case False => {
+        right
+        cases(y < x, above) {
+          case True => refl
+          case False => { exfalso; apply(h); apply(bigUIntBigEqBack(a, b, x, y, p, q)); omega }
+        }
+      }
+    }
+  }
+
+  property beqFalseToDiffers(a: BigUInt, b: BigUInt, h: beq(a, b) === false): ~(a === b) = by {
+    intro(same)
+    rewrite(eqToBeq(a, b, same)) in h
+    discriminate(h)
+  }
+
+  property differsToBeqFalse(a: BigUInt, b: BigUInt, h: ~(a === b)): beq(a, b) === false = by {
+    cases(beq(a, b), same) {
+      case True => { exfalso; exact(h(beqToEq(a, b, same))) }
+      case False => refl
+    }
+  }
+
+  private property subBig(a: BigUInt): forall (b: BigUInt) =>
+    ((bigUIntToBigInt(b) <= bigUIntToBigInt(a)) and (bigUIntToBigInt(a - b) === bigUIntToBigInt(a) - bigUIntToBigInt(b))) \/
+      ((bigUIntToBigInt(a) < bigUIntToBigInt(b)) and (bigUIntToBigInt(a - b) === 0z)) = by {
+    induction(a) {
+      case Zero => {
+        intro(b)
+        have(low: 0z <= bigUIntToBigInt(b)) { exact(bigUIntBigNonNegative(b)) }
+        cases(bigUIntToBigInt(b) <= 0z, none) {
+          case True => { left; split; refl; have(zero: bigUIntToBigInt(b) === 0z) { omega } rewrite(zero); refl }
+          case False => { right; split; omega; refl }
+        }
+      }
+      case Succ(m, ih) => {
+        intro(b)
+        cases(b) {
+          case Zero => { left; split; exact(bigUIntBigNonNegative(BigUInt.Succ(m))); omega }
+          case Succ(k) => {
+            cases(ih(k)) {
+              case Inl(both) => { left; obtain(order, value) = both; split; omega; omega }
+              case Inr(both) => { right; obtain(order, value) = both; split; omega; exact(value) }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Subtraction stops at zero.
+  property bigUIntBigMinus(a: BigUInt, b: BigUInt, x: BigInt, y: BigInt, p: bigUIntToBigInt(a) === x, q: bigUIntToBigInt(b) === y):
+    ((y <= x) and (bigUIntToBigInt(a - b) === x - y)) \/ ((x < y) and (bigUIntToBigInt(a - b) === 0z)) = by {
+    rewriteRev(p, q)
+    exact(subBig(a, b))
+  }
+}

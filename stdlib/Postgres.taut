@@ -143,7 +143,7 @@ object Postgres {
   }
 
   // Reads up to 2 to the power `doublings` parts.
-  def pgListen(doublings: Nat, own connection: Connection, own state: PgState, own rest: Bytes, deadline: BigInt): AppIO[PgHeard] = {
+  def pgListen(doublings: BigUInt, own connection: Connection, own state: PgState, own rest: Bytes, deadline: BigInt): AppIO[PgHeard] = {
     doublings match {
       case Zero => pgHear(connection, state, rest, deadline)
       case Succ(fewer) => do {

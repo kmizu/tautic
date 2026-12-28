@@ -48,11 +48,11 @@ object HttpServer {
 
   /** Does `step` as often as `parts` says, each time in a turn of its own, and then goes on with `next`.
     * A step should take a few milliseconds. */
-  def httpInParts[State, Work](parts: Nat, own state: State, own work: Work, own step: Work => Work,
+  def httpInParts[State, Work](parts: BigUInt, own state: State, own work: Work, own step: Work => Work,
     own next: State => Work => AppIO[HttpTurn[State]]): AppIO[HttpTurn[State]] = {
     parts match {
-      case Nat.Zero => next(state)(work)
-      case Nat.Succ(left) => pure(HttpTurn.Later[State](state, (now: State) =>
+      case BigUInt.Zero => next(state)(work)
+      case BigUInt.Succ(left) => pure(HttpTurn.Later[State](state, (now: State) =>
         httpInParts[State, Work](left, now, step(work.clone), step.clone, next.clone)))
     }
   }

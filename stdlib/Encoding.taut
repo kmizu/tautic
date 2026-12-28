@@ -1,7 +1,7 @@
 object Encoding {
   import Prelude.*
   import List.*
-  import Nat.*
+  import BigUInt.*
   import Option.*
   import Sequence.*
   import String.*

@@ -8,12 +8,12 @@ class AiProtocolSuite extends FunSuite {
   test("AI ProofSession supports stateful proof search, branching, backtracking, suggestions, and kernel verification") {
     val session = new ProofSession()
 
-    // 1. Load Prelude + Nat
+    // 1. Load Prelude + BigUInt
     val loadRes = session.handleRequest(
       Json.obj(
         "id" -> Json.Num(1),
         "method" -> Json.Str("loadFile"),
-        "params" -> Json.obj("path" -> Json.Str("stdlib/Nat.taut"))
+        "params" -> Json.obj("path" -> Json.Str("stdlib/BigUInt.taut"))
       )
     )
     assertEquals(loadRes.field("ok"), Some(Json.Bool(true)))
@@ -179,7 +179,7 @@ class AiProtocolSuite extends FunSuite {
         "method" -> Json.Str("proveGoal"),
         "params" -> Json.obj(
           "name" -> Json.Str("aiArithDemo"),
-          "statement" -> Json.Str("forall (x: Nat, y: Nat) => (x + y) + 0 === y + x"),
+          "statement" -> Json.Str("forall (x: BigUInt, y: BigUInt) => (x + y) + 0 === y + x"),
           "tactics" -> Json.Arr(List(Json.Str("intros(x, y)"), Json.Str("refl")))
         )
       )
@@ -204,7 +204,7 @@ class AiProtocolSuite extends FunSuite {
         "method" -> Json.Str("proveGoal"),
         "params" -> Json.obj(
           "name" -> Json.Str("aiArithDemo"),
-          "statement" -> Json.Str("forall (x: Nat, y: Nat) => (x + y) + 0 === y + x"),
+          "statement" -> Json.Str("forall (x: BigUInt, y: BigUInt) => (x + y) + 0 === y + x"),
           "tactics" -> Json.Arr(List(Json.Str("intros(x, y)"), Json.Str("arith")))
         )
       )
@@ -215,10 +215,10 @@ class AiProtocolSuite extends FunSuite {
     // 11. Test whole-file resilient `inspectHoles` collecting multiple holes with goalShape & suggestions!
     val draftFile =
       """
-        |property holeOne(n: Nat): n + 0 === n = by {
+        |property holeOne(n: BigUInt): n + 0 === n = by {
         |  ?fillMeOne
         |}
-        |property holeTwo(a: Nat, b: Nat): a + b === b + a = by {
+        |property holeTwo(a: BigUInt, b: BigUInt): a + b === b + a = by {
         |  ?fillMeTwo
         |}
       """.stripMargin

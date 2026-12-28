@@ -24,6 +24,10 @@ private[lsp] final class Definitions(source: Option[ModuleSurface], val decls: L
     case _ => Vector(t)
   }))
 
+  /** Names that the library has changed, at each place, with the present name. */
+  def outdated: List[(Span, String)] = source.toList.flatMap(_.outdated.map((t, now) => t.span -> now))
+  def outdatedWarnings: List[tautic.util.Diagnostic] = source.toList.flatMap(_.warnings)
+
   /** The name tokens of the parameters of each function in this file, with the token before each. */
   def parameters: List[(String, List[(String, Span, Option[TokenKind])])] = {
     def visit(d: TopDecl): List[(String, List[(String, Span, Option[TokenKind])])] = d match {

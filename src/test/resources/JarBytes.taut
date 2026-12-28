@@ -1,6 +1,6 @@
 object JarBytes {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import Bytes.*
 
@@ -9,10 +9,10 @@ object JarBytes {
   def shown(borrow b: Bytes): String = { strJoin(" ", map((n: BigInt) => bigIntToString(n), bytesToList(b.clone))) }
 
   // Each step adds to the same bytes twice and keeps both results.
-  def branches(steps: Nat, own from: Bytes, n: BigInt, own out: String): String = {
+  def branches(steps: BigUInt, own from: Bytes, n: BigInt, own out: String): String = {
     steps match {
-      case Nat.Zero => out ++ shown(from) ++ "\n"
-      case Nat.Succ(left) => {
+      case BigUInt.Zero => out ++ shown(from) ++ "\n"
+      case BigUInt.Succ(left) => {
         val one = bytesConcat(from.clone, bytesOf([n, -n]))
         val two = bytesConcat(from.clone, textBytes("é"))
         val part = bytesSlice(one, n / 3, bytesSize(one) - 1)

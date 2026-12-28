@@ -244,9 +244,9 @@ object CounterexampleFinder {
     case _                     => ()
   }
 
-  private def mkNatLit(n: Int): Term =
-    if (n <= 0) Term.Ctor("Nat", "Zero")
-    else Term.App(Term.Ctor("Nat", "Succ"), mkNatLit(n - 1))
+  private def mkBigUIntLit(n: Int): Term =
+    if (n <= 0) Term.Ctor("BigUInt", "Zero")
+    else Term.App(Term.Ctor("BigUInt", "Succ"), mkBigUIntLit(n - 1))
 
   private def generateValues(
     kernelEnv: KernelEnv,
@@ -262,8 +262,8 @@ object CounterexampleFinder {
         zCands.map(Term.ZLit(_))
       case Term.StrType =>
         List("", "a", "0", "-1", "/api/x").map(Term.StrLit(_))
-      case Term.Ind("Nat") if args.isEmpty =>
-        List(0, 1, 2, 3).map(mkNatLit)
+      case Term.Ind("BigUInt") if args.isEmpty =>
+        List(0, 1, 2, 3).map(mkBigUIntLit)
       case Term.Ind("Bool") if args.isEmpty =>
         List(Term.Ctor("Bool", "True"), Term.Ctor("Bool", "False"))
       case Term.Ind("Unit") if args.isEmpty =>

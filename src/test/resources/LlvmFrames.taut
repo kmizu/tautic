@@ -1,15 +1,15 @@
 object LlvmFrames {
   import Prelude.*
-  import Nat.*
+  import BigUInt.*
   import List.*
   import String.*
 
   // The last call of `through` receives a function that lives in the frame of `through`.
-  def repeated(n: Nat, f: BigInt => BigInt, x: BigInt): BigInt = {
-    n match { case Nat.Zero => x case Nat.Succ(m) => repeated(m, f, f(x)) }
+  def repeated(n: BigUInt, f: BigInt => BigInt, x: BigInt): BigInt = {
+    n match { case BigUInt.Zero => x case BigUInt.Succ(m) => repeated(m, f, f(x)) }
   }
-  def through(n: Nat, g: BigInt => BigInt, k: BigInt): BigInt = { repeated(n, (x: BigInt) => g(x) + k, k) }
-  def twice(n: Nat, g: BigInt => BigInt, k: BigInt): BigInt = { through(n, (x: BigInt) => g(g(x)) - k, k + 1) }
+  def through(n: BigUInt, g: BigInt => BigInt, k: BigInt): BigInt = { repeated(n, (x: BigInt) => g(x) + k, k) }
+  def twice(n: BigUInt, g: BigInt => BigInt, k: BigInt): BigInt = { through(n, (x: BigInt) => g(g(x)) - k, k + 1) }
   def eachText(xs: List[String], f: String => String): List[String] = {
     xs match { case [] => [] case x :: rest => f(x) :: eachText(rest, f) }
   }
