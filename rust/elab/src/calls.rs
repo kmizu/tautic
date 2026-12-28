@@ -116,11 +116,10 @@ impl Elab {
             }
             (None, Some(add)) if add.starts_with("import ") => ("Undefined", format!("Add '{add}'")),
             (None, one) => {
-                let one = one.unwrap();
-                let module = one.split('.').next().unwrap();
+                let module = one.unwrap();
                 let alias = scope.aliases.keys().any(|a| self.text(*a) == module);
                 let way = if alias { "import the module without 'as'" } else { "add it to the import" };
-                ("Undefined", format!("Write '{one}', or {way}"))
+                ("Undefined", format!("Write '{module}.{text}', or {way}"))
             }
         };
         Some(Diag::new("E061", format!("{problem} identifier '{text}'"), self.at(span)).hint(hint))

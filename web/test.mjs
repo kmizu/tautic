@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { install, check, info, compile, installLibrary, usedLibrary } from './target/site/compiler.mjs';
-import { library } from './target/site/library.mjs';
+import { start, install, check, info, compile, installLibrary, hasUsed } from './target/site/compiler.mjs';
 import { load, run, display } from './target/site/wasm.mjs';
 import { inputs } from './inputs.mjs';
 import diagram from '../editors/derivation.cjs';
 
+await start(fs.readFileSync('target/site/compiler.wasm'));
+const library = fs.readFileSync('target/site/library.image');
+const usedLibrary = () => hasUsed('stdlib/Prelude.taut');
 const sources = JSON.parse(fs.readFileSync('target/site/sources.json'));
 const assets = ['index.html', 'app.js', 'worker.mjs'].flatMap(
   (file) => fs.readFileSync('target/site/' + file, 'utf8').match(/\.\/[\w.]+\?v=[0-9a-f]+/g) || [],
@@ -14,7 +16,8 @@ assert.equal(new Set(assets.map((s) => s.split('?')[1])).size, 1);
 assert.deepEqual([...new Set(assets.map((s) => s.split('?')[0]))].sort(), [
   './app.js',
   './compiler.mjs',
-  './library.mjs',
+  './compiler.wasm',
+  './library.image',
   './sources.json',
   './style.css',
   './wasm.mjs',
@@ -36,11 +39,10 @@ const step = (span) => JSON.parse(info(span.startLine - 1, span.startCol - 1));
 const hello = 'examples/HelloApp.taut';
 const custom =
   'object Mixed { import Prelude.*\n import Prelude.*\n import List.*\n def main: BigInt = { 7z } }';
-assert(!Object.hasOwn(library[1], 'Prelude,Prelude,List'));
 const mixed = build('Mixed.taut', custom);
 const fromSource = build(hello);
 assert.equal(usedLibrary(), false);
-installLibrary(...library);
+installLibrary(library);
 assert.deepEqual(build(hello), fromSource);
 assert.equal(usedLibrary(), true);
 assert.deepEqual(build('Mixed.taut', custom), mixed);
@@ -48,7 +50,7 @@ assert.equal(usedLibrary(), true);
 for (const changed of ['stdlib/List.taut', 'examples/List.taut']) {
   install({ ...sources, [changed]: 'object List { export def broken: BigInt = { missing } }' });
   assert(verify(hello).error);
-  assert.equal(usedLibrary(), false);
+  assert.equal(hasUsed('stdlib/List.taut'), false);
 }
 install(sources);
 const { steps } = verify('Welcome.taut');
@@ -164,7 +166,24 @@ assert(verify('Welcome.taut', welcome.replace('def double(', 'def other(')).erro
 install(sources);
 console.log('Proof stepping, invalidation, directives, Wasm, IO and virtual files passed.');
 if (process.argv.includes('--all')) {
+  const servers = ['EchoServer', 'NoteServer', 'ReleaseCheck', 'SimulatedNote', 'SqliteNotes'].map(
+    (name) => 'examples/' + name + '.taut',
+  );
   for (const file of Object.keys(sources)) {
+    if (/\b(?:import|object) (?:Classical|Rational)\b/.test(sources[file])) {
+      const r = verify(file);
+      assert.equal(r.error, undefined, file);
+      assert.equal(r.axiomFree, false, file);
+      assert.throws(compile, /axiom/);
+      console.log('AXIOMS', file);
+      continue;
+    }
+    if (servers.includes(file)) {
+      assert.equal(verify(file).error, undefined, file);
+      assert.throws(compile, /operating system/, file);
+      console.log('NATIVE', file);
+      continue;
+    }
     const api = await load(build(file));
     if (api.main) {
       const env = inputs(file);
