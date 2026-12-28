@@ -458,4 +458,33 @@ class NormalizationSuite extends FunSuite {
     assertEquals(TypeChecker.check(env, LocalCtx.empty, alias, goal), Right(()))
     assert(TypeChecker.check(env, LocalCtx.empty, alias, Ind("False")).isLeft)
   }
+
+  // A = Z, B = A => A, n = 5, outermost first.
+  private val scope = LocalCtx.empty
+    .push("A", USort(Sort.Type(0)), Some(ZType))
+    .push("B", USort(Sort.Type(0)), Some(Pi("_", Var(0), Var(1))))
+    .push("n", ZType, Some(ZLit(5)))
+
+  test("comparing types keeps the let values that a type reaches through another value") {
+    val env = KernelEnv.empty
+    assertEquals(TypeChecker.withReachedValues(scope, Var(1)).entries.map(_.value.isDefined), List(false, true, true))
+    assertEquals(TypeChecker.withReachedValues(scope, Var(2)).entries.map(_.value.isDefined), List(false, false, true))
+    assertEquals(TypeChecker.withReachedValues(scope, Pi("_", ZType, Var(0))).entries.map(_.value.isDefined), List(false, false, false))
+    val identity = Lam("x", ZType, Var(0))
+    assertEquals(TypeChecker.check(env, scope, identity, Var(1)), Right(()))
+    assertEquals(TypeChecker.check(env, scope, App(Lam("f", Var(1), App(Var(0), Var(1))), identity), Var(2)), Right(()))
+    assertEquals(TypeChecker.check(env, scope, Lam("x", StrType, Var(0)), Var(1)).left.toOption.map(_.code), Some("K011"))
+    assertEquals(TypeChecker.check(env, scope, StrLit(""), Var(2)).left.toOption.map(_.code), Some("K011"))
+    assert(TypeChecker.inferSort(env, scope, Var(0)).isLeft)
+  }
+
+  test("a let value that no type mentions is not computed") {
+    // Doubling a function 40 times takes 2^40 steps to run.
+    val step = Pi("_", ZType, ZType)
+    val twice = Lam("f", step, Lam("x", ZType, App(Var(1), App(Var(1), Var(0)))))
+    val slow = App((1 to 40).foldLeft[Term](Lam("x", ZType, ZOp(ZPrimOp.Add, List(Var(0), ZLit(1)))))((f, _) => App(twice, f)), ZLit(0))
+    val ctx = LocalCtx.empty.push("slow", ZType, Some(slow))
+    intercept[FuelExceededException](NbE.buildEvalEnv(KernelEnv.empty, ctx))
+    assertEquals(TypeChecker.check(KernelEnv.empty, ctx, ZOp(ZPrimOp.Add, List(Var(0), ZLit(1))), ZType), Right(()))
+  }
 }

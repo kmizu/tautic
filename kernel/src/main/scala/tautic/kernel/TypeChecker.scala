@@ -424,11 +424,33 @@ object TypeChecker {
     }
   }
 
+  /**
+   * `localCtx` without the values of the `let` variables that `terms` do not mention, directly or
+   * through another value. Comparing types would otherwise compute every value in scope each time.
+   *
+   * A variable without its value is equal to fewer terms, and what holds for any value holds for
+   * this one. So a value that is missing here could make the kernel refuse a term, but not accept one.
+   */
+  private[kernel] def withReachedValues(localCtx: LocalCtx, terms: Term*): LocalCtx =
+    if (localCtx.entries.forall(_.value.isEmpty)) localCtx
+    else {
+      val reached = new java.util.BitSet
+      terms.foreach(Term.addFreeVars(_, 0, reached))
+      LocalCtx(localCtx.entries.zipWithIndex.map { case (entry, i) =>
+        if (entry.value.isEmpty) entry
+        else if (reached.get(i)) {
+          // The value belongs to the context outside its own entry.
+          entry.value.foreach(Term.addFreeVars(_, i + 1, reached))
+          entry
+        } else entry.copy(value = None)
+      })
+    }
+
   /** Infer the Sort of a type expression (must normalize to `VSort`). */
   def inferSort(kernelEnv: KernelEnv, localCtx: LocalCtx, typeTerm: Term): Either[KernelError, Sort] = {
     infer(kernelEnv, localCtx, typeTerm).flatMap { inferredType =>
       val fuel = new NbE.Fuel()
-      val evalEnv = NbE.buildEvalEnv(kernelEnv, localCtx, fuel)
+      val evalEnv = NbE.buildEvalEnv(kernelEnv, withReachedValues(localCtx, inferredType), fuel)
       NbE.evaluate(kernelEnv, evalEnv, inferredType, fuel) match {
         case Value.VSort(sort) => Right(sort)
         case other =>
@@ -447,7 +469,7 @@ object TypeChecker {
   def check(kernelEnv: KernelEnv, localCtx: LocalCtx, term: Term, expectedType: Term): Either[KernelError, Unit] = {
     infer(kernelEnv, localCtx, term).flatMap { inferredType =>
       val fuel = new NbE.Fuel()
-      val evalEnv = NbE.buildEvalEnv(kernelEnv, localCtx, fuel)
+      val evalEnv = NbE.buildEvalEnv(kernelEnv, withReachedValues(localCtx, inferredType, expectedType), fuel)
       val inferredVal = NbE.evaluate(kernelEnv, evalEnv, inferredType, fuel)
       val expectedVal = NbE.evaluate(kernelEnv, evalEnv, expectedType, fuel)
       if (NbE.isSubtype(kernelEnv, localCtx.depth, inferredVal, expectedVal, fuel)) {
@@ -586,7 +608,7 @@ object TypeChecker {
       for {
         functionType <- infer(kernelEnv, localCtx, functionTerm)
         fuel = new NbE.Fuel()
-        evalEnv = NbE.buildEvalEnv(kernelEnv, localCtx, fuel)
+        evalEnv = NbE.buildEvalEnv(kernelEnv, withReachedValues(localCtx, functionType, argumentTerm), fuel)
         fnTypeVal = NbE.evaluate(kernelEnv, evalEnv, functionType, fuel)
         resultType <- fnTypeVal match {
           case Value.VPi(_, domainVal, codomainClosure) =>
@@ -704,7 +726,7 @@ object TypeChecker {
       case Right(t)  => t
     }
     val fuel = new NbE.Fuel()
-    val evalEnv = NbE.buildEvalEnv(kernelEnv, localCtx, fuel)
+    val evalEnv = NbE.buildEvalEnv(kernelEnv, withReachedValues(localCtx, scrutineeType :: params*), fuel)
     val scrutTypeVal = NbE.evaluate(kernelEnv, evalEnv, scrutineeType, fuel)
     val (actualParams, actualIndices) = scrutTypeVal match {
       case Value.VInd(actualIndName, allArgs) if actualIndName == indName =>
@@ -824,7 +846,7 @@ object TypeChecker {
     motiveType: Term
   ): Either[KernelError, Sort] = boundary {
     val fuel = new NbE.Fuel()
-    val evalEnv = NbE.buildEvalEnv(kernelEnv, localCtx, fuel)
+    val evalEnv = NbE.buildEvalEnv(kernelEnv, withReachedValues(localCtx, motiveType :: params*), fuel)
     var curVal = NbE.evaluate(kernelEnv, evalEnv, motiveType, fuel)
     var curDepth = localCtx.depth
     val expectedIdxBinders = indEntry.instantiateIndices(params)

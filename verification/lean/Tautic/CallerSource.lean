@@ -794,7 +794,7 @@ def applicationType : String :=
       for {
         functionType <- infer(kernelEnv, localCtx, functionTerm)
         fuel = new NbE.Fuel()
-        evalEnv = NbE.buildEvalEnv(kernelEnv, localCtx, fuel)
+        evalEnv = NbE.buildEvalEnv(kernelEnv, withReachedValues(localCtx, functionType, argumentTerm), fuel)
         fnTypeVal = NbE.evaluate(kernelEnv, evalEnv, functionType, fuel)
         resultType <- fnTypeVal match {
           case Value.VPi(_, domainVal, codomainClosure) =>
@@ -818,7 +818,7 @@ def motive : String :=
     motiveType: Term
   ): Either[KernelError, Sort] = boundary {
     val fuel = new NbE.Fuel()
-    val evalEnv = NbE.buildEvalEnv(kernelEnv, localCtx, fuel)
+    val evalEnv = NbE.buildEvalEnv(kernelEnv, withReachedValues(localCtx, motiveType :: params*), fuel)
     var curVal = NbE.evaluate(kernelEnv, evalEnv, motiveType, fuel)
     var curDepth = localCtx.depth
     val expectedIdxBinders = indEntry.instantiateIndices(params)
