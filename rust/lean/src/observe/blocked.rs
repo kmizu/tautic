@@ -16,10 +16,7 @@ fn node(tag: &str, parts: Vec<String>) -> String {
 /// The value `v` under `d` variables.
 fn value(k: &mut Kernel, d: u32, v: Val) -> Res<String> {
     if let Some((head, fields)) = head_and_fields(k, v)? {
-        let fields = fields
-            .into_iter()
-            .map(|v| value(k, d, v))
-            .collect::<Res<Vec<_>>>()?;
+        let fields = fields.into_iter().map(|v| value(k, d, v)).collect::<Res<Vec<_>>>()?;
         return Ok(format!("(.node {head} {})", chain(fields)));
     }
     let (_, c) = k.force(v).map_err(told)?;
@@ -76,11 +73,7 @@ fn frame(k: &mut Kernel, d: u32, v: Val) -> Res<String> {
     }
     let m = k.terms.match_parts(k.terms.node(Term(c.a)));
     let mut parts = vec![];
-    for t in (0..m.num_params)
-        .map(|i| k.terms.term_at(m.params + i))
-        .chain([m.motive])
-        .collect::<Vec<_>>()
-    {
+    for t in (0..m.num_params).map(|i| k.terms.term_at(m.params + i)).chain([m.motive]).collect::<Vec<_>>() {
         let v = opened(k, d, 0, c.b, t)?;
         parts.push(value(k, d, v)?);
     }
@@ -88,15 +81,9 @@ fn frame(k: &mut Kernel, d: u32, v: Val) -> Res<String> {
         let b = k.terms.branch(m, i);
         let body = opened(k, d, b.arity, c.b, b.body)?;
         let body = value(k, d + b.arity, body)?;
-        parts.push(node(
-            &format!(".branch {} {}", name(k, b.ctor), b.arity),
-            vec![body],
-        ));
+        parts.push(node(&format!(".branch {} {}", name(k, b.ctor), b.arity), vec![body]));
     }
-    Ok(node(
-        &format!(".casesOnInd {} {}", name(k, m.ind), m.num_params),
-        parts,
-    ))
+    Ok(node(&format!(".casesOnInd {} {}", name(k, m.ind), m.num_params), parts))
 }
 
 // The same for normal forms. This takes the outermost elimination off first, and does not look at values.
@@ -119,33 +106,18 @@ fn stack(k: &Kernel, t: Term) -> Res<(String, Vec<String>)> {
             parts.push(term(k, m.motive)?);
             for i in 0..m.num_branches {
                 let b = k.terms.branch(m, i);
-                parts.push(node(
-                    &format!(".branch {} {}", name(k, b.ctor), b.arity),
-                    vec![term(k, b.body)?],
-                ));
+                parts.push(node(&format!(".branch {} {}", name(k, b.ctor), b.arity), vec![term(k, b.body)?]));
             }
-            frames.push(node(
-                &format!(".casesOnInd {} {}", name(k, m.ind), m.num_params),
-                parts,
-            ));
+            frames.push(node(&format!(".casesOnInd {} {}", name(k, m.ind), m.num_params), parts));
             (head, frames)
         }
         Tag::Var => (node(&format!(".variable {}", n.a), vec![]), vec![]),
-        Tag::Fix => (
-            node(
-                &format!(".fix {}", n.a),
-                vec![term(k, Term(n.b))?, term(k, Term(n.c))?],
-            ),
-            vec![],
-        ),
+        Tag::Fix => (node(&format!(".fix {}", n.a), vec![term(k, Term(n.b))?, term(k, Term(n.c))?]), vec![]),
         Tag::Mutual => {
             let mut members = vec![];
             for i in 0..n.c / 3 {
                 let (at, ty, body) = k.terms.member(n, i);
-                members.push(node(
-                    &format!(".member {at}"),
-                    vec![term(k, ty)?, term(k, body)?],
-                ));
+                members.push(node(&format!(".member {at}"), vec![term(k, ty)?, term(k, body)?]));
             }
             (node(&format!(".mutualFix {}", n.b), members), vec![])
         }
@@ -158,10 +130,7 @@ fn term(k: &Kernel, t: Term) -> Res<String> {
     match n.tag {
         Tag::Lam => return Ok(node(".abstraction", vec![term(k, Term(n.b))?])),
         Tag::Pi => {
-            return Ok(node(
-                ".product",
-                vec![term(k, Term(n.a))?, term(k, Term(n.b))?],
-            ));
+            return Ok(node(".product", vec![term(k, Term(n.a))?, term(k, Term(n.b))?]));
         }
         _ => {}
     }
@@ -176,10 +145,7 @@ fn term(k: &Kernel, t: Term) -> Res<String> {
             return Ok(node(".neutral", frames));
         }
     };
-    let args = args
-        .into_iter()
-        .map(|t| term(k, t))
-        .collect::<Res<Vec<_>>>()?;
+    let args = args.into_iter().map(|t| term(k, t)).collect::<Res<Vec<_>>>()?;
     Ok(format!("(.node {head} {})", chain(args)))
 }
 
@@ -188,9 +154,7 @@ fn expr(k: &Kernel, t: Term) -> Res<String> {
     let n = k.terms.node(t);
     let of = |i: u32| expr(k, Term(i));
     let functions = |all: Vec<(u32, Term, Term)>| -> Res<String> {
-        let all = all
-            .into_iter()
-            .map(|(at, ty, body)| Ok(format!("({at}, {}, {})", expr(k, ty)?, expr(k, body)?)));
+        let all = all.into_iter().map(|(at, ty, body)| Ok(format!("({at}, {}, {})", expr(k, ty)?, expr(k, body)?)));
         Ok(list(all.collect::<Res<Vec<_>>>()?))
     };
     Ok(match n.tag {
@@ -202,35 +166,15 @@ fn expr(k: &Kernel, t: Term) -> Res<String> {
         Tag::Let => format!("(.letE {} {})", of(n.b)?, of(n.c)?),
         Tag::Match => {
             let m = k.terms.match_parts(n);
-            let params = (0..m.num_params)
-                .map(|i| expr(k, k.terms.term_at(m.params + i)))
-                .collect::<Res<Vec<_>>>()?;
+            let params = (0..m.num_params).map(|i| expr(k, k.terms.term_at(m.params + i))).collect::<Res<Vec<_>>>()?;
             let branches = (0..m.num_branches).map(|i| k.terms.branch(m, i));
-            let branches = branches.map(|b| {
-                Ok(format!(
-                    "({}, {}, {})",
-                    name(k, b.ctor),
-                    b.arity,
-                    expr(k, b.body)?
-                ))
-            });
+            let branches = branches.map(|b| Ok(format!("({}, {}, {})", name(k, b.ctor), b.arity, expr(k, b.body)?)));
             let (params, branches) = (list(params), list(branches.collect::<Res<Vec<_>>>()?));
             let (motive, scrutinee) = (expr(k, m.motive)?, expr(k, m.scrutinee)?);
-            format!(
-                "(.matchE {} {} {params} {motive} {scrutinee} {branches})",
-                name(k, m.ind),
-                m.num_params
-            )
+            format!("(.matchE {} {} {params} {motive} {scrutinee} {branches})", name(k, m.ind), m.num_params)
         }
-        Tag::Fix => format!(
-            "(.block false 0 {})",
-            functions(vec![(n.a, Term(n.b), Term(n.c))])?
-        ),
-        Tag::Mutual => format!(
-            "(.block true {} {})",
-            n.b,
-            functions((0..n.c / 3).map(|i| k.terms.member(n, i)).collect())?
-        ),
+        Tag::Fix => format!("(.block false 0 {})", functions(vec![(n.a, Term(n.b), Term(n.c))])?),
+        Tag::Mutual => format!("(.block true {} {})", n.b, functions((0..n.c / 3).map(|i| k.terms.member(n, i)).collect())?),
         tag => return Err(format!("Unexpected part of a program: {tag:?}")),
     })
 }
@@ -238,19 +182,9 @@ fn expr(k: &Kernel, t: Term) -> Res<String> {
 /// A value without variables and functions.
 fn result(k: &mut Kernel, v: Val) -> Res<String> {
     let (_, c) = k.force(v).map_err(told)?;
-    ensure(c.tag == V::Ctor, || {
-        format!("Unexpected result: {:?}", c.tag)
-    })?;
-    let fields = arguments(k, c)
-        .into_iter()
-        .map(|v| result(k, v))
-        .collect::<Res<Vec<_>>>()?;
-    Ok(format!(
-        "(.ctor {} {} {})",
-        name(k, c.a),
-        name(k, c.b),
-        list(fields)
-    ))
+    ensure(c.tag == V::Ctor, || format!("Unexpected result: {:?}", c.tag))?;
+    let fields = arguments(k, c).into_iter().map(|v| result(k, v)).collect::<Res<Vec<_>>>()?;
+    Ok(format!("(.ctor {} {} {})", name(k, c.a), name(k, c.b), list(fields)))
 }
 
 fn nat() -> T {
@@ -268,12 +202,7 @@ fn pair() -> T {
 
 pub fn emit(o: &mut Observer) -> Res<()> {
     let mark = o.k.env.mark();
-    Data::new(
-        "Counter",
-        level(0),
-        [maker("Zero", []), maker("Succ", [nat()])],
-    )
-    .declare(o.k)?;
+    Data::new("Counter", level(0), [maker("Zero", []), maker("Succ", [nat()])]).declare(o.k)?;
     Data::new("Duo", level(0), [maker("Make", [nat(), nat()])]).declare(o.k)?;
     let project = |i, first| {
         let body = case("Make", 2, var(i));
@@ -281,42 +210,20 @@ pub fn emit(o: &mut Observer) -> Res<()> {
     };
     let ty = || pi(nat(), nat());
     let walk = |own, base: T| {
-        let branches = [
-            case("Zero", 0, base),
-            case("Succ", 1, app(var(own), [var(0)])),
-        ];
-        lam(
-            nat(),
-            cases(COUNTER, &[], lam(nat(), nat()), var(0), branches),
-        )
+        let branches = [case("Zero", 0, base), case("Succ", 1, app(var(own), [var(0)]))];
+        lam(nat(), cases(COUNTER, &[], lam(nat(), nat()), var(0), branches))
     };
     let count = |name, base: T| app(fix(0, ty(), walk(2, base)).named([name]), [var(0)]);
-    let mutual = |i, base: T| {
-        app(
-            T::Mutual(
-                vec![(0, ty(), walk(2, zero())), (0, ty(), walk(3, base))],
-                i,
-            ),
-            [var(0)],
-        )
-    };
+    let mutual = |i, base: T| app(T::Mutual(vec![(0, ty(), walk(2, zero())), (0, ty(), walk(3, base))], i), [var(0)]);
     let nested = |i| {
         let branches = [case("Zero", 0, zero()), case("Succ", 1, var(0))];
         cases(COUNTER, &[], lam(nat(), nat()), project(i, "x"), branches)
     };
     let applied = |i| {
         let body = case("Make", 2, lam(nat(), var(i)));
-        app(
-            cases("Duo", &[], lam(pair(), ty()), var(1), [body]),
-            [var(0)],
-        )
+        app(cases("Duo", &[], lam(pair(), ty()), var(1), [body]), [var(0)])
     };
-    let choose = |i| {
-        app(
-            fix(i, pi(nat(), ty()), lam(nat(), lam(nat(), var(1)))),
-            [var(0), var(0)],
-        )
-    };
+    let choose = |i| app(fix(i, pi(nat(), ty()), lam(nat(), lam(nat(), var(1)))), [var(0), var(0)]);
     let one = || succ(zero());
     let tests = [
         (project(1, "left"), project(1, "renamed"), true),
@@ -342,25 +249,16 @@ pub fn emit(o: &mut Observer) -> Res<()> {
             o.k.infer_term(&local, t).map_err(told)?;
         }
         let Ctx { scope, depth } = o.k.ask(&local);
-        let (l, r) = (
-            o.k.eval(scope, l).map_err(told)?,
-            o.k.eval(scope, r).map_err(told)?,
-        );
+        let (l, r) = (o.k.eval(scope, l).map_err(told)?, o.k.eval(scope, r).map_err(told)?);
         let answer = o.k.convertible(depth, l, r).map_err(told)?;
-        ensure(answer == *expected, || {
-            format!("Unexpected comparison {i} of blocked values")
-        })?;
+        ensure(answer == *expected, || format!("Unexpected comparison {i} of blocked values"))?;
         for (side, v) in [("L", l), ("R", r)] {
             let c = o.k.force(v).map_err(told)?.1;
             let (head, frames) = blocked(o.k, depth, c).map_err(|e| format!("{i}{side}: {e}"))?;
-            ensure(!frames.is_empty(), || {
-                "Nothing waits for a blocked value".into()
-            })?;
+            ensure(!frames.is_empty(), || "Nothing waits for a blocked value".into())?;
             let quoted = o.k.quote(depth, v).map_err(told)?;
             let (root, outer) = stack(o.k, quoted)?;
-            let quoted = outer
-                .into_iter()
-                .fold(format!("(.root {root})"), |s, e| format!("(.elim {s} {e})"));
+            let quoted = outer.into_iter().fold(format!("(.root {root})"), |s, e| format!("(.elim {s} {e})"));
             let id = format!("{side}{i}");
             writeln!(
                 o.out,
@@ -377,13 +275,7 @@ pub fn emit(o: &mut Observer) -> Res<()> {
         )
         .unwrap();
     }
-    let close = |t: T, n: T| {
-        let_(
-            pair(),
-            app(ctor("Duo", "Make"), [one(), zero()]),
-            let_(nat(), n, t),
-        )
-    };
+    let close = |t: T, n: T| let_(pair(), app(ctor("Duo", "Make"), [one(), zero()]), let_(nat(), n, t));
     let two = || succ(one());
     let programs = [
         app(lam(nat(), app(lam(nat(), var(1)), [zero()])), [one()]),
@@ -414,11 +306,7 @@ pub fn emit(o: &mut Observer) -> Res<()> {
     }
     let raw = unchecked(o)?;
     o.k.env.undo(mark);
-    println!(
-        "Wrote {} comparisons of blocked values, {} programs and {raw} unchecked calls",
-        tests.len(),
-        programs.len()
-    );
+    println!("Wrote {} comparisons of blocked values, {} programs and {raw} unchecked calls", tests.len(), programs.len());
     Ok(())
 }
 
@@ -465,84 +353,43 @@ fn unchecked(o: &mut Observer) -> Res<usize> {
     // So a branch can have more or fewer fields than it says.
     for params in 0..3 {
         let last = 2.min(3 - params);
-        let branches = [
-            case("Other", 0, zero()),
-            case("Make", 2, var(last as u32)),
-            case("Make", 0, zero()),
-        ];
+        let branches = [case("Other", 0, zero()), case("Make", 2, var(last as u32)), case("Make", 0, zero())];
         let z0 = "(.ctor \"Counter\" \"Zero\")";
-        let shown = format!(
-            "[⟨\"Other\", [], {z0}⟩,⟨\"Make\", [\"x\",\"y\"], (.var {last})⟩,⟨\"Make\", [], {z0}⟩]"
-        );
+        let shown = format!("[⟨\"Other\", [], {z0}⟩,⟨\"Make\", [\"x\",\"y\"], (.var {last})⟩,⟨\"Make\", [], {z0}⟩]");
         for (f, c) in [("Box", "Make"), ("Box", "Missing"), ("Duo", "Make")] {
             let scrutinee = app(ctor(f, c), [zero(), one(), zero()]);
-            let t = cases(
-                "Box",
-                &vec![zero(); params],
-                one(),
-                scrutinee,
-                branches.clone(),
-            )
-            .build(o.k);
+            let t = cases("Box", &vec![zero(); params], one(), scrutinee, branches.clone()).build(o.k);
             let scope = scope(o.k);
             let found = o.k.eval(scope, t);
             let params = list(vec![z.clone(); params]);
-            record(
-                o,
-                format!(
-                    ".cases (fun _ => none) \"Box\" {params} {s} {shown} {context} {f:?} {c:?} [{z},{s},{z}]"
-                ),
-                found,
-            )?;
+            record(o, format!(".cases (fun _ => none) \"Box\" {params} {s} {shown} {context} {f:?} {c:?} [{z},{s},{z}]"), found)?;
         }
     }
-    let functions = vec![
-        (0, nat(), lam(nat(), lam(nat(), var(1)))),
-        (1, nat(), lam(nat(), lam(nat(), var(4)))),
-    ];
+    let functions = vec![(0, nat(), lam(nat(), lam(nat(), var(1)))), (1, nat(), lam(nat(), lam(nat(), var(4))))];
     let mut shown = vec![];
     for (name, (at, ty, body)) in ["first", "second"].iter().zip(&functions) {
         let (ty, body) = (ty.build(o.k), body.build(o.k));
-        shown.push(format!(
-            "(⟨{name:?}, {at}, {}, {}⟩, (.ind \"Counter\" []))",
-            expr(o.k, ty)?,
-            expr(o.k, body)?
-        ));
+        shown.push(format!("(⟨{name:?}, {at}, {}, {}⟩, (.ind \"Counter\" []))", expr(o.k, ty)?, expr(o.k, body)?));
     }
     let shown = list(shown);
     for i in 0..2 {
         let f = T::Mutual(functions.clone(), i);
-        let (last, whole) = (
-            zero().build(o.k),
-            app(f.clone(), [one(), zero()]).build(o.k),
-        );
+        let (last, whole) = (zero().build(o.k), app(f.clone(), [one(), zero()]).build(o.k));
         let first = app(f, [one()]).build(o.k);
         let scope = scope(o.k);
         // Both arguments at once, and one after the other.
         let found = o.k.eval(scope, whole);
         let f = o.k.eval(scope, first).map_err(told)?;
         let last = o.k.delay(scope, last);
-        let (a, b) = (
-            found.clone().map_err(told)?,
-            o.k.apply(f, &[last]).map_err(told)?,
-        );
-        ensure(result(o.k, a)? == result(o.k, b)?, || {
-            "Arguments one by one give another result".into()
-        })?;
-        record(
-            o,
-            format!(".mutual {shown} {i} {context} [.app {s}] {z}"),
-            found,
-        )?;
+        let (a, b) = (found.clone().map_err(told)?, o.k.apply(f, &[last]).map_err(told)?);
+        ensure(result(o.k, a)? == result(o.k, b)?, || "Arguments one by one give another result".into())?;
+        record(o, format!(".mutual {shown} {i} {context} [.app {s}] {z}"), found)?;
     }
     // A function that the group does not have never gets to the evaluator.
     let ty = || pi(nat(), pi(nat(), nat()));
     let group = |i| T::Mutual(vec![(0, ty(), lam(nat(), lam(nat(), var(1))))], i);
     let (good, bad) = (group(0).build(o.k), group(1).build(o.k));
     o.k.infer_term(&[], good).map_err(told)?;
-    ensure(
-        o.k.infer_term(&[], bad).is_err_and(|e| e.code == "K020"),
-        || "A selection of no function was accepted".into(),
-    )?;
+    ensure(o.k.infer_term(&[], bad).is_err_and(|e| e.code == "K020"), || "A selection of no function was accepted".into())?;
     Ok(count)
 }

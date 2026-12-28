@@ -43,38 +43,3 @@ root / launcherClasspath := {
   val cp = (root / Runtime / fullClasspath).value.files.mkString(java.io.File.pathSeparator)
   IO.write((root / target).value / ".tautic.classpath", cp + "\n")
 }
-
-// Optional audit. Neither module acquires a Lean dependency at compile or run time.
-lazy val verifyLean = taskKey[Unit]("Prove kernel rules, replay Lean decisions and audit checked environments")
-root / verifyLean / aggregate := false
-root / verifyLean := {
-  (kernel / Test / test).value
-  val log = streams.value.log
-  val repo = (root / baseDirectory).value
-  val lean = repo / "verification" / "lean"
-  val kernelCP = (kernel / Test / fullClasspath).value.files.mkString(java.io.File.pathSeparator)
-  val rootCP = (root / Test / fullClasspath).value.files.mkString(java.io.File.pathSeparator)
-  val jvm = (file(sys.props("java.home")) / "bin" / "java").getAbsolutePath
-  def run(dir: File, args: String*): Unit = {
-    val exit = scala.sys.process.Process(args, dir).!(scala.sys.process.ProcessLogger(
-      (s: String) => log.info(s), (s: String) => log.warn(s)))
-    if (exit != 0) sys.error(s"Verification failed ($exit): ${args.head}")
-  }
-  run(lean, "lake", "build")
-  run(lean, "lake", "env", "lean", "--run", "Generate.lean", "--check")
-  run(lean, "lake", "env", "lean", "-DwarningAsError=true", "Assumptions.lean")
-  run(lean, "lake", "env", "lean", "-DwarningAsError=true", (lean / "ControlCheck.lean").getAbsolutePath)
-  run(lean, "lake", "env", "lean", "-s", "131072", "-DwarningAsError=true", (lean / "CallerCheck.lean").getAbsolutePath)
-  val observed = (lean / ".lake" / "Observed.lean").getAbsolutePath
-  run(repo, jvm, "-cp", kernelCP, "tautic.kernel.LeanObservations", observed)
-  run(lean, "lake", "env", "lean", "-DwarningAsError=true", ".lake/Observed.lean")
-  val vectors = (lean / ".lake" / "reference.txt").getAbsolutePath
-  val graph = (lean / ".lake" / "graph.txt").getAbsolutePath
-  run(lean, "lake", "env", "lean", "--run", "Replay.lean", vectors)
-  run(repo, jvm, "-cp", kernelCP, "tautic.kernel.LeanReplay", vectors)
-  run(repo, jvm, "-Xss64m", "-cp", rootCP, "tautic.kernel.LeanExport", graph)
-  run(lean, "lake", "env", "lean", "--run", "Audit.lean", graph)
-  val owned = (lean / ".lake" / "owned.txt").getAbsolutePath
-  run(repo, jvm, "-Xss64m", "-cp", rootCP, "tautic.own.LeanOwned", owned)
-  run(lean, "lake", "env", "lean", "--run", "OwnedReplay.lean", owned)
-}

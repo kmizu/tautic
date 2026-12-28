@@ -5,9 +5,7 @@ use tautic_kernel::env::Inductive;
 use tautic_kernel::term::{Level, PROP, Tag, Term};
 
 /// The names of the operations in `KernelTerms.lean`, by their numbers in the kernel.
-const INTEGERS: [&str; 10] = [
-    "neg", "add", "sub", "mul", "div", "rem", "mod", "eq", "le", "lt",
-];
+const INTEGERS: [&str; 10] = ["neg", "add", "sub", "mul", "div", "rem", "mod", "eq", "le", "lt"];
 const STRINGS: [&str; 14] = [
     "concat",
     "len",
@@ -30,11 +28,7 @@ pub fn list(all: impl IntoIterator<Item = String>) -> String {
 }
 
 pub fn sort(l: Level) -> String {
-    if l == PROP {
-        ".prop".into()
-    } else {
-        format!("(.type {})", l - PROP - 1)
-    }
+    if l == PROP { ".prop".into() } else { format!("(.type {})", l - PROP - 1) }
 }
 
 pub fn encode(k: &Kernel, t: Term) -> String {
@@ -61,21 +55,13 @@ pub fn encode(k: &Kernel, t: Term) -> String {
             let m = k.terms.match_parts(n);
             let params = list((0..m.num_params).map(|i| part(m.params + i)));
             let branches = (0..m.num_branches).map(|i| k.terms.branch(m, i));
-            let branches = list(
-                branches.map(|b| format!("({},{},{})", name(b.ctor), b.arity, encode(k, b.body))),
-            );
+            let branches = list(branches.map(|b| format!("({},{},{})", name(b.ctor), b.arity, encode(k, b.body))));
             let (motive, scrutinee) = (encode(k, m.motive), encode(k, m.scrutinee));
-            format!(
-                "(Kernel.casesOn {} {params} {motive} {scrutinee} {branches})",
-                name(m.ind)
-            )
+            format!("(Kernel.casesOn {} {params} {motive} {scrutinee} {branches})", name(m.ind))
         }
         Tag::Mutual => {
             let members = (0..n.c / 3).map(|i| k.terms.member(n, i));
-            let members = list(
-                members
-                    .map(|(at, ty, body)| format!("({at},{},{})", encode(k, ty), encode(k, body))),
-            );
+            let members = list(members.map(|(at, ty, body)| format!("({at},{},{})", encode(k, ty), encode(k, body))));
             format!("(Kernel.group {members} {})", n.b)
         }
         Tag::Op => {
@@ -87,18 +73,9 @@ pub fn encode(k: &Kernel, t: Term) -> String {
         }
         Tag::Farkas => {
             let (first, second) = k.terms.witnesses(n);
-            let all = |ws: Vec<(Term, Term)>| {
-                list(
-                    ws.iter()
-                        .map(|w| format!("({},({}))", encode(k, w.0), k.terms.int_value(w.1))),
-                )
-            };
-            format!(
-                "(Kernel.farkas {} {} {})",
-                part(n.a as usize),
-                all(first),
-                all(second)
-            )
+            let all =
+                |ws: Vec<(Term, Term)>| list(ws.iter().map(|w| format!("({},({}))", encode(k, w.0), k.terms.int_value(w.1))));
+            format!("(Kernel.farkas {} {} {})", part(n.a as usize), all(first), all(second))
         }
     }
 }
@@ -107,18 +84,8 @@ pub fn family(k: &Kernel, d: &Inductive) -> String {
     let terms = |ts: &[Term]| list(ts.iter().map(|t| encode(k, *t)));
     let ctors = d.ctors.iter().map(|c| {
         let proofs = list(c.proofs.iter().map(bool::to_string));
-        format!(
-            "⟨{:?},{},{},{proofs}⟩",
-            k.names.get(c.name),
-            terms(&c.fields),
-            terms(&c.indices)
-        )
+        format!("⟨{:?},{},{},{proofs}⟩", k.names.get(c.name), terms(&c.fields), terms(&c.indices))
     });
     let (name, params, indices) = (k.names.get(d.name), terms(&d.params), terms(&d.indices));
-    format!(
-        "(⟨{name:?},{params},{indices},{},{},{}⟩ : Kernel.Family)",
-        sort(d.sort),
-        list(ctors),
-        d.singleton
-    )
+    format!("(⟨{name:?},{params},{indices},{},{},{}⟩ : Kernel.Family)", sort(d.sort), list(ctors), d.singleton)
 }

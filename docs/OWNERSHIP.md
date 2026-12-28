@@ -72,14 +72,14 @@ The check infers a lot, so the proof does not cover it directly. Its output is c
 - when a program (a function without parameters) returns, the only blocks left are those of its result
 - code that borrows a function which can run only once never calls it ([`never_lost`](../verification/lean/Tautic/OwnedFlow.lean))
 
-`sbt verifyLean` runs the second checker on the standard library and the examples. It accepts all functions that the proof covers, more than 1,700, and Scala and Lean agree on these and on tens of thousands of altered copies, many of which break a rule.
+`verification/verify.sh` runs the second checker on the standard library and the examples. It accepts all functions that the proof covers, more than 1,700, and Rust and Lean agree on these and on tens of thousands of altered copies, many of which break a rule.
 
 The proof does not cover everything yet:
 
 - The model has no reference counts, so code that uses `Rc` is not covered.
 - The translation from the compiler's code to the model, including that of function values, and the generation of LLVM IR are tested, not proved.
 - LLVM output frees variables before the last call of a function, so that a loop needs no stack. The proof covers this order, and the second checker accepts every function in this form too. It does not cover a call that fills in a field of a value that already exists, as in `x :: f(xs)`.
-- The second checker runs in `verifyLean`, not when you compile your own program.
+- The second checker runs in `verify.sh`, not when you compile your own program.
 
 ## What the result means
 

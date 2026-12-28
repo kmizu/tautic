@@ -1,7 +1,4 @@
-# Exact source literals used by verification/lean/CallerCheck.lean
-kernel/src/main/scala/tautic/kernel/NbE.scala text eol=lf
-kernel/src/main/scala/tautic/kernel/Env.scala text eol=lf
-kernel/src/main/scala/tautic/kernel/Term.scala text eol=lf
-kernel/src/main/scala/tautic/kernel/TypeChecker.scala text eol=lf
-kernel/src/main/scala/tautic/kernel/Termination.scala text eol=lf
-verification/lean/Tautic/CallerSource.lean text eol=lf
+# Exact source literals used by verification/lean/RustCheck.lean
+rust/kernel/src/*.rs text eol=lf
+verification/lean/Tautic/RustSource.lean text eol=lf
+verification/lean/Tautic/RustControl.lean text eol=lf

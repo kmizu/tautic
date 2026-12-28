@@ -487,12 +487,7 @@ impl Kernel {
         for i in 0..m.num_branches {
             let b = self.terms.branch(m, i);
             if b.ctor == s.b {
-                let mut inner = scope;
-                for i in m.num_params..s.len as usize {
-                    let field = self.heap.arg(s, i);
-                    inner = self.heap.bind(inner, field);
-                }
-                return Ok(Some((inner, b.body)));
+                return Ok(Some((self.enter_fields(scope, s, m.num_params), b.body)));
             }
         }
         fail("K026", "No branch for a constructor")
@@ -513,20 +508,9 @@ impl Kernel {
             let c = self.heap.cell(f);
             match c.tag {
                 V::Lam => {
-                    let mut scope = self.heap.bind(c.b, self.heap.stack[next]);
-                    let mut body = self.body(c);
+                    let scope = self.enter_argument(c.b, self.heap.stack[next]);
                     next += 1;
-                    // Bind further arguments directly instead of making a function for each.
-                    while next < self.heap.stack.len() {
-                        let n = self.terms.node(body);
-                        if n.tag != Tag::Lam {
-                            break;
-                        }
-                        scope = self.heap.bind(scope, self.heap.stack[next]);
-                        body = Term(n.b);
-                        next += 1;
-                    }
-                    f = self.eval(scope, body)?;
+                    f = self.unfold(scope, self.body(c), &mut next)?;
                     continue;
                 }
                 V::Fix | V::Mutual => {
@@ -537,25 +521,15 @@ impl Kernel {
                         let (decreasing, _, body) = self.terms.member(n, n.b);
                         (n.c / 3, decreasing, body)
                     };
-                    let (old, new) = (c.len as usize, self.heap.stack.len() - next);
-                    let at = decreasing as usize;
                     // An earlier decreasing argument is not a constructor, or the function would be unfolded already.
-                    if at >= old && at < old + new {
-                        let (_, arg) = self.force(self.heap.stack[next + at - old])?;
-                        if arg.tag == V::Ctor && self.heap.args(c).all(|e| self.heap.cell(e).tag != V::Match) {
-                            let mut scope = c.b;
-                            for i in 0..count {
-                                let own = if c.tag == V::Fix { Term(c.a) } else { self.terms.select(n, i) };
-                                let own = self.heap.put(c.tag, 0, own.0, c.b, 0);
-                                scope = self.heap.bind(scope, own);
-                            }
-                            // The arguments so far go in front of those on the stack.
-                            let before: Vec<Val> = self.heap.args(c).collect();
-                            self.heap.stack.splice(base..next, before);
-                            next = base;
-                            f = self.unfold(scope, body, &mut next)?;
-                            continue;
-                        }
+                    if self.unfolds(c, decreasing as usize, next)? {
+                        let scope = self.enter_selves(c.b, c, count);
+                        // The arguments so far go in front of those on the stack.
+                        let before: Vec<Val> = self.heap.args(c).collect();
+                        self.heap.stack.splice(base..next, before);
+                        next = base;
+                        f = self.unfold(scope, body, &mut next)?;
+                        continue;
                     }
                 }
                 V::Const => {
@@ -586,6 +560,13 @@ impl Kernel {
         Ok(f)
     }
 
+    /// Function `i` of the group at the head of `c`, without arguments. The group of a single function has only itself.
+    #[inline]
+    pub(crate) fn member(&mut self, c: Cell, i: u32) -> Val {
+        let t = if c.tag == V::Fix { Term(c.a) } else { self.terms.select(self.terms.node(Term(c.a)), i) };
+        self.heap.put(c.tag, 0, t.0, c.b, 0)
+    }
+
     /// Evaluate the body of a function, binding the arguments that wait on the stack to its parameters at once.
     fn unfold(&mut self, mut scope: Scope, mut body: Term, next: &mut usize) -> Res<Val> {
         while *next < self.heap.stack.len() {
@@ -593,7 +574,7 @@ impl Kernel {
             if n.tag != Tag::Lam {
                 break;
             }
-            scope = self.heap.bind(scope, self.heap.stack[*next]);
+            scope = self.enter_argument(scope, self.heap.stack[*next]);
             body = Term(n.b);
             *next += 1;
         }
@@ -866,21 +847,18 @@ impl Kernel {
 
     /// The codomain or body of `c` for the argument `arg`.
     pub fn open(&mut self, c: Cell, arg: Val) -> Res<Val> {
-        let scope = self.heap.bind(c.b, arg);
+        let scope = self.enter_argument(c.b, arg);
         self.eval(scope, self.body(c))
     }
 
     /// The same as [`Kernel::open`], computed later.
     pub fn open_later(&mut self, c: Cell, arg: Val) -> Val {
-        let scope = self.heap.bind(c.b, arg);
+        let scope = self.enter_argument(c.b, arg);
         self.delay(scope, self.body(c))
     }
 
-    fn open_many(&mut self, mut scope: Scope, t: Term, depth: u32, count: u32) -> Val {
-        for i in 0..count {
-            let v = self.heap.var(depth + i);
-            scope = self.heap.bind(scope, v);
-        }
+    fn open_many(&mut self, scope: Scope, t: Term, depth: u32, count: u32) -> Val {
+        let scope = self.enter_fresh(scope, depth, count);
         self.delay(scope, t)
     }
 

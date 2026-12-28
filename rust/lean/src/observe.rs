@@ -52,20 +52,13 @@ fn name(k: &Kernel, n: u32) -> String {
     format!("{:?}", k.names.get(n))
 }
 fn chain(all: Vec<String>) -> String {
-    all.into_iter()
-        .rfold(".nil".to_owned(), |rest, x| format!("(.cons {x} {rest})"))
+    all.into_iter().rfold(".nil".to_owned(), |rest, x| format!("(.cons {x} {rest})"))
 }
 
 /// A term of the dependent fragment: universes, functions and variables.
 fn encode(k: &Kernel, t: Term) -> Res<String> {
     let n = k.terms.node(t);
-    let two = |tag: &str| {
-        Ok(format!(
-            "({tag} {} {})",
-            encode(k, Term(n.a))?,
-            encode(k, Term(n.b))?
-        ))
-    };
+    let two = |tag: &str| Ok(format!("({tag} {} {})", encode(k, Term(n.a))?, encode(k, Term(n.b))?));
     match n.tag {
         Tag::Sort => Ok(format!("(sort {})", sort(n.a))),
         Tag::Var => Ok(format!("(var {})", n.a)),
@@ -92,9 +85,7 @@ fn view(k: &mut Kernel, v: Val, depth: u32) -> Res<String> {
         V::Var if c.a < depth => {
             let mut out = format!("(.free {})", depth - c.a - 1);
             for arg in arguments(k, c) {
-                ensure(k.heap.cell(arg).tag != V::Match, || {
-                    "A match in a list of arguments".into()
-                })?;
+                ensure(k.heap.cell(arg).tag != V::Match, || "A match in a list of arguments".into())?;
                 out = format!("(.spine {out} {})", view(k, arg, depth)?);
             }
             out
@@ -111,21 +102,13 @@ struct Observer<'a> {
 }
 
 pub fn write(k: &mut Kernel, file: &Path) -> Res<()> {
-    let mut o = Observer {
-        k,
-        out: HEADER.into(),
-        comparisons: 0,
-        observations: 0,
-    };
+    let mut o = Observer { k, out: HEADER.into(), comparisons: 0, observations: 0 };
     o.dependent()?;
     data(&mut o)?;
     blocked::emit(&mut o)?;
     regressions::emit(&mut o)?;
     std::fs::write(file, o.out).map_err(|e| e.to_string())?;
-    println!(
-        "Wrote {} observations of the kernel and {} comparisons of values",
-        o.observations, o.comparisons
-    );
+    println!("Wrote {} observations of the kernel and {} comparisons of values", o.observations, o.comparisons);
     Ok(())
 }
 
@@ -180,21 +163,12 @@ impl Observer<'_> {
         let locals = locals(self.k, types);
         let (s, t) = (a.build(self.k), b.build(self.k));
         let Ctx { scope, depth } = self.k.ask(&locals);
-        let (x, y) = (
-            self.k.eval(scope, s).map_err(told)?,
-            self.k.eval(scope, t).map_err(told)?,
-        );
+        let (x, y) = (self.k.eval(scope, s).map_err(told)?, self.k.eval(scope, t).map_err(told)?);
         let answer = self.k.convertible(depth, x, y).map_err(told)?;
-        ensure(answer == expected, || {
-            format!("Unexpected comparison of {a:?} and {b:?}")
-        })?;
+        ensure(answer == expected, || format!("Unexpected comparison of {a:?} and {b:?}"))?;
         let (x, y) = (view(self.k, x, depth)?, view(self.k, y, depth)?);
         let (s, t, i) = (encode(self.k, s)?, encode(self.k, t)?, self.comparisons);
-        writeln!(
-            self.out,
-            "theorem direct{i} : observation {x} {y} {s} {t} {answer} 16 32 := by"
-        )
-        .unwrap();
+        writeln!(self.out, "theorem direct{i} : observation {x} {y} {s} {t} {answer} 16 32 := by").unwrap();
         self.out += "  apply observed (by decide) (by rfl) (by rfl) <;> decide +kernel\n";
         self.comparisons += 1;
         Ok(())
@@ -216,9 +190,7 @@ impl Observer<'_> {
         }
         let i = self.observations;
         let strong = ["term", "other", "inferredType", "expected"];
-        let strong = strong
-            .map(|f| format!("Tautic.Kernel.SN r (Tautic.Kernel.Embed.raw row{i}.{f})"))
-            .join(" ∧ ");
+        let strong = strong.map(|f| format!("Tautic.Kernel.SN r (Tautic.Kernel.Embed.raw row{i}.{f})")).join(" ∧ ");
         writeln!(
             self.out,
             "def row{i} : Observation := ⟨{}⟩\n\
@@ -233,11 +205,10 @@ impl Observer<'_> {
     }
 
     fn cumulative(&mut self, t: &T, expected: &T, answer: bool) -> Res<()> {
-        ensure(accepts(self.k, &[], t, expected) == answer, || {
-            format!("Unexpected answer for {t:?} against {expected:?}")
-        })?;
+        ensure(accepts(self.k, &[], t, expected) == answer, || format!("Unexpected answer for {t:?} against {expected:?}"))?;
         let (t, expected) = (self.raw(t)?, self.raw(expected)?);
-        writeln!(self.out, "example : Tautic.Dependent.Cumulative.check 32 [] {t} {expected} = {answer} := by decide +kernel").unwrap();
+        writeln!(self.out, "example : Tautic.Dependent.Cumulative.check 32 [] {t} {expected} = {answer} := by decide +kernel")
+            .unwrap();
         Ok(())
     }
 
@@ -265,14 +236,8 @@ impl Observer<'_> {
             self.observe(&eta, &id(fun.clone()), None)?;
             self.observe(&id(fun.clone()), &eta, None)?;
             self.observe(&id(redex), &id(a.clone()), Some(&fun))?;
-            self.observe(
-                &lam(a.clone(), app(lam(a.clone(), var(1)), [var(0)])),
-                &id(a.clone()),
-                None,
-            )?;
-            let of = |x: [&'static str; 2]| {
-                pi(a.clone(), pi(var(0), var(1)).named([x[1]])).named([x[0]])
-            };
+            self.observe(&lam(a.clone(), app(lam(a.clone(), var(1)), [var(0)])), &id(a.clone()), None)?;
+            let of = |x: [&'static str; 2]| pi(a.clone(), pi(var(0), var(1)).named([x[1]])).named([x[0]]);
             self.observe(&of(["A", "x"]), &of(["T", "z"]), None)?;
         }
         let prop_id = lam(p.clone(), id(var(0)));
@@ -286,15 +251,7 @@ impl Observer<'_> {
         let pred = pi(var(0), p.clone());
         let px = app(var(1), [var(0)]);
         let dependent = |a: T| lam(a, lam(pred.clone(), lam(var(1), id(px.clone()))));
-        let dependent_ty = |a: T| {
-            pi(
-                a,
-                pi(
-                    pred.clone(),
-                    pi(var(1), pi(px.clone(), app(var(2), [var(1)]))),
-                ),
-            )
-        };
+        let dependent_ty = |a: T| pi(a, pi(pred.clone(), pi(var(1), pi(px.clone(), app(var(2), [var(1)])))));
         let (dep, dep_ty) = (dependent(p.clone()), dependent_ty(p.clone()));
         self.observe(&dep, &dep, Some(&dep_ty))?;
         self.same(&dep, "Tautic.Kernel.CC.Example.dependentId")?;
@@ -306,10 +263,7 @@ impl Observer<'_> {
         let eta_body = app(var(2), [lam(p.clone(), app(var(2), [var(0)]))]);
         let eta_target = pi(functional, pi(endo, pi(px.clone(), eta_body)));
         let hidden = app(id(p.clone()), [pi(var(0), var(1))]);
-        let apply_hidden = lam(
-            p.clone(),
-            lam(hidden.clone(), lam(var(1), app(var(1), [var(0)]))),
-        );
+        let apply_hidden = lam(p.clone(), lam(hidden.clone(), lam(var(1), app(var(1), [var(0)]))));
         let hidden_ty = pi(p.clone(), pi(hidden, pi(var(1), var(2))));
         self.observe(&prop_id, &prop_id, Some(&beta_target))?;
         self.observe(&eta_id, &eta_id, Some(&eta_target))?;
@@ -325,11 +279,7 @@ impl Observer<'_> {
         ];
         for (t, ty) in certified {
             let (t, ty) = (self.raw(t)?, self.raw(ty)?);
-            writeln!(
-                self.out,
-                "example : Tautic.Kernel.CC.certified 32 {t} {ty} := by decide +kernel"
-            )
-            .unwrap();
+            writeln!(self.out, "example : Tautic.Kernel.CC.certified 32 {t} {ty} := by decide +kernel").unwrap();
         }
         // Types in universes above those of the older kind checker. They do not depend on the universes of Lean.
         let high = dependent(u(64));
@@ -344,19 +294,13 @@ impl Observer<'_> {
         let constant = lam(p.clone(), p.clone());
         let wide = pi(p.clone(), u(8));
         self.cumulative(&constant, &wide, true)?;
-        self.cumulative(
-            &lam(p.clone(), lam(var(0), p.clone())),
-            &pi(p.clone(), pi(var(0), u(8))),
-            true,
-        )?;
+        self.cumulative(&lam(p.clone(), lam(var(0), p.clone())), &pi(p.clone(), pi(var(0), u(8))), true)?;
         let passed = app(lam(wide.clone(), app(var(0), [every])), [constant.clone()]);
         self.cumulative(&passed, &u(8), true)?;
         self.cumulative(&lam(p.clone(), u(0)), &pi(p.clone(), u(0)), false)?;
         self.cumulative(&constant, &pi(u(0), u(8)), false)?;
         self.cumulative(&id(p.clone()), &wide, false)?;
-        ensure(self.observations == 33, || {
-            "Another number of observations".into()
-        })?;
+        ensure(self.observations == 33, || "Another number of observations".into())?;
 
         let fun = pi(p.clone(), p.clone());
         self.compare(&p, &u(0), false, &[])?;
@@ -366,12 +310,7 @@ impl Observer<'_> {
         let local = [binary.clone(), binary, p.clone(), p.clone()];
         let call = |f, a, b| app(var(f), [var(a), var(b)]);
         self.compare(&call(3, 1, 0), &call(3, 1, 0), true, &local)?;
-        for other in [
-            call(2, 1, 0),
-            call(3, 0, 0),
-            call(3, 1, 1),
-            app(var(3), [var(1)]),
-        ] {
+        for other in [call(2, 1, 0), call(3, 0, 0), call(3, 1, 1), app(var(3), [var(1)])] {
             self.compare(&call(3, 1, 0), &other, false, &local)?;
         }
         let twice = |a, b| lam(p.clone(), lam(p.clone(), app(var(5), [var(a), var(b)])));
@@ -381,52 +320,32 @@ impl Observer<'_> {
         }
         let different = [pi(u(0), p.clone()), pi(fun.clone(), p.clone())];
         let (l, r) = (app(var(0), [id(p.clone())]), app(var(1), [p.clone()]));
-        ensure(
-            [&l, &r].iter().all(|t| accepts(self.k, &different, t, &p)),
-            || "Two calls without a type".into(),
-        )?;
+        ensure([&l, &r].iter().all(|t| accepts(self.k, &different, t, &p)), || "Two calls without a type".into())?;
         self.compare(&l, &r, false, &different)?;
         let poly = [pi(u(0), var(0))];
         let specialized = app(var(0), [fun.clone()]);
         let expanded = lam(p.clone(), app(var(1), [fun.clone(), var(0)]));
-        let all = [&specialized, &expanded, &id(p.clone())]
-            .iter()
-            .all(|t| accepts(self.k, &poly, t, &fun));
+        let all = [&specialized, &expanded, &id(p.clone())].iter().all(|t| accepts(self.k, &poly, t, &fun));
         ensure(all, || "A function without a type".into())?;
         self.compare(&specialized, &expanded, true, &poly)?;
         self.compare(&expanded, &specialized, true, &poly)?;
         self.compare(&specialized, &id(p.clone()), false, &poly)?;
         let higher = pi(fun.clone(), fun.clone());
-        let same = [
-            pi(u(0), pi(var(0), var(1))),
-            pi(fun.clone(), pi(higher, p.clone())),
-        ];
+        let same = [pi(u(0), pi(var(0), var(1))), pi(fun.clone(), pi(higher, p.clone()))];
         let short = |a: &T| app(var(1), [a.clone()]);
         let long = |a: &T| lam(a.clone(), app(var(2), [a.clone(), var(0)]));
-        let (short, long) = (
-            app(var(0), [short(&p), short(&fun)]),
-            app(var(0), [long(&p), long(&fun)]),
-        );
-        ensure(
-            [&short, &long]
-                .iter()
-                .all(|t| accepts(self.k, &same, t, &p)),
-            || "A call without a type".into(),
-        )?;
+        let (short, long) = (app(var(0), [short(&p), short(&fun)]), app(var(0), [long(&p), long(&fun)]));
+        ensure([&short, &long].iter().all(|t| accepts(self.k, &same, t, &p)), || "A call without a type".into())?;
         self.compare(&short, &long, true, &same)?;
         self.compare(&long, &short, true, &same)?;
         for rigid in [&p, &fun] {
             self.compare(&id(p.clone()), rigid, false, &[])?;
             self.compare(rigid, &id(p.clone()), false, &[])?;
         }
-        ensure(self.comparisons == 55, || {
-            "Another number of comparisons".into()
-        })?;
+        ensure(self.comparisons == 55, || "Another number of comparisons".into())?;
         let applied = app(p.clone(), [p.clone()]).build(self.k);
         let refused = !accepts(self.k, &[], &p, &p) && self.k.infer_term(&[], applied).is_err();
-        ensure(refused, || {
-            "A term with a type that it does not have".into()
-        })?;
+        ensure(refused, || "A term with a type that it does not have".into())?;
         self.out += REFUSED;
         Ok(())
     }
@@ -436,10 +355,7 @@ fn head_and_fields(k: &mut Kernel, v: Val) -> Res<Option<(String, Vec<Val>)>> {
     let (_, c) = k.force(v).map_err(told)?;
     Ok(match c.tag {
         V::Ind => Some((format!("(.ind {})", name(k, c.a)), arguments(k, c))),
-        V::Ctor => Some((
-            format!("(.ctor {} {})", name(k, c.a), name(k, c.b)),
-            arguments(k, c),
-        )),
+        V::Ctor => Some((format!("(.ctor {} {})", name(k, c.a), name(k, c.b)), arguments(k, c))),
         _ => None,
     })
 }
@@ -452,15 +368,9 @@ fn leaf(k: &mut Kernel, v: Val, depth: u32) -> Res<String> {
 
 fn tree(k: &mut Kernel, v: Val) -> Res<String> {
     let Some((head, fields)) = head_and_fields(k, v)? else {
-        return Ok(format!(
-            "(.leaf ⟨{}, by repeat constructor⟩)",
-            leaf(k, v, 0)?
-        ));
+        return Ok(format!("(.leaf ⟨{}, by repeat constructor⟩)", leaf(k, v, 0)?));
     };
-    let fields = fields
-        .into_iter()
-        .map(|v| tree(k, v))
-        .collect::<Res<Vec<String>>>()?;
+    let fields = fields.into_iter().map(|v| tree(k, v)).collect::<Res<Vec<String>>>()?;
     Ok(format!("(.node {head} {})", chain(fields)))
 }
 
@@ -471,9 +381,7 @@ fn expanded(k: &mut Kernel, v: Val, depth: u32) -> Res<String> {
         let body = opened_function(k, depth, c)?;
         return Ok(format!("(.fn {})", expanded(k, body, depth + 1)?));
     }
-    ensure(c.tag == V::Ctor, || {
-        "Expected a constructor or its expansion".into()
-    })?;
+    ensure(c.tag == V::Ctor, || "Expected a constructor or its expansion".into())?;
     let (head, fields) = head_and_fields(k, v)?.ok_or("Expected a constructor")?;
     let mut all = vec![];
     for field in fields {
@@ -495,17 +403,8 @@ fn data(o: &mut Observer) -> Res<()> {
         Data::new("Witness", PROP, [maker("A", []), maker("B", [])]),
         Data::new("Other", PROP, [maker("A", [])]),
         Data::new("Mark", level(0), [maker("On", []), maker("Off", [])]),
-        Data::new(
-            "Box",
-            level(0),
-            [maker("Pack", [mark_.clone(), var(1), pi(prop(), prop())])],
-        )
-        .params([prop()]),
-        Data::new(
-            "Wrap",
-            level(0),
-            [maker("In", [app(ind("Box"), [witness.clone()])])],
-        ),
+        Data::new("Box", level(0), [maker("Pack", [mark_.clone(), var(1), pi(prop(), prop())])]).params([prop()]),
+        Data::new("Wrap", level(0), [maker("In", [app(ind("Box"), [witness.clone()])])]),
         Data::new("Indexed", level(0), []).indices([mark_.clone()]),
     ];
     let mut proofs = vec![];
@@ -513,30 +412,15 @@ fn data(o: &mut Observer) -> Res<()> {
         d.declare(o.k)?;
         let id = o.k.names.id(d.name);
         let decl = o.k.inductive(id).ok_or("A type that is not there")?;
-        let tautic_kernel::env::Decl::Inductive(known, ..) = &*decl else {
-            unreachable!()
-        };
-        proofs.push(
-            known
-                .ctors
-                .iter()
-                .map(|c| c.proofs.clone())
-                .collect::<Vec<_>>(),
-        );
+        let tautic_kernel::env::Decl::Inductive(known, ..) = &*decl else { unreachable!() };
+        proofs.push(known.ctors.iter().map(|c| c.proofs.clone()).collect::<Vec<_>>());
     }
-    ensure(proofs[3] == [[false, true, false]], || {
-        "Another field of Box is a proof".into()
-    })?;
+    ensure(proofs[3] == [[false, true, false]], || "Another field of Box is a proof".into())?;
     o.out += "open Tautic.Dependent.NbE.Data\ndef layout : Table := fun f c =>\n";
     for (d, proofs) in family.iter().zip(&proofs) {
         for ((c, ..), proofs) in d.ctors.iter().zip(proofs) {
             let (count, fields) = (d.params.len(), list(proofs.iter().map(bool::to_string)));
-            writeln!(
-                o.out,
-                "  if f = {:?} ∧ c = {c:?} then ⟨{count}, {fields}⟩ else",
-                d.name
-            )
-            .unwrap();
+            writeln!(o.out, "  if f = {:?} ∧ c = {c:?} then ⟨{count}, {fields}⟩ else", d.name).unwrap();
         }
     }
     o.out += "  ⟨0, []⟩\n";
@@ -563,12 +447,7 @@ fn data(o: &mut Observer) -> Res<()> {
         }
     }
     let (on, off) = (ctor("Mark", "On"), ctor("Mark", "Off"));
-    let pack = |f: &str, m: &T, proof: &str, fun: T| {
-        app(
-            ctor("Box", "Pack"),
-            [ind(f), m.clone(), ctor(f, proof), fun],
-        )
-    };
+    let pack = |f: &str, m: &T, proof: &str, fun: T| app(ctor("Box", "Pack"), [ind(f), m.clone(), ctor(f, proof), fun]);
     let p = || id(prop());
     let a = pack("Witness", &on, "A", p());
     let b = pack("Witness", &on, "B", p());
@@ -581,11 +460,7 @@ fn data(o: &mut Observer) -> Res<()> {
         (b.clone(), a.clone(), true),
         (a.clone(), c.clone(), false),
         (a.clone(), pack("Other", &on, "A", p()), false),
-        (
-            a.clone(),
-            pack("Witness", &on, "B", lam(prop(), pi(prop(), var(0)))),
-            false,
-        ),
+        (a.clone(), pack("Witness", &on, "B", lam(prop(), pi(prop(), var(0)))), false),
         (wrap(&a), wrap(&b), true),
         (wrap(&a), wrap(&c), false),
         (of("Indexed", &on), of("Indexed", &off), false),
@@ -602,9 +477,7 @@ fn data(o: &mut Observer) -> Res<()> {
         o.k.ask(&[]);
         let (l, r) = (o.k.eval(0, l).map_err(told)?, o.k.eval(0, r).map_err(told)?);
         let answer = o.k.convertible(0, l, r).map_err(told)?;
-        ensure(answer == *expected, || {
-            format!("Unexpected comparison {i} of data")
-        })?;
+        ensure(answer == *expected, || format!("Unexpected comparison {i} of data"))?;
         let (l, r) = (tree(o.k, l)?, tree(o.k, r)?);
         writeln!(
             o.out,
@@ -636,14 +509,9 @@ fn data(o: &mut Observer) -> Res<()> {
         let ty = o.k.infer_term(&local, l).map_err(told)?;
         o.k.check_term(&local, r, ty).map_err(told)?;
         let Ctx { scope, depth } = o.k.ask(&local);
-        let (l, r) = (
-            o.k.eval(scope, l).map_err(told)?,
-            o.k.eval(scope, r).map_err(told)?,
-        );
+        let (l, r) = (o.k.eval(scope, l).map_err(told)?, o.k.eval(scope, r).map_err(told)?);
         let answer = o.k.convertible(depth, l, r).map_err(told)?;
-        ensure(answer == expected, || {
-            format!("Unexpected comparison {i} of a constructor and its expansion")
-        })?;
+        ensure(answer == expected, || format!("Unexpected comparison {i} of a constructor and its expansion"))?;
         let (l, r) = (expanded(o.k, l, depth)?, expanded(o.k, r, depth)?);
         writeln!(
             o.out,
@@ -654,9 +522,6 @@ fn data(o: &mut Observer) -> Res<()> {
         .unwrap();
     }
     o.k.env.undo(mark);
-    println!(
-        "Wrote {} comparisons of data and 7 of constructors with their expansions",
-        tests.len()
-    );
+    println!("Wrote {} comparisons of data and 7 of constructors with their expansions", tests.len());
     Ok(())
 }

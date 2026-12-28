@@ -58,19 +58,10 @@ impl Known {
             Kept::Value(v, _) => Kept::Value(*v, false),
             Kept::Function(f) => Kept::Function(f.lent()),
         };
-        Known {
-            kept: self.kept.iter().map(of).collect(),
-            ..self.clone()
-        }
+        Known { kept: self.kept.iter().map(of).collect(), ..self.clone() }
     }
     fn inner(&self) -> impl Iterator<Item = &Known> {
-        self.kept.iter().filter_map(|k| {
-            if let Kept::Function(f) = k {
-                Some(f)
-            } else {
-                None
-            }
-        })
+        self.kept.iter().filter_map(|k| if let Kept::Function(f) = k { Some(f) } else { None })
     }
     /// Tells apart functions that need different definitions.
     fn shape(&self, out: &mut Vec<u32>) {
@@ -107,30 +98,16 @@ impl Env {
         None
     }
     fn level(&self, v: Var) -> Result<u32, Outside> {
-        if let Some(Bound::Level(l)) = self.find(v) {
-            Ok(*l)
-        } else {
-            Err(Outside)
-        }
+        if let Some(Bound::Level(l)) = self.find(v) { Ok(*l) } else { Err(Outside) }
     }
     fn known(&self, v: Var) -> Option<&Known> {
-        if let Some(Bound::Known(f)) = self.find(v) {
-            Some(f)
-        } else {
-            None
-        }
+        if let Some(Bound::Known(f)) = self.find(v) { Some(f) } else { None }
     }
     fn parameters(vs: &[Var]) -> Env {
-        (0..)
-            .zip(vs.iter().rev())
-            .fold(Env::default(), |e, (level, v)| {
-                e.with(*v, Bound::Level(level))
-            })
+        (0..).zip(vs.iter().rev()).fold(Env::default(), |e, (level, v)| e.with(*v, Bound::Level(level)))
     }
     fn knowing(self, known: impl IntoIterator<Item = (Var, Known)>) -> Env {
-        known
-            .into_iter()
-            .fold(self, |e, (v, f)| e.with(v, Bound::Known(f)))
+        known.into_iter().fold(self, |e, (v, f)| e.with(v, Bound::Known(f)))
     }
 }
 
@@ -163,9 +140,7 @@ struct Function {
 
 impl Function {
     fn runs_once(&self) -> bool {
-        self.definition
-            .as_ref()
-            .is_some_and(|d| d.owned[..self.keeps].contains(&true))
+        self.definition.as_ref().is_some_and(|d| d.owned[..self.keeps].contains(&true))
     }
 }
 
@@ -206,28 +181,12 @@ pub fn translate(checked: &mut own::Checked, names: &Names) -> Program {
     }));
     let mut signatures: Vec<Vec<bool>> = vec![];
     for d in &p.defs {
-        signatures.push(
-            (0..)
-                .zip(&d.params)
-                .map(|(i, (_, own))| *own || once.contains_key(&(d.name, i)))
-                .collect(),
-        );
+        signatures.push((0..).zip(&d.params).map(|(i, (_, own))| *own || once.contains_key(&(d.name, i))).collect());
     }
     signatures.extend((0..READERS).map(|n| vec![false; n]));
     let mut t = Translation {
-        by_name: p
-            .defs
-            .iter()
-            .enumerate()
-            .map(|(i, d)| (d.name, i))
-            .collect(),
-        data: p
-            .module
-            .data
-            .iter()
-            .enumerate()
-            .map(|(i, d)| (d.name, i))
-            .collect(),
+        by_name: p.defs.iter().enumerate().map(|(i, d)| (d.name, i)).collect(),
+        data: p.module.data.iter().enumerate().map(|(i, d)| (d.name, i)).collect(),
         first_function: *first.last().expect("a number"),
         first,
         signatures,
@@ -247,18 +206,10 @@ impl Translation<'_> {
     fn run(&mut self) -> Program {
         let (mut defs, mut outside) = (vec![], vec![]);
         for i in 0..self.p.defs.len() {
-            let (name, body) = (
-                self.names.get(self.p.defs[i].name).to_owned(),
-                self.p.defs[i].body,
-            );
+            let (name, body) = (self.names.get(self.p.defs[i].name).to_owned(), self.p.defs[i].body);
             let vars: Vec<Var> = self.p.defs[i].params.iter().map(|p| p.0).collect();
             match self.value(body, &Env::parameters(&vars), vars.len() as u32) {
-                Ok(body) => defs.push(Checked {
-                    name,
-                    at: i as u32,
-                    owned: self.signatures[i].clone(),
-                    body,
-                }),
+                Ok(body) => defs.push(Checked { name, at: i as u32, owned: self.signatures[i].clone(), body }),
                 Err(Outside) => outside.push(name),
             }
         }
@@ -275,11 +226,7 @@ impl Translation<'_> {
             sig: std::mem::take(&mut self.signatures),
             outside,
             once: self.functions.iter().filter(|f| f.runs_once()).count(),
-            unknown: self
-                .functions
-                .iter()
-                .filter(|f| f.definition.is_none())
-                .count(),
+            unknown: self.functions.iter().filter(|f| f.definition.is_none()).count(),
             first_function: self.first_function,
         }
     }
@@ -289,13 +236,7 @@ impl Translation<'_> {
         self.signatures.len() as u32 - 1
     }
 
-    fn directly(
-        &mut self,
-        key: Vec<u32>,
-        name: &str,
-        owned: Vec<bool>,
-        body: impl FnOnce(&mut Self) -> Res,
-    ) -> u32 {
+    fn directly(&mut self, key: Vec<u32>, name: &str, owned: Vec<bool>, body: impl FnOnce(&mut Self) -> Res) -> u32 {
         if let Some(&at) = self.direct_at.get(&key) {
             return at;
         }
@@ -304,12 +245,7 @@ impl Translation<'_> {
         self.direct_at.insert(key, at);
         let i = self.direct.len();
         self.direct.push((name.clone(), None));
-        self.direct[i].1 = body(self).ok().map(|body| Checked {
-            name,
-            at,
-            owned,
-            body,
-        });
+        self.direct[i].1 = body(self).ok().map(|body| Checked { name, at, owned, body });
         at
     }
 
@@ -319,38 +255,18 @@ impl Translation<'_> {
         match self.p.get(c) {
             Code::Closure(f) => {
                 let captures = self.p.captures.get(f.captures);
-                if !captures
-                    .iter()
-                    .any(|(v, how)| env.known(*v).is_some() || self.borrows(*v, *how))
-                {
+                if !captures.iter().any(|(v, how)| env.known(*v).is_some() || self.borrows(*v, *how)) {
                     return Ok(None);
                 }
                 let kept = captures.iter().map(|&(v, how)| match env.known(v) {
-                    Some(inner) => Kept::Function(if how == How::Move {
-                        inner.clone()
-                    } else {
-                        inner.lent()
-                    }),
+                    Some(inner) => Kept::Function(if how == How::Move { inner.clone() } else { inner.lent() }),
                     None => Kept::Value(v, how == How::Move),
                 });
-                let f = Known {
-                    code: c,
-                    kept: kept.collect(),
-                    made: vec![],
-                };
+                let f = Known { code: c, kept: kept.collect(), made: vec![] };
                 // A recursive definition can wrap a function again in each call.
-                if f.nesting() > 8 {
-                    Err(Outside)
-                } else {
-                    Ok(Some(f))
-                }
+                if f.nesting() > 8 { Err(Outside) } else { Ok(Some(f)) }
             }
-            Code::Let {
-                var,
-                value,
-                alias: false,
-                body,
-            } => Ok(self.known(body, env)?.map(|mut f| {
+            Code::Let { var, value, alias: false, body } => Ok(self.known(body, env)?.map(|mut f| {
                 f.made.push((var, value));
                 f
             })),
@@ -370,21 +286,13 @@ impl Translation<'_> {
             kept.push(match k {
                 Kept::Value(v, moves) => {
                     let Variable { name, ty, .. } = *self.p.var(*v);
-                    self.p.vars.push(Variable {
-                        name,
-                        ty,
-                        detached: false,
-                    });
+                    self.p.vars.push(Variable { name, ty, detached: false });
                     Kept::Value(Var(self.p.vars.len() as u32 - 1), *moves)
                 }
                 Kept::Function(f) => Kept::Function(self.fresh(f)),
             });
         }
-        Known {
-            code: f.code,
-            kept,
-            made: vec![],
-        }
+        Known { code: f.code, kept, made: vec![] }
     }
 
     /// What a call passes in place of the function. `owns` says whether the callee may call it for the last time.
@@ -392,10 +300,7 @@ impl Translation<'_> {
         let mut all = vec![];
         for (v, moves) in f.values() {
             let made = f.made.iter().find(|m| m.0 == v).map(|m| m.1);
-            let code = made.unwrap_or_else(|| {
-                self.p
-                    .add(Code::Use(v, if moves { How::Move } else { How::Borrow }))
-            });
+            let code = made.unwrap_or_else(|| self.p.add(Code::Use(v, if moves { How::Move } else { How::Borrow })));
             all.push((code, moves && owns));
         }
         all
@@ -426,10 +331,7 @@ impl Translation<'_> {
         key.push(u32::MAX);
         key.extend(owned.iter().map(|o| *o as u32));
         let name = self.names.get(self.p.defs[callee].name);
-        let known: Vec<Option<Known>> = functions
-            .iter()
-            .map(|f| f.as_ref().map(|f| f.0.clone()))
-            .collect();
+        let known: Vec<Option<Known>> = functions.iter().map(|f| f.as_ref().map(|f| f.0.clone())).collect();
         let at = self.directly(key, name, owned, |t| {
             let params: Vec<Var> = t.p.defs[callee].params.iter().map(|p| p.0).collect();
             let body = t.p.defs[callee].body;
@@ -440,25 +342,15 @@ impl Translation<'_> {
             let start = starts[i as usize];
             match &functions[i as usize] {
                 None => passed.push((a, start, owns)),
-                Some((_, all)) => {
-                    passed.extend((start..).zip(all).map(|(j, (k, own))| (*k, j, *own)))
-                }
+                Some((_, all)) => passed.extend((start..).zip(all).map(|(j, (k, own))| (*k, j, *own))),
             }
         }
-        self.arguments(&passed, env, depth, &mut |_, args, _| {
-            Ok(Exp::Call(at, args))
-        })
+        self.arguments(&passed, env, depth, &mut |_, args, _| Ok(Exp::Call(at, args)))
     }
 
     /// Calls the code of a known function.
     fn enter(&mut self, f: Known, owns: bool, args: &[Passed], env: &Env, depth: u32) -> Res {
-        let Code::Closure(Closure {
-            params,
-            captures,
-            body,
-            ..
-        }) = self.p.get(f.code)
-        else {
+        let Code::Closure(Closure { params, captures, body, .. }) = self.p.get(f.code) else {
             return Err(Outside);
         };
         let params = self.p.params.get(params).to_vec();
@@ -466,11 +358,7 @@ impl Translation<'_> {
             return Err(Outside);
         }
         let kept = self.passes(&f, owns);
-        let owned: Vec<bool> = kept
-            .iter()
-            .map(|k| k.1)
-            .chain(params.iter().map(|p| !p.1))
-            .collect();
+        let owned: Vec<bool> = kept.iter().map(|k| k.1).chain(params.iter().map(|p| !p.1)).collect();
         let mut key = vec![1];
         f.shape(&mut key);
         key.extend(owned.iter().map(|o| *o as u32));
@@ -480,27 +368,16 @@ impl Translation<'_> {
                 Kept::Value(..) => None,
                 Kept::Function(g) => Some(if owns { g.clone() } else { g.lent() }),
             });
-            t.with_known(
-                captures.into_iter().zip(inner),
-                params.iter().map(|p| p.0).collect(),
-                body,
-            )
+            t.with_known(captures.into_iter().zip(inner), params.iter().map(|p| p.0).collect(), body)
         });
         let count = kept.len() as u32;
         let mut passed: Vec<Passed> = (0..).zip(kept).map(|(i, (k, own))| (k, i, own)).collect();
         passed.extend(args.iter().map(|&(a, i, own)| (a, count + i, own)));
-        self.arguments(&passed, env, depth, &mut |_, args, _| {
-            Ok(Exp::Call(at, args))
-        })
+        self.arguments(&passed, env, depth, &mut |_, args, _| Ok(Exp::Call(at, args)))
     }
 
     /// The value of `body`, where some of the variables stand for functions.
-    fn with_known(
-        &mut self,
-        vars: impl Iterator<Item = (Var, Option<Known>)>,
-        more: Vec<Var>,
-        body: Id,
-    ) -> Res {
+    fn with_known(&mut self, vars: impl Iterator<Item = (Var, Option<Known>)>, more: Vec<Var>, body: Id) -> Res {
         let (mut all, mut known) = (vec![], vec![]);
         for (v, f) in vars {
             match f {
@@ -513,11 +390,7 @@ impl Translation<'_> {
             }
         }
         all.extend(more);
-        self.value(
-            body,
-            &Env::parameters(&all).knowing(known),
-            all.len() as u32,
-        )
+        self.value(body, &Env::parameters(&all).knowing(known), all.len() as u32)
     }
 
     fn is_word(&self, t: Ty) -> bool {
@@ -525,12 +398,7 @@ impl Translation<'_> {
             Type::Unit | Type::Int => true,
             Type::Data(n, _) => {
                 self.names.get(n) == "BigUInt"
-                    || self.data.get(&n).is_some_and(|d| {
-                        self.p.module.data[*d]
-                            .constructors
-                            .iter()
-                            .all(|c| c.fields.is_empty())
-                    })
+                    || self.data.get(&n).is_some_and(|d| self.p.module.data[*d].constructors.iter().all(|c| c.fields.is_empty()))
             }
             _ => false,
         }
@@ -542,12 +410,7 @@ impl Translation<'_> {
         let next = self.functions.len() as u32;
         let at = *self.function_at.entry(key).or_insert(next);
         if at == next {
-            self.functions.push(Function {
-                keeps,
-                lends,
-                source,
-                definition: None,
-            });
+            self.functions.push(Function { keeps, lends, source, definition: None });
         }
         at
     }
@@ -558,41 +421,24 @@ impl Translation<'_> {
         let code = |t: &mut Self, once: bool| {
             let body = match source {
                 Source::Closure(c) => {
-                    let Code::Closure(f) = t.p.get(c) else {
-                        unreachable!()
-                    };
-                    let mut vars: Vec<Var> =
-                        t.p.captures.get(f.captures).iter().map(|c| c.0).collect();
+                    let Code::Closure(f) = t.p.get(c) else { unreachable!() };
+                    let mut vars: Vec<Var> = t.p.captures.get(f.captures).iter().map(|c| c.0).collect();
                     vars.extend(t.p.params.get(f.params).iter().map(|p| p.0));
-                    t.value(f.body, &Env::parameters(&vars), vars.len() as u32)
-                        .ok()?
+                    t.value(f.body, &Env::parameters(&vars), vars.len() as u32).ok()?
                 }
                 Source::Partial(callee, count) => {
                     let flags = &t.signatures[callee];
                     let n = flags.len() as u32;
-                    let all: Vec<_> = (0..n)
-                        .map(|i| (n - 1 - i, once || i as usize >= count))
-                        .collect();
+                    let all: Vec<_> = (0..n).map(|i| (n - 1 - i, once || i as usize >= count)).collect();
                     let (clones, args, _) = owning(&all, flags, n);
                     cloning(clones, Exp::Call(callee as u32, args))
                 }
             };
-            let owned = std::iter::repeat_n(once, keeps)
-                .chain(lends.iter().map(|l| !l))
-                .collect();
-            Some(Checked {
-                name: format!("function {l}"),
-                at: 0,
-                owned,
-                body,
-            })
+            let owned = std::iter::repeat_n(once, keeps).chain(lends.iter().map(|l| !l)).collect();
+            Some(Checked { name: format!("function {l}"), at: 0, owned, body })
         };
         let many = code(self, false)?;
-        if many.accepted(&self.signatures) {
-            Some(many)
-        } else {
-            code(self, true)
-        }
+        if many.accepted(&self.signatures) { Some(many) } else { code(self, true) }
     }
 
     fn dispatch(&mut self, once: bool, gives: &[bool]) -> u32 {
@@ -619,39 +465,18 @@ impl Translation<'_> {
             i += 1;
         }
         // A function that has only some of its arguments: which one, and how many.
-        let partial: Vec<(usize, usize)> = self
-            .functions
-            .iter()
-            .enumerate()
-            .flat_map(|(l, f)| (1..f.lends.len()).map(move |had| (l, had)))
-            .collect();
-        let mut all: Vec<Checked> = self
-            .functions
-            .iter()
-            .filter_map(|f| f.definition.clone())
-            .collect();
+        let partial: Vec<(usize, usize)> =
+            self.functions.iter().enumerate().flat_map(|(l, f)| (1..f.lends.len()).map(move |had| (l, had))).collect();
+        let mut all: Vec<Checked> = self.functions.iter().filter_map(|f| f.definition.clone()).collect();
         for (once, gives, at) in self.dispatches.clone() {
             let n = gives.len() as u32;
             let depth = n + 1;
             let arguments: Vec<(u32, bool)> = (0..n).rev().zip(gives.iter().copied()).collect();
-            let call = Dispatch {
-                t: self,
-                partial: &partial,
-                once,
-                arguments,
-            };
-            let fields = |count: usize, depth: u32| {
-                (0..count as u32)
-                    .rev()
-                    .map(|i| depth + i)
-                    .collect::<Vec<u32>>()
-            };
+            let call = Dispatch { t: self, partial: &partial, once, arguments };
+            let fields = |count: usize, depth: u32| (0..count as u32).rev().map(|i| depth + i).collect::<Vec<u32>>();
             let mut branches = vec![];
             for (l, f) in self.functions.iter().enumerate() {
-                branches.push((
-                    f.keeps as u32,
-                    call.go(l, &fields(f.keeps, depth), &[], depth + f.keeps as u32, n),
-                ));
+                branches.push((f.keeps as u32, call.go(l, &fields(f.keeps, depth), &[], depth + f.keeps as u32, n)));
             }
             for &(l, had) in &partial {
                 let kept = fields(had + 1, depth);
@@ -661,34 +486,17 @@ impl Translation<'_> {
                 } else {
                     let branch = |(m, f): (usize, &Function)| {
                         let k = f.keeps;
-                        let own =
-                            || call.go(l, &fields(k, inner), &kept[1..], inner + k as u32, kept[0]);
+                        let own = || call.go(l, &fields(k, inner), &kept[1..], inner + k as u32, kept[0]);
                         (k as u32, if m == l { own() } else { Exp::Fail })
                     };
-                    Exp::Cases(
-                        inner - 1 - kept[0],
-                        self.first_function,
-                        self.functions.iter().enumerate().map(branch).collect(),
-                    )
+                    Exp::Cases(inner - 1 - kept[0], self.first_function, self.functions.iter().enumerate().map(branch).collect())
                 };
                 branches.push((had as u32 + 1, code));
             }
-            let words: Vec<&str> = gives
-                .iter()
-                .map(|g| if *g { "own" } else { "lend" })
-                .collect();
-            let name = format!(
-                "call {} {}",
-                if once { "once" } else { "many" },
-                words.join(" ")
-            );
+            let words: Vec<&str> = gives.iter().map(|g| if *g { "own" } else { "lend" }).collect();
+            let name = format!("call {} {}", if once { "once" } else { "many" }, words.join(" "));
             let owned = std::iter::once(once).chain(gives).collect();
-            all.push(Checked {
-                name,
-                at,
-                owned,
-                body: Exp::Cases(depth - 1 - n, self.first_function, branches),
-            });
+            all.push(Checked { name, at, owned, body: Exp::Cases(depth - 1 - n, self.first_function, branches) });
         }
         all
     }
@@ -698,9 +506,7 @@ impl Translation<'_> {
     /// A function operand and whether the call owns it.
     fn operand(&mut self, c: Id) -> (Id, bool) {
         match self.p.get(c) {
-            Code::Use(v, _) if self.p.spends.contains_key(&c) => {
-                (self.p.add(Code::Use(v, How::Move)), true)
-            }
+            Code::Use(v, _) if self.p.spends.contains_key(&c) => (self.p.add(Code::Use(v, How::Move)), true),
             Code::Use(..) | Code::Let { .. } | Code::Match { .. } => (c, false),
             _ => (c, true),
         }
@@ -711,17 +517,8 @@ impl Translation<'_> {
     }
 
     /// The arguments of `args` with `f` for the flags.
-    fn passed(
-        &self,
-        args: tautic_extracted::Seq<code::Arg>,
-        f: impl Fn(bool) -> bool,
-    ) -> Vec<Passed> {
-        self.p
-            .args
-            .get(args)
-            .iter()
-            .map(|a| (a.code, a.index, f(a.flag)))
-            .collect()
+    fn passed(&self, args: tautic_extracted::Seq<code::Arg>, f: impl Fn(bool) -> bool) -> Vec<Passed> {
+        self.p.args.get(args).iter().map(|a| (a.code, a.index, f(a.flag))).collect()
     }
 
     /// `c` returns a value that whoever asked for it owns. `depth` counts the variables around it.
@@ -747,36 +544,22 @@ impl Translation<'_> {
             }
             Code::Use(_, How::Borrow) => return Err(Outside),
             Code::Clone(c) => {
-                return self.place(c, env, depth, &mut |_, level, depth| {
-                    Ok(Exp::Clone(depth - 1 - level))
-                });
+                return self.place(c, env, depth, &mut |_, level, depth| Ok(Exp::Clone(depth - 1 - level)));
             }
             Code::Int(_, args) => {
                 let args = self.passed(args, |_| false);
                 return self.arguments(&args, env, depth, &mut |_, args, _| {
-                    Ok(Exp::Op(
-                        0,
-                        args.iter()
-                            .filter_map(|a| if let Arg::Lend(x) = a { Some(*x) } else { None })
-                            .collect(),
-                    ))
+                    Ok(Exp::Op(0, args.iter().filter_map(|a| if let Arg::Lend(x) = a { Some(*x) } else { None }).collect()))
                 });
             }
             Code::Text(op, args) => {
                 use TextOp::*;
                 let args = self.passed(args, |_| false);
                 let read = (self.p.defs.len() + args.len()) as u32;
-                let word = matches!(
-                    op,
-                    Len | ToInt | IndexOf | CodeAt | Eq | Contains | IsInt | StartsWith
-                );
+                let word = matches!(op, Len | ToInt | IndexOf | CodeAt | Eq | Contains | IsInt | StartsWith);
                 return self.arguments(&args, env, depth, &mut |_, args, _| {
                     let read = Exp::Call(read, args);
-                    Ok(if word {
-                        own(read, Exp::Op(0, vec![]))
-                    } else {
-                        read
-                    })
+                    Ok(if word { own(read, Exp::Op(0, vec![])) } else { read })
                 });
             }
             Code::Construct { ind, ctor, args } => {
@@ -784,11 +567,7 @@ impl Translation<'_> {
                     return Err(Outside);
                 }
                 let d = self.data[&ind];
-                let i = self.p.module.data[d]
-                    .constructors
-                    .iter()
-                    .position(|c| c.name == ctor)
-                    .expect("a constructor");
+                let i = self.p.module.data[d].constructors.iter().position(|c| c.name == ctor).expect("a constructor");
                 let args = self.passed(args, |_| true);
                 return self.construct(self.first[d] + i as u32, &args, env, depth);
             }
@@ -807,24 +586,13 @@ impl Translation<'_> {
                         return self.specialized(callee, &passed, env, depth);
                     }
                 }
-                return self.arguments(&passed, env, depth, &mut |_, args, _| {
-                    Ok(Exp::Call(callee as u32, args))
-                });
+                return self.arguments(&passed, env, depth, &mut |_, args, _| Ok(Exp::Call(callee as u32, args)));
             }
-            Code::Let {
-                var,
-                value,
-                alias,
-                body,
-            } => {
-                return self.bind(var, value, alias, env, depth, &mut |t, env, depth| {
-                    t.value(body, env, depth)
-                });
+            Code::Let { var, value, alias, body } => {
+                return self.bind(var, value, alias, env, depth, &mut |t, env, depth| t.value(body, env, depth));
             }
             Code::Match { ind, value, cases } => {
-                return self.cases(ind, value, cases, env, depth, &mut |t, c, env, depth| {
-                    t.value(c, env, depth)
-                });
+                return self.cases(ind, value, cases, env, depth, &mut |t, c, env, depth| t.value(c, env, depth));
             }
             Code::Closure(f) => {
                 let captures = self.p.captures.get(f.captures).to_vec();
@@ -843,16 +611,8 @@ impl Translation<'_> {
             Code::Partial(name, args) => {
                 let callee = self.by_name[&name];
                 let args = self.passed(args, |_| true);
-                let lends = self.signatures[callee][args.len()..]
-                    .iter()
-                    .map(|own| !own)
-                    .collect();
-                let l = self.label(
-                    (name, args.len()),
-                    args.len(),
-                    lends,
-                    Source::Partial(callee, args.len()),
-                );
+                let lends = self.signatures[callee][args.len()..].iter().map(|own| !own).collect();
+                let l = self.label((name, args.len()), args.len(), lends, Source::Partial(callee, args.len()));
                 return self.construct(self.first_function + l, &args, env, depth);
             }
             Code::Apply(f, args) => {
@@ -865,9 +625,7 @@ impl Translation<'_> {
                 args.iter().for_each(|a| gives[a.1 as usize] = a.2);
                 let mut all = vec![(function, 0, owns)];
                 all.extend(args.iter().map(|&(a, i, own)| (a, i + 1, own)));
-                return self.arguments(&all, env, depth, &mut |t, args, _| {
-                    Ok(Exp::Call(t.dispatch(owns, &gives), args))
-                });
+                return self.arguments(&all, env, depth, &mut |t, args, _| Ok(Exp::Call(t.dispatch(owns, &gives), args)));
             }
         })
     }
@@ -890,17 +648,11 @@ impl Translation<'_> {
     ) -> Res {
         if !alias {
             let x = self.value(x, env, depth)?;
-            return Ok(own(
-                x,
-                body(self, &env.with(v, Bound::Level(depth)), depth + 1)?,
-            ));
+            return Ok(own(x, body(self, &env.with(v, Bound::Level(depth)), depth + 1)?));
         }
         self.place(x, env, depth, &mut |t, level, depth| {
             if t.p.var(v).detached {
-                return Ok(own(
-                    Exp::Clone(depth - 1 - level),
-                    body(t, &env.with(v, Bound::Level(depth)), depth + 1)?,
-                ));
+                return Ok(own(Exp::Clone(depth - 1 - level), body(t, &env.with(v, Bound::Level(depth)), depth + 1)?));
             }
             body(t, &env.with(v, Bound::Level(level)), depth)
         })
@@ -922,11 +674,8 @@ impl Translation<'_> {
         let cases = self.p.cases.get(cases).to_vec();
         let d = self.data[&ind];
         let first = self.first[d];
-        let ctors: Vec<(Name, u32)> = self.p.module.data[d]
-            .constructors
-            .iter()
-            .map(|c| (c.name, c.fields.len() as u32))
-            .collect();
+        let ctors: Vec<(Name, u32)> =
+            self.p.module.data[d].constructors.iter().map(|c| (c.name, c.fields.len() as u32)).collect();
         let number = name == "BigUInt";
         self.place(s, env, depth, &mut |t, level, outer| {
             let mut branches = vec![];
@@ -942,12 +691,8 @@ impl Translation<'_> {
                         0,
                         match vars[..] {
                             [v] => {
-                                let inner =
-                                    v.map_or(env.clone(), |v| env.with(v, Bound::Level(outer + 1)));
-                                own(
-                                    Exp::Op(0, vec![outer - level]),
-                                    body(t, case.body, &inner, outer + 2)?,
-                                )
+                                let inner = v.map_or(env.clone(), |v| env.with(v, Bound::Level(outer + 1)));
+                                own(Exp::Op(0, vec![outer - level]), body(t, case.body, &inner, outer + 2)?)
                             }
                             _ => body(t, case.body, env, outer + 1)?,
                         },
@@ -971,10 +716,7 @@ impl Translation<'_> {
                 branches.push((n, cloning(clones, body(t, case.body, &inner, depth)?)));
             }
             Ok(if number {
-                own(
-                    Exp::Op(0, vec![outer - 1 - level]),
-                    Exp::Cases(0, first, branches),
-                )
+                own(Exp::Op(0, vec![outer - 1 - level]), Exp::Cases(0, first, branches))
             } else {
                 Exp::Cases(outer - 1 - level, first, branches)
             })
@@ -982,27 +724,14 @@ impl Translation<'_> {
     }
 
     /// Runs `k` with the level of a variable for the value of `c`, which stays where it is if it has a place.
-    fn place(
-        &mut self,
-        c: Id,
-        env: &Env,
-        depth: u32,
-        k: &mut dyn FnMut(&mut Self, u32, u32) -> Res,
-    ) -> Res {
+    fn place(&mut self, c: Id, env: &Env, depth: u32, k: &mut dyn FnMut(&mut Self, u32, u32) -> Res) -> Res {
         match self.p.get(c) {
             Code::Use(v, How::Borrow | How::Copy) => k(self, env.level(v)?, depth),
-            Code::Let {
-                var,
-                value,
-                alias,
-                body,
-            } => self.bind(var, value, alias, env, depth, &mut |t, env, depth| {
-                t.place(body, env, depth, k)
-            }),
+            Code::Let { var, value, alias, body } => {
+                self.bind(var, value, alias, env, depth, &mut |t, env, depth| t.place(body, env, depth, k))
+            }
             Code::Match { ind, value, cases } => {
-                self.cases(ind, value, cases, env, depth, &mut |t, c, env, depth| {
-                    t.place(c, env, depth, k)
-                })
+                self.cases(ind, value, cases, env, depth, &mut |t, c, env, depth| t.place(c, env, depth, k))
             }
             Code::Fail(_) => Ok(Exp::Fail),
             _ => {
@@ -1013,13 +742,7 @@ impl Translation<'_> {
     }
 
     /// Evaluates arguments in order. Those with a flag are given away, and the others are lent.
-    fn arguments(
-        &mut self,
-        args: &[Passed],
-        env: &Env,
-        depth: u32,
-        k: &mut dyn FnMut(&mut Self, Vec<Arg>, u32) -> Res,
-    ) -> Res {
+    fn arguments(&mut self, args: &[Passed], env: &Env, depth: u32, k: &mut dyn FnMut(&mut Self, Vec<Arg>, u32) -> Res) -> Res {
         self.next_argument(args, &[], env, depth, k)
     }
 
@@ -1049,15 +772,10 @@ impl Translation<'_> {
         let ready = match self.p.get(a) {
             Code::Literal(_) if self.is_literal_word(a) => Ready::Word,
             Code::Use(v, How::Move) => Ready::At(env.level(v)?, Arg::Move),
-            Code::Use(v, How::Copy) if self.is_word(self.p.var(v).ty) => {
-                Ready::At(env.level(v)?, Arg::Copy)
-            }
+            Code::Use(v, How::Copy) if self.is_word(self.p.var(v).ty) => Ready::At(env.level(v)?, Arg::Copy),
             _ => {
                 let value = self.value(a, env, depth)?;
-                return Ok(own(
-                    value,
-                    self.next_argument(rest, &and(Ready::At(depth, Arg::Move)), env, depth + 1, k)?,
-                ));
+                return Ok(own(value, self.next_argument(rest, &and(Ready::At(depth, Arg::Move)), env, depth + 1, k)?));
             }
         };
         self.next_argument(rest, &and(ready), env, depth, k)
@@ -1089,11 +807,7 @@ impl Dispatch<'_, '_> {
             // The new value owns the function and all arguments so far.
             let all = [mine(had), self.arguments.clone()].concat();
             let (clones, mut args, depth) = owning(&all, &vec![true; all.len()], depth);
-            let at = self
-                .partial
-                .iter()
-                .position(|p| *p == (l, all.len()))
-                .expect("a number of arguments");
+            let at = self.partial.iter().position(|p| *p == (l, all.len())).expect("a number of arguments");
             let c = self.t.first_function + (self.t.functions.len() + at) as u32;
             let whole = depth - 1 - whole;
             if self.once {
@@ -1110,21 +824,11 @@ impl Dispatch<'_, '_> {
             return cloning(clones, own(Exp::Clone(whole), Exp::Con(c, args)));
         }
         let (now, later) = self.arguments.split_at(left);
-        let (clones, args, depth) = owning(
-            &[mine(kept), mine(had), now.to_vec()].concat(),
-            &d.owned,
-            depth,
-        );
+        let (clones, args, depth) = owning(&[mine(kept), mine(had), now.to_vec()].concat(), &d.owned, depth);
         let mut call = Exp::Call(d.at, args);
         if !later.is_empty() {
             let gives: Vec<bool> = later.iter().map(|a| a.1).collect();
-            let next = self
-                .t
-                .dispatches
-                .iter()
-                .find(|d| d.0 && d.1 == gives)
-                .expect("a call with fewer arguments")
-                .2;
+            let next = self.t.dispatches.iter().find(|d| d.0 && d.1 == gives).expect("a call with fewer arguments").2;
             let all = [&[(depth, true)], later].concat();
             let (more, args, _) = owning(&all, &[&[true], &gives[..]].concat(), depth + 1);
             call = own(call, cloning(more, Exp::Call(next, args)));
@@ -1146,19 +850,10 @@ fn owning(vs: &[(u32, bool)], owned: &[bool], mut depth: u32) -> (Vec<u32>, Vec<
             args.push((v, own));
         }
     }
-    let args = args.into_iter().map(|(v, own)| {
-        if own {
-            Arg::Move(depth - 1 - v)
-        } else {
-            Arg::Lend(depth - 1 - v)
-        }
-    });
+    let args = args.into_iter().map(|(v, own)| if own { Arg::Move(depth - 1 - v) } else { Arg::Lend(depth - 1 - v) });
     (clones, args.collect(), depth)
 }
 
 fn cloning(clones: Vec<u32>, e: Exp) -> Exp {
-    clones
-        .into_iter()
-        .rev()
-        .fold(e, |e, x| own(Exp::Clone(x), e))
+    clones.into_iter().rev().fold(e, |e, x| own(Exp::Clone(x), e))
 }

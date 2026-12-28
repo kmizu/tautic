@@ -6,7 +6,7 @@
 use crate::env::{Constructor, Decl, Def, Entry, Inductive, level_ok};
 use crate::eval::{Cell, Scope, V, Val};
 use crate::term::{Level, MatchParts, Name, Node, PROP, Tag, Term, op};
-use crate::{Error, Kernel, Res, fail};
+use crate::{Error, Kernel, Res, fail, policy};
 use std::rc::Rc;
 
 /// Where a term is checked: its scope and the number of variables in it.
@@ -258,7 +258,7 @@ impl Kernel {
 
         let target = self.motive_sort(ctx, ind, &params, telescope, m)?;
         // A proof may decide what is computed only if it carries no information.
-        if ind.sort == PROP && target != PROP && !ind.singleton {
+        if !policy::elimination(ind.sort == PROP, target == PROP, ind.singleton) {
             return fail("K025", format!("Illegal elimination of the proposition '{}' into a type", self.names.get(m.ind)));
         }
 
@@ -633,7 +633,7 @@ impl Kernel {
                 [] => true,
                 [c] => (0..c.fields.len()).all(|i| {
                     let field = self.terms.var((c.fields.len() - 1 - i) as u32);
-                    c.proofs[i] || c.indices.contains(&field)
+                    policy::singleton_field(c.proofs[i], c.indices.contains(&field))
                 }),
                 _ => false,
             }

@@ -1,24 +1,22 @@
 # Lean 4 による Tautic カーネルの検証
 
-[カーネルの実装](../../kernel/src/main/scala/tautic/kernel/)と[Lean 4 の証明](../../verification/lean/Tautic/)を、規則の共有、判定の照合、検査後の環境の監査で結び付けている。自然数の宇宙階層、非可述な命題、累積性、βη 変換を含む依存積の体系 `Dependent.Typed` 全体について無矛盾性と強正規化を示した。Scala で検査できる一般の帰納型、再帰、組み込みの証明への拡張は継続中。
+[Rust のカーネルの実装](../../rust/kernel/src/)と[Lean 4 の証明](../../verification/lean/Tautic/)を、規則の共有、判定の照合、検査後の環境の監査で結び付けている。自然数の宇宙階層、非可述な命題、累積性、βη 変換を含む依存積の体系 `Dependent.Typed` 全体について無矛盾性と強正規化を示した。カーネルで検査できる一般の帰納型、再帰、組み込みの証明への拡張は継続中。
 
 ## 再実行する
 
-JDK 25、sbt、Lean 4.24.0 の Lake を使う。elan を使う場合は [lean-toolchain](../../verification/lean/lean-toolchain) で版を選択できる。リポジトリ直下で次を実行する。
+Rust の cargo と、Lean 4.24.0 の Lake を使う。elan を使う場合は [lean-toolchain](../../verification/lean/lean-toolchain) で版を選択できる。リポジトリ直下で次を実行する。
 
 ```sh
-sbt kernel/test
-sbt verifyLean
-sbt test
+verification/verify.sh
 ```
 
-`verifyLean` のみ Lean が必要。Lean 付属の clang には環境によってシステムの C ヘッダがない。ネイティブ実行テストでは普段の C コンパイラが選ばれるよう、Lean の bin ディレクトリを PATH の先頭に固定しない。
+Lean が必要なのはこのコマンドだけで、Tautic のビルドには要らない。Lean 付属の clang には環境によってシステムの C ヘッダがない。ネイティブ実行テストでは普段の C コンパイラが選ばれるよう、Lean の bin ディレクトリを PATH の先頭に固定しない。
 
-[ビルド定義](../../build.sbt)は、カーネル単体の回帰テスト、Lean の証明、生成済み判定の一致、証明の公理依存、Scala との照合、実環境の監査の順に実行する。失敗した段階で停止する。中間ファイルは `verification/lean/.lake/` に毎回出力する。Lean だけを検査する手順は[検証プロジェクト](../../verification/lean/README.md)を参照。
+[このスクリプト](../../verification/verify.sh)は、Lean の証明と公理依存（proofs）、カーネルのソースとの照合（sources）、個別の計算結果（observations）、判定の照合（decisions）、実環境の監査（declarations）、所有権の検査（ownership）の順に実行し、失敗した段階で停止する。段階の名前を渡すと、その段階だけを実行する。中間ファイルは `verification/lean/.lake/` に毎回出力する。Lean だけを検査する手順は[検証プロジェクト](../../verification/lean/README.md)を参照。
 
 ## 2026年12月17日の検証結果
 
-標準ライブラリとサンプルの計82ファイルについて、各ファイルを独立に検査した。比較用に公理と循環依存を持つ環境を1個追加した。次の件数はこの版のスナップショットであり、将来の合格条件として固定していない。
+この節は、Scala で書いた以前のカーネルでの結果である。今の Rust のカーネルでの結果は[下の節](#rust-のカーネルとの照合)にある。標準ライブラリとサンプルの計82ファイルについて、各ファイルを独立に検査した。比較用に公理と循環依存を持つ環境を1個追加した。次の件数はこの版のスナップショットであり、将来の合格条件として固定していない。
 
 | 検査対象 | 結果 |
 |---|---|
@@ -31,13 +29,35 @@ sbt test
 
 同じ宣言や部分項が何回も現れるので、件数は独立した証明の数を表していない。対照環境で実際に公理依存を一つ消した場合は、監査が該当する依存元を報告して失敗した。
 
+## Rust のカーネルとの照合
+
+2026年12月28日に、照合の相手を Scala のカーネルから Rust のカーネルに変えた。Lean の定理は変えていない。
+
+| 検査対象 | 結果 |
+|---|---|
+| Lean の判定と Rust の実行結果 | 16系統、4,734件一致 |
+| Rust の実行結果に対する個別の定理 | 型検査など33件、評価値の比較55件、帰納型の比較12件、コンストラクタの η 比較7件、停止した計算の比較14件、プログラムの実行10件、型検査を通らない入力の分岐9件と相互再帰2件 |
+| 監査した環境 | 282個（公理なし277個、`Classical` の公理を使うもの5個）と対照1個、登録項目90,368件 |
+| 帰納型と match | 帰納型8,252件と match 235,451件 |
+| 所有権の検査 | 160個のプログラムから作った、受理26,205件と拒否27,234件が一致 |
+
+Rust のカーネルは次の点で Scala のカーネルと違う。
+
+- 引数を必要になった時に1回だけ計算する。消費回数はモデルと違うので、結果だけを比べ、残量は比べない。
+- 待っている引数全部に関数を一度に適用する。[RustControl](../../verification/lean/Tautic/RustControl.lean) の `batch` と `split_run` は、1個ずつ適用した場合と同じ結果になることを示す。展開の条件は、まだ展開されていない関数について `lower_unfolds` が仕様との一致を示す。
+- 型を途中まで計算した形で返すことがある。推論型は、正規形が Lean の推論型と一致することを確かめる。
+
+カーネルが使う [control.rs](../../rust/kernel/src/control.rs) と [policy.rs](../../rust/kernel/src/policy.rs) は Lean から生成する。[RustCaller](../../verification/lean/Tautic/RustCaller.lean) は、カーネルの値から入力を取り出す参照式を定義し、評価のモデル [Recursive](../../verification/lean/Tautic/Recursive.lean) の各段と一致することを示す。[RustSource](../../verification/lean/Tautic/RustSource.lean) は、同じ参照式から呼び出し元の Rust のテキストを組み立てる。[RustCheck](../../verification/lean/RustCheck.lean) は `eval.rs`、`check.rs`、`env.rs`、`farkas.rs`、`termination.rs` を毎回読み直し、このテキストから実ファイルを再構成できることを Lean カーネルで検査する。ほかの場所で同じ処理を呼んだ場合も止まる。メモリ上のソースに加えた16種類の変更を検出できることも確認する。
+
+値をいつ計算するか、計算した値の共有、消費回数は、証明の対象に含まれない。
+
 ## 入れ子と相互の帰納型
 
 2026年12月24日に、互いに参照する型と、`List[Rose[A]]` のような入れ子の型を規則に加えた。
 
 - [正性の判定](../../verification/lean/Tautic/Guards.lean)に、外側の型のコンストラクタへ引数を代入した形を加え、禁止する出現がないことと同値であると証明した。
 - [型の組のモデル](../../verification/lean/Tautic/Blocks.lean)で、組のどの型から始めても、フィールドを無限にたどれないことを証明した。組をまたぐ相互再帰の呼び出しも必ず止まる。
-- Lean と Scala の判定の照合は 4,734 件になった。環境の監査は、各型の入れ子の形も Lean で判定し直す。
+- Lean とカーネルの判定の照合は 4,734 件になった。環境の監査は、各型の入れ子の形も Lean で判定し直す。
 
 下の強正規化の証明が扱うのは、入れ子も相互参照もない帰納型である。新しい型を含む体系全体の強正規化と、Scala の実装がこのモデルに従うことは証明していない。
 
@@ -67,7 +87,7 @@ sbt test
 
 修正前は `I.C(b : Bit)` のフラグを偽装し、登録途中だけ `C(T)` と `C(F)` を同一視させることができた。これを利用した等式除去で、型検査上は命題なのに `Bit` に簡約される型を `I.D` のフィールドに指定できた。登録後も `D(T)` と `D(F)` が同一視され、同様の等式除去で閉じた `False` の証明と全域定義としての自己適用が受理された。
 
-[Scala の回帰入力](../../kernel/src/test/scala/tautic/kernel/DeclarationRegression.scala)を Lean に出力し、束縛名を除いた三つの項の一致を検査する。[旧入力の証明](../../verification/lean/Tautic/KernelCounterexample.lean)では最初の変換が `Bit`、次の変換が恒等関数に簡約される。`Old.loop_not_sn` は自己適用が同じ項に戻る β 簡約に到達することから導く。前提は `Eq` のパラメータが2個あることだけである。旧実装による受理は Scala で再現した結果。`Registry.bogus_rejected` と `Registry.no_early_iota` は[新しい登録モデル](../../verification/lean/Tautic/KernelFamily.lean)での拒否と簡約の禁止を示す。Scala 全体を Lean で実行したという主張は含まない。
+[カーネルの回帰入力](../../rust/lean/src/observe/regressions.rs)を Lean に出力し、束縛名を除いた三つの項の一致を検査する。[旧入力の証明](../../verification/lean/Tautic/KernelCounterexample.lean)では最初の変換が `Bit`、次の変換が恒等関数に簡約される。`Old.loop_not_sn` は自己適用が同じ項に戻る β 簡約に到達することから導く。前提は `Eq` のパラメータが2個あることだけである。旧実装による受理は Scala で再現した結果。`Registry.bogus_rejected` と `Registry.no_early_iota` は[新しい登録モデル](../../verification/lean/Tautic/KernelFamily.lean)での拒否と簡約の禁止を示す。Scala 全体を Lean で実行したという主張は含まない。
 
 ### 依存型と宇宙階層
 
@@ -94,7 +114,7 @@ sbt test
 - [空の帰納型と定数](../../verification/lean/Tautic/KernelRawCheck.lean)では、`False` を上記の命題に写し、空の分岐の除去、`let`、定数展開を依存積の項に写す。[簡約の模倣](../../verification/lean/Tautic/KernelSimulation.lean)は元の一歩ごとに一歩以上を保証する。変換後の `Cumulative.check` が成功したときの強正規化と、`ind "False"` への受理がないことを証明した。この変換で扱う空の除去は動機の結果が命題である場合に限る。
 - [帰納型の候補](../../verification/lean/Tautic/KernelInduction.lean)から子の整礎性を導き、[正のフィールド](../../verification/lean/Tautic/KernelPositive.lean)、[分岐の簡約](../../verification/lean/Tautic/KernelElimination.lean)、[単独・相互再帰](../../verification/lean/Tautic/KernelRecursion.lean)を扱う。再帰本体を小さい子への呼び出しに限って解釈できることが前提。[自然数の例](../../verification/lean/Tautic/KernelNat.lean)では任意の自然数に対してこの前提を満たす。
 
-[検査済みの環境](../../verification/lean/Tautic/KernelPackage.lean)は、依存積の項を実際のカーネル項に結び付ける。型変数に割り当てる簡約候補と、関数に割り当てる実装の閉性・候補への所属を検査する。適用やラムダが残る場合も、[型付き代入](../../verification/lean/Tautic/KernelLink.lean)により展開後のプログラムと型全体の強正規化が得られる。空の帰納型の候補を割り当てた変数を目標にした証明は存在しない。[自然数の環境](../../verification/lean/Tautic/KernelLinkedNat.lean)ではゼロ、後者、単独再帰、二つの相互再帰を一つの環境に登録した。相互再帰を二度適用する高階関数の結果を命題の引数に置き、[Scala の実際の項](../../kernel/src/test/scala/tautic/kernel/NormalizationSuite.scala)と一致することを確認している。一般の構成では[部分適用](../../verification/lean/Tautic/KernelNative.lean)と[整数・文字列の組み込み演算](../../verification/lean/Tautic/KernelCurried.lean)も扱える。
+[検査済みの環境](../../verification/lean/Tautic/KernelPackage.lean)は、依存積の項を実際のカーネル項に結び付ける。型変数に割り当てる簡約候補と、関数に割り当てる実装の閉性・候補への所属を検査する。適用やラムダが残る場合も、[型付き代入](../../verification/lean/Tautic/KernelLink.lean)により展開後のプログラムと型全体の強正規化が得られる。空の帰納型の候補を割り当てた変数を目標にした証明は存在しない。[自然数の環境](../../verification/lean/Tautic/KernelLinkedNat.lean)ではゼロ、後者、単独再帰、二つの相互再帰を一つの環境に登録した。相互再帰を二度適用する高階関数の結果を命題の引数に置き、[Scala の実際の項](../../rust/lean/src/observe/regressions.rs)と一致することを確認している。一般の構成では[部分適用](../../verification/lean/Tautic/KernelNative.lean)と[整数・文字列の組み込み演算](../../verification/lean/Tautic/KernelCurried.lean)も扱える。
 
 ### 再帰と添字付き帰納型
 
@@ -203,22 +223,22 @@ Scala が検査した7コンストラクタについて、各フィールドの�
 
 [Stuck.lean](../../verification/lean/Tautic/Stuck.lean) の `stuck_agree` は開いた本体を含む先頭部と任意長の操作列について、先頭・長さ・各操作を順に比べる結果と、操作ごとに項を入れ子にして読み戻した比較結果の一致を示す。直接比較が真偽値を返し、葉の比較深度が読み戻し側で不足しないことを仮定する。`fresh_index` と `capture_index` は分岐や相互再帰を開くときの変数の順序と外側の変数の移動を示す。
 
-[LeanStuck.scala](../../kernel/src/test/scala/tautic/kernel/LeanStuck.scala) は Scala の値から分岐と再帰本体を開き、別経路で実際の `NbE.quote` の出力を分解する。Lean で両者の再構成結果を照合し、実際の真偽値を個別定理として検査する。二つの分岐変数、外側の変数、連続する match、match 後の適用、単独再帰の減少引数、相互再帰の選択位置と相方の本体を含む。分岐の引数数と選択位置を書き換えると読み戻しの定理が失敗することも確認した。
+[blocked.rs](../../rust/lean/src/observe/blocked.rs) は Rust のカーネルの値から分岐と再帰本体を開き、別経路で実際の正規形を分解する。Lean で両者の再構成結果を照合し、実際の真偽値を個別定理として検査する。二つの分岐変数、外側の変数、連続する match、match 後の適用、単独再帰の減少引数、相互再帰の選択位置と相方の本体を含む。分岐の引数数と選択位置を書き換えると読み戻しの定理が失敗することも確認した。
 
 `stuck_agree` はすでに開いた本体の構造比較を扱う。内部の異種の構造をまたぐ任意の η 比較は対象外。開く操作と再帰の展開には次の定理を使う。
 
 ## クロージャの評価と再帰の展開
 
-[NbE.scala](../../kernel/src/main/scala/tautic/kernel/NbE.scala) は β 適用、複数の束縛子を開く操作、分岐への引数の代入、単独・相互再帰の展開に [LeanControl.scala](../../kernel/src/main/scala/tautic/kernel/LeanControl.scala) を使う。次の定理は入力の大きさや再帰の段数を固定しない。
+この節と次の節の Scala についての定理は、すべての引数をすぐに計算する以前のカーネルのもの。Rust のカーネルの結果は、これらの定理が扱う評価のモデルと比べる。β 適用、複数の束縛子を開く操作、分岐への引数の代入、単独・相互再帰の展開を扱う。次の定理は入力の大きさや再帰の段数を固定しない。
 
-- [Control](../../verification/lean/Tautic/Control.lean) と [Execution](../../verification/lean/Tautic/Execution.lean) では、環境を作る順序、展開条件、評価後の引数の再適用を仕様と照合する。[ScalaControl](../../verification/lean/Tautic/ScalaControl.lean) の `lower_correct` が生成対象の Scala 式の意味を保存することを示す。`all_calls` は任意の呼び出し元で、この置き換えを再帰呼び出しにも適用できることを示す。[ControlCheck](../../verification/lean/ControlCheck.lean) はファイルの内容が出力と一致することを改行形式を含めて検査する。LF と CRLF の両方を許す。
+- [Control](../../verification/lean/Tautic/Control.lean) と [Execution](../../verification/lean/Tautic/Execution.lean) では、環境を作る順序、展開条件、評価後の引数の再適用を仕様と照合する。[ScalaControl](../../verification/lean/Tautic/ScalaControl.lean) の `lower_correct` が生成対象の Scala 式の意味を保存することを示す。`all_calls` は任意の呼び出し元で、この置き換えを再帰呼び出しにも適用できることを示す。
 - [Closure](../../verification/lean/Tautic/Closure.lean) と [Steps](../../verification/lean/Tautic/Steps.lean) は、レベルとリスト環境を使う評価を、添字と関数環境を使う NbE と結ぶ。範囲外の添字は Scala と同じ負のレベルに写す。`reflects` は束縛が正しい項で変数参照が範囲内に収まることを、β 適用先でも捕捉環境との対応から導く。
 - [Correspondence](../../verification/lean/Tautic/Correspondence.lean) の `opening_correspondence` は、対応する整形式の捕捉環境とスコープ内の本体について、任意個の束縛子を開いた後に得られる読み戻し結果が双方向に一致することを示す。対象は宇宙・変数・Π・λ・適用。Scala の消費回数と Lean の再帰深度は単位が違うため、それぞれ成功する予算の存在を比べる。`open_initial` は空の捕捉環境から始める場合。
 - `opening_exact` は生成した操作の任意の成功結果から、対応する整形式の値と消費回数を復元する。逆に `opening_threshold` は Lean の評価成功から、ある値と消費回数 `cost` を導く。どの初期予算でも、成功の必要十分条件は `cost < fuel` で、返るのはその値の符号化、残量は `fuel - cost` となる。最後の一手で残量がゼロになると Scala は予算切れを返すため、等号は含まない。この `cost` は評価の消費回数であり、比較深度とは別の量。
 - `branch_rule` はパラメータを除いたフィールドを逆順で捕捉環境に積む。`unfolding_complete` は選択された定義が存在し、適用の一手を消費できるとき、操作列が適用だけで減少引数がコンストラクタなら全メンバーの自己参照を逆順に積み、本体を評価し、全引数を元の順に適用することを示す。それ以外は操作列を保持して停止する。
 - [Recursive](../../verification/lean/Tautic/Recursive.lean) と [Fuel](../../verification/lean/Tautic/Fuel.lean) を使う `complete_runtime` は、評価・適用・分岐のいずれも有限予算に対して値または失敗と残量が一致し、証明用の深度制限には達しないことを示す。`complete_control` は各操作を独立に記述した仕様と結ぶ。再帰の本体がさらに再帰呼び出しを行う場合も含む。
 
-JVM では10項について、成功する最小予算とその一つ手前の計20回を照合した。最後の相互再帰の例では63で予算切れ、64で残り1となる。照合用ファイルのコピーで結果のコンストラクタと残量を別々に改変すると、対応する2定理が失敗した。
+以前の JVM のカーネルでは、10項について、成功する最小予算とその一つ手前の計20回を照合した。最後の相互再帰の例では63で予算切れ、64で残り1となる。照合用ファイルのコピーで結果のコンストラクタと残量を別々に改変すると、対応する2定理が失敗した。
 
 ## 手書きの Scala から制御処理への引数の受け渡し
 
@@ -235,9 +255,7 @@ JVM では10項について、成功する最小予算とその一つ手前の�
 | [局所環境と Π 型](../../verification/lean/Tautic/CallerContext.lean) | `locals_correct` は `let` を含む環境の構築を扱う。`applyType_correct` は呼び出し側の環境で引数を評価し、捕捉環境で余域を評価する。`traverse_correct` は任意段の Π の移動を、定義域検査を引数に取って示す。 |
 | [証明フィールド](../../verification/lean/Tautic/CallerLayout.lean) | `flag_eq` は引数位置からパラメータ数を引く計算、登録情報の欠落時の型の先頭の確認まで含めて比較省略マスクと照合する。`built` は各フィールドのソート推論結果から順にフラグを作ったとき、ちょうど Prop の位置を省略することを示す。 |
 
-[CallerCheck.lean](../../verification/lean/CallerCheck.lean) は `NbE.scala`、`Term.scala`、`Env.scala`、`TypeChecker.scala`、`Termination.scala` を毎回読み直す。[CallerSource.lean](../../verification/lean/Tautic/CallerSource.lean) は宣言と呼び出しを囲むパターンを含め、上記の参照式から対象箇所の Scala テキストを組み立てる。検証対象外の箇所を間に挟んで実ファイルを再構成できることを Lean カーネルで検査する。対象外に `LeanControl` や `applyClosure` などが現れた場合も検査を止める。対象の5ファイルは `.gitattributes` で LF に固定した。書式だけの変更でも対象箇所の照合には反映が必要になる。
-
-`verifyLean` は選択位置の固定、左右の本体の取り違えなど、文字列比較の条件も含め、メモリ上のソースに加えた11種類の変更を検出できることも確認する。JVM の呼び出し12件は、重複した分岐名、分岐の欠落、帰納型名の不一致、未登録の帰納型、相互再帰の異なる選択位置と範囲外の選択を含む。これらはカーネル内部の値を直接組み立て、エラー経路も検査する。
+以前は `CallerCheck.lean` がこの参照式から Scala のテキストを組み立て、ファイルと照合していた。今の照合の対象は[上の節](#rust-のカーネルとの照合)の Rust のファイルである。
 
 ## 閉包の評価と定義的同値性
 
@@ -252,17 +270,17 @@ JVM では10項について、成功する最小予算とその一つ手前の�
 ## 実装との対応
 
 - [ScalaContext.lean](../../verification/lean/Tautic/ScalaContext.lean) は Scala の `LocalCtx.lookupType` と `Term.shift` を写した関数が Lean の逐次的な弱化による検索と一致することを、任意の文脈と添字で示す。let のない環境でレベルから添字への復元と束縛追加の式も証明した。添字は自然数で、機械整数の桁あふれは扱わない。
-- [LeanObservations.scala](../../kernel/src/test/scala/tautic/kernel/LeanObservations.scala) は Scala の推論型、期待型、正規形、同値判定の両辺を束縛名を消して `.lake/Observed.lean` に出力する。多相恒等関数への適用、外側の変数を捕捉する β 簡約、両方向の η 比較、累積性などを含む。Lean カーネルが `decide +kernel` で推論型と正規形の一致、検査と比較の成功を確認し、`correspondence` から各組の型付け、β 正規性、変換可能性を導く。推論型や正規形を壊した対照も検査する。Scala からの書き出しの忠実性は前提。再帰深度と Scala の消費ステップ数は異なる。
-- 同じ出力の `direct0` 〜 `direct45` は JVM の `areConvertible` の結果と、実際の値から `quote` を介さず抽出した比較用の構造を記録する。`observed` は元の項を Lean で評価してその構造を照合し、直接比較と読み戻し後の比較がともに記録された真偽値になることを示す。自由変数、異なる引数位置、二段の η 展開と引数を入れ替えた反例も含む。判定値の反転、変数添字の改変で個別定理が失敗することも別途確認した。
+- [observe.rs](../../rust/lean/src/observe.rs) は Rust のカーネルの推論型、期待型、正規形、同値判定の両辺を束縛名を消して `.lake/Observed.lean` に出力する。多相恒等関数への適用、外側の変数を捕捉する β 簡約、両方向の η 比較、累積性などを含む。Lean カーネルが `decide +kernel` で正規形の一致、推論型の正規形の一致、検査と比較の成功を確認し、`correspondence` から各組の型付け、β 正規性、変換可能性を導く。推論型や正規形を壊した対照も検査する。Rust からの書き出しの忠実性は前提。
+- 同じ出力の `direct0` 〜 `direct45` はカーネルの `convertible` の結果と、実際の値から正規形を介さず抽出した比較用の構造を記録する。`observed` は元の項を Lean で評価してその構造を照合し、直接比較と読み戻し後の比較がともに記録された真偽値になることを示す。自由変数、異なる引数位置、二段の η 展開と引数を入れ替えた反例も含む。判定値の反転、変数添字の改変で個別定理が失敗することも別途確認した。
 
 
-- [Policy.lean](../../verification/lean/Tautic/Policy.lean) の判定を Lean では真偽値、[生成器](../../verification/lean/Generate.lean)では Scala の式として解釈する。[Bridge.lean](../../verification/lean/Tautic/Bridge.lean) はこの判定と仕様の対応を示す。カーネルは [LeanPolicy.scala](../../kernel/src/main/scala/tautic/kernel/LeanPolicy.scala) を利用する。意図して規則を変更したときは `verification/lean` で `lake env lean --run Generate.lean --write` を実行して差分を確認する。通常の検証はファイルを上書きしない。
-- [Replay.lean](../../verification/lean/Replay.lean) と [LeanReplay.scala](../../kernel/src/test/scala/tautic/kernel/LeanReplay.scala) が15系統、4,320件を照合する。命題論理で受理された項は実装の NbE で正規化し、元の型での再検査と、もう一度正規化した結果の α 同値性も調べる。添字付き帰納型では1〜8個のフィールドを用意し、どのフィールドを結果添字に使っても、分解後の証明が正しい値と型を持つことを照合する。
-- [LeanExport.scala](../../src/test/scala/tautic/kernel/LeanExport.scala) はプロジェクトの各ファイルを検査し、カーネルの依存収集関数とは別の走査で型・項・証明書から辺を収集する。[Audit.lean](../../verification/lean/Audit.lean) が各グラフ、変数の束縛の深さと添字、帰納型のフィールド・正性・添字・単一性、match の分岐列を検査する。`Classical` を使うファイルには、その 3 つの公理だけを許す。公理を含む対照環境を加え、厳密検証で公理集合が空になる場合以外も試す。集計は import や同じ部分項の出現を含む延べ件数。
+- [Policy.lean](../../verification/lean/Tautic/Policy.lean) の判定を Lean では真偽値、[生成器](../../verification/lean/Generate.lean)では Rust の式として解釈する。[Bridge.lean](../../verification/lean/Tautic/Bridge.lean) はこの判定と仕様の対応を示す。カーネルは [policy.rs](../../rust/kernel/src/policy.rs) を利用する。意図して規則を変更したときは `verification/lean` で `lake env lean --run Generate.lean --write` を実行して差分を確認する。通常の検証はファイルを上書きしない。
+- [Replay.lean](../../verification/lean/Replay.lean) と [replay.rs](../../rust/lean/src/replay.rs) が16系統、4,734件を照合する。命題論理で受理された項は実装で正規化し、元の型での再検査と、もう一度正規化しても変わらないことも調べる。添字付き帰納型では1〜8個のフィールドを用意し、どのフィールドを結果添字に使っても、分解後の証明が正しい値と型を持つことを照合する。
+- [graph.rs](../../rust/lean/src/graph.rs) はプロジェクトの各ファイルを検査し、カーネルの依存収集関数とは別の走査で型・項・証明書から辺を収集する。[Audit.lean](../../verification/lean/Audit.lean) が各グラフ、変数の束縛の深さと添字、帰納型のフィールド・正性・添字・単一性、match の分岐列を検査する。`Classical` を使うファイルには、その 3 つの公理だけを許す。公理を含む対照環境を加え、厳密検証で公理集合が空になる場合以外も試す。集計は import や同じ部分項の出現を含む延べ件数。
 - [Assumptions.lean](../../verification/lean/Assumptions.lean) はコンパイルした定理の公理依存を調べる。Lean 標準の `propext`、`Quot.sound`、`Classical.choice` だけを許可し、独自公理と `sorryAx` への間接依存も拒否する。
 
 ## 残る検証境界
 
-呼び出し元と生成した制御式の意味は Lean に定義した Scala の部分言語に基づく。レコードの射影と受け渡しをこの意味論で証明した。具体構文への出力、対象箇所を囲む構文の解釈、Scala 標準ライブラリ・コンパイラ・JVM がこの意味論に従うことは信頼する。ファイル全体の文字列の一致は、検証対象外として挟んだコードの意味を保証しない。JVM との対応では正の初期予算、機械整数の範囲、十分なスタック、正しい束縛と定義情報を前提にする。定数展開や個々の組み込み演算の実装はこの再帰評価モデルの対象外。`NbE.Fuel` の表 `natives` は、プログラムの実行だけで使う。証明の検査では常に空なので、検証の対象に影響しない。
+呼び出し元と生成した制御式の意味は Lean に定義した Rust の部分言語に基づく。値からの入力の取り出しと受け渡しをこの意味論で証明した。具体構文への出力、項の配列に参照式のとおりの内容が入っていること、対象箇所を囲む構文の解釈、Rust の標準ライブラリとコンパイラがこの意味論に従うことは信頼する。ファイル全体の文字列の一致は、検証対象外として挟んだコードの意味を保証しない。機械整数の範囲、正しい束縛と定義情報を前提にする。評価回数やスタックが足りないとき、カーネルは項を拒否する。定数展開や個々の組み込み演算の実装はこの再帰評価モデルの対象外。実行を速くする関数の表（[program.rs](../../rust/kernel/src/program.rs)）は、プログラムの実行だけで使う。証明の検査では常に空なので、検証の対象に影響しない。
 
-Scala が `LeanPolicy` のブール判定への入力を正しく取り出すこと、Lean から Scala への式出力、型の正規化、Scala の不透明な項から線形化の原子への対応付け、実環境の書き出しは信頼境界に残る。例えば帰納型の検査は Scala の NbE が返した正規形と再推論した型を使う。全入力での Scala 実装と Lean モデルの同値性、依存型を含む全言語の型保存・無矛盾性・強正規化、JVM やコンパイラの正しさは未証明。
+Rust が `policy.rs` のブール判定への入力を正しく計算すること、Lean から Rust への式出力、型の正規化、不透明な項から線形化の原子への対応付け、実環境の書き出しは信頼境界に残る。例えば帰納型の検査はカーネルが返した正規形と再推論した型を使う。全入力での Rust の実装と Lean モデルの同値性、依存型を含む全言語の型保存・無矛盾性・強正規化、Rust のコンパイラの正しさは未証明。
