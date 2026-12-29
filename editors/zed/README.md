@@ -1,7 +1,7 @@
 # Tautic for Zed
 
 Open a .taut file in a trusted project for highlighting, proof goals on hover,
-inlay hints and quick fixes. The extension downloads the [Tautic CLI](https://github.com/tautic-lang/tautic/releases/tag/v0.2.0)
+inlay hints and quick fixes. The extension downloads the [Tautic CLI](https://github.com/tautic-lang/tautic/releases/tag/v0.2.1)
 from GitHub once per version and caches it in Zed's extension work directory.
 If the program or its standard library is missing or empty,
 restart the language server while online. The extension checks the replacement
