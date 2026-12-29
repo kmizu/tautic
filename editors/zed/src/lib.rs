@@ -49,9 +49,10 @@ impl zed::Extension for Tautic {
             let url = format!("https://github.com/tautic-lang/tautic/releases/download/v{version}/tautic-{version}-{package}");
             zed::download_file(&url, &staging.to_string_lossy(), kind)
         })?;
-        let root = env::current_dir().map_err(|e| e.to_string())?.join(cache);
+        // The sandbox finds files by their relative path. On Windows it does not know the absolute one.
+        let command = env::current_dir().map_err(|e| e.to_string())?.join(program(&cache));
         Ok(zed::Command {
-            command: program(&root).to_string_lossy().into_owned(),
+            command: command.to_string_lossy().into_owned(),
             args: vec!["lsp".into()],
             env: Default::default(),
         })
