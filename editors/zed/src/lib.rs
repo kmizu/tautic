@@ -31,7 +31,7 @@ impl zed::Extension for Tautic {
             });
         }
 
-        let version = option_env!("TAUTIC_CLI_VERSION").unwrap_or("0.1.12");
+        let version = option_env!("TAUTIC_CLI_VERSION").unwrap_or("0.2.0");
         let cache = runtime::ensure(Path::new(""), version, |staging| {
             zed::set_language_server_installation_status(
                 id,

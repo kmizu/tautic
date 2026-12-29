@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - The bundled Tautic is a native program for each system. It needs no Java and answers much faster.
+- Hovering over a property says in words what it means. A report lists mistakes in a function that its properties would miss.
+- The language has changed: a file only sees declarations with `export`, and definitions need written types. The errors name the fix, and [Compatibility](https://github.com/tautic-lang/tautic/blob/v0.2.0/docs/COMPATIBILITY.md#changes-in-earlier-versions) lists every change.
+- `Nat` is called `BigUInt` now. The old names still work, with a Quick Fix.
 
 ## 0.1.12
 
