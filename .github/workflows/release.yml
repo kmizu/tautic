@@ -100,7 +100,7 @@ jobs:
           export PATH="$RUNNER_TEMP/tools/ziglang:$PATH"
           export RUSTFLAGS="--remap-path-prefix=$HOME=/build"
           sed -i "s/^version = .*/version = \"$VERSION\"/" editors/zed/extension.toml.in
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then export TAUTIC_CLI_VERSION="$VERSION"; fi
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then export TAUTIC_CLI_VERSION="$VERSION"; fi
           python3 editors/package-zed.py
           mkdir editors-dist
           mv target/tautic-zed.zip "editors-dist/tautic-zed-$VERSION.zip"
@@ -217,11 +217,11 @@ jobs:
           if [[ $RUNNER_OS == Windows ]]; then python release/smoke.py; else python3 release/smoke.py; fi
       # A manual preview points to the previous public CLI instead of a new tag.
       - uses: actions/setup-python@v5
-        if: github.ref_type == 'tag'
+        if: github.event_name != 'workflow_dispatch'
         with:
           python-version: "3.12"
       - name: Exercise the packaged Zed component, language server and run task
-        if: github.ref_type == 'tag'
+        if: github.event_name != 'workflow_dispatch'
         shell: bash
         env:
           VERSION: ${{ needs.version.outputs.version }}

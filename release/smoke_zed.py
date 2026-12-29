@@ -87,11 +87,12 @@ def exercise_extension(work, engine, package):
                 host.add_resource(name, component.ResourceType.host(i), lambda *_: None)
             for name in package.type.imports(engine):
                 if name.startswith("zed:"):
-                    host.add_instance(name).close()
+                    with host.add_instance(name) as interface:
+                        if name.startswith("zed:extension/platform"):
+                            interface.add_func("current-platform", lambda *_: (SYSTEM, "aarch64" if TARGET.endswith("arm64") else "x8664"))
             host.add_func("get-settings", lambda *_: component.Variant("ok", json.dumps(settings)))
             host.add_func("[method]worktree.id", lambda ctx, tree: tree.drop(ctx) or 1)
             host.add_func("[method]worktree.which", which)
-            host.add_func("current-platform", lambda *_: (SYSTEM, "aarch64" if TARGET.endswith("arm64") else "x8664"))
             host.add_func("download-file", download)
             host.add_func("set-language-server-installation-status", lambda *_: None)
         instance = linker.instantiate(store, package)
